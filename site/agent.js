@@ -13,6 +13,11 @@
 const MAX_MESSAGES = 60;
 const POLL_MS = 20000;
 const STORE_KEY = "valex_agent_chat_v1";
+const LANGUAGE_KEY = "valex_language";
+function preferredLanguage() {
+  try { return localStorage.getItem(LANGUAGE_KEY) === "fr" ? "fr" : "ht"; }
+  catch (_) { return "ht"; }
+}
 
 const ICON = {
   chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/><path d="M8 9h8M8 12h5"/></svg>',
@@ -30,7 +35,7 @@ const state = {
   ticketId: null,
   ticket: null,
   escalated: false,
-  language: "fr",
+  language: preferredLanguage(),
   poll: null,
   greeted: false,
   lastRendered: 0,
@@ -71,6 +76,7 @@ function loadStored() {
   } catch (_) {
     /* stockage indisponible : la conversation reste en memoire */
   }
+  state.language = preferredLanguage();
 }
 
 function store() {
@@ -184,7 +190,9 @@ function setPanel(open) {
       state.greeted = true;
       if (!state.messages.length) {
         addMessage("assistant",
-          "Bonjour. Je suis l'assistant VAlex. Je réponds sur les commandes, la livraison, le paiement, le parrainage et la gratuité des boutiques. Je ne peux pas modifier un compte, un solde, un paiement ou un remboursement. Écrivez « Parler à un humain » ou « Pale ak yon moun » pour un agent.",
+          state.language === "ht"
+            ? "Bonjou. Mwen se asistan VAlex. Mwen ka ede w ak kòmand, livrezon, peman, parennaj ak boutik gratis. Mwen pa ka chanje kont, balans, peman oswa ranbousman. Ekri « Pale ak yon moun » pou mande yon ajan."
+            : "Bonjour. Je suis l'assistant VAlex. Je réponds sur les commandes, la livraison, le paiement, le parrainage et la gratuité des boutiques. Je ne peux pas modifier un compte, un solde, un paiement ou un remboursement. Écrivez « Parler à un humain » pour un agent.",
           { canned: true });
       }
     }
@@ -435,11 +443,9 @@ async function escalate(firstText) {
 async function send(text) {
   const value = String(text || "").trim();
   if (!value || state.busy) return;
-  if (window.VAlexSupport && window.VAlexSupport.detectLanguage) {
-    state.language = window.VAlexSupport.detectLanguage(value);
-  } else {
-    state.language = /[àÿ]|mwen|ou|pale|moun|kijan|poukisa|bonjou|mèsi|mesi|kòb|kob|livrezon|komann/i.test(value) ? "ht" : "fr";
-  }
+  // La langue choisie dans l'en-tête est prioritaire et reste cohérente
+  // entre l'assistant, le suivi humain et les prochains messages.
+  state.language = preferredLanguage();
   updateHumanButton();
   addMessage("user", value);
   const input = $("#agentInput");
@@ -634,3 +640,9 @@ if (document.readyState === "loading") {
 } else {
   mount();
 }
+
+window.addEventListener("valex-language-change", (event) => {
+  const lang = event && event.detail && event.detail.language;
+  state.language = lang === "fr" ? "fr" : "ht";
+  updateHumanButton();
+});
