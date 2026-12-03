@@ -251,3 +251,18 @@ test("les erreurs utilisateur sont neutres et les logs masques", () => {
   assert.match(html, /toast\(msg\+' Code '\+id\+'\.'\)/);
   assert.doesNotMatch(html, /toast\(raw\)/);
 });
+
+
+test("les raccourcis programmes restent sous le profil et la langue pilote l'assistant", () => {
+  const worker = site("_worker.js");
+  const agent = site("agent.js");
+  assert.match(worker, /insertAdjacentElement/);
+  assert.match(worker, /va-language-switch/);
+  assert.match(worker, /VAlexI18n/);
+  assert.match(worker, /va-pro-acheteur/);
+  assert.match(worker, /va-pro-vendeur/);
+  assert.match(agent, /preferredLanguage/);
+  assert.match(agent, /state\.language = preferredLanguage\(\)/);
+  assert.match(agent, /valex-language-change/);
+  assert.match(agent, /Mwen se asistan VAlex/);
+});
