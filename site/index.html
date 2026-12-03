@@ -633,6 +633,7 @@ body{background:#fff}
 .vt__p svg{width:12px;height:12px}
 .vt__pr{position:absolute;left:8px;bottom:8px;color:#fff;font-weight:800;font-size:13px;text-shadow:0 1px 4px rgba(0,0,0,.6)}
 /* onglets du fil */
+.feed__brand{display:flex;align-items:center;justify-content:center;flex:0 0 28px;width:28px;height:28px;margin-right:2px}.feed__brand img{display:block;width:28px;height:28px;object-fit:contain;visibility:visible;opacity:1}
 .feedtabs{position:sticky;top:58px;z-index:5;display:flex;gap:8px;margin:20px -14px 10px;padding:8px 14px;background:#fff;overflow-x:auto;scrollbar-width:none}
 .feedtabs::-webkit-scrollbar{display:none}
 .feedtabs button{flex:0 0 auto;white-space:nowrap;display:flex;align-items:center;gap:5px;padding:8px 14px;border-radius:8px;font-size:14px;font-weight:700;background:#F4F4F4;color:var(--ink-2)}
@@ -3706,6 +3707,7 @@ Object.assign(V,{
     const tab=sessionStorage.getItem('valex_feed')||'pour';
     $('#topbar').innerHTML='';
     this.set('<div class="feed" id="feed"><div class="feed__top"><a class="iconbtn feed__home" href="#/" aria-label="Accueil">'+ico('back',2.2)+'</a>'+
+      '<a class="feed__brand" href="#/" aria-label="VAlex Boutique"><img src="'+IMG.icone+'" alt="VAlex"></a>'+
       '<div class="feed__tabs"><button data-ft="pour" class="'+(tab==='pour'?'on':'')+'">Pour toi</button><button data-ft="suivis" class="'+(tab==='suivis'?'on':'')+'">Abonnements</button></div>'+
       '<a class="iconbtn feed__home" href="#/explorer" aria-label="Rechercher">'+ico('search',2)+'</a></div>'+
       '<div class="feed__list" id="feedL"><div class="feed__item"><div class="spin" style="margin:auto;width:28px;height:28px"></div></div></div></div>');
@@ -6060,6 +6062,8 @@ const bellHtml=()=>'<a class="iconbtn bell" href="#/messages" aria-label="Messag
 (function(){
 const _t=topbar;
 topbar=function(mode,opts){ _t(mode,opts); const t=$('#topbar'); if(!t)return;
+  /* Logo de marque garanti dans chaque variante d'en-tête. */
+  if(!t.querySelector('img.brand__ic'))t.insertAdjacentHTML('afterbegin','<a class="tb-logo" href="#/" aria-label="Accueil VAlex"><img class="brand__ic topbar__brand-icon" src="'+IMG.icone+'" alt="VAlex"></a>');
   if(mode==='vendor')t.insertAdjacentHTML('beforeend',bellHtml());
   /* 31/10 : les notifications sont dans la barre du bas ; le panier reste en haut */
   paintBell(); paintCartTop(); };
