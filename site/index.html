@@ -411,7 +411,7 @@ p{margin:0}
 .boot{min-height:100dvh;display:grid;place-items:center;padding:24px;text-align:center}
 /* ===== V4 : logo, accueil, fil vidéo, commandes ===== */
 .brand{align-items:center;gap:7px}
-.brand__ic{width:28px;height:28px;border-radius:8px;flex:0 0 auto}
+.brand__ic{display:block;width:32px;height:32px;object-fit:contain;visibility:visible;opacity:1;border-radius:8px;flex:0 0 auto}.topbar__brand-icon{width:26px;height:26px;flex:0 0 auto}
 .brand i{margin-left:-6px}
 .boot{background:#050506 center/cover no-repeat;align-items:end}
 .boot__msg{color:#CCCCCC;padding-bottom:36px}
@@ -2003,6 +2003,7 @@ function topbar(mode,opts){
   const cart='<a class="iconbtn" href="#/panier" aria-label="Panier">'+ico('cart')+(cartCount()?'<span class="cnt">'+cartCount()+'</span>':'')+'</a>';
   if(mode==='back'){
     t.innerHTML='<button class="iconbtn" id="tbBack" aria-label="Retour">'+ico('back',2.2)+'</button>'+
+      '<img class="brand__ic topbar__brand-icon" src="'+IMG.icone+'" alt="VAlex">'+
       '<strong style="font-family:var(--ff-d);font-size:16px;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(opts.title||'')+'</strong>'+
       '<div class="topbar__sp"></div>'+cart;
     $('#tbBack').onclick=()=>history.length>1?history.back():go('#/');
