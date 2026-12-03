@@ -2693,13 +2693,9 @@ const V={
     const val=myVars.reduce((t,v)=>t+v.price_cents*v.stock,0);
     const {data:free}=await sb.rpc('shop_free_status',{p_shop:S.shop.id});
     const {data:del}=await sb.from('shop_delivery').select('*').eq('shop_id',S.shop.id).maybeSingle();
-    const {data:pay}=await sb.from('shop_payment').select('*').eq('shop_id',S.shop.id).maybeSingle();
     const tasks=[
-      {d:!!S.shop.logo_url,t:'Ajouter le logo de la boutique',x:'Une boutique sans image inspire moins confiance.',g:'#/ma-boutique'},
-      {d:(ps||[]).length>0,t:'Publier un premier produit',x:'Sans produit, votre page publique est vide.',g:'#/produits/nouveau'},
-      {d:(ps||[]).length>=5,t:'Atteindre 5 produits',x:'En dessous de cinq articles, les visiteurs repartent.',g:'#/produits/nouveau'},
-      {d:!!del,t:'Régler vos conditions de livraison',x:'Chaque produit en hérite.',g:'#/livraison'},
-      {d:!!(pay&&(pay.cash_on_delivery||pay.moncash||pay.bank_transfer)),t:'Choisir vos moyens de paiement',x:'Les acheteurs veulent savoir comment payer.',g:'#/paiement'}];
+      {d:(ps||[]).length>0,t:'Publier un premier produit',x:'Votre boutique sera visible après validation VAlex.',g:'#/produits/nouveau'},
+      {d:!!(del&&(del.mode==='pickup'||Object.keys(del.dept_fees||{}).length>=1)),t:'Régler vos conditions de livraison',x:'Ajoutez au moins une zone desservie ou choisissez le retrait.',g:'#/livraison'}];
     const rest=tasks.filter(t=>!t.d).length;
     this.set('<div class="phead enter"><div class="phead__t"><h1>Bonjour '+esc((S.profile||{}).first_name||'')+'</h1>'+
       '<p>'+(rest?'Il reste '+rest+' chose'+(rest>1?'s':'')+' à régler.':'Votre boutique est complète. Faites-la connaître.')+'</p></div>'+
@@ -6867,20 +6863,17 @@ setInterval(()=>{ try{ if(!S.user||localStorage.getItem('valex_loc_asked')||(LOC
    position de la boutique, vente par caisse
    ========================================================= */
 const SETUP={
-  logo:['Logo de la boutique','Une boutique sans image n\'inspire pas confiance.','#/ma-boutique'],
-  photo:['Photo de la boutique','Une vraie photo de votre boutique ou de votre stand (pas un produit).','#/ma-boutique'],
-  description:['Présentation de la boutique','Au moins 30 caractères : ce que vous vendez, depuis quand, où.','#/ma-boutique'],
-  ville:['Ville et département','Pour que les clients proches vous trouvent.','#/ma-boutique'],
-  position:['Position GPS de la boutique','Touchez « Je suis à ma boutique » quand vous y êtes.','#/ma-boutique'],
-  retour:['Politique de retour','Choisissez-la, même « pas de retour » : le client doit savoir.','#/ma-boutique'],
-  livraison:['Frais de livraison pour les 10 départements','Ou « retrait seulement » si vous ne livrez jamais.','#/livraison'],
-  paiement:['Numéro MonCash ou NatCash','Pour recevoir votre argent.','#/paiement'],
-  identite:['Vérification d\'identité','Pièce d\'identité et selfie, examinés par l\'équipe VAlex.','#/verification']
+  description:['Présentation de la boutique','Expliquez ce que vous vendez et où vous travaillez (30 caractères minimum).','#/ma-boutique'],
+  ville:['Ville et département','Nécessaires pour afficher les zones de service.','#/ma-boutique'],
+  retour:['Politique de retour','Choisissez une règle, même « pas de retour », pour informer l’acheteur.','#/ma-boutique'],
+  livraison:['Au moins une zone de livraison','Ajoutez un tarif pour les zones où vous livrez, ou choisissez « retrait seulement ».','#/livraison'],
+  identite:['Vérification d’identité','Pièce d’identité examinée par VAlex pour sécuriser les ventes.','#/verification'],
+  verification_error:['Vérification technique indisponible','VAlex n’a pas pu lire les exigences. Rechargez la page ou contactez le support.','#/tableau-de-bord']
 };
-async function shopMissing(){ if(!S.shop)return []; try{ const {data}=await sb.rpc('shop_missing',{s:S.shop.id}); return Array.isArray(data)?data:[]; }catch(e){ return []; } }
+async function shopMissing(){ if(!S.shop)return []; try{ const {data,error}=await sb.rpc('shop_missing',{s:S.shop.id}); if(error)throw error; if(!Array.isArray(data))throw new Error('Réponse de vérification invalide.'); S.shopSetupError=null; return data; }catch(e){ S.shopSetupError=e; return ['verification_error']; } }
 function setupHTML(miss){
   if(!miss.length)return '';
-  return '<div class="setupcard enter"><div class="setupcard__h">'+ico('alert',2)+'<div><strong>Obligatoire avant de publier</strong><span>'+miss.length+' case'+(miss.length>1?'s':'')+' rouge'+(miss.length>1?'s':'')+' à remplir. Tant qu\'il en reste, vos produits restent en brouillon.</span></div></div>'+
+  return '<div class="setupcard enter"><div class="setupcard__h">'+ico('alert',2)+'<div><strong>'+(miss.includes('verification_error')?'Vérification indisponible':'À compléter avant de publier')+'</strong><span>'+(miss.includes('verification_error')?'La base n’a pas confirmé les exigences. Rechargez ou contactez le support.':'Ces éléments sont nécessaires pour publier un produit, pas pour rendre votre boutique publique immédiatement.')+'</span></div></div>'+
     miss.map(k=>{ const s=SETUP[k]||[k,'',"#/ma-boutique"]; return '<a class="setupitem" href="'+attr(s[2])+'"><i></i><span><b>'+esc(s[0])+'</b><em>'+esc(s[1])+'</em></span>'+ico('chev',2)+'</a>'; }).join('')+'</div>';
 }
 /* tableau de bord : les cases rouges en premier */
@@ -6900,23 +6893,23 @@ window.addEventListener('click',async e=>{
 (function(){ const _dl=V.delivery; V.delivery=async function(){ await _dl.apply(this,arguments); if(!S.shop)return;
   const {data:d}=await sb.from('shop_delivery').select('mode,dept_fees,fees_may_vary').eq('shop_id',S.shop.id).maybeSingle();
   const f=(d&&d.dept_fees)||{}; const home=S.shop.department;
-  $('#view').insertAdjacentHTML('beforeend','<div class="card enter" id="dfCard" style="margin-top:14px"><div class="card__h"><h3>Frais de livraison par département</h3><span class="badge '+(Object.keys(f).length>=10||(d&&d.mode==='pickup')?'badge--live':'badge--warn')+'">Obligatoire</span></div><div class="card__b">'+
-    '<p class="t-small" style="margin-bottom:10px">Quand vous livrez vous-même, indiquez ce que coûte la livraison vers chaque département. Le client ne voit que le prix de son département, avec la mention « frais fixés par le vendeur ». Si vous ne livrez jamais, choisissez « retrait seulement » plus haut.</p>'+
+  $('#view').insertAdjacentHTML('beforeend','<div class="card enter" id="dfCard" style="margin-top:14px"><div class="card__h"><h3>Frais de livraison par département</h3><span class="badge '+(Object.keys(f).length>=1||(d&&d.mode==='pickup')?'badge--live':'badge--warn')+'">Obligatoire</span></div><div class="card__b">'+
+    '<p class="t-small" style="margin-bottom:10px">Indiquez un tarif pour chaque département où vous livrez. Laissez vide les zones non desservies et mettez 0 si la livraison est gratuite. Vous pourrez ajouter d’autres zones plus tard. Si vous ne livrez jamais, choisissez « retrait seulement ».</p>'+
     '<div class="dfgrid">'+Object.keys(DEPTS).map(k=>'<label><span>'+esc(k)+(k===home?' <em>(chez vous)</em>':'')+'</span><span class="dfin"><input type="number" min="0" step="25" inputmode="numeric" data-dep="'+attr(k)+'" value="'+(f[k]!=null?Math.round(f[k]/100):'')+'" placeholder="GDS"><b>GDS</b></span></label>').join('')+'</div>'+
     '<label class="check" style="margin-top:12px"><input type="checkbox" id="dfVary"'+(d&&d.fees_may_vary?' checked':'')+'> <span>Ces frais peuvent varier un peu (le client en est prévenu)</span></label>'+
-    '<button class="btn btn--pri" id="dfSave" style="margin-top:12px">Enregistrer les 10 prix</button></div></div>');
+    '<button class="btn btn--pri" id="dfSave" style="margin-top:12px">Enregistrer les tarifs</button></div></div>');
   $('#dfSave').onclick=async()=>{ const out={}; let miss=0; $$('#dfCard input[data-dep]').forEach(i=>{ if(i.value===''){miss++;return;} out[i.dataset.dep]=Math.round(Number(i.value)*100); });
-    if(miss&&!(d&&d.mode==='pickup'))return toast('Remplissez les 10 départements (mettez 0 si c\'est gratuit).');
+    if(!Object.keys(out).length&&!(d&&d.mode==='pickup'))return toast('Ajoutez au moins une zone de livraison ou choisissez « retrait seulement ».');
     busy('#dfSave',true,'…'); const {error}=await sb.from('shop_delivery').upsert({shop_id:S.shop.id,dept_fees:out,fees_may_vary:$('#dfVary').checked}); busy('#dfSave',false);
     if(error)return fail(error,'Livraison'); toast('Prix de livraison enregistrés.'); };
 }; })();
 
-/* Ma boutique : position GPS (obligatoire) */
+/* Ma boutique : position GPS facultative */
 (function(){ const _m=V.myShop; V.myShop=function(){ const r=_m.apply(this,arguments); setTimeout(()=>{ if(!S.shop||$('#gpsShop'))return; const f=$('#view .card__f'); if(!f)return;
   const ok=S.shop.geo_lat!=null;
-  f.insertAdjacentHTML('beforebegin','<div class="card__b" style="border-top:1px solid var(--line)"><div class="field" style="margin:0"><label>Position de ma boutique <span class="req">*</span></label>'+
+  f.insertAdjacentHTML('beforebegin','<div class="card__b" style="border-top:1px solid var(--line)"><div class="field" style="margin:0"><label>Position de ma boutique <span class="opt">— facultatif</span></label>'+
     '<button type="button" class="btn btn--sm" id="gpsShop">'+ico('pin',2)+(ok?'Position enregistrée · mettre à jour':'Je suis à ma boutique')+'</button>'+
-    '<div class="hint">Touchez ce bouton quand vous êtes dans votre boutique. Elle sert à montrer vos produits aux clients proches et aux relais VAlex. Elle n\'est jamais affichée au mètre près.</div></div></div>');
+    '<div class="hint">Facultatif : partagez votre position approximative pour aider les clients proches à vous trouver. Vous pouvez vendre sans autoriser le GPS.</div></div></div>');
   $('#gpsShop').onclick=()=>{ if(!navigator.geolocation)return toast('Ce téléphone ne donne pas sa position.'); toast('Recherche de la position…');
     navigator.geolocation.getCurrentPosition(async p=>{ const {error}=await sb.from('shops').update({geo_lat:Math.round(p.coords.latitude*1e5)/1e5,geo_lng:Math.round(p.coords.longitude*1e5)/1e5}).eq('id',S.shop.id);
       if(error)return fail(error,'Position'); await loadSession(); toast('Position de la boutique enregistrée.'); $('#gpsShop').lastChild.textContent='Position enregistrée · mettre à jour'; },
