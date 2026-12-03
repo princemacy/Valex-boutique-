@@ -1,0 +1,57 @@
+name: Nettoyage du site
+
+# Applique le script de nettoyage sur une branche « nettoyage-site » (jamais sur main),
+# vérifie les tests, puis ouvre une demande de fusion. Se lance tout seul au premier ajout
+# de ce fichier, ou à la main depuis l'onglet Actions.
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/nettoyage.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  nettoyage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Appliquer le nettoyage (s'arrête sans rien écrire si un repère est introuvable)
+        run: |
+          node scripts/nettoyage-site.mjs site/_worker.js
+          node --check site/_worker.js
+
+      - name: Icônes PNG depuis le logo vectoriel (V noir, barre orange)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq librsvg2-bin
+          rsvg-convert -w 512 -h 512 site/favicon.svg -o site/icon-512.png
+          rsvg-convert -w 192 -h 192 site/favicon.svg -o site/icon-192.png
+          if [ -f site/apple-touch-icon.png ]; then rsvg-convert -w 180 -h 180 site/favicon.svg -o site/apple-touch-icon.png; fi
+          if [ -f site/favicon-32.png ]; then rsvg-convert -w 32 -h 32 site/favicon.svg -o site/favicon-32.png; fi
+
+      - name: Tests et contrôles du dépôt
+        run: |
+          node --test tests/site.test.mjs
+          node scripts/check-site.mjs site
+
+      - name: Publier la branche et ouvrir la demande de fusion
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "nettoyage-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git checkout -b nettoyage-site
+          git add site
+          git commit -m "Nettoyage: doublons, menu compte, squelettes, logo"
+          git push -f origin nettoyage-site
+          gh pr create --base main --head nettoyage-site \
+            --title "Nettoyage du site : doublons, menu compte, squelettes, logo" \
+            --body "Supprime le formulaire en double Créer ma boutique (tout passe par Ouvrir ma boutique), harmonise Mon compte et les pages VAlex, ajoute des squelettes par type d'écran, corrige le bouton Retour et les commandes vendeur, unifie le logo. Tests et contrôles passés." \
+            || echo "Demande de fusion non créée (réglage du dépôt) : la branche nettoyage-site est prête."
