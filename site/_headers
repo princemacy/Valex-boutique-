@@ -21,6 +21,9 @@
 /manifest.json
   Cache-Control: public, max-age=3600
 
+/sw.js
+  Cache-Control: no-cache, must-revalidate
+
 /404.html
   X-Robots-Tag: noindex
 
