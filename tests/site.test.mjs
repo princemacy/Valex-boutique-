@@ -380,3 +380,24 @@ test("le checkout Kobara est exécuté dans le scope privé du shell principal",
   assert.ok(!html.includes('<script src="/checkout-kobara.js"></script>'));
   assert.ok(html.includes("Checkout sécurisé Kobara"));
 });
+
+
+test("le checkout exige exclusivement le mode Kobara Live et n'expose pas Sandbox", () => {
+  const checkout = site("checkout-kobara.js");
+  assert.ok(checkout.includes('eq("key", "online_pay")'));
+  assert.ok(checkout.includes('eq("code", "kobara")'));
+  assert.ok(checkout.includes('providerResult.data.mode === "live"'));
+  assert.ok(checkout.includes('providerResult.data.active === true'));
+  assert.ok(checkout.includes('AVAILABLE_KOBARA_METHODS = ["moncash"]'));
+  assert.ok(checkout.includes('value="natcash" disabled'));
+  assert.ok(!checkout.includes("KOBARA_TEST_API_URL"));
+  assert.ok(!checkout.includes("VALEX_KOBARA_TEST_ENABLED"));
+});
+
+test("le telephone haïtien accepte 8 chiffres ou 509 plus 8 chiffres", () => {
+  const checkout = site("checkout-kobara.js");
+  assert.ok(checkout.includes('rawPhone.length === 11 && rawPhone.startsWith("509")'));
+  assert.ok(checkout.includes('rawPhone.slice(3)'));
+  assert.ok(checkout.includes('phone.length !== 8'));
+  assert.ok(checkout.includes("customer profile phone"));
+});
