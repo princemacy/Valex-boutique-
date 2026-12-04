@@ -1,0 +1,338 @@
+// VAlex — langue du site, priorité au kreyòl ayisyen.
+// Le choix est conservé localement et peut être changé depuis chaque écran.
+
+const FRENCH_TO_HT = {
+  "Accueil":"Akèy","Catégories":"Kategori","Rayons":"Kategori","Vidéos":"Videyo",
+  "Notifications":"Notifikasyon","Compte":"Kont","Votre compte":"Kont ou",
+  "Panier":"Panyen","Commander":"Kòmande","Vendre":"Vann","Publier":"Pibliye",
+  "Recommandés pour vous":"Nou rekòmande pou ou","Liste d'envies":"Lis sa mwen vle",
+  "Vus récemment":"Sa ou te gade dènyèman","Boutiques suivies":"Boutik mwen suiv yo",
+  "Mes commandes":"Kòmand mwen yo","Mes achats":"Acha mwen yo",
+  "Commandes de ma boutique":"Kòmand boutik mwen","En attente":"An atant",
+  "En cours":"An kou","Expédiées":"Voye","Acceptées":"Aksepte",
+  "À évaluer":"Pou evalye","Livrées":"Livre","Annulées":"Anile",
+  "Messages":"Mesaj","Service client":"Sèvis kliyan","À propos":"Konsènan",
+  "FAQ":"Kesyon yo poze souvan","Questions fréquentes, nous écrire":"Kesyon moun poze souvan, ekri nou",
+  "Conditions et règles":"Kondisyon ak règ","Conditions":"Kondisyon",
+  "Confidentialité":"Konfidansyalite","Se déconnecter":"Dekonekte",
+  "Paramètres":"Paramèt","Créer ma boutique":"Kreye boutik mwen",
+  "Ouvrir ma boutique":"Louvri boutik mwen","Ma boutique":"Boutik mwen",
+  "Ma boutique (espace vendeur)":"Boutik mwen (espas vandè)",
+  "Mes adresses":"Adrès mwen yo","Mes informations":"Enfòmasyon mwen",
+  "Devenir livreur VAlex":"Vin livre VAlex","Bientôt · inscriptions ouvertes":"Talè · enskripsyon ap louvri",
+  "Favoris":"Favori","Historique":"Istwa","Suivis":"Sa mwen suiv",
+  "Rechercher":"Chèche","Que cherchez-vous ?":"Kisa w ap chèche?",
+  "Tous les articles":"Tout pwodwi yo","Aucun article publié pour l'instant.":"Pa gen pwodwi ki pibliye pou kounye a.",
+  "Paiement":"Peman","Livraison":"Livrezon","Où livrer ?":"Ki kote pou livre?",
+  "Gérer":"Jere","Nouvelle adresse":"Nouvo adrès",
+  "Espèces à la livraison":"Lajan kach lè yo livre","Retrait sur place":"Vin pran sou plas",
+  "Retrait sur place uniquement":"Vin pran sou plas sèlman",
+  "Livraison incluse dans le prix":"Livrezon deja nan pri a",
+  "Livraison facturée en plus":"Peye livrezon an apa",
+  "Tarif selon la zone":"Pri selon zòn nan",
+  "Frais de livraison par département":"Frè livrezon selon depatman",
+  "Frais de livraison pour les 10 départements":"Frè selon zòn ou sèvi yo",
+  "Enregistrer les 10 prix":"Anrejistre frè zòn yo","Enregistrer":"Anrejistre",
+  "Moyens de paiement enregistrés.":"Mwayen peman yo anrejistre.",
+  "Comment vos clients vous paient. L'argent va directement du client à vous.":"Kijan kliyan ou yo ap peye w. Lajan an ale dirèkteman ba ou.",
+  "Numéro MonCash":"Nimewo MonCash","Numéro NatCash":"Nimewo NatCash",
+  "MonCash":"MonCash","NatCash":"NatCash",
+  "Le client envoie l'argent à votre numéro et indique le numéro de transaction.":"Kliyan an voye lajan sou nimewo ou epi li bay nimewo tranzaksyon an.",
+  "Transfert avant expédition.":"Transfè anvan ou voye kòmand lan.",
+  "Le mode le plus rassurant pour un premier achat.":"Se mwayen ki pi rassiran pou premye acha a.",
+  "Commander et suivre vos achats":"Kòmande epi suiv acha ou yo",
+  "Compte acheteur":"Kont achtè","Compte vendeur":"Kont vandè",
+  "Se connecter":"Konekte","Créer un compte":"Kreye yon kont",
+  "Mot de passe oublié ?":"Ou bliye modpas ou?","Email":"Imèl","Mot de passe":"Modpas",
+  "Téléphone":"Telefòn","Département":"Depatman","Ville":"Vil","Adresse":"Adrès",
+  "Prénom":"Non","Nom":"Siyati","Ajouter":"Ajoute","Annuler":"Anile",
+  "Continuer":"Kontinye","Recommencer":"Eseye ankò","Prix":"Pri","Stock":"Stòk",
+  "Quantité":"Kantite","Total":"Total","Confirmer":"Konfime",
+  "Confirmer la commande":"Konfime kòmand lan","Commande envoyée":"Kòmand lan voye",
+  "Suivre":"Swiv","Voir tout":"Gade tout","Voir":"Gade",
+  "Plus tard":"Pita","Fermer":"Fèmen","Retour":"Retounen",
+  "Ajouter au panier":"Mete nan panyen","Acheter":"Achte",
+  "Vendeur":"Vandè","Acheteur":"Achtè","Produits":"Pwodwi",
+  "Ma page publique":"Paj piblik mwen","Voir la marketplace":"Gade mache a",
+  "Tableau de bord":"Tablo kontwòl","Statistiques":"Estatistik",
+  "Publicités":"Piblisite","Abonnement":"Abònman",
+  "Pour ma boutique":"Pou boutik mwen","Pour mes achats":"Pou acha mwen",
+  "VAlex Pro":"VAlex Pro","Programmes VAlex":"Pwogram VAlex",
+  "Influenceur / Ambassadeur":"Enfliyansè / Anbasadè",
+  "Programme Influenceur & Ambassadeur":"Pwogram Enfliyansè ak Anbasadè",
+  "Présentez votre profil, envoyez votre candidature et suivez son état.":"Prezante pwofil ou, voye kandidati ou epi suiv sitiyasyon li.",
+  "Candidature, collaborations et suivi":"Kandidati, kolaborasyon ak swivi",
+  "Nom complet":"Non konplè","Nom public":"Non piblik",
+  "Présentation":"Prezantasyon","Catégories de contenu":"Kategori kontni",
+  "Pays de votre audience":"Peyi moun ki suiv ou yo",
+  "Langues de votre audience":"Lang moun ki suiv ou yo",
+  "Nombre approximatif d'abonnés":"Kantite moun ki suiv ou apeprè",
+  "Profil TikTok":"Pwofil TikTok","Profil YouTube":"Pwofil YouTube",
+  "Identifiant / nom d'utilisateur":"Idantifyan / non itilizatè",
+  "Lien du profil":"Lyen pwofil la","Abonnés":"Moun ki suiv ou",
+  "Enregistrer le brouillon":"Anrejistre bouyon an",
+  "Envoyer ma candidature":"Voye kandidati mwen",
+  "Votre candidature est en cours d'examen.":"Yo ap egzamine kandidati ou.",
+  "Votre candidature est validée.":"Yo valide kandidati ou.",
+  "Candidature refusée":"Yo refize kandidati a",
+  "Aucun programme n'est encore activé pour ce compte.":"Pa gen pwogram ki aktive pou kont sa a ankò.",
+  "Commissions disponibles":"Komisyon ki disponib","Commissions en attente":"Komisyon an atant",
+  "Boutiques accompagnées":"Boutik w ap akonpaye","Commandes attribuées":"Kòmand ki asosye",
+  "Vues visibles":"Vizyon ki disponib","Code ambassadeur":"Kòd anbasadè",
+  "Aucune boutique accompagnée pour le moment.":"Ou poko akonpaye okenn boutik.",
+  "Votre profil est prêt à être envoyé.":"Pwofil ou pare pou voye.",
+  "Ajoutez au moins un profil TikTok ou YouTube.":"Ajoute omwen yon pwofil TikTok oswa YouTube.",
+  "Cette candidature est déjà envoyée ou vérifiée.":"Kandidati sa a deja voye oswa verifye.",
+  "Votre boutique n'est pas encore complète":"Boutik ou poko fin konfigire",
+  "Obligatoire avant de publier":"Obligatwa anvan ou pibliye",
+  "Présentation de la boutique":"Prezantasyon boutik la","Ville et département":"Vil ak depatman",
+  "Politique de retour":"Règleman retou","Vérification d'identité":"Verifikasyon idantite",
+  "Position GPS de la boutique":"Pozisyon GPS boutik la","Photo de la boutique":"Foto boutik la",
+  "Logo de la boutique":"Logo boutik la","Zones livrées et frais":"Zòn livrezon ak frè yo",
+  "Choisissez les départements que vous desservez, ou le retrait uniquement.":"Chwazi depatman ou sèvi yo, oswa chwazi vin pran sou plas sèlman.",
+  "Indiquez les départements que vous desservez. Laisser vide signifie que vous ne livrez pas dans ce département; 0 signifie gratuit.":"Endike depatman ou sèvi yo. Kite yon chan vid si ou pa livre nan depatman sa a; mete 0 si livrezon an gratis.",
+  "Indiquez les départements que vous desservez. Laissez vide un département que vous ne livrez pas; mettez 0 si la livraison est gratuite. Choisissez « Retrait sur place uniquement » si vous ne livrez pas.":"Endike depatman ou sèvi yo. Kite yon chan vid si ou pa livre nan depatman sa a; mete 0 si livrezon an gratis. Chwazi « Vin pran sou plas sèlman » si ou pa livre.",
+  "Enregistrer mes zones":"Anrejistre zòn mwen yo",
+  "Choisissez au moins un département desservi, ou le retrait uniquement.":"Chwazi omwen yon depatman ou sèvi, oswa chwazi vin pran sou plas sèlman.",
+  "Le vendeur ne livre pas dans votre département.":"Vandè a pa livre nan depatman ou.",
+  "Aucun moyen de paiement disponible.":"Pa gen mwayen peman ki disponib.",
+  "Aucune boutique accompagnée renvoyée par le serveur.":"Sèvè a poko retounen okenn boutik ou akonpaye.",
+  "Connexion impossible":"Koneksyon pa posib","Connectez-vous":"Konekte","Réessayez":"Eseye ankò",
+  "Connexion requise":"Ou dwe konekte","En cours d'examen":"An kou evalyasyon",
+  "Brouillon":"Bouyon","À corriger":"Pou korije","Devenir ambassadeur VAlex":"Vin anbasadè VAlex",
+  "Réseaux sociaux":"Rezo sosyal","Enregistrement…":"Ap anrejistre…",
+  "Paiement non disponible pour le moment":"Peman an poko disponib pou kounye a",
+  "Moyens de paiement VAlex qui sont prévus":"Mwayen peman VAlex ki prevwa",
+  "Le paiement central VAlex est désactivé dans la configuration.":"Peman santral VAlex la dezaktive nan konfigirasyon an.",
+  "Kobara n'est pas activé pour les paiements VAlex.":"Kobara poko aktive pou peman VAlex yo.",
+  "L'assistant est momentanément indisponible.":"Asistan an pa disponib pou moman an.",
+  "Assistant IA":"Asistan IA","Contacter un agent":"Kontakte yon ajan",
+  "Parler à un humain":"Pale ak yon moun","Langue":"Lang",
+  "Plans acheteur et vendeur":"Plan pou achtè ak vandè",
+"Paiement non disponible pour le moment":"Peman an poko disponib pou kounye a",
+"Le paiement central VAlex est désactivé dans la configuration.":"Peman santral VAlex la dezaktive nan konfigirasyon an.",
+"Kobara n'est pas activé pour les paiements VAlex.":"Kobara poko aktive pou peman VAlex yo.",
+"VAlex ne peut pas vérifier l'état du paiement. Aucune commande ne sera envoyée.":"VAlex pa ka verifye sitiyasyon peman an. Pa gen okenn kòmand ki pral voye.",
+"La configuration Kobara est activée, mais ce formulaire n'est pas encore relié au nouveau flux de paiement groupé. Le paiement reste bloqué par sécurité.":"Kobara aktive, men fòm sa a poko konekte ak nouvo sistèm peman gwoupe a. Peman an rete bloke pou sekirite.",
+"Ne transférez pas d'argent directement au vendeur depuis ce parcours. Le paiement direct ne bénéficie pas de la protection du paiement central VAlex.":"Pa voye lajan dirèkteman bay vandè a nan etap sa a. Peman dirèk la pa jwenn pwoteksyon peman santral VAlex.",
+"Retourner au panier. Vos articles y restent enregistrés.":"Retounen nan panyen an. Pwodwi ou yo ap rete ladan l.",
+"Livraison du vendeur":"Livrezon vandè a",
+"Relais VAlex":"Relè VAlex","Votre relais VAlex":"Relè VAlex ou a",
+"Le paiement est effectué via VAlex. Le relais ne reçoit pas votre argent et le suivi reste dans votre compte.":"Peman an fèt atravè VAlex. Relè a pa resevwa lajan ou; swivi a rete nan kont ou.",
+"Un paiement groupé pour toutes les boutiques de votre panier.":"Yon sèl peman pou tout boutik ki nan panyen ou.",
+"Adresse de livraison":"Adrès livrezon","Ajouter une adresse avant de commander.":"Ajoute yon adrès anvan ou pase kòmand.",
+"Paiement sécurisé par VAlex":"Peman sekirize pa VAlex",
+"Le paiement est regroupé en une seule session Kobara, même si votre panier contient plusieurs boutiques. VAlex confirme la commande uniquement après la confirmation serveur du paiement.":"Tout peman an pase nan yon sèl sesyon Kobara, menm si panyen ou gen plizyè boutik. VAlex konfime kòmand lan sèlman apre sèvè a konfime peman an.",
+"Vous payez sur la page sécurisée Kobara.":"Ou peye sou paj sekirize Kobara.",
+"Vous payez sur la page sécurisée Kobara si ce moyen est disponible.":"Ou peye sou paj sekirize Kobara si mwayen sa a disponib.",
+"Ne transférez pas d’argent directement à un vendeur. VAlex ne reconnaît un paiement que lorsque Kobara l’a confirmé côté serveur.":"Pa voye lajan dirèkteman bay yon vandè. VAlex rekonèt peman an sèlman lè Kobara konfime li sou sèvè a.",
+"Total estimé":"Total estime",
+"Le montant définitif est calculé et vérifié par le serveur avant l’ouverture du paiement.":"Sèvè a kalkile epi verifye montan final la anvan li ouvri peman an.",
+"Continuer vers le paiement sécurisé":"Kontinye pou peman sekirize a",
+"Préparation du paiement…":"Ap prepare peman an…",
+"Le paiement central VAlex n'est pas encore activé en production. Votre commande n'a pas été envoyée.":"Peman santral VAlex poko aktive an pwodiksyon. Kòmand ou a pa t voye.",
+"Kobara Live n'est pas encore activé dans la configuration serveur. Aucun paiement n'a été lancé.":"Kobara Live poko aktive nan konfigirasyon sèvè a. Pa gen okenn peman ki te kòmanse.",
+"Ajoutez un numéro haïtien valide de 8 chiffres dans votre profil avant de payer.":"Mete yon nimewo telefòn ayisyen valab ki gen 8 chif nan pwofil ou anvan ou peye.",
+"Choisissez une adresse de livraison ou ajoutez-en une.":"Chwazi yon adrès livrezon oswa ajoute youn.",
+"Commande ou moyen de paiement invalide.":"Kòmand lan oswa mwayen peman an pa valab.",
+"Un ou plusieurs articles ne sont plus disponibles ou le stock est insuffisant. Vérifiez votre panier.":"Gen youn oswa plizyè atik ki pa disponib ankò oswa ki pa gen ase nan stòk. Verifye panyen ou.",
+"Ce moyen de paiement est temporairement indisponible. Choisissez MonCash.":"Mwayen peman sa a pa disponib pou moman an. Chwazi MonCash.",
+"NatCash — indisponible temporairement":"NatCash — pa disponib pou kounye a",
+"Kobara signale un incident sur les paiements NatCash. MonCash reste proposé.":"Kobara rapòte yon pwoblèm sou peman NatCash yo. MonCash rete disponib.",
+"Paiement en attente":"Peman an an atant","Paiement confirmé":"Peman an konfime",
+"Paiement VAlex indisponible":"Peman VAlex pa disponib",
+"Le checkout réel n’est pas encore ouvert. Votre panier reste enregistré et aucune commande n’a été envoyée.":"Peman reyèl la poko louvri. Panyen ou rete anrejistre epi pa gen okenn kòmand ki te voye.",
+"Pour protéger vos achats, VAlex exige que le paiement central soit activé et que Kobara soit configuré en mode Live. Le mode Test n’est pas utilisé sur ce parcours.":"Pou pwoteje acha ou yo, VAlex mande pou peman santral la aktive epi Kobara byen konfigire an mòd Live. Nou pa itilize mòd Test nan etap sa a.",
+"Retourner au panier":"Retounen nan panyen an",
+"Paiement non confirmé":"Peman an poko konfime","Vérifier le paiement":"Verifye peman an",
+"Vérification…":"Ap verifye…",
+"Le statut est toujours en attente. Vous pouvez vérifier à nouveau dans quelques instants.":"Estati a toujou an atant. Ou ka verifye ankò nan kèk moman.",
+"Paiement confirmé par le webhook signé Kobara. Les fonds du vendeur restent bloqués jusqu'à la réception.":"Webhook Kobara a konfime peman an. Lajan vandè a rete bloke jiskaske kliyan an konfime li resevwa kòmand lan.",
+"Le serveur n'a pas retourné le groupe de paiement.":"Sèvè a pa retounen gwoup peman an.",
+"Le statut définitif vient du serveur, jamais du simple retour du navigateur.":"Se sèvè a ki bay estati final la; retou navigatè a poukont li pa sifi.",
+"Ne payez pas une deuxième fois pendant cette vérification.":"Pa peye yon dezyèm fwa pandan verifikasyon sa a.",
+"Retourner au panier":"Retounen nan panyen an",
+"Voir mes commandes":"Gade kòmand mwen yo",
+"Kreyòl":"Kreyòl","Français":"Franse"
+};
+
+const KEY = "valex_language_preference";
+let language = "ht";
+try {
+  const saved = localStorage.getItem(KEY);
+  language = saved === "fr" ? "fr" : "ht";
+} catch (_) {}
+
+const dictionary = new Map(
+  Object.entries(FRENCH_TO_HT).map(([fr, ht]) => [fr.trim().toLocaleLowerCase("fr"), ht])
+);
+const originalText = new WeakMap();
+const lastText = new WeakMap();
+const originalAttributes = new WeakMap();
+const lastAttributes = new WeakMap();
+
+function normalize(value) {
+  return String(value == null ? "" : value).replace(/\s+/g, " ").trim().toLocaleLowerCase("fr");
+}
+function preserveWhitespace(original, translated) {
+  const leading = (String(original).match(/^\s*/) || [""])[0];
+  const trailing = (String(original).match(/\s*$/) || [""])[0];
+  return leading + translated + trailing;
+}
+function translateText(textNode) {
+  const parent = textNode.parentElement;
+  if (!parent || parent.closest("script,style,noscript,textarea,input,select,option,[data-no-translate]")) return;
+  const current = textNode.nodeValue || "";
+  const previous = lastText.get(textNode);
+  let base = originalText.get(textNode);
+  if (base === undefined || (previous !== undefined && current !== previous)) {
+    base = current;
+    originalText.set(textNode, base);
+  }
+  const translated = language === "ht" ? dictionary.get(normalize(base)) : null;
+  const next = translated ? preserveWhitespace(base, translated) : base;
+  if (current !== next) textNode.nodeValue = next;
+  lastText.set(textNode, next);
+}
+function translateAttribute(element, name) {
+  const current = element.getAttribute(name);
+  if (current === null) return;
+  let originals = originalAttributes.get(element);
+  if (!originals) { originals = new Map(); originalAttributes.set(element, originals); }
+  let applied = lastAttributes.get(element);
+  if (!applied) { applied = new Map(); lastAttributes.set(element, applied); }
+  const previous = applied.get(name);
+  let base = originals.get(name);
+  if (base === undefined || (previous !== undefined && current !== previous)) {
+    base = current;
+    originals.set(name, base);
+  }
+  const translated = language === "ht" ? dictionary.get(normalize(base)) : null;
+  const next = translated ? preserveWhitespace(base, translated) : base;
+  if (current !== next) element.setAttribute(name, next);
+  applied.set(name, next);
+}
+function translateRoot(root) {
+  if (!root) return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let current;
+  while ((current = walker.nextNode())) translateText(current);
+  if (root.querySelectorAll) {
+    root.querySelectorAll("[placeholder],[aria-label],[title],[alt]").forEach((element) => {
+      ["placeholder","aria-label","title","alt"].forEach((name) => translateAttribute(element, name));
+    });
+  }
+  document.documentElement.lang = language === "ht" ? "ht" : "fr";
+}
+function setLanguage(value) {
+  language = value === "fr" ? "fr" : "ht";
+  try { localStorage.setItem(KEY, language); } catch (_) {}
+  document.documentElement.lang = language === "ht" ? "ht" : "fr";
+  translateRoot(document.body);
+  updateLanguageControl();
+  window.dispatchEvent(new CustomEvent("valex:language-change", { detail: { language: language } }));
+}
+function updateLanguageControl() {
+  const button = document.getElementById("valex-language-toggle");
+  if (!button) return;
+  button.textContent = language === "ht" ? "FR" : "HT";
+  button.title = language === "ht" ? "Chanje sou franse" : "Chanje sou kreyòl";
+  button.setAttribute("aria-label", button.title);
+}
+function ensureLanguageControl() {
+  const bar = document.getElementById("topbar");
+  if (!bar) return;
+  let button = document.getElementById("valex-language-toggle");
+  if (button && button.parentElement !== bar) button.remove();
+  if (!button) {
+    button = document.createElement("button");
+    button.type = "button";
+    button.id = "valex-language-toggle";
+    button.className = "valex-lang-toggle";
+    button.setAttribute("data-no-translate", "1");
+    button.addEventListener("click", () => setLanguage(language === "ht" ? "fr" : "ht"));
+    bar.appendChild(button);
+  }
+  updateLanguageControl();
+}
+function addPaymentLogos() {
+  document.querySelectorAll("#view label.pick strong").forEach((strong) => {
+    const name = normalize(strong.textContent);
+    const src = name === "moncash" ? "/moncash.svg" : name === "natcash" ? "/natcash.svg" : "";
+    if (!src || strong.querySelector(".valex-payment-logo")) return;
+    const image = document.createElement("img");
+    image.className = "valex-payment-logo";
+    image.src = src;
+    image.alt = "";
+    image.width = 28;
+    image.height = 28;
+    image.setAttribute("aria-hidden", "true");
+    strong.prepend(image);
+    strong.classList.add("valex-payment-brand");
+  });
+}
+function addStyle() {
+  if (document.getElementById("valex-language-style")) return;
+  const css = [
+    "#topbar .topbar__brand-icon{display:none!important}",
+    "#topbar .valex-lang-toggle{flex:0 0 auto;min-width:42px;height:34px;padding:0 9px;border:1px solid #D5B15A;border-radius:999px;background:#FFF9E9;color:#7D5A0A;font:700 12px/1 Arial,sans-serif;letter-spacing:.04em;box-shadow:0 0 12px rgba(213,177,90,.18)}",
+    ".tabbar a.on{color:#C29A42!important;position:relative;text-shadow:0 0 10px rgba(194,154,66,.16)}",
+    ".tabbar a.on svg{filter:drop-shadow(0 0 5px rgba(194,154,66,.42))!important;transform:translateY(-2px) scale(1.06)!important}",
+    ".tabbar a.on:after{content:'';position:absolute;top:1px;left:50%;width:5px;height:5px;border-radius:50%;background:#D4AF55;box-shadow:0 0 9px rgba(212,175,85,.85);transform:translateX(-50%)}",
+    ".nav a.item.on{color:#B88B34!important;background:rgba(212,175,85,.10);box-shadow:inset 3px 0 0 #D4AF55}",
+    ".valex-payment-brand{display:inline-flex;align-items:center;gap:8px}",
+    ".valex-payment-logo{width:28px;height:28px;object-fit:contain;border-radius:7px;flex:0 0 auto}",
+    ".valex-programs__heading{background:#FAF7EF;font-weight:800;color:#805F20}",
+    ".valex-programs__heading>span{font-weight:800}",
+    ".valex-programs .lrow:last-child{border-bottom:0}",
+    ".valex-program-page{padding-bottom:18px}",
+    ".valex-program-page .valex-status{border:1px solid var(--line);border-radius:12px;padding:12px;background:#FAF7EF;margin:12px 0}",
+    ".valex-program-page .valex-field{margin:12px 0}",
+    ".valex-program-page .valex-field label{display:block;font-size:13px;font-weight:700;margin-bottom:6px}",
+    ".valex-program-page .valex-field input,.valex-program-page .valex-field textarea{width:100%;border:1px solid var(--line);border-radius:9px;padding:11px;font:inherit;background:#fff;color:var(--ink)}",
+    ".valex-program-page .valex-field textarea{min-height:90px;resize:vertical}",
+    ".valex-program-page .valex-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}",
+    ".valex-program-page .valex-statgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}",
+    ".valex-program-page .valex-stat{border:1px solid var(--line);border-radius:12px;padding:12px;background:#fff}",
+    ".valex-program-page .valex-stat b{display:block;font-size:20px}",
+    ".valex-program-page .valex-stat span{font-size:12px;color:var(--ink-3)}"
+  ].join("\n");
+  const style = document.createElement("style");
+  style.id = "valex-language-style";
+  style.textContent = css;
+  document.head.appendChild(style);
+}
+function patchAiLanguage() {
+  const client = window.sb;
+  if (!client || !client.functions || typeof client.functions.invoke !== "function") return;
+  const nativeInvoke = client.functions.invoke;
+  if (nativeInvoke.__valexLanguagePatched) return;
+  const invoke = nativeInvoke.bind(client.functions);
+  const wrapped = function(name, options) {
+    if (name === "valex-ai") {
+      const next = Object.assign({}, options || {});
+      next.body = Object.assign({}, (options && options.body) || {}, { language: language });
+      return invoke(name, next);
+    }
+    return invoke(name, options);
+  };
+  Object.defineProperty(wrapped, "__valexLanguagePatched", { value: true });
+  client.functions.invoke = wrapped;
+}
+function refresh() {
+  translateRoot(document.body);
+  ensureLanguageControl();
+  addPaymentLogos();
+  addStyle();
+  patchAiLanguage();
+}
+window.VAlexLocale = {
+  getLanguage: () => language,
+  setLanguage,
+  refresh,
+  translate: (value) => language === "ht" ? (dictionary.get(normalize(value)) || value) : value
+};
+document.documentElement.lang = language === "ht" ? "ht" : "fr";
+refresh();
+const observer = new MutationObserver(() => refresh());
+observer.observe(document.body, { childList: true, subtree: true, characterData: true });
