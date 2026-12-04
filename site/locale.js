@@ -172,6 +172,10 @@ const FRENCH_TO_HT = {
   "Les statistiques sur 90 jours sont réservées aux boutiques Pro déjà activées.":"Estatistik sou 90 jou yo rezève pou boutik Pro ki deja aktive.",
   "La vitrine IA premium est réservée aux boutiques Pro déjà activées.":"Vitrin IA primyòm nan rezève pou boutik Pro ki deja aktive.",
   "Cette fonction est réservée aux boutiques VAlex Pro.":"Fonksyon sa a rezève pou boutik VAlex Pro.",
+  "Influenceur":"Enfliyansè",
+  "Ambassadeur / partenaire":"Anbasadè / patnè",
+  "Création de contenu et collaborations":"Kreyasyon kontni ak kolaborasyon",
+  "Parrainage et accompagnement de boutiques":"Parennaj ak akonpayman boutik",
 "Kreyòl":"Kreyòl","Français":"Franse"
 };
 
