@@ -240,8 +240,19 @@ test("les squelettes reprennent la structure des cartes et des vues réelles", (
   assert.match(html, /sk-checkout-shop/);
   assert.match(html, /sk-order-card/);
   assert.match(html, /sk-shop-banner/);
+  assert.match(html, /sk-cart-row/);
+  assert.match(html, /sk-seller-product/);
+  assert.match(html, /sk-thread-bubble/);
+  assert.match(html, /sk-category-grid/);
+  assert.match(html, /sk-stats-grid/);
   assert.match(html, /skeleton\(4,'shop'\)/);
   assert.match(html, /skeleton\(2,'checkout'\)/);
+  assert.match(html, /skeleton\(2,'cart'\)/);
+  assert.match(html, /skeleton\(3,'sellerProducts'\)/);
+  assert.match(html, /skeleton\(2,'messageThread'\)/);
+  assert.match(html, /skeleton\(2,'categories'\)/);
+  assert.match(html, /skeleton\(2,'stats'\)/);
+  assert.match(html, /skeleton\(2,'messages'\)/);
 });
 
 test("le Worker ne crée plus de couche squelette superposée au site", () => {
