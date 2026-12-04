@@ -383,10 +383,12 @@ function rewriteSetupText() {
     }
   });
 }
+let checkoutHoldPending = false;
 async function showCheckoutHold() {
   if (!String(location.hash || "").startsWith("#/commander")) return;
   const host = rootView();
-  if (!host || host.querySelector(".valex-checkout-hold")) return;
+  if (!host || host.querySelector(".valex-checkout-hold") || checkoutHoldPending) return;
+  checkoutHoldPending = true;
 
   const client = db();
   let reason = "Le paiement central VAlex n'est pas encore disponible dans cette version du parcours.";
@@ -410,8 +412,8 @@ async function showCheckoutHold() {
     }
   }
 
-  if (!String(location.hash || "").startsWith("#/commander")) return;
-  if (host.querySelector(".valex-checkout-hold")) return;
+  if (!String(location.hash || "").startsWith("#/commander")) { checkoutHoldPending = false; return; }
+  if (host.querySelector(".valex-checkout-hold")) { checkoutHoldPending = false; return; }
   host.replaceChildren();
   const page = add(host, make("div", null, "valex-program-page valex-checkout-hold"));
   const heading = add(page, make("div", null, "phead enter"));
@@ -443,6 +445,7 @@ async function showCheckoutHold() {
   const backFr = add(page, make("p", "Retourner au panier. Vos articles y restent enregistrés.", "t-small"));
   backFr.style.marginTop = "10px";
   if (window.VAlexLocale) window.VAlexLocale.refresh();
+  checkoutHoldPending = false;
 }
 
 function routeChanged() {
@@ -470,6 +473,7 @@ function observe() {
   enhanceAccount();
   enhanceDeliveryEditor();
   rewriteSetupText();
+  if (String(location.hash || "").startsWith("#/commander")) showCheckoutHold();
 }
 const observer = new MutationObserver(observe);
 if (document.readyState === "loading") {
