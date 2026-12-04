@@ -252,6 +252,17 @@ p{margin:0}
 .sk-chart-bars .sk{flex:1;border-radius:5px 5px 0 0}
 .sk-category-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .sk-category-icon{width:40px;height:40px;border-radius:var(--r-s)}
+.sk-cart,.sk-seller-products,.sk-thread{display:grid;gap:12px}
+.sk-cart-row,.sk-seller-product{display:flex;align-items:center;gap:11px;padding:11px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-m)}
+.sk-cart-thumb,.sk-seller-thumb{width:68px;height:68px;border-radius:var(--r-s)}
+.sk-cart-copy,.sk-seller-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:5px}
+.sk-cart-price{width:64px;display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+.sk-cart-total{margin-top:6px}
+.sk-seller-thumb{width:76px;height:76px}
+.sk-seller-actions{display:flex;flex-direction:column;gap:6px}
+.sk-thread-bubble{display:flex;flex-direction:column;gap:6px;max-width:76%;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.sk-thread-bubble.right{justify-self:end;background:var(--pine-soft)}
+.sk-thread-compose{display:flex;align-items:center;gap:10px;margin-top:12px}
 @media(prefers-reduced-motion:reduce){.sk{animation:none;background:var(--line-2)}}
 .loadslow{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 12px;padding:10px 12px;border:1px solid #F3C9A8;border-radius:12px;background:#FFF7F0;color:#7A3A00;font-size:13px;font-weight:600}
 .loadslow button{border:0;border-radius:10px;background:#FF6A00;color:#fff;font-weight:800;font-size:13px;padding:8px 12px;cursor:pointer}
@@ -2138,6 +2149,28 @@ function skeleton(n,kind){
       Array.from({length:8},(_,i)=>'<span class="sk" style="height:'+([38,55,44,76,62,88,70,96][i])+'%"></span>').join('')+
       '</div></div></div>';
   }
+  if(kind==='cart'){
+    return '<div class="sk-cart" aria-hidden="true">'+
+      repeat(()=>'<div class="sk-cart-row"><span class="sk sk-cart-thumb"></span>'+
+        '<span class="sk-cart-copy">'+line('82%','13px')+line('54%','11px')+line('36%','10px')+'</span>'+
+        '<span class="sk-cart-price">'+line('28%','13px')+line('56%','27px')+'</span></div>')+
+      '<div class="sk-panel sk-cart-total">'+line('46%','12px')+line('32%','20px')+line('100%','44px')+'</div>'+
+    '</div>';
+  }
+  if(kind==='sellerProducts'){
+    return '<div class="sk-seller-products" aria-hidden="true">'+repeat(()=>
+      '<div class="sk-seller-product"><span class="sk sk-seller-thumb"></span>'+
+      '<span class="sk-seller-copy">'+line('82%','13px')+line('60%','10px')+line('36%','12px')+'</span>'+
+      '<span class="sk-seller-actions">'+line('42px','28px')+line('42px','28px')+'</span></div>')+'</div>';
+  }
+  if(kind==='messageThread'){
+    return '<div class="sk-thread" aria-hidden="true">'+
+      '<div class="sk-thread-bubble left">'+line('72%','11px')+line('42%','11px')+'</div>'+
+      '<div class="sk-thread-bubble right">'+line('84%','11px')+line('55%','11px')+'</div>'+
+      '<div class="sk-thread-bubble left">'+line('90%','11px')+'</div>'+
+      '<div class="sk-thread-compose">'+line('100%','44px')+line('42px','42px')+'</div>'+
+    '</div>';
+  }
   if(kind==='panel'){
     return '<div class="sk-panel-list" aria-hidden="true">'+repeat(()=>
       '<div class="sk-panel">'+line('46%','16px')+line('82%','11px')+line('64%','11px')+'</div>')+'</div>';
@@ -2508,7 +2541,7 @@ const V={
         '<a class="btn btn--pri" href="#/explorer">Voir les articles</a></div></div>');
       return;
     }
-    this.set(skeleton(2));
+    this.set(skeleton(2,'cart'));
     const ids=S.cart.map(l=>l.variantId);
     const {data:vs,error}=await sb.from('product_variants')
       .select('*, products(id,title,status,shop_id, shops(id,name,slug,city), product_images(storage_path,is_primary,position))')
@@ -3461,7 +3494,7 @@ const V={
     this.set('<div class="phead enter"><div class="phead__t"><h1>Assistance</h1>'+
       '<p>Une question sur un compte, une commande, un paiement ou une publicité. Un agent vous répond ici.</p></div>'+
       '<a class="btn btn--sm" href="#/aide">'+ico('help')+'Aide</a></div>'+
-      '<div id="spBody">'+skeleton(2,'panel')+'</div>');
+      '<div id="spBody">'+skeleton(2,'messageThread')+'</div>');
     if(!MP){
       $('#spBody').innerHTML='<div class="card enter"><div class="card__b stack">'+
         '<h3>Assistance pas encore activée</h3>'+
@@ -3931,7 +3964,7 @@ Object.assign(V,{
   /* ---------- PAGE BOUTIQUE ---------- */
   async shopPage(slug){
     topbar('back',{title:'Boutique'});
-    this.set(skeleton(4));
+    this.set(skeleton(4,'shop'));
     const {data:s}=await sb.from('shops').select('*').eq('slug',slug).maybeSingle();
     if(!s){toast('Boutique introuvable ou pas encore validée.');go('#/');return;}
     const mine=S.shop&&S.shop.id===s.id;
@@ -4720,7 +4753,7 @@ Object.assign(V,{
         '<div class="sechead"><h2>Recommandés pour vous</h2></div><div id="rec">'+skeleton(2)+'</div>');
       const all=await fetchCatalog({limit:40}); $('#rec').innerHTML=grid(sortList(all.filter(x=>!x.is_demo&&x.total_stock),'pert').slice(0,8)); bindCards(); return;
     }
-    this.set(skeleton(2));
+    this.set(skeleton(2,'cart'));
     const ids=S.cart.map(l=>l.variantId);
     const {data:vs,error}=await sb.from('product_variants').select('*, products(id,title,status,shop_id, shops(id,name,slug,city), product_images(storage_path,is_primary,position))').in('id',ids);
     if(error){fail(error,'Panier');return;}
