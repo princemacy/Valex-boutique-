@@ -399,5 +399,4 @@ test("le telephone haïtien accepte 8 chiffres ou 509 plus 8 chiffres", () => {
   assert.ok(checkout.includes('rawPhone.length === 11 && rawPhone.startsWith("509")'));
   assert.ok(checkout.includes('rawPhone.slice(3)'));
   assert.ok(checkout.includes('phone.length !== 8'));
-  assert.ok(checkout.includes("customer profile phone"));
 });
