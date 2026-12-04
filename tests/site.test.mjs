@@ -251,3 +251,69 @@ test("les erreurs utilisateur sont neutres et les logs masques", () => {
   assert.match(html, /toast\(msg\+' Code '\+id\+'\.'\)/);
   assert.doesNotMatch(html, /toast\(raw\)/);
 });
+
+
+test("le kreyol est la langue par defaut et le choix est transmis a l'IA", () => {
+  const locale = site("locale.js");
+  const agent = site("agent.js");
+  assert.match(locale, /let language = "ht"/);
+  assert.match(locale, /valex_language_preference/);
+  assert.match(locale, /valex-language-toggle/);
+  assert.match(locale, /valex:language-change/);
+  assert.match(locale, /next\.body = Object\.assign/);
+  assert.match(agent, /window\.VAlexLocale\.getLanguage/);
+});
+
+test("les programmes Compte utilisent les RPC influenceur actifs", () => {
+  const account = site("account-programs.js");
+  for (const rpc of [
+    "influencer_application_save",
+    "influencer_social_account_save",
+    "influencer_application_submit",
+    "influencer_dashboard_summary",
+    "influencer_my_referral_code",
+    "influencer_my_shops",
+  ]) assert.ok(account.includes('rpc("' + rpc + '"'), rpc);
+  assert.match(account, /Programmes VAlex/);
+  assert.match(account, /#\/programme-ambassadeur/);
+  assert.match(account, /#\/pro/);
+  assert.doesNotMatch(account, /rpc\("influencer_dashboard"/);
+  assert.doesNotMatch(account, /rpc\("influencer_invitations"/);
+});
+
+test("le checkout legacy reste bloque si Kobara n'est pas active", () => {
+  const account = site("account-programs.js");
+  assert.match(account, /online_pay/);
+  assert.match(account, /payment_providers/);
+  assert.match(account, /active !== true/);
+  assert.match(account, /valex-checkout-hold/);
+  assert.match(account, /Ne transférez pas d'argent directement au vendeur/);
+  assert.match(account, /checkoutHoldPending/);
+});
+
+test("les zones de livraison sont configurees selon les vrais departements desservis", () => {
+  const account = site("account-programs.js");
+  assert.match(account, /Laissez vide un département que vous ne livrez pas/);
+  assert.match(account, /Choisissez au moins un département desservi/);
+  assert.match(account, /dept_fees: departmentFees/);
+});
+
+test("les nouveaux modules et les logos sont charges par le shell et le cache PWA", () => {
+  const html = site("index.html");
+  const sw = site("sw.js");
+  assert.match(html, /src="\/locale\.js"/);
+  assert.match(html, /src="\/account-programs\.js"/);
+  assert.match(sw, /valex-static-v2/);
+  for (const path of ["/locale.js", "/account-programs.js", "/moncash.svg", "/natcash.svg"]) {
+    assert.ok(sw.includes('"' + path + '"'), path);
+  }
+  assert.match(site("moncash.svg"), /aria-label="MonCash"/);
+  assert.match(site("natcash.svg"), /aria-label="NatCash"/);
+});
+
+test("la politique de securite permet le GPS utilise par les vendeurs", () => {
+  const headers = site("_headers");
+  const worker = site("_worker.js");
+  assert.match(headers, /geolocation=\(self\)/);
+  assert.match(worker, /geolocation=\(self\)/);
+});
