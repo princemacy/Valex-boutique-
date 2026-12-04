@@ -377,13 +377,22 @@ function rewriteSetupText() {
   host.querySelectorAll('.setupitem[href="#/livraison"]').forEach((link) => {
     const title = link.querySelector("b");
     const description = link.querySelector("em");
-    if (title) title.textContent = "Zones livrées et frais";
-    if (description) description.textContent = "Choisissez les départements que vous desservez, ou le retrait uniquement.";
+    if (title && title.textContent !== "Zones livrées et frais") title.textContent = "Zones livrées et frais";
+    if (description && description.textContent !== "Choisissez les départements que vous desservez, ou le retrait uniquement.") {
+      description.textContent = "Choisissez les départements que vous desservez, ou le retrait uniquement.";
+    }
   });
 }
 function routeChanged() {
   if (ambassadorRoute()) {
-    window.setTimeout(showAmbassador, 0);
+    window.setTimeout(() => {
+      const host = rootView();
+      if (host && !host.querySelector(".valex-program-page")) showAmbassador();
+    }, 400);
+    window.setTimeout(() => {
+      const host = rootView();
+      if (host && !host.querySelector(".valex-program-page")) showAmbassador();
+    }, 1200);
     return;
   }
   if (String(location.hash || "").startsWith("#/compte")) {
