@@ -2003,7 +2003,7 @@ function topbar(mode,opts){
   const cart='<a class="iconbtn" href="#/panier" aria-label="Panier">'+ico('cart')+(cartCount()?'<span class="cnt">'+cartCount()+'</span>':'')+'</a>';
   if(mode==='back'){
     t.innerHTML='<button class="iconbtn" id="tbBack" aria-label="Retour">'+ico('back',2.2)+'</button>'+
-      '<img class="brand__ic topbar__brand-icon" src="'+IMG.icone+'" alt="VAlex">'+
+      ((/^(Compte|Mon compte)$/i.test(String(opts.title||'')))?'':'<img class="brand__ic topbar__brand-icon" src="/favicon.svg" alt="VAlex">')+
       '<strong style="font-family:var(--ff-d);font-size:16px;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(opts.title||'')+'</strong>'+
       '<div class="topbar__sp"></div>'+cart;
     $('#tbBack').onclick=()=>history.length>1?history.back():go('#/');
