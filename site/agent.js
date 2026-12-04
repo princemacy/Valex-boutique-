@@ -30,7 +30,7 @@ const state = {
   ticketId: null,
   ticket: null,
   escalated: false,
-  language: "fr",
+  language: window.VAlexLocale && window.VAlexLocale.getLanguage ? window.VAlexLocale.getLanguage() : "ht",
   poll: null,
   greeted: false,
   lastRendered: 0,
@@ -67,7 +67,7 @@ function loadStored() {
     }
     if (saved && typeof saved.ticketId === "string") state.ticketId = saved.ticketId;
     if (saved && saved.escalated === true) state.escalated = true;
-    if (saved && typeof saved.language === "string") state.language = saved.language === "ht" ? "ht" : "fr";
+    state.language = window.VAlexLocale && window.VAlexLocale.getLanguage ? window.VAlexLocale.getLanguage() : "ht";
   } catch (_) {
     /* stockage indisponible : la conversation reste en memoire */
   }
@@ -435,11 +435,9 @@ async function escalate(firstText) {
 async function send(text) {
   const value = String(text || "").trim();
   if (!value || state.busy) return;
-  if (window.VAlexSupport && window.VAlexSupport.detectLanguage) {
-    state.language = window.VAlexSupport.detectLanguage(value);
-  } else {
-    state.language = /[àÿ]|mwen|ou|pale|moun|kijan|poukisa|bonjou|mèsi|mesi|kòb|kob|livrezon|komann/i.test(value) ? "ht" : "fr";
-  }
+  state.language = window.VAlexLocale && window.VAlexLocale.getLanguage
+    ? window.VAlexLocale.getLanguage()
+    : (state.language || "ht");
   updateHumanButton();
   addMessage("user", value);
   const input = $("#agentInput");
@@ -614,6 +612,12 @@ function wire() {
     if (target && target.closest && target.closest("#agentShell")) return;
   });
 }
+
+window.addEventListener("valex:language-change", (event) => {
+  state.language = event && event.detail && event.detail.language === "fr" ? "fr" : "ht";
+  store();
+  updateHumanButton();
+});
 
 function mount() {
   if (document.getElementById("agentBtn")) return;

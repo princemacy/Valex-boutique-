@@ -251,3 +251,152 @@ test("les erreurs utilisateur sont neutres et les logs masques", () => {
   assert.match(html, /toast\(msg\+' Code '\+id\+'\.'\)/);
   assert.doesNotMatch(html, /toast\(raw\)/);
 });
+
+
+test("le kreyol est la langue par defaut et le choix est transmis a l'IA", () => {
+  const locale = site("locale.js");
+  const agent = site("agent.js");
+  assert.match(locale, /let language = "ht"/);
+  assert.match(locale, /valex_language_preference/);
+  assert.match(locale, /valex-language-toggle/);
+  assert.match(locale, /valex:language-change/);
+  assert.match(locale, /next\.body = Object\.assign/);
+  assert.match(agent, /window\.VAlexLocale\.getLanguage/);
+});
+
+test("les programmes Compte utilisent les RPC influenceur actifs", () => {
+  const account = site("account-programs.js");
+  for (const rpc of [
+    "influencer_application_save",
+    "influencer_social_account_save",
+    "influencer_application_submit",
+    "influencer_dashboard_summary",
+    "influencer_my_referral_code",
+    "influencer_my_shops",
+  ]) assert.ok(account.includes('rpc("' + rpc + '"'), rpc);
+  assert.match(account, /Programmes VAlex/);
+  assert.match(account, /#\/programme-ambassadeur/);
+  assert.match(account, /#\/pro/);
+  assert.doesNotMatch(account, /rpc\("influencer_dashboard"/);
+  assert.doesNotMatch(account, /rpc\("influencer_invitations"/);
+});
+
+test("le checkout legacy reste bloque si Kobara n'est pas active", () => {
+  const account = site("account-programs.js");
+  assert.match(account, /online_pay/);
+  assert.match(account, /payment_providers/);
+  assert.match(account, /active !== true/);
+  assert.match(account, /valex-checkout-hold/);
+  assert.match(account, /Ne transférez pas d'argent directement au vendeur/);
+  assert.match(account, /checkoutHoldPending/);
+});
+
+test("les zones de livraison sont configurees selon les vrais departements desservis", () => {
+  const account = site("account-programs.js");
+  assert.match(account, /Laissez vide un département que vous ne livrez pas/);
+  assert.match(account, /Choisissez au moins un département desservi/);
+  assert.match(account, /dept_fees: departmentFees/);
+});
+
+test("les nouveaux modules et les logos sont charges par le shell et le cache PWA", () => {
+  const html = site("index.html");
+  const sw = site("sw.js");
+  assert.match(html, /src="\/locale\.js"/);
+  assert.match(html, /src="\/account-programs\.js"/);
+  assert.match(sw, /valex-static-v3/);
+  for (const path of ["/locale.js", "/account-programs.js", "/moncash.svg", "/natcash.svg"]) {
+    assert.ok(sw.includes('"' + path + '"'), path);
+  }
+  assert.match(site("moncash.svg"), /aria-label="MonCash"/);
+  assert.match(site("natcash.svg"), /aria-label="NatCash"/);
+});
+
+test("la politique de securite permet le GPS utilise par les vendeurs", () => {
+  const headers = site("_headers");
+  const worker = site("_worker.js");
+  assert.match(headers, /geolocation=\(self\)/);
+  assert.match(worker, /geolocation=\(self\)/);
+});
+
+
+test("le checkout utilise une seule commande groupée et Kobara, jamais un paiement direct vendeur", () => {
+  const checkout = site("checkout-kobara.js");
+  const html = site("index.html");
+  const account = site("account-programs.js");
+  assert.ok(checkout.includes("checkout_place_order_group"));
+  assert.ok(checkout.includes('functions.invoke("valex-kobara"'));
+  assert.ok(checkout.includes('action: "create"'));
+  assert.ok(checkout.includes('action: "status"'));
+  assert.ok(checkout.includes("success_url:"));
+  assert.ok(checkout.includes("cancel_url:"));
+  assert.ok(checkout.includes('PRIMARY_ORIGIN = "https://valexboutique.store"'));
+  assert.ok(!checkout.includes('rpc("place_order"'));
+  assert.ok(!checkout.includes("cash_on_delivery"));
+  assert.ok(!checkout.includes("moncash_number"));
+  assert.ok(!checkout.includes("natcash_number"));
+  assert.ok(html.includes('src="/checkout-kobara.js"'));
+  assert.ok(html.includes("paiement-retour"));
+  assert.ok(html.includes("paiement-annule"));
+  assert.ok(!account.includes("showCheckoutHold"));
+});
+
+test("le retour Kobara ne confirme jamais la commande sans statut paid du serveur", () => {
+  const checkout = site("checkout-kobara.js");
+  assert.ok(checkout.includes('status === "paid"'));
+  assert.ok(checkout.includes("data.paid === true"));
+  assert.ok(checkout.includes('status === "failed" || status === "expired"'));
+  assert.ok(checkout.includes("Ne payez pas une deuxième fois"));
+  assert.ok(checkout.includes("removeStorage(PENDING_KEY)"));
+});
+
+test("le checkout Kobara integre au shell reste dans le cache statique sans stocker de données privées", () => {
+  const html = site("index.html");
+  const sw = site("sw.js");
+  assert.ok(html.includes("Checkout sécurisé Kobara"));
+  assert.ok(!html.includes('<script src="/checkout-kobara.js"></script>'));
+  assert.ok(sw.includes("valex-static-v4"));
+  assert.ok(!sw.includes('"/checkout-kobara.js"'));
+  assert.ok(!sw.includes("checkout_groups"));
+  assert.ok(!sw.includes("provider_payment_id"));
+  assert.ok(!sw.includes("checkout_url"));
+});
+
+
+test("la page VAlex Pro complète est retirée, sans supprimer le statut d'abonnement vendeur", () => {
+  const html = site("index.html");
+  const account = site("account-programs.js");
+  assert.ok(!html.includes("V.pro=async function"));
+  assert.ok(!html.includes("'pro':()=>V.pro()"));
+  assert.ok(html.includes("'pro':()=>go('#/compte')"));
+  assert.ok(html.includes("'abonnement':()=>V.plan()"));
+  assert.ok(!account.includes('routeLink("#/pro"'));
+  assert.ok(account.includes("#/programme-ambassadeur"));
+});
+
+test("le checkout Kobara est exécuté dans le scope privé du shell principal", () => {
+  const html = site("index.html");
+  assert.ok(html.includes("V.checkout = async function"));
+  assert.ok(html.includes("V.paymentReturn = async function"));
+  assert.ok(!html.includes('<script src="/checkout-kobara.js"></script>'));
+  assert.ok(html.includes("Checkout sécurisé Kobara"));
+});
+
+
+test("le checkout exige exclusivement le mode Kobara Live et n'expose pas Sandbox", () => {
+  const checkout = site("checkout-kobara.js");
+  assert.ok(checkout.includes('eq("key", "online_pay")'));
+  assert.ok(checkout.includes('eq("code", "kobara")'));
+  assert.ok(checkout.includes('providerResult.data.mode === "live"'));
+  assert.ok(checkout.includes('providerResult.data.active === true'));
+  assert.ok(checkout.includes('AVAILABLE_KOBARA_METHODS = ["moncash"]'));
+  assert.ok(checkout.includes('value="natcash" disabled'));
+  assert.ok(!checkout.includes("KOBARA_TEST_API_URL"));
+  assert.ok(!checkout.includes("VALEX_KOBARA_TEST_ENABLED"));
+});
+
+test("le telephone haïtien accepte 8 chiffres ou 509 plus 8 chiffres", () => {
+  const checkout = site("checkout-kobara.js");
+  assert.ok(checkout.includes('rawPhone.length === 11 && rawPhone.startsWith("509")'));
+  assert.ok(checkout.includes('rawPhone.slice(3)'));
+  assert.ok(checkout.includes('phone.length !== 8'));
+});
