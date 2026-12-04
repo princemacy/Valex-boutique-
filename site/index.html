@@ -3545,7 +3545,7 @@ const V={
 
   async supportThread(id,MP){
     this.set('<div class="phead enter"><div class="phead__t"><h1>Demande</h1><p>Suivi avec le service client.</p></div>'+
-      '<a class="btn btn--sm" href="#/assistance">Retour</a></div><div id="spBody">'+skeleton(2)+'</div>');
+      '<a class="btn btn--sm" href="#/assistance">Retour</a></div><div id="spBody">'+skeleton(2,'messageThread')+'</div>');
     if(!MP){
       $('#spBody').innerHTML='<div class="card enter"><div class="card__b stack">'+
         '<h3>Assistance pas encore activée</h3><p class="t-small">Le service client arrive avec une mise à jour du site.</p></div></div>';
@@ -4541,7 +4541,7 @@ Object.assign(V,{
     this.set('<div class="catpage"><nav class="catside" id="cside">'+
       '<button data-c="pour" class="'+(sel==='pour'?'on':'')+'">Pour vous</button><button data-c="new" class="'+(sel==='new'?'on':'')+'">Nouveautés</button><button data-c="petits" class="'+(sel==='petits'?'on':'')+'">Petits prix</button>'+
       S.rayons.map(r=>'<button data-c="'+attr(r.slug)+'" class="'+(sel===r.slug?'on':'')+'">'+esc(r.label)+'</button>').join('')+'</nav>'+
-      '<div class="catmain" id="cmain">'+skeleton(2)+'</div></div>');
+      '<div class="catmain" id="cmain">'+skeleton(2,'categories')+'</div></div>');
     $$('#cside button').forEach(b=>b.onclick=()=>{sessionStorage.setItem('valex_cat',b.dataset.c);this.categories(b.dataset.c);});
     const all=await fetchCatalog({limit:300}); computeRanks(all);
     const coverOf=(fn,label)=>{const c=all.filter(fn).filter(p=>p.cover_path&&!p.is_demo).sort((a,b)=>(b.views||0)-(a.views||0))[0];return c?prodImg(c.cover_path):neutralTile(label);};
@@ -4643,7 +4643,7 @@ Object.assign(V,{
     await this._listing({q:q});
     $$('#stab button').forEach(b=>b.onclick=async ()=>{$$('#stab button').forEach(x=>x.classList.toggle('on',x===b));
       if(b.dataset.t==='p'){$('#lbar').style.display='';this._listing({q:q});return;}
-      $('#lbar').style.display='none'; $('#lst').innerHTML=skeleton(2);
+      $('#lbar').style.display='none'; $('#lst').innerHTML=skeleton(2,'shops');
       const {data}=await sb.from('shops').select('*').eq('status','approved').ilike('name','%'+q+'%');
       const l=(data||[]).filter(s=>!q||String(s.name).toLowerCase().includes(q.toLowerCase())||String(s.activity||'').toLowerCase().includes(q.toLowerCase()));
       $('#lst').innerHTML=l.length?'<div class="slist">'+l.map(s=>'<a class="srow" href="#/boutique/'+attr(s.slug)+'"><span class="av">'+(shopImg(s.logo_url)?'<img src="'+attr(shopImg(s.logo_url))+'" alt="">':esc((s.name||'B')[0]))+'</span>'+
@@ -5771,7 +5771,7 @@ V.dash=async function(){
 V.stats=async function(){
   const days=+(sessionStorage.getItem('valex_sd')||30);
   this.set('<div class="phead enter"><div class="phead__t"><h1>Statistiques</h1><p>Ce qui marche dans votre boutique, jour par jour.</p></div></div>'+
-    '<div class="seg" id="sdays">'+[7,30,90].map(d=>'<button data-d="'+attr(d)+'" class="'+(d===days?'on':'')+'">'+d+' jours</button>').join('')+'</div><div id="sres">'+skeleton(2)+'</div>');
+    '<div class="seg" id="sdays">'+[7,30,90].map(d=>'<button data-d="'+attr(d)+'" class="'+(d===days?'on':'')+'">'+d+' jours</button>').join('')+'</div><div id="sres">'+skeleton(2,'stats')+'</div>');
   $$('#sdays button').forEach(b=>b.onclick=()=>{ if(+b.dataset.d===90&&!isPro(S.shop.pro_until)){toast('Les statistiques sur 90 jours sont réservées aux boutiques Pro déjà activées.');return;} sessionStorage.setItem('valex_sd',b.dataset.d); V.stats(); });
   const {data:st,error}=await sb.rpc('shop_stats',{p_days:days}); if(error)return fail(error,'Statistiques');
   const s=st||{}, ser=(s.series||[]).map(x=>({x:fday(x.d),r:x.r,o:x.o,v:x.v})), pro=!!s.pro;
@@ -6073,7 +6073,7 @@ V.inbox=async function(id){
   if(id)return V.chat(String(id).split('?')[0]);
   topbar('back',{title:'Notifications et messages'});
   const tab=sessionStorage.getItem('valex_inb')||'notif';
-  this.set('<div class="seg" id="itab"><button data-k="msg" class="'+(tab==='msg'?'on':'')+'">'+ico('chat',2)+'Messages</button><button data-k="notif" class="'+(tab==='notif'?'on':'')+'">'+ico('bell',2)+'Notifications</button></div><div id="ires">'+skeleton(2)+'</div>');
+  this.set('<div class="seg" id="itab"><button data-k="msg" class="'+(tab==='msg'?'on':'')+'">'+ico('chat',2)+'Messages</button><button data-k="notif" class="'+(tab==='notif'?'on':'')+'">'+ico('bell',2)+'Notifications</button></div><div id="ires">'+skeleton(2,'messages')+'</div>');
   $$('#itab button').forEach(b=>b.onclick=()=>{sessionStorage.setItem('valex_inb',b.dataset.k);V.inbox();});
   if(tab==='msg'){
     const {data,error}=await sb.from('conversations').select('*').order('last_at',{ascending:false}); if(error)return fail(error,'Messages');
@@ -7246,7 +7246,7 @@ function qgWhen(iso){ return iso?fdt(iso):'—'; }
 V.qg=async function(){
   topbar('back',{title:'QG · Sécurité'});
   if(!S.user){ go('#/compte'); return; }
-  this.set('<div class="phead enter"><div class="phead__t"><h1>QG</h1><p>Rôles, double vérification et journal de sécurité.</p></div></div><div id="qgbody">'+skeleton(2)+'</div>');
+  this.set('<div class="phead enter"><div class="phead__t"><h1>QG</h1><p>Rôles, double vérification et journal de sécurité.</p></div></div><div id="qgbody">'+skeleton(2,'panel')+'</div>');
   const body=$('#qgbody'); if(!body)return;
   const Q=await qgModule();
   if(!Q){
