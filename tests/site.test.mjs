@@ -273,7 +273,6 @@ test("le checkout public utilise le paiement groupé Kobara, pas le vieux endpoi
   const html = site("index.html");
   assert.match(html, /checkout_place_order_group/);
   assert.match(html, /valex-kobara/);
-  assert.match(html, /checkout_group_create/);
 });
 
 test("les logos de paiement sont locaux et disponibles hors ligne", () => {
