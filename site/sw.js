@@ -8,7 +8,7 @@
 // message, notification privee, KYC) n'entre dans le cache. Aucun contenu de
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
-const CACHE = "valex-static-v1";
+const CACHE = "valex-static-v2";
 const OFFLINE_SHELL = "/";
 
 const PRECACHE = [
@@ -22,6 +22,10 @@ const PRECACHE = [
   "/pwa.js",
   "/push-core.mjs",
   "/push.js",
+  "/locale.js",
+  "/account-programs.js",
+  "/moncash.svg",
+  "/natcash.svg",
 ];
 
 const STATIC_EXT = /\.(?:js|mjs|css|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|otf|json)$/i;
