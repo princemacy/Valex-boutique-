@@ -258,9 +258,7 @@ function homepageFeatureScriptHandler() {
     element(e) {
       const src = e.getAttribute("src");
       if (!src) return;
-      let path = "";
-      try { path = new URL(src, "https://valexboutique.store").pathname; }
-      catch (_) { return; }
+      const path = String(src).replace(/^https?:\/\/[^/]+/i, "").split(/[?#]/, 1)[0] || "/";
       if (managed.has(path)) e.remove();
     }
   };
