@@ -265,7 +265,7 @@ test("le programme Ambassadeur est dans Compte sans lien vers la page Pro", () =
   const programs = site("account-programs.js");
   assert.match(html, /src=["']\/account-programs\.js["']/);
   assert.match(programs, /#\/programme-ambassadeur/);
-  assert.doesNotMatch(programs, /routeLink\(\s*["']#\/pro/);
+  assert.doesNotMatch(programs, /routeLink\(\s*["']#\/pro["']/);
   assert.doesNotMatch(html, /href=["']#\/pro["']/);
 });
 
