@@ -53,10 +53,13 @@ function enhanceAccount() {
     const heading = make("div", null, "lrow valex-programs__heading");
     add(heading, make("span", "Programmes VAlex"));
     add(programs, heading);
-    const anchor = host.querySelector(".tri");
-    if (anchor) host.insertBefore(programs, anchor);
-    else host.querySelector(".me").after(programs);
+    const profile = host.querySelector(".me");
+    if (profile) profile.after(programs);
   }
+
+  // Toujours replacer la carte juste sous le profil, même si elle existait déjà.
+  const profile = host.querySelector(".me");
+  if (profile && profile.nextElementSibling !== programs) profile.after(programs);
 
   // Supprimer les anciennes lignes séparées « Pro acheteur » et « Pro vendeur »,
   // même si elles portent encore des paramètres historiques dans leur URL.
@@ -69,15 +72,19 @@ function enhanceAccount() {
   legacyProItems.forEach((item) => item.remove());
 
   // Les anciens liens Pro sont supprimés. Seul le programme Ambassadeur reste ici.
-  programs.querySelectorAll('a[href^="#/pro"]').forEach((item) => item.remove());
-  if (!programs.querySelector('a[href="#/programme-ambassadeur"]')) {
-    programs.appendChild(routeLink(
-      "#/programme-ambassadeur",
-      "Influenceur / Ambassadeur",
-      "Candidature, collaborations et suivi",
-      "★"
-    ));
-  }
+  [...programs.querySelectorAll("a")].filter((item) =>
+    /^#\\/pro(?:[/?]|$)/i.test(item.getAttribute("href") || "")
+  ).forEach((item) => item.remove());
+
+  const programEntries = [
+    ["#/programme-ambassadeur?type=influenceur", "Influenceur", "Création de contenu et collaborations", "◎"],
+    ["#/programme-ambassadeur?type=ambassadeur", "Ambassadeur / partenaire", "Parrainage et accompagnement de boutiques", "★"]
+  ];
+  programEntries.forEach(([href, title, subtitle, glyph]) => {
+    if (!programs.querySelector("a[href='" + href + "']")) {
+      programs.appendChild(routeLink(href, title, subtitle, glyph));
+    }
+  });
 }
 
 function backHeader(title) {
