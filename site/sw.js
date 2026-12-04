@@ -22,6 +22,10 @@ const PRECACHE = [
   "/pwa.js",
   "/push-core.mjs",
   "/push.js",
+  "/locale.js",
+  "/account-programs.js",
+  "/moncash.svg",
+  "/natcash.svg",
 ];
 
 const STATIC_EXT = /\.(?:js|mjs|css|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|otf|json)$/i;
