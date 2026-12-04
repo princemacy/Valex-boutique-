@@ -73,7 +73,7 @@ function enhanceAccount() {
 
   // Les anciens liens Pro sont supprimés. Seul le programme Ambassadeur reste ici.
   [...programs.querySelectorAll("a")].filter((item) =>
-    /^#\\/pro(?:[/?]|$)/i.test(item.getAttribute("href") || "")
+    /^#\/pro(?:[/?]|$)/i.test(item.getAttribute("href") || "")
   ).forEach((item) => item.remove());
 
   const programEntries = [
