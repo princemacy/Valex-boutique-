@@ -7064,9 +7064,73 @@ V.orderDetail=async function(id){
       '<div class="card__h">'+ico('pkg',2)+'<h3>Suivi de la remise</h3>'+
         '<span class="badge '+p47Badge(o.state)+'" style="margin-left:auto">'+esc(o.stateLabel)+'</span></div>'+
       '<div class="card__b">'+bar+
-        '<div id="p47est" class="t-small"></div>'+
+        '<div id="p47acceptance"></div><div id="p47est" class="t-small"></div>'+
         '<div id="p47otp"></div><div id="p47dispute"></div><div id="p47proofs"></div>'+
       '</div></div>');
+
+  /* Paiement, acceptation vendeur et remboursement sont des états distincts. */
+  const acceptance=$('#p47acceptance');
+  if(acceptance){
+    if(o.state==='paid'&&(o.sellerDecision==null||o.sellerDecision==='pending')){
+      const deadline=o.acceptBy?new Date(o.acceptBy):null;
+      const when=deadline&&!Number.isNaN(deadline.getTime())
+        ?deadline.toLocaleString('fr-HT',{timeZone:'America/Port-au-Prince',dateStyle:'medium',timeStyle:'short'})
+        :'dans les 24 heures suivant le paiement';
+      acceptance.innerHTML='<div class="p47note warn">'+ico('clock',2)+'<span><b>Paiement confirmé. Votre commande attend la réponse du vendeur.</b> La boutique doit accepter avant le '+esc(when)+'. Si elle refuse ou ne répond pas à temps, VAlex lance un remboursement intégral vers le portefeuille utilisé au paiement.</span></div>'+
+        (o.canBuyerCancel?'<button class="btn btn--danger btn--sm" id="buyerCancelPaid" style="margin-top:8px">Annuler ma commande</button>':'');
+      const cancel=$('#buyerCancelPaid');
+      if(cancel)cancel.onclick=async()=>{
+        const ok=await ask({title:'Annuler cette commande ?',body:'<p>Un remboursement intégral sera demandé vers le même portefeuille MonCash utilisé pour payer. La commande affichera « Remboursement en cours » jusqu’à la confirmation du transfert.</p>',ok:'Confirmer l’annulation',danger:true});
+        if(!ok)return;
+        busy(cancel,true,'Annulation…');
+        try{
+          await O.transition(o.id,'cancelled','Annulation demandée par l’acheteur avant acceptation.');
+          toast('Demande enregistrée. Le remboursement est suivi séparément.');
+          V.orderDetail(id);
+        }catch(err){busy(cancel,false);toast(p47Error(err));}
+      };
+    }else if(o.state==='refund_pending'){
+      acceptance.innerHTML='<div class="p47note warn">'+ico('clock',2)+'<span><b>Remboursement en cours.</b> VAlex a demandé la restitution intégrale. La commande ne sera marquée « remboursée » qu’après confirmation du transfert par Kobara.</span></div>';
+    }else if(o.state==='refunded'){
+      acceptance.innerHTML='<div class="p47note ok">'+ico('check',2)+'<span><b>Remboursement confirmé.</b> Le transfert de restitution a été confirmé.</span></div>';
+    }else if(o.sellerDecision==='accepted'){
+      const acceptedAt=o.sellerDecidedAt?new Date(o.sellerDecidedAt).toLocaleString('fr-HT',{timeZone:'America/Port-au-Prince',dateStyle:'medium',timeStyle:'short'}):'';
+      acceptance.innerHTML='<div class="p47note ok">'+ico('check',2)+'<span><b>Commande acceptée par le vendeur.</b>'+(acceptedAt?' Le '+esc(acceptedAt)+'.':'')+' Le vendeur peut maintenant la préparer.</span></div>';
+    }else if(o.sellerDecision==='rejected'||o.sellerDecision==='expired'){
+      acceptance.innerHTML='<div class="p47note warn">'+ico('alert',2)+'<span><b>'+(o.sellerDecision==='expired'?'Délai dépassé':'Commande refusée')+'.</b> Le remboursement intégral est suivi jusqu’à la confirmation du transfert.</span></div>';
+    }
+  }
+
+  /* Une note de rapidité n’est possible qu’après réception confirmée. */
+  if(o.state==='confirmed_received'&&o.sellerDecision==='accepted'){
+    const ratingBox=document.createElement('div');
+    ratingBox.className='card enter'; ratingBox.style.marginTop='12px'; ratingBox.id='acceptanceRating';
+    ratingBox.innerHTML='<div class="card__h"><h3>Rapidité d’acceptation</h3></div><div class="card__b" id="acceptanceRatingBody"><p class="t-small">Chargement de votre évaluation…</p></div>';
+    const card=$('#p47card'); if(card)card.insertAdjacentElement('afterend',ratingBox);
+    (async()=>{
+      const body=$('#acceptanceRatingBody'); if(!body)return;
+      const {data:existing,error:readError}=await sb.rpc('my_order_acceptance_rating',{p_order_id:o.id});
+      if(!body.isConnected)return;
+      if(!readError&&existing){
+        body.innerHTML='<div class="p47note ok">'+ico('star',2)+'<span>Votre note de rapidité : <b>'+esc(String(existing))+'/5</b>. Merci pour votre retour.</span></div>';
+        return;
+      }
+      body.innerHTML='<p class="t-small">Le vendeur a-t-il accepté votre commande rapidement ? Votre avis aide les prochains acheteurs.</p>'+
+        '<div class="field" style="margin-top:10px"><label for="acceptSpeed">Votre note</label><select id="acceptSpeed"><option value="5">5 — Très rapide</option><option value="4">4 — Rapide</option><option value="3">3 — Correct</option><option value="2">2 — Lent</option><option value="1">1 — Très lent</option></select></div>'+
+        '<div class="field"><label for="acceptSpeedComment">Commentaire (facultatif)</label><textarea id="acceptSpeedComment" maxlength="500" rows="2" placeholder="Votre expérience…"></textarea></div>'+
+        '<button class="btn btn--pri btn--sm" id="acceptSpeedSend">Envoyer mon avis</button>';
+      const send=$('#acceptSpeedSend');
+      if(send)send.onclick=async()=>{
+        const rating=Number(($('#acceptSpeed')||{}).value||5);
+        const comment=(($('#acceptSpeedComment')||{}).value||'').trim();
+        busy(send,true,'Envoi…');
+        const {error}=await sb.rpc('rate_order_acceptance',{p_order_id:o.id,p_rating:rating,p_comment:comment||null});
+        if(error){busy(send,false);return fail(error,'Évaluation');}
+        toast('Merci. Votre note a été enregistrée.');
+        V.orderDetail(id);
+      };
+    })();
+  }
 
   /* Delais indicatifs : le serveur reste la source. */
   (async()=>{
