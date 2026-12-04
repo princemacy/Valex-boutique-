@@ -331,3 +331,41 @@ test("les conditions de publication frontend correspondent au RPC shop_missing",
   assert.match(html, /Position de ma boutique <span class="t-small">Optionnel<\/span>/);
   assert.doesNotMatch(html, /logo:\['Logo de la boutique'|photo:\['Photo de la boutique'|position:\['Position GPS de la boutique'/);
 });
+
+
+test("la route accueil preserve le script principal sans patch legacy et retire seulement les modules reinjectes", () => {
+  const worker = site("_worker.js");
+  const start = worker.indexOf("function homepageFeatureScriptHandler()");
+  const end = worker.indexOf("\\nfunction checkoutScriptHandler()", start);
+  assert.ok(start >= 0 && end > start, "gestionnaire d'assets de la page d'accueil present");
+  const factory = new Function(worker.slice(start, end) + "; return homepageFeatureScriptHandler;");
+  const handler = factory()();
+
+  const managed = [
+    "/ads.js", "/qg.js", "/finance.js", "/refunds.js", "/moderation.js",
+    "/support-staff.js", "/ad-moderation.js", "/disputes.js", "/notification-prefs.js",
+    "https://valexboutique.store/ads.js?v=2",
+  ];
+  for (const src of managed) {
+    let removed = false;
+    handler.element({ getAttribute: (name) => name === "src" ? src : null, remove: () => { removed = true; } });
+    assert.equal(removed, true, "module duplique retire : " + src);
+  }
+
+  for (const src of [null, "/main-app.js", "https://cdn.example.com/vendor.js"]) {
+    let removed = false;
+    handler.element({ getAttribute: (name) => name === "src" ? src : null, remove: () => { removed = true; } });
+    assert.equal(removed, false, "script non gere conserve : " + src);
+  }
+
+  const homeStart = worker.indexOf("async function homeMeta(res, origin) {");
+  const homeEnd = worker.indexOf("\\nasync function publicPageMeta", homeStart);
+  const home = worker.slice(homeStart, homeEnd);
+  assert.match(home, /homepageFeatureScriptHandler\\(\\)/);
+  assert.doesNotMatch(home, /checkoutScriptHandler\\(\\)/);
+
+  const injectStart = worker.indexOf("function inject(");
+  const injectEnd = worker.indexOf("\\nasync function homeMeta", injectStart);
+  const inject = worker.slice(injectStart, injectEnd);
+  assert.match(inject, /checkoutScriptHandler\\(\\)/);
+});
