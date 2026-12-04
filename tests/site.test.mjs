@@ -104,7 +104,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /supabase/i);
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil|message/i);
-  assert.match(sw, /valex-static-v1/);
+  assert.match(sw, /valex-static-v2/);
   assert.match(sw, /request\.mode === "navigate"/);
 });
 
@@ -247,4 +247,41 @@ test("les erreurs utilisateur sont neutres et les logs masques", () => {
   assert.match(html, /\[masque\]/);
   assert.match(html, /toast\(msg\+' Code '\+id\+'\.'\)/);
   assert.doesNotMatch(html, /toast\(raw\)/);
+});
+
+
+test("le kreyòl est la langue initiale et le bouton permet de basculer", () => {
+  const html = site("index.html");
+  const locale = site("locale.js");
+  assert.match(html, /src=["']\/locale\.js["']/);
+  assert.match(locale, /let language = "ht"/);
+  assert.match(locale, /valex-language-toggle/);
+  assert.match(locale, /setLanguage/);
+  assert.match(locale, /language:\s*language/);
+});
+
+test("le programme Ambassadeur est dans Compte sans lien vers la page Pro", () => {
+  const html = site("index.html");
+  const programs = site("account-programs.js");
+  assert.match(html, /src=["']\/account-programs\.js["']/);
+  assert.match(programs, /#\/programme-ambassadeur/);
+  assert.doesNotMatch(programs, /routeLink\(\s*["']#\/pro/);
+  assert.doesNotMatch(html, /href=["']#\/pro["']/);
+});
+
+test("le checkout public utilise le paiement groupé Kobara, pas le vieux endpoint individuel", () => {
+  const html = site("index.html");
+  assert.match(html, /checkout_place_order_group/);
+  assert.match(html, /valex-kobara/);
+  assert.match(html, /checkout_group_create/);
+});
+
+test("les logos de paiement sont locaux et disponibles hors ligne", () => {
+  const locale = site("locale.js");
+  const moncash = site("moncash.svg");
+  const natcash = site("natcash.svg");
+  assert.match(locale, /\/moncash\.svg/);
+  assert.match(locale, /\/natcash\.svg/);
+  assert.match(moncash, /aria-label="MonCash"/);
+  assert.match(natcash, /aria-label="NatCash"/);
 });
