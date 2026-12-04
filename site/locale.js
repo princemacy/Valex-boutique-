@@ -91,6 +91,7 @@ const FRENCH_TO_HT = {
   "Logo de la boutique":"Logo boutik la","Zones livrées et frais":"Zòn livrezon ak frè yo",
   "Choisissez les départements que vous desservez, ou le retrait uniquement.":"Chwazi depatman ou sèvi yo, oswa chwazi vin pran sou plas sèlman.",
   "Indiquez les départements que vous desservez. Laisser vide signifie que vous ne livrez pas dans ce département; 0 signifie gratuit.":"Endike depatman ou sèvi yo. Kite yon chan vid si ou pa livre nan depatman sa a; mete 0 si livrezon an gratis.",
+  "Indiquez les départements que vous desservez. Laissez vide un département que vous ne livrez pas; mettez 0 si la livraison est gratuite. Choisissez « Retrait sur place uniquement » si vous ne livrez pas.":"Endike depatman ou sèvi yo. Kite yon chan vid si ou pa livre nan depatman sa a; mete 0 si livrezon an gratis. Chwazi « Vin pran sou plas sèlman » si ou pa livre.",
   "Enregistrer mes zones":"Anrejistre zòn mwen yo",
   "Choisissez au moins un département desservi, ou le retrait uniquement.":"Chwazi omwen yon depatman ou sèvi, oswa chwazi vin pran sou plas sèlman.",
   "Le vendeur ne livre pas dans votre département.":"Vandè a pa livre nan depatman ou.",
