@@ -3278,7 +3278,7 @@ const V={
     if(!S.user){ go('#/compte'); return; }
     this.set('<div class="phead enter"><div class="phead__t"><h1>Parrainage</h1>'+
       '<p>Invitez d\'autres vendeurs. La commission est payée par VAlex, jamais prélevée sur le vendeur parrainé.</p></div></div>'+
-      '<div id="refbody">'+skeleton(2)+'</div>');
+      '<div id="refbody">'+skeleton(2,'panel')+'</div>');
     const body=$('#refbody'); if(!body)return;
 
     let r;
@@ -3461,7 +3461,7 @@ const V={
     this.set('<div class="phead enter"><div class="phead__t"><h1>Assistance</h1>'+
       '<p>Une question sur un compte, une commande, un paiement ou une publicité. Un agent vous répond ici.</p></div>'+
       '<a class="btn btn--sm" href="#/aide">'+ico('help')+'Aide</a></div>'+
-      '<div id="spBody">'+skeleton(2)+'</div>');
+      '<div id="spBody">'+skeleton(2,'panel')+'</div>');
     if(!MP){
       $('#spBody').innerHTML='<div class="card enter"><div class="card__b stack">'+
         '<h3>Assistance pas encore activée</h3>'+
@@ -4206,7 +4206,7 @@ Object.assign(V,{
     const map={new:['pending'],run:['confirmed','shipped'],done:['delivered'],off:['cancelled']};
     this.set('<div class="phead enter"><div class="phead__t"><h1>Commandes</h1><p>Acceptez vite : les clients achètent plus aux vendeurs qui répondent.</p></div></div>'+
       '<div class="tabs" role="tablist">'+[['new','Nouvelles'],['run','En cours'],['done','Livrées'],['off','Annulées']].map(([k,l])=>'<button role="tab" data-ot="'+attr(k)+'" aria-selected="'+(k===tab)+'">'+l+'<span class="tcount" id="c_'+k+'"></span></button>').join('')+'</div>'+
-      '<div id="ores">'+skeleton(2)+'</div>');
+      '<div id="ores">'+skeleton(2,'orders')+'</div>');
     $$('[data-ot]').forEach(b=>b.onclick=()=>{sessionStorage.setItem('valex_otab',b.dataset.ot);this.orders();});
     const {data,error}=await sb.from('orders').select('*, order_items(*)').eq('shop_id',S.shop.id).order('created_at',{ascending:false});
     if(error)return fail(error,'Commandes');
@@ -5649,7 +5649,7 @@ V.orders=async function(){
   const t=(location.hash.split('?t=')[1]||'pending');
   this.set('<div class="phead enter"><div class="phead__t"><h1>Commandes</h1><p>Acceptez vite : chaque commande a 24 h pour être acceptée.</p></div></div>'+
     '<div class="otabs otabs--v" id="vot">'+OST.map(([k,i,l])=>'<a href="#/commandes?t='+k+'" class="'+(k===t?'on':'')+'">'+l+'<span id="vc_'+k+'"></span></a>').join('')+'</div>'+HOWTO+
-    '<div id="ores">'+skeleton(2)+'</div>');
+    '<div id="ores">'+skeleton(2,'orders')+'</div>');
   const {data,error}=await sb.from('orders').select('*, order_items(*)').eq('shop_id',S.shop.id).order('created_at',{ascending:false});
   if(error)return fail(error,'Commandes');
   const all=data||[];
@@ -6894,7 +6894,7 @@ V.orders=async function(){
   let t=(location.hash.split('?t=')[1]||'pending'); if(t==='confirmed')t='pending';
   this.set('<div class="phead enter"><div class="phead__t"><h1>Commandes</h1><p>Remettez chaque colis dans les 24 h : au relais VAlex ou à votre livreur.</p></div></div>'+
     '<div class="otabs otabs--v" id="vot">'+OST2.map(([k,i,l])=>'<a href="#/commandes?t='+k+'" class="'+(k===t?'on':'')+'">'+l+'<span id="vc_'+k+'"></span></a>').join('')+'</div>'+HOWTO2+
-    '<div id="ores">'+skeleton(2)+'</div>');
+    '<div id="ores">'+skeleton(2,'orders')+'</div>');
   const [{data,error},{data:codes}]=await Promise.all([sb.from('orders').select('*, order_items(*)').eq('shop_id',S.shop.id).order('created_at',{ascending:false}), sb.from('order_drop_codes').select('order_id,code')]);
   if(error)return fail(error,'Commandes');
   await relayData();
@@ -7515,7 +7515,7 @@ V.finances=async function(){
   if(!S.user){ go('#/compte'); return; }
   this.set('<div class="phead enter"><div class="phead__t"><h1>Finances</h1>'+
     '<p>Comptes, grand livre et retraits. Vue en lecture seule, réservée au propriétaire.</p></div></div>'+
-    '<div id="finbody">'+skeleton(2)+'</div>');
+    '<div id="finbody">'+skeleton(2,'panel')+'</div>');
   const body=$('#finbody'); if(!body)return;
   const F=await financeModule();
   if(!F){
@@ -7666,7 +7666,7 @@ V.refunds=async function(){
   if(!S.user){ go('#/compte'); return; }
   this.set('<div class="phead enter"><div class="phead__t"><h1>Remboursements</h1>'+
     '<p>Décisions humaines, double vérification et exécution explicite. Aucune action automatique.</p></div></div>'+
-    '<div id="rfbody">'+skeleton(2)+'</div>');
+    '<div id="rfbody">'+skeleton(2,'panel')+'</div>');
   const body=$('#rfbody'); if(!body)return;
   const R=await refundsModule();
   if(!R){
@@ -7858,7 +7858,7 @@ V.myRefunds=async function(){
   if(!S.user){ go('#/compte'); return; }
   this.set('<div class="phead enter"><div class="phead__t"><h1>Mes remboursements</h1>'+
     '<p>Suivez l\'état de vos demandes. La décision appartient à VAlex, jamais au client.</p></div></div>'+
-    '<div id="myrfbody">'+skeleton(2)+'</div>');
+    '<div id="myrfbody">'+skeleton(2,'panel')+'</div>');
   const body=$('#myrfbody'); if(!body)return;
   const R=await refundsModule();
   if(!R){
@@ -7948,7 +7948,7 @@ V.moderation=async function(){
   if(!S.user){ go('#/compte'); return; }
   this.set('<div class="phead enter"><div class="phead__t"><h1>Modération des médias</h1>'+
     '<p>Examiner les photos, vidéos et documents envoyés. Décision humaine, double vérification.</p></div></div>'+
-    '<div id="modbody">'+skeleton(2)+'</div>');
+    '<div id="modbody">'+skeleton(2,'panel')+'</div>');
   const body=$('#modbody'); if(!body)return;
   const M=await moderationModule();
   if(!M){
@@ -8075,7 +8075,7 @@ V.supportStaff=async function(){
   if(!S.user){ go('#/compte'); return; }
   this.set('<div class="phead enter"><div class="phead__t"><h1>Assistance · équipe</h1>'+
     '<p>Attribuer, répondre et suivre les demandes. Chaque action est humaine et journalisée.</p></div></div>'+
-    '<div id="sstbody">'+skeleton(2)+'</div>');
+    '<div id="sstbody">'+skeleton(2,'panel')+'</div>');
   const body=$('#sstbody'); if(!body)return;
   const X=await supportStaffModule();
   if(!X){
@@ -8282,7 +8282,7 @@ V.adModeration=async function(){
   if(!S.user){ go('#/compte'); return; }
   this.set('<div class="phead enter"><div class="phead__t"><h1>Publicités · équipe</h1>'+
     '<p>Examiner les campagnes payées. Décision humaine, double vérification.</p></div></div>'+
-    '<div id="admbody">'+skeleton(2)+'</div>');
+    '<div id="admbody">'+skeleton(2,'panel')+'</div>');
   const body=$('#admbody'); if(!body)return;
   const X=await adModerationModule();
   if(!X){
@@ -8424,7 +8424,7 @@ V.disputes=async function(){
   if(!S.user){ go('#/compte'); return; }
   this.set('<div class="phead enter"><div class="phead__t"><h1>Litiges · équipe</h1>'+
     '<p>Prendre un litige, écouter les deux parties, puis trancher par écrit.</p></div></div>'+
-    '<div id="dspbody">'+skeleton(2)+'</div>');
+    '<div id="dspbody">'+skeleton(2,'panel')+'</div>');
   const body=$('#dspbody'); if(!body)return;
   const D=await disputeModule();
   if(!D){
@@ -8571,7 +8571,7 @@ V.notifications=async function(){
   if(!S.user){ go('#/compte'); return; }
   this.set('<div class="phead enter"><div class="phead__t"><h1>Notifications</h1>'+
     '<p>Choisissez ce que VAlex vous envoie, type par type.</p></div></div>'+
-    '<div id="npfbody">'+skeleton(2)+'</div>');
+    '<div id="npfbody">'+skeleton(2,'panel')+'</div>');
   const body=$('#npfbody'); if(!body)return;
 
   const P=await npfModule();
