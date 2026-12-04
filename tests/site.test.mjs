@@ -16,12 +16,6 @@ import {
   sellerTransitions,
 } from "../site/orders-core.mjs";
 
-import {
-  buyerTransitions,
-  normalizeOrder,
-  sellerTransitions,
-} from "../site/orders-core.mjs";
-
 const site = (name) => readFileSync(new URL(`../site/${name}`, import.meta.url), "utf8");
 const repoFile = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const repoExists = (path) => existsSync(new URL(`../${path}`, import.meta.url));
