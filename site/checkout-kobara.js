@@ -175,6 +175,13 @@
     const valid = (variants || []).filter(function (v) {
       return v.products && v.products.status === "published" && !v.products.is_demo;
     });
+    const invalidOrOutOfStock = valid.length !== cartSnapshot.length ||
+      valid.some(function (variant) { return Number(variant.stock) < cartQuantity(variant); });
+    if (invalidOrOutOfStock) {
+      toast("Un ou plusieurs articles ne sont plus disponibles ou le stock est insuffisant. Vérifiez votre panier.");
+      go("#/panier");
+      return;
+    }
     const groups = makeCheckoutGroups(valid);
     const ids = Object.keys(groups);
     if (!ids.length) {
@@ -458,6 +465,7 @@
           return;
         }
         if (status === "failed" || status === "expired") {
+          removeStorage(PENDING_KEY);
           removeStorage(IDEM_KEY);
           checking = false;
           render(status, "Le serveur a confirmé que cette session n'a pas abouti. Le stock est rétabli et aucun vendeur n'est à livrer.");
