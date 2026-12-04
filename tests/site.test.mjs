@@ -361,11 +361,11 @@ test("la route accueil preserve le script principal sans patch legacy et retire 
   const homeStart = worker.indexOf("async function homeMeta(res, origin) {");
   const homeEnd = worker.indexOf("async function publicPageMeta", homeStart);
   const home = worker.slice(homeStart, homeEnd);
-  assert.match(home, /homepageFeatureScriptHandler\\(\\)/);
-  assert.doesNotMatch(home, /checkoutScriptHandler\\(\\)/);
+  assert.ok(home.includes("homepageFeatureScriptHandler()"));
+  assert.equal(home.includes("checkoutScriptHandler()"), false);
 
   const injectStart = worker.indexOf("function inject(");
   const injectEnd = worker.indexOf("async function homeMeta", injectStart);
   const inject = worker.slice(injectStart, injectEnd);
-  assert.match(inject, /checkoutScriptHandler\\(\\)/);
+  assert.ok(inject.includes("checkoutScriptHandler()"));
 });
