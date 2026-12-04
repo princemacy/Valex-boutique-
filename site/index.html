@@ -218,11 +218,41 @@ p{margin:0}
 .measure-tab td:first-child{color:var(--ink-3)}
 .measure-tab td:last-child{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
 
-/* squelettes de chargement */
-.sk{background:linear-gradient(90deg,var(--line-2) 25%,#F6F6F6 50%,var(--line-2) 75%);background-size:200% 100%;animation:shimmer 1.3s infinite;border-radius:var(--r-s)}
-@keyframes shimmer{to{background-position:-200% 0}}
-.sk-card{height:230px;border-radius:var(--r-m)}
-.sk-line{height:13px;margin-top:8px}
+/* Placeholders structurels : chaque forme reprend les dimensions du bloc final. */
+.sk{display:block;background:linear-gradient(100deg,var(--line-2) 25%,#F8F8F8 50%,var(--line-2) 75%);background-size:220% 100%;animation:shimmer 1.25s infinite;border-radius:var(--r-s);flex:none}
+@keyframes shimmer{to{background-position:-220% 0}}
+.sk-shape{height:12px;border-radius:6px;margin-top:8px}
+.sk-pcard{opacity:1!important;animation:none!important;pointer-events:none;transform:none!important}
+.sk-pcard:hover{transform:none;box-shadow:var(--sh-1)}
+.sk-media{width:100%;height:100%;border-radius:0}
+.sk-product-title{height:2.7em;display:flex;flex-direction:column;justify-content:flex-start;gap:6px}
+.sk-product-title .sk{height:10px}
+.sk-product-avatar{width:14px;height:14px;border-radius:4px}
+.sk-panel-list,.sk-order-list,.sk-message-list,.sk-shop-list{display:grid;gap:12px}
+.sk-panel{display:flex;flex-direction:column;gap:7px;padding:16px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-m);box-shadow:var(--sh-1)}
+.sk-order-card{gap:9px}
+.sk-order-head,.sk-order-foot{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sk-message-row,.sk-shop-row,.sk-category-row{display:flex;align-items:center;gap:11px;padding:12px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-m)}
+.sk-message-avatar,.sk-shop-avatar{width:42px;height:42px;border-radius:50%}
+.sk-message-copy,.sk-shop-name,.sk-category-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:5px}
+.sk-shop-banner{width:100%;height:150px;border-radius:var(--r-m);background:var(--line-2)}
+.sk-shop-page{display:grid;gap:12px}
+.sk-shop-profile{display:flex;align-items:center;gap:12px;padding:4px 2px}
+.sk-shop-profile .sk-shop-avatar{width:58px;height:58px}
+.sk-shop-actions{display:flex;gap:10px}
+.sk-shop-actions .sk{border-radius:var(--r-s)}
+.sk-checkout{display:grid;gap:12px}
+.sk-checkout-shop{gap:12px}
+.sk-checkout-item{display:flex;align-items:center;gap:10px}
+.sk-checkout-thumb{width:54px;height:54px;border-radius:var(--r-s)}
+.sk-checkout-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:6px}
+.sk-stats-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sk-chart{margin-top:12px}
+.sk-chart-bars{height:150px;display:flex;align-items:flex-end;gap:8px;padding-top:14px}
+.sk-chart-bars .sk{flex:1;border-radius:5px 5px 0 0}
+.sk-category-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sk-category-icon{width:40px;height:40px;border-radius:var(--r-s)}
+@media(prefers-reduced-motion:reduce){.sk{animation:none;background:var(--line-2)}}
 .loadslow{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 12px;padding:10px 12px;border:1px solid #F3C9A8;border-radius:12px;background:#FFF7F0;color:#7A3A00;font-size:13px;font-weight:600}
 .loadslow button{border:0;border-radius:10px;background:#FF6A00;color:#fff;font-weight:800;font-size:13px;padding:8px 12px;cursor:pointer}
 .loadslow button:focus-visible{outline:2px solid #111;outline-offset:2px}
@@ -2070,9 +2100,61 @@ async function route(){
 /* ==========================================================
    8. FRAGMENTS
    ========================================================== */
-function skeleton(n){
-  return '<div class="pgrid">'+Array(n||6).fill(0).map(()=>
-    '<div><div class="sk sk-card"></div><div class="sk sk-line" style="width:80%"></div><div class="sk sk-line" style="width:45%"></div></div>').join('')+'</div>';
+function skeleton(n,kind){
+  const count=Math.max(1,Math.min(12,Number(n)||6));
+  const repeat=(fn)=>Array.from({length:count},(_,i)=>fn(i)).join('');
+  const line=(width,height)=>'<span class="sk sk-shape" style="width:'+width+';height:'+height+'"></span>';
+  if(kind==='shop'){
+    return '<div class="sk-shop-page" aria-hidden="true">'+
+      '<div class="sk sk-shop-banner"></div>'+
+      '<div class="sk-shop-profile"><span class="sk sk-shop-avatar"></span><span class="sk-shop-name">'+line('62%','15px')+line('38%','11px')+'</span></div>'+
+      '<div class="sk-shop-actions">'+line('34%','38px')+line('34%','38px')+'</div>'+
+      '<div class="sechead">'+line('48%','17px')+'</div>'+skeleton(4,'products')+
+    '</div>';
+  }
+  if(kind==='checkout'){
+    return '<div class="sk-checkout" aria-hidden="true">'+
+      '<div class="sk-panel">'+line('42%','19px')+line('84%','12px')+'</div>'+
+      repeat(()=>'<div class="sk-panel sk-checkout-shop">'+line('48%','16px')+
+        '<div class="sk-checkout-item"><span class="sk sk-checkout-thumb"></span><span class="sk-checkout-copy">'+line('86%','12px')+line('52%','10px')+'</span>'+line('20%','13px')+'</div>'+
+        '<div class="sk-checkout-item"><span class="sk sk-checkout-thumb"></span><span class="sk-checkout-copy">'+line('75%','12px')+line('42%','10px')+'</span>'+line('18%','13px')+'</div></div>')+
+      '<div class="sk-panel">'+line('50%','16px')+line('90%','11px')+line('65%','38px')+'</div>'+
+      '<div class="sk-panel">'+line('44%','14px')+line('36%','20px')+line('100%','46px')+'</div>'+
+    '</div>';
+  }
+  if(kind==='orders'){
+    return '<div class="sk-order-list" aria-hidden="true">'+repeat(()=>
+      '<div class="sk-panel sk-order-card"><div class="sk-order-head">'+line('44%','14px')+line('24%','22px')+'</div>'+
+      line('68%','11px')+line('86%','11px')+'<div class="sk-order-foot">'+line('30%','12px')+line('28%','34px')+'</div></div>')+'</div>';
+  }
+  if(kind==='messages'){
+    return '<div class="sk-message-list" aria-hidden="true">'+repeat(()=>
+      '<div class="sk-message-row"><span class="sk sk-message-avatar"></span><span class="sk-message-copy">'+line('48%','13px')+line('84%','11px')+'</span>'+line('18%','10px')+'</div>')+'</div>';
+  }
+  if(kind==='stats'){
+    return '<div class="sk-stats" aria-hidden="true"><div class="sk-stats-grid">'+
+      repeat(()=>'<div class="sk-panel">'+line('65%','11px')+line('42%','23px')+line('52%','10px')+'</div>')+
+      '</div><div class="sk-panel sk-chart">'+line('42%','15px')+'<div class="sk-chart-bars">'+
+      Array.from({length:8},(_,i)=>'<span class="sk" style="height:'+([38,55,44,76,62,88,70,96][i])+'%"></span>').join('')+
+      '</div></div></div>';
+  }
+  if(kind==='panel'){
+    return '<div class="sk-panel-list" aria-hidden="true">'+repeat(()=>
+      '<div class="sk-panel">'+line('46%','16px')+line('82%','11px')+line('64%','11px')+'</div>')+'</div>';
+  }
+  if(kind==='shops'){
+    return '<div class="sk-shop-list" aria-hidden="true">'+repeat(()=>
+      '<div class="sk-shop-row"><span class="sk sk-shop-avatar"></span><span class="sk-shop-name">'+line('66%','13px')+line('42%','10px')+'</span>'+line('21%','30px')+'</div>')+'</div>';
+  }
+  if(kind==='categories'){
+    return '<div class="sk-category-grid" aria-hidden="true">'+repeat(()=>
+      '<div class="sk-category-row"><span class="sk sk-category-icon"></span><span class="sk-category-copy">'+line('62%','13px')+line('38%','10px')+'</span></div>')+'</div>';
+  }
+  return '<div class="pgrid sk-product-grid" aria-hidden="true">'+repeat(()=>
+    '<div class="pcard sk-pcard"><div class="pcard__img"><span class="sk sk-media"></span></div>'+
+    '<div class="pcard__b"><div class="sk-product-title">'+line('92%','10px')+line('67%','10px')+'</div>'+
+    line('38%','16px')+'<div class="pcard__shop"><span class="sk sk-product-avatar"></span>'+line('58%','10px')+'</div></div></div>')+
+    '</div>';
 }
 function pcard(p,i){
   const cover=prodImg(p.cover_path);
@@ -2189,20 +2271,14 @@ const V={
     if(pending()){
       V._skTimer=setTimeout(()=>{
         if(seq!==V._skSeq)return;
-        const vv=$('#view'); if(!vv||vv.querySelector('.loadslow'))return;
-        if(!pending())return;
-        const bar=document.createElement('div');
-        bar.className='loadslow';
-        bar.setAttribute('role','status');
-        const txt=document.createElement('span');
-        txt.textContent='Le chargement prend plus de temps que prévu.';
-        const btn=document.createElement('button');
-        btn.type='button';
-        btn.textContent='Réessayer';
-        btn.addEventListener('click',()=>{bar.remove();route();});
-        bar.append(txt,btn);
-        vv.prepend(bar);
-      },12000);
+        const vv=$('#view'); if(!vv||!pending())return;
+        vv.innerHTML='<section class="card load-error" role="alert"><div class="card__b">'+
+          '<div class="empty__ic" style="background:var(--mango-soft);color:var(--mango)">'+ico('alert')+'</div>'+
+          '<h2 class="t-h2" style="margin-top:12px">Le chargement est bloqué</h2>'+
+          '<p class="t-small" style="margin-top:8px;line-height:1.6">Les données n’ont pas répondu à temps. Aucun achat ou paiement n’a été effectué. Vérifiez votre connexion et réessayez.</p>'+
+          '<button type="button" class="btn btn--pri btn--wide" id="retryView" style="margin-top:14px">Réessayer</button></div></section>';
+        const retry=$('#retryView'); if(retry)retry.onclick=()=>route();
+      },15000);
     }
   },
 
@@ -2399,7 +2475,7 @@ const V={
 
   async shopPage(slug){
     topbar('back',{title:'Boutique'});
-    this.set(skeleton(4));
+    this.set(skeleton(4,'shop'));
     const {data:s}=await sb.from('shops').select('*').eq('slug',slug).eq('is_active',true).maybeSingle();
     if(!s){toast('Boutique introuvable.');go('#/');return;}
     const list=await fetchCatalog({shop:slug,limit:60});
@@ -3674,7 +3750,7 @@ Object.assign(V,{
 
   async shopsList(){
     topbar('back',{title:'Boutiques'});
-    this.set(skeleton(4));
+    this.set(skeleton(4,'shops'));
     const {data}=await sb.from('shops').select('id,name,slug,logo_url,city,department,activity,is_founder,is_demo').eq('status','approved').eq('is_active',true).order('approved_at',{ascending:false});
     const l=data||[];
     this.set('<h1 class="t-h1 enter">Boutiques vérifiées</h1><p class="t-sub enter" style="margin-top:4px">Chaque boutique est vérifiée à la main avant d\'apparaître ici.</p>'+
@@ -3941,7 +4017,7 @@ Object.assign(V,{
     topbar('back',{title:'Commander'});
     if(!S.user){go('#/compte');return;}
     if(!S.cart.length){go('#/panier');return;}
-    this.set(skeleton(2));
+    this.set(skeleton(2,'checkout'));
     const {data:vs,error}=await sb.from('product_variants')
       .select('*, products(id,title,status,shop_id,is_demo,cod_ok,ship_mode,ship_fee_cents, shops(id,name,slug,city,department,phone,whatsapp), product_images(storage_path,is_primary,position))')
       .in('id',S.cart.map(l=>l.variantId));
@@ -4075,7 +4151,7 @@ Object.assign(V,{
   async myOrders(){
     topbar('back',{title:'Mes commandes'});
     if(!S.user){go('#/compte');return;}
-    this.set(skeleton(3));
+    this.set(skeleton(3,'orders'));
     const {data,error}=await sb.from('orders').select('*, shops(name,slug,logo_url), order_items(title,qty,image_path)').eq('buyer_id',S.user.id).order('created_at',{ascending:false});
     if(error)return fail(error,'Commandes');
     const l=data||[];
@@ -4089,7 +4165,7 @@ Object.assign(V,{
   async orderDetail(id){
     topbar('back',{title:'Commande'});
     if(!S.user){go('#/compte');return;}
-    this.set(skeleton(2));
+    this.set(skeleton(2,'orders'));
     const {data:o,error}=await sb.from('orders').select('*, shops(id,name,slug,phone,whatsapp,owner_id), order_items(*), order_events(*)').eq('id',id).maybeSingle();
     if(error||!o){fail(error||new Error('Commande introuvable'),'Commande');go('#/mes-commandes');return;}
     const buyer=o.buyer_id===S.user.id;
@@ -9105,10 +9181,12 @@ const wiz={
    ========================================================== */
 function bootFail(title,detail){
   $('#boot').style.backgroundImage='none';
-  $('#boot').innerHTML='<div style="max-width:38ch">'+
+  $('#boot').innerHTML='<div style="max-width:38ch;text-align:center">'+
     '<div class="empty__ic" style="background:var(--red-soft);color:var(--red)">'+ico('alert')+'</div>'+
     '<h2 class="t-h2" style="margin-top:12px">'+esc(title)+'</h2>'+
-    '<p class="t-small" style="margin-top:10px;line-height:1.65">'+detail+'</p></div>';
+    '<p class="t-small" style="margin-top:10px;line-height:1.65">'+esc(detail)+'</p>'+
+    '<button type="button" class="btn btn--pri" id="bootRetry" style="margin-top:16px">Réessayer</button></div>';
+  const retry=$('#bootRetry'); if(retry)retry.onclick=()=>location.reload();
 }
 
 /* Chrome refuse d'envoyer une requête vers un serveur externe
@@ -9129,6 +9207,14 @@ function bootNeedsHosting(){
     '</div>';
 }
 
+function bootDeadline(promise,ms,message){
+  let timer;
+  return Promise.race([
+    Promise.resolve(promise),
+    new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(message)),ms);})
+  ]).finally(()=>clearTimeout(timer));
+}
+
 async function start(){
   $('#boot').style.backgroundImage='none'; $('#boot').innerHTML='<div class="splash"><img src="'+IMG.icone+'" alt=""><span class="brand">VAlex<i>.</i></span></div>';
   const t0=Date.now();
@@ -9142,13 +9228,13 @@ async function start(){
   sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
   window.sb=sb;
 
-  const cats=await loadCategories();
+  const cats=await bootDeadline(loadCategories(),15000,'Le serveur met trop de temps à répondre. Vérifiez votre connexion puis réessayez.');
   if(!cats){
     return bootFail('Connexion impossible',
       "Le site n'arrive pas à joindre le serveur. Vérifiez votre connexion internet, puis rouvrez la page.");
   }
   NET_OK=true;
-  await loadSession();
+  await bootDeadline(loadSession(),12000,'La session met trop de temps à se charger. Réessayez.');
   loadCart();
 
   /* Ce bandeau reste visible tant que Google et la vérification
@@ -9367,7 +9453,7 @@ async function start(){
       return;
     }
 
-    this.set(skeleton(2));
+    this.set(skeleton(2,'checkout'));
     const cartSnapshot = S.cart.map(function (x) {
       return { variantId: x.variantId, qty: Math.max(1, Number(x.qty) || 1) };
     });
@@ -9701,7 +9787,10 @@ async function start(){
 
 })();
 
-start();
+start().catch(error=>{
+  console.error('[VAlex] démarrage impossible',error);
+  bootFail('VAlex n’a pas pu démarrer',error&&error.message?error.message:'Une erreur a interrompu le chargement. Vérifiez votre connexion puis réessayez.');
+});
 
 })();
 </script>
