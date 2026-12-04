@@ -135,6 +135,7 @@ const FRENCH_TO_HT = {
 "Ajoutez un numéro haïtien valide de 8 chiffres dans votre profil avant de payer.":"Mete yon nimewo telefòn ayisyen valab ki gen 8 chif nan pwofil ou anvan ou peye.",
 "Choisissez une adresse de livraison ou ajoutez-en une.":"Chwazi yon adrès livrezon oswa ajoute youn.",
 "Commande ou moyen de paiement invalide.":"Kòmand lan oswa mwayen peman an pa valab.",
+"Un ou plusieurs articles ne sont plus disponibles ou le stock est insuffisant. Vérifiez votre panier.":"Gen youn oswa plizyè atik ki pa disponib ankò oswa ki pa gen ase nan stòk. Verifye panyen ou.",
 "Paiement en attente":"Peman an an atant","Paiement confirmé":"Peman an konfime",
 "Paiement non confirmé":"Peman an poko konfime","Vérifier le paiement":"Verifye peman an",
 "Vérification…":"Ap verifye…",
