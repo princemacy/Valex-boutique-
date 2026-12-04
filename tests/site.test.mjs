@@ -291,3 +291,14 @@ test("les logos de paiement sont locaux et disponibles hors ligne", () => {
   assert.match(moncash, /aria-label="MonCash"/);
   assert.match(natcash, /aria-label="NatCash"/);
 });
+
+
+test("les conditions de publication frontend correspondent au RPC shop_missing", () => {
+  const html = site("index.html");
+  assert.doesNotMatch(html, /Frais de livraison pour les 10 départements|Enregistrer les 10 prix|Remplissez les 10 départements/);
+  assert.match(html, /Object\.keys\(f\)\.length>=1/);
+  assert.match(html, /if\(!Object\.keys\(out\)\.length&&/);
+  assert.match(html, /return \['verification'\]/);
+  assert.match(html, /Position de ma boutique <span class="t-small">Optionnel<\/span>/);
+  assert.doesNotMatch(html, /logo:\['Logo de la boutique'|photo:\['Photo de la boutique'|position:\['Position GPS de la boutique'/);
+});
