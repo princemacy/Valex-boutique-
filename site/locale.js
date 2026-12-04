@@ -274,7 +274,6 @@ function addPaymentLogos() {
 function addStyle() {
   if (document.getElementById("valex-language-style")) return;
   const css = [
-    "#topbar .topbar__brand-icon{display:none!important}",
     "#topbar .valex-lang-toggle{flex:0 0 auto;min-width:42px;height:34px;padding:0 9px;border:1px solid #D5B15A;border-radius:999px;background:#FFF9E9;color:#7D5A0A;font:700 12px/1 Arial,sans-serif;letter-spacing:.04em;box-shadow:0 0 12px rgba(213,177,90,.18)}",
     ".tabbar a.on{color:#C29A42!important;position:relative;text-shadow:0 0 10px rgba(194,154,66,.16)}",
     ".tabbar a.on svg{filter:drop-shadow(0 0 5px rgba(194,154,66,.42))!important;transform:translateY(-2px) scale(1.06)!important}",
