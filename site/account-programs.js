@@ -390,77 +390,7 @@ function rewriteSetupText() {
     }
   });
 }
-let checkoutHoldPending = false;
-async function showCheckoutHold() {
-  if (!String(location.hash || "").startsWith("#/commander")) return;
-  const host = rootView();
-  if (!host || host.querySelector(".valex-checkout-hold") || checkoutHoldPending) return;
-  checkoutHoldPending = true;
-
-  const client = db();
-  let reason = "Le paiement central VAlex n'est pas encore disponible dans cette version du parcours.";
-  if (client) {
-    try {
-      const [flagResult, providerResult] = await Promise.all([
-        client.from("app_settings").select("value").eq("key", "online_pay").maybeSingle(),
-        client.from("payment_providers").select("mode,active").eq("code", "kobara").maybeSingle()
-      ]);
-      if (flagResult.error || providerResult.error) {
-        reason = "VAlex ne peut pas vérifier l'état du paiement. Aucune commande ne sera envoyée.";
-      } else if (!flagResult.data || flagResult.data.value !== "on") {
-        reason = "Le paiement central VAlex est désactivé dans la configuration.";
-      } else if (!providerResult.data || providerResult.data.active !== true) {
-        reason = "Kobara n'est pas activé pour les paiements VAlex.";
-      } else {
-        reason = "La configuration Kobara est activée, mais ce formulaire n'est pas encore relié au nouveau flux de paiement groupé. Le paiement reste bloqué par sécurité.";
-      }
-    } catch (_) {
-      reason = "L'état du paiement n'a pas pu être vérifié. Aucune commande ne sera envoyée.";
-    }
-  }
-
-  if (!String(location.hash || "").startsWith("#/commander")) { checkoutHoldPending = false; return; }
-  if (host.querySelector(".valex-checkout-hold")) { checkoutHoldPending = false; return; }
-  host.replaceChildren();
-  const page = add(host, make("div", null, "valex-program-page valex-checkout-hold"));
-  const heading = add(page, make("div", null, "phead enter"));
-  const title = add(heading, make("div", null, "phead__t"));
-  add(title, make("h1", "Peman an poko disponib"));
-  add(title, make("p", "Paiement non disponible pour le moment", "t-sub"));
-
-  const status = card(page, "Pwoteksyon peman VAlex", "VAlex p ap konfime okenn kòmand pandan peman santral la poko pare.");
-  message(status.body, reason, "warning");
-  add(status.body, make("p", "Pa voye lajan dirèkteman bay yon vandè sou demann yon ekran VAlex. Sa pa ta yon peman pwoteje pa VAlex.", "t-small"));
-  add(status.body, make("p", "Ne transférez pas d'argent directement au vendeur depuis ce parcours. Le paiement direct ne bénéficie pas de la protection du paiement central VAlex.", "t-small"));
-
-  const methods = card(page, "Mwayen peman VAlex ki prevwa", "Yo ap parèt lè Kobara ak peman santral la aktive epi verifye.");
-  for (const item of [
-    ["MonCash", "/moncash.svg"],
-    ["NatCash", "/natcash.svg"]
-  ]) {
-    const row = add(methods.body, make("div", null, "lrow"));
-    const logo = add(row, make("img"));
-    logo.src = item[1];
-    logo.alt = item[0];
-    logo.width = 34;
-    logo.height = 34;
-    logo.style.objectFit = "contain";
-    add(row, make("span", item[0] + " · bientôt disponible"));
-  }
-  const back = add(page, make("a", "Retounen nan panyen", "btn btn--pri"));
-  back.href = "#/panier";
-  const backFr = add(page, make("p", "Retourner au panier. Vos articles y restent enregistrés.", "t-small"));
-  backFr.style.marginTop = "10px";
-  if (window.VAlexLocale) window.VAlexLocale.refresh();
-  checkoutHoldPending = false;
-}
-
 function routeChanged() {
-  if (String(location.hash || "").startsWith("#/commander")) {
-    window.setTimeout(showCheckoutHold, 500);
-    window.setTimeout(showCheckoutHold, 1400);
-    return;
-  }
   if (ambassadorRoute()) {
     window.setTimeout(() => {
       const host = rootView();
@@ -480,7 +410,6 @@ function observe() {
   enhanceAccount();
   enhanceDeliveryEditor();
   rewriteSetupText();
-  if (String(location.hash || "").startsWith("#/commander")) showCheckoutHold();
 }
 const observer = new MutationObserver(observe);
 if (document.readyState === "loading") {
