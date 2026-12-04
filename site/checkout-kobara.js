@@ -166,6 +166,23 @@
     if (!S.user) { go("#/compte"); return; }
     if (!S.cart.length) { go("#/panier"); return; }
 
+    const [onlineResult, providerResult] = await Promise.all([
+      sb.from("app_settings").select("value").eq("key", "online_pay").maybeSingle(),
+      sb.from("payment_providers").select("mode,active").eq("code", "kobara").maybeSingle()
+    ]);
+    const liveReady = !onlineResult.error && !providerResult.error &&
+      onlineResult.data && onlineResult.data.value === "on" &&
+      providerResult.data && providerResult.data.active === true &&
+      providerResult.data.mode === "live";
+    if (!liveReady) {
+      this.set('<div class="phead enter"><div class="phead__t"><h1>Paiement VAlex indisponible</h1>' +
+        '<p class="t-sub">Le checkout réel n’est pas encore ouvert. Votre panier reste enregistré et aucune commande n’a été envoyée.</p></div></div>' +
+        '<section class="card enter"><div class="card__b"><p class="t-small">Pour protéger vos achats, VAlex exige que le paiement central soit activé et que Kobara soit configuré en mode Live. Le mode Test n’est pas utilisé sur ce parcours.</p>' +
+        '<a class="btn btn--pri btn--wide" href="#/panier" style="margin-top:12px">Retourner au panier</a></div></section>');
+      if (window.VAlexLocale && window.VAlexLocale.refresh) window.VAlexLocale.refresh();
+      return;
+    }
+
     this.set(skeleton(2));
     const cartSnapshot = S.cart.map(function (x) {
       return { variantId: x.variantId, qty: Math.max(1, Number(x.qty) || 1) };
