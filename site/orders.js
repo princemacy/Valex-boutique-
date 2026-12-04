@@ -63,7 +63,7 @@ export async function loadState(orderId) {
   if (!id) return { available: false, order: null };
   const { data, error } = await client()
     .from("orders")
-    .select("id,status,fulfillment_state,delivery_mode,buyer_id,shop_id,payment_method,payment_status")
+    .select("id,status,fulfillment_state,delivery_mode,buyer_id,shop_id,payment_method,payment_status,seller_decision,paid_at,accept_by,seller_decided_at")
     .eq("id", id)
     .maybeSingle();
   if (error) {
