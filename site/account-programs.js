@@ -341,7 +341,7 @@ function enhanceDeliveryEditor() {
         if (!Number.isFinite(amount) || amount < 0) throw new Error("Chaque tarif doit être un nombre positif ou zéro.");
         departmentFees[input.dataset.dep] = Math.round(amount * 100);
       });
-      if (!["pickup", "included"].includes(mode) && Object.keys(departmentFees).length === 0) {
+      if (mode !== "pickup" && Object.keys(departmentFees).length === 0) {
         throw new Error("Choisissez au moins un département desservi, ou le retrait uniquement.");
       }
       const fee = Number(document.getElementById("dF") && document.getElementById("dF").value || 0);
