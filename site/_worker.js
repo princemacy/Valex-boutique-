@@ -249,6 +249,21 @@ function patchMainInlineScript(source){
   if(output.includes('transferts directs au vendeur'))throw new Error('old-payment-copy-remains');
   return output;
  }
+function homepageFeatureScriptHandler() {
+  const managed = new Set([
+    "/ads.js", "/qg.js", "/finance.js", "/refunds.js", "/moderation.js",
+    "/support-staff.js", "/ad-moderation.js", "/disputes.js", "/notification-prefs.js"
+  ]);
+  return {
+    element(e) {
+      const src = e.getAttribute("src");
+      if (!src) return;
+      const path = String(src).replace(/^https?:\/\/[^/]+/i, "").split(/[?#]/, 1)[0] || "/";
+      if (managed.has(path)) e.remove();
+    }
+  };
+}
+
 function checkoutScriptHandler(){
   let state=null;
   return {
@@ -332,7 +347,7 @@ async function homeMeta(res, origin) {
     .on('meta[property^="og:"]', { element(e) { e.remove(); } })
     .on('meta[name^="twitter:"]', { element(e) { e.remove(); } })
     .on('link[rel="canonical"]', { element(e) { e.remove(); } })
-    .on("script", checkoutScriptHandler())
+    .on("script", homepageFeatureScriptHandler())
     .on("script", authBootstrapHandler())
     .on('meta[name="theme-color"]', { element(e) { e.setAttribute("content", "#FFFFFF"); } })
 
