@@ -76,19 +76,16 @@ test("aucun bloc publicitaire sans campagne payante reelle", () => {
   assert.doesNotMatch(html, /["'>]PUBLICIT[ÉE][<"']/);
 });
 
-test("le prix Pro vient de la base, plus d'offre annuelle ni de tarif invente", () => {
+test("la page complète VAlex Pro acheteur/vendeur est retirée du frontend", () => {
   const html = site("index.html");
-  assert.doesNotMatch(html, /const PRO=/);
-  assert.doesNotMatch(html, /VALEX_PAY/);
-  assert.doesNotMatch(html, /2 mois offerts/i);
-  assert.doesNotMatch(html, /15 questions par jour/i);
-  assert.doesNotMatch(html, /3X XX XX XX/);
-  assert.doesNotMatch(html, /valex_cur|USD_HTG/);
-  for (const table of ["pro_plans", "credit_packs", "credit_costs", "pro_capacity_prices"]) {
-    assert.ok(html.includes(table), `table attendue : ${table}`);
-  }
-  assert.match(html, /amount_cents:Math\.round\(Number\(amount\)\*100\)/);
-  assert.doesNotMatch(html, /months===12|1 an ·|\/ an :/);
+  assert.doesNotMatch(html, /V\.pro\s*=\s*async\s+function/);
+  assert.doesNotMatch(html, /const proCache\s*=/);
+  assert.doesNotMatch(html, /pro_plans|pro_capacity_prices|credit_packs|credit_costs/);
+  assert.doesNotMatch(html, /VAlex Pro\s*[·:-]\s*Acheteur/i);
+  assert.doesNotMatch(html, /Pro partagé|Pro personnel/i);
+  assert.doesNotMatch(html, /href=["']#\/pro["']/);
+  assert.doesNotMatch(html, /r\(['"]#\/pro['"],\s*['"]crown['"],\s*['"]VAlex Pro/);
+  assert.match(html, /['"]pro['"]\s*:\s*\(\)\s*=>\s*go\(['"]#\/compte['"]\)/);
 });
 
 test("une seule inscription du service worker dans tout le site", () => {
