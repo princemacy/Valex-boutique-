@@ -160,7 +160,7 @@ export function sellerTransitions({ state, deliveryMode, sellerDecision, acceptB
   const pickup = deliveryMode === "pickup";
   if (state === "paid" && (sellerDecision == null || sellerDecision === "pending")) {
     const deadline = acceptBy ? Date.parse(acceptBy) : NaN;
-    if (!Number.isFinite(deadline) || deadline > now) out.push("accepted_by_seller", "cancelled");
+    if (Number.isFinite(deadline) && deadline > now) out.push("accepted_by_seller", "cancelled");
   }
   if (state === "accepted_by_seller") out.push("preparing", ...(pickup ? [] : ["in_transit"]), "cancelled");
   if (state === "preparing") out.push(...(pickup ? ["ready_for_pickup"] : ["in_transit"]), "cancelled");
@@ -176,7 +176,7 @@ export function buyerTransitions({ state, sellerDecision, acceptBy, now = Date.n
   if (state === "pending_payment") return ["cancelled"];
   if (state === "paid" && (sellerDecision == null || sellerDecision === "pending")) {
     const deadline = acceptBy ? Date.parse(acceptBy) : NaN;
-    if (!Number.isFinite(deadline) || deadline > now) return ["cancelled"];
+    if (Number.isFinite(deadline) && deadline > now) return ["cancelled"];
   }
   return [];
 }
