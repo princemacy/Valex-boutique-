@@ -225,6 +225,16 @@ test("le mode hors ligne bloque les mutations Supabase", () => {
   assert.ok(pwa.includes('new DOMException("Hors ligne", "NetworkError")'));
 });
 
+test("le démarrage quitte le logo si Supabase ou la session ne répond pas",()=>{
+  const html=site("index.html");
+  assert.match(html,/function bootDeadline\(promise,ms,message\)/);
+  assert.match(html,/bootDeadline\(loadCategories\(\),15000/);
+  assert.match(html,/bootDeadline\(loadSession\(\),12000/);
+  assert.match(html,/start\(\)\.catch\(error=>/);
+  assert.match(html,/id="bootRetry"/);
+  assert.match(html,/retry\.onclick=\(\)=>location\.reload\(\)/);
+});
+
 test("un chargement bloque propose Reessayer au lieu d'un skeleton infini", () => {
   const html = site("index.html");
   assert.match(html, /\.loadslow\{/);
