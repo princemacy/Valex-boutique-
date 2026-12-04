@@ -225,13 +225,31 @@ test("le mode hors ligne bloque les mutations Supabase", () => {
   assert.ok(pwa.includes('new DOMException("Hors ligne", "NetworkError")'));
 });
 
-test("un chargement bloque propose Reessayer au lieu d'un skeleton infini", () => {
+test("un chargement bloqué quitte le skeleton et propose une vraie reprise", () => {
   const html = site("index.html");
-  assert.match(html, /\.loadslow\{/);
-  assert.match(html, /Le chargement prend plus de temps que prévu/);
-  assert.match(html, /btn\.textContent='Réessayer'/);
-  assert.match(html, /querySelectorAll\('\.sk, #feedL > \.feed__item > \.spin, \.msgs > \.spin'\)/);
+  assert.match(html, /class="card load-error"/);
+  assert.match(html, /Le chargement est bloqué/);
+  assert.match(html, /id="retryView"/);
+  assert.match(html, /retry\.onclick=\(\)=>route\(\)/);
   assert.match(html, /Aucune vidéo disponible/);
+});
+
+test("les squelettes reprennent la structure des cartes et des vues réelles", () => {
+  const html = site("index.html");
+  assert.match(html, /sk-pcard/);
+  assert.match(html, /sk-checkout-shop/);
+  assert.match(html, /sk-order-card/);
+  assert.match(html, /sk-shop-banner/);
+  assert.match(html, /skeleton\(4,'shop'\)/);
+  assert.match(html, /skeleton\(2,'checkout'\)/);
+});
+
+test("le Worker ne crée plus de couche squelette superposée au site", () => {
+  const worker = site("_worker.js");
+  assert.match(worker, /clearLegacySkeletonOverlay/);
+  assert.match(worker, /va-skeleton-overlay/);
+  assert.doesNotMatch(worker, /initVaSkeletonsV2/);
+  assert.doesNotMatch(worker, /document\.body\.appendChild\(overlay\)/);
 });
 
 test("les cartes publicitaires utilisent textContent et le vrai nom de boutique", () => {
