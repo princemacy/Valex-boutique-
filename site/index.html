@@ -9104,11 +9104,21 @@ const wiz={
    13. DÉMARRAGE
    ========================================================== */
 function bootFail(title,detail){
+  const message=esc(detail||"Une erreur a interrompu le chargement. Vérifiez votre connexion puis réessayez.");
   $('#boot').style.backgroundImage='none';
-  $('#boot').innerHTML='<div style="max-width:38ch">'+
+  $('#boot').innerHTML='<div style="max-width:38ch;text-align:center">'+
     '<div class="empty__ic" style="background:var(--red-soft);color:var(--red)">'+ico('alert')+'</div>'+
     '<h2 class="t-h2" style="margin-top:12px">'+esc(title)+'</h2>'+
-    '<p class="t-small" style="margin-top:10px;line-height:1.65">'+detail+'</p></div>';
+    '<p class="t-small" style="margin-top:10px;line-height:1.65">'+message+'</p>'+
+    '<button type="button" class="btn btn--pri" id="bootRetry" style="margin-top:16px">Réessayer</button></div>';
+  const retry=$('#bootRetry'); if(retry)retry.onclick=()=>location.reload();
+}
+function bootDeadline(promise,ms,message){
+  let timer;
+  return Promise.race([
+    Promise.resolve(promise),
+    new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(message)),ms);})
+  ]).finally(()=>clearTimeout(timer));
 }
 
 /* Chrome refuse d'envoyer une requête vers un serveur externe
@@ -9142,13 +9152,13 @@ async function start(){
   sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
   window.sb=sb;
 
-  const cats=await loadCategories();
+  const cats=await bootDeadline(loadCategories(),15000,'Le serveur met trop de temps à répondre. Vérifiez votre connexion puis réessayez.');
   if(!cats){
     return bootFail('Connexion impossible',
       "Le site n'arrive pas à joindre le serveur. Vérifiez votre connexion internet, puis rouvrez la page.");
   }
   NET_OK=true;
-  await loadSession();
+  await bootDeadline(loadSession(),12000,'La session met trop de temps à se charger. Réessayez.');
   loadCart();
 
   /* Ce bandeau reste visible tant que Google et la vérification
@@ -9701,7 +9711,10 @@ async function start(){
 
 })();
 
-start();
+start().catch(error=>{
+  console.error('[VAlex] démarrage impossible',error);
+  bootFail('VAlex n’a pas pu démarrer',error&&error.message?error.message:'Une erreur a interrompu le chargement. Vérifiez votre connexion puis réessayez.');
+});
 
 })();
 </script>
