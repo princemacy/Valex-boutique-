@@ -108,7 +108,15 @@ const FRENCH_TO_HT = {
   "L'assistant est momentanément indisponible.":"Asistan an pa disponib pou moman an.",
   "Assistant IA":"Asistan IA","Contacter un agent":"Kontakte yon ajan",
   "Parler à un humain":"Pale ak yon moun","Langue":"Lang",
-  "Kreyòl":"Kreyòl","Français":"Franse"
+  "Plans acheteur et vendeur":"Plan pou achtè ak vandè",
+"Paiement non disponible pour le moment":"Peman an poko disponib pou kounye a",
+"Le paiement central VAlex est désactivé dans la configuration.":"Peman santral VAlex la dezaktive nan konfigirasyon an.",
+"Kobara n'est pas activé pour les paiements VAlex.":"Kobara poko aktive pou peman VAlex yo.",
+"VAlex ne peut pas vérifier l'état du paiement. Aucune commande ne sera envoyée.":"VAlex pa ka verifye sitiyasyon peman an. Pa gen okenn kòmand ki pral voye.",
+"La configuration Kobara est activée, mais ce formulaire n'est pas encore relié au nouveau flux de paiement groupé. Le paiement reste bloqué par sécurité.":"Kobara aktive, men fòm sa a poko konekte ak nouvo sistèm peman gwoupe a. Peman an rete bloke pou sekirite.",
+"Ne transférez pas d'argent directement au vendeur depuis ce parcours. Le paiement direct ne bénéficie pas de la protection du paiement central VAlex.":"Pa voye lajan dirèkteman bay vandè a nan etap sa a. Peman dirèk la pa jwenn pwoteksyon peman santral VAlex.",
+"Retourner au panier. Vos articles y restent enregistrés.":"Retounen nan panyen an. Pwodwi ou yo ap rete ladan l.",
+"Kreyòl":"Kreyòl","Français":"Franse"
 };
 
 const KEY = "valex_language_preference";
