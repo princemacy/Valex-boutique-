@@ -153,6 +153,22 @@ const FRENCH_TO_HT = {
 "Ne payez pas une deuxième fois pendant cette vérification.":"Pa peye yon dezyèm fwa pandan verifikasyon sa a.",
 "Retourner au panier":"Retounen nan panyen an",
 "Voir mes commandes":"Gade kòmand mwen yo",
+  "propose uniquement le retrait sur place.":"pwopoze sèlman pou vin pran sou plas.",
+  "Le relais choisi n'est pas disponible pour cette boutique.":"Pwen relè ou chwazi a pa disponib pou boutik sa a.",
+  "Votre compte doit posséder une adresse email valide pour payer.":"Kont ou dwe gen yon adrès imèl valab pou peye.",
+  "Kobara n'a pas retourné de lien de paiement.":"Kobara pa retounen yon lyen peman.",
+  "La session de paiement n'a pas pu être créée.":"Nou pa t kapab kreye sesyon peman an.",
+  "Paiement VAlex":"Peman VAlex",
+  "Connectez-vous pour retrouver votre paiement.":"Konekte pou jwenn peman ou.",
+  "Paiement confirmé":"Peman konfime",
+  "Kobara a confirmé le paiement. Vos commandes sont enregistrées dans VAlex.":"Kobara konfime peman an. Kòmand ou yo anrejistre nan VAlex.",
+  "Aucun paiement réussi n'a été confirmé. Votre panier peut être réutilisé.":"Pa gen okenn peman ki reyisi ki konfime. Ou ka sèvi ak panyen ou ankò.",
+  "Le checkout Kobara a été quitté. Vérifiez le statut avant de recommencer : un paiement peut encore être en cours.":"Ou kite checkout Kobara a. Verifye estati a anvan ou rekòmanse: peman an ka toujou ap fèt.",
+  "Nous attendons la confirmation serveur de Kobara. Ne payez pas une deuxième fois pendant cette vérification.":"N ap tann konfimasyon sèvè Kobara. Pa peye yon dezyèm fwa pandan verifikasyon sa a.",
+  "Référence VAlex":"Referans VAlex",
+  "Montant":"Montan",
+  "Les fonds restent bloqués par VAlex jusqu'à la confirmation de réception.":"VAlex kenbe lajan an jiskaske li konfime resepsyon an.",
+  "Vérifier le paiement":"Verifye peman an",
 "Kreyòl":"Kreyòl","Français":"Franse"
 };
 
