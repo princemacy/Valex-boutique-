@@ -255,7 +255,7 @@ export function normalizeOrder(row) {
       state, sellerDecision: row.seller_decision, acceptBy: row.accept_by
     }).includes("cancelled"),
     sellerTransitions: sellerTransitions({
-      state, deliveryMode, sellerDecision: row.seller_decision,
+      state, deliveryMode: row.delivery_mode, sellerDecision: row.seller_decision,
       acceptBy: row.accept_by
     }),
   };
