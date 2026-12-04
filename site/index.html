@@ -990,9 +990,6 @@ body.kb .shell{padding-bottom:0}
 /* Tableau de bord */
 .minist .card__h h3{display:flex;gap:6px;align-items:center}.minist .card__h h3 svg{width:16px;height:16px}
 .bigk{font-family:var(--ff-d);font-size:24px;font-weight:800;letter-spacing:-.02em;display:block;margin-bottom:4px}
-.procta{display:flex;gap:12px;align-items:center;padding:14px;border-radius:14px;background:#111;color:#fff;margin-bottom:14px}
-.procta>svg{width:26px;height:26px;color:#FF6A00;flex:0 0 auto}.procta strong{display:block;font-size:15px}.procta span span{font-size:12.5px;color:#ccc;line-height:1.4}
-.procta>svg:last-child{width:18px;height:18px;color:#fff}
 .probadge{display:flex;gap:8px;align-items:center;padding:10px 12px;border-radius:12px;background:#FFF1E6;color:#7A3100;font-size:13.5px;margin:0 0 14px}
 .probadge svg{width:18px;height:18px;color:#FF6A00}
 .probadge-s{display:inline-flex;gap:3px;align-items:center;vertical-align:middle;background:#111;color:#FF6A00;font-size:11px;font-weight:800;padding:3px 7px;border-radius:999px}
@@ -1714,7 +1711,8 @@ const I={
   star:'<path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9z"/>',
   video:'<rect x="2" y="5" width="14" height="14" rx="2"/><path d="M16 10l6-4v12l-6-4"/>'
 };
-const BRAND=()=>'<span class="brand"><img class="brand__ic" src="/favicon.svg" alt="Logo VAlex">VAlex<i>.</i></span>';
+const MARK=()=>'<svg class="brand__ic" viewBox="0 0 64 64" role="img" aria-label="VAlex"><path d="M9 11h12.4L32 42.2 42.6 11H55L37.8 55H26.2z" fill="currentColor"/><rect x="9" y="57" width="46" height="4" fill="#FF6A00"/></svg>';
+const BRAND=()=>'<span class="brand">'+MARK()+'VAlex<i>.</i></span>';
 const ico=(n,w)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(w||1.7)+'" stroke-linecap="round" stroke-linejoin="round">'+(I[n]||I.dots)+'</svg>';
 
 /* ==========================================================
@@ -2003,7 +2001,7 @@ function topbar(mode,opts){
   const cart='<a class="iconbtn" href="#/panier" aria-label="Panier">'+ico('cart')+(cartCount()?'<span class="cnt">'+cartCount()+'</span>':'')+'</a>';
   if(mode==='back'){
     t.innerHTML='<button class="iconbtn" id="tbBack" aria-label="Retour">'+ico('back',2.2)+'</button>'+
-      ((/^(Compte|Mon compte)$/i.test(String(opts.title||'')))?'':'<img class="brand__ic topbar__brand-icon" src="/favicon.svg" alt="VAlex">')+
+      ((/^(Compte|Mon compte)$/i.test(String(opts.title||'')))?'':MARK())+
       '<strong style="font-family:var(--ff-d);font-size:16px;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(opts.title||'')+'</strong>'+
       '<div class="topbar__sp"></div>'+cart;
     $('#tbBack').onclick=()=>history.length>1?history.back():go('#/');
@@ -5717,50 +5715,6 @@ V.stats=async function(){
   bindChart('rev',ser,x=>x.x+' : <b>'+gds(x.r)+'</b> · '+x.o+' commande'+(x.o>1?'s':''));
   bindChart('vo',ser,x=>x.x+' : <b>'+x.v+'</b> vues · <b>'+x.o+'</b> commande'+(x.o>1?'s':''));
 };
-
-/* ---------------------------------------------------------
-   8. VALEX PRO (vendeur et acheteur)
-   --------------------------------------------------------- */
-const proCache={at:0,data:null,payAt:0,pay:''};
-async function proPricing(){
-  if(proCache.data&&Date.now()-proCache.at<60000)return proCache.data;
-  const [plans,packs,costs,caps]=await Promise.all([
-    sb.from('pro_plans').select('code,side,shared,price_gds,days,base_capacity,max_capacity,inc_chat,inc_photo,quota_visual,quota_voice_min').eq('active',true).order('price_gds'),
-    sb.from('credit_packs').select('code,side,kind,credits,price_gds').eq('active',true).order('credits'),
-    sb.from('credit_costs').select('code,side,kind,label,cost_min,cost_max').eq('active',true).order('cost_min'),
-    sb.from('pro_capacity_prices').select('plan_code,capacity,total_price,bonus_on_reach').order('capacity')
-  ]);
-  const err=plans.error||packs.error||costs.error||caps.error;
-  if(err)throw err;
-  proCache.data={plans:plans.data||[],packs:packs.data||[],costs:costs.data||[],caps:caps.data||[]};
-  proCache.at=Date.now();
-  return proCache.data;
-}
-/* Les colonnes `price_gds` et `total_price` sont en gourdes, pas en centimes.
-   On les passe par le formateur unique en les convertissant une seule fois. */
-const gdsUnits=v=>money(Math.round(Number(v||0)*100));
-const proPlanName=p=>p.side==='seller'?(p.shared?'Boutique partagée':'Boutique individuelle'):(p.shared?'Achats partagés':'Achats individuels');
-function proIncluded(p){
-  const rows=[];
-  if(+p.inc_chat>0)rows.push('<b>'+esc(p.inc_chat)+'</b> messages assistant');
-  if(+p.inc_photo>0)rows.push('<b>'+esc(p.inc_photo)+'</b> photos IA');
-  if(+p.quota_visual>0)rows.push('<b>'+esc(p.quota_visual)+'</b> recherches visuelles');
-  if(+p.quota_voice_min>0)rows.push('<b>'+esc(p.quota_voice_min)+'</b> minutes de voix');
-  return rows;
-}
-/* Le numéro de paiement manuel vient de la base. Tant qu'il est absent,
-   aucun numéro n'est affiché et l'envoi d'argent est explicitement bloqué. */
-async function proPayNumber(){
-  if(Date.now()-proCache.payAt<60000)return proCache.pay;
-  let value='';
-  try{
-    const {data}=await sb.from('app_settings').select('key,value').in('key',['pay_number','moncash_number','natcash_number']);
-    const get=k=>{const r=(data||[]).find(x=>x.key===k);return r&&r.value?String(r.value).trim():'';};
-    value=get('pay_number')||get('moncash_number')||get('natcash_number');
-  }catch(e){}
-  proCache.payAt=Date.now(); proCache.pay=value;
-  return value;
-}
 
 /* ---------------------------------------------------------
    9. CONNEXION : un seul compte (Google ou formulaire),
