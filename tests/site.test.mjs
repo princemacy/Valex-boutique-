@@ -349,12 +349,13 @@ test("le retour Kobara ne confirme jamais la commande sans statut paid du serveu
   assert.ok(checkout.includes("removeStorage(PENDING_KEY)"));
 });
 
-test("le shell et le cache PWA chargent le checkout Kobara sans cacher de données de paiement", () => {
+test("le checkout Kobara integre au shell reste dans le cache statique sans stocker de données privées", () => {
   const html = site("index.html");
   const sw = site("sw.js");
-  assert.ok(html.includes('src="/checkout-kobara.js"'));
-  assert.ok(sw.includes("valex-static-v3"));
-  assert.ok(sw.includes('"/checkout-kobara.js"'));
+  assert.ok(html.includes("Checkout sécurisé Kobara"));
+  assert.ok(!html.includes('<script src="/checkout-kobara.js"></script>'));
+  assert.ok(sw.includes("valex-static-v4"));
+  assert.ok(!sw.includes('"/checkout-kobara.js"'));
   assert.ok(!sw.includes("checkout_groups"));
   assert.ok(!sw.includes("provider_payment_id"));
   assert.ok(!sw.includes("checkout_url"));
