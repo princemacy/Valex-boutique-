@@ -1,3 +1,4 @@
+// Publication du shell et du cache PWA v3 : 2026-12-04T12:48Z
 // nettoyage-2026-12-03 : doublons, menu compte, squelettes, logo (voir scripts/nettoyage-site.mjs)
 // VAlex — Cloudflare Pages (mode avancé). Rend chaque produit et chaque boutique lisible par Google
 // et par WhatsApp/Facebook (photo + prix dans l'aperçu), puis ouvre le site normal.
