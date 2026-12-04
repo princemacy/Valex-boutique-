@@ -8,6 +8,9 @@
   const PENDING_KEY = "valex_kobara_pending_checkout_v1";
   const IDEM_KEY = "valex_kobara_checkout_idempotency_v1";
   const PRIMARY_ORIGIN = "https://valexboutique.store";
+  // Kobara signale actuellement un incident NatCash côté paiements.
+  // Réactiver "natcash" ici lorsque le fournisseur confirme le rétablissement.
+  const AVAILABLE_KOBARA_METHODS = ["moncash"];
 
   function safeJson(value) {
     try { return JSON.parse(value || "null"); } catch (_) { return null; }
@@ -237,10 +240,11 @@
         '<section class="card enter" style="margin-top:14px"><div class="card__h"><h3>Paiement sécurisé par VAlex</h3></div>' +
         '<div class="card__b"><p class="t-small">Le paiement est regroupé en une seule session Kobara, même si votre panier contient plusieurs boutiques. VAlex confirme la commande uniquement après la confirmation serveur du paiement.</p>' +
         '<div class="picks" style="margin-top:10px">' +
-        '<label class="pick ' + (method === "moncash" ? "on" : "") + '"><input type="radio" name="kobara-method" value="moncash"' + (method === "moncash" ? " checked" : "") + '>' +
+        '<label class="pick ' + (method === "moncash" ? "on" : "") + '"><input type="radio" name="kobara-method" value="moncash" checked>' +
         '<span><strong>MonCash</strong><span>Vous payez sur la page sécurisée Kobara.</span></span></label>' +
-        '<label class="pick ' + (method === "natcash" ? "on" : "") + '"><input type="radio" name="kobara-method" value="natcash"' + (method === "natcash" ? " checked" : "") + '>' +
-        '<span><strong>NatCash</strong><span>Vous payez sur la page sécurisée Kobara si ce moyen est disponible.</span></span></label>' +
+        '<label class="pick" aria-disabled="true" style="opacity:.55;pointer-events:none">' +
+        '<input type="radio" name="kobara-method" value="natcash" disabled>' +
+        '<span><strong>NatCash — indisponible temporairement</strong><span>Kobara signale un incident sur les paiements NatCash. MonCash reste proposé.</span></span></label>' +
         '</div><p class="t-small" style="margin-top:10px">Ne transférez pas d’argent directement à un vendeur. VAlex ne reconnaît un paiement que lorsque Kobara l’a confirmé côté serveur.</p>' +
         '</div></section>';
 
