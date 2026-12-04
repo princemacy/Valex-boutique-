@@ -58,14 +58,21 @@ function enhanceAccount() {
     else host.querySelector(".me").after(programs);
   }
 
-  // Déplacer l'unique entrée Pro existante dans la catégorie, sans recréer deux plans.
-  const proLinks = [...host.querySelectorAll('.lcard a[href="#/pro"]')];
-  if (proLinks.length) {
-    if (!programs.querySelector('a[href="#/pro"]')) programs.appendChild(proLinks[0]);
-    proLinks.slice(1).forEach((link) => link.remove());
-  } else if (!programs.querySelector('a[href="#/pro"]')) {
-    programs.appendChild(routeLink("#/pro", "VAlex Pro", "Plans acheteur et vendeur"));
-  }
+  // Supprimer les anciennes lignes séparées « Pro acheteur » et « Pro vendeur »,
+  // même si elles portent encore des paramètres historiques dans leur URL.
+  const legacyProItems = [...host.querySelectorAll(".lcard a, .lcard button")].filter((item) => {
+    if (item.closest("#valex-programs") === programs) return false;
+    const href = item.getAttribute("href") || "";
+    return /^#\/pro(?:[/?]|$)/i.test(href) ||
+      /VAlex\s+Pro\s+(acheteur|vendeur)/i.test(item.textContent || "");
+  });
+  legacyProItems.forEach((item) => item.remove());
+
+  // Une seule entrée ouvre l'écran VAlex Pro qui contient les deux onglets.
+  const existingPro = programs.querySelector('a[href^="#/pro"]');
+  const unifiedPro = routeLink("#/pro", "VAlex Pro", "Plans acheteur et vendeur");
+  if (existingPro) existingPro.replaceWith(unifiedPro);
+  else programs.appendChild(unifiedPro);
   if (!programs.querySelector('a[href="#/programme-ambassadeur"]')) {
     programs.appendChild(routeLink(
       "#/programme-ambassadeur",
