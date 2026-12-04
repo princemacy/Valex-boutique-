@@ -359,3 +359,23 @@ test("le shell et le cache PWA chargent le checkout Kobara sans cacher de donné
   assert.ok(!sw.includes("provider_payment_id"));
   assert.ok(!sw.includes("checkout_url"));
 });
+
+
+test("la page VAlex Pro complète est retirée, sans supprimer le statut d'abonnement vendeur", () => {
+  const html = site("index.html");
+  const account = site("account-programs.js");
+  assert.ok(!html.includes("V.pro=async function"));
+  assert.ok(!html.includes("'pro':()=>V.pro()"));
+  assert.ok(html.includes("'pro':()=>go('#/compte')"));
+  assert.ok(html.includes("'abonnement':()=>V.plan()"));
+  assert.ok(!account.includes('routeLink("#/pro"'));
+  assert.ok(account.includes("#/programme-ambassadeur"));
+});
+
+test("le checkout Kobara est exécuté dans le scope privé du shell principal", () => {
+  const html = site("index.html");
+  assert.ok(html.includes("V.checkout = async function"));
+  assert.ok(html.includes("V.paymentReturn = async function"));
+  assert.ok(!html.includes('<script src="/checkout-kobara.js"></script>'));
+  assert.ok(html.includes("Checkout sécurisé Kobara"));
+});
