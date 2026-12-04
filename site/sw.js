@@ -27,6 +27,10 @@ const PRECACHE = [
   "/account-programs.js",
   "/moncash.svg",
   "/natcash.svg",
+  "/locale.js",
+  "/account-programs.js",
+  "/moncash.svg",
+  "/natcash.svg",
 ];
 
 const STATIC_EXT = /\.(?:js|mjs|css|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|otf|json)$/i;
