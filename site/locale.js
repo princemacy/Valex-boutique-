@@ -97,6 +97,13 @@ const FRENCH_TO_HT = {
   "Aucun moyen de paiement disponible.":"Pa gen mwayen peman ki disponib.",
   "Aucune boutique accompagnée renvoyée par le serveur.":"Sèvè a poko retounen okenn boutik ou akonpaye.",
   "Connexion impossible":"Koneksyon pa posib","Connectez-vous":"Konekte","Réessayez":"Eseye ankò",
+  "Connexion requise":"Ou dwe konekte","En cours d'examen":"An kou evalyasyon",
+  "Brouillon":"Bouyon","À corriger":"Pou korije","Devenir ambassadeur VAlex":"Vin anbasadè VAlex",
+  "Réseaux sociaux":"Rezo sosyal","Enregistrement…":"Ap anrejistre…",
+  "Paiement non disponible pour le moment":"Peman an poko disponib pou kounye a",
+  "Moyens de paiement VAlex qui sont prévus":"Mwayen peman VAlex ki prevwa",
+  "Le paiement central VAlex est désactivé dans la configuration.":"Peman santral VAlex la dezaktive nan konfigirasyon an.",
+  "Kobara n'est pas activé pour les paiements VAlex.":"Kobara poko aktive pou peman VAlex yo.",
   "L'assistant est momentanément indisponible.":"Asistan an pa disponib pou moman an.",
   "Assistant IA":"Asistan IA","Contacter un agent":"Kontakte yon ajan",
   "Parler à un humain":"Pale ak yon moun","Langue":"Lang",
@@ -249,11 +256,29 @@ function addStyle() {
   style.textContent = css;
   document.head.appendChild(style);
 }
+function patchAiLanguage() {
+  const client = window.sb;
+  if (!client || !client.functions || typeof client.functions.invoke !== "function") return;
+  const nativeInvoke = client.functions.invoke;
+  if (nativeInvoke.__valexLanguagePatched) return;
+  const invoke = nativeInvoke.bind(client.functions);
+  const wrapped = function(name, options) {
+    if (name === "valex-ai") {
+      const next = Object.assign({}, options || {});
+      next.body = Object.assign({}, (options && options.body) || {}, { language: language });
+      return invoke(name, next);
+    }
+    return invoke(name, options);
+  };
+  Object.defineProperty(wrapped, "__valexLanguagePatched", { value: true });
+  client.functions.invoke = wrapped;
+}
 function refresh() {
   translateRoot(document.body);
   ensureLanguageControl();
   addPaymentLogos();
   addStyle();
+  patchAiLanguage();
 }
 window.VAlexLocale = {
   getLanguage: () => language,
