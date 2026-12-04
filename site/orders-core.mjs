@@ -7,12 +7,13 @@
 //   - l'OTP de reception est emis par `order_issue_otp` puis verifie par
 //     `order_confirm_receipt`, qui renvoie 'incorrect' sans lever d'exception
 //     pour conserver le compteur d'essais ;
-//   - aucune liberation ni aucun remboursement automatique ;
-//   - `order_transition` refuse les etats financiers reserves.
+//   - l’acceptation vendeur est distincte de la préparation ;
+//   - les remboursements sont déclenchés et confirmés par les procédures serveur ;
+//   - `order_transition` refuse les états financiers réservés.
 
 export const FULFILLMENT_LABELS = Object.freeze({
   pending_payment: "En attente de paiement",
-  paid: "Payée, à accepter",
+  paid: "Paiement reçu · à accepter",
   accepted_by_seller: "Acceptée par le vendeur",
   preparing: "En préparation",
   ready_for_pickup: "Prête pour le retrait",
@@ -153,11 +154,14 @@ export function progressIndex(state, deliveryMode) {
 
 // Transitions qu'un vendeur peut demander. Reflet fidele de `order_transition`,
 // qui reste seul juge. Les etats reserves ne sont jamais proposes.
-export function sellerTransitions({ state, deliveryMode } = {}) {
+export function sellerTransitions({ state, deliveryMode, sellerDecision, acceptBy, now = Date.now() } = {}) {
   const out = [];
   if (!isKnownState(state)) return out;
   const pickup = deliveryMode === "pickup";
-  if (state === "paid") out.push("accepted_by_seller", "cancelled");
+  if (state === "paid" && (sellerDecision == null || sellerDecision === "pending")) {
+    const deadline = acceptBy ? Date.parse(acceptBy) : NaN;
+    if (Number.isFinite(deadline) && deadline > now) out.push("accepted_by_seller", "cancelled");
+  }
   if (state === "accepted_by_seller") out.push("preparing", ...(pickup ? [] : ["in_transit"]), "cancelled");
   if (state === "preparing") out.push(...(pickup ? ["ready_for_pickup"] : ["in_transit"]), "cancelled");
   if (state === "ready_for_pickup" || state === "in_transit") {
@@ -168,8 +172,13 @@ export function sellerTransitions({ state, deliveryMode } = {}) {
 
 // Transitions qu'un acheteur peut demander. Seule l'annulation d'une commande
 // encore impayee est ouverte cote client.
-export function buyerTransitions({ state } = {}) {
-  return state === "pending_payment" ? ["cancelled"] : [];
+export function buyerTransitions({ state, sellerDecision, acceptBy, now = Date.now() } = {}) {
+  if (state === "pending_payment") return ["cancelled"];
+  if (state === "paid" && (sellerDecision == null || sellerDecision === "pending")) {
+    const deadline = acceptBy ? Date.parse(acceptBy) : NaN;
+    if (Number.isFinite(deadline) && deadline > now) return ["cancelled"];
+  }
+  return [];
 }
 
 export const TRANSITION_LABELS = Object.freeze({
@@ -238,7 +247,17 @@ export function normalizeOrder(row) {
     canIssueReceipt: state ? canIssueReceipt(state) : false,
     canConfirmReceipt: state ? canConfirmReceipt(state) : false,
     canDispute: state ? canOpenDispute(state) : false,
-    sellerTransitions: sellerTransitions({ state, deliveryMode: row.delivery_mode }),
+    sellerDecision: typeof row.seller_decision === "string" ? row.seller_decision : null,
+    paidAt: typeof row.paid_at === "string" ? row.paid_at : null,
+    acceptBy: typeof row.accept_by === "string" ? row.accept_by : null,
+    sellerDecidedAt: typeof row.seller_decided_at === "string" ? row.seller_decided_at : null,
+    canBuyerCancel: buyerTransitions({
+      state, sellerDecision: row.seller_decision, acceptBy: row.accept_by
+    }).includes("cancelled"),
+    sellerTransitions: sellerTransitions({
+      state, deliveryMode: row.delivery_mode, sellerDecision: row.seller_decision,
+      acceptBy: row.accept_by
+    }),
   };
 }
 

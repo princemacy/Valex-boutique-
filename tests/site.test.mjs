@@ -10,6 +10,12 @@ import {
   normalizeAdRows,
 } from "../site/ads-core.mjs";
 
+import {
+  buyerTransitions,
+  normalizeOrder,
+  sellerTransitions,
+} from "../site/orders-core.mjs";
+
 const site = (name) => readFileSync(new URL(`../site/${name}`, import.meta.url), "utf8");
 const repoFile = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const repoExists = (path) => existsSync(new URL(`../${path}`, import.meta.url));
@@ -368,4 +374,154 @@ test("la route accueil preserve le script principal sans patch legacy et retire 
   const injectEnd = worker.indexOf("async function homeMeta", injectStart);
   const inject = worker.slice(injectStart, injectEnd);
   assert.ok(inject.includes("checkoutScriptHandler()"));
+});
+
+test("une commande en ligne payée doit être acceptée dans les 24 heures après le paiement", () => {
+  const now = Date.parse("2026-12-04T12:00:00Z");
+  const future = "2026-12-05T12:00:00.000Z";
+  const expired = "2026-12-04T11:59:59.000Z";
+
+  assert.deepEqual(
+    sellerTransitions({ state: "paid", deliveryMode: "delivery", sellerDecision: "pending", acceptBy: future, now }),
+    ["accepted_by_seller", "cancelled"],
+  );
+  assert.deepEqual(
+    sellerTransitions({ state: "paid", deliveryMode: "delivery", sellerDecision: "pending", acceptBy: expired, now }),
+    [],
+  );
+  assert.deepEqual(
+    sellerTransitions({ state: "paid", deliveryMode: "delivery", sellerDecision: "pending", acceptBy: null, now }),
+    [],
+  );
+  assert.deepEqual(
+    buyerTransitions({ state: "paid", sellerDecision: "pending", acceptBy: future, now }),
+    ["cancelled"],
+  );
+  assert.deepEqual(
+    buyerTransitions({ state: "paid", sellerDecision: "pending", acceptBy: expired, now }),
+    [],
+  );
+  assert.deepEqual(
+    buyerTransitions({ state: "paid", sellerDecision: "accepted", acceptBy: future, now }),
+    [],
+  );
+});
+
+test("la normalisation d’une commande expose la décision et l’échéance sans données de paiement privées", () => {
+  const order = normalizeOrder({
+    id: "11111111-1111-4111-8111-111111111111",
+    fulfillment_state: "paid",
+    status: "confirmed",
+    delivery_mode: "delivery",
+    buyer_id: "22222222-2222-4222-8222-222222222222",
+    shop_id: "33333333-3333-4333-8333-333333333333",
+    payment_method: "online",
+    payment_status: "received",
+    seller_decision: "pending",
+    paid_at: "2026-12-04T12:00:00.000Z",
+    accept_by: "2026-12-05T12:00:00.000Z",
+    seller_decided_at: null,
+  });
+  assert.equal(order.state, "paid");
+  assert.equal(order.sellerDecision, "pending");
+  assert.equal(order.paidAt, "2026-12-04T12:00:00.000Z");
+  assert.equal(order.acceptBy, "2026-12-05T12:00:00.000Z");
+  assert.equal(order.canBuyerCancel, true);
+  assert.equal(Object.hasOwn(order, "destination_phone"), false);
+});
+
+test("les écrans commande expliquent le délai de 24 h, le remboursement et les avis de rapidité", () => {
+  const html = site("index.html");
+  const orders = site("orders.js");
+  const core = site("orders-core.mjs");
+  assert.match(html, /Payée · à accepter/);
+  assert.match(html, /Action requise sous 24 heures/);
+  assert.match(html, /buyerCancelPaid/);
+  assert.match(html, /shop_order_public_stats/);
+  assert.match(html, /rate_order_acceptance/);
+  assert.match(html, /remboursement intégral/);
+  assert.match(orders, /seller_decision,paid_at,accept_by,seller_decided_at/);
+  assert.match(core, /accept_by/);
+});
+
+test("les statistiques publiques restent agrégées et les remboursements ne sont pas exposés au navigateur", () => {
+  const worker = site("_worker.js");
+  const html = site("index.html");
+  assert.match(html, /shop_order_public_stats/);
+  assert.doesNotMatch(html, /private\.kobara_order_refunds|destination_phone/);
+  assert.doesNotMatch(worker, /kobara_refund_dispatch_key/);
+});
+
+test("la fenêtre d’acceptation démarre après le paiement et bloque les actions après échéance", () => {
+  const now = Date.parse("2026-12-04T12:00:00Z");
+  const future = "2026-12-05T12:00:00.000Z";
+  const expired = "2026-12-04T11:59:59.000Z";
+
+  assert.deepEqual(
+    sellerTransitions({ state: "paid", deliveryMode: "delivery", sellerDecision: "pending", acceptBy: future, now }),
+    ["accepted_by_seller", "cancelled"],
+  );
+  assert.deepEqual(
+    sellerTransitions({ state: "paid", deliveryMode: "delivery", sellerDecision: "pending", acceptBy: expired, now }),
+    [],
+  );
+  assert.deepEqual(
+    sellerTransitions({ state: "paid", deliveryMode: "delivery", sellerDecision: "pending", acceptBy: null, now }),
+    [],
+  );
+  assert.deepEqual(
+    buyerTransitions({ state: "paid", sellerDecision: "pending", acceptBy: future, now }),
+    ["cancelled"],
+  );
+  assert.deepEqual(
+    buyerTransitions({ state: "paid", sellerDecision: "pending", acceptBy: expired, now }),
+    [],
+  );
+  assert.deepEqual(
+    buyerTransitions({ state: "paid", sellerDecision: "accepted", acceptBy: future, now }),
+    [],
+  );
+});
+
+test("la commande normalisée expose le délai et la décision vendeur, sans numéro de remboursement", () => {
+  const order = normalizeOrder({
+    id: "11111111-1111-4111-8111-111111111111",
+    fulfillment_state: "paid",
+    status: "confirmed",
+    delivery_mode: "delivery",
+    buyer_id: "22222222-2222-4222-8222-222222222222",
+    shop_id: "33333333-3333-4333-8333-333333333333",
+    payment_method: "online",
+    payment_status: "received",
+    seller_decision: "pending",
+    paid_at: "2026-12-04T12:00:00.000Z",
+    accept_by: "2026-12-05T12:00:00.000Z",
+    seller_decided_at: null,
+  });
+  assert.equal(order.state, "paid");
+  assert.equal(order.sellerDecision, "pending");
+  assert.equal(order.paidAt, "2026-12-04T12:00:00.000Z");
+  assert.equal(order.acceptBy, "2026-12-05T12:00:00.000Z");
+  assert.equal(order.canBuyerCancel, true);
+  assert.equal(Object.hasOwn(order, "destination_phone"), false);
+});
+
+test("l’interface relie le paiement Kobara, l’acceptation sous 24 h, le remboursement et la note de rapidité", () => {
+  const html = site("index.html");
+  const orders = site("orders.js");
+  const core = site("orders-core.mjs");
+  assert.match(html, /Payée · à accepter/);
+  assert.match(html, /Action requise sous 24 heures/);
+  assert.match(html, /buyerCancelPaid/);
+  assert.match(html, /shop_order_public_stats/);
+  assert.match(html, /rate_order_acceptance/);
+  assert.match(html, /remboursement intégral/);
+  assert.match(orders, /seller_decision,paid_at,accept_by,seller_decided_at/);
+  assert.match(core, /accept_by/);
+});
+
+test("les statistiques de boutique sont publiques uniquement sous forme agrégée", () => {
+  const html = site("index.html");
+  assert.match(html, /shop_order_public_stats/);
+  assert.doesNotMatch(html, /private\.kobara_order_refunds|destination_phone/);
 });
