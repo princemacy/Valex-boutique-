@@ -2866,7 +2866,7 @@ const V={
 
   async myProducts(){
     this.set('<div class="phead enter"><div class="phead__t"><h1>Produits</h1><p>Chargement…</p></div>'+
-      '<a class="btn btn--pri" href="#/produits/nouveau">Ajouter</a></div>'+skeleton(3));
+      '<a class="btn btn--pri" href="#/produits/nouveau">Ajouter</a></div>'+skeleton(3,'sellerProducts'));
     const {data,error}=await sb.from('products')
       .select('*, product_variants(stock,price_cents), product_images(storage_path,is_primary,position), categories!products_category_id_fkey(label)')
       .eq('shop_id',S.shop.id).order('updated_at',{ascending:false});
@@ -6698,7 +6698,7 @@ V.payFor=async function(code){
   const form='<div class="card enter"><div class="card__b"><p class="t-small" style="margin-bottom:10px">Quelqu\'un vous a demandé de payer sa commande ? Entrez le code à 6 chiffres qu\'il vous a envoyé, ou ouvrez son lien.</p>'+
     '<div class="pfin"><input type="tel" id="pfC" maxlength="6" inputmode="numeric" placeholder="123 456" value="'+esc(code)+'"><button class="btn btn--pri" id="pfGo">Voir</button></div></div></div>';
   if(code.length!==6){ this.set('<h1 class="t-h1 enter">Payer pour quelqu\'un</h1>'+form); bindF(); return; }
-  this.set(skeleton(2));
+  this.set(skeleton(2,'panel'));
   const {data:o,error}=await sb.rpc('order_by_paycode',{p_code:code});
   if(error)return fail(error,'Code');
   if(!o){ this.set('<h1 class="t-h1 enter">Code introuvable</h1><p class="t-sub" style="margin:6px 0 12px">Vérifiez les 6 chiffres avec la personne qui vous l\'a envoyé.</p>'+form); bindF(); return; }
