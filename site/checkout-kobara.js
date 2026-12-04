@@ -345,7 +345,8 @@
           // Un prix de livraison nul reste possible : le serveur reste l'autorité finale.
         }
       }
-      const phone = String((S.profile || {}).phone || "").replace(/\D/g, "");
+      const rawPhone = String((S.profile || {}).phone || "").replace(/\D/g, "");
+      const phone = rawPhone.length === 11 && rawPhone.startsWith("509") ? rawPhone.slice(3) : rawPhone;
       if (phone.length !== 8) {
         message = "Ajoutez un numéro haïtien valide de 8 chiffres dans votre profil avant de payer.";
         paint();
