@@ -176,6 +176,16 @@ const FRENCH_TO_HT = {
   "Ambassadeur / partenaire":"Anbasadè / patnè",
   "Création de contenu et collaborations":"Kreyasyon kontni ak kolaborasyon",
   "Parrainage et accompagnement de boutiques":"Parennaj ak akonpayman boutik",
+  "Au moins un département desservi":"Omwen yon depatman ou sèvi",
+  "Laissez les autres champs vides si vous ne livrez pas; 0 signifie gratuit.":"Kite lòt chan yo vid si ou pa livre; 0 vle di gratis.",
+  "Indiquez seulement les départements que vous desservez. Laissez un champ vide si vous ne livrez pas dans ce département; mettez 0 si la livraison est gratuite. Si vous ne livrez jamais, choisissez « retrait seulement » plus haut.":"Endike sèlman depatman ou sèvi yo. Kite yon chan vid si ou pa livre nan depatman sa a; mete 0 si livrezon an gratis. Si ou pa livre ditou, chwazi « vin pran sou plas sèlman » anlè a.",
+  "Enregistrer les frais":"Anrejistre frè yo",
+  "Indiquez au moins un département desservi; laissez les autres vides et mettez 0 si c'est gratuit.":"Endike omwen yon depatman ou sèvi; kite lòt yo vid epi mete 0 si li gratis.",
+  "Impossible de vérifier la publication. Réessayez.":"Nou pa ka verifye piblikasyon an. Eseye ankò.",
+  "Vérification de publication":"Verifikasyon piblikasyon",
+  "Le serveur n'a pas pu vérifier les conditions. Réessayez.":"Sèvè a pa t kapab verifye kondisyon yo. Eseye ankò.",
+  "Position de ma boutique":"Pozisyon boutik mwen",
+  "Optionnel":"Opsyonèl",
 "Kreyòl":"Kreyòl","Français":"Franse"
 };
 
