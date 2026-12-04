@@ -221,6 +221,11 @@
     const paint = () => {
       const address = currentAddress(addresses, addressId);
       const needsAddress = ids.some(function (id) { return !states[id].pickup; });
+      if (!AVAILABLE_KOBARA_METHODS.includes(method)) {
+        message = "Ce moyen de paiement est temporairement indisponible. Choisissez MonCash.";
+        paint();
+        return;
+      }
       const totals = ids.map(function (id) { return moneyTotal(groups[id], states[id], address); });
       const estimate = totals.reduce(function (sum, x) { return sum + x.total; }, 0);
       const addressCard = needsAddress
