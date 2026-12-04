@@ -169,6 +169,9 @@ const FRENCH_TO_HT = {
   "Montant":"Montan",
   "Les fonds restent bloqués par VAlex jusqu'à la confirmation de réception.":"VAlex kenbe lajan an jiskaske li konfime resepsyon an.",
   "Vérifier le paiement":"Verifye peman an",
+  "Les statistiques sur 90 jours sont réservées aux boutiques Pro déjà activées.":"Estatistik sou 90 jou yo rezève pou boutik Pro ki deja aktive.",
+  "La vitrine IA premium est réservée aux boutiques Pro déjà activées.":"Vitrin IA primyòm nan rezève pou boutik Pro ki deja aktive.",
+  "Cette fonction est réservée aux boutiques VAlex Pro.":"Fonksyon sa a rezève pou boutik VAlex Pro.",
 "Kreyòl":"Kreyòl","Français":"Franse"
 };
 
