@@ -68,11 +68,8 @@ function enhanceAccount() {
   });
   legacyProItems.forEach((item) => item.remove());
 
-  // Une seule entrée ouvre l'écran VAlex Pro qui contient les deux onglets.
-  const existingPro = programs.querySelector('a[href^="#/pro"]');
-  const unifiedPro = routeLink("#/pro", "VAlex Pro", "Plans acheteur et vendeur");
-  if (existingPro) existingPro.replaceWith(unifiedPro);
-  else programs.appendChild(unifiedPro);
+  // Les anciens liens Pro sont supprimés. Seul le programme Ambassadeur reste ici.
+  programs.querySelectorAll('a[href^="#/pro"]').forEach((item) => item.remove());
   if (!programs.querySelector('a[href="#/programme-ambassadeur"]')) {
     programs.appendChild(routeLink(
       "#/programme-ambassadeur",
