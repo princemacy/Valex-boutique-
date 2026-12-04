@@ -2072,6 +2072,7 @@ async function route(){
     'publicite':V.ads,
     'abonnement':()=>V.plan(), 'parametres':V.settings,
     'videos':()=>V.feed(a), 'boutiques':()=>V.shopsList(), 'commander':()=>V.checkout(), 'merci':()=>V.thanks(),
+    'paiement-retour':()=>V.paymentReturn(a,false), 'paiement-annule':()=>V.paymentReturn(a,true),
     'mes-commandes':()=>V.myOrders(), 'commande':()=>V.orderDetail(a),
     'conditions':()=>V.legal('index'), 'confidentialite':()=>V.legal('confidentialite'), 'aide':()=>V.legal('aide'), 'legal':()=>V.legal(a||'index'),
     'assistance':()=>V.support(a),
@@ -9347,6 +9348,7 @@ start();
 
 })();
 </script>
+<script src="/checkout-kobara.js"></script>
 <script type="module" src="/ads.js"></script>
 <script type="module" src="/notifications.js"></script>
 <script type="module" src="/orders.js"></script>
