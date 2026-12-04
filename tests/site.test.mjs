@@ -303,7 +303,7 @@ test("les nouveaux modules et les logos sont charges par le shell et le cache PW
   const sw = site("sw.js");
   assert.match(html, /src="\/locale\.js"/);
   assert.match(html, /src="\/account-programs\.js"/);
-  assert.match(sw, /valex-static-v2/);
+  assert.match(sw, /valex-static-v3/);
   for (const path of ["/locale.js", "/account-programs.js", "/moncash.svg", "/natcash.svg"]) {
     assert.ok(sw.includes('"' + path + '"'), path);
   }
@@ -316,4 +316,42 @@ test("la politique de securite permet le GPS utilise par les vendeurs", () => {
   const worker = site("_worker.js");
   assert.match(headers, /geolocation=\(self\)/);
   assert.match(worker, /geolocation=\(self\)/);
+});
+
+
+test("le checkout utilise une seule commande groupée et Kobara, jamais un paiement direct vendeur", () => {
+  const checkout = site("checkout-kobara.js");
+  const html = site("index.html");
+  const account = site("account-programs.js");
+  assert.match(checkout, /checkout_place_order_group/);
+  assert.match(checkout, /functions\\.invoke\\("valex-kobara"/);
+  assert.match(checkout, /action: "create"/);
+  assert.match(checkout, /action: "status"/);
+  assert.match(checkout, /success_url:/);
+  assert.match(checkout, /cancel_url:/);
+  assert.match(checkout, /PRIMARY_ORIGIN = "https:\\/\\/valexboutique\\.store"/);
+  assert.doesNotMatch(checkout, /rpc\\(["']place_order["']/);
+  assert.doesNotMatch(checkout, /cash_on_delivery|moncash_number|natcash_number/);
+  assert.match(html, /src="\\/checkout-kobara\\.js"/);
+  assert.match(html, /paiement-retour/);
+  assert.match(html, /paiement-annule/);
+  assert.doesNotMatch(account, /showCheckoutHold/);
+});
+
+test("le retour Kobara ne confirme jamais la commande sans statut paid du serveur", () => {
+  const checkout = site("checkout-kobara.js");
+  assert.match(checkout, /status === "paid"/);
+  assert.match(checkout, /data\\.paid === true/);
+  assert.match(checkout, /status === "failed" \\|\\| status === "expired"/);
+  assert.match(checkout, /Ne payez pas une deuxième fois/);
+  assert.match(checkout, /removeStorage\\(IDEM_KEY\\)/);
+});
+
+test("le shell et le cache PWA chargent le checkout Kobara sans cacher de données de paiement", () => {
+  const html = site("index.html");
+  const sw = site("sw.js");
+  assert.match(html, /src="\\/checkout-kobara\\.js"/);
+  assert.match(sw, /valex-static-v3/);
+  assert.match(sw, /"\\/checkout-kobara\\.js"/);
+  assert.doesNotMatch(sw, /checkout_groups|provider_payment_id|checkout_url/);
 });
