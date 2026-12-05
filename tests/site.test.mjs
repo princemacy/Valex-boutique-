@@ -448,7 +448,7 @@ test("le retour OAuth expiré ne contamine pas la route après connexion", () =>
 test("la fiche produit dispose des libellés kreyòl nécessaires", () => {
   const locale = site("locale.js");
   for (const key of ["Nouveau produit", "Nom du produit", "Variantes et stock", "Garder en brouillon", "Livraison de cet article"]) {
-    assert.ok(locale.includes(JSON.stringify(key)), \`traduction manquante : \${key}\`);
+    assert.ok(locale.includes(JSON.stringify(key)), `traduction manquante : ${key}`);
   }
 });
 
@@ -479,7 +479,7 @@ test("la page Paiement vendeur n'expose plus de numéros de paiement personnels"
 test("la traduction kreyòl couvre les onglets, champs et options de la fiche produit", () => {
   const locale = site("locale.js");
   for (const key of ["L'article", "Variantes et stock", "Photos", "Code-barres", "Sous-rayon", "Prix en GDS", "Femme", "Homme", "Choisir…"]) {
-    assert.ok(locale.includes(JSON.stringify(key)), \`traduction manquante : \${key}\`);
+    assert.ok(locale.includes(JSON.stringify(key)), `traduction manquante : ${key}`);
   }
   assert.doesNotMatch(locale, /script,style,noscript,textarea,input,select,option/);
 });
