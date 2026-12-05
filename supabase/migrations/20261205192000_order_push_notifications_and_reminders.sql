@@ -5,6 +5,45 @@
 -- Private, idempotent schedule. No client can read or modify these counters.
 CREATE SCHEMA IF NOT EXISTS private;
 
+-- Server-side audit of the single bundled terms + notification-consent action.
+-- The client cannot read, update, or delete this record.
+CREATE TABLE IF NOT EXISTS private.user_terms_acceptances (
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  terms_version text NOT NULL,
+  notification_consent boolean NOT NULL DEFAULT true CHECK (notification_consent),
+  accepted_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, terms_version)
+);
+
+REVOKE ALL ON TABLE private.user_terms_acceptances FROM PUBLIC, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION private.capture_terms_acceptance()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'private', 'pg_temp'
+AS $function$
+BEGIN
+  IF COALESCE(NEW.raw_user_meta_data->>'terms_accepted','false')='true'
+     AND NEW.raw_user_meta_data->>'terms_version'='2026-12-05'
+     AND NEW.raw_user_meta_data->>'valex_notification_consent'='operational' THEN
+    INSERT INTO private.user_terms_acceptances(
+      user_id, terms_version, notification_consent, accepted_at
+    )
+    VALUES (NEW.id, '2026-12-05', true, now())
+    ON CONFLICT (user_id, terms_version) DO NOTHING;
+  END IF;
+  RETURN NEW;
+END
+$function$;
+
+REVOKE ALL ON FUNCTION private.capture_terms_acceptance() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS valex_capture_terms_acceptance ON auth.users;
+CREATE TRIGGER valex_capture_terms_acceptance
+AFTER INSERT OR UPDATE OF raw_user_meta_data ON auth.users
+FOR EACH ROW EXECUTE FUNCTION private.capture_terms_acceptance();
+
 CREATE TABLE IF NOT EXISTS private.order_notification_schedule (
   order_id uuid PRIMARY KEY REFERENCES public.orders(id) ON DELETE CASCADE,
   seller_user_id uuid NOT NULL,
