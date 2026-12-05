@@ -7177,6 +7177,7 @@ function p47Error(err){
   if(/pas encore prete|ne peut pas etre confirmee/i.test(m))return 'La commande n\'est pas encore prête pour la confirmation.';
   if(/Transition impossible|reservee/i.test(m))return 'Cette action n\'est pas possible à cette étape.';
   if(/Motif de litige/i.test(m))return 'Écrivez un motif d\'au moins 3 caractères.';
+  if(/Motif de refus requis/i.test(m))return 'Ajoutez un motif précis d’au moins 4 caractères.';
   if(/litige ne peut pas/i.test(m))return 'Un litige ne peut pas être ouvert dans cet état.';
   if(/preuve|note est requise/i.test(m))return 'Ajoutez une note.';
   if(/function|schema cache|does not exist|PGRST202/i.test(m))return 'Le suivi avancé n\'est pas encore activé sur le serveur.';
@@ -7348,8 +7349,8 @@ V.orders=async function(){
     targets.forEach(to=>{
       const b2=document.createElement('button');
       b2.className='btn btn--sm '+(to==='cancelled'?'btn--danger':to==='delivered_pending_confirmation'?'btn--mango':'btn--pri');
-      b2.dataset.p47=b.dataset.o; b2.dataset.to=to;
-      b2.textContent=O.transitionLabel(to);
+      b2.dataset.p47=b.dataset.o; b2.dataset.to=to; b2.dataset.fromState=row.fulfillment_state;
+      b2.textContent=to==='cancelled'&&row.fulfillment_state==='paid'?'Refuser la commande':O.transitionLabel(to);
       foot.appendChild(b2);
     });
   });
@@ -7357,13 +7358,15 @@ V.orders=async function(){
     const to=b.dataset.to;
     let note=null;
     if(to==='cancelled'){
-      const ok=await ask({title:'Annuler cette commande ?',
-        body:'<p>Le stock est remis en vente et le client est prévenu dans son suivi.</p>'+
-          '<div class="field" style="margin:10px 0 0"><label for="p47n">Raison</label>'+
-          '<input type="text" id="p47n" maxlength="500" placeholder="Article plus disponible…"></div>',
-        ok:'Annuler la commande',danger:true});
+      const refusal=b.dataset.fromState==='paid';
+      const ok=await ask({title:refusal?'Refuser cette commande ?':'Annuler cette commande ?',
+        body:'<p>Le client recevra votre motif dans le suivi de sa commande. Le stock sera traité par VAlex selon les règles de la commande.</p>'+
+          '<div class="field" style="margin:10px 0 0"><label for="p47n">Motif obligatoire</label>'+
+          '<input type="text" id="p47n" maxlength="500" placeholder="Ex. article indisponible…"></div>',
+        ok:refusal?'Refuser la commande':'Annuler la commande',danger:true});
       if(!ok)return;
-      note=($('#p47n')||{}).value||'';
+      note=String(($('#p47n')||{}).value||'').trim();
+      if(note.length<4){toast('Ajoutez un motif précis (4 caractères minimum).');return;}
     }
     busy(b,true,'…');
     try{
