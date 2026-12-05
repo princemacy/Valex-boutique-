@@ -725,3 +725,6 @@ test("la section IA accepte une photo, montre des articles et propose le bilan v
   assert.ok(ai.includes("Les avis sont soumis aux conditions d’éligibilité"));
   assert.ok(!ai.includes('applies_to,provider'));
 });
+
+
+test("les assistants IA sont séparés entre achats et boutique sans vitrine premium ni données de revenus", () => {\n  const html = site("index.html");\n  assert.match(html, /Assistant d’achat/);\n  assert.match(html, /L\\'assistant répond seulement avec les articles vendus sur VAlex/);\n  assert.match(html, /IA de ma boutique/);\n  assert.doesNotMatch(html, /Vitrine premium par l\\'IA|function vitPreview\\(L\\)/);\n  assert.doesNotMatch(html, /f\\.chiffre_affaires_livre_htg|id=\\"aiW\\"/);\n});\n
