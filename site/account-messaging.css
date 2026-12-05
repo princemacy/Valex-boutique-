@@ -30,7 +30,7 @@ body.inchat{height:100%;overflow:hidden;overscroll-behavior:none}
 body.inchat #shell{height:var(--va-chat-height,100dvh);min-height:0;padding-bottom:0;display:flex;flex-direction:column;overflow:hidden}
 body.inchat #topbar{position:relative;top:auto;flex:0 0 auto}
 body.inchat .main{flex:1 1 auto;min-height:0;overflow:hidden;display:flex;flex-direction:column}
-body.inchat #view{flex:1 1 auto;min-height:0;height:100%;overflow:hidden;display:flex;flex-direction:column;padding-bottom:0}
+body.inchat #view{flex:1 1 auto;min-height:0;height:100%;width:100%;max-width:none;margin:0;padding:0!important;overflow:hidden;display:flex;flex-direction:column}
 body.inchat #tabbar{display:none!important}
 body.inchat .chat{display:flex;flex:1 1 auto;flex-direction:column;min-height:0;height:100%;padding:0;overflow:hidden;gap:0}
 body.inchat .chat>.privnote{flex:0 0 auto;margin:8px 10px;font-size:12px}
