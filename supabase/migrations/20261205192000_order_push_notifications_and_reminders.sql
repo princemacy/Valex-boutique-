@@ -94,14 +94,14 @@ BEGIN
   IF NOT (seller OR buyer) THEN RAISE EXCEPTION 'Accès refusé.'; END IF;
 
   online_paid := o.payment_method = 'online' AND o.payment_status IN ('received','paid');
-  deadline := coalesce(o.accept_by, CASE WHEN o.paid_at IS NOT NULL THEN o.paid_at + interval '24 hours' END);
+  deadline := coalesce(o.accept_by, CASE WHEN o.paid_at IS NOT NULL THEN o.paid_at + interval '24 hours' ELSE o.created_at + interval '24 hours' END);
 
   -- A seller cancellation/refusal must carry an understandable reason.
   -- The automatic 24-hour expiry path remains independent of this guard.
   IF seller
      AND p_action = 'cancel'
      AND o.status IN ('pending','confirmed')
-     AND NOT (o.status='pending' AND online_paid AND deadline IS NOT NULL AND deadline<=now())
+     AND NOT (o.status='pending' AND deadline IS NOT NULL AND deadline<=now())
      AND length(btrim(coalesce(p_note,''))) < 4 THEN
     RAISE EXCEPTION 'Motif de refus requis (4 caractères minimum).';
   END IF;
@@ -115,24 +115,26 @@ BEGIN
       RAISE EXCEPTION 'Cette commande a déjà reçu une décision.';
     END IF;
 
-    IF online_paid AND deadline IS NOT NULL AND deadline <= now() THEN
+    IF deadline IS NOT NULL AND deadline <= now() THEN
       PERFORM public._restock(o.id);
       UPDATE public.orders
       SET status='cancelled',
-          fulfillment_state='refund_pending',
+          fulfillment_state=CASE WHEN online_paid THEN 'refund_pending' ELSE 'expired' END,
           seller_decision='expired',
           seller_decided_at=now(),
-          refund_due=true,
+          refund_due=online_paid,
           cancel_reason='Le vendeur n’a pas accepté la commande dans les 24 heures.',
           updated_at=now()
       WHERE id=o.id;
       INSERT INTO public.order_events(order_id,status,actor_id,note)
-      VALUES(o.id,'expired',NULL,'Délai d’acceptation dépassé : 24 heures après le paiement confirmé.');
-      PERFORM private.queue_kobara_order_refund(
-        o.id,'Remboursement automatique : le vendeur n’a pas accepté la commande dans les 24 heures.'
-      );
-      INSERT INTO public.order_events(order_id,status,actor_id,note)
-      VALUES(o.id,'refund_pending',NULL,'Le remboursement est en attente de confirmation du transfert Kobara.');
+      VALUES(o.id,'expired',NULL,'Délai d’acceptation du vendeur dépassé : 24 heures après la création ou le paiement de la commande.');
+      IF online_paid THEN
+        PERFORM private.queue_kobara_order_refund(
+          o.id,'Remboursement automatique : le vendeur n’a pas accepté la commande dans les 24 heures.'
+        );
+        INSERT INTO public.order_events(order_id,status,actor_id,note)
+        VALUES(o.id,'refund_pending',NULL,'Le remboursement est en attente de confirmation du transfert.');
+      END IF;
       RETURN 'expired';
     END IF;
 
@@ -204,7 +206,6 @@ BEGIN
   ELSIF p_action = 'cancel'
      AND seller
      AND o.status='pending'
-     AND online_paid
      AND deadline IS NOT NULL
      AND deadline<=now() THEN
     PERFORM public._restock(o.id);
@@ -218,12 +219,16 @@ BEGIN
         updated_at=now()
     WHERE id=o.id;
     INSERT INTO public.order_events(order_id,status,actor_id,note)
-    VALUES(o.id,'expired',NULL,'Délai d’acceptation dépassé : 24 heures après le paiement confirmé.');
-    PERFORM private.queue_kobara_order_refund(
-      o.id,'Remboursement automatique : le vendeur n’a pas accepté la commande dans les 24 heures.'
-    );
-    INSERT INTO public.order_events(order_id,status,actor_id,note)
-    VALUES(o.id,'refund_pending',NULL,'Le remboursement est en attente de confirmation du transfert Kobara.');
+    VALUES(o.id,'expired',NULL,'Délai d’acceptation du vendeur dépassé : 24 heures après la création ou le paiement de la commande.');
+    IF online_paid THEN
+      PERFORM private.queue_kobara_order_refund(
+        o.id,'Remboursement automatique : le vendeur n’a pas accepté la commande dans les 24 heures.'
+      );
+      INSERT INTO public.order_events(order_id,status,actor_id,note)
+      VALUES(o.id,'refund_pending',NULL,'Le remboursement est en attente de confirmation du transfert.');
+    ELSE
+      UPDATE public.orders SET fulfillment_state='expired',refund_due=false WHERE id=o.id;
+    END IF;
     RETURN 'expired';
 
   ELSIF p_action = 'cancel'
@@ -456,7 +461,7 @@ BEGIN
   FOR r IN
     SELECT id,payment_method
     FROM public.orders
-    WHERE accept_by<=now()
+    WHERE COALESCE(accept_by, created_at + interval '24 hours')<=now()
       AND COALESCE(seller_decision,'pending')='pending'
       AND (
         (payment_method='online'
