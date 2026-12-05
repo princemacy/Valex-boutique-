@@ -7368,7 +7368,7 @@ V.orders=async function(){
       const b2=document.createElement('button');
       b2.className='btn btn--sm '+(to==='cancelled'?'btn--danger':to==='delivered_pending_confirmation'?'btn--mango':'btn--pri');
       b2.dataset.p47=b.dataset.o; b2.dataset.to=to; b2.dataset.fromState=row.fulfillment_state;
-      b2.textContent=to==='cancelled'&&row.fulfillment_state==='paid'?'Refuser la commande':O.transitionLabel(to);
+      b2.textContent=to==='cancelled'&&['paid','pending_payment'].includes(row.fulfillment_state)?'Refuser la commande':O.transitionLabel(to);
       foot.appendChild(b2);
     });
   });
@@ -7376,7 +7376,7 @@ V.orders=async function(){
     const to=b.dataset.to;
     let note=null;
     if(to==='cancelled'){
-      const refusal=b.dataset.fromState==='paid';
+      const refusal=['paid','pending_payment'].includes(b.dataset.fromState);
       const ok=await ask({title:refusal?'Refuser cette commande ?':'Annuler cette commande ?',
         body:'<p>Le client recevra votre motif dans le suivi de sa commande. Le stock sera traité par VAlex selon les règles de la commande.</p>'+
           '<div class="field" style="margin:10px 0 0"><label for="p47n">Motif obligatoire</label>'+
