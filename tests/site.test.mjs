@@ -727,4 +727,12 @@ test("la section IA accepte une photo, montre des articles et propose le bilan v
 });
 
 
-test("les assistants IA sont séparés entre achats et boutique sans vitrine premium ni données de revenus", () => {\n  const html = site("index.html");\n  assert.match(html, /Assistant d’achat/);\n  assert.match(html, /L\\'assistant répond seulement avec les articles vendus sur VAlex/);\n  assert.match(html, /IA de ma boutique/);\n  assert.doesNotMatch(html, /Vitrine premium par l\\'IA|function vitPreview\\(L\\)/);\n  assert.doesNotMatch(html, /f\\.chiffre_affaires_livre_htg|id=\\"aiW\\"/);\n});\n
+test("les assistants IA sont séparés entre achats et boutique sans vitrine premium ni données de revenus", () => {
+  const html = site("index.html");
+  assert.match(html, /Assistant d’achat/);
+  assert.ok(html.includes("L'assistant répond seulement avec les articles vendus sur VAlex"));
+  assert.match(html, /IA de ma boutique/);
+  assert.doesNotMatch(html, /Vitrine premium par l'IA|function vitPreview\(L\)/);
+  assert.ok(!html.includes('id="aiW"'));
+  assert.ok(!html.includes("f.chiffre_affaires_livre_htg"));
+});
