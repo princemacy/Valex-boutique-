@@ -30,6 +30,11 @@ function isPlainObject(value) {
 
 export function kindLabel(kind) {
   const value = cleanText(kind, MAX_KIND);
+  if (value.startsWith("push_order_seller_")) return "Commande vendeur";
+  if (value.startsWith("push_order_buyer_")) return "Commande acheteur";
+  if (value === "push_seller_accept_reminder") return "Rappel vendeur";
+  if (value === "push_seller_progress_reminder") return "Suivi vendeur";
+  if (value === "push_buyer_delivery_reminder") return "Confirmation livraison";
   if (value.startsWith("order_")) return "Commande";
   if (value === "dispute_staff") return "Litige";
   if (value.startsWith("withdrawal_")) return "Retrait";
@@ -39,6 +44,10 @@ export function kindLabel(kind) {
 
 export function kindIcon(kind) {
   const value = cleanText(kind, MAX_KIND);
+  if (value.startsWith("push_order_") || value.startsWith("push_seller_") || value === "push_buyer_delivery_reminder") {
+    if (value.includes("refund") || value.includes("paid")) return "money";
+    return "pkg";
+  }
   if (value.startsWith("order_")) {
     if (value.includes("refund") || value.includes("paid")) return "money";
     if (value.includes("dispute")) return "alert";
@@ -52,6 +61,10 @@ export function kindIcon(kind) {
 
 export function notificationHref(data) {
   if (!isPlainObject(data)) return null;
+  const route = typeof data.url === "string" ? data.url : "";
+  if (["#/commandes?t=pending", "#/commandes?t=shipped", "#/commandes?t=delivered"].includes(route)) {
+    return route;
+  }
   if (typeof data.order_id === "string" && UUID_RE.test(data.order_id)) {
     return "#/commande/" + data.order_id;
   }

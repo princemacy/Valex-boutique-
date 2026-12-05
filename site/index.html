@@ -1942,6 +1942,31 @@ async function loadSession(){
   S.profile=p||null;
   const {data:sh}=await sb.from('shops').select('*').eq('owner_id',S.user.id).maybeSingle();
   S.shop=sh||null;
+  /* Une autorisation push donnée pendant l'inscription peut précéder
+     la confirmation email. L'abonnement est terminé au premier login,
+     une seule fois, sans réactiver un push désactivé ensuite. */
+  try{
+    if(S.user.user_metadata&&S.user.user_metadata.valex_notification_consent==='operational'
+       && localStorage.getItem('valex_push_pending')==='1'){
+      if(typeof Notification!=='undefined'&&Notification.permission==='granted'){
+        setTimeout(async()=>{
+          try{
+            if(!S.user||!window.VAlexPush)return;
+            const state=await window.VAlexPush.state();
+            if(state.subscribed){
+              localStorage.removeItem('valex_push_pending');
+              return;
+            }
+            if(state.configured){
+              await window.VAlexPush.enable();
+              const after=await window.VAlexPush.state();
+              if(after.subscribed)localStorage.removeItem('valex_push_pending');
+            }
+          }catch(_){}
+        },700);
+      }
+    }
+  }catch(_){}
 }
 
 async function fetchCatalog(opts){
@@ -4266,8 +4291,8 @@ Object.assign(V,{
         if(!await ask({title:'Code de réception',body:'<p>Demandez au client son code à 6 chiffres, une fois l\'article remis.</p><div class="field" style="margin:10px 0 0"><input type="text" id="dC" inputmode="numeric" maxlength="6" placeholder="000000" style="font-size:22px;letter-spacing:6px;text-align:center"></div>',ok:'Valider'}))return;
         code=($('#dC')||{}).value; }
       if(a==='cancel'){
-        if(!await ask({title:'Refuser cette commande ?',body:'<p>Le stock est remis en vente et le client est prévenu dans son suivi.</p><div class="field" style="margin:10px 0 0"><label for="cR">Raison</label><input type="text" id="cR" placeholder="Article plus disponible…"></div>',ok:'Refuser',danger:true}))return;
-        note=($('#cR')||{}).value; }
+        if(!await ask({title:'Refuser cette commande ?',body:'<p>Le stock est remis en vente et le client est prévenu dans son suivi.</p><div class="field" style="margin:10px 0 0"><label for="cR">Raison</label><input type="text" id="cR" maxlength="500" placeholder="Article plus disponible…"></div>',ok:'Refuser',danger:true}))return;
+        note=($('#cR')||{}).value; if(!note||note.trim().length<4)return toast('Ajoutez un motif précis (4 caractères minimum).'); note=note.trim(); }
       if(a==='paid'&&!await ask({title:'Paiement bien reçu ?',body:'<p>Vérifiez sur votre téléphone que le transfert est arrivé avant de confirmer.</p>',ok:'Oui, reçu'}))return;
       const {error}=await sb.rpc('order_action',{p_order:b.dataset.o,p_action:a,p_code:code,p_note:note});
       if(error)return fail(error,'Commande');
@@ -5728,8 +5753,8 @@ V.orders=async function(){
       if(!await ask({title:'Code de réception',body:'<p>Demandez au client son code à 6 chiffres, une fois l\'article remis.</p><div class="field" style="margin:10px 0 0"><input type="text" id="dC" inputmode="numeric" maxlength="6" placeholder="000000" style="font-size:22px;letter-spacing:6px;text-align:center"></div>',ok:'Valider'}))return;
       code=($('#dC')||{}).value; }
     if(a==='cancel'){
-      if(!await ask({title:'Refuser cette commande ?',body:'<p>Le stock est remis en vente et le client voit la raison dans son suivi.</p><div class="field" style="margin:10px 0 0"><label for="cR">Raison</label><input type="text" id="cR" placeholder="Article plus disponible…"></div>',ok:'Refuser',danger:true}))return;
-      note=($('#cR')||{}).value; }
+      if(!await ask({title:'Refuser cette commande ?',body:'<p>Le stock est remis en vente et le client voit la raison dans son suivi.</p><div class="field" style="margin:10px 0 0"><label for="cR">Raison</label><input type="text" id="cR" maxlength="500" placeholder="Article plus disponible…"></div>',ok:'Refuser',danger:true}))return;
+      note=($('#cR')||{}).value; if(!note||note.trim().length<4)return toast('Ajoutez un motif précis (4 caractères minimum).'); note=note.trim(); }
     if(a==='paid'&&!await ask({title:'Paiement bien reçu ?',body:'<p>Vérifiez sur votre téléphone que le transfert est arrivé avant de confirmer.</p>',ok:'Oui, reçu'}))return;
     const {error}=await sb.rpc('order_action',{p_order:b.dataset.o,p_action:a,p_code:code,p_note:note});
     if(error)return fail(error,'Commande');
@@ -6302,7 +6327,7 @@ V.profile=async function(id){
 /* ---------------------------------------------------------
    13. CONDITIONS ET RÈGLES (toutes les pages)
    --------------------------------------------------------- */
-const MAJ='31 octobre 2026';
+const MAJ='5 décembre 2026';
 const LEGAL={
  conditions:['Conditions générales d\'utilisation','doc',
   '<h3>1. Qui sommes-nous</h3><p>VAlex Boutique (« VAlex ») est une place de marché en ligne qui permet à des vendeurs indépendants installés en Haïti d\'ouvrir une boutique, de présenter leurs articles et services, et de recevoir des commandes. VAlex met en relation acheteurs et vendeurs. VAlex n\'est pas le vendeur des articles, sauf mention contraire.</p>'+
@@ -6320,12 +6345,12 @@ const LEGAL={
   '<h3>8. Sanctions</h3><p>Voir « Articles interdits et sanctions ». VAlex peut retirer un contenu ou suspendre un compte qui enfreint ces règles. Aucune boutique n\'est supprimée et aucun argent légitime n\'est retenu sans examen ; toute décision peut faire l\'objet d\'un recours.</p>'+
   '<h3>9. Responsabilité</h3><p>Le vendeur est responsable de ses articles, de leur conformité, de leur description et de leur livraison. VAlex fait de son mieux pour garder le site disponible et sûr, sans pouvoir garantir l\'absence de panne.</p>'+
   '<h3>10. Changements</h3><p>Ces conditions peuvent évoluer. Les changements importants sont annoncés dans l\'application au moins 7 jours avant.</p>'+
-  '<h3>11. Droit applicable</h3><p>Droit haïtien. En cas de désaccord, nous cherchons d\'abord une solution amiable via la page Aide.</p>'],
+  '<h3>11. Alertes et notifications</h3><p>En acceptant ces conditions, vous acceptez de recevoir les alertes opérationnelles liées à votre compte et à vos commandes : paiement, décision du vendeur, progression, livraison, réception, sécurité et assistance. Le vendeur reçoit une alerte à l’arrivée d’une commande payée puis, si elle attend toujours sa décision, au plus une alerte par heure pendant les 24 heures disponibles. Après acceptation, les rappels de progression sont limités. L’acheteur reçoit une alerte lors des étapes importantes et, si le vendeur marque la commande remise sans confirmation de l’acheteur, un rappel toutes les cinq minutes pendant une heure au maximum. Ces rappels s’arrêtent dès que la commande est confirmée, annulée, contestée ou clôturée. Les alertes opérationnelles ne sont pas facturées à l’utilisateur. L’affichage des alertes sur le téléphone exige toutefois l’autorisation native du navigateur ou du système ; elle peut être refusée et modifiée dans les réglages de l’appareil. Les notifications dans le site restent consultables.</p><h3>12. Droit applicable</h3><p>Droit haïtien. En cas de désaccord, nous cherchons d\’abord une solution amiable via la page Aide.</p>'],
  vendeurs:['Conditions des vendeurs','shop',
   '<h3>1. Ouvrir une boutique</h3><p>Depuis votre compte, avec un nom de boutique, une activité, une ville et un numéro. La boutique est vérifiée avant d\'être visible (en général sous 24 h). Le badge « Vérifiée par VAlex » demande en plus une pièce d\'identité et, si vous en avez une, la localisation et la photo de votre boutique physique. Ces documents restent privés et ne sont vus que par le QG.</p>'+
   '<h3>2. Vos articles</h3><p>Vous vendez uniquement ce que vous avez réellement en stock (pas de précommande). Photos de vos propres articles : pas de photos prises sur internet. Description honnête : état, taille, défauts. Un article épuisé reste visible avec le bouton « Je le veux ».</p>'+
   '<h3>3. Prix</h3><p>Vous fixez vos prix librement, y compris par taille, par couleur et par lot. Un prix ne peut baisser qu\'une fois ; le prix barré n\'apparaît qu\'après 7 jours au prix d\'origine, pour éviter les fausses promotions.</p>'+
-  '<h3>4. Commandes et délais</h3><p>Acceptez ou refusez sous 24 h. Marquez « Expédiée » quand le colis part. Demandez le code de réception à la remise. Refuser trop souvent après avoir accepté fait baisser votre visibilité.</p>'+
+  '<h3>4. Commandes et délais</h3><p>Pour une commande payée ou à payer directement, acceptez ou refusez dans les 24 heures. En cas de refus, indiquez un motif précis : celui-ci est transmis à l’acheteur. À défaut de décision avant l’échéance, la commande expire selon les règles applicables. Si vous acceptez, faites avancer le suivi à chaque étape (préparation, prêt au retrait ou en route), puis indiquez que le colis a été remis. L’acheteur doit confirmer lui-même sa réception avec son code. VAlex peut vous rappeler les commandes en attente et les suivis qui n’avancent pas ; ces alertes sont limitées et s’arrêtent lorsque l’état de la commande change.</p>'+
   '<h3>5. Coût</h3><p>Ouverture gratuite jusqu\'au 31 décembre 2026 inclus. VAlex ne retient aucune commission sur vos ventes (0 %), que le client paie à la livraison ou directement sur votre numéro. Quand c\'est VAlex qui livre, VAlex retient 20 % des frais de livraison ; ces 20 % rémunèrent le service de livraison VAlex. Le montant exact que vous recevrez sera toujours affiché avant de publier. Après le 31 décembre 2026, aucun prélèvement et aucune suspension automatiques : les conditions seront annoncées à l\'avance. L\'option Pro reste facultative (2 500 GDS/mois pour une boutique, 1 500 GDS/mois pour un acheteur) et ne se renouvelle pas toute seule. Aucun tarif annuel n\'est proposé.</p>'+
   '<h3>5 bis. Mode de paiement de chaque article</h3><p>À la publication, vous choisissez une seule option : à la livraison, ou avant la livraison avec votre numéro MonCash ou NatCash. Si vous choisissez « avant la livraison », vous êtes seul responsable de l\'argent reçu et de la livraison : en cas d\'article non livré, VAlex peut sanctionner la boutique jusqu\'au bannissement.</p>'+
   '<h3>6. Ce que vous vous engagez à ne pas faire</h3><p>Fausses informations, faux stock, articles interdits, demander au client de payer en dehors d\'une commande pour éviter les règles, harceler un client, revendre ses données.</p>'+
@@ -6336,7 +6361,7 @@ const LEGAL={
   '<h3>Ce que nous ne collectons pas</h3><p>Le contenu de vos conversations : il est stocké pour vous et votre interlocuteur, mais VAlex ne le lit pas. Nous ne vendons aucune donnée et n\'affichons pas de publicité ciblée sur vos messages.</p>'+
   '<h3>Qui voit quoi</h3><p>Votre âge n\'est jamais public. Votre adresse et votre téléphone ne sont visibles que par le vendeur d\'une commande que vous passez, pour la livrer. Les pièces d\'identité ne sont vues que par le QG. Les informations d\'une boutique validée sont publiques.</p>'+
   '<h3>Où sont les données</h3><p>Chez notre hébergeur de base de données (Supabase), sur des serveurs sécurisés hors d\'Haïti, avec des règles d\'accès ligne par ligne. Le site lui-même est servi par Cloudflare. Les numéros de paiement des vendeurs ne sont visibles que par des personnes connectées.</p>'+
-  '<h3>Services qui nous aident</h3><p><b>Assistant et rédaction IA</b> : vos questions à l\'assistant et les textes ou photos de produits envoyés pour rédaction passent par des fournisseurs d\'IA (Groq, Google Gemini, Mistral, OpenRouter, Cloudflare). Ne mettez pas d\'informations personnelles dans ces demandes. <b>Paiement en ligne</b> (bientôt) : le montant, la référence de commande et votre email sont transmis au prestataire de paiement. <b>Alertes</b> : si vous activez les alertes, leur texte passe par le service ntfy. <b>Erreurs</b> : quand le site plante, nous enregistrons la page et le message d\'erreur technique, sans vos mots de passe ni vos messages.</p>'+
+  '<h3>Services qui nous aident</h3><p><b>Assistant et rédaction IA</b> : vos questions à l’assistant et les textes ou photos de produits envoyés pour rédaction passent par des fournisseurs d’IA (Groq, Google Gemini, Mistral, OpenRouter, Cloudflare). Ne mettez pas d’informations personnelles dans ces demandes. <b>Paiement en ligne</b> (bientôt) : le montant, la référence de commande et votre email sont transmis au prestataire de paiement. <b>Alertes</b> : VAlex utilise les notifications Web Push du navigateur. Si vous les activez, un service de notification associé à votre navigateur ou à votre appareil reçoit le contenu nécessaire à leur affichage (titre, texte et lien interne) ainsi qu’un identifiant technique d’abonnement. Les clés de chiffrement de l’abonnement et les informations techniques de l’appareil servent uniquement à acheminer les alertes ; aucun mot de passe, détail de paiement ou adresse de livraison n’est inclus dans le texte push. Vous pouvez désactiver ces alertes dans les réglages de VAlex ou de votre appareil. <b>Erreurs</b> : quand le site plante, nous enregistrons la page et le message d’erreur technique, sans vos mots de passe ni vos messages.</p>'+
   '<h3>Position et pièces d\'identité</h3><p>À la création du compte, VAlex vous demande si vous voulez autoriser la position de votre téléphone. Si vous acceptez, elle sert uniquement à vous montrer d\'abord les produits de votre ville et de votre département (vous voyez toujours les autres). Votre position exacte reste sur votre téléphone ; votre profil privé garde seulement votre ville, votre département et une position arrondie à environ 100 m. Vous pouvez refuser et choisir votre ville à la main, ou la changer à tout moment avec l\'icône de localisation. La position sert aussi à la livraison si vous touchez « Je suis ici » pour une adresse. Les pièces d\'identité et photos de vérification sont rangées dans un espace privé lu seulement par le QG, et ne sont jamais publiées.</p>'+
   '<h3>Sécurité</h3><p>Mots de passe chiffrés, connexion sécurisée (HTTPS), double authentification obligatoire pour l\'équipe VAlex, accès aux données limité ligne par ligne. Si une fuite de données vous concernant arrivait, nous vous préviendrions.</p>'+
   '<h3>Combien de temps</h3><p>Tant que votre compte existe. Les données de commandes peuvent être gardées plus longtemps si la loi ou un litige l\'exige.</p>'+
@@ -6516,31 +6541,64 @@ new MutationObserver(()=>{ clearTimeout(window.__g1); window.__g1=setTimeout(()=
    d'identité des vendeurs, recherche tolérante aux fautes
    ========================================================== */
 Object.assign(I,{ idcard:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2.2"/><path d="M6 16c.6-1.6 1.8-2.4 3-2.4s2.4.8 3 2.4M14 10h4M14 13h3"/>' });
-const NTFY_APP='https://play.google.com/store/apps/details?id=io.heckel.ntfy';
+// Les notifications utilisent désormais le Web Push natif de VAlex.
 
 /* ---------- 1. Alertes sur le téléphone, même site fermé ---------- */
 async function alertsCard(compact){
-  if(!S.user)return '';
-  const {data:p}=await sb.from('profiles').select('ntfy_topic,ntfy_on').eq('id',S.user.id).maybeSingle();
-  if(!p)return '';
-  if(compact&&p.ntfy_on)return '';
-  return '<div class="card enter alertc" id="alertc"><div class="card__h">'+ico('bell',2)+'<h3>'+(compact?'Ne ratez plus une commande':'Alertes sur mon téléphone')+'</h3>'+(p.ntfy_on?'<span class="badge badge--live" style="margin-left:auto">Activées</span>':'')+'</div><div class="card__b">'+
-    '<p class="t-small" style="margin-bottom:10px">Recevez une alerte pour chaque commande, message ou changement de commande, même quand VAlex est fermé. Gratuit, avec l\'application ntfy.</p>'+
-    '<ol class="howsteps"><li>Installez <b>ntfy</b> : <a href="'+NTFY_APP+'" target="_blank" rel="noopener">Play Store</a>.</li>'+
-    '<li>Dans ntfy, touchez « + » et collez ce nom de canal :<div class="topicbox"><code id="ntT">'+esc(p.ntfy_topic||'')+'</code><button class="btn btn--sm" id="ntC" type="button">Copier</button></div><span class="t-small">Ce nom est secret : ne le partagez pas.</span></li>'+
-    '<li>Activez ci-dessous, puis touchez « Tester ».</li></ol>'+
-    '<div class="btn-row" style="margin-top:8px"><button class="btn '+(p.ntfy_on?'':'btn--pri')+'" id="ntOn">'+(p.ntfy_on?'Couper les alertes':'Activer les alertes')+'</button>'+(p.ntfy_on?'<button class="btn btn--pri" id="ntTest">Tester</button>':'')+'</div></div></div>';
+  if(!S.user||!window.VAlexPush)return '';
+  let state;
+  try{ state=await window.VAlexPush.state(); }catch(_){ return ''; }
+  if(compact&&state.subscribed)return '';
+  const supported=!!state.supported;
+  const ready=supported&&state.configured;
+  const status=!supported?'Non disponible sur ce navigateur'
+    :!state.configured?'Configuration du serveur indisponible'
+    :state.subscribed?'Activées sur cet appareil'
+    :state.permission==='denied'?'Bloquées dans les réglages du navigateur'
+    :'Pas encore activées';
+  const detail=!supported
+    ?'Utilisez un navigateur compatible. Sur iPhone ou iPad, ajoutez VAlex à l’écran d’accueil avant d’activer les notifications.'
+    :!state.configured
+      ?'La configuration des notifications est momentanément indisponible. Réessayez plus tard.'
+      :state.subscribed
+        ?'Cet appareil reçoit directement les alertes VAlex, même lorsque le site est fermé.'
+        :'Activez les alertes pour recevoir les nouvelles commandes et les changements de vos commandes.';
+  const action=state.subscribed?'Désactiver les notifications'
+    :state.permission==='denied'?'Voir les instructions'
+    :'Activer les notifications';
+  return '<div class="card enter alertc" id="alertc"><div class="card__h">'+ico('bell',2)+
+    '<h3>Notifications VAlex</h3><span class="badge '+(state.subscribed?'badge--live':'badge--soon')+'" style="margin-left:auto">'+esc(status)+'</span></div>'+
+    '<div class="card__b"><p class="t-small" style="margin-bottom:10px">'+esc(detail)+'</p>'+
+    '<p class="t-small" style="margin-bottom:10px">Aucune application tierce ni téléchargement depuis le Play Store n’est nécessaire pour les notifications Web Push de VAlex.</p>'+
+    '<button class="btn '+(state.subscribed?'':'btn--pri')+'" id="vaPushToggle" type="button" '+(!ready&&!state.subscribed?'disabled':'')+'>'+esc(action)+'</button></div></div>';
 }
 function bindAlerts(){
-  const c=$('#ntC'); if(c)c.onclick=async ()=>{ const t=$('#ntT').textContent; try{ await navigator.clipboard.writeText(t); toast('Nom du canal copié.'); }catch(e){ const r=document.createRange(); r.selectNodeContents($('#ntT')); const s=getSelection(); s.removeAllRanges(); s.addRange(r); toast('Sélectionné : copiez-le.'); } };
-  const o=$('#ntOn'); if(o)o.onclick=async ()=>{ const on=/Activer/.test(o.textContent);
-    const {error}=await sb.from('profiles').update({ntfy_on:on}).eq('id',S.user.id); if(error)return fail(error,'Alertes');
-    toast(on?'Alertes activées. Touchez « Tester ».':'Alertes coupées.'); route(); };
-  const t=$('#ntTest'); if(t)t.onclick=async ()=>{ const {error}=await sb.rpc('push_test'); if(error)return fail(error,'Test'); toast('Alerte envoyée : regardez votre téléphone.'); };
+  const button=$('#vaPushToggle'); if(!button)return;
+  button.onclick=async ()=>{
+    button.disabled=true;
+    try{
+      const state=await window.VAlexPush.state();
+      if(state.subscribed){
+        if(await ask({title:'Désactiver les notifications ?',body:'<p>VAlex ne pourra plus envoyer d’alertes push sur cet appareil. Les notifications dans le site resteront disponibles.</p>',ok:'Désactiver'})){
+          await window.VAlexPush.disable();
+          toast('Notifications désactivées sur cet appareil.');
+        }
+      }else if(state.permission==='denied'){
+        toast('Les notifications sont bloquées par le navigateur. Ouvrez les paramètres du site dans votre navigateur et autorisez les notifications.');
+      }else if(!state.configured){
+        toast('La configuration des notifications est indisponible.');
+      }else{
+        await window.VAlexPush.enable();
+        toast('Notifications activées sur cet appareil.');
+      }
+    }catch(error){
+      toast(error&&error.message?error.message:'Impossible de modifier les notifications.');
+    }
+    route();
+  };
 }
 (function(){
-const _p=V.prefs;
-V.prefs=async function(){ await _p.apply(this,arguments); const v=$('#view'); if(!v)return; v.insertAdjacentHTML('afterbegin',await alertsCard(false)); bindAlerts(); };
+// V.prefs possède déjà ses contrôles Web Push natifs.
 const _d=V.dash;
 V.dash=async function(){ await _d.apply(this,arguments); const v=$('#view'); if(!v)return;
   const h=await alertsCard(true); const after=v.querySelector('.oicons')?v.querySelector('.oicons').closest('.card'):null;
@@ -7082,7 +7140,7 @@ V.orders=async function(){
   $$('[data-oa]').forEach(b=>b.onclick=async ()=>{
     const a=b.dataset.oa; let code=null, note=null;
     if(a==='deliver'){ if(!await ask({title:'Code de réception',body:'<p>Demandez au client son code à 6 chiffres, une fois l\'article remis.</p><div class="field" style="margin:10px 0 0"><input type="text" id="dC" inputmode="numeric" maxlength="6" placeholder="000000" style="font-size:22px;letter-spacing:6px;text-align:center"></div>',ok:'Valider'}))return; code=($('#dC')||{}).value; }
-    if(a==='cancel'){ if(!await ask({title:'Annuler cette commande ?',body:'<p>Le stock est remis en vente et le client voit la raison. Annuler souvent fait baisser votre titre de vendeur.</p><div class="field" style="margin:10px 0 0"><label for="cR">Raison</label><input type="text" id="cR" placeholder="Article plus disponible…"></div>',ok:'Annuler la commande',danger:true}))return; note=($('#cR')||{}).value; }
+    if(a==='cancel'){ if(!await ask({title:'Annuler cette commande ?',body:'<p>Le stock est remis en vente et le client voit la raison. Annuler souvent fait baisser votre titre de vendeur.</p><div class="field" style="margin:10px 0 0"><label for="cR">Raison</label><input type="text" id="cR" maxlength="500" placeholder="Article plus disponible…"></div>',ok:'Annuler la commande',danger:true}))return; note=($('#cR')||{}).value; if(!note||note.trim().length<4)return toast('Ajoutez un motif précis (4 caractères minimum).'); note=note.trim(); }
     if(a==='paid'&&!await ask({title:'Paiement bien reçu ?',body:'<p>Vérifiez sur votre téléphone que le transfert est arrivé avant de confirmer.</p>',ok:'Oui, reçu'}))return;
     const {error}=await sb.rpc('order_action',{p_order:b.dataset.o,p_action:a,p_code:code,p_note:note});
     if(error)return fail(error,'Commande');
@@ -7143,6 +7201,7 @@ function p47Error(err){
   if(/pas encore prete|ne peut pas etre confirmee/i.test(m))return 'La commande n\'est pas encore prête pour la confirmation.';
   if(/Transition impossible|reservee/i.test(m))return 'Cette action n\'est pas possible à cette étape.';
   if(/Motif de litige/i.test(m))return 'Écrivez un motif d\'au moins 3 caractères.';
+  if(/Motif de refus requis/i.test(m))return 'Ajoutez un motif précis d’au moins 4 caractères.';
   if(/litige ne peut pas/i.test(m))return 'Un litige ne peut pas être ouvert dans cet état.';
   if(/preuve|note est requise/i.test(m))return 'Ajoutez une note.';
   if(/function|schema cache|does not exist|PGRST202/i.test(m))return 'Le suivi avancé n\'est pas encore activé sur le serveur.';
@@ -7314,8 +7373,8 @@ V.orders=async function(){
     targets.forEach(to=>{
       const b2=document.createElement('button');
       b2.className='btn btn--sm '+(to==='cancelled'?'btn--danger':to==='delivered_pending_confirmation'?'btn--mango':'btn--pri');
-      b2.dataset.p47=b.dataset.o; b2.dataset.to=to;
-      b2.textContent=O.transitionLabel(to);
+      b2.dataset.p47=b.dataset.o; b2.dataset.to=to; b2.dataset.fromState=row.fulfillment_state;
+      b2.textContent=to==='cancelled'&&['paid','pending_payment'].includes(row.fulfillment_state)?'Refuser la commande':O.transitionLabel(to);
       foot.appendChild(b2);
     });
   });
@@ -7323,13 +7382,15 @@ V.orders=async function(){
     const to=b.dataset.to;
     let note=null;
     if(to==='cancelled'){
-      const ok=await ask({title:'Annuler cette commande ?',
-        body:'<p>Le stock est remis en vente et le client est prévenu dans son suivi.</p>'+
-          '<div class="field" style="margin:10px 0 0"><label for="p47n">Raison</label>'+
-          '<input type="text" id="p47n" maxlength="500" placeholder="Article plus disponible…"></div>',
-        ok:'Annuler la commande',danger:true});
+      const refusal=['paid','pending_payment'].includes(b.dataset.fromState);
+      const ok=await ask({title:refusal?'Refuser cette commande ?':'Annuler cette commande ?',
+        body:'<p>Le client recevra votre motif dans le suivi de sa commande. Le stock sera traité par VAlex selon les règles de la commande.</p>'+
+          '<div class="field" style="margin:10px 0 0"><label for="p47n">Motif obligatoire</label>'+
+          '<input type="text" id="p47n" maxlength="500" placeholder="Ex. article indisponible…"></div>',
+        ok:refusal?'Refuser la commande':'Annuler la commande',danger:true});
       if(!ok)return;
-      note=($('#p47n')||{}).value||'';
+      note=String(($('#p47n')||{}).value||'').trim();
+      if(note.length<4){toast('Ajoutez un motif précis (4 caractères minimum).');return;}
     }
     busy(b,true,'…');
     try{
@@ -8774,7 +8835,7 @@ V.notifications=async function(){
         '<span class="badge badge--soon" style="margin-left:auto">Compte</span></div>'+
         '<div class="card__b">'+
           '<div class="p47note">'+ico('check',2)+
-          '<span>Le réglage global s\'applique partout, sauf pour un type où vous posez un réglage propre. Les commandes, retraits et publicités utilisent un type par statut : ils suivent le réglage global.</span></div>'+
+          '<span>Le réglage global s\'applique partout, sauf pour un type où vous posez un réglage propre. Les commandes acheteur et vendeur ont des réglages séparés. Les anciens types, retraits et publicités suivent le réglage global.</span></div>'+
           '<div class="npflist" style="margin-top:10px">'+
             '<div class="npfrow npfrow--all">'+
               '<div class="npfrow__l"><b>'+esc(global.label)+'</b><span>Réglage de référence</span></div>'+
@@ -8788,12 +8849,12 @@ V.notifications=async function(){
             '<span>'+esc(String(sm.inAppOff))+' ligne(s) sans site</span>'+
           '</div>'+
         '</div></div>'+
-      '<div class="card enter"><div class="card__h">'+ico('doc',2)+'<h3>Types qui suivent le global</h3></div>'+
+      '<div class="card enter"><div class="card__h">'+ico('doc',2)+'<h3>Familles acheteur et vendeur</h3></div>'+
         '<div class="card__b"><div class="npffam">'+
           P.DYNAMIC_FAMILIES.map(f=>'<div class="npffam__i"><b>'+esc(f.label)+'</b><span>'+esc(f.note)+'</span></div>').join('')+
         '</div>'+
         '<div class="p47note" style="margin-top:10px">'+ico('alert',2)+
-        '<span>Ces types portent le nom du statut. Les couper un par un demanderait de connaître chaque statut à l\'avance : le réglage global est la seule commande honnête.</span></div>'+
+        '<span>Les quatre familles de commande ci-dessus sont réglables séparément. Le réglage du vendeur ne modifie pas les alertes de l’acheteur, et inversement. Les anciens types, retraits et publicités restent pilotés par le réglage global.</span></div>'+
         '</div></div>'+
       '<div class="card enter"><div class="card__h">'+ico('phone',2)+'<h3>Cet appareil</h3></div>'+
         '<div class="card__b"><p class="t-small" style="margin:0">'+esc(deviceLine())+'</p>'+
@@ -9181,8 +9242,9 @@ const wiz={
     <div class="field"><label for="f_pw2">Confirmez <span class="req">*</span></label>
       <input type="password" id="f_pw2" autocomplete="new-password"><div class="err">Les deux mots de passe sont différents.</div></div>
     <label class="check" style="margin-top:4px"><input type="checkbox" id="f_tc">
-      <span>J'accepte les <a href="#/conditions" target="_blank">conditions d'utilisation</a> et la <a href="#/confidentialite" target="_blank">politique de confidentialité</a>.</span></label>
-    <div class="err" id="tcE" style="display:none;margin-top:8px">Vous devez accepter les conditions.</div>
+      <span>J'accepte les <a href="#/conditions" target="_blank">conditions d'utilisation</a>, la <a href="#/confidentialite" target="_blank">politique de confidentialité</a>, les règles de notifications opérationnelles et, si j'ouvre une boutique, les <a href="#/conditions" target="_blank">règles applicables aux vendeurs</a>.</span></label>
+    <p class="hint" style="margin-top:7px">Après validation, votre navigateur peut demander l'autorisation d'afficher les notifications sur ce téléphone. Cette fenêtre native est obligatoire pour activer les alertes push ; vous pouvez la refuser sans bloquer la création du compte.</p>
+    <div class="err" id="tcE" style="display:none;margin-top:8px">Vous devez accepter les conditions et la politique de notifications.</div>
     <div class="btn-row btn-row--split" style="margin-top:20px">
       <button class="btn btn--ghost" id="pv">Retour</button><button class="btn btn--mango" id="nx">Créer mon compte</button></div>`;},
   b_compte(){
@@ -9210,12 +9272,27 @@ const wiz={
 
   async finish(){
     const d=this.d, role=this.role==='buyer'?'buyer':'seller';
+    /* requestPermission doit être appelé directement dans le geste
+       utilisateur du bouton de création de compte. */
+    let pushPermissionPromise=null;
+    try{
+      if(typeof Notification!=='undefined'&&window.VAlexPush){
+        if(Notification.permission==='default')pushPermissionPromise=Notification.requestPermission();
+        else if(Notification.permission==='granted')localStorage.setItem('valex_push_pending','1');
+      }
+    }catch(_){}
     busy('#nx',true,'Création…');
     try{
+      if(pushPermissionPromise){
+        const permission=await pushPermissionPromise.catch(()=> 'denied');
+        if(permission==='granted')localStorage.setItem('valex_push_pending','1');
+      }else if(typeof Notification!=='undefined'&&Notification.permission==='granted'){
+        localStorage.setItem('valex_push_pending','1');
+      }
       if(!S.user){
         const {data,error}=await sb.auth.signUp({email:d.acc.email,password:d.acc.pw,
           options:{emailRedirectTo:location.origin+location.pathname,data:{role:role,first_name:d.user.firstName,last_name:d.user.lastName,
-            phone:d.user.phone,department:d.user.department,username:d.user.username||null}}});
+            phone:d.user.phone,department:d.user.department,username:d.user.username||null,terms_accepted:true,terms_version:'2026-12-05',terms_accepted_at:new Date().toISOString(),valex_notification_consent:'operational',valex_notification_consent_at:new Date().toISOString()}}});
         if(error)throw error;
         if(!data.session){
           busy('#nx',false);
@@ -9238,6 +9315,14 @@ const wiz={
             else toast(unErr.message||'Le nom d\'utilisateur sera à confirmer dans Mon profil.');
           }
         }
+        await loadSession();
+      }else if(this.role==='shop-only'){
+        const acceptedAt=new Date().toISOString();
+        const {error:consentError}=await sb.auth.updateUser({data:{
+          terms_accepted:true,terms_version:'2026-12-05',terms_accepted_at:acceptedAt,
+          valex_notification_consent:'operational',valex_notification_consent_at:acceptedAt
+        }});
+        if(consentError)throw consentError;
         await loadSession();
       }
       if(role==='seller'||this.role==='shop-only'){
