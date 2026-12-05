@@ -52,7 +52,7 @@ const FRENCH_TO_HT = {
   "Suivre":"Swiv","Voir tout":"Gade tout","Voir":"Gade",
   "Plus tard":"Pita","Fermer":"Fèmen","Retour":"Retounen",
   "Ajouter au panier":"Mete nan panyen","Acheter":"Achte",
-  "Vendeur":"Vandè","Acheteur":"Achtè","Produits":"Pwodwi",
+  "Vendeur":"Vandè","Acheteur":"Achtè","Acheteur · Boutique liée":"Achtè · Boutik asosye","Abonnements":"Abònman","Produits":"Pwodwi",
   "Ma page publique":"Paj piblik mwen","Voir la marketplace":"Gade mache a",
   "Tableau de bord":"Tablo kontwòl","Statistiques":"Estatistik",
   "Publicités":"Piblisite","Abonnement":"Abònman",
