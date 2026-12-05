@@ -103,12 +103,13 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   const cacheBlock = sw.slice(sw.indexOf("const PRECACHE"), sw.indexOf("];") + 2);
   assert.doesNotMatch(cacheBlock, /supabase/i);
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
-  assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil|message/i);
-  assert.match(sw, /valex-static-v7/);
+  assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil|\\/messages(?:[/?]|$)/i);
+  assert.match(sw, /valex-static-v8/);
+  assert.doesNotMatch(sw, /valex-static-v7/);
   assert.doesNotMatch(sw, /valex-static-v6/);
   assert.doesNotMatch(sw, /valex-static-v4/);
   assert.doesNotMatch(sw, /valex-static-v3/);
-  for (const asset of ["/locale.js", "/account-programs.js", "/moncash.svg", "/natcash.svg"]) {
+  for (const asset of ["/locale.js", "/account-programs.js", "/account-messaging.css", "/moncash.svg", "/natcash.svg"]) {
     assert.ok(sw.includes(asset), `asset PWA attendu : ${asset}`);
   }
   assert.match(sw, /request\.mode === "navigate"/);
