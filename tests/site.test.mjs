@@ -298,18 +298,20 @@ test("le kreyòl est la langue initiale et le bouton permet de basculer", () => 
   assert.match(locale, /language:\s*language/);
 });
 
-test("le compte affiche un seul bouton Ambassadeur sans le doublon Influenceur", () => {
+test("le compte affiche un seul bouton Ambassadeur, sans carte ni titre de section", () => {
   const html = site("index.html");
   const programs = site("account-programs.js");
   assert.ok(html.includes('src="/account-programs.js"'));
-  assert.ok(programs.includes("#/programme-ambassadeur"));
-  const start = programs.indexOf("const programEntries = [");
-  const end = programs.indexOf("];", start);
-  assert.ok(start >= 0 && end > start);
-  const entries = programs.slice(start, end);
-  assert.ok(entries.includes("Ambassadeur / partenaire"));
-  assert.ok(!entries.includes("Influenceur"));
-  assert.equal(entries.split("Ambassadeur / partenaire").length - 1, 1);
+  assert.ok(programs.includes('make("a", "Ambassadeur / partenaire", "btn btn--wide valex-ambassador-link")'));
+  assert.ok(programs.includes('button.id = "valex-programs"'));
+  assert.ok(programs.includes('button.href = "#/programme-ambassadeur?type=ambassadeur"'));
+  assert.ok(!programs.includes("Programmes VAlex"));
+  assert.ok(!programs.includes("lcard enter valex-programs"));
+  const enhanceStart = programs.indexOf("function enhanceAccount()");
+  const enhanceEnd = programs.indexOf("function backHeader", enhanceStart);
+  const accountEnhancement = programs.slice(enhanceStart, enhanceEnd);
+  assert.ok(enhanceStart >= 0 && enhanceEnd > enhanceStart);
+  assert.ok(!accountEnhancement.includes("Influenceur"));
 });
 
 
@@ -549,16 +551,15 @@ test("le logo n'est inséré que si le SVG de marque est absent", () => {
   assert.ok(!html.includes("if(!t.querySelector('img.brand__ic'))"));
 });
 
-test("le compte ne montre qu'un seul accès ambassadeur et le raccourci dupliqué est retiré", () => {
+test("la section Ambassadeur reste un seul bouton et aucun raccourci Worker doublon", () => {
   const programs = site("account-programs.js");
-  const start = programs.indexOf("const programEntries = [");
-  const end = programs.indexOf("];", start);
-  assert.ok(start >= 0 && end > start);
-  assert.ok(programs.slice(start, end).includes("Ambassadeur / partenaire"));
-  assert.ok(!programs.slice(start, end).includes("Influenceur"));
+  assert.ok(programs.includes('make("a", "Ambassadeur / partenaire", "btn btn--wide valex-ambassador-link")'));
+  assert.ok(programs.includes('button.href = "#/programme-ambassadeur?type=ambassadeur"'));
+  assert.ok(!programs.includes("Programmes VAlex"));
   const worker = site("_worker.js");
   assert.ok(!worker.includes('Programme VAlex</strong><span style="display:flex;gap:8px;flex-wrap:wrap"><a href="#/programme-influenceur"'));
 });
+
 
 test("la migration protège les profils et les photos de conversation", () => {
   const migration = repoFile("supabase/migrations/20261205123000_social_profiles_private_message_attachments.sql");
