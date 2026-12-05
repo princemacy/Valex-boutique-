@@ -388,6 +388,9 @@ test("VAlex Pro est une route publique et ne passe plus par le contrôle vendeur
   assert.match(html, /'abonnement':\(\)=>\{topbar\('public'\);\}/);
   assert.match(html, /'abonnement':\['VAlex Pro \| VAlex Boutique'/);
 
+  assert.doesNotMatch(html, /async plan\s*\(/);
+  assert.doesNotMatch(html, /V\.plan\s*\(/);
+
   const catalog = site("valex-pro-public.js");
   assert.match(html, /src="\/valex-pro-public\.js" defer/);
   assert.match(catalog, /location\.hash\.split\("\?"\)\[0\]!=="#\/abonnement"/);
