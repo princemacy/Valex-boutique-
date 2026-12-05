@@ -1948,13 +1948,20 @@ async function loadSession(){
   try{
     if(S.user.user_metadata&&S.user.user_metadata.valex_notification_consent==='operational'
        && localStorage.getItem('valex_push_pending')==='1'){
-      localStorage.removeItem('valex_push_pending');
       if(typeof Notification!=='undefined'&&Notification.permission==='granted'){
         setTimeout(async()=>{
           try{
             if(!S.user||!window.VAlexPush)return;
             const state=await window.VAlexPush.state();
-            if(state.configured&&!state.subscribed)await window.VAlexPush.enable();
+            if(state.subscribed){
+              localStorage.removeItem('valex_push_pending');
+              return;
+            }
+            if(state.configured){
+              await window.VAlexPush.enable();
+              const after=await window.VAlexPush.state();
+              if(after.subscribed)localStorage.removeItem('valex_push_pending');
+            }
           }catch(_){}
         },700);
       }
