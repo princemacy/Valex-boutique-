@@ -45,31 +45,23 @@ function routeLink(href, title, subtitle, glyph) {
 }
 function enhanceAccount() {
   const host = rootView();
-  const profile = host && host.querySelector(".me");
-  if (!host || !profile) return;
-
-  // Une seule action visible : un bouton simple, sans carte ni titre supplémentaire.
-  let button = host.querySelector("#valex-programs");
-  if (button && button.tagName !== "A") {
-    button.remove();
-    button = null;
-  }
-  if (!button) {
-    button = make("a", "Ambassadeur / partenaire", "btn btn--wide valex-ambassador-link");
-    button.id = "valex-programs";
-    button.href = "#/programme-ambassadeur?type=ambassadeur";
-  }
-  if (profile.nextElementSibling !== button) profile.after(button);
-
-  // Retirer les anciens liens Pro séparés du menu.
-  const legacyProItems = [...host.querySelectorAll(".lcard a, .lcard button")].filter((item) => {
+  if (!host || !host.querySelector(".me")) return;
+  host.querySelectorAll("#valex-programs").forEach((node) => node.remove());
+  const menu = host.querySelector(".lcard");
+  if (!menu) return;
+  [...host.querySelectorAll(".lcard a, .lcard button")].forEach((item) => {
     const href = item.getAttribute("href") || "";
-    return /^#\/pro(?:[/?]|$)/i.test(href) ||
-      /VAlex\s+Pro\s+(acheteur|vendeur)/i.test(item.textContent || "");
+    const label = item.textContent || "";
+    if (/^#\/pro(?:[/?]|$)/i.test(href) || /VAlex\s+Pro\s+(acheteur|vendeur)/i.test(label)) item.remove();
   });
-  legacyProItems.forEach((item) => item.remove());
+  const href = "#/programme-ambassadeur?type=ambassadeur";
+  if (menu.querySelector("a[href='" + href + "']")) return;
+  const link = routeLink(href, "Ambassadeur / partenaire", "", "★");
+  link.id = "valex-ambassador-link";
+  const messages = menu.querySelector("a[href='#/messages']");
+  if (messages) messages.after(link);
+  else menu.appendChild(link);
 }
-
 function backHeader(title) {
   const bar = document.getElementById("topbar");
   if (!bar) return;
@@ -393,12 +385,22 @@ function routeChanged() {
     window.setTimeout(enhanceAccount, 0);
   }
 }
-function observe() {
-  enhanceAccount();
-  enhanceDeliveryEditor();
-  rewriteSetupText();
-}
-const observer = new MutationObserver(observe);
+let observeQueued = false;
+const observer = new MutationObserver((mutations) => {
+  const relevant = mutations.some((mutation) => [...mutation.addedNodes].some((node) => {
+    if (node.nodeType !== 1) return false;
+    return node.matches(".me, .lcard, #dfCard, .setupitem") ||
+      Boolean(node.querySelector && node.querySelector(".me, #dfCard, .setupitem"));
+  }));
+  if (!relevant || observeQueued) return;
+  observeQueued = true;
+  queueMicrotask(() => {
+    observeQueued = false;
+    enhanceAccount();
+    enhanceDeliveryEditor();
+    rewriteSetupText();
+  });
+});
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", () => {
     observer.observe(document.body, { childList: true, subtree: true });
