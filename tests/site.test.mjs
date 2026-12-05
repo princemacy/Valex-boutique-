@@ -665,3 +665,16 @@ test("les boutiques suivies ne sont pas comptées deux fois", () => {
   assert.ok(!account.includes("Boutiques suivies"));
   assert.ok(html.includes("grid-template-columns:repeat(2,minmax(0,1fr))"));
 });
+
+test("les notifications de VAlex utilisent le Web Push natif sans application tierce", () => {
+  const html = site("index.html");
+  assert.doesNotMatch(html, /io\\.heckel\\.ntfy|NTFY_APP|ntfy_topic|ntfy_on|push_test/);
+  assert.match(html, /window\\.VAlexPush\\.enable\\(\\)/);
+  assert.match(html, /window\\.VAlexPush\\.state\\(\\)/);
+});
+
+test("un vendeur doit saisir un motif avant de refuser une commande", () => {
+  const html = site("index.html");
+  const checks = html.match(/Ajoutez un motif précis \\(4 caractères minimum\\)/g) || [];
+  assert.ok(checks.length >= 3, "les trois parcours de refus demandent un motif");
+});
