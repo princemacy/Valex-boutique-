@@ -1558,7 +1558,7 @@ body.hasbeta .shell .nav{top:34px}
 @keyframes spIn{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
 </style>
 <link rel="stylesheet" href="/valex-pro-public.css">
-</head>
+<link rel="stylesheet" href="/account-messaging.css"></head>
 <body>
 
 <div class="boot" id="boot"><div class="boot__in"><p class="t-small boot__msg">Chargement…</p></div></div>
@@ -2114,7 +2114,7 @@ async function route(){
   const R={
     '':V.home, 'explorer':()=>V.categories(), 'categories':()=>V.categories(), 'historique':()=>V.history(), 'suivis':()=>V.follows(), 'panier-partage':()=>V.sharedCart(a), 'rayon':()=>V.rayon(a), 'recherche':()=>V.search(decodeURIComponent(a||'')),
     'produit':()=>V.product(a), 'boutique':()=>V.shopPage(a), 'panier':V.cart,
-    'compte':()=>a==='infos'?V.accountInfos():V.account(), 'devenir-vendeur':V.becomeSeller, 'parrainage':()=>V.referral(), 'favoris':V.favorites, 'adresses':V.addresses,
+    'compte':()=>a==='infos'?V.accountInfos():V.account(), 'profil':()=>V.profile(a), 'devenir-vendeur':V.becomeSeller, 'parrainage':()=>V.referral(), 'favoris':V.favorites, 'adresses':V.addresses,
     'livreurs':()=>V.couriers(), 'reglages':()=>V.prefs(), 'occasion':()=>V.occasion(a,(location.hash.split('/')[3]||'')), 'enfants':()=>V.kids(a,(location.hash.split('/')[3]||'')), 'tableau-de-bord':V.dash, 'ma-boutique':V.myShop,
     'produits':()=>a?V.productForm(a==='nouveau'?null:a):V.myProducts(),
     'commandes':V.orders, 'livraison':V.delivery, 'paiement':V.payment,
@@ -2126,7 +2126,7 @@ async function route(){
     'conditions':()=>V.legal('index'), 'confidentialite':()=>V.legal('confidentialite'), 'aide':()=>V.legal('aide'), 'legal':()=>V.legal(a||'index'),
     'assistance':()=>V.support(a),
     'qg':V.qg, 'finances':V.finances, 'remboursements':V.refunds, 'mes-remboursements':V.myRefunds, 'moderation':V.moderation, 'assistance-equipe':V.supportStaff, 'publicites-equipe':V.adModeration, 'litiges':V.disputes, 'notifications':()=>{sessionStorage.setItem('valex_inb','notif');return V.inbox();}, 'preferences-notifications':V.notifications,
-    'messages':()=>V.inbox(a), 'statistiques':()=>V.stats(), 'pro':()=>go('#/compte'), 'assistant':()=>V.assistant(), 'verification':()=>V.verification(), 'payer':()=>V.payFor(a), 'relais':()=>V.relay()
+    'messages':()=>{sessionStorage.setItem('valex_inb','msg');return V.inbox(a);}, 'statistiques':()=>V.stats(), 'pro':()=>go('#/compte'), 'assistant':()=>V.assistant(), 'verification':()=>V.verification(), 'payer':()=>V.payFor(a), 'relais':()=>V.relay()
   };
   $('#shell').classList.toggle('feedmode',seg==='videos');
   try{ await (R[seg]||R['']).call(V); }catch(err){ fail(err,'Affichage'); }
@@ -5502,8 +5502,26 @@ V.account=async function(){
   await _a.call(this);
   if(!S.user)return;
   const p=S.profile||{}, av=$('.me__av');
-  if(av){ const a=document.createElement('a'); a.href='#/compte/infos'; a.className='me__av'; a.setAttribute('aria-label','Modifier mon profil');
+  if(av){ const a=document.createElement('a'); a.href='#/profil/me'; a.className='me__av'; a.setAttribute('aria-label','Voir mon profil');
     a.innerHTML=p.avatar_url?'<img src="'+attr(shopImg(p.avatar_url))+'" alt="">':av.innerHTML; av.replaceWith(a); }
+  const nameBox=$('.me__n');
+  if(nameBox){
+    let stats=nameBox.querySelector('.profile-counts');
+    if(!stats){ stats=document.createElement('span'); stats.className='profile-counts'; nameBox.appendChild(stats); }
+    let followers=0, following=0;
+    try{
+      if(S.shop){
+        const r=await sb.rpc('follower_count',{s:S.shop.id});
+        followers=r.error?'—':Number(r.data||0);
+        following=0;
+      }else{
+        const r=await sb.from('follows').select('shop_id',{count:'exact',head:true}).eq('user_id',S.user.id);
+        following=r.error?'—':Number(r.count||0);
+        followers=0;
+      }
+    }catch(_){ followers='—'; following='—'; }
+    stats.innerHTML='<b>'+String(followers)+'</b> abonnés <span>·</span> <b>'+String(following)+'</b> abonnements';
+  }
   const g=$('.me .iconbtn'); if(g){g.setAttribute('href','#/reglages'); g.setAttribute('aria-label','Réglages');}
   $$('.oicons a').forEach((a,i)=>a.setAttribute('href','#/mes-commandes?t='+['pending','confirmed','shipped','delivered','cancelled'][i]));
   $$('.lrow').forEach(r=>{ const h=r.getAttribute('href'); if(h==='#/adresses')r.remove(); if(h==='#/compte/infos'){const s=r.querySelector('span'); if(s)s.childNodes[0].textContent='Mon profil et mes adresses';} });
@@ -6011,7 +6029,7 @@ const bellHtml=()=>'<a class="iconbtn bell" href="#/messages" aria-label="Messag
 const _t=topbar;
 topbar=function(mode,opts){ _t(mode,opts); const t=$('#topbar'); if(!t)return;
   /* Logo de marque garanti dans chaque variante d'en-tête. */
-  if(!t.querySelector('img.brand__ic'))t.insertAdjacentHTML('afterbegin','<a class="tb-logo" href="#/" aria-label="Accueil VAlex"><img class="brand__ic topbar__brand-icon" src="'+IMG.icone+'" alt="VAlex"></a>');
+  if(!t.querySelector('.brand__ic'))t.insertAdjacentHTML('afterbegin','<a class="tb-logo" href="#/" aria-label="Accueil VAlex"><img class="brand__ic topbar__brand-icon" src="'+IMG.icone+'" alt="VAlex"></a>');
   if(mode==='vendor')t.insertAdjacentHTML('beforeend',bellHtml());
   /* 31/10 : les notifications sont dans la barre du bas ; le panier reste en haut */
   paintBell(); paintCartTop(); };
@@ -6067,23 +6085,54 @@ async function notifModule(){
   return window.VAlexNotifications||null;
 }
 
+V.newMessage=async function(){
+  topbar('back',{title:'Nouvelle conversation'});
+  this.set('<div class="newchat"><p class="t-small">Choisissez une boutique approuvée pour ouvrir une conversation privée.</p><div class="field"><label for="newShopSearch">Rechercher une boutique</label><input id="newShopSearch" type="search" autocomplete="off" placeholder="Nom, ville ou département…"></div><div id="newShopResults"><div class="spin"></div></div></div>');
+  const results=$('#newShopResults'), search=$('#newShopSearch');
+  const {data,error}=await sb.from('shops').select('id,name,slug,logo_url,city,department').eq('is_active',true).eq('status','approved').order('name').limit(100);
+  if(error){ results.innerHTML='<div class="empty"><p>Impossible de charger les boutiques. Réessayez.</p></div>'; return fail(error,'Nouvelle conversation'); }
+  const shops=(data||[]).filter(s=>!S.shop||s.id!==S.shop.id);
+  const render=()=>{
+    const q=String(search.value||'').trim().toLowerCase();
+    const list=shops.filter(s=>[s.name,s.city,s.department].join(' ').toLowerCase().includes(q));
+    results.innerHTML=list.length?'<div class="newshop-list">'+list.map(s=>'<button type="button" class="newshop" data-shop-id="'+attr(s.id)+'"><span class="av">'+(s.logo_url?'<img src="'+attr(shopImg(s.logo_url))+'" alt="">':esc((s.name||'?')[0]))+'</span><span><strong>'+esc(s.name)+'</strong><em>'+esc([s.city,s.department].filter(Boolean).join(' · ')||'Boutique VAlex')+'</em></span>'+ico('chev',2)+'</button>').join('')+'</div>':'<div class="empty"><p>Aucune boutique trouvée.</p></div>';
+    results.querySelectorAll('[data-shop-id]').forEach(b=>b.addEventListener('click',async()=>{
+      const shop=shops.find(x=>x.id===b.dataset.shopId); if(!shop)return;
+      b.disabled=true;
+      try{
+        const {data:cid,error:openError}=await sb.rpc('open_conversation',{p_shop:shop.id,p_product:null,p_order:null});
+        if(openError)throw openError;
+        sessionStorage.setItem('valex_inb','msg');
+        go('#/messages/'+cid);
+      }catch(e){ b.disabled=false; fail(e,'Nouvelle conversation'); }
+    }));
+  };
+  search.addEventListener('input',render);
+  render();
+};
+
 V.inbox=async function(id){
   if(!S.user){go('#/compte');return;}
-  if(id)return V.chat(String(id).split('?')[0]);
-  topbar('back',{title:'Notifications et messages'});
-  const tab=sessionStorage.getItem('valex_inb')||'notif';
-  this.set('<div class="seg" id="itab"><button data-k="msg" class="'+(tab==='msg'?'on':'')+'">'+ico('chat',2)+'Messages</button><button data-k="notif" class="'+(tab==='notif'?'on':'')+'">'+ico('bell',2)+'Notifications</button></div><div id="ires">'+skeleton(2,'messages')+'</div>');
+  if(id){
+    const target=String(id).split('?')[0];
+    if(target==='nouveau')return V.newMessage();
+    return V.chat(target);
+  }
+  topbar('back',{title:'Messages et notifications'});
+  const tab=sessionStorage.getItem('valex_inb')||'msg';
+  this.set('<div class="seg" id="itab"><button data-k="msg" class="'+(tab==='msg'?'on':'')+'">'+ico('chat',2)+'Messages</button><button data-k="notif" class="'+(tab==='notif'?'on':'')+'">'+ico('bell',2)+'Notifications</button></div><div id="ires"><div class="spin"></div></div>');
   $$('#itab button').forEach(b=>b.onclick=()=>{sessionStorage.setItem('valex_inb',b.dataset.k);V.inbox();});
   if(tab==='msg'){
-    const {data,error}=await sb.from('conversations').select('*').order('last_at',{ascending:false}); if(error)return fail(error,'Messages');
-    const l=data||[]; const ids=[...new Set(l.map(c=>c.shop_id))];
+    const {data,error}=await sb.from('conversations').select('*').order('last_at',{ascending:false});
+    if(error)return fail(error,'Messages');
+    const l=data||[], ids=[...new Set(l.map(c=>c.shop_id))];
     const {data:shops}=ids.length?await sb.from('shops').select('id,name,logo_url').in('id',ids):{data:[]};
     const sh=Object.fromEntries((shops||[]).map(s=>[s.id,s]));
-    $('#ires').innerHTML='<div class="privnote">'+ico('lock',2)+'<span>Vos conversations sont privées : seuls vous et la personne à qui vous écrivez pouvez les lire. VAlex ne les lit pas.</span></div>'+
-      (l.length?'<div class="clist">'+l.map(c=>{ const asSeller=S.shop&&c.shop_id===S.shop.id, s=sh[c.shop_id]||{}, un=asSeller?c.seller_unread:c.buyer_unread;
-        const nm=asSeller?(c.buyer_name||'Client'):(s.name||'Boutique'), lg=!asSeller&&s.logo_url?shopImg(s.logo_url):null;
-        return '<a class="crow'+(un?' un':'')+'" href="#/messages/'+attr(c.id)+'"><span class="av">'+(lg?'<img src="'+attr(lg)+'" alt="">':esc(nm[0]||'?'))+'</span><span class="crow__b"><strong>'+esc(nm)+(asSeller?' <em class="tagsel">ma boutique</em>':'')+'</strong><span>'+esc(c.last_text||'Nouvelle conversation')+'</span></span><span class="crow__t">'+fdt(c.last_at)+(un?'<b>'+un+'</b>':'')+'</span></a>';}).join('')+'</div>'
-       :'<div class="card"><div class="empty"><div class="empty__ic">'+ico('chat')+'</div><h3>Aucun message</h3><p>Sur un article ou une boutique, touchez « Écrire au vendeur ». La réponse arrive ici et la cloche vous prévient.</p></div></div>');
+    $('#ires').innerHTML='<a class="btn btn--pri btn--wide new-conversation" href="#/messages/nouveau">'+ico('plus',2)+'Nouvelle conversation</a><div class="privnote">'+ico('lock',2)+'<span>Vos conversations sont privées : seuls vous et la personne à qui vous écrivez pouvez les lire. VAlex ne les lit pas.</span></div>'+
+      (l.length?'<div class="clist">'+l.map(c=>{ const asSeller=S.shop&&c.shop_id===S.shop.id, s=sh[c.shop_id]||{}, unread=asSeller?c.seller_unread:c.buyer_unread;
+        const nm=asSeller?(c.buyer_name||'Client'):(s.name||'Boutique'), logo=!asSeller&&s.logo_url?shopImg(s.logo_url):null;
+        return '<a class="crow'+(unread?' un':'')+'" href="#/messages/'+attr(c.id)+'"><span class="av">'+(logo?'<img src="'+attr(logo)+'" alt="">':esc(nm[0]||'?'))+'</span><span class="crow__b"><strong>'+esc(nm)+(asSeller?' <em class="tagsel">ma boutique</em>':'')+'</strong><span>'+esc(c.last_text||'Nouvelle conversation')+'</span></span><span class="crow__t">'+fdt(c.last_at)+(unread?'<b>'+unread+'</b>':'')+'</span></a>';}).join('')+'</div>'+
+       :'<div class="card"><div class="empty"><div class="empty__ic">'+ico('chat')+'</div><h3>Aucun message</h3><p>Ouvrez une boutique ou commencez une nouvelle conversation pour retrouver tous vos échanges ici.</p></div></div>');
   } else {
     const N=await notifModule();
     if(N){
@@ -6093,7 +6142,7 @@ V.inbox=async function(id){
         const b=$('#notifRead');
         if(b)b.onclick=async()=>{ b.disabled=true; try{ await N.markAllRead(); }catch(_){ toast('Impossible de marquer comme lu.'); } await V.inbox(); refreshBell(); };
         return;
-      }catch(_){ /* p49 absente : on garde l'affichage local */ }
+      }catch(_){ /* module absent : affichage local */ }
     }
     const ev=[];
     const {data:mine}=await sb.from('orders').select('id,number,status,created_at,updated_at,accept_by').eq('buyer_id',S.user.id).order('updated_at',{ascending:false}).limit(20);
@@ -6107,43 +6156,159 @@ V.inbox=async function(id){
       '<div class="card"><div class="empty"><div class="empty__ic">'+ico('bell')+'</div><h3>Rien de nouveau</h3><p>Le suivi de vos commandes apparaît ici.</p></div></div>';
   }
 };
+
 V.chat=async function(cid){
-  topbar('back',{title:'Conversation'});
   const {data:c,error}=await sb.from('conversations').select('*').eq('id',cid).maybeSingle();
-  if(error||!c){ this.set('<div class="card"><div class="empty"><h3>Conversation introuvable</h3><p>Elle est privée : seuls ses deux participants peuvent l\'ouvrir.</p></div></div>'); return; }
-  const asSeller=S.shop&&c.shop_id===S.shop.id;
+  if(error||!c){ topbar('back',{title:'Conversation'}); this.set('<div class="card"><div class="empty"><h3>Conversation introuvable</h3><p>Elle est privée : seuls ses deux participants peuvent l’ouvrir.</p></div></div>'); return; }
+  const asSeller=Boolean(S.shop&&c.shop_id===S.shop.id);
   const {data:s}=await sb.from('shops').select('name,slug,logo_url').eq('id',c.shop_id).maybeSingle();
-  const nm=asSeller?(c.buyer_name||'Client'):((s||{}).name||'Boutique');
-  topbar('back',{title:nm});
-  let pc='';
-  if(c.product_id){ const l=await fetchCatalog({limit:80}); const p=l.find(x=>x.id===c.product_id); if(p)pc='<a class="chatprod" href="#/produit/'+attr(p.id)+'"><img src="'+attr(prodImg(p.cover_path)||'')+'" alt=""><span><strong>'+esc(p.title)+'</strong><b>'+gds(p.min_price_cents||p.base_price_cents)+'</b></span>'+ico('chev',2)+'</a>'; }
-  this.set('<div class="chat"><div class="privnote">'+ico('lock',2)+'<span>Privé : seuls vous et '+esc(nm)+' lisez cette conversation. Ne payez jamais en dehors d\'une commande VAlex.</span></div>'+pc+
-    '<div class="msgs" id="msgs"><div class="spin" style="margin:20px auto"></div></div>'+
-    '<div class="quick" id="quick">'+(asSeller?['Oui, disponible.','Je vous livre demain.','Quelle taille voulez-vous ?','Merci pour votre commande !']:['Est-ce disponible ?','Quelles tailles avez-vous ?','Vous livrez où ?','Prix pour 3 ?']).map(q=>'<button>'+esc(q)+'</button>').join('')+'</div>'+
-    '<div class="composer"><textarea id="mIn" rows="1" maxlength="2000" placeholder="Votre message…"></textarea><button id="mGo" aria-label="Envoyer">'+ico('send',2.2)+'</button></div></div>');
+  const name=asSeller?(c.buyer_name||'Client'):((s||{}).name||'Boutique');
+  topbar('back',{title:name});
+  let productCard='';
+  if(c.product_id){ const list=await fetchCatalog({limit:80}); const p=list.find(x=>x.id===c.product_id); if(p)productCard='<a class="chatprod" href="#/produit/'+attr(p.id)+'"><img src="'+attr(prodImg(p.cover_path)||'')+'" alt=""><span><strong>'+esc(p.title)+'</strong><b>'+gds(p.min_price_cents||p.base_price_cents)+'</b></span>'+ico('chev',2)+'</a>'; }
+  this.set('<div class="chat"><div class="privnote">'+ico('lock',2)+'<span>Privé : seuls vous et '+esc(name)+' lisez cette conversation. Ne payez jamais en dehors d’une commande VAlex.</span></div>'+productCard+
+    '<div class="msgs" id="msgs" aria-live="polite"><div class="spin" style="margin:20px auto"></div></div>'+
+    '<div class="quick" id="quick">'+(asSeller?['Oui, disponible.','Je vous livre demain.','Quelle taille voulez-vous ?','Merci pour votre commande !']:['Est-ce disponible ?','Quelles tailles avez-vous ?','Vous livrez où ?','Prix pour 3 ?']).map(q=>'<button type="button">'+esc(q)+'</button>').join('')+'</div>'+
+    '<div class="composer"><button type="button" id="mAttach" aria-label="Joindre une photo">'+ico('image',2)+'</button><input id="mFile" type="file" accept="image/jpeg,image/png,image/webp" hidden><textarea id="mIn" rows="1" maxlength="2000" placeholder="Votre message…"></textarea><button type="button" id="mGo" aria-label="Envoyer">'+ico('send',2.2)+'</button></div><div class="chat-file-note" id="mFileNote" aria-live="polite"></div></div>');
   document.body.classList.add('inchat');
   const d=sessionStorage.getItem('valex_draft_'+cid); if(d){$('#mIn').value=d; sessionStorage.removeItem('valex_draft_'+cid);}
-  let last=0; const box=$('#msgs');
-  const paint=(rows)=>{ if(!last)box.innerHTML='';
+  let last=0, loading=false;
+  const box=$('#msgs'), input=$('#mIn'), fileInput=$('#mFile'), sendButton=$('#mGo');
+  const paint=async rows=>{
+    if(!last)box.innerHTML='';
     if(!rows.length){ if(!last)box.innerHTML='<p class="t-small" style="text-align:center;padding:20px">Écrivez le premier message.</p>'; return; }
-    const ph=box.querySelector('p.t-small'); if(ph)ph.remove();
-    rows.forEach(m=>{ if(m.id<=last)return; last=m.id; box.insertAdjacentHTML('beforeend','<div class="msg'+(m.sender_id===S.user.id?' me':'')+'"><span>'+esc(m.body).replace(/\n/g,'<br>')+'</span><em>'+fdt(m.created_at)+'</em></div>'); });
-    box.scrollTop=box.scrollHeight; window.scrollTo(0,document.body.scrollHeight); };
-  const load=async ()=>{ const {data:m}=await sb.from('messages').select('*').eq('conversation_id',cid).gt('id',last).order('id'); paint(m||[]); sb.rpc('mark_read',{p_conv:cid}).then(()=>{}); };
+    const rendered=await Promise.all(rows.filter(m=>Number(m.id)>last).map(async m=>{
+      let image='';
+      if(m.attachment_path){
+        try{
+          const {data,error}=await sb.storage.from('message-attachments').createSignedUrl(m.attachment_path,28800);
+          if(!error&&data&&data.signedUrl)image='<img class="msg-attachment" src="'+attr(data.signedUrl)+'" alt="Photo jointe" loading="lazy">';
+        }catch(_){}
+      }
+      const body=esc(m.body||'').replace(/\n/g,'<br>');
+      const inner=body+(image|| (m.attachment_path?'<em class="msg-image-error">Photo indisponible</em>':''));
+      last=Math.max(last,Number(m.id)||0);
+      return '<div class="msg'+(m.sender_id===S.user.id?' me':'')+'"><span>'+inner+'</span><em>'+fdt(m.created_at)+'</em></div>';
+    }));
+    if(rendered.length)box.insertAdjacentHTML('beforeend',rendered.join(''));
+    const placeholder=box.querySelector('p.t-small'); if(placeholder&&last)placeholder.remove();
+    box.scrollTop=box.scrollHeight;
+  };
+  const load=async()=>{
+    if(loading||!box.isConnected)return;
+    loading=true;
+    try{
+      const {data,error}=await sb.from('messages').select('*').eq('conversation_id',cid).gt('id',last).order('id',{ascending:true}).limit(1000);
+      if(error)throw error;
+      await paint(data||[]);
+      sb.rpc('mark_read',{p_conv:cid}).then(()=>{});
+    }catch(e){ console.error('[VAlex] chargement des messages',e); }
+    finally{loading=false;}
+  };
+  const syncViewport=()=>{
+    const h=window.visualViewport?window.visualViewport.height:window.innerHeight;
+    document.documentElement.style.setProperty('--va-chat-height',Math.max(320,Math.floor(h))+'px');
+  };
+  syncViewport();
+  const viewport=window.visualViewport;
+  if(viewport)viewport.addEventListener('resize',syncViewport);
+  window.addEventListener('resize',syncViewport);
   await load();
-  let ch=null, poll=null;
-  if(sb.channel){ try{ ch=sb.channel('c'+cid).on('postgres_changes',{event:'INSERT',schema:'public',table:'messages',filter:'conversation_id=eq.'+cid},()=>load()).subscribe(); }catch(e){ch=null;} }
-  poll=setInterval(()=>{ if(!document.hidden)load(); },ch?20000:6000);
-  const stop=()=>{ clearInterval(poll); if(ch&&sb.removeChannel)sb.removeChannel(ch); document.body.classList.remove('inchat'); removeEventListener('hashchange',stop); };
-  addEventListener('hashchange',stop);
-  $$('#quick button').forEach(b=>b.onclick=()=>{ $('#mIn').value=b.textContent; $('#mIn').focus(); });
-  const inp=$('#mIn'); inp.addEventListener('input',()=>{inp.style.height='auto'; inp.style.height=Math.min(120,inp.scrollHeight)+'px';});
-  $('#mGo').onclick=async ()=>{ const t=inp.value.trim(); if(!t)return;
-    if(/(\d[\s.-]?){8,}|wa\.me|whats ?app|moncash\s*\d/i.test(t)&&!await ask({title:'Prudence',body:'<p>Vous partagez un numéro ou un autre moyen de contact. Les arnaqueurs demandent souvent de payer en dehors de VAlex : dans ce cas, aucune protection, pas de code de réception, aucune preuve de livraison.</p>',ok:'Envoyer quand même',cancel:'Modifier'}))return;
-    $('#mGo').disabled=true; const {error}=await sb.from('messages').insert({conversation_id:cid,sender_id:S.user.id,body:t,ref_product:c.product_id||null}); $('#mGo').disabled=false;
-    if(error)return fail(error,'Message'); inp.value=''; inp.style.height='auto'; load(); };
+  let channel=null, timer=null;
+  if(sb.channel){ try{channel=sb.channel('c'+cid).on('postgres_changes',{event:'INSERT',schema:'public',table:'messages',filter:'conversation_id=eq.'+cid},()=>load()).subscribe();}catch(_){channel=null;} }
+  timer=setInterval(()=>{if(!document.hidden)load();},channel?20000:6000);
+  const stop=()=>{
+    clearInterval(timer);
+    if(channel&&sb.removeChannel)sb.removeChannel(channel);
+    if(viewport)viewport.removeEventListener('resize',syncViewport);
+    window.removeEventListener('resize',syncViewport);
+    document.body.classList.remove('inchat');
+    document.documentElement.style.removeProperty('--va-chat-height');
+    window.removeEventListener('hashchange',stop);
+  };
+  window.addEventListener('hashchange',stop);
+  $$('#quick button').forEach(b=>b.onclick=()=>{input.value=b.textContent;input.focus();});
+  input.addEventListener('input',()=>{input.style.height='auto';input.style.height=Math.min(120,input.scrollHeight)+'px';});
+  input.addEventListener('focus',()=>setTimeout(()=>{box.scrollTop=box.scrollHeight;syncViewport();},120));
+  $('#mAttach').onclick=()=>fileInput.click();
+  fileInput.addEventListener('change',()=>{
+    const file=fileInput.files&&fileInput.files[0];
+    if(!file){$('#mFileNote').textContent='';return;}
+    if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5242880){
+      fileInput.value='';$('#mFileNote').textContent='Choisissez une image JPG, PNG ou WebP de 5 Mo maximum.';return;
+    }
+    $('#mFileNote').textContent='Photo prête : '+file.name;
+  });
+  function uuid(){
+    if(window.crypto&&window.crypto.randomUUID)return window.crypto.randomUUID();
+    if(!window.crypto||!window.crypto.getRandomValues)throw new Error('Votre navigateur ne permet pas de joindre une photo en sécurité.');
+    const b=new Uint8Array(16);window.crypto.getRandomValues(b);b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;
+    const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');
+    return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);
+  }
+  const send=async()=>{
+    const text=input.value.trim(),file=fileInput.files&&fileInput.files[0];
+    if(!text&&!file)return;
+    if(file&&(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5242880)){
+      $('#mFileNote').textContent='Format ou taille d’image non accepté.';return;
+    }
+    if(/(\d[\s.-]?){8,}|wa\.me|whats ?app|moncash\s*\d/i.test(text)&&!await ask({title:'Prudence',body:'<p>Vous partagez un numéro ou un autre moyen de contact. Les demandes de paiement hors VAlex peuvent vous faire perdre la protection de la commande.</p>',ok:'Envoyer quand même',cancel:'Modifier'}))return;
+    sendButton.disabled=true;$('#mAttach').disabled=true;
+    let path=null;
+    try{
+      if(file){
+        const ext=file.type==='image/jpeg'?'jpg':file.type==='image/png'?'png':'webp';
+        path=S.user.id+'/'+cid+'/'+uuid()+'.'+ext;
+        const {error:uploadError}=await sb.storage.from('message-attachments').upload(path,file,{cacheControl:'3600',contentType:file.type,upsert:false});
+        if(uploadError)throw uploadError;
+      }
+      const {error:insertError}=await sb.from('messages').insert({
+        conversation_id:cid,sender_id:S.user.id,body:text,ref_product:c.product_id||null,
+        attachment_path:path,attachment_mime:file?file.type:null,attachment_size_bytes:file?file.size:null
+      });
+      if(insertError)throw insertError;
+      input.value='';input.style.height='auto';fileInput.value='';$('#mFileNote').textContent='';
+      await load();
+    }catch(e){
+      if(path)await sb.storage.from('message-attachments').remove([path]).catch(()=>{});
+      fail(e,'Envoi du message');
+    }finally{sendButton.disabled=false;$('#mAttach').disabled=false;}
+  };
+  sendButton.onclick=send;
+  input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}});
 };
 
+V.profile=async function(id){
+  const own=!id||id==='me';
+  if(own&&!S.user){go('#/compte');return;}
+  topbar('back',{title:'Profil'});
+  let p=null;
+  if(own){
+    const source=S.profile||{};
+    const name=[source.first_name,source.last_name].filter(Boolean).join(' ').trim()||source.username||'Membre VAlex';
+    let followers=0,following=0;
+    try{
+      if(S.shop){const r=await sb.rpc('follower_count',{s:S.shop.id});if(r.error)throw r.error;followers=Number(r.data||0);}
+      else{const r=await sb.from('follows').select('shop_id',{count:'exact',head:true}).eq('user_id',S.user.id);if(r.error)throw r.error;following=Number(r.count||0);}
+    }catch(_){followers='—';if(!S.shop)following='—';}
+    const publicShop=Boolean(S.shop&&S.shop.is_active&&S.shop.status==='approved');
+    p={username:source.username||'',display_name:name,avatar_url:source.avatar_url||null,profile_type:S.shop?'shop':'buyer',
+      has_shop:Boolean(S.shop),shop_name:publicShop?S.shop.name:null,shop_slug:publicShop?S.shop.slug:null,
+      follower_count:followers,following_count:S.shop?0:following};
+  }else{
+    if(!/^[a-z0-9._]{3,24}$/i.test(String(id)))return this.set('<div class="card"><div class="empty"><h3>Profil introuvable</h3></div></div>');
+    const {data,error}=await sb.rpc('public_profile',{p_username:String(id)});
+    if(error)return fail(error,'Profil');
+    p=Array.isArray(data)?data[0]:data;
+  }
+  if(!p){this.set('<div class="card"><div class="empty"><h3>Profil introuvable</h3><p>Ce profil n’est pas disponible.</p></div></div>');return;}
+  const avatar=p.avatar_url?shopImg(p.avatar_url):null;
+  const image=avatar?'<img src="'+attr(avatar)+'" alt="Photo de profil">':esc((p.display_name||p.username||'V')[0].toUpperCase());
+  this.set('<section class="profile-page"><div class="profile-hero"><div class="profile-avatar">'+image+'</div><div class="profile-identity"><h1>'+esc(p.display_name||p.username||'Membre VAlex')+'</h1><p>@'+esc(p.username||'membre')+'</p><span class="profile-kind">'+(p.profile_type==='shop'?'Compte acheteur associé à une boutique':'Compte acheteur')+'</span></div></div>'+
+    '<div class="profile-count-grid"><div><strong>'+esc(p.follower_count??0)+'</strong><span>Abonnés</span></div><div><strong>'+esc(p.following_count??0)+'</strong><span>Abonnements</span></div></div>'+
+    (p.has_shop?'<div class="card profile-shop"><div class="card__b"><strong>Boutique associée</strong>'+(p.shop_slug?'<a class="btn" href="#/boutique/'+attr(p.shop_slug)+'">'+esc(p.shop_name||'Voir la boutique')+'</a>':'<p class="t-small">Cette personne possède une boutique VAlex, actuellement non publique.</p>')+'</div></div>':'')+
+    (own?'<a class="btn btn--pri btn--wide" href="#/compte/infos">Modifier mon profil et ma photo</a>':'')+'</section>');
+};
 /* ---------------------------------------------------------
    13. CONDITIONS ET RÈGLES (toutes les pages)
    --------------------------------------------------------- */
@@ -6800,38 +6965,6 @@ function paintLoc(){ $$('.locbtn span').forEach(s=>s.textContent=locLabel()); }
 /* filet de sécurité : quelle que soit la façon dont la session s'ouvre, on demande une fois */
 setInterval(()=>{ try{ if(!S.user||localStorage.getItem('valex_loc_asked')||(LOC&&LOC.src==='gps'))return; if(document.querySelector('#modal.on'))return; locPrompt(); }catch(e){} },3000);
 
-
-/* =========================================================
-   PHASE 1k (1/11 soir) — boutique complète obligatoire, livraison par département,
-   position de la boutique, vente par caisse
-   ========================================================= */
-const SETUP={
-  description:['Présentation de la boutique','Au moins 30 caractères : ce que vous vendez, depuis quand, où.','#/ma-boutique'],
-  ville:['Ville et département','Pour que les clients proches vous trouvent.','#/ma-boutique'],
-  retour:['Politique de retour','Choisissez-la, même « pas de retour » : le client doit savoir.','#/ma-boutique'],
-  livraison:['Au moins un département desservi','Laissez les autres champs vides si vous ne livrez pas; 0 signifie gratuit.','#/livraison'],
-  paiement:['Numéro MonCash ou NatCash','Pour recevoir votre argent.','#/paiement'],
-  identite:['Vérification d\'identité','Pièce d\'identité et selfie, examinés par l\'équipe VAlex.','#/verification'],
-  verification:['Vérification de publication','Le serveur n\'a pas pu vérifier les conditions. Réessayez.','#/ma-boutique']
-};
-async function shopMissing(){ if(!S.shop)return []; try{ const {data,error}=await sb.rpc('shop_missing',{s:S.shop.id}); if(error)throw error; if(!Array.isArray(data))throw new Error('Réponse de publication invalide'); return data; }catch(e){ console.error('[VAlex] vérification publication',e); toast('Impossible de vérifier la publication. Réessayez.'); return ['verification']; } }
-function setupHTML(miss){
-  if(!miss.length)return '';
-  return '<div class="setupcard enter"><div class="setupcard__h">'+ico('alert',2)+'<div><strong>Obligatoire avant de publier</strong><span>'+miss.length+' case'+(miss.length>1?'s':'')+' rouge'+(miss.length>1?'s':'')+' à remplir. Tant qu\'il en reste, vos produits restent en brouillon.</span></div></div>'+
-    miss.map(k=>{ const s=SETUP[k]||[k,'',"#/ma-boutique"]; return '<a class="setupitem" href="'+attr(s[2])+'"><i></i><span><b>'+esc(s[0])+'</b><em>'+esc(s[1])+'</em></span>'+ico('chev',2)+'</a>'; }).join('')+'</div>';
-}
-/* tableau de bord : les cases rouges en premier */
-(function(){ const _d=V.dash; V.dash=async function(){ const r=await _d.apply(this,arguments); if(!S.shop)return r;
-  const miss=await shopMissing(); const h=$('#view .phead'); if(h&&miss.length&&!$('#view .setupcard')){ h.insertAdjacentHTML('afterend',setupHTML(miss)); const t=h.querySelector('p'); if(t)t.textContent='Il reste '+miss.length+' case'+(miss.length>1?'s':'')+' rouge'+(miss.length>1?'s':'')+' obligatoire'+(miss.length>1?'s':'')+' avant de publier.'; } return r; }; })();
-/* publier : bloqué tant qu'une case rouge reste (le serveur le refuse aussi) */
-window.addEventListener('click',async e=>{
-  const b=e.target.closest&&e.target.closest('#pub'); if(!b||!S.shop||b.dataset.setupok==='1')return;
-  e.preventDefault(); e.stopImmediatePropagation();
-  const miss=await shopMissing();
-  if(miss.length){ const go2=await ask({title:'Votre boutique n\'est pas encore complète',body:'<p class="t-small" style="margin-bottom:10px">Pour protéger les clients, VAlex exige ces informations avant toute publication. Votre produit peut rester en brouillon en attendant.</p>'+setupHTML(miss),ok:'Compléter maintenant',cancel:'Plus tard'});
-    if(go2){ const k=miss[0]; go((SETUP[k]||[])[2]||'#/tableau-de-bord'); } return; }
-  b.dataset.setupok='1'; b.click(); setTimeout(()=>{ b.dataset.setupok=''; },1500);
-},true);
 
 /* Livraison : un prix par département (l'acheteur ne voit que le sien) */
 (function(){ const _dl=V.delivery; V.delivery=async function(){ await _dl.apply(this,arguments); if(!S.shop)return;
