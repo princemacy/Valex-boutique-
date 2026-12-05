@@ -34,6 +34,8 @@ const state = {
   poll: null,
   greeted: false,
   lastRendered: 0,
+  pendingStored: null,
+  storedRestored: false,
 };
 
 function $(sel) {
@@ -57,25 +59,45 @@ function icon(name) {
 function loadStored() {
   try {
     const raw = sessionStorage.getItem(STORE_KEY);
-    if (!raw) return;
-    const saved = JSON.parse(raw);
-    if (saved && Array.isArray(saved.messages)) {
-      state.messages = saved.messages
-        .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
-        .slice(-MAX_MESSAGES)
-        .map((m) => ({ role: m.role, content: m.content.slice(0, 4000) }));
-    }
-    if (saved && typeof saved.ticketId === "string") state.ticketId = saved.ticketId;
-    if (saved && saved.escalated === true) state.escalated = true;
-    if (saved && typeof saved.language === "string") state.language = saved.language === "ht" ? "ht" : "fr";
+    state.pendingStored = raw ? JSON.parse(raw) : null;
   } catch (_) {
-    /* stockage indisponible : la conversation reste en memoire */
+    state.pendingStored = null;
   }
+}
+
+function restoreStoredForUser(userId) {
+  if (state.storedRestored) return;
+  const saved = state.pendingStored;
+  state.pendingStored = null;
+  state.storedRestored = true;
+  if (!saved || (saved.ownerId || null) !== (userId || null)) {
+    try { sessionStorage.removeItem(STORE_KEY); } catch (_) {}
+    return;
+  }
+  if (Array.isArray(saved.messages)) {
+    state.messages = saved.messages
+      .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
+      .slice(-MAX_MESSAGES)
+      .map((m) => ({
+        role: m.role,
+        content: m.content.slice(0, 4000),
+        system: Boolean(m.system),
+        welcome: Boolean(m.welcome),
+        canned: Boolean(m.canned),
+        id: m.id || null,
+        attachment: m.attachment || null,
+        attachmentUrl: m.attachmentUrl || null,
+      }));
+  }
+  if (userId && typeof saved.ticketId === "string") state.ticketId = saved.ticketId;
+  if (saved.escalated === true) state.escalated = true;
+  if (saved.language === "ht") state.language = "ht";
 }
 
 function store() {
   try {
     sessionStorage.setItem(STORE_KEY, JSON.stringify({
+      ownerId: state.user && state.user.id ? state.user.id : null,
       messages: state.messages.slice(-MAX_MESSAGES),
       ticketId: state.ticketId,
       escalated: state.escalated,
@@ -171,6 +193,11 @@ function setBusy(value) {
   if (typing) typing.hidden = !state.busy;
 }
 
+function syncAgentViewport() {
+  const height = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+  document.documentElement.style.setProperty("--agent-vh", Math.max(320, Math.floor(height)) + "px");
+}
+
 function setPanel(open) {
   state.open = open;
   const shell = $("#agentShell");
@@ -180,23 +207,33 @@ function setPanel(open) {
   document.body.classList.toggle("agentopen", open);
   if (btn) btn.hidden = open;
   if (open) {
-    if (!state.greeted) {
-      state.greeted = true;
-      if (!state.messages.length) {
-        addMessage("assistant",
-          "Bonjour. Je suis l'assistant VAlex. Je réponds sur les commandes, la livraison, le paiement, le parrainage et la gratuité des boutiques. Je ne peux pas modifier un compte, un solde, un paiement ou un remboursement. Écrivez « Parler à un humain » ou « Pale ak yon moun » pour un agent.",
-          { canned: true });
+    syncAgentViewport();
+    if (window.visualViewport) window.visualViewport.addEventListener("resize", syncAgentViewport);
+    window.addEventListener("resize", syncAgentViewport);
+    currentUser().then(() => {
+      if (!state.open) return;
+      if (!state.greeted) {
+        state.greeted = true;
+        if (!state.messages.length) {
+          addMessage("assistant",
+            "Bonjour. Je suis l'assistant VAlex. Je réponds sur les commandes, la livraison, le paiement, le parrainage et la gratuité des boutiques. Je ne peux pas modifier un compte, un solde, un paiement ou un remboursement. Écrivez « Parler à un humain » ou « Pale ak yon moun » pour un agent.",
+            { canned: true, welcome: true });
+        }
       }
-    }
-    renderMessages();
-    renderTicket();
-    updateHumanButton();
+      renderMessages();
+      renderTicket();
+      updateHumanButton();
+    });
     setBusy(false);
     setTimeout(() => {
       const input = $("#agentInput");
       if (input && !input.disabled) input.focus({ preventScroll: true });
+      syncAgentViewport();
     }, 60);
   } else {
+    if (window.visualViewport) window.visualViewport.removeEventListener("resize", syncAgentViewport);
+    window.removeEventListener("resize", syncAgentViewport);
+    document.documentElement.style.removeProperty("--agent-vh");
     stopPoll();
   }
 }
@@ -233,6 +270,7 @@ function shellMarkup() {
         <button type="submit" class="agent__send" id="agentSend" aria-label="Envoyer">${ICON.send}</button>
       </form>
       <p class="agent__note" id="agentNote">L'assistant IA ne remplace pas un agent. Aucun paiement, remboursement ou changement de compte n'est effectué ici. Pièces jointes : jpg, png, webp, pdf ou txt, 5 Mo maximum.</p>
+      <div class="agent__login agent__history"><a href="#/assistance" data-agent-close>Historique et nouvelle conversation</a></div>
       <div class="agent__login" id="agentLogin" hidden><a href="#/compte" data-agent-close>Se connecter ou créer un compte</a></div>
     </section>`;
   return shell;
@@ -294,7 +332,7 @@ function subjectFor(text) {
 
 function transcriptForServer() {
   return state.messages
-    .filter((m) => !m.system)
+    .filter((m) => !m.system && !m.welcome)
     .slice(-60)
     .map((m) => ({ role: m.role, content: String(m.content || "").slice(0, 4000) }))
     .filter((m) => m.content);
@@ -309,13 +347,16 @@ function transcriptText() {
 }
 
 async function currentUser() {
-  if (state.user) return state.user;
-  if (!window.sb) return null;
-  try {
-    const { data } = await window.sb.auth.getUser();
-    state.user = data && data.user ? data.user : null;
-  } catch (_) {
-    state.user = null;
+  if (!state.user && window.sb) {
+    try {
+      const { data } = await window.sb.auth.getUser();
+      state.user = data && data.user ? data.user : null;
+    } catch (_) {
+      state.user = null;
+    }
+  }
+  if (!state.storedRestored && (state.user || window.sb)) {
+    restoreStoredForUser(state.user && state.user.id ? state.user.id : null);
   }
   return state.user;
 }
@@ -432,6 +473,13 @@ async function escalate(firstText) {
   }
 }
 
+async function persistAITranscript() {
+  if (!state.ticketId || state.escalated) return;
+  const MP = await module();
+  if (!MP || typeof MP.saveAITranscript !== "function") throw new Error("historique_indisponible");
+  await MP.saveAITranscript(state.ticketId, transcriptForServer(), state.language || "fr");
+}
+
 async function send(text) {
   const value = String(text || "").trim();
   if (!value || state.busy) return;
@@ -476,6 +524,14 @@ async function send(text) {
     return;
   }
 
+  if (!state.ticketId) {
+    try {
+      await ensureTicket(value);
+    } catch (_) {
+      addMessage("assistant", "L'historique de cette conversation n'est pas disponible pour le moment. Vous pouvez continuer à écrire, mais ce fil risque de ne pas être conservé.", { system: true, canned: true });
+    }
+  }
+
   try {
     const data = await callAI(value);
     const answer = String(data.answer || "").trim();
@@ -490,9 +546,16 @@ async function send(text) {
       (key ? FAQ[key] + "\n\n" : "") +
       "L'assistant IA est indisponible pour le moment. Cette réponse vient de la base d'aide VAlex, pas d'une IA. Pour une vérification, utilisez « Parler à un humain ».",
       { canned: true });
-  } finally {
-    setBusy(false);
   }
+
+  if (state.ticketId) {
+    try {
+      await persistAITranscript();
+    } catch (_) {
+      addMessage("assistant", "Votre réponse a été affichée, mais sa sauvegarde dans l'historique a échoué. Ouvrez Assistance pour vérifier vos demandes.", { system: true, canned: true });
+    }
+  }
+  setBusy(false);
 }
 
 async function attachFile(file) {
@@ -626,7 +689,11 @@ function mount() {
   renderTicket();
   updateHumanButton();
   wire();
-  if (state.ticketId) startPoll();
+  currentUser().then(() => {
+    renderMessages();
+    renderTicket();
+    if (state.ticketId && state.escalated) startPoll();
+  });
 }
 
 if (document.readyState === "loading") {
