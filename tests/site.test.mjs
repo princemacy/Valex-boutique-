@@ -388,8 +388,18 @@ test("VAlex Pro est une route publique et ne passe plus par le contrôle vendeur
   assert.match(html, /'abonnement':\(\)=>\{topbar\('public'\);\}/);
   assert.match(html, /'abonnement':\['VAlex Pro \| VAlex Boutique'/);
 
+  assert.doesNotMatch(html, /async plan\s*\(/);
+  assert.doesNotMatch(html, /V\.plan\s*\(/);
+
   const catalog = site("valex-pro-public.js");
   assert.match(html, /src="\/valex-pro-public\.js" defer/);
   assert.match(catalog, /location\.hash\.split\("\?"\)\[0\]!=="#\/abonnement"/);
   assert.match(catalog, /Sélectionner une offre ne déclenche aucun paiement/);
+});
+
+test("la politique CSP ne conserve plus l'empreinte de l'ancien script principal", () => {
+  const obsolete = "sha256-Nto3IZGi57E26o1UCStO/XPmYf3onFNzirQWKW/xYf4=";
+  for (const name of ["_headers", "_worker.js"]) {
+    assert.equal(site(name).includes(obsolete), false, name + " conserve une empreinte obsolète");
+  }
 });
