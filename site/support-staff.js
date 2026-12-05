@@ -17,7 +17,7 @@ import {
 } from "./support-staff-core.mjs";
 
 const COLUMNS =
-  "id,requester_id,subject,category,status,priority,assigned_to,order_id,shop_id,created_at,updated_at,resolved_at";
+  "id,requester_id,subject,category,status,priority,assigned_to,order_id,shop_id,created_at,updated_at,resolved_at,ai_transcript";
 
 function client() {
   if (typeof window === "undefined" || !window.sb) {
@@ -171,9 +171,38 @@ export async function loadThread(ticketId, meId = null) {
     .eq("ticket_id", id)
     .order("created_at", { ascending: true });
   if (messages.error) throw new Error("assistance_indisponible");
+  const storedRows = messages.data || [];
+  const remainingUserBodies = new Map();
+  for (const row of storedRows) {
+    if (row.sender_id === head.data.requester_id && !row.is_internal) {
+      const body = String(row.body || "").trim();
+      if (body) remainingUserBodies.set(body, (remainingUserBodies.get(body) || 0) + 1);
+    }
+  }
+  const transcriptRows = [];
+  const transcript = Array.isArray(head.data.ai_transcript) ? head.data.ai_transcript.slice(-60) : [];
+  transcript.forEach((item, index) => {
+    if (!item || (item.role !== "user" && item.role !== "assistant")) return;
+    const body = String(item.content || "").trim().slice(0, 4000);
+    if (!body) return;
+    if (item.role === "user" && (remainingUserBodies.get(body) || 0) > 0) {
+      remainingUserBodies.set(body, remainingUserBodies.get(body) - 1);
+      return;
+    }
+    transcriptRows.push({
+      id: "ai-" + index,
+      ticket_id: id,
+      sender_id: item.role === "user" ? head.data.requester_id : null,
+      body,
+      is_internal: false,
+      author_kind: item.role === "assistant" ? "ai" : "user",
+      ai_generated: item.role === "assistant",
+      created_at: head.data.created_at,
+    });
+  });
   return {
     ticket,
-    messages: normalizeMessages(messages.data, meId),
+    messages: normalizeMessages([...transcriptRows, ...storedRows], meId),
   };
 }
 
