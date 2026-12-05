@@ -2025,13 +2025,13 @@ function paintTabbar(){
      (S.shop), pas du rôle enregistré : un administrateur peut
      très bien posséder sa propre boutique. */
   const mid=S.shop?['#/produits/nouveau','Publier']:['#/devenir-vendeur','Vendre'];
-  const last=S.shop?['#/tableau-de-bord','Ma boutique']:['#/compte','Compte'];
+  const last=['#/profil/me','Profil'];
   const items=[
     ['#/','home','Accueil',seg===''],
     ['#/videos','video','Vidéos',seg==='videos'],
     [mid[0],'plus',mid[1],seg==='devenir-vendeur'||location.hash==='#/produits/nouveau'],
     ['#/panier','cart','Panier',seg==='panier'],
-    [last[0],'user',last[1],inVendor||['compte','mes-commandes','commande','favoris','adresses'].includes(seg)]
+    [last[0],'user',last[1],['profil','compte','mes-commandes','commande','favoris','adresses'].includes(seg)]
   ];
   $('#tabbar').className='tabbar';
   $('#tabbar').innerHTML=items.map(([h,i,l,on],k)=>{
@@ -2081,6 +2081,7 @@ function paintNav(){
     '<div class="nav__group">Gérer</div>'+
     links.map(([h,i,l,t])=>'<a class="item'+(location.hash===h?' on':'')+'" href="'+attr(h)+'">'+ico(i)+l+t+'</a>').join('')+
     '<div class="nav__foot">'+
+      '<a class="item" href="#/profil/me">'+ico('user')+'Mon profil</a>'+
       '<a class="item" href="#/boutique/'+attr(s.slug)+'">'+ico('shop')+'Ma page publique</a>'+
       '<a class="item" href="#/">'+ico('home')+'Voir la marketplace</a>'+
       '<a class="item" href="#/parametres">'+ico('gear')+'Paramètres</a>'+
@@ -2660,7 +2661,7 @@ const V={
         busy('#liGo',false);
         if(error)return fail(error,'Connexion');
         await loadSession();
-        go(S.shop?'#/tableau-de-bord':'#/compte');
+        go('#/profil/me');
         toast('Bonjour '+((S.profile&&S.profile.first_name)||'')+'.');
       };
       $('#forgot').onclick=async ()=>{
@@ -6301,7 +6302,9 @@ V.profile=async function(id){
   this.set('<section class="profile-page"><div class="profile-hero"><div class="profile-avatar">'+image+'</div><div class="profile-identity"><h1>'+esc(p.display_name||p.username||'Membre VAlex')+'</h1><p>@'+esc(p.username||'membre')+'</p><span class="profile-kind">'+(p.profile_type==='shop'?'Compte acheteur associé à une boutique':'Compte acheteur')+'</span></div></div>'+
     '<div class="profile-count-grid"><div><strong>'+esc(p.follower_count??0)+'</strong><span>Abonnés</span></div><div><strong>'+esc(p.following_count??0)+'</strong><span>Abonnements</span></div></div>'+
     (p.has_shop?'<div class="card profile-shop"><div class="card__b"><strong>Boutique associée</strong>'+(p.shop_slug?'<a class="btn" href="#/boutique/'+attr(p.shop_slug)+'">'+esc(p.shop_name||'Voir la boutique')+'</a>':'<p class="t-small">Cette personne possède une boutique VAlex, actuellement non publique.</p>')+'</div></div>':'')+
-    (own?'<a class="btn btn--pri btn--wide" href="#/compte/infos">Modifier mon profil et ma photo</a>':'')+'</section>');
+    (own?'<div class="profile-actions"><a class="btn btn--pri btn--wide" href="#/compte/infos">Modifier mon profil et ma photo</a>'+
+      (S.shop?'<a class="btn btn--wide" href="#/tableau-de-bord">Ouvrir mon espace vendeur</a>':'')+
+      '<a class="btn btn--wide" href="#/compte">Paramètres et activités du compte</a></div>':'')+'</section>');
 };
 /* ---------------------------------------------------------
    13. CONDITIONS ET RÈGLES (toutes les pages)

@@ -582,3 +582,21 @@ test("la validation des photos de conversation accepte les extensions JPEG, PNG 
   assert.ok(migration.includes("REVOKE ALL ON FUNCTION public.in_conversation(uuid) FROM PUBLIC, anon"));
   assert.ok(migration.includes("VOLATILE"));
 });
+
+
+test("le bouton de navigation ouvre directement le profil social", () => {
+  const html = site("index.html");
+  const start = html.indexOf("function paintTabbar()");
+  const end = html.indexOf("function topbar(", start);
+  const tabbar = html.slice(start, end);
+  assert.ok(tabbar.includes("const last=['#/profil/me','Profil']"));
+  assert.ok(tabbar.includes("['profil','compte','mes-commandes'"));
+  assert.ok(html.includes("go('#/profil/me');"));
+});
+
+test("le vendeur peut ouvrir son profil depuis le menu et revenir à son espace", () => {
+  const html = site("index.html");
+  assert.ok(html.includes("href=\"#/profil/me\">'+ico('user')+'Mon profil"));
+  assert.ok(html.includes("href=\"#/tableau-de-bord\">Ouvrir mon espace vendeur"));
+  assert.ok(html.includes("href=\"#/compte\">Paramètres et activités du compte"));
+});
