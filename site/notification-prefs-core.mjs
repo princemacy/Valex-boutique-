@@ -49,9 +49,6 @@ export const DYNAMIC_FAMILIES = Object.freeze([
   { prefix: "push_order_buyer_", label: "Commandes de l'acheteur", note: "acceptation, progression et réception" },
   { prefix: "push_seller_", label: "Rappels du vendeur", note: "décision et mise à jour du suivi" },
   { prefix: "push_buyer_", label: "Rappels de l'acheteur", note: "confirmation de réception" },
-  { prefix: "order_", label: "Commandes", note: "anciens événements de commande" },
-  { prefix: "withdrawal_", label: "Retraits", note: "un type par statut de retrait" },
-  { prefix: "ad_", label: "Publicités", note: "un type par statut de campagne" },
 ]);
 
 const DEFAULTS = Object.freeze({ inApp: true, push: true });
@@ -89,6 +86,10 @@ export function effective(map, kind) {
   const prefs = map instanceof Map ? map : normalizePreferencesMap(map);
   if (!isValidKind(kind)) return { ...DEFAULTS, source: "default" };
   if (prefs.has(kind)) return { ...prefs.get(kind), source: "exact" };
+  const family = dynamicFamily(kind);
+  if (family && prefs.has(family.prefix)) {
+    return { ...prefs.get(family.prefix), source: "family" };
+  }
   if (prefs.has(GLOBAL_KIND)) return { ...prefs.get(GLOBAL_KIND), source: "global" };
   return { ...DEFAULTS, source: "default" };
 }
@@ -119,6 +120,19 @@ export function rowsFor(map) {
       push: value.push,
       source: value.source,
       overridden: value.source === "exact",
+    });
+  }
+  for (const entry of DYNAMIC_FAMILIES) {
+    const value = effective(prefs, entry.prefix);
+    rows.push({
+      kind: entry.prefix,
+      label: entry.label,
+      group: "Commandes",
+      note: entry.note,
+      inApp: value.inApp,
+      push: value.push,
+      source: value.source,
+      overridden: prefs.has(entry.prefix),
     });
   }
   return rows;
