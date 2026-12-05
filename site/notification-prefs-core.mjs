@@ -46,7 +46,11 @@ export const KNOWN_KINDS = Object.freeze([
 
 // Familles a nom variable : elles suivent le reglage global.
 export const DYNAMIC_FAMILIES = Object.freeze([
-  { prefix: "order_", label: "Commandes", note: "un type par statut de commande" },
+  { prefix: "push_order_seller_", label: "Commandes du vendeur", note: "nouvelle commande, acceptation et suivi" },
+  { prefix: "push_order_buyer_", label: "Commandes de l'acheteur", note: "acceptation, progression et réception" },
+  { prefix: "push_seller_", label: "Rappels du vendeur", note: "décision et mise à jour du suivi" },
+  { prefix: "push_buyer_", label: "Rappels de l'acheteur", note: "confirmation de réception" },
+  { prefix: "order_", label: "Commandes", note: "anciens événements de commande" },
   { prefix: "withdrawal_", label: "Retraits", note: "un type par statut de retrait" },
   { prefix: "ad_", label: "Publicités", note: "un type par statut de campagne" },
 ]);
