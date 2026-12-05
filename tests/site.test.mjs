@@ -600,3 +600,25 @@ test("le vendeur peut ouvrir son profil depuis le menu et revenir à son espace"
   assert.ok(html.includes("href=\"#/tableau-de-bord\">Ouvrir mon espace vendeur"));
   assert.ok(html.includes("href=\"#/compte\">Paramètres et activités du compte"));
 });
+
+
+test("le bouton flottant d'assistance donne accès aux conversations avec les vendeurs", () => {
+  const agent = site("agent.js");
+  assert.ok(agent.includes('id="agentSellerMessages"'));
+  assert.ok(agent.includes('location.hash = "#/messages"'));
+  assert.ok(agent.includes('id="agentHuman"'));
+  assert.ok(agent.includes('function attachFile'));
+  const html = site("index.html");
+  assert.ok(html.includes('href="#/messages">Mes conversations avec les vendeurs'));
+});
+
+test("le raccourci vers la messagerie ferme l'assistance sans effacer le ticket", () => {
+  const agent = site("agent.js");
+  const start = agent.indexOf('const sellerMessages = $("#agentSellerMessages")');
+  const end = agent.indexOf('const human = $("#agentHuman")',start);
+  assert.ok(start >= 0 && end > start);
+  const handler = agent.slice(start,end);
+  assert.ok(handler.includes("closePanel()"));
+  assert.ok(handler.includes('location.hash = "#/messages"'));
+  assert.ok(!handler.includes("state.ticketId = null"));
+});
