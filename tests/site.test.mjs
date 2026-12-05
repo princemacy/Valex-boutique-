@@ -724,7 +724,7 @@ test("la section IA accepte une photo, montre des articles et propose le bilan v
   const homepage = site("index.html");
   assert.ok(homepage.includes('<script src="/va-enhancements.js" defer></script>'));
   assert.ok(homepage.includes("'va-ia':()=>{}"));
-  assert.ok(publicAi.includes('data-vaIntegratedAccount="ai"'));
+  assert.ok(publicAi.includes('dataset.vaIntegratedAccount="ai"'));
   assert.ok(publicAi.includes('href="#/va-ia"'));
 
   const ai = repoFile("supabase/functions/valex-ai/index.ts");
