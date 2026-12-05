@@ -2120,7 +2120,7 @@ async function route(){
     'conditions':()=>V.legal('index'), 'confidentialite':()=>V.legal('confidentialite'), 'aide':()=>V.legal('aide'), 'legal':()=>V.legal(a||'index'),
     'assistance':()=>V.support(a),
     'qg':V.qg, 'finances':V.finances, 'remboursements':V.refunds, 'mes-remboursements':V.myRefunds, 'moderation':V.moderation, 'assistance-equipe':V.supportStaff, 'publicites-equipe':V.adModeration, 'litiges':V.disputes, 'notifications':()=>{sessionStorage.setItem('valex_inb','notif');return V.inbox();}, 'preferences-notifications':V.notifications,
-    'messages':()=>{sessionStorage.setItem('valex_inb','msg');return V.inbox(a);}, 'statistiques':()=>V.stats(), 'pro':()=>go('#/compte'), 'assistant':()=>V.assistant(), 'verification':()=>V.verification(), 'payer':()=>V.payFor(a), 'relais':()=>V.relay()
+    'messages':()=>{sessionStorage.setItem('valex_inb','msg');return V.inbox(a);}, 'statistiques':()=>V.stats(), 'pro':()=>go('#/compte'), 'assistant':()=>V.assistant(), 'verification':()=>V.verification(), 'payer':()=>V.payFor(a), 'relais':()=>V.relay(), 'va-parametres':()=>{}, 'va-pro-acheteur':()=>{}, 'va-pro-vendeur':()=>{}, 'va-creer-boutique':()=>{}, 'va-commandes':()=>{}, 'va-ia':()=>{}, 'va-studio-photo':()=>{}, 'va-pro-admin':()=>{}
   };
   $('#shell').classList.toggle('feedmode',seg==='videos');
   try{ await (R[seg]||R['']).call(V); }catch(err){ fail(err,'Affichage'); }
@@ -9961,5 +9961,6 @@ start().catch(error=>{
 <script type="module" src="/agent.js"></script>
 <script type="module" src="/pwa.js"></script>
 <script type="module" src="/push.js"></script>
+<script src="/va-enhancements.js" defer></script>
 </body>
 </html>
