@@ -1946,7 +1946,7 @@ async function fetchCatalog(opts){
 /* ==========================================================
    7. NAVIGATION
    ========================================================== */
-const VENDOR=['tableau-de-bord','ma-boutique','produits','commandes','livraison','paiement','publicite','abonnement','parametres','statistiques','verification'];
+const VENDOR=['tableau-de-bord','ma-boutique','produits','commandes','livraison','paiement','publicite','parametres','statistiques','verification'];
 const go=h=>{location.hash=h;};
 const META_HOME=['VAlex Boutique | Boutique en ligne en Haïti','Achetez et vendez en ligne en Haïti. Boutiques vérifiées, paiement à la livraison, support en français et en créole.'];
 const PAGE_META={
@@ -1967,7 +1967,7 @@ const PAGE_META={
   'confidentialite':['Confidentialité | VAlex Boutique','Quelles données VAlex collecte et pourquoi.'],
   'devenir-vendeur':['Devenir vendeur | VAlex Boutique','Ouvrez votre boutique sur VAlex en Haïti.'],
   'parrainage':['Parrainage | VAlex Boutique','Votre code, vos filleuls et vos commissions de 2 %.'],
-  'abonnement':['Abonnement | VAlex Boutique','La gratuité de lancement des boutiques et sa date de fin.'],
+  'abonnement':['VAlex Pro | VAlex Boutique','Comparez les offres VAlex Pro pour votre boutique ou vos achats.'], 
   'assistant':['Assistant | VAlex Boutique','Conseils pour choisir et vendre.'],
   'verification':['Vérification | VAlex Boutique','Vérification d’identité pour les comptes VAlex.'],
   'livraison':['Livraison | VAlex Boutique','Vos modes et frais de livraison.'],
@@ -2093,7 +2093,7 @@ async function route(){
     'produits':()=>a?V.productForm(a==='nouveau'?null:a):V.myProducts(),
     'commandes':V.orders, 'livraison':V.delivery, 'paiement':V.payment,
     'publicite':V.ads,
-    'abonnement':()=>V.plan(), 'parametres':V.settings,
+    'abonnement':()=>{topbar('public');}, 'parametres':V.settings,
     'videos':()=>V.feed(a), 'boutiques':()=>V.shopsList(), 'commander':()=>V.checkout(), 'merci':()=>V.thanks(),
     'paiement-retour':()=>V.paymentReturn(a,false), 'paiement-annule':()=>V.paymentReturn(a,true),
     'mes-commandes':()=>V.myOrders(), 'commande':()=>V.orderDetail(a),
