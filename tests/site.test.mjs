@@ -536,7 +536,8 @@ test("la messagerie propose une nouvelle conversation et des photos", () => {
   assert.ok(html.includes("open_conversation"));
   assert.ok(html.includes("message-attachments"));
   assert.ok(html.includes("attachment_path"));
-  assert.ok(html.includes("createSignedUrl"));
+  assert.ok(html.includes("createSignedUrl(m.attachment_path,600)"));
+  assert.ok(!html.includes("VAlex ne les lit pas"));
   const css = site("account-messaging.css");
   assert.ok(css.includes("--va-chat-height"));
   assert.ok(css.includes("body.inchat #tabbar"));
