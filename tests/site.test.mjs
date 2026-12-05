@@ -549,13 +549,13 @@ test("le logo n'est inséré que si le SVG de marque est absent", () => {
   assert.ok(!html.includes("if(!t.querySelector('img.brand__ic'))"));
 });
 
-test("le compte ne montre qu'un seul accès ambassadeur et le raccourci dupliqué est retiré", () => {
+test("le compte affiche un unique bouton simple Ambassadeur sans titre de section", () => {
   const programs = site("account-programs.js");
-  const start = programs.indexOf("const programEntries = [");
-  const end = programs.indexOf("];", start);
-  assert.ok(start >= 0 && end > start);
-  assert.ok(programs.slice(start, end).includes("Ambassadeur / partenaire"));
-  assert.ok(!programs.slice(start, end).includes("Influenceur"));
+  assert.ok(programs.includes("btn btn--sm valex-ambassador-button"));
+  assert.ok(programs.includes("Ambassadeur / partenaire"));
+  assert.ok(programs.includes("programs.replaceChildren()"));
+  assert.ok(!programs.includes("Programmes VAlex"));
+  assert.ok(!programs.includes("valex-programs__heading"));
   const worker = site("_worker.js");
   assert.ok(!worker.includes('Programme VAlex</strong><span style="display:flex;gap:8px;flex-wrap:wrap"><a href="#/programme-influenceur"'));
 });
@@ -580,4 +580,58 @@ test("la validation des photos de conversation accepte les extensions JPEG, PNG 
   assert.ok(!migration.includes("\\\\.(jpg|jpeg|png|webp)$"));
   assert.ok(migration.includes("REVOKE ALL ON FUNCTION public.in_conversation(uuid) FROM PUBLIC, anon"));
   assert.ok(migration.includes("VOLATILE"));
+});
+
+
+test("les conversations IA authentifiées sont conservées dans les tickets d'assistance", () => {
+  const agent = site("agent.js");
+  const support = site("support.js");
+  const staff = site("support-staff.js");
+  assert.ok(agent.includes("await ensureTicket(value)"));
+  assert.ok(agent.includes("await persistAITranscript()"));
+  assert.ok(agent.includes("Historique et nouvelle conversation"));
+  assert.ok(support.includes("support_ai_save"));
+  assert.ok(support.includes("head.data.ai_transcript"));
+  assert.ok(staff.includes("ai_transcript"));
+  assert.ok(staff.includes("transcriptRows"));
+});
+
+test("la page de suivi permet de joindre une photo ou un fichier à une demande", () => {
+  const html = site("index.html");
+  const support = site("support.js");
+  assert.ok(html.includes('id="spFile"'));
+  assert.ok(html.includes("MP.uploadAttachment(t.id,file)"));
+  assert.ok(html.includes("MP.removeAttachment(t.id,attachment)"));
+  assert.ok(support.includes("export async function removeAttachment"));
+  assert.ok(support.includes("saveAITranscript"));
+});
+
+test("les photos de profil sont téléversées dans un bucket séparé", () => {
+  const html = site("index.html");
+  const css = site("account-messaging.css");
+  const migration = repoFile("supabase/migrations/20261205203000_support_history_profile_avatars.sql");
+  assert.ok(html.includes('id="pfAvatar"'));
+  assert.ok(html.includes("profile-avatars"));
+  assert.ok(html.includes("update({avatar_url:publicUrl})"));
+  assert.ok(css.includes(".profile-photo-edit"));
+  assert.ok(migration.includes("VALUES ('profile-avatars', 'profile-avatars', true"));
+  assert.ok(migration.includes("CREATE POLICY profile_avatars_insert_own"));
+  assert.ok(migration.includes("CREATE POLICY profile_avatars_public_read"));
+});
+
+test("la vue assistance prend tout l'écran mobile et suit le clavier", () => {
+  const agent = site("agent.js");
+  const css = site("account-messaging.css");
+  assert.ok(agent.includes("window.visualViewport"));
+  assert.ok(agent.includes("setProperty(\\"--agent-vh\\""));
+  assert.ok(css.includes("body.agentopen .agent__panel"));
+  assert.ok(css.includes("var(--agent-vh,100dvh)"));
+});
+
+test("les pièces jointes de l'assistance acceptent les extensions sans double échappement", () => {
+  const migration = repoFile("supabase/migrations/20261205203000_support_history_profile_avatars.sql");
+  assert.ok(migration.includes("[.](jpg|jpeg|png|webp|pdf|txt)$"));
+  assert.ok(migration.includes("public.support_ai_save"));
+  assert.ok(migration.includes("REVOKE ALL ON FUNCTION public.support_ai_save(uuid, jsonb, text) FROM PUBLIC, anon"));
+  assert.ok(!migration.includes("\\\\.(jpg|jpeg|png|webp|pdf|txt)$"));
 });
