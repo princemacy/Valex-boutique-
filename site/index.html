@@ -4266,8 +4266,8 @@ Object.assign(V,{
         if(!await ask({title:'Code de réception',body:'<p>Demandez au client son code à 6 chiffres, une fois l\'article remis.</p><div class="field" style="margin:10px 0 0"><input type="text" id="dC" inputmode="numeric" maxlength="6" placeholder="000000" style="font-size:22px;letter-spacing:6px;text-align:center"></div>',ok:'Valider'}))return;
         code=($('#dC')||{}).value; }
       if(a==='cancel'){
-        if(!await ask({title:'Refuser cette commande ?',body:'<p>Le stock est remis en vente et le client est prévenu dans son suivi.</p><div class="field" style="margin:10px 0 0"><label for="cR">Raison</label><input type="text" id="cR" placeholder="Article plus disponible…"></div>',ok:'Refuser',danger:true}))return;
-        note=($('#cR')||{}).value; }
+        if(!await ask({title:'Refuser cette commande ?',body:'<p>Le stock est remis en vente et le client est prévenu dans son suivi.</p><div class="field" style="margin:10px 0 0"><label for="cR">Raison</label><input type="text" id="cR" maxlength="500" placeholder="Article plus disponible…"></div>',ok:'Refuser',danger:true}))return;
+        note=($('#cR')||{}).value; if(!note||note.trim().length<4)return toast('Ajoutez un motif précis (4 caractères minimum).'); note=note.trim(); }
       if(a==='paid'&&!await ask({title:'Paiement bien reçu ?',body:'<p>Vérifiez sur votre téléphone que le transfert est arrivé avant de confirmer.</p>',ok:'Oui, reçu'}))return;
       const {error}=await sb.rpc('order_action',{p_order:b.dataset.o,p_action:a,p_code:code,p_note:note});
       if(error)return fail(error,'Commande');
@@ -5727,8 +5727,8 @@ V.orders=async function(){
       if(!await ask({title:'Code de réception',body:'<p>Demandez au client son code à 6 chiffres, une fois l\'article remis.</p><div class="field" style="margin:10px 0 0"><input type="text" id="dC" inputmode="numeric" maxlength="6" placeholder="000000" style="font-size:22px;letter-spacing:6px;text-align:center"></div>',ok:'Valider'}))return;
       code=($('#dC')||{}).value; }
     if(a==='cancel'){
-      if(!await ask({title:'Refuser cette commande ?',body:'<p>Le stock est remis en vente et le client voit la raison dans son suivi.</p><div class="field" style="margin:10px 0 0"><label for="cR">Raison</label><input type="text" id="cR" placeholder="Article plus disponible…"></div>',ok:'Refuser',danger:true}))return;
-      note=($('#cR')||{}).value; }
+      if(!await ask({title:'Refuser cette commande ?',body:'<p>Le stock est remis en vente et le client voit la raison dans son suivi.</p><div class="field" style="margin:10px 0 0"><label for="cR">Raison</label><input type="text" id="cR" maxlength="500" placeholder="Article plus disponible…"></div>',ok:'Refuser',danger:true}))return;
+      note=($('#cR')||{}).value; if(!note||note.trim().length<4)return toast('Ajoutez un motif précis (4 caractères minimum).'); note=note.trim(); }
     if(a==='paid'&&!await ask({title:'Paiement bien reçu ?',body:'<p>Vérifiez sur votre téléphone que le transfert est arrivé avant de confirmer.</p>',ok:'Oui, reçu'}))return;
     const {error}=await sb.rpc('order_action',{p_order:b.dataset.o,p_action:a,p_code:code,p_note:note});
     if(error)return fail(error,'Commande');
@@ -6517,31 +6517,64 @@ new MutationObserver(()=>{ clearTimeout(window.__g1); window.__g1=setTimeout(()=
    d'identité des vendeurs, recherche tolérante aux fautes
    ========================================================== */
 Object.assign(I,{ idcard:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2.2"/><path d="M6 16c.6-1.6 1.8-2.4 3-2.4s2.4.8 3 2.4M14 10h4M14 13h3"/>' });
-const NTFY_APP='https://play.google.com/store/apps/details?id=io.heckel.ntfy';
+// Les notifications utilisent désormais le Web Push natif de VAlex.
 
 /* ---------- 1. Alertes sur le téléphone, même site fermé ---------- */
 async function alertsCard(compact){
-  if(!S.user)return '';
-  const {data:p}=await sb.from('profiles').select('ntfy_topic,ntfy_on').eq('id',S.user.id).maybeSingle();
-  if(!p)return '';
-  if(compact&&p.ntfy_on)return '';
-  return '<div class="card enter alertc" id="alertc"><div class="card__h">'+ico('bell',2)+'<h3>'+(compact?'Ne ratez plus une commande':'Alertes sur mon téléphone')+'</h3>'+(p.ntfy_on?'<span class="badge badge--live" style="margin-left:auto">Activées</span>':'')+'</div><div class="card__b">'+
-    '<p class="t-small" style="margin-bottom:10px">Recevez une alerte pour chaque commande, message ou changement de commande, même quand VAlex est fermé. Gratuit, avec l\'application ntfy.</p>'+
-    '<ol class="howsteps"><li>Installez <b>ntfy</b> : <a href="'+NTFY_APP+'" target="_blank" rel="noopener">Play Store</a>.</li>'+
-    '<li>Dans ntfy, touchez « + » et collez ce nom de canal :<div class="topicbox"><code id="ntT">'+esc(p.ntfy_topic||'')+'</code><button class="btn btn--sm" id="ntC" type="button">Copier</button></div><span class="t-small">Ce nom est secret : ne le partagez pas.</span></li>'+
-    '<li>Activez ci-dessous, puis touchez « Tester ».</li></ol>'+
-    '<div class="btn-row" style="margin-top:8px"><button class="btn '+(p.ntfy_on?'':'btn--pri')+'" id="ntOn">'+(p.ntfy_on?'Couper les alertes':'Activer les alertes')+'</button>'+(p.ntfy_on?'<button class="btn btn--pri" id="ntTest">Tester</button>':'')+'</div></div></div>';
+  if(!S.user||!window.VAlexPush)return '';
+  let state;
+  try{ state=await window.VAlexPush.state(); }catch(_){ return ''; }
+  if(compact&&state.subscribed)return '';
+  const supported=!!state.supported;
+  const ready=supported&&state.configured;
+  const status=!supported?'Non disponible sur ce navigateur'
+    :!state.configured?'Configuration du serveur indisponible'
+    :state.subscribed?'Activées sur cet appareil'
+    :state.permission==='denied'?'Bloquées dans les réglages du navigateur'
+    :'Pas encore activées';
+  const detail=!supported
+    ?'Utilisez un navigateur compatible. Sur iPhone ou iPad, ajoutez VAlex à l’écran d’accueil avant d’activer les notifications.'
+    :!state.configured
+      ?'La configuration des notifications est momentanément indisponible. Réessayez plus tard.'
+      :state.subscribed
+        ?'Cet appareil reçoit directement les alertes VAlex, même lorsque le site est fermé.'
+        :'Activez les alertes pour recevoir les nouvelles commandes et les changements de vos commandes.';
+  const action=state.subscribed?'Désactiver les notifications'
+    :state.permission==='denied'?'Voir les instructions'
+    :'Activer les notifications';
+  return '<div class="card enter alertc" id="alertc"><div class="card__h">'+ico('bell',2)+
+    '<h3>Notifications VAlex</h3><span class="badge '+(state.subscribed?'badge--live':'badge--soon')+'" style="margin-left:auto">'+esc(status)+'</span></div>'+
+    '<div class="card__b"><p class="t-small" style="margin-bottom:10px">'+esc(detail)+'</p>'+
+    '<p class="t-small" style="margin-bottom:10px">Aucune application tierce ni téléchargement depuis le Play Store n’est nécessaire pour les notifications Web Push de VAlex.</p>'+
+    '<button class="btn '+(state.subscribed?'':'btn--pri')+'" id="vaPushToggle" type="button" '+(!ready&&!state.subscribed?'disabled':'')+'>'+esc(action)+'</button></div></div>';
 }
 function bindAlerts(){
-  const c=$('#ntC'); if(c)c.onclick=async ()=>{ const t=$('#ntT').textContent; try{ await navigator.clipboard.writeText(t); toast('Nom du canal copié.'); }catch(e){ const r=document.createRange(); r.selectNodeContents($('#ntT')); const s=getSelection(); s.removeAllRanges(); s.addRange(r); toast('Sélectionné : copiez-le.'); } };
-  const o=$('#ntOn'); if(o)o.onclick=async ()=>{ const on=/Activer/.test(o.textContent);
-    const {error}=await sb.from('profiles').update({ntfy_on:on}).eq('id',S.user.id); if(error)return fail(error,'Alertes');
-    toast(on?'Alertes activées. Touchez « Tester ».':'Alertes coupées.'); route(); };
-  const t=$('#ntTest'); if(t)t.onclick=async ()=>{ const {error}=await sb.rpc('push_test'); if(error)return fail(error,'Test'); toast('Alerte envoyée : regardez votre téléphone.'); };
+  const button=$('#vaPushToggle'); if(!button)return;
+  button.onclick=async ()=>{
+    button.disabled=true;
+    try{
+      const state=await window.VAlexPush.state();
+      if(state.subscribed){
+        if(await ask({title:'Désactiver les notifications ?',body:'<p>VAlex ne pourra plus envoyer d’alertes push sur cet appareil. Les notifications dans le site resteront disponibles.</p>',ok:'Désactiver'})){
+          await window.VAlexPush.disable();
+          toast('Notifications désactivées sur cet appareil.');
+        }
+      }else if(state.permission==='denied'){
+        toast('Les notifications sont bloquées par le navigateur. Ouvrez les paramètres du site dans votre navigateur et autorisez les notifications.');
+      }else if(!state.configured){
+        toast('La configuration des notifications est indisponible.');
+      }else{
+        await window.VAlexPush.enable();
+        toast('Notifications activées sur cet appareil.');
+      }
+    }catch(error){
+      toast(error&&error.message?error.message:'Impossible de modifier les notifications.');
+    }
+    route();
+  };
 }
 (function(){
-const _p=V.prefs;
-V.prefs=async function(){ await _p.apply(this,arguments); const v=$('#view'); if(!v)return; v.insertAdjacentHTML('afterbegin',await alertsCard(false)); bindAlerts(); };
+// V.prefs possède déjà ses contrôles Web Push natifs.
 const _d=V.dash;
 V.dash=async function(){ await _d.apply(this,arguments); const v=$('#view'); if(!v)return;
   const h=await alertsCard(true); const after=v.querySelector('.oicons')?v.querySelector('.oicons').closest('.card'):null;
@@ -7083,7 +7116,7 @@ V.orders=async function(){
   $$('[data-oa]').forEach(b=>b.onclick=async ()=>{
     const a=b.dataset.oa; let code=null, note=null;
     if(a==='deliver'){ if(!await ask({title:'Code de réception',body:'<p>Demandez au client son code à 6 chiffres, une fois l\'article remis.</p><div class="field" style="margin:10px 0 0"><input type="text" id="dC" inputmode="numeric" maxlength="6" placeholder="000000" style="font-size:22px;letter-spacing:6px;text-align:center"></div>',ok:'Valider'}))return; code=($('#dC')||{}).value; }
-    if(a==='cancel'){ if(!await ask({title:'Annuler cette commande ?',body:'<p>Le stock est remis en vente et le client voit la raison. Annuler souvent fait baisser votre titre de vendeur.</p><div class="field" style="margin:10px 0 0"><label for="cR">Raison</label><input type="text" id="cR" placeholder="Article plus disponible…"></div>',ok:'Annuler la commande',danger:true}))return; note=($('#cR')||{}).value; }
+    if(a==='cancel'){ if(!await ask({title:'Annuler cette commande ?',body:'<p>Le stock est remis en vente et le client voit la raison. Annuler souvent fait baisser votre titre de vendeur.</p><div class="field" style="margin:10px 0 0"><label for="cR">Raison</label><input type="text" id="cR" maxlength="500" placeholder="Article plus disponible…"></div>',ok:'Annuler la commande',danger:true}))return; note=($('#cR')||{}).value; if(!note||note.trim().length<4)return toast('Ajoutez un motif précis (4 caractères minimum).'); note=note.trim(); }
     if(a==='paid'&&!await ask({title:'Paiement bien reçu ?',body:'<p>Vérifiez sur votre téléphone que le transfert est arrivé avant de confirmer.</p>',ok:'Oui, reçu'}))return;
     const {error}=await sb.rpc('order_action',{p_order:b.dataset.o,p_action:a,p_code:code,p_note:note});
     if(error)return fail(error,'Commande');
