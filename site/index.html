@@ -3706,6 +3706,7 @@ async function myFollows(){ if(!S.user)return []; const {data}=await sb.from('fo
 async function toggleFollow(shopId,btn){
   if(!S.user){ if(await ask({title:'Suivre cette boutique',body:'<p>Créez un compte gratuit pour suivre vos boutiques préférées et voir leurs nouveautés dans « Abonnements ».</p>',ok:'Créer un compte',cancel:'Plus tard'}))go('#/compte'); return null; }
   const on=btn&&btn.dataset.on==='1';
+  if(S.shop&&!on){ toast('Un compte boutique ne peut pas suivre une autre boutique.'); return null; }
   const {error}=on?await sb.from('follows').delete().eq('user_id',S.user.id).eq('shop_id',shopId)
                   :await sb.from('follows').insert({user_id:S.user.id,shop_id:shopId});
   if(error){fail(error,'Abonnement');return null;}
@@ -6970,7 +6971,7 @@ setInterval(()=>{ try{ if(!S.user||localStorage.getItem('valex_loc_asked')||(LOC
 (function(){ const _dl=V.delivery; V.delivery=async function(){ await _dl.apply(this,arguments); if(!S.shop)return;
   const {data:d}=await sb.from('shop_delivery').select('mode,dept_fees,fees_may_vary').eq('shop_id',S.shop.id).maybeSingle();
   const f=(d&&d.dept_fees)||{}; const home=S.shop.department;
-  $('#view').insertAdjacentHTML('beforeend','<div class="card enter" id="dfCard" style="margin-top:14px"><div class="card__h"><h3>Frais de livraison par département</h3><span class="badge '+(Object.keys(f).length>=1||(d&&d.mode==='pickup')?'badge--live':'badge--warn')+'">Obligatoire</span></div><div class="card__b">'+
+  $('#view').insertAdjacentHTML('beforeend','<div class="card enter" id="dfCard" style="margin-top:14px"><div class="card__h"><h3>Frais de livraison par département</h3></div><div class="card__b">'+
     '<p class="t-small" style="margin-bottom:10px">Indiquez seulement les départements que vous desservez. Laissez un champ vide si vous ne livrez pas dans ce département; mettez 0 si la livraison est gratuite. Si vous ne livrez jamais, choisissez « retrait seulement » plus haut.</p>'+
     '<div class="dfgrid">'+Object.keys(DEPTS).map(k=>'<label><span>'+esc(k)+(k===home?' <em>(chez vous)</em>':'')+'</span><span class="dfin"><input type="number" min="0" step="25" inputmode="numeric" data-dep="'+attr(k)+'" value="'+(f[k]!=null?Math.round(f[k]/100):'')+'" placeholder="GDS"><b>GDS</b></span></label>').join('')+'</div>'+
     '<label class="check" style="margin-top:12px"><input type="checkbox" id="dfVary"'+(d&&d.fees_may_vary?' checked':'')+'> <span>Ces frais peuvent varier un peu (le client en est prévenu)</span></label>'+
