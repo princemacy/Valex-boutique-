@@ -255,7 +255,8 @@ test("les squelettes reprennent la structure des cartes et des vues réelles", (
   assert.match(html, /skeleton\(2,'messageThread'\)/);
   assert.match(html, /skeleton\(2,'categories'\)/);
   assert.match(html, /skeleton\(2,'stats'\)/);
-  assert.match(html, /skeleton\(2,'messages'\)/);
+  assert.ok(html.includes('V.chat=async function(cid)'));
+  assert.ok(html.includes('id="mIn"'));
 });
 
 test("le Worker ne crée plus de couche squelette superposée au site", () => {
@@ -295,18 +296,21 @@ test("le kreyòl est la langue initiale et le bouton permet de basculer", () => 
   assert.match(locale, /language:\s*language/);
 });
 
-test("le programme Ambassadeur est dans Compte sans lien vers la page Pro", () => {
+test("le compte affiche un seul bouton Ambassadeur sans le doublon Influenceur", () => {
   const html = site("index.html");
   const programs = site("account-programs.js");
-  assert.match(html, /src=["']\/account-programs\.js["']/);
-  assert.match(programs, /#\/programme-ambassadeur/);
-  assert.match(programs, /"Influenceur"/);
-  assert.match(programs, /"Ambassadeur \/ partenaire"/);
-  assert.match(programs, /profile\.nextElementSibling !== programs/);
-  assert.doesNotMatch(programs, /querySelectorAll\(["\']a\[href\^="#\/pro["\']\]/);
-  assert.doesNotMatch(programs, /routeLink\(\s*["']#\/pro["']/);
-  assert.doesNotMatch(html, /href=["']#\/pro["']/);
+  assert.ok(html.includes('src="/account-programs.js"'));
+  assert.ok(programs.includes("#/programme-ambassadeur"));
+  const start = programs.indexOf("const programEntries = [");
+  const end = programs.indexOf("];", start);
+  assert.ok(start >= 0 && end > start);
+  const entries = programs.slice(start, end);
+  assert.ok(entries.includes("Ambassadeur / partenaire"));
+  assert.ok(!entries.includes("Influenceur"));
+  assert.equal((entries.match(/Ambassadeur \\/ partenaire/g) || []).length, 1);
+  assert.ok(!entries.includes("#/pro"));
 });
+
 
 test("le checkout public utilise le paiement groupé Kobara, pas le vieux endpoint individuel", () => {
   const html = site("index.html");
@@ -325,14 +329,16 @@ test("les logos de paiement sont locaux et disponibles hors ligne", () => {
 });
 
 
-test("les conditions de publication frontend correspondent au RPC shop_missing", () => {
+test("les anciennes exigences rouges ne bloquent plus la publication frontend", () => {
   const html = site("index.html");
-  assert.doesNotMatch(html, /Frais de livraison pour les 10 départements|Enregistrer les 10 prix|Remplissez les 10 départements/);
-  assert.match(html, /Object\.keys\(f\)\.length>=1/);
-  assert.match(html, /if\(!Object\.keys\(out\)\.length&&/);
-  assert.match(html, /return \['verification'\]/);
-  assert.match(html, /Position de ma boutique <span class="t-small">Optionnel<\/span>/);
-  assert.doesNotMatch(html, /logo:\['Logo de la boutique'|photo:\['Photo de la boutique'|position:\['Position GPS de la boutique'/);
+  assert.ok(!html.includes("const SETUP="));
+  assert.ok(!html.includes("shopMissing"));
+  assert.ok(!html.includes("setupcard"));
+  assert.ok(!html.includes("Obligatoire avant de publier"));
+  assert.ok(!html.includes("cases rouges du tableau de bord"));
+  const migration = repoFile("supabase/migrations/20261205123000_social_profiles_private_message_attachments.sql");
+  assert.ok(migration.includes("CREATE OR REPLACE FUNCTION public.shop_missing"));
+  assert.ok(migration.includes("RETURN '[]'::jsonb"));
 });
 
 
