@@ -6304,6 +6304,7 @@ V.profile=async function(id){
     (p.has_shop?'<div class="card profile-shop"><div class="card__b"><strong>Boutique associée</strong>'+(p.shop_slug?'<a class="btn" href="#/boutique/'+attr(p.shop_slug)+'">'+esc(p.shop_name||'Voir la boutique')+'</a>':'<p class="t-small">Cette personne possède une boutique VAlex, actuellement non publique.</p>')+'</div></div>':'')+
     (own?'<div class="profile-actions"><a class="btn btn--pri btn--wide" href="#/compte/infos">Modifier mon profil et ma photo</a>'+
       (S.shop?'<a class="btn btn--wide" href="#/tableau-de-bord">Ouvrir mon espace vendeur</a>':'')+
+      '<a class="btn btn--wide" href="#/messages">Mes conversations avec les vendeurs</a>'+
       '<a class="btn btn--wide" href="#/compte">Paramètres et activités du compte</a></div>':'')+'</section>');
 };
 /* ---------------------------------------------------------
