@@ -43,9 +43,6 @@ jobs:
           node-version: "22"
           cache: "npm"
 
-      - name: Installer les dependances verrouillees
-        run: npm ci --no-audit --no-fund
-
       - name: Regenerer le lockfile avec Wrangler corrige
         if: github.event_name == 'pull_request'
         run: |
@@ -67,6 +64,9 @@ jobs:
           fi
           git commit -m "Fix high-severity Wrangler dependency advisories"
           git push origin "HEAD:${BRANCH}"
+
+      - name: Installer les dependances verrouillees
+        run: npm ci --no-audit --no-fund
 
       - name: Anti-secrets, CSP et syntaxe
         run: npm run check
