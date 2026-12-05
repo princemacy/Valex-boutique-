@@ -298,13 +298,14 @@ test("le kreyòl est la langue initiale et le bouton permet de basculer", () => 
   assert.match(locale, /language:\s*language/);
 });
 
-test("le compte affiche un seul bouton Ambassadeur, sans carte ni titre de section", () => {
+test("le compte affiche une seule ligne Ambassadeur dans le menu normal", () => {
   const html = site("index.html");
   const programs = site("account-programs.js");
   assert.ok(html.includes('src="/account-programs.js"'));
-  assert.ok(programs.includes('make("a", "Ambassadeur / partenaire", "btn btn--wide valex-ambassador-link")'));
-  assert.ok(programs.includes('button.id = "valex-programs"'));
-  assert.ok(programs.includes('button.href = "#/programme-ambassadeur?type=ambassadeur"'));
+  assert.ok(programs.includes('const menu = host.querySelector(".lcard")'));
+  assert.ok(programs.includes('const link = routeLink(href, "Ambassadeur / partenaire"'));
+  assert.ok(programs.includes('link.id = "valex-ambassador-link"'));
+  assert.ok(programs.includes("messages.after(link)"));
   assert.ok(!programs.includes("Programmes VAlex"));
   assert.ok(!programs.includes("lcard enter valex-programs"));
   const enhanceStart = programs.indexOf("function enhanceAccount()");
@@ -551,11 +552,12 @@ test("le logo n'est inséré que si le SVG de marque est absent", () => {
   assert.ok(!html.includes("if(!t.querySelector('img.brand__ic'))"));
 });
 
-test("la section Ambassadeur reste un seul bouton et aucun raccourci Worker doublon", () => {
+test("la section Ambassadeur est une ligne normale et aucun raccourci Worker n'est dupliqué", () => {
   const programs = site("account-programs.js");
-  assert.ok(programs.includes('make("a", "Ambassadeur / partenaire", "btn btn--wide valex-ambassador-link")'));
-  assert.ok(programs.includes('button.href = "#/programme-ambassadeur?type=ambassadeur"'));
+  assert.ok(programs.includes('link.id = "valex-ambassador-link"'));
+  assert.ok(programs.includes('const menu = host.querySelector(".lcard")'));
   assert.ok(!programs.includes("Programmes VAlex"));
+  assert.ok(!programs.includes("valex-programs__heading"));
   const worker = site("_worker.js");
   assert.ok(!worker.includes('Programme VAlex</strong><span style="display:flex;gap:8px;flex-wrap:wrap"><a href="#/programme-influenceur"'));
 });
@@ -599,4 +601,51 @@ test("le vendeur peut ouvrir son profil depuis le menu et revenir à son espace"
   assert.ok(html.includes("href=\"#/profil/me\">'+ico('user')+'Mon profil"));
   assert.ok(html.includes("href=\"#/tableau-de-bord\">Ouvrir mon espace vendeur"));
   assert.ok(html.includes("href=\"#/compte\">Paramètres et activités du compte"));
+});
+
+
+test("les compteurs sociaux sont consolidés dans le profil du compte", () => {
+  const html = site("index.html");
+  assert.ok(html.includes("followersCount"));
+  assert.ok(html.includes("followingCount"));
+  assert.ok(html.includes('class="profile-counts"'));
+  assert.ok(html.includes("Acheteur · Boutique liée"));
+  assert.ok(html.includes("row('#/messages','chat','Messages'"));
+  assert.ok(!html.includes("Boutiques suivies</span></a></div>"));
+});
+
+test("le programme Ambassadeur est une ligne normale du menu Compte", () => {
+  const program = site("account-programs.js");
+  assert.ok(program.includes('const menu = host.querySelector(".lcard")'));
+  assert.ok(program.includes('link.id = "valex-ambassador-link"'));
+  assert.ok(!program.includes('valex-programs__heading{background'));
+  assert.ok(!program.includes('make("div", null, "lcard enter valex-programs")'));
+});
+
+test("l'ouverture du compte ne charge pas les recommandations du catalogue", () => {
+  const html = site("index.html");
+  const start = html.lastIndexOf("async account(){");
+  const end = html.indexOf("async accountInfos(){", start);
+  const account = html.slice(start, end);
+  assert.ok(!account.includes("fetchCatalog({limit:40})"));
+  assert.ok(!account.includes("Recommandés pour vous"));
+  assert.ok(account.includes("shopOrdersResult"));
+  assert.ok(account.includes("shopFollowersResult"));
+});
+
+test("les boutiques suivies ne sont pas comptées deux fois", () => {
+  const html = site("index.html");
+  const start = html.lastIndexOf("async account(){");
+  const end = html.indexOf("async accountInfos(){", start);
+  const account = html.slice(start, end);
+  assert.ok(account.includes("Abonnements"));
+  assert.ok(account.includes("Vus récemment"));
+  assert.ok(!account.includes("Boutiques suivies"));
+  assert.ok(html.includes("grid-template-columns:repeat(2,minmax(0,1fr))"));
+});
+
+test("la navigation principale conserve l'accès direct au profil social", () => {
+  const html = site("index.html");
+  assert.ok(html.includes("const last=['#/profil/me','Profil']"));
+  assert.ok(html.includes("href=\\"#/tableau-de-bord\\">Ouvrir mon espace vendeur"));
 });
