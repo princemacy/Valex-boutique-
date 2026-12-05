@@ -221,6 +221,7 @@ function shellMarkup() {
       <div class="agent__log" id="agentLog" role="log" aria-live="polite" aria-relevant="additions"></div>
       <div class="agent__typing" id="agentTyping" hidden><span class="spin"></span> L'assistant lit votre message…</div>
       <div class="agent__quick" id="agentQuick">
+        <button type="button" id="agentSellerMessages">Mes conversations avec les vendeurs</button>
         <button type="button" data-q="Comment suivre ma commande ?">Suivre ma commande</button>
         <button type="button" data-q="Comment se passe la livraison et le paiement ?">Livraison et paiement</button>
         <button type="button" data-q="Les boutiques sont-elles gratuites ?">Gratuité des boutiques</button>
@@ -596,6 +597,11 @@ function wire() {
 
   shell.querySelectorAll("[data-q]").forEach((chip) => {
     chip.addEventListener("click", () => send(chip.dataset.q || ""));
+  });
+  const sellerMessages = $("#agentSellerMessages");
+  if (sellerMessages) sellerMessages.addEventListener("click", () => {
+    closePanel();
+    location.hash = "#/messages";
   });
   const human = $("#agentHuman");
   if (human) human.addEventListener("click", () => escalate("Demande de transfert vers un agent humain."));
