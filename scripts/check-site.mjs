@@ -124,8 +124,31 @@ for (const file of files.filter((f) => /\.(m?js)$/.test(f))) {
   if (check.status !== 0) errors.push(`${relative(process.cwd(), file)} : ${(check.stderr || "").trim().split("\n")[0]}`);
 }
 
+// ---------- 4. Tous les scripts inline ----------
+/* Le hash CSP ci-dessus vérifie le bloc principal autorisé. Vérifier aussi
+   chaque bloc JavaScript inline: une erreur dans le diagnostic, une balise
+   auxiliaire ou un module inline ne doit pas atteindre la production. */
+const inlineBlocks = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
+  .filter((m) => !/\bsrc\s*=/i.test(m[1]))
+  .filter((m) => !/\btype\s*=\s*["'](?:application\/ld\+json|application\/json)["']/i.test(m[1]));
+let checkedInline = 0;
+for (let i = 0; i < inlineBlocks.length; i++) {
+  const tmpInline = mkdtempSync(join(tmpdir(), "valex-inline-"));
+  const jsFileInline = join(tmpInline, `inline-${i + 1}.js`);
+  writeFileSync(jsFileInline, inlineBlocks[i][2]);
+  const result = spawnSync(process.execPath, ["--check", jsFileInline], { encoding: "utf8" });
+  if (result.status !== 0) {
+    const detail = (result.stderr || "").trim().split("\n").slice(0, 3).join(" | ");
+    errors.push(`index.html : script inline #${i + 1} : ${detail}`);
+  } else {
+    checkedInline++;
+  }
+  rmSync(tmpInline, { recursive: true, force: true });
+}
+
 // ---------- Rapport ----------
 console.log(`Fichiers analyses : ${files.length} (${textFiles.length} textes)`);
+console.log(`Scripts inline vérifiés : ${checkedInline}/${inlineBlocks.length}`);
 for (const w of warnings) console.log("AVERTISSEMENT " + w);
 if (errors.length) {
   console.error("\nPUBLICATION REFUSEE :");

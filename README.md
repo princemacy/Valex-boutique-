@@ -1,7 +1,7 @@
 # VAlex Boutique
 
-Place de marche haïtienne : boutiques vérifiées, paiement à la livraison ou
-avant livraison, code de réception, messagerie privée, assistant IA.
+Place de marché haïtienne : boutiques examinées avant publication, paiement centralisé VAlex via Kobara lorsque le service est activé, code de réception, messagerie privée et assistant IA.
+Le checkout Kobara reste fermé tant que son activation en mode Live n'est pas confirmée.
 
 Ce dépôt est la source officielle de publication du site. Le dépôt privé
 `princemacy/Valex-boutique` reste privé et ne sert jamais de source de

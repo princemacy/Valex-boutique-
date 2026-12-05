@@ -1626,6 +1626,7 @@ const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 
 let sb = null;
 let NET_OK = false;
+let APP_READY = false;
 /* Passe à true une fois Google et la confirmation par email
    configurés côté Supabase, après la mise en ligne du fichier. */
 const ADVANCED_AUTH_READY = true;
@@ -1920,10 +1921,19 @@ async function upload(bucket,file,max,q,opts){
    ========================================================== */
 async function loadCategories(){
   const {data,error}=await sb.from('categories').select('*').eq('is_active',true).order('position');
-  if(error)return fail(error,'Catégories');
+  if(error){ NET_OK=false; return fail(error,'Catégories'); }
   S.cats=data||[];
   S.rayons=S.cats.filter(c=>!c.parent_id);
   S.subs={}; S.cats.forEach(c=>S.subs[c.id]=c);
+  NET_OK=S.rayons.length>0;
+  if(NET_OK){
+    const bar=$('#netbar');
+    if(bar&&bar.dataset.state==='catalog-error'){
+      bar.className='hidden'; bar.removeAttribute('data-state'); bar.textContent='';
+    }
+    /* Une réponse arrivée après le délai initial peut débloquer le formulaire. */
+    if(APP_READY&&$('#retryProductCatalog')) route();
+  }
   return data;
 }
 const subsOf=rid=>S.cats.filter(c=>c.parent_id===rid).sort((a,b)=>a.position-b.position);
@@ -1990,6 +2000,7 @@ const PAGE_META={
   'tableau-de-bord':['Tableau de bord vendeur | VAlex','Vos ventes, vos commandes et vos statistiques.'],
   'ma-boutique':['Ma boutique | VAlex','La fiche de votre boutique.'],
   'produits':['Mes produits | VAlex','Vos articles en vente.'],
+  'produits/nouveau':['Nouveau produit | VAlex Boutique','Ajoutez un article à votre boutique, définissez son prix, son stock et ses photos.'],
   'commandes':['Commandes reçues | VAlex','Les commandes de vos clients.'],
   'statistiques':['Statistiques | VAlex','La fréquentation de votre boutique.'],
   'occasion':['Occasion | VAlex Boutique','Articles d’occasion vérifiés.'],
@@ -2005,8 +2016,10 @@ function setMeta(title,desc){
   put('meta[property="og:title"]',title); put('meta[property="og:description"]',desc);
   put('meta[name="twitter:title"]',title); put('meta[name="twitter:description"]',desc);
 }
-function pageMeta(seg){
-  const m=PAGE_META[seg]||META_HOME;
+function pageMeta(route){
+  const path=String(route||'').split('?')[0].replace(/^\/+|\/+$/g,'');
+  const root=path.split('/')[0];
+  const m=PAGE_META[path]||PAGE_META[root]||META_HOME;
   setMeta(m[0],m[1]);
 }
 
@@ -2088,7 +2101,7 @@ function paintNav(){
 async function route(){
   const h=(location.hash.replace('#/','')||'');
   const [seg0,a0]=h.split('/'); const seg=seg0.split('?')[0], a=a0;
-  pageMeta(seg);
+  pageMeta(h.split('?')[0]);
   const vendor=VENDOR.includes(seg);
   $('#shell').classList.toggle('vendor',vendor);
   $('#nav').classList.toggle('hidden',!vendor);
@@ -2911,6 +2924,20 @@ const V={
 
   /* ---------- FORMULAIRE PRODUIT ---------- */
   async productForm(id){
+    if(!Array.isArray(S.rayons)||!S.rayons.length){
+      this.set('<div class="card enter"><div class="card__b"><div class="empty"><div class="empty__ic">'+ico('alert')+'</div>'+
+        '<h2>Catalogue temporairement indisponible</h2><p>Les catégories nécessaires à la création du produit ne sont pas encore chargées. Vos saisies ne seront pas perdues : réessayez lorsque la connexion est rétablie.</p>'+
+        '<button class="btn btn--pri" id="retryProductCatalog" type="button">Réessayer</button></div></div></div>');
+      const retry=$('#retryProductCatalog');
+      if(retry)retry.onclick=async()=>{
+        retry.disabled=true; retry.textContent='Vérification…';
+        try{ const rows=await loadCategories(); if(Array.isArray(rows)&&S.rayons.length){ return; } }
+        catch(error){ console.warn('[VAlex] reprise du catalogue',error); }
+        retry.disabled=false; retry.textContent='Réessayer';
+        toast('Les catégories ne sont toujours pas disponibles. Réessayez dans un instant.');
+      };
+      return;
+    }
     let p=null, variants=[], images=[];
     if(id){
       const {data,error}=await sb.from('products')
@@ -2931,7 +2958,7 @@ const V={
       vars: p ? variants.map(v=>({id:v.id,size:v.size||'',color:v.color||'',price:fromCents(v.price_cents),lot3:v.lot3_cents?fromCents(v.lot3_cents):'',lot12:v.lot12_cents?fromCents(v.lot12_cents):'',stock:v.stock,measures:v.measures||{},open:false}))
               : [{id:null,size:'',color:'',price:'',lot3:'',lot12:'',stock:1,measures:{},open:true}],
       imgs: images.map(i=>({id:i.id,path:i.storage_path,is_primary:i.is_primary,color:i.color||''})), barcode:p?(p.barcode||''):'',
-      video: p?p.video_path:null, pay: p?(p.pay_mode||(p.cod_ok===false?'before':'cod')):null, pnet:'moncash', pnum:'', colorLabel:p?(p.color_label||''):'', group:p?(p.group_id||null):null, ship:p?(p.ship_mode||'shop'):'shop', shipFee:p&&p.ship_fee_cents!=null?fromCents(p.ship_fee_cents):'', maxBuyer:p&&p.max_per_buyer?p.max_per_buyer:'', sellUnit:p?(p.sell_unit||'piece'):'piece', perPack:p&&p.units_per_pack?p.units_per_pack:'',
+      video: p?p.video_path:null, colorLabel:p?(p.color_label||''):'', group:p?(p.group_id||null):null, ship:p?(p.ship_mode||'shop'):'shop', shipFee:p&&p.ship_fee_cents!=null?fromCents(p.ship_fee_cents):'', maxBuyer:p&&p.max_per_buyer?p.max_per_buyer:'', sellUnit:p?(p.sell_unit||'piece'):'piece', perPack:p&&p.units_per_pack?p.units_per_pack:'',
       removedVars:[], removedImgs:[], removedPaths:[]
     };
     let tab='info';
@@ -2963,7 +2990,6 @@ const V={
       if(tab==='info'){
         d.title=val('#pT'); d.category_id=val('#pS')||d.category_id; d.condition=val('#pE'); d.audience=val('#pA'); if($('#pBar'))d.barcode=val('#pBar').replace(/\D/g,''); if($('#pOcc')){d.occasions=$$('#pOcc input:checked').map(x=>x.value);} if($('#pAge'))d.age_group=val('#pAge'); if($('#pKg'))d.kid_gender=val('#pKg'); if($('#pPlus'))d.plus_size=$('#pPlus').checked;
         d.price=val('#pP'); d.description=val('#pD');
-        { const r=document.querySelector('input[name=pmode]:checked'); if(r)d.pay=r.value; if($('#pNet'))d.pnet=$('#pNet').value; if($('#pNum'))d.pnum=$('#pNum').value.replace(/\D/g,''); }
         { const r=document.querySelector('input[name=shipm]:checked'); if(r)d.ship=r.value; if($('#pShip'))d.shipFee=$('#pShip').value; if($('#pCol'))d.colorLabel=$('#pCol').value.trim(); if($('#pU'))d.sellUnit=$('#pU').value; if($('#pN'))d.perPack=$('#pN').value; if($('#pMax'))d.maxBuyer=$('#pMax').value; }
       } else if(tab==='var'){
         d.has_variants=$('#hv')?$('#hv').checked:d.has_variants;
@@ -3153,12 +3179,8 @@ const V={
       }
 
       if(status==='published'&&!d.imgs.length)return toast('Ajoutez au moins une photo avant de publier.');
-      if(status==='published'&&!d.pay){ tab='info'; $$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info'))); paint(); const pm=$('#pModeF'); if(pm){pm.classList.add('bad'); pm.scrollIntoView({block:'center'});} return toast('Choisissez comment vous voulez être payé.'); }
-      if(d.pay==='before'&&!/^\d{8}$/.test(d.pnum||'')){ tab='info'; $$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info'))); paint(); req('#pNum',v=>/^\d{8}$/.test(v)); return toast('Indiquez votre numéro MonCash ou NatCash (8 chiffres).'); }
       if(d.sellUnit&&d.sellUnit!=='piece'&&!(Number(d.perPack)>=2)){ tab='info'; $$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info'))); paint(); req('#pN',v=>Number(v)>=2); return toast('Indiquez combien d\'unités contient une '+d.sellUnit+'.'); }
       if(d.ship==='fee'&&!(Number(d.shipFee)>0)){ tab='info'; $$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info'))); paint(); req('#pShip',v=>Number(v)>0); return toast('Indiquez le montant de la livraison.'); }
-      if(d.pay==='before'){ const col=d.pnet==='natcash'?'natcash':'moncash'; const row={shop_id:S.shop.id}; row[col]=true; row[col+'_number']=d.pnum;
-        const {error:pe}=await sb.from('shop_payment').upsert(row); if(pe)return fail(pe,'Numéro de paiement'); window.__SP=Object.assign(window.__SP||{},row); }
       if(d.has_variants){
         const seen=new Set();
         for(const v of d.vars){
@@ -3176,7 +3198,7 @@ const V={
           condition:d.condition, barcode:d.barcode||null, audience:d.audience||null, occasions:d.occasions||[], age_group:d.age_group||null, kid_gender:d.kid_gender||null, plus_size:!!d.plus_size, status:status, has_variants:d.has_variants,
           base_price_cents:toCents(d.price),
           published_at: status==='published' ? (p&&p.published_at?p.published_at:now()) : null,
-          video_path: d.video||null, pay_mode: d.pay||null, cod_ok: d.pay?d.pay==='cod':true, color_label: d.colorLabel||null, ship_mode: d.ship==='shop'?null:d.ship, ship_fee_cents: d.ship==='fee'?toCents(d.shipFee):null, sell_unit: d.sellUnit||'piece', units_per_pack: d.sellUnit&&d.sellUnit!=='piece'&&Number(d.perPack)>=2?Math.round(Number(d.perPack)):null, max_per_buyer: Number(d.maxBuyer)>=1?Math.round(Number(d.maxBuyer)):null
+          video_path: d.video||null, pay_mode: null, cod_ok: true, color_label: d.colorLabel||null, ship_mode: d.ship==='shop'?null:d.ship, ship_fee_cents: d.ship==='fee'?toCents(d.shipFee):null, sell_unit: d.sellUnit||'piece', units_per_pack: d.sellUnit&&d.sellUnit!=='piece'&&Number(d.perPack)>=2?Math.round(Number(d.perPack)):null, max_per_buyer: Number(d.maxBuyer)>=1?Math.round(Number(d.maxBuyer)):null
         };
         let pid=id;
         if(id){
@@ -3287,36 +3309,23 @@ const V={
   },
 
   async payment(){
-    const {data:p}=await sb.from('shop_payment').select('*').eq('shop_id',S.shop.id).maybeSingle();
-    const v=p||{cash_on_delivery:true,moncash:false,moncash_number:'',natcash:false,natcash_number:''};
-    this.set('<div class="phead enter"><div class="phead__t"><h1>Paiement</h1>'+
-      '<p>Comment vos clients vous paient. L\'argent va directement du client à vous.</p></div></div>'+
-      '<div class="card enter"><div class="card__b stack">'+
-      '<label class="pick '+(v.cash_on_delivery?'on':'')+'"><input type="checkbox" id="c1"'+(v.cash_on_delivery?' checked':'')+'>'+
-      '<span><strong>Espèces à la livraison</strong><span>Le mode le plus rassurant pour un premier achat.</span></span></label>'+
-      '<label class="pick '+(v.moncash?'on':'')+'"><input type="checkbox" id="c2"'+(v.moncash?' checked':'')+'>'+
-      '<span><strong>MonCash</strong><span>Le client envoie l\'argent à votre numéro et indique le numéro de transaction.</span></span></label>'+
-      '<div class="field" id="w2" style="'+(v.moncash?'':'display:none')+'"><label for="mcn">Numéro MonCash</label>'+
-      '<div class="tel"><span>+509</span><input type="tel" id="mcn" maxlength="8" inputmode="numeric" value="'+esc(v.moncash_number||'')+'"></div></div>'+
-      '<label class="pick '+(v.natcash?'on':'')+'"><input type="checkbox" id="c3"'+(v.natcash?' checked':'')+'>'+
-      '<span><strong>NatCash</strong><span>Transfert avant expédition.</span></span></label>'+
-      '<div class="field" id="w3" style="'+(v.natcash?'':'display:none')+'"><label for="ncn">Numéro NatCash</label>'+
-      '<div class="tel"><span>+509</span><input type="tel" id="ncn" maxlength="8" inputmode="numeric" value="'+esc(v.natcash_number||'')+'"></div></div></div>'+
-      '<div class="card__f"><button class="btn btn--pri" id="pS">Enregistrer</button></div></div>'+
-      '<div class="card enter" style="margin-top:14px"><div class="card__b">'+
-      '<p class="t-small">L\'argent va directement du client à vous. Quand un client déclare un paiement MonCash ou NatCash, vérifiez-le sur votre téléphone puis touchez « Paiement reçu » dans la commande.</p></div></div>');
-    const sync=(c,w)=>{const e=$(c);e.onchange=()=>{e.closest('.pick').classList.toggle('on',e.checked);if(w)$(w).style.display=e.checked?'':'none';};};
-    sync('#c1'); sync('#c2','#w2'); sync('#c3','#w3'); telOnly('#mcn'); telOnly('#ncn');
-    $('#pS').onclick=async ()=>{
-      busy('#pS',true,'…');
-      const {error}=await sb.from('shop_payment').upsert({shop_id:S.shop.id,cash_on_delivery:$('#c1').checked,
-        moncash:$('#c2').checked,moncash_number:$('#mcn').value,natcash:$('#c3').checked,
-        natcash_number:$('#ncn').value,updated_at:now()});
-      if(!error&&(($('#c2').checked&&!/^\d{8}$/.test($('#mcn').value))||($('#c3').checked&&!/^\d{8}$/.test($('#ncn').value)))){busy('#pS',false);return toast('Enregistré, mais vérifiez le numéro : 8 chiffres.');}
-      busy('#pS',false);
-      if(error)return fail(error,'Paiement');
-      flashSaved('#pS','Enregistré'); toast('Moyens de paiement enregistrés.');
-    };
+    let available=false;
+    try{
+      const [onlineResult,providerResult]=await Promise.all([
+        sb.from('app_settings').select('value').eq('key','online_pay').maybeSingle(),
+        sb.from('payment_providers').select('mode,active').eq('code','kobara').maybeSingle()
+      ]);
+      available=!onlineResult.error&&!providerResult.error&&!!onlineResult.data&&
+        onlineResult.data.value==='on'&&!!providerResult.data&&
+        providerResult.data.active===true&&providerResult.data.mode==='live';
+    }catch(_){available=false;}
+    this.set('<div class="phead enter"><div class="phead__t"><h1>Paiement VAlex</h1>'+
+      '<p>Le paiement des commandes est géré par le parcours centralisé VAlex, pas par des numéros personnels enregistrés par chaque vendeur.</p></div></div>'+
+      '<section class="card enter"><div class="card__b stack">'+
+      '<div><span class="badge '+(available?'badge--live':'badge--warn')+'">'+(available?'Checkout central activé':'Checkout central indisponible')+'</span></div>'+
+      '<p class="t-small">'+(available?'Kobara est configuré en mode Live. Les acheteurs verront les moyens de paiement proposés au moment de commander.':'Le checkout central VAlex via Kobara n’est pas activé en mode Live. Aucun acheteur ne doit envoyer d’argent directement à un vendeur pour une commande VAlex ; le panier reste enregistré et aucune commande payable n’est créée.')+'</p>'+
+      '<p class="t-small">Vous n’avez pas besoin d’enregistrer un numéro MonCash ou NatCash personnel sur cette page. La confirmation d’un paiement provient du serveur VAlex après validation du prestataire.</p>'+
+      '<a class="btn btn--sm" href="#/produits">Retour à mes produits</a></div></section>');
   },
 
 
@@ -6223,7 +6232,7 @@ Object.assign(I,{
   gps:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/>',
   msg:'<path d="M4 5h16v11H8l-4 4z"/>'
 });
-const BETA=true;
+const BETA=false;
 
 async function callAI(task,payload){
   if(!S.user){ if(await ask({title:'Assistant VAlex',body:'<p>Créez un compte gratuit pour utiliser l\'assistant : ça protège le service contre les abus.</p>',ok:'Créer un compte',cancel:'Plus tard'}))go('#/compte'); return null; }
@@ -6603,25 +6612,16 @@ V.assistant=async function(){ await _a.apply(this,arguments);
 (function(){ let n=0; const send=(m,s)=>{ if(n++>=5||!sb)return; try{ sb.rpc('record_client_error',{p_page:location.hash.slice(0,120),p_message:String(m).slice(0,900),p_stack:String(s||'').slice(0,2000),p_ua:(navigator.userAgent||'').slice(0,200)}).then(()=>{}); }catch(e){} };
   addEventListener('error',e=>send(e.message,e.error&&e.error.stack)); addEventListener('unhandledrejection',e=>send((e.reason&&e.reason.message)||e.reason,e.reason&&e.reason.stack)); })();
 
-/* ---------- Choix du mode de paiement par produit (obligatoire, aucun choix d'avance) ---------- */
-function payModeHTML(d){
-  const SP=window.__SP||{}; const num=d.pnum||(d.pnet==='natcash'?SP.natcash_number:SP.moncash_number)||SP.moncash_number||SP.natcash_number||'';
-  if(!d.pnum&&num){ d.pnum=num; if(!SP.moncash_number&&SP.natcash_number)d.pnet='natcash'; }
-  const opt=(v,t,x,extra)=>'<label class="pick pmode'+(d.pay===v?' on':'')+'"><input type="radio" name="pmode" value="'+v+'"'+(d.pay===v?' checked':'')+'><span><strong>'+t+'</strong><span>'+x+'</span>'+(extra||'')+'</span></label>';
-  return '<div class="field paymode" id="pModeF" style="margin-top:16px"><label>Comment voulez-vous être payé pour cet article ? <span class="req">*</span></label>'+
-    '<div class="hint" style="margin:0 0 8px">Choisissez une seule option. Elle sera écrite sur la fiche du produit.</div>'+
-    opt('cod','À la livraison','Le client paie en espèces quand il reçoit l\'article.')+
-    opt('before','Avant la livraison','Le client vous envoie l\'argent sur votre numéro avant que vous expédiiez.')+
-      '<div class="pnumwrap'+(d.pay==='before'?' on':'')+'"><span class="pnumlab">Votre numéro de paiement</span><span class="pnumrow"><select id="pNet" aria-label="Réseau"><option value="moncash"'+(d.pnet!=='natcash'?' selected':'')+'>MonCash</option><option value="natcash"'+(d.pnet==='natcash'?' selected':'')+'>NatCash</option></select>'+
-      '<span class="tel"><span>+509</span><input type="tel" id="pNum" maxlength="8" inputmode="numeric" placeholder="Votre numéro" value="'+esc(d.pnum||'')+'"></span></span><span class="err">8 chiffres attendus.</span></div>'+
-    '<div class="pick pmode pmsoon" aria-disabled="true"><span><strong>Payé via VAlex <em class="soonb">Bientôt</em></strong><span>VAlex encaisse le client, récupère le colis au point de dépôt, livre, puis vous verse l\'argent.</span></span></div>'+
-    '<div class="err">Choisissez une option.</div></div>';
+/* ---------- Choix du paiement : géré par le checkout central VAlex ---------- */
+function payModeHTML(){
+  return '<section class="field payment-policy" id="pModeF" aria-labelledby="paymentPolicyTitle">'+
+    '<h3 id="paymentPolicyTitle">Paiement de la commande</h3>'+
+    '<div class="payment-policy__body">'+
+      '<span class="payment-policy__label">'+ico('shield',2)+' Paiement centralisé VAlex</span>'+
+      '<p>Le paiement se fait dans le parcours sécurisé de VAlex, via Kobara lorsqu’il est activé en production. La commande n’est confirmée qu’après validation du paiement par le serveur.</p>'+
+      '<p class="hint">Ne demandez pas de transfert direct au vendeur pour une commande passée sur VAlex. La disponibilité du paiement est vérifiée au moment de commander.</p>'+
+    '</div></section>';
 }
-document.addEventListener('change',e=>{ if(e.target&&e.target.name==='pmode'){ document.querySelectorAll('.pick.pmode').forEach(l=>l.classList.toggle('on',!!l.querySelector('input:checked'))); const w=document.querySelector('.pnumwrap'); if(w)w.classList.toggle('on',e.target.value==='before'); const f=document.getElementById('pModeF'); if(f)f.classList.remove('bad'); } });
-document.addEventListener('focusin',e=>{ if(e.target&&(e.target.id==='pNum'||e.target.id==='pNet')){ const r=document.querySelector('input[name=pmode][value=before]'); if(r&&!r.checked){ r.checked=true; r.dispatchEvent(new Event('change',{bubbles:true})); } } });
-(function(){ const _f=V.productForm; V.productForm=async function(){
-  window.__SP={}; try{ if(S.shop){ const {data}=await sb.from('shop_payment').select('moncash,moncash_number,natcash,natcash_number').eq('shop_id',S.shop.id).maybeSingle(); window.__SP=data||{}; } }catch(e){}
-  return _f.apply(this,arguments); }; })();
 
 /* ---------- Une fiche par couleur (31/10) ---------- */
 function colorLabelHTML(d){
@@ -9260,8 +9260,8 @@ async function start(){
     bootDeadline(loadSession(),6000,'La session met trop de temps à se charger.')
   ]);
   if(catsRes.status==='fulfilled'){
-    NET_OK=!!catsRes.value;
-    if(!catsRes.value)startupNotice='Le catalogue est momentanément indisponible.';
+    NET_OK=Array.isArray(catsRes.value)&&S.rayons.length>0;
+    if(!NET_OK)startupNotice='Le catalogue est momentanément indisponible.';
   }else{
     NET_OK=false; S.cats=[]; S.rayons=[]; S.subs={};
     startupNotice='Connexion au catalogue impossible. Vérifiez Internet puis actualisez.';
@@ -9271,6 +9271,17 @@ async function start(){
     S.user=null; S.profile=null; S.shop=null;
     startupNotice=startupNotice||'La session n’a pas pu être chargée. Vous pouvez réessayer depuis Mon compte.';
     console.warn('[VAlex] session indisponible au démarrage',sessRes.reason);
+  }
+  let oauthReturnNotice='';
+  const oauthParams=new URLSearchParams(location.search||'');
+  if(oauthParams.get('error_code')==='bad_oauth_state'){
+    if(S.user){
+      /* Un état OAuth expiré ne doit pas polluer les liens internes d'une session déjà ouverte. */
+      history.replaceState(null,'',location.pathname+(location.hash||'#/'));
+    }else{
+      history.replaceState(null,'',location.pathname+'#/compte');
+      oauthReturnNotice='La tentative de connexion a expiré. Reconnectez-vous pour continuer.';
+    }
   }
   loadCart();
 
@@ -9287,11 +9298,26 @@ async function start(){
   $('#boot').classList.add('hidden');
   $('#shell').classList.remove('hidden');
   $('#tabbar').classList.remove('hidden');
+  APP_READY=true;
+  /* Une requête qui a dépassé le délai peut avoir fini entre-temps. */
+  if(NET_OK&&/catalogue/i.test(startupNotice))startupNotice='';
   if(startupNotice){
-    $('#netbar').className='netbar';
-    $('#netbar').innerHTML=ico('alert',2)+'<span>'+esc(startupNotice)+'</span>';
+    const bar=$('#netbar');
+    bar.className='netbar';
+    bar.dataset.state=!NET_OK&&/catalogue/i.test(startupNotice)?'catalog-error':'session-error';
+    bar.innerHTML=ico('alert',2)+'<span>'+esc(startupNotice)+'</span>'+
+      (!NET_OK?'<button class="netbar__retry" id="retryCatalog" type="button">Réessayer</button>':'');
+    const retry=$('#retryCatalog');
+    if(retry)retry.onclick=async()=>{
+      retry.disabled=true; retry.textContent='Vérification…';
+      try{ const rows=await loadCategories(); if(Array.isArray(rows)&&S.rayons.length){ bar.className='hidden'; bar.removeAttribute('data-state'); route(); toast('Catalogue chargé.'); return; } }
+      catch(error){ console.warn('[VAlex] reprise du catalogue',error); }
+      retry.disabled=false; retry.textContent='Réessayer';
+      toast('Le catalogue est toujours indisponible. Réessayez dans un instant.');
+    };
     toast(startupNotice);
   }
+  if(oauthReturnNotice)toast(oauthReturnNotice);
 
   sb.auth.onAuthStateChange(async (ev)=>{ await loadSession(); paintTabbar();
     if(ev==='PASSWORD_RECOVERY'){

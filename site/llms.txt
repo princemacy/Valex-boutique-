@@ -22,9 +22,9 @@ Le service est en cours de lancement. Le catalogue public peut rester vide tant 
 
 - Les boutiques sont examinées avant d'être visibles.
 - Le badge « Vérifiée par VAlex » demande une pièce d'identité et, si elle existe, la vérification de la boutique physique.
-- Le paiement à la livraison en espèces est disponible lorsque le vendeur le propose.
-- Le paiement avant livraison se fait directement sur le numéro MonCash ou NatCash du vendeur. VAlex ne détient pas cet argent et ne peut pas le rembourser.
-- Le paiement en ligne via VAlex n'est pas activé.
+- Le checkout centralisé VAlex via Kobara est le seul parcours de paiement en ligne prévu sur le site.
+- Tant que Kobara Live n'est pas activé côté serveur, aucune commande payable n'est créée et aucun paiement n'est lancé.
+- Les acheteurs ne doivent pas transférer d'argent directement à un vendeur pour une commande VAlex.
 - L'ouverture et la tenue d'une boutique éligible sont gratuites jusqu'au 31 décembre 2026 inclus, calculées côté serveur sur le fuseau America/Port-au-Prince.
 - Après le 31 décembre 2026, aucun prélèvement automatique et aucune suspension automatique ne sont prévus. Les conditions seront annoncées à l'avance.
 - Les commissions de parrainage de 2 % sont inscrites dans un registre comptable distinct, sans solde disponible, sans portefeuille et sans retrait.
