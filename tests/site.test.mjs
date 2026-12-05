@@ -668,13 +668,16 @@ test("les boutiques suivies ne sont pas comptées deux fois", () => {
 
 test("les notifications de VAlex utilisent le Web Push natif sans application tierce", () => {
   const html = site("index.html");
-  assert.doesNotMatch(html, /io\\.heckel\\.ntfy|NTFY_APP|ntfy_topic|ntfy_on|push_test/);
-  assert.match(html, /window\\.VAlexPush\\.enable\\(\\)/);
-  assert.match(html, /window\\.VAlexPush\\.state\\(\\)/);
+  for (const legacy of ["io.heckel.ntfy", "NTFY_APP", "ntfy_topic", "ntfy_on", "push_test"]) {
+    assert.equal(html.includes(legacy), false, "ancienne alerte encore présente : " + legacy);
+  }
+  assert.ok(html.includes("window.VAlexPush.enable()"));
+  assert.ok(html.includes("window.VAlexPush.state()"));
 });
 
 test("un vendeur doit saisir un motif avant de refuser une commande", () => {
   const html = site("index.html");
-  const checks = html.match(/Ajoutez un motif précis \\(4 caractères minimum\\)/g) || [];
-  assert.ok(checks.length >= 3, "les trois parcours de refus demandent un motif");
+  const phrase = "Ajoutez un motif précis (4 caractères minimum)";
+  const checks = html.split(phrase).length - 1;
+  assert.ok(checks >= 3, "les trois parcours de refus demandent un motif");
 });
