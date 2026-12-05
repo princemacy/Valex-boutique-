@@ -22,19 +22,19 @@ Le service est en cours de lancement. Le catalogue public peut rester vide tant 
 
 - Les boutiques sont examinées avant d'être visibles.
 - Le badge « Vérifiée par VAlex » demande une pièce d'identité et, si elle existe, la vérification de la boutique physique.
-- Le checkout centralisé VAlex via Kobara est le seul parcours de paiement en ligne prévu sur le site.
-- Tant que Kobara Live n'est pas activé côté serveur, aucune commande payable n'est créée et aucun paiement n'est lancé.
+- Le paiement centralisé VAlex est le parcours sécurisé prévu pour les commandes en ligne.
+- Le paiement centralisé est actuellement indisponible. L'état affiché dans le checkout fait foi ; ne transférez jamais d'argent directement à un vendeur pour une commande VAlex.
 - Les acheteurs ne doivent pas transférer d'argent directement à un vendeur pour une commande VAlex.
 - L'ouverture et la tenue d'une boutique éligible sont gratuites jusqu'au 31 décembre 2026 inclus, calculées côté serveur sur le fuseau America/Port-au-Prince.
 - Après le 31 décembre 2026, aucun prélèvement automatique et aucune suspension automatique ne sont prévus. Les conditions seront annoncées à l'avance.
-- Les commissions de parrainage de 2 % sont inscrites dans un registre comptable distinct, sans solde disponible, sans portefeuille et sans retrait.
-- La collecte de notes et d'avis est fermée. Aucune nouvelle note ne peut être soumise. Les données historiques restent conservées en base, sans être affichées.
+- Le programme de parrainage est soumis aux conditions et à l'état affichés dans l'espace partenaire.
+- Un acheteur ayant une commande livrée peut soumettre un avis. Les avis sont soumis aux règles de modération de VAlex avant publication.
 - Le support comprend un assistant et un transfert vers un humain, en français et en créole haïtien. Les pièces jointes acceptées sont JPG, PNG, WebP, PDF et texte, dans la limite de 5 Mo.
 - VAlex ne vend aucune donnée personnelle et n'affiche pas de publicité ciblée sur les messages.
 
 ## Ce que VAlex n'expose pas
 
-- Aucun portefeuille acheteur ou vendeur, aucun solde, aucun dépôt, aucun retrait.
+- Les soldes, écritures comptables, paramètres de paiement et données de retrait internes ne sont pas publiés dans les pages publiques.
 - Aucun faux avis, faux compteur, fausse note ou fausse statistique.
 - Aucun faux contenu publicitaire et aucun compteur d'emplacements inventé.
 - Aucun prélèvement automatique après la période de gratuité.
