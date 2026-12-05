@@ -316,7 +316,7 @@ test("le compte affiche une seule ligne Ambassadeur dans le menu normal", () => 
 });
 
 
-test("le checkout public utilise le paiement groupé Kobara, pas le vieux endpoint individuel", () => {
+test("le checkout public utilise le paiement groupé VAlex, pas l’ancien endpoint individuel", () => {
   const html = site("index.html");
   assert.match(html, /checkout_place_order_group/);
   assert.match(html, /valex-kobara/);
@@ -499,7 +499,7 @@ test("les textes d'aide et l'assistant n'encouragent plus le paiement direct au 
   const agent = site("agent.js");
   assert.match(faq, /aucune commande n'est envoyée et aucun paiement n'est lancé/);
   assert.match(faq, /Ne transférez jamais d'argent directement au numéro personnel d'un vendeur/);
-  assert.match(agent, /checkout centralisé VAlex via Kobara est actuellement désactivé/);
+  assert.match(agent, /paiement centralisé VAlex est actuellement indisponible/);
   assert.doesNotMatch(agent, /Utilisez le paiement direct au vendeur/);
 });
 
@@ -664,4 +664,53 @@ test("les boutiques suivies ne sont pas comptées deux fois", () => {
   assert.ok(account.includes("Vus récemment"));
   assert.ok(!account.includes("Boutiques suivies"));
   assert.ok(html.includes("grid-template-columns:repeat(2,minmax(0,1fr))"));
+});
+
+
+test("les assistants IA sont séparés entre Mes achats et le tableau de bord boutique", () => {
+  const html = site("index.html");
+  const accountStart = html.lastIndexOf("async account(){");
+  const accountEnd = html.indexOf("async accountInfos(){", accountStart);
+  const account = html.slice(accountStart, accountEnd);
+  assert.match(account, /row\('#\/assistant','spark','Assistant d’achat'/);
+  const buyerStart = html.indexOf("V.assistant=async function(){");
+  const buyerEnd = html.indexOf("/* L'assistant reste accessible", buyerStart);
+  const buyer = html.slice(buyerStart, buyerEnd);
+  assert.match(buyer, /Assistant d’achat/);
+  assert.doesNotMatch(buyer, /VAlex Pro|id="aiW"|web:/);
+  assert.match(html, /<h3>IA de ma boutique<\/h3>/);
+  assert.match(html, /Créer une fiche avec l’IA/);
+});
+
+test("les outils IA Pro obsolètes et la ligne de revenu interne ne sont plus affichés", () => {
+  const html = site("index.html");
+  assert.doesNotMatch(html, /Vitrine premium par l'IA|callAI\('shop_layout'\)|VIT_ACC/);
+  assert.doesNotMatch(html, /Argent des commandes livrées \(60 jours\)/);
+});
+
+test("les contenus publics ne divulguent pas les détails du paiement ou la comptabilité interne", () => {
+  for (const path of ["faq.html", "agent.js", "llms.txt", "locale.js"]) {
+    assert.doesNotMatch(site(path), /Kobara/i);
+  }
+  const readme = repoFile("README.md");
+  assert.doesNotMatch(readme, /Kobara|princemacy\/Valex-boutique/);
+  assert.doesNotMatch(site("finance-core.mjs"), /Dû à Kobara/i);
+  assert.doesNotMatch(site("refunds-core.mjs"), /kobara:\s*["']Kobara/i);
+});
+
+test("les textes de paiement destinés aux clients ne divulguent pas les fonds internes", () => {
+  const html = site("index.html");
+  for (const text of [
+    "Kobara est configuré en mode Live",
+    "Kobara Live n'est pas encore activé",
+    "via Kobara",
+    "page sécurisée Kobara",
+    "Kobara a confirmé le paiement",
+    "Les fonds restent bloqués par VAlex",
+    "Argent des commandes livrées",
+  ]) assert.ok(!html.includes(text), "texte sensible trouvé : " + text);
+  const worker = site("_worker.js");
+  assert.ok(!worker.includes("Paiement centralisé VAlex (Kobara)"));
+  assert.ok(!worker.includes("Kobara confirme avant la préparation."));
+  assert.ok(!worker.includes("Vérification auprès de Kobara"));
 });
