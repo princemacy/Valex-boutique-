@@ -104,7 +104,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /supabase/i);
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil|message/i);
-  assert.match(sw, /valex-static-v5/);
+  assert.match(sw, /valex-static-v6/);
   assert.doesNotMatch(sw, /valex-static-v4/);
   assert.doesNotMatch(sw, /valex-static-v3/);
   for (const asset of ["/locale.js", "/account-programs.js", "/moncash.svg", "/natcash.svg"]) {
