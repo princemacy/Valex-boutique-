@@ -531,6 +531,13 @@ async function send(text) {
       addMessage("assistant", "L'historique de cette conversation n'est pas disponible pour le moment. Vous pouvez continuer à écrire, mais ce fil risque de ne pas être conservé.", { system: true, canned: true });
     }
   }
+  if (state.ticketId) {
+    try {
+      await persistAITranscript();
+    } catch (_) {
+      addMessage("assistant", "L'enregistrement de votre question a échoué. Vous pouvez continuer, mais vérifiez l'historique dans Assistance.", { system: true, canned: true });
+    }
+  }
 
   try {
     const data = await callAI(value);
