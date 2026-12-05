@@ -1,10 +1,9 @@
 // VAlex - logique pure des preferences de notification (p52).
 //
-// Le serveur resout une preference par type exact, puis par le type global
-// `*`, puis par defaut (tout active). Les familles push_order_* et push_*
-// sont emis par les transitions de commande et peuvent etre reglees
-// separement pour les acheteurs et les vendeurs. Les anciennes familles
-// order_*, withdrawal_* et ad_* restent regies par le reglage global.
+// Le serveur resout une preference par type exact, puis par famille de role,
+// puis par le type global `*`, puis par defaut (tout active). Les familles
+// push_order_* et push_* sont reglees separement pour acheteurs et vendeurs.
+// Les anciens types order_*, withdrawal_* et ad_* restent globaux.
 //
 // Aucun acces reseau ici, aucune valeur inventee.
 
@@ -43,7 +42,7 @@ export const KNOWN_KINDS = Object.freeze([
   },
 ]);
 
-// Familles a nom variable : elles suivent le reglage global.
+// Familles de commande emises par le serveur et reglables separement.
 export const DYNAMIC_FAMILIES = Object.freeze([
   { prefix: "push_order_seller_", label: "Commandes du vendeur", note: "nouvelle commande, acceptation et suivi" },
   { prefix: "push_order_buyer_", label: "Commandes de l'acheteur", note: "acceptation, progression et réception" },
@@ -81,7 +80,7 @@ export function normalizePreferencesMap(rows) {
   return map;
 }
 
-// Resolution identique au serveur : exact, puis global, puis defaut.
+// Resolution identique au serveur : exact, puis famille, puis global, puis defaut.
 export function effective(map, kind) {
   const prefs = map instanceof Map ? map : normalizePreferencesMap(map);
   if (!isValidKind(kind)) return { ...DEFAULTS, source: "default" };
@@ -222,7 +221,7 @@ export function assessAccess({ signedIn, moduleAvailable } = {}) {
     reason: "ready",
     title: "Préférences de notification",
     message:
-      "Chaque type peut être coupé séparément. Tant qu'aucune exception n'est posée, le réglage global s'applique. Les commandes, retraits et publicités utilisent un type par statut : ils suivent le réglage global.",
+      "Chaque type peut être coupé séparément. Tant qu'aucune exception n'est posée, le réglage global s'applique. Les commandes acheteur/vendeur et leurs rappels disposent de réglages séparés. Les anciens types de commande, retraits et publicités suivent le réglage global.",
   };
 }
 
