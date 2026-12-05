@@ -73,6 +73,18 @@ export async function listTickets(limit = 30) {
   return normalizeTickets(data);
 }
 
+export async function openAITicket({ subject, category, language = "fr" } = {}) {
+  const clean = validateOpen({ subject, category, body: null });
+  const lang = language === "ht" ? "ht" : "fr";
+  const { data, error } = await client().rpc("support_ai_open", {
+    p_subject: clean.subject,
+    p_category: clean.category,
+    p_language: lang,
+  });
+  if (error) throw new Error(error.message || "demande_refusee");
+  return data;
+}
+
 export async function openTicket({ subject, category, body, orderId, shopId } = {}) {
   const clean = validateOpen({ subject, category, body });
   const { data, error } = await client().rpc("support_open", {
@@ -241,6 +253,7 @@ export {
 
 const api = {
   listTickets,
+  openAITicket,
   openTicket,
   loadTicket,
   reply,
