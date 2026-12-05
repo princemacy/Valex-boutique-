@@ -9242,22 +9242,22 @@ async function start(){
      jamais laisser l'utilisateur prisonnier du logo. On affiche le
      shell même si le catalogue/session n'a pas pu être chargé. */
   let startupNotice='';
-  try{
-    const cats=await bootDeadline(loadCategories(),15000,'Le catalogue met trop de temps à répondre.');
-    NET_OK=!!cats;
-    if(!cats)startupNotice='Le catalogue est momentanément indisponible.';
-  }catch(error){
-    NET_OK=false;
-    S.cats=[]; S.rayons=[]; S.subs={};
+  const [catsRes,sessRes]=await Promise.allSettled([
+    bootDeadline(loadCategories(),6000,'Le catalogue met trop de temps à répondre.'),
+    bootDeadline(loadSession(),6000,'La session met trop de temps à se charger.')
+  ]);
+  if(catsRes.status==='fulfilled'){
+    NET_OK=!!catsRes.value;
+    if(!catsRes.value)startupNotice='Le catalogue est momentanément indisponible.';
+  }else{
+    NET_OK=false; S.cats=[]; S.rayons=[]; S.subs={};
     startupNotice='Connexion au catalogue impossible. Vérifiez Internet puis actualisez.';
-    console.warn('[VAlex] catalogue indisponible au démarrage',error);
+    console.warn('[VAlex] catalogue indisponible au démarrage',catsRes.reason);
   }
-  try{
-    await bootDeadline(loadSession(),12000,'La session met trop de temps à se charger.');
-  }catch(error){
+  if(sessRes.status==='rejected'){
     S.user=null; S.profile=null; S.shop=null;
     startupNotice=startupNotice||'La session n’a pas pu être chargée. Vous pouvez réessayer depuis Mon compte.';
-    console.warn('[VAlex] session indisponible au démarrage',error);
+    console.warn('[VAlex] session indisponible au démarrage',sessRes.reason);
   }
   loadCart();
 
