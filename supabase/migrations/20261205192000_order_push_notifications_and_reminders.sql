@@ -1,6 +1,6 @@
 -- VAlex: commande et rappels push sans fournisseur tiers ni frais par message.
 -- First alert + 23 hourly reminders (24 max); buyer delivery reminders every 5 min.
--- Push-only reminder kinds begin with "push_" so they do not enqueue transactional email.
+-- Operational push_ kinds use in-app + Web Push delivery, without transactional email.
 
 -- Private, idempotent schedule. No client can read or modify these counters.
 CREATE SCHEMA IF NOT EXISTS private;
