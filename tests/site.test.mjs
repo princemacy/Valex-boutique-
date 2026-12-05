@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { kindLabel, notificationHref } from "../site/notifications-core.mjs";
+import { sellerTransitions } from "../site/orders-core.mjs";
 
 import {
   AD_SLOT_COUNT,
@@ -685,9 +686,13 @@ test("un vendeur doit saisir un motif avant de refuser une commande", () => {
 
 test("les notifications de commande distinguent acheteur et vendeur", () => {
   const orderId = "123e4567-e89b-12d3-a456-426614174000";
+  assert.equal(kindLabel("push_order_seller_new_order"), "Commande vendeur");
+  assert.equal(kindLabel("push_order_buyer_accepted"), "Commande acheteur");
   assert.equal(kindLabel("push_seller_accept_reminder"), "Rappel vendeur");
   assert.equal(kindLabel("push_seller_progress_reminder"), "Suivi vendeur");
   assert.equal(kindLabel("push_buyer_delivery_reminder"), "Confirmation livraison");
+  assert.ok(sellerTransitions({ state: "pending_payment" }).includes("accepted_by_seller"));
+  assert.ok(sellerTransitions({ state: "pending_payment" }).includes("cancelled"));
   assert.equal(
     notificationHref({ order_id: orderId, url: "#/commandes?t=pending" }),
     "#/commandes?t=pending",
@@ -715,6 +720,12 @@ test("la migration limite et arrête les rappels de commande", () => {
   );
   assert.ok(migration.includes("seller_accept_reminders_sent BETWEEN 0 AND 23"));
   assert.ok(migration.includes("seller_progress_reminders_sent BETWEEN 0 AND 3"));
+  assert.ok(migration.includes("CREATE OR REPLACE FUNCTION public.expire_pending_orders"));
+  assert.ok(migration.includes("o.fulfillment_state='pending_payment' AND o.payment_method<>'online'"));
+  assert.ok(migration.includes("payment_method<>'online'"));
+  assert.ok(migration.includes("push_order_buyer_placed"));
+  assert.ok(migration.includes("ELSE\n      UPDATE public.orders"));
+
   assert.ok(migration.includes("buyer_delivery_reminders_sent BETWEEN 0 AND 12"));
   assert.ok(migration.includes("interval '1 hour'"));
   assert.ok(migration.includes("interval '5 minutes'"));
