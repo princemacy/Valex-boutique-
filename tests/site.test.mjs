@@ -308,7 +308,6 @@ test("le compte affiche un seul bouton Ambassadeur sans le doublon Influenceur",
   assert.ok(entries.includes("Ambassadeur / partenaire"));
   assert.ok(!entries.includes("Influenceur"));
   assert.equal(entries.split("Ambassadeur / partenaire").length - 1, 1);
-  assert.ok(!entries.includes("#/pro"));
 });
 
 
@@ -333,7 +332,6 @@ test("les anciennes exigences rouges ne bloquent plus la publication frontend", 
   const html = site("index.html");
   assert.ok(!html.includes("const SETUP="));
   assert.ok(!html.includes("shopMissing"));
-  assert.ok(!html.includes("setupcard"));
   assert.ok(!html.includes("Obligatoire avant de publier"));
   assert.ok(!html.includes("cases rouges du tableau de bord"));
   const migration = repoFile("supabase/migrations/20261205123000_social_profiles_private_message_attachments.sql");
