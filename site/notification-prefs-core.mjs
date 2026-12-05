@@ -1,11 +1,10 @@
 // VAlex - logique pure des preferences de notification (p52).
 //
 // Le serveur resout une preference par type exact, puis par le type global
-// `*`, puis par defaut (tout active). Les types `order_*`, `withdrawal_*` et
-// `ad_*` dependent du statut : leur nom exact n'est pas connu a l'avance.
-// On ne propose donc PAS de reglage par famille : seul le global les couvre.
-// Inventer un interrupteur « toutes les commandes » qui ne changerait rien
-// serait un mensonge d'interface.
+// `*`, puis par defaut (tout active). Les familles push_order_* et push_*
+// sont emis par les transitions de commande et peuvent etre reglees
+// separement pour les acheteurs et les vendeurs. Les anciennes familles
+// order_*, withdrawal_* et ad_* restent regies par le reglage global.
 //
 // Aucun acces reseau ici, aucune valeur inventee.
 
