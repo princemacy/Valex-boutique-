@@ -1,7 +1,7 @@
 {
   "name": "VAlex Boutique",
   "short_name": "VAlex",
-  "description": "Achetez et vendez en Haïti. Boutiques vérifiées, paiement à la livraison.",
+  "description": "Achetez et vendez en Haïti. Boutiques examinées et paiement centralisé VAlex lorsque disponible.",
   "lang": "fr",
   "dir": "ltr",
   "start_url": "/",
