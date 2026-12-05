@@ -402,10 +402,10 @@ async function ensureTicket(firstText) {
   const MP = await module();
   if (!MP) throw new Error("assistance_indisponible");
   if (state.ticketId) return state.ticketId;
-  const ticketId = await MP.openTicket({
+  const ticketId = await MP.openAITicket({
     subject: subjectFor(firstText),
     category: categoryFor(firstText),
-    body: String(firstText || "").slice(0, 1900),
+    language: state.language || "fr",
   });
   state.ticketId = ticketId;
   store();
