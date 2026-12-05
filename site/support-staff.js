@@ -167,7 +167,7 @@ export async function loadThread(ticketId, meId = null) {
   if (!ticket) throw new Error("demande_introuvable");
   const messages = await sb
     .from("support_messages")
-    .select("id,sender_id,body,is_internal,created_at")
+    .select("id,sender_id,body,is_internal,created_at,author_kind,ai_generated,attachment_path")
     .eq("ticket_id", id)
     .order("created_at", { ascending: true });
   if (messages.error) throw new Error("assistance_indisponible");
