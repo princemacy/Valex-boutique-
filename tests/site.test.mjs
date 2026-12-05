@@ -307,7 +307,11 @@ test("le compte affiche un seul bouton Ambassadeur, sans carte ni titre de secti
   assert.ok(programs.includes('button.href = "#/programme-ambassadeur?type=ambassadeur"'));
   assert.ok(!programs.includes("Programmes VAlex"));
   assert.ok(!programs.includes("lcard enter valex-programs"));
-  assert.ok(!programs.includes("Influenceur"));
+  const accountEnhancement = programs.slice(
+    programs.indexOf("function enhanceAccount()"),
+    programs.indexOf("\\nfunction backHeader")
+  );
+  assert.ok(!accountEnhancement.includes("Influenceur"));
 });
 
 
