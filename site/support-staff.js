@@ -17,7 +17,8 @@ import {
 } from "./support-staff-core.mjs";
 
 const COLUMNS =
-  "id,requester_id,subject,category,status,priority,assigned_to,order_id,shop_id,created_at,updated_at,resolved_at,ai_transcript";
+  "id,requester_id,subject,category,status,priority,assigned_to,order_id,shop_id,created_at,updated_at,resolved_at";
+const THREAD_COLUMNS = COLUMNS + ",ai_transcript";
 
 function client() {
   if (typeof window === "undefined" || !window.sb) {
@@ -161,7 +162,7 @@ export async function loadThread(ticketId, meId = null) {
   const id = String(ticketId ?? "").trim();
   if (!id) throw new Error("demande_introuvable");
   const sb = client();
-  const head = await sb.from("support_tickets").select(COLUMNS).eq("id", id).maybeSingle();
+  const head = await sb.from("support_tickets").select(THREAD_COLUMNS).eq("id", id).maybeSingle();
   if (head.error || !head.data) throw new Error("demande_introuvable");
   const ticket = normalizeStaffTicket(head.data);
   if (!ticket) throw new Error("demande_introuvable");
