@@ -3594,30 +3594,6 @@ const V={
     };
   },
 
-  async plan(){
-    if(!S.user){ go('#/compte'); return; }
-    if(!S.shop){
-      this.set('<div class="phead enter"><div class="phead__t"><h1>Abonnement</h1>'+
-        '<p>La gratuité de lancement concerne les boutiques.</p></div></div>'+
-        '<div class="card enter"><div class="card__b stack">'+
-        '<h3>Vous n\'avez pas encore de boutique</h3>'+
-        '<p class="t-small">Ouvrez votre boutique pour voir son statut de gratuité. Aucune carte n\'est demandée et aucun prélèvement automatique n\'est branché.</p>'+
-        '<a class="btn btn--pri" href="#/devenir-vendeur">Ouvrir ma boutique</a></div></div>');
-      return;
-    }
-    const {data:f,error}=await sb.rpc('shop_free_status',{p_shop:S.shop.id});
-    if(error){ this.set('<div class="p47note">'+ico('alert',2)+'<span>Le statut de gratuité n\'est pas disponible : '+esc(error.message)+'</span></div>'); return; }
-    const free=!!(f&&f.is_free);
-    const until=f&&f.free_until?new Date(f.free_until+'T12:00:00').toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'}):'31 décembre 2026';
-    this.set('<div class="phead enter"><div class="phead__t"><h1>Abonnement</h1>'+
-      '<p>Statut calculé par le serveur, dans le fuseau '+esc(f&&f.timezone||'America/Port-au-Prince')+'.</p></div></div>'+
-      '<div class="card enter"><div class="card__b">'+
-      '<span class="badge '+(free?'badge--live':'badge--warn')+'"><span class="dot"></span>'+(free?'Gratuit':'Période de gratuité terminée')+'</span>'+
-      '<h2 class="t-h1" style="margin-top:12px">'+(free?'Gratuit jusqu\'au '+until+' inclus':'La gratuité de lancement est terminée')+'</h2>'+
-      '<p class="t-sub" style="margin-top:6px">'+(free?'Il reste '+f.days_left+' jours. Aucune carte demandée, aucun prélèvement automatique, aucune commission sur vos ventes.':'Aucun prélèvement et aucune suspension automatiques. Votre boutique reste en ligne ; les conditions seront annoncées à l\'avance.')+'</p></div>'+
-      '<div class="card__f"><span class="t-small">Aucun paiement récurrent n\'est branché. Aucun prélèvement ne sera lancé sans une information préalable et une autorisation distincte.</span></div></div>');
-  },
-
   async settings(){
     const p=S.profile||{};
     this.set('<div class="phead enter"><div class="phead__t"><h1>Paramètres</h1><p>Votre compte.</p></div></div>'+
