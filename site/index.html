@@ -9317,15 +9317,17 @@ const wiz={
     }catch(_){}
     busy('#nx',true,'Création…');
     try{
+      if(pushPermissionPromise){
+        const permission=await pushPermissionPromise.catch(()=> 'denied');
+        if(permission==='granted')localStorage.setItem('valex_push_pending','1');
+      }else if(typeof Notification!=='undefined'&&Notification.permission==='granted'){
+        localStorage.setItem('valex_push_pending','1');
+      }
       if(!S.user){
         const {data,error}=await sb.auth.signUp({email:d.acc.email,password:d.acc.pw,
           options:{emailRedirectTo:location.origin+location.pathname,data:{role:role,first_name:d.user.firstName,last_name:d.user.lastName,
             phone:d.user.phone,department:d.user.department,username:d.user.username||null,terms_accepted:true,terms_version:'2026-12-05',terms_accepted_at:new Date().toISOString(),valex_notification_consent:'operational',valex_notification_consent_at:new Date().toISOString()}}});
         if(error)throw error;
-        if(pushPermissionPromise){
-          const permission=await pushPermissionPromise.catch(()=> 'denied');
-          if(permission==='granted')localStorage.setItem('valex_push_pending','1');
-        }
         if(!data.session){
           busy('#nx',false);
           return ask({title:'Confirmation par email requise',
@@ -9347,6 +9349,14 @@ const wiz={
             else toast(unErr.message||'Le nom d\'utilisateur sera à confirmer dans Mon profil.');
           }
         }
+        await loadSession();
+      }else if(this.role==='shop-only'){
+        const acceptedAt=new Date().toISOString();
+        const {error:consentError}=await sb.auth.updateUser({data:{
+          terms_accepted:true,terms_version:'2026-12-05',terms_accepted_at:acceptedAt,
+          valex_notification_consent:'operational',valex_notification_consent_at:acceptedAt
+        }});
+        if(consentError)throw consentError;
         await loadSession();
       }
       if(role==='seller'||this.role==='shop-only'){
