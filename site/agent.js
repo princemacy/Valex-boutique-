@@ -249,11 +249,11 @@ function buttonMarkup() {
 
 const FAQ = {
   order: "Pour suivre une commande : Compte > Mes commandes. Le vendeur a 24 h pour accepter. Le code de réception est donné uniquement quand l'article est entre vos mains. Si le colis n'arrive pas, ouvrez « Problème » sur la commande.",
-  delivery: "Le paiement se fait directement au vendeur : espèces à la livraison, MonCash ou NatCash. VAlex ne détient pas l'argent des ventes. La livraison et ses frais sont fixés par le vendeur et affichés avant la commande. Quand VAlex livre, 20 % des frais de livraison rémunèrent le service de livraison.",
+  delivery: "Le checkout centralisé VAlex via Kobara est actuellement désactivé. Tant que l'écran de commande affiche « Paiement VAlex indisponible », aucune commande n'est envoyée et aucun paiement n'est lancé. Ne transférez pas d'argent directement au numéro personnel d'un vendeur pour une commande VAlex. La livraison et ses frais sont indiqués sur la fiche produit.",
   free: "Toutes les boutiques éligibles sont gratuites jusqu'au 31 décembre 2026 inclus, calculé en heure d'Haïti. Après cette date, aucun prélèvement et aucune suspension automatiques : les conditions seront annoncées à l'avance. Aucune commission n'est prélevée sur les ventes.",
   reviews: "Les notes et avis sont fermés. Les données historiques restent conservées, mais aucune nouvelle note ne peut être soumise et aucune note n'est affichée sur le site.",
   referral: "Le parrainage est un registre comptable de 2 %. Il n'y a ni solde disponible, ni retrait, ni portefeuille client. Un gain éventuel est traité manuellement par la comptabilité.",
-  payment: "Le paiement en ligne n'est pas ouvert. Utilisez le paiement direct au vendeur. Aucun débit automatique n'est activé.",
+  payment: "Le paiement centralisé VAlex via Kobara n'est pas encore activé en mode Live. N'effectuez pas de transfert direct à un vendeur pour une commande VAlex. Le checkout vous indiquera quand un paiement sécurisé est effectivement disponible.",
   account: "Pour un compte : utilisez l'adresse email exacte de l'inscription, puis « Mot de passe oublié ». Ne partagez jamais votre mot de passe ni un code de vérification.",
 };
 
