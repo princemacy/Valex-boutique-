@@ -759,7 +759,7 @@ body{background:#fff}
 .prog>svg{width:16px;height:16px}
 .ring{width:46px;height:46px;border-radius:50%;background:conic-gradient(var(--pine) calc(var(--p)*1%),#FFD9BF 0);display:grid;place-items:center;flex:0 0 auto}
 .ring b{width:36px;height:36px;border-radius:50%;background:#FFF4EC;display:grid;place-items:center;font-size:11px}
-.tri{display:grid;grid-template-columns:repeat(3,1fr);margin-top:14px;border:1px solid var(--line);border-radius:12px}
+.tri{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:14px;border:1px solid var(--line);border-radius:12px}
 .tri a{display:flex;flex-direction:column;align-items:center;padding:12px 4px;text-align:center}
 .tri a+a{border-left:1px solid var(--line)}
 .tri b{font-size:18px;font-family:var(--ff-d)}
@@ -4649,34 +4649,47 @@ Object.assign(V,{
     if(!S.user)return _origAccount.call(V);
     topbar('back',{title:'Compte'});
     const p=S.profile||{}, nm=((p.first_name||'')+' '+(p.last_name||'')).trim()||S.user.email;
-    const [o,fav,fol,adr]=await Promise.all([
+    const [o,fav,fol,adr,shopOrdersResult,shopFollowersResult]=await Promise.all([
       sb.from('orders').select('id,status').eq('buyer_id',S.user.id),
       sb.from('favorites').select('product_id').eq('user_id',S.user.id),
       sb.from('follows').select('shop_id').eq('user_id',S.user.id),
-      sb.from('addresses').select('id').eq('user_id',S.user.id)]);
-    const ords=o.data||[], cnt=st=>ords.filter(x=>st.includes(x.status)).length;
+      sb.from('addresses').select('id').eq('user_id',S.user.id),
+      S.shop?sb.from('orders').select('status').eq('shop_id',S.shop.id):Promise.resolve({data:[],error:null}),
+      S.shop?sb.rpc('follower_count',{s:S.shop.id}):Promise.resolve({data:0,error:null})]);
+    const ords=o.data||[], shopOrders=shopOrdersResult.data||[];
+    const cnt=st=>ords.filter(x=>st.includes(x.status)).length;
+    const shopCnt=st=>shopOrders.filter(x=>x.status===st).length;
+    const followersCount=S.shop?(shopFollowersResult.error?'—':Number(shopFollowersResult.data||0)):0;
+    const followingCount=S.shop?0:(fol.error?'—':(fol.data||[]).length);
     const parts=[p.first_name,p.last_name,p.phone,p.department,(adr.data||[]).length];
     const pct=Math.round(parts.filter(Boolean).length/parts.length*100);
     const vus=LS.get('valex_vus',[]).length;
     const row=(h,i,l,sub)=>'<a class="lrow" href="'+attr(h)+'">'+ico(i)+'<span>'+l+(sub?'<em>'+sub+'</em>':'')+'</span>'+ico('chev',2)+'</a>';
     this.set('<div class="me enter"><div class="me__av">'+esc((nm[0]||'V').toUpperCase())+'</div><div class="me__n"><strong>'+esc(nm)+'</strong>'+
-      '<span>'+(S.shop?'Vendeur · '+esc(S.shop.name):'Acheteur')+'</span></div>'+
+      '<span>'+(S.shop?'Acheteur · Boutique liée':'Acheteur')+'</span>'+
+      '<div class="profile-counts">'+
+        '<div class="profile-count"><b>'+String(followersCount)+'</b><span>Abonnés</span></div>'+
+        '<a class="profile-count" href="#/suivis"><b>'+String(followingCount)+'</b><span>Abonnements</span></a>'+
+      '</div></div>'+
       '<a class="iconbtn" href="#/compte/infos" aria-label="Mes informations">'+ico('gear')+'</a></div>'+
       (pct<100?'<a class="prog enter" href="#/compte/infos"><span class="ring" style="--p:'+pct+'"><b>'+pct+'%</b></span><span><strong>Complétez votre profil</strong><span>'+
         (!(adr.data||[]).length?'Ajoutez votre adresse pour commander plus vite.':'Ajoutez votre téléphone et votre département.')+'</span></span>'+ico('chev',2)+'</a>':'')+
-      '<div class="tri enter"><a href="#/favoris"><b>'+(fav.data||[]).length+'</b><span>Liste d\'envies</span></a><a href="#/historique"><b>'+vus+'</b><span>Vus récemment</span></a><a href="#/suivis"><b>'+(fol.data||[]).length+'</b><span>Boutiques suivies</span></a></div>'+
-      '<div class="card enter" style="margin-top:12px"><div class="card__h"><h3>Mes commandes</h3><a class="more" href="#/mes-commandes" style="margin-left:auto">Voir tout</a></div>'+
+      '<div class="tri enter"><a href="#/favoris"><b>'+(fav.data||[]).length+'</b><span>Liste d\'envies</span></a><a href="#/historique"><b>'+vus+'</b><span>Vus récemment</span></a></div>'+
+      (S.shop?'<div class="card enter shop-orders" style="margin-top:12px"><div class="card__h"><h3>Commandes de ma boutique</h3><a class="more" href="#/commandes?t=pending" style="margin-left:auto">Gérer</a></div>'+
+        '<div class="oicons">'+[['pending','wait','En attente'],['confirmed','pkg','En cours'],['shipped','truck','Expédiées'],['delivered','star','Livrées'],['cancelled','x','Annulées']].map(([st,ic,lab])=>'<a href="#/commandes?t='+st+'">'+ico(ic)+(shopCnt(st)?'<span class="cnt">'+shopCnt(st)+'</span>':'')+'<span>'+lab+'</span></a>').join('')+'</div></div>':'')+
+      '<div class="card enter" style="margin-top:12px"><div class="card__h"><h3>'+ (S.shop?'Mes achats':'Mes commandes') +'</h3><a class="more" href="#/mes-commandes" style="margin-left:auto">Voir tout</a></div>'+
       '<div class="oicons">'+[['pending','wait','En attente'],['confirmed','pkg','En cours'],['shipped','truck','Expédiées'],['delivered','star','À évaluer'],['cancelled','x','Annulées']].map(([s,i,l])=>{
         const n=cnt([s]); return '<a href="#/mes-commandes">'+ico(i)+(n?'<span class="cnt">'+n+'</span>':'')+'<span>'+l+'</span></a>';}).join('')+'</div></div>'+
       '<div class="lcard enter">'+
+        row('#/messages','chat','Messages','Vos conversations avec les vendeurs')+
         (S.shop?row('#/tableau-de-bord','shop','Ma boutique','Produits, commandes, statistiques'):row('#/devenir-vendeur','shop','Ouvrir ma boutique','Gratuit jusqu\'au 31 décembre 2026, sans commission'))+
         row('#/adresses','pin','Mes adresses')+row('#/compte/infos','user','Mes informations')+row('#/mes-remboursements','ret','Mes remboursements','Suivre l\'état de mes demandes')+row('#/assistance','chat','Assistance','Suivre mes demandes')+row('#/livreurs','truck','Devenir livreur VAlex','Bientôt · inscriptions ouvertes')+'</div>'+
       '<div class="lcard enter">'+row('#/aide','help','Service client','Questions fréquentes, nous écrire')+row('/a-propos','help','À propos')+row('/faq','help','FAQ')+row('#/conditions','doc','Conditions')+row('#/confidentialite','lock','Confidentialité')+
         '<button class="lrow" id="outBtn">'+ico('out')+'<span>Se déconnecter</span></button></div>'+
-      '<div class="sechead"><h2>Recommandés pour vous</h2></div><div id="rec">'+skeleton(2)+'</div>');
+      '');
     $('#outBtn').onclick=async ()=>{ if(await ask({title:'Se déconnecter ?',body:'<p>Votre panier reste dans ce téléphone.</p>',ok:'Se déconnecter'})){
       await sb.auth.signOut(); await loadSession(); go('#/'); toast('À bientôt.');}};
-    const all=await fetchCatalog({limit:40}); $('#rec').innerHTML=grid(sortList(all.filter(x=>!x.is_demo),'pert').slice(0,8)); bindCards();
+    /* Les recommandations restent sur l'accueil pour ne pas retarder l'ouverture du compte. */
   },
 
   async accountInfos(){
@@ -5498,24 +5511,6 @@ V.account=async function(){
   const p=S.profile||{}, av=$('.me__av');
   if(av){ const a=document.createElement('a'); a.href='#/profil/me'; a.className='me__av'; a.setAttribute('aria-label','Voir mon profil');
     a.innerHTML=p.avatar_url?'<img src="'+attr(shopImg(p.avatar_url))+'" alt="">':av.innerHTML; av.replaceWith(a); }
-  const nameBox=$('.me__n');
-  if(nameBox){
-    let stats=nameBox.querySelector('.profile-counts');
-    if(!stats){ stats=document.createElement('span'); stats.className='profile-counts'; nameBox.appendChild(stats); }
-    let followers=0, following=0;
-    try{
-      if(S.shop){
-        const r=await sb.rpc('follower_count',{s:S.shop.id});
-        followers=r.error?'—':Number(r.data||0);
-        following=0;
-      }else{
-        const r=await sb.from('follows').select('shop_id',{count:'exact',head:true}).eq('user_id',S.user.id);
-        following=r.error?'—':Number(r.count||0);
-        followers=0;
-      }
-    }catch(_){ followers='—'; following='—'; }
-    stats.innerHTML='<b>'+String(followers)+'</b> abonnés <span>·</span> <b>'+String(following)+'</b> abonnements';
-  }
   const g=$('.me .iconbtn'); if(g){g.setAttribute('href','#/reglages'); g.setAttribute('aria-label','Réglages');}
   $$('.oicons a').forEach((a,i)=>a.setAttribute('href','#/mes-commandes?t='+['pending','confirmed','shipped','delivered','cancelled'][i]));
   $$('.lrow').forEach(r=>{ const h=r.getAttribute('href'); if(h==='#/adresses')r.remove(); if(h==='#/compte/infos'){const s=r.querySelector('span'); if(s)s.childNodes[0].textContent='Mon profil et mes adresses';} });
@@ -5928,16 +5923,12 @@ V.account=async function(){
       if(a<18||a>110)return toast('Il faut avoir 18 ans ou plus.'); if(!/^\d{8}$/.test(ph))return toast('Un numéro haïtien compte 8 chiffres.'); if(!d)return toast('Choisissez votre département.');
       const {error}=await sb.from('profiles').update({age:a,phone:ph,department:d}).eq('id',S.user.id); if(error)return fail(error,'Profil'); await loadSession(); toast('Inscription terminée.'); V.account(); };
   }
-  /* Le vendeur voit aussi les commandes de SA boutique, séparées des siennes */
   const lc=$('.lcard');
-  if(S.shop&&lc){ const {data:os}=await sb.from('orders').select('status').eq('shop_id',S.shop.id); const c=k=>(os||[]).filter(o=>o.status===k).length;
-    lc.insertAdjacentHTML('beforebegin','<div class="card enter" style="margin-top:12px"><div class="card__h"><h3>Commandes de ma boutique</h3><a class="more" href="#/commandes?t=pending" style="margin-left:auto">Gérer</a></div>'+
-      '<div class="oicons">'+OST.map(([k,i,l])=>'<a href="#/commandes?t='+k+'">'+ico(i)+(c(k)?'<span class="cnt">'+c(k)+'</span>':'')+'<span>'+l+'</span></a>').join('')+'</div></div>'); }
   $$('.card .card__h h3').forEach(x=>{ if(x.textContent==='Mes commandes')x.textContent=S.shop?'Mes achats':'Mes commandes'; });
-  if(lc){ const r=(h,i,l,sub)=>'<a class="lrow" href="'+attr(h)+'">'+ico(i)+'<span>'+l+(sub?'<em>'+sub+'</em>':'')+'</span>'+ico('chev',2)+'</a>';
-    lc.insertAdjacentHTML('afterbegin',r('#/messages','chat','Messages','Vos conversations avec les vendeurs'));
-    $$('.lrow').forEach(x=>{ if(x.getAttribute('href')==='#/tableau-de-bord'){const s=x.querySelector('span'); if(s)s.childNodes[0].textContent='Ma boutique (espace vendeur)';}
-      if(x.getAttribute('href')==='#/conditions'){const s=x.querySelector('span'); if(s)s.childNodes[0].textContent='Conditions et règles';} }); }
+  if(lc){ $$('.lrow').forEach(x=>{
+    if(x.getAttribute('href')==='#/tableau-de-bord'){const s=x.querySelector('span'); if(s)s.childNodes[0].textContent='Ma boutique (espace vendeur)';}
+    if(x.getAttribute('href')==='#/conditions'){const s=x.querySelector('span'); if(s)s.childNodes[0].textContent='Conditions et règles';}
+  });}
 };
 const _b=V.becomeSeller;
 V.becomeSeller=function(){ if(!S.user){ toast('Créez d\'abord votre compte gratuit, puis ouvrez votre boutique.'); return go('#/compte'); } return _b.call(this); };
