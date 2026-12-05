@@ -151,7 +151,7 @@ ALTER TABLE public.messages
       AND attachment_size_bytes BETWEEN 1 AND 5242880
       AND attachment_path ~* (
         '^' || sender_id::text || '/' || conversation_id::text ||
-        '/[0-9a-f-]{36}\.(jpg|jpeg|png|webp)$'
+        '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|jpeg|png|webp)$'
       )
       AND (
         (attachment_mime = 'image/jpeg' AND attachment_path ~* '\.(jpg|jpeg)$')
@@ -178,7 +178,7 @@ ON storage.objects
 FOR SELECT TO authenticated
 USING (
   bucket_id = 'message-attachments'
-  AND split_part(name, '/', 2) ~* '^[0-9a-f-]{36}$'
+  AND split_part(name, '/', 2) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
   AND public.in_conversation(split_part(name, '/', 2)::uuid)
 );
 
@@ -189,7 +189,7 @@ WITH CHECK (
   bucket_id = 'message-attachments'
   AND name ~* (
     '^' || auth.uid()::text ||
-    '/[0-9a-f-]{36}/[0-9a-f-]{36}\.(jpg|jpeg|png|webp)$'
+    '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|jpeg|png|webp)$'
   )
   AND public.in_conversation(split_part(name, '/', 2)::uuid)
 );
@@ -200,7 +200,7 @@ FOR DELETE TO authenticated
 USING (
   bucket_id = 'message-attachments'
   AND split_part(name, '/', 1) = auth.uid()::text
-  AND split_part(name, '/', 2) ~* '^[0-9a-f-]{36}$'
+  AND split_part(name, '/', 2) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
   AND public.in_conversation(split_part(name, '/', 2)::uuid)
 );
 
