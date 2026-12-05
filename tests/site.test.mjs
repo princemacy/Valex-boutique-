@@ -722,8 +722,8 @@ test("la section IA accepte une photo, montre des articles et propose le bilan v
   const publicAi = site("va-enhancements.js");
   assert.equal(publicAi, app, "le fichier IA public et le bundle Worker doivent rester identiques");
   const homepage = site("index.html");
-  assert.match(homepage, /src=["']\\/va-enhancements\\.js["']/);
-  assert.match(homepage, /'va-ia':\\(\\)=>\\{\\}/);
+  assert.ok(homepage.includes('<script src="/va-enhancements.js" defer></script>'));
+  assert.ok(homepage.includes("'va-ia':()=>{}"));
   assert.ok(publicAi.includes('data-vaIntegratedAccount="ai"'));
   assert.ok(publicAi.includes('href="#/va-ia"'));
 
@@ -755,8 +755,11 @@ test("la FAQ et À propos reflètent la politique publique et ne publient plus l
   assert.doesNotMatch(faq, /commission de 2 %|registre comptable séparé|d'un portefeuille VAlex|notes et les avis sont-ils fermés/i);
   assert.match(about, /commande marquée « Livrée » peut soumettre un avis/);
   assert.doesNotMatch(about, /commission de 2 %|registre comptable distinct|La collecte de notes et d'avis est fermée|paiement avant livraison directement sur son numéro/i);
-  const ld = faq.match(/<script\\b[^>]*type=["']application\\/ld\\+json["'][^>]*>([\\s\\S]*?)<\\/script>/i);
+  const ldStart = faq.indexOf('<script type="application/ld+json">');
+  const ldBodyStart = faq.indexOf(">", ldStart) + 1;
+  const ldBodyEnd = faq.indexOf("</script>", ldBodyStart);
+  const ld = ldStart >= 0 && ldBodyEnd > ldBodyStart ? faq.slice(ldBodyStart, ldBodyEnd) : null;
   assert.ok(ld, "FAQ structurée présente");
-  const schema = JSON.parse(ld[1]);
+  const schema = JSON.parse(ld);
   assert.ok(schema.mainEntity.some(x => x.name === "Comment fonctionnent les avis et les notes ?"));
 });
