@@ -169,7 +169,8 @@ function patchMainInlineScript(source){
    const i=source.indexOf(startValue);if(i<0)throw new Error('missing-start:'+label);
    const j=source.indexOf(endValue,i+startValue.length);if(j<0)throw new Error('missing-end:'+label);add(i,j,newValue,label);
   };
-  once("const BETA=true;","const BETA=false;","disable-beta-banner");
+  if(source.includes("const BETA=true;")) once("const BETA=true;","const BETA=false;","disable-beta-banner");
+  else if(!source.includes("const BETA=false;")) throw new Error("missing:disable-beta-banner");
   once("const PAY_LABEL={cash:'Espèces à la livraison',moncash:'MonCash',natcash:'NatCash',online:'MonCash en ligne (VAlex)'};","const PAY_LABEL={cash:'Espèces à la livraison',moncash:'MonCash via VAlex',natcash:'NatCash via VAlex',online:'Paiement centralisé VAlex (Kobara)'};","labels");
   all("async product(id){\n    topbar('back',{title:'Produit'});","async product(id){\n    await refreshOnlinePay();\n    topbar('back',{title:'Produit'});","refresh-product");
   all("const pays=[]; if(pay){ if(pay.cash_on_delivery)pays.push('Espèces à la livraison'); if(pay.moncash)pays.push('MonCash'); if(pay.bank_transfer)pays.push('Virement'); }","const pays=ONLINE_PAY?['MonCash via VAlex','NatCash via VAlex']:['Paiement sécurisé VAlex temporairement indisponible'];","product-payment");
