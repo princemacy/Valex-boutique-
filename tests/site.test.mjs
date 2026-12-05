@@ -674,6 +674,15 @@ test("les textes clients ne révèlent pas le fournisseur interne ni les fonds b
   assert.doesNotMatch(html, /fonds du vendeur restent bloqués/i);
 });
 
+test("les réponses de l'assistance ne divulguent pas le fournisseur et respectent les avis éligibles", () => {
+  const agent = site("agent.js");
+  assert.doesNotMatch(agent, /Kobara/i);
+  assert.match(agent, /paiement centralisé VAlex est actuellement indisponible/);
+  assert.match(agent, /Un acheteur ayant une commande livrée peut soumettre un avis/);
+  assert.doesNotMatch(agent, /Les notes et avis sont fermés|aucune nouvelle note ne peut être soumise/i);
+  assert.doesNotMatch(agent, /ni solde disponible, ni retrait, ni portefeuille client/i);
+});
+
 test("la section IA accepte une photo, montre des articles et propose le bilan vendeur", () => {
   const worker = site("_worker.js");
   const encoded = worker.match(/const ENHANCEMENTS_JS=("(?:(?:\\.)|[^"\\])*");/s);
