@@ -110,7 +110,7 @@ DECLARE
   v_count integer;
 BEGIN
   IF me IS NULL THEN RAISE EXCEPTION 'Connectez-vous.'; END IF;
-  PERFORM private.take_limit('support_ai_save', 40, interval '10 minutes');
+  PERFORM private.take_limit('support_ai_save', 120, interval '10 minutes');
 
   IF EXISTS (
     SELECT 1 FROM public.profiles
@@ -150,7 +150,7 @@ BEGIN
 
     v_role := item->>'role';
     v_content := btrim(coalesce(item->>'content', ''));
-    IF v_role NOT IN ('user', 'assistant') THEN
+    IF v_role IS NULL OR v_role NOT IN ('user', 'assistant') THEN
       RAISE EXCEPTION 'Role de transcription invalide.';
     END IF;
     IF length(v_content) < 1 OR length(v_content) > 4000 THEN
