@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
+import { kindLabel, notificationHref } from "../site/notifications-core.mjs";
 
 import {
   AD_SLOT_COUNT,
@@ -680,4 +681,47 @@ test("un vendeur doit saisir un motif avant de refuser une commande", () => {
   const phrase = "Ajoutez un motif précis (4 caractères minimum)";
   const checks = html.split(phrase).length - 1;
   assert.ok(checks >= 3, "les trois parcours de refus demandent un motif");
+});
+
+test("les notifications de commande distinguent acheteur et vendeur", () => {
+  const orderId = "123e4567-e89b-12d3-a456-426614174000";
+  assert.equal(kindLabel("push_seller_accept_reminder"), "Rappel vendeur");
+  assert.equal(kindLabel("push_seller_progress_reminder"), "Suivi vendeur");
+  assert.equal(kindLabel("push_buyer_delivery_reminder"), "Confirmation livraison");
+  assert.equal(
+    notificationHref({ order_id: orderId, url: "#/commandes?t=pending" }),
+    "#/commandes?t=pending",
+  );
+  assert.equal(
+    notificationHref({ order_id: orderId }),
+    "#/commande/" + orderId,
+  );
+});
+
+test("l'inscription réunit les accords et n'impose pas l'autorisation native", () => {
+  const html = site("index.html");
+  assert.ok(html.includes('id="f_tc"'));
+  assert.ok(html.includes("valex_notification_consent:'operational'"));
+  assert.ok(html.includes("terms_accepted:true"));
+  assert.ok(html.includes("Notification.requestPermission()"));
+  assert.ok(html.includes("Vous pouvez la refuser sans bloquer la création du compte."));
+  assert.equal((html.match(/id="f_tc"/g) || []).length, 1);
+  assert.doesNotMatch(html, /service ntfy|io\.heckel\.ntfy/i);
+});
+
+test("la migration limite et arrête les rappels de commande", () => {
+  const migration = repoFile(
+    "supabase/migrations/20261205192000_order_push_notifications_and_reminders.sql",
+  );
+  assert.ok(migration.includes("seller_accept_reminders_sent BETWEEN 0 AND 23"));
+  assert.ok(migration.includes("seller_progress_reminders_sent BETWEEN 0 AND 3"));
+  assert.ok(migration.includes("buyer_delivery_reminders_sent BETWEEN 0 AND 12"));
+  assert.ok(migration.includes("interval '1 hour'"));
+  assert.ok(migration.includes("interval '5 minutes'"));
+  assert.ok(migration.includes("'*/5 * * * *'"));
+  assert.ok(migration.includes("AFTER INSERT OR UPDATE OF status, fulfillment_state, payment_status"));
+  assert.ok(migration.includes("Motif de refus requis (4 caractères minimum)."));
+  assert.ok(migration.includes("WHEN 'confirmed_received' THEN"));
+  assert.ok(migration.includes("buyer_delivery_next_at = NULL"));
+  assert.ok(migration.includes("'push_buyer_delivery_reminder'"));
 });
