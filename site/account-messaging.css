@@ -47,3 +47,19 @@ body.inchat .msg-image-error{display:block;font-size:12px;color:var(--ink-3)}
 body.inchat .chat-file-note{flex:0 0 auto;padding:0 12px 5px;font-size:12px;color:var(--ink-3);background:var(--card)}
 body.inchat .chat-file-note:empty{display:none}
 @media(min-width:900px){body.inchat #shell{max-width:900px;margin:0 auto;border-left:1px solid var(--line);border-right:1px solid var(--line)}body.inchat .msg-attachment{max-width:360px}}
+
+/* Profil et assistance : ajustements minimes, en conservant les composants VAlex. */
+.valex-programs{margin:10px 0 0}
+.valex-ambassador-button{display:inline-flex;max-width:100%;align-items:center;gap:8px}
+.profile-photo-edit{display:flex;align-items:center;gap:12px;margin:2px 0 16px}
+.profile-photo-preview{width:66px;height:66px;flex:0 0 66px;border-radius:50%;overflow:hidden;background:var(--soft,var(--line));display:grid;place-items:center;color:var(--ink-3);font-weight:700;font-size:22px}
+.profile-photo-preview img{width:100%;height:100%;object-fit:cover}
+.profile-photo-controls{display:grid;gap:6px;min-width:0;flex:1}
+.profile-photo-controls input{max-width:100%;font-size:12px}
+.profile-photo-controls .btn{justify-self:start}
+.agent__history{padding:4px 14px 10px;background:#fff;border-top:1px solid var(--line-2)}
+body.agentopen{overflow:hidden}
+@media(max-width:599px){
+  body.agentopen .agent{padding:0;place-items:stretch}
+  body.agentopen .agent__panel{width:100%;height:var(--agent-vh,100dvh);max-height:var(--agent-vh,100dvh);border-radius:0}
+}
