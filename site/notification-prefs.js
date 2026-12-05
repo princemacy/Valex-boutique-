@@ -4,6 +4,7 @@
 // `notification_preference_set`. Aucune autre table, aucune autre RPC.
 // Aucun reglage n'est applique localement sans confirmation du serveur.
 import {
+  DYNAMIC_FAMILIES,
   assessAccess,
   effective,
   globalPreference,
@@ -118,6 +119,7 @@ const api = {
   load,
   set,
   errorText,
+  DYNAMIC_FAMILIES,
   effective,
   globalPreference,
   normalizePreferencesMap,
