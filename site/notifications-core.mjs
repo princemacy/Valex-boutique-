@@ -30,8 +30,10 @@ function isPlainObject(value) {
 
 export function kindLabel(kind) {
   const value = cleanText(kind, MAX_KIND);
-  if (value.startsWith("push_order_seller_") || value.startsWith("push_seller_")) return "Commande vendeur";
+  if (value.startsWith("push_order_seller_")) return "Commande vendeur";
   if (value.startsWith("push_order_buyer_")) return "Commande acheteur";
+  if (value === "push_seller_accept_reminder") return "Rappel vendeur";
+  if (value === "push_seller_progress_reminder") return "Suivi vendeur";
   if (value === "push_buyer_delivery_reminder") return "Confirmation livraison";
   if (value.startsWith("order_")) return "Commande";
   if (value === "dispute_staff") return "Litige";
