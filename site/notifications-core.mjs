@@ -4,8 +4,8 @@
 // Contrat p49 :
 //   - `my_notifications(p_limit)` renvoie les lignes du compte courant ;
 //   - `notifications_mark_read(p_ids)` marque tout ou une selection ;
-//   - `kind` vaut `order_<statut>`, `dispute_staff`, `withdrawal_<statut>`
-//     ou `ad_<statut>` ;
+//   - `kind` vaut `push_order_<role>_<statut>`, `push_seller_<rappel>`,
+//     `push_buyer_<rappel>`, `dispute_staff`, `withdrawal_<statut>` ou `ad_<statut>` ;
 //   - `data` porte l'identifiant utile (`order_id`, `withdrawal_id`,
 //     `campaign_id`).
 
@@ -30,8 +30,8 @@ function isPlainObject(value) {
 
 export function kindLabel(kind) {
   const value = cleanText(kind, MAX_KIND);
-  if (value === "push_seller_accept_reminder") return "Rappel vendeur";
-  if (value === "push_seller_progress_reminder") return "Suivi vendeur";
+  if (value.startsWith("push_order_seller_") || value.startsWith("push_seller_")) return "Commande vendeur";
+  if (value.startsWith("push_order_buyer_")) return "Commande acheteur";
   if (value === "push_buyer_delivery_reminder") return "Confirmation livraison";
   if (value.startsWith("order_")) return "Commande";
   if (value === "dispute_staff") return "Litige";
@@ -42,7 +42,7 @@ export function kindLabel(kind) {
 
 export function kindIcon(kind) {
   const value = cleanText(kind, MAX_KIND);
-  if (value.startsWith("push_seller_") || value === "push_buyer_delivery_reminder") return "pkg";
+  if (value.startsWith("push_order_") || value.startsWith("push_seller_") || value === "push_buyer_delivery_reminder") return "pkg";
   if (value.startsWith("order_")) {
     if (value.includes("refund") || value.includes("paid")) return "money";
     if (value.includes("dispute")) return "alert";
