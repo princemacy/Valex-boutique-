@@ -6122,7 +6122,7 @@ V.inbox=async function(id){
     const l=data||[], ids=[...new Set(l.map(c=>c.shop_id))];
     const {data:shops}=ids.length?await sb.from('shops').select('id,name,logo_url').in('id',ids):{data:[]};
     const sh=Object.fromEntries((shops||[]).map(s=>[s.id,s]));
-    $('#ires').innerHTML='<a class="btn btn--pri btn--wide new-conversation" href="#/messages/nouveau">'+ico('plus',2)+'Nouvelle conversation</a><div class="privnote">'+ico('lock',2)+'<span>Vos conversations sont privées : seuls vous et la personne à qui vous écrivez pouvez les lire. VAlex ne les lit pas.</span></div>'+
+    $('#ires').innerHTML='<a class="btn btn--pri btn--wide new-conversation" href="#/messages/nouveau">'+ico('plus',2)+'Nouvelle conversation</a><div class="privnote">'+ico('lock',2)+'<span>Accès protégé : seuls les participants autorisés peuvent ouvrir cette conversation et ses pièces jointes.</span></div>'+
       (l.length?'<div class="clist">'+l.map(c=>{ const asSeller=S.shop&&c.shop_id===S.shop.id, s=sh[c.shop_id]||{}, unread=asSeller?c.seller_unread:c.buyer_unread;
         const nm=asSeller?(c.buyer_name||'Client'):(s.name||'Boutique'), logo=!asSeller&&s.logo_url?shopImg(s.logo_url):null;
         return '<a class="crow'+(unread?' un':'')+'" href="#/messages/'+attr(c.id)+'"><span class="av">'+(logo?'<img src="'+attr(logo)+'" alt="">':esc(nm[0]||'?'))+'</span><span class="crow__b"><strong>'+esc(nm)+(asSeller?' <em class="tagsel">ma boutique</em>':'')+'</strong><span>'+esc(c.last_text||'Nouvelle conversation')+'</span></span><span class="crow__t">'+fdt(c.last_at)+(unread?'<b>'+unread+'</b>':'')+'</span></a>';}).join('')+'</div>'
@@ -6160,7 +6160,7 @@ V.chat=async function(cid){
   topbar('back',{title:name});
   let productCard='';
   if(c.product_id){ const list=await fetchCatalog({limit:80}); const p=list.find(x=>x.id===c.product_id); if(p)productCard='<a class="chatprod" href="#/produit/'+attr(p.id)+'"><img src="'+attr(prodImg(p.cover_path)||'')+'" alt=""><span><strong>'+esc(p.title)+'</strong><b>'+gds(p.min_price_cents||p.base_price_cents)+'</b></span>'+ico('chev',2)+'</a>'; }
-  this.set('<div class="chat"><div class="privnote">'+ico('lock',2)+'<span>Privé : seuls vous et '+esc(name)+' lisez cette conversation. Ne payez jamais en dehors d’une commande VAlex.</span></div>'+productCard+
+  this.set('<div class="chat"><div class="privnote">'+ico('lock',2)+'<span>Accès réservé aux participants autorisés. Les liens des photos expirent après 10 minutes. Ne payez jamais en dehors d’une commande VAlex.</span></div>'+productCard+
     '<div class="msgs" id="msgs" aria-live="polite"><div class="spin" style="margin:20px auto"></div></div>'+
     '<div class="quick" id="quick">'+(asSeller?['Oui, disponible.','Je vous livre demain.','Quelle taille voulez-vous ?','Merci pour votre commande !']:['Est-ce disponible ?','Quelles tailles avez-vous ?','Vous livrez où ?','Prix pour 3 ?']).map(q=>'<button type="button">'+esc(q)+'</button>').join('')+'</div>'+
     '<div class="composer"><button type="button" id="mAttach" aria-label="Joindre une photo">'+ico('image',2)+'</button><input id="mFile" type="file" accept="image/jpeg,image/png,image/webp" hidden><textarea id="mIn" rows="1" maxlength="2000" placeholder="Votre message…"></textarea><button type="button" id="mGo" aria-label="Envoyer">'+ico('send',2.2)+'</button></div><div class="chat-file-note" id="mFileNote" aria-live="polite"></div></div>');
@@ -6175,7 +6175,7 @@ V.chat=async function(cid){
       let image='';
       if(m.attachment_path){
         try{
-          const {data,error}=await sb.storage.from('message-attachments').createSignedUrl(m.attachment_path,28800);
+          const {data,error}=await sb.storage.from('message-attachments').createSignedUrl(m.attachment_path,600);
           if(!error&&data&&data.signedUrl)image='<img class="msg-attachment" src="'+attr(data.signedUrl)+'" alt="Photo jointe" loading="lazy">';
         }catch(_){}
       }
