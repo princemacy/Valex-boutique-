@@ -9,7 +9,7 @@
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
 // Invalidation explicite du cache precedent apres restauration du Worker de main.
-const CACHE = "valex-static-v4";
+const CACHE = "valex-static-v5";
 const OFFLINE_SHELL = "/";
 
 const PRECACHE = [
