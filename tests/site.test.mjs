@@ -676,7 +676,7 @@ test("les textes clients ne révèlent pas le fournisseur interne ni les fonds b
 
 test("la section IA accepte une photo, montre des articles et propose le bilan vendeur", () => {
   const worker = site("_worker.js");
-  const encoded = worker.match(/const ENHANCEMENTS_JS=("(?:(?:\\\\.)|[^"\\\\])*");/s);
+  const encoded = worker.match(/const ENHANCEMENTS_JS=("(?:(?:\\.)|[^"\\])*");/s);
   assert.ok(encoded, "bundle IA présent");
   const app = JSON.parse(encoded[1]);
   assert.doesNotThrow(() => new Function(app), "bundle IA syntaxiquement valide");
