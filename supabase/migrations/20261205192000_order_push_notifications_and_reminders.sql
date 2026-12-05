@@ -211,10 +211,10 @@ BEGIN
     PERFORM public._restock(o.id);
     UPDATE public.orders
     SET status='cancelled',
-        fulfillment_state='refund_pending',
+        fulfillment_state=CASE WHEN online_paid THEN 'refund_pending' ELSE 'expired' END,
         seller_decision='expired',
         seller_decided_at=now(),
-        refund_due=true,
+        refund_due=online_paid,
         cancel_reason='Le vendeur n’a pas accepté la commande dans les 24 heures.',
         updated_at=now()
     WHERE id=o.id;
