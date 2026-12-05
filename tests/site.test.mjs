@@ -377,3 +377,19 @@ test("le script service worker est toujours revalide par le navigateur", () => {
   const swRule = headers.split("/sw.js")[1]?.split("\n\n")[0] || "";
   assert.match(swRule, /Cache-Control: no-cache, must-revalidate/i);
 });
+
+
+test("VAlex Pro est une route publique et ne passe plus par le contrôle vendeur", () => {
+  const html = site("index.html");
+  const vendorStart = html.indexOf("const VENDOR=");
+  const vendorEnd = html.indexOf(";", vendorStart);
+  assert.ok(vendorStart >= 0 && vendorEnd > vendorStart);
+  assert.doesNotMatch(html.slice(vendorStart, vendorEnd), /abonnement/);
+  assert.match(html, /'abonnement':\(\)=>\{topbar\('public'\);\}/);
+  assert.match(html, /'abonnement':\['VAlex Pro \| VAlex Boutique'/);
+
+  const catalog = site("valex-pro-public.js");
+  assert.match(html, /src="\/valex-pro-public\.js" defer/);
+  assert.match(catalog, /location\.hash\.split\("\?"\)\[0\]!=="#\/abonnement"/);
+  assert.match(catalog, /Sélectionner une offre ne déclenche aucun paiement/);
+});
