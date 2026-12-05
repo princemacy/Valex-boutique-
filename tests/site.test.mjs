@@ -668,6 +668,23 @@ test("les boutiques suivies ne sont pas comptées deux fois", () => {
   assert.ok(html.includes("grid-template-columns:repeat(2,minmax(0,1fr))"));
 });
 
+test("les traductions et les contenus publics protègent les noms de fournisseurs et les détails financiers internes", () => {
+  const locale = site("locale.js");
+  assert.doesNotMatch(locale, /:"[^"]*Kobara[^"]*"/i);
+
+  const llms = site("llms.txt");
+  assert.doesNotMatch(llms, /Kobara|2 %|aucun portefeuille acheteur|aucun solde/i);
+  assert.match(llms, /soldes, écritures comptables, paramètres de paiement et données de retrait internes ne sont pas publiés/i);
+  assert.match(llms, /Un acheteur ayant une commande livrée peut soumettre un avis/i);
+
+  const worker = site("_worker.js");
+  assert.doesNotMatch(worker, /Paiement centralisé VAlex \\(Kobara\\)|Kobara confirme avant|via Kobara lorsque|fonds du vendeur restent bloqués|l'argent est gardé jusqu'à la livraison/i);
+  assert.match(worker, /online:'Paiement centralisé VAlex'/);
+
+  const readme = repoFile("README.md");
+  assert.doesNotMatch(readme, /Kobara/i);
+});
+
 test("les textes clients ne révèlent pas le fournisseur interne ni les fonds bloqués", () => {
   const html = site("index.html");
   assert.match(html, /Le paiement central VAlex est actif en production/);
