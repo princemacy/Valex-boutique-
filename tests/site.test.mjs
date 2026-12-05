@@ -647,5 +647,6 @@ test("les boutiques suivies ne sont pas comptées deux fois", () => {
 test("la navigation principale conserve l'accès direct au profil social", () => {
   const html = site("index.html");
   assert.ok(html.includes("const last=['#/profil/me','Profil']"));
-  assert.ok(html.includes("href=\\"#/tableau-de-bord\\">Ouvrir mon espace vendeur"));
+  assert.ok(html.includes('href="#/tableau-de-bord">Ouvrir mon espace vendeur'));
+  assert.ok(html.includes('href="#/compte">Paramètres et activités du compte'));
 });
