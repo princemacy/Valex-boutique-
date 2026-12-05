@@ -6612,25 +6612,16 @@ V.assistant=async function(){ await _a.apply(this,arguments);
 (function(){ let n=0; const send=(m,s)=>{ if(n++>=5||!sb)return; try{ sb.rpc('record_client_error',{p_page:location.hash.slice(0,120),p_message:String(m).slice(0,900),p_stack:String(s||'').slice(0,2000),p_ua:(navigator.userAgent||'').slice(0,200)}).then(()=>{}); }catch(e){} };
   addEventListener('error',e=>send(e.message,e.error&&e.error.stack)); addEventListener('unhandledrejection',e=>send((e.reason&&e.reason.message)||e.reason,e.reason&&e.reason.stack)); })();
 
-/* ---------- Choix du mode de paiement par produit (obligatoire, aucun choix d'avance) ---------- */
-function payModeHTML(d){
-  const SP=window.__SP||{}; const num=d.pnum||(d.pnet==='natcash'?SP.natcash_number:SP.moncash_number)||SP.moncash_number||SP.natcash_number||'';
-  if(!d.pnum&&num){ d.pnum=num; if(!SP.moncash_number&&SP.natcash_number)d.pnet='natcash'; }
-  const opt=(v,t,x,extra)=>'<label class="pick pmode'+(d.pay===v?' on':'')+'"><input type="radio" name="pmode" value="'+v+'"'+(d.pay===v?' checked':'')+'><span><strong>'+t+'</strong><span>'+x+'</span>'+(extra||'')+'</span></label>';
-  return '<div class="field paymode" id="pModeF" style="margin-top:16px"><label>Comment voulez-vous être payé pour cet article ? <span class="req">*</span></label>'+
-    '<div class="hint" style="margin:0 0 8px">Choisissez une seule option. Elle sera écrite sur la fiche du produit.</div>'+
-    opt('cod','À la livraison','Le client paie en espèces quand il reçoit l\'article.')+
-    opt('before','Avant la livraison','Le client vous envoie l\'argent sur votre numéro avant que vous expédiiez.')+
-      '<div class="pnumwrap'+(d.pay==='before'?' on':'')+'"><span class="pnumlab">Votre numéro de paiement</span><span class="pnumrow"><select id="pNet" aria-label="Réseau"><option value="moncash"'+(d.pnet!=='natcash'?' selected':'')+'>MonCash</option><option value="natcash"'+(d.pnet==='natcash'?' selected':'')+'>NatCash</option></select>'+
-      '<span class="tel"><span>+509</span><input type="tel" id="pNum" maxlength="8" inputmode="numeric" placeholder="Votre numéro" value="'+esc(d.pnum||'')+'"></span></span><span class="err">8 chiffres attendus.</span></div>'+
-    '<div class="pick pmode pmsoon" aria-disabled="true"><span><strong>Payé via VAlex <em class="soonb">Bientôt</em></strong><span>VAlex encaisse le client, récupère le colis au point de dépôt, livre, puis vous verse l\'argent.</span></span></div>'+
-    '<div class="err">Choisissez une option.</div></div>';
+/* ---------- Choix du paiement : géré par le checkout central VAlex ---------- */
+function payModeHTML(){
+  return '<section class="field payment-policy" id="pModeF" aria-labelledby="paymentPolicyTitle">'+
+    '<h3 id="paymentPolicyTitle">Paiement de la commande</h3>'+
+    '<div class="payment-policy__body">'+
+      '<span class="payment-policy__label">'+ico('shield',2)+' Paiement centralisé VAlex</span>'+
+      '<p>Le paiement se fait dans le parcours sécurisé de VAlex, via Kobara lorsqu’il est activé en production. La commande n’est confirmée qu’après validation du paiement par le serveur.</p>'+
+      '<p class="hint">Ne demandez pas de transfert direct au vendeur pour une commande passée sur VAlex. La disponibilité du paiement est vérifiée au moment de commander.</p>'+
+    '</div></section>';
 }
-document.addEventListener('change',e=>{ if(e.target&&e.target.name==='pmode'){ document.querySelectorAll('.pick.pmode').forEach(l=>l.classList.toggle('on',!!l.querySelector('input:checked'))); const w=document.querySelector('.pnumwrap'); if(w)w.classList.toggle('on',e.target.value==='before'); const f=document.getElementById('pModeF'); if(f)f.classList.remove('bad'); } });
-document.addEventListener('focusin',e=>{ if(e.target&&(e.target.id==='pNum'||e.target.id==='pNet')){ const r=document.querySelector('input[name=pmode][value=before]'); if(r&&!r.checked){ r.checked=true; r.dispatchEvent(new Event('change',{bubbles:true})); } } });
-(function(){ const _f=V.productForm; V.productForm=async function(){
-  window.__SP={}; try{ if(S.shop){ const {data}=await sb.from('shop_payment').select('moncash,moncash_number,natcash,natcash_number').eq('shop_id',S.shop.id).maybeSingle(); window.__SP=data||{}; } }catch(e){}
-  return _f.apply(this,arguments); }; })();
 
 /* ---------- Une fiche par couleur (31/10) ---------- */
 function colorLabelHTML(d){
