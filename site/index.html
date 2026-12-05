@@ -4683,12 +4683,14 @@ Object.assign(V,{
     if(!S.user){go('#/compte');return;}
     topbar('back',{title:'Mes informations'});
     const p=S.profile||{};
+    const avatarPreview=p.avatar_url?'<img src="'+attr(shopImg(p.avatar_url))+'" alt="Photo de profil">':'<span>VA</span>';
     const un=p.username||'';
     const chg=p.username_changed_at?new Date(p.username_changed_at):null;
     const next=chg?new Date(chg.getTime()+30*86400000):null;
     const canChange=!un||!next||Date.now()>=next.getTime();
     const nextTxt=next?next.toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'}):'';
     this.set('<div class="card enter"><div class="card__b">'+
+      '<div class="profile-photo-edit"><div class="profile-photo-preview" id="pfAvatarPreview">'+avatarPreview+'</div><div class="profile-photo-controls"><label for="pfAvatar">Photo de profil</label><input type="file" id="pfAvatar" accept="image/jpeg,image/png,image/webp"><button class="btn btn--sm" type="button" id="pfAvatarSave" disabled>Mettre à jour la photo</button><span class="t-small">JPG, PNG ou WebP · 5 Mo maximum</span></div></div>'+
       '<div class="row2"><div class="field"><label for="pfF">Prénom</label><input type="text" id="pfF" value="'+esc(p.first_name||'')+'"></div>'+
       '<div class="field"><label for="pfL">Nom</label><input type="text" id="pfL" value="'+esc(p.last_name||'')+'"></div></div>'+
       '<div class="field"><label for="pfU">Nom d\'utilisateur</label>'+
@@ -4700,6 +4702,49 @@ Object.assign(V,{
       '<div class="field" style="margin-bottom:0"><label>Email</label><input type="email" value="'+esc(S.user.email)+'" disabled></div></div>'+
       '<div class="card__f"><button class="btn btn--pri" id="pfSave">Enregistrer</button><a class="btn" href="#/adresses" style="margin-left:auto">Mes adresses</a></div></div>');
     telOnly('#pfP');
+    const photoInput=$('#pfAvatar'), photoButton=$('#pfAvatarSave'), photoPreview=$('#pfAvatarPreview');
+    let selectedPhoto=null, previewUrl=null;
+    photoInput.onchange=()=>{
+      selectedPhoto=photoInput.files&&photoInput.files[0]||null;
+      if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl=null;}
+      if(!selectedPhoto){photoButton.disabled=true;return;}
+      if(!['image/jpeg','image/png','image/webp'].includes(selectedPhoto.type)||selectedPhoto.size>5242880){
+        photoInput.value='';selectedPhoto=null;photoButton.disabled=true;
+        return toast('Choisissez une image JPG, PNG ou WebP de 5 Mo maximum.');
+      }
+      previewUrl=URL.createObjectURL(selectedPhoto);
+      photoPreview.innerHTML='<img src="'+attr(previewUrl)+'" alt="Aperçu de la photo">';
+      photoButton.disabled=false;
+    };
+    photoButton.onclick=async()=>{
+      if(!selectedPhoto)return;
+      busy('#pfAvatarSave',true,'Envoi…');
+      let path=null;
+      try{
+        const blob=await shrink(selectedPhoto,720,.86);
+        const bytes=new Uint8Array(16);window.crypto.getRandomValues(bytes);
+        const suffix=Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');
+        path=S.user.id+'/avatar-'+suffix+'.jpg';
+        const {error:uploadError}=await sb.storage.from('profile-avatars').upload(path,blob,{contentType:'image/jpeg',cacheControl:'3600',upsert:false});
+        if(uploadError)throw uploadError;
+        const publicUrl=sb.storage.from('profile-avatars').getPublicUrl(path).data.publicUrl;
+        const {error:updateError}=await sb.from('profiles').update({avatar_url:publicUrl}).eq('id',S.user.id);
+        if(updateError){await sb.storage.from('profile-avatars').remove([path]).catch(()=>{});throw updateError;}
+        const old=String(p.avatar_url||'');
+        const marker='/storage/v1/object/public/profile-avatars/';
+        const oldIndex=old.indexOf(marker);
+        if(oldIndex>=0){
+          const oldPath=decodeURIComponent(old.slice(oldIndex+marker.length).split('?')[0]);
+          if(oldPath.startsWith(S.user.id+'/')&&oldPath!==path)await sb.storage.from('profile-avatars').remove([oldPath]).catch(()=>{});
+        }
+        p.avatar_url=publicUrl;
+        photoPreview.innerHTML='<img src="'+attr(publicUrl)+'" alt="Photo de profil">';
+        selectedPhoto=null;photoInput.value='';
+        await loadSession();
+        toast('Photo de profil mise à jour.');
+      }catch(e){fail(e,'Photo de profil');}
+      finally{busy('#pfAvatarSave',false);photoButton.disabled=true;}
+    };
     $('#pfSave').onclick=async ()=>{ busy('#pfSave',true,'…');
       const unNew=unNorm($('#pfU').value);
       if(unNew&&unError(unNew)){
