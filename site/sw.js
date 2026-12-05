@@ -8,8 +8,8 @@
 // message, notification privee, KYC) n'entre dans le cache. Aucun contenu de
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
-// Invalidation explicite du cache precedent (v7 : fiche produit, traduction et reprise catalogue).
-const CACHE = "valex-static-v7";
+// Invalidation explicite du cache precedent (v8 : profil social et messagerie mobile).
+const CACHE = "valex-static-v8";
 const OFFLINE_SHELL = "/";
 
 const PRECACHE = [
@@ -25,6 +25,7 @@ const PRECACHE = [
   "/push.js",
   "/locale.js",
   "/account-programs.js",
+  "/account-messaging.css",
   "/moncash.svg",
   "/natcash.svg",
 ];
