@@ -106,7 +106,7 @@ const FRENCH_TO_HT = {
   "Le paiement central VAlex est désactivé dans la configuration.":"Peman santral VAlex la dezaktive nan konfigirasyon an.",
   "Le paiement central VAlex n'est pas disponible pour le moment.":"Peman santral VAlex la pa disponib pou kounye a.",
   "L'assistant est momentanément indisponible.":"Asistan an pa disponib pou moman an.",
-  "Assistant IA":"Asistan IA","Contacter un agent":"Kontakte yon ajan",
+  "Assistant IA":"Asistan IA","Assistant d’achat":"Asistan acha","Trouver un article dans le catalogue VAlex":"Jwenn yon atik nan katalòg VAlex","IA de ma boutique":"IA nan boutik mwen","Trouvez des articles proposés sur VAlex.":"Jwenn atik ki disponib sou VAlex.","Contacter un agent":"Kontakte yon ajan",
   "Parler à un humain":"Pale ak yon moun","Langue":"Lang",
   "Plans acheteur et vendeur":"Plan pou achtè ak vandè",
 "Paiement non disponible pour le moment":"Peman an poko disponib pou kounye a",
