@@ -1942,6 +1942,24 @@ async function loadSession(){
   S.profile=p||null;
   const {data:sh}=await sb.from('shops').select('*').eq('owner_id',S.user.id).maybeSingle();
   S.shop=sh||null;
+  /* Une autorisation push donnée pendant l'inscription peut précéder
+     la confirmation email. L'abonnement est terminé au premier login,
+     une seule fois, sans réactiver un push désactivé ensuite. */
+  try{
+    if(S.user.user_metadata&&S.user.user_metadata.valex_notification_consent==='operational'
+       && localStorage.getItem('valex_push_pending')==='1'){
+      localStorage.removeItem('valex_push_pending');
+      if(typeof Notification!=='undefined'&&Notification.permission==='granted'){
+        setTimeout(async()=>{
+          try{
+            if(!S.user||!window.VAlexPush)return;
+            const state=await window.VAlexPush.state();
+            if(state.configured&&!state.subscribed)await window.VAlexPush.enable();
+          }catch(_){}
+        },700);
+      }
+    }
+  }catch(_){}
 }
 
 async function fetchCatalog(opts){
@@ -6301,7 +6319,7 @@ V.profile=async function(id){
 /* ---------------------------------------------------------
    13. CONDITIONS ET RÈGLES (toutes les pages)
    --------------------------------------------------------- */
-const MAJ='31 octobre 2026';
+const MAJ='5 décembre 2026';
 const LEGAL={
  conditions:['Conditions générales d\'utilisation','doc',
   '<h3>1. Qui sommes-nous</h3><p>VAlex Boutique (« VAlex ») est une place de marché en ligne qui permet à des vendeurs indépendants installés en Haïti d\'ouvrir une boutique, de présenter leurs articles et services, et de recevoir des commandes. VAlex met en relation acheteurs et vendeurs. VAlex n\'est pas le vendeur des articles, sauf mention contraire.</p>'+
@@ -6319,12 +6337,12 @@ const LEGAL={
   '<h3>8. Sanctions</h3><p>Voir « Articles interdits et sanctions ». VAlex peut retirer un contenu ou suspendre un compte qui enfreint ces règles. Aucune boutique n\'est supprimée et aucun argent légitime n\'est retenu sans examen ; toute décision peut faire l\'objet d\'un recours.</p>'+
   '<h3>9. Responsabilité</h3><p>Le vendeur est responsable de ses articles, de leur conformité, de leur description et de leur livraison. VAlex fait de son mieux pour garder le site disponible et sûr, sans pouvoir garantir l\'absence de panne.</p>'+
   '<h3>10. Changements</h3><p>Ces conditions peuvent évoluer. Les changements importants sont annoncés dans l\'application au moins 7 jours avant.</p>'+
-  '<h3>11. Droit applicable</h3><p>Droit haïtien. En cas de désaccord, nous cherchons d\'abord une solution amiable via la page Aide.</p>'],
+  '<h3>11. Alertes et notifications</h3><p>En acceptant ces conditions, vous acceptez de recevoir les alertes opérationnelles liées à votre compte et à vos commandes : paiement, décision du vendeur, progression, livraison, réception, sécurité et assistance. Le vendeur reçoit une alerte à l'arrivée d'une commande payée puis, si elle attend toujours sa décision, au plus une alerte par heure pendant les 24 heures disponibles. Après acceptation, les rappels de progression sont limités. L'acheteur reçoit une alerte lors des étapes importantes et, si le vendeur marque la commande remise sans confirmation de l'acheteur, un rappel toutes les cinq minutes pendant une heure au maximum. Ces rappels s'arrêtent dès que la commande est confirmée, annulée, contestée ou clôturée. Les alertes opérationnelles ne sont pas facturées à l'utilisateur. L'affichage des alertes sur le téléphone exige toutefois l'autorisation native du navigateur ou du système ; elle peut être refusée et modifiée dans les réglages de l'appareil. Les notifications dans le site restent consultables.</p><h3>12. Droit applicable</h3><p>Droit haïtien. En cas de désaccord, nous cherchons d\'abord une solution amiable via la page Aide.</p>'],
  vendeurs:['Conditions des vendeurs','shop',
   '<h3>1. Ouvrir une boutique</h3><p>Depuis votre compte, avec un nom de boutique, une activité, une ville et un numéro. La boutique est vérifiée avant d\'être visible (en général sous 24 h). Le badge « Vérifiée par VAlex » demande en plus une pièce d\'identité et, si vous en avez une, la localisation et la photo de votre boutique physique. Ces documents restent privés et ne sont vus que par le QG.</p>'+
   '<h3>2. Vos articles</h3><p>Vous vendez uniquement ce que vous avez réellement en stock (pas de précommande). Photos de vos propres articles : pas de photos prises sur internet. Description honnête : état, taille, défauts. Un article épuisé reste visible avec le bouton « Je le veux ».</p>'+
   '<h3>3. Prix</h3><p>Vous fixez vos prix librement, y compris par taille, par couleur et par lot. Un prix ne peut baisser qu\'une fois ; le prix barré n\'apparaît qu\'après 7 jours au prix d\'origine, pour éviter les fausses promotions.</p>'+
-  '<h3>4. Commandes et délais</h3><p>Acceptez ou refusez sous 24 h. Marquez « Expédiée » quand le colis part. Demandez le code de réception à la remise. Refuser trop souvent après avoir accepté fait baisser votre visibilité.</p>'+
+  '<h3>4. Commandes et délais</h3><p>Pour une commande payée, acceptez ou refusez dans les 24 heures. En cas de refus, indiquez un motif précis : celui-ci est transmis à l'acheteur. À défaut de décision avant l'échéance, la commande expire selon les règles applicables. Si vous acceptez, faites avancer le suivi à chaque étape (préparation, prêt au retrait ou en route), puis indiquez que le colis a été remis. L'acheteur doit confirmer lui-même sa réception avec son code. VAlex peut vous rappeler les commandes en attente et les suivis qui n'avancent pas ; ces alertes sont limitées et s'arrêtent lorsque l'état de la commande change.</p>'+
   '<h3>5. Coût</h3><p>Ouverture gratuite jusqu\'au 31 décembre 2026 inclus. VAlex ne retient aucune commission sur vos ventes (0 %), que le client paie à la livraison ou directement sur votre numéro. Quand c\'est VAlex qui livre, VAlex retient 20 % des frais de livraison ; ces 20 % rémunèrent le service de livraison VAlex. Le montant exact que vous recevrez sera toujours affiché avant de publier. Après le 31 décembre 2026, aucun prélèvement et aucune suspension automatiques : les conditions seront annoncées à l\'avance. L\'option Pro reste facultative (2 500 GDS/mois pour une boutique, 1 500 GDS/mois pour un acheteur) et ne se renouvelle pas toute seule. Aucun tarif annuel n\'est proposé.</p>'+
   '<h3>5 bis. Mode de paiement de chaque article</h3><p>À la publication, vous choisissez une seule option : à la livraison, ou avant la livraison avec votre numéro MonCash ou NatCash. Si vous choisissez « avant la livraison », vous êtes seul responsable de l\'argent reçu et de la livraison : en cas d\'article non livré, VAlex peut sanctionner la boutique jusqu\'au bannissement.</p>'+
   '<h3>6. Ce que vous vous engagez à ne pas faire</h3><p>Fausses informations, faux stock, articles interdits, demander au client de payer en dehors d\'une commande pour éviter les règles, harceler un client, revendre ses données.</p>'+
@@ -6335,7 +6353,7 @@ const LEGAL={
   '<h3>Ce que nous ne collectons pas</h3><p>Le contenu de vos conversations : il est stocké pour vous et votre interlocuteur, mais VAlex ne le lit pas. Nous ne vendons aucune donnée et n\'affichons pas de publicité ciblée sur vos messages.</p>'+
   '<h3>Qui voit quoi</h3><p>Votre âge n\'est jamais public. Votre adresse et votre téléphone ne sont visibles que par le vendeur d\'une commande que vous passez, pour la livrer. Les pièces d\'identité ne sont vues que par le QG. Les informations d\'une boutique validée sont publiques.</p>'+
   '<h3>Où sont les données</h3><p>Chez notre hébergeur de base de données (Supabase), sur des serveurs sécurisés hors d\'Haïti, avec des règles d\'accès ligne par ligne. Le site lui-même est servi par Cloudflare. Les numéros de paiement des vendeurs ne sont visibles que par des personnes connectées.</p>'+
-  '<h3>Services qui nous aident</h3><p><b>Assistant et rédaction IA</b> : vos questions à l\'assistant et les textes ou photos de produits envoyés pour rédaction passent par des fournisseurs d\'IA (Groq, Google Gemini, Mistral, OpenRouter, Cloudflare). Ne mettez pas d\'informations personnelles dans ces demandes. <b>Paiement en ligne</b> (bientôt) : le montant, la référence de commande et votre email sont transmis au prestataire de paiement. <b>Alertes</b> : si vous activez les alertes, leur texte passe par le service ntfy. <b>Erreurs</b> : quand le site plante, nous enregistrons la page et le message d\'erreur technique, sans vos mots de passe ni vos messages.</p>'+
+  '<h3>Services qui nous aident</h3><p><b>Assistant et rédaction IA</b> : vos questions à l\'assistant et les textes ou photos de produits envoyés pour rédaction passent par des fournisseurs d\'IA (Groq, Google Gemini, Mistral, OpenRouter, Cloudflare). Ne mettez pas d\'informations personnelles dans ces demandes. <b>Paiement en ligne</b> (bientôt) : le montant, la référence de commande et votre email sont transmis au prestataire de paiement. <b>Alertes</b> : VAlex utilise les notifications Web Push du navigateur. Si vous les activez, un service de notification associé à votre navigateur ou à votre appareil reçoit le contenu nécessaire à leur affichage (titre, texte et lien interne) ainsi qu'un identifiant technique d'abonnement. Les clés de chiffrement de l'abonnement et les informations techniques de l'appareil servent uniquement à acheminer les alertes ; aucun mot de passe, détail de paiement ou adresse de livraison n'est inclus dans le texte push. Vous pouvez désactiver ces alertes dans les réglages de VAlex ou de votre appareil. <b>Erreurs</b> : quand le site plante, nous enregistrons la page et le message d\'erreur technique, sans vos mots de passe ni vos messages.</p>'+
   '<h3>Position et pièces d\'identité</h3><p>À la création du compte, VAlex vous demande si vous voulez autoriser la position de votre téléphone. Si vous acceptez, elle sert uniquement à vous montrer d\'abord les produits de votre ville et de votre département (vous voyez toujours les autres). Votre position exacte reste sur votre téléphone ; votre profil privé garde seulement votre ville, votre département et une position arrondie à environ 100 m. Vous pouvez refuser et choisir votre ville à la main, ou la changer à tout moment avec l\'icône de localisation. La position sert aussi à la livraison si vous touchez « Je suis ici » pour une adresse. Les pièces d\'identité et photos de vérification sont rangées dans un espace privé lu seulement par le QG, et ne sont jamais publiées.</p>'+
   '<h3>Sécurité</h3><p>Mots de passe chiffrés, connexion sécurisée (HTTPS), double authentification obligatoire pour l\'équipe VAlex, accès aux données limité ligne par ligne. Si une fuite de données vous concernant arrivait, nous vous préviendrions.</p>'+
   '<h3>Combien de temps</h3><p>Tant que votre compte existe. Les données de commandes peuvent être gardées plus longtemps si la loi ou un litige l\'exige.</p>'+
@@ -9258,8 +9276,9 @@ const wiz={
     <div class="field"><label for="f_pw2">Confirmez <span class="req">*</span></label>
       <input type="password" id="f_pw2" autocomplete="new-password"><div class="err">Les deux mots de passe sont différents.</div></div>
     <label class="check" style="margin-top:4px"><input type="checkbox" id="f_tc">
-      <span>J'accepte les <a href="#/conditions" target="_blank">conditions d'utilisation</a> et la <a href="#/confidentialite" target="_blank">politique de confidentialité</a>.</span></label>
-    <div class="err" id="tcE" style="display:none;margin-top:8px">Vous devez accepter les conditions.</div>
+      <span>J'accepte les <a href="#/conditions" target="_blank">conditions d'utilisation</a>, la <a href="#/confidentialite" target="_blank">politique de confidentialité</a>, les règles de notifications opérationnelles et, si j'ouvre une boutique, les <a href="#/vendeurs" target="_blank">conditions des vendeurs</a>.</span></label>
+    <p class="hint" style="margin-top:7px">Après validation, votre navigateur peut demander l'autorisation d'afficher les notifications sur ce téléphone. Cette fenêtre native est obligatoire pour activer les alertes push ; vous pouvez la refuser sans bloquer la création du compte.</p>
+    <div class="err" id="tcE" style="display:none;margin-top:8px">Vous devez accepter les conditions et la politique de notifications.</div>
     <div class="btn-row btn-row--split" style="margin-top:20px">
       <button class="btn btn--ghost" id="pv">Retour</button><button class="btn btn--mango" id="nx">Créer mon compte</button></div>`;},
   b_compte(){
@@ -9287,13 +9306,26 @@ const wiz={
 
   async finish(){
     const d=this.d, role=this.role==='buyer'?'buyer':'seller';
+    /* requestPermission doit être appelé directement dans le geste
+       utilisateur du bouton de création de compte. */
+    let pushPermissionPromise=null;
+    try{
+      if(typeof Notification!=='undefined'&&window.VAlexPush){
+        if(Notification.permission==='default')pushPermissionPromise=Notification.requestPermission();
+        else if(Notification.permission==='granted')localStorage.setItem('valex_push_pending','1');
+      }
+    }catch(_){}
     busy('#nx',true,'Création…');
     try{
       if(!S.user){
         const {data,error}=await sb.auth.signUp({email:d.acc.email,password:d.acc.pw,
           options:{emailRedirectTo:location.origin+location.pathname,data:{role:role,first_name:d.user.firstName,last_name:d.user.lastName,
-            phone:d.user.phone,department:d.user.department,username:d.user.username||null}}});
+            phone:d.user.phone,department:d.user.department,username:d.user.username||null,terms_accepted:true,terms_version:'2026-12-05',terms_accepted_at:new Date().toISOString(),valex_notification_consent:'operational',valex_notification_consent_at:new Date().toISOString()}}});
         if(error)throw error;
+        if(pushPermissionPromise){
+          const permission=await pushPermissionPromise.catch(()=> 'denied');
+          if(permission==='granted')localStorage.setItem('valex_push_pending','1');
+        }
         if(!data.session){
           busy('#nx',false);
           return ask({title:'Confirmation par email requise',
