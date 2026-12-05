@@ -404,3 +404,110 @@ test("la politique CSP ne conserve plus l'empreinte de l'ancien script principal
     assert.equal(site(name).includes(obsolete), false, name + " conserve une empreinte obsolète");
   }
 });
+
+
+test("la création d'un produit a son propre titre de page", () => {
+  const html = site("index.html");
+  assert.match(html, /'produits\/nouveau':\['Nouveau produit \| VAlex Boutique'/);
+  assert.match(html, /pageMeta\(h\.split\('\?'\)\[0\]\)/);
+});
+
+test("le bandeau obsolète Avant-première est désactivé en production", () => {
+  const html = site("index.html");
+  assert.match(html, /const BETA=false/);
+});
+
+test("le catalogue qui répond après le délai efface l'alerte et réactive la fiche", () => {
+  const html = site("index.html");
+  const start = html.indexOf("async function loadCategories(){");
+  const end = html.indexOf("const subsOf=", start);
+  assert.ok(start >= 0 && end > start);
+  const loader = html.slice(start, end);
+  assert.match(loader, /NET_OK=S\.rayons\.length>0/);
+  assert.match(loader, /bar\.dataset\.state==='catalog-error'/);
+  assert.match(loader, /APP_READY&&\$\('#retryProductCatalog'\)\) route\(\)/);
+  assert.match(html, /id="retryCatalog"/);
+});
+
+test("le formulaire produit ne lit pas une catégorie absente", () => {
+  const html = site("index.html");
+  const start = html.indexOf("async productForm(id){");
+  const end = html.indexOf("/* ---------- PARRAINAGE ---------- */", start);
+  assert.ok(start >= 0 && end > start);
+  const form = html.slice(start, end);
+  assert.match(form, /!Array\.isArray\(S\.rayons\)\|\|!S\.rayons\.length/);
+  assert.match(form, /id="retryProductCatalog"/);
+});
+
+test("le retour OAuth expiré ne contamine pas la route après connexion", () => {
+  const html = site("index.html");
+  assert.match(html, /oauthParams\.get\('error_code'\)==='bad_oauth_state'/);
+  assert.match(html, /history\.replaceState\(null,'',location\.pathname\+\(location\.hash\|\|'#\/'\)\)/);
+});
+
+test("la fiche produit dispose des libellés kreyòl nécessaires", () => {
+  const locale = site("locale.js");
+  for (const key of ["Nouveau produit", "Nom du produit", "Variantes et stock", "Garder en brouillon", "Livraison de cet article"]) {
+    assert.ok(locale.includes(JSON.stringify(key)), \`traduction manquante : \${key}\`);
+  }
+});
+
+test("le formulaire produit utilise le paiement central VAlex sans numéro personnel vendeur", () => {
+  const html = site("index.html");
+  const start = html.indexOf("async productForm(id){");
+  const end = html.indexOf("/* ---------- PARRAINAGE ---------- */", start);
+  assert.ok(start >= 0 && end > start);
+  const form = html.slice(start, end);
+  assert.match(form, /payModeHTML\(d\)/);
+  assert.match(html, /Paiement centralisé VAlex/);
+  assert.doesNotMatch(form, /pmode|pNum|pNet|shop_payment|MonCash ou NatCash \(8 chiffres\)/);
+  assert.match(html, /pay_mode:\s*null,\s*cod_ok:\s*true/);
+});
+
+test("la page Paiement vendeur n'expose plus de numéros de paiement personnels", () => {
+  const html = site("index.html");
+  const start = html.indexOf("  async payment(){");
+  const end = html.indexOf("/* ---------- PARRAINAGE ---------- */", start);
+  assert.ok(start >= 0 && end > start);
+  const view = html.slice(start, end);
+  assert.match(view, /payment_providers/);
+  assert.match(view, /mode==='live'/);
+  assert.match(view, /Checkout central indisponible/);
+  assert.doesNotMatch(view, /shop_payment|Numéro MonCash|Numéro NatCash|cash_on_delivery/);
+});
+
+test("la traduction kreyòl couvre les onglets, champs et options de la fiche produit", () => {
+  const locale = site("locale.js");
+  for (const key of ["L'article", "Variantes et stock", "Photos", "Code-barres", "Sous-rayon", "Prix en GDS", "Femme", "Homme", "Choisir…"]) {
+    assert.ok(locale.includes(JSON.stringify(key)), \`traduction manquante : \${key}\`);
+  }
+  assert.doesNotMatch(locale, /script,style,noscript,textarea,input,select,option/);
+});
+
+test("les textes d'aide et l'assistant n'encouragent plus le paiement direct au vendeur", () => {
+  const faq = site("faq.html");
+  const agent = site("agent.js");
+  assert.match(faq, /aucune commande n'est envoyée et aucun paiement n'est lancé/);
+  assert.match(faq, /Ne transférez jamais d'argent directement au numéro personnel d'un vendeur/);
+  assert.match(agent, /checkout centralisé VAlex via Kobara est actuellement désactivé/);
+  assert.doesNotMatch(agent, /Utilisez le paiement direct au vendeur/);
+});
+
+test("les métadonnées de l'application ne promettent plus le paiement à la livraison", () => {
+  const manifest = repoFile("site/manifest.json");
+  assert.match(manifest, /paiement centralisé VAlex/);
+  assert.doesNotMatch(manifest, /paiement à la livraison/);
+});
+
+test("le Worker tolère un bandeau beta déjà désactivé dans index.html", () => {
+  const worker = site("_worker.js");
+  assert.match(worker, /if\(source\.includes\("const BETA=true;"\)\)/);
+  assert.match(worker, /else if\(!source\.includes\("const BETA=false;"\)\)/);
+});
+
+test("le contrôle pré-publication vérifie tous les scripts inline", () => {
+  const check = repoFile("scripts/check-site.mjs");
+  assert.match(check, /Tous les scripts inline/);
+  assert.match(check, /inlineBlocks/);
+  assert.match(check, /node --check|\["--check", jsFile\]/);
+});
