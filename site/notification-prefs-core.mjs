@@ -1,11 +1,9 @@
 // VAlex - logique pure des preferences de notification (p52).
 //
-// Le serveur resout une preference par type exact, puis par le type global
-// `*`, puis par defaut (tout active). Les types `order_*`, `withdrawal_*` et
-// `ad_*` dependent du statut : leur nom exact n'est pas connu a l'avance.
-// On ne propose donc PAS de reglage par famille : seul le global les couvre.
-// Inventer un interrupteur « toutes les commandes » qui ne changerait rien
-// serait un mensonge d'interface.
+// Le serveur resout une preference par type exact, puis par famille de role,
+// puis par le type global `*`, puis par defaut (tout active). Les familles
+// push_order_* et push_* sont reglees separement pour acheteurs et vendeurs.
+// Les anciens types order_*, withdrawal_* et ad_* restent globaux.
 //
 // Aucun acces reseau ici, aucune valeur inventee.
 
@@ -44,11 +42,12 @@ export const KNOWN_KINDS = Object.freeze([
   },
 ]);
 
-// Familles a nom variable : elles suivent le reglage global.
+// Familles de commande emises par le serveur et reglables separement.
 export const DYNAMIC_FAMILIES = Object.freeze([
-  { prefix: "order_", label: "Commandes", note: "un type par statut de commande" },
-  { prefix: "withdrawal_", label: "Retraits", note: "un type par statut de retrait" },
-  { prefix: "ad_", label: "Publicités", note: "un type par statut de campagne" },
+  { prefix: "push_order_seller_", label: "Commandes du vendeur", note: "nouvelle commande, acceptation et suivi" },
+  { prefix: "push_order_buyer_", label: "Commandes de l'acheteur", note: "acceptation, progression et réception" },
+  { prefix: "push_seller_", label: "Rappels du vendeur", note: "décision et mise à jour du suivi" },
+  { prefix: "push_buyer_", label: "Rappels de l'acheteur", note: "confirmation de réception" },
 ]);
 
 const DEFAULTS = Object.freeze({ inApp: true, push: true });
@@ -81,11 +80,15 @@ export function normalizePreferencesMap(rows) {
   return map;
 }
 
-// Resolution identique au serveur : exact, puis global, puis defaut.
+// Resolution identique au serveur : exact, puis famille, puis global, puis defaut.
 export function effective(map, kind) {
   const prefs = map instanceof Map ? map : normalizePreferencesMap(map);
   if (!isValidKind(kind)) return { ...DEFAULTS, source: "default" };
   if (prefs.has(kind)) return { ...prefs.get(kind), source: "exact" };
+  const family = dynamicFamily(kind);
+  if (family && prefs.has(family.prefix)) {
+    return { ...prefs.get(family.prefix), source: "family" };
+  }
   if (prefs.has(GLOBAL_KIND)) return { ...prefs.get(GLOBAL_KIND), source: "global" };
   return { ...DEFAULTS, source: "default" };
 }
@@ -116,6 +119,19 @@ export function rowsFor(map) {
       push: value.push,
       source: value.source,
       overridden: value.source === "exact",
+    });
+  }
+  for (const entry of DYNAMIC_FAMILIES) {
+    const value = effective(prefs, entry.prefix);
+    rows.push({
+      kind: entry.prefix,
+      label: entry.label,
+      group: "Commandes",
+      note: entry.note,
+      inApp: value.inApp,
+      push: value.push,
+      source: value.source,
+      overridden: prefs.has(entry.prefix),
     });
   }
   return rows;
@@ -205,7 +221,7 @@ export function assessAccess({ signedIn, moduleAvailable } = {}) {
     reason: "ready",
     title: "Préférences de notification",
     message:
-      "Chaque type peut être coupé séparément. Tant qu'aucune exception n'est posée, le réglage global s'applique. Les commandes, retraits et publicités utilisent un type par statut : ils suivent le réglage global.",
+      "Chaque type peut être coupé séparément. Tant qu'aucune exception n'est posée, le réglage global s'applique. Les commandes acheteur/vendeur et leurs rappels disposent de réglages séparés. Les anciens types de commande, retraits et publicités suivent le réglage global.",
   };
 }
 
