@@ -635,3 +635,33 @@ test("les pièces jointes de l'assistance acceptent les extensions sans double �
   assert.ok(migration.includes("REVOKE ALL ON FUNCTION public.support_ai_save(uuid, jsonb, text) FROM PUBLIC, anon"));
   assert.ok(!migration.includes("\\\\.(jpg|jpeg|png|webp|pdf|txt)$"));
 });
+
+
+test("les sessions de l'assistant sont sauvegardées sans créer un ticket humain", () => {
+  const agent = site("agent.js");
+  const support = site("support.js");
+  const index = site("index.html");
+  const migration = repoFile("supabase/migrations/20261205204500_support_ai_draft_ticket_queue.sql");
+  assert.ok(agent.includes("MP.openAITicket"));
+  assert.ok(agent.includes("await persistAITranscript()"));
+  assert.ok(support.includes("support_ai_open"));
+  assert.ok(support.includes("support_ai_save"));
+  assert.ok(index.includes("const aiPending=t.source==='ai'&&!t.escalatedAt"));
+  assert.ok(index.includes("id=\"spEscalate\""));
+  assert.ok(index.includes("MP.escalateToHuman(t.id"));
+  assert.ok(migration.includes("INSERT INTO public.support_tickets("));
+  assert.ok(migration.includes("VALUES (\n    me, v_subject, v_category, 'ai', v_language"));
+  assert.ok(migration.includes("AND (coalesce(t.source, 'user') <> 'ai' OR t.escalated_at IS NOT NULL)"));
+  assert.ok(migration.includes("REVOKE ALL ON FUNCTION public.support_ai_open(text, text, text) FROM PUBLIC, anon"));
+});
+
+test("les demandes IA ne déclenchent pas de notification d'ouverture humaine", () => {
+  const migration = repoFile("supabase/migrations/20261205204500_support_ai_draft_ticket_queue.sql");
+  const start = migration.indexOf("CREATE OR REPLACE FUNCTION public.support_ai_open");
+  const end = migration.indexOf("CREATE OR REPLACE FUNCTION public.support_ai_save", start);
+  assert.ok(start >= 0 && end > start);
+  const body = migration.slice(start, end);
+  assert.ok(!body.includes("notify_user"));
+  assert.ok(!body.includes("support_open("));
+  assert.ok(body.includes("source, language"));
+});
