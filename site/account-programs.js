@@ -45,45 +45,29 @@ function routeLink(href, title, subtitle, glyph) {
 }
 function enhanceAccount() {
   const host = rootView();
-  if (!host || !host.querySelector(".me")) return;
-  let programs = host.querySelector("#valex-programs");
-  if (!programs) {
-    programs = make("div", null, "lcard enter valex-programs");
-    programs.id = "valex-programs";
-    const heading = make("div", null, "lrow valex-programs__heading");
-    add(heading, make("span", "Programmes VAlex"));
-    add(programs, heading);
-    const profile = host.querySelector(".me");
-    if (profile) profile.after(programs);
+  const profile = host && host.querySelector(".me");
+  if (!host || !profile) return;
+
+  // Une seule action visible : un bouton simple, sans carte ni titre supplémentaire.
+  let button = host.querySelector("#valex-programs");
+  if (button && button.tagName !== "A") {
+    button.remove();
+    button = null;
   }
+  if (!button) {
+    button = make("a", "Ambassadeur / partenaire", "btn btn--wide valex-ambassador-link");
+    button.id = "valex-programs";
+    button.href = "#/programme-ambassadeur?type=ambassadeur";
+  }
+  if (profile.nextElementSibling !== button) profile.after(button);
 
-  // Toujours replacer la carte juste sous le profil, même si elle existait déjà.
-  const profile = host.querySelector(".me");
-  if (profile && profile.nextElementSibling !== programs) profile.after(programs);
-
-  // Supprimer les anciennes lignes séparées « Pro acheteur » et « Pro vendeur »,
-  // même si elles portent encore des paramètres historiques dans leur URL.
+  // Retirer les anciens liens Pro séparés du menu.
   const legacyProItems = [...host.querySelectorAll(".lcard a, .lcard button")].filter((item) => {
-    if (item.closest("#valex-programs") === programs) return false;
     const href = item.getAttribute("href") || "";
     return /^#\/pro(?:[/?]|$)/i.test(href) ||
       /VAlex\s+Pro\s+(acheteur|vendeur)/i.test(item.textContent || "");
   });
   legacyProItems.forEach((item) => item.remove());
-
-  // Les anciens liens Pro sont supprimés. Seul le programme Ambassadeur reste ici.
-  [...programs.querySelectorAll("a")].filter((item) =>
-    /^#\/pro(?:[/?]|$)/i.test(item.getAttribute("href") || "")
-  ).forEach((item) => item.remove());
-
-  const programEntries = [
-    ["#/programme-ambassadeur?type=ambassadeur", "Ambassadeur / partenaire", "", "★"]
-  ];
-  programEntries.forEach(([href, title, subtitle, glyph]) => {
-    if (!programs.querySelector("a[href='" + href + "']")) {
-      programs.appendChild(routeLink(href, title, subtitle, glyph));
-    }
-  });
 }
 
 function backHeader(title) {
