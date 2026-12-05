@@ -971,6 +971,119 @@ END
 $function$;
 
 
+-- Per-user notification preferences resolve exact kind, then role family, then global.
+CREATE OR REPLACE FUNCTION public.my_notifications(p_limit integer DEFAULT 30)
+ RETURNS SETOF public.notifications
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+  SELECT n.*
+  FROM public.notifications n
+  LEFT JOIN public.notification_preferences pref
+    ON pref.user_id = n.user_id AND pref.kind = n.kind
+  LEFT JOIN public.notification_preferences pref_family
+    ON pref_family.user_id = n.user_id
+   AND pref_family.kind = CASE
+     WHEN n.kind LIKE 'push_order_seller_%' THEN 'push_order_seller_'
+     WHEN n.kind LIKE 'push_order_buyer_%' THEN 'push_order_buyer_'
+     WHEN n.kind LIKE 'push_seller_%' THEN 'push_seller_'
+     WHEN n.kind LIKE 'push_buyer_%' THEN 'push_buyer_'
+     ELSE NULL
+   END
+  LEFT JOIN public.notification_preferences pref_all
+    ON pref_all.user_id = n.user_id AND pref_all.kind = '*'
+  WHERE n.user_id = auth.uid()
+    AND coalesce(pref.in_app_enabled, pref_family.in_app_enabled, pref_all.in_app_enabled, true)
+  ORDER BY n.created_at DESC
+  LIMIT least(greatest(coalesce(p_limit, 30), 1), 100);
+$function$;
+
+CREATE OR REPLACE FUNCTION public.push_due(p_limit integer DEFAULT 50)
+ RETURNS TABLE(
+   delivery_id bigint, notif_id uuid, sub_id uuid,
+   endpoint text, p256dh text, auth text,
+   title text, body text, data jsonb, attempts integer
+ )
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+DECLARE
+  v_limit int;
+BEGIN
+  v_limit := least(greatest(coalesce(p_limit, 50), 1), 200);
+
+  INSERT INTO public.notification_deliveries(notification_id, subscription_id)
+  SELECT n.id, s.id
+  FROM public.notifications n
+  JOIN public.push_subscriptions s
+    ON s.user_id = n.user_id AND s.status = 'active'
+  LEFT JOIN public.notification_preferences pref
+    ON pref.user_id = n.user_id AND pref.kind = n.kind
+  LEFT JOIN public.notification_preferences pref_family
+    ON pref_family.user_id = n.user_id
+   AND pref_family.kind = CASE
+     WHEN n.kind LIKE 'push_order_seller_%' THEN 'push_order_seller_'
+     WHEN n.kind LIKE 'push_order_buyer_%' THEN 'push_order_buyer_'
+     WHEN n.kind LIKE 'push_seller_%' THEN 'push_seller_'
+     WHEN n.kind LIKE 'push_buyer_%' THEN 'push_buyer_'
+     ELSE NULL
+   END
+  LEFT JOIN public.notification_preferences pref_all
+    ON pref_all.user_id = n.user_id AND pref_all.kind = '*'
+  WHERE n.created_at > now() - interval '24 hours'
+    AND coalesce(pref.push_enabled, pref_family.push_enabled, pref_all.push_enabled, true)
+  ORDER BY n.created_at DESC
+  LIMIT 500
+  ON CONFLICT (notification_id, subscription_id) DO NOTHING;
+
+  RETURN QUERY
+  WITH candidate AS (
+    SELECT d.id
+    FROM public.notification_deliveries d
+    JOIN public.push_subscriptions s2
+      ON s2.id = d.subscription_id AND s2.status = 'active'
+    JOIN public.notifications n2
+      ON n2.id = d.notification_id
+    LEFT JOIN public.notification_preferences pref2
+      ON pref2.user_id = n2.user_id AND pref2.kind = n2.kind
+    LEFT JOIN public.notification_preferences pref_family2
+      ON pref_family2.user_id = n2.user_id
+     AND pref_family2.kind = CASE
+       WHEN n2.kind LIKE 'push_order_seller_%' THEN 'push_order_seller_'
+       WHEN n2.kind LIKE 'push_order_buyer_%' THEN 'push_order_buyer_'
+       WHEN n2.kind LIKE 'push_seller_%' THEN 'push_seller_'
+       WHEN n2.kind LIKE 'push_buyer_%' THEN 'push_buyer_'
+       ELSE NULL
+     END
+    LEFT JOIN public.notification_preferences pref_all2
+      ON pref_all2.user_id = n2.user_id AND pref_all2.kind = '*'
+    WHERE (
+      d.status = 'pending'
+      OR (d.status = 'sending' AND d.claimed_at < now() - interval '5 minutes')
+    )
+      AND d.attempts < 5
+      AND coalesce(pref2.push_enabled, pref_family2.push_enabled, pref_all2.push_enabled, true)
+    ORDER BY d.id
+    FOR UPDATE OF d SKIP LOCKED
+    LIMIT v_limit
+  ), claimed AS (
+    UPDATE public.notification_deliveries d
+    SET status = 'sending', attempts = d.attempts + 1, claimed_at = now()
+    FROM candidate c
+    WHERE d.id = c.id
+    RETURNING d.id, d.notification_id, d.subscription_id, d.attempts
+  )
+  SELECT cl.id, cl.notification_id, cl.subscription_id,
+         sp.endpoint, sp.p256dh, sp.auth, n.title, n.body, n.data, cl.attempts
+  FROM claimed cl
+  JOIN public.notifications n ON n.id = cl.notification_id
+  JOIN public.push_subscriptions sp ON sp.id = cl.subscription_id
+  ORDER BY cl.id;
+END
+$function$;
+
 REVOKE ALL ON FUNCTION private.dispatch_order_reminders() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION private.dispatch_order_reminders() TO postgres;
 
