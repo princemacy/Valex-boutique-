@@ -704,7 +704,7 @@ test("l'inscription réunit les accords et n'impose pas l'autorisation native", 
   assert.ok(html.includes("valex_notification_consent:'operational'"));
   assert.ok(html.includes("terms_accepted:true"));
   assert.ok(html.includes("Notification.requestPermission()"));
-  assert.ok(html.includes("Vous pouvez la refuser sans bloquer la création du compte."));
+  assert.ok(html.includes("vous pouvez la refuser sans bloquer la création du compte."));
   assert.equal((html.match(/id="f_tc"/g) || []).length, 1);
   assert.doesNotMatch(html, /service ntfy|io\.heckel\.ntfy/i);
 });
