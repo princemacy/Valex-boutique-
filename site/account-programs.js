@@ -77,8 +77,7 @@ function enhanceAccount() {
   ).forEach((item) => item.remove());
 
   const programEntries = [
-    ["#/programme-ambassadeur?type=influenceur", "Influenceur", "Création de contenu et collaborations", "◎"],
-    ["#/programme-ambassadeur?type=ambassadeur", "Ambassadeur / partenaire", "Parrainage et accompagnement de boutiques", "★"]
+    ["#/programme-ambassadeur?type=ambassadeur", "Ambassadeur / partenaire", "", "★"]
   ];
   programEntries.forEach(([href, title, subtitle, glyph]) => {
     if (!programs.querySelector("a[href='" + href + "']")) {
