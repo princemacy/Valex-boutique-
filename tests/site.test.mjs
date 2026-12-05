@@ -512,3 +512,52 @@ test("le contrôle pré-publication vérifie tous les scripts inline", () => {
   assert.match(check, /inlineBlocks/);
   assert.match(check, /node --check|\["--check", jsFile\]/);
 });
+
+
+test("le profil public est limité et la navigation ouvre les messages", () => {
+  const html = site("index.html");
+  assert.match(html, /'profil':\\(\\)=>V\\.profile\\(a\\)/);
+  assert.match(html, /public_profile/);
+  assert.match(html, /'messages':\\(\\)=>\\{sessionStorage\\.setItem\\('valex_inb','msg'\\)/);
+  assert.match(html, /href='#\\/profil\\/me'/);
+  assert.doesNotMatch(html, /Obligatoire avant de publier|cases rouges du tableau de bord/);
+});
+
+test("la messagerie propose une nouvelle conversation et des photos", () => {
+  const html = site("index.html");
+  assert.match(html, /messages\\/nouveau/);
+  assert.match(html, /open_conversation/);
+  assert.match(html, /message-attachments/);
+  assert.match(html, /attachment_path/);
+  assert.match(html, /createSignedUrl/);
+  const css = site("account-messaging.css");
+  assert.match(css, /--va-chat-height/);
+  assert.match(css, /body\\.inchat #tabbar/);
+});
+
+test("le logo n'est inséré que si le SVG de marque est absent", () => {
+  const html = site("index.html");
+  assert.match(html, /if\\(!t\\.querySelector\\('\\.brand__ic'\\)\\)/);
+  assert.doesNotMatch(html, /if\\(!t\\.querySelector\\('img\\.brand__ic'\\)\\)/);
+});
+
+test("le compte ne montre qu'un seul accès ambassadeur et le raccourci dupliqué est retiré", () => {
+  const programs = site("account-programs.js");
+  const start = programs.indexOf("const programEntries = [");
+  const end = programs.indexOf("];", start);
+  assert.ok(start >= 0 && end > start);
+  assert.match(programs.slice(start, end), /Ambassadeur \\/ partenaire/);
+  assert.doesNotMatch(programs.slice(start, end), /Influenceur/);
+  const worker = site("_worker.js");
+  assert.equal(worker.includes('Programme VAlex</strong><span style="display:flex;gap:8px;flex-wrap:wrap"><a href="#/programme-influenceur"'), false);
+});
+
+test("la migration protège les profils et les photos de conversation", () => {
+  const migration = repoFile("supabase/migrations/20261205123000_social_profiles_private_message_attachments.sql");
+  assert.match(migration, /REVOKE ALL ON FUNCTION public\\.public_profile\\(text\\) FROM PUBLIC/);
+  assert.match(migration, /CREATE POLICY follows_insert_buyer_only/);
+  assert.match(migration, /CREATE POLICY message_attachments_read_participants/);
+  assert.match(migration, /public\\.in_conversation/);
+  assert.match(migration, /5242880/);
+  assert.ok(migration.includes("RETURN '[]'::jsonb"));
+});
