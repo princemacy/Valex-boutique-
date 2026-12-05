@@ -1,11 +1,9 @@
 # VAlex Boutique
 
-Place de marché haïtienne : boutiques examinées avant publication, paiement centralisé VAlex via Kobara lorsque le service est activé, code de réception, messagerie privée et assistant IA.
-Le checkout Kobara reste fermé tant que son activation en mode Live n'est pas confirmée.
+Place de marché haïtienne : boutiques examinées avant publication, paiement centralisé VAlex, code de réception, messagerie privée et deux assistants IA distincts : achats et boutique.
+Le paiement reste désactivé tant que le checkout ne confirme pas sa disponibilité.
 
-Ce dépôt est la source officielle de publication du site. Le dépôt privé
-`princemacy/Valex-boutique` reste privé et ne sert jamais de source de
-publication.
+Ce dépôt est la source officielle de publication du site.
 
 ## Architecture de publication
 
@@ -59,7 +57,7 @@ sécurité n'a été désactivée.
 ## Publication
 
 Le déploiement de production est assuré par **Cloudflare Workers Builds**,
-relié au dépôt public `princemacy/Valex-boutique-` et à la branche `main`.
+relié au dépôt public `dépôt privé` et à la branche `main`.
 Après un merge ou un push sur `main`, Cloudflare construit et déploie le
 Worker `valexboutique`. Les branches de travail et les pull requests ne
 déploient jamais la production.
@@ -88,7 +86,7 @@ Voir `DEPLOYMENT.md` pour la vérification et le retour arrière.
 ## Sécurité
 
 - Aucune clé `service_role`, aucun secret Cloudflare, GitHub, Supabase,
-  MonCash, NatCash ou Kobara dans le dépôt.
+  les prestataires de paiement dans le dépôt.
 - Seule la clé publique Supabase (`sb_publishable_...`) est présente. Elle est
   prévue pour être visible et soumise aux politiques RLS.
 - Les secrets de production restent dans Cloudflare (jeton de build
