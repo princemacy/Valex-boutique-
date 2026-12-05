@@ -659,7 +659,7 @@ BEGIN
         UPDATE private.order_notification_schedule
         SET seller_accept_next_at = NULL,
             seller_progress_reminders_sent = 0,
-            seller_progress_next_at = now() + interval '6 hours',
+            seller_progress_next_at = now() + interval '12 hours',
             updated_at = now()
         WHERE order_id = NEW.id;
 
@@ -673,7 +673,7 @@ BEGIN
         );
         UPDATE private.order_notification_schedule
         SET seller_accept_next_at = NULL,
-            seller_progress_next_at = now() + interval '6 hours',
+            seller_progress_next_at = now() + interval '12 hours',
             updated_at = now()
         WHERE order_id = NEW.id;
 
