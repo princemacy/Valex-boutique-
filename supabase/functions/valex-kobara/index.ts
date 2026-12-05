@@ -1,0 +1,336 @@
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
+const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const db = createClient(SUPABASE_URL, SERVICE, { auth: { persistSession: false } });
+const ORIGINS = new Set([
+  "https://valexboutique.store",
+  "https://www.valexboutique.store",
+  "https://valexboutique01.pages.dev",
+]);
+type Env = "test" | "live";
+type Method = "moncash" | "natcash";
+const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };
+
+function out(body: unknown, status=200, origin?: string|null) {
+  const h = new Headers(headers);
+  if (origin && ORIGINS.has(origin)) {
+    h.set("Access-Control-Allow-Origin", origin);
+    h.set("Vary", "Origin");
+    h.set("Access-Control-Allow-Headers", "authorization, apikey, content-type, x-client-info");
+    h.set("Access-Control-Allow-Methods", "POST, OPTIONS");
+  }
+  return new Response(status===204 ? null : JSON.stringify(body), { status, headers:h });
+}
+function moneyCents(v: unknown): number|null {
+  const n=Number(v);
+  return Number.isFinite(n)&&n>=0&&n<=100_000_000 ? Math.round(n*100) : null;
+}
+function returnUrl(v: unknown): string|null {
+  if(typeof v!=="string"||v.length>2048)return null;
+  try { const u=new URL(v); return u.protocol==="https:"&&ORIGINS.has(u.origin)?u.toString():null; } catch { return null; }
+}
+function equal(a:string,b:string) {
+  if(a.length!==b.length)return false;
+  let d=0; for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);
+  return d===0;
+}
+function toHex(b:Uint8Array) { return [...b].map(x=>x.toString(16).padStart(2,"0")).join(""); }
+async function hmac(secret:string,message:string) {
+  const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  return toHex(new Uint8Array(await crypto.subtle.sign("HMAC",k,new TextEncoder().encode(message))));
+}
+async function vault(names:string[]) {
+  const {data,error}=await db.rpc("vault_get",{p_names:names});
+  if(error)throw new Error("Les secrets de paiement ne sont pas accessibles côté serveur.");
+  return (data??{}) as Record<string,string>;
+}
+function names(env:Env) {
+  return env==="live"
+    ? {api:"kobara_sk_live",webhook:"kobara_webhook_secret"}
+    : {api:"kobara_sk_test",webhook:"kobara_webhook_secret_test"};
+}
+async function config(env:Env) {
+  // VAlex est configuré pour les paiements réels uniquement.
+  // Le double verrou de production est porté par app_settings.online_pay
+  // et payment_providers (active=true, mode=live), vérifiés avant création.
+  if(env!=="live")throw new Error("Le paiement central VAlex n'accepte que les sessions de production sécurisées.");
+  const n=names(env), s=await vault([n.api,n.webhook]);
+  const api=s[n.api]??"", webhook=s[n.webhook]??"";
+  if(!api.startsWith(env==="live"?"kbr_sk_live_":"kbr_sk_test_")||!webhook)
+    throw new Error("La configuration du service de paiement n'est pas complète pour cet environnement.");
+  let base="";
+  if(env==="live")base="https://api.kobara.app/v1";
+  else {
+    const raw=Deno.env.get("KOBARA_TEST_API_URL")??"";
+    if(!raw)throw new Error("L'URL de l'environnement de test n'a pas été fournie.");
+    const u=new URL(raw);
+    if(u.protocol!=="https:"||u.hostname==="api.kobara.app")throw new Error("Configuration de l'environnement de test invalide.");
+    base=u.toString().replace(/\/$/,"");
+  }
+  return {api,webhook,base};
+}
+async function userFrom(req:Request) {
+  const token=(req.headers.get("authorization")??"").replace(/^Bearer\s+/i,"").trim();
+  if(!token)return null;
+  const {data,error}=await db.auth.getUser(token);
+  return !error&&data.user?data.user:null;
+}
+async function groupForBuyer(id:string,buyer:string) {
+  const {data,error}=await db.from("checkout_groups")
+    .select("id,buyer_id,provider,method,currency,amount_cents,status,environment,idempotency_key,provider_payment_id,provider_reference,checkout_url,expires_at,metadata")
+    .eq("id",id).eq("buyer_id",buyer).maybeSingle();
+  if(error)throw new Error("Impossible de lire le paiement demandé.");
+  return data;
+}
+async function create(req:Request,b:Record<string,unknown>,userId:string) {
+  const id=String(b.checkout_group_id??"");
+  const method=String(b.method??"") as Method;
+  if(!/^[0-9a-f-]{36}$/i.test(id)||method!=="moncash")
+    return out({error:"Seul MonCash est disponible pour le paiement VAlex."},400,req.headers.get("origin"));
+  const g=await groupForBuyer(id,userId);
+  if(!g)return out({error:"Paiement introuvable."},404,req.headers.get("origin"));
+  if(g.provider!=="kobara"||g.method!==method||g.currency!=="HTG")
+    return out({error:"Les informations du paiement ne correspondent pas au panier."},409,req.headers.get("origin"));
+  if(["paid","failed","expired","refunded","review"].includes(g.status))
+    return out({error:"Ce paiement n’est plus ouvert.",status:g.status},409,req.headers.get("origin"));
+  if(new Date(g.expires_at).getTime()<=Date.now()) {
+    await db.from("checkout_groups").update({status:"expired",updated_at:new Date().toISOString()}).eq("id",g.id).in("status",["created","pending"]);
+    return out({error:"La session de paiement a expiré."},410,req.headers.get("origin"));
+  }
+  if(g.status==="pending"&&g.checkout_url&&g.provider_payment_id)
+    return out({checkout_url:g.checkout_url,payment_id:g.provider_payment_id,reference:g.provider_reference,reused:true},200,req.headers.get("origin"));
+
+  const {data:provider,error:pe}=await db.from("payment_providers").select("mode,active").eq("code","kobara").maybeSingle();
+  if(pe||!provider?.active||provider.mode!==g.environment)
+    return out({error:"Le paiement central VAlex n’est pas activé pour cet environnement."},503,req.headers.get("origin"));
+  const {data:flag}=await db.from("app_settings").select("value").eq("key","online_pay").maybeSingle();
+  if(flag?.value!=="on")return out({error:"Les paiements VAlex sont temporairement désactivés."},503,req.headers.get("origin"));
+
+  const success=returnUrl(b.success_url), cancel=returnUrl(b.cancel_url);
+  if(!success||!cancel)return out({error:"Adresse de retour non autorisée."},400,req.headers.get("origin"));
+  const [{data:profile},{data:authUser}]=await Promise.all([
+    db.from("profiles").select("first_name,last_name,phone").eq("id",userId).maybeSingle(),
+    db.auth.admin.getUserById(userId),
+  ]);
+  const phone=String(profile?.phone??"").replace(/\D/g,"");
+  if(phone.length!==8)return out({error:"Ajoutez un numéro haïtien valide à votre profil avant de payer."},422,req.headers.get("origin"));
+  const email=authUser?.user?.email;
+  if(!email)return out({error:"Votre compte doit posséder une adresse email valide."},422,req.headers.get("origin"));
+  // Snapshot the buyer's HTG wallet used for the original payment.
+  // Profile edits after payment must not redirect a refund to another wallet.
+  const existingMeta=(g.metadata && typeof g.metadata==="object" && !Array.isArray(g.metadata))
+    ? g.metadata as Record<string,unknown> : {};
+  const storedPhone=String(existingMeta.refund_destination_phone??"");
+  const storedMethod=String(existingMeta.refund_destination_method??"");
+  let refundPhone=storedPhone;
+  if(!refundPhone) {
+    refundPhone="509"+phone;
+    const metadata={
+      ...existingMeta,
+      refund_destination_phone:refundPhone,
+      refund_destination_method:method,
+      refund_destination_snapshot_at:new Date().toISOString()
+    };
+    const {error:snapshotError}=await db.from("checkout_groups")
+      .update({metadata,updated_at:new Date().toISOString()})
+      .eq("id",g.id).eq("buyer_id",userId).eq("status","created");
+    if(snapshotError)
+      return out({error:"Impossible d’enregistrer le portefeuille de remboursement avant le paiement. Aucun paiement n’a été lancé."},503,req.headers.get("origin"));
+  } else if(storedMethod!==method || !/^509[0-9]{8}$/.test(refundPhone)) {
+    return out({error:"Le portefeuille enregistré pour un remboursement ne correspond pas à ce paiement. Contactez l’assistance avant de payer."},409,req.headers.get("origin"));
+  }
+  const c=await config(g.environment as Env);
+  const amount=Number((Number(g.amount_cents)/100).toFixed(2));
+  if(!Number.isFinite(amount)||amount<=0)return out({error:"Montant total invalide."},422,req.headers.get("origin"));
+  const name=[profile?.first_name,profile?.last_name].filter(Boolean).join(" ").trim()||"Client VAlex";
+  const result=await fetch(c.base+"/payments",{
+    method:"POST",
+    headers:{Authorization:"Bearer "+c.api,"Content-Type":"application/json","Idempotency-Key":"valex-checkout-"+g.id},
+    body:JSON.stringify({
+      amount,currency:"HTG",provider:method,description:"VAlex · paiement groupé "+g.id,
+      customer:{name,email,phone:"509"+phone},
+      metadata:{valex_checkout_group_id:g.id,valex_buyer_id:userId},
+      success_url:success,cancel_url:cancel,
+    }),
+  });
+  const raw=await result.json().catch(()=>({}));
+  const payment=(raw as any)?.data??{};
+  const checkout=typeof payment.checkout_url==="string"?payment.checkout_url:"";
+  let validCheckout=false;
+  try { const u=new URL(checkout); validCheckout=u.protocol==="https:"&&["pay.kobara.app"].includes(u.hostname); } catch {}
+  if(!result.ok||!payment.id||!validCheckout)
+    return out({error:"Le service de paiement n’a pas pu créer la session. Réessayez ou contactez l’assistance.",provider_status:result.status},502,req.headers.get("origin"));
+  const {error:saveError}=await db.from("checkout_groups").update({
+    provider_payment_id:String(payment.id),provider_reference:payment.reference?String(payment.reference):null,
+    checkout_url:checkout,status:"pending",updated_at:new Date().toISOString(),
+  }).eq("id",g.id).eq("status","created");
+  if(saveError)return out({error:"La session a été créée, mais son suivi n’a pas pu être enregistré. Contactez le support avant toute nouvelle tentative."},503,req.headers.get("origin"));
+  return out({checkout_url:checkout,payment_id:String(payment.id),reference:payment.reference??null},200,req.headers.get("origin"));
+}
+async function status(req:Request,b:Record<string,unknown>,userId:string) {
+  const id=String(b.checkout_group_id??"");
+  if(!/^[0-9a-f-]{36}$/i.test(id))return out({error:"Référence de paiement invalide."},400,req.headers.get("origin"));
+  const g=await groupForBuyer(id,userId);
+  if(!g)return out({error:"Paiement introuvable."},404,req.headers.get("origin"));
+  return out({status:g.status,paid:g.status==="paid",expires_at:g.expires_at},200,req.headers.get("origin"));
+}
+async function webhook(req:Request) {
+  if(req.method!=="POST")return out({error:"Méthode invalide."},405);
+  const sig=req.headers.get("Kobara-Signature")??"";
+  const env=req.headers.get("Kobara-Environment")??"";
+  const evHeader=req.headers.get("Kobara-Event")??"";
+  const tsHeader=req.headers.get("Kobara-Timestamp")??"";
+  const m=sig.match(/^t=(\d+),v1=([a-f0-9]{64})$/i);
+  if(!m||!["test","live"].includes(env)||!evHeader||!tsHeader)return out({error:"Signature, événement ou environnement invalide."},400);
+  const [,ts,signature]=m, seconds=Number(ts);
+  if(!Number.isSafeInteger(seconds)||Math.abs(Math.floor(Date.now()/1000)-seconds)>300||tsHeader!==ts)
+    return out({error:"Webhook expiré ou timestamp invalide."},401);
+  const raw=await req.text();
+  if(raw.length>262144)return out({error:"Webhook trop volumineux."},413);
+  let event:any; try{event=JSON.parse(raw);}catch{return out({error:"JSON invalide."},400);}
+  const eventType=String(event?.event_type??"");
+  const data=event?.data??{};
+  if(event.environment!==env||data.environment!==env||eventType!==evHeader)return out({error:"Environnement ou événement incohérent."},401);
+  const c=await config(env as Env);
+  const expected=await hmac(c.webhook,ts+"."+raw);
+  if(!equal(signature.toLowerCase(),expected))return out({error:"Signature de paiement invalide."},401);
+  if(!["payment.succeeded","payment.failed","payment.expired"].includes(eventType))
+    return out({received:true,ignored:true},200);
+  const paymentId=String(data.id??data.payment_id??"");
+  if(!paymentId)return out({error:"Identifiant de paiement absent."},400);
+  const metadataId=String(data?.metadata?.valex_checkout_group_id??"");
+  let q=db.from("checkout_groups").select("id,environment,method,currency,amount_cents,provider_payment_id");
+  q=/^[0-9a-f-]{36}$/i.test(metadataId)?q.eq("id",metadataId):q.eq("provider_payment_id",paymentId);
+  const {data:g,error:ge}=await q.maybeSingle();
+  if(ge||!g)return out({error:"Groupe VAlex correspondant introuvable."},404);
+  if(g.environment!==env||(g.provider_payment_id&&g.provider_payment_id!==paymentId))
+    return out({error:"Le paiement ne correspond pas au groupe VAlex."},409);
+  const rawProvider=String(data.provider??g.method);
+  const method:Method|null=rawProvider.startsWith("moncash")?"moncash":rawProvider.startsWith("natcash")?"natcash":null;
+  if(!method||method!==g.method)return out({error:"Le moyen de paiement confirmé diffère du moyen choisi."},409);
+  const amount=eventType==="payment.succeeded"?moneyCents(data.amount):Number(g.amount_cents);
+  const fee=eventType==="payment.succeeded"?moneyCents(data.fee_amount):0;
+  const net=eventType==="payment.succeeded"?moneyCents(data.net_amount):Number(g.amount_cents);
+  if(amount===null||amount!==Number(g.amount_cents))return out({error:"Le montant confirmé ne correspond pas au total VAlex."},409);
+  const feeValue=fee??(net!==null?amount-net:null);
+  const netValue=net??(feeValue!==null?amount-feeValue:null);
+  if(feeValue===null||netValue===null||feeValue<0||netValue<0||feeValue+netValue!==amount)
+    return out({error:"Les frais et le montant net du webhook sont incohérents."},409);
+  const {data:settlement,error:se}=await db.rpc("checkout_group_settle",{
+    p_checkout_group_id:g.id,p_environment:env,p_event_id:paymentId,p_event_type:eventType,
+    p_payment_id:paymentId,p_provider_reference:data.reference?String(data.reference):null,
+    p_method:method,p_currency:String(data.currency??"HTG"),
+    p_amount_cents:amount,p_fee_cents:feeValue,p_net_cents:netValue,
+  });
+  if(se)return out({error:"Le règlement signé est en attente de réconciliation côté VAlex."},500);
+  return out({received:true,settlement},200);
+}
+
+
+async function refundDispatch(req:Request) {
+  if(req.method!=="POST")return out({error:"Méthode invalide."},405);
+  const supplied=req.headers.get("x-kobara-refund-dispatch-key")??"";
+  const secrets=await vault(["kobara_refund_dispatch_key"]);
+  const expected=String(secrets.kobara_refund_dispatch_key??"");
+  if(!expected||!supplied||!equal(supplied,expected))return out({error:"Accès refusé."},401);
+
+  const c=await config("live");
+  const {data:items,error:claimError}=await db.rpc("kobara_refund_claim",{p_limit:10});
+  if(claimError)return out({error:"Impossible de récupérer la file de remboursements."},503);
+  const rows=Array.isArray(items)?items:[];
+  const results=[] as Array<{payout_id:string;result:string}>;
+  for(const item of rows) {
+    const payoutId=String(item.payout_id??"");
+    const amount=Number(item.gross_cents)/100;
+    const wallet=String(item.destination_phone??"");
+    const method=String(item.method??"");
+    const key=String(item.idempotency_key??"");
+    if(!payoutId || !Number.isFinite(amount) || amount<=0 ||
+       !/^509[0-9]{8}$/.test(wallet) || !["moncash","natcash"].includes(method) || !key) {
+      const {data,error}=await db.rpc("kobara_refund_result",{
+        p_payout_id:payoutId,p_http_status:0,p_provider_status:null,p_provider_ref:null,
+        p_gross_cents:null,p_fee_cents:null,p_net_cents:null,
+        p_error_code:"INVALID_REFUND_SNAPSHOT",
+        p_error_message:"Le montant ou le portefeuille de restitution est invalide."
+      });
+      results.push({payout_id:payoutId,result:error?"manual_review":String(data??"manual_review")});
+      continue;
+    }
+
+    let response:Response;
+    let payload:any={};
+    try {
+      response=await fetch(c.base+"/withdrawals",{
+        method:"POST",
+        headers:{
+          Authorization:"Bearer "+c.api,
+          "Content-Type":"application/json",
+          "Idempotency-Key":key
+        },
+        body:JSON.stringify({
+          amount:Number(amount.toFixed(2)),
+          method,
+          account_currency:"HTG",
+          wallet
+        })
+      });
+      payload=await response.json().catch(()=>({}));
+    } catch(_) {
+      // The request may have reached Kobara. Keep the same key and require
+      // reconciliation rather than create a second transfer.
+      const {data,error}=await db.rpc("kobara_refund_result",{
+        p_payout_id:payoutId,p_http_status:0,p_provider_status:"unknown",p_provider_ref:null,
+        p_gross_cents:null,p_fee_cents:null,p_net_cents:null,
+        p_error_code:"NETWORK_OUTCOME_UNKNOWN",
+        p_error_message:"La réponse du service de paiement n’a pas pu être vérifiée. Une vérification manuelle est requise."
+      });
+      results.push({payout_id:payoutId,result:error?"manual_review":String(data??"manual_review")});
+      continue;
+    }
+
+    const d=payload?.data??payload??{};
+    const status=String(d.status??payload?.status??"").toLowerCase();
+    const reference=d.reference??d.withdrawal_id??d.id??null;
+    const errorObject=payload?.error??payload?.data?.error??payload;
+    const errorCode=String(errorObject?.code??errorObject?.error_code??payload?.code??"");
+    const errorMessage=String(errorObject?.message??payload?.message??"Le retrait n’a pas été confirmé.").slice(0,500);
+    const gross=moneyCents(d.amount??d.gross_amount??d.gross);
+    const fee=moneyCents(d.fee_amount??d.fees??d.fee);
+    const net=moneyCents(d.payout_amount??d.net_amount??d.net);
+    const {data:recorded,error:recordError}=await db.rpc("kobara_refund_result",{
+      p_payout_id:payoutId,
+      p_http_status:response.status,
+      p_provider_status:status||null,
+      p_provider_ref:reference?String(reference):null,
+      p_gross_cents:gross,
+      p_fee_cents:fee,
+      p_net_cents:net,
+      p_error_code:response.ok?null:(errorCode||"KOBARA_WITHDRAWAL_FAILED"),
+      p_error_message:response.ok?null:errorMessage
+    });
+    results.push({payout_id:payoutId,result:recordError?"record_failed":String(recorded??"unknown")});
+  }
+  return out({processed:rows.length,results},200);
+}
+
+Deno.serve(async(req:Request)=>{
+  const origin=req.headers.get("origin");
+  if(req.method==="OPTIONS")return origin&&ORIGINS.has(origin)?out({},204,origin):new Response(null,{status:403});
+  try{
+    const url=new URL(req.url);
+    if(url.searchParams.get("refund_dispatch")==="1")return await refundDispatch(req);
+    if(url.searchParams.get("hook")==="1")return await webhook(req);
+    if(req.method!=="POST")return out({error:"Méthode invalide."},405,origin);
+    if(origin&&!ORIGINS.has(origin))return out({error:"Origine non autorisée."},403);
+    const u=await userFrom(req);
+    if(!u)return out({error:"Connectez-vous pour continuer."},401,origin);
+    let b:Record<string,unknown>;try{b=await req.json();}catch{return out({error:"Requête JSON invalide."},400,origin);}
+    if(b.action==="create")return await create(req,b,u.id);
+    if(b.action==="status")return await status(req,b,u.id);
+    return out({error:"Action inconnue."},400,origin);
+  }catch(e){
+    const message=e instanceof Error?e.message:"Erreur serveur.";
+    return out({error:message},503,origin);
+  }
+});
