@@ -104,10 +104,55 @@ export async function loadTicket(id, meId = null) {
   if (head.error || !head.data) throw new Error("demande_introuvable");
   const ticket = normalizeTicket(head.data);
   if (!ticket) throw new Error("demande_introuvable");
+
+  const storedRows = messages.error ? [] : (messages.data || []);
+  const remainingUserBodies = new Map();
+  for (const row of storedRows) {
+    if (row.sender_id === head.data.requester_id && !row.is_internal) {
+      const body = String(row.body || "").trim();
+      if (body) remainingUserBodies.set(body, (remainingUserBodies.get(body) || 0) + 1);
+    }
+  }
+  const transcriptRows = [];
+  const transcript = Array.isArray(head.data.ai_transcript) ? head.data.ai_transcript.slice(-60) : [];
+  transcript.forEach((item, index) => {
+    if (!item || (item.role !== "user" && item.role !== "assistant")) return;
+    const body = String(item.content || "").trim().slice(0, 4000);
+    if (!body) return;
+    if (item.role === "user" && (remainingUserBodies.get(body) || 0) > 0) {
+      remainingUserBodies.set(body, remainingUserBodies.get(body) - 1);
+      return;
+    }
+    transcriptRows.push({
+      id: "ai-" + index,
+      ticket_id: ticketId,
+      sender_id: item.role === "user" ? head.data.requester_id : null,
+      body,
+      is_internal: false,
+      author_kind: item.role === "assistant" ? "ai" : "user",
+      ai_generated: item.role === "assistant",
+      attachment_path: null,
+      created_at: head.data.created_at || ticket.createdAt,
+    });
+  });
+
   return {
     ticket,
-    messages: messages.error ? [] : normalizeMessages(messages.data, meId),
+    messages: normalizeMessages([...transcriptRows, ...storedRows], meId),
   };
+}
+
+export async function saveAITranscript(ticketId, transcript, language = "fr") {
+  const id = String(ticketId ?? "").trim();
+  if (!id) throw new Error("demande_introuvable");
+  const clean = validateEscalation({ transcript, language });
+  const { data, error } = await client().rpc("support_ai_save", {
+    p_ticket: id,
+    p_transcript: clean.transcript,
+    p_language: clean.language,
+  });
+  if (error) throw new Error(error.message || "historique_assistance_refuse");
+  return data;
 }
 
 export async function reply(ticketId, body, attachment = null) {
@@ -156,6 +201,15 @@ export async function uploadAttachment(ticketId, file) {
   return path;
 }
 
+export async function removeAttachment(ticketId, path) {
+  const id = String(ticketId ?? "").trim();
+  const clean = String(path ?? "").trim();
+  if (!id || !clean.startsWith(id + "/") || clean.includes("..")) return false;
+  const { error } = await client().storage.from(ATTACHMENT_BUCKET).remove([clean]);
+  if (error) throw new Error("suppression_piece_jointe_refusee");
+  return true;
+}
+
 export async function signedAttachmentUrl(path) {
   const clean = String(path ?? "").trim();
   if (!clean) return null;
@@ -193,7 +247,9 @@ const api = {
   escalateToHuman,
   isHumanRequest,
   uploadAttachment,
+  removeAttachment,
   signedAttachmentUrl,
+  saveAITranscript,
 };
 
 if (typeof window !== "undefined") {
