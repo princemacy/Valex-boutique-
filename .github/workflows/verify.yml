@@ -22,8 +22,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  actions: write
+  contents: read
 
 concurrency:
   group: verify-${{ github.ref }}
@@ -43,47 +42,6 @@ jobs:
         with:
           node-version: "22"
           cache: "npm"
-
-      - name: Regenerer le lockfile avec Wrangler corrige
-        if: github.event_name == 'pull_request'
-        run: npm install --package-lock-only --ignore-scripts --save-exact wrangler@4.171.0
-
-      - name: Enregistrer le lockfile regenere sur la branche PR
-        id: commit_lock
-        if: github.event_name == 'pull_request'
-        env:
-          BRANCH: ${{ github.head_ref }}
-        run: |
-          cp package-lock.json "$RUNNER_TEMP/package-lock.json"
-          git reset --hard
-          git fetch origin "$BRANCH"
-          git checkout --detach FETCH_HEAD
-          cp "$RUNNER_TEMP/package-lock.json" package-lock.json
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json
-          if git diff --cached --quiet; then
-            echo "updated=false" >> "$GITHUB_OUTPUT"
-            echo "Lockfile déjà à jour."
-            exit 0
-          fi
-          git commit -m "Fix high-severity Wrangler dependency advisories"
-          git push origin "HEAD:$BRANCH"
-          echo "updated=true" >> "$GITHUB_OUTPUT"
-
-      - name: Lancer la validation sur le nouveau lockfile
-        if: steps.commit_lock.outputs.updated == 'true'
-        uses: actions/github-script@v7
-        env:
-          BRANCH: ${{ github.head_ref }}
-        with:
-          script: |
-            await github.rest.actions.createWorkflowDispatch({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              workflow_id: "verify.yml",
-              ref: process.env.BRANCH
-            });
 
       - name: Installer les dependances verrouillees
         run: npm ci --no-audit --no-fund
