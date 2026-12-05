@@ -33,36 +33,27 @@ function field(parent, labelText, id, type, value, placeholder) {
   if (placeholder) input.placeholder = placeholder;
   return input;
 }
-function routeLink(href, title, subtitle, glyph) {
-  const link = make("a", null, "lrow");
+function routeLink(href, title) {
+  const link = make("a", null, "btn btn--sm valex-ambassador-button");
   link.href = href;
-  add(link, make("span", glyph || "›", "valex-program-icon"));
-  const text = add(link, make("span", null));
-  add(text, make("strong", title));
-  if (subtitle) add(text, make("em", subtitle));
-  add(link, make("span", "›"));
+  add(link, make("span", title));
   return link;
 }
 function enhanceAccount() {
   const host = rootView();
   if (!host || !host.querySelector(".me")) return;
+  const profile = host.querySelector(".me");
   let programs = host.querySelector("#valex-programs");
   if (!programs) {
-    programs = make("div", null, "lcard enter valex-programs");
+    programs = make("div", null, "valex-programs");
     programs.id = "valex-programs";
-    const heading = make("div", null, "lrow valex-programs__heading");
-    add(heading, make("span", "Programmes VAlex"));
-    add(programs, heading);
-    const profile = host.querySelector(".me");
-    if (profile) profile.after(programs);
   }
-
-  // Toujours replacer la carte juste sous le profil, même si elle existait déjà.
-  const profile = host.querySelector(".me");
+  // Un seul accès, sans carte ni titre de section supplémentaire.
+  programs.replaceChildren();
+  programs.appendChild(routeLink("#/programme-ambassadeur?type=ambassadeur", "Ambassadeur / partenaire"));
   if (profile && profile.nextElementSibling !== programs) profile.after(programs);
 
-  // Supprimer les anciennes lignes séparées « Pro acheteur » et « Pro vendeur »,
-  // même si elles portent encore des paramètres historiques dans leur URL.
+  // Retirer les anciennes entrées Pro séparées, sans toucher au reste du compte.
   const legacyProItems = [...host.querySelectorAll(".lcard a, .lcard button")].filter((item) => {
     if (item.closest("#valex-programs") === programs) return false;
     const href = item.getAttribute("href") || "";
@@ -70,22 +61,7 @@ function enhanceAccount() {
       /VAlex\s+Pro\s+(acheteur|vendeur)/i.test(item.textContent || "");
   });
   legacyProItems.forEach((item) => item.remove());
-
-  // Les anciens liens Pro sont supprimés. Seul le programme Ambassadeur reste ici.
-  [...programs.querySelectorAll("a")].filter((item) =>
-    /^#\/pro(?:[/?]|$)/i.test(item.getAttribute("href") || "")
-  ).forEach((item) => item.remove());
-
-  const programEntries = [
-    ["#/programme-ambassadeur?type=ambassadeur", "Ambassadeur / partenaire", "", "★"]
-  ];
-  programEntries.forEach(([href, title, subtitle, glyph]) => {
-    if (!programs.querySelector("a[href='" + href + "']")) {
-      programs.appendChild(routeLink(href, title, subtitle, glyph));
-    }
-  });
 }
-
 function backHeader(title) {
   const bar = document.getElementById("topbar");
   if (!bar) return;
