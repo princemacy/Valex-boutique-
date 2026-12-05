@@ -268,9 +268,13 @@ function setLanguage(value) {
 function updateLanguageControl() {
   const button = document.getElementById("valex-language-toggle");
   if (!button) return;
-  button.textContent = language === "ht" ? "FR" : "HT";
-  button.title = language === "ht" ? "Chanje sou franse" : "Chanje sou kreyòl";
-  button.setAttribute("aria-label", button.title);
+  /* On n'écrit que si la valeur change : réécrire le même texte crée une
+     nouvelle mutation, relance l'observateur et gèle la page en boucle. */
+  const label = language === "ht" ? "FR" : "HT";
+  const title = language === "ht" ? "Chanje sou franse" : "Chanje sou kreyòl";
+  if (button.textContent !== label) button.textContent = label;
+  if (button.title !== title) button.title = title;
+  if (button.getAttribute("aria-label") !== title) button.setAttribute("aria-label", title);
 }
 function ensureLanguageControl() {
   const bar = document.getElementById("topbar");
@@ -366,5 +370,18 @@ window.VAlexLocale = {
 };
 document.documentElement.lang = language === "ht" ? "ht" : "fr";
 refresh();
-const observer = new MutationObserver(() => refresh());
-observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+/* Garde-fou : l'observateur ne s'écoute pas lui-même. Les changements sont
+   regroupés, puis l'observation est coupée pendant la traduction. Même si une
+   fonction réécrit un nœud, elle ne peut plus relancer une boucle infinie. */
+const observeOptions = { childList: true, subtree: true, characterData: true };
+let refreshTimer = 0;
+const observer = new MutationObserver(() => {
+  if (refreshTimer) return;
+  refreshTimer = setTimeout(() => {
+    refreshTimer = 0;
+    observer.disconnect();
+    try { refresh(); } catch (error) { console.warn("[VAlex] traduction", error); }
+    observer.observe(document.body, observeOptions);
+  }, 40);
+});
+observer.observe(document.body, observeOptions);
