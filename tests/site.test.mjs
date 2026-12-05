@@ -569,3 +569,15 @@ test("la migration protège les profils et les photos de conversation", () => {
   assert.ok(migration.includes("5242880"));
   assert.ok(migration.includes("RETURN '[]'::jsonb"));
 });
+
+
+test("la validation des photos de conversation accepte les extensions JPEG, PNG et WebP", () => {
+  const migration = repoFile("supabase/migrations/20261205190000_private_message_attachment_path_validation_fix.sql");
+  assert.ok(migration.includes("[.](jpg|jpeg|png|webp)$"));
+  assert.ok(migration.includes("'[.](jpg|jpeg)$'"));
+  assert.ok(migration.includes("'[.]png$'"));
+  assert.ok(migration.includes("'[.]webp$'"));
+  assert.ok(!migration.includes("\\\\.(jpg|jpeg|png|webp)$"));
+  assert.ok(migration.includes("REVOKE ALL ON FUNCTION public.in_conversation(uuid) FROM PUBLIC, anon"));
+  assert.ok(migration.includes("VOLATILE"));
+});
