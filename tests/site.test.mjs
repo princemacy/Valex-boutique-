@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { kindLabel, notificationHref } from "../site/notifications-core.mjs";
 import { sellerTransitions } from "../site/orders-core.mjs";
+import { DYNAMIC_FAMILIES, effective as effectivePreference, rowsFor as notificationPreferenceRows } from "../site/notification-prefs-core.mjs";
 
 import {
   AD_SLOT_COUNT,
@@ -764,6 +765,28 @@ test("le vendeur peut accepter ou refuser une commande sans paiement en ligne", 
   const actions = sellerTransitions({ state: "pending_payment" });
   assert.ok(actions.includes("accepted_by_seller"));
   assert.ok(actions.includes("cancelled"));
+});
+
+
+test("les réglages acheteur et vendeur sont indépendants et héritent du global", () => {
+  const prefs = new Map([
+    ["*", { inApp: true, push: true }],
+    ["push_order_seller_", { inApp: false, push: true }],
+    ["push_order_buyer_", { inApp: true, push: false }],
+  ]);
+  const seller = effectivePreference(prefs, "push_order_seller_new_order");
+  const buyer = effectivePreference(prefs, "push_order_buyer_accepted");
+  assert.equal(seller.inApp, false);
+  assert.equal(seller.push, true);
+  assert.equal(seller.source, "family");
+  assert.equal(buyer.inApp, true);
+  assert.equal(buyer.push, false);
+  assert.equal(buyer.source, "family");
+  assert.equal(effectivePreference(prefs, "push_order_seller_refunded").push, true);
+  assert.equal(DYNAMIC_FAMILIES.length, 4);
+  const rows = notificationPreferenceRows(prefs);
+  assert.equal(rows.find((row) => row.kind === "push_order_seller_").inApp, false);
+  assert.equal(rows.find((row) => row.kind === "push_order_buyer_").push, false);
 });
 
 test("la migration limite les rappels et journalise le consentement", () => {
