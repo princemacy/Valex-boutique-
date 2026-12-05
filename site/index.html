@@ -3317,7 +3317,7 @@ const V={
       '<p>Le paiement des commandes est géré par le parcours centralisé VAlex, pas par des numéros personnels enregistrés par chaque vendeur.</p></div></div>'+
       '<section class="card enter"><div class="card__b stack">'+
       '<div><span class="badge '+(available?'badge--live':'badge--warn')+'">'+(available?'Checkout central activé':'Checkout central indisponible')+'</span></div>'+
-      '<p class="t-small">'+(available?'Kobara est configuré en mode Live. Les acheteurs verront les moyens de paiement proposés au moment de commander.':'Le checkout central VAlex via Kobara n’est pas activé en mode Live. Aucun acheteur ne doit envoyer d’argent directement à un vendeur pour une commande VAlex ; le panier reste enregistré et aucune commande payable n’est créée.')+'</p>'+
+      '<p class="t-small">'+(available?'Le paiement central VAlex est actif en production. Les moyens de paiement disponibles s’affichent au moment de commander.':'Le paiement central VAlex n’est pas activé en production. Aucun acheteur ne doit envoyer d’argent directement à un vendeur pour une commande VAlex ; le panier reste enregistré et aucune commande payable n’est créée.')+'</p>'+
       '<p class="t-small">Vous n’avez pas besoin d’enregistrer un numéro MonCash ou NatCash personnel sur cette page. La confirmation d’un paiement provient du serveur VAlex après validation du prestataire.</p>'+
       '<a class="btn btn--sm" href="#/produits">Retour à mes produits</a></div></section>');
   },
@@ -6772,7 +6772,7 @@ function payModeHTML(){
     '<h3 id="paymentPolicyTitle">Paiement de la commande</h3>'+
     '<div class="payment-policy__body">'+
       '<span class="payment-policy__label">'+ico('shield',2)+' Paiement centralisé VAlex</span>'+
-      '<p>Le paiement se fait dans le parcours sécurisé de VAlex, via Kobara lorsqu’il est activé en production. La commande n’est confirmée qu’après validation du paiement par le serveur.</p>'+
+      '<p>Le paiement se fait dans le parcours sécurisé de VAlex, lorsqu’il est activé en production. La commande n’est confirmée qu’après validation du paiement par le serveur.</p>'+
       '<p class="hint">Ne demandez pas de transfert direct au vendeur pour une commande passée sur VAlex. La disponibilité du paiement est vérifiée au moment de commander.</p>'+
     '</div></section>';
 }
@@ -7968,7 +7968,7 @@ V.refunds=async function(){
         '<p>'+esc(rfMoney(r.amountCents))+' seront rendus au client. La commande passera à « remboursée ».</p>'+
         '<div class="field"><label for="rfpref">Référence prestataire <span class="opt">— facultatif</span></label><input type="text" id="rfpref" maxlength="80" placeholder="Référence du remboursement"></div>'+
         '<label class="rfcheck"><input type="checkbox" id="rfvalex"> Restituer la commission VAlex initiale</label>'+
-        '<label class="rfcheck"><input type="checkbox" id="rfkobara"> Restituer les frais Kobara initiaux</label>'+
+        '<label class="rfcheck"><input type="checkbox" id="rfkobara"> Restituer les frais de traitement initiaux</label>'+
         '<div class="field"><label for="rfword">Tapez '+esc(R.CONFIRM_WORD)+'</label><input type="text" id="rfword" maxlength="40" autocomplete="off" placeholder="'+esc(R.CONFIRM_WORD)+'"></div>',
       ok:'Exécuter',danger:true});
     if(!ok)return;
@@ -9457,8 +9457,8 @@ async function start(){
   if(!location.hash||location.hash==='#')location.hash='#/';
   route();
 }
-/* Checkout sécurisé Kobara : intégré au scope du shell pour réutiliser S, V, sb et les utilitaires privés. */
-// VAlex — checkout groupé Kobara, production seulement.
+/* Checkout sécurisé VAlex : intégré au scope du shell pour réutiliser S, V, sb et les utilitaires privés. */
+// VAlex — checkout groupé, production seulement.
 // Le montant et la création des commandes restent calculés côté serveur.
 // Aucun paiement direct au vendeur n'est proposé ici.
 
@@ -9468,7 +9468,7 @@ async function start(){
   const PENDING_KEY = "valex_kobara_pending_checkout_v1";
   const IDEM_KEY = "valex_kobara_checkout_idempotency_v1";
   const PRIMARY_ORIGIN = "https://valexboutique.store";
-  // Kobara signale actuellement un incident NatCash côté paiements.
+  // Un incident NatCash est actuellement signalé côté paiements.
   // Réactiver "natcash" ici lorsque le fournisseur confirme le rétablissement.
   const AVAILABLE_KOBARA_METHODS = ["moncash"];
 
@@ -9513,8 +9513,8 @@ async function start(){
     if (/online_pay|temporairement indisponible|temporairement désactivé/i.test(text)) {
       return "Le paiement central VAlex n'est pas encore activé en production. Votre commande n'a pas été envoyée.";
     }
-    if (/Kobara.*activé|Kobara.*active|environnement/i.test(text)) {
-      return "Kobara Live n'est pas encore activé dans la configuration serveur. Aucun paiement n'a été lancé.";
+    if (/paiement central.*activé|paiement central.*active|environnement/i.test(text)) {
+      return "Le paiement central VAlex n'est pas encore activé en production. Aucun paiement n'a été lancé.";
     }
     if (/numéro haïtien|phone|téléphone/i.test(text)) {
       return "Ajoutez un numéro haïtien valide de 8 chiffres dans votre profil avant de payer.";
@@ -9637,7 +9637,7 @@ async function start(){
     if (!liveReady) {
       this.set('<div class="phead enter"><div class="phead__t"><h1>Paiement VAlex indisponible</h1>' +
         '<p class="t-sub">Le checkout réel n’est pas encore ouvert. Votre panier reste enregistré et aucune commande n’a été envoyée.</p></div></div>' +
-        '<section class="card enter"><div class="card__b"><p class="t-small">Pour protéger vos achats, VAlex exige que le paiement central soit activé et que Kobara soit configuré en mode Live. Le mode Test n’est pas utilisé sur ce parcours.</p>' +
+        '<section class="card enter"><div class="card__b"><p class="t-small">Pour protéger vos achats, VAlex vérifie que le paiement central est activé et confirmé en production avant de créer une commande payable.</p>' +
         '<a class="btn btn--pri btn--wide" href="#/panier" style="margin-top:12px">Retourner au panier</a></div></section>');
       if (window.VAlexLocale && window.VAlexLocale.refresh) window.VAlexLocale.refresh();
       return;
@@ -9720,14 +9720,14 @@ async function start(){
 
       const paymentCard =
         '<section class="card enter" style="margin-top:14px"><div class="card__h"><h3>Paiement sécurisé par VAlex</h3></div>' +
-        '<div class="card__b"><p class="t-small">Le paiement est regroupé en une seule session Kobara, même si votre panier contient plusieurs boutiques. VAlex confirme la commande uniquement après la confirmation serveur du paiement.</p>' +
+        '<div class="card__b"><p class="t-small">Le paiement est regroupé en une seule session sécurisée VAlex, même si votre panier contient plusieurs boutiques. VAlex confirme la commande uniquement après la confirmation serveur du paiement.</p>' +
         '<div class="picks" style="margin-top:10px">' +
         '<label class="pick ' + (method === "moncash" ? "on" : "") + '"><input type="radio" name="kobara-method" value="moncash" checked>' +
-        '<span><strong>MonCash</strong><span>Vous payez sur la page sécurisée Kobara.</span></span></label>' +
+        '<span><strong>MonCash</strong><span>Vous payez sur la page sécurisée de paiement VAlex.</span></span></label>' +
         '<label class="pick" aria-disabled="true" style="opacity:.55;pointer-events:none">' +
         '<input type="radio" name="kobara-method" value="natcash" disabled>' +
-        '<span><strong>NatCash — indisponible temporairement</strong><span>Kobara signale un incident sur les paiements NatCash. MonCash reste proposé.</span></span></label>' +
-        '</div><p class="t-small" style="margin-top:10px">Ne transférez pas d’argent directement à un vendeur. VAlex ne reconnaît un paiement que lorsque Kobara l’a confirmé côté serveur.</p>' +
+        '<span><strong>NatCash — indisponible temporairement</strong><span>Ce moyen de paiement est temporairement indisponible. MonCash reste proposé.</span></span></label>' +
+        '</div><p class="t-small" style="margin-top:10px">Ne transférez pas d’argent directement à un vendeur. VAlex ne reconnaît un paiement qu’après sa confirmation par le serveur.</p>' +
         '</div></section>';
 
       this.set('<div class="phead enter"><div class="phead__t"><h1>Commander</h1>' +
@@ -9866,7 +9866,7 @@ async function start(){
         });
         if (payment.error) throw payment.error;
         if (!payment.data || !payment.data.checkout_url) {
-          throw new Error((payment.data && payment.data.error) || "Kobara n'a pas retourné de lien de paiement.");
+          throw new Error((payment.data && payment.data.error) || "Le service de paiement n'a pas retourné de lien sécurisé.");
         }
         window.location.assign(payment.data.checkout_url);
       } catch (error) {
@@ -9895,12 +9895,12 @@ async function start(){
       const failed = state === "failed" || state === "expired";
       const title = paid ? "Paiement confirmé" : failed ? "Paiement non confirmé" : "Paiement en attente";
       const intro = paid
-        ? "Kobara a confirmé le paiement. Vos commandes sont enregistrées dans VAlex."
+        ? "Le paiement a été confirmé. Vos commandes sont enregistrées dans VAlex."
         : failed
           ? "Aucun paiement réussi n'a été confirmé. Votre panier peut être réutilisé."
           : canceled
-            ? "Le checkout Kobara a été quitté. Vérifiez le statut avant de recommencer : un paiement peut encore être en cours."
-            : "Nous attendons la confirmation serveur de Kobara. Ne payez pas une deuxième fois pendant cette vérification.";
+            ? "Vous êtes revenu du parcours de paiement. Vérifiez le statut avant de recommencer : un paiement peut encore être en cours."
+            : "Nous attendons la confirmation du paiement par le serveur VAlex. Ne payez pas une deuxième fois pendant cette vérification.";
       this.set('<div class="phead enter"><div class="phead__t"><h1>' + title + '</h1><p class="t-sub">' + intro + '</p></div></div>' +
         '<section class="card enter"><div class="card__b">' +
         '<div class="sumline"><span>Référence VAlex</span><b style="font-size:12px;word-break:break-all">' + esc(id) + '</b></div>' +
@@ -9948,7 +9948,7 @@ async function start(){
         if (status === "paid" || (data && data.paid === true)) {
           clearPaidCart();
           checking = false;
-          render("paid", "Paiement confirmé par le webhook signé Kobara. Les fonds du vendeur restent bloqués jusqu'à la réception.");
+          render("paid", "Paiement confirmé par VAlex. Le traitement de la commande se poursuit jusqu'à sa réception.");
           return;
         }
         if (status === "failed" || status === "expired") {
@@ -9971,7 +9971,7 @@ async function start(){
       }
     }
 
-    render("pending", canceled ? "Retour de la page Kobara reçu ; vérification du statut serveur." : "");
+    render("pending", canceled ? "Retour du parcours de paiement reçu ; vérification du statut serveur." : "");
     await checkStatus();
   };
 

@@ -1,0 +1,382 @@
+// VAlex - logique pure de facturation des taches IA par credits.
+// Aucun acces reseau, aucun secret, aucune dependance Deno ou Node.
+// Le cout est toujours impose par le serveur : credit_costs.cost_min, jamais
+// par le client. Le client ne peut donc ni choisir ni diminuer le prix.
+//
+// Cycle d'une tache facturee :
+//   1. svc_credit_reserve  (avant l'appel IA, cle d'idempotence unique)
+//   2. appel IA
+//   3. succes  -> svc_pro_quota_consume si un quota Pro couvre la tache,
+//                 puis svc_credit_release ; sinon svc_credit_capture
+//      echec   -> svc_credit_release
+// Capture et liberation sont idempotentes par identifiant de reservation.
+
+const BILLED_TASKS = new Set(["assistant", "seller", "describe", "clean_photo"]);
+
+// Plafonds de securite pour les taches non facturees. La premiere valeur est
+// le plafond gratuit, la seconde le plafond Pro. Aucune de ces taches ne debite
+// de credits ; ces plafonds evitent seulement l'usage abusif des fournisseurs.
+export const FREE_TASK_LIMITS = Object.freeze({
+  support: Object.freeze([30, 200]),
+  translate: Object.freeze([20, 200]),
+  moderate: Object.freeze([60, 400]),
+  scan_fraud: Object.freeze([100, 100]),
+  shop_layout: Object.freeze([0, 10]),
+});
+
+// Publication par photo avant l'ouverture de la boutique : essais a vie.
+export const DESCRIBE_FREE_LIFETIME = 5;
+
+export const FREE_TASKS = Object.freeze(new Set(Object.keys(FREE_TASK_LIMITS)));
+
+const RESERVE_ERRORS = Object.freeze({
+  insufficient: Object.freeze({
+    status: 402,
+    code: "insufficient_credits",
+    message: (d) =>
+      `Credits IA insuffisants : il faut ${d?.cost ?? "?"} credit(s), vous en avez ${d?.available ?? "?"}. Rechargez vos credits depuis votre compte.`,
+  }),
+  account_suspended: Object.freeze({
+    status: 403,
+    code: "account_suspended",
+    message: () => "Ce compte est suspendu.",
+  }),
+  no_shop: Object.freeze({
+    status: 400,
+    code: "no_shop",
+    message: () => "Ouvrez d'abord votre boutique pour utiliser cet outil.",
+  }),
+  unknown_operation: Object.freeze({
+    status: 503,
+    code: "billing_config",
+    message: () => "Le service de credits est momentanement indisponible. Reessayez plus tard.",
+  }),
+  invalid_amount: Object.freeze({
+    status: 503,
+    code: "billing_config",
+    message: () => "Le service de credits est momentanement indisponible. Reessayez plus tard.",
+  }),
+  unknown_user: Object.freeze({
+    status: 401,
+    code: "unknown_user",
+    message: () => "Connectez-vous pour utiliser l'assistant VAlex.",
+  }),
+  idempotency_key_required: Object.freeze({
+    status: 500,
+    code: "billing_config",
+    message: () => "Le service de credits est momentanement indisponible. Reessayez plus tard.",
+  }),
+});
+
+export function isBilledTask(task) {
+  return BILLED_TASKS.has(String(task || ""));
+}
+
+export function isFreeTask(task) {
+  return FREE_TASKS.has(String(task || ""));
+}
+
+/**
+ * Choisit l'operation de facturation cote serveur.
+ * Le client ne fournit jamais ni le cout ni l'operation.
+ *
+ * @param {string} task
+ * @param {{hasImage?: boolean, wantsWeb?: boolean, hasShop?: boolean, isProBuyer?: boolean}} opts
+ * @returns {{side: "buyer"|"seller", kind: "chat"|"photo", op: string}|null}
+ */
+export function billingFor(task, opts = {}) {
+  const hasImage = Boolean(opts.hasImage);
+  const wantsWeb = Boolean(opts.wantsWeb);
+  const hasShop = Boolean(opts.hasShop);
+  const isProBuyer = Boolean(opts.isProBuyer);
+
+  switch (String(task || "")) {
+    case "assistant":
+      // La recherche web est une option Pro ; elle coute plus cher et ne peut
+      // pas etre declenchee par un compte gratuit.
+      if (wantsWeb && isProBuyer) {
+        return { side: "buyer", kind: "chat", op: "buyer_deep_search" };
+      }
+      if (hasImage) {
+        return { side: "buyer", kind: "chat", op: "buyer_visual_search" };
+      }
+      return { side: "buyer", kind: "chat", op: "buyer_question" };
+    case "seller":
+      return { side: "seller", kind: "chat", op: "seller_question" };
+    case "describe":
+      // Avant l'ouverture de la boutique, la redaction reste un essai gratuit
+      // limite (voir DESCRIBE_FREE_LIFETIME), car svc_credit_reserve exige une
+      // boutique pour le portefeuille vendeur.
+      return hasShop ? { side: "seller", kind: "chat", op: "seller_question" } : null;
+    case "clean_photo":
+      return { side: "seller", kind: "photo", op: "photo_light_enhance" };
+    default:
+      return null;
+  }
+}
+
+/**
+ * Cle d'idempotence interne. Elle est prefixee par l'utilisateur : une cle
+ * fournie par un client ne peut donc jamais rejouer la reservation d'un autre
+ * compte. L'alea rend chaque requete distincte ; capture et liberation restent
+ * idempotentes par identifiant de reservation.
+ */
+export function makeIdempotencyKey(userId, op, uuid) {
+  const user = String(userId || "").trim();
+  const operation = String(op || "").trim();
+  if (!user || !operation) throw new Error("identite de facturation incomplete");
+  const random = typeof uuid === "string" && uuid.length >= 8
+    ? uuid
+    : typeof uuid === "function"
+      ? String(uuid())
+      : defaultUuid();
+  if (!random || random.length < 8) throw new Error("cle d'idempotence invalide");
+  return `${user}:${operation}:${random}`.slice(0, 240);
+}
+
+function defaultUuid() {
+  const c = globalThis.crypto;
+  if (c && typeof c.randomUUID === "function") return c.randomUUID();
+  const a = Math.random().toString(36).slice(2);
+  const b = Date.now().toString(36);
+  const d = Math.random().toString(36).slice(2);
+  return `${a}${b}${d}`;
+}
+
+function rpcErrorText(error) {
+  if (!error) return "erreur inconnue";
+  if (typeof error === "string") return error;
+  return String(error.message || error.error_description || error.code || "erreur inconnue");
+}
+
+async function rpc(admin, name, args) {
+  try {
+    const out = await admin.rpc(name, args);
+    if (!out || typeof out !== "object") {
+      return { ok: false, error: "reponse vide" };
+    }
+    if (out.error) return { ok: false, error: rpcErrorText(out.error) };
+    return { ok: true, data: out.data };
+  } catch (error) {
+    return { ok: false, error: rpcErrorText(error) };
+  }
+}
+
+export async function reserveCredits(admin, { userId, side, kind, op, idempotencyKey }) {
+  return rpc(admin, "svc_credit_reserve", {
+    p_user: userId,
+    p_side: side,
+    p_kind: kind,
+    p_op: op,
+    p_idem: idempotencyKey,
+  });
+}
+
+export async function captureCredits(admin, holdId) {
+  const out = await rpc(admin, "svc_credit_capture", { p_hold: holdId });
+  if (!out.ok) return { ok: false, error: out.error };
+  const data = out.data || {};
+  return { ok: data.ok !== false, data, error: data.ok === false ? String(data.error || "capture_refusee") : null };
+}
+
+export async function releaseCredits(admin, holdId, reason = "failed") {
+  const out = await rpc(admin, "svc_credit_release", { p_hold: holdId, p_reason: reason });
+  if (!out.ok) return { ok: false, error: out.error };
+  const data = out.data || {};
+  return { ok: data.ok !== false, data, error: data.ok === false ? String(data.error || "release_refusee") : null };
+}
+
+export async function consumeProQuota(admin, { userId, metric, amount = 1 }) {
+  const out = await rpc(admin, "svc_pro_quota_consume", {
+    p_user: userId,
+    p_metric: metric,
+    p_amount: amount,
+  });
+  if (!out.ok) return false;
+  return Boolean(out.data && out.data.ok === true);
+}
+
+function reserveFailure(data) {
+  const raw = String(data?.error || "billing_refused");
+  const spec = RESERVE_ERRORS[raw] || {
+    status: 503,
+    code: "billing_unavailable",
+    message: () => "Le service de credits est momentanement indisponible. Reessayez plus tard.",
+  };
+  return {
+    ok: false,
+    status: spec.status,
+    code: spec.code,
+    body: {
+      error: spec.message(data),
+      code: spec.code,
+      ...(raw === "insufficient"
+        ? { available: Number(data?.available) || 0, cost: Number(data?.cost) || 0, limit: true }
+        : {}),
+    },
+  };
+}
+
+/**
+ * Execute une tache IA facturee avec reservation prealable.
+ * `run` est appele seulement si les credits ont ete reellement reserves.
+ *
+ * @param {{
+ *   admin: {rpc: Function},
+ *   userId: string,
+ *   billing: {side: string, kind: string, op: string},
+ *   run: () => Promise<unknown>,
+ *   quota?: () => Promise<boolean>,
+ *   idempotencyKey?: string,
+ * }} input
+ */
+export async function runBilledCall({ admin, userId, billing, run, quota, idempotencyKey }) {
+  if (!billing || !billing.op) {
+    return {
+      ok: false,
+      status: 500,
+      code: "billing_config",
+      body: { error: "Le service de credits est momentanement indisponible. Reessayez plus tard.", code: "billing_config" },
+    };
+  }
+
+  const key = idempotencyKey || makeIdempotencyKey(userId, billing.op);
+  const reserved = await reserveCredits(admin, {
+    userId,
+    side: billing.side,
+    kind: billing.kind,
+    op: billing.op,
+    idempotencyKey: key,
+  });
+
+  if (!reserved.ok) {
+    return {
+      ok: false,
+      status: 503,
+      code: "billing_unavailable",
+      body: { error: "Le service de credits est momentanement indisponible. Reessayez plus tard.", code: "billing_unavailable" },
+    };
+  }
+
+  const data = reserved.data || {};
+  if (data.ok === false) return reserveFailure(data);
+
+  if (data.status !== "reserved") {
+    // Une reservation deja capturee ou liberee ne doit jamais financer un
+    // nouvel appel IA : cela reviendrait a offrir le service.
+    return {
+      ok: false,
+      status: 409,
+      code: "hold_not_usable",
+      body: {
+        error: "Cette demande a deja ete traitee. Relancez l'action.",
+        code: "hold_not_usable",
+      },
+    };
+  }
+
+  const holdId = data.hold_id;
+  const cost = Number(data.cost) || 0;
+
+  let out;
+  try {
+    out = await run();
+  } catch (error) {
+    await releaseCredits(admin, holdId, "ai_failed");
+    throw error;
+  }
+
+  if (typeof quota === "function") {
+    let usedQuota = false;
+    try {
+      usedQuota = Boolean(await quota());
+    } catch {
+      usedQuota = false;
+    }
+    if (usedQuota) {
+      const released = await releaseCredits(admin, holdId, "pro_quota");
+      return {
+        ok: true,
+        out,
+        holdId,
+        cost: 0,
+        charged: 0,
+        quota: true,
+        settled: released.ok ? "quota" : "quota_release_failed",
+      };
+    }
+  }
+
+  const captured = await captureCredits(admin, holdId);
+  // Une capture peut echouer sur une coupure reseau alors que la reservation
+  // existe toujours. Une seule reprise est sure : la capture est idempotente
+  // par identifiant de reservation.
+  const capturedFinal = captured.ok ? captured : await captureCredits(admin, holdId);
+  return {
+    ok: true,
+    out,
+    holdId,
+    cost,
+    charged: capturedFinal.ok ? cost : 0,
+    quota: false,
+    settled: capturedFinal.ok ? "captured" : "capture_failed",
+  };
+}
+
+/**
+ * Verifie un plafond non facture dans ai_usage. Ne consomme rien : `bump`
+ * doit etre appele apres le succes de la tache.
+ */
+export async function takeFreeQuota(admin, { userId, task, limit, lifetime = false, today }) {
+  const cap = Number(limit);
+  if (!Number.isFinite(cap) || cap <= 0) {
+    return { ok: false, status: 403, code: "pro_required", used: 0, limit: 0, bump: async () => {} };
+  }
+
+  const day = today || new Date().toISOString().slice(0, 10);
+  let query;
+  try {
+    query = admin.from("ai_usage").select("n,day").eq("user_id", userId).eq("task", task);
+    if (!lifetime) query = query.eq("day", day);
+    const { data, error } = await query;
+    if (error) {
+      return { ok: false, status: 503, code: "quota_unavailable", used: 0, limit: cap, bump: async () => {} };
+    }
+    const rows = Array.isArray(data) ? data : [];
+    const used = rows.reduce((total, row) => total + (Number(row?.n) || 0), 0);
+    if (used >= cap) {
+      return { ok: false, status: 429, code: "limit_reached", used, limit: cap, bump: async () => {} };
+    }
+    const todayN = Number(rows.find((row) => row?.day === day)?.n) || 0;
+    return {
+      ok: true,
+      used,
+      limit: cap,
+      bump: async () => {
+        try {
+          await admin.from("ai_usage").upsert({ user_id: userId, day, task, n: todayN + 1 });
+        } catch {
+          // Un compteur perdu ne doit pas annuler une reponse deja produite.
+        }
+      },
+    };
+  } catch {
+    return { ok: false, status: 503, code: "quota_unavailable", used: 0, limit: cap, bump: async () => {} };
+  }
+}
+
+/** Solde personnel (hors pools de groupe), pour l'affichage uniquement. */
+export async function personalBalance(admin, userId, side) {
+  try {
+    const { data, error } = await admin
+      .from("credit_lots")
+      .select("remaining")
+      .eq("user_id", userId)
+      .eq("side", side)
+      .gt("remaining", 0);
+    if (error) return null;
+    return (Array.isArray(data) ? data : []).reduce((total, row) => total + (Number(row?.remaining) || 0), 0);
+  } catch {
+    return null;
+  }
+}

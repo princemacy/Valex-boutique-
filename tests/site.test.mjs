@@ -316,7 +316,7 @@ test("le compte affiche une seule ligne Ambassadeur dans le menu normal", () => 
 });
 
 
-test("le checkout public utilise le paiement groupé Kobara, pas le vieux endpoint individuel", () => {
+test("le checkout public utilise le paiement centralisé, pas le vieux endpoint individuel", () => {
   const html = site("index.html");
   assert.match(html, /checkout_place_order_group/);
   assert.match(html, /valex-kobara/);
@@ -664,4 +664,31 @@ test("les boutiques suivies ne sont pas comptées deux fois", () => {
   assert.ok(account.includes("Vus récemment"));
   assert.ok(!account.includes("Boutiques suivies"));
   assert.ok(html.includes("grid-template-columns:repeat(2,minmax(0,1fr))"));
+});
+
+test("les textes clients ne révèlent pas le fournisseur interne ni les fonds bloqués", () => {
+  const html = site("index.html");
+  assert.match(html, /Le paiement central VAlex est actif en production/);
+  assert.match(html, /Restituer les frais de traitement initiaux/);
+  assert.doesNotMatch(html, /Kobara est configuré|via Kobara lorsqu|Kobara a confirmé|frais Kobara initiaux/i);
+  assert.doesNotMatch(html, /fonds du vendeur restent bloqués/i);
+});
+
+test("la section IA accepte une photo, montre des articles et propose le bilan vendeur", () => {
+  const worker = site("_worker.js");
+  const encoded = worker.match(/const ENHANCEMENTS_JS=("(?:(?:\\.)|[^"\\])*");/s);
+  assert.ok(encoded, "bundle IA présent");
+  const app = JSON.parse(encoded[1]);
+  assert.doesNotThrow(() => new Function(app), "bundle IA syntaxiquement valide");
+  assert.ok(app.includes('id="va-ai-image-file"'));
+  assert.ok(app.includes("image:attachedImage"));
+  assert.ok(app.includes("aiMatchesHtml"));
+  assert.ok(app.includes("Analyser ma boutique"));
+  assert.ok(app.includes("slice(0,-1).slice(-6)"));
+
+  const ai = repoFile("supabase/functions/valex-ai/index.ts");
+  assert.doesNotMatch(ai, /Kobara/i);
+  assert.ok(ai.includes("matches"));
+  assert.ok(ai.includes("Les avis sont soumis aux conditions d’éligibilité"));
+  assert.ok(!ai.includes('applies_to,provider'));
 });
