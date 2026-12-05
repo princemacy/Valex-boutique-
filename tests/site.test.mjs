@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
+import { kindLabel, notificationHref } from "../site/notifications-core.mjs";
+import { sellerTransitions } from "../site/orders-core.mjs";
+import { DYNAMIC_FAMILIES, effective as effectivePreference, rowsFor as notificationPreferenceRows } from "../site/notification-prefs-core.mjs";
 
 import {
   AD_SLOT_COUNT,
@@ -762,4 +765,90 @@ test("la FAQ et À propos reflètent la politique publique et ne publient plus l
   assert.ok(ld, "FAQ structurée présente");
   const schema = JSON.parse(ld);
   assert.ok(schema.mainEntity.some(x => x.name === "Comment fonctionnent les avis et les notes ?"));
+});
+
+test("les alertes VAlex utilisent le Web Push natif, sans application tierce", () => {
+  const html = site("index.html");
+  for (const legacy of ["NTFY_APP", "ntfy_topic", "ntfy_on", "push_test", "io.heckel.ntfy"]) {
+    assert.equal(html.includes(legacy), false, "ancien parcours encore présent : " + legacy);
+  }
+  assert.ok(html.includes("window.VAlexPush.enable()"));
+  assert.ok(html.includes("window.VAlexPush.state()"));
+});
+
+test("l'inscription regroupe les conditions et l'accord opérationnel dans une seule case", () => {
+  const html = site("index.html");
+  assert.equal((html.match(/id="f_tc"/g) || []).length, 1);
+  assert.ok(html.includes("valex_notification_consent:'operational'"));
+  assert.ok(html.includes("terms_accepted:true"));
+  assert.ok(html.includes("Notification.requestPermission()"));
+  assert.ok(html.includes("sans bloquer la création du compte"));
+});
+
+test("les notifications de commande distinguent acheteur et vendeur", () => {
+  const orderId = "123e4567-e89b-12d3-a456-426614174000";
+  assert.equal(kindLabel("push_order_seller_new_order"), "Commande vendeur");
+  assert.equal(kindLabel("push_order_buyer_accepted"), "Commande acheteur");
+  assert.equal(kindLabel("push_seller_accept_reminder"), "Rappel vendeur");
+  assert.equal(kindLabel("push_seller_progress_reminder"), "Suivi vendeur");
+  assert.equal(kindLabel("push_buyer_delivery_reminder"), "Confirmation livraison");
+  assert.equal(
+    notificationHref({ order_id: orderId, url: "#/commandes?t=pending" }),
+    "#/commandes?t=pending",
+  );
+  assert.equal(notificationHref({ order_id: orderId }), "#/commande/" + orderId);
+});
+
+test("le vendeur peut accepter ou refuser une commande sans paiement en ligne", () => {
+  const actions = sellerTransitions({ state: "pending_payment" });
+  assert.ok(actions.includes("accepted_by_seller"));
+  assert.ok(actions.includes("cancelled"));
+});
+
+test("les réglages acheteur et vendeur sont indépendants et héritent du global", () => {
+  const prefs = new Map([
+    ["*", { inApp: true, push: true }],
+    ["push_order_seller_", { inApp: false, push: true }],
+    ["push_order_buyer_", { inApp: true, push: false }],
+  ]);
+  const seller = effectivePreference(prefs, "push_order_seller_new_order");
+  const buyer = effectivePreference(prefs, "push_order_buyer_accepted");
+  assert.equal(seller.inApp, false);
+  assert.equal(seller.push, true);
+  assert.equal(seller.source, "family");
+  assert.equal(buyer.inApp, true);
+  assert.equal(buyer.push, false);
+  assert.equal(buyer.source, "family");
+  assert.equal(effectivePreference(prefs, "push_order_seller_refunded").push, true);
+  assert.equal(DYNAMIC_FAMILIES.length, 4);
+  const rows = notificationPreferenceRows(prefs);
+  assert.equal(rows.find((row) => row.kind === "push_order_seller_").inApp, false);
+  assert.equal(rows.find((row) => row.kind === "push_order_buyer_").push, false);
+});
+
+test("la migration limite les rappels, respecte les préférences et journalise le consentement", () => {
+  const migration = repoFile(
+    "supabase/migrations/20261205192000_order_push_notifications_and_reminders.sql",
+  );
+  assert.ok(migration.includes("CREATE TABLE IF NOT EXISTS private.user_terms_acceptances"));
+  assert.ok(migration.includes("AFTER INSERT OR UPDATE OF raw_user_meta_data ON auth.users"));
+  assert.ok(migration.includes("REVOKE ALL ON TABLE private.user_terms_acceptances"));
+  assert.ok(migration.includes("CREATE OR REPLACE FUNCTION public.expire_pending_orders"));
+  assert.ok(migration.includes("payment_method<>'online'"));
+  assert.ok(migration.includes("COALESCE(accept_by, created_at + interval '24 hours')"));
+  assert.ok(migration.includes("push_order_buyer_placed"));
+  assert.ok(migration.includes("seller_accept_reminders_sent BETWEEN 0 AND 23"));
+  assert.ok(migration.includes("seller_progress_reminders_sent BETWEEN 0 AND 3"));
+  assert.ok(migration.includes("buyer_delivery_reminders_sent BETWEEN 0 AND 12"));
+  assert.ok(migration.includes("interval '1 hour'"));
+  assert.ok(migration.includes("interval '5 minutes'"));
+  assert.ok(migration.includes("interval '12 hours'"));
+  assert.ok(migration.includes("'*/5 * * * *'"));
+  assert.ok(migration.includes("Motif de refus requis (4 caractères minimum)."));
+  assert.ok(migration.includes("WHEN 'confirmed_received' THEN"));
+  assert.ok(migration.includes("buyer_delivery_next_at = NULL"));
+  assert.ok(migration.includes("CREATE OR REPLACE FUNCTION public.my_notifications"));
+  assert.ok(migration.includes("CREATE OR REPLACE FUNCTION public.push_due"));
+  assert.ok(migration.includes("pref_family.in_app_enabled"));
+  assert.ok(migration.includes("pref_family.push_enabled"));
 });
