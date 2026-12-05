@@ -1,3 +1,16 @@
+/* Diagnostic temporaire de démarrage : affiche l'erreur sur l'écran du logo. À retirer une fois le blocage résolu. */
+(function(){
+"use strict";
+function show(m){var b=document.getElementById("boot");if(!b||b.classList.contains("hidden"))return;var p=document.getElementById("va-diag");if(!p){p=document.createElement("pre");p.id="va-diag";p.style.cssText="position:fixed;left:8px;right:8px;bottom:8px;max-height:45vh;overflow:auto;background:#111;color:#fff;font:12px monospace;padding:8px;white-space:pre-wrap;z-index:99999";document.body.appendChild(p)}p.textContent+=m+"\n"}
+window.addEventListener("error",function(e){show("ERREUR: "+e.message+" @ "+(e.filename||"")+":"+e.lineno)});
+window.addEventListener("unhandledrejection",function(e){show("PROMESSE: "+(e.reason&&e.reason.message||e.reason))});
+setTimeout(function(){
+var t0=Date.now();
+show("Toujours sur le logo après 8 s. supabase="+(!!window.supabase)+" sb="+(!!window.sb)+" protocole="+location.protocol);
+try{fetch("https://amigpgmtbyfobbcjlave.supabase.co/auth/v1/health",{cache:"no-store"}).then(function(r){show("Supabase joignable : HTTP "+r.status+" en "+(Date.now()-t0)+" ms")}).catch(function(e){show("Supabase injoignable : "+e.message)})}catch(e){show("fetch : "+e.message)}
+if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations){navigator.serviceWorker.getRegistrations().then(function(r){show("service workers : "+r.length)})}
+},8000);
+})();
 /* Catalogue VAlex Pro : affichage public, sans table détaillée des coûts et sans transaction simulée. */
 (function(){
 "use strict";
