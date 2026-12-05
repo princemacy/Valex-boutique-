@@ -8,8 +8,8 @@
 // message, notification privee, KYC) n'entre dans le cache. Aucun contenu de
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
-// Invalidation explicite du cache precedent (v6 : correctif du gel de locale.js).
-const CACHE = "valex-static-v6";
+// Invalidation explicite du cache precedent (v7 : fiche produit, traduction et reprise catalogue).
+const CACHE = "valex-static-v7";
 const OFFLINE_SHELL = "/";
 
 const PRECACHE = [
