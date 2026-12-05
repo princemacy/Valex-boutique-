@@ -803,6 +803,10 @@ test("la migration limite les rappels et journalise le consentement", () => {
   assert.ok(migration.includes("CREATE OR REPLACE FUNCTION public.push_due"));
   assert.ok(migration.includes("pref_family.in_app_enabled"));
   assert.ok(migration.includes("pref_family.push_enabled"));
+  assert.ok(migration.includes("CREATE OR REPLACE FUNCTION public.my_notifications"));
+  assert.ok(migration.includes("CREATE OR REPLACE FUNCTION public.push_due"));
+  assert.ok(migration.includes("pref_family.in_app_enabled"));
+  assert.ok(migration.includes("pref_family.push_enabled"));
   assert.ok(migration.includes("seller_accept_reminders_sent BETWEEN 0 AND 23"));
   assert.ok(migration.includes("seller_progress_reminders_sent BETWEEN 0 AND 3"));
   assert.ok(migration.includes("buyer_delivery_reminders_sent BETWEEN 0 AND 12"));
