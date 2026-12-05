@@ -49,6 +49,7 @@ export const DYNAMIC_FAMILIES = Object.freeze([
   { prefix: "order_", label: "Commandes", note: "un type par statut de commande" },
   { prefix: "withdrawal_", label: "Retraits", note: "un type par statut de retrait" },
   { prefix: "ad_", label: "Publicités", note: "un type par statut de campagne" },
+  { prefix: "push_", label: "Rappels automatiques", note: "rappels de commande régis par le réglage global" },
 ]);
 
 const DEFAULTS = Object.freeze({ inApp: true, push: true });
