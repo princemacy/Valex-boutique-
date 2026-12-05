@@ -9238,13 +9238,27 @@ async function start(){
   sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
   window.sb=sb;
 
-  const cats=await bootDeadline(loadCategories(),15000,'Le serveur met trop de temps à répondre. Vérifiez votre connexion puis réessayez.');
-  if(!cats){
-    return bootFail('Connexion impossible',
-      "Le site n'arrive pas à joindre le serveur. Vérifiez votre connexion internet, puis rouvrez la page.");
+  /* Démarrage tolérant : une panne ou un délai Supabase ne doit
+     jamais laisser l'utilisateur prisonnier du logo. On affiche le
+     shell même si le catalogue/session n'a pas pu être chargé. */
+  let startupNotice='';
+  try{
+    const cats=await bootDeadline(loadCategories(),15000,'Le catalogue met trop de temps à répondre.');
+    NET_OK=!!cats;
+    if(!cats)startupNotice='Le catalogue est momentanément indisponible.';
+  }catch(error){
+    NET_OK=false;
+    S.cats=[]; S.rayons=[]; S.subs={};
+    startupNotice='Connexion au catalogue impossible. Vérifiez Internet puis actualisez.';
+    console.warn('[VAlex] catalogue indisponible au démarrage',error);
   }
-  NET_OK=true;
-  await bootDeadline(loadSession(),12000,'La session met trop de temps à se charger. Réessayez.');
+  try{
+    await bootDeadline(loadSession(),12000,'La session met trop de temps à se charger.');
+  }catch(error){
+    S.user=null; S.profile=null; S.shop=null;
+    startupNotice=startupNotice||'La session n’a pas pu être chargée. Vous pouvez réessayer depuis Mon compte.';
+    console.warn('[VAlex] session indisponible au démarrage',error);
+  }
   loadCart();
 
   /* Ce bandeau reste visible tant que Google et la vérification
@@ -9260,6 +9274,11 @@ async function start(){
   $('#boot').classList.add('hidden');
   $('#shell').classList.remove('hidden');
   $('#tabbar').classList.remove('hidden');
+  if(startupNotice){
+    $('#netbar').className='netbar';
+    $('#netbar').innerHTML=ico('alert',2)+'<span>'+esc(startupNotice)+'</span>';
+    toast(startupNotice);
+  }
 
   sb.auth.onAuthStateChange(async (ev)=>{ await loadSession(); paintTabbar();
     if(ev==='PASSWORD_RECOVERY'){
