@@ -2081,7 +2081,8 @@ function paintNav(){
     '<div class="nav__group">Gérer</div>'+
     links.map(([h,i,l,t])=>'<a class="item'+(location.hash===h?' on':'')+'" href="'+attr(h)+'">'+ico(i)+l+t+'</a>').join('')+
     '<div class="nav__foot">'+
-      '<a class="item" href="#/profil/me">'+ico('user')+'Mon profil</a>'+\n      '<a class="item" href="#/boutique/'+attr(s.slug)+'">'+ico('shop')+'Ma page publique</a>'+
+      '<a class="item" href="#/profil/me">'+ico('user')+'Mon profil</a>'+
+      '<a class="item" href="#/boutique/'+attr(s.slug)+'">'+ico('shop')+'Ma page publique</a>'+
       '<a class="item" href="#/">'+ico('home')+'Voir la marketplace</a>'+
       '<a class="item" href="#/parametres">'+ico('gear')+'Paramètres</a>'+
       '<a class="item" href="#" id="navOut">'+ico('out')+'Déconnexion</a></div>';
