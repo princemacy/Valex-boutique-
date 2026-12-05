@@ -46,6 +46,9 @@ jobs:
       - name: Installer les dependances verrouillees
         run: npm ci --no-audit --no-fund
 
+      - name: Audit des dependances (bloquant pour les failles elevees)
+        run: npm audit --audit-level=high
+
       - name: Anti-secrets, CSP et syntaxe
         run: npm run check
 
