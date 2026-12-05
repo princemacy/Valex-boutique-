@@ -268,7 +268,10 @@ BEGIN
   -- Enforce the seller's refusal/cancellation reason on the server too.
   IF v_seller
      AND p_to='cancelled'
-     AND o.fulfillment_state IN ('paid','accepted_by_seller','preparing')
+     AND (
+       o.fulfillment_state IN ('paid','accepted_by_seller','preparing')
+       OR (o.fulfillment_state='pending_payment' AND o.payment_method<>'online')
+     )
      AND length(btrim(coalesce(p_note,''))) < 4 THEN
     RAISE EXCEPTION 'Motif de refus requis (4 caractères minimum).';
   END IF;
@@ -288,10 +291,12 @@ BEGIN
 
   IF v_seller THEN
     IF p_to='accepted_by_seller'
-       AND o.fulfillment_state='paid'
-       AND o.payment_status IN ('received','paid')
+       AND (
+         (o.fulfillment_state='paid' AND o.payment_status IN ('received','paid'))
+         OR (o.fulfillment_state='pending_payment' AND o.payment_method<>'online')
+       )
        AND COALESCE(o.seller_decision,'pending')='pending'
-       AND o.accept_by>now() THEN
+       AND COALESCE(o.accept_by,o.created_at+interval '24 hours')>now() THEN
       v_allowed:=true; v_state:='accepted_by_seller';
       v_decision:='accepted'; v_event:='accepted_by_seller';
     ELSIF p_to='preparing' AND o.fulfillment_state='accepted_by_seller' THEN
@@ -305,13 +310,27 @@ BEGIN
     ELSIF p_to='delivered_pending_confirmation'
           AND o.fulfillment_state IN ('in_transit','ready_for_pickup') THEN
       v_allowed:=true;
+    ELSIF p_to='cancelled'
+          AND o.fulfillment_state='pending_payment'
+          AND o.payment_method<>'online'
+          AND COALESCE(o.seller_decision,'pending')='pending' THEN
+      v_allowed:=true; v_state:='cancelled'; v_decision:='rejected';
+      v_event:='seller_rejected'; v_refund:=false; v_restock:=true;
     ELSIF p_to='cancelled' AND o.fulfillment_state='paid'
           AND COALESCE(o.seller_decision,'pending')='pending' THEN
-      v_allowed:=true; v_state:='refund_pending'; v_decision:='rejected';
-      v_event:='seller_rejected'; v_refund:=true; v_restock:=true;
+      v_allowed:=true; v_decision:='rejected'; v_event:='seller_rejected'; v_restock:=true;
+      IF o.payment_method='online' AND o.payment_status IN ('received','paid') THEN
+        v_state:='refund_pending'; v_refund:=true;
+      ELSE
+        v_state:='cancelled'; v_refund:=false;
+      END IF;
     ELSIF p_to='cancelled' AND o.fulfillment_state IN ('accepted_by_seller','preparing') THEN
-      v_allowed:=true; v_state:='refund_pending'; v_decision:='cancelled_by_seller';
-      v_event:='seller_cancelled'; v_refund:=true; v_restock:=true;
+      v_allowed:=true; v_decision:='cancelled_by_seller'; v_event:='seller_cancelled'; v_restock:=true;
+      IF o.payment_method='online' AND o.payment_status IN ('received','paid') THEN
+        v_state:='refund_pending'; v_refund:=true;
+      ELSE
+        v_state:='cancelled'; v_refund:=false;
+      END IF;
     END IF;
   END IF;
 
@@ -385,6 +404,82 @@ END
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.expire_pending_orders()
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'private', 'pg_temp'
+AS $function$
+DECLARE
+  r record;
+  n integer:=0;
+BEGIN
+  FOR r IN
+    SELECT id,payment_method
+    FROM public.orders
+    WHERE accept_by<=now()
+      AND COALESCE(seller_decision,'pending')='pending'
+      AND (
+        (payment_method='online'
+          AND payment_status IN ('received','paid')
+          AND fulfillment_state='paid'
+          AND paid_at IS NOT NULL)
+        OR
+        (payment_method<>'online'
+          AND fulfillment_state='pending_payment'
+          AND status='pending')
+      )
+    ORDER BY accept_by,id
+    FOR UPDATE SKIP LOCKED
+  LOOP
+    PERFORM public._restock(r.id);
+    IF r.payment_method='online' THEN
+      UPDATE public.orders
+      SET status='cancelled',
+          fulfillment_state='refund_pending',
+          seller_decision='expired',
+          seller_decided_at=now(),
+          refund_due=true,
+          cancel_reason='Le vendeur n’a pas accepté la commande dans les 24 heures.',
+          updated_at=now()
+      WHERE id=r.id;
+
+      INSERT INTO public.order_events(order_id,status,actor_id,note)
+      VALUES(r.id,'expired',NULL,'Délai d’acceptation du vendeur dépassé : 24 heures après le paiement confirmé.');
+
+      PERFORM private.queue_kobara_order_refund(
+        r.id,'Remboursement automatique : le vendeur n’a pas accepté la commande dans les 24 heures.'
+      );
+
+      INSERT INTO public.order_events(order_id,status,actor_id,note)
+      VALUES(r.id,'refund_pending',NULL,'Le remboursement est en attente de confirmation du transfert.');
+    ELSE
+      UPDATE public.orders
+      SET status='cancelled',
+          fulfillment_state='expired',
+          seller_decision='expired',
+          seller_decided_at=now(),
+          refund_due=false,
+          cancel_reason='Le vendeur n’a pas accepté la commande dans les 24 heures.',
+          updated_at=now()
+      WHERE id=r.id;
+
+      INSERT INTO public.order_events(order_id,status,actor_id,note)
+      VALUES(r.id,'expired',NULL,'Commande non acceptée sous 24 heures ; stock remis en vente.');
+    END IF;
+    n:=n+1;
+  END LOOP;
+
+  UPDATE public.orders
+  SET refund_due=true,updated_at=now()
+  WHERE status='shipped' AND payment_method='online'
+    AND due_by IS NOT NULL AND due_by<now()-interval '24 hours'
+    AND NOT refund_due;
+
+  RETURN n;
+END
+$function$;
+
 CREATE OR REPLACE FUNCTION public.alert_orders()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -394,6 +489,7 @@ AS $function$
 DECLARE
   v_seller uuid;
   v_paid boolean;
+  v_non_online_actionable boolean;
   v_deadline timestamptz;
   v_reason text;
   v_delivery_due timestamptz;
@@ -404,26 +500,41 @@ BEGIN
 
   v_paid := NEW.fulfillment_state = 'paid'
     AND NEW.payment_status IN ('received','paid');
+  v_non_online_actionable := NEW.payment_method <> 'online'
+    AND NEW.fulfillment_state = 'pending_payment'
+    AND NEW.status = 'pending'
+    AND COALESCE(NEW.seller_decision,'pending') = 'pending';
 
   IF TG_OP = 'INSERT' THEN
-    IF v_paid THEN
+    IF v_paid OR v_non_online_actionable THEN
       PERFORM public.notify_user(
         v_seller,
-        'order_seller_new_order',
+        'push_order_seller_new_order',
         'Nouvelle commande ' || NEW.number,
         'Une nouvelle commande est prête. Acceptez-la ou refusez-la avec un motif avant le ' ||
           to_char(COALESCE(NEW.accept_by, now() + interval '24 hours') AT TIME ZONE 'America/Port-au-Prince','DD/MM/YYYY HH24:MI') || '.',
         'order:' || NEW.id::text || ':seller:new',
         jsonb_build_object('order_id', NEW.id, 'url', '#/commandes?t=pending', 'audience', 'seller')
       );
-      PERFORM public.notify_user(
-        NEW.buyer_id,
-        'order_buyer_payment_confirmed',
-        'Paiement confirmé · ' || NEW.number,
-        'Votre paiement est confirmé. La boutique doit maintenant accepter votre commande sous 24 heures.',
-        'order:' || NEW.id::text || ':buyer:paid',
-        jsonb_build_object('order_id', NEW.id, 'url', '#/commande/' || NEW.id::text, 'audience', 'buyer')
-      );
+      IF v_paid THEN
+        PERFORM public.notify_user(
+          NEW.buyer_id,
+          'push_order_buyer_payment_confirmed',
+          'Paiement confirmé · ' || NEW.number,
+          'Votre paiement est confirmé. La boutique doit maintenant accepter votre commande sous 24 heures.',
+          'order:' || NEW.id::text || ':buyer:paid',
+          jsonb_build_object('order_id', NEW.id, 'url', '#/commande/' || NEW.id::text, 'audience', 'buyer')
+        );
+      ELSE
+        PERFORM public.notify_user(
+          NEW.buyer_id,
+          'push_order_buyer_placed',
+          'Commande envoyée · ' || NEW.number,
+          'Votre commande est enregistrée. Le vendeur doit maintenant l’accepter ou la refuser sous 24 heures.',
+          'order:' || NEW.id::text || ':buyer:placed',
+          jsonb_build_object('order_id', NEW.id, 'url', '#/commande/' || NEW.id::text, 'audience', 'buyer')
+        );
+      END IF;
       IF v_seller IS NOT NULL AND NEW.buyer_id IS NOT NULL THEN
         INSERT INTO private.order_notification_schedule(
           order_id, seller_user_id, buyer_user_id, accept_deadline,
@@ -442,26 +553,46 @@ BEGIN
 
   -- First paid/ready event: one immediate alert for each party, then hourly
   -- seller reminders are scheduled. The dedupe key protects retried triggers.
-  IF v_paid
-     AND (OLD.fulfillment_state IS DISTINCT FROM NEW.fulfillment_state
-          OR OLD.payment_status IS DISTINCT FROM NEW.payment_status) THEN
+  IF (v_paid AND NOT (
+        OLD.fulfillment_state = 'paid' AND OLD.payment_status IN ('received','paid')
+      ))
+     OR (
+        v_non_online_actionable
+        AND NOT (
+          OLD.payment_method <> 'online'
+          AND OLD.fulfillment_state = 'pending_payment'
+          AND OLD.status = 'pending'
+          AND COALESCE(OLD.seller_decision,'pending') = 'pending'
+        )
+     ) THEN
     PERFORM public.notify_user(
       v_seller,
-      'order_seller_new_order',
+      'push_order_seller_new_order',
       'Nouvelle commande ' || NEW.number,
       'Une nouvelle commande est prête. Acceptez-la ou refusez-la avec un motif avant le ' ||
         to_char(COALESCE(NEW.accept_by, now() + interval '24 hours') AT TIME ZONE 'America/Port-au-Prince','DD/MM/YYYY HH24:MI') || '.',
       'order:' || NEW.id::text || ':seller:new',
       jsonb_build_object('order_id', NEW.id, 'url', '#/commandes?t=pending', 'audience', 'seller')
     );
-    PERFORM public.notify_user(
-      NEW.buyer_id,
-      'order_buyer_payment_confirmed',
-      'Paiement confirmé · ' || NEW.number,
-      'Votre paiement est confirmé. La boutique doit maintenant accepter votre commande sous 24 heures.',
-      'order:' || NEW.id::text || ':buyer:paid',
-      jsonb_build_object('order_id', NEW.id, 'url', '#/commande/' || NEW.id::text, 'audience', 'buyer')
-    );
+    IF v_paid THEN
+      PERFORM public.notify_user(
+        NEW.buyer_id,
+        'push_order_buyer_payment_confirmed',
+        'Paiement confirmé · ' || NEW.number,
+        'Votre paiement est confirmé. La boutique doit maintenant accepter votre commande sous 24 heures.',
+        'order:' || NEW.id::text || ':buyer:paid',
+        jsonb_build_object('order_id', NEW.id, 'url', '#/commande/' || NEW.id::text, 'audience', 'buyer')
+      );
+    ELSE
+      PERFORM public.notify_user(
+        NEW.buyer_id,
+        'push_order_buyer_placed',
+        'Commande envoyée · ' || NEW.number,
+        'Votre commande est enregistrée. Le vendeur doit maintenant l’accepter ou la refuser sous 24 heures.',
+        'order:' || NEW.id::text || ':buyer:placed',
+        jsonb_build_object('order_id', NEW.id, 'url', '#/commande/' || NEW.id::text, 'audience', 'buyer')
+      );
+    END IF;
     IF v_seller IS NOT NULL AND NEW.buyer_id IS NOT NULL THEN
       INSERT INTO private.order_notification_schedule(
         order_id, seller_user_id, buyer_user_id, accept_deadline,
@@ -480,7 +611,7 @@ BEGIN
     CASE NEW.fulfillment_state
       WHEN 'accepted_by_seller' THEN
         PERFORM public.notify_user(
-          NEW.buyer_id, 'order_buyer_accepted',
+          NEW.buyer_id, 'push_order_buyer_accepted',
           'Commande acceptée · ' || NEW.number,
           'Le vendeur a accepté votre commande et commence à la préparer.',
           'order:' || NEW.id::text || ':buyer:accepted',
@@ -495,7 +626,7 @@ BEGIN
 
       WHEN 'preparing' THEN
         PERFORM public.notify_user(
-          NEW.buyer_id, 'order_buyer_preparing',
+          NEW.buyer_id, 'push_order_buyer_preparing',
           'Préparation en cours · ' || NEW.number,
           'La boutique prépare votre commande.',
           'order:' || NEW.id::text || ':buyer:preparing',
@@ -509,7 +640,7 @@ BEGIN
 
       WHEN 'ready_for_pickup' THEN
         PERFORM public.notify_user(
-          NEW.buyer_id, 'order_buyer_ready',
+          NEW.buyer_id, 'push_order_buyer_ready',
           'Commande prête · ' || NEW.number,
           'Votre commande est prête pour le retrait. Consultez son suivi VAlex.',
           'order:' || NEW.id::text || ':buyer:ready',
@@ -524,7 +655,7 @@ BEGIN
 
       WHEN 'in_transit' THEN
         PERFORM public.notify_user(
-          NEW.buyer_id, 'order_buyer_in_transit',
+          NEW.buyer_id, 'push_order_buyer_in_transit',
           'Commande en route · ' || NEW.number,
           'Votre commande est en route. Suivez sa progression depuis votre compte VAlex.',
           'order:' || NEW.id::text || ':buyer:in-transit',
@@ -539,7 +670,7 @@ BEGIN
 
       WHEN 'delivered_pending_confirmation' THEN
         PERFORM public.notify_user(
-          NEW.buyer_id, 'order_buyer_delivery_waiting',
+          NEW.buyer_id, 'push_order_buyer_delivery_waiting',
           'Confirmez la réception · ' || NEW.number,
           'Le vendeur a indiqué que le colis vous a été remis. Confirmez uniquement si vous avez bien reçu l’article, ou signalez un problème.',
           'order:' || NEW.id::text || ':buyer:delivery-waiting',
@@ -555,14 +686,14 @@ BEGIN
 
       WHEN 'confirmed_received' THEN
         PERFORM public.notify_user(
-          NEW.buyer_id, 'order_buyer_received',
+          NEW.buyer_id, 'push_order_buyer_received',
           'Réception confirmée · ' || NEW.number,
           'Merci. La réception de votre commande est confirmée.',
           'order:' || NEW.id::text || ':buyer:received',
           jsonb_build_object('order_id', NEW.id, 'url', '#/commande/' || NEW.id::text, 'audience', 'buyer')
         );
         PERFORM public.notify_user(
-          v_seller, 'order_seller_received',
+          v_seller, 'push_order_seller_received',
           'Réception confirmée · ' || NEW.number,
           'Le client a confirmé la réception de sa commande.',
           'order:' || NEW.id::text || ':seller:received',
@@ -579,7 +710,7 @@ BEGIN
         v_reason := NULLIF(BTRIM(NEW.cancel_reason), '');
         IF NEW.seller_decision = 'rejected' THEN
           PERFORM public.notify_user(
-            NEW.buyer_id, 'order_buyer_rejected',
+            NEW.buyer_id, 'push_order_buyer_rejected',
             'Commande refusée · ' || NEW.number,
             'Le vendeur a refusé votre commande. Motif : ' || COALESCE(v_reason, 'Motif non communiqué') || ' Le remboursement suit son traitement.',
             'order:' || NEW.id::text || ':buyer:rejected',
@@ -587,7 +718,7 @@ BEGIN
           );
         ELSE
           PERFORM public.notify_user(
-            NEW.buyer_id, 'order_buyer_refund_pending',
+            NEW.buyer_id, 'push_order_buyer_refund_pending',
             'Remboursement en cours · ' || NEW.number,
             'Votre commande a été annulée. ' || COALESCE(v_reason, 'Le remboursement suit son traitement.'),
             'order:' || NEW.id::text || ':buyer:refund-pending',
@@ -605,7 +736,7 @@ BEGIN
         v_reason := NULLIF(BTRIM(NEW.cancel_reason), '');
         IF NEW.seller_decision = 'rejected' THEN
           PERFORM public.notify_user(
-            NEW.buyer_id, 'order_buyer_rejected',
+            NEW.buyer_id, 'push_order_buyer_rejected',
             'Commande refusée · ' || NEW.number,
             'Le vendeur a refusé votre commande. Motif : ' || COALESCE(v_reason, 'Motif non communiqué'),
             'order:' || NEW.id::text || ':buyer:rejected',
@@ -613,7 +744,7 @@ BEGIN
           );
         ELSE
           PERFORM public.notify_user(
-            NEW.buyer_id, 'order_buyer_cancelled',
+            NEW.buyer_id, 'push_order_buyer_cancelled',
             'Commande annulée · ' || NEW.number,
             COALESCE(v_reason, 'Votre commande a été annulée.'),
             'order:' || NEW.id::text || ':buyer:cancelled',
@@ -628,13 +759,23 @@ BEGIN
         WHERE order_id = NEW.id;
 
       WHEN 'expired' THEN
-        PERFORM public.notify_user(
-          NEW.buyer_id, 'order_buyer_refund_pending',
-          'Délai dépassé · ' || NEW.number,
-          'La boutique n’a pas répondu dans les 24 heures. Votre commande est expirée et le remboursement suit son traitement.',
-          'order:' || NEW.id::text || ':buyer:expired',
-          jsonb_build_object('order_id', NEW.id, 'url', '#/commande/' || NEW.id::text, 'audience', 'buyer')
-        );
+        IF NEW.payment_method='online' THEN
+          PERFORM public.notify_user(
+            NEW.buyer_id, 'push_order_buyer_refund_pending',
+            'Délai dépassé · ' || NEW.number,
+            'La boutique n’a pas répondu dans les 24 heures. Votre commande est expirée et le remboursement suit son traitement.',
+            'order:' || NEW.id::text || ':buyer:expired',
+            jsonb_build_object('order_id', NEW.id, 'url', '#/commande/' || NEW.id::text, 'audience', 'buyer')
+          );
+        ELSE
+          PERFORM public.notify_user(
+            NEW.buyer_id, 'push_order_buyer_expired',
+            'Commande expirée · ' || NEW.number,
+            'La boutique n’a pas répondu dans les 24 heures. Si vous avez déjà payé directement le vendeur, contactez-le dans la messagerie VAlex pour organiser le remboursement.',
+            'order:' || NEW.id::text || ':buyer:expired',
+            jsonb_build_object('order_id', NEW.id, 'url', '#/commande/' || NEW.id::text, 'audience', 'buyer')
+          );
+        END IF;
         UPDATE private.order_notification_schedule
         SET seller_accept_next_at = NULL,
             seller_progress_next_at = NULL,
@@ -682,7 +823,8 @@ BEGIN
       s.seller_accept_reminders_sent, s.seller_accept_next_at,
       s.seller_progress_reminders_sent, s.seller_progress_next_at,
       s.buyer_delivery_reminders_sent, s.buyer_delivery_next_at,
-      o.number, o.fulfillment_state, o.seller_decision
+      o.number, o.fulfillment_state, o.seller_decision,
+      o.payment_method, o.payment_status, o.status
     FROM public.orders o
     JOIN private.order_notification_schedule s ON s.order_id = o.id
     WHERE (s.seller_accept_next_at IS NOT NULL AND s.seller_accept_next_at <= now())
@@ -694,7 +836,10 @@ BEGIN
   LOOP
     -- 1 initial alert + at most 23 hourly reminders = 24 seller alerts.
     IF r.seller_accept_next_at IS NOT NULL AND r.seller_accept_next_at <= now() THEN
-      IF r.fulfillment_state = 'paid'
+      IF (
+           (r.fulfillment_state = 'paid' AND r.payment_status IN ('received','paid'))
+           OR (r.fulfillment_state = 'pending_payment' AND r.payment_method<>'online' AND r.status='pending')
+         )
          AND COALESCE(r.seller_decision, 'pending') = 'pending'
          AND now() < r.accept_deadline
          AND r.seller_accept_reminders_sent < 23 THEN
