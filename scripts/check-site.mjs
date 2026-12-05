@@ -128,9 +128,9 @@ for (const file of files.filter((f) => /\.(m?js)$/.test(f))) {
 /* Le hash CSP ci-dessus vérifie le bloc principal autorisé. Vérifier aussi
    chaque bloc JavaScript inline: une erreur dans le diagnostic, une balise
    auxiliaire ou un module inline ne doit pas atteindre la production. */
-const inlineBlocks = [...html.matchAll(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script>/gi)]
-  .filter((m) => !/\\bsrc\\s*=/i.test(m[1]))
-  .filter((m) => !/\\btype\\s*=\\s*["'](?:application\\/ld\\+json|application\\/json)["']/i.test(m[1]));
+const inlineBlocks = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
+  .filter((m) => !/\bsrc\s*=/i.test(m[1]))
+  .filter((m) => !/\btype\s*=\s*["'](?:application\/ld\+json|application\/json)["']/i.test(m[1]));
 let checkedInline = 0;
 for (let i = 0; i < inlineBlocks.length; i++) {
   const tmpInline = mkdtempSync(join(tmpdir(), "valex-inline-"));
@@ -138,7 +138,7 @@ for (let i = 0; i < inlineBlocks.length; i++) {
   writeFileSync(jsFileInline, inlineBlocks[i][2]);
   const result = spawnSync(process.execPath, ["--check", jsFileInline], { encoding: "utf8" });
   if (result.status !== 0) {
-    const detail = (result.stderr || "").trim().split("\\n").slice(0, 3).join(" | ");
+    const detail = (result.stderr || "").trim().split("\n").slice(0, 3).join(" | ");
     errors.push(`index.html : script inline #${i + 1} : ${detail}`);
   } else {
     checkedInline++;
