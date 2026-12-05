@@ -3577,6 +3577,7 @@ const V={
     }
     const t=view.ticket;
     const closed=t.status==='resolved'||t.status==='closed';
+    const aiPending=t.source==='ai'&&!t.escalatedAt;
     $('#spBody').innerHTML=
       '<div class="card enter"><div class="card__h"><h3>'+esc(t.subject)+'</h3>'+
         '<span class="badge '+supportBadgeClass(t.status)+'" style="margin-left:auto">'+esc(t.statusLabel)+'</span></div>'+
@@ -3589,14 +3590,30 @@ const V={
             ).join(''):'<p class="t-small">Aucun message.</p>')+'</div>'+
         '</div></div>'+
       (closed?'<div class="card enter" style="margin-top:14px"><div class="card__b"><p class="t-small">Cette demande est close. Ouvrez une nouvelle demande si le problème revient.</p></div></div>':
+        (aiPending?'<div class="card enter" style="margin-top:14px"><div class="card__b stack"><p class="t-small">Votre conversation avec l’assistant est enregistrée. Aucun agent n’a encore été sollicité.</p><button class="btn btn--pri" id="spEscalate">Demander à un agent humain</button></div></div>':
         '<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>Répondre</h3></div>'+
           '<div class="card__b"><div class="field" style="margin:0"><label for="spReply">Votre message</label>'+
             '<textarea id="spReply" maxlength="2000" placeholder="Ajoutez une précision…"></textarea></div>'+
             '<div class="field" style="margin-top:12px"><label for="spFile">Photo ou fichier (5 Mo maximum)</label>'+
             '<input type="file" id="spFile" accept=".jpg,.jpeg,.png,.webp,.pdf,.txt"></div></div>'+
-          '<div class="card__f"><button class="btn btn--pri" id="spSend">Envoyer</button></div></div>');
+          '<div class="card__f"><button class="btn btn--pri" id="spSend">Envoyer</button></div></div>'));
 
     $$('[data-att]').forEach(a=>{ MP.signedAttachmentUrl(a.dataset.att).then(u=>{ if(u)a.href=u; }); });
+    const escBtn=$('#spEscalate');
+    if(escBtn)escBtn.onclick=async()=>{
+      busy('#spEscalate',true,'Transmission…');
+      try{
+        const transcript=view.messages
+          .filter(m=>m.authorKind==='user'||m.authorKind==='ai')
+          .map(m=>({role:m.aiGenerated?'assistant':'user',content:m.body}));
+        await MP.escalateToHuman(t.id,{transcript,language:t.language,priority:null});
+        toast('Conversation transmise à un agent.');
+        this.supportThread(id,MP);
+      }catch(err){
+        busy('#spEscalate',false);
+        toast(supportErrorText(err));
+      }
+    };
     const send=$('#spSend');
     if(send)send.onclick=async()=>{
       const body=$('#spReply').value.trim();
