@@ -582,3 +582,44 @@ test("la validation des photos de conversation accepte les extensions JPEG, PNG 
   assert.ok(migration.includes("REVOKE ALL ON FUNCTION public.in_conversation(uuid) FROM PUBLIC, anon"));
   assert.ok(migration.includes("VOLATILE"));
 });
+
+
+test("les compteurs sociaux sont consolidés dans le profil du compte", () => {
+  const html = site("index.html");
+  assert.ok(html.includes("followersCount"));
+  assert.ok(html.includes("followingCount"));
+  assert.ok(html.includes('class="profile-counts"'));
+  assert.ok(html.includes("Acheteur · Boutique liée"));
+  assert.ok(html.includes("row('#/messages','chat','Messages'"));
+  assert.ok(!html.includes("Boutiques suivies</span></a></div>"));
+});
+
+test("le programme Ambassadeur est une ligne normale du menu Compte", () => {
+  const program = site("account-programs.js");
+  assert.ok(program.includes('const menu = host.querySelector(".lcard")'));
+  assert.ok(program.includes('link.id = "valex-ambassador-link"'));
+  assert.ok(!program.includes('valex-programs__heading{background'));
+  assert.ok(!program.includes('make("div", null, "lcard enter valex-programs")'));
+});
+
+test("l'ouverture du compte ne charge pas les recommandations du catalogue", () => {
+  const html = site("index.html");
+  const start = html.lastIndexOf("async account(){");
+  const end = html.indexOf("async accountInfos(){", start);
+  const account = html.slice(start, end);
+  assert.ok(!account.includes("fetchCatalog({limit:40})"));
+  assert.ok(!account.includes("Recommandés pour vous"));
+  assert.ok(account.includes("shopOrdersResult"));
+  assert.ok(account.includes("shopFollowersResult"));
+});
+
+test("les boutiques suivies ne sont pas comptées deux fois", () => {
+  const html = site("index.html");
+  const start = html.lastIndexOf("async account(){");
+  const end = html.indexOf("async accountInfos(){", start);
+  const account = html.slice(start, end);
+  assert.ok(account.includes("Abonnements"));
+  assert.ok(account.includes("Vus récemment"));
+  assert.ok(!account.includes("Boutiques suivies"));
+  assert.ok(html.includes("grid-template-columns:repeat(2,minmax(0,1fr))"));
+});
