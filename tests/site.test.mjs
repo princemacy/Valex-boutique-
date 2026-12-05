@@ -307,7 +307,7 @@ test("le compte affiche un seul bouton Ambassadeur sans le doublon Influenceur",
   const entries = programs.slice(start, end);
   assert.ok(entries.includes("Ambassadeur / partenaire"));
   assert.ok(!entries.includes("Influenceur"));
-  assert.equal((entries.match(/Ambassadeur \\/ partenaire/g) || []).length, 1);
+  assert.equal(entries.split("Ambassadeur / partenaire").length - 1, 1);
   assert.ok(!entries.includes("#/pro"));
 });
 
