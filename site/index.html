@@ -8829,7 +8829,7 @@ V.notifications=async function(){
         '<span class="badge badge--soon" style="margin-left:auto">Compte</span></div>'+
         '<div class="card__b">'+
           '<div class="p47note">'+ico('check',2)+
-          '<span>Le réglage global s\'applique partout, sauf pour un type où vous posez un réglage propre. Les commandes, retraits et publicités utilisent un type par statut : ils suivent le réglage global.</span></div>'+
+          '<span>Le réglage global s\'applique partout, sauf pour un type où vous posez un réglage propre. Les commandes acheteur et vendeur ont des réglages séparés. Les anciens types, retraits et publicités suivent le réglage global.</span></div>'+
           '<div class="npflist" style="margin-top:10px">'+
             '<div class="npfrow npfrow--all">'+
               '<div class="npfrow__l"><b>'+esc(global.label)+'</b><span>Réglage de référence</span></div>'+
@@ -8843,12 +8843,12 @@ V.notifications=async function(){
             '<span>'+esc(String(sm.inAppOff))+' ligne(s) sans site</span>'+
           '</div>'+
         '</div></div>'+
-      '<div class="card enter"><div class="card__h">'+ico('doc',2)+'<h3>Types qui suivent le global</h3></div>'+
+      '<div class="card enter"><div class="card__h">'+ico('doc',2)+'<h3>Familles acheteur et vendeur</h3></div>'+
         '<div class="card__b"><div class="npffam">'+
           P.DYNAMIC_FAMILIES.map(f=>'<div class="npffam__i"><b>'+esc(f.label)+'</b><span>'+esc(f.note)+'</span></div>').join('')+
         '</div>'+
         '<div class="p47note" style="margin-top:10px">'+ico('alert',2)+
-        '<span>Ces types portent le nom du statut. Les couper un par un demanderait de connaître chaque statut à l\'avance : le réglage global est la seule commande honnête.</span></div>'+
+        '<span>Les quatre familles de commande ci-dessus sont réglables séparément. Le réglage du vendeur ne modifie pas les alertes de l’acheteur, et inversement. Les anciens types, retraits et publicités restent pilotés par le réglage global.</span></div>'+
         '</div></div>'+
       '<div class="card enter"><div class="card__h">'+ico('phone',2)+'<h3>Cet appareil</h3></div>'+
         '<div class="card__b"><p class="t-small" style="margin:0">'+esc(deviceLine())+'</p>'+
