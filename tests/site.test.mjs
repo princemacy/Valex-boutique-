@@ -721,6 +721,9 @@ test("la migration limite et arrête les rappels de commande", () => {
   assert.ok(migration.includes("seller_accept_reminders_sent BETWEEN 0 AND 23"));
   assert.ok(migration.includes("seller_progress_reminders_sent BETWEEN 0 AND 3"));
   assert.ok(migration.includes("CREATE OR REPLACE FUNCTION public.expire_pending_orders"));
+  assert.ok(migration.includes("CREATE TABLE IF NOT EXISTS private.user_terms_acceptances"));
+  assert.ok(migration.includes("AFTER INSERT OR UPDATE OF raw_user_meta_data ON auth.users"));
+  assert.ok(migration.includes("REVOKE ALL ON TABLE private.user_terms_acceptances"));
   assert.ok(migration.includes("o.fulfillment_state='pending_payment' AND o.payment_method<>'online'"));
   assert.ok(migration.includes("payment_method<>'online'"));
   assert.ok(migration.includes("push_order_buyer_placed"));
