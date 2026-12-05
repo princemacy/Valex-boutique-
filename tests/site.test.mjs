@@ -499,7 +499,8 @@ test("les textes d'aide et l'assistant n'encouragent plus le paiement direct au 
   const agent = site("agent.js");
   assert.match(faq, /aucune commande n'est envoyée et aucun paiement n'est lancé/);
   assert.match(faq, /Ne transférez jamais d'argent directement au numéro personnel d'un vendeur/);
-  assert.match(agent, /checkout centralisé VAlex via Kobara est actuellement désactivé/);
+  assert.match(agent, /Le paiement centralisé VAlex n'est pas encore disponible en production/);
+  assert.doesNotMatch(agent, /Kobara/i);
   assert.doesNotMatch(agent, /Utilisez le paiement direct au vendeur/);
 });
 
