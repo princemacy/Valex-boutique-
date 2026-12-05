@@ -157,7 +157,7 @@ export function sellerTransitions({ state, deliveryMode } = {}) {
   const out = [];
   if (!isKnownState(state)) return out;
   const pickup = deliveryMode === "pickup";
-  if (state === "paid") out.push("accepted_by_seller", "cancelled");
+  if (state === "paid" || state === "pending_payment") out.push("accepted_by_seller", "cancelled");
   if (state === "accepted_by_seller") out.push("preparing", ...(pickup ? [] : ["in_transit"]), "cancelled");
   if (state === "preparing") out.push(...(pickup ? ["ready_for_pickup"] : ["in_transit"]), "cancelled");
   if (state === "ready_for_pickup" || state === "in_transit") {
