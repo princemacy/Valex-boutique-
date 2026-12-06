@@ -81,7 +81,7 @@ export function isFreeTask(task) {
  * Le client ne fournit jamais ni le cout ni l'operation.
  *
  * @param {string} task
- * @param {{hasImage?: boolean, wantsWeb?: boolean, hasShop?: boolean, isProBuyer?: boolean}} opts
+ * @param {{hasImage?: boolean, wantsWeb?: boolean, hasShop?: boolean, isProBuyer?: boolean, photoAction?: string}} opts
  * @returns {{side: "buyer"|"seller", kind: "chat"|"photo", op: string}|null}
  */
 export function billingFor(task, opts = {}) {
