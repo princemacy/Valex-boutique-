@@ -437,6 +437,60 @@ export default {
   async fetch(req, env) {
     const u = new URL(req.url);
 
+    // TikTok Login Kit web OAuth demo. Client secret stays in Cloudflare Worker secret.
+    const tikTokClientKey = env.TIKTOK_CLIENT_KEY || "awto20dc062erbao";
+    const tikTokRedirectUri = "https://valexboutique.store/api/tiktok/callback";
+    const tikTokEscape = (value) => String(value == null ? "" : value).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+    const tikTokPage = (heading, content, status = 200) => secure(new Response(
+      "<!doctype html><html lang='fr'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>" + tikTokEscape(heading) + " · VAlex Boutique</title><style>body{margin:0;background:#f7f7f7;color:#151515;font:16px system-ui,sans-serif;display:grid;min-height:100vh;place-items:center}.card{width:min(92%,520px);box-sizing:border-box;background:#fff;border:1px solid #e7e7e7;border-radius:18px;padding:28px;box-shadow:0 18px 55px #0001}.brand{font-weight:850;color:#ff6a00;font-size:22px}.muted{color:#666;line-height:1.55}.btn{display:inline-block;background:#111;color:#fff;padding:13px 18px;border-radius:10px;text-decoration:none;font-weight:700;margin:8px 8px 0 0}.ok{color:#087c46;font-weight:750}.profile{display:flex;align-items:center;gap:14px;margin:18px 0}.profile img{width:58px;height:58px;border-radius:50%;object-fit:cover}</style><main class='card'><div class='brand'>VAlex Boutique</div><h1>" + tikTokEscape(heading) + "</h1>" + content + "<p class='muted'>Connexion OAuth Login Kit de démonstration. Cette autorisation vérifie le compte TikTok et lit son profil de base ; elle ne connecte pas automatiquement le compte acheteur/vendeur VAlex.</p><a class='btn' href='/'>Retour à VAlex</a><a class='btn' href='/tiktok-login-demo'>Recommencer</a></main></html>",
+      { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } }
+    ));
+
+    if (req.method === "GET" && u.pathname === "/tiktok-login-demo") {
+      return tikTokPage("Connecter TikTok à VAlex", "<p class='muted'>Cette page permet de tester le parcours réel TikTok Login Kit avec le scope <code>user.info.basic</code>.</p><a class='btn' href='/api/tiktok/login'>Continuer avec TikTok</a><p class='muted'>Tu peux filmer ce parcours pour la revue TikTok : bouton, autorisation TikTok, puis retour sur cette page.</p>");
+    }
+    if (req.method === "GET" && u.pathname === "/api/tiktok/login") {
+      if (!tikTokClientKey) return tikTokPage("Configuration requise", "<p>La clé client TikTok n'est pas configurée.</p>", 503);
+      const stateBytes = crypto.getRandomValues(new Uint8Array(24));
+      const state = Array.from(stateBytes, (b) => b.toString(16).padStart(2, "0")).join("");
+      const authorize = new URL("https://www.tiktok.com/v2/auth/authorize/");
+      authorize.searchParams.set("client_key", tikTokClientKey);
+      authorize.searchParams.set("response_type", "code");
+      authorize.searchParams.set("scope", "user.info.basic");
+      authorize.searchParams.set("redirect_uri", tikTokRedirectUri);
+      authorize.searchParams.set("state", state);
+      return secure(new Response(null, { status: 302, headers: {
+        "location": authorize.toString(),
+        "set-cookie": "va_tiktok_oauth_state=" + state + "; Path=/api/tiktok; Max-Age=600; Secure; HttpOnly; SameSite=Lax",
+        "cache-control": "no-store"
+      }}));
+    }
+    if (req.method === "GET" && u.pathname === "/api/tiktok/callback") {
+      const cookieState = (req.headers.get("cookie") || "").split(";").map((v) => v.trim()).find((v) => v.startsWith("va_tiktok_oauth_state="))?.split("=").slice(1).join("=") || "";
+      const state = u.searchParams.get("state") || "";
+      const clearState = "va_tiktok_oauth_state=; Path=/api/tiktok; Max-Age=0; Secure; HttpOnly; SameSite=Lax";
+      if (!cookieState || !state || cookieState !== state) return tikTokPage("Vérification de sécurité échouée", "<p>Le paramètre OAuth <code>state</code> ne correspond pas. Relance la connexion depuis VAlex.</p>", 400);
+      if (u.searchParams.get("error")) return secure(new Response(await tikTokPage("Autorisation annulée", "<p>L'utilisateur a refusé ou annulé l'autorisation TikTok.</p>").text(), { status: 400, headers: { "content-type": "text/html; charset=utf-8", "set-cookie": clearState, "cache-control": "no-store" }}));
+      const code = u.searchParams.get("code");
+      const clientSecret = env.TIKTOK_CLIENT_SECRET;
+      if (!code || !clientSecret) return secure(new Response(await tikTokPage("Configuration incomplète", "<p>Le code d'autorisation ou le secret client TikTok manque. Configure <code>TIKTOK_CLIENT_SECRET</code> dans les secrets du Worker Cloudflare, puis réessaie.</p>", 503).text(), { status: 503, headers: { "content-type": "text/html; charset=utf-8", "set-cookie": clearState, "cache-control": "no-store" }}));
+      try {
+        const tokenBody = new URLSearchParams({ client_key: tikTokClientKey, client_secret: clientSecret, code, grant_type: "authorization_code", redirect_uri: tikTokRedirectUri });
+        const tokenResponse = await fetch("https://open.tiktokapis.com/v2/oauth/token/", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "cache-control": "no-cache" }, body: tokenBody });
+        const tokenData = await tokenResponse.json();
+        if (!tokenResponse.ok || tokenData.error) throw new Error("TikTok token exchange was rejected.");
+        const profileResponse = await fetch("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,avatar_url", { headers: { authorization: "Bearer " + tokenData.access_token } });
+        const profileData = await profileResponse.json();
+        if (!profileResponse.ok || profileData.error?.code && profileData.error.code !== "ok") throw new Error("TikTok profile request was rejected.");
+        const user = profileData.data?.user || {};
+        const avatar = typeof user.avatar_url === "string" && user.avatar_url.startsWith("https://") ? "<img src='" + tikTokEscape(user.avatar_url) + "' alt='Avatar TikTok'>" : "";
+        const profile = "<p class='ok'>Autorisation Login Kit réussie</p><div class='profile'>" + avatar + "<div><strong>" + tikTokEscape(user.display_name || "Compte TikTok autorisé") + "</strong><br><span class='muted'>Identifiant TikTok reçu côté serveur</span></div></div><p class='muted'>Le jeton d'accès n'est pas affiché dans la page et n'est pas envoyé au navigateur.</p>";
+        return secure(new Response(await tikTokPage("TikTok connecté pour la démonstration", profile).text(), { status: 200, headers: { "content-type": "text/html; charset=utf-8", "set-cookie": clearState, "cache-control": "no-store" }}));
+      } catch (_) {
+        return secure(new Response(await tikTokPage("Connexion TikTok non terminée", "<p>La validation OAuth ou la lecture du profil a échoué. Vérifie la clé/secret, le scope et l'URI de redirection exacte dans TikTok for Developers.</p>", 502).text(), { status: 502, headers: { "content-type": "text/html; charset=utf-8", "set-cookie": clearState, "cache-control": "no-store" }}));
+      }
+    }
+
     if (u.pathname === "/va-brand.js") return new Response(BRAND_JS, { headers: { "content-type": "application/javascript; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
     if (u.pathname === "/va-enhancements.js") return new Response(ENHANCEMENTS_JS, { headers: { "content-type": "application/javascript; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
     if (u.pathname === "/va-auth-bootstrap.js") return new Response(VA_AUTH_BOOTSTRAP_JS, { headers: { "content-type": "application/javascript; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
