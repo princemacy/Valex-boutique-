@@ -1150,7 +1150,7 @@ Deno.serve(async (req) => {
     if (out && !out.assistant_mode) out.assistant_mode = SELLER_TASKS.has(task) ? "seller" : task === "support" ? "support" : "buyer";
     if (conversationId && out && ["assistant","seller","clean_photo","seller_photo"].includes(task)) {
       const assistantContent = String(out.answer || out.note || (out.advice ? JSON.stringify(out.advice) : "") || "").slice(0, 6000)
-        + (Array.isArray(out.actions) && out.actions.length ? "\\n\\nActions :\\n• " + out.actions.slice(0, 4).join("\\n• ") : "");
+        + (Array.isArray(out.actions) && out.actions.length ? "\n\nActions :\n• " + out.actions.slice(0, 4).join("\n• ") : "");
       const savedMessage = await admin.from("ai_conversation_messages").insert({
         conversation_id: conversationId,
         user_id: user.id,
