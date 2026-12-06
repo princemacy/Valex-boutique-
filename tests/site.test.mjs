@@ -783,3 +783,21 @@ test("VAlex Intelligence masque les fournisseurs, permet de couper Auto et rése
   assert.ok(billing.includes("seller_macy"));
   assert.ok(billing.includes("seller_ulyss"));
 });
+
+
+test("la clé OpenCode ne se configure que dans le QG MFA et reste dans le Vault", () => {
+  const qg = site("ai-supervision.js");
+  const ai = repoFile("supabase/functions/valex-ai/index.ts");
+  const migration = repoFile("supabase/migrations/20261206150500_secure_opencode_provider_vault_config.sql");
+  assert.ok(qg.includes('type="password"'));
+  assert.ok(qg.includes('task:"opencode_config"'));
+  assert.ok(qg.includes('task:"opencode_status"'));
+  assert.ok(qg.includes('$("#va-opencode-key").value=""'));
+  assert.ok(ai.includes("configureOpenCodeForQG"));
+  assert.ok(ai.includes('adminResult.data !== true || aalResult.data !== "aal2"'));
+  assert.ok(ai.includes('task === "opencode_config"'));
+  assert.ok(ai.includes("admin_ai_provider_secret_set"));
+  assert.match(migration, /revoke all on function public\.admin_ai_provider_secret_set\(text, text\) from public, anon, authenticated/i);
+  assert.match(migration, /grant execute on function public\.admin_ai_provider_secret_set\(text, text\) to service_role/i);
+  assert.doesNotMatch(qg, /localStorage.*va-opencode-key|console\.log.*apiKey/i);
+});
