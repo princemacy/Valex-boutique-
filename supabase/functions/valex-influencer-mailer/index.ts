@@ -1,0 +1,376 @@
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
+const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const SITE_URL = "https://valexboutique.store";
+const BREVO_API = "https://api.brevo.com/v3/smtp/email";
+const admin = createClient(SUPABASE_URL, SERVICE_ROLE, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
+const ALLOWED_ORIGINS = new Set([
+  "https://valexboutique.store",
+  "https://www.valexboutique.store",
+  "https://9726c8f3-valexboutique.valexboutique01.workers.dev",
+  "https://b0ee1b78-valexboutique.valexboutique01.workers.dev",
+  "https://2ab76820-valexboutique.valexboutique01.workers.dev",
+]);
+const PERMISSION_LABELS: Record<string, string> = {
+  "products.read": "Consulter le catalogue",
+  "products.create": "Créer des produits",
+  "products.update": "Modifier les produits",
+  "products.delete": "Supprimer les produits",
+  "media.manage": "Gérer les photos des produits",
+  "metrics.views": "Voir les statistiques de vues",
+  "orders.read": "Voir les commandes sans montants",
+  "orders.customer_name": "Voir le nom du client",
+  "shop.content.update": "Modifier le contenu public de la boutique",
+};
+function makeHeaders(origin: string) {
+  const h = new Headers({
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    "vary": "Origin",
+  });
+  if (ALLOWED_ORIGINS.has(origin)) {
+    h.set("access-control-allow-origin", origin);
+    h.set("access-control-allow-headers", "authorization, content-type, apikey");
+    h.set("access-control-allow-methods", "POST, OPTIONS");
+  }
+  return h;
+}
+function json(body: unknown, status = 200, origin = "") {
+  return new Response(JSON.stringify(body), { status, headers: makeHeaders(origin) });
+}
+function esc(v: unknown): string {
+  return String(v ?? "").replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[c]!);
+}
+function validEmail(v: unknown): v is string {
+  return typeof v === "string" && v.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+}
+function safeText(v: unknown, max = 180): string {
+  return String(v ?? "").replace(/[\u0000-\u001F\u007F]/g, " ").trim().slice(0, max);
+}
+async function readSecrets() {
+  const { data, error } = await admin.rpc("vault_get", {
+    p_names: ["brevo", "brevo_sender", "valex_email"],
+  });
+  if (error || !data) throw new Error("Secrets email non disponibles.");
+  return data as Record<string, string>;
+}
+async function emailGate() {
+  const { data, error } = await admin.from("app_settings")
+    .select("key,value")
+    .in("key", ["transactional_email", "influencer_email_enabled"]);
+  if (error) throw new Error("Impossible de lire la configuration email.");
+  const flags = new Map((data ?? []).map((x: any) => [x.key, x.value]));
+  return flags.get("transactional_email") === "on" &&
+    flags.get("influencer_email_enabled") === "on";
+}
+async function sendEmail(
+  secrets: Record<string, string>,
+  to: string,
+  toName: string,
+  subject: string,
+  heading: string,
+  paragraphs: string[],
+  ctaLabel: string,
+  ctaUrl: string,
+  tag: string,
+) {
+  const key = secrets.brevo ?? "";
+  const sender = (secrets.brevo_sender ?? "").trim();
+  const replyTo = (secrets.valex_email ?? "").trim();
+  if (!key.startsWith("xkeysib-") || !validEmail(sender)) throw new Error("Configuration Brevo invalide.");
+  const safeSubject = safeText(subject, 120) || "Message VAlex";
+  const body = paragraphs.map((p) =>
+    '<p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#283548">' + esc(p) + "</p>"
+  ).join("");
+  const htmlContent = [
+    '<!doctype html><html lang="fr"><head><meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width,initial-scale=1"></head>',
+    '<body style="margin:0;padding:24px;background:#f3f5f8;font-family:Arial,Helvetica,sans-serif;color:#17263b">',
+    '<div style="max-width:600px;margin:0 auto;background:#fff;border:1px solid #e3e7ed;border-radius:16px;overflow:hidden">',
+    '<header style="padding:22px 26px;background:#132a4a;color:#fff">',
+    '<div style="font-size:21px;font-weight:700">VAlex Boutique</div>',
+    '<div style="margin-top:5px;font-size:12px;color:#e3e9f2">Programme de collaboration</div></header>',
+    '<main style="padding:28px 26px">',
+    '<p style="margin:0 0 14px;color:#5a6573;font-size:14px">Bonjour ' + esc(toName || "sur VAlex") + ',</p>',
+    '<h1 style="margin:0 0 18px;font-size:22px;line-height:1.3;color:#132a4a">' + esc(heading) + "</h1>",
+    body,
+    '<a href="' + esc(ctaUrl) + '" style="display:inline-block;margin:8px 0 6px;padding:13px 19px;border-radius:9px;background:#c9a227;color:#132a4a;text-decoration:none;font-weight:700">' + esc(ctaLabel) + "</a>",
+    "</main><footer style='padding:18px 26px;border-top:1px solid #e5e8ee;color:#737e8c;font-size:12px;line-height:1.6'>",
+    "Message de service VAlex. Ne partagez pas les liens de validation. Les invitations expirent et ne sont utilisables qu’une fois.",
+    "</footer></div></body></html>",
+  ].join("");
+  const textContent = [
+    "VAlex Boutique — " + safeSubject, "",
+    "Bonjour " + (toName || "sur VAlex") + ",", "", heading, "",
+    ...paragraphs, "", ctaLabel + " : " + ctaUrl, "",
+    "Message de service VAlex. Ne partagez pas les liens de validation.",
+  ].join("\n");
+  const payload: Record<string, unknown> = {
+    sender: { name: "VAlex Boutique", email: sender },
+    to: [{ email: to, name: toName || "Utilisateur VAlex" }],
+    subject: safeSubject, htmlContent, textContent,
+    tags: ["valex-influencer", tag],
+  };
+  if (validEmail(replyTo)) payload.replyTo = { email: replyTo, name: "Assistance VAlex" };
+  const response = await fetch(BREVO_API, {
+    method: "POST",
+    headers: { "api-key": key, "accept": "application/json", "content-type": "application/json" },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(12000),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || typeof result?.messageId !== "string") {
+    throw new Error("Brevo a refuse l envoi (" + response.status + ").");
+  }
+  return result.messageId as string;
+}
+async function userClientFromRequest(req: Request) {
+  const authorization = req.headers.get("authorization") ?? "";
+  if (!/^Bearer\s+\S+/i.test(authorization)) return { error: "Session manquante." } as const;
+  const publishableKey = Deno.env.get("SUPABASE_ANON_KEY") ??
+    Deno.env.get("SUPABASE_PUBLISHABLE_KEY") ?? "";
+  if (!publishableKey) return { error: "Cle publique Supabase indisponible." } as const;
+  const client = createClient(SUPABASE_URL, publishableKey, {
+    global: { headers: { Authorization: authorization } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data, error } = await client.auth.getUser();
+  if (error || !data.user) return { error: "Session VAlex invalide." } as const;
+  return { client, user: data.user } as const;
+}
+async function cancelSellerInvitation(id: string) {
+  await admin.from("influencer_shop_invitations").update({
+    status: "cancelled", updated_at: new Date().toISOString(),
+  }).eq("id", id).eq("status", "pending");
+}
+async function cancelClientInvitation(id: string) {
+  await admin.from("influencer_client_invitations").update({
+    status: "cancelled", updated_at: new Date().toISOString(),
+  }).eq("id", id).eq("status", "pending");
+}
+async function handle(req: Request) {
+  const origin = req.headers.get("origin") ?? "";
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: makeHeaders(origin) });
+  if (req.method !== "POST") return json({ error: "Methode non autorisee." }, 405, origin);
+  if (origin && !ALLOWED_ORIGINS.has(origin)) return json({ error: "Origine non autorisee." }, 403, origin);
+
+  let body: any;
+  try {
+    const raw = await req.text();
+    if (raw.length > 12000) return json({ error: "Requete trop volumineuse." }, 413, origin);
+    body = JSON.parse(raw);
+  } catch {
+    return json({ error: "JSON invalide." }, 400, origin);
+  }
+  const auth = await userClientFromRequest(req);
+  if ("error" in auth) return json({ error: auth.error }, 401, origin);
+
+  let enabled = false;
+  try { enabled = await emailGate(); }
+  catch { return json({ error: "Service email temporairement indisponible." }, 503, origin); }
+  if (!enabled) {
+    return json({
+      error: "Les e-mails du programme influenceur ne sont pas encore ouverts. Aucun message n’a ete envoye.",
+      email_enabled: false,
+    }, 423, origin);
+  }
+
+  let secrets: Record<string, string>;
+  try {
+    secrets = await readSecrets();
+  } catch {
+    return json({
+      error: "Configuration email temporairement indisponible. Aucun message n’a ete envoye.",
+      email_enabled: true,
+    }, 503, origin);
+  }
+
+  const action = safeText(body?.action, 50);
+  try {
+    if (action === "invite_partner") {
+      const invitationId = safeText(body?.invitation_id, 60);
+      const token = typeof body?.token === "string" ? body.token : "";
+      if (!/^[0-9a-f-]{36}$/i.test(invitationId) || !/^[0-9a-f]{64}$/i.test(token)) return json({ error: "Invitation invalide." }, 400, origin);
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+      const hashHex = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
+      const { data: invitation, error: inviteError } = await admin.from("seller_partner_invitations")
+        .select("id,shop_id,seller_id,invited_email,status,token_hash,expires_at").eq("id", invitationId).maybeSingle();
+      if (inviteError || !invitation || invitation.seller_id !== auth.user.id || invitation.status !== "pending" ||
+          new Date(invitation.expires_at).getTime() <= Date.now() || invitation.token_hash !== hashHex)
+        return json({ error: "Invitation non valide, expirée ou non autorisée." }, 403, origin);
+      const [{ data: shop }, { data: seller }] = await Promise.all([
+        admin.from("shops").select("name").eq("id", invitation.shop_id).maybeSingle(),
+        admin.auth.admin.getUserById(invitation.seller_id),
+      ]);
+      const sellerName = safeText(seller?.user?.user_metadata?.full_name, 100) || safeText(seller?.user?.email, 100) || "Un vendeur VAlex";
+      const inviteUrl = SITE_URL + "/#/invitation-partenaire?token=" + encodeURIComponent(token);
+      try {
+        await sendEmail(secrets, invitation.invited_email, "Partenaire VAlex",
+          "Invitation à un partenariat VAlex Boutique", "Vous êtes invité à devenir partenaire",
+          [
+            sellerName + " vous invite à collaborer sur la boutique « " + safeText(shop?.name, 120) + " ».",
+            "Le contrat prévoit une commission obligatoire de 5 % et une durée initiale d’un an, renouvelable explicitement.",
+            "Connectez-vous avec cette adresse e-mail confirmée, examinez les conditions et choisissez les permissions que vous souhaitez accepter. Le vendeur garde le contrôle et peut réduire ou révoquer les accès.",
+            "Vos commissions VAlex seront consultables dans le portefeuille de votre compte. Aucun numéro de téléphone ni compte MonCash/NatCash n’est requis pour recevoir les commissions dans VAlex.",
+            "Ce lien est personnel, à usage unique et expire le " + new Date(invitation.expires_at).toLocaleDateString("fr-FR") + ".",
+          ], "Examiner et accepter", inviteUrl, "seller-partner-invitation");
+      } catch (e) {
+        await admin.from("seller_partner_invitations").update({ status: "cancelled", updated_at: new Date().toISOString() }).eq("id", invitation.id).eq("status", "pending");
+        throw e;
+      }
+      return json({ ok: true, invitation_id: invitation.id, expires_at: invitation.expires_at }, 200, origin);
+    }
+
+    if (action === "invite_client") {
+      if (!validEmail(body?.email)) return json({ error: "Adresse e-mail invalide." }, 400, origin);
+      const { data: invitation, error } = await auth.client.rpc("influencer_client_invite_create", {
+        p_email: body.email,
+      });
+      if (error || !invitation?.token || !invitation?.invitation_id) {
+        return json({ error: error?.message || "Invitation client impossible." }, 400, origin);
+      }
+      const { data: app } = await admin.from("influencer_applications")
+        .select("public_name").eq("user_id", auth.user.id).eq("status", "verified").maybeSingle();
+      try {
+        const link = SITE_URL + "/#/invitation-client?token=" + encodeURIComponent(invitation.token);
+        await sendEmail(
+          secrets, invitation.email, "Client VAlex",
+          "Vous êtes invité à découvrir VAlex Boutique",
+          "Une personne vous invite sur VAlex",
+          [
+            (safeText(app?.public_name, 100) || "Un influenceur vérifié") + " vous invite à découvrir VAlex Boutique.",
+            "Ouvrez le lien, créez votre compte ou connectez-vous avec cette adresse e-mail, puis confirmez-la pour accepter le parrainage.",
+            "Cette invitation est personnelle, expire dans 7 jours et ne peut être acceptée qu’une seule fois.",
+          ],
+          "Accepter l’invitation", link, "client-referral-invitation",
+        );
+      } catch (e) {
+        await cancelClientInvitation(invitation.invitation_id);
+        throw e;
+      }
+      return json({ ok: true, invitation_id: invitation.invitation_id, expires_at: invitation.expires_at }, 200, origin);
+    }
+
+    if (action === "invite_seller") {
+      if (!validEmail(body?.email)) return json({ error: "Adresse e-mail invalide." }, 400, origin);
+      const { data: invitation, error } = await auth.client.rpc("influencer_shop_invite_create", {
+        p_email: body.email,
+      });
+      if (error || !invitation?.token || !invitation?.invitation_id) {
+        return json({ error: error?.message || "Invitation vendeur impossible." }, 400, origin);
+      }
+      const { data: app } = await admin.from("influencer_applications")
+        .select("public_name").eq("user_id", auth.user.id).eq("status", "verified").maybeSingle();
+      try {
+        const link = SITE_URL + "/#/invitation-vendeur?token=" + encodeURIComponent(invitation.token);
+        await sendEmail(
+          secrets, invitation.email, "Vendeur",
+          "Vous êtes invité à rejoindre VAlex Boutique",
+          "Une personne souhaite vous accompagner sur VAlex",
+          [
+            (safeText(app?.public_name, 100) || "Un influenceur vérifié") + " vous a invité à créer votre boutique sur VAlex Boutique.",
+            "Vous gardez le contrôle de votre compte et déciderez séparément si vous autorisez ensuite cette personne à gérer certains éléments de votre boutique.",
+            "L’accès à votre boutique ne sera jamais ouvert sans votre accord.",
+          ],
+          "Consulter l’invitation", link, "seller-invitation",
+        );
+      } catch (e) {
+        await cancelSellerInvitation(invitation.invitation_id);
+        throw e;
+      }
+      return json({ ok: true, invitation_id: invitation.invitation_id, expires_at: invitation.expires_at }, 200, origin);
+    }
+
+    if (action === "request_access") {
+      const { data: requestId, error } = await auth.client.rpc("influencer_shop_request_access", {
+        p_invitation_id: body?.invitation_id,
+        p_shop_id: body?.shop_id,
+        p_requested_access_level: body?.access_level ?? "publisher",
+        p_requested_permissions: body?.permissions ?? [
+          "products.read", "products.create", "products.update", "media.manage", "metrics.views",
+        ],
+      });
+      if (error || !requestId) return json({ error: error?.message || "Demande d’accès impossible." }, 400, origin);
+
+      const { data: request } = await admin.from("influencer_shop_access_requests")
+        .select("id,seller_id,influencer_id,shop_id,requested_access_level,requested_permissions")
+        .eq("id", requestId).maybeSingle();
+      if (!request) return json({ error: "Demande créée, mais destinataire introuvable." }, 202, origin);
+
+      const [{ data: app }, { data: shop }, { data: seller }] = await Promise.all([
+        admin.from("influencer_applications").select("public_name").eq("user_id", request.influencer_id).maybeSingle(),
+        admin.from("shops").select("name").eq("id", request.shop_id).maybeSingle(),
+        admin.auth.admin.getUserById(request.seller_id),
+      ]);
+      const sellerEmail = seller?.user?.email ?? "";
+      if (!validEmail(sellerEmail) || !seller.user.email_confirmed_at) {
+        await admin.from("influencer_shop_access_requests").update({ status: "cancelled" }).eq("id", requestId);
+        return json({ error: "Le vendeur doit confirmer son adresse e-mail avant de recevoir la demande." }, 409, origin);
+      }
+      const permissions = (request.requested_permissions as string[])
+        .map((p) => PERMISSION_LABELS[p] || p).join(" • ");
+      const link = SITE_URL + "/#/consentement-influenceur?request=" + encodeURIComponent(requestId);
+      try {
+        await sendEmail(
+          secrets, sellerEmail, "Vendeur VAlex",
+          "Demande d’accès à votre boutique VAlex",
+          "Un influenceur demande votre autorisation",
+          [
+            (safeText(app?.public_name, 100) || "Un influenceur vérifié") + " souhaite travailler sur la boutique « " + safeText(shop?.name, 120) + " ».",
+            "Niveau demandé : " + request.requested_access_level + ".",
+            "Autorisations proposées : " + permissions + ".",
+            "Vous pouvez accepter, réduire les permissions ou refuser. Aucun accès ne sera accordé avant votre décision.",
+            "Les paiements, montants encaissés, soldes, retraits et informations bancaires restent hors de portée de l’influenceur.",
+          ],
+          "Examiner la demande", link, "seller-access-consent",
+        );
+      } catch (e) {
+        await admin.from("influencer_shop_access_requests").update({ status: "cancelled" }).eq("id", requestId);
+        throw e;
+      }
+      return json({ ok: true, request_id: requestId }, 200, origin);
+    }
+
+    if (action === "access_decision_notice") {
+      const requestId = safeText(body?.request_id, 60);
+      if (!/^[0-9a-f-]{36}$/i.test(requestId)) return json({ error: "Demande invalide." }, 400, origin);
+      const { data: request } = await admin.from("influencer_shop_access_requests")
+        .select("id,seller_id,influencer_id,shop_id,status")
+        .eq("id", requestId).maybeSingle();
+      if (!request || request.seller_id !== auth.user.id || !["approved", "rejected"].includes(request.status)) {
+        return json({ error: "Aucune décision vendeur valide trouvée." }, 403, origin);
+      }
+      const [{ data: app }, { data: shop }, { data: influencer }] = await Promise.all([
+        admin.from("influencer_applications").select("public_name").eq("user_id", request.influencer_id).maybeSingle(),
+        admin.from("shops").select("name").eq("id", request.shop_id).maybeSingle(),
+        admin.auth.admin.getUserById(request.influencer_id),
+      ]);
+      const target = influencer?.user?.email ?? "";
+      if (!validEmail(target)) return json({ error: "Adresse de l’influenceur indisponible." }, 409, origin);
+      await sendEmail(
+        secrets, target, safeText(app?.public_name, 100) || "Influenceur",
+        request.status === "approved" ? "Accès accordé à une boutique VAlex" : "Demande d’accès refusée",
+        request.status === "approved" ? "Le vendeur a accepté la collaboration" : "Le vendeur a refusé la demande",
+        [
+          "La décision concerne la boutique « " + safeText(shop?.name, 120) + " ».",
+          request.status === "approved"
+            ? "Les autorisations accordées sont maintenant visibles dans votre espace influenceur."
+            : "Aucun accès à cette boutique n’a été ouvert.",
+        ],
+        "Ouvrir mon espace influenceur", SITE_URL + "/#/espace-influenceur", "access-decision",
+      );
+      return json({ ok: true }, 200, origin);
+    }
+
+    return json({ error: "Action inconnue." }, 400, origin);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "Erreur d’envoi.";
+    return json({ error: msg.slice(0, 240) }, 502, origin);
+  }
+}
+Deno.serve(handle);
