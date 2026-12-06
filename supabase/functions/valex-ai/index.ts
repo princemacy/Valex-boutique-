@@ -47,9 +47,13 @@ let KEYS: Record<string, string> = {};
 let keysAt = 0;
 async function keys() {
   if (Date.now() - keysAt < 300000 && Object.keys(KEYS).length) return KEYS;
-  const { data, error } = await admin.rpc("vault_get", { p_names: ["gemini", "gemini_old", "google_2", "groq", "groq_2", "groq_3", "mistral", "mistral_2", "mistral_3", "openrouter", "nvidia", "sambanova", "cohere", "cloudflare_account", "cloudflare_token", "tavily", "serper", "exa", "firecrawl", "firecrawl_2", "jina", "selftest"] });
+  const { data, error } = await admin.rpc("vault_get", { p_names: ["gemini", "gemini_old", "google_2", "groq", "groq_2", "groq_3", "mistral", "mistral_2", "mistral_3", "openrouter", "nvidia", "sambanova", "cohere", "cloudflare_account", "cloudflare_token", "cloudflare_account_2", "cloudflare_token_2_id", "cloudflare_token_3", "cloudflare_token_3_id", "tavily", "serper", "exa", "firecrawl", "firecrawl_2", "jina", "selftest"] });
   if (error) throw new Error("Coffre des clés illisible : " + error.message);
-  KEYS = data || {}; keysAt = Date.now(); return KEYS;
+  KEYS = data || {};
+  // Newly added owner-managed secrets take precedence; legacy entries remain intact.
+  if (KEYS.cloudflare_token_3) KEYS.cloudflare_token = KEYS.cloudflare_token_3;
+  if (KEYS.cloudflare_token_3_id) KEYS.cloudflare_account = KEYS.cloudflare_token_3_id;
+  keysAt = Date.now(); return KEYS;
 }
 
 type Msg = { role: "system" | "user" | "assistant"; content: string };
