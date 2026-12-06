@@ -389,7 +389,7 @@ async function sellerFacts(shopId: string) {
 // ───────── Mise en page premium ─────────
 const ACCENTS = new Set(["orange", "noir", "vert", "bleu", "rose", "violet"]);
 const SECTION_TYPES = new Set(["hero", "bestsellers", "new", "category", "promo", "about"]);
-async function shopLayout(shop: any, responseLanguage = "français simple") {
+async function shopLayout(shop: any, responseLanguage = "français simple", signal?: AbortSignal) {
   const { data: prods } = await admin.from("catalog_products").select("id,title,category_slug,category_label,min_price_cents,sold_count").eq("shop_id", shop.id).order("sold_count", { ascending: false }).limit(60);
   const list: any[] = prods || [];
   if (list.length < 3) return { error: "Publiez au moins 3 produits avant de générer la mise en page premium." };
@@ -397,7 +397,7 @@ async function shopLayout(shop: any, responseLanguage = "français simple") {
   const r = await askCloudflare([
     { role: "system", content: "Tu es directeur artistique pour une boutique haïtienne sur VAlex Boutique (style blanc et noir avec un accent de couleur). À partir des produits RÉELS fournis, propose la mise en page d'une vitrine premium, chic et simple. Rédige les textes visibles en " + responseLanguage + ". N'invente aucun produit, aucune catégorie, aucune promesse. Réponds uniquement en JSON : {\"tagline\":\"max 60 caractères\",\"about\":\"2 à 3 phrases chaleureuses fondées sur la description donnée\",\"accent\":\"orange|noir|vert|bleu|rose|violet\",\"sections\":[{\"type\":\"hero|bestsellers|new|category|promo|about\",\"title\":\"titre court\",\"category_slug\":\"seulement si type=category\",\"product_ids\":[\"0 à 8 identifiants pris dans la liste\"]}]}. 3 à 6 sections, la première est un hero." },
     { role: "user", content: `Boutique : ${shop.name}\nActivité : ${shop.activity || ""}\nDescription : ${shop.description || ""}\nVille : ${shop.city || ""}\n\nProduits :\n${lines}` },
-  ], { json: true });
+  ], true, signal);
   const j = parseJson(r.text) || {};
   const okIds = new Set(list.map((x) => x.id)), okCats = new Set(list.map((x) => x.category_slug));
   const sections = (Array.isArray(j.sections) ? j.sections : []).filter((s: any) => s && SECTION_TYPES.has(s.type)).slice(0, 6).map((s: any) => ({
@@ -415,10 +415,10 @@ async function shopLayout(shop: any, responseLanguage = "français simple") {
 // ───────── Avis et traitement de la photo produit ─────────
 async function cleanPhoto(
   img: string,
-  options: { removeBackground?: boolean; userId?: string; shopId?: string; language?: string } = {},
+  options: { removeBackground?: boolean; userId?: string; shopId?: string; language?: string; signal?: AbortSignal } = {},
 ) {
   let advice: unknown = null;
-  const r = await cloudflareVision(img, "Assess product photo quality: visible focus, lighting, framing, background clutter, cropping and reflections. Return a 1–10 score and practical tips. Never invent product attributes. Respond in "+String(options.language||"français simple"));
+  const r = await cloudflareVision(img, "Assess product photo quality: visible focus, lighting, framing, background clutter, cropping and reflections. Return a 1–10 score and practical tips. Never invent product attributes. Respond in "+String(options.language||"français simple"), options.signal);
   advice = parseJson(r.text);
 
   if (!options.removeBackground) {
@@ -460,6 +460,7 @@ async function cleanPhoto(
           visual_output_content_moderation: true,
         },
       }),
+      signal: options.signal,
     });
     const payload = await response.json().catch(() => null);
     const outputUrl = payload?.result?.image;
@@ -467,7 +468,7 @@ async function cleanPhoto(
       throw new Error("Cloudflare n'a pas terminé le détourage.");
     }
 
-    const imageResponse = await fetch(outputUrl);
+    const imageResponse = await fetch(outputUrl, { signal: options.signal });
     if (!imageResponse.ok) throw new Error("Le résultat du détourage n'est pas disponible.");
     const bytes = new Uint8Array(await imageResponse.arrayBuffer());
     const contentType = imageResponse.headers.get("content-type") || "image/png";
@@ -505,7 +506,7 @@ async function cleanPhoto(
 async function sellerPhotoEdit(
   image: string,
   action: string,
-  options: { userId: string; shopId: string; prompt?: string },
+  options: { userId: string; shopId: string; prompt?: string; signal?: AbortSignal },
 ) {
   const K = await keys();
   if (!K.cloudflare_account || !K.cloudflare_token) {
@@ -543,13 +544,14 @@ async function sellerPhotoEdit(
           output_type: "png",
         },
       }),
+      signal: options.signal,
     });
     const payload = await response.json().catch(() => null);
     const url = payload?.result?.image;
     if (!response.ok || payload?.success === false || typeof url !== "string") {
       throw new AIUnavailableError("Cloudflare Bria edit: " + response.status + " " + JSON.stringify(payload?.errors || payload).slice(0, 220));
     }
-    const resultResponse = await fetch(url);
+    const resultResponse = await fetch(url, { signal: options.signal });
     if (!resultResponse.ok) throw new AIUnavailableError("Cloudflare image result could not be downloaded");
     const bytes = new Uint8Array(await resultResponse.arrayBuffer());
     if (!String(resultResponse.headers.get("content-type") || "").startsWith("image/") || bytes.byteLength > 5 * 1024 * 1024) {
