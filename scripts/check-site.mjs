@@ -112,6 +112,7 @@ if (cdn < 0 || startTag < 0 || endTag < 0) {
 
   // ---------- 3. Syntaxe ----------
 // Diagnostics complets conserves pour corriger les erreurs de publication.
+// La branche partenaire est contrôlée par le même pipeline que main.
   const tmp = mkdtempSync(join(tmpdir(), "valex-site-"));
   const jsFile = join(tmp, "inline.js");
   writeFileSync(jsFile, inline);
