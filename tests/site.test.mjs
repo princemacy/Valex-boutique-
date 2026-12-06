@@ -105,7 +105,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v8/);
+  assert.match(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
   assert.doesNotMatch(sw, /valex-static-v6/);
   assert.doesNotMatch(sw, /valex-static-v4/);
@@ -736,7 +736,7 @@ test("le nouvel espace partenaires est chargé, distinct du programme ambassadeu
 
   assert.ok(html.includes('src="/partner-dashboard.js"'));
   assert.ok(html.includes('href="/partner-dashboard.css"'));
-  assert.ok(programs.includes('href="#/espace-partenaires"'));
+  assert.ok(programs.includes('const partnerHref = "#/espace-partenaires"'));
   assert.ok(programs.includes('valex-partner-dashboard-link'));
   assert.ok(dashboard.includes('seller_partner_dashboard_summary'));
   assert.ok(dashboard.includes('seller_partner_commission_history'));
