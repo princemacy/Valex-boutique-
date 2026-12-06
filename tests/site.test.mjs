@@ -805,3 +805,11 @@ test("la clé OpenCode ne se configure que dans le QG MFA et reste dans le Vault
   assert.match(migration, /grant execute on function public\.admin_ai_provider_secret_set\(text, text\) to service_role/i);
   assert.doesNotMatch(qg, /localStorage.*va-opencode-key|console\.log.*apiKey/i);
 });
+
+
+test("l'ancien endpoint de paiement répond en 410 sans nommer le prestataire", () => {
+  const retired = repoFile("supabase/functions/valex-pay/index.ts");
+  assert.ok(retired.includes('error: "legacy_payment_disabled"'));
+  assert.ok(retired.includes("status: 410"));
+  assert.doesNotMatch(retired, /MonCashConnect|Kobara/i);
+});
