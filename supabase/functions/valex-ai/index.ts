@@ -211,6 +211,26 @@ async function askCloudflare(msgs: Msg[], json = false): Promise<Out> {
   return await oai(provider, msgs, json);
 }
 
+async function cloudflareVision(image: string, prompt: string): Promise<Out> {
+  const K = await keys();
+  if (!K.cloudflare_account || !K.cloudflare_token) {
+    throw new InputError("Cloudflare Workers AI n'est pas configuré pour l'analyse photo.", 503, "cloudflare_not_configured");
+  }
+  const endpoint = "https://api.cloudflare.com/client/v4/accounts/" + K.cloudflare_account + "/ai/run/@cf/moondream/moondream3.1-9B-A2B";
+  const response = await withTimeout(fetch(endpoint, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + K.cloudflare_token, "Content-Type": "application/json" },
+    body: JSON.stringify({ task: "query", image: "data:image/jpeg;base64," + image, question: prompt, reasoning: false, max_tokens: 1200 }),
+  }), 45000);
+  const payload = await response.json().catch(() => null);
+  const value = payload?.result;
+  const text = typeof value === "string" ? value : String(value?.answer || value?.response || value?.description || value?.text || "");
+  if (!response.ok || payload?.success === false || !text.trim()) {
+    throw new AIUnavailableError("Cloudflare Vision inference failed: " + response.status + " " + JSON.stringify(payload?.errors || payload).slice(0, 200));
+  }
+  return { text: text.trim(), provider: "cloudflare:moondream3.1-9B-A2B" };
+}
+
 function parseJson(t: string) {
   const m = t.match(/\{[\s\S]*\}/);
   try { return JSON.parse(m ? m[0] : t); } catch { return null; }
