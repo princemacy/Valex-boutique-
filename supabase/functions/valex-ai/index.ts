@@ -260,7 +260,7 @@ async function opencodeResponses(msgs: Msg[], persona: string, json = false, sig
         .filter((part: any) => part.type === "output_text" || part.type === "text")
         .map((part: any) => part.text || part.output_text || "").join("\n")).trim();
       if (!text) { last = "OpenCode réponse vide"; continue; }
-      return { text, model, provider: "opencode", usage: data.usage };
+      return { text, provider: "opencode" };
     } catch (e) { last = (e as Error).message; }
   }
   throw new AIUnavailableError(last || "OpenCode indisponible");
