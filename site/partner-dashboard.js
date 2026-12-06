@@ -81,7 +81,7 @@
     const list=add(b,el("div",null,"partner-commission-list"));
     rows.forEach(r=>{const item=add(list,el("article",null,"partner-commission"));const main=add(item,el("div",null));add(main,el("strong",r.shop_name||"Boutique"));add(main,el("small",date(r.created_at)+" · "+statusLabel(r.status)));const amount=add(item,el("div",null,"partner-commission-amount"));add(amount,el("b",money(r.net_cents)));add(amount,el("small",r.credited?"Créditée au portefeuille":r.status==="pending"?"En attente de libération":"État comptable"));if(Number(r.reversed_cents||0)>0)add(item,el("small","Correction remboursement : "+money(r.reversed_cents),"partner-warning"));});
   }
-  async function renderDashboard(){
+  async function renderDashboard(forcedMode){
     const client=DB(),host=ROOT();if(!host)return;
     const page=header("Espace partenaires","Un centre de pilotage réservé aux vendeurs qui collaborent et aux partenaires qui les accompagnent.");
     if(!client){status(page,"Connexion VAlex indisponible. Rechargez la page.","error");return;}
@@ -90,8 +90,8 @@
       const d=await getDashboardData(client,u.id),s=d.summary||{},a=s.agreements||{},inv=s.invitations||{},c=s.commissions||{};
       const sellerMode=Number(a.as_seller||0)>0||d.shops.length>0||Number(inv.sent||0)>0;
       const partnerMode=Number(a.as_partner||0)>0;
-      const mode=sellerMode&&partnerMode?"seller":sellerMode?"seller":"partner";
-      const intro=card(page,"Vue d’ensemble","Analyse actualisée à l’ouverture de cet espace.");
+      let mode=sellerMode&&partnerMode?(window.VAlexPartnerMode||"seller"):sellerMode?"seller":"partner";if(forcedMode&&((forcedMode==="seller"&&sellerMode)||(forcedMode==="partner"&&partnerMode)))mode=forcedMode;
+      if(sellerMode&&partnerMode){const roles=card(page,"Choisir votre espace","Vous pouvez piloter vos partenariats en tant que vendeur ou suivre vos commissions en tant que partenaire.");const choices=add(roles,el("div",null,"partner-actions"));[["seller","Espace vendeur"],["partner","Espace partenaire"]].forEach(([key,label])=>{const btn=add(choices,el("button",label+(mode===key?" · actif":""),mode===key?"btn btn--pri":"btn"));btn.type="button";btn.onclick=()=>{window.VAlexPartnerMode=key;renderDashboard(key);};});}\n      const intro=card(page,"Vue d’ensemble","Analyse actualisée à l’ouverture de cet espace.");
       statGrid(intro,mode==="seller"?[
         ["Partenariats actifs",Number(a.active_seller||0)],
         ["Invitations en attente",Number(inv.pending||0)],
@@ -103,7 +103,7 @@
         ["Commissions en attente",money(c.partner_pending_cents)],
         ["Commissions créditées",money(c.partner_credited_cents)]
       ]);
-      if(Number(a.expiring_30_days||0)>0)insightBox(page,"Échéances à surveiller",Number(a.expiring_30_days)+" partenariat(s) arrivent à échéance dans les 30 jours. Préparez un renouvellement explicite avant l’expiration.","warn");
+      if(Number(a.expiring_30_days||0)>0)insightBox(page,"Échéances à surveiller",Number(a.expiring_30_days)+" partenariat(s) arrivent à échéance dans les 30 jours. Préparez un renouvellement explicite avant l’expiration.","warn");\n      if(mode==="partner"&&Number(c.partner_refund_debt_cents||0)>0)insightBox(page,"Remboursement de commission à régulariser","Une dette de remboursement de "+money(c.partner_refund_debt_cents)+" est enregistrée. Elle sera compensée sur les commissions partenaires futures selon le registre VAlex.","warn");\n      if(mode==="seller"&&Number(inv.sent||0)>0){const ratio=Math.round(Number(inv.accepted||0)*100/Number(inv.sent||1));insightBox(page,"Lecture des invitations",ratio+" % des invitations émises ont été acceptées ("+Number(inv.accepted||0)+" sur "+Number(inv.sent||0)+"). Le taux est calculé à partir des invitations enregistrées, pas d’une estimation.");}
       if(mode==="seller"&&Number(inv.pending||0)>0)insightBox(page,"Action recommandée",Number(inv.pending)+" invitation(s) n’ont pas encore été acceptées. Vérifiez leur statut et relancez votre partenaire si nécessaire.");
       if(mode==="partner"&&Number(a.active_partner||0)===0)insightBox(page,"Démarrer une collaboration","Vous n’avez pas encore de partenariat actif. Une invitation doit être envoyée par le propriétaire d’une boutique VAlex.");
       if(mode==="seller"&&Number(a.active_seller||0)===0&&d.shops.length)insightBox(page,"Créer votre première collaboration","Sélectionnez une boutique et invitez un partenaire par e-mail. Aucun accès n’est ouvert avant votre attribution de permissions.");
@@ -117,8 +117,8 @@
         const pending=card(page,"Invitations","Statut et expiration des invitations émises par vos boutiques.");
         const invites=d.invites.filter(x=>x.status==="pending"||x.status==="accepted"||x.status==="declined"||x.status==="expired");
         if(!invites.length)add(pending,el("p","Aucune invitation enregistrée.","t-small"));
-        invites.slice(0,15).forEach(x=>{const row=add(pending,el("div",null,"partner-roster-row"));const txt=add(row,el("div",null));add(txt,el("strong",x.invited_email));add(txt,el("small",(shopMap[x.shop_id]||"Boutique")+" · "+statusLabel(x.status)+" · expire "+date(x.expires_at)));});
-        commissionsTable(page,await commissionRows(client,"seller"),"seller");
+        invites.slice(0,15).forEach(x=>{const row=add(pending,el("div",null,"partner-roster-row"));const txt=add(row,el("div",null));add(txt,el("strong",x.invited_email));add(txt,el("small",(shopMap[x.shop_id]||"Boutique")+" · "+statusLabel(x.status)+" · expire "+date(x.expires_at)));if(x.status==="pending"){const cancel=add(row,el("button","Annuler","btn btn--sm"));cancel.type="button";cancel.onclick=async()=>{if(!window.confirm("Annuler cette invitation en attente ?"))return;cancel.disabled=true;const result=await client.rpc("seller_partner_invitation_cancel",{p_invitation_id:x.id});if(result.error||result.data!==true){cancel.disabled=false;status(pending,"Annulation impossible : "+safeError(result.error||"invitation déjà traitée"),"error");return;}await renderDashboard();};}});
+        const sellerRows=await commissionRows(client,"seller");\n        const sellerTotals={};sellerRows.forEach(r=>{const k=r.shop_name||"Boutique";sellerTotals[k]=(sellerTotals[k]||0)+Number(r.net_cents||0);});const sellerTop=Object.entries(sellerTotals).sort((x,y)=>y[1]-x[1])[0];if(sellerTop)insightBox(page,"Boutique générant le plus de commissions partenaires",sellerTop[0]+" · "+money(sellerTop[1])+" dans l’historique visible. Il s’agit des commissions nettes enregistrées, pas du chiffre d’affaires total.");\n        commissionsTable(page,sellerRows,"seller");
       }else{
         const b=card(page,"Mes collaborations","Les permissions et dates du contrat sont propres à chaque boutique.");
         if(!ownAgreements.length)add(b,el("p","Aucun contrat partenaire actif ou passé n’est lié à ce compte.","t-small"));
@@ -128,7 +128,7 @@
         if(received.error)throw received.error;
         if(!(received.data||[]).length)add(b2,el("p","Aucune invitation partenaire acceptée n’est répertoriée ici.","t-small"));
         (received.data||[]).forEach(x=>{const row=add(b2,el("div",null,"partner-roster-row"));add(row,el("strong",shopMap[x.shop_id]||"Boutique VAlex"));add(row,el("small",statusLabel(x.status)+" · acceptée le "+date(x.accepted_at)));});
-        commissionsTable(page,await commissionRows(client,"partner"),"partner");
+        const partnerRows=await commissionRows(client,"partner");\n        const partnerTotals={};partnerRows.forEach(r=>{const k=r.shop_name||"Boutique";partnerTotals[k]=(partnerTotals[k]||0)+Number(r.net_cents||0);});const partnerTop=Object.entries(partnerTotals).sort((x,y)=>y[1]-x[1])[0];if(partnerTop)insightBox(page,"Collaboration la plus contributive",partnerTop[0]+" · "+money(partnerTop[1])+" de commissions nettes dans l’historique visible. Ce classement porte sur les commissions, pas sur les ventes brutes.");\n        commissionsTable(page,partnerRows,"partner");
         const wallet=add(page,el("a","Ouvrir mon portefeuille VAlex →","btn btn--pri"));wallet.href="#/portefeuille";
       }
       const foot=card(page,"Comment lire les chiffres","Les commissions « en attente » n’ont pas encore été libérées dans le portefeuille. « Créditées » signifie qu’une écriture VAlex existe; ce n’est pas une promesse de retrait externe. Les données affichées sont limitées au compte connecté.");
