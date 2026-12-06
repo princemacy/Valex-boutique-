@@ -9236,11 +9236,27 @@ const wiz={
           options:{emailRedirectTo:location.origin+location.pathname,data:{role:role,first_name:d.user.firstName,last_name:d.user.lastName,
             phone:d.user.phone,department:d.user.department,username:d.user.username||null}}});
         if(error)throw error;
+        if(!data||!data.user)throw new Error("Supabase n'a pas retourné les informations du compte.");
         if(!data.session){
           busy('#nx',false);
-          return ask({title:'Confirmation par email requise',
-            body:"<p>Votre compte est créé. Ouvrez l'email de confirmation envoyé à <b>"+esc(d.acc.email)+"</b>, touchez le lien, puis revenez vous connecter"+(role==='seller'?' pour ouvrir votre boutique':'')+".</p><p style=\"margin-top:9px\">Regardez aussi dans les spams.</p>",
-            ok:'Compris',cancel:false});
+          const resend=await ask({title:'Confirmation par email requise',
+            body:"<p>Le compte est enregistré, mais la connexion reste bloquée jusqu'à la confirmation de l'adresse <b>"+esc(d.acc.email)+"</b>.</p><p style=\"margin-top:9px\">Si aucun message n'arrive, vérifiez les spams puis demandez un nouvel envoi. L'envoi dépend aussi du service email configuré par VAlex.</p>",
+            ok:'Renvoyer la confirmation',cancel:'Pas maintenant'});
+          if(resend){
+            busy('#nx',true,'Renvoi…');
+            try{
+              const {error:resendError}=await sb.auth.resend({type:'signup',email:d.acc.email,options:{emailRedirectTo:location.origin+location.pathname}});
+              if(resendError)throw resendError;
+              busy('#nx',false);
+              await ask({title:'Demande de renvoi effectuée',
+                body:"<p>Supabase a accepté la demande de renvoi pour <b>"+esc(d.acc.email)+"</b>. Cela ne garantit pas la livraison : vérifiez la boîte de réception et les spams.</p>",
+                ok:'Compris',cancel:false});
+            }catch(resendErr){
+              busy('#nx',false);
+              fail(resendErr,'Renvoi de confirmation');
+            }
+          }
+          return;
         }
         await loadSession();
         /* Le déclencheur crée le profil ; on complète l'âge, qui
