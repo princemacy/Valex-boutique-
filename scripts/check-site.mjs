@@ -121,7 +121,7 @@ if (cdn < 0 || startTag < 0 || endTag < 0) {
 
 for (const file of files.filter((f) => /\.(m?js)$/.test(f))) {
   const check = spawnSync(process.execPath, ["--check", file], { encoding: "utf8" });
-  if (check.status !== 0) errors.push(`${relative(process.cwd(), file)} : ${(check.stderr || "").trim().split("\n")[0]}`);
+  if (check.status !== 0) errors.push(`${relative(process.cwd(), file)} : ${(check.stderr || "").trim().split("\n").slice(0, 8).join(" | ")}`);
 }
 
 // ---------- 4. Tous les scripts inline ----------
