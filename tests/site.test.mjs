@@ -792,6 +792,10 @@ test("la clé OpenCode ne se configure que dans le QG MFA et reste dans le Vault
   assert.ok(qg.includes('type="password"'));
   assert.ok(qg.includes('task:"opencode_config"'));
   assert.ok(qg.includes('task:"opencode_status"'));
+  assert.ok(qg.includes("va-ai-provider-test"));
+  assert.ok(qg.includes('task:"ai_provider_health"'));
+  assert.ok(ai.includes("aiProviderHealthForQG"));
+  assert.ok(ai.includes("response.status === 401 || response.status === 403"));
   assert.ok(qg.includes('$("#va-opencode-key").value=""'));
   assert.ok(ai.includes("configureOpenCodeForQG"));
   assert.ok(ai.includes('adminResult.data !== true || aalResult.data !== "aal2"'));
