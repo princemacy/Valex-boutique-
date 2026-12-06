@@ -235,6 +235,24 @@ $$;
 
 -- Label the partner's 5% correctly in the wallet ledger; preserve the existing
 -- lock, debt-offset, idempotency, and refund/dispute protections.
+
+-- Refunds after a partner payout can create a debt owed directly to the seller.
+-- Future partner commissions repay this balance before becoming withdrawable.
+create table if not exists public.seller_partner_commission_debts (
+  id uuid primary key default gen_random_uuid(),
+  partner_id uuid not null references auth.users(id) on delete restrict,
+  seller_id uuid not null references auth.users(id) on delete restrict,
+  commission_id uuid not null references public.influencer_commissions(id) on delete restrict,
+  amount_cents bigint not null check (amount_cents>0),
+  outstanding_cents bigint not null check (outstanding_cents>=0 and outstanding_cents<=amount_cents),
+  reason text not null default 'refund_reversal',
+  created_at timestamptz not null default now(),
+  settled_at timestamptz
+);
+create index if not exists seller_partner_debts_partner_due
+  on public.seller_partner_commission_debts(partner_id,created_at) where outstanding_cents>0;
+alter table public.seller_partner_commission_debts enable row level security;
+revoke all on public.seller_partner_commission_debts from anon,authenticated;
 create or replace function private.influencer_commission_release_due(p_limit integer default 200)
 returns jsonb language plpgsql security definer
 set search_path = public, private, pg_temp
@@ -242,7 +260,9 @@ as $$
 declare
   v_c public.influencer_commissions%rowtype;
   v_debt public.influencer_commission_debts%rowtype;
+  v_seller_debt public.seller_partner_commission_debts%rowtype;
   v_debt_total bigint; v_offset bigint; v_take bigint; v_remaining bigint;
+  v_seller_debt_total bigint; v_seller_offset bigint; v_seller_take bigint;
   v_net bigint; v_tx uuid; v_released integer:=0; v_skipped integer:=0;
   v_limited integer:=least(greatest(coalesce(p_limit,200),1),500);
   v_memo text;
@@ -262,35 +282,33 @@ begin
       v_remaining:=greatest(v_c.amount_cents-v_c.reversed_cents-v_c.offset_cents,0);
       select coalesce(sum(outstanding_cents),0) into v_debt_total from public.influencer_commission_debts where user_id=v_c.influencer_id and outstanding_cents>0;
       v_offset:=least(v_remaining,v_debt_total); v_net:=v_remaining-v_offset; v_tx:=null;
+      v_seller_offset:=0;
+      if v_c.seller_partner_agreement_id is not null then
+        select coalesce(sum(outstanding_cents),0) into v_seller_debt_total
+        from public.seller_partner_commission_debts where partner_id=v_c.influencer_id and outstanding_cents>0;
+        v_seller_offset:=least(greatest(v_remaining-v_offset,0),v_seller_debt_total);
+        v_net:=v_remaining-v_offset-v_seller_offset;
+      end if;
       v_memo:=case when v_c.seller_partner_agreement_id is not null then 'Commission partenaire VAlex 5 %' else 'Commission influenceur historique' end;
-      if v_net>0 then
-        if v_c.seller_partner_agreement_id is not null then
-          -- Seller-funded 5%: never charge VAlex's referral expense account.
-          -- An insufficient seller balance aborts this ledger transaction;
-          -- the surrounding handler leaves the commission pending for retry.
-          v_tx:=public.ledger_post(
-            'seller-partner-commission:'||v_c.id::text,'reward',v_remaining,
-            jsonb_build_array(
-              jsonb_build_object('account_id',public.wallet_account_for(v_c.seller_id),'bucket','available','amount_cents',-v_remaining),
-              jsonb_build_object('account_id',public.wallet_account_for(v_c.influencer_id),'bucket','available','amount_cents',v_net),
-              jsonb_build_object('account_id',public.platform_account('valex_referral_expense'),'bucket','available','amount_cents',v_offset)
-            ),v_c.order_id,null,v_memo,null
-          );
-        else
-          v_tx:=public.ledger_post(
-            'influencer-commission:'||v_c.id::text,'reward',v_net,
-            jsonb_build_array(
-              jsonb_build_object('account_id',public.platform_account('valex_referral_expense'),'bucket','available','amount_cents',-v_net),
-              jsonb_build_object('account_id',public.wallet_account_for(v_c.influencer_id),'bucket','available','amount_cents',v_net)
-            ),v_c.order_id,null,v_memo,null
-          );
-        end if;
-      elsif v_c.seller_partner_agreement_id is not null and v_remaining>0 then
+      if v_c.seller_partner_agreement_id is not null and v_remaining>0 then
+        -- Contractual commission is borne by the seller. Split its debit
+        -- between the partner payout, partner-debt recovery, and seller
+        -- reimbursement of any previously recorded partner refund debt.
         v_tx:=public.ledger_post(
-          'seller-partner-offset:'||v_c.id::text,'reward',v_remaining,
+          'seller-partner-commission:'||v_c.id::text,'reward',v_remaining,
           jsonb_build_array(
             jsonb_build_object('account_id',public.wallet_account_for(v_c.seller_id),'bucket','available','amount_cents',-v_remaining),
-            jsonb_build_object('account_id',public.platform_account('valex_referral_expense'),'bucket','available','amount_cents',v_remaining)
+            jsonb_build_object('account_id',public.wallet_account_for(v_c.influencer_id),'bucket','available','amount_cents',v_net),
+            jsonb_build_object('account_id',public.platform_account('valex_referral_expense'),'bucket','available','amount_cents',v_offset),
+            jsonb_build_object('account_id',public.wallet_account_for(v_c.seller_id),'bucket','available','amount_cents',v_seller_offset)
+          ),v_c.order_id,null,v_memo,null
+        );
+      elsif v_net>0 then
+        v_tx:=public.ledger_post(
+          'influencer-commission:'||v_c.id::text,'reward',v_net,
+          jsonb_build_array(
+            jsonb_build_object('account_id',public.platform_account('valex_referral_expense'),'bucket','available','amount_cents',-v_net),
+            jsonb_build_object('account_id',public.wallet_account_for(v_c.influencer_id),'bucket','available','amount_cents',v_net)
           ),v_c.order_id,null,v_memo,null
         );
       end if;
@@ -302,6 +320,17 @@ begin
           settled_at=case when outstanding_cents-v_take=0 then now() else settled_at end where id=v_debt.id;
         v_offset:=v_offset-v_take;
       end loop;
+      for v_seller_debt in select * from public.seller_partner_commission_debts
+        where partner_id=v_c.influencer_id and outstanding_cents>0 order by created_at for update
+      loop
+        exit when v_seller_offset<=0;
+        v_seller_take:=least(v_seller_debt.outstanding_cents,v_seller_offset);
+        update public.seller_partner_commission_debts
+        set outstanding_cents=outstanding_cents-v_seller_take,
+            settled_at=case when outstanding_cents-v_seller_take=0 then now() else settled_at end
+        where id=v_seller_debt.id;
+        v_seller_offset:=v_seller_offset-v_seller_take;
+      end loop;
       update public.influencer_commissions set status='available',ledger_tx_id=v_tx,
         offset_cents=(v_remaining-v_net),updated_at=now() where id=v_c.id;
       v_released:=v_released+1;
@@ -309,5 +338,61 @@ begin
     end;
   end loop;
   return jsonb_build_object('released',v_released,'skipped',v_skipped);
+end;
+$$;
+
+create or replace function private.influencer_commission_refund_reversal()
+returns trigger language plpgsql security definer
+set search_path = public, private, pg_temp
+as $$
+declare
+  v_c public.influencer_commissions%rowtype;
+  v_total bigint;
+  v_rev bigint;
+  v_tx uuid;
+begin
+  if new.status<>'completed' then return new; end if;
+  if tg_op='UPDATE' and old.status='completed' then return new; end if;
+  select * into v_c from public.influencer_commissions where order_id=new.order_id for update;
+  if v_c.id is null or v_c.status in ('cancelled','reversed') then return new; end if;
+  select total_cents into v_total from public.orders where id=new.order_id;
+  v_rev:=least(v_c.amount_cents-v_c.reversed_cents-v_c.offset_cents,
+    ceil(v_c.amount_cents::numeric*new.amount_cents::numeric/greatest(v_total,1))::bigint);
+  if v_rev<=0 then return new; end if;
+  if v_c.status='pending' then
+    update public.influencer_commissions set reversed_cents=reversed_cents+v_rev,
+      status=case when reversed_cents+v_rev+offset_cents>=amount_cents then 'cancelled' else status end,
+      updated_at=now() where id=v_c.id;
+    return new;
+  end if;
+  begin
+    v_tx:=public.ledger_post(
+      'influencer-refund-reversal:'||v_c.id::text||':'||new.id::text,'refund',v_rev,
+      jsonb_build_array(
+        jsonb_build_object('account_id',public.wallet_account_for(v_c.influencer_id),'bucket','available','amount_cents',-v_rev),
+        jsonb_build_object('account_id',case when v_c.seller_partner_agreement_id is not null
+          then public.wallet_account_for(v_c.seller_id) else public.platform_account('valex_referral_expense') end,
+          'bucket','available','amount_cents',v_rev)
+      ),new.order_id,null,
+      case when v_c.seller_partner_agreement_id is not null
+        then 'Remboursement commission partenaire au vendeur'
+        else 'Correction commission influenceur apres remboursement' end,null
+    );
+    update public.influencer_commissions set reversed_cents=reversed_cents+v_rev,reversal_tx_id=v_tx,
+      status=case when reversed_cents+v_rev+offset_cents>=amount_cents then 'reversed' else status end,
+      updated_at=now() where id=v_c.id;
+  exception when others then
+    if v_c.seller_partner_agreement_id is not null then
+      insert into public.seller_partner_commission_debts(partner_id,seller_id,commission_id,amount_cents,outstanding_cents,reason)
+      values(v_c.influencer_id,v_c.seller_id,v_c.id,v_rev,v_rev,'refund_reversal');
+    else
+      insert into public.influencer_commission_debts(user_id,commission_id,amount_cents,outstanding_cents,reason)
+      values(v_c.influencer_id,v_c.id,v_rev,v_rev,'refund_reversal');
+    end if;
+    update public.influencer_commissions set reversed_cents=reversed_cents+v_rev,
+      status=case when reversed_cents+v_rev+offset_cents>=amount_cents then 'reversed' else status end,
+      updated_at=now() where id=v_c.id;
+  end;
+  return new;
 end;
 $$;
