@@ -40,6 +40,7 @@ begin
     'partner_credited_cents',coalesce(sum(greatest(amount_cents-reversed_cents-offset_cents,0)) filter(where status='available' and ledger_tx_id is not null),0),
     'seller_partner_cost_cents',coalesce(sum(greatest(amount_cents-reversed_cents-offset_cents,0)) filter(where seller_id=v_user),0),
     'seller_partner_pending_cents',coalesce(sum(greatest(amount_cents-reversed_cents-offset_cents,0)) filter(where seller_id=v_user and status='pending'),0),
+    'partner_refund_debt_cents',(select coalesce(sum(outstanding_cents),0) from public.seller_partner_commission_debts where partner_id=v_user),
     'partner_orders',count(distinct order_id) filter(where influencer_id=v_user),
     'seller_orders',count(distinct order_id) filter(where seller_id=v_user)
   ) into v_commissions
@@ -99,3 +100,24 @@ comment on function public.seller_partner_dashboard_summary() is
 'Scoped summary for authenticated seller-partner dashboard; returns only counts and commission totals for the caller.';
 comment on function public.seller_partner_commission_history(text,integer) is
 'Scoped seller-partner commission history; excludes customer details and order identifiers.';
+
+create or replace function public.seller_partner_invitation_cancel(p_invitation_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = pg_catalog, public, private, pg_temp
+as $$
+declare v_user uuid:=auth.uid();
+begin
+  if v_user is null then raise exception 'Connectez-vous à VAlex.'; end if;
+  update public.seller_partner_invitations i
+  set status='cancelled',updated_at=now()
+  where i.id=p_invitation_id and i.seller_id=v_user and i.status='pending'
+    and exists(select 1 from public.shops s where s.id=i.shop_id and s.owner_id=v_user);
+  return found;
+end;
+$$;
+revoke all on function public.seller_partner_invitation_cancel(uuid) from public,anon;
+grant execute on function public.seller_partner_invitation_cancel(uuid) to authenticated;
+comment on function public.seller_partner_invitation_cancel(uuid) is
+'Allows only the owning seller to cancel their own pending invitation.';
