@@ -941,6 +941,7 @@ Deno.serve(async (req) => {
 
   // Validation avant toute reservation : une requete invalide ne doit jamais
   // immobiliser des credits.
+  const photoAction = String(body.photo_action || "light_enhance");
   const img900 = cleanB64(body.image, 900000);
   const cleanImg = task === "clean_photo" ? cleanB64(body.image, 1500000) : img900;
   if ((task === "clean_photo" || task === "seller_photo") && !cleanImg) return J({ error: "Envoyez une photo (JPEG ou PNG)." }, 400);
@@ -957,7 +958,6 @@ Deno.serve(async (req) => {
   const today = new Date().toISOString().slice(0, 10);
   const language = body.language === "ht" ? "ht" : "fr";
   const responseLanguage = language === "ht" ? "kreyòl ayisyen" : "français simple";
-  const photoAction = String(body.photo_action || "light_enhance");
   const billing = billingFor(task, {
     hasImage: Boolean(img900),
     wantsWeb: Boolean(body.web),
@@ -987,7 +987,7 @@ Deno.serve(async (req) => {
     } else if (isFreeTask(task)) {
       const limitSide = task === "moderate" || task === "shop_layout" ? "seller" : "buyer";
       const proForLimit = limitSide === "seller" ? isProSeller : isProBuyer;
-      const caps = FREE_TASK_LIMITS[task] || [0, 0];
+      const caps = FREE_TASK_LIMITS[task as keyof typeof FREE_TASK_LIMITS] || [0, 0];
       const cap = proForLimit ? caps[1] : caps[0];
       if (cap <= 0) return J({ error: "Cette fonction est réservée aux boutiques VAlex Pro.", limit: true }, 403);
       freeQuota = await takeFreeQuota(admin, { userId: user.id, task, limit: cap, today });
@@ -1127,7 +1127,7 @@ Deno.serve(async (req) => {
     let out: any;
     let meta: Record<string, any> = {};
     if (billing) {
-      const result = await runBilledCall({
+      const result: any = await runBilledCall({
         admin,
         userId: user.id,
         billing,
