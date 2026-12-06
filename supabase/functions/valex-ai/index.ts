@@ -718,7 +718,7 @@ async function configureOpenCodeForQG(bearer: string, apiKey: string) {
   const [adminResult, aalResult] = await Promise.all([userClient.rpc("is_admin"), userClient.rpc("current_aal")]);
   if (adminResult.data !== true || aalResult.data !== "aal2") return J({ error: "Configuration réservée au QG admin avec MFA." }, 403);
   const key = String(apiKey || "").trim();
-  if (key.length < 24 || key.length > 512 || /\\s/.test(key)) return J({ error: "Format de clé invalide." }, 400);
+  if (key.length < 24 || key.length > 512 || key.split("").some((ch) => ch.charCodeAt(0) <= 32)) return J({ error: "Format de clé invalide." }, 400);
 
   // Test léger et non facturable : lecture de la liste des modèles, sans génération.
   let valid = false;
