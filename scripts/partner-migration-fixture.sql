@@ -62,6 +62,7 @@ create table public.influencer_commissions (
   seller_id uuid not null,
   influencer_id uuid not null,
   attribution_id uuid not null,
+  seller_partner_agreement_id uuid,
   base_cents bigint not null,
   rate_bps integer not null,
   amount_cents bigint not null,
