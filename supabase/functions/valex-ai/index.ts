@@ -769,6 +769,36 @@ async function opencodeStatusForQG(userId: string, bearer: string) {
   return J({ configured: Boolean(K.opencode), provider: "OpenCode" });
 }
 
+async function aiProviderHealthForQG(userId: string, bearer: string) {
+  const userClient = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+    auth: { persistSession: false }, global: { headers: { Authorization: "Bearer " + bearer } },
+  });
+  const [adminResult, aalResult] = await Promise.all([userClient.rpc("is_admin"), userClient.rpc("current_aal")]);
+  if (adminResult.data !== true || aalResult.data !== "aal2") return J({ error: "QG admin + MFA requis." }, 403);
+  const { data: profile } = await admin.from("profiles").select("is_blocked").eq("id", userId).maybeSingle();
+  if (profile?.is_blocked) return J({ error: "Compte bloqué." }, 403);
+  const K = await keys();
+  const checks = [
+    { provider: "SiliconFlow", key: K.siliconflow, url: "https://api.siliconflow.cn/v1/models" },
+    { provider: "Z.ai", key: K.zai, url: "https://api.z.ai/api/paas/v4/models" },
+    { provider: "OpenRouter", key: K.openrouter, url: "https://openrouter.ai/api/v1/models" },
+    { provider: "OpenCode", key: K.opencode, url: "https://opencode.ai/console/api/v1/models" },
+  ];
+  const results = await Promise.all(checks.map(async (item) => {
+    if (!item.key) return { provider: item.provider, status: "missing" };
+    try {
+      const response = await withTimeout(fetch(item.url, {
+        headers: { Authorization: "Bearer " + item.key, "Accept": "application/json" },
+      }), 9000);
+      if (response.ok) return { provider: item.provider, status: "connected" };
+      if (response.status === 401 || response.status === 403) return { provider: item.provider, status: "invalid_key" };
+      if (response.status === 429) return { provider: item.provider, status: "rate_limited" };
+      return { provider: item.provider, status: "unavailable" };
+    } catch (_) { return { provider: item.provider, status: "timeout_or_unavailable" }; }
+  }));
+  return J({ checked: true, providers: results });
+}
+
 async function configureOpenCodeForQG(userId: string, bearer: string, apiKey: string) {
   const userClient = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
     auth: { persistSession: false }, global: { headers: { Authorization: "Bearer " + bearer } },
@@ -881,6 +911,7 @@ Deno.serve(async (req) => {
   if (task === "cloudflare_config") return await configureCloudflareForQG(user.id, tok, body.account_id, body.api_token);
   if (task === "cloudflare_status") return await cloudflareStatusForQG(tok);
   if (task === "opencode_status") return await opencodeStatusForQG(user.id, tok);
+  if (task === "ai_provider_health") return await aiProviderHealthForQG(user.id, tok);
   if (task === "opencode_config") return await configureOpenCodeForQG(user.id, tok, body.api_key);
   if (task === "auto") {
     const question = String(body.question || "").slice(0, 1200);
