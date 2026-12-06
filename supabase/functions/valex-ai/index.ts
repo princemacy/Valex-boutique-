@@ -701,6 +701,46 @@ async function cloudflareStatusForQG(bearer: string) {
   return J({ configured: Boolean(K.cloudflare_account && K.cloudflare_token), provider: "Cloudflare Workers AI" });
 }
 
+async function opencodeStatusForQG(bearer: string) {
+  const userClient = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+    auth: { persistSession: false }, global: { headers: { Authorization: "Bearer " + bearer } },
+  });
+  const [adminResult, aalResult] = await Promise.all([userClient.rpc("is_admin"), userClient.rpc("current_aal")]);
+  if (adminResult.data !== true || aalResult.data !== "aal2") return J({ error: "QG admin + MFA requis." }, 403);
+  const K = await keys();
+  return J({ configured: Boolean(K.opencode), provider: "OpenCode" });
+}
+
+async function configureOpenCodeForQG(bearer: string, apiKey: string) {
+  const userClient = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+    auth: { persistSession: false }, global: { headers: { Authorization: "Bearer " + bearer } },
+  });
+  const [adminResult, aalResult] = await Promise.all([userClient.rpc("is_admin"), userClient.rpc("current_aal")]);
+  if (adminResult.data !== true || aalResult.data !== "aal2") return J({ error: "Configuration réservée au QG admin avec MFA." }, 403);
+  const key = String(apiKey || "").trim();
+  if (key.length < 24 || key.length > 512 || /\\s/.test(key)) return J({ error: "Format de clé invalide." }, 400);
+
+  // Test léger et non facturable : lecture de la liste des modèles, sans génération.
+  let valid = false;
+  try {
+    const response = await withTimeout(fetch("https://opencode.ai/zen/v1/models", {
+      headers: { Authorization: "Bearer " + key, "Accept": "application/json" },
+    }), 12000);
+    if (response.ok) {
+      const data = await response.json().catch(() => ({}));
+      valid = Array.isArray(data.data) || Array.isArray(data.models);
+      valid = valid && (data.data?.length > 0 || data.models?.length > 0);
+    }
+  } catch (_) { valid = false; }
+  if (!valid) return J({ error: "La clé OpenCode n’a pas été validée. Vérifiez-la et l’accès API dans votre compte." }, 401);
+
+  const { data, error } = await admin.rpc("admin_ai_provider_secret_set", { p_provider: "opencode", p_secret: key });
+  if (error || data?.ok !== true) return J({ error: "Le coffre sécurisé n’a pas pu enregistrer cette clé." }, 503);
+  KEYS.opencode = key;
+  keysAt = Date.now();
+  return J({ configured: true, provider: "OpenCode", saved: true });
+}
+
 async function configureCloudflareForQG(userId: string, bearer: string, accountId: string, apiToken: string) {
   const userClient = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
     auth: { persistSession: false },
@@ -776,6 +816,8 @@ Deno.serve(async (req) => {
   if (!user) return J({ error: "Connectez-vous pour utiliser l'assistant VAlex." }, 401);
   if (task === "cloudflare_config") return await configureCloudflareForQG(user.id, tok, body.account_id, body.api_token);
   if (task === "cloudflare_status") return await cloudflareStatusForQG(tok);
+  if (task === "opencode_status") return await opencodeStatusForQG(tok);
+  if (task === "opencode_config") return await configureOpenCodeForQG(tok, body.api_key);
   if (task === "auto") {
     const question = String(body.question || "").slice(0, 1200);
     const ruleRoute = (q: string) => /\b(ma boutique|mon magasin|mes ventes|mes commandes vendeur|publier|modifier (un|le|mon) produit|fiche produit|stock de ma|inventaire de ma|chiffre d'affaires|retoucher|retouche|fond (premium|professionnel)|nouveau décor|variantes? photo|filigrane|studio photo|seller|my shop|my sales|inventory|product listing)\b/i.test(q) ? "seller" : "buyer";
