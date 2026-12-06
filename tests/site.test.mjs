@@ -301,7 +301,7 @@ test("le kreyòl est la langue initiale et le bouton permet de basculer", () => 
 test("le compte affiche une seule ligne Ambassadeur dans le menu normal", () => {
   const html = site("index.html");
   const programs = site("account-programs.js");
-  assert.ok(html.includes('src="/account-programs.js"'));
+  assert.match(html, /src="\/account-programs\.js(?:\?[^"]*)?"/);
   assert.ok(programs.includes('const menu = host.querySelector(".lcard")'));
   assert.ok(programs.includes('const link = routeLink(href, "Ambassadeur / partenaire"'));
   assert.ok(programs.includes('link.id = "valex-ambassador-link"'));
@@ -734,7 +734,7 @@ test("le nouvel espace partenaires est chargé, distinct du programme ambassadeu
   const migration = repoFile("supabase/migrations/20261206103940_partner_dashboard_rpc.sql");
   const sw = site("sw.js");
 
-  assert.ok(html.includes('src="/partner-dashboard.js"'));
+  assert.match(html, /src="\/partner-dashboard\.js(?:\?[^"]*)?"/);
   assert.ok(html.includes('href="/partner-dashboard.css"'));
   assert.ok(programs.includes('const partnerHref = "#/espace-partenaires"'));
   assert.ok(programs.includes('valex-partner-dashboard-link'));
