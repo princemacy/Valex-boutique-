@@ -130,11 +130,16 @@ security definer
 set search_path = public, private, pg_temp
 as $cf_config$
 begin
-  if coalesce(public.current_staff_role(),'') <> 'admin' or coalesce(public.current_aal(),'aal1') <> 'aal2' then
+  if coalesce(public.current_staff_role(),'') <> 'admin'
+     or coalesce(public.current_aal(),'aal1') <> 'aal2' then
     raise exception 'QG administrator with MFA required' using errcode = '42501';
   end if;
-  if p_account_id is null or p_api_token is null
-     or p_account_id !~ '^[a-fA-F0-9]{32} or length(p_api_token) > 300
+  if p_account_id is null
+     or length(p_account_id) <> 32
+     or p_account_id ~ '[^a-fA-F0-9]'
+     or p_api_token is null
+     or length(p_api_token) < 30
+     or length(p_api_token) > 300
      or p_api_token ~ '[[:space:]]' then
     raise exception 'Invalid Cloudflare credential format' using errcode = '22023';
   end if;
@@ -150,22 +155,3 @@ revoke all on function public.admin_cloudflare_config_set(text,text) from public
 grant execute on function public.admin_cloudflare_config_set(text,text) to authenticated;
 comment on function public.admin_cloudflare_config_set(text,text) is
   'Stores a verified Cloudflare Workers AI token in private.secrets. QG admin + AAL2 only.';
-
-
-     or length(p_api_token) < 30 or length(p_api_token) > 300
-     or p_api_token ~ '[[:space:]]' then
-    raise exception 'Invalid Cloudflare credential format' using errcode = '22023';
-  end if;
-  insert into private.secrets(name,value,updated_at)
-    values ('cloudflare_account',p_account_id,now()),
-           ('cloudflare_token',p_api_token,now())
-  on conflict (name) do update set value=excluded.value, updated_at=now();
-  return true;
-end;
-$cf_config$;
-
-revoke all on function public.admin_cloudflare_config_set(text,text) from public, anon;
-grant execute on function public.admin_cloudflare_config_set(text,text) to authenticated;
-comment on function public.admin_cloudflare_config_set(text,text) is
-  'Stores a verified Cloudflare Workers AI token in private.secrets. QG admin + AAL2 only.';
-
