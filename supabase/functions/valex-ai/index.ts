@@ -385,10 +385,7 @@ async function cleanPhoto(
   options: { removeBackground?: boolean; userId?: string; shopId?: string; language?: string } = {},
 ) {
   let advice: unknown = null;
-  const r = await gemini([
-    { role: "system", content: "Tu juges la photo d'un produit à vendre sur une boutique en ligne haïtienne. Rédige les conseils en " + (options.language || "français simple") + ". Réponds uniquement en JSON : {\"usable\":true|false,\"score\":1 à 10,\"issues\":[\"problèmes visibles : flou, trop sombre, fond encombré, produit coupé, reflets…\"],\"tips\":[\"2 à 3 conseils concrets dans la langue demandée pour la refaire\"]}. N'invente rien." },
-    { role: "user", content: "Voici la photo." },
-  ], img, true);
+  const r = await cloudflareVision(img, "Assess product photo quality: visible focus, lighting, framing, background clutter, cropping and reflections. Return a 1–10 score and practical tips. Never invent product attributes. Respond in "+String(options.language||"français simple"));
   advice = parseJson(r.text);
 
   if (!options.removeBackground) {
@@ -889,14 +886,16 @@ Deno.serve(async (req) => {
     let out: any;
     if (task === "describe") {
       const img = img900;
+      let photoFacts = "";
+      if (img) photoFacts = (await cloudflareVision(img, "Describe only visible product details for a VAlex listing: item type, count, color, shape and visible features. Do not guess brand, size or composition. French.")).text.slice(0, 1200);
       const kw = String(body.title || "").toLowerCase().split(/[^a-zà-ÿ0-9]+/).filter((w: string) => w.length > 3).slice(0, 3);
       let near = "";
       if (kw.length) { const { data: sim } = await admin.from("catalog_products").select("title,description,category_label,min_price_cents").or(kw.map((w: string) => `title.ilike.%${w.replace(/[%,()]/g, "")}%`).join(",")).limit(5);
         near = (sim || []).map((x: any) => `- ${x.title} (${x.category_label}, ${Math.round((x.min_price_cents || 0) / 100)} GDS) : ${(x.description || "").slice(0, 160)}`).join("\n"); }
       const r = await askCloudflare([
         { role: "system", content: "Tu aides un vendeur haïtien à publier sur VAlex Boutique. Réponds en " + responseLanguage + ", avec chaleur et en mots simples. N'invente AUCUNE caractéristique que tu ne vois pas ou que le vendeur n'a pas donnée (pas de marque, matière, garantie ou taille inventées). La photo peut montrer PLUSIEURS produits différents : repère chacun (ignore le décor et les objets qui ne sont pas à vendre). Pour chaque produit, pose UNE SEULE question groupée qui réunit tout ce qui manque (3 à 5 points dans la même phrase, par exemple : « Pour le sac marron : combien en avez-vous, en quelles couleurs, combien par couleur, et à quel prix ? »). Ne demande pas ce qui se voit sur la photo ou ce qui est déjà connu grâce aux produits proches fournis. Réponds uniquement en JSON : {\"products\":[{\"name\":\"nom court\",\"title\":\"max 70 caractères\",\"description\":\"3 à 5 phrases courtes\",\"highlights\":[\"3 points forts\"],\"category_guess\":\"catégorie\",\"seen\":\"couleurs ou détails visibles\",\"ask\":\"la question groupée\"}],\"warning\":\"vide, ou la raison si un article semble interdit (arme, drogue, médicament sur ordonnance, contrefaçon, piratage) ou périmé\"}. Le produit principal (celui du titre donné, sinon le plus visible) est le premier de la liste." },
-        { role: "user", content: `Titre donné : ${body.title || "(aucun)"}\nCatégorie : ${body.category || "(aucune)"}\nDétails du vendeur : ${body.details || "(aucun)"}${img ? "\nLa photo est jointe." : ""}${near ? "\nProduits proches déjà sur VAlex :\n" + near : ""}` },
-      ], { image: img, json: true });
+        { role: "user", content: `Titre donné : ${body.title || "(aucun)"}\nCatégorie : ${body.category || "(aucune)"}\nDétails du vendeur : ${body.details || "(aucun)"}${photoFacts ? "\nAnalyse visuelle Cloudflare à vérifier : " + photoFacts : ""}${near ? "\nProduits proches déjà sur VAlex :\n" + near : ""}` },
+      ], true);
       const j = parseJson(r.text) || { products: [{ description: r.text }] };
       const ps = Array.isArray(j.products) && j.products.length ? j.products.slice(0, 20) : [{ title: j.title, description: j.description, highlights: j.highlights, category_guess: j.category_guess, ask: (j.questions || []).join(" ") }];
       const m = ps[0] || {};
@@ -908,7 +907,9 @@ Deno.serve(async (req) => {
       if (BANNED.test(txt)) out = { allowed: false, reason: language === "ht" ? "Pwodwi sa a sanble se yon atik VAlex entèdi. Tanpri verifye règ yo." : "Cet article ressemble à un article interdit sur VAlex. Relisez les règles." };
       else if (exp) out = { allowed: false, expired: true, reason: language === "ht" ? `Pwodwi sa a sanble ekspire (dat ${exp}). VAlex pa aksepte pwodwi ki ekspire.` : `Ce produit semble périmé (date ${exp}). Les produits périmés sont interdits sur VAlex.` };
       else {
-        const r = await ask([{ role: "system", content: `Tu es le modérateur de VAlex Boutique (Haïti). Aujourd'hui : ${today}. Interdits : armes et munitions, drogues, médicaments sur ordonnance, objets volés, contrefaçons, contenus adultes, faux documents, logiciels malveillants ou piratés, comptes volés, abonnements revendus sans autorisation, animaux protégés, produits dangereux, produits périmés. Si une photo est jointe : refuse si elle montre un article interdit, de la nudité, ou une date de péremption lisible et dépassée ; ne refuse pas une photo simplement floue ou sombre. Réponds en JSON : {\"allowed\":true|false,\"reason\":\"phrase courte en ${responseLanguage}, vide si autorisé\",\"expired\":true|false}. En cas de doute raisonnable, allowed=true.` }, { role: "user", content: txt.slice(0, 1500).trim() || "(photo seule)" }], { image: img, json: true });
+        let visualFacts = "";
+        if (img) visualFacts = (await cloudflareVision(img, "Check this product photo for visibly prohibited goods, explicit nudity or clearly expired date labels. Report only clear visual evidence. French.")).text.slice(0, 900);
+        const r = await askCloudflare([{ role: "system", content: `Tu es le modérateur de VAlex Boutique (Haïti). Aujourd'hui : ${today}. Interdits : armes et munitions, drogues, médicaments sur ordonnance, objets volés, contrefaçons, contenus adultes, faux documents, logiciels malveillants ou piratés, comptes volés, abonnements revendus sans autorisation, animaux protégés, produits dangereux, produits périmés. Si une photo est jointe : refuse si elle montre un article interdit, de la nudité, ou une date de péremption lisible et dépassée ; ne refuse pas une photo simplement floue ou sombre. Réponds en JSON : {\"allowed\":true|false,\"reason\":\"phrase courte en ${responseLanguage}, vide si autorisé\",\"expired\":true|false}. En cas de doute raisonnable, allowed=true.` }, { role: "user", content: (txt.slice(0, 1500).trim() || "(photo seule)") + (visualFacts ? "\nAnalyse visuelle Cloudflare : " + visualFacts : "") }], true);
         out = { ...(parseJson(r.text) || { allowed: true }), provider: r.provider };
       }
     } else if (task === "assistant") {
