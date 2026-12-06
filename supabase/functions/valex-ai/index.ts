@@ -101,7 +101,7 @@ async function healAI() {
 
 const OAI: { id: string; key: string[]; url: string; models: string[]; acct?: string[] }[] = [
   { id: "siliconflow", key: ["siliconflow"], url: "https://api.siliconflow.cn/v1/chat/completions", models: [] },
-  { id: "zai", key: ["zai"], url: "https://api.z.ai/api/paas/v4/chat/completions", models: ["glm-5.3-flash", "glm-5.3"] },
+  { id: "zai", key: ["zai"], url: "https://api.z.ai/api/paas/v4/chat/completions", models: ["glm-5.4-flash", "glm-5.4", "glm-5.3-flash", "glm-5.3"] },
   { id: "opencode", key: ["opencode"], url: "https://opencode.ai/zen/v1/responses", models: ["gpt-6-astra"] },
   { id: "openrouter", key: ["openrouter"], url: "https://openrouter.ai/api/v1/chat/completions", models: ["openrouter/free", "qwen/qwen3.8-27b:free", "nvidia/nemotron-3-ultra-550b-a55b:free"] },
   { id: "groq", key: ["groq", "groq_3", "groq_2"], url: "https://api.groq.com/openai/v1/chat/completions", models: ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "openai/gpt-oss-20b"] },
@@ -189,8 +189,8 @@ async function oai(p: typeof OAI[number], msgs: Msg[], json = false, signal?: Ab
     if (!K[kn]) continue;
     const url = p.acct ? p.url.replace("{ACC}", K[p.acct[ki]] || "") : p.url;
     const personaModels: Record<string, Record<string, string[]>> = {
-      macy: { opencode: ["gpt-6.1-sol"], openrouter: ["openai/gpt-6.1-sol"], zai: ["glm-5.3"] },
-      ulyss: { opencode: ["gpt-6-astra"], openrouter: ["openai/gpt-6-astra"], zai: ["glm-5.3"] },
+      macy: { opencode: ["gpt-6.1-sol"], openrouter: ["openai/gpt-6.1-sol"], zai: ["glm-5.4"] },
+      ulyss: { opencode: ["gpt-6-astra"], openrouter: ["openai/gpt-6.2-astra"], zai: ["glm-5.4"] },
     };
     const preferred = personaModels[persona]?.[p.id] || [];
     const list = [...new Set([...preferred, ...(FOUND[p.id] ? [FOUND[p.id]] : []), ...p.models])];
