@@ -81,7 +81,7 @@ export function isFreeTask(task) {
  * Le client ne fournit jamais ni le cout ni l'operation.
  *
  * @param {string} task
- * @param {{hasImage?: boolean, wantsWeb?: boolean, hasShop?: boolean, isProBuyer?: boolean, photoAction?: string}} opts
+ * @param {{hasImage?: boolean, wantsWeb?: boolean, hasShop?: boolean, isProBuyer?: boolean, isProSeller?: boolean, assistantPersona?: string, photoAction?: string}} opts
  * @returns {{side: "buyer"|"seller", kind: "chat"|"photo", op: string}|null}
  */
 export function billingFor(task, opts = {}) {
@@ -89,20 +89,26 @@ export function billingFor(task, opts = {}) {
   const wantsWeb = Boolean(opts.wantsWeb);
   const hasShop = Boolean(opts.hasShop);
   const isProBuyer = Boolean(opts.isProBuyer);
+  const isProSeller = Boolean(opts.isProSeller);
+  const assistantPersona = String(opts.assistantPersona || "maky").toLowerCase();
   const photoAction = String(opts.photoAction || "light_enhance");
 
   switch (String(task || "")) {
     case "assistant":
-      // La recherche web est une option Pro ; elle coute plus cher et ne peut
-      // pas etre declenchee par un compte gratuit.
+      // Les assistants Pro utilisent une operation distincte : le prix serveur
+      // couvre le modele premium sans toucher aux soldes ou packs existants.
       if (wantsWeb && isProBuyer) {
         return { side: "buyer", kind: "chat", op: "buyer_deep_search" };
       }
       if (hasImage) {
         return { side: "buyer", kind: "chat", op: "buyer_visual_search" };
       }
+      if (isProBuyer && assistantPersona === "macy") return { side: "buyer", kind: "chat", op: "buyer_macy" };
+      if (isProBuyer && assistantPersona === "ulyss") return { side: "buyer", kind: "chat", op: "buyer_ulyss" };
       return { side: "buyer", kind: "chat", op: "buyer_question" };
     case "seller":
+      if (isProSeller && assistantPersona === "macy") return { side: "seller", kind: "chat", op: "seller_macy" };
+      if (isProSeller && assistantPersona === "ulyss") return { side: "seller", kind: "chat", op: "seller_ulyss" };
       return { side: "seller", kind: "chat", op: "seller_question" };
     case "describe":
       // Avant l'ouverture de la boutique, la redaction reste un essai gratuit
