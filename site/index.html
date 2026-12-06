@@ -1984,7 +1984,7 @@ const PAGE_META={
   'devenir-vendeur':['Devenir vendeur | VAlex Boutique','Ouvrez votre boutique sur VAlex en Haïti.'],
   'parrainage':['Parrainage | VAlex Boutique','Votre code, vos filleuls et vos commissions de 2 %.'],
   'abonnement':['VAlex Pro | VAlex Boutique','Comparez les offres VAlex Pro pour votre boutique ou vos achats.'], 
-  'assistant':['Assistant d’achat | VAlex Boutique','Trouvez des articles proposés sur VAlex.'],
+  'assistant':['Assistant | VAlex Boutique','Conseils pour choisir et vendre.'],
   'verification':['Vérification | VAlex Boutique','Vérification d’identité pour les comptes VAlex.'],
   'livraison':['Livraison | VAlex Boutique','Vos modes et frais de livraison.'],
   'paiement':['Paiement | VAlex Boutique','Vos moyens de paiement sur VAlex.'],
@@ -2120,7 +2120,7 @@ async function route(){
     'conditions':()=>V.legal('index'), 'confidentialite':()=>V.legal('confidentialite'), 'aide':()=>V.legal('aide'), 'legal':()=>V.legal(a||'index'),
     'assistance':()=>V.support(a),
     'qg':V.qg, 'finances':V.finances, 'remboursements':V.refunds, 'mes-remboursements':V.myRefunds, 'moderation':V.moderation, 'assistance-equipe':V.supportStaff, 'publicites-equipe':V.adModeration, 'litiges':V.disputes, 'notifications':()=>{sessionStorage.setItem('valex_inb','notif');return V.inbox();}, 'preferences-notifications':V.notifications,
-    'messages':()=>{sessionStorage.setItem('valex_inb','msg');return V.inbox(a);}, 'statistiques':()=>V.stats(), 'pro':()=>go('#/compte'), 'assistant':()=>V.assistant(), 'verification':()=>V.verification(), 'payer':()=>V.payFor(a), 'relais':()=>V.relay(), 'va-parametres':()=>{}, 'va-pro-acheteur':()=>{}, 'va-pro-vendeur':()=>{}, 'va-creer-boutique':()=>{}, 'va-commandes':()=>{}, 'va-ia':()=>{}, 'va-studio-photo':()=>{}, 'va-pro-admin':()=>{}
+    'messages':()=>{sessionStorage.setItem('valex_inb','msg');return V.inbox(a);}, 'statistiques':()=>V.stats(), 'pro':()=>go('#/compte'), 'assistant':()=>V.assistant(), 'verification':()=>V.verification(), 'payer':()=>V.payFor(a), 'relais':()=>V.relay()
   };
   $('#shell').classList.toggle('feedmode',seg==='videos');
   try{ await (R[seg]||R['']).call(V); }catch(err){ fail(err,'Affichage'); }
@@ -4683,7 +4683,6 @@ Object.assign(V,{
         const n=cnt([s]); return '<a href="#/mes-commandes">'+ico(i)+(n?'<span class="cnt">'+n+'</span>':'')+'<span>'+l+'</span></a>';}).join('')+'</div></div>'+
       '<div class="lcard enter">'+
         row('#/messages','chat','Messages','Vos conversations avec les vendeurs')+
-        row('#/assistant','spark','Assistant d’achat','Trouver un article dans le catalogue VAlex')+
         (S.shop?row('#/tableau-de-bord','shop','Ma boutique','Produits, commandes, statistiques'):row('#/devenir-vendeur','shop','Ouvrir ma boutique','Gratuit jusqu\'au 31 décembre 2026, sans commission'))+
         row('#/adresses','pin','Mes adresses')+row('#/compte/infos','user','Mes informations')+row('#/mes-remboursements','ret','Mes remboursements','Suivre l\'état de mes demandes')+row('#/assistance','chat','Assistance','Suivre mes demandes')+row('#/livreurs','truck','Devenir livreur VAlex','Bientôt · inscriptions ouvertes')+'</div>'+
       '<div class="lcard enter">'+row('#/aide','help','Service client','Questions fréquentes, nous écrire')+row('/a-propos','help','À propos')+row('/faq','help','FAQ')+row('#/conditions','doc','Conditions')+row('#/confidentialite','lock','Confidentialité')+
@@ -6477,26 +6476,28 @@ document.addEventListener('click',async e=>{
 
 /* ---------- 5. Assistant d'achat VAlex ---------- */
 V.assistant=async function(){
-  topbar('back',{title:'Assistant d’achat'});
+  topbar('back',{title:'Assistant VAlex'});
+  const pro=isPro((S.profile||{}).pro_until);
   const hist=(()=>{try{return JSON.parse(sessionStorage.getItem('valex_ai')||'[]');}catch(e){return [];}})();
   this.set('<div class="chat"><div class="aihero">'+ico('sparkle',2)+'<div><strong>Demandez ce que vous cherchez</strong><span>L\'assistant répond seulement avec les articles vendus sur VAlex. En français ou en kreyòl.</span></div></div>'+
     '<div class="msgs" id="aim"></div>'+
     '<div class="quick" id="aiq">'+['Une robe pour un mariage, moins de 3 000 GDS','Baskets blanches pointure 42','Un cadeau pour un homme','Mwen bezwen yon sak pou lekòl'].map(q=>'<button>'+esc(q)+'</button>').join('')+'</div>'+
-    '<div class="composer"><textarea id="aiIn" rows="1" maxlength="600" placeholder="Ex. : un sac pour l\'école, solide"></textarea><button id="aiGo" aria-label="Envoyer">'+ico('send',2.2)+'</button></div></div>');
+    '<div class="composer">'+(pro?'<label class="webt" title="Chercher aussi sur le web"><input type="checkbox" id="aiW"><span>Web</span></label>':'')+'<textarea id="aiIn" rows="1" maxlength="600" placeholder="Ex. : un sac pour l\'école, solide"></textarea><button id="aiGo" aria-label="Envoyer">'+ico('send',2.2)+'</button></div></div>');
   document.body.classList.add('inchat'); const offc=()=>{document.body.classList.remove('inchat'); removeEventListener('hashchange',offc);}; addEventListener('hashchange',offc);
   const box=$('#aim'), all=await fetchCatalog({limit:200});
   const paint=()=>{ box.innerHTML=hist.length?hist.map(m=>'<div class="msg'+(m.role==='user'?' me':'')+'"><span>'+esc(m.content).replace(/\n/g,'<br>')+'</span></div>'+
-      ((m.ids||[]).length?'<div class="aiprods">'+m.ids.map(id=>all.find(p=>p.id===id)).filter(Boolean).map(p=>'<a href="#/produit/'+attr(p.id)+'"><img src="'+attr(prodImg(p.cover_path)||'')+'" alt=""><span>'+esc(p.title)+'</span><b>'+gds(p.min_price_cents||p.base_price_cents)+'</b></a>').join('')+'</div>':'')).join('')
-    :'<p class="t-small" style="text-align:center;padding:16px">Décrivez ce que vous recherchez. L’assistant compare votre demande aux articles disponibles sur VAlex.</p>';
+      ((m.ids||[]).length?'<div class="aiprods">'+m.ids.map(id=>all.find(p=>p.id===id)).filter(Boolean).map(p=>'<a href="#/produit/'+attr(p.id)+'"><img src="'+attr(prodImg(p.cover_path)||'')+'" alt=""><span>'+esc(p.title)+'</span><b>'+gds(p.min_price_cents||p.base_price_cents)+'</b></a>').join('')+'</div>':'')+
+      ((m.web||[]).length?'<div class="aiweb"><b>Infos du web, à vérifier</b>'+m.web.map(w=>'<a href="'+attr(w.url)+'" target="_blank" rel="noopener">'+esc(w.title||w.url)+'</a>').join('')+'</div>':'')).join('')
+    :'<p class="t-small" style="text-align:center;padding:16px">'+(pro?'Pro : cochez « Web » pour comparer aussi avec des infos d\'internet.':'Avec VAlex Pro, l\'assistant compare aussi avec des infos du web.')+'</p>';
     window.scrollTo(0,document.body.scrollHeight); };
   paint();
   const inp=$('#aiIn'); micFor(inp);
   $$('#aiq button').forEach(b=>b.onclick=()=>{inp.value=b.textContent; inp.focus();});
   $('#aiGo').onclick=async ()=>{ const q=inp.value.trim(); if(!q)return; hist.push({role:'user',content:q}); inp.value=''; paint();
     box.insertAdjacentHTML('beforeend','<div class="msg" id="aiw"><span><i class="spin"></i> L\'assistant cherche…</span></div>');
-    const r=await callAI('assistant',{question:q,history:hist.slice(-6).map(m=>({role:m.role,content:m.content}))});
+    const r=await callAI('assistant',{question:q,history:hist.slice(-6).map(m=>({role:m.role,content:m.content})),web:!!($('#aiW')||{}).checked});
     const w=$('#aiw'); if(w)w.remove();
-    hist.push(r?{role:'assistant',content:r.answer||'Je n\'ai pas trouvé.',ids:r.ids||[]}:{role:'assistant',content:'L\'assistant est momentanément indisponible. Réessayez dans quelques minutes.'});
+    hist.push(r?{role:'assistant',content:r.answer||'Je n\'ai pas trouvé.',ids:r.ids||[],web:r.web||[]}:{role:'assistant',content:'L\'assistant est momentanément indisponible. Réessayez dans quelques minutes.'});
     try{sessionStorage.setItem('valex_ai',JSON.stringify(hist.slice(-20)));}catch(e){} paint(); };
 };
 /* L'assistant reste accessible par la route #/assistant. Aucune carte
@@ -8992,22 +8993,21 @@ new MutationObserver(()=>{ clearTimeout(window.__m1); window.__m1=setTimeout(aiP
 (function(){ const _d=V.dash;
   V.dash=async function(){ const r=await _d.apply(this,arguments); if(!S.shop||$('#advCard'))return r;
     const v=$('#view'); if(!v)return r; const ph=v.querySelector('.phead');
-    const html='<div class="card enter" id="advCard" style="margin-top:14px"><div class="card__h">'+ico('sparkle',2)+'<h3>IA de ma boutique</h3></div><div class="card__b">'+
-      '<p class="t-small">Un assistant pour vos produits, vos commandes et vos stocks. Il vous propose des actions simples pour mieux gérer votre boutique.</p>'+
-      '<div class="advq" id="advQ">'+['Fais le point sur ma boutique','Quels produits remettre en stock ?','Quels articles mettre en avant ?'].map(q=>'<button type="button">'+esc(q)+'</button>').join('')+'</div>'+
-      '<div class="btn-row" style="margin:10px 0 8px"><a class="btn btn--sm" href="#/produits/nouveau">Créer une fiche avec l’IA</a><a class="btn btn--sm" href="#/ma-boutique">Ma boutique</a></div>'+
+    const html='<div class="card enter" id="advCard" style="margin-top:14px"><div class="card__h">'+ico('sparkle',2)+'<h3>Conseiller de vente</h3></div><div class="card__b">'+
+      '<p class="t-small">Il lit vos vraies commandes, vos stocks et vos produits, puis vous dit quoi faire. Posez une question ou demandez un point complet.</p>'+
+      '<div class="advq" id="advQ">'+['Fais le point sur ma boutique','Pourquoi je ne vends pas ?','Quels produits mettre en avant ?'].map(q=>'<button type="button">'+esc(q)+'</button>').join('')+'</div>'+
       '<div class="field" style="margin:0"><input id="advIn" maxlength="400" placeholder="Votre question (facultatif)"></div>'+
-      '<button class="btn btn--pri btn--sm" id="advGo" style="margin-top:10px">Demander à l’IA</button><div class="advout" id="advOut"></div></div></div>';
+      '<button class="btn btn--pri btn--sm" id="advGo" style="margin-top:10px">Demander au conseiller</button><div class="advout" id="advOut"></div></div></div>';
     if(ph)ph.insertAdjacentHTML('afterend',html); else v.insertAdjacentHTML('afterbegin',html);
     $$('#advQ button').forEach(b=>b.onclick=()=>{ $('#advIn').value=b.textContent; $('#advGo').click(); });
     $('#advGo').onclick=async ()=>{
-      busy('#advGo',true,'L’IA analyse votre boutique…');
+      busy('#advGo',true,'Le conseiller lit votre boutique…');
       const r2=await callAI('seller',{question:$('#advIn').value.trim()}); busy('#advGo',false); if(!r2)return;
       const f=r2.facts||{}; const row=(l,x)=>'<tr><td>'+l+'</td><td><b>'+x+'</b></td></tr>';
       $('#advOut').innerHTML='<p>'+esc(r2.answer||'')+'</p>'+
         ((r2.actions||[]).length?'<b>À faire cette semaine :</b><ol>'+r2.actions.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ol>':'')+
         '<table class="measure-tab">'+row('Commandes (30 jours)',f.commandes_30j!=null?f.commandes_30j:'—')+
-        
+        row('Argent des commandes livrées (60 jours)',gds(Math.round((f.chiffre_affaires_livre_htg||0)*100)))+
         row('Commandes en retard',f.en_retard||0)+row('Articles presque épuisés',(f.stock_bas||[]).length)+
         '</table>'+
         (r2.left!=null?'<p class="t-small" style="margin-top:8px">'+r2.left+' question'+(r2.left>1?'s':'')+' restante'+(r2.left>1?'s':'')+' aujourd\'hui.</p>':'');
@@ -9015,7 +9015,48 @@ new MutationObserver(()=>{ clearTimeout(window.__m1); window.__m1=setTimeout(aiP
     return r; };
 })();
 
-/* Ancien générateur de vitrine IA premium retiré. */
+/* ---------- 5. Ma boutique : vitrine premium composée par l'IA (Pro) ---------- */
+const VIT_ACC={orange:'#FF6A00',noir:'#111111',vert:'#1E8E5A',bleu:'#1F5F8B',rose:'#D6336C',violet:'#6F42C1'};
+function vitPreview(L){ const ac=VIT_ACC[L.accent]||VIT_ACC.orange;
+  return '<div class="vitpv" style="--va:'+ac+'"><b>'+esc(L.tagline||'')+'</b><p class="t-small" style="margin:4px 0">'+esc(L.about||'')+'</p>'+
+    '<p class="t-small">Couleur : '+esc(L.accent||'orange')+' · Sections : '+(L.sections||[]).map(s=>esc(s.title||s.type)).join(', ')+'</p></div>'; }
+(function(){ const _m=V.myShop;
+  V.myShop=function(){ const r=_m.apply(this,arguments);
+    setTimeout(()=>{ if(!S.shop||$('#vitCard'))return; const v=$('#view'); if(!v)return;
+      v.insertAdjacentHTML('beforeend','<div class="card enter" id="vitCard" style="margin-top:14px"><div class="card__h">'+ico('crown',2)+'<h3>Vitrine premium par l\'IA</h3><span class="badge badge--soon" style="margin-left:auto">Pro</span></div><div class="card__b">'+
+        '<p class="t-small">L\'IA compose la page de votre boutique à partir de vos vrais produits : une accroche, une présentation, une couleur et des sections (meilleures ventes, nouveautés, catégories). Il faut au moins 3 produits publiés. Vous pouvez la retirer quand vous voulez.</p>'+
+        '<div id="vitOut">'+(S.shop.layout?vitPreview(S.shop.layout):'')+'</div>'+
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn btn--pri btn--sm" id="vitGo">'+(S.shop.layout?'Recomposer ma vitrine':'Composer ma vitrine')+'</button>'+
+        '<button class="btn btn--sm" id="vitOff"'+(S.shop.layout?'':' hidden')+'>Retirer la vitrine</button></div></div></div>');
+      $('#vitGo').onclick=async ()=>{
+        if(!isPro(S.shop.pro_until)){ toast('La vitrine IA premium est réservée aux boutiques Pro déjà activées.'); return; }
+        busy('#vitGo',true,'L\'IA compose votre vitrine…'); const r2=await callAI('shop_layout'); busy('#vitGo',false); if(!r2||!r2.layout)return;
+        S.shop.layout=r2.layout; $('#vitOut').innerHTML=vitPreview(r2.layout); $('#vitOff').hidden=false; $('#vitGo').lastChild.textContent='Recomposer ma vitrine';
+        toast('Vitrine enregistrée. Regardez votre page boutique.'); };
+      $('#vitOff').onclick=async ()=>{ if(!await ask({title:'Retirer la vitrine ?',body:'<p>Votre page boutique reviendra à sa présentation normale.</p>',ok:'Retirer'}))return;
+        const {error}=await sb.from('shops').update({layout:null}).eq('id',S.shop.id); if(error)return fail(error,'Vitrine');
+        S.shop.layout=null; $('#vitOut').innerHTML=''; $('#vitOff').hidden=true; toast('Vitrine retirée.'); };
+    },80);
+    return r; };
+})();
+
+/* la page publique d'une boutique Pro montre sa vitrine */
+(function(){ const _s=V.shopPage;
+  V.shopPage=async function(slug){ await _s.call(this,slug);
+    try{
+      const {data:s}=await sb.from('shops').select('layout,pro_until').eq('slug',slug).maybeSingle();
+      if(!s||!s.layout||!isPro(s.pro_until)||$('#vitrine'))return;
+      const L=s.layout, ac=VIT_ACC[L.accent]||VIT_ACC.orange; const all=await fetchCatalog({shop:slug,limit:60});
+      let h='<div class="vitrine enter" id="vitrine" style="--va:'+ac+'">'+(L.tagline?'<h2 class="vit__tag">'+esc(L.tagline)+'</h2>':'')+(L.about?'<p class="vit__about">'+esc(L.about)+'</p>':'');
+      let n=0;
+      (L.sections||[]).forEach(sec=>{ if(sec.type==='hero'||sec.type==='about')return;
+        const ps=(sec.product_ids||[]).map(id=>all.find(p=>p.id===id)).filter(Boolean); if(!ps.length)return; n++;
+        h+='<div class="vit__sec"><h3>'+esc(sec.title||'')+'</h3><div class="vit__row">'+ps.map(p=>'<a href="#/produit/'+attr(p.id)+'"><img src="'+attr(prodImg(p.cover_path)||'')+'" alt="" loading="lazy"><span>'+esc(p.title)+'</span><b>'+gds(p.min_price_cents||p.base_price_cents||0)+'</b></a>').join('')+'</div></div>'; });
+      h+='</div>'; if(!L.tagline&&!L.about&&!n)return;
+      const at=$('#view .shopstats'); if(at)at.insertAdjacentHTML('beforebegin',h);
+    }catch(e){}
+  };
+})();
 
 /* signalement, disponible depuis un produit ou une boutique */
 async function reportDialog(type,id){
@@ -9961,6 +10002,5 @@ start().catch(error=>{
 <script type="module" src="/agent.js"></script>
 <script type="module" src="/pwa.js"></script>
 <script type="module" src="/push.js"></script>
-<script src="/va-enhancements.js" defer></script>
 </body>
 </html>

@@ -13,7 +13,7 @@
 export const ACCOUNT_LABELS = Object.freeze({
   valex_clearing: "Passage VAlex",
   valex_revenue: "Revenus VAlex",
-  kobara_payable: "Dû au prestataire de paiement",
+  kobara_payable: "Dû à Kobara",
   withdrawal_clearing: "Passage retraits",
   refund_clearing: "Passage remboursements",
   ads_revenue: "Revenus publicité",
