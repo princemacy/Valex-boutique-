@@ -924,6 +924,7 @@ img.bad{opacity:0 !important}
 .lots__g button span{font-size:12px;color:var(--ink-3);font-weight:600}
 .lots__g button b{font-size:15px;color:var(--ink)}
 .lots__g button em{font-style:normal;font-size:11px;color:#16804A;font-weight:600;line-height:1.25}
+.lotwas{display:block;font-size:10.5px;color:var(--ink-4);text-decoration:line-through;font-weight:500;line-height:1.15}.lot-discount-preview{display:flex;flex-wrap:wrap;align-items:baseline;gap:5px;margin-top:5px;font-size:11.5px;line-height:1.35}.lot-discount-preview s{color:var(--ink-4)}.lot-discount-preview strong{color:#16804A;font-weight:700}.lot-discount-preview em{font-style:normal;color:#16804A;font-weight:700}
 .lots__g button.on{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
 .lots__g button.off{opacity:.5}.lots__g button.off em{color:var(--ink-3)}
 .lots__ask{display:block;margin-top:8px;text-decoration:underline}
@@ -3082,9 +3083,9 @@ const V={
         '<div class="field"><label for="v'+i+'_stock">Quantité</label>'+
         '<input type="number" id="v'+i+'_stock" min="0" step="1" value="'+esc(v.stock)+'" inputmode="numeric"></div></div>'+
         '<div class="vrow__num"><div class="field"><label for="v'+i+'_lot3">Prix pour 3 <span class="opt">— facultatif</span></label>'+
-        '<input type="number" id="v'+i+'_lot3" min="0" step="25" value="'+esc(v.lot3||'')+'" inputmode="decimal" placeholder="Total des 3"></div>'+
+        '<input type="number" id="v'+i+'_lot3" min="0" step="25" value="'+esc(v.lot3||'')+'" inputmode="decimal" placeholder="Total des 3"><div class="lot-discount-preview" id="v'+i+'_lot3_preview" aria-live="polite"></div></div>'+
         '<div class="field"><label for="v'+i+'_lot12">Prix pour 12 <span class="opt">— facultatif</span></label>'+
-        '<input type="number" id="v'+i+'_lot12" min="0" step="25" value="'+esc(v.lot12||'')+'" inputmode="decimal" placeholder="Total des 12"></div></div>'+
+        '<input type="number" id="v'+i+'_lot12" min="0" step="25" value="'+esc(v.lot12||'')+'" inputmode="decimal" placeholder="Total des 12"><div class="lot-discount-preview" id="v'+i+'_lot12_preview" aria-live="polite"></div></div></div>'+
         (f.length?'<button class="vrow__more" data-mes="'+attr(i)+'">'+(v.open?'Masquer les mesures':'Mesures de cette variante')+'</button>'+
           (v.open?'<div class="vrow__mes">'+f.map(([k,l,u])=>
             '<div class="field"><label for="v'+i+'_m_'+k+'">'+l+' ('+u+')</label>'+
@@ -3150,7 +3151,9 @@ const V={
           d.vars.splice(+b.dataset.rm,1); paint();});
         $$('[data-mes]').forEach(b=>b.onclick=()=>{collect();
           d.vars[+b.dataset.mes].open=!d.vars[+b.dataset.mes].open; paint();});
-        $$('#vlist input').forEach(e=>e.addEventListener('input',()=>{collect();score();}));
+        const refreshLotPreviews=()=>{d.vars.forEach((v,i)=>{const price=toCents(v.price||d.price);[[3,v.lot3,'lot3'],[12,v.lot12,'lot12']].forEach(([n,raw,key])=>{const host=$('#v'+i+'_'+key+'_preview');if(!host)return;const lot=toCents(raw);const regular=price*n;host.innerHTML=price>0&&lot>0&&lot<regular?'<s>Prix normal : '+gds(regular)+'</s><strong>Prix du lot : '+gds(lot)+'</strong><em>−'+Math.round((regular-lot)/regular*100)+'% · économie '+gds(regular-lot)+'</em>':'';});});};
+        refreshLotPreviews();
+        $('#vlist input').forEach(e=>e.addEventListener('input',()=>{collect();refreshLotPreviews();score();}));
       }
       if(tab==='pho'){
         shots();
@@ -5167,7 +5170,7 @@ V.product=async function(id){
     const lots=sel&&!allOut?[[1,sel.price_cents,'À l\'unité'],[3,sel.lot3_cents,'Lot de 3'],[12,sel.lot12_cents,'Lot de 12']].filter(x=>x[1]):[];
     const lotHtml=lots.length>1?'<div class="lots enter"><strong class="t-h3">Prix par quantité</strong><div class="lots__g">'+lots.map(([n,pr,l])=>{
         const ok=demo||stock>=n, save=n*sel.price_cents-pr;
-        return '<button data-lot="'+attr(n)+'" class="'+(q===n?'on ':'')+(ok?'':'off')+'"'+(ok?'':' disabled')+'><span>'+l+'</span><b>'+gds(pr)+'</b>'+
+        return '<button data-lot="'+attr(n)+'" class="'+(q===n?'on ':'')+(ok?'':'off')+'"'+(ok?'':' disabled')+'><span>'+l+'</span>'+(n>1&&ok&&save>0?'<small class="lotwas">Prix normal '+gds(n*sel.price_cents)+'</small>':'')+'<b>'+gds(pr)+'</b>'+
           (n>1?(ok?'<em>Vous économisez '+gds(save)+'</em>':'<em>Stock insuffisant dans cette couleur</em>'):'<em>'+gds(pr)+' la pièce</em>')+'</button>';}).join('')+'</div>'+
         (!demo&&!mine?'<a class="t-small lots__ask" target="_blank" rel="noopener" href="'+waLink(shop.whatsapp||shop.phone,'Bonjour '+(shop.name||'')+', je voudrais un lot personnalisé de « '+p.title+' » (quantité et couleurs à préciser) : '+prodLink(p.id))+'">Besoin d\'un lot personnalisé (couleurs mélangées, autre quantité) ? Écrivez au vendeur</a>':'')+'</div>':'';
     this.set(
