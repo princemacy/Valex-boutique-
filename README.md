@@ -1,6 +1,6 @@
 # VAlex Boutique
 
-Place de marché haïtienne : boutiques examinées avant publication, checkout centralisé Kobara configuré en mode live, code de réception, messagerie privée et VAlex Intelligence.
+Place de marché haïtienne : boutiques examinées avant publication, checkout centralisé configuré en mode live, code de réception, messagerie privée et VAlex Intelligence.
 Le checkout est activé dans la configuration de production ; aucune transaction réelle n'a été lancée pendant cet audit, donc le parcours paiement-webhook reste à confirmer par un test contrôlé.
 
 Ce dépôt est la source officielle de publication du site. Le dépôt privé
