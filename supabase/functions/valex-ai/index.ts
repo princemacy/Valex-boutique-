@@ -28,6 +28,21 @@ const CORS = {
 const J = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, "Content-Type": "application/json" } });
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+
+async function logGuardEvent(event: {
+  user_id?: string | null; conversation_id?: string | null; assistant_mode: string;
+  task: string; event_code: string; severity: string; provider?: string | null;
+  request_id?: string | null; detail?: string; metadata?: Record<string, unknown>;
+}) {
+  try {
+    await admin.from("ai_guard_events").insert({
+      user_id: event.user_id || null, conversation_id: event.conversation_id || null,
+      assistant_mode: event.assistant_mode, task: event.task, event_code: event.event_code,
+      severity: event.severity, provider: event.provider || null, request_id: event.request_id || null,
+      detail: String(event.detail || "").slice(0, 240), metadata: event.metadata || {},
+    });
+  } catch (_) { /* telemetry must never break a customer request */ }
+}
 let KEYS: Record<string, string> = {};
 let keysAt = 0;
 async function keys() {
@@ -650,11 +665,25 @@ Deno.serve(async (req) => {
     return J(rep);
   }
 
+  const requestId = crypto.randomUUID();
   const tok = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
   const { data: u } = await admin.auth.getUser(tok);
   const user = u?.user;
   if (!user) return J({ error: "Connectez-vous pour utiliser l'assistant VAlex." }, 401);
   if (!KNOWN_TASKS.has(task)) return J({ error: "Tâche inconnue." }, 400);
+
+  const conversationId = String(body.conversation_id || "").trim();
+  if (conversationId) {
+    if (!/^[0-9a-f-]{36}$/i.test(conversationId)) return J({ error: "Identifiant de conversation invalide." }, 400);
+    const { data: ownedConversation } = await admin.from("ai_conversations").select("id,assistant_mode")
+      .eq("id", conversationId).eq("user_id", user.id).maybeSingle();
+    if (!ownedConversation) return J({ error: "Conversation introuvable ou accès refusé." }, 404);
+    const expectedMode = ["seller","clean_photo","seller_photo","shop_layout","describe","moderate"].includes(task) ? "seller" : task === "assistant" ? "buyer" : null;
+    if (expectedMode && ownedConversation.assistant_mode !== "auto" && ownedConversation.assistant_mode !== expectedMode) {
+      await logGuardEvent({ user_id: user.id, conversation_id: conversationId, assistant_mode: ownedConversation.assistant_mode, task, event_code: "role_mismatch_blocked", severity: "medium", request_id: requestId, detail: "Tâche non conforme au rôle de conversation." });
+      return J({ error: "Cette conversation appartient à un autre assistant. Ouvrez une conversation du bon rôle.", code: "assistant_role_mismatch" }, 403);
+    }
+  }
 
   const { data: prof } = await admin.from("profiles").select("is_blocked,role").eq("id", user.id).maybeSingle();
   if (prof?.is_blocked) return J({ error: "Compte bloqué." }, 403);
@@ -1006,6 +1035,7 @@ Deno.serve(async (req) => {
     }
     await healAI();
     await admin.from("ai_log").insert({ user_id: user.id, task, provider: out?.provider || null, ok: true, ms: Date.now() - t0 });
+    await logGuardEvent({ user_id: user.id, conversation_id: conversationId || null, assistant_mode: SELLER_TASKS.has(task) ? "seller" : task === "support" ? "support" : "buyer", task, event_code: "request_completed", severity: "info", provider: out?.provider || null, request_id: requestId, detail: "Génération terminée; contenu utilisateur non conservé.", metadata: { duration_ms: Date.now() - t0, charged: meta?.billing?.charged || 0, op: meta?.billing?.op || null } });
     if (meta?.billing?.settled === "capture_failed") {
       // La reponse a ete produite mais le debit n'a pas pu etre confirme.
       // On le journalise pour rapprochement : la reservation reste ouverte
@@ -1022,6 +1052,7 @@ Deno.serve(async (req) => {
   } catch (e) {
     const err = e as Error;
     await admin.from("ai_log").insert({ user_id: user.id, task, ok: false, ms: Date.now() - t0, err: err.message.slice(0, 500) });
+    await logGuardEvent({ user_id: user.id, conversation_id: conversationId || null, assistant_mode: SELLER_TASKS.has(task) ? "seller" : task === "support" ? "support" : "buyer", task, event_code: err instanceof InputError && err.code === "cloudflare_not_configured" ? "cloudflare_configuration_missing" : "request_failed", severity: err instanceof InputError ? "medium" : "high", request_id: requestId, detail: err.message, metadata: { duration_ms: Date.now() - t0 } });
     if (e instanceof InputError) return J({ error: err.message, code: e.code }, e.status);
     if (e instanceof AIUnavailableError) {
       await tripAI((e as AIUnavailableError).detail || err.message);
