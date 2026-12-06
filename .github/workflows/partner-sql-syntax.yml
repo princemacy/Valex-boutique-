@@ -50,7 +50,7 @@ jobs:
       - name: Create minimal existing-VAlex schema fixture
         run: psql -v ON_ERROR_STOP=1 -f scripts/partner-migration-fixture.sql
       - name: Apply feature migration to disposable PostgreSQL
-        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261206093000_seller_partner_contracts_wallet.sql
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261206102149_seller_partner_contracts_wallet.sql
       - name: Verify key schema objects
         run: |
           psql -v ON_ERROR_STOP=1 -c "select to_regclass('public.seller_partner_agreements'), to_regclass('public.seller_partner_commission_debts'), to_regprocedure('public.seller_partner_invitation_decide(text,boolean,text[])'), to_regprocedure('private.influencer_commission_release_due(integer)');"
