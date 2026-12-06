@@ -130,7 +130,7 @@ security definer
 set search_path = public, private, pg_temp
 as $cf_config$
 begin
-  if coalesce(public.current_staff_role(),'') <> 'admin'
+  if public.is_admin() is not true
      or coalesce(public.current_aal(),'aal1') <> 'aal2' then
     raise exception 'QG administrator with MFA required' using errcode = '42501';
   end if;
