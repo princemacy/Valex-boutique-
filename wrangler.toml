@@ -1,7 +1,8 @@
 name = "valexboutique"
 main = "site/_worker.js"
 compatibility_date = "2026-11-23"
-workers_dev = true
+workers_dev = false
+preview_urls = false
 
 # Le site est servi par Workers Static Assets. Le Worker est le point d'entree :
 # il applique les en-tetes de securite, les pages d'erreur, le rendu SEO des
