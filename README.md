@@ -1,7 +1,7 @@
 # VAlex Boutique
 
-Place de marché haïtienne : boutiques examinées avant publication, paiement centralisé sécurisé VAlex lorsque le service est activé, code de réception, messagerie privée et assistant IA.
-Le paiement centralisé reste désactivé tant que son activation en production n'est pas confirmée.
+Place de marché haïtienne : boutiques examinées avant publication, checkout centralisé Kobara configuré en mode live, code de réception, messagerie privée et VAlex Intelligence.
+Le checkout est activé dans la configuration de production ; aucune transaction réelle n'a été lancée pendant cet audit, donc le parcours paiement-webhook reste à confirmer par un test contrôlé.
 
 Ce dépôt est la source officielle de publication du site. Le dépôt privé
 `princemacy/Valex-boutique` reste privé et ne sert jamais de source de
@@ -87,24 +87,43 @@ Voir `DEPLOYMENT.md` pour la vérification et le retour arrière.
 
 ## Sécurité
 
+- TLS minimum 1.2 ; HSTS activé pour un an, sous-domaines inclus.
+- Cloudflare Managed Free Ruleset activé (44 règles gérées).
+- `workers.dev` et les previews sont désactivés dans Cloudflare et Wrangler.
+- L'ancien panneau public d'affichage des erreurs JavaScript a été supprimé ;
+  les scripts modifiés sont versionnés pour éviter le cache obsolète.
 - Aucune clé `service_role`, aucun secret Cloudflare, GitHub, Supabase,
-  les prestataires de paiement dans le dépôt.
-- Seule la clé publique Supabase (`sb_publishable_...`) est présente. Elle est
-  prévue pour être visible et soumise aux politiques RLS.
-- Les secrets de production restent dans Cloudflare (jeton de build
-  Workers), Supabase Vault et les champs sécurisés des fournisseurs. Aucun
-  secret Cloudflare n'est stocké dans GitHub Actions pour ce dépôt public.
+  ou fournisseur de paiement n'est stocké dans ce dépôt.
+- Seule la clé publique Supabase (`sb_publishable_...`) peut être visible ;
+  elle reste soumise aux politiques RLS.
+- Les secrets de production restent dans Cloudflare, Supabase Vault et les
+  champs sécurisés du QG. Aucun secret ne doit être collé dans une conversation.
 - Les fonctions d'administration sont protégées côté serveur par
-  l'authentification Supabase et les politiques RLS. Leur code client est
-  présent pour la parité fonctionnelle, sans donnée privée ni secret.
+  l'authentification Supabase et les contrôles de rôle/MFA.
 
 ## Domaine
 
-Le domaine officiel visé est `https://valexboutique.store`. Le Worker peut
-aussi être vérifié sur son adresse `workers.dev` du compte cible avant le
-rattachement du domaine.
+Le domaine officiel est `https://valexboutique.store`. Les routes publiques
+`workers.dev` et les URLs de preview sont désactivées ; les tests et la
+publication utilisent le domaine officiel ou l'environnement de développement.
 
 ## État
 
-Le dépôt public est la version publiée. Les fonctions de paiement en ligne
-restent désactivées tant que le barème et les contrats ne sont pas validés.
+Le dépôt public est la source de vérité de production. Au 6 décembre 2026 :
+- Cloudflare Worker `valexboutique` : dernière version publiée à 100 %.
+- Supabase Edge Function `valex-ai` : version 30 active, JWT obligatoire.
+- Le workflow GitHub `Verify` est vert (tests, anti-secrets/CSP, syntaxe,
+  audit de dépendances, Deno et dry-run Wrangler).
+
+## VAlex Intelligence
+
+- Les clients voient les personas VAlex, jamais les noms des fournisseurs,
+  modèles, clés ou routes internes.
+- Maky et Vira sont les assistants standard ; Macy et Ulyss sont Pro et
+  contrôlés par le serveur selon le rôle et l'abonnement.
+- Les tarifs IA sont déterminés côté serveur : Maky/Vira utilisent le tarif
+  standard, Macy coûte 4 crédits et Ulyss 12 crédits par demande.
+- Les secrets sont stockés dans Supabase Vault ou les secrets Edge, jamais
+  dans le HTML, le JavaScript public ou les réponses clientes.
+- Le QG dispose d'un diagnostic des connexions sans génération facturée et
+  d'un formulaire OpenCode réservé à l'administrateur avec MFA.
