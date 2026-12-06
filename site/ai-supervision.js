@@ -10,11 +10,12 @@
     const access=window.VAlexQG&&await window.VAlexQG.loadAccess().catch(()=>null);
     if(!access||!access.isStaff||access.aal!=="aal2")return;
     const card=document.createElement("section");card.className="card enter";card.id="va-ai-supervision";
-    card.innerHTML='<div class="card__b"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><div style="flex:1"><h2 class="t-h2">Supervision VAlex Intelligence</h2><p class="t-small">Journal de sécurité, routage, fournisseurs et erreurs. Aucun prompt ni contenu privé affiché.</p></div><button class="btn btn--ghost btn--sm" id="va-ai-refresh">Actualiser</button></div><div id="va-ai-metrics" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:14px 0"></div><section style="margin:14px 0;padding:12px;border:1px solid var(--line);border-radius:14px"><h3 style="font-weight:700;font-size:14px">Cloudflare Workers AI</h3><p class="t-small" style="margin:6px 0">Create an API Token in Cloudflare with the account permission <b>Workers AI Write (run inference)</b>. Paste it here once. VAlex verifies it and stores it in the private server vault; it is never saved in this browser or shown in logs.</p><label class="t-small" for="va-cf-account">Cloudflare Account ID</label><input id="va-cf-account" class="field" autocomplete="off" spellcheck="false" placeholder="32-character account ID" style="width:100%;margin:4px 0 8px"><label class="t-small" for="va-cf-token">API Token (secret)</label><input id="va-cf-token" type="password" class="field" autocomplete="new-password" spellcheck="false" placeholder="Paste token; never commit it" style="width:100%;margin:4px 0 8px"><button class="btn btn--pri btn--sm" id="va-cf-save">Verify and save securely</button><span class="t-small" id="va-cf-result" role="status" style="display:block;margin-top:6px"></span><span class="t-small" id="va-cf-status" style="display:block;margin-top:6px">État Cloudflare non vérifié.</span></section><div style="display:flex;gap:8px;flex-wrap:wrap"><select id="va-ai-severity" class="field"><option value="">Toutes gravités</option><option value="critical">Critique</option><option value="high">Élevée</option><option value="medium">Moyenne</option><option value="low">Faible</option><option value="info">Info</option></select><select id="va-ai-role" class="field"><option value="">Tous assistants</option><option value="buyer">Acheteur</option><option value="seller">Boutique</option><option value="support">Support</option></select></div><div id="va-ai-events" style="margin-top:12px"></div><p class="t-small" id="va-ai-foot" style="margin-top:10px"></p></div>';
+    card.innerHTML='<div class="card__b"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><div style="flex:1"><h2 class="t-h2">Supervision VAlex Intelligence</h2><p class="t-small">Journal de sécurité, routage, fournisseurs et erreurs. Aucun prompt ni contenu privé affiché.</p></div><button class="btn btn--ghost btn--sm" id="va-ai-refresh">Actualiser</button></div><div id="va-ai-metrics" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:14px 0"></div><section style="margin:14px 0;padding:12px;border:1px solid var(--line);border-radius:14px"><h3 style="font-weight:700;font-size:14px">Cloudflare Workers AI</h3><p class="t-small" style="margin:6px 0">Create an API Token in Cloudflare with the account permission <b>Workers AI Write (run inference)</b>. Paste it here once. VAlex verifies it and stores it in the private server vault; it is never saved in this browser or shown in logs.</p><label class="t-small" for="va-cf-account">Cloudflare Account ID</label><input id="va-cf-account" class="field" autocomplete="off" spellcheck="false" placeholder="32-character account ID" style="width:100%;margin:4px 0 8px"><label class="t-small" for="va-cf-token">API Token (secret)</label><input id="va-cf-token" type="password" class="field" autocomplete="new-password" spellcheck="false" placeholder="Paste token; never commit it" style="width:100%;margin:4px 0 8px"><button class="btn btn--pri btn--sm" id="va-cf-save">Verify and save securely</button><span class="t-small" id="va-cf-result" role="status" style="display:block;margin-top:6px"></span><span class="t-small" id="va-cf-status" style="display:block;margin-top:6px">État Cloudflare non vérifié.</span></section><section style="margin:14px 0;padding:12px;border:1px solid var(--line);border-radius:14px"><h3 style="font-weight:700;font-size:14px">OpenCode · modèle Pro avancé</h3><p class="t-small" style="margin:6px 0">Ajoutez la clé API ici une seule fois. Elle est vérifiée côté serveur puis enregistrée dans le coffre chiffré VAlex. Elle ne reste ni dans ce navigateur ni dans les journaux.</p><label class="t-small" for="va-opencode-key">Clé API OpenCode (secret)</label><input id="va-opencode-key" type="password" class="field" autocomplete="new-password" spellcheck="false" placeholder="Coller la clé puis enregistrer" style="width:100%;margin:4px 0 8px"><button class="btn btn--pri btn--sm" id="va-opencode-save">Vérifier et enregistrer</button><span class="t-small" id="va-opencode-result" role="status" style="display:block;margin-top:6px"></span><span class="t-small" id="va-opencode-status" style="display:block;margin-top:6px">État OpenCode non vérifié.</span></section><div style="display:flex;gap:8px;flex-wrap:wrap"><select id="va-ai-severity" class="field"><option value="">Toutes gravités</option><option value="critical">Critique</option><option value="high">Élevée</option><option value="medium">Moyenne</option><option value="low">Faible</option><option value="info">Info</option></select><select id="va-ai-role" class="field"><option value="">Tous assistants</option><option value="buyer">Acheteur</option><option value="seller">Boutique</option><option value="support">Support</option></select></div><div id="va-ai-events" style="margin-top:12px"></div><p class="t-small" id="va-ai-foot" style="margin-top:10px"></p></div>';
     view.appendChild(card);
     $("#va-ai-refresh").onclick=load;
     $("#va-cf-save").onclick=saveCloudflare;
-    checkCloudflare();
+    $("#va-opencode-save").onclick=saveOpenCode;
+    checkCloudflare();checkOpenCode();
     $("#va-ai-severity").onchange=load;
     $("#va-ai-role").onchange=load;
     await load();
@@ -27,6 +28,30 @@
       if(error)throw new Error("Accès QG ou fonction de statut indisponible.");
       status.textContent=data&&data.configured?"Cloudflare Workers AI : configuré côté serveur.":"Cloudflare Workers AI : token à configurer dans ce panneau.";
     }catch(e){status.textContent=String(e.message||e).slice(0,180);}
+  }
+  async function checkOpenCode(){
+    const status=$("#va-opencode-status");if(!status||!window.sb)return;
+    status.textContent="Vérification du coffre VAlex…";
+    try{
+      const {data,error}=await window.sb.functions.invoke("valex-ai",{body:{task:"opencode_status"}});
+      if(error)throw new Error("Accès QG ou statut indisponible.");
+      status.textContent=data&&data.configured?"OpenCode : clé vérifiée et enregistrée côté serveur.":"OpenCode : clé à configurer dans ce panneau sécurisé.";
+    }catch(e){status.textContent=String(e.message||e).slice(0,180);}
+  }
+  async function saveOpenCode(){
+    const button=$("#va-opencode-save"),status=$("#va-opencode-result");
+    const key=$("#va-opencode-key").value.trim();
+    if(!key){status.textContent="Collez la clé API pour la vérifier.";return;}
+    button.disabled=true;button.textContent="Vérification…";status.textContent="La clé est transmise au serveur pour un test non facturable et un stockage chiffré.";
+    try{
+      const {data,error}=await window.sb.functions.invoke("valex-ai",{body:{task:"opencode_config",api_key:key}});
+      if(error){let msg="Validation refusée.";try{const j=await error.context.json();if(j.error)msg=j.error;}catch(_){}throw new Error(msg);}
+      if(data&&data.error)throw new Error(data.error);
+      $("#va-opencode-key").value="";
+      status.textContent="Clé OpenCode vérifiée et enregistrée dans le coffre privé VAlex.";
+      await checkOpenCode();
+    }catch(e){status.textContent=String(e.message||e).slice(0,240);}
+    finally{button.disabled=false;button.textContent="Vérifier et enregistrer";}
   }
   async function saveCloudflare(){
     const button=$("#va-cf-save"),status=$("#va-cf-result");
