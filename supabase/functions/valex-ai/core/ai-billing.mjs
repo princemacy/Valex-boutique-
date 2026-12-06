@@ -11,7 +11,7 @@
 //      echec   -> svc_credit_release
 // Capture et liberation sont idempotentes par identifiant de reservation.
 
-const BILLED_TASKS = new Set(["assistant", "seller", "describe", "clean_photo"]);
+const BILLED_TASKS = new Set(["assistant", "seller", "describe", "clean_photo", "seller_photo"]);
 
 // Plafonds de securite pour les taches non facturees. La premiere valeur est
 // le plafond gratuit, la seconde le plafond Pro. Aucune de ces taches ne debite
@@ -81,7 +81,7 @@ export function isFreeTask(task) {
  * Le client ne fournit jamais ni le cout ni l'operation.
  *
  * @param {string} task
- * @param {{hasImage?: boolean, wantsWeb?: boolean, hasShop?: boolean, isProBuyer?: boolean}} opts
+ * @param {{hasImage?: boolean, wantsWeb?: boolean, hasShop?: boolean, isProBuyer?: boolean, photoAction?: string}} opts
  * @returns {{side: "buyer"|"seller", kind: "chat"|"photo", op: string}|null}
  */
 export function billingFor(task, opts = {}) {
@@ -89,6 +89,7 @@ export function billingFor(task, opts = {}) {
   const wantsWeb = Boolean(opts.wantsWeb);
   const hasShop = Boolean(opts.hasShop);
   const isProBuyer = Boolean(opts.isProBuyer);
+  const photoAction = String(opts.photoAction || "light_enhance");
 
   switch (String(task || "")) {
     case "assistant":
@@ -109,7 +110,12 @@ export function billingFor(task, opts = {}) {
       // boutique pour le portefeuille vendeur.
       return hasShop ? { side: "seller", kind: "chat", op: "seller_question" } : null;
     case "clean_photo":
-      return { side: "seller", kind: "photo", op: "photo_light_enhance" };
+      return { side: "seller", kind: "photo", op: photoAction === "remove_background" ? "photo_remove_bg" : "photo_light_enhance" };
+    case "seller_photo": {
+      const operations = { light_enhance: "photo_light_enhance", new_scene: "photo_new_scene", pro_background: "photo_pro_background", protected_retouch: "photo_protected_retouch", three_variants: "photo_three_variants" };
+      const op = operations[photoAction];
+      return op && hasShop ? { side: "seller", kind: "photo", op } : null;
+    }
     default:
       return null;
   }
