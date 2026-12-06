@@ -36,7 +36,7 @@ begin
   select jsonb_build_object(
     'partner_total_cents',coalesce(sum(amount_cents),0),
     'partner_net_cents',coalesce(sum(greatest(amount_cents-reversed_cents-offset_cents,0)),0),
-    'partner_pending_cents',coalesce(sum(greatest(amount_cents-reversed_cents-offset_cents,0)) filter(where status='pending'),0),
+    'partner_pending_cents',coalesce(sum(greatest(amount_cents-reversed_cents-offset_cents,0)) filter(where influencer_id=v_user and status='pending'),0),
     'partner_credited_cents',coalesce(sum(greatest(amount_cents-reversed_cents-offset_cents,0)) filter(where status='available' and ledger_tx_id is not null),0),
     'seller_partner_cost_cents',coalesce(sum(greatest(amount_cents-reversed_cents-offset_cents,0)) filter(where seller_id=v_user),0),
     'seller_partner_pending_cents',coalesce(sum(greatest(amount_cents-reversed_cents-offset_cents,0)) filter(where seller_id=v_user and status='pending'),0),
