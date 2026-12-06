@@ -51,7 +51,7 @@ async function keys() {
   if (error) throw new Error("Coffre des clés illisible : " + error.message);
   KEYS = data || {};
   // OpenCode may be configured as an Edge secret or in Vault. Never log or expose it.
-  KEYS.opencode = Deno.env.get("OPENCODE_API_KEY") || KEYS.opencode_api_key || KEYS.opencode || "";
+  KEYS.opencode = KEYS.opencode || KEYS.opencode_api_key || Deno.env.get("OPENCODE_API_KEY") || "";
   // Newly added owner-managed secrets take precedence; legacy entries remain intact.
   if (KEYS.cloudflare_token_3) KEYS.cloudflare_token = KEYS.cloudflare_token_3;
   if (KEYS.cloudflare_token_3_id) KEYS.cloudflare_account = KEYS.cloudflare_token_3_id;
@@ -799,6 +799,8 @@ async function configureOpenCodeForQG(userId: string, bearer: string, apiKey: st
   const { data, error } = await admin.rpc("admin_ai_provider_secret_set", { p_provider: "opencode", p_secret: key });
   if (error || data?.ok !== true) return J({ error: "Le coffre sécurisé n’a pas pu enregistrer cette clé." }, 503);
   KEYS.opencode = key;
+  OPENCODE_MODELS = [];
+  OPENCODE_MODELS_AT = 0;
   keysAt = Date.now();
   return J({ configured: true, provider: "OpenCode", saved: true });
 }
