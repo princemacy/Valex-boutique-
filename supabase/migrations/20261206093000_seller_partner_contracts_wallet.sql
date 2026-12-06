@@ -1,0 +1,178 @@
+-- VAlex partner invitation + one-year seller/influencer agreement.
+-- Feature branch only; review and deploy through normal migration pipeline.
+create table if not exists public.seller_partner_invitations (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid not null references public.shops(id) on delete cascade,
+  seller_id uuid not null references auth.users(id) on delete cascade,
+  invited_email text not null,
+  token_hash text not null unique,
+  status text not null default 'pending' check (status in ('pending','accepted','declined','cancelled','expired')),
+  expires_at timestamptz not null default now() + interval '72 hours',
+  accepted_by uuid references auth.users(id),
+  accepted_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists seller_partner_invites_owner_status on public.seller_partner_invitations(seller_id,status,created_at desc);
+create index if not exists seller_partner_invites_shop on public.seller_partner_invitations(shop_id,created_at desc);
+
+create table if not exists public.seller_partner_agreements (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid not null references public.shops(id) on delete cascade,
+  seller_id uuid not null references auth.users(id) on delete cascade,
+  partner_id uuid not null references auth.users(id) on delete cascade,
+  invitation_id uuid not null unique references public.seller_partner_invitations(id),
+  contract_version text not null default 'VALEX-PARTNER-1.0',
+  commission_rate_bps integer not null default 500 check (commission_rate_bps = 500),
+  term_days integer not null default 365 check (term_days = 365),
+  status text not null default 'active' check (status in ('active','expired','revoked','renewed')),
+  permissions text[] not null default '{}'::text[],
+  permissions_updated_at timestamptz not null default now(),
+  accepted_terms boolean not null default true check (accepted_terms),
+  accepted_at timestamptz not null default now(),
+  starts_at timestamptz not null default now(),
+  ends_at timestamptz not null default now() + interval '365 days',
+  revoked_at timestamptz,
+  revoked_by uuid references auth.users(id),
+  revocation_reason text,
+  commission_tail_until timestamptz,
+  renewed_from uuid references public.seller_partner_agreements(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check (seller_id <> partner_id),
+  check (ends_at > starts_at)
+);
+create index if not exists seller_partner_agreements_partner on public.seller_partner_agreements(partner_id,status,ends_at desc);
+create index if not exists seller_partner_agreements_shop on public.seller_partner_agreements(shop_id,status,ends_at desc);
+
+alter table public.seller_partner_invitations enable row level security;
+alter table public.seller_partner_agreements enable row level security;
+revoke all on public.seller_partner_invitations from anon, authenticated;
+revoke all on public.seller_partner_agreements from anon, authenticated;
+grant select on public.seller_partner_invitations to authenticated;
+grant select on public.seller_partner_agreements to authenticated;
+
+drop policy if exists seller_partner_invites_read_participants on public.seller_partner_invitations;
+create policy seller_partner_invites_read_participants on public.seller_partner_invitations
+for select to authenticated using (seller_id = auth.uid() or accepted_by = auth.uid());
+
+drop policy if exists seller_partner_agreements_read_participants on public.seller_partner_agreements;
+create policy seller_partner_agreements_read_participants on public.seller_partner_agreements
+for select to authenticated using (seller_id = auth.uid() or partner_id = auth.uid());
+
+create or replace function public.seller_partner_invite_create(p_shop_id uuid, p_email text)
+returns jsonb
+language plpgsql security definer
+set search_path = pg_catalog, public, private, pg_temp
+as $$
+declare
+  v_user uuid := auth.uid();
+  v_email text := lower(trim(coalesce(p_email,'')));
+  v_token text;
+  v_id uuid;
+  v_shop public.shops%rowtype;
+  v_exp timestamptz := now() + interval '72 hours';
+begin
+  if v_user is null then raise exception 'Connectez-vous à VAlex.'; end if;
+  if v_email !~* '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then
+    raise exception 'Adresse e-mail invalide.';
+  end if;
+  if exists(select 1 from auth.users where id=v_user and lower(email)=v_email) then
+    raise exception 'Vous ne pouvez pas vous inviter vous-même.';
+  end if;
+  select * into v_shop from public.shops where id=p_shop_id and owner_id=v_user for update;
+  if v_shop.id is null then raise exception 'Seul le propriétaire peut inviter un partenaire pour cette boutique.'; end if;
+  perform private.take_limit('seller_partner_invite',8,interval '1 hour');
+  update public.seller_partner_invitations set status='cancelled',updated_at=now()
+  where seller_id=v_user and shop_id=p_shop_id and invited_email=v_email and status='pending';
+  v_token := encode(extensions.gen_random_bytes(32),'hex');
+  insert into public.seller_partner_invitations(shop_id,seller_id,invited_email,token_hash,expires_at)
+  values(p_shop_id,v_user,v_email,encode(extensions.digest(convert_to(v_token,'UTF8'),'sha256'),'hex'),v_exp)
+  returning id into v_id;
+  return jsonb_build_object('invitation_id',v_id,'token',v_token,'email',v_email,'expires_at',v_exp,'commission_rate_bps',500,'term_days',365);
+end;
+$$;
+
+create or replace function public.seller_partner_invitation_decide(p_token text,p_accept boolean,p_permissions text[] default '{}'::text[])
+returns uuid
+language plpgsql security definer
+set search_path = pg_catalog, public, private, pg_temp
+as $$
+declare
+  v_user uuid := auth.uid();
+  v_email text;
+  v_inv public.seller_partner_invitations%rowtype;
+  v_id uuid;
+  v_allowed text[] := array['products.read','products.create','products.update','products.delete','media.manage','metrics.views','orders.read','orders.customer_name','shop.content.update'];
+begin
+  if v_user is null then raise exception 'Connectez-vous.'; end if;
+  select lower(email) into v_email from auth.users where id=v_user and email_confirmed_at is not null;
+  if v_email is null then raise exception 'Confirmez votre adresse e-mail VAlex avant de répondre.'; end if;
+  if coalesce(p_token,'')='' then raise exception 'Invitation invalide.'; end if;
+  select * into v_inv from public.seller_partner_invitations
+  where token_hash=encode(extensions.digest(convert_to(p_token,'UTF8'),'sha256'),'hex')
+  for update;
+  if v_inv.id is null or v_inv.status<>'pending' or v_inv.expires_at<=now() then
+    raise exception 'Invitation expirée, annulée ou déjà utilisée.';
+  end if;
+  if v_email<>v_inv.invited_email then raise exception 'Cette invitation a été envoyée à une autre adresse e-mail.'; end if;
+  if v_user=v_inv.seller_id then raise exception 'Le vendeur ne peut pas accepter sa propre invitation.'; end if;
+  if not p_accept then
+    update public.seller_partner_invitations set status='declined',accepted_by=v_user,accepted_at=now(),updated_at=now() where id=v_inv.id;
+    return null;
+  end if;
+  if p_permissions is null or not (p_permissions <@ v_allowed) then
+    raise exception 'Liste de permissions invalide.';
+  end if;
+  if exists(select 1 from public.seller_partner_agreements where shop_id=v_inv.shop_id and partner_id=v_user and status='active' and ends_at>now()) then
+    raise exception 'Un partenariat actif existe déjà pour ce compte et cette boutique.';
+  end if;
+  insert into public.seller_partner_agreements(shop_id,seller_id,partner_id,invitation_id,permissions,accepted_terms,commission_rate_bps,term_days,starts_at,ends_at)
+  values(v_inv.shop_id,v_inv.seller_id,v_user,v_inv.id,p_permissions,true,500,365,now(),now()+interval '365 days')
+  returning id into v_id;
+  update public.seller_partner_invitations set status='accepted',accepted_by=v_user,accepted_at=now(),updated_at=now() where id=v_inv.id;
+  return v_id;
+end;
+$$;
+
+create or replace function public.seller_partner_permissions_set(p_agreement_id uuid,p_permissions text[])
+returns boolean
+language plpgsql security definer
+set search_path = pg_catalog, public, private, pg_temp
+as $$
+declare v_user uuid:=auth.uid(); v_allowed text[]:=array['products.read','products.create','products.update','products.delete','media.manage','metrics.views','orders.read','orders.customer_name','shop.content.update'];
+begin
+  if v_user is null then raise exception 'Connectez-vous.'; end if;
+  if p_permissions is null or not (p_permissions <@ v_allowed) then raise exception 'Permissions invalides.'; end if;
+  update public.seller_partner_agreements set permissions=p_permissions,permissions_updated_at=now(),updated_at=now()
+  where id=p_agreement_id and seller_id=v_user and status='active' and ends_at>now()
+  and exists(select 1 from public.shops s where s.id=shop_id and s.owner_id=v_user);
+  return found;
+end;
+$$;
+
+create or replace function public.seller_partner_revoke(p_agreement_id uuid,p_reason text default null)
+returns boolean
+language plpgsql security definer
+set search_path = pg_catalog, public, private, pg_temp
+as $$
+declare v_user uuid:=auth.uid();
+begin
+  if v_user is null then raise exception 'Connectez-vous.'; end if;
+  update public.seller_partner_agreements set status='revoked',permissions='{}'::text[],permissions_updated_at=now(),
+    revoked_at=now(),revoked_by=v_user,revocation_reason=nullif(left(trim(coalesce(p_reason,'')),500),''),
+    commission_tail_until=now()+interval '365 days',updated_at=now()
+  where id=p_agreement_id and seller_id=v_user and status='active'
+    and exists(select 1 from public.shops s where s.id=shop_id and s.owner_id=v_user);
+  return found;
+end;
+$$;
+
+revoke all on function public.seller_partner_invite_create(uuid,text) from public,anon;
+revoke all on function public.seller_partner_invitation_decide(text,boolean,text[]) from public,anon;
+revoke all on function public.seller_partner_permissions_set(uuid,text[]) from public,anon;
+revoke all on function public.seller_partner_revoke(uuid,text) from public,anon;
+grant execute on function public.seller_partner_invite_create(uuid,text) to authenticated;
+grant execute on function public.seller_partner_invitation_decide(text,boolean,text[]) to authenticated;
+grant execute on function public.seller_partner_permissions_set(uuid,text[]) to authenticated;
+grant execute on function public.seller_partner_revoke(uuid,text) to authenticated;
