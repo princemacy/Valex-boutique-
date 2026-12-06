@@ -673,8 +673,8 @@ async function cloudflareStatusForQG(bearer: string) {
   const userClient = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
     auth: { persistSession: false }, global: { headers: { Authorization: "Bearer " + bearer } },
   });
-  const [roleResult, aalResult] = await Promise.all([userClient.rpc("current_staff_role"), userClient.rpc("current_aal")]);
-  if (roleResult.data !== "admin" || aalResult.data !== "aal2") return J({ error: "QG admin + MFA requis." }, 403);
+  const [adminResult, aalResult] = await Promise.all([userClient.rpc("is_admin"), userClient.rpc("current_aal")]);
+  if (adminResult.data !== true || aalResult.data !== "aal2") return J({ error: "QG admin + MFA requis." }, 403);
   const K = await keys();
   return J({ configured: Boolean(K.cloudflare_account && K.cloudflare_token), provider: "Cloudflare Workers AI" });
 }
@@ -684,11 +684,11 @@ async function configureCloudflareForQG(userId: string, bearer: string, accountI
     auth: { persistSession: false },
     global: { headers: { Authorization: "Bearer " + bearer } },
   });
-  const [roleResult, aalResult] = await Promise.all([
-    userClient.rpc("current_staff_role"),
+  const [adminResult, aalResult] = await Promise.all([
+    userClient.rpc("is_admin"),
     userClient.rpc("current_aal"),
   ]);
-  if (roleResult.data !== "admin" || aalResult.data !== "aal2") {
+  if (adminResult.data !== true || aalResult.data !== "aal2") {
     return J({ error: "Configuration réservée à un administrateur QG avec double vérification active." }, 403);
   }
   const account = String(accountId || "").trim();
