@@ -774,13 +774,6 @@ Deno.serve(async (req) => {
   const { data: u } = await admin.auth.getUser(tok);
   const user = u?.user;
   if (!user) return J({ error: "Connectez-vous pour utiliser l'assistant VAlex." }, 401);
-  if (task === "persona_status") {
-    const active = await proSubscriptions(user.id);
-    const proBuyer = active.some((s: any) => s.side === "buyer");
-    const proSeller = active.some((s: any) => s.side === "seller");
-    const { data: publicCosts } = await admin.rpc("ai_public_costs");
-    return J({ pro_buyer: proBuyer, pro_seller: proSeller, costs: publicCosts?.costs || [] });
-  }
   if (task === "cloudflare_config") return await configureCloudflareForQG(user.id, tok, body.account_id, body.api_token);
   if (task === "cloudflare_status") return await cloudflareStatusForQG(tok);
   if (task === "auto") {
@@ -834,6 +827,13 @@ Deno.serve(async (req) => {
 
   const { data: prof } = await admin.from("profiles").select("is_blocked,role").eq("id", user.id).maybeSingle();
   if (prof?.is_blocked) return J({ error: "Compte bloqué." }, 403);
+  if (task === "persona_status") {
+    const active = await proSubscriptions(user.id);
+    const proBuyer = active.some((s: any) => s.side === "buyer");
+    const proSeller = active.some((s: any) => s.side === "seller");
+    const { data: publicCosts } = await admin.rpc("ai_public_costs");
+    return J({ pro_buyer: proBuyer, pro_seller: proSeller, costs: publicCosts?.costs || [] });
+  }
   if (task === "scan_fraud" && prof?.role !== "admin") return J({ error: "Réservé à l'administrateur." }, 403);
 
   if (task === "site_audit_start" || task === "site_audit_status") {
