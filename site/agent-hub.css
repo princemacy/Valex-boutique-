@@ -56,3 +56,18 @@ body.agent-hub-open .agent__bg{background:rgba(12,12,12,.48)}
 .agent-hub-settings button{font-size:12px;font-weight:700;border:1px solid #eee;border-radius:10px;padding:8px 10px;background:#fafafa}
 @media(max-width:599px){.agent__panel.agent-hub-panel{height:100dvh;max-height:100dvh;border-radius:0}.agent-hub-head{padding-top:max(12px,env(safe-area-inset-top))}.agent-hub-history{padding-top:max(14px,env(safe-area-inset-top))}}
 @media(prefers-reduced-motion:reduce){.agent-hub-panel *{animation:none!important;transition:none!important}}
+
+/* Dedicated product photo studio, sharing existing server-side billing handlers. */
+.agent-hub-studio{position:absolute;z-index:8;inset:0;overflow:auto;background:#fff;padding:16px}
+.agent-hub-studio[hidden]{display:none!important}
+.agent-hub-studio-head{display:flex;align-items:flex-start;gap:12px;margin-bottom:14px}
+.agent-hub-studio-head>div{flex:1}
+.agent-hub-studio-head strong{font-size:17px;font-weight:800}
+.agent-hub-studio-head p{margin:4px 0;color:#777;font-size:12px}
+.agent-hub-studio-upload{width:100%;padding:15px;border:1px dashed #d9b27c;border-radius:14px;background:#fffaf2;color:#80551d;font-size:13px;font-weight:750}
+.agent-hub-studio-group{margin-top:18px}
+.agent-hub-studio-group>span{display:block;margin-bottom:9px;color:#777;font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+.agent-hub-studio-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.agent-hub-studio-grid button{min-height:58px;padding:10px;border:1px solid #eee;border-radius:13px;background:#fff;color:#292929;text-align:left;font-size:12px;font-weight:700}
+.agent-hub-studio-grid button:hover{border-color:#d9b27c;background:#fffaf2}
+.agent-hub-studio-note{margin-top:18px;padding:12px;border-radius:12px;background:#f7f5f1;color:#756b5c;font-size:11px;line-height:1.5}
