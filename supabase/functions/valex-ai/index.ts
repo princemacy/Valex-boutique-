@@ -286,7 +286,7 @@ function expiredIn(t: string): string | null {
 }
 
 const SELLER_TASKS = new Set(["describe", "seller", "clean_photo", "seller_photo", "shop_layout"]);
-const KNOWN_TASKS = new Set(["describe", "assistant", "moderate", "translate", "support", "seller", "clean_photo", "seller_photo", "shop_layout", "scan_fraud", "site_audit_start", "site_audit_status", "cloudflare_config", "auto"]);
+const KNOWN_TASKS = new Set(["describe", "assistant", "moderate", "translate", "support", "seller", "clean_photo", "seller_photo", "shop_layout", "scan_fraud", "site_audit_start", "site_audit_status", "cloudflare_config", "cloudflare_status", "auto"]);
 const BANNED = /\b(pistolet|fusil|munition|arme à feu|glock|kalach|ak-?47|cocaïne|crack|héroïne|marijuana|cannabis|weed|zeb|ecstasy|tramadol|codéine|faux papier|faux passeport|permis falsifié|compte piraté|crack(é|e) logiciel|logiciel cracké|malware|ransomware|keylogger|carte clonée|cvv)\b/i;
 
 // Accueil IA du bouton « Contacter un agent ». Le modele ne recoit aucun
@@ -669,6 +669,16 @@ class InputError extends Error {
   }
 }
 
+async function cloudflareStatusForQG(bearer: string) {
+  const userClient = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+    auth: { persistSession: false }, global: { headers: { Authorization: "Bearer " + bearer } },
+  });
+  const [roleResult, aalResult] = await Promise.all([userClient.rpc("current_staff_role"), userClient.rpc("current_aal")]);
+  if (roleResult.data !== "admin" || aalResult.data !== "aal2") return J({ error: "QG admin + MFA requis." }, 403);
+  const K = await keys();
+  return J({ configured: Boolean(K.cloudflare_account && K.cloudflare_token), provider: "Cloudflare Workers AI" });
+}
+
 async function configureCloudflareForQG(userId: string, bearer: string, accountId: string, apiToken: string) {
   const userClient = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
     auth: { persistSession: false },
@@ -743,6 +753,7 @@ Deno.serve(async (req) => {
   const user = u?.user;
   if (!user) return J({ error: "Connectez-vous pour utiliser l'assistant VAlex." }, 401);
   if (task === "cloudflare_config") return await configureCloudflareForQG(user.id, tok, body.account_id, body.api_token);
+  if (task === "cloudflare_status") return await cloudflareStatusForQG(tok);
   if (task === "auto") {
     const question = String(body.question || "").slice(0, 1200);
     const ruleRoute = (q: string) => /\b(ma boutique|mon magasin|mes ventes|mes commandes vendeur|publier|modifier (un|le|mon) produit|fiche produit|stock de ma|inventaire de ma|chiffre d'affaires|retoucher|retouche|fond (premium|professionnel)|nouveau décor|variantes? photo|filigrane|studio photo|seller|my shop|my sales|inventory|product listing)\b/i.test(q) ? "seller" : "buyer";
