@@ -1549,6 +1549,13 @@ body.hasbeta .shell .nav{top:34px}
 .splash img{width:84px;height:84px;border-radius:20px}
 .splash .brand{font-size:30px}
 @keyframes spIn{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+
+/* VAlex — indicateur lumineux d'onglet actif (barre, pas de point) */
+.tabbar a.on::before{content:none!important;display:none!important}
+.tabbar a.on::after{content:"";position:absolute;left:50%;bottom:3px;transform:translateX(-50%);width:22px;height:3px;border-radius:999px;background:linear-gradient(90deg,#C98512 0%,#F5C65B 48%,#D99A25 100%);box-shadow:0 0 4px rgba(222,164,52,.72),0 0 10px rgba(222,164,52,.38);pointer-events:none;animation:va-active-glow-in .28s cubic-bezier(.22,1,.36,1) both}
+.tabbar a.on{padding-bottom:5px}
+@keyframes va-active-glow-in{from{opacity:0;transform:translateX(-50%) scaleX(.35)}to{opacity:1;transform:translateX(-50%) scaleX(1)}}
+@media(prefers-reduced-motion:reduce){.tabbar a.on::after{animation:none}}
 </style>
 <link rel="stylesheet" href="/valex-pro-public.css">
 <link rel="stylesheet" href="/account-messaging.css"></head>
