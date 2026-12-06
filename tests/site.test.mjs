@@ -731,7 +731,7 @@ test("le nouvel espace partenaires est chargé, distinct du programme ambassadeu
   const programs = site("account-programs.js");
   const dashboard = site("partner-dashboard.js");
   const css = site("partner-dashboard.css");
-  const migration = repoFile("supabase/migrations/20261206103300_partner_dashboard_rpc.sql");
+  const migration = repoFile("supabase/migrations/20261206103940_partner_dashboard_rpc.sql");
   const sw = site("sw.js");
 
   assert.ok(html.includes('src="/partner-dashboard.js"'));
