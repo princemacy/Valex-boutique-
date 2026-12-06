@@ -253,7 +253,7 @@ function expiredIn(t: string): string | null {
 }
 
 const SELLER_TASKS = new Set(["describe", "seller", "clean_photo", "seller_photo", "shop_layout"]);
-const KNOWN_TASKS = new Set(["describe", "assistant", "moderate", "translate", "support", "seller", "clean_photo", "seller_photo", "shop_layout", "scan_fraud", "site_audit_start", "site_audit_status"]);
+const KNOWN_TASKS = new Set(["describe", "assistant", "moderate", "translate", "support", "seller", "clean_photo", "seller_photo", "shop_layout", "scan_fraud", "site_audit_start", "site_audit_status", "cloudflare_config"]);
 const BANNED = /\b(pistolet|fusil|munition|arme à feu|glock|kalach|ak-?47|cocaïne|crack|héroïne|marijuana|cannabis|weed|zeb|ecstasy|tramadol|codéine|faux papier|faux passeport|permis falsifié|compte piraté|crack(é|e) logiciel|logiciel cracké|malware|ransomware|keylogger|carte clonée|cvv)\b/i;
 
 // Accueil IA du bouton « Contacter un agent ». Le modele ne recoit aucun
@@ -634,6 +634,46 @@ class InputError extends Error {
   }
 }
 
+async function configureCloudflareForQG(userId: string, bearer: string, accountId: string, apiToken: string) {
+  const userClient = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+    auth: { persistSession: false },
+    global: { headers: { Authorization: "Bearer " + bearer } },
+  });
+  const [roleResult, aalResult] = await Promise.all([
+    userClient.rpc("current_staff_role"),
+    userClient.rpc("current_aal"),
+  ]);
+  if (roleResult.data !== "admin" || aalResult.data !== "aal2") {
+    return J({ error: "Configuration réservée à un administrateur QG avec double vérification active." }, 403);
+  }
+  const account = String(accountId || "").trim();
+  const token = String(apiToken || "").trim();
+  if (!/^[a-fA-F0-9]{32}$/.test(account) || token.length < 30 || token.length > 300 || /[\\s]/.test(token)) {
+    return J({ error: "Identifiant de compte ou API Token invalide." }, 400);
+  }
+  const test = await fetch("https://api.cloudflare.com/client/v4/accounts/" + account + "/ai/run/@cf/openai/gpt-oss-120b", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ messages: [{ role: "user", content: "Reply with OK only." }], max_tokens: 3 }),
+  });
+  const result = await test.json().catch(() => null);
+  if (!test.ok || result?.success === false) {
+    return J({ error: "Cloudflare a refus ce token ou l’accès Workers AI. Vérifiez le droit Workers AI:Run et le compte ciblé." }, 400);
+  }
+  const stored = await userClient.rpc("admin_cloudflare_config_set", {
+    p_account_id: account,
+    p_api_token: token,
+  });
+  if (stored.error || stored.data !== true) {
+    return J({ error: "Le coffre VAlex n’a pas accepté la configuration. Le secret n’a pas été affiché." }, 500);
+  }
+  KEYS.cloudflare_account = account;
+  KEYS.cloudflare_token = token;
+  keysAt = Date.now();
+  await logGuardEvent({ user_id: userId, assistant_mode: "system", task: "cloudflare_config", event_code: "cloudflare_configuration_saved", severity: "info", provider: "cloudflare", detail: "API Token vérifié puis enregistré dans le coffre privé." });
+  return J({ configured: true, provider: "Cloudflare Workers AI", model: "@cf/openai/gpt-oss-120b", saved: true });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const t0 = Date.now();
@@ -667,6 +707,7 @@ Deno.serve(async (req) => {
   const { data: u } = await admin.auth.getUser(tok);
   const user = u?.user;
   if (!user) return J({ error: "Connectez-vous pour utiliser l'assistant VAlex." }, 401);
+  if (task === "cloudflare_config") return await configureCloudflareForQG(user.id, tok, body.account_id, body.api_token);
   if (!KNOWN_TASKS.has(task)) return J({ error: "Tâche inconnue." }, 400);
 
   const conversationId = String(body.conversation_id || "").trim();
