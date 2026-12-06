@@ -754,3 +754,32 @@ test("le nouvel espace partenaires est chargé, distinct du programme ambassadeu
   assert.doesNotMatch(migration, /grant select on public\.influencer_commissions/i);
   assert.doesNotMatch(dashboard, /service_role|SUPABASE_SERVICE_ROLE_KEY|moncash_number|natcash_number/i);
 });
+
+
+test("VAlex Intelligence masque les fournisseurs, permet de couper Auto et réserve les personas Pro", () => {
+  const hub = site("agent-hub.js");
+  const html = site("index.html");
+  const worker = site("_worker.js");
+  const ai = repoFile("supabase/functions/valex-ai/index.ts");
+  const billing = repoFile("supabase/functions/valex-ai/core/ai-billing.mjs");
+
+  assert.ok(hub.includes("hubSettingsClose"));
+  assert.ok(hub.includes("toggleAutoMode"));
+  assert.ok(hub.includes("assistant_persona:S.persona"));
+  assert.doesNotMatch(hub, /m\.meta\.provider|d\.provider|Cloudflare AI|groq:|openrouter:|siliconflow|api\.z\.ai|opencode\.ai/i);
+  assert.doesNotMatch(html, /va-diag|Toujours sur le logo après 8 s|show\('ERREUR:/);
+  assert.ok(worker.includes("/influencer-program.js?v=20261206-safe"));
+  assert.ok(repoExists("site/influencer-program.js"));
+
+  for (const provider of ['id: "siliconflow"', 'id: "zai"', 'id: "openrouter"', 'id: "opencode"']) {
+    assert.ok(ai.includes(provider), "provider route missing: " + provider);
+  }
+  assert.ok(ai.includes('task === "persona_status"'));
+  assert.ok(ai.includes('code: "persona_pro_required"'));
+  assert.ok(ai.includes("delete publicOut.provider"));
+  assert.ok(ai.includes("OPENCODE_API_KEY"));
+  assert.ok(billing.includes("buyer_macy"));
+  assert.ok(billing.includes("buyer_ulyss"));
+  assert.ok(billing.includes("seller_macy"));
+  assert.ok(billing.includes("seller_ulyss"));
+});
