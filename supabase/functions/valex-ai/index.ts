@@ -176,19 +176,24 @@ async function discover(p: typeof OAI[number], key: string): Promise<string[]> {
   } catch { CANDS[p.id] = []; }
   return CANDS[p.id];
 }
-async function oai(p: typeof OAI[number], msgs: Msg[], json = false, signal?: AbortSignal): Promise<Out> {
+async function oai(p: typeof OAI[number], msgs: Msg[], json = false, signal?: AbortSignal, persona = "maky"): Promise<Out> {
   const K = await keys();
   let last = "";
   for (const [ki, kn] of p.key.entries()) {
     if (!K[kn]) continue;
     const url = p.acct ? p.url.replace("{ACC}", K[p.acct[ki]] || "") : p.url;
-    const list = [...new Set([...(FOUND[p.id] ? [FOUND[p.id]] : []), ...p.models])];
+    const personaModels: Record<string, Record<string, string[]>> = {
+      macy: { opencode: ["gpt-6.1-sol"], openrouter: ["openai/gpt-6.1-sol"], zai: ["glm-5.3"] },
+      ulyss: { opencode: ["gpt-6-astra"], openrouter: ["openai/gpt-6-astra"], zai: ["glm-5.3"] },
+    };
+    const preferred = personaModels[persona]?.[p.id] || [];
+    const list = [...new Set([...preferred, ...(FOUND[p.id] ? [FOUND[p.id]] : []), ...p.models])];
     if (!p.acct && (!p.models.length || !FOUND[p.id])) for (const m of await discover(p, K[kn])) if (!list.includes(m)) list.push(m);
     for (const model of list.slice(0, 5)) {
       try {
         const r = await withTimeout(fetch(url, {
           method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + K[kn], "HTTP-Referer": "https://valex.boutique", "X-Title": "VAlex Boutique" },
-          body: JSON.stringify({ model, messages: msgs, temperature: 0.4, max_tokens: 2400, ...(json ? { response_format: { type: "json_object" } } : {}) }),
+          body: JSON.stringify({ model, messages: msgs, temperature: 0.4, max_tokens: persona === "ulyss" ? 1400 : persona === "macy" ? 1800 : 2400, ...(json ? { response_format: { type: "json_object" } } : {}) }),
           signal,
         }), 30000, signal);
         const d = await r.json().catch(() => ({}));
@@ -202,14 +207,21 @@ async function oai(p: typeof OAI[number], msgs: Msg[], json = false, signal?: Ab
   throw new AIUnavailableError(last || p.id + " sans clé");
 }
 
-async function ask(msgs: Msg[], o: { image?: string; json?: boolean; signal?: AbortSignal } = {}): Promise<Out & { tried: string[] }> {
+async function ask(msgs: Msg[], o: { image?: string; json?: boolean; signal?: AbortSignal; persona?: string } = {}): Promise<Out & { tried: string[] }> {
   const tried: string[] = [];
   if (o.image) { try { const r = await gemini(msgs, o.image, o.json, o.signal); return { ...r, tried }; } catch (e) { tried.push((e as Error).message); } }
-  const order = ["groq", "openrouter", "mistral", "GEMINI", "cloudflare", "sambanova", "nvidia"];
+  const persona = ["maky","vira","macy","ulyss"].includes(String(o.persona || "").toLowerCase()) ? String(o.persona).toLowerCase() : "maky";
+  const orders: Record<string,string[]> = {
+    maky: ["siliconflow","zai","groq","openrouter","GEMINI","mistral","cloudflare","sambanova","nvidia"],
+    vira: ["zai","siliconflow","openrouter","groq","GEMINI","mistral","cloudflare","sambanova","nvidia"],
+    macy: ["opencode","zai","openrouter","siliconflow","groq","GEMINI","mistral","cloudflare","sambanova","nvidia"],
+    ulyss: ["opencode","openrouter","zai","siliconflow","groq","GEMINI","mistral","cloudflare","sambanova","nvidia"],
+  };
+  const order = orders[persona];
   for (const id of order) {
     try {
-      if (id === "GEMINI") { if (o.image) continue; const r = await gemini(msgs, undefined, o.json); return { ...r, tried }; }
-      const p = OAI.find((x) => x.id === id)!; const r = await oai(p, msgs, o.json, o.signal); return { ...r, tried };
+      if (id === "GEMINI") { if (o.image) continue; const r = await gemini(msgs, undefined, o.json, o.signal); return { ...r, tried }; }
+      const p = OAI.find((x) => x.id === id)!; const r = await oai(p, msgs, o.json, o.signal, persona); return { ...r, tried };
     } catch (e) { tried.push((e as Error).message); }
   }
   throw new AIUnavailableError(tried.join(" | "));
