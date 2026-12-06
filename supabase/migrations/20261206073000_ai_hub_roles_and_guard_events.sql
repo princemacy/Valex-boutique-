@@ -52,7 +52,7 @@ grant insert, select, update, delete on public.ai_guard_events to service_role;
 drop policy if exists ai_guard_events_admin_read on public.ai_guard_events;
 create policy ai_guard_events_admin_read
   on public.ai_guard_events for select to authenticated
-  using (public.is_admin());
+  using (public.is_admin() or public.current_staff_role() is not null);
 
 comment on table public.ai_guard_events is
   'Privacy-safe AI supervision events. Do not store full prompts, responses, secrets, or customer documents here.';
