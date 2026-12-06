@@ -85,7 +85,7 @@ const OAI: { id: string; key: string[]; url: string; models: string[]; acct?: st
   { id: "nvidia", key: ["nvidia"], url: "https://integrate.api.nvidia.com/v1/chat/completions", models: [] },
   { id: "sambanova", key: ["sambanova"], url: "https://api.sambanova.ai/v1/chat/completions", models: [] },
   // Cloudflare Workers AI : compte principal uniquement
-  { id: "cloudflare", key: ["cloudflare_token"], acct: ["cloudflare_account"], url: "https://api.cloudflare.com/client/v4/accounts/{ACC}/ai/v1/chat/completions", models: ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/openai/gpt-oss-120b", "@cf/meta/llama-3.1-8b-instruct"] },
+  { id: "cloudflare", key: ["cloudflare_token"], acct: ["cloudflare_account"], url: "https://api.cloudflare.com/client/v4/accounts/{ACC}/ai/v1/chat/completions", models: ["@cf/openai/gpt-oss-120b", "@cf/zai-org/glm-4.7-flash"] },
 ];
 let GEMINI_MODELS: string[] = [];
 async function geminiModels(key: string) {
@@ -227,8 +227,8 @@ function expiredIn(t: string): string | null {
   return (day ? day + "/" : "") + month + "/" + year;
 }
 
-const SELLER_TASKS = new Set(["describe", "seller", "clean_photo", "shop_layout"]);
-const KNOWN_TASKS = new Set(["describe", "assistant", "moderate", "translate", "support", "seller", "clean_photo", "shop_layout", "scan_fraud", "site_audit_start", "site_audit_status"]);
+const SELLER_TASKS = new Set(["describe", "seller", "clean_photo", "seller_photo", "shop_layout"]);
+const KNOWN_TASKS = new Set(["describe", "assistant", "moderate", "translate", "support", "seller", "clean_photo", "seller_photo", "shop_layout", "scan_fraud", "site_audit_start", "site_audit_status"]);
 const BANNED = /\b(pistolet|fusil|munition|arme à feu|glock|kalach|ak-?47|cocaïne|crack|héroïne|marijuana|cannabis|weed|zeb|ecstasy|tramadol|codéine|faux papier|faux passeport|permis falsifié|compte piraté|crack(é|e) logiciel|logiciel cracké|malware|ransomware|keylogger|carte clonée|cvv)\b/i;
 
 // Accueil IA du bouton « Contacter un agent ». Le modele ne recoit aucun
@@ -714,7 +714,8 @@ Deno.serve(async (req) => {
   // immobiliser des credits.
   const img900 = cleanB64(body.image, 900000);
   const cleanImg = task === "clean_photo" ? cleanB64(body.image, 1500000) : img900;
-  if (task === "clean_photo" && !cleanImg) return J({ error: "Envoyez une photo (JPEG ou PNG)." }, 400);
+  if ((task === "clean_photo" || task === "seller_photo") && !cleanImg) return J({ error: "Envoyez une photo (JPEG ou PNG)." }, 400);
+  if (task === "seller_photo" && !["light_enhance","new_scene","pro_background","protected_retouch","three_variants"].includes(photoAction)) return J({ error: "Action photo inconnue." }, 400);
   if (task === "assistant" && String(body.question || "").trim().length < 2 && !img900) return J({ error: "Posez votre question." }, 400);
   if (task === "support" && String(body.question || "").trim().length < 2) return J({ error: "Écrivez votre question." }, 400);
   if (task === "translate" && !String(body.text || "").trim()) return J({ error: "Écrivez le texte à traduire." }, 400);
@@ -727,11 +728,13 @@ Deno.serve(async (req) => {
   const today = new Date().toISOString().slice(0, 10);
   const language = body.language === "ht" ? "ht" : "fr";
   const responseLanguage = language === "ht" ? "kreyòl ayisyen" : "français simple";
+  const photoAction = String(body.photo_action || "light_enhance");
   const billing = billingFor(task, {
     hasImage: Boolean(img900),
     wantsWeb: Boolean(body.web),
     hasShop: Boolean(shop),
     isProBuyer,
+    photoAction,
   });
 
   let freeQuota: any = null;
@@ -866,10 +869,14 @@ Deno.serve(async (req) => {
     } else if (task === "clean_photo") {
       const img = cleanImg as string;
       out = await cleanPhoto(img, {
-        removeBackground: body.photo_action === "remove_background",
+        removeBackground: photoAction === "remove_background",
         userId: user.id,
         shopId: shop!.id as string,
         language: responseLanguage,
+      });
+    } else if (task === "seller_photo") {
+      out = await sellerPhotoEdit(cleanImg as string, photoAction, {
+        userId: user.id, shopId: shop!.id as string, prompt: String(body.prompt || "").slice(0, 600),
       });
     } else if (task === "shop_layout") {
       out = await shopLayout(shop!, responseLanguage);
