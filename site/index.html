@@ -2089,6 +2089,14 @@ function paintNav(){
 }
 
 async function route(){
+  // Partner pages are rendered by partner-dashboard.js. Do not let the main SPA
+  // fall through to V.home(), which was replacing the partner view on navigation.
+  if(/^#\/(?:espace-partenaires|invitation-partenaire)(?:[/?]|$)/.test(location.hash)){
+    $('#shell').classList.remove('vendor','feedmode');
+    $('#nav').classList.add('hidden');
+    closeNav();
+    return;
+  }
   const h=(location.hash.replace('#/','')||'');
   const [seg0,a0]=h.split('/'); const seg=seg0.split('?')[0], a=a0;
   pageMeta(h.split('?')[0]);
