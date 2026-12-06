@@ -92,6 +92,32 @@ create policy ai_messages_update_own
     )
   );
 
+
+-- Safe public view of the currently active credit rates; no payment or secret data.
+create or replace function public.ai_public_costs()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $ai_costs$
+  select jsonb_build_object(
+    'costs',
+    coalesce(jsonb_agg(jsonb_build_object(
+      'code', code, 'side', side, 'kind', kind,
+      'cost_min', cost_min, 'cost_max', cost_max
+    ) order by code), '[]'::jsonb)
+  )
+  from public.credit_costs
+  where active = true
+    and (code like 'buyer_%' or code like 'seller_%' or code like 'photo_%');
+$ai_costs$;
+
+revoke all on function public.ai_public_costs() from public, anon;
+grant execute on function public.ai_public_costs() to authenticated;
+comment on function public.ai_public_costs() is
+  'Returns active VAlex AI credit rates only; used by the assistant UI to display server-configured costs.';
+
 comment on table public.ai_guard_events is
   'Privacy-safe AI supervision events. Do not store full prompts, responses, secrets, or customer documents here.';
 
