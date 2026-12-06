@@ -6613,7 +6613,7 @@ fetchCatalog=async function(opts){
 })();
 
 /* ==========================================================
-   PHASE 1i (30/10) — paiement en ligne MonCash (MonCashConnect),
+   PHASE 1i (30/10) — checkout en ligne unifié via Kobara (MonCashConnect retiré),
    image pour statut WhatsApp, livraison express et terminal,
    gourdes / dollars / dola, politique de retour, fiche confiance,
    assistance qui transmet à l'équipe, journal des erreurs
@@ -6635,38 +6635,10 @@ setTimeout(async ()=>{ try{ const {data}=await sb.from('app_settings').select('k
 
 /* page produit en 2 colonnes sur PC : on retire la classe ailleurs */
 window.addEventListener('hashchange',()=>{ if(!/^#\/produit\//.test(location.hash)){ const vw=document.getElementById('view'); if(vw)vw.classList.remove('pdp'); } });
-/* ---------- 2. Paiement en ligne MonCash ---------- */
-async function payOnline(orderId,btn){
-  if(!/^https:/.test(location.protocol)){ return ask({title:'Paiement MonCash',body:'<p>Le paiement en ligne marchera dès que VAlex sera publié sur son adresse internet.</p>',ok:'Compris',cancel:false}); }
-  if(btn){btn.disabled=true; btn.lastChild.textContent='Ouverture de MonCash…';}
-  const {data,error}=await sb.functions.invoke('valex-pay',{body:{action:'create',order_id:orderId,return_url:location.origin+location.pathname+'#/commande/'+orderId+'?paye=1'}});
-  if(btn){btn.disabled=false; btn.lastChild.textContent='Payer avec MonCash';}
-  if(error){ let m='Paiement indisponible pour le moment.'; try{const b=await error.context.json(); if(b&&b.error)m=b.error;}catch(e){} return toast(m); }
-  if(data&&data.paymentUrl)location.href=data.paymentUrl; else toast((data&&data.error)||'Paiement indisponible.');
-}
-const payBtn=(id)=>ONLINE_PAY?'<button class="btn btn--pri paybtn" data-payon="'+attr(id)+'">'+ico('money',2)+'<span>Payer avec MonCash</span></button>'
-  :'<button class="btn paybtn" disabled>'+ico('money',2)+'<span>Paiement en ligne : bientôt</span></button>';
-(function(){
-const _d=V.orderDetail;
-V.orderDetail=async function(id){
-  await _d.call(this,id);
-  const oid=String(id||'').split('?')[0];
-  if(/[?&]paye=1/.test(location.hash)){ const {data}=await sb.functions.invoke('valex-pay',{body:{action:'status',order_id:oid}}).catch(()=>({}));
-    toast(data&&data.paid?'Paiement reçu. Merci !':'Paiement en cours de confirmation : rafraîchissez dans une minute.'); }
-  const {data:o}=await sb.from('orders').select('id,status,payment_status,payment_method,total_cents').eq('id',oid).maybeSingle(); if(!o)return;
-  const h=$('#view .phead');
-  if(o.payment_status==='received'){ if(h)h.insertAdjacentHTML('afterend','<div class="ostate ostate--delivered">'+ico('money',2)+'<span><b>Payée</b>. '+(o.payment_method==='online'?'Le paiement en ligne est confirmé.':'Le vendeur a confirmé avoir reçu le paiement.')+'</span></div>'); return; }
-  if(!ONLINE_PAY&&o.payment_method!=='online')return; /* paiement à la livraison : rien à payer en ligne */
-  if(o.status!=='cancelled'&&o.status!=='delivered'&&h){ h.insertAdjacentHTML('afterend','<div class="paycard enter"><div><strong>Payer maintenant en ligne</strong><span>MonCash, sécurisé. L\'argent est gardé jusqu\'à la livraison, puis versé au vendeur.</span></div>'+payBtn(o.id)+'</div>');
-    $$('[data-payon]').forEach(b=>b.onclick=()=>payOnline(b.dataset.payon,b)); }
-};
-const _t=V.thanks;
-V.thanks=function(){ _t.call(this); let info=null; try{info=JSON.parse(sessionStorage.getItem('valex_done')||'null');}catch(e){}
-  if(!ONLINE_PAY)return;
-  ((info&&info.orders)||[]).forEach(o=>{ const a=$('#view a[href="#/commande/'+attr(o.id)+'"]'); if(a)a.insertAdjacentHTML('beforebegin',payBtn(o.id)); });
-  $$('[data-payon]').forEach(b=>b.onclick=()=>payOnline(b.dataset.payon,b)); };
-})();
-
+/* ---------- 2. Paiement en ligne unifié VAlex/Kobara ---------- */
+/* Le paiement est créé et confirmé par le checkout groupé valex-kobara.
+   L'ancien valex-pay/MonCashConnect renvoie 410 et ne doit plus être appelé
+   par l'interface. Les moyens MonCash/NatCash du vendeur restent distincts. */
 /* ---------- 3. Image pour le statut WhatsApp ---------- */
 function loadQR(){ return window.qrcode?Promise.resolve():new Promise((res,rej)=>{ const s=document.createElement('script'); s.src='https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js'; s.onload=res; s.onerror=rej; document.head.appendChild(s); }); }
 async function statusImage(p,shop){
@@ -7013,20 +6985,20 @@ document.addEventListener('change',e=>{ if(e.target&&e.target.id==='pU'){ const 
 ORDER_LABEL.pending='À remettre par le vendeur'; ORDER_LABEL.confirmed='En préparation';
 const RSTEP={at_origin:'Déposé au relais de départ',in_transit:'En route vers votre relais',at_destination:'Arrivé : à retirer au relais',picked_up:'Retiré'};
 
-/* ---------- 1. Connexion Google / Facebook : on vérifie d'abord que le fournisseur est branché ---------- */
+/* ---------- 1. Connexion Google uniquement ---------- */
+/* Facebook OAuth a été retiré. Google GIS est prioritaire ; OAuth Google
+   via Supabase reste le chemin de secours si le bouton GIS ne monte pas. */
 let AUTHSET=null;
 async function authSettings(){ if(AUTHSET)return AUTHSET; try{ const r=await fetch(SB_URL+'/auth/v1/settings',{headers:{apikey:SB_KEY}}); AUTHSET=(await r.json()).external||{}; }catch(e){ AUTHSET={}; } return AUTHSET; }
 async function oauthIn(p){
-  const st=await authSettings(); const nm=p==='google'?'Google':'Facebook';
-  const off=()=>ask({title:nm+' pas encore branché',body:'<p>La connexion avec '+nm+' s\'active dès que VAlex aura terminé son réglage. En attendant, créez votre compte avec votre email : ça prend une minute.</p>',ok:'Compris',cancel:false});
-  if(st[p]===false)return off();
-  const {error}=await sb.auth.signInWithOAuth({provider:p,options:{redirectTo:location.origin+location.pathname}});
-  if(error){ if(/provider|enabled|unsupported/i.test(error.message||''))return off(); fail(error,nm); }
+  if(p!=='google')return;
+  const st=await authSettings();
+  const off=()=>ask({title:'Google pas encore branché',body:'<p>La connexion Google sera active dès que VAlex aura relié son compte Google. En attendant, créez votre compte avec votre email : ça prend une minute.</p>',ok:'Compris',cancel:false});
+  if(st.google===false)return off();
+  const {error}=await sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}});
+  if(error){ if(/provider|enabled|unsupported/i.test(error.message||''))return off(); fail(error,'Google'); }
 }
-(function(){ const _a=V.account; V.account=async function(){ const r=await _a.apply(this,arguments);
-  const g=$('#gIn'); if(g&&!$('#fIn')){ g.onclick=()=>oauthIn('google');
-    g.insertAdjacentHTML('afterend','<button class="btn btn--wide fbbtn" id="fIn"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="#1877F2" d="M24 12a12 12 0 1 0-13.9 11.9v-8.4H7.1V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12z"/></svg>Continuer avec Facebook</button>');
-    $('#fIn').onclick=()=>oauthIn('facebook'); }
+(function(){ const _a=V.account; V.account=async function(){ const r=await _a.apply(this,arguments); const g=$('#gIn'); if(g)g.onclick=()=>oauthIn('google');
   if(S.user&&!$('#relaisLink')){ const {data:rl}=await sb.rpc('my_relay'); if(rl){ const v=$('#view'); if(v)v.insertAdjacentHTML('afterbegin','<a class="card enter relaiscta" id="relaisLink" href="#/relais"><div class="card__b">'+ico('box',2)+'<span><b>Espace relais VAlex</b><em>Taper les codes des colis</em></span>'+ico('chev',2)+'</div></a>'); } }
   return r; }; })();
 
