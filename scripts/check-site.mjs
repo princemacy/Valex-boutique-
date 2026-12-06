@@ -124,8 +124,8 @@ if (cdn < 0 || startTag < 0 || endTag < 0) {
 for (const file of files.filter((f) => /\.(m?js)$/.test(f))) {
   const check = spawnSync(process.execPath, ["--check", file], { encoding: "utf8" });
   if (check.status !== 0) {
-    const lines = (check.stderr || "").trim().split("\\n");
-    const caretIndex = lines.findIndex((line) => /^\\s*\\^/.test(line));
+    const lines = (check.stderr || "").trim().split("\n");
+    const caretIndex = lines.findIndex((line) => /^\s*\^/.test(line));
     const source = caretIndex > 0 ? lines[caretIndex - 1] : "";
     const column = caretIndex > 0 ? lines[caretIndex].indexOf("^") : -1;
     const excerpt = source && column >= 0 ? source.slice(Math.max(0, column - 100), column + 100) : "";
