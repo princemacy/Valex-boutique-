@@ -117,11 +117,19 @@ async function geminiModels(key: string) {
   return GEMINI_MODELS;
 }
 
-async function withTimeout(p: Promise<Response>, ms: number) {
-  return await Promise.race([p, new Promise<Response>((_, r) => setTimeout(() => r(new Error("délai dépassé")), ms))]);
+async function withTimeout(p: Promise<Response>, ms: number, signal?: AbortSignal) {
+  return await new Promise<Response>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("délai dépassé")), ms);
+    const abort = () => reject(new DOMException("Génération arrêtée", "AbortError"));
+    if (signal) {
+      if (signal.aborted) { clearTimeout(timer); reject(new DOMException("Génération arrêtée", "AbortError")); return; }
+      signal.addEventListener("abort", abort, { once: true });
+    }
+    p.then(resolve, reject).finally(() => { clearTimeout(timer); if (signal) signal.removeEventListener("abort", abort); });
+  });
 }
 
-async function gemini(msgs: Msg[], image?: string, json = false): Promise<Out> {
+async function gemini(msgs: Msg[], image?: string, json = false, signal?: AbortSignal): Promise<Out> {
   const K = await keys();
   const sys = msgs.filter((m) => m.role === "system").map((m) => m.content).join("\n");
   const contents = msgs.filter((m) => m.role !== "system").map((m, i, a) => {
@@ -138,7 +146,8 @@ async function gemini(msgs: Msg[], image?: string, json = false): Promise<Out> {
           method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": K[kn] },
           body: JSON.stringify({ systemInstruction: sys ? { parts: [{ text: sys }] } : undefined, contents,
             generationConfig: { temperature: 0.4, maxOutputTokens: 2400, ...(json ? { responseMimeType: "application/json" } : {}) } }),
-        }), 30000);
+          signal,
+        }), 30000, signal);
         const d = await r.json();
         const t = d?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || "").join("") || "";
         if (r.ok && t) return { text: t, provider: "gemini:" + model };
@@ -163,7 +172,7 @@ async function discover(p: typeof OAI[number], key: string): Promise<string[]> {
   } catch { CANDS[p.id] = []; }
   return CANDS[p.id];
 }
-async function oai(p: typeof OAI[number], msgs: Msg[], json = false): Promise<Out> {
+async function oai(p: typeof OAI[number], msgs: Msg[], json = false, signal?: AbortSignal): Promise<Out> {
   const K = await keys();
   let last = "";
   for (const [ki, kn] of p.key.entries()) {
@@ -176,7 +185,8 @@ async function oai(p: typeof OAI[number], msgs: Msg[], json = false): Promise<Ou
         const r = await withTimeout(fetch(url, {
           method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + K[kn], "HTTP-Referer": "https://valex.boutique", "X-Title": "VAlex Boutique" },
           body: JSON.stringify({ model, messages: msgs, temperature: 0.4, max_tokens: 2400, ...(json ? { response_format: { type: "json_object" } } : {}) }),
-        }), 30000);
+          signal,
+        }), 30000, signal);
         const d = await r.json().catch(() => ({}));
         const t = d?.choices?.[0]?.message?.content || "";
         if (r.ok && t) { FOUND[p.id] = model; return { text: t, provider: p.id + ":" + model }; }
@@ -188,30 +198,30 @@ async function oai(p: typeof OAI[number], msgs: Msg[], json = false): Promise<Ou
   throw new AIUnavailableError(last || p.id + " sans clé");
 }
 
-async function ask(msgs: Msg[], o: { image?: string; json?: boolean } = {}): Promise<Out & { tried: string[] }> {
+async function ask(msgs: Msg[], o: { image?: string; json?: boolean; signal?: AbortSignal } = {}): Promise<Out & { tried: string[] }> {
   const tried: string[] = [];
-  if (o.image) { try { const r = await gemini(msgs, o.image, o.json); return { ...r, tried }; } catch (e) { tried.push((e as Error).message); } }
+  if (o.image) { try { const r = await gemini(msgs, o.image, o.json, o.signal); return { ...r, tried }; } catch (e) { tried.push((e as Error).message); } }
   const order = ["groq", "openrouter", "mistral", "GEMINI", "cloudflare", "sambanova", "nvidia"];
   for (const id of order) {
     try {
       if (id === "GEMINI") { if (o.image) continue; const r = await gemini(msgs, undefined, o.json); return { ...r, tried }; }
-      const p = OAI.find((x) => x.id === id)!; const r = await oai(p, msgs, o.json); return { ...r, tried };
+      const p = OAI.find((x) => x.id === id)!; const r = await oai(p, msgs, o.json, o.signal); return { ...r, tried };
     } catch (e) { tried.push((e as Error).message); }
   }
   throw new AIUnavailableError(tried.join(" | "));
 }
 
-async function askCloudflare(msgs: Msg[], json = false): Promise<Out> {
+async function askCloudflare(msgs: Msg[], json = false, signal?: AbortSignal): Promise<Out> {
   const K = await keys();
   if (!K.cloudflare_account || !K.cloudflare_token) {
     throw new InputError("L'accès Cloudflare Workers AI n'est pas configuré dans le coffre VAlex. Aucune autre IA ne prendra silencieusement sa place pour l'IA Boutique.", 503, "cloudflare_not_configured");
   }
   const provider = OAI.find((p) => p.id === "cloudflare");
   if (!provider) throw new InputError("Le fournisseur Cloudflare est absent de la configuration VAlex.", 503, "cloudflare_not_configured");
-  return await oai(provider, msgs, json);
+  return await oai(provider, msgs, json, signal);
 }
 
-async function cloudflareVision(image: string, prompt: string): Promise<Out> {
+async function cloudflareVision(image: string, prompt: string, signal?: AbortSignal): Promise<Out> {
   const K = await keys();
   if (!K.cloudflare_account || !K.cloudflare_token) {
     throw new InputError("Cloudflare Workers AI n'est pas configuré pour l'analyse photo.", 503, "cloudflare_not_configured");
@@ -223,7 +233,8 @@ async function cloudflareVision(image: string, prompt: string): Promise<Out> {
     method: "POST",
     headers: { Authorization: "Bearer " + K.cloudflare_token, "Content-Type": "application/json" },
     body: JSON.stringify({ task: "query", image: imageData, question: prompt, reasoning: false, max_tokens: 1200 }),
-  }), 45000);
+    signal,
+  }), 45000, signal);
   const payload = await response.json().catch(() => null);
   const value = payload?.result;
   const text = typeof value === "string" ? value : String(value?.answer || value?.response || value?.description || value?.text || "");
