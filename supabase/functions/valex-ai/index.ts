@@ -216,11 +216,13 @@ async function cloudflareVision(image: string, prompt: string): Promise<Out> {
   if (!K.cloudflare_account || !K.cloudflare_token) {
     throw new InputError("Cloudflare Workers AI n'est pas configuré pour l'analyse photo.", 503, "cloudflare_not_configured");
   }
+  const mime = image.startsWith("iVBORw0KGgo") ? "image/png" : "image/jpeg";
+  const imageData = "data:" + mime + ";base64," + image;
   const endpoint = "https://api.cloudflare.com/client/v4/accounts/" + K.cloudflare_account + "/ai/run/@cf/moondream/moondream3.1-9B-A2B";
   const response = await withTimeout(fetch(endpoint, {
     method: "POST",
     headers: { Authorization: "Bearer " + K.cloudflare_token, "Content-Type": "application/json" },
-    body: JSON.stringify({ task: "query", image: "data:image/jpeg;base64," + image, question: prompt, reasoning: false, max_tokens: 1200 }),
+    body: JSON.stringify({ task: "query", image: imageData, question: prompt, reasoning: false, max_tokens: 1200 }),
   }), 45000);
   const payload = await response.json().catch(() => null);
   const value = payload?.result;
