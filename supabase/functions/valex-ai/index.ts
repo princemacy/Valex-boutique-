@@ -286,7 +286,7 @@ function expiredIn(t: string): string | null {
 }
 
 const SELLER_TASKS = new Set(["describe", "seller", "clean_photo", "seller_photo", "shop_layout"]);
-const KNOWN_TASKS = new Set(["describe", "assistant", "moderate", "translate", "support", "seller", "clean_photo", "seller_photo", "shop_layout", "scan_fraud", "site_audit_start", "site_audit_status", "cloudflare_config"]);
+const KNOWN_TASKS = new Set(["describe", "assistant", "moderate", "translate", "support", "seller", "clean_photo", "seller_photo", "shop_layout", "scan_fraud", "site_audit_start", "site_audit_status", "cloudflare_config", "auto"]);
 const BANNED = /\b(pistolet|fusil|munition|arme à feu|glock|kalach|ak-?47|cocaïne|crack|héroïne|marijuana|cannabis|weed|zeb|ecstasy|tramadol|codéine|faux papier|faux passeport|permis falsifié|compte piraté|crack(é|e) logiciel|logiciel cracké|malware|ransomware|keylogger|carte clonée|cvv)\b/i;
 
 // Accueil IA du bouton « Contacter un agent ». Le modele ne recoit aucun
@@ -714,7 +714,7 @@ Deno.serve(async (req) => {
   const t0 = Date.now();
   let body: any = {};
   try { body = await req.json(); } catch { return J({ error: "Requête illisible." }, 400); }
-  const task = String(body.task || "");
+  let task = String(body.task || "");
   let K: Record<string, string>;
   try { K = await keys(); } catch (e) {
     await tripAI("Coffre des clés illisible : " + (e as Error).message);
@@ -743,6 +743,24 @@ Deno.serve(async (req) => {
   const user = u?.user;
   if (!user) return J({ error: "Connectez-vous pour utiliser l'assistant VAlex." }, 401);
   if (task === "cloudflare_config") return await configureCloudflareForQG(user.id, tok, body.account_id, body.api_token);
+  if (task === "auto") {
+    const question = String(body.question || "").slice(0, 1200);
+    const ruleRoute = (q: string) => /\b(ma boutique|mon magasin|mes ventes|mes commandes vendeur|publier|modifier (un|le|mon) produit|fiche produit|stock de ma|inventaire de ma|chiffre d'affaires|retoucher|retouche|fond (premium|professionnel)|nouveau décor|variantes? photo|filigrane|studio photo|seller|my shop|my sales|inventory|product listing)\b/i.test(q) ? "seller" : "buyer";
+    let routed = ruleRoute(question), routeProvider = "router:rules";
+    try {
+      const routeOut = await askCloudflare([
+        { role: "system", content: "Tu es le routeur de rôle VAlex. Classe uniquement la demande en buyer ou seller. buyer = achat, recherche produit, livraison, suivi de commande acheteur, compte acheteur. seller = gestion de sa boutique, publication produit, commandes vendeur, ventes, stock, statistiques vendeur, photos/vidéos de ses produits. Si ambigu, buyer. Réponds uniquement JSON {\\"role\\":\\"buyer|seller\\"}." },
+        { role: "user", content: question },
+      ], true, req.signal);
+      const routeJson = parseJson(routeOut.text);
+      if (routeJson?.role === "buyer" || routeJson?.role === "seller") routed = routeJson.role;
+      routeProvider = routeOut.provider;
+    } catch (_) {
+      // Cloudflare classifier unavailable: deterministic, conservative role routing.
+    }
+    task = routed === "seller" ? "seller" : "assistant";
+    await logGuardEvent({ user_id: user.id, conversation_id: String(body.conversation_id || "") || null, assistant_mode: "auto", task, event_code: "auto_role_routed", severity: "info", provider: routeProvider, request_id: requestId, detail: "Routage automatique vers le rôle adéquat; question non enregistrée dans la télémétrie." });
+  }
   if (!KNOWN_TASKS.has(task)) return J({ error: "Tâche inconnue." }, 400);
 
   const conversationId = String(body.conversation_id || "").trim();
@@ -752,7 +770,10 @@ Deno.serve(async (req) => {
       .eq("id", conversationId).eq("user_id", user.id).maybeSingle();
     if (!ownedConversation) return J({ error: "Conversation introuvable ou accès refusé." }, 404);
     const expectedMode = ["seller","clean_photo","seller_photo","shop_layout","describe","moderate"].includes(task) ? "seller" : task === "assistant" ? "buyer" : null;
-    if (expectedMode && ownedConversation.assistant_mode !== "auto" && ownedConversation.assistant_mode !== expectedMode) {
+    if (body.assistant_mode === "auto" && ownedConversation.assistant_mode !== "auto") {
+      await admin.from("ai_conversations").update({ assistant_mode: "auto", updated_at: new Date().toISOString() }).eq("id", conversationId).eq("user_id", user.id);
+    }
+    if (expectedMode && body.assistant_mode !== "auto" && ownedConversation.assistant_mode !== "auto" && ownedConversation.assistant_mode !== expectedMode) {
       await logGuardEvent({ user_id: user.id, conversation_id: conversationId, assistant_mode: ownedConversation.assistant_mode, task, event_code: "role_mismatch_blocked", severity: "medium", request_id: requestId, detail: "Tâche non conforme au rôle de conversation." });
       return J({ error: "Cette conversation appartient à un autre assistant. Ouvrez une conversation du bon rôle.", code: "assistant_role_mismatch" }, 403);
     }
@@ -1111,6 +1132,7 @@ Deno.serve(async (req) => {
         if (task === "describe") meta.left = Math.max(0, freeQuota.limit - freeQuota.used - 1);
       }
     }
+    if (out && !out.assistant_mode) out.assistant_mode = SELLER_TASKS.has(task) ? "seller" : task === "support" ? "support" : "buyer";
     await healAI();
     await admin.from("ai_log").insert({ user_id: user.id, task, provider: out?.provider || null, ok: true, ms: Date.now() - t0 });
     await logGuardEvent({ user_id: user.id, conversation_id: conversationId || null, assistant_mode: SELLER_TASKS.has(task) ? "seller" : task === "support" ? "support" : "buyer", task, event_code: "request_completed", severity: "info", provider: out?.provider || null, request_id: requestId, detail: "Génération terminée; contenu utilisateur non conservé.", metadata: { duration_ms: Date.now() - t0, charged: meta?.billing?.charged || 0, op: meta?.billing?.op || null } });
