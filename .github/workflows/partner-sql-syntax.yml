@@ -7,6 +7,7 @@ on:
     branches:
       - main
       - feature/partner-influencer-wallet
+      - feature/partner-dashboard
   pull_request:
     branches:
       - main
@@ -51,6 +52,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f scripts/partner-migration-fixture.sql
       - name: Apply feature migration to disposable PostgreSQL
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261206102149_seller_partner_contracts_wallet.sql
-      - name: Verify key schema objects
+      - name: Apply dashboard RPC migration to disposable PostgreSQL
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261206103300_partner_dashboard_rpc.sql
+      - name: Verify partner and dashboard schema objects
         run: |
-          psql -v ON_ERROR_STOP=1 -c "select to_regclass('public.seller_partner_agreements'), to_regclass('public.seller_partner_commission_debts'), to_regprocedure('public.seller_partner_invitation_decide(text,boolean,text[])'), to_regprocedure('private.influencer_commission_release_due(integer)');"
+          psql -v ON_ERROR_STOP=1 -c "select to_regclass('public.seller_partner_agreements'), to_regclass('public.seller_partner_commission_debts'), to_regprocedure('public.seller_partner_invitation_decide(text,boolean,text[])'), to_regprocedure('public.seller_partner_dashboard_summary()'), to_regprocedure('public.seller_partner_commission_history(text,integer)'), to_regprocedure('public.seller_partner_invitation_cancel(uuid)'), to_regprocedure('private.influencer_commission_release_due(integer)');"
