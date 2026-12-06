@@ -71,3 +71,6 @@ body.agent-hub-open .agent__bg{background:rgba(12,12,12,.48)}
 .agent-hub-studio-grid button{min-height:58px;padding:10px;border:1px solid #eee;border-radius:13px;background:#fff;color:#292929;text-align:left;font-size:12px;font-weight:700}
 .agent-hub-studio-grid button:hover{border-color:#d9b27c;background:#fffaf2}
 .agent-hub-studio-note{margin-top:18px;padding:12px;border-radius:12px;background:#f7f5f1;color:#756b5c;font-size:11px;line-height:1.5}
+
+.agent-hub-studio-grid button:disabled{opacity:.48;cursor:not-allowed;background:#f7f7f7;border-color:#eee}
+.agent-hub-tools button:disabled{opacity:.5;cursor:not-allowed}
