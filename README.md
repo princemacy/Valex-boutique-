@@ -3,7 +3,9 @@
 Place de marché haïtienne : boutiques examinées avant publication, paiement centralisé sécurisé VAlex lorsque le service est activé, code de réception, messagerie privée et assistant IA.
 Le paiement centralisé reste désactivé tant que son activation en production n'est pas confirmée.
 
-Ce dépôt contient la version publique du site. Les ressources et accès internes ne sont pas exposés dans l’interface destinée aux visiteurs.
+Ce dépôt est la source officielle de publication du site. Le dépôt privé
+`princemacy/Valex-boutique` reste privé et ne sert jamais de source de
+publication.
 
 ## Architecture de publication
 
