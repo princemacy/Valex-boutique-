@@ -128,7 +128,7 @@ begin
     raise exception 'Un partenariat actif existe déjà pour ce compte et cette boutique.';
   end if;
   insert into public.seller_partner_agreements(shop_id,seller_id,partner_id,invitation_id,permissions,accepted_terms,commission_rate_bps,term_days,starts_at,ends_at)
-  values(v_inv.shop_id,v_inv.seller_id,v_user,v_inv.id,p_permissions,true,500,365,now(),now()+interval '365 days')
+  values(v_inv.shop_id,v_inv.seller_id,v_user,v_inv.id,'{}'::text[],true,500,365,now(),now()+interval '365 days')
   returning id into v_id;
   update public.seller_partner_invitations set status='accepted',accepted_by=v_user,accepted_at=now(),updated_at=now() where id=v_inv.id;
   return v_id;
@@ -264,11 +264,33 @@ begin
       v_offset:=least(v_remaining,v_debt_total); v_net:=v_remaining-v_offset; v_tx:=null;
       v_memo:=case when v_c.seller_partner_agreement_id is not null then 'Commission partenaire VAlex 5 %' else 'Commission influenceur historique' end;
       if v_net>0 then
+        if v_c.seller_partner_agreement_id is not null then
+          -- Seller-funded 5%: never charge VAlex's referral expense account.
+          -- An insufficient seller balance aborts this ledger transaction;
+          -- the surrounding handler leaves the commission pending for retry.
+          v_tx:=public.ledger_post(
+            'seller-partner-commission:'||v_c.id::text,'reward',v_remaining,
+            jsonb_build_array(
+              jsonb_build_object('account_id',public.wallet_account_for(v_c.seller_id),'bucket','available','amount_cents',-v_remaining),
+              jsonb_build_object('account_id',public.wallet_account_for(v_c.influencer_id),'bucket','available','amount_cents',v_net),
+              jsonb_build_object('account_id',public.platform_account('valex_referral_expense'),'bucket','available','amount_cents',v_offset)
+            ),v_c.order_id,null,v_memo,null
+          );
+        else
+          v_tx:=public.ledger_post(
+            'influencer-commission:'||v_c.id::text,'reward',v_net,
+            jsonb_build_array(
+              jsonb_build_object('account_id',public.platform_account('valex_referral_expense'),'bucket','available','amount_cents',-v_net),
+              jsonb_build_object('account_id',public.wallet_account_for(v_c.influencer_id),'bucket','available','amount_cents',v_net)
+            ),v_c.order_id,null,v_memo,null
+          );
+        end if;
+      elsif v_c.seller_partner_agreement_id is not null and v_remaining>0 then
         v_tx:=public.ledger_post(
-          'influencer-commission:'||v_c.id::text,'reward',v_net,
+          'seller-partner-offset:'||v_c.id::text,'reward',v_remaining,
           jsonb_build_array(
-            jsonb_build_object('account_id',public.platform_account('valex_referral_expense'),'bucket','available','amount_cents',-v_net),
-            jsonb_build_object('account_id',public.wallet_account_for(v_c.influencer_id),'bucket','available','amount_cents',v_net)
+            jsonb_build_object('account_id',public.wallet_account_for(v_c.seller_id),'bucket','available','amount_cents',-v_remaining),
+            jsonb_build_object('account_id',public.platform_account('valex_referral_expense'),'bucket','available','amount_cents',v_remaining)
           ),v_c.order_id,null,v_memo,null
         );
       end if;
