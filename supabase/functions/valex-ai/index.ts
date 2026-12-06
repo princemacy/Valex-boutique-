@@ -47,9 +47,11 @@ let KEYS: Record<string, string> = {};
 let keysAt = 0;
 async function keys() {
   if (Date.now() - keysAt < 300000 && Object.keys(KEYS).length) return KEYS;
-  const { data, error } = await admin.rpc("vault_get", { p_names: ["gemini", "gemini_old", "google_2", "groq", "groq_2", "groq_3", "mistral", "mistral_2", "mistral_3", "openrouter", "nvidia", "sambanova", "cohere", "cloudflare_account", "cloudflare_token", "cloudflare_account_2", "cloudflare_token_2_id", "cloudflare_token_3", "cloudflare_token_3_id", "tavily", "serper", "exa", "firecrawl", "firecrawl_2", "jina", "selftest"] });
+  const { data, error } = await admin.rpc("vault_get", { p_names: ["gemini", "gemini_old", "google_2", "groq", "groq_2", "groq_3", "mistral", "mistral_2", "mistral_3", "openrouter", "nvidia", "sambanova", "cohere", "cloudflare_account", "cloudflare_token", "cloudflare_account_2", "cloudflare_token_2_id", "cloudflare_token_3", "cloudflare_token_3_id", "siliconflow", "zai", "opencode", "opencode_api_key", "tavily, "serper", "exa", "firecrawl", "firecrawl_2", "jina", "selftest"] });
   if (error) throw new Error("Coffre des clés illisible : " + error.message);
   KEYS = data || {};
+  // OpenCode may be configured as an Edge secret or in Vault. Never log or expose it.
+  KEYS.opencode = Deno.env.get("OPENCODE_API_KEY") || KEYS.opencode_api_key || KEYS.opencode || "";
   // Newly added owner-managed secrets take precedence; legacy entries remain intact.
   if (KEYS.cloudflare_token_3) KEYS.cloudflare_token = KEYS.cloudflare_token_3;
   if (KEYS.cloudflare_token_3_id) KEYS.cloudflare_account = KEYS.cloudflare_token_3_id;
@@ -98,12 +100,14 @@ async function healAI() {
 }
 
 const OAI: { id: string; key: string[]; url: string; models: string[]; acct?: string[] }[] = [
+  { id: "siliconflow", key: ["siliconflow"], url: "https://api.siliconflow.cn/v1/chat/completions", models: [] },
+  { id: "zai", key: ["zai"], url: "https://api.z.ai/api/paas/v4/chat/completions", models: ["glm-5.3-flash", "glm-5.3"] },
+  { id: "opencode", key: ["opencode"], url: "https://opencode.ai/zen/v1/chat/completions", models: ["gpt-6-astra"] },
+  { id: "openrouter", key: ["openrouter"], url: "https://openrouter.ai/api/v1/chat/completions", models: ["openrouter/free", "qwen/qwen3.8-27b:free", "nvidia/nemotron-3-ultra-550b-a55b:free"] },
   { id: "groq", key: ["groq", "groq_3", "groq_2"], url: "https://api.groq.com/openai/v1/chat/completions", models: ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "openai/gpt-oss-20b"] },
   { id: "mistral", key: ["mistral_3", "mistral_2", "mistral"], url: "https://api.mistral.ai/v1/chat/completions", models: ["mistral-small-latest", "mistral-medium-latest"] },
-  { id: "openrouter", key: ["openrouter"], url: "https://openrouter.ai/api/v1/chat/completions", models: ["openrouter/free", "qwen/qwen3.8-27b:free", "nvidia/nemotron-3-ultra-550b-a55b:free"] },
   { id: "nvidia", key: ["nvidia"], url: "https://integrate.api.nvidia.com/v1/chat/completions", models: [] },
   { id: "sambanova", key: ["sambanova"], url: "https://api.sambanova.ai/v1/chat/completions", models: [] },
-  // Cloudflare Workers AI : compte principal uniquement
   { id: "cloudflare", key: ["cloudflare_token"], acct: ["cloudflare_account"], url: "https://api.cloudflare.com/client/v4/accounts/{ACC}/ai/v1/chat/completions", models: ["@cf/openai/gpt-oss-120b", "@cf/zai-org/glm-4.7-flash"] },
 ];
 let GEMINI_MODELS: string[] = [];
@@ -171,7 +175,7 @@ async function discover(p: typeof OAI[number], key: string): Promise<string[]> {
     const d = await r.json();
     const ids: string[] = (d.data || d.models || []).map((m: any) => m.id || m.name).filter(Boolean)
       .filter((i: string) => !/embed|guard|whisper|vision|-vl|tts|rerank|code|reward|safety|parse|retriever|nemoretriever|clip|ocr|audio|translate/i.test(i));
-    const rank = (i: string) => /llama-?3\.3.*70b/i.test(i) ? 0 : /deepseek-v3|deepseek-v4/i.test(i) ? 1 : /llama.*(70b|405b)/i.test(i) ? 2 : /qwen|gpt-oss|mistral|llama|deepseek|instruct/i.test(i) ? 3 : 9;
+    const rank = (i: string) => /gpt-6(?:\.\d+)?-astra|deepseek-v4-pro/i.test(i) ? 0 : /glm-5(?:\.\d+)?(?:-flash)?/i.test(i) ? 1 : /deepseek-v3|deepseek-v4|deepseek-ai\/deepseek/i.test(i) ? 2 : /llama-?3\.3.*70b/i.test(i) ? 3 : /llama.*(70b|405b)/i.test(i) ? 4 : /qwen|gpt-oss|mistral|llama|deepseek|glm|instruct/i.test(i) ? 5 : 9;
     CANDS[p.id] = ids.filter((i) => rank(i) < 9).sort((a, b) => rank(a) - rank(b)).slice(0, 4);
   } catch { CANDS[p.id] = []; }
   return CANDS[p.id];
