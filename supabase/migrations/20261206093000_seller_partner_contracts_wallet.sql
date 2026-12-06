@@ -232,3 +232,60 @@ begin
   return new;
 end;
 $$;
+
+-- Label the partner's 5% correctly in the wallet ledger; preserve the existing
+-- lock, debt-offset, idempotency, and refund/dispute protections.
+create or replace function private.influencer_commission_release_due(p_limit integer default 200)
+returns jsonb language plpgsql security definer
+set search_path = public, private, pg_temp
+as $$
+declare
+  v_c public.influencer_commissions%rowtype;
+  v_debt public.influencer_commission_debts%rowtype;
+  v_debt_total bigint; v_offset bigint; v_take bigint; v_remaining bigint;
+  v_net bigint; v_tx uuid; v_released integer:=0; v_skipped integer:=0;
+  v_limited integer:=least(greatest(coalesce(p_limit,200),1),500);
+  v_memo text;
+begin
+  for v_c in select * from public.influencer_commissions
+    where status='pending' and available_at is not null and available_at<=now()
+    order by available_at limit v_limited for update skip locked
+  loop
+    begin
+      if exists(select 1 from public.orders o where o.id=v_c.order_id and o.status::text='cancelled') then
+        update public.influencer_commissions set status='cancelled',updated_at=now() where id=v_c.id;
+        v_skipped:=v_skipped+1; continue;
+      end if;
+      if to_regclass('public.disputes') is not null and exists(select 1 from public.disputes d where d.order_id=v_c.order_id and d.status in ('open','under_review')) then
+        v_skipped:=v_skipped+1; continue;
+      end if;
+      v_remaining:=greatest(v_c.amount_cents-v_c.reversed_cents-v_c.offset_cents,0);
+      select coalesce(sum(outstanding_cents),0) into v_debt_total from public.influencer_commission_debts where user_id=v_c.influencer_id and outstanding_cents>0;
+      v_offset:=least(v_remaining,v_debt_total); v_net:=v_remaining-v_offset; v_tx:=null;
+      v_memo:=case when v_c.seller_partner_agreement_id is not null then 'Commission partenaire VAlex 5 %' else 'Commission influenceur historique' end;
+      if v_net>0 then
+        v_tx:=public.ledger_post(
+          'influencer-commission:'||v_c.id::text,'reward',v_net,
+          jsonb_build_array(
+            jsonb_build_object('account_id',public.platform_account('valex_referral_expense'),'bucket','available','amount_cents',-v_net),
+            jsonb_build_object('account_id',public.wallet_account_for(v_c.influencer_id),'bucket','available','amount_cents',v_net)
+          ),v_c.order_id,null,v_memo,null
+        );
+      end if;
+      for v_debt in select * from public.influencer_commission_debts where user_id=v_c.influencer_id and outstanding_cents>0 order by created_at for update
+      loop
+        exit when v_offset<=0;
+        v_take:=least(v_debt.outstanding_cents,v_offset);
+        update public.influencer_commission_debts set outstanding_cents=outstanding_cents-v_take,
+          settled_at=case when outstanding_cents-v_take=0 then now() else settled_at end where id=v_debt.id;
+        v_offset:=v_offset-v_take;
+      end loop;
+      update public.influencer_commissions set status='available',ledger_tx_id=v_tx,
+        offset_cents=(v_remaining-v_net),updated_at=now() where id=v_c.id;
+      v_released:=v_released+1;
+    exception when others then v_skipped:=v_skipped+1;
+    end;
+  end loop;
+  return jsonb_build_object('released',v_released,'skipped',v_skipped);
+end;
+$$;
