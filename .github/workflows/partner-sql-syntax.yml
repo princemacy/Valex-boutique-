@@ -1,0 +1,30 @@
+name: Partner SQL syntax
+
+# Free SQL parser validation. Does not create a paid Supabase preview branch,
+# connect to production, or publish the Worker.
+on:
+  push:
+    branches:
+      - main
+      - feature/partner-influencer-wallet
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  parse-partner-migration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PostgreSQL parser
+        run: python -m pip install --disable-pip-version-check pglast
+      - name: Parse migration syntax
+        run: python scripts/parse_partner_migration.py
