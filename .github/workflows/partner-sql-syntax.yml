@@ -1,7 +1,7 @@
-name: Partner SQL syntax
+name: Partner migration isolated SQL
 
-# Free SQL parser validation. Does not create a paid Supabase preview branch,
-# connect to production, or publish the Worker.
+# A disposable PostgreSQL service on the public repository's free runner.
+# No paid Supabase preview branch, production connection, or secrets.
 on:
   push:
     branches:
@@ -16,15 +16,41 @@ permissions:
   contents: read
 
 jobs:
-  parse-partner-migration:
+  migration-smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci_only
+          POSTGRES_DB: valex_migration_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d valex_migration_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: ci_only
+      PGDATABASE: valex_migration_ci
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install PostgreSQL parser
+      - name: Install SQL parser
         run: python -m pip install --disable-pip-version-check pglast
-      - name: Parse migration syntax
+      - name: Parse PostgreSQL migration
         run: python scripts/parse_partner_migration.py
+      - name: Create minimal existing-VAlex schema fixture
+        run: psql -v ON_ERROR_STOP=1 -f scripts/partner-migration-fixture.sql
+      - name: Apply feature migration to disposable PostgreSQL
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261206093000_seller_partner_contracts_wallet.sql
+      - name: Verify key schema objects
+        run: |
+          psql -v ON_ERROR_STOP=1 -c "select to_regclass('public.seller_partner_agreements'), to_regclass('public.seller_partner_commission_debts'), to_regprocedure('public.seller_partner_invitation_decide(text,boolean,text[])'), to_regprocedure('private.influencer_commission_release_due(integer)');"
