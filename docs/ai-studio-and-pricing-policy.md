@@ -81,3 +81,23 @@ Les crédits sont une unité interne VAlex : **ne pas les présenter comme équi
 4. Ajouter ensuite les outils voix, création marketing et workflows avancés, sous forme de modules activables.
 
 Cette politique privilégie l'utilité immédiate, l'abordabilité haïtienne, la protection du capital et une architecture qui peut accueillir de nouveaux fournisseurs sans refaire le produit.
+
+
+## 7. Contrôle de coût fournisseur — prix plancher avant activation
+
+Vérification complémentaire des pages tarifaires officielles Cloudflare Workers AI :
+- `bria/remove-background` : **0,018 USD par image**.
+- `bria/fibo-edit-1.5` : **0,03 USD par image**.
+- Référence de conversion de travail : **132 HTG/USD**, à remplacer par le taux administrable au QG au moment du calcul.
+
+À cette référence, le coût direct fournisseur est d'environ **2,38 HTG** pour un détourage et **3,96 HTG** pour une édition FIBO, avant analyse vision, stockage, transfert, frais de paiement, taxes, appels échoués et marge. Le crédit Boutique étant actuellement vendu en packs à **2 HTG/crédit**, le tarif actif du détourage à 1 crédit est inférieur au seul coût Cloudflare ; l'amélioration FIBO à 2 crédits est quasiment au seuil fournisseur, sans marge pour les autres coûts.
+
+**Décision de sécurité financière :** ces prix existants ne sont pas modifiés directement en production dans cette étape. Avant d'ouvrir le Studio à tous, le QG doit appliquer et tester un prix plancher provisoire d'au moins :
+- Analyse photo : coût du modèle vision mesuré + marge, puis prix affiché ; ne pas confondre analyse et génération d'image.
+- Détourage : **3 crédits** minimum comme plancher prudent provisoire.
+- Édition FIBO simple (amélioration, fond, décor, retouche) : **4 crédits** minimum par image, sauf si le coût réel et les frais montrent qu'un autre tarif garde la marge cible.
+- Trois variantes : **15 crédits minimum** pour trois sorties FIBO, puis ajustement sur coût réel et frais.
+
+Ces seuils sont des recommandations de protection, pas une garantie de bénéfice. Le QG doit afficher le prix exact avant confirmation, calculer le coût fournisseur réel et bloquer l'outil si le prix, le fournisseur ou le quota est absent. Toute modification des coûts actifs doit être validée par un test de bout en bout et préserver les crédits déjà achetés.
+
+Sources officielles : Cloudflare [Remove Background](https://developers.cloudflare.com/ai/models/bria/remove-background/) et [FIBO Edit 1.5](https://developers.cloudflare.com/ai/models/bria/fibo-edit-1.5/). La conversion HTG/USD est une hypothèse issue de la grille Flanbo mentionnée plus haut, pas un taux de change garanti.
