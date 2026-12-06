@@ -64,15 +64,14 @@ returns boolean
 language plpgsql
 security definer
 set search_path = public, private, pg_temp
-as $
+as $cf_config$
 begin
   if public.current_staff_role() <> 'admin' or public.current_aal() <> 'aal2' then
     raise exception 'QG administrator with MFA required' using errcode = '42501';
   end if;
-  if p_account_id !~ '^[a-fA-F0-9]{32}
-
+  if p_account_id !~ '^[a-fA-F0-9]{32}$'
      or length(p_api_token) < 30 or length(p_api_token) > 300
-     or p_api_token ~ '\\s' then
+     or p_api_token ~ '[[:space:]]' then
     raise exception 'Invalid Cloudflare credential format' using errcode = '22023';
   end if;
   insert into private.secrets(name,value,updated_at)
@@ -81,7 +80,7 @@ begin
   on conflict (name) do update set value=excluded.value, updated_at=now();
   return true;
 end;
-$;
+$cf_config$;
 
 revoke all on function public.admin_cloudflare_config_set(text,text) from public, anon;
 grant execute on function public.admin_cloudflare_config_set(text,text) to authenticated;
