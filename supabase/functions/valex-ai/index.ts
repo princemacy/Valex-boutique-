@@ -275,7 +275,7 @@ async function ask(msgs: Msg[], o: { image?: string; json?: boolean; signal?: Ab
   const orders: Record<string,string[]> = {
     maky: ["siliconflow","zai","groq","openrouter","GEMINI","mistral","cloudflare","sambanova","nvidia"],
     vira: ["zai","siliconflow","openrouter","groq","GEMINI","mistral","cloudflare","sambanova","nvidia"],
-    macy: ["opencode","zai","openrouter","siliconflow","groq","GEMINI","mistral","cloudflare","sambanova","nvidia"],
+    macy: ["opencode","openrouter","zai","siliconflow","groq","GEMINI","mistral","cloudflare","sambanova","nvidia"],
     ulyss: ["opencode","openrouter","zai","siliconflow","groq","GEMINI","mistral","cloudflare","sambanova","nvidia"],
   };
   const order = orders[persona];
