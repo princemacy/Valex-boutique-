@@ -176,3 +176,59 @@ grant execute on function public.seller_partner_invite_create(uuid,text) to auth
 grant execute on function public.seller_partner_invitation_decide(text,boolean,text[]) to authenticated;
 grant execute on function public.seller_partner_permissions_set(uuid,text[]) to authenticated;
 grant execute on function public.seller_partner_revoke(uuid,text) to authenticated;
+
+-- Partner commission records reuse the existing commission/refund/release ledger,
+-- so settled commissions credit the account's normal VAlex wallet atomically.
+alter table public.influencer_commissions alter column attribution_id drop not null;
+alter table public.influencer_commissions add column if not exists seller_partner_agreement_id uuid references public.seller_partner_agreements(id) on delete restrict;
+create index if not exists influencer_commissions_partner_agreement on public.influencer_commissions(seller_partner_agreement_id) where seller_partner_agreement_id is not null;
+do $$ begin
+  if not exists(select 1 from pg_constraint where conname='influencer_commission_source_required') then
+    alter table public.influencer_commissions add constraint influencer_commission_source_required
+      check (attribution_id is not null or seller_partner_agreement_id is not null);
+  end if;
+end $$;
+
+create or replace function private.influencer_order_commission()
+returns trigger language plpgsql security definer
+set search_path = pg_catalog, public, private, pg_temp
+as $$
+declare
+  v_attr public.influencer_shop_attributions%rowtype;
+  v_agreement public.seller_partner_agreements%rowtype;
+  v_base bigint; v_amount bigint; v_rate integer; v_hold integer;
+  v_partner uuid; v_seller uuid; v_attribution uuid; v_agreement_id uuid;
+begin
+  if new.status::text<>'delivered' or new.payment_status not in ('received','paid') then return new; end if;
+  if old.status::text='delivered' and new.payment_status is not distinct from old.payment_status then return new; end if;
+
+  select * into v_agreement from public.seller_partner_agreements a
+  where a.shop_id=new.shop_id and new.created_at>=a.starts_at and new.created_at<a.ends_at
+    and a.status in ('active','expired','revoked')
+    and (a.status<>'revoked' or (a.revoked_at is not null and new.created_at<a.revoked_at))
+  order by a.starts_at desc limit 1;
+
+  if v_agreement.id is not null then
+    v_partner:=v_agreement.partner_id; v_seller:=v_agreement.seller_id;
+    v_rate:=v_agreement.commission_rate_bps; v_agreement_id:=v_agreement.id; v_attribution:=null;
+  else
+    select * into v_attr from public.influencer_shop_attributions a
+    where a.shop_id=new.shop_id and new.created_at>=a.starts_at and new.created_at<a.ends_at
+    order by a.starts_at desc limit 1;
+    if v_attr.id is null then return new; end if;
+    if exists(select 1 from public.referral_attributions r where r.shop_id=new.shop_id and r.status='active') then return new; end if;
+    v_partner:=v_attr.influencer_id; v_seller:=v_attr.seller_id;
+    v_rate:=v_attr.commission_rate_bps; v_attribution:=v_attr.id; v_agreement_id:=null;
+  end if;
+
+  v_base:=greatest(coalesce(new.subtotal_cents,0)-coalesce(new.discount_cents,0),0);
+  v_amount:=(v_base*v_rate+5000)/10000;
+  if v_base<=0 or v_amount<=0 then return new; end if;
+  select commission_hold_days into v_hold from public.influencer_program_config where singleton=true;
+  v_hold:=coalesce(v_hold,7);
+  insert into public.influencer_commissions(order_id,shop_id,seller_id,influencer_id,attribution_id,seller_partner_agreement_id,base_cents,rate_bps,amount_cents,status,available_at)
+  values(new.id,new.shop_id,v_seller,v_partner,v_attribution,v_agreement_id,v_base,v_rate,v_amount,'pending',coalesce(new.delivered_at,now())+make_interval(days=>v_hold))
+  on conflict(order_id) do nothing;
+  return new;
+end;
+$$;
