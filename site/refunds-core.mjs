@@ -23,7 +23,7 @@ export const PAYMENT_STATUS_LABELS = Object.freeze({
 });
 
 export const PROVIDER_LABELS = Object.freeze({
-  kobara: "Prestataire de paiement",
+  kobara: "Kobara",
   moncashconnect: "MonCashConnect",
 });
 
