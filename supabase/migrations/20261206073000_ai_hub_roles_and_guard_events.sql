@@ -54,6 +54,44 @@ create policy ai_guard_events_admin_read
   on public.ai_guard_events for select to authenticated
   using (public.is_admin() or public.current_staff_role() is not null);
 
+
+-- Assistant-authored history is written by the service role only. Clients may
+-- submit/edit their own user turns, but cannot forge model responses in context.
+drop policy if exists ai_messages_insert_own on public.ai_conversation_messages;
+create policy ai_messages_insert_own
+  on public.ai_conversation_messages for insert to authenticated
+  with check (
+    user_id = (select auth.uid())
+    and role = 'user'
+    and exists (
+      select 1 from public.ai_conversations c
+      where c.id = ai_conversation_messages.conversation_id
+        and c.user_id = (select auth.uid())
+    )
+  );
+
+drop policy if exists ai_messages_update_own on public.ai_conversation_messages;
+create policy ai_messages_update_own
+  on public.ai_conversation_messages for update to authenticated
+  using (
+    user_id = (select auth.uid())
+    and role = 'user'
+    and exists (
+      select 1 from public.ai_conversations c
+      where c.id = ai_conversation_messages.conversation_id
+        and c.user_id = (select auth.uid())
+    )
+  )
+  with check (
+    user_id = (select auth.uid())
+    and role = 'user'
+    and exists (
+      select 1 from public.ai_conversations c
+      where c.id = ai_conversation_messages.conversation_id
+        and c.user_id = (select auth.uid())
+    )
+  );
+
 comment on table public.ai_guard_events is
   'Privacy-safe AI supervision events. Do not store full prompts, responses, secrets, or customer documents here.';
 
