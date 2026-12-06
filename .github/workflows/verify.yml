@@ -61,7 +61,7 @@ jobs:
           deno-version: v2.x
 
       - name: Vérifier les types de la fonction IA Supabase
-        run: deno check --no-lock supabase/functions/valex-ai/index.ts
+        run: deno check --no-lock --node-modules-dir=auto supabase/functions/valex-ai/index.ts
 
       - name: Verification a blanc de la configuration Workers
         env:
