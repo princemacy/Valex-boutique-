@@ -40,13 +40,13 @@
     $("#hubSettings",panel).onclick=()=>$("#hubSettingsPanel",panel).hidden=!$("#hubSettingsPanel",panel).hidden;
     $("#hubStudio",panel).onclick=openStudio;
     $("#hubStudioClose",panel).onclick=closeStudio;
-    $("#hubStudioUpload",panel).onclick=()=>$("#hubPick",panel).click();
+    $("#hubStudioUpload",panel).onclick=()=>$("#hubFile",panel).click();
     $("#hubAuto",panel).onclick=()=>setMode("auto");
     $("#hubHuman",panel).onclick=()=>{location.hash="#/assistance";close();};
     panel.querySelectorAll("[data-hub-mode]").forEach(b=>b.onclick=()=>setMode(b.dataset.hubMode));
     updateMode();loadCredits();
   }
-  function openStudio(){if(!S.user){notice("Connectez-vous pour utiliser le Studio.");return;}setMode("seller");$("#hubStudioPanel").hidden=false;$("#hubHistoryPanel").hidden=true;$("#hubSettingsPanel").hidden=true;$("#agentLog").hidden=true;$("#agentTyping").hidden=true;$("#agentForm").hidden=true;$("#hubPhotoTools").hidden=true;}
+  async function openStudio(){if(!await auth()){notice("Connectez-vous pour utiliser le Studio.");return;}setMode("seller");$("#hubStudioPanel").hidden=false;$("#hubHistoryPanel").hidden=true;$("#hubSettingsPanel").hidden=true;$("#agentLog").hidden=true;$("#agentTyping").hidden=true;$("#agentForm").hidden=true;$("#hubPhotoTools").hidden=true;}
   function closeStudio(){$("#hubStudioPanel").hidden=true;$("#agentLog").hidden=false;$("#agentForm").hidden=false;$("#hubPhotoTools").hidden=false;updateMode();}
   function open(){const sh=$("#agentShell");sh.hidden=false;$("#agentBtn").hidden=true;document.body.classList.add("agentopen","agent-hub-open");loadHistory();loadCredits();}
   function close(){if(S.busy)stop();$("#agentShell").hidden=true;$("#agentBtn").hidden=false;document.body.classList.remove("agentopen","agent-hub-open");}
