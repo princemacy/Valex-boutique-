@@ -725,3 +725,32 @@ test("la section IA accepte une photo, montre des articles et propose le bilan v
   assert.ok(ai.includes("Les avis sont soumis aux conditions d’éligibilité"));
   assert.ok(!ai.includes('applies_to,provider'));
 });
+
+test("le nouvel espace partenaires est chargé, distinct du programme ambassadeur et limité par RPC", () => {
+  const html = site("index.html");
+  const programs = site("account-programs.js");
+  const dashboard = site("partner-dashboard.js");
+  const css = site("partner-dashboard.css");
+  const migration = repoFile("supabase/migrations/20261206103300_partner_dashboard_rpc.sql");
+  const sw = site("sw.js");
+
+  assert.ok(html.includes('src="/partner-dashboard.js"'));
+  assert.ok(html.includes('href="/partner-dashboard.css"'));
+  assert.ok(programs.includes('href="#/espace-partenaires"'));
+  assert.ok(programs.includes('valex-partner-dashboard-link'));
+  assert.ok(dashboard.includes('seller_partner_dashboard_summary'));
+  assert.ok(dashboard.includes('seller_partner_commission_history'));
+  assert.ok(dashboard.includes('seller_partner_invitation_decide'));
+  assert.ok(dashboard.includes('seller_partner_permissions_set'));
+  assert.ok(dashboard.includes('seller_partner_revoke'));
+  assert.ok(dashboard.includes('seller_partner_invitation_cancel'));
+  assert.ok(dashboard.includes('partner_refund_debt_cents'));
+  assert.ok(css.includes('.partner-statgrid'));
+  assert.ok(sw.includes('/partner-dashboard.js'));
+  assert.ok(sw.includes('/partner-dashboard.css'));
+  assert.match(migration, /security definer/i);
+  assert.match(migration, /revoke all on function public\.seller_partner_dashboard_summary\(\) from public,anon/i);
+  assert.match(migration, /grant execute on function public\.seller_partner_dashboard_summary\(\) to authenticated/i);
+  assert.doesNotMatch(migration, /grant select on public\.influencer_commissions/i);
+  assert.doesNotMatch(dashboard, /service_role|SUPABASE_SERVICE_ROLE_KEY|moncash_number|natcash_number/i);
+});
