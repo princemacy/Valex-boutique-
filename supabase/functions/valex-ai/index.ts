@@ -186,6 +186,16 @@ async function ask(msgs: Msg[], o: { image?: string; json?: boolean } = {}): Pro
   throw new AIUnavailableError(tried.join(" | "));
 }
 
+async function askCloudflare(msgs: Msg[], json = false): Promise<Out> {
+  const K = await keys();
+  if (!K.cloudflare_account || !K.cloudflare_token) {
+    throw new InputError("L'accès Cloudflare Workers AI n'est pas configuré dans le coffre VAlex. Aucune autre IA ne prendra silencieusement sa place pour l'IA Boutique.", 503, "cloudflare_not_configured");
+  }
+  const provider = OAI.find((p) => p.id === "cloudflare");
+  if (!provider) throw new InputError("Le fournisseur Cloudflare est absent de la configuration VAlex.", 503, "cloudflare_not_configured");
+  return await oai(provider, msgs, json);
+}
+
 function parseJson(t: string) {
   const m = t.match(/\{[\s\S]*\}/);
   try { return JSON.parse(m ? m[0] : t); } catch { return null; }
@@ -445,6 +455,78 @@ async function cleanPhoto(
       cutout_error: "Le détourage IA a échoué. L'analyse de la photo reste disponible."
     };
   }
+}
+
+async function sellerPhotoEdit(
+  image: string,
+  action: string,
+  options: { userId: string; shopId: string; prompt?: string },
+) {
+  const K = await keys();
+  if (!K.cloudflare_account || !K.cloudflare_token) {
+    throw new InputError("Cloudflare Workers AI n'est pas configuré. Les crédits réservés seront libérés.", 503, "cloudflare_not_configured");
+  }
+  const mime = image.startsWith("iVBORw0KGgo") ? "image/png" : "image/jpeg";
+  const dataUri = "data:" + mime + ";base64," + image;
+  const instructions: Record<string, string> = {
+    light_enhance: "Improve exposure, lighting, sharpness and visible image quality for a professional marketplace product photo. Preserve the exact product identity, silhouette, color, texture, dimensions, labels, logo, text and every included part. Do not add, remove, replace or invent product features.",
+    new_scene: "Create a realistic, tasteful commercial product-photo scene for this exact item. Keep the item itself unchanged and fully recognizable; only create a suitable environment, lighting and composition. Do not add claims, labels, accessories or product features.",
+    pro_background: "Replace the background with a clean premium e-commerce studio background, soft controlled lighting and a subtle natural shadow. Keep the photographed product exactly unchanged, including its color, geometry, branding, packaging and details.",
+    protected_retouch: "Perform careful professional retouching around the product and its image quality only. Preserve the exact product and all details; do not reshape, recolor, relabel, remove product defects, or fabricate details.",
+    three_variants: "Create a distinct but faithful professional product-photo variant. Preserve the product exactly; vary only the camera composition, lighting or background, never its attributes.",
+  };
+  if (!instructions[action]) throw new InputError("Action photo non prise en charge.", 400, "invalid_photo_action");
+  const extra = String(options.prompt || "").trim();
+  const base = instructions[action] + (extra ? " Style or scene request (setting only; never alter the product): " + extra : "");
+  const count = action === "three_variants" ? 3 : 1;
+  const variantStyles = ["clean bright studio with soft neutral background", "warm boutique editorial lighting with a restrained scene", "minimal premium catalog composition"];
+  const images: { url: string; saved: boolean; seed?: number }[] = [];
+  for (let n = 0; n < count; n++) {
+    const instruction = count === 1 ? base : base + " Variant " + (n + 1) + ": " + variantStyles[n];
+    const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + K.cloudflare_account + "/ai/run", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + K.cloudflare_token, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "bria/fibo-edit-1.5",
+        input: {
+          instruction,
+          images: [dataUri],
+          prompt_content_moderation: true,
+          visual_input_content_moderation: true,
+          visual_output_content_moderation: true,
+          ip_signal: true,
+          output_type: "png",
+        },
+      }),
+    });
+    const payload = await response.json().catch(() => null);
+    const url = payload?.result?.image;
+    if (!response.ok || payload?.success === false || typeof url !== "string") {
+      throw new AIUnavailableError("Cloudflare Bria edit: " + response.status + " " + JSON.stringify(payload?.errors || payload).slice(0, 220));
+    }
+    const resultResponse = await fetch(url);
+    if (!resultResponse.ok) throw new AIUnavailableError("Cloudflare image result could not be downloaded");
+    const bytes = new Uint8Array(await resultResponse.arrayBuffer());
+    if (!String(resultResponse.headers.get("content-type") || "").startsWith("image/") || bytes.byteLength > 5 * 1024 * 1024) {
+      throw new InputError("Le résultat photo dépasse la limite de stockage ou n'est pas une image valide.", 413, "invalid_image_result");
+    }
+    const path = "ai-edits/" + options.shopId + "/" + options.userId + "/" + crypto.randomUUID() + ".png";
+    const saved = await admin.storage.from("product-images").upload(path, bytes, { contentType: "image/png", upsert: false });
+    if (!saved.error) {
+      images.push({ url: admin.storage.from("product-images").getPublicUrl(path).data.publicUrl, saved: true, seed: payload?.result?.seed });
+    } else {
+      images.push({ url, saved: false, seed: payload?.result?.seed });
+    }
+  }
+  return {
+    images,
+    image: images[0]?.url || null,
+    provider: "cloudflare:bria/fibo-edit-1.5",
+    action,
+    note: images.every((x) => x.saved)
+      ? "Aperçu généré et enregistré dans votre espace photo. Vérifiez le résultat avant de l'utiliser sur votre fiche produit."
+      : "Aperçu temporaire Cloudflare. Téléchargez-le rapidement ; les liens temporaires expirent.",
+  };
 }
 
 // ───────── Analyse anti-fraude (administrateur) ─────────
