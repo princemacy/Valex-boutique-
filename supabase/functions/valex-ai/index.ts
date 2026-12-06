@@ -1148,6 +1148,32 @@ Deno.serve(async (req) => {
       }
     }
     if (out && !out.assistant_mode) out.assistant_mode = SELLER_TASKS.has(task) ? "seller" : task === "support" ? "support" : "buyer";
+    if (conversationId && out && ["assistant","seller","clean_photo","seller_photo"].includes(task)) {
+      const assistantContent = String(out.answer || out.note || (out.advice ? JSON.stringify(out.advice) : "") || "").slice(0, 6000)
+        + (Array.isArray(out.actions) && out.actions.length ? "\\n\\nActions :\\n• " + out.actions.slice(0, 4).join("\\n• ") : "");
+      const savedMessage = await admin.from("ai_conversation_messages").insert({
+        conversation_id: conversationId,
+        user_id: user.id,
+        role: "assistant",
+        content: assistantContent || "Réponse IA terminée.",
+        metadata: {
+          trusted: true,
+          assistant_mode: out.assistant_mode || (SELLER_TASKS.has(task) ? "seller" : "buyer"),
+          provider: out.provider || null,
+          pro: Boolean(out.pro),
+          image: out.cutout || out.image || null,
+          images: out.images || null,
+          action: out.action || null,
+          billing: meta.billing || null,
+        },
+      }).select("id,created_at").single();
+      if (!savedMessage.error) {
+        meta.assistant_message_id = savedMessage.data.id;
+        meta.assistant_message_created_at = savedMessage.data.created_at;
+      } else {
+        await logGuardEvent({ user_id: user.id, conversation_id: conversationId, assistant_mode: out.assistant_mode || "buyer", task, event_code: "assistant_history_persist_failed", severity: "medium", request_id: requestId, detail: "Réponse produite mais non enregistrée dans l’historique." });
+      }
+    }
     await healAI();
     await admin.from("ai_log").insert({ user_id: user.id, task, provider: out?.provider || null, ok: true, ms: Date.now() - t0 });
     await logGuardEvent({ user_id: user.id, conversation_id: conversationId || null, assistant_mode: SELLER_TASKS.has(task) ? "seller" : task === "support" ? "support" : "buyer", task, event_code: "request_completed", severity: "info", provider: out?.provider || null, request_id: requestId, detail: "Génération terminée; contenu utilisateur non conservé.", metadata: { duration_ms: Date.now() - t0, charged: meta?.billing?.charged || 0, op: meta?.billing?.op || null } });
