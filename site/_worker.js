@@ -307,7 +307,7 @@ function inject(res, { title, desc, image, url, jsonld, body, hash }) {
     .on("script", authBootstrapHandler())
     .on('meta[name="theme-color"]', { element(e) { e.setAttribute("content", "#FFFFFF"); } })
 
-    .on("head", { element(e) { e.append(head + BRAND_CSS + UI_CSS + LAUNCH_CSS + VALEX_FINAL_CSS + '<script defer src="/va-brand.js"></script><script defer src="/va-enhancements.js"></script><script type="module" src="/influencer-program.js"></script>' + VALEX_FEATURE_MODULES, { html: true }); } })
+    .on("head", { element(e) { e.append(head + BRAND_CSS + UI_CSS + LAUNCH_CSS + VALEX_FINAL_CSS + '<script defer src="/va-brand.js"></script><script defer src="/va-enhancements.js"></script><script type="module" src="/influencer-program.js?v=20261206-safe"></script>' + VALEX_FEATURE_MODULES, { html: true }); } })
     .on("body", { element(e) { e.prepend(`<noscript><main style="font-family:sans-serif;padding:16px">${body}</main></noscript>`, { html: true }); } })
     .transform(res);
 }
@@ -352,7 +352,7 @@ async function homeMeta(res, origin) {
     .on("script", authBootstrapHandler())
     .on('meta[name="theme-color"]', { element(e) { e.setAttribute("content", "#FFFFFF"); } })
 
-    .on("head", { element(e) { e.append(head + BRAND_CSS + UI_CSS + LAUNCH_CSS + VALEX_FINAL_CSS + '<script defer src="/va-brand.js"></script><script defer src="/va-enhancements.js"></script><script type="module" src="/influencer-program.js"></script>' + VALEX_FEATURE_MODULES, { html: true }); } })
+    .on("head", { element(e) { e.append(head + BRAND_CSS + UI_CSS + LAUNCH_CSS + VALEX_FINAL_CSS + '<script defer src="/va-brand.js"></script><script defer src="/va-enhancements.js"></script><script type="module" src="/influencer-program.js?v=20261206-safe"></script>' + VALEX_FEATURE_MODULES, { html: true }); } })
     .on("body", { element(e) { e.prepend(BRAND_CSS + fallback, { html: true }); } })
     .transform(res);
 }
@@ -366,7 +366,7 @@ async function publicPageMeta(res, origin, path) {
     .on('link[rel="canonical"]', { element(e) { e.remove(); } })
     .on('meta[property="og:url"]', { element(e) { e.remove(); } })
     .on('meta[name="theme-color"]', { element(e) { e.setAttribute("content", "#FFFFFF"); } })
-    .on("head", { element(e) { e.append(head + BRAND_CSS + UI_CSS + LAUNCH_CSS + VALEX_FINAL_CSS + '<script defer src="/va-brand.js"></script><script defer src="/va-enhancements.js"></script><script type="module" src="/influencer-program.js"></script>', { html: true }); } })
+    .on("head", { element(e) { e.append(head + BRAND_CSS + UI_CSS + LAUNCH_CSS + VALEX_FINAL_CSS + '<script defer src="/va-brand.js"></script><script defer src="/va-enhancements.js"></script><script type="module" src="/influencer-program.js?v=20261206-safe"></script>', { html: true }); } })
     .transform(res);
   if (path !== "/a-propos") return transformed;
   let html = await transformed.text();
