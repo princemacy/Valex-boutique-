@@ -749,7 +749,7 @@ Deno.serve(async (req) => {
     let routed = ruleRoute(question), routeProvider = "router:rules";
     try {
       const routeOut = await askCloudflare([
-        { role: "system", content: "Tu es le routeur de rôle VAlex. Classe uniquement la demande en buyer ou seller. buyer = achat, recherche produit, livraison, suivi de commande acheteur, compte acheteur. seller = gestion de sa boutique, publication produit, commandes vendeur, ventes, stock, statistiques vendeur, photos/vidéos de ses produits. Si ambigu, buyer. Réponds uniquement JSON {\\"role\\":\\"buyer|seller\\"}." },
+        { role: "system", content: "Tu es le routeur de rôle VAlex. Classe la demande en buyer ou seller. Buyer : achat, recherche produit, livraison, suivi de commande acheteur, compte acheteur. Seller : gestion de sa boutique, publication produit, commandes vendeur, ventes, stock, statistiques, photo/vidéo produit. Si ambigu, buyer. Réponds en JSON avec le champ role et la valeur buyer ou seller." },
         { role: "user", content: question },
       ], true, req.signal);
       const routeJson = parseJson(routeOut.text);
