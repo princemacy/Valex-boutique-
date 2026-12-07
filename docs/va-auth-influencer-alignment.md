@@ -12,10 +12,10 @@ Date de vérification : 7 décembre 2026. Source de vérité utilisée : projet 
 
 1. **Supabase Auth** : confirmation, invitation, magic link, changement d’adresse, récupération du mot de passe, réauthentification et notifications de sécurité. Les modèles sont versionnés dans `supabase/email-templates/valex-auth-templates.json`. Le script `scripts/apply-auth-email-templates.mjs` est en dry-run par défaut et applique seulement les clés de templates/notifications via l’API Management, puis relit la configuration. Il ne modifie pas SMTP.
 2. **Notifications applicatives** : `valex-notify` crée les notifications et gère le push; source déployée et module auxiliaire sont maintenant versionnés.
-3. **E-mails transactionnels Brevo** : `valex-brevo` traite `notification_outbox` et utilise les secrets Supabase Vault. Source de la fonction active version 3 synchronisée au dépôt.
+3. **E-mails transactionnels Brevo** : `valex-brevo` traite `notification_outbox` et utilise les secrets Supabase Vault. Source de la fonction active version 5 synchronisée au dépôt; elle accepte les catégories `challenge_*` et `influencer_*` et n’autorise que des liens internes validés.
 4. **Invitations influenceur/partenaire** : `valex-influencer-mailer` envoie les invitations, vérifie l’utilisateur et les jetons, et respecte les flags `transactional_email` et `influencer_email_enabled`. La version active 6 correspond à la source GitHub.
 
-Les deux flags e-mail ont été lus en production à `on`. L’outbox contient deux lignes historiques au statut `sent`; cela ne constitue pas un test d’envoi en direct effectué dans cette tâche.
+Les deux flags e-mail ont été lus en production à `on`. L’outbox contenait deux lignes historiques au statut `sent`. Un test transactionnel d’enqueue a été exécuté puis annulé par rollback : aucun e-mail test n’a été envoyé ni laissé en base. Le cron `valex-brevo-dispatch` est actif toutes les minutes.
 
 ## Mot de passe et sécurité
 
