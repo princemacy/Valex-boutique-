@@ -175,6 +175,53 @@ async function status(req:Request,b:Record<string,unknown>,userId:string) {
   if(!g)return out({error:"Paiement introuvable."},404,req.headers.get("origin"));
   return out({status:g.status,paid:g.status==="paid",expires_at:g.expires_at},200,req.headers.get("origin"));
 }
+
+async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:string) {
+  const amountCents=moneyCents(b.amount_gds);
+  const method=String(b.method??"moncash") as Method;
+  if(amountCents===null||amountCents<50000||amountCents>100000000||!["moncash","natcash"].includes(method))
+    return out({error:"Recharge invalide. Montant autorisé : 500 à 1 000 000 HTG."},422,req.headers.get("origin"));
+  const success=returnUrl(b.success_url),cancel=returnUrl(b.cancel_url);
+  if(!success||!cancel)return out({error:"Adresse de retour non autorisée."},400,req.headers.get("origin"));
+  const {data:provider,error:pe}=await db.from("payment_providers").select("mode,active").eq("code","kobara").maybeSingle();
+  if(pe||!provider?.active||provider.mode!=="live")return out({error:"Kobara production n’est pas activé."},503,req.headers.get("origin"));
+  const {data:flag}=await db.from("app_settings").select("value").eq("key","online_pay").maybeSingle();
+  if(flag?.value!=="on")return out({error:"Les paiements VAlex sont temporairement désactivés."},503,req.headers.get("origin"));
+  const [{data:profile},{data:authUser}]=await Promise.all([
+    db.from("profiles").select("first_name,last_name,phone").eq("id",userId).maybeSingle(),
+    db.auth.admin.getUserById(userId)
+  ]);
+  const phone=String(profile?.phone??"").replace(/\D/g,"");
+  if(phone.length!==8||!authUser?.user?.email)return out({error:"Un email et un numéro haïtien valide doivent être renseignés dans votre profil."},422,req.headers.get("origin"));
+  const {data:topup,error:insertError}=await db.from("buyer_wallet_topups").insert({
+    user_id:userId,amount_cents:amountCents,environment:"live",method,status:"created"
+  }).select("id,amount_cents").single();
+  if(insertError||!topup)return out({error:"Impossible d’ouvrir la recharge du portefeuille."},503,req.headers.get("origin"));
+  const c=await config("live"),amount=Number((amountCents/100).toFixed(2));
+  const name=[profile?.first_name,profile?.last_name].filter(Boolean).join(" ").trim()||"Client VAlex";
+  const response=await fetch(c.base+"/payments",{method:"POST",headers:{Authorization:"Bearer "+c.api,"Content-Type":"application/json","Idempotency-Key":"valex-buyer-wallet-"+topup.id},body:JSON.stringify({
+    amount,currency:"HTG",provider:method,description:"VAlex · recharge portefeuille acheteur",
+    customer:{name,email:authUser.user.email,phone:"509"+phone},
+    metadata:{valex_buyer_wallet_topup_id:topup.id,valex_buyer_id:userId,purpose:"buyer_wallet_funding"},
+    success_url:success,cancel_url:cancel
+  })});
+  const raw=await response.json().catch(()=>({})),payment=(raw as any)?.data??{};
+  const checkout=typeof payment.checkout_url==="string"?payment.checkout_url:"";let valid=false;
+  try{const u=new URL(checkout);valid=u.protocol==="https:"&&u.hostname==="pay.kobara.app";}catch{}
+  if(!response.ok||!payment.id||!valid){await db.from("buyer_wallet_topups").update({status:"review"}).eq("id",topup.id);return out({error:"Le prestataire n’a pas confirmé la création de la session. La recharge est placée en vérification."},502,req.headers.get("origin"));}
+  const {error:save}=await db.from("buyer_wallet_topups").update({provider_payment_id:String(payment.id),provider_reference:payment.reference?String(payment.reference):null,checkout_url:checkout,status:"pending"}).eq("id",topup.id).eq("status","created");
+  if(save)return out({error:"Session Kobara créée, mais suivi non enregistré. Contactez le support et ne relancez pas le paiement."},503,req.headers.get("origin"));
+  return out({topup_id:topup.id,checkout_url:checkout,payment_id:String(payment.id),amount_cents:amountCents,status:"pending"},200,req.headers.get("origin"));
+}
+async function walletTopupStatus(req:Request,b:Record<string,unknown>,userId:string) {
+  const id=String(b.topup_id??"");
+  if(!/^[0-9a-f-]{36}$/i.test(id))return out({error:"Référence de recharge invalide."},400,req.headers.get("origin"));
+  const {data,error}=await db.from("buyer_wallet_topups").select("id,amount_cents,status,expires_at,paid_at").eq("id",id).eq("user_id",userId).maybeSingle();
+  if(error||!data)return out({error:"Recharge introuvable."},404,req.headers.get("origin"));
+  const {data:wallet}=await db.rpc("my_buyer_wallet");
+  return out({...data,paid:data.status==="paid",wallet},200,req.headers.get("origin"));
+}
+
 async function webhook(req:Request) {
   if(req.method!=="POST")return out({error:"Méthode invalide."},405);
   const sig=req.headers.get("Kobara-Signature")??"";
@@ -199,6 +246,19 @@ async function webhook(req:Request) {
     return out({received:true,ignored:true},200);
   const paymentId=String(data.id??data.payment_id??"");
   if(!paymentId)return out({error:"Identifiant de paiement absent."},400);
+  const walletTopupId=String(data?.metadata?.valex_buyer_wallet_topup_id??"");
+  if(/^[0-9a-f-]{36}$/i.test(walletTopupId)) {
+    const {data:t,error:te}=await db.from("buyer_wallet_topups").select("id,user_id,environment,method,amount_cents,status,provider_payment_id").eq("id",walletTopupId).maybeSingle();
+    if(te||!t)return out({error:"Recharge acheteur correspondante introuvable."},404);
+    if(t.environment!==env||(t.provider_payment_id&&t.provider_payment_id!==paymentId))return out({error:"Le paiement ne correspond pas à la recharge."},409);
+    const rawProvider=String(data.provider??t.method),method:Method|null=rawProvider.startsWith("moncash")?"moncash":rawProvider.startsWith("natcash")?"natcash":null;
+    if(!method||method!==t.method)return out({error:"Moyen de paiement non concordant."},409);
+    const amount=eventType==="payment.succeeded"?moneyCents(data.amount):Number(t.amount_cents);
+    if(amount===null||amount!==Number(t.amount_cents))return out({error:"Montant Kobara non concordant."},409);
+    const {data:settlement,error:se}=await db.rpc("buyer_wallet_topup_settle",{p_topup_id:t.id,p_environment:env,p_event_id:paymentId,p_event_type:eventType,p_payment_id:paymentId,p_reference:data.reference?String(data.reference):null,p_method:method,p_amount_cents:amount,p_provider:"kobara"});
+    if(se)return out({error:"Webhook vérifié, mais recharge en attente de réconciliation."},500);
+    return out({received:true,settlement},200);
+  }
   const metadataId=String(data?.metadata?.valex_checkout_group_id??"");
   let q=db.from("checkout_groups").select("id,environment,method,currency,amount_cents,provider_payment_id");
   q=/^[0-9a-f-]{36}$/i.test(metadataId)?q.eq("id",metadataId):q.eq("provider_payment_id",paymentId);
@@ -328,6 +388,8 @@ Deno.serve(async(req:Request)=>{
     let b:Record<string,unknown>;try{b=await req.json();}catch{return out({error:"Requête JSON invalide."},400,origin);}
     if(b.action==="create")return await create(req,b,u.id);
     if(b.action==="status")return await status(req,b,u.id);
+    if(b.action==="buyer_wallet_topup_create")return await walletTopupCreate(req,b,u.id);
+    if(b.action==="buyer_wallet_topup_status")return await walletTopupStatus(req,b,u.id);
     return out({error:"Action inconnue."},400,origin);
   }catch(e){
     const message=e instanceof Error?e.message:"Erreur serveur.";
