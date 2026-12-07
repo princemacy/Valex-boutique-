@@ -49,8 +49,8 @@
       const product=field(grid,"ID produit (facultatif)","vxcproduct","text","",false);
       const button=add(form,el("button","Créer le brouillon","vxch-btn"));button.type="submit";
       const result=add(form,el("p","","vxch-muted"));
-      deadline.min=new Date(Date.now()+3*86400000).toISOString().slice(0,16);
-      deadline.value=new Date(Date.now()+7*86400000).toISOString().slice(0,16);
+      deadline.min=new Date(Date.now()+3*86400000-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);
+      deadline.value=new Date(Date.now()+7*86400000-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);
       form.onsubmit=async e=>{e.preventDefault();button.disabled=true;result.textContent="Création du défi…";try{
         const rewardCents=Math.round(Number(reward.value)*100),max=Number(count.value),minV=Number(min.value),targetV=Number(target.value),dt=new Date(deadline.value);
         if(!Number.isFinite(rewardCents)||rewardCents<=0||!Number.isInteger(max)||max<1||!Number.isInteger(minV)||minV<1||!Number.isInteger(targetV)||targetV<minV||!Number.isFinite(dt.getTime()))throw new Error("Vérifiez le montant, les limites et la date.");
