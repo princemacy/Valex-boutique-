@@ -4,7 +4,7 @@ create table if not exists public.buyer_wallet_withdrawals (
  id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users(id) on delete cascade,
  idempotency_key text not null unique, amount_cents bigint not null check(amount_cents>=50000 and amount_cents<=100000000),
  fee_cents bigint not null default 0 check(fee_cents>=0), method text not null check(method in ('moncash','natcash')),
- phone text not null check(phone ~ '^\\+509[0-9]{8}$'), status text not null default 'requested' check(status in ('requested','processing','paid','rejected','cancelled')),
+ phone text not null check(phone ~ '^\+509[0-9]{8}$'), status text not null default 'requested' check(status in ('requested','processing','paid','rejected','cancelled')),
  provider_reference text, admin_note text, created_at timestamptz not null default now(), updated_at timestamptz not null default now(), paid_at timestamptz
 );
 create index if not exists buyer_wallet_withdrawals_user_created on public.buyer_wallet_withdrawals(user_id,created_at desc);
@@ -19,7 +19,7 @@ declare w public.buyer_wallets%rowtype; x public.buyer_wallet_withdrawals%rowtyp
 begin
  if p_user is null or p_key is null or length(trim(p_key))<8 then raise exception 'Identifiant de demande invalide'; end if;
  if p_amount_cents is null or p_amount_cents<50000 or p_amount_cents>100000000 then raise exception 'Montant de retrait invalide'; end if;
- if p_method not in ('moncash','natcash') or p_phone !~ '^\\+509[0-9]{8}$' then raise exception 'Moyen ou numéro de retrait invalide'; end if;
+ if p_method not in ('moncash','natcash') or p_phone !~ '^\+509[0-9]{8}$' then raise exception 'Moyen ou numéro de retrait invalide'; end if;
  if p_fee_cents is null or p_fee_cents<0 or p_fee_cents>p_amount_cents/10 then raise exception 'Frais invalides'; end if;
  select * into x from public.buyer_wallet_withdrawals where idempotency_key=p_key;
  if found then return jsonb_build_object('ok',true,'duplicate',true,'request_id',x.id,'reference',x.id::text,'status',x.status); end if;
