@@ -67,7 +67,12 @@ const STAT={success:'ok',completed:'ok',paid:'ok',pending:'wait',processing:'wai
 function norm(d){
   S.bal=Math.max(0,Number(d.balance)||0);
   const l=d.limits||{};S.lim={in:Number(l.min_topup)||500,out:Number(l.min_withdrawal)||500,fee:Number(l.withdrawal_fee)||0};
-  S.tx=(d.transactions||[]).map(x=>({type:TYPE[String(x.type).toLowerCase()]||'buy',amt:Number(x.amount)||0,method:x.method==='natcash'?'NatCash':x.method==='moncash'?'MonCash':'',st:STAT[String(x.status).toLowerCase()]||'wait',ts:x.created_at,ref:x.reference||''}));
+  S.tx=(d.transactions||[]).map(x=>{
+    const raw=String(x.type??x.transaction_type??'').toLowerCase();
+    const type=['in','topup','recharge'].includes(raw)?'in':['out','withdrawal','withdraw'].includes(raw)?'out':'buy';
+    const status=String(x.st??x.status??'pending').toLowerCase();
+    return {type,amt:Number(x.amt??x.amount??x.amount_gds??0)||0,method:String(x.method||'').toLowerCase()==='natcash'?'NatCash':String(x.method||'').toLowerCase()==='moncash'?'MonCash':'',st:['ok','wait','ko'].includes(status)?status:STAT[status]||'wait',ts:x.ts||x.created_at,ref:x.ref||x.reference||'',memo:x.memo||'',fee:Number(x.fee||0),charge:Number(x.charge||0)};
+  });
 }
 async function load(quiet){
   try{norm(await call(''));showAlert('');const up=tierUp();render();if(up!==null)celebrate(up)}
