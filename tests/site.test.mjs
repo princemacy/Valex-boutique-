@@ -955,11 +955,12 @@ test("le serveur interdit un défi sur une boutique non approuvée ou un produit
 });
 
 
-test("les liens Sécurité du compte et Mon portefeuille ont une route et leur module chargé", () => {
+test("le portefeuille acheteur utilise son écran dédié et les opérations sécurisées", () => {
   const html = site("index.html");
   const account = site("account-programs.js");
   const security = site("account-security.js");
-  const walletPage = site("account-wallet.js");
+  const walletEntry = site("account-wallet.js");
+  const buyerWallet = site("buyer-wallet.html");
   assert.match(account, /#\/securite-compte/);
   assert.match(account, /#\/portefeuille/);
   assert.match(html, /['"]securite-compte['"]\s*:/);
@@ -967,14 +968,14 @@ test("les liens Sécurité du compte et Mon portefeuille ont une route et leur m
   assert.match(html, /src=["']\/account-security\.js/);
   assert.match(html, /src=["']\/account-wallet\.js/);
   assert.match(security, /window\.VAlexAccountSecurity\s*=\s*\{\s*render\s*\}/);
-  assert.match(walletPage, /window\.VAlexBuyerWallet\s*=\s*\{render\}/);
-  assert.match(walletPage, /wallet\.load\(\)/);
-  assert.match(walletPage, /wallet\.loadLedger\(30\)/);
-  assert.match(walletPage, /my_buyer_wallet/);
-  assert.match(walletPage, /buyer_wallet_transactions/);
-  assert.match(walletPage, /buyer_wallet_topup_create/);
-  assert.match(walletPage, /Kobara/);
-  assert.match(walletPage, /buyer-wallet\\.html/);\n  assert.match(walletPage, /buyer_wallet_withdraw_create/);
+  assert.match(walletEntry, /buyer-wallet\.html/);
+  assert.match(buyerWallet, /my_buyer_wallet/);
+  assert.match(buyerWallet, /buyer_wallet_topup_create/);
+  assert.match(buyerWallet, /buyer_wallet_withdraw_create/);
+  assert.match(buyerWallet, /buyer_wallet_transactions/);
+  assert.match(buyerWallet, /Palier/);
+  assert.match(buyerWallet, /Recharger/);
+  assert.match(buyerWallet, /Retirer/);
 });
 
 
