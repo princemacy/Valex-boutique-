@@ -121,7 +121,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v20/);
+  assert.match(sw, /valex-static-v21/);
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
   assert.doesNotMatch(sw, /valex-static-v6/);
@@ -849,7 +849,7 @@ test("les défis influenceurs sont servis par le Worker et le cache, sans doublo
   assert.match(challenge, /tiktok_accounts/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /\/influencer-challenges\.js/);
-  assert.match(sw, /valex-static-v20/);
+  assert.match(sw, /valex-static-v21/);
 });
 
 test("les e-mails Auth VAlex ont les variables Supabase réelles et restent hors du frontend", () => {
@@ -981,7 +981,7 @@ test("Kobara utilise le checkout hébergé officiel et masque NatCash indisponib
   assert.ok(natcashButton.includes("NatCash"), "NatCash est proposé dans le sélecteur");
   assert.doesNotMatch(natcashButton, /disabled|indisponible/i);
   assert.match(wallet, /location\.href=d\.payment_url/);
-  assert.match(page, /buyer-wallet\.js\?v=20261207-wallet-fee8/);
+  assert.match(page, /buyer-wallet\.js\?v=20261207-wallet-net1/);
 });
 
 
@@ -1107,4 +1107,17 @@ test("AI Studio route les demandes de retouche d'une photo vers Cloudflare et af
   const scriptEnd = studio.lastIndexOf("</script>");
   assert.ok(scriptStart >= 0 && scriptEnd > scriptStart, "script du Studio présent");
   assert.doesNotThrow(() => new Function(studio.slice(scriptStart + 8, scriptEnd)), "script AI Studio syntaxiquement valide");
+});
+
+
+test("recharges acheteur: retenue, montant net et limites 100 HTG à 1M HTG",()=>{
+ const js=site("buyer-wallet.js"),edge=repoFile("supabase/functions/valex-kobara/index.ts"),migration=repoFile("supabase/migrations/20261207230000_buyer_wallet_net_fee_and_limits.sql");
+ assert.match(js,/min_topup:100,max_topup:1000000/);
+ assert.match(js,/Retenue VAlex \\(3,4 %\\)/);
+ assert.match(edge,/amountCents<10000\\|\\|amountCents>100000000/);
+ assert.match(edge,/Math\\.round\\(amountCents\\*340\\/10000\\)/);
+ assert.match(edge,/chargeCents=amountCents/);
+ assert.match(edge,/net_amount_cents:netCents/);
+ assert.match(migration,/between 10000 and 100000000/);
+ assert.match(migration,/t\\.net_amount_cents/);
 });
