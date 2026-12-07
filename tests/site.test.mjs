@@ -1003,3 +1003,26 @@ test("les assets sources des pages publiques restent identiques aux pages édito
   assert.equal(site("a-propos-source.htm"), site("a-propos.html"));
   assert.equal(site("faq-source.htm"), site("faq.html"));
 });
+
+test("les vues asynchrones ne modifient pas une route après navigation", () => {
+  const html = site("index.html");
+  for (const [start,end] of [
+    ["async home(){","async explore(){"],
+    ["async explore(){","async rayon(slug){"],
+    ["async history(){","async follows(){"],
+    ["async search(q){","async product(id){"],
+    ["async product(id){","async shopPage(slug){"],
+    ["async shopPage(slug){","async cart(){"]
+  ]) {
+    const a=html.indexOf(start),b=html.indexOf(end,a+start.length);
+    assert.ok(a>=0&&b>a,start+" section trouvée");
+    const method=html.slice(a,b);
+    assert.match(method,/const routeToken=location\.hash/);
+    assert.match(method,/if\(location\.hash!==routeToken\)return;/);
+  }
+});
+
+test("la dictée affiche une aide si le navigateur refuse le démarrage du micro", () => {
+  const html=site("index.html");
+  assert.match(html,/catch\(e\)\{b\.classList\.remove\('on'\);toast\('Micro indisponible/);
+});
