@@ -243,8 +243,9 @@ function buttonMarkup() {
   const btn = el("button", "agentbtn");
   btn.id = "agentBtn";
   btn.type = "button";
-  btn.setAttribute("aria-label", "Contacter un agent");
-  btn.innerHTML = `${ICON.chat}<span>Contacter un agent</span>`;
+  btn.setAttribute("aria-label", "Assistant IA");
+  btn.title = "Assistant IA";
+  btn.innerHTML = `${ICON.chat}<span>Assistant IA</span>`;
   return btn;
 }
 
@@ -570,7 +571,7 @@ function wire() {
   if (!btn || !shell || btn.dataset.wired) return;
   btn.dataset.wired = "1";
 
-  btn.addEventListener("click", () => setPanel(true));
+  btn.addEventListener("click", () => { window.location.assign("/ai-studio"); });
   shell.querySelectorAll("[data-agent-close]").forEach((node) => node.addEventListener("click", closePanel));
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && state.open) closePanel();
