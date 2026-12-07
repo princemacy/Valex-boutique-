@@ -6450,7 +6450,7 @@ function micFor(input,lang){
   input.insertAdjacentElement('afterend',b);
   b.onclick=()=>{ const r=new SR(); r.lang=lang||'fr-FR'; r.interimResults=false; r.maxAlternatives=1; b.classList.add('on'); toast('Parlez…');
     r.onresult=e=>{ const t=e.results[0][0].transcript; input.value=(input.value?input.value+' ':'')+t; input.dispatchEvent(new Event('input',{bubbles:true})); };
-    r.onerror=()=>toast('Micro indisponible : autorisez-le dans le navigateur.'); r.onend=()=>b.classList.remove('on'); try{r.start();}catch(e){b.classList.remove('on');} };
+    r.onerror=()=>toast('Micro indisponible : autorisez-le dans le navigateur.'); r.onend=()=>b.classList.remove('on'); try{r.start();}catch(e){b.classList.remove('on');toast('Micro indisponible : autorisez-le dans le navigateur.');} };
 }
 
 /* ---------- 3. Point GPS ajouté au repère ---------- */
