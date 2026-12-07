@@ -121,7 +121,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v21/);
+  assert.match(sw, /valex-static-v22/);
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
   assert.doesNotMatch(sw, /valex-static-v6/);
@@ -849,7 +849,7 @@ test("les défis influenceurs sont servis par le Worker et le cache, sans doublo
   assert.match(challenge, /tiktok_accounts/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /\/influencer-challenges\.js/);
-  assert.match(sw, /valex-static-v21/);
+  assert.match(sw, /valex-static-v22/);
 });
 
 test("les e-mails Auth VAlex ont les variables Supabase réelles et restent hors du frontend", () => {
@@ -961,7 +961,7 @@ test("wallet buyer normalizes recharge amount/type and shows Kobara fee before r
   assert.match(wallet, /x\.amt\?\?x\.amount/);
   assert.match(wallet, /const type=\['in','topup','recharge'\]/);
   assert.match(wallet, /Frais de recharge VAlex estimés \(3,9 %\)/);
-  assert.match(wallet, /Total à payer chez Kobara/);
+  assert.match(wallet, /Montant payé chez Kobara/);
   assert.match(wallet, /Session à vérifier/);
   assert.match(wallet, /Paiement non confirmé/);
   assert.match(edge, /fee_cents:Math\.round\(amountCents\*390\/10000\)/);
@@ -981,7 +981,7 @@ test("Kobara utilise le checkout hébergé officiel et masque NatCash indisponib
   assert.ok(natcashButton.includes("NatCash"), "NatCash est proposé dans le sélecteur");
   assert.doesNotMatch(natcashButton, /disabled|indisponible/i);
   assert.match(wallet, /location\.href=d\.payment_url/);
-  assert.match(page, /buyer-wallet\.js\?v=20261207-wallet-net1/);
+  assert.match(page, /buyer-wallet\.js\?v=20261207-wallet-net2/);
 });
 
 
