@@ -876,7 +876,7 @@ test("les migrations influenceur et défis correspondent à la base déjà appli
   assert.match(foundation, /commission_hold_days integer not null default 7/);
   assert.match(contracts, /commission_rate_bps.*500/);
   assert.match(contracts, /365/);
-  assert.match(challenges, /fee_bps integer not null default 1000/);
+  assert.match(challenges, /fee_bps int not null default 1000/);
   assert.match(challenges, /challenge_record_views/);
   assert.match(challenges, /auth\.role\(\).*service_role/i);
   assert.match(challenges, /challenge_publish/);
@@ -896,4 +896,18 @@ test("les sources des trois services d’e-mail déployés sont versionnées", (
   assert.match(influencer, /seller_partner_invitations/);
   assert.match(influencer, /influencer_email_enabled/);
   for (const source of [brevo,notify,influencer]) assert.doesNotMatch(source,/xkeysib-[A-Za-z0-9_-]{20,}/);
+});
+
+test("les e-mails de défi sont admis dans la file transactionnelle, pas le marketing", () => {
+  const migration = repoFile("supabase/migrations/20261207072720_challenge_influencer_email_notifications.sql");
+  const brevo = repoFile("supabase/functions/valex-brevo/index.ts");
+  assert.match(migration, /challenge_/);
+  assert.match(migration, /challenge_participation_notifications/);
+  assert.match(migration, /challenge_lifecycle_notifications/);
+  assert.match(migration, /public\.notify_user/);
+  assert.match(brevo, /challenge_/);
+  assert.match(brevo, /influencer_/);
+  assert.match(brevo, /safePath/);
+  assert.match(brevo, /actionUrl/);
+  assert.match(brevo, /rawPath\.startsWith\("\/\/"/);
 });
