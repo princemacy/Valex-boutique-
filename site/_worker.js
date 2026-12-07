@@ -498,14 +498,17 @@ export default {
       // renvoie une redirection, un corps vide ou une erreur de transformation.
       // Le contenu HTML original reste le fallback, puis une page autonome.
       try {
-        const asset = await env.ASSETS.fetch(new Request(new URL(u.pathname, u), req));
+        const sourcePath = u.pathname === "/a-propos" ? "/a-propos-source.htm" : "/faq-source.htm";
+        const asset = await env.ASSETS.fetch(new Request(new URL(sourcePath, u), req));
+        if (asset.status !== 200 || !asset.body) throw new Error("public_page_source_asset_unavailable:" + asset.status);
         const out = await secure(await publicPageMeta(asset.clone(), u.origin, u.pathname));
         out.headers.set("cache-control", "public, max-age=3600");
         return out;
       } catch (error) {
         console.error("[VALEX_PUBLIC_PAGE_RENDER]", u.pathname, error && (error.stack || error.message) || String(error));
         try {
-          const raw = await env.ASSETS.fetch(new Request(new URL(u.pathname + ".html", u), req));
+          const sourcePath = u.pathname === "/a-propos" ? "/a-propos-source.htm" : "/faq-source.htm";
+          const raw = await env.ASSETS.fetch(new Request(new URL(sourcePath, u), req));
           if (raw.status === 200 && raw.body) {
             const safe = secure(raw);
             safe.headers.set("cache-control", "no-store");
