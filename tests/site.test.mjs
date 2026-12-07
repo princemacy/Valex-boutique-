@@ -960,7 +960,7 @@ test("le portefeuille acheteur utilise son écran dédié et les opérations sé
   const account = site("account-programs.js");
   const security = site("account-security.js");
   const walletEntry = site("account-wallet.js");
-  const buyerWallet = site("buyer-wallet.html");
+  const buyerWallet = site("buyer-wallet.html");\n  const buyerWalletJs = site("buyer-wallet.js");
   assert.match(account, /#\/securite-compte/);
   assert.match(account, /#\/portefeuille/);
   assert.match(html, /['"]securite-compte['"]\s*:/);
@@ -969,10 +969,10 @@ test("le portefeuille acheteur utilise son écran dédié et les opérations sé
   assert.match(html, /src=["']\/account-wallet\.js/);
   assert.match(security, /window\.VAlexAccountSecurity\s*=\s*\{\s*render\s*\}/);
   assert.match(walletEntry, /buyer-wallet\.html/);
-  assert.match(buyerWallet, /my_buyer_wallet/);
-  assert.match(buyerWallet, /buyer_wallet_topup_create/);
-  assert.match(buyerWallet, /buyer_wallet_withdraw_create/);
-  assert.match(buyerWallet, /buyer_wallet_transactions/);
+  assert.match(buyerWalletJs, /my_buyer_wallet/);
+  assert.match(buyerWalletJs, /buyer_wallet_topup_create/);
+  assert.match(buyerWalletJs, /buyer_wallet_withdraw_create/);
+  assert.match(buyerWalletJs, /buyer_wallet_transactions/);
   assert.match(buyerWallet, /Palier/);
   assert.match(buyerWallet, /Recharger/);
   assert.match(buyerWallet, /Retirer/);
