@@ -54,6 +54,14 @@ function enhanceAccount() {
     const label = item.textContent || "";
     if (/^#\/pro(?:[/?]|$)/i.test(href) || /VAlex\s+Pro\s+(acheteur|vendeur)/i.test(label)) item.remove();
   });
+  const securityHref = "#/securite-compte";
+  if (!menu.querySelector('a[href="' + securityHref + '"]')) {
+    const securityLink = routeLink(securityHref, "Sécurité du compte", "Mot de passe et accès", "◈");
+    securityLink.id = "valex-account-security-link";
+    const partnerItem = menu.querySelector("#valex-partner-dashboard-link");
+    if (partnerItem) partnerItem.after(securityLink);
+    else menu.appendChild(securityLink);
+  }
   const partnerHref = "#/espace-partenaires";
   if (!menu.querySelector('a[href="' + partnerHref + '"]')) {
     const partnerLink = routeLink(partnerHref, "Espace partenaires", "Contrats, permissions et commissions", "◆");
