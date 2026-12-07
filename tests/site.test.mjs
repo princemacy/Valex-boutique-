@@ -497,10 +497,10 @@ test("la traduction kreyòl couvre les onglets, champs et options de la fiche pr
 test("les textes d'aide et l'assistant n'encouragent plus le paiement direct au vendeur", () => {
   const faq = site("faq.html");
   const agent = site("agent.js");
-  assert.match(faq, /aucune commande n'est envoyée et aucun paiement n'est lancé/);
+  assert.match(faq, /paiement en ligne VAlex est activé en production avec MonCash/);
   assert.match(faq, /Ne transférez jamais d'argent directement au numéro personnel d'un vendeur/);
   assert.doesNotMatch(faq, /Kobara/i);
-  assert.match(agent, /Le paiement centralisé VAlex n'est pas encore disponible en production/);
+  assert.match(agent, /paiement VAlex avec MonCash est activé en production/);
   assert.doesNotMatch(agent, /Kobara/i);
   assert.doesNotMatch(agent, /Utilisez le paiement direct au vendeur/);
 });
@@ -701,7 +701,7 @@ test("les textes clients ne révèlent pas le fournisseur interne ni les fonds b
 test("les réponses de l'assistance ne divulguent pas le fournisseur et respectent les avis éligibles", () => {
   const agent = site("agent.js");
   assert.doesNotMatch(agent, /Kobara/i);
-  assert.ok(agent.includes("paiement VAlex via Kobara/MonCash est activé en production"));
+  assert.ok(agent.includes("paiement VAlex avec MonCash est activé en production"));
   assert.match(agent, /Un acheteur ayant une commande livrée peut soumettre un avis/);
   assert.doesNotMatch(agent, /Les notes et avis sont fermés|aucune nouvelle note ne peut être soumise/i);
   assert.doesNotMatch(agent, /ni solde disponible, ni retrait, ni portefeuille client/i);
