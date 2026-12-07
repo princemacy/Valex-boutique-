@@ -11,7 +11,7 @@ const SITE_URL = "https://valexboutique.store";
 const DISPATCH_HEADER = "x-valex-brevo-dispatch-key";
 function isTransactionalKind(kind: string): boolean {
   return /^(order|money|support|security|ads|storage)$/.test(kind)
-    || /^(order_|money_|payment_|withdrawal_|refund_|dispute_|support_|security_|ad_|storage_)/.test(kind);
+    || /^(order_|money_|payment_|withdrawal_|refund_|dispute_|support_|security_|ad_|storage_|challenge_|influencer_)/.test(kind);
 }
 function kindLabel(kind: string): string {
   if (/^(order_)/.test(kind)) return "commande";
@@ -21,6 +21,7 @@ function kindLabel(kind: string): string {
   if (/^(security_)/.test(kind)) return "sécurité";
   if (/^(ad_)/.test(kind)) return "publicité";
   if (/^(storage_)/.test(kind)) return "média";
+  if (/^(challenge_|influencer_)/.test(kind)) return "défi et programme influenceur";
   return kind;
 }
 
@@ -82,6 +83,9 @@ function emailContent(row: QueueRow) {
   const name = escapeHtml(row.recipient_name || "Client VAlex");
   const body = escapeHtml(row.notification_body || "Une activité récente concerne votre compte VAlex.");
   const kind = isTransactionalKind(row.notification_kind) ? kindLabel(row.notification_kind) : "compte";
+  const rawPath = row.notification_data?.url;
+  const safePath = typeof rawPath === "string" && rawPath.startsWith("/") && !rawPath.startsWith("//") && !rawPath.includes("\\") && !/[\\u0000-\\u001f\\u007f]/.test(rawPath) ? rawPath.slice(0, 300) : "/";
+  const actionUrl = new URL(safePath, SITE_URL).toString();
   const htmlContent = [
     '<!doctype html><html lang="fr"><head><meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width,initial-scale=1"></head>',
@@ -94,7 +98,7 @@ function emailContent(row: QueueRow) {
     '<p style="margin:0 0 12px;color:#5b6470;font-size:14px">Bonjour ' + name + ',</p>',
     '<h1 style="margin:0 0 16px;font-size:21px;line-height:1.35;color:#15263e">' + title + '</h1>',
     '<p style="margin:0 0 24px;font-size:15px;line-height:1.65;white-space:pre-wrap">' + body + '</p>',
-    '<a href="' + SITE_URL + '" style="display:inline-block;padding:12px 18px;background:#c99a32;color:#17263b;text-decoration:none;border-radius:8px;font-weight:700;font-size:14px">Ouvrir VAlex Boutique</a>',
+    '<a href="' + escapeHtml(actionUrl) + '" style="display:inline-block;padding:12px 18px;background:#c99a32;color:#17263b;text-decoration:none;border-radius:8px;font-weight:700;font-size:14px">Ouvrir VAlex Boutique</a>',
     '</main><footer style="padding:18px 26px;border-top:1px solid #e5e7eb;color:#77808b;font-size:12px;line-height:1.6">',
     'Ce message est une notification liée à votre compte VAlex (' + escapeHtml(kind) + '). Il ne s’agit pas d’un message publicitaire.',
     '</footer></div></body></html>',
@@ -106,7 +110,7 @@ function emailContent(row: QueueRow) {
     "",
     row.notification_body || "Une activité récente concerne votre compte VAlex.",
     "",
-    "Consulter votre compte : " + SITE_URL,
+    "Consulter votre compte : " + actionUrl,
     "",
     "Ce message est une notification liée à votre compte, pas un message publicitaire.",
   ].join("\n");
