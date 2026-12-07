@@ -53,7 +53,7 @@
     const routeRec={requested:key||"/",actual,title:document.title,heading:(host.querySelector("h1,h2")?.innerText||"").trim().slice(0,120),status:"rendered",controls:[],links:0};
     if(actual!==wanted && /#\/(compte|devenir-vendeur)/.test(actual)){routeRec.status="auth-or-guard-redirect";}
     const links=[...host.querySelectorAll("a[href]")].filter(visible);
-    for(const a of links){const href=a.getAttribute("href")||"";if(!sampleProductHref&&/^#\\/produit\\//.test(href))sampleProductHref=href;if(!sampleShopHref&&/^#\\/boutique\\//.test(href))sampleShopHref=href;if(!sampleRayonHref&&/^#\\/rayon\\//.test(href))sampleRayonHref=href;}
+    for(const a of links){const href=a.getAttribute("href")||"";if(!sampleProductHref&&/^#\/produit\//.test(href))sampleProductHref=href;if(!sampleShopHref&&/^#\/boutique\//.test(href))sampleShopHref=href;if(!sampleRayonHref&&/^#\/rayon\//.test(href))sampleRayonHref=href;}
     routeRec.links=links.length;
     routeRec.linkList=links.map(a=>({label:label(a),href:(a.getAttribute("href")||"").slice(0,160)}));
     const controls=[...host.querySelectorAll('button,[role="button"],[role="tab"],summary,input[type="checkbox"],input[type="radio"],select')].filter(visible);
