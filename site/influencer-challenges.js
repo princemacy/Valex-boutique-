@@ -23,15 +23,15 @@
     let shops=[],products=[],tiktok=null,participations=[],challenges=[];
     try{
       const [sh,tt,pp,cc]=await Promise.all([
-        client.from("shops").select("id,name,status").eq("owner_id",user.id).limit(30),
+        client.from("shops").select("id,name,status,is_active,is_demo").eq("owner_id",user.id).limit(30),
         client.from("tiktok_accounts").select("user_id,display_name,connected_at").eq("user_id",user.id).maybeSingle(),
         client.from("challenge_participations").select("id,challenge_id,status,video_url,views_latest,views_checked_at,review_note,created_at").eq("creator_id",user.id).order("created_at",{ascending:false}).limit(50),
         client.from("influencer_challenges").select("id,shop_id,seller_id,title,brief,product_id,reward_cents,max_creators,min_views,target_views,min_days_public,deadline_at,fee_bps,reserved_cents,paid_cents,status,published_at,created_at").or("status.eq.open,seller_id.eq."+user.id).order("created_at",{ascending:false}).limit(80)
       ]);
       if(sh.error)throw sh.error;if(tt.error)throw tt.error;if(pp.error)throw pp.error;if(cc.error)throw cc.error;
-      shops=sh.data||[];tiktok=tt.data;participations=pp.data||[];challenges=cc.data||[];
+      shops=(sh.data||[]).filter(x=>x.status==="approved"&&x.is_active&&!x.is_demo);tiktok=tt.data;participations=pp.data||[];challenges=cc.data||[];
       if(shops.length){
-        const pr=await client.from("products").select("id,title,shop_id").in("shop_id",shops.map(x=>x.id)).eq("is_demo",false).order("created_at",{ascending:false}).limit(100);
+        const pr=await client.from("products").select("id,title,shop_id").in("shop_id",shops.map(x=>x.id)).eq("is_demo",false).eq("status","published").order("created_at",{ascending:false}).limit(100);
         if(pr.error)throw pr.error;products=pr.data||[];
       }
     }catch(e){note(page,"Chargement des données du défi impossible : "+String(e.message||e).slice(0,220),true);return;}
