@@ -1068,5 +1068,5 @@ test("AI Studio route les demandes de retouche d'une photo vers Cloudflare et af
   assert.match(studio, /task:photoIntent\?\(photoAction==="remove_background"\?"clean_photo":"seller_photo"\)/);
   assert.match(studio, /if\(photoIntent\)body\.photo_action=photoAction/);
   assert.match(studio, /responseData\.cutout/);
-  assert.match(studio, /replaceAll\("\\\\n","\\n"\)/);
+  assert.ok(studio.includes('reply=String(reply||"").replace(/\\\\n/g,"\\n")'), "les séquences newline échappées sont normalisées");
 });
