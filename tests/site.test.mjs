@@ -105,7 +105,8 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v9/);
+  assert.match(sw, /valex-static-v10/);
+  assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
   assert.doesNotMatch(sw, /valex-static-v6/);
   assert.doesNotMatch(sw, /valex-static-v4/);
@@ -812,4 +813,42 @@ test("l'ancien endpoint de paiement répond en 410 sans nommer le prestataire", 
   assert.ok(retired.includes('error: "legacy_payment_disabled"'));
   assert.ok(retired.includes("status: 410"));
   assert.doesNotMatch(retired, /MonCashConnect|Kobara/i);
+});
+
+test("les défis influenceurs sont servis par le Worker et le cache, sans doublon de script", () => {
+  const worker = site("_worker.js");
+  const index = site("index.html");
+  const challenge = site("influencer-challenges.js");
+  const sw = site("sw.js");
+  assert.match(worker, /influencer-challenges\.js/);
+  assert.doesNotMatch(index, /influencer-program\.js/);
+  assert.match(challenge, /influencer_challenges/);
+  assert.match(challenge, /challenge_create/);
+  assert.match(challenge, /challenge_publish/);
+  assert.match(challenge, /challenge_apply/);
+  assert.match(challenge, /challenge_submit/);
+  assert.match(challenge, /challenge_close/);
+  assert.match(challenge, /tiktok_accounts/);
+  assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
+  assert.match(sw, /\/influencer-challenges\.js/);
+  assert.match(sw, /valex-static-v10/);
+});
+
+test("les e-mails Auth VAlex ont les variables Supabase réelles et restent hors du frontend", () => {
+  const templates = JSON.parse(repoFile("supabase/email-templates/valex-auth-templates.json"));
+  const apply = repoFile("scripts/apply-auth-email-templates.mjs");
+  const readme = repoFile("supabase/email-templates/README.md");
+  assert.ok(templates.mailer_templates_confirmation_content.includes("{{ .ConfirmationURL }}"));
+  assert.ok(templates.mailer_templates_recovery_content.includes("{{ .ConfirmationURL }}"));
+  assert.ok(templates.mailer_templates_reauthentication_content.includes("{{ .Token }}"));
+  assert.ok(templates.mailer_templates_email_change_content.includes("{{ .NewEmail }}"));
+  assert.ok(templates.mailer_templates_email_changed_notification_content.includes("{{ .OldEmail }}"));
+  assert.ok(templates.mailer_templates_identity_linked_notification_content.includes("{{ .Provider }}"));
+  assert.ok(templates.mailer_templates_mfa_factor_enrolled_notification_content.includes("{{ .FactorType }}"));
+  assert.ok(!Object.keys(templates).some(key => /password/i.test(key) && /content/i.test(key) && String(templates[key]).includes("{{ .Password }}")));
+  assert.ok(Object.keys(templates).length >= 30);
+  assert.match(apply, /DRY RUN/);
+  assert.match(apply, /--apply/);
+  assert.match(apply, /read-back verification/i);
+  assert.match(readme, /ne sont jamais stockés/);
 });
