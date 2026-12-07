@@ -20,7 +20,7 @@
     const client=DB();if(!client){note(page,"Connexion Supabase indisponible. Réessayez.",true);return;}
     const {data:userData,error:userError}=await client.auth.getUser();const user=userData&&userData.user;
     if(userError||!user){note(page,"Connectez-vous à VAlex pour accéder aux défis.");const a=add(page,el("a","Se connecter","vxch-btn"));a.href="#/compte";return;}
-    let shops=[],tiktok=null,participations=[],challenges=[];
+    let shops=[],products=[],tiktok=null,participations=[],challenges=[];
     try{
       const [sh,tt,pp,cc]=await Promise.all([
         client.from("shops").select("id,name,status").eq("owner_id",user.id).limit(30),
@@ -30,6 +30,10 @@
       ]);
       if(sh.error)throw sh.error;if(tt.error)throw tt.error;if(pp.error)throw pp.error;if(cc.error)throw cc.error;
       shops=sh.data||[];tiktok=tt.data;participations=pp.data||[];challenges=cc.data||[];
+      if(shops.length){
+        const pr=await client.from("products").select("id,title,shop_id").in("shop_id",shops.map(x=>x.id)).eq("is_demo",false).order("created_at",{ascending:false}).limit(100);
+        if(pr.error)throw pr.error;products=pr.data||[];
+      }
     }catch(e){note(page,"Chargement des données du défi impossible : "+String(e.message||e).slice(0,220),true);return;}
     const creator=card(page,"Compte créateur","Les défis rémunérés exigent un compte TikTok associé et une vidéo publique. La liaison OAuth TikTok n’est pas encore livrée dans la version actuelle du dépôt.");
     note(creator,tiktok?"TikTok associé : "+(tiktok.display_name||"compte connecté")+".":"Aucun compte TikTok n’est lié. Les candidatures sont bloquées tant que la connexion sécurisée n’est pas activée.");
@@ -46,7 +50,8 @@
       const target=field(grid,"Objectif de vues","vxctarget","number","5000",true);target.min="1";
       const deadline=field(grid,"Date limite","vxcdeadline","datetime-local","",true);
       const briefWrap=add(form,el("div"));add(briefWrap,el("label","Consignes"));const brief=add(briefWrap,el("textarea"));brief.required=true;brief.maxLength=4000;brief.placeholder="Décrivez le contenu attendu, les règles et le produit à présenter.";
-      const product=field(grid,"ID produit (facultatif)","vxcproduct","text","",false);
+      const productWrap=add(grid,el("div"));add(productWrap,el("label","Produit de ma boutique (facultatif)"));const product=add(productWrap,el("select"));
+      const loadShopProducts=()=>{product.replaceChildren();const none=el("option","Défi sans produit lié");none.value="";add(product,none);products.filter(x=>x.shop_id===shop.value).forEach(x=>{const o=el("option",x.title);o.value=x.id;add(product,o);});};shop.onchange=loadShopProducts;loadShopProducts();
       const button=add(form,el("button","Créer le brouillon","vxch-btn"));button.type="submit";
       const result=add(form,el("p","","vxch-muted"));
       deadline.min=new Date(Date.now()+3*86400000-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);
@@ -54,11 +59,11 @@
       form.onsubmit=async e=>{e.preventDefault();button.disabled=true;result.textContent="Création du défi…";try{
         const rewardCents=Math.round(Number(reward.value)*100),max=Number(count.value),minV=Number(min.value),targetV=Number(target.value),dt=new Date(deadline.value);
         if(!Number.isFinite(rewardCents)||rewardCents<=0||!Number.isInteger(max)||max<1||!Number.isInteger(minV)||minV<1||!Number.isInteger(targetV)||targetV<minV||!Number.isFinite(dt.getTime()))throw new Error("Vérifiez le montant, les limites et la date.");
-        const {data:id,error}=await client.rpc("challenge_create",{p_shop:shop.value,p_title:title.value.trim(),p_brief:brief.value.trim(),p_reward_cents:rewardCents,p_max_creators:max,p_min_views:minV,p_target_views:targetV,p_deadline:dt.toISOString(),p_product:product.value.trim()||null});
-        if(error)throw error;const {data:published,error:pubErr}=await client.rpc("challenge_publish",{p_challenge:id});if(pubErr)throw pubErr;
-        result.textContent="Défi publié. Budget réservé : "+money(published&&published.reserved_cents)+". Frais par créateur : "+money(published&&published.fee_cents_per_creator)+".";
+        const {data:id,error}=await client.rpc("challenge_create",{p_shop:shop.value,p_title:title.value.trim(),p_brief:brief.value.trim(),p_reward_cents:rewardCents,p_max_creators:max,p_min_views:minV,p_target_views:targetV,p_deadline:dt.toISOString(),p_product:product.value||null});
+        if(error)throw error;
+        result.textContent="Brouillon créé. Vérifiez les conditions et publiez-le depuis la liste; le budget sera réservé uniquement à la publication.";
         await render();
-      }catch(err){result.textContent="Impossible de publier : "+String(err.message||err).slice(0,240);button.disabled=false;}};
+      }catch(err){result.textContent="Impossible de créer le brouillon : "+String(err.message||err).slice(0,240);button.disabled=false;}};
     }
     const list=card(page,"Défis ouverts","Les offres visibles sont lues depuis influencer_challenges. Les places et la réservation sont contrôlées par la base.");
     if(!challenges.length)add(list,el("p","Aucun défi ouvert ou brouillon de vos boutiques pour le moment.","vxch-muted"));
