@@ -955,6 +955,19 @@ test("le serveur interdit un défi sur une boutique non approuvée ou un produit
 });
 
 
+test("wallet buyer normalizes recharge amount/type and shows Kobara fee before redirect", () => {
+  const wallet = site("buyer-wallet.js");
+  const edge = readFileSync(join(root, "supabase/functions/valex-kobara/index.ts"), "utf8");
+  assert.match(wallet, /x\.amt\?\?x\.amount/);
+  assert.match(wallet, /type=\['in','topup','recharge'\]/);
+  assert.match(wallet, /Frais Kobara estimés \(3,9 %\)/);
+  assert.match(wallet, /Total à payer chez Kobara/);
+  assert.match(edge, /fee_cents:Math\.round\(amountCents\*390\/10000\)/);
+  assert.match(edge, /charge_amount_cents:amountCents\+Math\.round\(amountCents\*390\/10000\)/);
+  assert.match(edge, /t\.charge_amount_cents\?\?t\.amount_cents/);
+});
+
+
 test("Kobara utilise le checkout hébergé officiel et masque NatCash indisponible", () => {
   const edge = repoFile("supabase/functions/valex-kobara/index.ts");
   const wallet = site("buyer-wallet.js");
