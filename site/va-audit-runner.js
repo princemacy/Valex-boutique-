@@ -8,6 +8,7 @@
   const routeEnd = Math.min(ROUTES.length, Number(params.get('end') || ROUTES.length));
   const selectedRoutes = ROUTES.slice(routeStart, routeEnd);
   let activeRoute = "/";
+  let sampleProductHref="",sampleShopHref="",sampleRayonHref="";
   const report = {viewport:{width:innerWidth,height:innerHeight},started:new Date().toISOString(),routes:[],errors:[],blockedMutations:[],anchors:[],totalControls:0,clicked:0,skippedRisk:0,noVisibleEffect:[]};
   const safeMethod = m => /^(GET|HEAD|OPTIONS)$/i.test(m || "GET");
   const wait = ms => new Promise(resolve=>setTimeout(resolve,ms));
@@ -35,19 +36,24 @@
   window.addEventListener("error",e=>report.errors.push({type:"js",route:activeRoute,message:String(e.message||"error").slice(0,200),file:String(e.filename||"").slice(-120),line:e.lineno||0}));
   window.addEventListener("unhandledrejection",e=>report.errors.push({type:"promise",route:activeRoute,message:String(e.reason||"rejection").slice(0,200)}));
   const root=()=>document.querySelector("#view")||document.querySelector("main")||document.body;
+  async function waitForReady(){await wait(250);const end=Date.now()+2200;while(Date.now()<end){const h=root();if(!h.querySelector(".sk,.spin"))break;await wait(120);}}
   const hashFor=k=>"#/"+k;
   async function visit(key){
     activeRoute=key||"/";
-    const wanted=hashFor(key);
+    let wanted=hashFor(key);
+    if(key==="produit"){if(sampleProductHref)wanted=sampleProductHref;else{report.routes.push({requested:key,status:"requires-public-product-id",actual:location.hash,controls:[],links:[]});return;}}
+    if(key==="boutique"){if(sampleShopHref)wanted=sampleShopHref;else{report.routes.push({requested:key,status:"requires-public-shop-slug",actual:location.hash,controls:[],links:[]});return;}}
+    if(key==="rayon"){if(sampleRayonHref)wanted=sampleRayonHref;else{report.routes.push({requested:key,status:"requires-public-category-slug",actual:location.hash,controls:[],links:[]});return;}}
     if(location.hash!==wanted)location.hash=wanted;
     else window.dispatchEvent(new HashChangeEvent("hashchange"));
-    await wait(260);
+    await waitForReady();
     const actual=location.hash||"#/";
     const host=root();
     const textBefore=(host.innerText||"").slice(0,1200);
     const routeRec={requested:key||"/",actual,title:document.title,heading:(host.querySelector("h1,h2")?.innerText||"").trim().slice(0,120),status:"rendered",controls:[],links:0};
     if(actual!==wanted && /#\/(compte|devenir-vendeur)/.test(actual)){routeRec.status="auth-or-guard-redirect";}
     const links=[...host.querySelectorAll("a[href]")].filter(visible);
+    for(const a of links){const href=a.getAttribute("href")||"";if(!sampleProductHref&&/^#\\/produit\\//.test(href))sampleProductHref=href;if(!sampleShopHref&&/^#\\/boutique\\//.test(href))sampleShopHref=href;if(!sampleRayonHref&&/^#\\/rayon\\//.test(href))sampleRayonHref=href;}
     routeRec.links=links.length;
     routeRec.linkList=links.map(a=>({label:label(a),href:(a.getAttribute("href")||"").slice(0,160)}));
     const controls=[...host.querySelectorAll('button,[role="button"],[role="tab"],summary,input[type="checkbox"],input[type="radio"],select')].filter(visible);
@@ -64,6 +70,7 @@
         const newHash=location.hash,newText=(root().innerText||"").slice(0,1000),newDialogs=document.querySelectorAll('[role="dialog"],dialog[open],.modal:not([hidden])').length;
         if(report.blockedMutations.length>blockedBefore)item.result="CLICKED_MOCKED_BACKEND";
         else if(newHash!==oldHash||newDialogs!==oldDialogs||newText!==oldText||el.getAttribute("aria-pressed")!==oldPressed||(("checked" in el)&&el.checked!==oldChecked))item.result="VISIBLE_EFFECT";
+        else if(wasActive)item.result="ALREADY_ACTIVE";
         else {item.result="NO_VISIBLE_EFFECT";report.noVisibleEffect.push({route:key||"/",label:name,id:el.id||"",tag});}
       }catch(error){item.result="CLICK_EXCEPTION";item.error=String(error).slice(0,160);report.errors.push({type:"click",route:key,label:name,error:item.error});}
       routeRec.controls.push(item);
