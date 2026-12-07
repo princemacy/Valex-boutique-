@@ -121,7 +121,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v10/);
+  assert.match(sw, /valex-static-v11/);
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
   assert.doesNotMatch(sw, /valex-static-v6/);
@@ -780,7 +780,9 @@ test("VAlex Intelligence masque les fournisseurs, permet de couper Auto et rése
   const ai = repoFile("supabase/functions/valex-ai/index.ts");
   const billing = repoFile("supabase/functions/valex-ai/core/ai-billing.mjs");
 
-  assert.ok(hub.includes("hubSettingsClose"));
+  assert.ok(hub.includes("vaStudioLauncher"));
+  assert.ok(hub.includes("window.location.href=\"/ai-studio\""));
+  assert.ok(hub.includes("legacyPanel.remove()"));
   assert.ok(hub.includes("toggleAutoMode"));
   assert.ok(hub.includes("assistant_persona:S.persona"));
   assert.doesNotMatch(hub, /m\.meta\.provider|d\.provider|Cloudflare AI|groq:|openrouter:|siliconflow|api\.z\.ai|opencode\.ai/i);
@@ -847,7 +849,7 @@ test("les défis influenceurs sont servis par le Worker et le cache, sans doublo
   assert.match(challenge, /tiktok_accounts/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /\/influencer-challenges\.js/);
-  assert.match(sw, /valex-static-v10/);
+  assert.match(sw, /valex-static-v11/);
 });
 
 test("les e-mails Auth VAlex ont les variables Supabase réelles et restent hors du frontend", () => {
