@@ -38,7 +38,7 @@
     const creator=card(page,"Compte créateur","Les défis rémunérés exigent un compte TikTok associé et une vidéo publique. La liaison OAuth TikTok n’est pas encore livrée dans la version actuelle du dépôt.");
     note(creator,tiktok?"TikTok associé : "+(tiktok.display_name||"compte connecté")+".":"Aucun compte TikTok n’est lié. Les candidatures sont bloquées tant que la connexion sécurisée n’est pas activée.");
     const seller=card(page,"Créer un défi pour ma boutique","La récompense est par créateur. VAlex réserve le budget et calcule la commission de défi de 10 % côté serveur; le vendeur doit publier le brouillon pour bloquer les fonds.");
-    if(!shops.length){add(seller,el("p","Aucune boutique propriétaire n’est liée à ce compte.","vxch-muted"));}
+    if(!shops.length){add(seller,el("p","Aucune boutique propriétaire active, approuvée et non démo n’est disponible pour publier un défi.","vxch-muted"));}
     else{
       const form=add(seller,el("form"));const grid=add(form,el("div",null,"vxch-grid"));
       const field=(parent,label,id,type,val,required=true)=>{const wrap=add(parent,el("div"));add(wrap,el("label",label));const x=add(wrap,el("input"));x.id=id;x.type=type;x.value=val||"";if(required)x.required=true;return x;};
