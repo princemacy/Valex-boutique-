@@ -139,6 +139,10 @@ export async function enable() {
     );
   }
 
+  // La demande d'autorisation doit être déclenchée immédiatement par le clic
+  // utilisateur, avant tout appel réseau susceptible de perdre l'activation.
+  await requestPermission();
+
   const client = await waitForClient();
   const keyValue = await readVapidKey(client);
   if (!keyValue) {
@@ -158,7 +162,6 @@ export async function enable() {
     );
   }
 
-  await requestPermission();
   const registration = await workerRegistration();
 
   let subscription = await registration.pushManager.getSubscription();
