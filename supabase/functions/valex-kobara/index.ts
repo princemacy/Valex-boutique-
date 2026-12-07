@@ -197,7 +197,8 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
     user_id:userId,amount_cents:amountCents,fee_cents:Math.round(amountCents*390/10000),charge_amount_cents:amountCents+Math.round(amountCents*390/10000),environment:"live",method,status:"created"
   }).select("id,amount_cents").single();
   if(insertError||!topup)return out({error:"Impossible d’ouvrir la recharge du portefeuille."},503,req.headers.get("origin"));
-  const feeCents=Math.round(amountCents*390/10000),chargeCents=amountCents+feeCents;\n  const c=await config("live"),amount=Number((chargeCents/100).toFixed(2));
+  const feeCents=Math.round(amountCents*390/10000),chargeCents=amountCents+feeCents;
+  const c=await config("live"),amount=Number((chargeCents/100).toFixed(2));
   const name=[profile?.first_name,profile?.last_name].filter(Boolean).join(" ").trim()||"Client VAlex";
   const response=await fetch(c.base+"/payments",{method:"POST",headers:{Authorization:"Bearer "+c.api,"Content-Type":"application/json","Idempotency-Key":"valex-buyer-wallet-"+topup.id},body:JSON.stringify({
     amount,currency:"HTG",provider:"kobara",description:"VAlex · recharge portefeuille acheteur",
