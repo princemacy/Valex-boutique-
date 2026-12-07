@@ -160,6 +160,7 @@ ${isIn?'':'<div class="fld"><label for="tel">Numéro à créditer</label><div cl
 <button class="cta" id="go">${isIn?'Payer avec Kobara':'Continuer'}</button>
 <p class="hint" style="margin-top:12px">${isIn?`Le solde sera crédité uniquement après confirmation du paiement par Kobara. Recharge minimale : ${fmt(min)} GDS.`:`Retrait minimal : ${fmt(min)} GDS${S.lim.fee?' · frais : '+fmt(S.lim.fee)+' GDS':''}. Les retraits du portefeuille acheteur sont indépendants du solde vendeur.`}</p>
 <button class="ghost" id="cancel">Annuler</button>`;
+  if(isIn){const preview=()=>{const v=Math.floor(Number($('amt').value)||0),fee=Math.round(v*3.9)/100;$('fee-preview').textContent=v>=min?'Frais Kobara estimés (3,9 %) : '+fmtMoney(fee)+' GDS · Total à payer : '+fmtMoney(v+fee)+' GDS':'Frais Kobara estimés : 3,9 %';};$('amt').addEventListener('input',preview);preview();}
   $('sb').querySelectorAll('.q button').forEach(b=>b.onclick=()=>{$('amt').value=b.dataset.v==='all'?Math.floor(S.bal):b.dataset.v});
   $('sb').querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{if(b.disabled)return;method=b.dataset.m;$('bn').src=BN[mode][method];$('bn').alt=(mode==='in'?'Recharge':'Retrait')+' par '+MN[method];$('sb').querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-pressed',x===b))});
   $('go').onclick=validate;$('cancel').onclick=closeSheet;openOv();setTimeout(()=>$('amt').focus(),50);
@@ -167,7 +168,7 @@ ${isIn?'':'<div class="fld"><label for="tel">Numéro à créditer</label><div cl
 function closeSheet(){$('ov').hidden=true;document.body.style.overflow='';busy=false}
 const fail=m=>{$('err').textContent=m};
 function validate(){
-  const a=Math.floor(Number($('amt').value)),isIn=mode==='in',min=isIn?S.lim.in:S.lim.out,fee=isIn?0:S.lim.fee;
+  const a=Math.floor(Number($('amt').value)),isIn=mode==='in',min=isIn?S.lim.in:S.lim.out,fee=isIn?Math.round(a*3.9)/100:S.lim.fee,charge=isIn?a+fee:a;
   if(!a||a<min)return fail('Le montant minimal est de '+fmt(min)+' GDS.');
   let tel='';
   if(!isIn){
