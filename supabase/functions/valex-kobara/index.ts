@@ -254,7 +254,7 @@ async function webhook(req:Request) {
     if(t.environment!==env||(t.provider_payment_id&&t.provider_payment_id!==paymentId))return out({error:"Le paiement ne correspond pas à la recharge."},409);
     const rawProvider=String(data.provider??t.method),method:Method|null=rawProvider.startsWith("moncash")?"moncash":rawProvider.startsWith("natcash")?"natcash":null;
     if(!method||method!==t.method)return out({error:"Moyen de paiement non concordant."},409);
-    const amount=eventType==="payment.succeeded"?moneyCents(data.amount):Number(t.amount_cents);
+    const amount=eventType==="payment.succeeded"?moneyCents(data.amount):Number(t.charge_amount_cents??t.amount_cents);
     if(amount===null||amount!==Number(t.charge_amount_cents??t.amount_cents))return out({error:"Le montant confirmé ne correspond pas au total de la recharge."},409);
     const {data:settlement,error:se}=await db.rpc("buyer_wallet_topup_settle",{p_topup_id:t.id,p_environment:env,p_event_id:paymentId,p_event_type:eventType,p_payment_id:paymentId,p_reference:data.reference?String(data.reference):null,p_method:method,p_amount_cents:amount,p_provider:"kobara"});
     if(se)return out({error:"Webhook vérifié, mais recharge en attente de réconciliation."},500);
