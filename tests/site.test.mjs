@@ -979,6 +979,8 @@ test("les routes publiques À propos et FAQ ne peuvent pas provoquer une excepti
   assert.ok(routeStart >= 0 && routeEnd > routeStart, "routes publiques trouvées");
   const route = worker.slice(routeStart, routeEnd);
   assert.match(route, /try\s*\{/);
+  assert.match(route, /a-propos-source\.htm/);
+  assert.match(route, /faq-source\.htm/);
   assert.match(route, /publicPageMeta\(asset\.clone\(\)/);
   assert.match(route, /catch\s*\(error\)/);
   assert.match(route, /VALEX_PUBLIC_PAGE_RENDER/);
@@ -992,4 +994,9 @@ test("la CSP ne contient aucun guillemet apostrophe isolé après un hash", () =
     const source = site(name);
     assert.doesNotMatch(source, /sha256-[A-Za-z0-9+/=]+=''\s/ , name + " : token CSP mal fermé");
   }
+});
+
+test("les assets sources des pages publiques restent identiques aux pages éditoriales", () => {
+  assert.equal(site("a-propos-source.htm"), site("a-propos.html"));
+  assert.equal(site("faq-source.htm"), site("faq.html"));
 });
