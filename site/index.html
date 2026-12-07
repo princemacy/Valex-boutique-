@@ -4495,14 +4495,17 @@ const _origAccount=V.account;
 Object.assign(V,{
   /* ACCUEIL (CAHIER §3.1) */
   async home(){
+    const routeToken=location.hash;
     searchHead();
     const aud=sessionStorage.getItem('valex_aud')||'tous';
     this.set('<h1 class="sr">VAlex Boutique, boutique en ligne en Haïti</h1>'+
       '<div class="audtabs" id="aud">'+Object.entries(AUD).map(([k,l])=>'<button data-a="'+attr(k)+'" class="'+(k===aud?'on':'')+'">'+l+'</button>').join('')+'</div>'+
       '<div class="promise enter"><span>'+ico('money',2)+'Paiement à la livraison</span><span>'+ico('shield',2)+'Boutiques vérifiées</span><span>'+ico('lock',2)+'Code de réception</span></div>'+
       '<div id="hbody">'+skeleton(4)+'</div>');
+    const renderSeq=V._skSeq;
     $$('#aud button').forEach(b=>b.onclick=()=>{sessionStorage.setItem('valex_aud',b.dataset.a);this.home();});
     let all=await fetchCatalog({limit:200});
+    if(location.hash!==routeToken||renderSeq!==V._skSeq)return;
     computeRanks(all);
     let list=all;
     if(aud==='chaussures')list=all.filter(p=>p.rayon_slug==='chaussures');
@@ -4530,7 +4533,8 @@ Object.assign(V,{
     const vidBlock=vids.length?'<div class="sechead"><h2>'+ico('play',2.2)+'En vidéo</h2><a class="more" href="#/videos">Voir tout</a></div>'+
       '<div class="hrow">'+vids.map(p=>'<a class="vtile" href="#/videos/'+attr(p.id)+'"><img src="'+attr(prodImg(p.cover_path))+'" alt="" loading="lazy"><span class="vt__p">'+ico('play',2.2)+'</span><span class="vt__pr">'+gds(PX(p))+'</span></a>').join('')+'</div>':'';
     const ft=sessionStorage.getItem('valex_ft')||'pour';
-    $('#hbody').innerHTML=ad+cats+row('Promotions','fire',promo)+bestBlock+vidBlock+shopsBlock+
+    const hbody=$('#hbody');if(!hbody)return;
+    hbody.innerHTML=ad+cats+row('Promotions','fire',promo)+bestBlock+vidBlock+shopsBlock+
       '<div class="feedtabs" id="ft"><button data-t="pour" class="'+(ft==='pour'?'on':'')+'">Pour vous</button><button data-t="new" class="'+(ft==='new'?'on':'')+'">'+ico('spark',2)+'Nouveautés</button><button data-t="must" class="'+(ft==='must'?'on':'')+'">'+ico('star',2)+'Incontournables</button></div>'+
       '<div id="feed" class="mgrid" style="--n:'+NCOL()+'">'+'<div></div>'.repeat(NCOL())+'</div><div id="more" class="t-small" style="text-align:center;padding:18px 0"></div>'+
       (!S.user?'<div class="logbar" id="logbar"><span>Connectez-vous et profitez-en davantage</span><a class="btn btn--sm" href="#/compte">Connexion</a><button aria-label="Fermer" id="lbx">'+ico('x',2)+'</button></div>':'')+
@@ -4553,14 +4557,18 @@ Object.assign(V,{
 
   /* CATÉGORIES (CAHIER §3.4) */
   async categories(sel){
+    const routeToken=location.hash;
     searchHead();
     sel=sel||sessionStorage.getItem('valex_cat')||'pour';
     this.set('<div class="catpage"><nav class="catside" id="cside">'+
       '<button data-c="pour" class="'+(sel==='pour'?'on':'')+'">Pour vous</button><button data-c="new" class="'+(sel==='new'?'on':'')+'">Nouveautés</button><button data-c="petits" class="'+(sel==='petits'?'on':'')+'">Petits prix</button>'+
       S.rayons.map(r=>'<button data-c="'+attr(r.slug)+'" class="'+(sel===r.slug?'on':'')+'">'+esc(r.label)+'</button>').join('')+'</nav>'+
       '<div class="catmain" id="cmain">'+skeleton(2,'categories')+'</div></div>');
+    const renderSeq=V._skSeq;
     $$('#cside button').forEach(b=>b.onclick=()=>{sessionStorage.setItem('valex_cat',b.dataset.c);this.categories(b.dataset.c);});
-    const all=await fetchCatalog({limit:300}); computeRanks(all);
+    const all=await fetchCatalog({limit:300});
+    if(location.hash!==routeToken||renderSeq!==V._skSeq)return;
+    computeRanks(all);
     const coverOf=(fn,label)=>{const c=all.filter(fn).filter(p=>p.cover_path&&!p.is_demo).sort((a,b)=>(b.views||0)-(a.views||0))[0];return c?prodImg(c.cover_path):neutralTile(label);};
     const hot=slug=>{const n=all.filter(p=>p.category_slug===slug&&!p.is_demo); const s=n.reduce((a,p)=>a+(p.sold_count||0),0);
       return s>=10?'<span class="hot">'+ico('fire',2.2)+'</span>':(n.length>=3?'<span class="hot hot--t">'+ico('trend',2.2)+'</span>':'');};
@@ -4581,13 +4589,16 @@ Object.assign(V,{
     const sh={}; all.filter(p=>!p.is_demo&&(['pour','new','petits'].includes(sel)||p.rayon_slug===sel)).forEach(p=>{const s=sh[p.shop_slug]=sh[p.shop_slug]||{slug:p.shop_slug,name:p.shop_name,cover:p.cover_path,n:0};s.n++;});
     const ts=Object.values(sh).sort((a,b)=>b.n-a.n).slice(0,6);
     if(ts.length)h+='<h3 class="cm-h" style="margin-top:20px">Boutiques tendance</h3><div class="circs">'+ts.map(s=>circ('#/boutique/'+s.slug,prodImg(s.cover),s.name)).join('')+'</div>';
-    $('#cmain').innerHTML=h; bindCards();
+    const catMain=$('#cmain');if(!catMain)return;
+    catMain.innerHTML=h; bindCards();
   },
 
   /* LISTE AVEC TRI ET FILTRES, partagée par rayon et recherche (CAHIER §3.3) */
   async _listing(o){
+    const routeToken=location.hash,renderSeq=V._skSeq;
+    let runSeq=0;
     const f=Object.assign({sort:o.q?'pert':'pert',min:'',max:'',city:'',promo:false,stock:false,aud:''},LS.get('valex_filters',{}),{sub:o.sub||''});
-    const host=$('#lst');
+    const host=$('#lst');if(!host)return;
     const paintBar=()=>{const n=['min','max','city','aud'].filter(k=>f[k]).length+(f.promo?1:0)+(f.stock?1:0);
       $('#lbar').innerHTML='<label class="sortsel">'+ico('trend',2)+'<select id="fSort">'+SORTS.map(([k,l])=>'<option value="'+k+'"'+(k===f.sort?' selected':'')+'>'+l+'</option>').join('')+'</select></label>'+
         '<button class="chip'+(n?' on':'')+'" id="fBtn">'+ico('filter',2)+'Filtres'+(n?' ('+n+')':'')+'</button>'+
@@ -4597,8 +4608,10 @@ Object.assign(V,{
       $$('[data-rm]').forEach(b=>b.onclick=()=>{f[b.dataset.rm]=false;save();run();});};
     const save=()=>LS.set('valex_filters',{sort:f.sort,min:f.min,max:f.max,city:f.city,promo:f.promo,stock:f.stock,aud:f.aud});
     async function run(){
+      const thisRun=++runSeq;
       paintBar(); host.innerHTML=skeleton(4);
       let list=await fetchCatalog({rayon:o.rayon,sub:f.sub||undefined,text:o.q||undefined,city:f.city||undefined,inStock:f.stock,limit:200});
+      if(location.hash!==routeToken||renderSeq!==V._skSeq||thisRun!==runSeq)return;
       if(f.min)list=list.filter(p=>PX(p)>=Number(f.min)*100);
       if(f.max)list=list.filter(p=>PX(p)<=Number(f.max)*100);
       if(f.promo)list=list.filter(p=>OFF(p)>=5);
@@ -4627,6 +4640,7 @@ Object.assign(V,{
   },
 
   async rayon(slug){
+    const routeToken=location.hash;
     const parts=location.hash.replace('#/','').split('/');
     const r=catBySlug(slug)||S.rayons[0]; if(!r){go('#/categories');return;}
     const sub=parts[2]||'';
@@ -4634,9 +4648,11 @@ Object.assign(V,{
     this.set('<div class="rail enter" id="subs">'+'<button class="chip'+(sub?'':' on')+'" data-s="">Tout</button>'+
       subsOf(r.id).map(s=>'<button class="chip'+(s.slug===sub?' on':'')+'" data-s="'+attr(s.slug)+'">'+esc(s.label)+'</button>').join('')+'</div>'+
       '<div class="lbar" id="lbar"></div><div id="lst"></div>');
+    const renderSeq=V._skSeq;
     const o={rayon:r.slug,sub:sub};
     await this._listing(o);
-    $$('#subs .chip').forEach(c=>c.onclick=()=>{$$('#subs .chip').forEach(x=>x.classList.toggle('on',x===c));
+    if(location.hash!==routeToken||renderSeq!==V._skSeq)return;
+    $('#subs .chip').forEach(c=>c.onclick=()=>{$$('#subs .chip').forEach(x=>x.classList.toggle('on',x===c));
       history.replaceState(null,'','#/rayon/'+r.slug+(c.dataset.s?'/'+c.dataset.s:'')); o.setSub(c.dataset.s);});
   },
 
