@@ -5,7 +5,7 @@
 // Aucune clé secrète ici : seulement la clé publique (publishable), déjà présente dans le site.
 const SB = "https://amigpgmtbyfobbcjlave.supabase.co";
 const KEY = "sb_publishable_OVLKYU3-9c-t_3UwY92UzQ_kxd1Z63Q";
-const CSP = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'sha256-I4Av8FIYJqw/TB4igQbHQQowE3xNYp+6Z8fVGPy8f24=' 'sha256-BXsWWzVVtJs1KjOFyzmcGNDM6XLpOi4pgN1nCynaLoc=' 'sha256-l5iG9bGrUlngAUPYBJ6zoJ3eN8Xv22V1Kgz1LYRpF4I=' 'sha256-LlFVb79TJ+HTfHUcMvYQP12EdD+Djg6iLvZSjcaEJMU=' 'sha256-f27FIN1sS76/XoJ+UGj/rh1GbJyUszH2jTgdoALgDfo=' 'sha256-Bm9adRr4yrolGjbq+3IBECHf7jBfGJXAQjyysbmpiPA=' 'sha256-Vcb1GWnOXLl8i8g3mIR6oQC8jCBL7PY8XMstuYVbFY8=' 'sha256-SuobLNLYNrSyXGhyFMvsw4f1MBIeeRgsiaVlm+3s/to=' 'sha256-qYmTrdddDd1LxQRTcpfUyDeKsdUSMS5o9DrdhxgQyfk=' 'sha256-0zT2diZqcoiZRq8j3oCn/IqsGWrJmpJM3HLKowqEGrM=' 'sha256-FPIgoPJZkTWt3+VMZ7R+jmUaNsu/B+/NKqquZIRZ9ZA=' 'sha256-dbtbTKtpX5gxiZt6GtWnuWwyd7DJ7T+dqVh0cmyPMiw=' 'sha256-64a661LLzDUQIKb7b1sO67EMPf3cqQC4U6YI3nXOBrc= 'sha256-SMm1UgZS6VSntyHw/1faEMR+o23JNdvmDZwUheTvc20='' 'sha256-OTcJtmxBm9YLyzNMnBIHkyuBWbdIvwpUJcnUvRx0ww0=' https://cdn.jsdelivr.net https://accounts.google.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://amigpgmtbyfobbcjlave.supabase.co https://play-lh.googleusercontent.com https://*.aig.cloudflare.com https://*.bria.ai; connect-src 'self' https://*.aig.cloudflare.com https://*.bria.ai https://accounts.google.com https://amigpgmtbyfobbcjlave.supabase.co wss://amigpgmtbyfobbcjlave.supabase.co https://api.upcitemdb.com https://world.openfoodfacts.org https://world.openbeautyfacts.org https://world.openproductsfacts.org https://nominatim.openstreetmap.org https://overpass-api.de; media-src 'self' blob: https://amigpgmtbyfobbcjlave.supabase.co; worker-src 'self' blob:; manifest-src 'self'; frame-src https://accounts.google.com; upgrade-insecure-requests";
+const CSP = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'sha256-I4Av8FIYJqw/TB4igQbHQQowE3xNYp+6Z8fVGPy8f24=' 'sha256-BXsWWzVVtJs1KjOFyzmcGNDM6XLpOi4pgN1nCynaLoc=' 'sha256-l5iG9bGrUlngAUPYBJ6zoJ3eN8Xv22V1Kgz1LYRpF4I=' 'sha256-LlFVb79TJ+HTfHUcMvYQP12EdD+Djg6iLvZSjcaEJMU=' 'sha256-f27FIN1sS76/XoJ+UGj/rh1GbJyUszH2jTgdoALgDfo=' 'sha256-Bm9adRr4yrolGjbq+3IBECHf7jBfGJXAQjyysbmpiPA=' 'sha256-Vcb1GWnOXLl8i8g3mIR6oQC8jCBL7PY8XMstuYVbFY8=' 'sha256-SuobLNLYNrSyXGhyFMvsw4f1MBIeeRgsiaVlm+3s/to=' 'sha256-qYmTrdddDd1LxQRTcpfUyDeKsdUSMS5o9DrdhxgQyfk=' 'sha256-0zT2diZqcoiZRq8j3oCn/IqsGWrJmpJM3HLKowqEGrM=' 'sha256-FPIgoPJZkTWt3+VMZ7R+jmUaNsu/B+/NKqquZIRZ9ZA=' 'sha256-dbtbTKtpX5gxiZt6GtWnuWwyd7DJ7T+dqVh0cmyPMiw=' 'sha256-64a661LLzDUQIKb7b1sO67EMPf3cqQC4U6YI3nXOBrc= 'sha256-SMm1UgZS6VSntyHw/1faEMR+o23JNdvmDZwUheTvc20=' 'sha256-OTcJtmxBm9YLyzNMnBIHkyuBWbdIvwpUJcnUvRx0ww0=' https://cdn.jsdelivr.net https://accounts.google.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://amigpgmtbyfobbcjlave.supabase.co https://play-lh.googleusercontent.com https://*.aig.cloudflare.com https://*.bria.ai; connect-src 'self' https://*.aig.cloudflare.com https://*.bria.ai https://accounts.google.com https://amigpgmtbyfobbcjlave.supabase.co wss://amigpgmtbyfobbcjlave.supabase.co https://api.upcitemdb.com https://world.openfoodfacts.org https://world.openbeautyfacts.org https://world.openproductsfacts.org https://nominatim.openstreetmap.org https://overpass-api.de; media-src 'self' blob: https://amigpgmtbyfobbcjlave.supabase.co; worker-src 'self' blob:; manifest-src 'self'; frame-src https://accounts.google.com; upgrade-insecure-requests";
 const SEC = {
   "content-security-policy": CSP,
   "strict-transport-security": "max-age=31536000; includeSubDomains",
@@ -494,12 +494,34 @@ export default {
       return secure(Response.redirect(`${u.origin}${clean}`, 301));
     }
     if (u.pathname === "/a-propos" || u.pathname === "/faq") {
-      // L'asset est stocke en .html, mais Cloudflare redirige .html vers
-      // l'adresse propre. On demande donc directement l'adresse propre a
-      // ASSETS : sinon le Worker renvoie sa propre redirection en boucle.
-      const out = await secure(await publicPageMeta(await env.ASSETS.fetch(new Request(new URL(u.pathname, u), req)), u.origin, u.pathname));
-      out.headers.set("cache-control", "public, max-age=3600");
-      return out;
+      // Le rendu SEO ne doit jamais faire tomber le Worker si l'asset
+      // renvoie une redirection, un corps vide ou une erreur de transformation.
+      // Le contenu HTML original reste le fallback, puis une page autonome.
+      try {
+        const asset = await env.ASSETS.fetch(new Request(new URL(u.pathname, u), req));
+        const out = await secure(await publicPageMeta(asset.clone(), u.origin, u.pathname));
+        out.headers.set("cache-control", "public, max-age=3600");
+        return out;
+      } catch (error) {
+        console.error("[VALEX_PUBLIC_PAGE_RENDER]", u.pathname, error && (error.stack || error.message) || String(error));
+        try {
+          const raw = await env.ASSETS.fetch(new Request(new URL(u.pathname + ".html", u), req));
+          if (raw.status === 200 && raw.body) {
+            const safe = secure(raw);
+            safe.headers.set("cache-control", "no-store");
+            return safe;
+          }
+        } catch (fallbackError) {
+          console.error("[VALEX_PUBLIC_PAGE_ASSET_FALLBACK]", u.pathname, fallbackError && (fallbackError.stack || fallbackError.message) || String(fallbackError));
+        }
+        const isAbout = u.pathname === "/a-propos";
+        const title = isAbout ? "À propos de VAlex Boutique" : "Questions fréquentes — VAlex Boutique";
+        const body = isAbout
+          ? "<p>VAlex Boutique met en relation les acheteurs et les vendeurs indépendants en Haïti.</p><p>Les boutiques et les articles sont consultables depuis le catalogue. Pour une question sur votre compte ou une commande, ouvrez l’assistance depuis le site.</p>"
+          : "<p>Consultez le catalogue VAlex pour découvrir les articles et les boutiques.</p><p>Pour toute question sur un compte ou une commande, ouvrez l’assistance depuis le site.</p>";
+        const html = "<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>" + esc(title) + "</title><link rel=\"canonical\" href=\"" + esc(u.origin + u.pathname) + "\"><style>body{font:16px/1.65 system-ui,sans-serif;max-width:760px;margin:0 auto;padding:24px;color:#171717}a{color:#c95000}h1{font-size:1.8rem}</style></head><body><a href=\"/\">VAlex Boutique — Accueil</a><main><h1>" + esc(title) + "</h1>" + body + "<p><a href=\"/faq\">FAQ</a> · <a href=\"/a-propos\">À propos</a></p></main></body></html>";
+        return secure(new Response(req.method === "HEAD" ? null : html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }));
+      }
     }
     if (u.pathname === "/404") return secure(errorPage(404, u.origin));
     if (u.pathname === "/google77bfd29c74c086ac.html" && (req.method === "GET" || req.method === "HEAD")) {
