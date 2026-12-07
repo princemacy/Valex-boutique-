@@ -951,3 +951,22 @@ test("le serveur interdit un défi sur une boutique non approuvée ou un produit
   assert.match(challenge, /status==="approved"&&x\.is_active&&!x\.is_demo/);
   assert.match(challenge, /eq\("status","published"\)/);
 });
+
+
+test("les liens Sécurité du compte et Mon portefeuille ont une route et leur module chargé", () => {
+  const html = site("index.html");
+  const account = site("account-programs.js");
+  const security = site("account-security.js");
+  const walletPage = site("account-wallet.js");
+  assert.match(account, /#\/securite-compte/);
+  assert.match(account, /#\/portefeuille/);
+  assert.match(html, /['"]securite-compte['"]\s*:/);
+  assert.match(html, /['"]portefeuille['"]\s*:/);
+  assert.match(html, /src=["']\/account-security\.js/);
+  assert.match(html, /src=["']\/account-wallet\.js/);
+  assert.match(security, /window\.VAlexAccountSecurity\s*=\s*\{\s*render\s*\}/);
+  assert.match(walletPage, /window\.VAlexBuyerWallet\s*=\s*\{render\}/);
+  assert.match(walletPage, /wallet\.load\(\)/);
+  assert.match(walletPage, /wallet\.loadLedger\(30\)/);
+  assert.doesNotMatch(walletPage, /requestWithdrawal|withdrawal_request/);
+});
