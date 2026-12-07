@@ -121,7 +121,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v14/);
+  assert.match(sw, /valex-static-v16/);
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
   assert.doesNotMatch(sw, /valex-static-v6/);
@@ -849,7 +849,7 @@ test("les défis influenceurs sont servis par le Worker et le cache, sans doublo
   assert.match(challenge, /tiktok_accounts/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /\/influencer-challenges\.js/);
-  assert.match(sw, /valex-static-v14/);
+  assert.match(sw, /valex-static-v16/);
 });
 
 test("les e-mails Auth VAlex ont les variables Supabase réelles et restent hors du frontend", () => {
@@ -956,7 +956,7 @@ test("le serveur interdit un défi sur une boutique non approuvée ou un produit
 
 
 test("Kobara utilise le checkout hébergé officiel et masque NatCash indisponible", () => {
-  const edge = readFileSync(join(root, "supabase/functions/valex-kobara/index.ts"), "utf8");
+  const edge = repoFile("supabase/functions/valex-kobara/index.ts");
   const wallet = site("buyer-wallet.js");
   const page = site("buyer-wallet.html");
   assert.match(edge, /provider:"kobara"/);
@@ -1086,7 +1086,7 @@ test("AI Studio route les demandes de retouche d'une photo vers Cloudflare et af
   assert.ok(studio.includes('id="attach"'), "un bouton de pièce jointe est visible dans le composeur");
   assert.ok(studio.includes('$("attach").onclick=()=>{$("file").click()}'), "le bouton ouvre réellement le sélecteur de fichier");
   assert.ok(studio.includes('id="file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif"'), "les formats image sont explicitement acceptés");
-  assert.ok(studio.includes('prepared.match(/^data:image\\\\/jpeg;base64,([A-Za-z0-9+/=]+)$/i)'), "la photo préparée est validée avant l'envoi");
+  assert.ok(studio.includes('prepared.toLowerCase().startsWith(prefix)'), "la photo préparée est validée avant l'envoi");
   const scriptStart = studio.lastIndexOf("<script>");
   const scriptEnd = studio.lastIndexOf("</script>");
   assert.ok(scriptStart >= 0 && scriptEnd > scriptStart, "script du Studio présent");
