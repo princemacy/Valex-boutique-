@@ -2343,6 +2343,7 @@ const V={
   },
 
   async home(){
+    const routeToken=location.hash;
     topbar('public');
     this.set('<div class="trust enter"><h1>Achetez sans mauvaise surprise</h1>'+
       '<p>Chaque vêtement est mesuré au centimètre par son vendeur. Vous comparez avec ce que vous portez déjà avant de commander.</p>'+
@@ -2358,7 +2359,9 @@ const V={
       '<div id="res">'+skeleton(6)+'</div>');
     const q=$('#q'); q.addEventListener('keydown',e=>{if(e.key==='Enter'&&q.value.trim())go('#/recherche/'+encodeURIComponent(q.value.trim()));});
     const list=await fetchCatalog({limit:12});
-    $('#res').innerHTML=list.length?grid(list):
+    if(location.hash!==routeToken)return;
+    const res=$('#res');if(!res)return;
+    res.innerHTML=list.length?grid(list):
       '<div class="card"><div class="empty"><div class="empty__ic">'+ico('shop')+'</div>'+
       '<h3>La marketplace est encore vide</h3>'+
       '<p>Aucun produit n\'a encore été publié. Ouvrez votre boutique et soyez le premier à vendre sur VAlex.</p>'+
@@ -2367,6 +2370,7 @@ const V={
   },
 
   async explore(){
+    const routeToken=location.hash;
     topbar('public');
     this.set('<div class="search enter">'+ico('search',2)+'<input type="search" id="q" placeholder="Que cherchez-vous ?" enterkeyhint="search"></div>'+
       '<div class="sechead"><h2>Rayons</h2></div>'+
@@ -2376,7 +2380,9 @@ const V={
       '<div class="sechead"><h2>Tous les articles</h2></div><div id="res">'+skeleton(6)+'</div>');
     const q=$('#q'); q.addEventListener('keydown',e=>{if(e.key==='Enter'&&q.value.trim())go('#/recherche/'+encodeURIComponent(q.value.trim()));});
     const list=await fetchCatalog({limit:60});
-    $('#res').innerHTML=list.length?grid(list):'<p class="t-small">Aucun article publié pour l\'instant.</p>';
+    if(location.hash!==routeToken)return;
+    const res=$('#res');if(!res)return;
+    res.innerHTML=list.length?grid(list):'<p class="t-small">Aucun article publié pour l\'instant.</p>';
     bindCards();
   },
 
@@ -2419,12 +2425,15 @@ const V={
   },
 
   async search(q){
+    const routeToken=location.hash;
     topbar('back',{title:'Recherche'});
     this.set('<div class="search enter">'+ico('search',2)+'<input type="search" id="q" value="'+esc(q)+'" enterkeyhint="search"></div>'+
       '<div id="res" style="margin-top:16px">'+skeleton(4)+'</div>');
     const i=$('#q'); i.addEventListener('keydown',e=>{if(e.key==='Enter'&&i.value.trim())go('#/recherche/'+encodeURIComponent(i.value.trim()));});
     const list=await fetchCatalog({text:q,limit:60});
-    $('#res').innerHTML='<div class="sechead"><h2>'+list.length+' résultat'+(list.length>1?'s':'')+'</h2></div>'+
+    if(location.hash!==routeToken)return;
+    const res=$('#res');if(!res)return;
+    res.innerHTML='<div class="sechead"><h2>'+list.length+' résultat'+(list.length>1?'s':'')+'</h2></div>'+
       (list.length?grid(list):'<div class="card"><div class="empty"><div class="empty__ic">'+ico('search')+'</div>'+
       '<h3>Rien trouvé pour « '+esc(q)+' »</h3><p>Essayez un mot plus simple : robe, chaussures, téléphone.</p>'+
       '<a class="btn" href="#/explorer">Parcourir les rayons</a></div></div>');
@@ -2433,11 +2442,13 @@ const V={
 
   /* ---------- FICHE PRODUIT ---------- */
   async product(id){
+    const routeToken=location.hash;
     topbar('back',{title:'Produit'});
     this.set('<div class="sk" style="aspect-ratio:1;border-radius:12px"></div><div class="sk sk-line" style="width:70%;margin-top:14px;height:22px"></div><div class="sk sk-line" style="width:40%"></div>');
     const {data:p,error}=await sb.from('products')
       .select('*, shops(*), categories!products_category_id_fkey(*), product_variants(*), product_images(*)')
       .eq('id',id).maybeSingle();
+    if(location.hash!==routeToken)return;
     if(error||!p){fail(error||new Error('Produit introuvable'),'Produit');go('#/');return;}
     const shop=p.shops||{}, cat=p.categories||{};
     const variants=(p.product_variants||[]).sort((a,b)=>a.position-b.position);
@@ -2447,6 +2458,7 @@ const V={
 
     const {data:del}=await sb.from('shop_delivery').select('*').eq('shop_id',shop.id).maybeSingle();
     const {data:pay}=await sb.from('shop_payment').select('*').eq('shop_id',shop.id).maybeSingle();
+    if(location.hash!==routeToken)return;
     const dText=del?({included:'Livraison incluse dans le prix',separate:'Livraison en supplément : '+gds(del.fee_cents),
       pickup:'Retrait sur place uniquement',zones:'Frais selon la zone, à partir de '+gds(del.fee_cents)})[del.mode]:'À convenir avec le vendeur';
     const pays=[]; if(pay){ if(pay.cash_on_delivery)pays.push('Espèces à la livraison'); if(pay.moncash)pays.push('MonCash'); if(pay.bank_transfer)pays.push('Virement'); }
@@ -2534,11 +2546,14 @@ const V={
   },
 
   async shopPage(slug){
+    const routeToken=location.hash;
     topbar('back',{title:'Boutique'});
     this.set(skeleton(4,'shop'));
     const {data:s}=await sb.from('shops').select('*').eq('slug',slug).eq('is_active',true).maybeSingle();
+    if(location.hash!==routeToken)return;
     if(!s){toast('Boutique introuvable.');go('#/');return;}
     const list=await fetchCatalog({shop:slug,limit:60});
+    if(location.hash!==routeToken)return;
     const logo=shopImg(s.logo_url);
     this.set('<div class="card enter" style="overflow:hidden">'+
       '<div style="height:96px;background:linear-gradient(120deg,var(--pine),var(--pine-3) 62%,#222222)"></div>'+
@@ -4739,11 +4754,13 @@ Object.assign(V,{
   },
 
   async history(){
+    const routeToken=location.hash;
     topbar('back',{title:'Vus récemment'});
     const ids=LS.get('valex_vus',[]);
     if(!ids.length){this.set('<div class="card"><div class="empty"><div class="empty__ic">'+ico('eye')+'</div><h3>Rien pour l\'instant</h3><p>Les articles que vous ouvrez apparaîtront ici.</p><a class="btn btn--pri" href="#/">Découvrir</a></div></div>');return;}
     this.set(skeleton(4));
-    const all=await fetchCatalog({limit:300}); const by={}; all.forEach(p=>by[p.id]=p);
+    const all=await fetchCatalog({limit:300});
+    if(location.hash!==routeToken)return; const by={}; all.forEach(p=>by[p.id]=p);
     const l=ids.map(i=>by[i]).filter(Boolean);
     this.set('<div class="sechead" style="margin-top:0"><h2>'+l.length+' article'+(l.length>1?'s':'')+'</h2><button class="more" id="clr">Effacer</button></div>'+grid(l));
     bindCards(); $('#clr').onclick=()=>{LS.set('valex_vus',[]);this.history();};
