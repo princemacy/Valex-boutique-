@@ -1031,7 +1031,7 @@ test("la directive CSP script-src est correctement séparée et ne garde pas l'a
   const expected = "'sha256-7Pp53bgWWK/G3hhyNcleP8ifZ/nNov7bJsZlFW0PZkM='";
   for (const name of ["_headers", "_worker.js"]) {
     const source = site(name);
-    assert.match(source, /script-src\\s+'self'/, name + " : espace script-src absent");
+    assert.match(source, /script-src\s+'self'/, name + " : espace script-src absent");
     assert.ok(source.includes(expected), name + " : hash inline actuel absent");
     assert.doesNotMatch(source, /script-src'self'/, name + " : directive invalide");
     assert.doesNotMatch(source, /sha256-SMm1UgZS6VSntyHw/, name + " : ancien hash encore présent");
