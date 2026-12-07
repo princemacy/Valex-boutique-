@@ -46,29 +46,16 @@ async function render(){
    refresh.disabled=true;status.className="t-small";status.textContent="Chargement des données sécurisées…";
    summary.replaceChildren();list.replaceChildren();purchaseBalanceValue.textContent="—";
    try{
-     const [balance,ledger,buyerWallet,buyerLedger]=await Promise.all([
-       wallet.load(),wallet.loadLedger(30),window.sb.rpc("my_buyer_wallet"),
+     // Le portefeuille acheteur est indépendant : une panne du portefeuille vendeur
+     // ne doit jamais bloquer le solde, le ledger ou la recharge acheteur.
+     const [buyerWallet,buyerLedger]=await Promise.all([
+       window.sb.rpc("my_buyer_wallet"),
        window.sb.from("buyer_wallet_transactions").select("id,transaction_type,amount_cents,status,purpose,memo,created_at").order("created_at",{ascending:false}).limit(20)
      ]);
      if(buyerWallet.error)throw buyerWallet.error;
      if(buyerLedger.error)throw buyerLedger.error;
      purchaseBalanceValue.textContent=money(Number(buyerWallet.data?.balance_cents||0));
      purchaseBalanceStatus.textContent="Solde acheteur indépendant · HTG";
-     const rows=[
-       ["Disponible",balance.availableCents],
-       ["Bloqué",balance.blockedCents],
-       ["Retirable",balance.withdrawableCents],
-       ["En attente",balance.holdsCents]
-     ];
-     rows.forEach(([label,value])=>{const c=add(summary,el("div",null,"wcard"));add(c,el("span",label,"wcard__l"));add(c,el("strong",money(value),"wcard__v"));});
-     if(!ledger.length){add(list,el("p","Aucun mouvement enregistré pour le moment.","t-small"));}
-     else ledger.forEach(row=>{
-       const line=add(list,el("div",null,"lrow"));
-       const copy=add(line,el("span",null));
-       add(copy,el("strong",row.label||"Mouvement du portefeuille"));
-       add(copy,el("em",row.createdAt?new Date(row.createdAt).toLocaleString("fr-HT"):"Date indisponible"));
-       add(line,el("strong",wallet.signedCents(row.amountCents),"wallet-ledger-amount"));
-     });
      if(buyerLedger.data?.length){
        const bh=add(page,el("section",null,"card enter"));
        add(bh,el("div","Historique du portefeuille acheteur","card__h"));
@@ -80,8 +67,18 @@ async function render(){
          add(copy,el("em",new Date(row.created_at).toLocaleString("fr-HT")+" · "+row.status));
          add(line,el("strong",(row.transaction_type==="purchase"?"−":"+")+money(row.amount_cents),"wallet-ledger-amount"));
        });
+     } else add(list,el("p","Aucun mouvement du portefeuille acheteur pour le moment.","t-small"));
+     // Données vendeur affichées dans leur zone, avec une erreur isolée.
+     try{
+       const [balance,ledger]=await Promise.all([wallet.load(),wallet.loadLedger(30)]);
+       const rows=[["Disponible",balance.availableCents],["Bloqué",balance.blockedCents],["Retirable",balance.withdrawableCents],["En attente",balance.holdsCents]];
+       rows.forEach(([label,value])=>{const c=add(summary,el("div",null,"wcard"));add(c,el("span",label,"wcard__l"));add(c,el("strong",money(value),"wcard__v"));});
+       if(!ledger.length)add(list,el("p","Aucun mouvement vendeur enregistré.","t-small"));
+       else ledger.forEach(row=>{const line=add(list,el("div",null,"lrow"));const copy=add(line,el("span",null));add(copy,el("strong",row.label||"Mouvement du portefeuille vendeur"));add(copy,el("em",row.createdAt?new Date(row.createdAt).toLocaleString("fr-HT"):"Date indisponible"));add(line,el("strong",wallet.signedCents(row.amountCents),"wallet-ledger-amount"));});
+     }catch(sellerError){
+       add(summary,el("p","Le solde vendeur est temporairement indisponible. Le portefeuille acheteur reste actif.","t-small"));
      }
-     status.textContent="Soldes et historiques chargés depuis les données sécurisées VAlex.";
+     status.textContent="Portefeuille acheteur chargé depuis les données sécurisées VAlex.";
    }catch(error){
      status.className="valex-status error";
      status.textContent="Le portefeuille n’a pas pu être chargé. Vérifiez votre connexion et réessayez. ("+String(error?.message||"erreur").slice(0,120)+")";
