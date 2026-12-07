@@ -962,7 +962,7 @@ test("Kobara utilise le checkout hébergé officiel et masque NatCash indisponib
   assert.match(edge, /provider:"kobara"/);
   assert.match(edge, /\["kobara\.app","pay\.kobara\.app"\]\.includes\(u\.hostname\)/);
   assert.doesNotMatch(edge, /NatCash est temporairement indisponible dans Kobara/);
-  assert.match(wallet, /data-m="natcash">NatCash/);
+  assert.match(wallet, /data-m="natcash"\\s*>NatCash/);
   assert.doesNotMatch(wallet, /disabled title="NatCash temporairement indisponible/);
   assert.match(wallet, /location\.href=d\.payment_url/);
   assert.match(page, /buyer-wallet\.js\?v=20261207-wallet-design3/);
