@@ -36,7 +36,8 @@
   window.addEventListener("error",e=>report.errors.push({type:"js",route:activeRoute,message:String(e.message||"error").slice(0,200),stack:String(e.error&&e.error.stack||"").slice(0,500),file:String(e.filename||"").slice(-120),line:e.lineno||0}));
   window.addEventListener("unhandledrejection",e=>report.errors.push({type:"promise",route:activeRoute,message:String(e.reason||"rejection").slice(0,200),stack:String(e.reason&&e.reason.stack||"").slice(0,500)}));
   const root=()=>document.querySelector("#view")||document.querySelector("main")||document.body;
-  async function waitForReady(){await wait(250);const end=Date.now()+2200;while(Date.now()<end){const h=root();if(!h.querySelector(".sk,.spin"))break;await wait(120);}}
+  async function waitAppReady(){const end=Date.now()+7000;while(Date.now()<end){const shell=document.querySelector("#shell");if(shell&&!shell.classList.contains("hidden")&&!document.querySelector("#boot:not(.hidden)"))return true;await wait(150);}return false;}
+  async function waitForReady(){await wait(350);const end=Date.now()+2500;while(Date.now()<end){const h=root();if(!h.querySelector(".sk,.spin"))break;await wait(120);}}
   const hashFor=k=>"#/"+k;
   async function visit(key){
     activeRoute=key||"/";
@@ -81,7 +82,7 @@
     report.routes.push(routeRec);
   }
   (async()=>{
-    try{for(const key of selectedRoutes)await visit(key);}
+    try{report.appReady=await waitAppReady();for(const key of selectedRoutes)await visit(key);}
     catch(error){report.errors.push({type:"audit-runner",message:String(error).slice(0,300)});}
     report.finished=new Date().toISOString();
     const compact={
