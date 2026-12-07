@@ -924,3 +924,14 @@ test("le défi vendeur choisit un produit réel et garde le brouillon avant rés
   assert.doesNotMatch(challenge.slice(createStart,createEnd), /challenge_publish/);
   assert.match(challenge, /challenge_publish/); // publication distincte, serveur réserve alors le budget
 });
+
+test("le serveur interdit un défi sur une boutique non approuvée ou un produit d’un autre vendeur", () => {
+  const migration = repoFile("supabase/migrations/20261207073204_challenge_shop_product_integrity.sql");
+  const challenge = site("influencer-challenges.js");
+  assert.match(migration, /s\.status = 'approved'/);
+  assert.match(migration, /s\.is_active and not s\.is_demo/);
+  assert.match(migration, /p\.shop_id = p_shop/);
+  assert.match(migration, /p\.status = 'published' and not p\.is_demo/);
+  assert.match(challenge, /status==="approved"&&x\.is_active&&!x\.is_demo/);
+  assert.match(challenge, /eq\("status","published"\)/);
+});
