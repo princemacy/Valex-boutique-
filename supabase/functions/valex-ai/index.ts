@@ -612,8 +612,8 @@ async function sellerPhotoEdit(
   const extra = String(options.prompt || "").trim();
   // Reject requests that explicitly ask the model to add text or branding.
   const requestsInventedText = /(?:add|write|insert|draw|invent|generate).{0,45}(?:text|letter|number|logo|brand|watermark|price|label|caption)|(?:texte|écriture|inscription|logo|marque|filigrane|prix|étiquette).{0,45}(?:ajout|invent|créer|dessiner|écrire)/i.test(extra);
-  const safeExtra = requestsInventedText ? "" : extra;
-  const base = VALEX_IMAGE_POLICY + " " + instructions[action] + (safeExtra ? " User scene request (background/style only): " + safeExtra : "");
+  if (requestsInventedText) throw new InputError("VAlex interdit l’ajout de texte, de logo, de marque, de prix ou d’étiquette inventés dans les images. Reformulez votre demande sans ces éléments.", 422, "invented_image_text_blocked");
+  const base = VALEX_IMAGE_POLICY + " " + instructions[action] + (extra ? " User scene request (background/style only): " + extra : "");
   const count = action === "three_variants" ? 3 : 1;
   const variantStyles = ["clean bright studio with soft neutral background", "warm boutique editorial lighting with a restrained scene", "minimal premium catalog composition"];
   const images: { url: string; saved: boolean; seed?: number }[] = [];
@@ -646,6 +646,15 @@ async function sellerPhotoEdit(
     const bytes = new Uint8Array(await resultResponse.arrayBuffer());
     if (!String(resultResponse.headers.get("content-type") || "").startsWith("image/") || bytes.byteLength > 5 * 1024 * 1024) {
       throw new InputError("Le résultat photo dépasse la limite de stockage ou n'est pas une image valide.", 413, "invalid_image_result");
+    }
+    // Inspect the generated output with Cloudflare Vision before saving it. Review errors fail closed.
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, Math.min(i + 0x8000, bytes.length)));
+    const reviewB64 = btoa(binary);
+    const review = await cloudflareVision(reviewB64,
+      "Contrôle de sécurité final VAlex avant stockage. Cette image a-t-elle ajouté une inscription, texte, lettres, chiffres, prix, logo, marque ou filigrane inventé, ou contient-elle un contenu interdit/inapproprié ? Réponds en commençant exactement par PASS si tu ne détectes aucun de ces problèmes, sinon par FAIL puis une raison courte. En cas d’incertitude, FAIL.", options.signal);
+    if (!/^PASS(?:\\s|$)/i.test(review.text.trim())) {
+      throw new InputError("L’image générée n’a pas passé le contrôle de sécurité VAlex et n’a pas été enregistrée. " + review.text.slice(0, 220), 422, "image_output_review_failed");
     }
     const path = "ai-edits/" + options.shopId + "/" + options.userId + "/" + crypto.randomUUID() + ".png";
     const saved = await admin.storage.from("product-images").upload(path, bytes, { contentType: "image/png", upsert: false });
