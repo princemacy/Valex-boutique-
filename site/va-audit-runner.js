@@ -67,8 +67,17 @@
     try{for(const key of ROUTES)await visit(key);}
     catch(error){report.errors.push({type:"audit-runner",message:String(error).slice(0,300)});}
     report.finished=new Date().toISOString();
-    const out=document.createElement("pre");out.id="va-audit-report";out.style.cssText="white-space:pre-wrap;word-break:break-word;position:relative;z-index:2147483647;background:#fff;color:#111;padding:12px;font:12px monospace";
-    out.textContent=JSON.stringify(report);document.body.appendChild(out);
+    const compact={
+      viewport:report.viewport,started:report.started,finished:report.finished,
+      counts:{routes:report.routes.length,controls:report.totalControls,clicked:report.clicked,skippedRisk:report.skippedRisk,noVisibleEffect:report.noVisibleEffect.length,blockedMutations:report.blockedMutations.length,errors:report.errors.length},
+      routes:report.routes.map(x=>({route:x.requested,status:x.status,actual:x.actual,title:x.title,controls:x.controls.length,links:x.links,noEffect:x.controls.filter(c=>c.result==="NO_VISIBLE_EFFECT").map(c=>c.label).slice(0,4),skipped:x.controls.filter(c=>c.result==="SKIPPED_RISK_OR_REAL_ACTION").map(c=>c.label).slice(0,4)})),
+      noVisibleEffect:report.noVisibleEffect.slice(0,100),errors:report.errors.slice(0,50),blockedMutations:report.blockedMutations.slice(0,60),anchors:report.anchors.slice(0,60)
+    };
+    document.title="VALEX_AUDIT_"+report.routes.length+"_"+report.clicked+"_"+report.errors.length;
+    document.head.innerHTML="<title>"+document.title+"</title>";
+    document.body.replaceChildren();
+    const out=document.createElement("pre");out.id="va-audit-report";out.style.cssText="white-space:pre-wrap;word-break:break-word;background:#fff;color:#111;padding:12px;font:12px monospace";
+    out.textContent=JSON.stringify(compact);document.body.appendChild(out);
     document.documentElement.setAttribute("data-va-audit-done","1");
   })();
 })();
