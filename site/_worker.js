@@ -501,7 +501,7 @@ export default {
         const sourcePath = u.pathname === "/a-propos" ? "/a-propos-source.htm" : "/faq-source.htm";
         const asset = await env.ASSETS.fetch(new Request(new URL(sourcePath, u), req));
         if (asset.status !== 200 || !asset.body) throw new Error("public_page_source_asset_unavailable:" + asset.status);
-        const out = await secure(await publicPageMeta(asset.clone(), u.origin, u.pathname));
+        const out = secure(asset);
         out.headers.set("cache-control", "public, max-age=3600");
         return out;
       } catch (error) {
