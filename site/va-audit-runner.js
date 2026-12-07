@@ -33,8 +33,8 @@
   window.confirm=()=>false;window.prompt=()=>null;window.open=()=>null;
   document.addEventListener("submit",e=>{e.preventDefault();e.stopImmediatePropagation();report.blockedMutations.push({method:"FORM",action:e.target.action||location.href});},true);
   document.addEventListener("click",e=>{const a=e.target.closest&&e.target.closest("a[href]");if(!a)return;const href=a.getAttribute("href")||"";report.anchors.push({route:location.hash||"#/",label:label(a),href:href.slice(0,240)});if(!href.startsWith("#")){e.preventDefault();e.stopImmediatePropagation();}},true);
-  window.addEventListener("error",e=>report.errors.push({type:"js",route:activeRoute,message:String(e.message||"error").slice(0,200),file:String(e.filename||"").slice(-120),line:e.lineno||0}));
-  window.addEventListener("unhandledrejection",e=>report.errors.push({type:"promise",route:activeRoute,message:String(e.reason||"rejection").slice(0,200)}));
+  window.addEventListener("error",e=>report.errors.push({type:"js",route:activeRoute,message:String(e.message||"error").slice(0,200),stack:String(e.error&&e.error.stack||"").slice(0,500),file:String(e.filename||"").slice(-120),line:e.lineno||0}));
+  window.addEventListener("unhandledrejection",e=>report.errors.push({type:"promise",route:activeRoute,message:String(e.reason||"rejection").slice(0,200),stack:String(e.reason&&e.reason.stack||"").slice(0,500)}));
   const root=()=>document.querySelector("#view")||document.querySelector("main")||document.body;
   async function waitForReady(){await wait(250);const end=Date.now()+2200;while(Date.now()<end){const h=root();if(!h.querySelector(".sk,.spin"))break;await wait(120);}}
   const hashFor=k=>"#/"+k;
@@ -65,6 +65,8 @@
       const item={tag,label:name,id:el.id||"",type:el.getAttribute("type")||"",role:el.getAttribute("role")||""};
       if(risky.test(name)){item.result="SKIPPED_RISK_OR_REAL_ACTION";routeRec.controls.push(item);report.skippedRisk++;continue;}
       if(tag==="select"){item.result="CONTROL_ENUMERATED_NOT_CHANGED";routeRec.controls.push(item);continue;}
+      if(name==="Dicter"){item.result="NON_TESTABLE_MICROPHONE_PERMISSION";routeRec.controls.push(item);continue;}
+      const wasActive=el.classList.contains("on")||el.getAttribute("aria-selected")==="true";
       const blockedBefore=report.blockedMutations.length,oldHash=location.hash,oldText=(root().innerText||"").slice(0,1000),oldDialogs=document.querySelectorAll('[role="dialog"],dialog[open],.modal:not([hidden])').length,oldPressed=el.getAttribute("aria-pressed"),oldChecked=("checked" in el)?el.checked:null;
       try{el.click();report.clicked++;await wait(90);
         const newHash=location.hash,newText=(root().innerText||"").slice(0,1000),newDialogs=document.querySelectorAll('[role="dialog"],dialog[open],.modal:not([hidden])').length;
