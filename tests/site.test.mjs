@@ -974,7 +974,7 @@ test("les liens Sécurité du compte et Mon portefeuille ont une route et leur m
   assert.match(walletPage, /buyer_wallet_transactions/);
   assert.match(walletPage, /buyer_wallet_topup_create/);
   assert.match(walletPage, /Kobara/);
-  assert.doesNotMatch(walletPage, /requestWithdrawal|withdrawal_request/);
+  assert.match(walletPage, /buyer-wallet\\.html/);\n  assert.match(walletPage, /buyer_wallet_withdraw_create/);
 });
 
 
