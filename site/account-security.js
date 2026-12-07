@@ -39,6 +39,7 @@
   };
   add(card,e("p","Conseil : utilisez un mot de passe unique, long et non réutilisé sur un autre site. Ne le transmettez jamais au support VAlex.","vsec-help"));
  }
+ window.VAlexAccountSecurity={render};
  function dispatch(){if(route()==="securite-compte")render();}
  if(!document.getElementById("vsec-style")){const s=document.createElement("style");s.id="vsec-style";s.textContent=style;document.head.appendChild(s);}
  window.addEventListener("hashchange",dispatch);if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",dispatch,{once:true});else dispatch();
