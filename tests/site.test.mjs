@@ -960,7 +960,8 @@ test("le portefeuille acheteur utilise son écran dédié et les opérations sé
   const account = site("account-programs.js");
   const security = site("account-security.js");
   const walletEntry = site("account-wallet.js");
-  const buyerWallet = site("buyer-wallet.html");\n  const buyerWalletJs = site("buyer-wallet.js");
+  const buyerWallet = site("buyer-wallet.html");
+  const buyerWalletJs = site("buyer-wallet.js");
   assert.match(account, /#\/securite-compte/);
   assert.match(account, /#\/portefeuille/);
   assert.match(html, /['"]securite-compte['"]\s*:/);
