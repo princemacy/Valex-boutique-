@@ -981,8 +981,9 @@ test("les routes publiques À propos et FAQ ne peuvent pas provoquer une excepti
   assert.match(route, /try\s*\{/);
   assert.match(route, /a-propos-source\.htm/);
   assert.match(route, /faq-source\.htm/);
-  assert.match(route, /await secure\(asset\)/);
-  assert.match(route, /await secure\(raw\)/);
+  assert.match(route, /new Response\(req\.method === "HEAD" \? null : asset\.body/);
+  assert.match(route, /new Response\(req\.method === "HEAD" \? null : raw\.body/);
+  assert.match(route, /for \(const \[key, value\] of Object\.entries\(SEC\)\)/);
   assert.doesNotMatch(route, /publicPageMeta\(/, "les pages statiques évitent la transformation HTML fragile");
   assert.match(route, /catch\s*\(error\)/);
   assert.match(route, /VALEX_PUBLIC_PAGE_RENDER/);
