@@ -9238,11 +9238,22 @@ const wiz={
         if(error)throw error;
         if(!data||!data.user)throw new Error("Supabase n'a pas retourné les informations du compte.");
         if(!data.session){
+          // Anti-spam côté interface : Supabase impose un délai minimal entre les emails Auth.
+          try{localStorage.setItem('valex_auth_mail_'+d.acc.email.toLowerCase(),String(Date.now()));}catch{}
           busy('#nx',false);
           const resend=await ask({title:'Confirmation par email requise',
             body:"<p>Le compte est enregistré, mais la connexion reste bloquée jusqu'à la confirmation de l'adresse <b>"+esc(d.acc.email)+"</b>.</p><p style=\"margin-top:9px\">Si aucun message n'arrive, vérifiez les spams puis demandez un nouvel envoi. L'envoi dépend aussi du service email configuré par VAlex.</p>",
             ok:'Renvoyer la confirmation',cancel:'Pas maintenant'});
           if(resend){
+            const resendKey='valex_auth_mail_'+d.acc.email.toLowerCase();
+            let lastRequest=0;try{lastRequest=Number(localStorage.getItem(resendKey)||0);}catch{}
+            const waitMs=10000-(Date.now()-lastRequest);
+            if(waitMs>0){
+              busy('#nx',false);
+              await ask({title:'Patientez avant le renvoi',body:'<p>Supabase limite les renvois rapprochés pour protéger les comptes. Attendez encore quelques secondes avant de demander un nouvel email.</p>',ok:'Compris',cancel:false});
+              return;
+            }
+            try{localStorage.setItem(resendKey,String(Date.now()));}catch{}
             busy('#nx',true,'Renvoi…');
             try{
               const {error:resendError}=await sb.auth.resend({type:'signup',email:d.acc.email,options:{emailRedirectTo:location.origin+location.pathname}});
