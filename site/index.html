@@ -2112,7 +2112,9 @@ async function route(){
   const R={
     '':V.home, 'explorer':()=>V.categories(), 'categories':()=>V.categories(), 'historique':()=>V.history(), 'suivis':()=>V.follows(), 'panier-partage':()=>V.sharedCart(a), 'rayon':()=>V.rayon(a), 'recherche':()=>V.search(decodeURIComponent(a||'')),
     'produit':()=>V.product(a), 'boutique':()=>V.shopPage(a), 'panier':V.cart,
-    'compte':()=>a==='infos'?V.accountInfos():V.account(), 'profil':()=>V.profile(a), 'devenir-vendeur':V.becomeSeller, 'parrainage':()=>V.referral(), 'favoris':V.favorites, 'adresses':V.addresses,
+    'compte':()=>a==='infos'?V.accountInfos():V.account(),
+    'securite-compte':()=>{topbar('back',{title:'Sécurité du compte'});if(window.VAlexAccountSecurity)return window.VAlexAccountSecurity.render();this.set('<div class="card"><div class="card__b">Le module de sécurité est en cours de chargement. Réessayez dans un instant.</div></div>');},
+    'portefeuille':()=>{topbar('back',{title:'Mon portefeuille'});if(window.VAlexBuyerWallet)return window.VAlexBuyerWallet.render();this.set('<div class="card"><div class="card__b">Le portefeuille est en cours de chargement. Réessayez dans un instant.</div></div>');}, 'profil':()=>V.profile(a), 'devenir-vendeur':V.becomeSeller, 'parrainage':()=>V.referral(), 'favoris':V.favorites, 'adresses':V.addresses,
     'livreurs':()=>V.couriers(), 'reglages':()=>V.prefs(), 'occasion':()=>V.occasion(a,(location.hash.split('/')[3]||'')), 'enfants':()=>V.kids(a,(location.hash.split('/')[3]||'')), 'tableau-de-bord':V.dash, 'ma-boutique':V.myShop,
     'produits':()=>a?V.productForm(a==='nouveau'?null:a):V.myProducts(),
     'commandes':V.orders, 'livraison':V.delivery, 'paiement':V.payment,
@@ -10066,6 +10068,8 @@ start().catch(error=>{
 <script type="module" src="/notification-prefs.js"></script>
 <script type="module" src="/locale.js"></script>
 <script type="module" src="/account-programs.js?v=20261206-r2"></script>
+<script type="module" src="/account-security.js?v=20261207-fix1"></script>
+<script type="module" src="/account-wallet.js?v=20261207-fix1"></script>
 <script type="module" src="/partner-dashboard.js?v=20261206-r2"></script>
 <script type="module" src="/support.js"></script>
 <script type="module" src="/agent.js"></script>
