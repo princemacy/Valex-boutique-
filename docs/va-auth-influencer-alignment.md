@@ -15,7 +15,7 @@ Date de vérification : 7 décembre 2026. Source de vérité utilisée : projet 
 3. **E-mails transactionnels Brevo** : `valex-brevo` traite `notification_outbox` et utilise les secrets Supabase Vault. Source de la fonction active version 5 synchronisée au dépôt; elle accepte les catégories `challenge_*` et `influencer_*` et n’autorise que des liens internes validés.
 4. **Invitations influenceur/partenaire** : `valex-influencer-mailer` envoie les invitations, vérifie l’utilisateur et les jetons, et respecte les flags `transactional_email` et `influencer_email_enabled`. La version active 6 correspond à la source GitHub.
 
-Les deux flags e-mail ont été lus en production à `on`. L’outbox contenait deux lignes historiques au statut `sent`. Un test transactionnel d’enqueue a été exécuté puis annulé par rollback : aucun e-mail test n’a été envoyé ni laissé en base. Le cron `valex-brevo-dispatch` est actif toutes les minutes.
+Les deux flags e-mail ont été lus en production à `on`. L’outbox contenait deux lignes historiques au statut `sent`. Le test de pipeline par rollback a été annulé sans laisser de notification. Un second test réel a ensuite traversé la file : statut `sent`, une tentative, identifiant fournisseur présent. Brevo a accepté le message; cela ne prouve pas l’arrivée dans la boîte de réception. Le cron `valex-brevo-dispatch` est actif toutes les minutes.
 
 ## Mot de passe et sécurité
 
