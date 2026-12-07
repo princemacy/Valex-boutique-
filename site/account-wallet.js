@@ -56,5 +56,5 @@ async function render(){
 }
 window.VAlexBuyerWallet={render};
 function dispatch(){if(route()==="portefeuille")render();}
-window.addEventListener("hashchange",dispatch);
+
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",dispatch,{once:true});else dispatch();
