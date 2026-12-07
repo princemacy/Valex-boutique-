@@ -23,7 +23,7 @@ Le service est en cours de lancement. Le catalogue public peut rester vide tant 
 - Les boutiques sont examinées avant d'être visibles.
 - Le badge « Vérifiée par VAlex » demande une pièce d'identité et, si elle existe, la vérification de la boutique physique.
 - Le paiement centralisé VAlex est le parcours sécurisé prévu pour les commandes en ligne.
-- Le paiement centralisé est actuellement indisponible. L'état affiché dans le checkout fait foi ; ne transférez jamais d'argent directement à un vendeur pour une commande VAlex.
+- Le paiement centralisé VAlex est activé en production via Kobara/MonCash. La confirmation serveur du webhook fait foi ; ne transférez jamais d'argent directement à un vendeur pour une commande VAlex
 - Les acheteurs ne doivent pas transférer d'argent directement à un vendeur pour une commande VAlex.
 - L'ouverture et la tenue d'une boutique éligible sont gratuites jusqu'au 31 décembre 2026 inclus, calculées côté serveur sur le fuseau America/Port-au-Prince.
 - Après le 31 décembre 2026, aucun prélèvement automatique et aucune suspension automatique ne sont prévus. Les conditions seront annoncées à l'avance.
