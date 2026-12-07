@@ -852,3 +852,48 @@ test("les e-mails Auth VAlex ont les variables Supabase réelles et restent hors
   assert.match(apply, /read-back verification/i);
   assert.match(readme, /ne sont jamais stockés/);
 });
+
+test("la gestion du mot de passe passe par Supabase Auth et exige une réauthentification", () => {
+  const security = site("account-security.js");
+  const worker = site("_worker.js");
+  const programs = site("account-programs.js");
+  assert.match(security, /auth\.signInWithPassword/);
+  assert.match(security, /auth\.updateUser\(\{password:/);
+  assert.match(security, /resetPasswordForEmail/);
+  assert.match(security, /getAuthenticatorAssuranceLevel/);
+  assert.match(security, /12 caractères/);
+  assert.doesNotMatch(security, /localStorage|sessionStorage|console\.(log|info|debug)/);
+  assert.match(programs, /valex-account-security-link/);
+  assert.match(worker, /account-security\.js/);
+  assert.match(worker, /'securite-compte':\(\)=>\{\}/);
+});
+
+test("les migrations influenceur et défis correspondent à la base déjà appliquée", () => {
+  const foundation = repoFile("supabase/migrations/20261129110615_influencer_program_foundation_v1.sql");
+  const contracts = repoFile("supabase/migrations/20261206102149_seller_partner_contracts_wallet.sql");
+  const challenges = repoFile("supabase/migrations/20261206191046_influencer_challenges.sql");
+  assert.match(foundation, /seller_commission_rate_bps integer not null default 200/);
+  assert.match(foundation, /commission_hold_days integer not null default 7/);
+  assert.match(contracts, /commission_rate_bps.*500/);
+  assert.match(contracts, /365/);
+  assert.match(challenges, /fee_bps integer not null default 1000/);
+  assert.match(challenges, /challenge_record_views/);
+  assert.match(challenges, /auth\.role\(\).*service_role/i);
+  assert.match(challenges, /challenge_publish/);
+  assert.match(challenges, /challenge_apply/);
+});
+
+test("les sources des trois services d’e-mail déployés sont versionnées", () => {
+  const brevo = repoFile("supabase/functions/valex-brevo/index.ts");
+  const notify = repoFile("supabase/functions/valex-notify/index.ts");
+  const notifyCore = repoFile("supabase/functions/valex-notify/core/notify.mjs");
+  const influencer = repoFile("supabase/functions/valex-influencer-mailer/index.ts");
+  assert.match(brevo, /email_outbox_claim/);
+  assert.match(brevo, /email_outbox_finish/);
+  assert.match(brevo, /vault_get/);
+  assert.match(notify, /notify_user/);
+  assert.match(notifyCore, /supportedEvents/);
+  assert.match(influencer, /seller_partner_invitations/);
+  assert.match(influencer, /influencer_email_enabled/);
+  for (const source of [brevo,notify,influencer]) assert.doesNotMatch(source,/xkeysib-[A-Za-z0-9_-]{20,}/);
+});
