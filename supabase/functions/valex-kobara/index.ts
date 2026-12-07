@@ -200,14 +200,14 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
   const c=await config("live"),amount=Number((amountCents/100).toFixed(2));
   const name=[profile?.first_name,profile?.last_name].filter(Boolean).join(" ").trim()||"Client VAlex";
   const response=await fetch(c.base+"/payments",{method:"POST",headers:{Authorization:"Bearer "+c.api,"Content-Type":"application/json","Idempotency-Key":"valex-buyer-wallet-"+topup.id},body:JSON.stringify({
-    amount,currency:"HTG",provider:method,description:"VAlex · recharge portefeuille acheteur",
+    amount,currency:"HTG",provider:"kobara",description:"VAlex · recharge portefeuille acheteur",
     customer:{name,email:authUser.user.email,phone:"509"+phone},
-    metadata:{valex_buyer_wallet_topup_id:topup.id,valex_buyer_id:userId,purpose:"buyer_wallet_funding"},
+    metadata:{valex_buyer_wallet_topup_id:topup.id,valex_buyer_id:userId,purpose:"buyer_wallet_funding",preferred_method:method},
     success_url:success,cancel_url:cancel
   })});
   const raw=await response.json().catch(()=>({})),payment=(raw as any)?.data??{};
   const checkout=typeof payment.checkout_url==="string"?payment.checkout_url:"";let valid=false;
-  try{const u=new URL(checkout);valid=u.protocol==="https:"&&u.hostname==="pay.kobara.app";}catch{}
+  try{const u=new URL(checkout);valid=u.protocol==="https:"&&["kobara.app","pay.kobara.app"].includes(u.hostname);}catch{}
   if(!response.ok||!payment.id||!valid){await db.from("buyer_wallet_topups").update({status:"review"}).eq("id",topup.id);return out({error:"Le prestataire n’a pas confirmé la création de la session. La recharge est placée en vérification."},502,req.headers.get("origin"));}
   const {error:save}=await db.from("buyer_wallet_topups").update({provider_payment_id:String(payment.id),provider_reference:payment.reference?String(payment.reference):null,checkout_url:checkout,status:"pending"}).eq("id",topup.id).eq("status","created");
   if(save)return out({error:"La session a été créée, mais son suivi n’est pas enregistré. Contactez le support avant toute nouvelle tentative."},503,req.headers.get("origin"));
