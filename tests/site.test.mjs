@@ -955,18 +955,18 @@ test("le serveur interdit un défi sur une boutique non approuvée ou un produit
 });
 
 
-test("wallet buyer normalizes recharge amount/type and shows Kobara fee before redirect", () => {
+test("wallet buyer normalizes topup and deducts the fee from the recharge amount", () => {
   const wallet = site("buyer-wallet.js");
   const edge = repoFile("supabase/functions/valex-kobara/index.ts");
-  assert.match(wallet, /x\.amt\?\?x\.amount/);
-  assert.match(wallet, /const type=\['in','topup','recharge'\]/);
-  assert.match(wallet, /Frais de recharge VAlex estimés \(3,9 %\)/);
-  assert.match(wallet, /Montant payé chez Kobara/);
+  assert.match(wallet, /x\\.amt\\?\\?x\\.amount/);
+  assert.match(wallet, /const type=\\['in','topup','recharge'\\]/);
+  assert.ok(wallet.includes("Retenue VAlex (3,4 %)"));
+  assert.ok(wallet.includes("Montant payé chez Kobara"));
   assert.match(wallet, /Session à vérifier/);
   assert.match(wallet, /Paiement non confirmé/);
-  assert.match(edge, /fee_cents:Math\.round\(amountCents\*390\/10000\)/);
-  assert.match(edge, /charge_amount_cents:amountCents\+Math\.round\(amountCents\*390\/10000\)/);
-  assert.match(edge, /t\.charge_amount_cents\?\?t\.amount_cents/);
+  assert.match(edge, /fee_cents:Math\\.round\\(amountCents\\*340\\/10000\\)/);
+  assert.match(edge, /charge_amount_cents:amountCents/);
+  assert.match(edge, /t\\.charge_amount_cents\\?\\?t\\.amount_cents/);
 });
 
 
