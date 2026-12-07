@@ -961,7 +961,9 @@ test("wallet buyer normalizes recharge amount/type and shows Kobara fee before r
   assert.match(wallet, /x\.amt\?\?x\.amount/);
   assert.match(wallet, /const type=\['in','topup','recharge'\]/);
   assert.match(wallet, /Frais Kobara estimés \(3,9 %\)/);
-  assert.match(wallet, /Total à payer chez Kobara/);\n  assert.match(wallet, /Session à vérifier/);\n  assert.match(wallet, /Paiement non confirmé/);
+  assert.match(wallet, /Total à payer chez Kobara/);
+  assert.match(wallet, /Session à vérifier/);
+  assert.match(wallet, /Paiement non confirmé/);
   assert.match(edge, /fee_cents:Math\.round\(amountCents\*390\/10000\)/);
   assert.match(edge, /charge_amount_cents:amountCents\+Math\.round\(amountCents\*390\/10000\)/);
   assert.match(edge, /t\.charge_amount_cents\?\?t\.amount_cents/);
