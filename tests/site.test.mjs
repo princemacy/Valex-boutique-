@@ -105,7 +105,8 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v9/);
+  assert.match(sw, /valex-static-v10/);
+  assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
   assert.doesNotMatch(sw, /valex-static-v6/);
   assert.doesNotMatch(sw, /valex-static-v4/);
@@ -812,4 +813,125 @@ test("l'ancien endpoint de paiement répond en 410 sans nommer le prestataire", 
   assert.ok(retired.includes('error: "legacy_payment_disabled"'));
   assert.ok(retired.includes("status: 410"));
   assert.doesNotMatch(retired, /MonCashConnect|Kobara/i);
+});
+
+test("les défis influenceurs sont servis par le Worker et le cache, sans doublon de script", () => {
+  const worker = site("_worker.js");
+  const index = site("index.html");
+  const challenge = site("influencer-challenges.js");
+  const sw = site("sw.js");
+  assert.match(worker, /influencer-challenges\.js/);
+  assert.doesNotMatch(index, /influencer-program\.js/);
+  assert.match(challenge, /influencer_challenges/);
+  assert.match(challenge, /challenge_create/);
+  assert.match(challenge, /challenge_publish/);
+  assert.match(challenge, /challenge_apply/);
+  assert.match(challenge, /challenge_submit/);
+  assert.match(challenge, /challenge_close/);
+  assert.match(challenge, /tiktok_accounts/);
+  assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
+  assert.match(sw, /\/influencer-challenges\.js/);
+  assert.match(sw, /valex-static-v10/);
+});
+
+test("les e-mails Auth VAlex ont les variables Supabase réelles et restent hors du frontend", () => {
+  const templates = JSON.parse(repoFile("supabase/email-templates/valex-auth-templates.json"));
+  const apply = repoFile("scripts/apply-auth-email-templates.mjs");
+  const readme = repoFile("supabase/email-templates/README.md");
+  assert.ok(templates.mailer_templates_confirmation_content.includes("{{ .ConfirmationURL }}"));
+  assert.ok(templates.mailer_templates_recovery_content.includes("{{ .ConfirmationURL }}"));
+  assert.ok(templates.mailer_templates_reauthentication_content.includes("{{ .Token }}"));
+  assert.ok(templates.mailer_templates_email_change_content.includes("{{ .NewEmail }}"));
+  assert.ok(templates.mailer_templates_email_changed_notification_content.includes("{{ .OldEmail }}"));
+  assert.ok(templates.mailer_templates_identity_linked_notification_content.includes("{{ .Provider }}"));
+  assert.ok(templates.mailer_templates_mfa_factor_enrolled_notification_content.includes("{{ .FactorType }}"));
+  assert.ok(!Object.keys(templates).some(key => /password/i.test(key) && /content/i.test(key) && String(templates[key]).includes("{{ .Password }}")));
+  assert.ok(Object.keys(templates).length >= 30);
+  assert.match(apply, /DRY RUN/);
+  assert.match(apply, /--apply/);
+  assert.match(apply, /read-back verification/i);
+  assert.match(readme, /ne sont jamais stockés/);
+});
+
+test("la gestion du mot de passe passe par Supabase Auth et exige une réauthentification", () => {
+  const security = site("account-security.js");
+  const worker = site("_worker.js");
+  const programs = site("account-programs.js");
+  assert.match(security, /auth\.signInWithPassword/);
+  assert.match(security, /auth\.updateUser\(\{password:/);
+  assert.match(security, /resetPasswordForEmail/);
+  assert.match(security, /getAuthenticatorAssuranceLevel/);
+  assert.match(security, /12 caractères/);
+  assert.doesNotMatch(security, /localStorage|sessionStorage|console\.(log|info|debug)/);
+  assert.match(programs, /valex-account-security-link/);
+  assert.match(worker, /account-security\.js/);
+  assert.match(worker, /'securite-compte':\(\)=>\{\}/);
+});
+
+test("les migrations influenceur et défis correspondent à la base déjà appliquée", () => {
+  const foundation = repoFile("supabase/migrations/20261129110615_influencer_program_foundation_v1.sql");
+  const contracts = repoFile("supabase/migrations/20261206102149_seller_partner_contracts_wallet.sql");
+  const challenges = repoFile("supabase/migrations/20261206191046_influencer_challenges.sql");
+  assert.match(foundation, /seller_commission_rate_bps integer not null default 200/);
+  assert.match(foundation, /commission_hold_days integer not null default 7/);
+  assert.match(contracts, /commission_rate_bps.*500/);
+  assert.match(contracts, /365/);
+  assert.match(challenges, /fee_bps int not null default 1000/);
+  assert.match(challenges, /challenge_record_views/);
+  assert.match(challenges, /auth\.role\(\).*service_role/i);
+  assert.match(challenges, /challenge_publish/);
+  assert.match(challenges, /challenge_apply/);
+});
+
+test("les sources des trois services d’e-mail déployés sont versionnées", () => {
+  const brevo = repoFile("supabase/functions/valex-brevo/index.ts");
+  const notify = repoFile("supabase/functions/valex-notify/index.ts");
+  const notifyCore = repoFile("supabase/functions/valex-notify/core/notify.mjs");
+  const influencer = repoFile("supabase/functions/valex-influencer-mailer/index.ts");
+  assert.match(brevo, /email_outbox_claim/);
+  assert.match(brevo, /email_outbox_finish/);
+  assert.match(brevo, /vault_get/);
+  assert.match(notify, /notify_user/);
+  assert.match(notifyCore, /supportedEvents/);
+  assert.match(influencer, /seller_partner_invitations/);
+  assert.match(influencer, /influencer_email_enabled/);
+  for (const source of [brevo,notify,influencer]) assert.doesNotMatch(source,/xkeysib-[A-Za-z0-9_-]{20,}/);
+});
+
+test("les e-mails de défi sont admis dans la file transactionnelle, pas le marketing", () => {
+  const migration = repoFile("supabase/migrations/20261207072720_challenge_influencer_email_notifications.sql");
+  const brevo = repoFile("supabase/functions/valex-brevo/index.ts");
+  assert.match(migration, /challenge_/);
+  assert.match(migration, /challenge_participation_notifications/);
+  assert.match(migration, /challenge_lifecycle_notifications/);
+  assert.match(migration, /public\.notify_user/);
+  assert.match(brevo, /challenge_/);
+  assert.match(brevo, /influencer_/);
+  assert.match(brevo, /safePath/);
+  assert.match(brevo, /actionUrl/);
+  assert.match(brevo, /rawPath\.startsWith\("\/\/"/);
+});
+
+test("le défi vendeur choisit un produit réel et garde le brouillon avant réservation", () => {
+  const challenge = site("influencer-challenges.js");
+  assert.match(challenge, /from\("products"\)\.select\("id,title,shop_id"\)/);
+  assert.match(challenge, /products\.filter\(x=>x\.shop_id===shop\.value\)/);
+  assert.doesNotMatch(challenge, /ID produit \(facultatif\)/);
+  assert.match(challenge, /Brouillon créé/);
+  const createStart = challenge.indexOf('form.onsubmit=async e=>');
+  const createEnd = challenge.indexOf('const list=card(page,"Défis ouverts"',createStart);
+  assert.ok(createStart>=0&&createEnd>createStart);
+  assert.doesNotMatch(challenge.slice(createStart,createEnd), /challenge_publish/);
+  assert.match(challenge, /challenge_publish/); // publication distincte, serveur réserve alors le budget
+});
+
+test("le serveur interdit un défi sur une boutique non approuvée ou un produit d’un autre vendeur", () => {
+  const migration = repoFile("supabase/migrations/20261207073204_challenge_shop_product_integrity.sql");
+  const challenge = site("influencer-challenges.js");
+  assert.match(migration, /s\.status = 'approved'/);
+  assert.match(migration, /s\.is_active and not s\.is_demo/);
+  assert.match(migration, /p\.shop_id = p_shop/);
+  assert.match(migration, /p\.status = 'published' and not p\.is_demo/);
+  assert.match(challenge, /status==="approved"&&x\.is_active&&!x\.is_demo/);
+  assert.match(challenge, /eq\("status","published"\)/);
 });

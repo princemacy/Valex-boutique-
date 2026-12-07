@@ -1,0 +1,26 @@
+name: Apply VAlex Auth email templates
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_production:
+        description: "Type APPLY to update hosted Supabase Auth email templates"
+        required: true
+        type: string
+jobs:
+  apply:
+    if: ${{ inputs.confirm_production == 'APPLY' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/valex-auth-email-alignment-20261207
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Apply and verify templates
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          VALEX_SUPABASE_PROJECT_REF: amigpgmtbyfobbcjlave
+        run: node scripts/apply-auth-email-templates.mjs --apply
