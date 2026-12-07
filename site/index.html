@@ -3812,6 +3812,7 @@ Object.assign(V,{
 
   /* ---------- FIL VIDÉO (comme TikTok) ---------- */
   async feed(startId){
+    const routeToken=location.hash;
     const tab=sessionStorage.getItem('valex_feed')||'pour';
     $('#topbar').innerHTML='';
     this.set('<div class="feed" id="feed"><div class="feed__top"><a class="iconbtn feed__home" href="#/" aria-label="Accueil">'+ico('back',2.2)+'</a>'+
@@ -3819,11 +3820,14 @@ Object.assign(V,{
       '<div class="feed__tabs"><button data-ft="pour" class="'+(tab==='pour'?'on':'')+'">Pour toi</button><button data-ft="suivis" class="'+(tab==='suivis'?'on':'')+'">Abonnements</button></div>'+
       '<a class="iconbtn feed__home" href="#/explorer" aria-label="Rechercher">'+ico('search',2)+'</a></div>'+
       '<div class="feed__list" id="feedL"><div class="feed__item"><div class="spin" style="margin:auto;width:28px;height:28px"></div></div></div></div>');
+    const renderSeq=V._skSeq,feedL=$('#feedL');if(!feedL)return;
     $$('[data-ft]').forEach(b=>b.onclick=()=>{sessionStorage.setItem('valex_feed',b.dataset.ft);this.feed();});
     let list=await fetchCatalog({limit:60});
+    if(location.hash!==routeToken||renderSeq!==V._skSeq)return;
     const fol=await myFollows();
+    if(location.hash!==routeToken||renderSeq!==V._skSeq)return;
     if(tab==='suivis'){
-      if(!S.user){ $('#feedL').innerHTML='<div class="feed__empty"><h3>Suivez vos boutiques</h3><p>Connectez-vous et touchez « Suivre » sur une boutique : ses nouveautés arriveront ici.</p><a class="btn btn--mango" href="#/compte">Se connecter</a></div>'; return; }
+      if(!S.user){ feedL.innerHTML='<div class="feed__empty"><h3>Suivez vos boutiques</h3><p>Connectez-vous et touchez « Suivre » sur une boutique : ses nouveautés arriveront ici.</p><a class="btn btn--mango" href="#/compte">Se connecter</a></div>'; return; }
       list=list.filter(p=>fol.includes(p.shop_id));
       if(!list.length){ $('#feedL').innerHTML='<div class="feed__empty"><h3>Aucune boutique suivie</h3><p>Dans « Pour toi », touchez « Suivre » sous une boutique qui vous plaît.</p><button class="btn btn--mango" id="goPour">Voir « Pour toi »</button></div>';
         $('#goPour').onclick=()=>{sessionStorage.setItem('valex_feed','pour');this.feed();}; return; }
@@ -3831,7 +3835,8 @@ Object.assign(V,{
     list=[...list.filter(p=>p.video_path&&!p.is_demo),...list.filter(p=>!p.video_path&&!p.is_demo),...list.filter(p=>p.is_demo)];
     if(startId){const i=list.findIndex(p=>p.id===startId); if(i>0)list=[list[i],...list.slice(0,i),...list.slice(i+1)];}
     if(!list.length){ $('#feedL').innerHTML='<div class="feed__empty"><h3>Aucune vidéo disponible</h3><p>Les vidéos des vendeurs apparaîtront ici dès leur publication.</p></div>'; return; }
-    let favs=[]; if(S.user){const {data}=await sb.from('favorites').select('product_id').eq('user_id',S.user.id); favs=(data||[]).map(x=>x.product_id);}
+    let favs=[]; if(S.user){const {data}=await sb.from('favorites').select('product_id').eq('user_id',S.user.id);
+    if(location.hash!==routeToken||renderSeq!==V._skSeq)return; favs=(data||[]).map(x=>x.product_id);}
     $('#feedL').innerHTML=list.map(p=>{
       const imgs=(p.image_paths||[]).map(prodImg).filter(Boolean);
       const price=p.min_price_cents!=null?p.min_price_cents:p.base_price_cents;
