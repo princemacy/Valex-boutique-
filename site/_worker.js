@@ -501,18 +501,26 @@ export default {
         const sourcePath = u.pathname === "/a-propos" ? "/a-propos-source.htm" : "/faq-source.htm";
         const asset = await env.ASSETS.fetch(new Request(new URL(sourcePath, u), req));
         if (asset.status !== 200 || !asset.body) throw new Error("public_page_source_asset_unavailable:" + asset.status);
-        const out = await secure(asset);
-        out.headers.set("cache-control", "public, max-age=3600");
-        return out;
+        const headers = new Headers(asset.headers);
+        for (const [key, value] of Object.entries(SEC)) headers.set(key, value);
+        headers.delete("content-encoding");
+        headers.delete("content-length");
+        headers.set("content-type", "text/html; charset=utf-8");
+        headers.set("cache-control", "public, max-age=3600");
+        return new Response(req.method === "HEAD" ? null : asset.body, { status: asset.status, statusText: asset.statusText, headers });
       } catch (error) {
         console.error("[VALEX_PUBLIC_PAGE_RENDER]", u.pathname, error && (error.stack || error.message) || String(error));
         try {
           const sourcePath = u.pathname === "/a-propos" ? "/a-propos-source.htm" : "/faq-source.htm";
           const raw = await env.ASSETS.fetch(new Request(new URL(sourcePath, u), req));
           if (raw.status === 200 && raw.body) {
-            const safe = await secure(raw);
-            safe.headers.set("cache-control", "no-store");
-            return safe;
+            const headers = new Headers(raw.headers);
+            for (const [key, value] of Object.entries(SEC)) headers.set(key, value);
+            headers.delete("content-encoding");
+            headers.delete("content-length");
+            headers.set("content-type", "text/html; charset=utf-8");
+            headers.set("cache-control", "no-store");
+            return new Response(req.method === "HEAD" ? null : raw.body, { status: raw.status, statusText: raw.statusText, headers });
           }
         } catch (fallbackError) {
           console.error("[VALEX_PUBLIC_PAGE_ASSET_FALLBACK]", u.pathname, fallbackError && (fallbackError.stack || fallbackError.message) || String(fallbackError));
