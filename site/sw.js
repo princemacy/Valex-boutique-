@@ -9,7 +9,7 @@
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
 // Invalidation explicite du cache precedent (v8 : profil social et messagerie mobile).
-const CACHE = "valex-static-v10";
+const CACHE = "valex-static-v11";
 const OFFLINE_SHELL = "/";
 
 const PRECACHE = [
@@ -76,6 +76,11 @@ self.addEventListener("fetch", (event) => {
   }
   if (url.origin !== self.location.origin) return;
   if (url.pathname === "/sw.js") return;
+  // Do not serve the legacy assistant launcher from the PWA cache.
+  if (url.pathname === "/agent.js" || url.pathname === "/agent-hub.js") {
+    event.respondWith(fetch(new Request(request, { cache: "no-store" })));
+    return;
+  }
 
   // Navigation : reseau d'abord, shell en cache seulement hors ligne.
   if (request.mode === "navigate") {
