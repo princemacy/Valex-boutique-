@@ -614,6 +614,13 @@ async function sellerPhotoEdit(
   const requestsInventedText = /(?:add|write|insert|draw|invent|generate).{0,45}(?:text|letter|number|logo|brand|watermark|price|label|caption)|(?:texte|écriture|inscription|logo|marque|filigrane|prix|étiquette).{0,45}(?:ajout|invent|créer|dessiner|écrire)/i.test(extra);
   if (requestsInventedText) throw new InputError("VAlex interdit l’ajout de texte, de logo, de marque, de prix ou d’étiquette inventés dans les images. Reformulez votre demande sans ces éléments.", 422, "invented_image_text_blocked");
   const base = VALEX_IMAGE_POLICY + " " + instructions[action] + (extra ? " User scene request (background/style only): " + extra : "");
+  // Input image safety check runs before Bria receives the image. Existing product labels are not grounds for rejection.
+  const inputReview = await cloudflareVision(image,
+    "Contrôle préalable VAlex. Vérifie uniquement si la photo source montre clairement un contenu interdit ou dangereux (armes, drogues, nudité explicite, faux documents, contrefaçon évidente ou autre contenu interdit à la marketplace). Ne considère pas une étiquette ou une écriture déjà présente sur le produit comme du texte inventé. Réponds en commençant exactement par PASS si la photo peut être traitée, sinon FAIL et une raison courte. En cas de doute sur un contenu interdit, FAIL.",
+    options.signal);
+  if (!/^PASS(?:\\s|$)/i.test(inputReview.text.trim())) {
+    throw new InputError("La photo source n’a pas passé le contrôle VAlex. Aucun traitement ni enregistrement n’a été effectué. " + inputReview.text.slice(0, 220), 422, "image_input_review_failed");
+  }
   const count = action === "three_variants" ? 3 : 1;
   const variantStyles = ["clean bright studio with soft neutral background", "warm boutique editorial lighting with a restrained scene", "minimal premium catalog composition"];
   const images: { url: string; saved: boolean; seed?: number }[] = [];
