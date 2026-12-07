@@ -970,3 +970,26 @@ test("les liens Sécurité du compte et Mon portefeuille ont une route et leur m
   assert.match(walletPage, /wallet\.loadLedger\(30\)/);
   assert.doesNotMatch(walletPage, /requestWithdrawal|withdrawal_request/);
 });
+
+
+test("les routes publiques À propos et FAQ ne peuvent pas provoquer une exception Worker 1101", () => {
+  const worker = site("_worker.js");
+  const routeStart = worker.indexOf('if (u.pathname === "/a-propos" || u.pathname === "/faq")');
+  const routeEnd = worker.indexOf('if (u.pathname === "/404")', routeStart);
+  assert.ok(routeStart >= 0 && routeEnd > routeStart, "routes publiques trouvées");
+  const route = worker.slice(routeStart, routeEnd);
+  assert.match(route, /try\s*\{/);
+  assert.match(route, /publicPageMeta\(asset\.clone\(\)/);
+  assert.match(route, /catch\s*\(error\)/);
+  assert.match(route, /VALEX_PUBLIC_PAGE_RENDER/);
+  assert.match(route, /status:\s*200/);
+  assert.match(route, /content-type":\s*"text\/html/);
+  assert.match(route, /req\.method === "HEAD" \? null : html/);
+});
+
+test("la CSP ne contient aucun guillemet apostrophe isolé après un hash", () => {
+  for (const name of ["_headers", "_worker.js"]) {
+    const source = site(name);
+    assert.doesNotMatch(source, /sha256-[A-Za-z0-9+/=]+=''\s/ , name + " : token CSP mal fermé");
+  }
+});
