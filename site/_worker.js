@@ -617,6 +617,13 @@ export default {
     }
     if (u.pathname === "/erreur" || u.pathname === "/erreur/") return secure(errorPage(404, u.origin));
     if (u.pathname === "/" && req.method === "GET") { const homepageAsset=await stripLegacySkeletonStyles(await env.ASSETS.fetch(req)); const homepage=await homeMeta(homepageAsset, u.origin); const response=await secure(homepage); response.headers.set("cache-control","no-store, max-age=0"); response.headers.set("pragma","no-cache"); return response; }
+    if (u.pathname === "/agent.js" && (req.method === "GET" || req.method === "HEAD")) {
+      const asset = await env.ASSETS.fetch(req);
+      const response = new Response(req.method === "HEAD" ? null : asset.body, asset);
+      response.headers.set("cache-control", "no-store, max-age=0");
+      response.headers.set("pragma", "no-cache");
+      return secure(response);
+    }
     const out = await secure(await env.ASSETS.fetch(req));
     if (out.status === 404) return secure(errorPage(404, u.origin));
     return out;
