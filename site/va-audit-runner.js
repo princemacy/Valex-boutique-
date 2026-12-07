@@ -68,11 +68,13 @@
       if(tag==="select"){item.result="CONTROL_ENUMERATED_NOT_CHANGED";routeRec.controls.push(item);continue;}
       if(name==="Dicter"){item.result="NON_TESTABLE_MICROPHONE_PERMISSION";routeRec.controls.push(item);continue;}
       const wasActive=el.classList.contains("on")||el.getAttribute("aria-selected")==="true";
-      const blockedBefore=report.blockedMutations.length,oldHash=location.hash,oldText=(root().innerText||"").slice(0,1000),oldDialogs=document.querySelectorAll('[role="dialog"],dialog[open],.modal:not([hidden])').length,oldPressed=el.getAttribute("aria-pressed"),oldChecked=("checked" in el)?el.checked:null;
+      const blockedBefore=report.blockedMutations.length,oldHash=location.hash,oldText=(root().innerText||"").slice(0,1000),oldDialogs=document.querySelectorAll('[role="dialog"],dialog[open],.modal:not([hidden])').length,oldModal=!!(document.querySelector("#modal")&&document.querySelector("#modal").classList.contains("on")),oldPressed=el.getAttribute("aria-pressed"),oldChecked=("checked" in el)?el.checked:null;
       try{el.click();report.clicked++;await wait(90);
         const newHash=location.hash,newText=(root().innerText||"").slice(0,1000),newDialogs=document.querySelectorAll('[role="dialog"],dialog[open],.modal:not([hidden])').length;
-        if(report.blockedMutations.length>blockedBefore)item.result="CLICKED_MOCKED_BACKEND";
-        else if(newHash!==oldHash||newDialogs!==oldDialogs||newText!==oldText||el.getAttribute("aria-pressed")!==oldPressed||(("checked" in el)&&el.checked!==oldChecked))item.result="VISIBLE_EFFECT";
+        const newModal=!!(document.querySelector("#modal")&&document.querySelector("#modal").classList.contains("on"));
+        const visibleEffect=newHash!==oldHash||newDialogs!==oldDialogs||newModal!==oldModal||newText!==oldText||el.getAttribute("aria-pressed")!==oldPressed||(("checked" in el)&&el.checked!==oldChecked);
+        if(visibleEffect)item.result=report.blockedMutations.length>blockedBefore?"VISIBLE_EFFECT_WITH_MOCK":"VISIBLE_EFFECT";
+        else if(report.blockedMutations.length>blockedBefore)item.result="CLICKED_MOCKED_BACKEND";
         else if(wasActive)item.result="ALREADY_ACTIVE";
         else {item.result="NO_VISIBLE_EFFECT";report.noVisibleEffect.push({route:key||"/",label:name,id:el.id||"",tag});}
       }catch(error){item.result="CLICK_EXCEPTION";item.error=String(error).slice(0,160);report.errors.push({type:"click",route:key,label:name,error:item.error});}
