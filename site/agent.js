@@ -250,11 +250,11 @@ function buttonMarkup() {
 
 const FAQ = {
   order: "Pour suivre une commande : Compte > Mes commandes. Le vendeur a 24 h pour accepter. Le code de réception est donné uniquement quand l'article est entre vos mains. Si le colis n'arrive pas, ouvrez « Problème » sur la commande.",
-  delivery: "Le paiement centralisé VAlex est actuellement indisponible. Tant que l'écran de commande affiche « Paiement VAlex indisponible », aucune commande n'est envoyée et aucun paiement n'est lancé. Ne transférez pas d'argent directement à un vendeur pour une commande VAlex. La livraison et ses frais sont indiqués sur la fiche produit.",
+  delivery: "Le paiement VAlex via Kobara/MonCash est activé en production. Le serveur confirme le paiement après validation du webhook. Utilisez uniquement le checkout sécurisé et ne transférez pas d'argent directement à un vendeur pour une commande VAlex. La livraison et ses frais sont indiqués avant la commande",
   free: "Toutes les boutiques éligibles sont gratuites jusqu'au 31 décembre 2026 inclus, calculé en heure d'Haïti. Après cette date, aucun prélèvement et aucune suspension automatiques : les conditions seront annoncées à l'avance. Aucune commission n'est prélevée sur les ventes.",
   reviews: "Un acheteur ayant une commande livrée peut soumettre un avis sur la boutique ou le produit acheté. Les avis sont soumis aux règles de VAlex et peuvent être modérés avant leur publication.",
   referral: "Les parrainages sont suivis selon les conditions du programme. Consultez l'état affiché dans votre espace partenaire ou contactez l'assistance pour faire vérifier un dossier.",
-  payment: "Le paiement centralisé VAlex n'est pas encore disponible en production. N'effectuez pas de transfert direct à un vendeur pour une commande VAlex. Le checkout vous indiquera quand un paiement sécurisé sera effectivement disponible.",
+  payment: "Le paiement centralisé VAlex via Kobara/MonCash est activé en production. Utilisez uniquement le checkout sécurisé ; VAlex confirme le paiement après validation serveur. N'effectuez pas de transfert direct à un vendeur pour une commande VAlex",
   account: "Pour un compte : utilisez l'adresse email exacte de l'inscription, puis « Mot de passe oublié ». Ne partagez jamais votre mot de passe ni un code de vérification.",
 };
 
