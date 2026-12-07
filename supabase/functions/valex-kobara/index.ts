@@ -179,6 +179,7 @@ async function status(req:Request,b:Record<string,unknown>,userId:string) {
 async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:string) {
   const amountCents=moneyCents(b.amount_gds);
   const method=String(b.method??"moncash") as Method;
+  if(method==="natcash")return out({error:"NatCash est temporairement indisponible dans Kobara. Choisissez MonCash ou réessayez plus tard."},503,req.headers.get("origin"));
   if(amountCents===null||amountCents<50000||amountCents>100000000||!["moncash","natcash"].includes(method))
     return out({error:"Recharge invalide. Montant autorisé : 500 à 1 000 000 HTG."},422,req.headers.get("origin"));
   const success=returnUrl(b.success_url),cancel=returnUrl(b.cancel_url);
