@@ -1,6 +1,5 @@
-/* VAlex — portefeuille acheteur en lecture seule.
- * Les soldes et mouvements proviennent exclusivement des RPC Supabase.
- * Aucun dépôt, paiement ou retrait n'est déclenché depuis cette page.
+/* VAlex — portefeuille acheteur séparé du portefeuille vendeur.
+ * Le crédit de fonds intervient uniquement après webhook Kobara signé.
  */
 import wallet from "./wallet.js";
 
@@ -14,7 +13,26 @@ async function render(){
  host.replaceChildren();
  const page=add(host,el("section",null,"valex-buyer-wallet page"));
  add(page,el("h1","Mon portefeuille","t-h1"));
- add(page,el("p","Consultation des soldes et de l’historique. Cette page ne permet aucun mouvement d’argent.","t-sub"));
+ add(page,el("p","Portefeuille réservé aux achats VAlex. Il est indépendant des revenus et retraits du portefeuille vendeur.","t-sub"));
+ const topup=add(page,el("section",null,"card enter"));
+ add(topup,el("div","Recharger mon portefeuille acheteur","card__h"));
+ const form=add(topup,el("div",null,"card__b stack"));
+ const amountLabel=add(form,el("label","Montant à recharger (HTG)"));
+ amountLabel.htmlFor="buyerWalletAmount";
+ const amount=add(form,el("input",null,"input"));
+ amount.id="buyerWalletAmount";amount.type="number";amount.min="500";amount.max="1000000";amount.step="50";amount.inputMode="decimal";amount.placeholder="Ex. 500";
+ const methodLabel=add(form,el("label","Paiement"));
+ methodLabel.htmlFor="buyerWalletMethod";
+ const method=add(form,el("select",null,"input"));method.id="buyerWalletMethod";
+ [["moncash","MonCash"],["natcash","NatCash"]].forEach(([v,l])=>{const o=el("option",l);o.value=v;method.appendChild(o);});
+ const pay=add(form,el("button","Payer avec Kobara","btn btn--pri"));
+ pay.type="button";
+ const payNote=add(form,el("p","Le solde sera crédité uniquement après confirmation du paiement par Kobara. Recharge minimale : 500 HTG.","t-small"));
+ const purchaseBalance=add(page,el("section",null,"card enter"));
+ add(purchaseBalance,el("div","Solde disponible pour les achats","card__h"));
+ const purchaseBalanceBody=add(purchaseBalance,el("div",null,"card__b"));
+ const purchaseBalanceValue=add(purchaseBalanceBody,el("strong","—","wcard__v"));
+ const purchaseBalanceStatus=add(purchaseBalanceBody,el("p","Chargement…","t-small"));
  const panel=add(page,el("div",null,"card enter"));
  const body=add(panel,el("div",null,"card__b"));
  const status=add(body,el("p","Chargement du portefeuille…","t-small"));
@@ -26,9 +44,16 @@ async function render(){
  const list=add(history,el("div",null,"card__b"));
  const load=async()=>{
    refresh.disabled=true;status.className="t-small";status.textContent="Chargement des données sécurisées…";
-   summary.replaceChildren();list.replaceChildren();
+   summary.replaceChildren();list.replaceChildren();purchaseBalanceValue.textContent="—";
    try{
-     const [balance,ledger]=await Promise.all([wallet.load(),wallet.loadLedger(30)]);
+     const [balance,ledger,buyerWallet,buyerLedger]=await Promise.all([
+       wallet.load(),wallet.loadLedger(30),window.sb.rpc("my_buyer_wallet"),
+       window.sb.from("buyer_wallet_transactions").select("id,transaction_type,amount_cents,status,purpose,memo,created_at").order("created_at",{ascending:false}).limit(20)
+     ]);
+     if(buyerWallet.error)throw buyerWallet.error;
+     if(buyerLedger.error)throw buyerLedger.error;
+     purchaseBalanceValue.textContent=money(Number(buyerWallet.data?.balance_cents||0));
+     purchaseBalanceStatus.textContent="Solde acheteur indépendant · HTG";
      const rows=[
        ["Disponible",balance.availableCents],
        ["Bloqué",balance.blockedCents],
@@ -44,13 +69,43 @@ async function render(){
        add(copy,el("em",row.createdAt?new Date(row.createdAt).toLocaleString("fr-HT"):"Date indisponible"));
        add(line,el("strong",wallet.signedCents(row.amountCents),"wallet-ledger-amount"));
      });
-     status.textContent="Données chargées depuis VAlex. Lecture seule.";
+     if(buyerLedger.data?.length){
+       const bh=add(page,el("section",null,"card enter"));
+       add(bh,el("div","Historique du portefeuille acheteur","card__h"));
+       const bl=add(bh,el("div",null,"card__b"));
+       buyerLedger.data.forEach(row=>{
+         const line=add(bl,el("div",null,"lrow"));
+         const copy=add(line,el("span",null));
+         add(copy,el("strong",row.memo||({topup:"Recharge Kobara",purchase:"Achat VAlex",refund:"Remboursement",adjustment:"Ajustement"}[row.transaction_type]||"Mouvement")));
+         add(copy,el("em",new Date(row.created_at).toLocaleString("fr-HT")+" · "+row.status));
+         add(line,el("strong",(row.transaction_type==="purchase"?"−":"+")+money(row.amount_cents),"wallet-ledger-amount"));
+       });
+     }
+     status.textContent="Soldes et historiques chargés depuis les données sécurisées VAlex.";
    }catch(error){
      status.className="valex-status error";
      status.textContent="Le portefeuille n’a pas pu être chargé. Vérifiez votre connexion et réessayez. ("+String(error?.message||"erreur").slice(0,120)+")";
      add(list,el("p","Aucun solde n’est affiché lorsque le serveur ne répond pas.","t-small"));
    }finally{refresh.disabled=false;}
  };
+ pay.addEventListener("click",async()=>{
+   const gds=Number(amount.value);
+   if(!Number.isFinite(gds)||gds<500||gds>1000000){payNote.textContent="Saisissez un montant entre 500 et 1 000 000 HTG.";return;}
+   pay.disabled=true;payNote.textContent="Création sécurisée de la session Kobara…";
+   try{
+     const {data,error}=await window.sb.functions.invoke("valex-kobara",{body:{
+       action:"buyer_wallet_topup_create",amount_gds:gds,method:method.value,
+       success_url:location.origin+location.pathname+"#/portefeuille",
+       cancel_url:location.origin+location.pathname+"#/portefeuille"
+     }});
+     if(error||!data?.checkout_url)throw new Error(data?.error||error?.message||"session_indisponible");
+     payNote.textContent="Session créée. Vous allez être redirigé vers Kobara.";
+     location.assign(data.checkout_url);
+   }catch(error){
+     payNote.textContent="Paiement non lancé : "+String(error?.message||"erreur").slice(0,180);
+     pay.disabled=false;
+   }
+ });
  refresh.addEventListener("click",load);
  await load();
 }
