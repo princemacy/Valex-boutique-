@@ -98,6 +98,19 @@ test("une seule inscription du service worker dans tout le site", () => {
   assert.match(push, /getRegistration as pwaRegistration/);
 });
 
+test("les alertes utilisent le push natif du navigateur, sans application ntfy", () => {
+  const html = site("index.html");
+  const push = site("push.js");
+  assert.doesNotMatch(html, /NTFY_APP|ntfy_topic|ntfy_on|application ntfy|io\.heckel\.ntfy/i);
+  assert.match(html, /id="pushEnable"/);
+  assert.match(html, /window\.VAlexPush\.enable\(\)/);
+  assert.match(html, /push_test/);
+  assert.match(push, /Notification\.requestPermission/);
+  assert.match(push, /push_subscribe/);
+  assert.match(site("sw.js"), /self\.addEventListener\("push"/);
+  assert.match(site("sw.js"), /showNotification/);
+});
+
 test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   const sw = site("sw.js");
   const cacheBlock = sw.slice(sw.indexOf("const PRECACHE"), sw.indexOf("];") + 2);
