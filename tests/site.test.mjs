@@ -497,7 +497,7 @@ test("la traduction kreyòl couvre les onglets, champs et options de la fiche pr
 test("les textes d'aide et l'assistant n'encouragent plus le paiement direct au vendeur", () => {
   const faq = site("faq.html");
   const agent = site("agent.js");
-  assert.match(faq, /paiement en ligne VAlex est activé en production avec MonCash/);
+  assert.match(faq, /paiement VAlex via MonCash est activé en production/);
   assert.match(faq, /Ne transférez jamais d'argent directement au numéro personnel d'un vendeur/);
   assert.doesNotMatch(faq, /Kobara/i);
   assert.match(agent, /paiement VAlex avec MonCash est activé en production/);
