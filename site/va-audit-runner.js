@@ -68,11 +68,13 @@
       if(tag==="select"){item.result="CONTROL_ENUMERATED_NOT_CHANGED";routeRec.controls.push(item);continue;}
       if(name==="Dicter"){item.result="NON_TESTABLE_MICROPHONE_PERMISSION";routeRec.controls.push(item);continue;}
       const wasActive=el.classList.contains("on")||el.getAttribute("aria-selected")==="true";
-      const blockedBefore=report.blockedMutations.length,oldHash=location.hash,oldText=(root().innerText||"").slice(0,1000),oldDialogs=document.querySelectorAll('[role="dialog"],dialog[open],.modal:not([hidden])').length,oldModal=!!(document.querySelector("#modal")&&document.querySelector("#modal").classList.contains("on")),oldPressed=el.getAttribute("aria-pressed"),oldChecked=("checked" in el)?el.checked:null;
-      try{el.click();report.clicked++;await wait(90);
+      const blockedBefore=report.blockedMutations.length,oldHash=location.hash,oldText=(root().innerText||"").slice(0,1000),oldDialogs=document.querySelectorAll('[role="dialog"],dialog[open],.modal:not([hidden])').length,oldModal=!!(document.querySelector("#modal")&&document.querySelector("#modal").classList.contains("on")),oldWizard=!!(document.querySelector("#wiz")&&document.querySelector("#wiz").classList.contains("on")),oldToast=(document.querySelector("#toast")?.textContent||"").trim(),oldToastOn=!!(document.querySelector("#toast")&&document.querySelector("#toast").classList.contains("on")),oldPressed=el.getAttribute("aria-pressed"),oldChecked=("checked" in el)?el.checked:null;
+      try{el.click();report.clicked++;await wait(650);
         const newHash=location.hash,newText=(root().innerText||"").slice(0,1000),newDialogs=document.querySelectorAll('[role="dialog"],dialog[open],.modal:not([hidden])').length;
         const newModal=!!(document.querySelector("#modal")&&document.querySelector("#modal").classList.contains("on"));
-        const visibleEffect=newHash!==oldHash||newDialogs!==oldDialogs||newModal!==oldModal||newText!==oldText||el.getAttribute("aria-pressed")!==oldPressed||(("checked" in el)&&el.checked!==oldChecked);
+        const newWizard=!!(document.querySelector("#wiz")&&document.querySelector("#wiz").classList.contains("on"));
+        const newToast=(document.querySelector("#toast")?.textContent||"").trim(),newToastOn=!!(document.querySelector("#toast")&&document.querySelector("#toast").classList.contains("on"));
+        const visibleEffect=newHash!==oldHash||newDialogs!==oldDialogs||newModal!==oldModal||newWizard!==oldWizard||newToast!==oldToast||newToastOn!==oldToastOn||newText!==oldText||el.getAttribute("aria-pressed")!==oldPressed||(("checked" in el)&&el.checked!==oldChecked);
         if(visibleEffect)item.result=report.blockedMutations.length>blockedBefore?"VISIBLE_EFFECT_WITH_MOCK":"VISIBLE_EFFECT";
         else if(report.blockedMutations.length>blockedBefore)item.result="CLICKED_MOCKED_BACKEND";
         else if(wasActive)item.result="ALREADY_ACTIVE";
