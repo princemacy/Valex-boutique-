@@ -8,46 +8,25 @@
   const role=(q)=>{const s=String(q||"").toLowerCase();return /ma boutique|mon espace vendeur|mes ventes|mes clients|commandes vendeur|publier (un|le) produit|modifier (un|le|mon) produit|fiche produit|stock de ma boutique|inventaire de ma boutique|retoucher|retouche photo|fond professionnel|nouveau décor|variantes? photo|filigrane|studio photo|seller dashboard|my shop|my sales/i.test(s)?"seller":"buyer";};
   const err=e=>String(e&&e.message||e||"Erreur").slice(0,300);
   function init(){
-    const btn=$("#agentBtn"),shell=$("#agentShell"),panel=shell&&$(".agent__panel",shell);
-    if(!btn||!shell||!panel||panel.dataset.hubReady)return;
-    panel.dataset.hubReady="1";panel.classList.add("agent-hub-panel");
-    if(!document.getElementById("va-ai-hub-clean-ui")){const st=document.createElement("style");st.id="va-ai-hub-clean-ui";st.textContent=".agent-hub-settings{z-index:40;position:absolute;right:14px;top:68px;width:min(340px,calc(100vw - 42px));box-sizing:border-box;background:#fff;border:1px solid #ece7df;border-radius:22px;padding:18px;box-shadow:0 18px 60px rgba(22,20,18,.16);color:#191919}.agent-hub-settings-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}.agent-hub-settings-head h3{margin:0;font-size:18px}.agent-hub-settings-head button{width:34px;height:34px;border-radius:50%;border:1px solid #eee;background:#fff;font-size:22px}.agent-hub-settings p{font-size:14px;line-height:1.5;color:#777}.agent-hub-settings button#hubAuto{display:block;width:100%;margin:10px 0;padding:12px;border-radius:13px;border:1px solid #e8e5e0;background:#faf9f7;font-weight:700;color:#191919}.agent-hub-persona{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 0}.agent-hub-persona label{font-size:13px;color:#777}.agent-hub-persona select{max-width:100%;border:1px solid #e6e3de;border-radius:12px;padding:9px 12px;background:#fff;color:#191919;font-weight:650}.agent-hub-persona small{flex-basis:100%;color:#888;font-size:12px}.agent-hub-settings .hub-settings-status{font-size:12px;color:#888;margin:0 0 6px}@media(max-width:480px){.agent-hub-settings{right:10px;top:64px;width:calc(100vw - 44px);padding:15px}}";document.head.appendChild(st);}
-    panel.innerHTML=[
-      '<header class="agent-hub-head"><div class="agent-hub-top">',
-      '<div class="agent-hub-brand"><span class="agent-hub-brandmark">V</span><span><strong>VAlex Intelligence</strong><small>Votre espace d’assistance</small></span></div>',
-      '<div class="agent-hub-actions"><button class="agent-hub-icon" id="hubHistory" aria-label="Historique">☷</button><button class="agent-hub-icon" id="hubNew" aria-label="Nouvelle conversation">＋</button><button class="agent-hub-icon" id="hubStudio" aria-label="Ouvrir le Studio photo">✦</button><button class="agent-hub-icon" id="hubSettings" aria-label="Paramètres">⚙</button><button class="agent-hub-icon" id="hubClose" aria-label="Fermer">×</button></div></div>',
-      '<div class="agent-hub-roles" role="tablist"><button class="agent-hub-role" data-hub-mode="buyer">🛍 IA Acheteur</button><button class="agent-hub-role" data-hub-mode="seller">▣ IA Boutique</button><button class="agent-hub-role" data-hub-mode="auto">✦ Auto</button></div><div class="agent-hub-persona"><label for="hubPersona">Votre assistant</label><select id="hubPersona" aria-label="Choisir un assistant VAlex"><option value="maky">Maky · Standard</option><option value="vira">Vira · Standard</option><option value="macy">Macy · Pro</option><option value="ulyss">Ulyss · Pro avancé</option></select><small id="hubPersonaHint">Choisissez le style et la puissance de votre assistant. Les modèles restent confidentiels.</small></div>',
-      '<div class="agent-hub-dash"><div class="agent-hub-credit"><span>Crédits Acheteur</span><strong id="hubBuyer">—</strong></div><div class="agent-hub-credit"><span>Crédits Boutique</span><strong id="hubSeller">—</strong></div><div class="agent-hub-status" id="hubCloud"><i></i><span>Assistance VAlex sécurisée</span></div></div></header>',
-      '<section class="agent-hub-studio" id="hubStudioPanel" hidden><div class="agent-hub-studio-head"><div><strong>Studio VAlex · Photo produit</strong><p>Préparez des visuels plus propres pour votre catalogue.</p></div><button class="agent-hub-icon" id="hubStudioClose" aria-label="Fermer le studio">×</button></div><button class="agent-hub-studio-upload" id="hubStudioUpload">＋ Importer une photo produit</button><div class="agent-hub-studio-group"><span>Catalogue · outils IA</span><div class="agent-hub-studio-grid"><button data-photo="analyze">Analyser la photo</button><button data-photo="remove_background">Détourer le fond</button><button data-photo="light_enhance">Améliorer la qualité</button><button data-photo="pro_background">Fond professionnel</button><button data-photo="new_scene">Créer un décor</button></div></div><div class="agent-hub-studio-group"><span>Création · outils avancés</span><div class="agent-hub-studio-grid"><button data-photo="protected_retouch">Retouche protégée</button><button data-photo="three_variants">Créer 3 variantes</button><button data-photo="watermark">Filigrane VAlex · gratuit</button></div></div><div class="agent-hub-studio-note">La vidéo IA reste désactivée jusqu’à validation du fournisseur, du coût et du quota. Aucun crédit vidéo n’est vendu avant cette vérification.</div></section>',
-      '<div class="agent-hub-history" id="hubHistoryPanel" hidden><div class="agent-hub-history-head"><b style="flex:1">Conversations</b><button class="agent-hub-icon" id="hubHistoryClose">×</button></div><input class="agent-hub-history-search" id="hubSearch" placeholder="Rechercher…" aria-label="Rechercher"><div class="agent-hub-history-list" id="hubList"></div></div>',
-      '<div class="agent-hub-settings" id="hubSettingsPanel" hidden><div class="agent-hub-settings-head"><h3>Paramètres</h3><button type="button" id="hubSettingsClose" aria-label="Fermer les paramètres">×</button></div><p>Les assistants répondent uniquement dans VAlex. Votre mode et votre assistant sont réglables ici. Les données sensibles et les modèles techniques ne sont pas affichés.</p><p class="hub-settings-status" id="hubAutoState">Mode automatique désactivé.</p><button type="button" id="hubAuto">Activer le mode automatique</button><button type="button" id="hubHumanSettings" style="margin-left:6px">Assistance humaine</button></div>',
-      '<div class="agent__log" id="agentLog" role="log" aria-live="polite"></div><div class="agent__typing" id="agentTyping" hidden>VAlex prépare sa réponse…</div>',
-      '<div class="agent-hub-tools" id="hubPhotoTools" hidden><button data-photo="analyze">Analyser</button><button data-photo="remove_background">Retirer le fond</button><button data-photo="light_enhance">Améliorer</button><button data-photo="pro_background">Fond premium</button><button data-photo="new_scene">Nouveau décor</button><button data-photo="protected_retouch">Retouche protégée</button><button data-photo="three_variants">3 variantes</button><button data-photo="watermark">Filigrane</button><button data-photo="video">Studio vidéo</button></div><div class="agent-hub-photo-note" id="hubPhotoNote" hidden></div>',
-      '<div class="agent__quick"><button type="button" data-q="Comment suivre ma commande ?">Suivre ma commande</button><button type="button" data-q="Comment fonctionne la livraison sur VAlex ?">Livraison</button><button type="button" id="hubHumanQuick">Parler à un humain</button></div>',
-      '<form class="agent__form" id="agentForm"><button type="button" class="agent__clip" id="hubPick" aria-label="Ajouter une photo">▧</button><input type="file" id="hubFile" accept="image/jpeg,image/png,image/webp" hidden><textarea id="agentInput" rows="1" maxlength="2000" placeholder="Écrivez à votre assistant…" aria-label="Message"></textarea><button type="button" class="agent-hub-stop" id="hubStop" hidden>■</button><button type="submit" class="agent__send" id="agentSend" aria-label="Envoyer">➤</button></form>',
-      '<p class="agent__note">VAlex AI répond uniquement sur les achats et les boutiques VAlex. Vérifiez les données avant d’agir.</p><div class="agent__login" id="agentLogin" hidden><a href="#/compte">Connectez-vous pour continuer</a></div>'
-    ].join("");
-    btn.setAttribute("aria-label","Assistant IA");btn.title="Assistant IA";const btnLabel=btn.querySelector("span");if(btnLabel)btnLabel.textContent="Assistant IA";btn.addEventListener("click",e=>{e.preventDefault();e.stopImmediatePropagation();window.location.assign("/ai-studio");},true);
-    panel.addEventListener("click",handleClick,true);
-    $("#agentForm",panel).addEventListener("submit",e=>{e.preventDefault();e.stopImmediatePropagation();send($("#agentInput",panel).value);},true);
-    $("#hubStop",panel).addEventListener("click",stop);
-    $("#hubPick",panel).addEventListener("click",()=>$("#hubFile",panel).click());
-    $("#hubFile",panel).addEventListener("change",async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;try{S.photo=await photoBase64(f);$("#hubPhotoTools",panel).hidden=false;$("#hubPhotoNote",panel).hidden=false;$("#hubPhotoNote",panel).textContent="Photo prête. Choisissez l’opération à lancer."; }catch(x){notice(err(x));}e.target.value="";});
-    $("#hubSearch",panel).addEventListener("input",renderHistory);
-    $("#hubHistoryClose",panel).onclick=()=>$("#hubHistoryPanel",panel).hidden=true;
-    $("#hubClose",panel).onclick=close;
-    $("#hubNew",panel).onclick=()=>{S.cid=null;S.items=[];render();$("#hubHistoryPanel",panel).hidden=true;};
-    $("#hubHistory",panel).onclick=()=>{loadHistory();$("#hubHistoryPanel",panel).hidden=false;};
-    $("#hubSettings",panel).onclick=()=>{const p=$("#hubSettingsPanel",panel);p.hidden=!p.hidden;updateMode();};$("#hubSettingsClose",panel).onclick=()=>$("#hubSettingsPanel",panel).hidden=true;
-    $("#hubStudio",panel).onclick=openStudio;
-    $("#hubStudioClose",panel).onclick=closeStudio;
-    $("#hubStudioUpload",panel).onclick=()=>$("#hubFile",panel).click();
-    $("#hubAuto",panel).onclick=toggleAutoMode;$("#hubPersona",panel).addEventListener("change",e=>setPersona(e.target.value));
-    const human=()=>{location.hash="#/assistance";close();};$("#hubHumanSettings",panel).onclick=human;$("#hubHumanQuick",panel).onclick=human;
-    panel.querySelectorAll("[data-hub-mode]").forEach(b=>b.onclick=()=>setMode(b.dataset.hubMode));
-    updateMode();loadCredits();loadPersonaAccess();
+    const original=document.querySelector("#agentBtn");
+    if(!original||original.dataset.vaStudioLauncher==="1")return;
+    // Replace the legacy launcher element itself to discard old event handlers.
+    const btn=original.cloneNode(true);
+    btn.dataset.vaStudioLauncher="1";
+    btn.setAttribute("aria-label","Assistant IA");
+    btn.setAttribute("title","Assistant IA");
+    const label=btn.querySelector("span");
+    if(label)label.textContent="Assistant IA";
+    else btn.textContent="Assistant IA";
+    btn.addEventListener("click",event=>{
+      event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
+      window.location.href="/ai-studio";
+    },true);
+    original.replaceWith(btn);
+    const legacyPanel=document.querySelector("#agentShell");
+    if(legacyPanel)legacyPanel.remove();
+    document.body.classList.remove("agentopen","agent-hub-open");
   }
-  async function openStudio(){if(!await auth()){notice("Connectez-vous pour utiliser le Studio.");return;}setMode("seller");$("#hubStudioPanel").hidden=false;$("#hubHistoryPanel").hidden=true;$("#hubSettingsPanel").hidden=true;$("#agentLog").hidden=true;$("#agentTyping").hidden=true;$("#agentForm").hidden=true;$("#hubPhotoTools").hidden=true;}
   function closeStudio(){$("#hubStudioPanel").hidden=true;$("#agentLog").hidden=false;$("#agentForm").hidden=false;$("#hubPhotoTools").hidden=false;updateMode();}
   function open(){const sh=$("#agentShell");sh.hidden=false;$("#agentBtn").hidden=true;document.body.classList.add("agentopen","agent-hub-open");loadHistory();loadCredits();}
   function close(){if(S.busy)stop();$("#agentShell").hidden=true;$("#agentBtn").hidden=false;document.body.classList.remove("agentopen","agent-hub-open");}
