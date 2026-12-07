@@ -1087,7 +1087,8 @@ test("AI Studio route les demandes de retouche d'une photo vers Cloudflare et af
   assert.ok(studio.includes('$("attach").onclick=()=>{$("file").click()}'), "le bouton ouvre réellement le sélecteur de fichier");
   assert.ok(studio.includes('id="file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif"'), "les formats image sont explicitement acceptés");
   assert.ok(studio.includes('prepared.match(/^data:image\\\\/jpeg;base64,([A-Za-z0-9+/=]+)$/i)'), "la photo préparée est validée avant l'envoi");
-  const scripts = [...studio.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)];
-  assert.ok(scripts.length > 0, "script du Studio présent");
-  assert.doesNotThrow(() => new Function(scripts[scripts.length - 1][1]), "script AI Studio syntaxiquement valide");
+  const scriptStart = studio.lastIndexOf("<script>");
+  const scriptEnd = studio.lastIndexOf("</script>");
+  assert.ok(scriptStart >= 0 && scriptEnd > scriptStart, "script du Studio présent");
+  assert.doesNotThrow(() => new Function(studio.slice(scriptStart + 8, scriptEnd)), "script AI Studio syntaxiquement valide");
 });
