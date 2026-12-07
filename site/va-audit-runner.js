@@ -53,8 +53,9 @@
     const controls=[...host.querySelectorAll('button,[role="button"],[role="tab"],summary,input[type="checkbox"],input[type="radio"],select')].filter(visible);
     report.totalControls+=controls.length;
     for(let index=0;index<controls.length;index++){
-      const el=controls[index];if(!el.isConnected||el.disabled||el.getAttribute("aria-disabled")==="true")continue;
+      const el=controls[index];if(!el.isConnected)continue;
       const name=label(el)||"(sans libellé)",tag=el.tagName.toLowerCase();
+      if(el.disabled||el.getAttribute("aria-disabled")==="true"){routeRec.controls.push({tag,label:name,id:el.id||"",type:el.getAttribute("type")||"",role:el.getAttribute("role")||"",result:"DISABLED"});continue;}
       const item={tag,label:name,id:el.id||"",type:el.getAttribute("type")||"",role:el.getAttribute("role")||""};
       if(risky.test(name)){item.result="SKIPPED_RISK_OR_REAL_ACTION";routeRec.controls.push(item);report.skippedRisk++;continue;}
       if(tag==="select"){item.result="CONTROL_ENUMERATED_NOT_CHANGED";routeRec.controls.push(item);continue;}
