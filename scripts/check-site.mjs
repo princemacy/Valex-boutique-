@@ -155,6 +155,22 @@ for (let i = 0; i < inlineBlocks.length; i++) {
   rmSync(tmpInline, { recursive: true, force: true });
 }
 
+// ---------- Scripts inline de toutes les pages HTML ----------
+for (const htmlFile of files.filter((f) => /\.html?$/i.test(f))) {
+  const htmlSource = readFileSync(htmlFile, "utf8");
+  const blocks = [...htmlSource.matchAll(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script>/gi)]
+    .filter((m) => !/\\bsrc\\s*=/i.test(m[1]))
+    .filter((m) => !/\\btype\\s*=\\s*["'](?:application\\/ld\\+json|application\\/json)["']/i.test(m[1]));
+  for (let i = 0; i < blocks.length; i++) {
+    const tmp = mkdtempSync(join(tmpdir(), "valex-html-inline-"));
+    const js = join(tmp, `inline-${i + 1}.js`);
+    writeFileSync(js, blocks[i][2]);
+    const result = spawnSync(process.execPath, ["--check", js], { encoding: "utf8" });
+    if (result.status !== 0) errors.push(`${relative(process.cwd(), htmlFile)} : script inline #${i + 1} : ${(result.stderr || "").trim().split("\\n").slice(0, 3).join(" | ")}`);
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
 // ---------- Rapport ----------
 console.log(`Fichiers analyses : ${files.length} (${textFiles.length} textes)`);
 console.log(`Scripts inline vérifiés : ${checkedInline}/${inlineBlocks.length}`);
