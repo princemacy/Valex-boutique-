@@ -955,6 +955,19 @@ test("le serveur interdit un défi sur une boutique non approuvée ou un produit
 });
 
 
+test("Kobara utilise le checkout hébergé officiel et masque NatCash indisponible", () => {
+  const edge = readFileSync(join(root, "supabase/functions/valex-kobara/index.ts"), "utf8");
+  const wallet = site("buyer-wallet.js");
+  const page = site("buyer-wallet.html");
+  assert.match(edge, /provider:"kobara"/);
+  assert.match(edge, /\["kobara\.app","pay\.kobara\.app"\]\.includes\(u\.hostname\)/);
+  assert.match(edge, /NatCash est temporairement indisponible dans Kobara/);
+  assert.match(wallet, /NatCash.*indisponible/);
+  assert.match(wallet, /location\.href=d\.payment_url/);
+  assert.match(page, /buyer-wallet\.js\?v=20261207-wallet-design3/);
+});
+
+
 test("le portefeuille acheteur utilise son écran dédié et les opérations sécurisées", () => {
   const html = site("index.html");
   const account = site("account-programs.js");
