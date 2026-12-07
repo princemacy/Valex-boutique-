@@ -8,7 +8,7 @@ const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.te
 const add=(p,n)=>{p.appendChild(n);return n;};
 const money=c=>wallet.formatCents(c);
 function route(){return String(location.hash||"").replace(/^#\/?/,"").split(/[/?]/)[0].toLowerCase();}
-async function render(){
+async function render(){\n location.assign("/buyer-wallet.html");return;\n /* Legacy wallet UI retained below for rollback reference. */
  const host=root();if(!host)return;
  host.replaceChildren();
  const page=add(host,el("section",null,"valex-buyer-wallet page"));
