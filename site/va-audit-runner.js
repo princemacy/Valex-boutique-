@@ -86,7 +86,7 @@
     catch(error){report.errors.push({type:"audit-runner",message:String(error).slice(0,300)});}
     report.finished=new Date().toISOString();
     const compact={
-      viewport:report.viewport,started:report.started,finished:report.finished,
+      viewport:report.viewport,appReady:report.appReady,started:report.started,finished:report.finished,
       routeRange:[routeStart,routeEnd],counts:{routes:report.routes.length,controls:report.totalControls,clicked:report.clicked,skippedRisk:report.skippedRisk,noVisibleEffect:report.noVisibleEffect.length,blockedMutations:report.blockedMutations.length,errors:report.errors.length},
       routes:report.routes.map(x=>({route:x.requested,status:x.status,actual:x.actual,title:x.title,controls:x.controls.map(c=>({tag:c.tag,label:c.label,id:c.id,result:c.result})),links:x.linkList})),
       noVisibleEffect:report.noVisibleEffect.slice(0,80),errors:report.errors.slice(0,30),blockedMutations:report.blockedMutations.slice(0,30),
