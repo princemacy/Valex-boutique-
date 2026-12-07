@@ -44,7 +44,7 @@ async function call(path,opt){
      type:({topup:"in",refund:"in",purchase:"buy",adjustment:"buy"})[x.transaction_type]||"buy",
      amt:Number(x.amount_cents||0)/100,method:String(x.provider||"").toLowerCase().includes("natcash")?"NatCash":String(x.provider||"").toLowerCase().includes("moncash")?"MonCash":"",
      st:x.status==="posted"?"success":x.status==="failed"?"failed":"pending",ts:x.created_at,ref:x.reference_id||"",memo:x.memo||"",fee:p?Number(p.fee_cents||0)/100:0,charge:p?Number(p.charge_amount_cents||p.amount_cents||0)/100:0
-   }}));
+   }});
    (top.data||[]).filter(x=>x.status!=="paid").forEach(x=>tx.push({type:"in",amt:Number(x.net_amount_cents??(Number(x.amount_cents||0)-Number(x.fee_cents||0)))/100,method:x.method==="natcash"?"NatCash":"MonCash",st:["failed","expired"].includes(x.status)?"failed":x.status==="review"?"review":"pending",ts:x.created_at,ref:x.provider_reference||"",memo:x.status==="review"?"Recharge · vérification requise":x.status==="created"?"Recharge · session créée":"Recharge Kobara · paiement en attente",fee:Number(x.fee_cents||0)/100,charge:Number(x.charge_amount_cents||x.amount_cents||0)/100}));
    (wd.data||[]).forEach(x=>tx.push({type:"out",amt:Number(x.amount_cents||0)/100,method:x.method==="natcash"?"NatCash":"MonCash",st:x.status==="paid"?"success":x.status==="rejected"||x.status==="cancelled"?"failed":"pending",ts:x.created_at,ref:x.provider_reference||x.id,memo:"Demande de retrait · "+x.status}));
    tx.sort((a,b)=>new Date(b.ts||0)-new Date(a.ts||0));
