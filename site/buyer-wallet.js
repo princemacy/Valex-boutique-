@@ -152,7 +152,7 @@ function openSheet(m){
   mode=m;method='moncash';const isIn=m==='in',min=isIn?S.lim.in:S.lim.out;
   $('st').textContent=isIn?'Recharger mon portefeuille':'Retirer de mon portefeuille';
   $('sb').innerHTML=`<img class="bn" id="bn" src="${BN[m].moncash}" alt="${isIn?'Recharge':'Retrait'} par MonCash"><p class="hint" style="margin-top:12px">${isIn?'Solde actuel':'Disponible'} : <b>${fmt(S.bal)} GDS</b></p>
-<div class="fld"><label for="amt">Montant (GDS)</label><input class="inp" id="amt" type="number" inputmode="numeric" min="${min}" step="1" placeholder="Minimum ${fmt(min)}" autocomplete="off"></div>
+<div class="fld"><label for="amt">Montant (GDS)</label><input class="inp" id="amt" type="number" inputmode="numeric" min="${min}" step="1" placeholder="Minimum ${fmt(min)}" autocomplete="off"></div>${isIn?'<p class="hint" id="fee-preview">Frais de traitement estimés : 3,9 %</p>':''}
 <div class="fld"><div class="q">${(isIn?[500,1000,5000,10000]:[500,1000,5000]).map(v=>`<button type="button" data-v="${v}">${fmt(v)}</button>`).join('')}${isIn?'':'<button type="button" data-v="all">Tout retirer</button>'}</div></div>
 <div class="fld"><div class="lb">Moyen de paiement</div><div class="seg"><button type="button" aria-pressed="true" data-m="moncash">MonCash</button><button type="button" aria-pressed="false" data-m="natcash" >NatCash</button></div></div>
 ${isIn?'':'<div class="fld"><label for="tel">Numéro à créditer</label><div class="pre"><span>+509</span><input id="tel" type="tel" inputmode="numeric" placeholder="XX XX XX XX" autocomplete="tel-national"></div></div>'}
@@ -177,7 +177,7 @@ function validate(){
     if(!/^\d{8}$/.test(tel))return fail('Entrez un numéro à 8 chiffres.');
   }
   $('st').textContent='Confirmer l’opération';
-  $('sb').innerHTML=`<img class="bn" src="${BN[mode][method]}" alt="${isIn?'Recharge':'Retrait'} par ${MN[method]}"><div class="sum"><div><span>Opération</span><span>${isIn?'Recharge':'Retrait'}</span></div><div><span>Moyen</span><span>${MN[method]}${tel?' · +509 '+tel:''}</span></div><div><span>Montant</span><span>${fmt(a)} GDS</span></div>${fee?`<div><span>Frais</span><span>${fmt(fee)} GDS</span></div>`:''}<div><span>${isIn?'Solde après confirmation':'Solde après'}</span><span>${fmt(isIn?S.bal+a:S.bal-a-fee)} GDS</span></div></div>
+  $('sb').innerHTML=`<img class="bn" src="${BN[mode][method]}" alt="${isIn?'Recharge':'Retrait'} par ${MN[method]}"><div class="sum"><div><span>Opération</span><span>${isIn?'Recharge':'Retrait'}</span></div><div><span>Moyen</span><span>${MN[method]}${tel?' · +509 '+tel:''}</span></div><div><span>Montant</span><span>${fmt(a)} GDS</span></div>${fee?`<div><span>${isIn?\'Frais de traitement (3,9 %)\':\'Frais de retrait\'}</span><span>${fmtMoney(fee)} GDS</span></div>`:\'\'}${isIn?`<div><span>Total à payer chez Kobara</span><span>${fmtMoney(charge)} GDS</span></div>`:\'\'}<div><span>${isIn?\'Crédit portefeuille après confirmation\':\'Solde après\'}</span><span>${fmt(isIn?S.bal+a:S.bal-a-fee)} GDS</span></div></div>
 <p class="err" id="err" role="alert"></p><button class="cta" id="ok">Confirmer</button><button class="ghost" id="cancel">Annuler</button>`;
   $('cancel').onclick=closeSheet;
   const key=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random());
