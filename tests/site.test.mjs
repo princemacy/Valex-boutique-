@@ -1082,4 +1082,11 @@ test("AI Studio route les demandes de retouche d'une photo vers Cloudflare et af
   assert.match(studio, /if\(photoIntent\)body\.photo_action=photoAction/);
   assert.match(studio, /responseData\.cutout/);
   assert.ok(studio.includes('reply=String(reply||"").replace(/\\\\n/g,"\\n")'), "les séquences newline échappées sont normalisées");
+  assert.ok(studio.includes('id="attach"'), "un bouton de pièce jointe est visible dans le composeur");
+  assert.ok(studio.includes('$("attach").onclick=()=>{$("file").click()}'), "le bouton ouvre réellement le sélecteur de fichier");
+  assert.ok(studio.includes('id="file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif"'), "les formats image sont explicitement acceptés");
+  assert.ok(studio.includes('prepared.match(/^data:image\\\\/jpeg;base64,([A-Za-z0-9+/=]+)$/i)'), "la photo préparée est validée avant l'envoi");
+  const scripts = [...studio.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)];
+  assert.ok(scripts.length > 0, "script du Studio présent");
+  assert.doesNotThrow(() => new Function(scripts[scripts.length - 1][1]), "script AI Studio syntaxiquement valide");
 });
