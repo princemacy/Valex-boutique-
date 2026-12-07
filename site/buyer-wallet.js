@@ -19,6 +19,7 @@ const SPOTS=[[46,12,12,.4,2.8],[74,34,16,0,3.2],[90,50,12,1.2,2.6],[8,44,14,.8,3
 
 const tierOf=b=>{let i=0;T.forEach((t,k)=>{if(b>=t.min)i=k});return i};
 const fmt=n=>Math.round(n).toLocaleString('fr-FR');
+const fmtMoney=n=>Number(n||0).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const money=b=>b>=1e6?fmt(b):b.toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -34,7 +35,7 @@ async function call(path,opt){
    const [w,t,top,wd]=await Promise.all([
      window.sb.rpc("my_buyer_wallet"),
      window.sb.from("buyer_wallet_transactions").select("id,transaction_type,amount_cents,status,purpose,reference_id,provider,memo,created_at").order("created_at",{ascending:false}).limit(80),
-     window.sb.from("buyer_wallet_topups").select("id,amount_cents,status,method,provider_reference,created_at,paid_at").eq("user_id",userRes.data.user.id).order("created_at",{ascending:false}).limit(30),
+     window.sb.from("buyer_wallet_topups").select("id,amount_cents,fee_cents,charge_amount_cents,status,method,provider_reference,created_at,paid_at").eq("user_id",userRes.data.user.id).order("created_at",{ascending:false}).limit(30),
      window.sb.from("buyer_wallet_withdrawals").select("id,amount_cents,fee_cents,status,method,phone,provider_reference,created_at,paid_at").eq("user_id",userRes.data.user.id).order("created_at",{ascending:false}).limit(30)
    ]);
    if(w.error)throw w.error;if(t.error)throw t.error;if(top.error)throw top.error;if(wd.error)throw wd.error;
@@ -43,7 +44,7 @@ async function call(path,opt){
      amt:Number(x.amount_cents||0)/100,method:String(x.provider||"").toLowerCase().includes("natcash")?"NatCash":String(x.provider||"").toLowerCase().includes("moncash")?"MonCash":"",
      st:x.status==="posted"?"success":x.status==="failed"?"failed":"pending",ts:x.created_at,ref:x.reference_id||"",memo:x.memo||""
    }));
-   (top.data||[]).filter(x=>x.status!=="paid").forEach(x=>tx.push({type:"in",amt:Number(x.amount_cents||0)/100,method:x.method==="natcash"?"NatCash":"MonCash",st:["failed","expired"].includes(x.status)?"failed":"pending",ts:x.created_at,ref:x.provider_reference||x.id,memo:"Recharge Kobara · "+x.status}));
+   (top.data||[]).filter(x=>x.status!=="paid").forEach(x=>tx.push({type:"in",amt:Number(x.amount_cents||0)/100,method:x.method==="natcash"?"NatCash":"MonCash",st:["failed","expired"].includes(x.status)?"failed":"pending",ts:x.created_at,ref:x.provider_reference||"",memo:x.status==="review"?"Recharge · vérification requise":x.status==="created"?"Recharge · session créée":"Recharge Kobara · paiement en attente",fee:Number(x.fee_cents||0)/100,charge:Number(x.charge_amount_cents||x.amount_cents||0)/100}));
    (wd.data||[]).forEach(x=>tx.push({type:"out",amt:Number(x.amount_cents||0)/100,method:x.method==="natcash"?"NatCash":"MonCash",st:x.status==="paid"?"success":x.status==="rejected"||x.status==="cancelled"?"failed":"pending",ts:x.created_at,ref:x.provider_reference||x.id,memo:"Demande de retrait · "+x.status}));
    tx.sort((a,b)=>new Date(b.ts||0)-new Date(a.ts||0));
    return {balance:Number(w.data?.balance_gds||0),limits:{min_topup:500,min_withdrawal:500,withdrawal_fee:0},transactions:tx};
