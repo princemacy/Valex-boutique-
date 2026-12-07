@@ -1037,3 +1037,14 @@ test("la directive CSP script-src est correctement séparée et ne garde pas l'a
     assert.doesNotMatch(source, /sha256-SMm1UgZS6VSntyHw/, name + " : ancien hash encore présent");
   }
 });
+
+test("le fil vidéo ne touche plus le DOM d'une autre route après une navigation", () => {
+  const html = site("index.html");
+  const a = html.indexOf("async feed(startId){");
+  const b = html.indexOf("FICHE PRODUIT", a);
+  assert.ok(a >= 0 && b > a, "méthode du fil vidéo trouvée");
+  const feed = html.slice(a, b);
+  assert.match(feed, /const routeToken=location\.hash/);
+  assert.match(feed, /if\(location\.hash!==routeToken\|\|renderSeq!==V\._skSeq\)return;/);
+  assert.match(feed, /feedL\.innerHTML/);
+});
