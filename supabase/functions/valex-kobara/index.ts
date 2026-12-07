@@ -179,8 +179,8 @@ async function status(req:Request,b:Record<string,unknown>,userId:string) {
 async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:string) {
   const amountCents=moneyCents(b.amount_gds);
   const method=String(b.method??"moncash") as Method;
-  if(amountCents===null||amountCents<50000||amountCents>100000000||!["moncash","natcash"].includes(method))
-    return out({error:"Recharge invalide. Montant autorisé : 500 à 1 000 000 HTG."},422,req.headers.get("origin"));
+  if(amountCents===null||amountCents<10000||amountCents>100000000||!["moncash","natcash"].includes(method))
+    return out({error:"Recharge invalide. Montant autorisé : 100 à 1 000 000 HTG."},422,req.headers.get("origin"));
   const success=returnUrl(b.success_url),cancel=returnUrl(b.cancel_url);
   if(!success||!cancel)return out({error:"Adresse de retour non autorisée."},400,req.headers.get("origin"));
   const {data:provider,error:pe}=await db.from("payment_providers").select("mode,active").eq("code","kobara").maybeSingle();
@@ -194,10 +194,10 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
   const phone=String(profile?.phone??"").replace(/\D/g,"");
   if(phone.length!==8||!authUser?.user?.email)return out({error:"Un email et un numéro haïtien valide doivent être renseignés dans votre profil."},422,req.headers.get("origin"));
   const {data:topup,error:insertError}=await db.from("buyer_wallet_topups").insert({
-    user_id:userId,amount_cents:amountCents,fee_cents:Math.round(amountCents*390/10000),charge_amount_cents:amountCents+Math.round(amountCents*390/10000),environment:"live",method,status:"created"
+    user_id:userId,amount_cents:amountCents,fee_cents:Math.round(amountCents*340/10000),charge_amount_cents:amountCents,net_amount_cents:amountCents-Math.round(amountCents*340/10000),environment:"live",method,status:"created"
   }).select("id,amount_cents").single();
   if(insertError||!topup)return out({error:"Impossible d’ouvrir la recharge du portefeuille."},503,req.headers.get("origin"));
-  const feeCents=Math.round(amountCents*390/10000),chargeCents=amountCents+feeCents;
+  const feeCents=Math.round(amountCents*340/10000),chargeCents=amountCents,netCents=amountCents-feeCents;
   const c=await config("live"),amount=Number((chargeCents/100).toFixed(2));
   const name=[profile?.first_name,profile?.last_name].filter(Boolean).join(" ").trim()||"Client VAlex";
   const response=await fetch(c.base+"/payments",{method:"POST",headers:{Authorization:"Bearer "+c.api,"Content-Type":"application/json","Idempotency-Key":"valex-buyer-wallet-"+topup.id},body:JSON.stringify({
@@ -212,7 +212,7 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
   if(!response.ok||!payment.id||!valid){await db.from("buyer_wallet_topups").update({status:"review"}).eq("id",topup.id);return out({error:"Le prestataire n’a pas confirmé la création de la session. La recharge est placée en vérification."},502,req.headers.get("origin"));}
   const {error:save}=await db.from("buyer_wallet_topups").update({provider_payment_id:String(payment.id),provider_reference:payment.reference?String(payment.reference):null,checkout_url:checkout,status:"pending"}).eq("id",topup.id).eq("status","created");
   if(save)return out({error:"La session a été créée, mais son suivi n’est pas enregistré. Contactez le support avant toute nouvelle tentative."},503,req.headers.get("origin"));
-  return out({topup_id:topup.id,checkout_url:checkout,payment_id:String(payment.id),amount_cents:amountCents,fee_cents:feeCents,charge_amount_cents:chargeCents,status:"pending"},200,req.headers.get("origin"));
+  return out({topup_id:topup.id,checkout_url:checkout,payment_id:String(payment.id),amount_cents:amountCents,fee_cents:feeCents,charge_amount_cents:chargeCents,net_amount_cents:netCents,status:"pending"},200,req.headers.get("origin"));
 }
 async function walletTopupStatus(req:Request,b:Record<string,unknown>,userId:string) {
   const id=String(b.topup_id??"");
