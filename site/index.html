@@ -6341,7 +6341,7 @@ const LEGAL={
   '<h3>Ce que nous ne collectons pas</h3><p>Le contenu de vos conversations : il est stocké pour vous et votre interlocuteur, mais VAlex ne le lit pas. Nous ne vendons aucune donnée et n\'affichons pas de publicité ciblée sur vos messages.</p>'+
   '<h3>Qui voit quoi</h3><p>Votre âge n\'est jamais public. Votre adresse et votre téléphone ne sont visibles que par le vendeur d\'une commande que vous passez, pour la livrer. Les pièces d\'identité ne sont vues que par le QG. Les informations d\'une boutique validée sont publiques.</p>'+
   '<h3>Où sont les données</h3><p>Chez notre hébergeur de base de données (Supabase), sur des serveurs sécurisés hors d\'Haïti, avec des règles d\'accès ligne par ligne. Le site lui-même est servi par Cloudflare. Les numéros de paiement des vendeurs ne sont visibles que par des personnes connectées.</p>'+
-  '<h3>Services qui nous aident</h3><p><b>Assistant et rédaction IA</b> : vos questions à l\'assistant et les textes ou photos de produits envoyés pour rédaction passent par des fournisseurs d\'IA (Groq, Google Gemini, Mistral, OpenRouter, Cloudflare). Ne mettez pas d\'informations personnelles dans ces demandes. <b>Paiement en ligne</b> (bientôt) : le montant, la référence de commande et votre email sont transmis au prestataire de paiement. <b>Alertes</b> : si vous activez les alertes, leur texte passe par le service ntfy. <b>Erreurs</b> : quand le site plante, nous enregistrons la page et le message d\'erreur technique, sans vos mots de passe ni vos messages.</p>'+
+  '<h3>Services qui nous aident</h3><p><b>Assistant et rédaction IA</b> : vos questions à l\'assistant et les textes ou photos de produits envoyés pour rédaction passent par des fournisseurs d\'IA (Groq, Google Gemini, Mistral, OpenRouter, Cloudflare). Ne mettez pas d\'informations personnelles dans ces demandes. <b>Paiement en ligne</b> (bientôt) : le montant, la référence de commande et votre email sont transmis au prestataire de paiement. <b>Notifications push</b> : si vous les autorisez, VAlex transmet les alertes au service push du navigateur pour les afficher sur vos appareils. <b>Erreurs</b> : quand le site plante, nous enregistrons la page et le message d\'erreur technique, sans vos mots de passe ni vos messages.</p>'+
   '<h3>Position et pièces d\'identité</h3><p>À la création du compte, VAlex vous demande si vous voulez autoriser la position de votre téléphone. Si vous acceptez, elle sert uniquement à vous montrer d\'abord les produits de votre ville et de votre département (vous voyez toujours les autres). Votre position exacte reste sur votre téléphone ; votre profil privé garde seulement votre ville, votre département et une position arrondie à environ 100 m. Vous pouvez refuser et choisir votre ville à la main, ou la changer à tout moment avec l\'icône de localisation. La position sert aussi à la livraison si vous touchez « Je suis ici » pour une adresse. Les pièces d\'identité et photos de vérification sont rangées dans un espace privé lu seulement par le QG, et ne sont jamais publiées.</p>'+
   '<h3>Sécurité</h3><p>Mots de passe chiffrés, connexion sécurisée (HTTPS), double authentification obligatoire pour l\'équipe VAlex, accès aux données limité ligne par ligne. Si une fuite de données vous concernant arrivait, nous vous préviendrions.</p>'+
   '<h3>Combien de temps</h3><p>Tant que votre compte existe. Les données de commandes peuvent être gardées plus longtemps si la loi ou un litige l\'exige.</p>'+
@@ -6523,27 +6523,61 @@ new MutationObserver(()=>{ clearTimeout(window.__g1); window.__g1=setTimeout(()=
    d'identité des vendeurs, recherche tolérante aux fautes
    ========================================================== */
 Object.assign(I,{ idcard:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2.2"/><path d="M6 16c.6-1.6 1.8-2.4 3-2.4s2.4.8 3 2.4M14 10h4M14 13h3"/>' });
-const NTFY_APP='https://play.google.com/store/apps/details?id=io.heckel.ntfy';
-
-/* ---------- 1. Alertes sur le téléphone, même site fermé ---------- */
+/* ---------- Notifications Web Push natives VAlex ----------------------- */
 async function alertsCard(compact){
-  if(!S.user)return '';
-  const {data:p}=await sb.from('profiles').select('ntfy_topic,ntfy_on').eq('id',S.user.id).maybeSingle();
-  if(!p)return '';
-  if(compact&&p.ntfy_on)return '';
-  return '<div class="card enter alertc" id="alertc"><div class="card__h">'+ico('bell',2)+'<h3>'+(compact?'Ne ratez plus une commande':'Alertes sur mon téléphone')+'</h3>'+(p.ntfy_on?'<span class="badge badge--live" style="margin-left:auto">Activées</span>':'')+'</div><div class="card__b">'+
-    '<p class="t-small" style="margin-bottom:10px">Recevez une alerte pour chaque commande, message ou changement de commande, même quand VAlex est fermé. Gratuit, avec l\'application ntfy.</p>'+
-    '<ol class="howsteps"><li>Installez <b>ntfy</b> : <a href="'+NTFY_APP+'" target="_blank" rel="noopener">Play Store</a>.</li>'+
-    '<li>Dans ntfy, touchez « + » et collez ce nom de canal :<div class="topicbox"><code id="ntT">'+esc(p.ntfy_topic||'')+'</code><button class="btn btn--sm" id="ntC" type="button">Copier</button></div><span class="t-small">Ce nom est secret : ne le partagez pas.</span></li>'+
-    '<li>Activez ci-dessous, puis touchez « Tester ».</li></ol>'+
-    '<div class="btn-row" style="margin-top:8px"><button class="btn '+(p.ntfy_on?'':'btn--pri')+'" id="ntOn">'+(p.ntfy_on?'Couper les alertes':'Activer les alertes')+'</button>'+(p.ntfy_on?'<button class="btn btn--pri" id="ntTest">Tester</button>':'')+'</div></div></div>';
+  if(!S.user||!window.VAlexPush)return '';
+  let st;
+  try{ st=await window.VAlexPush.state(); }catch(_){ st=null; }
+  if(!st)return '';
+  const active=st.subscribed&&st.permission==='granted';
+  if(compact&&active)return '';
+  const title=active?'Notifications push activées':'Notifications sur cet appareil';
+  let detail='';
+  if(!st.supported)detail='Ce navigateur ne prend pas en charge les notifications push.';
+  else if(!st.secureContext)detail='Les notifications nécessitent une connexion HTTPS.';
+  else if(st.permission==='denied')detail='Les notifications sont bloquées dans les réglages du navigateur. Autorisez-les dans les paramètres du site.';
+  else if(!st.configured)detail='La configuration push du serveur est incomplète. Réessayez plus tard.';
+  else if(active)detail='VAlex peut afficher les alertes de commande et de message dans les notifications de votre téléphone.';
+  else detail='Activez les notifications de VAlex sur ce téléphone. Aucun téléchargement ni application externe.';
+  return '<div class="card enter alertc" id="pushCard"><div class="card__h">'+ico('bell',2)+'<h3>'+(compact?'Ne ratez plus une commande':title)+'</h3>'+(active?'<span class="badge badge--live" style="margin-left:auto">Activées</span>':'')+'</div><div class="card__b">'+
+    '<p class="t-small" style="margin-bottom:12px">'+esc(detail)+'</p>'+
+    (active?'<div class="btn-row"><button class="btn btn--sm" id="pushTest" type="button">Tester la notification</button><button class="btn btn--sm" id="pushOff" type="button">Désactiver</button></div>':
+      '<button class="btn btn--pri" id="pushEnable" type="button"'+(!st.supported||!st.secureContext||!st.configured||st.permission==='denied'?' disabled':'')+'>Autoriser les notifications push</button>')+
+    '</div></div>';
 }
 function bindAlerts(){
-  const c=$('#ntC'); if(c)c.onclick=async ()=>{ const t=$('#ntT').textContent; try{ await navigator.clipboard.writeText(t); toast('Nom du canal copié.'); }catch(e){ const r=document.createRange(); r.selectNodeContents($('#ntT')); const s=getSelection(); s.removeAllRanges(); s.addRange(r); toast('Sélectionné : copiez-le.'); } };
-  const o=$('#ntOn'); if(o)o.onclick=async ()=>{ const on=/Activer/.test(o.textContent);
-    const {error}=await sb.from('profiles').update({ntfy_on:on}).eq('id',S.user.id); if(error)return fail(error,'Alertes');
-    toast(on?'Alertes activées. Touchez « Tester ».':'Alertes coupées.'); route(); };
-  const t=$('#ntTest'); if(t)t.onclick=async ()=>{ const {error}=await sb.rpc('push_test'); if(error)return fail(error,'Test'); toast('Alerte envoyée : regardez votre téléphone.'); };
+  const on=$('#pushEnable');
+  if(on)on.onclick=async()=>{
+    if(!window.VAlexPush)return toast('Le module de notifications est indisponible.');
+    busy('#pushEnable',true,'Activation…');
+    try{
+      await window.VAlexPush.enable();
+      toast('Notifications push activées sur cet appareil.');
+      if(V.prefs)await V.prefs();
+    }catch(e){
+      busy('#pushEnable',false);
+      toast(e&&e.message?e.message:'Impossible d’activer les notifications.');
+    }
+  };
+  const test=$('#pushTest');
+  if(test)test.onclick=async()=>{
+    busy('#pushTest',true,'Envoi du test…');
+    try{
+      const {error}=await sb.rpc('push_test');
+      if(error)throw error;
+      toast('Test enregistré. Le serveur le transmettra lors du prochain passage push.');
+      if(V.prefs)await V.prefs();
+    }catch(e){busy('#pushTest',false);fail(e,'Test push');}
+  };
+  const off=$('#pushOff');
+  if(off)off.onclick=async()=>{
+    if(!await ask({title:'Désactiver les notifications ?',body:'<p>Vous ne recevrez plus les alertes push sur cet appareil.</p>',ok:'Désactiver'}))return;
+    try{
+      await window.VAlexPush.disable();
+      toast('Notifications désactivées sur cet appareil.');
+      if(V.prefs)await V.prefs();
+    }catch(e){fail(e,'Notifications push');}
+  };
 }
 (function(){
 const _p=V.prefs;
