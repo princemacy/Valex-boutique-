@@ -628,4 +628,4 @@ export default {
     if (out.status === 404) return secure(errorPage(404, u.origin));
     return out;
   },
-};
+};const supported=/^image\\\\/(jpeg|png|webp|gif|heic|heif|avif)$/.test(type)||[\"jpg\",\"jpeg\",\"png\",\"webp\",\"gif\",\"heic\",\"heif\",\"avif\"].includes(ext);
