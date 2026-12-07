@@ -148,14 +148,14 @@ function openSheet(m){
   $('sb').innerHTML=`<img class="bn" id="bn" src="${BN[m].moncash}" alt="${isIn?'Recharge':'Retrait'} par MonCash"><p class="hint" style="margin-top:12px">${isIn?'Solde actuel':'Disponible'} : <b>${fmt(S.bal)} GDS</b></p>
 <div class="fld"><label for="amt">Montant (GDS)</label><input class="inp" id="amt" type="number" inputmode="numeric" min="${min}" step="1" placeholder="Minimum ${fmt(min)}" autocomplete="off"></div>
 <div class="fld"><div class="q">${(isIn?[500,1000,5000,10000]:[500,1000,5000]).map(v=>`<button type="button" data-v="${v}">${fmt(v)}</button>`).join('')}${isIn?'':'<button type="button" data-v="all">Tout retirer</button>'}</div></div>
-<div class="fld"><div class="lb">Moyen de paiement</div><div class="seg"><button type="button" aria-pressed="true" data-m="moncash">MonCash</button><button type="button" aria-pressed="false" data-m="natcash">NatCash</button></div></div>
+<div class="fld"><div class="lb">Moyen de paiement</div><div class="seg"><button type="button" aria-pressed="true" data-m="moncash">MonCash</button><button type="button" aria-pressed="false" data-m="natcash" ${isIn?'disabled title="NatCash temporairement indisponible dans Kobara"':""}>NatCash${isIn?' · indisponible':""}</button></div></div>
 ${isIn?'':'<div class="fld"><label for="tel">Numéro à créditer</label><div class="pre"><span>+509</span><input id="tel" type="tel" inputmode="numeric" placeholder="XX XX XX XX" autocomplete="tel-national"></div></div>'}
 <p class="err" id="err" role="alert"></p>
 <button class="cta" id="go">${isIn?'Payer avec Kobara':'Continuer'}</button>
 <p class="hint" style="margin-top:12px">${isIn?`Le solde sera crédité uniquement après confirmation du paiement par Kobara. Recharge minimale : ${fmt(min)} GDS.`:`Retrait minimal : ${fmt(min)} GDS${S.lim.fee?' · frais : '+fmt(S.lim.fee)+' GDS':''}. Les retraits du portefeuille acheteur sont indépendants du solde vendeur.`}</p>
 <button class="ghost" id="cancel">Annuler</button>`;
   $('sb').querySelectorAll('.q button').forEach(b=>b.onclick=()=>{$('amt').value=b.dataset.v==='all'?Math.floor(S.bal):b.dataset.v});
-  $('sb').querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{method=b.dataset.m;$('bn').src=BN[mode][method];$('bn').alt=(mode==='in'?'Recharge':'Retrait')+' par '+MN[method];$('sb').querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-pressed',x===b))});
+  $('sb').querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{if(b.disabled)return;method=b.dataset.m;$('bn').src=BN[mode][method];$('bn').alt=(mode==='in'?'Recharge':'Retrait')+' par '+MN[method];$('sb').querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-pressed',x===b))});
   $('go').onclick=validate;$('cancel').onclick=closeSheet;openOv();setTimeout(()=>$('amt').focus(),50);
 }
 function closeSheet(){$('ov').hidden=true;document.body.style.overflow='';busy=false}
