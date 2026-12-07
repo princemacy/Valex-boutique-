@@ -701,7 +701,7 @@ test("les textes clients ne révèlent pas le fournisseur interne ni les fonds b
 test("les réponses de l'assistance ne divulguent pas le fournisseur et respectent les avis éligibles", () => {
   const agent = site("agent.js");
   assert.doesNotMatch(agent, /Kobara/i);
-  assert.match(agent, /paiement VAlex via Kobara\\/MonCash est activé en production/);
+  assert.ok(agent.includes("paiement VAlex via Kobara/MonCash est activé en production"));
   assert.match(agent, /Un acheteur ayant une commande livrée peut soumettre un avis/);
   assert.doesNotMatch(agent, /Les notes et avis sont fermés|aucune nouvelle note ne peut être soumise/i);
   assert.doesNotMatch(agent, /ni solde disponible, ni retrait, ni portefeuille client/i);
