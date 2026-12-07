@@ -84,7 +84,7 @@ function emailContent(row: QueueRow) {
   const body = escapeHtml(row.notification_body || "Une activité récente concerne votre compte VAlex.");
   const kind = isTransactionalKind(row.notification_kind) ? kindLabel(row.notification_kind) : "compte";
   const rawPath = row.notification_data?.url;
-  const safePath = typeof rawPath === "string" && rawPath.startsWith("/") && !rawPath.startsWith("//") && !rawPath.includes("\\") && !/[\\u0000-\\u001f\\u007f]/.test(rawPath) ? rawPath.slice(0, 300) : "/";
+  const safePath = typeof rawPath === "string" && rawPath.startsWith("/") && !rawPath.startsWith("//") && !rawPath.includes("\\") && !/[\u0000-\u001f\u007f]/.test(rawPath) ? rawPath.slice(0, 300) : "/";
   const actionUrl = new URL(safePath, SITE_URL).toString();
   const htmlContent = [
     '<!doctype html><html lang="fr"><head><meta charset="utf-8">',
