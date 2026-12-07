@@ -51,10 +51,10 @@
       const item={tag,label:name,id:el.id||"",type:el.getAttribute("type")||"",role:el.getAttribute("role")||""};
       if(risky.test(name)){item.result="SKIPPED_RISK_OR_REAL_ACTION";routeRec.controls.push(item);report.skippedRisk++;continue;}
       if(tag==="select"){item.result="CONTROL_ENUMERATED_NOT_CHANGED";routeRec.controls.push(item);continue;}
-      const oldHash=location.hash,oldText=(root().innerText||"").slice(0,1000),oldDialogs=document.querySelectorAll('[role="dialog"],dialog[open],.modal:not([hidden])').length,oldPressed=el.getAttribute("aria-pressed"),oldChecked=("checked" in el)?el.checked:null;
+      const blockedBefore=report.blockedMutations.length,oldHash=location.hash,oldText=(root().innerText||"").slice(0,1000),oldDialogs=document.querySelectorAll('[role="dialog"],dialog[open],.modal:not([hidden])').length,oldPressed=el.getAttribute("aria-pressed"),oldChecked=("checked" in el)?el.checked:null;
       try{el.click();report.clicked++;await wait(90);
         const newHash=location.hash,newText=(root().innerText||"").slice(0,1000),newDialogs=document.querySelectorAll('[role="dialog"],dialog[open],.modal:not([hidden])').length;
-        if(report.blockedMutations.length>0&&report.blockedMutations.at(-1).route!==key)item.result="CLICKED_MOCKED_BACKEND";
+        if(report.blockedMutations.length>blockedBefore)item.result="CLICKED_MOCKED_BACKEND";
         else if(newHash!==oldHash||newDialogs!==oldDialogs||newText!==oldText||el.getAttribute("aria-pressed")!==oldPressed||(("checked" in el)&&el.checked!==oldChecked))item.result="VISIBLE_EFFECT";
         else {item.result="NO_VISIBLE_EFFECT";report.noVisibleEffect.push({route:key||"/",label:name,id:el.id||"",tag});}
       }catch(error){item.result="CLICK_EXCEPTION";item.error=String(error).slice(0,160);report.errors.push({type:"click",route:key,label:name,error:item.error});}
