@@ -27,7 +27,7 @@
       '<form class="agent__form" id="agentForm"><button type="button" class="agent__clip" id="hubPick" aria-label="Ajouter une photo">▧</button><input type="file" id="hubFile" accept="image/jpeg,image/png,image/webp" hidden><textarea id="agentInput" rows="1" maxlength="2000" placeholder="Écrivez à votre assistant…" aria-label="Message"></textarea><button type="button" class="agent-hub-stop" id="hubStop" hidden>■</button><button type="submit" class="agent__send" id="agentSend" aria-label="Envoyer">➤</button></form>',
       '<p class="agent__note">VAlex AI répond uniquement sur les achats et les boutiques VAlex. Vérifiez les données avant d’agir.</p><div class="agent__login" id="agentLogin" hidden><a href="#/compte">Connectez-vous pour continuer</a></div>'
     ].join("");
-    btn.addEventListener("click",e=>{e.preventDefault();e.stopImmediatePropagation();open();},true);
+    btn.setAttribute("aria-label","Assistant IA");btn.title="Assistant IA";const btnLabel=btn.querySelector("span");if(btnLabel)btnLabel.textContent="Assistant IA";btn.addEventListener("click",e=>{e.preventDefault();e.stopImmediatePropagation();window.location.assign("/ai-studio");},true);
     panel.addEventListener("click",handleClick,true);
     $("#agentForm",panel).addEventListener("submit",e=>{e.preventDefault();e.stopImmediatePropagation();send($("#agentInput",panel).value);},true);
     $("#hubStop",panel).addEventListener("click",stop);
