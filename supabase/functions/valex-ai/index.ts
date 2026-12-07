@@ -653,7 +653,7 @@ async function sellerPhotoEdit(
     const reviewB64 = btoa(binary);
     const review = await cloudflareVision(reviewB64,
       "Contrôle de sécurité final VAlex avant stockage. Cette image a-t-elle ajouté une inscription, texte, lettres, chiffres, prix, logo, marque ou filigrane inventé, ou contient-elle un contenu interdit/inapproprié ? Réponds en commençant exactement par PASS si tu ne détectes aucun de ces problèmes, sinon par FAIL puis une raison courte. En cas d’incertitude, FAIL.", options.signal);
-    if (!/^PASS(?:\\s|$)/i.test(review.text.trim())) {
+    if (!/^PASS(?:\s|$)/i.test(review.text.trim())) {
       throw new InputError("L’image générée n’a pas passé le contrôle de sécurité VAlex et n’a pas été enregistrée. " + review.text.slice(0, 220), 422, "image_output_review_failed");
     }
     const path = "ai-edits/" + options.shopId + "/" + options.userId + "/" + crypto.randomUUID() + ".png";
