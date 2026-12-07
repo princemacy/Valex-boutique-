@@ -1112,12 +1112,12 @@ test("AI Studio route les demandes de retouche d'une photo vers Cloudflare et af
 
 test("recharges acheteur: retenue, montant net et limites 100 HTG à 1M HTG",()=>{
  const js=site("buyer-wallet.js"),edge=repoFile("supabase/functions/valex-kobara/index.ts"),migration=repoFile("supabase/migrations/20261207230000_buyer_wallet_net_fee_and_limits.sql");
- assert.match(js,/min_topup:100,max_topup:1000000/);
- assert.match(js,/Retenue VAlex \\(3,4 %\\)/);
- assert.match(edge,/amountCents<10000\\|\\|amountCents>100000000/);
- assert.match(edge,/Math\\.round\\(amountCents\\*340\\/10000\\)/);
- assert.match(edge,/chargeCents=amountCents/);
- assert.match(edge,/net_amount_cents:netCents/);
- assert.match(migration,/between 10000 and 100000000/);
- assert.match(migration,/t\\.net_amount_cents/);
+ assert.ok(js.includes("min_topup:100,max_topup:1000000"));
+ assert.ok(js.includes("Retenue VAlex (3,4 %)"));
+ assert.ok(edge.includes("amountCents<10000||amountCents>100000000"));
+ assert.ok(edge.includes("Math.round(amountCents*340/10000)"));
+ assert.ok(edge.includes("chargeCents=amountCents"));
+ assert.ok(edge.includes("net_amount_cents:netCents"));
+ assert.ok(migration.includes("between 10000 and 100000000"));
+ assert.ok(migration.includes("t.net_amount_cents"));
 });
