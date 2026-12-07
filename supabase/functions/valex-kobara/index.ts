@@ -184,7 +184,7 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
   const success=returnUrl(b.success_url),cancel=returnUrl(b.cancel_url);
   if(!success||!cancel)return out({error:"Adresse de retour non autorisée."},400,req.headers.get("origin"));
   const {data:provider,error:pe}=await db.from("payment_providers").select("mode,active").eq("code","kobara").maybeSingle();
-  if(pe||!provider?.active||provider.mode!=="live")return out({error:"Kobara production n’est pas activé."},503,req.headers.get("origin"));
+  if(pe||!provider?.active||provider.mode!=="live")return out({error:"Le paiement en ligne n’est pas activé."},503,req.headers.get("origin"));
   const {data:flag}=await db.from("app_settings").select("value").eq("key","online_pay").maybeSingle();
   if(flag?.value!=="on")return out({error:"Les paiements VAlex sont temporairement désactivés."},503,req.headers.get("origin"));
   const [{data:profile},{data:authUser}]=await Promise.all([
@@ -210,7 +210,7 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
   try{const u=new URL(checkout);valid=u.protocol==="https:"&&u.hostname==="pay.kobara.app";}catch{}
   if(!response.ok||!payment.id||!valid){await db.from("buyer_wallet_topups").update({status:"review"}).eq("id",topup.id);return out({error:"Le prestataire n’a pas confirmé la création de la session. La recharge est placée en vérification."},502,req.headers.get("origin"));}
   const {error:save}=await db.from("buyer_wallet_topups").update({provider_payment_id:String(payment.id),provider_reference:payment.reference?String(payment.reference):null,checkout_url:checkout,status:"pending"}).eq("id",topup.id).eq("status","created");
-  if(save)return out({error:"Session Kobara créée, mais suivi non enregistré. Contactez le support et ne relancez pas le paiement."},503,req.headers.get("origin"));
+  if(save)return out({error:"La session a été créée, mais son suivi n’est pas enregistré. Contactez le support avant toute nouvelle tentative."},503,req.headers.get("origin"));
   return out({topup_id:topup.id,checkout_url:checkout,payment_id:String(payment.id),amount_cents:amountCents,status:"pending"},200,req.headers.get("origin"));
 }
 async function walletTopupStatus(req:Request,b:Record<string,unknown>,userId:string) {
@@ -254,7 +254,7 @@ async function webhook(req:Request) {
     const rawProvider=String(data.provider??t.method),method:Method|null=rawProvider.startsWith("moncash")?"moncash":rawProvider.startsWith("natcash")?"natcash":null;
     if(!method||method!==t.method)return out({error:"Moyen de paiement non concordant."},409);
     const amount=eventType==="payment.succeeded"?moneyCents(data.amount):Number(t.amount_cents);
-    if(amount===null||amount!==Number(t.amount_cents))return out({error:"Montant Kobara non concordant."},409);
+    if(amount===null||amount!==Number(t.amount_cents))return out({error:"Le montant confirmé ne correspond pas à la recharge."},409);
     const {data:settlement,error:se}=await db.rpc("buyer_wallet_topup_settle",{p_topup_id:t.id,p_environment:env,p_event_id:paymentId,p_event_type:eventType,p_payment_id:paymentId,p_reference:data.reference?String(data.reference):null,p_method:method,p_amount_cents:amount,p_provider:"kobara"});
     if(se)return out({error:"Webhook vérifié, mais recharge en attente de réconciliation."},500);
     return out({received:true,settlement},200);
