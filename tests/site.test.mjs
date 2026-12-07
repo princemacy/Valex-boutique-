@@ -1056,3 +1056,17 @@ test("le fil vidéo ne touche plus le DOM d'une autre route après une navigatio
   assert.match(feed, /if\(location\.hash!==routeToken\|\|renderSeq!==V\._skSeq\)return;/);
   assert.match(feed, /feedL\.innerHTML/);
 });
+
+
+test("AI Studio route les demandes de retouche d'une photo vers Cloudflare et affiche le résultat", () => {
+  const worker = site("_worker.js");
+  const studioStart = worker.indexOf("const VALEX_AI_STUDIO_HTML = ");
+  const studioEnd = worker.indexOf(";\n", studioStart);
+  assert.ok(studioStart >= 0 && studioEnd > studioStart, "HTML du Studio embarqué trouvé");
+  const studio = JSON.parse(worker.slice(studioStart + "const VALEX_AI_STUDIO_HTML = ".length, studioEnd));
+  assert.match(studio, /const photoIntent=Boolean\(userMsg\.imgs&&userMsg\.imgs\.length\)/);
+  assert.match(studio, /task:photoIntent\?\(photoAction==="remove_background"\?"clean_photo":"seller_photo"\)/);
+  assert.match(studio, /if\(photoIntent\)body\.photo_action=photoAction/);
+  assert.match(studio, /responseData\.cutout/);
+  assert.match(studio, /replaceAll\("\\\\n","\\n"\)/);
+});
