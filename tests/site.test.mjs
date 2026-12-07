@@ -911,3 +911,16 @@ test("les e-mails de défi sont admis dans la file transactionnelle, pas le mark
   assert.match(brevo, /actionUrl/);
   assert.match(brevo, /rawPath\.startsWith\("\/\/"/);
 });
+
+test("le défi vendeur choisit un produit réel et garde le brouillon avant réservation", () => {
+  const challenge = site("influencer-challenges.js");
+  assert.match(challenge, /from\("products"\)\.select\("id,title,shop_id"\)/);
+  assert.match(challenge, /products\.filter\(x=>x\.shop_id===shop\.value\)/);
+  assert.doesNotMatch(challenge, /ID produit \(facultatif\)/);
+  assert.match(challenge, /Brouillon créé/);
+  const createStart = challenge.indexOf('form.onsubmit=async e=>');
+  const createEnd = challenge.indexOf('const list=card(page,"Défis ouverts"',createStart);
+  assert.ok(createStart>=0&&createEnd>createStart);
+  assert.doesNotMatch(challenge.slice(createStart,createEnd), /challenge_publish/);
+  assert.match(challenge, /challenge_publish/); // publication distincte, serveur réserve alors le budget
+});
