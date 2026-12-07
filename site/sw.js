@@ -26,6 +26,7 @@ const PRECACHE = [
   "/locale.js",
   "/account-programs.js",
   "/influencer-challenges.js",
+  "/account-security.js",
   "/partner-dashboard.js",
   "/partner-dashboard.css",
   "/account-messaging.css",
