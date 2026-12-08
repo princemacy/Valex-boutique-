@@ -118,7 +118,7 @@ test("AI Studio s'ouvre en couche intégrée avec une politique de frame stricte
   const agent = site("agent.js");
   const hub = site("agent-hub.js");
   const worker = site("_worker.js");
-  assert.match(hub, /window\\.VAlexAgentStudio\\.open\\(\\)/);
+  assert.match(hub, /window\.VAlexAgentStudio\.open\(\)/);
   assert.match(agent, /openStudioOverlay/);
   assert.match(agent, /event\.source !== vaStudioFrame\.contentWindow/);
   assert.match(worker, /frame-ancestors 'self'/);
@@ -691,7 +691,7 @@ test("les compteurs sociaux sont consolidés dans le profil du compte", () => {
   assert.ok(html.includes("followingCount"));
   assert.ok(html.includes('class="profile-counts"'));
   assert.ok(html.includes("Acheteur · Boutique liée"));
-  assert.ok(html.includes("row('#/messages','chat','Messages'"));
+  assert.ok(html.includes("['#/messages','bell','Notifications',seg==='messages']"));
   assert.ok(!html.includes("Boutiques suivies</span></a></div>"));
 });
 
@@ -1107,7 +1107,7 @@ test("la dictée affiche une aide si le navigateur refuse le démarrage du micro
 });
 
 test("la directive CSP script-src est correctement séparée et ne garde pas l'ancien hash", () => {
-  const expected = "'sha256-FMFOw43YSL1CsaURkWKwGlHP8S/Hfn6PSKmj45sp0rs='";
+  const expected = "'sha256-LOF0hXwvKqrUqv8KxUGoATIOy8PGHw+t/us/QYa4KP0='";
   for (const name of ["_headers", "_worker.js"]) {
     const source = site(name);
     assert.match(source, /script-src\s+'self'/, name + " : espace script-src absent");
