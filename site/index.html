@@ -4802,9 +4802,9 @@ Object.assign(V,{
         (!(adr.data||[]).length?'Ajoutez votre adresse pour commander plus vite.':'Ajoutez votre téléphone et votre département.')+'</span></span>'+ico('chev',2)+'</a>':'')+
       '<div class="tri enter"><a href="#/favoris"><b>'+(fav.data||[]).length+'</b><span>Liste d\'envies</span></a><a href="#/historique"><b>'+vus+'</b><span>Vus récemment</span></a></div>'+
       '<div class="account-quick enter">'+
-
-
-
+        '<a class="account-tile" href="#/messages"><span class="account-tile__icon">'+ico('chat')+'</span><span><strong>Messages</strong><em>Vos conversations avec les vendeurs</em></span>'+ico('chev',2)+'</a>'+
+        '<a class="account-tile" href="'+(S.shop?'#/tableau-de-bord':'#/devenir-vendeur')+'"><span class="account-tile__icon">'+ico('shop')+'</span><span><strong>'+(S.shop?'Ma boutique':'Ouvrir ma boutique')+'</strong><em>'+(S.shop?'Produits et commandes':'Gratuit jusqu\'au 31 décembre 2026, sans commission')+'</em></span>'+ico('chev',2)+'</a>'+
+        '<a class="account-tile" href="#/portefeuille"><span class="account-tile__icon">'+ico('wallet')+'</span><span><strong>Mon portefeuille</strong><em>Soldes et historique</em></span>'+ico('chev',2)+'</a>'+
         '<a class="account-tile" href="#/compte/infos"><span class="account-tile__icon">'+ico('user')+'</span><span><strong>Mon profil</strong><em>Informations et paramètres</em></span>'+ico('chev',2)+'</a>'+
       '</div>'+
       (S.shop?'<div class="card enter shop-orders" style="margin-top:12px"><div class="card__h"><h3>Commandes de ma boutique</h3><a class="more" href="#/commandes?t=pending" style="margin-left:auto">Gérer</a></div>'+
@@ -4813,8 +4813,6 @@ Object.assign(V,{
       '<div class="oicons">'+[['pending','wait','En attente'],['confirmed','pkg','En cours'],['shipped','truck','Expédiées'],['delivered','star','À évaluer'],['cancelled','x','Annulées']].map(([s,i,l])=>{
         const n=cnt([s]); return '<a href="#/mes-commandes">'+ico(i)+(n?'<span class="cnt">'+n+'</span>':'')+'<span>'+l+'</span></a>';}).join('')+'</div></div>'+
       '<div class="lcard enter">'+
-        row('#/messages','chat','Messages','Vos conversations avec les vendeurs')+
-        (S.shop?row('#/tableau-de-bord','shop','Ma boutique','Produits, commandes, statistiques'):row('#/devenir-vendeur','shop','Ouvrir ma boutique','Gratuit jusqu\'au 31 décembre 2026, sans commission'))+
         row('#/adresses','pin','Mes adresses')+row('#/compte/infos','user','Mes informations')+row('#/mes-remboursements','ret','Mes remboursements','Suivre l\'état de mes demandes')+row('#/assistance','chat','Assistance','Suivre mes demandes')+row('#/livreurs','truck','Devenir livreur VAlex','Bientôt · inscriptions ouvertes')+'</div>'+
       '<div class="lcard enter">'+row('#/aide','help','Service client','Questions fréquentes, nous écrire')+row('/a-propos','help','À propos')+row('/faq','help','FAQ')+row('#/conditions','doc','Conditions')+row('#/confidentialite','lock','Confidentialité')+
         '<button class="lrow" id="outBtn">'+ico('out')+'<span>Se déconnecter</span></button></div>'+
