@@ -1558,6 +1558,60 @@ body.hasbeta .shell .nav{top:34px}
 @keyframes va-active-glow-in{from{opacity:0;transform:translateX(-50%) scaleX(.35)}to{opacity:1;transform:translateX(-50%) scaleX(1)}}
 @media(prefers-reduced-motion:reduce){.tabbar a.on::after{animation:none}}
 
+
+/* Page Mon compte intégrée : fond clair, sections à plat, aucune carte imbriquée */
+.va-account-layout{display:flex;flex-direction:column;gap:14px;padding:4px 0 72px}
+.va-account-profile{padding:18px 16px 0;background:#fff;border:1px solid var(--line);border-radius:24px;box-shadow:0 12px 30px -24px rgba(0,0,0,.25)}
+.va-account-profile-main{display:flex;align-items:center;gap:13px}
+.va-account-avatar{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;flex:none;background:linear-gradient(145deg,#FFE2C8,#FF9A4D 65%,#FF6A00);color:#242424;font:800 25px var(--ff-d);box-shadow:0 0 0 3px #fff,0 0 0 5px rgba(255,106,0,.2)}
+.va-account-name{min-width:0;flex:1}
+.va-account-name strong{display:block;font:700 19px/1.2 var(--ff-d);overflow-wrap:anywhere}
+.va-account-name>span{display:block;margin-top:5px;font-size:12px;color:var(--ink-3)}
+.va-account-settings{width:38px;height:38px;display:grid;place-items:center;border-radius:50%;background:var(--sunk);color:var(--ink)}
+.va-account-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:17px -16px 0;border-top:1px solid var(--line-2)}
+.va-account-stats>*{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:12px 3px;text-align:center;border-right:1px solid var(--line-2)}
+.va-account-stats>*:last-child{border-right:0}
+.va-account-stats b{font:800 19px var(--ff-d);color:var(--ink)}
+.va-account-stats span{font-size:10px;line-height:1.25;color:var(--ink-3)}
+.va-account-quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.va-account-tile{position:relative;display:flex;align-items:flex-start;gap:10px;min-width:0;min-height:98px;padding:14px 11px;border:1px solid var(--line);border-radius:18px;background:#fff;color:var(--ink);box-shadow:0 8px 22px -19px rgba(0,0,0,.3)}
+.va-account-tile-icon{width:38px;height:38px;display:grid;place-items:center;flex:none;border-radius:12px;background:var(--or-soft);color:var(--or-2)}
+.va-account-tile>span:nth-child(2){display:flex;flex-direction:column;min-width:0;padding-right:8px}
+.va-account-tile strong{font:700 13.5px/1.25 var(--ff-d);overflow-wrap:anywhere}
+.va-account-tile em,.va-account-pay em{display:block;font-style:normal;font-size:11px;line-height:1.35;color:var(--ink-3);margin-top:4px}
+.va-account-tile>svg:last-child,.va-account-pay>svg:last-child{position:absolute;right:10px;top:10px;width:14px;height:14px;color:var(--ink-4)}
+.va-account-wallet{background:#fff;border-color:var(--line);color:var(--ink)}
+.va-account-section-title{margin:7px 3px -5px}
+.va-account-section-title h2,.va-account-group h2{font:700 18px var(--ff-d);letter-spacing:-.02em}
+.va-account-track{padding:14px 0 16px;border-bottom:1px solid var(--line)}
+.va-account-track-head{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.va-account-track-head h3{font:700 14px var(--ff-d)}
+.va-account-track-head a{margin-left:auto;padding:5px 11px;border-radius:999px;background:var(--or-soft);color:var(--or-2);font-size:12px;font-weight:600}
+.va-account-steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
+.va-account-steps>a{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;font-size:10px;color:var(--ink-2);min-width:0}
+.va-account-step-icon{width:39px;height:39px;border:1px solid var(--line);border-radius:50%;display:grid;place-items:center;background:#fff;color:var(--ink)}
+.va-account-steps b{display:block;color:var(--or-2);font-size:10px}
+.va-account-group{padding-top:10px}
+.va-account-group h2{margin:0 3px 10px}
+.va-account-list{border-top:1px solid var(--line)}
+.va-account-row{display:flex;align-items:center;gap:12px;padding:12px 3px;border-bottom:1px solid var(--line-2);color:var(--ink)}
+.va-account-row-icon{width:38px;height:38px;display:grid;place-items:center;flex:none;border-radius:12px;background:var(--sunk);color:var(--ink)}
+.va-account-row.is-highlight .va-account-row-icon{background:var(--or-soft);color:var(--or-2)}
+.va-account-row-text{display:flex;flex-direction:column;flex:1;min-width:0}
+.va-account-row-text b{font-size:13.5px;font-weight:600}
+.va-account-row-text em{font-style:normal;font-size:11.5px;color:var(--ink-3);margin-top:2px}
+.va-account-row>svg:last-child{width:16px;height:16px;color:var(--ink-4)}
+.va-account-pay{position:relative;display:flex;align-items:center;gap:12px;padding:14px;border:1px solid var(--or-line);border-radius:18px;background:linear-gradient(135deg,var(--or-soft),#fff 75%);color:var(--ink)}
+.va-account-pay-icon{width:42px;height:42px;display:grid;place-items:center;flex:none;border-radius:13px;background:var(--or);color:#fff}
+.va-account-pay b{display:block;font:700 14px var(--ff-d)}
+.va-account-bottom{display:flex;align-items:center;justify-content:space-between;padding-top:8px}
+.va-account-logout{display:flex;align-items:center;gap:9px;padding:10px 2px;color:var(--ink-2);font-size:13px}
+.va-account-bottom p{font:800 15px var(--ff-d);color:var(--ink)}.va-account-bottom p span{color:var(--or)}
+.va-account-assistant{position:fixed;right:14px;bottom:calc(78px + env(safe-area-inset-bottom,0px));z-index:30;display:flex;align-items:center;gap:8px;height:44px;padding:0 15px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--ink);box-shadow:0 12px 26px -12px rgba(0,0,0,.25);font-size:12.5px;font-weight:600}
+.va-account-assistant svg{color:var(--or-2)}
+@media(max-width:360px){.va-account-quick{gap:8px}.va-account-tile{padding:12px 9px;gap:8px}.va-account-tile-icon{width:34px;height:34px}.va-account-tile strong{font-size:12px}.va-account-steps>a{font-size:9px}.va-account-step-icon{width:35px;height:35px}}
+@media(prefers-reduced-motion:reduce){.va-account-tile{transition:none}}
+
 /* Reprise claire des composants du modèle Mon compte — sans fond noir */
 .me.enter{padding:16px;border:1px solid var(--line);border-radius:22px;background:var(--card,#fff);box-shadow:0 10px 26px -20px rgba(17,17,17,.3)}
 .me__av{background:linear-gradient(145deg,#FFE2C8,#FF9A4D 65%,#FF6A00);color:#252525;box-shadow:0 0 0 3px #fff,0 0 0 5px rgba(255,106,0,.18)}
@@ -4739,34 +4793,24 @@ Object.assign(V,{
     const pct=Math.round(parts.filter(Boolean).length/parts.length*100);
     const vus=LS.get('valex_vus',[]).length;
     const row=(h,i,l,sub)=>'<a class="lrow" href="'+attr(h)+'">'+ico(i)+'<span>'+l+(sub?'<em>'+sub+'</em>':'')+'</span>'+ico('chev',2)+'</a>';
-    this.set('<div class="me enter"><div class="me__av">'+esc((nm[0]||'V').toUpperCase())+'</div><div class="me__n"><strong>'+esc(nm)+'</strong>'+
-      '<span>'+(S.shop?'Acheteur · Boutique liée':'Acheteur')+'</span>'+
-      '<div class="profile-counts">'+
-        '<div class="profile-count"><b>'+String(followersCount)+'</b><span>Abonnés</span></div>'+
-        '<a class="profile-count" href="#/suivis"><b>'+String(followingCount)+'</b><span>Abonnements</span></a>'+
-      '</div></div>'+
-      '<a class="iconbtn" href="#/compte/infos" aria-label="Mes informations">'+ico('gear')+'</a></div>'+
-      (pct<100?'<a class="prog enter" href="#/compte/infos"><span class="ring" style="--p:'+pct+'"><b>'+pct+'%</b></span><span><strong>Complétez votre profil</strong><span>'+
-        (!(adr.data||[]).length?'Ajoutez votre adresse pour commander plus vite.':'Ajoutez votre téléphone et votre département.')+'</span></span>'+ico('chev',2)+'</a>':'')+
-      '<div class="tri enter"><a href="#/favoris"><b>'+(fav.data||[]).length+'</b><span>Liste d\'envies</span></a><a href="#/historique"><b>'+vus+'</b><span>Vus récemment</span></a></div>'+
-      '<div class="account-quick enter">'+
-        '<a class="account-tile" href="#/portefeuille"><span class="account-tile__icon">'+ico('wallet')+'</span><span><strong>Mon portefeuille</strong><em>Solde et historique</em></span>'+ico('chev',2)+'</a>'+
-        '<a class="account-tile" href="'+(S.shop?'#/tableau-de-bord':'#/devenir-vendeur')+'"><span class="account-tile__icon">'+ico('shop')+'</span><span><strong>'+(S.shop?'Ma boutique':'Ouvrir ma boutique')+'</strong><em>'+(S.shop?'Produits et commandes':'Créer mon espace vendeur')+'</em></span>'+ico('chev',2)+'</a>'+
-        '<a class="account-tile" href="#/messages"><span class="account-tile__icon">'+ico('chat')+'</span><span><strong>Messages</strong><em>Conversations et suivi</em></span>'+ico('chev',2)+'</a>'+
-        '<a class="account-tile" href="#/compte/infos"><span class="account-tile__icon">'+ico('user')+'</span><span><strong>Mon profil</strong><em>Informations et paramètres</em></span>'+ico('chev',2)+'</a>'+
-      '</div>'+
-      (S.shop?'<div class="card enter shop-orders" style="margin-top:12px"><div class="card__h"><h3>Commandes de ma boutique</h3><a class="more" href="#/commandes?t=pending" style="margin-left:auto">Gérer</a></div>'+
-        '<div class="oicons">'+[['pending','wait','En attente'],['confirmed','pkg','En cours'],['shipped','truck','Expédiées'],['delivered','star','Livrées'],['cancelled','x','Annulées']].map(([st,ic,lab])=>'<a href="#/commandes?t='+st+'">'+ico(ic)+(shopCnt(st)?'<span class="cnt">'+shopCnt(st)+'</span>':'')+'<span>'+lab+'</span></a>').join('')+'</div></div>':'')+
-      '<div class="card enter" style="margin-top:12px"><div class="card__h"><h3>'+ (S.shop?'Mes achats':'Mes commandes') +'</h3><a class="more" href="#/mes-commandes" style="margin-left:auto">Voir tout</a></div>'+
-      '<div class="oicons">'+[['pending','wait','En attente'],['confirmed','pkg','En cours'],['shipped','truck','Expédiées'],['delivered','star','À évaluer'],['cancelled','x','Annulées']].map(([s,i,l])=>{
-        const n=cnt([s]); return '<a href="#/mes-commandes">'+ico(i)+(n?'<span class="cnt">'+n+'</span>':'')+'<span>'+l+'</span></a>';}).join('')+'</div></div>'+
-      '<div class="lcard enter">'+
-        row('#/messages','chat','Messages','Vos conversations avec les vendeurs')+
-        (S.shop?row('#/tableau-de-bord','shop','Ma boutique','Produits, commandes, statistiques'):row('#/devenir-vendeur','shop','Ouvrir ma boutique','Gratuit jusqu\'au 31 décembre 2026, sans commission'))+
-        row('#/adresses','pin','Mes adresses')+row('#/compte/infos','user','Mes informations')+row('#/mes-remboursements','ret','Mes remboursements','Suivre l\'état de mes demandes')+row('#/assistance','chat','Assistance','Suivre mes demandes')+row('#/livreurs','truck','Devenir livreur VAlex','Bientôt · inscriptions ouvertes')+'</div>'+
-      '<div class="lcard enter">'+row('#/aide','help','Service client','Questions fréquentes, nous écrire')+row('/a-propos','help','À propos')+row('/faq','help','FAQ')+row('#/conditions','doc','Conditions')+row('#/confidentialite','lock','Confidentialité')+
-        '<button class="lrow" id="outBtn">'+ico('out')+'<span>Se déconnecter</span></button></div>'+
-      '');
+    const track=(title,href,items)=>'<section class="va-account-track"><div class="va-account-track-head"><h3>'+title+'</h3><a href="'+attr(href)+'">Gérer</a></div><div class="va-account-steps">'+items.map(([st,ic,label,n])=>'<a href="'+attr(st)+'"><span class="va-account-step-icon">'+ico(ic)+'</span><span>'+label+(n?'<b>'+n+'</b>':'')+'</span></a>').join('')+'</div></section>';
+    const buyerSteps=[['#/mes-commandes','wait','En attente',cnt(['pending'])],['#/mes-commandes','pkg','En cours',cnt(['confirmed'])],['#/mes-commandes','truck','Expédiées',cnt(['shipped'])],['#/mes-commandes','star','À évaluer',cnt(['delivered'])],['#/mes-commandes','x','Annulées',cnt(['cancelled'])]];
+    const sellerSteps=[['#/commandes?t=pending','wait','En attente',shopCnt('pending')],['#/commandes?t=confirmed','pkg','En cours',shopCnt('confirmed')],['#/commandes?t=shipped','truck','Expédiées',shopCnt('shipped')],['#/commandes?t=delivered','star','Livrées',shopCnt('delivered')],['#/commandes?t=cancelled','x','Annulées',shopCnt('cancelled')]];
+    const line=(href,ic,title,sub='',hl=false)=>'<a class="va-account-row'+(hl?' is-highlight':'')+'" href="'+attr(href)+'"><span class="va-account-row-icon">'+ico(ic)+'</span><span class="va-account-row-text"><b>'+title+'</b>'+(sub?'<em>'+sub+'</em>':'')+'</span>'+ico('chev',2)+'</a>';
+    this.set('<div class="va-account-layout">'+
+      '<section class="va-account-profile"><div class="va-account-profile-main"><span class="va-account-avatar">'+esc((nm[0]||'V').toUpperCase())+'</span><div class="va-account-name"><strong>'+esc(nm)+'</strong><span>'+(S.shop?'Acheteur · Boutique liée':p.role==='seller'?'Compte vendeur':'Compte acheteur')+'</span></div><a class="va-account-settings" href="#/compte/infos" aria-label="Paramètres du profil">'+ico('gear')+'</a></div>'+
+      '<div class="va-account-stats"><a href="#/suivis"><b>'+String(followingCount)+'</b><span>Abonnements</span></a><a href="#/favoris"><b>'+(fav.data||[]).length+'</b><span>Favoris</span></a><a href="#/historique"><b>'+vus+'</b><span>Vus récemment</span></a><div><b>'+String(followersCount)+'</b><span>Abonnés</span></div></div></section>'+
+      '<div class="va-account-quick"><a class="va-account-tile va-account-wallet" href="#/portefeuille"><span class="va-account-tile-icon">'+ico('wallet')+'</span><span><strong>Mon portefeuille</strong><em>Solde et historique</em></span>'+ico('chev',2)+'</a><a class="va-account-tile" href="'+(S.shop?'#/tableau-de-bord':'#/devenir-vendeur')+'"><span class="va-account-tile-icon">'+ico('shop')+'</span><span><strong>'+(S.shop?'Ma boutique':'Ouvrir ma boutique')+'</strong><em>'+(S.shop?'Produits, commandes et statistiques':'Créer mon espace vendeur')+'</em></span>'+ico('chev',2)+'</a></div>'+
+      '<div class="va-account-section-title"><h2>Commandes</h2></div>'+
+      (S.shop?track('Commandes de ma boutique','#/commandes?t=pending',sellerSteps):'')+track('Mes achats','#/mes-commandes',buyerSteps)+
+      '<section class="va-account-group"><h2>Mon espace</h2><div class="va-account-list">'+line('#/messages','chat','Messages','Vos conversations avec les vendeurs')+line('#/compte/infos','user','Mon profil et mes adresses','Informations personnelles')+line('#/mes-remboursements','undo','Mes remboursements','Suivre l’état de mes demandes')+line('#/assistance','chat','Assistance','Suivre mes demandes')+line('#/securite-compte','shield','Sécurité du compte','Mot de passe et accès')+'</div></section>'+
+      '<section class="va-account-group"><h2>Programmes</h2><div class="va-account-list">'+line('#/programme-ambassadeur?type=ambassadeur','star','Ambassadeur / partenaire','')+line('#/espace-partenaires','handshake','Espace partenaires','Contrats, permissions et commissions',true)+line('#/defis-influenceur','award','Défis influenceurs','Campagnes et récompenses',true)+line('#/livreurs','truck','Devenir livreur VAlex','Inscriptions et informations')+'</div></section>'+
+      '<a class="va-account-pay" href="#/payer"><span class="va-account-pay-icon">'+ico('cash')+'</span><span><b>Payer la commande de quelqu’un</b><em>Avec son code de paiement à 6 chiffres</em></span>'+ico('chev',2)+'</a>'+
+      '<section class="va-account-group"><h2>Aide et informations</h2><div class="va-account-list">'+line('#/aide','help','Service client','Questions fréquentes, nous écrire')+line('/a-propos','help','À propos')+line('/faq','help','Questions fréquentes')+line('#/conditions','doc','Conditions et règles')+line('#/confidentialite','lock','Confidentialité')+line('#/va-parametres','gear','Paramètres')+'</div></section>'+
+      '<div class="va-account-bottom"><button class="va-account-logout" id="outBtn">'+ico('out')+'<span>Se déconnecter</span></button><p><b>VAlex<span>.</span></b></p></div>'+
+      '<button class="va-account-assistant" type="button" id="vaAccountAssistant">'+ico('spark')+'Assistant VAlex</button>'+
+      '</div>');
+    $('#vaAccountAssistant').onclick=()=>go('#/assistant');
     $('#outBtn').onclick=async ()=>{ if(await ask({title:'Se déconnecter ?',body:'<p>Votre panier reste dans ce téléphone.</p>',ok:'Se déconnecter'})){
       await sb.auth.signOut(); await loadSession(); go('#/'); toast('À bientôt.');}};
     /* Les recommandations restent sur l'accueil pour ne pas retarder l'ouverture du compte. */
