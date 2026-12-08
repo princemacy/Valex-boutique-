@@ -253,7 +253,7 @@ function patchMainInlineScript(source){
  }
 function homepageFeatureScriptHandler() {
   const managed = new Set([
-    "/ads.js", "/qg.js", "/finance.js", "/refunds.js", "/moderation.js",
+    "/ads.js", "/qg.js", "/qg-dashboard.js", "/finance.js", "/refunds.js", "/moderation.js",
     "/support-staff.js", "/ad-moderation.js", "/disputes.js", "/notification-prefs.js"
   ]);
   return {
