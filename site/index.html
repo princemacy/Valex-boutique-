@@ -1578,8 +1578,22 @@ body.hasbeta .shell .nav{top:34px}
 .me.enter,.account-quick,.prog,.tri,.card.enter,.lcard.enter{animation:va-account-rise .38s cubic-bezier(.22,1,.36,1) both}
 @keyframes va-account-rise{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
 .lcard{border-radius:18px;box-shadow:0 8px 24px -22px rgba(17,17,17,.45)}
-.lrow{transition:background .16s ease}
 .lrow:active{background:#FFF7F0}
+/* Ajustement ciblé : les quatre liens injectés dans Mon compte gardent
+   la même géométrie que les lignes natives (icône, texte flexible, chevron). */
+#valex-ambassador-link>span.valex-program-icon,
+#valex-account-wallet-link>span.valex-program-icon,
+#valex-account-security-link>span.valex-program-icon,
+#valex-partner-dashboard-link>span.valex-program-icon{flex:0 0 20px;width:20px;align-items:center;justify-content:center}
+#valex-ambassador-link>span:nth-child(2),
+#valex-account-wallet-link>span:nth-child(2),
+#valex-account-security-link>span:nth-child(2),
+#valex-partner-dashboard-link>span:nth-child(2){flex:1;min-width:0}
+#valex-ambassador-link>span:last-child,
+#valex-account-wallet-link>span:last-child,
+#valex-account-security-link>span:last-child,
+#valex-partner-dashboard-link>span:last-child{flex:0 0 15px;width:15px;display:grid;place-items:center}
+
 .oicons a{padding:8px 2px;border-radius:12px;transition:background .16s ease,transform .16s ease}
 .oicons a:active{background:#FFF1E6;transform:scale(.97)}
 .shop-orders,.card.enter{border-radius:18px}
