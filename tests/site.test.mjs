@@ -160,7 +160,8 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v24/);\n  assert.doesNotMatch(sw, /valex-static-v23/);
+  assert.match(sw, /valex-static-v24/);
+  assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
   assert.doesNotMatch(sw, /valex-static-v6/);
@@ -888,7 +889,8 @@ test("les défis influenceurs sont servis par le Worker et le cache, sans doublo
   assert.match(challenge, /tiktok_accounts/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /\/influencer-challenges\.js/);
-  assert.match(sw, /valex-static-v23/);
+  assert.match(sw, /valex-static-v24/);
+  assert.doesNotMatch(sw, /valex-static-v23/);
 });
 
 test("les e-mails Auth VAlex ont les variables Supabase réelles et restent hors du frontend", () => {
@@ -1020,7 +1022,7 @@ test("Kobara utilise le checkout hébergé officiel et masque NatCash indisponib
   assert.ok(natcashButton.includes("NatCash"), "NatCash est proposé dans le sélecteur");
   assert.doesNotMatch(natcashButton, /disabled|indisponible/i);
   assert.match(wallet, /location\.href=d\.payment_url/);
-  assert.match(page, /buyer-wallet\.js\?v=20261207-wallet-net3/);
+  assert.match(page, /buyer-wallet\.js\?v=20261208-navigation-responsive/);
 });
 
 
