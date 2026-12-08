@@ -5645,7 +5645,7 @@ V.account=async function(){
     a.innerHTML=p.avatar_url?'<img src="'+attr(shopImg(p.avatar_url))+'" alt="">':av.innerHTML; av.replaceWith(a); }
   const g=$('.me .iconbtn'); if(g){g.setAttribute('href','#/reglages'); g.setAttribute('aria-label','Réglages');}
   $$('.oicons a').forEach((a,i)=>a.setAttribute('href','#/mes-commandes?t='+['pending','confirmed','shipped','delivered','cancelled'][i]));
-  $$('.lrow').forEach(r=>{ const h=r.getAttribute('href'); if(h==='#/adresses')r.remove(); if(h==='#/compte/infos'){const s=r.querySelector('span'); if(s)s.childNodes[0].textContent='Mon profil et mes adresses';} });
+  $('.lrow').forEach(r=>{ const h=r.getAttribute('href'); if(h==='#/adresses'||h==='#/compte/infos')r.remove(); });
 };
 })();
 
