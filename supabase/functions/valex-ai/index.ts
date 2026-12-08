@@ -1133,6 +1133,7 @@ Deno.serve(async (req) => {
   const isProSeller = subs.some((s: any) => s.side === "seller");
   const assistantPersona = String(body.assistant_persona || "maky").toLowerCase();
   if (!["maky","vira","macy","ulyss","photo"].includes(assistantPersona)) return J({ error: "Assistant VAlex inconnu." }, 400);
+  if (assistantPersona === "photo" && task !== "seller_photo") return J({ error: "Luma est exclusivement dédiée au traitement des photos. Joignez une image et lancez une retouche.", code: "photo_agent_task_required" }, 400);
   if (["macy","ulyss"].includes(assistantPersona) && ["assistant","seller"].includes(task)) {
     const entitled = task === "seller" ? isProSeller : isProBuyer;
     if (!entitled) return J({ error: "Cet assistant est réservé à VAlex Pro.", code: "persona_pro_required" }, 403);
