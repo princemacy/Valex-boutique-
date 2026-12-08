@@ -10,7 +10,7 @@
 :root{--ink:#141414;--mut:#5F5F5F;--line:#E6E6E6;--acc:#C84600;--ok:#0E7A3E;--bad:#B3261E}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html{background:#fff}
-body{font-family:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif;color:var(--ink);background:#fff;max-width:480px;margin:0 auto;min-height:100vh;padding-bottom:env(safe-area-inset-bottom,0)}
+body{font-family:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif;color:var(--ink);background:#fff;width:100%;min-width:320px;min-height:100vh;min-height:100svh;min-height:100dvh;margin:0;padding-bottom:env(safe-area-inset-bottom,0);overflow-x:hidden}
 button,input{font-family:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid var(--ink);outline-offset:2px}
@@ -18,7 +18,7 @@ header{position:sticky;top:0;z-index:5;background:#fff;height:calc(64px + env(sa
 .ib{width:44px;height:44px;border:0;background:none;display:flex;align-items:center;justify-content:center;color:var(--ink)}
 header .t{flex:1;margin-left:6px;font-size:15px;font-weight:700;white-space:nowrap}
 .lang{min-width:48px;height:44px;padding:0 12px;border-radius:999px;border:1px solid #EFD98A;background:#FFF8DC;color:#6B4E00;font-size:14px;font-weight:800}
-main{padding:24px 20px 48px;display:flex;flex-direction:column;gap:22px}
+main{width:100%;max-width:1180px;margin:0 auto;padding:clamp(18px,3vw,34px) clamp(14px,3vw,36px) 48px;display:flex;flex-direction:column;gap:clamp(16px,2vw,22px);min-width:0}
 h1{font-size:30px;line-height:1.15;font-weight:800;letter-spacing:-.03em}
 .sub{margin-top:8px;font-size:14px;line-height:1.5;color:var(--mut)}
 h2.s{font-size:15px;font-weight:700}
@@ -99,6 +99,61 @@ h2.s{font-size:15px;font-weight:700}
 .sum div:last-child{border:0;font-weight:800}
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:30;max-width:90%;padding:12px 18px;border-radius:12px;background:var(--ink);color:#fff;font-size:13.5px;font-weight:600;text-align:center}
 .toast[hidden]{display:none}
+
+/* Mise en page adaptative : un seul écran mobile, deux zones sur grand écran. */
+main>div:first-child,#alert,#card,.acts,#hist,.note{min-width:0}
+#hist{overflow:hidden}
+.tx .m b,.tx .m small,.note span{overflow-wrap:anywhere}
+.card{max-width:560px}
+.sheet{max-height:min(92vh,920px);max-height:min(92dvh,920px);width:min(100%,560px)}
+@media(max-width:440px){
+  main{padding:18px 14px 34px;gap:18px}
+  h1{font-size:clamp(25px,7vw,30px)}
+  .acts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .act{min-height:68px}
+  .tx{gap:9px;padding:12px}
+  .tx .a{font-size:13px}
+  .box>.h{padding:13px 12px}
+  .flt{padding-inline:12px}
+}
+@media(min-width:720px){
+  header{padding-inline:clamp(18px,3vw,38px)}
+  main{
+    display:grid;
+    grid-template-columns:minmax(300px,.82fr) minmax(0,1.18fr);
+    grid-template-areas:
+      "intro intro"
+      "alert alert"
+      "card hist"
+      "acts hist"
+      "note note";
+    align-items:start;
+    column-gap:clamp(22px,3vw,42px);
+    row-gap:22px;
+    max-width:1320px;
+    padding:32px clamp(24px,3vw,48px) 56px;
+  }
+  main>div:first-child{grid-area:intro}
+  #alert{grid-area:alert}
+  #card{grid-area:card;width:100%;max-width:560px}
+  .acts{grid-area:acts;grid-template-columns:repeat(4,minmax(0,1fr));width:100%}
+  #hist{grid-area:hist;grid-row:3 / span 2;width:100%}
+  .note{grid-area:note}
+  .sheet{max-width:600px;border-radius:24px}
+  .ov{align-items:center;padding:24px}
+}
+@media(min-width:1280px){
+  main{max-width:1460px;grid-template-columns:minmax(380px,.78fr) minmax(0,1.22fr)}
+  #card{max-width:620px}
+  .tx{padding-inline:20px}
+}
+@media(max-height:560px) and (orientation:landscape){
+  header{height:58px;padding-top:env(safe-area-inset-top,0px)}
+  main{padding-top:12px;padding-bottom:24px}
+  .card{max-width:460px}
+  .ov .sheet{max-height:86dvh}
+}
+
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 .sk{background:linear-gradient(90deg,#F0F0F0,#F8F8F8,#F0F0F0);background-size:200% 100%;animation:shm 1.3s linear infinite}
