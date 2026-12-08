@@ -123,39 +123,6 @@ export async function loadStaff() {
   return normalizeStaff(legacy.data);
 }
 
-export async function loadUsers() {
-  const { data, error } = await client().rpc("admin_list_users");
-  if (error) throw new Error((error && error.message) || "Liste des comptes indisponible.");
-  return (Array.isArray(data) ? data : []).map((row) => ({
-    id: row.id,
-    email: row.email || "",
-    name: [row.first_name, row.last_name].filter(Boolean).join(" ").trim(),
-    role: row.role || "",
-    blocked: Boolean(row.is_blocked),
-    createdAt: row.created_at || null,
-  }));
-}
-
-export async function registerStaff({ userId, displayName, staffRole } = {}) {
-  if (!userId || !displayName || !staffRole || !STAFF_ROLES.includes(staffRole)) {
-    throw new Error("Données de membre d’équipe incomplètes.");
-  }
-  const { data, error } = await client().rpc("staff_register", {
-    p_user: userId,
-    p_display_name: displayName,
-    p_staff_role: staffRole,
-  });
-  if (error) throw new Error((error && error.message) || "Enregistrement du membre impossible.");
-  return data === true;
-}
-
-export async function confirmStaffMfa(userId) {
-  if (!userId) throw new Error("Compte d’équipe manquant.");
-  const { data, error } = await client().rpc("staff_confirm_mfa", { p_user: userId });
-  if (error) throw new Error((error && error.message) || "Confirmation MFA impossible.");
-  return data === true;
-}
-
 export async function loadEvents({ limit = EVENT_PAGE_SIZE, severity, search } = {}) {
   const size = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 100) : EVENT_PAGE_SIZE;
   const { data, error } = await client()
@@ -247,9 +214,6 @@ export {
 const api = {
   loadAccess,
   loadStaff,
-  loadUsers,
-  registerStaff,
-  confirmStaffMfa,
   loadEvents,
   loadFactors,
   enrollmentState,
