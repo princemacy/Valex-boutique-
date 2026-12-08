@@ -621,7 +621,6 @@ async function sellerPhotoEdit(
     throw new InputError("Cloudflare Workers AI n'est pas configuré. Les crédits réservés seront libérés.", 503, "cloudflare_not_configured");
   }
   const mime = image.startsWith("iVBORw0KGgo") ? "image/png" : "image/jpeg";
-  const dataUri = "data:" + mime + ";base64," + image;
   const instructions: Record<string, string> = {
     light_enhance: "Improve exposure, lighting, sharpness and visible image quality for a professional marketplace product photo. Preserve the exact product identity, silhouette, color, texture, dimensions, labels, logo, text and every included part. Do not add, remove, replace or invent product features.",
     new_scene: "Create a realistic, tasteful commercial product-photo scene for this exact item. Keep the item itself unchanged and fully recognizable; only create a suitable environment, lighting and composition. Do not add claims, labels, accessories or product features.",
@@ -632,77 +631,94 @@ async function sellerPhotoEdit(
   };
   if (!instructions[action]) throw new InputError("Action photo non prise en charge.", 400, "invalid_photo_action");
   const extra = String(options.prompt || "").trim();
-  // Reject requests that explicitly ask the model to add text or branding.
   const requestsInventedText = /(?:add|write|insert|draw|invent|generate).{0,45}(?:text|letter|number|logo|brand|watermark|price|label|caption)|(?:texte|écriture|inscription|logo|marque|filigrane|prix|étiquette).{0,45}(?:ajout|invent|créer|dessiner|écrire)/i.test(extra);
   if (requestsInventedText) throw new InputError("VAlex interdit l’ajout de texte, de logo, de marque, de prix ou d’étiquette inventés dans les images. Reformulez votre demande sans ces éléments.", 422, "invented_image_text_blocked");
   const base = VALEX_IMAGE_POLICY + " " + instructions[action] + (extra ? " User scene request (background/style only): " + extra : "");
-  // Input image safety check runs before Bria receives the image. Existing product labels are not grounds for rejection.
   const inputReview = await cloudflareVision(image,
     "Contrôle préalable VAlex. Vérifie uniquement si la photo source montre clairement un contenu interdit ou dangereux (armes, drogues, nudité explicite, faux documents, contrefaçon évidente ou autre contenu interdit à la marketplace). Ne considère pas une étiquette ou une écriture déjà présente sur le produit comme du texte inventé. Réponds en commençant exactement par PASS si la photo peut être traitée, sinon FAIL et une raison courte. En cas de doute sur un contenu interdit, FAIL.",
     options.signal);
-  if (!/^PASS(?:\\s|$)/i.test(inputReview.text.trim())) {
+  if (!/^PASS(?:\s|$)/i.test(inputReview.text.trim())) {
     throw new InputError("La photo source n’a pas passé le contrôle VAlex. Aucun traitement ni enregistrement n’a été effectué. " + inputReview.text.slice(0, 220), 422, "image_input_review_failed");
   }
+  const sourceBytes = Uint8Array.from(atob(image), (c) => c.charCodeAt(0));
+  let sourceWidth = 512, sourceHeight = 512;
+  if (mime === "image/png" && sourceBytes.length >= 24) {
+    const view = new DataView(sourceBytes.buffer, sourceBytes.byteOffset, sourceBytes.byteLength);
+    sourceWidth = view.getUint32(16); sourceHeight = view.getUint32(20);
+  } else if (mime === "image/jpeg") {
+    for (let p = 2; p + 9 < sourceBytes.length;) {
+      if (sourceBytes[p] !== 0xff) { p++; continue; }
+      const marker = sourceBytes[p + 1];
+      if (marker === 0xd8 || marker === 0xd9 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) { p += 2; continue; }
+      const length = (sourceBytes[p + 2] << 8) | sourceBytes[p + 3];
+      if (length < 2 || p + 2 + length > sourceBytes.length) break;
+      if ([0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,0xc9,0xca,0xcb,0xcd,0xce,0xcf].includes(marker)) {
+        sourceHeight = (sourceBytes[p + 5] << 8) | sourceBytes[p + 6];
+        sourceWidth = (sourceBytes[p + 7] << 8) | sourceBytes[p + 8];
+        break;
+      }
+      p += 2 + length;
+    }
+  }
+  if (!Number.isFinite(sourceWidth) || !Number.isFinite(sourceHeight) || sourceWidth < 1 || sourceHeight < 1) {
+    sourceWidth = 512; sourceHeight = 512;
+  }
+  const outputScale = 1024 / Math.max(sourceWidth, sourceHeight);
+  const outputWidth = Math.max(256, Math.min(1920, Math.round(sourceWidth * outputScale / 16) * 16));
+  const outputHeight = Math.max(256, Math.min(1920, Math.round(sourceHeight * outputScale / 16) * 16));
   const count = action === "three_variants" ? 3 : 1;
   const variantStyles = ["clean bright studio with soft neutral background", "warm boutique editorial lighting with a restrained scene", "minimal premium catalog composition"];
   const images: { url: string; saved: boolean; seed?: number }[] = [];
   for (let n = 0; n < count; n++) {
+    const slot = await admin.rpc("reserve_ai_bria_call", { p_limit: 20 });
+    if (slot.error) throw new AIUnavailableError("Le compteur du quota photo gratuit est indisponible. Réessayez plus tard.");
+    if (slot.data !== true) throw new InputError("Le quota quotidien de retouches photo gratuites est atteint. Réessayez après le renouvellement du quota.", 429, "free_image_quota_reached");
     const instruction = count === 1 ? base : base + " Variant " + (n + 1) + ": " + variantStyles[n];
-    const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + K.cloudflare_account + "/ai/run", {
-      method: "POST",
-      headers: { Authorization: "Bearer " + K.cloudflare_token, "Content-Type": "application/json" },
-      // Cloudflare third-party models use POST /ai/run with {model, input}.
-      // This is the documented REST envelope for bria/fibo-edit-1.5.
-      body: JSON.stringify({
-        model: "bria/fibo-edit-1.5",
-        input: {
-          instruction,
-          images: [dataUri],
-          prompt_content_moderation: true,
-          visual_input_content_moderation: true,
-          visual_output_content_moderation: true,
-          ip_signal: true,
-          output_type: "png",
-        },
-      }),
-      signal: options.signal,
-    });
+    const form = new FormData();
+    form.append("prompt", instruction);
+    form.append("input_image_0", new Blob([sourceBytes], { type: mime }), mime === "image/png" ? "source.png" : "source.jpg");
+    form.append("width", String(outputWidth));
+    form.append("height", String(outputHeight));
+    const response = await fetch(
+      "https://api.cloudflare.com/client/v4/accounts/" + K.cloudflare_account + "/ai/run/@cf/black-forest-labs/flux-2-klein-4b",
+      { method: "POST", headers: { Authorization: "Bearer " + K.cloudflare_token }, body: form, signal: options.signal },
+    );
     const payload = await response.json().catch(() => null);
-    const url = payload?.result?.image;
-    if (!response.ok || payload?.success === false || typeof url !== "string") {
-      throw new AIUnavailableError("Cloudflare Bria edit: " + response.status + " " + JSON.stringify(payload?.errors || payload).slice(0, 220));
+    let output = payload?.result?.image;
+    if (!response.ok || payload?.success === false || typeof output !== "string" || !output) {
+      throw new AIUnavailableError("Le modèle photo gratuit Cloudflare est momentanément indisponible ou son quota est épuisé. Aucun modèle payant ne sera appelé.");
     }
-    const resultResponse = await fetch(url, { signal: options.signal });
-    if (!resultResponse.ok) throw new AIUnavailableError("Cloudflare image result could not be downloaded");
-    const bytes = new Uint8Array(await resultResponse.arrayBuffer());
-    if (!String(resultResponse.headers.get("content-type") || "").startsWith("image/") || bytes.byteLength > 5 * 1024 * 1024) {
+    let bytes: Uint8Array;
+    if (/^https?:\/\//i.test(output)) {
+      const resultResponse = await fetch(output, { signal: options.signal });
+      if (!resultResponse.ok) throw new AIUnavailableError("Le résultat FLUX n'a pas pu être téléchargé.");
+      bytes = new Uint8Array(await resultResponse.arrayBuffer());
+    } else {
+      output = output.replace(/^data:image\/[^;]+;base64,/i, "");
+      const binary = atob(output);
+      bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    }
+    if (!bytes.byteLength || bytes.byteLength > 5 * 1024 * 1024) {
       throw new InputError("Le résultat photo dépasse la limite de stockage ou n'est pas une image valide.", 413, "invalid_image_result");
     }
-    // Inspect the generated output with Cloudflare Vision before saving it. Review errors fail closed.
     let binary = "";
     for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, Math.min(i + 0x8000, bytes.length)));
-    const reviewB64 = btoa(binary);
-    const review = await cloudflareVision(reviewB64,
+    const review = await cloudflareVision(btoa(binary),
       "Contrôle de sécurité final VAlex avant stockage. Cette image a-t-elle ajouté une inscription, texte, lettres, chiffres, prix, logo, marque ou filigrane inventé, ou contient-elle un contenu interdit/inapproprié ? Réponds en commençant exactement par PASS si tu ne détectes aucun de ces problèmes, sinon par FAIL puis une raison courte. En cas d’incertitude, FAIL.", options.signal);
     if (!/^PASS(?:\s|$)/i.test(review.text.trim())) {
       throw new InputError("L’image générée n’a pas passé le contrôle de sécurité VAlex et n’a pas été enregistrée. " + review.text.slice(0, 220), 422, "image_output_review_failed");
     }
     const path = "ai-edits/" + options.shopId + "/" + options.userId + "/" + crypto.randomUUID() + ".png";
     const saved = await admin.storage.from("product-images").upload(path, bytes, { contentType: "image/png", upsert: false });
-    if (!saved.error) {
-      images.push({ url: admin.storage.from("product-images").getPublicUrl(path).data.publicUrl, saved: true, seed: payload?.result?.seed });
-    } else {
-      images.push({ url, saved: false, seed: payload?.result?.seed });
-    }
+    if (saved.error) throw new AIUnavailableError("L’image a été générée, mais son enregistrement sécurisé a échoué. Réessayez ; aucun résultat non sauvegardé ne sera présenté comme définitif.");
+    images.push({ url: admin.storage.from("product-images").getPublicUrl(path).data.publicUrl, saved: true, seed: payload?.result?.seed });
   }
   return {
     images,
     image: images[0]?.url || null,
-    provider: "cloudflare:bria/fibo-edit-1.5",
+    provider: "cloudflare:@cf/black-forest-labs/flux-2-klein-4b",
     action,
-    note: images.every((x) => x.saved)
-      ? "Aperçu généré et enregistré dans votre espace photo. Vérifiez le résultat avant de l'utiliser sur votre fiche produit."
-      : "Aperçu temporaire Cloudflare. Téléchargez-le rapidement ; les liens temporaires expirent.",
+    note: "Image traitée par FLUX.2 Klein dans l’allocation Workers AI gratuite disponible, contrôlée puis enregistrée dans votre espace photo. Vérifiez le résultat avant de l’utiliser.",
   };
 }
 
