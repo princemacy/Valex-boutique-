@@ -1557,6 +1557,35 @@ body.hasbeta .shell .nav{top:34px}
 .tabbar a.on{padding-bottom:5px}
 @keyframes va-active-glow-in{from{opacity:0;transform:translateX(-50%) scaleX(.35)}to{opacity:1;transform:translateX(-50%) scaleX(1)}}
 @media(prefers-reduced-motion:reduce){.tabbar a.on::after{animation:none}}
+
+/* Reprise claire des composants du modèle Mon compte — sans fond noir */
+.me.enter{padding:16px;border:1px solid var(--line);border-radius:22px;background:var(--card,#fff);box-shadow:0 10px 26px -20px rgba(17,17,17,.3)}
+.me__av{background:linear-gradient(145deg,#FFE2C8,#FF9A4D 65%,#FF6A00);color:#252525;box-shadow:0 0 0 3px #fff,0 0 0 5px rgba(255,106,0,.18)}
+.me__n strong{letter-spacing:-.025em}
+.profile-counts{margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.profile-counts .profile-count{display:inline-flex;align-items:center;gap:5px;padding:5px 9px;border:1px solid var(--line);border-radius:999px;background:#fff;font-size:11.5px;color:var(--ink-2)}
+.profile-counts .profile-count b{font-size:12px;color:var(--ink);font-weight:800}
+.account-quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+.account-tile{position:relative;display:flex;align-items:flex-start;gap:10px;min-width:0;min-height:94px;padding:13px 11px;border:1px solid var(--line);border-radius:18px;background:#fff;box-shadow:0 8px 22px -19px rgba(17,17,17,.38);transition:transform .2s ease,border-color .2s ease,background .2s ease}
+.account-tile:active{transform:scale(.98);background:#FFF9F3;border-color:#FFD2B0}
+.account-tile__icon{width:38px;height:38px;flex:0 0 38px;display:grid;place-items:center;border-radius:12px;background:#FFF1E6;color:#E85F00}
+.account-tile__icon svg{width:20px;height:20px}
+.account-tile>span:nth-child(2){display:flex;flex-direction:column;min-width:0;padding-right:8px}
+.account-tile strong{font:700 13.5px/1.25 var(--ff-d);color:var(--ink);overflow-wrap:anywhere}
+.account-tile em{font-style:normal;font-size:11px;line-height:1.35;color:var(--ink-3);margin-top:4px}
+.account-tile>svg:last-child{position:absolute;right:9px;top:10px;width:14px;height:14px;color:var(--ink-4)}
+.account-quick+.card,.account-quick+.lcard{margin-top:16px}
+.me.enter,.account-quick,.prog,.tri,.card.enter,.lcard.enter{animation:va-account-rise .38s cubic-bezier(.22,1,.36,1) both}
+@keyframes va-account-rise{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+.lcard{border-radius:18px;box-shadow:0 8px 24px -22px rgba(17,17,17,.45)}
+.lrow{transition:background .16s ease}
+.lrow:active{background:#FFF7F0}
+.oicons a{padding:8px 2px;border-radius:12px;transition:background .16s ease,transform .16s ease}
+.oicons a:active{background:#FFF1E6;transform:scale(.97)}
+.shop-orders,.card.enter{border-radius:18px}
+@media(max-width:360px){.account-quick{gap:8px}.account-tile{padding:11px 9px;gap:8px}.account-tile__icon{width:34px;height:34px;flex-basis:34px}.account-tile strong{font-size:12.5px}}
+@media(prefers-reduced-motion:reduce){.account-tile,.oicons a,.lrow{transition:none}.me.enter,.account-quick,.prog,.tri,.card.enter,.lcard.enter{animation:none}}
+
 </style>
 <link rel="stylesheet" href="/valex-pro-public.css">
 <link rel="stylesheet" href="/account-messaging.css"><link rel="stylesheet" href="/agent-hub.css"><link rel="stylesheet" href="/partner-dashboard.css">
@@ -4720,6 +4749,12 @@ Object.assign(V,{
       (pct<100?'<a class="prog enter" href="#/compte/infos"><span class="ring" style="--p:'+pct+'"><b>'+pct+'%</b></span><span><strong>Complétez votre profil</strong><span>'+
         (!(adr.data||[]).length?'Ajoutez votre adresse pour commander plus vite.':'Ajoutez votre téléphone et votre département.')+'</span></span>'+ico('chev',2)+'</a>':'')+
       '<div class="tri enter"><a href="#/favoris"><b>'+(fav.data||[]).length+'</b><span>Liste d\'envies</span></a><a href="#/historique"><b>'+vus+'</b><span>Vus récemment</span></a></div>'+
+      '<div class="account-quick enter">'+
+        '<a class="account-tile" href="#/portefeuille"><span class="account-tile__icon">'+ico('wallet')+'</span><span><strong>Mon portefeuille</strong><em>Solde et historique</em></span>'+ico('chev',2)+'</a>'+
+        '<a class="account-tile" href="'+(S.shop?'#/tableau-de-bord':'#/devenir-vendeur')+'"><span class="account-tile__icon">'+ico('shop')+'</span><span><strong>'+(S.shop?'Ma boutique':'Ouvrir ma boutique')+'</strong><em>'+(S.shop?'Produits et commandes':'Créer mon espace vendeur')+'</em></span>'+ico('chev',2)+'</a>'+
+        '<a class="account-tile" href="#/messages"><span class="account-tile__icon">'+ico('chat')+'</span><span><strong>Messages</strong><em>Conversations et suivi</em></span>'+ico('chev',2)+'</a>'+
+        '<a class="account-tile" href="#/compte/infos"><span class="account-tile__icon">'+ico('user')+'</span><span><strong>Mon profil</strong><em>Informations et paramètres</em></span>'+ico('chev',2)+'</a>'+
+      '</div>'+
       (S.shop?'<div class="card enter shop-orders" style="margin-top:12px"><div class="card__h"><h3>Commandes de ma boutique</h3><a class="more" href="#/commandes?t=pending" style="margin-left:auto">Gérer</a></div>'+
         '<div class="oicons">'+[['pending','wait','En attente'],['confirmed','pkg','En cours'],['shipped','truck','Expédiées'],['delivered','star','Livrées'],['cancelled','x','Annulées']].map(([st,ic,lab])=>'<a href="#/commandes?t='+st+'">'+ico(ic)+(shopCnt(st)?'<span class="cnt">'+shopCnt(st)+'</span>':'')+'<span>'+lab+'</span></a>').join('')+'</div></div>':'')+
       '<div class="card enter" style="margin-top:12px"><div class="card__h"><h3>'+ (S.shop?'Mes achats':'Mes commandes') +'</h3><a class="more" href="#/mes-commandes" style="margin-left:auto">Voir tout</a></div>'+
