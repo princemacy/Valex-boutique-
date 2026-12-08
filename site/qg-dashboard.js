@@ -78,9 +78,15 @@ async function queueCounts(role) {
   return Promise.all(jobs.map(async job => {
     try {
       const api = window[job.global];
-      if (!api || typeof api[job.method] !== "function") return { ...job, count: null };
+      if (!api || typeof api[job.method] !== "function" || typeof api.loadAccess !== "function") {
+        return { ...job, count: null };
+      }
+      const gate = await api.loadAccess();
+      // These modules return [] on query errors; verify their own MFA/role gate first
+      // so a denied query is never displayed as a genuine zero-item queue.
+      if (!gate || !gate.access || gate.access.ok !== true) return { ...job, count: null };
       const rows = await api[job.method](job.opts);
-      return { ...job, count: Array.isArray(rows) ? rows.length : null };
+      return { ...job, count: Array.isArray(rows) ? rows.length : null, capped: Array.isArray(rows) && rows.length >= 100 };
     } catch (_) {
       return { ...job, count: null };
     }
@@ -90,8 +96,8 @@ function renderQueues(rows) {
   if (!rows.length) return '<p class="qgd-muted">Aucune file opérationnelle n’est attribuée à ce rôle.</p>';
   return '<div class="qgd-queues">' + rows.map(row =>
     '<a class="qgd-queue" href="' + esc(row.href) + '"><span><b>' + esc(row.label) + '</b><small>' +
-      (row.count === null ? "Comptage non disponible" : row.count === 0 ? "Aucun élément en attente" : "Éléments à traiter") +
-    '</small></span><strong>' + (row.count === null ? "—" : esc(fmtInt(row.count))) + '</strong></a>'
+      (row.count === null ? "Comptage non disponible ou accès refusé" : row.count === 0 ? "Aucun élément en attente" : row.capped ? "Au moins 100 · lecture plafonnée" : "Dossiers chargés") +
+    '</small></span><strong>' + (row.count === null ? "—" : esc(row.capped ? "100+" : fmtInt(row.count))) + '</strong></a>'
   ).join("") + '</div>';
 }
 async function paintSnapshot(root, role) {
