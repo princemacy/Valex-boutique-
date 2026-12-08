@@ -4813,7 +4813,7 @@ Object.assign(V,{
       '<div class="oicons">'+[['pending','wait','En attente'],['confirmed','pkg','En cours'],['shipped','truck','Expédiées'],['delivered','star','À évaluer'],['cancelled','x','Annulées']].map(([s,i,l])=>{
         const n=cnt([s]); return '<a href="#/mes-commandes">'+ico(i)+(n?'<span class="cnt">'+n+'</span>':'')+'<span>'+l+'</span></a>';}).join('')+'</div></div>'+
       '<div class="lcard enter">'+
-        row('#/adresses','pin','Mes adresses')+row('#/compte/infos','user','Mes informations')+row('#/mes-remboursements','ret','Mes remboursements','Suivre l\'état de mes demandes')+row('#/assistance','chat','Assistance','Suivre mes demandes')+row('#/livreurs','truck','Devenir livreur VAlex','Bientôt · inscriptions ouvertes')+'</div>'+
+        row('#/mes-remboursements','ret','Mes remboursements','Suivre l\'état de mes demandes')+row('#/assistance','chat','Assistance','Suivre mes demandes')+row('#/livreurs','truck','Devenir livreur VAlex','Bientôt · inscriptions ouvertes')+'</div>'+
       '<div class="lcard enter">'+row('#/aide','help','Service client','Questions fréquentes, nous écrire')+row('/a-propos','help','À propos')+row('/faq','help','FAQ')+row('#/conditions','doc','Conditions')+row('#/confidentialite','lock','Confidentialité')+
         '<button class="lrow" id="outBtn">'+ico('out')+'<span>Se déconnecter</span></button></div>'+
       '');
