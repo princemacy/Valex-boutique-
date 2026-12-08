@@ -1094,9 +1094,13 @@ test("AI Studio route les demandes de retouche d'une photo vers Cloudflare et af
   const studioEnd = worker.indexOf(";\n", studioStart);
   assert.ok(studioStart >= 0 && studioEnd > studioStart, "HTML du Studio embarqué trouvé");
   const studio = JSON.parse(worker.slice(studioStart + "const VALEX_AI_STUDIO_HTML = ".length, studioEnd));
-  assert.match(studio, /const photoIntent=Boolean\(userMsg\.imgs&&userMsg\.imgs\.length\)/);
-  assert.match(studio, /task:photoIntent\?\(photoAction==="remove_background"\?"clean_photo":"seller_photo"\)/);
-  assert.match(studio, /if\(photoIntent\)body\.photo_action=photoAction/);
+  assert.match(studio, /id:"photo", name:"Luma", tag:"Studio photo · IA image"/);
+  assert.match(studio, /const routeToPhoto=a\.id==="photo"\|\|\(hasImage&&photoEditRequest\)/);
+  assert.match(studio, /task:routeToPhoto\?"seller_photo"/);
+  assert.match(studio, /assistant_persona:routeToPhoto\?"photo"/);
+  assert.match(studio, /if\(routeToPhoto\)\{body\.photo_action=photoAction/);
+  assert.match(studio, /if\(\(a\.id==="photo"\|\|photoEditRequest\)&&!hasImage\)/);
+  assert.match(studio, /retoucher une image, joignez d’abord la photo/);
   assert.match(studio, /responseData\.cutout/);
   assert.ok(studio.includes('reply=String(reply||"").replace(/\\\\n/g,"\\n")'), "les séquences newline échappées sont normalisées");
   assert.ok(studio.includes('id="attach"'), "un bouton de pièce jointe est visible dans le composeur");
@@ -1107,6 +1111,13 @@ test("AI Studio route les demandes de retouche d'une photo vers Cloudflare et af
   const scriptEnd = studio.lastIndexOf("</script>");
   assert.ok(scriptStart >= 0 && scriptEnd > scriptStart, "script du Studio présent");
   assert.doesNotThrow(() => new Function(studio.slice(scriptStart + 8, scriptEnd)), "script AI Studio syntaxiquement valide");
+  const edge = repoFile("supabase/functions/valex-ai/index.ts");
+  const billing = repoFile("supabase/functions/valex-ai/core/ai-billing.mjs");
+  assert.match(edge, /RÈGLES COMMUNES OBLIGATOIRES À TOUS LES ASSISTANTS VALEX/);
+  assert.match(edge, /body\.assistant_persona !== "photo" && !shop/);
+  assert.match(edge, /remove_background: "Remove only the background/);
+  assert.match(edge, /image_output_review_failed/);
+  assert.match(billing, /remove_background: "photo_remove_bg"/);
 });
 
 
