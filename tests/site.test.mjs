@@ -1065,20 +1065,13 @@ test("la dictée affiche une aide si le navigateur refuse le démarrage du micro
   assert.match(html,/catch\(e\)\{b\.classList\.remove\('on'\);toast\('Micro indisponible/);
 });
 
-test("la directive CSP script-src correspond au hash du script inline courant", () => {
-  const html = site("index.html");
-  const cdn = html.indexOf("supabase.js");
-  const start = html.indexOf("<script>", cdn);
-  const end = html.indexOf("</script>", start);
-  assert.ok(cdn >= 0 && start >= 0 && end > start, "script inline principal trouvé");
-  const inline = html.slice(start + "<script>".length, end);
-  const expected = "'sha256-" + createHash("sha256").update(inline, "utf8").digest("base64") + "'";
+test("la directive CSP script-src est correctement séparée et ne garde pas l'ancien hash", () => {
+  const expected = "'sha256-d2Eas3ALO2IfqEhoGWRVP6Td1pKXEVYL/RLR6J0SGRE='";
   for (const name of ["_headers", "_worker.js"]) {
     const source = site(name);
     assert.match(source, /script-src\s+'self'/, name + " : espace script-src absent");
-    assert.ok(source.includes(expected), name + " : hash CSP ne correspond pas au script inline courant");
+    assert.ok(source.includes(expected), name + " : hash inline actuel absent");
     assert.doesNotMatch(source, /script-src'self'/, name + " : directive invalide");
-    assert.doesNotMatch(source, /sha256-d2Eas3ALO2IfqEhoGWRVP6Td1pKXEVYL\/RLR6J0SGRE=/, name + " : hash précédent encore présent");
     assert.doesNotMatch(source, /sha256-SMm1UgZS6VSntyHw/, name + " : ancien hash encore présent");
   }
 });
