@@ -1,0 +1,1 @@
+grant execute on function public.buyer_wallet_internal_transfer(uuid,text,bigint,text) to authenticated;
