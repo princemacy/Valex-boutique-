@@ -54,6 +54,12 @@ function enhanceAccount() {
     const label = item.textContent || "";
     if (/^#\/pro(?:[/?]|$)/i.test(href) || /VAlex\s+Pro\s+(acheteur|vendeur)/i.test(label)) item.remove();
   });
+  // Remove wallet only from the lower navigation list: the top shortcut stays.
+  host.querySelectorAll(".lcard a, .lcard button").forEach((item) => {
+    const href = (item.getAttribute("href") || "").trim();
+    const label = (item.textContent || "").replace(/\s+/g, " ").trim();
+    if (href === "#/portefeuille" || /^Mon portefeuille(?:\s|$)/i.test(label)) item.remove();
+  });
   const securityHref = "#/securite-compte";
   if (!menu.querySelector('a[href="' + securityHref + '"]')) {
     const securityLink = routeLink(securityHref, "Sécurité du compte", "Mot de passe et accès", "◈");
