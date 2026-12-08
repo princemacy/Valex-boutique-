@@ -121,7 +121,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v22/);
+  assert.match(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
   assert.doesNotMatch(sw, /valex-static-v6/);
@@ -849,7 +849,7 @@ test("les défis influenceurs sont servis par le Worker et le cache, sans doublo
   assert.match(challenge, /tiktok_accounts/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /\/influencer-challenges\.js/);
-  assert.match(sw, /valex-static-v22/);
+  assert.match(sw, /valex-static-v23/);
 });
 
 test("les e-mails Auth VAlex ont les variables Supabase réelles et restent hors du frontend", () => {
@@ -981,7 +981,7 @@ test("Kobara utilise le checkout hébergé officiel et masque NatCash indisponib
   assert.ok(natcashButton.includes("NatCash"), "NatCash est proposé dans le sélecteur");
   assert.doesNotMatch(natcashButton, /disabled|indisponible/i);
   assert.match(wallet, /location\.href=d\.payment_url/);
-  assert.match(page, /buyer-wallet\.js\?v=20261207-wallet-net2/);
+  assert.match(page, /buyer-wallet\.js\?v=20261207-wallet-net3/);
 });
 
 
@@ -1120,4 +1120,11 @@ test("recharges acheteur: retenue, montant net et limites 100 HTG à 1M HTG",()=
  assert.ok(edge.includes("net_amount_cents:netCents"));
  assert.ok(migration.includes("between 10000 and 100000000"));
  assert.ok(migration.includes("t.net_amount_cents"));
+});
+
+
+test("buyer wallet uses saved payout and internal transfer with 4.4% VAlex fee",()=>{
+ const js=site("buyer-wallet.js"),edge=repoFile("supabase/functions/valex-kobara/index.ts"),migration=repoFile("supabase/migrations/20261208010000_buyer_wallet_saved_payout_and_internal_transfers.sql");
+ assert.match(js,/buyer_wallet_payout_get/);assert.match(js,/buyer_wallet_payout_set/);assert.match(js,/buyer_wallet_internal_transfer/);
+ assert.match(edge,/buyer_wallet_withdraw_create/);assert.match(migration,/fee:=round\(p_gross_cents\*440\/10000\.0\)/);assert.match(migration,/buyer_wallet_payout_methods/);
 });
