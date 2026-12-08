@@ -9,6 +9,7 @@
 //       capture au succes, liberation en echec, quota Pro visuel). Le cout est impose par le
 //       serveur via credit_costs ; aucune valeur de cout ne vient du navigateur.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { Image as ImageScript } from "npm:imagescript@4.0.1";
 import {
   DESCRIBE_FREE_LIFETIME,
   FREE_TASK_LIMITS,
@@ -641,6 +642,20 @@ async function sellerPhotoEdit(
     throw new InputError("La photo source n’a pas passé le contrôle VAlex. Aucun traitement ni enregistrement n’a été effectué. " + inputReview.text.slice(0, 220), 422, "image_input_review_failed");
   }
   const sourceBytes = Uint8Array.from(atob(image), (c) => c.charCodeAt(0));
+  // FLUX.2 Klein reference images must be below 512x512. Resize in the edge
+  // function so full-resolution phone uploads cannot trigger model validation
+  // errors. Keep aspect ratio; the original remains untouched in the browser.
+  let modelSourceBytes = sourceBytes;
+  let modelSourceMime = mime;
+  try {
+    const decoded = await ImageScript.decode(sourceBytes);
+    const fit = Math.min(480 / decoded.width, 480 / decoded.height, 1);
+    if (fit < 1) decoded.resize({ width: Math.max(1, Math.round(decoded.width * fit)), height: Math.max(1, Math.round(decoded.height * fit)) });
+    modelSourceBytes = await decoded.encodePNG();
+    modelSourceMime = "image/png";
+  } catch (resizeError) {
+    throw new InputError("La photo n’a pas pu être préparée pour le moteur gratuit. Utilisez une image JPEG ou PNG valide, puis réessayez.", 422, "photo_preprocess_failed");
+  }
   let sourceWidth = 512, sourceHeight = 512;
   if (mime === "image/png" && sourceBytes.length >= 24) {
     const view = new DataView(sourceBytes.buffer, sourceBytes.byteOffset, sourceBytes.byteLength);
@@ -663,9 +678,10 @@ async function sellerPhotoEdit(
   if (!Number.isFinite(sourceWidth) || !Number.isFinite(sourceHeight) || sourceWidth < 1 || sourceHeight < 1) {
     sourceWidth = 512; sourceHeight = 512;
   }
-  const outputScale = 1024 / Math.max(sourceWidth, sourceHeight);
-  const outputWidth = Math.max(256, Math.min(1920, Math.round(sourceWidth * outputScale / 16) * 16));
-  const outputHeight = Math.max(256, Math.min(1920, Math.round(sourceHeight * outputScale / 16) * 16));
+  // 768px limits output-neuron usage so the free daily Workers AI allocation lasts longer.
+  const outputScale = 768 / Math.max(sourceWidth, sourceHeight);
+  const outputWidth = Math.max(256, Math.min(768, Math.round(sourceWidth * outputScale / 16) * 16));
+  const outputHeight = Math.max(256, Math.min(768, Math.round(sourceHeight * outputScale / 16) * 16));
   const count = action === "three_variants" ? 3 : 1;
   const variantStyles = ["clean bright studio with soft neutral background", "warm boutique editorial lighting with a restrained scene", "minimal premium catalog composition"];
   const images: { url: string; saved: boolean; seed?: number }[] = [];
@@ -676,7 +692,7 @@ async function sellerPhotoEdit(
     const instruction = count === 1 ? base : base + " Variant " + (n + 1) + ": " + variantStyles[n];
     const form = new FormData();
     form.append("prompt", instruction);
-    form.append("input_image_0", new Blob([sourceBytes], { type: mime }), mime === "image/png" ? "source.png" : "source.jpg");
+    form.append("input_image_0", new Blob([modelSourceBytes], { type: modelSourceMime }), "source.png");
     form.append("width", String(outputWidth));
     form.append("height", String(outputHeight));
     const response = await fetch(
@@ -686,7 +702,9 @@ async function sellerPhotoEdit(
     const payload = await response.json().catch(() => null);
     let output = payload?.result?.image;
     if (!response.ok || payload?.success === false || typeof output !== "string" || !output) {
-      throw new AIUnavailableError("Le modèle photo gratuit Cloudflare est momentanément indisponible ou son quota est épuisé. Aucun modèle payant ne sera appelé.");
+      const providerErrors = Array.isArray(payload?.errors) ? payload.errors.map((x: any) => String(x?.message || x?.code || "")).filter(Boolean).join("; ") : "";
+      const providerMessage = String(payload?.error?.message || payload?.message || providerErrors || "réponse vide ou format inattendu").slice(0, 260);
+      throw new AIUnavailableError("Workers AI FLUX.2 Klein 4B HTTP " + response.status + ": " + providerMessage + ". Aucun fournisseur payant n'a été appelé.");
     }
     let bytes: Uint8Array;
     if (/^https?:\/\//i.test(output)) {
