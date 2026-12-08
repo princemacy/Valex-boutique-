@@ -98,6 +98,43 @@ test("une seule inscription du service worker dans tout le site", () => {
   assert.match(push, /getRegistration as pwaRegistration/);
 });
 
+test("une mise à jour PWA ne recharge pas une session ouverte", () => {
+  const pwa = site("pwa.js");
+  assert.doesNotMatch(pwa, /window\.location\.reload\s*\(/);
+  assert.doesNotMatch(pwa, /controllerchange[\s\S]{0,220}reload/);
+});
+
+test("Portefeuille acheteur reste dans le SPA et ne force plus une navigation complète", () => {
+  const entry = site("account-wallet.js");
+  const wallet = site("buyer-wallet.js");
+  assert.match(entry, /buyer-wallet\.html\?embed=1/);
+  assert.match(entry, /VALEX_WALLET_CLOSE/);
+  assert.doesNotMatch(entry, /location\.assign\(/);
+  assert.match(wallet, /window\.top\.location\.assign\(d\.payment_url\)/);
+  assert.match(wallet, /VALEX_WALLET_CLOSE/);
+});
+
+test("AI Studio s'ouvre en couche intégrée avec une politique de frame strictement same-origin", () => {
+  const agent = site("agent.js");
+  const worker = site("_worker.js");
+  assert.match(agent, /openStudioOverlay/);
+  assert.match(agent, /event\.source !== vaStudioFrame\.contentWindow/);
+  assert.match(worker, /frame-ancestors 'self'/);
+  assert.match(worker, /x-frame-options.*SAMEORIGIN/);
+  assert.match(worker, /VALEX_AI_STUDIO_CLOSE/);
+});
+
+test("les vues principales et le portefeuille disposent de breakpoints téléphone/tablette/ordinateur", () => {
+  const html = site("index.html");
+  const wallet = site("buyer-wallet.html");
+  assert.doesNotMatch(html, /maximum-scale=1|user-scalable=no/);
+  assert.match(html, /@media\(min-width:1440px\)/);
+  assert.match(html, /@media\(max-height:560px\) and \(orientation:landscape\)/);
+  assert.match(wallet, /grid-template-areas/);
+  assert.match(wallet, /@media\(min-width:1280px\)/);
+  assert.match(wallet, /100dvh/);
+});
+
 test("les alertes utilisent le push natif du navigateur, sans application ntfy", () => {
   const html = site("index.html");
   const push = site("push.js");
