@@ -118,7 +118,7 @@ export function billingFor(task, opts = {}) {
     case "clean_photo":
       return { side: "seller", kind: "photo", op: photoAction === "remove_background" ? "photo_remove_bg" : "photo_light_enhance" };
     case "seller_photo": {
-      const operations = { light_enhance: "photo_light_enhance", new_scene: "photo_new_scene", pro_background: "photo_pro_background", protected_retouch: "photo_protected_retouch", three_variants: "photo_three_variants" };
+      const operations = { light_enhance: "photo_light_enhance", new_scene: "photo_new_scene", pro_background: "photo_pro_background", protected_retouch: "photo_protected_retouch", three_variants: "photo_three_variants", remove_background: "photo_remove_bg" };
       const op = operations[photoAction];
       return op && hasShop ? { side: "seller", kind: "photo", op } : null;
     }
