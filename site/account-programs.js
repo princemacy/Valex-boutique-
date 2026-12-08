@@ -55,7 +55,7 @@ function enhanceAccount() {
     if (/^#\/pro(?:[/?]|$)/i.test(href) || /VAlex\s+Pro\s+(acheteur|vendeur)/i.test(label)) item.remove();
   });
   const securityHref = "#/securite-compte";
-  if (!host.querySelector('a[href="' + securityHref + '"]')) {
+  if (!menu.querySelector('a[href="' + securityHref + '"]')) {
     const securityLink = routeLink(securityHref, "Sécurité du compte", "Mot de passe et accès", "◈");
     securityLink.id = "valex-account-security-link";
     const partnerItem = menu.querySelector("#valex-partner-dashboard-link");
@@ -63,7 +63,7 @@ function enhanceAccount() {
     else menu.appendChild(securityLink);
   }
   const walletHref = "#/portefeuille";
-  if (!host.querySelector('a[href="' + walletHref + '"]')) {
+  if (!menu.querySelector('a[href="' + walletHref + '"]')) {
     const walletLink = routeLink(walletHref, "Mon portefeuille", "Soldes et historique en lecture seule", "▣");
     walletLink.id = "valex-account-wallet-link";
     const securityItem = menu.querySelector("#valex-account-security-link");
@@ -71,7 +71,7 @@ function enhanceAccount() {
     else menu.appendChild(walletLink);
   }
   const partnerHref = "#/espace-partenaires";
-  if (!host.querySelector('a[href="' + partnerHref + '"]')) {
+  if (!menu.querySelector('a[href="' + partnerHref + '"]')) {
     const partnerLink = routeLink(partnerHref, "Espace partenaires", "Contrats, permissions et commissions", "◆");
     partnerLink.id = "valex-partner-dashboard-link";
     const oldProgram = menu.querySelector("#valex-ambassador-link");
@@ -79,7 +79,7 @@ function enhanceAccount() {
     else menu.appendChild(partnerLink);
   }
   const href = "#/programme-ambassadeur?type=ambassadeur";
-  if (host.querySelector("a[href='" + href + "']")) return;
+  if (menu.querySelector("a[href='" + href + "']")) return;
   const link = routeLink(href, "Ambassadeur / partenaire", "", "★");
   link.id = "valex-ambassador-link";
   const messages = menu.querySelector("a[href='#/messages']");
