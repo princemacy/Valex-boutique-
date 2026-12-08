@@ -170,12 +170,14 @@ export function normalizeStaff(rows) {
   const out = [];
   for (const row of Array.isArray(rows) ? rows : []) {
     if (!isPlainObject(row)) continue;
-    const id = uuid(row.id);
+    const id = uuid(row.user_id || row.id);
     if (!id || seen.has(id)) continue;
-    const role = isStaffRole(row.role) ? row.role : null;
+    const roleValue = row.staff_role || row.role;
+    const role = isStaffRole(roleValue) ? roleValue : null;
     if (!role) continue;
     const firstName = cleanText(row.first_name, 80) || null;
     const lastName = cleanText(row.last_name, 80) || null;
+    const name = cleanText(row.display_name, 100) || [firstName, lastName].filter(Boolean).join(" ") || null;
     seen.add(id);
     out.push({
       id,
@@ -183,8 +185,10 @@ export function normalizeStaff(rows) {
       roleLabel: roleLabel(role),
       firstName,
       lastName,
-      name: [firstName, lastName].filter(Boolean).join(" ") || null,
-      blocked: Boolean(row.is_blocked),
+      name,
+      blocked: row.is_blocked === true || row.active === false,
+      active: row.active !== false && row.is_blocked !== true,
+      mfaConfirmedAt: isoDate(row.mfa_confirmed_at),
       createdAt: isoDate(row.created_at),
     });
   }
