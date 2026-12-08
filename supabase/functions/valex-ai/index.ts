@@ -627,20 +627,19 @@ async function sellerPhotoEdit(
   const images: { url: string; saved: boolean; seed?: number }[] = [];
   for (let n = 0; n < count; n++) {
     const instruction = count === 1 ? base : base + " Variant " + (n + 1) + ": " + variantStyles[n];
-    const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + K.cloudflare_account + "/ai/run", {
+    const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + K.cloudflare_account + "/ai/run/bria/fibo-edit-1.5", {
       method: "POST",
       headers: { Authorization: "Bearer " + K.cloudflare_token, "Content-Type": "application/json" },
+      // Cloudflare's model-specific REST endpoint accepts the FIBO input directly.
+      // Do not wrap it in { model, input }; that envelope belongs to other APIs.
       body: JSON.stringify({
-        model: "bria/fibo-edit-1.5",
-        input: {
-          instruction,
-          images: [dataUri],
-          prompt_content_moderation: true,
-          visual_input_content_moderation: true,
-          visual_output_content_moderation: true,
-          ip_signal: true,
-          output_type: "png",
-        },
+        instruction,
+        images: [dataUri],
+        prompt_content_moderation: true,
+        visual_input_content_moderation: true,
+        visual_output_content_moderation: true,
+        ip_signal: true,
+        output_type: "png",
       }),
       signal: options.signal,
     });
@@ -1414,7 +1413,7 @@ Deno.serve(async (req) => {
     return J({ ...publicOut, ...meta });
   } catch (e) {
     const err = e as Error;
-    await admin.from("ai_log").insert({ user_id: user.id, task, ok: false, ms: Date.now() - t0, err: err.message.slice(0, 500) });
+    await admin.from("ai_log").insert({ user_id: user.id, task, ok: false, ms: Date.now() - t0, err: (e instanceof AIUnavailableError ? e.detail : err.message).slice(0, 500) });
     await logGuardEvent({ user_id: user.id, conversation_id: conversationId || null, assistant_mode: SELLER_TASKS.has(task) ? "seller" : task === "support" ? "support" : "buyer", task, event_code: err instanceof InputError && err.code === "cloudflare_not_configured" ? "cloudflare_configuration_missing" : "request_failed", severity: err instanceof InputError ? "medium" : "high", request_id: requestId, detail: err.message, metadata: { duration_ms: Date.now() - t0 } });
     if (e instanceof InputError) return J({ error: err.message, code: e.code }, e.status);
     if (e instanceof AIUnavailableError) {
