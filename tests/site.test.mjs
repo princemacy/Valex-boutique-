@@ -1155,6 +1155,8 @@ test("le centre de commandement QG utilise les autorisations serveur et les modu
   assert.ok(dashboard.includes('VAlexModeration'));
   assert.ok(dashboard.includes('VAlexAdModeration'));
   assert.ok(dashboard.includes('VAlexSupportStaff'));
+  assert.ok(dashboard.includes('gate.access.ok !== true'));
+  assert.ok(dashboard.includes('row.capped ? "100+"'));
   assert.ok(qg.includes('STAFF_ROLES.includes(data)'));
   assert.ok(qg.includes('staff_list'));
   assert.ok(!dashboard.includes('buyer_wallet_withdrawals'));
