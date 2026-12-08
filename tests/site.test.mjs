@@ -116,7 +116,9 @@ test("Portefeuille acheteur reste dans le SPA et ne force plus une navigation co
 
 test("AI Studio s'ouvre en couche intégrée avec une politique de frame strictement same-origin", () => {
   const agent = site("agent.js");
+  const hub = site("agent-hub.js");
   const worker = site("_worker.js");
+  assert.match(hub, /window\\.VAlexAgentStudio\\.open\\(\\)/);
   assert.match(agent, /openStudioOverlay/);
   assert.match(agent, /event\.source !== vaStudioFrame\.contentWindow/);
   assert.match(worker, /frame-ancestors 'self'/);
