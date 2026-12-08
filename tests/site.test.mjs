@@ -651,7 +651,7 @@ test("les compteurs sociaux sont consolidés dans le profil du compte", () => {
   assert.ok(html.includes("followingCount"));
   assert.ok(html.includes('class="profile-counts"'));
   assert.ok(html.includes("Acheteur · Boutique liée"));
-  assert.ok(html.includes("row('#/messages','chat','Messages'"));
+  assert.ok(html.includes('href="#/messages"') && html.includes("<strong>Messages</strong>"));
   assert.ok(!html.includes("Boutiques suivies</span></a></div>"));
 });
 
@@ -1066,7 +1066,7 @@ test("la dictée affiche une aide si le navigateur refuse le démarrage du micro
 });
 
 test("la directive CSP script-src est correctement séparée et ne garde pas l'ancien hash", () => {
-  const expected = "'sha256-FMFOw43YSL1CsaURkWKwGlHP8S/Hfn6PSKmj45sp0rs='";
+  const expected = "'sha256-7U5aT85rx8FJPOpjpRcyV1XjJ7x34aDfQ3V1AIkPsI8='";
   for (const name of ["_headers", "_worker.js"]) {
     const source = site(name);
     assert.match(source, /script-src\s+'self'/, name + " : espace script-src absent");
