@@ -371,7 +371,7 @@ test("la route accueil preserve le script principal sans patch legacy et retire 
   const handler = factory()();
 
   const managed = [
-    "/ads.js", "/qg.js", "/finance.js", "/refunds.js", "/moderation.js",
+    "/ads.js", "/qg.js", "/qg-dashboard.js", "/finance.js", "/refunds.js", "/moderation.js",
     "/support-staff.js", "/ad-moderation.js", "/disputes.js", "/notification-prefs.js",
     "https://valexboutique.store/ads.js?v=2",
   ];
@@ -1139,4 +1139,31 @@ test("buyer wallet uses saved payout and internal transfer with 4.4% VAlex fee",
  const js=site("buyer-wallet.js"),edge=repoFile("supabase/functions/valex-kobara/index.ts"),migration=repoFile("supabase/migrations/20261208010000_buyer_wallet_saved_payout_and_internal_transfers.sql");
  assert.match(js,/buyer_wallet_payout_get/);assert.match(js,/buyer_wallet_payout_set/);assert.match(js,/buyer_wallet_internal_transfer/);
  assert.match(edge,/buyer_wallet_withdraw_create/);assert.match(migration,/fee:=round\(p_gross_cents\*440\/10000\.0\)/);assert.match(migration,/buyer_wallet_payout_methods/);
+});
+
+
+test("le centre de commandement QG utilise les autorisations serveur et les modules existants", () => {
+  const dashboard = repoFile("site/qg-dashboard.js");
+  const qg = repoFile("site/qg.js");
+  const html = repoFile("site/index.html");
+  assert.ok(html.includes('/qg-dashboard.js?v=20261208-qg-hub'));
+  assert.ok(dashboard.includes('admin_stats'));
+  assert.ok(dashboard.includes('admin_service_status'));
+  assert.ok(dashboard.includes('admin_storage_state'));
+  assert.ok(dashboard.includes('monitor_alerts'));
+  assert.ok(dashboard.includes('VAlexDisputes'));
+  assert.ok(dashboard.includes('VAlexModeration'));
+  assert.ok(dashboard.includes('VAlexAdModeration'));
+  assert.ok(dashboard.includes('VAlexSupportStaff'));
+  assert.ok(qg.includes('STAFF_ROLES.includes(data)'));
+  assert.ok(qg.includes('staff_list'));
+  assert.ok(!dashboard.includes('buyer_wallet_withdrawals'));
+});
+
+test("le centre QG n'expose aucun accès aux statistiques avant la validation du rôle et de la MFA", () => {
+  const dashboard = repoFile("site/qg-dashboard.js");
+  const qg = repoFile("site/qg.js");
+  assert.ok(dashboard.includes('!access.access.ok'));
+  assert.ok(dashboard.includes('STAFF.includes(access.role)'));
+  assert.ok(qg.includes('assessAccess({ moduleAvailable, isStaff, aal })'));
 });
