@@ -158,7 +158,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v23/);
+  assert.match(sw, /valex-static-v24/);\n  assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
   assert.doesNotMatch(sw, /valex-static-v6/);
@@ -193,7 +193,7 @@ test("le hash CSP reste synchronise entre index.html, _headers et _worker.js", (
     const text = site(name);
     assert.ok(text.includes(expected), `${name} ne contient pas ${expected}`);
     assert.ok(text.includes("https://accounts.google.com"), `${name} n'autorise pas Google GIS`);
-    assert.ok(text.includes("frame-src https://accounts.google.com"), `${name} n'autorise pas le cadre Google`);
+    assert.ok(text.includes("frame-src 'self' https://accounts.google.com"), `${name} n'autorise pas le cadre Google`);
     assert.ok(text.includes("frame-ancestors 'none'"), `${name} n'a plus frame-ancestors`);
   }
 });
@@ -818,7 +818,7 @@ test("VAlex Intelligence masque les fournisseurs, permet de couper Auto et rése
   const billing = repoFile("supabase/functions/valex-ai/core/ai-billing.mjs");
 
   assert.ok(hub.includes("vaStudioLauncher"));
-  assert.ok(hub.includes("window.location.href=\"/ai-studio\""));
+  assert.ok(hub.includes("window.VAlexAgentStudio.open()"));
   assert.ok(hub.includes("legacyPanel.remove()"));
   assert.ok(hub.includes("toggleAutoMode"));
   assert.ok(hub.includes("assistant_persona:S.persona"));
