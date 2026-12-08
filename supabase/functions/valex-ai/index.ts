@@ -301,25 +301,46 @@ async function askCloudflare(msgs: Msg[], json = false, signal?: AbortSignal): P
 
 async function cloudflareVision(image: string, prompt: string, signal?: AbortSignal): Promise<Out> {
   const K = await keys();
-  if (!K.cloudflare_account || !K.cloudflare_token) {
-    throw new InputError("Cloudflare Workers AI n'est pas configuré pour l'analyse photo.", 503, "cloudflare_not_configured");
-  }
   const mime = image.startsWith("iVBORw0KGgo") ? "image/png" : "image/jpeg";
   const imageData = "data:" + mime + ";base64," + image;
-  const endpoint = "https://api.cloudflare.com/client/v4/accounts/" + K.cloudflare_account + "/ai/run/@cf/moondream/moondream3.1-9B-A2B";
-  const response = await withTimeout(fetch(endpoint, {
-    method: "POST",
-    headers: { Authorization: "Bearer " + K.cloudflare_token, "Content-Type": "application/json" },
-    body: JSON.stringify({ task: "query", image: imageData, question: prompt, reasoning: false, max_tokens: 1200 }),
-    signal,
-  }), 45000, signal);
-  const payload = await response.json().catch(() => null);
-  const value = payload?.result;
-  const text = typeof value === "string" ? value : String(value?.answer || value?.response || value?.description || value?.text || "");
-  if (!response.ok || payload?.success === false || !text.trim()) {
-    throw new AIUnavailableError("Cloudflare Vision inference failed: " + response.status + " " + JSON.stringify(payload?.errors || payload).slice(0, 200));
+  let cloudflareFailure = "Cloudflare Moondream returned no usable text";
+  if (K.cloudflare_account && K.cloudflare_token) {
+    try {
+      const endpoint = "https://api.cloudflare.com/client/v4/accounts/" + K.cloudflare_account + "/ai/run/@cf/moondream/moondream3.1-9B-A2B";
+      const response = await withTimeout(fetch(endpoint, {
+        method: "POST",
+        headers: { Authorization: "Bearer " + K.cloudflare_token, "Content-Type": "application/json" },
+        // Workers AI Moondream expects its model-specific input directly.
+        body: JSON.stringify({ task: "query", image: imageData, question: prompt, reasoning: false }),
+        signal,
+      }), 45000, signal);
+      const payload = await response.json().catch(() => null);
+      const value = payload?.result;
+      const answer = typeof value === "string" ? value
+        : typeof value?.answer === "string" ? value.answer
+        : typeof value?.response === "string" ? value.response
+        : typeof value?.description === "string" ? value.description
+        : typeof value?.text === "string" ? value.text : "";
+      if (response.ok && payload?.success !== false && answer.trim()) {
+        return { text: answer.trim(), provider: "cloudflare:moondream3.1-9B-A2B" };
+      }
+      cloudflareFailure = "Cloudflare Moondream HTTP " + response.status + " returned an empty/invalid model result";
+    } catch (e) {
+      cloudflareFailure = "Cloudflare Moondream: " + String((e as Error).message || e).slice(0, 180);
+    }
+  } else {
+    cloudflareFailure = "Cloudflare Workers AI credentials are not configured";
   }
-  return { text: text.trim(), provider: "cloudflare:moondream3.1-9B-A2B" };
+  // Fail-closed image review fallback: Gemini analyzes the same image, under the
+  // exact same VALEX_IMAGE_POLICY review prompt. If no Gemini key/provider works,
+  // throw and do not edit or store the image.
+  try {
+    const review = await gemini([{ role: "user", content: prompt }], image, false, signal);
+    if (review.text.trim()) return { text: review.text.trim(), provider: "gemini-vision-fallback:" + review.provider };
+  } catch (e) {
+    throw new AIUnavailableError("Image safety review unavailable. " + cloudflareFailure + "; Gemini fallback: " + String((e as Error).message || e).slice(0, 220));
+  }
+  throw new AIUnavailableError("Image safety review unavailable. " + cloudflareFailure + "; Gemini fallback returned no text.");
 }
 
 function parseJson(t: string) {
