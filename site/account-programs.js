@@ -62,14 +62,6 @@ function enhanceAccount() {
     if (partnerItem) partnerItem.after(securityLink);
     else menu.appendChild(securityLink);
   }
-  const walletHref = "#/portefeuille";
-  if (!menu.querySelector('a[href="' + walletHref + '"]')) {
-    const walletLink = routeLink(walletHref, "Mon portefeuille", "Soldes et historique en lecture seule", "▣");
-    walletLink.id = "valex-account-wallet-link";
-    const securityItem = menu.querySelector("#valex-account-security-link");
-    if (securityItem) securityItem.before(walletLink);
-    else menu.appendChild(walletLink);
-  }
   const partnerHref = "#/espace-partenaires";
   if (!menu.querySelector('a[href="' + partnerHref + '"]')) {
     const partnerLink = routeLink(partnerHref, "Espace partenaires", "Contrats, permissions et commissions", "◆");
