@@ -602,6 +602,8 @@ function closeStudioOverlay(fromHistory = false) {
   if (shouldGoBack) history.back();
 }
 
+window.VAlexAgentStudio = { open: openStudioOverlay };
+window.addEventListener("valex:open-ai-studio", () => openStudioOverlay());
 window.addEventListener("message", (event) => {
   if (event.origin !== location.origin || !vaStudioFrame || event.source !== vaStudioFrame.contentWindow) return;
   if (event.data && event.data.type === "VALEX_AI_STUDIO_CLOSE") closeStudioOverlay();
