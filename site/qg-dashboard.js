@@ -228,6 +228,13 @@ function watch() {
   if (body && body.querySelector("#qgevents")) mount(body);
 }
 function install() {
+  if (!document.querySelector('link[data-qgd-styles]')) {
+    const stylesheet = document.createElement("link");
+    stylesheet.rel = "stylesheet";
+    stylesheet.href = "/qg-dashboard.css?v=20261208-qg-hub";
+    stylesheet.dataset.qgdStyles = "true";
+    document.head.appendChild(stylesheet);
+  }
   const view = document.getElementById("view") || document.body;
   if ("MutationObserver" in window) {
     const observer = new MutationObserver(watch);
