@@ -20,7 +20,8 @@
     else btn.textContent="Assistant IA";
     btn.addEventListener("click",event=>{
       event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
-      window.location.href="/ai-studio";
+      if(window.VAlexAgentStudio&&typeof window.VAlexAgentStudio.open==="function")window.VAlexAgentStudio.open();
+      else window.dispatchEvent(new Event("valex:open-ai-studio"));
     },true);
     original.replaceWith(btn);
     const legacyPanel=document.querySelector("#agentShell");
