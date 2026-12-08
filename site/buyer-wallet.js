@@ -42,7 +42,7 @@ async function call(path,opt){
    if(w.error)throw w.error;if(t.error)throw t.error;if(top.error)throw top.error;if(wd.error)throw wd.error;if(payout.error)throw payout.error;
    const paidTopups=new Map((top.data||[]).filter(x=>x.status==="paid").map(x=>[String(x.id),x]));
    const tx=(t.data||[]).filter(x=>x.transaction_type!=="withdrawal").map(x=>{const p=paidTopups.get(String(x.reference_id||""));return {
-     type:({topup:"in",refund:"in",purchase:"buy",adjustment:"buy"})[x.transaction_type]||"buy",
+     type:({topup:"in",refund:"in",transfer_received:"in",transfer_sent:"out",purchase:"buy",adjustment:"buy"})[x.transaction_type]||"buy",
      amt:Number(x.amount_cents||0)/100,method:String(x.provider||"").toLowerCase().includes("natcash")?"NatCash":String(x.provider||"").toLowerCase().includes("moncash")?"MonCash":"",
      st:x.status==="posted"?"success":x.status==="failed"?"failed":"pending",ts:x.created_at,ref:x.reference_id||"",memo:x.memo||"",fee:p?Number(p.fee_cents||0)/100:0,charge:p?Number(p.charge_amount_cents||p.amount_cents||0)/100:0
    }});
@@ -167,14 +167,14 @@ function openSheet(m){
 <div class="fld"><label for="amt">Montant (GDS)</label><input class="inp" id="amt" type="number" inputmode="numeric" min="${min}" max="${isIn?max:'' }" step="1" placeholder="Minimum ${fmt(min)}" autocomplete="off"></div>${isIn?'<p class="hint" id="fee-preview">Retenue VAlex estimée : 3,4 %</p>':''}
 <div class="fld"><div class="q">${(isIn?[100,500,1000,5000,10000,1000000]:[500,1000,5000]).map(v=>`<button type="button" data-v="${v}">${fmt(v)}</button>`).join('')}${isIn?'':'<button type="button" data-v="all">Tout retirer</button>'}</div></div>
 <div class="fld"><div class="lb">Moyen de paiement</div><div class="seg"><button type="button" aria-pressed="true" data-m="moncash">MonCash</button><button type="button" aria-pressed="false" data-m="natcash" >NatCash</button></div></div>
-${isIn?'':'<div class="fld"><label for="tel">Numéro à créditer</label><div class="pre"><span>+509</span><input id="tel" type="tel" inputmode="numeric" placeholder="XX XX XX XX" autocomplete="tel-national"></div></div>'}
+${isIn?'':S.payout?'<div class="fld"><label>Numéro de retrait permanent</label><div class="hint">'+esc(S.payout.phone_masked)+' · '+esc(MN[S.payout.method])+'</div></div>':'<div class="fld"><label>Destination à enregistrer au premier retrait</label><div class="hint">Elle sera conservée pour ce compte.</div></div>'}
 <p class="err" id="err" role="alert"></p>
 <button class="cta" id="go">${isIn?'Payer avec Kobara':'Continuer'}</button>
 <p class="hint" style="margin-top:12px">${isIn?`Le solde sera crédité uniquement après confirmation du paiement par Kobara. Recharge de 100 à 1 000 000 GDS. La retenue VAlex est déduite du montant payé.`:`Retrait minimal : ${fmt(min)} GDS${S.lim.fee?' · frais : '+fmt(S.lim.fee)+' GDS':''}. Les retraits du portefeuille acheteur sont indépendants du solde vendeur.`}</p>
 <button class="ghost" id="cancel">Annuler</button>`;
   if(isIn){const preview=()=>{const v=Math.floor(Number($('amt').value)||0),fee=Math.round(v*3.4)/100,net=v-fee;$('fee-preview').textContent=v>=min&&v<=max?'Retenue VAlex (3,4 %) : '+fmtMoney(fee)+' GDS · Crédit net : '+fmtMoney(net)+' GDS · Payé chez Kobara : '+fmtMoney(v)+' GDS':'Recharge : 100 à 1 000 000 GDS · retenue 3,4 %';};$('amt').addEventListener('input',preview);preview();}
   $('sb').querySelectorAll('.q button').forEach(b=>b.onclick=()=>{$('amt').value=b.dataset.v==='all'?Math.floor(S.bal):b.dataset.v;$('amt').dispatchEvent(new Event('input',{bubbles:true}))});
-  $('sb').querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{if(b.disabled)return;method=b.dataset.m;$('bn').src=BN[mode][method];$('bn').alt=(mode==='in'?'Recharge':'Retrait')+' par '+MN[method];$('sb').querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-pressed',x===b))});
+  $('sb').querySelectorAll('.seg button').forEach(b=>{if(!isIn&&S.payout){b.disabled=true;b.setAttribute('aria-pressed',b.dataset.m===S.payout.method)}b.onclick=()=>{if(b.disabled)return;method=b.dataset.m;$('bn').src=BN[mode][method];$('bn').alt=(mode==='in'?'Recharge':'Retrait')+' par '+MN[method];$('sb').querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-pressed',x===b))}});
   $('go').onclick=validate;$('cancel').onclick=closeSheet;openOv();setTimeout(()=>$('amt').focus(),50);
 }
 function closeSheet(){$('ov').hidden=true;document.body.style.overflow='';busy=false}
