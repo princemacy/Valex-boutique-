@@ -214,6 +214,17 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
   if(save)return out({error:"La session a été créée, mais son suivi n’est pas enregistré. Contactez le support avant toute nouvelle tentative."},503,req.headers.get("origin"));
   return out({topup_id:topup.id,checkout_url:checkout,payment_id:String(payment.id),amount_cents:amountCents,fee_cents:feeCents,charge_amount_cents:chargeCents,net_amount_cents:netCents,status:"pending"},200,req.headers.get("origin"));
 }
+async function walletWithdrawCreate(req:Request,b:Record<string,unknown>,userId:string) {
+ const amountCents=moneyCents(b.amount_gds),key=String(b.idempotency_key??"");
+ if(amountCents===null||amountCents<50000||amountCents>100000000||key.length<12||key.length>120)
+   return out({error:"Retrait invalide. Montant minimum 500 HTG et maximum 1 000 000 HTG."},422,req.headers.get("origin"));
+ const {data:p,error:pe}=await db.from("buyer_wallet_payout_methods").select("method,phone").eq("user_id",userId).maybeSingle();
+ if(pe||!p)return out({error:"Enregistrez d’abord votre numéro de retrait permanent dans votre portefeuille."},409,req.headers.get("origin"));
+ const {data,error}=await db.rpc("buyer_wallet_withdraw_create",{p_user:userId,p_key:key,p_amount_cents:amountCents,p_method:p.method,p_phone:p.phone,p_fee_cents:0});
+ if(error)return out({error:error.message||"Demande de retrait impossible."},422,req.headers.get("origin"));
+ return out(data,200,req.headers.get("origin"));
+}
+
 async function walletTopupStatus(req:Request,b:Record<string,unknown>,userId:string) {
   const id=String(b.topup_id??"");
   if(!/^[0-9a-f-]{36}$/i.test(id))return out({error:"Référence de recharge invalide."},400,req.headers.get("origin"));
@@ -391,6 +402,7 @@ Deno.serve(async(req:Request)=>{
     if(b.action==="status")return await status(req,b,u.id);
     if(b.action==="buyer_wallet_topup_create")return await walletTopupCreate(req,b,u.id);
     if(b.action==="buyer_wallet_topup_status")return await walletTopupStatus(req,b,u.id);
+    if(b.action==="buyer_wallet_withdraw_create")return await walletWithdrawCreate(req,b,u.id);
     return out({error:"Action inconnue."},400,origin);
   }catch(e){
     const message=e instanceof Error?e.message:"Erreur serveur.";
