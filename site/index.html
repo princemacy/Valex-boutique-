@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover>
 <title>VAlex Boutique | Boutique en ligne en Haïti</title>
 <meta property="og:title" content="VAlex Boutique | Boutique en ligne en Haïti">
 <meta property="og:description" content="Achetez et vendez en ligne en Haïti. Boutiques vérifiées, paiement à la livraison, support en français et en créole.">
@@ -1637,6 +1637,46 @@ body.hasbeta .shell .nav{top:34px}
 .shop-orders,.card.enter{border-radius:18px}
 @media(max-width:360px){.account-quick{gap:8px}.account-tile{padding:11px 9px;gap:8px}.account-tile__icon{width:34px;height:34px;flex-basis:34px}.account-tile strong{font-size:12.5px}}
 @media(prefers-reduced-motion:reduce){.account-tile,.oicons a,.lrow{transition:none}.me.enter,.account-quick,.prog,.tri,.card.enter,.lcard.enter{animation:none}}
+
+
+/* VAlex — adaptation fluide aux téléphones, tablettes, ordinateurs et écrans larges. */
+:root{--va-gutter:clamp(12px,2.2vw,38px)}
+html,body{min-height:100%;min-height:100dvh}
+.shell{min-height:100svh;min-height:100dvh}
+.main{min-width:0;padding-left:var(--va-gutter);padding-right:var(--va-gutter)}
+.page{width:100%;max-width:1320px}
+#view,#view>*{min-width:0}
+#view img,#view video{max-width:100%}
+#view :is(.card,.phead,.pgrid,.mgrid,.rayon-grid,.catpage,.me,.account-quick,.account-grid){min-width:0;max-width:100%}
+.pgrid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:clamp(8px,1vw,16px)}
+@media(min-width:640px){
+  .main{padding-left:clamp(22px,2.6vw,36px);padding-right:clamp(22px,2.6vw,36px)}
+  .page{max-width:1280px}
+  .pgrid{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+}
+@media(min-width:960px){
+  .page{max-width:1360px}
+  .pgrid{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+}
+@media(min-width:1440px){
+  .page{max-width:1480px}
+  .pgrid{grid-template-columns:repeat(5,minmax(0,1fr))!important}
+  .main{padding-left:clamp(32px,3vw,52px);padding-right:clamp(32px,3vw,52px)}
+}
+@media(max-width:420px){
+  .main{padding-left:12px;padding-right:12px}
+  .trust{padding:17px 14px}
+  .t-h1{font-size:clamp(22px,6vw,26px)}
+  .pgrid{gap:8px}
+}
+@media(max-height:560px) and (orientation:landscape){
+  :root{--tab-h:52px}
+  .topbar{padding-top:6px;padding-bottom:6px}
+  .main{padding-top:10px;padding-bottom:calc(var(--tab-h) + 76px + env(safe-area-inset-bottom,0px))}
+  .tabbar a{gap:1px;font-size:9.5px}
+  .tabbar a svg{width:18px;height:18px}
+  .modal__box{max-height:88dvh;overflow:auto}
+}
 
 </style>
 <link rel="stylesheet" href="/valex-pro-public.css">
@@ -10192,12 +10232,12 @@ start().catch(error=>{
 <script type="module" src="/locale.js"></script>
 <script type="module" src="/account-programs.js?v=20261206-r2"></script>
 <script type="module" src="/account-security.js?v=20261207-fix1"></script>
-<script type="module" src="/account-wallet.js?v=20261207-wallet-fix2"></script>
+<script type="module" src="/account-wallet.js?v=20261208-navigation-responsive"></script>
 <script type="module" src="/partner-dashboard.js?v=20261206-r2"></script>
 <script type="module" src="/support.js"></script>
-<script type="module" src="/agent.js?v=20261207-studio-direct-2"></script>
-<script type="module" src="/agent-hub.js?v=20261207-studio-direct-2"></script>
-<script type="module" src="/pwa.js"></script>
+<script type="module" src="/agent.js?v=20261208-navigation-responsive"></script>
+<script type="module" src="/agent-hub.js?v=20261208-navigation-responsive"></script>
+<script type="module" src="/pwa.js?v=20261208-navigation-responsive"></script>
 <script type="module" src="/push.js"></script>
 </body>
 </html>

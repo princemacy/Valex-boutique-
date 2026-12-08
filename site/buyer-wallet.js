@@ -1,6 +1,10 @@
 const SB_URL="https://amigpgmtbyfobbcjlave.supabase.co",SB_KEY="sb_publishable_OVLKYU3-9c-t_3UwY92UzQ_kxd1Z63Q";
 window.sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const API={base:'',timeout:15000};
+const embedded=window.parent!==window;
+const walletReturn=status=>embedded
+ ? location.origin+"/#/portefeuille?payment="+encodeURIComponent(status)
+ : location.origin+"/buyer-wallet.html?payment="+encodeURIComponent(status);
 const T=[
 {n:'Blanc',min:0,chip:'0',sw:'#FFFFFF',bg:'linear-gradient(145deg,#FFFFFF,#FBFBFB 55%,#F1F1F1)',ink:'#141414',sub:'#5F5F5F',edge:'rgba(0,0,0,.10)',sh:'0 12px 28px rgba(20,20,20,.08)',sheen:0,sc:'rgba(255,255,255,.85)',prism:0,facet:0,ff:'#fff',gloss:.4},
 {n:'Crème',min:500,chip:'500',sw:'#F5E9CB',bg:'linear-gradient(145deg,#FFFCF2,#F9F0D9 55%,#F0E2BC)',ink:'#33290F',sub:'#5E4F2B',edge:'rgba(140,110,40,.28)',sh:'0 14px 30px rgba(150,120,50,.20)',sheen:0,sc:'rgba(255,255,255,.85)',prism:0,facet:0,ff:'#fff',gloss:.5},
@@ -53,7 +57,7 @@ async function call(path,opt){
  }
  const b=JSON.parse(opt.body||"{}");
  if(path==="/topups"){
-   const {data,error}=await window.sb.functions.invoke("valex-kobara",{body:{action:"buyer_wallet_topup_create",amount_gds:b.amount,method:b.method,success_url:location.origin+"/buyer-wallet.html?payment=success",cancel_url:location.origin+"/buyer-wallet.html?payment=cancel"}});
+   const {data,error}=await window.sb.functions.invoke("valex-kobara",{body:{action:"buyer_wallet_topup_create",amount_gds:b.amount,method:b.method,success_url:walletReturn("success"),cancel_url:walletReturn("cancel")}});
    if(error||!data?.checkout_url)throw new Error(data?.error||error?.message||"Création du paiement Kobara impossible.");
    return {payment_url:data.checkout_url,reference:data.topup_id,status:data.status};
  }
@@ -201,7 +205,9 @@ async function submit(a,tel,key){
     if(mode==='in'){
       const d=await call('/topups',{method:'POST',body:JSON.stringify({amount:a,method:method,idempotency_key:key})});
       if(!d.payment_url)throw new Error('Le paiement n’a pas pu être initialisé. Réessayez.');
-      b.textContent='Redirection vers Kobara…';location.href=d.payment_url;return;
+      b.textContent='Redirection vers Kobara…';
+      if(embedded)window.top.location.assign(d.payment_url);else location.href=d.payment_url;
+      return;
     }
     const d=await call('/withdrawals',{method:'POST',body:JSON.stringify({amount:a,idempotency_key:key})});
     done('Demande de retrait envoyée','Retrait de '+fmt(a)+' GDS vers le numéro permanent '+S.payout.phone_masked+' enregistré.',d.reference);load();
@@ -238,7 +244,10 @@ let tt;function toast(m){const e=$('toast');e.textContent=m;e.hidden=false;clear
 $('bin').onclick=()=>openSheet('in');$('bout').onclick=()=>openSheet('out');$('btransfer').onclick=()=>openTransfer();
 $('bhist').onclick=()=>$('hist').scrollIntoView({behavior:'smooth'});
 $('retry').onclick=$('refresh').onclick=()=>load();
-$('back').onclick=()=>history.length>1?history.back():location.assign('/');
+$('back').onclick=()=>{
+  if(embedded){window.parent.postMessage({type:"VALEX_WALLET_CLOSE"},location.origin);return;}
+  history.length>1?history.back():location.assign('/');
+ };
 $('ov').addEventListener('click',e=>{if(e.target.id==='ov')closeSheet()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('ov').hidden)closeSheet()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load(true)});

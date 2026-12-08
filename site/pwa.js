@@ -213,16 +213,10 @@ export function boot() {
 
   window.addEventListener("appinstalled", dismiss);
 
-  const hadController = "serviceWorker" in navigator &&
-    Boolean(navigator.serviceWorker.controller);
-  let refreshing = false;
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.addEventListener("controllerchange", () => {
-      if (!hadController || refreshing) return;
-      refreshing = true;
-      window.location.reload();
-    });
-  }
+  // Une mise à jour PWA ne doit jamais redémarrer une session active.
+  // Le nouveau contrôleur prend effet pour les prochaines navigations ;
+  // l'utilisateur garde la page et son état actuels.
+
 
   getRegistration().catch(() => {
     // Sans service worker, le site reste utilisable : pas de cache offline,

@@ -98,6 +98,45 @@ test("une seule inscription du service worker dans tout le site", () => {
   assert.match(push, /getRegistration as pwaRegistration/);
 });
 
+test("une mise à jour PWA ne recharge pas une session ouverte", () => {
+  const pwa = site("pwa.js");
+  assert.doesNotMatch(pwa, /window\.location\.reload\s*\(/);
+  assert.doesNotMatch(pwa, /controllerchange[\s\S]{0,220}reload/);
+});
+
+test("Portefeuille acheteur reste dans le SPA et ne force plus une navigation complète", () => {
+  const entry = site("account-wallet.js");
+  const wallet = site("buyer-wallet.js");
+  assert.match(entry, /buyer-wallet\.html\?embed=1/);
+  assert.match(entry, /VALEX_WALLET_CLOSE/);
+  assert.doesNotMatch(entry, /location\.assign\(/);
+  assert.match(wallet, /window\.top\.location\.assign\(d\.payment_url\)/);
+  assert.match(wallet, /VALEX_WALLET_CLOSE/);
+});
+
+test("AI Studio s'ouvre en couche intégrée avec une politique de frame strictement same-origin", () => {
+  const agent = site("agent.js");
+  const hub = site("agent-hub.js");
+  const worker = site("_worker.js");
+  assert.match(hub, /window\.VAlexAgentStudio\.open\(\)/);
+  assert.match(agent, /openStudioOverlay/);
+  assert.match(agent, /event\.source !== vaStudioFrame\.contentWindow/);
+  assert.match(worker, /frame-ancestors 'self'/);
+  assert.match(worker, /x-frame-options.*SAMEORIGIN/);
+  assert.match(worker, /VALEX_AI_STUDIO_CLOSE/);
+});
+
+test("les vues principales et le portefeuille disposent de breakpoints téléphone/tablette/ordinateur", () => {
+  const html = site("index.html");
+  const wallet = site("buyer-wallet.html");
+  assert.doesNotMatch(html, /maximum-scale=1|user-scalable=no/);
+  assert.match(html, /@media\(min-width:1440px\)/);
+  assert.match(html, /@media\(max-height:560px\) and \(orientation:landscape\)/);
+  assert.match(wallet, /grid-template-areas/);
+  assert.match(wallet, /@media\(min-width:1280px\)/);
+  assert.match(wallet, /100dvh/);
+});
+
 test("les alertes utilisent le push natif du navigateur, sans application ntfy", () => {
   const html = site("index.html");
   const push = site("push.js");
@@ -121,7 +160,8 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v23/);
+  assert.match(sw, /valex-static-v24/);
+  assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
   assert.doesNotMatch(sw, /valex-static-v6/);
@@ -156,7 +196,7 @@ test("le hash CSP reste synchronise entre index.html, _headers et _worker.js", (
     const text = site(name);
     assert.ok(text.includes(expected), `${name} ne contient pas ${expected}`);
     assert.ok(text.includes("https://accounts.google.com"), `${name} n'autorise pas Google GIS`);
-    assert.ok(text.includes("frame-src https://accounts.google.com"), `${name} n'autorise pas le cadre Google`);
+    assert.ok(text.includes("frame-src 'self' https://accounts.google.com"), `${name} n'autorise pas le cadre Google`);
     assert.ok(text.includes("frame-ancestors 'none'"), `${name} n'a plus frame-ancestors`);
   }
 });
@@ -651,7 +691,7 @@ test("les compteurs sociaux sont consolidés dans le profil du compte", () => {
   assert.ok(html.includes("followingCount"));
   assert.ok(html.includes('class="profile-counts"'));
   assert.ok(html.includes("Acheteur · Boutique liée"));
-  assert.ok(html.includes("row('#/messages','chat','Messages'"));
+  assert.ok(html.includes("['#/messages','bell','Notifications',seg==='messages']"));
   assert.ok(!html.includes("Boutiques suivies</span></a></div>"));
 });
 
@@ -781,7 +821,7 @@ test("VAlex Intelligence masque les fournisseurs, permet de couper Auto et rése
   const billing = repoFile("supabase/functions/valex-ai/core/ai-billing.mjs");
 
   assert.ok(hub.includes("vaStudioLauncher"));
-  assert.ok(hub.includes("window.location.href=\"/ai-studio\""));
+  assert.ok(hub.includes("window.VAlexAgentStudio.open()"));
   assert.ok(hub.includes("legacyPanel.remove()"));
   assert.ok(hub.includes("toggleAutoMode"));
   assert.ok(hub.includes("assistant_persona:S.persona"));
@@ -849,7 +889,8 @@ test("les défis influenceurs sont servis par le Worker et le cache, sans doublo
   assert.match(challenge, /tiktok_accounts/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /\/influencer-challenges\.js/);
-  assert.match(sw, /valex-static-v23/);
+  assert.match(sw, /valex-static-v24/);
+  assert.doesNotMatch(sw, /valex-static-v23/);
 });
 
 test("les e-mails Auth VAlex ont les variables Supabase réelles et restent hors du frontend", () => {
@@ -981,7 +1022,7 @@ test("Kobara utilise le checkout hébergé officiel et masque NatCash indisponib
   assert.ok(natcashButton.includes("NatCash"), "NatCash est proposé dans le sélecteur");
   assert.doesNotMatch(natcashButton, /disabled|indisponible/i);
   assert.match(wallet, /location\.href=d\.payment_url/);
-  assert.match(page, /buyer-wallet\.js\?v=20261207-wallet-net3/);
+  assert.match(page, /buyer-wallet\.js\?v=20261208-navigation-responsive/);
 });
 
 
@@ -1066,7 +1107,7 @@ test("la dictée affiche une aide si le navigateur refuse le démarrage du micro
 });
 
 test("la directive CSP script-src est correctement séparée et ne garde pas l'ancien hash", () => {
-  const expected = "'sha256-FMFOw43YSL1CsaURkWKwGlHP8S/Hfn6PSKmj45sp0rs='";
+  const expected = "'sha256-LOF0hXwvKqrUqv8KxUGoATIOy8PGHw+t/us/QYa4KP0='";
   for (const name of ["_headers", "_worker.js"]) {
     const source = site(name);
     assert.match(source, /script-src\s+'self'/, name + " : espace script-src absent");
