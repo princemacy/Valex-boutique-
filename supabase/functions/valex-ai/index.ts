@@ -648,19 +648,22 @@ async function sellerPhotoEdit(
   const images: { url: string; saved: boolean; seed?: number }[] = [];
   for (let n = 0; n < count; n++) {
     const instruction = count === 1 ? base : base + " Variant " + (n + 1) + ": " + variantStyles[n];
-    const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + K.cloudflare_account + "/ai/run/bria/fibo-edit-1.5", {
+    const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + K.cloudflare_account + "/ai/run", {
       method: "POST",
       headers: { Authorization: "Bearer " + K.cloudflare_token, "Content-Type": "application/json" },
-      // Cloudflare's model-specific REST endpoint accepts the FIBO input directly.
-      // Do not wrap it in { model, input }; that envelope belongs to other APIs.
+      // Cloudflare third-party models use POST /ai/run with {model, input}.
+      // This is the documented REST envelope for bria/fibo-edit-1.5.
       body: JSON.stringify({
-        instruction,
-        images: [dataUri],
-        prompt_content_moderation: true,
-        visual_input_content_moderation: true,
-        visual_output_content_moderation: true,
-        ip_signal: true,
-        output_type: "png",
+        model: "bria/fibo-edit-1.5",
+        input: {
+          instruction,
+          images: [dataUri],
+          prompt_content_moderation: true,
+          visual_input_content_moderation: true,
+          visual_output_content_moderation: true,
+          ip_signal: true,
+          output_type: "png",
+        },
       }),
       signal: options.signal,
     });
