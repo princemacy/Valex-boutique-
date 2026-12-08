@@ -565,13 +565,60 @@ function startPoll() {
   }, POLL_MS);
 }
 
+
+let vaStudioOverlay = null;
+let vaStudioFrame = null;
+let vaStudioPreviousOverflow = "";
+
+function openStudioOverlay(fromHistory = false) {
+  if (vaStudioOverlay || !document.body) return;
+  if (!fromHistory) {
+    const previous = history.state && typeof history.state === "object" ? history.state : {};
+    history.pushState({ ...previous, __vaStudioOverlay: true }, "", location.href);
+  }
+  vaStudioOverlay = document.createElement("section");
+  vaStudioOverlay.id = "va-ai-studio-overlay";
+  vaStudioOverlay.setAttribute("role", "dialog");
+  vaStudioOverlay.setAttribute("aria-modal", "true");
+  vaStudioOverlay.setAttribute("aria-label", "VAlex AI Studio");
+  vaStudioOverlay.style.cssText = "position:fixed;inset:0;z-index:2147483000;background:#fff;overflow:hidden";
+  vaStudioFrame = document.createElement("iframe");
+  vaStudioFrame.src = "/ai-studio";
+  vaStudioFrame.title = "VAlex AI Studio";
+  vaStudioFrame.style.cssText = "display:block;width:100%;height:100%;border:0;background:#fff";
+  vaStudioOverlay.appendChild(vaStudioFrame);
+  vaStudioPreviousOverflow = document.body.style.overflow;
+  document.body.style.overflow = "hidden";
+  document.body.appendChild(vaStudioOverlay);
+}
+
+function closeStudioOverlay(fromHistory = false) {
+  if (!vaStudioOverlay) return;
+  const shouldGoBack = !fromHistory && Boolean(history.state && history.state.__vaStudioOverlay);
+  vaStudioOverlay.remove();
+  vaStudioOverlay = null;
+  vaStudioFrame = null;
+  document.body.style.overflow = vaStudioPreviousOverflow;
+  if (shouldGoBack) history.back();
+}
+
+window.addEventListener("message", (event) => {
+  if (event.origin !== location.origin || !vaStudioFrame || event.source !== vaStudioFrame.contentWindow) return;
+  if (event.data && event.data.type === "VALEX_AI_STUDIO_CLOSE") closeStudioOverlay();
+});
+window.addEventListener("popstate", () => {
+  const shouldBeOpen = Boolean(history.state && history.state.__vaStudioOverlay);
+  if (shouldBeOpen && !vaStudioOverlay) openStudioOverlay(true);
+  else if (!shouldBeOpen && vaStudioOverlay) closeStudioOverlay(true);
+});
+
 function wire() {
   const btn = $("#agentBtn");
   const shell = $("#agentShell");
   if (!btn || !shell || btn.dataset.wired) return;
   btn.dataset.wired = "1";
 
-  btn.addEventListener("click", () => { window.location.assign("/ai-studio"); });
+  btn.addEventListener("click", () => openStudioOverlay());
   shell.querySelectorAll("[data-agent-close]").forEach((node) => node.addEventListener("click", closePanel));
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && state.open) closePanel();
