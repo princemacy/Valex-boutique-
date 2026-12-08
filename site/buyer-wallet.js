@@ -42,7 +42,7 @@ async function call(path,opt){
    if(w.error)throw w.error;if(t.error)throw t.error;if(top.error)throw top.error;if(wd.error)throw wd.error;if(payout.error)throw payout.error;
    const paidTopups=new Map((top.data||[]).filter(x=>x.status==="paid").map(x=>[String(x.id),x]));
    const tx=(t.data||[]).filter(x=>x.transaction_type!=="withdrawal").map(x=>{const p=paidTopups.get(String(x.reference_id||""));return {
-     type:({topup:"in",refund:"in",transfer_received:"in",transfer_sent:"out",purchase:"buy",adjustment:"buy"})[x.transaction_type]||"buy",
+     type:({topup:"in",refund:"in",transfer_received:"transfer_in",transfer_sent:"transfer_out",purchase:"buy",adjustment:"buy"})[x.transaction_type]||"buy",
      amt:Number(x.amount_cents||0)/100,method:String(x.provider||"").toLowerCase().includes("natcash")?"NatCash":String(x.provider||"").toLowerCase().includes("moncash")?"MonCash":"",
      st:x.status==="posted"?"success":x.status==="failed"?"failed":"pending",ts:x.created_at,ref:x.reference_id||"",memo:x.memo||"",fee:p?Number(p.fee_cents||0)/100:0,charge:p?Number(p.charge_amount_cents||p.amount_cents||0)/100:0
    }});
@@ -139,15 +139,15 @@ function renderCard(){
 }
 
 
-const LBL={in:'Recharge',out:'Retrait',buy:'Achat'};
-const ICO={in:'<path d="M12 5v14M5 12h14"/>',out:'<path d="M12 19V5M6 11l6-6 6 6"/>',buy:'<path d="M3 4h2l2 11h11l2-8H6"/><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/>'};
+const LBL={in:'Recharge',out:'Retrait',buy:'Achat',transfer_in:'Transfert reçu',transfer_out:'Transfert envoyé'};
+const ICO={in:'<path d="M12 5v14M5 12h14"/>',out:'<path d="M12 19V5M6 11l6-6 6 6"/>',buy:'<path d="M3 4h2l2 11h11l2-8H6"/><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/>',transfer_in:'<path d="M4 12h15M13 6l6 6-6 6"/>',transfer_out:'<path d="M20 12H5M11 6l-6 6 6 6"/>'};
 function renderHist(){
-  const F=[['all','Tout'],['in','Recharges'],['out','Retraits'],['buy','Achats']];
+  const F=[['all','Tout'],['in','Recharges'],['out','Retraits'],['transfer','Transferts'],['buy','Achats']];
   $('flt').innerHTML=F.map(f=>`<button aria-pressed="${S.flt===f[0]}" data-f="${f[0]}">${f[1]}</button>`).join('');
   $('flt').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.flt=b.dataset.f;S.n=10;renderHist()});
-  const L=S.tx.filter(x=>S.flt==='all'||x.type===S.flt);S.view=L;
+  const L=S.tx.filter(x=>S.flt==='all'||(S.flt==='transfer'?String(x.type).startsWith('transfer'):x.type===S.flt));S.view=L;
   $('txs').innerHTML=L.length?L.slice(0,S.n).map((x,k)=>{
-    const pos=x.type==='in',d=new Date(x.ts),ds=isNaN(d)?'':d.toLocaleString('fr-FR',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+    const pos=x.type==='in'||x.type==='transfer_in',d=new Date(x.ts),ds=isNaN(d)?'':d.toLocaleString('fr-FR',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
     const sl={ok:'Réussi',wait:'Paiement non confirmé',review:'Session à vérifier',ko:'Échoué'}[x.st],sc={ok:'st-o',wait:'st-w',review:'st-w',ko:'st-k'}[x.st];
     return `<button class="tx" data-i="${k}"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[x.type]}</svg></div>
 <div class="m"><b>${LBL[x.type]}${x.method?' · '+x.method:''}</b><small>${x.memo?esc(x.memo)+' · ':''}${ds}${x.ref?' · Réf. '+esc(x.ref):''}</small></div>
@@ -160,6 +160,7 @@ function renderHist(){
 const MN={moncash:'MonCash',natcash:'NatCash'};
 let mode='in',method='moncash',busy=false;
 function openSheet(m){
+  if(m==='out'&&!S.payout){setupPayout();return;}
   if(S.bal===null)return;
   mode=m;method=m==='out'&&S.payout?S.payout.method:'moncash';const isIn=m==='in',min=isIn?S.lim.in:S.lim.out,max=isIn?Number(S.lim.max||1000000):Infinity;
   $('st').textContent=isIn?'Recharger mon portefeuille':'Retirer de mon portefeuille';
@@ -227,7 +228,7 @@ function detail(x){
   const d=new Date(x.ts),ds=isNaN(d)?'—':d.toLocaleString('fr-FR',{dateStyle:'long',timeStyle:'short'}),k=x.method.toLowerCase();
   const sl={ok:'Réussi',wait:'En attente',ko:'Échoué'}[x.st],msg={ok:'Cette opération a été confirmée.',wait:'Le paiement n’est pas encore confirmé. Aucun crédit n’est ajouté au solde.',review:'VAlex n’a pas pu confirmer la création de cette session. Aucun crédit n’est ajouté. Vérifiez auprès du support avant de retenter.',ko:'Cette opération n’a pas abouti.'}[x.st];
   $('st').textContent=LBL[x.type];
-  $('sb').innerHTML=`${BN[x.type]&&BN[x.type][k]?`<img class="bn" src="${BN[x.type][k]}" alt="${LBL[x.type]} par ${x.method}">`:''}<div class="sum"><div><span>${x.type==='in'?'Crédit portefeuille':'Montant'}</span><span>${x.type==='in'?'+':'−'}${fmt(x.amt)} GDS</span></div>${x.type==='in'&&x.fee?`<div><span>Retenue VAlex (3,4 %)</span><span>${fmtMoney(x.fee)} GDS</span></div><div><span>Montant payé chez Kobara</span><span>${fmtMoney(x.charge||x.amt+x.fee)} GDS</span></div>`:''}<div><span>Statut</span><span>${sl}</span></div>${x.method?`<div><span>Moyen</span><span>${x.method}</span></div>`:''}<div><span>Date</span><span>${ds}</span></div>${x.ref?`<div><span>Référence</span><span>${esc(x.ref)}</span></div>`:''}</div><p class="hint" style="margin-top:12px">${msg}</p>${x.ref?'<button class="cta" id="cp" style="margin-top:14px">Copier la référence</button>':''}<button class="ghost" id="cancel">Fermer</button>`;
+  $('sb').innerHTML=`${BN[x.type]&&BN[x.type][k]?`<img class="bn" src="${BN[x.type][k]}" alt="${LBL[x.type]} par ${x.method}">`:''}<div class="sum"><div><span>${x.type==='in'?'Crédit portefeuille':x.type==='transfer_in'?'Transfert reçu':x.type==='transfer_out'?'Montant envoyé':'Montant'}</span><span>${['in','transfer_in'].includes(x.type)?'+':'−'}${fmt(x.amt)} GDS</span></div>${x.type==='in'&&x.fee?`<div><span>Retenue VAlex (3,4 %)</span><span>${fmtMoney(x.fee)} GDS</span></div><div><span>Montant payé chez Kobara</span><span>${fmtMoney(x.charge||x.amt+x.fee)} GDS</span></div>`:''}<div><span>Statut</span><span>${sl}</span></div>${x.method?`<div><span>Moyen</span><span>${x.method}</span></div>`:''}<div><span>Date</span><span>${ds}</span></div>${x.ref?`<div><span>Référence</span><span>${esc(x.ref)}</span></div>`:''}</div>${x.type==='transfer_out'?`<div class="sum"><div><span>Commission VAlex (4,4 %)</span><span>${fmtMoney(x.amt*0.044)} GDS</span></div><div><span>Transfert interne</span><span>Sans frais Kobara</span></div></div>`:''}<p class="hint" style="margin-top:12px">${msg}</p>${x.ref?'<button class="cta" id="cp" style="margin-top:14px">Copier la référence</button>':''}<button class="ghost" id="cancel">Fermer</button>`;
   $('cancel').onclick=closeSheet;
   const c=$('cp');if(c)c.onclick=()=>{navigator.clipboard?navigator.clipboard.writeText(x.ref).then(()=>toast('Référence copiée.'),()=>toast('Copie impossible.')):toast('Copie impossible.')};
   openOv();
