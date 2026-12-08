@@ -48,7 +48,7 @@ h2.s{font-size:15px;font-weight:700}
 
 
 
-.acts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.acts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .act{min-height:76px;border:1.5px solid #D9D9D9;border-radius:16px;background:#fff;color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:13px;font-weight:700}
 .act.p{background:var(--acc);border-color:var(--acc);color:#fff}
 .act:active{transform:scale(.97)}
@@ -133,6 +133,7 @@ button.tx{width:100%;background:none;border:0;text-align:left;font:inherit;color
   <div class="acts">
     <button class="act p" id="bin"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Recharger</button>
     <button class="act" id="bout"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>Retirer</button>
+    <button class="act" id="btransfer"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>Envoyer</button>
     <button class="act" id="bhist"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Historique</button>
   </div>
   <section class="box" id="hist">
@@ -144,6 +145,6 @@ button.tx{width:100%;background:none;border:0;text-align:left;font:inherit;color
 </main>
 <div class="ov" id="ov" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="st"><div class="grab"></div><h2 id="st"></h2><div id="sb"></div></div></div>
 <div class="toast" id="toast" role="status" hidden></div>
-<script src="/buyer-wallet.js?v=20261207-wallet-net2"></script>
+<script src="/buyer-wallet.js?v=20261207-wallet-net3"></script>
 </body>
 </html>
