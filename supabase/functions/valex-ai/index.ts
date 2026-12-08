@@ -695,15 +695,22 @@ async function sellerPhotoEdit(
     form.append("input_image_0", new Blob([modelSourceBytes], { type: modelSourceMime }), "source.png");
     form.append("width", String(outputWidth));
     form.append("height", String(outputHeight));
-    const response = await fetch(
-      "https://api.cloudflare.com/client/v4/accounts/" + K.cloudflare_account + "/ai/run/@cf/black-forest-labs/flux-2-klein-4b",
-      { method: "POST", headers: { Authorization: "Bearer " + K.cloudflare_token }, body: form, signal: options.signal },
-    );
+    let response: Response;
+    try {
+      response = await fetch(
+        "https://api.cloudflare.com/client/v4/accounts/" + K.cloudflare_account + "/ai/run/@cf/black-forest-labs/flux-2-klein-4b",
+        { method: "POST", headers: { Authorization: "Bearer " + K.cloudflare_token }, body: form, signal: options.signal },
+      );
+    } catch (providerNetworkError) {
+      try { await admin.rpc("release_ai_bria_call"); } catch (_) {}
+      throw new AIUnavailableError("Workers AI FLUX.2 Klein 4B network failure: " + String((providerNetworkError as Error).message || providerNetworkError).slice(0, 220) + ". Aucun fournisseur payant n'a été appelé.");
+    }
     const payload = await response.json().catch(() => null);
     let output = payload?.result?.image;
     if (!response.ok || payload?.success === false || typeof output !== "string" || !output) {
       const providerErrors = Array.isArray(payload?.errors) ? payload.errors.map((x: any) => String(x?.message || x?.code || "")).filter(Boolean).join("; ") : "";
       const providerMessage = String(payload?.error?.message || payload?.message || providerErrors || "réponse vide ou format inattendu").slice(0, 260);
+      try { await admin.rpc("release_ai_bria_call"); } catch (_) { /* quota cleanup is best effort */ }
       throw new AIUnavailableError("Workers AI FLUX.2 Klein 4B HTTP " + response.status + ": " + providerMessage + ". Aucun fournisseur payant n'a été appelé.");
     }
     let bytes: Uint8Array;
