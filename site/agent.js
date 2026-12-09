@@ -202,22 +202,27 @@ function setPanel(open) {
   document.body.classList.toggle("agentopen", open);
   if (btn) btn.hidden = open;
   if (open) {
-    if (!state.greeted) {
-      state.greeted = true;
-      if (!state.messages.length) {
-        addMessage("assistant",
-          "Bonjour. Je suis l'assistant VAlex. Je réponds sur les commandes, la livraison, le paiement, le parrainage et la gratuité des boutiques. Je ne peux pas modifier un compte, un solde, un paiement ou un remboursement. Écrivez « Parler à un humain » ou « Pale ak yon moun » pour un agent.",
-          { canned: true });
+    setBusy(true);
+    currentUser().then(() => {
+      if (!state.open) return;
+      if (!state.greeted) {
+        state.greeted = true;
+        if (!state.messages.length) {
+          addMessage("assistant",
+            "Bonjour. Je suis l'assistant VAlex. Je réponds sur les commandes, la livraison, le paiement, le parrainage et la gratuité des boutiques. Je ne peux pas modifier un compte, un solde, un paiement ou un remboursement. Écrivez « Parler à un humain » ou « Pale ak yon moun » pour un agent.",
+            { canned: true, welcome: true });
+        }
       }
-    }
-    renderMessages();
-    renderTicket();
-    updateHumanButton();
-    setBusy(false);
+      renderMessages();
+      renderTicket();
+      updateHumanButton();
+      if (state.ticketId && state.escalated) startPoll();
+      setBusy(false);
+    });
     setTimeout(() => {
       const input = $("#agentInput");
       if (input && !input.disabled) input.focus({ preventScroll: true });
-    }, 60);
+    }, 100);
   } else {
     stopPoll();
   }
@@ -388,10 +393,10 @@ async function ensureTicket(firstText) {
   const MP = await module();
   if (!MP) throw new Error("assistance_indisponible");
   if (state.ticketId) return state.ticketId;
-  const ticketId = await MP.openTicket({
+  const ticketId = await MP.openAITicket({
     subject: subjectFor(firstText),
     category: categoryFor(firstText),
-    body: String(firstText || "").slice(0, 1900),
+    language: state.language || "fr",
   });
   state.ticketId = ticketId;
   store();
@@ -459,6 +464,13 @@ async function escalate(firstText) {
   }
 }
 
+async function persistAITranscript() {
+  if (!state.ticketId || state.escalated) return;
+  const MP = await module();
+  if (!MP || typeof MP.saveAITranscript !== "function") throw new Error("historique_indisponible");
+  await MP.saveAITranscript(state.ticketId, transcriptForServer(), state.language || "fr");
+}
+
 async function send(text) {
   const value = String(text || "").trim();
   if (!value || state.busy) return;
@@ -473,50 +485,68 @@ async function send(text) {
   if (input) input.value = "";
   setBusy(true);
 
-  if (window.VAlexSupport && window.VAlexSupport.isHumanRequest && window.VAlexSupport.isHumanRequest(value)) {
-    setBusy(false);
-    await escalate(value);
-    return;
-  }
+  try {
+    if (window.VAlexSupport && window.VAlexSupport.isHumanRequest && window.VAlexSupport.isHumanRequest(value)) {
+      setBusy(false);
+      await escalate(value);
+      return;
+    }
 
-  const user = await currentUser();
-  if (!user) {
-    const key = faqKey(value);
-    addMessage("assistant",
-      (key ? FAQ[key] + "\n\n" : "") +
-      "Pour une réponse personnalisée, connectez-vous gratuitement : l'assistant IA et le transfert vers un humain protègent le service contre les abus. Vous pouvez aussi utiliser « Parler à un humain » après connexion.",
-      { canned: true });
-    setBusy(false);
-    return;
-  }
+    const user = await currentUser();
+    if (!user) {
+      const key = faqKey(value);
+      addMessage("assistant",
+        (key ? FAQ[key] + "\n\n" : "") +
+        "Pour une réponse personnalisée, connectez-vous gratuitement : l'assistant IA et le transfert vers un humain protègent le service contre les abus. Vous pouvez aussi utiliser « Parler à un humain » après connexion.",
+        { canned: true });
+      return;
+    }
 
-  if (state.ticketId && state.escalated) {
-    try {
+    if (state.ticketId && state.escalated) {
       const MP = await module();
       await MP.reply(state.ticketId, value);
       addMessage("assistant", "Message ajouté à votre demande. Un agent le verra dans la file.", { system: true, canned: true });
-    } catch (err) {
-      addMessage("assistant", "Le message n'a pas pu être ajouté : " + String((err && err.message) || "erreur") + ".", { system: true, canned: true });
-    } finally {
-      setBusy(false);
+      return;
     }
-    return;
-  }
 
-  try {
-    const data = await callAI(value);
-    const answer = String(data.answer || "").trim();
-    addMessage("assistant", answer || "Je n'ai pas de réponse certaine à cette question. Un agent humain peut vérifier avec vous.",
-      { canned: false });
-    if (data.suggest_human) {
-      addMessage("assistant", "Si vous voulez, utilisez « Parler à un humain » : la conversation sera transmise avec votre accord.", { system: true, canned: true });
+    if (!state.ticketId) {
+      try {
+        await ensureTicket(value);
+      } catch (_) {
+        addMessage("assistant", "L'historique de cette conversation n'est pas disponible pour le moment. Vous pouvez continuer à écrire, mais ce fil risque de ne pas être conservé.", { system: true, canned: true });
+      }
     }
-  } catch (err) {
-    const key = faqKey(value);
-    addMessage("assistant",
-      (key ? FAQ[key] + "\n\n" : "") +
-      "L'assistant IA est indisponible pour le moment. Cette réponse vient de la base d'aide VAlex, pas d'une IA. Pour une vérification, utilisez « Parler à un humain ».",
-      { canned: true });
+    if (state.ticketId) {
+      try {
+        await persistAITranscript();
+      } catch (_) {
+        addMessage("assistant", "L'enregistrement de votre question a échoué. Vous pouvez continuer, mais vérifiez l'historique dans Assistance.", { system: true, canned: true });
+      }
+    }
+
+    try {
+      const data = await callAI(value);
+      const answer = String(data.answer || "").trim();
+      addMessage("assistant", answer || "Je n'ai pas de réponse certaine à cette question. Un agent humain peut vérifier avec vous.",
+        { canned: false });
+      if (data.suggest_human) {
+        addMessage("assistant", "Si vous voulez, utilisez « Parler à un humain » : la conversation sera transmise avec votre accord.", { system: true, canned: true });
+      }
+    } catch (err) {
+      const key = faqKey(value);
+      addMessage("assistant",
+        (key ? FAQ[key] + "\n\n" : "") +
+        "L'assistant IA est indisponible pour le moment. Cette réponse vient de la base d'aide VAlex, pas d'une IA. Pour une vérification, utilisez « Parler à un humain ».",
+        { canned: true });
+    }
+
+    if (state.ticketId) {
+      try {
+        await persistAITranscript();
+      } catch (_) {
+        addMessage("assistant", "Votre réponse a été affichée, mais sa sauvegarde dans l'historique a échoué. Ouvrez Assistance pour vérifier vos demandes.", { system: true, canned: true });
+      }
+    }
   } finally {
     setBusy(false);
   }
