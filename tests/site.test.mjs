@@ -1192,3 +1192,23 @@ test("buyer wallet uses saved payout and internal transfer with 4.4% VAlex fee",
  assert.match(js,/buyer_wallet_payout_get/);assert.match(js,/buyer_wallet_payout_set/);assert.match(js,/buyer_wallet_internal_transfer/);
  assert.match(edge,/buyer_wallet_withdraw_create/);assert.match(migration,/fee:=round\(p_gross_cents\*440\/10000\.0\)/);assert.match(migration,/buyer_wallet_payout_methods/);
 });
+
+
+test("Firebase Analytics reste désactivé sans consentement et ne journalise pas les URL privées", () => {
+  const html = site("index.html");
+  const analytics = site("firebase-analytics.js");
+  const worker = site("_worker.js");
+  const headers = site("_headers");
+  assert.match(html, /<script type="module" src="\/firebase-analytics\.js"><\/script>/);
+  assert.match(analytics, /valex\.analytics\.consent\.v1/);
+  assert.match(analytics, /if \(readChoice\(\) === 'accepted'\) startCollection\(\)/);
+  assert.match(analytics, /send_page_view: false/);
+  assert.match(analytics, /allow_google_signals: false/);
+  assert.match(analytics, /page_title: 'VAlex Boutique'/);
+  assert.doesNotMatch(analytics, /page_location:\s*location\.href/);
+  assert.match(worker, /pathname === "\/api\/firebase-config"/);
+  assert.match(worker, /projectId: "valex-57ae7"/);
+  assert.match(worker, /measurementId: "G-E5BSP4FWDZ"/);
+  assert.match(worker, /https:\/\/www\.gstatic\.com/);
+  assert.match(headers, /https:\/\/www\.gstatic\.com/);
+});
