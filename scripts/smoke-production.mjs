@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
-const baseUrl = (process.env.BASE_URL || "http://127.0.0.1:8787").replace(/\/$/, "");
+const baseUrl = (process.env.BASE_URL || "https://127.0.0.1:8787").replace(/\/$/, "");
 const expectedMarkers = [
   "sentry-monitor.js?v=20261209-privacy",
   "account-wallet.js?v=20261209-ready-handshake",
@@ -30,6 +30,7 @@ async function waitForAppReady() {
 
 async function checkResponsiveHome(browser, viewport, mobile = false) {
   const context = await browser.newContext({
+    ignoreHTTPSErrors: true,
     viewport,
     deviceScaleFactor: mobile ? 3.75 : 1,
     isMobile: mobile,
@@ -60,6 +61,7 @@ async function checkResponsiveHome(browser, viewport, mobile = false) {
 
 async function checkBuyerWalletHandshake(browser) {
   const context = await browser.newContext({
+    ignoreHTTPSErrors: true,
     viewport: { width: 384, height: 854 },
     deviceScaleFactor: 3.75,
     isMobile: true,
@@ -101,7 +103,7 @@ async function checkBuyerWalletHandshake(browser) {
 }
 
 async function checkPartnerRoute(browser) {
-  const context = await browser.newContext({ viewport: { width: 384, height: 854 }, deviceScaleFactor: 3.75, isMobile: true, hasTouch: true });
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 384, height: 854 }, deviceScaleFactor: 3.75, isMobile: true, hasTouch: true });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
