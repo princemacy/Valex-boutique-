@@ -76,6 +76,22 @@ function enhanceAccount() {
     if (oldProgram) oldProgram.after(partnerLink);
     else menu.appendChild(partnerLink);
   }
+  // VAlex Pro: buyer account only. Use the rendered role label instead of trusting client-supplied role data.
+  const roleLabel = host.querySelector(".t-sub")?.textContent || "";
+  const buyerRole = /Compte acheteur/i.test(roleLabel);
+  const buyerProId = "valex-pro-buyer-link";
+  const buyerProExisting = menu.querySelector("#" + buyerProId);
+  if (buyerRole && !buyerProExisting) {
+    const proLink = routeLink("#/abonnement", "VAlex Pro", "Pro acheteur et Pro vendeur", "♛");
+    proLink.id = buyerProId;
+    const assistantLink = [...menu.querySelectorAll("a")].find((item) =>
+      (item.getAttribute("href") || "") === "#/assistant" || /Assistant d'achat/i.test(item.textContent || "")
+    );
+    if (assistantLink) assistantLink.after(proLink);
+    else menu.appendChild(proLink);
+  } else if (!buyerRole && buyerProExisting) {
+    buyerProExisting.remove();
+  }
   const href = "#/programme-ambassadeur?type=ambassadeur";
   if (menu.querySelector("a[href='" + href + "']")) return;
   const link = routeLink(href, "Ambassadeur / partenaire", "", "★");
