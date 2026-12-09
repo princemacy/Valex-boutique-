@@ -1342,5 +1342,5 @@ test("Buyer wallet canonical asset redirects remain embeddable inside the SPA", 
   const worker = site("_worker.js");
   assert.ok(worker.includes('u.pathname === "/buyer-wallet.html" || u.pathname === "/buyer-wallet" || u.pathname === "/buyer-wallet/"'));
   assert.ok(worker.includes('headers.set("x-frame-options", "SAMEORIGIN")'));
-  assert.ok(worker.includes('policy.replace("frame-ancestors \\'none\\'", "frame-ancestors \\'self\\'")'));
+  assert.ok(worker.includes(`policy.replace("frame-ancestors 'none'", "frame-ancestors 'self'")`));
 });
