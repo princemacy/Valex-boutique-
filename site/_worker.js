@@ -457,7 +457,7 @@ export default {
       return new Response(req.method === "HEAD" ? null : VALEX_AI_STUDIO_HTML, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": studioCSP, "x-content-type-options": "nosniff", "x-frame-options": "SAMEORIGIN", "referrer-policy": "strict-origin-when-cross-origin", "x-robots-tag": "noindex, nofollow" } });
     }
 
-    if (u.pathname === "/buyer-wallet.html" && (req.method === "GET" || req.method === "HEAD")) {
+    if ((u.pathname === "/buyer-wallet.html" || u.pathname === "/buyer-wallet" || u.pathname === "/buyer-wallet/") && (req.method === "GET" || req.method === "HEAD")) {
       const asset = await env.ASSETS.fetch(req);
       if (asset.status === 404) return secure(errorPage(404, u.origin));
       const secured = await secure(asset);
