@@ -20,7 +20,7 @@ BEGIN
   result := public.buyer_wallet_internal_transfer(sender, 'recipient-test', 10000, 'test-idempotency-0001');
 
   IF (result->>'fee_cents')::bigint <> 50 THEN
-    RAISE EXCEPTION 'Expected 0.50%% fee (50 cents), got %', result->>'fee_cents';
+    RAISE EXCEPTION 'Expected 50 basis points fee (50 cents), got %', result->>'fee_cents';
   END IF;
   IF (result->>'net_cents')::bigint <> 9950 THEN
     RAISE EXCEPTION 'Expected net 9950 cents, got %', result->>'net_cents';
