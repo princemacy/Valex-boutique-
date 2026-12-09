@@ -1237,3 +1237,24 @@ test("VAlex Pro injecte le lien acheteur une seule fois après le rerendu", () =
   observerCallback();
   assert.equal(inserted.href, "#/abonnement", "le rerendu ne doit pas ajouter de deuxième lien");
 });
+
+test("Firebase Analytics reste désactivé sans consentement et ne journalise pas les URL privées", () => {
+  const html = site("index.html");
+  const analytics = site("firebase-analytics.js");
+  const worker = site("_worker.js");
+  const headers = site("_headers");
+  assert.match(html, /<script type="module" src="\/firebase-analytics\.js"><\/script>/);
+  assert.match(analytics, /valex\.analytics\.consent\.v1/);
+  assert.match(analytics, /if \(readChoice\(\) === 'accepted'\) startCollection\(\)/);
+  assert.match(analytics, /send_page_view: false/);
+  assert.match(analytics, /allow_google_signals: false/);
+  assert.match(analytics, /page_title: 'VAlex Boutique'/);
+  assert.doesNotMatch(analytics, /page_location:\s*location\.href/);
+  assert.match(worker, /pathname === "\/api\/firebase-config"/);
+  assert.match(worker, /projectId: "valex-57ae7"/);
+  assert.match(worker, /apiKey: env\.FIREBASE_WEB_API_KEY/);
+  assert.doesNotMatch(worker, /AIza[0-9A-Za-z_-]{30,}/, "la clé API web reste hors du dépôt");
+  assert.match(worker, /measurementId: "G-E5BSP4FWDZ"/);
+  assert.match(worker, /https:\/\/www\.gstatic\.com/);
+  assert.match(headers, /https:\/\/www\.gstatic\.com/);
+});
