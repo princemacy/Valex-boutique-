@@ -121,7 +121,7 @@ test("wallet iframe provides retry and direct-page recovery if embed hangs", () 
   assert.match(entry, /frame.addEventListener/);
   assert.match(entry, /Réessayer/);
   assert.match(entry, /location.href = frame.src/);
-  assert.match(entry, /Le solde n’a pas été modifié/);
+  assert.match(entry, /Votre solde n’a pas été modifié/);
   assert.match(entry, /armLoadRecovery/);
   assert.match(entry, /clearTimeout\(loadTimer\)/);
 });
