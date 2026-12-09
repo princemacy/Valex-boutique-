@@ -141,10 +141,21 @@ async function checkAiStudio(browser) {
   }));
   assert.match(result.title, /VAlex/i);
   assert.match(result.body, /Naya/i);
-  assert.match(result.body, /Kanel/i);
-  assert.match(result.body, /Luma/i);
   assert.ok(result.sentry, "AI Studio should load the Sentry monitor bootstrap");
   assert.ok(result.width <= result.viewport + 2, "AI Studio should not overflow horizontally on mobile");
+
+  await page.locator("#plus").click();
+  await page.locator("#menu .opt").first().waitFor({ state: "visible", timeout: 5000 });
+  const options = await page.locator("#menu").innerText();
+  assert.match(options, /Naya/i, "assistant menu should include the buyer assistant");
+  assert.match(options, /Kanel/i, "assistant menu should include the shop assistant");
+  assert.match(options, /Luma/i, "assistant menu should include the image assistant");
+
+  await page.locator("#menu .opt").filter({ hasText: "Kanel" }).click();
+  await page.waitForFunction(() => document.body.innerText.includes("Vous écrivez à Kanel"));
+  await page.locator("#plus").click();
+  await page.locator("#menu .opt").filter({ hasText: "Luma" }).click();
+  await page.waitForFunction(() => document.body.innerText.includes("Vous écrivez à Luma"));
   assert.deepEqual(errors, [], "AI Studio should not throw uncaught JavaScript errors");
   await context.close();
 }
