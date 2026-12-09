@@ -1260,3 +1260,26 @@ test("Firebase Analytics reste désactivé sans consentement et ne journalise pa
   assert.match(worker, /https:\/\/www\.gstatic\.com/);
   assert.match(headers, /https:\/\/www\.gstatic\.com/);
 });
+
+test("Sentry browser monitoring is enabled with strict client-side privacy scrubbing", () => {
+  const monitor = site("sentry-monitor.js");
+  const index = site("index.html");
+  const wallet = site("buyer-wallet.html");
+  const worker = site("_worker.js");
+  const headers = site("_headers");
+
+  assert.match(index, /sentry-monitor\\.js/);
+  assert.match(wallet, /sentry-monitor\\.js/);
+  assert.match(index, /js\\.sentry-cdn\\.com\\/376bb1970fa55b72628ca2577580efa0/);
+  assert.match(monitor, /sendDefaultPii: false/);
+  assert.match(monitor, /maxBreadcrumbs: 0/);
+  assert.match(monitor, /tracesSampleRate: 0/);
+  assert.match(monitor, /replaysSessionSampleRate: 0/);
+  assert.match(monitor, /delete event\\.user/);
+  assert.match(monitor, /delete event\\.request/);
+  assert.match(monitor, /event\\.breadcrumbs = \\[\\]/);
+  assert.match(worker, /https:\\/\\/js\\.sentry-cdn\\.com/);
+  assert.match(headers, /https:\\/\\/js\\.sentry-cdn\\.com/);
+  assert.match(worker, /https:\\/\\/o4512573527621632\\.ingest\\.us\\.sentry\\.io/);
+  assert.match(headers, /https:\\/\\/o4512573527621632\\.ingest\\.us\\.sentry\\.io/);
+});
