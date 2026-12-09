@@ -1290,7 +1290,7 @@ test("AI Studio routes Free and Pro tiers to server-authorized assistant persona
   const start = worker.indexOf(marker);
   assert.notEqual(start, -1, "AI Studio HTML constant must exist");
   const valueStart = start + marker.length;
-  const valueEnd = worker.indexOf(";\\n", valueStart);
+  const valueEnd = worker.indexOf(";\n", valueStart);
   assert.notEqual(valueEnd, -1, "AI Studio HTML constant must be terminated");
   const html = JSON.parse(worker.slice(valueStart, valueEnd));
   const ai = repoFile("supabase/functions/valex-ai/index.ts");
