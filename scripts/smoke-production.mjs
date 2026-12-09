@@ -146,6 +146,9 @@ async function checkSupportHistoryIsolation(browser) {
     await consent.locator('[data-choice="rejected"]').click();
     await consent.waitFor({ state: "detached", timeout: 5000 });
   }
+  // The persistent privacy-settings shortcut also sits above the page's
+  // fixed support launcher on small viewports. Remove only this test UI.
+  await page.locator("#va-analytics-settings").evaluate((node) => node.remove()).catch(() => {});
   await page.locator("#agentBtn").waitFor({ state: "visible", timeout: 15000 });
   await page.locator("#agentBtn").click();
   await page.waitForFunction(() => document.querySelector("#agentShell")?.hidden === false, null, { timeout: 10000 });
