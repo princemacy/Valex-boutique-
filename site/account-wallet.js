@@ -85,7 +85,17 @@
 
   window.addEventListener("message", (event) => {
     if (event.origin !== location.origin || !frame || event.source !== frame.contentWindow) return;
-    if (!event.data || event.data.type !== "VALEX_WALLET_CLOSE") return;
+    if (!event.data) return;
+    if (event.data.type === "VALEX_WALLET_READY") {
+      if (loadTimer) clearTimeout(loadTimer);
+      loadTimer = null;
+      if (recovery) {
+        recovery.hidden = true;
+        recovery.style.display = "none";
+      }
+      return;
+    }
+    if (event.data.type !== "VALEX_WALLET_CLOSE") return;
     closeWallet();
     if (routeInfo().route === "portefeuille") location.hash = "#/compte";
   });

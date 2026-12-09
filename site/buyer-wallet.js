@@ -95,6 +95,7 @@ async function load(quiet){
   try{norm(await call(''));showAlert('');const up=tierUp();render();if(up!==null)celebrate(up)}
   catch(e){if(S.bal===null){render()}showAlert(e.message)}
   schedule();
+  if(embedded)window.parent.postMessage({type:"VALEX_WALLET_READY"},location.origin);
 }
 const TK='valex_wallet_tier';
 function tierUp(){const i=tierOf(S.bal);let r=null;try{r=localStorage.getItem(TK);localStorage.setItem(TK,String(i))}catch(e){return null}return r!==null&&i>Number(r)?i:null}
