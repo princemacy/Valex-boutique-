@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
-const baseUrl = (process.env.BASE_URL || "https://valexboutique.store").replace(/\/$/, "");
+const baseUrl = (process.env.BASE_URL || "https://127.0.0.1:8787").replace(/\/$/, "");
 const expectedMarkers = [
   "sentry-monitor.js?v=20261209-privacy",
   "account-wallet.js?v=20261209-ready-handshake",
@@ -9,27 +9,34 @@ const expectedMarkers = [
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function waitForLatestDeployment() {
+async function waitForAppReady(browser) {
   const deadline = Date.now() + 4 * 60 * 1000;
   let lastStatus = "no response";
-  while (Date.now() < deadline) {
-    try {
-      const response = await fetch(baseUrl + "/", { cache: "no-store" });
-      lastStatus = String(response.status);
-      if (response.ok) {
-        const html = await response.text();
-        if (expectedMarkers.every((marker) => html.includes(marker))) return;
+  const context = await browser.newContext({ ignoreHTTPSErrors: true });
+  const page = await context.newPage();
+  try {
+    while (Date.now() < deadline) {
+      try {
+        const response = await page.goto(baseUrl + "/", { waitUntil: "domcontentloaded", timeout: 30000 });
+        lastStatus = String(response?.status() || "no response");
+        if (response?.ok()) {
+          const html = await page.content();
+          if (expectedMarkers.every((marker) => html.includes(marker))) return;
+        }
+      } catch (error) {
+        lastStatus = error?.message || String(error);
       }
-    } catch (error) {
-      lastStatus = error?.message || String(error);
+      await sleep(5000);
     }
-    await sleep(5000);
+    throw new Error("VAlex Worker did not expose the expected app assets. Last status: " + lastStatus);
+  } finally {
+    await context.close();
   }
-  throw new Error("Production deployment did not expose the expected asset versions. Last status: " + lastStatus);
 }
 
 async function checkResponsiveHome(browser, viewport, mobile = false) {
   const context = await browser.newContext({
+    ignoreHTTPSErrors: true,
     viewport,
     deviceScaleFactor: mobile ? 3.75 : 1,
     isMobile: mobile,
@@ -60,6 +67,7 @@ async function checkResponsiveHome(browser, viewport, mobile = false) {
 
 async function checkBuyerWalletHandshake(browser) {
   const context = await browser.newContext({
+    ignoreHTTPSErrors: true,
     viewport: { width: 384, height: 854 },
     deviceScaleFactor: 3.75,
     isMobile: true,
@@ -101,7 +109,7 @@ async function checkBuyerWalletHandshake(browser) {
 }
 
 async function checkPartnerRoute(browser) {
-  const context = await browser.newContext({ viewport: { width: 384, height: 854 }, deviceScaleFactor: 3.75, isMobile: true, hasTouch: true });
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 384, height: 854 }, deviceScaleFactor: 3.75, isMobile: true, hasTouch: true });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -117,7 +125,7 @@ async function checkPartnerRoute(browser) {
 }
 
 async function checkAiStudio(browser) {
-  const context = await browser.newContext({ viewport: { width: 384, height: 854 }, deviceScaleFactor: 3.75, isMobile: true, hasTouch: true });
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 384, height: 854 }, deviceScaleFactor: 3.75, isMobile: true, hasTouch: true });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -133,17 +141,28 @@ async function checkAiStudio(browser) {
   }));
   assert.match(result.title, /VAlex/i);
   assert.match(result.body, /Naya/i);
-  assert.match(result.body, /Kanel/i);
-  assert.match(result.body, /Luma/i);
   assert.ok(result.sentry, "AI Studio should load the Sentry monitor bootstrap");
   assert.ok(result.width <= result.viewport + 2, "AI Studio should not overflow horizontally on mobile");
+
+  await page.locator("#plus").click();
+  await page.locator("#menu .opt").first().waitFor({ state: "visible", timeout: 5000 });
+  const options = await page.locator("#menu").innerText();
+  assert.match(options, /Naya/i, "assistant menu should include the buyer assistant");
+  assert.match(options, /Kanel/i, "assistant menu should include the shop assistant");
+  assert.match(options, /Luma/i, "assistant menu should include the image assistant");
+
+  await page.locator("#menu .opt").filter({ hasText: "Kanel" }).click();
+  await page.waitForFunction(() => document.body.innerText.includes("Vous écrivez à Kanel"));
+  await page.locator("#plus").click();
+  await page.locator("#menu .opt").filter({ hasText: "Luma" }).click();
+  await page.waitForFunction(() => document.body.innerText.includes("Vous écrivez à Luma"));
   assert.deepEqual(errors, [], "AI Studio should not throw uncaught JavaScript errors");
   await context.close();
 }
 
-await waitForLatestDeployment();
 const browser = await chromium.launch({ headless: true });
 try {
+  await waitForAppReady(browser);
   const viewports = [
     { width: 360, height: 800, mobile: true },
     { width: 384, height: 854, mobile: true },

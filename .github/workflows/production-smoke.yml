@@ -1,4 +1,4 @@
-name: Production mobile and wallet smoke tests
+name: VAlex Worker UI smoke tests
 
 on:
   pull_request:
@@ -25,21 +25,39 @@ jobs:
       - name: Check smoke test syntax
         run: node --check scripts/smoke-production.mjs
 
-  production-smoke:
-    if: github.event_name != 'pull_request'
+  worker-ui-smoke:
     needs: validate
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
+          cache: npm
+      - name: Install project dependencies
+        run: npm ci
       - name: Install Playwright
         run: npm install --no-save --no-package-lock --ignore-scripts playwright@1.65.2
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
-      - name: Smoke test the live production site
+      - name: Start the real VAlex Worker locally
+        run: |
+          printf 'FIREBASE_WEB_API_KEY=ci-placeholder\n' > .dev.vars
+          npx wrangler dev --local --local-protocol https --ip 127.0.0.1 --port 8787 > /tmp/valex-wrangler.log 2>&1 &
+          echo $! > /tmp/valex-wrangler.pid
+          for attempt in $(seq 1 60); do
+            if curl -k --fail --silent https://127.0.0.1:8787/ >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/valex-wrangler.log
+          exit 1
+      - name: Test responsive pages, buyer wallet, partner route, and AI Studio
         run: node scripts/smoke-production.mjs
         env:
-          BASE_URL: https://valexboutique.store
+          BASE_URL: https://127.0.0.1:8787
+      - name: Show Worker logs on failure
+        if: failure()
+        run: cat /tmp/valex-wrangler.log || true
