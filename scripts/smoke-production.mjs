@@ -82,7 +82,7 @@ async function checkBuyerWalletHandshake(browser) {
   });
 
   await page.waitForSelector("#valex-buyer-wallet-overlay iframe", { timeout: 20000 });
-  await page.waitForFunction(() => window.__valexWalletReady === true, { timeout: 25000 });
+  await page.waitForFunction(() => window.__valexWalletReady === true, null, { timeout: 25000 });
   const sameDocument = await page.evaluate(() => ({
     origin: performance.timeOrigin,
     iframe: document.querySelector("#valex-buyer-wallet-overlay iframe")?.src || "",
