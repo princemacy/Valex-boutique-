@@ -44,10 +44,10 @@ jobs:
       - name: Start the real VAlex Worker locally
         run: |
           printf 'FIREBASE_WEB_API_KEY=ci-placeholder\n' > .dev.vars
-          npx wrangler dev --local --ip 127.0.0.1 --port 8787 > /tmp/valex-wrangler.log 2>&1 &
+          npx wrangler dev --local --local-protocol https --ip 127.0.0.1 --port 8787 > /tmp/valex-wrangler.log 2>&1 &
           echo $! > /tmp/valex-wrangler.pid
           for attempt in $(seq 1 60); do
-            if curl --fail --silent http://127.0.0.1:8787/ >/dev/null; then
+            if curl -k --fail --silent https://127.0.0.1:8787/ >/dev/null; then
               exit 0
             fi
             sleep 2
@@ -57,7 +57,7 @@ jobs:
       - name: Test responsive pages, buyer wallet, partner route, and AI Studio
         run: node scripts/smoke-production.mjs
         env:
-          BASE_URL: http://127.0.0.1:8787
+          BASE_URL: https://127.0.0.1:8787
       - name: Show Worker logs on failure
         if: failure()
         run: cat /tmp/valex-wrangler.log || true
