@@ -7,7 +7,7 @@
     '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + '</svg>';
 
   function addBuyerProEntry() {
-    const route = (location.hash || '').replace(/^#\\/?/, '').split(/[/?]/)[0];
+    const route = (location.hash || '').slice(2).split(/[/?]/)[0];
     if (route !== 'compte') return;
     const assistant = document.querySelector('#view .lcard a.lrow[href="#/assistant"]');
     if (!assistant) return;
