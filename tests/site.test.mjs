@@ -114,6 +114,17 @@ test("Portefeuille acheteur reste dans le SPA et ne force plus une navigation co
   assert.match(wallet, /VALEX_WALLET_CLOSE/);
 });
 
+test("wallet iframe provides retry and direct-page recovery if embed hangs", () => {
+  const entry = site("account-wallet.js");
+  assert.match(entry, /Le portefeuille met trop de temps à s’ouvrir/);
+  assert.match(entry, /12000/);
+  assert.match(entry, /frame.addEventListener/);
+  assert.match(entry, /Réessayer/);
+  assert.match(entry, /location.href = frame.src/);
+  assert.match(entry, /Votre solde n’a pas été modifié/);
+  assert.match(entry, /armLoadRecovery/);
+  assert.match(entry, /clearTimeout\(loadTimer\)/);
+});
 test("AI Studio s'ouvre en couche intégrée avec une politique de frame strictement same-origin", () => {
   const agent = site("agent.js");
   const hub = site("agent-hub.js");
