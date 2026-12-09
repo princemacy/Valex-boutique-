@@ -1283,3 +1283,26 @@ test("Sentry browser monitoring is enabled with strict client-side privacy scrub
   assert.ok(worker.includes("https://o4512573527621632.ingest.us.sentry.io"));
   assert.ok(headers.includes("https://o4512573527621632.ingest.us.sentry.io"));
 });
+
+test("AI Studio routes Free and Pro tiers to server-authorized assistant personas", () => {
+  const worker = site("_worker.js");
+  const marker = "const VALEX_AI_STUDIO_HTML = ";
+  const start = worker.indexOf(marker);
+  assert.notEqual(start, -1, "AI Studio HTML constant must exist");
+  const valueStart = start + marker.length;
+  const valueEnd = worker.indexOf(";\\n", valueStart);
+  assert.notEqual(valueEnd, -1, "AI Studio HTML constant must be terminated");
+  const html = JSON.parse(worker.slice(valueStart, valueEnd));
+  const ai = repoFile("supabase/functions/valex-ai/index.ts");
+  const billing = repoFile("supabase/functions/valex-ai/core/ai-billing.mjs");
+
+  assert.ok(html.includes('body:JSON.stringify({task:"persona_status"})'));
+  assert.ok(html.includes('await loadProAccess(token);'));
+  assert.ok(html.includes('assistant_persona:routeToPhoto?"photo":a.id==="boutique"?(PRO_ACCESS.seller?"ulyss":"vira"):(PRO_ACCESS.buyer?"macy":"maky"),'));
+  assert.ok(html.includes('acheteur:PRO_ACCESS.buyer?"Acheteur · Pro":"Acheteur · Gratuit"'));
+  assert.ok(html.includes('boutique:PRO_ACCESS.seller?"Boutique · Pro":"Boutique · Gratuit"'));
+  assert.ok(html.includes('photo:PRO_ACCESS.seller?"Studio photo · Pro":"Studio photo · Gratuit"'));
+  assert.ok(ai.includes('["macy","ulyss"].includes(assistantPersona)'));
+  assert.ok(billing.includes("buyer_macy"));
+  assert.ok(billing.includes("seller_ulyss"));
+});
