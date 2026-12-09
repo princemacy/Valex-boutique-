@@ -1121,7 +1121,7 @@ test("la dictée affiche une aide si le navigateur refuse le démarrage du micro
 });
 
 test("la directive CSP script-src est correctement séparée et ne garde pas l'ancien hash", () => {
-  const expected = "'sha256-feSTOVErJpmkQTT6b6jD6m7mg+xZQ0vNOj8Tr09/1Rg='";
+  const expected = "'sha256-lY2fQzSIztF2DrkifndGPmZ0ZpiI+zFqcRuXiS7sBgM='";
   for (const name of ["_headers", "_worker.js"]) {
     const source = site(name);
     assert.match(source, /script-src\s+'self'/, name + " : espace script-src absent");
@@ -1323,4 +1323,16 @@ test("AI Studio iframe inherits privacy-safe Sentry monitoring and its CSP allow
   assert.ok(studio.includes("https://js.sentry-cdn.com/376bb1970fa55b72628ca2577580efa0.min.js"));
   assert.ok(studioCspChunk.includes("https://js.sentry-cdn.com"));
   assert.ok(studioCspChunk.includes("https://o4512573527621632.ingest.us.sentry.io"));
+});
+
+test("Mobile chat compresses large photos before the private 5 MB storage upload", () => {
+  const html = site("index.html");
+  assert.ok(html.includes('accept="image/*"'));
+  assert.ok(html.includes("image/heic"));
+  assert.ok(html.includes("MAX_MESSAGE_IMAGE_INPUT=20*1024*1024"));
+  assert.ok(html.includes("MAX_MESSAGE_IMAGE_UPLOAD=5*1024*1024"));
+  assert.ok(html.includes("uploadFile=await shrink(file,1600)"));
+  assert.ok(html.includes("attachment_mime:uploadMime"));
+  assert.ok(html.includes("attachment_size_bytes:uploadFile?uploadFile.size:null"));
+  assert.ok(html.includes("Ce navigateur ne peut pas convertir ce format."));
 });

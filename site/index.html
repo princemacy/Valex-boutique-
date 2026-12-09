@@ -6345,11 +6345,16 @@ V.chat=async function(cid){
   this.set('<div class="chat"><div class="privnote">'+ico('lock',2)+'<span>Accès réservé aux participants autorisés. Les liens des photos expirent après 10 minutes. Ne payez jamais en dehors d’une commande VAlex.</span></div>'+productCard+
     '<div class="msgs" id="msgs" aria-live="polite"><div class="spin" style="margin:20px auto"></div></div>'+
     '<div class="quick" id="quick">'+(asSeller?['Oui, disponible.','Je vous livre demain.','Quelle taille voulez-vous ?','Merci pour votre commande !']:['Est-ce disponible ?','Quelles tailles avez-vous ?','Vous livrez où ?','Prix pour 3 ?']).map(q=>'<button type="button">'+esc(q)+'</button>').join('')+'</div>'+
-    '<div class="composer"><button type="button" id="mAttach" aria-label="Joindre une photo">'+ico('image',2)+'</button><input id="mFile" type="file" accept="image/jpeg,image/png,image/webp" hidden><textarea id="mIn" rows="1" maxlength="2000" placeholder="Votre message…"></textarea><button type="button" id="mGo" aria-label="Envoyer">'+ico('send',2.2)+'</button></div><div class="chat-file-note" id="mFileNote" aria-live="polite"></div></div>');
+    '<div class="composer"><button type="button" id="mAttach" aria-label="Joindre une photo">'+ico('image',2)+'</button><input id="mFile" type="file" accept="image/*" hidden><textarea id="mIn" rows="1" maxlength="2000" placeholder="Votre message…"></textarea><button type="button" id="mGo" aria-label="Envoyer">'+ico('send',2.2)+'</button></div><div class="chat-file-note" id="mFileNote" aria-live="polite"></div></div>');
   document.body.classList.add('inchat');
   const d=sessionStorage.getItem('valex_draft_'+cid); if(d){$('#mIn').value=d; sessionStorage.removeItem('valex_draft_'+cid);}
   let last=0, loading=false;
   const box=$('#msgs'), input=$('#mIn'), fileInput=$('#mFile'), sendButton=$('#mGo');
+  const MAX_MESSAGE_IMAGE_INPUT=20*1024*1024, MAX_MESSAGE_IMAGE_UPLOAD=5*1024*1024;
+  const isMessageImage=file=>!!file&&(
+    ['image/jpeg','image/png','image/webp','image/heic','image/heif'].includes(String(file.type||'').toLowerCase()) ||
+    /\.(jpe?g|png|webp|heic|heif)$/i.test(String(file.name||''))
+  );
   const paint=async rows=>{
     if(!last)box.innerHTML='';
     if(!rows.length){ if(!last)box.innerHTML='<p class="t-small" style="text-align:center;padding:20px">Écrivez le premier message.</p>'; return; }
@@ -6410,10 +6415,10 @@ V.chat=async function(cid){
   fileInput.addEventListener('change',()=>{
     const file=fileInput.files&&fileInput.files[0];
     if(!file){$('#mFileNote').textContent='';return;}
-    if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5242880){
-      fileInput.value='';$('#mFileNote').textContent='Choisissez une image JPG, PNG ou WebP de 5 Mo maximum.';return;
+    if(!isMessageImage(file)||file.size>MAX_MESSAGE_IMAGE_INPUT){
+      fileInput.value='';$('#mFileNote').textContent='Choisissez une image JPG, PNG, WebP ou HEIC/HEIF de 20 Mo maximum.';return;
     }
-    $('#mFileNote').textContent='Photo prête : '+file.name;
+    $('#mFileNote').textContent='Photo prête : '+file.name+' · compression automatique à l’envoi.';
   });
   function uuid(){
     if(window.crypto&&window.crypto.randomUUID)return window.crypto.randomUUID();
@@ -6425,22 +6430,33 @@ V.chat=async function(cid){
   const send=async()=>{
     const text=input.value.trim(),file=fileInput.files&&fileInput.files[0];
     if(!text&&!file)return;
-    if(file&&(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5242880)){
-      $('#mFileNote').textContent='Format ou taille d’image non accepté.';return;
+    if(file&&(!isMessageImage(file)||file.size>MAX_MESSAGE_IMAGE_INPUT)){
+      $('#mFileNote').textContent='Image non prise en charge ou supérieure à 20 Mo.';return;
     }
     if(/(\d[\s.-]?){8,}|wa\.me|whats ?app|moncash\s*\d/i.test(text)&&!await ask({title:'Prudence',body:'<p>Vous partagez un numéro ou un autre moyen de contact. Les demandes de paiement hors VAlex peuvent vous faire perdre la protection de la commande.</p>',ok:'Envoyer quand même',cancel:'Modifier'}))return;
     sendButton.disabled=true;$('#mAttach').disabled=true;
-    let path=null;
+    let path=null,uploadFile=null,uploadMime=null;
     try{
       if(file){
-        const ext=file.type==='image/jpeg'?'jpg':file.type==='image/png'?'png':'webp';
+        uploadFile=await shrink(file,1600);
+        if(!uploadFile||uploadFile.size>MAX_MESSAGE_IMAGE_UPLOAD){
+          throw new Error('La photo reste trop lourde après compression. Choisissez une image plus légère.');
+        }
+        const originalType=String(file.type||'').toLowerCase();
+        const originalExt=String(file.name||'').split('.').pop().toLowerCase();
+        const inferredType=originalType||({jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',heic:'image/heic',heif:'image/heif'}[originalExt]||'');
+        uploadMime=String(uploadFile.type||inferredType).toLowerCase();
+        const ext=uploadMime==='image/jpeg'?'jpg':uploadMime==='image/png'?'png':uploadMime==='image/webp'?'webp':null;
+        if(!ext){
+          throw new Error('Ce navigateur ne peut pas convertir ce format. Choisissez JPG, PNG ou WebP, ou désactivez le format HEIC dans les réglages photo Samsung.');
+        }
         path=S.user.id+'/'+cid+'/'+uuid()+'.'+ext;
-        const {error:uploadError}=await sb.storage.from('message-attachments').upload(path,file,{cacheControl:'3600',contentType:file.type,upsert:false});
+        const {error:uploadError}=await sb.storage.from('message-attachments').upload(path,uploadFile,{cacheControl:'3600',contentType:uploadMime,upsert:false});
         if(uploadError)throw uploadError;
       }
       const {error:insertError}=await sb.from('messages').insert({
         conversation_id:cid,sender_id:S.user.id,body:text,ref_product:c.product_id||null,
-        attachment_path:path,attachment_mime:file?file.type:null,attachment_size_bytes:file?file.size:null
+        attachment_path:path,attachment_mime:uploadMime,attachment_size_bytes:uploadFile?uploadFile.size:null
       });
       if(insertError)throw insertError;
       input.value='';input.style.height='auto';fileInput.value='';$('#mFileNote').textContent='';
