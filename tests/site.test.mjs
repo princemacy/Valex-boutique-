@@ -1208,6 +1208,8 @@ test("Firebase Analytics reste désactivé sans consentement et ne journalise pa
   assert.doesNotMatch(analytics, /page_location:\s*location\.href/);
   assert.match(worker, /pathname === "\/api\/firebase-config"/);
   assert.match(worker, /projectId: "valex-57ae7"/);
+  assert.match(worker, /apiKey: env\.FIREBASE_WEB_API_KEY/);
+  assert.doesNotMatch(worker, /AIza[0-9A-Za-z_-]{30,}/, "la clé API web reste hors du dépôt");
   assert.match(worker, /measurementId: "G-E5BSP4FWDZ"/);
   assert.match(worker, /https:\/\/www\.gstatic\.com/);
   assert.match(headers, /https:\/\/www\.gstatic\.com/);
