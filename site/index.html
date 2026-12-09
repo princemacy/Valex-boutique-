@@ -9695,7 +9695,7 @@ async function start(){
      Le retour de récupération ouvre une vraie page avec validation du formulaire. */
   sb.auth.onAuthStateChange((ev)=>{
     if(ev==='PASSWORD_RECOVERY'){
-      setTimeout(()=>{ go('#/reinitialiser-mot-de-passe'); },0);
+      setTimeout(()=>{ history.replaceState(null,'',location.pathname+'#/reinitialiser-mot-de-passe'); route(); },0);
       return;
     }
     if(['SIGNED_IN','SIGNED_OUT','USER_UPDATED'].includes(ev)){
@@ -9704,7 +9704,7 @@ async function start(){
   });
   const authFlow=new URLSearchParams(location.search||'').get('auth');
   if(authFlow==='confirm'){
-    history.replaceState(null,'',location.pathname+(location.hash||'#/compte'));
+    history.replaceState(null,'',location.pathname+'#/compte');
     oauthReturnNotice=S.user?'Adresse e-mail confirmée. Votre compte VAlex est prêt.':'Le lien de confirmation a été traité. Connectez-vous pour continuer.';
   }
   window.addEventListener('hashchange',()=>{ if($('#wiz').classList.contains('on'))wiz.close(); route(); });
