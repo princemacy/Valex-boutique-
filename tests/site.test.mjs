@@ -1036,7 +1036,7 @@ test("Kobara utilise le checkout hébergé officiel et masque NatCash indisponib
   assert.ok(natcashButton.includes("NatCash"), "NatCash est proposé dans le sélecteur");
   assert.doesNotMatch(natcashButton, /disabled|indisponible/i);
   assert.match(wallet, /location\.href=d\.payment_url/);
-  assert.match(page, /buyer-wallet\.js\?v=20261208-navigation-responsive/);
+  assert.match(page, /buyer-wallet\.js\?v=20261209-ready-handshake/);
 });
 
 
