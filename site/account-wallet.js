@@ -49,7 +49,7 @@
     recovery.hidden = true;
     recovery.style.display = "none";
     recovery.setAttribute("role", "alert");
-    recovery.style.cssText = "position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;background:#fff;color:#171717;text-align:center;font:600 16px/1.5 system-ui";
+    recovery.style.cssText = "position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;background:#fff;color:#171717;text-align:center;font:600 16px/1.5 system-ui";
     const recoveryText = document.createElement("p");
     recoveryText.textContent = "Le portefeuille met trop de temps à s’ouvrir. Votre solde n’a pas été modifié. Vous pouvez réessayer ou ouvrir sa page séparément.";
     recoveryText.style.maxWidth = "420px";
