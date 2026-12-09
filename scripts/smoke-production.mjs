@@ -139,6 +139,13 @@ async function checkSupportHistoryIsolation(browser) {
   }, { sentinel });
   const response = await page.goto(baseUrl + "/", { waitUntil: "domcontentloaded", timeout: 60000 });
   assert.equal(response?.status(), 200);
+  // The consent dialog is intentionally shown in a fresh browser context.
+  // Reject optional analytics in the test so it cannot intercept the support button.
+  const consent = page.locator('#va-analytics-consent');
+  if (await consent.isVisible().catch(() => false)) {
+    await consent.locator('[data-choice="rejected"]').click();
+    await consent.waitFor({ state: "detached", timeout: 5000 });
+  }
   await page.locator("#agentBtn").waitFor({ state: "visible", timeout: 15000 });
   await page.locator("#agentBtn").click();
   await page.waitForFunction(() => document.querySelector("#agentShell")?.hidden === false, null, { timeout: 10000 });
