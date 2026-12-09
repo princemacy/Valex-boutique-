@@ -1298,6 +1298,9 @@ test("AI Studio routes Free and Pro tiers to server-authorized assistant persona
 
   assert.ok(html.includes('body:JSON.stringify({task:"persona_status"})'));
   assert.ok(html.includes('await loadProAccess(token);'));
+  assert.ok(html.includes("PRO_ACCESS.token===token"));
+  assert.ok(html.includes("accessToken()===requestedToken"));
+  assert.ok(html.includes("PRO_ACCESS.token!==requestedToken"));
   assert.ok(html.includes('assistant_persona:routeToPhoto?"photo":a.id==="boutique"?(PRO_ACCESS.seller?"ulyss":"vira"):(PRO_ACCESS.buyer?"macy":"maky"),'));
   assert.ok(html.includes('acheteur:PRO_ACCESS.buyer?"Acheteur · Pro":"Acheteur · Gratuit"'));
   assert.ok(html.includes('boutique:PRO_ACCESS.seller?"Boutique · Pro":"Boutique · Gratuit"'));
