@@ -36,6 +36,7 @@ const state = {
   lastRendered: 0,
   pendingStored: null,
   storedRestored: false,
+  authBound: false,
 };
 
 function $(sel) {
@@ -261,6 +262,7 @@ function shellMarkup() {
         <button type="submit" class="agent__send" id="agentSend" aria-label="Envoyer">${ICON.send}</button>
       </form>
       <p class="agent__note" id="agentNote">L'assistant IA ne remplace pas un agent. Aucun paiement, remboursement ou changement de compte n'est effectué ici. Pièces jointes : jpg, png, webp, pdf ou txt, 5 Mo maximum.</p>
+      <div class="agent__login agent__history"><a href="#/assistance" data-agent-close>Historique et nouvelle conversation</a></div>
       <div class="agent__login" id="agentLogin" hidden><a href="#/compte" data-agent-close>Se connecter ou créer un compte</a></div>
     </section>`;
   return shell;
@@ -337,7 +339,40 @@ function transcriptText() {
     .slice(0, 1900);
 }
 
+function bindAuthState() {
+  if (state.authBound || !window.sb || !window.sb.auth || typeof window.sb.auth.onAuthStateChange !== "function") return;
+  state.authBound = true;
+  window.sb.auth.onAuthStateChange((_event, session) => {
+    const nextUser = session && session.user ? session.user : null;
+    const currentId = state.user && state.user.id ? state.user.id : null;
+    const nextId = nextUser && nextUser.id ? nextUser.id : null;
+    if (currentId === nextId) return;
+    stopPoll();
+    state.user = nextUser;
+    state.messages = [];
+    state.ticketId = null;
+    state.ticket = null;
+    state.escalated = false;
+    state.greeted = false;
+    state.storedRestored = false;
+    loadStored();
+    restoreStoredForUser(nextId);
+    if (state.open) {
+      if (!state.messages.length) {
+        state.greeted = true;
+        addMessage("assistant",
+          "Bonjour. Je suis l'assistant VAlex. Je réponds sur les commandes, la livraison, le paiement, le parrainage et la gratuité des boutiques. Je ne peux pas modifier un compte, un solde, un paiement ou un remboursement. Écrivez « Parler à un humain » ou « Pale ak yon moun » pour un agent.",
+          { canned: true, welcome: true });
+      }
+      renderMessages();
+      renderTicket();
+      updateHumanButton();
+    }
+  });
+}
+
 async function currentUser() {
+  bindAuthState();
   if (!state.user && window.sb) {
     try {
       const { data } = await window.sb.auth.getUser();
