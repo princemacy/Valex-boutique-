@@ -1336,3 +1336,26 @@ test("Mobile chat compresses large photos before the private 5 MB storage upload
   assert.ok(html.includes("attachment_size_bytes:uploadFile?uploadFile.size:null"));
   assert.ok(html.includes("Ce navigateur ne peut pas convertir ce format."));
 });
+
+
+test("AI support conversations persist privately and remain scoped to the authenticated owner", () => {
+  const agent = site("agent.js");
+  const support = site("support.js");
+  const staff = site("support-staff.js");
+
+  assert.ok(agent.includes("ownerId: state.user && state.user.id ? state.user.id : null"));
+  assert.ok(agent.includes("restoreStoredForUser"));
+  assert.ok(agent.includes("bindAuthState"));
+  assert.ok(agent.includes("MP.openAITicket"));
+  assert.ok(agent.includes("MP.saveAITranscript"));
+  assert.ok(agent.includes("Historique et nouvelle conversation"));
+
+  assert.ok(support.includes('rpc("support_ai_open"'));
+  assert.ok(support.includes('rpc("support_ai_save"'));
+  assert.ok(support.includes("export async function removeAttachment"));
+  assert.ok(support.includes("Array.isArray(head.data.ai_transcript)"));
+
+  assert.ok(staff.includes('const THREAD_COLUMNS = COLUMNS + ",ai_transcript";'));
+  assert.ok(staff.includes("head.data.ai_transcript"));
+  assert.ok(staff.includes("ai_generated: item.role === \"assistant\""));
+});
