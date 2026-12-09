@@ -5,7 +5,6 @@
 // Aucune clé secrète ici : seulement la clé publique (publishable), déjà présente dans le site.
 const SB = "https://amigpgmtbyfobbcjlave.supabase.co";
 const FIREBASE_WEB_CONFIG = Object.freeze({
-  apiKey: "AIzaSyAUjahCHP8GdyQYhXjVc3nPO_2eZ-izY3U",
   authDomain: "valex-57ae7.firebaseapp.com",
   projectId: "valex-57ae7",
   storageBucket: "valex-57ae7.firebasestorage.app",
@@ -448,7 +447,8 @@ export default {
     const u = new URL(req.url);
     if (u.pathname === "/api/firebase-config") {
       if (req.method !== "GET" && req.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { "allow": "GET, HEAD" } });
-      return new Response(req.method === "HEAD" ? null : JSON.stringify(FIREBASE_WEB_CONFIG), {
+      if (!env.FIREBASE_WEB_API_KEY) return new Response(req.method === "HEAD" ? null : JSON.stringify({ error: "Firebase config unavailable" }), { status: 503, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+      return new Response(req.method === "HEAD" ? null : JSON.stringify({ ...FIREBASE_WEB_CONFIG, apiKey: env.FIREBASE_WEB_API_KEY }), {
         status: 200,
         headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin" }
       });
