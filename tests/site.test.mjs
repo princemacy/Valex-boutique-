@@ -1313,7 +1313,7 @@ test("AI Studio iframe inherits privacy-safe Sentry monitoring and its CSP allow
   const start = worker.indexOf(marker);
   assert.notEqual(start, -1);
   const valueStart = start + marker.length;
-  const valueEnd = worker.indexOf(";\\n", valueStart);
+  const valueEnd = worker.indexOf(";\n", valueStart);
   assert.notEqual(valueEnd, -1);
   const studio = JSON.parse(worker.slice(valueStart, valueEnd));
   const cspStart = worker.indexOf("const studioCSP = ");
