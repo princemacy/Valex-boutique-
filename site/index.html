@@ -6345,7 +6345,7 @@ V.chat=async function(cid){
   this.set('<div class="chat"><div class="privnote">'+ico('lock',2)+'<span>Accès réservé aux participants autorisés. Les liens des photos expirent après 10 minutes. Ne payez jamais en dehors d’une commande VAlex.</span></div>'+productCard+
     '<div class="msgs" id="msgs" aria-live="polite"><div class="spin" style="margin:20px auto"></div></div>'+
     '<div class="quick" id="quick">'+(asSeller?['Oui, disponible.','Je vous livre demain.','Quelle taille voulez-vous ?','Merci pour votre commande !']:['Est-ce disponible ?','Quelles tailles avez-vous ?','Vous livrez où ?','Prix pour 3 ?']).map(q=>'<button type="button">'+esc(q)+'</button>').join('')+'</div>'+
-    '<div class="composer"><button type="button" id="mAttach" aria-label="Joindre une photo">'+ico('image',2)+'</button><input id="mFile" type="file" accept="image/jpeg,image/png,image/webp" hidden><textarea id="mIn" rows="1" maxlength="2000" placeholder="Votre message…"></textarea><button type="button" id="mGo" aria-label="Envoyer">'+ico('send',2.2)+'</button></div><div class="chat-file-note" id="mFileNote" aria-live="polite"></div></div>');
+    '<div class="composer"><button type="button" id="mAttach" aria-label="Joindre une photo">'+ico('image',2)+'</button><input id="mFile" type="file" accept="image/*" hidden><textarea id="mIn" rows="1" maxlength="2000" placeholder="Votre message…"></textarea><button type="button" id="mGo" aria-label="Envoyer">'+ico('send',2.2)+'</button></div><div class="chat-file-note" id="mFileNote" aria-live="polite"></div></div>');
   document.body.classList.add('inchat');
   const d=sessionStorage.getItem('valex_draft_'+cid); if(d){$('#mIn').value=d; sessionStorage.removeItem('valex_draft_'+cid);}
   let last=0, loading=false;
@@ -6353,7 +6353,7 @@ V.chat=async function(cid){
   const MAX_MESSAGE_IMAGE_INPUT=20*1024*1024, MAX_MESSAGE_IMAGE_UPLOAD=5*1024*1024;
   const isMessageImage=file=>!!file&&(
     ['image/jpeg','image/png','image/webp','image/heic','image/heif'].includes(String(file.type||'').toLowerCase()) ||
-    /\\.(jpe?g|png|webp|heic|heif)$/i.test(String(file.name||''))
+    /\.(jpe?g|png|webp|heic|heif)$/i.test(String(file.name||''))
   );
   const paint=async rows=>{
     if(!last)box.innerHTML='';
@@ -6443,7 +6443,9 @@ V.chat=async function(cid){
           throw new Error('La photo reste trop lourde après compression. Choisissez une image plus légère.');
         }
         const originalType=String(file.type||'').toLowerCase();
-        uploadMime=String(uploadFile.type||originalType).toLowerCase();
+        const originalExt=String(file.name||'').split('.').pop().toLowerCase();
+        const inferredType=originalType||({jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',heic:'image/heic',heif:'image/heif'}[originalExt]||'');
+        uploadMime=String(uploadFile.type||inferredType).toLowerCase();
         const ext=uploadMime==='image/jpeg'?'jpg':uploadMime==='image/png'?'png':uploadMime==='image/webp'?'webp':null;
         if(!ext){
           throw new Error('Ce navigateur ne peut pas convertir ce format. Choisissez JPG, PNG ou WebP, ou désactivez le format HEIC dans les réglages photo Samsung.');
