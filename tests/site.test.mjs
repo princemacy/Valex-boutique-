@@ -1346,6 +1346,10 @@ test("AI support conversations persist privately and remain scoped to the authen
   assert.ok(agent.includes("ownerId: state.user && state.user.id ? state.user.id : null"));
   assert.ok(agent.includes("restoreStoredForUser"));
   assert.ok(agent.includes("bindAuthState"));
+  const sendStart = agent.indexOf("async function send(text) {");
+  const sendEnd = agent.indexOf("async function attachFile(file) {", sendStart);
+  const sendBody = agent.slice(sendStart, sendEnd);
+  assert.ok(sendBody.indexOf("await currentUser()") < sendBody.indexOf('addMessage("user", value)'));
   assert.ok(agent.includes("MP.openAITicket"));
   assert.ok(agent.includes("MP.saveAITranscript"));
   assert.ok(agent.includes("Historique et nouvelle conversation"));
