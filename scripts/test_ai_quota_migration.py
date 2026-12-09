@@ -16,11 +16,12 @@ USER = "00000000-0000-4000-8000-000000000001"
 TODAY = date(2026, 12, 9)
 
 def rpc(name, *args):
+    signatures = {
+        "svc_ai_usage_reserve": "select public.svc_ai_usage_reserve(%s::uuid, %s::text, %s::integer, %s::date, %s::boolean)",
+        "svc_ai_usage_release": "select public.svc_ai_usage_release(%s::uuid, %s::text, %s::date)",
+    }
     with psycopg.connect(**DSN) as conn:
-        row = conn.execute(
-            f"select public.{name}({', '.join(['%s'] * len(args))})",
-            args,
-        ).fetchone()
+        row = conn.execute(signatures[name], args).fetchone()
         result = row[0]
         if isinstance(result, str):
             result = json.loads(result)
