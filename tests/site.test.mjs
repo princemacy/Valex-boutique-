@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
+import vm from "node:vm";
 
 import {
   AD_SLOT_COUNT,
@@ -1191,4 +1192,48 @@ test("buyer wallet uses saved payout and internal transfer with 4.4% VAlex fee",
  const js=site("buyer-wallet.js"),edge=repoFile("supabase/functions/valex-kobara/index.ts"),migration=repoFile("supabase/migrations/20261208010000_buyer_wallet_saved_payout_and_internal_transfers.sql");
  assert.match(js,/buyer_wallet_payout_get/);assert.match(js,/buyer_wallet_payout_set/);assert.match(js,/buyer_wallet_internal_transfer/);
  assert.match(edge,/buyer_wallet_withdraw_create/);assert.match(migration,/fee:=round\(p_gross_cents\*440\/10000\.0\)/);assert.match(migration,/buyer_wallet_payout_methods/);
+});
+
+
+test("VAlex Pro acheteur est ajouté une seule fois au compte et pointe vers l’abonnement", () => {
+  const html = site("index.html");
+  const module = site("va-pro-buyer-dashboard.js");
+  assert.match(html, /<script type="module" src="\/va-pro-buyer-dashboard\.js"><\/script>/);
+  assert.match(module, /route !== 'compte'/);
+  assert.match(module, /href = '#\/abonnement'/);
+  assert.match(module, /href="#\/assistant"/);
+  assert.match(module, /MutationObserver/);
+  assert.match(module, /Pro acheteur et Pro vendeur/);
+});
+
+
+test("VAlex Pro injecte le lien acheteur une seule fois après le rerendu", () => {
+  const source = site("va-pro-buyer-dashboard.js");
+  let inserted = null;
+  let observerCallback = null;
+  const card = { querySelector: () => inserted && inserted.href === "#/abonnement" ? inserted : null };
+  const assistant = {
+    closest: () => card,
+    insertAdjacentElement: (_position, element) => { inserted = element; }
+  };
+  const view = {};
+  const document = {
+    readyState: "complete",
+    head: { appendChild() {} },
+    body: { appendChild() {} },
+    querySelector: (selector) => selector === '#view .lcard a.lrow[href="#/assistant"]' ? assistant : null,
+    getElementById: (id) => id === "view" ? view : null,
+    createElement: () => ({ attributes: {}, setAttribute(k,v){this.attributes[k]=v;}, addEventListener(){}, className:"", href:"", innerHTML:"" }),
+    addEventListener() {}
+  };
+  class Observer {
+    constructor(callback) { observerCallback = callback; }
+    observe() {}
+  }
+  vm.runInNewContext(source, { document, window: { addEventListener() {} }, location: { hash: "#/compte" }, MutationObserver: Observer });
+  assert.ok(inserted);
+  assert.equal(inserted.href, "#/abonnement");
+  assert.equal(inserted.attributes["aria-label"], "VAlex Pro : Pro acheteur et Pro vendeur");
+  observerCallback();
+  assert.equal(inserted.href, "#/abonnement", "le rerendu ne doit pas ajouter de deuxième lien");
 });
