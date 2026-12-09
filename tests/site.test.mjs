@@ -1322,5 +1322,5 @@ test("AI Studio iframe inherits privacy-safe Sentry monitoring and its CSP allow
   assert.ok(studio.includes("sentry-monitor.js"));
   assert.ok(studio.includes("https://js.sentry-cdn.com/376bb1970fa55b72628ca2577580efa0.min.js"));
   assert.ok(studioCspChunk.includes("https://js.sentry-cdn.com"));
-  assert.ok(worker.slice(cspStart, cspEnd).includes("https://o4512573527621632.ingest.us.sentry.io"));
+  assert.ok(studioCspChunk.includes("https://o4512573527621632.ingest.us.sentry.io"));
 });
