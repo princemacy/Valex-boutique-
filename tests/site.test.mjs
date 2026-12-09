@@ -110,9 +110,11 @@ test("Portefeuille acheteur reste dans le SPA et ne force plus une navigation co
   const wallet = site("buyer-wallet.js");
   assert.match(entry, /buyer-wallet\.html\?embed=1/);
   assert.match(entry, /VALEX_WALLET_CLOSE/);
+  assert.match(entry, /VALEX_WALLET_READY/);
   assert.doesNotMatch(entry, /location\.assign\(/);
   assert.match(wallet, /window\.top\.location\.assign\(d\.payment_url\)/);
   assert.match(wallet, /VALEX_WALLET_CLOSE/);
+  assert.match(wallet, /VALEX_WALLET_READY/);
 });
 
 test("wallet iframe provides retry and direct-page recovery if embed hangs", () => {
