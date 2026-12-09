@@ -336,44 +336,67 @@ export async function runBilledCall({ admin, userId, billing, run, quota, idempo
 }
 
 /**
- * Verifie un plafond non facture dans ai_usage. Ne consomme rien : `bump`
- * doit etre appele apres le succes de la tache.
+ * Reserve atomiquement un quota non facture dans ai_usage avant d'appeler
+ * le fournisseur. Le verrou et le plafond sont appliques en base, pas dans
+ * une lecture suivie d'un upsert client qui est vulnerable aux courses.
  */
 export async function takeFreeQuota(admin, { userId, task, limit, lifetime = false, today }) {
   const cap = Number(limit);
   if (!Number.isFinite(cap) || cap <= 0) {
-    return { ok: false, status: 403, code: "pro_required", used: 0, limit: 0, bump: async () => {} };
+    return { ok: false, status: 403, code: "pro_required", used: 0, limit: 0, bump: async () => {}, release: async () => false };
   }
 
   const day = today || new Date().toISOString().slice(0, 10);
-  let query;
   try {
-    query = admin.from("ai_usage").select("n,day").eq("user_id", userId).eq("task", task);
-    if (!lifetime) query = query.eq("day", day);
-    const { data, error } = await query;
-    if (error) {
-      return { ok: false, status: 503, code: "quota_unavailable", used: 0, limit: cap, bump: async () => {} };
+    const { data, error } = await admin.rpc("svc_ai_usage_reserve", {
+      p_user: userId,
+      p_task: task,
+      p_limit: cap,
+      p_day: day,
+      p_lifetime: Boolean(lifetime),
+    });
+    if (error || !data || typeof data !== "object") {
+      return { ok: false, status: 503, code: "quota_unavailable", used: 0, limit: cap, bump: async () => {}, release: async () => false };
     }
-    const rows = Array.isArray(data) ? data : [];
-    const used = rows.reduce((total, row) => total + (Number(row?.n) || 0), 0);
-    if (used >= cap) {
-      return { ok: false, status: 429, code: "limit_reached", used, limit: cap, bump: async () => {} };
+    if (data.ok !== true) {
+      return {
+        ok: false,
+        status: data.code === "limit_reached" ? 429 : 503,
+        code: String(data.code || "quota_unavailable"),
+        used: Number(data.used) || 0,
+        limit: cap,
+        bump: async () => {},
+        release: async () => false,
+      };
     }
-    const todayN = Number(rows.find((row) => row?.day === day)?.n) || 0;
+
+    // La reservation a deja ete incrementee en base. bump() est conserve pour
+    // compatibilite avec le flux appelant, mais ne fait aucune seconde ecriture.
+    let releaseAttempted = false;
     return {
       ok: true,
-      used,
+      used: Math.max(0, Number(data.used) || 0),
       limit: cap,
-      bump: async () => {
+      bump: async () => {},
+      release: async () => {
+        // Ne jamais retenter une liberation dont la reponse reseau est incertaine :
+        // une double decrementation pourrait accorder un quota supplementaire.
+        if (releaseAttempted) return false;
+        releaseAttempted = true;
         try {
-          await admin.from("ai_usage").upsert({ user_id: userId, day, task, n: todayN + 1 });
+          const result = await admin.rpc("svc_ai_usage_release", {
+            p_user: userId,
+            p_task: task,
+            p_day: day,
+          });
+          return !result?.error && result?.data?.ok === true;
         } catch {
-          // Un compteur perdu ne doit pas annuler une reponse deja produite.
+          return false;
         }
       },
     };
   } catch {
-    return { ok: false, status: 503, code: "quota_unavailable", used: 0, limit: cap, bump: async () => {} };
+    return { ok: false, status: 503, code: "quota_unavailable", used: 0, limit: cap, bump: async () => {}, release: async () => false };
   }
 }
 
