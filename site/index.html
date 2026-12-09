@@ -2844,6 +2844,7 @@ const V={
       '<a class="rayon" href="#/favoris"><span class="ic">'+ico('heart')+'</span><span><strong>Favoris</strong><span>Articles gardés de côté</span></span></a>'+
       '<a class="rayon" href="#/adresses"><span class="ic">'+ico('pin')+'</span><span><strong>Mes adresses</strong><span>Où vous faire livrer</span></span></a>'+
       '</div>'+
+      (p.role!=='seller'&&p.role!=='admin'?'<a class="rayon enter" href="#/abonnement" style="margin-top:10px"><span class="ic">'+ico('crown')+'</span><span><strong>VAlex Pro</strong><span>Pro acheteur et Pro vendeur</span></span></a>':'')+
       '<a class="rayon enter" href="#/mes-commandes" style="margin-top:10px"><span class="ic">'+ico('box')+'</span><span><strong>Mes commandes</strong><span>Suivi, code de réception, assistance</span></span></a>'+
       '<a class="rayon enter" href="#/parrainage" style="margin-top:10px"><span class="ic">'+ico('gift')+'</span><span><strong>Parrainage</strong><span>Votre code, vos filleuls, vos commissions</span></span></a>'+
       (!S.shop?'<div class="card enter" style="margin-top:14px"><div class="card__b">'+
