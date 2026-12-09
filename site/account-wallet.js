@@ -47,6 +47,7 @@
 
     recovery = document.createElement("div");
     recovery.hidden = true;
+    recovery.style.display = "none";
     recovery.setAttribute("role", "alert");
     recovery.style.cssText = "position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;background:#fff;color:#171717;text-align:center;font:600 16px/1.5 system-ui";
     const recoveryText = document.createElement("p");
@@ -59,7 +60,7 @@
     retry.type = "button";
     retry.textContent = "Réessayer";
     retry.style.cssText = "min-height:48px;padding:0 20px;border:0;border-radius:12px;background:#C84600;color:#fff;font-weight:800";
-    retry.addEventListener("click", () => { recovery.hidden = true; frame.src = frame.src; armLoadRecovery(); });
+    retry.addEventListener("click", () => { recovery.hidden = true; recovery.style.display = "none"; frame.src = frame.src; armLoadRecovery(); });
     const direct = document.createElement("button");
     direct.type = "button";
     direct.textContent = "Ouvrir la page du portefeuille";
@@ -71,10 +72,10 @@
 
     function armLoadRecovery() {
       if (loadTimer) clearTimeout(loadTimer);
-      loadTimer = setTimeout(() => { if (overlay && frame && recovery) recovery.hidden = false; }, 12000);
+      loadTimer = setTimeout(() => { if (overlay && frame && recovery) { recovery.hidden = false; recovery.style.display = "flex"; } }, 12000);
     }
-    frame.addEventListener("load", () => { if (loadTimer) clearTimeout(loadTimer); loadTimer = null; });
-    frame.addEventListener("error", () => { if (loadTimer) clearTimeout(loadTimer); loadTimer = null; if (recovery) recovery.hidden = false; });
+    frame.addEventListener("load", () => { armLoadRecovery(); });
+    frame.addEventListener("error", () => { if (loadTimer) clearTimeout(loadTimer); loadTimer = null; if (recovery) { recovery.hidden = false; recovery.style.display = "flex"; } });
     armLoadRecovery();
 
     previousOverflow = document.body.style.overflow;
