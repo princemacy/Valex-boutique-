@@ -515,19 +515,22 @@ async function send(text) {
     state.language = /[àÿ]|mwen|ou|pale|moun|kijan|poukisa|bonjou|mèsi|mesi|kòb|kob|livrezon|komann/i.test(value) ? "ht" : "fr";
   }
   updateHumanButton();
-  addMessage("user", value);
-  const input = $("#agentInput");
-  if (input) input.value = "";
   setBusy(true);
 
   try {
+    // Resolve the authenticated owner before appending a message. This avoids
+    // an INITIAL_SESSION event clearing a just-submitted message during restore.
+    const user = await currentUser();
+    addMessage("user", value);
+    const input = $("#agentInput");
+    if (input) input.value = "";
+
     if (window.VAlexSupport && window.VAlexSupport.isHumanRequest && window.VAlexSupport.isHumanRequest(value)) {
       setBusy(false);
       await escalate(value);
       return;
     }
 
-    const user = await currentUser();
     if (!user) {
       const key = faqKey(value);
       addMessage("assistant",
