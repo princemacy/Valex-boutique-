@@ -1192,3 +1192,15 @@ test("buyer wallet uses saved payout and internal transfer with 4.4% VAlex fee",
  assert.match(js,/buyer_wallet_payout_get/);assert.match(js,/buyer_wallet_payout_set/);assert.match(js,/buyer_wallet_internal_transfer/);
  assert.match(edge,/buyer_wallet_withdraw_create/);assert.match(migration,/fee:=round\(p_gross_cents\*440\/10000\.0\)/);assert.match(migration,/buyer_wallet_payout_methods/);
 });
+
+
+test("VAlex Pro acheteur est ajouté une seule fois au compte et pointe vers l’abonnement", () => {
+  const html = site("index.html");
+  const module = site("va-pro-buyer-dashboard.js");
+  assert.match(html, /<script type="module" src="\/va-pro-buyer-dashboard\.js"><\/script>/);
+  assert.match(module, /route !== 'compte'/);
+  assert.match(module, /href = '#\/abonnement'/);
+  assert.match(module, /href="#\/assistant"/);
+  assert.match(module, /MutationObserver/);
+  assert.match(module, /Pro acheteur et Pro vendeur/);
+});
