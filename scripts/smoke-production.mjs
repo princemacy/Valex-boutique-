@@ -9,23 +9,29 @@ const expectedMarkers = [
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function waitForAppReady() {
+async function waitForAppReady(browser) {
   const deadline = Date.now() + 4 * 60 * 1000;
   let lastStatus = "no response";
-  while (Date.now() < deadline) {
-    try {
-      const response = await fetch(baseUrl + "/", { cache: "no-store" });
-      lastStatus = String(response.status);
-      if (response.ok) {
-        const html = await response.text();
-        if (expectedMarkers.every((marker) => html.includes(marker))) return;
+  const context = await browser.newContext({ ignoreHTTPSErrors: true });
+  const page = await context.newPage();
+  try {
+    while (Date.now() < deadline) {
+      try {
+        const response = await page.goto(baseUrl + "/", { waitUntil: "domcontentloaded", timeout: 30000 });
+        lastStatus = String(response?.status() || "no response");
+        if (response?.ok()) {
+          const html = await page.content();
+          if (expectedMarkers.every((marker) => html.includes(marker))) return;
+        }
+      } catch (error) {
+        lastStatus = error?.message || String(error);
       }
-    } catch (error) {
-      lastStatus = error?.message || String(error);
+      await sleep(5000);
     }
-    await sleep(5000);
+    throw new Error("VAlex Worker did not expose the expected app assets. Last status: " + lastStatus);
+  } finally {
+    await context.close();
   }
-  throw new Error("VAlex Worker did not expose the expected app assets. Last status: " + lastStatus);
 }
 
 async function checkResponsiveHome(browser, viewport, mobile = false) {
@@ -143,9 +149,9 @@ async function checkAiStudio(browser) {
   await context.close();
 }
 
-await waitForAppReady();
 const browser = await chromium.launch({ headless: true });
 try {
+  await waitForAppReady(browser);
   const viewports = [
     { width: 360, height: 800, mobile: true },
     { width: 384, height: 854, mobile: true },
