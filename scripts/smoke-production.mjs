@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
-const baseUrl = (process.env.BASE_URL || "https://valexboutique.store").replace(/\/$/, "");
+const baseUrl = (process.env.BASE_URL || "http://127.0.0.1:8787").replace(/\/$/, "");
 const expectedMarkers = [
   "sentry-monitor.js?v=20261209-privacy",
   "account-wallet.js?v=20261209-ready-handshake",
@@ -9,7 +9,7 @@ const expectedMarkers = [
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function waitForLatestDeployment() {
+async function waitForAppReady() {
   const deadline = Date.now() + 4 * 60 * 1000;
   let lastStatus = "no response";
   while (Date.now() < deadline) {
@@ -25,7 +25,7 @@ async function waitForLatestDeployment() {
     }
     await sleep(5000);
   }
-  throw new Error("Production deployment did not expose the expected asset versions. Last status: " + lastStatus);
+  throw new Error("VAlex Worker did not expose the expected app assets. Last status: " + lastStatus);
 }
 
 async function checkResponsiveHome(browser, viewport, mobile = false) {
@@ -141,7 +141,7 @@ async function checkAiStudio(browser) {
   await context.close();
 }
 
-await waitForLatestDeployment();
+await waitForAppReady();
 const browser = await chromium.launch({ headless: true });
 try {
   const viewports = [
