@@ -1,0 +1,46 @@
+name: Buyer wallet internal fee isolated SQL
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/migrations/*buyer_wallet_internal_transfer_fee_050.sql"
+      - "tests/sql/buyer-wallet-internal-transfer-*.sql"
+      - ".github/workflows/buyer-wallet-internal-fee-sql.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  migration-smoke:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: valex_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d valex_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Prepare disposable VAlex wallet schema
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d valex_test -v ON_ERROR_STOP=1 -f tests/sql/buyer-wallet-internal-transfer-setup.sql
+      - name: Apply additive transfer-fee migration
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d valex_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261209235500_buyer_wallet_internal_transfer_fee_050.sql
+      - name: Verify fee, ledger balances, and idempotency
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d valex_test -v ON_ERROR_STOP=1 -f tests/sql/buyer-wallet-internal-transfer-test.sql
