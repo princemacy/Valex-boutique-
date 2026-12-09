@@ -26,7 +26,6 @@ jobs:
         run: node --check scripts/smoke-production.mjs
 
   worker-ui-smoke:
-    if: github.event_name != 'pull_request'
     needs: validate
     runs-on: ubuntu-24.04
     timeout-minutes: 15
