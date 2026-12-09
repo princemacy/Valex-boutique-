@@ -1,0 +1,146 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+
+const baseUrl = (process.env.BASE_URL || "https://valexboutique.store").replace(/\/$/, "");
+const expectedMarkers = [
+  "sentry-monitor.js?v=20261209-privacy",
+  "account-wallet.js?v=20261209-ready-handshake",
+];
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function waitForLatestDeployment() {
+  const deadline = Date.now() + 4 * 60 * 1000;
+  let lastStatus = "no response";
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(baseUrl + "/", { cache: "no-store" });
+      lastStatus = String(response.status);
+      if (response.ok) {
+        const html = await response.text();
+        if (expectedMarkers.every((marker) => html.includes(marker))) return;
+      }
+    } catch (error) {
+      lastStatus = error?.message || String(error);
+    }
+    await sleep(5000);
+  }
+  throw new Error("Production deployment did not expose the expected asset versions. Last status: " + lastStatus);
+}
+
+async function checkResponsiveHome(browser, viewport, mobile = false) {
+  const context = await browser.newContext({
+    viewport,
+    deviceScaleFactor: mobile ? 3.75 : 1,
+    isMobile: mobile,
+    hasTouch: mobile,
+  });
+  const page = await context.newPage();
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+
+  const response = await page.goto(baseUrl + "/", { waitUntil: "domcontentloaded", timeout: 60000 });
+  assert.equal(response?.status(), 200, "homepage should return HTTP 200");
+  await page.waitForTimeout(1200);
+
+  const metrics = await page.evaluate(() => ({
+    title: document.title,
+    width: document.documentElement.scrollWidth,
+    viewport: window.innerWidth,
+    sentry: Boolean(document.querySelector('script[src*="sentry-monitor.js"]')),
+  }));
+  assert.match(metrics.title, /VAlex/i, "homepage title should identify VAlex");
+  assert.ok(metrics.sentry, "homepage should load the Sentry monitor bootstrap");
+  assert.ok(metrics.width <= metrics.viewport + 2, `horizontal overflow at ${viewport.width}px: ${metrics.width}px`);
+  assert.deepEqual(pageErrors, [], "homepage should not throw uncaught JavaScript errors");
+
+  await context.close();
+  return metrics;
+}
+
+async function checkBuyerWalletHandshake(browser) {
+  const context = await browser.newContext({
+    viewport: { width: 384, height: 854 },
+    deviceScaleFactor: 3.75,
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+
+  const response = await page.goto(baseUrl + "/", { waitUntil: "domcontentloaded", timeout: 60000 });
+  assert.equal(response?.status(), 200);
+  await page.evaluate(() => {
+    window.__valexWalletReady = false;
+    window.addEventListener("message", (event) => {
+      if (event.origin === location.origin && event.data?.type === "VALEX_WALLET_READY") {
+        window.__valexWalletReady = true;
+      }
+    });
+    location.hash = "#/portefeuille";
+  });
+
+  await page.waitForSelector("#valex-buyer-wallet-overlay iframe", { timeout: 20000 });
+  await page.waitForFunction(() => window.__valexWalletReady === true, { timeout: 25000 });
+  const sameDocument = await page.evaluate(() => ({
+    origin: performance.timeOrigin,
+    iframe: document.querySelector("#valex-buyer-wallet-overlay iframe")?.src || "",
+  }));
+  assert.ok(sameDocument.iframe.includes("/buyer-wallet.html?embed=1"), "buyer wallet iframe should use the embedded wallet route");
+
+  // The old fallback timer fired after 12 seconds even when the iframe had finished loading.
+  await page.waitForTimeout(13000);
+  const recoveryVisible = await page.locator("#valex-wallet-recovery").isVisible().catch(() => false);
+  assert.equal(recoveryVisible, false, "wallet recovery overlay must remain hidden after READY");
+  const afterOrigin = await page.evaluate(() => performance.timeOrigin);
+  assert.equal(afterOrigin, sameDocument.origin, "SPA should not reload while opening the wallet");
+  assert.deepEqual(pageErrors, [], "wallet route should not throw uncaught JavaScript errors");
+
+  await context.close();
+}
+
+async function checkAiStudio(browser) {
+  const context = await browser.newContext({ viewport: { width: 384, height: 854 }, deviceScaleFactor: 3.75, isMobile: true, hasTouch: true });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const response = await page.goto(baseUrl + "/ai-studio", { waitUntil: "domcontentloaded", timeout: 60000 });
+  assert.equal(response?.status(), 200, "AI Studio should return HTTP 200");
+  await page.waitForTimeout(800);
+  const result = await page.evaluate(() => ({
+    title: document.title,
+    body: document.body.innerText,
+    width: document.documentElement.scrollWidth,
+    viewport: window.innerWidth,
+    sentry: Boolean(document.querySelector('script[src*="sentry-monitor.js"]')),
+  }));
+  assert.match(result.title, /VAlex/i);
+  assert.match(result.body, /Naya/i);
+  assert.match(result.body, /Kanel/i);
+  assert.match(result.body, /Luma/i);
+  assert.ok(result.sentry, "AI Studio should load the Sentry monitor bootstrap");
+  assert.ok(result.width <= result.viewport + 2, "AI Studio should not overflow horizontally on mobile");
+  assert.deepEqual(errors, [], "AI Studio should not throw uncaught JavaScript errors");
+  await context.close();
+}
+
+await waitForLatestDeployment();
+const browser = await chromium.launch({ headless: true });
+try {
+  const viewports = [
+    { width: 360, height: 800, mobile: true },
+    { width: 384, height: 854, mobile: true },
+    { width: 768, height: 1024, mobile: false },
+    { width: 1365, height: 768, mobile: false },
+  ];
+  const responsive = [];
+  for (const item of viewports) {
+    responsive.push(await checkResponsiveHome(browser, { width: item.width, height: item.height }, item.mobile));
+  }
+  await checkBuyerWalletHandshake(browser);
+  await checkAiStudio(browser);
+  console.log("PASS: production homepage responsive checks, buyer-wallet READY handshake, and AI Studio mobile smoke test", responsive);
+} finally {
+  await browser.close();
+}
