@@ -72,6 +72,10 @@ function restoreStoredForUser(userId) {
   state.pendingStored = null;
   state.storedRestored = true;
   if (!saved || (saved.ownerId || null) !== (userId || null)) {
+    state.messages = [];
+    state.ticketId = null;
+    state.ticket = null;
+    state.escalated = false;
     try { sessionStorage.removeItem(STORE_KEY); } catch (_) {}
     return;
   }
