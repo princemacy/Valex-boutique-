@@ -34,6 +34,8 @@ const state = {
   poll: null,
   greeted: false,
   lastRendered: 0,
+  pendingStored: null,
+  storedRestored: false,
 };
 
 function $(sel) {
@@ -57,25 +59,45 @@ function icon(name) {
 function loadStored() {
   try {
     const raw = sessionStorage.getItem(STORE_KEY);
-    if (!raw) return;
-    const saved = JSON.parse(raw);
-    if (saved && Array.isArray(saved.messages)) {
-      state.messages = saved.messages
-        .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
-        .slice(-MAX_MESSAGES)
-        .map((m) => ({ role: m.role, content: m.content.slice(0, 4000) }));
-    }
-    if (saved && typeof saved.ticketId === "string") state.ticketId = saved.ticketId;
-    if (saved && saved.escalated === true) state.escalated = true;
-    if (saved && typeof saved.language === "string") state.language = saved.language === "ht" ? "ht" : "fr";
+    state.pendingStored = raw ? JSON.parse(raw) : null;
   } catch (_) {
-    /* stockage indisponible : la conversation reste en memoire */
+    state.pendingStored = null;
   }
+}
+
+function restoreStoredForUser(userId) {
+  if (state.storedRestored) return;
+  const saved = state.pendingStored;
+  state.pendingStored = null;
+  state.storedRestored = true;
+  if (!saved || (saved.ownerId || null) !== (userId || null)) {
+    try { sessionStorage.removeItem(STORE_KEY); } catch (_) {}
+    return;
+  }
+  if (Array.isArray(saved.messages)) {
+    state.messages = saved.messages
+      .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
+      .slice(-MAX_MESSAGES)
+      .map((m) => ({
+        role: m.role,
+        content: m.content.slice(0, 4000),
+        system: Boolean(m.system),
+        welcome: Boolean(m.welcome),
+        canned: Boolean(m.canned),
+        id: m.id || null,
+        attachment: m.attachment || null,
+        attachmentUrl: m.attachmentUrl || null,
+      }));
+  }
+  if (userId && typeof saved.ticketId === "string") state.ticketId = saved.ticketId;
+  if (saved.escalated === true) state.escalated = true;
+  if (saved.language === "ht") state.language = "ht";
 }
 
 function store() {
   try {
     sessionStorage.setItem(STORE_KEY, JSON.stringify({
+      ownerId: state.user && state.user.id ? state.user.id : null,
       messages: state.messages.slice(-MAX_MESSAGES),
       ticketId: state.ticketId,
       escalated: state.escalated,
@@ -311,13 +333,16 @@ function transcriptText() {
 }
 
 async function currentUser() {
-  if (state.user) return state.user;
-  if (!window.sb) return null;
-  try {
-    const { data } = await window.sb.auth.getUser();
-    state.user = data && data.user ? data.user : null;
-  } catch (_) {
-    state.user = null;
+  if (!state.user && window.sb) {
+    try {
+      const { data } = await window.sb.auth.getUser();
+      state.user = data && data.user ? data.user : null;
+    } catch (_) {
+      state.user = null;
+    }
+  }
+  if (!state.storedRestored && window.sb) {
+    restoreStoredForUser(state.user && state.user.id ? state.user.id : null);
   }
   return state.user;
 }
