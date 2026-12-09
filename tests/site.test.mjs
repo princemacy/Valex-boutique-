@@ -1306,3 +1306,21 @@ test("AI Studio routes Free and Pro tiers to server-authorized assistant persona
   assert.ok(billing.includes("buyer_macy"));
   assert.ok(billing.includes("seller_ulyss"));
 });
+
+test("AI Studio iframe inherits privacy-safe Sentry monitoring and its CSP allowlist", () => {
+  const worker = site("_worker.js");
+  const marker = "const VALEX_AI_STUDIO_HTML = ";
+  const start = worker.indexOf(marker);
+  assert.notEqual(start, -1);
+  const valueStart = start + marker.length;
+  const valueEnd = worker.indexOf(";\\n", valueStart);
+  assert.notEqual(valueEnd, -1);
+  const studio = JSON.parse(worker.slice(valueStart, valueEnd));
+  const cspStart = worker.indexOf("const studioCSP = ");
+  const cspEnd = worker.indexOf(";", cspStart);
+
+  assert.ok(studio.includes("sentry-monitor.js"));
+  assert.ok(studio.includes("https://js.sentry-cdn.com/376bb1970fa55b72628ca2577580efa0.min.js"));
+  assert.ok(worker.slice(cspStart, cspEnd).includes("https://js.sentry-cdn.com"));
+  assert.ok(worker.slice(cspStart, cspEnd).includes("https://o4512573527621632.ingest.us.sentry.io"));
+});
