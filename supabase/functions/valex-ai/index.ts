@@ -1422,7 +1422,25 @@ Deno.serve(async (req) => {
       };
       if (task === "describe" && left != null) meta.left = left;
     } else {
-      out = await runTask();
+      try {
+        out = await runTask();
+      } catch (error) {
+        if (freeQuota) {
+          const released = await freeQuota.release();
+          if (!released) {
+            await logGuardEvent({
+              user_id: user.id,
+              assistant_mode: SELLER_TASKS.has(task) ? "seller" : task === "support" ? "support" : "buyer",
+              task,
+              event_code: "free_quota_release_failed",
+              severity: "high",
+              request_id: requestId,
+              detail: "Le fournisseur IA a échoué et la libération du quota n'a pas pu être confirmée.",
+            });
+          }
+        }
+        throw error;
+      }
       if (freeQuota) {
         await freeQuota.bump();
         meta = { quota: { used: freeQuota.used + 1, limit: freeQuota.limit } };
