@@ -100,6 +100,22 @@ async function checkBuyerWalletHandshake(browser) {
   await context.close();
 }
 
+async function checkPartnerRoute(browser) {
+  const context = await browser.newContext({ viewport: { width: 384, height: 854 }, deviceScaleFactor: 3.75, isMobile: true, hasTouch: true });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const response = await page.goto(baseUrl + "/", { waitUntil: "domcontentloaded", timeout: 60000 });
+  assert.equal(response?.status(), 200);
+  await page.evaluate(() => { location.hash = "#/espace-partenaires"; });
+  await page.waitForFunction(() => location.hash.startsWith("#/espace-partenaires"), null, { timeout: 5000 });
+  await page.waitForFunction(() => document.querySelector("#view")?.innerText.includes("Espace partenaire"), null, { timeout: 15000 });
+  const route = await page.evaluate(() => location.hash);
+  assert.equal(route, "#/espace-partenaires", "partner route should not redirect to the homepage");
+  assert.deepEqual(errors, [], "partner route should not throw uncaught JavaScript errors");
+  await context.close();
+}
+
 async function checkAiStudio(browser) {
   const context = await browser.newContext({ viewport: { width: 384, height: 854 }, deviceScaleFactor: 3.75, isMobile: true, hasTouch: true });
   const page = await context.newPage();
@@ -139,6 +155,7 @@ try {
     responsive.push(await checkResponsiveHome(browser, { width: item.width, height: item.height }, item.mobile));
   }
   await checkBuyerWalletHandshake(browser);
+  await checkPartnerRoute(browser);
   await checkAiStudio(browser);
   console.log("PASS: production homepage responsive checks, buyer-wallet READY handshake, and AI Studio mobile smoke test", responsive);
 } finally {
