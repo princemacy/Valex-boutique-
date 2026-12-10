@@ -13,7 +13,8 @@ test("simple buyer question stays lean and gets a final reporter", () => {
   assert.ok(plan.agents.includes("security"));
   assert.equal(plan.requiresQualityReview, false);
   assert.ok(plan.agents.includes("reporter"));
-  assert.equal(plan.complexity, "low");\n  assert.equal(plan.specialistCount, 1);
+  assert.equal(plan.complexity, "low");
+  assert.equal(plan.specialistCount, 1);
 });
 
 test("composite research and image request adds specialists and quality review", () => {
