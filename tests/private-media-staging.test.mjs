@@ -101,3 +101,10 @@ test("media quarantine endpoints require a correctly parsed Bearer token and rej
     assert.doesNotMatch(edge, /SUPABASE_ANON_KEY"\) \|\| serviceKey/);
   }
 });
+
+test("authenticated users cannot overwrite or delete public product and shop images", () => {
+  const migration = read("../supabase/migrations/20261210142000_lock_public_image_mutations.sql");
+  assert.match(migration, /for update to authenticated[\s\S]*bucket_id='product-videos'/);
+  assert.match(migration, /for delete to authenticated[\s\S]*bucket_id='product-videos'/);
+  assert.doesNotMatch(migration, /bucket_id=any\(array\['shop-logos','product-images'/);
+});
