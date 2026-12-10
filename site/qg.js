@@ -177,6 +177,7 @@
     "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
   })[ch]);
   let reviewLoading = false;
+  let panelAttaching = false;
 
   async function loadSecurityCases(panel) {
     if (reviewLoading || !panel?.isConnected) return;
@@ -245,20 +246,24 @@
   }
 
   async function attachSecurityPanel() {
-    if (window.location.hash !== "#/qg") return;
+    if (window.location.hash !== "#/qg" || panelAttaching) return;
     const body = document.getElementById("qgbody");
     if (!body || document.getElementById("qg-ai-security")) return;
     const anchor = document.getElementById("qgstaff") || document.getElementById("qgevents");
     if (!anchor) return;
+    panelAttaching = true;
     try {
       const state = await loadAccess();
-      if (!state.access.ok) return;
+      if (!state.access.ok || document.getElementById("qg-ai-security")) return;
       const panel = document.createElement("section");
       panel.className = "card enter";
       panel.id = "qg-ai-security";
       anchor.insertAdjacentElement("afterend", panel);
       await loadSecurityCases(panel);
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      panelAttaching = false;
+    }
   }
 
   const observer = new MutationObserver(() => { void attachSecurityPanel(); });
