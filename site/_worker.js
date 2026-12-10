@@ -458,8 +458,8 @@ export default {
         return new Response("Invalid media path", { status: 400 });
       }
       if (!["product-images", "shop-logos"].includes(bucket) ||
-          !path || path.startsWith("/") || path.includes("\\\\") ||
-          path.split("/").some(part => !part || part === "." || part === ".." || /[\\u0000-\\u001f\\u007f]/.test(part))) {
+          !path || path.startsWith("/") || path.includes("\\") ||
+          path.split("/").some(part => !part || part === "." || part === ".." || /[\u0000-\u001f\u007f]/.test(part))) {
         return new Response("Invalid media path", { status: 400 });
       }
       const originPath = path.split("/").map(encodeURIComponent).join("/");
@@ -471,7 +471,7 @@ export default {
         });
       } catch (_) {}
       // Le catalogue reste visible même si le service de transformation est momentanément indisponible.
-      if (!response || !response.ok || !/^image\\//i.test(response.headers.get("content-type") || "")) {
+      if (!response || !response.ok || !/^image\//i.test(response.headers.get("content-type") || "")) {
         response = await fetch(source);
       }
       if (!response.ok) return new Response("Media not found", { status: response.status === 404 ? 404 : 502 });
