@@ -3,13 +3,15 @@ INSERT INTO auth.users(id) VALUES
 ('00000000-0000-4000-8000-000000000001'),
 ('00000000-0000-4000-8000-000000000002'),
 ('00000000-0000-4000-8000-000000000003'),
-('00000000-0000-4000-8000-000000000004');
+('00000000-0000-4000-8000-000000000004'),
+('00000000-0000-4000-8000-000000000005');
 
 INSERT INTO public.profiles(id,role,is_blocked,first_name) VALUES
 ('00000000-0000-4000-8000-000000000001','buyer',false,'User'),
 ('00000000-0000-4000-8000-000000000002','buyer',true,'Previously blocked'),
 ('00000000-0000-4000-8000-000000000003','owner',false,'Admin'),
-('00000000-0000-4000-8000-000000000004','buyer',false,'To ban');
+('00000000-0000-4000-8000-000000000004','buyer',false,'To ban'),
+('00000000-0000-4000-8000-000000000005','buyer',false,'Threshold boundary');
 
 INSERT INTO public.ai_conversations(id,user_id) VALUES
 ('10000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001');
@@ -58,6 +60,21 @@ SELECT public.svc_ai_security_assess(
 );
 SELECT CASE WHEN NOT is_blocked THEN 'PASS' ELSE 'FAIL' END AS above_threshold_does_not_block
 FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000004';
+
+-- 2.0001/10 must remain above the exact suspension threshold (no numeric rounding).
+SET ROLE service_role;
+SELECT public.svc_ai_security_assess(
+  '00000000-0000-4000-8000-000000000005',
+  NULL,
+  'security-test-user-0005',
+  2.0001,
+  'high',
+  '["Borderline but not critical"]'::jsonb,
+  'The evidence does not establish a critical-risk threshold.'
+);
+RESET ROLE;
+SELECT CASE WHEN NOT is_blocked THEN 'PASS' ELSE 'FAIL' END AS just_above_two_does_not_block
+FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000005';
 
 -- The admin decision requires AAL2 and a documented reason.
 RESET ROLE;
