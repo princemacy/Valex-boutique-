@@ -173,8 +173,17 @@ test("a new product with pending staged images is saved as a draft until moderat
 
 test("shop onboarding defers logo upload until the shop exists and profile avatars use their own bucket", () => {
   const html = read("../site/index.html");
-  assert.match(html, /logoFile:f/);
+  assert.match(html, /s\.logoFile=f/);
   assert.match(html, /upload\('shop-logos',d\.shop\.logoFile/);
   assert.match(html, /p_logo_url:null/);
   assert.match(html, /upload\('profile-avatars',file,500/);
+});
+
+test("moderation rejection removes private or already-public media and clears all path references", () => {
+  const edge = read("../supabase/functions/valex-media-moderation/index.ts");
+  assert.match(edge, /admin\.storage\.from\(asset\.bucket\)\.remove\(\[asset\.storage_path\]\)/);
+  assert.match(edge, /delete\(\)\.eq\("storage_path", asset\.storage_path\)/);
+  assert.match(edge, /update\(\{ image_path: null \}\)/);
+  assert.match(edge, /update\(\{ logo_url: null \}\)/);
+  assert.match(edge, /update\(\{ banner_url: null \}\)/);
 });
