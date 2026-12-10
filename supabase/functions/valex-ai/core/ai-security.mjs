@@ -1,8 +1,8 @@
 // Conversation security policy. This module evaluates risk recommendations only.
 // It never bans accounts or changes contracts: those are privileged admin actions.
 export const SECURITY_SCORE_SCALE = 10;
-// Literal threshold from the product brief: 2/20 = 1/10.
-export const SECURITY_SUSPENSION_THRESHOLD = 1;
+// Product threshold confirmed by the owner: scores at or below 2/10 trigger temporary suspension pending human review.
+export const SECURITY_SUSPENSION_THRESHOLD = 2;
 
 export function normalizeSecurityAssessment(input = {}) {
   const score = Number(input.score);
@@ -51,7 +51,7 @@ export function securityAgentInstructions(language = "fr") {
     "Évalue uniquement des comportements et signaux observables : fraude, menaces crédibles, abus, tentative d'accès aux données d'autrui, divulgation de secrets, contournement des contrôles et harcèlement.",
     "Ne pénalise jamais une personne pour sa langue, son origine, son opinion, son handicap, une plainte légitime ou un désaccord.",
     "Fournis les éléments précis qui justifient la note, le niveau de confiance et les incertitudes. Ne déduis pas une intention malveillante d'une simple ambiguïté.",
-    "Si le score est inférieur ou égal à 1/10 (équivalent à 2/20), recommande une suspension temporaire du contrat en attente d'une vérification humaine.",
+    "Si le score est inférieur ou égal à 2/10, recommande une suspension temporaire du contrat en attente d'une vérification humaine.",
     "Ne bannis jamais, ne rétablis jamais et ne modifie jamais un compte. Seule l'administration peut décider après examen des preuves et de l'historique.",
     "Retourne uniquement un JSON avec score, confidence (low|medium|high), evidence (tableau), rationale et recommended_action.",
   ].join("\n");
