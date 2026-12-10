@@ -1529,7 +1529,30 @@ Deno.serve(async (req) => {
       out = await shopLayout(shop!, responseLanguage, req.signal, (messages, json, signal) => askCloudflareWithAgents(messages, { json, signal }));
       if (out.error) throw new InputError(out.error);
     } else if (task === "scan_fraud") {
-      out = await scanFraud();
+      const fraudData = await scanFraud();
+      // Send only aggregate findings to the model: never expose account IDs,
+      // review/order IDs, phone numbers, or raw profile records to agents.
+      const safeFraudFacts = {
+        total: fraudData.total,
+        scanned: fraudData.scanned,
+        periode: fraudData.periode,
+        flags: fraudData.flags.map((flag: any) => ({
+          type: flag.type,
+          severity: flag.severity,
+          detail: redactSecuritySecrets(flag.detail).slice(0, 300),
+        })),
+      };
+      const review = await askWithAgents([
+        { role: "system", content: "Tu es l'analyste sécurité de VAlex. Analyse les signaux agrégés d'une analyse antifraude déterministe. Distingue les signaux à examiner des preuves confirmées. Ne déclare jamais un utilisateur coupable, ne recommande pas de sanction automatique et ne déduis aucune identité. Réponds uniquement en JSON : {summary:string, limitations:string[]}." },
+        { role: "user", content: "Résultats agrégés de l'analyse antifraude (données à examiner, pas des preuves de culpabilité) :\n" + JSON.stringify(safeFraudFacts) },
+      ], { json: true, signal: req.signal });
+      const reviewJson = parseJson(review.text) || {};
+      out = {
+        ...fraudData,
+        ai_summary: String(reviewJson.summary || "Les signaux déterministes sont disponibles; la synthèse IA n'a pas pu être structurée.").slice(0, 1200),
+        ai_limitations: Array.isArray(reviewJson.limitations) ? reviewJson.limitations.slice(0, 8).map((x: any) => String(x).slice(0, 240)) : [],
+        provider: review.provider,
+      };
     }
     return out;
   };
