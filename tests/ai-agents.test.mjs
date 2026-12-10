@@ -71,7 +71,7 @@ test("report contract prohibits unsupported success claims", () => {
 test("image-based listing descriptions account for the extra vision call", () => {
   const imageDescription = planAgents({ task: "describe", side: "seller", hasImage: true });
   const textDescription = planAgents({ task: "describe", side: "seller", hasImage: false });
-  assert.equal(imageDescription.complexity, "medium");
+  assert.equal(imageDescription.complexity, "high");
   assert.equal(textDescription.complexity, "low");
 });
 
