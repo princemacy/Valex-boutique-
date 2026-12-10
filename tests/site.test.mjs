@@ -1514,6 +1514,10 @@ test("buyer AI assistant history is isolated by authenticated Supabase account",
   assert.ok(!assistant.includes("sessionStorage.setItem('valex_ai'"));
   assert.ok(html.includes("if(ev==='SIGNED_IN'||ev==='SIGNED_OUT')route()"));
   assert.ok(html.includes("sessionStorage.removeItem('valex_ai')"));
+  assert.ok(html.includes("function clearPrivateSessionCache()"));
+  assert.ok(html.includes("sessionStorage.removeItem('valex_done')"));
+  assert.ok(html.includes("key.startsWith('valex_draft_')"));
+  assert.ok(html.includes("if(ev==='SIGNED_IN'||ev==='SIGNED_OUT')clearPrivateSessionCache()"));
 });
 
 
