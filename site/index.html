@@ -4246,7 +4246,6 @@ Object.assign(V,{
     const tab=sessionStorage.getItem('valex_feed')||'pour';
     $('#topbar').innerHTML='';
     this.set('<div class="feed" id="feed"><div class="feed__top"><a class="iconbtn feed__home" href="#/" aria-label="Accueil">'+ico('back',2.2)+'</a>'+
-      '<a class="feed__brand" href="#/" aria-label="VAlex Boutique"><img src="'+IMG.icone+'" alt="VAlex"></a>'+
       '<div class="feed__tabs"><button data-ft="pour" class="'+(tab==='pour'?'on':'')+'">Pour toi</button><button data-ft="suivis" class="'+(tab==='suivis'?'on':'')+'">Abonnements</button></div>'+
       '<a class="iconbtn feed__home" href="#/explorer" aria-label="Rechercher">'+ico('search',2)+'</a></div>'+
       '<div class="feed__list" id="feedL"><div class="feed__item"><div class="spin" style="margin:auto;width:28px;height:28px"></div></div></div></div>');
@@ -4262,7 +4261,9 @@ Object.assign(V,{
       if(!list.length){ $('#feedL').innerHTML='<div class="feed__empty"><h3>Aucune boutique suivie</h3><p>Dans « Pour toi », touchez « Suivre » sous une boutique qui vous plaît.</p><button class="btn btn--mango" id="goPour">Voir « Pour toi »</button></div>';
         $('#goPour').onclick=()=>{sessionStorage.setItem('valex_feed','pour');this.feed();}; return; }
     }
-    list=[...list.filter(p=>p.video_path&&!p.is_demo),...list.filter(p=>!p.video_path&&!p.is_demo),...list.filter(p=>p.is_demo)];
+    // Le fil Vidéos ne contient que des publications avec un vrai fichier vidéo.
+    // Les photos de produits restent exclusivement dans le catalogue.
+    list=list.filter(p=>Boolean(p.video_path)&&!p.is_demo);
     if(startId){const i=list.findIndex(p=>p.id===startId); if(i>0)list=[list[i],...list.slice(0,i),...list.slice(i+1)];}
     if(!list.length){ $('#feedL').innerHTML='<div class="feed__empty"><h3>Aucune vidéo disponible</h3><p>Les vidéos des vendeurs apparaîtront ici dès leur publication.</p></div>'; return; }
     let favs=[]; if(S.user){const {data}=await sb.from('favorites').select('product_id').eq('user_id',S.user.id);
