@@ -1486,6 +1486,10 @@ test("les commandes payées attendent l’acceptation vendeur pendant 24 heures"
     buyerTransitions({ state: "paid", sellerDecision: "accepted", acceptBy: future, now }),
     [],
   );
+  assert.deepEqual(
+    buyerTransitions({ state: "paid", sellerDecision: null, acceptBy: future, now }),
+    [],
+  );
 });
 
 test("la commande normalisée expose l’acceptation sans données privées de paiement", () => {
