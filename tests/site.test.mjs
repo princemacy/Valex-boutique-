@@ -177,7 +177,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v25/);
+  assert.match(sw, /valex-static-v26/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
@@ -924,7 +924,7 @@ test("les défis influenceurs sont servis par le Worker et le cache, sans doublo
   assert.match(challenge, /tiktok_accounts/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /\/influencer-challenges\.js/);
-  assert.match(sw, /valex-static-v25/);
+  assert.match(sw, /valex-static-v26/);
   assert.doesNotMatch(sw, /valex-static-v23/);
 });
 
@@ -1484,7 +1484,7 @@ test("le démarrage utilise directement l'animation de connexion sans afficher l
 
 test("le service worker invalide le cache précédent et précache les animations", () => {
   const worker = site("sw.js");
-  assert.match(worker, /const CACHE = "valex-static-v25"/);
+  assert.match(worker, /const CACHE = "valex-static-v26"/);
   assert.match(worker, /"\/loading-animations\.css\?v=20261210-2"/);
   assert.match(worker, /"\/loading-animations\.js\?v=20261210-2"/);
 });
