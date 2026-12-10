@@ -395,6 +395,6 @@ export function assessFinanceAccess({ moduleAvailable, isOwner, aal } = {}) {
     ok: true,
     reason: "ready",
     title: "Finances accessibles",
-    message: "Vue en lecture seule : aucun mouvement n'est déclenché depuis cette page.",
+    message: "Lecture des comptes en temps réel ; les décisions de retrait restent protégées par MFA.",
   };
 }
