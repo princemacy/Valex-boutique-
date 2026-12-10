@@ -6325,8 +6325,27 @@ V.account=async function(){
     return;
   }
   await _a.call(this);
-  /* La connexion Google est immédiate. Les coordonnées et informations
-     complémentaires sont demandées uniquement lorsqu'une fonctionnalité en a besoin. */
+  /* Google remplit l'identité. Seule la confirmation d'âge reste demandée
+     pour la règle 18+ de VAlex; téléphone et département seront demandés au bon moment. */
+  const p=S.profile||{};
+  if(!p.age){
+    const me=$('.me');
+    if(me&&!$('#googleAgeCard'))me.insertAdjacentHTML('afterend',
+      '<div class="card enter finish" id="googleAgeCard"><div class="card__h"><h3>Confirmez votre âge</h3></div><div class="card__b">'+
+      '<p class="t-small" style="margin-bottom:10px">VAlex est réservé aux personnes de 18 ans ou plus pour acheter ou vendre. Votre nom, votre email et votre photo ont déjà été récupérés depuis Google.</p>'+
+      '<div class="field"><label for="fiA">Votre âge</label><input type="number" id="fiA" min="18" max="110" inputmode="numeric" placeholder="Ex. 25"></div>'+
+      '<button class="btn btn--pri" id="googleAgeSave">Continuer</button></div></div>');
+    const b=$('#googleAgeSave');
+    if(b)b.onclick=async()=>{
+      const age=Number($('#fiA')&&$('#fiA').value);
+      if(!Number.isInteger(age)||age<18||age>110)return toast('VAlex est réservé aux personnes de 18 ans ou plus.');
+      busy('#googleAgeSave',true,'Enregistrement…');
+      const {error}=await sb.from('profiles').update({age}).eq('id',S.user.id);
+      busy('#googleAgeSave',false);
+      if(error)return fail(error,'Profil');
+      await loadSession();toast('Profil prêt. Bienvenue sur VAlex.');V.account();
+    };
+  }
   const lc=$('.lcard');
   $$('.card .card__h h3').forEach(x=>{ if(x.textContent==='Mes commandes')x.textContent=S.shop?'Mes achats':'Mes commandes'; });
   if(lc){ $$('.lrow').forEach(x=>{
