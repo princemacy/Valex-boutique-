@@ -11,6 +11,12 @@ import {
   normalizeAdRows,
 } from "../site/ads-core.mjs";
 
+import {
+  buyerTransitions,
+  normalizeOrder,
+  sellerTransitions,
+} from "../site/orders-core.mjs";
+
 const site = (name) => readFileSync(new URL(`../site/${name}`, import.meta.url), "utf8");
 const repoFile = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const repoExists = (path) => existsSync(new URL(`../${path}`, import.meta.url));
@@ -1449,4 +1455,69 @@ test("les préférences Analytics restent accessibles depuis la politique de con
   assert.doesNotMatch(analytics, /id\s*=\s*['"]va-analytics-settings|#va-analytics-settings/);
   assert.match(analytics, /data-va-analytics-settings/);
   assert.match(analytics, /renderBanner\(true\)/);
+});
+
+
+test("les commandes payées attendent l’acceptation vendeur pendant 24 heures", () => {
+  const now = Date.parse("2026-12-10T12:00:00Z");
+  const future = "2026-12-11T12:00:00.000Z";
+  const expired = "2026-12-10T11:59:59.000Z";
+  assert.deepEqual(
+    sellerTransitions({ state: "paid", deliveryMode: "delivery", sellerDecision: "pending", acceptBy: future, now }),
+    ["accepted_by_seller", "cancelled"],
+  );
+  assert.deepEqual(
+    sellerTransitions({ state: "paid", deliveryMode: "delivery", sellerDecision: "pending", acceptBy: expired, now }),
+    [],
+  );
+  assert.deepEqual(
+    sellerTransitions({ state: "paid", deliveryMode: "delivery", sellerDecision: "pending", acceptBy: null, now }),
+    [],
+  );
+  assert.deepEqual(
+    buyerTransitions({ state: "paid", sellerDecision: "pending", acceptBy: future, now }),
+    ["cancelled"],
+  );
+  assert.deepEqual(
+    buyerTransitions({ state: "paid", sellerDecision: "pending", acceptBy: expired, now }),
+    [],
+  );
+  assert.deepEqual(
+    buyerTransitions({ state: "paid", sellerDecision: "accepted", acceptBy: future, now }),
+    [],
+  );
+});
+
+test("la commande normalisée expose l’acceptation sans données privées de paiement", () => {
+  const order = normalizeOrder({
+    id: "11111111-1111-4111-8111-111111111111",
+    fulfillment_state: "paid",
+    status: "confirmed",
+    delivery_mode: "delivery",
+    buyer_id: "22222222-2222-4222-8222-222222222222",
+    shop_id: "33333333-3333-4333-8333-333333333333",
+    payment_method: "online",
+    payment_status: "received",
+    seller_decision: "pending",
+    paid_at: "2026-12-10T12:00:00.000Z",
+    accept_by: "2026-12-11T12:00:00.000Z",
+    seller_decided_at: null,
+  });
+  assert.equal(order.state, "paid");
+  assert.equal(order.sellerDecision, "pending");
+  assert.equal(order.acceptBy, "2026-12-11T12:00:00.000Z");
+  assert.equal(order.canBuyerCancel, true);
+  assert.equal(Object.hasOwn(order, "destination_phone"), false);
+});
+
+test("les parcours acheteur et vendeur montrent l’acceptation et le remboursement", () => {
+  const html = site("index.html");
+  const orders = site("orders.js");
+  const core = site("orders-core.mjs");
+  assert.match(html, /Payée · à accepter/);
+  assert.match(html, /Action requise sous 24 heures/);
+  assert.match(html, /buyerCancelPaid/);
+  assert.match(html, /Remboursement en cours/);
+  assert.match(orders, /seller_decision,paid_at,accept_by,seller_decided_at/);
+  assert.match(core, /acceptBy/);
 });
