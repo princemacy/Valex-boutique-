@@ -1503,3 +1503,74 @@ test("la récupération VAlex utilise un code alphanumérique et une fonction se
   assert.match(migration, /to service_role/);
   assert.doesNotMatch(migration, /grant execute[^;]+to anon/i);
 });
+
+test("AI Studio conversations are server-backed, account-verified, and legacy history is safely migrated", () => {
+  const worker = site("_worker.js");
+  const marker = "const VALEX_AI_STUDIO_HTML = ";
+  const start = worker.indexOf(marker);
+  const end = worker.indexOf(String.fromCharCode(10) + "const CSP =", start);
+  assert.ok(start >= 0 && end > start, "Worker must contain the AI Studio HTML response");
+  const literal = worker.slice(start + marker.length, end).trim().replace(/;$/, "");
+  const html = JSON.parse(literal);
+  const scriptStart = html.indexOf("<script>");
+  const scriptEnd = html.lastIndexOf("</script>");
+  assert.ok(scriptStart >= 0 && scriptEnd > scriptStart, "AI Studio must have its application script");
+  const script = html.slice(scriptStart + 8, scriptEnd);
+  assert.doesNotThrow(() => new Function(script), "AI Studio application script must parse");
+  assert.ok(html.includes("/auth/v1/user"), "AI Studio must validate the active Supabase user");
+  assert.ok(html.includes("ai_conversations?select=id,title,updated_at,assistant_mode"), "AI Studio must load conversations from Supabase");
+  assert.ok(html.includes("ai_conversation_messages?select=id,role,content,metadata,created_at"), "AI Studio must load messages from Supabase");
+  assert.ok(html.includes("conversation_id:S.id"), "AI requests must be linked to a server conversation");
+  assert.ok(html.includes('role:"user"'), "user turns must be stored in the private history table");
+  assert.ok(html.includes("clearLegacyStudioStorage"), "legacy local AI histories must be cleared");
+  assert.ok(html.includes("lockForLogin"), "anonymous users must be locked out of private AI history");
+  assert.ok(html.includes("migrateLegacyHistory"), "matching owner-scoped device history must be migrated before local deletion");
+  assert.ok(html.includes("rpc/import_legacy_ai_history"), "legacy history import must use the authenticated server RPC");
+  assert.ok(html.includes("raw.ownerId!==ownerId"), "legacy history must be imported only for its verified owner");
+  assert.ok(html.includes("m.metadata?.legacy_import===true"), "legacy assistant replies may be displayed as imported history");
+  const importMigration = repoFile("supabase/migrations/20261210184903_import_owner_verified_legacy_ai_history.sql");
+  assert.ok(importMigration.includes("auth.uid()"));
+  assert.ok(importMigration.includes("'trusted', false"));
+  assert.ok(importMigration.includes("private.ai_legacy_imports"));
+  const edgeTrust = repoFile("supabase/functions/valex-ai/index.ts");
+  assert.ok(edgeTrust.includes('m.metadata?.trusted === true'), "untrusted imported assistant replies must never become model context");
+  assert.ok(!html.includes("localStorage.getItem(KEY"), "AI history must not be read from device storage");
+  assert.ok(!html.includes("localStorage.setItem(KEY"), "AI history must not be written to device storage");
+  const edge = repoFile("supabase/functions/valex-ai/index.ts");
+  assert.ok(edge.includes("product_ids: Array.isArray(out.ids)"), "trusted product references must survive history reloads");
+  assert.ok(edge.includes("web_results: Array.isArray(out.web)"), "safe web links must survive history reloads");
+  const migration = repoFile("supabase/migrations/20261210174935_revoke_ai_history_nonrow_privileges.sql");
+  assert.ok(migration.toLowerCase().includes("revoke truncate, references, trigger"));
+});
+
+test("buyer AI assistant history is isolated by authenticated Supabase account", () => {
+  const html = site("index.html");
+  const start = html.indexOf("V.assistant=async function(){");
+  const end = html.indexOf("/* L'assistant reste accessible", start);
+  assert.ok(start >= 0 && end > start);
+  const assistant = html.slice(start, end);
+  assert.ok(assistant.includes("if(!S.user)"));
+  assert.ok(assistant.includes("sb.auth.getUser()"));
+  assert.ok(assistant.includes(".eq('user_id',S.user.id)"));
+  assert.ok(assistant.includes("conversation_id:requestConversationId"));
+  assert.ok(!assistant.includes("sessionStorage.getItem('valex_ai'"));
+  assert.ok(!assistant.includes("sessionStorage.setItem('valex_ai'"));
+  assert.ok(html.includes("if(ev==='SIGNED_IN'||ev==='SIGNED_OUT')route()"));
+  assert.ok(html.includes("sessionStorage.removeItem('valex_ai')"));
+  assert.ok(html.includes("function clearPrivateSessionCache()"));
+  assert.ok(html.includes("sessionStorage.removeItem('valex_done')"));
+  assert.ok(html.includes("key.startsWith('valex_draft_')"));
+  assert.ok(html.includes("if(ev==='SIGNED_IN'||ev==='SIGNED_OUT')clearPrivateSessionCache()"));
+});
+
+
+test("favorites are inaccessible to anonymous visitors at both UI and SQL privilege layers", () => {
+  const html = site("index.html");
+  const start = html.indexOf("async favorites(){");
+  const end = html.indexOf("  },", start);
+  assert.ok(start >= 0 && end > start);
+  assert.ok(html.slice(start, end).includes("if(!S.user){go('#/compte');return;}"));
+  const migration = repoFile("supabase/migrations/20261210183847_revoke_anonymous_favorites_read.sql");
+  assert.ok(migration.includes("REVOKE SELECT ON TABLE public.favorites FROM anon"));
+});
+
