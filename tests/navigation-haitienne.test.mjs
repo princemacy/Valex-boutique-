@@ -23,10 +23,11 @@ test('the navigation preserves accessible active state and reduced-motion suppor
   assert.match(js, /aria-current/);
   assert.match(js, /bellcnt/);
   assert.match(css, /prefers-reduced-motion/);
+  assert.doesNotMatch(css, /\\.vx-nav-badge\\{[^}]*display:grid!important/);
 });
 
 test('the fixed navigation assets are precached and invalidate the previous offline shell', () => {
-  assert.match(sw, /valex-static-v27/);
-  assert.match(sw, /navigation-haitienne\\.css\\?v=20261210-1/);
+  assert.match(sw, /valex-static-v28/);
+  assert.match(sw, /navigation-haitienne\\.css\\?v=20261210-2/);
   assert.match(sw, /navigation-haitienne\\.js\\?v=20261210-1/);
 });
