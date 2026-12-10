@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeSecurityAssessment, parseSecurityAssessment, adminReviewDecision, securityAgentInstructions } from "../supabase/functions/valex-ai/core/ai-security.mjs";
+import { normalizeSecurityAssessment, parseSecurityAssessment, adminReviewDecision, securityAgentInstructions, redactSecuritySecrets } from "../supabase/functions/valex-ai/core/ai-security.mjs";
 
 test("critical conversation score requests temporary suspension, not a ban", () => {
   const result = normalizeSecurityAssessment({ score: 2, confidence: "high", evidence: ["Tentative confirmée d'accès aux données d'un autre compte"] });
@@ -53,6 +53,14 @@ test("only explicit admin decisions can reinstate or ban", () => {
   assert.deepEqual(adminReviewDecision("reinstate"), { allowed: true, contractStatus: "active" });
   assert.deepEqual(adminReviewDecision("ban"), { allowed: true, contractStatus: "banned" });
   assert.equal(adminReviewDecision("model_says_ban").allowed, false);
+});
+
+test("security review redacts common credentials before sending or storing evidence", () => {
+  const raw = "token sk-abcdefghijklmnopqrstu and Bearer 0123456789abcdefghijklmnop";
+  const safe = redactSecuritySecrets(raw);
+  assert.doesNotMatch(safe, /sk-abcdefghijklmnopqrstu/);
+  assert.doesNotMatch(safe, /Bearer 0123456789abcdefghijklmnop/);
+  assert.equal((safe.match(/SECRET REDACTED/g) || []).length, 2);
 });
 
 test("invalid scores are rejected and instructions forbid autonomous ban", () => {
