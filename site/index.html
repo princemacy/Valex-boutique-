@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>VAlex Boutique | Boutique en ligne en Haïti</title>
 <meta property="og:title" content="VAlex Boutique | Boutique en ligne en Haïti">
-<meta property="og:description" content="Achetez et vendez en ligne en Haïti. Boutiques vérifiées, paiement à la livraison, support en français et en créole.">
+<meta property="og:description" content="Achetez et vendez en ligne en Haïti. Boutiques examinées avant publication. Paiement centralisé VAlex, support en français et en créole.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="VAlex Boutique">
 <meta property="og:image" content="/og-image.png">
@@ -13,9 +13,9 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="VAlex Boutique | Boutique en ligne en Haïti">
-<meta name="twitter:description" content="Achetez et vendez en ligne en Haïti. Boutiques vérifiées, paiement à la livraison, support en français et en créole.">
+<meta name="twitter:description" content="Achetez et vendez en ligne en Haïti. Boutiques examinées avant publication. Paiement centralisé VAlex, support en français et en créole.">
 <meta name="twitter:image" content="/og-image.png">
-<meta name="description" content="Achetez et vendez en ligne en Haïti. Boutiques vérifiées, paiement à la livraison, support en français et en créole.">
+<meta name="description" content="Achetez et vendez en ligne en Haïti. Boutiques examinées avant publication. Paiement centralisé VAlex, support en français et en créole.">
 <meta name="theme-color" content="#FF6A00">
 <link rel="canonical" href="/">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -2261,7 +2261,7 @@ async function fetchCatalog(opts){
    ========================================================== */
 const VENDOR=['tableau-de-bord','ma-boutique','produits','commandes','livraison','paiement','publicite','parametres','statistiques','verification'];
 const go=h=>{location.hash=h;};
-const META_HOME=['VAlex Boutique | Boutique en ligne en Haïti','Achetez et vendez en ligne en Haïti. Boutiques vérifiées, paiement à la livraison, support en français et en créole.'];
+const META_HOME=['VAlex Boutique | Boutique en ligne en Haïti','Achetez et vendez en ligne en Haïti. Boutiques examinées avant publication. Paiement centralisé VAlex, support en français et en créole.'];
 const PAGE_META={
   '':META_HOME, 'explorer':['Catégories | VAlex Boutique','Parcourez les catégories et trouvez un vendeur près de vous.'],
   'categories':['Catégories | VAlex Boutique','Parcourez les catégories et trouvez un vendeur près de vous.'],
@@ -2649,7 +2649,7 @@ const V={
       '<p>Chaque vêtement est mesuré au centimètre par son vendeur. Vous comparez avec ce que vous portez déjà avant de commander.</p>'+
       '<div class="trust__pts">'+
       '<span class="trust__pt" style="animation-delay:.1s">'+ico('ruler',2)+'Mesures réelles</span>'+
-      '<span class="trust__pt" style="animation-delay:.18s">'+ico('money',2)+'Paiement à la livraison</span>'+
+      '<span class="trust__pt" style="animation-delay:.18s">'+ico('money',2)+'Paiement centralisé VAlex</span>'+
       '<span class="trust__pt" style="animation-delay:.26s">'+ico('shield',2)+'Vendeurs haïtiens</span></div></div>'+
       '<div class="search enter" style="margin-top:14px;animation-delay:.1s">'+ico('search',2)+
       '<input type="search" id="q" placeholder="Que cherchez-vous ?" enterkeyhint="search"></div>'+
@@ -3622,7 +3622,7 @@ const V={
           condition:d.condition, barcode:d.barcode||null, audience:d.audience||null, occasions:d.occasions||[], age_group:d.age_group||null, kid_gender:d.kid_gender||null, plus_size:!!d.plus_size, status:keepDraft?'draft':status, has_variants:d.has_variants,
           base_price_cents:toCents(d.price),
           published_at: keepDraft ? null : (status==='published' ? (p&&p.published_at?p.published_at:now()) : null),
-          video_path: d.video||null, pay_mode: null, cod_ok: true, color_label: d.colorLabel||null, ship_mode: d.ship==='shop'?null:d.ship, ship_fee_cents: d.ship==='fee'?toCents(d.shipFee):null, sell_unit: d.sellUnit||'piece', units_per_pack: d.sellUnit&&d.sellUnit!=='piece'&&Number(d.perPack)>=2?Math.round(Number(d.perPack)):null, max_per_buyer: Number(d.maxBuyer)>=1?Math.round(Number(d.maxBuyer)):null
+          video_path: d.video||null, pay_mode: null, cod_ok: false, color_label: d.colorLabel||null, ship_mode: d.ship==='shop'?null:d.ship, ship_fee_cents: d.ship==='fee'?toCents(d.shipFee):null, sell_unit: d.sellUnit||'piece', units_per_pack: d.sellUnit&&d.sellUnit!=='piece'&&Number(d.perPack)>=2?Math.round(Number(d.perPack)):null, max_per_buyer: Number(d.maxBuyer)>=1?Math.round(Number(d.maxBuyer)):null
         };
         let pid=id;
         if(id){
@@ -4206,7 +4206,7 @@ Object.assign(V,{
         '<span class="btn btn--mango btn--sm" style="align-self:flex-start;margin-top:10px">'+(S.shop?'Espace vendeur':'Ouvrir ma boutique')+'</span></a>'+
       '<div class="trust enter" style="margin-top:18px"><h1>Pourquoi VAlex</h1>'+
         '<div class="trust__pts"><span class="trust__pt" style="animation-delay:.1s">'+ico('ruler',2)+'Mesures réelles en cm</span>'+
-        '<span class="trust__pt" style="animation-delay:.16s">'+ico('money',2)+'Paiement à la livraison</span>'+
+        '<span class="trust__pt" style="animation-delay:.16s">'+ico('money',2)+'Paiement centralisé VAlex</span>'+
         '<span class="trust__pt" style="animation-delay:.22s">'+ico('shield',2)+'Boutiques vérifiées une par une</span>'+
         '<span class="trust__pt" style="animation-delay:.28s">'+ico('pin',2)+'Vendeurs haïtiens</span></div></div>'+
       '<p class="t-small" style="text-align:center;margin-top:18px"><a href="/a-propos">À propos</a> · <a href="/faq">FAQ</a> · <a href="#/conditions">Conditions</a> · <a href="#/confidentialite">Confidentialité</a> · <a href="#/aide">Aide</a></p>');
@@ -4774,9 +4774,9 @@ Object.assign(V,{
       '<a class="btn btn--sm" href="#/compte" style="margin-top:12px">Modifier mes informations</a></div></div>'+
       '<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>Ce qui fonctionne aujourd\'hui</h3></div><div class="card__b"><table class="measure-tab">'+
       '<tr><td>Commandes, suivi, code de réception</td><td><span class="badge badge--live">actif</span></td></tr>'+
-      '<tr><td>Paiement à la livraison</td><td><span class="badge badge--live">actif</span></td></tr>'+
-      '<tr><td>MonCash / NatCash vers le vendeur</td><td><span class="badge badge--live">actif (manuel)</span></td></tr>'+
-      '<tr><td>Paiement MonCash automatique</td><td><span class="badge badge--soon">compte marchand Digicel requis</span></td></tr>'+
+      '<tr><td>Paiement centralisé VAlex (MonCash)</td><td><span class="badge badge--live">actif</span></td></tr>'+
+      '<tr><td>Commande transmise après confirmation du paiement</td><td><span class="badge badge--live">actif</span></td></tr>'+
+      '<tr><td>Paiement direct au vendeur</td><td><span class="badge badge--soon">non proposé</span></td></tr>'+
       '<tr><td>Connexion Google</td><td><span class="badge badge--soon">à configurer</span></td></tr></table>'+
       '<p class="t-small" style="margin-top:12px">Rien n\'est présenté comme actif tant que ça ne l\'est pas.</p></div></div>');
   }
@@ -4938,7 +4938,7 @@ Object.assign(V,{
     const aud=sessionStorage.getItem('valex_aud')||'tous';
     this.set('<h1 class="sr">VAlex Boutique, boutique en ligne en Haïti</h1>'+
       '<div class="audtabs" id="aud">'+Object.entries(AUD).map(([k,l])=>'<button data-a="'+attr(k)+'" class="'+(k===aud?'on':'')+'">'+l+'</button>').join('')+'</div>'+
-      '<div class="promise enter"><span>'+ico('money',2)+'Paiement selon les modalités du vendeur</span><span>'+ico('shield',2)+'Boutiques contrôlées</span><span>'+ico('lock',2)+'Code de réception</span></div>'+
+      '<div class="promise enter"><span>'+ico('money',2)+'Paiement centralisé VAlex</span><span>'+ico('shield',2)+'Boutiques contrôlées</span><span>'+ico('lock',2)+'Code de réception</span></div>'+
       '<div id="hbody">'+skeleton(4)+'</div>');
     const renderSeq=V._skSeq;
     $$('#aud button').forEach(b=>b.onclick=()=>{sessionStorage.setItem('valex_aud',b.dataset.a);this.home();});
@@ -5273,7 +5273,7 @@ Object.assign(V,{
             (v.stock<=2?'<span class="t-small" style="color:var(--pine)">Plus que '+v.stock+'</span>':'')+'<span class="price">'+gds(lineTotal(v,qty(v.id)))+'</span>'+(lotNote(v,qty(v.id))?'<span class="t-small lotok">'+lotNote(v,qty(v.id))+'</span>':(v.lot3_cents&&qty(v.id)<3?'<span class="t-small lothint">3 pour '+gds(v.lot3_cents)+'</span>':''))+'</span>'+
             '<span class="qty"><button data-m="'+attr(v.id)+'" aria-label="Moins">−</button><span>'+qty(v.id)+'</span><button data-pl="'+attr(v.id)+'" data-max="'+attr(v.stock)+'" aria-label="Plus">+</button></span></div>';}).join('')+'</div>'+
           '<div class="card__f"><span class="t-small">Livraison : '+(d&&d.fee_cents&&(d.mode==='separate'||d.mode==='zones')?gds(d.fee_cents):(d&&d.mode==='pickup'?'retrait sur place':'incluse'))+(d&&d.delay_label?' · '+esc(d.delay_label):'')+'</span></div></div>';}).join('')+
-        '<div class="trustbox enter">'+ico('shield',2)+'<span><strong>Achat protégé</strong> Paiement à la livraison possible, code de réception secret, signalement en cas de problème.</span></div>'+
+        '<div class="trustbox enter">'+ico('shield',2)+'<span><strong>Achat protégé</strong> Paiement centralisé VAlex avant préparation, code de réception secret, signalement en cas de problème.</span></div>'+
         '<div class="paybar"><label class="cbx"><input type="checkbox" id="allSel"'+(all?' checked':'')+'><span></span><em>Tout</em></label>'+
         '<span class="paybar__t"><b>'+gds(t.sub+t.ship)+'</b><span>'+(t.ship?'dont livraison '+gds(t.ship):'livraison incluse')+'</span></span>'+
         '<button class="btn btn--pri" id="checkout"'+(t.n?'':' disabled')+'>Commander'+(t.n?' ('+t.n+')':'')+'</button></div>');
@@ -7225,8 +7225,7 @@ V.product=async function(id){
     sb.from('shop_delivery').select('express_city,terminal_ok,mode,fee_cents,allows_pickup,dept_fees,fees_may_vary').eq('shop_id',pr.shop_id).maybeSingle(),
     pr.group_id?sb.from('products').select('id,color_label,status,product_images(storage_path,is_primary,position)').eq('group_id',pr.group_id).eq('status','published'):Promise.resolve({data:[]})]);
   const chips=[];
-  const cod=pr.cod_ok!==false;
-  chips.push(cod?'<span class="dchip ok">'+ico('money',2)+'Paiement à la livraison</span>':'<span class="dchip warn">'+ico('money',2)+'Paiement avant livraison · VAlex ne rembourse pas</span>');
+  chips.push('<span class="dchip ok">'+ico('money',2)+'Paiement centralisé VAlex</span>');
   if(dl&&dl.express_city)chips.push('<span class="dchip dhot">'+ico('bolt',2)+'Livré en moins d\'1 h à '+esc((sh||{}).city||'')+'</span>');
   if(dl&&dl.terminal_ok)chips.push('<span class="dchip">'+ico('bus',2)+'Envoi en province par bus</span>');
   if(sh)chips.push('<span class="dchip">'+ico('ret',2)+RET[sh.return_policy||'none']+'</span>');
