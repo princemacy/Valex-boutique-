@@ -94,7 +94,7 @@ begin
     insert into public.ai_usage as usage_counter(user_id, day, task, n)
     values (q.owner_id, v_day, v_daily_task, p_amount)
     on conflict (user_id, day, task)
-    do update set n = public.ai_usage.n + excluded.n
+    do update set n = usage_counter.n + excluded.n
     returning usage_counter.n into v_new_daily;
 
     return jsonb_build_object(
