@@ -82,6 +82,23 @@ FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000005';
 -- The admin decision requires AAL2 and a documented reason.
 RESET ROLE;
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000003',false);
+SELECT set_config('request.jwt.claim.aal','aal1',false);
+SET ROLE authenticated;
+DO $mfa$
+BEGIN
+  BEGIN
+    PERFORM public.admin_review_ai_security_assessment(
+      (SELECT id FROM public.ai_security_assessments WHERE request_id='security-test-user-0001'),
+      'reinstate',
+      'This attempt must fail without MFA.'
+    );
+    RAISE EXCEPTION 'admin review unexpectedly succeeded without AAL2';
+  EXCEPTION WHEN insufficient_privilege THEN
+    RAISE NOTICE 'Admin review correctly requires AAL2';
+  END;
+END;
+$mfa$;
+RESET ROLE;
 SELECT set_config('request.jwt.claim.aal','aal2',false);
 SET ROLE authenticated;
 SELECT public.admin_review_ai_security_assessment(
