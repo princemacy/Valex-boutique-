@@ -47,6 +47,44 @@ Deno.serve(async (req: Request) => {
     return json({ signedUrl: data.signedUrl, expiresIn: 300 });
   }
 
+  if (action === "retire") {
+    const assetId = String(body?.assetId || "");
+    const reason = String(body?.reason || "Média retiré par le vendeur").slice(0, 300);
+    const { data: visible, error: accessError } = await user.from("media_assets")
+      .select("id,shop_id,bucket,storage_path,status,product_id,publish_bucket,uploaded_by")
+      .eq("id", assetId).maybeSingle();
+    if (accessError || !visible) return json({ error: "asset_not_visible" }, 403);
+    if (!["media-staging", "product-images", "shop-logos"].includes(visible.bucket)) {
+      return json({ error: "unsupported_media_bucket" }, 409);
+    }
+    if (["owner", "admin", "moderator"].includes(String(role || "")) && aal !== "aal2") {
+      return json({ error: "aal2_required" }, 403);
+    }
+
+    const adPaths = [visible.storage_path, "product-images/" + visible.storage_path];
+    const [productRefs, logoRefs, bannerRefs, profileRefs, adRefs] = await Promise.all([
+      admin.from("product_images").select("id").eq("storage_path", visible.storage_path).limit(1),
+      admin.from("shops").select("id").eq("logo_url", visible.storage_path).limit(1),
+      admin.from("shops").select("id").eq("banner_url", visible.storage_path).limit(1),
+      admin.from("profiles").select("id").eq("avatar_url", visible.storage_path).limit(1),
+      admin.from("ad_campaigns").select("id").in("image_path", adPaths).limit(1),
+    ]);
+    const refQueries = [productRefs, logoRefs, bannerRefs, profileRefs, adRefs];
+    const failedRefQuery = refQueries.find((result) => result.error);
+    if (failedRefQuery) return json({ error: "reference_check_failed", detail: failedRefQuery.error.message }, 500);
+    if (refQueries.some((result) => (result.data || []).length > 0)) {
+      return json({ error: "media_still_referenced" }, 409);
+    }
+
+    const { error: deleteError } = await admin.storage.from(visible.bucket).remove([visible.storage_path]);
+    if (deleteError) return json({ error: "media_delete_failed", detail: deleteError.message }, 500);
+    const { error: releaseError } = await user.rpc("storage_release", {
+      p_asset: assetId, p_reason: reason, p_status: "deleted",
+    });
+    if (releaseError) return json({ error: "quota_release_failed", detail: releaseError.message }, 500);
+    return json({ status: "deleted" });
+  }
+
   if (!["owner", "admin", "moderator"].includes(String(role || ""))) return json({ error: "staff_only" }, 403);
   if (aal !== "aal2") return json({ error: "aal2_required" }, 403);
 
