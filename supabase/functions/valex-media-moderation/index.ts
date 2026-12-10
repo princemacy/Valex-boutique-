@@ -86,7 +86,7 @@ Deno.serve(async (req: Request) => {
 
     if (status === "approved") {
       if (asset.bucket !== "media-staging") return json({ error: "asset_not_staged" }, 409);
-      const destination = asset.product_id ? "product-images" : "shop-logos";
+      const destination = asset.publish_bucket || (asset.product_id ? "product-images" : "shop-logos");
       const { error: moveError } = await admin.storage.from("media-staging").move(
         asset.storage_path, asset.storage_path, { destinationBucket: destination },
       );
