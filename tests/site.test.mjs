@@ -1560,3 +1560,16 @@ test("le portefeuille vendeur utilise le grand livre RLS et le solde retirable",
   assert.doesNotMatch(wallet, /rpc\("my_ledger"/);
   assert.match(wallet, /rpc\("withdrawal_request"/);
 });
+
+
+test("les recharges du portefeuille acheteur réutilisent la même session Kobara en cas de retry", () => {
+  const buyerWallet = site("buyer-wallet.js");
+  const kobara = repoFile("supabase/functions/valex-kobara/index.ts");
+  const migration = repoFile("supabase/migrations/20261210152500_buyer_wallet_topup_idempotency.sql");
+  assert.match(buyerWallet, /idempotency_key:String\(b\.idempotency_key\|\|""\)/);
+  assert.match(buyerWallet, /d\.status==='review'/);
+  assert.match(kobara, /eq\("idempotency_key",idempotencyKey\)/);
+  assert.match(kobara, /Idempotency-Key":"valex-buyer-wallet-/);
+  assert.match(kobara, /status==="pending"&&existing\.checkout_url/);
+  assert.match(migration, /CREATE UNIQUE INDEX IF NOT EXISTS buyer_wallet_topups_user_idempotency_key_uq/);
+});
