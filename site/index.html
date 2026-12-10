@@ -8268,6 +8268,69 @@ V.refunds=async function(){
     }).join('')+'</div>':
       '<div class="p47note">'+ico('alert',2)+'<span>Aucune demande de remboursement. Aucun remboursement n\'est inventé.</span></div>')+'</div>';
 
+  /* Rapprochement des retraits Kobara qui restent en vérification.
+     Aucun état "completed" n'est posé sans preuve saisie par un admin AAL2. */
+  let kobaraPayouts=[], kobaraPayoutError=null;
+  try{ kobaraPayouts=await R.loadKobaraRefunds(); }
+  catch(err){ kobaraPayoutError=(err&&err.message)||'Lecture des retraits Kobara impossible.'; }
+  const kpCard=document.createElement('div');
+  kpCard.className='card enter';
+  body.appendChild(kpCard);
+  const moneyInput=(c)=>Number(c||0)/100;
+  kpCard.innerHTML='<div class="card__h">'+ico('shield',2)+'<h3>Rapprochement des remboursements Kobara</h3>'+
+    '<span class="badge badge--warn" style="margin-left:auto">'+esc(String(kobaraPayouts.length))+'</span></div>'+
+    '<div class="card__b">'+
+    '<div class="p47note warn">'+ico('alert',2)+'<span>Un retrait Kobara peut rester en vérification. Ne confirmez ici que si le dashboard Kobara indique « Completed » et que le montant net a bien été envoyé. Aucun nouvel envoi automatique n’est créé depuis cette page.</span></div>'+
+    (kobaraPayoutError?'<div class="p47note bad" style="margin-top:10px">'+ico('alert',2)+'<span>'+esc(kobaraPayoutError)+'</span></div>':
+      (kobaraPayouts.length?'<div class="rflist" style="margin-top:12px">'+kobaraPayouts.map(p=>{
+        const tone=p.status==='manual_review'?'badge--out':'badge--warn';
+        const expectedFee=Math.max(0,p.grossCents-p.amountCents);
+        const feeDefault=p.providerFeeCents==null?expectedFee:p.providerFeeCents;
+        const netDefault=p.providerNetCents==null?p.amountCents:p.providerNetCents;
+        return '<div class="rfitem" data-krow="'+attr(p.id)+'">'+
+          '<div class="rfitem__h"><b>'+esc(rfMoney(p.amountCents))+'</b><span class="badge '+tone+'" style="margin-left:auto">'+esc(p.status==='manual_review'?'Vérification manuelle':'En traitement')+'</span></div>'+
+          '<div class="rfitem__m">Commande '+esc(p.orderNumber||p.orderId)+' · '+esc(String(p.method||'MonCash').toUpperCase())+' · destination '+esc(p.destinationMasked||'non disponible')+'</div>'+
+          '<div class="rfitem__m">Brut attendu : '+esc(rfMoney(p.grossCents))+(p.providerStatus?' · statut Kobara : '+esc(p.providerStatus):'')+(p.providerReference?' · référence : '+esc(p.providerReference):'')+'</div>'+
+          (p.errorCode||p.errorMessage?'<div class="p47note bad" style="margin-top:8px">'+ico('alert',2)+'<span>'+esc([p.errorCode,p.errorMessage].filter(Boolean).join(' · '))+'</span></div>':'')+
+          '<div class="grid grid--2" style="margin-top:10px">'+
+            '<div class="field"><label>Référence du retrait terminé</label><input type="text" maxlength="200" data-kref value="'+attr(p.providerReference||'')+'" placeholder="Référence Kobara"></div>'+
+            '<div class="field"><label>Montant brut (HTG)</label><input type="number" min="0" step="0.01" data-kgross value="'+moneyInput(p.grossCents).toFixed(2)+'"></div>'+
+            '<div class="field"><label>Frais Kobara (HTG)</label><input type="number" min="0" step="0.01" data-kfee value="'+moneyInput(feeDefault).toFixed(2)+'"></div>'+
+            '<div class="field"><label>Net reçu (HTG)</label><input type="number" min="0" step="0.01" data-knet value="'+moneyInput(netDefault).toFixed(2)+'"></div>'+
+          '</div>'+
+          '<div class="field" style="margin-top:8px"><label>Justification de vérification (10 caractères minimum)</label><textarea rows="2" maxlength="500" data-knote placeholder="Ex. : Statut Completed vérifié dans Kobara, net confirmé…"></textarea></div>'+
+          '<button class="btn btn--pri btn--sm" data-kreconcile="'+attr(p.id)+'">'+ico('shield')+'Confirmer le remboursement terminé</button>'+
+        '</div>';
+      }).join('')+'</div>':
+        '<div class="p47note">'+ico('check',2)+'<span>Aucun retrait Kobara en attente de rapprochement.</span></div>'))+
+    '</div>';
+  kpCard.querySelectorAll('[data-kreconcile]').forEach(btn=>btn.onclick=async()=>{
+    const payout=kobaraPayouts.find(x=>x.id===btn.dataset.kreconcile);
+    const row=btn.closest('[data-krow]'); if(!payout||!row)return;
+    const ref=(row.querySelector('[data-kref]')||{}).value?.trim()||'';
+    const parseMoney=(v)=>{const n=Number(String(v??'').trim().replace(',','.'));return Number.isFinite(n)&&n>=0?Math.round(n*100):null;};
+    const gross=parseMoney((row.querySelector('[data-kgross]')||{}).value);
+    const fee=parseMoney((row.querySelector('[data-kfee]')||{}).value);
+    const net=parseMoney((row.querySelector('[data-knet]')||{}).value);
+    const note=(row.querySelector('[data-knote]')||{}).value?.trim()||'';
+    if(!ref||ref.length>200||gross!==payout.grossCents||fee===null||net===null||gross!==fee+net||net<payout.amountCents||note.length<10){
+      toast('Vérifiez la référence, les trois montants, le net intégral et la justification.');return;
+    }
+    const ok=await ask({title:'Confirmer le remboursement Kobara terminé ?',body:
+      '<p>Commande '+esc(payout.orderNumber||payout.orderId)+' · '+esc(rfMoney(payout.amountCents))+'</p>'+
+      '<p>Brut : '+esc(rfMoney(gross))+' · frais : '+esc(rfMoney(fee))+' · net : '+esc(rfMoney(net))+'</p>'+
+      '<div class="p47note bad"><span>Je confirme avoir vérifié dans le dashboard Kobara que ce retrait est réellement « Completed », que cette référence correspond à cette commande et que le montant net est arrivé au portefeuille du client.</span></div>'+
+      '<p class="t-small">Cette action écrit la transaction de remboursement dans le ledger et clôture la retenue vendeur. Elle est irréversible.</p>',
+      ok:'Confirmer le rapprochement',danger:true});
+    if(!ok)return;
+    busy(btn,true,'Vérification…');
+    try{
+      await R.reconcileKobaraRefund({payoutId:payout.id,providerRef:ref,grossCents:gross,feeCents:fee,netCents:net,note});
+      toast('Remboursement rapproché. Le portefeuille et la commande sont synchronisés.');
+      V.refunds();
+    }catch(err){busy(btn,false);toast(R.errorText(err));}
+  });
+
   const busyIntents=new Set(refunds.filter(r=>['requested','under_review','approved','processing','completed'].includes(r.status)).map(r=>r.intentId));
   const available=intents.filter(i=>!busyIntents.has(i.id));
   const reqCard=document.createElement('div');
