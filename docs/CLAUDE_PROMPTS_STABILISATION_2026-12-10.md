@@ -1,7 +1,7 @@
 # Prompts Claude — VAlex
 Référence Figma : https://www.figma.com/design/RntiAZutu0YAvePUWlM1jq  
 Cahier des charges : docs/VALEX_CAHIER_DES_CHARGES_STABILISATION_2026-12-10.md  
-Suivi : GitHub issues #55, #153–#157.
+Suivi : GitHub issues #55, #153–#160.
 
 ## Prompt 1 — Audit UX/UI exhaustif (lecture seule)
 
