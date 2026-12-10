@@ -18,3 +18,18 @@ button:disabled .va-loading-mark{opacity:1}
 @media(prefers-reduced-motion:reduce){.va-loading-mark *{animation-duration:3s!important;animation-iteration-count:1!important}}
 
 button.va-is-loading:disabled{opacity:1}
+
+
+/* Replace old glowing/floating favicon splash with the login bag-drawing animation. */
+.boot__in .va-boot-login{width:156px;height:142px;display:grid;justify-items:center;align-content:center;gap:2px;filter:none!important}
+.va-boot-login svg{width:92px;height:92px;overflow:visible}
+.va-boot-login .va-boot-trace{fill:none;stroke:#F2AB07;stroke-width:35;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;animation:va-boot-draw 1.45s cubic-bezier(.4,0,.2,1) forwards}
+.va-boot-login .va-boot-bag{transform-origin:540px 60px;animation:va-boot-swing .8s ease-in-out 1.45s 2}
+.va-boot-login .va-boot-wave{fill:#F2AB07;opacity:0;transform:translateY(8px);animation:va-boot-reveal .55s ease-out 1.5s forwards}
+.va-boot-login .va-boot-wave-2{animation-delay:1.8s}
+.va-boot-login .va-boot-word{font:800 25px/1 system-ui,sans-serif;letter-spacing:-1px;color:#171614;opacity:0;transform:translateY(8px);animation:va-boot-word-in .5s ease-out 2.1s forwards}
+@keyframes va-boot-draw{8%{opacity:1}100%{stroke-dashoffset:0;opacity:1}}
+@keyframes va-boot-swing{0%,100%{transform:rotate(0)}35%{transform:rotate(5deg)}70%{transform:rotate(-4deg)}}
+@keyframes va-boot-reveal{to{opacity:1;transform:translateY(0)}}
+@keyframes va-boot-word-in{to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.boot__in .va-boot-login *{animation-duration:.01ms!important;animation-delay:0ms!important;animation-iteration-count:1!important}}
