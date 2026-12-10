@@ -57,8 +57,10 @@ async function call(path,opt){
  }
  const b=JSON.parse(opt.body||"{}");
  if(path==="/topups"){
-   const {data,error}=await window.sb.functions.invoke("valex-kobara",{body:{action:"buyer_wallet_topup_create",amount_gds:b.amount,method:b.method,success_url:walletReturn("success"),cancel_url:walletReturn("cancel")}});
-   if(error||!data?.checkout_url)throw new Error(data?.error||error?.message||"Création du paiement Kobara impossible.");
+   const {data,error}=await window.sb.functions.invoke("valex-kobara",{body:{action:"buyer_wallet_topup_create",amount_gds:b.amount,method:b.method,idempotency_key:String(b.idempotency_key||""),success_url:walletReturn("success"),cancel_url:walletReturn("cancel")}});
+   if(error)throw new Error(data?.error||error?.message||"Création du paiement Kobara impossible.");
+   if(["paid","review","failed","expired"].includes(data?.status))return {status:data.status,reference:data.topup_id};
+   if(!data?.checkout_url)throw new Error(data?.error||"Création du paiement Kobara impossible.");
    return {payment_url:data.checkout_url,reference:data.topup_id,status:data.status};
  }
  if(path==="/payout"){
@@ -197,7 +199,7 @@ function validate(){
   $('sb').innerHTML=`<img class="bn" src="${BN[mode][method]}" alt="${isIn?'Recharge':'Retrait'} par ${MN[method]}"><div class="sum"><div><span>Opération</span><span>${isIn?'Recharge':'Retrait'}</span></div><div><span>Moyen</span><span>${MN[method]}${!isIn&&S.payout?' · '+esc(S.payout.phone_masked):''}</span></div><div><span>Montant</span><span>${fmt(a)} GDS</span></div>${fee?`<div><span>${isIn?'Retenue VAlex (3,4 %)':'Frais de retrait'}</span><span>${fmtMoney(fee)} GDS</span></div>`:''}${isIn?`<div><span>Montant payé chez Kobara</span><span>${fmtMoney(charge)} GDS</span></div>`:''}<div><span>${isIn?'Crédit net après confirmation':'Solde après'}</span><span>${fmtMoney(isIn?S.bal+net:S.bal-a-fee)} GDS</span></div></div>
 <p class="err" id="err" role="alert"></p><button class="cta" id="ok">Confirmer</button><button class="ghost" id="cancel">Annuler</button>`;
   $('cancel').onclick=closeSheet;
-  const key=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random());
+  const key=(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+'-'+Math.random().toString(36).slice(2));
   $('ok').onclick=()=>submit(a,tel,key);
 }
 async function submit(a,tel,key){
@@ -205,7 +207,10 @@ async function submit(a,tel,key){
   try{
     if(mode==='in'){
       const d=await call('/topups',{method:'POST',body:JSON.stringify({amount:a,method:method,idempotency_key:key})});
-      if(!d.payment_url)throw new Error('Le paiement n’a pas pu être initialisé. Réessayez.');
+      if(d.status==='paid'){done('Recharge déjà confirmée','Cette même demande a déjà été créditée sur votre portefeuille.',d.reference);load();return;}
+      if(d.status==='review'){done('Recharge en vérification','Cette demande existe déjà et attend une vérification. Ne relancez pas une autre recharge avant la réponse du support.',d.reference);load();return;}
+      if(d.status==='failed'||d.status==='expired'){done('Tentative terminée','Cette tentative est terminée. Fermez cette fenêtre et ouvrez une nouvelle recharge pour démarrer une nouvelle demande.',d.reference);load();return;}
+      if(!d.payment_url)throw new Error('Le paiement n’a pas pu être initialisé. Réessayez avec la même demande.');
       b.textContent='Redirection vers Kobara…';
       if(embedded)window.top.location.assign(d.payment_url);else location.href=d.payment_url;
       return;
