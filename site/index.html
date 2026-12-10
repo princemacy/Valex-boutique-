@@ -452,7 +452,7 @@ p{margin:0}
 .boot{min-height:100dvh;display:grid;place-items:center;padding:24px;text-align:center}
 /* ===== V4 : logo, accueil, fil vidéo, commandes ===== */
 .brand{align-items:center;gap:7px}
-.brand__ic{display:block;width:32px;height:32px;object-fit:contain;visibility:visible;opacity:1;border-radius:8px;flex:0 0 auto}.topbar__brand-icon{width:26px;height:26px;flex:0 0 auto}
+
 .brand i{margin-left:-6px}
 .boot{background:#050506 center/cover no-repeat;align-items:end}
 .boot__msg{color:#CCCCCC;padding-bottom:36px}
@@ -821,7 +821,7 @@ html,body{overflow-x:hidden;max-width:100%}
 .tabbar a span{white-space:nowrap}
 .topbar{min-width:0}
 .tb-logo{flex:0 0 auto}
-@media(max-width:380px){.tb-logo .brand{font-size:18px;gap:5px;white-space:nowrap}.tb-logo .brand .brand__ic{width:24px;height:24px}.tb-logo .brand i{display:inline}.sbar{margin-left:4px;flex:1;min-width:0}}
+@media(max-width:380px){.tb-logo .brand{font-size:18px;gap:5px;white-space:nowrap}.tb-logo .brand i{display:inline}.sbar{margin-left:4px;flex:1;min-width:0}}
 .promise::-webkit-scrollbar{display:none}
 .promise span{flex:0 0 auto}
 .circs{grid-template-columns:repeat(auto-fill,minmax(66px,1fr))}
@@ -1678,13 +1678,14 @@ html,body{min-height:100%;min-height:100dvh}
   .modal__box{max-height:88dvh;overflow:auto}
 }
 
+.boot__in{display:grid;justify-items:center;gap:18px}.boot__logo{width:76px;height:76px;object-fit:contain;filter:drop-shadow(0 0 8px rgba(199,154,54,.25));animation:valexLogoPulse 1.8s ease-in-out infinite, valexLogoFloat 2.8s ease-in-out infinite;transform-origin:center}@keyframes valexLogoPulse{0%,100%{filter:drop-shadow(0 0 5px rgba(199,154,54,.22))}50%{filter:drop-shadow(0 0 18px rgba(199,154,54,.78))}}@keyframes valexLogoFloat{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-5px) scale(1.035)}}@media(prefers-reduced-motion:reduce){.boot__logo{animation:none}}
 </style>
 <link rel="stylesheet" href="/valex-pro-public.css">
 <link rel="stylesheet" href="/account-messaging.css"><link rel="stylesheet" href="/partner-dashboard.css">
 </head>
 <body>
 
-<div class="boot" id="boot"><div class="boot__in"><p class="t-small boot__msg">Chargement…</p></div></div>
+<div class="boot" id="boot"><div class="boot__in"><img class="boot__logo" src="/favicon.svg" alt="VAlex" width="76" height="76"><p class="t-small boot__msg">Préparation de votre boutique…</p></div></div>
 
 <div class="shell hidden" id="shell">
   <div id="netbar"></div>
@@ -1872,8 +1873,7 @@ const I={
   star:'<path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9z"/>',
   video:'<rect x="2" y="5" width="14" height="14" rx="2"/><path d="M16 10l6-4v12l-6-4"/>'
 };
-const MARK=()=>'<svg class="brand__ic" viewBox="0 0 64 64" role="img" aria-label="VAlex"><path d="M9 11h12.4L32 42.2 42.6 11H55L37.8 55H26.2z" fill="currentColor"/><rect x="9" y="57" width="46" height="4" fill="#FF6A00"/></svg>';
-const BRAND=()=>'<span class="brand">'+MARK()+'VAlex<i>.</i></span>';
+const BRAND=()=>'<span class="brand brand--wordmark">VAlex<i>.</i></span>';
 const ico=(n,w)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(w||1.7)+'" stroke-linecap="round" stroke-linejoin="round">'+(I[n]||I.dots)+'</svg>';
 
 /* ==========================================================
@@ -2174,13 +2174,12 @@ function topbar(mode,opts){
   const cart='<a class="iconbtn" href="#/panier" aria-label="Panier">'+ico('cart')+(cartCount()?'<span class="cnt">'+cartCount()+'</span>':'')+'</a>';
   if(mode==='back'){
     t.innerHTML='<button class="iconbtn" id="tbBack" aria-label="Retour">'+ico('back',2.2)+'</button>'+
-      ((/^(Compte|Mon compte)$/i.test(String(opts.title||'')))?'':MARK())+
       '<strong style="font-family:var(--ff-d);font-size:16px;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(opts.title||'')+'</strong>'+
       '<div class="topbar__sp"></div>'+cart;
     $('#tbBack').onclick=()=>history.length>1?history.back():go('#/');
   } else if(mode==='vendor'){
     t.innerHTML='<button class="iconbtn" id="tbMenu" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>'+
-      BRAND()+'<div class="topbar__sp"></div>'+
+      '<div class="topbar__sp"></div>'+
       '<span class="t-small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:40vw">'+esc(opts.title||'')+'</span>';
     $('#tbMenu').onclick=()=>{$('#nav').classList.add('open');$('#scrim').classList.add('on');};
   } else {
@@ -6242,8 +6241,7 @@ const bellHtml=()=>'<a class="iconbtn bell" href="#/messages" aria-label="Messag
 (function(){
 const _t=topbar;
 topbar=function(mode,opts){ _t(mode,opts); const t=$('#topbar'); if(!t)return;
-  /* Logo de marque garanti dans chaque variante d'en-tête. */
-  if(!t.querySelector('.brand__ic'))t.insertAdjacentHTML('afterbegin','<a class="tb-logo" href="#/" aria-label="Accueil VAlex"><img class="brand__ic topbar__brand-icon" src="'+IMG.icone+'" alt="VAlex"></a>');
+  /* Les en-têtes internes restent sobres : aucune icône de marque ajoutée automatiquement. */
   if(mode==='vendor')t.insertAdjacentHTML('beforeend',bellHtml());
   /* 31/10 : les notifications sont dans la barre du bas ; le panier reste en haut */
   paintBell(); paintCartTop(); };
@@ -9673,7 +9671,7 @@ function bootDeadline(promise,ms,message){
 }
 
 async function start(){
-  $('#boot').style.backgroundImage='none'; $('#boot').innerHTML='<div class="splash"><img src="'+IMG.icone+'" alt=""><span class="brand">VAlex<i>.</i></span></div>';
+  $('#boot').style.backgroundImage='none'; $('#boot').innerHTML='<div class="splash"><span class="brand brand--wordmark">VAlex<i>.</i></span><span class="t-small">Chargement de votre espace…</span></div>';
   const t0=Date.now();
   if(!window.supabase||!window.supabase.createClient){
     return bootFail('Bibliothèque non chargée',
@@ -10330,5 +10328,6 @@ start().catch(error=>{
 <script type="module" src="/push.js"></script>
 <script type="module" src="/va-pro-buyer-dashboard.js"></script>
 <script type="module" src="/firebase-analytics.js"></script>
+<script src="/ai-studio-entry.js?v=20261210-1" defer></script>
 </body>
 </html>
