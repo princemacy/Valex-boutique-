@@ -11,8 +11,8 @@ test("each selected specialist runs independently and feeds the general reporter
     ask: async (messages) => {
       calls.push(messages);
       const system = messages.filter((m) => m.role === "system").map((m) => m.content).join("\n");
-      if (system.includes("contrôle qualité")) return { text: "Aucun conflit vérifiable.", provider: "test" };
-      if (system.includes("rapporteur général")) return { text: '{"answer":"Comparaison prudente.","ids":["p1"],"price":"250 GDS","action":"contact_seller"}', provider: "test" };
+      if (messages.length === 2 && system.includes("contrôle qualité")) return { text: "Aucun conflit vérifiable.", provider: "test" };
+      if (messages.some((m) => m.role === "system" && m.content.includes("rapporteur général"))) return { text: '{"answer":"Comparaison prudente.","ids":["p1"],"price":"250 GDS","action":"contact_seller"}', provider: "test" };
       return { text: "Constat sourcé et limité.", provider: "test" };
     },
   });
