@@ -410,3 +410,22 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 
 - Note d'historique : les migrations `20261210135108` et `20261210135246` sont redondantes avec les migrations antérieures `20261210134154` et `20261210134615`. Elles ont été appliquées puis corrigées dans la même séquence ; l'état final des permissions correspond au design déjà audité. Aucun enregistrement métier n'a été modifié. Ne pas supprimer les versions déjà enregistrées dans l'historique Supabase.
 
+
+
+## 2026-12-10 — Investigation approfondie des e-mails Auth (problème #7)
+
+- Le workflow `.github/workflows/apply-auth-email-templates.yml` est présent sur `main`. Il est déclenché uniquement par `workflow_dispatch`, exige `confirm_production=APPLY`, checkout la branche `feature/valex-auth-email-alignment-20261207` et exécute `scripts/apply-auth-email-templates.mjs --apply` avec `secrets.SUPABASE_ACCESS_TOKEN`.
+- Le script valide les limites de taille, applique les clés de modèles/notifications via `PATCH /config/auth`, puis relit les paramètres et compare chaque clé. Il ne modifie pas les paramètres SMTP.
+- Les modèles HTML incluent le lien Supabase `{{ .ConfirmationURL }}`; les tests du dépôt vérifient leur présence et le fait que le jeton n'est pas dans le frontend.
+- La documentation officielle Supabase confirme que le SMTP intégré n'est pas destiné à la production et limite l'envoi aux adresses autorisées de l'équipe. Pour envoyer aux clients, un SMTP personnalisé doit être activé dans Authentication > Emails > SMTP Settings (ou via Management API).
+- Brevo transactionnel via Edge Functions/Vault est un circuit distinct; sa présence ne prouve pas que Supabase Auth utilise Brevo SMTP.
+- L'intégration GitHub disponible dans cette session ne fournit pas `workflow_dispatch`; le connecteur Supabase ne fournit pas d'écriture de la configuration SMTP Auth. Aucun secret n'a été lu ou exposé et aucune configuration de production n'a été modifiée.
+- Issue #55 mise à jour avec les preuves, le périmètre du workflow et les étapes restantes.
+
+### Reste obligatoire avant clôture
+1. Exécuter le workflow manuel avec `confirm_production=APPLY` et confirmer le read-back des modèles.
+2. Dans Supabase Dashboard > Authentication > Emails > SMTP Settings, activer le SMTP personnalisé Brevo avec identifiants stockés dans le gestionnaire sécurisé (jamais dans Git/frontend/chat); From recommandé sur un domaine d'authentification vérifié.
+3. Vérifier SPF, DKIM et DMARC, les redirect URLs Auth, et désactiver le click tracking qui pourrait altérer les liens de confirmation.
+4. Tester sur une adresse externe contrôlée : signup, réception, ouverture du lien, confirmation, resend après le cooldown, recovery et réception finale. Vérifier les logs Auth et le statut d'envoi Brevo.
+
+**Statut : non résolu / configuration de production non vérifiée.** Ne pas désactiver la confirmation e-mail pour contourner le problème et ne pas déclarer le correctif terminé sans preuve de réception réelle.
