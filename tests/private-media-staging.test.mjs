@@ -108,3 +108,18 @@ test("authenticated users cannot overwrite or delete public product and shop ima
   assert.match(migration, /for delete to authenticated[\s\S]*bucket_id='product-videos'/);
   assert.doesNotMatch(migration, /bucket_id=any\(array\['shop-logos','product-images'/);
 });
+
+test("scheduled monitor detects public pending media, orphan objects, missing staged files and stale review queues", () => {
+  const migration = read("../supabase/migrations/20261210143000_monitor_media_integrity.sql");
+  for (const key of [
+    "media_pending_public",
+    "media_unreferenced_public",
+    "media_staged_object_missing",
+    "media_untracked_staging_object",
+    "media_pending_stale",
+  ]) assert.ok(migration.includes(key), "missing monitor check: " + key);
+  assert.match(migration, /interval '24 hours'/);
+  assert.match(migration, /interval '72 hours'/);
+  assert.match(migration, /cron\.schedule|run_monitor/);
+  assert.doesNotMatch(migration, /storage\.from|\.remove\(|\.move\(/);
+});
