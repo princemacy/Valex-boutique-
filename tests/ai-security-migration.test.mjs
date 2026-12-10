@@ -23,5 +23,6 @@ test("administrator review requires MFA-backed admin authorization and explicit 
   assert.match(sql, /IF public\.is_admin\(\) IS NOT TRUE THEN/i);
   assert.match(sql, /p_decision NOT IN \('reinstate','ban'\)/i);
   assert.match(sql, /previously_blocked/i);
+  assert.match(sql, /length\(v_note\) < 5/i);
   assert.match(sql, /admin_review_ai_security_assessment/i);
 });
