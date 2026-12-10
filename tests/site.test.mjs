@@ -1121,7 +1121,7 @@ test("la dictée affiche une aide si le navigateur refuse le démarrage du micro
 });
 
 test("la directive CSP script-src est correctement séparée et ne garde pas l'ancien hash", () => {
-  const expected = "'sha256-0OqMAWhtRAdK/96x9VvU6apQ2ZoFg+VhRzNWIMeJcQE='";
+  const expected = "'sha256-wphj6/X995sKkm+hpM/xyeNNM5E/zQh/1jjRrKrCcow='";
   for (const name of ["_headers", "_worker.js"]) {
     const source = site(name);
     assert.match(source, /script-src\s+'self'/, name + " : espace script-src absent");
