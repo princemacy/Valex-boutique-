@@ -361,12 +361,16 @@ test("les cartes publicitaires utilisent textContent et le vrai nom de boutique"
   assert.doesNotMatch(js, /insertAdjacentHTML|outerHTML\s*=/);
 });
 
-test("les erreurs utilisateur sont neutres et les logs masques", () => {
+test("les erreurs utilisateur restent neutres sans code technique visible", () => {
   const html = site("index.html");
   assert.match(html, /const id='VX-'/);
   assert.match(html, /\[masque\]/);
-  assert.match(html, /toast\(msg\+' Code '\+id\+'\.'\)/);
+  assert.match(html, /toast\(msg\);/);
+  assert.doesNotMatch(html, /toast\(msg\s*\+\s*['"] Code /);
   assert.doesNotMatch(html, /toast\(raw\)/);
+  assert.match(html, /role="status" aria-live="polite" aria-atomic="true"/);
+  assert.match(html, /top:calc\(12px \+ env\(safe-area-inset-top/);
+  assert.match(html, /\.toast\.on\{transform:translate\(-50%,0\);opacity:1/);
 });
 
 
