@@ -199,7 +199,8 @@ test("Google GIS utilise un nonce et signInWithIdToken, avec repli OAuth", () =>
   assert.match(html, /async function syncGoogleProfile/);
   assert.match(html, /m\.avatar_url\|\|m\.picture/);
   assert.doesNotMatch(html, /Terminez votre inscription/);
-  assert.doesNotMatch(html, /id="fiA"|id="fiP"/);
+  assert.match(html, /id="fiA"/);
+  assert.doesNotMatch(html, /id="fiP"|id="fiD"/);
   const gis = html.slice(html.indexOf("async function gisSignIn"), html.indexOf("async function mountGis"));
   assert.doesNotMatch(gis, /password|mot de passe/i);
 });
