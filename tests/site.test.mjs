@@ -177,7 +177,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v29/);
+  assert.match(sw, /valex-static-v30/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
@@ -1463,28 +1463,29 @@ test("la récupération VAlex utilise un code alphanumérique et une fonction se
 });
 
 
-test("le démarrage utilise directement l'animation de connexion sans afficher le logo doré", () => {
+test("les trois animations et le chargement global flouté sont intégrés", () => {
   const html = site("index.html");
   const animation = site("loading-animations.js");
   const styles = site("loading-animations.css");
-  assert.match(html, /class="va-boot-login"/);
-  assert.match(html, /class="va-boot-trace"/);
-  assert.match(html, /class="va-boot-word">VAlex<\/span>/);
-  assert.doesNotMatch(html, /boot__logo|valexLogoPulse|valexLogoFloat|drop-shadow\(0 0 18px rgba\(199,154,54/);
-  assert.match(html, /loading-animations\.css\?v=20261210-3/);
-  assert.match(html, /loading-animations\.js\?v=20261210-3/);
-  assert.doesNotMatch(animation, /replaceBootLogo|boot__logo/);
-  assert.match(animation, /button\.id === "kobara-place" && \/préparation du paiement\/i\.test/);
-  assert.match(animation, /if \(!isOrder && !spinner\)/);
-  assert.match(animation, /button\.dataset\.vaAnimation === "draw"/);
+  assert.match(html, /class="va-loading-mark va-loading-mark--draw"/);
+  assert.doesNotMatch(html, /va-boot-login|va-boot-trace|va-boot-word/);
+  assert.match(html, /loading-animations\.css\?v=20261210-4/);
+  assert.match(html, /loading-animations\.js\?v=20261210-4/);
+  assert.match(animation, /function replaceBootSplash\(\)/);
+  assert.match(animation, /boot\.replaceChildren\(splash\)/);
+  assert.match(animation, /window\.addEventListener\("hashchange", showPageLoader, true\)/);
+  assert.match(animation, /window\.VAlexLoading/);
+  assert.match(animation, /explicitMode/);
+  assert.match(animation, /const mode = isOrder \? "fill" : explicitMode \|\| \(isLogin \? "draw" : "swing"\)/);
   assert.match(styles, /va-loading-mark--swing/);
   assert.match(styles, /va-loading-mark--draw/);
   assert.match(styles, /va-loading-mark--fill/);
+  assert.match(styles, /backdrop-filter:blur\(9px\)/);
 });
 
 test("le service worker invalide le cache précédent et précache les animations", () => {
   const worker = site("sw.js");
-  assert.match(worker, /const CACHE = "valex-static-v29"/);
-  assert.match(worker, /"\/loading-animations\.css\?v=20261210-3"/);
-  assert.match(worker, /"\/loading-animations\.js\?v=20261210-3"/);
+  assert.match(worker, /const CACHE = "valex-static-v30"/);
+  assert.match(worker, /"\/loading-animations\.css\?v=20261210-4"/);
+  assert.match(worker, /"\/loading-animations\.js\?v=20261210-4"/);
 });
