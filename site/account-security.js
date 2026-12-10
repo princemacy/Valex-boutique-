@@ -7,7 +7,7 @@
  const add=(p,n)=>{p.appendChild(n);return n;};
  const style=".vsec{max-width:650px;margin:18px auto;padding:16px;color:#202938}.vsec-card{border:1px solid #e3e8ef;background:#fff;border-radius:15px;padding:20px}.vsec label{display:block;font-weight:700;font-size:13px;margin:14px 0 6px}.vsec input{box-sizing:border-box;width:100%;padding:12px;border:1px solid #ccd5e1;border-radius:9px;font:inherit}.vsec button{border:0;border-radius:9px;background:#ff6a00;color:white;padding:12px 16px;font-weight:700;margin-top:14px}.vsec button:disabled{opacity:.5}.vsec-msg{padding:12px;background:#f2f5f8;border-radius:9px;margin:12px 0;font-size:14px}.vsec-error{background:#fff0ef;color:#922b25}.vsec-help{font-size:13px;line-height:1.6;color:#667181}.vsec .vsec-secondary{background:#eef1f5;color:#202938}";
  let recoveryEvent=false,countdownTimer=null;
- const isRecovery=()=>recoveryEvent||new URLSearchParams(location.search).get("auth")==="recovery"||/type=recovery/i.test(location.hash)||sessionStorage.getItem("valex-password-recovery")==="1";
+ const isRecovery=()=>{let stored=false;try{stored=sessionStorage.getItem("valex-password-recovery")==="1";}catch(_){}return recoveryEvent||new URLSearchParams(location.search).get("auth")==="recovery"||/type=recovery/i.test(location.hash)||stored;};
  function showMessage(node,text,error=false){node.hidden=false;node.className="vsec-msg"+(error?" vsec-error":"");node.textContent=text;}
  function startCooldown(button,note,seconds=60){
   clearInterval(countdownTimer);let left=seconds;button.disabled=true;
