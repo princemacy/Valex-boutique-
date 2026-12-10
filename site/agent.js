@@ -717,7 +717,7 @@ function wire() {
   if (!btn || !shell || btn.dataset.wired) return;
   btn.dataset.wired = "1";
 
-  btn.addEventListener("click", () => openStudioOverlay());
+  btn.addEventListener("click", () => setPanel(true));
   shell.querySelectorAll("[data-agent-close]").forEach((node) => node.addEventListener("click", closePanel));
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && state.open) closePanel();
