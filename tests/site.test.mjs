@@ -1424,7 +1424,11 @@ test("AI Studio réellement servi par le Worker affiche les personas VAlex stand
   assert.match(studio, /name:"Vira"/);
   assert.match(studio, /a\.name=PRO_ACCESS\.buyer\?"Macy":"Maky"/);
   assert.match(studio, /a\.name=PRO_ACCESS\.seller\?"Ulyss":"Vira"/);
-  assert.match(studio, /assistant_persona:routeToPhoto\?"photo":a\.id==="boutique"\?\(PRO_ACCESS\.seller\?"ulyss":"vira"\):\(PRO_ACCESS\.buyer\?"macy":"maky"\)/);
+  assert.match(studio, /a\.name=PRO_ACCESS\.seller\?"Luma Pro":"Luma"/);
+  assert.match(studio, /const routeToPhoto=a\.id==="photo"/);
+  assert.match(studio, /assistant_persona:routeToPhoto\?\(PRO_ACCESS\.seller\?"photo_pro":"photo"\)/);
+  assert.match(studio, /if\(photoEditRequest&&!routeToPhoto\)/);
+  assert.match(studio, /Les assistants de chat peuvent analyser une image/);
   assert.doesNotMatch(studio, /name:"Naya"|name:"Kanel"/);
 });
 
