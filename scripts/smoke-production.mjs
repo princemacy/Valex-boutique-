@@ -186,8 +186,8 @@ async function checkAiStudio(browser) {
     "user-b": [{ id: ownerBConversation, title: "Historique serveur B", updated_at: "2026-12-10T11:00:00Z", assistant_mode: "auto" }],
   };
   const serverMessages = {
-    [ownerAConversation]: [{ id: "a-message", role: "user", content: "VALEX_OWNER_A_PRIVATE_HISTORY", metadata: { assistant_persona: "maky" }, created_at: "2026-12-10T10:00:00Z" }],
-    [ownerBConversation]: [{ id: "b-message", role: "user", content: "VALEX_OWNER_B_PRIVATE_HISTORY", metadata: { assistant_persona: "maky" }, created_at: "2026-12-10T11:00:00Z" }],
+    [ownerAConversation]: [{ id: "a-message", role: "user", content: "VALEX_OWNER_A_SERVER_HISTORY", metadata: { assistant_persona: "maky" }, created_at: "2026-12-10T10:00:00Z" }],
+    [ownerBConversation]: [{ id: "b-message", role: "user", content: "VALEX_OWNER_B_SERVER_HISTORY", metadata: { assistant_persona: "maky" }, created_at: "2026-12-10T11:00:00Z" }],
   };
   let proStatus = { buyer: false, seller: false };
   page.on("pageerror", (error) => errors.push(error.message));
@@ -203,6 +203,19 @@ async function checkAiStudio(browser) {
   });
   await page.route("**/auth/v1/user", async (route) => {
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: activeOwner, email: activeOwner + "@example.test" }) });
+  });
+  const legacyAConversation = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  const legacyBConversation = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+  await page.route("**/rest/v1/rpc/import_legacy_ai_history", async (route) => {
+    const body = route.request().postDataJSON() || {};
+    assert.equal(body.p_owner_id, activeOwner, "legacy import must be bound to the verified account");
+    for (const legacy of body.p_conversations || []) {
+      const id = activeOwner === "user-a" ? legacyAConversation : legacyBConversation;
+      const row = { id, title: legacy.title, updated_at: activeOwner === "user-a" ? "2026-12-10T12:00:00Z" : "2026-12-10T13:00:00Z", assistant_mode: "auto" };
+      serverConversations[activeOwner] = [row, ...(serverConversations[activeOwner] || []).filter(x => x.id !== id)];
+      serverMessages[id] = (legacy.msgs || []).map((m, index) => ({ id: "legacy-" + index, conversation_id: id, user_id: activeOwner, role: m.role, content: m.text, metadata: { legacy_import: true, trusted: false, assistant_persona: m.ai }, created_at: new Date().toISOString() }));
+    }
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify((body.p_conversations || []).length) });
   });
   await page.route("**/rest/v1/ai_conversations**", async (route) => {
     const request = route.request(), url = new URL(request.url());
@@ -232,10 +245,10 @@ async function checkAiStudio(browser) {
   });
   const jwtFor = (sub) => `e30.${Buffer.from(JSON.stringify({ sub })).toString("base64url")}.signature`;
   const globalSentinel = "VALEX_UNSCOPED_HISTORY_MUST_NOT_APPEAR";
-  const ownerASentinel = "VALEX_OWNER_A_PRIVATE_HISTORY";
-  const ownerBSentinel = "VALEX_OWNER_B_PRIVATE_HISTORY";
-  const ownerALocalSentinel = "VALEX_OWNER_A_LOCAL_HISTORY_MUST_NOT_APPEAR";
-  const ownerBLocalSentinel = "VALEX_OWNER_B_LOCAL_HISTORY_MUST_NOT_APPEAR";
+  const ownerASentinel = "VALEX_OWNER_A_SERVER_HISTORY";
+  const ownerBSentinel = "VALEX_OWNER_B_SERVER_HISTORY";
+  const ownerALocalSentinel = "VALEX_OWNER_A_LEGACY_HISTORY_IMPORTED";
+  const ownerBLocalSentinel = "VALEX_OWNER_B_LEGACY_HISTORY_IMPORTED";
   await page.addInitScript(({ token, globalSentinel, ownerALocalSentinel }) => {
     if (localStorage.getItem("__valex_ai_owner_test_seeded")) return;
     localStorage.setItem("sb-amigpgmtbyfobbcjlave-auth-token", JSON.stringify({ access_token: token }));
@@ -246,7 +259,7 @@ async function checkAiStudio(browser) {
   const response = await page.goto(baseUrl + "/ai-studio", { waitUntil: "domcontentloaded", timeout: 60000 });
   assert.equal(response?.status(), 200, "AI Studio should return HTTP 200");
   await page.waitForFunction(() => document.body.innerText.includes("Maky"), null, { timeout: 10000 });
-  await page.waitForFunction(() => document.querySelector("#list")?.innerText.includes("VALEX_OWNER_A_PRIVATE_HISTORY"), null, { timeout: 10000 });
+  await page.waitForFunction(() => document.querySelector("#list")?.innerText.includes("VALEX_OWNER_A_LEGACY_HISTORY_IMPORTED"), null, { timeout: 10000 });
   const result = await page.evaluate(() => ({
     title: document.title,
     body: document.body.innerText,
@@ -259,9 +272,11 @@ async function checkAiStudio(browser) {
   assert.ok(result.sentry, "AI Studio should load the Sentry monitor bootstrap");
   assert.ok(result.width <= result.viewport + 2, "AI Studio should not overflow horizontally on mobile");
   const firstOwnerText = await page.locator("#list").innerText();
-  assert.ok(firstOwnerText.includes(ownerASentinel), "AI Studio should load the current account server history");
+  assert.ok(firstOwnerText.includes(ownerALocalSentinel), "AI Studio should import the matching account's previous device history into the server");
+  assert.ok(firstOwnerText.includes("Ancien historique importé"), "legacy assistant replies must be visibly marked as imported");
+  assert.ok(serverMessages[legacyAConversation].some(message => message.metadata?.legacy_import === true), "legacy messages must be stored in Supabase");
   assert.ok(!firstOwnerText.includes(globalSentinel), "unscoped legacy history must never be shown to a signed-in account");
-  assert.ok(!firstOwnerText.includes(ownerALocalSentinel), "old device-only history must not be rendered as server history");
+
   const legacyKeys = await page.evaluate(() => ["valex-studio-v2", "valex-studio-v2:user-a", "valex-studio-v1"].filter(key => localStorage.getItem(key) !== null));
   assert.deepEqual(legacyKeys, [], "legacy local AI conversations must be removed from the device");
 
@@ -290,8 +305,8 @@ async function checkAiStudio(browser) {
   await page.waitForFunction(() => document.querySelector("#list")?.innerText.includes("Réponse de test : Que vois-tu sur cette image ?"));
   assert.equal(sentPayloads.at(-1)?.task, "assistant");
   assert.equal(sentPayloads.at(-1)?.assistant_persona, "maky");
-  assert.equal(sentPayloads.at(-1)?.conversation_id, ownerAConversation, "AI Studio must send the server conversation ID");
-  assert.ok(serverMessages[ownerAConversation].some(message => message.role === "user" && message.content === "Que vois-tu sur cette image ?"), "user turns must be persisted in Supabase");
+  assert.equal(sentPayloads.at(-1)?.conversation_id, legacyAConversation, "AI Studio must send the imported server conversation ID");
+  assert.ok(serverMessages[legacyAConversation].some(message => message.role === "user" && message.content === "Que vois-tu sur cette image ?"), "user turns must be persisted in Supabase");
   assert.ok(sentPayloads.at(-1)?.image?.length > 0, "chat may send an image for analysis");
   
   await attachTestImage();
@@ -328,11 +343,12 @@ async function checkAiStudio(browser) {
   }, { token: jwtFor("user-b"), ownerBLocalSentinel });
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => document.body.innerText.includes("Macy"), null, { timeout: 10000 });
-  await page.waitForFunction(() => document.querySelector("#list")?.innerText.includes("VALEX_OWNER_B_PRIVATE_HISTORY"), null, { timeout: 10000 });
+  await page.waitForFunction(() => document.querySelector("#list")?.innerText.includes("VALEX_OWNER_B_LEGACY_HISTORY_IMPORTED"), null, { timeout: 10000 });
   const secondOwnerText = await page.locator("#list").innerText();
-  assert.ok(secondOwnerText.includes(ownerBSentinel), "AI Studio should load the second account server history");
+  assert.ok(secondOwnerText.includes(ownerBLocalSentinel), "AI Studio should import the second account's own device history");
+  assert.ok(serverMessages[legacyBConversation].some(message => message.metadata?.legacy_import === true), "second account history must be imported to its own server conversations");
   assert.ok(!secondOwnerText.includes(ownerASentinel), "AI Studio must not show the previous account history");
-  assert.ok(!secondOwnerText.includes(ownerBLocalSentinel), "old device-only history must not be rendered as server history");
+  assert.ok(!secondOwnerText.includes(ownerALocalSentinel), "AI Studio must not show the first account imported history to the second account");
   assert.ok(!secondOwnerText.includes(globalSentinel), "unscoped legacy history must remain hidden");
   const secondLegacyKeys = await page.evaluate(() => Object.keys(localStorage).filter(key => key === "valex-studio-v2" || key.startsWith("valex-studio-v2:")));
   assert.deepEqual(secondLegacyKeys, [], "no account-scoped AI history should remain in localStorage");
@@ -386,8 +402,9 @@ async function checkAiStudioAnonymousIsolation(browser) {
   await page.waitForFunction(() => document.body.innerText.includes("Connectez-vous"), null, { timeout: 10000 });
   const body = await page.locator("body").innerText();
   assert.ok(!body.includes(sentinel), "anonymous visitors must never see legacy private AI messages");
-  const remaining = await page.evaluate(() => Object.keys(localStorage).filter(key => key === "valex-studio-v2" || key.startsWith("valex-studio-v2:") || key === "valex-studio-v1"));
-  assert.deepEqual(remaining, [], "anonymous visits must clear old local AI history");
+  const remaining = await page.evaluate(() => Object.keys(localStorage).filter(key => key === "valex-studio-v2" || key === "valex-studio-v1"));
+  assert.deepEqual(remaining, [], "anonymous visits must clear unscoped legacy AI history");
+  assert.ok(await page.evaluate(() => localStorage.getItem("valex-studio-v2:user-a") !== null), "owner-scoped history must remain hidden until its verified owner signs in and can migrate it safely");
   assert.equal(await page.locator("#txt").isDisabled(), true, "anonymous visitors cannot send AI requests");
   await context.close();
 }
