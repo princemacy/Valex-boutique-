@@ -145,12 +145,25 @@ function mountVAlexAIHub() {
     photoFile: null,
     photoData: null,
     ticketId: null,
+    authenticated: false,
   };
 
   const $ = (id) => document.getElementById(id);
   const client = () => {
     if (!window.sb) throw new Error("Le service VAlex n’est pas prêt. Rechargez la page.");
     return window.sb;
+  };
+  const setComposerAvailability = (enabled) => {
+    state.authenticated = Boolean(enabled);
+    const input = $("vahub-input");
+    const send = $("vahub-send");
+    const photo = $("vahub-photo-btn");
+    if (input) {
+      input.disabled = !state.authenticated;
+      input.placeholder = state.authenticated ? "Écrivez votre message…" : "Connectez-vous pour écrire…";
+    }
+    if (photo) photo.disabled = !state.authenticated;
+    if (send) send.disabled = !state.authenticated || state.busy || !(input?.value.trim() || state.photoData);
   };
   const selectedAssistant = () => ASSISTANTS.find((a) => a.id === state.selected) || ASSISTANTS[0];
   const setStatus = (message, isError = false) => {
@@ -172,9 +185,25 @@ function mountVAlexAIHub() {
     }
   };
   const signedInUser = async () => {
-    const { data, error } = await client().auth.getUser();
-    if (error) throw error;
-    const nextUser = data?.user || null;
+    const auth = client().auth;
+    // Read the persisted browser session first. Calling getUser() without one
+    // produces Supabase's raw "Auth session missing!" error.
+    const { data: sessionData, error: sessionError } = await auth.getSession();
+    if (sessionError) {
+      setComposerAvailability(false);
+      throw new Error("Impossible de lire votre session VAlex. Rechargez la page puis reconnectez-vous si nécessaire.");
+    }
+    if (!sessionData?.session?.user) {
+      state.user = null;
+      setComposerAvailability(false);
+      throw new Error("Votre session VAlex n’est pas active. Connectez-vous dans Mon compte, puis rouvrez l’assistant.");
+    }
+    const { data, error } = await auth.getUser();
+    if (error || !data?.user) {
+      setComposerAvailability(false);
+      throw new Error("Votre session VAlex doit être renouvelée. Reconnectez-vous dans Mon compte, puis rouvrez l’assistant.");
+    }
+    const nextUser = data.user;
     const previousId = state.user?.id || null;
     const nextId = nextUser?.id || null;
     if (previousId !== nextId) {
@@ -189,7 +218,7 @@ function mountVAlexAIHub() {
       state.packs = [];
     }
     state.user = nextUser;
-    if (!state.user) throw new Error("Connectez-vous pour utiliser les assistants et retrouver vos conversations.");
+    setComposerAvailability(true);
     return state.user;
   };
 
@@ -673,7 +702,7 @@ function mountVAlexAIHub() {
       if (state.current?.id) await loadMessages(state.current.id).catch(() => {});
     } finally {
       state.busy = false;
-      $("vahub-send").disabled = !($("vahub-input").value.trim() || state.photoData);
+      setComposerAvailability(state.authenticated);
     }
   }
 
@@ -798,8 +827,10 @@ function mountVAlexAIHub() {
       renderHeader();
       setStatus("");
     } catch (error) {
+      state.user = null;
+      setComposerAvailability(false);
       renderMessages();
-      setStatus(error.message || "Connectez-vous pour utiliser VAlex AI.", true);
+      setStatus(error.message || "Votre session VAlex n’est pas active. Connectez-vous dans Mon compte.", true);
     }
   }
 
@@ -833,7 +864,7 @@ function mountVAlexAIHub() {
     const input = $("vahub-input");
     input.style.height = "auto";
     input.style.height = Math.min(input.scrollHeight, 120) + "px";
-    $("vahub-send").disabled = state.busy || !input.value.trim() && !state.photoData;
+    $("vahub-send").disabled = !state.authenticated || state.busy || !input.value.trim() && !state.photoData;
   });
   $("vahub-input").addEventListener("keydown", (event) => {
     if (event.key === "Enter" && !event.shiftKey) {
@@ -856,7 +887,7 @@ function mountVAlexAIHub() {
       remove.textContent = "Retirer";
       remove.addEventListener("click", clearPhoto);
       preview.appendChild(remove);
-      $("vahub-send").disabled = false;
+      setComposerAvailability(state.authenticated);
       setStatus("");
     } catch (error) {
       clearPhoto();
