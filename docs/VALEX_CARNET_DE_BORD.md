@@ -302,3 +302,18 @@ Pour chaque bug :
 - La migration `20261210144000_require_media_asset_before_staging_upload.sql` a passé un dry-run transactionnel sur le schéma de production (`BEGIN/ROLLBACK`), sans changement persistant.
 
 - PR #129 ajoute une contrainte PostgreSQL empêchant qu'une image produit/boutique en statut `pending` ou `quarantined` soit enregistrée dans un bucket public. Le contrôle est complémentaire aux politiques Storage et à la réservation de quota. Dry-run transactionnel effectué; zéro ligne actuelle ne viole cette règle. Fusion/déploiement en attente des checks.
+
+
+### 2026-12-10 — État final après fusion et déploiement du durcissement média
+- PR #128 fusionnée : commit `739fe97c9245f57d65aaab69e2b608bcb91f5340`.
+- Migrations production appliquées : `20261210142000_lock_public_image_mutations`, `20261210143000_monitor_media_integrity`, `20261210144000_require_media_asset_before_staging_upload`.
+- Fonctions Edge actives avec vérification JWT : `valex-media-moderation` v8, `valex-media-quarantine` v3, `valex-media-orphan-quarantine` v3.
+- Build Cloudflare du commit #128 réussi; Worker `valexboutique` déployé à 100 %.
+- PR #129 fusionnée : commit `c27c65c57930ffb58dec7dcbec4a2e4e0c9a4de0`. Migration `20261210145000_require_private_pending_image_state` appliquée.
+- Invariant PostgreSQL actif : les images produit/boutique pending ou quarantined ne peuvent pas être en bucket public; les images approved ne peuvent pas rester dans le bucket privé.
+- Build Cloudflare du commit #129 réussi; Worker déployé à 100 % (version `99f761ba-bbd1-4811-bb07-c5562a6c5834`).
+- Vérifications production : 0 média pending public; 6 médias pending privés; 0 objet public non référencé; 0 média staged sans fichier; 0 fichier staging non suivi; 0 état média image invalide.
+- Les 6 médias historiques restent privés et non approuvés. Quatre sont en attente depuis plus de 72 h; l'alerte rouge `media_pending_stale` est ouverte pour intervention humaine.
+- Le cron `valex-monitor` (job 13, chaque minute) fonctionne : les 10 dernières exécutions contrôlées ont réussi. Le moniteur retourne `telegram=absent`; les secrets Telegram ne sont pas configurés, donc l'alerte reste dans `monitor_alerts`/QG sans notification Telegram.
+- CI sur le commit #129 : Verify, SQL quota, SQL partenaire et smoke test Worker UI ont réussi.
+- Protection de branche `main` : toujours à faire par un administrateur GitHub. L'intégration disponible reçoit HTTP 403 sur l'API de protection. Issue #130 suit l'activation des règles et checks obligatoires.
