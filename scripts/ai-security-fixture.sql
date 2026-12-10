@@ -121,6 +121,7 @@ CREATE TABLE public.credit_costs (
 );
 INSERT INTO public.credit_costs(code,side,kind,cost_min,cost_max) VALUES
 ('buyer_question','buyer','chat',1,1),
+('buyer_deep_search','buyer','chat',4,8),
 ('buyer_support','buyer','chat',1,1),
 ('buyer_visual_search','buyer','chat',3,3),
 ('buyer_macy','buyer','chat',4,4),
