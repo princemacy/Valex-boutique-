@@ -6880,7 +6880,7 @@ V.assistant=async function(){
     '<div class="composer">'+(pro?'<label class="webt" title="Chercher aussi sur le web"><input type="checkbox" id="aiW"><span>Web</span></label>':'')+'<textarea id="aiIn" rows="1" maxlength="600" placeholder="Ex. : un sac pour l\'école, solide"></textarea><button id="aiGo" aria-label="Envoyer">'+ico('send',2.2)+'</button></div></div>');
   document.body.classList.add('inchat');
   const offc=()=>{document.body.classList.remove('inchat');removeEventListener('hashchange',offc);};addEventListener('hashchange',offc);
-  const box=$('#aim'),historyBox=$('#aiHistoryList'),all=await fetchCatalog({limit:200});
+  const box=$('#aim'),historyBox=$('#aiHistoryList'),all=await fetchCatalog({limit:200}).catch(()=>[]);
   let conversations=[],activeConversationId=null,messages=[],sending=false;
   const paint=()=>{
     box.innerHTML=messages.length?messages.map(m=>'<div class="msg'+(m.role==='user'?' me':'')+'"><span>'+esc(m.content).replace(/\n/g,'<br>')+'</span></div>'+
@@ -6898,17 +6898,21 @@ V.assistant=async function(){
   $$('#aiq button').forEach(b=>b.onclick=()=>{inp.value=b.textContent;inp.focus();});
   $('#aiGo').onclick=async()=>{
     const q=inp.value.trim();if(!q||sending)return;sending=true;$('#aiGo').disabled=true;inp.value='';
+    let requestConversationId=null;
     try{
       const fresh=await sb.auth.getUser();if(fresh.error||fresh.data?.user?.id!==S.user.id)throw new Error('Session expirée. Reconnectez-vous.');
       if(!activeConversationId){const created=await sb.from('ai_conversations').insert({user_id:S.user.id,title:q.slice(0,80),assistant_mode:'buyer'}).select('id').single();if(created.error)throw created.error;activeConversationId=created.data.id;}
-      const saved=await sb.from('ai_conversation_messages').insert({conversation_id:activeConversationId,user_id:S.user.id,role:'user',content:q,metadata:{}}).select('id').single();if(saved.error)throw saved.error;
-      await sb.from('ai_conversations').update({title:(conversations.find(c=>c.id===activeConversationId)?.title||q.slice(0,80)),updated_at:new Date().toISOString()}).eq('id',activeConversationId).eq('user_id',S.user.id);
-      messages.push({role:'user',content:q,metadata:{}});paint();box.insertAdjacentHTML('beforeend','<div class="msg" id="aiw"><span><i class="spin"></i> L\'assistant cherche…</span></div>');
-      const r=await callAI('assistant',{question:q,conversation_id:activeConversationId,web:!!($('#aiW')||{}).checked});
+      requestConversationId=activeConversationId;
+      const saved=await sb.from('ai_conversation_messages').insert({conversation_id:requestConversationId,user_id:S.user.id,role:'user',content:q,metadata:{}}).select('id').single();if(saved.error)throw saved.error;
+      await sb.from('ai_conversations').update({title:(conversations.find(c=>c.id===requestConversationId)?.title||q.slice(0,80)),updated_at:new Date().toISOString()}).eq('id',requestConversationId).eq('user_id',S.user.id);
+      if(activeConversationId===requestConversationId){messages.push({role:'user',content:q,metadata:{}});paint();}
+      box.insertAdjacentHTML('beforeend','<div class="msg" id="aiw"><span><i class="spin"></i> L\'assistant cherche…</span></div>');
+      const r=await callAI('assistant',{question:q,conversation_id:requestConversationId,web:!!($('#aiW')||{}).checked});
       const w=$('#aiw');if(w)w.remove();if(!r)throw new Error('L’assistant est momentanément indisponible. Votre question reste enregistrée dans votre historique.');
-      const refreshed=await sb.from('ai_conversation_messages').select('id,role,content,metadata,created_at').eq('conversation_id',activeConversationId).eq('user_id',S.user.id).order('created_at',{ascending:true}).limit(40);if(refreshed.error)throw refreshed.error;
-      messages=(refreshed.data||[]).filter(m=>m.role==='user'||(m.role==='assistant'&&m.metadata?.trusted===true));await refreshConversations();paint();
-    }catch(error){const w=$('#aiw');if(w)w.remove();toast(error?.message||'Impossible d’enregistrer cette conversation.');try{const refreshed=activeConversationId?await sb.from('ai_conversation_messages').select('id,role,content,metadata,created_at').eq('conversation_id',activeConversationId).eq('user_id',S.user.id).order('created_at',{ascending:true}).limit(40):{data:[]};messages=(refreshed.data||[]).filter(m=>m.role==='user'||(m.role==='assistant'&&m.metadata?.trusted===true));paint();}catch(_){}}
+      const refreshed=await sb.from('ai_conversation_messages').select('id,role,content,metadata,created_at').eq('conversation_id',requestConversationId).eq('user_id',S.user.id).order('created_at',{ascending:true}).limit(40);if(refreshed.error)throw refreshed.error;
+      if(activeConversationId===requestConversationId)messages=(refreshed.data||[]).filter(m=>m.role==='user'||(m.role==='assistant'&&m.metadata?.trusted===true));
+      await refreshConversations();if(activeConversationId===requestConversationId)paint();
+    }catch(error){const w=$('#aiw');if(w)w.remove();toast(error?.message||'Impossible d’enregistrer cette conversation.');try{const refreshed=requestConversationId?await sb.from('ai_conversation_messages').select('id,role,content,metadata,created_at').eq('conversation_id',requestConversationId).eq('user_id',S.user.id).order('created_at',{ascending:true}).limit(40):{data:[]};if(activeConversationId===requestConversationId){messages=(refreshed.data||[]).filter(m=>m.role==='user'||(m.role==='assistant'&&m.metadata?.trusted===true));paint();}}catch(_){}}
     finally{sending=false;$('#aiGo').disabled=false;}
   };
 }
