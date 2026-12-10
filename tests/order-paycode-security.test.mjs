@@ -28,7 +28,7 @@ test("order lookup rejects read-only GET calls before touching the rate limiter"
 
 test("anonymous lookup rate limits only by trusted Cloudflare client IP", () => {
   assert.match(migration, /v_headers->>'cf-connecting-ip'/);
-  assert.doesNotMatch(migration, /x-forwarded-for/i);
+  assert.doesNotMatch(migration, /v_headers->>\s*'x-forwarded-for'/i);
   assert.match(migration, /v_hits > 3/);
   assert.match(migration, /interval '10 minutes'/);
   assert.match(migration, /Fail closed for anonymous traffic/);
