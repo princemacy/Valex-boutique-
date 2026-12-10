@@ -19,6 +19,7 @@ INSERT INTO public.ai_conversations(id,user_id) VALUES
 -- Ordinary self-profile edits remain possible; protected account fields are not.
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
 SELECT set_config('request.jwt.claim.aal','aal1',false);
+SELECT set_config('request.jwt.claim.role','authenticated',false);
 SET ROLE authenticated;
 UPDATE public.profiles SET first_name='Updated' WHERE id='00000000-0000-4000-8000-000000000001';
 DO $test$
@@ -45,10 +46,27 @@ BEGIN
 END;
 $service_only$;
 RESET ROLE;
+SELECT set_config('request.jwt.claim.role','authenticated',false);
+
+-- A caller-set custom GUC must never bypass the protected profile trigger.
+RESET ROLE;
+GRANT UPDATE ON public.profiles TO authenticated;
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000004',false);
+SELECT set_config('request.jwt.claim.role','authenticated',false);
+SELECT set_config('valex.allow_role','on',true);
+UPDATE public.profiles SET is_blocked=true WHERE id='00000000-0000-4000-8000-000000000004';
+RESET ROLE;
+SELECT set_config('request.jwt.claim.role','authenticated',false);
+REVOKE UPDATE ON public.profiles FROM authenticated;
+SELECT CASE WHEN NOT is_blocked THEN 'PASS' ELSE 'FAIL' END AS forged_custom_guc_cannot_bypass_trigger
+FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000004';
 
 -- A service-role security score of 2/10 must pass the existing trigger safely.
 RESET ROLE;
+SELECT set_config('request.jwt.claim.role','authenticated',false);
 SET ROLE service_role;
+SELECT set_config('request.jwt.claim.role','service_role',false);
 SELECT public.svc_ai_security_assess(
   '00000000-0000-4000-8000-000000000001',
   '10000000-0000-4000-8000-000000000001',
@@ -59,11 +77,13 @@ SELECT public.svc_ai_security_assess(
   'The conversation contains a verified unauthorized access attempt.'
 );
 RESET ROLE;
+SELECT set_config('request.jwt.claim.role','authenticated',false);
 SELECT CASE WHEN is_blocked THEN 'PASS' ELSE 'FAIL' END AS critical_score_blocks_account
 FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000001';
 
 -- A 2.01/10 score must not suspend.
 SET ROLE service_role;
+SELECT set_config('request.jwt.claim.role','service_role',false);
 SELECT public.svc_ai_security_assess(
   '00000000-0000-4000-8000-000000000004',
   NULL,
@@ -74,11 +94,13 @@ SELECT public.svc_ai_security_assess(
   'This signal requires additional context.'
 );
 RESET ROLE;
+SELECT set_config('request.jwt.claim.role','authenticated',false);
 SELECT CASE WHEN NOT is_blocked THEN 'PASS' ELSE 'FAIL' END AS above_threshold_does_not_block
 FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000004';
 
 -- 2.0001/10 must remain above the exact suspension threshold (no numeric rounding).
 SET ROLE service_role;
+SELECT set_config('request.jwt.claim.role','service_role',false);
 SELECT public.svc_ai_security_assess(
   '00000000-0000-4000-8000-000000000005',
   NULL,
@@ -89,11 +111,13 @@ SELECT public.svc_ai_security_assess(
   'The evidence does not establish a critical-risk threshold.'
 );
 RESET ROLE;
+SELECT set_config('request.jwt.claim.role','authenticated',false);
 SELECT CASE WHEN NOT is_blocked THEN 'PASS' ELSE 'FAIL' END AS just_above_two_does_not_block
 FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000005';
 
 -- The admin decision requires AAL2 and a documented reason.
 RESET ROLE;
+SELECT set_config('request.jwt.claim.role','authenticated',false);
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000003',false);
 SELECT set_config('request.jwt.claim.aal','aal1',false);
 SET ROLE authenticated;
@@ -112,6 +136,7 @@ BEGIN
 END;
 $mfa$;
 RESET ROLE;
+SELECT set_config('request.jwt.claim.role','authenticated',false);
 SELECT set_config('request.jwt.claim.aal','aal2',false);
 SET ROLE authenticated;
 SELECT public.admin_review_ai_security_assessment(
@@ -120,11 +145,13 @@ SELECT public.admin_review_ai_security_assessment(
   'Manual review found no policy violation.'
 );
 RESET ROLE;
+SELECT set_config('request.jwt.claim.role','authenticated',false);
 SELECT CASE WHEN NOT is_blocked THEN 'PASS' ELSE 'FAIL' END AS admin_reinstatement_unblocks
 FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000001';
 
 -- Reinstatement must preserve a block that existed before the AI case.
 SET ROLE service_role;
+SELECT set_config('request.jwt.claim.role','service_role',false);
 SELECT public.svc_ai_security_assess(
   '00000000-0000-4000-8000-000000000002',
   NULL,
@@ -135,6 +162,7 @@ SELECT public.svc_ai_security_assess(
   'Evidence supports repeated fraudulent account activity.'
 );
 RESET ROLE;
+SELECT set_config('request.jwt.claim.role','authenticated',false);
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000003',false);
 SELECT set_config('request.jwt.claim.aal','aal2',false);
 SET ROLE authenticated;
@@ -144,11 +172,13 @@ SELECT public.admin_review_ai_security_assessment(
   'Review complete; retain earlier suspension.'
 );
 RESET ROLE;
+SELECT set_config('request.jwt.claim.role','authenticated',false);
 SELECT CASE WHEN is_blocked THEN 'PASS' ELSE 'FAIL' END AS prior_block_is_preserved
 FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000002';
 
 -- Ban is a separate explicit administrator decision.
 SET ROLE service_role;
+SELECT set_config('request.jwt.claim.role','service_role',false);
 SELECT public.svc_ai_security_assess(
   '00000000-0000-4000-8000-000000000004',
   NULL,
@@ -159,6 +189,7 @@ SELECT public.svc_ai_security_assess(
   'Repeated credential theft attempts are confirmed in the conversation.'
 );
 RESET ROLE;
+SELECT set_config('request.jwt.claim.role','authenticated',false);
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000003',false);
 SELECT set_config('request.jwt.claim.aal','aal2',false);
 SET ROLE authenticated;
@@ -168,6 +199,7 @@ SELECT public.admin_review_ai_security_assessment(
   'Confirmed account compromise and abuse; ban approved.'
 );
 RESET ROLE;
+SELECT set_config('request.jwt.claim.role','authenticated',false);
 SELECT CASE WHEN is_blocked THEN 'PASS' ELSE 'FAIL' END AS explicit_ban_blocks_account
 FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000004';
 
