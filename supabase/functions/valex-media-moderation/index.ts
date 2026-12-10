@@ -33,22 +33,22 @@ Deno.serve(async (req: Request) => {
     user.rpc("current_staff_role"),
     user.rpc("current_aal"),
   ]);
-  if (!["owner", "admin", "moderator"].includes(String(role || ""))) return json({ error: "staff_only" }, 403);
-  if (aal !== "aal2") return json({ error: "aal2_required" }, 403);
-
   let body: any;
   try { body = await req.json(); } catch { return json({ error: "invalid_json" }, 400); }
   const action = String(body?.action || "");
 
   if (action === "preview") {
     const assetId = String(body?.assetId || "");
-    const { data: asset, error } = await admin.from("media_assets").select("*").eq("id", assetId).maybeSingle();
-    if (error || !asset) return json({ error: "asset_not_found" }, 404);
-    if (asset.bucket !== "media-staging") return json({ error: "not_staged" }, 409);
-    const { data, error: signError } = await admin.storage.from("media-staging").createSignedUrl(asset.storage_path, 300);
+    const { data: visible, error: accessError } = await user.from("media_assets")
+      .select("id,bucket,storage_path").eq("id", assetId).eq("bucket", "media-staging").maybeSingle();
+    if (accessError || !visible) return json({ error: "asset_not_visible" }, 403);
+    const { data, error: signError } = await admin.storage.from("media-staging").createSignedUrl(visible.storage_path, 300);
     if (signError || !data?.signedUrl) return json({ error: "preview_unavailable" }, 500);
     return json({ signedUrl: data.signedUrl, expiresIn: 300 });
   }
+
+  if (!["owner", "admin", "moderator"].includes(String(role || ""))) return json({ error: "staff_only" }, 403);
+  if (aal !== "aal2") return json({ error: "aal2_required" }, 403);
 
   if (action === "quarantine_pending") {
     const { data: assets, error } = await admin.from("media_assets")
@@ -72,8 +72,10 @@ Deno.serve(async (req: Request) => {
       const { error: updateError } = await admin.from("media_assets")
         .update({ bucket: "media-staging", status: "pending", review_note: "Déplacé en stockage privé en attente de modération." })
         .eq("id", asset.id);
-      if (updateError) failed.push({ id: asset.id, error: "metadata_update_failed:" + updateError.message });
-      else moved.push(asset.id);
+      if (updateError) {
+        await admin.storage.from("media-staging").move(asset.storage_path, asset.storage_path, { destinationBucket: asset.bucket });
+        failed.push({ id: asset.id, error: "metadata_update_failed:" + updateError.message });
+      } else moved.push(asset.id);
     }
     return json({ total: assets?.length || 0, quarantined: moved.length, failed });
   }
