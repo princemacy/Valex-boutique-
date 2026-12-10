@@ -589,3 +589,16 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - Test transactionnel sous anon : `record_activity()` et `record_client_error()` ont fonctionné via RPC ; les motifs `api_key=...` et `Bearer ...` ont été remplacés par `[REDACTED]`.
 - Vérification après rollback : 0 ligne de test persistée dans activity_log, client_errors ou feedback.
 - Migration ajoutée au dépôt : `supabase/migrations/20261210180033_restrict_feedback_writes_to_rpc.sql`, commit `e2327786cac90f3e7d14f27210bd8c0989c2d71f`.
+
+
+## 2026-12-10 18:01 UTC — suppression des politiques d'insertion directe des journaux
+
+- Après le retrait des grants directs, les politiques permissives d'insertion sur `activity_log` et `client_errors` ont également été supprimées. Leurs RPC `record_activity()` et `record_client_error()` sont les seules voies d'écriture prévues ; elles restent SECURITY DEFINER.
+- Migration appliquée : `20261210180142_restrict_telemetry_writes_to_rpc`.
+- Test transactionnel sous rôle anon :
+  - INSERT direct dans `activity_log` refusé.
+  - INSERT direct dans `client_errors` refusé.
+  - `record_activity()` et `record_client_error()` fonctionnent encore.
+  - Les valeurs de test API key/Bearer sont stockées sous forme `[REDACTED]`.
+- Transaction annulée ; aucune ligne de test persistée.
+- Migration commitée : `supabase/migrations/20261210180142_restrict_telemetry_writes_to_rpc.sql`, commit `39ee3c2ea34423cb4758a410b04e44dd246d5b1e`.
