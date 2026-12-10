@@ -619,10 +619,11 @@ test("la messagerie propose une nouvelle conversation et des photos", () => {
   assert.ok(css.includes("body.inchat #tabbar"));
 });
 
-test("le logo n'est inséré que si le SVG de marque est absent", () => {
+test("le logo de marque n'est plus injecté dans les en-têtes internes", () => {
   const html = site("index.html");
-  assert.ok(html.includes("if(!t.querySelector('.brand__ic'))"));
-  assert.ok(!html.includes("if(!t.querySelector('img.brand__ic'))"));
+  assert.ok(!html.includes("if(!t.querySelector('.brand__ic'))"));
+  assert.ok(!html.includes("topbar__brand-icon"));
+  assert.ok(html.includes('brand--wordmark'));
 });
 
 test("la section Ambassadeur est une ligne normale et aucun raccourci Worker n'est dupliqué", () => {
@@ -1121,7 +1122,7 @@ test("la dictée affiche une aide si le navigateur refuse le démarrage du micro
 });
 
 test("la directive CSP script-src est correctement séparée et ne garde pas l'ancien hash", () => {
-  const expected = "'sha256-wphj6/X995sKkm+hpM/xyeNNM5E/zQh/1jjRrKrCcow='";
+  const expected = "'sha256-qat+XvHrVihtOnTaXAPJil8oaPGQMUT5NEAmxPP1bKQ='";
   for (const name of ["_headers", "_worker.js"]) {
     const source = site(name);
     assert.match(source, /script-src\s+'self'/, name + " : espace script-src absent");
