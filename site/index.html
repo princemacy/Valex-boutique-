@@ -6421,9 +6421,9 @@ V.account=async function(){
         '<p class="t-small" style="margin-bottom:12px">Votre compte Google a fourni votre adresse e-mail. Ajoutez un mot de passe VAlex pour terminer votre inscription et pouvoir aussi vous connecter par e-mail.</p>'+
         '<div class="field"><label for="googleAccountEmail">Adresse Google vérifiée</label><input type="email" id="googleAccountEmail" value="'+attr(S.user.email||'')+'" readonly autocomplete="email"></div>'+
         '<form id="googlePasswordForm" novalidate>'+
-        '<div class="field"><label for="googlePassword">Nouveau mot de passe</label><input type="password" id="googlePassword" name="new-password" minlength="8" maxlength="128" autocomplete="new-password" required></div>'+
+        '<div class="field"><label for="googlePassword">Nouveau mot de passe</label><input type="password" id="googlePassword" name="new-password" minlength="12" maxlength="128" autocomplete="new-password" required></div>'+
         '<div class="field"><label for="googlePasswordConfirm">Confirmer le mot de passe</label><input type="password" id="googlePasswordConfirm" name="confirm-password" minlength="8" maxlength="128" autocomplete="new-password" required></div>'+
-        '<p class="t-small" id="googlePasswordFeedback" role="status" aria-live="polite">8 caractères minimum. Choisissez un mot de passe unique.</p>'+
+        '<p class="t-small" id="googlePasswordFeedback" role="status" aria-live="polite">12 caractères minimum. Choisissez un mot de passe unique.</p>'+
         '<button class="btn btn--pri btn--wide" id="googlePasswordSave" type="submit">Créer mon mot de passe</button>'+
         '<button class="btn btn--ghost btn--wide" id="googlePasswordLogout" type="button">Se déconnecter</button></form></div></div>';
       if(me)me.insertAdjacentHTML('afterend',html);
@@ -6438,7 +6438,7 @@ V.account=async function(){
         const confirmation=String($('#googlePasswordConfirm')&&$('#googlePasswordConfirm').value||'');
         const feedback=$('#googlePasswordFeedback');
         const say=message=>{if(feedback)feedback.textContent=message;};
-        if(password.length<8){say('Le mot de passe doit contenir au moins 8 caractères.');return;}
+        if(password.length<12){say('Le mot de passe doit contenir au moins 12 caractères.');return;}
         if(password!==confirmation){say('Les deux mots de passe ne correspondent pas.');return;}
         if(!S.user){say('Votre session Google a expiré. Reconnectez-vous puis réessayez.');return;}
         busy('#googlePasswordSave',true,'Enregistrement…');
