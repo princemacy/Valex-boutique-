@@ -704,3 +704,13 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - Les assets `/index.html` et `/account-security.js` ont été mis à jour. La CSP inline a été recalculée et synchronisée dans `site/_headers` et `site/_worker.js`.
 - Le parcours est publié, mais le test réel de réception Brevo et de changement de mot de passe avec un compte utilisateur reste à faire. Aucun email réel de récupération n'a été envoyé et aucun mot de passe d'utilisateur n'a été modifié pendant le déploiement.
 - Les workflows GitHub Actions associés à la PR ont échoué avant l'allocation d'un runner (`runner_id=0`, aucune étape exécutée). Le déploiement Cloudflare, lui, a été confirmé indépendamment comme réussi.
+
+
+## 2026-12-10 20:34 UTC — accès visible aux assistants IA et au Studio
+
+- Bug signalé depuis l'écran mobile « Contacter un agent » : l'accès à l'AI Studio était ajouté à l'intérieur de la rangée `#agentQuick`, qui défile horizontalement. Le bouton se trouvait donc hors de la zone visible au premier affichage.
+- PR #162 fusionnée dans `main` : `8af919bb6b1a32f331ae792d750a8fd1721ad494`. Le CTA « Mes assistants IA et le Studio » est maintenant sur sa propre rangée, au-dessus des raccourcis défilants, et annonce Maky, Vira, Macy, Ulyss et le Studio Photo Luma. Le clic conserve l'overlay same-origin `/ai-studio` existant.
+- Test Node ciblé `tests/ai-studio-entry.test.mjs` exécuté localement : 1 test réussi. Les quatre workflows GitHub Actions ont échoué avant la première étape avec zéro step/runner ; le smoke test Playwright complet n'est donc pas confirmé.
+- Build Cloudflare Workers Builds `1aad665b-bc4a-40c1-bc54-ed548fdbfcdb` : succès. Fichier `/ai-studio-entry.js` téléversé ; Worker `valexboutique`, version `89bd3c4a-b347-48f9-b2ba-cf5ab0b5a34b`, trafic 100 %.
+- Vérification supplémentaire : le script externe utilisait encore l'ancienne query de cache `?v=20261210-1`. Un correctif séparé doit incrémenter cette version pour empêcher les navigateurs mobiles de conserver l'ancien fichier.
+- Limite : aucune session utilisateur authentifiée n'a été disponible pour confirmer visuellement l'affichage sur le téléphone du propriétaire ; demander une vérification après le cache-bust, sans déclarer le parcours réel validé avant ce contrôle.

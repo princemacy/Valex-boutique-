@@ -16,6 +16,7 @@ test("le raccourci AI Studio reste dans le panneau support et ne recouvre pas le
   assert.doesNotMatch(entry, /position:\s*fixed|z-index:\s*10020/);
   const page = site("index.html");
   assert.match(page, /ai-studio-entry\.js/);
+  assert.match(page, /ai-studio-entry\.js\?v=20261210-2/);
 });
 
 test("le logo du chargement est animé et respecte reduced motion", () => {
