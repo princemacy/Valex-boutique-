@@ -178,6 +178,17 @@ async function checkAiStudio(browser) {
   const page = await context.newPage();
   const errors = [];
   const sentPayloads = [];
+  let activeOwner = "user-a";
+  const ownerAConversation = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const ownerBConversation = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const serverConversations = {
+    "user-a": [{ id: ownerAConversation, title: "Historique serveur A", updated_at: "2026-12-10T10:00:00Z", assistant_mode: "auto" }],
+    "user-b": [{ id: ownerBConversation, title: "Historique serveur B", updated_at: "2026-12-10T11:00:00Z", assistant_mode: "auto" }],
+  };
+  const serverMessages = {
+    [ownerAConversation]: [{ id: "a-message", role: "user", content: "VALEX_OWNER_A_PRIVATE_HISTORY", metadata: { assistant_persona: "maky" }, created_at: "2026-12-10T10:00:00Z" }],
+    [ownerBConversation]: [{ id: "b-message", role: "user", content: "VALEX_OWNER_B_PRIVATE_HISTORY", metadata: { assistant_persona: "maky" }, created_at: "2026-12-10T11:00:00Z" }],
+  };
   let proStatus = { buyer: false, seller: false };
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route("**/functions/v1/valex-ai", async (route) => {
@@ -187,7 +198,37 @@ async function checkAiStudio(browser) {
       return;
     }
     sentPayloads.push(body);
+    if (body.conversation_id) (serverMessages[body.conversation_id] ||= []).push({ id: "assistant-" + serverMessages[body.conversation_id].length, role: "assistant", content: "Réponse de test : " + String(body.question || ""), metadata: { trusted: true, assistant_persona: body.assistant_persona, assistant_mode: body.assistant_mode }, created_at: new Date().toISOString() });
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ answer: "Réponse de test : " + String(body.question || "") }) });
+  });
+  await page.route("**/auth/v1/user", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: activeOwner, email: activeOwner + "@example.test" }) });
+  });
+  await page.route("**/rest/v1/ai_conversations**", async (route) => {
+    const request = route.request(), url = new URL(request.url());
+    if (request.method() === "GET") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(serverConversations[activeOwner] || []) });
+    if (request.method() === "POST") {
+      const body = request.postDataJSON() || {}, row = { id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", title: body.title, updated_at: new Date().toISOString(), assistant_mode: body.assistant_mode };
+      serverConversations[activeOwner] = [row, ...(serverConversations[activeOwner] || [])]; serverMessages[row.id] = [];
+      return route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify([row]) });
+    }
+    if (request.method() === "PATCH") {
+      const id = (url.searchParams.get("id") || "").replace("eq.", ""), body = request.postDataJSON() || {};
+      const row = (serverConversations[activeOwner] || []).find(x => x.id === id); if (row) Object.assign(row, body);
+      return route.fulfill({ status: 204, body: "" });
+    }
+    return route.fulfill({ status: 405, body: "unsupported" });
+  });
+  await page.route("**/rest/v1/ai_conversation_messages**", async (route) => {
+    const request = route.request(), url = new URL(request.url());
+    const conversationId = (url.searchParams.get("conversation_id") || "").replace("eq.", "");
+    if (request.method() === "GET") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(serverMessages[conversationId] || []) });
+    if (request.method() === "POST") {
+      const body = request.postDataJSON() || {}, row = { id: "message-" + (serverMessages[body.conversation_id] || []).length, ...body, created_at: new Date().toISOString() };
+      (serverMessages[body.conversation_id] ||= []).push(row);
+      return route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify([row]) });
+    }
+    return route.fulfill({ status: 405, body: "unsupported" });
   });
   const jwtFor = (sub) => `e30.${Buffer.from(JSON.stringify({ sub })).toString("base64url")}.signature`;
   const globalSentinel = "VALEX_UNSCOPED_HISTORY_MUST_NOT_APPEAR";
@@ -215,8 +256,10 @@ async function checkAiStudio(browser) {
   assert.ok(result.sentry, "AI Studio should load the Sentry monitor bootstrap");
   assert.ok(result.width <= result.viewport + 2, "AI Studio should not overflow horizontally on mobile");
   const firstOwnerText = await page.locator("#list").innerText();
-  assert.ok(firstOwnerText.includes(ownerASentinel), "AI Studio should load the current owner's local history");
+  assert.ok(firstOwnerText.includes(ownerASentinel), "AI Studio should load the current account server history");
   assert.ok(!firstOwnerText.includes(globalSentinel), "unscoped legacy history must never be shown to a signed-in account");
+  const legacyKeys = await page.evaluate(() => ["valex-studio-v2", "valex-studio-v2:user-a", "valex-studio-v1"].filter(key => localStorage.getItem(key) !== null));
+  assert.deepEqual(legacyKeys, [], "legacy local AI conversations must be removed from the device");
 
   const tinyPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/X9sAAAAASUVORK5CYII=", "base64");
   const attachTestImage = async () => {
@@ -243,6 +286,8 @@ async function checkAiStudio(browser) {
   await page.waitForFunction(() => document.querySelector("#list")?.innerText.includes("Réponse de test : Que vois-tu sur cette image ?"));
   assert.equal(sentPayloads.at(-1)?.task, "assistant");
   assert.equal(sentPayloads.at(-1)?.assistant_persona, "maky");
+  assert.equal(sentPayloads.at(-1)?.conversation_id, ownerAConversation, "AI Studio must send the server conversation ID");
+  assert.ok(serverMessages[ownerAConversation].some(message => message.role === "user" && message.content === "Que vois-tu sur cette image ?"), "user turns must be persisted in Supabase");
   assert.ok(sentPayloads.at(-1)?.image?.length > 0, "chat may send an image for analysis");
   
   await attachTestImage();
@@ -272,6 +317,7 @@ async function checkAiStudio(browser) {
   await page.waitForFunction(() => document.body.innerText.includes("Vous écrivez à Vira"));
 
   proStatus = { buyer: true, seller: true };
+  activeOwner = "user-b";
   await page.evaluate(({ token, ownerBSentinel }) => {
     localStorage.setItem("sb-amigpgmtbyfobbcjlave-auth-token", JSON.stringify({ access_token: token }));
     localStorage.setItem("valex-studio-v2:user-b", JSON.stringify({ ownerId: "user-b", current: "owner-b", sessions: [{ id: "owner-b", title: "Owner B", updated: 3, msgs: [{ id: "b", role: "user", ai: "acheteur", text: ownerBSentinel }] }] }));
@@ -279,9 +325,11 @@ async function checkAiStudio(browser) {
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => document.body.innerText.includes("Macy"), null, { timeout: 10000 });
   const secondOwnerText = await page.locator("#list").innerText();
-  assert.ok(secondOwnerText.includes(ownerBSentinel), "AI Studio should load the second owner's own history");
-  assert.ok(!secondOwnerText.includes(ownerASentinel), "AI Studio must not show the previous account's history");
+  assert.ok(secondOwnerText.includes(ownerBSentinel), "AI Studio should load the second account server history");
+  assert.ok(!secondOwnerText.includes(ownerASentinel), "AI Studio must not show the previous account history");
   assert.ok(!secondOwnerText.includes(globalSentinel), "unscoped legacy history must remain hidden");
+  const secondLegacyKeys = await page.evaluate(() => Object.keys(localStorage).filter(key => key === "valex-studio-v2" || key.startsWith("valex-studio-v2:")));
+  assert.deepEqual(secondLegacyKeys, [], "no account-scoped AI history should remain in localStorage");
 
   await page.locator("#plus").click();
   options = await page.locator("#menu").innerText();
@@ -316,6 +364,25 @@ async function checkAiStudio(browser) {
   assert.equal(sentPayloads.at(-1)?.photo_action, "pro_background", "Pro photo actions must preserve their server operation");
 
   assert.deepEqual(errors, [], "AI Studio should not throw uncaught JavaScript errors");
+  await context.close();
+}
+
+async function checkAiStudioAnonymousIsolation(browser) {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 384, height: 854 }, isMobile: true, hasTouch: true });
+  const page = await context.newPage();
+  const sentinel = "ANONYMOUS_MUST_NOT_SEE_PRIVATE_HISTORY";
+  await page.addInitScript(({ sentinel }) => {
+    localStorage.setItem("valex-studio-v2", JSON.stringify({ current: "legacy", sessions: [{ id: "legacy", title: "Legacy", updated: 1, msgs: [{ id: "g", role: "user", ai: "acheteur", text: sentinel }] }] }));
+    localStorage.setItem("valex-studio-v2:user-a", JSON.stringify({ ownerId: "user-a", current: "a", sessions: [{ id: "a", title: "Private A", updated: 2, msgs: [{ id: "a", role: "user", ai: "acheteur", text: sentinel }] }] }));
+  }, { sentinel });
+  const response = await page.goto(baseUrl + "/ai-studio", { waitUntil: "domcontentloaded", timeout: 60000 });
+  assert.equal(response?.status(), 200, "AI Studio should return HTTP 200 for anonymous visitors");
+  await page.waitForFunction(() => document.body.innerText.includes("Connectez-vous"), null, { timeout: 10000 });
+  const body = await page.locator("body").innerText();
+  assert.ok(!body.includes(sentinel), "anonymous visitors must never see legacy private AI messages");
+  const remaining = await page.evaluate(() => Object.keys(localStorage).filter(key => key === "valex-studio-v2" || key.startsWith("valex-studio-v2:") || key === "valex-studio-v1"));
+  assert.deepEqual(remaining, [], "anonymous visits must clear old local AI history");
+  assert.equal(await page.locator("#txt").isDisabled(), true, "anonymous visitors cannot send AI requests");
   await context.close();
 }
 
@@ -383,6 +450,7 @@ try {
   await checkPartnerRoute(browser);
   await checkSupportHistoryIsolation(browser);
   await checkPrivacyConsent(browser);
+  await checkAiStudioAnonymousIsolation(browser);
   await checkAiStudio(browser);
   await checkAuthEmailCooldown(browser);
   console.log("PASS: responsive homepage, buyer-wallet handshake, privacy consent lifecycle, partner route, and AI persona routing", responsive);
