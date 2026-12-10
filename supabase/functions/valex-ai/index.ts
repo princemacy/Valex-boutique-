@@ -1363,7 +1363,7 @@ Deno.serve(async (req) => {
             "\n\nMessage actuel de l'utilisateur :\n" + (currentTurn || "(aucun texte, demande liée à un média)") +
             "\n\nTâche VAlex : " + task
           },
-        ], { json: true, signal: req.signal, persona: assistantPersona });
+        ], { json: true, signal: req.signal, persona: "maky" });
         assessment = parseSecurityAssessment(securityOut.text);
       } catch (_) {
         throw new InputError("La vérification de sécurité est momentanément indisponible. Votre demande n'a pas été exécutée.", 503, "security_review_unavailable");
