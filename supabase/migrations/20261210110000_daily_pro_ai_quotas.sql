@@ -24,7 +24,8 @@ declare
   v_new_daily integer := 0;
   v_daily_blocked boolean := false;
 begin
-  if p_user is null or p_metric not in ('visual', 'voice_min')
+  if p_user is null or p_metric is null
+     or p_metric not in ('visual', 'voice_min')
      or p_amount is null or p_amount <= 0 then
     return jsonb_build_object('ok', false, 'error', 'invalid_quota_request');
   end if;
@@ -47,7 +48,6 @@ begin
      and m.status = 'active'
     join public.pro_plans as pp
       on pp.code = s.plan_code
-     and pp.side = s.side
     where pq.metric = p_metric
       and pq.used + p_amount <= pq.allowance
       and s.expires_at >= now()
