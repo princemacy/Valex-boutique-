@@ -251,9 +251,9 @@ async function checkAuthEmailCooldown(browser) {
   const firstRecover = page.waitForRequest((request) => new URL(request.url()).pathname.includes("/auth/v1/recover"), { timeout: 10000 });
   await page.locator("#forgot").click({ force: true });
   await firstRecover;
-  await page.locator("#mdFoot [data-a="1"]").waitFor({ state: "visible", timeout: 5000 });
+  await page.locator("#mdFoot [data-a=\"1\"]").waitFor({ state: "visible", timeout: 5000 });
   assert.equal(recoverRequests, 1, "first password recovery request should reach Supabase");
-  await page.locator("#mdFoot [data-a="1"]").click();
+  await page.locator("#mdFoot [data-a=\"1\"]").click();
   await page.locator("#forgot").click({ force: true });
   await page.waitForFunction(() => (document.querySelector("#toastTxt")?.textContent || "").includes("Patientez encore"));
   assert.equal(recoverRequests, 1, "second recovery click inside 60 seconds must be blocked locally");
