@@ -24,6 +24,13 @@ test("support requests select the dedicated support specialist", () => {
   assert.equal(plan.complexity, "low");
 });
 
+test("long trusted conversation history raises complexity even for a simple question", () => {
+  const medium = planAgents({ task: "assistant", side: "buyer", question: "Bonjour", historyMessages: 12 });
+  const high = planAgents({ task: "assistant", side: "buyer", question: "Bonjour", historyMessages: 30 });
+  assert.equal(medium.complexity, "medium");
+  assert.equal(high.complexity, "high");
+});
+
 test("standalone seller photo editing selects only the image specialist", () => {
   const plan = planAgents({ task: "seller_photo", side: "seller", hasImage: true });
   assert.ok(plan.agents.includes("image"));
