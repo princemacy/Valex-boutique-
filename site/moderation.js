@@ -116,15 +116,33 @@ async function withShopNames(rows) {
   return list.map((m) => ({ ...m, shopName: byId[m.shopId] || null }));
 }
 
+let quarantineAttempted = false;
 export async function loadQueue({ limit = 100 } = {}) {
   const size = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 200) : 100;
-  const { data, error } = await client()
+  let { data, error } = await client()
     .from("media_assets")
     .select(MEDIA_COLUMNS)
     .in("status", [...QUEUE_STATUSES])
     .order("created_at", { ascending: true })
     .limit(size);
   if (error) return [];
+  if (!quarantineAttempted) {
+    quarantineAttempted = true;
+    const publicPending = (data || []).some((item) =>
+      item && item.status === "pending" && ["product-images", "shop-logos"].includes(item.bucket)
+    );
+    if (publicPending) {
+      try {
+        await quarantinePendingMedia();
+        const refreshed = await client().from("media_assets")
+          .select(MEDIA_COLUMNS).in("status", [...QUEUE_STATUSES])
+          .order("created_at", { ascending: true }).limit(size);
+        if (!refreshed.error) data = refreshed.data || data;
+      } catch (_) {
+        // Fail closed: existing public objects remain queued and the UI reports them.
+      }
+    }
+  }
   return nextQueue(await withShopNames(data));
 }
 
@@ -140,14 +158,29 @@ export async function loadReviewed({ limit = 30 } = {}) {
   return withShopNames(data);
 }
 
-export async function reviewMedia({ assetId, status, note }) {
-  const { data, error } = await client().rpc("storage_review", {
-    p_asset: assetId,
-    p_status: status,
-    p_note: note ?? null,
+export async function previewMedia(assetId) {
+  const { data, error } = await client().functions.invoke("valex-media-moderation", {
+    body: { action: "preview", assetId },
+  });
+  if (error || !data?.signedUrl) throw new Error(errorText(error || new Error("Aperçu privé indisponible.")));
+  return data.signedUrl;
+}
+
+export async function quarantinePendingMedia() {
+  const { data, error } = await client().functions.invoke("valex-media-moderation", {
+    body: { action: "quarantine_pending" },
   });
   if (error) throw new Error(errorText(error));
   return data;
+}
+
+export async function reviewMedia({ assetId, status, note }) {
+  const { data, error } = await client().functions.invoke("valex-media-moderation", {
+    body: { action: "review", assetId, status, note: note ?? null },
+  });
+  if (error) throw new Error(errorText(error));
+  if (data?.error) throw new Error(data.error);
+  return data?.status || data;
 }
 
 export function errorText(error) {
@@ -191,6 +224,8 @@ const api = {
   loadAccess,
   loadQueue,
   loadReviewed,
+  previewMedia,
+  quarantinePendingMedia,
   reviewMedia,
   errorText,
   formatBytes,

@@ -23,6 +23,7 @@ export const BUCKET_LABELS = Object.freeze({
   "product-images": "Photo produit",
   "product-videos": "Vidéo produit",
   "shop-logos": "Logo de boutique",
+  "media-staging": "Média privé en attente",
   "relay-photos": "Photo relais",
   "id-docs": "Pièce d'identité",
   "courier-docs": "Document livreur",
@@ -217,6 +218,7 @@ export function nextQueue(rows) {
 export const PREVIEW_BUCKETS = Object.freeze([
   "product-images",
   "shop-logos",
+  "media-staging",
   "relay-photos",
 ]);
 

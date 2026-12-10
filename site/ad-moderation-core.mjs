@@ -118,6 +118,7 @@ export function normalizeCampaign(row) {
     tierLabel: tierLabel(tier),
     title,
     imagePath,
+    previewUrl: typeof row.preview_url === "string" && /^https:\/\//i.test(row.preview_url) ? row.preview_url : null,
     targetUrl,
     priceCents: cents(row.price_cents),
     priceLabel: formatCents(row.price_cents),

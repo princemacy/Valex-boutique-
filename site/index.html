@@ -1926,10 +1926,12 @@ function cartAdd(variantId,qty){
 const isSeller=()=>S.profile&&S.profile.role==='seller';
 
 /* Images : la base ne garde qu'un chemin, l'URL se compose ici. */
+const STAGED_MEDIA_URLS = new Map();
 function imgUrl(bucket,path){
   if(!path)return null;
   if(path.indexOf('demo:')===0)return IMG[path.slice(5)]||null;
   if(/^(https?:|data:)/.test(path))return path;
+  if(STAGED_MEDIA_URLS.has(path))return STAGED_MEDIA_URLS.get(path);
   return sb.storage.from(bucket).getPublicUrl(path).data.publicUrl;
 }
 const prodImg=p=>imgUrl('product-images',p);
@@ -1955,7 +1957,7 @@ function shrink(file,max,q){
       im.src=fr.result;};
     fr.readAsDataURL(file);});
 }
-const STORAGE_CLAIM_BUCKETS=['product-images','product-videos','shop-logos'];
+const STORAGE_CLAIM_BUCKETS=['product-images','product-videos','shop-logos','media-staging'];
 function storageModuleMissing(e){
   const code=String((e&&e.code)||''), m=String((e&&e.message)||'').toLowerCase();
   return code==='42883'||code==='42P01'||code==='PGRST202'||
@@ -1988,7 +1990,15 @@ async function storageClaim(path,bucket,bytes,opts){
       if(storageModuleMissing(error))return {assetId:null,active:false};
       throw storageClaimError(error);
     }
-    return {assetId:data||null,active:true};
+    const assetId=data||null;
+    if(assetId&&opts&&opts.publishBucket){
+      const {error:targetError}=await sb.rpc('storage_set_publish_bucket',{p_asset:assetId,p_bucket:opts.publishBucket});
+      if(targetError){
+        await storageRelease(assetId,'configuration de publication impossible');
+        throw storageClaimError(targetError);
+      }
+    }
+    return {assetId,active:true};
   }catch(err){
     if(storageModuleMissing(err))return {assetId:null,active:false};
     throw err;
@@ -2027,12 +2037,25 @@ async function releaseMediaByPaths(paths,reason){
 async function upload(bucket,file,max,q,opts){
   const blob=await shrink(file,max,q);
   const path=S.user.id+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,7)+'.jpg';
-  const claim=await storageClaim(path,bucket,blob.size,opts);
-  const {error}=await sb.storage.from(bucket).upload(path,blob,{contentType:'image/jpeg',upsert:false});
+  const staged=['product-images','shop-logos'].includes(bucket);
+  const targetBucket=staged?'media-staging':bucket;
+  if(staged&&!(opts&&opts.shopId)&&!(S.shop&&S.shop.id))throw new Error('Sélectionnez une boutique avant de téléverser ce média.');
+  const claimOptions=staged?{...(opts||{}),publishBucket:(opts&&opts.publishBucket)||bucket}:opts;
+  const claim=await storageClaim(path,targetBucket,blob.size,claimOptions);
+  if(staged&&!claim.active)throw new Error('La réservation sécurisée du média est indisponible. Aucun envoi public ne sera effectué.');
+  const {error}=await sb.storage.from(targetBucket).upload(path,blob,{contentType:'image/jpeg',upsert:false});
   if(error){
-    // L'envoi a echoue : rendre le quota reserve, sinon il serait perdu.
     await storageRelease(claim.assetId,'envoi echoue');
     throw error;
+  }
+  if(staged){
+    const {data:signed,error:signedError}=await sb.storage.from(targetBucket).createSignedUrl(path,300);
+    if(signedError||!signed?.signedUrl){
+      await sb.storage.from(targetBucket).remove([path]);
+      await storageRelease(claim.assetId,'URL de prévisualisation indisponible');
+      throw new Error('Impossible de créer l’aperçu privé du média.');
+    }
+    STAGED_MEDIA_URLS.set(path,signed.signedUrl);
   }
   return path;
 }
@@ -3650,7 +3673,7 @@ const V={
       try{
         if(file&&!imagePath){
           busy('#adGo',true,'Envoi de l\'image…');
-          imagePath=await upload('product-images',file,1400,.82,{skipClaim:true});
+          imagePath='product-images/'+await upload('product-images',file,1400,.82,{publishBucket:'product-images'});
         }
         if(!A)throw new Error('publicite_module_absent');
         clean=A.validateCampaignInput({tier:t,hours:h,title,targetUrl,imagePath});
@@ -5720,14 +5743,14 @@ const _i=V.accountInfos;
 V.accountInfos=async function(){
   await _i.call(this);
   topbar('back',{title:'Mon profil'});
-  const p=S.profile||{}, av=p.avatar_url?shopImg(p.avatar_url):null;
+  const p=S.profile||{}, av=p.avatar_url?imgUrl('profile-avatars',p.avatar_url):null;
   $('#view').insertAdjacentHTML('afterbegin','<div class="avedit enter"><label for="avF" class="me__av big">'+(av?'<img src="'+attr(av)+'" alt="">':esc(((p.first_name||S.user.email||'V')[0]).toUpperCase()))+'<span class="avcam">'+ico('image',2)+'</span></label>'+
     '<input type="file" id="avF" accept="image/*" class="sr"><span class="t-small">Touchez la photo pour la changer</span></div>');
   const {data:ad}=await sb.from('addresses').select('*').eq('user_id',S.user.id);
   $('#view').insertAdjacentHTML('beforeend','<div class="card enter" style="margin-top:14px"><div class="card__h">'+ico('pin')+'<h3>Mes adresses de livraison</h3></div><div class="card__b">'+
     ((ad||[]).length?(ad||[]).map(a=>'<p style="font-size:14px;margin:0 0 6px"><b>'+esc(a.label||a.full_name||'')+'</b> · '+esc([a.city,a.department].filter(Boolean).join(', '))+(a.landmark?' · '+esc(a.landmark):'')+'</p>').join(''):'<p class="t-small">Aucune adresse pour l\'instant.</p>')+
     '<a class="btn btn--sm" href="#/adresses" style="margin-top:8px">Gérer mes adresses</a></div></div>');
-  $('#avF').onchange=async e=>{ const f=e.target.files[0]; if(!f)return; try{ toast('Envoi de la photo…'); const path=await upload('shop-logos',f,500,.82);
+  $('#avF').onchange=async e=>{ const f=e.target.files[0]; if(!f)return; try{ toast('Envoi de la photo…'); const path=await upload('profile-avatars',f,500,.82);
     const {error}=await sb.from('profiles').update({avatar_url:path}).eq('id',S.user.id); if(error)throw error; await loadSession(); toast('Photo de profil changée.'); V.accountInfos(); }catch(err){fail(err,'Photo');} };
 };
 const _a=V.account;
@@ -5736,7 +5759,7 @@ V.account=async function(){
   if(!S.user)return;
   const p=S.profile||{}, av=$('.me__av');
   if(av){ const a=document.createElement('a'); a.href='#/profil/me'; a.className='me__av'; a.setAttribute('aria-label','Voir mon profil');
-    a.innerHTML=p.avatar_url?'<img src="'+attr(shopImg(p.avatar_url))+'" alt="">':av.innerHTML; av.replaceWith(a); }
+    a.innerHTML=p.avatar_url?'<img src="'+attr(imgUrl('profile-avatars',p.avatar_url))+'" alt="">':av.innerHTML; av.replaceWith(a); }
   const g=$('.me .iconbtn'); if(g){g.setAttribute('href','#/reglages'); g.setAttribute('aria-label','Réglages');}
   $$('.oicons a').forEach((a,i)=>a.setAttribute('href','#/mes-commandes?t='+['pending','confirmed','shipped','delivered','cancelled'][i]));
   $('.lrow').forEach(r=>{ const h=r.getAttribute('href'); if(h==='#/adresses'||h==='#/compte/infos')r.remove(); });
@@ -6530,7 +6553,7 @@ V.profile=async function(id){
     p=Array.isArray(data)?data[0]:data;
   }
   if(!p){this.set('<div class="card"><div class="empty"><h3>Profil introuvable</h3><p>Ce profil n’est pas disponible.</p></div></div>');return;}
-  const avatar=p.avatar_url?shopImg(p.avatar_url):null;
+  const avatar=p.avatar_url?imgUrl('profile-avatars',p.avatar_url):null;
   const image=avatar?'<img src="'+attr(avatar)+'" alt="Photo de profil">':esc((p.display_name||p.username||'V')[0].toUpperCase());
   this.set('<section class="profile-page"><div class="profile-hero"><div class="profile-avatar">'+image+'</div><div class="profile-identity"><h1>'+esc(p.display_name||p.username||'Membre VAlex')+'</h1><p>@'+esc(p.username||'membre')+'</p><span class="profile-kind">'+(p.profile_type==='shop'?'Compte acheteur associé à une boutique':'Compte acheteur')+'</span></div></div>'+
     '<div class="profile-count-grid"><div><strong>'+esc(p.follower_count??0)+'</strong><span>Abonnés</span></div><div><strong>'+esc(p.following_count??0)+'</strong><span>Abonnements</span></div></div>'+
@@ -8369,6 +8392,9 @@ V.moderation=async function(){
   let queue=[], reviewed=[];
   try{ queue=await M.loadQueue(); }catch(_){ queue=[]; }
   try{ reviewed=await M.loadReviewed(); }catch(_){ reviewed=[]; }
+  await Promise.all(queue.filter(m=>m.bucket==='media-staging'&&M.canPreview(m)).map(async m=>{
+    try{ STAGED_MEDIA_URLS.set(m.path,await M.previewMedia(m.id)); }catch(_){}
+  }));
   const sm=M.summarizeMedia(queue);
 
   body.innerHTML='';
@@ -8670,7 +8696,7 @@ function admImg(c){
   return imgUrl(c.imagePath.slice(0,i),c.imagePath.slice(i+1));
 }
 function admMedia(c){
-  const src=X.canPreviewAd(c)?admImg(c):null;
+  const src=c.previewUrl||(X.canPreviewAd(c)?admImg(c):null);
   return '<div class="admitem"><div class="admthumb">'+(src?'<img src="'+attr(src)+'" alt="" loading="lazy">':'<span>'+ico('image',2)+'</span>')+'</div>'+
     '<div class="admitem__b"><div class="admitem__h"><b>'+esc(c.title)+'</b>'+
       '<span class="badge '+admTone(c.moderationStatus)+'" style="margin-left:auto">'+esc(c.moderationLabel)+'</span></div>'+
