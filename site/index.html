@@ -2940,20 +2940,41 @@ const V={
 
   /* ---------- COMPTE ---------- */
   async passwordRecovery(){
-    topbar('back',{title:'Créer un nouveau mot de passe'});
-    this.set('<section class="card enter" style="max-width:620px;margin:18px auto"><div class="card__b"><h1 class="t-h1">Nouveau mot de passe</h1><p class="t-sub" style="margin-top:8px">Le lien de récupération a été ouvert. Choisissez un mot de passe unique de 12 caractères minimum.</p><form id="recoveryForm" style="margin-top:18px"><div class="field"><label for="recoveryPw">Nouveau mot de passe</label><input id="recoveryPw" type="password" autocomplete="new-password" minlength="12" required></div><div class="field"><label for="recoveryConfirm">Confirmer le mot de passe</label><input id="recoveryConfirm" type="password" autocomplete="new-password" minlength="12" required></div><p id="recoveryMsg" class="t-small" role="status"></p><button class="btn btn--pri btn--wide" id="recoverySave" type="submit">Enregistrer le nouveau mot de passe</button></form><p class="t-small" style="margin-top:12px">Si le lien a expiré, retournez à Mon compte et demandez un nouveau lien de récupération.</p></div></section>');
-    const form=$('#recoveryForm');if(!form)return;
-    form.onsubmit=async ev=>{
-      ev.preventDefault();const pw=$('#recoveryPw').value,confirm=$('#recoveryConfirm').value,msg=$('#recoveryMsg'),btn=$('#recoverySave');
-      if(pw.length<12){msg.textContent='Le mot de passe doit contenir au moins 12 caractères.';return;}
-      if(pw!==confirm){msg.textContent='Les deux mots de passe ne correspondent pas.';return;}
-      busy('#recoverySave',true,'Enregistrement…');
-      const {error}=await sb.auth.updateUser({password:pw});
-      busy('#recoverySave',false);
-      if(error){msg.textContent='Le lien est invalide ou expiré. Demandez une nouvelle récupération depuis Mon compte.';fail(error,'Réinitialisation');return;}
-      msg.textContent='Mot de passe modifié. Vous pouvez maintenant vous connecter.';
-      await sb.auth.signOut();S.user=null;S.profile=null;S.shop=null;go('#/compte');toast('Mot de passe réinitialisé avec succès.');
+    topbar('back',{title:'Réinitialiser le mot de passe'});
+    let stage='email', email=String(window.VAlexPasswordResetEmail||'').trim().toLowerCase(), resetToken='', cooldown=0, timer=null;
+    window.VAlexPasswordResetEmail='';
+    const stopTimer=()=>{if(timer){clearInterval(timer);timer=null;}};
+    const requestCode=async()=>{
+      const {data,error}=await sb.functions.invoke('valex-password-reset',{body:{action:'request',email}});
+      if(error)throw new Error(data?.error||'Impossible de demander un code. Réessayez.');
+      return data;
     };
+    const draw=(notice='',isError=false)=>{
+      stopTimer();
+      const box='<section class="card enter" style="max-width:620px;margin:18px auto"><div class="card__b"><h1 class="t-h1">Réinitialiser votre mot de passe</h1><p class="t-sub" style="margin-top:8px">Un code temporaire vous permettra de choisir un nouveau mot de passe sans utiliser de lien.</p><div id="resetNotice" class="t-small" role="status" aria-live="polite" style="margin:14px 0;'+(isError?'color:#b42318;':'color:#27734a;')+'">'+(notice?esc(notice):'')+'</div>'+(
+        stage==='email'
+          ? '<form id="resetEmailForm"><div class="field"><label for="resetEmail">Adresse e-mail du compte</label><input id="resetEmail" type="email" autocomplete="email" maxlength="254" required value="'+esc(email)+'" placeholder="vous@exemple.com"></div><button class="btn btn--pri btn--wide" id="resetSend" type="submit">Envoyer le code</button></form>'
+          : stage==='code'
+            ? '<p class="t-small">Si un compte confirmé existe pour <b>'+esc(email)+'</b>, un code vient d’être envoyé. Vérifiez aussi vos courriers indésirables.</p><form id="resetCodeForm" style="margin-top:16px"><div class="field"><label for="resetCode">Code de vérification (6 caractères)</label><input id="resetCode" type="text" inputmode="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="6" minlength="6" pattern="[A-Za-z0-9]{6}" required placeholder="A7K29M" style="text-transform:uppercase;letter-spacing:.28em;font-weight:800;text-align:center"></div><button class="btn btn--pri btn--wide" id="resetVerify" type="submit">Vérifier le code</button></form><button class="btn btn--ghost btn--wide" id="resetResend" type="button" disabled style="margin-top:10px">Renvoyer un code (60 s)</button><p class="t-small" id="resetCooldown" aria-live="polite">Vous pourrez demander un autre code dans 60 secondes.</p><button class="btn btn--ghost" id="resetChangeEmail" type="button">Changer d’adresse e-mail</button>'
+            : stage==='password'
+              ? '<p class="t-small">Code vérifié. Choisissez maintenant un nouveau mot de passe.</p><form id="resetPasswordForm" style="margin-top:16px"><div class="field"><label for="resetNewPassword">Nouveau mot de passe (12 caractères minimum)</label><input id="resetNewPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></div><div class="field"><label for="resetConfirmPassword">Confirmer le nouveau mot de passe</label><input id="resetConfirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></div><button class="btn btn--pri btn--wide" id="resetSave" type="submit">Enregistrer le nouveau mot de passe</button></form>'
+              : '<h2 class="t-h1">Mot de passe modifié</h2><p class="t-sub">Votre nouveau mot de passe est enregistré. Vous pouvez maintenant vous connecter.</p><button class="btn btn--pri btn--wide" id="resetBackLogin" type="button">Retour à la connexion</button>'
+      )+'</div></section>';
+      this.set(box);
+      const status=(message,error=false)=>{const n=$('#resetNotice');if(n){n.textContent=message;n.style.color=error?'#b42318':'#27734a';}};
+      if(stage==='email'){
+        const form=$('#resetEmailForm');if(!form)return;
+        form.onsubmit=async ev=>{ev.preventDefault();email=$('#resetEmail').value.trim().toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){status('Adresse e-mail invalide.',true);return;}const btn=$('#resetSend');btn.disabled=true;btn.textContent='Envoi en cours…';try{await requestCode();stage='code';draw('Demande traitée. Si un compte confirmé existe pour cette adresse, le code vient d’être envoyé.');startCooldown();}catch(err){btn.disabled=false;btn.textContent='Envoyer le code';status(err.message||'Service indisponible.',true);}};
+      }else if(stage==='code'){
+        const form=$('#resetCodeForm');if(form)form.onsubmit=async ev=>{ev.preventDefault();const code=$('#resetCode').value.trim().toUpperCase(),btn=$('#resetVerify');if(!/^[A-Z0-9]{6}$/.test(code)){status('Entrez les six caractères du code.',true);return;}btn.disabled=true;btn.textContent='Vérification…';try{const {data,error}=await sb.functions.invoke('valex-password-reset',{body:{action:'verify',email,code}});if(error||!data?.reset_token)throw new Error(data?.error||'Code incorrect ou expiré.');resetToken=data.reset_token;stage='password';draw('Code vérifié. Vous pouvez définir votre nouveau mot de passe.');}catch(err){btn.disabled=false;btn.textContent='Vérifier le code';status(err.message||'Code incorrect.',true);}};
+        const resend=$('#resetResend');if(resend)resend.onclick=async()=>{if(cooldown>0)return;resend.disabled=true;try{await requestCode();status('Un nouveau code a été demandé. Le code précédent ne fonctionne plus.');startCooldown();}catch(err){status(err.message||'Impossible de renvoyer le code.',true);resend.disabled=false;}};
+        const change=$('#resetChangeEmail');if(change)change.onclick=()=>{stage='email';draw('');};
+      }else if(stage==='password'){
+        const form=$('#resetPasswordForm');if(form)form.onsubmit=async ev=>{ev.preventDefault();const pw=$('#resetNewPassword').value,confirm=$('#resetConfirmPassword').value,btn=$('#resetSave');if(pw.length<12){status('Le mot de passe doit contenir au moins 12 caractères.',true);return;}if(pw!==confirm){status('Les deux mots de passe ne correspondent pas.',true);return;}btn.disabled=true;btn.textContent='Enregistrement…';try{const {data,error}=await sb.functions.invoke('valex-password-reset',{body:{action:'set-password',reset_token:resetToken,password:pw}});if(error||!data?.ok)throw new Error(data?.error||'Impossible de modifier le mot de passe.');resetToken='';stage='success';draw('Votre mot de passe a été réinitialisé avec succès.');try{await sb.auth.signOut();}catch(_){}S.user=null;S.profile=null;S.shop=null;}catch(err){btn.disabled=false;btn.textContent='Enregistrer le nouveau mot de passe';status(err.message||'Échec de la réinitialisation.',true);}};
+      }else{const back=$('#resetBackLogin');if(back)back.onclick=()=>go('#/compte');}
+      function startCooldown(){stopTimer();cooldown=60;const paint=()=>{const b=$('#resetResend'),n=$('#resetCooldown');if(b){b.disabled=cooldown>0;b.textContent=cooldown>0?'Renvoyer un code ('+cooldown+' s)':'Renvoyer un code';}if(n)n.textContent=cooldown>0?'Vous pourrez demander un autre code dans '+cooldown+' secondes.':'Vous pouvez demander un nouveau code.';};paint();timer=setInterval(()=>{cooldown=Math.max(0,cooldown-1);paint();if(cooldown===0)stopTimer();},1000);}
+    };
+    draw(email?'Vérifiez l’adresse e-mail puis demandez votre code.':'');
   },
 
   async account(){
@@ -3042,14 +3063,12 @@ const V={
         go('#/profil/me');
         toast('Bonjour '+((S.profile&&S.profile.first_name)||'')+'.');
       };
-      $('#forgot').onclick=async ()=>{
+      $('#forgot').onclick=()=>{
         const em=$('#liEm').value.trim();
         if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)){req('#liEm',()=>false);return toast('Écrivez d\'abord votre email.');}
-        const wait=authMailCooldown('valex_auth_recover_last');
-        if(wait>0){await showAuthCooldown(wait);return;}
-        const {error}=await sb.auth.resetPasswordForEmail(em,{redirectTo:location.origin+location.pathname+'?auth=recovery'});
-        if(error)return fail(error,'Mot de passe');
-        ask({title:'Email envoyé',body:'<p>Ouvrez le lien reçu à <b>'+esc(em)+'</b> sur ce téléphone pour choisir un nouveau mot de passe. Pensez à regarder dans les spams.</p>',ok:'Compris',cancel:false});};
+        window.VAlexPasswordResetEmail=em;
+        go('#/reinitialiser-mot-de-passe');
+      };
       $('#newAcc').onclick=()=>wiz.open('buyer');
       $('#gIn').onclick=googleIn;
       const gsib=$('#gsiBox'); if(gsib)mountGis(gsib);
@@ -6266,14 +6285,9 @@ V.stats=async function(){
    la boutique s'ouvre ensuite depuis le compte
    --------------------------------------------------------- */
 async function forgotPw(pref){
-  const ok=await ask({title:'Mot de passe oublié',body:'<p>Écrivez l\'email de votre compte. Vous recevrez un lien pour choisir un nouveau mot de passe.</p><div class="field" style="margin:10px 0 0"><input type="email" id="fgE" value="'+esc(pref||'')+'" placeholder="vous@exemple.com" autocomplete="email"></div>',ok:'Envoyer le lien'});
-  if(!ok)return; const em=(($('#fgE')||{}).value||'').trim();
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em))return toast('Email invalide.');
-  const wait=authMailCooldown('valex_auth_recover_last');
-  if(wait>0){await showAuthCooldown(wait);return;}
-  const {error}=await sb.auth.resetPasswordForEmail(em,{redirectTo:location.origin+location.pathname+'?auth=recovery'});
-  if(error)return fail(error,'Mot de passe');
-  ask({title:'Lien envoyé',body:'<p>Si un compte existe pour <b>'+esc(em)+'</b>, un email vient de partir. Ouvrez le lien sur ce téléphone, puis choisissez votre nouveau mot de passe. Regardez aussi dans les spams.</p>',ok:'Compris',cancel:false});
+  const em=String(pref||'').trim();
+  window.VAlexPasswordResetEmail=em;
+  go('#/reinitialiser-mot-de-passe');
 }
 /* Animation de succès reprise du fichier de connexion, sans fausse authentification. */
 async function playVloginSuccess(){
