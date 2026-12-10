@@ -575,3 +575,17 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
   - Worker UI smoke : run `48610622651`, job validate runner_id=0 ; worker-ui-smoke ignoré car validate a échoué.
 - Conclusion confirmée : les tests du dépôt ne sont pas encore exécutés ; les échecs ne démontrent ni succès ni défaut du code. Le blocage se situe avant allocation du runner GitHub.
 - Security Advisor relu après la migration de rate-limit : aucune issue critical.
+
+
+## 2026-12-10 18:00 UTC — fermeture de l'insertion REST directe dans feedback
+
+- Audit des politiques INSERT et privilèges effectifs : parmi les tables exposées par une politique INSERT permissive et ayant un droit INSERT client, `public.feedback` était le cas où un utilisateur authentifié pouvait insérer directement, en contournant `send_feedback()`.
+- Correction importante du périmètre : `activity_log` et `client_errors` avaient déjà INSERT=false pour anon/authenticated ; leurs RPC SECURITY DEFINER restent les voies d'écriture.
+- Migration appliquée : `20261210180033_restrict_feedback_writes_to_rpc`.
+  - Révocation de INSERT sur `public.feedback` pour anon/authenticated.
+  - Suppression de la politique INSERT permissive `avis: tout le monde peut envoyer`, afin qu'un futur GRANT ne réouvre pas ce chemin direct.
+  - SELECT et UPDATE administratifs conservés.
+- Test transactionnel sous authenticated : INSERT direct refusé ; `send_feedback()` a accepté une requête valide via SECURITY DEFINER. Transaction annulée.
+- Test transactionnel sous anon : `record_activity()` et `record_client_error()` ont fonctionné via RPC ; les motifs `api_key=...` et `Bearer ...` ont été remplacés par `[REDACTED]`.
+- Vérification après rollback : 0 ligne de test persistée dans activity_log, client_errors ou feedback.
+- Migration ajoutée au dépôt : `supabase/migrations/20261210180033_restrict_feedback_writes_to_rpc.sql`, commit `e2327786cac90f3e7d14f27210bd8c0989c2d71f`.
