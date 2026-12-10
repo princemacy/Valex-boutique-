@@ -1521,3 +1521,20 @@ test("les parcours acheteur et vendeur montrent l’acceptation et le remboursem
   assert.match(orders, /seller_decision,paid_at,accept_by,seller_decided_at/);
   assert.match(core, /acceptBy/);
 });
+
+
+test("les remboursements Kobara en traitement ont un rapprochement manuel protégé par MFA", () => {
+  const html = site("index.html");
+  const refunds = site("refunds.js");
+  const migration = repoFile("supabase/migrations/20261210161000_kobara_refund_manual_reconciliation.sql");
+  assert.match(html, /Rapprochement des remboursements Kobara/);
+  assert.match(html, /dashboard Kobara indique « Completed »/);
+  assert.match(html, /data-kreconcile/);
+  assert.match(refunds, /admin_kobara_refunds_list/);
+  assert.match(refunds, /admin_kobara_refund_reconcile/);
+  assert.match(migration, /require_role\(ARRAY\['owner','admin'\], true\)/);
+  assert.match(migration, /kobara-order-refund:/);
+  assert.match(migration, /destination_masked/);
+  assert.match(migration, /REVOKE ALL ON FUNCTION public\.admin_kobara_refund_reconcile/);
+  assert.doesNotMatch(migration, /GRANT EXECUTE ON FUNCTION public\.admin_kobara_refund_reconcile[^;]* TO anon/i);
+});
