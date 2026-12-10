@@ -1470,3 +1470,10 @@ test("les fonctions SQL imposent 18 ans pour ouvrir une boutique et passer comma
   assert.match(html, /id="googleAgeSave"/);
   assert.match(html, /age<18/);
 });
+
+test("la CSP autorise les photos de profil Google sur les pages et le Worker", () => {
+  const headers = repoFile("site/_headers");
+  const worker = repoFile("site/_worker.js");
+  assert.match(headers, /img-src[^;]*https:\/\/lh3\.googleusercontent\.com/);
+  assert.match(worker, /img-src[^;]*https:\/\/lh3\.googleusercontent\.com/);
+});
