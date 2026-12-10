@@ -138,7 +138,11 @@ Deno.serve(async (req: Request) => {
         return json({ ok: false, error: "Veuillez attendre au moins 60 secondes avant de demander un nouveau code." });
       }
       if (row?.recipient_email) {
-        await sendCode(row.recipient_email, code);
+        try {
+          await sendCode(row.recipient_email, code);
+        } catch {
+          // Réponse identique pour une adresse existante ou non : ne pas révéler l’existence d’un compte.
+        }
       }
       return json({
         ok: true,
