@@ -59,8 +59,13 @@ UPDATE public.profiles SET is_blocked=true WHERE id='00000000-0000-4000-8000-000
 RESET ROLE;
 SELECT set_config('request.jwt.claim.role','authenticated',false);
 REVOKE UPDATE ON public.profiles FROM authenticated;
-SELECT CASE WHEN NOT is_blocked THEN 'PASS' ELSE 'FAIL' END AS forged_custom_guc_cannot_bypass_trigger
-FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000004';
+DO $assert_forged_guc$
+BEGIN
+  IF (SELECT is_blocked FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000004') THEN
+    RAISE EXCEPTION 'Caller-set custom GUC bypassed the protected profile trigger';
+  END IF;
+END;
+$assert_forged_guc$;
 
 -- A service-role security score of 2/10 must pass the existing trigger safely.
 RESET ROLE;
@@ -78,8 +83,13 @@ SELECT public.svc_ai_security_assess(
 );
 RESET ROLE;
 SELECT set_config('request.jwt.claim.role','authenticated',false);
-SELECT CASE WHEN is_blocked THEN 'PASS' ELSE 'FAIL' END AS critical_score_blocks_account
-FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000001';
+DO $assert_critical_block$
+BEGIN
+  IF NOT (SELECT is_blocked FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000001') THEN
+    RAISE EXCEPTION 'A score of 2/10 did not suspend the account';
+  END IF;
+END;
+$assert_critical_block$;
 
 -- A 2.01/10 score must not suspend.
 SET ROLE service_role;
@@ -95,8 +105,13 @@ SELECT public.svc_ai_security_assess(
 );
 RESET ROLE;
 SELECT set_config('request.jwt.claim.role','authenticated',false);
-SELECT CASE WHEN NOT is_blocked THEN 'PASS' ELSE 'FAIL' END AS above_threshold_does_not_block
-FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000004';
+DO $assert_above_threshold$
+BEGIN
+  IF (SELECT is_blocked FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000004') THEN
+    RAISE EXCEPTION 'A score of 2.01/10 incorrectly suspended the account';
+  END IF;
+END;
+$assert_above_threshold$;
 
 -- 2.0001/10 must remain above the exact suspension threshold (no numeric rounding).
 SET ROLE service_role;
@@ -112,8 +127,13 @@ SELECT public.svc_ai_security_assess(
 );
 RESET ROLE;
 SELECT set_config('request.jwt.claim.role','authenticated',false);
-SELECT CASE WHEN NOT is_blocked THEN 'PASS' ELSE 'FAIL' END AS just_above_two_does_not_block
-FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000005';
+DO $assert_just_above_two$
+BEGIN
+  IF (SELECT is_blocked FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000005') THEN
+    RAISE EXCEPTION 'A score just above 2/10 incorrectly suspended the account';
+  END IF;
+END;
+$assert_just_above_two$;
 
 -- The admin decision requires AAL2 and a documented reason.
 RESET ROLE;
@@ -146,8 +166,13 @@ SELECT public.admin_review_ai_security_assessment(
 );
 RESET ROLE;
 SELECT set_config('request.jwt.claim.role','authenticated',false);
-SELECT CASE WHEN NOT is_blocked THEN 'PASS' ELSE 'FAIL' END AS admin_reinstatement_unblocks
-FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000001';
+DO $assert_reinstatement$
+BEGIN
+  IF (SELECT is_blocked FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000001') THEN
+    RAISE EXCEPTION 'Admin reinstatement did not restore the account';
+  END IF;
+END;
+$assert_reinstatement$;
 
 -- Reinstatement must preserve a block that existed before the AI case.
 SET ROLE service_role;
@@ -173,8 +198,13 @@ SELECT public.admin_review_ai_security_assessment(
 );
 RESET ROLE;
 SELECT set_config('request.jwt.claim.role','authenticated',false);
-SELECT CASE WHEN is_blocked THEN 'PASS' ELSE 'FAIL' END AS prior_block_is_preserved
-FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000002';
+DO $assert_prior_block$
+BEGIN
+  IF NOT (SELECT is_blocked FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000002') THEN
+    RAISE EXCEPTION 'Reinstatement removed a suspension that predated the AI case';
+  END IF;
+END;
+$assert_prior_block$;
 
 -- Ban is a separate explicit administrator decision.
 SET ROLE service_role;
@@ -200,8 +230,13 @@ SELECT public.admin_review_ai_security_assessment(
 );
 RESET ROLE;
 SELECT set_config('request.jwt.claim.role','authenticated',false);
-SELECT CASE WHEN is_blocked THEN 'PASS' ELSE 'FAIL' END AS explicit_ban_blocks_account
-FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000004';
+DO $assert_explicit_ban$
+BEGIN
+  IF NOT (SELECT is_blocked FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000004') THEN
+    RAISE EXCEPTION 'An explicit administrator ban did not block the account';
+  END IF;
+END;
+$assert_explicit_ban$;
 
 SELECT code,cost_min,cost_max FROM public.credit_costs ORDER BY code;
 
