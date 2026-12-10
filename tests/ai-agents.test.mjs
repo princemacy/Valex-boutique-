@@ -68,6 +68,13 @@ test("report contract prohibits unsupported success claims", () => {
   assert.match(prompt, /sans confirmation/);
 });
 
+test("image-based listing descriptions account for the extra vision call", () => {
+  const imageDescription = planAgents({ task: "describe", side: "seller", hasImage: true });
+  const textDescription = planAgents({ task: "describe", side: "seller", hasImage: false });
+  assert.equal(imageDescription.complexity, "medium");
+  assert.equal(textDescription.complexity, "low");
+});
+
 test("tasks without a task-specific rule still receive the correct side specialist", () => {
   const seller = planAgents({ task: "describe", side: "seller", hasImage: false });
   const buyer = planAgents({ task: "assistant", side: "buyer", question: "Bonjour" });
