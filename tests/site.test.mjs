@@ -1481,7 +1481,7 @@ test("la CSP autorise les photos de profil Google sur les pages et le Worker", (
 test("la récupération VAlex utilise un code alphanumérique et une fonction serveur dédiée", () => {
   const ui = site("index.html");
   const edge = repoFile("supabase/functions/valex-password-reset/index.ts");
-  const migration = repoFile("supabase/migrations/20261210184500_valex_password_reset_alphanumeric_otp.sql");
+  const migration = repoFile("supabase/migrations/20261210185300_valex_password_reset_alphanumeric_otp.sql");
   assert.match(ui, /valex-password-reset/);
   assert.match(ui, /pattern="\[A-Za-z0-9\]\{6\}"/);
   assert.match(ui, /action:'request'/);
