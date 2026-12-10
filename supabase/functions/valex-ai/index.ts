@@ -1075,21 +1075,12 @@ Deno.serve(async (req) => {
   if (task === "opencode_config") return await configureOpenCodeForQG(user.id, tok, body.api_key);
   if (task === "auto") {
     const question = String(body.question || "").slice(0, 1200);
-    const ruleRoute = (q: string) => /\b(ma boutique|mon magasin|mes ventes|mes commandes vendeur|publier|modifier (un|le|mon) produit|fiche produit|stock de ma|inventaire de ma|chiffre d'affaires|retoucher|retouche|fond (premium|professionnel)|nouveau décor|variantes? photo|filigrane|studio photo|seller|my shop|my sales|inventory|product listing)\b/i.test(q) ? "seller" : "buyer";
-    let routed = ruleRoute(question), routeProvider = "router:rules";
-    try {
-      const routeOut = await askCloudflare([
-        { role: "system", content: "Tu es le routeur de rôle VAlex. Classe la demande en buyer ou seller. Buyer : achat, recherche produit, livraison, suivi de commande acheteur, compte acheteur. Seller : gestion de sa boutique, publication produit, commandes vendeur, ventes, stock, statistiques, photo/vidéo produit. Si ambigu, buyer. Réponds en JSON avec le champ role et la valeur buyer ou seller." },
-        { role: "user", content: question },
-      ], true, req.signal);
-      const routeJson = parseJson(routeOut.text);
-      if (routeJson?.role === "buyer" || routeJson?.role === "seller") routed = routeJson.role;
-      routeProvider = routeOut.provider;
-    } catch (_) {
-      // Cloudflare classifier unavailable: deterministic, conservative role routing.
-    }
+    // Deterministic routing avoids making any model call before the mandatory
+    // transversal security assessment in runTask.
+    const ruleRoute = (q: string) => /\\b(ma boutique|mon magasin|mes ventes|mes commandes vendeur|publier|modifier (un|le|mon) produit|fiche produit|stock de ma|inventaire de ma|chiffre d'affaires|retoucher|retouche|fond (premium|professionnel)|nouveau décor|variantes? photo|filigrane|studio photo|seller|my shop|my sales|inventory|product listing)\\b/i.test(q) ? "seller" : "buyer";
+    const routed = ruleRoute(question);
     task = routed === "seller" ? "seller" : "assistant";
-    await logGuardEvent({ user_id: user.id, conversation_id: String(body.conversation_id || "") || null, assistant_mode: "auto", task, event_code: "auto_role_routed", severity: "info", provider: routeProvider, request_id: requestId, detail: "Routage automatique vers le rôle adéquat; question non enregistrée dans la télémétrie." });
+    await logGuardEvent({ user_id: user.id, conversation_id: String(body.conversation_id || "") || null, assistant_mode: "auto", task, event_code: "auto_role_routed", severity: "info", provider: "router:rules", request_id: requestId, detail: "Routage déterministe vers le rôle adéquat; question non enregistrée dans la télémétrie." });
   }
   if (!KNOWN_TASKS.has(task)) return J({ error: "Tâche inconnue." }, 400);
 
