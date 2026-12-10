@@ -40,7 +40,7 @@
   }
   function enhance(button) {
     if (!(button instanceof HTMLButtonElement)) return;
-    const isOrder = button.id === "kobara-place" && /préparation du paiement/i.test(button.textContent || "");
+    const isOrder = button.id === "kobara-place" && /préparation du paiement/i.test(button.textContent || "") || button.dataset.vaAnimation === "fill" && button.disabled;
     const spinner = button.querySelector(".spin");
     if (!isOrder && !spinner) {
       if (!button.disabled) { delete button.dataset.vaLoading; button.classList.remove("va-is-loading"); }
@@ -49,7 +49,7 @@
     if (button.dataset.vaLoading === "1") return;
     const label = isOrder ? "Préparation du paiement…" :
       (button.textContent || "").replace(/\s+/g, " ").trim() || "Chargement…";
-    const isLogin = button.id === "liGo" || button.id === "gIn" || /connexion/i.test(label);
+    const isLogin = button.id === "liGo" || button.id === "gIn" || button.dataset.vaAnimation === "draw" || /connexion|sign in|log in/i.test(label);
     const mode = isOrder ? "fill" : isLogin ? "draw" : "swing";
     button.dataset.vaLoading = "1";
     button.classList.add("va-is-loading");
@@ -63,24 +63,6 @@
     if (root && root.querySelectorAll) root.querySelectorAll("button").forEach(enhance);
   }
 
-  function replaceBootLogo() {
-    const logo = document.querySelector(".boot__logo");
-    if (!logo || logo.dataset.vaLoginAnimation === "1") return;
-    const wrap = document.createElement("div");
-    wrap.className = "va-boot-login";
-    wrap.setAttribute("role", "img");
-    wrap.setAttribute("aria-label", "VAlex — préparation");
-    wrap.innerHTML = '<svg viewBox="180 -60 660 750" aria-hidden="true" focusable="false">' +
-      '<path class="va-boot-wave va-boot-wave-1" d="M236 444C190 474 167 520 168 562C170 630 245 665 342 663C480 661 660 626 782 590C650 614 470 643 340 642C260 641 197 610 196 547C196 508 211 478 236 444Z"/>' +
-      '' +
-      '<g class="va-boot-bag"><path class="va-boot-trace" d="M404 262V192C412 105 466 54 540 54C614 54 666 108 678 200L681 262"/>' +
-      '<path class="va-boot-trace" d="M310 212C298 225 292 250 280 300L232 560Q222 610 262 640C320 665 640 620 750 590Q808 575 801 525L763 258Q755 215 710 211L398 198Q330 192 310 212Z"/>' +
-      '<path class="va-boot-trace" d="M375 312L540 548L705 312"/></g></svg>' +
-      '<span class="va-boot-word">VAlex</span>';
-    logo.replaceWith(wrap);
-  }
-
-  replaceBootLogo();
   scan(document);
   const observer = new MutationObserver(records => {
     for (const record of records) {
