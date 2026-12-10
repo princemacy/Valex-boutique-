@@ -44,3 +44,15 @@ test("site audits invoke the same security preflight before crawling or analysis
   const audit = source.slice(start, end);
   assert.match(audit, /await runSecurityReview\(\)/);
 });
+
+test("antifraud review sends only redacted aggregate signals to the safety agent", () => {
+  const start = source.indexOf('} else if (task === "scan_fraud") {');
+  const end = source.indexOf("\n    }", start);
+  assert.ok(start >= 0 && end > start);
+  const fraud = source.slice(start, end);
+  assert.match(fraud, /safeFraudFacts/);
+  assert.match(fraud, /flag\.type/);
+  assert.match(fraud, /flag\.severity/);
+  assert.match(fraud, /askWithAgents/);
+  assert.doesNotMatch(fraud, /flag\.ids|phone|buyer_id|order_id/);
+});
