@@ -652,3 +652,14 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - Total : 355 fonctions SECURITY DEFINER vérifiées sur ces deux schémas.
 - Recherche de SQL dynamique dans les fonctions SECURITY DEFINER : seul `public.rls_auto_enable()` utilise EXECUTE dynamique ; il s'agit d'un event trigger non exécutable par anon/authenticated et les identifiants sont passés via `format('%I', ...)`. `public.refund_complete()` a été revérifiée : son premier contrôle est `require_role(['admin','owner'], true)`, sans SQL dynamique effectif.
 - Aucune modification de privilège supplémentaire nécessaire à ce stade.
+
+
+## 2026-12-10 18:08 UTC — suppression du seul EXECUTE accordé à PUBLIC
+
+- Audit ACL des 355 fonctions SECURITY DEFINER public/private : une seule avait encore un grant explicite `EXECUTE TO PUBLIC`, `public.shop_free_status(uuid)`.
+- La fonction est volontairement publique et possède déjà des grants directs à anon, authenticated et service_role. Le grant PUBLIC était donc inutile et plus large que nécessaire.
+- Migration appliquée : `20261210180814_remove_public_execute_from_shop_free_status` ; révocation du seul grant PUBLIC, sans retirer les grants directs.
+- Vérification : public_execute=false ; anon=true ; authenticated=true ; service_role=true.
+- Test transactionnel sous rôle anon : `shop_free_status(NULL)` continue de retourner le statut public attendu. Transaction annulée.
+- Après correction : 0 fonction SECURITY DEFINER dans public/private avec EXECUTE explicitement accordé à PUBLIC.
+- Migration commitée : `supabase/migrations/20261210180814_remove_public_execute_from_shop_free_status.sql`, commit `fbfcd4363de11108934b104fc1934b6fe73ffe30`.
