@@ -49,6 +49,7 @@ export function planAgents(input = {}) {
   ).length;
   const historyMessages = Math.max(0, Number(input.historyMessages) || 0);
   const requestLength = String(input.question || input.text || "").length;
+  const imageAnalysisOverhead = task === "describe" && Boolean(input.hasImage);
   return {
     agents: [...selected],
     parallel: [...selected].filter((id) => !["orchestrator", "security", "quality", "reporter"].includes(id)).length > 1,
@@ -58,7 +59,7 @@ export function planAgents(input = {}) {
     // This is a planning estimate only, never a charge or client-authorized price.
     complexity: specialistCount >= 3 || historyMessages >= 30 || requestLength >= 3000
       ? "high"
-      : specialistCount >= 2 || historyMessages >= 12 || requestLength >= 1200
+      : specialistCount >= 2 || historyMessages >= 12 || requestLength >= 1200 || imageAnalysisOverhead
         ? "medium"
         : "low",
   };
