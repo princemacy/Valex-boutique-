@@ -1490,6 +1490,7 @@ test("la récupération VAlex utilise un code alphanumérique et une fonction se
   assert.match(edge, /valex_password_reset_finish/);
   assert.match(edge, /vault_get/);
   assert.match(edge, /BREVO_API/);
+  assert.match(edge, /Veuillez attendre au moins 60 secondes/);
   assert.match(migration, /gen_salt\('bf', 12\)/);
   assert.match(migration, /interval '10 minutes'/);
   assert.match(migration, /attempts < 5/);
