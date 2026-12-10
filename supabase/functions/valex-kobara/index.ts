@@ -179,10 +179,12 @@ async function status(req:Request,b:Record<string,unknown>,userId:string) {
 async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:string) {
   const amountCents=moneyCents(b.amount_gds);
   const method=String(b.method??"moncash") as Method;
-  const idempotencyKey=String(b.idempotency_key??("legacy-"+userId+"-"+String(amountCents??0)+"-"+method+"-"+String(Math.floor(Date.now()/1800000))).trim();
+  // Compatibilité temporaire : l’ancienne interface ne transmettait pas encore de clé.
+  // Une même recharge utilisateur/montant/moyen réutilise la même clé pendant 30 minutes.
+  const idempotencyKey=String(b.idempotency_key??("legacy-"+userId+"-"+String(amountCents??0)+"-"+method+"-"+String(Math.floor(Date.now()/1800000)))).trim();
   if(amountCents===null||amountCents<10000||amountCents>100000000||!["moncash","natcash"].includes(method))
     return out({error:"Recharge invalide. Montant autorisé : 100 à 1 000 000 HTG."},422,req.headers.get("origin"));
-  if(!/^[A-Za-z0-9_-]{12,160}$/.test(idempotencyKey))
+  if(!/^[A-Za-z0-9_-]{12,120}$/.test(idempotencyKey))
     return out({error:"Clé d’idempotence de recharge invalide."},422,req.headers.get("origin"));
   const success=returnUrl(b.success_url),cancel=returnUrl(b.cancel_url);
   if(!success||!cancel)return out({error:"Adresse de retour non autorisée."},400,req.headers.get("origin"));
