@@ -19,7 +19,7 @@ test("each selected specialist runs independently and feeds the general reporter
   assert.equal(calls.length, 4);
   assert.deepEqual(result.execution.specialists, ["buyer", "research"]);
   assert.equal(result.execution.quality_review, true);
-  assert.equal(result.execution.provider_calls, 4);
+  assert.equal(result.execution.provider_calls, 5);
   assert.ok(calls[3].some((m) => m.content.includes("Constat sourcé et limité.")));
   assert.match(calls[3].find((m) => m.role === "system").content, /Conserve exactement les identifiants/);
 });
