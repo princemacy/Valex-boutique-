@@ -485,8 +485,9 @@ export default {
 
     if (u.pathname === "/ai-studio" || u.pathname === "/ai-studio.html") {
       if (req.method !== "GET" && req.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { "allow": "GET, HEAD" } });
-      const studioCSP = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; script-src 'self' 'unsafe-inline' https://js.sentry-cdn.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; connect-src 'self' https://amigpgmtbyfobbcjlave.supabase.co https://o4512573527621632.ingest.us.sentry.io; upgrade-insecure-requests";
-      return new Response(req.method === "HEAD" ? null : VALEX_AI_STUDIO_HTML, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": studioCSP, "x-content-type-options": "nosniff", "x-frame-options": "SAMEORIGIN", "referrer-policy": "strict-origin-when-cross-origin", "x-robots-tag": "noindex, nofollow" } });
+      const destination = new URL("/", u);
+      destination.searchParams.set("open-ai", "1");
+      return Response.redirect(destination.toString(), 302);
     }
 
     if ((u.pathname === "/buyer-wallet.html" || u.pathname === "/buyer-wallet" || u.pathname === "/buyer-wallet/") && (req.method === "GET" || req.method === "HEAD")) {
