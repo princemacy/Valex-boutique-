@@ -135,7 +135,7 @@ Deno.serve(async (req: Request) => {
       if (error) throw new Error("reset_request_failed");
       const row = Array.isArray(data) ? data[0] : data;
       if (!row?.accepted) {
-        return json({ error: "Veuillez attendre au moins 60 secondes avant de demander un nouveau code." }, 429);
+        return json({ ok: false, error: "Veuillez attendre au moins 60 secondes avant de demander un nouveau code." });
       }
       if (row?.recipient_email) {
         await sendCode(row.recipient_email, code);
