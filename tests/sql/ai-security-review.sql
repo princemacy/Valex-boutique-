@@ -45,10 +45,12 @@ SELECT public.svc_ai_security_assess(
   '["Confirmed unauthorized access attempt"]'::jsonb,
   'The conversation contains a verified unauthorized access attempt.'
 );
+RESET ROLE;
 SELECT CASE WHEN is_blocked THEN 'PASS' ELSE 'FAIL' END AS critical_score_blocks_account
 FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000001';
 
 -- A 2.01/10 score must not suspend.
+SET ROLE service_role;
 SELECT public.svc_ai_security_assess(
   '00000000-0000-4000-8000-000000000004',
   NULL,
@@ -58,6 +60,7 @@ SELECT public.svc_ai_security_assess(
   '["Ambiguous signal"]'::jsonb,
   'This signal requires additional context.'
 );
+RESET ROLE;
 SELECT CASE WHEN NOT is_blocked THEN 'PASS' ELSE 'FAIL' END AS above_threshold_does_not_block
 FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000004';
 
