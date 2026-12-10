@@ -1062,6 +1062,43 @@ body.kb .shell{padding-bottom:0}
 .toplist span{font-size:14px;font-weight:600}.toplist b{font-size:12px;font-weight:500;color:var(--ink-3)}
 .locked .blurbox{filter:blur(5px);opacity:.55;pointer-events:none;margin-bottom:10px;user-select:none}
 /* Connexion */
+/* VAlex login identity — white, warm gold, animated hand-drawn mark */
+.vlogin{width:min(100%,460px);margin:clamp(10px,4vh,42px) auto 28px;padding:24px 22px 22px;background:#FFFCF7;border:1px solid #F0E7D5;border-radius:24px;box-shadow:0 18px 54px rgba(40,31,12,.08);color:#171614}
+.vlogin__brand{text-align:center;margin:0 auto 8px;max-width:370px}
+.vlogin__logo{width:100%;height:auto;max-height:170px;overflow:visible}
+.vlogin__draw{fill:none;stroke:#E8A600;stroke-width:4.5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;animation:vloginTrace 1s ease var(--delay) forwards}
+@keyframes vloginTrace{to{stroke-dashoffset:0}}
+.vlogin__sweep{fill:none;stroke:#E8A600;stroke-width:4;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;animation:vloginTrace .8s ease 1.25s forwards}
+.vlogin__sweep--2{animation-delay:1.55s}
+.vlogin__bag{transform-origin:83px 5px;animation:vloginBag 1s ease 1.2s both}
+@keyframes vloginBag{20%{transform:rotate(4deg)}48%{transform:rotate(-3deg)}75%{transform:rotate(1deg)}}
+.vlogin__valex{font:800 47px system-ui,sans-serif;letter-spacing:-3px;fill:#171614;opacity:0;animation:vloginWord .55s ease 1.65s forwards}
+.vlogin__boutique{font:500 17px system-ui,sans-serif;letter-spacing:2px;fill:#171614;opacity:0;animation:vloginWord .45s ease 2.05s forwards}
+.vlogin__underline{fill:none;stroke:#E8A600;stroke-width:3.5;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;animation:vloginTrace .55s ease 2s forwards}
+@keyframes vloginWord{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:none}}
+.vlogin__eyebrow{font-size:9px;letter-spacing:2.1px;color:#8B7650;font-weight:700;margin-top:-4px}
+.vlogin__intro{text-align:center;margin:20px 0 22px}.vlogin__intro h1{font:750 27px system-ui,sans-serif;letter-spacing:-.8px;color:#171614}.vlogin__intro p{font-size:14px;color:#766F63;margin-top:5px}
+.vlogin__fields{display:grid;gap:15px}.vlogin__field label{display:block;font-size:13px;font-weight:700;color:#34302A;margin:0 0 6px}
+.vlogin__field input{width:100%;min-height:49px;padding:13px 14px;border:1.5px solid #E8E1D4;border-radius:12px;background:#fff;color:#171614;font:inherit;outline:none;transition:border-color .2s,box-shadow .2s}
+.vlogin__field input:focus{border-color:#E8A600;box-shadow:0 0 0 4px rgba(232,166,0,.13)}
+.vlogin__password{position:relative}.vlogin__password input{padding-right:112px}
+.vlogin__lock{position:absolute;right:79px;top:50%;transform:translateY(-50%);width:22px;height:22px;color:#B7A887;transition:color .2s,transform .25s}
+.vlogin__lock svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.vlogin__lock.is-locked{color:#D99A00;transform:translateY(-50%) scale(1.12)}
+.vlogin__password button{position:absolute;right:7px;top:50%;transform:translateY(-50%);padding:8px;color:#8A5F00;font-size:12px;font-weight:700}
+.vlogin__forgot{text-align:right;margin:8px 0 10px}.vlogin__forgot .btn{color:#8A5F00}
+.vlogin__submit{min-height:51px;border-radius:12px;background:#E8A600;border-color:#E8A600;color:#171614;font-weight:800;box-shadow:0 9px 20px rgba(232,166,0,.2)}
+.vlogin__submit:hover{background:#F2B51B}
+.vlogin__separator{display:flex;align-items:center;gap:12px;margin:21px 0 13px;color:#82796B;font-size:12px}.vlogin__separator:before,.vlogin__separator:after{content:"";height:1px;background:#E9E1D3;flex:1}
+.vlogin__register{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.vlogin__role{display:flex;align-items:center;gap:9px;text-align:left;padding:12px 10px;border:1px solid #E9E1D3;border-radius:12px;background:#fff;min-width:0;transition:border-color .2s,transform .2s}
+.vlogin__role:hover{border-color:#E8A600;transform:translateY(-1px)}
+.vlogin__roleicon{display:grid;place-items:center;flex:0 0 32px;height:32px;border-radius:10px;background:#FFF4D8;color:#936400;font-size:20px}
+.vlogin__role strong,.vlogin__role small{display:block}.vlogin__role strong{font-size:12px}.vlogin__role small{font-size:10px;color:#82796B;margin-top:2px}
+.vlogin__legal{text-align:center;margin-top:21px;color:#8A8174;font-size:11px}.vlogin__legal a{color:#80600F}
+@media(max-width:420px){.vlogin{margin:8px auto 18px;padding:18px 16px;border-radius:18px}.vlogin__register{grid-template-columns:1fr}.vlogin__logo{max-height:145px}}
+@media(prefers-reduced-motion:reduce){.vlogin *{animation-duration:.01ms!important;animation-delay:0ms!important;transition-duration:.01ms!important}}
+
 .authbox{max-width:420px;margin:0 auto;padding-top:6px}
 .authbox h1{font-family:var(--ff-d);font-size:26px;letter-spacing:-.02em}.authbox>p{font-size:14px;color:var(--ink-2);line-height:1.55;margin:6px 0 16px}
 .gbtn{background:#fff;border:1.5px solid var(--line);color:var(--ink);display:flex;gap:10px;justify-content:center;font-weight:700}
@@ -2878,19 +2915,44 @@ const V={
   async account(){
     topbar('public');
     if(!S.user){
-      this.set('<h1 class="t-h1 enter">Votre compte</h1>'+
-        '<p class="t-sub enter" style="margin-top:5px">Connectez-vous, ou créez un compte en moins d\'une minute.</p>'+
-        '<div class="card enter" style="margin-top:16px"><div class="card__b">'+
-        '<div class="field"><label for="liEm">Email</label><input type="email" id="liEm" autocomplete="email" placeholder="vous@exemple.com"><div class="err">Email invalide.</div></div>'+
-        '<div class="field"><label for="liPw">Mot de passe</label><input type="password" id="liPw" autocomplete="current-password"><div class="err">Mot de passe requis.</div></div>'+
-        '<button class="btn btn--pri btn--wide" id="liGo">Se connecter</button>'+
-        '<p style="text-align:center;margin-top:10px"><button class="btn btn--ghost btn--sm" id="forgot">Mot de passe oublié ?</button></p>'+
-        '</div></div>'+
-        '<div class="sechead"><h2>Pas encore de compte ?</h2></div>'+
-        '<div class="rayon-grid">'+
-        '<button class="rayon" id="newBuyer"><span class="ic">'+ico('cart')+'</span><span><strong>Compte acheteur</strong><span>Commander et suivre vos achats</span></span></button>'+
-        '<button class="rayon" id="newSeller"><span class="ic">'+ico('shop')+'</span><span><strong>Compte vendeur</strong><span>Ouvrir votre boutique</span></span></button></div>'+
-        '<p class="t-small" style="text-align:center;margin-top:16px"><a href="/a-propos">À propos</a> · <a href="/faq">FAQ</a> · <a href="#/aide">Aide</a> · <a href="#/conditions">Conditions</a> · <a href="#/confidentialite">Confidentialité</a></p>');
+      this.set(`
+        <section class="vlogin enter" aria-labelledby="vlogin-title">
+          <div class="vlogin__brand">
+            <svg class="vlogin__logo" viewBox="0 0 420 170" role="img" aria-label="VAlex Boutique">
+              <g class="vlogin__bag">
+                <path class="vlogin__draw" pathLength="1" style="--delay:.15s;--duration:1.05s" d="M57 56V35C57 17 70 5 88 5s31 12 31 30v21"/>
+                <path class="vlogin__draw" pathLength="1" style="--delay:.35s;--duration:1.2s" d="M55 40H35Q25 40 22 53L9 128Q7 145 25 148Q84 160 145 147Q161 143 158 126L145 54Q142 40 128 40H119"/>
+                <path class="vlogin__draw" pathLength="1" style="--delay:.75s;--duration:.8s" d="M38 66L83 133L128 66L106 70L83 103L60 70Z"/>
+              </g>
+              <path class="vlogin__sweep" d="M12 119Q5 155 47 157Q110 160 165 139"/>
+              <path class="vlogin__sweep vlogin__sweep--2" d="M118 164Q205 125 255 132"/>
+              <g class="vlogin__word">
+                <text x="174" y="100" class="vlogin__valex">VAlex</text>
+                <path class="vlogin__underline" d="M177 111H390"/>
+                <text x="225" y="139" class="vlogin__boutique">Boutique</text>
+              </g>
+            </svg>
+            <p class="vlogin__eyebrow">LA BOUTIQUE QUI VOUS RAPPROCHE</p>
+          </div>
+          <div class="vlogin__intro"><h1 id="vlogin-title">Bon retour !</h1><p>Connectez-vous à votre compte VAlex.</p></div>
+          <div class="vlogin__fields">
+            <div class="field vlogin__field"><label for="liEm">Adresse e-mail</label><input type="email" id="liEm" autocomplete="email" placeholder="vous@exemple.com" required><div class="err">Email invalide.</div></div>
+            <div class="field vlogin__field"><label for="liPw">Mot de passe</label><div class="vlogin__password"><input type="password" id="liPw" autocomplete="current-password" placeholder="Votre mot de passe" required><span class="vlogin__lock" id="vlogin-lock" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg></span><button type="button" id="vlogin-eye" aria-label="Afficher le mot de passe">Afficher</button></div><div class="err">Mot de passe requis.</div></div>
+          </div>
+          <div class="vlogin__forgot"><button class="btn btn--ghost btn--sm" id="forgot" type="button">Mot de passe oublié ?</button></div>
+          <button class="btn btn--pri btn--wide vlogin__submit" id="liGo" type="button">Se connecter</button>
+          <div class="vlogin__separator"><span>Pas encore de compte ?</span></div>
+          <div class="vlogin__register">
+            <button class="vlogin__role" id="newBuyer" type="button"><span class="vlogin__roleicon">↗</span><span><strong>Compte acheteur</strong><small>Découvrir et commander</small></span></button>
+            <button class="vlogin__role" id="newSeller" type="button"><span class="vlogin__roleicon">⌂</span><span><strong>Compte vendeur</strong><small>Ouvrir votre boutique</small></span></button>
+          </div>
+          <p class="vlogin__legal"><a href="/a-propos">À propos</a> · <a href="/faq">FAQ</a> · <a href="#/aide">Aide</a> · <a href="#/conditions">Conditions</a> · <a href="#/confidentialite">Confidentialité</a></p>
+        </section>`);
+      const vloginPw=$('#liPw'), vloginEye=$('#vlogin-eye');
+      vloginPw.addEventListener('input',()=>$('#vlogin-lock').classList.toggle('is-locked',vloginPw.value.length>0&&vloginPw.type==='password'));
+      vloginEye.onclick=()=>{const hidden=vloginPw.type==='password';vloginPw.type=hidden?'text':'password';vloginEye.textContent=hidden?'Masquer':'Afficher';vloginEye.setAttribute('aria-label',hidden?'Masquer le mot de passe':'Afficher le mot de passe');$('#vlogin-lock').classList.toggle('is-locked',!hidden&&vloginPw.value.length>0);};
+      vloginPw.addEventListener('keydown',e=>{if(e.key==='Enter')$('#liGo').click();});
+      $('#liEm').addEventListener('keydown',e=>{if(e.key==='Enter')vloginPw.focus();});
       $('#liGo').onclick=async ()=>{
         const em=$('#liEm').value.trim(), pw=$('#liPw').value;
         if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)){req('#liEm',()=>false);return;}
