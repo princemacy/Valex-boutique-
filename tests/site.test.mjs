@@ -678,14 +678,15 @@ test("la validation des photos de conversation accepte les extensions JPEG, PNG 
 });
 
 
-test("le bouton de navigation ouvre directement le profil social", () => {
+test("le cinquième onglet ouvre le compte et regroupe les routes du profil", () => {
   const html = site("index.html");
   const start = html.indexOf("function paintTabbar()");
   const end = html.indexOf("function topbar(", start);
+  assert.ok(start >= 0 && end > start);
   const tabbar = html.slice(start, end);
-  assert.ok(tabbar.includes("const last=['#/profil/me','Profil']"));
-  assert.ok(tabbar.includes("['profil','compte','mes-commandes'"));
-  assert.ok(html.includes("go('#/profil/me');"));
+  assert.ok(tabbar.includes("name:'compte',label:'Kont',href:'#/compte'"));
+  assert.ok(tabbar.includes("accountRoutes=['compte','profil','mes-commandes'"));
+  assert.ok(tabbar.includes("active:accountRoutes.includes(seg)"));
 });
 
 test("le vendeur peut ouvrir son profil depuis le menu et revenir à son espace", () => {
