@@ -474,3 +474,13 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - À faire : tester une adresse externe non membre de l'équipe pour signup/confirmation et recovery, vérifier le clic et le changement réel du mot de passe, et confirmer si SMTP personnalisé est activé. Ne pas affirmer que Brevo SMTP est actif sans preuve de configuration.
 
 **État du problème #7 : partiellement validé — recovery reçu; confirmation d'inscription et délivrabilité générale clients encore non vérifiées.**
+
+
+## 2026-12-10 — test des deux RPC de rapprochement Kobara
+
+- Test SQL transactionnel sous `SET ROLE authenticated`, avec les claims d'un profil acheteur simulé AAL1 :
+  - `admin_kobara_refund_reconcile(...)` a été bloquée par `require_role(['owner','admin'], true)`.
+  - `admin_kobara_refunds_list()` a été bloquée par le même contrôle.
+- La transaction a été annulée ; aucune écriture de remboursement, de portefeuille ou de commande n'a été effectuée.
+- Security Advisor relu après les contrôles : aucune issue de sévérité critical (check complet). Les avertissements restent à 24 anon / 215 authenticated.
+- Limite : il s'agit d'une simulation SQL de claims, pas d'une session HTTP réelle.
