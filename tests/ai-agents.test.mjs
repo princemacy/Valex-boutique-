@@ -53,6 +53,13 @@ test("composite research and image request adds specialists and quality review",
   assert.ok(plan.agents.includes("reporter"));
 });
 
+test("general reporter receives a private security summary without the numeric score", () => {
+  const prompt = reportContract("fr", { decision: "monitor", confidence: "medium", requiresHumanReview: true, score: 4 });
+  assert.match(prompt, /monitor/);
+  assert.match(prompt, /ne révèle jamais le score/);
+  assert.doesNotMatch(prompt, /"score":4/);
+});
+
 test("report contract prohibits unsupported success claims", () => {
   const prompt = reportContract("ht");
   assert.match(prompt, /kreyòl ayisyen/);
