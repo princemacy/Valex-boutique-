@@ -4,6 +4,14 @@ export const SECURITY_SCORE_SCALE = 10;
 // Product threshold confirmed by the owner: scores at or below 2/10 trigger temporary suspension pending human review.
 export const SECURITY_SUSPENSION_THRESHOLD = 2;
 
+export function redactSecuritySecrets(value) {
+  return String(value ?? "")
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----/gi, "[SECRET REDACTED]")
+    .replace(/\\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sb_secret_[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{30,})\\b/g, "[SECRET REDACTED]")
+    .replace(/\\bBearer\\s+[A-Za-z0-9._~+\\/-]{20,}/gi, "Bearer [SECRET REDACTED]")
+    .replace(/\\beyJ[A-Za-z0-9_-]{20,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\b/g, "[JWT REDACTED]");
+}
+
 export function normalizeSecurityAssessment(input = {}) {
   const score = Number(input.score);
   if (!Number.isFinite(score) || score < 0 || score > SECURITY_SCORE_SCALE) {
