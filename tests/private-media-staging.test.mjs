@@ -54,3 +54,12 @@ test("ad campaign uploads are staged and carry an explicit product-images publis
   assert.match(adModeration, /action: "review"/);
   assert.match(adModeration, /p_campaign: campaignId/);
 });
+
+test("legacy pending assets can only be quarantined into the private bucket", () => {
+  const migration = read("../supabase/migrations/20261210134000_allow_media_assets_staging_bucket.sql");
+  const quarantine = read("../supabase/functions/valex-media-quarantine/index.ts");
+  assert.match(migration, /'media-staging'/);
+  assert.match(quarantine, /\.eq\("status", "pending"\)/);
+  assert.match(quarantine, /destinationBucket: "media-staging"/);
+  assert.doesNotMatch(quarantine, /status:\s*"approved"|status:\s*"rejected"|remove\(/);
+});
