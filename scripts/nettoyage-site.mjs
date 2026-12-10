@@ -55,11 +55,11 @@ const rx = (s, re, b, label) => { if (!re.test(s)) throw new Error(label + " : m
   v = once(v, "if(aliases[p]){location.hash=\"#/\"+aliases[p];return;}", "if(aliases[p]){location.replace(\"#/\"+aliases[p]);return;}", "alias sans piège retour");
 
   // Apparence alignée sur le reste du site (noir/or, mêmes tailles)
-  v = all(v, "#132a4a", "#171614", "bleu marine");
+  v = all(v, "#132a4a", "#111111", "bleu marine");
   v = once(v, ".va-head h1{font-size:25px;line-height:1.2;margin:0}", ".va-head h1{font-family:var(--ff-d,inherit);font-size:24px;font-weight:800;letter-spacing:-.03em;line-height:1.2;margin:0}", "titre");
-  v = rx(v, /\.va-card\{[^}]*\}/, ".va-card{background:var(--card,#fff);border:1px solid var(--line,#E8E0D0);border-radius:var(--r-m,12px);padding:16px;margin:12px 0;box-shadow:none}", "carte");
-  v = rx(v, /\.va-input,\.va-page select,\.va-page textarea\{[^}]*\}/, ".va-input,.va-page select,.va-page textarea{box-sizing:border-box;width:100%;padding:10px 12px;border:1px solid var(--line,#E8E0D0);border-radius:var(--r-s,8px);background:var(--sunk,#F7F3EA);color:var(--ink,#171614);font:inherit;font-size:15px;min-height:44px}", "champs");
-  v = rx(v, /\.va-btn\{[^}]*\}\.va-btn\.secondary\{[^}]*\}\.va-btn\.orange\{[^}]*\}/, ".va-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid #171614;border-radius:var(--r-s,8px);padding:10px 17px;background:#171614;color:#fff!important;font-size:14.5px;font-weight:600;text-decoration:none;cursor:pointer;min-height:44px}.va-btn.secondary{background:var(--card,#fff);border-color:var(--line,#E8E0D0);color:#171614!important}.va-btn.orange{background:#D6A21D;border-color:#D6A21D;color:#fff!important}", "boutons");
+  v = rx(v, /\.va-card\{[^}]*\}/, ".va-card{background:var(--card,#FFFCF7);border:1px solid var(--line,#E8E8E8);border-radius:var(--r-m,12px);padding:16px;margin:12px 0;box-shadow:none}", "carte");
+  v = rx(v, /\.va-input,\.va-page select,\.va-page textarea\{[^}]*\}/, ".va-input,.va-page select,.va-page textarea{box-sizing:border-box;width:100%;padding:10px 12px;border:1px solid var(--line,#E8E8E8);border-radius:var(--r-s,8px);background:var(--sunk,#F6F6F6);color:var(--ink,#111111);font:inherit;font-size:15px;min-height:44px}", "champs");
+  v = rx(v, /\.va-btn\{[^}]*\}\.va-btn\.secondary\{[^}]*\}\.va-btn\.orange\{[^}]*\}/, ".va-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid #111111;border-radius:var(--r-s,8px);padding:10px 17px;background:#111111;color:#FFFCF7!important;font-size:14.5px;font-weight:600;text-decoration:none;cursor:pointer;min-height:44px}.va-btn.secondary{background:var(--card,#FFFCF7);border-color:var(--line,#E8E8E8);color:#111111!important}.va-btn.orange{background:#FF6A00;border-color:#FF6A00;color:#FFFCF7!important}", "boutons");
   save("ENHANCEMENTS_JS", c.line, v);
 }
 
@@ -108,7 +108,7 @@ const rx = (s, re, b, label) => { if (!re.test(s)) throw new Error(label + " : m
   const c = lit("BRAND_MARK"); let v = c.value;
   v = once(v, "%23C24F00", "%23FF6A00", "logo");
   save("BRAND_MARK", c.line, v);
-  src = all(src, "#8C6411", "#D6A21D", "logo écran de démarrage");
+  src = all(src, "#C24F00", "#FF6A00", "logo écran de démarrage");
 }
 
 src = src.replace(/^/, "// nettoyage-2026-12-03 : doublons, menu compte, squelettes, logo (voir scripts/nettoyage-site.mjs)\n");
