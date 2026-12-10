@@ -8692,7 +8692,7 @@ function admImg(c){
   return imgUrl(c.imagePath.slice(0,i),c.imagePath.slice(i+1));
 }
 function admMedia(c){
-  const src=X.canPreviewAd(c)?admImg(c):null;
+  const src=c.previewUrl||(X.canPreviewAd(c)?admImg(c):null);
   return '<div class="admitem"><div class="admthumb">'+(src?'<img src="'+attr(src)+'" alt="" loading="lazy">':'<span>'+ico('image',2)+'</span>')+'</div>'+
     '<div class="admitem__b"><div class="admitem__h"><b>'+esc(c.title)+'</b>'+
       '<span class="badge '+admTone(c.moderationStatus)+'" style="margin-left:auto">'+esc(c.moderationLabel)+'</span></div>'+
