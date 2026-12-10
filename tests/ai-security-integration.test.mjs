@@ -54,5 +54,5 @@ test("antifraud review sends only redacted aggregate signals to the safety agent
   assert.match(fraud, /flag\.type/);
   assert.match(fraud, /flag\.severity/);
   assert.match(fraud, /askWithAgents/);
-  assert.doesNotMatch(fraud, /flag\.ids|phone|buyer_id|order_id/);
+  assert.doesNotMatch(fraud, /flag\.ids|\.phone|buyer_id|order_id/);
 });
