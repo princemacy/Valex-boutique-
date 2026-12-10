@@ -6062,9 +6062,9 @@ V.orderDetail=async function(id){
   const awaiting=o.payment_method==='online'&&o.fulfillment_state==='paid'&&(o.seller_decision==null||o.seller_decision==='pending');
   const msg=awaiting
     ?'Paiement confirmé. Votre commande attend la réponse du vendeur avant le '+(o.accept_by?fdt(o.accept_by):'la fin du délai de 24 heures')+'. Si le vendeur refuse ou ne répond pas, un remboursement intégral sera lancé vers le portefeuille utilisé au paiement.'
-    :({pending:'Le vendeur n\\'a pas encore accepté. Il a jusqu\\'au <b>'+(o.accept_by?fdt(o.accept_by):'—')+'</b> pour répondre.',
-      confirmed:'Le vendeur a accepté : il prépare votre colis.', shipped:'Votre colis est en route. Donnez votre code seulement quand l\\'article est dans vos mains.',
-      delivered:'Commande livrée. Merci d\\'avoir commandé sur VAlex.', cancelled:'Commande annulée'+(o.cancel_reason?' : '+esc(o.cancel_reason):'.')}[o.status]);
+    :({pending:'Le vendeur n\'a pas encore accepté. Il a jusqu\\'au <b>'+(o.accept_by?fdt(o.accept_by):'—')+'</b> pour répondre.',
+      confirmed:'Le vendeur a accepté : il prépare votre colis.', shipped:'Votre colis est en route. Donnez votre code seulement quand l\'article est dans vos mains.',
+      delivered:'Commande livrée. Merci d\'avoir commandé sur VAlex.', cancelled:'Commande annulée'+(o.cancel_reason?' : '+esc(o.cancel_reason):'.')}[o.status]);
   if(h&&msg)h.insertAdjacentHTML('afterend','<div class="ostate ostate--'+o.status+' enter" id="orderState">'+ico(o.status==='pending'?'clock':o.status==='cancelled'?'x':'pkg',2)+'<span>'+msg+'</span></div>'+HOWTO);
 };
 })();
