@@ -27,6 +27,41 @@ const J = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, 
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 
+// AI-generated drafts are private until the seller explicitly publishes them
+// through the catalog media flow. The bucket has no client-facing RLS grants;
+// only this service-role Edge Function writes and signs short-lived previews.
+const AI_PRIVATE_MEDIA_BUCKET = "ai-private-media";
+const AI_PREVIEW_TTL_SECONDS = 3600;
+
+async function savePrivateAiPreview(userId: string, bytes: Uint8Array, signal?: AbortSignal) {
+  if (!userId || !bytes?.byteLength || bytes.byteLength > 5 * 1024 * 1024) {
+    throw new InputError("Le résultat image dépasse la limite autorisée.", 413, "invalid_image_result");
+  }
+  let normalized: Uint8Array;
+  try {
+    const decoded = await ImageScript.decode(bytes);
+    if (decoded.width < 1 || decoded.height < 1 || decoded.width > 8192 || decoded.height > 8192 || decoded.width * decoded.height > 40000000) {
+      throw new Error("dimensions_invalides");
+    }
+    normalized = await decoded.encodePNG();
+  } catch {
+    throw new InputError("Le résultat généré n’est pas une image valide.", 422, "invalid_image_result");
+  }
+  if (!normalized.byteLength || normalized.byteLength > 5 * 1024 * 1024) {
+    throw new InputError("Le résultat image dépasse la limite autorisée.", 413, "invalid_image_result");
+  }
+  const path = userId + "/" + crypto.randomUUID() + ".png";
+  const bucket = admin.storage.from(AI_PRIVATE_MEDIA_BUCKET);
+  const saved = await bucket.upload(path, normalized, { contentType: "image/png", upsert: false });
+  if (saved.error) throw new AIUnavailableError("Le résultat a été généré, mais son stockage privé a échoué. Réessayez.");
+  const signed = await bucket.createSignedUrl(path, AI_PREVIEW_TTL_SECONDS);
+  if (signed.error || !signed.data?.signedUrl) {
+    try { await bucket.remove([path]); } catch (_) { /* best-effort cleanup */ }
+    throw new AIUnavailableError("Le résultat a été stocké, mais son aperçu privé n’a pas pu être créé.");
+  }
+  return { path, url: signed.data.signedUrl, expires_in: AI_PREVIEW_TTL_SECONDS };
+}
+
 async function logGuardEvent(event: {
   user_id?: string | null; conversation_id?: string | null; assistant_mode: string;
   task: string; event_code: string; severity: string; provider?: string | null;
@@ -571,26 +606,17 @@ async function cleanPhoto(
     const contentType = imageResponse.headers.get("content-type") || "image/png";
     if (!contentType.startsWith("image/")) throw new Error("Format de résultat invalide.");
 
-    if (bytes.byteLength <= 3 * 1024 * 1024 && options.userId && options.shopId) {
-      const path = `ai-edits/${options.shopId}/${options.userId}/${crypto.randomUUID()}.png`;
-      const saved = await admin.storage.from("product-images").upload(path, bytes, {
-        contentType: "image/png", upsert: false,
-      });
-      if (!saved.error) {
-        const pub = admin.storage.from("product-images").getPublicUrl(path);
-        return {
-          advice, provider: r.provider, cutout: pub.data.publicUrl,
-          cutout_persisted: true, cutout_type: "image/png",
-          note: "Fond retiré par Bria. Le PNG transparent est enregistré dans votre espace photo."
-        };
-      }
-    }
-
-    // Fallback link is temporary (Bria hosts it for a limited period).
+    const declaredLength = Number(imageResponse.headers.get("content-length") || 0);
+    if (declaredLength > 5 * 1024 * 1024) throw new Error("Résultat trop volumineux.");
+    const bytes = new Uint8Array(await imageResponse.arrayBuffer());
+    if (!bytes.byteLength || bytes.byteLength > 5 * 1024 * 1024) throw new Error("Résultat trop volumineux.");
+    const stored = await savePrivateAiPreview(options.userId || "", bytes, options.signal);
     return {
-      advice, provider: r.provider, cutout: outputUrl,
-      cutout_persisted: false, cutout_type: "image/png", cutout_expires_in_days: 3,
-      note: "Fond retiré par Bria. Téléchargez ce résultat rapidement pour le conserver."
+      advice, provider: r.provider, cutout: stored.url,
+      cutout_persisted: true, cutout_bucket: AI_PRIVATE_MEDIA_BUCKET,
+      cutout_path: stored.path, cutout_expires_in: stored.expires_in,
+      cutout_type: "image/png",
+      note: "Fond retiré. Le PNG est enregistré dans votre espace privé ; son aperçu temporaire expire après une heure."
     };
   } catch (error) {
     return {
@@ -730,17 +756,18 @@ async function sellerPhotoEdit(
     if (!/^PASS(?:\s|$)/i.test(review.text.trim())) {
       throw new InputError("L’image générée n’a pas passé le contrôle de sécurité VAlex et n’a pas été enregistrée. " + review.text.slice(0, 220), 422, "image_output_review_failed");
     }
-    const path = "ai-edits/" + options.shopId + "/" + options.userId + "/" + crypto.randomUUID() + ".png";
-    const saved = await admin.storage.from("product-images").upload(path, bytes, { contentType: "image/png", upsert: false });
-    if (saved.error) throw new AIUnavailableError("L’image a été générée, mais son enregistrement sécurisé a échoué. Réessayez ; aucun résultat non sauvegardé ne sera présenté comme définitif.");
-    images.push({ url: admin.storage.from("product-images").getPublicUrl(path).data.publicUrl, saved: true, seed: payload?.result?.seed });
+    const stored = await savePrivateAiPreview(options.userId, bytes, options.signal);
+    images.push({
+      url: stored.url, saved: true, bucket: AI_PRIVATE_MEDIA_BUCKET,
+      path: stored.path, expires_in: stored.expires_in, seed: payload?.result?.seed,
+    });
   }
   return {
     images,
     image: images[0]?.url || null,
     provider: "cloudflare:@cf/black-forest-labs/flux-2-klein-4b",
     action,
-    note: "Image traitée par FLUX.2 Klein dans l’allocation Workers AI gratuite disponible, contrôlée puis enregistrée dans votre espace photo. Vérifiez le résultat avant de l’utiliser.",
+    note: "Image traitée par FLUX.2 Klein, contrôlée puis enregistrée dans votre espace privé. L’aperçu expire après une heure ; publiez-la explicitement dans le catalogue si vous souhaitez la rendre visible.",
   };
 }
 
