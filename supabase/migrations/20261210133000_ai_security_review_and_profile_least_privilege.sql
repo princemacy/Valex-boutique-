@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS public.ai_security_assessments (
     'reinstated','banned'
   )),
   account_blocked boolean NOT NULL DEFAULT false,
+  previously_blocked boolean NOT NULL DEFAULT false,
   reviewed_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
   reviewed_at timestamptz,
   admin_note text,
@@ -64,6 +65,7 @@ DECLARE
   v_id uuid;
   v_status text;
   v_block boolean := false;
+  v_was_blocked boolean := false;
   v_evidence jsonb := coalesce(p_evidence, '[]'::jsonb);
   v_rationale text := left(trim(coalesce(p_rationale,'')),1200);
 BEGIN
@@ -95,7 +97,7 @@ BEGIN
     RAISE EXCEPTION 'Conversation ownership mismatch' USING errcode='42501';
   END IF;
 
-  SELECT role::text INTO v_role FROM public.profiles WHERE id=p_user FOR UPDATE;
+  SELECT role::text,is_blocked INTO v_role,v_was_blocked FROM public.profiles WHERE id=p_user FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Unknown user' USING errcode='P0002'; END IF;
 
   v_block := p_score <= 2 AND v_role NOT IN ('admin','owner');
@@ -108,9 +110,9 @@ BEGIN
   END;
 
   INSERT INTO public.ai_security_assessments(
-    request_id,user_id,conversation_id,score,confidence,evidence,rationale,status,account_blocked
+    request_id,user_id,conversation_id,score,confidence,evidence,rationale,status,account_blocked,previously_blocked
   ) VALUES (
-    trim(p_request_id),p_user,p_conversation,p_score,p_confidence,v_evidence,v_rationale,v_status,v_block
+    trim(p_request_id),p_user,p_conversation,p_score,p_confidence,v_evidence,v_rationale,v_status,v_block,v_was_blocked
   )
   ON CONFLICT (request_id) DO NOTHING
   RETURNING id INTO v_id;
@@ -184,14 +186,15 @@ BEGIN
   END IF;
 
   IF p_decision='reinstate' THEN
-    UPDATE public.profiles SET is_blocked=false WHERE id=v_case.user_id;
+    -- Do not remove a suspension that existed before this AI security case.
+    UPDATE public.profiles SET is_blocked=v_case.previously_blocked WHERE id=v_case.user_id;
   ELSE
     UPDATE public.profiles SET is_blocked=true WHERE id=v_case.user_id;
   END IF;
 
   UPDATE public.ai_security_assessments
   SET status=CASE WHEN p_decision='reinstate' THEN 'reinstated' ELSE 'banned' END,
-      account_blocked=(p_decision='ban'),
+      account_blocked=CASE WHEN p_decision='ban' THEN true ELSE v_case.previously_blocked END,
       reviewed_by=auth.uid(),
       reviewed_at=now(),
       admin_note=nullif(v_note,'')
