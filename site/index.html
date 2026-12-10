@@ -8195,11 +8195,44 @@ V.finances=async function(){
   body.appendChild(wdCard);
   const wd=ov.withdrawals.slice(0,40);
   wdCard.innerHTML='<div class="card__h">'+ico('ret',2)+'<h3>Demandes de retrait</h3><span class="badge badge--soon" style="margin-left:auto">'+esc(String(ov.withdrawals.length))+'</span></div>'+
-    '<div class="card__b">'+(wd.length?'<div class="finlist">'+wd.map(w=>
-      '<div class="finrow"><span class="finrow__l"><b>'+esc(w.statusLabel)+' · '+esc(w.provider==='natcash'?'NatCash':w.provider==='moncash'?'MonCash':'Retrait')+'</b>'+
-      '<em>'+esc(w.destination||'')+' · '+esc(finWhen(w.requestedAt))+'</em></span>'+
-      '<span class="finrow__m"><span>Net <b>'+esc(finMoney(w.netCents))+'</b></span><span>Frais '+esc(finMoney(w.feeCents))+'</span></span></div>').join('')+'</div>':
+    '<div class="card__b"><p class="t-small">Le QG effectue le versement MonCash/NatCash hors site. Marquez « Payé » uniquement après confirmation du transfert externe. Les décisions exigent une session MFA.</p>'+
+    (wd.length?'<div class="finlist">'+wd.map(w=>{
+      const active=['requested','approved','processing'].includes(w.status);
+      const actions=w.status==='requested'?[['approved','Approuver'],['rejected','Refuser']]:
+        w.status==='approved'?[['processing','Marquer en cours'],['paid','Confirmer payé'],['rejected','Refuser']]:
+        w.status==='processing'?[['paid','Confirmer payé'],['failed','Échec du versement']]:[];
+      return '<div class="finrow" data-wd-row="'+attr(w.id)+'"><span class="finrow__l"><b>'+esc(w.statusLabel)+' · '+esc(w.provider==='natcash'?'NatCash':w.provider==='moncash'?'MonCash':'Retrait')+'</b>'+
+      '<em>'+esc(w.destination||'')+' · '+esc(finWhen(w.requestedAt))+' · demande '+esc(w.id.slice(0,8))+'</em></span>'+
+      '<span class="finrow__m"><span>Net <b>'+esc(finMoney(w.netCents))+'</b></span><span>Frais '+esc(finMoney(w.feeCents))+'</span></span>'+
+      (active?'<div class="field" style="width:100%;margin-top:8px"><label>Référence du versement externe (obligatoire pour « Payé »)</label><input data-wd-ref maxlength="200" placeholder="Référence MonCash/NatCash"></div>'+
+        '<div class="field" style="width:100%;margin-top:6px"><label>Note de traitement (obligatoire pour refus/échec)</label><input data-wd-note maxlength="300" placeholder="Motif ou preuve de versement"></div>'+
+        '<div class="btn-row" style="width:100%;margin-top:8px">'+actions.map(([to,label])=>'<button class="btn btn--sm '+(to==='rejected'||to==='failed'?'btn--danger':'btn--pri')+'" data-wd-action="'+to+'">'+esc(label)+'</button>').join('')+'</div>':'')+
+      '</div>';
+    }).join('')+'</div>':
       '<div class="p47note">'+ico('alert',2)+'<span>Aucune demande de retrait.</span></div>')+'</div>';
+  wdCard.querySelectorAll('[data-wd-action]').forEach(btn=>btn.onclick=async()=>{
+    const row=btn.closest('[data-wd-row]'); if(!row)return;
+    const request=ov.withdrawals.find(x=>x.id===row.dataset.wdRow); if(!request)return;
+    const status=btn.dataset.wdAction;
+    const ref=(row.querySelector('[data-wd-ref]')||{}).value?.trim()||'';
+    const note=(row.querySelector('[data-wd-note]')||{}).value?.trim()||'';
+    if(status==='paid'&&(!ref||ref.length>200)){toast('Saisissez la référence du versement confirmé.');return;}
+    if(['rejected','failed'].includes(status)&&note.length<10){toast('Ajoutez un motif de 10 caractères minimum.');return;}
+    const confirmText=status==='paid'
+      ?'Je confirme que le versement externe est terminé et que le montant net est arrivé au portefeuille du vendeur.'
+      :['rejected','failed'].includes(status)
+        ?'Le versement n’a pas été effectué. Le système restituera intégralement le montant et les frais au portefeuille du vendeur.'
+        :'Cette décision met à jour le traitement de la demande, sans déclencher de transfert automatique.';
+    const ok=await ask({title:'Confirmer : '+({approved:'approuver',processing:'mettre en cours',paid:'marquer payé',rejected:'refuser',failed:'enregistrer un échec'}[status]||status)+' ?',body:'<p>'+esc(finMoney(request.amountCents))+' · net '+esc(finMoney(request.netCents))+'</p><p>'+esc(confirmText)+'</p>',ok:'Confirmer',danger:['rejected','failed'].includes(status)});
+    if(!ok)return;
+    busy(btn,true,'Traitement…');
+    try{
+      const {data,error}=await sb.rpc('withdrawal_decide',{p_id:request.id,p_status:status,p_ref:ref||null,p_note:note||null});
+      if(error)throw error;
+      toast('Décision de retrait enregistrée.');
+      V.finances();
+    }catch(err){busy(btn,false);toast((err&&err.message)||'Décision refusée.');}
+  });
 
   const feeCard=document.createElement('div');
   feeCard.className='card enter';
