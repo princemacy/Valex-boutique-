@@ -1258,6 +1258,9 @@ test("Firebase Analytics reste désactivé sans consentement et ne journalise pa
   assert.match(html, /<script type="module" src="\/firebase-analytics\.js"><\/script>/);
   assert.match(analytics, /valex\.analytics\.consent\.v1/);
   assert.match(analytics, /if \(readChoice\(\) === 'accepted'\) startCollection\(\)/);
+  assert.doesNotMatch(analytics, /va-analytics-settings/);
+  assert.match(analytics, /data-va-analytics-settings/);
+  assert.match(analytics, /syncPrivacyPreferencesEntry/);
   assert.match(analytics, /send_page_view: false/);
   assert.match(analytics, /allow_google_signals: false/);
   assert.match(analytics, /page_title: 'VAlex Boutique'/);
@@ -1408,4 +1411,25 @@ test("les demandes d'assistance permettent les pièces jointes et le transfert I
   assert.match(support, /export async function uploadAttachment/);
   assert.ok(staff.includes('clean.startsWith(id + "/")'));
   assert.match(staff, /createSignedUrl\(clean, 600\)/);
+});
+
+
+test("AI Studio réellement servi par le Worker affiche les personas VAlex standard et Pro", () => {
+  const worker = site("_worker.js");
+  const match = worker.match(/const VALEX_AI_STUDIO_HTML = ("(?:\\.|[^"\\])*");/s);
+  assert.ok(match, "Worker must contain the AI Studio HTML response");
+  const studio = JSON.parse(match[1]);
+  assert.match(studio, /name:"Maky"/);
+  assert.match(studio, /name:"Vira"/);
+  assert.match(studio, /a\.name=PRO_ACCESS\.buyer\?"Macy":"Maky"/);
+  assert.match(studio, /a\.name=PRO_ACCESS\.seller\?"Ulyss":"Vira"/);
+  assert.match(studio, /assistant_persona:routeToPhoto\?"photo":a\.id==="boutique"\?\(PRO_ACCESS\.seller\?"ulyss":"vira"\):\(PRO_ACCESS\.buyer\?"macy":"maky"\)/);
+  assert.doesNotMatch(studio, /name:"Naya"|name:"Kanel"/);
+});
+
+test("les préférences Analytics restent accessibles depuis la politique de confidentialité sans bouton flottant", () => {
+  const analytics = site("firebase-analytics.js");
+  assert.doesNotMatch(analytics, /va-analytics-settings/);
+  assert.match(analytics, /data-va-analytics-settings/);
+  assert.match(analytics, /renderBanner\(true\)/);
 });
