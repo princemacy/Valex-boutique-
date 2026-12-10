@@ -1,3 +1,5 @@
+import supportApi from "./support.js";
+
 const AI_ENDPOINT = "valex-ai";
 const MAX_HISTORY = 60;
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -421,8 +423,11 @@ function mountVAlexAIHub() {
     buyer.innerHTML = "<span>Crédits acheteur</span><strong>" + creditTotal("buyer", "chat") + "</strong>";
     const seller = document.createElement("div");
     seller.className = "vahub-setting-line";
-    seller.innerHTML = "<span>Crédits boutique</span><strong>" + (creditTotal("seller", "general") + creditTotal("seller", "photo")) + "</strong>";
-    pop.append(buyer, seller);
+    seller.innerHTML = "<span>Crédits boutique</span><strong>" + creditTotal("seller", "general") + "</strong>";
+    const photo = document.createElement("div");
+    photo.className = "vahub-setting-line";
+    photo.innerHTML = "<span>Crédits photo</span><strong>" + creditTotal("seller", "photo") + "</strong>";
+    pop.append(buyer, seller, photo);
     const packHeading = document.createElement("div");
     packHeading.className = "vahub-pop-title";
     packHeading.textContent = "Packs disponibles";
@@ -620,7 +625,7 @@ function mountVAlexAIHub() {
         content: String(m.content || "").slice(0, 4000),
       })).filter((m) => m.content.trim());
       if (!transcript.length) throw new Error("Commencez une conversation avant de demander un agent humain.");
-      const support = window.VAlexSupport;
+      const support = window.VAlexSupport || supportApi;
       if (!support?.openAITicket || !support?.saveAITranscript || !support?.escalateToHuman) throw new Error("Le transfert vers l’assistance n’est pas disponible.");
       const ticketId = await support.openAITicket({ subject: "Transfert IA VAlex", category: "other", language: "fr" });
       await support.saveAITranscript(ticketId, transcript, "fr");
