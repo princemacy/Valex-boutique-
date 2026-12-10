@@ -64,3 +64,28 @@ The authenticated findings include normal user RPCs and admin RPCs. Admin RPCs w
 ## Operational rule
 
 Do not run blanket statements such as `REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM anon, authenticated`. The current RLS policies contain PUBLIC-role references to several helper functions. Any future reduction must first split those policies into public-read and authenticated-owner/admin policies, update function grants, and test anonymous storefront access and authenticated owner/admin access.
+
+## Follow-up — order lookup hardening and role matrix (14:04 UTC)
+
+Migration applied to production and committed to GitHub:
+- `20261210140325_strengthen_public_order_lookup_code_entropy`
+- `supabase/migrations/20261210140325_strengthen_public_order_lookup_code_entropy.sql`
+- Commit: `78f75dbddac3c199491ffbb9e1a8434ce2c5cf64`
+
+Changes:
+- New `orders.pay_code` values are generated with 8 cryptographically random decimal digits using rejection sampling (no modulo bias).
+- The existing unique partial index `orders_pay_code_uq` remains the collision guard.
+- `order_by_paycode(text)` now accepts only 8-digit codes and allows 3 attempts per client IP per 10-minute window.
+- The separate delivery/receipt code is unchanged.
+- Before migration, production had 0 orders and 0 pay_code values; no existing code was invalidated.
+
+Tests:
+- Generated 100 codes through a temporary table/trigger in a rolled-back transaction: 100/100 unique and exactly 8 digits.
+- Anonymous lookup with a well-formed but nonexistent code returned NULL.
+- Six- and seven-digit input returned NULL.
+- Rate-limit test in a rolled-back transaction confirmed the 4th attempt is rejected after 3 attempts.
+- Role-matrix simulation used existing profile IDs inside a rolled-back transaction: seller ownership accepted; buyer access to that seller's shop rejected; admin AAL1 rejected; admin AAL2 accepted.
+- These are database-context tests with simulated JWT claims, not real HTTP sessions. Real buyer/seller/influencer/QG session testing remains open.
+- A successful nominal lookup cannot yet be tested because production has no order fixture. Do not create an artificial production order just to clear the test.
+
+The public lookup endpoint remains available by design. The linter still flags the intentionally public RPCs; do not suppress or revoke them blindly.
