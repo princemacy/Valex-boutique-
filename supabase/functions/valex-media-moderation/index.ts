@@ -127,6 +127,8 @@ Deno.serve(async (req: Request) => {
       }
       if (asset.product_id) {
         await admin.from("product_images").delete().eq("product_id", asset.product_id).eq("storage_path", asset.storage_path);
+      } else if (asset.publish_bucket === "product-images") {
+        await admin.from("ad_campaigns").update({ image_path: null }).eq("image_path", asset.storage_path);
       } else {
         await admin.from("shops").update({ logo_url: null, banner_url: null }).eq("id", asset.shop_id)
           .or(`logo_url.eq.${asset.storage_path},banner_url.eq.${asset.storage_path}`);
