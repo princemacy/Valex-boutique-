@@ -3118,6 +3118,7 @@ const V={
       const {error}=await sb.from('shops').update(patch).eq('id',s.id);
       busy('#saveShop',false);
       if(error)return fail(error,'Boutique');
+      if(newLogoPath&&s.logo_url&&s.logo_url!==newLogoPath)await releaseMediaByPaths([s.logo_url],'logo remplace');
       await loadSession(); paintNav(); flashSaved('#saveShop','Enregistré'); toast('Boutique mise à jour.');
     };
   },
@@ -6242,8 +6243,9 @@ V.becomeSeller=function(){ if(!S.user){ toast('Créez d\'abord votre compte grat
 async function shopPic(kind){
   const inp=document.createElement('input'); inp.type='file'; inp.accept='image/*';
   inp.onchange=async ()=>{ const f=inp.files[0]; if(!f)return;
-    try{ toast('Envoi de l\'image…'); const path=await upload('shop-logos',f,kind==='banner'?1400:500,.82);
+    try{ toast('Envoi de l\'image…'); const oldPath=kind==='banner'?S.shop.banner_url:S.shop.logo_url; const path=await upload('shop-logos',f,kind==='banner'?1400:500,.82);
       const {error}=await sb.from('shops').update(kind==='banner'?{banner_url:path}:{logo_url:path}).eq('id',S.shop.id); if(error)throw error;
+      if(oldPath&&oldPath!==path)await releaseMediaByPaths([oldPath],kind==='banner'?'banniere remplacee':'logo remplace');
       await loadSession(); toast(kind==='banner'?'Bannière changée.':'Logo de la boutique changé.'); route(); }catch(e){fail(e,'Image');} };
   inp.click();
 }
