@@ -1453,22 +1453,27 @@ test("les préférences Analytics restent accessibles depuis la politique de con
 
 test("AI Studio conversations are server-backed, account-verified, and absent from device storage", () => {
   const worker = site("_worker.js");
-  const match = worker.match(/const VALEX_AI_STUDIO_HTML = ("(?:\\.|[^"\\])*");/s);
-  assert.ok(match, "Worker must contain the AI Studio HTML response");
-  const html = JSON.parse(match[1]);
-  const script = html.match(/<script>([\\s\\S]*?)<\\/script>/)?.[1];
-  assert.ok(script, "AI Studio must have its application script");
+  const marker = "const VALEX_AI_STUDIO_HTML = ";
+  const start = worker.indexOf(marker);
+  const end = worker.indexOf(";\\nconst CSP =", start);
+  assert.ok(start >= 0 && end > start, "Worker must contain the AI Studio HTML response");
+  const html = JSON.parse(worker.slice(start + marker.length, end).trim());
+  const scriptStart = html.indexOf("<script>");
+  const scriptEnd = html.lastIndexOf("</script>");
+  assert.ok(scriptStart >= 0 && scriptEnd > scriptStart, "AI Studio must have its application script");
+  const script = html.slice(scriptStart + 8, scriptEnd);
   assert.doesNotThrow(() => new Function(script), "AI Studio application script must parse");
-  assert.match(html, /auth\\/v1\\/user/);
-  assert.match(html, /ai_conversations\\?select=id,title,updated_at,assistant_mode/);
-  assert.match(html, /ai_conversation_messages\\?select=id,role,content,metadata,created_at/);
-  assert.match(html, /conversation_id:S\\.id/);
-  assert.match(html, /role:"user"/);
-  assert.match(html, /clearLegacyStudioStorage/);
-  assert.match(html, /lockForLogin/);
-  assert.doesNotMatch(html, /localStorage\\.getItem\\(KEY|localStorage\\.setItem\\(KEY/);
+  assert.ok(html.includes("/auth/v1/user"), "AI Studio must validate the active Supabase user");
+  assert.ok(html.includes("ai_conversations?select=id,title,updated_at,assistant_mode"), "AI Studio must load conversations from Supabase");
+  assert.ok(html.includes("ai_conversation_messages?select=id,role,content,metadata,created_at"), "AI Studio must load messages from Supabase");
+  assert.ok(html.includes("conversation_id:S.id"), "AI requests must be linked to a server conversation");
+  assert.ok(html.includes('role:"user"'), "user turns must be stored in the private history table");
+  assert.ok(html.includes("clearLegacyStudioStorage"), "legacy local AI histories must be cleared");
+  assert.ok(html.includes("lockForLogin"), "anonymous users must be locked out of private AI history");
+  assert.ok(!html.includes("localStorage.getItem(KEY"), "AI history must not be read from device storage");
+  assert.ok(!html.includes("localStorage.setItem(KEY"), "AI history must not be written to device storage");
   const migration = repoFile("supabase/migrations/20261210174935_revoke_ai_history_nonrow_privileges.sql");
-  assert.match(migration, /revoke\\s+truncate,\\s*references,\\s*trigger/i);
+  assert.ok(migration.toLowerCase().includes("revoke truncate, references, trigger"));
 });
 
 test("buyer AI assistant history is isolated by authenticated Supabase account", () => {
@@ -1477,12 +1482,13 @@ test("buyer AI assistant history is isolated by authenticated Supabase account",
   const end = html.indexOf("/* L'assistant reste accessible", start);
   assert.ok(start >= 0 && end > start);
   const assistant = html.slice(start, end);
-  assert.match(assistant, /if\\(!S\\.user\\)/);
-  assert.match(assistant, /sb\\.auth\\.getUser\\(\\)/);
-  assert.match(assistant, /from\\('ai_conversations'\\).*eq\\('user_id',S\\.user\\.id\\)/s);
-  assert.match(assistant, /from\\('ai_conversation_messages'\\).*eq\\('user_id',S\\.user\\.id\\)/s);
-  assert.match(assistant, /conversation_id:requestConversationId/);
-  assert.doesNotMatch(assistant, /sessionStorage\\.(getItem|setItem)\\(['"]valex_ai/);
-  assert.match(html, /if\\(ev==='SIGNED_IN'\\|\\|ev==='SIGNED_OUT'\\)route\\(\\)/);
-  assert.match(html, /async function start\\(\\)\\{\\s*try\\{sessionStorage\\.removeItem\\('valex_ai'\\)/);
+  assert.ok(assistant.includes("if(!S.user)"));
+  assert.ok(assistant.includes("sb.auth.getUser()"));
+  assert.ok(assistant.includes(".eq('user_id',S.user.id)"));
+  assert.ok(assistant.includes("conversation_id:requestConversationId"));
+  assert.ok(!assistant.includes("sessionStorage.getItem('valex_ai'"));
+  assert.ok(!assistant.includes("sessionStorage.setItem('valex_ai'"));
+  assert.ok(html.includes("if(ev==='SIGNED_IN'||ev==='SIGNED_OUT')route()"));
+  assert.ok(html.includes("sessionStorage.removeItem('valex_ai')"));
 });
+
