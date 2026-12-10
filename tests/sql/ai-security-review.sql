@@ -179,7 +179,13 @@ DECLARE
   v_max integer;
 BEGIN
   SELECT cost_min,cost_max INTO v_min,v_max FROM public.credit_costs WHERE code='buyer_question';
-  IF v_min <> 1 OR v_max <> 3 THEN RAISE EXCEPTION 'buyer_question complexity band mismatch: %–%',v_min,v_max; END IF;
+  IF v_min <> 3 OR v_max <> 5 THEN RAISE EXCEPTION 'buyer_question multi-agent band mismatch: %–%',v_min,v_max; END IF;
+  SELECT cost_min,cost_max INTO v_min,v_max FROM public.credit_costs WHERE code='buyer_visual_search';
+  IF v_min <> 5 OR v_max <> 7 THEN RAISE EXCEPTION 'buyer_visual_search multi-agent band mismatch: %–%',v_min,v_max; END IF;
+  SELECT cost_min,cost_max INTO v_min,v_max FROM public.credit_costs WHERE code='buyer_translate';
+  IF v_min <> 3 OR v_max <> 5 THEN RAISE EXCEPTION 'buyer_translate multi-agent band mismatch: %–%',v_min,v_max; END IF;
+  SELECT cost_min,cost_max INTO v_min,v_max FROM public.credit_costs WHERE code='seller_moderate';
+  IF v_min <> 3 OR v_max <> 5 THEN RAISE EXCEPTION 'seller_moderate multi-agent band mismatch: %–%',v_min,v_max; END IF;
   SELECT cost_min,cost_max INTO v_min,v_max FROM public.credit_costs WHERE code='buyer_deep_search';
   IF v_min <> 4 OR v_max <> 8 THEN RAISE EXCEPTION 'deep-search tariff was unexpectedly changed: %–%',v_min,v_max; END IF;
 END;
