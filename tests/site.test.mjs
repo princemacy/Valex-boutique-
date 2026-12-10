@@ -1400,5 +1400,5 @@ test("wallet and influencer RLS policies use statement-scoped auth.uid()",()=>{
  const migration=repoFile("supabase/migrations/20261210014500_optimize_rls_auth_uid_initplans.sql");
  for(const policy of ["buyer_wallet_topups_read_own","buyer_wallet_transactions_read_own","buyer_wallet_transfers_read_participant","buyer reads own withdrawal requests","buyer_wallet_read_own","participations_read","challenges_read","tiktok_account_read"]) assert.ok(migration.includes(policy),policy);
  assert.ok(migration.includes("(SELECT auth.uid())"));
- assert.ok(!/\bauth\.uid\(\)(?!\s*\))/i.test(migration.replaceAll("(SELECT auth.uid())","")));
+ assert.ok(!/\bauth\.uid\s*\(/i.test(migration.replace(/\(\s*SELECT\s+auth\.uid\(\)\s*\)/gi,"")));
 });
