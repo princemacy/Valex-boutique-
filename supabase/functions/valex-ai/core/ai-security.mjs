@@ -37,6 +37,27 @@ export function normalizeSecurityAssessment(input = {}) {
   };
 }
 
+export function parseSecurityAssessment(raw) {
+  let input = raw;
+  if (typeof raw === "string") {
+    try { input = JSON.parse(raw); }
+    catch { throw new TypeError("L'évaluation de sécurité doit être un JSON valide."); }
+  }
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    throw new TypeError("L'évaluation de sécurité doit être un objet JSON.");
+  }
+  const normalized = normalizeSecurityAssessment(input);
+  const rationale = String(input.rationale || "").trim().slice(0, 1200);
+  if (normalized.score <= SECURITY_SUSPENSION_THRESHOLD && (!rationale || normalized.evidence.length === 0)) {
+    throw new TypeError("Une note critique exige une justification et des éléments concrets.");
+  }
+  return {
+    ...normalized,
+    rationale,
+    recommendedAction: normalized.decision,
+  };
+}
+
 export function adminReviewDecision(decision) {
   if (decision === "reinstate") return { allowed: true, contractStatus: "active" };
   if (decision === "ban") return { allowed: true, contractStatus: "banned" };
