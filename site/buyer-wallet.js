@@ -158,7 +158,7 @@ function openIdentity(){
    <p class="hint" style="margin-top:12px">Identifiant de votre portefeuille acheteur. Ce QR sert uniquement à identifier votre compte : il ne permet aucun retrait, transfert ou paiement.</p>
  </div>
  <div class="sum"><div><span>Type de compte</span><b>Portefeuille acheteur</b></div><div><span>Identifiant</span><b>VAlex · ${esc(number)}</b></div><div><span>Fonction du QR</span><b>Identification uniquement</b></div></div>
- <p class="err" id="err" role="alert"></p><button class="cta" id="copy-identity">Copier mon numéro</button><button class="ghost" id="cancel">Fermer</button>`;
+ <p class="err" id="err" role="alert"></p><button class="cta" id="download-identity">Télécharger mon QR</button><button class="ghost" id="copy-identity">Copier mon numéro</button><button class="ghost" id="cancel">Fermer</button>`;
  const target=$('identity-qr-code');
  const draw=()=>{if(!target.isConnected)return;target.innerHTML='';new QRCode(target,{text:payload,width:184,height:184,colorDark:'#141414',colorLight:'#FFFFFF',correctLevel:QRCode.CorrectLevel.M});};
  const loadQr=()=>{
@@ -175,6 +175,13 @@ function openIdentity(){
  };
  loadQr().then(draw).catch(()=>{if(target.isConnected){target.textContent='QR temporairement indisponible';target.style.fontSize='13px';target.style.color='#B42318';}});
 
+ $('download-identity').onclick=()=>{
+   const canvas=target.querySelector('canvas'),img=target.querySelector('img');
+   const href=canvas?canvas.toDataURL('image/png'):img?.src;
+   if(!href||!href.startsWith('data:image/'))return fail('Le QR n’est pas encore prêt.');
+   const a=document.createElement('a');a.href=href;a.download='valex-qr-'+number+'.png';document.body.appendChild(a);a.click();a.remove();
+   toast('QR VAlex téléchargé.');
+ };
  $('copy-identity').onclick=async()=>{try{await navigator.clipboard.writeText(number);toast('Numéro VAlex copié.')}catch(_){fail('Copie impossible sur cet appareil.')}};
  $('cancel').onclick=closeSheet;openOv();
 }
