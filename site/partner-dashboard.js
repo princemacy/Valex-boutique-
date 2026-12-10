@@ -26,7 +26,14 @@
   function status(host,text,type="info"){add(host,el("div",text,"valex-status "+type));}
   function statGrid(host,items){const grid=add(host,el("div",null,"partner-statgrid"));items.forEach(([label,value,note])=>{const s=add(grid,el("div",null,"partner-stat"));add(s,el("span",label));add(s,el("strong",value));if(note)add(s,el("small",note));});}
   function header(title,desc){const top=document.getElementById("topbar");if(top){top.replaceChildren();const back=el("button","←","iconbtn");back.type="button";back.setAttribute("aria-label","Retour au compte");back.onclick=()=>location.hash="#/compte";add(top,back);add(top,el("strong",title));add(top,el("span",null,"topbar__sp"));}const host=ROOT();host.replaceChildren();const p=add(host,el("div",null,"partner-page"));const h=add(p,el("div",null,"phead enter"));const ht=add(h,el("div",null,"phead__t"));add(ht,el("h1",title));add(ht,el("p",desc,"t-sub"));return p;}
-  async function user(client){const r=await client.auth.getUser();if(r.error)throw r.error;return r.data&&r.data.user||null;}
+  async function user(client){
+    const session=await client.auth.getSession();
+    if(session.error)throw session.error;
+    if(!session.data||!session.data.session)return null;
+    const verified=await client.auth.getUser();
+    if(verified.error)throw verified.error;
+    return verified.data&&verified.data.user||null;
+  }
   async function getDashboardData(client,uid){
     const [summary,agreements,invites,shops]=await Promise.all([
       client.rpc("seller_partner_dashboard_summary"),
