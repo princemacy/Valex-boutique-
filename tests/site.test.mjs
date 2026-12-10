@@ -1523,3 +1523,10 @@ test("favorites are inaccessible to anonymous visitors at both UI and SQL privil
   const migration = repoFile("supabase/migrations/20261210183847_revoke_anonymous_favorites_read.sql");
   assert.ok(migration.includes("REVOKE SELECT ON TABLE public.favorites FROM anon"));
 });
+
+test("la CSP autorise les photos de profil Google sur les pages et le Worker", () => {
+  const headers = repoFile("site/_headers");
+  const worker = repoFile("site/_worker.js");
+  assert.match(headers, /img-src[^;]*https:\/\/lh3\.googleusercontent\.com/);
+  assert.match(worker, /img-src[^;]*https:\/\/lh3\.googleusercontent\.com/);
+});
