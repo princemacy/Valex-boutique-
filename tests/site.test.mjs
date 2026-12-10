@@ -1423,3 +1423,15 @@ test("Privacy consent dismisses the floating control and AI Studio is discoverab
   assert.match(entry, /link\.href = '\/ai-studio'/);
   assert.match(entry, /VAlex AI Studio/);
 });
+
+
+test("VAlex brand mark is limited to the initial loader, not repeated in internal headers", () => {
+  const html = site("index.html");
+  assert.match(html, /class="boot__logo" src="\/favicon\.svg"/);
+  assert.match(html, /const BRAND=\(\)=>'<span class="brand brand--wordmark">VAlex/);
+  assert.doesNotMatch(html, /const MARK=/);
+  assert.doesNotMatch(html, /Logo de marque garanti dans chaque variante d'en-tête/);
+  assert.doesNotMatch(html, /topbar__brand-icon/);
+  assert.match(html, /Chargement de votre espace…/);
+  assert.doesNotMatch(html, /<div class="splash"><img src=/);
+});
