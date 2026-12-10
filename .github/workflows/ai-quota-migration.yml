@@ -42,9 +42,11 @@ jobs:
           python-version: "3.12"
       - name: Install PostgreSQL driver
         run: python -m pip install --disable-pip-version-check "psycopg[binary]==3.2.13"
-      - name: Create isolated ai_usage schema fixture
+      - name: Create isolated AI quota schema fixture
         run: psql -v ON_ERROR_STOP=1 -f scripts/ai-quota-fixture.sql
-      - name: Apply quota migration to disposable PostgreSQL
+      - name: Apply atomic free quota migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261209210000_atomic_free_ai_quota_reservations.sql
-      - name: Test concurrent daily and lifetime reservations
+      - name: Apply daily Pro quota migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261210110000_daily_pro_ai_quotas.sql
+      - name: Test concurrent daily, lifetime and Pro reservations
         run: python scripts/test_ai_quota_migration.py
