@@ -9,9 +9,9 @@
 .agent-hub-brand small{display:block;color:#777;font-size:10px;margin-top:1px}
 .agent-hub-actions{display:flex;align-items:center;gap:3px}
 .agent-hub-icon{display:grid;place-items:center;width:35px;height:35px;border-radius:10px;color:#555;background:transparent;border:1px solid transparent}
-.agent-hub-icon:hover{background:#F7F3EA;border-color:#E8E8E8}
+.agent-hub-icon:hover{background:#F6F6F6;border-color:#E8E8E8}
 .agent-hub-icon svg{width:18px;height:18px}
-.agent-hub-roles{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;margin-top:11px;padding:4px;border-radius:14px;background:#F7F3EA}
+.agent-hub-roles{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;margin-top:11px;padding:4px;border-radius:14px;background:#F6F6F6}
 .agent-hub-role{display:flex;align-items:center;justify-content:center;gap:5px;min-height:36px;border-radius:10px;color:#777;font-size:12px;font-weight:700;background:transparent;border:1px solid transparent}
 .agent-hub-role[aria-selected=true]{background:#FFFCF7;color:#111111;border-color:#E8E8E8;box-shadow:0 1px 3px #0000000b}
 .agent-hub-role[data-agent-mode=seller][aria-selected=true]{color:#C24F00}
