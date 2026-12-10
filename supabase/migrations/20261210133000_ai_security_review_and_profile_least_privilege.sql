@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS public.ai_security_assessments (
   request_id text NOT NULL UNIQUE,
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   conversation_id uuid REFERENCES public.ai_conversations(id) ON DELETE SET NULL,
-  score numeric(6,4) NOT NULL CHECK (score >= 0 AND score <= 10),
+  score numeric NOT NULL CHECK (score >= 0 AND score <= 10),
   confidence text NOT NULL CHECK (confidence IN ('low','medium','high')),
   evidence jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(evidence) = 'array'),
   rationale text NOT NULL DEFAULT '',
