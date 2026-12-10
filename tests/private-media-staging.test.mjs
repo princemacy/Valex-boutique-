@@ -76,3 +76,10 @@ test("unreferenced legacy public objects are identified only when no canonical r
   assert.match(quarantine, /aal !== "aal2"/);
   assert.doesNotMatch(quarantine, /remove\(/);
 });
+
+test("delegated product media managers can set a product-image publish target", () => {
+  const migration = read("../supabase/migrations/20261210141000_allow_delegate_publish_target.sql");
+  assert.match(migration, /influencer_shop_has_permission/);
+  assert.match(migration, /a\.product_id is not null/);
+  assert.match(migration, /p_bucket<>'product-images'/);
+});
