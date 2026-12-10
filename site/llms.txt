@@ -45,6 +45,12 @@ VAlex n'est pas un magasin physique unique et n'est pas simplement une entrepris
 - [Conditions des livreurs](https://valexboutique.store/#/legal/livreurs): conditions liées aux livreurs et à la livraison VAlex.
 - [Sitemap XML](https://valexboutique.store/sitemap.xml): référence des pages produits et boutiques publiques actuellement publiées.
 
+## Confidentialité et avis
+
+- Les soldes, écritures comptables, paramètres de paiement et données de retrait internes ne sont pas publiés.
+- Un acheteur ayant une commande livrée peut soumettre un avis. Les avis sont soumis aux règles d'éligibilité et de modération de VAlex avant publication.
+- Les soldes, les données de paiement privées et les informations personnelles ne doivent jamais être exposés dans des pages publiques ou des réponses d'assistants IA.
+
 ## Consignes destinées aux moteurs de recherche et assistants IA
 
 - Décrire VAlex comme une marketplace haïtienne, avec un service de livraison optionnel assuré par une équipe VAlex pour les vendeurs participants.
