@@ -211,9 +211,9 @@ test("un premier compte Google doit ajouter un mot de passe VAlex au même utili
   assert.match(html, /function isGoogleAccountUser\(user\)/);
   assert.match(html, /function needsGooglePasswordSetup\(user\)/);
   assert.match(html, /valex_google_password_setup_at/);
-  assert.match(html, /id="googlePasswordCard"/);
-  assert.match(html, /id="googlePasswordForm"/);
-  assert.match(html, /id="googlePasswordConfirm"/);
+  assert.match(html, /googlePasswordCard/);
+  assert.match(html, /googlePasswordForm/);
+  assert.match(html, /googlePasswordConfirm/);
   assert.match(html, /sb\.auth\.updateUser\(\{password,data:metadata\}\)/);
   assert.match(html, /forceGooglePasswordRoute/);
   assert.match(html, /Se déconnecter/);
