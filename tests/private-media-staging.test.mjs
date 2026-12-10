@@ -83,3 +83,20 @@ test("delegated product media managers can set a product-image publish target", 
   assert.match(migration, /a\.product_id is not null/);
   assert.match(migration, /p_bucket<>'product-images'/);
 });
+
+test("media quarantine endpoints require a correctly parsed Bearer token and reject cross-origin browser calls", () => {
+  for (const path of [
+    "../supabase/functions/valex-media-quarantine/index.ts",
+    "../supabase/functions/valex-media-orphan-quarantine/index.ts",
+  ]) {
+    const edge = read(path);
+    assert.match(edge, /authHeader\.match\(\/\^Bearer\\\\s\+\(\.\+\)\$\/i\)/);
+    assert.match(edge, /admin\.auth\.getUser\(token\)/);
+    assert.match(edge, /current_staff_role/);
+    assert.match(edge, /aal !== "aal2"/);
+    assert.match(edge, /origin_not_allowed/);
+    assert.match(edge, /https:\/\/valexboutique\.store/);
+    assert.doesNotMatch(edge, /Access-Control-Allow-Origin": "\*"/);
+    assert.doesNotMatch(edge, /SUPABASE_ANON_KEY"\) \|\| serviceKey/);
+  }
+});
