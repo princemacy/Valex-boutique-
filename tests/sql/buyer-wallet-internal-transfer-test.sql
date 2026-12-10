@@ -70,6 +70,6 @@ BEGIN
     RAISE EXCEPTION 'anon must not be allowed to execute the transfer RPC';
   END IF;
 
-  RAISE NOTICE 'PASS: 0.50% fee, sender-scoped idempotency, mismatched retry rejection, balances, and grants';
+  RAISE NOTICE 'PASS: 0.50 percent fee, sender-scoped idempotency, mismatched retry rejection, balances, and grants';
 END;
 $$;
