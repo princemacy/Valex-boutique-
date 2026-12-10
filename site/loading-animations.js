@@ -40,7 +40,7 @@
   }
   function enhance(button) {
     if (!(button instanceof HTMLButtonElement)) return;
-    const isOrder = button.id === "kobara-place" || button.dataset.vaAnimation === "fill";
+    const isOrder = button.id === "kobara-place" && /préparation du paiement/i.test(button.textContent || "") || button.dataset.vaAnimation === "fill" && button.disabled;
     const spinner = button.querySelector(".spin");
     if (!isOrder && !spinner) {
       if (!button.disabled) { delete button.dataset.vaLoading; button.classList.remove("va-is-loading"); }
