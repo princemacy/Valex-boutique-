@@ -75,7 +75,7 @@ Le contrôle ACL affine le constat : \`anon\` et \`authenticated\` n'ont ni USAG
 ### P1 — Authentification, sécurité et continuité
 4. **Mot de passe après première connexion Google** — [#153](https://github.com/princemacy/Valex-boutique-/issues/153)
    - Préremplir l'adresse et les informations fournies par Google.
-   - Exiger un mot de passe VAlex et sa confirmation pour finaliser le premier compte Google.
+   - Exiger un mot de passe VAlex d'au moins 12 caractères et sa confirmation pour finaliser le premier compte Google, aligné sur le flux de réinitialisation.
    - Utiliser \`supabase.auth.updateUser({ password })\` sur le même utilisateur; aucun \`signUp\` secondaire, aucun doublon.
    - Marquer l'étape terminée dans les métadonnées non sensibles; ne jamais stocker le mot de passe dans le profil ou le navigateur.
    - Bloquer les autres routes tant que l'étape n'est pas terminée; permettre la déconnexion.
@@ -98,40 +98,46 @@ Le contrôle ACL affine le constat : \`anon\` et \`authenticated\` n'ont ni USAG
    - Le réglage reste accessible depuis la page de confidentialité.
    - Aucun événement Analytics avant consentement.
 
+8. **Cache PWA et visibilité des mises à jour** — [#158](https://github.com/princemacy/Valex-boutique-/issues/158)
+   - Incrémenter le cache statique à v25.
+   - Enregistrer le service worker avec `updateViaCache: 'none'` et demander une mise à jour contrôlée.
+   - Supprimer uniquement les anciens caches `valex-static-*`, pas les autres caches de l'origine.
+   - Versionner l'asset Analytics modifié et tester l'activation du nouveau SW.
+
 ### P1 — Fonctionnalités métier à vérifier
-8. **Espace partenaire / influenceur**
+9. **Espace partenaire / influenceur**
    - Accès depuis le menu et URL directe.
    - Aucun renvoi injustifié vers l'accueil.
    - États non connecté, connecté sans rôle et partenaire actif.
    - Défis, commissions et portefeuille alignés sur la base.
 
-9. **Images et fichiers**
+10. **Images et fichiers**
    - Upload, validation MIME/poids, stockage, lecture, suppression et permissions.
    - Vérifier les images produit, boutique, avatar, chat et assistance.
    - Pas d'URL publique non autorisée ni de fichier orphelin.
 
-10. **VAlex Pro acheteur et vendeur**
+11. **VAlex Pro acheteur et vendeur**
     - Les deux offres apparaissent dans le bon tableau de bord.
     - Les droits et l'état d'abonnement sont cohérents.
     - Aucun lien ne renvoie vers une mauvaise page.
 
-11. **Portefeuille, QR et retraits**
+12. **Portefeuille, QR et retraits**
     - QR = identité/numéro et informations autorisées uniquement; jamais une autorisation de retrait.
     - Vérifier soldes disponibles, bloqués, retirables et historique.
     - Tests en sandbox uniquement; aucun mouvement réel.
 
-12. **Commandes, paiements, annulations et remboursements**
+13. **Commandes, paiements, annulations et remboursements**
     - Vérifier les états de commande, webhooks, déduplication, idempotence et journaux.
     - Vérifier que les soldes ne changent qu'après confirmation serveur du prestataire.
     - Aucun paiement réel pendant les tests.
 
-13. **AI Studio et historique**
+14. **AI Studio et historique**
     - Historique privé par utilisateur.
     - Permissions, limites, erreurs et quotas.
     - Aucun secret ou contenu d'un autre compte accessible.
 
 ### P2 — Qualité visuelle et expérience
-14. **Audit UX/UI complet** — [#155](https://github.com/princemacy/Valex-boutique-/issues/155)
+15. **Audit UX/UI complet** — [#155](https://github.com/princemacy/Valex-boutique-/issues/155)
     - Inventaire de toutes les pages et états.
     - Priorisation P0–P3 avec route et fichier exacts.
     - Mobile-first : 360×800, 390×844, tablette et desktop.
@@ -140,7 +146,7 @@ Le contrôle ACL affine le constat : \`anon\` et \`authenticated\` n'ont ni USAG
     - Skeletons alignés sur la structure finale, animations discrètes, contrastes et focus clavier.
     - Cohérence des formulaires, boutons, cartes, navigation, erreurs et états vides.
 
-15. **Pages à auditer**
+16. **Pages à auditer**
     - Accueil, recherche, catalogue, produit, boutique.
     - Connexion, inscription, Google, mot de passe oublié, confirmation email.
     - Tableau acheteur, tableau vendeur, VAlex Pro acheteur et vendeur.
@@ -190,7 +196,8 @@ Ces responsabilités sont des lots de travail coordonnés, pas des agents autono
 - Design : [#155](https://github.com/princemacy/Valex-boutique-/issues/155)
 - Migrations : [#156](https://github.com/princemacy/Valex-boutique-/issues/156)
 - Emails : [#157](https://github.com/princemacy/Valex-boutique-/issues/157)
+- Cache PWA : [#158](https://github.com/princemacy/Valex-boutique-/issues/158)
 - Figma : [VAlex — Audit UX et stabilisation](https://www.figma.com/design/RntiAZutu0YAvePUWlM1jq)
 - Prompts Claude : \`docs/CLAUDE_PROMPTS_STABILISATION_2026-12-10.md\`
 
-**État au moment de la rédaction :** corrections Google et confidentialité préparées sur la branche de stabilisation; non fusionnées et non publiées. Les blocages migrations, runner CI et SMTP doivent être levés avant une déclaration de finalisation.
+**État au moment de la rédaction :** corrections Google, confidentialité et invalidation PWA v25 préparées sur la branche de stabilisation; non fusionnées et non publiées. Les blocages migrations, runner CI et SMTP doivent être levés avant une déclaration de finalisation.
