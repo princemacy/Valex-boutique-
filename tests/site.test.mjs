@@ -1486,6 +1486,6 @@ test("les trois animations et le chargement global flouté sont intégrés", () 
 test("le service worker invalide le cache précédent et précache les animations", () => {
   const worker = site("sw.js");
   assert.match(worker, /const CACHE = "valex-static-v30"/);
-  assert.match(worker, /"\/loading-animations\.css\?v=20261210-3"/);
-  assert.match(worker, /"\/loading-animations\.js\?v=20261210-3"/);
+  assert.match(worker, /"\/loading-animations\.css\?v=20261210-4"/);
+  assert.match(worker, /"\/loading-animations\.js\?v=20261210-4"/);
 });
