@@ -1547,6 +1547,8 @@ test("le portefeuille vendeur utilise le grand livre RLS et le solde retirable",
   assert.match(html, /Portefeuille vendeur/);
   assert.match(html, /withdrawableCents/);
   assert.match(html, /withdrawal_decide/);
+  assert.match(html, /data-wd-action/);
+  assert.match(html, /sellerWalletForm/);
   assert.match(wallet, /from\("ledger_lines"\)/);
   assert.match(wallet, /from\("ledger_transactions"\)/);
   assert.doesNotMatch(wallet, /rpc\("my_ledger"/);
