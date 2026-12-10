@@ -336,8 +336,7 @@ Migration : `20261210134154_tighten_security_definer_rpc_grants`
 Fichier : `supabase/migrations/20261210134000_tighten_security_definer_rpc_grants.sql`
 Commit GitHub : `3fa56c53b1f91dd5277f93bfe402bb85598a53d0`
 
-- Révocation EXECUTE de `PUBLIC` et `anon` pour `can_see_order(uuid)`, `is_admin()`, `my_relay()`, `owns_product(uuid)`, `owns_shop(uuid)`.
-- EXECUTE conservé pour `authenticated` et `service_role`.
+- Une première révocation anon sur les cinq helpers a été annulée après test, car les politiques RLS `TO public` en dépendent. La migration corrective `20261210135000_restore_rls_helper_anon_exec` leur accorde explicitement EXECUTE à anon/authenticated/service_role, sans grant hérité de PUBLIC.
 - `shop_trust(uuid)` ne divulgue plus le nombre de sanctions aux visiteurs non propriétaires/non administrateurs : `strikes = null`.
 - `admin_ai_provider_secret_set(text,text)` explicitement réservé à `service_role`.
 
