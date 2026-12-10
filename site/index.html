@@ -1973,6 +1973,12 @@ function imgUrl(bucket,path){
   if(path.indexOf('demo:')===0)return IMG[path.slice(5)]||null;
   if(/^(https?:|data:)/.test(path))return path;
   if(STAGED_MEDIA_URLS.has(path))return STAGED_MEDIA_URLS.get(path);
+  // Images publiques du catalogue : transformation Cloudflare à la demande.
+  // Les médias privés signés et les vidéos conservent leur URL d'origine.
+  if(bucket==='product-images'||bucket==='shop-logos'){
+    const encoded=String(path).split('/').map(encodeURIComponent).join('/');
+    return '/__media/image/'+bucket+'/'+encoded;
+  }
   return sb.storage.from(bucket).getPublicUrl(path).data.publicUrl;
 }
 const prodImg=p=>imgUrl('product-images',p);

@@ -445,6 +445,44 @@ a.btn:hover{background:#E85F00}a.second{background:#FFF;color:var(--ink);border:
 export default {
   async fetch(req, env) {
     const u = new URL(req.url);
+    // Optimisation des images publiques du catalogue à la périphérie Cloudflare.
+    // Aucun bucket privé, document ou média en attente n'est accessible par cette route.
+    if (u.pathname.startsWith("/__media/image/")) {
+      if (req.method !== "GET" && req.method !== "HEAD") {
+        return new Response("Method not allowed", { status: 405, headers: { "allow": "GET, HEAD" } });
+      }
+      const parts = u.pathname.slice("/__media/image/".length).split("/");
+      const bucket = parts.shift();
+      let path = "";
+      try { path = parts.map(decodeURIComponent).join("/"); } catch (_) {
+        return new Response("Invalid media path", { status: 400 });
+      }
+      if (!["product-images", "shop-logos"].includes(bucket) ||
+          !path || path.startsWith("/") || path.includes("\\") ||
+          path.split("/").some(part => !part || part === "." || part === ".." || /[\u0000-\u001f\u007f]/.test(part))) {
+        return new Response("Invalid media path", { status: 400 });
+      }
+      const originPath = path.split("/").map(encodeURIComponent).join("/");
+      const source = SB + "/storage/v1/object/public/" + bucket + "/" + originPath;
+      let response = null;
+      try {
+        response = await fetch(source, {
+          cf: { image: { width: 720, fit: "scale-down", quality: 76, format: "auto" } }
+        });
+      } catch (_) {}
+      // Le catalogue reste visible même si le service de transformation est momentanément indisponible.
+      if (!response || !response.ok || !/^image\//i.test(response.headers.get("content-type") || "")) {
+        response = await fetch(source);
+      }
+      if (!response.ok) return new Response("Media not found", { status: response.status === 404 ? 404 : 502 });
+      const headers = new Headers(response.headers);
+      headers.set("cache-control", "public, max-age=31536000, immutable");
+      headers.set("x-content-type-options", "nosniff");
+      headers.append("vary", "Accept");
+      return secure(new Response(req.method === "HEAD" ? null : response.body, {
+        status: response.status, statusText: response.statusText, headers
+      }));
+    }
     const legalHostPages = {
       "confidentialite.valexboutique.store": "/infos/confidentialite.html",
       "cookies.valexboutique.store": "/infos/cookies.html",

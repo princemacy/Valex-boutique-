@@ -214,3 +214,18 @@ test("staged upload object names use cryptographically strong UUIDs when support
   assert.match(html, /window\.crypto&&window\.crypto\.randomUUID/);
   assert.match(html, /randomUUID\(\)\.replace\(\/-\/g,''\)/);
 });
+
+
+test("public catalog images are resized at Cloudflare edge with an origin fallback", () => {
+  const worker = read("../site/_worker.js");
+  const html = read("../site/index.html");
+  assert.ok(worker.includes('u.pathname.startsWith("/__media/image/")'));
+  assert.match(worker, /\["product-images", "shop-logos"\]/);
+  assert.match(worker, /cf:\s*\{\s*image:/);
+  assert.match(worker, /quality:\s*76/);
+  assert.match(worker, /format:\s*"auto"/);
+  assert.match(worker, /response = await fetch\(source\)/);
+  assert.match(worker, /max-age=31536000, immutable/);
+  assert.match(html, /return '\/__media\/image\/'\+bucket\+'\/'\+encoded/);
+  assert.match(html, /STAGED_MEDIA_URLS\.has\(path\)\)return STAGED_MEDIA_URLS\.get\(path\)/);
+});
