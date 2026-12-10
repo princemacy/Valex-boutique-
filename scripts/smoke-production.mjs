@@ -218,12 +218,56 @@ async function checkAiStudio(browser) {
   assert.ok(firstOwnerText.includes(ownerASentinel), "AI Studio should load the current owner's local history");
   assert.ok(!firstOwnerText.includes(globalSentinel), "unscoped legacy history must never be shown to a signed-in account");
 
+  const tinyPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/X9sAAAAASUVORK5CYII=", "base64");
+  const attachTestImage = async () => {
+    await page.locator("#file").setInputFiles({ name: "tiny.png", mimeType: "image/png", buffer: tinyPng });
+    await page.waitForFunction(() => Boolean(document.querySelector("#prev img")), null, { timeout: 10000 });
+  };
+  const clearTestImage = async () => {
+    await page.locator('#prev button[aria-label^="Retirer"]').click();
+  };
+
   await page.locator("#plus").click();
   await page.locator("#menu .opt").first().waitFor({ state: "visible", timeout: 5000 });
   let options = await page.locator("#menu").innerText();
-  assert.match(options, /Maky/i, "standard buyer assistant should be Maky");
-  assert.match(options, /Vira/i, "standard shop assistant should be Vira");
-  assert.match(options, /Luma/i, "photo studio should remain available");
+  assert.match(options, /Maky/i, "free buyer assistant should be Maky");
+  assert.match(options, /Vira/i, "free shop assistant should be Vira");
+  assert.match(options, /Luma/i, "free photo studio should be Luma");
+
+  // Chat agents may analyze an uploaded image, but they must not route an edit request to image generation.
+  await page.locator("#menu .opt").filter({ hasText: "Maky" }).click();
+  await page.waitForFunction(() => document.body.innerText.includes("Vous écrivez à Maky"));
+  await attachTestImage();
+  await page.locator("#txt").fill("Que vois-tu sur cette image ?");
+  await page.locator("#send").click();
+  await page.waitForFunction(() => document.querySelector("#list")?.innerText.includes("Réponse de test : Que vois-tu sur cette image ?"));
+  assert.equal(sentPayloads.at(-1)?.task, "assistant");
+  assert.equal(sentPayloads.at(-1)?.assistant_persona, "maky");
+  assert.ok(sentPayloads.at(-1)?.image?.length > 0, "chat may send an image for analysis");
+  
+  await attachTestImage();
+  const sentBeforeEdit = sentPayloads.length;
+  await page.locator("#txt").fill("Retouche cette photo avec un fond blanc");
+  await page.locator("#send").click();
+  await page.locator("#perr").waitFor({ state: "visible", timeout: 5000 });
+  assert.equal(sentPayloads.length, sentBeforeEdit, "chat must not send image-edit/generation requests");
+  assert.match(await page.locator("#perr").innerText(), /Luma/i);
+  await clearTestImage();
+  await page.locator("#txt").fill("");
+
+  // Free photo studio keeps its basic actions and daily free quota.
+  await page.locator("#plus").click();
+  await page.locator("#menu .opt").filter({ hasText: "Luma" }).click();
+  await page.waitForFunction(() => document.body.innerText.includes("Vous écrivez à Luma"));
+  await attachTestImage();
+  await page.locator("#txt").fill("Améliore la lumière de cette photo");
+  await page.locator("#send").click();
+  await page.waitForFunction(() => document.querySelector("#list")?.innerText.includes("Réponse de test : Améliore la lumière de cette photo"));
+  assert.equal(sentPayloads.at(-1)?.task, "seller_photo");
+  assert.equal(sentPayloads.at(-1)?.assistant_persona, "photo");
+  assert.equal(sentPayloads.at(-1)?.photo_action, "light_enhance");
+
+  await page.locator("#plus").click();
   await page.locator("#menu .opt").filter({ hasText: "Vira" }).click();
   await page.waitForFunction(() => document.body.innerText.includes("Vous écrivez à Vira"));
 
@@ -243,7 +287,7 @@ async function checkAiStudio(browser) {
   options = await page.locator("#menu").innerText();
   assert.match(options, /Macy/i, "Pro buyer persona should be Macy");
   assert.match(options, /Ulyss/i, "Pro shop persona should be Ulyss");
-  assert.match(options, /Luma/i, "photo studio should remain available");
+  assert.match(options, /Luma Pro/i, "Pro photo studio should be Luma Pro");
 
   await page.locator("#menu .opt").filter({ hasText: "Ulyss" }).click();
   await page.waitForFunction(() => document.body.innerText.includes("Vous écrivez à Ulyss"));
@@ -259,6 +303,17 @@ async function checkAiStudio(browser) {
   await page.locator("#send").click();
   await page.waitForFunction(() => document.querySelector("#list")?.innerText.includes("Réponse de test : Question test acheteur"));
   assert.equal(sentPayloads.at(-1)?.assistant_persona, "macy", "Pro buyer requests must route to Macy");
+
+  await page.locator("#plus").click();
+  await page.locator("#menu .opt").filter({ hasText: "Luma Pro" }).click();
+  await page.waitForFunction(() => document.body.innerText.includes("Vous écrivez à Luma Pro"));
+  await attachTestImage();
+  await page.locator("#txt").fill("Fond blanc");
+  await page.locator("#send").click();
+  await page.waitForFunction(() => document.querySelector("#list")?.innerText.includes("Réponse de test : Fond blanc"));
+  assert.equal(sentPayloads.at(-1)?.task, "seller_photo");
+  assert.equal(sentPayloads.at(-1)?.assistant_persona, "photo_pro", "Pro photo requests must route to Luma Pro");
+  assert.equal(sentPayloads.at(-1)?.photo_action, "pro_background", "Pro photo actions must preserve their server operation");
 
   assert.deepEqual(errors, [], "AI Studio should not throw uncaught JavaScript errors");
   await context.close();

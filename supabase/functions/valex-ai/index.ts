@@ -1203,8 +1203,8 @@ Deno.serve(async (req) => {
   const isProBuyer = subs.some((s: any) => s.side === "buyer");
   const isProSeller = subs.some((s: any) => s.side === "seller");
   const assistantPersona = String(body.assistant_persona || "maky").toLowerCase();
-  if (!["maky","vira","macy","ulyss","photo"].includes(assistantPersona)) return J({ error: "Assistant VAlex inconnu." }, 400);
-  if (assistantPersona === "photo" && task !== "seller_photo") return J({ error: "Luma est exclusivement dédiée au traitement des photos. Joignez une image et lancez une retouche.", code: "photo_agent_task_required" }, 400);
+  if (!["maky","vira","macy","ulyss","photo","photo_pro"].includes(assistantPersona)) return J({ error: "Assistant VAlex inconnu." }, 400);
+  if (["photo", "photo_pro"].includes(assistantPersona) && task !== "seller_photo") return J({ error: "Luma est exclusivement dédiée au traitement des photos. Joignez une image et lancez une retouche.", code: "photo_agent_task_required" }, 400);
   if (["macy","ulyss"].includes(assistantPersona) && ["assistant","seller"].includes(task)) {
     const entitled = task === "seller" ? isProSeller : isProBuyer;
     if (!entitled) return J({ error: "Cet assistant est réservé à VAlex Pro.", code: "persona_pro_required" }, 403);
@@ -1215,6 +1215,8 @@ Deno.serve(async (req) => {
   // Validation avant toute reservation : une requete invalide ne doit jamais
   // immobiliser des credits.
   const photoAction = String(body.photo_action || "light_enhance");
+  if (assistantPersona === "photo_pro" && !isProSeller) return J({ error: "Luma Pro est réservé aux boutiques VAlex Pro.", code: "persona_pro_required" }, 403);
+  if (assistantPersona === "photo" && ["pro_background","protected_retouch","three_variants"].includes(photoAction)) return J({ error: "Cette retouche avancée est réservée à Luma Pro. Passez à VAlex Pro pour continuer.", code: "photo_pro_required" }, 403);
   const img900 = cleanB64(body.image, 900000);
   const cleanImg = task === "clean_photo" ? cleanB64(body.image, 1500000) : img900;
   if ((task === "clean_photo" || task === "seller_photo") && !cleanImg) return J({ error: "Envoyez une photo (JPEG ou PNG)." }, 400);
