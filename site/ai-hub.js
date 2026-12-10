@@ -561,12 +561,12 @@ function mountVAlexAIHub() {
     const value = String(text || "").trim();
     const assistant = selectedAssistant();
     if (!value && !(assistant.photo && state.photoData)) return;
-    if (assistant.photo && !state.photoData) {
-      setStatus("Joignez une photo pour utiliser " + assistant.name + ".", true);
-      return;
-    }
     if (!isUnlocked(assistant)) {
       setStatus("Cet assistant nécessite VAlex Pro pour cet espace.", true);
+      return;
+    }
+    if (assistant.photo && !state.photoData) {
+      setStatus("Joignez une photo pour utiliser " + assistant.name + ".", true);
       return;
     }
     state.busy = true;
