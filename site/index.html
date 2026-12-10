@@ -2040,7 +2040,8 @@ async function upload(bucket,file,max,q,opts){
   const staged=['product-images','shop-logos'].includes(bucket);
   const targetBucket=staged?'media-staging':bucket;
   if(staged&&!(opts&&opts.shopId)&&!(S.shop&&S.shop.id))throw new Error('Sélectionnez une boutique avant de téléverser ce média.');
-  const claim=await storageClaim(path,targetBucket,blob.size,opts);
+  const claimOptions=staged?{...(opts||{}),publishBucket:(opts&&opts.publishBucket)||bucket}:opts;
+  const claim=await storageClaim(path,targetBucket,blob.size,claimOptions);
   if(staged&&!claim.active)throw new Error('La réservation sécurisée du média est indisponible. Aucun envoi public ne sera effectué.');
   const {error}=await sb.storage.from(targetBucket).upload(path,blob,{contentType:'image/jpeg',upsert:false});
   if(error){
