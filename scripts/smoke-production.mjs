@@ -171,6 +171,17 @@ async function checkAiStudio(browser) {
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  const jwtFor = (sub) => `e30.${Buffer.from(JSON.stringify({ sub })).toString("base64url")}.signature`;
+  const globalSentinel = "VALEX_UNSCOPED_HISTORY_MUST_NOT_APPEAR";
+  const ownerASentinel = "VALEX_OWNER_A_PRIVATE_HISTORY";
+  const ownerBSentinel = "VALEX_OWNER_B_PRIVATE_HISTORY";
+  await page.addInitScript(({ token, globalSentinel, ownerASentinel }) => {
+    if (localStorage.getItem("__valex_ai_owner_test_seeded")) return;
+    localStorage.setItem("sb-amigpgmtbyfobbcjlave-auth-token", JSON.stringify({ access_token: token }));
+    localStorage.setItem("valex-studio-v2", JSON.stringify({ current: "global", sessions: [{ id: "global", title: "Global legacy", updated: 1, msgs: [{ id: "g", role: "user", ai: "acheteur", text: globalSentinel }] }] }));
+    localStorage.setItem("valex-studio-v2:user-a", JSON.stringify({ ownerId: "user-a", current: "owner-a", sessions: [{ id: "owner-a", title: "Owner A", updated: 2, msgs: [{ id: "a", role: "user", ai: "acheteur", text: ownerASentinel }] }] }));
+    localStorage.setItem("__valex_ai_owner_test_seeded", "1");
+  }, { token: jwtFor("user-a"), globalSentinel, ownerASentinel });
   const response = await page.goto(baseUrl + "/ai-studio", { waitUntil: "domcontentloaded", timeout: 60000 });
   assert.equal(response?.status(), 200, "AI Studio should return HTTP 200");
   await page.waitForTimeout(800);
@@ -185,6 +196,20 @@ async function checkAiStudio(browser) {
   assert.match(result.body, /Naya/i);
   assert.ok(result.sentry, "AI Studio should load the Sentry monitor bootstrap");
   assert.ok(result.width <= result.viewport + 2, "AI Studio should not overflow horizontally on mobile");
+  const firstOwnerText = await page.locator("#list").innerText();
+  assert.ok(firstOwnerText.includes(ownerASentinel), "AI Studio should load the current owner's local history");
+  assert.ok(!firstOwnerText.includes(globalSentinel), "unscoped legacy history must never be shown to a signed-in account");
+
+  await page.evaluate(({ token, ownerBSentinel }) => {
+    localStorage.setItem("sb-amigpgmtbyfobbcjlave-auth-token", JSON.stringify({ access_token: token }));
+    localStorage.setItem("valex-studio-v2:user-b", JSON.stringify({ ownerId: "user-b", current: "owner-b", sessions: [{ id: "owner-b", title: "Owner B", updated: 3, msgs: [{ id: "b", role: "user", ai: "acheteur", text: ownerBSentinel }] }] }));
+  }, { token: jwtFor("user-b"), ownerBSentinel });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForTimeout(300);
+  const secondOwnerText = await page.locator("#list").innerText();
+  assert.ok(secondOwnerText.includes(ownerBSentinel), "AI Studio should load the second owner's own history");
+  assert.ok(!secondOwnerText.includes(ownerASentinel), "AI Studio must not show the previous account's history");
+  assert.ok(!secondOwnerText.includes(globalSentinel), "unscoped legacy history must remain hidden");
 
   await page.locator("#plus").click();
   await page.locator("#menu .opt").first().waitFor({ state: "visible", timeout: 5000 });
