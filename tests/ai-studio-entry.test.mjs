@@ -24,10 +24,11 @@ test("le panneau IA remplace l'ancien bouton de lancement du Studio séparé", (
 
 });
 
-test("le logo du chargement est animé et respecte reduced motion", () => {
+test("le démarrage affiche le sac de connexion dès le HTML initial et respecte reduced motion", () => {
   const page = site("index.html");
-  assert.match(page, /class="boot__logo" src="\/favicon\.svg"/);
-  assert.match(page, /valexLogoPulse/);
-  assert.match(page, /valexLogoFloat/);
-  assert.match(page, /prefers-reduced-motion:reduce\)\{\.boot__logo\{animation:none\}\}/);
+  const styles = site("loading-animations.css");
+  assert.match(page, /class="va-boot-login"/);
+  assert.match(page, /class="va-boot-trace"/);
+  assert.doesNotMatch(page, /boot__logo|valexLogoPulse|valexLogoFloat/);
+  assert.match(styles, /prefers-reduced-motion:reduce/);
 });
