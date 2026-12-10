@@ -13,6 +13,7 @@ import { Image as ImageScript } from "npm:imagescript@4.0.1";
 import {
   DESCRIBE_FREE_LIFETIME,
   billingFor,
+  consumeProQuota,
   personalBalance,
   runBilledCall,
   takeFreeQuota,
