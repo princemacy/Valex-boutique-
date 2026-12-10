@@ -227,6 +227,26 @@ async function checkAiStudio(browser) {
   await context.close();
 }
 
+async function checkAuthEmailCooldown(browser) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true });
+  const page = await context.newPage();
+  let recoverRequests = 0;
+  await page.route("**/auth/v1/recover**", async (route) => {
+    recoverRequests += 1;
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ message: "Email sent" }) });
+  });
+  await page.goto(baseUrl + "/#/profil/me", { waitUntil: "domcontentloaded", timeout: 60000 });
+  await page.locator("#liEm").fill("cooldown-test@example.com");
+  await page.locator("#forgot").click();
+  await page.locator("#mdFoot [data-a=\"1\"]").waitFor({ state: "visible", timeout: 5000 });
+  assert.equal(recoverRequests, 1, "first password recovery request should reach Supabase");
+  await page.locator("#mdFoot [data-a=\"1\"]").click();
+  await page.locator("#forgot").click();
+  await page.waitForFunction(() => (document.querySelector("#toastTxt")?.textContent || "").includes("Patientez encore"));
+  assert.equal(recoverRequests, 1, "second recovery click inside 60 seconds must be blocked locally");
+  await context.close();
+}
+
 const browser = await chromium.launch({ headless: true });
 try {
   await waitForAppReady(browser);
@@ -244,6 +264,7 @@ try {
   await checkPartnerRoute(browser);
   await checkSupportHistoryIsolation(browser);
   await checkAiStudio(browser);
+  await checkAuthEmailCooldown(browser);
   console.log("PASS: production homepage responsive checks, buyer-wallet READY handshake, and AI Studio mobile smoke test", responsive);
 } finally {
   await browser.close();
