@@ -236,6 +236,13 @@ async function checkAuthEmailCooldown(browser) {
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ message: "Email sent" }) });
   });
   await page.goto(baseUrl + "/#/profil/me", { waitUntil: "domcontentloaded", timeout: 60000 });
+  const consent = page.locator("#va-analytics-consent");
+  if (await consent.isVisible().catch(() => false)) {
+    await consent.locator('[data-choice="rejected"]').click();
+    await consent.waitFor({ state: "detached", timeout: 5000 });
+  }
+  await page.locator("#va-analytics-settings").evaluate((node) => node.remove()).catch(() => {});
+  await page.locator("#liEm").waitFor({ state: "visible", timeout: 10000 });
   await page.locator("#liEm").fill("cooldown-test@example.com");
   await page.locator("#forgot").click();
   await page.locator("#mdFoot [data-a=\"1\"]").waitFor({ state: "visible", timeout: 5000 });
