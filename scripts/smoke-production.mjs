@@ -228,7 +228,7 @@ async function checkAiStudio(browser) {
 }
 
 async function checkAuthEmailCooldown(browser) {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, ignoreHTTPSErrors: true });
   const page = await context.newPage();
   let recoverRequests = 0;
   await page.route("**/auth/v1/recover**", async (route) => {
