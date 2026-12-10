@@ -57,9 +57,9 @@ export function planAgents(input = {}) {
     specialistCount,
     // Complexity excludes mandatory governance agents so a simple request stays low-cost.
     // This is a planning estimate only, never a charge or client-authorized price.
-    complexity: specialistCount >= 3 || historyMessages >= 30 || requestLength >= 3000
+    complexity: specialistCount >= 3 || historyMessages >= 30 || requestLength >= 3000 || imageAnalysisOverhead
       ? "high"
-      : specialistCount >= 2 || historyMessages >= 12 || requestLength >= 1200 || imageAnalysisOverhead
+      : specialistCount >= 2 || historyMessages >= 12 || requestLength >= 1200
         ? "medium"
         : "low",
   };
