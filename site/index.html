@@ -6057,7 +6057,7 @@ V.sellerWallet=async function(){
     const destination=$('#sellerWdDestination')?.value||'';
     submit.disabled=true;submit.textContent='Envoi…';
     try{
-      await W.requestWithdrawal({amountCents:c,provider,destination,availableCents:wallet.availableCents,idempotencyKey:W.newIdempotencyKey()});
+      await W.requestWithdrawal({amountCents:c,provider,destination,availableCents:wallet.withdrawableCents,idempotencyKey:W.newIdempotencyKey()});
       toast('Demande de retrait enregistrée. Le QG la traitera après vérification.');
       V.sellerWallet();
     }catch(err){
