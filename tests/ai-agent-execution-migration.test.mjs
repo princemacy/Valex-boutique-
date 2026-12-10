@@ -15,5 +15,7 @@ test("multi-agent call overhead is reflected in the public credit bands", () => 
   assert.match(migration, /when 'buyer_macy' then 6/);
   assert.match(migration, /when 'seller_macy' then 4/);
   assert.match(migration, /when 'seller_macy' then 6/);
+  assert.match(migration, /when 'photo_remove_bg' then 2/);
+  assert.match(migration, /when 'photo_three_variants' then 13/);
   assert.doesNotMatch(migration, /updated_at/);
 });
