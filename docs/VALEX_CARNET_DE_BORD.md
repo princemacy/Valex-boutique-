@@ -368,3 +368,16 @@ Cette restriction a été corrigée immédiatement avant clôture :
 - Le comptage Security Advisor anon revient donc à 25 avertissements attendus, car ces helpers sont nécessaires à l'évaluation des politiques RLS publiques.
 
 Conclusion : ne pas tenter de réduire le nombre d'avertissements par révocation aveugle. La séparation entre helpers utilisés par RLS et endpoints RPC directement publics doit être traitée via des wrappers SECURITY INVOKER / schéma privé dans une phase dédiée, avec tests de non-régression des politiques.
+
+
+## 2026-12-10 — Audit SECURITY DEFINER / RPC (problème #3)
+
+Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [docs/SECURITY_DEFINER_AUDIT_20261210.md](./SECURITY_DEFINER_AUDIT_20261210.md).
+
+- 44 fonctions administratives SECURITY DEFINER vérifiées : aucune exécution anonyme ; 43 fonctions accessibles aux comptes connectés contiennent un contrôle d'authentification/autorisation explicite.
+- Les 5 helpers RLS `can_see_order`, `is_admin`, `my_relay`, `owns_product`, `owns_shop` doivent rester exécutables par anon tant que des politiques RLS `TO PUBLIC` les appellent. Testés sous le rôle anon : résultats false/null, sans données privilégiées.
+- 311 fonctions SECURITY DEFINER du schéma public ont un `search_path` épinglé ; anon/authenticated n'ont pas le droit CREATE sur le schéma public.
+- Migrations appliquées : `20261210135108_restrict_anon_exec_on_internal_security_definer_helpers` puis `20261210135246_restore_anon_rls_helper_execution_after_policy_review`. La première tentative a été corrigée immédiatement après l'analyse des dépendances RLS.
+- Avertissements Advisor restants : 25 RPC anonymes (surface publique à examiner fonction par fonction) et 214 RPC authentifiés (surface utilisateur/admin à tester par matrice de rôles). Ne pas faire de REVOKE global.
+- Le changement des privilèges par défaut de `supabase_admin` a échoué avec permission denied ; reste à faire avec un rôle propriétaire. Les workflows GitHub déclenchés par ces commits sont en échec, mais les journaux n'étaient pas récupérables pendant l'audit.
+
