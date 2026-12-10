@@ -6300,6 +6300,7 @@ V.account=async function(){
     const login=$('.vlogin');
     if(login){const skip=()=>login.classList.add('is-skip-animation');login.addEventListener('pointerdown',skip,{once:true,passive:true});login.addEventListener('keydown',skip,{once:true});}
     return;
+  }
   await _a.call(this);
   const p=S.profile||{};
   /* Compte Google : il manque l'âge et le téléphone */
