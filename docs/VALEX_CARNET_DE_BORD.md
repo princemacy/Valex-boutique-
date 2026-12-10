@@ -676,3 +676,10 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
   - `my_order_drop_codes` retourne des codes déchiffrés uniquement si `owns_shop(order.shop_id)` ou `is_admin()` est vrai.
 - La vue `public.order_drop_codes` est `security_invoker=true`, non accessible à anon, et délègue à `my_order_drop_codes()` ; les droits et contrôles ci-dessus sont nécessaires à son fonctionnement.
 - Aucun grant privé supplémentaire n'a été révoqué, afin de ne pas casser les helpers RLS ni la vue de codes de dépôt.
+
+
+## 2026-12-10 18:10 UTC — CI après revue des grants privés
+
+- Le commit `54dd5d1afd6d58da374ea8743a6d3c5aa0f8c7ee` a déclenché Worker UI smoke run `48612964864`.
+- Le job `validate` a encore échoué avant toute étape : runner_id=0, runner_group_id=0, runner_name vide, steps=0 ; `worker-ui-smoke` a été ignoré.
+- Cela confirme que le défaut d'allocation runner persiste même après les derniers commits de documentation ; aucun test CI n'a encore été exécuté sur les correctifs.
