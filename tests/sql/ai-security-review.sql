@@ -192,6 +192,10 @@ BEGIN
   IF v_min <> 4 OR v_max <> 6 THEN RAISE EXCEPTION 'buyer_macy multi-agent band mismatch: %–%',v_min,v_max; END IF;
   SELECT cost_min,cost_max INTO v_min,v_max FROM public.credit_costs WHERE code='seller_macy';
   IF v_min <> 4 OR v_max <> 6 THEN RAISE EXCEPTION 'seller_macy multi-agent band mismatch: %–%',v_min,v_max; END IF;
+  SELECT cost_min,cost_max INTO v_min,v_max FROM public.credit_costs WHERE code='photo_remove_bg';
+  IF v_min <> 2 OR v_max <> 2 THEN RAISE EXCEPTION 'photo_remove_bg security overhead mismatch: %–%',v_min,v_max; END IF;
+  SELECT cost_min,cost_max INTO v_min,v_max FROM public.credit_costs WHERE code='photo_three_variants';
+  IF v_min <> 13 OR v_max <> 13 THEN RAISE EXCEPTION 'photo_three_variants security overhead mismatch: %–%',v_min,v_max; END IF;
   SELECT cost_min,cost_max INTO v_min,v_max FROM public.credit_costs WHERE code='buyer_deep_search';
   IF v_min <> 4 OR v_max <> 8 THEN RAISE EXCEPTION 'deep-search tariff was unexpectedly changed: %–%',v_min,v_max; END IF;
 END;
