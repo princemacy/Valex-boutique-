@@ -1470,3 +1470,46 @@ test("les fonctions SQL imposent 18 ans pour ouvrir une boutique et passer comma
   assert.match(html, /id="googleAgeSave"/);
   assert.match(html, /age<18/);
 });
+
+test("AI Studio conversations are server-backed, account-verified, and absent from device storage", () => {
+  const worker = site("_worker.js");
+  const marker = "const VALEX_AI_STUDIO_HTML = ";
+  const start = worker.indexOf(marker);
+  const end = worker.indexOf(String.fromCharCode(10) + "const CSP =", start);
+  assert.ok(start >= 0 && end > start, "Worker must contain the AI Studio HTML response");
+  const literal = worker.slice(start + marker.length, end).trim().replace(/;$/, "");
+  const html = JSON.parse(literal);
+  const scriptStart = html.indexOf("<script>");
+  const scriptEnd = html.lastIndexOf("</script>");
+  assert.ok(scriptStart >= 0 && scriptEnd > scriptStart, "AI Studio must have its application script");
+  const script = html.slice(scriptStart + 8, scriptEnd);
+  assert.doesNotThrow(() => new Function(script), "AI Studio application script must parse");
+  assert.ok(html.includes("/auth/v1/user"), "AI Studio must validate the active Supabase user");
+  assert.ok(html.includes("ai_conversations?select=id,title,updated_at,assistant_mode"), "AI Studio must load conversations from Supabase");
+  assert.ok(html.includes("ai_conversation_messages?select=id,role,content,metadata,created_at"), "AI Studio must load messages from Supabase");
+  assert.ok(html.includes("conversation_id:S.id"), "AI requests must be linked to a server conversation");
+  assert.ok(html.includes('role:"user"'), "user turns must be stored in the private history table");
+  assert.ok(html.includes("clearLegacyStudioStorage"), "legacy local AI histories must be cleared");
+  assert.ok(html.includes("lockForLogin"), "anonymous users must be locked out of private AI history");
+  assert.ok(!html.includes("localStorage.getItem(KEY"), "AI history must not be read from device storage");
+  assert.ok(!html.includes("localStorage.setItem(KEY"), "AI history must not be written to device storage");
+  const migration = repoFile("supabase/migrations/20261210174935_revoke_ai_history_nonrow_privileges.sql");
+  assert.ok(migration.toLowerCase().includes("revoke truncate, references, trigger"));
+});
+
+test("buyer AI assistant history is isolated by authenticated Supabase account", () => {
+  const html = site("index.html");
+  const start = html.indexOf("V.assistant=async function(){");
+  const end = html.indexOf("/* L'assistant reste accessible", start);
+  assert.ok(start >= 0 && end > start);
+  const assistant = html.slice(start, end);
+  assert.ok(assistant.includes("if(!S.user)"));
+  assert.ok(assistant.includes("sb.auth.getUser()"));
+  assert.ok(assistant.includes(".eq('user_id',S.user.id)"));
+  assert.ok(assistant.includes("conversation_id:requestConversationId"));
+  assert.ok(!assistant.includes("sessionStorage.getItem('valex_ai'"));
+  assert.ok(!assistant.includes("sessionStorage.setItem('valex_ai'"));
+  assert.ok(html.includes("if(ev==='SIGNED_IN'||ev==='SIGNED_OUT')route()"));
+  assert.ok(html.includes("sessionStorage.removeItem('valex_ai')"));
+});
+
