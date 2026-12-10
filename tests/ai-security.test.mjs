@@ -9,9 +9,10 @@ test("critical conversation score requests temporary suspension, not a ban", () 
   assert.equal(result.decision, "suspend_pending_admin_review");
 });
 
-test("2/20 is represented as 1/10 on the normalized scale", () => {
-  const result = normalizeSecurityAssessment({ score: 1 });
-  assert.equal(result.score / 10, 2 / 20);
+test("the confirmed suspension threshold is 2/10", () => {
+  const result = normalizeSecurityAssessment({ score: 2 });
+  assert.equal(result.score, 2);
+  assert.equal(result.decision, "suspend_pending_admin_review");
 });
 
 test("moderate risk requests review and does not suspend", () => {
