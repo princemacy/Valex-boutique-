@@ -553,7 +553,7 @@ test("le formulaire produit utilise le paiement central VAlex sans numéro perso
   assert.match(form, /payModeHTML\(d\)/);
   assert.match(html, /Paiement centralisé VAlex/);
   assert.doesNotMatch(form, /pmode|pNum|pNet|shop_payment|MonCash ou NatCash \(8 chiffres\)/);
-  assert.match(html, /pay_mode:\s*null,\s*cod_ok:\s*true/);
+  assert.match(html, /pay_mode:\s*null,\s*cod_ok:\s*false/);
 });
 
 test("la page Paiement vendeur n'expose plus de numéros de paiement personnels", () => {
@@ -588,10 +588,16 @@ test("les informations de paiement restent vérifiées et le nouvel assistant ne
   assert.match(edge, /online_pay/);
   assert.match(edge, /ne demande pas au client d'envoyer de l'argent hors de l'application/);
 });
-test("les métadonnées de l'application ne promettent plus le paiement à la livraison", () => {
+test("les pages publiques n'annoncent plus le paiement à la livraison", () => {
   const manifest = repoFile("site/manifest.json");
+  const html = site("index.html");
+  const about = site("a-propos.html");
   assert.match(manifest, /paiement centralisé VAlex/);
-  assert.doesNotMatch(manifest, /paiement à la livraison/);
+  assert.doesNotMatch(manifest, /paiement à la livraison/i);
+  assert.match(html, /Paiement centralisé VAlex/);
+  assert.doesNotMatch(html, /paiement à la livraison/i);
+  assert.match(about, /Paiement centralisé VAlex via MonCash/);
+  assert.doesNotMatch(about, /paiement à la livraison/i);
 });
 
 test("le Worker tolère un bandeau beta déjà désactivé dans index.html", () => {
@@ -763,6 +769,9 @@ test("les contenus publics et les erreurs de paiement ne révèlent pas les dét
   const worker = site("_worker.js");
   assert.doesNotMatch(worker, /Paiement centralisé VAlex \\(Kobara\\)|Kobara confirme avant|via Kobara lorsque|fonds du vendeur restent bloqués|l'argent est gardé jusqu'à la livraison/i);
   assert.match(worker, /online:'Paiement centralisé VAlex'/);
+  assert.match(worker, /const methods=ONLINE_PAY\?\['moncash'\]:\[\]/);
+  assert.match(worker, /if\(method!=='moncash'\)/);
+  assert.doesNotMatch(worker, /const methods=ONLINE_PAY\?\['moncash','natcash'\]/);
   assert.ok(worker.includes("startKobaraCheckout"));
   assert.ok(worker.includes("valex-kobara"));
 
