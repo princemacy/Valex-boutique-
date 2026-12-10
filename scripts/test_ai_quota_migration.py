@@ -87,18 +87,22 @@ with psycopg.connect(**DSN) as conn:
         "insert into public.pro_subscriptions(id, owner_id, plan_code, status, expires_at) values "
         "(%s, %s, 'buyer_shared', 'active', now() + interval '30 days'), "
         "(%s, %s, 'seller_personal', 'active', now() + interval '30 days'), "
-        "(%s, %s, 'buyer_personal', 'active', now() + interval '30 days')",
-        (VISUAL_SUB, USER, SELLER_VOICE_SUB, SELLER_OWNER, BUYER_VOICE_SUB, USER),
+        "(%s, %s, 'buyer_personal', 'active', now() + interval '30 days'), "
+        "(%s, %s, 'seller_personal', 'grace', now() - interval '24 hours'), "
+        "(%s, %s, 'seller_personal', 'grace', now() - interval '4 days')",
+        (VISUAL_SUB, USER, SELLER_VOICE_SUB, SELLER_OWNER, BUYER_VOICE_SUB, USER, GRACE_SUB, GRACE_OWNER, EXPIRED_SUB, EXPIRED_OWNER),
     )
     conn.execute(
         "insert into public.pro_members(subscription_id, user_id, status) values "
-        "(%s, %s, 'active'), (%s, %s, 'active'), (%s, %s, 'active'), (%s, %s, 'active')",
-        (VISUAL_SUB, USER, VISUAL_SUB, MEMBER_2, SELLER_VOICE_SUB, SELLER_MEMBER, BUYER_VOICE_SUB, USER),
+        "(%s, %s, 'active'), (%s, %s, 'active'), (%s, %s, 'active'), (%s, %s, 'active'), "
+        "(%s, %s, 'active'), (%s, %s, 'active')",
+        (VISUAL_SUB, USER, VISUAL_SUB, MEMBER_2, SELLER_VOICE_SUB, SELLER_MEMBER, BUYER_VOICE_SUB, USER, GRACE_SUB, GRACE_MEMBER, EXPIRED_SUB, EXPIRED_MEMBER),
     )
     conn.execute(
         "insert into public.pro_quotas(subscription_id, metric, allowance, used) values "
-        "(%s, 'visual', 60, 0), (%s, 'voice_min', 60, 0), (%s, 'voice_min', 30, 0)",
-        (VISUAL_SUB, SELLER_VOICE_SUB, BUYER_VOICE_SUB),
+        "(%s, 'visual', 60, 0), (%s, 'voice_min', 60, 0), (%s, 'voice_min', 30, 0), "
+        "(%s, 'voice_min', 60, 0), (%s, 'voice_min', 60, 0)",
+        (VISUAL_SUB, SELLER_VOICE_SUB, BUYER_VOICE_SUB, GRACE_SUB, EXPIRED_SUB),
     )
 
 # ceil(monthly allowance / 30 days): visual 60 => 2/day;
