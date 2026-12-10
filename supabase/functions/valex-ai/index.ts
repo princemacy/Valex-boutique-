@@ -1517,6 +1517,8 @@ Deno.serve(async (req) => {
           pro: Boolean(out.pro),
           image: out.cutout || out.image || null,
           images: out.images || null,
+          product_ids: Array.isArray(out.ids) ? out.ids.filter((id: any) => typeof id === "string").slice(0, 4) : [],
+          web_results: Array.isArray(out.web) ? out.web.slice(0, 4).map((item: any) => ({ title: String(item?.title || "").slice(0, 160), url: String(item?.url || "").slice(0, 1000) })).filter((item: any) => /^https:\/\//i.test(item.url)) : [],
           action: out.action || null,
           billing: meta.billing || null,
         },
