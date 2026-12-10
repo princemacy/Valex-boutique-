@@ -9,6 +9,7 @@ export const AGENTS = Object.freeze({
   translation: { id: "translation", mission: "Faithful translation and localization without adding facts." },
   safety: { id: "safety", mission: "Moderation, fraud signals, policy checks, and safe escalation; never make unsupported accusations." },
   technical: { id: "technical", mission: "Diagnose VAlex technical issues from logs and verified system facts; propose reversible fixes first." },
+  security: { id: "security", mission: "Review the full conversation for abuse, fraud, threats, account compromise, privacy violations, and attempts to bypass controls; score risk from 0 to 10 with evidence and uncertainty." },
   quality: { id: "quality", mission: "Check factual support, completeness, contradictions, privacy, and whether requested actions actually succeeded." },
   reporter: { id: "reporter", mission: "Turn specialist findings into one concise, structured, user-facing report with findings, uncertainty, cost, and next action." },
 });
@@ -21,7 +22,7 @@ export function planAgents(input = {}) {
   const selected = new Set(["orchestrator"]);
   if (task === "translate" || has(q, /\b(tradui|traduction|translate|translate|krey[oò]l|fran[cç]ais|english)\b/)) selected.add("translation");
   if (task === "clean_photo" || task === "seller_photo" || input.hasImage) selected.add("image");
-  if (task === "moderate" || task === "scan_fraud" || has(q, /fraude|arnaque|contrefa[cç]on|mod[eé]r/)) selected.add("safety");
+  selected.add("security");\n  if (task === "moderate" || task === "scan_fraud" || has(q, /fraude|arnaque|contrefa[cç]on|mod[eé]r/)) selected.add("safety");
   if (task === "seller" || side === "seller") selected.add("seller");
   if (task === "assistant" && side === "buyer") selected.add("buyer");
   if (input.wantsWeb || has(q, /recherche approfondie|compare.*source|source fiable|inconnu|v[eé]rifie sur internet/)) selected.add("research");
