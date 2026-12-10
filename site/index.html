@@ -2159,7 +2159,7 @@ async function fetchCatalog(opts){
 /* ==========================================================
    7. NAVIGATION
    ========================================================== */
-const VENDOR=['tableau-de-bord','ma-boutique','produits','commandes','livraison','paiement','publicite','parametres','statistiques','verification'];
+const VENDOR=['tableau-de-bord','ma-boutique','produits','commandes','livraison','paiement','portefeuille-vendeur','publicite','parametres','statistiques','verification'];
 const go=h=>{location.hash=h;};
 const META_HOME=['VAlex Boutique | Boutique en ligne en Haïti','Achetez et vendez en ligne en Haïti. Boutiques vérifiées, paiement à la livraison, support en français et en créole.'];
 const PAGE_META={
@@ -2265,6 +2265,7 @@ function paintNav(){
   const links=[['#/tableau-de-bord','home','Tableau de bord',''],['#/ma-boutique','shop','Ma boutique',''],
     ['#/produits','box','Produits',''],['#/commandes','cart','Commandes',''],
     ['#/livraison','truck','Livraison',''],['#/paiement','money','Paiement',''],
+    ['#/portefeuille-vendeur','wallet','Portefeuille',''],
     ['#/parrainage','gift','Parrainage',''],
     ['#/publicite','spark','Publicités',''],
     ['#/abonnement','crown','Abonnement','']];
@@ -2318,6 +2319,7 @@ async function route(){
     'livreurs':()=>V.couriers(), 'reglages':()=>V.prefs(), 'occasion':()=>V.occasion(a,(location.hash.split('/')[3]||'')), 'enfants':()=>V.kids(a,(location.hash.split('/')[3]||'')), 'tableau-de-bord':V.dash, 'ma-boutique':V.myShop,
     'produits':()=>a?V.productForm(a==='nouveau'?null:a):V.myProducts(),
     'commandes':V.orders, 'livraison':V.delivery, 'paiement':V.payment,
+    'portefeuille-vendeur':V.sellerWallet,
     'publicite':V.ads,
     'abonnement':()=>{topbar('public');}, 'parametres':V.settings,
     'videos':()=>V.feed(a), 'boutiques':()=>V.shopsList(), 'commander':()=>V.checkout(), 'merci':()=>V.thanks(),
@@ -5999,6 +6001,72 @@ const HOWTO='<details class="howto"><summary>'+ico('help',2)+'Comment avancent l
   '<li><b>Livrée</b> — à la remise, le client donne son code à 6 chiffres ; le vendeur le tape. C\'est la preuve de livraison. Le client peut aussi confirmer lui-même.</li>'+
   '<li><b>Annulée</b> — refus du vendeur (avec une raison), annulation par le client tant que c\'est « En attente », ou délai de 24 h dépassé.</li></ol>'+
   '<p class="t-small">Après 7 jours « Expédiée » sans livraison, le client peut ouvrir un « Problème » : le QG examine.</p></details>';
+
+V.sellerWallet=async function(){
+  topbar('back',{title:'Portefeuille vendeur'});
+  this.set('<div class="phead enter"><div class="phead__t"><h1>Portefeuille vendeur</h1><p>Consultez vos fonds, vos retenues et vos demandes de retrait.</p></div></div><div class="card"><div class="card__b"><div class="sk sk-line" style="width:60%"></div></div></div>');
+  let W;
+  try{W=(await import('./wallet.js')).default;}catch(err){fail(err,'Portefeuille');return;}
+  let wallet,ledger,withdrawals;
+  try{[wallet,ledger,withdrawals]=await Promise.all([W.load(),W.loadLedger(50),W.loadWithdrawals()]);}
+  catch(err){this.set('<div class="card"><div class="card__b"><div class="p47note bad">'+ico('alert',2)+'<span>Le portefeuille n’a pas pu être chargé. Aucun mouvement n’a été effectué. '+esc((err&&err.message)||'Réessayez.')+'</span></div></div></div>');return;}
+  const fmt=W.formatCents;
+  const statusLabel={requested:'Demandé',approved:'Approuvé',processing:'En cours',paid:'Payé',rejected:'Refusé',failed:'Échec'};
+  this.set(
+    '<div class="phead enter"><div class="phead__t"><h1>Portefeuille vendeur</h1><p>'+esc(S.shop&&S.shop.name||'Votre boutique')+' · Les soldes et frais sont calculés par VAlex.</p></div></div>'+
+    '<div class="grid grid--3">'+
+      '<div class="card"><div class="card__b"><span class="t-small">Disponible</span><h2>'+esc(fmt(wallet.availableCents))+'</h2></div></div>'+
+      '<div class="card"><div class="card__b"><span class="t-small">Fonds bloqués</span><h2>'+esc(fmt(wallet.blockedCents))+'</h2></div></div>'+
+      '<div class="card"><div class="card__b"><span class="t-small">Retirable</span><h2>'+esc(fmt(wallet.withdrawableCents))+'</h2></div></div>'+
+    '</div>'+
+    '<div class="card enter" style="margin-top:12px"><div class="card__h">'+ico('ret',2)+'<h3>Demander un retrait</h3></div><div class="card__b">'+
+      '<div class="p47note warn">'+ico('info',2)+'<span>La demande réserve le montant sur votre solde. Le QG vérifie puis effectue le versement MonCash ou NatCash. Le statut « Payé » n’apparaît qu’après confirmation du versement externe.</span></div>'+
+      '<form id="sellerWalletForm" style="margin-top:12px">'+
+        '<div class="grid grid--2">'+
+          '<div class="field"><label for="sellerWdAmount">Montant à retirer (HTG)</label><input id="sellerWdAmount" type="number" min="10" step="0.01" required placeholder="Ex. 1500.00"></div>'+
+          '<div class="field"><label for="sellerWdProvider">Moyen de versement</label><select id="sellerWdProvider" required><option value="moncash">MonCash</option><option value="natcash">NatCash</option></select></div>'+
+        '</div>'+
+        '<div class="field"><label for="sellerWdDestination">Numéro du portefeuille destinataire</label><input id="sellerWdDestination" type="tel" inputmode="numeric" autocomplete="tel" maxlength="20" required placeholder="Ex. 509XXXXXXXX"></div>'+
+        '<div id="sellerWdQuote" class="t-small" aria-live="polite">Saisissez un montant pour calculer les frais et le net estimé.</div>'+
+        '<button class="btn btn--pri" type="submit" id="sellerWdSubmit">'+ico('send',2)+'Envoyer la demande</button>'+
+      '</form></div></div>'+
+    '<div class="card enter" style="margin-top:12px"><div class="card__h">'+ico('clock',2)+'<h3>Mes demandes de retrait</h3></div><div class="card__b">'+
+      (withdrawals.length?'<div class="finlist">'+withdrawals.map(w=>'<div class="finrow"><span class="finrow__l"><b>'+esc(statusLabel[w.status]||w.status)+'</b><em>'+esc(w.provider==='natcash'?'NatCash':'MonCash')+' · '+esc(w.destinationMasked||'')+' · '+esc(w.requestedAt?fdt(w.requestedAt):'—')+'</em></span><span class="finrow__m"><span>Net <b>'+esc(fmt(w.netCents))+'</b></span><span>Frais '+esc(fmt(w.feeCents))+'</span></span></div>').join('')+'</div>':'<div class="p47note">'+ico('info',2)+'<span>Aucune demande de retrait.</span></div>')+
+    '</div></div>'+
+    '<div class="card enter" style="margin-top:12px"><div class="card__h">'+ico('doc',2)+'<h3>Historique du portefeuille</h3></div><div class="card__b">'+
+      (ledger.length?'<div class="finlist">'+ledger.map(x=>'<div class="finrow"><span class="finrow__l"><b>'+esc(x.label||'Mouvement')+'</b><em>'+esc(x.memo||'')+' · '+esc(x.createdAt?fdt(x.createdAt):'—')+' · '+(x.bucket==='blocked'?'Bloqué':'Disponible')+'</em></span><span class="finrow__m"><b>'+esc(W.signedCents(x.amountCents))+'</b></span></div>').join('')+'</div>':'<div class="p47note">'+ico('info',2)+'<span>Aucune écriture pour le moment.</span></div>')+
+    '</div></div>'
+  );
+  const amount=$('#sellerWdAmount'),quoteBox=$('#sellerWdQuote'),form=$('#sellerWalletForm'),submit=$('#sellerWdSubmit');
+  let quoteBusy=false;
+  const preview=async()=>{
+    if(!amount||!quoteBox||quoteBusy)return;
+    const n=Number(amount.value),c=Number.isFinite(n)?Math.round(n*100):0;
+    if(c<1000){quoteBox.textContent='Minimum de retrait : 10,00 GDS.';return;}
+    quoteBusy=true;quoteBox.textContent='Calcul des frais…';
+    try{const q=await W.quote(c);quoteBox.textContent=q?'Frais estimés : '+fmt(q.feeCents)+' · Net estimé : '+fmt(q.netCents):'Les frais exacts seront confirmés par le serveur lors de la demande.';}
+    catch(_){quoteBox.textContent='Les frais exacts seront confirmés par le serveur.';}
+    quoteBusy=false;
+  };
+  if(amount)amount.addEventListener('change',preview);
+  if(amount)amount.addEventListener('blur',preview);
+  if(form)form.onsubmit=async e=>{
+    e.preventDefault();if(!submit)return;
+    const n=Number(amount&&amount.value),c=Number.isFinite(n)?Math.round(n*100):0;
+    const provider=$('#sellerWdProvider')?.value||'moncash';
+    const destination=$('#sellerWdDestination')?.value||'';
+    submit.disabled=true;submit.textContent='Envoi…';
+    try{
+      await W.requestWithdrawal({amountCents:c,provider,destination,availableCents:wallet.availableCents,idempotencyKey:W.newIdempotencyKey()});
+      toast('Demande de retrait enregistrée. Le QG la traitera après vérification.');
+      V.sellerWallet();
+    }catch(err){
+      submit.disabled=false;submit.innerHTML=ico('send',2)+'Envoyer la demande';
+      const messages={montant_retrait_trop_faible:'Le retrait minimum est de 10 GDS.',solde_insuffisant:'Votre solde disponible est insuffisant.',numero_retrait_invalide:'Le numéro de portefeuille est invalide.',fournisseur_retrait_inconnu:'Moyen de versement non pris en charge.'};
+      toast(messages[err&&err.message]||(err&&err.message)||'La demande a été refusée.');
+    }
+  };
+};
 
 V.orders=async function(){
   const t=(location.hash.split('?t=')[1]||'pending');
