@@ -1,0 +1,752 @@
+const AI_ENDPOINT = "valex-ai";
+const MAX_HISTORY = 60;
+const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
+const MAX_IMAGE_B64 = 850000;
+
+const ASSISTANTS = [
+  { id: "maky", name: "Maky", role: "Acheteur", tier: "Gratuit", mode: "buyer", task: "assistant", persona: "maky", color: "free" },
+  { id: "vira", name: "Vira", role: "Boutique", tier: "Gratuit", mode: "seller", task: "seller", persona: "vira", color: "free" },
+  { id: "macy", name: "Macy", role: "Acheteur", tier: "VAlex Pro", mode: "buyer", task: "assistant", persona: "macy", pro: "buyer", color: "pro" },
+  { id: "ulyss", name: "Ulyss", role: "Boutique", tier: "VAlex Pro", mode: "seller", task: "seller", persona: "ulyss", pro: "seller", color: "pro" },
+  { id: "luma", name: "Luma", role: "Studio photo", tier: "Gratuit", mode: "seller", task: "seller_photo", persona: "photo", photo: true, color: "free" },
+  { id: "luma_pro", name: "Luma Pro", role: "Studio photo", tier: "VAlex Pro", mode: "seller", task: "seller_photo", persona: "photo_pro", pro: "seller", photo: true, color: "pro" },
+];
+
+const ICONS = {
+  chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/><path d="M8 9h8M8 12h5"/></svg>',
+  bot: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="7" width="16" height="13" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01M9 16h6"/></svg>',
+  settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.1 1.9-1.7 2.9-2.2-.5a7.8 7.8 0 0 1-1.7 1l-.5 2.2h-3.4l-.5-2.2a7.8 7.8 0 0 1-1.7-1l-2.2.5-1.7-2.9 1.1-1.9a7.8 7.8 0 0 1 0-2l-1.1-1.9 1.7-2.9 2.2.5a7.8 7.8 0 0 1 1.7-1l.5-2.2h3.4l.5 2.2a7.8 7.8 0 0 1 1.7 1l2.2-.5 1.7 2.9-1.1 1.9a7.8 7.8 0 0 1 0 2Z"/></svg>',
+  close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>',
+  send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 18-8-8 18-2-8-8-2Z"/><path d="m11 13 5-5"/></svg>',
+  image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>',
+  history: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+};
+
+const CSS = `
+.agentbtn{z-index:89}
+.vahub-head{display:grid;grid-template-columns:42px minmax(0,1fr) 40px 36px;gap:8px;align-items:center;padding:10px 12px;background:#FFFCF7;border-bottom:1px solid #E8E4DE}
+.vahub-icon{width:40px;height:40px;display:grid;place-items:center;border:1px solid #E8E4DE;border-radius:13px;background:#fff;color:#17223B;cursor:pointer}
+.vahub-icon svg{width:20px;height:20px}
+.vahub-icon.primary{background:#111;color:#FF7A24;border-color:#111}
+.vahub-icon.settings{border:0;background:transparent;color:#17223B}
+.vahub-history{min-width:0;display:flex;align-items:center;gap:8px;text-align:left;border:0;background:transparent;padding:4px 2px;cursor:pointer}
+.vahub-history svg{width:19px;height:19px;flex:0 0 auto;color:#B98524}
+.vahub-history span{min-width:0;display:flex;flex-direction:column;gap:1px}
+.vahub-history strong{font-size:13px;line-height:1.25;color:#151B2C;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vahub-history small{font-size:10.5px;color:#777F8E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vahub-pop{position:absolute;z-index:8;top:62px;left:12px;right:12px;max-height:min(62dvh,480px);overflow:auto;background:#fff;border:1px solid #E4E2DE;border-radius:16px;padding:9px;box-shadow:0 14px 40px rgba(15,27,54,.18)}
+.vahub-pop[hidden]{display:none!important}
+.vahub-pop-title{font-size:12px;font-weight:800;color:#747B89;padding:6px 8px 9px;text-transform:uppercase;letter-spacing:.04em}
+.vahub-assistant{width:100%;display:flex;align-items:center;gap:10px;padding:11px 9px;border:0;border-radius:12px;background:#fff;text-align:left;cursor:pointer}
+.vahub-assistant:hover,.vahub-assistant.active{background:#FFF7E8}
+.vahub-assistant:disabled{opacity:.65;cursor:not-allowed}
+.vahub-avatar{width:36px;height:36px;flex:0 0 auto;border-radius:12px;display:grid;place-items:center;background:#111;color:#F28B39;font-size:13px;font-weight:800}
+.vahub-assistant.pro .vahub-avatar{background:#FFF4D8;color:#A47716;border:1px solid #E7C76F}
+.vahub-assistant-copy{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
+.vahub-assistant-copy strong{font-size:14px;color:#17223B}
+.vahub-assistant-copy small{font-size:11px;color:#727A89}
+.vahub-tier{font-size:10px;font-weight:800;border-radius:999px;padding:4px 7px;background:#F2F3F5;color:#667085;white-space:nowrap}
+.vahub-tier.pro{background:#FFF3D1;color:#91670C}
+.vahub-lock{font-size:15px;color:#8A8F99}
+.vahub-log{flex:1;min-height:120px;overflow:auto;padding:14px 13px 8px;display:flex;flex-direction:column;gap:11px;background:#FAFAF9;overscroll-behavior:contain}
+.vahub-empty{margin:auto;max-width:29ch;text-align:center;color:#737B89;font-size:14px;line-height:1.55}
+.vahub-message{max-width:88%;display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.vahub-message.user{align-self:flex-end;align-items:flex-end}
+.vahub-who{font-size:10.5px;color:#737B89;padding:0 4px}
+.vahub-bubble{padding:10px 12px;border:1px solid #E5E5E3;border-radius:14px 14px 14px 4px;background:#fff;color:#202637;font-size:14px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.vahub-message.user .vahub-bubble{background:#111;color:#fff;border-color:#111;border-radius:14px 14px 4px 14px}
+.vahub-image{display:block;max-width:190px;max-height:190px;object-fit:contain;border-radius:10px;margin-top:7px}
+.vahub-typing{font-size:12px;color:#8A6A28;padding:2px 4px}
+.vahub-status{min-height:18px;padding:2px 14px 5px;font-size:11px;color:#A15B18;background:#FFFCF7}
+.vahub-composer{display:flex;gap:8px;align-items:flex-end;padding:9px 12px;background:#FFFCF7;border-top:1px solid #E8E4DE}
+.vahub-composer textarea{flex:1;min-width:0;resize:none;min-height:44px;max-height:120px;border:1px solid #E2E3E6;border-radius:15px;padding:10px 12px;background:#F8F8F8;font:inherit;font-size:14px;color:#17223B}
+.vahub-send,.vahub-photo{width:44px;height:44px;flex:0 0 auto;display:grid;place-items:center;border-radius:14px;border:1px solid #FF6A00;background:#FF6A00;color:#fff;cursor:pointer}
+.vahub-send svg,.vahub-photo svg{width:20px;height:20px}
+.vahub-send:disabled{opacity:.45;cursor:not-allowed}
+.vahub-photo{border-color:#E5E1D8;background:#FFF7E5;color:#17223B}
+.vahub-photo[hidden]{display:none!important}
+.vahub-photo-preview{display:flex;align-items:center;gap:8px;padding:0 12px 8px;background:#FFFCF7;font-size:11px;color:#777}
+.vahub-photo-preview button{border:0;background:none;color:#B42318;font-weight:700}
+.vahub-setting-line{display:flex;justify-content:space-between;gap:12px;padding:10px 8px;border-bottom:1px solid #F0F0EF;font-size:13px;color:#293246}
+.vahub-setting-line strong{color:#111}
+.vahub-pack{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 8px;border:1px solid #E9E7E2;border-radius:12px;margin:7px 0}
+.vahub-pack button{border:1px solid #D9DDE4;border-radius:9px;padding:6px 9px;background:#F5F6F8;color:#7B8290;font-size:11px;font-weight:700}
+.vahub-secondary{width:100%;margin-top:9px;padding:10px;border:1px solid #E1E2E5;border-radius:11px;background:#fff;color:#283348;font-weight:700}
+.vahub-new{width:100%;display:flex;align-items:center;gap:8px;padding:10px;border:0;border-radius:10px;background:#FFF7E5;color:#7C5A13;font-weight:800;margin-bottom:7px}
+.vahub-new svg{width:17px;height:17px}
+.vahub-date{font-size:10px;color:#8A909C;margin-top:2px}
+@media(max-width:599px){.vahub-head{grid-template-columns:42px minmax(0,1fr) 38px 34px}.vahub-pop{left:9px;right:9px;top:58px}.vahub-message{max-width:92%}}
+`;
+
+function mountVAlexAIHub() {
+  if (document.getElementById("agentShell")) return;
+  if (!document.getElementById("vahub-style")) {
+    const style = document.createElement("style");
+    style.id = "vahub-style";
+    style.textContent = CSS;
+    document.head.appendChild(style);
+  }
+
+  const launcher = document.createElement("button");
+  launcher.id = "agentBtn";
+  launcher.type = "button";
+  launcher.className = "agentbtn";
+  launcher.setAttribute("aria-label", "Ouvrir les assistants IA VAlex");
+  launcher.title = "Assistants IA VAlex";
+  launcher.innerHTML = ICONS.chat + "<span>Assistant IA</span>";
+
+  const shell = document.createElement("div");
+  shell.id = "agentShell";
+  shell.className = "agent";
+  shell.hidden = true;
+  shell.innerHTML = `
+    <div class="agent__bg" data-vahub-close></div>
+    <section class="agent__panel" role="dialog" aria-modal="true" aria-label="Assistants IA VAlex">
+      <header class="vahub-head">
+        <button type="button" class="vahub-icon primary" id="vahub-assistant-btn" aria-label="Choisir un assistant" aria-expanded="false">${ICONS.bot}</button>
+        <button type="button" class="vahub-history" id="vahub-history-btn" aria-label="Afficher les anciennes conversations" aria-expanded="false">
+          ${ICONS.history}<span><strong id="vahub-current-title">Nouvelle conversation</strong><small id="vahub-current-subtitle">Historique des conversations</small></span>
+        </button>
+        <button type="button" class="vahub-icon settings" id="vahub-settings-btn" aria-label="Paramètres et crédits" aria-expanded="false">${ICONS.settings}</button>
+        <button type="button" class="agent__x" data-vahub-close aria-label="Fermer">${ICONS.close}</button>
+      </header>
+      <section class="vahub-pop" id="vahub-assistant-pop" hidden aria-label="Tous les assistants"></section>
+      <section class="vahub-pop" id="vahub-history-pop" hidden aria-label="Anciennes conversations"></section>
+      <section class="vahub-pop" id="vahub-settings-pop" hidden aria-label="Paramètres et crédits"></section>
+      <div class="vahub-log" id="vahub-log" role="log" aria-live="polite" aria-relevant="additions"></div>
+      <div class="vahub-photo-preview" id="vahub-photo-preview" hidden></div>
+      <div class="vahub-status" id="vahub-status" role="status"></div>
+      <form class="vahub-composer" id="vahub-form" autocomplete="off">
+        <textarea id="vahub-input" rows="1" maxlength="2000" placeholder="Écrivez votre message…" aria-label="Votre message"></textarea>
+        <input id="vahub-file" type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif" hidden>
+        <button type="button" class="vahub-photo" id="vahub-photo-btn" aria-label="Joindre une photo pour Luma" title="Joindre une photo pour Luma" hidden>${ICONS.image}</button>
+        <button type="submit" class="vahub-send" id="vahub-send" aria-label="Envoyer" disabled>${ICONS.send}</button>
+      </form>
+    </section>`;
+
+  document.body.append(launcher, shell);
+
+  const state = {
+    open: false,
+    user: null,
+    selected: "maky",
+    current: null,
+    messages: [],
+    history: [],
+    proBuyer: false,
+    proSeller: false,
+    costs: [],
+    balances: [],
+    packs: [],
+    busy: false,
+    photoFile: null,
+    photoData: null,
+    ticketId: null,
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const client = () => {
+    if (!window.sb) throw new Error("Le service VAlex n’est pas prêt. Rechargez la page.");
+    return window.sb;
+  };
+  const selectedAssistant = () => ASSISTANTS.find((a) => a.id === state.selected) || ASSISTANTS[0];
+  const setStatus = (message, isError = false) => {
+    const node = $("vahub-status");
+    if (!node) return;
+    node.textContent = message || "";
+    node.style.color = isError ? "#B42318" : "";
+  };
+  const closePops = () => {
+    ["vahub-assistant-pop", "vahub-history-pop", "vahub-settings-pop"].forEach((id) => { $(id).hidden = true; });
+    ["vahub-assistant-btn", "vahub-history-btn", "vahub-settings-btn"].forEach((id) => $(id).setAttribute("aria-expanded", "false"));
+  };
+  const showPop = (id, buttonId) => {
+    const opening = $(id).hidden;
+    closePops();
+    if (opening) {
+      $(id).hidden = false;
+      $(buttonId).setAttribute("aria-expanded", "true");
+    }
+  };
+  const signedInUser = async () => {
+    const { data, error } = await client().auth.getUser();
+    if (error) throw error;
+    state.user = data?.user || null;
+    if (!state.user) throw new Error("Connectez-vous pour utiliser les assistants et retrouver vos conversations.");
+    return state.user;
+  };
+
+  async function importLegacyHistory(userId) {
+    const legacyKey = "valex-studio-v2:" + userId;
+    let raw = null;
+    try { raw = localStorage.getItem(legacyKey); } catch (_) { return; }
+    if (!raw) return;
+    let legacy;
+    try { legacy = JSON.parse(raw); } catch (_) { return; }
+    if (!legacy || !Array.isArray(legacy.sessions)) return;
+    const rows = legacy.sessions.filter((c) => c && c.id && Array.isArray(c.msgs)).map((c) => ({
+      id: String(c.id).slice(0, 128),
+      title: String(c.title || "Conversation importée").slice(0, 80),
+      updated: Number(c.updated) || Date.now(),
+      msgs: c.msgs.slice(0, 40).map((m) => ({
+        role: m?.role === "user" ? "user" : (m?.role === "ai" || m?.role === "assistant") ? "assistant" : null,
+        text: String(m?.text || "").slice(0, 4000),
+        ai: String(m?.ai || "maky"),
+      })).filter((m) => m.role && m.text.trim()),
+    }));
+    if (!rows.length) return;
+    try {
+      for (let i = 0; i < rows.length; i += 5) {
+        const batch = rows.slice(i, i + 5);
+        const { error } = await client().rpc("import_legacy_ai_history", {
+          p_owner_id: userId,
+          p_conversations: batch,
+        });
+        if (error) throw error;
+      }
+      localStorage.removeItem(legacyKey);
+    } catch (error) {
+      console.warn("[VAlex AI] Import historique non terminé; les données locales sont conservées temporairement.", error);
+    }
+  }
+
+  async function loadPersonaStatus() {
+    const { data, error } = await client().functions.invoke(AI_ENDPOINT, { body: { task: "persona_status" } });
+    if (error) throw error;
+    state.proBuyer = data?.pro_buyer === true;
+    state.proSeller = data?.pro_seller === true;
+    state.costs = Array.isArray(data?.costs) ? data.costs : [];
+    renderHeader();
+  }
+
+  function isUnlocked(assistant) {
+    if (!assistant.pro) return true;
+    return assistant.pro === "buyer" ? state.proBuyer : state.proSeller;
+  }
+
+  function renderHeader() {
+    const assistant = selectedAssistant();
+    $("vahub-current-title").textContent = state.current?.title || "Nouvelle conversation";
+    $("vahub-current-subtitle").textContent = assistant.name + " · " + assistant.role;
+    $("vahub-photo-btn").hidden = !assistant.photo;
+  }
+
+  function messagePersona(message) {
+    const id = String(message?.metadata?.assistant_persona || "maky").toLowerCase();
+    if (id === "acheteur") return "maky";
+    if (id === "boutique") return "vira";
+    if (id === "photo") return "luma";
+    if (id === "photo_pro") return "luma_pro";
+    return id;
+  }
+
+  function renderMessages() {
+    const log = $("vahub-log");
+    log.textContent = "";
+    if (!state.messages.length) {
+      const empty = document.createElement("p");
+      empty.className = "vahub-empty";
+      empty.textContent = "Choisissez un assistant avec l’icône à gauche. Vos conversations seront enregistrées dans votre compte VAlex.";
+      log.appendChild(empty);
+      return;
+    }
+    state.messages.forEach((message) => {
+      const role = message.role === "user" ? "user" : "assistant";
+      const assistant = ASSISTANTS.find((a) => a.id === messagePersona(message)) || selectedAssistant();
+      const row = document.createElement("div");
+      row.className = "vahub-message" + (role === "user" ? " user" : "");
+      const who = document.createElement("div");
+      who.className = "vahub-who";
+      who.textContent = role === "user" ? "Vous · " + assistant.name : assistant.name + " · " + assistant.role;
+      const bubble = document.createElement("div");
+      bubble.className = "vahub-bubble";
+      bubble.textContent = message.content || "";
+      row.append(who, bubble);
+      const images = [message.metadata?.image, ...(Array.isArray(message.metadata?.images) ? message.metadata.images : [])].filter((v) => typeof v === "string" && v);
+      images.slice(0, 3).forEach((src) => {
+        const image = document.createElement("img");
+        image.className = "vahub-image";
+        image.src = src;
+        image.alt = "Résultat image de VAlex";
+        image.loading = "lazy";
+        row.appendChild(image);
+      });
+      log.appendChild(row);
+    });
+    log.scrollTop = log.scrollHeight;
+  }
+
+  async function loadHistory() {
+    const user = await signedInUser();
+    await importLegacyHistory(user.id);
+    const { data, error } = await client().from("ai_conversations")
+      .select("id,title,updated_at,assistant_mode")
+      .is("archived_at", null)
+      .order("updated_at", { ascending: false })
+      .limit(80);
+    if (error) throw error;
+    state.history = data || [];
+    renderHistory();
+  }
+
+  function renderHistory() {
+    const pop = $("vahub-history-pop");
+    pop.textContent = "";
+    const title = document.createElement("div");
+    title.className = "vahub-pop-title";
+    title.textContent = "Vos conversations enregistrées";
+    pop.appendChild(title);
+    const fresh = document.createElement("button");
+    fresh.type = "button";
+    fresh.className = "vahub-new";
+    fresh.innerHTML = ICONS.plus + "<span>Nouvelle conversation</span>";
+    fresh.addEventListener("click", () => {
+      state.current = null;
+      state.messages = [];
+      state.ticketId = null;
+      clearPhoto();
+      closePops();
+      renderHeader();
+      renderMessages();
+      setStatus("");
+    });
+    pop.appendChild(fresh);
+    if (!state.history.length) {
+      const empty = document.createElement("div");
+      empty.className = "vahub-pop-title";
+      empty.textContent = "Aucune conversation enregistrée pour le moment.";
+      pop.appendChild(empty);
+      return;
+    }
+    state.history.forEach((conversation) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "vahub-assistant" + (state.current?.id === conversation.id ? " active" : "");
+      const copy = document.createElement("span");
+      copy.className = "vahub-assistant-copy";
+      const name = document.createElement("strong");
+      name.textContent = conversation.title || "Conversation";
+      const date = document.createElement("small");
+      date.className = "vahub-date";
+      date.textContent = new Date(conversation.updated_at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
+      copy.append(name, date);
+      button.append(copy);
+      button.addEventListener("click", async () => {
+        if (state.busy) return;
+        try {
+          const { data, error } = await client().from("ai_conversation_messages")
+            .select("id,role,content,metadata,created_at")
+            .eq("conversation_id", conversation.id)
+            .order("created_at", { ascending: true })
+            .limit(MAX_HISTORY);
+          if (error) throw error;
+          state.current = conversation;
+          state.messages = data || [];
+          const latest = [...state.messages].reverse().find((m) => m.metadata?.assistant_persona);
+          if (latest) {
+            const persona = messagePersona(latest);
+            if (ASSISTANTS.some((a) => a.id === persona)) state.selected = persona;
+          }
+          clearPhoto();
+          closePops();
+          renderHeader();
+          renderMessages();
+          setStatus("");
+        } catch (error) {
+          setStatus(error.message || "Impossible de charger cette conversation.", true);
+        }
+      });
+      pop.appendChild(button);
+    });
+  }
+
+  async function loadCreditData() {
+    const [{ data: balanceData, error: balanceError }, { data: packs, error: packError }] = await Promise.all([
+      client().rpc("my_credits"),
+      client().from("credit_packs").select("code,side,kind,credits,price_gds").eq("active", true).order("price_gds", { ascending: true }),
+    ]);
+    if (balanceError) throw balanceError;
+    if (packError) throw packError;
+    state.balances = Array.isArray(balanceData?.balances) ? balanceData.balances : [];
+    state.packs = packs || [];
+    renderSettings();
+  }
+
+  function creditTotal(side, kind) {
+    return state.balances.filter((b) => b.side === side && (!kind || b.kind === kind))
+      .reduce((sum, b) => sum + (Number(b.remaining) || 0), 0);
+  }
+
+  function renderSettings() {
+    const pop = $("vahub-settings-pop");
+    pop.textContent = "";
+    const heading = document.createElement("div");
+    heading.className = "vahub-pop-title";
+    heading.textContent = "Crédits IA";
+    pop.appendChild(heading);
+    const buyer = document.createElement("div");
+    buyer.className = "vahub-setting-line";
+    buyer.innerHTML = "<span>Crédits acheteur</span><strong>" + creditTotal("buyer", "chat") + "</strong>";
+    const seller = document.createElement("div");
+    seller.className = "vahub-setting-line";
+    seller.innerHTML = "<span>Crédits boutique</span><strong>" + (creditTotal("seller", "general") + creditTotal("seller", "photo")) + "</strong>";
+    pop.append(buyer, seller);
+    const packHeading = document.createElement("div");
+    packHeading.className = "vahub-pop-title";
+    packHeading.textContent = "Packs disponibles";
+    pop.appendChild(packHeading);
+    state.packs.forEach((pack) => {
+      const row = document.createElement("div");
+      row.className = "vahub-pack";
+      const label = document.createElement("span");
+      label.textContent = (pack.side === "buyer" ? "Acheteur" : "Boutique") + " · " + pack.credits + " crédits · " + Number(pack.price_gds).toLocaleString("fr-FR") + " GDS";
+      const button = document.createElement("button");
+      button.type = "button";
+      button.disabled = true;
+      button.textContent = "Paiement à connecter";
+      button.title = "Le paiement des crédits IA n’est pas encore relié au checkout Kobara.";
+      row.append(label, button);
+      pop.appendChild(row);
+    });
+    const note = document.createElement("div");
+    note.className = "vahub-pop-title";
+    note.textContent = "Les soldes sont lus depuis Supabase. Aucun achat ni débit n’est lancé depuis cet écran tant que le paiement sécurisé des crédits n’est pas activé.";
+    pop.appendChild(note);
+    const human = document.createElement("button");
+    human.type = "button";
+    human.className = "vahub-secondary";
+    human.textContent = "Parler à un agent humain";
+    human.addEventListener("click", transferToHuman);
+    pop.appendChild(human);
+    const refresh = document.createElement("button");
+    refresh.type = "button";
+    refresh.className = "vahub-secondary";
+    refresh.textContent = "Actualiser les crédits";
+    refresh.addEventListener("click", () => loadCreditData().catch((e) => setStatus(e.message, true)));
+    pop.appendChild(refresh);
+  }
+
+  async function ensureConversation(firstText) {
+    if (state.current?.id) return state.current;
+    const user = await signedInUser();
+    const title = String(firstText || "Nouvelle conversation").trim().slice(0, 80) || "Nouvelle conversation";
+    const { data, error } = await client().from("ai_conversations")
+      .insert({ user_id: user.id, title, assistant_mode: "auto" })
+      .select("id,title,updated_at,assistant_mode")
+      .single();
+    if (error) throw error;
+    state.current = data;
+    state.history = [data, ...state.history.filter((c) => c.id !== data.id)];
+    renderHeader();
+    return data;
+  }
+
+  function photoActionFor(text) {
+    const t = String(text || "").toLowerCase();
+    if (/(fond blanc|white background)/.test(t)) return "pro_background";
+    if (/(supprimer|retirer|enlever|effacer|détourer).{0,40}(fond|arrière-plan)|remove background/.test(t)) return "remove_background";
+    if (/(trois|3).{0,20}(variantes|versions)|three variants/.test(t)) return "three_variants";
+    if (/(nouveau décor|new scene|mise en scène)/.test(t)) return "new_scene";
+    if (/(retouche avancée|retouche précise)/.test(t)) return "protected_retouch";
+    return "light_enhance";
+  }
+
+  async function prepareImage(file) {
+    if (!file || !/^image\/(jpeg|png|webp|avif|heic|heif)$/i.test(file.type)) throw new Error("Format d’image non pris en charge.");
+    if (file.size > MAX_IMAGE_BYTES) throw new Error("La photo dépasse 15 Mo.");
+    const bitmap = await createImageBitmap(file);
+    let width = bitmap.width;
+    let height = bitmap.height;
+    const scale = Math.min(1, 1280 / Math.max(width, height));
+    width = Math.max(1, Math.round(width * scale));
+    height = Math.max(1, Math.round(height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d", { alpha: false });
+    context.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close?.();
+    let quality = 0.82;
+    let dataUrl = canvas.toDataURL("image/jpeg", quality);
+    while (dataUrl.length - "data:image/jpeg;base64,".length > MAX_IMAGE_B64 && quality > 0.42) {
+      quality -= 0.08;
+      dataUrl = canvas.toDataURL("image/jpeg", quality);
+    }
+    if (dataUrl.length - "data:image/jpeg;base64,".length > MAX_IMAGE_B64) throw new Error("Impossible de réduire cette photo suffisamment. Choisissez une image plus légère.");
+    return dataUrl;
+  }
+
+  function clearPhoto() {
+    state.photoFile = null;
+    state.photoData = null;
+    const preview = $("vahub-photo-preview");
+    preview.hidden = true;
+    preview.textContent = "";
+    $("vahub-file").value = "";
+  }
+
+  async function sendMessage(text) {
+    if (state.busy) return;
+    const value = String(text || "").trim();
+    const assistant = selectedAssistant();
+    if (!value && !(assistant.photo && state.photoData)) return;
+    if (!isUnlocked(assistant)) {
+      setStatus("Cet assistant nécessite VAlex Pro pour cet espace.", true);
+      return;
+    }
+    state.busy = true;
+    $("vahub-send").disabled = true;
+    setStatus("Envoi sécurisé…");
+    try {
+      const user = await signedInUser();
+      const conversation = await ensureConversation(value || "Photo envoyée à " + assistant.name);
+      const savedContent = value || (assistant.photo ? "Photo envoyée à " + assistant.name + "." : "");
+      const userRow = {
+        conversation_id: conversation.id,
+        user_id: user.id,
+        role: "user",
+        content: savedContent.slice(0, 4000),
+        metadata: {
+          assistant_persona: assistant.persona,
+          attachment: Boolean(state.photoData),
+          attachment_label: state.photoFile?.name ? String(state.photoFile.name).slice(0, 120) : null,
+        },
+      };
+      const { error: saveError } = await client().from("ai_conversation_messages").insert(userRow);
+      if (saveError) throw saveError;
+      if (conversation.title === "Nouvelle conversation") {
+        const { data: updated, error: updateError } = await client().from("ai_conversations")
+          .update({ title: savedContent.slice(0, 80) || "Photo envoyée" })
+          .eq("id", conversation.id)
+          .select("id,title,updated_at,assistant_mode")
+          .single();
+        if (updateError) throw updateError;
+        state.current = updated;
+      }
+      const body = {
+        task: assistant.task,
+        assistant_mode: assistant.mode,
+        assistant_persona: assistant.persona,
+        question: value || "Améliore fidèlement la photo jointe.",
+        conversation_id: conversation.id,
+        language: /[àÿ]|mwen|ou|pale|moun|kijan|poukisa|bonjou|mèsi|mesi|kòb|kob|livrezon|komann/i.test(value) ? "ht" : "fr",
+      };
+      if (assistant.photo) {
+        if (!state.photoData) throw new Error("Joignez une photo pour utiliser Luma.");
+        body.photo_action = photoActionFor(value);
+        body.prompt = value.slice(0, 600);
+        body.image = state.photoData.slice("data:image/jpeg;base64,".length);
+      }
+      const { data, error } = await client().functions.invoke(AI_ENDPOINT, { body });
+      if (error) {
+        let message = error.message || "L’assistant est momentanément indisponible.";
+        try {
+          const response = error.context;
+          if (response && typeof response.json === "function") {
+            const payload = await response.json();
+            if (payload?.error) message = payload.error;
+          }
+        } catch (_) {}
+        throw new Error(message);
+      }
+      if (data?.error) throw new Error(data.error);
+      if (!data?.assistant_message_id) throw new Error("La réponse a été produite, mais son enregistrement dans l’historique n’a pas été confirmé. Réessayez avant de quitter cette conversation.");
+      $("vahub-input").value = "";
+      $("vahub-input").style.height = "auto";
+      clearPhoto();
+      await loadMessages(conversation.id);
+      await loadHistory();
+      await loadCreditData();
+      renderHeader();
+      setStatus("");
+    } catch (error) {
+      setStatus(error.message || "Impossible d’envoyer ce message.", true);
+      if (state.current?.id) await loadMessages(state.current.id).catch(() => {});
+    } finally {
+      state.busy = false;
+      $("vahub-send").disabled = !($("vahub-input").value.trim() || state.photoData);
+    }
+  }
+
+  async function loadMessages(conversationId) {
+    const { data, error } = await client().from("ai_conversation_messages")
+      .select("id,role,content,metadata,created_at")
+      .eq("conversation_id", conversationId)
+      .order("created_at", { ascending: true })
+      .limit(MAX_HISTORY);
+    if (error) throw error;
+    state.messages = data || [];
+    renderMessages();
+  }
+
+  async function transferToHuman() {
+    closePops();
+    try {
+      const user = await signedInUser();
+      const transcript = state.messages.slice(-60).map((m) => ({
+        role: m.role === "assistant" ? "assistant" : "user",
+        content: String(m.content || "").slice(0, 4000),
+      })).filter((m) => m.content.trim());
+      if (!transcript.length) throw new Error("Commencez une conversation avant de demander un agent humain.");
+      const support = window.VAlexSupport;
+      if (!support?.openAITicket || !support?.saveAITranscript || !support?.escalateToHuman) throw new Error("Le transfert vers l’assistance n’est pas disponible.");
+      const ticketId = await support.openAITicket({ subject: "Transfert IA VAlex", category: "other", language: "fr" });
+      await support.saveAITranscript(ticketId, transcript, "fr");
+      await support.escalateToHuman(ticketId, { transcript, language: "fr", priority: "normal" });
+      state.ticketId = ticketId;
+      setStatus("Votre conversation a été transmise à l’équipe VAlex.");
+    } catch (error) {
+      setStatus(error.message || "Le transfert n’a pas abouti.", true);
+    }
+  }
+
+  function renderAssistantPicker() {
+    const pop = $("vahub-assistant-pop");
+    pop.textContent = "";
+    const title = document.createElement("div");
+    title.className = "vahub-pop-title";
+    title.textContent = "Tous les assistants VAlex";
+    pop.appendChild(title);
+    ASSISTANTS.forEach((assistant) => {
+      const unlocked = isUnlocked(assistant);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "vahub-assistant " + assistant.color + (assistant.id === state.selected ? " active" : "");
+      const avatar = document.createElement("span");
+      avatar.className = "vahub-avatar";
+      avatar.textContent = assistant.name.slice(0, 1);
+      const copy = document.createElement("span");
+      copy.className = "vahub-assistant-copy";
+      const name = document.createElement("strong");
+      name.textContent = assistant.name;
+      const desc = document.createElement("small");
+      desc.textContent = assistant.role + (assistant.photo ? " · Analyse et retouche photo" : " · Assistant conversationnel");
+      copy.append(name, desc);
+      const tier = document.createElement("span");
+      tier.className = "vahub-tier" + (assistant.pro ? " pro" : "");
+      tier.textContent = assistant.tier;
+      button.append(avatar, copy, tier);
+      if (!unlocked) {
+        button.appendChild(Object.assign(document.createElement("span"), { className: "vahub-lock", textContent: "🔒" }));
+      }
+      button.addEventListener("click", () => {
+        if (!unlocked) {
+          setStatus("Activez VAlex Pro pour accéder à " + assistant.name + ".", true);
+          closePops();
+          location.hash = "#/abonnement";
+          return;
+        }
+        state.selected = assistant.id;
+        clearPhoto();
+        closePops();
+        renderHeader();
+        setStatus("");
+      });
+      pop.appendChild(button);
+    });
+  }
+
+  async function openSettings() {
+    try {
+      await Promise.all([loadCreditData(), loadPersonaStatus()]);
+    } catch (error) {
+      setStatus(error.message || "Impossible de charger les paramètres.", true);
+    }
+    renderSettings();
+  }
+
+  async function openPanel() {
+    shell.hidden = false;
+    state.open = true;
+    document.body.classList.add("agentopen");
+    try {
+      await signedInUser();
+      await Promise.all([loadPersonaStatus(), loadHistory(), loadCreditData()]);
+      if (state.current?.id) await loadMessages(state.current.id);
+      else renderMessages();
+      renderHeader();
+      setStatus("");
+    } catch (error) {
+      renderMessages();
+      setStatus(error.message || "Connectez-vous pour utiliser VAlex AI.", true);
+    }
+  }
+
+  function closePanel() {
+    state.open = false;
+    shell.hidden = true;
+    document.body.classList.remove("agentopen");
+    closePops();
+    clearPhoto();
+  }
+
+  launcher.addEventListener("click", openPanel);
+  shell.querySelectorAll("[data-vahub-close]").forEach((node) => node.addEventListener("click", closePanel));
+  $("vahub-assistant-btn").addEventListener("click", () => {
+    renderAssistantPicker();
+    showPop("vahub-assistant-pop", "vahub-assistant-btn");
+  });
+  $("vahub-history-btn").addEventListener("click", async () => {
+    try { await loadHistory(); } catch (error) { setStatus(error.message, true); }
+    showPop("vahub-history-pop", "vahub-history-btn");
+  });
+  $("vahub-settings-btn").addEventListener("click", async () => {
+    await openSettings();
+    showPop("vahub-settings-pop", "vahub-settings-btn");
+  });
+  $("vahub-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    sendMessage($("vahub-input").value);
+  });
+  $("vahub-input").addEventListener("input", () => {
+    const input = $("vahub-input");
+    input.style.height = "auto";
+    input.style.height = Math.min(input.scrollHeight, 120) + "px";
+    $("vahub-send").disabled = state.busy || !input.value.trim() && !state.photoData;
+  });
+  $("vahub-input").addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      $("vahub-form").requestSubmit();
+    }
+  });
+  $("vahub-photo-btn").addEventListener("click", () => $("vahub-file").click());
+  $("vahub-file").addEventListener("change", async () => {
+    const file = $("vahub-file").files?.[0];
+    if (!file) return;
+    try {
+      state.photoData = await prepareImage(file);
+      state.photoFile = file;
+      const preview = $("vahub-photo-preview");
+      preview.hidden = false;
+      preview.textContent = "Photo prête : " + file.name + " ";
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.textContent = "Retirer";
+      remove.addEventListener("click", clearPhoto);
+      preview.appendChild(remove);
+      $("vahub-send").disabled = false;
+      setStatus("");
+    } catch (error) {
+      clearPhoto();
+      setStatus(error.message || "Photo non valide.", true);
+    }
+  });
+  document.addEventListener("click", (event) => {
+    if (!shell.contains(event.target)) closePops();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && state.open) closePanel();
+  });
+  renderHeader();
+  renderMessages();
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", mountVAlexAIHub, { once: true });
+} else {
+  mountVAlexAIHub();
+}
+
+export { mountVAlexAIHub };
