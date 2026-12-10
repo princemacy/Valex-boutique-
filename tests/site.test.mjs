@@ -1460,7 +1460,7 @@ test("les préférences Analytics restent accessibles depuis la politique de con
 
 
 test("les fonctions SQL imposent 18 ans pour ouvrir une boutique et passer commande", () => {
-  const migration = repoFile("supabase/migrations/20261210182917_enforce_adult_age_for_shop_and_orders.sql");
+  const migration = repoFile("supabase/migrations/20261210182944_enforce_adult_age_for_shop_and_orders.sql");
   const html = site("index.html");
   assert.equal((migration.match(/age >= 18/g) || []).length, 2);
   assert.match(migration, /Vous devez confirmer que vous avez au moins 18 ans pour ouvrir une boutique/);
