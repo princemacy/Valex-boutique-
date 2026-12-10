@@ -6940,29 +6940,55 @@ document.addEventListener('click',async e=>{
 /* ---------- 5. Assistant d'achat VAlex ---------- */
 V.assistant=async function(){
   topbar('back',{title:'Assistant VAlex'});
+  try{sessionStorage.removeItem('valex_ai');}catch(_){}
+  if(!S.user){go('#/compte');toast('Connectez-vous pour accéder à vos conversations IA privées.');return;}
+  const auth=await sb.auth.getUser();
+  if(auth.error||!auth.data?.user||auth.data.user.id!==S.user.id){S.user=null;S.profile=null;S.shop=null;go('#/compte');toast('Votre session a expiré. Reconnectez-vous.');return;}
+  S.user=auth.data.user;
   const pro=isPro((S.profile||{}).pro_until);
-  const hist=(()=>{try{return JSON.parse(sessionStorage.getItem('valex_ai')||'[]');}catch(e){return [];}})();
-  this.set('<div class="chat"><div class="aihero">'+ico('sparkle',2)+'<div><strong>Demandez ce que vous cherchez</strong><span>L\'assistant répond seulement avec les articles vendus sur VAlex. En français ou en kreyòl.</span></div></div>'+
+  this.set('<div class="chat"><div class="aihero">'+ico('sparkle',2)+'<div><strong>Demandez ce que vous cherchez</strong><span>Vos conversations sont enregistrées dans votre compte VAlex et restent privées.</span></div></div>'+
+    '<div class="ai-history" style="margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:12px;background:#fff"><div class="ai-history__head" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong>Vos conversations</strong><button type="button" class="btn btn--sm" id="aiNew">Nouvelle conversation</button></div><div id="aiHistoryList" class="ai-history__list" style="display:flex;gap:8px;overflow-x:auto;padding:8px 0 2px"></div></div>'+
     '<div class="msgs" id="aim"></div>'+
     '<div class="quick" id="aiq">'+['Une robe pour un mariage, moins de 3 000 GDS','Baskets blanches pointure 42','Un cadeau pour un homme','Mwen bezwen yon sak pou lekòl'].map(q=>'<button>'+esc(q)+'</button>').join('')+'</div>'+
     '<div class="composer">'+(pro?'<label class="webt" title="Chercher aussi sur le web"><input type="checkbox" id="aiW"><span>Web</span></label>':'')+'<textarea id="aiIn" rows="1" maxlength="600" placeholder="Ex. : un sac pour l\'école, solide"></textarea><button id="aiGo" aria-label="Envoyer">'+ico('send',2.2)+'</button></div></div>');
-  document.body.classList.add('inchat'); const offc=()=>{document.body.classList.remove('inchat'); removeEventListener('hashchange',offc);}; addEventListener('hashchange',offc);
-  const box=$('#aim'), all=await fetchCatalog({limit:200});
-  const paint=()=>{ box.innerHTML=hist.length?hist.map(m=>'<div class="msg'+(m.role==='user'?' me':'')+'"><span>'+esc(m.content).replace(/\n/g,'<br>')+'</span></div>'+
-      ((m.ids||[]).length?'<div class="aiprods">'+m.ids.map(id=>all.find(p=>p.id===id)).filter(Boolean).map(p=>'<a href="#/produit/'+attr(p.id)+'"><img src="'+attr(prodImg(p.cover_path)||'')+'" alt=""><span>'+esc(p.title)+'</span><b>'+gds(p.min_price_cents||p.base_price_cents)+'</b></a>').join('')+'</div>':'')+
-      ((m.web||[]).length?'<div class="aiweb"><b>Infos du web, à vérifier</b>'+m.web.map(w=>'<a href="'+attr(w.url)+'" target="_blank" rel="noopener">'+esc(w.title||w.url)+'</a>').join('')+'</div>':'')).join('')
-    :'<p class="t-small" style="text-align:center;padding:16px">'+(pro?'Pro : cochez « Web » pour comparer aussi avec des infos d\'internet.':'Avec VAlex Pro, l\'assistant compare aussi avec des infos du web.')+'</p>';
-    window.scrollTo(0,document.body.scrollHeight); };
-  paint();
-  const inp=$('#aiIn'); micFor(inp);
-  $$('#aiq button').forEach(b=>b.onclick=()=>{inp.value=b.textContent; inp.focus();});
-  $('#aiGo').onclick=async ()=>{ const q=inp.value.trim(); if(!q)return; hist.push({role:'user',content:q}); inp.value=''; paint();
-    box.insertAdjacentHTML('beforeend','<div class="msg" id="aiw"><span><i class="spin"></i> L\'assistant cherche…</span></div>');
-    const r=await callAI('assistant',{question:q,history:hist.slice(-6).map(m=>({role:m.role,content:m.content})),web:!!($('#aiW')||{}).checked});
-    const w=$('#aiw'); if(w)w.remove();
-    hist.push(r?{role:'assistant',content:r.answer||'Je n\'ai pas trouvé.',ids:r.ids||[],web:r.web||[]}:{role:'assistant',content:'L\'assistant est momentanément indisponible. Réessayez dans quelques minutes.'});
-    try{sessionStorage.setItem('valex_ai',JSON.stringify(hist.slice(-20)));}catch(e){} paint(); };
-};
+  document.body.classList.add('inchat');
+  const offc=()=>{document.body.classList.remove('inchat');removeEventListener('hashchange',offc);};addEventListener('hashchange',offc);
+  const box=$('#aim'),historyBox=$('#aiHistoryList'),all=await fetchCatalog({limit:200}).catch(()=>[]);
+  let conversations=[],activeConversationId=null,messages=[],sending=false;
+  const paint=()=>{
+    box.innerHTML=messages.length?messages.map(m=>'<div class="msg'+(m.role==='user'?' me':'')+'"><span>'+esc(m.content).replace(/\n/g,'<br>')+'</span></div>'+
+      (((m.metadata||{}).product_ids||[]).length?'<div class="aiprods">'+m.metadata.product_ids.map(id=>all.find(p=>p.id===id)).filter(Boolean).map(p=>'<a href="#/produit/'+attr(p.id)+'"><img src="'+attr(prodImg(p.cover_path)||'')+'" alt=""><span>'+esc(p.title)+'</span><b>'+gds(p.min_price_cents||p.base_price_cents)+'</b></a>').join('')+'</div>':'')).join('')
+      :'<p class="t-small" style="text-align:center;padding:16px">Commencez une nouvelle conversation. Votre historique sera synchronisé avec votre compte.</p>';
+    window.scrollTo(0,document.body.scrollHeight);
+  };
+  const paintHistory=()=>{historyBox.textContent='';if(!conversations.length){const empty=document.createElement('span');empty.className='t-small';empty.textContent='Aucune conversation enregistrée.';historyBox.appendChild(empty);return;}for(const c of conversations){const b=document.createElement('button');b.type='button';b.className='ai-history__item'+(c.id===activeConversationId?' is-active':'');b.dataset.aiConv=c.id;b.textContent=c.title||'Nouvelle conversation';b.style.cssText='border:1px solid var(--line);border-radius:18px;padding:7px 11px;white-space:nowrap;max-width:220px;overflow:hidden;text-overflow:ellipsis;background:'+(c.id===activeConversationId?'var(--surface-2)':'#fff')+';color:var(--ink);';if(c.id===activeConversationId)b.style.borderColor='var(--accent)';historyBox.appendChild(b);}};
+  const refreshConversations=async()=>{const {data,error}=await sb.from('ai_conversations').select('id,title,updated_at').eq('user_id',S.user.id).eq('assistant_mode','buyer').is('archived_at',null).order('updated_at',{ascending:false}).limit(50);if(error)throw error;conversations=data||[];paintHistory();};
+  const openConversation=async(id)=>{const owned=conversations.find(c=>c.id===id);if(!owned)return;const {data,error}=await sb.from('ai_conversation_messages').select('id,role,content,metadata,created_at').eq('conversation_id',id).eq('user_id',S.user.id).order('created_at',{ascending:true}).limit(40);if(error)throw error;activeConversationId=id;messages=(data||[]).filter(m=>m.role==='user'||(m.role==='assistant'&&m.metadata?.trusted===true));paintHistory();paint();};
+  try{await refreshConversations();if(conversations.length)await openConversation(conversations[0].id);else paint();}catch(error){box.innerHTML='<p class="t-small">Impossible de charger votre historique privé. Vérifiez votre connexion puis réessayez.</p>';console.warn('[VAlex] AI history load failed',error);}
+  const inp=$('#aiIn');micFor(inp);
+  $('#aiNew').onclick=()=>{activeConversationId=null;messages=[];paintHistory();paint();inp.focus();};
+  historyBox.onclick=async e=>{const b=e.target.closest('[data-ai-conv]');if(!b)return;try{await openConversation(b.dataset.aiConv);}catch(error){toast('Impossible d’ouvrir cette conversation.');}};
+  $$('#aiq button').forEach(b=>b.onclick=()=>{inp.value=b.textContent;inp.focus();});
+  $('#aiGo').onclick=async()=>{
+    const q=inp.value.trim();if(!q||sending)return;sending=true;$('#aiGo').disabled=true;inp.value='';
+    let requestConversationId=null;
+    try{
+      const fresh=await sb.auth.getUser();if(fresh.error||fresh.data?.user?.id!==S.user.id)throw new Error('Session expirée. Reconnectez-vous.');
+      if(!activeConversationId){const created=await sb.from('ai_conversations').insert({user_id:S.user.id,title:q.slice(0,80),assistant_mode:'buyer'}).select('id').single();if(created.error)throw created.error;activeConversationId=created.data.id;}
+      requestConversationId=activeConversationId;
+      const saved=await sb.from('ai_conversation_messages').insert({conversation_id:requestConversationId,user_id:S.user.id,role:'user',content:q,metadata:{}}).select('id').single();if(saved.error)throw saved.error;
+      await sb.from('ai_conversations').update({title:(conversations.find(c=>c.id===requestConversationId)?.title||q.slice(0,80)),updated_at:new Date().toISOString()}).eq('id',requestConversationId).eq('user_id',S.user.id);
+      if(activeConversationId===requestConversationId){messages.push({role:'user',content:q,metadata:{}});paint();}
+      box.insertAdjacentHTML('beforeend','<div class="msg" id="aiw"><span><i class="spin"></i> L\'assistant cherche…</span></div>');
+      const r=await callAI('assistant',{question:q,conversation_id:requestConversationId,web:!!($('#aiW')||{}).checked});
+      const w=$('#aiw');if(w)w.remove();if(!r)throw new Error('L’assistant est momentanément indisponible. Votre question reste enregistrée dans votre historique.');
+      const refreshed=await sb.from('ai_conversation_messages').select('id,role,content,metadata,created_at').eq('conversation_id',requestConversationId).eq('user_id',S.user.id).order('created_at',{ascending:true}).limit(40);if(refreshed.error)throw refreshed.error;
+      if(activeConversationId===requestConversationId)messages=(refreshed.data||[]).filter(m=>m.role==='user'||(m.role==='assistant'&&m.metadata?.trusted===true));
+      await refreshConversations();if(activeConversationId===requestConversationId)paint();
+    }catch(error){const w=$('#aiw');if(w)w.remove();toast(error?.message||'Impossible d’enregistrer cette conversation.');try{const refreshed=requestConversationId?await sb.from('ai_conversation_messages').select('id,role,content,metadata,created_at').eq('conversation_id',requestConversationId).eq('user_id',S.user.id).order('created_at',{ascending:true}).limit(40):{data:[]};if(activeConversationId===requestConversationId){messages=(refreshed.data||[]).filter(m=>m.role==='user'||(m.role==='assistant'&&m.metadata?.trusted===true));paint();}}catch(_){}}
+    finally{sending=false;$('#aiGo').disabled=false;}
+  };
+}
 /* L'assistant reste accessible par la route #/assistant. Aucune carte
    promotionnelle n'est empilee dans l'accueil ou la recherche. */
 (function(){
@@ -9903,6 +9929,7 @@ function bootDeadline(promise,ms,message){
 }
 
 async function start(){
+  try{sessionStorage.removeItem('valex_ai');}catch(_){}
   $('#boot').style.backgroundImage='none'; $('#boot').innerHTML='<div class="splash"><span class="brand brand--wordmark">VAlex<i>.</i></span><span class="t-small">Chargement de votre espace…</span></div>';
   const t0=Date.now();
   if(!window.supabase||!window.supabase.createClient){
@@ -9993,7 +10020,7 @@ async function start(){
       return;
     }
     if(['SIGNED_IN','SIGNED_OUT','USER_UPDATED'].includes(ev)){
-      setTimeout(()=>{ loadSession().then(()=>{paintTabbar();if(ev==='SIGNED_IN')route();}).catch(e=>console.warn('[VAlex] session auth',e)); },0);
+      setTimeout(()=>{ loadSession().then(()=>{paintTabbar();if(ev==='SIGNED_IN'||ev==='SIGNED_OUT')route();}).catch(e=>console.warn('[VAlex] session auth',e)); },0);
     }
   });
   const authFlow=new URLSearchParams(location.search||'').get('auth');
