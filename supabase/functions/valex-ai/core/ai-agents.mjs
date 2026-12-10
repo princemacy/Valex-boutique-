@@ -31,6 +31,14 @@ export function planAgents(input = {}) {
   if (input.wantsWeb || has(q, /recherche approfondie|compare.*source|source fiable|inconnu|v[eé]rifie sur internet/)) selected.add("research");
   if (has(q, /bug|erreur|technique|api|code|connexion|paiement|site ne fonctionne/)) selected.add("technical");
   if (![...selected].some((id) => !["orchestrator", "security", "quality", "reporter"].includes(id))) selected.add(side);
+  // Bound each request to at most three specialist calls; quality review and
+  // the general reporter remain mandatory governance stages.
+  const specialistIds = [...selected].filter((id) =>
+    !["orchestrator", "security", "quality", "reporter"].includes(id)
+  ).slice(0, 3);
+  for (const id of [...selected]) {
+    if (!["orchestrator", "security", "quality", "reporter"].includes(id) && !specialistIds.includes(id)) selected.delete(id);
+  }
   const specialistCountBeforeReview = [...selected].filter((id) =>
     !["orchestrator", "security", "quality", "reporter"].includes(id)
   ).length;
