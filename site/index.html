@@ -7148,7 +7148,7 @@ function shipFor(items,d,dep){
   return Math.max(base,mx);
 }
 
-/* ---------- Code de commande à 6 chiffres : faire payer quelqu'un d'autre (31/10) ---------- */
+/* ---------- Code de commande à 8 chiffres : faire payer quelqu'un d'autre (31/10) ---------- */
 const payForLink=code=>location.origin+(location.protocol==='https:'?'/':location.pathname)+'#/payer/'+code;
 async function qrImg(text,size){ try{ await loadQR(); const q=qrcode(0,'M'); q.addData(text); q.make(); return q.createDataURL(Math.max(3,Math.round((size||180)/q.getModuleCount())),8); }catch(e){ return ''; } }
 (function(){
@@ -7161,7 +7161,7 @@ V.orderDetail=async function(id){
   const link=payForLink(o.pay_code), qr=await qrImg(link,170);
   const h=$('#view .phead'); if(!h)return;
   h.insertAdjacentHTML('afterend','<div class="pfcard enter"><div class="pfcard__t"><strong>Faire payer quelqu\'un d\'autre</strong><span>Un proche, ici ou à l\'étranger, peut payer cette commande avec ce code. Lui ne la récupère pas : seul vous pourrez la recevoir, avec votre code de réception.</span></div>'+
-    '<div class="pfcard__c"><span><span class="pflab">Code de paiement · à partager</span><span class="pfcode">'+o.pay_code.replace(/(\d{3})(\d{3})/,'$1 $2')+'</span><span class="pfwarn">Ne partagez jamais votre code de réception.</span></span>'+(qr?'<img src="'+attr(qr)+'" alt="QR code de paiement" width="120" height="120">':'')+'</div>'+
+    '<div class="pfcard__c"><span><span class="pflab">Code de paiement · à partager</span><span class="pfcode">'+o.pay_code.replace(/(\d{4})(\d{4})/,'$1 $2')+'</span><span class="pfwarn">Ne partagez jamais votre code de réception.</span></span>'+(qr?'<img src="'+attr(qr)+'" alt="QR code de paiement" width="120" height="120">':'')+'</div>'+
     '<div class="pfcard__a"><button class="btn btn--sm btn--pri" id="pfShare">'+ico('share',2)+'Envoyer le lien</button><button class="btn btn--sm" id="pfCopy">Copier le code</button></div></div>');
   const msg='Peux-tu payer ma commande VAlex ? Code : '+o.pay_code+'\n'+link;
   $('#pfShare').onclick=async()=>{ try{ if(navigator.share){ await navigator.share({title:'Payer ma commande VAlex',text:msg}); return; } }catch(e){ return; } location.href='https://wa.me/?text='+encodeURIComponent(msg); };
@@ -7170,14 +7170,14 @@ V.orderDetail=async function(id){
 })();
 V.payFor=async function(code){
   topbar('back',{title:'Payer une commande'});
-  code=String(code||'').replace(/\D/g,'').slice(0,6);
-  const form='<div class="card enter"><div class="card__b"><p class="t-small" style="margin-bottom:10px">Quelqu\'un vous a demandé de payer sa commande ? Entrez le code à 6 chiffres qu\'il vous a envoyé, ou ouvrez son lien.</p>'+
-    '<div class="pfin"><input type="tel" id="pfC" maxlength="6" inputmode="numeric" placeholder="123 456" value="'+esc(code)+'"><button class="btn btn--pri" id="pfGo">Voir</button></div></div></div>';
-  if(code.length!==6){ this.set('<h1 class="t-h1 enter">Payer pour quelqu\'un</h1>'+form); bindF(); return; }
+  code=String(code||'').replace(/\D/g,'').slice(0,8);
+  const form='<div class="card enter"><div class="card__b"><p class="t-small" style="margin-bottom:10px">Quelqu\'un vous a demandé de payer sa commande ? Entrez le code à 8 chiffres qu\'il vous a envoyé, ou ouvrez son lien.</p>'+
+    '<div class="pfin"><input type="tel" id="pfC" maxlength="8" inputmode="numeric" placeholder="1234 5678" value="'+esc(code)+'"><button class="btn btn--pri" id="pfGo">Voir</button></div></div></div>';
+  if(code.length!==8){ this.set('<h1 class="t-h1 enter">Payer pour quelqu\'un</h1>'+form); bindF(); return; }
   this.set(skeleton(2,'panel'));
   const {data:o,error}=await sb.rpc('order_by_paycode',{p_code:code});
   if(error)return fail(error,'Code');
-  if(!o){ this.set('<h1 class="t-h1 enter">Code introuvable</h1><p class="t-sub" style="margin:6px 0 12px">Vérifiez les 6 chiffres avec la personne qui vous l\'a envoyé.</p>'+form); bindF(); return; }
+  if(!o){ this.set('<h1 class="t-h1 enter">Code introuvable</h1><p class="t-sub" style="margin:6px 0 12px">Vérifiez les 8 chiffres avec la personne qui vous l\'a envoyé.</p>'+form); bindF(); return; }
   const paid=o.payment_status==='received', off=o.status==='cancelled';
   this.set('<h1 class="t-h1 enter">Commande '+esc(o.number)+'</h1><p class="t-sub enter" style="margin:4px 0 12px">'+esc(o.shop)+(o.shop_city?' · '+esc(o.shop_city):'')+'</p>'+
     '<div class="card enter"><div class="card__b">'+(o.items||[]).map(i=>'<div class="citem" style="border:0;padding:6px 0"><span class="citem__img">'+(i.image?'<img src="'+attr(prodImg(i.image))+'" alt="">':'')+'</span><span class="citem__b"><strong>'+esc(i.title)+'</strong><span class="t-small">'+esc(i.variant||'')+' × '+i.qty+'</span></span><b class="price">'+gds(i.line_total_cents)+'</b></div>').join('')+
@@ -7186,11 +7186,11 @@ V.payFor=async function(code){
     '<div class="card enter" style="margin-top:12px"><div class="card__b"><button class="btn btn--wide btn--lg" disabled>'+ico('money',2)+'Payer via VAlex · bientôt disponible</button>'+
     '<p class="t-small" style="margin-top:10px">Vous payez, mais vous ne recevez pas le colis : seule la personne qui a passé la commande peut le récupérer, avec son propre code de réception. Ne payez que pour quelqu\'un que vous connaissez.</p></div></div>')+
     '<p class="t-small" style="margin-top:14px;text-align:center">Aucune information personnelle (nom, adresse, téléphone) n\'est montrée sur cette page.</p>');
-  function bindF(){ const go2=()=>{ const v=($('#pfC').value||'').replace(/\D/g,''); if(v.length!==6)return toast('Le code a 6 chiffres.'); go('#/payer/'+v); };
+  function bindF(){ const go2=()=>{ const v=($('#pfC').value||'').replace(/\D/g,''); if(v.length!==8)return toast('Le code a 8 chiffres.'); go('#/payer/'+v); };
     $('#pfGo').onclick=go2; $('#pfC').onkeydown=e=>{ if(e.key==='Enter')go2(); }; }
 };
 (function(){ const _a=V.account; V.account=async function(){ const r=await _a.apply(this,arguments);
-  const v=$('#view'); if(v&&!$('#pfLink'))v.insertAdjacentHTML('beforeend','<a class="pflink enter" id="pfLink" href="#/payer">'+ico('money',2)+'<span><strong>Payer la commande de quelqu\'un</strong><span>Avec le code à 6 chiffres qu\'il vous a envoyé.</span></span>'+ico('chev',2)+'</a>');
+  const v=$('#view'); if(v&&!$('#pfLink'))v.insertAdjacentHTML('beforeend','<a class="pflink enter" id="pfLink" href="#/payer">'+ico('money',2)+'<span><strong>Payer la commande de quelqu\'un</strong><span>Avec le code à 8 chiffres qu\'il vous a envoyé.</span></span>'+ico('chev',2)+'</a>');
   return r; }; })();
 
 /* ---------- Titres des vendeurs : 7 niveaux (31/10) ---------- */
