@@ -7161,7 +7161,7 @@ V.orderDetail=async function(id){
   const link=payForLink(o.pay_code), qr=await qrImg(link,170);
   const h=$('#view .phead'); if(!h)return;
   h.insertAdjacentHTML('afterend','<div class="pfcard enter"><div class="pfcard__t"><strong>Faire payer quelqu\'un d\'autre</strong><span>Un proche, ici ou à l\'étranger, peut payer cette commande avec ce code. Lui ne la récupère pas : seul vous pourrez la recevoir, avec votre code de réception.</span></div>'+
-    '<div class="pfcard__c"><span><span class="pflab">Code de paiement · à partager</span><span class="pfcode">'+o.pay_code.replace(/(\\d{4})(\\d{4})/,'$1 $2')+'</span><span class="pfwarn">Ne partagez jamais votre code de réception.</span></span>'+(qr?'<img src="'+attr(qr)+'" alt="QR code de paiement" width="120" height="120">':'')+'</div>'+
+    '<div class="pfcard__c"><span><span class="pflab">Code de paiement · à partager</span><span class="pfcode">'+o.pay_code.replace(/(\d{4})(\d{4})/,'$1 $2')+'</span><span class="pfwarn">Ne partagez jamais votre code de réception.</span></span>'+(qr?'<img src="'+attr(qr)+'" alt="QR code de paiement" width="120" height="120">':'')+'</div>'+
     '<div class="pfcard__a"><button class="btn btn--sm btn--pri" id="pfShare">'+ico('share',2)+'Envoyer le lien</button><button class="btn btn--sm" id="pfCopy">Copier le code</button></div></div>');
   const msg='Peux-tu payer ma commande VAlex ? Code : '+o.pay_code+'\n'+link;
   $('#pfShare').onclick=async()=>{ try{ if(navigator.share){ await navigator.share({title:'Payer ma commande VAlex',text:msg}); return; } }catch(e){ return; } location.href='https://wa.me/?text='+encodeURIComponent(msg); };
