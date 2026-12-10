@@ -1395,3 +1395,11 @@ test("AI hub enforces persisted roles, trusted history, and QG MFA",()=>{
  assert.ok(ai.includes("/\\s/.test(token)"));
  assert.ok(guardMigration.includes("USING (public.is_admin())"));
 });
+
+test("wallet and influencer RLS policies use statement-scoped auth.uid()",()=>{
+ const migration=repoFile("supabase/migrations/20261210014500_optimize_rls_auth_uid_initplans.sql");
+ for(const policy of ["buyer_wallet_topups_read_own","buyer_wallet_transactions_read_own","buyer_wallet_transfers_read_participant","buyer reads own withdrawal requests","buyer_wallet_read_own","participations_read","challenges_read","tiktok_account_read"]) assert.ok(migration.includes(policy),policy);
+ assert.ok(migration.includes("(SELECT auth.uid())"));
+ const executableSql=migration.replace(/--.*$/gm,"");
+ assert.ok(!/\bauth\.uid\s*\(/i.test(executableSql.replaceAll("(SELECT auth.uid())","")));
+});
