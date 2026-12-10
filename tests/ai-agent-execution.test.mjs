@@ -10,7 +10,7 @@ test("each selected specialist runs independently and feeds the general reporter
     messages: [{ role: "system", content: "Réponds en JSON {answer, ids}." }, { role: "user", content: "Compare ces produits." }],
     ask: async (messages) => {
       calls.push(messages);
-      const system = messages[0].content;
+      const system = messages.filter((m) => m.role === "system").map((m) => m.content).join("\n");
       if (system.includes("contrôle qualité")) return { text: "Aucun conflit vérifiable.", provider: "test" };
       if (system.includes("rapporteur général")) return { text: '{"answer":"Comparaison prudente.","ids":["p1"],"price":"250 GDS","action":"contact_seller"}', provider: "test" };
       return { text: "Constat sourcé et limité.", provider: "test" };
@@ -62,7 +62,7 @@ test("quality agent detects conflicting specialist claims and reporter receives 
     messages: [{ role: "system", content: "JSON schema: {answer:string, ids:string[]}." }, { role: "user", content: "Compare the listed item." }],
     ask: async (messages) => {
       calls.push(messages);
-      const prompt = messages[0].content;
+      const prompt = messages.filter((m) => m.role === "system").map((m) => m.content).join("\n");
       if (prompt.includes("contrôle qualité")) {
         assert.ok(messages[1].content.includes("prix 100"));
         assert.ok(messages[1].content.includes("prix 120"));
