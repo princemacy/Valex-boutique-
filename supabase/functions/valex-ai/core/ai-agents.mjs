@@ -49,7 +49,7 @@ export function planAgents(input = {}) {
   ).length;
   const historyMessages = Math.max(0, Number(input.historyMessages) || 0);
   const requestLength = String(input.question || input.text || "").length;
-  const imageAnalysisOverhead = task === "describe" && Boolean(input.hasImage);
+  const imageAnalysisOverhead = (task === "describe" || task === "moderate") && Boolean(input.hasImage);
   return {
     agents: [...selected],
     parallel: [...selected].filter((id) => !["orchestrator", "security", "quality", "reporter"].includes(id)).length > 1,
