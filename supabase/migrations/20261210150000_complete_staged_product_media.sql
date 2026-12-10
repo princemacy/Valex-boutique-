@@ -187,7 +187,7 @@ RETURNS uuid
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, private, pg_temp
-AS $
+AS $release$
 DECLARE
   a record;
   v_day date;
@@ -237,7 +237,7 @@ BEGIN
 
   RETURN a.id;
 END;
-$;
+$release$;
 
 REVOKE ALL ON FUNCTION public.storage_release(uuid,text,text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.storage_release(uuid,text,text) TO authenticated, service_role;
@@ -322,7 +322,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, private, pg_temp
-AS $
+AS $guard$
 DECLARE
   v_check_publish boolean := false;
 BEGIN
@@ -352,7 +352,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$$;
+$guard$;
 
 DROP TRIGGER IF EXISTS products_guard_pending_media_publish ON public.products;
 CREATE TRIGGER products_guard_pending_media_publish
