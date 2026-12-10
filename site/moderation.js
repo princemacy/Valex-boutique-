@@ -116,15 +116,33 @@ async function withShopNames(rows) {
   return list.map((m) => ({ ...m, shopName: byId[m.shopId] || null }));
 }
 
+let quarantineAttempted = false;
 export async function loadQueue({ limit = 100 } = {}) {
   const size = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 200) : 100;
-  const { data, error } = await client()
+  let { data, error } = await client()
     .from("media_assets")
     .select(MEDIA_COLUMNS)
     .in("status", [...QUEUE_STATUSES])
     .order("created_at", { ascending: true })
     .limit(size);
   if (error) return [];
+  if (!quarantineAttempted) {
+    quarantineAttempted = true;
+    const publicPending = (data || []).some((item) =>
+      item && item.status === "pending" && ["product-images", "shop-logos"].includes(item.bucket)
+    );
+    if (publicPending) {
+      try {
+        await quarantinePendingMedia();
+        const refreshed = await client().from("media_assets")
+          .select(MEDIA_COLUMNS).in("status", [...QUEUE_STATUSES])
+          .order("created_at", { ascending: true }).limit(size);
+        if (!refreshed.error) data = refreshed.data || data;
+      } catch (_) {
+        // Fail closed: existing public objects remain queued and the UI reports them.
+      }
+    }
+  }
   return nextQueue(await withShopNames(data));
 }
 
