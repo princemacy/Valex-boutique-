@@ -38,6 +38,10 @@ create table if not exists private.password_reset_sessions (
   used_at timestamptz
 );
 
+alter table private.password_reset_rate_limits enable row level security;
+alter table private.password_reset_codes enable row level security;
+alter table private.password_reset_sessions enable row level security;
+
 revoke all on all tables in schema private from public, anon, authenticated;
 grant select, insert, update, delete on all tables in schema private to service_role;
 alter default privileges in schema private revoke all on tables from public, anon, authenticated;
@@ -74,7 +78,7 @@ begin
   where email_hash = v_hash
   for update;
 
-  if v_rate.last_requested_at > pg_catalog.now() - interval '60 seconds'
+  if (v_rate.request_count > 0 and v_rate.last_requested_at > pg_catalog.now() - interval '60 seconds')
      or (v_rate.window_started_at > pg_catalog.now() - interval '1 hour' and v_rate.request_count >= 5) then
     return query select false, null::text;
     return;
