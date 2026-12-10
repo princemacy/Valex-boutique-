@@ -168,7 +168,7 @@ function openIdentity(){
      const loader=document.createElement('script');
      loader.id='valex-qrcode-loader';loader.src='https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js';loader.async=true;
      loader.onload=()=>window.QRCode?resolve():reject(new Error('Bibliothèque QR indisponible.'));
-     loader.onerror=()=>{window.__valexQrPromise=null;reject(new Error('Chargement du QR impossible.'));};
+     loader.onerror=()=>{loader.remove();window.__valexQrPromise=null;reject(new Error('Chargement du QR impossible.'));};
      document.head.appendChild(loader);
    });
    return window.__valexQrPromise;
