@@ -2213,7 +2213,7 @@ function needsGooglePasswordSetup(user){
 function forceGooglePasswordRoute(){
   if(!needsGooglePasswordSetup(S.user))return false;
   const current=String(location.hash||'').toLowerCase();
-  if(!/^#\\/compte(?:[/?]|$)/.test(current)){
+  if(!(current==='#/compte'||current.startsWith('#/compte/')||current.startsWith('#/compte?'))){
     history.replaceState(history.state,'',location.pathname+location.search+'#/compte');
     return true;
   }
