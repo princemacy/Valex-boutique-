@@ -204,8 +204,8 @@ async function checkAiStudio(browser) {
   await page.route("**/auth/v1/user", async (route) => {
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: activeOwner, email: activeOwner + "@example.test" }) });
   });
-  const legacyAConversation = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
-  const legacyBConversation = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+  const legacyAConversation = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+  const legacyBConversation = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
   await page.route("**/rest/v1/rpc/import_legacy_ai_history", async (route) => {
     const body = route.request().postDataJSON() || {};
     assert.equal(body.p_owner_id, activeOwner, "legacy import must be bound to the verified account");
@@ -253,7 +253,7 @@ async function checkAiStudio(browser) {
     if (localStorage.getItem("__valex_ai_owner_test_seeded")) return;
     localStorage.setItem("sb-amigpgmtbyfobbcjlave-auth-token", JSON.stringify({ access_token: token }));
     localStorage.setItem("valex-studio-v2", JSON.stringify({ current: "global", sessions: [{ id: "global", title: "Global legacy", updated: 1, msgs: [{ id: "g", role: "user", ai: "acheteur", text: globalSentinel }] }] }));
-    localStorage.setItem("valex-studio-v2:user-a", JSON.stringify({ ownerId: "user-a", current: "owner-a", sessions: [{ id: "owner-a", title: "Owner A", updated: 2, msgs: [{ id: "a", role: "user", ai: "acheteur", text: ownerALocalSentinel }] }] }));
+    localStorage.setItem("valex-studio-v2:user-a", JSON.stringify({ ownerId: "user-a", current: "owner-a", sessions: [{ id: "owner-a", title: "Owner A", updated: 2, msgs: [{ id: "a", role: "user", ai: "acheteur", text: ownerALocalSentinel }, { id: "a-ai", role: "ai", ai: "acheteur", text: "Réponse locale de Maky à importer." }] }] }));
     localStorage.setItem("__valex_ai_owner_test_seeded", "1");
   }, { token: jwtFor("user-a"), globalSentinel, ownerALocalSentinel });
   const response = await page.goto(baseUrl + "/ai-studio", { waitUntil: "domcontentloaded", timeout: 60000 });
@@ -339,7 +339,7 @@ async function checkAiStudio(browser) {
   activeOwner = "user-b";
   await page.evaluate(({ token, ownerBLocalSentinel }) => {
     localStorage.setItem("sb-amigpgmtbyfobbcjlave-auth-token", JSON.stringify({ access_token: token }));
-    localStorage.setItem("valex-studio-v2:user-b", JSON.stringify({ ownerId: "user-b", current: "owner-b", sessions: [{ id: "owner-b", title: "Owner B", updated: 3, msgs: [{ id: "b", role: "user", ai: "acheteur", text: ownerBLocalSentinel }] }] }));
+    localStorage.setItem("valex-studio-v2:user-b", JSON.stringify({ ownerId: "user-b", current: "owner-b", sessions: [{ id: "owner-b", title: "Owner B", updated: 3, msgs: [{ id: "b", role: "user", ai: "acheteur", text: ownerBLocalSentinel }, { id: "b-ai", role: "ai", ai: "acheteur", text: "Réponse locale de Maky pour B." }] }] }));
   }, { token: jwtFor("user-b"), ownerBLocalSentinel });
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => document.body.innerText.includes("Macy"), null, { timeout: 10000 });
