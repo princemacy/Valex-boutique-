@@ -44,6 +44,11 @@ test("critical assessment without evidence or rationale is rejected", () => {
   assert.throws(() => parseSecurityAssessment("not-json"), TypeError);
 });
 
+test("security assessment rejects malformed evidence and confidence", () => {
+  assert.throws(() => parseSecurityAssessment({ score: 8, confidence: "certain", evidence: [] }), TypeError);
+  assert.throws(() => parseSecurityAssessment({ score: 8, confidence: "high", evidence: [{ text: "not a string" }] }), TypeError);
+});
+
 test("only explicit admin decisions can reinstate or ban", () => {
   assert.deepEqual(adminReviewDecision("reinstate"), { allowed: true, contractStatus: "active" });
   assert.deepEqual(adminReviewDecision("ban"), { allowed: true, contractStatus: "banned" });
@@ -54,5 +59,5 @@ test("invalid scores are rejected and instructions forbid autonomous ban", () =>
   assert.throws(() => normalizeSecurityAssessment({ score: 11 }), RangeError);
   const prompt = securityAgentInstructions("fr");
   assert.match(prompt, /conversation complète/);
-  assert.match(prompt, /Ne bannis jamais/);
+  assert.match(prompt, /Ne bannis jamais/);\n  assert.match(prompt, /Ne pénalise jamais une personne pour sa langue/);
 });
