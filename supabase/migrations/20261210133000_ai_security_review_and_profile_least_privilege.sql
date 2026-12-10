@@ -208,7 +208,11 @@ BEGIN
     jsonb_build_object('assessment_id',p_assessment,'score',v_case.score,'note',nullif(v_note,''))
   );
 
-  RETURN jsonb_build_object('ok',true,'assessment_id',p_assessment,'user_id',v_case.user_id,'decision',p_decision);
+  RETURN jsonb_build_object(
+    'ok',true,'assessment_id',p_assessment,'user_id',v_case.user_id,
+    'decision',p_decision,
+    'account_blocked',CASE WHEN p_decision='ban' THEN true ELSE v_case.previously_blocked END
+  );
 END;
 $function$;
 
@@ -234,7 +238,7 @@ BEGIN
   INTO v_cases
   FROM (
     SELECT a.id,a.user_id,a.conversation_id,a.score,a.confidence,a.evidence,
-           a.rationale,a.status,a.account_blocked,a.created_at,
+           a.rationale,a.status,a.account_blocked,a.previously_blocked,a.created_at,
            p.username,p.first_name,p.last_name,p.role::text AS role
     FROM public.ai_security_assessments a
     JOIN public.profiles p ON p.id=a.user_id
