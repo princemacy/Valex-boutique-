@@ -219,7 +219,7 @@ test("staged upload object names use cryptographically strong UUIDs when support
 test("public catalog images are resized at Cloudflare edge with an origin fallback", () => {
   const worker = read("../site/_worker.js");
   const html = read("../site/index.html");
-  assert.match(worker, /__media\\/image\\//);
+  assert.ok(worker.includes('u.pathname.startsWith("/__media/image/")'));
   assert.match(worker, /\["product-images", "shop-logos"\]/);
   assert.match(worker, /cf:\s*\{\s*image:/);
   assert.match(worker, /quality:\s*76/);
