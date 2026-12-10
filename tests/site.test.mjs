@@ -1151,12 +1151,14 @@ test("AI Studio route les demandes de retouche d'une photo vers Cloudflare et af
   assert.ok(studioStart >= 0 && studioEnd > studioStart, "HTML du Studio embarqué trouvé");
   const studio = JSON.parse(worker.slice(studioStart + "const VALEX_AI_STUDIO_HTML = ".length, studioEnd));
   assert.match(studio, /id:"photo", name:"Luma", tag:"Studio photo · IA image"/);
-  assert.match(studio, /const routeToPhoto=a\.id==="photo"\|\|\(hasImage&&photoEditRequest\)/);
+  assert.match(studio, /if\(a\.id==="photo"\)a\.name=PRO_ACCESS\.seller\?"Luma Pro":"Luma"/);
+  assert.match(studio, /const routeToPhoto=a\.id==="photo"/);
   assert.match(studio, /task:routeToPhoto\?"seller_photo"/);
-  assert.match(studio, /assistant_persona:routeToPhoto\?"photo"/);
+  assert.match(studio, /assistant_persona:routeToPhoto\?\(PRO_ACCESS\.seller\?"photo_pro":"photo"\)/);
+  assert.match(studio, /if\(photoEditRequest&&!routeToPhoto\)/);
+  assert.match(studio, /Les assistants de chat peuvent analyser une image/);
+  assert.match(studio, /if\(routeToPhoto&&!hasImage\)/);
   assert.match(studio, /if\(routeToPhoto\)\{body\.photo_action=photoAction/);
-  assert.match(studio, /if\(\(a\.id==="photo"\|\|photoEditRequest\)&&!hasImage\)/);
-  assert.match(studio, /retoucher une image, joignez d’abord la photo/);
   assert.match(studio, /responseData\.cutout/);
   assert.ok(studio.includes('reply=String(reply||"").replace(/\\\\n/g,"\\n")'), "les séquences newline échappées sont normalisées");
   assert.ok(studio.includes('id="attach"'), "un bouton de pièce jointe est visible dans le composeur");
@@ -1171,7 +1173,7 @@ test("AI Studio route les demandes de retouche d'une photo vers Cloudflare et af
   const billing = repoFile("supabase/functions/valex-ai/core/ai-billing.mjs");
   assert.match(edge, /RÈGLES COMMUNES OBLIGATOIRES À TOUS LES ASSISTANTS VALEX/);
   assert.match(edge, /body\.assistant_persona !== "photo" && !shop/);
-  assert.match(edge, /assistantPersona === "photo" && task !== "seller_photo"/);
+  assert.match(edge, /["photo", "photo_pro"].includes\(assistantPersona\) && task !== "seller_photo"/);
   assert.match(edge, /remove_background: "Remove only the background/);
   assert.match(edge, /image_output_review_failed/);
   assert.match(billing, /remove_background: "photo_remove_bg"/);
@@ -1312,11 +1314,16 @@ test("AI Studio routes Free and Pro tiers to server-authorized assistant persona
 
   assert.ok(html.includes('body:JSON.stringify({task:"persona_status"})'));
   assert.ok(html.includes('await loadProAccess(token);'));
-  assert.ok(html.includes('assistant_persona:routeToPhoto?"photo":a.id==="boutique"?(PRO_ACCESS.seller?"ulyss":"vira"):(PRO_ACCESS.buyer?"macy":"maky"),'));
+  assert.ok(html.includes('assistant_persona:routeToPhoto?(PRO_ACCESS.seller?"photo_pro":"photo"):a.id==="boutique"?(PRO_ACCESS.seller?"ulyss":"vira"):(PRO_ACCESS.buyer?"macy":"maky"),'));
+  assert.ok(html.includes('if(photoEditRequest&&!routeToPhoto)'));
+  assert.ok(html.includes('a.name=PRO_ACCESS.seller?"Luma Pro":"Luma"'));
   assert.ok(html.includes('acheteur:PRO_ACCESS.buyer?"Acheteur · Pro":"Acheteur · Gratuit"'));
   assert.ok(html.includes('boutique:PRO_ACCESS.seller?"Boutique · Pro":"Boutique · Gratuit"'));
   assert.ok(html.includes('photo:PRO_ACCESS.seller?"Studio photo · Pro":"Studio photo · Gratuit"'));
   assert.ok(ai.includes('["macy","ulyss"].includes(assistantPersona)'));
+  assert.ok(ai.includes('"photo_pro"'));
+  assert.ok(ai.includes('assistantPersona === "photo_pro" && !isProSeller'));
+  assert.ok(ai.includes('assistantPersona === "photo" && ["pro_background","protected_retouch","three_variants"].includes(photoAction)'));
   assert.ok(billing.includes("buyer_macy"));
   assert.ok(billing.includes("seller_ulyss"));
 });
@@ -1424,7 +1431,11 @@ test("AI Studio réellement servi par le Worker affiche les personas VAlex stand
   assert.match(studio, /name:"Vira"/);
   assert.match(studio, /a\.name=PRO_ACCESS\.buyer\?"Macy":"Maky"/);
   assert.match(studio, /a\.name=PRO_ACCESS\.seller\?"Ulyss":"Vira"/);
-  assert.match(studio, /assistant_persona:routeToPhoto\?"photo":a\.id==="boutique"\?\(PRO_ACCESS\.seller\?"ulyss":"vira"\):\(PRO_ACCESS\.buyer\?"macy":"maky"\)/);
+  assert.match(studio, /a\.name=PRO_ACCESS\.seller\?"Luma Pro":"Luma"/);
+  assert.match(studio, /const routeToPhoto=a\.id==="photo"/);
+  assert.match(studio, /assistant_persona:routeToPhoto\?\(PRO_ACCESS\.seller\?"photo_pro":"photo"\)/);
+  assert.match(studio, /if\(photoEditRequest&&!routeToPhoto\)/);
+  assert.match(studio, /Les assistants de chat peuvent analyser une image/);
   assert.doesNotMatch(studio, /name:"Naya"|name:"Kanel"/);
 });
 
