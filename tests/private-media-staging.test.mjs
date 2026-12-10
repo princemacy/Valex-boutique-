@@ -148,3 +148,33 @@ test("database constraint forbids pending or quarantined product/shop images in 
   assert.match(migration, /media_assets_image_storage_status_consistent/);
   assert.match(migration, /bucket='media-staging' and status='approved'/);
 });
+
+
+test("new product images can be claimed privately before the product row exists, then securely attached", () => {
+  const html = read("../site/index.html");
+  const migration = read("../supabase/migrations/20261210150000_complete_staged_product_media.sql");
+  assert.match(html, /STAGED_MEDIA_ASSETS\.set\(path,claim\.assetId\)/);
+  assert.match(html, /storage_attach_product/);
+  assert.match(html, /attachStagedProductMedia\(d\.imgs\.map/);
+  assert.match(html, /hydrateStagedMediaPreviews\(images\.map/);
+  assert.match(migration, /p_product IS NULL AND p_bucket <> 'media-staging'/);
+  assert.match(migration, /CREATE OR REPLACE FUNCTION public\.storage_attach_product/);
+  assert.match(migration, /guard_product_publish_media/);
+});
+
+test("a new product with pending staged images is saved as a draft until moderation approves them", () => {
+  const html = read("../site/index.html");
+  const migration = read("../supabase/migrations/20261210150000_complete_staged_product_media.sql");
+  assert.match(html, /const keepDraft=status==='published'&&\(!p\|\|p\.status!=='published'\)&&waitingForReview/);
+  assert.match(html, /status:keepDraft\?'draft':status/);
+  assert.match(html, /Les photos attendent la validation de la modération/);
+  assert.match(migration, /Photos en attente de moderation/);
+});
+
+test("shop onboarding defers logo upload until the shop exists and profile avatars use their own bucket", () => {
+  const html = read("../site/index.html");
+  assert.match(html, /logoFile:f/);
+  assert.match(html, /upload\('shop-logos',d\.shop\.logoFile/);
+  assert.match(html, /p_logo_url:null/);
+  assert.match(html, /upload\('profile-avatars',file,500/);
+});
