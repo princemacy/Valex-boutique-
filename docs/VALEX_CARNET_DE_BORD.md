@@ -709,8 +709,8 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 ## 2026-12-10 19:06 UTC — audit de stabilisation consolidé
 
 - Dépôt vérifié via GitHub : \`princemacy/Valex-boutique-\` est privé; l'ancienne description « dépôt public » est corrigée ci-dessus.
-- Branche unique créée : \`fix/valex-stabilisation-20261210\`. Les correctifs Google, confidentialité et PWA v25, les tests de régression, le smoke test de persistance et les documents de stabilisation sont préparés sur cette branche. Aucun merge ni déploiement de cette branche n'a été effectué.
-- Tâches GitHub créées : #153 (mot de passe après Google), #154 (ACL/RLS), #155 (audit UX/UI), #156 (historique migrations), #157 (délivrabilité emails), #158 (cache PWA). #55 reste le suivi maître.
+- Branche unique créée : \`fix/valex-stabilisation-20261210\`. Les correctifs Google, confidentialité, PWA v25, bandeau hors ligne idempotent et état de connexion partenaire, les tests de régression, le smoke test et les documents de stabilisation sont préparés sur cette branche. Aucun merge ni déploiement de cette branche n'a été effectué.
+- Tâches GitHub créées : #153 (mot de passe après Google), #154 (ACL/RLS), #155 (audit UX/UI), #156 (historique migrations), #157 (délivrabilité emails), #158 (cache PWA), #159 (bandeau hors ligne), #160 (session partenaire). #55 reste le suivi maître.
 - Cahier des charges consolidé : \`docs/VALEX_CAHIER_DES_CHARGES_STABILISATION_2026-12-10.md\`.
 - Prompts Claude : \`docs/CLAUDE_PROMPTS_STABILISATION_2026-12-10.md\`.
 - Figma : fichier d'audit créé; maquette mobile éditable « première connexion Google » réalisée avec les composants de la bibliothèque Simple Design System. La capture automatique du site existant n'a pas été possible avec les outils de capture disponibles; la maquette est une proposition, pas une capture de la production.
@@ -729,3 +729,10 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - \`pwa.js\` utilise \`updateViaCache: 'none'\` et déclenche un contrôle de mise à jour.
 - \`firebase-analytics.js\` reçoit une URL versionnée après la correction du bandeau.
 - Régression couverte par les tests de cache et le smoke test de consentement.
+
+
+### Espace partenaire — session absente
+- Reproduction production : \`/#/espace-partenaires\` ne redirige plus vers l'accueil, mais affichait \`Auth session missing!\` sans session.
+- Cause : \`getUser()\` était appelé avant de vérifier qu'une session existait.
+- Correction sur la branche : \`getSession()\` d'abord; si aucune session, retour \`null\` et affichage du panneau « Connexion requise »; si session présente, vérification serveur via \`getUser()\`.
+- Test de non-régression ajouté pour l'état sans session.
