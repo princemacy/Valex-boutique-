@@ -1,6 +1,6 @@
 -- Multi-agent text requests now execute a mandatory security review, one or more
 -- isolated specialists, and a general reporter. Keep the additional provider
--- calls visible in the public credit-cost range; never subsidize them silently.
+-- calls reflected in the server-side credit-cost bands; never subsidize them silently.
 -- Low complexity: security + one specialist + reporter = 3 calls.
 -- Medium/high complexity includes additional specialists and quality review.
 update public.credit_costs
