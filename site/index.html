@@ -1990,7 +1990,12 @@ async function storageClaim(path,bucket,bytes,opts){
       if(storageModuleMissing(error))return {assetId:null,active:false};
       throw storageClaimError(error);
     }
-    return {assetId:data||null,active:true};
+    const assetId=data||null;
+    if(assetId&&opts&&opts.publishBucket){
+      const {error:targetError}=await sb.rpc('storage_set_publish_bucket',{p_asset:assetId,p_bucket:opts.publishBucket});
+      if(targetError)throw storageClaimError(targetError);
+    }
+    return {assetId,active:true};
   }catch(err){
     if(storageModuleMissing(err))return {assetId:null,active:false};
     throw err;
@@ -3664,7 +3669,7 @@ const V={
       try{
         if(file&&!imagePath){
           busy('#adGo',true,'Envoi de l\'image…');
-          imagePath=await upload('product-images',file,1400,.82,{skipClaim:true});
+          imagePath=await upload('product-images',file,1400,.82,{publishBucket:'product-images'});
         }
         if(!A)throw new Error('publicite_module_absent');
         clean=A.validateCampaignInput({tier:t,hours:h,title,targetUrl,imagePath});
