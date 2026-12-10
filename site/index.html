@@ -2206,6 +2206,22 @@ async function loadSession(){
   S.shop=sh||null;
 }
 
+/* Google fournit déjà les éléments d'identité. On ne les redemande pas
+   et on ne remplace jamais les informations déjà modifiées par l'utilisateur. */
+async function syncGoogleProfile(){
+  const u=S.user, p=S.profile||{};
+  if(!u||!((u.app_metadata&&u.app_metadata.provider==='google')||
+    (Array.isArray(u.identities)&&u.identities.some(x=>x&&x.provider==='google'))))return;
+  const m=u.user_metadata||{}, full=String(m.full_name||m.name||'').trim().split(/\s+/).filter(Boolean);
+  const patch={};
+  if(!p.first_name&&(m.given_name||full[0]))patch.first_name=m.given_name||full[0];
+  if(!p.last_name&&(m.family_name||full.length>1))patch.last_name=m.family_name||full.slice(1).join(' ');
+  if(!p.avatar_url&&(m.avatar_url||m.picture))patch.avatar_url=m.avatar_url||m.picture;
+  if(!Object.keys(patch).length)return;
+  const {error}=await sb.from('profiles').update(patch).eq('id',u.id);
+  if(error)console.warn('[VAlex] synchronisation du profil Google',error);
+}
+
 async function fetchCatalog(opts){
   opts=opts||{};
   let q=sb.from('catalog_products').select('*').order('published_at',{ascending:false,nullsFirst:false}).limit(opts.limit||60);
@@ -6356,16 +6372,26 @@ V.account=async function(){
     return;
   }
   await _a.call(this);
+  /* Google remplit l'identité. Seule la confirmation d'âge reste demandée
+     pour la règle 18+ de VAlex; téléphone et département seront demandés au bon moment. */
   const p=S.profile||{};
-  /* Compte Google : il manque l'âge et le téléphone */
-  if(!p.age||!p.phone){
-    const me=$('.me'); if(me)me.insertAdjacentHTML('afterend','<div class="card enter finish"><div class="card__h"><h3>Terminez votre inscription</h3></div><div class="card__b"><p class="t-small" style="margin-bottom:10px">Ces informations restent privées. Il faut avoir 18 ans pour commander ou vendre.</p>'+
-      '<div class="row2"><div class="field"><label for="fiA">Âge</label><input type="number" id="fiA" min="18" max="110" inputmode="numeric" value="'+esc(p.age||'')+'"></div>'+
-      '<div class="field"><label for="fiP">Téléphone</label><div class="tel"><span>+509</span><input type="tel" id="fiP" maxlength="8" inputmode="numeric" value="'+esc(p.phone||'')+'"></div></div></div>'+
-      '<div class="field"><label for="fiD">Département</label>'+selDept('fiD',p.department)+'</div><button class="btn btn--pri" id="fiGo">Enregistrer</button></div></div>');
-    telOnly('#fiP'); const b=$('#fiGo'); if(b)b.onclick=async ()=>{ const a=+$('#fiA').value, ph=$('#fiP').value, d=$('#fiD').value;
-      if(a<18||a>110)return toast('Il faut avoir 18 ans ou plus.'); if(!/^\d{8}$/.test(ph))return toast('Un numéro haïtien compte 8 chiffres.'); if(!d)return toast('Choisissez votre département.');
-      const {error}=await sb.from('profiles').update({age:a,phone:ph,department:d}).eq('id',S.user.id); if(error)return fail(error,'Profil'); await loadSession(); toast('Inscription terminée.'); V.account(); };
+  if(!p.age){
+    const me=$('.me');
+    if(me&&!$('#googleAgeCard'))me.insertAdjacentHTML('afterend',
+      '<div class="card enter finish" id="googleAgeCard"><div class="card__h"><h3>Confirmez votre âge</h3></div><div class="card__b">'+
+      '<p class="t-small" style="margin-bottom:10px">VAlex est réservé aux personnes de 18 ans ou plus pour acheter ou vendre. Votre nom, votre email et votre photo ont déjà été récupérés depuis Google.</p>'+
+      '<div class="field"><label for="fiA">Votre âge</label><input type="number" id="fiA" min="18" max="110" inputmode="numeric" placeholder="Ex. 25"></div>'+
+      '<button class="btn btn--pri" id="googleAgeSave">Continuer</button></div></div>');
+    const b=$('#googleAgeSave');
+    if(b)b.onclick=async()=>{
+      const age=Number($('#fiA')&&$('#fiA').value);
+      if(!Number.isInteger(age)||age<18||age>110)return toast('VAlex est réservé aux personnes de 18 ans ou plus.');
+      busy('#googleAgeSave',true,'Enregistrement…');
+      const {error}=await sb.from('profiles').update({age}).eq('id',S.user.id);
+      busy('#googleAgeSave',false);
+      if(error)return fail(error,'Profil');
+      await loadSession();toast('Profil prêt. Bienvenue sur VAlex.');V.account();
+    };
   }
   const lc=$('.lcard');
   $$('.card .card__h h3').forEach(x=>{ if(x.textContent==='Mes commandes')x.textContent=S.shop?'Mes achats':'Mes commandes'; });
@@ -9993,7 +10019,7 @@ async function start(){
       return;
     }
     if(['SIGNED_IN','SIGNED_OUT','USER_UPDATED'].includes(ev)){
-      setTimeout(()=>{ loadSession().then(()=>{paintTabbar();if(ev==='SIGNED_IN')route();}).catch(e=>console.warn('[VAlex] session auth',e)); },0);
+      setTimeout(()=>{ loadSession().then(async()=>{await syncGoogleProfile();await loadSession();paintTabbar();if(ev==='SIGNED_IN')route();}).catch(e=>console.warn('[VAlex] session auth',e)); },0);
     }
   });
   const authFlow=new URLSearchParams(location.search||'').get('auth');
