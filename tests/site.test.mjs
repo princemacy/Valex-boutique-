@@ -1494,6 +1494,15 @@ test("les fonctions SQL imposent 18 ans pour ouvrir une boutique et passer comma
   assert.match(html, /age<18/);
 });
 
+test("l'inscription email annonce clairement la confirmation et le renvoi", () => {
+  const html = site("index.html");
+  assert.match(html, /Confirmation par email requise/);
+  assert.match(html, /Renvoyer la confirmation/);
+  assert.match(html, /Supabase a accepté la demande de renvoi/);
+  assert.match(html, /sb\.auth\.resend\(\{type:'signup'/);
+  assert.match(html, /service email configuré par VAlex/);
+});
+
 test("la CSP autorise les photos de profil Google sur les pages et le Worker", () => {
   const headers = repoFile("site/_headers");
   const worker = repoFile("site/_worker.js");
@@ -1510,6 +1519,10 @@ test("la récupération VAlex utilise un code alphanumérique et une fonction se
   assert.match(ui, /action:'request'/);
   assert.match(ui, /action:'verify'/);
   assert.match(ui, /action:'set-password'/);
+  assert.match(ui, /Demande traitée\. Si un compte confirmé existe pour cette adresse, le code vient d’être envoyé\./);
+  assert.match(ui, /Renvoyer un code \(60 s\)/);
+  assert.match(ui, /Vous pourrez demander un autre code dans 60 secondes\./);
+  assert.match(ui, /startCooldown\(\)/);
   assert.match(edge, /crypto\.getRandomValues/);
   assert.match(edge, /valex_password_reset_issue/);
   assert.match(edge, /valex_password_reset_verify/);
