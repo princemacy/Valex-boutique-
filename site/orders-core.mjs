@@ -173,7 +173,7 @@ export function sellerTransitions({ state, deliveryMode, sellerDecision, acceptB
 // encore impayee est ouverte cote client.
 export function buyerTransitions({ state, sellerDecision, acceptBy, now = Date.now() } = {}) {
   if (state === "pending_payment") return ["cancelled"];
-  if (state === "paid" && (sellerDecision == null || sellerDecision === "pending")) {
+  if (state === "paid" && (sellerDecision === "pending")) {
     const deadline = acceptBy ? Date.parse(acceptBy) : NaN;
     if (Number.isFinite(deadline) && deadline > now) return ["cancelled"];
   }
