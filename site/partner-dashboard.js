@@ -147,7 +147,12 @@
       }
       const foot=card(page,"Comment lire les chiffres","Les commissions « en attente » n’ont pas encore été libérées dans le portefeuille. « Créditées » signifie qu’une écriture VAlex existe; ce n’est pas une promesse de retrait externe. Les données affichées sont limitées au compte connecté.");
       add(foot,el("p","Commission partenaire contractuelle : 5 %. Commission plateforme VAlex : 0,50 % séparément, sans double comptage dans ce tableau.","t-small"));
-    }catch(e){status(page,"Le tableau de bord n’a pas pu charger les données : "+safeError(e),"error");}
+    }catch(e){
+      const message=safeError(e);
+      if(/auth session missing|not authenticated|invalid jwt|session.*expired/i.test(message))
+        status(page,"Votre session a expiré. Connectez-vous pour accéder à cet espace.","error");
+      else status(page,"Le tableau de bord n’a pas pu charger les données : "+message,"error");
+    }
     if(window.VAlexLocale)window.VAlexLocale.refresh();
   }
   async function commissionRows(client,side){const r=await client.rpc("seller_partner_commission_history",{p_side:side,p_limit:40});if(r.error)throw r.error;return r.data||[];}
