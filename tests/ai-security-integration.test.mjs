@@ -28,6 +28,13 @@ test("the security agent runs before specialist execution and the general report
   assert.match(source, /meta\.ai_agents = agentExecution/);
 });
 
+test("external image analysis calls are included in agent usage metadata", () => {
+  assert.match(source, /externalVisionCalls = task === "assistant" && Boolean\(img900\) \? 1 : 0/);
+  assert.match(source, /task === "describe" \|\| task === "moderate"/);
+  assert.match(source, /provider_calls: result\.execution\.provider_calls \+ externalVisionCalls/);
+  assert.match(source, /external_provider_calls: externalVisionCalls/);
+});
+
 test("automatic role routing makes no model call before the security preflight", () => {
   const start = source.indexOf('if (task === "auto") {');
   const end = source.indexOf('if (!KNOWN_TASKS.has(task))', start);
