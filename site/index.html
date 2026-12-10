@@ -2319,7 +2319,7 @@ async function route(){
     'livreurs':()=>V.couriers(), 'reglages':()=>V.prefs(), 'occasion':()=>V.occasion(a,(location.hash.split('/')[3]||'')), 'enfants':()=>V.kids(a,(location.hash.split('/')[3]||'')), 'tableau-de-bord':V.dash, 'ma-boutique':V.myShop,
     'produits':()=>a?V.productForm(a==='nouveau'?null:a):V.myProducts(),
     'commandes':V.orders, 'livraison':V.delivery, 'paiement':V.payment,
-    'portefeuille-vendeur':V.sellerWallet,
+    'portefeuille-vendeur':V.sellerWallet, 'portefeuille-partenaire':V.sellerWallet,
     'publicite':V.ads,
     'abonnement':()=>{topbar('public');}, 'parametres':V.settings,
     'videos':()=>V.feed(a), 'boutiques':()=>V.shopsList(), 'commander':()=>V.checkout(), 'merci':()=>V.thanks(),
@@ -6003,8 +6003,10 @@ const HOWTO='<details class="howto"><summary>'+ico('help',2)+'Comment avancent l
   '<p class="t-small">Après 7 jours « Expédiée » sans livraison, le client peut ouvrir un « Problème » : le QG examine.</p></details>';
 
 V.sellerWallet=async function(){
-  topbar('back',{title:'Portefeuille vendeur'});
-  this.set('<div class="phead enter"><div class="phead__t"><h1>Portefeuille vendeur</h1><p>Consultez vos fonds, vos retenues et vos demandes de retrait.</p></div></div><div class="card"><div class="card__b"><div class="sk sk-line" style="width:60%"></div></div></div>');
+  if(!S.user){go('#/compte');return;}
+  const walletTitle=S.shop?'Portefeuille vendeur':'Portefeuille partenaire';
+  topbar('back',{title:walletTitle});
+  this.set('<div class="phead enter"><div class="phead__t"><h1>'+esc(walletTitle)+'</h1><p>Consultez vos fonds, vos retenues et vos demandes de retrait.</p></div></div><div class="card"><div class="card__b"><div class="sk sk-line" style="width:60%"></div></div></div>');
   let W;
   try{W=(await import('./wallet.js')).default;}catch(err){fail(err,'Portefeuille');return;}
   let wallet,ledger,withdrawals;
@@ -6013,7 +6015,7 @@ V.sellerWallet=async function(){
   const fmt=W.formatCents;
   const statusLabel={requested:'Demandé',approved:'Approuvé',processing:'En cours',paid:'Payé',rejected:'Refusé',failed:'Échec'};
   this.set(
-    '<div class="phead enter"><div class="phead__t"><h1>Portefeuille vendeur</h1><p>'+esc(S.shop&&S.shop.name||'Votre boutique')+' · Les soldes et frais sont calculés par VAlex.</p></div></div>'+
+    '<div class="phead enter"><div class="phead__t"><h1>'+esc(walletTitle)+'</h1><p>'+esc(S.shop&&S.shop.name||'Votre boutique')+' · Les soldes et frais sont calculés par VAlex.</p></div></div>'+
     '<div class="grid grid--3">'+
       '<div class="card"><div class="card__b"><span class="t-small">Disponible</span><h2>'+esc(fmt(wallet.availableCents))+'</h2></div></div>'+
       '<div class="card"><div class="card__b"><span class="t-small">Fonds bloqués</span><h2>'+esc(fmt(wallet.blockedCents))+'</h2></div></div>'+
