@@ -8,7 +8,7 @@
   nav.dataset.vxNavEvents='true';
 
   function syncActive(){
-    const segment=(location.hash.replace(/^#\\//,'').split('/')[0].split('?')[0]||'');
+    const segment=(location.hash.replace('#/','').split('/')[0].split('?')[0]||'');
     const account=['compte','profil','mes-commandes','commande','favoris','adresses','securite-compte','portefeuille','wallet'];
     const categories=['categories','rayon','recherche','explorer','produits','produit','boutique'];
     const active={
