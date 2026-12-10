@@ -63,12 +63,8 @@ Deno.serve(async (req: Request) => {
         asset.storage_path, asset.storage_path, { destinationBucket: "media-staging" },
       );
       if (moveError) { failed.push({ id: asset.id, error: moveError.message }); continue; }
-      if (asset.product_id) {
-        await admin.from("product_images").delete().eq("product_id", asset.product_id).eq("storage_path", asset.storage_path);
-      } else {
-        await admin.from("shops").update({ logo_url: null, banner_url: null }).eq("id", asset.shop_id)
-          .or(`logo_url.eq.${asset.storage_path},banner_url.eq.${asset.storage_path}`);
-      }
+      // Keep catalog references intact: the old public URL now returns 404 while staged,
+      // and the same path becomes valid again only after explicit approval.
       const { error: updateError } = await admin.from("media_assets")
         .update({ bucket: "media-staging", status: "pending", review_note: "Déplacé en stockage privé en attente de modération." })
         .eq("id", asset.id);
@@ -128,6 +124,12 @@ Deno.serve(async (req: Request) => {
       if (asset.bucket === "media-staging") {
         const { error: deleteError } = await admin.storage.from("media-staging").remove([asset.storage_path]);
         if (deleteError) return json({ error: "private_delete_failed", detail: deleteError.message }, 500);
+      }
+      if (asset.product_id) {
+        await admin.from("product_images").delete().eq("product_id", asset.product_id).eq("storage_path", asset.storage_path);
+      } else {
+        await admin.from("shops").update({ logo_url: null, banner_url: null }).eq("id", asset.shop_id)
+          .or(`logo_url.eq.${asset.storage_path},banner_url.eq.${asset.storage_path}`);
       }
       const { error: releaseError } = await user.rpc("storage_release", {
         p_asset: assetId, p_reason: note || "Média refusé par la modération", p_status: "rejected",
