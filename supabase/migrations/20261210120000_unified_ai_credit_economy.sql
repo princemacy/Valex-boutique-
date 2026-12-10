@@ -84,15 +84,15 @@ begin
 end
 $function$;
 
-insert into public.credit_costs(code, side, kind, cost_min, cost_max, active)
+insert into public.credit_costs(code, side, kind, label, cost_min, cost_max, active)
 values
-  ('buyer_support','buyer','chat',1,1,true),
-  ('buyer_translate','buyer','chat',1,1,true),
-  ('seller_moderate','seller','chat',1,1,true),
-  ('seller_fraud_scan','seller','chat',2,2,true),
-  ('seller_shop_layout','seller','chat',5,5,true)
+  ('buyer_support','buyer','chat','Support IA',1,1,true),
+  ('buyer_translate','buyer','chat','Traduction IA',1,1,true),
+  ('seller_moderate','seller','chat','Modération IA',1,1,true),
+  ('seller_fraud_scan','seller','chat','Analyse anti-fraude IA',2,2,true),
+  ('seller_shop_layout','seller','chat','Mise en page IA Pro',5,5,true)
 on conflict (code)
-do update set side = excluded.side, kind = excluded.kind, cost_min = excluded.cost_min, cost_max = excluded.cost_max, active = true;
+do update set side = excluded.side, kind = excluded.kind, label = excluded.label, cost_min = excluded.cost_min, cost_max = excluded.cost_max, active = true;
 
 -- Plan credit amounts are finite per 30-day subscription cycle.
 update public.pro_plans set inc_chat = 500, inc_photo = 0, quota_visual = 0, quota_voice_min = 0
