@@ -17,6 +17,9 @@ test("le panneau IA remplace l'ancien bouton de lancement du Studio séparé", (
   assert.doesNotMatch(page, /ai-studio-entry\.js/);
   assert.match(worker, /open-ai/);
   assert.doesNotMatch(worker, /VALEX_AI_STUDIO_HTML/);
+  const moduleSource = hub.replace(/^import .*;\\s*/m, "").replace(/^export .*;?\\s*$/m, "");
+  assert.doesNotThrow(() => new Function(moduleSource), "le module IA intégré doit être syntaxiquement valide");
+
 });
 
 test("le logo du chargement est animé et respecte reduced motion", () => {
