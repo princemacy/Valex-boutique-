@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 const migration = readFileSync(new URL("../supabase/migrations/20261210160000_ai_multi_agent_credit_costs.sql", import.meta.url), "utf8");
 
 test("multi-agent call overhead is reflected in the public credit bands", () => {
-  for (const code of ["buyer_question", "buyer_support", "buyer_translate", "seller_question", "seller_moderate"]) {
+  for (const code of ["buyer_question", "buyer_support", "buyer_translate", "seller_question", "seller_moderate", "seller_fraud_scan"]) {
     assert.match(migration, new RegExp("when '" + code + "' then 3"));
     assert.match(migration, new RegExp("when '" + code + "' then 5"));
   }
