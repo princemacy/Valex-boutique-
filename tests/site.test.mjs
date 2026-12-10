@@ -182,8 +182,8 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
   assert.doesNotMatch(sw, /valex-static-v6/);
-  assert.doesNotMatch(sw, /valex-static-v4/);
-  assert.doesNotMatch(sw, /valex-static-v3/);
+  assert.doesNotMatch(sw, /valex-static-v4["\']/);
+  assert.doesNotMatch(sw, /valex-static-v3["\']/);
   for (const asset of ["/locale.js", "/account-programs.js", "/account-messaging.css", "/moncash.svg", "/natcash.svg"]) {
     assert.ok(sw.includes(asset), `asset PWA attendu : ${asset}`);
   }
@@ -924,7 +924,7 @@ test("les défis influenceurs sont servis par le Worker et le cache, sans doublo
   assert.match(challenge, /tiktok_accounts/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /\/influencer-challenges\.js/);
-  assert.match(sw, /valex-static-v29/);
+  assert.match(sw, /valex-static-v30/);
   assert.doesNotMatch(sw, /valex-static-v23/);
 });
 
