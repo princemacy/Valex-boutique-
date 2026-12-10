@@ -1461,7 +1461,9 @@ test("AI buyer history is account-bound in Supabase and never restored from devi
   assert.match(assistant, /sb\.auth\.getUser\(\)/);
   assert.match(assistant, /from\('ai_conversations'\).*eq\('user_id',S\.user\.id\)/s);
   assert.match(assistant, /from\('ai_conversation_messages'\).*eq\('user_id',S\.user\.id\)/s);
-  assert.match(assistant, /conversation_id:activeConversationId/);
+  assert.match(assistant, /conversation_id:requestConversationId/);
+  assert.match(assistant, /requestConversationId=activeConversationId/);
+  assert.match(assistant, /activeConversationId===requestConversationId/);
   assert.doesNotMatch(assistant, /sessionStorage\.(getItem|setItem)\(['"]valex_ai/);
   assert.match(html, /if\(ev==='SIGNED_IN'\|\|ev==='SIGNED_OUT'\)route\(\)/);
   assert.match(html, /async function start\(\)\{\s*try\{sessionStorage\.removeItem\('valex_ai'\)/);
