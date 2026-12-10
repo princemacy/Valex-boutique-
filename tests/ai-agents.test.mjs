@@ -17,6 +17,13 @@ test("simple buyer question stays lean and gets a final reporter", () => {
   assert.equal(plan.specialistCount, 1);
 });
 
+test("support requests select the dedicated support specialist", () => {
+  const plan = planAgents({ task: "support", question: "Je n'arrive pas à payer", side: "buyer" });
+  assert.ok(plan.agents.includes("support"));
+  assert.equal(plan.specialistCount, 1);
+  assert.equal(plan.complexity, "low");
+});
+
 test("composite research and image request adds specialists and quality review", () => {
   const plan = planAgents({ task: "assistant", question: "Compare les sources sur ce produit", hasImage: true, wantsWeb: true });
   assert.ok(plan.agents.includes("image"));
