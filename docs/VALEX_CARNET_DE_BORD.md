@@ -622,3 +622,11 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - Effet non transactionnel à signaler : la séquence `order_number_seq` a avancé à 1054 pendant l'essai. Aucune ligne commande n'existe ; le prochain numéro généré sera VX-1055. La séquence n'a pas été remise en arrière pour éviter tout risque de doublon en cas de concurrence.
 - Fichier migration ajouté à GitHub : `supabase/migrations/20261210180342_align_order_paycode_check_with_eight_digits.sql`, commit `9ff479bc363912509255f68c170faf211c9627ad`.
 - Le test navigateur HTTP réel reste à effectuer ; le test ci-dessus valide la chaîne PostgreSQL/trigger/RPC, pas l'en-tête transmis par un navigateur réel.
+
+
+## 2026-12-10 18:04 UTC — revalidation finale après correction de la contrainte commande
+
+- Contrôle des helpers de limitation : `private.take_limit` et `private.take_paycode_limit` ne sont pas exécutables par anon/authenticated ; `private.rpc_limits` n'est ni lisible ni inscriptible par ces rôles.
+- Le CHECK de `orders.pay_code` accepte désormais NULL avant trigger ou exactement 8 chiffres après trigger.
+- Security Advisor : 0 issue critical ; avertissements inchangés à 24 anon / 215 authenticated.
+- CI après le dernier commit documentaire `5e6bc6ceff11806254f1fc0850bccd5d9ff20bf2` : les 4 workflows échouent encore avant allocation runner (run Verify `48611849630`, Partner SQL `48611849751`, AI quota `48611849728`, Worker UI `48611849637`). Les jobs ont runner_id=0 et steps=0. Aucun code de test n'a été exécuté.
