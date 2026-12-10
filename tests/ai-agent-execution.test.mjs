@@ -21,7 +21,7 @@ test("each selected specialist runs independently and feeds the general reporter
   assert.equal(result.execution.quality_review, true);
   assert.equal(result.execution.provider_calls, 5);
   assert.ok(calls[3].some((m) => m.content.includes("Constat sourcé et limité.")));
-  assert.match(calls[3].find((m) => m.role === "system").content, /Conserve exactement les identifiants/);
+  assert.match(calls[3].find((m) => m.role === "system" && m.content.includes("rapporteur général")).content, /Conserve exactement les identifiants/);
 });
 
 test("quality review is skipped for a single specialist and security is never executed as a specialist", async () => {
