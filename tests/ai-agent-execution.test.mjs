@@ -12,7 +12,7 @@ test("each selected specialist runs independently and feeds the general reporter
       calls.push(messages);
       const system = messages[0].content;
       if (system.includes("contrôle qualité")) return { text: "Aucun conflit vérifiable.", provider: "test" };
-      if (system.includes("rapporteur général")) return { text: '{"answer":"Comparaison prudente.","ids":["p1"]}', provider: "test" };
+      if (system.includes("rapporteur général")) return { text: '{"answer":"Comparaison prudente.","ids":["p1"],"price":"250 GDS","action":"contact_seller"}', provider: "test" };
       return { text: "Constat sourcé et limité.", provider: "test" };
     },
   });
@@ -20,6 +20,7 @@ test("each selected specialist runs independently and feeds the general reporter
   assert.deepEqual(result.execution.specialists, ["buyer", "research"]);
   assert.equal(result.execution.quality_review, true);
   assert.equal(result.execution.provider_calls, 5);
+  assert.deepEqual(JSON.parse(result.text), { answer: "Comparaison prudente.", ids: ["p1"], price: "250 GDS", action: "contact_seller" });
   assert.ok(calls[3].some((m) => m.content.includes("Constat sourcé et limité.")));
   assert.match(calls[3].find((m) => m.role === "system" && m.content.includes("rapporteur général")).content, /Conserve exactement les identifiants/);
 });
@@ -51,4 +52,29 @@ test("specialist context redacts common secrets and does not accept empty specia
   assert.match(specialistPrompt, /SECRET REDACTED/);
   assert.doesNotMatch(specialistPrompt, /sk-12345678901234567890/);
   assert.doesNotMatch(specialistPrompt, /verylongsecretvalue/);
+});
+
+test("quality agent detects conflicting specialist claims and reporter receives the warning", async () => {
+  const calls = [];
+  const result = await executeAgentPipeline({
+    plan: { agents: ["orchestrator", "buyer", "research", "quality", "reporter", "security"], requiresQualityReview: true },
+    task: "assistant",
+    messages: [{ role: "system", content: "JSON schema: {answer:string, ids:string[]}." }, { role: "user", content: "Compare the listed item." }],
+    ask: async (messages) => {
+      calls.push(messages);
+      const prompt = messages[0].content;
+      if (prompt.includes("contrôle qualité")) {
+        assert.ok(messages[1].content.includes("prix 100"));
+        assert.ok(messages[1].content.includes("prix 120"));
+        return { text: "Contradiction : deux prix incompatibles, aucune source ne confirme le montant.", provider: "test" };
+      }
+      if (prompt.includes("rapporteur général")) {
+        assert.ok(messages.at(-1).content.includes("deux prix incompatibles"));
+        return { text: '{"answer":"Prix non confirmé; vérifiez la fiche avant achat.","ids":["p1"]}', provider: "test" };
+      }
+      return { text: prompt.includes("acheteur") ? "prix 100" : "prix 120", provider: "test" };
+    },
+  });
+  assert.equal(result.execution.quality_review, true);
+  assert.match(result.text, /Prix non confirmé/);
 });
