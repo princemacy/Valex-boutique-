@@ -164,7 +164,7 @@ function openIdentity(){
  if(window.QRCode){draw();}
  else{
    let loader=document.getElementById('valex-qrcode-loader');
-   if(!loader){loader=document.createElement('script');loader.id='valex-qrcode-loader';loader.src='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';loader.async=true;document.head.appendChild(loader);}
+   if(!loader){loader=document.createElement('script');loader.id='valex-qrcode-loader';loader.src='https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js';loader.async=true;document.head.appendChild(loader);}
    loader.addEventListener('load',draw,{once:true});
    loader.addEventListener('error',()=>{if(target.isConnected){target.textContent='QR temporairement indisponible';target.style.fontSize='13px';target.style.color='#B42318';}},{once:true});
  }
