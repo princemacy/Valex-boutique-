@@ -3669,7 +3669,7 @@ const V={
       try{
         if(file&&!imagePath){
           busy('#adGo',true,'Envoi de l\'image…');
-          imagePath=await upload('product-images',file,1400,.82,{publishBucket:'product-images'});
+          imagePath='product-images/'+await upload('product-images',file,1400,.82,{publishBucket:'product-images'});
         }
         if(!A)throw new Error('publicite_module_absent');
         clean=A.validateCampaignInput({tier:t,hours:h,title,targetUrl,imagePath});
