@@ -1678,13 +1678,13 @@ html,body{min-height:100%;min-height:100dvh}
   .modal__box{max-height:88dvh;overflow:auto}
 }
 
-</style>
+.boot__in{display:grid;justify-items:center;gap:18px}.boot__logo{width:76px;height:76px;object-fit:contain;filter:drop-shadow(0 0 8px rgba(199,154,54,.25));animation:valexLogoPulse 1.8s ease-in-out infinite, valexLogoFloat 2.8s ease-in-out infinite;transform-origin:center}@keyframes valexLogoPulse{0%,100%{filter:drop-shadow(0 0 5px rgba(199,154,54,.22))}50%{filter:drop-shadow(0 0 18px rgba(199,154,54,.78))}}@keyframes valexLogoFloat{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-5px) scale(1.035)}}@media(prefers-reduced-motion:reduce){.boot__logo{animation:none}}\n</style>
 <link rel="stylesheet" href="/valex-pro-public.css">
 <link rel="stylesheet" href="/account-messaging.css"><link rel="stylesheet" href="/partner-dashboard.css">
 </head>
 <body>
 
-<div class="boot" id="boot"><div class="boot__in"><p class="t-small boot__msg">Chargement…</p></div></div>
+<div class="boot" id="boot"><div class="boot__in"><img class="boot__logo" src="/favicon.svg" alt="VAlex" width="76" height="76"><p class="t-small boot__msg">Préparation de votre boutique…</p></div></div>
 
 <div class="shell hidden" id="shell">
   <div id="netbar"></div>
@@ -10330,5 +10330,5 @@ start().catch(error=>{
 <script type="module" src="/push.js"></script>
 <script type="module" src="/va-pro-buyer-dashboard.js"></script>
 <script type="module" src="/firebase-analytics.js"></script>
-</body>
+<script src="/ai-studio-entry.js?v=20261210-1" defer></script>\n</body>
 </html>
