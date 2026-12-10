@@ -613,6 +613,8 @@ body{background:#FFFCF7}
 .tabbar a .cnt{background:var(--pine);color:#FFFCF7}
 .brand{color:var(--ink)} .brand i{color:var(--pine)}
 /* en-tête recherche */
+.tb-logo{flex:0 0 38px;display:grid;place-items:center}
+.tb-logo__img{display:block;width:34px;height:34px;object-fit:contain}
 .tb-logo .brand{font-size:20px}
 .tb-logo .brand img{width:26px;height:26px}
 .sbar{flex:1;display:flex;align-items:center;gap:8px;height:40px;margin:0 6px 0 10px;padding:0 6px 0 14px;border:2px solid var(--ink);border-radius:999px;color:var(--ink-3);font-size:14px;overflow:hidden;min-width:0;background:#FFFCF7}
@@ -823,7 +825,7 @@ html,body{overflow-x:hidden;max-width:100%}
 .tabbar a span{white-space:nowrap}
 .topbar{min-width:0}
 .tb-logo{flex:0 0 auto}
-@media(max-width:380px){.tb-logo .brand{font-size:18px;gap:5px;white-space:nowrap}.tb-logo .brand i{display:inline}.sbar{margin-left:4px;flex:1;min-width:0}}
+@media(max-width:380px){.tb-logo{flex-basis:34px}.tb-logo__img{width:32px;height:32px}.sbar{margin-left:2px;flex:1;min-width:0}}
 .promise::-webkit-scrollbar{display:none}
 .promise span{flex:0 0 auto}
 .circs{grid-template-columns:repeat(auto-fill,minmax(66px,1fr))}
@@ -4900,7 +4902,7 @@ paintTabbar=function(){
 function searchHead(){
   const pos=c=>((S.subs[c.parent_id]||{}).position||0)*100+(c.position||0);
   const words=S.cats.filter(c=>c.parent_id&&!/^(divers|autre)/i.test(c.label)).sort((a,b)=>pos(a)-pos(b)).map(c=>c.label.split(/ et | /)[0]).filter((w,i,a)=>a.indexOf(w)===i).slice(0,10);
-  $('#topbar').innerHTML='<a href="#/" aria-label="Accueil" class="tb-logo">'+BRAND()+'</a>'+
+  $('#topbar').innerHTML='<a href="#/" aria-label="Accueil" class="tb-logo"><img class="tb-logo__img" src="'+attr(IMG.icone)+'" alt="VAlex"></a>'+
     '<button class="sbar" id="sbar"><span>'+ico('search',2)+'</span><span class="sbar__ph" id="sph">'+esc(words[0]||'Rechercher')+'</span></button>'+
     '<a class="iconbtn" href="#/favoris" aria-label="Favoris">'+ico('heart')+'</a>';
   $('#sbar').onclick=()=>go('#/recherche');
@@ -4919,7 +4921,7 @@ Object.assign(V,{
     const aud=sessionStorage.getItem('valex_aud')||'tous';
     this.set('<h1 class="sr">VAlex Boutique, boutique en ligne en Haïti</h1>'+
       '<div class="audtabs" id="aud">'+Object.entries(AUD).map(([k,l])=>'<button data-a="'+attr(k)+'" class="'+(k===aud?'on':'')+'">'+l+'</button>').join('')+'</div>'+
-      '<div class="promise enter"><span>'+ico('money',2)+'Paiement à la livraison</span><span>'+ico('shield',2)+'Boutiques vérifiées</span><span>'+ico('lock',2)+'Code de réception</span></div>'+
+      '<div class="promise enter"><span>'+ico('money',2)+'Paiement selon les modalités du vendeur</span><span>'+ico('shield',2)+'Boutiques contrôlées</span><span>'+ico('lock',2)+'Code de réception</span></div>'+
       '<div id="hbody">'+skeleton(4)+'</div>');
     const renderSeq=V._skSeq;
     $$('#aud button').forEach(b=>b.onclick=()=>{sessionStorage.setItem('valex_aud',b.dataset.a);this.home();});
@@ -7445,11 +7447,8 @@ async function locPrompt(){
 }
 function locLabel(){ return LOC?(LOC.city||LOC.dep):'Ma ville'; }
 function paintLoc(){ $$('.locbtn span').forEach(s=>s.textContent=locLabel()); }
-/* icône de localisation dans l'en-tête */
-(function(){ const _sh=searchHead; searchHead=function(){ _sh(); const t=$('#topbar'); if(!t||t.querySelector('.locbtn'))return;
-  const f=t.querySelector('a[href="#/favoris"]'); const b='<button class="iconbtn locbtn" aria-label="Ma position : '+esc(locLabel())+'">'+ico('pin',2)+'<span>'+esc(locLabel())+'</span></button>';
-  if(f)f.insertAdjacentHTML('beforebegin',b); else t.insertAdjacentHTML('beforeend',b);
-  t.querySelector('.locbtn').onclick=()=>{ if(!LOC)return locPrompt(); ask({title:'Ma position',body:'<p>Produits de <b>'+esc(locLabel())+'</b> en premier.</p>',ok:'Changer',cancel:'Fermer'}).then(x=>{ if(x)locPrompt(); }); }; }; })();
+/* Le bouton de localisation est retiré de l'en-tête pour libérer de l'espace.
+   Le classement géographique reste disponible en arrière-plan. */
 /* tri « Pour vous » et recherche : ma ville d'abord, puis mon département, sans cacher le reste */
 (function(){ const _sl=sortList; sortList=function(list,s,q){ const a=_sl(list,s,q); if(!LOC||(s&&s!=='pert'))return a;
   const rk=p=>(LOC.city&&lnorm(p.shop_city)===lnorm(LOC.city)?2:0)+(LOC.dep&&lnorm(p.shop_department)===lnorm(LOC.dep)?1:0);
