@@ -128,18 +128,21 @@ test("wallet iframe provides retry and direct-page recovery if embed hangs", () 
   assert.match(entry, /armLoadRecovery/);
   assert.match(entry, /clearTimeout\(loadTimer\)/);
 });
-test("AI Studio s'ouvre en couche intégrée avec une politique de frame strictement same-origin", () => {
+test("VAlex AI ouvre un panneau intégré sans iframe ni page Studio séparée", () => {
   const agent = site("agent.js");
-  const hub = site("agent-hub.js");
+  const hub = site("ai-hub.js");
   const worker = site("_worker.js");
-  assert.match(hub, /window\.VAlexAgentStudio\.open\(\)/);
-  assert.match(agent, /openStudioOverlay/);
-  assert.match(agent, /event\.source !== vaStudioFrame\.contentWindow/);
-  assert.match(worker, /frame-ancestors 'self'/);
-  assert.match(worker, /x-frame-options.*SAMEORIGIN/);
-  assert.match(worker, /VALEX_AI_STUDIO_CLOSE/);
+  const index = site("index.html");
+  assert.match(agent, /import ["']\.\/ai-hub\.js["']/);
+  assert.match(hub, /vahub-assistant-btn/);
+  assert.match(hub, /vahub-history-btn/);
+  assert.match(hub, /vahub-settings-btn/);
+  assert.match(worker, /destination\.searchParams\.set\("open-ai", "1"\)/);
+  assert.match(worker, /Response\.redirect\(destination\.toString\(\), 302\)/);
+  assert.doesNotMatch(worker, /VALEX_AI_STUDIO_HTML|studioCSP/);
+  assert.doesNotMatch(index, /ai-studio-entry\.js/);
+  assert.doesNotMatch(hub, /createElement\(["']iframe["']\)/);
 });
-
 test("les vues principales et le portefeuille disposent de breakpoints téléphone/tablette/ordinateur", () => {
   const html = site("index.html");
   const wallet = site("buyer-wallet.html");
@@ -1157,42 +1160,20 @@ test("le fil vidéo ne touche plus le DOM d'une autre route après une navigatio
 });
 
 
-test("AI Studio route les demandes de retouche d'une photo vers Cloudflare et affiche le résultat", () => {
-  const worker = site("_worker.js");
-  const studioStart = worker.indexOf("const VALEX_AI_STUDIO_HTML = ");
-  const studioEnd = worker.indexOf(";\n", studioStart);
-  assert.ok(studioStart >= 0 && studioEnd > studioStart, "HTML du Studio embarqué trouvé");
-  const studio = JSON.parse(worker.slice(studioStart + "const VALEX_AI_STUDIO_HTML = ".length, studioEnd));
-  assert.match(studio, /id:"photo", name:"Luma", tag:"Studio photo · IA image"/);
-  assert.match(studio, /if\(a\.id==="photo"\)a\.name=PRO_ACCESS\.seller\?"Luma Pro":"Luma"/);
-  assert.match(studio, /const routeToPhoto=a\.id==="photo"/);
-  assert.match(studio, /task:routeToPhoto\?"seller_photo"/);
-  assert.match(studio, /assistant_persona:routeToPhoto\?\(PRO_ACCESS\.seller\?"photo_pro":"photo"\)/);
-  assert.match(studio, /if\(photoEditRequest&&!routeToPhoto\)/);
-  assert.match(studio, /Les assistants de chat peuvent analyser une image/);
-  assert.match(studio, /if\(routeToPhoto&&!hasImage\)/);
-  assert.match(studio, /if\(routeToPhoto\)\{body\.photo_action=photoAction/);
-  assert.match(studio, /responseData\.cutout/);
-  assert.ok(studio.includes('reply=String(reply||"").replace(/\\\\n/g,"\\n")'), "les séquences newline échappées sont normalisées");
-  assert.ok(studio.includes('id="attach"'), "un bouton de pièce jointe est visible dans le composeur");
-  assert.ok(studio.includes('$("attach").onclick=()=>{$("file").click()}'), "le bouton ouvre réellement le sélecteur de fichier");
-  assert.ok(studio.includes('id="file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif"'), "les formats image sont explicitement acceptés");
-  assert.ok(studio.includes('prepared.toLowerCase().startsWith(prefix)'), "la photo préparée est validée avant l'envoi");
-  const scriptStart = studio.lastIndexOf("<script>");
-  const scriptEnd = studio.lastIndexOf("</script>");
-  assert.ok(scriptStart >= 0 && scriptEnd > scriptStart, "script du Studio présent");
-  assert.doesNotThrow(() => new Function(studio.slice(scriptStart + 8, scriptEnd)), "script AI Studio syntaxiquement valide");
+test("Luma et Luma Pro restent intégrées au panneau avec préparation photo", () => {
+  const hub = site("ai-hub.js");
   const edge = repoFile("supabase/functions/valex-ai/index.ts");
   const billing = repoFile("supabase/functions/valex-ai/core/ai-billing.mjs");
-  assert.match(edge, /RÈGLES COMMUNES OBLIGATOIRES À TOUS LES ASSISTANTS VALEX/);
-  assert.match(edge, /body\.assistant_persona !== "photo" && !shop/);
-  assert.ok(edge.includes('["photo", "photo_pro"].includes(assistantPersona) && task !== "seller_photo"'));
-  assert.match(edge, /remove_background: "Remove only the background/);
-  assert.match(edge, /image_output_review_failed/);
+  assert.match(hub, /id: "luma", name: "Luma"/);
+  assert.match(hub, /id: "luma_pro", name: "Luma Pro"/);
+  assert.match(hub, /task: "seller_photo"/);
+  assert.match(hub, /async function prepareImage/);
+  assert.match(hub, /body\.image = state\.photoData/);
+  assert.match(hub, /assistant_message_id/);
+  assert.match(edge, /assistantPersona === "photo_pro" && !isProSeller/);
+  assert.match(edge, /assistantPersona === "photo" && \["pro_background","protected_retouch","three_variants"\]/);
   assert.match(billing, /remove_background: "photo_remove_bg"/);
 });
-
-
 test("recharges acheteur: retenue, montant net et limites 100 HTG à 1M HTG",()=>{
  const js=site("buyer-wallet.js"),edge=repoFile("supabase/functions/valex-kobara/index.ts"),migration=repoFile("supabase/migrations/20261207230000_buyer_wallet_net_fee_and_limits.sql");
  assert.ok(js.includes("min_topup:100,max_topup:1000000"));
@@ -1313,52 +1294,29 @@ test("Sentry browser monitoring is enabled with strict client-side privacy scrub
   assert.ok(headers.includes("https://o4512573527621632.ingest.us.sentry.io"));
 });
 
-test("AI Studio routes Free and Pro tiers to server-authorized assistant personas", () => {
-  const worker = site("_worker.js");
-  const marker = "const VALEX_AI_STUDIO_HTML = ";
-  const start = worker.indexOf(marker);
-  assert.notEqual(start, -1, "AI Studio HTML constant must exist");
-  const valueStart = start + marker.length;
-  const valueEnd = worker.indexOf(";\n", valueStart);
-  assert.notEqual(valueEnd, -1, "AI Studio HTML constant must be terminated");
-  const html = JSON.parse(worker.slice(valueStart, valueEnd));
-  const ai = repoFile("supabase/functions/valex-ai/index.ts");
+test("les six assistants Free et Pro sont visibles et leurs droits sont validés côté serveur", () => {
+  const hub = site("ai-hub.js");
+  const edge = repoFile("supabase/functions/valex-ai/index.ts");
   const billing = repoFile("supabase/functions/valex-ai/core/ai-billing.mjs");
-
-  assert.ok(html.includes('body:JSON.stringify({task:"persona_status"})'));
-  assert.ok(html.includes('await loadProAccess(token);'));
-  assert.ok(html.includes('assistant_persona:routeToPhoto?(PRO_ACCESS.seller?"photo_pro":"photo"):a.id==="boutique"?(PRO_ACCESS.seller?"ulyss":"vira"):(PRO_ACCESS.buyer?"macy":"maky"),'));
-  assert.ok(html.includes('if(photoEditRequest&&!routeToPhoto)'));
-  assert.ok(html.includes('a.name=PRO_ACCESS.seller?"Luma Pro":"Luma"'));
-  assert.ok(html.includes('acheteur:PRO_ACCESS.buyer?"Acheteur · Pro":"Acheteur · Gratuit"'));
-  assert.ok(html.includes('boutique:PRO_ACCESS.seller?"Boutique · Pro":"Boutique · Gratuit"'));
-  assert.ok(html.includes('photo:PRO_ACCESS.seller?"Studio photo · Pro":"Studio photo · Gratuit"'));
-  assert.ok(ai.includes('["macy","ulyss"].includes(assistantPersona)'));
-  assert.ok(ai.includes('"photo_pro"'));
-  assert.ok(ai.includes('assistantPersona === "photo_pro" && !isProSeller'));
-  assert.ok(ai.includes('assistantPersona === "photo" && ["pro_background","protected_retouch","three_variants"].includes(photoAction)'));
+  for (const id of ['maky','vira','macy','ulyss','luma','luma_pro']) assert.ok(hub.includes('id: "' + id + '"'));
+  assert.match(hub, /task: "persona_status"/);
+  assert.match(hub, /function isUnlocked\(assistant\)/);
+  assert.match(hub, /assistant\.pro === "buyer" \? state\.proBuyer : state\.proSeller/);
+  assert.match(edge, /\["macy","ulyss"\]\.includes\(assistantPersona\)/);
+  assert.match(edge, /assistantPersona === "photo_pro" && !isProSeller/);
   assert.ok(billing.includes("buyer_macy"));
   assert.ok(billing.includes("seller_ulyss"));
 });
-
-test("AI Studio iframe inherits privacy-safe Sentry monitoring and its CSP allowlist", () => {
+test("l’ancienne page Studio redirige vers le panneau intégré et n’expose plus d’iframe", () => {
   const worker = site("_worker.js");
-  const marker = "const VALEX_AI_STUDIO_HTML = ";
-  const start = worker.indexOf(marker);
-  assert.notEqual(start, -1);
-  const valueStart = start + marker.length;
-  const valueEnd = worker.indexOf(";\n", valueStart);
-  assert.notEqual(valueEnd, -1);
-  const studio = JSON.parse(worker.slice(valueStart, valueEnd));
-  const cspStart = worker.indexOf("const studioCSP = ");
-  const studioCspChunk = worker.slice(cspStart, cspStart + 1000);
-
-  assert.ok(studio.includes("sentry-monitor.js"));
-  assert.ok(studio.includes("https://js.sentry-cdn.com/376bb1970fa55b72628ca2577580efa0.min.js"));
-  assert.ok(studioCspChunk.includes("https://js.sentry-cdn.com"));
-  assert.ok(studioCspChunk.includes("https://o4512573527621632.ingest.us.sentry.io"));
+  const index = site("index.html");
+  const hub = site("ai-hub.js");
+  assert.match(worker, /u\.pathname === "\/ai-studio"/);
+  assert.match(worker, /searchParams\.set\("open-ai", "1"\)/);
+  assert.doesNotMatch(worker, /VALEX_AI_STUDIO_HTML|studioCSP/);
+  assert.doesNotMatch(index, /ai-studio-entry\.js/);
+  assert.match(hub, /get\("open-ai"\) === "1"/);
 });
-
 test("Mobile chat compresses large photos before the private 5 MB storage upload", () => {
   const html = site("index.html");
   assert.ok(html.includes('accept="image/*"'));
@@ -1380,33 +1338,27 @@ test("Buyer wallet canonical asset redirects remain embeddable inside the SPA", 
 });
 
 
-test("AI support conversations persist privately and remain scoped to the authenticated owner", () => {
+test("les conversations IA sont enregistrées dans Supabase sans stockage local des messages", () => {
   const agent = site("agent.js");
+  const hub = site("ai-hub.js");
   const support = site("support.js");
   const staff = site("support-staff.js");
-
-  assert.ok(agent.includes("ownerId: state.user && state.user.id ? state.user.id : null"));
-  assert.ok(agent.includes("restoreStoredForUser"));
-  assert.ok(agent.includes("state.messages = [];\n    state.ticketId = null;\n    state.ticket = null;\n    state.escalated = false;"));
-  assert.ok(agent.includes("bindAuthState"));
-  const sendStart = agent.indexOf("async function send(text) {");
-  const sendEnd = agent.indexOf("async function attachFile(file) {", sendStart);
-  const sendBody = agent.slice(sendStart, sendEnd);
-  assert.ok(sendBody.indexOf("await currentUser()") < sendBody.indexOf('addMessage("user", value)'));
-  assert.ok(agent.includes("MP.openAITicket"));
-  assert.ok(agent.includes("MP.saveAITranscript"));
-  assert.ok(agent.includes("Historique et nouvelle conversation"));
-
-  assert.ok(support.includes('rpc("support_ai_open"'));
-  assert.ok(support.includes('rpc("support_ai_save"'));
-  assert.ok(support.includes("export async function removeAttachment"));
-  assert.ok(support.includes("Array.isArray(head.data.ai_transcript)"));
-
+  assert.match(agent, /import ["']\.\/ai-hub\.js["']/);
+  assert.match(hub, /from\("ai_conversations"\)/);
+  assert.match(hub, /from\("ai_conversation_messages"\)/);
+  assert.match(hub, /\.insert\(userRow\)/);
+  assert.match(hub, /conversation_id: conversation\.id/);
+  assert.match(hub, /assistant_mode: "auto"/);
+  assert.match(hub, /import_legacy_ai_history/);
+  assert.match(hub, /rpc\("my_credits"\)/);
+  assert.match(hub, /from\("credit_packs"\)/);
+  assert.doesNotMatch(hub, /localStorage\.setItem|sessionStorage\.setItem/);
+  assert.match(support, /rpc\("support_ai_open"/);
+  assert.match(support, /rpc\("support_ai_save"/);
+  assert.match(support, /export async function removeAttachment/);
   assert.ok(staff.includes('const THREAD_COLUMNS = COLUMNS + ",ai_transcript";'));
   assert.ok(staff.includes("head.data.ai_transcript"));
-  assert.ok(staff.includes("ai_generated: item.role === \"assistant\""));
 });
-
 test("AI hub enforces persisted roles, trusted history, and QG MFA",()=>{
  const ai=repoFile("supabase/functions/valex-ai/index.ts");
  const guardMigration=repoFile("supabase/migrations/20261210011921_harden_ai_guard_events_admin_mfa.sql");
@@ -1435,23 +1387,16 @@ test("les demandes d'assistance permettent les pièces jointes et le transfert I
 });
 
 
-test("AI Studio réellement servi par le Worker affiche les personas VAlex standard et Pro", () => {
-  const worker = site("_worker.js");
-  const match = worker.match(/const VALEX_AI_STUDIO_HTML = ("(?:\\.|[^"\\])*");/s);
-  assert.ok(match, "Worker must contain the AI Studio HTML response");
-  const studio = JSON.parse(match[1]);
-  assert.match(studio, /name:"Maky"/);
-  assert.match(studio, /name:"Vira"/);
-  assert.match(studio, /a\.name=PRO_ACCESS\.buyer\?"Macy":"Maky"/);
-  assert.match(studio, /a\.name=PRO_ACCESS\.seller\?"Ulyss":"Vira"/);
-  assert.match(studio, /a\.name=PRO_ACCESS\.seller\?"Luma Pro":"Luma"/);
-  assert.match(studio, /const routeToPhoto=a\.id==="photo"/);
-  assert.match(studio, /assistant_persona:routeToPhoto\?\(PRO_ACCESS\.seller\?"photo_pro":"photo"\)/);
-  assert.match(studio, /if\(photoEditRequest&&!routeToPhoto\)/);
-  assert.match(studio, /Les assistants de chat peuvent analyser une image/);
-  assert.doesNotMatch(studio, /name:"Naya"|name:"Kanel"/);
+test("les personas VAlex sont déclarées dans le panneau IA intégré", () => {
+  const hub = site("ai-hub.js");
+  assert.match(hub, /name: "Maky"/);
+  assert.match(hub, /name: "Vira"/);
+  assert.match(hub, /name: "Macy"/);
+  assert.match(hub, /name: "Ulyss"/);
+  assert.match(hub, /name: "Luma"/);
+  assert.match(hub, /name: "Luma Pro"/);
+  assert.match(hub, /VAlex Pro/);
 });
-
 test("les préférences Analytics restent accessibles depuis la politique de confidentialité sans bouton flottant", () => {
   const analytics = site("firebase-analytics.js");
   assert.doesNotMatch(analytics, /id\s*=\s*['"]va-analytics-settings|#va-analytics-settings/);
