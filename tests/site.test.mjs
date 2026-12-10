@@ -1455,9 +1455,10 @@ test("AI Studio conversations are server-backed, account-verified, and absent fr
   const worker = site("_worker.js");
   const marker = "const VALEX_AI_STUDIO_HTML = ";
   const start = worker.indexOf(marker);
-  const end = worker.indexOf(";\\nconst CSP =", start);
+  const end = worker.indexOf(String.fromCharCode(10) + "const CSP =", start);
   assert.ok(start >= 0 && end > start, "Worker must contain the AI Studio HTML response");
-  const html = JSON.parse(worker.slice(start + marker.length, end).trim());
+  const literal = worker.slice(start + marker.length, end).trim().replace(/;$/, "");
+  const html = JSON.parse(literal);
   const scriptStart = html.indexOf("<script>");
   const scriptEnd = html.lastIndexOf("</script>");
   assert.ok(scriptStart >= 0 && scriptEnd > scriptStart, "AI Studio must have its application script");
