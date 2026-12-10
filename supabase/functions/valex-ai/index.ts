@@ -1520,7 +1520,7 @@ Deno.serve(async (req) => {
         admin,
         userId: user.id,
         billing,
-        complexity: agentPlan.complexity,
+        complexity: agentPlan.complexity as "low" | "medium" | "high",
         run: runTask,
       });
       if (!result.ok) return J(result.body, result.status);
