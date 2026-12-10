@@ -89,3 +89,16 @@ Tests:
 - A successful nominal lookup cannot yet be tested because production has no order fixture. Do not create an artificial production order just to clear the test.
 
 The public lookup endpoint remains available by design. The linter still flags the intentionally public RPCs; do not suppress or revoke them blindly.
+
+## Follow-up — internal service-state RPC (14:06 UTC)
+
+A further least-privilege correction was applied:
+- Migration: `20261210140541_restrict_service_state_to_service_role`
+- File: `supabase/migrations/20261210140541_restrict_service_state_to_service_role.sql`
+- Commit: `19a3094b912a762445f1439013d626262e1013d8`
+- The only repository call to `service_state('ai')` is in `supabase/functions/valex-ai/index.ts`, through the `admin` client initialized with `SUPABASE_SERVICE_ROLE_KEY`.
+- EXECUTE is now revoked from PUBLIC, anon and authenticated; service_role retains EXECUTE.
+- Verified ACL: anon=false, authenticated=false, service_role=true.
+- Security Advisor now reports 24 anonymous and 213 authenticated SECURITY DEFINER functions (down from 25/214).
+
+The remaining non-RPC warning is leaked-password protection. The Supabase organization plan is Free; official Supabase documentation says HaveIBeenPwned leaked-password protection is available on Pro and above. It cannot be enabled on this project without a plan upgrade. No unsupported workaround was attempted.
