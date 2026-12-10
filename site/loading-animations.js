@@ -129,8 +129,11 @@
     const view = document.getElementById("view");
     if (pageLoaderObserver) pageLoaderObserver.disconnect();
     if (view) {
-      pageLoaderObserver = new MutationObserver(() => {
+      let sawViewChange = false;
+      pageLoaderObserver = new MutationObserver((records) => {
         if (token !== pageLoaderToken || !view.children.length) return;
+        if (records.some(record => record.type === "childList")) sawViewChange = true;
+        if (!sawViewChange) return;
         const pending = view.querySelector(".sk, .spin, [aria-busy='true']");
         if (pending) {
           window.clearTimeout(pageLoaderTimer);
@@ -140,10 +143,10 @@
         pageLoaderTimer = window.setTimeout(() => hidePageLoader(token), 220);
       });
       pageLoaderObserver.observe(view, { childList: true, subtree: true, attributes: true });
+      // External section modules can render outside #view; retain a bounded fallback.
       pageLoaderTimer = window.setTimeout(() => {
-        if (token !== pageLoaderToken || !view.children.length) return;
-        if (!view.querySelector(".sk, .spin, [aria-busy='true']")) hidePageLoader(token);
-      }, 350);
+        if (token === pageLoaderToken && !sawViewChange) hidePageLoader(token);
+      }, 4000);
     } else {
       pageLoaderTimer = window.setTimeout(() => hidePageLoader(token), 500);
     }
