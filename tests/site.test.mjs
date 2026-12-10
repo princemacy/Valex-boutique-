@@ -96,6 +96,9 @@ test("une seule inscription du service worker dans tout le site", () => {
   assert.match(pwa, /navigator\.serviceWorker\s*\.register\(SW_URL/);
   assert.match(pwa, /updateViaCache:\s*["']none["']/);
   assert.match(pwa, /registration\.update\(\)/);
+  assert.match(pwa, /let booted = false/);
+  assert.match(pwa, /window\.__VALEX_PWA_BOOTED__/);
+  assert.match(pwa, /getElementById\("offlineBar"\)/);
   assert.doesNotMatch(push, /serviceWorker\.register/);
   assert.doesNotMatch(html, /serviceWorker\.register/);
   assert.match(push, /getRegistration as pwaRegistration/);
