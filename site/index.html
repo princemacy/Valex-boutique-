@@ -2052,9 +2052,12 @@ async function releaseMediaByPaths(paths,reason){
 }
 async function upload(bucket,file,max,q,opts){
   const blob=await shrink(file,max,q);
+  const randomId=()=>window.crypto&&window.crypto.randomUUID
+    ?window.crypto.randomUUID().replace(/-/g,'')
+    :Array.from({length:32},()=>Math.floor(Math.random()*16).toString(16)).join('');
   const path=bucket==='profile-avatars'
-    ? S.user.id+'/avatar-'+Array.from({length:32},()=>Math.floor(Math.random()*16).toString(16)).join('')+'.jpg'
-    : S.user.id+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,7)+'.jpg';
+    ? S.user.id+'/avatar-'+randomId()+'.jpg'
+    : S.user.id+'/'+Date.now()+'-'+randomId()+'.jpg';
   const staged=['product-images','shop-logos'].includes(bucket);
   const targetBucket=staged?'media-staging':bucket;
   if(staged&&!(opts&&opts.shopId)&&!(S.shop&&S.shop.id))throw new Error('Sélectionnez une boutique avant de téléverser ce média.');
