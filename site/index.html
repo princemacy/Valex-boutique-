@@ -2204,11 +2204,10 @@ function isGoogleAccountUser(user){
 }
 function needsGooglePasswordSetup(user){
   if(!isGoogleAccountUser(user))return false;
-  const meta=user.user_metadata||{};
-  if(meta.valex_google_password_setup_at)return false;
-  const providers=Array.isArray(user.app_metadata&&user.app_metadata.providers)?user.app_metadata.providers:[];
-  const identities=Array.isArray(user.identities)?user.identities:[];
-  return !providers.includes('email')&&!identities.some(x=>x&&x.provider==='email');
+  // This is an onboarding marker only, not an authorization or security flag.
+  // Every Google account completes the password step once, even if it also
+  // has an email identity whose sign-in method may be a magic link.
+  return !((user.user_metadata||{}).valex_google_password_setup_at);
 }
 function forceGooglePasswordRoute(){
   if(!needsGooglePasswordSetup(S.user))return false;
