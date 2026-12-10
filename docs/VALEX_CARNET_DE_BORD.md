@@ -736,3 +736,11 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - Les quatre workflows GitHub Actions ont été relancés. Ils échouent à nouveau avant la première étape ; les jobs ne fournissent aucune étape ni aucun journal exploitable. Aucun test Node/Playwright n'est donc confirmé.
 - La PR n'est pas fusionnée et aucune nouvelle version Cloudflare n'a été publiée. Ne pas annoncer le changement comme présent en production tant que les vérifications CI et la fusion n'ont pas abouti.
 - Achat de crédits : UI/catalogue visibles, mais checkout Kobara IA non implémenté ; boutons désactivés intentionnellement.
+
+
+### Correctifs complémentaires — import historique
+
+- Le client importe désormais une conversation par appel RPC pour rester sous la limite SQL de 1 Mo, même avec 40 messages longs. L'import est idempotent : un échec partiel peut être repris sans dupliquer les conversations déjà importées.
+- La fonction `public.import_legacy_ai_history(uuid,jsonb)` a été mise à jour directement dans Supabase : elle conserve désormais les identifiants d'assistants historiques `macy`, `ulyss`, `vira`, `photo_pro`, `luma` et `luma_pro`, au lieu de les ramener tous à l'assistant acheteur ou photo générique.
+- La vérification post-déploiement SQL confirme que la nouvelle définition de la fonction contient les correspondances Pro exactes.
+- La dernière exécution des workflows GitHub sur la branche échoue toujours immédiatement avec jobs sans étapes ni journaux accessibles via le connecteur. Le code n'a donc pas encore de validation CI complète.
