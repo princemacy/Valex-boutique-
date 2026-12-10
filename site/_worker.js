@@ -316,7 +316,7 @@ function inject(res, { title, desc, image, url, jsonld, body, hash }) {
     .on("script", authBootstrapHandler())
     .on('meta[name="theme-color"]', { element(e) { e.setAttribute("content", "#FFFFFF"); } })
 
-    .on("head", { element(e) { e.append(head + BRAND_CSS + UI_CSS + LAUNCH_CSS + VALEX_FINAL_CSS + '<script defer src="/va-brand.js"></script><script defer src="/va-enhancements.js"></script><script type="module" src="/influencer-program.js?v=20261206-safe"></script>' + VALEX_FEATURE_MODULES, { html: true }); } })
+    .on("head", { element(e) { e.append(head + BRAND_CSS + UI_CSS + LAUNCH_CSS + VALEX_FINAL_CSS + '<script defer src="/va-brand.js"></script><script defer src="/va-enhancements.js"></script><script defer src="/legal-redirect.js"></script><script type="module" src="/influencer-program.js?v=20261206-safe"></script>' + VALEX_FEATURE_MODULES, { html: true }); } })
     .on("body", { element(e) { e.prepend(`<noscript><main style="font-family:sans-serif;padding:16px">${body}</main></noscript>`, { html: true }); } })
     .transform(res);
 }
@@ -445,6 +445,32 @@ a.btn:hover{background:#E85F00}a.second{background:#FFF;color:var(--ink);border:
 export default {
   async fetch(req, env) {
     const u = new URL(req.url);
+    const legalHostPages = {
+      "confidentialite.valexboutique.store": "/infos/confidentialite.html",
+      "cookies.valexboutique.store": "/infos/cookies.html",
+      "conditions.valexboutique.store": "/infos/conditions.html",
+      "achats.valexboutique.store": "/infos/achats.html",
+      "vendeurs.valexboutique.store": "/infos/vendeurs.html",
+      "securite.valexboutique.store": "/infos/securite.html",
+      "aide.valexboutique.store": "/infos/aide.html",
+      "apropos.valexboutique.store": "/infos/apropos.html"
+    };
+    const legalAssetPath = legalHostPages[u.hostname.toLowerCase()];
+    if (legalAssetPath) {
+      if (req.method !== "GET" && req.method !== "HEAD") {
+        return new Response("Method not allowed", { status: 405, headers: { "allow": "GET, HEAD" } });
+      }
+      if (u.pathname !== "/" && u.pathname !== "") {
+        return secure(errorPage(404, u.origin));
+      }
+      const assetUrl = new URL(legalAssetPath, u.origin);
+      const asset = await env.ASSETS.fetch(new Request(assetUrl.toString(), { method: req.method, headers: req.headers, redirect: "manual" }));
+      if (!asset.ok) return secure(errorPage(404, u.origin));
+      const headers = new Headers(asset.headers);
+      headers.set("content-type", "text/html; charset=utf-8");
+      headers.set("cache-control", "public, max-age=300, s-maxage=900");
+      return secure(new Response(req.method === "HEAD" ? null : asset.body, { status: asset.status, headers }));
+    }
     if (u.pathname === "/api/firebase-config") {
       if (req.method !== "GET" && req.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { "allow": "GET, HEAD" } });
       if (!env.FIREBASE_WEB_API_KEY) return new Response(req.method === "HEAD" ? null : JSON.stringify({ error: "Firebase config unavailable" }), { status: 503, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
