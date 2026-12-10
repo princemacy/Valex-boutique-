@@ -1475,3 +1475,20 @@ test("AI history client roles cannot TRUNCATE tables outside RLS", () => {
   assert.match(migration, /public\.ai_conversations,\s*public\.ai_conversation_messages/i);
   assert.match(migration, /from authenticated/i);
 });
+
+test("AI Studio stores private conversation history in Supabase, not on the device", () => {
+  const worker = repoFile("site/_worker.js");
+  const marker = "const VALEX_AI_STUDIO_HTML = ";
+  const start = worker.indexOf(marker);
+  const end = worker.indexOf(";\n", start);
+  assert.ok(start >= 0 && end > start, "embedded AI Studio document must exist");
+  const html = JSON.parse(worker.slice(start + marker.length, end));
+  assert.match(html, /auth\/v1\/user/);
+  assert.match(html, /ai_conversations\?select=id,title,updated_at,assistant_mode/);
+  assert.match(html, /ai_conversation_messages\?select=id,role,content,metadata,created_at/);
+  assert.match(html, /conversation_id:S\.id/);
+  assert.match(html, /role:"user"/);
+  assert.match(html, /clearLegacyStudioStorage/);
+  assert.match(html, /lockForLogin/);
+  assert.doesNotMatch(html, /localStorage\.getItem\(KEY|localStorage\.setItem\(KEY/);
+});
