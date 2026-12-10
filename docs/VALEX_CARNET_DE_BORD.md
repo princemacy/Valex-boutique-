@@ -642,3 +642,13 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
   - confirmation MFA du compte temporaire sans facteur vérifié : refus `mfa_non_verifie`.
 - Après ROLLBACK : 0 ligne `Temporary QA Staff` / `Temporary MFA QA` dans `private.staff_accounts`.
 - Limite : tests SQL avec claims JWT simulés ; aucun compte ni session HTTP staff réelle n'a été créé.
+
+
+## 2026-12-10 18:06 UTC — extension de l'audit search_path au schéma privé
+
+- Audit étendu aux fonctions SECURITY DEFINER de `public` et `private` :
+  - public : 313 fonctions, 0 search_path manquant, 0 avec pg_temp en première position ;
+  - private : 42 fonctions, 0 search_path manquant, 0 avec pg_temp en première position.
+- Total : 355 fonctions SECURITY DEFINER vérifiées sur ces deux schémas.
+- Recherche de SQL dynamique dans les fonctions SECURITY DEFINER : seul `public.rls_auto_enable()` utilise EXECUTE dynamique ; il s'agit d'un event trigger non exécutable par anon/authenticated et les identifiants sont passés via `format('%I', ...)`. `public.refund_complete()` a été revérifiée : son premier contrôle est `require_role(['admin','owner'], true)`, sans SQL dynamique effectif.
+- Aucune modification de privilège supplémentaire nécessaire à ce stade.
