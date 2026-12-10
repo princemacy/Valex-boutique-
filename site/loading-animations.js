@@ -63,6 +63,21 @@
     if (root && root.querySelectorAll) root.querySelectorAll("button").forEach(enhance);
   }
 
+  function replaceBootSplash() {
+    const bootInner = document.querySelector("#boot .boot__in");
+    if (!bootInner || bootInner.dataset.vaBootReplaced === "1") return;
+    bootInner.dataset.vaBootReplaced = "1";
+    // Remove the previous logo/halo markup completely; use animation 2 from valex-chargement.html.
+    bootInner.querySelectorAll(":scope > :not(.boot__msg)").forEach(node => node.remove());
+    const splash = mark("draw");
+    splash.classList.add("va-boot-splash");
+    splash.setAttribute("role", "img");
+    splash.setAttribute("aria-label", "Chargement VAlex");
+    splash.removeAttribute("aria-hidden");
+    bootInner.insertBefore(splash, bootInner.firstChild);
+  }
+
+  replaceBootSplash();
   scan(document);
   const observer = new MutationObserver(records => {
     for (const record of records) {
