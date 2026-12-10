@@ -1507,6 +1507,14 @@ test("les fonctions SQL imposent 18 ans pour ouvrir une boutique et passer comma
   assert.match(html, /age<18/);
 });
 
+test("l'espace partenaire affiche une connexion requise sans session", () => {
+  const js = site("partner-dashboard.js");
+  assert.match(js, /client\.auth\.getSession\(\)/);
+  assert.match(js, /if\(!session\.data\|\|!session\.data\.session\)return null/);
+  assert.match(js, /client\.auth\.getUser\(\)/);
+  assert.match(js, /Connexion requise/);
+});
+
 test("l'inscription email annonce clairement la confirmation et le renvoi", () => {
   const html = site("index.html");
   assert.match(html, /Confirmation par email requise/);
