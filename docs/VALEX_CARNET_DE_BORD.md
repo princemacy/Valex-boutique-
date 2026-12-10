@@ -683,3 +683,15 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - Le commit `54dd5d1afd6d58da374ea8743a6d3c5aa0f8c7ee` a déclenché Worker UI smoke run `48612964864`.
 - Le job `validate` a encore échoué avant toute étape : runner_id=0, runner_group_id=0, runner_name vide, steps=0 ; `worker-ui-smoke` a été ignoré.
 - Cela confirme que le défaut d'allocation runner persiste même après les derniers commits de documentation ; aucun test CI n'a encore été exécuté sur les correctifs.
+
+
+## 2026-12-10 18:56 UTC — récupération du mot de passe par code alphanumérique
+
+- Demande produit : remplacer les liens de récupération par un code de 6 caractères majuscules/chiffres, puis vérifier ce code avant d'autoriser le choix et la confirmation du nouveau mot de passe.
+- Migration Supabase appliquée : `20261210185257_valex_password_reset_alphanumeric_otp`.
+- Tables créées dans le schéma privé : `password_reset_codes`, `password_reset_sessions`, `password_reset_rate_limits`. RLS activé; aucun accès direct anon/authenticated; les RPC sont exécutables uniquement par `service_role`.
+- Protection : hash bcrypt des codes, expiration 10 minutes, cinq essais maximum, limitation des demandes à une par 60 secondes et cinq par heure par adresse normalisée, jeton final hashé et à usage unique.
+- Edge Function `valex-password-reset` déployée ACTIVE avec `verify_jwt=false` (nécessaire au parcours avant connexion). Elle utilise Supabase Auth Admin pour modifier le mot de passe et réutilise les secrets Brevo déjà présents dans Vault. Aucun secret n'a été copié dans Git.
+- Contrôles effectués : migration appliquée avec succès; RLS confirmé sur les trois tables; les quatre RPC sont refusées à anon/authenticated et autorisées à service_role; les trois entrées Vault Brevo sont présentes et leurs formats sont valides sans exposer leurs valeurs.
+- Frontend connexion + sécurité du compte, tests et CSP inclus dans la PR #152. La fonctionnalité frontend n'est PAS encore en production : PR #152 reste ouverte et attend une fusion puis la vérification du déploiement Cloudflare.
+- Limite de validation : les workflows GitHub Actions se terminent avant allocation d'un runner (runner_id=0, aucun step/log); le bot de revue Codex a signalé une limite d'utilisation. Aucun vrai email de récupération n'a été envoyé et aucun mot de passe réel n'a été modifié. Un smoke test navigateur complet reste à faire après publication.
