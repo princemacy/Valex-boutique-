@@ -25,8 +25,8 @@ L'utilisateur a donné carte blanche pour poursuivre, corriger, tester, fusionne
 - Dépôt privé officiel : `princemacy/Valex-boutique-`.
 - Le dépôt secondaire `princemacy/Valex-boutique` contient un snapshot de schéma p37 et quelques scripts SQL p32–p43; il n'est pas la source de vérité ni une archive complète des migrations.
 - Branche de production : `main`.
-- HEAD de `main` vérifié : `c9c06a1bdfbd2d137ada6a2cd5134bf4b0ab41fb`.
-- Commit : « Implement secure alphanumeric password reset codes (#152) ».
+- HEAD de `main` vérifié : `b49717f9bb1c8381327fbd282196895b5ceff84a`.
+- Commit : « Record successful deployment of password reset OTP flow ».
 - Domaine officiel : `https://valexboutique.store`.
 - Publication : Cloudflare Workers Builds observé sur `main` du dépôt privé. Les branches de travail et PR ne sont pas censées déployer la production.
 - Entrée Worker : `site/_worker.js`, déclarée dans `wrangler.toml`; assets dans `site/`.
@@ -36,8 +36,8 @@ L'utilisateur a donné carte blanche pour poursuivre, corriger, tester, fusionne
 
 ### Workflows du dernier commit observé
 
-Sur le SHA `c9c06a1bdfbd2d137ada6a2cd5134bf4b0ab41fb` :
-- `Workers Builds` : success; build Cloudflare `9167d174-66a2-41af-8f62-38f5a3c4a266`, version Worker `101a0651-9eaa-4c96-aae7-055999527ada` publiée à 100 % selon l'entrée de 18:58 UTC.
+Sur le SHA `b49717f9bb1c8381327fbd282196895b5ceff84a` :
+- `Workers Builds` : success; build Cloudflare `4b1ebd18-c6be-47c4-9b11-caaa92eb6e72` à 18:59:10 UTC; version Worker #553 active à 100 %.
 - `Supabase Preview` : failure, car 205 versions distantes n'ont pas de fichier local correspondant.
 - `worker-ui-smoke` : skipped.
 - Plusieurs checks de validation échouent avant allocation du runner : `runner_id=0`, `steps=[]`; aucun test n'a été exécuté dans ces jobs.
