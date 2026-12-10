@@ -22,7 +22,7 @@ BEGIN
       OR NEW.is_blocked IS DISTINCT FROM OLD.is_blocked
       OR NEW.is_verified IS DISTINCT FROM OLD.is_verified)
      AND public.is_admin() IS NOT TRUE
-     AND coalesce(current_setting('request.jwt.claim.role', true),'') <> 'service_role' THEN
+     AND coalesce(auth.jwt() ->> 'role','') <> 'service_role' THEN
     NEW.role := OLD.role;
     NEW.is_blocked := OLD.is_blocked;
     NEW.is_verified := OLD.is_verified;
