@@ -324,6 +324,15 @@ function mountVAlexAIHub() {
     log.scrollTop = log.scrollHeight;
   }
 
+  async function enableAssistantSwitching(conversation) {
+    if (!conversation?.id || conversation.assistant_mode === "auto") return;
+    const { error } = await client().from("ai_conversations")
+      .update({ assistant_mode: "auto" })
+      .eq("id", conversation.id);
+    if (error) throw error;
+    conversation.assistant_mode = "auto";
+  }
+
   function applyConversationAssistant(conversation) {
     const latest = [...state.messages].reverse().find((m) => m.metadata?.assistant_persona);
     if (latest) {
@@ -402,6 +411,7 @@ function mountVAlexAIHub() {
           if (error) throw error;
           state.current = conversation;
           state.messages = data || [];
+          await enableAssistantSwitching(conversation);
           applyConversationAssistant(conversation);
           clearPhoto();
           closePops();
@@ -760,6 +770,7 @@ function mountVAlexAIHub() {
       if (!state.current?.id && state.history.length) state.current = state.history[0];
       if (state.current?.id) {
         await loadMessages(state.current.id);
+        await enableAssistantSwitching(state.current);
         applyConversationAssistant(state.current);
       } else {
         renderMessages();
