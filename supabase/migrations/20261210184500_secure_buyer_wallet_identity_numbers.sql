@@ -22,10 +22,7 @@ begin
   if current_number is null then
     loop
       candidate := lpad(
-        (1 + (('x' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 15))::bit(60)::bigint % 8999999999))::text,
-        10,
-        '0'
-      );
+        (1000000000 + (('x' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 15))::bit(60)::bigint % 9000000000))::text;
       begin
         insert into public.buyer_wallet_identities(user_id, valex_number)
         values (me, candidate)
