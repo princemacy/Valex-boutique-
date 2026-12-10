@@ -21,6 +21,12 @@ test("moderate risk requests review and does not suspend", () => {
   assert.equal(result.contractStatus, "unchanged");
 });
 
+test("a score just above 2/10 does not trigger suspension", () => {
+  const result = normalizeSecurityAssessment({ score: 2.01 });
+  assert.equal(result.decision, "restrict_and_review");
+  assert.equal(result.contractStatus, "unchanged");
+});
+
 test("only explicit admin decisions can reinstate or ban", () => {
   assert.deepEqual(adminReviewDecision("reinstate"), { allowed: true, contractStatus: "active" });
   assert.deepEqual(adminReviewDecision("ban"), { allowed: true, contractStatus: "banned" });
