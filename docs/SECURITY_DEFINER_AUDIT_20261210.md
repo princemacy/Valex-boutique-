@@ -104,3 +104,7 @@ A further least-privilege correction was applied:
 The remaining non-RPC warning is leaked-password protection. The Supabase organization plan is Free; official Supabase documentation says HaveIBeenPwned leaked-password protection is available on Pro and above. It cannot be enabled on this project without a plan upgrade. No unsupported workaround was attempted.
 
 - Runtime permission test: calls as `anon` and `authenticated` were rejected; a call as `service_role` succeeded. All tests ran inside a rolled-back transaction.
+
+## Migration history note
+
+The two intermediate migrations `20261210135108_restrict_anon_exec_on_internal_security_definer_helpers` and `20261210135246_restore_anon_rls_helper_execution_after_policy_review` are redundant with the earlier project migrations `20261210134154_tighten_security_definer_rpc_grants` and `20261210134615_restore_rls_helper_anon_exec`. They were applied during this continuation, then the intended RLS-helper grants were restored. The final privileges match the previously reviewed design; no business data was modified. Keep the migration history intact rather than deleting applied migration records.
