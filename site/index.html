@@ -1773,6 +1773,15 @@ const toCents=v=>Math.round(Number(String(v).replace(',','.'))*100)||0;
 const fromCents=c=>(Number(c)||0)/100;
 const gds=c=>money(c);
 
+function authMailCooldown(key,durationMs=60000){
+  const now=Date.now();let last=0;
+  try{last=Number(localStorage.getItem(key)||0);}catch(_){}
+  if(!Number.isFinite(last))last=0;
+  const remaining=durationMs-(now-last);
+  if(remaining>0)return Math.ceil(remaining/1000);
+  try{localStorage.setItem(key,String(now));}catch(_){}
+  return 0;
+}
 function toast(m){$('#toastTxt').textContent=m;const t=$('#toast');t.classList.add('on');clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('on'),3400);}
 function ask(o){return new Promise(res=>{
   const m=$('#modal');
@@ -2828,6 +2837,8 @@ const V={
       $('#forgot').onclick=async ()=>{
         const em=$('#liEm').value.trim();
         if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)){req('#liEm',()=>false);return toast('Écrivez d\'abord votre email.');}
+        const wait=authMailCooldown('valex_auth_recover_last');
+        if(wait>0)return toast('Patientez encore '+wait+' secondes avant de demander un nouvel email.');
         const {error}=await sb.auth.resetPasswordForEmail(em,{redirectTo:location.origin+location.pathname+'?auth=recovery'});
         if(error)return fail(error,'Mot de passe');
         ask({title:'Email envoyé',body:'<p>Ouvrez le lien reçu à <b>'+esc(em)+'</b> sur ce téléphone pour choisir un nouveau mot de passe. Pensez à regarder dans les spams.</p>',ok:'Compris',cancel:false});};
@@ -6014,6 +6025,8 @@ async function forgotPw(pref){
   const ok=await ask({title:'Mot de passe oublié',body:'<p>Écrivez l\'email de votre compte. Vous recevrez un lien pour choisir un nouveau mot de passe.</p><div class="field" style="margin:10px 0 0"><input type="email" id="fgE" value="'+esc(pref||'')+'" placeholder="vous@exemple.com" autocomplete="email"></div>',ok:'Envoyer le lien'});
   if(!ok)return; const em=(($('#fgE')||{}).value||'').trim();
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em))return toast('Email invalide.');
+  const wait=authMailCooldown('valex_auth_recover_last');
+  if(wait>0)return toast('Patientez encore '+wait+' secondes avant de demander un nouvel email.');
   const {error}=await sb.auth.resetPasswordForEmail(em,{redirectTo:location.origin+location.pathname+'?auth=recovery'});
   if(error)return fail(error,'Mot de passe');
   ask({title:'Lien envoyé',body:'<p>Si un compte existe pour <b>'+esc(em)+'</b>, un email vient de partir. Ouvrez le lien sur ce téléphone, puis choisissez votre nouveau mot de passe. Regardez aussi dans les spams.</p>',ok:'Compris',cancel:false});
@@ -9500,14 +9513,12 @@ const wiz={
             ok:'Renvoyer la confirmation',cancel:'Pas maintenant'});
           if(resend){
             const resendKey='valex_auth_mail_'+d.acc.email.toLowerCase();
-            let lastRequest=0;try{lastRequest=Number(localStorage.getItem(resendKey)||0);}catch{}
-            const waitMs=10000-(Date.now()-lastRequest);
-            if(waitMs>0){
+            const waitSeconds=authMailCooldown(resendKey);
+            if(waitSeconds>0){
               busy('#nx',false);
-              await ask({title:'Patientez avant le renvoi',body:'<p>Supabase limite les renvois rapprochés pour protéger les comptes. Attendez encore quelques secondes avant de demander un nouvel email.</p>',ok:'Compris',cancel:false});
+              await ask({title:'Patientez avant le renvoi',body:'<p>Supabase impose un délai de 60 secondes entre les emails de confirmation. Réessayez dans '+waitSeconds+' secondes.</p>',ok:'Compris',cancel:false});
               return;
             }
-            try{localStorage.setItem(resendKey,String(Date.now()));}catch{}
             busy('#nx',true,'Renvoi…');
             try{
               const {error:resendError}=await sb.auth.resend({type:'signup',email:d.acc.email,options:{emailRedirectTo:location.origin+location.pathname+'?auth=confirm'}});
