@@ -543,3 +543,23 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - GitHub Status indique aucun incident GitHub Actions le 10 décembre 2026. Le dépôt est actuellement privé ; selon la documentation GitHub, les runners hébergés des dépôts privés consomment le compute inclus du plan, contrairement aux runners standards des dépôts publics. Les causes restantes plausibles sont une limite de compute/budget, une politique Actions du compte/dépôt ou une restriction de compte ; le connecteur ne donne pas accès aux paramètres de facturation/politiques ni aux annotations d'échec nécessaires pour trancher.
 - La sonde temporaire a été retirée de la branche de diagnostic après le test ; elle n'a jamais touché main ni la publication Cloudflare.
 - Prochain diagnostic externe obligatoire : consulter l'annotation du run, Settings → Billing and licensing → Usage/Budgets, puis Settings → Actions → General ; si tout est normal, transmettre les run IDs à GitHub Support.
+
+
+## 2026-12-10 17:58 UTC — correction du limiteur RPC commun
+
+- La revue des 41 appels à `private.take_limit` a identifié un contournement : le helper acceptait `x-forwarded-for`, en-tête contrôlable par le client, comme identité du quota.
+- Migration appliquée : `20261210175800_harden_shared_rpc_rate_limit_identity`.
+  - L'identité IP utilise exclusivement `cf-connecting-ip`, normalisée en adresse inet ; une valeur invalide est rejetée.
+  - Les adresses IP sont hashées avant stockage dans `private.rpc_limits`.
+  - Sans IP Cloudflare : fallback `auth.uid()` pour un utilisateur connecté, sinon bucket anonyme partagé.
+  - `x-forwarded-for` n'est plus consulté.
+  - Le comportement read-only est conservé : les appels dans les transactions READ ONLY n'écrivent pas de compteur.
+- Tests SQL transactionnels (ROLLBACK) :
+  - rotation de `x-forwarded-for` seule ne contourne plus le quota anonyme ;
+  - deux IP Cloudflare distinctes ont des buckets distincts ;
+  - une même IP Cloudflare reste limitée malgré la rotation de XFF ;
+  - une adresse Cloudflare malformée est rejetée ;
+  - un utilisateur authentifié sans IP Cloudflare est limité par `auth.uid()`, indépendamment de XFF ;
+  - l'appel read-only réussit sans écrire de compteur.
+- Contrôle post-test : 0 ligne de test conservée dans `private.rpc_limits`.
+- Fichier de migration ajouté à GitHub : `supabase/migrations/20261210175800_harden_shared_rpc_rate_limit_identity.sql`, commit `a28eb019072f2b3d766855687999ceaccd61c3dd`.
