@@ -1471,7 +1471,7 @@ test("les fonctions SQL imposent 18 ans pour ouvrir une boutique et passer comma
   assert.match(html, /age<18/);
 });
 
-test("AI Studio conversations are server-backed, account-verified, and absent from device storage", () => {
+test("AI Studio conversations are server-backed, account-verified, and legacy history is safely migrated", () => {
   const worker = site("_worker.js");
   const marker = "const VALEX_AI_STUDIO_HTML = ";
   const start = worker.indexOf(marker);
