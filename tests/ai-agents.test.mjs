@@ -73,6 +73,10 @@ test("image-based listing descriptions account for the extra vision call", () =>
   const textDescription = planAgents({ task: "describe", side: "seller", hasImage: false });
   assert.equal(imageDescription.complexity, "high");
   assert.equal(textDescription.complexity, "low");
+  const moderationWithImage = planAgents({ task: "moderate", side: "seller", hasImage: true });
+  const moderationWithoutImage = planAgents({ task: "moderate", side: "seller", hasImage: false });
+  assert.equal(moderationWithImage.complexity, "high");
+  assert.equal(moderationWithoutImage.complexity, "low");
 });
 
 test("tasks without a task-specific rule still receive the correct side specialist", () => {
