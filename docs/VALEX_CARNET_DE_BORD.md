@@ -709,8 +709,8 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 ## 2026-12-10 19:06 UTC — audit de stabilisation consolidé
 
 - Dépôt vérifié via GitHub : \`princemacy/Valex-boutique-\` est privé; l'ancienne description « dépôt public » est corrigée ci-dessus.
-- Branche unique créée : \`fix/valex-stabilisation-20261210\`. Les correctifs Google et confidentialité, les tests de régression, le smoke test de persistance et les documents de stabilisation sont préparés sur cette branche. Aucun merge ni déploiement de cette branche n'a été effectué.
-- Tâches GitHub créées : #153 (mot de passe après Google), #154 (ACL/RLS), #155 (audit UX/UI), #156 (historique migrations), #157 (délivrabilité emails). #55 reste le suivi maître.
+- Branche unique créée : \`fix/valex-stabilisation-20261210\`. Les correctifs Google, confidentialité et PWA v25, les tests de régression, le smoke test de persistance et les documents de stabilisation sont préparés sur cette branche. Aucun merge ni déploiement de cette branche n'a été effectué.
+- Tâches GitHub créées : #153 (mot de passe après Google), #154 (ACL/RLS), #155 (audit UX/UI), #156 (historique migrations), #157 (délivrabilité emails), #158 (cache PWA). #55 reste le suivi maître.
 - Cahier des charges consolidé : \`docs/VALEX_CAHIER_DES_CHARGES_STABILISATION_2026-12-10.md\`.
 - Prompts Claude : \`docs/CLAUDE_PROMPTS_STABILISATION_2026-12-10.md\`.
 - Figma : fichier d'audit créé; maquette mobile éditable « première connexion Google » réalisée avec les composants de la bibliothèque Simple Design System. La capture automatique du site existant n'a pas été possible avec les outils de capture disponibles; la maquette est une proposition, pas une capture de la production.
@@ -721,3 +721,11 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - Email de confirmation : le code front-end prévoit la confirmation et le renvoi en français. La livraison SMTP réelle n'est pas vérifiée; Brevo pour le reset ne configure pas automatiquement Supabase Auth SMTP. Issue #157.
 - CI : les checks de validation ont encore des jobs sans runner ni étapes; aucun test ne doit être déclaré passé sur la seule base de la création d'un workflow.
 - Prochaines étapes : exécuter les tests sur un runner fonctionnel; résoudre la divergence migrations; vérifier SMTP dans une boîte de test; auditer les pages connectées et les uploads; ne publier que lorsque les critères de sortie du cahier des charges sont satisfaits.
+
+
+### PWA — invalidation de cache
+- Cache statique porté de v24 à v25 pour forcer l'installation d'un nouveau cache.
+- L'activation supprime uniquement les anciens caches \`valex-static-*\`.
+- \`pwa.js\` utilise \`updateViaCache: 'none'\` et déclenche un contrôle de mise à jour.
+- \`firebase-analytics.js\` reçoit une URL versionnée après la correction du bandeau.
+- Régression couverte par les tests de cache et le smoke test de consentement.
