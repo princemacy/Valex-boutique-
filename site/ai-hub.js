@@ -450,11 +450,11 @@ function mountVAlexAIHub() {
       const row = document.createElement("div");
       row.className = "vahub-pack";
       const label = document.createElement("span");
-      label.textContent = (pack.side === "buyer" ? "Acheteur" : "Boutique") + " · " + pack.credits + " crédits · " + Number(pack.price_gds).toLocaleString("fr-FR") + " GDS";
+      label.textContent = (pack.side === "buyer" ? "Acheteur" : "Boutique") + " · " + (pack.kind === "photo" ? "Photo" : "Chat") + " · " + pack.credits + " crédits · " + Number(pack.price_gds).toLocaleString("fr-FR") + " GDS";
       const button = document.createElement("button");
       button.type = "button";
       button.disabled = true;
-      button.textContent = "Paiement à connecter";
+      button.textContent = "Acheter";
       button.title = "Le paiement des crédits IA n’est pas encore relié au checkout Kobara.";
       row.append(label, button);
       pop.appendChild(row);
@@ -600,7 +600,7 @@ function mountVAlexAIHub() {
         assistant_persona: assistant.persona,
         question: value || "Améliore fidèlement la photo jointe.",
         conversation_id: conversation.id,
-        language: /[àÿ]|mwen|ou|pale|moun|kijan|poukisa|bonjou|mèsi|mesi|kòb|kob|livrezon|komann/i.test(value) ? "ht" : "fr",
+        language: /(?:^|[\\s,.!?])(?:mwen|pale|moun|kijan|poukisa|bonjou|mèsi|mesi|kòb|kob|livrezon|komann)(?=$|[\\s,.!?])/i.test(value) ? "ht" : "fr",
       };
       if (assistant.photo) {
         if (!state.photoData) throw new Error("Joignez une photo pour utiliser Luma.");
