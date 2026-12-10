@@ -1343,6 +1343,7 @@ Deno.serve(async (req) => {
       }
     }  }
 
+  let securityReport: { decision: string; confidence: string; requiresHumanReview: boolean } | null = null;
   const runTask = async () => {
     // The transversal security agent reviews the persisted conversation and the
     // current turn before any specialist executes. It has no account-write tools.
@@ -1371,6 +1372,11 @@ Deno.serve(async (req) => {
       } catch (_) {
         throw new InputError("La vérification de sécurité est momentanément indisponible. Votre demande n'a pas été exécutée.", 503, "security_review_unavailable");
       }
+      securityReport = {
+        decision: assessment.decision,
+        confidence: assessment.confidence,
+        requiresHumanReview: assessment.requiresHumanReview,
+      };
       const { data: securityRecord, error: securityError } = await admin.rpc("svc_ai_security_assess", {
         p_user: user.id,
         p_conversation: conversationId || null,
@@ -1441,7 +1447,7 @@ Deno.serve(async (req) => {
       const hist: Msg[] = conversationId ? storedHistory.slice(-6) : (Array.isArray(body.history) ? body.history : []).slice(-6).filter((h: any) => h && h.role === "user").map((h: any) => ({ role: "user", content: String(h.content || "").slice(0, 600) }));
       const r = await ask([
         { role: "system", content: "Tu es l'assistant d'achat de VAlex Boutique, une place de marché haïtienne. Réponds en " + responseLanguage + ", en 2 à 5 phrases simples. Tu recommandes UNIQUEMENT des articles de la liste fournie, cités par leur identifiant. Si le client a envoyé une photo, la description de la photo est fournie : cherche les articles qui lui ressemblent le plus et dis honnêtement s'ils sont proches ou seulement similaires. Si la question est une salutation, un remerciement ou une formule sociale (par exemple « Bonjour », « Salut » ou « Merci »), réponds naturellement et brièvement, sans parler d’articles ni de recherche. Ne dis « aucun article ne correspond » que lorsqu’une vraie demande d’achat a été formulée et que les articles fournis ne conviennent pas. Si rien ne convient, dis-le honnêtement et propose de reformuler. N'invente jamais un prix, un stock ou une boutique. Si des résultats web sont fournis, présente-les comme 'Infos du web, à vérifier'. Réponds en JSON : {\"answer\":\"texte\",\"ids\":[\"identifiants recommandés, 0 à 4\"]}" },
-        { role: "system", content: reportContract(language) },
+        { role: "system", content: reportContract(language, securityReport) },
         ...hist,
         { role: "user", content: `Question : ${q || "(aucune, le client cherche d'après la photo)"}${seen ? "\nPhoto du client : " + seen : ""}\n\nArticles disponibles sur VAlex :\n${lines || "(aucun article pour l'instant)"}${web.results.length ? "\n\nRésultats web :\n" + web.results.map((x) => `- ${x.title} — ${x.snippet} (${x.url})`).join("\n") : ""}` },
       ], { json: true, signal: req.signal, persona: assistantPersona });
@@ -1466,7 +1472,7 @@ Deno.serve(async (req) => {
       const liveFacts = await getSupportLiveFacts();
       const r = await ask([
         { role: "system", content: SUPPORT_POLICY + "\\n\\nCONFIGURATION VALEX EN DIRECT (source prioritaire) :\\n" + liveFacts },
-        { role: "system", content: reportContract(lang) },
+        { role: "system", content: reportContract(lang, securityReport) },
         ...hist,
         { role: "user", content: `Langue du client : ${lang === "ht" ? "kreyòl ayisyen" : "français"}.\\nQuestion : ${q}` },
       ], { json: true, signal: req.signal });
