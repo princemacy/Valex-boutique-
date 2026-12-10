@@ -128,7 +128,7 @@ export async function loadQueue({ limit = 100 } = {}) {
   const paths = rows.map((x) => x.image_path).filter(Boolean);
   if (paths.length) {
     const { data: staged } = await client().from("media_assets")
-      .select("id,storage_path").eq("bucket", "media-staging").in("storage_path", paths.map((p) => String(p).replace(/^product-images\\//, "")));
+      .select("id,storage_path").eq("bucket", "media-staging").in("storage_path", paths.map((p) => String(p).replace(/^product-images\//, "")));
     const byPath = new Map();
     for (const item of staged || []) {
       const { data: preview } = await client().functions.invoke("valex-media-moderation", {
@@ -158,7 +158,7 @@ export async function moderate(campaignId, status, note = null) {
     .select("image_path").eq("id", campaignId).maybeSingle();
   if (readError) throw new Error(errorText(readError));
   if (campaign?.image_path) {
-    const storagePath = String(campaign.image_path).replace(/^product-images\\//, "");
+    const storagePath = String(campaign.image_path).replace(/^product-images\//, "");
     const { data: asset } = await client().from("media_assets").select("id")
       .eq("bucket", "media-staging").eq("storage_path", storagePath).maybeSingle();
     if (asset?.id) {
