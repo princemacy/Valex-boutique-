@@ -1538,3 +1538,17 @@ test("les remboursements Kobara en traitement ont un rapprochement manuel proté
   assert.match(migration, /REVOKE ALL ON FUNCTION public\.admin_kobara_refund_reconcile/);
   assert.doesNotMatch(migration, /GRANT EXECUTE ON FUNCTION public\.admin_kobara_refund_reconcile[^;]* TO anon/i);
 });
+
+
+test("le portefeuille vendeur utilise le grand livre RLS et le solde retirable", () => {
+  const html = site("index.html");
+  const wallet = site("wallet.js");
+  assert.match(html, /portefeuille-vendeur/);
+  assert.match(html, /Portefeuille vendeur/);
+  assert.match(html, /withdrawableCents/);
+  assert.match(html, /withdrawal_decide/);
+  assert.match(wallet, /from\("ledger_lines"\)/);
+  assert.match(wallet, /from\("ledger_transactions"\)/);
+  assert.doesNotMatch(wallet, /rpc\("my_ledger"/);
+  assert.match(wallet, /rpc\("withdrawal_request"/);
+});
