@@ -152,7 +152,7 @@ test("database constraint forbids pending or quarantined product/shop images in 
 
 test("new product images can be claimed privately before the product row exists, then securely attached", () => {
   const html = read("../site/index.html");
-  const migration = read("../supabase/migrations/20261210150000_complete_staged_product_media.sql");
+  const migration = read("../supabase/migrations/20261210134158_complete_staged_product_media.sql");
   assert.match(html, /STAGED_MEDIA_ASSETS\.set\(path,claim\.assetId\)/);
   assert.match(html, /storage_attach_product/);
   assert.match(html, /attachStagedProductMedia\(d\.imgs\.map/);
@@ -165,7 +165,7 @@ test("new product images can be claimed privately before the product row exists,
 
 test("a new product with pending staged images is saved as a draft until moderation approves them", () => {
   const html = read("../site/index.html");
-  const migration = read("../supabase/migrations/20261210150000_complete_staged_product_media.sql");
+  const migration = read("../supabase/migrations/20261210134158_complete_staged_product_media.sql");
   assert.match(html, /const keepDraft=status==='published'&&\(!p\|\|p\.status!=='published'\)&&waitingForReview/);
   assert.match(html, /status:keepDraft\?'draft':status/);
   assert.match(html, /Les photos attendent la validation de la modération/);
@@ -199,7 +199,7 @@ test("profile avatars use the dedicated policy-compatible object path while lega
 test("seller retirement deletes only unreferenced media through the authenticated edge function", () => {
   const html = read("../site/index.html");
   const edge = read("../supabase/functions/valex-media-moderation/index.ts");
-  const migration = read("../supabase/migrations/20261210150000_complete_staged_product_media.sql");
+  const migration = read("../supabase/migrations/20261210134158_complete_staged_product_media.sql");
   assert.match(html, /action:'retire',assetId:a\.id/);
   assert.match(edge, /if \(action === "retire"\)/);
   assert.match(edge, /media_still_referenced/);
