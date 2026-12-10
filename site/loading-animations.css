@@ -1,0 +1,18 @@
+/* VAlex — animations de chargement avec le sac de marque */
+.va-loading-mark{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:30px;height:34px;vertical-align:middle}
+.va-loading-mark svg{display:block;width:30px;height:34px;overflow:visible}
+.va-loading-mark .bag{transform-box:view-box}
+.va-loading-mark--swing .bag{transform-origin:540px 60px;animation:va-bag-swing 1.1s ease-in-out infinite}
+@keyframes va-bag-swing{0%,100%{transform:rotate(13deg)}50%{transform:rotate(-13deg)}}
+.va-loading-mark--draw .trace{stroke-dasharray:1;animation:va-bag-draw 1.5s ease-in-out infinite}
+.va-loading-mark--draw .fond{opacity:.18}
+@keyframes va-bag-draw{0%{stroke-dashoffset:1;opacity:0}8%{opacity:1}55%,80%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+.va-loading-mark--fill .parcel{opacity:0;animation:va-parcel-fall 1.5s ease-in infinite}
+.va-loading-mark--fill .parcel-2{animation-delay:.5s}
+.va-loading-mark--fill .parcel-3{animation-delay:1s}
+@keyframes va-parcel-fall{0%{transform:translateY(-70px);opacity:0}12%{opacity:1}34%{transform:translateY(270px);opacity:1}35%,100%{transform:translateY(270px);opacity:0}}
+.va-loading-mark--fill .bag{transform-origin:540px 640px;animation:va-bag-receive .5s ease-out infinite}
+@keyframes va-bag-receive{0%,55%,100%{transform:none}75%{transform:scale(1.05,.94)}}
+button .va-loading-mark{margin-right:2px}
+button:disabled .va-loading-mark{opacity:1}
+@media(prefers-reduced-motion:reduce){.va-loading-mark *{animation-duration:3s!important;animation-iteration-count:1!important}}
