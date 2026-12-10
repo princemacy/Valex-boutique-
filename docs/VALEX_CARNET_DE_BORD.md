@@ -563,3 +563,15 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
   - l'appel read-only réussit sans écrire de compteur.
 - Contrôle post-test : 0 ligne de test conservée dans `private.rpc_limits`.
 - Fichier de migration ajouté à GitHub : `supabase/migrations/20261210175800_harden_shared_rpc_rate_limit_identity.sql`, commit `a28eb019072f2b3d766855687999ceaccd61c3dd`.
+
+
+## 2026-12-10 17:59 UTC — revalidation CI après les derniers correctifs
+
+- Après les commits des migrations et du carnet, les quatre workflows main ont été relancés automatiquement sur le commit `5521967842bb4226b4c66ee8349c7a454dfa709c`.
+- Les quatre jobs échouent encore avant toute étape :
+  - Verify : run `48610622153`, runner_id=0, steps=0.
+  - Partner migration : run `48610622180`, runner_id=0, steps=0.
+  - AI quota : run `48610622623`, runner_id=0, steps=0.
+  - Worker UI smoke : run `48610622651`, job validate runner_id=0 ; worker-ui-smoke ignoré car validate a échoué.
+- Conclusion confirmée : les tests du dépôt ne sont pas encore exécutés ; les échecs ne démontrent ni succès ni défaut du code. Le blocage se situe avant allocation du runner GitHub.
+- Security Advisor relu après la migration de rate-limit : aucune issue critical.
