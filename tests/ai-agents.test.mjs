@@ -31,6 +31,13 @@ test("long trusted conversation history raises complexity even for a simple ques
   assert.equal(high.complexity, "high");
 });
 
+test("long request text raises complexity", () => {
+  const medium = planAgents({ task: "assistant", side: "buyer", question: "x".repeat(1200) });
+  const high = planAgents({ task: "assistant", side: "buyer", question: "x".repeat(3000) });
+  assert.equal(medium.complexity, "medium");
+  assert.equal(high.complexity, "high");
+});
+
 test("standalone seller photo editing selects only the image specialist", () => {
   const plan = planAgents({ task: "seller_photo", side: "seller", hasImage: true });
   assert.ok(plan.agents.includes("image"));
