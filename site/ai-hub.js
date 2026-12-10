@@ -208,6 +208,39 @@ function mountVAlexAIHub() {
       localStorage.removeItem(legacyKey);
     } catch (error) {
       console.warn("[VAlex AI] Import historique non terminé; les données locales sont conservées temporairement.", error);
+      return;
+    }
+
+    // Migrate the previous support-panel transcript too, then remove its tab-only cache.
+    try {
+      const legacySupportRaw = sessionStorage.getItem("valex_agent_chat_v1");
+      if (legacySupportRaw) {
+        const legacySupport = JSON.parse(legacySupportRaw);
+        if (legacySupport?.ownerId === userId && Array.isArray(legacySupport.messages)) {
+          const conversation = {
+            id: "legacy-support-" + String(legacySupport.ticketId || "session").slice(0, 110),
+            title: "Ancienne conversation d’assistance",
+            updated: Date.now(),
+            msgs: legacySupport.messages.slice(-40).map((m) => ({
+              role: m?.role === "user" ? "user" : m?.role === "assistant" ? "assistant" : null,
+              text: String(m?.content || "").slice(0, 4000),
+              ai: "maky",
+            })).filter((m) => m.role && m.text.trim()),
+          };
+          if (conversation.msgs.length) {
+            const { error } = await client().rpc("import_legacy_ai_history", {
+              p_owner_id: userId,
+              p_conversations: [conversation],
+            });
+            if (error) throw error;
+          }
+          sessionStorage.removeItem("valex_agent_chat_v1");
+        } else if (legacySupport?.ownerId && legacySupport.ownerId !== userId) {
+          sessionStorage.removeItem("valex_agent_chat_v1");
+        }
+      }
+    } catch (error) {
+      console.warn("[VAlex AI] Ancien historique support conservé temporairement pour reprise.", error);
     }
   }
 
@@ -663,6 +696,7 @@ function mountVAlexAIHub() {
     try {
       await signedInUser();
       await Promise.all([loadPersonaStatus(), loadHistory(), loadCreditData()]);
+      if (!state.current?.id && state.history.length) state.current = state.history[0];
       if (state.current?.id) await loadMessages(state.current.id);
       else renderMessages();
       renderHeader();
@@ -741,6 +775,10 @@ function mountVAlexAIHub() {
   });
   renderHeader();
   renderMessages();
+  if (new URLSearchParams(location.search).get("open-ai") === "1") {
+    history.replaceState(history.state, "", location.pathname + location.hash);
+    openPanel();
+  }
 }
 
 if (document.readyState === "loading") {
