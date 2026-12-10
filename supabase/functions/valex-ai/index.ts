@@ -745,7 +745,7 @@ async function sellerPhotoEdit(
   const outputHeight = Math.max(256, Math.min(768, Math.round(sourceHeight * outputScale / 16) * 16));
   const count = action === "three_variants" ? 3 : 1;
   const variantStyles = ["clean bright studio with soft neutral background", "warm boutique editorial lighting with a restrained scene", "minimal premium catalog composition"];
-  const images: { url: string; saved: boolean; seed?: number }[] = [];
+  const images: { url: string; saved: boolean; bucket: string; path: string; expires_in: number; seed?: number }[] = [];
   for (let n = 0; n < count; n++) {
     const slot = await admin.rpc("reserve_ai_bria_call", { p_limit: 20 });
     if (slot.error) throw new AIUnavailableError("Le compteur du quota photo gratuit est indisponible. Réessayez plus tard.");
