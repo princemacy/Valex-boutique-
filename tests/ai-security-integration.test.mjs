@@ -3,6 +3,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const source = readFileSync(new URL("../supabase/functions/valex-ai/index.ts", import.meta.url), "utf8");
+const securityMigration = readFileSync(new URL("../supabase/migrations/20261210133000_ai_security_review_and_profile_least_privilege.sql", import.meta.url), "utf8");
+
+test("protected profile changes cannot be authorized by a caller-set custom GUC", () => {
+  assert.match(securityMigration, /auth\.jwt\(\) ->> 'role'/);
+  assert.doesNotMatch(securityMigration, /valex\.allow_role/);
+  assert.match(securityMigration, /GRANT UPDATE \([\s\S]*geo_lat, geo_lng\) ON TABLE public\.profiles TO authenticated/);
+});
 
 test("the transversal security review is not conditional on billing or free quotas", () => {
   const start = source.indexOf("const runTask = async () => {");
