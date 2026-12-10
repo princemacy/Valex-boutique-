@@ -161,13 +161,20 @@ function openIdentity(){
  <p class="err" id="err" role="alert"></p><button class="cta" id="copy-identity">Copier mon numéro</button><button class="ghost" id="cancel">Fermer</button>`;
  const target=$('identity-qr-code');
  const draw=()=>{if(!target.isConnected)return;target.innerHTML='';new QRCode(target,{text:payload,width:184,height:184,colorDark:'#141414',colorLight:'#FFFFFF',correctLevel:QRCode.CorrectLevel.M});};
- if(window.QRCode){draw();}
- else{
-   let loader=document.getElementById('valex-qrcode-loader');
-   if(!loader){loader=document.createElement('script');loader.id='valex-qrcode-loader';loader.src='https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js';loader.async=true;document.head.appendChild(loader);}
-   loader.addEventListener('load',draw,{once:true});
-   loader.addEventListener('error',()=>{if(target.isConnected){target.textContent='QR temporairement indisponible';target.style.fontSize='13px';target.style.color='#B42318';}},{once:true});
- }
+ const loadQr=()=>{
+   if(window.QRCode)return Promise.resolve();
+   if(window.__valexQrPromise)return window.__valexQrPromise;
+   window.__valexQrPromise=new Promise((resolve,reject)=>{
+     const loader=document.createElement('script');
+     loader.id='valex-qrcode-loader';loader.src='https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js';loader.async=true;
+     loader.onload=()=>window.QRCode?resolve():reject(new Error('Bibliothèque QR indisponible.'));
+     loader.onerror=()=>{window.__valexQrPromise=null;reject(new Error('Chargement du QR impossible.'));};
+     document.head.appendChild(loader);
+   });
+   return window.__valexQrPromise;
+ };
+ loadQr().then(draw).catch(()=>{if(target.isConnected){target.textContent='QR temporairement indisponible';target.style.fontSize='13px';target.style.color='#B42318';}});
+
  $('copy-identity').onclick=async()=>{try{await navigator.clipboard.writeText(number);toast('Numéro VAlex copié.')}catch(_){fail('Copie impossible sur cet appareil.')}};
  $('cancel').onclick=closeSheet;openOv();
 }
