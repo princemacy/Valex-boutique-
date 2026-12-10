@@ -317,3 +317,40 @@ Pour chaque bug :
 - Le cron `valex-monitor` (job 13, chaque minute) fonctionne : les 10 dernières exécutions contrôlées ont réussi. Le moniteur retourne `telegram=absent`; les secrets Telegram ne sont pas configurés, donc l'alerte reste dans `monitor_alerts`/QG sans notification Telegram.
 - CI sur le commit #129 : Verify, SQL quota, SQL partenaire et smoke test Worker UI ont réussi.
 - Protection de branche `main` : toujours à faire par un administrateur GitHub. L'intégration disponible reçoit HTTP 403 sur l'API de protection. Issue #130 suit l'activation des règles et checks obligatoires.
+
+
+---
+
+## 2026-12-10 — Audit SECURITY DEFINER / RPC privilégiées (problème #3)
+
+### Résultats de l'audit
+- Avant correction : 25 fonctions SECURITY DEFINER du schéma public exécutables par `anon`; 213 exécutables par `authenticated`.
+- Les 44 fonctions `admin_*` vérifiées comportent un contrôle `is_admin()`, sauf `admin_ai_provider_secret_set(text,text)`, qui est réservée à `service_role` (aucun droit EXECUTE pour anon/authenticated).
+- `require_role(text[],boolean)` exige une identité Auth, vérifie le rôle et impose AAL2 lorsque le paramètre MFA est vrai.
+- Les fonctions SECURITY DEFINER vérifiées ont un `search_path` fixé.
+- Les fonctions d'écriture repérées sans référence directe à `auth.uid()` utilisent un garde de rôle (`require_role`, `is_owner`) ou une permission de délégation. `count_view` reste une écriture publique de télémétrie limitée par IP/fenêtre.
+- Les avertissements du linter sur les 213 fonctions authentifiées ne constituent pas 213 failles démontrées : l'analyse statique ne prouve pas les gardes internes.
+
+### Correction publiée et appliquée
+Migration : `20261210134154_tighten_security_definer_rpc_grants`
+Fichier : `supabase/migrations/20261210134000_tighten_security_definer_rpc_grants.sql`
+Commit GitHub : `3fa56c53b1f91dd5277f93bfe402bb85598a53d0`
+
+- Révocation EXECUTE de `PUBLIC` et `anon` pour `can_see_order(uuid)`, `is_admin()`, `my_relay()`, `owns_product(uuid)`, `owns_shop(uuid)`.
+- EXECUTE conservé pour `authenticated` et `service_role`.
+- `shop_trust(uuid)` ne divulgue plus le nombre de sanctions aux visiteurs non propriétaires/non administrateurs : `strikes = null`.
+- `admin_ai_provider_secret_set(text,text)` explicitement réservé à `service_role`.
+
+### Tests après correction
+- Privilèges SQL confirmés : les cinq helpers refusent `anon`, restent accessibles à `authenticated` et `service_role`.
+- Test réel avec rôle `anon` : `is_admin()` renvoie permission denied.
+- Test réel avec rôle `anon` : `shop_trust()` reste disponible et masque `strikes`.
+- Test réel avec rôle `authenticated` AAL1 non-administrateur : `admin_decide_pro()` échoue avec « Réservé au QG ».
+- Security Advisor : avertissement anon SECURITY DEFINER réduit de 25 à 20.
+
+### Reste à fermer
+- Les 20 RPC anon restantes sont des contrats publics (catalogue, profils publics, agrégats, télémétrie, feedback, disponibilité du nom et suivi de commande). Elles restent à tester individuellement avec des entrées valides/invalides et limites anti-abus.
+- Le suivi commande `order_by_paycode(text)` reste un endpoint public à code court et doit faire l'objet d'une revue dédiée du code de suivi et du rate-limit.
+- Les 214 fonctions SECURITY DEFINER accessibles à `authenticated` doivent être conservées uniquement si leur garde d'identité, rôle, propriété ou délégation est démontrée. Le linter les signale même lorsque le contrôle est dans le corps.
+- Ne pas révoquer globalement EXECUTE : cela casserait des parcours métier et les politiques RLS.
+- L'issue GitHub #56 reste ouverte jusqu'à la fin des tests de contrat et de la revue du suivi commande.
