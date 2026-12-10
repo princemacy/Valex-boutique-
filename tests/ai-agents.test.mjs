@@ -11,6 +11,7 @@ test("simple buyer question stays lean and gets a final reporter", () => {
   assert.ok(plan.agents.includes("orchestrator"));
   assert.ok(plan.agents.includes("buyer"));
   assert.ok(plan.agents.includes("security"));
+  assert.equal(plan.requiresQualityReview, false);
   assert.ok(plan.agents.includes("reporter"));
   assert.equal(plan.complexity, "low");\n  assert.equal(plan.specialistCount, 1);
 });
