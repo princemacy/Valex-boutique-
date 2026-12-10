@@ -6248,10 +6248,14 @@ V.shopPage=async function(slug){
   }
 };
 const _m=V.myShop;
-V.myShop=function(){
-  _m.call(this);
+V.myShop=async function(){
+  await _m.call(this);
+  const s=S.shop;
+  if(s)await hydrateStagedMediaPreviews([s.logo_url,s.banner_url]);
+  const logoPreview=$('#eLogoP');
+  if(logoPreview&&s&&s.logo_url){const src=shopImg(s.logo_url);if(src)logoPreview.innerHTML='<img src="'+attr(src)+'" alt="">';}
   const b=$('#view .card__b'); if(!b)return;
-  const s=S.shop, ban=s.banner_url?shopImg(s.banner_url):null;
+  const ban=s&&s.banner_url?shopImg(s.banner_url):null;
   b.insertAdjacentHTML('afterbegin','<p class="t-small" style="margin:0 0 12px">Ici, c\'est l\'image <b>publique de votre boutique</b>. Votre photo personnelle se change dans Compte › Mon profil.</p>'+
     '<div class="field"><label>Bannière (haut de votre page)</label><button type="button" class="banpick" id="banP" style="'+attr(ban?'background-image:'+cssUrl(ban):'')+'">'+ico('camera',2)+'<span>'+(ban?'Changer':'Ajouter une bannière')+'</span></button><div class="hint">Format large, ex. votre vitrine ou vos articles bien rangés. Pas de visage d\'inconnu.</div></div>');
   $('#banP').onclick=()=>shopPic('banner');
