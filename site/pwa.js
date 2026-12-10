@@ -10,6 +10,7 @@ const DISMISS_KEY = "valex_install_later";
 const SHOW_DELAY_MS = 2200;
 
 let registrationPromise = null;
+let booted = false;
 let deferredPrompt = null;
 let shown = false;
 let banner = null;
@@ -149,7 +150,7 @@ function scheduleBanner() {
 
 // --- Hors ligne : bandeau visible et blocage des mutations ---------------
 function mountOffline() {
-  if (!document.body) return;
+  if (!document.body || document.getElementById("offlineBar")) return;
   const bar = document.createElement("div");
   bar.id = "offlineBar";
   bar.className = "offlinebar";
@@ -201,6 +202,9 @@ function mountOffline() {
 
 // --- Cycle de vie --------------------------------------------------------
 export function boot() {
+  if (booted || (typeof window !== "undefined" && window.__VALEX_PWA_BOOTED__)) return;
+  booted = true;
+  if (typeof window !== "undefined") window.__VALEX_PWA_BOOTED__ = true;
   mountOffline();
   scheduleBanner();
 
