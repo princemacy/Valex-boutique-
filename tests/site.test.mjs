@@ -1382,3 +1382,16 @@ test("AI support conversations persist privately and remain scoped to the authen
   assert.ok(staff.includes("head.data.ai_transcript"));
   assert.ok(staff.includes("ai_generated: item.role === \"assistant\""));
 });
+
+test("AI hub enforces persisted roles, trusted history, and QG MFA",()=>{
+ const ai=repoFile("supabase/functions/valex-ai/index.ts");
+ const guardMigration=repoFile("supabase/migrations/20261210013000_harden_ai_guard_events_admin_mfa.sql");
+ assert.ok(ai.includes('"persona_status"'));
+ assert.ok(ai.includes('ownedConversation.assistant_mode !== "auto" && ownedConversation.assistant_mode !== expectedMode'));
+ assert.ok(!ai.includes('body.assistant_mode === "auto"'));
+ assert.ok(ai.includes('h.role === "user"'));
+ assert.ok(ai.includes('qgClient.rpc("is_admin")'));
+ assert.ok(ai.includes('qgClient.rpc("current_aal")'));
+ assert.ok(ai.includes("/\\s/.test(token)"));
+ assert.ok(guardMigration.includes("USING (public.is_admin())"));
+});
