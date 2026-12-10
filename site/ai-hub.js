@@ -324,6 +324,18 @@ function mountVAlexAIHub() {
     log.scrollTop = log.scrollHeight;
   }
 
+  function applyConversationAssistant(conversation) {
+    const latest = [...state.messages].reverse().find((m) => m.metadata?.assistant_persona);
+    if (latest) {
+      const persona = messagePersona(latest);
+      if (ASSISTANTS.some((a) => a.id === persona)) {
+        state.selected = persona;
+        return;
+      }
+    }
+    state.selected = conversation?.assistant_mode === "seller" ? "vira" : "maky";
+  }
+
   async function loadHistory() {
     const user = await signedInUser();
     await importLegacyHistory(user.id);
@@ -390,11 +402,7 @@ function mountVAlexAIHub() {
           if (error) throw error;
           state.current = conversation;
           state.messages = data || [];
-          const latest = [...state.messages].reverse().find((m) => m.metadata?.assistant_persona);
-          if (latest) {
-            const persona = messagePersona(latest);
-            if (ASSISTANTS.some((a) => a.id === persona)) state.selected = persona;
-          }
+          applyConversationAssistant(conversation);
           clearPhoto();
           closePops();
           renderHeader();
@@ -705,18 +713,29 @@ function mountVAlexAIHub() {
       if (!unlocked) {
         button.appendChild(Object.assign(document.createElement("span"), { className: "vahub-lock", textContent: "🔒" }));
       }
-      button.addEventListener("click", () => {
+      button.addEventListener("click", async () => {
         if (!unlocked) {
           setStatus("Activez VAlex Pro pour accéder à " + assistant.name + ".", true);
           closePops();
           location.hash = "#/abonnement";
           return;
         }
-        state.selected = assistant.id;
-        clearPhoto();
-        closePops();
-        renderHeader();
-        setStatus("");
+        try {
+          if (state.current?.id && state.current.assistant_mode !== "auto" && state.current.assistant_mode !== assistant.mode) {
+            const { error } = await client().from("ai_conversations")
+              .update({ assistant_mode: "auto" })
+              .eq("id", state.current.id);
+            if (error) throw error;
+            state.current.assistant_mode = "auto";
+          }
+          state.selected = assistant.id;
+          clearPhoto();
+          closePops();
+          renderHeader();
+          setStatus("");
+        } catch (error) {
+          setStatus(error.message || "Impossible de changer d’assistant dans cette conversation.", true);
+        }
       });
       pop.appendChild(button);
     });
@@ -739,10 +758,17 @@ function mountVAlexAIHub() {
       await signedInUser();
       await loadHistory();
       if (!state.current?.id && state.history.length) state.current = state.history[0];
-      if (state.current?.id) await loadMessages(state.current.id);
-      else renderMessages();
+      if (state.current?.id) {
+        await loadMessages(state.current.id);
+        applyConversationAssistant(state.current);
+      } else {
+        renderMessages();
+      }
       await Promise.allSettled([loadPersonaStatus(), loadCreditData()]);
-      if (!isUnlocked(selectedAssistant())) state.selected = selectedAssistant().mode === "seller" ? "vira" : "maky";
+      if (!isUnlocked(selectedAssistant())) {
+        const assistant = selectedAssistant();
+        state.selected = assistant.photo ? "luma" : assistant.mode === "seller" ? "vira" : "maky";
+      }
       renderHeader();
       setStatus("");
     } catch (error) {
