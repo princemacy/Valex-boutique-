@@ -407,3 +407,6 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 
 - Test d'exécution : appels `service_state` refusés sous anon/authenticated et acceptés sous service_role ; transaction annulée.
 
+
+- Note d'historique : les migrations `20261210135108` et `20261210135246` sont redondantes avec les migrations antérieures `20261210134154` et `20261210134615`. Elles ont été appliquées puis corrigées dans la même séquence ; l'état final des permissions correspond au design déjà audité. Aucun enregistrement métier n'a été modifié. Ne pas supprimer les versions déjà enregistrées dans l'historique Supabase.
+
