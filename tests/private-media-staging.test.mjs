@@ -133,3 +133,9 @@ test("private staging uploads require a pending quota-backed media_assets claim"
   assert.match(migration, /m\.status='pending'/);
   assert.match(migration, /storage_path_allowed\('media-staging', name\)/);
 });
+
+test("signed media preview responses are not cacheable", () => {
+  const edge = read("../supabase/functions/valex-media-moderation/index.ts");
+  assert.match(edge, /Cache-Control": "no-store"/);
+  assert.match(edge, /createSignedUrl\(visible\.storage_path, 300\)/);
+});
