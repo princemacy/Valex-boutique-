@@ -568,12 +568,12 @@ async function sellerFacts(shopId: string) {
 // ───────── Mise en page premium ─────────
 const ACCENTS = new Set(["orange", "noir", "vert", "bleu", "rose", "violet"]);
 const SECTION_TYPES = new Set(["hero", "bestsellers", "new", "category", "promo", "about"]);
-async function shopLayout(shop: any, responseLanguage = "français simple", signal?: AbortSignal) {
+async function shopLayout(shop: any, responseLanguage = "français simple", signal?: AbortSignal, agentAsk: (messages: Msg[], json: boolean, signal?: AbortSignal) => Promise<Out> = askCloudflare) {
   const { data: prods } = await admin.from("catalog_products").select("id,title,category_slug,category_label,min_price_cents,sold_count").eq("shop_id", shop.id).order("sold_count", { ascending: false }).limit(60);
   const list: any[] = prods || [];
   if (list.length < 3) return { error: "Publiez au moins 3 produits avant de générer la mise en page premium." };
   const lines = list.map((x) => `${x.id} | ${x.title} | ${x.category_slug} | ${Math.round((x.min_price_cents || 0) / 100)} GDS | ${x.sold_count || 0} vendus`).join("\n");
-  const r = await askCloudflare([
+  const r = await agentAsk([
     { role: "system", content: "Tu es directeur artistique pour une boutique haïtienne sur VAlex Boutique (style blanc et noir avec un accent de couleur). À partir des produits RÉELS fournis, propose la mise en page d'une vitrine premium, chic et simple. Rédige les textes visibles en " + responseLanguage + ". N'invente aucun produit, aucune catégorie, aucune promesse. Réponds uniquement en JSON : {\"tagline\":\"max 60 caractères\",\"about\":\"2 à 3 phrases chaleureuses fondées sur la description donnée\",\"accent\":\"orange|noir|vert|bleu|rose|violet\",\"sections\":[{\"type\":\"hero|bestsellers|new|category|promo|about\",\"title\":\"titre court\",\"category_slug\":\"seulement si type=category\",\"product_ids\":[\"0 à 8 identifiants pris dans la liste\"]}]}. 3 à 6 sections, la première est un hero." },
     { role: "user", content: `Boutique : ${shop.name}\nActivité : ${shop.activity || ""}\nDescription : ${shop.description || ""}\nVille : ${shop.city || ""}\n\nProduits :\n${lines}` },
   ], true, signal);
@@ -1535,7 +1535,7 @@ Deno.serve(async (req) => {
         userId: user.id, shopId: (shop?.id as string) || "studio", prompt: String(body.prompt || "").slice(0, 600), signal: req.signal,
       });
     } else if (task === "shop_layout") {
-      out = await shopLayout(shop!, responseLanguage, req.signal);
+      out = await shopLayout(shop!, responseLanguage, req.signal, (messages, json, signal) => askCloudflareWithAgents(messages, { json, signal }));
       if (out.error) throw new InputError(out.error);
     } else if (task === "scan_fraud") {
       out = await scanFraud();
