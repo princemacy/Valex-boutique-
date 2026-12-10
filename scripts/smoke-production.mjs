@@ -244,6 +244,7 @@ async function checkAiStudio(browser) {
   const response = await page.goto(baseUrl + "/ai-studio", { waitUntil: "domcontentloaded", timeout: 60000 });
   assert.equal(response?.status(), 200, "AI Studio should return HTTP 200");
   await page.waitForFunction(() => document.body.innerText.includes("Maky"), null, { timeout: 10000 });
+  await page.waitForFunction(() => document.querySelector("#list")?.innerText.includes("VALEX_OWNER_A_PRIVATE_HISTORY"), null, { timeout: 10000 });
   const result = await page.evaluate(() => ({
     title: document.title,
     body: document.body.innerText,
@@ -324,6 +325,7 @@ async function checkAiStudio(browser) {
   }, { token: jwtFor("user-b"), ownerBSentinel });
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => document.body.innerText.includes("Macy"), null, { timeout: 10000 });
+  await page.waitForFunction(() => document.querySelector("#list")?.innerText.includes("VALEX_OWNER_B_PRIVATE_HISTORY"), null, { timeout: 10000 });
   const secondOwnerText = await page.locator("#list").innerText();
   assert.ok(secondOwnerText.includes(ownerBSentinel), "AI Studio should load the second account server history");
   assert.ok(!secondOwnerText.includes(ownerASentinel), "AI Studio must not show the previous account history");
