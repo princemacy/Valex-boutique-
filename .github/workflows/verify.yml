@@ -66,6 +66,9 @@ jobs:
       - name: Vérifier les types de la modération des médias
         run: deno check --no-lock --node-modules-dir=auto supabase/functions/valex-media-moderation/index.ts
 
+      - name: Vérifier les types de la quarantaine des médias
+        run: deno check --no-lock --node-modules-dir=auto supabase/functions/valex-media-quarantine/index.ts
+
       - name: Verification a blanc de la configuration Workers
         env:
           WRANGLER_SEND_METRICS: "false"
