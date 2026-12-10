@@ -58,7 +58,7 @@
 #tabbar .vx-nav-item[data-nav-name="notif"].joue .vx-nav-icon svg{animation:vx-nav-sonne .6s var(--vx-nav-ease);transform-origin:50% 15%}
 #tabbar .vx-nav-badge{
   position:absolute!important;top:-2px!important;right:calc(50% - 20px)!important;
-  display:grid!important;place-items:center!important;min-width:16px!important;height:16px!important;
+  display:grid;place-items:center!important;min-width:16px!important;height:16px!important;
   padding:0 4px!important;border-radius:999px!important;background:var(--vx-nav-orange)!important;
   color:#fff!important;font-size:10px!important;font-weight:800!important;line-height:1!important;
 }
