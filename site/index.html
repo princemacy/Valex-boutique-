@@ -4289,7 +4289,7 @@ Object.assign(V,{
     const seen=new Set();
     const io=new IntersectionObserver(es=>es.forEach(e=>{
       const v=e.target.querySelector('video');
-      if(e.isIntersecting&&e.intersectionRatio>.6){ if(v){v.play().catch(()=>{});}
+      if(e.isIntersecting&&e.intersectionRatio>.6){ if(v){const nc=navigator.connection||navigator.mozConnection||navigator.webkitConnection;const save=window.VAlexLite?!window.VAlexLite.shouldAutoplayVideo:!!(nc&&(nc.saveData||/^(slow-2g|2g)$/.test(nc.effectiveType||'')));if(save){v.pause();v.preload='none';}else{v.play().catch(()=>{});}}
         const id=e.target.dataset.id; if(!seen.has(id)){seen.add(id); sb.rpc('count_view',{p:id});} }
       else if(v){v.pause();}
     }),{threshold:[0,.6,1]});
@@ -10618,6 +10618,7 @@ start().catch(error=>{
 <script type="module" src="/va-pro-buyer-dashboard.js"></script>
 <script type="module" src="/firebase-analytics.js"></script>
 
+<script src="/valex-lite.js?v=20261210-1" defer></script>
  <script src="/navigation-haitienne.js?v=20261210-2" defer></script>
 </body>
 </html>
