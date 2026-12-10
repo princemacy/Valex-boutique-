@@ -8,7 +8,6 @@ on:
       - "supabase/migrations/20261210160000_ai_multi_agent_credit_costs.sql"
       - "scripts/ai-security-fixture.sql"
       - "tests/sql/ai-security-review.sql"
-      - "scripts/ai-security-fixture.sql"
       - ".github/workflows/ai-security-migration.yml"
   push:
     branches: [ai-multi-agent-orchestrator]
