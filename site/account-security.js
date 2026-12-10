@@ -7,7 +7,7 @@
  const add=(p,n)=>{p.appendChild(n);return n;};
  const style=".vsec{max-width:650px;margin:18px auto;padding:16px;color:#202938}.vsec-card{border:1px solid #e3e8ef;background:#fff;border-radius:15px;padding:20px}.vsec label{display:block;font-weight:700;font-size:13px;margin:14px 0 6px}.vsec input{box-sizing:border-box;width:100%;padding:12px;border:1px solid #ccd5e1;border-radius:9px;font:inherit}.vsec button{border:0;border-radius:9px;background:#ff6a00;color:white;padding:12px 16px;font-weight:700;margin-top:14px}.vsec button:disabled{opacity:.5}.vsec-msg{padding:12px;background:#f2f5f8;border-radius:9px;margin:12px 0;font-size:14px}.vsec-error{background:#fff0ef;color:#922b25}.vsec-help{font-size:13px;line-height:1.6;color:#667181}.vsec .vsec-secondary{background:#eef1f5;color:#202938}";
  let recoveryEvent=false,countdownTimer=null;
- const isRecovery=()=>{let stored=false;try{stored=sessionStorage.getItem("valex-password-recovery")==="1";}catch(_){}return recoveryEvent||new URLSearchParams(location.search).get("auth")==="recovery"||/type=recovery/i.test(location.hash)||stored;};
+ const isRecovery=()=>recoveryEvent||new URLSearchParams(location.search).get("auth")==="recovery"||/type=recovery/i.test(location.hash);
  function showMessage(node,text,error=false){node.hidden=false;node.className="vsec-msg"+(error?" vsec-error":"");node.textContent=text;}
  function startCooldown(button,note,seconds=60){
   clearInterval(countdownTimer);let left=seconds;button.disabled=true;
@@ -37,7 +37,7 @@
      if(sessionError)throw sessionError;
      if(!sessionData?.session)throw new Error("Le lien de récupération est invalide ou expiré. Demandez un nouveau lien depuis Mon compte.");
      const {error}=await db.auth.updateUser({password:next.value});if(error)throw error;
-     next.value="";confirm.value="";sessionStorage.removeItem("valex-password-recovery");
+     next.value="";confirm.value="";
      history.replaceState(null,"",location.pathname+"#/compte");
      showMessage(msg,"Votre mot de passe a été modifié avec succès. Vous pouvez maintenant vous connecter avec votre nouveau mot de passe.");
      button.textContent="Mot de passe enregistré";
@@ -58,16 +58,10 @@
   const next=field("Nouveau mot de passe (12 caractères minimum)","vsec-new","password","new-password");next.minLength=12;
   const confirm=field("Confirmer le nouveau mot de passe","vsec-confirm","password","new-password");confirm.minLength=12;
   const button=add(form,e("button","Modifier le mot de passe"));button.type="submit";
-  const reset=add(card,e("button","Mot de passe oublié ? Recevoir un lien par email"));reset.type="button";reset.className="vsec-secondary";
-  const cooldownNote=add(card,e("p","","vsec-help"));
-  reset.onclick=async()=>{
-   reset.disabled=true;reset.textContent="Envoi en cours…";
-   try{
-    const {error}=await db.auth.resetPasswordForEmail(user.email,{redirectTo:location.origin+location.pathname+"?auth=recovery"});
-    if(error)throw error;
-    showMessage(msg,"Demande acceptée. Un email de récupération a été demandé pour "+user.email+". Consultez votre boîte de réception et vos courriers indésirables. Ouvrez le lien sur cet appareil pour choisir un nouveau mot de passe.");
-    startCooldown(reset,cooldownNote,60);
-   }catch(err){showMessage(msg,"Impossible de demander la réinitialisation : "+String(err.message||err).slice(0,180),true);reset.disabled=false;reset.textContent="Mot de passe oublié ? Recevoir un lien par email";}
+  const reset=add(card,e("button","Mot de passe oublié ? Recevoir un code par email"));reset.type="button";reset.className="vsec-secondary";
+  reset.onclick=()=>{
+   window.VAlexPasswordResetEmail=user.email;
+   location.hash="#/reinitialiser-mot-de-passe";
   };
   form.onsubmit=async ev=>{ev.preventDefault();msg.hidden=true;button.disabled=true;
    try{
@@ -87,7 +81,7 @@
   add(card,e("p","Conseil : utilisez un mot de passe unique et ne le transmettez jamais au support VAlex.","vsec-help"));
  }
  window.VAlexAccountSecurity={render};
- if(window.sb?.auth?.onAuthStateChange){window.sb.auth.onAuthStateChange((event)=>{if(event==="PASSWORD_RECOVERY"){recoveryEvent=true;try{sessionStorage.setItem("valex-password-recovery","1");}catch(_){}setTimeout(()=>{history.replaceState(null,"",location.pathname+"#/securite-compte");render();},0);}});}
+ if(window.sb?.auth?.onAuthStateChange){window.sb.auth.onAuthStateChange((event)=>{if(event==="PASSWORD_RECOVERY"){recoveryEvent=true;setTimeout(()=>{history.replaceState(null,"",location.pathname+"#/securite-compte");render();},0);}});}
  function dispatch(){if(route()==="securite-compte")render();}
  if(!document.getElementById("vsec-style")){const s=document.createElement("style");s.id="vsec-style";s.textContent=style;document.head.appendChild(s);}
  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",dispatch,{once:true});else dispatch();
