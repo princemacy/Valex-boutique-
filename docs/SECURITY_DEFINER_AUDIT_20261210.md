@@ -102,3 +102,5 @@ A further least-privilege correction was applied:
 - Security Advisor now reports 24 anonymous and 213 authenticated SECURITY DEFINER functions (down from 25/214).
 
 The remaining non-RPC warning is leaked-password protection. The Supabase organization plan is Free; official Supabase documentation says HaveIBeenPwned leaked-password protection is available on Pro and above. It cannot be enabled on this project without a plan upgrade. No unsupported workaround was attempted.
+
+- Runtime permission test: calls as `anon` and `authenticated` were rejected; a call as `service_role` succeeded. All tests ran inside a rolled-back transaction.
