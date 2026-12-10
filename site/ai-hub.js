@@ -232,7 +232,8 @@ function mountVAlexAIHub() {
             if (error) throw error;
           }
           sessionStorage.removeItem("valex_agent_chat_v1");
-        } else if (legacySupport?.ownerId && legacySupport.ownerId !== userId) {
+        } else {
+          // Do not leave another account's transcript in a shared browser tab.
           sessionStorage.removeItem("valex_agent_chat_v1");
         }
       }
@@ -586,8 +587,8 @@ function mountVAlexAIHub() {
       $("vahub-input").style.height = "auto";
       clearPhoto();
       await loadMessages(conversation.id);
-      await loadHistory();
-      await loadCreditData();
+      await loadHistory().catch(() => {});
+      await loadCreditData().catch(() => {});
       renderHeader();
       setStatus("");
     } catch (error) {
@@ -692,10 +693,11 @@ function mountVAlexAIHub() {
     document.body.classList.add("agentopen");
     try {
       await signedInUser();
-      await Promise.all([loadPersonaStatus(), loadHistory(), loadCreditData()]);
+      await loadHistory();
       if (!state.current?.id && state.history.length) state.current = state.history[0];
       if (state.current?.id) await loadMessages(state.current.id);
       else renderMessages();
+      await Promise.allSettled([loadPersonaStatus(), loadCreditData()]);
       renderHeader();
       setStatus("");
     } catch (error) {
