@@ -1111,10 +1111,10 @@ Deno.serve(async (req) => {
   if (conversationId) {
     const { data: savedMessages } = await admin.from("ai_conversation_messages")
       .select("role,content,metadata,created_at").eq("conversation_id", conversationId)
-      .eq("user_id", user.id).order("created_at", { ascending: true }).limit(40);
+      .eq("user_id", user.id).order("created_at", { ascending: true }).limit(100);
     storedHistory = (savedMessages || [])
       .filter((m: any) => m.role === "user" || (m.role === "assistant" && m.metadata?.trusted === true))
-      .slice(-40)
+      .slice(-100)
       .map((m: any) => ({ role: m.role, content: String(m.content || "").slice(0, 1200) }));
     const last = storedHistory[storedHistory.length - 1];
     if (last && last.role === "user" && last.content.trim() === String(body.question || "").trim()) storedHistory.pop();
@@ -1316,6 +1316,7 @@ Deno.serve(async (req) => {
     side: SELLER_TASKS.has(task) || task === "scan_fraud" || task === "moderate" ? "seller" : "buyer",
     hasImage: Boolean(img900),
     wantsWeb: Boolean(body.web),
+    historyMessages: storedHistory.length,
   });
 
   let freeQuota: any = null;
@@ -1352,7 +1353,7 @@ Deno.serve(async (req) => {
       const trustedHistory = storedHistory
         .map((m) => (m.role === "assistant" ? "Assistant" : "Utilisateur") + " : " + m.content)
         .join("\n")
-        .slice(-24000);
+        .slice(-48000);
       let assessment: ReturnType<typeof parseSecurityAssessment>;
       try {
         const securityOut = await ask([
