@@ -98,17 +98,17 @@ Deno.serve(async (req: Request) => {
         asset.storage_path, asset.storage_path, { destinationBucket: destination },
       );
       if (moveError) return json({ error: "promotion_failed", detail: moveError.message }, 500);
-      const { error: updateError } = await admin.from("media_assets").update({
+      const { data: updatedAsset, error: updateError } = await admin.from("media_assets").update({
         bucket: destination, status: "approved", reviewed_by: userData.user.id,
         reviewed_at: new Date().toISOString(), review_note: note || null,
-      }).eq("id", assetId).eq("bucket", "media-staging").in("status", ["pending", "quarantined"]);
-      if (updateError) {
+      }).eq("id", assetId).eq("bucket", "media-staging").in("status", ["pending", "quarantined"]).select("id").maybeSingle();
+      if (updateError || !updatedAsset) {
         const { error: rollbackError } = await admin.storage.from(destination).move(
           asset.storage_path, asset.storage_path, { destinationBucket: "media-staging" },
         );
         return json({
           error: "metadata_update_failed",
-          detail: updateError.message,
+          detail: updateError?.message || "asset_state_changed_before_promotion",
           rollback: rollbackError ? "manual_reconciliation_required" : "restored_to_staging",
         }, 500);
       }
