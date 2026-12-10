@@ -5804,8 +5804,8 @@ V.accountInfos=async function(){
   $('#view').insertAdjacentHTML('beforeend','<div class="card enter" style="margin-top:14px"><div class="card__h">'+ico('pin')+'<h3>Mes adresses de livraison</h3></div><div class="card__b">'+
     ((ad||[]).length?(ad||[]).map(a=>'<p style="font-size:14px;margin:0 0 6px"><b>'+esc(a.label||a.full_name||'')+'</b> · '+esc([a.city,a.department].filter(Boolean).join(', '))+(a.landmark?' · '+esc(a.landmark):'')+'</p>').join(''):'<p class="t-small">Aucune adresse pour l\'instant.</p>')+
     '<a class="btn btn--sm" href="#/adresses" style="margin-top:8px">Gérer mes adresses</a></div></div>');
-  $('#avF').onchange=async e=>{ const f=e.target.files[0]; if(!f)return; try{ toast('Envoi de la photo…'); const path=await upload('profile-avatars',f,500,.82);
-    const {error}=await sb.from('profiles').update({avatar_url:path}).eq('id',S.user.id); if(error)throw error; await loadSession(); toast('Photo de profil changée.'); V.accountInfos(); }catch(err){fail(err,'Photo');} };
+  $('#avF').onchange=async e=>{ const f=e.target.files[0]; if(!f)return; try{ const oldAvatar=S.profile&&S.profile.avatar_url; toast('Envoi de la photo…'); const path=await upload('profile-avatars',f,500,.82);
+    const {error}=await sb.from('profiles').update({avatar_url:path}).eq('id',S.user.id); if(error)throw error; if(oldAvatar&&oldAvatar!==path)await releaseMediaByPaths([oldAvatar],'avatar remplace'); await loadSession(); toast('Photo de profil changée.'); V.accountInfos(); }catch(err){fail(err,'Photo');} };
 };
 const _a=V.account;
 V.account=async function(){
@@ -5947,8 +5947,9 @@ V.accountInfos=async function(){
   f.onchange=async e=>{ const file=e.target.files[0]; if(!file)return;
     const lab=$('.avedit .me__av'); const local=URL.createObjectURL(file);
     if(lab)lab.innerHTML='<img src="'+attr(local)+'" alt=""><span class="avcam">'+ico('camera',2)+'</span>';
-    try{ toast('Envoi de la photo…'); const path=await upload('profile-avatars',file,500,.82);
+    try{ const oldAvatar=S.profile&&S.profile.avatar_url; toast('Envoi de la photo…'); const path=await upload('profile-avatars',file,500,.82);
       const {error}=await sb.from('profiles').update({avatar_url:path}).eq('id',S.user.id); if(error)throw error;
+      if(oldAvatar&&oldAvatar!==path)await releaseMediaByPaths([oldAvatar],'avatar remplace');
       await loadSession(); toast('Photo de profil changée.');
     }catch(err){ fail(err,'Photo'); } };
   const t=$('.avedit .t-small'); if(t)t.textContent='Votre photo personnelle. La photo de votre boutique se change dans « Ma boutique ».';
