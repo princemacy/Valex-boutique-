@@ -852,6 +852,8 @@ test("VAlex AI Hub masque les fournisseurs et réserve les assistants Pro côté
   assert.ok(hub.includes("task: assistant.task"));
   assert.ok(hub.includes("persona_status"));
   assert.ok(hub.includes("function isUnlocked(assistant)"));
+  assert.match(hub, /pack\.side === activeAssistant\.mode && pack\.kind === packKind/);
+  assert.match(hub, /Aucun pack de crédits photo n’est configuré/);
   assert.doesNotMatch(hub, /m\.meta\.provider|d\.provider|Cloudflare AI|groq:|openrouter:|siliconflow|api\.z\.ai|opencode\.ai/i);
   assert.doesNotMatch(hub, /localStorage\.setItem|sessionStorage\.setItem/);
   assert.doesNotMatch(html, /ai-studio-entry\.js/);
