@@ -16,7 +16,7 @@ set search_path = ''
 as $function$
 declare
   q record;
-  n integer := 0;
+  v_rows integer := 0;
   v_day date;
   v_daily_limit integer;
   v_daily_task text;
@@ -86,16 +86,16 @@ begin
        and metric = p_metric
        and used + p_amount <= allowance;
 
-    get diagnostics n = row_count;
-    if n <> 1 then
+    get diagnostics v_rows = row_count;
+    if v_rows <> 1 then
       continue;
     end if;
 
-    insert into public.ai_usage(user_id, day, task, n)
+    insert into public.ai_usage as usage_counter(user_id, day, task, n)
     values (q.owner_id, v_day, v_daily_task, p_amount)
     on conflict (user_id, day, task)
     do update set n = public.ai_usage.n + excluded.n
-    returning n into v_new_daily;
+    returning usage_counter.n into v_new_daily;
 
     return jsonb_build_object(
       'ok', true,
