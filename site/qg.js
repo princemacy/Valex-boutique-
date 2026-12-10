@@ -200,7 +200,7 @@
           const protectedAdmin = ["admin","owner"].includes(String(item.role || ""));
           return '<article class="qgrow" style="display:block;padding:14px 0;border-bottom:1px solid var(--line)">' +
             '<div class="qgrow__l"><span><b>' + escapeHtml(username) + '</b><em>' + escapeHtml(item.role || "Utilisateur") + ' · ' + escapeHtml(new Date(item.created_at).toLocaleString("fr-HT")) + '</em></span>' +
-            '<span class="badge badge--out">' + escapeHtml(Number(item.score).toFixed(2)) + '/10</span></div>' +
+            '<span class="badge badge--out">' + escapeHtml(Number(item.score).toFixed(4)) + '/10</span></div>' +
             '<p class="t-small">Confiance : ' + escapeHtml(item.confidence || "non précisée") + (item.account_blocked ? ' · Compte suspendu' : ' · Compte non bloqué') + '</p>' +
             '<p style="margin:10px 0 6px">' + escapeHtml(item.rationale || "Aucune justification fournie.") + '</p>' +
             (evidence.length ? '<ul>' + evidence.map((entry) => '<li>' + escapeHtml(entry) + '</li>').join("") + '</ul>' : '') +
