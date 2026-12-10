@@ -602,3 +602,23 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
   - Les valeurs de test API key/Bearer sont stockées sous forme `[REDACTED]`.
 - Transaction annulée ; aucune ligne de test persistée.
 - Migration commitée : `supabase/migrations/20261210180142_restrict_telemetry_writes_to_rpc.sql`, commit `39ee3c2ea34423cb4758a410b04e44dd246d5b1e`.
+
+
+## 2026-12-10 18:03 UTC — correction du CHECK 6 chiffres sur orders
+
+- Contrôle d'intégration a révélé une incohérence bloquante : `public.set_pay_code()` générait 8 chiffres et `order_by_paycode()` exigeait 8 chiffres, mais `orders_pay_code_check` imposait encore exactement 6 chiffres. Une nouvelle commande aurait échoué à l'insertion.
+- Avant correction : `orders` contenait 0 ligne et 0 pay_code.
+- Migration appliquée : `20261210180342_align_order_paycode_check_with_eight_digits` :
+  - suppression de l'ancienne contrainte ;
+  - nouvelle contrainte : `pay_code IS NULL OR pay_code ~ '^[0-9]{8}$'`.
+- Test d'intégration SQL dans une transaction annulée :
+  - insertion d'une commande de test dans la vraie table `orders`, avec déclenchement des vrais triggers ;
+  - code généré : 8 chiffres ;
+  - appel réel de `public.order_by_paycode()` sous claims anon et IP Cloudflare simulée ;
+  - la fonction a retourné le numéro, statut, boutique, montant et tableau d'articles attendu ;
+  - test du 4e essai : refus après trois tentatives ;
+  - test transaction READ ONLY : refus avec SQLSTATE 25006.
+- Après ROLLBACK : 0 commande, 0 secret de réception, 0 code de dépôt, 0 activité de test. Aucun paiement ni solde touché.
+- Effet non transactionnel à signaler : la séquence `order_number_seq` a avancé à 1054 pendant l'essai. Aucune ligne commande n'existe ; le prochain numéro généré sera VX-1055. La séquence n'a pas été remise en arrière pour éviter tout risque de doublon en cas de concurrence.
+- Fichier migration ajouté à GitHub : `supabase/migrations/20261210180342_align_order_paycode_check_with_eight_digits.sql`, commit `9ff479bc363912509255f68c170faf211c9627ad`.
+- Le test navigateur HTTP réel reste à effectuer ; le test ci-dessus valide la chaîne PostgreSQL/trigger/RPC, pas l'en-tête transmis par un navigateur réel.
