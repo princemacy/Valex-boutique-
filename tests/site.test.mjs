@@ -1513,3 +1513,13 @@ test("buyer AI assistant history is isolated by authenticated Supabase account",
   assert.ok(html.includes("sessionStorage.removeItem('valex_ai')"));
 });
 
+
+test("favorites are inaccessible to anonymous visitors at both UI and SQL privilege layers", () => {
+  const html = site("index.html");
+  const start = html.indexOf("async favorites(){");
+  const end = html.indexOf("  },", start);
+  assert.ok(start >= 0 && end > start);
+  assert.ok(html.slice(start, end).includes("if(!S.user){go('#/compte');return;}"));
+  const migration = repoFile("supabase/migrations/20261210183847_revoke_anonymous_favorites_read.sql");
+  assert.ok(migration.includes("REVOKE SELECT ON TABLE public.favorites FROM anon"));
+});
