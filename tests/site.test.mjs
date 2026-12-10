@@ -1493,6 +1493,9 @@ test("AI Studio conversations are server-backed, account-verified, and absent fr
   assert.ok(html.includes("lockForLogin"), "anonymous users must be locked out of private AI history");
   assert.ok(!html.includes("localStorage.getItem(KEY"), "AI history must not be read from device storage");
   assert.ok(!html.includes("localStorage.setItem(KEY"), "AI history must not be written to device storage");
+  const edge = repoFile("supabase/functions/valex-ai/index.ts");
+  assert.ok(edge.includes("product_ids: Array.isArray(out.ids)"), "trusted product references must survive history reloads");
+  assert.ok(edge.includes("web_results: Array.isArray(out.web)"), "safe web links must survive history reloads");
   const migration = repoFile("supabase/migrations/20261210174935_revoke_ai_history_nonrow_privileges.sql");
   assert.ok(migration.toLowerCase().includes("revoke truncate, references, trigger"));
 });
