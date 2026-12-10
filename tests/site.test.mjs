@@ -1450,3 +1450,18 @@ test("les préférences Analytics restent accessibles depuis la politique de con
   assert.match(analytics, /data-va-analytics-settings/);
   assert.match(analytics, /renderBanner\(true\)/);
 });
+
+test("AI buyer history is account-bound in Supabase and never restored from device storage", () => {
+  const html = site("index.html");
+  const start = html.indexOf("V.assistant=async function(){");
+  const end = html.indexOf("/* L'assistant reste accessible", start);
+  assert.ok(start >= 0 && end > start);
+  const assistant = html.slice(start, end);
+  assert.match(assistant, /if\(!S\.user\)/);
+  assert.match(assistant, /sb\.auth\.getUser\(\)/);
+  assert.match(assistant, /from\('ai_conversations'\).*eq\('user_id',S\.user\.id\)/s);
+  assert.match(assistant, /from\('ai_conversation_messages'\).*eq\('user_id',S\.user\.id\)/s);
+  assert.match(assistant, /conversation_id:activeConversationId/);
+  assert.doesNotMatch(assistant, /sessionStorage\.(getItem|setItem)\(['"]valex_ai/);
+  assert.match(html, /if\(ev==='SIGNED_IN'\|\|ev==='SIGNED_OUT'\)route\(\)/);
+});
