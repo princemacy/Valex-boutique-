@@ -54,10 +54,16 @@
   nav.addEventListener('click', event => {
     const link = event.target.closest('.vx-nav-item');
     if (!link) return;
-    if (link.getAttribute('aria-current') === 'page') return;
     link.classList.remove('joue');
     void link.offsetWidth;
     link.classList.add('joue');
+    if (link.dataset.navName === 'notif') {
+      try { sessionStorage.setItem('valex_inb','notif'); } catch (_) {}
+      if (location.hash.split('?')[0] === '#/messages') {
+        event.preventDefault();
+        window.dispatchEvent(new Event('hashchange'));
+      }
+    }
     window.setTimeout(() => link.classList.remove('joue'), 700);
   });
 
