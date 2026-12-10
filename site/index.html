@@ -6549,7 +6549,7 @@ V.profile=async function(id){
     p=Array.isArray(data)?data[0]:data;
   }
   if(!p){this.set('<div class="card"><div class="empty"><h3>Profil introuvable</h3><p>Ce profil n’est pas disponible.</p></div></div>');return;}
-  const avatar=p.avatar_url?shopImg(p.avatar_url):null;
+  const avatar=p.avatar_url?imgUrl('profile-avatars',p.avatar_url):null;
   const image=avatar?'<img src="'+attr(avatar)+'" alt="Photo de profil">':esc((p.display_name||p.username||'V')[0].toUpperCase());
   this.set('<section class="profile-page"><div class="profile-hero"><div class="profile-avatar">'+image+'</div><div class="profile-identity"><h1>'+esc(p.display_name||p.username||'Membre VAlex')+'</h1><p>@'+esc(p.username||'membre')+'</p><span class="profile-kind">'+(p.profile_type==='shop'?'Compte acheteur associé à une boutique':'Compte acheteur')+'</span></div></div>'+
     '<div class="profile-count-grid"><div><strong>'+esc(p.follower_count??0)+'</strong><span>Abonnés</span></div><div><strong>'+esc(p.following_count??0)+'</strong><span>Abonnements</span></div></div>'+
