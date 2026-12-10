@@ -4353,7 +4353,7 @@ Object.assign(V,{
     $$('[data-menu]').forEach(b=>b.onclick=async()=>{
       const p=list.find(x=>x.id===b.dataset.menu);if(!p)return;
       const current=Number(sessionStorage.getItem('valex_video_speed')||1);
-      const ok=await ask({title:'Options vidéo',body:'<div class="field"><label for="vSpeed">Vitesse de lecture</label><select id="vSpeed"><option value="0.5">0,5×</option><option value="1">Normale</option><option value="1.5">1,5×</option><option value="2">2×</option></select></div><p class="t-small">Vous pouvez aussi masquer cette vidéo de votre fil sur cet appareil.</p><label class="check"><input type="checkbox" id="vHide"> <span>Pas intéressé par cette vidéo</span></label>',ok:'Appliquer',cancel:'Fermer'});
+      const ok=await ask({title:'Options vidéo',body:'<div class="field"><label for="vSpeed">Vitesse de lecture</label><select id="vSpeed"><option value="0.5"'+(current===0.5?' selected':'')+'>0,5×</option><option value="1"'+(current===1?' selected':'')+'>Normale</option><option value="1.5"'+(current===1.5?' selected':'')+'>1,5×</option><option value="2"'+(current===2?' selected':'')+'>2×</option></select></div><p class="t-small">Vous pouvez aussi masquer cette vidéo de votre fil sur cet appareil.</p><label class="check"><input type="checkbox" id="vHide"> <span>Pas intéressé par cette vidéo</span></label>',ok:'Appliquer',cancel:'Fermer'});
       if(!ok)return;
       const speed=Number(($('#vSpeed')||{}).value||current);sessionStorage.setItem('valex_video_speed',String(speed));
       $$('.feed__vid').forEach(v=>v.playbackRate=speed);
