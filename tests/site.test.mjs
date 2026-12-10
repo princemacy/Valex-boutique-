@@ -1526,7 +1526,7 @@ test("les parcours acheteur et vendeur montrent l’acceptation et le remboursem
 test("les remboursements Kobara en traitement ont un rapprochement manuel protégé par MFA", () => {
   const html = site("index.html");
   const refunds = site("refunds.js");
-  const migration = repoFile("supabase/migrations/20261210161000_kobara_refund_manual_reconciliation.sql");
+  const migration = repoFile("supabase/migrations/20261210150628_kobara_refund_manual_reconciliation.sql");
   assert.match(html, /Rapprochement des remboursements Kobara/);
   assert.match(html, /dashboard Kobara indique « Completed »/);
   assert.match(html, /data-kreconcile/);
