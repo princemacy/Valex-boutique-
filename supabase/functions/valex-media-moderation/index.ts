@@ -99,15 +99,7 @@ Deno.serve(async (req: Request) => {
         await admin.storage.from(destination).move(asset.storage_path, asset.storage_path, { destinationBucket: "media-staging" });
         return json({ error: "metadata_update_failed", detail: updateError.message }, 500);
       }
-      if (!asset.product_id && destination === "shop-logos") {
-        const { data: shop } = await admin.from("shops").select("logo_url,banner_url").eq("id", asset.shop_id).maybeSingle();
-        if (shop) {
-          const patch: Record<string, string> = {};
-          if (!shop.logo_url) patch.logo_url = asset.storage_path;
-          else if (!shop.banner_url) patch.banner_url = asset.storage_path;
-          if (Object.keys(patch).length) await admin.from("shops").update(patch).eq("id", asset.shop_id);
-        }
-      }
+      // Keep the owner's existing catalog references unchanged during promotion.
       return json({ status: "approved", bucket: destination });
     }
 
