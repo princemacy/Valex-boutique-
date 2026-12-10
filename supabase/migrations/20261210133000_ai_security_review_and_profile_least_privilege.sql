@@ -72,7 +72,7 @@ BEGIN
     RAISE EXCEPTION 'Invalid security assessment identity' USING errcode='22023';
   END IF;
   IF p_score IS NULL OR p_score < 0 OR p_score > 10
-     OR p_confidence NOT IN ('low','medium','high')
+     OR p_confidence IS NULL OR p_confidence NOT IN ('low','medium','high')
      OR jsonb_typeof(v_evidence) <> 'array'
      OR jsonb_array_length(v_evidence) > 8 THEN
     RAISE EXCEPTION 'Invalid security assessment payload' USING errcode='22023';
@@ -160,7 +160,7 @@ BEGIN
   IF public.is_admin() IS NOT TRUE THEN
     RAISE EXCEPTION 'QG administrator with MFA required' USING errcode='42501';
   END IF;
-  IF p_decision NOT IN ('reinstate','ban') THEN
+  IF p_decision IS NULL OR p_decision NOT IN ('reinstate','ban') THEN
     RAISE EXCEPTION 'Decision must be reinstate or ban' USING errcode='22023';
   END IF;
 
@@ -209,3 +209,27 @@ GRANT EXECUTE ON FUNCTION public.admin_review_ai_security_assessment(uuid,text,t
 
 COMMENT ON TABLE public.ai_security_assessments IS
   'VAlex AI conversation risk scores and human review decisions. Admin-only read; no raw prompts or secrets.';
+
+-- Dynamic pricing bands: the existing minimum stays unchanged. Medium/high
+-- tiers are charged only when the planner selects more specialists; the
+-- reservation RPC validates every amount against these server-owned bounds.
+UPDATE public.credit_costs
+SET cost_max = CASE code
+  WHEN 'buyer_question' THEN 3
+  WHEN 'buyer_support' THEN 3
+  WHEN 'buyer_visual_search' THEN 5
+  WHEN 'buyer_macy' THEN 6
+  WHEN 'buyer_ulyss' THEN 14
+  WHEN 'seller_question' THEN 3
+  WHEN 'seller_moderate' THEN 3
+  WHEN 'seller_fraud_scan' THEN 4
+  WHEN 'seller_shop_layout' THEN 7
+  WHEN 'seller_macy' THEN 6
+  WHEN 'seller_ulyss' THEN 14
+  ELSE cost_max
+END
+WHERE code IN (
+  'buyer_question','buyer_support','buyer_visual_search','buyer_macy','buyer_ulyss',
+  'seller_question','seller_moderate','seller_fraud_scan','seller_shop_layout','seller_macy','seller_ulyss'
+)
+AND active = true;
