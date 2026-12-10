@@ -1466,3 +1466,10 @@ test("AI buyer history is account-bound in Supabase and never restored from devi
   assert.match(html, /if\(ev==='SIGNED_IN'\|\|ev==='SIGNED_OUT'\)route\(\)/);
   assert.match(html, /async function start\(\)\{\s*try\{sessionStorage\.removeItem\('valex_ai'\)/);
 });
+
+test("AI history client roles cannot TRUNCATE tables outside RLS", () => {
+  const migration = repoFile("supabase/migrations/20261210174935_revoke_ai_history_nonrow_privileges.sql");
+  assert.match(migration, /revoke\s+truncate,\s*references,\s*trigger/i);
+  assert.match(migration, /public\.ai_conversations,\s*public\.ai_conversation_messages/i);
+  assert.match(migration, /from authenticated/i);
+});
