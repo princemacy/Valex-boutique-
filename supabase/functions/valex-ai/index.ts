@@ -942,7 +942,7 @@ async function configureCloudflareForQG(userId: string, bearer: string, accountI
   }
   const account = String(accountId || "").trim();
   const token = String(apiToken || "").trim();
-  if (!/^[a-fA-F0-9]{32}$/.test(account) || token.length < 30 || token.length > 300 || /\\s/.test(token)) {
+  if (!/^[a-fA-F0-9]{32}$/.test(account) || token.length < 30 || token.length > 300 || /\s/.test(token)) {
     return J({ error: "Identifiant de compte ou API Token invalide." }, 400);
   }
   const test = await fetch("https://api.cloudflare.com/client/v4/accounts/" + account + "/ai/run/@cf/openai/gpt-oss-120b", {
