@@ -714,3 +714,16 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - Build Cloudflare Workers Builds `1aad665b-bc4a-40c1-bc54-ed548fdbfcdb` : succès. Fichier `/ai-studio-entry.js` téléversé ; Worker `valexboutique`, version `89bd3c4a-b347-48f9-b2ba-cf5ab0b5a34b`, trafic 100 %.
 - Vérification supplémentaire : le script externe utilisait encore l'ancienne query de cache `?v=20261210-1`. Un correctif séparé doit incrémenter cette version pour empêcher les navigateurs mobiles de conserver l'ancien fichier.
 - Limite : aucune session utilisateur authentifiée n'a été disponible pour confirmer visuellement l'affichage sur le téléphone du propriétaire ; demander une vérification après le cache-bust, sans déclarer le parcours réel validé avant ce contrôle.
+
+
+## 2026-12-10 — Refonte du panneau VAlex AI
+
+- Remplacement du panneau d'assistance générique par un panneau IA intégré, sans iframe ni deuxième écran AI Studio.
+- Le bouton gauche ouvre les six assistants : Maky, Vira, Macy, Ulyss, Luma et Luma Pro. Les droits Pro sont lus depuis `valex-ai` (`persona_status`) et restent validés côté serveur.
+- La zone centrale du bandeau ouvre l'historique Supabase ; le bouton paramètres affiche les soldes acheteur, boutique et photo via `my_credits`, ainsi que les packs actifs via `credit_packs`.
+- Les conversations sont créées dans `ai_conversations` avec `assistant_mode='auto'` pour permettre le changement d'assistant sans casser le fil. Les messages utilisateur sont insérés dans `ai_conversation_messages` ; les réponses IA sont enregistrées par `valex-ai` et doivent retourner `assistant_message_id` avant d'être considérées comme persistées.
+- Les policies RLS vérifiées isolent les lignes par `auth.uid()`. Les privilèges authentifiés nécessaires existent déjà : SELECT/INSERT sur les tables de conversation, exécution de `my_credits` et `import_legacy_ai_history`, SELECT sur `credit_packs`. Aucun changement de schéma requis pour cette première intégration.
+- Migration à la première ouverture : les anciens historiques `valex-studio-v2:<user_id>` et `valex_agent_chat_v1` sont importés via `import_legacy_ai_history`, puis supprimés du stockage navigateur après succès. Les nouveaux messages ne sont jamais écrits dans localStorage ou sessionStorage.
+- Les raccourcis de questions et options génériques du composeur sont retirés. Le bouton photo n'apparaît que pour Luma/Luma Pro.
+- L'ancienne route `/ai-studio` redirige vers la page principale avec ouverture du nouveau panneau ; le HTML autonome et son ancien lanceur ont été retirés.
+- Limite paiement : les packs et soldes sont visibles, mais le checkout d'achat de crédits n'existe pas dans les Edge Functions actuelles. Les boutons d'achat restent donc explicitement désactivés ; aucun débit simulé ni faux succès. Il faudra un flux Kobara dédié avec confirmation serveur/webhook avant activation.
