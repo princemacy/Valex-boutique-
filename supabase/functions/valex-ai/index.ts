@@ -27,6 +27,85 @@ const J = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, 
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 
+// AI-generated drafts are private until the seller explicitly publishes them
+// through the catalog media flow. The bucket has no client-facing RLS grants;
+// only this service-role Edge Function writes and signs short-lived previews.
+const AI_PRIVATE_MEDIA_BUCKET = "ai-private-media";
+const AI_PREVIEW_TTL_SECONDS = 3600;
+const AI_PREVIEW_MAX_BYTES = 5 * 1024 * 1024;
+
+async function readImageResponseLimited(response: Response, maxBytes = AI_PREVIEW_MAX_BYTES): Promise<Uint8Array> {
+  const declaredLength = Number(response.headers.get("content-length") || 0);
+  if (declaredLength > maxBytes) throw new InputError("Le résultat image dépasse la limite autorisée.", 413, "invalid_image_result");
+  if (!response.body) {
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (!bytes.byteLength || bytes.byteLength > maxBytes) throw new InputError("Le résultat image dépasse la limite autorisée.", 413, "invalid_image_result");
+    return bytes;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      total += part.value.byteLength;
+      if (total > maxBytes) {
+        try { await reader.cancel(); } catch (_) {}
+        throw new InputError("Le résultat image dépasse la limite autorisée.", 413, "invalid_image_result");
+      }
+      chunks.push(part.value);
+    }
+  } finally {
+    try { reader.releaseLock(); } catch (_) {}
+  }
+  if (!total) throw new InputError("Le résultat image est vide.", 422, "invalid_image_result");
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return bytes;
+}
+
+function assertSafePngDimensions(bytes: Uint8Array) {
+  const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+  if (bytes.length < 24 || !signature.every((value, index) => bytes[index] === value)) {
+    throw new InputError("Le résultat généré n’est pas un PNG valide.", 422, "invalid_image_result");
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const width = view.getUint32(16);
+  const height = view.getUint32(20);
+  if (!width || !height || width > 8192 || height > 8192 || width * height > 40000000) {
+    throw new InputError("Les dimensions de l’image générée sont trop importantes.", 413, "invalid_image_result");
+  }
+}
+
+async function savePrivateAiPreview(userId: string, bytes: Uint8Array) {
+  if (!userId || !bytes?.byteLength || bytes.byteLength > AI_PREVIEW_MAX_BYTES) {
+    throw new InputError("Le résultat image dépasse la limite autorisée.", 413, "invalid_image_result");
+  }
+  assertSafePngDimensions(bytes);
+  let normalized: Uint8Array;
+  try {
+    const decoded = await ImageScript.decode(bytes);
+    normalized = await decoded.encodePNG();
+  } catch {
+    throw new InputError("Le résultat généré n’est pas une image valide.", 422, "invalid_image_result");
+  }
+  if (!normalized.byteLength || normalized.byteLength > AI_PREVIEW_MAX_BYTES) {
+    throw new InputError("Le résultat image dépasse la limite autorisée.", 413, "invalid_image_result");
+  }
+  const path = userId + "/" + crypto.randomUUID() + ".png";
+  const bucket = admin.storage.from(AI_PRIVATE_MEDIA_BUCKET);
+  const saved = await bucket.upload(path, normalized, { contentType: "image/png", upsert: false });
+  if (saved.error) throw new AIUnavailableError("Le résultat a été généré, mais son stockage privé a échoué. Réessayez.");
+  const signed = await bucket.createSignedUrl(path, AI_PREVIEW_TTL_SECONDS);
+  if (signed.error || !signed.data?.signedUrl) {
+    try { await bucket.remove([path]); } catch (_) { /* best-effort cleanup */ }
+    throw new AIUnavailableError("Le résultat a été stocké, mais son aperçu privé n’a pas pu être créé.");
+  }
+  return { path, url: signed.data.signedUrl, expires_in: AI_PREVIEW_TTL_SECONDS };
+}
+
 async function logGuardEvent(event: {
   user_id?: string | null; conversation_id?: string | null; assistant_mode: string;
   task: string; event_code: string; severity: string; provider?: string | null;
@@ -567,30 +646,14 @@ async function cleanPhoto(
 
     const imageResponse = await fetch(outputUrl, { signal: options.signal });
     if (!imageResponse.ok) throw new Error("Le résultat du détourage n'est pas disponible.");
-    const bytes = new Uint8Array(await imageResponse.arrayBuffer());
-    const contentType = imageResponse.headers.get("content-type") || "image/png";
-    if (!contentType.startsWith("image/")) throw new Error("Format de résultat invalide.");
-
-    if (bytes.byteLength <= 3 * 1024 * 1024 && options.userId && options.shopId) {
-      const path = `ai-edits/${options.shopId}/${options.userId}/${crypto.randomUUID()}.png`;
-      const saved = await admin.storage.from("product-images").upload(path, bytes, {
-        contentType: "image/png", upsert: false,
-      });
-      if (!saved.error) {
-        const pub = admin.storage.from("product-images").getPublicUrl(path);
-        return {
-          advice, provider: r.provider, cutout: pub.data.publicUrl,
-          cutout_persisted: true, cutout_type: "image/png",
-          note: "Fond retiré par Bria. Le PNG transparent est enregistré dans votre espace photo."
-        };
-      }
-    }
-
-    // Fallback link is temporary (Bria hosts it for a limited period).
+    const bytes = await readImageResponseLimited(imageResponse);
+    const stored = await savePrivateAiPreview(options.userId || "", bytes);
     return {
-      advice, provider: r.provider, cutout: outputUrl,
-      cutout_persisted: false, cutout_type: "image/png", cutout_expires_in_days: 3,
-      note: "Fond retiré par Bria. Téléchargez ce résultat rapidement pour le conserver."
+      advice, provider: r.provider, cutout: stored.url,
+      cutout_persisted: true, cutout_bucket: AI_PRIVATE_MEDIA_BUCKET,
+      cutout_path: stored.path, cutout_expires_in: stored.expires_in,
+      cutout_type: "image/png",
+      note: "Fond retiré. Le PNG est enregistré dans votre espace privé ; son aperçu temporaire expire après une heure."
     };
   } catch (error) {
     return {
@@ -712,11 +775,14 @@ async function sellerPhotoEdit(
     }
     let bytes: Uint8Array;
     if (/^https?:\/\//i.test(output)) {
-      const resultResponse = await fetch(output, { signal: options.signal });
+      const resultUrl = new URL(output);
+      if (resultUrl.protocol !== "https:" || resultUrl.username || resultUrl.password) throw new InputError("URL du résultat image invalide.", 422, "invalid_image_result");
+      const resultResponse = await fetch(resultUrl.toString(), { signal: options.signal });
       if (!resultResponse.ok) throw new AIUnavailableError("Le résultat FLUX n'a pas pu être téléchargé.");
-      bytes = new Uint8Array(await resultResponse.arrayBuffer());
+      bytes = await readImageResponseLimited(resultResponse);
     } else {
-      output = output.replace(/^data:image\/[^;]+;base64,/i, "");
+      if (output.length > Math.ceil(AI_PREVIEW_MAX_BYTES * 4 / 3) + 256) throw new InputError("Le résultat image dépasse la limite autorisée.", 413, "invalid_image_result");
+      output = output.replace(/^data:image\/png;base64,/i, "");
       const binary = atob(output);
       bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
     }
@@ -730,17 +796,18 @@ async function sellerPhotoEdit(
     if (!/^PASS(?:\s|$)/i.test(review.text.trim())) {
       throw new InputError("L’image générée n’a pas passé le contrôle de sécurité VAlex et n’a pas été enregistrée. " + review.text.slice(0, 220), 422, "image_output_review_failed");
     }
-    const path = "ai-edits/" + options.shopId + "/" + options.userId + "/" + crypto.randomUUID() + ".png";
-    const saved = await admin.storage.from("product-images").upload(path, bytes, { contentType: "image/png", upsert: false });
-    if (saved.error) throw new AIUnavailableError("L’image a été générée, mais son enregistrement sécurisé a échoué. Réessayez ; aucun résultat non sauvegardé ne sera présenté comme définitif.");
-    images.push({ url: admin.storage.from("product-images").getPublicUrl(path).data.publicUrl, saved: true, seed: payload?.result?.seed });
+    const stored = await savePrivateAiPreview(options.userId, bytes);
+    images.push({
+      url: stored.url, saved: true, bucket: AI_PRIVATE_MEDIA_BUCKET,
+      path: stored.path, expires_in: stored.expires_in, seed: payload?.result?.seed,
+    });
   }
   return {
     images,
     image: images[0]?.url || null,
     provider: "cloudflare:@cf/black-forest-labs/flux-2-klein-4b",
     action,
-    note: "Image traitée par FLUX.2 Klein dans l’allocation Workers AI gratuite disponible, contrôlée puis enregistrée dans votre espace photo. Vérifiez le résultat avant de l’utiliser.",
+    note: "Image traitée par FLUX.2 Klein, contrôlée puis enregistrée dans votre espace privé. L’aperçu expire après une heure ; publiez-la explicitement dans le catalogue si vous souhaitez la rendre visible.",
   };
 }
 
