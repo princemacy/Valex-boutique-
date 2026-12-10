@@ -3134,6 +3134,7 @@ const V={
       .eq('shop_id',S.shop.id).order('updated_at',{ascending:false});
     if(error){fail(error,'Produits');return;}
     const ps=data||[];
+    await hydrateStagedMediaPreviews(ps.flatMap(p=>(p.product_images||[]).map(im=>im.storage_path)));
     this.set('<div class="phead enter"><div class="phead__t"><h1>Produits</h1>'+
       '<p>'+(ps.length?ps.length+' article'+(ps.length>1?'s':'')+' dans votre boutique.':'Votre catalogue est vide.')+'</p></div>'+
       '<a class="btn btn--pri" href="#/produits/nouveau">Ajouter</a></div>'+
