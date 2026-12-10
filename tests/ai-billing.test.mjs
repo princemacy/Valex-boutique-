@@ -95,3 +95,41 @@ test("quota service errors fail closed", async () => {
   assert.equal(quota.status, 503);
   assert.equal(quota.code, "quota_unavailable");
 });
+
+function adminWithCost(cost) {
+  const filters = {};
+  const query = {
+    select() { return this; },
+    eq(key, value) { filters[key] = value; return this; },
+    async maybeSingle() { return { data: cost, error: null }; },
+  };
+  return { from(table) { assert.equal(table, "credit_costs"); return query; }, filters };
+}
+
+test("complexity tier maps to configured cost band, not client input", async () => {
+  const { resolveComplexityAmount } = await import("../supabase/functions/valex-ai/core/ai-billing.mjs");
+  const admin = adminWithCost({ cost_min: 4, cost_max: 8 });
+  const billing = { side: "buyer", kind: "chat", op: "buyer_deep_search" };
+  assert.equal((await resolveComplexityAmount(admin, { billing, complexity: "low" })).amount, 4);
+  assert.equal((await resolveComplexityAmount(admin, { billing, complexity: "medium" })).amount, 6);
+  assert.equal((await resolveComplexityAmount(admin, { billing, complexity: "high" })).amount, 8);
+});
+
+test("fixed price operations remain at their configured price", async () => {
+  const { resolveComplexityAmount } = await import("../supabase/functions/valex-ai/core/ai-billing.mjs");
+  const admin = adminWithCost({ cost_min: 1, cost_max: 1 });
+  const billing = { side: "buyer", kind: "chat", op: "buyer_question" };
+  for (const complexity of ["low", "medium", "high"]) {
+    assert.equal((await resolveComplexityAmount(admin, { billing, complexity })).amount, 1);
+  }
+});
+
+test("invalid pricing configuration fails closed", async () => {
+  const { resolveComplexityAmount } = await import("../supabase/functions/valex-ai/core/ai-billing.mjs");
+  const admin = adminWithCost({ cost_min: 8, cost_max: 4 });
+  const result = await resolveComplexityAmount(admin, {
+    billing: { side: "buyer", kind: "chat", op: "buyer_question" },
+    complexity: "high",
+  });
+  assert.equal(result.ok, false);
+});
