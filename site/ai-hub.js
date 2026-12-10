@@ -463,19 +463,32 @@ function mountVAlexAIHub() {
     photo.className = "vahub-setting-line";
     photo.innerHTML = "<span>Crédits photo</span><strong>" + creditTotal("seller", "photo") + "</strong>";
     pop.append(buyer, seller, photo);
+    const activeAssistant = selectedAssistant();
+    const packKind = activeAssistant.photo ? "photo" : activeAssistant.mode === "buyer" ? "chat" : "general";
+    const relevantPacks = state.packs.filter((pack) =>
+      pack.side === activeAssistant.mode && pack.kind === packKind
+    );
     const packHeading = document.createElement("div");
     packHeading.className = "vahub-pop-title";
     packHeading.textContent = "Packs disponibles";
     pop.appendChild(packHeading);
-    state.packs.forEach((pack) => {
+    if (!relevantPacks.length) {
+      const emptyPacks = document.createElement("div");
+      emptyPacks.className = "vahub-setting-line";
+      emptyPacks.textContent = activeAssistant.photo
+        ? "Aucun pack de crédits photo n’est configuré pour le moment."
+        : "Aucun pack n’est disponible pour cet assistant.";
+      pop.appendChild(emptyPacks);
+    }
+    relevantPacks.forEach((pack) => {
       const row = document.createElement("div");
       row.className = "vahub-pack";
       const label = document.createElement("span");
-      label.textContent = (pack.side === "buyer" ? "Acheteur" : "Boutique") + " · " + (pack.kind === "photo" ? "Photo" : "Chat") + " · " + pack.credits + " crédits · " + Number(pack.price_gds).toLocaleString("fr-FR") + " GDS";
+      label.textContent = pack.credits + " crédits · " + Number(pack.price_gds).toLocaleString("fr-FR") + " GDS";
       const button = document.createElement("button");
       button.type = "button";
       button.disabled = true;
-      button.textContent = "Acheter";
+      button.textContent = "Bientôt";
       button.title = "L’achat de crédits sera activé lorsque le paiement sécurisé sera prêt.";
       row.append(label, button);
       pop.appendChild(row);
@@ -484,7 +497,6 @@ function mountVAlexAIHub() {
     costHeading.className = "vahub-pop-title";
     costHeading.textContent = "Coût des actions";
     pop.appendChild(costHeading);
-    const activeAssistant = selectedAssistant();
     const relevantCosts = state.costs.filter((cost) =>
       cost.side === activeAssistant.mode && (activeAssistant.photo ? cost.kind === "photo" : cost.kind === "chat")
     );
