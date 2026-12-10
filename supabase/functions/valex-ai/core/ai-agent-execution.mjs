@@ -7,7 +7,7 @@ const SECRET_PATTERNS = [
   [/\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sb_secret_[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{30,})\b/g, "[SECRET REDACTED]"],
   [/\bBearer\s+[A-Za-z0-9._~+\/-]{20,}/gi, "Bearer [SECRET REDACTED]"],
   [/\beyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "[JWT REDACTED]"],
-  [/\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|service[_-]?role[_-]?key|secret|password|passwd)\s*[:=]\s*["']?[A-Za-z0-9_./+=:-]{8,}/gi, "[SECRET REDACTED]"],
+  [/\b[A-Z0-9_]*(?:api[_-]?key|access[_-]?token|refresh[_-]?token|service[_-]?role[_-]?key|secret|password|passwd)\s*[:=]\s*["']?[A-Za-z0-9_./+=:-]{8,}/gi, "[SECRET REDACTED]"],
   [/https?:\/\/[^/\s:@]+:[^/\s@]+@/gi, "[URL CREDENTIALS REDACTED]"],
   [/\b(?:AKIA[0-9A-Z]{16}|sk_(?:live|test)_[A-Za-z0-9]{16,}|xox[baprs]-[A-Za-z0-9-]{16,})\b/g, "[SECRET REDACTED]"],
 ];
