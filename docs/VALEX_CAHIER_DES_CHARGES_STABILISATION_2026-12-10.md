@@ -103,9 +103,11 @@ Le contrôle ACL affine le constat : \`anon\` et \`authenticated\` n'ont ni USAG
    - Enregistrer le service worker avec `updateViaCache: 'none'` et demander une mise à jour contrôlée.
    - Supprimer uniquement les anciens caches `valex-static-*`, pas les autres caches de l'origine.
    - Versionner l'asset Analytics modifié et tester l'activation du nouveau SW.
+   - Rendre `boot()` et `mountOffline()` idempotents pour garantir un seul bandeau `#offlineBar` — [#159](https://github.com/princemacy/Valex-boutique-/issues/159).
 
 ### P1 — Fonctionnalités métier à vérifier
-9. **Espace partenaire / influenceur**
+9. **Espace partenaire / influenceur** — [#160](https://github.com/princemacy/Valex-boutique-/issues/160)
+   - Sans session, afficher « Connexion requise » plutôt que l'erreur brute `Auth session missing!`.
    - Accès depuis le menu et URL directe.
    - Aucun renvoi injustifié vers l'accueil.
    - États non connecté, connecté sans rôle et partenaire actif.
@@ -197,7 +199,9 @@ Ces responsabilités sont des lots de travail coordonnés, pas des agents autono
 - Migrations : [#156](https://github.com/princemacy/Valex-boutique-/issues/156)
 - Emails : [#157](https://github.com/princemacy/Valex-boutique-/issues/157)
 - Cache PWA : [#158](https://github.com/princemacy/Valex-boutique-/issues/158)
+- Bandeau hors ligne : [#159](https://github.com/princemacy/Valex-boutique-/issues/159)
+- Session espace partenaire : [#160](https://github.com/princemacy/Valex-boutique-/issues/160)
 - Figma : [VAlex — Audit UX et stabilisation](https://www.figma.com/design/RntiAZutu0YAvePUWlM1jq)
 - Prompts Claude : \`docs/CLAUDE_PROMPTS_STABILISATION_2026-12-10.md\`
 
-**État au moment de la rédaction :** corrections Google, confidentialité et invalidation PWA v25 préparées sur la branche de stabilisation; non fusionnées et non publiées. Les blocages migrations, runner CI et SMTP doivent être levés avant une déclaration de finalisation.
+**État au moment de la rédaction :** corrections Google, confidentialité, invalidation PWA v25, bandeau hors ligne idempotent et état de connexion partenaire préparés sur la branche de stabilisation; non fusionnés et non publiés. Les blocages migrations, runner CI et SMTP doivent être levés avant une déclaration de finalisation.
