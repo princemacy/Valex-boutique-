@@ -48,6 +48,8 @@ async function checkResponsiveHome(browser, viewport, mobile = false) {
 
   const response = await page.goto(baseUrl + "/", { waitUntil: "domcontentloaded", timeout: 60000 });
   assert.equal(response?.status(), 200, "homepage should return HTTP 200");
+  await page.locator("#offlineBar").waitFor({ state: "attached", timeout: 10000 });
+  assert.equal(await page.locator("#offlineBar").count(), 1, "the offline status bar must be mounted exactly once");
   await page.waitForTimeout(1200);
 
   const metrics = await page.evaluate(() => ({
