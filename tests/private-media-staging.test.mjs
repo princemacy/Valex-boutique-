@@ -187,3 +187,10 @@ test("moderation rejection removes private or already-public media and clears al
   assert.match(edge, /update\(\{ logo_url: null \}\)/);
   assert.match(edge, /update\(\{ banner_url: null \}\)/);
 });
+
+test("profile avatars use the dedicated policy-compatible object path while legacy shop-logo avatars remain readable", () => {
+  const html = read("../site/index.html");
+  assert.match(html, /bucket==='profile-avatars'[\s\S]*avatar-/);
+  assert.match(html, /const avatarImg=p=>imgUrl/);
+  assert.match(html, /avatarImg\(p\.avatar_url\)/);
+});
