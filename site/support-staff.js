@@ -207,6 +207,17 @@ export async function loadThread(ticketId, meId = null) {
   };
 }
 
+export async function signedAttachmentUrl(ticketId, path) {
+  const id = String(ticketId ?? "").trim();
+  const clean = String(path ?? "").trim();
+  if (!id || !clean.startsWith(id + "/") || clean.includes("..")) return null;
+  const { data, error } = await client()
+    .storage.from("support-attachments")
+    .createSignedUrl(clean, 600);
+  if (error || !data) return null;
+  return data.signedUrl || null;
+}
+
 export async function assignTicket(ticketId, agentId) {
   const { data, error } = await client().rpc("support_assign", {
     p_ticket: ticketId,
@@ -302,6 +313,7 @@ const api = {
   loadTickets,
   loadAgents,
   loadThread,
+  signedAttachmentUrl,
   assignTicket,
   setStatus,
   replyStaff,
