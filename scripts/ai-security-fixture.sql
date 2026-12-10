@@ -66,7 +66,7 @@ AS $$
 BEGIN
   IF (NEW.role IS DISTINCT FROM OLD.role OR NEW.is_blocked IS DISTINCT FROM OLD.is_blocked OR NEW.is_verified IS DISTINCT FROM OLD.is_verified)
      AND NOT public.is_admin()
-     AND coalesce(current_setting('request.jwt.claim.role', true),'') <> 'service_role' THEN
+     AND coalesce(auth.jwt() ->> 'role','') <> 'service_role' THEN
     NEW.role := OLD.role;
     NEW.is_blocked := OLD.is_blocked;
     NEW.is_verified := OLD.is_verified;
