@@ -12,16 +12,20 @@ set cost_min = case code
   when 'seller_moderate' then 3
   when 'seller_fraud_scan' then 3
   when 'buyer_visual_search' then 5
+  when 'buyer_macy' then 4
+  when 'seller_macy' then 4
   else cost_min
 end,
 cost_max = case code
-  when 'buyer_question' then 5
-  when 'buyer_support' then 5
-  when 'buyer_translate' then 5
-  when 'seller_question' then 5
-  when 'seller_moderate' then 5
-  when 'seller_fraud_scan' then 5
+  when 'buyer_question' then 6
+  when 'buyer_support' then 6
+  when 'buyer_translate' then 6
+  when 'seller_question' then 6
+  when 'seller_moderate' then 6
+  when 'seller_fraud_scan' then 6
   when 'buyer_visual_search' then 7
+  when 'buyer_macy' then 6
+  when 'seller_macy' then 6
   else cost_max
 end
 where active = true
@@ -32,5 +36,7 @@ where active = true
     'seller_question',
     'seller_moderate',
     'seller_fraud_scan',
-    'buyer_visual_search'
+    'buyer_visual_search',
+    'buyer_macy',
+    'seller_macy'
   );
