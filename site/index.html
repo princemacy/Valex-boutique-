@@ -8383,6 +8383,9 @@ V.moderation=async function(){
   let queue=[], reviewed=[];
   try{ queue=await M.loadQueue(); }catch(_){ queue=[]; }
   try{ reviewed=await M.loadReviewed(); }catch(_){ reviewed=[]; }
+  await Promise.all(queue.filter(m=>m.bucket==='media-staging'&&M.canPreview(m)).map(async m=>{
+    try{ STAGED_MEDIA_URLS.set(m.path,await M.previewMedia(m.id)); }catch(_){}
+  }));
   const sm=M.summarizeMedia(queue);
 
   body.innerHTML='';
