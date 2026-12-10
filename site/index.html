@@ -3752,6 +3752,7 @@ const V={
     }
     const t=view.ticket;
     const closed=t.status==='resolved'||t.status==='closed';
+    const aiPending=t.source==='ai'&&!t.escalatedAt;
     $('#spBody').innerHTML=
       '<div class="card enter"><div class="card__h"><h3>'+esc(t.subject)+'</h3>'+
         '<span class="badge '+supportBadgeClass(t.status)+'" style="margin-left:auto">'+esc(t.statusLabel)+'</span></div>'+
@@ -3764,20 +3765,44 @@ const V={
             ).join(''):'<p class="t-small">Aucun message.</p>')+'</div>'+
         '</div></div>'+
       (closed?'<div class="card enter" style="margin-top:14px"><div class="card__b"><p class="t-small">Cette demande est close. Ouvrez une nouvelle demande si le problème revient.</p></div></div>':
+        (aiPending?'<div class="card enter" style="margin-top:14px"><div class="card__b stack"><p class="t-small">Votre conversation avec l’assistant est enregistrée. Aucun agent n’a encore été sollicité.</p><button class="btn btn--pri" id="spEscalate">Demander à un agent humain</button></div></div>':
         '<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>Répondre</h3></div>'+
           '<div class="card__b"><div class="field" style="margin:0"><label for="spReply">Votre message</label>'+
-            '<textarea id="spReply" maxlength="2000" placeholder="Ajoutez une précision…"></textarea></div></div>'+
-          '<div class="card__f"><button class="btn btn--pri" id="spSend">Envoyer</button></div></div>');
+            '<textarea id="spReply" maxlength="2000" placeholder="Ajoutez une précision…"></textarea></div>'+
+            '<div class="field" style="margin-top:12px"><label for="spFile">Photo ou fichier (5 Mo maximum)</label>'+
+            '<input type="file" id="spFile" accept=".jpg,.jpeg,.png,.webp,.pdf,.txt"></div></div>'+
+          '<div class="card__f"><button class="btn btn--pri" id="spSend">Envoyer</button></div></div>'));
 
     $$('[data-att]').forEach(a=>{ MP.signedAttachmentUrl(a.dataset.att).then(u=>{ if(u)a.href=u; }); });
+    const escBtn=$('#spEscalate');
+    if(escBtn)escBtn.onclick=async()=>{
+      busy('#spEscalate',true,'Transmission…');
+      try{
+        const transcript=view.messages
+          .filter(m=>m.authorKind==='user'||m.authorKind==='ai')
+          .map(m=>({role:m.aiGenerated?'assistant':'user',content:m.body}));
+        await MP.escalateToHuman(t.id,{transcript,language:t.language,priority:null});
+        toast('Conversation transmise à un agent.');
+        this.supportThread(id,MP);
+      }catch(err){
+        busy('#spEscalate',false);
+        toast(supportErrorText(err));
+      }
+    };
     const send=$('#spSend');
     if(send)send.onclick=async()=>{
+      const body=$('#spReply').value.trim();
+      const file=$('#spFile').files&&$('#spFile').files[0];
+      if(!body&&!file)return toast('Écrivez un message ou choisissez un fichier.');
       busy('#spSend',true,'Envoi…');
+      let attachment=null;
       try{
-        await MP.reply(t.id,$('#spReply').value);
+        if(file)attachment=await MP.uploadAttachment(t.id,file);
+        await MP.reply(t.id,body||(file?'Pièce jointe : '+file.name:''),attachment);
         toast('Message envoyé.');
         this.supportThread(id,MP);
       }catch(err){
+        if(attachment)await MP.removeAttachment(t.id,attachment).catch(()=>{});
         busy('#spSend',false);
         toast(supportErrorText(err));
       }
@@ -8506,6 +8531,7 @@ V.supportStaff=async function(){
         '<div class="sstmeta"><span>'+esc(t.categoryLabel)+'</span><span>Priorité <b>'+esc(t.priorityLabel)+'</b></span><span>'+esc(X.assignmentLabel(t,agents,st.meId))+'</span><span>'+esc(sstWhen(t.updatedAt))+'</span></div>'+
         '<div class="sstmsgs">'+(msgs.length?msgs.map(m=>'<div class="sstmsg'+(m.internal?' internal':'')+'">'+
           '<span class="sstmsg__b">'+esc(m.body)+'</span>'+
+          (m.attachment?'<a class="spmsg__a" data-staff-att="'+attr(m.attachment)+'" href="#">Pièce jointe</a>':'')+
           '<span class="sstmsg__d">'+(m.internal?'Note interne · ':'')+esc(sstWhen(m.createdAt))+'</span></div>').join(''):
           '<div class="p47note">'+ico('alert',2)+'<span>Aucun message dans cette demande.</span></div>')+'</div>'+
         '<div class="field"><label for="streply">Répondre <span class="opt">— visible par le demandeur sauf note interne</span></label>'+
@@ -8541,6 +8567,14 @@ V.supportStaff=async function(){
           '<div class="p47note">'+ico('alert',2)+'<span>Aucune demande pour ce filtre. Rien n\'est inventé.</span></div>')+
         '</div></div>'+
       (thread?detailCard():'');
+    if(thread){
+      $('[data-staff-att]').forEach(a=>{
+        X.signedAttachmentUrl(thread.ticket.id,a.dataset.staffAtt).then(url=>{
+          if(url){a.href=url;a.target='_blank';a.rel='noopener';}
+          else a.textContent='Pièce jointe indisponible';
+        }).catch(()=>{a.textContent='Pièce jointe indisponible';});
+      });
+    }
   }
 
   body.onclick=async function(e){
