@@ -21,8 +21,7 @@ cost_max = case code
   when 'seller_moderate' then 5
   when 'buyer_visual_search' then 7
   else cost_max
-end,
-updated_at = now()
+end
 where active = true
   and code in (
     'buyer_question',
