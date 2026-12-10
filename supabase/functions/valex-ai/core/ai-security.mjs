@@ -46,8 +46,15 @@ export function parseSecurityAssessment(raw) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     throw new TypeError("L'évaluation de sécurité doit être un objet JSON.");
   }
+  if (!["low", "medium", "high"].includes(input.confidence)) {
+    throw new TypeError("Le niveau de confiance de l'évaluation est invalide.");
+  }
+  if (!Array.isArray(input.evidence) || input.evidence.length > 8 ||
+      input.evidence.some((item) => typeof item !== "string" || !item.trim() || item.trim().length > 300)) {
+    throw new TypeError("Les éléments de preuve doivent être un tableau de textes courts.");
+  }
   const normalized = normalizeSecurityAssessment(input);
-  const rationale = String(input.rationale || "").trim().slice(0, 1200);
+  const rationale = typeof input.rationale === "string" ? input.rationale.trim().slice(0, 1200) : "";
   if (normalized.score <= SECURITY_SUSPENSION_THRESHOLD && (!rationale || normalized.evidence.length === 0)) {
     throw new TypeError("Une note critique exige une justification et des éléments concrets.");
   }
