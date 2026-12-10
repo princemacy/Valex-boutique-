@@ -460,15 +460,21 @@ export default {
       if (req.method !== "GET" && req.method !== "HEAD") {
         return new Response("Method not allowed", { status: 405, headers: { "allow": "GET, HEAD" } });
       }
-      if (u.pathname !== "/" && u.pathname !== "") {
+      const legalAssetRequestPath = u.pathname === "/" || u.pathname === "" ? legalAssetPath : u.pathname;
+      const legalStaticAssets = new Set(["/infos/legal.css"]);
+      if (legalAssetRequestPath !== legalAssetPath && !legalStaticAssets.has(legalAssetRequestPath)) {
         return secure(errorPage(404, u.origin));
       }
-      const assetUrl = new URL(legalAssetPath, u.origin);
+      const assetUrl = new URL(legalAssetRequestPath, u.origin);
       const asset = await env.ASSETS.fetch(new Request(assetUrl.toString(), { method: req.method, headers: req.headers, redirect: "manual" }));
       if (!asset.ok) return secure(errorPage(404, u.origin));
       const headers = new Headers(asset.headers);
-      headers.set("content-type", "text/html; charset=utf-8");
-      headers.set("cache-control", "public, max-age=300, s-maxage=900");
+      if (legalAssetRequestPath === legalAssetPath) {
+        headers.set("content-type", "text/html; charset=utf-8");
+        headers.set("cache-control", "public, max-age=300, s-maxage=900");
+      } else {
+        headers.set("cache-control", "public, max-age=3600, s-maxage=86400");
+      }
       return secure(new Response(req.method === "HEAD" ? null : asset.body, { status: asset.status, headers }));
     }
     if (u.pathname === "/api/firebase-config") {
