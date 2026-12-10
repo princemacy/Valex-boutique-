@@ -29,7 +29,10 @@ export function planAgents(input = {}) {
   if (input.wantsWeb || has(q, /recherche approfondie|compare.*source|source fiable|inconnu|v[eé]rifie sur internet/)) selected.add("research");
   if (has(q, /bug|erreur|technique|api|code|connexion|paiement|site ne fonctionne/)) selected.add("technical");
   if (selected.size === 1) selected.add(side);
-  if (selected.size > 2) selected.add("quality");
+  const specialistCountBeforeReview = [...selected].filter((id) =>
+    !["orchestrator", "security", "quality", "reporter"].includes(id)
+  ).length;
+  if (specialistCountBeforeReview > 1) selected.add("quality");
   selected.add("reporter");
   const specialistCount = [...selected].filter((id) =>
     !["orchestrator", "security", "quality", "reporter"].includes(id)
