@@ -6041,6 +6041,7 @@ V.sellerWallet=async function(){
   );
   const amount=$('#sellerWdAmount'),quoteBox=$('#sellerWdQuote'),form=$('#sellerWalletForm'),submit=$('#sellerWdSubmit');
   let quoteBusy=false;
+  let withdrawalKey=W.newIdempotencyKey();
   const preview=async()=>{
     if(!amount||!quoteBox||quoteBusy)return;
     const n=Number(amount.value),c=Number.isFinite(n)?Math.round(n*100):0;
@@ -6059,7 +6060,8 @@ V.sellerWallet=async function(){
     const destination=$('#sellerWdDestination')?.value||'';
     submit.disabled=true;submit.textContent='Envoi…';
     try{
-      await W.requestWithdrawal({amountCents:c,provider,destination,availableCents:wallet.withdrawableCents,idempotencyKey:W.newIdempotencyKey()});
+      await W.requestWithdrawal({amountCents:c,provider,destination,availableCents:wallet.withdrawableCents,idempotencyKey:withdrawalKey});
+      withdrawalKey=W.newIdempotencyKey();
       toast('Demande de retrait enregistrée. Le QG la traitera après vérification.');
       V.sellerWallet();
     }catch(err){
