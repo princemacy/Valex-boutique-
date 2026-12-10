@@ -1391,7 +1391,7 @@ Deno.serve(async (req) => {
       }
     }  }
 
-  let agentExecution: { specialists: string[]; quality_review: boolean; provider_calls: number } | null = null;
+  let agentExecution: { specialists: string[]; quality_review: boolean; provider_calls: number; external_provider_calls?: number } | null = null;
   const runTask = async () => {
     await runSecurityReview();
     const askWithAgents = async (messages: Msg[], options: { json?: boolean; signal?: AbortSignal; persona?: string } = {}) => {
@@ -1400,7 +1400,12 @@ Deno.serve(async (req) => {
         ask: (agentMessages: Msg[], agentOptions: any) => ask(agentMessages, agentOptions),
         options,
       });
-      agentExecution = result.execution;
+      const externalVisionCalls = task === "assistant" && Boolean(img900) ? 1 : 0;
+      agentExecution = {
+        ...result.execution,
+        provider_calls: result.execution.provider_calls + externalVisionCalls,
+        external_provider_calls: externalVisionCalls,
+      };
       return result;
     };
     const askCloudflareWithAgents = async (messages: Msg[], options: { json?: boolean; signal?: AbortSignal } = {}) => {
@@ -1409,7 +1414,12 @@ Deno.serve(async (req) => {
         ask: (agentMessages: Msg[], agentOptions: any) => askCloudflare(agentMessages, Boolean(agentOptions?.json), agentOptions?.signal),
         options,
       });
-      agentExecution = result.execution;
+      const externalVisionCalls = Boolean(img900) && (task === "describe" || task === "moderate") ? 1 : 0;
+      agentExecution = {
+        ...result.execution,
+        provider_calls: result.execution.provider_calls + externalVisionCalls,
+        external_provider_calls: externalVisionCalls,
+      };
       return result;
     };
     let out: any;
