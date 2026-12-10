@@ -1077,7 +1077,7 @@ Deno.serve(async (req) => {
     const question = String(body.question || "").slice(0, 1200);
     // Deterministic routing avoids making any model call before the mandatory
     // transversal security assessment in runTask.
-    const ruleRoute = (q: string) => /\\b(ma boutique|mon magasin|mes ventes|mes commandes vendeur|publier|modifier (un|le|mon) produit|fiche produit|stock de ma|inventaire de ma|chiffre d'affaires|retoucher|retouche|fond (premium|professionnel)|nouveau décor|variantes? photo|filigrane|studio photo|seller|my shop|my sales|inventory|product listing)\\b/i.test(q) ? "seller" : "buyer";
+    const ruleRoute = (q: string) => /\b(ma boutique|mon magasin|mes ventes|mes commandes vendeur|publier|modifier (un|le|mon) produit|fiche produit|stock de ma|inventaire de ma|chiffre d'affaires|retoucher|retouche|fond (premium|professionnel)|nouveau décor|variantes? photo|filigrane|studio photo|seller|my shop|my sales|inventory|product listing)\b/i.test(q) ? "seller" : "buyer";
     const routed = ruleRoute(question);
     task = routed === "seller" ? "seller" : "assistant";
     await logGuardEvent({ user_id: user.id, conversation_id: String(body.conversation_id || "") || null, assistant_mode: "auto", task, event_code: "auto_role_routed", severity: "info", provider: "router:rules", request_id: requestId, detail: "Routage déterministe vers le rôle adéquat; question non enregistrée dans la télémétrie." });
