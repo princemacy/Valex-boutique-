@@ -354,3 +354,18 @@ Commit GitHub : `3fa56c53b1f91dd5277f93bfe402bb85598a53d0`
 - Les 214 fonctions SECURITY DEFINER accessibles à `authenticated` doivent être conservées uniquement si leur garde d'identité, rôle, propriété ou délégation est démontrée. Le linter les signale même lorsque le contrôle est dans le corps.
 - Ne pas révoquer globalement EXECUTE : cela casserait des parcours métier et les politiques RLS.
 - L'issue GitHub #56 reste ouverte jusqu'à la fin des tests de contrat et de la revue du suivi commande.
+
+
+### Correctif de compatibilité RLS — même audit
+La première restriction anon des cinq helpers a révélé un effet de bord pendant les tests : plusieurs politiques RLS `TO public` appellent ces fonctions. Les requêtes anon sur profiles, shops, orders, order_items, order_events, shop_delivery, shop_payment, strikes, etc. renvoyaient alors `permission denied`.
+
+Cette restriction a été corrigée immédiatement avant clôture :
+- Migration `20261210135000_restore_rls_helper_anon_exec` appliquée.
+- Fichier `supabase/migrations/20261210135000_restore_rls_helper_anon_exec.sql`.
+- Commit : `ed6c3498b8ad4735984354aa9802286c66233965`.
+- Les cinq helpers sont maintenant accordés explicitement à `anon`, `authenticated` et `service_role`, sans privilège hérité de `PUBLIC`.
+- Test post-correctif : 20 lectures anon sur les tables couvertes par ces politiques réussissent à nouveau.
+- `is_admin()` continue de retourner false pour anon; les helpers de propriété renvoient false/null sans utilisateur authentifié.
+- Le comptage Security Advisor anon revient donc à 25 avertissements attendus, car ces helpers sont nécessaires à l'évaluation des politiques RLS publiques.
+
+Conclusion : ne pas tenter de réduire le nombre d'avertissements par révocation aveugle. La séparation entre helpers utilisés par RLS et endpoints RPC directement publics doit être traitée via des wrappers SECURITY INVOKER / schéma privé dans une phase dédiée, avec tests de non-régression des politiques.
