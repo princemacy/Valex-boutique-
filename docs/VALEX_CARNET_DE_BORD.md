@@ -484,3 +484,12 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - La transaction a été annulée ; aucune écriture de remboursement, de portefeuille ou de commande n'a été effectuée.
 - Security Advisor relu après les contrôles : aucune issue de sévérité critical (check complet). Les avertissements restent à 24 anon / 215 authenticated.
 - Limite : il s'agit d'une simulation SQL de claims, pas d'une session HTTP réelle.
+
+## 2026-12-10 — Confidentialité IA et synchronisation inter-appareils (correctif en préparation)
+- Diagnostic confirmé sur `main` SHA `4d66126cdfd14147d73e2d8835c070cf16609b20` : l'assistant d'achat `#/assistant` relisait et réécrivait ses conversations dans `sessionStorage.valex_ai`. Ce stockage est local à l'onglet/session du navigateur et n'est pas lié au compte; il explique l'affichage de conversations antérieures après une déconnexion sur le même appareil.
+- La fonction Edge `valex-ai` exige déjà un utilisateur Auth valide, vérifie que `conversation_id` appartient à `user.id`, lit les messages du propriétaire et enregistre les réponses IA vérifiées dans `ai_conversation_messages`.
+- Les tables `ai_conversations` et `ai_conversation_messages` ont RLS activé; les politiques SELECT/INSERT/UPDATE/DELETE restreignent les lignes à `auth.uid()`. Le rôle `anon` n'a pas SELECT sur ces deux tables.
+- La table `favorites` a également RLS et sa policy exige `user_id=auth.uid()`; l'accès anonyme ne renvoie donc aucune ligne.
+- Correctif préparé sur branche `fix/private-ai-history-account-sync-20261210` : l'écran assistant exige une session Auth fraîche, charge les conversations et messages du compte connecté depuis Supabase, crée et persiste les tours utilisateur dans les tables existantes, transmet le `conversation_id` à l'Edge Function, et n'utilise plus `sessionStorage.valex_ai`. L'événement SIGNED_OUT force le rerendu de la route pour retirer l'écran privé.
+- Aucun schéma ni migration de production modifié. Aucun contenu de conversation client lu/exporté pendant l'audit.
+- À valider avant publication : tests Node/CI, revue du diff, contrôle des policies/grants, workflow Worker, puis test réel avec deux comptes de test distincts et sans données personnelles. Tant que ces tests ne sont pas exécutés, ne pas annoncer le correctif comme publié ni complètement validé.
