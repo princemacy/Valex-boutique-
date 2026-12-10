@@ -42,7 +42,7 @@ test("specialist context redacts common secrets and does not accept empty specia
   await assert.rejects(() => executeAgentPipeline({
     plan: { agents: ["orchestrator", "technical", "reporter"], requiresQualityReview: false },
     task: "assistant",
-    messages: [{ role: "user", content: "token sk-12345678901234567890" }],
+    messages: [{ role: "user", content: "token sk-12345678901234567890 and SUPABASE_SERVICE_ROLE_KEY=verylongsecretvalue" }],
     ask: async (messages) => {
       specialistPrompt = messages[1].content;
       return { text: "   ", provider: "test" };
@@ -50,4 +50,5 @@ test("specialist context redacts common secrets and does not accept empty specia
   }), /aucun rapport/);
   assert.match(specialistPrompt, /SECRET REDACTED/);
   assert.doesNotMatch(specialistPrompt, /sk-12345678901234567890/);
+  assert.doesNotMatch(specialistPrompt, /verylongsecretvalue/);
 });
