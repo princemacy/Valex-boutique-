@@ -59,5 +59,6 @@ test("invalid scores are rejected and instructions forbid autonomous ban", () =>
   assert.throws(() => normalizeSecurityAssessment({ score: 11 }), RangeError);
   const prompt = securityAgentInstructions("fr");
   assert.match(prompt, /conversation complète/);
-  assert.match(prompt, /Ne bannis jamais/);\n  assert.match(prompt, /Ne pénalise jamais une personne pour sa langue/);
+  assert.match(prompt, /Ne bannis jamais/);
+  assert.match(prompt, /Ne pénalise jamais une personne pour sa langue/);
 });
