@@ -91,8 +91,8 @@ values
   ('seller_moderate','seller','chat',1,1,true),
   ('seller_fraud_scan','seller','chat',2,2,true),
   ('seller_shop_layout','seller','chat',5,5,true)
-on conflict (code, side, kind)
-do update set cost_min = excluded.cost_min, cost_max = excluded.cost_max, active = true;
+on conflict (code)
+do update set side = excluded.side, kind = excluded.kind, cost_min = excluded.cost_min, cost_max = excluded.cost_max, active = true;
 
 -- Plan credit amounts are finite per 30-day subscription cycle.
 update public.pro_plans set inc_chat = 500, inc_photo = 0, quota_visual = 0, quota_voice_min = 0
