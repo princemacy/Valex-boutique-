@@ -8115,7 +8115,7 @@ V.finances=async function(){
   topbar('back',{title:'Finances'});
   if(!S.user){ go('#/compte'); return; }
   this.set('<div class="phead enter"><div class="phead__t"><h1>Finances</h1>'+
-    '<p>Comptes, grand livre et retraits. Vue en lecture seule, réservée au propriétaire.</p></div></div>'+
+    '<p>Comptes, grand livre et retraits. Vue de contrôle réservée au propriétaire avec MFA.</p></div></div>'+
     '<div id="finbody">'+skeleton(2,'panel')+'</div>');
   const body=$('#finbody'); if(!body)return;
   const F=await financeModule();
@@ -8150,10 +8150,10 @@ V.finances=async function(){
   const sm=ov.summary;
   body.innerHTML='';
   body.insertAdjacentHTML('beforeend',
-    '<div class="card enter"><div class="card__h">'+ico('shield',2)+'<h3>Lecture seule</h3>'+
+    '<div class="card enter"><div class="card__h">'+ico('shield',2)+'<h3>Contrôle financier</h3>'+
       '<span class="badge badge--live" style="margin-left:auto">Propriétaire</span></div>'+
       '<div class="card__b"><div class="p47note">'+ico('check',2)+
-      '<span>Aucun mouvement n\'est déclenché depuis cette page. Les soldes viennent du serveur, en centimes entiers.</span></div>'+
+      '<span>Les soldes viennent du serveur, en centimes entiers. Les retraits exigent une décision confirmée par MFA ; aucun versement externe n’est envoyé automatiquement depuis cette page.</span></div>'+
       '<div class="fingrid">'+
         '<div class="fincard"><span class="fincard__l">Vendeurs · disponible</span><strong class="fincard__v">'+esc(finMoney(sm.sellerAvailableCents))+'</strong><span class="fincard__n">'+esc(String(sm.sellerCount))+' compte(s) vendeur</span></div>'+
         '<div class="fincard"><span class="fincard__l">Vendeurs · bloqué</span><strong class="fincard__v">'+esc(finMoney(sm.sellerBlockedCents))+'</strong><span class="fincard__n">Total des fonds bloqués</span></div>'+
