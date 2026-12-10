@@ -941,7 +941,10 @@ test("la gestion du mot de passe passe par Supabase Auth et exige une réauthent
   const programs = site("account-programs.js");
   assert.match(security, /auth\.signInWithPassword/);
   assert.match(security, /auth\.updateUser\(\{password:/);
-  assert.match(security, /resetPasswordForEmail/);
+  assert.match(security, /valex-password-reset/);
+  assert.match(site("index.html"), /action:'request'/);
+  assert.match(site("index.html"), /action:'verify'/);
+  assert.match(site("index.html"), /action:'set-password'/);
   assert.match(security, /getAuthenticatorAssuranceLevel/);
   assert.match(security, /12 caractères/);
   assert.doesNotMatch(security, /localStorage|sessionStorage|console\.(log|info|debug)/);
