@@ -429,3 +429,26 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 4. Tester sur une adresse externe contrôlée : signup, réception, ouverture du lien, confirmation, resend après le cooldown, recovery et réception finale. Vérifier les logs Auth et le statut d'envoi Brevo.
 
 **Statut : non résolu / configuration de production non vérifiée.** Ne pas désactiver la confirmation e-mail pour contourner le problème et ne pas déclarer le correctif terminé sans preuve de réception réelle.
+
+
+## 2026-12-10 — revue complémentaire des RPC SECURITY DEFINER
+
+- Revue des 24 fonctions SECURITY DEFINER encore exécutables par `anon`. Les fonctions examinées sont classées comme helpers RLS, fonctions de vitrine/statistiques agrégées, disponibilité de nom, télémétrie/feedback, ou suivi de commande. Aucun retrait de privilège supplémentaire n'a été appliqué sans preuve qu'il est sûr.
+- Vérifications ciblées des RPC sensibles authentifiées :
+  - `refund_complete` exige `require_role(['admin','owner'], true)` avant toute écriture de remboursement.
+  - `my_wallet_history` filtre le compte sur `auth.uid()`.
+  - `relay_queue` filtre sur `my_relay()`, qui renvoie uniquement le relais du gestionnaire connecté.
+  - `influencer_seller_pending_requests` filtre la boutique sur `shops.owner_id = auth.uid()` et les demandes sur `seller_id = auth.uid()`.
+  - `staff_confirm_mfa` exige `is_owner()` et vérifie le facteur MFA confirmé du compte ciblé.
+  - Les fonctions de portefeuille acheteur inspectées sont réservées à `authenticated` et utilisent l'identité de session.
+- `shop_order_public_stats` et `shop_level` exposent des métriques agrégées de boutique, sans identifiants ni détails de commandes individuelles. `shop_trust` conserve la dissimulation des sanctions internes pour les visiteurs non propriétaires/non administrateurs.
+- Le frontend `site/index.html` appelle directement `sb.rpc('order_by_paycode', {p_code: code})` depuis le parcours public « Payer pour quelqu'un ».
+- `private.take_paycode_limit()` identifie les visiteurs anonymes uniquement avec `cf-connecting-ip`; si cet en-tête est absent ou invalide, la fonction refuse le suivi. Elle n'utilise pas `x-forwarded-for`, choix conservé pour éviter de faire confiance à une valeur falsifiable par le client.
+- Recherche dans les journaux PostgREST/Edge des dernières 24 heures : aucun appel observé à `order_by_paycode`. La dépendance réelle à `cf-connecting-ip` sur le chemin Supabase public n'est donc pas encore validée par une session HTTP réelle. Ne pas modifier le limiteur avant un test navigateur anonyme contrôlé.
+- Dernier workflow GitHub Verify consulté : job en échec avec `runner_id=0`, nom de runner vide et aucune étape exécutée. Cela indique un échec avant exécution des étapes, mais ne prouve pas la cause (les logs détaillés restent indisponibles).
+- Aucun changement de schéma, de droits, de solde ou de données métier effectué pendant cette revue complémentaire.
+
+### Vérifications encore bloquantes
+1. Effectuer un appel anonyme HTTP contrôlé à `order_by_paycode` pour confirmer la présence de `cf-connecting-ip` sur le trajet réel du navigateur vers Supabase.
+2. Exécuter les tests HTTP multi-rôles avec de vraies sessions acheteur/vendeur/influenceur/personnel.
+3. Diagnostiquer pourquoi le runner GitHub ne démarre pas et obtenir les logs d'échec des workflows.
