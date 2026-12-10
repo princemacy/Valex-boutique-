@@ -13,3 +13,15 @@ test("the transversal security review is not conditional on billing or free quot
   assert.match(section, /svc_ai_security_assess/);
   assert.doesNotMatch(section, /if\s*\(\s*billing\s*\|\|\s*freeQuota\s*\)/);
 });
+
+test("the security agent runs before specialist execution and the general reporter", () => {
+  const security = source.indexOf("securityAgentInstructions(language)");
+  const specialist = source.indexOf("executeAgentPipeline({", security);
+  assert.ok(security >= 0 && specialist > security, "security review must precede specialist execution");
+  assert.match(source, /import \{ executeAgentPipeline \}/);
+  assert.match(source, /const askWithAgents = async/);
+  assert.match(source, /const askCloudflareWithAgents = async/);
+  assert.match(source, /agentExecution = result\.execution/);
+  assert.ok((source.match(/await askWithAgents\(/g) || []).length >= 4, "buyer, seller, support and translation paths must use the pipeline");
+  assert.match(source, /meta\.ai_agents = agentExecution/);
+});
