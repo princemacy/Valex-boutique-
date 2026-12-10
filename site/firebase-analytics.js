@@ -70,9 +70,14 @@
     }
     renderBanner(false);
   }
+  function removeConsentBanners() {
+    // Remove every duplicate, not only the first matching ID. This also
+    // cleans up banners left by an earlier script instance or stale DOM.
+    document.querySelectorAll('[id="va-analytics-consent"]').forEach(node => node.remove());
+  }
   function renderBanner(open) {
-    let old = document.getElementById('va-analytics-consent');
-    if (old) old.remove();
+    removeConsentBanners();
+    if (!open) return;
     const banner = document.createElement('section');
     banner.id = 'va-analytics-consent';
     banner.setAttribute('role', 'dialog');
@@ -80,7 +85,6 @@
     banner.innerHTML = '<div class="va-ac-copy"><strong>Confidentialité</strong><span>Mesure d’audience Firebase Analytics facultative. Aucun suivi avant votre choix. Pas de publicité personnalisée.</span></div><div class="va-ac-actions"><button type="button" data-choice="accepted">Autoriser la mesure</button><button type="button" data-choice="rejected">Refuser</button></div>';
     document.body.appendChild(banner);
     banner.querySelectorAll('[data-choice]').forEach(btn => btn.addEventListener('click', () => applyChoice(btn.dataset.choice)));
-    if (!open) banner.remove();
   }
   function installUI() {
     if (!document.getElementById('va-analytics-consent-style')) {
@@ -89,7 +93,8 @@
       style.textContent = '#va-analytics-consent{position:fixed;z-index:10050;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);max-width:680px;margin:auto;display:flex;gap:16px;align-items:center;justify-content:space-between;padding:16px;background:#fff;color:#171717;border:1px solid #ddd;border-radius:16px;box-shadow:0 12px 36px #0002;font:14px/1.45 system-ui}#va-analytics-consent .va-ac-copy{display:grid;gap:4px;max-width:42ch}#va-analytics-consent .va-ac-actions{display:flex;gap:8px;flex-wrap:wrap}#va-analytics-consent button{border:1px solid #d8d8d8;border-radius:999px;padding:9px 13px;background:#fff;color:#171717;font:600 12px system-ui;cursor:pointer}#va-analytics-consent button[data-choice=accepted]{background:#111;color:#fff;border-color:#111}@media(max-width:560px){#va-analytics-consent{display:grid;gap:10px;padding:13px}#va-analytics-consent .va-ac-actions{display:grid;grid-template-columns:1fr 1fr}#va-analytics-consent button{min-height:42px}}';
       document.head.appendChild(style);
     }
-    if (!readChoice()) renderBanner(true);
+    if (readChoice()) renderBanner(false);
+    else renderBanner(true);
     syncPrivacyPreferencesEntry();
     window.addEventListener('hashchange', syncPrivacyPreferencesEntry);
     const privacyObserver = new MutationObserver(syncPrivacyPreferencesEntry);
