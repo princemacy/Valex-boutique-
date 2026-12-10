@@ -2159,7 +2159,7 @@ async function fetchCatalog(opts){
 /* ==========================================================
    7. NAVIGATION
    ========================================================== */
-const VENDOR=['tableau-de-bord','ma-boutique','produits','commandes','livraison','paiement','publicite','parametres','statistiques','verification'];
+const VENDOR=['tableau-de-bord','ma-boutique','produits','commandes','livraison','paiement','portefeuille-vendeur','publicite','parametres','statistiques','verification'];
 const go=h=>{location.hash=h;};
 const META_HOME=['VAlex Boutique | Boutique en ligne en Haïti','Achetez et vendez en ligne en Haïti. Boutiques vérifiées, paiement à la livraison, support en français et en créole.'];
 const PAGE_META={
@@ -2265,6 +2265,7 @@ function paintNav(){
   const links=[['#/tableau-de-bord','home','Tableau de bord',''],['#/ma-boutique','shop','Ma boutique',''],
     ['#/produits','box','Produits',''],['#/commandes','cart','Commandes',''],
     ['#/livraison','truck','Livraison',''],['#/paiement','money','Paiement',''],
+    ['#/portefeuille-vendeur','wallet','Portefeuille',''],
     ['#/parrainage','gift','Parrainage',''],
     ['#/publicite','spark','Publicités',''],
     ['#/abonnement','crown','Abonnement','']];
@@ -2318,6 +2319,7 @@ async function route(){
     'livreurs':()=>V.couriers(), 'reglages':()=>V.prefs(), 'occasion':()=>V.occasion(a,(location.hash.split('/')[3]||'')), 'enfants':()=>V.kids(a,(location.hash.split('/')[3]||'')), 'tableau-de-bord':V.dash, 'ma-boutique':V.myShop,
     'produits':()=>a?V.productForm(a==='nouveau'?null:a):V.myProducts(),
     'commandes':V.orders, 'livraison':V.delivery, 'paiement':V.payment,
+    'portefeuille-vendeur':V.sellerWallet, 'portefeuille-partenaire':V.sellerWallet,
     'publicite':V.ads,
     'abonnement':()=>{topbar('public');}, 'parametres':V.settings,
     'videos':()=>V.feed(a), 'boutiques':()=>V.shopsList(), 'commander':()=>V.checkout(), 'merci':()=>V.thanks(),
@@ -4511,7 +4513,14 @@ Object.assign(V,{
   /* ---------- COMMANDES (vendeur) ---------- */
   async orders(){
     const tab=sessionStorage.getItem('valex_otab')||'new';
-    const map={new:['pending'],run:['confirmed','shipped'],done:['delivered'],off:['cancelled']};
+    const matchesTab=(o,k)=>{
+      const awaiting=o.payment_method==='online'&&o.fulfillment_state==='paid'&&(o.seller_decision==null||o.seller_decision==='pending');
+      if(k==='new')return o.status==='pending'||awaiting;
+      if(k==='run')return ['confirmed','shipped'].includes(o.status)&&!awaiting;
+      if(k==='done')return o.status==='delivered';
+      if(k==='off')return o.status==='cancelled';
+      return false;
+    };
     this.set('<div class="phead enter"><div class="phead__t"><h1>Commandes</h1><p>Acceptez vite : les clients achètent plus aux vendeurs qui répondent.</p></div></div>'+
       '<div class="tabs" role="tablist">'+[['new','Nouvelles'],['run','En cours'],['done','Livrées'],['off','Annulées']].map(([k,l])=>'<button role="tab" data-ot="'+attr(k)+'" aria-selected="'+(k===tab)+'">'+l+'<span class="tcount" id="c_'+k+'"></span></button>').join('')+'</div>'+
       '<div id="ores">'+skeleton(2,'orders')+'</div>');
@@ -4519,11 +4528,15 @@ Object.assign(V,{
     const {data,error}=await sb.from('orders').select('*, order_items(*)').eq('shop_id',S.shop.id).order('created_at',{ascending:false});
     if(error)return fail(error,'Commandes');
     const all=data||[];
-    Object.entries(map).forEach(([k,v])=>{const n=all.filter(o=>v.includes(o.status)).length; const e=$('#c_'+k); if(e&&n)e.textContent=n;});
-    const l=all.filter(o=>map[tab].includes(o.status));
+    ['new','run','done','off'].forEach(k=>{const n=all.filter(o=>matchesTab(o,k)).length; const e=$('#c_'+k); if(e)e.textContent=n?String(n):'';});
+    const l=all.filter(o=>matchesTab(o,tab));
     $('#ores').innerHTML=l.length?l.map(o=>{
       const msg='Bonjour '+(o.ship_name||'')+', ici '+S.shop.name+' (VAlex Boutique), au sujet de votre commande '+o.number+'.';
-      return '<div class="card" style="margin-bottom:12px"><div class="card__h"><h3>'+esc(o.number)+'</h3><span class="badge '+ORDER_BADGE[o.status]+'" style="margin-left:auto">'+ORDER_LABEL[o.status]+'</span></div><div class="card__b">'+
+      const awaiting=o.payment_method==='online'&&o.fulfillment_state==='paid'&&(o.seller_decision==null||o.seller_decision==='pending');
+      const orderLabel=awaiting?'Payée · à accepter':(ORDER_LABEL[o.status]||o.status);
+      const deadline=o.accept_by?new Date(o.accept_by).toLocaleString('fr-HT',{timeZone:'America/Port-au-Prince',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'dans les 24 heures';
+      return '<div class="card" style="margin-bottom:12px"><div class="card__h"><h3>'+esc(o.number)+'</h3><span class="badge '+(awaiting?'badge--warn':ORDER_BADGE[o.status])+'" style="margin-left:auto">'+esc(orderLabel)+'</span></div><div class="card__b">'+
+      (awaiting?'<div class="p47note warn" style="margin-bottom:10px">'+ico('clock',2)+'<span><b>Action requise sous 24 heures.</b> Acceptez cette commande avant le '+esc(deadline)+'. Sans réponse, elle expirera et le remboursement intégral du client sera lancé.</span></div>':'')+
       (o.order_items||[]).map(it=>'<div class="citem" style="border:0;padding:4px 0"><span class="citem__img">'+(it.image_path?'<img src="'+attr(prodImg(it.image_path))+'" alt="">':'')+'</span><span class="citem__b"><strong>'+esc(it.title)+'</strong><span class="t-small">'+esc(it.variant_label||'')+' × '+it.qty+'</span></span><b class="price">'+gds(it.line_total_cents||it.unit_price_cents*it.qty)+'</b></div>').join('')+
       '<table class="measure-tab" style="margin-top:8px">'+
       '<tr><td>Client</td><td>'+esc(o.ship_name||'—')+(o.ship_phone?' · +509 '+esc(o.ship_phone):'')+'</td></tr>'+
@@ -5989,6 +6002,76 @@ const HOWTO='<details class="howto"><summary>'+ico('help',2)+'Comment avancent l
   '<li><b>Annulée</b> — refus du vendeur (avec une raison), annulation par le client tant que c\'est « En attente », ou délai de 24 h dépassé.</li></ol>'+
   '<p class="t-small">Après 7 jours « Expédiée » sans livraison, le client peut ouvrir un « Problème » : le QG examine.</p></details>';
 
+V.sellerWallet=async function(){
+  if(!S.user){go('#/compte');return;}
+  const walletTitle=S.shop?'Portefeuille vendeur':'Portefeuille partenaire';
+  topbar('back',{title:walletTitle});
+  this.set('<div class="phead enter"><div class="phead__t"><h1>'+esc(walletTitle)+'</h1><p>Consultez vos fonds, vos retenues et vos demandes de retrait.</p></div></div><div class="card"><div class="card__b"><div class="sk sk-line" style="width:60%"></div></div></div>');
+  let W;
+  try{W=(await import('./wallet.js')).default;}catch(err){fail(err,'Portefeuille');return;}
+  let wallet,ledger,withdrawals;
+  try{[wallet,ledger,withdrawals]=await Promise.all([W.load(),W.loadLedger(50),W.loadWithdrawals()]);}
+  catch(err){this.set('<div class="card"><div class="card__b"><div class="p47note bad">'+ico('alert',2)+'<span>Le portefeuille n’a pas pu être chargé. Aucun mouvement n’a été effectué. '+esc((err&&err.message)||'Réessayez.')+'</span></div></div></div>');return;}
+  const fmt=W.formatCents;
+  const statusLabel={requested:'Demandé',approved:'Approuvé',processing:'En cours',paid:'Payé',rejected:'Refusé',failed:'Échec'};
+  this.set(
+    '<div class="phead enter"><div class="phead__t"><h1>'+esc(walletTitle)+'</h1><p>'+esc(S.shop&&S.shop.name||'Compte partenaire')+' · Les soldes et frais sont calculés par VAlex.</p></div></div>'+
+    '<div class="grid grid--3">'+
+      '<div class="card"><div class="card__b"><span class="t-small">Disponible</span><h2>'+esc(fmt(wallet.availableCents))+'</h2></div></div>'+
+      '<div class="card"><div class="card__b"><span class="t-small">Fonds bloqués</span><h2>'+esc(fmt(wallet.blockedCents))+'</h2></div></div>'+
+      '<div class="card"><div class="card__b"><span class="t-small">Retirable</span><h2>'+esc(fmt(wallet.withdrawableCents))+'</h2></div></div>'+
+    '</div>'+
+    '<div class="card enter" style="margin-top:12px"><div class="card__h">'+ico('ret',2)+'<h3>Demander un retrait</h3></div><div class="card__b">'+
+      '<div class="p47note warn">'+ico('info',2)+'<span>La demande réserve le montant sur votre solde. Le QG vérifie puis effectue le versement MonCash ou NatCash. Le statut « Payé » n’apparaît qu’après confirmation du versement externe.</span></div>'+
+      '<form id="sellerWalletForm" style="margin-top:12px">'+
+        '<div class="grid grid--2">'+
+          '<div class="field"><label for="sellerWdAmount">Montant à retirer (HTG)</label><input id="sellerWdAmount" type="number" min="10" step="0.01" required placeholder="Ex. 1500.00"></div>'+
+          '<div class="field"><label for="sellerWdProvider">Moyen de versement</label><select id="sellerWdProvider" required><option value="moncash">MonCash</option><option value="natcash">NatCash</option></select></div>'+
+        '</div>'+
+        '<div class="field"><label for="sellerWdDestination">Numéro du portefeuille destinataire</label><input id="sellerWdDestination" type="tel" inputmode="numeric" autocomplete="tel" maxlength="20" required placeholder="Ex. 509XXXXXXXX"></div>'+
+        '<div id="sellerWdQuote" class="t-small" aria-live="polite">Saisissez un montant pour calculer les frais et le net estimé.</div>'+
+        '<button class="btn btn--pri" type="submit" id="sellerWdSubmit">'+ico('send',2)+'Envoyer la demande</button>'+
+      '</form></div></div>'+
+    '<div class="card enter" style="margin-top:12px"><div class="card__h">'+ico('clock',2)+'<h3>Mes demandes de retrait</h3></div><div class="card__b">'+
+      (withdrawals.length?'<div class="finlist">'+withdrawals.map(w=>'<div class="finrow"><span class="finrow__l"><b>'+esc(statusLabel[w.status]||w.status)+'</b><em>'+esc(w.provider==='natcash'?'NatCash':'MonCash')+' · '+esc(w.destinationMasked||'')+' · '+esc(w.requestedAt?fdt(w.requestedAt):'—')+'</em></span><span class="finrow__m"><span>Net <b>'+esc(fmt(w.netCents))+'</b></span><span>Frais '+esc(fmt(w.feeCents))+'</span></span></div>').join('')+'</div>':'<div class="p47note">'+ico('info',2)+'<span>Aucune demande de retrait.</span></div>')+
+    '</div></div>'+
+    '<div class="card enter" style="margin-top:12px"><div class="card__h">'+ico('doc',2)+'<h3>Historique du portefeuille</h3></div><div class="card__b">'+
+      (ledger.length?'<div class="finlist">'+ledger.map(x=>'<div class="finrow"><span class="finrow__l"><b>'+esc(x.label||'Mouvement')+'</b><em>'+esc(x.memo||'')+' · '+esc(x.createdAt?fdt(x.createdAt):'—')+' · '+(x.bucket==='blocked'?'Bloqué':'Disponible')+'</em></span><span class="finrow__m"><b>'+esc(W.signedCents(x.amountCents))+'</b></span></div>').join('')+'</div>':'<div class="p47note">'+ico('info',2)+'<span>Aucune écriture pour le moment.</span></div>')+
+    '</div></div>'
+  );
+  const amount=$('#sellerWdAmount'),quoteBox=$('#sellerWdQuote'),form=$('#sellerWalletForm'),submit=$('#sellerWdSubmit');
+  let quoteBusy=false;
+  let withdrawalKey=W.newIdempotencyKey();
+  const preview=async()=>{
+    if(!amount||!quoteBox||quoteBusy)return;
+    const n=Number(amount.value),c=Number.isFinite(n)?Math.round(n*100):0;
+    if(c<1000){quoteBox.textContent='Minimum de retrait : 10,00 GDS.';return;}
+    quoteBusy=true;quoteBox.textContent='Calcul des frais…';
+    try{const q=await W.quote(c);quoteBox.textContent=q?'Frais estimés : '+fmt(q.feeCents)+' · Net estimé : '+fmt(q.netCents):'Les frais exacts seront confirmés par le serveur lors de la demande.';}
+    catch(_){quoteBox.textContent='Les frais exacts seront confirmés par le serveur.';}
+    quoteBusy=false;
+  };
+  if(amount)amount.addEventListener('change',preview);
+  if(amount)amount.addEventListener('blur',preview);
+  if(form)form.onsubmit=async e=>{
+    e.preventDefault();if(!submit)return;
+    const n=Number(amount&&amount.value),c=Number.isFinite(n)?Math.round(n*100):0;
+    const provider=$('#sellerWdProvider')?.value||'moncash';
+    const destination=$('#sellerWdDestination')?.value||'';
+    submit.disabled=true;submit.textContent='Envoi…';
+    try{
+      await W.requestWithdrawal({amountCents:c,provider,destination,availableCents:wallet.withdrawableCents,idempotencyKey:withdrawalKey});
+      withdrawalKey=W.newIdempotencyKey();
+      toast('Demande de retrait enregistrée. Le QG la traitera après vérification.');
+      V.sellerWallet();
+    }catch(err){
+      submit.disabled=false;submit.innerHTML=ico('send',2)+'Envoyer la demande';
+      const messages={montant_retrait_trop_faible:'Le retrait minimum est de 10 GDS.',solde_insuffisant:'Votre solde disponible est insuffisant.',numero_retrait_invalide:'Le numéro de portefeuille est invalide.',fournisseur_retrait_inconnu:'Moyen de versement non pris en charge.'};
+      toast(messages[err&&err.message]||(err&&err.message)||'La demande a été refusée.');
+    }
+  };
+};
+
 V.orders=async function(){
   const t=(location.hash.split('?t=')[1]||'pending');
   this.set('<div class="phead enter"><div class="phead__t"><h1>Commandes</h1><p>Acceptez vite : chaque commande a 24 h pour être acceptée.</p></div></div>'+
@@ -6046,11 +6129,14 @@ const _d=V.orderDetail;
 V.orderDetail=async function(id){
   await _d.call(this,id);
   const oid=String(id||'').split('?')[0];
-  const {data:o}=await sb.from('orders').select('id,status,accept_by,shop_id,cancel_reason').eq('id',oid).maybeSingle(); if(!o)return;
+  const {data:o}=await sb.from('orders').select('id,status,accept_by,shop_id,cancel_reason,fulfillment_state,seller_decision,payment_method').eq('id',oid).maybeSingle(); if(!o)return;
   const h=$('#view .phead');
-  const msg={pending:'Le vendeur n\'a pas encore accepté. Il a jusqu\'au <b>'+(o.accept_by?fdt(o.accept_by):'—')+'</b> ; sinon la commande est annulée toute seule et rien ne vous est demandé.',
-    confirmed:'Le vendeur a accepté : il prépare votre colis.', shipped:'Votre colis est en route. Donnez votre code seulement quand l\'article est dans vos mains.',
-    delivered:'Commande livrée. Merci d\'avoir commandé sur VAlex.', cancelled:'Commande annulée'+(o.cancel_reason?' : '+esc(o.cancel_reason):'.')}[o.status];
+  const awaiting=o.payment_method==='online'&&o.fulfillment_state==='paid'&&(o.seller_decision==null||o.seller_decision==='pending');
+  const msg=awaiting
+    ?'Paiement confirmé. Votre commande attend la réponse du vendeur avant le '+(o.accept_by?fdt(o.accept_by):'la fin du délai de 24 heures')+'. Si le vendeur refuse ou ne répond pas, un remboursement intégral sera lancé vers le portefeuille utilisé au paiement.'
+    :({pending:'Le vendeur n\'a pas encore accepté. Il a jusqu\'au <b>'+(o.accept_by?fdt(o.accept_by):'—')+'</b> pour répondre.',
+      confirmed:'Le vendeur a accepté : il prépare votre colis.', shipped:'Votre colis est en route. Donnez votre code seulement quand l\'article est dans vos mains.',
+      delivered:'Commande livrée. Merci d\'avoir commandé sur VAlex.', cancelled:'Commande annulée'+(o.cancel_reason?' : '+esc(o.cancel_reason):'.')}[o.status]);
   if(h&&msg)h.insertAdjacentHTML('afterend','<div class="ostate ostate--'+o.status+' enter" id="orderState">'+ico(o.status==='pending'?'clock':o.status==='cancelled'?'x':'pkg',2)+'<span>'+msg+'</span></div>'+HOWTO);
 };
 })();
@@ -7508,9 +7594,42 @@ V.orderDetail=async function(id){
       '<div class="card__h">'+ico('pkg',2)+'<h3>Suivi de la remise</h3>'+
         '<span class="badge '+p47Badge(o.state)+'" style="margin-left:auto">'+esc(o.stateLabel)+'</span></div>'+
       '<div class="card__b">'+bar+
-        '<div id="p47est" class="t-small"></div>'+
+        '<div id="p47acceptance"></div><div id="p47est" class="t-small"></div>'+
         '<div id="p47otp"></div><div id="p47dispute"></div><div id="p47proofs"></div>'+
       '</div></div>');
+
+  /* Paiement confirmé, acceptation vendeur et remboursement : états distincts. */
+  const acceptance=$('#p47acceptance');
+  if(acceptance){
+    if(o.state==='paid'&&(o.sellerDecision==null||o.sellerDecision==='pending')){
+      const deadline=o.acceptBy?new Date(o.acceptBy):null;
+      const when=deadline&&!Number.isNaN(deadline.getTime())
+        ?deadline.toLocaleString('fr-HT',{timeZone:'America/Port-au-Prince',dateStyle:'medium',timeStyle:'short'})
+        :'dans les 24 heures suivant le paiement';
+      acceptance.innerHTML='<div class="p47note warn">'+ico('clock',2)+'<span><b>Paiement confirmé. Votre commande attend la réponse du vendeur.</b> La boutique doit accepter avant le '+esc(when)+'. Si elle refuse ou ne répond pas à temps, VAlex lance un remboursement intégral vers le portefeuille utilisé au paiement.</span></div>'+
+        (o.canBuyerCancel?'<button class="btn btn--danger btn--sm" id="buyerCancelPaid" style="margin-top:8px">Annuler ma commande</button>':'');
+      const cancel=$('#buyerCancelPaid');
+      if(cancel)cancel.onclick=async()=>{
+        const ok=await ask({title:'Annuler cette commande ?',body:'<p>Un remboursement intégral sera demandé vers le même portefeuille MonCash utilisé pour payer. La commande affichera « Remboursement en cours » jusqu’à la confirmation du transfert.</p>',ok:'Confirmer l’annulation',danger:true});
+        if(!ok)return;
+        busy(cancel,true,'Annulation…');
+        try{
+          await O.transition(o.id,'cancelled','Annulation demandée par l’acheteur avant acceptation.');
+          toast('Demande enregistrée. Le remboursement est suivi séparément.');
+          V.orderDetail(id);
+        }catch(err){busy(cancel,false);toast(p47Error(err));}
+      };
+    }else if(o.state==='refund_pending'){
+      acceptance.innerHTML='<div class="p47note warn">'+ico('clock',2)+'<span><b>Remboursement en cours.</b> VAlex a demandé la restitution intégrale. La commande ne sera marquée « remboursée » qu’après confirmation du transfert par Kobara.</span></div>';
+    }else if(o.state==='refunded'){
+      acceptance.innerHTML='<div class="p47note ok">'+ico('check',2)+'<span><b>Remboursement confirmé.</b> Le transfert de restitution a été confirmé.</span></div>';
+    }else if(o.sellerDecision==='accepted'){
+      const acceptedAt=o.sellerDecidedAt?new Date(o.sellerDecidedAt).toLocaleString('fr-HT',{timeZone:'America/Port-au-Prince',dateStyle:'medium',timeStyle:'short'}):'';
+      acceptance.innerHTML='<div class="p47note ok">'+ico('check',2)+'<span><b>Commande acceptée par le vendeur.</b>'+(acceptedAt?' Le '+esc(acceptedAt)+'.':'')+' Le vendeur peut maintenant la préparer.</span></div>';
+    }else if(o.sellerDecision==='rejected'||o.sellerDecision==='expired'){
+      acceptance.innerHTML='<div class="p47note warn">'+ico('alert',2)+'<span><b>'+(o.sellerDecision==='expired'?'Délai dépassé':'Commande refusée')+'.</b> Le remboursement intégral est suivi jusqu’à la confirmation du transfert.</span></div>';
+    }
+  }
 
   /* Delais indicatifs : le serveur reste la source. */
   (async()=>{
@@ -7630,7 +7749,7 @@ V.orders=async function(){
   const O=await ordersModule();
   if(!O||!S.shop)return;
   const {data,error}=await sb.from('orders')
-    .select('id,fulfillment_state,delivery_mode').eq('shop_id',S.shop.id);
+    .select('id,fulfillment_state,delivery_mode,seller_decision,accept_by,paid_at,seller_decided_at').eq('shop_id',S.shop.id);
   if(error)return;                                  /* p47 absente */
   const byId={};
   (data||[]).forEach(r=>{ if(r.fulfillment_state)byId[r.id]=r; });
@@ -7643,12 +7762,20 @@ V.orders=async function(){
     ['confirm','ship','deliver','cancel'].forEach(a=>{
       const old=foot.querySelector('[data-oa="'+a+'"]'); if(old)old.remove();
     });
-    const targets=O.sellerTransitions({state:row.fulfillment_state,deliveryMode:row.delivery_mode});
+    const waiting=row.fulfillment_state==='paid'&&(row.seller_decision==null||row.seller_decision==='pending');
+    const targets=O.sellerTransitions({state:row.fulfillment_state,deliveryMode:row.delivery_mode,sellerDecision:row.seller_decision,acceptBy:row.accept_by});
+    if(waiting&&!foot.querySelector('[data-accept-deadline]')){
+      const deadline=row.accept_by?new Date(row.accept_by).toLocaleString('fr-HT',{timeZone:'America/Port-au-Prince',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'dans les 24 heures';
+      const note=document.createElement('p'); note.className='t-small'; note.dataset.acceptDeadline='1';
+      note.style.cssText='width:100%;margin:0 0 8px;color:var(--pine-3);font-weight:650';
+      note.textContent='Paiement reçu. À accepter avant le '+deadline+'. À défaut : expiration et remboursement du client.';
+      foot.prepend(note);
+    }
     targets.forEach(to=>{
       const b2=document.createElement('button');
       b2.className='btn btn--sm '+(to==='cancelled'?'btn--danger':to==='delivered_pending_confirmation'?'btn--mango':'btn--pri');
-      b2.dataset.p47=b.dataset.o; b2.dataset.to=to;
-      b2.textContent=O.transitionLabel(to);
+      b2.dataset.p47=b.dataset.o; b2.dataset.to=to; b2.dataset.orderState=row.fulfillment_state;
+      b2.textContent=to==='cancelled'&&waiting?'Refuser la commande':O.transitionLabel(to);
       foot.appendChild(b2);
     });
   });
@@ -7656,8 +7783,9 @@ V.orders=async function(){
     const to=b.dataset.to;
     let note=null;
     if(to==='cancelled'){
-      const ok=await ask({title:'Annuler cette commande ?',
-        body:'<p>Le stock est remis en vente et le client est prévenu dans son suivi.</p>'+
+      const waiting=b.dataset.orderState==='paid';
+      const ok=await ask({title:waiting?'Refuser cette commande payée ?':'Annuler cette commande ?',
+        body:'<p>'+(waiting?'Le client sera remboursé intégralement. Le transfert vers son portefeuille sera suivi jusqu’à confirmation.':'Le stock est remis en vente et le client est prévenu dans son suivi.')+'</p>'+
           '<div class="field" style="margin:10px 0 0"><label for="p47n">Raison</label>'+
           '<input type="text" id="p47n" maxlength="500" placeholder="Article plus disponible…"></div>',
         ok:'Annuler la commande',danger:true});
@@ -7991,7 +8119,7 @@ V.finances=async function(){
   topbar('back',{title:'Finances'});
   if(!S.user){ go('#/compte'); return; }
   this.set('<div class="phead enter"><div class="phead__t"><h1>Finances</h1>'+
-    '<p>Comptes, grand livre et retraits. Vue en lecture seule, réservée au propriétaire.</p></div></div>'+
+    '<p>Comptes, grand livre et retraits. Vue de contrôle réservée au propriétaire avec MFA.</p></div></div>'+
     '<div id="finbody">'+skeleton(2,'panel')+'</div>');
   const body=$('#finbody'); if(!body)return;
   const F=await financeModule();
@@ -8026,10 +8154,10 @@ V.finances=async function(){
   const sm=ov.summary;
   body.innerHTML='';
   body.insertAdjacentHTML('beforeend',
-    '<div class="card enter"><div class="card__h">'+ico('shield',2)+'<h3>Lecture seule</h3>'+
+    '<div class="card enter"><div class="card__h">'+ico('shield',2)+'<h3>Contrôle financier</h3>'+
       '<span class="badge badge--live" style="margin-left:auto">Propriétaire</span></div>'+
       '<div class="card__b"><div class="p47note">'+ico('check',2)+
-      '<span>Aucun mouvement n\'est déclenché depuis cette page. Les soldes viennent du serveur, en centimes entiers.</span></div>'+
+      '<span>Les soldes viennent du serveur, en centimes entiers. Les retraits exigent une décision confirmée par MFA ; aucun versement externe n’est envoyé automatiquement depuis cette page.</span></div>'+
       '<div class="fingrid">'+
         '<div class="fincard"><span class="fincard__l">Vendeurs · disponible</span><strong class="fincard__v">'+esc(finMoney(sm.sellerAvailableCents))+'</strong><span class="fincard__n">'+esc(String(sm.sellerCount))+' compte(s) vendeur</span></div>'+
         '<div class="fincard"><span class="fincard__l">Vendeurs · bloqué</span><strong class="fincard__v">'+esc(finMoney(sm.sellerBlockedCents))+'</strong><span class="fincard__n">Total des fonds bloqués</span></div>'+
@@ -8071,11 +8199,44 @@ V.finances=async function(){
   body.appendChild(wdCard);
   const wd=ov.withdrawals.slice(0,40);
   wdCard.innerHTML='<div class="card__h">'+ico('ret',2)+'<h3>Demandes de retrait</h3><span class="badge badge--soon" style="margin-left:auto">'+esc(String(ov.withdrawals.length))+'</span></div>'+
-    '<div class="card__b">'+(wd.length?'<div class="finlist">'+wd.map(w=>
-      '<div class="finrow"><span class="finrow__l"><b>'+esc(w.statusLabel)+' · '+esc(w.provider==='natcash'?'NatCash':w.provider==='moncash'?'MonCash':'Retrait')+'</b>'+
-      '<em>'+esc(w.destination||'')+' · '+esc(finWhen(w.requestedAt))+'</em></span>'+
-      '<span class="finrow__m"><span>Net <b>'+esc(finMoney(w.netCents))+'</b></span><span>Frais '+esc(finMoney(w.feeCents))+'</span></span></div>').join('')+'</div>':
+    '<div class="card__b"><p class="t-small">Le QG effectue le versement MonCash/NatCash hors site. Marquez « Payé » uniquement après confirmation du transfert externe. Les décisions exigent une session MFA.</p>'+
+    (wd.length?'<div class="finlist">'+wd.map(w=>{
+      const active=['requested','approved','processing'].includes(w.status);
+      const actions=w.status==='requested'?[['approved','Approuver'],['rejected','Refuser']]:
+        w.status==='approved'?[['processing','Marquer en cours'],['paid','Confirmer payé'],['rejected','Refuser']]:
+        w.status==='processing'?[['paid','Confirmer payé'],['failed','Échec du versement']]:[];
+      return '<div class="finrow" data-wd-row="'+attr(w.id)+'"><span class="finrow__l"><b>'+esc(w.statusLabel)+' · '+esc(w.provider==='natcash'?'NatCash':w.provider==='moncash'?'MonCash':'Retrait')+'</b>'+
+      '<em>'+esc(w.destination||'')+' · '+esc(finWhen(w.requestedAt))+' · demande '+esc(w.id.slice(0,8))+'</em></span>'+
+      '<span class="finrow__m"><span>Net <b>'+esc(finMoney(w.netCents))+'</b></span><span>Frais '+esc(finMoney(w.feeCents))+'</span></span>'+
+      (active?'<div class="field" style="width:100%;margin-top:8px"><label>Référence du versement externe (obligatoire pour « Payé »)</label><input data-wd-ref maxlength="200" placeholder="Référence MonCash/NatCash"></div>'+
+        '<div class="field" style="width:100%;margin-top:6px"><label>Note de traitement (obligatoire pour refus/échec)</label><input data-wd-note maxlength="300" placeholder="Motif ou preuve de versement"></div>'+
+        '<div class="btn-row" style="width:100%;margin-top:8px">'+actions.map(([to,label])=>'<button class="btn btn--sm '+(to==='rejected'||to==='failed'?'btn--danger':'btn--pri')+'" data-wd-action="'+to+'">'+esc(label)+'</button>').join('')+'</div>':'')+
+      '</div>';
+    }).join('')+'</div>':
       '<div class="p47note">'+ico('alert',2)+'<span>Aucune demande de retrait.</span></div>')+'</div>';
+  wdCard.querySelectorAll('[data-wd-action]').forEach(btn=>btn.onclick=async()=>{
+    const row=btn.closest('[data-wd-row]'); if(!row)return;
+    const request=ov.withdrawals.find(x=>x.id===row.dataset.wdRow); if(!request)return;
+    const status=btn.dataset.wdAction;
+    const ref=(row.querySelector('[data-wd-ref]')||{}).value?.trim()||'';
+    const note=(row.querySelector('[data-wd-note]')||{}).value?.trim()||'';
+    if(status==='paid'&&(!ref||ref.length>200)){toast('Saisissez la référence du versement confirmé.');return;}
+    if(['rejected','failed'].includes(status)&&note.length<10){toast('Ajoutez un motif de 10 caractères minimum.');return;}
+    const confirmText=status==='paid'
+      ?'Je confirme que le versement externe est terminé et que le montant net est arrivé au portefeuille du vendeur.'
+      :['rejected','failed'].includes(status)
+        ?'Le versement n’a pas été effectué. Le système restituera intégralement le montant et les frais au portefeuille du vendeur.'
+        :'Cette décision met à jour le traitement de la demande, sans déclencher de transfert automatique.';
+    const ok=await ask({title:'Confirmer : '+({approved:'approuver',processing:'mettre en cours',paid:'marquer payé',rejected:'refuser',failed:'enregistrer un échec'}[status]||status)+' ?',body:'<p>'+esc(finMoney(request.amountCents))+' · net '+esc(finMoney(request.netCents))+'</p><p>'+esc(confirmText)+'</p>',ok:'Confirmer',danger:['rejected','failed'].includes(status)});
+    if(!ok)return;
+    busy(btn,true,'Traitement…');
+    try{
+      const {data,error}=await sb.rpc('withdrawal_decide',{p_id:request.id,p_status:status,p_ref:ref||null,p_note:note||null});
+      if(error)throw error;
+      toast('Décision de retrait enregistrée.');
+      V.finances();
+    }catch(err){busy(btn,false);toast((err&&err.message)||'Décision refusée.');}
+  });
 
   const feeCard=document.createElement('div');
   feeCard.className='card enter';
@@ -8211,6 +8372,69 @@ V.refunds=async function(){
       '</div>';
     }).join('')+'</div>':
       '<div class="p47note">'+ico('alert',2)+'<span>Aucune demande de remboursement. Aucun remboursement n\'est inventé.</span></div>')+'</div>';
+
+  /* Rapprochement des retraits Kobara qui restent en vérification.
+     Aucun état "completed" n'est posé sans preuve saisie par un admin AAL2. */
+  let kobaraPayouts=[], kobaraPayoutError=null;
+  try{ kobaraPayouts=await R.loadKobaraRefunds(); }
+  catch(err){ kobaraPayoutError=(err&&err.message)||'Lecture des retraits Kobara impossible.'; }
+  const kpCard=document.createElement('div');
+  kpCard.className='card enter';
+  body.appendChild(kpCard);
+  const moneyInput=(c)=>Number(c||0)/100;
+  kpCard.innerHTML='<div class="card__h">'+ico('shield',2)+'<h3>Rapprochement des remboursements Kobara</h3>'+
+    '<span class="badge badge--warn" style="margin-left:auto">'+esc(String(kobaraPayouts.length))+'</span></div>'+
+    '<div class="card__b">'+
+    '<div class="p47note warn">'+ico('alert',2)+'<span>Un retrait Kobara peut rester en vérification. Ne confirmez ici que si le dashboard Kobara indique « Completed » et que le montant net a bien été envoyé. Aucun nouvel envoi automatique n’est créé depuis cette page.</span></div>'+
+    (kobaraPayoutError?'<div class="p47note bad" style="margin-top:10px">'+ico('alert',2)+'<span>'+esc(kobaraPayoutError)+'</span></div>':
+      (kobaraPayouts.length?'<div class="rflist" style="margin-top:12px">'+kobaraPayouts.map(p=>{
+        const tone=p.status==='manual_review'?'badge--out':'badge--warn';
+        const expectedFee=Math.max(0,p.grossCents-p.amountCents);
+        const feeDefault=p.providerFeeCents==null?expectedFee:p.providerFeeCents;
+        const netDefault=p.providerNetCents==null?p.amountCents:p.providerNetCents;
+        return '<div class="rfitem" data-krow="'+attr(p.id)+'">'+
+          '<div class="rfitem__h"><b>'+esc(rfMoney(p.amountCents))+'</b><span class="badge '+tone+'" style="margin-left:auto">'+esc(p.status==='manual_review'?'Vérification manuelle':'En traitement')+'</span></div>'+
+          '<div class="rfitem__m">Commande '+esc(p.orderNumber||p.orderId)+' · '+esc(String(p.method||'MonCash').toUpperCase())+' · destination '+esc(p.destinationMasked||'non disponible')+'</div>'+
+          '<div class="rfitem__m">Brut attendu : '+esc(rfMoney(p.grossCents))+(p.providerStatus?' · statut Kobara : '+esc(p.providerStatus):'')+(p.providerReference?' · référence : '+esc(p.providerReference):'')+'</div>'+
+          (p.errorCode||p.errorMessage?'<div class="p47note bad" style="margin-top:8px">'+ico('alert',2)+'<span>'+esc([p.errorCode,p.errorMessage].filter(Boolean).join(' · '))+'</span></div>':'')+
+          '<div class="grid grid--2" style="margin-top:10px">'+
+            '<div class="field"><label>Référence du retrait terminé</label><input type="text" maxlength="200" data-kref value="'+attr(p.providerReference||'')+'" placeholder="Référence Kobara"></div>'+
+            '<div class="field"><label>Montant brut (HTG)</label><input type="number" min="0" step="0.01" data-kgross value="'+moneyInput(p.grossCents).toFixed(2)+'"></div>'+
+            '<div class="field"><label>Frais Kobara (HTG)</label><input type="number" min="0" step="0.01" data-kfee value="'+moneyInput(feeDefault).toFixed(2)+'"></div>'+
+            '<div class="field"><label>Net reçu (HTG)</label><input type="number" min="0" step="0.01" data-knet value="'+moneyInput(netDefault).toFixed(2)+'"></div>'+
+          '</div>'+
+          '<div class="field" style="margin-top:8px"><label>Justification de vérification (10 caractères minimum)</label><textarea rows="2" maxlength="500" data-knote placeholder="Ex. : Statut Completed vérifié dans Kobara, net confirmé…"></textarea></div>'+
+          '<button class="btn btn--pri btn--sm" data-kreconcile="'+attr(p.id)+'">'+ico('shield')+'Confirmer le remboursement terminé</button>'+
+        '</div>';
+      }).join('')+'</div>':
+        '<div class="p47note">'+ico('check',2)+'<span>Aucun retrait Kobara en attente de rapprochement.</span></div>'))+
+    '</div>';
+  kpCard.querySelectorAll('[data-kreconcile]').forEach(btn=>btn.onclick=async()=>{
+    const payout=kobaraPayouts.find(x=>x.id===btn.dataset.kreconcile);
+    const row=btn.closest('[data-krow]'); if(!payout||!row)return;
+    const ref=(row.querySelector('[data-kref]')||{}).value?.trim()||'';
+    const parseMoney=(v)=>{const n=Number(String(v??'').trim().replace(',','.'));return Number.isFinite(n)&&n>=0?Math.round(n*100):null;};
+    const gross=parseMoney((row.querySelector('[data-kgross]')||{}).value);
+    const fee=parseMoney((row.querySelector('[data-kfee]')||{}).value);
+    const net=parseMoney((row.querySelector('[data-knet]')||{}).value);
+    const note=(row.querySelector('[data-knote]')||{}).value?.trim()||'';
+    if(!ref||ref.length>200||gross!==payout.grossCents||fee===null||net===null||gross!==fee+net||net<payout.amountCents||note.length<10){
+      toast('Vérifiez la référence, les trois montants, le net intégral et la justification.');return;
+    }
+    const ok=await ask({title:'Confirmer le remboursement Kobara terminé ?',body:
+      '<p>Commande '+esc(payout.orderNumber||payout.orderId)+' · '+esc(rfMoney(payout.amountCents))+'</p>'+
+      '<p>Brut : '+esc(rfMoney(gross))+' · frais : '+esc(rfMoney(fee))+' · net : '+esc(rfMoney(net))+'</p>'+
+      '<div class="p47note bad"><span>Je confirme avoir vérifié dans le dashboard Kobara que ce retrait est réellement « Completed », que cette référence correspond à cette commande et que le montant net est arrivé au portefeuille du client.</span></div>'+
+      '<p class="t-small">Cette action écrit la transaction de remboursement dans le ledger et clôture la retenue vendeur. Elle est irréversible.</p>',
+      ok:'Confirmer le rapprochement',danger:true});
+    if(!ok)return;
+    busy(btn,true,'Vérification…');
+    try{
+      await R.reconcileKobaraRefund({payoutId:payout.id,providerRef:ref,grossCents:gross,feeCents:fee,netCents:net,note});
+      toast('Remboursement rapproché. Le portefeuille et la commande sont synchronisés.');
+      V.refunds();
+    }catch(err){busy(btn,false);toast(R.errorText(err));}
+  });
 
   const busyIntents=new Set(refunds.filter(r=>['requested','under_review','approved','processing','completed'].includes(r.status)).map(r=>r.intentId));
   const available=intents.filter(i=>!busyIntents.has(i.id));
@@ -10135,6 +10359,7 @@ async function start(){
       const paymentCard =
         '<section class="card enter" style="margin-top:14px"><div class="card__h"><h3>Paiement sécurisé par VAlex</h3></div>' +
         '<div class="card__b"><p class="t-small">Le paiement est regroupé en une seule session sécurisée VAlex, même si votre panier contient plusieurs boutiques. VAlex confirme la commande uniquement après la confirmation serveur du paiement.</p>' +
+        '<div class="p47note warn" style="margin-top:10px">'+ico('clock',2)+'<span><b>Acceptation sous 24 heures.</b> Après confirmation du paiement, chaque vendeur a 24 heures pour accepter sa commande. En cas de refus ou d’expiration, VAlex lance un remboursement intégral vers le même portefeuille MonCash. Le statut « remboursée » n’apparaît qu’après confirmation du transfert.</span></div>' +
         '<div class="picks" style="margin-top:10px">' +
         '<label class="pick ' + (method === "moncash" ? "on" : "") + '"><input type="radio" name="kobara-method" value="moncash" checked>' +
         '<span><strong>MonCash</strong><span>Vous payez sur la page sécurisée de paiement VAlex.</span></span></label>' +

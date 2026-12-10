@@ -11,6 +11,12 @@ import {
   normalizeAdRows,
 } from "../site/ads-core.mjs";
 
+import {
+  buyerTransitions,
+  normalizeOrder,
+  sellerTransitions,
+} from "../site/orders-core.mjs";
+
 const site = (name) => readFileSync(new URL(`../site/${name}`, import.meta.url), "utf8");
 const repoFile = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const repoExists = (path) => existsSync(new URL(`../${path}`, import.meta.url));
@@ -1449,4 +1455,121 @@ test("les préférences Analytics restent accessibles depuis la politique de con
   assert.doesNotMatch(analytics, /id\s*=\s*['"]va-analytics-settings|#va-analytics-settings/);
   assert.match(analytics, /data-va-analytics-settings/);
   assert.match(analytics, /renderBanner\(true\)/);
+});
+
+
+test("les commandes payées attendent l’acceptation vendeur pendant 24 heures", () => {
+  const now = Date.parse("2026-12-10T12:00:00Z");
+  const future = "2026-12-11T12:00:00.000Z";
+  const expired = "2026-12-10T11:59:59.000Z";
+  assert.deepEqual(
+    sellerTransitions({ state: "paid", deliveryMode: "delivery", sellerDecision: "pending", acceptBy: future, now }),
+    ["accepted_by_seller", "cancelled"],
+  );
+  assert.deepEqual(
+    sellerTransitions({ state: "paid", deliveryMode: "delivery", sellerDecision: "pending", acceptBy: expired, now }),
+    [],
+  );
+  assert.deepEqual(
+    sellerTransitions({ state: "paid", deliveryMode: "delivery", sellerDecision: "pending", acceptBy: null, now }),
+    [],
+  );
+  assert.deepEqual(
+    buyerTransitions({ state: "paid", sellerDecision: "pending", acceptBy: future, now }),
+    ["cancelled"],
+  );
+  assert.deepEqual(
+    buyerTransitions({ state: "paid", sellerDecision: "pending", acceptBy: expired, now }),
+    [],
+  );
+  assert.deepEqual(
+    buyerTransitions({ state: "paid", sellerDecision: "accepted", acceptBy: future, now }),
+    [],
+  );
+  assert.deepEqual(
+    buyerTransitions({ state: "paid", sellerDecision: null, acceptBy: future, now }),
+    [],
+  );
+});
+
+test("la commande normalisée expose l’acceptation sans données privées de paiement", () => {
+  const order = normalizeOrder({
+    id: "11111111-1111-4111-8111-111111111111",
+    fulfillment_state: "paid",
+    status: "confirmed",
+    delivery_mode: "delivery",
+    buyer_id: "22222222-2222-4222-8222-222222222222",
+    shop_id: "33333333-3333-4333-8333-333333333333",
+    payment_method: "online",
+    payment_status: "received",
+    seller_decision: "pending",
+    paid_at: "2026-12-10T12:00:00.000Z",
+    accept_by: "2026-12-11T12:00:00.000Z",
+    seller_decided_at: null,
+  });
+  assert.equal(order.state, "paid");
+  assert.equal(order.sellerDecision, "pending");
+  assert.equal(order.acceptBy, "2026-12-11T12:00:00.000Z");
+  assert.equal(order.canBuyerCancel, true);
+  assert.equal(Object.hasOwn(order, "destination_phone"), false);
+});
+
+test("les parcours acheteur et vendeur montrent l’acceptation et le remboursement", () => {
+  const html = site("index.html");
+  const orders = site("orders.js");
+  const core = site("orders-core.mjs");
+  assert.match(html, /Payée · à accepter/);
+  assert.match(html, /Action requise sous 24 heures/);
+  assert.match(html, /buyerCancelPaid/);
+  assert.match(html, /Remboursement en cours/);
+  assert.match(orders, /seller_decision,paid_at,accept_by,seller_decided_at/);
+  assert.match(core, /acceptBy/);
+});
+
+
+test("les remboursements Kobara en traitement ont un rapprochement manuel protégé par MFA", () => {
+  const html = site("index.html");
+  const refunds = site("refunds.js");
+  const migration = repoFile("supabase/migrations/20261210150628_kobara_refund_manual_reconciliation.sql");
+  assert.match(html, /Rapprochement des remboursements Kobara/);
+  assert.match(html, /dashboard Kobara indique « Completed »/);
+  assert.match(html, /data-kreconcile/);
+  assert.match(refunds, /admin_kobara_refunds_list/);
+  assert.match(refunds, /admin_kobara_refund_reconcile/);
+  assert.match(migration, /require_role\(ARRAY\['owner','admin'\], true\)/);
+  assert.match(migration, /kobara-order-refund:/);
+  assert.match(migration, /destination_masked/);
+  assert.match(migration, /REVOKE ALL ON FUNCTION public\.admin_kobara_refund_reconcile/);
+  assert.doesNotMatch(migration, /GRANT EXECUTE ON FUNCTION public\.admin_kobara_refund_reconcile[^;]* TO anon/i);
+});
+
+
+test("le portefeuille vendeur utilise le grand livre RLS et le solde retirable", () => {
+  const html = site("index.html");
+  const wallet = site("wallet.js");
+  assert.match(html, /portefeuille-vendeur/);
+  assert.match(html, /Portefeuille vendeur/);
+  assert.match(html, /withdrawableCents/);
+  assert.match(html, /withdrawal_decide/);
+  assert.match(html, /data-wd-action/);
+  assert.match(html, /sellerWalletForm/);
+  assert.match(html, /'portefeuille-partenaire':V.sellerWallet/);
+  assert.match(site("partner-dashboard.js"), /#\/portefeuille-partenaire/);
+  assert.match(wallet, /from\("ledger_lines"\)/);
+  assert.match(wallet, /from\("ledger_transactions"\)/);
+  assert.doesNotMatch(wallet, /rpc\("my_ledger"/);
+  assert.match(wallet, /rpc\("withdrawal_request"/);
+});
+
+
+test("les recharges du portefeuille acheteur réutilisent la même session Kobara en cas de retry", () => {
+  const buyerWallet = site("buyer-wallet.js");
+  const kobara = repoFile("supabase/functions/valex-kobara/index.ts");
+  const migration = repoFile("supabase/migrations/20261210152428_buyer_wallet_topup_idempotency.sql");
+  assert.match(buyerWallet, /idempotency_key:String\(b\.idempotency_key\|\|""\)/);
+  assert.match(buyerWallet, /d\.status==='review'/);
+  assert.match(kobara, /eq\("idempotency_key",idempotencyKey\)/);
+  assert.match(kobara, /Idempotency-Key":"valex-buyer-wallet-/);
+  assert.match(kobara, /status==="pending"&&existing\.checkout_url/);
+  assert.match(migration, /CREATE UNIQUE INDEX IF NOT EXISTS buyer_wallet_topups_user_idempotency_key_uq/);
 });

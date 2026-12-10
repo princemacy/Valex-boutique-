@@ -136,7 +136,7 @@
         const partnerRows=await commissionRows(client,"partner");
         const partnerTotals={};partnerRows.forEach(r=>{const k=r.shop_name||"Boutique";partnerTotals[k]=(partnerTotals[k]||0)+Number(r.net_cents||0);});const partnerTop=Object.entries(partnerTotals).sort((x,y)=>y[1]-x[1])[0];if(partnerTop)insightBox(page,"Collaboration la plus contributive",partnerTop[0]+" · "+money(partnerTop[1])+" de commissions nettes dans l’historique visible. Ce classement porte sur les commissions, pas sur les ventes brutes.");
         commissionsTable(page,partnerRows,"partner");
-        const wallet=add(page,el("a","Ouvrir mon portefeuille VAlex →","btn btn--pri"));wallet.href="#/portefeuille";
+        const wallet=add(page,el("a","Ouvrir mon portefeuille VAlex →","btn btn--pri"));wallet.href="#/portefeuille-partenaire";
       }
       const foot=card(page,"Comment lire les chiffres","Les commissions « en attente » n’ont pas encore été libérées dans le portefeuille. « Créditées » signifie qu’une écriture VAlex existe; ce n’est pas une promesse de retrait externe. Les données affichées sont limitées au compte connecté.");
       add(foot,el("p","Commission partenaire contractuelle : 5 %. Commission plateforme VAlex : 0,50 % séparément, sans double comptage dans ce tableau.","t-small"));

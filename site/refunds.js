@@ -207,6 +207,45 @@ export async function completeRefund({ refundId, providerRef, restoreValex, rest
   return data;
 }
 
+/* Les retraits Kobara peuvent rester en vérification. Cette liste et le
+   rapprochement sont réservés au propriétaire/admin avec session AAL2. */
+export async function loadKobaraRefunds() {
+  const { data, error } = await client().rpc("admin_kobara_refunds_list");
+  if (error) throw new Error(errorText(error));
+  return (data || []).map((row) => ({
+    id: row.payout_id,
+    orderId: row.order_id,
+    orderNumber: row.order_number,
+    status: row.status,
+    amountCents: Number(row.amount_cents),
+    grossCents: Number(row.gross_cents),
+    method: row.method,
+    destinationMasked: row.destination_masked,
+    providerReference: row.provider_reference,
+    providerStatus: row.provider_status,
+    providerGrossCents: row.provider_gross_cents == null ? null : Number(row.provider_gross_cents),
+    providerFeeCents: row.provider_fee_cents == null ? null : Number(row.provider_fee_cents),
+    providerNetCents: row.provider_net_cents == null ? null : Number(row.provider_net_cents),
+    errorCode: row.error_code,
+    errorMessage: row.error_message,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }));
+}
+
+export async function reconcileKobaraRefund({ payoutId, providerRef, grossCents, feeCents, netCents, note }) {
+  const { data, error } = await client().rpc("admin_kobara_refund_reconcile", {
+    p_payout_id: payoutId,
+    p_provider_ref: providerRef,
+    p_gross_cents: grossCents,
+    p_fee_cents: feeCents,
+    p_net_cents: netCents,
+    p_note: note,
+  });
+  if (error) throw new Error(errorText(error));
+  return data;
+}
+
 export function newIdempotencyKey() {
   try {
     if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -298,6 +337,8 @@ const api = {
   requestRefund,
   decideRefund,
   completeRefund,
+  loadKobaraRefunds,
+  reconcileKobaraRefund,
   newIdempotencyKey,
   errorText,
   formatCents,

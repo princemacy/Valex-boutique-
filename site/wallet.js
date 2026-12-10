@@ -1,12 +1,7 @@
-// VAlex - portefeuille vendeur cote navigateur.
-//
-// MODULE HISTORIQUE NON CHARGE par le site depuis p59. Aucune page de solde,
-// de depot ou de retrait client n'est exposee. Ne pas le rebrancher sans une
-// decision explicite et une nouvelle validation serveur.
-//
-// Lecture seule des soldes et du grand livre. Le retrait passe par la RPC
-// `withdrawal_request` (p46) avec une cle d'idempotence. Aucun calcul de
-// solde n'est fait cote client : le serveur reste seul juge.
+// VAlex - portefeuille vendeur et partenaire cote navigateur.
+// Les soldes et retraits restent calcules et autorises par le serveur.
+// Le grand livre est lu via RLS : seuls les comptes du user courant sont visibles.
+// Aucun calcul de solde ni mouvement financier n'est fait cote client.
 import {
   buildIdempotencyKey,
   formatCents,
@@ -40,21 +35,26 @@ export async function load() {
 }
 
 export async function loadLedger(limit = 50) {
-  const { data: lines, error } = await client().rpc("my_ledger", {
-    p_limit: cleanLimit(limit),
-  });
+  const sb = client();
+  const size = cleanLimit(limit);
+  const { data: rows, error } = await sb
+    .from("ledger_lines")
+    .select("id,transaction_id,account_id,bucket,amount_cents,created_at")
+    .order("created_at", { ascending: false })
+    .limit(size);
   if (error) throw new Error("portefeuille_indisponible");
-  const rows = Array.isArray(lines) ? lines : [];
-  const ids = [...new Set(rows.map((l) => l?.transaction_id).filter(Boolean))];
+  const lines = Array.isArray(rows) ? rows : [];
+  const ids = [...new Set(lines.map((l) => l?.transaction_id).filter(Boolean))];
   let txs = [];
   if (ids.length) {
-    const res = await client()
+    const res = await sb
       .from("ledger_transactions")
       .select("id,kind,memo,order_id,created_at")
       .in("id", ids);
-    if (!res.error) txs = res.data || [];
+    if (res.error) throw new Error("portefeuille_indisponible");
+    txs = res.data || [];
   }
-  return normalizeLedger(rows, txs);
+  return normalizeLedger(lines, txs);
 }
 
 // Frais exacts calcules par le serveur (p46, `fee_quote`). Si la RPC manque,
