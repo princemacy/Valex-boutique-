@@ -34,7 +34,6 @@ CREATE TABLE public.pro_subscriptions (
   id uuid PRIMARY KEY,
   owner_id uuid NOT NULL,
   plan_code text NOT NULL,
-  side text NOT NULL,
   status text NOT NULL,
   expires_at timestamptz NOT NULL
 );
