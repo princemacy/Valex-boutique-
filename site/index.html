@@ -9852,6 +9852,7 @@ function bootDeadline(promise,ms,message){
 }
 
 async function start(){
+  try{sessionStorage.removeItem('valex_ai');}catch(_){}
   $('#boot').style.backgroundImage='none'; $('#boot').innerHTML='<div class="splash"><span class="brand brand--wordmark">VAlex<i>.</i></span><span class="t-small">Chargement de votre espace…</span></div>';
   const t0=Date.now();
   if(!window.supabase||!window.supabase.createClient){
