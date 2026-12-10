@@ -24,6 +24,21 @@ Deno.serve(async (req: Request) => {
   const admin = createClient(url, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+  const authHeader = req.headers.get("Authorization") || "";
+  const token = authHeader.replace(/^Bearer\\s+/i, "");
+  if (!token) return reply({ error: "unauthorized" }, 401);
+  const user = createClient(url, Deno.env.get("SUPABASE_ANON_KEY") || serviceKey, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: authData, error: authError } = await admin.auth.getUser(token);
+  if (authError || !authData.user) return reply({ error: "invalid_session" }, 401);
+  const [{ data: role }, { data: aal }] = await Promise.all([
+    user.rpc("current_staff_role"),
+    user.rpc("current_aal"),
+  ]);
+  if (!["owner", "admin", "moderator"].includes(String(role || ""))) return reply({ error: "staff_only" }, 403);
+  if (aal !== "aal2") return reply({ error: "aal2_required" }, 403);
   const { data: candidates, error } = await admin.rpc("list_unreferenced_public_media");
   if (error) return reply({ error: "orphan_scan_failed" }, 500);
 
