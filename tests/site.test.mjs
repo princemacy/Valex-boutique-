@@ -1173,7 +1173,7 @@ test("AI Studio route les demandes de retouche d'une photo vers Cloudflare et af
   const billing = repoFile("supabase/functions/valex-ai/core/ai-billing.mjs");
   assert.match(edge, /RÈGLES COMMUNES OBLIGATOIRES À TOUS LES ASSISTANTS VALEX/);
   assert.match(edge, /body\.assistant_persona !== "photo" && !shop/);
-  assert.match(edge, /assistantPersona === "photo" && task !== "seller_photo"/);
+  assert.match(edge, /["photo", "photo_pro"].includes\(assistantPersona\) && task !== "seller_photo"/);
   assert.match(edge, /remove_background: "Remove only the background/);
   assert.match(edge, /image_output_review_failed/);
   assert.match(billing, /remove_background: "photo_remove_bg"/);
