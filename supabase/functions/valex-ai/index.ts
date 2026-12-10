@@ -1347,7 +1347,9 @@ Deno.serve(async (req) => {
   const runTask = async () => {
     // The transversal security agent reviews the persisted conversation and the
     // current turn before any specialist executes. It has no account-write tools.
-    if (billing || freeQuota) {
+    // Security review is mandatory for every authenticated AI task, including free
+    // tasks without a quota reservation. Billing/quota state must never bypass safety.
+    {
       const currentTurn = String(
         body.question || body.text || body.prompt || body.details ||
         body.description || body.title || body.note || ""
