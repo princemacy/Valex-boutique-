@@ -2021,16 +2021,31 @@ async function releaseMediaByPaths(paths,reason){
   const shopId=(S.shop&&S.shop.id)||null;
   if(!shopId||!list.length)return 0;
   try{
-    const {data:used,error:uerr}=await sb.from('product_images').select('storage_path').in('storage_path',list);
-    if(uerr)return 0;
-    const stillUsed=new Set((used||[]).map(r=>r&&r.storage_path).filter(Boolean));
-    const free=list.filter(p=>!stillUsed.has(p));
+    const adPaths=[...new Set(list.flatMap(p=>[p,'product-images/'+p]))];
+    const [products,logos,banners,avatars,ads]=await Promise.all([
+      sb.from('product_images').select('storage_path').in('storage_path',list),
+      sb.from('shops').select('logo_url').in('logo_url',list),
+      sb.from('shops').select('banner_url').in('banner_url',list),
+      sb.from('profiles').select('avatar_url').in('avatar_url',list),
+      sb.from('ad_campaigns').select('image_path').in('image_path',adPaths)
+    ]);
+    if(products.error||logos.error||banners.error||avatars.error||ads.error)return 0;
+    const stillUsed=new Set([
+      ...(products.data||[]).map(r=>r.storage_path),
+      ...(logos.data||[]).map(r=>r.logo_url),
+      ...(banners.data||[]).map(r=>r.banner_url),
+      ...(avatars.data||[]).map(r=>r.avatar_url),
+      ...(ads.data||[]).map(r=>r.image_path)
+    ].filter(Boolean));
+    const free=list.filter(p=>!stillUsed.has(p)&&!stillUsed.has('product-images/'+p));
     if(!free.length)return 0;
-    const {data:assets,error:aerr}=await sb.from('media_assets').select('id,storage_path,status').in('storage_path',free).eq('shop_id',shopId);
+    const {data:assets,error:aerr}=await sb.from('media_assets').select('id,storage_path,status,bucket').in('storage_path',free).eq('shop_id',shopId);
     if(aerr)return 0;
     let done=0;
     for(const a of assets||[]){
-      if(!a||!a.id||a.status==='deleted'||a.status==='rejected')continue;
+      if(!a||!a.id||!['media-staging','product-images','shop-logos'].includes(a.bucket)||a.status==='deleted'||a.status==='rejected')continue;
+      const {error:removeError}=await sb.storage.from(a.bucket).remove([a.storage_path]);
+      if(removeError)continue;
       if(await storageRelease(a.id,reason||'media retire'))done++;
     }
     return done;
