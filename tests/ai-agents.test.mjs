@@ -1,0 +1,27 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { AGENTS, planAgents, reportContract } from "../supabase/functions/valex-ai/core/ai-agents.mjs";
+
+test("agent registry has one accountable specialist per role", () => {
+  assert.ok(AGENTS.orchestrator && AGENTS.buyer && AGENTS.seller && AGENTS.research && AGENTS.quality && AGENTS.reporter);
+});
+
+test("simple buyer question stays lean and gets a final reporter", () => {
+  const plan = planAgents({ task: "assistant", question: "Je cherche des chaussures", side: "buyer" });
+  assert.deepEqual(plan.agents, ["orchestrator", "buyer", "reporter"]);
+  assert.equal(plan.complexity, "low");
+});
+
+test("composite research and image request adds specialists and quality review", () => {
+  const plan = planAgents({ task: "assistant", question: "Compare les sources sur ce produit", hasImage: true, wantsWeb: true });
+  assert.ok(plan.agents.includes("image"));
+  assert.ok(plan.agents.includes("research"));
+  assert.ok(plan.agents.includes("quality"));
+  assert.ok(plan.agents.includes("reporter"));
+});
+
+test("report contract prohibits unsupported success claims", () => {
+  const prompt = reportContract("ht");
+  assert.match(prompt, /kreyòl ayisyen/);
+  assert.match(prompt, /sans confirmation/);
+});
