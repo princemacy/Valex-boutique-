@@ -61,7 +61,24 @@ jobs:
           deno-version: v2.x
 
       - name: Vérifier les types de la fonction IA Supabase
-        run: deno check --no-lock --node-modules-dir=auto supabase/functions/valex-ai/index.ts
+        id: deno_ai_check
+        shell: bash
+        run: |
+          set +e
+          deno check --no-lock --node-modules-dir=auto supabase/functions/valex-ai/index.ts > /tmp/valex-ai-deno-check.log 2>&1
+          status=$?
+          cat /tmp/valex-ai-deno-check.log
+          echo "Deno AI type-check exit code: $status" >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - name: Conserver le diagnostic Deno en cas d'échec
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: valex-ai-deno-diagnostics-${{ github.run_id }}
+          path: /tmp/valex-ai-deno-check.log
+          if-no-files-found: ignore
+          retention-days: 3
 
       - name: Verification a blanc de la configuration Workers
         env:
