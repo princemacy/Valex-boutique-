@@ -94,6 +94,8 @@ test("une seule inscription du service worker dans tout le site", () => {
   const push = site("push.js");
   const html = site("index.html");
   assert.match(pwa, /navigator\.serviceWorker\s*\.register\(SW_URL/);
+  assert.match(pwa, /updateViaCache:\s*["']none["']/);
+  assert.match(pwa, /registration\.update\(\)/);
   assert.doesNotMatch(push, /serviceWorker\.register/);
   assert.doesNotMatch(html, /serviceWorker\.register/);
   assert.match(push, /getRegistration as pwaRegistration/);
@@ -174,7 +176,10 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v24/);
+  assert.match(sw, /valex-static-v25/);
+  assert.doesNotMatch(sw, /valex-static-v24/);
+  assert.match(sw, /key\.startsWith\("valex-static-"\)/);
+  assert.doesNotMatch(sw, /key\.startsWith\("valex-"\)/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
@@ -935,7 +940,10 @@ test("les défis influenceurs sont servis par le Worker et le cache, sans doublo
   assert.match(challenge, /tiktok_accounts/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /\/influencer-challenges\.js/);
-  assert.match(sw, /valex-static-v24/);
+  assert.match(sw, /valex-static-v25/);
+  assert.doesNotMatch(sw, /valex-static-v24/);
+  assert.match(sw, /key\.startsWith\("valex-static-"\)/);
+  assert.doesNotMatch(sw, /key\.startsWith\("valex-"\)/);
   assert.doesNotMatch(sw, /valex-static-v23/);
 });
 
