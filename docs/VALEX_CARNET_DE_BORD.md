@@ -283,3 +283,17 @@ Pour chaque bug :
 
 ---
 **Règle finale :** si une information est incertaine, la conserver avec l'étiquette « à vérifier » au lieu de la supprimer ou de l'affirmer. Le carnet doit toujours refléter l'état du code et des services, pas les espoirs de déploiement.
+
+
+### 2026-12-10 — Durcissement de la chaîne média et prévention des récidives
+- Les images produits et logos non publiés doivent rester dans le bucket privé `media-staging` jusqu'à approbation AAL2.
+- Les six médias historiques en attente (4 produits, 2 boutiques) ont été déplacés dans `media-staging`; ils restent `pending`, sans suppression ni approbation automatique.
+- Six objets publics historiques non référencés ont été déplacés en quarantaine privée et consignés dans `media_orphan_quarantine`. Les médias publics référencés ont été conservés.
+- Aucun média `pending` ne reste dans `product-images` ou `shop-logos`; aucun objet public orphelin n'est retourné par le scanner actuel.
+- Audit complémentaire : les anciennes politiques Storage UPDATE/DELETE autorisaient encore des mutations authentifiées sur `product-images` et `shop-logos`. La PR #128 remplace ces règles afin que les mutations authentifiées ne couvrent plus que `product-videos`; la modération serveur conserve le contrôle des images.
+- Audit complémentaire : les deux fonctions de quarantaine avaient une expression Bearer sur-échappée, un CORS wildcard et un fallback vers la service-role key pour le client utilisateur. La PR #128 corrige ces trois points et ajoute des tests de non-régression.
+- La PR #128 ajoute cinq contrôles au `run_monitor()` déjà planifié chaque minute : pending public, objets publics non référencés, fichiers staged manquants, fichiers staging non suivis et files de modération anciennes (orange après 24 h, rouge après 72 h). Le contrôle est uniquement détectif et n'effectue aucun déplacement ni suppression.
+- Les deux migrations de politiques et de surveillance ont été validées par exécution transactionnelle `BEGIN/ROLLBACK` sur la base de production; elles ne sont pas appliquées par ce test.
+- La CI sur la tête de la PR #128 : `Verify`, test SQL partenaire et test SQL quota ont réussi; le smoke test Worker est encore en cours au dernier contrôle.
+- Protection GitHub de `main` : toujours non confirmée / non configurée. L'API de protection renvoie 403 à l'intégration. Ne pas prétendre que les merges sont protégés par des checks obligatoires; une action d'administration GitHub reste requise.
+- Après fusion : appliquer les deux migrations, déployer les deux fonctions de quarantaine, vérifier le build Cloudflare sur `main`, exécuter `run_monitor()` et contrôler les alertes. Ne pas annoncer la protection active avant ces vérifications.
