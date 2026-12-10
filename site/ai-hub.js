@@ -210,10 +210,13 @@ function mountVAlexAIHub() {
               ai: String(m?.ai || "maky"),
             })).filter((m) => m.role && m.text.trim()),
           }));
-          for (let i = 0; i < rows.length; i += 5) {
+          // The import RPC caps each JSON payload at 1 MB. One legacy
+          // conversation can contain 40 messages, so import one at a time.
+          // The SQL function is idempotent and safely skips completed IDs.
+          for (let i = 0; i < rows.length; i += 1) {
             const { error } = await client().rpc("import_legacy_ai_history", {
               p_owner_id: userId,
-              p_conversations: rows.slice(i, i + 5),
+              p_conversations: rows.slice(i, i + 1),
             });
             if (error) throw error;
           }
