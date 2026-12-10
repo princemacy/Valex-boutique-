@@ -191,13 +191,15 @@ DECLARE
   v_owner boolean := false;
   v_delegate boolean := false;
   v_count integer := 0;
+  v_check_publish boolean := false;
 BEGIN
   IF auth.uid() IS NULL THEN RAISE EXCEPTION 'Authentification requise.'; END IF;
 
   SELECT * INTO a FROM public.media_assets WHERE id = p_asset FOR UPDATE;
   IF a.id IS NULL THEN RAISE EXCEPTION 'Media introuvable.'; END IF;
   IF a.bucket <> 'media-staging' OR a.status NOT IN ('pending','quarantined')
-     OR a.deleted_at IS NOT NULL OR a.kind <> 'image' THEN
+     OR a.deleted_at IS NOT NULL OR a.kind <> 'image'
+     OR (a.publish_bucket IS NOT NULL AND a.publish_bucket <> 'product-images') THEN
     RAISE EXCEPTION 'Media prive non disponible pour rattachement.';
   END IF;
   IF a.product_id IS NOT NULL AND a.product_id <> p_product THEN
@@ -259,24 +261,29 @@ SECURITY DEFINER
 SET search_path = public, private, pg_temp
 AS $$
 BEGIN
-  IF NEW.status = 'published'
-     AND (TG_OP = 'INSERT' OR OLD.status IS DISTINCT FROM 'published')
-     AND EXISTS (
-       SELECT 1
-       FROM public.media_assets m
-       WHERE m.shop_id = NEW.shop_id
-         AND m.bucket = 'media-staging'
-         AND m.status IN ('pending','quarantined')
-         AND m.deleted_at IS NULL
-         AND (
-           m.product_id = NEW.id
-           OR EXISTS (
-             SELECT 1 FROM public.product_images pi
-             WHERE pi.product_id = NEW.id AND pi.storage_path = m.storage_path
-           )
-         )
-     ) THEN
-    RAISE EXCEPTION 'Photos en attente de moderation : le produit reste en brouillon jusqu a leur approbation.';
+  IF NEW.status = 'published' THEN
+    IF TG_OP = 'INSERT' THEN
+      v_check_publish := true;
+    ELSE
+      v_check_publish := OLD.status IS DISTINCT FROM 'published';
+    END IF;
+    IF v_check_publish AND EXISTS (
+      SELECT 1
+      FROM public.media_assets m
+      WHERE m.shop_id = NEW.shop_id
+        AND m.bucket = 'media-staging'
+        AND m.status IN ('pending','quarantined')
+        AND m.deleted_at IS NULL
+        AND (
+          m.product_id = NEW.id
+          OR EXISTS (
+            SELECT 1 FROM public.product_images pi
+            WHERE pi.product_id = NEW.id AND pi.storage_path = m.storage_path
+          )
+        )
+    ) THEN
+      RAISE EXCEPTION 'Photos en attente de moderation : le produit reste en brouillon jusqu a leur approbation.';
+    END IF;
   END IF;
   RETURN NEW;
 END;
