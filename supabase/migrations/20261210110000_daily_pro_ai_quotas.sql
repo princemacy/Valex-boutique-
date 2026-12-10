@@ -50,7 +50,7 @@ begin
       on pp.code = s.plan_code
     where pq.metric = p_metric
       and pq.used + p_amount <= pq.allowance
-      and s.expires_at >= now()
+      and s.expires_at >= now() - interval '72 hours'
     order by s.expires_at
   loop
     v_daily_limit := greatest(
