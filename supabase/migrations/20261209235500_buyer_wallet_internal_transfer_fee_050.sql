@@ -1,3 +1,11 @@
+-- Scope idempotency keys to the sender so users cannot read or collide with
+-- another account's transfer by supplying the same client-generated key.
+ALTER TABLE public.buyer_wallet_transfers
+  DROP CONSTRAINT IF EXISTS buyer_wallet_transfers_idempotency_key_key;
+ALTER TABLE public.buyer_wallet_transfers
+  ADD CONSTRAINT buyer_wallet_transfers_sender_idempotency_key_key
+  UNIQUE (sender_id, idempotency_key);
+
 -- Buyer-to-buyer wallet transfers are internal VAlex movements and do not
 -- incur Kobara's 3.90% gateway fee. Charge only VAlex's 0.50% internal fee.
 -- The 4.40% combined fee applies only to payments that actually pass through
@@ -36,21 +44,11 @@ BEGIN
     RAISE EXCEPTION 'Référence de transfert invalide.';
   END IF;
 
-  PERFORM pg_advisory_xact_lock(hashtextextended(p_idempotency_key, 0));
-
-  SELECT * INTO existing
-  FROM public.buyer_wallet_transfers
-  WHERE idempotency_key = p_idempotency_key;
-
-  IF FOUND THEN
-    RETURN jsonb_build_object(
-      'ok', true,
-      'duplicate', true,
-      'transfer_id', existing.id,
-      'gross_cents', existing.gross_cents,
-      'fee_cents', existing.fee_cents,
-      'net_cents', existing.net_cents
-    );
+  IF EXISTS (
+    SELECT 1 FROM public.profiles
+    WHERE id = sender AND coalesce(is_blocked, false) = true
+  ) THEN
+    RAISE EXCEPTION 'Ce compte ne peut pas effectuer de transfert.';
   END IF;
 
   SELECT id, username INTO recipient, uname
@@ -65,6 +63,27 @@ BEGIN
 
   IF recipient = sender THEN
     RAISE EXCEPTION 'Vous ne pouvez pas vous envoyer de l’argent à vous-même.';
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtextextended(sender::text || ':' || p_idempotency_key, 0));
+
+  SELECT * INTO existing
+  FROM public.buyer_wallet_transfers
+  WHERE sender_id = sender AND idempotency_key = p_idempotency_key;
+
+  IF FOUND THEN
+    IF existing.recipient_id IS DISTINCT FROM recipient
+       OR existing.gross_cents IS DISTINCT FROM p_gross_cents THEN
+      RAISE EXCEPTION 'Cette référence est déjà associée à un autre transfert.';
+    END IF;
+    RETURN jsonb_build_object(
+      'ok', true,
+      'duplicate', true,
+      'transfer_id', existing.id,
+      'gross_cents', existing.gross_cents,
+      'fee_cents', existing.fee_cents,
+      'net_cents', existing.net_cents
+    );
   END IF;
 
   -- Internal transfer: VAlex fee only. Kobara is not involved.
@@ -140,3 +159,8 @@ BEGIN
   );
 END;
 $function$;
+
+
+-- CREATE OR REPLACE preserves prior grants, but declare the intended API explicitly.
+REVOKE ALL ON FUNCTION public.buyer_wallet_internal_transfer(uuid, text, bigint, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.buyer_wallet_internal_transfer(uuid, text, bigint, text) TO authenticated, service_role;
