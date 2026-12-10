@@ -297,3 +297,6 @@ Pour chaque bug :
 - La CI sur la tête de la PR #128 : `Verify`, test SQL partenaire et test SQL quota ont réussi; le smoke test Worker est encore en cours au dernier contrôle.
 - Protection GitHub de `main` : toujours non confirmée / non configurée. L'API de protection renvoie 403 à l'intégration. Ne pas prétendre que les merges sont protégés par des checks obligatoires; une action d'administration GitHub reste requise.
 - Après fusion : appliquer les deux migrations, déployer les deux fonctions de quarantaine, vérifier le build Cloudflare sur `main`, exécuter `run_monitor()` et contrôler les alertes. Ne pas annoncer la protection active avant ces vérifications.
+
+- Audit supplémentaire : la policy `media_staging_owner_insert` n'exigeait qu'un dossier au nom de l'utilisateur. La PR #128 ajoute une vérification de la ligne `media_assets` pending, de `uploaded_by=auth.uid()`, du chemin autorisé et du droit boutique/délégué avant l'upload. Cela empêche de contourner le quota par un upload direct dans le bucket privé.
+- La migration `20261210144000_require_media_asset_before_staging_upload.sql` a passé un dry-run transactionnel sur le schéma de production (`BEGIN/ROLLBACK`), sans changement persistant.
