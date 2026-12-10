@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const html = await readFile(new URL('../site/index.html', import.meta.url), 'utf8');
+const css = await readFile(new URL('../site/navigation-haitienne.css', import.meta.url), 'utf8');
+const js = await readFile(new URL('../site/navigation-haitienne.js', import.meta.url), 'utf8');
+
+test('the Haitian navigation assets are loaded by the public frontend', () => {
+  assert.match(html, /navigation-haitienne\.css/);
+  assert.match(html, /navigation-haitienne\.js/);
+});
+
+test('the fixed navigation contains the five approved destinations and labels', () => {
+  for (const label of ['Akèy','Kategori','Videyo','Notifikasyon','Kont']) assert.ok(js.includes(label), label);
+  for (const route of ['#/','#/categories','#/videos','#/messages','#/compte']) assert.ok(js.includes(route), route);
+  assert.match(css, /position:fixed/);
+  assert.match(css, /safe-area-inset-bottom/);
+});
+
+test('the navigation preserves accessible active state and reduced-motion support', () => {
+  assert.match(js, /aria-current/);
+  assert.match(js, /bellcnt/);
+  assert.match(css, /prefers-reduced-motion/);
+});

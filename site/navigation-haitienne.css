@@ -1,0 +1,69 @@
+/* Navigation VAlex intégrée — basée sur le fichier validé par le propriétaire. */
+:root{
+  --vx-nav-orange:#F26A0F;
+  --vx-nav-orange-soft:#FDE9DB;
+  --vx-nav-muted:#4A4A4A;
+  --vx-nav-border:#EDE6DF;
+  --vx-nav-ease:cubic-bezier(.4,0,.2,1);
+}
+#tabbar:not([data-vx-nav="true"]){visibility:hidden!important}
+#tabbar[data-vx-nav="true"]{
+  position:fixed!important;left:0!important;right:0!important;bottom:0!important;
+  z-index:1300!important;display:block!important;visibility:visible!important;
+  height:auto!important;min-height:calc(68px + env(safe-area-inset-bottom,0px))!important;
+  padding:0 0 env(safe-area-inset-bottom,0px)!important;
+  margin:0!important;background:#fff!important;
+  border-top:1px solid var(--vx-nav-border)!important;
+  box-shadow:0 -4px 18px rgba(26,26,26,.055)!important;
+  box-sizing:border-box!important;
+}
+#tabbar.hidden[data-vx-nav="true"]{display:none!important}
+#tabbar .vx-nav-list{
+  display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;
+  width:100%!important;height:68px!important;min-height:68px!important;
+  margin:0!important;padding:0!important;list-style:none!important;
+}
+#tabbar .vx-nav-list>li{min-width:0!important;height:100%!important;margin:0!important;padding:0!important}
+#tabbar .vx-nav-item{
+  display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;
+  gap:3px!important;width:100%!important;height:100%!important;min-width:0!important;min-height:0!important;
+  padding:4px 0 0!important;margin:0!important;border:0!important;border-radius:0!important;
+  background:transparent!important;font:inherit!important;font-size:12.5px!important;font-weight:500!important;
+  line-height:1.2!important;color:var(--vx-nav-muted)!important;text-decoration:none!important;
+  cursor:pointer!important;touch-action:manipulation!important;
+  transition:color .25s var(--vx-nav-ease),transform .15s var(--vx-nav-ease)!important;
+  -webkit-tap-highlight-color:transparent!important;
+}
+#tabbar .vx-nav-item:active{transform:scale(.96)!important}
+#tabbar .vx-nav-item:focus-visible{outline:2px solid var(--vx-nav-orange)!important;outline-offset:-4px!important;border-radius:12px!important}
+#tabbar .vx-nav-icon{
+  position:relative!important;display:flex!important;align-items:center!important;justify-content:center!important;
+  width:58px!important;height:32px!important;flex:0 0 32px!important;
+}
+#tabbar .vx-nav-icon:before{
+  content:"";position:absolute;inset:0;border-radius:16px;background:var(--vx-nav-orange-soft);
+  opacity:0;transform:scaleX(.3);transition:transform .35s var(--vx-nav-ease),opacity .25s var(--vx-nav-ease);
+}
+#tabbar .vx-nav-icon svg{
+  position:relative!important;width:26px!important;height:26px!important;max-width:26px!important;
+  fill:none!important;stroke:currentColor!important;stroke-width:1.8!important;
+  stroke-linecap:round!important;stroke-linejoin:round!important;
+  transition:transform .3s var(--vx-nav-ease)!important;
+}
+#tabbar .vx-nav-item[aria-current="page"]{
+  color:var(--vx-nav-orange)!important;font-weight:600!important;
+}
+#tabbar .vx-nav-item[aria-current="page"] .vx-nav-icon:before{opacity:1;transform:scaleX(1)}
+#tabbar .vx-nav-item.joue .vx-nav-icon svg{animation:vx-nav-rebond .4s var(--vx-nav-ease)}
+#tabbar .vx-nav-item[data-nav-name="notif"].joue .vx-nav-icon svg{animation:vx-nav-sonne .6s var(--vx-nav-ease);transform-origin:50% 15%}
+#tabbar .vx-nav-badge{
+  position:absolute!important;top:-2px!important;right:calc(50% - 20px)!important;
+  display:grid!important;place-items:center!important;min-width:16px!important;height:16px!important;
+  padding:0 4px!important;border-radius:999px!important;background:var(--vx-nav-orange)!important;
+  color:#fff!important;font-size:10px!important;font-weight:800!important;line-height:1!important;
+}
+@keyframes vx-nav-rebond{0%{transform:scale(1)}45%{transform:scale(1.18)}100%{transform:scale(1)}}
+@keyframes vx-nav-sonne{0%,100%{transform:rotate(0)}25%{transform:rotate(14deg)}50%{transform:rotate(-12deg)}75%{transform:rotate(6deg)}}
+@media(prefers-reduced-motion:reduce){
+  #tabbar .vx-nav-item,#tabbar .vx-nav-icon:before,#tabbar .vx-nav-icon svg{transition:none!important;animation:none!important}
+}
