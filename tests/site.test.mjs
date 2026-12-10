@@ -1513,6 +1513,7 @@ test("l'espace partenaire affiche une connexion requise sans session", () => {
   assert.match(js, /if\(!session\.data\|\|!session\.data\.session\)return null/);
   assert.match(js, /client\.auth\.getUser\(\)/);
   assert.match(js, /Connexion requise/);
+  assert.match(js, /Votre session a expiré/);
 });
 
 test("l'inscription email annonce clairement la confirmation et le renvoi", () => {
