@@ -145,5 +145,6 @@ test("database constraint forbids pending or quarantined product/shop images in 
   assert.match(migration, /kind='image'/);
   assert.match(migration, /bucket in \('product-images','shop-logos'\)/);
   assert.match(migration, /status in \('pending','quarantined'\)/);
-  assert.match(migration, /media_assets_pending_images_must_be_private/);
+  assert.match(migration, /media_assets_image_storage_status_consistent/);
+  assert.match(migration, /bucket='media-staging' and status='approved'/);
 });
