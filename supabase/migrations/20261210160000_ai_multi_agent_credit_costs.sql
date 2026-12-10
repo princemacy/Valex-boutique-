@@ -14,6 +14,12 @@ set cost_min = case code
   when 'buyer_visual_search' then 5
   when 'buyer_macy' then 4
   when 'seller_macy' then 4
+  when 'photo_light_enhance' then 3
+  when 'photo_new_scene' then 6
+  when 'photo_pro_background' then 4
+  when 'photo_protected_retouch' then 8
+  when 'photo_three_variants' then 13
+  when 'photo_remove_bg' then 2
   else cost_min
 end,
 cost_max = case code
@@ -38,5 +44,11 @@ where active = true
     'seller_fraud_scan',
     'buyer_visual_search',
     'buyer_macy',
-    'seller_macy'
+    'seller_macy',
+    'photo_light_enhance',
+    'photo_new_scene',
+    'photo_pro_background',
+    'photo_protected_retouch',
+    'photo_three_variants',
+    'photo_remove_bg'
   );
