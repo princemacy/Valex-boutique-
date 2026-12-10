@@ -6867,7 +6867,8 @@ document.addEventListener('click',async e=>{
 /* ---------- 5. Assistant d'achat VAlex ---------- */
 V.assistant=async function(){
   topbar('back',{title:'Assistant VAlex'});
-  if(!S.user){try{sessionStorage.removeItem('valex_ai');}catch(_){} go('#/compte');toast('Connectez-vous pour accéder à vos conversations IA privées.');return;}
+  try{sessionStorage.removeItem('valex_ai');}catch(_){}
+  if(!S.user){go('#/compte');toast('Connectez-vous pour accéder à vos conversations IA privées.');return;}
   const auth=await sb.auth.getUser();
   if(auth.error||!auth.data?.user||auth.data.user.id!==S.user.id){S.user=null;S.profile=null;S.shop=null;go('#/compte');toast('Votre session a expiré. Reconnectez-vous.');return;}
   S.user=auth.data.user;
