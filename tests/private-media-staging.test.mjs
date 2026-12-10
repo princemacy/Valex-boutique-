@@ -90,7 +90,7 @@ test("media quarantine endpoints require a correctly parsed Bearer token and rej
     "../supabase/functions/valex-media-orphan-quarantine/index.ts",
   ]) {
     const edge = read(path);
-    assert.match(edge, /const bearer = authHeader\\.match/);
+    assert.match(edge, /const bearer = authHeader\.match/);
     assert.match(edge, /bearer\?\.\[1\]\?\.trim/);
     assert.match(edge, /admin\.auth\.getUser\(token\)/);
     assert.match(edge, /current_staff_role/);
