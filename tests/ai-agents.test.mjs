@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { AGENTS, planAgents, reportContract } from "../supabase/functions/valex-ai/core/ai-agents.mjs";
 
 test("agent registry has one accountable specialist per role", () => {
-  assert.ok(AGENTS.orchestrator && AGENTS.buyer && AGENTS.seller && AGENTS.research && AGENTS.quality && AGENTS.reporter);
+  assert.ok(AGENTS.orchestrator && AGENTS.security && AGENTS.buyer && AGENTS.seller && AGENTS.research && AGENTS.quality && AGENTS.reporter);
 });
 
 test("simple buyer question stays lean and gets a final reporter", () => {
   const plan = planAgents({ task: "assistant", question: "Je cherche des chaussures", side: "buyer" });
   assert.ok(plan.agents.includes("orchestrator"));\n  assert.ok(plan.agents.includes("buyer"));\n  assert.ok(plan.agents.includes("security"));\n  assert.ok(plan.agents.includes("reporter"));
-  assert.equal(plan.complexity, "low");
+  assert.equal(plan.complexity, "medium");
 });
 
 test("composite research and image request adds specialists and quality review", () => {
