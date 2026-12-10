@@ -32,22 +32,66 @@ const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE
 // only this service-role Edge Function writes and signs short-lived previews.
 const AI_PRIVATE_MEDIA_BUCKET = "ai-private-media";
 const AI_PREVIEW_TTL_SECONDS = 3600;
+const AI_PREVIEW_MAX_BYTES = 5 * 1024 * 1024;
 
-async function savePrivateAiPreview(userId: string, bytes: Uint8Array, signal?: AbortSignal) {
-  if (!userId || !bytes?.byteLength || bytes.byteLength > 5 * 1024 * 1024) {
+async function readImageResponseLimited(response: Response, maxBytes = AI_PREVIEW_MAX_BYTES): Promise<Uint8Array> {
+  const declaredLength = Number(response.headers.get("content-length") || 0);
+  if (declaredLength > maxBytes) throw new InputError("Le résultat image dépasse la limite autorisée.", 413, "invalid_image_result");
+  if (!response.body) {
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (!bytes.byteLength || bytes.byteLength > maxBytes) throw new InputError("Le résultat image dépasse la limite autorisée.", 413, "invalid_image_result");
+    return bytes;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      total += part.value.byteLength;
+      if (total > maxBytes) {
+        try { await reader.cancel(); } catch (_) {}
+        throw new InputError("Le résultat image dépasse la limite autorisée.", 413, "invalid_image_result");
+      }
+      chunks.push(part.value);
+    }
+  } finally {
+    try { reader.releaseLock(); } catch (_) {}
+  }
+  if (!total) throw new InputError("Le résultat image est vide.", 422, "invalid_image_result");
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return bytes;
+}
+
+function assertSafePngDimensions(bytes: Uint8Array) {
+  const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+  if (bytes.length < 24 || !signature.every((value, index) => bytes[index] === value)) {
+    throw new InputError("Le résultat généré n’est pas un PNG valide.", 422, "invalid_image_result");
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const width = view.getUint32(16);
+  const height = view.getUint32(20);
+  if (!width || !height || width > 8192 || height > 8192 || width * height > 40000000) {
+    throw new InputError("Les dimensions de l’image générée sont trop importantes.", 413, "invalid_image_result");
+  }
+}
+
+async function savePrivateAiPreview(userId: string, bytes: Uint8Array) {
+  if (!userId || !bytes?.byteLength || bytes.byteLength > AI_PREVIEW_MAX_BYTES) {
     throw new InputError("Le résultat image dépasse la limite autorisée.", 413, "invalid_image_result");
   }
+  assertSafePngDimensions(bytes);
   let normalized: Uint8Array;
   try {
     const decoded = await ImageScript.decode(bytes);
-    if (decoded.width < 1 || decoded.height < 1 || decoded.width > 8192 || decoded.height > 8192 || decoded.width * decoded.height > 40000000) {
-      throw new Error("dimensions_invalides");
-    }
     normalized = await decoded.encodePNG();
   } catch {
     throw new InputError("Le résultat généré n’est pas une image valide.", 422, "invalid_image_result");
   }
-  if (!normalized.byteLength || normalized.byteLength > 5 * 1024 * 1024) {
+  if (!normalized.byteLength || normalized.byteLength > AI_PREVIEW_MAX_BYTES) {
     throw new InputError("Le résultat image dépasse la limite autorisée.", 413, "invalid_image_result");
   }
   const path = userId + "/" + crypto.randomUUID() + ".png";
@@ -602,11 +646,8 @@ async function cleanPhoto(
 
     const imageResponse = await fetch(outputUrl, { signal: options.signal });
     if (!imageResponse.ok) throw new Error("Le résultat du détourage n'est pas disponible.");
-    const declaredLength = Number(imageResponse.headers.get("content-length") || 0);
-    if (declaredLength > 5 * 1024 * 1024) throw new Error("Résultat trop volumineux.");
-    const bytes = new Uint8Array(await imageResponse.arrayBuffer());
-    if (!bytes.byteLength || bytes.byteLength > 5 * 1024 * 1024) throw new Error("Résultat trop volumineux.");
-    const stored = await savePrivateAiPreview(options.userId || "", bytes, options.signal);
+    const bytes = await readImageResponseLimited(imageResponse);
+    const stored = await savePrivateAiPreview(options.userId || "", bytes);
     return {
       advice, provider: r.provider, cutout: stored.url,
       cutout_persisted: true, cutout_bucket: AI_PRIVATE_MEDIA_BUCKET,
@@ -734,11 +775,14 @@ async function sellerPhotoEdit(
     }
     let bytes: Uint8Array;
     if (/^https?:\/\//i.test(output)) {
-      const resultResponse = await fetch(output, { signal: options.signal });
+      const resultUrl = new URL(output);
+      if (resultUrl.protocol !== "https:" || resultUrl.username || resultUrl.password) throw new InputError("URL du résultat image invalide.", 422, "invalid_image_result");
+      const resultResponse = await fetch(resultUrl.toString(), { signal: options.signal });
       if (!resultResponse.ok) throw new AIUnavailableError("Le résultat FLUX n'a pas pu être téléchargé.");
-      bytes = new Uint8Array(await resultResponse.arrayBuffer());
+      bytes = await readImageResponseLimited(resultResponse);
     } else {
-      output = output.replace(/^data:image\/[^;]+;base64,/i, "");
+      if (output.length > Math.ceil(AI_PREVIEW_MAX_BYTES * 4 / 3) + 256) throw new InputError("Le résultat image dépasse la limite autorisée.", 413, "invalid_image_result");
+      output = output.replace(/^data:image\/png;base64,/i, "");
       const binary = atob(output);
       bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
     }
@@ -752,7 +796,7 @@ async function sellerPhotoEdit(
     if (!/^PASS(?:\s|$)/i.test(review.text.trim())) {
       throw new InputError("L’image générée n’a pas passé le contrôle de sécurité VAlex et n’a pas été enregistrée. " + review.text.slice(0, 220), 422, "image_output_review_failed");
     }
-    const stored = await savePrivateAiPreview(options.userId, bytes, options.signal);
+    const stored = await savePrivateAiPreview(options.userId, bytes);
     images.push({
       url: stored.url, saved: true, bucket: AI_PRIVATE_MEDIA_BUCKET,
       path: stored.path, expires_in: stored.expires_in, seed: payload?.result?.seed,
