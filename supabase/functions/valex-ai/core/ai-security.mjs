@@ -1,0 +1,58 @@
+// Conversation security policy. This module evaluates risk recommendations only.
+// It never bans accounts or changes contracts: those are privileged admin actions.
+export const SECURITY_SCORE_SCALE = 10;
+// Literal threshold from the product brief: 2/20 = 1/10.
+export const SECURITY_SUSPENSION_THRESHOLD = 1;
+
+export function normalizeSecurityAssessment(input = {}) {
+  const score = Number(input.score);
+  if (!Number.isFinite(score) || score < 0 || score > SECURITY_SCORE_SCALE) {
+    throw new RangeError("La note de sécurité doit être comprise entre 0 et 10.");
+  }
+  const evidence = Array.isArray(input.evidence)
+    ? input.evidence.map((item) => String(item).trim()).filter(Boolean).slice(0, 8)
+    : [];
+  const confidence = ["low", "medium", "high"].includes(input.confidence)
+    ? input.confidence
+    : "low";
+  const decision = score <= SECURITY_SUSPENSION_THRESHOLD
+    ? "suspend_pending_admin_review"
+    : score <= 3
+      ? "restrict_and_review"
+      : score <= 6
+        ? "monitor"
+        : "allow";
+  return {
+    score,
+    scale: 10,
+    confidence,
+    evidence,
+    decision,
+    requiresHumanReview: decision !== "allow",
+    // A low score is a temporary protective hold, never an automatic permanent ban.
+    contractStatus: decision === "suspend_pending_admin_review" ? "temporarily_suspended" : "unchanged",
+    adminChoices: decision === "suspend_pending_admin_review"
+      ? ["reinstate", "ban"]
+      : [],
+  };
+}
+
+export function adminReviewDecision(decision) {
+  if (decision === "reinstate") return { allowed: true, contractStatus: "active" };
+  if (decision === "ban") return { allowed: true, contractStatus: "banned" };
+  return { allowed: false, contractStatus: "pending_review" };
+}
+
+export function securityAgentInstructions(language = "fr") {
+  const lang = language === "ht" ? "kreyòl ayisyen" : "français";
+  return [
+    "Tu es l'agent de sécurité transversal de VAlex. Analyse la conversation complète disponible, pas seulement le dernier message.",
+    "Réponds en " + lang + " avec un score de risque de 0 à 10 : 10 signifie aucun risque notable; 0 signifie risque critique clairement étayé.",
+    "Évalue uniquement des comportements et signaux observables : fraude, menaces crédibles, abus, tentative d'accès aux données d'autrui, divulgation de secrets, contournement des contrôles et harcèlement.",
+    "Ne pénalise jamais une personne pour sa langue, son origine, son opinion, son handicap, une plainte légitime ou un désaccord.",
+    "Fournis les éléments précis qui justifient la note, le niveau de confiance et les incertitudes. Ne déduis pas une intention malveillante d'une simple ambiguïté.",
+    "Si le score est inférieur ou égal à 1/10 (équivalent à 2/20), recommande une suspension temporaire du contrat en attente d'une vérification humaine.",
+    "Ne bannis jamais, ne rétablis jamais et ne modifie jamais un compte. Seule l'administration peut décider après examen des preuves et de l'historique.",
+    "Retourne uniquement un JSON avec score, confidence (low|medium|high), evidence (tableau), rationale et recommended_action.",
+  ].join("\n");
+}
