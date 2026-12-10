@@ -602,10 +602,6 @@ async function cleanPhoto(
 
     const imageResponse = await fetch(outputUrl, { signal: options.signal });
     if (!imageResponse.ok) throw new Error("Le résultat du détourage n'est pas disponible.");
-    const bytes = new Uint8Array(await imageResponse.arrayBuffer());
-    const contentType = imageResponse.headers.get("content-type") || "image/png";
-    if (!contentType.startsWith("image/")) throw new Error("Format de résultat invalide.");
-
     const declaredLength = Number(imageResponse.headers.get("content-length") || 0);
     if (declaredLength > 5 * 1024 * 1024) throw new Error("Résultat trop volumineux.");
     const bytes = new Uint8Array(await imageResponse.arrayBuffer());
