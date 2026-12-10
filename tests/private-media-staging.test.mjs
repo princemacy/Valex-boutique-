@@ -207,3 +207,9 @@ test("seller retirement deletes only unreferenced media through the authenticate
   assert.match(migration, /a\.bucket = 'media-staging'/);
   assert.match(migration, /a\.uploaded_by = auth\.uid\(\)/);
 });
+
+test("staged upload object names use cryptographically strong UUIDs when supported", () => {
+  const html = read("../site/index.html");
+  assert.match(html, /window\.crypto&&window\.crypto\.randomUUID/);
+  assert.match(html, /randomUUID\(\)\.replace\(\/-\/g,''\)/);
+});
