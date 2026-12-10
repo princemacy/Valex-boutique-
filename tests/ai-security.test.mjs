@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { normalizeSecurityAssessment, adminReviewDecision, securityAgentInstructions } from "../supabase/functions/valex-ai/core/ai-security.mjs";
 
 test("critical conversation score requests temporary suspension, not a ban", () => {
-  const result = normalizeSecurityAssessment({ score: 1, confidence: "high", evidence: ["Tentative confirmée d'accès aux données d'un autre compte"] });
+  const result = normalizeSecurityAssessment({ score: 2, confidence: "high", evidence: ["Tentative confirmée d'accès aux données d'un autre compte"] });
   assert.equal(result.contractStatus, "temporarily_suspended");
   assert.deepEqual(result.adminChoices, ["reinstate", "ban"]);
   assert.equal(result.decision, "suspend_pending_admin_review");
