@@ -65,3 +65,12 @@ test("report contract prohibits unsupported success claims", () => {
   assert.match(prompt, /kreyòl ayisyen/);
   assert.match(prompt, /sans confirmation/);
 });
+
+test("tasks without a task-specific rule still receive the correct side specialist", () => {
+  const seller = planAgents({ task: "describe", side: "seller", hasImage: false });
+  const buyer = planAgents({ task: "assistant", side: "buyer", question: "Bonjour" });
+  assert.ok(seller.agents.includes("seller"));
+  assert.ok(buyer.agents.includes("buyer"));
+  assert.ok(seller.agents.includes("reporter"));
+  assert.ok(buyer.agents.includes("security"));
+});
