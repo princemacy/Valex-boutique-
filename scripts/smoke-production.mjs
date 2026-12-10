@@ -124,6 +124,48 @@ async function checkPartnerRoute(browser) {
   await context.close();
 }
 
+async function checkSupportHistoryIsolation(browser) {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 384, height: 854 }, isMobile: true, hasTouch: true });
+  const page = await context.newPage();
+  const sentinel = "SECRET_PREVIOUS_ACCOUNT_SENTINEL";
+  await page.addInitScript(({ sentinel }) => {
+    sessionStorage.setItem("valex_agent_chat_v1", JSON.stringify({
+      ownerId: "previous-account-id",
+      ticketId: "previous-ticket-id",
+      escalated: false,
+      language: "fr",
+      messages: [{ role: "user", content: sentinel }]
+    }));
+  }, { sentinel });
+  const response = await page.goto(baseUrl + "/", { waitUntil: "domcontentloaded", timeout: 60000 });
+  assert.equal(response?.status(), 200);
+  // The consent dialog is intentionally shown in a fresh browser context.
+  // Reject optional analytics in the test so it cannot intercept the support button.
+  const consent = page.locator('#va-analytics-consent');
+  if (await consent.isVisible().catch(() => false)) {
+    await consent.locator('[data-choice="rejected"]').click();
+    await consent.waitFor({ state: "detached", timeout: 5000 });
+  }
+  // The persistent privacy-settings shortcut also sits above the page's
+  // fixed support launcher on small viewports. Remove only this test UI.
+  await page.locator("#va-analytics-settings").evaluate((node) => node.remove()).catch(() => {});
+  await page.locator("#agentBtn").waitFor({ state: "visible", timeout: 15000 });
+  await page.locator("#agentBtn").click();
+  await page.waitForFunction(() => document.querySelector("#agentShell")?.hidden === false, null, { timeout: 10000 });
+  await page.waitForFunction(() => {
+    const value = sessionStorage.getItem("valex_agent_chat_v1");
+    return !!value && JSON.parse(value).ownerId === null;
+  }, null, { timeout: 15000 });
+  const stored = await page.evaluate(() => JSON.parse(sessionStorage.getItem("valex_agent_chat_v1") || "null"));
+  const visible = await page.locator("#agentShell").innerText();
+  assert.ok(stored, "agent chat state should be re-saved for the current anonymous session");
+  assert.equal(stored.ownerId, null, "old account ownership must not be retained");
+  assert.equal(stored.ticketId, null, "old account ticket must be discarded");
+  assert.ok(!JSON.stringify(stored).includes(sentinel), "old account messages must be removed from sessionStorage");
+  assert.ok(!visible.includes(sentinel), "old account messages must not be displayed");
+  await context.close();
+}
+
 async function checkAiStudio(browser) {
   const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 384, height: 854 }, deviceScaleFactor: 3.75, isMobile: true, hasTouch: true });
   const page = await context.newPage();
@@ -175,6 +217,7 @@ try {
   }
   await checkBuyerWalletHandshake(browser);
   await checkPartnerRoute(browser);
+  await checkSupportHistoryIsolation(browser);
   await checkAiStudio(browser);
   console.log("PASS: production homepage responsive checks, buyer-wallet READY handshake, and AI Studio mobile smoke test", responsive);
 } finally {

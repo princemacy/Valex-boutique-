@@ -1354,3 +1354,31 @@ test("Buyer wallet canonical asset redirects remain embeddable inside the SPA", 
   assert.ok(worker.includes('headers.set("x-frame-options", "SAMEORIGIN")'));
   assert.ok(worker.includes(`policy.replace("frame-ancestors 'none'", "frame-ancestors 'self'")`));
 });
+
+
+test("AI support conversations persist privately and remain scoped to the authenticated owner", () => {
+  const agent = site("agent.js");
+  const support = site("support.js");
+  const staff = site("support-staff.js");
+
+  assert.ok(agent.includes("ownerId: state.user && state.user.id ? state.user.id : null"));
+  assert.ok(agent.includes("restoreStoredForUser"));
+  assert.ok(agent.includes("state.messages = [];\n    state.ticketId = null;\n    state.ticket = null;\n    state.escalated = false;"));
+  assert.ok(agent.includes("bindAuthState"));
+  const sendStart = agent.indexOf("async function send(text) {");
+  const sendEnd = agent.indexOf("async function attachFile(file) {", sendStart);
+  const sendBody = agent.slice(sendStart, sendEnd);
+  assert.ok(sendBody.indexOf("await currentUser()") < sendBody.indexOf('addMessage("user", value)'));
+  assert.ok(agent.includes("MP.openAITicket"));
+  assert.ok(agent.includes("MP.saveAITranscript"));
+  assert.ok(agent.includes("Historique et nouvelle conversation"));
+
+  assert.ok(support.includes('rpc("support_ai_open"'));
+  assert.ok(support.includes('rpc("support_ai_save"'));
+  assert.ok(support.includes("export async function removeAttachment"));
+  assert.ok(support.includes("Array.isArray(head.data.ai_transcript)"));
+
+  assert.ok(staff.includes('const THREAD_COLUMNS = COLUMNS + ",ai_transcript";'));
+  assert.ok(staff.includes("head.data.ai_transcript"));
+  assert.ok(staff.includes("ai_generated: item.role === \"assistant\""));
+});
