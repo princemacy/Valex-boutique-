@@ -517,7 +517,7 @@ function mountVAlexAIHub() {
     if (/(fond blanc|white background)/.test(t)) return "pro_background";
     if (/(supprimer|retirer|enlever|effacer|détourer).{0,40}(fond|arrière-plan)|remove background/.test(t)) return "remove_background";
     if (/(trois|3).{0,20}(variantes|versions)|three variants/.test(t)) return "three_variants";
-    if (/(nouveau décor|new scene|mise en scène)/.test(t)) return "new_scene";
+    if (/(nouveau décor|new scene|mise en scène|ambiance)/.test(t)) return "new_scene";
     if (/(retouche avancée|retouche précise)/.test(t)) return "protected_retouch";
     return "light_enhance";
   }
@@ -815,7 +815,9 @@ function mountVAlexAIHub() {
   renderHeader();
   renderMessages();
   if (new URLSearchParams(location.search).get("open-ai") === "1") {
-    history.replaceState(history.state, "", location.pathname + location.hash);
+    const cleanUrl = new URL(location.href);
+    cleanUrl.searchParams.delete("open-ai");
+    history.replaceState(history.state, "", cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
     openPanel();
   }
 }
