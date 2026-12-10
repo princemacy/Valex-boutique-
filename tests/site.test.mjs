@@ -1499,8 +1499,8 @@ test("AI Studio conversations are server-backed, account-verified, and legacy hi
   assert.ok(importMigration.includes("auth.uid()"));
   assert.ok(importMigration.includes("'trusted', false"));
   assert.ok(importMigration.includes("private.ai_legacy_imports"));
-  const edge = repoFile("supabase/functions/valex-ai/index.ts");
-  assert.ok(edge.includes('m.metadata?.trusted === true'), "untrusted imported assistant replies must never become model context");
+  const edgeTrust = repoFile("supabase/functions/valex-ai/index.ts");
+  assert.ok(edgeTrust.includes('m.metadata?.trusted === true'), "untrusted imported assistant replies must never become model context");
   assert.ok(!html.includes("localStorage.getItem(KEY"), "AI history must not be read from device storage");
   assert.ok(!html.includes("localStorage.setItem(KEY"), "AI history must not be written to device storage");
   const edge = repoFile("supabase/functions/valex-ai/index.ts");
