@@ -122,7 +122,11 @@ BEGIN
   END IF;
 
   IF v_block THEN
+    -- The existing profile trigger protects is_blocked from non-admin writes.
+    -- This service-only RPC is the authorized security workflow.
+    PERFORM set_config('valex.allow_role','on',true);
     UPDATE public.profiles SET is_blocked=true WHERE id=p_user;
+    PERFORM set_config('valex.allow_role','off',true);
   END IF;
 
   INSERT INTO public.ai_guard_events(
@@ -174,6 +178,7 @@ BEGIN
   END IF;
 
   SELECT role::text INTO v_role FROM public.profiles WHERE id=v_case.user_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Target profile not found' USING errcode='P0002'; END IF;
   IF p_decision='ban' AND v_role IN ('admin','owner') THEN
     RAISE EXCEPTION 'Admin/owner accounts require a separate owner-level process' USING errcode='42501';
   END IF;
