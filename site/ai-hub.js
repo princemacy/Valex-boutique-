@@ -902,6 +902,8 @@ function mountVAlexAIHub() {
   });
   renderHeader();
   renderMessages();
+  // Keep the composer locked until the account session has been verified.
+  setComposerAvailability(false);
   if (new URLSearchParams(location.search).get("open-ai") === "1") {
     const cleanUrl = new URL(location.href);
     cleanUrl.searchParams.delete("open-ai");
