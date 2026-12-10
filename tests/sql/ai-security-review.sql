@@ -1,0 +1,124 @@
+\set ON_ERROR_STOP on
+INSERT INTO auth.users(id) VALUES
+('00000000-0000-4000-8000-000000000001'),
+('00000000-0000-4000-8000-000000000002'),
+('00000000-0000-4000-8000-000000000003'),
+('00000000-0000-4000-8000-000000000004');
+
+INSERT INTO public.profiles(id,role,is_blocked,first_name) VALUES
+('00000000-0000-4000-8000-000000000001','buyer',false,'User'),
+('00000000-0000-4000-8000-000000000002','buyer',true,'Previously blocked'),
+('00000000-0000-4000-8000-000000000003','owner',false,'Admin'),
+('00000000-0000-4000-8000-000000000004','buyer',false,'To ban');
+
+INSERT INTO public.ai_conversations(id,user_id) VALUES
+('10000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001');
+
+-- Ordinary self-profile edits remain possible; protected account fields are not.
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
+SELECT set_config('request.jwt.claim.aal','aal1',false);
+SET ROLE authenticated;
+UPDATE public.profiles SET first_name='Updated' WHERE id='00000000-0000-4000-8000-000000000001';
+DO $test$
+BEGIN
+  BEGIN
+    UPDATE public.profiles SET is_blocked=true WHERE id='00000000-0000-4000-8000-000000000001';
+    RAISE EXCEPTION 'is_blocked update unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN
+    RAISE NOTICE 'Protected is_blocked column correctly denied';
+  END;
+END;
+$test$;
+RESET ROLE;
+
+-- A service-role security score of 2/10 must pass the existing trigger safely.
+RESET ROLE;
+SET ROLE service_role;
+SELECT public.svc_ai_security_assess(
+  '00000000-0000-4000-8000-000000000001',
+  '10000000-0000-4000-8000-000000000001',
+  'security-test-user-0001',
+  2,
+  'high',
+  '["Confirmed unauthorized access attempt"]'::jsonb,
+  'The conversation contains a verified unauthorized access attempt.'
+);
+SELECT CASE WHEN is_blocked THEN 'PASS' ELSE 'FAIL' END AS critical_score_blocks_account
+FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000001';
+
+-- A 2.01/10 score must not suspend.
+SELECT public.svc_ai_security_assess(
+  '00000000-0000-4000-8000-000000000004',
+  NULL,
+  'security-test-user-0004',
+  2.01,
+  'medium',
+  '["Ambiguous signal"]'::jsonb,
+  'This signal requires additional context.'
+);
+SELECT CASE WHEN NOT is_blocked THEN 'PASS' ELSE 'FAIL' END AS above_threshold_does_not_block
+FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000004';
+
+-- The admin decision requires AAL2 and a documented reason.
+RESET ROLE;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000003',false);
+SELECT set_config('request.jwt.claim.aal','aal2',false);
+SET ROLE authenticated;
+SELECT public.admin_review_ai_security_assessment(
+  (SELECT id FROM public.ai_security_assessments WHERE request_id='security-test-user-0001'),
+  'reinstate',
+  'Manual review found no policy violation.'
+);
+RESET ROLE;
+SELECT CASE WHEN NOT is_blocked THEN 'PASS' ELSE 'FAIL' END AS admin_reinstatement_unblocks
+FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000001';
+
+-- Reinstatement must preserve a block that existed before the AI case.
+SET ROLE service_role;
+SELECT public.svc_ai_security_assess(
+  '00000000-0000-4000-8000-000000000002',
+  NULL,
+  'security-test-user-0002',
+  1,
+  'high',
+  '["Confirmed repeated fraud"]'::jsonb,
+  'Evidence supports repeated fraudulent account activity.'
+);
+RESET ROLE;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000003',false);
+SELECT set_config('request.jwt.claim.aal','aal2',false);
+SET ROLE authenticated;
+SELECT public.admin_review_ai_security_assessment(
+  (SELECT id FROM public.ai_security_assessments WHERE request_id='security-test-user-0002'),
+  'reinstate',
+  'Review complete; retain earlier suspension.'
+);
+RESET ROLE;
+SELECT CASE WHEN is_blocked THEN 'PASS' ELSE 'FAIL' END AS prior_block_is_preserved
+FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000002';
+
+-- Ban is a separate explicit administrator decision.
+SET ROLE service_role;
+SELECT public.svc_ai_security_assess(
+  '00000000-0000-4000-8000-000000000004',
+  NULL,
+  'security-test-user-0004-critical',
+  1,
+  'high',
+  '["Confirmed credential theft attempt"]'::jsonb,
+  'Repeated credential theft attempts are confirmed in the conversation.'
+);
+RESET ROLE;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000003',false);
+SELECT set_config('request.jwt.claim.aal','aal2',false);
+SET ROLE authenticated;
+SELECT public.admin_review_ai_security_assessment(
+  (SELECT id FROM public.ai_security_assessments WHERE request_id='security-test-user-0004-critical'),
+  'ban',
+  'Confirmed account compromise and abuse; ban approved.'
+);
+RESET ROLE;
+SELECT CASE WHEN is_blocked THEN 'PASS' ELSE 'FAIL' END AS explicit_ban_blocks_account
+FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000004';
+
+SELECT code,cost_min,cost_max FROM public.credit_costs ORDER BY code;
