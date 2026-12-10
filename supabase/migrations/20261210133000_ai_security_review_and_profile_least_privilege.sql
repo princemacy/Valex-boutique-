@@ -169,6 +169,9 @@ BEGIN
   IF p_decision IS NULL OR p_decision NOT IN ('reinstate','ban') THEN
     RAISE EXCEPTION 'Decision must be reinstate or ban' USING errcode='22023';
   END IF;
+  IF length(v_note) < 5 THEN
+    RAISE EXCEPTION 'A written review note of at least 5 characters is required' USING errcode='22023';
+  END IF;
 
   SELECT * INTO v_case
   FROM public.ai_security_assessments
