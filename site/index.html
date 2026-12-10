@@ -2043,7 +2043,7 @@ async function releaseMediaByPaths(paths,reason){
     if(aerr)return 0;
     let done=0;
     for(const a of assets||[]){
-      if(!a||!a.id||!['media-staging','product-images','shop-logos'].includes(a.bucket)||a.status==='deleted'||a.status==='rejected')continue;
+      if(!a||!a.id||!['media-staging','product-images','shop-logos'].includes(a.bucket))continue;
       const {data:retired,error:retireError}=await sb.functions.invoke('valex-media-moderation',{body:{action:'retire',assetId:a.id,reason:reason||'media retire'}});
       if(!retireError&&retired&&retired.status==='deleted')done++;
     }
