@@ -206,6 +206,29 @@ test("Google GIS utilise un nonce et signInWithIdToken, avec repli OAuth", () =>
   assert.doesNotMatch(gis, /password|mot de passe/i);
 });
 
+test("un premier compte Google doit ajouter un mot de passe VAlex au même utilisateur", () => {
+  const html = site("index.html");
+  assert.match(html, /function isGoogleAccountUser\(user\)/);
+  assert.match(html, /function needsGooglePasswordSetup\(user\)/);
+  assert.match(html, /valex_google_password_setup_at/);
+  assert.match(html, /id="googlePasswordCard"/);
+  assert.match(html, /id="googlePasswordForm"/);
+  assert.match(html, /id="googlePasswordConfirm"/);
+  assert.match(html, /sb\.auth\.updateUser\(\{password,data:metadata\}\)/);
+  assert.match(html, /forceGooglePasswordRoute/);
+  assert.match(html, /Se déconnecter/);
+  assert.match(html, /8 caractères minimum/);
+});
+
+test("le consentement Analytics retire toutes les bannières et respecte le choix enregistré", () => {
+  const js = site("firebase-analytics.js");
+  assert.match(js, /function removeConsentBanners\(\)/);
+  assert.match(js, /querySelectorAll\('\[id="va-analytics-consent"\]'\)/);
+  assert.match(js, /if \(!open\) return/);
+  assert.match(js, /if \(readChoice\(\)\) renderBanner\(false\)/);
+  assert.match(js, /renderBanner\(false\)/);
+});
+
 test("le hash CSP reste synchronise entre index.html, _headers et _worker.js", () => {
   const html = site("index.html");
   const cdn = html.indexOf("supabase.js");
