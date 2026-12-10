@@ -1,9 +1,8 @@
-// VAlex - tableau de bord financier cote navigateur (p46).
+// VAlex - lecture des comptes et du grand livre financier (p46).
 //
-// Lecture seule. `wallet_accounts`, `wallet_holds`, `withdrawal_requests`,
+// Lecture RLS. Les décisions de retrait sont déclenchées séparément par le QG avec MFA. `wallet_accounts`, `wallet_holds`,
 // `ledger_transactions`, `ledger_lines` et `fee_config` sont filtres par RLS.
-// Aucune fonction de retrait, de versement, de remboursement ou de correction
-// n'est appelee ici : cette page ne deplace pas d'argent.
+// Ce module ne déplace pas d'argent : les décisions de retrait passent par la RPC admin protégée.
 import {
   LEDGER_PAGE_SIZE,
   accountLabel,
