@@ -1457,3 +1457,15 @@ test("les préférences Analytics restent accessibles depuis la politique de con
   assert.match(analytics, /data-va-analytics-settings/);
   assert.match(analytics, /renderBanner\(true\)/);
 });
+
+
+test("les fonctions SQL imposent 18 ans pour ouvrir une boutique et passer commande", () => {
+  const migration = repoFile("supabase/migrations/20261210182917_enforce_adult_age_for_shop_and_orders.sql");
+  const html = site("index.html");
+  assert.equal((migration.match(/age >= 18/g) || []).length, 2);
+  assert.match(migration, /Vous devez confirmer que vous avez au moins 18 ans pour ouvrir une boutique/);
+  assert.match(migration, /Vous devez confirmer que vous avez au moins 18 ans pour passer une commande/);
+  assert.match(html, /id="googleAgeCard"/);
+  assert.match(html, /id="googleAgeSave"/);
+  assert.match(html, /age<18/);
+});
