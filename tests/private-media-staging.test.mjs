@@ -148,3 +148,69 @@ test("database constraint forbids pending or quarantined product/shop images in 
   assert.match(migration, /media_assets_image_storage_status_consistent/);
   assert.match(migration, /bucket='media-staging' and status='approved'/);
 });
+
+
+test("new product images can be claimed privately before the product row exists, then securely attached", () => {
+  const html = read("../site/index.html");
+  const migration = read("../supabase/migrations/20261210134158_complete_staged_product_media.sql");
+  assert.match(html, /STAGED_MEDIA_ASSETS\.set\(path,claim\.assetId\)/);
+  assert.match(html, /storage_attach_product/);
+  assert.match(html, /attachStagedProductMedia\(d\.imgs\.map/);
+  assert.match(html, /hydrateStagedMediaPreviews\(images\.map/);
+  assert.match(html, /hydrateStagedMediaPreviews\(ps\.flatMap/);
+  assert.match(migration, /p_product IS NULL AND p_bucket <> 'media-staging'/);
+  assert.match(migration, /CREATE OR REPLACE FUNCTION public\.storage_attach_product/);
+  assert.match(migration, /guard_product_publish_media/);
+});
+
+test("a new product with pending staged images is saved as a draft until moderation approves them", () => {
+  const html = read("../site/index.html");
+  const migration = read("../supabase/migrations/20261210134158_complete_staged_product_media.sql");
+  assert.match(html, /const keepDraft=status==='published'&&\(!p\|\|p\.status!=='published'\)&&waitingForReview/);
+  assert.match(html, /status:keepDraft\?'draft':status/);
+  assert.match(html, /Les photos attendent la validation de la modération/);
+  assert.match(migration, /Photos en attente de moderation/);
+});
+
+test("shop onboarding defers logo upload until the shop exists and profile avatars use their own bucket", () => {
+  const html = read("../site/index.html");
+  assert.match(html, /s\.logoFile=f/);
+  assert.match(html, /upload\('shop-logos',d\.shop\.logoFile/);
+  assert.match(html, /p_logo_url:null/);
+  assert.match(html, /upload\('profile-avatars',file,500/);
+});
+
+test("moderation rejection removes private or already-public media and clears all path references", () => {
+  const edge = read("../supabase/functions/valex-media-moderation/index.ts");
+  assert.match(edge, /admin\.storage\.from\(asset\.bucket\)\.remove\(\[asset\.storage_path\]\)/);
+  assert.match(edge, /delete\(\)\.eq\("storage_path", asset\.storage_path\)/);
+  assert.match(edge, /update\(\{ image_path: null \}\)/);
+  assert.match(edge, /update\(\{ logo_url: null \}\)/);
+  assert.match(edge, /update\(\{ banner_url: null \}\)/);
+});
+
+test("profile avatars use the dedicated policy-compatible object path while legacy shop-logo avatars remain readable", () => {
+  const html = read("../site/index.html");
+  assert.match(html, /bucket==='profile-avatars'[\s\S]*avatar-/);
+  assert.match(html, /const avatarImg=p=>imgUrl/);
+  assert.match(html, /avatarImg\(p\.avatar_url\)/);
+});
+
+test("seller retirement deletes only unreferenced media through the authenticated edge function", () => {
+  const html = read("../site/index.html");
+  const edge = read("../supabase/functions/valex-media-moderation/index.ts");
+  const migration = read("../supabase/migrations/20261210134158_complete_staged_product_media.sql");
+  assert.match(html, /action:'retire',assetId:a\.id/);
+  assert.match(edge, /if \(action === "retire"\)/);
+  assert.match(edge, /media_still_referenced/);
+  assert.match(edge, /admin\.storage\.from\(visible\.bucket\)\.remove/);
+  assert.match(edge, /user\.rpc\("storage_release"/);
+  assert.match(migration, /a\.bucket = 'media-staging'/);
+  assert.match(migration, /a\.uploaded_by = auth\.uid\(\)/);
+});
+
+test("staged upload object names use cryptographically strong UUIDs when supported", () => {
+  const html = read("../site/index.html");
+  assert.match(html, /window\.crypto&&window\.crypto\.randomUUID/);
+  assert.match(html, /randomUUID\(\)\.replace\(\/-\/g,''\)/);
+});

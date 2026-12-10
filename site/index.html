@@ -1927,6 +1927,7 @@ const isSeller=()=>S.profile&&S.profile.role==='seller';
 
 /* Images : la base ne garde qu'un chemin, l'URL se compose ici. */
 const STAGED_MEDIA_URLS = new Map();
+const STAGED_MEDIA_ASSETS = new Map();
 function imgUrl(bucket,path){
   if(!path)return null;
   if(path.indexOf('demo:')===0)return IMG[path.slice(5)]||null;
@@ -1936,6 +1937,7 @@ function imgUrl(bucket,path){
 }
 const prodImg=p=>imgUrl('product-images',p);
 const shopImg=p=>imgUrl('shop-logos',p);
+const avatarImg=p=>imgUrl(p&&(/(?:^|\/)avatar-[a-f0-9]{32}\.jpg$/i.test(p)||/^profile-avatars\//i.test(p)?'profile-avatars':'shop-logos'),p);
 
 /* ==========================================================
    5. IMAGES — compression avant envoi
@@ -2019,24 +2021,43 @@ async function releaseMediaByPaths(paths,reason){
   const shopId=(S.shop&&S.shop.id)||null;
   if(!shopId||!list.length)return 0;
   try{
-    const {data:used,error:uerr}=await sb.from('product_images').select('storage_path').in('storage_path',list);
-    if(uerr)return 0;
-    const stillUsed=new Set((used||[]).map(r=>r&&r.storage_path).filter(Boolean));
-    const free=list.filter(p=>!stillUsed.has(p));
+    const adPaths=[...new Set(list.flatMap(p=>[p,'product-images/'+p]))];
+    const [products,logos,banners,avatars,ads]=await Promise.all([
+      sb.from('product_images').select('storage_path').in('storage_path',list),
+      sb.from('shops').select('logo_url').in('logo_url',list),
+      sb.from('shops').select('banner_url').in('banner_url',list),
+      sb.from('profiles').select('avatar_url').in('avatar_url',list),
+      sb.from('ad_campaigns').select('image_path').in('image_path',adPaths)
+    ]);
+    if(products.error||logos.error||banners.error||avatars.error||ads.error)return 0;
+    const stillUsed=new Set([
+      ...(products.data||[]).map(r=>r.storage_path),
+      ...(logos.data||[]).map(r=>r.logo_url),
+      ...(banners.data||[]).map(r=>r.banner_url),
+      ...(avatars.data||[]).map(r=>r.avatar_url),
+      ...(ads.data||[]).map(r=>r.image_path)
+    ].filter(Boolean));
+    const free=list.filter(p=>!stillUsed.has(p)&&!stillUsed.has('product-images/'+p));
     if(!free.length)return 0;
-    const {data:assets,error:aerr}=await sb.from('media_assets').select('id,storage_path,status').in('storage_path',free).eq('shop_id',shopId);
+    const {data:assets,error:aerr}=await sb.from('media_assets').select('id,storage_path,status,bucket').in('storage_path',free).eq('shop_id',shopId);
     if(aerr)return 0;
     let done=0;
     for(const a of assets||[]){
-      if(!a||!a.id||a.status==='deleted'||a.status==='rejected')continue;
-      if(await storageRelease(a.id,reason||'media retire'))done++;
+      if(!a||!a.id||!['media-staging','product-images','shop-logos'].includes(a.bucket))continue;
+      const {data:retired,error:retireError}=await sb.functions.invoke('valex-media-moderation',{body:{action:'retire',assetId:a.id,reason:reason||'media retire'}});
+      if(!retireError&&retired&&retired.status==='deleted')done++;
     }
     return done;
   }catch(_){ return 0; }
 }
 async function upload(bucket,file,max,q,opts){
   const blob=await shrink(file,max,q);
-  const path=S.user.id+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,7)+'.jpg';
+  const randomId=()=>window.crypto&&window.crypto.randomUUID
+    ?window.crypto.randomUUID().replace(/-/g,'')
+    :Array.from({length:32},()=>Math.floor(Math.random()*16).toString(16)).join('');
+  const path=bucket==='profile-avatars'
+    ? S.user.id+'/avatar-'+randomId()+'.jpg'
+    : S.user.id+'/'+Date.now()+'-'+randomId()+'.jpg';
   const staged=['product-images','shop-logos'].includes(bucket);
   const targetBucket=staged?'media-staging':bucket;
   if(staged&&!(opts&&opts.shopId)&&!(S.shop&&S.shop.id))throw new Error('Sélectionnez une boutique avant de téléverser ce média.');
@@ -2056,8 +2077,33 @@ async function upload(bucket,file,max,q,opts){
       throw new Error('Impossible de créer l’aperçu privé du média.');
     }
     STAGED_MEDIA_URLS.set(path,signed.signedUrl);
+    if(claim.assetId)STAGED_MEDIA_ASSETS.set(path,claim.assetId);
   }
   return path;
+}
+async function hydrateStagedMediaPreviews(paths){
+  const list=[...new Set((Array.isArray(paths)?paths:[]).filter(p=>typeof p==='string'&&p&&!p.startsWith('demo:')))];
+  if(!list.length||!S.shop||!S.shop.id)return;
+  const {data,error}=await sb.from('media_assets').select('storage_path').eq('shop_id',S.shop.id).eq('bucket','media-staging').in('storage_path',list);
+  if(error)return;
+  await Promise.all((data||[]).map(async a=>{
+    const {data:signed,error:signError}=await sb.storage.from('media-staging').createSignedUrl(a.storage_path,300);
+    if(!signError&&signed&&signed.signedUrl)STAGED_MEDIA_URLS.set(a.storage_path,signed.signedUrl);
+  }));
+}
+async function attachStagedProductMedia(paths,productId){
+  const list=[...new Set((Array.isArray(paths)?paths:[]).filter(p=>typeof p==='string'&&p&&!p.startsWith('demo:')))];
+  if(!list.length)return {pending:0};
+  const {data,error}=await sb.from('media_assets').select('id,product_id,bucket,status,storage_path').eq('shop_id',S.shop.id).eq('bucket','media-staging').in('storage_path',list);
+  if(error)throw error;
+  for(const asset of data||[]){
+    if(asset.product_id&&asset.product_id!==productId)throw new Error('Une photo est déjà rattachée à un autre produit.');
+    if(!asset.product_id){
+      const {error:attachError}=await sb.rpc('storage_attach_product',{p_asset:asset.id,p_product:productId});
+      if(attachError)throw attachError;
+    }
+  }
+  return {pending:(data||[]).filter(a=>['pending','quarantined'].includes(a.status)).length};
 }
 
 /* ==========================================================
@@ -3075,6 +3121,7 @@ const V={
       const {error}=await sb.from('shops').update(patch).eq('id',s.id);
       busy('#saveShop',false);
       if(error)return fail(error,'Boutique');
+      if(newLogoPath&&s.logo_url&&s.logo_url!==newLogoPath)await releaseMediaByPaths([s.logo_url],'logo remplace');
       await loadSession(); paintNav(); flashSaved('#saveShop','Enregistré'); toast('Boutique mise à jour.');
     };
   },
@@ -3087,6 +3134,7 @@ const V={
       .eq('shop_id',S.shop.id).order('updated_at',{ascending:false});
     if(error){fail(error,'Produits');return;}
     const ps=data||[];
+    await hydrateStagedMediaPreviews(ps.flatMap(p=>(p.product_images||[]).map(im=>im.storage_path)));
     this.set('<div class="phead enter"><div class="phead__t"><h1>Produits</h1>'+
       '<p>'+(ps.length?ps.length+' article'+(ps.length>1?'s':'')+' dans votre boutique.':'Votre catalogue est vide.')+'</p></div>'+
       '<a class="btn btn--pri" href="#/produits/nouveau">Ajouter</a></div>'+
@@ -3134,6 +3182,7 @@ const V={
       p=data;
       variants=(data.product_variants||[]).sort((a,b)=>a.position-b.position);
       images=(data.product_images||[]).sort((a,b)=>(b.is_primary-a.is_primary)||(a.position-b.position));
+      await hydrateStagedMediaPreviews(images.map(im=>im.storage_path));
     }
     const d={
       title:p?p.title:'', description:p?(p.description||''):'',
@@ -3382,12 +3431,17 @@ const V={
       const btn=status==='published'?'#pub':'#drf';
       busy(btn,true,'Enregistrement…');
       try{
+        const stagedPaths=d.imgs.map(im=>im&&im.path).filter(Boolean);
+        const {data:stagedRows,error:stagedError}=stagedPaths.length?await sb.from('media_assets').select('bucket,status,storage_path').eq('shop_id',S.shop.id).eq('bucket','media-staging').in('storage_path',stagedPaths):{data:[],error:null};
+        if(stagedError)throw stagedError;
+        const waitingForReview=(stagedRows||[]).some(a=>a.status==='pending'||a.status==='quarantined');
+        const keepDraft=status==='published'&&(!p||p.status!=='published')&&waitingForReview;
         const body={
           shop_id:S.shop.id, category_id:d.category_id, declared_category_id:d.category_id,
           title:String(d.title).trim(), description:String(d.description).trim(),
-          condition:d.condition, barcode:d.barcode||null, audience:d.audience||null, occasions:d.occasions||[], age_group:d.age_group||null, kid_gender:d.kid_gender||null, plus_size:!!d.plus_size, status:status, has_variants:d.has_variants,
+          condition:d.condition, barcode:d.barcode||null, audience:d.audience||null, occasions:d.occasions||[], age_group:d.age_group||null, kid_gender:d.kid_gender||null, plus_size:!!d.plus_size, status:keepDraft?'draft':status, has_variants:d.has_variants,
           base_price_cents:toCents(d.price),
-          published_at: status==='published' ? (p&&p.published_at?p.published_at:now()) : null,
+          published_at: keepDraft ? null : (status==='published' ? (p&&p.published_at?p.published_at:now()) : null),
           video_path: d.video||null, pay_mode: null, cod_ok: true, color_label: d.colorLabel||null, ship_mode: d.ship==='shop'?null:d.ship, ship_fee_cents: d.ship==='fee'?toCents(d.shipFee):null, sell_unit: d.sellUnit||'piece', units_per_pack: d.sellUnit&&d.sellUnit!=='piece'&&Number(d.perPack)>=2?Math.round(Number(d.perPack)):null, max_per_buyer: Number(d.maxBuyer)>=1?Math.round(Number(d.maxBuyer)):null
         };
         let pid=id;
@@ -3399,6 +3453,7 @@ const V={
           if(error)throw error;
           pid=ins.id;
         }
+        await attachStagedProductMedia(d.imgs.map(im=>im&&im.path),pid);
         /* Le déclencheur SQL crée une variante par défaut pour un
            article simple. On la retrouve pour la mettre à jour
            plutôt que d'en créer une seconde. */
@@ -3440,7 +3495,7 @@ const V={
                  if(error)throw error; }
         }
         busy(btn,false);
-        toast(status==='published'?'Produit publié.':'Brouillon enregistré.');
+        toast(keepDraft?'Brouillon enregistré. Les photos attendent la validation de la modération avant publication.':(status==='published'?'Produit publié.':'Brouillon enregistré.'));
         go('#/produits');
       }catch(err){ busy(btn,false); fail(err,'Enregistrement'); }
     }
@@ -5743,15 +5798,15 @@ const _i=V.accountInfos;
 V.accountInfos=async function(){
   await _i.call(this);
   topbar('back',{title:'Mon profil'});
-  const p=S.profile||{}, av=p.avatar_url?imgUrl('profile-avatars',p.avatar_url):null;
+  const p=S.profile||{}, av=p.avatar_url?avatarImg(p.avatar_url):null;
   $('#view').insertAdjacentHTML('afterbegin','<div class="avedit enter"><label for="avF" class="me__av big">'+(av?'<img src="'+attr(av)+'" alt="">':esc(((p.first_name||S.user.email||'V')[0]).toUpperCase()))+'<span class="avcam">'+ico('image',2)+'</span></label>'+
     '<input type="file" id="avF" accept="image/*" class="sr"><span class="t-small">Touchez la photo pour la changer</span></div>');
   const {data:ad}=await sb.from('addresses').select('*').eq('user_id',S.user.id);
   $('#view').insertAdjacentHTML('beforeend','<div class="card enter" style="margin-top:14px"><div class="card__h">'+ico('pin')+'<h3>Mes adresses de livraison</h3></div><div class="card__b">'+
     ((ad||[]).length?(ad||[]).map(a=>'<p style="font-size:14px;margin:0 0 6px"><b>'+esc(a.label||a.full_name||'')+'</b> · '+esc([a.city,a.department].filter(Boolean).join(', '))+(a.landmark?' · '+esc(a.landmark):'')+'</p>').join(''):'<p class="t-small">Aucune adresse pour l\'instant.</p>')+
     '<a class="btn btn--sm" href="#/adresses" style="margin-top:8px">Gérer mes adresses</a></div></div>');
-  $('#avF').onchange=async e=>{ const f=e.target.files[0]; if(!f)return; try{ toast('Envoi de la photo…'); const path=await upload('profile-avatars',f,500,.82);
-    const {error}=await sb.from('profiles').update({avatar_url:path}).eq('id',S.user.id); if(error)throw error; await loadSession(); toast('Photo de profil changée.'); V.accountInfos(); }catch(err){fail(err,'Photo');} };
+  $('#avF').onchange=async e=>{ const f=e.target.files[0]; if(!f)return; try{ const oldAvatar=S.profile&&S.profile.avatar_url; toast('Envoi de la photo…'); const path=await upload('profile-avatars',f,500,.82);
+    const {error}=await sb.from('profiles').update({avatar_url:path}).eq('id',S.user.id); if(error)throw error; if(oldAvatar&&oldAvatar!==path)await releaseMediaByPaths([oldAvatar],'avatar remplace'); await loadSession(); toast('Photo de profil changée.'); V.accountInfos(); }catch(err){fail(err,'Photo');} };
 };
 const _a=V.account;
 V.account=async function(){
@@ -5759,7 +5814,7 @@ V.account=async function(){
   if(!S.user)return;
   const p=S.profile||{}, av=$('.me__av');
   if(av){ const a=document.createElement('a'); a.href='#/profil/me'; a.className='me__av'; a.setAttribute('aria-label','Voir mon profil');
-    a.innerHTML=p.avatar_url?'<img src="'+attr(imgUrl('profile-avatars',p.avatar_url))+'" alt="">':av.innerHTML; av.replaceWith(a); }
+    a.innerHTML=p.avatar_url?'<img src="'+attr(avatarImg(p.avatar_url))+'" alt="">':av.innerHTML; av.replaceWith(a); }
   const g=$('.me .iconbtn'); if(g){g.setAttribute('href','#/reglages'); g.setAttribute('aria-label','Réglages');}
   $$('.oicons a').forEach((a,i)=>a.setAttribute('href','#/mes-commandes?t='+['pending','confirmed','shipped','delivered','cancelled'][i]));
   $('.lrow').forEach(r=>{ const h=r.getAttribute('href'); if(h==='#/adresses'||h==='#/compte/infos')r.remove(); });
@@ -5893,8 +5948,9 @@ V.accountInfos=async function(){
   f.onchange=async e=>{ const file=e.target.files[0]; if(!file)return;
     const lab=$('.avedit .me__av'); const local=URL.createObjectURL(file);
     if(lab)lab.innerHTML='<img src="'+attr(local)+'" alt=""><span class="avcam">'+ico('camera',2)+'</span>';
-    try{ toast('Envoi de la photo…'); const path=await upload('shop-logos',file,500,.82);
+    try{ const oldAvatar=S.profile&&S.profile.avatar_url; toast('Envoi de la photo…'); const path=await upload('profile-avatars',file,500,.82);
       const {error}=await sb.from('profiles').update({avatar_url:path}).eq('id',S.user.id); if(error)throw error;
+      if(oldAvatar&&oldAvatar!==path)await releaseMediaByPaths([oldAvatar],'avatar remplace');
       await loadSession(); toast('Photo de profil changée.');
     }catch(err){ fail(err,'Photo'); } };
   const t=$('.avedit .t-small'); if(t)t.textContent='Votre photo personnelle. La photo de votre boutique se change dans « Ma boutique ».';
@@ -6192,8 +6248,9 @@ V.becomeSeller=function(){ if(!S.user){ toast('Créez d\'abord votre compte grat
 async function shopPic(kind){
   const inp=document.createElement('input'); inp.type='file'; inp.accept='image/*';
   inp.onchange=async ()=>{ const f=inp.files[0]; if(!f)return;
-    try{ toast('Envoi de l\'image…'); const path=await upload('shop-logos',f,kind==='banner'?1400:500,.82);
+    try{ toast('Envoi de l\'image…'); const oldPath=kind==='banner'?S.shop.banner_url:S.shop.logo_url; const path=await upload('shop-logos',f,kind==='banner'?1400:500,.82);
       const {error}=await sb.from('shops').update(kind==='banner'?{banner_url:path}:{logo_url:path}).eq('id',S.shop.id); if(error)throw error;
+      if(oldPath&&oldPath!==path)await releaseMediaByPaths([oldPath],kind==='banner'?'banniere remplacee':'logo remplace');
       await loadSession(); toast(kind==='banner'?'Bannière changée.':'Logo de la boutique changé.'); route(); }catch(e){fail(e,'Image');} };
   inp.click();
 }
@@ -6212,10 +6269,14 @@ V.shopPage=async function(slug){
   }
 };
 const _m=V.myShop;
-V.myShop=function(){
-  _m.call(this);
+V.myShop=async function(){
+  await _m.call(this);
+  const s=S.shop;
+  if(s)await hydrateStagedMediaPreviews([s.logo_url,s.banner_url]);
+  const logoPreview=$('#eLogoP');
+  if(logoPreview&&s&&s.logo_url){const src=shopImg(s.logo_url);if(src)logoPreview.innerHTML='<img src="'+attr(src)+'" alt="">';}
   const b=$('#view .card__b'); if(!b)return;
-  const s=S.shop, ban=s.banner_url?shopImg(s.banner_url):null;
+  const ban=s&&s.banner_url?shopImg(s.banner_url):null;
   b.insertAdjacentHTML('afterbegin','<p class="t-small" style="margin:0 0 12px">Ici, c\'est l\'image <b>publique de votre boutique</b>. Votre photo personnelle se change dans Compte › Mon profil.</p>'+
     '<div class="field"><label>Bannière (haut de votre page)</label><button type="button" class="banpick" id="banP" style="'+attr(ban?'background-image:'+cssUrl(ban):'')+'">'+ico('camera',2)+'<span>'+(ban?'Changer':'Ajouter une bannière')+'</span></button><div class="hint">Format large, ex. votre vitrine ou vos articles bien rangés. Pas de visage d\'inconnu.</div></div>');
   $('#banP').onclick=()=>shopPic('banner');
@@ -6553,7 +6614,7 @@ V.profile=async function(id){
     p=Array.isArray(data)?data[0]:data;
   }
   if(!p){this.set('<div class="card"><div class="empty"><h3>Profil introuvable</h3><p>Ce profil n’est pas disponible.</p></div></div>');return;}
-  const avatar=p.avatar_url?imgUrl('profile-avatars',p.avatar_url):null;
+  const avatar=p.avatar_url?avatarImg(p.avatar_url):null;
   const image=avatar?'<img src="'+attr(avatar)+'" alt="Photo de profil">':esc((p.display_name||p.username||'V')[0].toUpperCase());
   this.set('<section class="profile-page"><div class="profile-hero"><div class="profile-avatar">'+image+'</div><div class="profile-identity"><h1>'+esc(p.display_name||p.username||'Membre VAlex')+'</h1><p>@'+esc(p.username||'membre')+'</p><span class="profile-kind">'+(p.profile_type==='shop'?'Compte acheteur associé à une boutique':'Compte acheteur')+'</span></div></div>'+
     '<div class="profile-count-grid"><div><strong>'+esc(p.follower_count??0)+'</strong><span>Abonnés</span></div><div><strong>'+esc(p.following_count??0)+'</strong><span>Abonnements</span></div></div>'+
@@ -9363,7 +9424,7 @@ async function reportDialog(type,id){
 const wiz={
   role:'seller', step:1, dir:1,
   d:{user:{firstName:'',lastName:'',age:'',phone:'',department:'',username:''},
-     shop:{name:'',activity:'',description:'',department:'',city:'',phone:'',logoPath:null,ref:''},
+     shop:{name:'',activity:'',description:'',department:'',city:'',phone:'',logoPath:null,logoFile:null,logoPreviewUrl:null,ref:''},
      acc:{email:'',pw:''}},
   seq(){ return this.role==='buyer'?['perso','compte','fin']
         : this.role==='shop-only'?['boutique','fin']
@@ -9444,8 +9505,8 @@ const wiz={
     <div class="wiz__head"><h2>Votre boutique</h2><p>Tout ce que vous écrivez ici sera visible par vos acheteurs.</p></div>
     <div class="field"><label>Logo <span class="opt">— facultatif</span></label>
       <label class="logo-drop" for="f_lg" style="cursor:pointer">
-        <div class="logo-drop__img" id="lgP">${s.logoPath?`<img src="${attr(shopImg(s.logoPath))}" alt="">`:'Aucune<br>image'}</div>
-        <div class="logo-drop__txt"><strong>${s.logoPath?"Changer l'image":"Ajouter une image"}</strong><span>${S.user?'Envoyée sur le serveur.':'Vous pourrez l\'ajouter juste après.'}</span></div>
+        <div class="logo-drop__img" id="lgP">${s.logoPreviewUrl?`<img src="${attr(s.logoPreviewUrl)}" alt="">`:s.logoPath?`<img src="${attr(shopImg(s.logoPath))}" alt="">`:'Aucune<br>image'}</div>
+        <div class="logo-drop__txt"><strong>${s.logoFile||s.logoPath?"Changer l'image":"Ajouter une image"}</strong><span>${s.logoFile?'Prêt à envoyer après la création de la boutique.':S.user?'Envoyée sur le serveur.':'Vous pourrez l\'ajouter juste après.'}</span></div>
       </label>${S.user?'<input type="file" id="f_lg" accept="image/*" class="sr">':''}</div>
     <div class="field"><label for="f_sn">Nom de la boutique <span class="req">*</span></label>
       <input type="text" id="f_sn" value="${attr(s.name)}" placeholder="Boutique Marie"><div class="err">Donnez un nom.</div>
@@ -9477,8 +9538,8 @@ const wiz={
     $('#f_same').onchange=e=>{if(e.target.checked)$('#f_sp').value=this.d.user.phone;};
     const lg=$('#f_lg'); if(lg)lg.onchange=async e=>{
       const f=e.target.files[0]; if(!f)return;
-      try{ toast('Envoi…'); s.logoPath=await upload('shop-logos',f,400,.82);
-        $('#lgP').innerHTML='<img src="'+attr(shopImg(s.logoPath))+'" alt="">'; toast('Image envoyée.'); }
+      try{ if(s.logoPreviewUrl)URL.revokeObjectURL(s.logoPreviewUrl); s.logoFile=f; s.logoPreviewUrl=URL.createObjectURL(f);
+        $('#lgP').innerHTML='<img src="'+attr(s.logoPreviewUrl)+'" alt="">'; toast('Logo prêt. Il sera envoyé après la création de la boutique.'); }
       catch(err){ fail(err,'Logo'); }};
     const pv=$('#pv'); if(pv)pv.onclick=()=>this.go(1);
     $('#nx').onclick=()=>{let ok=true;
@@ -9625,7 +9686,7 @@ const wiz={
           p_name:d.shop.name, p_activity:d.shop.activity,
           p_description:d.shop.description||null, p_department:d.shop.department,
           p_city:d.shop.city, p_phone:d.shop.phone,
-          p_logo_url:d.shop.logoPath||null, p_referral_code:d.shop.ref||null});
+          p_logo_url:null, p_referral_code:d.shop.ref||null});
         if(error)throw error;
         this.refError=(shopRes&&shopRes.referral_error)||'';
         this.refOk=!!(shopRes&&shopRes.referral_attached);
@@ -9634,6 +9695,14 @@ const wiz={
            doit suivre. Le verrou SQL n'autorise pas ce passage
            depuis le navigateur : on le signalera à l'admin. */
         await loadSession();
+        if(d.shop.logoFile&&S.shop&&S.shop.id){
+          try{
+            const logoPath=await upload('shop-logos',d.shop.logoFile,400,.82,{shopId:S.shop.id});
+            const {error:logoError}=await sb.from('shops').update({logo_url:logoPath}).eq('id',S.shop.id);
+            if(logoError){await sb.storage.from('media-staging').remove([logoPath]);await storageRelease(STAGED_MEDIA_ASSETS.get(logoPath),'logo boutique non enregistré');throw logoError;}
+            await loadSession();
+          }catch(logoErr){console.warn('[VAlex] logo boutique différé',logoErr);toast('Boutique créée. Le logo n’a pas pu être envoyé ; ajoutez-le depuis « Ma boutique ».');}
+        }
       }
       busy('#nx',false);
       this.step=99; this.dir=1; this.render();
