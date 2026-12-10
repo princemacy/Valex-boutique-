@@ -179,36 +179,33 @@ function mountVAlexAIHub() {
 
   async function importLegacyHistory(userId) {
     const legacyKey = "valex-studio-v2:" + userId;
-    let raw = null;
-    try { raw = localStorage.getItem(legacyKey); } catch (_) { return; }
-    if (!raw) return;
-    let legacy;
-    try { legacy = JSON.parse(raw); } catch (_) { return; }
-    if (!legacy || !Array.isArray(legacy.sessions)) return;
-    const rows = legacy.sessions.filter((c) => c && c.id && Array.isArray(c.msgs)).map((c) => ({
-      id: String(c.id).slice(0, 128),
-      title: String(c.title || "Conversation importée").slice(0, 80),
-      updated: Number(c.updated) || Date.now(),
-      msgs: c.msgs.slice(0, 40).map((m) => ({
-        role: m?.role === "user" ? "user" : (m?.role === "ai" || m?.role === "assistant") ? "assistant" : null,
-        text: String(m?.text || "").slice(0, 4000),
-        ai: String(m?.ai || "maky"),
-      })).filter((m) => m.role && m.text.trim()),
-    }));
-    if (!rows.length) return;
     try {
-      for (let i = 0; i < rows.length; i += 5) {
-        const batch = rows.slice(i, i + 5);
-        const { error } = await client().rpc("import_legacy_ai_history", {
-          p_owner_id: userId,
-          p_conversations: batch,
-        });
-        if (error) throw error;
+      const raw = localStorage.getItem(legacyKey);
+      if (raw) {
+        const legacy = JSON.parse(raw);
+        if (legacy && Array.isArray(legacy.sessions)) {
+          const rows = legacy.sessions.filter((c) => c && c.id && Array.isArray(c.msgs)).map((c) => ({
+            id: String(c.id).slice(0, 128),
+            title: String(c.title || "Conversation importée").slice(0, 80),
+            updated: Number(c.updated) || Date.now(),
+            msgs: c.msgs.slice(0, 40).map((m) => ({
+              role: m?.role === "user" ? "user" : (m?.role === "ai" || m?.role === "assistant") ? "assistant" : null,
+              text: String(m?.text || "").slice(0, 4000),
+              ai: String(m?.ai || "maky"),
+            })).filter((m) => m.role && m.text.trim()),
+          }));
+          for (let i = 0; i < rows.length; i += 5) {
+            const { error } = await client().rpc("import_legacy_ai_history", {
+              p_owner_id: userId,
+              p_conversations: rows.slice(i, i + 5),
+            });
+            if (error) throw error;
+          }
+          localStorage.removeItem(legacyKey);
+        }
       }
-      localStorage.removeItem(legacyKey);
     } catch (error) {
-      console.warn("[VAlex AI] Import historique non terminé; les données locales sont conservées temporairement.", error);
-      return;
+      console.warn("[VAlex AI] Import de l’ancien Studio non terminé; le cache est conservé temporairement.", error);
     }
 
     // Migrate the previous support-panel transcript too, then remove its tab-only cache.
@@ -240,7 +237,7 @@ function mountVAlexAIHub() {
         }
       }
     } catch (error) {
-      console.warn("[VAlex AI] Ancien historique support conservé temporairement pour reprise.", error);
+      console.warn("[VAlex AI] Ancien historique support non importé; le cache reste temporairement disponible.", error);
     }
   }
 
