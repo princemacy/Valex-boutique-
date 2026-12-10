@@ -26,7 +26,7 @@ export function planAgents(input = {}) {
   if (task === "clean_photo" || task === "seller_photo" || input.hasImage) selected.add("image");
   selected.add("security");
   if (task === "moderate" || task === "scan_fraud" || has(q, /fraude|arnaque|contrefa[cç]on|mod[eé]r/)) selected.add("safety");
-  if (task === "seller" || side === "seller") selected.add("seller");
+  if (task === "seller" || (side === "seller" && !["clean_photo", "seller_photo", "moderate", "scan_fraud"].includes(task))) selected.add("seller");
   if (task === "assistant" && side === "buyer") selected.add("buyer");
   if (input.wantsWeb || has(q, /recherche approfondie|compare.*source|source fiable|inconnu|v[eé]rifie sur internet/)) selected.add("research");
   if (has(q, /bug|erreur|technique|api|code|connexion|paiement|site ne fonctionne/)) selected.add("technical");
