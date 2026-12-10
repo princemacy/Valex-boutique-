@@ -1116,18 +1116,10 @@ body.ouvert .vlogin #serrure{opacity:0}
 .vlogin__intro,.vlogin__fields,.vlogin__forgot,.vlogin__submit,.vlogin__separator,.vlogin__create,.vlogin__google-area,.vlogin__legal{opacity:0;animation:vloginFormRise .55s cubic-bezier(.2,.8,.2,1) var(--login-delay,2.9s) forwards}
 @keyframes vloginFormRise{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
 .vlogin__intro{--login-delay:2.85s}.vlogin__fields{--login-delay:3s}
-.vlogin__fields .vlogin__field:nth-child(1){animation:vloginFormRise .55s cubic-bezier(.2,.8,.2,1) 3.05s both}
-.vlogin__fields .vlogin__field:nth-child(2){animation:vloginFormRise .55s cubic-bezier(.2,.8,.2,1) 3.15s both}
-.vlogin__forgot{--login-delay:3.25s}.vlogin__submit{--login-delay:3.3s}
-.vlogin__separator{--login-delay:3.4s}.vlogin__create{--login-delay:3.5s}
-.vlogin__google-area{--login-delay:3.6s}.vlogin__legal{--login-delay:3.7s}
-.vlogin__create{margin-top:0;min-height:51px;border-radius:12px}
-.vlogin__google-area{margin-top:4px}
-.vlogin__google-area .vlogin__separator{margin:17px 0 12px}
-.vlogin__gsi{margin:0 auto;min-height:44px}
-.vlogin__google{width:100%;min-height:48px;border:1px solid var(--line);border-radius:12px;background:#FFFCF7;color:var(--ink);font-weight:700}
-.vlogin__google:hover{background:var(--sunk)}
-.vlogin__google[hidden],.vlogin__gsi[hidden]{display:none}
+.vlogin__fields .vlogin__field:nth-child(1){animation:vloginFormRise .55s cubic-bezier(.2,.8,.2,1) 3.05s both}.vlogin__fields .vlogin__field:nth-child(2){animation:vloginFormRise .55s cubic-bezier(.2,.8,.2,1) 3.15s both}
+.vlogin__forgot{--login-delay:3.25s}.vlogin__submit{--login-delay:3.3s}.vlogin__separator{--login-delay:3.4s}.vlogin__create{--login-delay:3.5s}.vlogin__google-area{--login-delay:3.6s}.vlogin__legal{--login-delay:3.7s}
+.vlogin__create{margin-top:0;min-height:51px;border-radius:12px}.vlogin__google-area{margin-top:4px}.vlogin__google-area .vlogin__separator{margin:17px 0 12px}.vlogin__gsi{margin:0 auto;min-height:44px}
+.vlogin__google{width:100%;min-height:48px;border:1px solid var(--line);border-radius:12px;background:#FFFCF7;color:var(--ink);font-weight:700}.vlogin__google:hover{background:var(--sunk)}.vlogin__google[hidden],.vlogin__gsi[hidden]{display:none}
 .vlogin__google .google-mark{font:800 20px Arial,sans-serif;margin-right:10px;background:conic-gradient(from -45deg,#4285F4 0 25%,#34A853 25% 50%,#FBBC05 50% 75%,#EA4335 75%);background-clip:text;-webkit-background-clip:text;color:transparent}
 .vlogin.is-skip-animation .vlogin__brand,.vlogin.is-skip-animation .vlogin__intro,.vlogin.is-skip-animation .vlogin__fields,.vlogin.is-skip-animation .vlogin__forgot,.vlogin.is-skip-animation .vlogin__submit,.vlogin.is-skip-animation .vlogin__separator,.vlogin.is-skip-animation .vlogin__create,.vlogin.is-skip-animation .vlogin__google-area,.vlogin.is-skip-animation .vlogin__legal{animation:none!important;opacity:1!important;transform:none!important}
 /* Boutique */
@@ -2940,7 +2932,7 @@ const V={
       this.set(`
         <section class="vlogin enter" aria-labelledby="vlogin-title">
           <div class="vlogin__brand">
-            <svg id="vlogin-logo" viewBox="140 20 710 680" preserveAspectRatio="xMidYMid meet" role="img" aria-label="VAlex Boutique">
+            <svg id="vlogin-logo" class="vlogin__logo" viewBox="140 20 710 680" preserveAspectRatio="xMidYMid meet" role="img" aria-label="VAlex Boutique">
  <g id="sac">
   <g id="anse"><path class="trait" pathLength="1" style="--t:.55s;--d:.7s" d="M404 265V192C412 105 466 54 540 54C614 54 666 108 678 200L681 268H652L645 204C634 130 595 84 540 84C490 84 450 122 441 193L437 265Z"/></g>
   <path class="trait" pathLength="1" style="--t:.1s;--d:1s" d="M402 198C375 197 345 199 326 211C307 224 300 245 292 275C268 370 247 470 233 555Q225 590 243 596"/>
@@ -6306,14 +6298,30 @@ V.account=async function(){
   if(!S.user){
     await _a.call(this);
     const login=$('.vlogin');
-    if(login){
-      const skip=()=>{login.classList.add('is-skip-animation');};
-      login.addEventListener('pointerdown',skip,{once:true,passive:true});
-      login.addEventListener('keydown',skip,{once:true});
-    }
+    if(login){const skip=()=>login.classList.add('is-skip-animation');login.addEventListener('pointerdown',skip,{once:true,passive:true});login.addEventListener('keydown',skip,{once:true});}
     return;
+  await _a.call(this);
+  const p=S.profile||{};
+  /* Compte Google : il manque l'âge et le téléphone */
+  if(!p.age||!p.phone){
+    const me=$('.me'); if(me)me.insertAdjacentHTML('afterend','<div class="card enter finish"><div class="card__h"><h3>Terminez votre inscription</h3></div><div class="card__b"><p class="t-small" style="margin-bottom:10px">Ces informations restent privées. Il faut avoir 18 ans pour commander ou vendre.</p>'+
+      '<div class="row2"><div class="field"><label for="fiA">Âge</label><input type="number" id="fiA" min="18" max="110" inputmode="numeric" value="'+esc(p.age||'')+'"></div>'+
+      '<div class="field"><label for="fiP">Téléphone</label><div class="tel"><span>+509</span><input type="tel" id="fiP" maxlength="8" inputmode="numeric" value="'+esc(p.phone||'')+'"></div></div></div>'+
+      '<div class="field"><label for="fiD">Département</label>'+selDept('fiD',p.department)+'</div><button class="btn btn--pri" id="fiGo">Enregistrer</button></div></div>');
+    telOnly('#fiP'); const b=$('#fiGo'); if(b)b.onclick=async ()=>{ const a=+$('#fiA').value, ph=$('#fiP').value, d=$('#fiD').value;
+      if(a<18||a>110)return toast('Il faut avoir 18 ans ou plus.'); if(!/^\d{8}$/.test(ph))return toast('Un numéro haïtien compte 8 chiffres.'); if(!d)return toast('Choisissez votre département.');
+      const {error}=await sb.from('profiles').update({age:a,phone:ph,department:d}).eq('id',S.user.id); if(error)return fail(error,'Profil'); await loadSession(); toast('Inscription terminée.'); V.account(); };
   }
-  await _a.call(this);;
+  const lc=$('.lcard');
+  $$('.card .card__h h3').forEach(x=>{ if(x.textContent==='Mes commandes')x.textContent=S.shop?'Mes achats':'Mes commandes'; });
+  if(lc){ $$('.lrow').forEach(x=>{
+    if(x.getAttribute('href')==='#/tableau-de-bord'){const s=x.querySelector('span'); if(s)s.childNodes[0].textContent='Ma boutique (espace vendeur)';}
+    if(x.getAttribute('href')==='#/conditions'){const s=x.querySelector('span'); if(s)s.childNodes[0].textContent='Conditions et règles';}
+  });}
+};
+const _b=V.becomeSeller;
+V.becomeSeller=function(){ if(!S.user){ toast('Créez d\'abord votre compte gratuit, puis ouvrez votre boutique.'); return go('#/compte'); } return _b.call(this); };
+})();
 
 /* ---------------------------------------------------------
    10. BOUTIQUE : logo et bannière (différents de la photo perso),
