@@ -2314,28 +2314,37 @@ function pageMeta(route){
 }
 
 function paintTabbar(){
-  const seg=(location.hash.replace('#/','')||'').split('/')[0];
-  const inVendor=VENDOR.includes(seg);
-  const n=cartCount();
-  $('#shell').classList.toggle('feedmode',seg==='videos');
-  /* La capacité à publier vient de la possession d'une boutique
-     (S.shop), pas du rôle enregistré : un administrateur peut
-     très bien posséder sa propre boutique. */
-  const mid=S.shop?['#/produits/nouveau','Publier']:['#/devenir-vendeur','Vendre'];
-  const last=['#/profil/me','Profil'];
+  const seg=(location.hash.replace('#/','')||'').split('/')[0].split('?')[0];
+  const oldBadge=$('#tabbar .bellcnt');
+  const badgeText=oldBadge?oldBadge.textContent:'';
+  const badgeDisplay=oldBadge?oldBadge.style.display:'none';
+  const accountRoutes=['compte','profil','mes-commandes','commande','favoris','adresses','securite-compte','portefeuille','wallet'];
+  const categoryRoutes=['categories','rayon','recherche','explorer','produits','produit','boutique'];
   const items=[
-    ['#/','home','Accueil',seg===''],
-    ['#/videos','video','Vidéos',seg==='videos'],
-    [mid[0],'plus',mid[1],seg==='devenir-vendeur'||location.hash==='#/produits/nouveau'],
-    ['#/panier','cart','Panier',seg==='panier'],
-    [last[0],'user',last[1],['profil','compte','mes-commandes','commande','favoris','adresses'].includes(seg)]
+    {name:'accueil',label:'Akèy',href:'#/',active:seg===''},
+    {name:'categories',label:'Kategori',href:'#/categories',active:categoryRoutes.includes(seg)},
+    {name:'videos',label:'Videyo',href:'#/videos',active:seg==='videos'},
+    {name:'notif',label:'Notifikasyon',href:'#/messages',active:seg==='messages'||seg==='notifications'},
+    {name:'compte',label:'Kont',href:'#/compte',active:accountRoutes.includes(seg)}
   ];
-  $('#tabbar').className='tabbar';
-  $('#tabbar').innerHTML=items.map(([h,i,l,on],k)=>{
-    if(k===2)return '<a href="'+attr(h)+'" class="mid'+(on?' on':'')+'"><span class="knob">'+ico(i,2.4)+'</span><span>'+l+'</span></a>';
-    const b=(i==='cart'&&n)?'<span class="cnt">'+n+'</span>':'';
-    return '<a href="'+attr(h)+'" class="'+(on?'on':'')+'">'+ico(i)+b+'<span>'+l+'</span></a>';
-  }).join('');
+  const icons={
+    accueil:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
+    categories:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><circle cx="17.5" cy="17.5" r="3.5"/></svg>',
+    videos:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="14" height="12" rx="2.5"/><path d="m16.5 10.5 5-3v9l-5-3z"/></svg>',
+    notif:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8.5 3 8.5H3S6 15 6 8"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg>',
+    compte:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.5" r="4"/><path d="M4.5 21c0-4.2 3.4-7 7.5-7s7.5 2.8 7.5 7"/></svg>'
+  };
+  const nav=$('#tabbar');
+  nav.className='tabbar';
+  nav.dataset.vxNav='true';
+  nav.setAttribute('aria-label','Navigation principale');
+  nav.innerHTML='<ul class="vx-nav-list">'+items.map(item=>
+    '<li><a class="vx-nav-item" data-nav-name="'+item.name+'" href="'+item.href+'"'+(item.active?' aria-current="page"':'')+'>'+
+      '<span class="vx-nav-icon">'+icons[item.name]+(item.name==='notif'?'<span class="vx-nav-badge bellcnt" style="display:none" aria-label="Notifications non lues"></span>':'')+'</span>'+
+      '<span>'+item.label+'</span></a></li>'
+  ).join('')+'</ul>';
+  const newBadge=nav.querySelector('.bellcnt');
+  if(newBadge&&badgeText){newBadge.textContent=badgeText;newBadge.style.display=badgeDisplay;}
 }
 
 function topbar(mode,opts){
