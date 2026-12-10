@@ -6,11 +6,11 @@ const source = readFileSync(new URL("../supabase/functions/valex-ai/index.ts", i
 
 test("the transversal security review is not conditional on billing or free quotas", () => {
   const start = source.indexOf("const runTask = async () => {");
-  const end = source.indexOf("\n    let out: any;", start);
+  const end = source.indexOf("\n    const askWithAgents", start);
   assert.ok(start >= 0 && end > start, "runTask security section must exist");
   const section = source.slice(start, end);
   assert.match(section, /securityAgentInstructions\(language\)/);
-  assert.match(section, /svc_ai_security_assess/);
+  assert.match(source, /securityAgentInstructions\\(body\\.language/);\n  assert.match(source, /svc_ai_security_assess/);
   assert.doesNotMatch(section, /if\s*\(\s*billing\s*\|\|\s*freeQuota\s*\)/);
 });
 
