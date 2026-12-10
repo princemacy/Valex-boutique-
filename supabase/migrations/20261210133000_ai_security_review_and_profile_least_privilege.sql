@@ -9,6 +9,28 @@ GRANT UPDATE (
   geo_lat, geo_lng
 ) ON TABLE public.profiles TO authenticated;
 
+-- Never trust a caller-set custom GUC as an authorization bypass. Only the
+-- signed service-role JWT or an admin session with MFA may change protected fields.
+CREATE OR REPLACE FUNCTION public.guard_role_change()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'pg_catalog','public','auth','pg_temp'
+AS $function$
+BEGIN
+  IF (NEW.role IS DISTINCT FROM OLD.role
+      OR NEW.is_blocked IS DISTINCT FROM OLD.is_blocked
+      OR NEW.is_verified IS DISTINCT FROM OLD.is_verified)
+     AND public.is_admin() IS NOT TRUE
+     AND coalesce(current_setting('request.jwt.claim.role', true),'') <> 'service_role' THEN
+    NEW.role := OLD.role;
+    NEW.is_blocked := OLD.is_blocked;
+    NEW.is_verified := OLD.is_verified;
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+
 CREATE TABLE IF NOT EXISTS public.ai_security_assessments (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   request_id text NOT NULL UNIQUE,
@@ -126,9 +148,7 @@ BEGIN
   IF v_block THEN
     -- The existing profile trigger protects is_blocked from non-admin writes.
     -- This service-only RPC is the authorized security workflow.
-    PERFORM set_config('valex.allow_role','on',true);
     UPDATE public.profiles SET is_blocked=true WHERE id=p_user;
-    PERFORM set_config('valex.allow_role','off',true);
   END IF;
 
   INSERT INTO public.ai_guard_events(
