@@ -4,11 +4,23 @@ import { readFileSync } from "node:fs";
 
 const source = readFileSync(new URL("../supabase/functions/valex-ai/index.ts", import.meta.url), "utf8");
 const securityMigration = readFileSync(new URL("../supabase/migrations/20261210133000_ai_security_review_and_profile_least_privilege.sql", import.meta.url), "utf8");
+const siteHtml = readFileSync(new URL("../site/index.html", import.meta.url), "utf8");
 
 test("protected profile changes cannot be authorized by a caller-set custom GUC", () => {
   assert.match(securityMigration, /auth\.jwt\(\) ->> 'role'/);
   assert.doesNotMatch(securityMigration, /valex\.allow_role/);
   assert.match(securityMigration, /GRANT UPDATE \([\s\S]*geo_lat, geo_lng\) ON TABLE public\.profiles TO authenticated/);
+});
+
+test("least-privilege profile grants preserve every direct profile edit in the frontend", () => {
+  const allowed = new Set(["first_name", "last_name", "age", "phone", "department", "city", "avatar_url", "geo_lat", "geo_lng"]);
+  const updates = [...siteHtml.matchAll(/from\(['"]profiles['"]\)\.update\(\{([\s\S]*?)\}\)/g)];
+  assert.ok(updates.length > 0, "frontend profile update calls must be found");
+  for (const update of updates) {
+    const fields = [...update[1].matchAll(/(?:^|,)\s*([a-z_]+)\s*:/g)].map((match) => match[1]);
+    assert.ok(fields.length > 0, "profile update fields must be parsed");
+    for (const field of fields) assert.ok(allowed.has(field), "profile update field is not granted: " + field);
+  }
 });
 
 test("the transversal security review is not conditional on billing or free quotas", () => {
