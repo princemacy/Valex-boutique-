@@ -263,7 +263,7 @@ COMMENT ON TABLE public.ai_security_assessments IS
 -- tiers are charged only when the planner selects more specialists; the
 -- reservation RPC validates every amount against these server-owned bounds.
 UPDATE public.credit_costs
-SET cost_max = CASE code
+SET cost_max = GREATEST(cost_min, CASE code
   WHEN 'buyer_question' THEN 3
   WHEN 'buyer_support' THEN 3
   WHEN 'buyer_visual_search' THEN 5
@@ -276,7 +276,7 @@ SET cost_max = CASE code
   WHEN 'seller_macy' THEN 6
   WHEN 'seller_ulyss' THEN 14
   ELSE cost_max
-END
+END)
 WHERE code IN (
   'buyer_question','buyer_support','buyer_visual_search','buyer_macy','buyer_ulyss',
   'seller_question','seller_moderate','seller_fraud_scan','seller_shop_layout','seller_macy','seller_ulyss'
