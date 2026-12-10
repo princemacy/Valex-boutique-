@@ -742,3 +742,11 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - PR brouillon #161 : https://github.com/princemacy/Valex-boutique-/pull/161
 - La PR est volontairement en brouillon; elle ne doit pas être fusionnée tant que les tests n'ont pas été exécutés et que l'issue #156 n'est pas résolue.
 - Prévoir un squash merge pour conserver un historique main propre après validation.
+
+
+### CI de la PR #161 — dernier état observé
+- Head : `b4556c582403e4f6567b2456aeb3e460a03f32c5`.
+- `verify`, `migration-smoke`, `quota-migration` et `validate` : failure; les jobs ne fournissent ni étapes exécutées ni logs (`steps=[]` / `logs_url=null`).
+- `worker-ui-smoke` : skipped.
+- `Supabase Preview` : skipped parce que la PR est en brouillon. Le contrôle correspondant sur `main` échoue sur l'historique de migrations divergent.
+- PR #161 est mergeable au niveau Git mais reste brouillon et ne doit pas être fusionnée avant levée des blocages.
