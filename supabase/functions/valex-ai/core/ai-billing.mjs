@@ -13,7 +13,10 @@
 
 const BILLED_TASKS = new Set(["assistant", "seller", "describe", "clean_photo", "seller_photo", "support", "translate", "moderate", "scan_fraud", "shop_layout"]);
 
-// Toutes les actions IA utilisent le meme portefeuille de credits.\n// Les couts sont definis exclusivement dans credit_costs cote serveur.\n\n// Publication par photo avant l'ouverture de la boutique : essais a vie.
+// Toutes les actions IA utilisent le meme portefeuille de credits.
+// Les couts sont definis exclusivement dans credit_costs cote serveur.
+
+// Publication par photo avant l'ouverture de la boutique : essais a vie.
 export const DESCRIBE_FREE_LIFETIME = 5;
 
 export const FREE_TASKS = Object.freeze(new Set());
@@ -99,7 +102,12 @@ export function billingFor(task, opts = {}) {
       if (isProSeller && assistantPersona === "macy") return { side: "seller", kind: "chat", op: "seller_macy" };
       if (isProSeller && assistantPersona === "ulyss") return { side: "seller", kind: "chat", op: "seller_ulyss" };
       return { side: "seller", kind: "chat", op: "seller_question" };
-    case "support": return { side: "buyer", kind: "chat", op: "buyer_support" };\n    case "translate": return { side: "buyer", kind: "chat", op: "buyer_translate" };\n    case "moderate": return { side: "seller", kind: "chat", op: "seller_moderate" };\n    case "scan_fraud": return { side: "seller", kind: "chat", op: "seller_fraud_scan" };\n    case "shop_layout": return { side: "seller", kind: "chat", op: "seller_shop_layout" };\n    case "describe":
+    case "support": return { side: "buyer", kind: "chat", op: "buyer_support" };
+    case "translate": return { side: "buyer", kind: "chat", op: "buyer_translate" };
+    case "moderate": return { side: "seller", kind: "chat", op: "seller_moderate" };
+    case "scan_fraud": return { side: "seller", kind: "chat", op: "seller_fraud_scan" };
+    case "shop_layout": return { side: "seller", kind: "chat", op: "seller_shop_layout" };
+    case "describe":
       // Avant l'ouverture de la boutique, la redaction reste un essai gratuit
       // limite (voir DESCRIBE_FREE_LIFETIME), car svc_credit_reserve exige une
       // boutique pour le portefeuille vendeur.
