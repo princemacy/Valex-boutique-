@@ -484,3 +484,22 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - La transaction a été annulée ; aucune écriture de remboursement, de portefeuille ou de commande n'a été effectuée.
 - Security Advisor relu après les contrôles : aucune issue de sévérité critical (check complet). Les avertissements restent à 24 anon / 215 authenticated.
 - Limite : il s'agit d'une simulation SQL de claims, pas d'une session HTTP réelle.
+
+
+## 2026-12-10 17:52 UTC — retrait des privilèges DDL PostgreSQL des rôles clients
+
+- Audit des 132 tables du schéma `public` : 0 table sans RLS.
+- Avant correction, plusieurs tables accordaient `TRUNCATE`, `REFERENCES` et `TRIGGER` à `anon` et/ou `authenticated` via les privilèges par défaut ou des ACL explicites. RLS ne filtre pas `TRUNCATE`.
+- Migration de production appliquée : `20261210175206_revoke_client_table_ddl_privileges`.
+  - `REVOKE TRUNCATE, REFERENCES, TRIGGER ON ALL TABLES IN SCHEMA public FROM anon, authenticated`.
+  - Révocation des mêmes privilèges dans les privilèges par défaut du rôle `postgres` pour les futures tables de `public`.
+  - Les privilèges normaux SELECT/INSERT/UPDATE/DELETE n'ont pas été changés.
+- Vérification après migration sur les 132 tables :
+  - 0 table avec TRUNCATE accordé à anon/authenticated.
+  - 0 table avec REFERENCES accordé à anon/authenticated.
+  - 0 table avec TRIGGER accordé à anon/authenticated.
+  - 0 table sans RLS.
+- Contrôle des fonctions SQL/PLpgSQL dans public/private : aucune fonction ne contient de commande TRUNCATE.
+- Contrôle des privilèges par défaut postgres : anon et authenticated conservent arwdm, mais plus D, x, t (TRUNCATE, REFERENCES, TRIGGER).
+- Les ACL du rôle système `supabase_admin` ne sont pas modifiées.
+- Migration versionnée et commitée dans GitHub : `supabase/migrations/20261210175206_revoke_client_table_ddl_privileges.sql`, commit `39fc8d66110bfaa8a2ea59090af6397bebe934b3`.
