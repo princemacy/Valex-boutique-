@@ -1993,7 +1993,10 @@ async function storageClaim(path,bucket,bytes,opts){
     const assetId=data||null;
     if(assetId&&opts&&opts.publishBucket){
       const {error:targetError}=await sb.rpc('storage_set_publish_bucket',{p_asset:assetId,p_bucket:opts.publishBucket});
-      if(targetError)throw storageClaimError(targetError);
+      if(targetError){
+        await storageRelease(assetId,'configuration de publication impossible');
+        throw storageClaimError(targetError);
+      }
     }
     return {assetId,active:true};
   }catch(err){
