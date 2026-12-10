@@ -2314,7 +2314,7 @@ function pageMeta(route){
 }
 
 function paintTabbar(){
-  const seg=(location.hash.replace(/^#\\//,'')||'').split('/')[0].split('?')[0];
+  const seg=(location.hash.replace('#/','')||'').split('/')[0].split('?')[0];
   const oldBadge=$('#tabbar .bellcnt');
   const badgeText=oldBadge?oldBadge.textContent:'';
   const badgeDisplay=oldBadge?oldBadge.style.display:'none';
