@@ -431,9 +431,9 @@ p{margin:0}
 .modal__box h3{font-size:18px;padding:19px 20px 0}
 .modal__box .body{padding:9px 20px 4px;font-size:14px;color:var(--ink-2);line-height:1.6}
 .modal__box .foot{padding:16px 20px 20px;display:flex;gap:9px;justify-content:flex-end;flex-wrap:wrap}
-.toast{position:fixed;left:50%;bottom:calc(var(--tab-h) + 16px + env(safe-area-inset-bottom,0px));z-index:100;transform:translate(-50%,190%);background:var(--ink);color:#FFFCF7;padding:11px 17px;border-radius:12px;font-size:14px;font-weight:500;box-shadow:var(--sh-3);max-width:calc(100vw - 32px);display:flex;align-items:center;gap:9px;transition:transform .48s var(--ease-back)}
-.toast.on{transform:translate(-50%,0)}
-.toast .ic{width:17px;height:17px;flex:0 0 auto;color:var(--mango)}
+.toast{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top,0px));bottom:auto;z-index:120;transform:translate(-50%,-160%);background:#FFFCF7;color:var(--ink);border:1px solid var(--line);padding:12px 16px;border-radius:14px;font-size:14px;font-weight:500;line-height:1.4;box-shadow:0 10px 30px rgba(20,24,22,.12);max-width:calc(100vw - 32px);width:max-content;display:flex;align-items:center;gap:10px;transition:transform .28s var(--ease),opacity .22s;opacity:0;pointer-events:none}
+.toast.on{transform:translate(-50%,0);opacity:1;pointer-events:auto}
+.toast .ic{width:18px;height:18px;flex:0 0 auto;color:var(--mango)}
 
 /* --- PWA : banniere d'installation et etat hors ligne --- */
 .installbar{position:fixed;left:10px;right:10px;bottom:calc(var(--tab-h) + 10px + env(safe-area-inset-bottom,0px));z-index:96;display:flex;align-items:center;gap:10px;background:#FFFCF7;border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh-3);padding:10px 12px;max-width:440px;margin:0 auto}
@@ -1775,8 +1775,8 @@ html,body{min-height:100%;min-height:100dvh}
   </div>
 </div>
 
-<div class="toast" id="toast">
-  <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+<div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true">
+  <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v4m0 4h.01"/></svg>
   <span id="toastTxt"></span>
 </div>
 
@@ -1895,7 +1895,7 @@ function fail(err,ctx){
   else if(/failed to fetch|network|load failed|offline/i.test(raw))msg='Connexion difficile. Vérifiez internet et réessayez.';
   else if(/duplicate key|unique constraint/i.test(raw))msg='Cette information existe déjà.';
   else if(/row-level security|permission denied/i.test(raw))msg='Cette action n\'est pas autorisée pour ce compte.';
-  toast(msg+' Code '+id+'.');
+  toast(msg);
   return null;
 }
 
