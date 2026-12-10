@@ -337,7 +337,7 @@ async function checkAiStudio(browser) {
 
   proStatus = { buyer: true, seller: true };
   activeOwner = "user-b";
-  await page.evaluate(({ token, ownerBSentinel }) => {
+  await page.evaluate(({ token, ownerBLocalSentinel }) => {
     localStorage.setItem("sb-amigpgmtbyfobbcjlave-auth-token", JSON.stringify({ access_token: token }));
     localStorage.setItem("valex-studio-v2:user-b", JSON.stringify({ ownerId: "user-b", current: "owner-b", sessions: [{ id: "owner-b", title: "Owner B", updated: 3, msgs: [{ id: "b", role: "user", ai: "acheteur", text: ownerBLocalSentinel }] }] }));
   }, { token: jwtFor("user-b"), ownerBLocalSentinel });
