@@ -727,3 +727,12 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - Les raccourcis de questions et options génériques du composeur sont retirés. Le bouton photo n'apparaît que pour Luma/Luma Pro.
 - L'ancienne route `/ai-studio` redirige vers la page principale avec ouverture du nouveau panneau ; le HTML autonome et son ancien lanceur ont été retirés.
 - Limite paiement : les packs et soldes sont visibles, mais le checkout d'achat de crédits n'existe pas dans les Edge Functions actuelles. Les boutons d'achat restent donc explicitement désactivés ; aucun débit simulé ni faux succès. Il faudra un flux Kobara dédié avec confirmation serveur/webhook avant activation.
+
+
+### État de livraison — PR #164
+
+- PR ouverte : https://github.com/princemacy/Valex-boutique-/pull/164.
+- Le contrôle syntaxique JavaScript des modules et fichiers de test modifiés passe dans l'environnement de vérification.
+- Les quatre workflows GitHub Actions ont été relancés. Ils échouent à nouveau avant la première étape ; les jobs ne fournissent aucune étape ni aucun journal exploitable. Aucun test Node/Playwright n'est donc confirmé.
+- La PR n'est pas fusionnée et aucune nouvelle version Cloudflare n'a été publiée. Ne pas annoncer le changement comme présent en production tant que les vérifications CI et la fusion n'ont pas abouti.
+- Achat de crédits : UI/catalogue visibles, mais checkout Kobara IA non implémenté ; boutons désactivés intentionnellement.
