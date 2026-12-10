@@ -99,7 +99,7 @@ Deno.serve(async (req: Request) => {
         await admin.storage.from(destination).move(asset.storage_path, asset.storage_path, { destinationBucket: "media-staging" });
         return json({ error: "metadata_update_failed", detail: updateError.message }, 500);
       }
-      if (!asset.product_id) {
+      if (!asset.product_id && destination === "shop-logos") {
         const { data: shop } = await admin.from("shops").select("logo_url,banner_url").eq("id", asset.shop_id).maybeSingle();
         if (shop) {
           const patch: Record<string, string> = {};
