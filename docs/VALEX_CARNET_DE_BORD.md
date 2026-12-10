@@ -1,0 +1,285 @@
+# VAlex — Carnet de bord central
+> Document de continuité pour les sessions ChatGPT, Claude et les contributeurs techniques.
+> Dernière mise à jour : 10 décembre 2026 (UTC).
+> Dépôt de référence : `princemacy/Valex-boutique-` (dépôt public).
+> Site : https://valexboutique.store
+
+## 0. Règle de lecture obligatoire pour la prochaine session
+
+Avant toute modification de VAlex :
+1. Lire ce carnet en entier.
+2. Vérifier le SHA de `main`, les PR ouvertes, leurs derniers commits et leurs checks. Ce carnet est un journal daté, pas une vérité immuable.
+3. Lire les fichiers réellement concernés dans `main` avant de modifier quoi que ce soit.
+4. Ne pas réintroduire une correction déjà fusionnée. Les anciennes branches/PR peuvent être dépassées.
+5. Ne jamais fusionner une PR uniquement parce qu'elle est « mergeable » : lire le diff, vérifier les migrations, les politiques RLS, les tests et les conflits fonctionnels.
+6. Ne jamais déclarer une fonctionnalité opérationnelle sur la seule base d'un test statique. Distinguer test unitaire, SQL isolé, smoke test navigateur, vérification du site public et transaction réelle.
+7. Ne jamais lancer de paiement réel, modifier de solde réel, rejouer une migration financière ou changer des secrets pour tester.
+8. Après un merge, attendre tous les workflows et vérifier le site public. Une fusion GitHub n'est pas à elle seule une preuve de déploiement.
+9. Garder les clés, jetons, mots de passe, secrets et données personnelles hors de ce carnet et des commits publics.
+10. Ajouter une entrée datée dans « Journal des sessions » à chaque avancée importante, y compris les échecs et les points non vérifiés.
+
+L'utilisateur a donné carte blanche pour poursuivre, corriger, tester, fusionner et publier automatiquement lorsque les contrôles sont satisfaisants. Ne pas lui redemander une autorisation déjà accordée. En revanche, ne pas contourner une sécurité, ne pas prendre de risque financier et ne pas prétendre avoir validé un parcours que l'agent ne peut pas réellement tester.
+
+## 1. État GitHub connu au 10 décembre 2026
+
+- Dépôt public officiel : `princemacy/Valex-boutique-`.
+- Le dépôt privé `princemacy/Valex-boutique` n'est pas la source de publication.
+- Branche de production : `main`.
+- HEAD de `main` vérifié : `1ce4a4162e752e7b2b6a9b12de76395f998cbce3`.
+- Commit : « Enable support-ticket attachments and AI-to-human handoff (v2) (#108) ».
+- Domaine officiel : `https://valexboutique.store`.
+- Publication : Cloudflare Workers Builds connecté au dépôt public et à `main`. Les branches de travail et PR ne sont pas censées déployer la production.
+- Entrée Worker : `site/_worker.js`, déclarée dans `wrangler.toml`; assets dans `site/`.
+- Backend : Supabase. Projet référencé dans le code : `amigpgmtbyfobbcjlave`.
+- Firebase est également configuré selon l'utilisateur; son usage exact doit être relu dans le code avant toute modification.
+- Kobara est le prestataire de paiement mentionné dans les décisions produit. Le README indique que le checkout est configuré en mode live, mais aucune transaction réelle n'a été lancée pendant l'audit documenté : le parcours paiement → webhook → commande → portefeuille doit donc encore être validé avec un protocole de test contrôlé et sans débit réel.
+
+### Workflows du dernier commit
+
+Sur le SHA `1ce4a4162e752e7b2b6a9b12de76395f998cbce3`, les quatre workflows suivants sont terminés avec succès le 10/12/2026 :
+- Verify — run `48514189831` — success.
+- Partner migration isolated SQL — run `48514189514` — success.
+- AI quota isolated PostgreSQL — run `48514189432` — success.
+- VAlex Worker UI smoke tests — run `48514189383` — success.
+
+Cela confirme les contrôles automatisés de ces workflows sur ce commit. Cela ne prouve pas, à lui seul, que chaque parcours réel (authentification, emails, paiements, transferts, médias, notifications ou expérience sur tous les téléphones) est validé.
+
+## 2. Changements déjà fusionnés et à ne pas refaire sans raison
+
+### 2.1 Correctifs de continuité récents
+
+Les éléments suivants ont été rapportés comme fusionnés dans les sessions précédentes; les derniers commits du dépôt restent la source d'autorité :
+- PR #93 : isolation de l'historique des conversations IA par compte/utilisateur.
+- PR #89 : durcissement de la sécurité de l'AI Hub, contrôle des rôles et de l'historique de confiance, protection du QG.
+- PR #108 : pièces jointes dans les tickets d'assistance et transfert/escalade d'une conversation IA vers un humain. Merge commit : `1ce4a4162e752e7b2b6a9b12de76395f998cbce3`. Le diff prévoit stockage privé, liens signés de courte durée et validation des chemins de fichiers.
+- Migration et interface du transfert interne du portefeuille acheteur : la migration de frais 0,5 % est présente sur `main`; le fichier repéré est `supabase/migrations/20261210010550_buyer_wallet_internal_transfer_fee_050.sql`. L'interface principale avait été comparée à la branche de PR #79 et déclarée identique. Relire la migration et le code actuel avant toute conclusion détaillée.
+
+Autres travaux annoncés comme déjà fusionnés dans les précédentes sessions :
+- navigation SPA responsive;
+- handshake/récupération de l'iframe du portefeuille acheteur;
+- compression d'images sur mobile;
+- quota IA gratuit atomique;
+- routage Free/Pro de l'AI Studio;
+- monitoring navigateur Sentry avec précautions de confidentialité;
+- consentement Firebase Analytics;
+- corrections antérieures de l'interface et du Worker.
+Ces éléments doivent être considérés comme historiques confirmés par les rapports précédents, mais leur fonctionnement actuel doit être testé si une modification touche leur zone.
+
+### 2.2 Historique antérieur utile
+
+Le fichier `HANDOFF_FOR_CHATGPT.md` contient une passation détaillée de novembre 2026. Il documente notamment :
+- Workers Builds comme unique publication de production; suppression de l'ancien workflow de publication concurrent.
+- Worker serveur `site/_worker.js`, assets statiques et configuration Wrangler.
+- correction de l'exposition potentielle de `_worker.js` comme asset public;
+- CSP et synchronisation du hash du script inline;
+- PWA/service worker, cache limité aux assets statiques versionnés, blocage des mutations Supabase hors ligne;
+- vraies réponses 404 pour produits/boutiques inconnus, routes À propos/FAQ et sitemap;
+- garde-fou de chargement après 12 secondes;
+- neutralisation des erreurs exposées au visiteur;
+- restrictions d'accès aux données financières, dont `fee_config`, et exigence AAL2 pour l'accès owner/admin;
+- deux migrations de production du 25/11/2026 : `20261125113318` (ad_home) et `20261125113651` (finance RLS). Elles sont documentées comme déjà appliquées à cette date. Ne jamais les rejouer sans inspection de l'historique Supabase et vérification de leur état.
+- le rapport historique indiquait une boutique réelle en statut `pending`, aucune campagne publicitaire active et 8 emplacements publicitaires payants actifs. Ces chiffres sont datés et ne doivent pas être présentés comme état actuel sans lecture récente.
+
+Consulter `HANDOFF_FOR_CHATGPT.md` et `DEPLOYMENT.md` pour le détail historique des preuves, des limites d'accès Cloudflare et de la procédure de retour arrière.
+
+## 3. Décisions produit et règles métier à préserver
+
+### 3.1 Positionnement et périmètre
+VAlex est une marketplace haïtienne : comptes acheteurs et vendeurs, boutiques, produits physiques et numériques, formations/services, commandes, livraison, paiement, messagerie, modération/validation des vendeurs, assistance, portefeuille, programmes partenaires/influenceurs et assistants IA.
+
+Le projet a évolué d'un prototype local HTML/localStorage vers un site connecté à Supabase et publié par Cloudflare. Des anciens prototypes autonomes/hors ligne existent dans l'historique; ne pas les confondre avec la version de production actuelle.
+
+### 3.2 Design et expérience
+- Préférence actuelle : design professionnel, majorité blanche, palette limitée à 3 ou 4 couleurs maximum; identité sobre avec accents dorés.
+- Ancienne charte documentée : `#F5B400`, `#0F1115` et blanc. Des fichiers récents de l'AI Studio emploient blanc, bleu nuit et or. Vérifier la charte réellement appliquée avant de normaliser.
+- Les logos ne doivent pas apparaître inutilement partout ni prendre trop d'espace. L'utilisateur a signalé que le logo apparaissait partout et souhaitait le retirer des zones où il n'apporte rien.
+- Les skeletons doivent correspondre au rendu final, sans écran bloqué ni chargement infini.
+- L'interface doit rester adaptée au mobile.
+- L'utilisateur préfère conserver les cartes, publicités, couleurs et éléments visuels qu'il a explicitement approuvés, sauf demande contraire.
+- Ancienne demande : navigation basse à cinq onglets, dont Vidéos; à vérifier dans le site actuel avant de modifier.
+
+### 3.3 VAlex Pro et assistants IA
+- VAlex Pro doit contenir une expérience Pro vendeur ET une expérience Pro acheteur. L'utilisateur a insisté pour que les deux existent, pas seulement côté vendeur.
+- Décision IA exprimée : six assistants, trois gratuits et trois Pro; quotas renouvelables pour Pro et crédits achetables. Les usages évoqués comprennent aide acheteur, aide boutique/vendeur et assistant/studio d'image.
+- L'upload et le téléchargement d'images dans l'assistant image sont des besoins fonctionnels.
+- La nomenclature des personas évolue : une PR récente (#110) propose Maky/Vira pour comptes standards et Macy/Ulyss pour comptes VAlex Pro, avec Luma pour le studio photo. Ne pas confondre avec d'anciens noms (Naya, Kanel, etc.) : vérifier la version fusionnée avant de modifier le routage.
+- L'utilisateur a récemment signalé que les modifications IA n'étaient pas visibles dans le site. Il faut tester le vrai endpoint `/ai-studio`, les personas affichées, les personas envoyées au backend, les permissions Free/Pro, les quotas et les pièces jointes.
+- Les données d'historique des conversations doivent rester isolées par propriétaire; aucun historique global ou d'un autre compte ne doit apparaître.
+- Les messages envoyés au support par l'IA ne doivent pas pouvoir être forgés depuis le client; le backend doit contrôler le propriétaire, le rôle, la conversation et les pièces jointes.
+
+### 3.4 Paiements, portefeuilles et commissions
+Décisions utilisateur à préserver :
+- frais VAlex de 0,5 % sur les transferts internes;
+- les transactions passant par Kobara peuvent supporter 3,9 % de frais Kobara + 0,5 % VAlex = 4,4 % au total;
+- ne pas appliquer deux fois les frais; le 0,5 % de transfert interne ne doit pas être ajouté une seconde fois à un paiement Kobara déjà soumis au calcul de frais convenu;
+- les libellés et calculs doivent être cohérents, la devise affichée doit être vérifiée partout et aucun montant ne doit être altéré silencieusement.
+- La version actuelle de la migration interne repérée est `20261210010550_buyer_wallet_internal_transfer_fee_050.sql`. Vérifier les contraintes, fonctions, grants, RLS, idempotence et calculs d'arrondi directement dans ce fichier et les tests.
+- Ne jamais tester avec un solde réel, une vraie transaction ou un retrait réel.
+- Le portefeuille acheteur avait été signalé inaccessible dans une conversation précédente. Le handshake iframe et une page portefeuille en lecture seule avaient ensuite été mentionnés. Refaire le parcours complet acheteur sur mobile et vérifier les liens depuis le tableau de bord.
+- Le portefeuille vendeur, le portefeuille partenaire/influenceur, les retraits, les transactions, les soldes bloqués/libérables et l'historique doivent être rapprochés de la base de données et des règles d'autorisation.
+- Le portefeuille acheteur en lecture seule et les fonctions de paiement effectives ne doivent pas être confondus.
+
+### 3.5 Sécurité et confidentialité
+- Séparation stricte frontend/backend; ne jamais faire confiance à un rôle, montant, historique, statut ou identifiant fourni uniquement par le client.
+- QG (quartier général / panneau d'administration) distinct, privé et non exposé au public; accès admin avec MFA/AAL2 (TOTP ou mécanisme équivalent), contrôles côté serveur et journalisation.
+- RLS restrictive et testée pour chaque table contenant des données personnelles, financières, conversations, pièces jointes ou tokens.
+- Vérifier que les politiques de lecture/écriture ne permettent pas de lire les données d'un autre utilisateur.
+- Les pièces jointes support doivent rester dans un bucket privé, avec validation de chemin et URL signée à durée courte.
+- Ne jamais enregistrer secrets, tokens Cloudflare, clés service_role, credentials Kobara ou données client dans le frontend, GitHub public, les logs ou ce carnet.
+- Le consentement Analytics doit être respecté : après acceptation/refus, la bannière doit disparaître, le choix doit persister au rechargement et aucun raccourci flottant permanent ne doit réapparaître. Les préférences doivent rester accessibles depuis la page Confidentialité.
+- Le monitoring et l'analytics ne doivent pas aspirer les messages, tokens ou données personnelles.
+- Les anciens rapports mentionnent TLS 1.2 minimum, HSTS, CSP, règles gérées Cloudflare et previews/workers.dev désactivés; revérifier la configuration en vigueur avant de s'y fier.
+- Les clés publiques Supabase visibles ne sont pas des secrets d'administration, mais restent soumises aux politiques RLS. Aucune clé service_role ne doit être exposée.
+
+## 4. Bugs signalés par l'utilisateur — à vérifier un par un
+
+1. **Consentement / confidentialité** : le petit panneau/bouton de confidentialité reste visible après acceptation. Il doit disparaître après acceptation OU refus; la préférence doit persister. L'utilisateur a répété que ce comportement n'est pas acceptable.
+2. **Modifications IA invisibles** : les changements dans les assistants ne sont pas visibles côté utilisateur. Vérifier le vrai HTML servi par le Worker, les assets, le cache, la route `/ai-studio`, le menu, les noms affichés et le payload envoyé.
+3. **Animation du logo de chargement** : demande d'une petite animation lors du chargement. PR #109 propose une animation légère et le respect de `prefers-reduced-motion`.
+4. **Logo trop présent** : le logo apparaît partout et prend de la place; réduire les occurrences aux emplacements utiles. Ne pas supprimer le branding essentiel.
+5. **Portefeuille acheteur** : ancien signalement de page inaccessible; le parcours doit être retesté.
+6. **Espace partenaire** : ancien bug où cliquer sur « Espace partenaire » renvoyait à l'accueil. Une smoke test de route partenaire existe maintenant, mais vérifier le parcours connecté et les permissions.
+7. **Emails de confirmation** : l'utilisateur a signalé qu'ils n'étaient pas envoyés. Un correctif historique dans `site/index.html` commit `a81dbd374d5dcef978b7215590d6deae9fd6576e` différenciait inscription/session et ajoutait « Renvoyer la confirmation » via `supabase.auth.resend()`. Le vrai envoi dépend d'une configuration SMTP transactionnelle externe. Tester avec une adresse contrôlée, sans prétendre que SMTP est prêt.
+8. **Envoi d'images** : ancien signalement d'impossibilité d'envoyer des images. PR #108 ajoute des pièces jointes support; cela ne prouve pas que tous les assistants, messages ou formulaires peuvent envoyer des images. Tester chaque flux séparément.
+9. **Commandes, remboursements, livraison et acceptation vendeur** : PR #8 est encore ouverte (voir section 5); vérifier les règles de délai, remboursements automatiques, statuts et statistiques avant toute fusion.
+10. **TikTok** : intégration TikTok Login Kit / publication vidéo demandée; PR #44 encore ouverte. Permissions et revue plateforme restent à vérifier.
+11. **Design** : le site doit rester majoritairement blanc, professionnel et cohérent; ne pas introduire trop de couleurs ou des logos redondants.
+12. **Publication** : l'utilisateur a déjà connu des 404, écran bloqué sur logo et versions incohérentes. Après chaque merge, vérifier la version réellement servie, le code HTTP, la console, les routes critiques et les assets chargés.
+
+Les signalements anciens ne prouvent pas que les bugs sont encore présents; ils sont des scénarios de régression obligatoires.
+
+## 5. Pull requests ouvertes repérées le 10/12/2026
+
+Ne pas supposer que ces PR sont toujours ouvertes ou à jour. Recharger GitHub avant action.
+
+| PR | Sujet | État observé | Décision de continuité |
+|---|---|---|---|
+| #110 | Personas IA visibles + cycle de consentement confidentialité | Open, mergeable=true, tête `b36bb978bcd8a40b937d550860fbf9d0a7a6dd03` | Priorité élevée. Le diff ajoute tests Playwright pour Maky/Vira, Macy/Ulyss, routage Pro, persistance du consentement et disparition du raccourci. Lire tout le diff et exécuter les checks avant merge. |
+| #109 | Consentement, accès AI Studio, animation du logo de chargement | Open, mergeable=true, tête `e6b642e371bf21c09e6b6d9ca16d7eb07da08c0e` | Recoupe #110 sur le consentement. Ajoute aussi un point d'entrée AI Studio et une animation de logo/favicon. Comparer les deux PR et combiner sans écraser les changements. |
+| #106 | Optimisation RLS `auth.uid()` wallets/influenceurs | Open, mergeable=false, tête `79d9135eeaff484f733db3cfd1a849190c6bd280` | Ne pas fusionner à ce stade. La revue Codex a échoué par limite d'usage, donc pas de revue réussie. Lire la migration complète et comparer exactement les huit politiques existantes avant de rebaser. |
+| #102 | Respect du délai Supabase 60 s pour email de récupération | Open, mergeable=false, tête `9f235b2d906cc5903dd3953398805871a9fbc42e` | Ne pas fusionner à ce stade. Le smoke test simule `/auth/v1/recover`, il ne prouve pas l'envoi SMTP. Vérifier la logique de cooldown, le CSP et les tests; rebaser après validation. |
+| #44 | TikTok Login Kit / vidéo de démonstration | Open | Vérifier permissions, callback, stockage des tokens et conformité TikTok; ne pas exposer les tokens. |
+| #31 | Programme Ambassadeur, profils et assistance | Open | Peut chevaucher PR #108 (pièces jointes/handoff). Comparer avant toute action; ne pas réintroduire l'ancien code. |
+| #23 | Diagnostic alertes npm | Open | Lire le rapport, distinguer vulnérabilités directes/transitives, sévérité et chemins de production; corriger sans upgrade aveugle. |
+| #8 | Acceptation vendeur 24 h, remboursement automatique, statistiques publiques | Open | Sujet financier/commande à haut risque. Vérifier transactions atomiques, états, délais, RLS et idempotence en base isolée. |
+
+### Point important sur les revues automatiques
+Les commentaires des PR #102 et #106 indiquaient que la revue Codex n'a pas pu se terminer et que la limite d'utilisation était atteinte. « Review failed » dans ce contexte ne veut pas dire qu'une vulnérabilité a été confirmée; cela veut dire qu'aucune revue automatique concluante n'a été fournie. Il faut une revue manuelle du code et les tests CI.
+
+## 6. Travaux détaillés restant à accomplir
+
+### P0 — sécurité, intégrité des données, argent
+- Revalider le schéma Supabase et l'historique des migrations; identifier précisément lesquelles sont déjà appliquées.
+- Auditer les tables de portefeuilles acheteur/vendeur/partenaire, top-ups, transactions, transferts, retraits, commandes, paiements, remboursements et challenges.
+- Contrôler RLS pour anon/authenticated/service_role, privilèges SQL, fonctions SECURITY DEFINER, search_path, contrôle de rôle et AAL2.
+- Vérifier l'idempotence des paiements, transferts, webhooks et remboursements; une répétition de requête doit être sûre.
+- Vérifier atomicité et concurrence : aucun double débit/crédit, aucun solde négatif, aucun auto-transfert, aucun contournement sender/recipient bloqué.
+- Tester frais 0,5 % et 4,4 % selon le canal, devise, arrondis et libellés. Ne pas changer les règles métier sans preuve.
+- Tester les URL signées des pièces jointes, limites de taille/type, accès inter-utilisateurs et expiration.
+- Auditer l'accès QG/admin et le MFA/AAL2.
+- Aucun test ne doit utiliser de vraies transactions ni les soldes des clients.
+
+### P1 — parcours utilisateur et fonctionnalités centrales
+- Auth : inscription, confirmation, renvoi, connexion, récupération de mot de passe, déconnexion, session expirée, changement de compte.
+- Portefeuille acheteur : entrée depuis dashboard, affichage solde/historique, transferts, retraits (simulation), erreurs et états vides.
+- Portefeuille vendeur et partenaire/influenceur : solde, commissions, transactions, retraits, permissions.
+- Espace partenaire : navigation directe, refresh URL, session, rôle, profil et opérations.
+- Support : création ticket, historique isolé, upload pièce jointe, lien signé, transfert IA → humain, réponse agent.
+- AI Studio : entrée visible, chargement, personas, droits Free/Pro, quotas, crédits, historique isolé, image upload/download, erreurs et Sentry.
+- Commande : panier, checkout, paiement, webhook, confirmation, code réception, livraison, validation acheteur/vendeur, litige, remboursement.
+- Médias : upload images produits et images conversationnelles, compression, formats, limites, droits de lecture.
+- Emails transactionnels : confirmation, récupération, commande, paiement, livraison, support; config SMTP et délivrabilité.
+- Notifications et push : consentement, permission navigateur, service worker, tokens et suppression.
+- Mobile : tester Android petit écran et viewport desktop; pas seulement une seule largeur Playwright.
+
+### P2 — expérience, contenu et performance
+- Appliquer le design blanc majoritaire, 3–4 couleurs maximum, accents dorés cohérents.
+- Éliminer logos redondants, éviter les headers trop hauts, conserver le logo aux points d'identité utiles.
+- Skeletons conformes aux composants finaux; animation discrète du chargement avec respect de la réduction des mouvements.
+- Contrôler le consentement Analytics à chaque visite et le lien vers Confidentialité.
+- Contrôler les liens et routes profondes, le bouton retour, refresh, 404/500, cache et PWA.
+- Contrôler accessibilité : labels, focus, contraste, navigation clavier, zones tactiles et lecteurs d'écran.
+- Vérifier la taille des images, lazy loading et temps de chargement sur connexion lente.
+
+### P3 — intégrations et exploitation
+- TikTok Login Kit et éventuelle publication vidéo; demander uniquement les scopes nécessaires.
+- Firebase : usage réel (Analytics, push ou autre), consentement, configuration et séparation environnements.
+- Sentry : erreurs frontend/backend, masquage données personnelles, source maps privées.
+- Cloudflare : Workers Builds, domaine, DNS, cache, CSP, WAF, logs et rollback.
+- Supprimer ou corriger les alertes npm confirmées; maintenir package-lock et actions GitHub.
+- Mettre à jour les procédures de support, modération, remboursement, litige et réponse aux incidents.
+
+## 7. Matrice de validation — ne pas confondre les niveaux
+
+Pour chaque fonctionnalité, noter la preuve exacte et la date :
+- **Code présent** : fichier/commit identifié.
+- **Test statique** : assertions ou syntaxe; ne prouve pas le comportement réel.
+- **Test unitaire** : logique isolée.
+- **Test SQL isolé** : migration/fonction testée sur base éphémère; ne prouve pas l'application en production.
+- **Smoke test navigateur** : parcours automatisé, parfois avec API simulée; préciser ce qui est mocké.
+- **Production HTTP** : réponse du domaine public et assets réellement servis.
+- **Production fonctionnelle** : test de parcours réel sans action financière risquée.
+- **Validation propriétaire** : l'utilisateur confirme sur son appareil et son compte.
+
+Toujours indiquer les mocks. Un test de récupération email avec réponse simulée `Email sent` valide le cooldown côté interface, pas l'arrivée d'un email. Un test de paiement en sandbox ne valide pas la production Kobara.
+
+## 8. Historique des décisions et précisions floues
+
+- Au début, VAlex était un prototype en un seul `index.html`, avec données `localStorage`, parcours vendeur en cinq étapes, téléphone haïtien +509 et sélection département → ville. Cette architecture est historique, pas la base de production actuelle.
+- L'utilisateur a demandé une version autonome hors ligne à une étape antérieure. Cette demande appartenait à un contexte prototype distinct; la production actuelle utilise Cloudflare et Supabase. Ne pas débrancher la base pour revenir au localStorage.
+- Les noms de versions V03, V9, V91, V92, V98, V101, V109, V120, V123, V124, V125, V126, V132, V187, V196, V197 ont été mentionnés lors d'anciens essais. Ils ne constituent pas des références Git fiables. Utiliser SHA Git, commit et build Cloudflare, jamais seulement un numéro de version conversationnel.
+- L'utilisateur a évoqué une archive `valex-correctifs-2026-12-06.zip` et 64 tests passants dans un contexte précédent. Son contenu et son intégration doivent être vérifiés; ne pas supposer que ces tests sont ceux du dépôt actuel.
+- Des migrations et secrets ont été configurés au fil des conversations dans Supabase, Cloudflare, Kobara et Firebase. Les valeurs secrètes ne sont pas consignées ici; les noms de variables peuvent être retrouvés dans les environnements sécurisés, jamais en demandant à l'utilisateur de les coller dans le chat.
+- L'utilisateur a mentionné que Kobara merchant est vérifié en production et que les paiements MonCash/NatCash/cartes sont importants. La disponibilité exacte des fonctions marketplace, split payment ou escrow doit être confirmée auprès de la documentation/du compte Kobara avant d'implémenter un flux.
+- L'utilisateur a souhaité un espace de contrôle QG privé, non publié et protégé. Ne jamais placer le QG dans les routes publiques ou les assets clients.
+- Les promotions de prix doivent distinguer prix unitaire et prix partagé/réduit sans falsifier le prix réellement débité.
+- Les challenges influenceurs et leur wallet ont été mentionnés comme migrés; frais de 10 % sur challenges signalés comme validés dans une session antérieure. Vérifier la migration et les fonctions avant de supposer que cette règle est encore active.
+- Le programme partenaire/ambassadeur, la validation des vendeurs, les profils, la publicité payante, les commandes, la livraison et les remboursements ont plusieurs versions successives. Toujours comparer les migrations et fonctions en place avant de réutiliser un ancien plan.
+
+## 9. Protocole de travail à appliquer
+
+Pour chaque bug :
+1. Reproduire ou confirmer avec un test précis.
+2. Trouver le code source réellement servi et la fonction backend correspondante.
+3. Identifier cause racine; ne pas ajouter un contournement visuel qui masque un problème serveur.
+4. Corriger dans une branche isolée, petit périmètre.
+5. Ajouter un test de régression qui échoue avant le correctif.
+6. Lancer `npm ci`, `npm run check`, `npm test`, `npm run dry-run` si pertinent, et les workflows CI ciblés.
+7. Pour SQL, exécuter uniquement sur base de test isolée; inspecter les policies et contraintes; ne pas rejouer une migration de production.
+8. Revoir les diffs de sécurité et de CSP.
+9. Fusionner uniquement quand le diff et les checks sont satisfaisants.
+10. Attendre le build Cloudflare sur `main`, puis vérifier `https://valexboutique.store`.
+11. Vérifier routes et comportements ciblés, noter ce qui reste non testé.
+12. Mettre à jour ce carnet dans le même cycle de travail.
+
+## 10. Journal des sessions
+
+### 2026-12-10 — PR #108 et état du dépôt
+- Fusion de PR #108 confirmée; merge SHA `1ce4a4162e752e7b2b6a9b12de76395f998cbce3`.
+- Objet : pièces jointes support, stockage privé/liens signés temporaires et handoff IA vers humain.
+- Les quatre workflows GitHub sur le merge sont maintenant terminés avec conclusion success : Verify, Partner migration isolated SQL, AI quota isolated PostgreSQL, VAlex Worker UI smoke tests.
+- HEAD main confirmé sur le même SHA.
+- PR #110 et #109 ouvertes et mergeable=true; chevauchement sur consentement. #110 traite les personas IA et tests du cycle de consentement; #109 ajoute aussi accès AI Studio et animation logo. À intégrer sans écraser l'un ou l'autre.
+- PR #106 et #102 ouvertes mais mergeable=false. Les revues Codex n'ont pas abouti à cause de limites d'usage; ne pas les présenter comme approuvées.
+- PR #44, #31, #23, #8 encore ouvertes au moment du relevé.
+- Aucun test transactionnel réel ni test SMTP réel n'a été effectué pendant cette vérification.
+
+### 2026-12-10 — création du carnet central
+- Objectif : conserver l'état du projet, les décisions, les corrections déjà fusionnées, les bugs, les PR ouvertes et les tâches restantes dans un fichier versionné lisible par les futures sessions.
+- Ce carnet doit être enrichi au lieu d'être remplacé par une nouvelle note concurrente.
+
+## 11. Liens de référence
+
+- Site : https://valexboutique.store
+- Dépôt public : https://github.com/princemacy/Valex-boutique-
+- Branche main : https://github.com/princemacy/Valex-boutique-/tree/main
+- Passation historique : https://github.com/princemacy/Valex-boutique-/blob/main/HANDOFF_FOR_CHATGPT.md
+- Déploiement : https://github.com/princemacy/Valex-boutique-/blob/main/DEPLOYMENT.md
+- PR #110 : https://github.com/princemacy/Valex-boutique-/pull/110
+- PR #109 : https://github.com/princemacy/Valex-boutique-/pull/109
+- PR #106 : https://github.com/princemacy/Valex-boutique-/pull/106
+- PR #102 : https://github.com/princemacy/Valex-boutique-/pull/102
+- PR #108 fusionnée : https://github.com/princemacy/Valex-boutique-/pull/108
+
+---
+**Règle finale :** si une information est incertaine, la conserver avec l'étiquette « à vérifier » au lieu de la supprimer ou de l'affirmer. Le carnet doit toujours refléter l'état du code et des services, pas les espoirs de déploiement.
