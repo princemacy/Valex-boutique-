@@ -663,3 +663,16 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - Test transactionnel sous rôle anon : `shop_free_status(NULL)` continue de retourner le statut public attendu. Transaction annulée.
 - Après correction : 0 fonction SECURITY DEFINER dans public/private avec EXECUTE explicitement accordé à PUBLIC.
 - Migration commitée : `supabase/migrations/20261210180814_remove_public_execute_from_shop_free_status.sql`, commit `fbfcd4363de11108934b104fc1934b6fe73ffe30`.
+
+
+## 2026-12-10 18:09 UTC — contrôle des fonctions privées accessibles à authenticated
+
+- Le schéma `private` n'accorde pas USAGE à anon ; authenticated a USAGE, nécessaire aux helpers appelés par les politiques RLS et à la vue security-invoker `public.order_drop_codes`.
+- 7 fonctions SECURITY DEFINER privées sont explicitement exécutables par authenticated ; 0 par anon :
+  - `influencer_group_is_member` et `influencer_group_is_owner` exigent que l'identifiant transmis soit exactement `auth.uid()`.
+  - `influencer_shop_has_permission` lie la permission au compte connecté, à une attribution active et à une candidature vérifiée.
+  - `pro_is_subscription_member_for_rls` et `pro_is_subscription_owner_for_rls` filtrent sur `auth.uid()`.
+  - `review_insert_allowed` exige un compte connecté et consomme le limiteur commun.
+  - `my_order_drop_codes` retourne des codes déchiffrés uniquement si `owns_shop(order.shop_id)` ou `is_admin()` est vrai.
+- La vue `public.order_drop_codes` est `security_invoker=true`, non accessible à anon, et délègue à `my_order_drop_codes()` ; les droits et contrôles ci-dessus sont nécessaires à son fonctionnement.
+- Aucun grant privé supplémentaire n'a été révoqué, afin de ne pas casser les helpers RLS ni la vue de codes de dépôt.
