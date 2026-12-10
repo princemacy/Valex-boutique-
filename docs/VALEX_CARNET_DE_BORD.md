@@ -395,3 +395,12 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - La voie nominale de suivi ne peut pas être testée en production car il n'existe encore aucune commande. Ne pas créer de commande réelle juste pour satisfaire le test.
 - Issue #56 actualisée. Restent : sessions HTTP réelles multi-rôles, test nominal avec une commande de test contrôlée, et éventuelle refactorisation des RPC pour réduire les avertissements sans casser RLS.
 
+
+## 2026-12-10 14:06 UTC — fermeture d'une RPC interne inutilement exposée
+
+- `service_state(text)` n'est appelée que par `supabase/functions/valex-ai/index.ts` avec le client `admin` initialisé via `SUPABASE_SERVICE_ROLE_KEY`.
+- Migration `20261210140541_restrict_service_state_to_service_role` appliquée et commitée.
+- Permissions vérifiées : anon=false, authenticated=false, service_role=true.
+- Security Advisor : avertissements SECURITY DEFINER réduits de 25 à 24 pour anon et de 214 à 213 pour authenticated.
+- La protection contre les mots de passe compromis reste désactivée. L'organisation Supabase est sur le plan Free ; la documentation officielle réserve cette fonction au plan Pro et supérieur. Aucun contournement non supporté n'a été tenté.
+
