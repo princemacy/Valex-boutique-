@@ -1355,5 +1355,6 @@ test("AI hub enforces persisted roles, trusted history, and QG MFA",()=>{
  assert.ok(ai.includes('h.role === "user"'));
  assert.ok(ai.includes('qgClient.rpc("is_admin")'));
  assert.ok(ai.includes('qgClient.rpc("current_aal")'));
+ assert.ok(ai.includes("/\\s/.test(token)"));
  assert.ok(guardMigration.includes("USING (public.is_admin())"));
 });
