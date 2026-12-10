@@ -9935,7 +9935,8 @@ async function start(){
      Le retour de récupération ouvre une vraie page avec validation du formulaire. */
   sb.auth.onAuthStateChange((ev)=>{
     if(ev==='PASSWORD_RECOVERY'){
-      setTimeout(()=>{ history.replaceState(null,'',location.pathname+'#/reinitialiser-mot-de-passe'); route(); },0);
+      try{sessionStorage.setItem('valex-password-recovery','1');}catch(_){}
+      setTimeout(()=>{ history.replaceState(null,'',location.pathname+'#/securite-compte'); route(); },0);
       return;
     }
     if(['SIGNED_IN','SIGNED_OUT','USER_UPDATED'].includes(ev)){
