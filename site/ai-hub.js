@@ -174,7 +174,21 @@ function mountVAlexAIHub() {
   const signedInUser = async () => {
     const { data, error } = await client().auth.getUser();
     if (error) throw error;
-    state.user = data?.user || null;
+    const nextUser = data?.user || null;
+    const previousId = state.user?.id || null;
+    const nextId = nextUser?.id || null;
+    if (previousId !== nextId) {
+      state.current = null;
+      state.messages = [];
+      state.history = [];
+      state.ticketId = null;
+      state.selected = "maky";
+      state.proBuyer = false;
+      state.proSeller = false;
+      state.balances = [];
+      state.packs = [];
+    }
+    state.user = nextUser;
     if (!state.user) throw new Error("Connectez-vous pour utiliser les assistants et retrouver vos conversations.");
     return state.user;
   };
@@ -703,6 +717,7 @@ function mountVAlexAIHub() {
       if (state.current?.id) await loadMessages(state.current.id);
       else renderMessages();
       await Promise.allSettled([loadPersonaStatus(), loadCreditData()]);
+      if (!isUnlocked(selectedAssistant())) state.selected = selectedAssistant().mode === "seller" ? "vira" : "maky";
       renderHeader();
       setStatus("");
     } catch (error) {
