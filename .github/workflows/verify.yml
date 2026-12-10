@@ -63,6 +63,9 @@ jobs:
       - name: Vérifier les types de la fonction IA Supabase
         run: deno check --no-lock --node-modules-dir=auto supabase/functions/valex-ai/index.ts
 
+      - name: Vérifier les types de la modération des médias
+        run: deno check --no-lock --node-modules-dir=auto supabase/functions/valex-media-moderation/index.ts
+
       - name: Verification a blanc de la configuration Workers
         env:
           WRANGLER_SEND_METRICS: "false"
