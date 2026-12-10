@@ -29,7 +29,7 @@ test('the navigation preserves accessible active state and reduced-motion suppor
 });
 
 test('the fixed navigation assets are precached and invalidate the previous offline shell', () => {
-  assert.match(sw, /valex-static-v29/);
+  assert.match(sw, /valex-static-v30/);
   assert.match(sw, /navigation-haitienne\.css\?v=20261210-2/);
   assert.match(sw, /navigation-haitienne\.js\?v=20261210-2/);
 });
