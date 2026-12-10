@@ -139,3 +139,11 @@ test("signed media preview responses are not cacheable", () => {
   assert.match(edge, /Cache-Control": "no-store"/);
   assert.match(edge, /createSignedUrl\(visible\.storage_path, 300\)/);
 });
+
+test("database constraint forbids pending or quarantined product/shop images in public buckets", () => {
+  const migration = read("../supabase/migrations/20261210145000_require_private_pending_image_state.sql");
+  assert.match(migration, /kind='image'/);
+  assert.match(migration, /bucket in \('product-images','shop-logos'\)/);
+  assert.match(migration, /status in \('pending','quarantined'\)/);
+  assert.match(migration, /media_assets_pending_images_must_be_private/);
+});
