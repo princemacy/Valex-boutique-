@@ -44,6 +44,11 @@ test("automatic role routing makes no model call before the security preflight",
   assert.doesNotMatch(routing, /await ask|askCloudflare/);
 });
 
+test("moderation skips image specialist cost when deterministic rules already block the item", () => {
+  assert.match(source, /const deterministicModerationBlock = task === "moderate"/);
+  assert.match(source, /hasImage: Boolean\(img900\) && !deterministicModerationBlock/);
+});
+
 test("site audits invoke the same security preflight before crawling or analysis", () => {
   const start = source.indexOf('if (task === "site_audit_start" || task === "site_audit_status")');
   const end = source.indexOf('const { data: shop }', start);
