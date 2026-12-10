@@ -4,19 +4,24 @@ import { readFileSync } from "node:fs";
 
 const site = (name) => readFileSync(new URL(`../site/${name}`, import.meta.url), "utf8");
 
-test("le raccourci AI Studio reste dans le panneau support et ne recouvre pas le lanceur", () => {
-  const entry = site("ai-studio-entry.js");
-  assert.match(entry, /querySelector\('#agentQuick'\)/);
-  assert.match(entry, /querySelector\('#agentShell \.agent__panel'\)/);
-  assert.match(entry, /quick\.parentNode\.insertBefore\(button, quick\)/);
-  assert.match(entry, /Mes assistants IA et le Studio/);
-  assert.doesNotMatch(entry, /quick\.appendChild\(button\)/);
-  assert.match(entry, /data-va-open-ai-studio/);
-  assert.match(entry, /VAlexAgentStudio\.open\(\)/);
-  assert.doesNotMatch(entry, /position:\s*fixed|z-index:\s*10020/);
+test("le panneau IA remplace l'ancien bouton de lancement du Studio séparé", () => {
+  const agent = site("agent.js");
+  const hub = site("ai-hub.js");
   const page = site("index.html");
-  assert.match(page, /ai-studio-entry\.js/);
-  assert.match(page, /ai-studio-entry\.js\?v=20261210-2/);
+  const worker = site("_worker.js");
+  const sw = site("sw.js");
+  assert.match(agent, /import ["']\.\/ai-hub\.js["']/);
+  assert.match(hub, /vahub-assistant-btn/);
+  assert.match(hub, /vahub-history-btn/);
+  assert.match(hub, /vahub-settings-btn/);
+  assert.match(hub, /ai_conversation_messages/);
+  assert.doesNotMatch(page, /ai-studio-entry\.js/);
+  assert.match(worker, /open-ai/);
+  assert.match(sw, /url\.pathname === "\/ai-hub\.js"/);
+  assert.doesNotMatch(worker, /VALEX_AI_STUDIO_HTML/);
+  const moduleSource = hub.replace(/^import .*;\s*/m, "").replace(/^export .*;?\s*$/m, "");
+  assert.doesNotThrow(() => new Function(moduleSource), "le module IA intégré doit être syntaxiquement valide");
+
 });
 
 test("le logo du chargement est animé et respecte reduced motion", () => {

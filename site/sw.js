@@ -76,8 +76,8 @@ self.addEventListener("fetch", (event) => {
   }
   if (url.origin !== self.location.origin) return;
   if (url.pathname === "/sw.js") return;
-  // Do not serve the legacy assistant launcher from the PWA cache.
-  if (url.pathname === "/agent.js" || url.pathname === "/agent-hub.js") {
+  // Always fetch the live AI hub modules; conversation UI and auth rules must not be stale.
+  if (url.pathname === "/agent.js" || url.pathname === "/agent-hub.js" || url.pathname === "/ai-hub.js") {
     event.respondWith(fetch(new Request(request, { cache: "no-store" })));
     return;
   }
