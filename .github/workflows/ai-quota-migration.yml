@@ -47,6 +47,6 @@ jobs:
       - name: Apply atomic free quota migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261209210000_atomic_free_ai_quota_reservations.sql
       - name: Apply daily Pro quota migration
-        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261210110000_daily_pro_ai_quotas.sql
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261210105816_daily_pro_ai_quotas.sql
       - name: Test concurrent daily, lifetime and Pro reservations
         run: python scripts/test_ai_quota_migration.py
