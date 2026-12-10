@@ -40,9 +40,10 @@
   }
   function enhance(button) {
     if (!(button instanceof HTMLButtonElement)) return;
-    const isOrder = button.id === "kobara-place" && /préparation du paiement/i.test(button.textContent || "") || button.dataset.vaAnimation === "fill" && button.disabled;
+    const explicitMode = ["swing", "draw", "fill"].includes(button.dataset.vaAnimation) ? button.dataset.vaAnimation : null;
+    const isOrder = button.id === "kobara-place" && /préparation du paiement/i.test(button.textContent || "") || explicitMode === "fill" && button.disabled;
     const spinner = button.querySelector(".spin");
-    if (!isOrder && !spinner) {
+    if (!isOrder && !spinner && !explicitMode) {
       if (!button.disabled) { delete button.dataset.vaLoading; button.classList.remove("va-is-loading"); }
       return;
     }
@@ -50,7 +51,7 @@
     const label = isOrder ? "Préparation du paiement…" :
       (button.textContent || "").replace(/\s+/g, " ").trim() || "Chargement…";
     const isLogin = button.id === "liGo" || button.id === "gIn" || button.dataset.vaAnimation === "draw" || /connexion|sign in|log in/i.test(label);
-    const mode = isOrder ? "fill" : isLogin ? "draw" : "swing";
+    const mode = isOrder ? "fill" : explicitMode || (isLogin ? "draw" : "swing");
     button.dataset.vaLoading = "1";
     button.classList.add("va-is-loading");
     button.replaceChildren(mark(mode));
@@ -64,19 +65,115 @@
   }
 
   function replaceBootSplash() {
-    const bootInner = document.querySelector("#boot .boot__in");
-    if (!bootInner || bootInner.dataset.vaBootReplaced === "1") return;
-    bootInner.dataset.vaBootReplaced = "1";
-    // Remove the previous logo/halo markup completely; use animation 2 from valex-chargement.html.
-    bootInner.querySelectorAll(":scope > :not(.boot__msg)").forEach(node => node.remove());
-    const splash = mark("draw");
-    splash.classList.add("va-boot-splash");
-    splash.setAttribute("role", "img");
-    splash.setAttribute("aria-label", "Chargement VAlex");
-    splash.removeAttribute("aria-hidden");
-    bootInner.insertBefore(splash, bootInner.firstChild);
+    const boot = document.getElementById("boot");
+    if (!boot) return;
+    // start() replaces the original HTML with its own .splash wordmark.
+    // Replace that late-created content too, so the old gold logo cannot reappear.
+    const splash = document.createElement("div");
+    splash.className = "va-initial-loading";
+    splash.appendChild(mark("draw"));
+    const label = document.createElement("span");
+    label.className = "va-initial-loading__label";
+    label.textContent = "Chargement de votre espace…";
+    splash.appendChild(label);
+    boot.replaceChildren(splash);
   }
 
+  function createPageLoader() {
+    let loader = document.getElementById("vaPageLoader");
+    if (loader) return loader;
+    loader = document.createElement("div");
+    loader.id = "vaPageLoader";
+    loader.className = "va-page-loader";
+    loader.hidden = true;
+    loader.setAttribute("role", "status");
+    loader.setAttribute("aria-live", "polite");
+    loader.setAttribute("aria-label", "Chargement de la page");
+    const icon = mark("draw");
+    icon.classList.add("va-page-loader__mark");
+    loader.appendChild(icon);
+    const label = document.createElement("span");
+    label.className = "va-page-loader__label";
+    label.textContent = "Chargement…";
+    loader.appendChild(label);
+    document.body.appendChild(loader);
+    return loader;
+  }
+
+  let pageLoaderTimer = 0;
+  let pageLoaderFailsafe = 0;
+  let pageLoaderToken = 0;
+  let pageLoaderObserver = null;
+  function hidePageLoader(token) {
+    if (token !== pageLoaderToken) return;
+    window.clearTimeout(pageLoaderTimer);
+    window.clearTimeout(pageLoaderFailsafe);
+    const loader = document.getElementById("vaPageLoader");
+    if (!loader) return;
+    loader.classList.remove("is-visible");
+    window.setTimeout(() => {
+      if (token === pageLoaderToken) loader.hidden = true;
+    }, 180);
+  }
+  function showPageLoader() {
+    const token = ++pageLoaderToken;
+    const loader = createPageLoader();
+    window.clearTimeout(pageLoaderTimer);
+    window.clearTimeout(pageLoaderFailsafe);
+    loader.hidden = false;
+    requestAnimationFrame(() => {
+      if (token === pageLoaderToken) loader.classList.add("is-visible");
+    });
+    // A broken third-party section must never leave the overlay stuck forever.
+    pageLoaderFailsafe = window.setTimeout(() => hidePageLoader(token), 12000);
+    const view = document.getElementById("view");
+    if (pageLoaderObserver) pageLoaderObserver.disconnect();
+    if (view) {
+      let sawViewChange = false;
+      pageLoaderObserver = new MutationObserver((records) => {
+        if (token !== pageLoaderToken || !view.children.length) return;
+        if (records.some(record => record.type === "childList")) sawViewChange = true;
+        if (!sawViewChange) return;
+        const pending = view.querySelector(".sk, .spin, [aria-busy='true']");
+        if (pending) {
+          window.clearTimeout(pageLoaderTimer);
+          return;
+        }
+        window.clearTimeout(pageLoaderTimer);
+        pageLoaderTimer = window.setTimeout(() => hidePageLoader(token), 220);
+      });
+      pageLoaderObserver.observe(view, { childList: true, subtree: true, attributes: true });
+      // External section modules can render outside #view; retain a bounded fallback.
+      pageLoaderTimer = window.setTimeout(() => {
+        if (token === pageLoaderToken && !sawViewChange) hidePageLoader(token);
+      }, 4000);
+    } else {
+      pageLoaderTimer = window.setTimeout(() => hidePageLoader(token), 500);
+    }
+    return token;
+  }
+
+  window.VAlexLoading = {
+    show(mode) {
+      const loader = createPageLoader();
+      const chosen = ["swing", "draw", "fill"].includes(mode) ? mode : "draw";
+      const current = loader.querySelector(".va-loading-mark");
+      if (current) current.replaceWith(mark(chosen));
+      const token = ++pageLoaderToken;
+      window.clearTimeout(pageLoaderTimer);
+      window.clearTimeout(pageLoaderFailsafe);
+      loader.hidden = false;
+      requestAnimationFrame(() => { if (token === pageLoaderToken) loader.classList.add("is-visible"); });
+      pageLoaderFailsafe = window.setTimeout(() => hidePageLoader(token), 12000);
+      return token;
+    },
+    hide() { hidePageLoader(pageLoaderToken); }
+  };
+
+  replaceBootSplash();
+  window.addEventListener("hashchange", showPageLoader, true);
+  const initialHash = location.hash;
+  if (initialHash && initialHash !== "#") showPageLoader();
   replaceBootSplash();
   scan(document);
   const observer = new MutationObserver(records => {
