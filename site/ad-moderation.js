@@ -134,7 +134,7 @@ export async function loadQueue({ limit = 100 } = {}) {
       const { data: preview } = await client().functions.invoke("valex-media-moderation", {
         body: { action: "preview", assetId: item.id },
       });
-      if (preview?.signedUrl) byPath.set(item.storage_path, preview.signedUrl);
+      if (preview?.signedUrl) byPath.set("product-images/" + item.storage_path, preview.signedUrl);
     }
     for (const row of rows) row.preview_url = byPath.get(row.image_path) || null;
   }
