@@ -63,7 +63,7 @@ test("quality agent detects conflicting specialist claims and reporter receives 
     ask: async (messages) => {
       calls.push(messages);
       const prompt = messages.filter((m) => m.role === "system").map((m) => m.content).join("\n");
-      if (prompt.includes("contrôle qualité")) {
+      if (messages.length === 2 && prompt.includes("contrôle qualité")) {
         assert.ok(messages[1].content.includes("prix 100"));
         assert.ok(messages[1].content.includes("prix 120"));
         return { text: "Contradiction : deux prix incompatibles, aucune source ne confirme le montant.", provider: "test" };
