@@ -243,12 +243,18 @@ async function checkAuthEmailCooldown(browser) {
   }
   await page.locator("#va-analytics-settings").evaluate((node) => node.remove()).catch(() => {});
   await page.locator("#liEm").waitFor({ state: "visible", timeout: 10000 });
+  await page.waitForFunction(() => {
+    const button = document.querySelector("#forgot");
+    return button && typeof button.onclick === "function";
+  }, null, { timeout: 15000 });
   await page.locator("#liEm").fill("cooldown-test@example.com");
-  await page.locator("#forgot").click();
-  await page.locator("#mdFoot [data-a=\"1\"]").waitFor({ state: "visible", timeout: 5000 });
+  const firstRecover = page.waitForRequest((request) => new URL(request.url()).pathname.includes("/auth/v1/recover"), { timeout: 10000 });
+  await page.locator("#forgot").click({ force: true });
+  await firstRecover;
+  await page.locator("#mdFoot [data-a="1"]").waitFor({ state: "visible", timeout: 5000 });
   assert.equal(recoverRequests, 1, "first password recovery request should reach Supabase");
-  await page.locator("#mdFoot [data-a=\"1\"]").click();
-  await page.locator("#forgot").click();
+  await page.locator("#mdFoot [data-a="1"]").click();
+  await page.locator("#forgot").click({ force: true });
   await page.waitForFunction(() => (document.querySelector("#toastTxt")?.textContent || "").includes("Patientez encore"));
   assert.equal(recoverRequests, 1, "second recovery click inside 60 seconds must be blocked locally");
   await context.close();
