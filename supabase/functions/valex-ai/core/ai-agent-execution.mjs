@@ -95,7 +95,7 @@ export async function executeAgentPipeline({
     execution: {
       specialists: specialistIds,
       quality_review: Boolean(qualityReport),
-      provider_calls: reports.length + (qualityReport ? 1 : 0) + 1,
+      provider_calls: 1 + reports.length + (qualityReport ? 1 : 0) + 1,
     },
   };
 }
