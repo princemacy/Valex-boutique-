@@ -452,3 +452,14 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 1. Effectuer un appel anonyme HTTP contrôlé à `order_by_paycode` pour confirmer la présence de `cf-connecting-ip` sur le trajet réel du navigateur vers Supabase.
 2. Exécuter les tests HTTP multi-rôles avec de vraies sessions acheteur/vendeur/influenceur/personnel.
 3. Diagnostiquer pourquoi le runner GitHub ne démarre pas et obtenir les logs d'échec des workflows.
+
+
+## 2026-12-10 — contrôle des privilèges par défaut et actualisation Advisor
+
+- Contrôle SQL de `pg_default_acl` : pour les fonctions créées par le rôle `postgres` dans le schéma `public`, les privilèges par défaut ne donnent EXECUTE qu'à `postgres` et `service_role`. Les nouveaux RPC créés par les migrations sous ce rôle ne sont donc pas automatiquement ouverts à `anon`/ `authenticated`.
+- Le rôle de plateforme `supabase_admin` conserve des ACL par défaut distinctes sur plusieurs schémas, dont `public`. Aucune modification de ses privilèges globaux n'a été tentée : cela toucherait potentiellement des objets gérés par Supabase.
+- Nouveau relevé SQL/Advisor : 313 fonctions SECURITY DEFINER dans `public`, dont 24 exécutables par `anon` et 215 par `authenticated`. Le précédent relevé était à 213 authenticated ; deux fonctions d'administration liées au rapprochement des remboursements Kobara sont désormais présentes dans le périmètre.
+- Inspection complète de ces deux RPC :
+  - `admin_kobara_refund_reconcile(...)` appelle `require_role(['owner','admin'], true)` avant toute mutation comptable.
+  - `admin_kobara_refunds_list()` appelle également `require_role(['owner','admin'], true)` avant de retourner la file ; les numéros de destination sont masqués.
+- Aucun retrait de privilège n'est justifié pour ces deux fonctions. Le compteur Advisor augmente parce que ces RPC administratifs doivent être appelables par le rôle authentifié, puis contrôler le rôle métier à l'intérieur ; cela reste un avertissement de lint, pas la preuve d'un accès anonyme ou non autorisé.
