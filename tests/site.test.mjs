@@ -839,20 +839,22 @@ test("le nouvel espace partenaires est chargé, distinct du programme ambassadeu
 });
 
 
-test("VAlex Intelligence masque les fournisseurs, permet de couper Auto et réserve les personas Pro", () => {
-  const hub = site("agent-hub.js");
+test("VAlex AI Hub masque les fournisseurs et réserve les assistants Pro côté serveur", () => {
+  const hub = site("ai-hub.js");
+  const agent = site("agent.js");
   const html = site("index.html");
   const worker = site("_worker.js");
   const ai = repoFile("supabase/functions/valex-ai/index.ts");
   const billing = repoFile("supabase/functions/valex-ai/core/ai-billing.mjs");
 
-  assert.ok(hub.includes("vaStudioLauncher"));
-  assert.ok(hub.includes("window.VAlexAgentStudio.open()"));
-  assert.ok(hub.includes("legacyPanel.remove()"));
-  assert.ok(hub.includes("toggleAutoMode"));
-  assert.ok(hub.includes("assistant_persona:S.persona"));
+  assert.ok(agent.includes("./ai-hub.js"));
+  assert.ok(hub.includes("assistant_persona: assistant.persona"));
+  assert.ok(hub.includes("task: assistant.task"));
+  assert.ok(hub.includes("persona_status"));
+  assert.ok(hub.includes("function isUnlocked(assistant)"));
   assert.doesNotMatch(hub, /m\.meta\.provider|d\.provider|Cloudflare AI|groq:|openrouter:|siliconflow|api\.z\.ai|opencode\.ai/i);
-  assert.doesNotMatch(html, /va-diag|Toujours sur le logo après 8 s|show\('ERREUR:/);
+  assert.doesNotMatch(hub, /localStorage\.setItem|sessionStorage\.setItem/);
+  assert.doesNotMatch(html, /ai-studio-entry\.js/);
   assert.ok(worker.includes("/influencer-program.js?v=20261206-safe"));
   assert.ok(repoExists("site/influencer-program.js"));
 
@@ -868,8 +870,6 @@ test("VAlex Intelligence masque les fournisseurs, permet de couper Auto et rése
   assert.ok(billing.includes("seller_macy"));
   assert.ok(billing.includes("seller_ulyss"));
 });
-
-
 test("la clé OpenCode ne se configure que dans le QG MFA et reste dans le Vault", () => {
   const qg = site("ai-supervision.js");
   const ai = repoFile("supabase/functions/valex-ai/index.ts");
