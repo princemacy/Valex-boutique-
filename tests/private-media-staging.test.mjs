@@ -194,3 +194,16 @@ test("profile avatars use the dedicated policy-compatible object path while lega
   assert.match(html, /const avatarImg=p=>imgUrl/);
   assert.match(html, /avatarImg\(p\.avatar_url\)/);
 });
+
+test("seller retirement deletes only unreferenced media through the authenticated edge function", () => {
+  const html = read("../site/index.html");
+  const edge = read("../supabase/functions/valex-media-moderation/index.ts");
+  const migration = read("../supabase/migrations/20261210150000_complete_staged_product_media.sql");
+  assert.match(html, /action:'retire',assetId:a\.id/);
+  assert.match(edge, /if \(action === "retire"\)/);
+  assert.match(edge, /media_still_referenced/);
+  assert.match(edge, /admin\.storage\.from\(visible\.bucket\)\.remove/);
+  assert.match(edge, /user\.rpc\("storage_release"/);
+  assert.match(migration, /a\.bucket = 'media-staging'/);
+  assert.match(migration, /a\.uploaded_by = auth\.uid\(\)/);
+});
