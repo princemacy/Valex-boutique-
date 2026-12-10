@@ -736,3 +736,9 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - Cause : \`getUser()\` était appelé avant de vérifier qu'une session existait.
 - Correction sur la branche : \`getSession()\` d'abord; si aucune session, retour \`null\` et affichage du panneau « Connexion requise »; si session présente, vérification serveur via \`getUser()\`.
 - Test de non-régression ajouté pour l'état sans session.
+
+
+### Pull request de stabilisation
+- PR brouillon #161 : https://github.com/princemacy/Valex-boutique-/pull/161
+- La PR est volontairement en brouillon; elle ne doit pas être fusionnée tant que les tests n'ont pas été exécutés et que l'issue #156 n'est pas résolue.
+- Prévoir un squash merge pour conserver un historique main propre après validation.
