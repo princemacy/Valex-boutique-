@@ -239,9 +239,13 @@ async function checkAuthEmailCooldown(browser) {
   await page.locator("#liEm").fill("cooldown-test@example.com");
   await page.locator("#forgot").click();
   await page.locator("#mdFoot [data-a=\"1\"]").waitFor({ state: "visible", timeout: 5000 });
+  await page.locator("#mdFoot [data-a=\"1\"]").click();
+  await page.waitForFunction(() => (document.querySelector("#mdTitle")?.textContent || "").includes("envoyé"), { timeout: 10000 });
   assert.equal(recoverRequests, 1, "first password recovery request should reach Supabase");
   await page.locator("#mdFoot [data-a=\"1\"]").click();
   await page.locator("#forgot").click();
+  await page.locator("#mdFoot [data-a=\"1\"]").waitFor({ state: "visible", timeout: 5000 });
+  await page.locator("#mdFoot [data-a=\"1\"]").click();
   await page.waitForFunction(() => (document.querySelector("#toastTxt")?.textContent || "").includes("Patientez encore"));
   assert.equal(recoverRequests, 1, "second recovery click inside 60 seconds must be blocked locally");
   await context.close();
