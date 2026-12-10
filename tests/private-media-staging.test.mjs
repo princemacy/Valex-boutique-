@@ -1,0 +1,56 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+
+test("unpublished product and shop images upload only to the private staging bucket", () => {
+  const html = read("../site/index.html");
+  assert.match(html, /const targetBucket=staged\?'media-staging':bucket/);
+  assert.match(html, /storage\.from\(targetBucket\)\.upload/);
+  assert.match(html, /staged&&!claim\.active/);
+  assert.match(html, /createSignedUrl\(path,300\)/);
+  assert.doesNotMatch(html, /storage\.from\(bucket\)\.upload\(path,blob/);
+});
+
+test("public direct uploads are denied for product and shop image buckets", () => {
+  const migration = read("../supabase/migrations/20261210131000_block_public_unmoderated_image_uploads.sql");
+  assert.match(migration, /drop policy if exists "fichiers: envoi dans son dossier"/);
+  assert.match(migration, /bucket_id='product-videos'/);
+  assert.doesNotMatch(migration, /bucket_id=any\(array\['shop-logos','product-images'/);
+});
+
+test("private staging bucket is not public and has strict image MIME and size limits", () => {
+  const migration = read("../supabase/migrations/20261210130000_private_media_staging.sql");
+  assert.match(migration, /values \('media-staging', 'media-staging', false, 3145728/);
+  assert.match(migration, /array\['image\/jpeg','image\/png','image\/webp'\]/);
+  assert.match(migration, /media_staging_owner_insert/);
+  assert.match(migration, /media_staging_owner_read/);
+});
+
+test("media moderation endpoint requires a user JWT, staff AAL2 for decisions, and signs previews", () => {
+  const edge = read("../supabase/functions/valex-media-moderation/index.ts");
+  assert.match(edge, /admin\.auth\.getUser\(token\)/);
+  assert.match(edge, /aal !== "aal2"/);
+  assert.match(edge, /createSignedUrl\(visible\.storage_path, 300\)/);
+  assert.match(edge, /destinationBucket: destination/);
+  assert.match(edge, /status: "approved"/);
+  assert.match(edge, /action === "quarantine_pending"/);
+});
+
+test("the owner moderation queue migrates legacy public pending images before showing them", () => {
+  const module = read("../site/moderation.js");
+  assert.match(module, /quarantinePendingMedia\(\)/);
+  assert.match(module, /action: "quarantine_pending"/);
+  assert.match(module, /action: "review"/);
+  assert.match(module, /action: "preview"/);
+});
+
+test("ad campaign uploads are staged and carry an explicit product-images publish target", () => {
+  const html = read("../site/index.html");
+  const adModeration = read("../site/ad-moderation.js");
+  assert.match(html, /publishBucket:'product-images'/);
+  assert.match(adModeration, /action: "preview"/);
+  assert.match(adModeration, /action: "review"/);
+  assert.match(adModeration, /p_campaign: campaignId/);
+});
