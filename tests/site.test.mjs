@@ -1474,7 +1474,8 @@ test("le démarrage utilise directement l'animation de connexion sans afficher l
   assert.match(html, /loading-animations\.css\?v=20261210-2/);
   assert.match(html, /loading-animations\.js\?v=20261210-2/);
   assert.doesNotMatch(animation, /replaceBootLogo|boot__logo/);
-  assert.match(animation, /button\.id === "kobara-place" \|\| button\.dataset\.vaAnimation === "fill"/);
+  assert.match(animation, /button\.id === "kobara-place" && \/préparation du paiement\/i\.test/);
+  assert.match(animation, /if \(!isOrder && !spinner\)/);
   assert.match(animation, /button\.dataset\.vaAnimation === "draw"/);
   assert.match(styles, /va-loading-mark--swing/);
   assert.match(styles, /va-loading-mark--draw/);
