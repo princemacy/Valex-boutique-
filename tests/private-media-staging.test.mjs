@@ -63,3 +63,16 @@ test("legacy pending assets can only be quarantined into the private bucket", ()
   assert.match(quarantine, /destinationBucket: "media-staging"/);
   assert.doesNotMatch(quarantine, /status:\s*"approved"|status:\s*"rejected"|remove\(/);
 });
+
+test("unreferenced legacy public objects are identified only when no canonical reference exists", () => {
+  const migration = read("../supabase/migrations/20261210140000_track_unreferenced_public_media.sql");
+  const quarantine = read("../supabase/functions/valex-media-orphan-quarantine/index.ts");
+  for (const table of ["media_assets", "product_images", "shops", "profiles", "ad_campaigns"]) {
+    assert.match(migration, new RegExp("public\\." + table));
+  }
+  assert.match(quarantine, /list_unreferenced_public_media/);
+  assert.match(quarantine, /destinationBucket: "media-staging"/);
+  assert.match(quarantine, /current_staff_role/);
+  assert.match(quarantine, /aal !== "aal2"/);
+  assert.doesNotMatch(quarantine, /remove\(/);
+});
