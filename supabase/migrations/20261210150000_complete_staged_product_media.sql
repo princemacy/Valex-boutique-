@@ -178,6 +178,70 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION public.storage_release(
+  p_asset uuid,
+  p_reason text DEFAULT NULL,
+  p_status text DEFAULT 'deleted'
+)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, private, pg_temp
+AS $
+DECLARE
+  a record;
+  v_day date;
+  v_delegate boolean := false;
+BEGIN
+  IF p_status NOT IN ('rejected','deleted') THEN
+    RAISE EXCEPTION 'Statut de retrait inconnu.';
+  END IF;
+
+  SELECT * INTO a FROM public.media_assets WHERE id = p_asset FOR UPDATE;
+  IF a.id IS NULL THEN RAISE EXCEPTION 'Media introuvable.'; END IF;
+
+  v_delegate := a.uploaded_by = auth.uid()
+    AND private.influencer_shop_has_permission(a.shop_id, 'media.manage');
+  IF NOT (
+    public.owns_shop(a.shop_id)
+    OR public.is_owner()
+    OR public.is_moderator()
+    OR (
+      v_delegate
+      AND (
+        a.bucket = 'media-staging'
+        OR (a.bucket = 'product-images' AND a.product_id IS NOT NULL)
+      )
+    )
+  ) THEN
+    RAISE EXCEPTION 'Acces refuse.';
+  END IF;
+
+  IF a.status IN ('rejected','deleted') THEN RETURN a.id; END IF;
+
+  UPDATE public.media_assets
+  SET status = p_status,
+      deleted_at = CASE WHEN p_status = 'deleted' THEN now() ELSE deleted_at END,
+      reviewed_by = CASE WHEN public.is_owner() OR public.is_moderator() THEN auth.uid() ELSE reviewed_by END,
+      reviewed_at = CASE WHEN public.is_owner() OR public.is_moderator() THEN now() ELSE reviewed_at END,
+      review_note = coalesce(nullif(trim(p_reason), ''), review_note)
+  WHERE id = a.id;
+
+  v_day := a.created_at::date;
+  UPDATE public.storage_usage
+  SET images_count = greatest(images_count - CASE WHEN a.kind = 'image' THEN 1 ELSE 0 END, 0),
+      videos_count = greatest(videos_count - CASE WHEN a.kind = 'video' THEN 1 ELSE 0 END, 0),
+      bytes_used = greatest(bytes_used - a.bytes, 0),
+      updated_at = now()
+  WHERE shop_id = a.shop_id AND media_date = v_day;
+
+  RETURN a.id;
+END;
+$;
+
+REVOKE ALL ON FUNCTION public.storage_release(uuid,text,text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.storage_release(uuid,text,text) TO authenticated, service_role;
+
 CREATE OR REPLACE FUNCTION public.storage_attach_product(p_asset uuid, p_product uuid)
 RETURNS uuid
 LANGUAGE plpgsql
