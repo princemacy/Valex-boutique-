@@ -7,6 +7,10 @@ const site = (name) => readFileSync(new URL(`../site/${name}`, import.meta.url),
 test("le raccourci AI Studio reste dans le panneau support et ne recouvre pas le lanceur", () => {
   const entry = site("ai-studio-entry.js");
   assert.match(entry, /querySelector\('#agentQuick'\)/);
+  assert.match(entry, /querySelector\('#agentShell \.agent__panel'\)/);
+  assert.match(entry, /quick\.parentNode\.insertBefore\(button, quick\)/);
+  assert.match(entry, /Mes assistants IA et le Studio/);
+  assert.doesNotMatch(entry, /quick\.appendChild\(button\)/);
   assert.match(entry, /data-va-open-ai-studio/);
   assert.match(entry, /VAlexAgentStudio\.open\(\)/);
   assert.doesNotMatch(entry, /position:\s*fixed|z-index:\s*10020/);
