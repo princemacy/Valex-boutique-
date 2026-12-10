@@ -10053,6 +10053,7 @@ async function start(){
       return;
     }
     if(['SIGNED_IN','SIGNED_OUT','USER_UPDATED'].includes(ev)){
+      if(ev==='SIGNED_IN'||ev==='SIGNED_OUT')clearPrivateSessionCache();
       const previousUserId=S.user?.id||null;
       setTimeout(()=>{ loadSession().then(async()=>{await syncGoogleProfile();await loadSession();const nextUserId=S.user?.id||null;if(ev==='SIGNED_IN'||ev==='SIGNED_OUT'||(previousUserId&&nextUserId&&previousUserId!==nextUserId))clearPrivateSessionCache();paintTabbar();if(ev==='SIGNED_IN'||ev==='SIGNED_OUT')route();}).catch(e=>console.warn('[VAlex] session auth',e)); },0);
     }
