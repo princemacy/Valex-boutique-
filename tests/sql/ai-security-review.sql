@@ -172,3 +172,15 @@ SELECT CASE WHEN is_blocked THEN 'PASS' ELSE 'FAIL' END AS explicit_ban_blocks_a
 FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000004';
 
 SELECT code,cost_min,cost_max FROM public.credit_costs ORDER BY code;
+
+DO $pricing$
+DECLARE
+  v_min integer;
+  v_max integer;
+BEGIN
+  SELECT cost_min,cost_max INTO v_min,v_max FROM public.credit_costs WHERE code='buyer_question';
+  IF v_min <> 1 OR v_max <> 3 THEN RAISE EXCEPTION 'buyer_question complexity band mismatch: %–%',v_min,v_max; END IF;
+  SELECT cost_min,cost_max INTO v_min,v_max FROM public.credit_costs WHERE code='buyer_deep_search';
+  IF v_min <> 4 OR v_max <> 8 THEN RAISE EXCEPTION 'deep-search tariff was unexpectedly changed: %–%',v_min,v_max; END IF;
+END;
+$pricing$;
