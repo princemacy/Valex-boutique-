@@ -1258,7 +1258,7 @@ test("Firebase Analytics reste désactivé sans consentement et ne journalise pa
   assert.match(html, /<script type="module" src="\/firebase-analytics\.js"><\/script>/);
   assert.match(analytics, /valex\.analytics\.consent\.v1/);
   assert.match(analytics, /if \(readChoice\(\) === 'accepted'\) startCollection\(\)/);
-  assert.doesNotMatch(analytics, /id\\s*=\\s*['\"]va-analytics-settings|#va-analytics-settings/);
+  assert.doesNotMatch(analytics, /id\s*=\s*['"]va-analytics-settings|#va-analytics-settings/);
   assert.match(analytics, /data-va-analytics-settings/);
   assert.match(analytics, /syncPrivacyPreferencesEntry/);
   assert.match(analytics, /send_page_view: false/);
@@ -1429,7 +1429,7 @@ test("AI Studio réellement servi par le Worker affiche les personas VAlex stand
 
 test("les préférences Analytics restent accessibles depuis la politique de confidentialité sans bouton flottant", () => {
   const analytics = site("firebase-analytics.js");
-  assert.doesNotMatch(analytics, /id\\s*=\\s*['\"]va-analytics-settings|#va-analytics-settings/);
+  assert.doesNotMatch(analytics, /id\s*=\s*['"]va-analytics-settings|#va-analytics-settings/);
   assert.match(analytics, /data-va-analytics-settings/);
   assert.match(analytics, /renderBanner\(true\)/);
 });
