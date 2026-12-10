@@ -123,3 +123,13 @@ test("scheduled monitor detects public pending media, orphan objects, missing st
   assert.match(migration, /cron\.schedule|run_monitor/);
   assert.doesNotMatch(migration, /storage\.from|\.remove\(|\.move\(/);
 });
+
+test("private staging uploads require a pending quota-backed media_assets claim", () => {
+  const migration = read("../supabase/migrations/20261210144000_require_media_asset_before_staging_upload.sql");
+  assert.match(migration, /bucket_id='media-staging'/);
+  assert.match(migration, /m\.bucket='media-staging'/);
+  assert.match(migration, /m\.storage_path=name/);
+  assert.match(migration, /m\.uploaded_by=\(select auth\.uid\(\)\)/);
+  assert.match(migration, /m\.status='pending'/);
+  assert.match(migration, /storage_path_allowed\('media-staging', name\)/);
+});
