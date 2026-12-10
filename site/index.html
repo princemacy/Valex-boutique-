@@ -4511,7 +4511,14 @@ Object.assign(V,{
   /* ---------- COMMANDES (vendeur) ---------- */
   async orders(){
     const tab=sessionStorage.getItem('valex_otab')||'new';
-    const map={new:['pending'],run:['confirmed','shipped'],done:['delivered'],off:['cancelled']};
+    const matchesTab=(o,k)=>{
+      const awaiting=o.payment_method==='online'&&o.fulfillment_state==='paid'&&(o.seller_decision==null||o.seller_decision==='pending');
+      if(k==='new')return o.status==='pending'||awaiting;
+      if(k==='run')return ['confirmed','shipped'].includes(o.status)&&!awaiting;
+      if(k==='done')return o.status==='delivered';
+      if(k==='off')return o.status==='cancelled';
+      return false;
+    };
     this.set('<div class="phead enter"><div class="phead__t"><h1>Commandes</h1><p>Acceptez vite : les clients achètent plus aux vendeurs qui répondent.</p></div></div>'+
       '<div class="tabs" role="tablist">'+[['new','Nouvelles'],['run','En cours'],['done','Livrées'],['off','Annulées']].map(([k,l])=>'<button role="tab" data-ot="'+attr(k)+'" aria-selected="'+(k===tab)+'">'+l+'<span class="tcount" id="c_'+k+'"></span></button>').join('')+'</div>'+
       '<div id="ores">'+skeleton(2,'orders')+'</div>');
@@ -4519,11 +4526,15 @@ Object.assign(V,{
     const {data,error}=await sb.from('orders').select('*, order_items(*)').eq('shop_id',S.shop.id).order('created_at',{ascending:false});
     if(error)return fail(error,'Commandes');
     const all=data||[];
-    Object.entries(map).forEach(([k,v])=>{const n=all.filter(o=>v.includes(o.status)).length; const e=$('#c_'+k); if(e&&n)e.textContent=n;});
-    const l=all.filter(o=>map[tab].includes(o.status));
+    ['new','run','done','off'].forEach(k=>{const n=all.filter(o=>matchesTab(o,k)).length; const e=$('#c_'+k); if(e)e.textContent=n?String(n):'';});
+    const l=all.filter(o=>matchesTab(o,tab));
     $('#ores').innerHTML=l.length?l.map(o=>{
       const msg='Bonjour '+(o.ship_name||'')+', ici '+S.shop.name+' (VAlex Boutique), au sujet de votre commande '+o.number+'.';
-      return '<div class="card" style="margin-bottom:12px"><div class="card__h"><h3>'+esc(o.number)+'</h3><span class="badge '+ORDER_BADGE[o.status]+'" style="margin-left:auto">'+ORDER_LABEL[o.status]+'</span></div><div class="card__b">'+
+      const awaiting=o.payment_method==='online'&&o.fulfillment_state==='paid'&&(o.seller_decision==null||o.seller_decision==='pending');
+      const orderLabel=awaiting?'Payée · à accepter':(ORDER_LABEL[o.status]||o.status);
+      const deadline=o.accept_by?new Date(o.accept_by).toLocaleString('fr-HT',{timeZone:'America/Port-au-Prince',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'dans les 24 heures';
+      return '<div class="card" style="margin-bottom:12px"><div class="card__h"><h3>'+esc(o.number)+'</h3><span class="badge '+(awaiting?'badge--warn':ORDER_BADGE[o.status])+'" style="margin-left:auto">'+esc(orderLabel)+'</span></div><div class="card__b">'+
+      (awaiting?'<div class="p47note warn" style="margin-bottom:10px">'+ico('clock',2)+'<span><b>Action requise sous 24 heures.</b> Acceptez cette commande avant le '+esc(deadline)+'. Sans réponse, elle expirera et le remboursement intégral du client sera lancé.</span></div>':'')+
       (o.order_items||[]).map(it=>'<div class="citem" style="border:0;padding:4px 0"><span class="citem__img">'+(it.image_path?'<img src="'+attr(prodImg(it.image_path))+'" alt="">':'')+'</span><span class="citem__b"><strong>'+esc(it.title)+'</strong><span class="t-small">'+esc(it.variant_label||'')+' × '+it.qty+'</span></span><b class="price">'+gds(it.line_total_cents||it.unit_price_cents*it.qty)+'</b></div>').join('')+
       '<table class="measure-tab" style="margin-top:8px">'+
       '<tr><td>Client</td><td>'+esc(o.ship_name||'—')+(o.ship_phone?' · +509 '+esc(o.ship_phone):'')+'</td></tr>'+
@@ -6046,11 +6057,14 @@ const _d=V.orderDetail;
 V.orderDetail=async function(id){
   await _d.call(this,id);
   const oid=String(id||'').split('?')[0];
-  const {data:o}=await sb.from('orders').select('id,status,accept_by,shop_id,cancel_reason').eq('id',oid).maybeSingle(); if(!o)return;
+  const {data:o}=await sb.from('orders').select('id,status,accept_by,shop_id,cancel_reason,fulfillment_state,seller_decision,payment_method').eq('id',oid).maybeSingle(); if(!o)return;
   const h=$('#view .phead');
-  const msg={pending:'Le vendeur n\'a pas encore accepté. Il a jusqu\'au <b>'+(o.accept_by?fdt(o.accept_by):'—')+'</b> ; sinon la commande est annulée toute seule et rien ne vous est demandé.',
-    confirmed:'Le vendeur a accepté : il prépare votre colis.', shipped:'Votre colis est en route. Donnez votre code seulement quand l\'article est dans vos mains.',
-    delivered:'Commande livrée. Merci d\'avoir commandé sur VAlex.', cancelled:'Commande annulée'+(o.cancel_reason?' : '+esc(o.cancel_reason):'.')}[o.status];
+  const awaiting=o.payment_method==='online'&&o.fulfillment_state==='paid'&&(o.seller_decision==null||o.seller_decision==='pending');
+  const msg=awaiting
+    ?'Paiement confirmé. Votre commande attend la réponse du vendeur avant le '+(o.accept_by?fdt(o.accept_by):'la fin du délai de 24 heures')+'. Si le vendeur refuse ou ne répond pas, un remboursement intégral sera lancé vers le portefeuille utilisé au paiement.'
+    :({pending:'Le vendeur n\\'a pas encore accepté. Il a jusqu\\'au <b>'+(o.accept_by?fdt(o.accept_by):'—')+'</b> pour répondre.',
+      confirmed:'Le vendeur a accepté : il prépare votre colis.', shipped:'Votre colis est en route. Donnez votre code seulement quand l\\'article est dans vos mains.',
+      delivered:'Commande livrée. Merci d\\'avoir commandé sur VAlex.', cancelled:'Commande annulée'+(o.cancel_reason?' : '+esc(o.cancel_reason):'.')}[o.status]);
   if(h&&msg)h.insertAdjacentHTML('afterend','<div class="ostate ostate--'+o.status+' enter" id="orderState">'+ico(o.status==='pending'?'clock':o.status==='cancelled'?'x':'pkg',2)+'<span>'+msg+'</span></div>'+HOWTO);
 };
 })();
@@ -7508,9 +7522,42 @@ V.orderDetail=async function(id){
       '<div class="card__h">'+ico('pkg',2)+'<h3>Suivi de la remise</h3>'+
         '<span class="badge '+p47Badge(o.state)+'" style="margin-left:auto">'+esc(o.stateLabel)+'</span></div>'+
       '<div class="card__b">'+bar+
-        '<div id="p47est" class="t-small"></div>'+
+        '<div id="p47acceptance"></div><div id="p47est" class="t-small"></div>'+
         '<div id="p47otp"></div><div id="p47dispute"></div><div id="p47proofs"></div>'+
       '</div></div>');
+
+  /* Paiement confirmé, acceptation vendeur et remboursement : états distincts. */
+  const acceptance=$('#p47acceptance');
+  if(acceptance){
+    if(o.state==='paid'&&(o.sellerDecision==null||o.sellerDecision==='pending')){
+      const deadline=o.acceptBy?new Date(o.acceptBy):null;
+      const when=deadline&&!Number.isNaN(deadline.getTime())
+        ?deadline.toLocaleString('fr-HT',{timeZone:'America/Port-au-Prince',dateStyle:'medium',timeStyle:'short'})
+        :'dans les 24 heures suivant le paiement';
+      acceptance.innerHTML='<div class="p47note warn">'+ico('clock',2)+'<span><b>Paiement confirmé. Votre commande attend la réponse du vendeur.</b> La boutique doit accepter avant le '+esc(when)+'. Si elle refuse ou ne répond pas à temps, VAlex lance un remboursement intégral vers le portefeuille utilisé au paiement.</span></div>'+
+        (o.canBuyerCancel?'<button class="btn btn--danger btn--sm" id="buyerCancelPaid" style="margin-top:8px">Annuler ma commande</button>':'');
+      const cancel=$('#buyerCancelPaid');
+      if(cancel)cancel.onclick=async()=>{
+        const ok=await ask({title:'Annuler cette commande ?',body:'<p>Un remboursement intégral sera demandé vers le même portefeuille MonCash utilisé pour payer. La commande affichera « Remboursement en cours » jusqu’à la confirmation du transfert.</p>',ok:'Confirmer l’annulation',danger:true});
+        if(!ok)return;
+        busy(cancel,true,'Annulation…');
+        try{
+          await O.transition(o.id,'cancelled','Annulation demandée par l’acheteur avant acceptation.');
+          toast('Demande enregistrée. Le remboursement est suivi séparément.');
+          V.orderDetail(id);
+        }catch(err){busy(cancel,false);toast(p47Error(err));}
+      };
+    }else if(o.state==='refund_pending'){
+      acceptance.innerHTML='<div class="p47note warn">'+ico('clock',2)+'<span><b>Remboursement en cours.</b> VAlex a demandé la restitution intégrale. La commande ne sera marquée « remboursée » qu’après confirmation du transfert par Kobara.</span></div>';
+    }else if(o.state==='refunded'){
+      acceptance.innerHTML='<div class="p47note ok">'+ico('check',2)+'<span><b>Remboursement confirmé.</b> Le transfert de restitution a été confirmé.</span></div>';
+    }else if(o.sellerDecision==='accepted'){
+      const acceptedAt=o.sellerDecidedAt?new Date(o.sellerDecidedAt).toLocaleString('fr-HT',{timeZone:'America/Port-au-Prince',dateStyle:'medium',timeStyle:'short'}):'';
+      acceptance.innerHTML='<div class="p47note ok">'+ico('check',2)+'<span><b>Commande acceptée par le vendeur.</b>'+(acceptedAt?' Le '+esc(acceptedAt)+'.':'')+' Le vendeur peut maintenant la préparer.</span></div>';
+    }else if(o.sellerDecision==='rejected'||o.sellerDecision==='expired'){
+      acceptance.innerHTML='<div class="p47note warn">'+ico('alert',2)+'<span><b>'+(o.sellerDecision==='expired'?'Délai dépassé':'Commande refusée')+'.</b> Le remboursement intégral est suivi jusqu’à la confirmation du transfert.</span></div>';
+    }
+  }
 
   /* Delais indicatifs : le serveur reste la source. */
   (async()=>{
@@ -7630,7 +7677,7 @@ V.orders=async function(){
   const O=await ordersModule();
   if(!O||!S.shop)return;
   const {data,error}=await sb.from('orders')
-    .select('id,fulfillment_state,delivery_mode').eq('shop_id',S.shop.id);
+    .select('id,fulfillment_state,delivery_mode,seller_decision,accept_by,paid_at,seller_decided_at').eq('shop_id',S.shop.id);
   if(error)return;                                  /* p47 absente */
   const byId={};
   (data||[]).forEach(r=>{ if(r.fulfillment_state)byId[r.id]=r; });
@@ -7643,12 +7690,20 @@ V.orders=async function(){
     ['confirm','ship','deliver','cancel'].forEach(a=>{
       const old=foot.querySelector('[data-oa="'+a+'"]'); if(old)old.remove();
     });
-    const targets=O.sellerTransitions({state:row.fulfillment_state,deliveryMode:row.delivery_mode});
+    const waiting=row.fulfillment_state==='paid'&&(row.seller_decision==null||row.seller_decision==='pending');
+    const targets=O.sellerTransitions({state:row.fulfillment_state,deliveryMode:row.delivery_mode,sellerDecision:row.seller_decision,acceptBy:row.accept_by});
+    if(waiting&&!foot.querySelector('[data-accept-deadline]')){
+      const deadline=row.accept_by?new Date(row.accept_by).toLocaleString('fr-HT',{timeZone:'America/Port-au-Prince',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'dans les 24 heures';
+      const note=document.createElement('p'); note.className='t-small'; note.dataset.acceptDeadline='1';
+      note.style.cssText='width:100%;margin:0 0 8px;color:var(--pine-3);font-weight:650';
+      note.textContent='Paiement reçu. À accepter avant le '+deadline+'. À défaut : expiration et remboursement du client.';
+      foot.prepend(note);
+    }
     targets.forEach(to=>{
       const b2=document.createElement('button');
       b2.className='btn btn--sm '+(to==='cancelled'?'btn--danger':to==='delivered_pending_confirmation'?'btn--mango':'btn--pri');
-      b2.dataset.p47=b.dataset.o; b2.dataset.to=to;
-      b2.textContent=O.transitionLabel(to);
+      b2.dataset.p47=b.dataset.o; b2.dataset.to=to; b2.dataset.orderState=row.fulfillment_state;
+      b2.textContent=to==='cancelled'&&waiting?'Refuser la commande':O.transitionLabel(to);
       foot.appendChild(b2);
     });
   });
@@ -7656,8 +7711,9 @@ V.orders=async function(){
     const to=b.dataset.to;
     let note=null;
     if(to==='cancelled'){
-      const ok=await ask({title:'Annuler cette commande ?',
-        body:'<p>Le stock est remis en vente et le client est prévenu dans son suivi.</p>'+
+      const waiting=b.dataset.orderState==='paid';
+      const ok=await ask({title:waiting?'Refuser cette commande payée ?':'Annuler cette commande ?',
+        body:'<p>'+(waiting?'Le client sera remboursé intégralement. Le transfert vers son portefeuille sera suivi jusqu’à confirmation.':'Le stock est remis en vente et le client est prévenu dans son suivi.')+'</p>'+
           '<div class="field" style="margin:10px 0 0"><label for="p47n">Raison</label>'+
           '<input type="text" id="p47n" maxlength="500" placeholder="Article plus disponible…"></div>',
         ok:'Annuler la commande',danger:true});
@@ -10135,6 +10191,7 @@ async function start(){
       const paymentCard =
         '<section class="card enter" style="margin-top:14px"><div class="card__h"><h3>Paiement sécurisé par VAlex</h3></div>' +
         '<div class="card__b"><p class="t-small">Le paiement est regroupé en une seule session sécurisée VAlex, même si votre panier contient plusieurs boutiques. VAlex confirme la commande uniquement après la confirmation serveur du paiement.</p>' +
+        '<div class="p47note warn" style="margin-top:10px">'+ico('clock',2)+'<span><b>Acceptation sous 24 heures.</b> Après confirmation du paiement, chaque vendeur a 24 heures pour accepter sa commande. En cas de refus ou d’expiration, VAlex lance un remboursement intégral vers le même portefeuille MonCash. Le statut « remboursée » n’apparaît qu’après confirmation du transfert.</span></div>' +
         '<div class="picks" style="margin-top:10px">' +
         '<label class="pick ' + (method === "moncash" ? "on" : "") + '"><input type="radio" name="kobara-method" value="moncash" checked>' +
         '<span><strong>MonCash</strong><span>Vous payez sur la page sécurisée de paiement VAlex.</span></span></label>' +
