@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const edge = readFileSync(new URL("../supabase/functions/valex-ai/index.ts", import.meta.url), "utf8");
-const migration = readFileSync(new URL("../supabase/migrations/20261210130000_private_ai_media_previews.sql", import.meta.url), "utf8");
+const migration = readFileSync(new URL("../supabase/migrations/20261210112135_private_ai_media_previews.sql", import.meta.url), "utf8");
 
 test("AI-generated image previews use a private, image-only bucket", () => {
   assert.match(migration, /'ai-private-media'[\s\S]*?false[\s\S]*?5242880[\s\S]*?ARRAY\['image\/png'\]/);
