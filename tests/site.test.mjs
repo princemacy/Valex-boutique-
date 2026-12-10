@@ -1409,3 +1409,17 @@ test("les demandes d'assistance permettent les pièces jointes et le transfert I
   assert.ok(staff.includes('clean.startsWith(id + "/")'));
   assert.match(staff, /createSignedUrl\(clean, 600\)/);
 });
+
+
+test("Privacy consent dismisses the floating control and AI Studio is discoverable", () => {
+  const analytics = site("firebase-analytics.js");
+  const html = site("index.html");
+  const entry = site("ai-studio-entry.js");
+  assert.doesNotMatch(analytics, /va-analytics-settings/);
+  assert.match(analytics, /if \(!readChoice\(\)\) renderBanner\(true\)/);
+  assert.match(analytics, /else \{\s*const existing/);
+  assert.match(html, /class="boot__logo" src="\/favicon\.svg"/);
+  assert.match(html, /ai-studio-entry\.js/);
+  assert.match(entry, /link\.href = '\/ai-studio'/);
+  assert.match(entry, /VAlex AI Studio/);
+});
