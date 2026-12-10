@@ -6,7 +6,7 @@
 REVOKE UPDATE ON TABLE public.profiles FROM authenticated;
 GRANT UPDATE (
   first_name, last_name, age, phone, department, city, avatar_url,
-  ntfy_topic, ntfy_on, geo_lat, geo_lng, username
+  geo_lat, geo_lng
 ) ON TABLE public.profiles TO authenticated;
 
 CREATE TABLE IF NOT EXISTS public.ai_security_assessments (
