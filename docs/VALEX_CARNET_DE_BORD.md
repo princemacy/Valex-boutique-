@@ -744,3 +744,15 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - La fonction `public.import_legacy_ai_history(uuid,jsonb)` a été mise à jour directement dans Supabase : elle conserve désormais les identifiants d'assistants historiques `macy`, `ulyss`, `vira`, `photo_pro`, `luma` et `luma_pro`, au lieu de les ramener tous à l'assistant acheteur ou photo générique.
 - La vérification post-déploiement SQL confirme que la nouvelle définition de la fonction contient les correspondances Pro exactes.
 - La dernière exécution des workflows GitHub sur la branche échoue toujours immédiatement avec jobs sans étapes ni journaux accessibles via le connecteur. Le code n'a donc pas encore de validation CI complète.
+
+
+### Publication confirmée — 2026-12-10
+
+- PR #164 fusionnée dans `main` (merge commit `29b720dc5a957535015045fcfb1ec86075103eaa`).
+- Cloudflare Workers Builds production est configuré pour exécuter `npm run check && npm test` avant `npx wrangler deploy`.
+- Premier build après fusion : échec de 5 tests hérités qui vérifiaient encore l'ancien assistant. Les tests ont été adaptés à la nouvelle interface, sans réintroduire les raccourcis supprimés.
+- Deuxième build : succès, 148 tests réussis, 0 échec, audit npm : 0 vulnérabilité. Déploiement Worker version 556.
+- Ajustement supplémentaire : les packs affichés sont filtrés par assistant et type de crédits. Les packs photo ne sont pas encore configurés dans `credit_packs`, donc Luma affiche explicitement qu'aucun pack photo n'est disponible.
+- Dernier build : succès, 148 tests réussis, 0 échec ; Worker version 557 déployé à 100 % sur le domaine personnalisé `valexboutique.store`.
+- Le paiement d'achat des crédits n'est pas encore relié à Kobara : les boutons restent désactivés (« Bientôt »). Ne pas présenter l'achat de crédits comme opérationnel avant la mise en place et le test du checkout et du webhook de confirmation.
+- Le contrôle syntaxique, le hash CSP et le contrôle pré-publication sont passés. La vérification visuelle sur un vrai téléphone reste à faire après actualisation du site.
