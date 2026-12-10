@@ -83,3 +83,59 @@ test("delegated product media managers can set a product-image publish target", 
   assert.match(migration, /a\.product_id is not null/);
   assert.match(migration, /p_bucket<>'product-images'/);
 });
+
+test("media quarantine endpoints require a correctly parsed Bearer token and reject cross-origin browser calls", () => {
+  for (const path of [
+    "../supabase/functions/valex-media-quarantine/index.ts",
+    "../supabase/functions/valex-media-orphan-quarantine/index.ts",
+  ]) {
+    const edge = read(path);
+    assert.match(edge, /const bearer = authHeader\.match/);
+    assert.match(edge, /bearer\?\.\[1\]\?\.trim/);
+    assert.match(edge, /admin\.auth\.getUser\(token\)/);
+    assert.match(edge, /current_staff_role/);
+    assert.match(edge, /aal !== "aal2"/);
+    assert.match(edge, /origin_not_allowed/);
+    assert.match(edge, /https:\/\/valexboutique\.store/);
+    assert.doesNotMatch(edge, /Access-Control-Allow-Origin": "\*"/);
+    assert.doesNotMatch(edge, /SUPABASE_ANON_KEY"\) \|\| serviceKey/);
+  }
+});
+
+test("authenticated users cannot overwrite or delete public product and shop images", () => {
+  const migration = read("../supabase/migrations/20261210142000_lock_public_image_mutations.sql");
+  assert.match(migration, /for update to authenticated[\s\S]*bucket_id='product-videos'/);
+  assert.match(migration, /for delete to authenticated[\s\S]*bucket_id='product-videos'/);
+  assert.doesNotMatch(migration, /bucket_id=any\(array\['shop-logos','product-images'/);
+});
+
+test("scheduled monitor detects public pending media, orphan objects, missing staged files and stale review queues", () => {
+  const migration = read("../supabase/migrations/20261210143000_monitor_media_integrity.sql");
+  for (const key of [
+    "media_pending_public",
+    "media_unreferenced_public",
+    "media_staged_object_missing",
+    "media_untracked_staging_object",
+    "media_pending_stale",
+  ]) assert.ok(migration.includes(key), "missing monitor check: " + key);
+  assert.match(migration, /interval '24 hours'/);
+  assert.match(migration, /interval '72 hours'/);
+  assert.match(migration, /cron\.schedule|run_monitor/);
+  assert.doesNotMatch(migration, /storage\.from|\.remove\(|\.move\(/);
+});
+
+test("private staging uploads require a pending quota-backed media_assets claim", () => {
+  const migration = read("../supabase/migrations/20261210144000_require_media_asset_before_staging_upload.sql");
+  assert.match(migration, /bucket_id='media-staging'/);
+  assert.match(migration, /m\.bucket='media-staging'/);
+  assert.match(migration, /m\.storage_path=name/);
+  assert.match(migration, /m\.uploaded_by=\(select auth\.uid\(\)\)/);
+  assert.match(migration, /m\.status='pending'/);
+  assert.match(migration, /storage_path_allowed\('media-staging', name\)/);
+});
+
+test("signed media preview responses are not cacheable", () => {
+  const edge = read("../supabase/functions/valex-media-moderation/index.ts");
+  assert.match(edge, /Cache-Control": "no-store"/);
+  assert.match(edge, /createSignedUrl\(visible\.storage_path, 300\)/);
+});
