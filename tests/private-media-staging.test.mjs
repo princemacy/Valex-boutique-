@@ -157,6 +157,7 @@ test("new product images can be claimed privately before the product row exists,
   assert.match(html, /storage_attach_product/);
   assert.match(html, /attachStagedProductMedia\(d\.imgs\.map/);
   assert.match(html, /hydrateStagedMediaPreviews\(images\.map/);
+  assert.match(html, /hydrateStagedMediaPreviews\(ps\.flatMap/);
   assert.match(migration, /p_product IS NULL AND p_bucket <> 'media-staging'/);
   assert.match(migration, /CREATE OR REPLACE FUNCTION public\.storage_attach_product/);
   assert.match(migration, /guard_product_publish_media/);
