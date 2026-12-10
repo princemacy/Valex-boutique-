@@ -58,16 +58,10 @@
   const next=field("Nouveau mot de passe (12 caractères minimum)","vsec-new","password","new-password");next.minLength=12;
   const confirm=field("Confirmer le nouveau mot de passe","vsec-confirm","password","new-password");confirm.minLength=12;
   const button=add(form,e("button","Modifier le mot de passe"));button.type="submit";
-  const reset=add(card,e("button","Mot de passe oublié ? Recevoir un lien par email"));reset.type="button";reset.className="vsec-secondary";
-  const cooldownNote=add(card,e("p","","vsec-help"));
-  reset.onclick=async()=>{
-   reset.disabled=true;reset.textContent="Envoi en cours…";
-   try{
-    const {error}=await db.auth.resetPasswordForEmail(user.email,{redirectTo:location.origin+location.pathname+"?auth=recovery"});
-    if(error)throw error;
-    showMessage(msg,"Demande acceptée. Un email de récupération a été demandé pour "+user.email+". Consultez votre boîte de réception et vos courriers indésirables. Ouvrez le lien sur cet appareil pour choisir un nouveau mot de passe.");
-    startCooldown(reset,cooldownNote,60);
-   }catch(err){showMessage(msg,"Impossible de demander la réinitialisation : "+String(err.message||err).slice(0,180),true);reset.disabled=false;reset.textContent="Mot de passe oublié ? Recevoir un lien par email";}
+  const reset=add(card,e("button","Mot de passe oublié ? Recevoir un code par email"));reset.type="button";reset.className="vsec-secondary";
+  reset.onclick=()=>{
+   window.VAlexPasswordResetEmail=user.email;
+   location.hash="#/reinitialiser-mot-de-passe";
   };
   form.onsubmit=async ev=>{ev.preventDefault();msg.hidden=true;button.disabled=true;
    try{
