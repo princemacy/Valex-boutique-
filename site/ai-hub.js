@@ -574,8 +574,9 @@ function mountVAlexAIHub() {
     setStatus("Envoi sécurisé…");
     try {
       const user = await signedInUser();
+      const question = value || "Améliore fidèlement la photo jointe.";
       const conversation = await ensureConversation(value || "Photo envoyée à " + assistant.name);
-      const savedContent = value || (assistant.photo ? "Photo envoyée à " + assistant.name + "." : "");
+      const savedContent = question;
       const userRow = {
         conversation_id: conversation.id,
         user_id: user.id,
@@ -602,7 +603,7 @@ function mountVAlexAIHub() {
         task: assistant.task,
         assistant_mode: assistant.mode,
         assistant_persona: assistant.persona,
-        question: value || "Améliore fidèlement la photo jointe.",
+        question,
         conversation_id: conversation.id,
         language: /(?:^|[\\s,.!?])(?:mwen|pale|moun|kijan|poukisa|bonjou|mèsi|mesi|kòb|kob|livrezon|komann)(?=$|[\\s,.!?])/i.test(value) ? "ht" : "fr",
       };
