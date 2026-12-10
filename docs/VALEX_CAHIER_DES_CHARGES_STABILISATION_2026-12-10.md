@@ -193,6 +193,7 @@ Ces responsabilités sont des lots de travail coordonnés, pas des agents autono
 
 ## 7. Artefacts et suivi
 - Suivi maître : [#55](https://github.com/princemacy/Valex-boutique-/issues/55)
+- Pull request de stabilisation (brouillon) : [#161](https://github.com/princemacy/Valex-boutique-/pull/161)
 - Google : [#153](https://github.com/princemacy/Valex-boutique-/issues/153)
 - Sécurité Supabase : [#154](https://github.com/princemacy/Valex-boutique-/issues/154)
 - Design : [#155](https://github.com/princemacy/Valex-boutique-/issues/155)
