@@ -146,6 +146,11 @@ async function checkSupportHistoryIsolation(browser) {
     await consent.locator('[data-choice="rejected"]').click();
     await consent.waitFor({ state: "detached", timeout: 5000 });
   }
+  assert.equal(await page.locator('#va-analytics-consent').count(), 0, "the consent banner must be removed after the visitor chooses");
+  // The choice must persist across a real reload, not only hide the current DOM node.
+  await page.reload({ waitUntil: "domcontentloaded", timeout: 60000 });
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('#va-analytics-consent').count(), 0, "a saved rejection must not recreate the consent banner");
   // No floating privacy shortcut should remain after the visitor has chosen.
   await page.locator("#va-analytics-settings").evaluate((node) => node.remove()).catch(() => {});
   await page.locator("#agentBtn").waitFor({ state: "visible", timeout: 15000 });
