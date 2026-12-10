@@ -18,7 +18,7 @@ import {
   takeFreeQuota,
 } from "./core/ai-billing.mjs";
 import { planAgents, reportContract } from "./core/ai-agents.mjs";
-import { parseSecurityAssessment, securityAgentInstructions } from "./core/ai-security.mjs";
+import { parseSecurityAssessment, securityAgentInstructions, redactSecuritySecrets } from "./core/ai-security.mjs";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -1350,9 +1350,10 @@ Deno.serve(async (req) => {
       const currentTurn = String(
         body.question || body.text || body.prompt || body.details ||
         body.description || body.title || body.note || ""
-      ).slice(0, 1800);
+      );
+      const safeCurrentTurn = redactSecuritySecrets(currentTurn).slice(0, 1800);
       const trustedHistory = storedHistory
-        .map((m) => (m.role === "assistant" ? "Assistant" : "Utilisateur") + " : " + m.content)
+        .map((m) => (m.role === "assistant" ? "Assistant" : "Utilisateur") + " : " + redactSecuritySecrets(m.content))
         .join("\n")
         .slice(-48000);
       let assessment: ReturnType<typeof parseSecurityAssessment>;
@@ -1376,8 +1377,8 @@ Deno.serve(async (req) => {
         p_request_id: requestId,
         p_score: assessment.score,
         p_confidence: assessment.confidence,
-        p_evidence: assessment.evidence,
-        p_rationale: assessment.rationale,
+        p_evidence: assessment.evidence.map((item) => redactSecuritySecrets(item)),
+        p_rationale: redactSecuritySecrets(assessment.rationale),
       });
       if (securityError || securityRecord?.ok !== true) {
         await logGuardEvent({
