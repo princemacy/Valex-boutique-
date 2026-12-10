@@ -459,6 +459,26 @@ function mountVAlexAIHub() {
       row.append(label, button);
       pop.appendChild(row);
     });
+    const costHeading = document.createElement("div");
+    costHeading.className = "vahub-pop-title";
+    costHeading.textContent = "Coût des actions";
+    pop.appendChild(costHeading);
+    const activeAssistant = selectedAssistant();
+    const relevantCosts = state.costs.filter((cost) =>
+      cost.side === activeAssistant.mode && (activeAssistant.photo ? cost.kind === "photo" : cost.kind === "chat")
+    );
+    relevantCosts.forEach((cost) => {
+      const row = document.createElement("div");
+      row.className = "vahub-setting-line";
+      const label = document.createElement("span");
+      label.textContent = cost.label;
+      const amount = document.createElement("strong");
+      amount.textContent = Number(cost.cost_min) === Number(cost.cost_max)
+        ? Number(cost.cost_min) + " crédits"
+        : Number(cost.cost_min) + "–" + Number(cost.cost_max) + " crédits";
+      row.append(label, amount);
+      pop.appendChild(row);
+    });
     const note = document.createElement("div");
     note.className = "vahub-pop-title";
     note.textContent = "Les soldes sont lus depuis Supabase. Aucun achat ni débit n’est lancé depuis cet écran tant que le paiement sécurisé des crédits n’est pas activé.";
