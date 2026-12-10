@@ -29,5 +29,6 @@ where active = true
     'buyer_translate',
     'seller_question',
     'seller_moderate',
+    'seller_fraud_scan',
     'buyer_visual_search'
   );
