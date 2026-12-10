@@ -10,6 +10,7 @@ set cost_min = case code
   when 'buyer_translate' then 3
   when 'seller_question' then 3
   when 'seller_moderate' then 3
+  when 'seller_fraud_scan' then 3
   when 'buyer_visual_search' then 5
   else cost_min
 end,
@@ -19,6 +20,7 @@ cost_max = case code
   when 'buyer_translate' then 5
   when 'seller_question' then 5
   when 'seller_moderate' then 5
+  when 'seller_fraud_scan' then 5
   when 'buyer_visual_search' then 7
   else cost_max
 end
