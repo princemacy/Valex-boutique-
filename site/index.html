@@ -2946,7 +2946,8 @@ const V={
     const stopTimer=()=>{if(timer){clearInterval(timer);timer=null;}};
     const requestCode=async()=>{
       const {data,error}=await sb.functions.invoke('valex-password-reset',{body:{action:'request',email}});
-      if(error)throw new Error(data?.error||'Impossible de demander un code. Réessayez.');
+      if(error)throw new Error('Le service de récupération est temporairement indisponible. Réessayez.');
+      if(!data?.ok)throw new Error(data?.error||'Impossible de demander un code. Réessayez dans une minute.');
       return data;
     };
     const draw=(notice='',isError=false)=>{
