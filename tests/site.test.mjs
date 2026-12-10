@@ -941,7 +941,7 @@ test("la gestion du mot de passe passe par Supabase Auth et exige une réauthent
   const programs = site("account-programs.js");
   assert.match(security, /auth\.signInWithPassword/);
   assert.match(security, /auth\.updateUser\(\{password:/);
-  assert.match(security, /valex-password-reset/);
+  assert.match(security, /reinitialiser-mot-de-passe/);
   assert.match(site("index.html"), /action:'request'/);
   assert.match(site("index.html"), /action:'verify'/);
   assert.match(site("index.html"), /action:'set-password'/);
@@ -1472,4 +1472,27 @@ test("les fonctions SQL imposent 18 ans pour ouvrir une boutique et passer comma
   assert.match(html, /id="googleAgeCard"/);
   assert.match(html, /id="googleAgeSave"/);
   assert.match(html, /age<18/);
+});
+
+test("la récupération VAlex utilise un code alphanumérique et une fonction serveur dédiée", () => {
+  const ui = site("index.html");
+  const edge = repoFile("supabase/functions/valex-password-reset/index.ts");
+  const migration = repoFile("supabase/migrations/20261210184500_valex_password_reset_alphanumeric_otp.sql");
+  assert.match(ui, /valex-password-reset/);
+  assert.match(ui, /pattern="\[A-Za-z0-9\]\{6\}"/);
+  assert.match(ui, /action:'request'/);
+  assert.match(ui, /action:'verify'/);
+  assert.match(ui, /action:'set-password'/);
+  assert.match(edge, /crypto\.getRandomValues/);
+  assert.match(edge, /valex_password_reset_issue/);
+  assert.match(edge, /valex_password_reset_verify/);
+  assert.match(edge, /valex_password_reset_claim/);
+  assert.match(edge, /valex_password_reset_finish/);
+  assert.match(edge, /vault_get/);
+  assert.match(edge, /BREVO_API/);
+  assert.match(migration, /gen_salt\('bf', 12\)/);
+  assert.match(migration, /interval '10 minutes'/);
+  assert.match(migration, /attempts < 5/);
+  assert.match(migration, /to service_role/);
+  assert.doesNotMatch(migration, /grant execute[^;]+to anon/i);
 });
