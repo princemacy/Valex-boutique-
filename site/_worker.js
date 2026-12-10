@@ -609,27 +609,19 @@ export default {
         headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300", "x-robots-tag": "noindex" }
       }));
     }
-    if (u.pathname === "/llms.txt") {
-      const body = [
-        "# VAlex Boutique",
-        "> Place de marché en ligne destinée aux acheteurs et vendeurs en Haïti.",
-        "",
-        "## Pages publiques",
-        "- Accueil : " + u.origin + "/",
-        "- À propos : " + u.origin + "/a-propos",
-        "- FAQ : " + u.origin + "/faq",
-        "- Catalogue et boutiques publiques : " + u.origin + "/sitemap.xml",
-        "",
-        "## Adresses des contenus publics",
-        "- Produit publié : /p/{identifiant-produit}",
-        "- Boutique approuvée : /b/{slug-boutique}",
-        "",
-        "## Consignes de consultation",
-        "- Consulter uniquement les pages publiques accessibles sans compte.",
-        "- Ne pas tenter de consulter les espaces privés, les comptes, les commandes ou les données personnelles.",
-        "- Le sitemap XML constitue la référence pour les boutiques et produits actuellement publiés."
-      ].join("\n") + "\n";
-      return secure(new Response(body, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } }));
+    if (u.pathname === "/llms.txt" && (req.method === "GET" || req.method === "HEAD")) {
+      // Serve the maintained, detailed public AI guide from site/llms.txt.
+      // Do not shadow it with a shorter inline copy: the static file is the
+      // single source of truth for the public description of VAlex.
+      const asset = await env.ASSETS.fetch(req);
+      const headers = new Headers(asset.headers);
+      headers.set("content-type", "text/plain; charset=utf-8");
+      headers.set("cache-control", "public, max-age=3600");
+      return secure(new Response(req.method === "HEAD" ? null : asset.body, {
+        status: asset.status,
+        statusText: asset.statusText,
+        headers
+      }));
     }
     if (u.pathname === "/sitemap.xml") {
       let prods = [], shops = [];
