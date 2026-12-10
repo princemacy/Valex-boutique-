@@ -1395,3 +1395,17 @@ test("AI hub enforces persisted roles, trusted history, and QG MFA",()=>{
  assert.ok(ai.includes("/\\s/.test(token)"));
  assert.ok(guardMigration.includes("USING (public.is_admin())"));
 });
+
+
+test("les demandes d'assistance permettent les pièces jointes et le transfert IA", () => {
+  const html = site("index.html");
+  const support = site("support.js");
+  const staff = site("support-staff.js");
+  assert.match(html, /id="spFile"/);
+  assert.match(html, /MP\.uploadAttachment/);
+  assert.match(html, /MP\.escalateToHuman/);
+  assert.match(html, /data-staff-att/);
+  assert.match(support, /export async function uploadAttachment/);
+  assert.ok(staff.includes('clean.startsWith(id + "/")'));
+  assert.match(staff, /createSignedUrl\(clean, 600\)/);
+});
