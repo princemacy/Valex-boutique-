@@ -1352,6 +1352,8 @@ test("les conversations IA sont enregistrées dans Supabase sans stockage local 
   assert.match(hub, /enableAssistantSwitching/);
   assert.match(hub, /update\(\{ assistant_mode: "auto" \}\)/);
   assert.match(hub, /import_legacy_ai_history/);
+  assert.match(hub, /rows\.slice\(i, i \+ 1\)/);
+  assert.match(hub, /JSON payload at 1 MB limit/);
   assert.match(hub, /rpc\("my_credits"\)/);
   assert.match(hub, /from\("credit_packs"\)/);
   assert.doesNotMatch(hub, /localStorage\.setItem|sessionStorage\.setItem/);
