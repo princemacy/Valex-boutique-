@@ -22,7 +22,8 @@ export function planAgents(input = {}) {
   const selected = new Set(["orchestrator"]);
   if (task === "translate" || has(q, /\b(tradui|traduction|translate|translate|krey[oò]l|fran[cç]ais|english)\b/)) selected.add("translation");
   if (task === "clean_photo" || task === "seller_photo" || input.hasImage) selected.add("image");
-  selected.add("security");\n  if (task === "moderate" || task === "scan_fraud" || has(q, /fraude|arnaque|contrefa[cç]on|mod[eé]r/)) selected.add("safety");
+  selected.add("security");
+  if (task === "moderate" || task === "scan_fraud" || has(q, /fraude|arnaque|contrefa[cç]on|mod[eé]r/)) selected.add("safety");
   if (task === "seller" || side === "seller") selected.add("seller");
   if (task === "assistant" && side === "buyer") selected.add("buyer");
   if (input.wantsWeb || has(q, /recherche approfondie|compare.*source|source fiable|inconnu|v[eé]rifie sur internet/)) selected.add("research");
