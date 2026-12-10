@@ -70,8 +70,8 @@ Deno.serve(async (req: Request) => {
       admin.from("ad_campaigns").select("id").in("image_path", adPaths).limit(1),
     ]);
     const refQueries = [productRefs, logoRefs, bannerRefs, profileRefs, adRefs];
-    const failedRefQuery = refQueries.find((result) => result.error);
-    if (failedRefQuery) return json({ error: "reference_check_failed", detail: failedRefQuery.error.message }, 500);
+    const refError = refQueries.find((result) => result.error)?.error;
+    if (refError) return json({ error: "reference_check_failed", detail: refError.message }, 500);
     if (refQueries.some((result) => (result.data || []).length > 0)) {
       return json({ error: "media_still_referenced" }, 409);
     }
