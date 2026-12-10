@@ -1927,6 +1927,7 @@ const isSeller=()=>S.profile&&S.profile.role==='seller';
 
 /* Images : la base ne garde qu'un chemin, l'URL se compose ici. */
 const STAGED_MEDIA_URLS = new Map();
+const STAGED_MEDIA_ASSETS = new Map();
 function imgUrl(bucket,path){
   if(!path)return null;
   if(path.indexOf('demo:')===0)return IMG[path.slice(5)]||null;
@@ -2056,8 +2057,33 @@ async function upload(bucket,file,max,q,opts){
       throw new Error('Impossible de créer l’aperçu privé du média.');
     }
     STAGED_MEDIA_URLS.set(path,signed.signedUrl);
+    if(claim.assetId)STAGED_MEDIA_ASSETS.set(path,claim.assetId);
   }
   return path;
+}
+async function hydrateStagedMediaPreviews(paths){
+  const list=[...new Set((Array.isArray(paths)?paths:[]).filter(p=>typeof p==='string'&&p&&!p.startsWith('demo:')))];
+  if(!list.length||!S.shop||!S.shop.id)return;
+  const {data,error}=await sb.from('media_assets').select('storage_path').eq('shop_id',S.shop.id).eq('bucket','media-staging').in('storage_path',list);
+  if(error)return;
+  await Promise.all((data||[]).map(async a=>{
+    const {data:signed,error:signError}=await sb.storage.from('media-staging').createSignedUrl(a.storage_path,300);
+    if(!signError&&signed&&signed.signedUrl)STAGED_MEDIA_URLS.set(a.storage_path,signed.signedUrl);
+  }));
+}
+async function attachStagedProductMedia(paths,productId){
+  const list=[...new Set((Array.isArray(paths)?paths:[]).filter(p=>typeof p==='string'&&p&&!p.startsWith('demo:')))];
+  if(!list.length)return {pending:0};
+  const {data,error}=await sb.from('media_assets').select('id,product_id,bucket,status,storage_path').eq('shop_id',S.shop.id).eq('bucket','media-staging').in('storage_path',list);
+  if(error)throw error;
+  for(const asset of data||[]){
+    if(asset.product_id&&asset.product_id!==productId)throw new Error('Une photo est déjà rattachée à un autre produit.');
+    if(!asset.product_id){
+      const {error:attachError}=await sb.rpc('storage_attach_product',{p_asset:asset.id,p_product:productId});
+      if(attachError)throw attachError;
+    }
+  }
+  return {pending:(data||[]).filter(a=>['pending','quarantined'].includes(a.status)).length};
 }
 
 /* ==========================================================
@@ -3134,6 +3160,7 @@ const V={
       p=data;
       variants=(data.product_variants||[]).sort((a,b)=>a.position-b.position);
       images=(data.product_images||[]).sort((a,b)=>(b.is_primary-a.is_primary)||(a.position-b.position));
+      await hydrateStagedMediaPreviews(images.map(im=>im.storage_path));
     }
     const d={
       title:p?p.title:'', description:p?(p.description||''):'',
@@ -3382,12 +3409,17 @@ const V={
       const btn=status==='published'?'#pub':'#drf';
       busy(btn,true,'Enregistrement…');
       try{
+        const stagedPaths=d.imgs.map(im=>im&&im.path).filter(Boolean);
+        const {data:stagedRows,error:stagedError}=stagedPaths.length?await sb.from('media_assets').select('bucket,status,storage_path').eq('shop_id',S.shop.id).eq('bucket','media-staging').in('storage_path',stagedPaths):{data:[],error:null};
+        if(stagedError)throw stagedError;
+        const waitingForReview=(stagedRows||[]).some(a=>a.status==='pending'||a.status==='quarantined');
+        const keepDraft=status==='published'&&(!p||p.status!=='published')&&waitingForReview;
         const body={
           shop_id:S.shop.id, category_id:d.category_id, declared_category_id:d.category_id,
           title:String(d.title).trim(), description:String(d.description).trim(),
-          condition:d.condition, barcode:d.barcode||null, audience:d.audience||null, occasions:d.occasions||[], age_group:d.age_group||null, kid_gender:d.kid_gender||null, plus_size:!!d.plus_size, status:status, has_variants:d.has_variants,
+          condition:d.condition, barcode:d.barcode||null, audience:d.audience||null, occasions:d.occasions||[], age_group:d.age_group||null, kid_gender:d.kid_gender||null, plus_size:!!d.plus_size, status:keepDraft?'draft':status, has_variants:d.has_variants,
           base_price_cents:toCents(d.price),
-          published_at: status==='published' ? (p&&p.published_at?p.published_at:now()) : null,
+          published_at: keepDraft ? null : (status==='published' ? (p&&p.published_at?p.published_at:now()) : null),
           video_path: d.video||null, pay_mode: null, cod_ok: true, color_label: d.colorLabel||null, ship_mode: d.ship==='shop'?null:d.ship, ship_fee_cents: d.ship==='fee'?toCents(d.shipFee):null, sell_unit: d.sellUnit||'piece', units_per_pack: d.sellUnit&&d.sellUnit!=='piece'&&Number(d.perPack)>=2?Math.round(Number(d.perPack)):null, max_per_buyer: Number(d.maxBuyer)>=1?Math.round(Number(d.maxBuyer)):null
         };
         let pid=id;
@@ -3399,6 +3431,7 @@ const V={
           if(error)throw error;
           pid=ins.id;
         }
+        await attachStagedProductMedia(d.imgs.map(im=>im&&im.path),pid);
         /* Le déclencheur SQL crée une variante par défaut pour un
            article simple. On la retrouve pour la mettre à jour
            plutôt que d'en créer une seconde. */
@@ -3440,7 +3473,7 @@ const V={
                  if(error)throw error; }
         }
         busy(btn,false);
-        toast(status==='published'?'Produit publié.':'Brouillon enregistré.');
+        toast(keepDraft?'Brouillon enregistré. Les photos attendent la validation de la modération avant publication.':(status==='published'?'Produit publié.':'Brouillon enregistré.'));
         go('#/produits');
       }catch(err){ busy(btn,false); fail(err,'Enregistrement'); }
     }
@@ -5893,7 +5926,7 @@ V.accountInfos=async function(){
   f.onchange=async e=>{ const file=e.target.files[0]; if(!file)return;
     const lab=$('.avedit .me__av'); const local=URL.createObjectURL(file);
     if(lab)lab.innerHTML='<img src="'+attr(local)+'" alt=""><span class="avcam">'+ico('camera',2)+'</span>';
-    try{ toast('Envoi de la photo…'); const path=await upload('shop-logos',file,500,.82);
+    try{ toast('Envoi de la photo…'); const path=await upload('profile-avatars',file,500,.82);
       const {error}=await sb.from('profiles').update({avatar_url:path}).eq('id',S.user.id); if(error)throw error;
       await loadSession(); toast('Photo de profil changée.');
     }catch(err){ fail(err,'Photo'); } };
@@ -9363,7 +9396,7 @@ async function reportDialog(type,id){
 const wiz={
   role:'seller', step:1, dir:1,
   d:{user:{firstName:'',lastName:'',age:'',phone:'',department:'',username:''},
-     shop:{name:'',activity:'',description:'',department:'',city:'',phone:'',logoPath:null,ref:''},
+     shop:{name:'',activity:'',description:'',department:'',city:'',phone:'',logoPath:null,logoFile:null,logoPreviewUrl:null,ref:''},
      acc:{email:'',pw:''}},
   seq(){ return this.role==='buyer'?['perso','compte','fin']
         : this.role==='shop-only'?['boutique','fin']
@@ -9444,8 +9477,8 @@ const wiz={
     <div class="wiz__head"><h2>Votre boutique</h2><p>Tout ce que vous écrivez ici sera visible par vos acheteurs.</p></div>
     <div class="field"><label>Logo <span class="opt">— facultatif</span></label>
       <label class="logo-drop" for="f_lg" style="cursor:pointer">
-        <div class="logo-drop__img" id="lgP">${s.logoPath?`<img src="${attr(shopImg(s.logoPath))}" alt="">`:'Aucune<br>image'}</div>
-        <div class="logo-drop__txt"><strong>${s.logoPath?"Changer l'image":"Ajouter une image"}</strong><span>${S.user?'Envoyée sur le serveur.':'Vous pourrez l\'ajouter juste après.'}</span></div>
+        <div class="logo-drop__img" id="lgP">${s.logoPreviewUrl?`<img src="${attr(s.logoPreviewUrl)}" alt="">`:s.logoPath?`<img src="${attr(shopImg(s.logoPath))}" alt="">`:'Aucune<br>image'}</div>
+        <div class="logo-drop__txt"><strong>${s.logoFile||s.logoPath?"Changer l'image":"Ajouter une image"}</strong><span>${s.logoFile?'Prêt à envoyer après la création de la boutique.':S.user?'Envoyée sur le serveur.':'Vous pourrez l\'ajouter juste après.'}</span></div>
       </label>${S.user?'<input type="file" id="f_lg" accept="image/*" class="sr">':''}</div>
     <div class="field"><label for="f_sn">Nom de la boutique <span class="req">*</span></label>
       <input type="text" id="f_sn" value="${attr(s.name)}" placeholder="Boutique Marie"><div class="err">Donnez un nom.</div>
@@ -9477,8 +9510,8 @@ const wiz={
     $('#f_same').onchange=e=>{if(e.target.checked)$('#f_sp').value=this.d.user.phone;};
     const lg=$('#f_lg'); if(lg)lg.onchange=async e=>{
       const f=e.target.files[0]; if(!f)return;
-      try{ toast('Envoi…'); s.logoPath=await upload('shop-logos',f,400,.82);
-        $('#lgP').innerHTML='<img src="'+attr(shopImg(s.logoPath))+'" alt="">'; toast('Image envoyée.'); }
+      try{ if(s.logoPreviewUrl)URL.revokeObjectURL(s.logoPreviewUrl); s.logoFile=f; s.logoPreviewUrl=URL.createObjectURL(f);
+        $('#lgP').innerHTML='<img src="'+attr(s.logoPreviewUrl)+'" alt="">'; toast('Logo prêt. Il sera envoyé après la création de la boutique.'); }
       catch(err){ fail(err,'Logo'); }};
     const pv=$('#pv'); if(pv)pv.onclick=()=>this.go(1);
     $('#nx').onclick=()=>{let ok=true;
@@ -9625,7 +9658,7 @@ const wiz={
           p_name:d.shop.name, p_activity:d.shop.activity,
           p_description:d.shop.description||null, p_department:d.shop.department,
           p_city:d.shop.city, p_phone:d.shop.phone,
-          p_logo_url:d.shop.logoPath||null, p_referral_code:d.shop.ref||null});
+          p_logo_url:null, p_referral_code:d.shop.ref||null});
         if(error)throw error;
         this.refError=(shopRes&&shopRes.referral_error)||'';
         this.refOk=!!(shopRes&&shopRes.referral_attached);
@@ -9634,6 +9667,14 @@ const wiz={
            doit suivre. Le verrou SQL n'autorise pas ce passage
            depuis le navigateur : on le signalera à l'admin. */
         await loadSession();
+        if(d.shop.logoFile&&S.shop&&S.shop.id){
+          try{
+            const logoPath=await upload('shop-logos',d.shop.logoFile,400,.82,{shopId:S.shop.id});
+            const {error:logoError}=await sb.from('shops').update({logo_url:logoPath}).eq('id',S.shop.id);
+            if(logoError){await sb.storage.from('media-staging').remove([logoPath]);await storageRelease(STAGED_MEDIA_ASSETS.get(logoPath),'logo boutique non enregistré');throw logoError;}
+            await loadSession();
+          }catch(logoErr){console.warn('[VAlex] logo boutique différé',logoErr);toast('Boutique créée. Le logo n’a pas pu être envoyé ; ajoutez-le depuis « Ma boutique ».');}
+        }
       }
       busy('#nx',false);
       this.step=99; this.dir=1; this.render();
