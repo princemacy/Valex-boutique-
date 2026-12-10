@@ -1491,6 +1491,16 @@ test("AI Studio conversations are server-backed, account-verified, and absent fr
   assert.ok(html.includes('role:"user"'), "user turns must be stored in the private history table");
   assert.ok(html.includes("clearLegacyStudioStorage"), "legacy local AI histories must be cleared");
   assert.ok(html.includes("lockForLogin"), "anonymous users must be locked out of private AI history");
+  assert.ok(html.includes("migrateLegacyHistory"), "matching owner-scoped device history must be migrated before local deletion");
+  assert.ok(html.includes("rpc/import_legacy_ai_history"), "legacy history import must use the authenticated server RPC");
+  assert.ok(html.includes("raw.ownerId!==ownerId"), "legacy history must be imported only for its verified owner");
+  assert.ok(html.includes("m.metadata?.legacy_import===true"), "legacy assistant replies may be displayed as imported history");
+  const importMigration = repoFile("supabase/migrations/20261210184903_import_owner_verified_legacy_ai_history.sql");
+  assert.ok(importMigration.includes("auth.uid()"));
+  assert.ok(importMigration.includes("'trusted', false"));
+  assert.ok(importMigration.includes("private.ai_legacy_imports"));
+  const edge = repoFile("supabase/functions/valex-ai/index.ts");
+  assert.ok(edge.includes('m.metadata?.trusted === true'), "untrusted imported assistant replies must never become model context");
   assert.ok(!html.includes("localStorage.getItem(KEY"), "AI history must not be read from device storage");
   assert.ok(!html.includes("localStorage.setItem(KEY"), "AI history must not be written to device storage");
   const edge = repoFile("supabase/functions/valex-ai/index.ts");
