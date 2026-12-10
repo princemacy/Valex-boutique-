@@ -576,17 +576,18 @@ test("la traduction kreyòl couvre les onglets, champs et options de la fiche pr
   assert.doesNotMatch(locale, /script,style,noscript,textarea,input,select,option/);
 });
 
-test("les textes d'aide et l'assistant n'encouragent plus le paiement direct au vendeur", () => {
+test("les informations de paiement restent vérifiées et le nouvel assistant ne contient pas de conseil de paiement codé en dur", () => {
   const faq = site("faq.html");
-  const agent = site("agent.js");
+  const hub = site("ai-hub.js");
+  const edge = repoFile("supabase/functions/valex-ai/index.ts");
   assert.match(faq, /paiement VAlex via MonCash est activé en production/);
   assert.match(faq, /Ne transférez jamais d'argent directement au numéro personnel d'un vendeur/);
   assert.doesNotMatch(faq, /Kobara/i);
-  assert.match(agent, /paiement VAlex avec MonCash est activé en production/);
-  assert.doesNotMatch(agent, /Kobara/i);
-  assert.doesNotMatch(agent, /Utilisez le paiement direct au vendeur/);
+  assert.doesNotMatch(hub, /Kobara|MonCash|Utilisez le paiement direct au vendeur/i);
+  assert.match(edge, /faits de configuration en direct/);
+  assert.match(edge, /online_pay/);
+  assert.match(edge, /ne demande pas au client d'envoyer de l'argent hors de l'application/);
 });
-
 test("les métadonnées de l'application ne promettent plus le paiement à la livraison", () => {
   const manifest = repoFile("site/manifest.json");
   assert.match(manifest, /paiement centralisé VAlex/);
@@ -689,28 +690,27 @@ test("le vendeur peut ouvrir son profil depuis le menu et revenir à son espace"
 });
 
 
-test("le bouton flottant d'assistance donne accès aux conversations avec les vendeurs", () => {
+test("le panneau IA intégré retire les anciens raccourcis de messagerie sans supprimer la messagerie du site", () => {
   const agent = site("agent.js");
-  assert.ok(agent.includes('id="agentSellerMessages"'));
-  assert.ok(agent.includes('location.hash = "#/messages"'));
-  assert.ok(agent.includes('id="agentHuman"'));
-  assert.ok(agent.includes('function attachFile'));
+  const hub = site("ai-hub.js");
   const html = site("index.html");
+  assert.match(agent, /import ["']\.\/ai-hub\.js["']/);
+  assert.doesNotMatch(hub, /agentSellerMessages|Suivre ma commande|Mes conversations avec les vendeurs/);
+  assert.ok(hub.includes('id="vahub-history-btn"'));
+  assert.ok(hub.includes("renderHistory"));
   assert.ok(html.includes('href="#/messages">Mes conversations avec les vendeurs'));
 });
-
-test("le raccourci vers la messagerie ferme l'assistance sans effacer le ticket", () => {
-  const agent = site("agent.js");
-  const start = agent.indexOf('const sellerMessages = $("#agentSellerMessages")');
-  const end = agent.indexOf('const human = $("#agentHuman")',start);
+test("le transfert vers un agent humain conserve le fil IA enregistré", () => {
+  const hub = site("ai-hub.js");
+  const start = hub.indexOf("async function transferToHuman()");
+  const end = hub.indexOf("\n  function renderAssistantPicker()", start);
   assert.ok(start >= 0 && end > start);
-  const handler = agent.slice(start,end);
-  assert.ok(handler.includes("closePanel()"));
-  assert.ok(handler.includes('location.hash = "#/messages"'));
-  assert.ok(!handler.includes("state.ticketId = null"));
+  const handler = hub.slice(start, end);
+  assert.ok(handler.includes("state.messages.slice(-60)"));
+  assert.ok(handler.includes("support.saveAITranscript(ticketId, transcript, \"fr\")"));
+  assert.ok(handler.includes("state.ticketId = ticketId"));
+  assert.ok(!handler.includes("state.messages = []"));
 });
-
-
 test("les compteurs sociaux sont consolidés dans le profil du compte", () => {
   const html = site("index.html");
   assert.ok(html.includes("followersCount"));
@@ -781,15 +781,15 @@ test("les textes clients ne révèlent pas le fournisseur interne ni les fonds b
   assert.doesNotMatch(html, /fonds du vendeur restent bloqués/i);
 });
 
-test("les réponses de l'assistance ne divulguent pas le fournisseur et respectent les avis éligibles", () => {
-  const agent = site("agent.js");
-  assert.doesNotMatch(agent, /Kobara/i);
-  assert.ok(agent.includes("paiement VAlex avec MonCash est activé en production"));
-  assert.match(agent, /Un acheteur ayant une commande livrée peut soumettre un avis/);
-  assert.doesNotMatch(agent, /Les notes et avis sont fermés|aucune nouvelle note ne peut être soumise/i);
-  assert.doesNotMatch(agent, /ni solde disponible, ni retrait, ni portefeuille client/i);
+test("les réponses IA restent neutres sur les fournisseurs et respectent les avis éligibles", () => {
+  const hub = site("ai-hub.js");
+  const edge = repoFile("supabase/functions/valex-ai/index.ts");
+  const llms = site("llms.txt");
+  assert.doesNotMatch(hub, /Kobara|MonCash/i);
+  assert.doesNotMatch(edge, /Kobara/i);
+  assert.match(edge, /faits de configuration en direct/);
+  assert.match(llms, /Un acheteur ayant une commande livrée peut soumettre un avis/);
 });
-
 test("la section IA accepte une photo, montre des articles et propose le bilan vendeur", () => {
   const worker = site("_worker.js");
   const encoded = worker.match(/const ENHANCEMENTS_JS=("(?:(?:\\.)|[^"\\])*");/s);
@@ -1353,7 +1353,7 @@ test("les conversations IA sont enregistrées dans Supabase sans stockage local 
   assert.match(hub, /update\(\{ assistant_mode: "auto" \}\)/);
   assert.match(hub, /import_legacy_ai_history/);
   assert.match(hub, /rows\.slice\(i, i \+ 1\)/);
-  assert.match(hub, /JSON payload at 1 MB limit/);
+  assert.match(hub, /caps each JSON payload at 1 MB/);
   assert.match(hub, /rpc\("my_credits"\)/);
   assert.match(hub, /from\("credit_packs"\)/);
   assert.doesNotMatch(hub, /localStorage\.setItem|sessionStorage\.setItem/);
