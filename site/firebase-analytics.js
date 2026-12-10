@@ -86,19 +86,14 @@
     if (!document.getElementById('va-analytics-consent-style')) {
       const style = document.createElement('style');
       style.id = 'va-analytics-consent-style';
-      style.textContent = '#va-analytics-consent{position:fixed;z-index:10050;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);max-width:680px;margin:auto;display:flex;gap:16px;align-items:center;justify-content:space-between;padding:16px;background:#fff;color:#171717;border:1px solid #ddd;border-radius:16px;box-shadow:0 12px 36px #0002;font:14px/1.45 system-ui}#va-analytics-consent .va-ac-copy{display:grid;gap:4px;max-width:42ch}#va-analytics-consent .va-ac-actions{display:flex;gap:8px;flex-wrap:wrap}#va-analytics-consent button,#va-analytics-settings{border:1px solid #d8d8d8;border-radius:999px;padding:9px 13px;background:#fff;color:#171717;font:600 12px system-ui;cursor:pointer}#va-analytics-consent button[data-choice=accepted]{background:#111;color:#fff;border-color:#111}#va-analytics-settings{position:fixed;z-index:10040;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 72px);box-shadow:0 2px 12px #0002}@media(max-width:560px){#va-analytics-consent{display:grid;gap:10px;padding:13px}#va-analytics-consent .va-ac-actions{display:grid;grid-template-columns:1fr 1fr}#va-analytics-consent button{min-height:42px}}';
+      style.textContent = '#va-analytics-consent{position:fixed;z-index:10050;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);max-width:680px;margin:auto;display:flex;gap:16px;align-items:center;justify-content:space-between;padding:16px;background:#fff;color:#171717;border:1px solid #ddd;border-radius:16px;box-shadow:0 12px 36px #0002;font:14px/1.45 system-ui}#va-analytics-consent .va-ac-copy{display:grid;gap:4px;max-width:42ch}#va-analytics-consent .va-ac-actions{display:flex;gap:8px;flex-wrap:wrap}#va-analytics-consent button{border:1px solid #d8d8d8;border-radius:999px;padding:9px 13px;background:#fff;color:#171717;font:600 12px system-ui;cursor:pointer}#va-analytics-consent button[data-choice=accepted]{background:#111;color:#fff;border-color:#111}@media(max-width:560px){#va-analytics-consent{display:grid;gap:10px;padding:13px}#va-analytics-consent .va-ac-actions{display:grid;grid-template-columns:1fr 1fr}#va-analytics-consent button{min-height:42px}}';
       document.head.appendChild(style);
     }
-    if (!document.getElementById('va-analytics-settings')) {
-      const b = document.createElement('button');
-      b.id = 'va-analytics-settings';
-      b.type = 'button';
-      b.textContent = 'Confidentialité';
-      b.setAttribute('aria-label', 'Modifier les préférences de mesure d’audience');
-      b.addEventListener('click', () => renderBanner(true));
-      document.body.appendChild(b);
-    }
     if (!readChoice()) renderBanner(true);
+    else {
+      const existing = document.getElementById('va-analytics-consent');
+      if (existing) existing.remove();
+    }
   }
   window.VAlexAnalytics = {
     openSettings: () => renderBanner(true),
