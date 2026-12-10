@@ -32,6 +32,12 @@ cost_max = case code
   when 'buyer_visual_search' then 7
   when 'buyer_macy' then 6
   when 'seller_macy' then 6
+  when 'photo_light_enhance' then 3
+  when 'photo_new_scene' then 6
+  when 'photo_pro_background' then 4
+  when 'photo_protected_retouch' then 8
+  when 'photo_three_variants' then 13
+  when 'photo_remove_bg' then 2
   else cost_max
 end
 where active = true
