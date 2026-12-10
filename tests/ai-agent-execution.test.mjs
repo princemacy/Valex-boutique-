@@ -72,7 +72,7 @@ test("quality agent detects conflicting specialist claims and reporter receives 
         assert.ok(messages.at(-1).content.includes("deux prix incompatibles"));
         return { text: '{"answer":"Prix non confirmé; vérifiez la fiche avant achat.","ids":["p1"]}', provider: "test" };
       }
-      return { text: prompt.includes("acheteur") ? "prix 100" : "prix 120", provider: "test" };
+      return { text: prompt.includes("« buyer »") ? "prix 100" : "prix 120", provider: "test" };
     },
   });
   assert.equal(result.execution.quality_review, true);
