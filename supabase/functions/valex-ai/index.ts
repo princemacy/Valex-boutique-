@@ -1359,11 +1359,14 @@ Deno.serve(async (req) => {
     assistantPersona,
     photoAction,
   });
+  const moderationTextForPlanning = String(body.title || "") + " " + String(body.description || "");
+  const deterministicModerationBlock = task === "moderate" &&
+    (BANNED.test(moderationTextForPlanning) || Boolean(expiredIn(moderationTextForPlanning)));
   const agentPlan = planAgents({
     task,
     question: String(body.question || body.text || body.prompt || body.details || body.description || body.title || ""),
     side: SELLER_TASKS.has(task) || task === "scan_fraud" || task === "moderate" ? "seller" : "buyer",
-    hasImage: Boolean(img900),
+    hasImage: Boolean(img900) && !deterministicModerationBlock,
     wantsWeb: Boolean(body.web),
     historyMessages: storedHistory.length,
   });
