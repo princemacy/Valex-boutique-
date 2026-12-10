@@ -476,7 +476,7 @@ function mountVAlexAIHub() {
       button.type = "button";
       button.disabled = true;
       button.textContent = "Acheter";
-      button.title = "Le paiement des crédits IA n’est pas encore relié au checkout Kobara.";
+      button.title = "L’achat de crédits sera activé lorsque le paiement sécurisé sera prêt.";
       row.append(label, button);
       pop.appendChild(row);
     });
