@@ -404,3 +404,6 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - Security Advisor : avertissements SECURITY DEFINER réduits de 25 à 24 pour anon et de 214 à 213 pour authenticated.
 - La protection contre les mots de passe compromis reste désactivée. L'organisation Supabase est sur le plan Free ; la documentation officielle réserve cette fonction au plan Pro et supérieur. Aucun contournement non supporté n'a été tenté.
 
+
+- Test d'exécution : appels `service_state` refusés sous anon/authenticated et acceptés sous service_role ; transaction annulée.
+
