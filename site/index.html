@@ -2936,8 +2936,8 @@ const V={
           </div>
           <div class="vlogin__intro"><h1 id="vlogin-title">Bon retour !</h1><p>Connectez-vous à votre compte VAlex.</p></div>
           <div class="vlogin__fields">
-            <div class="vlogin__field"><label for="liEm">Adresse e-mail</label><input type="email" id="liEm" autocomplete="email" placeholder="vous@exemple.com" required></div>
-            <div class="vlogin__field"><label for="liPw">Mot de passe</label><div class="vlogin__password"><input type="password" id="liPw" autocomplete="current-password" placeholder="Votre mot de passe" required><span class="vlogin__lock" id="vlogin-lock" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg></span><button type="button" id="vlogin-eye" aria-label="Afficher le mot de passe">Afficher</button></div></div>
+            <div class="field vlogin__field"><label for="liEm">Adresse e-mail</label><input type="email" id="liEm" autocomplete="email" placeholder="vous@exemple.com" required><div class="err">Email invalide.</div></div>
+            <div class="field vlogin__field"><label for="liPw">Mot de passe</label><div class="vlogin__password"><input type="password" id="liPw" autocomplete="current-password" placeholder="Votre mot de passe" required><span class="vlogin__lock" id="vlogin-lock" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg></span><button type="button" id="vlogin-eye" aria-label="Afficher le mot de passe">Afficher</button></div><div class="err">Mot de passe requis.</div></div>
           </div>
           <div class="vlogin__forgot"><button class="btn btn--ghost btn--sm" id="forgot" type="button">Mot de passe oublié ?</button></div>
           <button class="btn btn--pri btn--wide vlogin__submit" id="liGo" type="button">Se connecter</button>
