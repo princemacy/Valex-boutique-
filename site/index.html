@@ -6015,7 +6015,7 @@ V.sellerWallet=async function(){
   const fmt=W.formatCents;
   const statusLabel={requested:'Demandé',approved:'Approuvé',processing:'En cours',paid:'Payé',rejected:'Refusé',failed:'Échec'};
   this.set(
-    '<div class="phead enter"><div class="phead__t"><h1>'+esc(walletTitle)+'</h1><p>'+esc(S.shop&&S.shop.name||'Votre boutique')+' · Les soldes et frais sont calculés par VAlex.</p></div></div>'+
+    '<div class="phead enter"><div class="phead__t"><h1>'+esc(walletTitle)+'</h1><p>'+esc(S.shop&&S.shop.name||'Compte partenaire')+' · Les soldes et frais sont calculés par VAlex.</p></div></div>'+
     '<div class="grid grid--3">'+
       '<div class="card"><div class="card__b"><span class="t-small">Disponible</span><h2>'+esc(fmt(wallet.availableCents))+'</h2></div></div>'+
       '<div class="card"><div class="card__b"><span class="t-small">Fonds bloqués</span><h2>'+esc(fmt(wallet.blockedCents))+'</h2></div></div>'+
