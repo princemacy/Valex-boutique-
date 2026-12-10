@@ -212,6 +212,40 @@ $function$;
 REVOKE ALL ON FUNCTION public.admin_review_ai_security_assessment(uuid,text,text) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.admin_review_ai_security_assessment(uuid,text,text) TO authenticated;
 
+
+CREATE OR REPLACE FUNCTION public.admin_ai_security_review_queue(p_limit integer DEFAULT 50)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path TO 'pg_catalog','public','auth','pg_temp'
+AS $function$
+DECLARE
+  v_cases jsonb;
+  v_limit integer := least(greatest(coalesce(p_limit,50),1),100);
+BEGIN
+  IF public.is_admin() IS NOT TRUE THEN
+    RAISE EXCEPTION 'QG administrator with MFA required' USING errcode='42501';
+  END IF;
+  SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.created_at DESC),'[]'::jsonb)
+  INTO v_cases
+  FROM (
+    SELECT a.id,a.user_id,a.conversation_id,a.score,a.confidence,a.evidence,
+           a.rationale,a.status,a.account_blocked,a.created_at,
+           p.username,p.first_name,p.last_name,p.role::text AS role
+    FROM public.ai_security_assessments a
+    JOIN public.profiles p ON p.id=a.user_id
+    WHERE a.status IN ('suspended_pending_review','admin_exempt_pending_review')
+    ORDER BY a.created_at DESC
+    LIMIT v_limit
+  ) x;
+  RETURN jsonb_build_object('cases',v_cases,'generated_at',now());
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.admin_ai_security_review_queue(integer) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.admin_ai_security_review_queue(integer) TO authenticated;
+
 COMMENT ON TABLE public.ai_security_assessments IS
   'VAlex AI conversation risk scores and human review decisions. Admin-only read; no raw prompts or secrets.';
 
