@@ -227,6 +227,8 @@ test("un premier compte Google doit ajouter un mot de passe VAlex au même utili
 
 test("le consentement Analytics retire toutes les bannières et respecte le choix enregistré", () => {
   const js = site("firebase-analytics.js");
+  const html = site("index.html");
+  assert.match(html, /firebase-analytics\.js\?v=20261210-consent1/);
   assert.match(js, /function removeConsentBanners\(\)/);
   assert.match(js, /querySelectorAll\('\[id="va-analytics-consent"\]'\)/);
   assert.match(js, /if \(!open\) return/);
