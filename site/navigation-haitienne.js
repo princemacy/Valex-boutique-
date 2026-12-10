@@ -25,6 +25,9 @@
   }
   function render(){
     const activeSegment = segment();
+    const previousBadge = nav.querySelector('.bellcnt');
+    const previousBadgeText = previousBadge ? previousBadge.textContent : '';
+    const previousBadgeDisplay = previousBadge ? previousBadge.style.display : 'none';
     if (!nav.querySelector('.vx-nav-list')) {
       nav.innerHTML = '<ul class="vx-nav-list">' + items.map(item =>
         '<li><a class="vx-nav-item" data-nav-name="' + item.name + '" href="' + item.href + '">' +
@@ -35,6 +38,11 @@
     }
     nav.dataset.vxNav = 'true';
     nav.setAttribute('aria-label','Navigation principale');
+    const currentBadge = nav.querySelector('.bellcnt');
+    if (currentBadge && previousBadgeText) {
+      currentBadge.textContent = previousBadgeText;
+      currentBadge.style.display = previousBadgeDisplay;
+    }
     nav.querySelectorAll('.vx-nav-item').forEach(link => {
       const item = items.find(entry => entry.name === link.dataset.navName);
       const active = !!item && item.match(activeSegment);
