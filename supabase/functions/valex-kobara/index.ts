@@ -181,9 +181,20 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
   const method=String(b.method??"moncash") as Method;
   // Compatibilité temporaire : l’ancienne interface ne transmettait pas encore de clé.
   // Une même recharge utilisateur/montant/moyen réutilise la même clé pendant 30 minutes.
-  const idempotencyKey=String(b.idempotency_key??("legacy-"+userId+"-"+String(amountCents??0)+"-"+method+"-"+String(Math.floor(Date.now()/1800000)))).trim();
+  let idempotencyKey=String(b.idempotency_key??("legacy-"+userId+"-"+String(amountCents??0)+"-"+method+"-"+String(Math.floor(Date.now()/1800000)))).trim();
   if(amountCents===null||amountCents<10000||amountCents>100000000||!["moncash","natcash"].includes(method))
     return out({error:"Recharge invalide. Montant autorisé : 100 à 1 000 000 HTG."},422,req.headers.get("origin"));
+  if(!requestedKey){
+    const {data:active,error:activeError}=await db.from("buyer_wallet_topups")
+      .select("id,idempotency_key")
+      .eq("user_id",userId).eq("amount_cents",amountCents).eq("method",method)
+      .in("status",["created","pending","review"]).order("created_at",{ascending:false}).limit(1).maybeSingle();
+    if(activeError)return out({error:"Impossible de vérifier une recharge déjà en cours."},503,req.headers.get("origin"));
+    if(active){
+      if(active.idempotency_key)idempotencyKey=active.idempotency_key;
+      else await db.from("buyer_wallet_topups").update({idempotency_key:idempotencyKey}).eq("id",active.id).is("idempotency_key",null);
+    }
+  }
   if(!/^[A-Za-z0-9_-]{12,120}$/.test(idempotencyKey))
     return out({error:"Clé d’idempotence de recharge invalide."},422,req.headers.get("origin"));
   const success=returnUrl(b.success_url),cancel=returnUrl(b.cancel_url);
