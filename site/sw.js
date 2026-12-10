@@ -51,7 +51,7 @@ self.addEventListener("activate", (event) => {
     const keys = await caches.keys();
     await Promise.all(
       keys
-        .filter((key) => key.startsWith("valex-") && key !== CACHE)
+        .filter((key) => key.startsWith("valex-static-") && key !== CACHE)
         .map((key) => caches.delete(key)),
     );
     await self.clients.claim();
