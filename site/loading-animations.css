@@ -16,3 +16,5 @@
 button .va-loading-mark{margin-right:2px}
 button:disabled .va-loading-mark{opacity:1}
 @media(prefers-reduced-motion:reduce){.va-loading-mark *{animation-duration:3s!important;animation-iteration-count:1!important}}
+
+button.va-is-loading:disabled{opacity:1}
