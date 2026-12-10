@@ -16,9 +16,15 @@ USER = "00000000-0000-4000-8000-000000000001"
 MEMBER_2 = "00000000-0000-4000-8000-000000000002"
 SELLER_OWNER = "00000000-0000-4000-8000-000000000003"
 SELLER_MEMBER = "00000000-0000-4000-8000-000000000004"
+GRACE_OWNER = "00000000-0000-4000-8000-000000000005"
+GRACE_MEMBER = "00000000-0000-4000-8000-000000000006"
+EXPIRED_OWNER = "00000000-0000-4000-8000-000000000007"
+EXPIRED_MEMBER = "00000000-0000-4000-8000-000000000008"
 VISUAL_SUB = "10000000-0000-4000-8000-000000000001"
 SELLER_VOICE_SUB = "10000000-0000-4000-8000-000000000002"
 BUYER_VOICE_SUB = "10000000-0000-4000-8000-000000000003"
+GRACE_SUB = "10000000-0000-4000-8000-000000000004"
+EXPIRED_SUB = "10000000-0000-4000-8000-000000000005"
 TODAY = date(2026, 12, 9)
 
 
@@ -168,6 +174,11 @@ with psycopg.connect(**DSN) as conn:
 assert seller_voice_monthly == seller_voice_daily == 2, "seller voice monthly and daily counters must both equal 2"
 assert buyer_voice_monthly == buyer_voice_daily == 1, "buyer voice monthly and daily counters must both equal 1"
 
+grace_result = rpc("svc_pro_quota_consume", GRACE_MEMBER, "voice_min", 1)
+assert grace_result.get("ok") is True, "Pro grace status must remain valid for 72 hours"
+expired_result = rpc("svc_pro_quota_consume", EXPIRED_MEMBER, "voice_min", 1)
+assert expired_result.get("error") == "quota_unavailable", "Pro grace must end after 72 hours"
+
 invalid_metric = rpc("svc_pro_quota_consume", USER, "chat", 1)
 assert invalid_metric.get("error") == "invalid_quota_request", "chat must remain on monthly credit wallet"
 
@@ -184,4 +195,4 @@ with psycopg.connect(**DSN) as conn:
     """).fetchone()
 assert acl == (False, False, True, False, False, True), f"unexpected function grants: {acl}"
 
-print("PASS: atomic free/lifetime quotas, shared Pro visual cap, buyer/seller voice-minute caps, and service-role-only grants")
+print("PASS: atomic free/lifetime quotas, shared Pro visual cap, buyer/seller voice-minute caps, 72-hour grace, and service-role-only grants")
