@@ -12,10 +12,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { Image as ImageScript } from "npm:imagescript@4.0.1";
 import {
   DESCRIBE_FREE_LIFETIME,
-  FREE_TASK_LIMITS,
   billingFor,
-  consumeProQuota,
-  isFreeTask,
   personalBalance,
   runBilledCall,
   takeFreeQuota,
@@ -1233,6 +1230,8 @@ Deno.serve(async (req) => {
   const today = new Date().toISOString().slice(0, 10);
   const language = body.language === "ht" ? "ht" : "fr";
   const responseLanguage = language === "ht" ? "kreyòl ayisyen" : "français simple";
+  if (task === "shop_layout" && !isProSeller) return J({ error: "La mise en page IA est réservée à VAlex Pro.", code: "pro_required" }, 403);
+
   const billing = billingFor(task, {
     hasImage: Boolean(img900),
     wantsWeb: Boolean(body.web),
@@ -1264,24 +1263,7 @@ Deno.serve(async (req) => {
           code: freeQuota.code,
         }, 429);
       }
-    } else if (isFreeTask(task)) {
-      const limitSide = task === "moderate" || task === "shop_layout" ? "seller" : "buyer";
-      const proForLimit = limitSide === "seller" ? isProSeller : isProBuyer;
-      const caps = FREE_TASK_LIMITS[task as keyof typeof FREE_TASK_LIMITS] || [0, 0];
-      const cap = proForLimit ? caps[1] : caps[0];
-      if (cap <= 0) return J({ error: "Cette fonction est réservée aux boutiques VAlex Pro.", limit: true }, 403);
-      freeQuota = await takeFreeQuota(admin, { userId: user.id, task, limit: cap, today });
-      if (!freeQuota.ok) {
-        if (freeQuota.code === "limit_reached") {
-          return J({
-            error: `Limite du jour atteinte (${cap}). ${proForLimit ? "Revenez demain." : "Avec VAlex Pro, vous en avez beaucoup plus."}`,
-            limit: true,
-          }, 429);
-        }
-        return J({ error: "Le compteur d'usage est momentanément indisponible. Réessayez plus tard.", code: "quota_unavailable" }, 503);
-      }
-    }
-  }
+    }  }
 
   const runTask = async () => {
     let out: any;
@@ -1412,7 +1394,6 @@ Deno.serve(async (req) => {
         userId: user.id,
         billing,
         run: runTask,
-        quota: billing.op === "buyer_visual_search" && isProBuyer ? () => consumeVisualQuota(user.id) : undefined,
       });
       if (!result.ok) return J(result.body, result.status);
       out = result.out;

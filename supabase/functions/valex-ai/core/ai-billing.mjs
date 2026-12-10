@@ -11,23 +11,15 @@
 //      echec   -> svc_credit_release
 // Capture et liberation sont idempotentes par identifiant de reservation.
 
-const BILLED_TASKS = new Set(["assistant", "seller", "describe", "clean_photo", "seller_photo"]);
+const BILLED_TASKS = new Set(["assistant", "seller", "describe", "clean_photo", "seller_photo", "support", "translate", "moderate", "scan_fraud", "shop_layout"]);
 
-// Plafonds de securite pour les taches non facturees. La premiere valeur est
-// le plafond gratuit, la seconde le plafond Pro. Aucune de ces taches ne debite
-// de credits ; ces plafonds evitent seulement l'usage abusif des fournisseurs.
-export const FREE_TASK_LIMITS = Object.freeze({
-  support: Object.freeze([30, 200]),
-  translate: Object.freeze([20, 200]),
-  moderate: Object.freeze([60, 400]),
-  scan_fraud: Object.freeze([100, 100]),
-  shop_layout: Object.freeze([0, 10]),
-});
+// Toutes les actions IA utilisent le meme portefeuille de credits.
+// Les couts sont definis exclusivement dans credit_costs cote serveur.
 
 // Publication par photo avant l'ouverture de la boutique : essais a vie.
 export const DESCRIBE_FREE_LIFETIME = 5;
 
-export const FREE_TASKS = Object.freeze(new Set(Object.keys(FREE_TASK_LIMITS)));
+export const FREE_TASKS = Object.freeze(new Set());
 
 const RESERVE_ERRORS = Object.freeze({
   insufficient: Object.freeze({
@@ -110,6 +102,11 @@ export function billingFor(task, opts = {}) {
       if (isProSeller && assistantPersona === "macy") return { side: "seller", kind: "chat", op: "seller_macy" };
       if (isProSeller && assistantPersona === "ulyss") return { side: "seller", kind: "chat", op: "seller_ulyss" };
       return { side: "seller", kind: "chat", op: "seller_question" };
+    case "support": return { side: "buyer", kind: "chat", op: "buyer_support" };
+    case "translate": return { side: "buyer", kind: "chat", op: "buyer_translate" };
+    case "moderate": return { side: "seller", kind: "chat", op: "seller_moderate" };
+    case "scan_fraud": return { side: "seller", kind: "chat", op: "seller_fraud_scan" };
+    case "shop_layout": return { side: "seller", kind: "chat", op: "seller_shop_layout" };
     case "describe":
       // Avant l'ouverture de la boutique, la redaction reste un essai gratuit
       // limite (voir DESCRIBE_FREE_LIFETIME), car svc_credit_reserve exige une
