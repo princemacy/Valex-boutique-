@@ -941,7 +941,7 @@ test("la gestion du mot de passe passe par Supabase Auth et exige une réauthent
   const programs = site("account-programs.js");
   assert.match(security, /auth\.signInWithPassword/);
   assert.match(security, /auth\.updateUser\(\{password:/);
-  assert.match(security, /resetPasswordForEmail/);
+  assert.match(security, /reinitialiser-mot-de-passe/);
   assert.match(security, /getAuthenticatorAssuranceLevel/);
   assert.match(security, /12 caractères/);
   assert.doesNotMatch(security, /localStorage|sessionStorage|console\.(log|info|debug)/);
@@ -1471,6 +1471,39 @@ test("les fonctions SQL imposent 18 ans pour ouvrir une boutique et passer comma
   assert.match(html, /age<18/);
 });
 
+test("la CSP autorise les photos de profil Google sur les pages et le Worker", () => {
+  const headers = repoFile("site/_headers");
+  const worker = repoFile("site/_worker.js");
+  assert.match(headers, /img-src[^;]*https:\/\/lh3\.googleusercontent\.com/);
+  assert.match(worker, /img-src[^;]*https:\/\/lh3\.googleusercontent\.com/);
+});
+
+test("la récupération VAlex utilise un code alphanumérique et une fonction serveur dédiée", () => {
+  const ui = site("index.html");
+  const edge = repoFile("supabase/functions/valex-password-reset/index.ts");
+  const migration = repoFile("supabase/migrations/20261210185257_valex_password_reset_alphanumeric_otp.sql");
+  assert.match(ui, /valex-password-reset/);
+  assert.match(ui, /pattern="\[A-Za-z0-9\]\{6\}"/);
+  assert.match(ui, /action:'request'/);
+  assert.match(ui, /action:'verify'/);
+  assert.match(ui, /action:'set-password'/);
+  assert.match(edge, /crypto\.getRandomValues/);
+  assert.match(edge, /valex_password_reset_issue/);
+  assert.match(edge, /valex_password_reset_verify/);
+  assert.match(edge, /valex_password_reset_claim/);
+  assert.match(edge, /valex_password_reset_finish/);
+  assert.match(edge, /vault_get/);
+  assert.match(edge, /BREVO_API/);
+  assert.match(edge, /Veuillez attendre au moins 60 secondes/);
+  assert.match(migration, /gen_salt\('bf', 12\)/);
+  assert.match(migration, /interval '10 minutes'/);
+  assert.match(migration, /attempts < 5/);
+  assert.match(migration, /coalesce\(p_code, ''\)/);
+  assert.match(migration, /delete from private\.password_reset_sessions/);
+  assert.match(migration, /to service_role/);
+  assert.doesNotMatch(migration, /grant execute[^;]+to anon/i);
+});
+
 test("AI Studio conversations are server-backed, account-verified, and legacy history is safely migrated", () => {
   const worker = site("_worker.js");
   const marker = "const VALEX_AI_STUDIO_HTML = ";
@@ -1541,9 +1574,3 @@ test("favorites are inaccessible to anonymous visitors at both UI and SQL privil
   assert.ok(migration.includes("REVOKE SELECT ON TABLE public.favorites FROM anon"));
 });
 
-test("la CSP autorise les photos de profil Google sur les pages et le Worker", () => {
-  const headers = repoFile("site/_headers");
-  const worker = repoFile("site/_worker.js");
-  assert.match(headers, /img-src[^;]*https:\/\/lh3\.googleusercontent\.com/);
-  assert.match(worker, /img-src[^;]*https:\/\/lh3\.googleusercontent\.com/);
-});
