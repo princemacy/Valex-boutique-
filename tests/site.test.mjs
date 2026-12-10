@@ -1450,3 +1450,39 @@ test("les préférences Analytics restent accessibles depuis la politique de con
   assert.match(analytics, /data-va-analytics-settings/);
   assert.match(analytics, /renderBanner\(true\)/);
 });
+
+test("AI Studio conversations are server-backed, account-verified, and absent from device storage", () => {
+  const worker = site("_worker.js");
+  const match = worker.match(/const VALEX_AI_STUDIO_HTML = ("(?:\\.|[^"\\])*");/s);
+  assert.ok(match, "Worker must contain the AI Studio HTML response");
+  const html = JSON.parse(match[1]);
+  const script = html.match(/<script>([\\s\\S]*?)<\\/script>/)?.[1];
+  assert.ok(script, "AI Studio must have its application script");
+  assert.doesNotThrow(() => new Function(script), "AI Studio application script must parse");
+  assert.match(html, /auth\\/v1\\/user/);
+  assert.match(html, /ai_conversations\\?select=id,title,updated_at,assistant_mode/);
+  assert.match(html, /ai_conversation_messages\\?select=id,role,content,metadata,created_at/);
+  assert.match(html, /conversation_id:S\\.id/);
+  assert.match(html, /role:"user"/);
+  assert.match(html, /clearLegacyStudioStorage/);
+  assert.match(html, /lockForLogin/);
+  assert.doesNotMatch(html, /localStorage\\.getItem\\(KEY|localStorage\\.setItem\\(KEY/);
+  const migration = repoFile("supabase/migrations/20261210174935_revoke_ai_history_nonrow_privileges.sql");
+  assert.match(migration, /revoke\\s+truncate,\\s*references,\\s*trigger/i);
+});
+
+test("buyer AI assistant history is isolated by authenticated Supabase account", () => {
+  const html = site("index.html");
+  const start = html.indexOf("V.assistant=async function(){");
+  const end = html.indexOf("/* L'assistant reste accessible", start);
+  assert.ok(start >= 0 && end > start);
+  const assistant = html.slice(start, end);
+  assert.match(assistant, /if\\(!S\\.user\\)/);
+  assert.match(assistant, /sb\\.auth\\.getUser\\(\\)/);
+  assert.match(assistant, /from\\('ai_conversations'\\).*eq\\('user_id',S\\.user\\.id\\)/s);
+  assert.match(assistant, /from\\('ai_conversation_messages'\\).*eq\\('user_id',S\\.user\\.id\\)/s);
+  assert.match(assistant, /conversation_id:requestConversationId/);
+  assert.doesNotMatch(assistant, /sessionStorage\\.(getItem|setItem)\\(['"]valex_ai/);
+  assert.match(html, /if\\(ev==='SIGNED_IN'\\|\\|ev==='SIGNED_OUT'\\)route\\(\\)/);
+  assert.match(html, /async function start\\(\\)\\{\\s*try\\{sessionStorage\\.removeItem\\('valex_ai'\\)/);
+});
