@@ -94,6 +94,11 @@ test("une seule inscription du service worker dans tout le site", () => {
   const push = site("push.js");
   const html = site("index.html");
   assert.match(pwa, /navigator\.serviceWorker\s*\.register\(SW_URL/);
+  assert.match(pwa, /updateViaCache:\s*["']none["']/);
+  assert.match(pwa, /registration\.update\(\)/);
+  assert.match(pwa, /let booted = false/);
+  assert.match(pwa, /window\.__VALEX_PWA_BOOTED__/);
+  assert.match(pwa, /getElementById\("offlineBar"\)/);
   assert.doesNotMatch(push, /serviceWorker\.register/);
   assert.doesNotMatch(html, /serviceWorker\.register/);
   assert.match(push, /getRegistration as pwaRegistration/);
@@ -174,7 +179,10 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v24/);
+  assert.match(sw, /valex-static-v25/);
+  assert.doesNotMatch(sw, /valex-static-v24/);
+  assert.match(sw, /key\.startsWith\("valex-static-"\)/);
+  assert.doesNotMatch(sw, /key\.startsWith\("valex-"\)/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
@@ -204,6 +212,31 @@ test("Google GIS utilise un nonce et signInWithIdToken, avec repli OAuth", () =>
   assert.doesNotMatch(html, /id="fiP"|id="fiD"/);
   const gis = html.slice(html.indexOf("async function gisSignIn"), html.indexOf("async function mountGis"));
   assert.doesNotMatch(gis, /password|mot de passe/i);
+});
+
+test("un premier compte Google doit ajouter un mot de passe VAlex au même utilisateur", () => {
+  const html = site("index.html");
+  assert.match(html, /function isGoogleAccountUser\(user\)/);
+  assert.match(html, /function needsGooglePasswordSetup\(user\)/);
+  assert.match(html, /valex_google_password_setup_at/);
+  assert.match(html, /googlePasswordCard/);
+  assert.match(html, /googlePasswordForm/);
+  assert.match(html, /googlePasswordConfirm/);
+  assert.match(html, /sb\.auth\.updateUser\(\{password,data:metadata\}\)/);
+  assert.match(html, /forceGooglePasswordRoute/);
+  assert.match(html, /Se déconnecter/);
+  assert.match(html, /12 caractères minimum/);
+});
+
+test("le consentement Analytics retire toutes les bannières et respecte le choix enregistré", () => {
+  const js = site("firebase-analytics.js");
+  const html = site("index.html");
+  assert.match(html, /firebase-analytics\.js\?v=20261210-consent1/);
+  assert.match(js, /function removeConsentBanners\(\)/);
+  assert.match(js, /querySelectorAll\('\[id="va-analytics-consent"\]'\)/);
+  assert.match(js, /if \(!open\) return/);
+  assert.match(js, /if \(readChoice\(\)\) renderBanner\(false\)/);
+  assert.match(js, /renderBanner\(false\)/);
 });
 
 test("le hash CSP reste synchronise entre index.html, _headers et _worker.js", () => {
@@ -912,7 +945,10 @@ test("les défis influenceurs sont servis par le Worker et le cache, sans doublo
   assert.match(challenge, /tiktok_accounts/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /\/influencer-challenges\.js/);
-  assert.match(sw, /valex-static-v24/);
+  assert.match(sw, /valex-static-v25/);
+  assert.doesNotMatch(sw, /valex-static-v24/);
+  assert.match(sw, /key\.startsWith\("valex-static-"\)/);
+  assert.doesNotMatch(sw, /key\.startsWith\("valex-"\)/);
   assert.doesNotMatch(sw, /valex-static-v23/);
 });
 
@@ -1471,6 +1507,24 @@ test("les fonctions SQL imposent 18 ans pour ouvrir une boutique et passer comma
   assert.match(html, /age<18/);
 });
 
+test("l'espace partenaire affiche une connexion requise sans session", () => {
+  const js = site("partner-dashboard.js");
+  assert.match(js, /client\.auth\.getSession\(\)/);
+  assert.match(js, /if\(!session\.data\|\|!session\.data\.session\)return null/);
+  assert.match(js, /client\.auth\.getUser\(\)/);
+  assert.match(js, /Connexion requise/);
+  assert.match(js, /Votre session a expiré/);
+});
+
+test("l'inscription email annonce clairement la confirmation et le renvoi", () => {
+  const html = site("index.html");
+  assert.match(html, /Confirmation par email requise/);
+  assert.match(html, /Renvoyer la confirmation/);
+  assert.match(html, /Supabase a accepté la demande de renvoi/);
+  assert.match(html, /sb\.auth\.resend\(\{type:'signup'/);
+  assert.match(html, /service email configuré par VAlex/);
+});
+
 test("la CSP autorise les photos de profil Google sur les pages et le Worker", () => {
   const headers = repoFile("site/_headers");
   const worker = repoFile("site/_worker.js");
@@ -1487,6 +1541,10 @@ test("la récupération VAlex utilise un code alphanumérique et une fonction se
   assert.match(ui, /action:'request'/);
   assert.match(ui, /action:'verify'/);
   assert.match(ui, /action:'set-password'/);
+  assert.match(ui, /Demande traitée\. Si un compte confirmé existe pour cette adresse, le code vient d’être envoyé\./);
+  assert.match(ui, /Renvoyer un code \(60 s\)/);
+  assert.match(ui, /Vous pourrez demander un autre code dans 60 secondes\./);
+  assert.match(ui, /startCooldown\(\)/);
   assert.match(edge, /crypto\.getRandomValues/);
   assert.match(edge, /valex_password_reset_issue/);
   assert.match(edge, /valex_password_reset_verify/);

@@ -8,8 +8,8 @@
 // message, notification privee, KYC) n'entre dans le cache. Aucun contenu de
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
-// Invalidation explicite du cache precedent (v8 : profil social et messagerie mobile).
-const CACHE = "valex-static-v24";
+// Invalidation explicite du cache precedent (v25 : corrections auth et confidentialité).
+const CACHE = "valex-static-v25";
 const OFFLINE_SHELL = "/";
 
 const PRECACHE = [
@@ -51,7 +51,7 @@ self.addEventListener("activate", (event) => {
     const keys = await caches.keys();
     await Promise.all(
       keys
-        .filter((key) => key.startsWith("valex-") && key !== CACHE)
+        .filter((key) => key.startsWith("valex-static-") && key !== CACHE)
         .map((key) => caches.delete(key)),
     );
     await self.clients.claim();

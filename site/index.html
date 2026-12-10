@@ -2195,6 +2195,31 @@ const subsOf=rid=>S.cats.filter(c=>c.parent_id===rid).sort((a,b)=>a.position-b.p
 const catBySlug=sl=>S.cats.find(c=>c.slug===sl);
 const profOf=cat=>PROFILES[(cat&&cat.measure_profile)||'none']||PROFILES.none;
 
+function isGoogleAccountUser(user){
+  if(!user)return false;
+  const providers=Array.isArray(user.app_metadata&&user.app_metadata.providers)?user.app_metadata.providers:[];
+  const identities=Array.isArray(user.identities)?user.identities:[];
+  return !!((user.app_metadata&&user.app_metadata.provider==='google')||
+    providers.includes('google')||identities.some(x=>x&&x.provider==='google'));
+}
+function needsGooglePasswordSetup(user){
+  if(!isGoogleAccountUser(user))return false;
+  // This is an onboarding marker only, not an authorization or security flag.
+  // Every Google account completes the password step once, even if it also
+  // has an email identity whose sign-in method may be a magic link.
+  return !((user.user_metadata||{}).valex_google_password_setup_at);
+}
+function forceGooglePasswordRoute(){
+  if(!needsGooglePasswordSetup(S.user))return false;
+  const current=String(location.hash||'').toLowerCase();
+  if(!(current==='#/compte'||current.startsWith('#/compte/')||current.startsWith('#/compte?'))){
+    history.replaceState(history.state,'',location.pathname+location.search+'#/compte');
+    return true;
+  }
+  return false;
+}
+window.addEventListener('hashchange',()=>{forceGooglePasswordRoute();});
+
 async function loadSession(){
   const {data}=await sb.auth.getSession();
   S.user=data&&data.session?data.session.user:null;
@@ -2204,6 +2229,7 @@ async function loadSession(){
   S.profile=p||null;
   const {data:sh}=await sb.from('shops').select('*').eq('owner_id',S.user.id).maybeSingle();
   S.shop=sh||null;
+  if(forceGooglePasswordRoute())route();
 }
 
 /* Google fournit déjà les éléments d'identité. On ne les redemande pas
@@ -6387,6 +6413,73 @@ V.account=async function(){
     return;
   }
   await _a.call(this);
+  if(needsGooglePasswordSetup(S.user)){
+    const me=$('.me'), view=$('#view');
+    if(!$('#googlePasswordCard')){
+      const html='<div class="card enter finish" id="googlePasswordCard"><div class="card__h"><h3>Créez votre mot de passe</h3></div><div class="card__b">'+
+        '<p class="t-small" style="margin-bottom:12px">Votre compte Google a fourni votre adresse e-mail. Ajoutez un mot de passe VAlex pour terminer votre inscription et pouvoir aussi vous connecter par e-mail.</p>'+
+        '<div class="field"><label for="googleAccountEmail">Adresse Google vérifiée</label><input type="email" id="googleAccountEmail" value="'+attr(S.user.email||'')+'" readonly autocomplete="email"></div>'+
+        '<form id="googlePasswordForm" novalidate>'+
+        '<div class="field"><label for="googlePassword">Nouveau mot de passe</label><input type="password" id="googlePassword" name="new-password" minlength="12" maxlength="128" autocomplete="new-password" required></div>'+
+        '<div class="field"><label for="googlePasswordConfirm">Confirmer le mot de passe</label><input type="password" id="googlePasswordConfirm" name="confirm-password" minlength="8" maxlength="128" autocomplete="new-password" required></div>'+
+        '<p class="t-small" id="googlePasswordFeedback" role="status" aria-live="polite">12 caractères minimum. Choisissez un mot de passe unique.</p>'+
+        '<button class="btn btn--pri btn--wide" id="googlePasswordSave" type="submit">Créer mon mot de passe</button>'+
+        '<button class="btn btn--ghost btn--wide" id="googlePasswordLogout" type="button">Se déconnecter</button></form></div></div>';
+      if(me)me.insertAdjacentHTML('afterend',html);
+      else if(view)view.insertAdjacentHTML('afterbegin',html);
+    }
+    const form=$('#googlePasswordForm');
+    if(form&&form.dataset.bound!=='1'){
+      form.dataset.bound='1';
+      form.onsubmit=async ev=>{
+        ev.preventDefault();
+        const password=String($('#googlePassword')&&$('#googlePassword').value||'');
+        const confirmation=String($('#googlePasswordConfirm')&&$('#googlePasswordConfirm').value||'');
+        const feedback=$('#googlePasswordFeedback');
+        const say=message=>{if(feedback)feedback.textContent=message;};
+        if(password.length<12){say('Le mot de passe doit contenir au moins 12 caractères.');return;}
+        if(password!==confirmation){say('Les deux mots de passe ne correspondent pas.');return;}
+        if(!S.user){say('Votre session Google a expiré. Reconnectez-vous puis réessayez.');return;}
+        busy('#googlePasswordSave',true,'Enregistrement…');
+        try{
+          const metadata={...(S.user.user_metadata||{}),valex_google_password_setup_at:new Date().toISOString()};
+          const {data,error}=await sb.auth.updateUser({password,data:metadata});
+          if(error){
+            busy('#googlePasswordSave',false);
+            const reason=String(error.message||'').toLowerCase();
+            say(/password|mot de passe/.test(reason)?'Le mot de passe ne respecte pas les règles de sécurité. Choisissez-en un autre.':'Impossible d’enregistrer le mot de passe. Vérifiez votre connexion et réessayez.');
+            return;
+          }
+          if(!data||!data.user){busy('#googlePasswordSave',false);say('La confirmation du compte est incomplète. Réessayez.');return;}
+          await loadSession();
+          busy('#googlePasswordSave',false);
+          if(needsGooglePasswordSetup(S.user)){say('La mise à jour n’a pas été confirmée. Réessayez.');return;}
+          form.reset();
+          toast('Mot de passe créé. Votre compte Google est maintenant lié à votre mot de passe VAlex.');
+          await V.account();
+        }catch(error){
+          busy('#googlePasswordSave',false);
+          say('Une erreur temporaire empêche la finalisation. Réessayez.');
+        }
+      };
+    }
+    const logout=$('#googlePasswordLogout');
+    if(logout&&logout.dataset.bound!=='1'){
+      logout.dataset.bound='1';
+      logout.onclick=async()=>{
+        logout.disabled=true;
+        const {error}=await sb.auth.signOut();
+        if(error){logout.disabled=false;return toast('Impossible de fermer la session. Réessayez.');}
+        await loadSession();
+        document.body.classList.remove('ouvert','auth-login');
+        await V.account();
+        toast('Vous êtes déconnecté.');
+      };
+    }
+    return;
+  }
+  const oldGooglePasswordCard=$('#googlePasswordCard');
+  if(oldGooglePasswordCard)oldGooglePasswordCard.remove();
   /* Google remplit l'identité. Seule la confirmation d'âge reste demandée
      pour la règle 18+ de VAlex; téléphone et département seront demandés au bon moment. */
   const p=S.profile||{};
@@ -10601,7 +10694,7 @@ start().catch(error=>{
 <script type="module" src="/pwa.js?v=20261208-navigation-responsive"></script>
 <script type="module" src="/push.js"></script>
 <script type="module" src="/va-pro-buyer-dashboard.js"></script>
-<script type="module" src="/firebase-analytics.js"></script>
+<script type="module" src="/firebase-analytics.js?v=20261210-consent1"></script>
 <script src="/ai-studio-entry.js?v=20261210-1" defer></script>
 </body>
 </html>

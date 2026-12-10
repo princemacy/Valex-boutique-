@@ -1,7 +1,7 @@
 # VAlex — Carnet de bord central
 > Document de continuité pour les sessions ChatGPT, Claude et les contributeurs techniques.
 > Dernière mise à jour : 10 décembre 2026 (UTC).
-> Dépôt de référence : `princemacy/Valex-boutique-` (dépôt public).
+> Dépôt de référence : `princemacy/Valex-boutique-` (dépôt privé).
 > Site : https://valexboutique.store
 
 ## 0. Règle de lecture obligatoire pour la prochaine session
@@ -22,27 +22,27 @@ L'utilisateur a donné carte blanche pour poursuivre, corriger, tester, fusionne
 
 ## 1. État GitHub connu au 10 décembre 2026
 
-- Dépôt public officiel : `princemacy/Valex-boutique-`.
-- Le dépôt privé `princemacy/Valex-boutique` n'est pas la source de publication.
+- Dépôt privé officiel : `princemacy/Valex-boutique-`.
+- Le dépôt secondaire `princemacy/Valex-boutique` contient un snapshot de schéma p37 et quelques scripts SQL p32–p43; il n'est pas la source de vérité ni une archive complète des migrations.
 - Branche de production : `main`.
-- HEAD de `main` vérifié : `1ce4a4162e752e7b2b6a9b12de76395f998cbce3`.
-- Commit : « Enable support-ticket attachments and AI-to-human handoff (v2) (#108) ».
+- HEAD de `main` vérifié : `b49717f9bb1c8381327fbd282196895b5ceff84a`.
+- Commit : « Record successful deployment of password reset OTP flow ».
 - Domaine officiel : `https://valexboutique.store`.
-- Publication : Cloudflare Workers Builds connecté au dépôt public et à `main`. Les branches de travail et PR ne sont pas censées déployer la production.
+- Publication : Cloudflare Workers Builds observé sur `main` du dépôt privé. Les branches de travail et PR ne sont pas censées déployer la production.
 - Entrée Worker : `site/_worker.js`, déclarée dans `wrangler.toml`; assets dans `site/`.
 - Backend : Supabase. Projet référencé dans le code : `amigpgmtbyfobbcjlave`.
 - Firebase est également configuré selon l'utilisateur; son usage exact doit être relu dans le code avant toute modification.
 - Kobara est le prestataire de paiement mentionné dans les décisions produit. Le README indique que le checkout est configuré en mode live, mais aucune transaction réelle n'a été lancée pendant l'audit documenté : le parcours paiement → webhook → commande → portefeuille doit donc encore être validé avec un protocole de test contrôlé et sans débit réel.
 
-### Workflows du dernier commit
+### Workflows du dernier commit observé
 
-Sur le SHA `1ce4a4162e752e7b2b6a9b12de76395f998cbce3`, les quatre workflows suivants sont terminés avec succès le 10/12/2026 :
-- Verify — run `48514189831` — success.
-- Partner migration isolated SQL — run `48514189514` — success.
-- AI quota isolated PostgreSQL — run `48514189432` — success.
-- VAlex Worker UI smoke tests — run `48514189383` — success.
+Sur le SHA `b49717f9bb1c8381327fbd282196895b5ceff84a` :
+- `Workers Builds` : success; build Cloudflare `4b1ebd18-c6be-47c4-9b11-caaa92eb6e72` à 18:59:10 UTC; version Worker #553 active à 100 %.
+- `Supabase Preview` : failure, car 205 versions distantes n'ont pas de fichier local correspondant.
+- `worker-ui-smoke` : skipped.
+- Plusieurs checks de validation échouent avant allocation du runner : `runner_id=0`, `steps=[]`; aucun test n'a été exécuté dans ces jobs.
 
-Cela confirme les contrôles automatisés de ces workflows sur ce commit. Cela ne prouve pas, à lui seul, que chaque parcours réel (authentification, emails, paiements, transferts, médias, notifications ou expérience sur tous les téléphones) est validé.
+La réussite du build Worker ne signifie donc pas que le pipeline complet ou les parcours métier sont validés.
 
 ## 2. Changements déjà fusionnés et à ne pas refaire sans raison
 
@@ -704,3 +704,49 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - Les assets `/index.html` et `/account-security.js` ont été mis à jour. La CSP inline a été recalculée et synchronisée dans `site/_headers` et `site/_worker.js`.
 - Le parcours est publié, mais le test réel de réception Brevo et de changement de mot de passe avec un compte utilisateur reste à faire. Aucun email réel de récupération n'a été envoyé et aucun mot de passe d'utilisateur n'a été modifié pendant le déploiement.
 - Les workflows GitHub Actions associés à la PR ont échoué avant l'allocation d'un runner (`runner_id=0`, aucune étape exécutée). Le déploiement Cloudflare, lui, a été confirmé indépendamment comme réussi.
+
+
+## 2026-12-10 19:06 UTC — audit de stabilisation consolidé
+
+- Dépôt vérifié via GitHub : \`princemacy/Valex-boutique-\` est privé; l'ancienne description « dépôt public » est corrigée ci-dessus.
+- Branche unique créée : \`fix/valex-stabilisation-20261210\`. Les correctifs Google, confidentialité, PWA v25, bandeau hors ligne idempotent et état de connexion partenaire, les tests de régression, le smoke test et les documents de stabilisation sont préparés sur cette branche. Aucun merge ni déploiement de cette branche n'a été effectué.
+- Tâches GitHub créées : #153 (mot de passe après Google), #154 (ACL/RLS), #155 (audit UX/UI), #156 (historique migrations), #157 (délivrabilité emails), #158 (cache PWA), #159 (bandeau hors ligne), #160 (session partenaire). #55 reste le suivi maître.
+- Cahier des charges consolidé : \`docs/VALEX_CAHIER_DES_CHARGES_STABILISATION_2026-12-10.md\`.
+- Prompts Claude : \`docs/CLAUDE_PROMPTS_STABILISATION_2026-12-10.md\`.
+- Figma : fichier d'audit créé; maquette mobile éditable « première connexion Google » réalisée avec les composants de la bibliothèque Simple Design System. La capture automatique du site existant n'a pas été possible avec les outils de capture disponibles; la maquette est une proposition, pas une capture de la production.
+- Cloudflare : dernière version/deployment observé pendant l'audit = #553, 100 % du trafic. L'API ne fournit pas ici de correspondance vérifiable entre cette version et un SHA Git précis. Ne pas supposer que cette version contient les modifications de la branche de stabilisation.
+- Supabase : 249 versions distantes, 80 fichiers locaux, 205 versions distantes manquantes et 36 préfixes locaux absents à distance. Issue #156 bloque les previews et toute opération de migration non revue.
+- Sécurité RLS : les quatre tables privées signalées ont RLS désactivé, mais les rôles anon/authenticated n'ont ni USAGE sur le schéma privé, ni SELECT/INSERT sur ces tables. Aucune exposition directe par ces rôles n'a été démontrée; ne pas activer RLS sans cartographier les RPC et fonctions internes.
+- Reset par code : la fonction Edge \`valex-password-reset\` est ACTIVE; les RPC utilisent SECURITY DEFINER, search_path vide et exécution réservée à service_role. Les noms des trois secrets Brevo requis sont présents dans Vault; leurs valeurs n'ont pas été consultées.
+- Email de confirmation : le code front-end prévoit la confirmation et le renvoi en français. La livraison SMTP réelle n'est pas vérifiée; Brevo pour le reset ne configure pas automatiquement Supabase Auth SMTP. Issue #157.
+- CI : les checks de validation ont encore des jobs sans runner ni étapes; aucun test ne doit être déclaré passé sur la seule base de la création d'un workflow.
+- Prochaines étapes : exécuter les tests sur un runner fonctionnel; résoudre la divergence migrations; vérifier SMTP dans une boîte de test; auditer les pages connectées et les uploads; ne publier que lorsque les critères de sortie du cahier des charges sont satisfaits.
+
+
+### PWA — invalidation de cache
+- Cache statique porté de v24 à v25 pour forcer l'installation d'un nouveau cache.
+- L'activation supprime uniquement les anciens caches \`valex-static-*\`.
+- \`pwa.js\` utilise \`updateViaCache: 'none'\` et déclenche un contrôle de mise à jour.
+- \`firebase-analytics.js\` reçoit une URL versionnée après la correction du bandeau.
+- Régression couverte par les tests de cache et le smoke test de consentement.
+
+
+### Espace partenaire — session absente
+- Reproduction production : \`/#/espace-partenaires\` ne redirige plus vers l'accueil, mais affichait \`Auth session missing!\` sans session.
+- Cause : \`getUser()\` était appelé avant de vérifier qu'une session existait.
+- Correction sur la branche : \`getSession()\` d'abord; si aucune session, retour \`null\` et affichage du panneau « Connexion requise »; si session présente, vérification serveur via \`getUser()\`.
+- Test de non-régression ajouté pour l'état sans session.
+
+
+### Pull request de stabilisation
+- PR brouillon #161 : https://github.com/princemacy/Valex-boutique-/pull/161
+- La PR est volontairement en brouillon; elle ne doit pas être fusionnée tant que les tests n'ont pas été exécutés et que l'issue #156 n'est pas résolue.
+- Prévoir un squash merge pour conserver un historique main propre après validation.
+
+
+### CI de la PR #161 — dernier état observé
+- Head : `b4556c582403e4f6567b2456aeb3e460a03f32c5`.
+- `verify`, `migration-smoke`, `quota-migration` et `validate` : failure; les jobs ne fournissent ni étapes exécutées ni logs (`steps=[]` / `logs_url=null`).
+- `worker-ui-smoke` : skipped.
+- `Supabase Preview` : skipped parce que la PR est en brouillon. Le contrôle correspondant sur `main` échoue sur l'historique de migrations divergent.
+- PR #161 est mergeable au niveau Git mais reste brouillon et ne doit pas être fusionnée avant levée des blocages.
