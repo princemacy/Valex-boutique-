@@ -1,0 +1,24 @@
+name: VAlex AI agents tests
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/functions/valex-ai/core/ai-agents.mjs"
+      - "supabase/functions/valex-ai/core/ai-security.mjs"
+      - "tests/ai-agents.test.mjs"
+      - "tests/ai-security.test.mjs"
+      - ".github/workflows/ai-agents-tests.yml"
+  push:
+    branches: [ai-multi-agent-orchestrator]
+
+jobs:
+  ai-agents:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test multi-agent planner and security policy
+        run: node --test tests/ai-agents.test.mjs tests/ai-security.test.mjs
