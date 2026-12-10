@@ -85,8 +85,15 @@ Deno.serve(async (req: Request) => {
     if (asset.status === "deleted" || asset.status === "rejected") return json({ error: "already_removed" }, 409);
 
     if (status === "approved") {
+      if (asset.bucket === asset.publish_bucket && asset.status === "approved") {
+        return json({ status: "approved", bucket: asset.bucket, idempotent: true });
+      }
       if (asset.bucket !== "media-staging") return json({ error: "asset_not_staged" }, 409);
       const destination = asset.publish_bucket || (asset.product_id ? "product-images" : "shop-logos");
+      if (!["product-images", "shop-logos"].includes(destination)) {
+        return json({ error: "invalid_publish_bucket" }, 409);
+      }
+      if (asset.kind !== "image") return json({ error: "image_asset_required" }, 409);
       const { error: moveError } = await admin.storage.from("media-staging").move(
         asset.storage_path, asset.storage_path, { destinationBucket: destination },
       );
@@ -94,12 +101,18 @@ Deno.serve(async (req: Request) => {
       const { error: updateError } = await admin.from("media_assets").update({
         bucket: destination, status: "approved", reviewed_by: userData.user.id,
         reviewed_at: new Date().toISOString(), review_note: note || null,
-      }).eq("id", assetId);
+      }).eq("id", assetId).eq("bucket", "media-staging").in("status", ["pending", "quarantined"]);
       if (updateError) {
-        await admin.storage.from(destination).move(asset.storage_path, asset.storage_path, { destinationBucket: "media-staging" });
-        return json({ error: "metadata_update_failed", detail: updateError.message }, 500);
+        const { error: rollbackError } = await admin.storage.from(destination).move(
+          asset.storage_path, asset.storage_path, { destinationBucket: "media-staging" },
+        );
+        return json({
+          error: "metadata_update_failed",
+          detail: updateError.message,
+          rollback: rollbackError ? "manual_reconciliation_required" : "restored_to_staging",
+        }, 500);
       }
-      // Keep the owner's existing catalog references unchanged during promotion.
+      // Storage path stays stable: product_images / shops keep their existing references.
       return json({ status: "approved", bucket: destination });
     }
 
@@ -113,18 +126,32 @@ Deno.serve(async (req: Request) => {
     }
 
     if (status === "rejected") {
-      if (asset.bucket === "media-staging") {
-        const { error: deleteError } = await admin.storage.from("media-staging").remove([asset.storage_path]);
-        if (deleteError) return json({ error: "private_delete_failed", detail: deleteError.message }, 500);
+      if (!["media-staging", "product-images", "shop-logos"].includes(asset.bucket)) {
+        return json({ error: "unsupported_media_bucket" }, 409);
       }
-      if (asset.product_id) {
-        await admin.from("product_images").delete().eq("product_id", asset.product_id).eq("storage_path", asset.storage_path);
-      } else if (asset.publish_bucket === "product-images") {
-        await admin.from("ad_campaigns").update({ image_path: null }).eq("image_path", asset.storage_path);
-      } else {
-        await admin.from("shops").update({ logo_url: null, banner_url: null }).eq("id", asset.shop_id)
-          .or(`logo_url.eq.${asset.storage_path},banner_url.eq.${asset.storage_path}`);
+      const { error: deleteError } = await admin.storage.from(asset.bucket).remove([asset.storage_path]);
+      if (deleteError) return json({ error: "media_delete_failed", detail: deleteError.message }, 500);
+
+      // Remove every canonical reference by path, including legacy rows whose
+      // media_assets.product_id was never populated during the original upload.
+      const { error: productRefError } = await admin.from("product_images")
+        .delete().eq("storage_path", asset.storage_path);
+      if (productRefError) return json({ error: "product_reference_cleanup_failed", detail: productRefError.message }, 500);
+
+      const publishBucket = asset.publish_bucket || asset.bucket;
+      if (publishBucket === "product-images") {
+        const { error: adRefError } = await admin.from("ad_campaigns")
+          .update({ image_path: null })
+          .in("image_path", [asset.storage_path, "product-images/" + asset.storage_path]);
+        if (adRefError) return json({ error: "ad_reference_cleanup_failed", detail: adRefError.message }, 500);
+      } else if (publishBucket === "shop-logos") {
+        const [{ error: logoError }, { error: bannerError }] = await Promise.all([
+          admin.from("shops").update({ logo_url: null }).eq("logo_url", asset.storage_path),
+          admin.from("shops").update({ banner_url: null }).eq("banner_url", asset.storage_path),
+        ]);
+        if (logoError || bannerError) return json({ error: "shop_reference_cleanup_failed", detail: logoError?.message || bannerError?.message }, 500);
       }
+
       const { error: releaseError } = await user.rpc("storage_release", {
         p_asset: assetId, p_reason: note || "Média refusé par la modération", p_status: "rejected",
       });
