@@ -9,6 +9,7 @@ on:
       - "supabase/functions/valex-ai/core/ai-security.mjs"
       - "supabase/functions/valex-ai/core/ai-billing.mjs"
       - "supabase/functions/valex-ai/index.ts"
+      - "site/qg.js"
       - "supabase/migrations/20261210133000_ai_security_review_and_profile_least_privilege.sql"
       - "tests/ai-agents.test.mjs"
       - "tests/ai-security.test.mjs"
@@ -27,4 +28,4 @@ jobs:
         with:
           node-version: 22
       - name: Test multi-agent planner and security policy
-        run: node --test tests/ai-agents.test.mjs tests/ai-security.test.mjs tests/ai-billing.test.mjs tests/ai-security-migration.test.mjs
+        run: node --check site/qg.js && node --test tests/ai-agents.test.mjs tests/ai-security.test.mjs tests/ai-billing.test.mjs tests/ai-security-migration.test.mjs
