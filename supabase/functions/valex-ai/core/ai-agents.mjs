@@ -39,6 +39,7 @@ export function planAgents(input = {}) {
   const specialistCount = [...selected].filter((id) =>
     !["orchestrator", "security", "quality", "reporter"].includes(id)
   ).length;
+  const historyMessages = Math.max(0, Number(input.historyMessages) || 0);
   return {
     agents: [...selected],
     parallel: [...selected].filter((id) => !["orchestrator", "security", "quality", "reporter"].includes(id)).length > 1,
@@ -46,7 +47,11 @@ export function planAgents(input = {}) {
     specialistCount,
     // Complexity excludes mandatory governance agents so a simple request stays low-cost.
     // This is a planning estimate only, never a charge or client-authorized price.
-    complexity: specialistCount >= 3 ? "high" : specialistCount >= 2 ? "medium" : "low",
+    complexity: specialistCount >= 3 || historyMessages >= 30
+      ? "high"
+      : specialistCount >= 2 || historyMessages >= 12
+        ? "medium"
+        : "low",
   };
 }
 
