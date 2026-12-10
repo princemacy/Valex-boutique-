@@ -12,16 +12,23 @@ test('the Haitian navigation assets are loaded by the public frontend', () => {
   assert.match(html, /navigation-haitienne\.js/);
 });
 
-test('the fixed navigation contains the five approved destinations and labels', () => {
-  for (const label of ['Akèy','Kategori','Videyo','Notifikasyon','Kont']) assert.ok(js.includes(label), label);
-  for (const route of ['#/','#/categories','#/videos','#/messages','#/compte']) assert.ok(js.includes(route), route);
+test('the fixed navigation renders the five approved destinations and labels', () => {
+  const start = html.indexOf('function paintTabbar()');
+  const end = html.indexOf('function topbar(', start);
+  assert.ok(start >= 0 && end > start);
+  const tabbar = html.slice(start, end);
+  for (const [label, route] of [['Akèy','#/'],['Kategori','#/categories'],['Videyo','#/videos'],['Notifikasyon','#/messages'],['Kont','#/compte']]) {
+    assert.ok(tabbar.includes("label:'"+label+"'"), label);
+    assert.ok(tabbar.includes("href:'"+route+"'"), route);
+  }
   assert.match(css, /position:fixed/);
   assert.match(css, /safe-area-inset-bottom/);
 });
 
-test('the navigation preserves accessible active state and reduced-motion support', () => {
+test('the navigation preserves accessible active state, unread badge, and reduced-motion support', () => {
   assert.match(js, /aria-current/);
-  assert.match(js, /bellcnt/);
+  assert.match(html, /vx-nav-badge bellcnt/);
+  assert.match(html, /aria-label','Navigation principale'/);
   assert.match(js, /sessionStorage\.setItem\('valex_inb','notif'\)/);
   assert.match(js, /dispatchEvent\(new Event\('hashchange'\)\)/);
   assert.match(css, /prefers-reduced-motion/);
