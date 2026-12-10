@@ -1,0 +1,51 @@
+name: VAlex AI security migration isolated PostgreSQL
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/migrations/20261210133000_ai_security_review_and_profile_least_privilege.sql"
+      - "supabase/migrations/20261210160000_ai_multi_agent_credit_costs.sql"
+      - "scripts/ai-security-fixture.sql"
+      - "tests/sql/ai-security-review.sql"
+      - ".github/workflows/ai-security-migration.yml"
+  push:
+    branches: [ai-multi-agent-orchestrator]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  security-migration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci_only
+          POSTGRES_DB: valex_security_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d valex_security_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: ci_only
+      PGDATABASE: valex_security_ci
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build isolated VAlex schema fixture
+        run: psql -v ON_ERROR_STOP=1 -f scripts/ai-security-fixture.sql
+      - name: Apply AI security and least-privilege migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261210133000_ai_security_review_and_profile_least_privilege.sql
+      - name: Apply multi-agent public credit bands
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261210160000_ai_multi_agent_credit_costs.sql
+      - name: Test profile permissions, 2/10 suspension, admin review, and billing bands
+        run: psql -v ON_ERROR_STOP=1 -f tests/sql/ai-security-review.sql

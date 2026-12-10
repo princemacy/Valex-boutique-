@@ -171,13 +171,42 @@ async function rpc(admin, name, args) {
   }
 }
 
-export async function reserveCredits(admin, { userId, side, kind, op, idempotencyKey }) {
+export async function resolveComplexityAmount(admin, { billing, complexity = "low" }) {
+  if (!billing?.op || !["low", "medium", "high"].includes(complexity)) {
+    return { ok: false, error: "invalid_complexity_pricing" };
+  }
+  try {
+    const { data, error } = await admin
+      .from("credit_costs")
+      .select("cost_min,cost_max")
+      .eq("code", billing.op)
+      .eq("side", billing.side)
+      .eq("kind", billing.kind)
+      .eq("active", true)
+      .maybeSingle();
+    if (error || !data) return { ok: false, error: "pricing_unavailable" };
+    const min = Number(data.cost_min);
+    const max = Number(data.cost_max);
+    if (!Number.isInteger(min) || !Number.isInteger(max) || min < 0 || max < min) {
+      return { ok: false, error: "invalid_pricing_band" };
+    }
+    const amount = complexity === "high" ? max
+      : complexity === "medium" ? Math.ceil((min + max) / 2)
+        : min;
+    return { ok: true, amount, min, max, complexity };
+  } catch {
+    return { ok: false, error: "pricing_unavailable" };
+  }
+}
+
+export async function reserveCredits(admin, { userId, side, kind, op, idempotencyKey, amount }) {
   return rpc(admin, "svc_credit_reserve", {
     p_user: userId,
     p_side: side,
     p_kind: kind,
     p_op: op,
     p_idem: idempotencyKey,
+    p_amount: Number.isInteger(amount) ? amount : null,
   });
 }
 
@@ -237,9 +266,10 @@ function reserveFailure(data) {
  *   run: () => Promise<unknown>,
  *   quota?: () => Promise<boolean>,
  *   idempotencyKey?: string,
+ *   complexity?: "low"|"medium"|"high",
  * }} input
  */
-export async function runBilledCall({ admin, userId, billing, run, quota, idempotencyKey }) {
+export async function runBilledCall({ admin, userId, billing, run, quota, idempotencyKey, complexity }) {
   if (!billing || !billing.op) {
     return {
       ok: false,
@@ -250,12 +280,26 @@ export async function runBilledCall({ admin, userId, billing, run, quota, idempo
   }
 
   const key = idempotencyKey || makeIdempotencyKey(userId, billing.op);
+  let amount;
+  if (complexity) {
+    const pricing = await resolveComplexityAmount(admin, { billing, complexity });
+    if (!pricing.ok) {
+      return {
+        ok: false,
+        status: 503,
+        code: "billing_config",
+        body: { error: "La grille de coûts IA est indisponible. Aucun appel IA n'a été lancé.", code: "billing_config" },
+      };
+    }
+    amount = pricing.amount;
+  }
   const reserved = await reserveCredits(admin, {
     userId,
     side: billing.side,
     kind: billing.kind,
     op: billing.op,
     idempotencyKey: key,
+    amount,
   });
 
   if (!reserved.ok) {
