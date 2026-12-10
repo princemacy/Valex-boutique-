@@ -381,3 +381,17 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - Avertissements Advisor restants : 25 RPC anonymes (surface publique à examiner fonction par fonction) et 214 RPC authentifiés (surface utilisateur/admin à tester par matrice de rôles). Ne pas faire de REVOKE global.
 - Le changement des privilèges par défaut de `supabase_admin` a échoué avec permission denied ; reste à faire avec un rôle propriétaire. Les workflows GitHub déclenchés par ces commits sont en échec, mais les journaux n'étaient pas récupérables pendant l'audit.
 
+
+## 2026-12-10 14:04 UTC — durcissement du suivi par code (problème #3)
+
+- Nouvelle migration production : `20261210140325_strengthen_public_order_lookup_code_entropy`.
+- Le code de suivi `orders.pay_code` passe de 6 à 8 chiffres aléatoires uniformes (rejection sampling), avec l'index unique existant conservé.
+- `order_by_paycode(text)` accepte désormais exactement 8 chiffres et limite les tentatives à 3 par IP / 10 minutes.
+- Le code de réception/livraison reste inchangé : ce n'est pas le même secret.
+- Avant migration : 0 commande et 0 pay_code en production ; aucun code client existant n'a été invalidé.
+- Test temporaire avec trigger sur table temporaire, transaction annulée : 100 codes générés, 100 uniques, tous à 8 chiffres.
+- Tests anon transactionnels : mauvais formats refusés, code valide syntaxiquement mais inexistant retourne NULL, 4e tentative bloquée après 3.
+- Matrice SQL simulée avec profils existants : propriétaire vendeur accepté, acheteur non propriétaire refusé, admin AAL1 refusé, admin AAL2 accepté. Ce n'est pas un test HTTP avec de vraies sessions.
+- La voie nominale de suivi ne peut pas être testée en production car il n'existe encore aucune commande. Ne pas créer de commande réelle juste pour satisfaire le test.
+- Issue #56 actualisée. Restent : sessions HTTP réelles multi-rôles, test nominal avec une commande de test contrôlée, et éventuelle refactorisation des RPC pour réduire les avertissements sans casser RLS.
+
