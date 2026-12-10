@@ -39,7 +39,7 @@ jobs:
       - name: Apply additive transfer-fee migration
         env:
           PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d valex_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261209235500_buyer_wallet_internal_transfer_fee_050.sql
+        run: psql -h localhost -U postgres -d valex_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261210010550_buyer_wallet_internal_transfer_fee_050.sql
       - name: Verify fee, ledger balances, and idempotency
         env:
           PGPASSWORD: postgres
