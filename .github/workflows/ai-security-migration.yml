@@ -5,8 +5,10 @@ on:
     branches: [main]
     paths:
       - "supabase/migrations/20261210133000_ai_security_review_and_profile_least_privilege.sql"
+      - "supabase/migrations/20261210160000_ai_multi_agent_credit_costs.sql"
       - "scripts/ai-security-fixture.sql"
       - "tests/sql/ai-security-review.sql"
+      - "scripts/ai-security-fixture.sql"
       - ".github/workflows/ai-security-migration.yml"
   push:
     branches: [ai-multi-agent-orchestrator]
@@ -44,5 +46,7 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f scripts/ai-security-fixture.sql
       - name: Apply AI security and least-privilege migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261210133000_ai_security_review_and_profile_least_privilege.sql
+      - name: Apply multi-agent public credit bands
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261210160000_ai_multi_agent_credit_costs.sql
       - name: Test profile permissions, 2/10 suspension, admin review, and billing bands
         run: psql -v ON_ERROR_STOP=1 -f tests/sql/ai-security-review.sql
