@@ -1937,6 +1937,7 @@ function imgUrl(bucket,path){
 }
 const prodImg=p=>imgUrl('product-images',p);
 const shopImg=p=>imgUrl('shop-logos',p);
+const avatarImg=p=>imgUrl(p&&(/(?:^|\/)avatar-[a-f0-9]{32}\.jpg$/i.test(p)||/^profile-avatars\//i.test(p)?'profile-avatars':'shop-logos'),p);
 
 /* ==========================================================
    5. IMAGES — compression avant envoi
@@ -2037,7 +2038,9 @@ async function releaseMediaByPaths(paths,reason){
 }
 async function upload(bucket,file,max,q,opts){
   const blob=await shrink(file,max,q);
-  const path=S.user.id+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,7)+'.jpg';
+  const path=bucket==='profile-avatars'
+    ? S.user.id+'/avatar-'+Array.from({length:32},()=>Math.floor(Math.random()*16).toString(16)).join('')+'.jpg'
+    : S.user.id+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,7)+'.jpg';
   const staged=['product-images','shop-logos'].includes(bucket);
   const targetBucket=staged?'media-staging':bucket;
   if(staged&&!(opts&&opts.shopId)&&!(S.shop&&S.shop.id))throw new Error('Sélectionnez une boutique avant de téléverser ce média.');
@@ -5776,7 +5779,7 @@ const _i=V.accountInfos;
 V.accountInfos=async function(){
   await _i.call(this);
   topbar('back',{title:'Mon profil'});
-  const p=S.profile||{}, av=p.avatar_url?imgUrl('profile-avatars',p.avatar_url):null;
+  const p=S.profile||{}, av=p.avatar_url?avatarImg(p.avatar_url):null;
   $('#view').insertAdjacentHTML('afterbegin','<div class="avedit enter"><label for="avF" class="me__av big">'+(av?'<img src="'+attr(av)+'" alt="">':esc(((p.first_name||S.user.email||'V')[0]).toUpperCase()))+'<span class="avcam">'+ico('image',2)+'</span></label>'+
     '<input type="file" id="avF" accept="image/*" class="sr"><span class="t-small">Touchez la photo pour la changer</span></div>');
   const {data:ad}=await sb.from('addresses').select('*').eq('user_id',S.user.id);
@@ -5792,7 +5795,7 @@ V.account=async function(){
   if(!S.user)return;
   const p=S.profile||{}, av=$('.me__av');
   if(av){ const a=document.createElement('a'); a.href='#/profil/me'; a.className='me__av'; a.setAttribute('aria-label','Voir mon profil');
-    a.innerHTML=p.avatar_url?'<img src="'+attr(imgUrl('profile-avatars',p.avatar_url))+'" alt="">':av.innerHTML; av.replaceWith(a); }
+    a.innerHTML=p.avatar_url?'<img src="'+attr(avatarImg(p.avatar_url))+'" alt="">':av.innerHTML; av.replaceWith(a); }
   const g=$('.me .iconbtn'); if(g){g.setAttribute('href','#/reglages'); g.setAttribute('aria-label','Réglages');}
   $$('.oicons a').forEach((a,i)=>a.setAttribute('href','#/mes-commandes?t='+['pending','confirmed','shipped','delivered','cancelled'][i]));
   $('.lrow').forEach(r=>{ const h=r.getAttribute('href'); if(h==='#/adresses'||h==='#/compte/infos')r.remove(); });
@@ -6586,7 +6589,7 @@ V.profile=async function(id){
     p=Array.isArray(data)?data[0]:data;
   }
   if(!p){this.set('<div class="card"><div class="empty"><h3>Profil introuvable</h3><p>Ce profil n’est pas disponible.</p></div></div>');return;}
-  const avatar=p.avatar_url?imgUrl('profile-avatars',p.avatar_url):null;
+  const avatar=p.avatar_url?avatarImg(p.avatar_url):null;
   const image=avatar?'<img src="'+attr(avatar)+'" alt="Photo de profil">':esc((p.display_name||p.username||'V')[0].toUpperCase());
   this.set('<section class="profile-page"><div class="profile-hero"><div class="profile-avatar">'+image+'</div><div class="profile-identity"><h1>'+esc(p.display_name||p.username||'Membre VAlex')+'</h1><p>@'+esc(p.username||'membre')+'</p><span class="profile-kind">'+(p.profile_type==='shop'?'Compte acheteur associé à une boutique':'Compte acheteur')+'</span></div></div>'+
     '<div class="profile-count-grid"><div><strong>'+esc(p.follower_count??0)+'</strong><span>Abonnés</span></div><div><strong>'+esc(p.following_count??0)+'</strong><span>Abonnements</span></div></div>'+
