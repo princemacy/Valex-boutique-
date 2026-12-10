@@ -28,7 +28,7 @@ const money=b=>b>=1e6?fmt(b):b.toLocaleString('fr-FR',{minimumFractionDigits:2,m
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-let S={bal:null,hide:false,tx:[],flt:'all',n:10,lim:{in:100,max:1000000,out:500,fee:0},payout:null},lastTier=-1,timer=null;
+let S={bal:null,hide:false,tx:[],flt:'all',n:10,lim:{in:100,max:1000000,out:500,fee:0},payout:null,identity:null},lastTier=-1,timer=null;
 try{S.hide=localStorage.getItem('valex_wallet_hide')==='1'}catch(e){}
 const savePref=()=>{try{localStorage.setItem('valex_wallet_hide',S.hide?'1':'0')}catch(e){}};
 
@@ -36,14 +36,15 @@ async function call(path,opt){
  const method=opt?.method||"GET";
  if(method==="GET"){
    const userRes=await window.sb.auth.getUser();if(userRes.error||!userRes.data.user)throw Object.assign(new Error("Connectez-vous à VAlex pour accéder à votre portefeuille."),{status:401});
-   const [w,t,top,wd,payout]=await Promise.all([
+   const [w,t,top,wd,payout,identity]=await Promise.all([
      window.sb.rpc("my_buyer_wallet"),
      window.sb.from("buyer_wallet_transactions").select("id,transaction_type,amount_cents,status,purpose,reference_id,provider,memo,created_at").order("created_at",{ascending:false}).limit(80),
      window.sb.from("buyer_wallet_topups").select("id,amount_cents,fee_cents,charge_amount_cents,net_amount_cents,status,method,provider_reference,created_at,paid_at").eq("user_id",userRes.data.user.id).order("created_at",{ascending:false}).limit(30),
      window.sb.from("buyer_wallet_withdrawals").select("id,amount_cents,fee_cents,status,method,provider_reference,created_at,paid_at").eq("user_id",userRes.data.user.id).order("created_at",{ascending:false}).limit(30),
-     window.sb.rpc("buyer_wallet_payout_get")
+     window.sb.rpc("buyer_wallet_payout_get"),
+     window.sb.rpc("my_buyer_wallet_identity")
    ]);
-   if(w.error)throw w.error;if(t.error)throw t.error;if(top.error)throw top.error;if(wd.error)throw wd.error;if(payout.error)throw payout.error;
+   if(w.error)throw w.error;if(t.error)throw t.error;if(top.error)throw top.error;if(wd.error)throw wd.error;if(payout.error)throw payout.error;if(identity.error)throw identity.error;
    const paidTopups=new Map((top.data||[]).filter(x=>x.status==="paid").map(x=>[String(x.id),x]));
    const tx=(t.data||[]).filter(x=>x.transaction_type!=="withdrawal").map(x=>{const p=paidTopups.get(String(x.reference_id||""));return {
      type:({topup:"in",refund:"in",transfer_received:"transfer_in",transfer_sent:"transfer_out",purchase:"buy",adjustment:"buy"})[x.transaction_type]||"buy",
@@ -53,7 +54,7 @@ async function call(path,opt){
    (top.data||[]).filter(x=>x.status!=="paid").forEach(x=>tx.push({type:"in",amt:Number(x.net_amount_cents??(Number(x.amount_cents||0)-Number(x.fee_cents||0)))/100,method:x.method==="natcash"?"NatCash":"MonCash",st:["failed","expired"].includes(x.status)?"failed":x.status==="review"?"review":"pending",ts:x.created_at,ref:x.provider_reference||"",memo:x.status==="review"?"Recharge · vérification requise":x.status==="created"?"Recharge · session créée":"Recharge Kobara · paiement en attente",fee:Number(x.fee_cents||0)/100,charge:Number(x.charge_amount_cents||x.amount_cents||0)/100}));
    (wd.data||[]).forEach(x=>tx.push({type:"out",amt:Number(x.amount_cents||0)/100,method:x.method==="natcash"?"NatCash":"MonCash",st:x.status==="paid"?"success":x.status==="rejected"||x.status==="cancelled"?"failed":"pending",ts:x.created_at,ref:x.provider_reference||x.id,memo:"Demande de retrait · "+x.status}));
    tx.sort((a,b)=>new Date(b.ts||0)-new Date(a.ts||0));
-   return {balance:Number(w.data?.balance_gds||0),limits:{min_topup:100,max_topup:1000000,min_withdrawal:500,withdrawal_fee:0},payout:payout.data,transactions:tx};
+   return {balance:Number(w.data?.balance_gds||0),limits:{min_topup:100,max_topup:1000000,min_withdrawal:500,withdrawal_fee:0},payout:payout.data,identity:identity.data,transactions:tx};
  }
  const b=JSON.parse(opt.body||"{}");
  if(path==="/topups"){
@@ -82,7 +83,7 @@ const BN={out:{natcash:"data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDA
 const TYPE={topup:'in',recharge:'in',withdrawal:'out',withdraw:'out',purchase:'buy',order:'buy'};
 const STAT={success:'ok',completed:'ok',paid:'ok',pending:'wait',processing:'wait',failed:'ko',cancelled:'ko',canceled:'ko',expired:'ko'};
 function norm(d){
-  S.bal=Math.max(0,Number(d.balance)||0);S.payout=d.payout?.configured?d.payout:null;
+  S.bal=Math.max(0,Number(d.balance)||0);S.payout=d.payout?.configured?d.payout:null;S.identity=d.identity?.configured?d.identity:null;
   const l=d.limits||{};S.lim={in:Number(l.min_topup)||500,out:Number(l.min_withdrawal)||500,fee:Number(l.withdrawal_fee)||0};
   S.tx=(d.transactions||[]).map(x=>{
     const raw=String(x.type??x.transaction_type??'').toLowerCase();
@@ -135,12 +136,54 @@ function renderCard(){
   <button class="eye" id="eye" aria-pressed="${S.hide}" aria-label="${S.hide?'Afficher':'Masquer'} le solde"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${S.hide?'<path d="M3 3l18 18M10.6 6.1A10 10 0 0 1 12 6c5 0 8.5 4 10 6-.7 1-1.8 2.3-3.2 3.4M6.5 7.6C4.5 9 3 11 2 12c1.5 2 5 6 10 6 1.4 0 2.7-.3 3.8-.8"/>':'<path d="M2 12c1.5-2 5-6 10-6s8.5 4 10 6c-1.5 2-5 6-10 6S3.5 14 2 12z"/><circle cx="12" cy="12" r="3"/>'}</svg></button></div>
  <div class="bal"><b style="font-size:${size}px">${txt}</b><i style="font-size:${Math.round(size/2)}px">GDS</i></div>
  <div class="foot" style="color:${t.sub}"><span>Solde acheteur indépendant · HTG</span>
-  <svg width="36" height="28" viewBox="0 0 36 28" aria-hidden="true" style="color:${t.ink}"><rect x="1" y="1" width="34" height="26" rx="6" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1.5"/><path d="M1 10H35M1 18H35M13 1V27M23 1V27" fill="none" stroke="currentColor" stroke-opacity=".3" stroke-width="1.2"/></svg></div>
+  <button type="button" id="identity-qr" aria-label="Afficher mon QR d’identification VAlex" title="Mon identité VAlex" style="display:flex;align-items:center;justify-content:center;gap:7px;padding:5px 8px;border:1px solid currentColor;border-radius:10px;background:rgba(255,255,255,.55);color:${t.ink};font:inherit;cursor:pointer"><svg width="30" height="28" viewBox="0 0 36 28" aria-hidden="true"><rect x="1" y="1" width="34" height="26" rx="6" fill="none" stroke="currentColor" stroke-opacity=".65" stroke-width="1.5"/><path d="M1 10H35M1 18H35M13 1V27M23 1V27" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1.2"/></svg><span style="font-size:11px;font-weight:800;white-space:nowrap">Mon QR</span></button></div>
 </div>
 <div class="l-edge" style="box-shadow:inset 0 0 0 1px ${t.edge}"></div>`;
   const e=$('eye');if(e)e.onclick=()=>{S.hide=!S.hide;savePref();renderCard()};
+  const q=$('identity-qr');if(q)q.onclick=openIdentity;
   if(i!==lastTier){c.classList.remove('pop');void c.offsetWidth;c.classList.add('pop');lastTier=i}
 
+}
+
+
+function openIdentity(){
+ if(!S.identity?.valex_number){toast('Identifiant VAlex indisponible. Actualisez le portefeuille.');return;}
+ const number=String(S.identity.valex_number);
+ const payload='VALEX|BUYER|'+number;
+ $('st').textContent='Mon identité VAlex';
+ $('sb').innerHTML=`<div style="display:flex;flex-direction:column;align-items:center;text-align:center;padding:12px 0 4px">
+   <div id="identity-qr-code" style="width:208px;height:208px;padding:10px;border:1px solid #E8E8E8;border-radius:18px;background:#fff;display:flex;align-items:center;justify-content:center"></div>
+   <p style="margin-top:16px;font-size:12px;color:#777;font-weight:700;letter-spacing:.08em">NUMÉRO PERSONNEL VALEX</p>
+   <div id="identity-number" style="font-size:28px;font-weight:900;letter-spacing:.12em;margin-top:5px">${esc(number)}</div>
+   <p class="hint" style="margin-top:12px">Identifiant de votre portefeuille acheteur. Ce QR sert uniquement à identifier votre compte : il ne permet aucun retrait, transfert ou paiement.</p>
+ </div>
+ <div class="sum"><div><span>Type de compte</span><b>Portefeuille acheteur</b></div><div><span>Identifiant</span><b>VAlex · ${esc(number)}</b></div><div><span>Fonction du QR</span><b>Identification uniquement</b></div></div>
+ <p class="err" id="err" role="alert"></p><button class="cta" id="download-identity">Télécharger mon QR</button><button class="ghost" id="copy-identity">Copier mon numéro</button><button class="ghost" id="cancel">Fermer</button>`;
+ const target=$('identity-qr-code');
+ const draw=()=>{if(!target.isConnected)return;target.innerHTML='';new QRCode(target,{text:payload,width:184,height:184,colorDark:'#141414',colorLight:'#FFFFFF',correctLevel:QRCode.CorrectLevel.M});};
+ const loadQr=()=>{
+   if(window.QRCode)return Promise.resolve();
+   if(window.__valexQrPromise)return window.__valexQrPromise;
+   window.__valexQrPromise=new Promise((resolve,reject)=>{
+     const loader=document.createElement('script');
+     loader.id='valex-qrcode-loader';loader.src='https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js';loader.async=true;
+     loader.onload=()=>window.QRCode?resolve():reject(new Error('Bibliothèque QR indisponible.'));
+     loader.onerror=()=>{loader.remove();window.__valexQrPromise=null;reject(new Error('Chargement du QR impossible.'));};
+     document.head.appendChild(loader);
+   });
+   return window.__valexQrPromise;
+ };
+ loadQr().then(draw).catch(()=>{if(target.isConnected){target.textContent='QR temporairement indisponible';target.style.fontSize='13px';target.style.color='#B42318';}});
+
+ $('download-identity').onclick=()=>{
+   const canvas=target.querySelector('canvas'),img=target.querySelector('img');
+   const href=canvas?canvas.toDataURL('image/png'):img?.src;
+   if(!href||!href.startsWith('data:image/'))return fail('Le QR n’est pas encore prêt.');
+   const a=document.createElement('a');a.href=href;a.download='valex-qr-'+number+'.png';document.body.appendChild(a);a.click();a.remove();
+   toast('QR VAlex téléchargé.');
+ };
+ $('copy-identity').onclick=async()=>{try{await navigator.clipboard.writeText(number);toast('Numéro VAlex copié.')}catch(_){fail('Copie impossible sur cet appareil.')}};
+ $('cancel').onclick=closeSheet;openOv();
 }
 
 
