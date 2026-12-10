@@ -1498,6 +1498,8 @@ test("la récupération VAlex utilise un code alphanumérique et une fonction se
   assert.match(migration, /gen_salt\('bf', 12\)/);
   assert.match(migration, /interval '10 minutes'/);
   assert.match(migration, /attempts < 5/);
+  assert.match(migration, /coalesce\(p_code, ''\)/);
+  assert.match(migration, /delete from private\.password_reset_sessions/);
   assert.match(migration, /to service_role/);
   assert.doesNotMatch(migration, /grant execute[^;]+to anon/i);
 });
