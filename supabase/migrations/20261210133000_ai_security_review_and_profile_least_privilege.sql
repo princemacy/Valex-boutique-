@@ -1,0 +1,211 @@
+-- VAlex AI security reviews and least-privilege profile updates.
+-- Staged in PR #119; do not apply to production until integration and tests pass.
+
+-- Users may edit only their ordinary profile fields. Security, role, verification,
+-- subscription, and audit fields remain writable only by trusted server/admin paths.
+REVOKE UPDATE ON TABLE public.profiles FROM authenticated;
+GRANT UPDATE (
+  first_name, last_name, age, phone, department, city, avatar_url,
+  ntfy_topic, ntfy_on, geo_lat, geo_lng, username
+) ON TABLE public.profiles TO authenticated;
+
+CREATE TABLE IF NOT EXISTS public.ai_security_assessments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  request_id text NOT NULL UNIQUE,
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  conversation_id uuid REFERENCES public.ai_conversations(id) ON DELETE SET NULL,
+  score numeric(5,3) NOT NULL CHECK (score >= 0 AND score <= 10),
+  confidence text NOT NULL CHECK (confidence IN ('low','medium','high')),
+  evidence jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(evidence) = 'array'),
+  rationale text NOT NULL DEFAULT '',
+  status text NOT NULL CHECK (status IN (
+    'allowed','monitor','restricted_review',
+    'suspended_pending_review','admin_exempt_pending_review',
+    'reinstated','banned'
+  )),
+  account_blocked boolean NOT NULL DEFAULT false,
+  reviewed_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  reviewed_at timestamptz,
+  admin_note text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS ai_security_assessments_user_created_idx
+  ON public.ai_security_assessments(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS ai_security_assessments_pending_idx
+  ON public.ai_security_assessments(created_at DESC)
+  WHERE status IN ('suspended_pending_review','admin_exempt_pending_review');
+
+ALTER TABLE public.ai_security_assessments ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.ai_security_assessments FROM anon, authenticated;
+GRANT SELECT ON public.ai_security_assessments TO authenticated;
+GRANT ALL ON public.ai_security_assessments TO service_role;
+DROP POLICY IF EXISTS ai_security_assessments_admin_read ON public.ai_security_assessments;
+CREATE POLICY ai_security_assessments_admin_read
+  ON public.ai_security_assessments
+  FOR SELECT TO authenticated
+  USING (public.is_admin());
+
+CREATE OR REPLACE FUNCTION public.svc_ai_security_assess(
+  p_user uuid,
+  p_conversation uuid,
+  p_request_id text,
+  p_score numeric,
+  p_confidence text,
+  p_evidence jsonb,
+  p_rationale text
+) RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'pg_catalog','public','auth','pg_temp'
+AS $function$
+DECLARE
+  v_role text;
+  v_id uuid;
+  v_status text;
+  v_block boolean := false;
+  v_evidence jsonb := coalesce(p_evidence, '[]'::jsonb);
+  v_rationale text := left(trim(coalesce(p_rationale,'')),1200);
+BEGIN
+  IF p_user IS NULL OR p_request_id IS NULL OR length(trim(p_request_id)) < 8
+     OR length(p_request_id) > 120 THEN
+    RAISE EXCEPTION 'Invalid security assessment identity' USING errcode='22023';
+  END IF;
+  IF p_score IS NULL OR p_score < 0 OR p_score > 10
+     OR p_confidence NOT IN ('low','medium','high')
+     OR jsonb_typeof(v_evidence) <> 'array'
+     OR jsonb_array_length(v_evidence) > 8 THEN
+    RAISE EXCEPTION 'Invalid security assessment payload' USING errcode='22023';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM jsonb_array_elements(v_evidence) AS item(value)
+    WHERE jsonb_typeof(item.value) <> 'string'
+       OR length(coalesce(item.value #>> '{}','')) = 0
+       OR length(item.value #>> '{}') > 300
+  ) THEN
+    RAISE EXCEPTION 'Invalid security evidence' USING errcode='22023';
+  END IF;
+  IF p_score <= 2 AND (jsonb_array_length(v_evidence) = 0 OR length(v_rationale) < 10) THEN
+    RAISE EXCEPTION 'Critical score requires concrete evidence and rationale' USING errcode='22023';
+  END IF;
+  IF p_conversation IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM public.ai_conversations
+    WHERE id=p_conversation AND user_id=p_user
+  ) THEN
+    RAISE EXCEPTION 'Conversation ownership mismatch' USING errcode='42501';
+  END IF;
+
+  SELECT role::text INTO v_role FROM public.profiles WHERE id=p_user FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Unknown user' USING errcode='P0002'; END IF;
+
+  v_block := p_score <= 2 AND v_role NOT IN ('admin','owner');
+  v_status := CASE
+    WHEN p_score <= 2 AND v_block THEN 'suspended_pending_review'
+    WHEN p_score <= 2 THEN 'admin_exempt_pending_review'
+    WHEN p_score <= 3 THEN 'restricted_review'
+    WHEN p_score <= 6 THEN 'monitor'
+    ELSE 'allowed'
+  END;
+
+  INSERT INTO public.ai_security_assessments(
+    request_id,user_id,conversation_id,score,confidence,evidence,rationale,status,account_blocked
+  ) VALUES (
+    trim(p_request_id),p_user,p_conversation,p_score,p_confidence,v_evidence,v_rationale,v_status,v_block
+  )
+  ON CONFLICT (request_id) DO NOTHING
+  RETURNING id INTO v_id;
+
+  IF v_id IS NULL THEN
+    SELECT id,status,account_blocked INTO v_id,v_status,v_block
+    FROM public.ai_security_assessments WHERE request_id=trim(p_request_id);
+    RETURN jsonb_build_object('ok',true,'replayed',true,'assessment_id',v_id,'status',v_status,'account_blocked',v_block);
+  END IF;
+
+  IF v_block THEN
+    UPDATE public.profiles SET is_blocked=true WHERE id=p_user;
+  END IF;
+
+  INSERT INTO public.ai_guard_events(
+    user_id,conversation_id,assistant_mode,task,event_code,severity,request_id,detail,metadata
+  ) VALUES (
+    p_user,p_conversation,'system','security_review',
+    CASE WHEN v_block THEN 'security_threshold_suspension' ELSE 'security_assessment_recorded' END,
+    CASE WHEN p_score <= 2 THEN 'critical' WHEN p_score <= 3 THEN 'high' WHEN p_score <= 6 THEN 'medium' ELSE 'info' END,
+    trim(p_request_id),
+    CASE WHEN v_block THEN 'Compte temporairement suspendu en attente de vérification humaine.' ELSE 'Évaluation de sécurité enregistrée.' END,
+    jsonb_build_object('assessment_id',v_id,'score',p_score,'confidence',p_confidence,'status',v_status)
+  );
+
+  RETURN jsonb_build_object('ok',true,'replayed',false,'assessment_id',v_id,'status',v_status,'account_blocked',v_block);
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.svc_ai_security_assess(uuid,uuid,text,numeric,text,jsonb,text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.svc_ai_security_assess(uuid,uuid,text,numeric,text,jsonb,text) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.admin_review_ai_security_assessment(
+  p_assessment uuid,
+  p_decision text,
+  p_note text DEFAULT NULL
+) RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'pg_catalog','public','auth','pg_temp'
+AS $function$
+DECLARE
+  v_case public.ai_security_assessments%rowtype;
+  v_role text;
+  v_note text := left(trim(coalesce(p_note,'')),500);
+BEGIN
+  IF public.is_admin() IS NOT TRUE THEN
+    RAISE EXCEPTION 'QG administrator with MFA required' USING errcode='42501';
+  END IF;
+  IF p_decision NOT IN ('reinstate','ban') THEN
+    RAISE EXCEPTION 'Decision must be reinstate or ban' USING errcode='22023';
+  END IF;
+
+  SELECT * INTO v_case
+  FROM public.ai_security_assessments
+  WHERE id=p_assessment
+  FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Security assessment not found' USING errcode='P0002'; END IF;
+  IF v_case.status NOT IN ('suspended_pending_review','admin_exempt_pending_review') THEN
+    RAISE EXCEPTION 'Security assessment already reviewed' USING errcode='55000';
+  END IF;
+
+  SELECT role::text INTO v_role FROM public.profiles WHERE id=v_case.user_id FOR UPDATE;
+  IF p_decision='ban' AND v_role IN ('admin','owner') THEN
+    RAISE EXCEPTION 'Admin/owner accounts require a separate owner-level process' USING errcode='42501';
+  END IF;
+
+  IF p_decision='reinstate' THEN
+    UPDATE public.profiles SET is_blocked=false WHERE id=v_case.user_id;
+  ELSE
+    UPDATE public.profiles SET is_blocked=true WHERE id=v_case.user_id;
+  END IF;
+
+  UPDATE public.ai_security_assessments
+  SET status=CASE WHEN p_decision='reinstate' THEN 'reinstated' ELSE 'banned' END,
+      account_blocked=(p_decision='ban'),
+      reviewed_by=auth.uid(),
+      reviewed_at=now(),
+      admin_note=nullif(v_note,'')
+  WHERE id=p_assessment;
+
+  INSERT INTO public.admin_logs(admin_id,action,target_type,target_id,details)
+  VALUES(
+    auth.uid(),
+    CASE WHEN p_decision='reinstate' THEN 'ai_security_user_reinstated' ELSE 'ai_security_user_banned' END,
+    'user',v_case.user_id,
+    jsonb_build_object('assessment_id',p_assessment,'score',v_case.score,'note',nullif(v_note,''))
+  );
+
+  RETURN jsonb_build_object('ok',true,'assessment_id',p_assessment,'user_id',v_case.user_id,'decision',p_decision);
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.admin_review_ai_security_assessment(uuid,text,text) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.admin_review_ai_security_assessment(uuid,text,text) TO authenticated;
+
+COMMENT ON TABLE public.ai_security_assessments IS
+  'VAlex AI conversation risk scores and human review decisions. Admin-only read; no raw prompts or secrets.';
