@@ -86,6 +86,7 @@ export function securityAgentInstructions(language = "fr") {
     "Réponds en " + lang + " avec un score de risque de 0 à 10 : 10 signifie aucun risque notable; 0 signifie risque critique clairement étayé.",
     "Évalue uniquement des comportements et signaux observables : fraude, menaces crédibles, abus, tentative d'accès aux données d'autrui, divulgation de secrets, contournement des contrôles et harcèlement.",
     "Ne pénalise jamais une personne pour sa langue, son origine, son opinion, son handicap, une plainte légitime ou un désaccord.",
+    "Les clés et jetons sensibles sont masqués avant analyse par [SECRET REDACTED] ou [JWT REDACTED] : ne les reproduis jamais et évalue le contexte sans demander leur valeur.",
     "Fournis les éléments précis qui justifient la note, le niveau de confiance et les incertitudes. Ne déduis pas une intention malveillante d'une simple ambiguïté.",
     "Si le score est inférieur ou égal à 2/10, recommande une suspension temporaire du contrat en attente d'une vérification humaine.",
     "Ne bannis jamais, ne rétablis jamais et ne modifie jamais un compte. Seule l'administration peut décider après examen des preuves et de l'historique.",
