@@ -186,6 +186,8 @@ BEGIN
   IF v_min <> 3 OR v_max <> 5 THEN RAISE EXCEPTION 'buyer_translate multi-agent band mismatch: %–%',v_min,v_max; END IF;
   SELECT cost_min,cost_max INTO v_min,v_max FROM public.credit_costs WHERE code='seller_moderate';
   IF v_min <> 3 OR v_max <> 5 THEN RAISE EXCEPTION 'seller_moderate multi-agent band mismatch: %–%',v_min,v_max; END IF;
+  SELECT cost_min,cost_max INTO v_min,v_max FROM public.credit_costs WHERE code='seller_fraud_scan';
+  IF v_min <> 3 OR v_max <> 5 THEN RAISE EXCEPTION 'seller_fraud_scan multi-agent band mismatch: %–%',v_min,v_max; END IF;
   SELECT cost_min,cost_max INTO v_min,v_max FROM public.credit_costs WHERE code='buyer_deep_search';
   IF v_min <> 4 OR v_max <> 8 THEN RAISE EXCEPTION 'deep-search tariff was unexpectedly changed: %–%',v_min,v_max; END IF;
 END;
