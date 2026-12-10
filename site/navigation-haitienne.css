@@ -1,7 +1,7 @@
 /* Navigation VAlex intégrée — basée sur le fichier validé par le propriétaire. */
 :root{
-  --vx-nav-orange:#F26A0F;
-  --vx-nav-orange-soft:#FDE9DB;
+  --vx-nav-orange:#F2AB07;
+  --vx-nav-orange-soft:transparent;
   --vx-nav-muted:#4A4A4A;
   --vx-nav-border:#EDE6DF;
   --vx-nav-ease:cubic-bezier(.4,0,.2,1);
@@ -41,8 +41,7 @@
   width:58px!important;height:32px!important;flex:0 0 32px!important;
 }
 #tabbar .vx-nav-icon:before{
-  content:"";position:absolute;inset:0;border-radius:16px;background:var(--vx-nav-orange-soft);
-  opacity:0;transform:scaleX(.3);transition:transform .35s var(--vx-nav-ease),opacity .25s var(--vx-nav-ease);
+  content:none!important;display:none!important;
 }
 #tabbar .vx-nav-icon svg{
   position:relative!important;width:26px!important;height:26px!important;max-width:26px!important;
@@ -51,9 +50,13 @@
   transition:transform .3s var(--vx-nav-ease)!important;
 }
 #tabbar .vx-nav-item[aria-current="page"]{
-  color:var(--vx-nav-orange)!important;font-weight:600!important;
+  color:var(--vx-nav-orange)!important;font-weight:700!important;
+  text-shadow:0 0 8px rgba(242,171,7,.30)!important;
 }
-#tabbar .vx-nav-item[aria-current="page"] .vx-nav-icon:before{opacity:1;transform:scaleX(1)}
+#tabbar .vx-nav-item[aria-current="page"] .vx-nav-icon:before{content:none!important;display:none!important}
+#tabbar .vx-nav-item[aria-current="page"] .vx-nav-icon svg{
+  filter:drop-shadow(0 0 4px rgba(242,171,7,.5))!important;
+}
 #tabbar .vx-nav-item.joue .vx-nav-icon svg{animation:vx-nav-rebond .4s var(--vx-nav-ease)}
 #tabbar .vx-nav-item[data-nav-name="notif"].joue .vx-nav-icon svg{animation:vx-nav-sonne .6s var(--vx-nav-ease);transform-origin:50% 15%}
 #tabbar .vx-nav-badge{
