@@ -158,12 +158,13 @@ function mountVAlexAIHub() {
     const input = $("vahub-input");
     const send = $("vahub-send");
     const photo = $("vahub-photo-btn");
+    // Writing stays available; authentication is enforced securely on submit.
     if (input) {
-      input.disabled = !state.authenticated;
-      input.placeholder = state.authenticated ? "Écrivez votre message…" : "Connectez-vous pour écrire…";
+      input.disabled = false;
+      input.placeholder = "Écrivez votre message…";
     }
-    if (photo) photo.disabled = !state.authenticated;
-    if (send) send.disabled = !state.authenticated || state.busy || !(input?.value.trim() || state.photoData);
+    if (photo) photo.disabled = false;
+    if (send) send.disabled = state.busy || !(input?.value.trim() || state.photoData);
   };
   const selectedAssistant = () => ASSISTANTS.find((a) => a.id === state.selected) || ASSISTANTS[0];
   const setStatus = (message, isError = false) => {
@@ -827,10 +828,9 @@ function mountVAlexAIHub() {
       renderHeader();
       setStatus("");
     } catch (error) {
-      state.user = null;
-      setComposerAvailability(false);
+      // History/credits failures must not erase a valid login or disable writing.
       renderMessages();
-      setStatus(error.message || "Votre session VAlex n’est pas active. Connectez-vous dans Mon compte.", true);
+      setStatus(error.message || "Impossible de charger vos conversations. Vous pouvez quand même rédiger un message.", true);
     }
   }
 
@@ -864,7 +864,7 @@ function mountVAlexAIHub() {
     const input = $("vahub-input");
     input.style.height = "auto";
     input.style.height = Math.min(input.scrollHeight, 120) + "px";
-    $("vahub-send").disabled = !state.authenticated || state.busy || !input.value.trim() && !state.photoData;
+    $("vahub-send").disabled = state.busy || !input.value.trim() && !state.photoData;
   });
   $("vahub-input").addEventListener("keydown", (event) => {
     if (event.key === "Enter" && !event.shiftKey) {
