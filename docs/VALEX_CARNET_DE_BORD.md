@@ -509,7 +509,7 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 
 - Le contrôle après la première migration a révélé un privilège supplémentaire propre à PostgreSQL 17 : `MAINTAIN`, encore accordé à anon/authenticated sur respectivement 58 et 62 tables.
 - Ce privilège permet les opérations de maintenance VACUUM/ANALYZE ; les rôles API clients n'en ont pas besoin.
-- Migration de production appliquée : `20261210175500_revoke_client_table_maintain_privilege`.
+- Migration de production appliquée : `20261210175330_revoke_client_table_maintain_privilege`.
   - Révocation de `MAINTAIN` sur toutes les tables de `public` pour anon/authenticated.
   - Révocation du même privilège dans les privilèges par défaut du rôle `postgres`.
 - Vérification finale sur les 132 tables :
@@ -519,4 +519,14 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
   - 0 privilège client TRIGGER.
   - 0 table sans RLS.
 - ACL par défaut du rôle postgres pour les tables public : anon/authenticated conservent seulement `SELECT, INSERT, UPDATE, DELETE` (`arwd`) ; les privilèges objet DDL/maintenance sont absents. service_role et postgres conservent leurs droits administratifs.
-- Migration versionnée dans GitHub : `supabase/migrations/20261210175500_revoke_client_table_maintain_privilege.sql`, commit `8f155ac519eadf15a38e658194d15b04d45e3c0c`.
+- Migration versionnée dans GitHub : `supabase/migrations/20261210175330_revoke_client_table_maintain_privilege.sql`, commit `4e1f0e7823e2ebff4f1c37efe89cb2d1ea344649`.
+
+
+## 2026-12-10 17:56 UTC — audit complémentaire RLS et vues exposées
+
+- Les 4 vues du schéma `public` ont été inventoriées : `admin_logs_view`, `catalog_products`, `order_drop_codes`, `staff_directory`. Toutes portent `security_invoker=true` ; `order_drop_codes` porte également `security_barrier=true`.
+- `catalog_products` est la seule vue accessible à anon et authenticated ; elle ne sélectionne que les produits publiés des boutiques actives et approuvées. Comme elle est security-invoker, les RLS des tables sous-jacentes s'appliquent.
+- `admin_logs_view`, `order_drop_codes` et `staff_directory` ne sont pas sélectionnables par anon.
+- Revue des politiques RLS accessibles à anon/PUBLIC : les lectures privées observées utilisent auth.uid(), is_admin(), owns_shop(), can_see_order() ou des conditions de publication/validation ; les politiques publiques explicites concernent les données de catalogue, catégories, emplacements publicitaires, prix/plans, avis publiés et réglages applicatifs. Aucun changement de politique RLS n'a été effectué dans cette revue.
+- `app_settings` a une politique de lecture publique `true`. Les noms de clés actuels concernent les paramètres de fonctionnement/affichage et la clé publique VAPID ; aucune clé privée n'a été identifiée dans les noms. Les valeurs n'ont pas été exportées dans le rapport.
+- Les privilèges par défaut ont été contrôlés après corrections : pour les nouvelles tables créées par `postgres`, anon/authenticated n'ont que SELECT/INSERT/UPDATE/DELETE ; les privilèges TRUNCATE, REFERENCES, TRIGGER et MAINTAIN sont absents.
