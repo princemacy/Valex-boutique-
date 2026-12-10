@@ -1117,7 +1117,8 @@ Deno.serve(async (req) => {
       .slice(-100)
       .map((m: any) => ({ role: m.role, content: String(m.content || "").slice(0, 1200) }));
     const last = storedHistory[storedHistory.length - 1];
-    if (last && last.role === "user" && last.content.trim() === String(body.question || "").trim()) storedHistory.pop();
+    const currentRequestText = String(body.question || body.text || body.prompt || body.details || body.description || body.title || "").trim();
+    if (last && last.role === "user" && currentRequestText && last.content.trim() === currentRequestText) storedHistory.pop();
   }
 
   const { data: prof } = await admin.from("profiles").select("is_blocked,role").eq("id", user.id).maybeSingle();
