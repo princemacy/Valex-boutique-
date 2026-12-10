@@ -191,7 +191,6 @@ DECLARE
   v_owner boolean := false;
   v_delegate boolean := false;
   v_count integer := 0;
-  v_check_publish boolean := false;
 BEGIN
   IF auth.uid() IS NULL THEN RAISE EXCEPTION 'Authentification requise.'; END IF;
 
@@ -259,7 +258,9 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, private, pg_temp
-AS $$
+AS $
+DECLARE
+  v_check_publish boolean := false;
 BEGIN
   IF NEW.status = 'published' THEN
     IF TG_OP = 'INSERT' THEN
