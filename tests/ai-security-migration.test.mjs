@@ -9,8 +9,8 @@ const sql = readFileSync(
 
 test("profile updates are restricted to ordinary editable fields", () => {
   assert.match(sql, /REVOKE UPDATE ON TABLE public\.profiles FROM authenticated/i);
-  assert.match(sql, /GRANT UPDATE \([\s\S]*first_name[\s\S]*avatar_url[\s\S]*username\) ON TABLE public\.profiles TO authenticated/i);
-  assert.doesNotMatch(sql, /GRANT UPDATE \([^)]*is_blocked/i);
+  assert.match(sql, /GRANT UPDATE \([\s\S]*first_name[\s\S]*avatar_url[\s\S]*geo_lat[\s\S]*geo_lng\) ON TABLE public\.profiles TO authenticated/i);
+  assert.doesNotMatch(sql, /GRANT UPDATE \([^)]*(is_blocked|role|is_verified|pro_until|username|ntfy_topic)/i);
 });
 
 test("critical security assessments require evidence and are service-role only", () => {
