@@ -46,11 +46,13 @@ test("standalone seller photo editing selects only the image specialist", () => 
 });
 
 test("composite research and image request adds specialists and quality review", () => {
-  const plan = planAgents({ task: "assistant", question: "Compare les sources sur ce produit", hasImage: true, wantsWeb: true });
+  const plan = planAgents({ task: "assistant", question: "Compare les sources et vérifie le code API de ce produit", hasImage: true, wantsWeb: true });
   assert.ok(plan.agents.includes("image"));
   assert.ok(plan.agents.includes("research"));
   assert.ok(plan.agents.includes("quality"));
   assert.ok(plan.agents.includes("reporter"));
+  assert.equal(plan.specialistCount, 3);
+  assert.ok(!plan.agents.includes("technical"), "the specialist fan-out is capped at three");
 });
 
 test("general reporter receives a private security summary without the numeric score", () => {
