@@ -693,8 +693,17 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - Protection : hash bcrypt des codes, expiration 10 minutes, cinq essais maximum, limitation des demandes à une par 60 secondes et cinq par heure par adresse normalisée, jeton final hashé et à usage unique.
 - Edge Function `valex-password-reset` déployée ACTIVE avec `verify_jwt=false` (nécessaire au parcours avant connexion). Elle utilise Supabase Auth Admin pour modifier le mot de passe et réutilise les secrets Brevo déjà présents dans Vault. Aucun secret n'a été copié dans Git.
 - Contrôles effectués : migration appliquée avec succès; RLS confirmé sur les trois tables; les quatre RPC sont refusées à anon/authenticated et autorisées à service_role; les trois entrées Vault Brevo sont présentes et leurs formats sont valides sans exposer leurs valeurs.
-- Frontend connexion + sécurité du compte, tests et CSP inclus dans la PR #152. La fonctionnalité frontend n'est PAS encore en production : PR #152 reste ouverte et attend une fusion puis la vérification du déploiement Cloudflare.
+- Frontend connexion + sécurité du compte, tests et CSP fusionnés dans la PR #152 (commit `c9c06a1bdfbd2d137ada6a2cd5134bf4b0ab41fb`) et déployés par Cloudflare Workers Builds le 10/12/2026 à 18:57 UTC. Build `9167d174-66a2-41af-8f62-38f5a3c4a266` terminé `success`; déploiement Worker `valexboutique` version `101a0651-9eaa-4c96-aae7-055999527ada` actif à 100 %.
 - Limite de validation : les workflows GitHub Actions se terminent avant allocation d'un runner (runner_id=0, aucun step/log); le bot de revue Codex a signalé une limite d'utilisation. Aucun vrai email de récupération n'a été envoyé et aucun mot de passe réel n'a été modifié. Un smoke test navigateur complet reste à faire après publication.
+
+
+## 2026-12-10 18:58 UTC — publication du parcours de récupération par code
+
+- PR #152 fusionnée dans `main` : `c9c06a1bdfbd2d137ada6a2cd5134bf4b0ab41fb`.
+- Cloudflare Workers Builds a terminé avec succès : build `9167d174-66a2-41af-8f62-38f5a3c4a266`, déploiement `valexboutique` version `101a0651-9eaa-4c96-aae7-055999527ada`, répartition 100 %.
+- Les assets `/index.html` et `/account-security.js` ont été mis à jour. La CSP inline a été recalculée et synchronisée dans `site/_headers` et `site/_worker.js`.
+- Le parcours est publié, mais le test réel de réception Brevo et de changement de mot de passe avec un compte utilisateur reste à faire. Aucun email réel de récupération n'a été envoyé et aucun mot de passe d'utilisateur n'a été modifié pendant le déploiement.
+- Les workflows GitHub Actions associés à la PR ont échoué avant l'allocation d'un runner (`runner_id=0`, aucune étape exécutée). Le déploiement Cloudflare, lui, a été confirmé indépendamment comme réussi.
 
 
 ## 2026-12-10 — Historique IA privé et synchronisé par compte
