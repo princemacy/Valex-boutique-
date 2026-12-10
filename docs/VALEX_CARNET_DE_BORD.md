@@ -463,3 +463,14 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
   - `admin_kobara_refund_reconcile(...)` appelle `require_role(['owner','admin'], true)` avant toute mutation comptable.
   - `admin_kobara_refunds_list()` appelle également `require_role(['owner','admin'], true)` avant de retourner la file ; les numéros de destination sont masqués.
 - Aucun retrait de privilège n'est justifié pour ces deux fonctions. Le compteur Advisor augmente parce que ces RPC administratifs doivent être appelables par le rôle authentifié, puis contrôler le rôle métier à l'intérieur ; cela reste un avertissement de lint, pas la preuve d'un accès anonyme ou non autorisé.
+
+
+### 2026-12-10 16:45 UTC — test réel de récupération de mot de passe (problème #7)
+- L'utilisateur confirme avoir reçu l'e-mail après un test « mot de passe oublié » sur le site de production.
+- Vérification des logs Supabase : `POST /recover`, action `user_recovery_requested`, HTTP 200 à 16:45:51 UTC; événement d'audit correspondant à 16:45:50 UTC avec le même request_id.
+- Aucun échec Auth n'apparaît pour cette demande. La réception du message est confirmée par le retour utilisateur.
+- Ce test valide le parcours de demande de récupération et la livraison vers le destinataire testé. Il ne prouve pas que les clients externes hors équipe Supabase peuvent recevoir les e-mails : le SMTP intégré Supabase peut limiter les destinataires aux membres de l'équipe. Il ne valide pas non plus la confirmation d'inscription, le renvoi de confirmation, ni la fin du changement de mot de passe après clic.
+- Issue #55 mise à jour avec cette preuve et la portée limitée du test.
+- À faire : tester une adresse externe non membre de l'équipe pour signup/confirmation et recovery, vérifier le clic et le changement réel du mot de passe, et confirmer si SMTP personnalisé est activé. Ne pas affirmer que Brevo SMTP est actif sans preuve de configuration.
+
+**État du problème #7 : partiellement validé — recovery reçu; confirmation d'inscription et délivrabilité générale clients encore non vérifiées.**
