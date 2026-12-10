@@ -503,3 +503,20 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - Contrôle des privilèges par défaut postgres : anon et authenticated conservent arwdm, mais plus D, x, t (TRUNCATE, REFERENCES, TRIGGER).
 - Les ACL du rôle système `supabase_admin` ne sont pas modifiées.
 - Migration versionnée et commitée dans GitHub : `supabase/migrations/20261210175206_revoke_client_table_ddl_privileges.sql`, commit `39fc8d66110bfaa8a2ea59090af6397bebe934b3`.
+
+
+## 2026-12-10 17:55 UTC — privilège PostgreSQL 17 MAINTAIN
+
+- Le contrôle après la première migration a révélé un privilège supplémentaire propre à PostgreSQL 17 : `MAINTAIN`, encore accordé à anon/authenticated sur respectivement 58 et 62 tables.
+- Ce privilège permet les opérations de maintenance VACUUM/ANALYZE ; les rôles API clients n'en ont pas besoin.
+- Migration de production appliquée : `20261210175500_revoke_client_table_maintain_privilege`.
+  - Révocation de `MAINTAIN` sur toutes les tables de `public` pour anon/authenticated.
+  - Révocation du même privilège dans les privilèges par défaut du rôle `postgres`.
+- Vérification finale sur les 132 tables :
+  - 0 privilège client MAINTAIN.
+  - 0 privilège client TRUNCATE.
+  - 0 privilège client REFERENCES.
+  - 0 privilège client TRIGGER.
+  - 0 table sans RLS.
+- ACL par défaut du rôle postgres pour les tables public : anon/authenticated conservent seulement `SELECT, INSERT, UPDATE, DELETE` (`arwd`) ; les privilèges objet DDL/maintenance sont absents. service_role et postgres conservent leurs droits administratifs.
+- Migration versionnée dans GitHub : `supabase/migrations/20261210175500_revoke_client_table_maintain_privilege.sql`, commit `8f155ac519eadf15a38e658194d15b04d45e3c0c`.
