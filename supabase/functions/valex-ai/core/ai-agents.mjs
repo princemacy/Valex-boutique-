@@ -31,12 +31,17 @@ export function planAgents(input = {}) {
   if (selected.size === 1) selected.add(side);
   if (selected.size > 2) selected.add("quality");
   selected.add("reporter");
+  const specialistCount = [...selected].filter((id) =>
+    !["orchestrator", "security", "quality", "reporter"].includes(id)
+  ).length;
   return {
     agents: [...selected],
-    parallel: [...selected].filter((id) => !["orchestrator", "quality", "reporter"].includes(id)).length > 1,
+    parallel: [...selected].filter((id) => !["orchestrator", "security", "quality", "reporter"].includes(id)).length > 1,
     requiresQualityReview: selected.has("quality"),
-    // This is a planning estimate only. It is never a charge or a client-authorized price.
-    complexity: selected.size >= 5 ? "high" : selected.size >= 4 ? "medium" : "low",
+    specialistCount,
+    // Complexity excludes mandatory governance agents so a simple request stays low-cost.
+    // This is a planning estimate only, never a charge or client-authorized price.
+    complexity: specialistCount >= 3 ? "high" : specialistCount >= 2 ? "medium" : "low",
   };
 }
 
