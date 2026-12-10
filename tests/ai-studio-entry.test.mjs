@@ -9,6 +9,7 @@ test("le panneau IA remplace l'ancien bouton de lancement du Studio séparé", (
   const hub = site("ai-hub.js");
   const page = site("index.html");
   const worker = site("_worker.js");
+  const sw = site("sw.js");
   assert.match(agent, /import ["']\.\/ai-hub\.js["']/);
   assert.match(hub, /vahub-assistant-btn/);
   assert.match(hub, /vahub-history-btn/);
@@ -16,6 +17,7 @@ test("le panneau IA remplace l'ancien bouton de lancement du Studio séparé", (
   assert.match(hub, /ai_conversation_messages/);
   assert.doesNotMatch(page, /ai-studio-entry\.js/);
   assert.match(worker, /open-ai/);
+  assert.match(sw, /url\.pathname === "\/ai-hub\.js"/);
   assert.doesNotMatch(worker, /VALEX_AI_STUDIO_HTML/);
   const moduleSource = hub.replace(/^import .*;\s*/m, "").replace(/^export .*;?\s*$/m, "");
   assert.doesNotThrow(() => new Function(moduleSource), "le module IA intégré doit être syntaxiquement valide");
