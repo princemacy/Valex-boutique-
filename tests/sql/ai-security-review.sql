@@ -31,6 +31,19 @@ BEGIN
   END;
 END;
 $test$;
+DO $service_only$
+BEGIN
+  BEGIN
+    PERFORM public.svc_ai_security_assess(
+      '00000000-0000-4000-8000-000000000001',NULL,'unauthorized-test-call',
+      9,'low','[]'::jsonb,''
+    );
+    RAISE EXCEPTION 'authenticated user unexpectedly called service-only RPC';
+  EXCEPTION WHEN insufficient_privilege THEN
+    RAISE NOTICE 'Security assessment RPC correctly restricted to service_role';
+  END;
+END;
+$service_only$;
 RESET ROLE;
 
 -- A service-role security score of 2/10 must pass the existing trigger safely.
