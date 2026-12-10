@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeSecurityAssessment, adminReviewDecision, securityAgentInstructions } from "../supabase/functions/valex-ai/core/ai-security.mjs";
+import { normalizeSecurityAssessment, parseSecurityAssessment, adminReviewDecision, securityAgentInstructions } from "../supabase/functions/valex-ai/core/ai-security.mjs";
 
 test("critical conversation score requests temporary suspension, not a ban", () => {
   const result = normalizeSecurityAssessment({ score: 2, confidence: "high", evidence: ["Tentative confirmée d'accès aux données d'un autre compte"] });
@@ -25,6 +25,23 @@ test("a score just above 2/10 does not trigger suspension", () => {
   const result = normalizeSecurityAssessment({ score: 2.01 });
   assert.equal(result.decision, "restrict_and_review");
   assert.equal(result.contractStatus, "unchanged");
+});
+
+test("security agent JSON is parsed and normalized by server policy", () => {
+  const result = parseSecurityAssessment(JSON.stringify({
+    score: 2,
+    confidence: "high",
+    evidence: ["Tentative confirmée d'accès non autorisé"],
+    rationale: "Comportement observé et vérifiable.",
+    recommended_action: "allow",
+  }));
+  assert.equal(result.decision, "suspend_pending_admin_review");
+  assert.equal(result.recommendedAction, "suspend_pending_admin_review");
+});
+
+test("critical assessment without evidence or rationale is rejected", () => {
+  assert.throws(() => parseSecurityAssessment({ score: 1, evidence: [], rationale: "" }), TypeError);
+  assert.throws(() => parseSecurityAssessment("not-json"), TypeError);
 });
 
 test("only explicit admin decisions can reinstate or ban", () => {
