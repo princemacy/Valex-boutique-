@@ -22,8 +22,8 @@ test('the fixed navigation contains the five approved destinations and labels', 
 test('the navigation preserves accessible active state and reduced-motion support', () => {
   assert.match(js, /aria-current/);
   assert.match(js, /bellcnt/);
-  assert.match(js, /sessionStorage\\.setItem\\('valex_inb','notif'\\)/);
-  assert.match(js, /dispatchEvent\\(new Event\\('hashchange'\\)\\)/);
+  assert.match(js, /sessionStorage\.setItem\('valex_inb','notif'\)/);
+  assert.match(js, /dispatchEvent\(new Event\('hashchange'\)\)/);
   assert.match(css, /prefers-reduced-motion/);
   assert.doesNotMatch(css, /\.vx-nav-badge\{[^}]*display:grid!important/);
 });
