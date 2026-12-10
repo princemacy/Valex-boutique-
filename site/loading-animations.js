@@ -43,7 +43,7 @@
     const isOrder = button.id === "kobara-place" && /préparation du paiement/i.test(button.textContent || "");
     const spinner = button.querySelector(".spin");
     if (!isOrder && !spinner) {
-      if (!button.disabled) delete button.dataset.vaLoading;
+      if (!button.disabled) { delete button.dataset.vaLoading; button.classList.remove("va-is-loading"); }
       return;
     }
     if (button.dataset.vaLoading === "1") return;
@@ -52,6 +52,7 @@
     const isLogin = button.id === "liGo" || button.id === "gIn" || /connexion/i.test(label);
     const mode = isOrder ? "fill" : isLogin ? "draw" : "swing";
     button.dataset.vaLoading = "1";
+    button.classList.add("va-is-loading");
     button.replaceChildren(mark(mode));
     const text = document.createElement("span");
     text.textContent = label;
@@ -76,10 +77,21 @@
   document.addEventListener("click", event => {
     const button = event.target.closest && event.target.closest("#gIn");
     if (!button || button.disabled) return;
+    const original = button.innerHTML;
     button.dataset.vaLoading = "1";
+    button.dataset.vaGooglePending = "1";
+    button.classList.add("va-is-loading");
     button.replaceChildren(mark("draw"));
     const text = document.createElement("span");
     text.textContent = "Connexion à Google…";
     button.appendChild(text);
+    window.setTimeout(() => {
+      if (button.isConnected && button.dataset.vaGooglePending === "1") {
+        button.innerHTML = original;
+        delete button.dataset.vaGooglePending;
+        delete button.dataset.vaLoading;
+        button.classList.remove("va-is-loading");
+      }
+    }, 10000);
   }, true);
 })();
