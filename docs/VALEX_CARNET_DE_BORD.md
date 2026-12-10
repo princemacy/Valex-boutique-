@@ -300,3 +300,5 @@ Pour chaque bug :
 
 - Audit supplémentaire : la policy `media_staging_owner_insert` n'exigeait qu'un dossier au nom de l'utilisateur. La PR #128 ajoute une vérification de la ligne `media_assets` pending, de `uploaded_by=auth.uid()`, du chemin autorisé et du droit boutique/délégué avant l'upload. Cela empêche de contourner le quota par un upload direct dans le bucket privé.
 - La migration `20261210144000_require_media_asset_before_staging_upload.sql` a passé un dry-run transactionnel sur le schéma de production (`BEGIN/ROLLBACK`), sans changement persistant.
+
+- PR #129 ajoute une contrainte PostgreSQL empêchant qu'une image produit/boutique en statut `pending` ou `quarantined` soit enregistrée dans un bucket public. Le contrôle est complémentaire aux politiques Storage et à la réservation de quota. Dry-run transactionnel effectué; zéro ligne actuelle ne viole cette règle. Fusion/déploiement en attente des checks.
