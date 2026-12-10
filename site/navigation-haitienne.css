@@ -17,6 +17,7 @@
   box-shadow:0 -4px 18px rgba(26,26,26,.055)!important;
   box-sizing:border-box!important;
 }
+#tabbar.hidden[data-vx-nav="true"]{display:none!important}
 #tabbar .vx-nav-list{
   display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;
   width:100%!important;height:68px!important;min-height:68px!important;
