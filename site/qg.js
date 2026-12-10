@@ -191,7 +191,7 @@
         return;
       }
       panel.innerHTML =
-        '<div class="card__h">🛡️ <h3>Vérifications de sécurité IA</h3><span class="badge badge--warn" style="margin-left:auto">' + cases.length + ' en attente</span></div>' +
+        '<div class="card__h">🛡️ <h3>Vérifications de sécurité IA</h3><span class="badge badge--warn" style="margin-left:auto">' + cases.length + ' en attente</span><button class="btn btn--ghost btn--sm" id="qgAiRefresh">Actualiser</button></div>' +
         '<div class="card__b"><p class="t-small">Une note de 2/10 ou moins déclenche une suspension temporaire. Seul un administrateur MFA peut rétablir ou bannir le compte après examen.</p>' +
         '<div class="qglist">' + cases.map((item) => {
           const username = [item.first_name,item.last_name].filter(Boolean).join(" ").trim() || item.username || "Compte";
@@ -200,6 +200,7 @@
           return '<article class="qgrow" style="display:block;padding:14px 0;border-bottom:1px solid var(--line)">' +
             '<div class="qgrow__l"><span><b>' + escapeHtml(username) + '</b><em>' + escapeHtml(item.role || "Utilisateur") + ' · ' + escapeHtml(new Date(item.created_at).toLocaleString("fr-HT")) + '</em></span>' +
             '<span class="badge badge--out">' + escapeHtml(Number(item.score).toFixed(2)) + '/10</span></div>' +
+            '<p class="t-small">Confiance : ' + escapeHtml(item.confidence || "non précisée") + (item.account_blocked ? ' · Compte suspendu' : ' · Compte non bloqué') + '</p>' +
             '<p style="margin:10px 0 6px">' + escapeHtml(item.rationale || "Aucune justification fournie.") + '</p>' +
             (evidence.length ? '<ul>' + evidence.map((entry) => '<li>' + escapeHtml(entry) + '</li>').join("") + '</ul>' : '') +
             (item.previously_blocked ? '<p class="t-small">Attention : ce compte était déjà suspendu avant ce dossier. Le rétablir ici ne supprimera pas cette suspension antérieure.</p>' : '') +
@@ -208,6 +209,8 @@
             (protectedAdmin ? '' : '<button class="btn btn--ghost btn--sm" data-ai-review="' + escapeHtml(item.id) + '" data-ai-decision="ban">Bannir</button>') +
             '</div></article>';
         }).join("") + '</div></div>';
+      const refresh = panel.querySelector("#qgAiRefresh");
+      if (refresh) refresh.addEventListener("click", () => { void loadSecurityCases(panel); });
       panel.querySelectorAll("[data-ai-review]").forEach((button) => {
         button.addEventListener("click", async () => {
           const decision = button.getAttribute("data-ai-decision");
