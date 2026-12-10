@@ -146,8 +146,7 @@ async function checkSupportHistoryIsolation(browser) {
     await consent.locator('[data-choice="rejected"]').click();
     await consent.waitFor({ state: "detached", timeout: 5000 });
   }
-  // The persistent privacy-settings shortcut also sits above the page's
-  // fixed support launcher on small viewports. Remove only this test UI.
+  // No floating privacy shortcut should remain after the visitor has chosen.
   await page.locator("#va-analytics-settings").evaluate((node) => node.remove()).catch(() => {});
   await page.locator("#agentBtn").waitFor({ state: "visible", timeout: 15000 });
   await page.locator("#agentBtn").click();
@@ -170,7 +169,18 @@ async function checkAiStudio(browser) {
   const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 384, height: 854 }, deviceScaleFactor: 3.75, isMobile: true, hasTouch: true });
   const page = await context.newPage();
   const errors = [];
+  const sentPayloads = [];
+  let proStatus = { buyer: false, seller: false };
   page.on("pageerror", (error) => errors.push(error.message));
+  await page.route("**/functions/v1/valex-ai", async (route) => {
+    const body = route.request().postDataJSON() || {};
+    if (body.task === "persona_status") {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ pro_buyer: proStatus.buyer, pro_seller: proStatus.seller }) });
+      return;
+    }
+    sentPayloads.push(body);
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ answer: "Réponse de test : " + String(body.question || "") }) });
+  });
   const jwtFor = (sub) => `e30.${Buffer.from(JSON.stringify({ sub })).toString("base64url")}.signature`;
   const globalSentinel = "VALEX_UNSCOPED_HISTORY_MUST_NOT_APPEAR";
   const ownerASentinel = "VALEX_OWNER_A_PRIVATE_HISTORY";
@@ -184,7 +194,7 @@ async function checkAiStudio(browser) {
   }, { token: jwtFor("user-a"), globalSentinel, ownerASentinel });
   const response = await page.goto(baseUrl + "/ai-studio", { waitUntil: "domcontentloaded", timeout: 60000 });
   assert.equal(response?.status(), 200, "AI Studio should return HTTP 200");
-  await page.waitForTimeout(800);
+  await page.waitForFunction(() => document.body.innerText.includes("Maky"), null, { timeout: 10000 });
   const result = await page.evaluate(() => ({
     title: document.title,
     body: document.body.innerText,
@@ -193,40 +203,82 @@ async function checkAiStudio(browser) {
     sentry: Boolean(document.querySelector('script[src*="sentry-monitor.js"]')),
   }));
   assert.match(result.title, /VAlex/i);
-  assert.match(result.body, /Naya/i);
+  assert.match(result.body, /Maky/i);
   assert.ok(result.sentry, "AI Studio should load the Sentry monitor bootstrap");
   assert.ok(result.width <= result.viewport + 2, "AI Studio should not overflow horizontally on mobile");
   const firstOwnerText = await page.locator("#list").innerText();
   assert.ok(firstOwnerText.includes(ownerASentinel), "AI Studio should load the current owner's local history");
   assert.ok(!firstOwnerText.includes(globalSentinel), "unscoped legacy history must never be shown to a signed-in account");
 
+  await page.locator("#plus").click();
+  await page.locator("#menu .opt").first().waitFor({ state: "visible", timeout: 5000 });
+  let options = await page.locator("#menu").innerText();
+  assert.match(options, /Maky/i, "standard buyer assistant should be Maky");
+  assert.match(options, /Vira/i, "standard shop assistant should be Vira");
+  assert.match(options, /Luma/i, "photo studio should remain available");
+  await page.locator("#menu .opt").filter({ hasText: "Vira" }).click();
+  await page.waitForFunction(() => document.body.innerText.includes("Vous écrivez à Vira"));
+
+  proStatus = { buyer: true, seller: true };
   await page.evaluate(({ token, ownerBSentinel }) => {
     localStorage.setItem("sb-amigpgmtbyfobbcjlave-auth-token", JSON.stringify({ access_token: token }));
     localStorage.setItem("valex-studio-v2:user-b", JSON.stringify({ ownerId: "user-b", current: "owner-b", sessions: [{ id: "owner-b", title: "Owner B", updated: 3, msgs: [{ id: "b", role: "user", ai: "acheteur", text: ownerBSentinel }] }] }));
   }, { token: jwtFor("user-b"), ownerBSentinel });
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.waitForTimeout(300);
+  await page.waitForFunction(() => document.body.innerText.includes("Macy"), null, { timeout: 10000 });
   const secondOwnerText = await page.locator("#list").innerText();
   assert.ok(secondOwnerText.includes(ownerBSentinel), "AI Studio should load the second owner's own history");
   assert.ok(!secondOwnerText.includes(ownerASentinel), "AI Studio must not show the previous account's history");
   assert.ok(!secondOwnerText.includes(globalSentinel), "unscoped legacy history must remain hidden");
 
   await page.locator("#plus").click();
-  await page.locator("#menu .opt").first().waitFor({ state: "visible", timeout: 5000 });
-  const options = await page.locator("#menu").innerText();
-  assert.match(options, /Naya/i, "assistant menu should include the buyer assistant");
-  assert.match(options, /Kanel/i, "assistant menu should include the shop assistant");
-  assert.match(options, /Luma/i, "assistant menu should include the image assistant");
+  options = await page.locator("#menu").innerText();
+  assert.match(options, /Macy/i, "Pro buyer persona should be Macy");
+  assert.match(options, /Ulyss/i, "Pro shop persona should be Ulyss");
+  assert.match(options, /Luma/i, "photo studio should remain available");
 
-  await page.locator("#menu .opt").filter({ hasText: "Kanel" }).click();
-  await page.waitForFunction(() => document.body.innerText.includes("Vous écrivez à Kanel"));
+  await page.locator("#menu .opt").filter({ hasText: "Ulyss" }).click();
+  await page.waitForFunction(() => document.body.innerText.includes("Vous écrivez à Ulyss"));
+  await page.locator("#txt").fill("Question test vendeur");
+  await page.locator("#send").click();
+  await page.waitForFunction(() => document.querySelector("#list")?.innerText.includes("Réponse de test : Question test vendeur"));
+  assert.equal(sentPayloads.at(-1)?.assistant_persona, "ulyss", "Pro shop requests must route to Ulyss");
+
   await page.locator("#plus").click();
-  await page.locator("#menu .opt").filter({ hasText: "Luma" }).click();
-  await page.waitForFunction(() => document.body.innerText.includes("Vous écrivez à Luma"));
+  await page.locator("#menu .opt").filter({ hasText: "Macy" }).click();
+  await page.waitForFunction(() => document.body.innerText.includes("Vous écrivez à Macy"));
+  await page.locator("#txt").fill("Question test acheteur");
+  await page.locator("#send").click();
+  await page.waitForFunction(() => document.querySelector("#list")?.innerText.includes("Réponse de test : Question test acheteur"));
+  assert.equal(sentPayloads.at(-1)?.assistant_persona, "macy", "Pro buyer requests must route to Macy");
+
   assert.deepEqual(errors, [], "AI Studio should not throw uncaught JavaScript errors");
   await context.close();
 }
 
+async function checkPrivacyConsent(browser) {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 384, height: 854 }, isMobile: true, hasTouch: true });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const response = await page.goto(baseUrl + "/", { waitUntil: "domcontentloaded", timeout: 60000 });
+  assert.equal(response?.status(), 200, "homepage should return HTTP 200");
+  const consent = page.locator("#va-analytics-consent");
+  await consent.waitFor({ state: "visible", timeout: 10000 });
+  await consent.locator('[data-choice="accepted"]').click();
+  await consent.waitFor({ state: "detached", timeout: 5000 });
+  assert.equal(await page.locator("#va-analytics-settings").count(), 0, "floating privacy shortcut must disappear after consent");
+  await page.reload({ waitUntil: "domcontentloaded" });
+  assert.equal(await page.locator("#va-analytics-consent").count(), 0, "saved consent must not reopen the banner");
+  assert.equal(await page.locator("#va-analytics-settings").count(), 0, "no floating privacy shortcut should be recreated");
+  await page.evaluate(() => { location.hash = "#/confidentialite"; });
+  const settings = page.locator("#view [data-va-analytics-settings]");
+  await settings.waitFor({ state: "visible", timeout: 10000 });
+  await settings.click();
+  await page.locator("#va-analytics-consent").waitFor({ state: "visible", timeout: 5000 });
+  assert.deepEqual(errors, [], "privacy settings should not throw uncaught JavaScript errors");
+  await context.close();
+}
 async function checkAuthEmailCooldown(browser) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, ignoreHTTPSErrors: true });
   const page = await context.newPage();
@@ -267,9 +319,10 @@ try {
   await checkBuyerWalletHandshake(browser);
   await checkPartnerRoute(browser);
   await checkSupportHistoryIsolation(browser);
+  await checkPrivacyConsent(browser);
   await checkAiStudio(browser);
   await checkAuthEmailCooldown(browser);
-  console.log("PASS: production homepage responsive checks, buyer-wallet READY handshake, and AI Studio mobile smoke test", responsive);
+  console.log("PASS: responsive homepage, buyer-wallet handshake, privacy consent lifecycle, partner route, and AI persona routing", responsive);
 } finally {
   await browser.close();
 }

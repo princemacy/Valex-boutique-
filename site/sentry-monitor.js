@@ -13,7 +13,7 @@
 
     window.Sentry.init({
       environment: "production",
-      release: "valex-boutique@2026.12.09",
+      release: "valex-boutique@2026.12.10",
       sendDefaultPii: false,
       maxBreadcrumbs: 0,
       tracesSampleRate: 0,
