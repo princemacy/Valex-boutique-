@@ -217,7 +217,7 @@ test("un premier compte Google doit ajouter un mot de passe VAlex au même utili
   assert.match(html, /sb\.auth\.updateUser\(\{password,data:metadata\}\)/);
   assert.match(html, /forceGooglePasswordRoute/);
   assert.match(html, /Se déconnecter/);
-  assert.match(html, /8 caractères minimum/);
+  assert.match(html, /12 caractères minimum/);
 });
 
 test("le consentement Analytics retire toutes les bannières et respecte le choix enregistré", () => {
