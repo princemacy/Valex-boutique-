@@ -1344,3 +1344,16 @@ test("Buyer wallet canonical asset redirects remain embeddable inside the SPA", 
   assert.ok(worker.includes('headers.set("x-frame-options", "SAMEORIGIN")'));
   assert.ok(worker.includes(`policy.replace("frame-ancestors 'none'", "frame-ancestors 'self'")`));
 });
+
+
+test("AI hub enforces persisted roles, trusted history, and QG MFA",()=>{
+ const ai=repoFile("supabase/functions/valex-ai/index.ts");
+ const guardMigration=repoFile("supabase/migrations/20261210013000_harden_ai_guard_events_admin_mfa.sql");
+ assert.match(ai,/persona_status/);
+ assert.match(ai,/ownedConversation\\.assistant_mode !== "auto" && ownedConversation\\.assistant_mode !== expectedMode/);
+ assert.doesNotMatch(ai,/body\\.assistant_mode === "auto"/);
+ assert.match(ai,/h\\.role === "user"/);
+ assert.match(ai,/qgClient\\.rpc\\("is_admin"\\)/);
+ assert.match(ai,/qgClient\\.rpc\\("current_aal"\\)/);
+ assert.match(guardMigration,/USING \\(public\\.is_admin\\(\\)\\)/);
+});
