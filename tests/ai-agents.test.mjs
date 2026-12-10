@@ -24,6 +24,13 @@ test("support requests select the dedicated support specialist", () => {
   assert.equal(plan.complexity, "low");
 });
 
+test("standalone seller photo editing selects only the image specialist", () => {
+  const plan = planAgents({ task: "seller_photo", side: "seller", hasImage: true });
+  assert.ok(plan.agents.includes("image"));
+  assert.ok(!plan.agents.includes("seller"));
+  assert.equal(plan.complexity, "low");
+});
+
 test("composite research and image request adds specialists and quality review", () => {
   const plan = planAgents({ task: "assistant", question: "Compare les sources sur ce produit", hasImage: true, wantsWeb: true });
   assert.ok(plan.agents.includes("image"));
