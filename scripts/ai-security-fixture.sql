@@ -132,4 +132,10 @@ INSERT INTO public.credit_costs(code,side,kind,cost_min,cost_max) VALUES
 ('seller_fraud_scan','seller','chat',2,2),
 ('seller_shop_layout','seller','chat',5,5),
 ('seller_macy','seller','chat',4,4),
-('seller_ulyss','seller','chat',12,12);
+('seller_ulyss','seller','chat',12,12),
+('photo_light_enhance','seller','photo',2,2),
+('photo_new_scene','seller','photo',5,5),
+('photo_pro_background','seller','photo',3,3),
+('photo_protected_retouch','seller','photo',7,7),
+('photo_three_variants','seller','photo',12,12),
+('photo_remove_bg','seller','photo',1,1);
