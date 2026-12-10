@@ -630,3 +630,15 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - Le CHECK de `orders.pay_code` accepte désormais NULL avant trigger ou exactement 8 chiffres après trigger.
 - Security Advisor : 0 issue critical ; avertissements inchangés à 24 anon / 215 authenticated.
 - CI après le dernier commit documentaire `5e6bc6ceff11806254f1fc0850bccd5d9ff20bf2` : les 4 workflows échouent encore avant allocation runner (run Verify `48611849630`, Partner SQL `48611849751`, AI quota `48611849728`, Worker UI `48611849637`). Les jobs ont runner_id=0 et steps=0. Aucun code de test n'a été exécuté.
+
+
+## 2026-12-10 18:05 UTC — contrôles du registre staff et MFA
+
+- `private.staff_accounts` contient 0 compte avant et après les tests ; la table privée n'est pas accessible en lecture/écriture à anon/authenticated.
+- Tests SQL transactionnels avec claims simulés :
+  - acheteur AAL2 appelant `staff_register(..., 'moderator')` : refus `acces_refuse`.
+  - administrateur AAL1 : refus `acces_refuse`.
+  - administrateur AAL2 : enregistrement temporaire d'un profil acheteur comme moderator réussi ; la ligne a été annulée par ROLLBACK.
+  - confirmation MFA du compte temporaire sans facteur vérifié : refus `mfa_non_verifie`.
+- Après ROLLBACK : 0 ligne `Temporary QA Staff` / `Temporary MFA QA` dans `private.staff_accounts`.
+- Limite : tests SQL avec claims JWT simulés ; aucun compte ni session HTTP staff réelle n'a été créé.
