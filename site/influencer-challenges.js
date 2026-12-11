@@ -136,7 +136,7 @@
     if (cc.error) throw cc.error;
 
     state.shops = sh.data || [];
-    state.eligibleShops = state.shops.filter(x => x.status === "approved" && x.is_active && !x.is_demo);
+    state.eligibleShops = state.shops.filter(x=>x.status==="approved"&&x.is_active&&!x.is_demo);
     state.tiktok = tt.data || null;
     state.myParticipations = pp.data || [];
     state.challenges = cc.data || [];
@@ -167,7 +167,7 @@
     if (state.eligibleShops.length) {
       const pr = await client.from("products").select("id,title,shop_id")
         .in("shop_id", state.eligibleShops.map(x => x.id))
-        .eq("is_demo", false).eq("status", "published")
+        .eq("is_demo",false).eq("status","published")
         .order("created_at", { ascending: false }).limit(150);
       if (pr.error) throw pr.error;
       state.products = pr.data || [];
@@ -429,7 +429,7 @@
         product.replaceChildren();
         const none = add(product, el("option", "Campagne sans produit lié"));
         none.value = "";
-        products.filter(x => x.shop_id === shop.value).forEach(x => {
+        products.filter(x=>x.shop_id===shop.value).forEach(x => {
           const opt = add(product, el("option", x.title));
           opt.value = x.id;
         });
