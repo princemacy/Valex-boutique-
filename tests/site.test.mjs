@@ -1519,7 +1519,7 @@ test("les photos produit privées ne sont jamais demandées dans le bucket publi
   const migration = repoFile("supabase/migrations/20261211004000_public_catalog_only_approved_product_images.sql");
   assert.match(migration, /security_invoker\s*=\s*true/i);
   assert.match(migration, /m\.bucket\s*=\s*'product-images'\s+AND\s+m\.status\s*=\s*'approved'/i);
-  assert.match(migration, /m\.bucket\s*=\s*'media-staging'/i);
+  assert.match(migration, /NOT EXISTS/i);
   assert.match(migration, /visible_image/);
   assert.match(html, /await hydrateStagedMediaPreviews\(storedImages\.map\(im=>im\.storage_path\)\)/);
   assert.match(html, /from\('catalog_products'\)\s*\.select\('image_paths'\)/);
