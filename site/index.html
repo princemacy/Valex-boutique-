@@ -3388,7 +3388,7 @@ const V={
       '<div class="card enter"><div class="empty"><div class="empty__ic">'+ico('box')+'</div>'+
       '<h3>Rien à vendre pour l\'instant</h3>'+
       '<p>Photographiez un article sur fond clair, choisissez sa catégorie et ses tailles, publiez. Comptez cinq minutes.</p>'+
-      '<a class="btn btn--mango" href="#/produits/nouveau">Créer mon premier produit</a></div></div>'));
+      (partnerAddAction?'<a class="btn btn--mango" href="#/produits/nouveau">Créer mon premier produit</a>':'')+'</div></div>'));
     $('.pitem').forEach(e=>{
       if(S.partnerContext && !partnerPerms.has('products.update')){e.disabled=true;e.setAttribute('aria-disabled','true');}
       else e.onclick=()=>go('#/produits/'+e.dataset.id);
@@ -3744,7 +3744,7 @@ const V={
                  if(error)throw error; }
         }
         busy(btn,false);
-        toast(keepDraft?'Brouillon enregistré. Les photos attendent la validation de la modération avant publication.':(status==='published'?'Produit publié.':'Brouillon enregistré.'));
+        toast(S.partnerContext?'Modifications enregistrées.':(keepDraft?'Brouillon enregistré. Les photos attendent la validation de la modération avant publication.':(status==='published'?'Produit publié.':'Brouillon enregistré.')));
         go('#/produits');
       }catch(err){ busy(btn,false); fail(err,'Enregistrement'); }
     }
