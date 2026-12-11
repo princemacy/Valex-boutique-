@@ -178,7 +178,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v35/);
+  assert.match(sw, /valex-static-v36/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
@@ -1515,7 +1515,7 @@ test("les trois animations et le chargement global flouté sont intégrés", () 
 
 test("le service worker invalide le cache précédent et précache les animations", () => {
   const worker = site("sw.js");
-  assert.match(worker, /const CACHE = "valex-static-v35"/);
+  assert.match(worker, /const CACHE = "valex-static-v36"/);
   assert.match(worker, /"\/loading-animations\.css\?v=20261210-4"/);
   assert.match(worker, /"\/loading-animations\.js\?v=20261210-4"/);
 });
@@ -1687,7 +1687,7 @@ test("les ressources partenaires sont versionnées et le cache PWA est invalidé
   const sw = site("sw.js");
   assert.ok(html.includes("/partner-dashboard.js?v=20261211-partner-dark1"));
   assert.ok(html.includes("/partner-dashboard.css?v=20261211-partner-dark1"));
-  assert.ok(sw.includes('const CACHE = "valex-static-v35"'));
+  assert.ok(sw.includes('const CACHE = "valex-static-v36"'));
   assert.ok(sw.includes("/partner-dashboard.css?v=20261211-partner-dark1"));
 });
 
