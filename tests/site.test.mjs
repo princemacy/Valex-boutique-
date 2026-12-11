@@ -1565,3 +1565,33 @@ test("le design partenaires dispose d’une navigation responsive dédiée", () 
   assert.ok(styles.includes("@media(max-width:900px)"));
   assert.ok(styles.includes("@media(max-width:560px)"));
 });
+
+test("le portail partenaire utilise les opérations sécurisées de contexte, catalogue, commandes et contenu", () => {
+  const dashboard = site("partner-dashboard.js");
+  for (const rpc of ["seller_partner_shop_context", "seller_partner_shop_orders", "seller_partner_shop_content_update"]) {
+    assert.ok(dashboard.includes(rpc), "RPC manquante : " + rpc);
+  }
+  for (const page of ["renderCatalogue", "renderOrders", "renderContent"]) {
+    assert.ok(dashboard.includes("function " + page), "page manquante : " + page);
+  }
+});
+
+test("l’éditeur vendeur est limité au contexte partenaire et respecte les permissions", () => {
+  const app = site("index.html");
+  assert.ok(app.includes("window.VAlexPartnerBridge"));
+  assert.ok(app.includes("seller_partner_shop_context"));
+  assert.ok(app.includes("S.partnerContext && seg!=='produits'"));
+  assert.ok(app.includes("partnerPerms.has('products.create')"));
+  assert.ok(app.includes("partnerPerms.has('products.update')"));
+  assert.ok(app.includes("partnerPerms.has('media.manage')"));
+  assert.ok(app.includes("partnerPerms.has('products.delete')"));
+  assert.ok(app.includes("status = p ? p.status : 'draft'"));
+});
+
+test("le module partenaire ne donne pas accès aux pages vendeur financières", () => {
+  const app = site("index.html");
+  assert.ok(app.includes("if(S.partnerContext && seg!=='produits')"));
+  assert.ok(app.includes("if(S.partnerContext) $('#tabbar').classList.add('hidden')"));
+  assert.ok(app.includes("S.shop = data.shop"));
+  assert.ok(app.includes("S.shop = S.partnerContext.originalShop || null"));
+});
