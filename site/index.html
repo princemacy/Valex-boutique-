@@ -9810,6 +9810,10 @@ const wiz={
             }else throw error;
           }else{
             if(!data?.user)throw new Error("Supabase n'a pas confirmé la création de la demande d'inscription.");
+            if(Array.isArray(data.user.identities)&&data.user.identities.length===0){
+              const {error:resendError}=await sb.auth.resend({type:'signup',email:em});
+              if(resendError)throw resendError;
+            }
             if(data.session||data.user.email_confirmed_at||data.user.confirmed_at){
               await sb.auth.signOut();
               throw new Error("La confirmation email obligatoire n'est pas activée dans Supabase. L'inscription a été interrompue par sécurité.");
@@ -9852,9 +9856,11 @@ const wiz={
           await sb.auth.signOut();
           throw new Error("Supabase n'a pas confirmé cette adresse. Aucun accès n'a été accordé.");
         }
+        const {data:updatedUser,error:metadataError}=await sb.auth.updateUser({data:metadata});
+        if(metadataError)throw metadataError;
         this.d.acc.emailVerified=true;
         this.d.acc.pending=false;
-        this.d.acc.verifiedUser=data.user;
+        this.d.acc.verifiedUser=updatedUser?.user||data.user;
         S.user=null;S.profile=null;S.shop=null;
         toast('Adresse email vérifiée. Définissez maintenant votre mot de passe pour ouvrir votre compte.');
         this.go(this.step+1);
