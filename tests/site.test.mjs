@@ -1512,3 +1512,17 @@ test("la route IA ouvre le panneau et conserve le composeur visible avec pièces
   assert.match(edge, /let photoContext = ""/);
   assert.match(edge, /Image jointe : /);
 });
+
+
+test("les photos produit privées ne sont jamais demandées dans le bucket public", () => {
+  const html = site("index.html");
+  const migration = repoFile("supabase/migrations/20261211004000_public_catalog_only_approved_product_images.sql");
+  assert.match(migration, /security_invoker\s*=\s*true/i);
+  assert.match(migration, /m\.bucket\s*=\s*'product-images'\s+AND\s+m\.status\s*=\s*'approved'/i);
+  assert.match(migration, /m\.bucket\s*=\s*'media-staging'/i);
+  assert.match(migration, /visible_image/);
+  assert.match(html, /await hydrateStagedMediaPreviews\(storedImages\.map\(im=>im\.storage_path\)\)/);
+  assert.match(html, /from\('catalog_products'\)\s*\.select\('image_paths'\)/);
+  assert.match(html, /images=storedImages\.filter\(im=>publicPaths\.has\(im\.storage_path\)\)/);
+  assert.match(html, /await hydrateStagedMediaPreviews\(\[S\.shop\.logo_url,S\.shop\.banner_url\]\)/);
+});
