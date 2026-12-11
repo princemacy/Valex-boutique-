@@ -2194,7 +2194,7 @@ async function upload(bucket,file,max,q,opts){
     throw error;
   }
   if(staged){
-    const {data:signed,error:signedError}=await sb.storage.from(targetBucket).createSignedUrl(path,300);
+    const {data:signed,error:signedError}=await sb.storage.from(targetBucket).createSignedUrl(path,3600);
     if(signedError||!signed?.signedUrl){
       await sb.storage.from(targetBucket).remove([path]);
       await storageRelease(claim.assetId,'URL de prévisualisation indisponible');
@@ -2208,26 +2208,36 @@ async function upload(bucket,file,max,q,opts){
 async function hydrateStagedMediaPreviews(paths){
   const list=[...new Set((Array.isArray(paths)?paths:[]).filter(p=>typeof p==='string'&&p&&!p.startsWith('demo:')))];
   if(!list.length||!S.shop||!S.shop.id)return;
-  const {data,error}=await sb.from('media_assets').select('storage_path').eq('shop_id',S.shop.id).eq('bucket','media-staging').in('storage_path',list);
+  const {data,error}=await sb.from('media_assets').select('id,storage_path').eq('shop_id',S.shop.id).eq('bucket','media-staging').in('storage_path',list);
   if(error)return;
+  list.forEach(path=>{STAGED_MEDIA_URLS.delete(path);STAGED_MEDIA_ASSETS.delete(path);});
   await Promise.all((data||[]).map(async a=>{
-    const {data:signed,error:signError}=await sb.storage.from('media-staging').createSignedUrl(a.storage_path,300);
-    if(!signError&&signed&&signed.signedUrl)STAGED_MEDIA_URLS.set(a.storage_path,signed.signedUrl);
+    const {data:signed,error:signError}=await sb.storage.from('media-staging').createSignedUrl(a.storage_path,3600);
+    if(!signError&&signed&&signed.signedUrl){
+      STAGED_MEDIA_URLS.set(a.storage_path,signed.signedUrl);
+      STAGED_MEDIA_ASSETS.set(a.storage_path,a.id);
+    }
   }));
 }
 async function attachStagedProductMedia(paths,productId){
   const list=[...new Set((Array.isArray(paths)?paths:[]).filter(p=>typeof p==='string'&&p&&!p.startsWith('demo:')))];
   if(!list.length)return {pending:0};
-  const {data,error}=await sb.from('media_assets').select('id,product_id,bucket,status,storage_path').eq('shop_id',S.shop.id).eq('bucket','media-staging').in('storage_path',list);
+  const {data,error}=await sb.from('media_assets').select('id,product_id,bucket,status,storage_path').eq('shop_id',S.shop.id).in('storage_path',list);
   if(error)throw error;
-  for(const asset of data||[]){
+  const assets=data||[];
+  const available=new Set(assets.map(asset=>asset.storage_path));
+  const expectedStaged=list.filter(path=>STAGED_MEDIA_URLS.has(path)||STAGED_MEDIA_ASSETS.has(path));
+  const missing=expectedStaged.filter(path=>!available.has(path));
+  if(missing.length)throw new Error('Une ou plusieurs photos privées ne sont plus accessibles. Rechargez le formulaire et réessayez.');
+  for(const asset of assets){
+    if(asset.bucket!=='media-staging')continue;
     if(asset.product_id&&asset.product_id!==productId)throw new Error('Une photo est déjà rattachée à un autre produit.');
     if(!asset.product_id){
       const {error:attachError}=await sb.rpc('storage_attach_product',{p_asset:asset.id,p_product:productId});
       if(attachError)throw attachError;
     }
   }
-  return {pending:(data||[]).filter(a=>['pending','quarantined'].includes(a.status)).length};
+  return {pending:assets.filter(a=>a.bucket==='media-staging'&&['pending','quarantined'].includes(a.status)).length};
 }
 
 /* ==========================================================
@@ -2263,6 +2273,7 @@ async function loadSession(){
   S.profile=p||null;
   const {data:sh}=await sb.from('shops').select('*').eq('owner_id',S.user.id).maybeSingle();
   S.shop=sh||null;
+  if(S.shop)await hydrateStagedMediaPreviews([S.shop.logo_url,S.shop.banner_url]);
 }
 
 /* Google fournit déjà les éléments d'identité. On ne les redemande pas
@@ -2801,7 +2812,17 @@ const V={
     if(error||!p){fail(error||new Error('Produit introuvable'),'Produit');go('#/');return;}
     const shop=p.shops||{}, cat=p.categories||{};
     const variants=(p.product_variants||[]).sort((a,b)=>a.position-b.position);
-    const images=(p.product_images||[]).sort((a,b)=>(b.is_primary-a.is_primary)||(a.position-b.position));
+    const storedImages=(p.product_images||[]).sort((a,b)=>(b.is_primary-a.is_primary)||(a.position-b.position));
+    const mine=!!(S.shop&&S.shop.id===shop.id);
+    let images=storedImages;
+    if(mine){await hydrateStagedMediaPreviews(storedImages.map(im=>im.storage_path));}
+    else{
+      const {data:publicMedia,error:publicMediaError}=await sb.from('catalog_products').select('image_paths').eq('id',id).maybeSingle();
+      if(location.hash!==routeToken)return;
+      if(publicMediaError||!publicMedia){this.set('<div class="card"><div class="empty"><h3>Article temporairement indisponible</h3><p>La photo de cet article attend sa validation. Réessayez plus tard.</p><a class="btn btn--pri" href="#/">Retour à l’accueil</a></div></div>');return;}
+      const publicPaths=new Set(publicMedia.image_paths||[]);
+      images=storedImages.filter(im=>publicPaths.has(im.storage_path));
+    }
     const prof=profOf(cat);
     let sel=variants.find(v=>v.stock>0)||variants[0]||null;
 
@@ -4377,6 +4398,7 @@ Object.assign(V,{
 
   /* ---------- FICHE PRODUIT ---------- */
   async product(id){
+    const routeToken=location.hash;
     topbar('back',{title:'Produit'});
     this.set('<div class="sk" style="aspect-ratio:1;border-radius:12px"></div><div class="sk sk-line" style="width:70%;margin-top:14px;height:22px"></div><div class="sk sk-line" style="width:40%"></div>');
     const {data:p,error}=await sb.from('products')
@@ -4386,10 +4408,23 @@ Object.assign(V,{
     sb.rpc('count_view',{p:id});
     const shop=p.shops||{}, cat=p.categories||{};
     const variants=(p.product_variants||[]).sort((a,b)=>a.position-b.position);
-    const images=(p.product_images||[]).sort((a,b)=>(b.is_primary-a.is_primary)||(a.position-b.position));
+    const storedImages=(p.product_images||[]).sort((a,b)=>(b.is_primary-a.is_primary)||(a.position-b.position));
     const prof=profOf(cat);
     const demo=p.is_demo||shop.is_demo;
-    const mine=S.shop&&S.shop.id===shop.id;
+    const mine=!!(S.shop&&S.shop.id===shop.id);
+    let images=storedImages;
+    if(mine){
+      await hydrateStagedMediaPreviews(storedImages.map(im=>im.storage_path));
+    }else{
+      const {data:publicMedia,error:publicMediaError}=await sb.from('catalog_products').select('image_paths').eq('id',id).maybeSingle();
+      if(location.hash!==routeToken)return;
+      if(publicMediaError||!publicMedia){
+        this.set('<div class="card"><div class="empty"><h3>Article temporairement indisponible</h3><p>La photo de cet article attend sa validation. Réessayez plus tard.</p><a class="btn btn--pri" href="#/">Retour à l’accueil</a></div></div>');
+        return;
+      }
+      const publicPaths=new Set(publicMedia.image_paths||[]);
+      images=storedImages.filter(im=>publicPaths.has(im.storage_path));
+    }
     let sel=variants.find(v=>v.stock>0)||variants[0]||null;
     const [{data:del},{data:pay},fols,favRes]=await Promise.all([
       sb.from('shop_delivery').select('*').eq('shop_id',shop.id).maybeSingle(),
