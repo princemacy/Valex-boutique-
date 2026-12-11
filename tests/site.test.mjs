@@ -1518,6 +1518,7 @@ test("les photos privées restent invisibles au public et prévisualisables par 
   const html = site("index.html");
   const migration = repoFile("supabase/migrations/20261211004000_public_catalog_only_approved_product_images.sql");
   const backfill = repoFile("supabase/migrations/20261211004500_backfill_staged_product_media_links.sql");
+  const deletedGuard = repoFile("supabase/migrations/20261211005000_exclude_deleted_media_from_public_catalog.sql");
   assert.match(migration, /SECURITY DEFINER/);
   assert.match(migration, /catalog_media_path_is_public/);
   assert.match(migration, /GRANT EXECUTE[^;]+TO anon, authenticated/i);
@@ -1530,4 +1531,8 @@ test("les photos privées restent invisibles au public et prévisualisables par 
   assert.match(html, /createSignedUrl\(a\.storage_path,3600\)/);
   assert.match(html, /await hydrateStagedMediaPreviews\(storedImages\.map\(im=>im\.storage_path\)\)/);
   assert.match(html, /from\('catalog_products'\)\.select\('image_paths'\)/);
+  assert.match(deletedGuard, /m\.deleted_at IS NULL/);
+  assert.match(html, /list\.forEach\(path=>\{STAGED_MEDIA_URLS\.delete\(path\)/);
+  assert.match(html, /if\(asset\.bucket!==\x27media-staging\x27\)continue/);
+  assert.match(html, /const routeToken=location\.hash/);
 });
