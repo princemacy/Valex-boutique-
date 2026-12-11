@@ -25,6 +25,8 @@ test("les actions défi utilisent les RPC existantes sans faux backend ni mouvem
 test("la vérification TikTok est manuelle et réservée à l’administration MFA", () => {
   assert.match(challenge, /admin_challenge_queue/);
   assert.match(challenge, /admin_challenge_review/);
+  assert.match(challenge, /admin_challenge_reject/);
+  assert.match(challenge, /Refuser cette participation/);
   assert.match(challenge, /published.required=true/);
   assert.match(challenge, /Contrôle manuel des participations/);
   assert.match(challenge, /vérifie manuellement le compte, la vidéo, les vues/);
@@ -41,8 +43,8 @@ test("les règles du module respectent les limites réelles et la devise HTG", (
 
 test("le Worker et le service worker servent la version reconstruite", () => {
   assert.match(worker, /challenge-route-guard\.js/);
-  assert.match(worker, /influencer-challenges\.js\?v=20261211-manual-admin2/);
-  assert.match(sw, /valex-static-v34/);
+  assert.match(worker, /influencer-challenges\.js\?v=20261211-manual-admin3/);
+  assert.match(sw, /valex-static-v35/);
 });
 
 test("le pont de navigation bloque l'accueil uniquement sur les routes Défis", async () => {
