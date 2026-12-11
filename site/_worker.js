@@ -468,8 +468,7 @@ async function challengeMedia(request, env, url) {
     const scope = url.searchParams.get("scope") || "";
     const visibility = url.searchParams.get("visibility") || "private";
     const type = (request.headers.get("content-type") || "").toLowerCase().split(";")[0].trim();
-    const size = Number(request.headers.get("content-length") || 0);
-    const coverTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
+    const size = Number(request.headers.get("content-length") || request.headers.get("x-file-size") || 0);
     const evidenceTypes = new Set(["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm", "video/quicktime"]);
     if (scope !== "challenge-evidence" || visibility !== "private") return new Response(JSON.stringify({ error: "Seules les preuves privées des défis sont acceptées dans R2." }), { status: 400, headers: { "content-type": "application/json; charset=utf-8" } });
     if (!evidenceTypes.has(type)) return new Response(JSON.stringify({ error: "Format média non accepté." }), { status: 415, headers: { "content-type": "application/json; charset=utf-8" } });
