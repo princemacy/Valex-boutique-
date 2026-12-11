@@ -1130,7 +1130,7 @@ test("VAlex transmet le moyen choisi au checkout Kobara sans second choix", () =
   assert.ok(natcashButton.includes("NatCash"), "NatCash est proposé dans le sélecteur");
   assert.match(natcashButton, /disabled|indisponible/i);
   assert.match(wallet, /location\.href=d\.payment_url/);
-  assert.match(page, /buyer-wallet\.js\?v=20261211-moncash-session-fix2/);
+  assert.match(page, /buyer-wallet\.js\?v=20261211-moncash-reconcile3/);
   assert.match(wallet, /NatCash · Indisponible pour le moment/);
   assert.match(site("index.html"), /NatCash<\/strong><span>Indisponible pour le moment/);
 });
