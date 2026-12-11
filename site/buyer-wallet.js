@@ -172,7 +172,7 @@ function openSheet(m){
   $('sb').innerHTML=`<img class="bn" id="bn" src="${BN[m].moncash}" alt="${isIn?'Recharge':'Retrait'} par MonCash"><p class="hint" style="margin-top:12px">${isIn?'Solde actuel':'Disponible'} : <b>${fmt(S.bal)} GDS</b></p>
 <div class="fld"><label for="amt">Montant (GDS)</label><input class="inp" id="amt" type="number" inputmode="numeric" min="${min}" max="${isIn?max:'' }" step="1" placeholder="Minimum ${fmt(min)}" autocomplete="off"></div>${isIn?'<p class="hint" id="fee-preview">Retenue VAlex estimée : 3,4 %</p>':''}
 <div class="fld"><div class="q">${(isIn?[100,500,1000,5000,10000,1000000]:[500,1000,5000]).map(v=>`<button type="button" data-v="${v}">${fmt(v)}</button>`).join('')}${isIn?'':'<button type="button" data-v="all">Tout retirer</button>'}</div></div>
-<div class="fld"><div class="lb">Moyen de paiement</div><div class="seg"><button type="button" aria-pressed="true" data-m="moncash">MonCash</button><button type="button" aria-pressed="false" data-m="natcash">NatCash</button></div></div>
+<div class="fld"><div class="lb">Moyen de paiement</div><div class="seg"><button type="button" aria-pressed="true" data-m="moncash">MonCash</button><button type="button" aria-pressed="false" data-m="natcash" disabled aria-disabled="true" title="Indisponible pour le moment">NatCash · Indisponible pour le moment</button></div></div>
 ${isIn?'':S.payout?'<div class="fld"><label>Numéro de retrait permanent</label><div class="hint">'+esc(S.payout.phone_masked)+' · '+esc(MN[S.payout.method])+'</div></div>':'<div class="fld"><label>Destination à enregistrer au premier retrait</label><div class="hint">Elle sera conservée pour ce compte.</div></div>'}
 <p class="err" id="err" role="alert"></p>
 <button class="cta" id="go">${isIn?'Payer avec Kobara':'Continuer'}</button>
@@ -187,10 +187,12 @@ function closeSheet(){$('ov').hidden=true;document.body.style.overflow='';busy=f
 const fail=m=>{$('err').textContent=m};
 function validate(){
   const a=Math.floor(Number($('amt').value)),isIn=mode==='in',min=isIn?S.lim.in:S.lim.out,max=isIn?Number(S.lim.max||1000000):Infinity,fee=isIn?Math.round(a*3.4)/100:S.lim.fee,net=isIn?a-fee:a,charge=isIn?a:a+fee;
+  if(method!=='moncash')return fail('NatCash est indisponible pour le moment. Choisissez MonCash.');
   if(!a||a<min||a>max)return fail(isIn?'Recharge autorisée : 100 à 1 000 000 GDS.':'Le montant minimal est de '+fmt(min)+' GDS.');
   let tel='';
   if(!isIn){
     if(!S.payout)return setupPayout();
+    if(S.payout.method==='natcash')return fail('NatCash est indisponible pour le moment. Votre numéro de retrait enregistré ne peut pas être utilisé. Contactez le support VAlex pour le modifier.');
     if(a+fee>S.bal)return fail('Solde insuffisant : '+fmt(S.bal)+' GDS disponibles.');
   }
   $('st').textContent='Confirmer l’opération';
@@ -216,7 +218,7 @@ async function submit(a,tel,key){
 }
 function setupPayout(){
  $('st').textContent='Enregistrer le numéro de retrait permanent';
- $('sb').innerHTML='<p class="hint">Ce numéro et ce moyen seront enregistrés une seule fois. Pour le changer plus tard, contactez le support afin de sécuriser le compte.</p><div class="fld"><div class="lb">Moyen de retrait</div><div class="seg"><button type="button" data-pm="moncash" aria-pressed="true">MonCash</button><button type="button" data-pm="natcash" aria-pressed="false">NatCash</button></div></div><div class="fld"><label for="payout-tel">Numéro (+509)</label><div class="pre"><span>+509</span><input id="payout-tel" type="tel" inputmode="numeric" maxlength="8" placeholder="XX XX XX XX"></div></div><p class="err" id="err" role="alert"></p><button class="cta" id="save-payout">Enregistrer une fois</button><button class="ghost" id="cancel">Annuler</button>';
+ $('sb').innerHTML='<p class="hint">Ce numéro et ce moyen seront enregistrés une seule fois. Pour le changer plus tard, contactez le support afin de sécuriser le compte.</p><div class="fld"><div class="lb">Moyen de retrait</div><div class="seg"><button type="button" data-pm="moncash" aria-pressed="true">MonCash</button><button type="button" data-pm="natcash" aria-pressed="false" disabled aria-disabled="true" title="Indisponible pour le moment">NatCash · Indisponible pour le moment</button></div></div><div class="fld"><label for="payout-tel">Numéro (+509)</label><div class="pre"><span>+509</span><input id="payout-tel" type="tel" inputmode="numeric" maxlength="8" placeholder="XX XX XX XX"></div></div><p class="err" id="err" role="alert"></p><button class="cta" id="save-payout">Enregistrer une fois</button><button class="ghost" id="cancel">Annuler</button>';
  let pm='moncash';$('sb').querySelectorAll('[data-pm]').forEach(b=>b.onclick=()=>{pm=b.dataset.pm;$('sb').querySelectorAll('[data-pm]').forEach(x=>x.setAttribute('aria-pressed',x===b))});
  $('save-payout').onclick=async()=>{const tel=$('payout-tel').value.replace(/[^0-9]/g,'');if(!/^[0-9]{8}$/.test(tel))return fail('Entrez un numéro haïtien à 8 chiffres.');const btn=$('save-payout');btn.disabled=true;try{S.payout=await call('/payout',{method:'POST',body:JSON.stringify({method:pm,phone:tel})});closeSheet();toast('Numéro de retrait permanent enregistré.');openSheet('out')}catch(e){btn.disabled=false;fail(e.message)}};
  $('cancel').onclick=closeSheet;openOv();
