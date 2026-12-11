@@ -19,7 +19,7 @@
   };
 
   const css = [
-    ".vxch{--vx-ink:#171717;--vx-muted:#77736b;--vx-line:#ece8df;--vx-soft:#faf8f4;--vx-gold:#b8892b;--vx-gold-soft:#f7efdD;max-width:1120px;margin:0 auto;padding:18px 14px 46px;color:var(--vx-ink);font:14px/1.55 inherit}",
+    ".vxch{--vx-ink:#171717;--vx-muted:#77736b;--vx-line:#ece8df;--vx-soft:#faf8f4;--vx-gold:#b8892b;--vx-gold-soft:#f7efdD;max-width:1120px;margin:0 auto;padding:18px 14px 46px;color:var(--vx-ink);font:inherit;font-size:14px;line-height:1.55}",
     ".vxch *{box-sizing:border-box}.vxch a{color:inherit;text-decoration:none}.vxch button,.vxch input,.vxch textarea,.vxch select{font:inherit}",
     ".vxch-hero{position:relative;overflow:hidden;padding:24px;border-radius:22px;background:#171717;color:#fff;display:flex;justify-content:space-between;gap:18px;align-items:flex-end}",
     ".vxch-hero:after{content:'';position:absolute;width:220px;height:220px;border:1px solid rgba(255,255,255,.08);border-radius:50%;right:-72px;top:-118px;pointer-events:none}",
@@ -581,7 +581,7 @@
     }
     if (p.review_note) add(item, el("p", p.review_note, "vxch-muted"));
     if (p.views_checked_at) add(item, el("p", "Dernier contrôle enregistré : " + date(p.views_checked_at) + " · vues : " + Number(p.views_latest || 0).toLocaleString("fr-HT"), "vxch-muted"));
-    if (p.status === "accepted" && c) {
+    if ((p.status === "accepted" || p.status === "submitted") && c) {
       const form = add(item, el("form"));
       const wrap = add(form, el("div", null, "vxch-field"));
       add(wrap, el("label", "Lien de votre vidéo TikTok"));
@@ -650,7 +650,7 @@
       host.replaceChildren();
       const route = readRoute();
       const shell = renderShell(host, route.page);
-      const page = add(shell, el("main", null, "vxch-content"));
+      const page = add(shell, el("div", null, "vxch-content"));
       document.title = "Défis d’influenceur | VAlex Boutique";
       if (route.page === "overview") renderOverview(page);
       else if (route.page === "campagnes") renderCampaigns(page);
