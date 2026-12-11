@@ -293,7 +293,7 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
     console.error("KOBARA_WALLET_TOPUP_REJECTED",JSON.stringify({topup_id:topup.id,method,http_status:response.status,error_code:errorCode,error_message:errorMessage}));
     if(response.status>=400&&response.status<500&&response.status!==409){
       await db.from("buyer_wallet_topups").update({status:"failed"}).eq("id",topup.id).eq("status","created");
-      return out({topup_id:topup.id,status:"failed",error:"Kobara a refusé la création du paiement ("+response.status+"). "+errorMessage},502,req.headers.get("origin"));
+      return out({topup_id:topup.id,status:"failed",error:"La passerelle de paiement a refusé la création de la session. Vérifiez votre numéro et réessayez."},502,req.headers.get("origin"));
     }
     await db.from("buyer_wallet_topups").update({status:"review"}).eq("id",topup.id).eq("status","created");
     return out({topup_id:topup.id,status:"review",error:"Kobara n’a pas confirmé la création de la session. La tentative est protégée contre un doublon et doit être vérifiée."},502,req.headers.get("origin"));
