@@ -85,10 +85,12 @@ alter table public.shops
   add column description text,
   add column department text,
   add column city text,
+  add column phone text,
   add column logo_url text,
   add column banner_url text,
   add column is_active boolean not null default true,
   add column status text not null default 'pending',
+  add column rejected_reason text,
   add column is_verified boolean not null default false,
   add column return_policy text not null default 'none';
 
