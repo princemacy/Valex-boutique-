@@ -2,6 +2,7 @@ name: Apply VAlex Auth email templates
 on:
   push:
     branches:
+      - main
       - feature/inscription-otp-six-chiffres
     paths:
       - 'supabase/email-templates/valex-auth-templates.json'
