@@ -178,7 +178,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v35/);
+  assert.match(sw, /valex-static-v36/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
@@ -954,7 +954,7 @@ test("les défis influenceurs sont servis par le Worker et le cache, sans doublo
   assert.match(challenge, /tiktok_accounts/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /\/influencer-challenges\.js/);
-  assert.match(sw, /valex-static-v35/);
+  assert.match(sw, /valex-static-v36/);
   assert.doesNotMatch(sw, /valex-static-v23/);
 });
 
@@ -1359,14 +1359,14 @@ test("l’ancienne page Studio redirige vers le panneau intégré et n’expose 
 });
 test("Mobile chat compresses large photos before the private 5 MB storage upload", () => {
   const html = site("index.html");
-  assert.ok(html.includes('accept="image/*"'));
+  assert.ok(html.includes('accept="image/*,audio/*"'));
   assert.ok(html.includes("image/heic"));
   assert.ok(html.includes("MAX_MESSAGE_IMAGE_INPUT=20*1024*1024"));
   assert.ok(html.includes("MAX_MESSAGE_IMAGE_UPLOAD=5*1024*1024"));
-  assert.ok(html.includes("uploadFile=await shrink(file,1600)"));
+  assert.ok(html.includes("uploadFile=audio?file:await shrink(file,1600)"));
   assert.ok(html.includes("attachment_mime:uploadMime"));
   assert.ok(html.includes("attachment_size_bytes:uploadFile?uploadFile.size:null"));
-  assert.ok(html.includes("Ce navigateur ne peut pas convertir ce format."));
+  assert.ok(html.includes("Format non pris en charge."));
 });
 
 
@@ -1516,7 +1516,7 @@ test("les trois animations et le chargement global flouté sont intégrés", () 
 
 test("le service worker invalide le cache précédent et précache les animations", () => {
   const worker = site("sw.js");
-  assert.match(worker, /const CACHE = "valex-static-v35"/);
+  assert.match(worker, /const CACHE = "valex-static-v36"/);
   assert.match(worker, /"\/loading-animations\.css\?v=20261210-4"/);
   assert.match(worker, /"\/loading-animations\.js\?v=20261210-4"/);
 });
@@ -1688,7 +1688,7 @@ test("les ressources partenaires sont versionnées et le cache PWA est invalidé
   const sw = site("sw.js");
   assert.ok(html.includes("/partner-dashboard.js?v=20261211-partner-dark1"));
   assert.ok(html.includes("/partner-dashboard.css?v=20261211-partner-dark1"));
-  assert.ok(sw.includes('const CACHE = "valex-static-v35"'));
+  assert.ok(sw.includes('const CACHE = "valex-static-v36"'));
   assert.ok(sw.includes("/partner-dashboard.css?v=20261211-partner-dark1"));
 });
 
