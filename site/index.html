@@ -6973,11 +6973,11 @@ V.chat=async function(cid){
     /\.(jpe?g|png|webp|heic|heif)$/i.test(String(file.name||''))
   );
   const isMessageAudio=file=>!!file&&(
-    /^audio\/(webm|ogg|mp4|mpeg|wav|aac|3gpp)(;|$)/i.test(String(file.type||'')) ||
+    /^audio\/(webm|ogg|mp4|mpeg|wav|aac)(;|$)/i.test(String(file.type||'')) ||
     /\.(webm|ogg|m4a|mp3|wav|aac|3gp)$/i.test(String(file.name||''))
   );
   const isMessageAttachment=file=>isMessageImage(file)||isMessageAudio(file);
-  const audioExtension=mime=>/ogg/i.test(mime)?'ogg':/mp4/i.test(mime)?'m4a':/mpeg/i.test(mime)?'mp3':/wav/i.test(mime)?'wav':'webm';
+  const audioExtension=mime=>/ogg/i.test(mime)?'ogg':/mp4/i.test(mime)?'m4a':/mpeg/i.test(mime)?'mp3':/wav/i.test(mime)?'wav':/aac/i.test(mime)?'aac':'webm';
   const paint=async rows=>{
     if(!last)box.innerHTML='';
     if(!rows.length){ if(!last)box.innerHTML='<p class="t-small" style="text-align:center;padding:20px">Écrivez le premier message.</p>'; return; }
@@ -6985,10 +6985,10 @@ V.chat=async function(cid){
       let image='';
       if(m.attachment_path){
         try{
-          const {data,error}=await sb.storage.from('message-attachments').createSignedUrl(m.attachment_path,600);
+          const {data,error}=await sb.storage.from('message-attachments').createSignedUrl(m.attachment_path,86400);
           if(!error&&data&&data.signedUrl){
-            if(String(m.attachment_mime||'').startsWith('audio/')) image='<audio class="msg-audio" controls preload="metadata" src="'+attr(data.signedUrl)+'"></audio><a class="msg-download" href="'+attr(data.signedUrl)+'" download="valex-audio.'+audioExtension(m.attachment_mime)+'">Télécharger l’audio</a>';
-            else image='<button type="button" class="msg-image-open" aria-label="Ouvrir la photo en grand"><img class="msg-attachment" src="'+attr(data.signedUrl)+'" alt="Photo jointe" loading="lazy"></button><a class="msg-download" href="'+attr(data.signedUrl)+'" download="valex-photo">Télécharger la photo</a>';
+            if(String(m.attachment_mime||'').startsWith('audio/')) image='<audio class="msg-audio" controls preload="metadata" src="'+attr(data.signedUrl)+'"></audio><a class="msg-download" href="'+attr(data.signedUrl)+'" download="valex-audio.'+audioExtension(m.attachment_mime)+'" href="'+attr(data.signedUrl+(data.signedUrl.includes('?')?'&':'?')+'download=valex-audio.'+audioExtension(m.attachment_mime))+'">Télécharger l’audio</a>';
+            else image='<button type="button" class="msg-image-open" aria-label="Ouvrir la photo en grand"><img class="msg-attachment" src="'+attr(data.signedUrl)+'" alt="Photo jointe" loading="lazy"></button><a class="msg-download" href="'+attr(data.signedUrl)+'" download="valex-photo.jpg" href="'+attr(data.signedUrl+(data.signedUrl.includes('?')?'&':'?')+'download=valex-photo.jpg')+'">Télécharger la photo</a>';
           }
         }catch(_){}
       }
@@ -7063,12 +7063,12 @@ V.chat=async function(cid){
     let modal=document.getElementById('va-image-viewer');
     if(!modal){
       modal=document.createElement('div');modal.id='va-image-viewer';modal.className='va-image-viewer';
-      modal.innerHTML='<button type="button" class="va-viewer-close" aria-label="Fermer">×</button><a class="va-viewer-download" href="#" download="valex-photo">Télécharger</a><img alt="Photo agrandie">';
+      modal.innerHTML='<button type="button" class="va-viewer-close" aria-label="Fermer">×</button><a class="va-viewer-download" href="#" download="valex-photo.jpg">Télécharger</a><img alt="Photo agrandie">';
       document.body.appendChild(modal);
       modal.addEventListener('click',e=>{if(e.target===modal||e.target.closest('.va-viewer-close'))modal.classList.remove('open');});
     }
     const large=modal.querySelector('img'),download=modal.querySelector('.va-viewer-download');
-    large.src=img.src;download.href=img.src;modal.classList.add('open');
+    large.src=img.src;download.href=img.src+(img.src.includes('?')?'&':'?')+'download=valex-photo.jpg';modal.classList.add('open');
   });
   fileInput.addEventListener('change',()=>{
     const file=fileInput.files&&fileInput.files[0];
