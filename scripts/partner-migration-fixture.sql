@@ -77,3 +77,44 @@ create table public.influencer_commissions (
 );
 create function private.take_limit(text,integer,interval) returns void
 language plpgsql as $$ begin return; end $$;
+
+-- Additional columns/tables needed by the isolated seller-partner RLS smoke test.
+alter table public.shops
+  add column slug text,
+  add column activity text,
+  add column description text,
+  add column department text,
+  add column city text,
+  add column logo_url text,
+  add column banner_url text,
+  add column is_active boolean not null default true,
+  add column status text not null default 'pending',
+  add column is_verified boolean not null default false,
+  add column return_policy text not null default 'none';
+
+alter table public.orders
+  add column number text not null default 'VX-CI',
+  add column buyer_id uuid;
+
+create table public.profiles (
+  id uuid primary key,
+  first_name text,
+  last_name text
+);
+create table public.order_items (
+  id uuid primary key default gen_random_uuid(),
+  order_id uuid not null,
+  title text not null,
+  qty integer not null default 1
+);
+create table public.influencer_applications (
+  user_id uuid primary key,
+  status text not null default 'pending'
+);
+create table public.influencer_shop_access (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid not null,
+  influencer_id uuid not null,
+  status text not null default 'active',
+  permissions text[] not null default '{}'
+);
