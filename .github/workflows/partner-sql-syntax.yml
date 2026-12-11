@@ -42,6 +42,13 @@ jobs:
       PGDATABASE: valex_migration_ci
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check partner frontend JavaScript syntax
+        run: node --check site/partner-dashboard.js && node --check site/account-programs.js && node --check site/sw.js
+      - name: Run VAlex site regression tests
+        run: node --test tests/site.test.mjs
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
