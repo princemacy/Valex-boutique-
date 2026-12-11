@@ -1513,24 +1513,61 @@ test("la route IA ouvre le panneau et conserve le composeur visible avec pièces
   assert.match(edge, /Image jointe : /);
 });
 
-test("l’espace partenaires est organisé en rubriques et expose boutiques et règles", () => {
+
+test("l’espace partenaires est relié au backend seller_partner sans jeu de démonstration", () => {
   const dashboard = site("partner-dashboard.js");
-  const styles = site("partner-dashboard.css");
-  assert.match(dashboard, /function partnerTabs/);
-  for (const label of ["Vue d’ensemble", "Collaborations", "Boutiques", "Invitations", "Commissions", "Règles et accès"]) {
-    assert.ok(dashboard.includes(label), `rubrique partenaire manquante : ${label}`);
-  }
-  assert.match(dashboard, /partnerShopCard\(page,client,directory,mode\)/);
-  assert.ok(dashboard.includes('"#/boutique/"'));
-  assert.ok(dashboard.includes('"#/boutiques"'));
-  assert.ok(dashboard.includes('"#/devenir-vendeur"'));
-  assert.match(dashboard, /Toujours interdit/);
-  assert.match(styles, /\.partner-tabs/);
-  assert.match(styles, /\.partner-shop-row/);
+  assert.match(dashboard, /seller_partner_dashboard_summary/);
+  assert.match(dashboard, /seller_partner_agreements/);
+  assert.match(dashboard, /seller_partner_commission_history/);
+  assert.match(dashboard, /seller_partner_invite_create/);
+  assert.match(dashboard, /seller_partner_invitation_decide/);
+  assert.match(dashboard, /seller_partner_permissions_set/);
+  assert.match(dashboard, /seller_partner_revoke/);
+  assert.doesNotMatch(dashboard, /const DEMO|window\\.ValexPartnersAPI/);
 });
 
-test("une invitation n’est annoncée envoyée que si le mailer confirme explicitement son succès", () => {
+test("les rubriques propriétaire et partenaire sont des vues distinctes", () => {
   const dashboard = site("partner-dashboard.js");
-  assert.match(dashboard, /sent\.data\.ok!==true/);
-  assert.match(dashboard, /n’est pas confirmée comme envoyée/);
+  for (const label of ["Vue d’ensemble", "Collaborations", "Boutiques", "Invitations", "Commissions", "Règles & accès", "Mes contrats"]) {
+    assert.ok(dashboard.includes(label), `rubrique partenaire manquante : ${label}`);
+  }
+  assert.match(dashboard, /function renderCollaborations/);
+  assert.match(dashboard, /function renderInvitations/);
+  assert.match(dashboard, /function renderShops/);
+  assert.match(dashboard, /function renderContracts/);
+  assert.match(dashboard, /function renderCommissions/);
+});
+
+test("un e-mail d’invitation n’est annoncé envoyé que si le mailer retourne ok true", () => {
+  const dashboard = site("partner-dashboard.js");
+  assert.match(dashboard, /client\\.functions\\.invoke\\("valex-influencer-mailer"/);
+  assert.match(dashboard, /sent\\.data\\.ok !== true/);
+  assert.match(dashboard, /E-mail confirmé par le service d’envoi/);
+});
+
+test("les permissions et la révocation passent par les RPC serveur", () => {
+  const dashboard = site("partner-dashboard.js");
+  assert.match(dashboard, /seller_partner_permissions_set/);
+  assert.match(dashboard, /seller_partner_revoke/);
+  assert.match(dashboard, /FORBIDDEN/);
+  assert.match(dashboard, /FORBIDDEN/);
+  assert.match(dashboard, /FORBIDDEN/);
+  assert.match(dashboard, /FORBIDDEN/);
+  assert.match(dashboard, /FORBIDDEN/);
+  assert.match(dashboard, /FORBIDDEN/);
+});
+
+test("les vitrines partenaires masquées ou non approuvées ne sont pas exposées publiquement", () => {
+  const dashboard = site("partner-dashboard.js");
+  assert.match(dashboard, /x\\.status === "approved" && x\\.is_active !== false/);
+  assert.match(dashboard, /#\\/boutique\\//);
+  assert.match(dashboard, /#\\/devenir-vendeur/);
+});
+
+test("la feuille de style partenaires est responsive et utilise une navigation dédiée", () => {
+  const styles = site("partner-dashboard.css");
+  assert.match(styles, /\\.partner-shell/);
+  assert.match(styles, /\\.partner-nav/);
+  assert.match(styles, /@media\\(max-width:900px\\)/);
+  assert.match(styles, /@media\\(max-width:560px\\)/);
 });
