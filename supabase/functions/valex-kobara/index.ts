@@ -296,12 +296,12 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
       return out({topup_id:topup.id,status:"failed",error:"La passerelle de paiement a refusé la création de la session. Vérifiez votre numéro et réessayez."},502,req.headers.get("origin"));
     }
     await db.from("buyer_wallet_topups").update({status:"review"}).eq("id",topup.id).eq("status","created");
-    return out({topup_id:topup.id,status:"review",error:"Kobara n’a pas confirmé la création de la session. La tentative est protégée contre un doublon et doit être vérifiée."},502,req.headers.get("origin"));
+    return out({topup_id:topup.id,status:"review",error:"La passerelle de paiement n’a pas confirmé la création de la session. La tentative est protégée contre un doublon et doit être vérifiée."},502,req.headers.get("origin"));
   }
   if(!paymentId||!valid){
     console.error("KOBARA_WALLET_TOPUP_INVALID_RESPONSE",JSON.stringify({topup_id:topup.id,method,http_status:response.status,response_status:String((raw as any)?.status??""),data_keys:Object.keys(payment||{}),has_checkout_url:Boolean(checkout)}));
     await db.from("buyer_wallet_topups").update({status:"review"}).eq("id",topup.id).eq("status","created");
-    return out({topup_id:topup.id,status:"review",error:"Kobara a répondu sans fournir une référence et une URL de paiement valides. La tentative est protégée contre un doublon et doit être vérifiée."},502,req.headers.get("origin"));
+    return out({topup_id:topup.id,status:"review",error:"La passerelle de paiement a répondu sans fournir une référence et une URL valides. La tentative est protégée contre un doublon et doit être vérifiée."},502,req.headers.get("origin"));
   }
   const {error:save}=await db.from("buyer_wallet_topups").update({provider_payment_id:String(paymentId),provider_reference:payment.reference?String(payment.reference):null,checkout_url:checkout,status:"pending"}).eq("id",topup.id).eq("status","created");
   if(save)return out({error:"La session a été créée, mais son suivi n’est pas enregistré. Réessayez avec la même demande ; ne créez pas une nouvelle recharge."},503,req.headers.get("origin"));
