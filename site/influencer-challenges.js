@@ -12,7 +12,7 @@
   const BASE = "#/defis-influenceur";
   const ROUTE_RE = /^#\/defis-influenceur(?:[/?]|$)/i;
   const state = {
-    user: null, shops: [], eligibleShops: [], products: [], tiktok: null, isAdmin: false, adminQueue: [],
+    user: null, shops: [], eligibleShops: [], products: [], isAdmin: false, adminQueue: [],
     challenges: [], ownChallenges: [], openChallenges: [],
     myParticipations: [], sellerParticipations: [], participations: [],
     publicShops: {}, publicProducts: {}, renderSeq: 0
@@ -135,7 +135,6 @@
 
     state.shops = sh.data || [];
     state.eligibleShops = state.shops.filter(x=>x.status==="approved"&&x.is_active&&!x.is_demo);
-    state.tiktok = null;
     const adminQueue = await client.rpc("admin_challenge_queue");
     state.isAdmin = !adminQueue.error;
     state.adminQueue = adminQueue.error ? [] : (adminQueue.data || []);
