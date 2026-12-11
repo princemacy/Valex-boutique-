@@ -938,23 +938,39 @@ test("l'ancien endpoint de paiement répond en 410 sans nommer le prestataire", 
   assert.doesNotMatch(retired, /MonCashConnect|Kobara/i);
 });
 
-test("les défis influenceurs sont servis par le Worker et le cache, sans doublon de script", () => {
+test("les défis influenceurs à paliers sont reliés au Worker, à Supabase et au bucket R2", () => {
   const worker = site("_worker.js");
   const index = site("index.html");
   const challenge = site("influencer-challenges.js");
   const sw = site("sw.js");
-  assert.match(worker, /influencer-challenges\.js/);
+  const wrangler = repoFile("wrangler.toml");
+  assert.match(worker, /influencer-challenges\.js\?v=20261211-tiered1/);
+  assert.match(worker, /async function challengeMedia/);
+  assert.match(worker, /MEDIA_BUCKET\.put/);
+  assert.match(worker, /MEDIA_SIZE_LIMIT/);
+  assert.match(worker, /MEDIA_BUCKET\.get/);
+  assert.match(worker, /scope !== "challenge-evidence" \|\| visibility !== "private"/);
+  assert.match(worker, /\/api\/media\/upload/);
+  assert.match(challenge, /p_bucket:"media-staging"/);
+  assert.match(challenge, /storage_set_publish_bucket/);
+  assert.match(challenge, /getPublicUrl\(c\.cover_media_path\)/);
+  assert.doesNotMatch(challenge, /challenge-cover/);
   assert.doesNotMatch(index, /influencer-program\.js/);
-  assert.match(challenge, /influencer_challenges/);
-  assert.match(challenge, /challenge_create/);
-  assert.match(challenge, /challenge_publish/);
-  assert.match(challenge, /challenge_apply/);
-  assert.match(challenge, /challenge_submit/);
-  assert.match(challenge, /challenge_close/);
-  assert.match(challenge, /tiktok_accounts/);
+  assert.match(challenge, /influencer_campaigns/);
+  assert.match(challenge, /influencer_campaign_tiers/);
+  assert.match(challenge, /influencer_ambassador_applications/);
+  assert.match(challenge, /influencer_campaign_create/);
+  assert.match(challenge, /influencer_campaign_publish/);
+  assert.match(challenge, /influencer_campaign_apply/);
+  assert.match(challenge, /influencer_campaign_submit/);
+  assert.match(challenge, /influencer_campaign_admin_record_views/);
+  assert.match(challenge, /influencer_campaign_admin_pay_tier/);
+  assert.match(challenge, /influencer_campaign_close/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
-  assert.match(sw, /\/influencer-challenges\.js/);
+  assert.match(sw, /influencer-challenges\.js\?v=20261211-tiered1/);
   assert.match(sw, /valex-static-v36/);
+  assert.match(wrangler, /binding = "MEDIA_BUCKET"/);
+  assert.match(wrangler, /bucket_name = "valexboutique"/);
   assert.doesNotMatch(sw, /valex-static-v23/);
 });
 
@@ -1036,29 +1052,52 @@ test("les e-mails de défi sont admis dans la file transactionnelle, pas le mark
   assert.match(brevo, /rawPath\.startsWith\("\/\/"/);
 });
 
-test("le défi vendeur choisit un produit réel et garde le brouillon avant réservation", () => {
+test("le marchand crée un brouillon avec des paliers puis publie séparément", () => {
   const challenge = site("influencer-challenges.js");
   assert.match(challenge, /from\("products"\)\.select\("id,title,shop_id"\)/);
-  assert.match(challenge, /products\.filter\(x=>x\.shop_id===shop\.value\)/);
-  assert.doesNotMatch(challenge, /ID produit \(facultatif\)/);
-  assert.match(challenge, /Brouillon créé/);
+  assert.match(challenge, /Enregistrer le brouillon/);
+  assert.match(challenge, /tier1000/);
+  assert.match(challenge, /reward_gourdes/);
   const createStart = challenge.indexOf('form.onsubmit=async e=>');
-  const createEnd = challenge.indexOf('const list=card(page,"Défis ouverts"',createStart);
+  const createEnd = challenge.indexOf('async function refresh()',createStart);
   assert.ok(createStart>=0&&createEnd>createStart);
-  assert.doesNotMatch(challenge.slice(createStart,createEnd), /challenge_publish/);
-  assert.match(challenge, /challenge_publish/); // publication distincte, serveur réserve alors le budget
+  assert.match(challenge.slice(createStart,createEnd), /influencer_campaign_create/);
+  assert.doesNotMatch(challenge.slice(createStart,createEnd), /influencer_campaign_publish/);
+  assert.match(challenge, /influencer_campaign_publish/);
+  assert.match(challenge, /p_publish_fee_cents|25000/);
 });
 
-test("le serveur interdit un défi sur une boutique non approuvée ou un produit d’un autre vendeur", () => {
-  const migration = repoFile("supabase/migrations/20261207073204_challenge_shop_product_integrity.sql");
+
+test("le serveur contrôle la boutique et revalide le produit avant publication", () => {
+  const migration = repoFile("supabase/migrations/20261211170042_influencer_tiered_campaigns.sql");
+  const publishGuard = repoFile("supabase/migrations/20261211170517_influencer_campaign_publish_guard.sql");
+  const validationGuard = repoFile("supabase/migrations/20261211170947_influencer_campaign_validation_guards.sql");
+  const payoutGuard = repoFile("supabase/migrations/20261211171040_influencer_payout_reverification.sql");
+  const forfeitGuard = repoFile("supabase/migrations/20261211171200_influencer_tier_forfeit.sql");
+  const stagedCovers = repoFile("supabase/migrations/20261211171620_influencer_campaign_staged_covers.sql");
   const challenge = site("influencer-challenges.js");
-  assert.match(migration, /s\.status = 'approved'/);
+  assert.match(migration, /s\.status='approved'/);
   assert.match(migration, /s\.is_active and not s\.is_demo/);
-  assert.match(migration, /p\.shop_id = p_shop/);
-  assert.match(migration, /p\.status = 'published' and not p\.is_demo/);
-  assert.match(challenge, /status==="approved"&&x\.is_active&&!x\.is_demo/);
+  assert.match(migration, /p\.shop_id=p_shop/);
+  assert.match(migration, /p\.status='published' and not p\.is_demo/);
+  assert.match(publishGuard, /Le produit lié n’est plus publié ou disponible/);
+  assert.match(validationGuard, /p_paid_partnership is distinct from true/);
+  assert.match(validationGuard, /p_views is null or p_views<0/);
+  assert.match(validationGuard, /p_is_public is distinct from true/);
+  assert.match(payoutGuard, /p_views is null or p_views<0/);
+  assert.match(payoutGuard, /p_is_public is distinct from true/);
+  assert.match(challenge, /p_is_public:pub/);
+  assert.match(forfeitGuard, /tier_winner_forfeited/);
+  assert.match(stagedCovers, /cover_media_asset_id/);
+  assert.match(stagedCovers, /influencer_sync_campaign_cover/);
+  assert.match(stagedCovers, /storage_set_publish_bucket/);
+  assert.match(challenge, /influencer_campaign_admin_forfeit_tier/);
+  assert.match(challenge, /Disqualifier et rouvrir le palier/);
+  assert.match(challenge, /eq\("status","approved"\)/);
   assert.match(challenge, /eq\("status","published"\)/);
 });
+
+
 
 
 test("wallet buyer normalizes topup and deducts the fee from the recharge amount", () => {
