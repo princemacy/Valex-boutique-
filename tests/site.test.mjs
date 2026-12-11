@@ -1644,3 +1644,11 @@ test("les boutiques propriétaires renvoient vers la gestion boutique existante"
   const dashboard = site("partner-dashboard.js");
   assert.ok(dashboard.includes('link("Gérer la boutique", "#/ma-boutique"'));
 });
+
+test("les droits de création, suppression et photos exigent aussi le droit de modification", () => {
+  const dashboard = site("partner-dashboard.js");
+  const migration = site("supabase/migrations/20261211120500_seller_partner_permission_dependencies.sql");
+  assert.ok(dashboard.includes('inputMap["products.update"].checked = true'));
+  assert.ok(dashboard.includes('if (key === "products.update" && !input.checked)'));
+  assert.ok(migration.includes("La modification du catalogue est requise pour créer, supprimer ou gérer les photos des produits."));
+});
