@@ -924,6 +924,7 @@ test("les défis influenceurs sont servis par le Worker et le cache, sans doublo
   const challenge = site("influencer-challenges.js");
   const sw = site("sw.js");
   assert.match(worker, /influencer-challenges\.js/);
+  assert.match(worker, /challenge-route-guard\.js/);
   assert.doesNotMatch(index, /influencer-program\.js/);
   assert.match(challenge, /influencer_challenges/);
   assert.match(challenge, /challenge_create/);
