@@ -4396,6 +4396,7 @@ Object.assign(V,{
 
   /* ---------- FICHE PRODUIT ---------- */
   async product(id){
+    const routeToken=location.hash;
     topbar('back',{title:'Produit'});
     this.set('<div class="sk" style="aspect-ratio:1;border-radius:12px"></div><div class="sk sk-line" style="width:70%;margin-top:14px;height:22px"></div><div class="sk sk-line" style="width:40%"></div>');
     const {data:p,error}=await sb.from('products')
