@@ -3577,7 +3577,7 @@ const V={
         '<div class="field"><label for="v'+i+'_price">Prix GDS</label>'+
         '<input type="number" id="v'+i+'_price" min="0" step="25" value="'+esc(v.price)+'" inputmode="decimal"></div>'+
         '<div class="field"><label for="v'+i+'_stock">Quantité</label>'+
-        '<input type="number" id="v'+i+'_stock" min="0" step="1" value="'+esc(v.stock)+'" inputmode="numeric"></div></div>'+
+        '<input type="number" id="v'+i+'_stock" min="0" step="1" value="'+esc(v.stock)+'" inputmode="numeric" '+(S.partnerContext&&!partnerPerms.has('products.update')?'disabled title="Le stock nécessite l’autorisation de modification des produits."':'')+'></div></div>'+
         '<div class="vrow__num"><div class="field"><label for="v'+i+'_lot3">Prix pour 3 <span class="opt">— facultatif</span></label>'+
         '<input type="number" id="v'+i+'_lot3" min="0" step="25" value="'+esc(v.lot3||'')+'" inputmode="decimal" placeholder="Total des 3"><div class="lot-discount-preview" id="v'+i+'_lot3_preview" aria-live="polite"></div></div>'+
         '<div class="field"><label for="v'+i+'_lot12">Prix pour 12 <span class="opt">— facultatif</span></label>'+
@@ -3721,16 +3721,18 @@ const V={
            plutôt que d'en créer une seconde. */
         if(!d.has_variants){
           const v=d.vars[0];
-          const {data:def}=await sb.from('product_variants').select('id').eq('product_id',pid).limit(1);
-          const payload={product_id:pid,size:null,color:null,lot3_cents:v.lot3?toCents(v.lot3):null,lot12_cents:v.lot12?toCents(v.lot12):null,price_cents:toCents(v.price||d.price),
-            stock:Number(v.stock)||0,measures:v.measures,is_default:true,position:0};
-          if(def&&def.length){ const {error}=await sb.from('product_variants').update(payload).eq('id',def[0].id); if(error)throw error; }
-          else { const {error}=await sb.from('product_variants').insert(payload); if(error)throw error; }
-          /* Une bascule variantes → simple laisse des lignes en trop. */
-          if(def&&def.length){
-            const keep=def[0].id;
-            const {data:extra}=await sb.from('product_variants').select('id').eq('product_id',pid).neq('id',keep);
-            if(extra&&extra.length)await sb.from('product_variants').delete().in('id',extra.map(x=>x.id));
+          if(!(S.partnerContext && !partnerPerms.has('products.update') && !id)){
+            const {data:def}=await sb.from('product_variants').select('id').eq('product_id',pid).limit(1);
+            const payload={product_id:pid,size:null,color:null,lot3_cents:v.lot3?toCents(v.lot3):null,lot12_cents:v.lot12?toCents(v.lot12):null,price_cents:toCents(v.price||d.price),
+              stock:Number(v.stock)||0,measures:v.measures,is_default:true,position:0};
+            if(def&&def.length){ const {error}=await sb.from('product_variants').update(payload).eq('id',def[0].id); if(error)throw error; }
+            else { const {error}=await sb.from('product_variants').insert(payload); if(error)throw error; }
+            /* Une bascule variantes → simple laisse des lignes en trop. */
+            if(def&&def.length){
+              const keep=def[0].id;
+              const {data:extra}=await sb.from('product_variants').select('id').eq('product_id',pid).neq('id',keep);
+              if(extra&&extra.length)await sb.from('product_variants').delete().in('id',extra.map(x=>x.id));
+            }
           }
         }else{
           if(d.removedVars.length)await sb.from('product_variants').delete().in('id',d.removedVars);
