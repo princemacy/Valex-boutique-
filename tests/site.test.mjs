@@ -177,7 +177,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v32/);
+  assert.match(sw, /valex-static-v33/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
@@ -634,6 +634,9 @@ test("la messagerie propose une nouvelle conversation et des photos", () => {
   assert.ok(!html.includes("VAlex ne les lit pas"));
   const css = site("account-messaging.css");
   assert.ok(css.includes("--va-chat-height"));
+  assert.ok(css.includes("position:fixed;top:var(--va-chat-offset-top"));
+  assert.ok(css.includes("border:0!important;outline:0!important;box-shadow:none!important"));
+  assert.ok(html.includes('src="/chat-viewport.js"'));
   assert.ok(css.includes("body.inchat #tabbar"));
 });
 
