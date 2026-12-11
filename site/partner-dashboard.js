@@ -459,6 +459,115 @@
     if (!seller) add(body, link("Ouvrir mon portefeuille VAlex", "#/portefeuille", "btn--primary"));
     else add(body, el("p", "Les montants affichés sont des commissions partenaires, distinctes des frais de plateforme VAlex de 0,50 %.", "partner-muted"));
   }
+  function selectedPartnerContext(d) {
+    const active = d.agreements.filter(x => x.partner_id === S.user.id && x.status === "active");
+    if (!active.length) return null;
+    if (!S.activeShopId || !d.partnerContexts[S.activeShopId]) S.activeShopId = active[0].shop_id;
+    return d.partnerContexts[S.activeShopId] || null;
+  }
+  async function openPartnerWorkspace(shopId, route) {
+    if (!window.VAlexPartnerBridge || typeof window.VAlexPartnerBridge.openShop !== "function") {
+      window.alert("Le module de gestion partenaire n’est pas encore disponible. Rechargez la page.");
+      return;
+    }
+    try { await window.VAlexPartnerBridge.openShop(shopId, route || "#/produits"); }
+    catch (e) { window.alert("Ouverture impossible : " + safeError(e)); }
+  }
+  async function renderCatalogue(host, client, d) {
+    const context = selectedPartnerContext(d);
+    const body = card(host, "Catalogue de la boutique", "Le catalogue utilise l’éditeur VAlex existant et les autorisations enregistrées sur ce contrat.");
+    if (!context) { empty(body, "Aucune boutique active", "Sélectionnez une boutique active dans « Mes boutiques »."); return; }
+    const perms = new Set(context.permissions || []);
+    const shop = context.shop;
+    add(body, el("p", shop.name + " · " + statusText(shop.status), "partner-muted"));
+    if (!perms.has("products.read")) {
+      status(body, "La consultation du catalogue n’est pas autorisée pour cette boutique.", "warning");
+      if (perms.has("products.create")) add(body, button("Créer un produit brouillon", "btn--primary", () => openPartnerWorkspace(shop.id, "#/produits/nouveau")));
+      return;
+    }
+    const result = await client.from("products")
+      .select("id,title,status,base_price_cents,created_at,product_variants(stock)")
+      .eq("shop_id", shop.id).order("created_at", { ascending: false }).limit(100);
+    if (result.error) { status(body, "Catalogue indisponible : " + safeError(result.error), "error"); return; }
+    const rows = result.data || [];
+    statGrid(body, [["Produits", rows.length], ["Publiés", rows.filter(x => x.status === "published").length], ["Brouillons", rows.filter(x => x.status === "draft").length]]);
+    if (!rows.length) empty(body, "Catalogue vide", "Ajoutez votre premier produit si le propriétaire vous a accordé cette permission.");
+    rows.forEach(p => {
+      const row = add(body, el("article", null, "partner-record"));
+      const top = add(row, el("div", null, "partner-record__top"));
+      const info = add(top, el("div", null, "partner-record__identity"));
+      add(info, el("h3", p.title));
+      const stock = (p.product_variants || []).reduce((sum, v) => sum + Number(v.stock || 0), 0);
+      add(info, el("p", statusText(p.status) + " · stock " + stock + " · " + money(p.base_price_cents)));
+      add(top, pill(statusText(p.status), statusClass(p.status)));
+      if (perms.has("products.update")) add(row, button("Modifier dans VAlex", "btn--quiet", () => openPartnerWorkspace(shop.id, "#/produits/" + encodeURIComponent(p.id))));
+    });
+    const actions = add(body, el("div", null, "partner-actions"));
+    if (perms.has("products.create")) add(actions, button("Ajouter un produit", "btn--primary", () => openPartnerWorkspace(shop.id, "#/produits/nouveau")));
+    if (perms.has("products.update") || perms.has("products.create")) add(actions, button("Ouvrir le gestionnaire complet", "btn--quiet", () => openPartnerWorkspace(shop.id, "#/produits")));
+    if (perms.has("media.manage")) add(body, el("p", "La gestion des photos est activée pour ce contrat et reste contrôlée par les règles de stockage VAlex.", "partner-muted"));
+  }
+  async function renderOrders(host, client, d) {
+    const context = selectedPartnerContext(d);
+    const body = card(host, "Commandes de la boutique", "Affichage limité : référence, état, date, nom autorisé et articles. Aucun montant, paiement, téléphone ou adresse n’est transmis.");
+    if (!context) { empty(body, "Aucune boutique active", "Sélectionnez une boutique active dans « Mes boutiques »."); return; }
+    if (!(context.permissions || []).includes("orders.read")) {
+      status(body, "Le propriétaire ne vous a pas autorisé à consulter les commandes.", "warning"); return;
+    }
+    const r = await client.rpc("seller_partner_shop_orders", { p_shop_id: context.shop.id });
+    if (r.error) { status(body, "Impossible de charger les commandes : " + safeError(r.error), "error"); return; }
+    const rows = r.data || [];
+    if (!rows.length) { empty(body, "Aucune commande accessible", "Les commandes autorisées apparaîtront ici."); return; }
+    rows.forEach(o => {
+      const row = add(body, el("article", null, "partner-record"));
+      const top = add(row, el("div", null, "partner-record__top"));
+      const identity = add(top, el("div", null, "partner-record__identity"));
+      add(identity, el("h3", o.order_number || "Commande VAlex"));
+      add(identity, el("p", date(o.order_created_at) + " · " + (o.customer_name || "Client VAlex")));
+      add(top, pill(statusText(o.order_status), statusClass(o.order_status)));
+      const items = (o.items || []).map(x => (x.title || "Article") + " × " + Number(x.quantity || 0)).join(" · ");
+      add(row, el("p", items || "Détail des articles indisponible.", "partner-muted"));
+    });
+  }
+  async function renderContent(host, client, d) {
+    const context = selectedPartnerContext(d);
+    const body = card(host, "Contenu public de la boutique", "Vous pouvez modifier uniquement les champs publics autorisés. La publication et l’approbation restent sous le contrôle du propriétaire et de VAlex.");
+    if (!context) { empty(body, "Aucune boutique active", "Sélectionnez une boutique active dans « Mes boutiques »."); return; }
+    if (!(context.permissions || []).includes("shop.content.update")) {
+      status(body, "La modification du contenu de cette boutique ne vous est pas autorisée.", "warning"); return;
+    }
+    const shop = context.shop;
+    const form = add(body, el("form", null, "partner-form"));
+    const fields = [["name","Nom de la boutique",shop.name],["activity","Activité",shop.activity || ""],["description","Description",shop.description || ""],["logo_url","URL du logo",shop.logo_url || ""],["banner_url","URL de la bannière",shop.banner_url || ""]];
+    const inputs = {};
+    fields.forEach(([key,label,value]) => {
+      add(form, el("label", label));
+      const input = add(form, el(key === "description" ? "textarea" : "input"));
+      input.name = key; input.value = value || ""; input.maxLength = key === "description" ? 4000 : key === "name" ? 120 : 1000;
+      if (key === "description") { input.rows = 4; input.style.resize = "vertical"; }
+      inputs[key] = input;
+    });
+    const feedback = add(form, el("p", "", "partner-form-feedback"));
+    const save = add(form, button("Enregistrer le contenu", "btn--primary", async e => {
+      e.preventDefault(); save.disabled = true; feedback.textContent = "Enregistrement sécurisé…";
+      try {
+        const r = await client.rpc("seller_partner_shop_content_update", {
+          p_shop_id: shop.id, p_name: inputs.name.value.trim() || null,
+          p_activity: inputs.activity.value.trim() || null, p_description: inputs.description.value,
+          p_logo_url: inputs.logo_url.value.trim() || null, p_banner_url: inputs.banner_url.value.trim() || null
+        });
+        if (r.error) throw r.error;
+        if (r.data !== true) throw new Error("Le serveur n’a confirmé aucune modification.");
+        feedback.textContent = "Contenu enregistré. Le statut de publication n’a pas été modifié.";
+        feedback.className = "partner-form-feedback success";
+        await refreshData();
+      } catch (err) {
+        feedback.textContent = "Échec : " + safeError(err);
+        feedback.className = "partner-form-feedback error";
+      } finally { save.disabled = false; }
+    }));
+    form.addEventListener("submit", e => e.preventDefault());
+  }
   function renderContracts(host, d) {
     const body = card(host, "Mes contrats", "Contrats acceptés avec les boutiques qui vous ont invité.");
     const rows = d.agreements.filter(x => x.partner_id === S.user.id);
@@ -528,6 +637,9 @@
           shops: [S.mode === "seller" ? "Vos boutiques" : "Mes boutiques partenaires", "État de publication et accès aux vitrines."],
           invitations: ["Invitations", "Envoyez, suivez et gérez les invitations partenaires."],
           contracts: ["Mes contrats", "Consultez vos engagements et autorisations."],
+          catalogue: ["Catalogue", "Consultez ou gérez les produits selon les droits du propriétaire."],
+          orders: ["Commandes", "Consultez uniquement les informations explicitement autorisées."],
+          content: ["Contenu boutique", "Modifiez les informations publiques si ce droit vous a été accordé."],
           commissions: ["Commissions", "Suivi des montants inscrits au registre VAlex."],
           rules: ["Règles & accès", "Périmètre des droits, limites et conditions."]
         };
@@ -539,6 +651,9 @@
         else if (S.tab === "shops") renderShops(view, S.data);
         else if (S.tab === "invitations" && S.mode === "seller") renderInvitations(view, client, S.data);
         else if (S.tab === "contracts" && S.mode === "partner") renderContracts(view, S.data);
+        else if (S.tab === "catalogue" && S.mode === "partner") renderCatalogue(view, client, S.data).catch(e => status(view, "Catalogue indisponible : " + safeError(e), "error"));
+        else if (S.tab === "orders" && S.mode === "partner") renderOrders(view, client, S.data).catch(e => status(view, "Commandes indisponibles : " + safeError(e), "error"));
+        else if (S.tab === "content" && S.mode === "partner") renderContent(view, client, S.data).catch(e => status(view, "Contenu boutique indisponible : " + safeError(e), "error"));
         else if (S.tab === "commissions") renderCommissions(view, client).catch(e => status(view, "Impossible de charger les commissions : " + safeError(e), "error"));
         else if (S.tab === "rules") renderRules(view);
         else renderOverview(view, S.data);
