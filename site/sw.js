@@ -9,7 +9,7 @@
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
 // Invalidation explicite du cache precedent (v8 : profil social et messagerie mobile).
-const CACHE = "valex-static-v33";
+const CACHE = "valex-static-v34";
 const OFFLINE_SHELL = "/";
 
 const PRECACHE = [
@@ -26,7 +26,7 @@ const PRECACHE = [
   "/locale.js",
   "/account-programs.js",
   "/influencer-challenges.js",
-  "/influencer-challenges.js?v=20261211-manual-admin",
+  "/influencer-challenges.js?v=20261211-manual-admin2",
   "/challenge-route-guard.js",
   "/challenge-route-guard.js?v=20261211-route-guard",
   "/account-security.js",
