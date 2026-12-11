@@ -1,5 +1,12 @@
 name: Apply VAlex Auth email templates
 on:
+  push:
+    branches:
+      - feature/inscription-otp-six-chiffres
+    paths:
+      - 'supabase/email-templates/valex-auth-templates.json'
+      - '.github/workflows/apply-auth-email-templates.yml'
+      - 'scripts/apply-auth-email-templates.mjs'
   workflow_dispatch:
     inputs:
       confirm_production:
@@ -8,14 +15,14 @@ on:
         type: string
 jobs:
   apply:
-    if: ${{ inputs.confirm_production == 'APPLY' }}
+    if: ${{ github.event_name == 'push' || inputs.confirm_production == 'APPLY' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: feature/valex-auth-email-alignment-20261207
+          ref: ${{ github.ref_name }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
