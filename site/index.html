@@ -1780,7 +1780,7 @@ html,body{min-height:100%;min-height:100dvh}
 
 </style>
 <link rel="stylesheet" href="/valex-pro-public.css">
-<link rel="stylesheet" href="/account-messaging.css?v=20261211-4"><link rel="stylesheet" href="/partner-dashboard.css?v=20261211-partner-dark1">
+<link rel="stylesheet" href="/account-messaging.css?v=20261211-5"><link rel="stylesheet" href="/partner-dashboard.css?v=20261211-partner-dark1">
 <link rel="stylesheet" href="/loading-animations.css?v=20261210-4">
  <link rel="stylesheet" href="/navigation-haitienne.css?v=20261211-1">
 </head>
@@ -6961,16 +6961,23 @@ V.chat=async function(cid){
   this.set('<div class="chat"><div class="privnote">'+ico('lock',2)+'<span>Accès réservé aux participants autorisés. Les liens des photos expirent après 10 minutes. Ne payez jamais en dehors d’une commande VAlex.</span></div>'+productCard+
     '<div class="msgs" id="msgs" aria-live="polite"><div class="spin" style="margin:20px auto"></div></div>'+
     '<div class="quick" id="quick">'+(asSeller?['Oui, disponible.','Je vous livre demain.','Quelle taille voulez-vous ?','Merci pour votre commande !']:['Est-ce disponible ?','Quelles tailles avez-vous ?','Vous livrez où ?','Prix pour 3 ?']).map(q=>'<button type="button">'+esc(q)+'</button>').join('')+'</div>'+
-    '<div class="composer"><button type="button" id="mAttach" aria-label="Joindre une photo">'+ico('image',2)+'</button><input id="mFile" type="file" accept="image/*" hidden><textarea id="mIn" rows="1" maxlength="2000" placeholder="Votre message…"></textarea><button type="button" id="mGo" aria-label="Envoyer">'+ico('send',2.2)+'</button></div><div class="chat-file-note" id="mFileNote" aria-live="polite"></div></div>');
+    '<div class="composer"><button type="button" id="mAttach" aria-label="Joindre une photo">'+ico('image',2)+'</button><input id="mFile" type="file" accept="image/*,audio/*" hidden><button type="button" id="mRecord" aria-label="Enregistrer un message vocal" title="Message vocal">'+ico('mic',2)+'</button><textarea id="mIn" rows="1" maxlength="2000" placeholder="Votre message…"></textarea><button type="button" id="mGo" aria-label="Envoyer">'+ico('send',2.2)+'</button></div><div class="chat-file-note" id="mFileNote" aria-live="polite"></div></div>');
   document.body.classList.add('inchat');
   const d=sessionStorage.getItem('valex_draft_'+cid); if(d){$('#mIn').value=d; sessionStorage.removeItem('valex_draft_'+cid);}
   let last=0, loading=false;
   const box=$('#msgs'), input=$('#mIn'), fileInput=$('#mFile'), sendButton=$('#mGo');
   const MAX_MESSAGE_IMAGE_INPUT=20*1024*1024, MAX_MESSAGE_IMAGE_UPLOAD=5*1024*1024;
+  let recordedAudioFile=null, mediaRecorder=null, audioChunks=[];
   const isMessageImage=file=>!!file&&(
     ['image/jpeg','image/png','image/webp','image/heic','image/heif'].includes(String(file.type||'').toLowerCase()) ||
     /\.(jpe?g|png|webp|heic|heif)$/i.test(String(file.name||''))
   );
+  const isMessageAudio=file=>!!file&&(
+    /^audio\/(webm|ogg|mp4|mpeg|wav|aac|3gpp)(;|$)/i.test(String(file.type||'')) ||
+    /\.(webm|ogg|m4a|mp3|wav|aac|3gp)$/i.test(String(file.name||''))
+  );
+  const isMessageAttachment=file=>isMessageImage(file)||isMessageAudio(file);
+  const audioExtension=mime=>/ogg/i.test(mime)?'ogg':/mp4/i.test(mime)?'m4a':/mpeg/i.test(mime)?'mp3':/wav/i.test(mime)?'wav':'webm';
   const paint=async rows=>{
     if(!last)box.innerHTML='';
     if(!rows.length){ if(!last)box.innerHTML='<p class="t-small" style="text-align:center;padding:20px">Écrivez le premier message.</p>'; return; }
@@ -6979,7 +6986,10 @@ V.chat=async function(cid){
       if(m.attachment_path){
         try{
           const {data,error}=await sb.storage.from('message-attachments').createSignedUrl(m.attachment_path,600);
-          if(!error&&data&&data.signedUrl)image='<img class="msg-attachment" src="'+attr(data.signedUrl)+'" alt="Photo jointe" loading="lazy">';
+          if(!error&&data&&data.signedUrl){
+            if(String(m.attachment_mime||'').startsWith('audio/')) image='<audio class="msg-audio" controls preload="metadata" src="'+attr(data.signedUrl)+'"></audio><a class="msg-download" href="'+attr(data.signedUrl)+'" download="valex-audio.'+audioExtension(m.attachment_mime)+'">Télécharger l’audio</a>';
+            else image='<button type="button" class="msg-image-open" aria-label="Ouvrir la photo en grand"><img class="msg-attachment" src="'+attr(data.signedUrl)+'" alt="Photo jointe" loading="lazy"></button><a class="msg-download" href="'+attr(data.signedUrl)+'" download="valex-photo">Télécharger la photo</a>';
+          }
         }catch(_){}
       }
       const body=esc(m.body||'').replace(/\n/g,'<br>');
@@ -7028,13 +7038,56 @@ V.chat=async function(cid){
   input.addEventListener('input',()=>{input.style.height='auto';input.style.height=Math.min(120,input.scrollHeight)+'px';});
   input.addEventListener('focus',()=>setTimeout(()=>{box.scrollTop=box.scrollHeight;syncViewport();},120));
   $('#mAttach').onclick=()=>fileInput.click();
+  $('#mRecord').onclick=async()=>{
+    const button=$('#mRecord');
+    if(mediaRecorder&&mediaRecorder.state==='recording'){mediaRecorder.stop();return;}
+    if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){$('#mFileNote').textContent='Les messages vocaux ne sont pas pris en charge par ce navigateur.';return;}
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      const preferred=['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4'].find(type=>MediaRecorder.isTypeSupported(type));
+      mediaRecorder=preferred?new MediaRecorder(stream,{mimeType:preferred}):new MediaRecorder(stream);
+      audioChunks=[];
+      mediaRecorder.ondataavailable=e=>{if(e.data&&e.data.size)audioChunks.push(e.data);};
+      mediaRecorder.onstop=()=>{
+        stream.getTracks().forEach(track=>track.stop());
+        const mime=mediaRecorder.mimeType||'audio/webm';
+        const blob=new Blob(audioChunks,{type:mime});
+        if(blob.size>MAX_MESSAGE_IMAGE_UPLOAD){$('#mFileNote').textContent='Audio trop long : limite de 5 Mo. Enregistrez un message plus court.';recordedAudioFile=null;}
+        else{
+          recordedAudioFile=new File([blob],'message-vocal.'+audioExtension(mime),{type:mime});
+          fileInput.value='';
+          $('#mFileNote').textContent='Message vocal prêt ('+Math.ceil(blob.size/1024)+' Ko). Appuyez sur envoyer.';
+        }
+        button.textContent='🎙';button.setAttribute('aria-label','Enregistrer un message vocal');
+        mediaRecorder=null;audioChunks=[];
+      };
+      mediaRecorder.start();
+      button.textContent='■';button.setAttribute('aria-label','Arrêter l’enregistrement');
+      $('#mFileNote').textContent='Enregistrement vocal en cours… Appuyez sur ■ pour terminer.';
+    }catch(error){$('#mFileNote').textContent='Microphone indisponible. Autorisez son accès puis réessayez.';console.warn('[VAlex] microphone',error);}
+  };
+  box.addEventListener('click',event=>{
+    const trigger=event.target.closest('.msg-image-open');
+    if(!trigger)return;
+    const img=trigger.querySelector('img');if(!img)return;
+    let modal=document.getElementById('va-image-viewer');
+    if(!modal){
+      modal=document.createElement('div');modal.id='va-image-viewer';modal.className='va-image-viewer';
+      modal.innerHTML='<button type="button" class="va-viewer-close" aria-label="Fermer">×</button><a class="va-viewer-download" href="#" download="valex-photo">Télécharger</a><img alt="Photo agrandie">';
+      document.body.appendChild(modal);
+      modal.addEventListener('click',e=>{if(e.target===modal||e.target.closest('.va-viewer-close'))modal.classList.remove('open');});
+    }
+    const large=modal.querySelector('img'),download=modal.querySelector('.va-viewer-download');
+    large.src=img.src;download.href=img.src;modal.classList.add('open');
+  });
   fileInput.addEventListener('change',()=>{
     const file=fileInput.files&&fileInput.files[0];
     if(!file){$('#mFileNote').textContent='';return;}
-    if(!isMessageImage(file)||file.size>MAX_MESSAGE_IMAGE_INPUT){
-      fileInput.value='';$('#mFileNote').textContent='Choisissez une image JPG, PNG, WebP ou HEIC/HEIF de 20 Mo maximum.';return;
+    if(!isMessageAttachment(file)||file.size>(isMessageAudio(file)?MAX_MESSAGE_IMAGE_UPLOAD:MAX_MESSAGE_IMAGE_INPUT)){
+      fileInput.value='';$('#mFileNote').textContent='Choisissez une photo (20 Mo max.) ou un audio (5 Mo max.).';return;
     }
-    $('#mFileNote').textContent='Photo prête : '+file.name+' · compression automatique à l’envoi.';
+    recordedAudioFile=null;
+    $('#mFileNote').textContent=(isMessageAudio(file)?'Audio prêt : ':'Photo prête : ')+file.name+(isMessageImage(file)?' · compression automatique à l’envoi.':'');
   });
   function uuid(){
     if(window.crypto&&window.crypto.randomUUID)return window.crypto.randomUUID();
@@ -7044,28 +7097,25 @@ V.chat=async function(cid){
     return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);
   }
   const send=async()=>{
-    const text=input.value.trim(),file=fileInput.files&&fileInput.files[0];
+    const text=input.value.trim(),file=(fileInput.files&&fileInput.files[0])||recordedAudioFile;
     if(!text&&!file)return;
-    if(file&&(!isMessageImage(file)||file.size>MAX_MESSAGE_IMAGE_INPUT)){
-      $('#mFileNote').textContent='Image non prise en charge ou supérieure à 20 Mo.';return;
+    if(file&&(!isMessageAttachment(file)||file.size>(isMessageAudio(file)?MAX_MESSAGE_IMAGE_UPLOAD:MAX_MESSAGE_IMAGE_INPUT))){
+      $('#mFileNote').textContent='Pièce jointe non prise en charge ou trop volumineuse.';return;
     }
     if(/(\d[\s.-]?){8,}|wa\.me|whats ?app|moncash\s*\d/i.test(text)&&!await ask({title:'Prudence',body:'<p>Vous partagez un numéro ou un autre moyen de contact. Les demandes de paiement hors VAlex peuvent vous faire perdre la protection de la commande.</p>',ok:'Envoyer quand même',cancel:'Modifier'}))return;
-    sendButton.disabled=true;$('#mAttach').disabled=true;
+    sendButton.disabled=true;$('#mAttach').disabled=true;$('#mRecord').disabled=true;
     let path=null,uploadFile=null,uploadMime=null;
     try{
       if(file){
-        uploadFile=await shrink(file,1600);
-        if(!uploadFile||uploadFile.size>MAX_MESSAGE_IMAGE_UPLOAD){
-          throw new Error('La photo reste trop lourde après compression. Choisissez une image plus légère.');
-        }
-        const originalType=String(file.type||'').toLowerCase();
+        const audio=isMessageAudio(file);
+        uploadFile=audio?file:await shrink(file,1600);
+        if(!uploadFile||uploadFile.size>MAX_MESSAGE_IMAGE_UPLOAD)throw new Error('La pièce jointe dépasse 5 Mo après préparation.');
+        const originalType=String(file.type||'').toLowerCase().split(';')[0];
         const originalExt=String(file.name||'').split('.').pop().toLowerCase();
-        const inferredType=originalType||({jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',heic:'image/heic',heif:'image/heif'}[originalExt]||'');
-        uploadMime=String(uploadFile.type||inferredType).toLowerCase();
-        const ext=uploadMime==='image/jpeg'?'jpg':uploadMime==='image/png'?'png':uploadMime==='image/webp'?'webp':null;
-        if(!ext){
-          throw new Error('Ce navigateur ne peut pas convertir ce format. Choisissez JPG, PNG ou WebP, ou désactivez le format HEIC dans les réglages photo Samsung.');
-        }
+        const inferredType=originalType||({jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',heic:'image/heic',heif:'image/heif',webm:'audio/webm',ogg:'audio/ogg',m4a:'audio/mp4',mp3:'audio/mpeg',wav:'audio/wav',aac:'audio/aac'}[originalExt]||'');
+        uploadMime=String(uploadFile.type||inferredType).toLowerCase().split(';')[0];
+        const ext=audio?audioExtension(uploadMime):(uploadMime==='image/jpeg'?'jpg':uploadMime==='image/png'?'png':uploadMime==='image/webp'?'webp':null);
+        if(!ext||(!audio&&!['image/jpeg','image/png','image/webp'].includes(uploadMime)))throw new Error('Format non pris en charge. Utilisez JPG, PNG, WebP ou un audio WebM, OGG ou MP4.');
         path=S.user.id+'/'+cid+'/'+uuid()+'.'+ext;
         const {error:uploadError}=await sb.storage.from('message-attachments').upload(path,uploadFile,{cacheControl:'3600',contentType:uploadMime,upsert:false});
         if(uploadError)throw uploadError;
@@ -7075,12 +7125,12 @@ V.chat=async function(cid){
         attachment_path:path,attachment_mime:uploadMime,attachment_size_bytes:uploadFile?uploadFile.size:null
       });
       if(insertError)throw insertError;
-      input.value='';input.style.height='auto';fileInput.value='';$('#mFileNote').textContent='';
+      input.value='';input.style.height='auto';fileInput.value='';recordedAudioFile=null;$('#mFileNote').textContent='';
       await load();
     }catch(e){
       if(path)await sb.storage.from('message-attachments').remove([path]).catch(()=>{});
       fail(e,'Envoi du message');
-    }finally{sendButton.disabled=false;$('#mAttach').disabled=false;}
+    }finally{sendButton.disabled=false;$('#mAttach').disabled=false;$('#mRecord').disabled=false;}
   };
   sendButton.onclick=send;
   input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}});
