@@ -6,7 +6,7 @@ LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog, public
-AS $
+AS $catalog_media$
   SELECT NOT EXISTS (
     SELECT 1
       FROM public.media_assets m
@@ -14,7 +14,7 @@ AS $
        AND m.deleted_at IS NULL
        AND NOT (m.bucket = 'product-images' AND m.status = 'approved')
   );
-$;
+$catalog_media$;
 
 REVOKE ALL ON FUNCTION public.catalog_media_path_is_public(text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.catalog_media_path_is_public(text) TO anon, authenticated;
@@ -106,12 +106,7 @@ WHERE p.status = 'published'::public.product_status
       SELECT 1
         FROM public.product_images visible_image
        WHERE visible_image.product_id = p.id
-         AND NOT EXISTS (
-           SELECT 1 FROM public.media_assets m
-           WHERE m.storage_path = visible_image.storage_path
-             AND m.deleted_at IS NULL
-             AND NOT (m.bucket = 'product-images' AND m.status = 'approved')
-         )
+         AND public.catalog_media_path_is_public(visible_image.storage_path)
     )
   );
 
