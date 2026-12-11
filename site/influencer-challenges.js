@@ -12,7 +12,7 @@
   const BASE = "#/defis-influenceur";
   const ROUTE_RE = /^#\/defis-influenceur(?:[/?]|$)/i;
   const state = {
-    user: null, shops: [], eligibleShops: [], products: [], tiktok: null,
+    user: null, shops: [], eligibleShops: [], products: [], tiktok: null, isAdmin: false, adminQueue: [],
     challenges: [], ownChallenges: [], openChallenges: [],
     myParticipations: [], sellerParticipations: [], participations: [],
     publicShops: {}, publicProducts: {}, renderSeq: 0
@@ -138,6 +138,9 @@
     state.shops = sh.data || [];
     state.eligibleShops = state.shops.filter(x=>x.status==="approved"&&x.is_active&&!x.is_demo);
     state.tiktok = tt.data || null;
+    const adminQueue = await client.rpc("admin_challenge_queue");
+    state.isAdmin = !adminQueue.error;
+    state.adminQueue = adminQueue.error ? [] : (adminQueue.data || []);
     state.myParticipations = pp.data || [];
     state.challenges = cc.data || [];
     state.ownChallenges = state.challenges.filter(c => c.seller_id === user.id);
@@ -198,7 +201,8 @@
       ["campagnes", "Mes campagnes", state.shops.length > 0],
       ["creer", "Créer un défi", state.eligibleShops.length > 0],
       ["decouvrir", "Découvrir", true],
-      ["participations", "Mes participations", true]
+      ["participations", "Mes participations", true],
+      ["administration", "Administration", state.isAdmin]
     ];
     tabs.filter(x => x[2]).forEach(t => {
       const a = add(nav, el("a", t[1], pageKey === t[0] ? "on" : ""));
@@ -216,11 +220,7 @@
   }
 
   function renderTikTokNotice(parent) {
-    if (!state.tiktok) {
-      note(parent, "Compte TikTok non associé", "Le backend exige un compte TikTok lié pour participer. Le parcours OAuth TikTok n'est pas encore déployé : aucun faux bouton de connexion n'est affiché.", true);
-    } else {
-      note(parent, "Compte TikTok associé", (state.tiktok.display_name || "Votre compte TikTok") + " est enregistré. La vérification automatique des vues et le contrôle de propriété ne sont pas encore déployés côté serveur.", true);
-    }
+    note(parent, "Vérification manuelle par VAlex", "Aucune connexion TikTok automatique n’est requise pour candidater. Après la soumission du lien public, l’administration vérifie manuellement le compte, la vidéo, les vues et la durée de visibilité avant toute rémunération.");
   }
 
   function renderStats(parent) {
@@ -291,7 +291,7 @@
       empty(own, "Aucune campagne créée", state.eligibleShops.length ? "Créez votre première campagne pour promouvoir un produit VAlex." : "Une boutique approuvée et active est nécessaire pour créer un défi.");
       if (state.eligibleShops.length) button(own, "Créer un défi", () => go("creer"), "gold");
     }
-    const discover = card(right, "Trouver une mission", "Parcourez les campagnes ouvertes et participez si votre compte TikTok est associé.");
+    const discover = card(right, "Trouver une mission", "Parcourez les campagnes ouvertes et candidatez. La vérification du compte TikTok et des résultats est effectuée manuellement par l’administration VAlex.");
     add(discover, el("div", "Campagnes ouvertes disponibles : " + state.openChallenges.length, "vxch-muted"));
     button(discover, "Découvrir les défis", () => go("decouvrir"), "primary");
     const parts = card(right, "Mes participations", "Suivez vos soumissions et les statuts retournés par VAlex.");
@@ -372,7 +372,6 @@
 
   async function applyChallenge(id) {
     const client = DB();
-    if (!state.tiktok) return toast("Un compte TikTok associé est requis. Le parcours OAuth n'est pas encore disponible.", true);
     try {
       const { error } = await client.rpc("challenge_apply", { p_challenge: id });
       if (error) throw error;
@@ -598,7 +597,7 @@
       });
     }
     if (p.status === "submitted" || p.status === "verified") {
-      note(item, "Contrôle VAlex", "Le statut est mis à jour par le serveur. La vérification automatique des vues et de la propriété TikTok n'est pas encore activée dans le déploiement actuel.", true);
+      note(item, "Contrôle manuel VAlex", "Votre vidéo est dans la file de vérification de l’administration. Le paiement ne sera déclenché qu’après validation des critères et de la durée de visibilité.", false);
     }
     if (p.status === "paid") anchor(item, "Consulter mon portefeuille", "#/portefeuille", "vxch-btn gold");
     return item;
@@ -615,6 +614,34 @@
     state.myParticipations.forEach(p => participationItem(list, p));
     const wallet = card(page, "Récompenses", "Les montants payés sont crédités dans le portefeuille VAlex après confirmation serveur.");
     anchor(wallet, "Ouvrir mon portefeuille", "#/portefeuille", "vxch-btn gold");
+  }
+
+
+  function renderAdmin(page) {
+    const panel = card(page, "Contrôle manuel des participations", "Chaque décision est journalisée. La rémunération est exécutée par le registre financier VAlex après les vérifications requises.");
+    note(panel, "Procédure obligatoire", "Ouvrez le lien TikTok, vérifiez que la vidéo est publique, que le compte correspond au créateur, notez les vues visibles et contrôlez la date de publication. La première validation lance la période minimale de visibilité ; une nouvelle vérification après cette période peut déclencher le paiement.");
+    if (!state.adminQueue.length) { empty(panel, "Aucune vidéo à contrôler", "Les soumissions en attente apparaîtront ici."); return; }
+    state.adminQueue.forEach(p => {
+      const item = add(panel, el("article", null, "vxch-item"));
+      add(item, el("h3", p.challenge_title || "Défi VAlex"));
+      add(item, el("div", (p.creator_name || "Créateur") + (p.creator_username ? " · @" + p.creator_username : ""), "vxch-muted"));
+      add(item, el("div", statusLabel(p.status) + " · soumis le " + date(p.created_at), "vxch-status " + statusClass(p.status)));
+      if (p.video_url) { const a = add(item, el("a", "Ouvrir la vidéo TikTok", "vxch-btn soft")); a.href=p.video_url; a.target="_blank"; a.rel="noopener noreferrer"; }
+      add(item, el("p", "Objectif : " + Number(p.target_views||0).toLocaleString("fr-HT") + " vues · maintien public : " + Number(p.min_days_public||0) + " jours · vues précédentes : " + Number(p.views_latest||0).toLocaleString("fr-HT"), "vxch-muted"));
+      if (p.review_note) add(item, el("p", "Note précédente : " + p.review_note, "vxch-muted"));
+      const form=add(item,el("form")), grid=add(form,el("div",null,"vxch-form-grid"));
+      const field=(parent,labelText,type,value)=>{const w=add(parent,el("div",null,"vxch-field"));add(w,el("label",labelText));const x=add(w,el("input"));x.type=type;x.value=value==null?"":String(value);if(type==="number"){x.min="0";x.step="1";x.required=true;}return x;};
+      const views=field(grid,"Nombre de vues constaté","number",p.views_latest||"");
+      const published=field(grid,"Date de publication","datetime-local",p.video_published_at?dateTimeLocal(p.video_published_at):"");
+      const pubLabel=add(form,el("label",null,"vxch-checkbox")), isPublic=add(pubLabel,el("input"));isPublic.type="checkbox";isPublic.checked=true;add(pubLabel,el("span","La vidéo est publique et accessible sans restriction."));
+      const ownerLabel=add(form,el("label",null,"vxch-checkbox")), owner=add(ownerLabel,el("input"));owner.type="checkbox";add(ownerLabel,el("span","J’ai vérifié que le compte et la vidéo appartiennent bien au créateur candidat."));
+      const noteWrap=add(form,el("div",null,"vxch-field"));add(noteWrap,el("label","Note d’administration (facultative)"));const noteInput=add(noteWrap,el("textarea"));noteInput.maxLength=500;noteInput.placeholder="Éléments contrôlés, motif de réserve ou précision…";
+      const submit=add(form,el("button","Enregistrer le contrôle","vxch-btn gold"));submit.type="submit";
+      form.addEventListener("submit",async e=>{e.preventDefault();const count=Number(views.value);if(!Number.isSafeInteger(count)||count<0)return toast("Nombre de vues invalide.",true);if(!owner.checked&&!confirm("La propriété du compte n’est pas confirmée. La participation sera placée en litige et aucun paiement ne sera effectué. Continuer ?"))return;submit.disabled=true;
+        try{const {data,error}=await DB().rpc("admin_challenge_review",{p_participation:p.participation_id,p_views:count,p_is_public:isPublic.checked,p_published_at:published.value?new Date(published.value).toISOString():null,p_owner_matches:owner.checked,p_note:noteInput.value.trim()||null});if(error)throw error;toast("Contrôle enregistré : "+((data&&data.status)||"ok"));await render();}
+        catch(err){toast("Contrôle non enregistré : "+formatError(err),true);submit.disabled=false;}
+      });
+    });
   }
 
   async function render() {
@@ -657,6 +684,8 @@
       else if (route.page === "creer") renderCreate(page);
       else if (route.page === "decouvrir") renderDiscover(page);
       else if (route.page === "participations") renderParticipations(page);
+      else if (route.page === "administration" && state.isAdmin) renderAdmin(page);
+      else if (route.page === "administration") empty(page, "Accès réservé", "Cette section est réservée aux administrateurs VAlex avec vérification MFA.");
       else if (route.page === "detail") renderDetail(page, route.id);
       else {
         empty(page, "Page introuvable", "Cette page des Défis d’influenceur n'existe pas.");
