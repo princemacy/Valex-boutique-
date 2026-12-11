@@ -364,7 +364,7 @@
     add(info, pill(state, statusClass(shop.status)));
     const actions = add(row, el("div", null, "partner-shop__actions"));
     if (shop.slug && shop.status === "approved" && shop.is_active !== false) add(actions, link("Voir la vitrine", "#/boutique/" + encodeURIComponent(shop.slug), "btn--primary"));
-    if (ownerMode) add(actions, link("Gérer depuis mon compte", "#/compte", "btn--quiet"));
+    if (ownerMode) add(actions, link("Gérer la boutique", "#/ma-boutique", "btn--quiet"));
     if (onManage) add(actions, button("Ouvrir l’espace de travail", "btn--primary", onManage));
     if (!ownerMode && (!shop.slug || shop.status !== "approved" || shop.is_active === false)) add(actions, el("span", "Vitrine non publiée", "partner-muted"));
   }
@@ -403,7 +403,11 @@
       list.replaceChildren();
       const rows = d.agreements.filter(x => x.seller_id === S.user.id)
         .filter(x => S.filter === "all" || (S.filter === "expired" ? (x.status === "expired" || new Date(x.ends_at) <= new Date()) : x.status === S.filter))
-        .filter(x => (d.shopNames[x.shop_id] || "").toLowerCase().includes(S.query.toLowerCase()));
+        .filter(x => {
+          const invitation = d.invitations.find(i => i.id === x.invitation_id);
+          const needle = S.query.toLowerCase();
+          return (d.shopNames[x.shop_id] || "").toLowerCase().includes(needle) || String(invitation && invitation.invited_email || "").toLowerCase().includes(needle);
+        });
       if (!rows.length) empty(list, "Aucun résultat", "Essayez un autre filtre ou une autre recherche.");
       rows.forEach(x => { const invitation = d.invitations.find(i => i.id === x.invitation_id); agreementCard(list, x, d.shopNames[x.shop_id], true, invitation && invitation.invited_email); });
     }
