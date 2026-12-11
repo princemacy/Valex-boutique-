@@ -243,6 +243,9 @@ begin
   if p_permissions is null or not (p_permissions <@ v_allowed) then
     raise exception 'Permissions invalides.';
   end if;
+  if ('products.create' = any(p_permissions) and not ('products.read' = any(p_permissions)) then
+    raise exception 'La consultation du catalogue est requise pour créer des produits.';
+  end if;
   if (
     'products.update' = any(p_permissions)
     or 'products.delete' = any(p_permissions)
