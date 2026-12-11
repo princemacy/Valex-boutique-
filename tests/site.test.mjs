@@ -1512,3 +1512,25 @@ test("la route IA ouvre le panneau et conserve le composeur visible avec pièces
   assert.match(edge, /let photoContext = ""/);
   assert.match(edge, /Image jointe : /);
 });
+
+test("l’espace partenaires est organisé en rubriques et expose boutiques et règles", () => {
+  const dashboard = site("partner-dashboard.js");
+  const styles = site("partner-dashboard.css");
+  assert.match(dashboard, /function partnerTabs/);
+  for (const label of ["Vue d’ensemble", "Collaborations", "Boutiques", "Invitations", "Commissions", "Règles et accès"]) {
+    assert.ok(dashboard.includes(label), `rubrique partenaire manquante : ${label}`);
+  }
+  assert.match(dashboard, /partnerShopCard\(page,client,directory,mode\)/);
+  assert.match(dashboard, /#\\/boutique\\//);
+  assert.match(dashboard, /#\\/boutiques/);
+  assert.match(dashboard, /#\\/devenir-vendeur/);
+  assert.match(dashboard, /Toujours interdit/);
+  assert.match(styles, /\.partner-tabs/);
+  assert.match(styles, /\.partner-shop-row/);
+});
+
+test("une invitation n’est annoncée envoyée que si le mailer confirme explicitement son succès", () => {
+  const dashboard = site("partner-dashboard.js");
+  assert.match(dashboard, /sent\.data\.ok!==true/);
+  assert.match(dashboard, /n’est pas confirmée comme envoyée/);
+});
