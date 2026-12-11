@@ -3515,7 +3515,7 @@ const V={
         '<span class="pitem__img">'+(im?'<img src="'+attr(prodImg(im.storage_path))+'" alt="">':ico('box'))+'</span>'+
         '<span class="pitem__b"><strong>'+esc(p.title)+'</strong><span class="pitem__meta">'+b+
         '<span class="price">'+gds(p.base_price_cents)+'</span>'+
-        '<span class="t-small">'+(p.has_variants?(p.product_variants||[]).length+' variantes · ':'')+'stock '+stock+'</span>'+
+        '<span class="t-small">'+(p.has_variants?(p.product_variants||[]).length+' variantes · ':'')+'stock '+stock+'</span>'+'<span class="t-small">'+(Number(p.views)||0)+' vue'+(Number(p.views)===1?'':'s')+'</span>'+
         (waitingModeration?'<span class="t-small">La photo doit être validée avant que l’article soit visible.</span>':'')+
         '</span></span></button>';
       }).join('')+'</div>':
