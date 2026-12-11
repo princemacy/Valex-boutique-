@@ -662,7 +662,7 @@ test("la section Ambassadeur est une ligne normale et aucun raccourci Worker n'e
 test("la messagerie prend en charge les notes vocales et la visionneuse photo", () => {
   const html = site("index.html");
   const css = site("account-messaging.css");
-  const migration = repoFile("supabase/migrations/20261211180000_private_message_audio_attachments.sql");
+  const migration = repoFile("supabase/migrations/20261211175311_private_message_audio_attachments.sql");
   assert.ok(html.includes('id="mRecord"'));
   assert.ok(html.includes("MediaRecorder"));
   assert.ok(html.includes("msg-image-open"));
