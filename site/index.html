@@ -9902,6 +9902,10 @@ const wiz={
   },
   async finish(){
     const d=this.d, role=this.role==='buyer'?'buyer':'seller';
+    if(this.role!=='shop-only'&&(!d.acc.emailVerified||!S.user||!(S.user.email_confirmed_at||S.user.confirmed_at))){
+      busy('#nx',false);
+      return toast('Inscription bloquée : vérifiez votre adresse email avant de créer le compte.');
+    }
     busy('#nx',true,'Création…');
     try{
       if(!S.user){
