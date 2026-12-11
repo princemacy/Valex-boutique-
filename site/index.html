@@ -2194,7 +2194,7 @@ async function upload(bucket,file,max,q,opts){
     throw error;
   }
   if(staged){
-    const {data:signed,error:signedError}=await sb.storage.from(targetBucket).createSignedUrl(path,3600);
+    const {data:signed,error:signedError}=await sb.storage.from(targetBucket).createSignedUrl(path,300);
     if(signedError||!signed?.signedUrl){
       await sb.storage.from(targetBucket).remove([path]);
       await storageRelease(claim.assetId,'URL de prévisualisation indisponible');
@@ -2212,7 +2212,7 @@ async function hydrateStagedMediaPreviews(paths){
   if(error)return;
   list.forEach(path=>{STAGED_MEDIA_URLS.delete(path);STAGED_MEDIA_ASSETS.delete(path);});
   await Promise.all((data||[]).map(async a=>{
-    const {data:signed,error:signError}=await sb.storage.from('media-staging').createSignedUrl(a.storage_path,3600);
+    const {data:signed,error:signError}=await sb.storage.from('media-staging').createSignedUrl(a.storage_path,300);
     if(!signError&&signed&&signed.signedUrl){
       STAGED_MEDIA_URLS.set(a.storage_path,signed.signedUrl);
       STAGED_MEDIA_ASSETS.set(a.storage_path,a.id);
