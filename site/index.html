@@ -2215,7 +2215,7 @@ const catBySlug=sl=>S.cats.find(c=>c.slug===sl);
 const profOf=cat=>PROFILES[(cat&&cat.measure_profile)||'none']||PROFILES.none;
 
 async function loadSession(){
-  const signupPending=!!window.VAlexSignupPendingPassword||(()=>{try{return sessionStorage.getItem('valex_signup_password_pending')==='1';}catch(_){return false;}})();
+  const signupPending=!!window.VAlexSignupPendingPassword||(()=>{try{return localStorage.getItem('valex_signup_password_pending')==='1';}catch(_){return false;}})();
   if(signupPending){S.user=null;S.profile=null;S.shop=null;return;}
   const {data}=await sb.auth.getSession();
   S.user=data&&data.session?data.session.user:null;
@@ -9796,7 +9796,7 @@ const wiz={
       const wait=authMailCooldown(emailKey());
       if(wait>0){await showAuthCooldown(wait,'Patientez avant un nouvel envoi');return;}
       this.d.acc.email=em;
-      try{sessionStorage.setItem('valex_signup_draft',JSON.stringify({role:this.role,user:this.d.user,shop:{name:this.d.shop.name,activity:this.d.shop.activity,description:this.d.shop.description,department:this.d.shop.department,city:this.d.shop.city,phone:this.d.shop.phone,ref:this.d.shop.ref,logoPath:this.d.shop.logoPath},email:em}));}catch(_){}
+      try{localStorage.setItem('valex_signup_draft',JSON.stringify({role:this.role,user:this.d.user,shop:{name:this.d.shop.name,activity:this.d.shop.activity,description:this.d.shop.description,department:this.d.shop.department,city:this.d.shop.city,phone:this.d.shop.phone,ref:this.d.shop.ref,logoPath:this.d.shop.logoPath},email:em}));}catch(_){}
       setBusy(send,'Envoi du code…',true);
       try{
         if(!this.d.acc.pending){
@@ -9848,7 +9848,7 @@ const wiz={
       if(!/^\d{6}$/.test(token)){req('#f_otp',()=>false);return;}
       setBusy(button,'Vérification…',true);
       window.VAlexSignupPendingPassword=true;
-      try{sessionStorage.setItem('valex_signup_password_pending','1');}catch(_){}
+      try{localStorage.setItem('valex_signup_password_pending','1');}catch(_){}
       try{
         const {data,error}=await sb.auth.verifyOtp({email:this.d.acc.email,token,type:'email'});
         if(error)throw error;
@@ -9866,7 +9866,7 @@ const wiz={
         this.go(this.step+1);
       }catch(error){
         window.VAlexSignupPendingPassword=false;
-        try{sessionStorage.removeItem('valex_signup_password_pending');}catch(_){}
+        try{localStorage.removeItem('valex_signup_password_pending');}catch(_){}
         fail(error,'Vérification du code');
       }finally{setBusy(button,'',false);}
     };
@@ -9909,7 +9909,7 @@ const wiz={
         if(error)throw error;
         if(!data?.user||!(data.user.email_confirmed_at||data.user.confirmed_at))throw new Error("Le mot de passe n'a pas pu être enregistré sur un compte vérifié.");
         window.VAlexSignupPendingPassword=false;
-        try{sessionStorage.removeItem('valex_signup_password_pending');sessionStorage.removeItem('valex_signup_draft');}catch(_){}
+        try{localStorage.removeItem('valex_signup_password_pending');localStorage.removeItem('valex_signup_draft');}catch(_){}
         await loadSession();
         if(!S.user)throw new Error("Votre session vérifiée n'a pas pu être chargée. Reconnectez-vous pour terminer.");
         this.d.acc.pw=value;
@@ -10076,7 +10076,7 @@ function bootDeadline(promise,ms,message){
 async function start(){
   $('#boot').style.backgroundImage='none'; $('#boot').innerHTML='<div class="splash"><span class="brand brand--wordmark">VAlex<i>.</i></span><span class="t-small">Chargement de votre espace…</span></div>';
   const t0=Date.now();
-  try{window.VAlexSignupPendingPassword=sessionStorage.getItem('valex_signup_password_pending')==='1';}catch(_){window.VAlexSignupPendingPassword=false;}
+  try{window.VAlexSignupPendingPassword=localStorage.getItem('valex_signup_password_pending')==='1';}catch(_){window.VAlexSignupPendingPassword=false;}
   if(!window.supabase||!window.supabase.createClient){
     return bootFail('Bibliothèque non chargée',
       "Le fichier a besoin d'Internet au premier chargement pour récupérer la bibliothèque Supabase. Vérifiez votre connexion et rouvrez la page.");
@@ -10183,7 +10183,7 @@ async function start(){
   route();
   if(window.VAlexSignupPendingPassword){
     try{
-      const draft=JSON.parse(sessionStorage.getItem('valex_signup_draft')||'null');
+      const draft=JSON.parse(localStorage.getItem('valex_signup_draft')||'null');
       const {data:{session}}=await sb.auth.getSession();
       if(draft&&session?.user&&(session.user.email_confirmed_at||session.user.confirmed_at)){
         wiz.role=draft.role==='buyer'?'buyer':'seller';
@@ -10194,7 +10194,7 @@ async function start(){
         toast('Votre email est déjà vérifié. Terminez la création de votre mot de passe.');
       }else{
         window.VAlexSignupPendingPassword=false;
-        sessionStorage.removeItem('valex_signup_password_pending');sessionStorage.removeItem('valex_signup_draft');
+        localStorage.removeItem('valex_signup_password_pending');localStorage.removeItem('valex_signup_draft');
       }
     }catch(error){console.warn('[VAlex] reprise inscription vérifiée',error);}
   }
