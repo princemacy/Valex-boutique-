@@ -1,0 +1,28 @@
+create or replace function public.valex_product_api_key_lookup(p_key_hash text) returns jsonb language sql security definer set search_path=pg_catalog,private as $$ select jsonb_build_object('id',k.id,'owner_id',k.owner_id,'key_prefix',k.key_prefix,'scopes',k.scopes,'rate_limit_per_minute',k.rate_limit_per_minute,'expires_at',k.expires_at,'revoked_at',k.revoked_at) from private.product_api_keys k where k.key_hash=p_key_hash and k.revoked_at is null and (k.expires_at is null or k.expires_at>now()) limit 1 $$;
+create or replace function public.valex_product_api_key_list(p_owner_id uuid) returns jsonb language sql security definer set search_path=pg_catalog,private as $$ select coalesce(jsonb_agg(jsonb_build_object('id',k.id,'label',k.label,'key_prefix',k.key_prefix,'scopes',k.scopes,'rate_limit_per_minute',k.rate_limit_per_minute,'created_at',k.created_at,'expires_at',k.expires_at,'revoked_at',k.revoked_at,'last_used_at',k.last_used_at) order by k.created_at desc),'[]'::jsonb) from private.product_api_keys k where k.owner_id=p_owner_id $$;
+create or replace function public.valex_product_api_key_create(p_owner_id uuid,p_label text,p_key_prefix text,p_key_hash text,p_scopes text[],p_expires_at timestamptz default null) returns jsonb language plpgsql security definer set search_path=pg_catalog,public,private as $$
+declare v_active integer;v_row private.product_api_keys;
+begin if p_owner_id is null or char_length(trim(p_label)) not between 2 and 64 or p_key_prefix is null or p_key_hash is null or coalesce(cardinality(p_scopes),0)=0 or not(p_scopes <@ array['products:read:public','mcp:products:read']::text[]) or (p_expires_at is not null and p_expires_at<=now()) then raise exception 'Invalid API key parameters' using errcode='22023';end if;
+if not exists(select 1 from public.shops s where s.owner_id=p_owner_id) then raise exception 'Une boutique VAlex doit être associée au compte.' using errcode='42501';end if;
+select count(*) into v_active from private.product_api_keys k where k.owner_id=p_owner_id and k.revoked_at is null and (k.expires_at is null or k.expires_at>now());
+if v_active>=5 then raise exception 'Limite de cinq clés actives atteinte.' using errcode='23514';end if;
+insert into private.product_api_keys(owner_id,label,key_prefix,key_hash,scopes,expires_at,rate_limit_per_minute) values(p_owner_id,trim(p_label),p_key_prefix,p_key_hash,p_scopes,p_expires_at,60) returning * into v_row;
+return jsonb_build_object('id',v_row.id,'label',v_row.label,'key_prefix',v_row.key_prefix,'scopes',v_row.scopes,'rate_limit_per_minute',v_row.rate_limit_per_minute,'created_at',v_row.created_at,'expires_at',v_row.expires_at);end $$;
+create or replace function public.valex_product_api_key_revoke(p_owner_id uuid,p_key_id uuid) returns boolean language plpgsql security definer set search_path=pg_catalog,private as $$ declare v_count integer;begin update private.product_api_keys set revoked_at=now() where id=p_key_id and owner_id=p_owner_id and revoked_at is null;get diagnostics v_count=row_count;return v_count=1;end $$;
+create or replace function public.valex_product_api_key_touch(p_key_id uuid) returns void language sql security definer set search_path=pg_catalog,private as $$ update private.product_api_keys set last_used_at=now() where id=p_key_id $$;
+create or replace function public.valex_product_api_consume_rate_limit(p_api_key_id uuid,p_limit integer default 60) returns boolean language sql security definer set search_path=pg_catalog,private as $$ select private.valex_product_api_consume_rate_limit(p_api_key_id,p_limit) $$;
+create or replace function public.valex_product_api_log(p_api_key_id uuid,p_owner_id uuid,p_product_code text,p_endpoint text,p_http_status integer) returns void language sql security definer set search_path=pg_catalog,private as $$ insert into private.product_api_usage(api_key_id,owner_id,product_code,endpoint,http_status) values(p_api_key_id,p_owner_id,p_product_code,left(p_endpoint,80),p_http_status) $$;
+revoke all on function public.valex_product_api_key_lookup(text) from public,anon,authenticated;
+revoke all on function public.valex_product_api_key_list(uuid) from public,anon,authenticated;
+revoke all on function public.valex_product_api_key_create(uuid,text,text,text,text[],timestamptz) from public,anon,authenticated;
+revoke all on function public.valex_product_api_key_revoke(uuid,uuid) from public,anon,authenticated;
+revoke all on function public.valex_product_api_key_touch(uuid) from public,anon,authenticated;
+revoke all on function public.valex_product_api_consume_rate_limit(uuid,integer) from public,anon,authenticated;
+revoke all on function public.valex_product_api_log(uuid,uuid,text,text,integer) from public,anon,authenticated;
+grant execute on function public.valex_product_api_key_lookup(text) to service_role;
+grant execute on function public.valex_product_api_key_list(uuid) to service_role;
+grant execute on function public.valex_product_api_key_create(uuid,text,text,text,text[],timestamptz) to service_role;
+grant execute on function public.valex_product_api_key_revoke(uuid,uuid) to service_role;
+grant execute on function public.valex_product_api_key_touch(uuid) to service_role;
+grant execute on function public.valex_product_api_consume_rate_limit(uuid,integer) to service_role;
+grant execute on function public.valex_product_api_log(uuid,uuid,text,text,integer) to service_role;

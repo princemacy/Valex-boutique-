@@ -297,3 +297,14 @@
 .partner-drawer > * {
   flex: 0 0 auto;
 }
+
+/* VAlex Product Intelligence owner controls */
+.partner-api-endpoints,.partner-api-key-reveal{padding:14px;margin:10px 0;border:1px solid #e5e7eb;border-radius:14px;background:#fff}
+.partner-api-key-form{display:grid;gap:10px;margin:12px 0}
+.partner-api-key-form input[type=text],.partner-api-key-form select{width:100%;min-height:42px;padding:10px 12px;border:1px solid #d8dce3;border-radius:10px;background:#fff;color:#17223b;font:inherit}
+.partner-api-scopes{display:grid;gap:9px}
+.partner-api-scopes label{display:flex;align-items:center;gap:9px;font-size:13px;color:#344054}
+.partner-api-scopes input{width:18px;height:18px;accent-color:#c58b26}
+.partner-api-key-reveal{display:grid;gap:10px;background:#fff8e8;border-color:#e7ca86;overflow-wrap:anywhere}
+.partner-api-key-reveal code{display:block;padding:12px;border-radius:9px;background:#171717;color:#fff;font-size:12px;user-select:all;overflow-wrap:anywhere}
+.partner-api-key-list{display:grid;gap:10px;margin-top:12px}

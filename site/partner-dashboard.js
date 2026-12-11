@@ -269,7 +269,7 @@
   }
   function tabsFor(mode) {
     return mode === "seller"
-      ? [["overview", "Vue d’ensemble"], ["collaborations", "Collaborations"], ["shops", "Boutiques"], ["invitations", "Invitations"], ["commissions", "Commissions"], ["rules", "Règles & accès"]]
+      ? [["overview", "Vue d’ensemble"], ["collaborations", "Collaborations"], ["shops", "Boutiques"], ["invitations", "Invitations"], ["commissions", "Commissions"], ["rules", "Règles & accès"], ["api", "IA & API"]]
       : [["overview", "Vue d’ensemble"], ["shops", "Mes boutiques"], ["catalogue", "Catalogue"], ["statistics", "Statistiques"], ["orders", "Commandes"], ["content", "Contenu boutique"], ["contracts", "Mes contrats"], ["rights", "Mes droits"], ["commissions", "Commissions"]];
   }
   function renderNav(page, modes) {
@@ -692,7 +692,7 @@
       return;
     }
     const result = await client.from("products")
-      .select("id,title,status,base_price_cents,created_at,product_variants(stock)")
+      .select("id,public_code,title,status,base_price_cents,created_at,product_variants(stock)")
       .eq("shop_id", shop.id).order("created_at", { ascending: false }).limit(100);
     if (result.error) { status(body, "Catalogue indisponible : " + safeError(result.error), "error"); return; }
     const rows = result.data || [];
@@ -705,6 +705,11 @@
       add(info, el("h3", p.title));
       const stock = (p.product_variants || []).reduce((sum, v) => sum + Number(v.stock || 0), 0);
       add(info, el("p", statusText(p.status) + " · stock " + stock + " · " + money(p.base_price_cents)));
+      add(info, el("p", "Code VAlex : " + (p.public_code || "—"), "partner-muted"));
+      if (p.public_code) add(row, button("Copier le code", "btn--quiet", async () => {
+        try { await navigator.clipboard.writeText(String(p.public_code)); status(body, "Code " + p.public_code + " copié.", "success"); }
+        catch (_) { status(body, "Copie indisponible. Sélectionnez le code affiché.", "warning"); }
+      }));
       add(top, pill(statusText(p.status), statusClass(p.status)));
       if (perms.has("products.update")) add(row, button("Modifier dans VAlex", "btn--quiet", () => openPartnerWorkspace(shop.id, "#/produits/" + encodeURIComponent(p.id))));
     });
@@ -856,6 +861,93 @@
       });
     });
   }
+  async function renderApiAccess(host, client) {
+    const body = card(host, "VAlex Product Intelligence", "Un identifiant permanent pour chaque produit, et des accès IA contrôlés par votre compte.");
+    const API = "https://amigpgmtbyfobbcjlave.supabase.co/functions/v1/valex-product-api";
+    const endpoints = add(body, el("div", null, "partner-api-endpoints"));
+    add(endpoints, el("p", "API REST : " + API + "/v1/products/{code}", "partner-muted"));
+    add(endpoints, el("p", "Serveur MCP : " + API + "/mcp", "partner-muted"));
+    add(endpoints, el("p", "Clés privées, révocables, cinq clés actives maximum et 60 requêtes/minute par clé.", "partner-muted"));
+    async function request(path, method = "GET", payload) {
+      const sr = await client.auth.getSession(), session = sr && sr.data && sr.data.session;
+      if (!session || !session.access_token) throw new Error("Votre session a expiré. Reconnectez-vous.");
+      const response = await fetch(API + path, { method, headers: { Authorization: "Bearer " + session.access_token, "Content-Type": "application/json" }, body: payload ? JSON.stringify(payload) : undefined });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error && data.error.message || "La demande API a échoué (" + response.status + ").");
+      return data;
+    }
+    const products = card(body, "Codes de vos produits", "Copiez le code à dix chiffres pour demander à une IA de retrouver un produit.");
+    try {
+      const shopsResult = await client.from("shops").select("id,name").eq("owner_id", S.user.id);
+      if (shopsResult.error) throw shopsResult.error;
+      const shops = shopsResult.data || [];
+      if (!shops.length) empty(products, "Aucune boutique associée", "Créez ou activez une boutique pour obtenir les codes de ses produits.");
+      else {
+        const ids = shops.map(x => x.id), names = Object.fromEntries(shops.map(x => [x.id, x.name]));
+        const result = await client.from("products").select("id,public_code,title,status,shop_id,created_at").in("shop_id", ids).order("created_at", { ascending: false }).limit(200);
+        if (result.error) throw result.error;
+        const rows = result.data || [];
+        if (!rows.length) empty(products, "Aucun produit", "Les codes apparaîtront automatiquement à la création des produits.");
+        rows.forEach(p => {
+          const item = add(products, el("article", null, "partner-record")), top = add(item, el("div", null, "partner-record__top"));
+          const info = add(top, el("div", null, "partner-record__identity"));
+          add(info, el("strong", p.title)); add(info, el("p", (names[p.shop_id] || "Boutique VAlex") + " · " + statusText(p.status), "partner-muted"));
+          add(info, el("p", "Code : " + (p.public_code || "En cours d’attribution"), "partner-muted"));
+          if (p.public_code) add(top, button("Copier", "btn--quiet", async () => {
+            try { await navigator.clipboard.writeText(String(p.public_code)); status(products, "Code " + p.public_code + " copié.", "success"); }
+            catch (_) { status(products, "Copie indisponible. Sélectionnez le code affiché.", "warning"); }
+          }));
+        });
+      }
+    } catch (e) { status(products, "Impossible de charger vos codes : " + safeError(e), "error"); }
+    const keysCard = card(body, "Clés d’accès IA", "Créez une clé par intégration et révoquez-la dès que nécessaire.");
+    const form = add(keysCard, el("div", null, "partner-api-key-form")), label = add(form, el("input"));
+    label.type = "text"; label.maxLength = 64; label.placeholder = "Nom de la clé (ex. ChatGPT personnel)"; label.setAttribute("aria-label", "Nom de la clé API");
+    const expiry = add(form, el("select"));
+    [["90","90 jours"],["30","30 jours"],["180","180 jours"],["365","1 an"],["0","Sans expiration"]].forEach(([v,t]) => { const op = el("option", t); op.value = v; expiry.appendChild(op); }); expiry.value = "90";
+    const scopes = add(form, el("div", null, "partner-api-scopes"));
+    const restLabel = add(scopes, el("label", "Lecture des produits publics (REST)")), rest = add(restLabel, el("input")); rest.type = "checkbox"; rest.checked = true;
+    const mcpLabel = add(scopes, el("label", "Connexion MCP pour les IA compatibles")), mcp = add(mcpLabel, el("input")); mcp.type = "checkbox"; mcp.checked = true;
+    const feedback = add(keysCard, el("p", "", "partner-form-feedback")), list = add(keysCard, el("div", null, "partner-api-key-list"));
+    async function loadKeys() {
+      list.replaceChildren();
+      try {
+        const result = await request("/v1/keys"), rows = result.keys || [];
+        if (!rows.length) { empty(list, "Aucune clé API", "Créez votre première clé pour connecter une IA."); return; }
+        rows.forEach(k => {
+          const item = add(list, el("article", null, "partner-record")), top = add(item, el("div", null, "partner-record__top"));
+          const info = add(top, el("div", null, "partner-record__identity"));
+          add(info, el("strong", k.label)); add(info, el("p", k.key_prefix + "… · " + (k.revoked_at ? "Révoquée" : k.expires_at && new Date(k.expires_at) < new Date() ? "Expirée" : "Active"), "partner-muted"));
+          add(info, el("p", "Autorisations : " + (k.scopes || []).join(", "), "partner-muted"));
+          add(info, el("p", "Dernière utilisation : " + (k.last_used_at ? date(k.last_used_at) : "Jamais"), "partner-muted"));
+          if (!k.revoked_at && (!k.expires_at || new Date(k.expires_at) > new Date())) add(top, button("Révoquer", "btn--quiet", async () => {
+            if (!confirm("Révoquer cette clé ? Les connexions qui l’utilisent cesseront immédiatement de fonctionner.")) return;
+            try { await request("/v1/keys/" + encodeURIComponent(k.id), "DELETE"); status(keysCard, "Clé révoquée.", "success"); await loadKeys(); }
+            catch (e) { status(keysCard, safeError(e), "error"); }
+          }));
+        });
+      } catch (e) { status(list, "Chargement des clés impossible : " + safeError(e), "error"); }
+    }
+    const create = button("Créer une clé API", "btn--primary", async () => {
+      create.disabled = true; feedback.textContent = "Création sécurisée de la clé…";
+      try {
+        const selected = []; if (rest.checked) selected.push("products:read:public"); if (mcp.checked) selected.push("mcp:products:read");
+        if (!selected.length) throw new Error("Sélectionnez au moins une autorisation.");
+        const result = await request("/v1/keys", "POST", { label: label.value, scopes: selected, expires_in_days: Number(expiry.value) || null });
+        const reveal = add(keysCard, el("div", null, "partner-api-key-reveal"));
+        add(reveal, el("strong", "Votre clé privée — affichée une seule fois")); add(reveal, el("code", result.key));
+        add(reveal, button("Copier la clé", "btn--primary", async () => {
+          try { await navigator.clipboard.writeText(result.key); feedback.textContent = "Clé copiée. Conservez-la dans un gestionnaire de mots de passe."; }
+          catch (_) { feedback.textContent = "Copie impossible. Sélectionnez manuellement la clé affichée."; }
+        }));
+        add(reveal, el("p", "Ne partagez jamais cette clé dans une conversation publique, une capture d’écran ou du code côté navigateur.", "partner-muted"));
+        feedback.textContent = "Clé créée. Elle ne sera plus affichée après fermeture de cette page."; feedback.className = "partner-form-feedback success"; label.value = "";
+        await loadKeys();
+      } catch (e) { feedback.textContent = safeError(e); feedback.className = "partner-form-feedback error"; }
+      finally { create.disabled = false; }
+    });
+    add(form, create); await loadKeys();
+  }
   async function refreshData() {
     if (!S.user) return;
     const client = DB();
@@ -915,7 +1007,8 @@
           statistics: ["Statistiques", "Consultez les vues réelles des produits si ce droit vous a été accordé."],
           rights: ["Mes droits", "Consultez les permissions réellement activées et ouvrez les outils autorisés."],
           commissions: ["Commissions", "Suivi des montants inscrits au registre VAlex."],
-          rules: ["Règles & accès", "Périmètre des droits, limites et conditions."]
+          rules: ["Règles & accès", "Périmètre des droits, limites et conditions."],
+          api: ["IA & API", "Codes produits, accès IA et gestion sécurisée de vos clés API."]
         };
         add(heading, el("h2", labels[S.tab]?.[0] || "Espace partenaires"));
         add(heading, el("p", labels[S.tab]?.[1] || ""));
@@ -932,6 +1025,7 @@
         else if (S.tab === "rights" && S.mode === "partner") renderRights(view, S.data);
         else if (S.tab === "commissions") renderCommissions(view, client).catch(e => status(view, "Impossible de charger les commissions : " + safeError(e), "error"));
         else if (S.tab === "rules" && S.mode === "seller") renderRules(view);
+        else if (S.tab === "api" && S.mode === "seller") renderApiAccess(view, client).catch(e => status(view, "Espace IA & API indisponible : " + safeError(e), "error"));
         else renderOverview(view, S.data);
         if (window.VAlexLocale) window.VAlexLocale.refresh();
       };
