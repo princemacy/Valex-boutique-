@@ -1538,15 +1538,15 @@ test("les photos privées restent invisibles au public et prévisualisables par 
 });
 
 
-test("la dernière définition active de V.product hydrate les médias staged", () => {
+test("les fiches publiques filtrent les médias privés et les aperçus staged restent côté vendeur", () => {
   const html = site("index.html");
-  const productStarts = [...html.matchAll(/V\\.product=async function\\(id\\)\\{\\s*id=String/g)];
-  const activeStart = productStarts[productStarts.length - 1]?.index ?? -1;
-  const activeRoute = html.slice(activeStart);
-  assert.match(activeRoute, /await hydrateStagedMediaPreviews\(storedImages\.map\(im=>im\.storage_path\)\)/);
-  assert.match(activeRoute, /from\('catalog_products'\)\.select\('image_paths'\)/);
-  assert.match(activeRoute, /const routeToken=location\.hash/);
-  assert.match(html, /hydrateStagedMediaPreviews\(\(data\|\|\[\]\)\.flatMap/);
+  assert.match(html, /const storedImages=\(p\.product_images\|\|\[\]\)\.sort/);
+  assert.match(html, /from\('catalog_products'\)\.select\('image_paths'\)/);
+  assert.match(html, /const publicPaths=new Set\(publicMedia\.image_paths\|\|\[\]\)/);
+  assert.match(html, /images=storedImages\.filter\(im=>publicPaths\.has\(im\.storage_path\)\)/);
+  assert.match(html, /await hydrateStagedMediaPreviews\(ps\.flatMap\(p=>\(p\.product_images\|\|\[\]\)\.map\(im=>im\.storage_path\)\)\)/);
+  assert.match(html, /await hydrateStagedMediaPreviews\(images\.map\(im=>im\.storage_path\)\)/);
+  assert.match(html, /createSignedUrl\(a\.storage_path,300\)/);
 });
 
 
@@ -1647,7 +1647,7 @@ test("les boutiques propriétaires renvoient vers la gestion boutique existante"
 
 test("les droits de création, suppression et photos exigent aussi le droit de modification", () => {
   const dashboard = site("partner-dashboard.js");
-  const migration = site("supabase/migrations/20261211120500_seller_partner_permission_dependencies.sql");
+  const migration = repoFile("supabase/migrations/20261211120500_seller_partner_permission_dependencies.sql");
   assert.ok(dashboard.includes('inputMap["products.update"].checked = true'));
   assert.ok(dashboard.includes('if (key === "products.update" && !input.checked)'));
   assert.ok(migration.includes("La modification du catalogue est requise pour créer, supprimer ou gérer les photos des produits."));
