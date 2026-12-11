@@ -1525,4 +1525,7 @@ test("les photos produit privées ne sont jamais demandées dans le bucket publi
   assert.match(html, /from\('catalog_products'\)\s*\.select\('image_paths'\)/);
   assert.match(html, /images=storedImages\.filter\(im=>publicPaths\.has\(im\.storage_path\)\)/);
   assert.match(html, /await hydrateStagedMediaPreviews\(\[S\.shop\.logo_url,S\.shop\.banner_url\]\)/);
+  assert.match(html, /STAGED_MEDIA_ASSETS\.set\(a\.storage_path,a\.id\)/);
+  assert.match(html, /expectedStaged/);
+  assert.match(html, /createSignedUrl\(a\.storage_path,3600\)/);
 });
