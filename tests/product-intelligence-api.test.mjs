@@ -14,7 +14,7 @@ test("API key internals are only callable through service-role RPCs",()=>{
  assert.match(migration,/private\.product_api_keys/);assert.match(rpc,/valex_product_api_key_lookup/);assert.match(rpc,/grant execute on function public\.valex_product_api_key_lookup\(text\) to service_role/i);assert.match(rpc,/valex_product_api_consume_rate_limit/);
 });
 test("REST and MCP only expose public published non-demo products",()=>{
- assert.match(api,/products:read:public/);assert.match(api,/mcp:products:read/);assert.match(api,/eq\("status","published"\)/);assert.match(api,/eq\("is_demo",false\)/);assert.match(api,/select\("id,label,slug"\)/);assert.match(api,/valex_product_lookup/);assert.match(api,/rate_limit_exceeded/);
+ assert.match(api,/products:read:public/);assert.match(api,/products:read:owned/);assert.match(api,/mcp:products:read/);assert.match(api,/eq\("status","published"\)/);assert.match(api,/eq\("is_demo",false\)/);assert.match(api,/select\("id,label,slug"\)/);assert.match(api,/valex_product_lookup/);assert.match(api,/rate_limit_exceeded/);assert.match(api,/createSignedUrl\(a.storage_path,300\)/);assert.match(api,/shop.owner_id===key\?\.owner_id/);
 });
 test("owner dashboard exposes product codes and revocable keys",()=>{
  assert.match(dashboard,/public_code/);assert.match(dashboard,/Copier le code/);assert.match(dashboard,/Révoquer/);assert.match(dashboard,/partner-api-endpoints/);assert.match(html,/20261211-product-intelligence1/);

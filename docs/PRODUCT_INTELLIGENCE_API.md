@@ -31,6 +31,7 @@ For AI clients without remote MCP support, use the REST endpoint through a trust
 
 ## Permissions and lifecycle
 - `products:read:public`: public product lookup over REST.
+- `products:read:owned`: access your own unpublished products and pending photos, only for shops you own. Pending images are returned as signed links that expire after five minutes.
 - `mcp:products:read`: MCP product lookup.
 - Maximum five active keys per owner.
 - Keys are shown once, stored as SHA-256 hashes and revocable.

@@ -907,6 +907,7 @@
     [["90","90 jours"],["30","30 jours"],["180","180 jours"],["365","1 an"],["0","Sans expiration"]].forEach(([v,t]) => { const op = el("option", t); op.value = v; expiry.appendChild(op); }); expiry.value = "90";
     const scopes = add(form, el("div", null, "partner-api-scopes"));
     const restLabel = add(scopes, el("label", "Lecture des produits publics (REST)")), rest = add(restLabel, el("input")); rest.type = "checkbox"; rest.checked = true;
+    const ownedLabel = add(scopes, el("label", "Accès à mes brouillons et photos privées (mes boutiques uniquement)")), owned = add(ownedLabel, el("input")); owned.type = "checkbox"; owned.checked = false;
     const mcpLabel = add(scopes, el("label", "Connexion MCP pour les IA compatibles")), mcp = add(mcpLabel, el("input")); mcp.type = "checkbox"; mcp.checked = true;
     const feedback = add(keysCard, el("p", "", "partner-form-feedback")), list = add(keysCard, el("div", null, "partner-api-key-list"));
     async function loadKeys() {
@@ -931,7 +932,7 @@
     const create = button("Créer une clé API", "btn--primary", async () => {
       create.disabled = true; feedback.textContent = "Création sécurisée de la clé…";
       try {
-        const selected = []; if (rest.checked) selected.push("products:read:public"); if (mcp.checked) selected.push("mcp:products:read");
+        const selected = []; if (rest.checked) selected.push("products:read:public"); if (owned.checked) selected.push("products:read:owned"); if (mcp.checked) selected.push("mcp:products:read");
         if (!selected.length) throw new Error("Sélectionnez au moins une autorisation.");
         const result = await request("/v1/keys", "POST", { label: label.value, scopes: selected, expires_in_days: Number(expiry.value) || null });
         const reveal = add(keysCard, el("div", null, "partner-api-key-reveal"));
