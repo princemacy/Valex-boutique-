@@ -1652,3 +1652,14 @@ test("les droits de création, suppression et photos exigent aussi le droit de m
   assert.ok(dashboard.includes('if (key === "products.update" && !input.checked)'));
   assert.ok(migration.includes("La modification du catalogue est requise pour créer, supprimer ou gérer les photos des produits."));
 });
+
+
+test("la boutique rejetée peut être renvoyée à la modération sans être publiée automatiquement", () => {
+  const dashboard = site("partner-dashboard.js");
+  const migration = repoFile("supabase/migrations/20261211121500_seller_partner_shop_review_submission.sql");
+  assert.ok(dashboard.includes("seller_partner_shop_submit_for_review"));
+  assert.ok(dashboard.includes("Renvoyer en validation"));
+  assert.ok(migration.includes("v_shop.status <> 'rejected'"));
+  assert.ok(migration.includes("set status = 'pending'"));
+  assert.ok(migration.includes("never approves") || migration.includes("never approves or directly publishes"));
+});
