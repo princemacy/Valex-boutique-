@@ -1997,7 +1997,7 @@ const DELAYS=['24h','48h','2 à 3 jours','3 à 5 jours','Sur rendez-vous'];
    panier, et c'est volontaire. Il est rattaché aux variantes,
    donc il survivra tel quel au branchement des commandes.
    ========================================================== */
-const S={ user:null, profile:null, shop:null, cats:[], rayons:[], subs:{}, cart:[] };
+const S={ user:null, profile:null, shop:null, partnerContext:null, cats:[], rayons:[], subs:{}, cart:[] };
 const CART_KEY='valex_cart_v1';
 function loadCart(){ try{S.cart=JSON.parse(localStorage.getItem(CART_KEY)||'[]');}catch(e){S.cart=[];} }
 function saveCart(){ try{localStorage.setItem(CART_KEY,JSON.stringify(S.cart));}catch(e){} }
@@ -2217,7 +2217,7 @@ const profOf=cat=>PROFILES[(cat&&cat.measure_profile)||'none']||PROFILES.none;
 async function loadSession(){
   const {data}=await sb.auth.getSession();
   S.user=data&&data.session?data.session.user:null;
-  S.profile=null; S.shop=null;
+  S.profile=null; S.shop=null; S.partnerContext=null;
   if(!S.user)return;
   const {data:p}=await sb.from('profiles').select('*').eq('id',S.user.id).maybeSingle();
   S.profile=p||null;
@@ -2225,6 +2225,33 @@ async function loadSession(){
   S.shop=sh||null;
 }
 
+
+/* Contexte temporaire d’une boutique partenaire. Il ne remplace jamais le propriétaire. */
+window.VAlexPartnerBridge = {
+  async openShop(shopId, route) {
+    if (!S.user) await loadSession();
+    if (!S.user) throw new Error("Connectez-vous à VAlex.");
+    const { data, error } = await sb.rpc("seller_partner_shop_context", { p_shop_id: shopId });
+    if (error) throw error;
+    if (!data || !data.shop || data.shop.id !== shopId) throw new Error("Contexte partenaire invalide.");
+    const originalShop = S.partnerContext ? S.partnerContext.originalShop : S.shop;
+    S.partnerContext = {
+      shop_id: shopId, agreement_id: data.agreement_id,
+      permissions: Array.isArray(data.permissions) ? data.permissions : [],
+      originalShop
+    };
+    S.shop = data.shop;
+    go(route || "#/produits");
+    return data;
+  },
+  exit() {
+    if (S.partnerContext) {
+      S.shop = S.partnerContext.originalShop || null;
+      S.partnerContext = null;
+    }
+    go("#/espace-partenaires");
+  }
+};
 /* Google fournit déjà les éléments d'identité. On ne les redemande pas
    et on ne remplace jamais les informations déjà modifiées par l'utilisateur. */
 async function syncGoogleProfile(){
@@ -2401,8 +2428,10 @@ async function route(){
   // Partner pages are rendered by partner-dashboard.js. Do not let the main SPA
   // fall through to V.home(), which was replacing the partner view on navigation.
   if(/^#\/(?:espace-partenaires|invitation-partenaire)(?:[/?]|$)/.test(location.hash)){
-    $('#shell').classList.remove('vendor','feedmode');
+    if(S.partnerContext){ S.shop=S.partnerContext.originalShop||null; S.partnerContext=null; }
+    $('#shell').classList.remove('vendor','feedmode','partner-vendor');
     $('#nav').classList.add('hidden');
+    $('#tabbar').classList.add('hidden');
     closeNav();
     return;
   }
@@ -2410,12 +2439,20 @@ async function route(){
   const [seg0,a0]=h.split('/'); const seg=seg0.split('?')[0], a=a0;
   pageMeta(h.split('?')[0]);
   const vendor=VENDOR.includes(seg);
+  if(S.partnerContext && seg!=='produits'){ go('#/espace-partenaires'); return; }
   $('#shell').classList.toggle('vendor',vendor);
+  $('#shell').classList.toggle('partner-vendor',!!S.partnerContext);
   $('#nav').classList.toggle('hidden',!vendor);
   if(vendor){
     if(!S.user){ go('#/compte'); return; }
     if(!S.shop){ go('#/devenir-vendeur'); return; }
-    paintNav(); topbar('vendor',{title:S.shop.name});
+    if(S.partnerContext){
+      $('#nav').classList.add('hidden');
+      topbar('back',{title:'Boutique partenaire · '+S.shop.name});
+      $('#tbBack').onclick=()=>go('#/espace-partenaires');
+    } else {
+      paintNav(); topbar('vendor',{title:S.shop.name});
+    }
   }
   closeNav();
   const R={
@@ -2439,8 +2476,9 @@ async function route(){
   };
   $('#shell').classList.toggle('feedmode',seg==='videos');
   try{ await (R[seg]||R['']).call(V); }catch(err){ fail(err,'Affichage'); }
-  paintTabbar();
-  $$('#nav a.item').forEach(x=>x.classList.toggle('on',x.getAttribute('href')===location.hash));
+  if(S.partnerContext) $('#tabbar').classList.add('hidden');
+  else { $('#tabbar').classList.remove('hidden'); paintTabbar(); }
+  $('#nav a.item').forEach(x=>x.classList.toggle('on',x.getAttribute('href')===location.hash));
   window.scrollTo(0,0);
 }
 
@@ -3316,8 +3354,15 @@ const V={
   },
 
   async myProducts(){
+    const partnerPerms = S.partnerContext ? new Set(S.partnerContext.permissions || []) : null;
+    if(S.partnerContext && !partnerPerms.has('products.read')){
+      this.set('<div class="card enter"><div class="card__b"><h2>Catalogue en accès limité</h2><p>La consultation des produits ne vous a pas été accordée pour cette boutique.</p>'+
+        (partnerPerms.has('products.create')?'<a class="btn btn--pri" href="#/produits/nouveau">Créer un brouillon</a>':'')+'</div></div>');
+      return;
+    }
+    const partnerAddAction = !S.partnerContext || partnerPerms.has('products.create') ? '<a class="btn btn--pri" href="#/produits/nouveau">Ajouter</a>' : '';
     this.set('<div class="phead enter"><div class="phead__t"><h1>Produits</h1><p>Chargement…</p></div>'+
-      '<a class="btn btn--pri" href="#/produits/nouveau">Ajouter</a></div>'+skeleton(3,'sellerProducts'));
+      partnerAddAction+'</div>'+skeleton(3,'sellerProducts'));
     const {data,error}=await sb.from('products')
       .select('*, product_variants(stock,price_cents), product_images(storage_path,is_primary,position), categories!products_category_id_fkey(label)')
       .eq('shop_id',S.shop.id).order('updated_at',{ascending:false});
@@ -3326,7 +3371,7 @@ const V={
     await hydrateStagedMediaPreviews(ps.flatMap(p=>(p.product_images||[]).map(im=>im.storage_path)));
     this.set('<div class="phead enter"><div class="phead__t"><h1>Produits</h1>'+
       '<p>'+(ps.length?ps.length+' article'+(ps.length>1?'s':'')+' dans votre boutique.':'Votre catalogue est vide.')+'</p></div>'+
-      '<a class="btn btn--pri" href="#/produits/nouveau">Ajouter</a></div>'+
+      partnerAddAction+'</div>'+
       (ps.length?'<div class="plist">'+ps.map((p,i)=>{
         const stock=(p.product_variants||[]).reduce((t,v)=>t+v.stock,0);
         const im=(p.product_images||[]).sort((a,b)=>(b.is_primary-a.is_primary)||(a.position-b.position))[0];
@@ -3344,11 +3389,19 @@ const V={
       '<h3>Rien à vendre pour l\'instant</h3>'+
       '<p>Photographiez un article sur fond clair, choisissez sa catégorie et ses tailles, publiez. Comptez cinq minutes.</p>'+
       '<a class="btn btn--mango" href="#/produits/nouveau">Créer mon premier produit</a></div></div>'));
-    $$('.pitem').forEach(e=>e.onclick=()=>go('#/produits/'+e.dataset.id));
+    $('.pitem').forEach(e=>{
+      if(S.partnerContext && !partnerPerms.has('products.update')){e.disabled=true;e.setAttribute('aria-disabled','true');}
+      else e.onclick=()=>go('#/produits/'+e.dataset.id);
+    });
   },
 
   /* ---------- FORMULAIRE PRODUIT ---------- */
   async productForm(id){
+    const partnerPerms = S.partnerContext ? new Set(S.partnerContext.permissions || []) : null;
+    if(S.partnerContext && !(id ? partnerPerms.has('products.update') : partnerPerms.has('products.create'))){
+      this.set('<div class="card enter"><div class="card__b"><h2>Autorisation manquante</h2><p>Le propriétaire ne vous a pas accordé le droit nécessaire pour cette opération.</p><a class="btn btn--pri" href="#/espace-partenaires">Retour à l’espace partenaire</a></div></div>');
+      return;
+    }
     if(!Array.isArray(S.rayons)||!S.rayons.length){
       this.set('<div class="card enter"><div class="card__b"><div class="empty"><div class="empty__ic">'+ico('alert')+'</div>'+
         '<h2>Catalogue temporairement indisponible</h2><p>Les catégories nécessaires à la création du produit ne sont pas encore chargées. Vos saisies ne seront pas perdues : réessayez lorsque la connexion est rétablie.</p>'+
@@ -3408,6 +3461,12 @@ const V={
       '<button class="btn" id="drf">Garder en brouillon</button>'+
       (p?'<button class="btn" id="dupC">'+ico('plus',2)+'Autre couleur</button>':'')+
       (p?'<button class="btn btn--danger" id="del" style="margin-left:auto">Supprimer</button>':'')+'</div></div>');
+    if(S.partnerContext){
+      const photoTab=$('.tabs button[data-t="pho"]'); if(photoTab&&!partnerPerms.has('media.manage')) photoTab.hidden=true;
+      const publishButton=$('#pub'); if(publishButton) publishButton.hidden=true;
+      const draftButton=$('#drf'); if(draftButton) draftButton.textContent='Enregistrer';
+      const deleteButton=$('#del'); if(deleteButton&&!partnerPerms.has('products.delete')) deleteButton.hidden=true;
+    }
     if(p&&$('#dupC'))$('#dupC').onclick=()=>dupColor(p.id);
 
     const val=s=>{const e=$(s);return e?e.value:'';};
@@ -3599,6 +3658,7 @@ const V={
     paint();
 
     async function persist(status){
+      if(S.partnerContext) status = p ? p.status : 'draft';
       collect();
       if(!String(d.title).trim()||!(Number(d.price)>0)){
         tab='info'; $$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info'))); paint();
