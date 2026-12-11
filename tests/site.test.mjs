@@ -1763,6 +1763,6 @@ test("Worker uses local MonCash/NatCash assets and never falls back to stale Pro
   assert.doesNotMatch(worker, /play-lh\\.googleusercontent\\.com/);
   assert.doesNotMatch(worker, /PLAN_FALLBACK|price_gds:2000|price_gds:3500/);
   assert.match(worker, /Les tarifs VAlex Pro sont temporairement indisponibles/);
-  assert.match(worker, /Acheteur partagé : 3 000 GDS\\/30 jours/);
-  assert.match(worker, /Vendeur partagé : 10 000 GDS\\/30 jours/);
+  assert.match(worker, /Acheteur partagé : 3 000 GDS\/30 jours/);
+  assert.match(worker, /Vendeur partagé : 10 000 GDS\/30 jours/);
 });
