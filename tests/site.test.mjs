@@ -1528,7 +1528,7 @@ test("les photos privées restent invisibles au public et prévisualisables par 
   assert.match(backfill, /count\(DISTINCT pi\.product_id\)/);
   assert.match(html, /STAGED_MEDIA_ASSETS\.set\(a\.storage_path,a\.id\)/);
   assert.match(html, /expectedStaged/);
-  assert.match(html, /createSignedUrl\(a\.storage_path,3600\)/);
+  assert.match(html, /createSignedUrl\(a\.storage_path,300\)/);
   assert.match(html, /await hydrateStagedMediaPreviews\(storedImages\.map\(im=>im\.storage_path\)\)/);
   assert.match(html, /from\('catalog_products'\)\.select\('image_paths'\)/);
   assert.match(deletedGuard, /m\.deleted_at IS NULL/);
