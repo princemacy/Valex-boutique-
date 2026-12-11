@@ -4495,7 +4495,7 @@ Object.assign(V,{
       if(!S.user){feedL.innerHTML='<div class="feed__empty"><h3>Vos abonnements</h3><p>Connectez-vous pour retrouver ici les vidéos des boutiques que vous suivez.</p><a class="btn btn--mango" href="#/compte">Se connecter</a></div>';return;}
       list=list.filter(p=>p.shop_id&&fol.includes(p.shop_id));
     }
-    if(startId){const i=list.findIndex(p=>p.id===startId);if(i>0)list=[list[i],...list.slice(0,i),...list.slice(0,i),...list.slice(i+1)];}
+    if(startId){const i=list.findIndex(p=>p.id===startId);if(i>0)list=[list[i],...list.slice(0,i),...list.slice(i+1)];}
     if(!list.length){
       feedL.innerHTML='<div class="feed__empty"><h3>Aucune vidéo pour le moment</h3><p>Publiez une vidéo de produit ou une publication libre pour présenter une application, un service, une promotion ou un tutoriel.</p>'+
         (S.user?'<button class="btn btn--mango" id="emptyVideoAdd">Publier une vidéo</button>':'<a class="btn btn--mango" href="#/compte">Se connecter pour publier</a>')+'</div>';
