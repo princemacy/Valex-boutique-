@@ -177,7 +177,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v30/);
+  assert.match(sw, /valex-static-v31/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
@@ -934,7 +934,7 @@ test("les défis influenceurs sont servis par le Worker et le cache, sans doublo
   assert.match(challenge, /tiktok_accounts/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /\/influencer-challenges\.js/);
-  assert.match(sw, /valex-static-v30/);
+  assert.match(sw, /valex-static-v31/);
   assert.doesNotMatch(sw, /valex-static-v23/);
 });
 
@@ -1496,7 +1496,7 @@ test("les trois animations et le chargement global flouté sont intégrés", () 
 
 test("le service worker invalide le cache précédent et précache les animations", () => {
   const worker = site("sw.js");
-  assert.match(worker, /const CACHE = "valex-static-v30"/);
+  assert.match(worker, /const CACHE = "valex-static-v31"/);
   assert.match(worker, /"\/loading-animations\.css\?v=20261210-4"/);
   assert.match(worker, /"\/loading-animations\.js\?v=20261210-4"/);
 });
@@ -1547,4 +1547,100 @@ test("la dernière définition active de V.product hydrate les médias staged", 
   assert.match(activeRoute, /from\('catalog_products'\)\.select\('image_paths'\)/);
   assert.match(activeRoute, /const routeToken=location\.hash/);
   assert.match(html, /hydrateStagedMediaPreviews\(\(data\|\|\[\]\)\.flatMap/);
+});
+
+
+test("l’espace partenaires est relié au backend seller_partner sans jeu de démonstration", () => {
+  const dashboard = site("partner-dashboard.js");
+  for (const rpc of ["seller_partner_dashboard_summary", "seller_partner_commission_history", "seller_partner_invite_create", "seller_partner_invitation_decide", "seller_partner_permissions_set", "seller_partner_revoke", "seller_partner_invitation_cancel"]) {
+    assert.ok(dashboard.includes(rpc), "RPC manquante : " + rpc);
+  }
+  assert.ok(!dashboard.includes("const DEMO"));
+  assert.ok(!dashboard.includes("window.ValexPartnersAPI"));
+});
+
+test("les espaces propriétaire et partenaire possèdent des rubriques séparées", () => {
+  const dashboard = site("partner-dashboard.js");
+  for (const label of ["Vue d’ensemble", "Collaborations", "Boutiques", "Invitations", "Commissions", "Règles & accès", "Mes contrats"]) {
+    assert.ok(dashboard.includes(label), "rubrique manquante : " + label);
+  }
+  for (const view of ["renderOverview", "renderCollaborations", "renderInvitations", "renderShops", "renderContracts", "renderCommissions", "renderRules"]) {
+    assert.ok(dashboard.includes("function " + view), "vue manquante : " + view);
+  }
+});
+
+test("un e-mail d’invitation exige la confirmation explicite du mailer", () => {
+  const dashboard = site("partner-dashboard.js");
+  assert.ok(dashboard.includes('client.functions.invoke("valex-influencer-mailer"'));
+  assert.ok(dashboard.includes("sent.data.ok !== true"));
+  assert.ok(dashboard.includes("E-mail confirmé par le service d’envoi"));
+});
+
+test("les permissions et la révocation passent par les RPC du serveur", () => {
+  const dashboard = site("partner-dashboard.js");
+  assert.ok(dashboard.includes("seller_partner_permissions_set"));
+  assert.ok(dashboard.includes("seller_partner_revoke"));
+  for (const forbidden of ["Accéder aux paiements", "coordonnées bancaires", "Transférer la propriété", "S’accorder soi-même des autorisations"]) {
+    assert.ok(dashboard.includes(forbidden), "limite de sécurité manquante : " + forbidden);
+  }
+});
+
+test("les boutiques partenaires publiques doivent être approuvées et actives", () => {
+  const dashboard = site("partner-dashboard.js");
+  assert.ok(dashboard.includes('shop.status === "approved" && shop.is_active !== false'));
+  assert.ok(dashboard.includes('"#/boutique/"'));
+  assert.ok(dashboard.includes('"#/devenir-vendeur"'));
+});
+
+test("le design partenaires dispose d’une navigation responsive dédiée", () => {
+  const styles = site("partner-dashboard.css");
+  for (const selector of [".partner-shell", ".partner-nav", ".partner-statgrid", ".partner-permission-grid"]) {
+    assert.ok(styles.includes(selector), "style manquant : " + selector);
+  }
+  assert.ok(styles.includes("@media(max-width:900px)"));
+  assert.ok(styles.includes("@media(max-width:560px)"));
+});
+
+test("le portail partenaire utilise les opérations sécurisées de contexte, catalogue, commandes et contenu", () => {
+  const dashboard = site("partner-dashboard.js");
+  for (const rpc of ["seller_partner_shop_context", "seller_partner_shop_orders", "seller_partner_shop_content_update"]) {
+    assert.ok(dashboard.includes(rpc), "RPC manquante : " + rpc);
+  }
+  for (const page of ["renderCatalogue", "renderOrders", "renderContent"]) {
+    assert.ok(dashboard.includes("function " + page), "page manquante : " + page);
+  }
+});
+
+test("l’éditeur vendeur est limité au contexte partenaire et respecte les permissions", () => {
+  const app = site("index.html");
+  assert.ok(app.includes("window.VAlexPartnerBridge"));
+  assert.ok(app.includes("seller_partner_shop_context"));
+  assert.ok(app.includes("S.partnerContext && seg!=='produits'"));
+  assert.ok(app.includes("partnerPerms.has('products.create')"));
+  assert.ok(app.includes("partnerPerms.has('products.update')"));
+  assert.ok(app.includes("partnerPerms.has('media.manage')"));
+  assert.ok(app.includes("partnerPerms.has('products.delete')"));
+  assert.ok(app.includes("status = p ? p.status : 'draft'"));
+});
+
+test("le module partenaire ne donne pas accès aux pages vendeur financières", () => {
+  const app = site("index.html");
+  assert.ok(app.includes("if(S.partnerContext && seg!=='produits')"));
+  assert.ok(app.includes("if(S.partnerContext) $('#tabbar').classList.add('hidden')"));
+  assert.ok(app.includes("S.shop = data.shop"));
+  assert.ok(app.includes("S.shop=S.partnerContext.originalShop||null"));
+});
+
+test("les messages réutilisent la messagerie VAlex et les invitations restent gérables", () => {
+  const dashboard = site("partner-dashboard.js");
+  assert.ok(dashboard.includes('["messages", "Messages"]'));
+  assert.ok(dashboard.includes('"#/messages"'));
+  assert.ok(dashboard.includes("Renvoyer l’e-mail"));
+  assert.ok(dashboard.includes("seller_partner_invitation_cancel"));
+  assert.ok(dashboard.includes("seller_partner_invite_create"));
+});
+
+test("les boutiques propriétaires renvoient vers la gestion boutique existante", () => {
+  const dashboard = site("partner-dashboard.js");
+  assert.ok(dashboard.includes('link("Gérer la boutique", "#/ma-boutique"'));
 });
