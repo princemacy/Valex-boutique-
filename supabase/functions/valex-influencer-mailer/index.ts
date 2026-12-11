@@ -33,7 +33,7 @@ function makeHeaders(origin: string) {
   });
   if (ALLOWED_ORIGINS.has(origin)) {
     h.set("access-control-allow-origin", origin);
-    h.set("access-control-allow-headers", "authorization, content-type, apikey");
+    h.set("access-control-allow-headers", "authorization, content-type, apikey, x-client-info, x-supabase-api-version");
     h.set("access-control-allow-methods", "POST, OPTIONS");
   }
   return h;
@@ -209,21 +209,95 @@ async function handle(req: Request) {
       ]);
       const sellerName = safeText(seller?.user?.user_metadata?.full_name, 100) || safeText(seller?.user?.email, 100) || "Un vendeur VAlex";
       const inviteUrl = SITE_URL + "/#/invitation-partenaire?token=" + encodeURIComponent(token);
+      let messageId = "";
       try {
-        await sendEmail(secrets, invitation.invited_email, "Partenaire VAlex",
+        messageId = await sendEmail(secrets, invitation.invited_email, "Partenaire VAlex",
           "Invitation à un partenariat VAlex Boutique", "Vous êtes invité à devenir partenaire",
           [
             sellerName + " vous invite à collaborer sur la boutique « " + safeText(shop?.name, 120) + " ».",
             "Le contrat prévoit une commission obligatoire de 5 % et une durée initiale d’un an, renouvelable explicitement.",
-            "Connectez-vous avec cette adresse e-mail confirmée, examinez les conditions et choisissez les permissions que vous souhaitez accepter. Le vendeur garde le contrôle et peut réduire ou révoquer les accès.",
+            "Connectez-vous avec cette adresse e-mail confirmée et examinez les conditions. Après acceptation, le propriétaire vous attribuera les permissions nécessaires ; vous pourrez ensuite consulter vos droits et accéder uniquement aux outils autorisés.",
             "Vos commissions VAlex seront consultables dans le portefeuille de votre compte. Aucun numéro de téléphone ni compte MonCash/NatCash n’est requis pour recevoir les commissions dans VAlex.",
             "Ce lien est personnel, à usage unique et expire le " + new Date(invitation.expires_at).toLocaleDateString("fr-FR") + ".",
           ], "Examiner et accepter", inviteUrl, "seller-partner-invitation");
       } catch (e) {
-        await admin.from("seller_partner_invitations").update({ status: "cancelled", updated_at: new Date().toISOString() }).eq("id", invitation.id).eq("status", "pending");
+        const failure = e instanceof Error ? safeText(e.message, 240) : "Échec de l’envoi du message.";
+        await admin.from("seller_partner_invitations").update({
+          email_status: "failed",
+          email_error: failure,
+          email_last_event_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        }).eq("id", invitation.id).eq("status", "pending");
+        // Keep the invitation pending so the owner can retry without losing the audit trail.
         throw e;
       }
-      return json({ ok: true, invitation_id: invitation.id, expires_at: invitation.expires_at }, 200, origin);
+      const { error: trackingError } = await admin.from("seller_partner_invitations").update({
+        email_status: "accepted_by_provider",
+        email_message_id: messageId,
+        email_sent_at: new Date().toISOString(),
+        email_last_event_at: new Date().toISOString(),
+        email_error: null,
+        updated_at: new Date().toISOString()
+      }).eq("id", invitation.id).eq("status", "pending");
+      if (trackingError) console.error("partner email tracking update failed", trackingError.message);
+      return json({ ok: true, invitation_id: invitation.id, expires_at: invitation.expires_at, provider_status: "accepted", delivery_confirmed: false }, 200, origin);
+    }
+
+    if (action === "check_partner_email_status") {
+      const invitationId = safeText(body?.invitation_id, 60);
+      if (!/^[0-9a-f-]{36}$/i.test(invitationId)) return json({ error: "Invitation invalide." }, 400, origin);
+      const { data: invitation, error: lookupError } = await admin.from("seller_partner_invitations")
+        .select("id,seller_id,email_message_id,email_status").eq("id", invitationId).maybeSingle();
+      if (lookupError || !invitation || invitation.seller_id !== auth.user.id) {
+        return json({ error: "Invitation introuvable ou non autorisée." }, 403, origin);
+      }
+      if (!invitation.email_message_id) {
+        return json({ ok: true, email_status: invitation.email_status || "not_sent", delivery_confirmed: false }, 200, origin);
+      }
+      const endpoint = new URL("https://api.brevo.com/v3/smtp/statistics/events");
+      endpoint.searchParams.set("messageId", invitation.email_message_id);
+      endpoint.searchParams.set("days", "30");
+      endpoint.searchParams.set("limit", "20");
+      const response = await fetch(endpoint, {
+        method: "GET",
+        headers: { "api-key": secrets.brevo, "accept": "application/json" },
+        signal: AbortSignal.timeout(10000),
+      });
+      const report = await response.json().catch(() => ({}));
+      if (!response.ok) return json({ error: "Brevo ne peut pas encore vérifier la livraison (" + response.status + ")." }, 502, origin);
+      const events = Array.isArray(report?.events) ? report.events : [];
+      const normalized = events.map((event: any) => ({
+        kind: String(event?.event || "").toLowerCase().replace(/[^a-z]/g, ""),
+        date: event?.date || null,
+        reason: safeText(event?.reason, 180),
+      }));
+      const has = (kind: string) => normalized.some((event: any) => event.kind === kind);
+      let emailStatus = invitation.email_status || "accepted_by_provider";
+      if (has("clicked") || has("click")) emailStatus = "clicked";
+      else if (has("opened") || has("open")) emailStatus = "opened";
+      else if (has("delivered")) emailStatus = "delivered";
+      else if (has("hardbounce")) emailStatus = "hard_bounce";
+      else if (has("softbounce")) emailStatus = "soft_bounce";
+      else if (has("blocked")) emailStatus = "blocked";
+      else if (has("invalidemail") || has("invalid")) emailStatus = "invalid";
+      else if (has("spam")) emailStatus = "spam";
+      else if (has("deferred")) emailStatus = "deferred";
+      else if (has("error")) emailStatus = "error";
+      else if (has("sent") || has("request")) emailStatus = "sent";
+      const latest = normalized.map((event: any) => event.date ? new Date(event.date).getTime() : 0)
+        .filter((time: number) => Number.isFinite(time) && time > 0).sort((a: number, b: number) => b - a)[0];
+      const delivered = ["delivered", "opened", "clicked"].includes(emailStatus);
+      const failure = ["hard_bounce", "soft_bounce", "blocked", "invalid", "spam", "error"].includes(emailStatus);
+      const reason = normalized.find((event: any) => event.reason)?.reason || null;
+      const { error: updateError } = await admin.from("seller_partner_invitations").update({
+        email_status: emailStatus,
+        email_delivered_at: delivered ? (latest ? new Date(latest).toISOString() : new Date().toISOString()) : null,
+        email_last_event_at: latest ? new Date(latest).toISOString() : new Date().toISOString(),
+        email_error: failure ? (reason || emailStatus) : null,
+        updated_at: new Date().toISOString()
+      }).eq("id", invitation.id).eq("seller_id", auth.user.id);
+      if (updateError) return json({ error: "Statut reçu, mais impossible de l’enregistrer." }, 500, origin);
+      return json({ ok: true, email_status: emailStatus, delivery_confirmed: delivered, last_event_at: latest ? new Date(latest).toISOString() : null }, 200, origin);
     }
 
     if (action === "invite_client") {
