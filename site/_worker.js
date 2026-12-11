@@ -296,7 +296,7 @@ function authBootstrapHandler(){
 }
 const VA_AUTH_BOOTSTRAP_JS="(()=> {\n  const lib=window.supabase;\n  if(!lib||typeof lib.createClient!=='function'||lib.__vaAuthBootstrapApplied)return;\n  const originalCreateClient=lib.createClient.bind(lib);\n  lib.createClient=function(...args){\n    const client=originalCreateClient(...args);\n    const auth=client&&client.auth;\n    if(auth&&typeof auth.onAuthStateChange==='function'&&!auth.__vaSafeAuthListener){\n      const originalSubscribe=auth.onAuthStateChange.bind(auth);\n      auth.onAuthStateChange=function(callback){\n        return originalSubscribe((event,session)=>{\n          setTimeout(()=>{\n            Promise.resolve().then(()=>callback(event,session)).catch(error=>{\n              console.error('[VAlex] Erreur de synchronisation de session:',error);\n            });\n          },0);\n        });\n      };\n      Object.defineProperty(auth,'__vaSafeAuthListener',{value:true,configurable:false});\n    }\n    return client;\n  };\n  Object.defineProperty(lib,'__vaAuthBootstrapApplied',{value:true,configurable:false});\n})();";
 const VALEX_FINAL_CSS="<style id=\"va-final-ui-fixes\">\n#topbar .tb-logo .brand{display:inline-flex!important;align-items:center!important;gap:7px!important}\n#topbar .tb-logo .brand img.brand__ic{display:inline-block!important;flex:0 0 36px!important;width:36px!important;height:36px!important;object-fit:contain!important;opacity:1!important;visibility:visible!important}\n#topbar .tb-logo .brand i{margin-left:0!important;color:#111!important}\nhtml[data-va-theme=\"dark\"] #topbar .tb-logo .brand i{color:#F5F5F5!important}\n#betabar,.betabar{display:none!important;visibility:hidden!important;pointer-events:none!important}\nbody.hasbeta .shell{padding-top:0!important}body.hasbeta .topbar{top:0!important}\n.va-tabs{align-items:center!important}\n.va-tabs .va-tab{min-height:42px!important;min-width:76px;box-sizing:border-box!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;line-height:1.2!important;padding:10px 14px!important}\n#view .va-paychoice strong{display:none!important}\n#view .va-paychoice{display:none!important}\n#view label:has(input[name^=\"pay_\"][value=\"moncash\"]),#view label:has(input[name^=\"pay_\"][value=\"natcash\"]){display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:10px!important;min-height:64px!important;padding:10px 14px!important;font-size:0!important;line-height:0!important}\n#view label:has(input[name^=\"pay_\"][value=\"moncash\"])::after{content:\"\";display:inline-block;flex:0 0 68px;width:68px;height:40px;background:url(\"https://play-lh.googleusercontent.com/gh5vciO93wEDR2OvjkZk62Pdbn9PODYI7QXRSLl6MBIo8qE898cj8hcmmDqgbTOMGMselKMkeF1KZvHoGZ48bQ=s512-rw\") center/contain no-repeat}\n#view label:has(input[name^=\"pay_\"][value=\"natcash\"])::after{content:\"\";display:inline-block;flex:0 0 68px;width:68px;height:40px;background:url(\"https://play-lh.googleusercontent.com/dDKEO1wpBnkV8LEyy8Btu6n7SKtDE6EeWSfP83ZXJfIkuIcwQfc-o0Wp-JLiHlbwjGfNw5bPjj4j6lorY9t_nQ=s512-rw\") center/contain no-repeat}\n#view label:has(input[name^=\"pay_\"][value=\"moncash\"]) input,#view label:has(input[name^=\"pay_\"][value=\"natcash\"]) input{font-size:16px!important;flex:none!important;margin:0!important}\n.va-paymethod-buttons{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:10px 0}\n.va-paymethod-button{width:84px;min-width:84px;height:68px;padding:10px;border:1px solid var(--va-line,#e5e5e5);border-radius:12px;background:var(--va-card,#fff);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:border-color .15s ease,box-shadow .15s ease,transform .15s ease}\n.va-paymethod-button:active{transform:scale(.97)}\n.va-paymethod-button[aria-pressed=\"true\"]{border:2px solid #FF6A00;box-shadow:0 0 0 2px rgba(255,106,0,.12)}\n.va-paymethod-button img{display:block;width:54px;height:48px;object-fit:contain}\n.va-paydestinations{display:flex;flex-wrap:wrap;gap:16px;margin-top:12px}\n.va-paydestination{display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}\n.va-paydestination img{width:38px;height:38px;object-fit:contain}\n.va-paydestination span{font-weight:650}\n</style>";
-const VALEX_FEATURE_MODULES="<script type=\"module\" src=\"/account-security.js?v=20261207-auth\"></script><script type=\"module\" src=\"/influencer-challenges.js?v=20261207-aligned\"></script><script type=\"module\" src=\"/ads.js\"></script><script type=\"module\" src=\"/qg.js\"></script><script type=\"module\" src=\"/finance.js\"></script><script type=\"module\" src=\"/refunds.js\"></script><script type=\"module\" src=\"/disputes.js\"></script><script type=\"module\" src=\"/moderation.js\"></script><script type=\"module\" src=\"/support-staff.js\"></script><script type=\"module\" src=\"/ad-moderation.js\"></script><script type=\"module\" src=\"/notification-prefs.js\"></script>";
+const VALEX_FEATURE_MODULES="<script type=\"module\" src=\"/account-security.js?v=20261207-auth\"></script><script type=\"module\" src=\"/influencer-challenges.js?v=20261211-tiered1\"></script><script type=\"module\" src=\"/ads.js\"></script><script type=\"module\" src=\"/qg.js\"></script><script type=\"module\" src=\"/finance.js\"></script><script type=\"module\" src=\"/refunds.js\"></script><script type=\"module\" src=\"/disputes.js\"></script><script type=\"module\" src=\"/moderation.js\"></script><script type=\"module\" src=\"/support-staff.js\"></script><script type=\"module\" src=\"/ad-moderation.js\"></script><script type=\"module\" src=\"/notification-prefs.js\"></script>";
 function inject(res, { title, desc, image, url, jsonld, body, hash }) {
   const head = `<title>${esc(title)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${esc(url)}">
 <meta property="og:type" content="product"><meta property="og:site_name" content="VAlex Boutique"><meta property="og:title" content="${esc(title)}">
@@ -437,9 +437,85 @@ a.btn:hover{background:#E85F00}a.second{background:#FFF;color:var(--ink);border:
 <div class="actions"><a class="btn" href="/">Retour à l'accueil</a><a class="btn second" href="/#/assistance">Contacter l'assistance</a></div>
 <p class="foot">VAlex Boutique, Haïti</p></body></html>`, { status: known, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex, nofollow" } });
 }
+
+async function mediaIdentity(request) {
+  const authorization = request.headers.get("authorization") || "";
+  if (!authorization.startsWith("Bearer ")) return null;
+  const response = await fetch(SB + "/auth/v1/user", {
+    headers: { apikey: KEY, authorization }
+  });
+  if (!response.ok) return null;
+  const user = await response.json();
+  return user && user.id ? { user, authorization } : null;
+}
+async function mediaIsAdmin(identity) {
+  if (!identity) return false;
+  try {
+    const response = await fetch(SB + "/rest/v1/rpc/is_admin", {
+      method: "POST",
+      headers: { apikey: KEY, authorization: identity.authorization, "content-type": "application/json" },
+      body: "{}"
+    });
+    return response.ok && (await response.json()) === true;
+  } catch (_) { return false; }
+}
+async function challengeMedia(request, env, url) {
+  if (!env.MEDIA_BUCKET) return new Response(JSON.stringify({ error: "Stockage média indisponible." }), { status: 503, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+  if (url.pathname === "/api/media/upload") {
+    if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { allow: "POST" } });
+    const identity = await mediaIdentity(request);
+    if (!identity) return new Response(JSON.stringify({ error: "Session VAlex requise." }), { status: 401, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+    const scope = url.searchParams.get("scope") || "";
+    const visibility = url.searchParams.get("visibility") || "private";
+    const type = (request.headers.get("content-type") || "").toLowerCase().split(";")[0].trim();
+    const size = Number(request.headers.get("content-length") || 0);
+    const coverTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
+    const evidenceTypes = new Set(["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm", "video/quicktime"]);
+    if (scope !== "challenge-cover" && scope !== "challenge-evidence") return new Response(JSON.stringify({ error: "Type de fichier non autorisé." }), { status: 400, headers: { "content-type": "application/json; charset=utf-8" } });
+    if (!(scope === "challenge-cover" ? coverTypes : evidenceTypes).has(type)) return new Response(JSON.stringify({ error: "Format média non accepté." }), { status: 415, headers: { "content-type": "application/json; charset=utf-8" } });
+    const max = scope === "challenge-cover" ? 8 * 1024 * 1024 : 100 * 1024 * 1024;
+    if (size < 1 || size > max) return new Response(JSON.stringify({ error: "Fichier vide ou trop volumineux." }), { status: 413, headers: { "content-type": "application/json; charset=utf-8" } });
+    if (visibility === "public" && scope !== "challenge-cover") return new Response(JSON.stringify({ error: "Les preuves privées ne peuvent pas être publiées." }), { status: 400, headers: { "content-type": "application/json; charset=utf-8" } });
+    const ext = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov" })[type];
+    const key = identity.user.id + "/challenges/" + crypto.randomUUID() + "." + ext;
+    try {
+      await env.MEDIA_BUCKET.put(key, request.body, {
+        httpMetadata: { contentType: type, cacheControl: visibility === "public" ? "public, max-age=31536000, immutable" : "private, no-store" },
+        customMetadata: { ownerId: identity.user.id, visibility, scope, uploadedAt: new Date().toISOString() }
+      });
+    } catch (error) {
+      console.error("[VALEX_MEDIA_UPLOAD]", error && (error.stack || error.message) || String(error));
+      return new Response(JSON.stringify({ error: "Échec de l’enregistrement du fichier." }), { status: 502, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+    }
+    return new Response(JSON.stringify({ key, url: "/media/challenges/" + key, size, contentType: type }), { status: 201, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+  }
+  if (url.pathname.startsWith("/media/challenges/")) {
+    if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
+    let key = "";
+    try { key = decodeURIComponent(url.pathname.slice("/media/challenges/".length)); } catch (_) {}
+    if (!/^[0-9a-f-]{36}\/challenges\/[A-Za-z0-9._-]{10,100}$/i.test(key)) return new Response("Not found", { status: 404 });
+    const object = await env.MEDIA_BUCKET.get(key);
+    if (!object) return new Response("Not found", { status: 404 });
+    const meta = object.customMetadata || {};
+    if (meta.visibility !== "public") {
+      const identity = await mediaIdentity(request);
+      if (!identity || (identity.user.id !== meta.ownerId && !(await mediaIsAdmin(identity)))) return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
+    }
+    const headers = new Headers();
+    object.writeHttpMetadata(headers);
+    headers.set("etag", object.httpEtag);
+    headers.set("x-content-type-options", "nosniff");
+    headers.set("content-disposition", "inline");
+    headers.set("cache-control", meta.visibility === "public" ? "public, max-age=31536000, immutable" : "private, no-store");
+    return new Response(request.method === "HEAD" ? null : object.body, { status: 200, headers });
+  }
+  return new Response("Not found", { status: 404 });
+}
+
 export default {
   async fetch(req, env) {
     const u = new URL(req.url);
+    if (u.pathname === "/api/media/upload" || u.pathname.startsWith("/media/challenges/")) return secure(await challengeMedia(req, env, u));
     const legalHostPages = {
       "confidentialite.valexboutique.store": "/infos/confidentialite.html",
       "cookies.valexboutique.store": "/infos/cookies.html",
