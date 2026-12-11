@@ -1503,7 +1503,7 @@ test("le service worker invalide le cache précédent et précache les animation
 test("la route IA ouvre le panneau et conserve le composeur visible avec pièces jointes", () => {
   const hub = site("ai-hub.js");
   const edge = repoFile("supabase/functions/valex-ai/index.ts");
-  assert.match(hub, /location\.hash === "#\\/assistant"/);
+  assert.ok(hub.includes('location.hash === "#/assistant"'));
   assert.match(hub, /window\.addEventListener\("hashchange"/);
   assert.match(hub, /vahub-composer\{display:flex!important;flex:0 0 auto/);
   assert.match(hub, /id="vahub-photo-btn" aria-label="Joindre une image"/);
