@@ -9627,10 +9627,10 @@ const wiz={
   role:'seller', step:1, dir:1,
   d:{user:{firstName:'',lastName:'',age:'',phone:'',department:'',username:''},
      shop:{name:'',activity:'',description:'',department:'',city:'',phone:'',logoPath:null,logoFile:null,logoPreviewUrl:null,ref:''},
-     acc:{email:'',pw:''}},
-  seq(){ return this.role==='buyer'?['perso','compte','fin']
+     acc:{email:'',pw:'',pending:false,emailVerified:false}},
+  seq(){ return this.role==='buyer'?['perso','compte','password','fin']
         : this.role==='shop-only'?['boutique','fin']
-        : ['perso','boutique','compte','fin']; },
+        : ['perso','boutique','compte','password','fin']; },
   open(role){
     this.role=role||'seller'; this.step=1; this.dir=1;
     try{ this.d.shop.ref=LS.get('valex_ref','')||''; }catch(_){ }
@@ -9755,66 +9755,151 @@ const wiz={
       if(this.role==='shop-only')this.finish(); else this.go(this.step+1);};},
 
   v_compte(){return `
-    <div class="wiz__head"><h2>Sécurisez votre compte</h2>
-      <p>Cet email vous servira à vous connecter et à récupérer votre compte si vous changez de téléphone.</p></div>
-    <div class="field"><label for="f_em">Email <span class="req">*</span></label>
-      <input type="email" id="f_em" value="${attr(this.d.acc.email)}" autocomplete="email"><div class="err" id="emE">Cet email n'est pas valide.</div></div>
+    <div class="wiz__head"><h2>Vérifiez votre adresse email</h2>
+      <p>VAlex vous envoie un code de sécurité à 6 chiffres. Vous devez le valider avant de choisir votre mot de passe.</p></div>
+    <div class="field"><label for="f_em">Adresse email <span class="req">*</span></label>
+      <input type="email" id="f_em" value="${attr(this.d.acc.email)}" autocomplete="email" placeholder="vous@exemple.com" required>
+      <div class="err" id="emE">Saisissez une adresse email valide.</div></div>
+    <button class="btn btn--mango btn--wide" id="sendEmailCode" type="button">Envoyer le code de vérification</button>
+    <div id="otpPanel" style="display:${this.d.acc.pending?'block':'none'};margin-top:18px">
+      <div class="p47note" style="margin-bottom:12px"><span>Code envoyé à <strong id="otpEmail">${esc(this.d.acc.email)}</strong>. Vérifiez aussi vos courriers indésirables.</span></div>
+      <div class="field"><label for="f_otp">Code à 6 chiffres</label>
+        <input id="f_otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000" style="letter-spacing:.35em;text-align:center;font-size:1.35rem;font-weight:800">
+        <div class="err" id="otpErr">Le code doit contenir exactement 6 chiffres.</div></div>
+      <button class="btn btn--pri btn--wide" id="verifyEmailCode" type="button">Vérifier mon email</button>
+      <div class="btn-row" style="justify-content:space-between;margin-top:12px">
+        <button class="btn btn--ghost btn--sm" id="changeEmail" type="button">Modifier l'email</button>
+        <button class="btn btn--ghost btn--sm" id="resendEmailCode" type="button">Renvoyer le code</button>
+      </div>
+    </div>
+    <div class="btn-row btn-row--split" style="margin-top:20px">
+      <button class="btn btn--ghost" id="pv" type="button">Retour</button>
+    </div>`;},
+  b_compte(){
+    const email=$('#f_em'), send=$('#sendEmailCode'), panel=$('#otpPanel');
+    const emailKey=()=> 'valex_signup_otp_'+String(email.value||'').trim().toLowerCase();
+    const validEmail=()=>/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(email.value.trim());
+    const metadata={role:this.role==='buyer'?'buyer':'seller',first_name:this.d.user.firstName,last_name:this.d.user.lastName,
+      phone:this.d.user.phone,department:this.d.user.department,username:this.d.user.username||null};
+    const setBusy=(button,label,busy)=>{if(!button)return;button.disabled=busy;button.dataset.label=button.dataset.label||button.textContent;button.textContent=busy?label:button.dataset.label;};
+    const showOtp=()=>{panel.style.display='block';email.disabled=true;$('#otpEmail').textContent=this.d.acc.email;send.textContent='Code envoyé';send.disabled=true;};
+    const resetOtp=()=>{this.d.acc.pending=false;this.d.acc.emailVerified=false;email.disabled=false;panel.style.display='none';$('#f_otp').value='';send.disabled=false;send.textContent='Envoyer le code de vérification';};
+    $('#pv').onclick=()=>this.go(this.step-1);
+    if(this.d.acc.pending&&this.d.acc.email){email.value=this.d.acc.email;showOtp();}
+    email.addEventListener('input',()=>{if(email.value.trim().toLowerCase()!==String(this.d.acc.email||'').toLowerCase()&&this.d.acc.pending)resetOtp();});
+    $('#changeEmail').onclick=()=>{resetOtp();email.focus();};
+    send.onclick=async()=>{
+      if(!validEmail()){req('#f_em',()=>false);return toast('Saisissez une adresse email valide.');}
+      const em=email.value.trim().toLowerCase();
+      const wait=authMailCooldown(emailKey());
+      if(wait>0){await showAuthCooldown(wait,'Patientez avant un nouvel envoi');return;}
+      this.d.acc.email=em;
+      setBusy(send,'Envoi du code…',true);
+      try{
+        if(!this.d.acc.pending){
+          const temporaryPassword=crypto.randomUUID()+'Aa1!';
+          const {data,error}=await sb.auth.signUp({email:em,password:temporaryPassword,
+            options:{data:metadata}});
+          if(error){
+            if(/already registered|already been registered|user already exists/i.test(String(error.message||''))){
+              const {error:resendError}=await sb.auth.resend({type:'signup',email:em});
+              if(resendError)throw resendError;
+            }else throw error;
+          }else{
+            if(!data?.user)throw new Error("Supabase n'a pas confirmé la création de la demande d'inscription.");
+            if(data.session||data.user.email_confirmed_at||data.user.confirmed_at){
+              await sb.auth.signOut();
+              throw new Error("La confirmation email obligatoire n'est pas activée dans Supabase. L'inscription a été interrompue par sécurité.");
+            }
+          }
+          this.d.acc.pending=true;
+        }else{
+          const {error}=await sb.auth.resend({type:'signup',email:em});
+          if(error)throw error;
+        }
+        showOtp();
+        toast('Code demandé. Consultez votre boîte email.');
+      }catch(error){
+        this.d.acc.pending=false;
+        fail(error,'Envoi du code email');
+      }finally{setBusy(send,'',false);if(this.d.acc.pending){send.disabled=true;send.textContent='Code envoyé';}}
+    };
+    $('#resendEmailCode').onclick=async()=>{
+      const wait=authMailCooldown(emailKey());
+      if(wait>0){await showAuthCooldown(wait,'Patientez avant le renvoi');return;}
+      const button=$('#resendEmailCode');setBusy(button,'Renvoi…',true);
+      try{
+        const {error}=await sb.auth.resend({type:'signup',email:this.d.acc.email});
+        if(error)throw error;
+        toast('Un nouveau code a été demandé.');
+      }catch(error){fail(error,'Renvoi du code');}
+      finally{setBusy(button,'',false);}
+    };
+    $('#f_otp').addEventListener('input',e=>{e.target.value=e.target.value.replace(/\\D/g,'').slice(0,6);});
+    $('#verifyEmailCode').onclick=async()=>{
+      const token=$('#f_otp').value.trim(),button=$('#verifyEmailCode');
+      if(!/^\\d{6}$/.test(token)){req('#f_otp',()=>false);return;}
+      setBusy(button,'Vérification…',true);
+      try{
+        const {data,error}=await sb.auth.verifyOtp({email:this.d.acc.email,token,type:'email'});
+        if(error)throw error;
+        if(!data?.session||!data?.user||!(data.user.email_confirmed_at||data.user.confirmed_at)){
+          await sb.auth.signOut();
+          throw new Error("Supabase n'a pas confirmé cette adresse. Aucun accès n'a été accordé.");
+        }
+        this.d.acc.emailVerified=true;
+        this.d.acc.pending=false;
+        await loadSession();
+        if(!S.user)S.user=data.user;
+        toast('Adresse email vérifiée avec succès.');
+        this.go(this.step+1);
+      }catch(error){
+        fail(error,'Vérification du code');
+      }finally{setBusy(button,'',false);}
+    };
+  },
+  v_password(){return `
+    <div class="wiz__head"><h2>Créez votre mot de passe</h2>
+      <p><span style="color:var(--green);font-weight:700">Email vérifié :</span> ${esc(this.d.acc.email)}. Choisissez maintenant un mot de passe sécurisé.</p></div>
     <div class="field"><label for="f_pw">Mot de passe <span class="req">*</span></label>
-      <input type="password" id="f_pw" autocomplete="new-password" placeholder="8 caractères minimum"><div class="err">Choisissez un mot de passe plus solide.</div>
+      <input type="password" id="f_pw" autocomplete="new-password" placeholder="8 caractères minimum">
+      <div class="err">Choisissez un mot de passe plus solide.</div>
       <div class="pw-meter" id="pwm"><span class="seg"></span><span class="seg"></span><span class="seg"></span><span class="seg"></span><span class="seg"></span><span class="lab" id="pwL">Faible</span></div>
       <ul class="pw-rules" id="pwR">${['Au moins 8 caractères','Une lettre majuscule','Une lettre minuscule','Un chiffre','Un caractère spécial']
-        .map(t=>`<li><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>${t}</li>`).join('')}</ul>
-      <div class="hint" id="pwW" style="margin-top:7px"></div></div>
-    <div class="field"><label for="f_pw2">Confirmez <span class="req">*</span></label>
+        .map(t=>'<li><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>'+t+'</li>').join('')}</ul>
+    </div>
+    <div class="field"><label for="f_pw2">Confirmez le mot de passe <span class="req">*</span></label>
       <input type="password" id="f_pw2" autocomplete="new-password"><div class="err">Les deux mots de passe sont différents.</div></div>
     <label class="check" style="margin-top:4px"><input type="checkbox" id="f_tc">
       <span>J'accepte les <a href="#/conditions" target="_blank">conditions d'utilisation</a> et la <a href="#/confidentialite" target="_blank">politique de confidentialité</a>.</span></label>
     <div class="err" id="tcE" style="display:none;margin-top:8px">Vous devez accepter les conditions.</div>
     <div class="btn-row btn-row--split" style="margin-top:20px">
-      <button class="btn btn--ghost" id="pv">Retour</button><button class="btn btn--mango" id="nx">Créer mon compte</button></div>`;},
-  b_compte(){
-    const pw=$('#f_pw'), m=$('#pwm'), rl=$$('#pwR li');
-    pw.addEventListener('input',()=>{const v=pw.value;
-      const c=[v.length>=8,/[A-Z]/.test(v),/[a-z]/.test(v),/\d/.test(v),/[^A-Za-z0-9]/.test(v)];
-      const sc=c.filter(Boolean).length;
-      $$('#pwm .seg').forEach((s,i)=>s.classList.toggle('on',i<sc));
-      m.className='pw-meter lv'+sc;
-      $('#pwL').textContent=sc>=5?'Excellent':sc>=4?'Fort':sc===3?'Moyen':'Faible';
-      rl.forEach((li,i)=>li.classList.toggle('ok',c[i]));
-      const weak=/^(12345678|password|motdepasse|azerty|qwerty|00000000|haiti123)$/i.test(v);
-      $('#pwW').textContent=weak?'Ce mot de passe figure dans toutes les listes des pirates.':(sc<3&&v?'Mélangez majuscules, chiffres et symboles.':'');});
-    const consentPush=$('#f_tc');
-    if(consentPush)consentPush.addEventListener('change',async()=>{
-      if(!consentPush.checked)return;
-      if(!window.isSecureContext||!('Notification' in window)||!('serviceWorker' in navigator)||!('PushManager' in window)){
-        toast('Les notifications push ne sont pas prises en charge par ce navigateur.');
-        return;
-      }
-      if(Notification.permission==='denied'){
-        toast('Les notifications sont bloquées dans les réglages du navigateur.');
-        return;
-      }
-      try{
-        // La demande native est lancée directement depuis le geste de consentement.
-        const permission=Notification.permission==='granted'?'granted':await Notification.requestPermission();
-        if(permission==='granted'){
-          try{sessionStorage.setItem('valex_push_after_signup','1');}catch(_){}
-          toast('Notifications autorisées. VAlex les reliera à votre compte après sa création.');
-        }
-      }catch(_){toast('Vous pourrez autoriser les notifications depuis votre compte VAlex.');}
-    });
+      <button class="btn btn--ghost" id="pv" type="button">Retour</button>
+      <button class="btn btn--mango" id="nx" type="button">Créer mon compte</button></div>`;},
+  b_password(){
+    const pw=$('#f_pw'),meter=$('#pwm'),rules=$$('#pwR li');
+    pw.addEventListener('input',()=>{const v=pw.value,c=[v.length>=8,/[A-Z]/.test(v),/[a-z]/.test(v),/\\d/.test(v),/[^A-Za-z0-9]/.test(v)],score=c.filter(Boolean).length;
+      $$('#pwm .seg').forEach((seg,i)=>seg.classList.toggle('on',i<score));
+      meter.className='pw-meter lv'+score;$('#pwL').textContent=score>=5?'Excellent':score>=4?'Fort':score===3?'Moyen':'Faible';
+      rules.forEach((li,i)=>li.classList.toggle('ok',c[i]));});
     $('#pv').onclick=()=>this.go(this.step-1);
-    $('#nx').onclick=async ()=>{
-      let ok=true; const em=$('#f_em').value.trim();
-      const valid=/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em);
-      ok=req('#f_em',()=>valid)&&ok;
-      const v=pw.value, sc=[v.length>=8,/[A-Z]/.test(v),/[a-z]/.test(v),/\d/.test(v),/[^A-Za-z0-9]/.test(v)].filter(Boolean).length;
-      ok=req('#f_pw',()=>v.length>=8&&sc>=3)&&ok; ok=req('#f_pw2',x=>x===v&&x.length>0)&&ok;
+    $('#nx').onclick=async()=>{
+      let ok=true;const value=pw.value,score=[value.length>=8,/[A-Z]/.test(value),/[a-z]/.test(value),/\\d/.test(value),/[^A-Za-z0-9]/.test(value)].filter(Boolean).length;
+      ok=req('#f_pw',()=>value.length>=8&&score>=3)&&ok;
+      ok=req('#f_pw2',v=>v===value&&v.length>0)&&ok;
       if(!$('#f_tc').checked){$('#tcE').style.display='block';ok=false;}
       if(!ok)return toast('Corrigez les champs en rouge.');
-      this.d.acc.email=em; this.d.acc.pw=v;
-      this.finish();};},
-
+      if(!this.d.acc.emailVerified||!S.user)return toast("Vérifiez d'abord votre adresse email.");
+      busy('#nx',true,'Sécurisation du compte…');
+      try{
+        const {data,error}=await sb.auth.updateUser({password:value});
+        if(error)throw error;
+        if(!data?.user||!(data.user.email_confirmed_at||data.user.confirmed_at))throw new Error("Le mot de passe n'a pas pu être enregistré sur un compte vérifié.");
+        this.d.acc.pw=value;
+        this.finish();
+      }catch(error){busy('#nx',false);fail(error,'Création du mot de passe');}
+    };
+  },
   async finish(){
     const d=this.d, role=this.role==='buyer'?'buyer':'seller';
     busy('#nx',true,'Création…');
