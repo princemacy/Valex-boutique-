@@ -58,7 +58,18 @@ async function call(path,opt){
  const b=JSON.parse(opt.body||"{}");
  if(path==="/topups"){
    const {data,error}=await window.sb.functions.invoke("valex-kobara",{body:{action:"buyer_wallet_topup_create",amount_gds:b.amount,method:b.method,idempotency_key:b.idempotency_key,success_url:walletReturn("success"),cancel_url:walletReturn("cancel")}});
-   if(error||!data?.checkout_url)throw new Error(data?.error||error?.message||"Création du paiement Kobara impossible.");
+   if(error){
+     let serverMessage="";
+     try{
+       const response=error.context;
+       if(response&&typeof response.clone==="function"){
+         const payload=await response.clone().json();
+         serverMessage=String(payload?.error||payload?.message||"");
+       }
+     }catch(_){}
+     throw new Error(serverMessage||data?.error||error.message||"Création du paiement Kobara impossible.");
+   }
+   if(!data?.checkout_url)throw new Error(data?.error||"Kobara n’a pas fourni de session de paiement utilisable.");
    return {payment_url:data.checkout_url,reference:data.topup_id,status:data.status};
  }
  if(path==="/payout"){
