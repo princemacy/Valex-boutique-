@@ -86,8 +86,8 @@ async function groupForBuyer(id:string,buyer:string) {
 async function create(req:Request,b:Record<string,unknown>,userId:string) {
   const id=String(b.checkout_group_id??"");
   const method=String(b.method??"") as Method;
-  if(!/^[0-9a-f-]{36}$/i.test(id)||method!=="moncash")
-    return out({error:"Seul MonCash est disponible pour le paiement VAlex."},400,req.headers.get("origin"));
+  if(!/^[0-9a-f-]{36}$/i.test(id)||!["moncash","natcash"].includes(method))
+    return out({error:"Choisissez un moyen de paiement valide dans VAlex."},400,req.headers.get("origin"));
   const g=await groupForBuyer(id,userId);
   if(!g)return out({error:"Paiement introuvable."},404,req.headers.get("origin"));
   if(g.provider!=="kobara"||g.method!==method||g.currency!=="HTG")
@@ -183,8 +183,8 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
   // Une même recharge utilisateur/montant/moyen réutilise la même clé pendant 30 minutes.
   const requestedKey=String(b.idempotency_key??"").trim();
   let idempotencyKey=requestedKey||("legacy-"+userId+"-"+String(amountCents??0)+"-"+method+"-"+String(Math.floor(Date.now()/1800000)));
-  if(amountCents===null||amountCents<10000||amountCents>100000000||method!=="moncash")
-    return out({error:"Recharge MonCash invalide. Montant autorisé : 100 à 1 000 000 HTG. NatCash est temporairement indisponible."},422,req.headers.get("origin"));
+  if(amountCents===null||amountCents<10000||amountCents>100000000||!["moncash","natcash"].includes(method))
+    return out({error:"Recharge invalide. Montant autorisé : 100 à 1 000 000 HTG et moyen de paiement valide."},422,req.headers.get("origin"));
   if(!requestedKey){
     const {data:active,error:activeError}=await db.from("buyer_wallet_topups")
       .select("id,idempotency_key")
@@ -262,7 +262,7 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
   const c=await config("live"),amount=Number((chargeCents/100).toFixed(2));
   const name=[profile?.first_name,profile?.last_name].filter(Boolean).join(" ").trim()||"Client VAlex";
   const response=await fetch(c.base+"/payments",{method:"POST",headers:{Authorization:"Bearer "+c.api,"Content-Type":"application/json","Idempotency-Key":"valex-buyer-wallet-"+topup.id},body:JSON.stringify({
-    amount,currency:"HTG",provider:"moncash",description:"VAlex · recharge portefeuille acheteur",
+    amount,currency:"HTG",provider:method,description:"VAlex · recharge portefeuille acheteur",
     customer:{name,email:authUser.user.email,phone:"509"+phone},
     metadata:{valex_buyer_wallet_topup_id:topup.id,valex_buyer_id:userId,purpose:"buyer_wallet_funding",preferred_method:method},
     success_url:success,cancel_url:cancel
