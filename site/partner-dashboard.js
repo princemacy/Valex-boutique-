@@ -100,7 +100,9 @@
       const info=add(row,el("div",null,"partner-shop-info"));add(info,el("strong",s.name||"Boutique VAlex"));
       add(info,el("small",[s.activity,s.city||s.department].filter(Boolean).join(" · ")||"Boutique VAlex"));
       if(s.is_verified)add(info,el("span","Boutique vérifiée","partner-shop-verified"));
-      if(s.slug){const link=add(row,el("a","Voir la boutique","btn btn--sm"));link.href="#/boutique/"+encodeURIComponent(s.slug);}
+      if(s.status!=="approved")add(info,el("span",s.status==="pending"?"Publication en attente":s.status==="rejected"?"Publication refusée":"Boutique inactive","partner-shop-state"));
+      if(s.slug&&s.status==="approved"&&s.is_active!==false){const link=add(row,el("a","Voir la boutique","btn btn--sm"));link.href="#/boutique/"+encodeURIComponent(s.slug);}
+      else if(mode==="seller"&&s.slug){const link=add(row,el("a","Gérer la boutique","btn btn--sm"));link.href="#/boutique/"+encodeURIComponent(s.slug);}
     });
     if(mode==="seller"){
       const link=add(b,el("a",shops.length?"Gérer ma boutique":"Créer ma boutique","btn btn--pri"));link.href=shops.length&&shops[0].slug?"#/boutique/"+encodeURIComponent(shops[0].slug):"#/devenir-vendeur";
@@ -195,7 +197,7 @@
       if(shopIds.length){
         const listed=await client.from("shops").select("id,name,slug,activity,city,department,logo_url,is_verified,status,is_active").in("id",shopIds);
         if(listed.error)throw listed.error;
-        directory=(listed.data||[]).filter(x=>x.status==="approved"&&x.is_active!==false);
+        directory=(listed.data||[]).filter(x=>mode==="seller"?x.is_active!==false:(x.status==="approved"&&x.is_active!==false));
       }
       partnerShopCard(page,client,directory,mode);
       partnerRulesCard(page);
