@@ -624,6 +624,18 @@
       if (p.video_url) { const a = add(item, el("a", "Ouvrir la vidéo TikTok", "vxch-btn soft")); a.href=p.video_url; a.target="_blank"; a.rel="noopener noreferrer"; }
       add(item, el("p", "Objectif : " + Number(p.target_views||0).toLocaleString("fr-HT") + " vues · maintien public : " + Number(p.min_days_public||0) + " jours · vues précédentes : " + Number(p.views_latest||0).toLocaleString("fr-HT"), "vxch-muted"));
       if (p.review_note) add(item, el("p", "Note précédente : " + p.review_note, "vxch-muted"));
+      button(item, "Refuser cette participation", async () => {
+        const reason = prompt("Motif précis du refus (5 à 500 caractères) :");
+        if (reason === null) return;
+        if (reason.trim().length < 5) return toast("Le motif doit contenir au moins 5 caractères.", true);
+        if (!confirm("Confirmer le refus définitif de cette participation ? Aucun paiement ne sera effectué.")) return;
+        try {
+          const { error } = await DB().rpc("admin_challenge_reject", { p_participation: p.participation_id, p_note: reason.trim() });
+          if (error) throw error;
+          toast("Participation refusée et décision journalisée.");
+          await render();
+        } catch (err) { toast("Refus non enregistré : " + formatError(err), true); }
+      }, "danger");
       const form=add(item,el("form")), grid=add(form,el("div",null,"vxch-form-grid"));
       const field=(parent,labelText,type,value)=>{const w=add(parent,el("div",null,"vxch-field"));add(w,el("label",labelText));const x=add(w,el("input"));x.type=type;x.value=value==null?"":String(value);if(type==="number"){x.min="0";x.step="1";x.required=true;}return x;};
       const views=field(grid,"Nombre de vues constaté","number",p.views_latest||"");
