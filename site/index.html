@@ -1989,6 +1989,7 @@ const I={
   flag:'<path d="M4 21V4M4 4h13l-2 4 2 4H4"/>',
   alert:'<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.01"/>',
   play:'<path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/>',
+  sound:'<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13"/>',
   share:'<circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="M8.3 10.7l7.4-4.2M8.3 13.3l7.4 4.2"/>',
   wa:'<path d="M4 20l1.4-4.2A8 8 0 1 1 8.4 19z"/><path d="M9 9.2c.3 2.6 2.3 4.6 5 5.2l1.1-1.3-1.8-.9-.8.8c-.9-.5-1.6-1.2-2.1-2.1l.8-.8-.9-1.8z"/>',
   image:'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
@@ -4338,7 +4339,7 @@ Object.assign(V,{
           '<button class="feed__btn'+(favs.includes(p.id)?' is-on':'')+'" data-fav="'+attr(p.id)+'" data-on="'+(favs.includes(p.id)?1:0)+'"><span>'+ico('heart',2)+'</span><b>Favori</b></button>'+
           '<button class="feed__btn" data-share="'+attr(p.id)+'"><span>'+ico('share',2)+'</span><b>Partager</b></button>'+
           '<a class="feed__btn" href="#/produit/'+attr(p.id)+'"><span>'+ico('cart',2)+'</span><b>Acheter</b></a>'+
-          '<button class="feed__btn" data-menu="'+attr(p.id)+'"><span>'+ico('more',2)+'</span><b>Options</b></button></div>'+
+          '<button class="feed__btn" data-menu="'+attr(p.id)+'"><span>'+ico('dots',2)+'</span><b>Options</b></button></div>'+
         '<div class="feed__info">'+
           '<a class="feed__shop" href="#/boutique/'+attr(p.shop_slug)+'"><span class="av">'+(shopImg(p.shop_logo)?'<img src="'+attr(shopImg(p.shop_logo))+'" alt="">':esc((p.shop_name||'B')[0]))+'</span>'+esc(p.shop_name||'Boutique')+(p.shop_founder?' '+ico('crown',2):'')+'</a>'+
           '<button class="feed__follow'+(fol.includes(p.shop_id)?' is-on':'')+'" data-follow="'+attr(p.shop_id)+'" data-on="'+(fol.includes(p.shop_id)?1:0)+'"><span class="lbl">'+(fol.includes(p.shop_id)?'Abonné':'Suivre')+'</span></button>'+
