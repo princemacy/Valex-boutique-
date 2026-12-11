@@ -155,8 +155,8 @@
   }
   function tabsFor(mode) {
     return mode === "seller"
-      ? [["overview", "Vue d’ensemble"], ["collaborations", "Collaborations"], ["shops", "Boutiques"], ["invitations", "Invitations"], ["commissions", "Commissions"], ["rules", "Règles & accès"]]
-      : [["overview", "Vue d’ensemble"], ["shops", "Mes boutiques"], ["catalogue", "Catalogue"], ["orders", "Commandes"], ["content", "Contenu boutique"], ["contracts", "Mes contrats"], ["commissions", "Commissions"], ["rules", "Règles & accès"]];
+      ? [["overview", "Vue d’ensemble"], ["collaborations", "Collaborations"], ["shops", "Boutiques"], ["invitations", "Invitations"], ["messages", "Messages"], ["commissions", "Commissions"], ["rules", "Règles & accès"]]
+      : [["overview", "Vue d’ensemble"], ["shops", "Mes boutiques"], ["catalogue", "Catalogue"], ["orders", "Commandes"], ["content", "Contenu boutique"], ["contracts", "Mes contrats"], ["messages", "Messages"], ["commissions", "Commissions"], ["rules", "Règles & accès"]];
   }
   function renderNav(page, modes) {
     const modeRow = add(page, el("div", null, "partner-toolbar"));
@@ -476,6 +476,11 @@
     if (!seller) add(body, link("Ouvrir mon portefeuille VAlex", "#/portefeuille", "btn--primary"));
     else add(body, el("p", "Les montants affichés sont des commissions partenaires, distinctes des frais de plateforme VAlex de 0,50 %.", "partner-muted"));
   }
+  function renderMessages(host) {
+    const body = card(host, "Messagerie VAlex", "La messagerie existante est réutilisée : aucun second système de conversations ni copie des messages n’est créé dans l’espace partenaires.");
+    add(body, el("p", "Ouvrez vos conversations VAlex pour échanger avec le propriétaire ou le partenaire. Les accès restent soumis aux règles de la messagerie principale.", "partner-muted"));
+    add(body, link("Ouvrir la messagerie VAlex", "#/messages", "btn--primary"));
+  }
   function selectedPartnerContext(d) {
     const active = d.agreements.filter(x => x.partner_id === S.user.id && x.status === "active");
     if (!active.length) return null;
@@ -658,6 +663,7 @@
           catalogue: ["Catalogue", "Consultez ou gérez les produits selon les droits du propriétaire."],
           orders: ["Commandes", "Consultez uniquement les informations explicitement autorisées."],
           content: ["Contenu boutique", "Modifiez les informations publiques si ce droit vous a été accordé."],
+          messages: ["Messages", "Accédez à la messagerie VAlex existante."],
           commissions: ["Commissions", "Suivi des montants inscrits au registre VAlex."],
           rules: ["Règles & accès", "Périmètre des droits, limites et conditions."]
         };
@@ -672,6 +678,7 @@
         else if (S.tab === "catalogue" && S.mode === "partner") renderCatalogue(view, client, S.data).catch(e => status(view, "Catalogue indisponible : " + safeError(e), "error"));
         else if (S.tab === "orders" && S.mode === "partner") renderOrders(view, client, S.data).catch(e => status(view, "Commandes indisponibles : " + safeError(e), "error"));
         else if (S.tab === "content" && S.mode === "partner") renderContent(view, client, S.data).catch(e => status(view, "Contenu boutique indisponible : " + safeError(e), "error"));
+        else if (S.tab === "messages") renderMessages(view);
         else if (S.tab === "commissions") renderCommissions(view, client).catch(e => status(view, "Impossible de charger les commissions : " + safeError(e), "error"));
         else if (S.tab === "rules") renderRules(view);
         else renderOverview(view, S.data);
