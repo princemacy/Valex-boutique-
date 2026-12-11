@@ -240,13 +240,14 @@
     });
     form.addEventListener("submit", e => e.preventDefault());
   }
-  function agreementCard(host, agreement, shopName, ownerMode) {
+  function agreementCard(host, agreement, shopName, ownerMode, partnerLabel) {
     const box = add(host, el("article", null, "partner-record"));
     const top = add(box, el("div", null, "partner-record__top"));
     const identity = add(top, el("div", null, "partner-record__identity"));
     add(identity, el("h3", shopName || "Boutique VAlex"));
     const rate = (Number(agreement.commission_rate_bps || 0) / 100).toLocaleString("fr-FR") + " %";
     add(identity, el("p", (ownerMode ? "Partenariat vendeur" : "Votre partenariat") + " · " + rate + " · " + Number(agreement.term_days || 365) + " jours"));
+    if (ownerMode && partnerLabel) add(identity, el("p", "Partenaire : " + partnerLabel));
     add(top, pill(statusText(agreement.status), statusClass(agreement.status)));
     const meta = add(box, el("div", null, "partner-record__meta"));
     [["Début", date(agreement.starts_at)], ["Fin", date(agreement.ends_at)], ["Accepté le", date(agreement.accepted_at)]].forEach(([k, v]) => {
@@ -328,7 +329,7 @@
       const recent = card(host, "Collaborations récentes", "Vue rapide des contrats liés à vos boutiques.");
       const own = d.agreements.filter(x => x.seller_id === S.user.id).slice(0, 4);
       if (!own.length) empty(recent, "Aucun partenariat accepté", "Envoyez une invitation pour commencer une collaboration.");
-      own.forEach(x => agreementCard(recent, x, d.shopNames[x.shop_id], true));
+      own.forEach(x => { const invitation = d.invitations.find(i => i.id === x.invitation_id); agreementCard(recent, x, d.shopNames[x.shop_id], true, invitation && invitation.invited_email); });
       add(recent, button("Voir toutes les collaborations", "btn--quiet", () => { S.tab = "collaborations"; renderCurrent(); }));
     } else {
       const recent = card(host, "Boutiques associées", "Les boutiques visibles sont celles publiées et actives.");
@@ -382,10 +383,10 @@
     function fill() {
       list.replaceChildren();
       const rows = d.agreements.filter(x => x.seller_id === S.user.id)
-        .filter(x => S.filter === "all" || (S.filter === "expired" ? new Date(x.ends_at) <= new Date() : x.status === S.filter))
+        .filter(x => S.filter === "all" || (S.filter === "expired" ? (x.status === "expired" || new Date(x.ends_at) <= new Date()) : x.status === S.filter))
         .filter(x => (d.shopNames[x.shop_id] || "").toLowerCase().includes(S.query.toLowerCase()));
       if (!rows.length) empty(list, "Aucun résultat", "Essayez un autre filtre ou une autre recherche.");
-      rows.forEach(x => agreementCard(list, x, d.shopNames[x.shop_id], true));
+      rows.forEach(x => { const invitation = d.invitations.find(i => i.id === x.invitation_id); agreementCard(list, x, d.shopNames[x.shop_id], true, invitation && invitation.invited_email); });
     }
     fill();
   }
