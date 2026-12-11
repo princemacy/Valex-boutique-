@@ -1049,12 +1049,16 @@ test("le marchand crée un brouillon avec des paliers puis publie séparément",
 test("le serveur contrôle la boutique et revalide le produit avant publication", () => {
   const migration = repoFile("supabase/migrations/20261211170000_influencer_tiered_campaigns.sql");
   const publishGuard = repoFile("supabase/migrations/20261211170500_influencer_campaign_publish_guard.sql");
+  const validationGuard = repoFile("supabase/migrations/20261211171000_influencer_campaign_validation_guards.sql");
   const challenge = site("influencer-challenges.js");
   assert.match(migration, /s\.status='approved'/);
   assert.match(migration, /s\.is_active and not s\.is_demo/);
   assert.match(migration, /p\.shop_id=p_shop/);
   assert.match(migration, /p\.status='published' and not p\.is_demo/);
   assert.match(publishGuard, /Le produit lié n’est plus publié ou disponible/);
+  assert.match(validationGuard, /p_paid_partnership is distinct from true/);
+  assert.match(validationGuard, /p_views is null or p_views<0/);
+  assert.match(validationGuard, /p_is_public is distinct from true/);
   assert.match(challenge, /eq\("status","approved"\)/);
   assert.match(challenge, /eq\("status","published"\)/);
 });
