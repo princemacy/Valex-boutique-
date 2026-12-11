@@ -54,6 +54,12 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261206102149_seller_partner_contracts_wallet.sql
       - name: Apply dashboard RPC migration to disposable PostgreSQL
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261206103940_partner_dashboard_rpc.sql
+      - name: Apply seller-partner permission and context migration to disposable PostgreSQL
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261211104409_seller_partner_permissions_and_context.sql
+      - name: Apply seller-partner permission dependency migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261211120731_seller_partner_permission_dependencies.sql
+      - name: Apply shop review submission migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261211121220_seller_partner_shop_review_submission.sql
       - name: Verify partner and dashboard schema objects
         run: |
-          psql -v ON_ERROR_STOP=1 -c "select to_regclass('public.seller_partner_agreements'), to_regclass('public.seller_partner_commission_debts'), to_regprocedure('public.seller_partner_invitation_decide(text,boolean,text[])'), to_regprocedure('public.seller_partner_dashboard_summary()'), to_regprocedure('public.seller_partner_commission_history(text,integer)'), to_regprocedure('public.seller_partner_invitation_cancel(uuid)'), to_regprocedure('private.influencer_commission_release_due(integer)');"
+          psql -v ON_ERROR_STOP=1 -c "select to_regclass('public.seller_partner_agreements'), to_regclass('public.seller_partner_commission_debts'), to_regprocedure('public.seller_partner_invitation_decide(text,boolean,text[])'), to_regprocedure('public.seller_partner_dashboard_summary()'), to_regprocedure('public.seller_partner_commission_history(text,integer)'), to_regprocedure('public.seller_partner_invitation_cancel(uuid)'), to_regprocedure('private.influencer_commission_release_due(integer)'), to_regprocedure('private.influencer_shop_has_permission(uuid,text)'), to_regprocedure('public.seller_partner_shop_context(uuid)'), to_regprocedure('public.seller_partner_shop_orders(uuid)'), to_regprocedure('public.seller_partner_shop_content_update(uuid,text,text,text,text,text)'), to_regprocedure('public.seller_partner_permissions_set(uuid,text[])'), to_regprocedure('public.seller_partner_shop_submit_for_review(uuid)');"
