@@ -942,7 +942,8 @@ test("les e-mails Auth VAlex ont les variables Supabase réelles et restent hors
   const templates = JSON.parse(repoFile("supabase/email-templates/valex-auth-templates.json"));
   const apply = repoFile("scripts/apply-auth-email-templates.mjs");
   const readme = repoFile("supabase/email-templates/README.md");
-  assert.ok(templates.mailer_templates_confirmation_content.includes("{{ .ConfirmationURL }}"));
+  assert.ok(templates.mailer_templates_confirmation_content.includes("{{ .Token }}"));
+  assert.ok(!templates.mailer_templates_confirmation_content.includes("{{ .ConfirmationURL }}"));
   assert.ok(templates.mailer_templates_recovery_content.includes("{{ .ConfirmationURL }}"));
   assert.ok(templates.mailer_templates_reauthentication_content.includes("{{ .Token }}"));
   assert.ok(templates.mailer_templates_email_change_content.includes("{{ .NewEmail }}"));
@@ -954,6 +955,12 @@ test("les e-mails Auth VAlex ont les variables Supabase réelles et restent hors
   assert.match(apply, /DRY RUN/);
   assert.match(apply, /--apply/);
   assert.match(apply, /read-back verification/i);
+  assert.match(apply, /VALEX_AUTH_SMTP_FROM/);
+  assert.match(apply, /VALEX_AUTH_SMTP_USER/);
+  assert.match(apply, /VALEX_AUTH_SMTP_PASS/);
+  assert.match(apply, /external_email_enabled: true/);
+  assert.match(apply, /mailer_autoconfirm: false/);
+  assert.match(apply, /rate_limit_email_sent: 30/);
   assert.match(readme, /ne sont jamais stockés/);
 });
 
