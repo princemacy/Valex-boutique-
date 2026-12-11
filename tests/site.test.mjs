@@ -1550,3 +1550,118 @@ test("la fiche produit active hydrate les médias staged du vendeur et filtre le
   assert.ok(activeRoute.includes("const routeToken=location.hash"));
   assert.ok(html.includes("hydrateStagedMediaPreviews((data||[]).flatMap"));
 });;;
+
+
+test("l’espace partenaires est relié au backend seller_partner sans jeu de démonstration", () => {
+  const dashboard = site("partner-dashboard.js");
+  for (const rpc of ["seller_partner_dashboard_summary", "seller_partner_commission_history", "seller_partner_invite_create", "seller_partner_invitation_decide", "seller_partner_permissions_set", "seller_partner_revoke", "seller_partner_invitation_cancel"]) {
+    assert.ok(dashboard.includes(rpc), "RPC manquante : " + rpc);
+  }
+  assert.ok(!dashboard.includes("const DEMO"));
+  assert.ok(!dashboard.includes("window.ValexPartnersAPI"));
+});
+
+test("les espaces propriétaire et partenaire possèdent des rubriques séparées", () => {
+  const dashboard = site("partner-dashboard.js");
+  for (const label of ["Vue d’ensemble", "Collaborations", "Boutiques", "Invitations", "Commissions", "Règles & accès", "Mes contrats"]) {
+    assert.ok(dashboard.includes(label), "rubrique manquante : " + label);
+  }
+  for (const view of ["renderOverview", "renderCollaborations", "renderInvitations", "renderShops", "renderContracts", "renderCommissions", "renderRules"]) {
+    assert.ok(dashboard.includes("function " + view), "vue manquante : " + view);
+  }
+});
+
+test("un e-mail d’invitation exige la confirmation explicite du mailer", () => {
+  const dashboard = site("partner-dashboard.js");
+  assert.ok(dashboard.includes('client.functions.invoke("valex-influencer-mailer"'));
+  assert.ok(dashboard.includes("sent.data.ok !== true"));
+  assert.ok(dashboard.includes("E-mail confirmé par le service d’envoi"));
+});
+
+test("les permissions et la révocation passent par les RPC du serveur", () => {
+  const dashboard = site("partner-dashboard.js");
+  assert.ok(dashboard.includes("seller_partner_permissions_set"));
+  assert.ok(dashboard.includes("seller_partner_revoke"));
+  for (const forbidden of ["Accéder aux paiements", "coordonnées bancaires", "Transférer la propriété", "S’accorder soi-même des autorisations"]) {
+    assert.ok(dashboard.includes(forbidden), "limite de sécurité manquante : " + forbidden);
+  }
+});
+
+test("les boutiques partenaires publiques doivent être approuvées et actives", () => {
+  const dashboard = site("partner-dashboard.js");
+  assert.ok(dashboard.includes('shop.status === "approved" && shop.is_active !== false'));
+  assert.ok(dashboard.includes('"#/boutique/"'));
+  assert.ok(dashboard.includes('"#/devenir-vendeur"'));
+});
+
+test("le design partenaires dispose d’une navigation responsive dédiée", () => {
+  const styles = site("partner-dashboard.css");
+  for (const selector of [".partner-shell", ".partner-nav", ".partner-statgrid", ".partner-permission-grid"]) {
+    assert.ok(styles.includes(selector), "style manquant : " + selector);
+  }
+  assert.ok(styles.includes("@media(max-width:900px)"));
+  assert.ok(styles.includes("@media(max-width:560px)"));
+});
+
+test("le portail partenaire utilise les opérations sécurisées de contexte, catalogue, commandes et contenu", () => {
+  const dashboard = site("partner-dashboard.js");
+  for (const rpc of ["seller_partner_shop_context", "seller_partner_shop_orders", "seller_partner_shop_content_update"]) {
+    assert.ok(dashboard.includes(rpc), "RPC manquante : " + rpc);
+  }
+  for (const page of ["renderCatalogue", "renderOrders", "renderContent"]) {
+    assert.ok(dashboard.includes("function " + page), "page manquante : " + page);
+  }
+});
+
+test("l’éditeur vendeur est limité au contexte partenaire et respecte les permissions", () => {
+  const app = site("index.html");
+  assert.ok(app.includes("window.VAlexPartnerBridge"));
+  assert.ok(app.includes("seller_partner_shop_context"));
+  assert.ok(app.includes("S.partnerContext && seg!=='produits'"));
+  assert.ok(app.includes("partnerPerms.has('products.create')"));
+  assert.ok(app.includes("partnerPerms.has('products.update')"));
+  assert.ok(app.includes("partnerPerms.has('media.manage')"));
+  assert.ok(app.includes("partnerPerms.has('products.delete')"));
+  assert.ok(app.includes("status = p ? p.status : 'draft'"));
+});
+
+test("le module partenaire ne donne pas accès aux pages vendeur financières", () => {
+  const app = site("index.html");
+  assert.ok(app.includes("if(S.partnerContext && seg!=='produits')"));
+  assert.ok(app.includes("if(S.partnerContext) $('#tabbar').classList.add('hidden')"));
+  assert.ok(app.includes("S.shop = data.shop"));
+  assert.ok(app.includes("S.shop=S.partnerContext.originalShop||null"));
+});
+
+test("les messages réutilisent la messagerie VAlex et les invitations restent gérables", () => {
+  const dashboard = site("partner-dashboard.js");
+  assert.ok(dashboard.includes('["messages", "Messages"]'));
+  assert.ok(dashboard.includes('"#/messages"'));
+  assert.ok(dashboard.includes("Renvoyer l’e-mail"));
+  assert.ok(dashboard.includes("seller_partner_invitation_cancel"));
+  assert.ok(dashboard.includes("seller_partner_invite_create"));
+});
+
+test("les boutiques propriétaires renvoient vers la gestion boutique existante", () => {
+  const dashboard = site("partner-dashboard.js");
+  assert.ok(dashboard.includes('link("Gérer la boutique", "#/ma-boutique"'));
+});
+
+test("les droits de création, suppression et photos exigent aussi le droit de modification", () => {
+  const dashboard = site("partner-dashboard.js");
+  const migration = repoFile("supabase/migrations/20261211120731_seller_partner_permission_dependencies.sql");
+  assert.ok(dashboard.includes('inputMap["products.update"].checked = true'));
+  assert.ok(dashboard.includes('if (key === "products.update" && !input.checked)'));
+  assert.ok(migration.includes("La modification du catalogue est requise pour créer, supprimer ou gérer les photos des produits."));
+});
+
+
+test("la boutique rejetée peut être renvoyée à la modération sans être publiée automatiquement", () => {
+  const dashboard = site("partner-dashboard.js");
+  const migration = repoFile("supabase/migrations/20261211121220_seller_partner_shop_review_submission.sql");
+  assert.ok(dashboard.includes("seller_partner_shop_submit_for_review"));
+  assert.ok(dashboard.includes("Renvoyer en validation"));
+  assert.ok(migration.includes("v_shop.status <> 'rejected'"));
+  assert.ok(migration.includes("set status = 'pending'"));
+  assert.ok(migration.includes("never approves") || migration.includes("never approves or directly publishes"));
+});
