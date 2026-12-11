@@ -10191,6 +10191,10 @@ async function start(){
      immédiatement, puis se rafraîchit quand chaque réponse arrive. */
   const categoryTask=loadCategories();
   const sessionTask=loadSession();
+  /* Les tâches peuvent durer plus longtemps que le rendu initial : elles
+     ont immédiatement un gestionnaire pour éviter les rejets non observés. */
+  categoryTask.catch(()=>{});
+  sessionTask.catch(()=>{});
   const oauthParams=new URLSearchParams(location.search||'');
   const oauthBadState=oauthParams.get('error_code')==='bad_oauth_state';
   const authFlow=oauthParams.get('auth');
