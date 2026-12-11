@@ -133,7 +133,7 @@ test("VAlex AI ouvre un panneau intégré sans iframe ni page Studio séparée",
   const hub = site("ai-hub.js");
   const worker = site("_worker.js");
   const index = site("index.html");
-  assert.match(agent, /import ["']\.\/ai-hub\.js["']/);
+  assert.match(agent, /import ["']\.\/ai-hub\.js(?:\?[^"']*)?["']/);
   assert.match(hub, /vahub-assistant-btn/);
   assert.match(hub, /vahub-history-btn/);
   assert.match(hub, /vahub-settings-btn/);
