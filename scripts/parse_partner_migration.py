@@ -4,6 +4,9 @@ from pglast import parse_sql
 migrations = [
     Path("supabase/migrations/20261206102149_seller_partner_contracts_wallet.sql"),
     Path("supabase/migrations/20261206103940_partner_dashboard_rpc.sql"),
+    Path("supabase/migrations/20261211104409_seller_partner_permissions_and_context.sql"),
+    Path("supabase/migrations/20261211120731_seller_partner_permission_dependencies.sql"),
+    Path("supabase/migrations/20261211121220_seller_partner_shop_review_submission.sql"),
 ]
 for migration in migrations:
     statements = parse_sql(migration.read_text(encoding="utf-8"))
