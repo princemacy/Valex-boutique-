@@ -44,7 +44,7 @@ body.inchat .composer textarea{min-width:0;max-height:120px}
 body.inchat .composer #mAttach{width:40px;height:40px;flex:0 0 40px;border:1px solid var(--line);border-radius:50%;display:grid;place-items:center;background:var(--card);color:var(--ink)}
 body.inchat .composer #mAttach:disabled,body.inchat .composer #mGo:disabled{opacity:.5}
 body.inchat .msg span{display:block;max-width:100%}
-body.inchat .msg-attachment{display:block;width:auto;max-width:calc(68vw + 24px);max-height:340px;object-fit:contain;border:0!important;outline:0!important;box-shadow:none!important;border-radius:0 0 12px 12px;margin:5px -12px -9px}
+body.inchat .msg-attachment{display:block;width:auto;max-width:calc(68vw + 24px);max-height:340px;object-fit:contain;border:0!important;outline:0!important;box-shadow:none!important;background:transparent!important;padding:0!important;filter:none!important;border-radius:0 0 12px 12px;margin:5px -12px -9px}
 body.inchat .msg-image-error{display:block;font-size:12px;color:var(--ink-3)}
 body.inchat .chat-file-note{flex:0 0 auto;padding:0 12px 5px;font-size:12px;color:var(--ink-3);background:var(--card)}
 body.inchat .chat-file-note:empty{display:none}
