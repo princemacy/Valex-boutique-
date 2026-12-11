@@ -1593,5 +1593,5 @@ test("le module partenaire ne donne pas accès aux pages vendeur financières", 
   assert.ok(app.includes("if(S.partnerContext && seg!=='produits')"));
   assert.ok(app.includes("if(S.partnerContext) $('#tabbar').classList.add('hidden')"));
   assert.ok(app.includes("S.shop = data.shop"));
-  assert.ok(app.includes("S.shop = S.partnerContext.originalShop || null"));
+  assert.ok(app.includes("S.shop=S.partnerContext.originalShop||null"));
 });
