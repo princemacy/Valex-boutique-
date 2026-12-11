@@ -284,7 +284,7 @@
       const input = add(row, el("input")); input.type = "checkbox"; input.checked = selected.has(key);
       input.value = key; inputs.push(input); inputMap[key] = input; add(row, el("span", label));
       input.addEventListener("change", () => {
-        if (input.checked && ["products.update","products.delete","media.manage"].includes(key) && inputMap["products.read"]) inputMap["products.read"].checked = true;
+        if (input.checked && ["products.create","products.update","products.delete","media.manage"].includes(key) && inputMap["products.read"]) inputMap["products.read"].checked = true;
         if (key === "products.read" && !input.checked) ["products.update","products.delete","media.manage"].forEach(k => { if (inputMap[k]) inputMap[k].checked = false; });
         if (key === "orders.read" && !input.checked && inputMap["orders.customer_name"]) inputMap["orders.customer_name"].checked = false;
         if (key === "orders.customer_name" && input.checked && inputMap["orders.read"]) inputMap["orders.read"].checked = true;
