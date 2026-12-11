@@ -637,7 +637,7 @@ test("la messagerie propose une nouvelle conversation et des photos", () => {
   assert.ok(css.includes("--va-chat-height"));
   assert.ok(css.includes("position:fixed;top:var(--va-chat-offset-top"));
   assert.ok(css.includes("border:0!important;outline:0!important;box-shadow:none!important"));
-  assert.ok(html.includes('src="/chat-viewport.js"'));
+  assert.ok(html.includes('src="/chat-viewport.js?v=20261211-2"'));
   assert.ok(css.includes("body.inchat #tabbar"));
 });
 
@@ -939,7 +939,7 @@ test("les défis influenceurs sont servis par le Worker et le cache, sans doublo
   assert.match(challenge, /tiktok_accounts/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /\/influencer-challenges\.js/);
-  assert.match(sw, /valex-static-v33/);
+  assert.match(sw, /valex-static-v34/);
   assert.doesNotMatch(sw, /valex-static-v23/);
 });
 
@@ -1501,7 +1501,7 @@ test("les trois animations et le chargement global flouté sont intégrés", () 
 
 test("le service worker invalide le cache précédent et précache les animations", () => {
   const worker = site("sw.js");
-  assert.match(worker, /const CACHE = "valex-static-v33"/);
+  assert.match(worker, /const CACHE = "valex-static-v34"/);
   assert.match(worker, /"\/loading-animations\.css\?v=20261210-4"/);
   assert.match(worker, /"\/loading-animations\.js\?v=20261210-4"/);
 });
