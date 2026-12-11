@@ -518,7 +518,7 @@ test("le catalogue qui répond après le délai efface l'alerte et réactive la 
   assert.match(loader, /NET_OK=S\.rayons\.length>0/);
   assert.match(loader, /bar\.dataset\.state==='catalog-error'/);
   assert.match(loader, /APP_READY&&\$\('#retryProductCatalog'\)\) route\(\)/);
-  assert.match(html, /id="retryCatalog"/);
+  assert.match(html, /catalog\?\x27retryCatalog\x27:\x27retrySession\x27/);
 });
 
 test("le formulaire produit ne lit pas une catégorie absente", () => {
