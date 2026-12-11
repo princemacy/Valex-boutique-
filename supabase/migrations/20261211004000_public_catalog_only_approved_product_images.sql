@@ -1,4 +1,24 @@
 -- Public product catalog must never advertise a private/quarantined storage object.
+-- Expose only a boolean decision; anon must not receive SELECT on media_assets.
+CREATE OR REPLACE FUNCTION public.catalog_media_path_is_public(p_storage_path text)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $
+  SELECT NOT EXISTS (
+    SELECT 1
+      FROM public.media_assets m
+     WHERE m.storage_path = p_storage_path
+       AND m.deleted_at IS NULL
+       AND NOT (m.bucket = 'product-images' AND m.status = 'approved')
+  );
+$;
+
+REVOKE ALL ON FUNCTION public.catalog_media_path_is_public(text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.catalog_media_path_is_public(text) TO anon, authenticated;
+
 -- Legacy product_images without a media_assets row remain visible for backwards compatibility.
 CREATE OR REPLACE VIEW public.catalog_products
 WITH (security_invoker = true)
@@ -25,23 +45,13 @@ SELECT
   (SELECT i.storage_path
      FROM public.product_images i
     WHERE i.product_id = p.id
-      AND NOT EXISTS (
-        SELECT 1 FROM public.media_assets m
-        WHERE m.storage_path = i.storage_path
-          AND m.deleted_at IS NULL
-          AND NOT (m.bucket = 'product-images' AND m.status = 'approved')
-      )
+      AND public.catalog_media_path_is_public(i.storage_path)
     ORDER BY i.is_primary DESC, i.position
     LIMIT 1) AS cover_path,
   (SELECT array_agg(i.storage_path ORDER BY i.is_primary DESC, i.position)
      FROM public.product_images i
     WHERE i.product_id = p.id
-      AND NOT EXISTS (
-        SELECT 1 FROM public.media_assets m
-        WHERE m.storage_path = i.storage_path
-          AND m.deleted_at IS NULL
-          AND NOT (m.bucket = 'product-images' AND m.status = 'approved')
-      )) AS image_paths,
+      AND public.catalog_media_path_is_public(i.storage_path)) AS image_paths,
   s.name AS shop_name,
   s.slug AS shop_slug,
   s.logo_url AS shop_logo,
