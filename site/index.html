@@ -2545,7 +2545,7 @@ async function route(){
   }
   // Défis d’influenceur : le module dédié écoute hashchange et rend lui-même la page.
   // Sans cette sortie anticipée, le routeur principal tombe sur V.home() et écrase #view.
-  if(/^#\\/defis-influenceur(?:[/?]|$)/.test(location.hash)){
+  if(/^#\/defis-influenceur(?:[/?]|$)/.test(location.hash)){
     $('#shell').classList.remove('vendor','feedmode','partner-vendor');
     $('#nav').classList.add('hidden');
     $('#tabbar').classList.add('hidden');
