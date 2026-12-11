@@ -15,10 +15,10 @@ test("the image path policy accepts supported files and rejects unsafe paths", (
   const allowed = (path) =>
     path.length >= 3 &&
     !path.startsWith("/") &&
-    !/(^|\\/)\\.\\.(\\/|$)/.test(path) &&
-    !path.includes("\\\\") &&
-    !/\\.(exe|sh|bat|cmd|js|mjs|html?|php|py|rb|svg)(\\?|$)/i.test(path) &&
-    /\\.(jpe?g|png|webp|avif)$/i.test(path);
+    !path.split("/").includes("..") &&
+    !path.includes("\\") &&
+    !/\.(exe|sh|bat|cmd|js|mjs|html?|php|py|rb|svg)(\?|$)/i.test(path) &&
+    /\.(jpe?g|png|webp|avif)$/i.test(path);
   for (const ext of ["jpg", "jpeg", "png", "webp", "avif"]) {
     assert.equal(allowed("user-id/photo." + ext), true, ext);
   }
@@ -28,6 +28,6 @@ test("the image path policy accepts supported files and rejects unsafe paths", (
     "../user-id/photo.jpg",
     "user-id/../photo.jpg",
     "/user-id/photo.jpg",
-    "user-id\\\\photo.jpg",
+    "user-id\\photo.jpg",
   ]) assert.equal(allowed(path), false, path);
 });
