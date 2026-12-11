@@ -178,7 +178,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v34/);
+  assert.match(sw, /valex-static-v35/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
@@ -833,7 +833,7 @@ test("le nouvel espace partenaires est chargé, distinct du programme ambassadeu
   const sw = site("sw.js");
 
   assert.match(html, /src="\/partner-dashboard\.js(?:\?[^"]*)?"/);
-  assert.ok(html.includes('href="/partner-dashboard.css"'));
+  assert.match(html, /href="\/partner-dashboard\.css(?:\?[^"]*)?"/);
   assert.ok(programs.includes('const partnerHref = "#/espace-partenaires"'));
   assert.ok(programs.includes('valex-partner-dashboard-link'));
   assert.ok(dashboard.includes('seller_partner_dashboard_summary'));
@@ -939,7 +939,7 @@ test("les défis influenceurs sont servis par le Worker et le cache, sans doublo
   assert.match(challenge, /tiktok_accounts/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /\/influencer-challenges\.js/);
-  assert.match(sw, /valex-static-v34/);
+  assert.match(sw, /valex-static-v35/);
   assert.doesNotMatch(sw, /valex-static-v23/);
 });
 
@@ -1501,7 +1501,7 @@ test("les trois animations et le chargement global flouté sont intégrés", () 
 
 test("le service worker invalide le cache précédent et précache les animations", () => {
   const worker = site("sw.js");
-  assert.match(worker, /const CACHE = "valex-static-v34"/);
+  assert.match(worker, /const CACHE = "valex-static-v35"/);
   assert.match(worker, /"\/loading-animations\.css\?v=20261210-4"/);
   assert.match(worker, /"\/loading-animations\.js\?v=20261210-4"/);
 });
