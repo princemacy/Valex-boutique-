@@ -29,7 +29,7 @@
 .newshop em{font-size:12px;font-style:normal;color:var(--ink-3)}
 .new-conversation{margin:10px 0}
 body.inchat{height:100%;overflow:hidden;overscroll-behavior:none}
-body.inchat #shell{height:var(--va-chat-height,100dvh);min-height:0;padding-bottom:0;display:flex;flex-direction:column;overflow:hidden}
+body.inchat #shell{position:fixed;top:var(--va-chat-offset-top,0px);left:0;right:0;width:100%;height:var(--va-chat-height,100dvh);min-height:0;padding-bottom:0;display:flex;flex-direction:column;overflow:hidden}
 body.inchat #topbar{position:relative;top:auto;flex:0 0 auto}
 body.inchat .main{flex:1 1 auto;min-height:0;overflow:hidden;display:flex;flex-direction:column}
 body.inchat #view{flex:1 1 auto;min-height:0;height:100%;width:100%;max-width:none;margin:0;padding:0!important;overflow:hidden;display:flex;flex-direction:column}
@@ -44,8 +44,8 @@ body.inchat .composer textarea{min-width:0;max-height:120px}
 body.inchat .composer #mAttach{width:40px;height:40px;flex:0 0 40px;border:1px solid var(--line);border-radius:50%;display:grid;place-items:center;background:var(--card);color:var(--ink)}
 body.inchat .composer #mAttach:disabled,body.inchat .composer #mGo:disabled{opacity:.5}
 body.inchat .msg span{display:block;max-width:100%}
-body.inchat .msg-attachment{display:block;width:auto;max-width:min(68vw,280px);max-height:340px;object-fit:contain;border-radius:10px;margin-top:5px}
+body.inchat .msg-attachment{display:block;width:auto;max-width:calc(68vw + 24px);max-height:340px;object-fit:contain;border:0!important;outline:0!important;box-shadow:none!important;border-radius:0 0 12px 12px;margin:5px -12px -9px}
 body.inchat .msg-image-error{display:block;font-size:12px;color:var(--ink-3)}
 body.inchat .chat-file-note{flex:0 0 auto;padding:0 12px 5px;font-size:12px;color:var(--ink-3);background:var(--card)}
 body.inchat .chat-file-note:empty{display:none}
-@media(min-width:900px){body.inchat #shell{max-width:900px;margin:0 auto;border-left:1px solid var(--line);border-right:1px solid var(--line)}body.inchat .msg-attachment{max-width:360px}}
+@media(min-width:900px){body.inchat #shell{max-width:900px;margin:0 auto;border-left:1px solid var(--line);border-right:1px solid var(--line)}body.inchat .msg-attachment{max-width:384px}}
