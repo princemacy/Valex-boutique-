@@ -476,16 +476,26 @@ async function challengeMedia(request, env, url) {
     if (size < 1 || size > max) return new Response(JSON.stringify({ error: "Fichier vide ou trop volumineux (3 Mo image, 30 Mo vidéo)." }), { status: 413, headers: { "content-type": "application/json; charset=utf-8" } });
     const ext = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov" })[type];
     const key = identity.user.id + "/challenges/" + crypto.randomUUID() + "." + ext;
+    let actualBytes = 0;
+    const limitedBody = request.body.pipeThrough(new TransformStream({
+      transform(chunk, controller) {
+        actualBytes += chunk.byteLength;
+        if (actualBytes > max) throw new Error("MEDIA_SIZE_LIMIT");
+        controller.enqueue(chunk);
+      }
+    }));
     try {
-      await env.MEDIA_BUCKET.put(key, request.body, {
-        httpMetadata: { contentType: type, cacheControl: visibility === "public" ? "public, max-age=31536000, immutable" : "private, no-store" },
-        customMetadata: { ownerId: identity.user.id, visibility, scope, uploadedAt: new Date().toISOString() }
+      await env.MEDIA_BUCKET.put(key, limitedBody, {
+        httpMetadata: { contentType: type, cacheControl: "private, no-store" },
+        customMetadata: { ownerId: identity.user.id, visibility: "private", scope, uploadedAt: new Date().toISOString() }
       });
     } catch (error) {
       console.error("[VALEX_MEDIA_UPLOAD]", error && (error.stack || error.message) || String(error));
-      return new Response(JSON.stringify({ error: "Échec de l’enregistrement du fichier." }), { status: 502, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+      const tooLarge = error && error.message === "MEDIA_SIZE_LIMIT";
+      return new Response(JSON.stringify({ error: tooLarge ? "La preuve dépasse la taille maximale autorisée." : "Échec de l’enregistrement du fichier." }), { status: tooLarge ? 413 : 502, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
     }
-    return new Response(JSON.stringify({ key, url: "/media/challenges/" + key, size, contentType: type }), { status: 201, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+    if (actualBytes < 1) return new Response(JSON.stringify({ error: "Fichier vide." }), { status: 400, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+    return new Response(JSON.stringify({ key, url: "/media/challenges/" + key, size: actualBytes, contentType: type }), { status: 201, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
   }
   if (url.pathname.startsWith("/media/challenges/")) {
     if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
