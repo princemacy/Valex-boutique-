@@ -41,7 +41,7 @@ test("les règles du module respectent les limites réelles et la devise HTG", (
 test("le Worker et le service worker servent la version reconstruite", () => {
   assert.match(worker, /challenge-route-guard\.js/);
   assert.match(worker, /influencer-challenges\.js\?v=20261211-rebuild/);
-  assert.match(sw, /valex-static-v32/);
+  assert.match(sw, /valex-static-v33/);
 });
 
 test("le pont de navigation bloque l'accueil uniquement sur les routes Défis", async () => {
