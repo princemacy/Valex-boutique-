@@ -701,7 +701,7 @@ test("le panneau IA intégré retire les anciens raccourcis de messagerie sans s
   const agent = site("agent.js");
   const hub = site("ai-hub.js");
   const html = site("index.html");
-  assert.match(agent, /import ["']\.\/ai-hub\.js["']/);
+  assert.match(agent, /import ["']\.\/ai-hub\.js(?:\?[^"']*)?["']/);
   assert.doesNotMatch(hub, /agentSellerMessages|Suivre ma commande|Mes conversations avec les vendeurs/);
   assert.ok(hub.includes('id="vahub-history-btn"'));
   assert.ok(hub.includes("renderHistory"));
@@ -1363,7 +1363,7 @@ test("les conversations IA sont enregistrées dans Supabase sans stockage local 
   const hub = site("ai-hub.js");
   const support = site("support.js");
   const staff = site("support-staff.js");
-  assert.match(agent, /import ["']\.\/ai-hub\.js["']/);
+  assert.match(agent, /import ["']\.\/ai-hub\.js(?:\?[^"']*)?["']/);
   assert.match(hub, /from\("ai_conversations"\)/);
   assert.match(hub, /from\("ai_conversation_messages"\)/);
   assert.match(hub, /\.insert\(userRow\)/);
