@@ -60,7 +60,7 @@
         const created=await client.rpc("seller_partner_invite_create",{p_shop_id:select.value,p_email:email});
         if(created.error)throw created.error;const inv=created.data;
         const sent=await client.functions.invoke("valex-influencer-mailer",{body:{action:"invite_partner",invitation_id:inv.invitation_id,token:inv.token}});
-        if(sent.error||sent.data&&sent.data.error){note.textContent="Invitation créée, mais l’e-mail n’a pas été confirmé comme envoyé : "+safeError(sent.error||sent.data.error)+". Consultez la section Invitations avant d’en recréer une.";note.className="t-small partner-warning";}
+        if(sent.error||!sent.data||sent.data.ok!==true){const detail=sent.error||sent.data&&sent.data.error||"Le service n’a pas confirmé l’envoi.";note.textContent="L’invitation n’est pas confirmée comme envoyée : "+safeError(detail)+". Vérifiez la configuration e-mail et le statut de l’invitation avant toute nouvelle tentative.";note.className="t-small partner-warning";}
         else {note.textContent="Invitation envoyée à "+email+". Elle expire le "+date(inv.expires_at)+".";note.className="t-small partner-success";mail.value="";await renderDashboard();}
       }catch(e){note.textContent="Impossible de créer l’invitation : "+safeError(e);note.className="t-small partner-warning";}
       finally{btn.disabled=false;}
@@ -80,6 +80,56 @@
     if(!rows.length){add(b,el("p","Aucune commission partenaire enregistrée pour le moment.","t-small"));return;}
     const list=add(b,el("div",null,"partner-commission-list"));
     rows.forEach(r=>{const item=add(list,el("article",null,"partner-commission"));const main=add(item,el("div",null));add(main,el("strong",r.shop_name||"Boutique"));add(main,el("small",date(r.created_at)+" · "+statusLabel(r.status)));const amount=add(item,el("div",null,"partner-commission-amount"));add(amount,el("b",money(r.net_cents)));add(amount,el("small",r.credited?"Créditée au portefeuille":r.status==="pending"?"En attente de libération":"État comptable"));if(Number(r.reversed_cents||0)>0)add(item,el("small","Correction remboursement : "+money(r.reversed_cents),"partner-warning"));});
+  }
+  function partnerRulesCard(page){
+    const b=card(page,"Règles et accès","Les règles s’appliquent à chaque boutique et à chaque contrat. Le propriétaire conserve le contrôle final.");
+    const groups=[
+      ["Conditions du contrat",["Commission contractuelle : 5 % sur les ventes attribuées, selon le registre VAlex.","Durée initiale : 365 jours. Tout renouvellement doit être explicite.","L’invitation expire après 72 heures et ne peut être utilisée qu’une seule fois."]],
+      ["Autorisations possibles",PERMISSIONS.map(x=>x[1])],
+      ["Toujours interdit",["Accéder aux paiements, soldes vendeur, retraits ou coordonnées bancaires.","Modifier le propriétaire de la boutique ou transférer le compte.","Continuer à accéder à la boutique après révocation ou expiration du contrat."]]
+    ];
+    groups.forEach(([title,items])=>{const section=add(b,el("div",null,"partner-rule-group"));add(section,el("strong",title));const list=add(section,el("ul",null,"partner-rule-list"));items.forEach(item=>add(list,el("li",item)));});
+    return b;
+  }
+  function partnerShopCard(page,client,shops,mode){
+    const b=card(page,mode==="seller"?"Mes boutiques":"Boutiques partenaires","Retrouvez les boutiques liées à vos collaborations et ouvrez leur vitrine publique.");
+    if(!shops.length){add(b,el("p",mode==="seller"?"Vous n’avez pas encore de boutique publiée.":"Aucune boutique n’est encore associée à vos partenariats actifs.","t-small"));}
+    shops.forEach(s=>{
+      const row=add(b,el("article",null,"partner-shop-row"));
+      if(s.logo_url){const img=add(row,el("img",null,"partner-shop-logo"));img.src=s.logo_url;img.alt="Logo "+(s.name||"boutique");img.loading="lazy";}
+      const info=add(row,el("div",null,"partner-shop-info"));add(info,el("strong",s.name||"Boutique VAlex"));
+      add(info,el("small",[s.activity,s.city||s.department].filter(Boolean).join(" · ")||"Boutique VAlex"));
+      if(s.is_verified)add(info,el("span","Boutique vérifiée","partner-shop-verified"));
+      if(s.slug){const link=add(row,el("a","Voir la boutique","btn btn--sm"));link.href="#/boutique/"+encodeURIComponent(s.slug);}
+    });
+    if(mode==="seller"){
+      const link=add(b,el("a",shops.length?"Gérer ma boutique":"Créer ma boutique","btn btn--pri"));link.href=shops.length&&shops[0].slug?"#/boutique/"+encodeURIComponent(shops[0].slug):"#/devenir-vendeur";
+    }else{
+      const link=add(b,el("a","Découvrir les boutiques VAlex","btn"));link.href="#/boutiques";
+    }
+  }
+  function partnerTabs(page){
+    const tabs=[["overview","Vue d’ensemble"],["collaborations","Collaborations"],["shops","Boutiques"],["invitations","Invitations"],["commissions","Commissions"],["rules","Règles et accès"]];
+    const nav=el("nav",null,"partner-tabs");nav.setAttribute("aria-label","Rubriques de l’espace partenaires");
+    const cards=[...page.querySelectorAll(":scope > section.card")];
+    const category=cardEl=>{
+      const h=cardEl.querySelector(".card__h");const t=(h?h.textContent:"").toLowerCase();
+      if(t.includes("boutiques partenaires")||t.includes("mes boutiques"))return "shops";
+      if(t.includes("invitation"))return "invitations";
+      if(t.includes("commission")||t.includes("historique de mes"))return "commissions";
+      if(t.includes("collaboration")||t.includes("partenaires et contrats")||t.includes("accès boutique"))return "collaborations";
+      if(t.includes("règles et accès"))return "rules";
+      return "overview";
+    };
+    const insights=[...page.querySelectorAll(":scope > .partner-insight")];
+    function activate(key){
+      cards.forEach(c=>{c.hidden=category(c)!==key;});
+      insights.forEach(x=>{x.hidden=key!=="overview";});
+      nav.querySelectorAll("button").forEach(btn=>{const active=btn.dataset.tab===key;btn.classList.toggle("is-active",active);btn.setAttribute("aria-current",active?"page":"false");});
+    }
+    tabs.forEach(([key,label],i)=>{const btn=el("button",label,"partner-tab"+(i===0?" is-active":""));btn.type="button";btn.dataset.tab=key;btn.setAttribute("aria-current",i===0?"page":"false");btn.onclick=()=>activate(key);add(nav,btn);});
+    const first=cards[0];if(first)page.insertBefore(nav,first);else page.appendChild(nav);
+    activate("overview");
   }
   async function renderDashboard(forcedMode){
     const client=DB(),host=ROOT();if(!host)return;
@@ -140,6 +190,16 @@
       }
       const foot=card(page,"Comment lire les chiffres","Les commissions « en attente » n’ont pas encore été libérées dans le portefeuille. « Créditées » signifie qu’une écriture VAlex existe; ce n’est pas une promesse de retrait externe. Les données affichées sont limitées au compte connecté.");
       add(foot,el("p","Commission partenaire contractuelle : 5 %. Commission plateforme VAlex : 0,50 % séparément, sans double comptage dans ce tableau.","t-small"));
+      const shopIds=[...new Set((mode==="seller"?d.shops.map(x=>x.id):ownAgreements.map(x=>x.shop_id)).filter(Boolean))];
+      let directory=[];
+      if(shopIds.length){
+        const listed=await client.from("shops").select("id,name,slug,activity,city,department,logo_url,is_verified,status,is_active").in("id",shopIds);
+        if(listed.error)throw listed.error;
+        directory=(listed.data||[]).filter(x=>x.status==="approved"&&x.is_active!==false);
+      }
+      partnerShopCard(page,client,directory,mode);
+      partnerRulesCard(page);
+      partnerTabs(page);
     }catch(e){status(page,"Le tableau de bord n’a pas pu charger les données : "+safeError(e),"error");}
     if(window.VAlexLocale)window.VAlexLocale.refresh();
   }
