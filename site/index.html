@@ -2208,6 +2208,7 @@ async function upload(bucket,file,max,q,opts){
 async function hydrateStagedMediaPreviews(paths){
   const list=[...new Set((Array.isArray(paths)?paths:[]).filter(p=>typeof p==='string'&&p&&!p.startsWith('demo:')))];
   if(!list.length||!S.shop||!S.shop.id)return;
+  list.forEach(path=>{STAGED_MEDIA_URLS.delete(path);STAGED_MEDIA_ASSETS.delete(path);});
   const {data,error}=await sb.from('media_assets').select('id,storage_path').eq('shop_id',S.shop.id).eq('bucket','media-staging').in('storage_path',list);
   if(error)return;
   await Promise.all((data||[]).map(async a=>{
@@ -2221,7 +2222,7 @@ async function hydrateStagedMediaPreviews(paths){
 async function attachStagedProductMedia(paths,productId){
   const list=[...new Set((Array.isArray(paths)?paths:[]).filter(p=>typeof p==='string'&&p&&!p.startsWith('demo:')))];
   if(!list.length)return {pending:0};
-  const {data,error}=await sb.from('media_assets').select('id,product_id,bucket,status,storage_path').eq('shop_id',S.shop.id).eq('bucket','media-staging').in('storage_path',list);
+  const {data,error}=await sb.from('media_assets').select('id,product_id,bucket,status,storage_path').eq('shop_id',S.shop.id).in('storage_path',list);
   if(error)throw error;
   const assets=data||[];
   const available=new Set(assets.map(asset=>asset.storage_path));
@@ -2229,13 +2230,14 @@ async function attachStagedProductMedia(paths,productId){
   const missing=expectedStaged.filter(path=>!available.has(path));
   if(missing.length)throw new Error('Une ou plusieurs photos privées ne sont plus accessibles. Rechargez le formulaire et réessayez.');
   for(const asset of assets){
+    if(asset.bucket!=='media-staging')continue;
     if(asset.product_id&&asset.product_id!==productId)throw new Error('Une photo est déjà rattachée à un autre produit.');
     if(!asset.product_id){
       const {error:attachError}=await sb.rpc('storage_attach_product',{p_asset:asset.id,p_product:productId});
       if(attachError)throw attachError;
     }
   }
-  return {pending:assets.filter(a=>['pending','quarantined'].includes(a.status)).length};
+  return {pending:assets.filter(a=>a.bucket==='media-staging'&&['pending','quarantined'].includes(a.status)).length};
 }
 
 /* ==========================================================
