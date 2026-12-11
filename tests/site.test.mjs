@@ -1557,6 +1557,11 @@ test("les trois animations et le chargement global flouté sont intégrés", () 
 test("le service worker invalide le cache précédent et précache les animations", () => {
   const worker = site("sw.js");
   assert.match(worker, /const CACHE = "valex-static-v37"/);
+  const embedded = site("_worker.js");
+  assert.ok(embedded.includes("valex-static-v37"), "Worker must serve the current PWA cache version");
+  assert.ok(embedded.includes("/partner-dashboard.css?v=20261211-partner-ivory1"));
+  assert.ok(embedded.includes("/partner-dashboard.js?v=20261211-partner-ivory1"));
+  assert.ok(embedded.includes("/account-messaging.css?v=20261211-5"));
   assert.match(worker, /"\/loading-animations\.css\?v=20261210-4"/);
   assert.match(worker, /"\/loading-animations\.js\?v=20261210-4"/);
 });
