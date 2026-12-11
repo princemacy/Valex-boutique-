@@ -955,6 +955,12 @@ test("les e-mails Auth VAlex ont les variables Supabase réelles et restent hors
   assert.match(apply, /DRY RUN/);
   assert.match(apply, /--apply/);
   assert.match(apply, /read-back verification/i);
+  assert.match(apply, /VALEX_AUTH_SMTP_FROM/);
+  assert.match(apply, /VALEX_AUTH_SMTP_USER/);
+  assert.match(apply, /VALEX_AUTH_SMTP_PASS/);
+  assert.match(apply, /external_email_enabled: true/);
+  assert.match(apply, /mailer_autoconfirm: false/);
+  assert.match(apply, /rate_limit_email_sent: 30/);
   assert.match(readme, /ne sont jamais stockés/);
 });
 
