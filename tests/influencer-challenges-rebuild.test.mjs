@@ -1,10 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import vm from "node:vm";
 
 const challenge = readFileSync(new URL("../site/influencer-challenges.js", import.meta.url), "utf8");
 const worker = readFileSync(new URL("../site/_worker.js", import.meta.url), "utf8");
 const sw = readFileSync(new URL("../site/sw.js", import.meta.url), "utf8");
+const routeGuard = readFileSync(new URL("../site/challenge-route-guard.js", import.meta.url), "utf8");
 
 test("le module défis est protégé contre le fallback accueil du routeur principal", () => {
   assert.match(challenge, /ROUTE_RE/);
@@ -32,4 +34,19 @@ test("le Worker et le service worker servent la version reconstruite", () => {
   assert.match(worker, /challenge-route-guard\.js/);
   assert.match(worker, /influencer-challenges\.js\?v=20261211-rebuild/);
   assert.match(sw, /valex-static-v32/);
+});
+
+test("le pont de navigation bloque l'accueil uniquement sur les routes Défis", async () => {
+  let fallbackCalls = 0;
+  const context = {
+    location: { hash: "#/defis-influenceur" },
+    V: { home() { fallbackCalls += 1; return "home"; } }
+  };
+  vm.runInNewContext(routeGuard, context);
+  assert.equal(context.V.__vxChallengeHomeGuard, true);
+  await context.V.home();
+  assert.equal(fallbackCalls, 0);
+  context.location.hash = "#/";
+  assert.equal(context.V.home(), "home");
+  assert.equal(fallbackCalls, 1);
 });
