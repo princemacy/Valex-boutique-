@@ -625,7 +625,7 @@ function mountVAlexAIHub() {
     if (state.busy) return;
     const value = String(text || "").trim();
     const assistant = selectedAssistant();
-    if (!value && !(assistant.photo && state.photoData)) return;
+    if (!value && !state.photoData) return;
     if (!isUnlocked(assistant)) {
       setStatus("Cet assistant nécessite VAlex Pro pour cet espace.", true);
       return;
