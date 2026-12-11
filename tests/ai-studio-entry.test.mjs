@@ -10,7 +10,7 @@ test("le panneau IA remplace l'ancien bouton de lancement du Studio séparé", (
   const page = site("index.html");
   const worker = site("_worker.js");
   const sw = site("sw.js");
-  assert.match(agent, /import ["']\.\/ai-hub\.js["']/);
+  assert.match(agent, /import ["']\.\/ai-hub\.js(?:\?[^"']*)?["']/);
   assert.match(hub, /vahub-assistant-btn/);
   assert.match(hub, /vahub-history-btn/);
   assert.match(hub, /vahub-settings-btn/);
