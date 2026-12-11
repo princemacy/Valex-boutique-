@@ -2810,7 +2810,17 @@ const V={
     if(error||!p){fail(error||new Error('Produit introuvable'),'Produit');go('#/');return;}
     const shop=p.shops||{}, cat=p.categories||{};
     const variants=(p.product_variants||[]).sort((a,b)=>a.position-b.position);
-    const images=(p.product_images||[]).sort((a,b)=>(b.is_primary-a.is_primary)||(a.position-b.position));
+    const storedImages=(p.product_images||[]).sort((a,b)=>(b.is_primary-a.is_primary)||(a.position-b.position));
+    const mine=!!(S.shop&&S.shop.id===shop.id);
+    let images=storedImages;
+    if(mine){await hydrateStagedMediaPreviews(storedImages.map(im=>im.storage_path));}
+    else{
+      const {data:publicMedia,error:publicMediaError}=await sb.from('catalog_products').select('image_paths').eq('id',id).maybeSingle();
+      if(location.hash!==routeToken)return;
+      if(publicMediaError||!publicMedia){this.set('<div class="card"><div class="empty"><h3>Article temporairement indisponible</h3><p>La photo de cet article attend sa validation. Réessayez plus tard.</p><a class="btn btn--pri" href="#/">Retour à l’accueil</a></div></div>');return;}
+      const publicPaths=new Set(publicMedia.image_paths||[]);
+      images=storedImages.filter(im=>publicPaths.has(im.storage_path));
+    }
     const prof=profOf(cat);
     let sel=variants.find(v=>v.stock>0)||variants[0]||null;
 
