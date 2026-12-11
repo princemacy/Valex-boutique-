@@ -2223,6 +2223,8 @@ async function loadSession(){
   S.profile=p||null;
   const {data:sh}=await sb.from('shops').select('*').eq('owner_id',S.user.id).maybeSingle();
   S.shop=sh||null;
+  // Les logos/bannières en attente restent privés : le vendeur reçoit un aperçu signé.
+  if(S.shop)await hydrateStagedMediaPreviews([S.shop.logo_url,S.shop.banner_url]);
 }
 
 /* Google fournit déjà les éléments d'identité. On ne les redemande pas
@@ -4324,10 +4326,25 @@ Object.assign(V,{
     sb.rpc('count_view',{p:id});
     const shop=p.shops||{}, cat=p.categories||{};
     const variants=(p.product_variants||[]).sort((a,b)=>a.position-b.position);
-    const images=(p.product_images||[]).sort((a,b)=>(b.is_primary-a.is_primary)||(a.position-b.position));
+    const storedImages=(p.product_images||[]).sort((a,b)=>(b.is_primary-a.is_primary)||(a.position-b.position));
     const prof=profOf(cat);
     const demo=p.is_demo||shop.is_demo;
-    const mine=S.shop&&S.shop.id===shop.id;
+    const mine=!!(S.shop&&S.shop.id===shop.id);
+    let images=storedImages;
+    if(mine){
+      // Le vendeur peut consulter ses médias privés en attente via une URL signée.
+      await hydrateStagedMediaPreviews(storedImages.map(im=>im.storage_path));
+    }else{
+      // Le catalogue public ne doit jamais demander un fichier encore en quarantaine.
+      const {data:publicMedia,error:publicMediaError}=await sb.from('catalog_products')
+        .select('image_paths').eq('id',id).maybeSingle();
+      if(publicMediaError||!publicMedia){
+        this.set('<div class="card"><div class="empty"><h3>Article temporairement indisponible</h3><p>La photo de cet article attend sa validation. Réessayez plus tard.</p><a class="btn btn--pri" href="#/">Retour à l’accueil</a></div></div>');
+        return;
+      }
+      const publicPaths=new Set(publicMedia.image_paths||[]);
+      images=storedImages.filter(im=>publicPaths.has(im.storage_path));
+    }
     let sel=variants.find(v=>v.stock>0)||variants[0]||null;
     const [{data:del},{data:pay},fols,favRes]=await Promise.all([
       sb.from('shop_delivery').select('*').eq('shop_id',shop.id).maybeSingle(),
