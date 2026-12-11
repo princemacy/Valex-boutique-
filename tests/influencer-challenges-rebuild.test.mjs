@@ -1,0 +1,34 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const challenge = readFileSync(new URL("../site/influencer-challenges.js", import.meta.url), "utf8");
+const worker = readFileSync(new URL("../site/_worker.js", import.meta.url), "utf8");
+const sw = readFileSync(new URL("../site/sw.js", import.meta.url), "utf8");
+
+test("le module défis est protégé contre le fallback accueil du routeur principal", () => {
+  assert.match(challenge, /ROUTE_RE/);
+  assert.match(challenge, /V\.home = function/);
+  assert.match(challenge, /if \(isChallengeRoute\(\)\) return Promise\.resolve\(\)/);
+});
+
+test("les actions défi utilisent les RPC existantes sans faux backend ni mouvement financier navigateur", () => {
+  for (const rpc of ["challenge_create", "challenge_publish", "challenge_apply", "challenge_submit", "challenge_close"]) {
+    assert.ok(challenge.includes(rpc), "RPC absente : " + rpc);
+  }
+  assert.doesNotMatch(challenge, /DEMO\.|function na\(|FCFA|GDS/);
+  assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
+});
+
+test("les règles du module respectent les limites réelles et la devise HTG", () => {
+  assert.match(challenge, /reward\.min = "500"/);
+  assert.match(challenge, /count\.max = "20"/);
+  assert.match(challenge, /currency: "HTG"/);
+  assert.match(challenge, /fee_bps/);
+  assert.match(challenge, /paid_partnership/);
+});
+
+test("le Worker et le service worker servent la version reconstruite", () => {
+  assert.match(worker, /influencer-challenges\.js\?v=20261211-rebuild/);
+  assert.match(sw, /valex-static-v31/);
+});
