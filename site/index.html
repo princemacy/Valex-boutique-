@@ -9856,11 +9856,9 @@ const wiz={
           await sb.auth.signOut();
           throw new Error("Supabase n'a pas confirmé cette adresse. Aucun accès n'a été accordé.");
         }
-        const {data:updatedUser,error:metadataError}=await sb.auth.updateUser({data:metadata});
-        if(metadataError)throw metadataError;
         this.d.acc.emailVerified=true;
         this.d.acc.pending=false;
-        this.d.acc.verifiedUser=updatedUser?.user||data.user;
+        this.d.acc.verifiedUser=data.user;
         S.user=null;S.profile=null;S.shop=null;
         toast('Adresse email vérifiée. Définissez maintenant votre mot de passe pour ouvrir votre compte.');
         this.go(this.step+1);
