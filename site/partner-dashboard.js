@@ -404,7 +404,12 @@
     function fill() {
       list.replaceChildren();
       const rows = d.agreements.filter(x => x.seller_id === S.user.id)
-        .filter(x => S.filter === "all" || (S.filter === "expired" ? (x.status === "expired" || new Date(x.ends_at) <= new Date()) : x.status === S.filter))
+        .filter(x => {
+          if (S.filter === "all") return true;
+          if (S.filter === "expired") return x.status === "expired" || (x.ends_at && new Date(x.ends_at).getTime() <= Date.now());
+          if (S.filter === "active") return x.status === "active" && x.ends_at && new Date(x.ends_at).getTime() > Date.now();
+          return x.status === S.filter;
+        })
         .filter(x => {
           const invitation = d.invitations.find(i => i.id === x.invitation_id);
           const needle = S.query.toLowerCase();
