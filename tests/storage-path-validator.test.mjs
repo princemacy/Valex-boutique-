@@ -31,3 +31,10 @@ test("the image path policy accepts supported files and rejects unsafe paths", (
     "user-id\\photo.jpg",
   ]) assert.equal(allowed(path), false, path);
 });
+
+test("seller product list shows the persisted real view counter", () => {
+  const html = readFileSync(new URL("../site/index.html", import.meta.url), "utf8");
+  assert.ok(html.includes("Number(p.views)||0"));
+  assert.ok(html.includes("Number(p.views)===1?'':'s'"));
+  assert.ok(html.includes("sb.rpc('count_view',{p:id})"));
+});
