@@ -933,7 +933,12 @@ test("les défis influenceurs à paliers sont reliés au Worker, à Supabase et 
   assert.match(worker, /async function challengeMedia/);
   assert.match(worker, /MEDIA_BUCKET\.put/);
   assert.match(worker, /MEDIA_BUCKET\.get/);
+  assert.match(worker, /scope !== "challenge-evidence" \|\| visibility !== "private"/);
   assert.match(worker, /\/api\/media\/upload/);
+  assert.match(challenge, /p_bucket:"media-staging"/);
+  assert.match(challenge, /storage_set_publish_bucket/);
+  assert.match(challenge, /getPublicUrl\(c\.cover_media_path\)/);
+  assert.doesNotMatch(challenge, /challenge-cover/);
   assert.doesNotMatch(index, /influencer-program\.js/);
   assert.match(challenge, /influencer_campaigns/);
   assert.match(challenge, /influencer_campaign_tiers/);
@@ -1052,6 +1057,7 @@ test("le serveur contrôle la boutique et revalide le produit avant publication"
   const validationGuard = repoFile("supabase/migrations/20261211171000_influencer_campaign_validation_guards.sql");
   const payoutGuard = repoFile("supabase/migrations/20261211171500_influencer_payout_reverification.sql");
   const forfeitGuard = repoFile("supabase/migrations/20261211172000_influencer_tier_forfeit.sql");
+  const stagedCovers = repoFile("supabase/migrations/20261211173000_influencer_campaign_staged_covers.sql");
   const challenge = site("influencer-challenges.js");
   assert.match(migration, /s\.status='approved'/);
   assert.match(migration, /s\.is_active and not s\.is_demo/);
@@ -1065,6 +1071,9 @@ test("le serveur contrôle la boutique et revalide le produit avant publication"
   assert.match(payoutGuard, /p_is_public is distinct from true/);
   assert.match(challenge, /p_is_public:pub/);
   assert.match(forfeitGuard, /tier_winner_forfeited/);
+  assert.match(stagedCovers, /cover_media_asset_id/);
+  assert.match(stagedCovers, /influencer_sync_campaign_cover/);
+  assert.match(stagedCovers, /storage_set_publish_bucket/);
   assert.match(challenge, /influencer_campaign_admin_forfeit_tier/);
   assert.match(challenge, /Disqualifier et rouvrir le palier/);
   assert.match(challenge, /eq\("status","approved"\)/);
