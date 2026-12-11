@@ -1782,7 +1782,7 @@ html,body{min-height:100%;min-height:100dvh}
 <link rel="stylesheet" href="/valex-pro-public.css">
 <link rel="stylesheet" href="/account-messaging.css"><link rel="stylesheet" href="/partner-dashboard.css">
 <link rel="stylesheet" href="/loading-animations.css?v=20261210-4">
- <link rel="stylesheet" href="/navigation-haitienne.css?v=20261210-3">
+ <link rel="stylesheet" href="/navigation-haitienne.css?v=20261211-1">
 </head>
 <body>
 
@@ -2243,37 +2243,56 @@ async function attachStagedProductMedia(paths,productId){
 /* ==========================================================
    6. REQUÊTES
    ========================================================== */
-async function loadCategories(){
-  const {data,error}=await sb.from('categories').select('*').eq('is_active',true).order('position');
-  if(error){ NET_OK=false; return fail(error,'Catégories'); }
-  S.cats=data||[];
-  S.rayons=S.cats.filter(c=>!c.parent_id);
-  S.subs={}; S.cats.forEach(c=>S.subs[c.id]=c);
-  NET_OK=S.rayons.length>0;
-  if(NET_OK){
-    const bar=$('#netbar');
-    if(bar&&bar.dataset.state==='catalog-error'){
-      bar.className='hidden'; bar.removeAttribute('data-state'); bar.textContent='';
+let categoriesInFlight=null, categoriesLoadedAt=0;
+async function loadCategories(force){
+  if(!force&&S.cats.length&&Date.now()-categoriesLoadedAt<300000)return S.cats;
+  if(categoriesInFlight)return categoriesInFlight;
+  categoriesInFlight=(async()=>{
+    const {data,error}=await sb.from('categories').select('*').eq('is_active',true).order('position');
+    if(error){ NET_OK=false; return fail(error,'Catégories'); }
+    S.cats=data||[];
+    S.rayons=S.cats.filter(c=>!c.parent_id);
+    S.subs={}; S.cats.forEach(c=>S.subs[c.id]=c);
+    NET_OK=S.rayons.length>0;
+    if(NET_OK){
+      categoriesLoadedAt=Date.now();
+      const bar=$('#netbar');
+      if(bar&&bar.dataset.state==='catalog-error'){
+        bar.className='hidden'; bar.removeAttribute('data-state'); bar.textContent='';
+      }
+      /* Une réponse arrivée après le délai initial peut débloquer le formulaire. */
+      if(APP_READY&&$('#retryProductCatalog')) route();
     }
-    /* Une réponse arrivée après le délai initial peut débloquer le formulaire. */
-    if(APP_READY&&$('#retryProductCatalog')) route();
-  }
-  return data;
+    return data;
+  })();
+  try{return await categoriesInFlight;}
+  finally{categoriesInFlight=null;}
 }
 const subsOf=rid=>S.cats.filter(c=>c.parent_id===rid).sort((a,b)=>a.position-b.position);
 const catBySlug=sl=>S.cats.find(c=>c.slug===sl);
 const profOf=cat=>PROFILES[(cat&&cat.measure_profile)||'none']||PROFILES.none;
 
+let sessionInFlight=null;
 async function loadSession(){
-  const {data}=await sb.auth.getSession();
-  S.user=data&&data.session?data.session.user:null;
-  S.profile=null; S.shop=null;
-  if(!S.user)return;
-  const {data:p}=await sb.from('profiles').select('*').eq('id',S.user.id).maybeSingle();
-  S.profile=p||null;
-  const {data:sh}=await sb.from('shops').select('*').eq('owner_id',S.user.id).maybeSingle();
-  S.shop=sh||null;
-  if(S.shop)await hydrateStagedMediaPreviews([S.shop.logo_url,S.shop.banner_url]);
+  if(sessionInFlight)return sessionInFlight;
+  sessionInFlight=(async()=>{
+    const {data,error}=await sb.auth.getSession();
+    if(error)throw error;
+    S.user=data&&data.session?data.session.user:null;
+    S.profile=null; S.shop=null;
+    if(!S.user)return;
+    const [profileResult,shopResult]=await Promise.all([
+      sb.from('profiles').select('*').eq('id',S.user.id).maybeSingle(),
+      sb.from('shops').select('*').eq('owner_id',S.user.id).maybeSingle()
+    ]);
+    if(profileResult.error)console.warn('[VAlex] profil indisponible',profileResult.error);
+    if(shopResult.error)console.warn('[VAlex] boutique indisponible',shopResult.error);
+    S.profile=profileResult.data||null;
+    S.shop=shopResult.data||null;
+    if(S.shop)await hydrateStagedMediaPreviews([S.shop.logo_url,S.shop.banner_url]);
+  })();
+  try{return await sessionInFlight;}
+  finally{sessionInFlight=null;}
 }
 
 /* Google fournit déjà les éléments d'identité. On ne les redemande pas
@@ -2290,21 +2309,44 @@ async function syncGoogleProfile(){
   if(!Object.keys(patch).length)return;
   const {error}=await sb.from('profiles').update(patch).eq('id',u.id);
   if(error)console.warn('[VAlex] synchronisation du profil Google',error);
+  else S.profile={...p,...patch};
 }
 
+const CATALOG_CACHE=new Map(), CATALOG_INFLIGHT=new Map();
+const CATALOG_CACHE_TTL=20000;
+function invalidateCatalogCache(){CATALOG_CACHE.clear();}
 async function fetchCatalog(opts){
   opts=opts||{};
-  let q=sb.from('catalog_products').select('*').order('published_at',{ascending:false,nullsFirst:false}).limit(opts.limit||60);
-  if(opts.rayon)q=q.eq('rayon_slug',opts.rayon);
-  if(opts.sub)q=q.eq('category_slug',opts.sub);
-  if(opts.shop)q=q.eq('shop_slug',opts.shop);
-  if(opts.text)q=q.or('title.ilike.%'+opts.text+'%,description.ilike.%'+opts.text+'%');
-  if(opts.city)q=q.eq('shop_city',opts.city);
-  if(opts.inStock)q=q.gt('total_stock',0);
-  if(opts.maxPrice)q=q.lte('min_price_cents',opts.maxPrice);
-  const {data,error}=await q;
-  if(error){fail(error,'Catalogue');return [];}
-  return data||[];
+  const query={
+    limit:Math.max(1,Math.min(200,Math.floor(Number(opts.limit)||60))),
+    rayon:opts.rayon||null,sub:opts.sub||null,shop:opts.shop||null,
+    text:opts.text||null,city:opts.city||null,inStock:!!opts.inStock,
+    maxPrice:opts.maxPrice||null
+  };
+  const key=JSON.stringify(query),now=Date.now();
+  const cached=CATALOG_CACHE.get(key);
+  if(cached&&now-cached.at<CATALOG_CACHE_TTL)return cached.rows.slice();
+  const pending=CATALOG_INFLIGHT.get(key);
+  if(pending){const result=await pending;return result.rows.slice();}
+  const request=(async()=>{
+    let q=sb.from('catalog_products').select('*').order('published_at',{ascending:false,nullsFirst:false}).limit(query.limit);
+    if(query.rayon)q=q.eq('rayon_slug',query.rayon);
+    if(query.sub)q=q.eq('category_slug',query.sub);
+    if(query.shop)q=q.eq('shop_slug',query.shop);
+    if(query.text)q=q.or('title.ilike.%'+query.text+'%,description.ilike.%'+query.text+'%');
+    if(query.city)q=q.eq('shop_city',query.city);
+    if(query.inStock)q=q.gt('total_stock',0);
+    if(query.maxPrice)q=q.lte('min_price_cents',query.maxPrice);
+    const {data,error}=await q;
+    if(error){fail(error,'Catalogue');return {rows:[],cacheable:false};}
+    return {rows:data||[],cacheable:true};
+  })();
+  CATALOG_INFLIGHT.set(key,request);
+  try{
+    const result=await request;
+    if(result.cacheable)CATALOG_CACHE.set(key,{at:Date.now(),rows:result.rows});
+    return result.rows.slice();
+  }finally{CATALOG_INFLIGHT.delete(key);}
 }
 
 /* ==========================================================
@@ -3384,14 +3426,29 @@ const V={
       .eq('shop_id',S.shop.id).order('updated_at',{ascending:false});
     if(error){fail(error,'Produits');return;}
     const ps=data||[];
+    const mediaResult=ps.length?await sb.from('media_assets')
+      .select('product_id,storage_path,bucket,status')
+      .eq('shop_id',S.shop.id).in('product_id',ps.map(p=>p.id)):{data:[],error:null};
+    if(mediaResult.error)console.warn('[VAlex] état des médias indisponible',mediaResult.error);
+    const mediaByPath=new Map((mediaResult.data||[]).map(m=>[m.storage_path,m]));
     await hydrateStagedMediaPreviews(ps.flatMap(p=>(p.product_images||[]).map(im=>im.storage_path)));
     this.set('<div class="phead enter"><div class="phead__t"><h1>Produits</h1>'+
       '<p>'+(ps.length?ps.length+' article'+(ps.length>1?'s':'')+' dans votre boutique.':'Votre catalogue est vide.')+'</p></div>'+
       '<a class="btn btn--pri" href="#/produits/nouveau">Ajouter</a></div>'+
       (ps.length?'<div class="plist">'+ps.map((p,i)=>{
         const stock=(p.product_variants||[]).reduce((t,v)=>t+v.stock,0);
-        const im=(p.product_images||[]).sort((a,b)=>(b.is_primary-a.is_primary)||(a.position-b.position))[0];
+        const images=p.product_images||[];
+        const im=images.slice().sort((a,b)=>(b.is_primary-a.is_primary)||(a.position-b.position))[0];
+        const hasPublicImage=images.some(image=>{
+          const asset=mediaByPath.get(image.storage_path);
+          return !asset||(asset.bucket==='product-images'&&asset.status==='approved');
+        });
+        const waitingModeration=!hasPublicImage&&images.some(image=>{
+          const asset=mediaByPath.get(image.storage_path);
+          return asset&&asset.bucket==='media-staging'&&['pending','quarantined'].includes(asset.status);
+        });
         const b=stock===0?'<span class="badge badge--out">Épuisé</span>':
+          waitingModeration?'<span class="badge badge--warn">En attente de modération</span>':
           p.status==='published'?'<span class="badge badge--live"><span class="dot"></span>En ligne</span>':
           p.status==='suspended'?'<span class="badge badge--out">Suspendu</span>':
           '<span class="badge badge--draft">Brouillon</span>';
@@ -3399,7 +3456,9 @@ const V={
         '<span class="pitem__img">'+(im?'<img src="'+attr(prodImg(im.storage_path))+'" alt="">':ico('box'))+'</span>'+
         '<span class="pitem__b"><strong>'+esc(p.title)+'</strong><span class="pitem__meta">'+b+
         '<span class="price">'+gds(p.base_price_cents)+'</span>'+
-        '<span class="t-small">'+(p.has_variants?(p.product_variants||[]).length+' variantes · ':'')+'stock '+stock+'</span></span></span></button>';
+        '<span class="t-small">'+(p.has_variants?(p.product_variants||[]).length+' variantes · ':'')+'stock '+stock+'</span>'+
+        (waitingModeration?'<span class="t-small">La photo doit être validée avant que l’article soit visible.</span>':'')+
+        '</span></span></button>';
       }).join('')+'</div>':
       '<div class="card enter"><div class="empty"><div class="empty__ic">'+ico('box')+'</div>'+
       '<h3>Rien à vendre pour l\'instant</h3>'+
@@ -3745,6 +3804,7 @@ const V={
                  if(error)throw error; }
         }
         busy(btn,false);
+        invalidateCatalogCache();
         toast(keepDraft?'Brouillon enregistré. Les photos attendent la validation de la modération avant publication.':(status==='published'?'Produit publié.':'Brouillon enregistré.'));
         go('#/produits');
       }catch(err){ busy(btn,false); fail(err,'Enregistrement'); }
@@ -3756,6 +3816,7 @@ const V={
       const paths=(images||[]).map(i=>i.storage_path).filter(Boolean);
       const {error}=await sb.from('products').delete().eq('id',id);
       if(error)return fail(error,'Suppression');
+      invalidateCatalogCache();
       // p50 : la fiche est partie, le quota de ses medias est rendu.
       if(paths.length)await releaseMediaByPaths(paths,'produit supprime');
       toast('Produit supprimé.'); go('#/produits');};
@@ -4248,6 +4309,7 @@ Object.assign(V,{
 
   /* ---------- ACCUEIL ---------- */
   async home(){
+    const routeToken=location.hash;
     topbar('public');
     const slides=[
       {img:IMG.b_shop,t:'Achetez local,<br><em>sans mauvaise surprise</em>',p:'Mesures réelles, vendeurs examinés, paiement centralisé VAlex.',b:'Découvrir',h:'#/explorer'},
@@ -4284,7 +4346,13 @@ Object.assign(V,{
     const tr=$('#heroT'); tr.addEventListener('scroll',()=>{const i=Math.round(tr.scrollLeft/tr.clientWidth);
       $$('#heroD button').forEach((b,k)=>b.classList.toggle('on',k===i));},{passive:true});
     $$('#heroD button').forEach(b=>b.onclick=()=>tr.scrollTo({left:tr.clientWidth*b.dataset.i,behavior:'smooth'}));
-    const list=await fetchCatalog({limit:30});
+    const [list,shopsResult]=await Promise.all([
+      fetchCatalog({limit:30}),
+      sb.from('shops').select('id,name,slug,logo_url,city,is_founder,is_demo')
+        .eq('status','approved').eq('is_active',true)
+        .order('approved_at',{ascending:false}).limit(14)
+    ]);
+    if(location.hash!==routeToken)return;
     const vids=[...list.filter(p=>p.video_path),...list.filter(p=>!p.video_path)].slice(0,10);
     $('#vids').innerHTML=vids.length?vids.map(p=>{const c=prodImg(p.cover_path);
       return '<a class="vtile" href="#/videos/'+attr(p.id)+'">'+(c?'<img src="'+attr(c)+'" alt="" loading="lazy">':'')+
@@ -4295,8 +4363,8 @@ Object.assign(V,{
       '<div class="card"><div class="empty"><div class="empty__ic">'+ico('shop')+'</div><h3>Les premières boutiques arrivent</h3>'+
       '<p>Ouvrez la vôtre et soyez parmi les vendeurs fondateurs de VAlex.</p><a class="btn btn--mango" href="#/devenir-vendeur">Ouvrir ma boutique</a></div></div>';
     bindCards();
-    const {data:shops}=await sb.from('shops').select('id,name,slug,logo_url,city,is_founder,is_demo').eq('status','approved').eq('is_active',true).order('approved_at',{ascending:false}).limit(14);
-    const sh=(shops||[]).filter(s=>!s.is_demo).concat((shops||[]).filter(s=>s.is_demo));
+    const shops=shopsResult.data||[];
+    const sh=shops.filter(s=>!s.is_demo).concat(shops.filter(s=>s.is_demo));
     $('#shopsR').innerHTML=sh.length?sh.map(s=>'<a class="shopchip" href="#/boutique/'+attr(s.slug)+'"><span class="av">'+(shopImg(s.logo_url)?'<img src="'+attr(shopImg(s.logo_url))+'" alt="">':esc((s.name||'B')[0]))+'</span>'+
       '<strong>'+esc(s.name)+'</strong><span>'+esc(s.city||'')+'</span>'+(s.is_founder?'<span class="badge badge--demo" style="margin-top:4px">Fondateur</span>':'')+(s.is_demo?'<span class="badge badge--draft" style="margin-top:4px">Exemple</span>':'')+'</a>').join(''):'<p class="t-small">Aucune boutique pour le moment.</p>';
   },
@@ -5012,14 +5080,38 @@ bindCards=function(){
 /* ---------- barre du bas : 5 onglets fixes (CAHIER §2) ---------- */
 paintTabbar=function(){
   const seg=(location.hash.replace('#/','')||'').split('/')[0].split('?')[0];
-  const n=cartCount();
   $('#shell').classList.toggle('feedmode',seg==='videos');
-  const acct=['compte','mes-commandes','commande','favoris','adresses','historique','suivis','devenir-vendeur','aide','conditions','confidentialite'].concat(VENDOR);
-  const items=[['#/','home','Accueil',seg===''],['#/categories','grid','Catégories',['categories','rayon','recherche','explorer'].includes(seg)],
-    ['#/videos','video','Vidéos',seg==='videos'],['#/messages','bell','Notifications',seg==='messages'],['#/compte','user','Compte',acct.includes(seg)]];
-  $('#tabbar').className='tabbar';
-  $('#tabbar').innerHTML=items.map(([h,i,l,on])=>'<a href="'+attr(h)+'" class="'+(on?'on':'')+'">'+ico(i,on?2.1:1.7)+
-    (i==='bell'?'<span class="cnt bellcnt" style="display:none"></span>':'')+'<span>'+l+'</span></a>').join('');
+  const oldBadge=$('#tabbar .bellcnt');
+  const badgeText=oldBadge?oldBadge.textContent:'';
+  const badgeDisplay=oldBadge?oldBadge.style.display:'none';
+  const accountRoutes=['compte','profil','mes-commandes','commande','favoris','adresses','historique','suivis',
+    'devenir-vendeur','aide','conditions','confidentialite','securite-compte','portefeuille','wallet','parametres','statistiques','verification'].concat(VENDOR);
+  const categoryRoutes=['categories','rayon','recherche','explorer','produits','produit','boutique','boutiques'];
+  const items=[
+    {name:'accueil',label:'Accueil',href:'#/',active:seg===''},
+    {name:'categories',label:'Catégories',href:'#/categories',active:categoryRoutes.includes(seg)},
+    {name:'videos',label:'Vidéos',href:'#/videos',active:seg==='videos'},
+    {name:'notif',label:'Notifications',href:'#/messages',active:seg==='messages'||seg==='notifications'},
+    {name:'compte',label:'Compte',href:'#/compte',active:accountRoutes.includes(seg)}
+  ];
+  const icons={
+    accueil:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
+    categories:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><circle cx="17.5" cy="17.5" r="3.5"/></svg>',
+    videos:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="14" height="12" rx="2.5"/><path d="m16.5 10.5 5-3v9l-5-3z"/></svg>',
+    notif:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8.5 3 8.5H3S6 15 6 8"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg>',
+    compte:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.5" r="4"/><path d="M4.5 21c0-4.2 3.4-7 7.5-7s7.5 2.8 7.5 7"/></svg>'
+  };
+  const nav=$('#tabbar');
+  nav.className='tabbar';
+  nav.dataset.vxNav='true';
+  nav.setAttribute('aria-label','Navigation principale');
+  nav.innerHTML='<ul class="vx-nav-list">'+items.map(item=>
+    '<li><a class="vx-nav-item" data-nav-name="'+item.name+'" href="'+item.href+'"'+(item.active?' aria-current="page"':'')+'>'+
+      '<span class="vx-nav-icon">'+icons[item.name]+(item.name==='notif'?'<span class="vx-nav-badge bellcnt" style="display:none" aria-label="Notifications non lues"></span>':'')+'</span>'+
+      '<span>'+item.label+'</span></a></li>'
+  ).join('')+'</ul>';
+  const newBadge=nav.querySelector('.bellcnt');
+  if(newBadge&&badgeText){newBadge.textContent=badgeText;newBadge.style.display=badgeDisplay;}
 };
 
 /* ---------- en-tête de recherche (accueil, catégories) ---------- */
@@ -10094,43 +10186,45 @@ async function start(){
   sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
   window.sb=sb;
 
-  /* Démarrage tolérant : une panne ou un délai Supabase ne doit
-     jamais laisser l'utilisateur prisonnier du logo. On affiche le
-     shell même si le catalogue/session n'a pas pu être chargé. */
-  let startupNotice='';
-  const [catsRes,sessRes]=await Promise.allSettled([
-    bootDeadline(loadCategories(),6000,'Le catalogue met trop de temps à répondre.'),
-    bootDeadline(loadSession(),6000,'La session met trop de temps à se charger.')
-  ]);
-  if(catsRes.status==='fulfilled'){
-    NET_OK=Array.isArray(catsRes.value)&&S.rayons.length>0;
-    if(!NET_OK)startupNotice='Le catalogue est momentanément indisponible.';
-  }else{
-    NET_OK=false; S.cats=[]; S.rayons=[]; S.subs={};
-    startupNotice='Connexion au catalogue impossible. Vérifiez Internet puis actualisez.';
-    console.warn('[VAlex] catalogue indisponible au démarrage',catsRes.reason);
-  }
-  if(sessRes.status==='rejected'){
-    S.user=null; S.profile=null; S.shop=null;
-    startupNotice=startupNotice||'La session n’a pas pu être chargée. Vous pouvez réessayer depuis Mon compte.';
-    console.warn('[VAlex] session indisponible au démarrage',sessRes.reason);
-  }
-  let oauthReturnNotice='';
+  /* Le shell public ne doit pas attendre l'authentification.
+     Les catégories et la session se chargent en parallèle; la page s'affiche
+     immédiatement, puis se rafraîchit quand chaque réponse arrive. */
+  const categoryTask=loadCategories();
+  const sessionTask=loadSession();
   const oauthParams=new URLSearchParams(location.search||'');
-  if(oauthParams.get('error_code')==='bad_oauth_state'){
-    if(S.user){
-      /* Un état OAuth expiré ne doit pas polluer les liens internes d'une session déjà ouverte. */
-      history.replaceState(null,'',location.pathname+(location.hash||'#/'));
-    }else{
-      history.replaceState(null,'',location.pathname+'#/compte');
-      oauthReturnNotice='La tentative de connexion a expiré. Reconnectez-vous pour continuer.';
-    }
+  const oauthBadState=oauthParams.get('error_code')==='bad_oauth_state';
+  const authFlow=oauthParams.get('auth');
+  let startupError=null;
+  function showStartupError(kind,message){
+    startupError={kind,message};
+    if(!APP_READY)return;
+    const bar=$('#netbar'); if(!bar)return;
+    const catalog=kind==='catalog-error';
+    bar.className='netbar'; bar.dataset.state=kind;
+    bar.innerHTML=ico('alert',2)+'<span>'+esc(message)+'</span>'+
+      '<button class="netbar__retry" id="'+(catalog?'retryCatalog':'retrySession')+'" type="button">Réessayer</button>';
+    const retry=$('#'+(catalog?'retryCatalog':'retrySession'));
+    if(retry)retry.onclick=async()=>{
+      retry.disabled=true; retry.textContent='Vérification…';
+      try{
+        if(catalog){
+          const rows=await loadCategories(true);
+          if(Array.isArray(rows)&&S.rayons.length){
+            bar.className='hidden';bar.removeAttribute('data-state');startupError=null;route();toast('Catalogue chargé.');return;
+          }
+        }else{
+          await loadSession();await syncGoogleProfile();
+          bar.className='hidden';bar.removeAttribute('data-state');startupError=null;paintTabbar();route();toast('Session rétablie.');return;
+        }
+      }catch(error){console.warn('[VAlex] reprise du démarrage',error);}
+      retry.disabled=false;retry.textContent='Réessayer';
+      toast(catalog?'Le catalogue est toujours indisponible. Réessayez dans un instant.':'La session est toujours indisponible. Réessayez dans un instant.');
+    };
   }
   loadCart();
 
   /* Ce bandeau reste visible tant que Google et la vérification
-     par email n'ont pas été configurés côté Supabase — une étape
-     séparée de l'hébergement, qui suit une fois l'adresse connue. */
+     par email n'ont pas été configurés côté Supabase. */
   if(!ADVANCED_AUTH_READY){
     $('#netbar').className='netbar';
     $('#netbar').innerHTML=ico('alert',2)+
@@ -10142,25 +10236,44 @@ async function start(){
   $('#shell').classList.remove('hidden');
   $('#tabbar').classList.remove('hidden');
   APP_READY=true;
-  /* Une requête qui a dépassé le délai peut avoir fini entre-temps. */
-  if(NET_OK&&/catalogue/i.test(startupNotice))startupNotice='';
-  if(startupNotice){
-    const bar=$('#netbar');
-    bar.className='netbar';
-    bar.dataset.state=!NET_OK&&/catalogue/i.test(startupNotice)?'catalog-error':'session-error';
-    bar.innerHTML=ico('alert',2)+'<span>'+esc(startupNotice)+'</span>'+
-      (!NET_OK?'<button class="netbar__retry" id="retryCatalog" type="button">Réessayer</button>':'');
-    const retry=$('#retryCatalog');
-    if(retry)retry.onclick=async()=>{
-      retry.disabled=true; retry.textContent='Vérification…';
-      try{ const rows=await loadCategories(); if(Array.isArray(rows)&&S.rayons.length){ bar.className='hidden'; bar.removeAttribute('data-state'); route(); toast('Catalogue chargé.'); return; } }
-      catch(error){ console.warn('[VAlex] reprise du catalogue',error); }
-      retry.disabled=false; retry.textContent='Réessayer';
-      toast('Le catalogue est toujours indisponible. Réessayez dans un instant.');
-    };
-    toast(startupNotice);
-  }
-  if(oauthReturnNotice)toast(oauthReturnNotice);
+  if(startupError)showStartupError(startupError.kind,startupError.message);
+
+  categoryTask.then(rows=>{
+    if(!S.rayons.length){
+      showStartupError('catalog-error','Le catalogue est momentanément indisponible. Vérifiez Internet puis réessayez.');
+      return;
+    }
+    if($('#netbar')?.dataset.state==='catalog-error'){
+      $('#netbar').className='hidden';$('#netbar').removeAttribute('data-state');startupError=null;
+    }
+    if(APP_READY)route();
+  }).catch(error=>{
+    console.warn('[VAlex] catalogue indisponible au démarrage',error);
+    showStartupError('catalog-error','Connexion au catalogue impossible. Vérifiez Internet puis actualisez.');
+  });
+  bootDeadline(categoryTask,6000,'Le catalogue met trop de temps à répondre.').catch(error=>{
+    if(!S.rayons.length)showStartupError('catalog-error',error.message||'Le catalogue met trop de temps à répondre.');
+  });
+
+  sessionTask.then(async()=>{
+    await syncGoogleProfile();
+    paintTabbar();
+    if(oauthBadState){
+      if(S.user)history.replaceState(null,'',location.pathname+(location.hash||'#/'));
+      else{
+        history.replaceState(null,'',location.pathname+'#/compte');
+        toast('La tentative de connexion a expiré. Reconnectez-vous pour continuer.');
+      }
+    }
+    if(authFlow==='confirm'){
+      history.replaceState(null,'',location.pathname+'#/compte');
+      toast(S.user?'Adresse e-mail confirmée. Votre compte VAlex est prêt.':'Le lien de confirmation a été traité. Connectez-vous pour continuer.');
+    }
+    if(APP_READY)route();
+  }).catch(error=>{
+    console.warn('[VAlex] session indisponible au démarrage',error);
+    showStartupError('session-error','La session n’a pas pu être chargée. Vous pouvez réessayer depuis Mon compte.');
+  });
 
   /* Ne jamais attendre une requête Supabase dans onAuthStateChange :
      cela peut bloquer le client Auth au retour des liens email.
@@ -10172,7 +10285,7 @@ async function start(){
       return;
     }
     if(['SIGNED_IN','SIGNED_OUT','USER_UPDATED'].includes(ev)){
-      setTimeout(()=>{ loadSession().then(async()=>{await syncGoogleProfile();await loadSession();paintTabbar();if(ev==='SIGNED_IN')route();}).catch(e=>console.warn('[VAlex] session auth',e)); },0);
+      setTimeout(()=>{ loadSession().then(async()=>{await syncGoogleProfile();paintTabbar();route();}).catch(e=>console.warn('[VAlex] session auth',e)); },0);
     }
   });
   const authFlow=new URLSearchParams(location.search||'').get('auth');
@@ -10742,6 +10855,6 @@ start().catch(error=>{
 <script type="module" src="/va-pro-buyer-dashboard.js"></script>
 <script type="module" src="/firebase-analytics.js"></script>
 
- <script src="/navigation-haitienne.js?v=20261210-2" defer></script>
+ <script src="/navigation-haitienne.js?v=20261211-1" defer></script>
 </body>
 </html>
