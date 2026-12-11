@@ -37,8 +37,8 @@ test('the navigation preserves accessible active state, unread badge, and reduce
 
 test('the fixed navigation assets are precached and invalidate the previous offline shell', () => {
   assert.match(sw, /valex-static-v31/);
-  assert.match(sw, /navigation-haitienne\.css\?v=20261210-3/);
-  assert.match(sw, /navigation-haitienne\.js\?v=20261210-2/);
+  assert.match(sw, /navigation-haitienne\.css\?v=20261211-1/);
+  assert.match(sw, /navigation-haitienne\.js\?v=20261211-1/);
 });
 
 
