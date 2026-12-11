@@ -2223,6 +2223,16 @@ async function loadSession(){
   S.profile=p||null;
   const {data:sh}=await sb.from('shops').select('*').eq('owner_id',S.user.id).maybeSingle();
   S.shop=sh||null;
+  const partnerShopId = sessionStorage.getItem('valex_partner_shop_id');
+  if(partnerShopId){
+    const {data:ctx,error:ctxError}=await sb.rpc('seller_partner_shop_context',{p_shop_id:partnerShopId});
+    if(!ctxError&&ctx&&ctx.shop){
+      S.partnerContext={shop_id:partnerShopId,agreement_id:ctx.agreement_id,permissions:Array.isArray(ctx.permissions)?ctx.permissions:[],originalShop:S.shop};
+      S.shop=ctx.shop;
+    }else{
+      sessionStorage.removeItem('valex_partner_shop_id');
+    }
+  }
 }
 
 
@@ -2240,6 +2250,7 @@ window.VAlexPartnerBridge = {
       permissions: Array.isArray(data.permissions) ? data.permissions : [],
       originalShop
     };
+    sessionStorage.setItem('valex_partner_shop_id', shopId);
     S.shop = data.shop;
     go(route || "#/produits");
     return data;
@@ -2249,6 +2260,7 @@ window.VAlexPartnerBridge = {
       S.shop = S.partnerContext.originalShop || null;
       S.partnerContext = null;
     }
+    sessionStorage.removeItem('valex_partner_shop_id');
     go("#/espace-partenaires");
   }
 };
@@ -2429,6 +2441,7 @@ async function route(){
   // fall through to V.home(), which was replacing the partner view on navigation.
   if(/^#\/(?:espace-partenaires|invitation-partenaire)(?:[/?]|$)/.test(location.hash)){
     if(S.partnerContext){ S.shop=S.partnerContext.originalShop||null; S.partnerContext=null; }
+    sessionStorage.removeItem('valex_partner_shop_id');
     $('#shell').classList.remove('vendor','feedmode','partner-vendor');
     $('#nav').classList.add('hidden');
     $('#tabbar').classList.add('hidden');
@@ -3666,7 +3679,7 @@ const V={
         return toast('Il faut au minimum un nom et un prix.');
       }
 
-      if(status==='published'&&!d.imgs.length)return toast('Ajoutez au moins une photo avant de publier.');
+      if(status==='published'&&!d.imgs.length&&(!S.partnerContext||S.partnerContext.permissions.includes('media.manage')))return toast('Ajoutez au moins une photo avant de publier.');
       if(d.sellUnit&&d.sellUnit!=='piece'&&!(Number(d.perPack)>=2)){ tab='info'; $$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info'))); paint(); req('#pN',v=>Number(v)>=2); return toast('Indiquez combien d\'unités contient une '+d.sellUnit+'.'); }
       if(d.ship==='fee'&&!(Number(d.shipFee)>0)){ tab='info'; $$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info'))); paint(); req('#pShip',v=>Number(v)>0); return toast('Indiquez le montant de la livraison.'); }
       if(d.has_variants){
