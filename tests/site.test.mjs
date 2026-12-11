@@ -1540,7 +1540,7 @@ test("les photos privées restent invisibles au public et prévisualisables par 
 
 test("la dernière définition active de V.product hydrate les médias staged", () => {
   const html = site("index.html");
-  const activeRoute = html.slice(html.lastIndexOf("V.product=async function(id)"));
+  const activeRoute = html.slice(html.lastIndexOf("V.product=async function(id){\\n  id=String"));
   assert.match(activeRoute, /await hydrateStagedMediaPreviews\(storedImages\.map\(im=>im\.storage_path\)\)/);
   assert.match(activeRoute, /from\('catalog_products'\)\.select\('image_paths'\)/);
   assert.match(activeRoute, /const routeToken=location\.hash/);
