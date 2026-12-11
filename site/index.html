@@ -2215,6 +2215,8 @@ const catBySlug=sl=>S.cats.find(c=>c.slug===sl);
 const profOf=cat=>PROFILES[(cat&&cat.measure_profile)||'none']||PROFILES.none;
 
 async function loadSession(){
+  const signupPending=!!window.VAlexSignupPendingPassword||(()=>{try{return sessionStorage.getItem('valex_signup_password_pending')==='1';}catch(_){return false;}})();
+  if(signupPending){S.user=null;S.profile=null;S.shop=null;return;}
   const {data}=await sb.auth.getSession();
   S.user=data&&data.session?data.session.user:null;
   S.profile=null; S.shop=null;
@@ -9641,7 +9643,7 @@ const wiz={
     }
     $('#wiz').classList.add('on'); document.body.style.overflow='hidden'; this.render();
   },
-  close(){$('#wiz').classList.remove('on');document.body.style.overflow='';},
+  close(){if(this.d.acc.emailVerified&&!this.d.acc.pw){toast('Terminez la création de votre mot de passe pour sécuriser votre compte.');return;}$('#wiz').classList.remove('on');document.body.style.overflow='';},
   go(n){this.dir=n>this.step?1:-1;this.step=n;this.render();},
   render(){
     const seq=this.seq(), t=seq.length-1;
@@ -9651,7 +9653,7 @@ const wiz={
     const c=$('#wizCard'); c.className='wiz__card '+(this.dir>0?'slide-in-r':'slide-in-l');
     c.innerHTML=this['v_'+name]();
     this['b_'+name]&&this['b_'+name]();
-    $('#wizQuit').classList.toggle('hidden',name==='fin');
+    $('#wizQuit').classList.toggle('hidden',name==='fin'||(name==='password'&&this.d.acc.emailVerified));
     $('#wiz').scrollTo({top:0,behavior:'smooth'});
   },
 
@@ -9794,6 +9796,7 @@ const wiz={
       const wait=authMailCooldown(emailKey());
       if(wait>0){await showAuthCooldown(wait,'Patientez avant un nouvel envoi');return;}
       this.d.acc.email=em;
+      try{sessionStorage.setItem('valex_signup_draft',JSON.stringify({role:this.role,user:this.d.user,shop:{name:this.d.shop.name,activity:this.d.shop.activity,description:this.d.shop.description,department:this.d.shop.department,city:this.d.shop.city,phone:this.d.shop.phone,ref:this.d.shop.ref,logoPath:this.d.shop.logoPath},email:em}));}catch(_){}
       setBusy(send,'Envoi du code…',true);
       try{
         if(!this.d.acc.pending){
@@ -9840,6 +9843,8 @@ const wiz={
       const token=$('#f_otp').value.trim(),button=$('#verifyEmailCode');
       if(!/^\d{6}$/.test(token)){req('#f_otp',()=>false);return;}
       setBusy(button,'Vérification…',true);
+      window.VAlexSignupPendingPassword=true;
+      try{sessionStorage.setItem('valex_signup_password_pending','1');}catch(_){}
       try{
         const {data,error}=await sb.auth.verifyOtp({email:this.d.acc.email,token,type:'email'});
         if(error)throw error;
@@ -9849,11 +9854,13 @@ const wiz={
         }
         this.d.acc.emailVerified=true;
         this.d.acc.pending=false;
-        await loadSession();
-        if(!S.user)S.user=data.user;
-        toast('Adresse email vérifiée avec succès.');
+        this.d.acc.verifiedUser=data.user;
+        S.user=null;S.profile=null;S.shop=null;
+        toast('Adresse email vérifiée. Définissez maintenant votre mot de passe pour ouvrir votre compte.');
         this.go(this.step+1);
       }catch(error){
+        window.VAlexSignupPendingPassword=false;
+        try{sessionStorage.removeItem('valex_signup_password_pending');}catch(_){}
         fail(error,'Vérification du code');
       }finally{setBusy(button,'',false);}
     };
@@ -9889,14 +9896,18 @@ const wiz={
       ok=req('#f_pw2',v=>v===value&&v.length>0)&&ok;
       if(!$('#f_tc').checked){$('#tcE').style.display='block';ok=false;}
       if(!ok)return toast('Corrigez les champs en rouge.');
-      if(!this.d.acc.emailVerified||!S.user)return toast("Vérifiez d'abord votre adresse email.");
+      if(!this.d.acc.emailVerified||!this.d.acc.verifiedUser||!window.VAlexSignupPendingPassword)return toast("Vérifiez d'abord votre adresse email.");
       busy('#nx',true,'Sécurisation du compte…');
       try{
         const {data,error}=await sb.auth.updateUser({password:value});
         if(error)throw error;
         if(!data?.user||!(data.user.email_confirmed_at||data.user.confirmed_at))throw new Error("Le mot de passe n'a pas pu être enregistré sur un compte vérifié.");
+        window.VAlexSignupPendingPassword=false;
+        try{sessionStorage.removeItem('valex_signup_password_pending');sessionStorage.removeItem('valex_signup_draft');}catch(_){}
+        await loadSession();
+        if(!S.user)throw new Error("Votre session vérifiée n'a pas pu être chargée. Reconnectez-vous pour terminer.");
         this.d.acc.pw=value;
-        this.finish();
+        await this.finish();
       }catch(error){busy('#nx',false);fail(error,'Création du mot de passe');}
     };
   },
@@ -10059,6 +10070,7 @@ function bootDeadline(promise,ms,message){
 async function start(){
   $('#boot').style.backgroundImage='none'; $('#boot').innerHTML='<div class="splash"><span class="brand brand--wordmark">VAlex<i>.</i></span><span class="t-small">Chargement de votre espace…</span></div>';
   const t0=Date.now();
+  try{window.VAlexSignupPendingPassword=sessionStorage.getItem('valex_signup_password_pending')==='1';}catch(_){window.VAlexSignupPendingPassword=false;}
   if(!window.supabase||!window.supabase.createClient){
     return bootFail('Bibliothèque non chargée',
       "Le fichier a besoin d'Internet au premier chargement pour récupérer la bibliothèque Supabase. Vérifiez votre connexion et rouvrez la page.");
@@ -10146,6 +10158,7 @@ async function start(){
       setTimeout(()=>{ history.replaceState(null,'',location.pathname+'#/securite-compte'); route(); },0);
       return;
     }
+    if(window.VAlexSignupPendingPassword&&['SIGNED_IN','USER_UPDATED'].includes(ev))return;
     if(['SIGNED_IN','SIGNED_OUT','USER_UPDATED'].includes(ev)){
       setTimeout(()=>{ loadSession().then(async()=>{await syncGoogleProfile();await loadSession();paintTabbar();if(ev==='SIGNED_IN')route();}).catch(e=>console.warn('[VAlex] session auth',e)); },0);
     }
@@ -10162,6 +10175,23 @@ async function start(){
 
   if(!location.hash||location.hash==='#')location.hash='#/';
   route();
+  if(window.VAlexSignupPendingPassword){
+    try{
+      const draft=JSON.parse(sessionStorage.getItem('valex_signup_draft')||'null');
+      const {data:{session}}=await sb.auth.getSession();
+      if(draft&&session?.user&&(session.user.email_confirmed_at||session.user.confirmed_at)){
+        wiz.role=draft.role==='buyer'?'buyer':'seller';
+        wiz.d.user=draft.user||wiz.d.user;wiz.d.shop={...wiz.d.shop,...(draft.shop||{})};
+        wiz.d.acc.email=session.user.email;wiz.d.acc.emailVerified=true;wiz.d.acc.pending=false;wiz.d.acc.verifiedUser=session.user;
+        wiz.step=wiz.seq().indexOf('password')+1;wiz.dir=1;
+        $('#wiz').classList.add('on');document.body.style.overflow='hidden';wiz.render();
+        toast('Votre email est déjà vérifié. Terminez la création de votre mot de passe.');
+      }else{
+        window.VAlexSignupPendingPassword=false;
+        sessionStorage.removeItem('valex_signup_password_pending');sessionStorage.removeItem('valex_signup_draft');
+      }
+    }catch(error){console.warn('[VAlex] reprise inscription vérifiée',error);}
+  }
 }
 /* Checkout sécurisé VAlex : intégré au scope du shell pour réutiliser S, V, sb et les utilitaires privés. */
 // VAlex — checkout groupé, production seulement.
