@@ -17,5 +17,5 @@ test("REST and MCP only expose public published non-demo products",()=>{
  assert.match(api,/products:read:public/);assert.match(api,/products:read:owned/);assert.match(api,/mcp:products:read/);assert.match(api,/isPublished=p\.status==="published"/);assert.match(api,/shop\.status==="approved"/);assert.match(api,/eq\("is_demo",false\)/);assert.match(api,/select\("id,label,slug"\)/);assert.match(api,/valex_product_lookup/);assert.match(api,/rate_limit_exceeded/);assert.match(api,/marker=parts\.lastIndexOf\("valex-product-api"\)/);assert.match(api,/createSignedUrl\(a.storage_path,300\)/);assert.match(api,/shop.owner_id===key\?\.owner_id/);
 });
 test("owner dashboard exposes product codes and revocable keys",()=>{
- assert.match(dashboard,/public_code/);assert.match(dashboard,/Copier le code/);assert.match(dashboard,/Révoquer/);assert.match(dashboard,/partner-api-endpoints/);assert.match(html,/20261211-product-intelligence1/);
+ assert.match(dashboard,/public_code/);assert.match(dashboard,/Copier le code/);assert.match(dashboard,/Révoquer/);assert.match(dashboard,/partner-api-endpoints/);assert.match(html,/20261211-product-intelligence2/);
 });
