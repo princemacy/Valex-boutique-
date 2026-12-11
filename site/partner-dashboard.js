@@ -24,7 +24,7 @@
     "Supprimer le compte du propriétaire ou modifier sa sécurité",
     "S’accorder soi-même des autorisations"
   ];
-  const S = { mode: "seller", tab: "overview", filter: "all", query: "", expanded: null, data: null, user: null, loading: false };
+  const S = { mode: "seller", tab: "overview", filter: "all", query: "", expanded: null, data: null, user: null, loading: false, activeShopId: null };
   const $ = (s, p = document) => p.querySelector(s);
   const el = (tag, value, cls) => {
     const n = document.createElement(tag);
@@ -128,21 +128,24 @@
         .eq("owner_id", uid).order("created_at", { ascending: false }).limit(100)
     ]);
     for (const r of [summary, agreements, invitations, shops]) if (r.error) throw r.error;
-    const ids = [...new Set((agreements.data || []).map(x => x.shop_id).concat((invitations.data || []).map(x => x.shop_id)))];
     const shopNames = {};
-    let partnerShops = [];
-    if (ids.length) {
-      const r = await client.from("shops")
-        .select("id,name,slug,activity,description,department,city,logo_url,is_active,status,is_verified,approved_at")
-        .in("id", ids);
-      if (r.error) throw r.error;
-      partnerShops = r.data || [];
-      partnerShops.forEach(x => { shopNames[x.id] = x.name; });
+    const partnerShops = [];
+    const partnerContexts = {};
+    (shops.data || []).forEach(x => { shopNames[x.id] = x.name; });
+    const activePartnerAgreements = (agreements.data || []).filter(x => x.partner_id === uid && x.status === "active");
+    for (const agreement of activePartnerAgreements) {
+      const context = await client.rpc("seller_partner_shop_context", { p_shop_id: agreement.shop_id });
+      if (context.error) throw context.error;
+      if (context.data && context.data.shop) {
+        partnerContexts[agreement.shop_id] = context.data;
+        partnerShops.push(context.data.shop);
+        shopNames[agreement.shop_id] = context.data.shop.name;
+      }
     }
     return {
       summary: summary.data || {}, agreements: agreements.data || [],
       invitations: invitations.data || [], shops: shops.data || [],
-      partnerShops, shopNames
+      partnerShops, partnerContexts, shopNames
     };
   }
   function availableModes(d, uid) {
@@ -153,7 +156,7 @@
   function tabsFor(mode) {
     return mode === "seller"
       ? [["overview", "Vue d’ensemble"], ["collaborations", "Collaborations"], ["shops", "Boutiques"], ["invitations", "Invitations"], ["commissions", "Commissions"], ["rules", "Règles & accès"]]
-      : [["overview", "Vue d’ensemble"], ["shops", "Mes boutiques"], ["contracts", "Mes contrats"], ["commissions", "Commissions"], ["rules", "Règles & accès"]];
+      : [["overview", "Vue d’ensemble"], ["shops", "Mes boutiques"], ["catalogue", "Catalogue"], ["orders", "Commandes"], ["content", "Contenu boutique"], ["contracts", "Mes contrats"], ["commissions", "Commissions"], ["rules", "Règles & accès"]];
   }
   function renderNav(page, modes) {
     const modeRow = add(page, el("div", null, "partner-toolbar"));
@@ -343,7 +346,7 @@
     add(quick, el("p", "Commission contractuelle : 5 % · durée initiale : 365 jours · autorisations désactivées à l’acceptation jusqu’à validation du propriétaire.", "partner-muted"));
     add(quick, el("p", "La commission partenaire et les frais de plateforme VAlex de 0,50 % sont deux éléments distincts.", "partner-muted"));
   }
-  function shopCard(host, shop, ownerMode) {
+  function shopCard(host, shop, ownerMode, onManage) {
     const row = add(host, el("article", null, "partner-shop"));
     avatar(row, shop);
     const info = add(row, el("div", null, "partner-shop__info"));
@@ -355,6 +358,7 @@
     const actions = add(row, el("div", null, "partner-shop__actions"));
     if (shop.slug && shop.status === "approved" && shop.is_active !== false) add(actions, link("Voir la vitrine", "#/boutique/" + encodeURIComponent(shop.slug), "btn--primary"));
     if (ownerMode) add(actions, link("Gérer depuis mon compte", "#/compte", "btn--quiet"));
+    if (onManage) add(actions, button("Ouvrir l’espace de travail", "btn--primary", onManage));
     if (!ownerMode && (!shop.slug || shop.status !== "approved" || shop.is_active === false)) add(actions, el("span", "Vitrine non publiée", "partner-muted"));
   }
   function renderShops(host, d) {
@@ -364,10 +368,12 @@
       if (!d.shops.length) empty(body, "Vous n’avez pas encore de boutique", "Ouvrez une boutique VAlex avant d’inviter un partenaire.", link("Ouvrir une boutique", "#/devenir-vendeur", "btn--primary"));
       d.shops.forEach(s => shopCard(body, s, true));
     } else {
-      const activeIds = new Set(d.agreements.filter(x => x.partner_id === S.user.id && x.status === "active").map(x => x.shop_id));
-      const shops = d.partnerShops.filter(x => activeIds.has(x.id) && x.status === "approved" && x.is_active !== false);
-      if (!shops.length) empty(body, "Aucune boutique partenaire publiée", "Une boutique n’apparaît ici que si le partenariat est actif et si la vitrine est approuvée et active.");
-      shops.forEach(s => shopCard(body, s, false));
+      const active = d.agreements.filter(x => x.partner_id === S.user.id && x.status === "active");
+      const shops = active.map(x => d.partnerContexts[x.shop_id] && d.partnerContexts[x.shop_id].shop).filter(Boolean);
+      if (!shops.length) empty(body, "Aucune boutique partenaire active", "Les boutiques liées à un contrat actif apparaîtront ici, même si leur vitrine est encore privée.");
+      shops.forEach(s => shopCard(body, s, false, () => {
+        S.activeShopId = s.id; S.tab = "catalogue"; renderCurrent();
+      }));
     }
   }
   function renderCollaborations(host, d) {
