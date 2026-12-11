@@ -1515,6 +1515,40 @@ test("la route IA ouvre le panneau et conserve le composeur visible avec pièces
 
 
 
+test("les photos privées restent invisibles au public et prévisualisables par le vendeur", () => {
+  const html = site("index.html");
+  const migration = repoFile("supabase/migrations/20261211004000_public_catalog_only_approved_product_images.sql");
+  const backfill = repoFile("supabase/migrations/20261211004500_backfill_staged_product_media_links.sql");
+  const deletedGuard = repoFile("supabase/migrations/20261211005000_exclude_deleted_media_from_public_catalog.sql");
+  assert.match(migration, /SECURITY DEFINER/);
+  assert.match(migration, /catalog_media_path_is_public/);
+  assert.match(migration, /GRANT EXECUTE[^;]+TO anon, authenticated/i);
+  assert.match(migration, /security_invoker\s*=\s*true/i);
+  assert.match(backfill, /m\.product_id IS NULL/);
+  assert.match(backfill, /p\.shop_id = m\.shop_id/);
+  assert.match(backfill, /count\(DISTINCT pi\.product_id\)/);
+  assert.match(html, /STAGED_MEDIA_ASSETS\.set\(a\.storage_path,a\.id\)/);
+  assert.match(html, /expectedStaged/);
+  assert.match(html, /createSignedUrl\(a\.storage_path,300\)/);
+  assert.match(html, /await hydrateStagedMediaPreviews\(storedImages\.map\(im=>im\.storage_path\)\)/);
+  assert.match(html, /from\('catalog_products'\)\.select\('image_paths'\)/);
+  assert.match(deletedGuard, /m\.deleted_at IS NULL/);
+  assert.match(html, /list\.forEach\(path=>\{STAGED_MEDIA_URLS\.delete\(path\)/);
+  assert.match(html, /if\(asset\.bucket!==\x27media-staging\x27\)continue/);
+  assert.match(html, /const routeToken=location\.hash/);
+});
+
+test("la fiche produit publique et les vues vendeur utilisent les médias selon leur état", () => {
+  const html = site("index.html");
+  assert.match(html, /async function hydrateStagedMediaPreviews\(paths\)/);
+  assert.match(html, /await hydrateStagedMediaPreviews\(ps\.flatMap\(p=>\(p\.product_images\|\|\[\]\)\.map\(im=>im\.storage_path\)\)\)/);
+  assert.match(html, /await hydrateStagedMediaPreviews\(images\.map\(im=>im\.storage_path\)\)/);
+  assert.match(html, /const routeToken=location\.hash/);
+  assert.match(html, /product_images\(\*\)/);
+  assert.match(html, /const images=\(p\.product_images\|\|\[\]\)\.sort/);
+  assert.match(html, /prodImg\(images\[0\]\.storage_path\)/);
+});
+
 test("l’espace partenaires est relié au backend seller_partner sans jeu de démonstration", () => {
   const dashboard = site("partner-dashboard.js");
   for (const rpc of ["seller_partner_dashboard_summary", "seller_partner_commission_history", "seller_partner_invite_create", "seller_partner_invitation_decide", "seller_partner_permissions_set", "seller_partner_revoke", "seller_partner_invitation_cancel"]) {
