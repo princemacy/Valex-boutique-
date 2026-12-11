@@ -471,11 +471,10 @@ async function challengeMedia(request, env, url) {
     const size = Number(request.headers.get("content-length") || 0);
     const coverTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
     const evidenceTypes = new Set(["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm", "video/quicktime"]);
-    if (scope !== "challenge-cover" && scope !== "challenge-evidence") return new Response(JSON.stringify({ error: "Type de fichier non autorisé." }), { status: 400, headers: { "content-type": "application/json; charset=utf-8" } });
-    if (!(scope === "challenge-cover" ? coverTypes : evidenceTypes).has(type)) return new Response(JSON.stringify({ error: "Format média non accepté." }), { status: 415, headers: { "content-type": "application/json; charset=utf-8" } });
-    const max = scope === "challenge-cover" ? 8 * 1024 * 1024 : 100 * 1024 * 1024;
-    if (size < 1 || size > max) return new Response(JSON.stringify({ error: "Fichier vide ou trop volumineux." }), { status: 413, headers: { "content-type": "application/json; charset=utf-8" } });
-    if (visibility === "public" && scope !== "challenge-cover") return new Response(JSON.stringify({ error: "Les preuves privées ne peuvent pas être publiées." }), { status: 400, headers: { "content-type": "application/json; charset=utf-8" } });
+    if (scope !== "challenge-evidence" || visibility !== "private") return new Response(JSON.stringify({ error: "Seules les preuves privées des défis sont acceptées dans R2." }), { status: 400, headers: { "content-type": "application/json; charset=utf-8" } });
+    if (!evidenceTypes.has(type)) return new Response(JSON.stringify({ error: "Format média non accepté." }), { status: 415, headers: { "content-type": "application/json; charset=utf-8" } });
+    const max = type.startsWith("video/") ? 30 * 1024 * 1024 : 3 * 1024 * 1024;
+    if (size < 1 || size > max) return new Response(JSON.stringify({ error: "Fichier vide ou trop volumineux (3 Mo image, 30 Mo vidéo)." }), { status: 413, headers: { "content-type": "application/json; charset=utf-8" } });
     const ext = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov" })[type];
     const key = identity.user.id + "/challenges/" + crypto.randomUUID() + "." + ext;
     try {
@@ -497,16 +496,15 @@ async function challengeMedia(request, env, url) {
     const object = await env.MEDIA_BUCKET.get(key);
     if (!object) return new Response("Not found", { status: 404 });
     const meta = object.customMetadata || {};
-    if (meta.visibility !== "public") {
-      const identity = await mediaIdentity(request);
-      if (!identity || (identity.user.id !== meta.ownerId && !(await mediaIsAdmin(identity)))) return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
-    }
+    if (meta.visibility !== "private" || meta.scope !== "challenge-evidence") return new Response("Not found", { status: 404 });
+    const identity = await mediaIdentity(request);
+    if (!identity || (identity.user.id !== meta.ownerId && !(await mediaIsAdmin(identity)))) return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
     const headers = new Headers();
     object.writeHttpMetadata(headers);
     headers.set("etag", object.httpEtag);
     headers.set("x-content-type-options", "nosniff");
     headers.set("content-disposition", "inline");
-    headers.set("cache-control", meta.visibility === "public" ? "public, max-age=31536000, immutable" : "private, no-store");
+    headers.set("cache-control", "private, no-store");
     return new Response(request.method === "HEAD" ? null : object.body, { status: 200, headers });
   }
   return new Response("Not found", { status: 404 });
