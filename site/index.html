@@ -9778,7 +9778,7 @@ const wiz={
   b_compte(){
     const email=$('#f_em'), send=$('#sendEmailCode'), panel=$('#otpPanel');
     const emailKey=()=> 'valex_signup_otp_'+String(email.value||'').trim().toLowerCase();
-    const validEmail=()=>/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(email.value.trim());
+    const validEmail=()=>/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.value.trim());
     const metadata={role:this.role==='buyer'?'buyer':'seller',first_name:this.d.user.firstName,last_name:this.d.user.lastName,
       phone:this.d.user.phone,department:this.d.user.department,username:this.d.user.username||null};
     const setBusy=(button,label,busy)=>{if(!button)return;button.disabled=busy;button.dataset.label=button.dataset.label||button.textContent;button.textContent=busy?label:button.dataset.label;};
@@ -9835,10 +9835,10 @@ const wiz={
       }catch(error){fail(error,'Renvoi du code');}
       finally{setBusy(button,'',false);}
     };
-    $('#f_otp').addEventListener('input',e=>{e.target.value=e.target.value.replace(/\\D/g,'').slice(0,6);});
+    $('#f_otp').addEventListener('input',e=>{e.target.value=e.target.value.replace(/\D/g,'').slice(0,6);});
     $('#verifyEmailCode').onclick=async()=>{
       const token=$('#f_otp').value.trim(),button=$('#verifyEmailCode');
-      if(!/^\\d{6}$/.test(token)){req('#f_otp',()=>false);return;}
+      if(!/^\d{6}$/.test(token)){req('#f_otp',()=>false);return;}
       setBusy(button,'Vérification…',true);
       try{
         const {data,error}=await sb.auth.verifyOtp({email:this.d.acc.email,token,type:'email'});
@@ -9878,13 +9878,13 @@ const wiz={
       <button class="btn btn--mango" id="nx" type="button">Créer mon compte</button></div>`;},
   b_password(){
     const pw=$('#f_pw'),meter=$('#pwm'),rules=$$('#pwR li');
-    pw.addEventListener('input',()=>{const v=pw.value,c=[v.length>=8,/[A-Z]/.test(v),/[a-z]/.test(v),/\\d/.test(v),/[^A-Za-z0-9]/.test(v)],score=c.filter(Boolean).length;
+    pw.addEventListener('input',()=>{const v=pw.value,c=[v.length>=8,/[A-Z]/.test(v),/[a-z]/.test(v),/\d/.test(v),/[^A-Za-z0-9]/.test(v)],score=c.filter(Boolean).length;
       $$('#pwm .seg').forEach((seg,i)=>seg.classList.toggle('on',i<score));
       meter.className='pw-meter lv'+score;$('#pwL').textContent=score>=5?'Excellent':score>=4?'Fort':score===3?'Moyen':'Faible';
       rules.forEach((li,i)=>li.classList.toggle('ok',c[i]));});
     $('#pv').onclick=()=>this.go(this.step-1);
     $('#nx').onclick=async()=>{
-      let ok=true;const value=pw.value,score=[value.length>=8,/[A-Z]/.test(value),/[a-z]/.test(value),/\\d/.test(value),/[^A-Za-z0-9]/.test(value)].filter(Boolean).length;
+      let ok=true;const value=pw.value,score=[value.length>=8,/[A-Z]/.test(value),/[a-z]/.test(value),/\d/.test(value),/[^A-Za-z0-9]/.test(value)].filter(Boolean).length;
       ok=req('#f_pw',()=>value.length>=8&&score>=3)&&ok;
       ok=req('#f_pw2',v=>v===value&&v.length>0)&&ok;
       if(!$('#f_tc').checked){$('#tcE').style.display='block';ok=false;}
