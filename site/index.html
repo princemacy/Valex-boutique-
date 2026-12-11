@@ -2208,9 +2208,9 @@ async function upload(bucket,file,max,q,opts){
 async function hydrateStagedMediaPreviews(paths){
   const list=[...new Set((Array.isArray(paths)?paths:[]).filter(p=>typeof p==='string'&&p&&!p.startsWith('demo:')))];
   if(!list.length||!S.shop||!S.shop.id)return;
-  list.forEach(path=>{STAGED_MEDIA_URLS.delete(path);STAGED_MEDIA_ASSETS.delete(path);});
   const {data,error}=await sb.from('media_assets').select('id,storage_path').eq('shop_id',S.shop.id).eq('bucket','media-staging').in('storage_path',list);
   if(error)return;
+  list.forEach(path=>{STAGED_MEDIA_URLS.delete(path);STAGED_MEDIA_ASSETS.delete(path);});
   await Promise.all((data||[]).map(async a=>{
     const {data:signed,error:signError}=await sb.storage.from('media-staging').createSignedUrl(a.storage_path,3600);
     if(!signError&&signed&&signed.signedUrl){
