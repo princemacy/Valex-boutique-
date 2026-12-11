@@ -1,1 +1,1 @@
-import "./ai-hub.js";
+import "./ai-hub.js?v=20261211-chat-composer";
