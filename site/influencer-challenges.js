@@ -124,13 +124,13 @@
   function myParticipation(challengeId) { return state.myParticipations.find(p => p.challenge_id === challengeId) || null; }
 
   async function loadData(client, user) {
-    const [sh, tt, pp, cc] = await Promise.all([
+    const [sh, pp, cc] = await Promise.all([
       client.from("shops").select("id,name,status,is_active,is_demo,logo_url").eq("owner_id", user.id).limit(30),
        client.from("challenge_participations").select("id,challenge_id,creator_id,status,reserved_cents,video_url,paid_partnership_confirmed,views_latest,views_checked_at,review_note,created_at,paid_at").eq("creator_id", user.id).order("created_at", { ascending: false }).limit(80),
       client.from("influencer_challenges").select("id,shop_id,seller_id,title,brief,product_id,reward_cents,max_creators,min_views,target_views,min_days_public,deadline_at,fee_bps,reserved_cents,paid_cents,status,published_at,created_at").or("status.eq.open,seller_id.eq." + user.id).order("created_at", { ascending: false }).limit(100)
     ]);
     if (sh.error) throw sh.error;
-     if (pp.error) throw pp.error;
+    if (pp.error) throw pp.error;
     if (cc.error) throw cc.error;
 
     state.shops = sh.data || [];
