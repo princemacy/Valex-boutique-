@@ -1512,3 +1512,22 @@ test("la route IA ouvre le panneau et conserve le composeur visible avec pièces
   assert.match(edge, /let photoContext = ""/);
   assert.match(edge, /Image jointe : /);
 });
+
+
+test("les photos privées restent invisibles au public et prévisualisables par le vendeur", () => {
+  const html = site("index.html");
+  const migration = repoFile("supabase/migrations/20261211004000_public_catalog_only_approved_product_images.sql");
+  const backfill = repoFile("supabase/migrations/20261211004500_backfill_staged_product_media_links.sql");
+  assert.match(migration, /SECURITY DEFINER/);
+  assert.match(migration, /catalog_media_path_is_public/);
+  assert.match(migration, /GRANT EXECUTE[^;]+TO anon, authenticated/i);
+  assert.match(migration, /security_invoker\s*=\s*true/i);
+  assert.match(backfill, /m\.product_id IS NULL/);
+  assert.match(backfill, /p\.shop_id = m\.shop_id/);
+  assert.match(backfill, /count\(DISTINCT pi\.product_id\)/);
+  assert.match(html, /STAGED_MEDIA_ASSETS\.set\(a\.storage_path,a\.id\)/);
+  assert.match(html, /expectedStaged/);
+  assert.match(html, /createSignedUrl\(a\.storage_path,3600\)/);
+  assert.match(html, /await hydrateStagedMediaPreviews\(storedImages\.map\(im=>im\.storage_path\)\)/);
+  assert.match(html, /from\('catalog_products'\)\.select\('image_paths'\)/);
+});
