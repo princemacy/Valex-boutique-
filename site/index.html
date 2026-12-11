@@ -4531,6 +4531,7 @@ Object.assign(V,{
     const mine=S.shop&&S.shop.id===s.id;
     const [list,{data:fc},{data:sales},fols]=await Promise.all([
       mine?(async()=>{const {data}=await sb.from('products').select('*, product_variants(stock,price_cents), product_images(storage_path,is_primary,position)').eq('shop_id',s.id).eq('status','published');
+        await hydrateStagedMediaPreviews((data||[]).flatMap(p=>(p.product_images||[]).map(im=>im.storage_path)));
         return (data||[]).map(p=>({id:p.id,title:p.title,base_price_cents:p.base_price_cents,compare_at_cents:p.compare_at_cents,
           min_price_cents:Math.min(...(p.product_variants||[]).map(v=>v.price_cents)),total_stock:(p.product_variants||[]).reduce((t,v)=>t+v.stock,0),
           cover_path:((p.product_images||[]).sort((a,b)=>(b.is_primary-a.is_primary)||(a.position-b.position))[0]||{}).storage_path,shop_name:s.name,shop_logo:s.logo_url,is_demo:p.is_demo}));})()
