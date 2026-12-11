@@ -197,11 +197,11 @@ begin
   if p_description is not null and length(p_description) > 4000 then
     raise exception 'Description trop longue.';
   end if;
-  if p_logo_url is not null and length(p_logo_url) > 1000 then
-    raise exception 'Adresse du logo trop longue.';
+  if p_logo_url is not null and (length(p_logo_url) > 1000 or p_logo_url !~* '^https://') then
+    raise exception 'Adresse du logo invalide : utilisez une URL HTTPS.';
   end if;
-  if p_banner_url is not null and length(p_banner_url) > 1000 then
-    raise exception 'Adresse de la bannière trop longue.';
+  if p_banner_url is not null and (length(p_banner_url) > 1000 or p_banner_url !~* '^https://') then
+    raise exception 'Adresse de la bannière invalide : utilisez une URL HTTPS.';
   end if;
 
   update public.shops
@@ -221,3 +221,47 @@ grant execute on function public.seller_partner_shop_content_update(uuid,text,te
 
 comment on function public.seller_partner_shop_content_update(uuid,text,text,text,text,text) is
 'Allows an active seller partner with shop.content.update to change only public shop identity/content fields; owner, payment, security, wallet, and contact fields remain untouched.';
+
+
+-- Enforce permission dependencies at the server boundary so the UI cannot
+-- create unusable combinations such as edit-without-read or customer-name-without-orders.
+create or replace function public.seller_partner_permissions_set(p_agreement_id uuid, p_permissions text[])
+returns boolean
+language plpgsql
+security definer
+set search_path = pg_catalog, public, private, pg_temp
+as $function$
+declare
+  v_user uuid := (select auth.uid());
+  v_allowed text[] := array[
+    'products.read','products.create','products.update','products.delete',
+    'media.manage','metrics.views','orders.read','orders.customer_name',
+    'shop.content.update'
+  ];
+begin
+  if v_user is null then raise exception 'Connectez-vous.'; end if;
+  if p_permissions is null or not (p_permissions <@ v_allowed) then
+    raise exception 'Permissions invalides.';
+  end if;
+  if (
+    'products.update' = any(p_permissions)
+    or 'products.delete' = any(p_permissions)
+    or 'media.manage' = any(p_permissions)
+  ) and not ('products.read' = any(p_permissions)) then
+    raise exception 'La consultation du catalogue est requise pour modifier, supprimer ou gérer les photos des produits.';
+  end if;
+  if 'orders.customer_name' = any(p_permissions) and not ('orders.read' = any(p_permissions)) then
+    raise exception 'La consultation des commandes est requise avant l’accès au nom du client.';
+  end if;
+
+  update public.seller_partner_agreements
+  set permissions=p_permissions, permissions_updated_at=now(), updated_at=now()
+  where id=p_agreement_id and seller_id=v_user and status='active'
+    and starts_at<=now() and ends_at>now()
+    and exists(select 1 from public.shops s where s.id=shop_id and s.owner_id=v_user);
+  return found;
+end;
+$function$;
+
+comment on function public.seller_partner_permissions_set(uuid,text[]) is
+'Owner-only permission update with server-enforced dependency rules. Rights are scoped to one active shop contract.';
