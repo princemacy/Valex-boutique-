@@ -790,9 +790,9 @@ test("les contenus publics et les erreurs de paiement ne révèlent pas les dét
   const worker = site("_worker.js");
   assert.doesNotMatch(worker, /Paiement centralisé VAlex \\(Kobara\\)|Kobara confirme avant|via Kobara lorsque|fonds du vendeur restent bloqués|l'argent est gardé jusqu'à la livraison/i);
   assert.match(worker, /online:'Paiement centralisé VAlex'/);
-  assert.match(worker, /const methods=ONLINE_PAY\?\['moncash'\]:\[\]/);
-  assert.match(worker, /if\(method!=='moncash'\)/);
-  assert.doesNotMatch(worker, /const methods=ONLINE_PAY\?\['moncash','natcash'\]/);
+  assert.match(worker, /const methods=ONLINE_PAY\?\['moncash','natcash'\]:\[\]/);
+  assert.match(worker, /if\(!\['moncash','natcash'\]\.includes\(method\)\)/);
+  assert.doesNotMatch(worker, /const methods=ONLINE_PAY\?\['moncash'\]:\[\]/);
   assert.ok(worker.includes("startKobaraCheckout"));
   assert.ok(worker.includes("valex-kobara"));
 
@@ -1120,14 +1120,14 @@ test("Kobara utilise le checkout hébergé officiel et désactive NatCash indisp
   const edge = repoFile("supabase/functions/valex-kobara/index.ts");
   const wallet = site("buyer-wallet.js");
   const page = site("buyer-wallet.html");
-  assert.match(edge, /provider:"kobara"/);
+  assert.match(edge, /amount,currency:"HTG",provider:method/);
   assert.match(edge, /\["kobara\.app","pay\.kobara\.app"\]\.includes\(u\.hostname\)/);
-  assert.doesNotMatch(edge, /NatCash est temporairement indisponible dans Kobara/);
+  assert.match(edge, /!\["moncash","natcash"\]\.includes\(method\)/);
   const natcashButton = wallet.slice(wallet.indexOf('data-m="natcash"'), wallet.indexOf('data-m="natcash"') + 140);
   assert.ok(natcashButton.includes("NatCash"), "NatCash est proposé dans le sélecteur");
   assert.match(natcashButton, /disabled|indisponible/i);
   assert.match(wallet, /location\.href=d\.payment_url/);
-  assert.match(page, /buyer-wallet\.js\?v=20261211-moncash-prefill2/);
+  assert.match(page, /buyer-wallet\.js\?v=20261211-kobara-method-sync1/);
 });
 
 
