@@ -511,7 +511,7 @@ test("le bandeau obsolète Avant-première est désactivé en production", () =>
 
 test("le catalogue qui répond après le délai efface l'alerte et réactive la fiche", () => {
   const html = site("index.html");
-  const start = html.indexOf("async function loadCategories(){");
+  const start = html.indexOf("async function loadCategories(force){");
   const end = html.indexOf("const subsOf=", start);
   assert.ok(start >= 0 && end > start);
   const loader = html.slice(start, end);
@@ -724,7 +724,8 @@ test("les compteurs sociaux sont consolidés dans le profil du compte", () => {
   assert.ok(html.includes("followingCount"));
   assert.ok(html.includes('class="profile-counts"'));
   assert.ok(html.includes("Acheteur · Boutique liée"));
-  assert.ok(html.includes("['#/messages','bell','Notifications',seg==='messages']"));
+  assert.ok(html.includes("href:'#/messages'"));
+  assert.ok(html.includes("active:seg==='messages'||seg==='notifications'"));
   assert.ok(!html.includes("Boutiques suivies</span></a></div>"));
 });
 
@@ -1538,13 +1539,14 @@ test("les photos privées restent invisibles au public et prévisualisables par 
 });
 
 
-test("la dernière définition active de V.product hydrate les médias staged", () => {
+test("la fiche produit active hydrate les médias staged du vendeur et filtre les médias publics", () => {
   const html = site("index.html");
-  const productStarts = [...html.matchAll(/V\\.product=async function\\(id\\)\\{\\s*id=String/g)];
-  const activeStart = productStarts[productStarts.length - 1]?.index ?? -1;
+  const activeMarker = "V.product=async function(id){\\n  id=String(id||'').split('?')[0]; if(id)remember(id);";
+  const activeStart = html.indexOf(activeMarker);
+  assert.ok(activeStart >= 0, "définition principale de V.product introuvable");
   const activeRoute = html.slice(activeStart);
-  assert.match(activeRoute, /await hydrateStagedMediaPreviews\(storedImages\.map\(im=>im\.storage_path\)\)/);
-  assert.match(activeRoute, /from\('catalog_products'\)\.select\('image_paths'\)/);
-  assert.match(activeRoute, /const routeToken=location\.hash/);
-  assert.match(html, /hydrateStagedMediaPreviews\(\(data\|\|\[\]\)\.flatMap/);
-});
+  assert.match(activeRoute, /await hydrateStagedMediaPreviews\\(storedImages\\.map\\(im=>im\\.storage_path\\)\\)/);
+  assert.match(activeRoute, /from\\('catalog_products'\\)\\.select\\('image_paths'\\)/);
+  assert.match(activeRoute, /const routeToken=location\\.hash/);
+  assert.match(html, /hydrateStagedMediaPreviews\\(\\(data\\|\\|\\[\\]\\)\\.flatMap/);
+});;
