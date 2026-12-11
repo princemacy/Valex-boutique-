@@ -1,0 +1,52 @@
+/* Keep the private conversation pinned to Android's visible viewport when Gboard opens. */
+(() => {
+  const root = document.documentElement;
+  let active = false;
+  let viewport = null;
+  const sync = () => {
+    if (!document.body || !document.body.classList.contains("inchat")) return;
+    const vv = window.visualViewport;
+    const height = vv ? vv.height : window.innerHeight;
+    const offsetTop = vv ? vv.offsetTop : 0;
+    root.style.setProperty("--va-chat-height", Math.max(240, Math.round(height)) + "px");
+    root.style.setProperty("--va-chat-offset-top", Math.max(0, Math.round(offsetTop)) + "px");
+  };
+  const stop = () => {
+    if (!active) return;
+    active = false;
+    if (viewport) {
+      viewport.removeEventListener("resize", sync);
+      viewport.removeEventListener("scroll", sync);
+    }
+    window.removeEventListener("resize", sync);
+    window.removeEventListener("orientationchange", sync);
+    root.style.removeProperty("--va-chat-height");
+    root.style.removeProperty("--va-chat-offset-top");
+    viewport = null;
+  };
+  const start = () => {
+    if (active || !document.body || !document.body.classList.contains("inchat")) return;
+    active = true;
+    viewport = window.visualViewport || null;
+    sync();
+    if (viewport) {
+      viewport.addEventListener("resize", sync);
+      viewport.addEventListener("scroll", sync);
+    }
+    window.addEventListener("resize", sync);
+    window.addEventListener("orientationchange", sync);
+    requestAnimationFrame(sync);
+    setTimeout(sync, 180);
+    setTimeout(sync, 420);
+  };
+  const watch = new MutationObserver(() => {
+    if (document.body.classList.contains("inchat")) start();
+    else stop();
+  });
+  const ready = () => {
+    watch.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    start();
+  };
+  if (document.body) ready();
+  else document.addEventListener("DOMContentLoaded", ready, { once: true });
+})();
