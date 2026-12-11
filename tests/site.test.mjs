@@ -790,9 +790,9 @@ test("les contenus publics et les erreurs de paiement ne révèlent pas les dét
   const worker = site("_worker.js");
   assert.doesNotMatch(worker, /Paiement centralisé VAlex \\(Kobara\\)|Kobara confirme avant|via Kobara lorsque|fonds du vendeur restent bloqués|l'argent est gardé jusqu'à la livraison/i);
   assert.match(worker, /online:'Paiement centralisé VAlex'/);
-  assert.match(worker, /const methods=ONLINE_PAY\?\['moncash','natcash'\]:\[\]/);
-  assert.match(worker, /if\(!\['moncash','natcash'\]\.includes\(method\)\)/);
-  assert.doesNotMatch(worker, /const methods=ONLINE_PAY\?\['moncash'\]:\[\]/);
+  assert.match(worker, /const methods=ONLINE_PAY\?\['moncash'\]:\[\]/);
+  assert.match(worker, /if\(method!=='moncash'\)/);
+  assert.doesNotMatch(worker, /const methods=ONLINE_PAY\?\['moncash','natcash'\]:\[\]/);
   assert.ok(worker.includes("startKobaraCheckout"));
   assert.ok(worker.includes("valex-kobara"));
 
@@ -1113,6 +1113,9 @@ test("wallet buyer normalizes topup and deducts the fee from the recharge amount
   assert.ok(edge.includes("const feeCents=Math.round(amountCents*340/10000)") && edge.includes("fee_cents:feeCents"));
   assert.ok(edge.includes("charge_amount_cents:amountCents"));
   assert.ok(edge.includes("t.charge_amount_cents??t.amount_cents"));
+  assert.ok(edge.includes("customer:{name,email:authUser.user.email,phone}"));
+  assert.ok(edge.includes("KOBARA_WALLET_TOPUP_REJECTED"));
+  assert.ok(wallet.includes("NatCash · Indisponible pour le moment"));
 });
 
 
@@ -1122,12 +1125,14 @@ test("VAlex transmet le moyen choisi au checkout Kobara sans second choix", () =
   const page = site("buyer-wallet.html");
   assert.match(edge, /amount,currency:"HTG",provider:method/);
   assert.match(edge, /\["kobara\.app","pay\.kobara\.app"\]\.includes\(u\.hostname\)/);
-  assert.match(edge, /!\["moncash","natcash"\]\.includes\(method\)/);
+  assert.match(edge, /method!=="moncash"/);
   const natcashButton = wallet.slice(wallet.indexOf('data-m="natcash"'), wallet.indexOf('data-m="natcash"') + 140);
   assert.ok(natcashButton.includes("NatCash"), "NatCash est proposé dans le sélecteur");
-  assert.doesNotMatch(natcashButton, /disabled|indisponible/i);
+  assert.match(natcashButton, /disabled|indisponible/i);
   assert.match(wallet, /location\.href=d\.payment_url/);
-  assert.match(page, /buyer-wallet\.js\?v=20261211-kobara-method-sync1/);
+  assert.match(page, /buyer-wallet\.js\?v=20261211-moncash-session-fix2/);
+  assert.match(wallet, /NatCash · Indisponible pour le moment/);
+  assert.match(site("index.html"), /NatCash<\/strong><span>Indisponible pour le moment/);
 });
 
 
