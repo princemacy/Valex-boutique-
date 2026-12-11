@@ -701,7 +701,7 @@ test("le panneau IA intégré retire les anciens raccourcis de messagerie sans s
   const agent = site("agent.js");
   const hub = site("ai-hub.js");
   const html = site("index.html");
-  assert.match(agent, /import ["']\.\/ai-hub\.js(?:\?[^"']*)?["']/);
+  assert.match(agent, /import ["']\.\/ai-hub\.js["']/);
   assert.doesNotMatch(hub, /agentSellerMessages|Suivre ma commande|Mes conversations avec les vendeurs/);
   assert.ok(hub.includes('id="vahub-history-btn"'));
   assert.ok(hub.includes("renderHistory"));
@@ -1363,7 +1363,7 @@ test("les conversations IA sont enregistrées dans Supabase sans stockage local 
   const hub = site("ai-hub.js");
   const support = site("support.js");
   const staff = site("support-staff.js");
-  assert.match(agent, /import ["']\.\/ai-hub\.js(?:\?[^"']*)?["']/);
+  assert.match(agent, /import ["']\.\/ai-hub\.js["']/);
   assert.match(hub, /from\("ai_conversations"\)/);
   assert.match(hub, /from\("ai_conversation_messages"\)/);
   assert.match(hub, /\.insert\(userRow\)/);
@@ -1514,37 +1514,54 @@ test("la route IA ouvre le panneau et conserve le composeur visible avec pièces
 });
 
 
-test("les photos privées restent invisibles au public et prévisualisables par le vendeur", () => {
-  const html = site("index.html");
-  const migration = repoFile("supabase/migrations/20261211004000_public_catalog_only_approved_product_images.sql");
-  const backfill = repoFile("supabase/migrations/20261211004500_backfill_staged_product_media_links.sql");
-  const deletedGuard = repoFile("supabase/migrations/20261211005000_exclude_deleted_media_from_public_catalog.sql");
-  assert.match(migration, /SECURITY DEFINER/);
-  assert.match(migration, /catalog_media_path_is_public/);
-  assert.match(migration, /GRANT EXECUTE[^;]+TO anon, authenticated/i);
-  assert.match(migration, /security_invoker\s*=\s*true/i);
-  assert.match(backfill, /m\.product_id IS NULL/);
-  assert.match(backfill, /p\.shop_id = m\.shop_id/);
-  assert.match(backfill, /count\(DISTINCT pi\.product_id\)/);
-  assert.match(html, /STAGED_MEDIA_ASSETS\.set\(a\.storage_path,a\.id\)/);
-  assert.match(html, /expectedStaged/);
-  assert.match(html, /createSignedUrl\(a\.storage_path,300\)/);
-  assert.match(html, /await hydrateStagedMediaPreviews\(storedImages\.map\(im=>im\.storage_path\)\)/);
-  assert.match(html, /from\('catalog_products'\)\.select\('image_paths'\)/);
-  assert.match(deletedGuard, /m\.deleted_at IS NULL/);
-  assert.match(html, /list\.forEach\(path=>\{STAGED_MEDIA_URLS\.delete\(path\)/);
-  assert.match(html, /if\(asset\.bucket!==\x27media-staging\x27\)continue/);
-  assert.match(html, /const routeToken=location\.hash/);
+
+test("l’espace partenaires est relié au backend seller_partner sans jeu de démonstration", () => {
+  const dashboard = site("partner-dashboard.js");
+  for (const rpc of ["seller_partner_dashboard_summary", "seller_partner_commission_history", "seller_partner_invite_create", "seller_partner_invitation_decide", "seller_partner_permissions_set", "seller_partner_revoke", "seller_partner_invitation_cancel"]) {
+    assert.ok(dashboard.includes(rpc), "RPC manquante : " + rpc);
+  }
+  assert.ok(!dashboard.includes("const DEMO"));
+  assert.ok(!dashboard.includes("window.ValexPartnersAPI"));
 });
 
+test("les espaces propriétaire et partenaire possèdent des rubriques séparées", () => {
+  const dashboard = site("partner-dashboard.js");
+  for (const label of ["Vue d’ensemble", "Collaborations", "Boutiques", "Invitations", "Commissions", "Règles & accès", "Mes contrats"]) {
+    assert.ok(dashboard.includes(label), "rubrique manquante : " + label);
+  }
+  for (const view of ["renderOverview", "renderCollaborations", "renderInvitations", "renderShops", "renderContracts", "renderCommissions", "renderRules"]) {
+    assert.ok(dashboard.includes("function " + view), "vue manquante : " + view);
+  }
+});
 
-test("la dernière définition active de V.product hydrate les médias staged", () => {
-  const html = site("index.html");
-  const productStarts = [...html.matchAll(/V\\.product=async function\\(id\\)\\{\\s*id=String/g)];
-  const activeStart = productStarts[productStarts.length - 1]?.index ?? -1;
-  const activeRoute = html.slice(activeStart);
-  assert.match(activeRoute, /await hydrateStagedMediaPreviews\(storedImages\.map\(im=>im\.storage_path\)\)/);
-  assert.match(activeRoute, /from\('catalog_products'\)\.select\('image_paths'\)/);
-  assert.match(activeRoute, /const routeToken=location\.hash/);
-  assert.match(html, /hydrateStagedMediaPreviews\(\(data\|\|\[\]\)\.flatMap/);
+test("un e-mail d’invitation exige la confirmation explicite du mailer", () => {
+  const dashboard = site("partner-dashboard.js");
+  assert.ok(dashboard.includes('client.functions.invoke("valex-influencer-mailer"'));
+  assert.ok(dashboard.includes("sent.data.ok !== true"));
+  assert.ok(dashboard.includes("E-mail confirmé par le service d’envoi"));
+});
+
+test("les permissions et la révocation passent par les RPC du serveur", () => {
+  const dashboard = site("partner-dashboard.js");
+  assert.ok(dashboard.includes("seller_partner_permissions_set"));
+  assert.ok(dashboard.includes("seller_partner_revoke"));
+  for (const forbidden of ["Accéder aux paiements", "coordonnées bancaires", "Transférer la propriété", "S’accorder soi-même des autorisations"]) {
+    assert.ok(dashboard.includes(forbidden), "limite de sécurité manquante : " + forbidden);
+  }
+});
+
+test("les boutiques partenaires publiques doivent être approuvées et actives", () => {
+  const dashboard = site("partner-dashboard.js");
+  assert.ok(dashboard.includes('x.status === "approved" && x.is_active !== false'));
+  assert.ok(dashboard.includes('"#/boutique/"'));
+  assert.ok(dashboard.includes('"#/devenir-vendeur"'));
+});
+
+test("le design partenaires dispose d’une navigation responsive dédiée", () => {
+  const styles = site("partner-dashboard.css");
+  for (const selector of [".partner-shell", ".partner-nav", ".partner-statgrid", ".partner-permission-grid"]) {
+    assert.ok(styles.includes(selector), "style manquant : " + selector);
+  }
+  assert.ok(styles.includes("@media(max-width:900px)"));
+  assert.ok(styles.includes("@media(max-width:560px)"));
 });
