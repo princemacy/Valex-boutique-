@@ -78,6 +78,15 @@ function enhanceAccount() {
   }
   // VAlex Pro: buyer account only. Use the rendered role label instead of trusting client-supplied role data.
   const roleLabel = host.querySelector(".t-sub")?.textContent || "";
+  const sellerRole = /Compte vendeur/i.test(roleLabel);
+  const ownerPartnerId = "valex-owner-partnerships-link";
+  if (sellerRole && !menu.querySelector("#" + ownerPartnerId)) {
+    const ownerLink = routeLink("#/gestion-partenariats", "Gestion des partenariats", "Invitations, contrats et droits des partenaires", "◇");
+    ownerLink.id = ownerPartnerId;
+    const partnerLink = menu.querySelector("#valex-partner-dashboard-link");
+    if (partnerLink) partnerLink.after(ownerLink);
+    else menu.appendChild(ownerLink);
+  }
   const buyerRole = /Compte acheteur/i.test(roleLabel);
   const buyerProId = "valex-pro-buyer-link";
   const buyerProExisting = menu.querySelector("#" + buyerProId);
