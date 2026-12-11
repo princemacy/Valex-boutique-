@@ -277,3 +277,23 @@
 @media(prefers-reduced-motion:reduce){
   .partner-menu-trigger,.partner-menu-trigger__bars span,.partner-drawer-backdrop,.partner-drawer{transition:none}
 }
+
+
+/* Correctif durable du défilement mobile des menus vendeur et partenaire.
+   Les enfants flex ne doivent pas se comprimer : le panneau doit défiler
+   dans sa propre zone, même lorsque le scroll du document est verrouillé. */
+.nav,
+.partner-drawer {
+  min-height: 0;
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+.nav > *,
+.partner-drawer > * {
+  flex: 0 0 auto;
+}
