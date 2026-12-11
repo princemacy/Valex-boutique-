@@ -278,10 +278,17 @@
     const grid = add(editor, el("div", null, "partner-permission-grid"));
     const selected = new Set(agreement.permissions || []);
     const inputs = [];
+    const inputMap = {};
     PERMISSIONS.forEach(([key, label]) => {
       const row = add(grid, el("label", null, "partner-permission"));
       const input = add(row, el("input")); input.type = "checkbox"; input.checked = selected.has(key);
-      input.value = key; inputs.push(input); add(row, el("span", label));
+      input.value = key; inputs.push(input); inputMap[key] = input; add(row, el("span", label));
+      input.addEventListener("change", () => {
+        if (input.checked && ["products.update","products.delete","media.manage"].includes(key) && inputMap["products.read"]) inputMap["products.read"].checked = true;
+        if (key === "products.read" && !input.checked) ["products.update","products.delete","media.manage"].forEach(k => { if (inputMap[k]) inputMap[k].checked = false; });
+        if (key === "orders.read" && !input.checked && inputMap["orders.customer_name"]) inputMap["orders.customer_name"].checked = false;
+        if (key === "orders.customer_name" && input.checked && inputMap["orders.read"]) inputMap["orders.read"].checked = true;
+      });
     });
     const feedback = add(editor, el("p", "", "partner-form-feedback"));
     const save = add(editor, button("Enregistrer les autorisations", "btn--primary", async () => {
@@ -551,6 +558,7 @@
       const input = add(form, el(key === "description" ? "textarea" : "input"));
       input.name = key; input.value = value || ""; input.maxLength = key === "description" ? 4000 : key === "name" ? 120 : 1000;
       if (key === "description") { input.rows = 4; input.style.resize = "vertical"; }
+      if (key.endsWith("_url")) { input.type = "url"; input.placeholder = "https://…"; }
       inputs[key] = input;
     });
     const feedback = add(form, el("p", "", "partner-form-feedback"));
