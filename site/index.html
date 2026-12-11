@@ -7012,14 +7012,7 @@ V.chat=async function(cid){
     }catch(e){ console.error('[VAlex] chargement des messages',e); }
     finally{loading=false;}
   };
-  const syncViewport=()=>{
-    const h=window.visualViewport?window.visualViewport.height:window.innerHeight;
-    document.documentElement.style.setProperty('--va-chat-height',Math.max(320,Math.floor(h))+'px');
-  };
-  syncViewport();
-  const viewport=window.visualViewport;
-  if(viewport)viewport.addEventListener('resize',syncViewport);
-  window.addEventListener('resize',syncViewport);
+  // chat-viewport.js is the single owner of Android visualViewport sizing.
   await load();
   let channel=null, timer=null;
   if(sb.channel){ try{channel=sb.channel('c'+cid).on('postgres_changes',{event:'INSERT',schema:'public',table:'messages',filter:'conversation_id=eq.'+cid},()=>load()).subscribe();}catch(_){channel=null;} }
@@ -7027,16 +7020,13 @@ V.chat=async function(cid){
   const stop=()=>{
     clearInterval(timer);
     if(channel&&sb.removeChannel)sb.removeChannel(channel);
-    if(viewport)viewport.removeEventListener('resize',syncViewport);
-    window.removeEventListener('resize',syncViewport);
     document.body.classList.remove('inchat');
-    document.documentElement.style.removeProperty('--va-chat-height');
     window.removeEventListener('hashchange',stop);
   };
   window.addEventListener('hashchange',stop);
   $$('#quick button').forEach(b=>b.onclick=()=>{input.value=b.textContent;input.focus();});
   input.addEventListener('input',()=>{input.style.height='auto';input.style.height=Math.min(120,input.scrollHeight)+'px';});
-  input.addEventListener('focus',()=>setTimeout(()=>{box.scrollTop=box.scrollHeight;syncViewport();},120));
+  input.addEventListener('focus',()=>setTimeout(()=>{box.scrollTop=box.scrollHeight;},120));
   $('#mAttach').onclick=()=>fileInput.click();
   $('#mRecord').onclick=async()=>{
     const button=$('#mRecord');
