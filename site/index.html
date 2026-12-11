@@ -1780,7 +1780,7 @@ html,body{min-height:100%;min-height:100dvh}
 
 </style>
 <link rel="stylesheet" href="/valex-pro-public.css">
-<link rel="stylesheet" href="/account-messaging.css?v=20261211-2"><link rel="stylesheet" href="/partner-dashboard.css">
+<link rel="stylesheet" href="/account-messaging.css?v=20261211-3"><link rel="stylesheet" href="/partner-dashboard.css">
 <link rel="stylesheet" href="/loading-animations.css?v=20261210-4">
  <link rel="stylesheet" href="/navigation-haitienne.css?v=20261211-1">
 </head>
@@ -6878,7 +6878,7 @@ V.newMessage=async function(){
   const render=()=>{
     const q=String(search.value||'').trim().toLowerCase();
     const list=shops.filter(s=>[s.name,s.city,s.department].join(' ').toLowerCase().includes(q));
-    results.innerHTML=list.length?'<div class="newshop-list">'+list.map(s=>'<button type="button" class="newshop" data-shop-id="'+attr(s.id)+'"><span class="av">'+(s.logo_url?'<img src="'+attr(shopImg(s.logo_url))+'" alt="">':esc((s.name||'?')[0]))+'</span><span><strong>'+esc(s.name)+'</strong><em>'+esc([s.city,s.department].filter(Boolean).join(' · ')||'Boutique VAlex')+'</em></span>'+ico('chev',2)+'</button>').join('')+'</div>':'<div class="empty"><p>Aucune boutique trouvée.</p></div>';
+    results.innerHTML=list.length?'<div class="newshop-list">'+list.map(s=>'<button type="button" class="newshop" data-shop-id="'+attr(s.id)+'"><span class="av">'+(s.logo_url?'<img src="'+attr(shopImg(s.logo_url))+'" alt="">':esc((s.name||'?')[0]))+'</span><span><strong>'+esc(s.name)+'</strong><em>'+esc([s.city,s.department].filter(Boolean).join(' · ')||'Boutique VAlex')+'</em></span><span class="newshop-arrow" aria-hidden="true"></span></button>').join('')+'</div>':'<div class="empty"><p>Aucune boutique trouvée.</p></div>';
     results.querySelectorAll('[data-shop-id]').forEach(b=>b.addEventListener('click',async()=>{
       const shop=shops.find(x=>x.id===b.dataset.shopId); if(!shop)return;
       b.disabled=true;
