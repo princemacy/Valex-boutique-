@@ -422,6 +422,7 @@ test("les anciennes exigences rouges ne bloquent plus la publication frontend", 
   assert.ok(!html.includes("Obligatoire avant de publier"));
   assert.ok(!html.includes("cases rouges du tableau de bord"));
   const migration = repoFile("supabase/migrations/20261205123000_social_profiles_private_message_attachments.sql");
+  const backfill = repoFile("supabase/migrations/20261211004500_backfill_staged_product_media_links.sql");
   assert.ok(migration.includes("CREATE OR REPLACE FUNCTION public.shop_missing"));
   assert.ok(migration.includes("RETURN '[]'::jsonb"));
 });
@@ -1521,6 +1522,9 @@ test("les photos produit privées ne sont jamais demandées dans le bucket publi
   assert.match(migration, /m\.bucket\s*=\s*'product-images'\s+AND\s+m\.status\s*=\s*'approved'/i);
   assert.match(migration, /NOT EXISTS/i);
   assert.match(migration, /visible_image/);
+  assert.match(backfill, /m\.product_id IS NULL/);
+  assert.match(backfill, /p\.shop_id = m\.shop_id/);
+  assert.match(backfill, /count\(DISTINCT pi\.product_id\)/);
   assert.match(html, /await hydrateStagedMediaPreviews\(storedImages\.map\(im=>im\.storage_path\)\)/);
   assert.match(html, /from\('catalog_products'\)\s*\.select\('image_paths'\)/);
   assert.match(html, /images=storedImages\.filter\(im=>publicPaths\.has\(im\.storage_path\)\)/);
