@@ -22,6 +22,14 @@ test("les actions défi utilisent les RPC existantes sans faux backend ni mouvem
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
 });
 
+test("la vérification TikTok est manuelle et réservée à l’administration MFA", () => {
+  assert.match(challenge, /admin_challenge_queue/);
+  assert.match(challenge, /admin_challenge_review/);
+  assert.match(challenge, /Contrôle manuel des participations/);
+  assert.match(challenge, /vérifie manuellement le compte, la vidéo, les vues/);
+  assert.doesNotMatch(challenge, /Un compte TikTok associé est requis/);
+});
+
 test("les règles du module respectent les limites réelles et la devise HTG", () => {
   assert.match(challenge, /reward\.min = "500"/);
   assert.match(challenge, /count\.max = "20"/);
