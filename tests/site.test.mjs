@@ -1536,3 +1536,13 @@ test("les photos privées restent invisibles au public et prévisualisables par 
   assert.match(html, /if\(asset\.bucket!==\x27media-staging\x27\)continue/);
   assert.match(html, /const routeToken=location\.hash/);
 });
+
+
+test("la dernière définition active de V.product hydrate les médias staged", () => {
+  const html = site("index.html");
+  const activeRoute = html.slice(html.lastIndexOf("V.product=async function(id){\\n  id=String"));
+  assert.match(activeRoute, /await hydrateStagedMediaPreviews\(storedImages\.map\(im=>im\.storage_path\)\)/);
+  assert.match(activeRoute, /from\('catalog_products'\)\.select\('image_paths'\)/);
+  assert.match(activeRoute, /const routeToken=location\.hash/);
+  assert.match(html, /hydrateStagedMediaPreviews\(\(data\|\|\[\]\)\.flatMap/);
+});

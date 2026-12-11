@@ -4531,6 +4531,7 @@ Object.assign(V,{
     const mine=S.shop&&S.shop.id===s.id;
     const [list,{data:fc},{data:sales},fols]=await Promise.all([
       mine?(async()=>{const {data}=await sb.from('products').select('*, product_variants(stock,price_cents), product_images(storage_path,is_primary,position)').eq('shop_id',s.id).eq('status','published');
+        await hydrateStagedMediaPreviews((data||[]).flatMap(p=>(p.product_images||[]).map(im=>im.storage_path)));
         return (data||[]).map(p=>({id:p.id,title:p.title,base_price_cents:p.base_price_cents,compare_at_cents:p.compare_at_cents,
           min_price_cents:Math.min(...(p.product_variants||[]).map(v=>v.price_cents)),total_stock:(p.product_variants||[]).reduce((t,v)=>t+v.stock,0),
           cover_path:((p.product_images||[]).sort((a,b)=>(b.is_primary-a.is_primary)||(a.position-b.position))[0]||{}).storage_path,shop_name:s.name,shop_logo:s.logo_url,is_demo:p.is_demo}));})()
@@ -5703,15 +5704,31 @@ const lotNote=(v,q)=>{const plein=q*v.price_cents, t=lineTotal(v,q); return t<pl
 /* ---------- FICHE PRODUIT ---------- */
 V.product=async function(id){
   id=String(id||'').split('?')[0]; if(id)remember(id);
+  const routeToken=location.hash;
   topbar('back',{title:'Produit'});
   this.set('<div class="sk" style="aspect-ratio:1;border-radius:12px"></div><div class="sk sk-line" style="width:70%;margin-top:14px;height:22px"></div><div class="sk sk-line" style="width:40%"></div>');
   const {data:p,error}=await sb.from('products').select('*, shops(*), categories!products_category_id_fkey(*), product_variants(*), product_images(*)').eq('id',id).maybeSingle();
+  if(location.hash!==routeToken)return;
   if(error||!p){fail(error||new Error('Produit introuvable ou pas encore visible'),'Produit');go('#/');return;}
   sb.rpc('count_view',{p:id});
   const shop=p.shops||{}, cat=p.categories||{};
   const variants=(p.product_variants||[]).sort((a,b)=>a.position-b.position);
-  const images=(p.product_images||[]).sort((a,b)=>(b.is_primary-a.is_primary)||(a.position-b.position));
-  const demo=p.is_demo||shop.is_demo, mine=S.shop&&S.shop.id===shop.id;
+  const storedImages=(p.product_images||[]).sort((a,b)=>(b.is_primary-a.is_primary)||(a.position-b.position));
+  const mine=!!(S.shop&&S.shop.id===shop.id);
+  let images=storedImages;
+  if(mine){
+    await hydrateStagedMediaPreviews(storedImages.map(im=>im.storage_path));
+  }else{
+    const {data:publicMedia,error:publicMediaError}=await sb.from('catalog_products').select('image_paths').eq('id',id).maybeSingle();
+    if(location.hash!==routeToken)return;
+    if(publicMediaError||!publicMedia){
+      this.set('<div class="card"><div class="empty"><h3>Article temporairement indisponible</h3><p>La photo de cet article attend sa validation. Réessayez plus tard.</p><a class="btn btn--pri" href="#/">Retour à l’accueil</a></div></div>');
+      return;
+    }
+    const publicPaths=new Set(publicMedia.image_paths||[]);
+    images=storedImages.filter(im=>publicPaths.has(im.storage_path));
+  }
+  const demo=p.is_demo||shop.is_demo;
   const allOut=!demo&&!variants.some(v=>v.stock>0);
   let sel=variants.find(v=>v.stock>0)||variants[0]||null, q=1;
   const [{data:del},{data:pay},fols,favRes,{data:wc},myW]=await Promise.all([
