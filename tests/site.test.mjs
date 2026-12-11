@@ -932,6 +932,7 @@ test("les défis influenceurs à paliers sont reliés au Worker, à Supabase et 
   assert.match(worker, /influencer-challenges\.js\?v=20261211-tiered1/);
   assert.match(worker, /async function challengeMedia/);
   assert.match(worker, /MEDIA_BUCKET\.put/);
+  assert.match(worker, /MEDIA_SIZE_LIMIT/);
   assert.match(worker, /MEDIA_BUCKET\.get/);
   assert.match(worker, /scope !== "challenge-evidence" \|\| visibility !== "private"/);
   assert.match(worker, /\/api\/media\/upload/);
