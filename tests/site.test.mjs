@@ -1647,7 +1647,7 @@ test("les boutiques propriétaires renvoient vers la gestion boutique existante"
 
 test("les droits de création, suppression et photos exigent aussi le droit de modification", () => {
   const dashboard = site("partner-dashboard.js");
-  const migration = repoFile("supabase/migrations/20261211120500_seller_partner_permission_dependencies.sql");
+  const migration = repoFile("supabase/migrations/20261211120731_seller_partner_permission_dependencies.sql");
   assert.ok(dashboard.includes('inputMap["products.update"].checked = true'));
   assert.ok(dashboard.includes('if (key === "products.update" && !input.checked)'));
   assert.ok(migration.includes("La modification du catalogue est requise pour créer, supprimer ou gérer les photos des produits."));
@@ -1656,7 +1656,7 @@ test("les droits de création, suppression et photos exigent aussi le droit de m
 
 test("la boutique rejetée peut être renvoyée à la modération sans être publiée automatiquement", () => {
   const dashboard = site("partner-dashboard.js");
-  const migration = repoFile("supabase/migrations/20261211121500_seller_partner_shop_review_submission.sql");
+  const migration = repoFile("supabase/migrations/20261211121220_seller_partner_shop_review_submission.sql");
   assert.ok(dashboard.includes("seller_partner_shop_submit_for_review"));
   assert.ok(dashboard.includes("Renvoyer en validation"));
   assert.ok(migration.includes("v_shop.status <> 'rejected'"));
