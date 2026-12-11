@@ -178,7 +178,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v39/);
+  assert.match(sw, /valex-static-v40/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
@@ -1559,8 +1559,8 @@ test("le service worker invalide le cache précédent et précache les animation
   assert.match(worker, /const CACHE = "valex-static-v39"/);
   const embedded = site("_worker.js");
   assert.ok(embedded.includes("valex-static-v39"), "Worker must serve the current PWA cache version");
-  assert.ok(embedded.includes("/partner-dashboard.css?v=20261211-partner-drawer2"));
-  assert.ok(embedded.includes("/partner-dashboard.js?v=20261211-partner-drawer2"));
+  assert.ok(embedded.includes("/partner-dashboard.css?v=20261211-product-intelligence1"));
+  assert.ok(embedded.includes("/partner-dashboard.js?v=20261211-product-intelligence1"));
   assert.ok(embedded.includes("/account-messaging.css?v=20261211-5"));
   assert.match(worker, /"\/loading-animations\.css\?v=20261210-4"/);
   assert.match(worker, /"\/loading-animations\.js\?v=20261210-4"/);
@@ -1731,10 +1731,10 @@ test("les invitations suivent les étapes e-mail, acceptation et activation des 
 test("les ressources partenaires sont versionnées et le cache PWA est invalidé", () => {
   const html = site("index.html");
   const sw = site("sw.js");
-  assert.ok(html.includes("/partner-dashboard.js?v=20261211-partner-drawer2"));
-  assert.ok(html.includes("/partner-dashboard.css?v=20261211-partner-drawer2"));
+  assert.ok(html.includes("/partner-dashboard.js?v=20261211-product-intelligence1"));
+  assert.ok(html.includes("/partner-dashboard.css?v=20261211-product-intelligence1"));
   assert.ok(sw.includes('const CACHE = "valex-static-v39"'));
-  assert.ok(sw.includes("/partner-dashboard.css?v=20261211-partner-drawer2"));
+  assert.ok(sw.includes("/partner-dashboard.css?v=20261211-product-intelligence1"));
 });
 
 test("les boutiques propriétaires renvoient vers la gestion boutique existante", () => {
