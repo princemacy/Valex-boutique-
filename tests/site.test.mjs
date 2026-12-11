@@ -1541,12 +1541,12 @@ test("les photos privées restent invisibles au public et prévisualisables par 
 
 test("la fiche produit active hydrate les médias staged du vendeur et filtre les médias publics", () => {
   const html = site("index.html");
-  const activeMarker = "V.product=async function(id){\\n  id=String(id||'').split('?')[0]; if(id)remember(id);";
-  const activeStart = html.indexOf(activeMarker);
-  assert.ok(activeStart >= 0, "définition principale de V.product introuvable");
+  const productHeader = html.indexOf("/* ---------- FICHE PRODUIT ---------- */");
+  const activeStart = html.indexOf("V.product=async function(id){", productHeader);
+  assert.ok(productHeader >= 0 && activeStart > productHeader, "définition principale de V.product introuvable");
   const activeRoute = html.slice(activeStart);
-  assert.match(activeRoute, /await hydrateStagedMediaPreviews\\(storedImages\\.map\\(im=>im\\.storage_path\\)\\)/);
-  assert.match(activeRoute, /from\\('catalog_products'\\)\\.select\\('image_paths'\\)/);
-  assert.match(activeRoute, /const routeToken=location\\.hash/);
-  assert.match(html, /hydrateStagedMediaPreviews\\(\\(data\\|\\|\\[\\]\\)\\.flatMap/);
-});;
+  assert.ok(activeRoute.includes("await hydrateStagedMediaPreviews(storedImages.map(im=>im.storage_path))"));
+  assert.ok(activeRoute.includes("from('catalog_products').select('image_paths')"));
+  assert.ok(activeRoute.includes("const routeToken=location.hash"));
+  assert.ok(html.includes("hydrateStagedMediaPreviews((data||[]).flatMap"));
+});;;
