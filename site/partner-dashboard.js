@@ -124,7 +124,7 @@
         .select("id,shop_id,seller_id,invited_email,status,expires_at,accepted_by,accepted_at,created_at")
         .eq("seller_id", uid).order("created_at", { ascending: false }).limit(100),
       client.from("shops")
-        .select("id,name,slug,activity,description,department,city,logo_url,is_active,status,is_verified,approved_at,created_at")
+        .select("id,name,slug,activity,description,department,city,logo_url,is_active,status,is_verified,approved_at,rejected_reason,created_at")
         .eq("owner_id", uid).order("created_at", { ascending: false }).limit(100)
     ]);
     for (const r of [summary, agreements, invitations, shops]) if (r.error) throw r.error;
@@ -357,6 +357,17 @@
     add(quick, el("p", "Commission contractuelle : 5 % · durée initiale : 365 jours · autorisations désactivées à l’acceptation jusqu’à validation du propriétaire.", "partner-muted"));
     add(quick, el("p", "La commission partenaire et les frais de plateforme VAlex de 0,50 % sont deux éléments distincts.", "partner-muted"));
   }
+  async function submitShopForReview(shopId) {
+    if (!window.confirm("Renvoyer cette boutique à l’équipe VAlex pour une nouvelle validation ? Elle ne sera pas publiée avant l’approbation de VAlex.")) return;
+    try {
+      const r = await DB().rpc("seller_partner_shop_submit_for_review", { p_shop_id: shopId });
+      if (r.error) throw r.error;
+      if (r.data !== true) throw new Error("Le serveur n’a pas confirmé la soumission.");
+      await refreshData();
+    } catch (e) {
+      window.alert("Soumission impossible : " + safeError(e));
+    }
+  }
   function shopCard(host, shop, ownerMode, onManage) {
     const row = add(host, el("article", null, "partner-shop"));
     avatar(row, shop);
@@ -364,11 +375,13 @@
     add(info, el("h3", shop.name || "Boutique VAlex"));
     const shopMeta = [shop.activity, shop.city || shop.department, shop.is_verified ? "Vérifiée par VAlex" : ""].filter(Boolean).join(" · ");
     add(info, el("p", shopMeta || "Boutique VAlex"));
-    const state = shop.status === "approved" && shop.is_active !== false ? "Boutique publiée" : statusText(shop.status);
+    const state = shop.status === "approved" && shop.is_active !== false ? "Boutique publiée" : shop.status === "rejected" ? "À corriger" : shop.status === "approved" ? "Désactivée" : statusText(shop.status);
     add(info, pill(state, statusClass(shop.status)));
+    if (ownerMode && shop.status === "rejected" && shop.rejected_reason) add(info, el("p", "Motif de refus : " + shop.rejected_reason, "partner-muted"));
     const actions = add(row, el("div", null, "partner-shop__actions"));
     if (shop.slug && shop.status === "approved" && shop.is_active !== false) add(actions, link("Voir la vitrine", "#/boutique/" + encodeURIComponent(shop.slug), "btn--primary"));
     if (ownerMode) add(actions, link("Gérer la boutique", "#/ma-boutique", "btn--quiet"));
+    if (ownerMode && shop.status === "rejected") add(actions, button("Renvoyer en validation", "btn--primary", () => submitShopForReview(shop.id)));
     if (onManage) add(actions, button("Ouvrir l’espace de travail", "btn--primary", onManage));
     if (!ownerMode && (!shop.slug || shop.status !== "approved" || shop.is_active === false)) add(actions, el("span", "Vitrine non publiée", "partner-muted"));
   }
