@@ -185,7 +185,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(sw, /valex-static-v6/);
   assert.doesNotMatch(sw, /valex-static-v4["\']/);
   assert.doesNotMatch(sw, /valex-static-v3["\']/);
-  for (const asset of ["/locale.js", "/account-programs.js", "/account-messaging.css?v=20261211-4", "/chat-viewport.js?v=20261211-2", "/pwa.js?v=20261211-force-update", "/moncash.svg", "/natcash.svg"]) {
+  for (const asset of ["/locale.js", "/account-programs.js", "/account-messaging.css?v=20261211-5", "/chat-viewport.js?v=20261211-2", "/pwa.js?v=20261211-force-update", "/moncash.svg", "/natcash.svg"]) {
     assert.ok(sw.includes(asset), `asset PWA attendu : ${asset}`);
   }
   assert.match(sw, /request\.mode === "navigate"/);
@@ -631,7 +631,7 @@ test("la messagerie propose une nouvelle conversation et des photos", () => {
   assert.ok(html.includes("open_conversation"));
   assert.ok(html.includes("message-attachments"));
   assert.ok(html.includes("attachment_path"));
-  assert.ok(html.includes("createSignedUrl(m.attachment_path,600)"));
+  assert.ok(html.includes("createSignedUrl(m.attachment_path,86400)"));
   assert.ok(!html.includes("VAlex ne les lit pas"));
   const css = site("account-messaging.css");
   assert.ok(css.includes("--va-chat-height"));
@@ -658,6 +658,21 @@ test("la section Ambassadeur est une ligne normale et aucun raccourci Worker n'e
   assert.ok(!worker.includes('Programme VAlex</strong><span style="display:flex;gap:8px;flex-wrap:wrap"><a href="#/programme-influenceur"'));
 });
 
+
+test("la messagerie prend en charge les notes vocales et la visionneuse photo", () => {
+  const html = site("index.html");
+  const css = site("account-messaging.css");
+  const migration = repoFile("supabase/migrations/20261211180000_private_message_audio_attachments.sql");
+  assert.ok(html.includes('id="mRecord"'));
+  assert.ok(html.includes("MediaRecorder"));
+  assert.ok(html.includes("msg-image-open"));
+  assert.ok(html.includes("va-image-viewer"));
+  assert.ok(html.includes("msg-audio"));
+  assert.ok(css.includes(".va-image-viewer.open"));
+  assert.ok(css.includes("max-height:88px"));
+  assert.ok(migration.includes("'audio/webm'"));
+  assert.ok(migration.includes("message_attachments_upload_sender"));
+});
 
 test("la migration protège les profils et les photos de conversation", () => {
   const migration = repoFile("supabase/migrations/20261205123000_social_profiles_private_message_attachments.sql");
