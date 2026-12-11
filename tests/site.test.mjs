@@ -1512,3 +1512,13 @@ test("la route IA ouvre le panneau et conserve le composeur visible avec pièces
   assert.match(edge, /let photoContext = ""/);
   assert.match(edge, /Image jointe : /);
 });
+
+
+test("le fil vidéo exclut les produits sans vidéo et la publication réserve le stockage", () => {
+  const html = site("index.html");
+  assert.match(html, /list=list\.filter\(p=>!!p\.video_path&&!p\.is_demo\)/);
+  assert.match(html, /p_bucket:'product-videos'/);
+  assert.match(html, /p_duration_seconds:Math\.ceil\(duration\)/);
+  assert.match(html, /hydrateStagedMediaPreviews\(ownPaths\)/);
+  assert.match(html, /Vidéo publiée dans le fil Vidéos\. Le produit reste dans le catalogue\./);
+});

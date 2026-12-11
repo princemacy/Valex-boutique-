@@ -2253,7 +2253,14 @@ async function fetchCatalog(opts){
   if(opts.maxPrice)q=q.lte('min_price_cents',opts.maxPrice);
   const {data,error}=await q;
   if(error){fail(error,'Catalogue');return [];}
-  return data||[];
+  const rows=data||[];
+  // Les aperçus privés sont réservés au vendeur propriétaire.
+  if(S.user&&S.shop&&rows.length){
+    const ownPaths=rows.filter(p=>p.shop_id===S.shop.id)
+      .flatMap(p=>Array.isArray(p.image_paths)?p.image_paths:[]);
+    await hydrateStagedMediaPreviews(ownPaths);
+  }
+  return rows;
 }
 
 /* ==========================================================
@@ -2531,7 +2538,7 @@ function pcard(p,i){
   const tags=[];
   if(p.is_demo)tags.push('<span class="badge badge--demo">Exemple</span>');
   if(!p.total_stock&&!p.is_demo)tags.push('<span class="badge badge--out">Épuisé</span>');
-  if(p.video_path)tags.push('<span class="badge badge--live">'+ico('play',2)+'Vidéo</span>');
+  if(p.video_path)tags.push('<span class="badge badge--live">'+ico('play',2)+'Vidéo disponible</span>');
   return '<button class="pcard" data-p="'+attr(p.id)+'" style="animation-delay:'+Math.min(i||0,12)*.04+'s">'+
     '<span class="pcard__img">'+(cover?'<img src="'+attr(cover)+'" alt="" loading="lazy">':ico('box'))+
     (tags.length?'<span class="pcard__tags">'+tags.join('')+'</span>':'')+'</span>'+
@@ -4274,7 +4281,8 @@ Object.assign(V,{
       if(!list.length){ $('#feedL').innerHTML='<div class="feed__empty"><h3>Aucune boutique suivie</h3><p>Dans « Pour toi », touchez « Suivre » sous une boutique qui vous plaît.</p><button class="btn btn--mango" id="goPour">Voir « Pour toi »</button></div>';
         $('#goPour').onclick=()=>{sessionStorage.setItem('valex_feed','pour');this.feed();}; return; }
     }
-    list=[...list.filter(p=>p.video_path&&!p.is_demo),...list.filter(p=>!p.video_path&&!p.is_demo),...list.filter(p=>p.is_demo)];
+    // Le fil Vidéos ne contient que des publications vidéo réelles.
+  list=list.filter(p=>!!p.video_path&&!p.is_demo);
     if(startId){const i=list.findIndex(p=>p.id===startId); if(i>0)list=[list[i],...list.slice(0,i),...list.slice(i+1)];}
     if(!list.length){ $('#feedL').innerHTML='<div class="feed__empty"><h3>Aucune vidéo disponible</h3><p>Les vidéos des vendeurs apparaîtront ici dès leur publication.</p></div>'; return; }
     let favs=[]; if(S.user){const {data}=await sb.from('favorites').select('product_id').eq('user_id',S.user.id);
@@ -6027,25 +6035,56 @@ V.feed=async function(startId){
   if(S.shop){ top.insertAdjacentHTML('beforeend','<button class="feed__add" id="vAdd" aria-label="Publier une vidéo">'+ico('plus',2.6)+'</button>'); $('#vAdd').onclick=publishVideo; }
 };
 })();
+async function videoDuration(file){
+  const url=URL.createObjectURL(file);
+  try{return await new Promise((resolve,reject)=>{
+    const el=document.createElement('video');el.preload='metadata';
+    el.onloadedmetadata=()=>resolve(Number.isFinite(el.duration)?el.duration:0);
+    el.onerror=()=>reject(new Error('Impossible de lire cette vidéo.'));
+    el.src=url;
+  });}finally{URL.revokeObjectURL(url);}
+}
 async function publishVideo(){
-  const {data:ps}=await sb.from('products').select('id,title,video_path').eq('shop_id',S.shop.id).order('created_at',{ascending:false});
-  if(!(ps||[]).length)return ask({title:'Publier une vidéo',body:'<p>Publiez d\'abord un produit : la vidéo est toujours reliée à un produit, pour que les clients puissent l\'acheter en la regardant.</p>',ok:'Ajouter un produit',cancel:'Fermer'}).then(y=>{if(y)go('#/produits/nouveau');});
-  const ok=await ask({title:'Publier une vidéo',body:'<div class="field"><label for="vpP">Pour quel produit ?</label><select id="vpP">'+ps.map(p=>'<option value="'+p.id+'">'+esc(p.title)+(p.video_path?' (a déjà une vidéo)':'')+'</option>').join('')+'</select></div>'+
-    '<div class="field" style="margin:0"><label for="vpF">Votre vidéo</label><input type="file" id="vpF" accept="video/*" capture="environment"><div class="hint">10 à 30 secondes, verticale, 30 Mo maximum. Filmez l\'article en main.</div></div>',ok:'Publier'});
+  if(!S.user||!S.shop)return toast('Connectez-vous avec votre compte vendeur pour publier une vidéo.');
+  const {data:ps,error:productsError}=await sb.from('products').select('id,title,video_path').eq('shop_id',S.shop.id).order('created_at',{ascending:false});
+  if(productsError)return fail(productsError,'Produits');
+  if(!(ps||[]).length)return ask({title:'Publier une vidéo',body:'<p>Publiez d\'abord un produit : la vidéo est reliée à sa fiche, mais reste une publication distincte dans le fil Vidéos.</p>',ok:'Ajouter un produit',cancel:'Fermer'}).then(y=>{if(y)go('#/produits/nouveau');});
+  const ok=await ask({title:'Publier une vidéo',body:'<div class="field"><label for="vpP">Produit associé</label><select id="vpP">'+ps.map(p=>'<option value="'+p.id+'">'+esc(p.title)+(p.video_path?' (remplacer la vidéo existante)':'')+'</option>').join('')+'</select></div>'+
+    '<div class="field" style="margin:0"><label for="vpF">Votre vidéo</label><input type="file" id="vpF" accept="video/mp4,video/webm,video/quicktime" capture="environment"><div class="hint">10 à 30 secondes, verticale, 30 Mo maximum. MP4, WebM ou MOV.</div></div>',ok:'Publier'});
   if(!ok)return;
-  const pid=$('#vpP')?$('#vpP').value:null, f=$('#vpF')&&$('#vpF').files[0];
-  if(!f)return toast('Choisissez une vidéo.');
-  if(f.size>30*1024*1024)return toast('Vidéo trop lourde : 30 Mo maximum.');
+  const pid=$('#vpP')?$('#vpP').value:null,file=$('#vpF')&&$('#vpF').files[0];
+  if(!pid)return toast('Choisissez le produit associé.');
+  if(!file)return toast('Choisissez une vidéo.');
+  if(!['video/mp4','video/webm','video/quicktime'].includes(file.type))return toast('Format refusé. Utilisez MP4, WebM ou MOV.');
+  if(file.size<=0||file.size>30*1024*1024)return toast('La vidéo doit peser 30 Mo maximum.');
+  let path=null,assetId=null;
   try{
-    // Le serveur coupe aussi l'envoi à 95 % de stockage ; ici on évite
-    // d'envoyer 30 Mo pour rien et on affiche le message fixe.
-    try{ const {data:vs}=await sb.rpc('service_state',{p_service:'video_upload'}); if(vs&&vs.available===false)return toast('L\'envoi de vidéos est momentanément indisponible. Réessayez plus tard.'); }catch(e){}
+    const {data:vs,error:stateError}=await sb.rpc('service_state',{p_service:'video_upload'});
+    if(stateError)throw stateError;
+    if(vs&&vs.available===false)return toast('L\'envoi de vidéos est momentanément indisponible. Réessayez plus tard.');
+    const duration=await videoDuration(file);
+    if(duration<10||duration>30)return toast('La vidéo doit durer entre 10 et 30 secondes.');
+    const ext=({'video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov'})[file.type];
+    const nonce=window.crypto&&window.crypto.randomUUID?window.crypto.randomUUID().replace(/-/g,''):String(Date.now())+Math.random().toString(16).slice(2);
+    path=S.user.id+'/'+Date.now()+'-'+nonce+'.'+ext;
+    const {data:claim,error:claimError}=await sb.rpc('storage_claim',{p_shop:S.shop.id,p_product:pid,p_bucket:'product-videos',p_path:path,p_mime:file.type,p_bytes:file.size,p_sha256:null,p_width:null,p_height:null,p_duration_seconds:Math.ceil(duration)});
+    if(claimError)throw claimError;assetId=claim||null;
     toast('Envoi de la vidéo… gardez la page ouverte.');
-    const ext=(f.name.split('.').pop()||'mp4').toLowerCase().replace(/[^a-z0-9]/g,'')||'mp4', path=S.user.id+'/'+Date.now()+'.'+ext;
-    const {error}=await sb.storage.from('product-videos').upload(path,f,{contentType:f.type||'video/mp4',upsert:false}); if(error)throw error;
-    const {error:e2}=await sb.from('products').update({video_path:path}).eq('id',pid); if(e2)throw e2;
-    toast('Vidéo publiée.'); V.feed(pid);
+    const {error:uploadError}=await sb.storage.from('product-videos').upload(path,file,{cacheControl:'3600',contentType:file.type,upsert:false});
+    if(uploadError)throw uploadError;
+    const old=ps.find(p=>p.id===pid);
+    const {data:updated,error:updateError}=await sb.from('products').update({video_path:path}).eq('id',pid).eq('shop_id',S.shop.id).select('id').maybeSingle();
+    if(updateError)throw updateError;
+    if(!updated)throw new Error('Le produit n’a pas été mis à jour. Rechargez la page et réessayez.');
+    if(old&&old.video_path&&old.video_path!==path){
+      const {data:oldAsset}=await sb.from('media_assets').select('id').eq('shop_id',S.shop.id).eq('bucket','product-videos').eq('storage_path',old.video_path).maybeSingle();
+      await sb.storage.from('product-videos').remove([old.video_path]);
+      if(oldAsset&&oldAsset.id)await storageRelease(oldAsset.id,'vidéo remplacée');
+    }
+    toast('Vidéo publiée dans le fil Vidéos. Le produit reste dans le catalogue.');V.feed(pid);
   }catch(err){
+    if(path)await sb.storage.from('product-videos').remove([path]).catch(()=>{});
+    if(assetId)await storageRelease(assetId,'publication vidéo échouée');
     if(/momentanément indisponible/i.test(String(err&&err.message)))return toast('L\'envoi de vidéos est momentanément indisponible. Réessayez plus tard.');
     fail(err,'Vidéo');
   }
