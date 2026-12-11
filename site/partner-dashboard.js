@@ -151,9 +151,8 @@
     const top = document.getElementById("topbar");
     if (top) {
       top.replaceChildren();
-      const back = button("←", "iconbtn", () => { location.hash = "#/compte"; });
-      back.setAttribute("aria-label", "Retour au compte");
-      add(top, back); add(top, el("strong", title)); add(top, el("span", null, "topbar__sp"));
+      add(top, el("strong", title));
+      add(top, el("span", null, "topbar__sp"));
     }
     const host = ROOT();
     if (!host) return null;
@@ -222,7 +221,12 @@
     add(modeRow, el("span", S.mode === "seller" ? "Gestion propriétaire" : "Espace partenaire", "partner-mode-label"));
     const shell = add(page, el("div", null, "partner-shell"));
     const nav = add(shell, el("nav", null, "partner-nav"));
-    nav.setAttribute("aria-label", S.mode === "seller" ? "Navigation de gestion des partenariats" : "Navigation du partenaire");
+    nav.setAttribute("aria-label", S.mode === "seller" ? "Tableau de bord et navigation de gestion des partenariats" : "Tableau de bord et navigation du partenaire");
+    const navHead = add(nav, el("div", null, "partner-nav__head"));
+    add(navHead, el("span", "VALEX", "partner-nav__brand"));
+    add(navHead, el("strong", "TABLEAU DE BORD"));
+    add(navHead, el("p", S.mode === "seller" ? "Gestion des partenariats" : "Espace partenaire"));
+    add(nav, button("←  Retour à VAlex", "partner-nav__back", () => { location.hash = "#/compte"; }));
     const content = add(shell, el("main", null, "partner-content"));
     tabsFor(S.mode).forEach(([key, label]) => {
       const b = button(label, "partner-nav__item" + (S.tab === key ? " is-active" : ""), () => {
@@ -815,8 +819,8 @@
         if (existingToolbar) existingToolbar.remove();
         const existingTop = $(".partner-top-dashboard", pageNode);
         if (existingTop) existingTop.remove();
-        renderTopDashboard(pageNode, S.data);
         const layout = renderNav(pageNode, modes);
+        renderTopDashboard(layout.content, S.data);
         const heading = add(layout.content, el("div", null, "partner-view-heading"));
         const labels = {
           overview: ["Vue d’ensemble", "Un aperçu fiable de votre activité."],
