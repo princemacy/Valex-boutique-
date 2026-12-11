@@ -33,9 +33,12 @@ export function getRegistration() {
   }
   if (!registrationPromise) {
     registrationPromise = navigator.serviceWorker
-      .register(SW_URL, { scope: "/" })
+      .register(SW_URL, { scope: "/", updateViaCache: "none" })
       .then(async (registration) => {
         await navigator.serviceWorker.ready;
+        if (typeof registration.update === "function") {
+          await registration.update().catch(() => {});
+        }
         return registration;
       })
       .catch((error) => {
