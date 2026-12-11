@@ -25,7 +25,7 @@
     "Supprimer le compte du propriétaire ou modifier sa sécurité",
     "S’accorder soi-même des autorisations"
   ];
-  const S = { mode: "partner", tab: "overview", filter: "all", query: "", expanded: null, data: null, user: null, loading: false, activeShopId: null };
+  const S = { mode: "partner", tab: "overview", filter: "all", query: "", expanded: null, data: null, user: null, loading: false, activeShopId: null, drawerKeyBound: false };
   const $ = (s, p = document) => p.querySelector(s);
   const el = (tag, value, cls) => {
     const n = document.createElement(tag);
@@ -211,6 +211,12 @@
     if (open) {
       const close = $(".partner-drawer__close", layer);
       if (close) close.focus();
+      if (!S.drawerKeyBound) {
+        S.drawerKeyBound = true;
+        document.addEventListener("keydown", event => {
+          if (event.key === "Escape" && $(".partner-drawer-layer.is-open")) setDashboardDrawer(false);
+        });
+      }
     } else if (trigger) {
       trigger.focus();
     }
@@ -992,6 +998,7 @@
     if (hash.startsWith(PARTNER_ROUTE)) renderDashboard("partner");
     else if (hash.startsWith(OWNER_ROUTE)) renderDashboard("seller");
     else if (hash.startsWith(INVITE_ROUTE)) invitationPage();
+    else if ($(".partner-drawer-layer")) setDashboardDrawer(false);
   }
   window.VAlexPartnerDashboard = { render: renderDashboard, refresh: refreshData };
   window.addEventListener("hashchange", route);
