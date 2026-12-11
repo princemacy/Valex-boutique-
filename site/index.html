@@ -2168,11 +2168,14 @@ async function upload(bucket,file,max,q,opts){
 async function hydrateStagedMediaPreviews(paths){
   const list=[...new Set((Array.isArray(paths)?paths:[]).filter(p=>typeof p==='string'&&p&&!p.startsWith('demo:')))];
   if(!list.length||!S.shop||!S.shop.id)return;
-  const {data,error}=await sb.from('media_assets').select('storage_path').eq('shop_id',S.shop.id).eq('bucket','media-staging').in('storage_path',list);
+  const {data,error}=await sb.from('media_assets').select('id,storage_path').eq('shop_id',S.shop.id).eq('bucket','media-staging').in('storage_path',list);
   if(error)return;
   await Promise.all((data||[]).map(async a=>{
-    const {data:signed,error:signError}=await sb.storage.from('media-staging').createSignedUrl(a.storage_path,300);
-    if(!signError&&signed&&signed.signedUrl)STAGED_MEDIA_URLS.set(a.storage_path,signed.signedUrl);
+    const {data:signed,error:signError}=await sb.storage.from('media-staging').createSignedUrl(a.storage_path,3600);
+    if(!signError&&signed&&signed.signedUrl){
+      STAGED_MEDIA_URLS.set(a.storage_path,signed.signedUrl);
+      STAGED_MEDIA_ASSETS.set(a.storage_path,a.id);
+    }
   }));
 }
 async function attachStagedProductMedia(paths,productId){
@@ -2180,14 +2183,19 @@ async function attachStagedProductMedia(paths,productId){
   if(!list.length)return {pending:0};
   const {data,error}=await sb.from('media_assets').select('id,product_id,bucket,status,storage_path').eq('shop_id',S.shop.id).eq('bucket','media-staging').in('storage_path',list);
   if(error)throw error;
-  for(const asset of data||[]){
+  const assets=data||[];
+  const available=new Set(assets.map(asset=>asset.storage_path));
+  const expectedStaged=list.filter(path=>STAGED_MEDIA_URLS.has(path)||STAGED_MEDIA_ASSETS.has(path));
+  const missing=expectedStaged.filter(path=>!available.has(path));
+  if(missing.length)throw new Error('Une ou plusieurs photos privées ne sont plus accessibles. Rechargez le formulaire et réessayez.');
+  for(const asset of assets){
     if(asset.product_id&&asset.product_id!==productId)throw new Error('Une photo est déjà rattachée à un autre produit.');
     if(!asset.product_id){
       const {error:attachError}=await sb.rpc('storage_attach_product',{p_asset:asset.id,p_product:productId});
       if(attachError)throw attachError;
     }
   }
-  return {pending:(data||[]).filter(a=>['pending','quarantined'].includes(a.status)).length};
+  return {pending:assets.filter(a=>['pending','quarantined'].includes(a.status)).length};
 }
 
 /* ==========================================================
