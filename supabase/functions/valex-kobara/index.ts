@@ -183,8 +183,8 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
   // Une même recharge utilisateur/montant/moyen réutilise la même clé pendant 30 minutes.
   const requestedKey=String(b.idempotency_key??"").trim();
   let idempotencyKey=requestedKey||("legacy-"+userId+"-"+String(amountCents??0)+"-"+method+"-"+String(Math.floor(Date.now()/1800000)));
-  if(amountCents===null||amountCents<10000||amountCents>100000000||!["moncash","natcash"].includes(method))
-    return out({error:"Recharge invalide. Montant autorisé : 100 à 1 000 000 HTG."},422,req.headers.get("origin"));
+  if(amountCents===null||amountCents<10000||amountCents>100000000||method!=="moncash")
+    return out({error:"Recharge MonCash invalide. Montant autorisé : 100 à 1 000 000 HTG. NatCash est temporairement indisponible."},422,req.headers.get("origin"));
   if(!requestedKey){
     const {data:active,error:activeError}=await db.from("buyer_wallet_topups")
       .select("id,idempotency_key")
