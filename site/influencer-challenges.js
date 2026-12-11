@@ -628,11 +628,12 @@
       const field=(parent,labelText,type,value)=>{const w=add(parent,el("div",null,"vxch-field"));add(w,el("label",labelText));const x=add(w,el("input"));x.type=type;x.value=value==null?"":String(value);if(type==="number"){x.min="0";x.step="1";x.required=true;}return x;};
       const views=field(grid,"Nombre de vues constaté","number",p.views_latest||"");
       const published=field(grid,"Date de publication","datetime-local",p.video_published_at?dateTimeLocal(p.video_published_at):"");
-      const pubLabel=add(form,el("label",null,"vxch-checkbox")), isPublic=add(pubLabel,el("input"));isPublic.type="checkbox";isPublic.checked=true;add(pubLabel,el("span","La vidéo est publique et accessible sans restriction."));
+      published.required=true;
+      const pubLabel=add(form,el("label",null,"vxch-checkbox")), isPublic=add(pubLabel,el("input"));isPublic.type="checkbox";add(pubLabel,el("span","La vidéo est publique et accessible sans restriction."));
       const ownerLabel=add(form,el("label",null,"vxch-checkbox")), owner=add(ownerLabel,el("input"));owner.type="checkbox";add(ownerLabel,el("span","J’ai vérifié que le compte et la vidéo appartiennent bien au créateur candidat."));
       const noteWrap=add(form,el("div",null,"vxch-field"));add(noteWrap,el("label","Note d’administration (facultative)"));const noteInput=add(noteWrap,el("textarea"));noteInput.maxLength=500;noteInput.placeholder="Éléments contrôlés, motif de réserve ou précision…";
       const submit=add(form,el("button","Enregistrer le contrôle","vxch-btn gold"));submit.type="submit";
-      form.addEventListener("submit",async e=>{e.preventDefault();const count=Number(views.value);if(!Number.isSafeInteger(count)||count<0)return toast("Nombre de vues invalide.",true);if(!owner.checked&&!confirm("La propriété du compte n’est pas confirmée. La participation sera placée en litige et aucun paiement ne sera effectué. Continuer ?"))return;submit.disabled=true;
+      form.addEventListener("submit",async e=>{e.preventDefault();const count=Number(views.value);if(!Number.isSafeInteger(count)||count<0)return toast("Nombre de vues invalide.",true);if(!published.value)return toast("Renseignez la date de publication vérifiée.",true);if(!owner.checked&&!confirm("La propriété du compte n’est pas confirmée. La participation sera placée en litige et aucun paiement ne sera effectué. Continuer ?"))return;submit.disabled=true;
         try{const {data,error}=await DB().rpc("admin_challenge_review",{p_participation:p.participation_id,p_views:count,p_is_public:isPublic.checked,p_published_at:published.value?new Date(published.value).toISOString():null,p_owner_matches:owner.checked,p_note:noteInput.value.trim()||null});if(error)throw error;toast("Contrôle enregistré : "+((data&&data.status)||"ok"));await render();}
         catch(err){toast("Contrôle non enregistré : "+formatError(err),true);submit.disabled=false;}
       });
