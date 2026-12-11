@@ -178,7 +178,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v38/);
+  assert.match(sw, /valex-static-v39/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
@@ -319,7 +319,7 @@ test("un chargement bloqué quitte le skeleton et propose une vraie reprise", ()
   assert.match(html, /Le chargement est bloqué/);
   assert.match(html, /id="retryView"/);
   assert.match(html, /retry\.onclick=\(\)=>route\(\)/);
-  assert.match(html, /Aucune vidéo disponible/);
+  assert.match(html, /Aucune vidéo pour le moment/);
 });
 
 test("les squelettes reprennent la structure des cartes et des vues réelles", () => {
@@ -968,7 +968,7 @@ test("les défis influenceurs à paliers sont reliés au Worker, à Supabase et 
   assert.match(challenge, /influencer_campaign_close/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /influencer-challenges\.js\?v=20261211-tiered1/);
-  assert.match(sw, /valex-static-v38/);
+  assert.match(sw, /valex-static-v39/);
   assert.match(wrangler, /binding = "MEDIA_BUCKET"/);
   assert.match(wrangler, /bucket_name = "valexboutique"/);
   assert.doesNotMatch(sw, /valex-static-v23/);
@@ -1110,7 +1110,7 @@ test("wallet buyer normalizes topup and deducts the fee from the recharge amount
   assert.ok(wallet.includes("Montant payé chez Kobara"));
   assert.ok(wallet.includes("Session à vérifier"));
   assert.ok(wallet.includes("Paiement non confirmé"));
-  assert.ok(edge.includes("fee_cents:Math.round(amountCents*340/10000)"));
+  assert.ok(edge.includes("const feeCents=Math.round(amountCents*340/10000)") && edge.includes("fee_cents:feeCents"));
   assert.ok(edge.includes("charge_amount_cents:amountCents"));
   assert.ok(edge.includes("t.charge_amount_cents??t.amount_cents"));
 });
@@ -1256,11 +1256,11 @@ test("Luma et Luma Pro restent intégrées au panneau avec préparation photo", 
 });
 test("recharges acheteur: retenue, montant net et limites 100 HTG à 1M HTG",()=>{
  const js=site("buyer-wallet.js"),edge=repoFile("supabase/functions/valex-kobara/index.ts"),migration=repoFile("supabase/migrations/20261207230000_buyer_wallet_net_fee_and_limits.sql");
- assert.ok(js.includes("min_topup:100,max_topup:1000000"));
+ assert.ok(js.includes("in:100,max:1000000"));
  assert.ok(js.includes("Retenue VAlex (3,4 %)"));
  assert.ok(edge.includes("amountCents<10000||amountCents>100000000"));
  assert.ok(edge.includes("Math.round(amountCents*340/10000)"));
- assert.ok(edge.includes("chargeCents=amountCents"));
+ assert.ok(edge.includes("chargeCents=Number(topup.charge_amount_cents)"));
  assert.ok(edge.includes("net_amount_cents:netCents"));
  assert.ok(migration.includes("between 10000 and 100000000"));
  assert.ok(migration.includes("t.net_amount_cents"));
@@ -1556,9 +1556,9 @@ test("les trois animations et le chargement global flouté sont intégrés", () 
 
 test("le service worker invalide le cache précédent et précache les animations", () => {
   const worker = site("sw.js");
-  assert.match(worker, /const CACHE = "valex-static-v38"/);
+  assert.match(worker, /const CACHE = "valex-static-v39"/);
   const embedded = site("_worker.js");
-  assert.ok(embedded.includes("valex-static-v38"), "Worker must serve the current PWA cache version");
+  assert.ok(embedded.includes("valex-static-v39"), "Worker must serve the current PWA cache version");
   assert.ok(embedded.includes("/partner-dashboard.css?v=20261211-partner-drawer2"));
   assert.ok(embedded.includes("/partner-dashboard.js?v=20261211-partner-drawer2"));
   assert.ok(embedded.includes("/account-messaging.css?v=20261211-5"));
@@ -1733,7 +1733,7 @@ test("les ressources partenaires sont versionnées et le cache PWA est invalidé
   const sw = site("sw.js");
   assert.ok(html.includes("/partner-dashboard.js?v=20261211-partner-drawer2"));
   assert.ok(html.includes("/partner-dashboard.css?v=20261211-partner-drawer2"));
-  assert.ok(sw.includes('const CACHE = "valex-static-v38"'));
+  assert.ok(sw.includes('const CACHE = "valex-static-v39"'));
   assert.ok(sw.includes("/partner-dashboard.css?v=20261211-partner-drawer2"));
 });
 
