@@ -1116,7 +1116,7 @@ test("wallet buyer normalizes topup and deducts the fee from the recharge amount
 });
 
 
-test("Kobara utilise le checkout hébergé officiel et masque NatCash indisponible", () => {
+test("Kobara utilise le checkout hébergé officiel et désactive NatCash indisponible", () => {
   const edge = repoFile("supabase/functions/valex-kobara/index.ts");
   const wallet = site("buyer-wallet.js");
   const page = site("buyer-wallet.html");
@@ -1125,7 +1125,7 @@ test("Kobara utilise le checkout hébergé officiel et masque NatCash indisponib
   assert.doesNotMatch(edge, /NatCash est temporairement indisponible dans Kobara/);
   const natcashButton = wallet.slice(wallet.indexOf('data-m="natcash"'), wallet.indexOf('data-m="natcash"') + 140);
   assert.ok(natcashButton.includes("NatCash"), "NatCash est proposé dans le sélecteur");
-  assert.doesNotMatch(natcashButton, /disabled|indisponible/i);
+  assert.match(natcashButton, /disabled|indisponible/i);
   assert.match(wallet, /location\.href=d\.payment_url/);
   assert.match(page, /buyer-wallet\.js\?v=20261211-moncash-prefill2/);
 });

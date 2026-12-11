@@ -45,7 +45,7 @@ test("la base protège les auteurs et les boutiques associées aux publications 
 
 test("les publications associées respectent aussi les droits médias des partenaires", () => {
   const delegates = read("supabase/migrations/20261211212712_video_posts_allow_media_delegates.sql");
-  assert.match(delegates, /private\\.influencer_shop_has_permission/);
-  assert.match(delegates, /media\\.manage/);
-  assert.match(delegates, /s\\.status = 'approved'/);
+  assert.ok(delegates.includes("private.influencer_shop_has_permission"));
+  assert.ok(delegates.includes("'media.manage'"));
+  assert.ok(delegates.includes("s.status = 'approved'"));
 });
