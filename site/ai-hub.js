@@ -61,8 +61,8 @@ const CSS = `
 .vahub-image{display:block;max-width:190px;max-height:190px;object-fit:contain;border-radius:10px;margin-top:7px}
 .vahub-typing{font-size:12px;color:#8A6A28;padding:2px 4px}
 .vahub-status{min-height:18px;padding:2px 14px 5px;font-size:11px;color:#A15B18;background:#FFFCF7}
-.vahub-composer{display:flex;gap:8px;align-items:flex-end;padding:9px 12px;background:#FFFCF7;border-top:1px solid #E8E4DE}
-.vahub-composer textarea{flex:1;min-width:0;resize:none;min-height:44px;max-height:120px;border:1px solid #E2E3E6;border-radius:15px;padding:10px 12px;background:#F8F8F8;font:inherit;font-size:14px;color:#17223B}
+.vahub-composer{display:flex!important;flex:0 0 auto;position:relative;z-index:2;gap:8px;align-items:flex-end;padding:9px 12px calc(9px + env(safe-area-inset-bottom,0px));background:#FFFCF7;border-top:1px solid #E8E4DE;visibility:visible;opacity:1}
+.vahub-composer textarea{display:block!important;visibility:visible;flex:1 1 auto;min-width:0;resize:none;min-height:44px;max-height:120px;border:1px solid #E2E3E6;border-radius:15px;padding:10px 12px;background:#F8F8F8;font:inherit;font-size:14px;color:#17223B}
 .vahub-send,.vahub-photo{width:44px;height:44px;flex:0 0 auto;display:grid;place-items:center;border-radius:14px;border:1px solid #FF6A00;background:#FF6A00;color:#fff;cursor:pointer}
 .vahub-send svg,.vahub-photo svg{width:20px;height:20px}
 .vahub-send:disabled{opacity:.45;cursor:not-allowed}
@@ -122,7 +122,7 @@ function mountVAlexAIHub() {
       <form class="vahub-composer" id="vahub-form" autocomplete="off">
         <textarea id="vahub-input" rows="1" maxlength="2000" placeholder="Écrivez votre message…" aria-label="Votre message"></textarea>
         <input id="vahub-file" type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif" hidden>
-        <button type="button" class="vahub-photo" id="vahub-photo-btn" aria-label="Joindre une photo pour Luma" title="Joindre une photo pour Luma" hidden>${ICONS.image}</button>
+        <button type="button" class="vahub-photo" id="vahub-photo-btn" aria-label="Joindre une image" title="Joindre une image">${ICONS.image}</button>
         <button type="submit" class="vahub-send" id="vahub-send" aria-label="Envoyer" disabled>${ICONS.send}</button>
       </form>
     </section>`;
@@ -309,7 +309,9 @@ function mountVAlexAIHub() {
     const assistant = selectedAssistant();
     $("vahub-current-title").textContent = state.current?.title || "Nouvelle conversation";
     $("vahub-current-subtitle").textContent = assistant.name + " · " + assistant.role;
-    $("vahub-photo-btn").hidden = !assistant.photo;
+    $("vahub-photo-btn").hidden = false;
+    $("vahub-photo-btn").setAttribute("aria-label", "Joindre une image à " + assistant.name);
+    $("vahub-photo-btn").title = "Joindre une image à " + assistant.name;
   }
 
   function messagePersona(message) {
@@ -670,11 +672,11 @@ function mountVAlexAIHub() {
         conversation_id: conversation.id,
         language: /(?:^|[\\s,.!?])(?:mwen|pale|moun|kijan|poukisa|bonjou|mèsi|mesi|kòb|kob|livrezon|komann)(?=$|[\\s,.!?])/i.test(value) ? "ht" : "fr",
       };
+      if (state.photoData) body.image = state.photoData.slice("data:image/jpeg;base64,".length);
       if (assistant.photo) {
         if (!state.photoData) throw new Error("Joignez une photo pour utiliser Luma.");
         body.photo_action = photoActionFor(value);
         body.prompt = value.slice(0, 600);
-        body.image = state.photoData.slice("data:image/jpeg;base64,".length);
       }
       const { data, error } = await client().functions.invoke(AI_ENDPOINT, { body });
       if (error) {
@@ -909,7 +911,14 @@ function mountVAlexAIHub() {
     cleanUrl.searchParams.delete("open-ai");
     history.replaceState(history.state, "", cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
     openPanel();
+  } else if (location.hash === "#/assistant") {
+    // La route IA masque le lanceur : elle doit donc ouvrir directement la conversation.
+    openPanel();
   }
+  window.addEventListener("hashchange", () => {
+    if (location.hash === "#/assistant") openPanel();
+    else if (state.open) closePanel();
+  });
 }
 
 if (document.readyState === "loading") {

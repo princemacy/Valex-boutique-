@@ -1499,3 +1499,15 @@ test("le service worker invalide le cache précédent et précache les animation
   assert.match(worker, /"\/loading-animations\.css\?v=20261210-4"/);
   assert.match(worker, /"\/loading-animations\.js\?v=20261210-4"/);
 });
+
+test("la route IA ouvre le panneau et conserve le composeur visible avec pièces jointes", () => {
+  const hub = site("ai-hub.js");
+  const edge = repoFile("supabase/functions/valex-ai/index.ts");
+  assert.ok(hub.includes('location.hash === "#/assistant"'));
+  assert.match(hub, /window\.addEventListener\("hashchange"/);
+  assert.match(hub, /vahub-composer\{display:flex!important;flex:0 0 auto/);
+  assert.match(hub, /id="vahub-photo-btn" aria-label="Joindre une image"/);
+  assert.match(hub, /body\.image = state\.photoData/);
+  assert.match(edge, /let photoContext = ""/);
+  assert.match(edge, /Image jointe : /);
+});
