@@ -3,7 +3,7 @@
 Every VAlex product receives a permanent numeric identifier of exactly ten digits. The identifier is public and stable; it is not an authentication secret.
 
 ## Data returned
-Only a published, non-demo product in an approved and active shop is returned. The response may include public product attributes, price, public variants, approved product images, category and public shop identity. Drafts, unapproved images, owner credentials, customer data, orders, wallet/payment information and private seller data are excluded.
+By default, a key with `products:read:public` can read only published, non-demo products in approved and active shops, with approved images. If the owner explicitly grants `products:read:owned`, that key can also read drafts and pending photos belonging to shops that owner controls; private photo URLs are signed and expire after five minutes. No key can read another seller’s drafts, owner credentials, customer data, orders, wallet/payment information or private seller data.
 
 ## API base
 `https://amigpgmtbyfobbcjlave.supabase.co/functions/v1/valex-product-api`
