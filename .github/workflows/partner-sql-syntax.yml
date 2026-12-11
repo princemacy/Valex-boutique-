@@ -8,6 +8,7 @@ on:
       - main
       - feature/partner-influencer-wallet
       - feature/partner-dashboard
+      - fix/partner-portal-dark-email-flow
   pull_request:
     branches:
       - main
@@ -41,6 +42,13 @@ jobs:
       PGDATABASE: valex_migration_ci
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check partner frontend JavaScript syntax
+        run: node --check site/partner-dashboard.js && node --check site/account-programs.js && node --check site/sw.js
+      - name: Run VAlex site regression tests
+        run: node --test tests/site.test.mjs
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -60,6 +68,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261211120731_seller_partner_permission_dependencies.sql
       - name: Apply shop review submission migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261211121220_seller_partner_shop_review_submission.sql
+      - name: Apply partner email delivery tracking migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261211135000_seller_partner_email_delivery_tracking.sql
       - name: Verify partner and dashboard schema objects
         run: |
           psql -v ON_ERROR_STOP=1 -c "select to_regclass('public.seller_partner_agreements'), to_regclass('public.seller_partner_commission_debts'), to_regprocedure('public.seller_partner_invitation_decide(text,boolean,text[])'), to_regprocedure('public.seller_partner_dashboard_summary()'), to_regprocedure('public.seller_partner_commission_history(text,integer)'), to_regprocedure('public.seller_partner_invitation_cancel(uuid)'), to_regprocedure('private.influencer_commission_release_due(integer)'), to_regprocedure('private.influencer_shop_has_permission(uuid,text)'), to_regprocedure('public.seller_partner_shop_context(uuid)'), to_regprocedure('public.seller_partner_shop_orders(uuid)'), to_regprocedure('public.seller_partner_shop_content_update(uuid,text,text,text,text,text)'), to_regprocedure('public.seller_partner_permissions_set(uuid,text[])'), to_regprocedure('public.seller_partner_shop_submit_for_review(uuid)');"

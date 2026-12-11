@@ -7,6 +7,7 @@ migrations = [
     Path("supabase/migrations/20261211104409_seller_partner_permissions_and_context.sql"),
     Path("supabase/migrations/20261211120731_seller_partner_permission_dependencies.sql"),
     Path("supabase/migrations/20261211121220_seller_partner_shop_review_submission.sql"),
+    Path("supabase/migrations/20261211135000_seller_partner_email_delivery_tracking.sql"),
 ]
 for migration in migrations:
     statements = parse_sql(migration.read_text(encoding="utf-8"))

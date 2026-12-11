@@ -1575,11 +1575,17 @@ test("les espaces propriétaire et partenaire possèdent des rubriques séparée
   }
 });
 
-test("un e-mail d’invitation exige la confirmation explicite du mailer", () => {
+test("un e-mail d’invitation distingue l’acceptation Brevo de la livraison réelle", () => {
   const dashboard = site("partner-dashboard.js");
+  const mailer = repoFile("supabase/functions/valex-influencer-mailer/index.ts");
   assert.ok(dashboard.includes('client.functions.invoke("valex-influencer-mailer"'));
   assert.ok(dashboard.includes("sent.data.ok !== true"));
-  assert.ok(dashboard.includes("E-mail confirmé par le service d’envoi"));
+  assert.ok(dashboard.includes("Brevo a accepté le message"));
+  assert.ok(dashboard.includes("check_partner_email_status"));
+  assert.ok(mailer.includes("x-client-info"));
+  assert.ok(mailer.includes("email_status: \"accepted_by_provider\""));
+  assert.ok(mailer.includes("delivery_confirmed: false"));
+  assert.ok(mailer.includes("email_status: \"failed\""));
 });
 
 test("les permissions et la révocation passent par les RPC du serveur", () => {
@@ -1607,12 +1613,12 @@ test("le design partenaires dispose d’une navigation responsive dédiée", () 
   assert.ok(styles.includes("@media(max-width:560px)"));
 });
 
-test("le portail partenaire utilise les opérations sécurisées de contexte, catalogue, commandes et contenu", () => {
+test("le portail partenaire utilise les opérations sécurisées de contexte, catalogue, commandes, contenu et statistiques", () => {
   const dashboard = site("partner-dashboard.js");
-  for (const rpc of ["seller_partner_shop_context", "seller_partner_shop_orders", "seller_partner_shop_content_update"]) {
+  for (const rpc of ["seller_partner_shop_context", "seller_partner_shop_orders", "seller_partner_shop_content_update", "influencer_shop_views"]) {
     assert.ok(dashboard.includes(rpc), "RPC manquante : " + rpc);
   }
-  for (const page of ["renderCatalogue", "renderOrders", "renderContent"]) {
+  for (const page of ["renderCatalogue", "renderOrders", "renderContent", "renderMetrics", "renderRights"]) {
     assert.ok(dashboard.includes("function " + page), "page manquante : " + page);
   }
 });
@@ -1637,13 +1643,38 @@ test("le module partenaire ne donne pas accès aux pages vendeur financières", 
   assert.ok(app.includes("S.shop=S.partnerContext.originalShop||null"));
 });
 
-test("les messages réutilisent la messagerie VAlex et les invitations restent gérables", () => {
+test("le portail partenaire ne duplique pas la messagerie et sépare la gestion propriétaire", () => {
   const dashboard = site("partner-dashboard.js");
-  assert.ok(dashboard.includes('["messages", "Messages"]'));
-  assert.ok(dashboard.includes('"#/messages"'));
-  assert.ok(dashboard.includes("Renvoyer l’e-mail"));
+  const programs = site("account-programs.js");
+  assert.ok(dashboard.includes('const OWNER_ROUTE = "#/gestion-partenariats"'));
+  assert.ok(dashboard.includes('const PARTNER_ROUTE = "#/espace-partenaires"'));
+  assert.ok(!dashboard.includes('["messages", "Messages"]'));
+  assert.ok(!dashboard.includes("function renderMessages"));
+  assert.ok(dashboard.includes("Renvoyer l’e-mail") || dashboard.includes("Réessayer l’envoi"));
   assert.ok(dashboard.includes("seller_partner_invitation_cancel"));
   assert.ok(dashboard.includes("seller_partner_invite_create"));
+  assert.ok(programs.includes("#/gestion-partenariats"));
+});
+
+
+test("les invitations suivent les étapes e-mail, acceptation et activation des droits", () => {
+  const dashboard = site("partner-dashboard.js");
+  const migration = repoFile("supabase/migrations/20261211135000_seller_partner_email_delivery_tracking.sql");
+  for (const step of ["E-mail pris en charge", "E-mail livré", "Contrat accepté", "Droits attribués", "Accès activé"]) {
+    assert.ok(dashboard.includes(step), "étape manquante : " + step);
+  }
+  for (const field of ["email_status", "email_message_id", "email_delivered_at", "email_error"]) {
+    assert.ok(migration.includes(field), "champ de suivi manquant : " + field);
+  }
+});
+
+test("les ressources partenaires sont versionnées et le cache PWA est invalidé", () => {
+  const html = site("index.html");
+  const sw = site("sw.js");
+  assert.ok(html.includes("/partner-dashboard.js?v=20261211-partner-dark1"));
+  assert.ok(html.includes("/partner-dashboard.css?v=20261211-partner-dark1"));
+  assert.ok(sw.includes('const CACHE = "valex-static-v35"'));
+  assert.ok(sw.includes("/partner-dashboard.css?v=20261211-partner-dark1"));
 });
 
 test("les boutiques propriétaires renvoient vers la gestion boutique existante", () => {

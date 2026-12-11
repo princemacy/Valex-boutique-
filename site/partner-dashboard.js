@@ -4,6 +4,7 @@
   const ROOT = () => document.getElementById("view");
   const DB = () => window.sb || null;
   const PARTNER_ROUTE = "#/espace-partenaires";
+  const OWNER_ROUTE = "#/gestion-partenariats";
   const INVITE_ROUTE = "#/invitation-partenaire";
   const PERMISSIONS = [
     ["products.read", "Consulter le catalogue"],
@@ -24,7 +25,7 @@
     "Supprimer le compte du propriétaire ou modifier sa sécurité",
     "S’accorder soi-même des autorisations"
   ];
-  const S = { mode: "seller", tab: "overview", filter: "all", query: "", expanded: null, data: null, user: null, loading: false, activeShopId: null };
+  const S = { mode: "partner", tab: "overview", filter: "all", query: "", expanded: null, data: null, user: null, loading: false, activeShopId: null };
   const $ = (s, p = document) => p.querySelector(s);
   const el = (tag, value, cls) => {
     const n = document.createElement(tag);
@@ -54,6 +55,22 @@
   }[s] || s || "—");
   const statusClass = s => ["active", "accepted", "approved"].includes(s) ? "good" :
     ["pending", "draft"].includes(s) ? "wait" : ["revoked", "expired", "declined", "cancelled", "rejected", "suspended"].includes(s) ? "muted" : "info";
+  const emailStatusText = s => ({
+    not_sent: "E-mail non envoyé",
+    failed: "Échec d’envoi — nouvelle tentative possible",
+    accepted_by_provider: "Accepté par Brevo — livraison à confirmer",
+    sent: "Envoyé — livraison à confirmer",
+    delivered: "Livré à la boîte du destinataire",
+    opened: "E-mail ouvert",
+    clicked: "Lien de l’e-mail cliqué",
+    deferred: "Livraison différée",
+    soft_bounce: "Refus temporaire du serveur destinataire",
+    hard_bounce: "Adresse rejetée définitivement",
+    blocked: "Message bloqué par Brevo",
+    spam: "Signalé comme indésirable",
+    invalid: "Adresse invalide",
+    error: "Erreur de livraison"
+  }[s] || "Statut e-mail à vérifier");
   function pill(label, kind) { return el("span", label, "partner-pill " + (kind || "info")); }
   function card(host, title, subtitle, cls) {
     const c = add(host, el("section", null, "partner-card " + (cls || "")));
@@ -78,6 +95,47 @@
       add(item, el("strong", value));
       if (note) add(item, el("small", note));
     });
+  }
+  function renderTopDashboard(host, d) {
+    const a = d.summary.agreements || {}, inv = d.summary.invitations || {}, c = d.summary.commissions || {};
+    const top = add(host, el("section", null, "partner-top-dashboard"));
+    const head = add(top, el("div", null, "partner-top-dashboard__head"));
+    add(head, el("span", S.mode === "seller" ? "ESPACE PROPRIÉTAIRE" : "ESPACE PARTENAIRE", "partner-eyebrow"));
+    add(head, el("h2", S.mode === "seller" ? "Pilotage des partenariats" : "Votre activité partenaire"));
+    add(head, el("p", S.mode === "seller" ? "Invitations, contrats et commissions de vos boutiques." : "Vos collaborations, vos performances et vos accès, réunis au même endroit.", "partner-muted"));
+    statGrid(top, S.mode === "seller" ? [
+      ["Partenariats actifs", Number(a.active_seller || 0), "Contrats en cours"],
+      ["Invitations en attente", Number(inv.pending || 0), "Réponse du destinataire attendue"],
+      ["Commissions à suivre", money(c.seller_partner_pending_cents), "Montants en attente"],
+      ["Boutiques gérées", d.shops.length, "Boutiques dont vous êtes propriétaire"]
+    ] : [
+      ["Partenariats actifs", Number(a.active_partner || 0), "Contrats en cours"],
+      ["Commandes attribuées", Number(c.partner_orders || 0), "Selon le registre VAlex"],
+      ["Commissions en attente", money(c.partner_pending_cents), "Non encore créditées"],
+      ["Commissions créditées", money(c.partner_credited_cents), "Écritures comptables"]
+    ]);
+    if (S.mode !== "partner") return;
+    const active = d.agreements.filter(x => x.partner_id === S.user.id && x.status === "active" && new Date(x.ends_at).getTime() > Date.now());
+    const rightsCount = active.reduce((sum, x) => sum + (Array.isArray(x.permissions) ? x.permissions.length : 0), 0);
+    const progress = add(top, el("section", null, "partner-progress"));
+    const progressHead = add(progress, el("div", null, "partner-progress__head"));
+    add(progressHead, el("h3", "Progression de vos partenariats"));
+    add(progressHead, el("span", rightsCount ? rightsCount + " droit(s) actif(s)" : "Activation en attente", "partner-muted"));
+    const steps = [
+      ["Invitation reçue", active.length > 0],
+      ["Contrat accepté", active.length > 0],
+      ["Droits attribués", rightsCount > 0],
+      ["Accès opérationnel", active.some(x => (x.permissions || []).some(p => ["products.read","products.create","products.update","metrics.views","orders.read","shop.content.update"].includes(p)))]
+    ];
+    const track = add(progress, el("div", null, "partner-progress__steps"));
+    steps.forEach(([label, done], index) => {
+      const item = add(track, el("div", null, "partner-progress__step" + (done ? " is-done" : "")));
+      add(item, el("span", done ? "✓" : String(index + 1), "partner-progress__number"));
+      add(item, el("strong", label));
+      add(item, el("small", done ? "Terminé" : "À venir"));
+    });
+    if (!active.length) add(progress, el("p", "Après réception d'une invitation, acceptez le contrat depuis le lien e-mail. Votre progression apparaîtra ici.", "partner-muted"));
+    else if (!rightsCount) add(progress, el("p", "Contrat accepté. Le propriétaire doit maintenant vous attribuer les permissions nécessaires avant l'accès aux outils.", "partner-muted"));
   }
   function avatar(host, shop) {
     if (shop.logo_url && /^https:\/\//i.test(shop.logo_url)) {
@@ -121,7 +179,7 @@
         .or("seller_id.eq." + uid + ",partner_id.eq." + uid)
         .order("created_at", { ascending: false }).limit(100),
       client.from("seller_partner_invitations")
-        .select("id,shop_id,seller_id,invited_email,status,expires_at,accepted_by,accepted_at,created_at")
+        .select("id,shop_id,seller_id,invited_email,status,expires_at,accepted_by,accepted_at,created_at,email_status,email_message_id,email_sent_at,email_delivered_at,email_last_event_at,email_error")
         .eq("seller_id", uid).order("created_at", { ascending: false }).limit(100),
       client.from("shops")
         .select("id,name,slug,activity,description,department,city,logo_url,is_active,status,is_verified,approved_at,rejected_reason,created_at")
@@ -156,28 +214,17 @@
   }
   function tabsFor(mode) {
     return mode === "seller"
-      ? [["overview", "Vue d’ensemble"], ["collaborations", "Collaborations"], ["shops", "Boutiques"], ["invitations", "Invitations"], ["messages", "Messages"], ["commissions", "Commissions"], ["rules", "Règles & accès"]]
-      : [["overview", "Vue d’ensemble"], ["shops", "Mes boutiques"], ["catalogue", "Catalogue"], ["orders", "Commandes"], ["content", "Contenu boutique"], ["contracts", "Mes contrats"], ["messages", "Messages"], ["commissions", "Commissions"], ["rules", "Règles & accès"]];
+      ? [["overview", "Vue d’ensemble"], ["collaborations", "Collaborations"], ["shops", "Boutiques"], ["invitations", "Invitations"], ["commissions", "Commissions"], ["rules", "Règles & accès"]]
+      : [["overview", "Vue d’ensemble"], ["shops", "Mes boutiques"], ["catalogue", "Catalogue"], ["statistics", "Statistiques"], ["orders", "Commandes"], ["content", "Contenu boutique"], ["contracts", "Mes contrats"], ["rights", "Mes droits"], ["commissions", "Commissions"]];
   }
   function renderNav(page, modes) {
     const modeRow = add(page, el("div", null, "partner-toolbar"));
+    add(modeRow, el("span", S.mode === "seller" ? "Gestion propriétaire" : "Espace partenaire", "partner-mode-label"));
     const shell = add(page, el("div", null, "partner-shell"));
     const nav = add(shell, el("nav", null, "partner-nav"));
-    nav.setAttribute("aria-label", "Navigation de l’espace partenaires");
+    nav.setAttribute("aria-label", S.mode === "seller" ? "Navigation de gestion des partenariats" : "Navigation du partenaire");
     const content = add(shell, el("main", null, "partner-content"));
-    if (modes.seller && modes.partner) {
-      const switcher = add(modeRow, el("div", null, "partner-mode-switch"));
-      [["seller", "Espace propriétaire"], ["partner", "Espace partenaire"]].forEach(([key, label]) => {
-        const b = button(label, S.mode === key ? "is-selected" : "", () => {
-          S.mode = key; window.VAlexPartnerMode = key; S.tab = "overview"; renderCurrent();
-        });
-        add(switcher, b);
-      });
-    } else {
-      add(modeRow, el("span", S.mode === "seller" ? "Gestion de vos partenariats" : "Suivi de vos collaborations", "partner-mode-label"));
-    }
-    const tabs = tabsFor(S.mode);
-    tabs.forEach(([key, label]) => {
+    tabsFor(S.mode).forEach(([key, label]) => {
       const b = button(label, "partner-nav__item" + (S.tab === key ? " is-active" : ""), () => {
         S.tab = key; S.expanded = null; renderCurrent();
       });
@@ -210,7 +257,7 @@
         feedback.className = "partner-form-feedback error";
         return false;
       }
-      feedback.textContent = "E-mail confirmé par le service d’envoi. Invitation envoyée à " + normalized + " · expiration " + date(invitation.expires_at) + ".";
+      feedback.textContent = "Brevo a accepté le message pour " + normalized + ". La livraison sera confirmée séparément dans le suivi de l’invitation · expiration " + date(invitation.expires_at) + ".";
       feedback.className = "partner-form-feedback success";
       return true;
     } catch (e) {
@@ -240,7 +287,8 @@
     submit.addEventListener("click", async e => {
       e.preventDefault();
       const ok = await createAndSendInvitation(client, select.value, email.value, feedback, submit);
-      if (ok) { email.value = ""; await refreshData(); }
+      await refreshData();
+      if (ok) email.value = "";
     });
     form.addEventListener("submit", e => e.preventDefault());
   }
@@ -324,18 +372,7 @@
   function renderOverview(host, d) {
     const a = d.summary.agreements || {}, inv = d.summary.invitations || {}, c = d.summary.commissions || {};
     const seller = S.mode === "seller";
-    const intro = card(host, seller ? "Votre activité partenaire" : "Votre activité de partenaire", "Chiffres calculés à partir des contrats et du registre VAlex.");
-    statGrid(intro, seller ? [
-      ["Partenariats actifs", Number(a.active_seller || 0), "Contrats en cours"],
-      ["Invitations en attente", Number(inv.pending || 0), "À confirmer par les destinataires"],
-      ["Commissions à suivre", money(c.seller_partner_pending_cents), "Coût partenaire en attente"],
-      ["Boutiques gérées", d.shops.length, "Boutiques dont vous êtes propriétaire"]
-    ] : [
-      ["Boutiques partenaires", Number(a.active_partner || 0), "Contrats actifs"],
-      ["Commandes attribuées", Number(c.partner_orders || 0), "Selon le registre VAlex"],
-      ["Commissions en attente", money(c.partner_pending_cents), "Non encore créditées"],
-      ["Commissions créditées", money(c.partner_credited_cents), "Écritures enregistrées dans VAlex"]
-    ]);
+
     if (Number(a.expiring_30_days || 0) > 0) status(host, Number(a.expiring_30_days) + " partenariat(s) arrivent à échéance dans les 30 prochains jours. Consultez les contrats pour anticiper la suite.", "warning");
     if (!seller && Number(c.partner_refund_debt_cents || 0) > 0) status(host, "Ajustement de remboursement enregistré : " + money(c.partner_refund_debt_cents) + ". Il sera traité par le registre de commissions VAlex.", "warning");
     if (seller && Number(inv.pending || 0) > 0) status(host, Number(inv.pending) + " invitation(s) attendent encore une réponse. Vous pouvez consulter leur statut ou les renvoyer.", "info");
@@ -435,28 +472,76 @@
     }
     fill();
   }
+  function renderInvitationStages(host, inv, agreement) {
+    const emailDone = ["accepted_by_provider","sent","delivered","opened","clicked"].includes(inv.email_status);
+    const delivered = ["delivered","opened","clicked"].includes(inv.email_status);
+    const accepted = !!agreement;
+    const rights = !!agreement && Array.isArray(agreement.permissions) && agreement.permissions.length > 0;
+    const stages = [
+      ["Invitation créée", true],
+      ["E-mail pris en charge", emailDone],
+      ["E-mail livré", delivered],
+      ["Contrat accepté", accepted],
+      ["Droits attribués", rights],
+      ["Accès activé", rights && agreement.status === "active"]
+    ];
+    const timeline = add(host, el("div", null, "partner-invite__timeline"));
+    stages.forEach(([label, done], i) => {
+      const item = add(timeline, el("div", null, "partner-invite__stage" + (done ? " is-done" : "")));
+      add(item, el("span", done ? "✓" : String(i + 1), "partner-invite__stage-number"));
+      add(item, el("strong", label));
+      add(item, el("small", done ? "Terminé" : "En attente"));
+    });
+  }
+  async function verifyPartnerEmail(client, invitationId, trigger) {
+    trigger.disabled = true;
+    trigger.textContent = "Vérification…";
+    try {
+      const result = await client.functions.invoke("valex-influencer-mailer", {
+        body: { action: "check_partner_email_status", invitation_id: invitationId }
+      });
+      if (result.error || !result.data || result.data.ok !== true) {
+        throw result.error || new Error(result.data && result.data.error || "Statut e-mail indisponible.");
+      }
+      await refreshData();
+    } catch (e) {
+      trigger.disabled = false;
+      trigger.textContent = "Vérifier la livraison";
+      window.alert("Vérification impossible : " + safeError(e));
+    }
+  }
   function renderInvitations(host, client, d) {
     invitationComposer(host, client, d.shops);
-    const body = card(host, "Invitations envoyées", "Historique des invitations créées par vos boutiques.");
+    const body = card(host, "Suivi des invitations", "Suivez chaque étape, de l’envoi du message jusqu’à l’activation réelle des droits.");
     const rows = d.invitations;
-    if (!rows.length) empty(body, "Aucune invitation", "Les invitations envoyées apparaîtront ici.");
+    if (!rows.length) empty(body, "Aucune invitation", "Les invitations envoyées par vos boutiques apparaîtront ici.");
     rows.forEach(inv => {
       const row = add(body, el("article", null, "partner-invite"));
       const info = add(row, el("div", null, "partner-invite__info"));
+      const agreement = d.agreements.find(x => x.invitation_id === inv.id);
       add(info, el("strong", inv.invited_email));
       add(info, el("p", (d.shopNames[inv.shop_id] || "Boutique") + " · créée le " + date(inv.created_at) + " · expire le " + date(inv.expires_at)));
       add(row, pill(statusText(inv.status), statusClass(inv.status)));
+      add(row, pill(emailStatusText(inv.email_status || "not_sent"), ["delivered","opened","clicked"].includes(inv.email_status) ? "good" : ["failed","hard_bounce","blocked","error"].includes(inv.email_status) ? "muted" : "wait"));
+      renderInvitationStages(info, inv, agreement);
+      if (inv.email_error) add(info, el("small", "Détail : " + inv.email_error, "partner-email-error"));
       if (inv.status === "pending" && new Date(inv.expires_at) > new Date()) {
         const actions = add(row, el("div", null, "partner-invite__actions"));
-        add(actions, button("Renvoyer l’e-mail", "btn--quiet", async () => {
-          const ok = window.confirm("Créer un nouveau lien et renvoyer l’invitation à " + inv.invited_email + " ? L’ancien lien en attente sera invalidé.");
-          if (!ok) return;
-          const feedback = el("p", "", "partner-form-feedback");
-          add(info, feedback);
-          const fake = button("Envoi…", "btn--primary"); fake.disabled = true;
-          const sent = await createAndSendInvitation(client, inv.shop_id, inv.invited_email, feedback, fake);
-          if (sent) await refreshData();
-        }));
+        if (["accepted_by_provider","sent","deferred","soft_bounce"].includes(inv.email_status)) {
+          add(actions, button("Vérifier la livraison", "btn--quiet", e => verifyPartnerEmail(client, inv.id, e.currentTarget)));
+        } else if (["not_sent","failed"].includes(inv.email_status || "not_sent")) {
+          add(actions, button("Réessayer l’envoi", "btn--quiet", async () => {
+            const ok = window.confirm("Créer un nouveau lien et réessayer l’envoi à " + inv.invited_email + " ? L’ancien lien en attente sera invalidé.");
+            if (!ok) return;
+            const feedback = el("p", "", "partner-form-feedback");
+            add(info, feedback);
+            const fake = button("Envoi…", "btn--primary"); fake.disabled = true;
+            await createAndSendInvitation(client, inv.shop_id, inv.invited_email, feedback, fake);
+            await refreshData();
+          }));
+        } else if (["hard_bounce","invalid","blocked"].includes(inv.email_status)) {
+          add(info, el("small", "Cette adresse a été rejetée. Corrigez l’adresse dans le formulaire avant de créer une nouvelle invitation.", "partner-email-error"));
+        }
         add(actions, button("Annuler", "btn--danger", async () => {
           if (!window.confirm("Annuler cette invitation ? Son lien ne pourra plus être utilisé.")) return;
           try {
@@ -497,11 +582,6 @@
     });
     if (!seller) add(body, link("Ouvrir mon portefeuille VAlex", "#/portefeuille", "btn--primary"));
     else add(body, el("p", "Les montants affichés sont des commissions partenaires, distinctes des frais de plateforme VAlex de 0,50 %.", "partner-muted"));
-  }
-  function renderMessages(host) {
-    const body = card(host, "Messagerie VAlex", "La messagerie existante est réutilisée : aucun second système de conversations ni copie des messages n’est créé dans l’espace partenaires.");
-    add(body, el("p", "Ouvrez vos conversations VAlex pour échanger avec le propriétaire ou le partenaire. Les accès restent soumis aux règles de la messagerie principale.", "partner-muted"));
-    add(body, link("Ouvrir la messagerie VAlex", "#/messages", "btn--primary"));
   }
   function selectedPartnerContext(d) {
     const active = d.agreements.filter(x => x.partner_id === S.user.id && x.status === "active");
@@ -633,6 +713,67 @@
     statGrid(terms, [["Commission partenaire", "5 %"], ["Durée initiale", "365 jours"], ["Frais de plateforme", "0,50 %", "Distincts de la commission partenaire"]]);
     add(terms, el("p", "Les commissions sont calculées, ajustées après remboursements et créditées par le serveur. L’interface ne calcule ni ne modifie les montants comptables.", "partner-muted"));
   }
+  async function renderMetrics(host, client, d) {
+    const context = selectedPartnerContext(d);
+    const body = card(host, "Statistiques de performance", "Vues réellement enregistrées par VAlex pour les produits de la boutique sélectionnée.");
+    if (!context) { empty(body, "Aucune boutique active", "Les statistiques apparaîtront après l’activation d’un partenariat."); return; }
+    if (!(context.permissions || []).includes("metrics.views")) {
+      status(body, "Le propriétaire ne vous a pas accordé l’accès aux statistiques de vues.", "warning");
+      return;
+    }
+    const result = await client.rpc("influencer_shop_views", { p_shop_id: context.shop.id });
+    if (result.error) { status(body, "Statistiques indisponibles : " + safeError(result.error), "error"); return; }
+    const rows = result.data || [];
+    const total = rows.reduce((sum, x) => sum + Number(x.view_count || 0), 0);
+    statGrid(body, [["Vues enregistrées", total.toLocaleString("fr-HT")], ["Produits suivis", rows.length], ["Produit le plus vu", rows[0] ? Number(rows[0].view_count || 0).toLocaleString("fr-HT") : "—"]]);
+    if (!rows.length) { empty(body, "Aucune vue enregistrée", "Les compteurs s’afficheront dès que des produits recevront des visites."); return; }
+    rows.forEach((product, index) => {
+      const item = add(body, el("article", null, "partner-record"));
+      const top = add(item, el("div", null, "partner-record__top"));
+      const identity = add(top, el("div", null, "partner-record__identity"));
+      add(identity, el("h3", product.product_title || "Produit VAlex"));
+      add(identity, el("p", "Rang " + (index + 1) + " · " + Number(product.view_count || 0).toLocaleString("fr-HT") + " vue(s)"));
+      add(top, pill("Données VAlex", "info"));
+    });
+  }
+  function renderRights(host, d) {
+    const body = card(host, "Mes droits et accès", "Cette page affiche uniquement les permissions réellement accordées par le propriétaire et actives côté serveur.");
+    const active = d.agreements.filter(x => x.partner_id === S.user.id && x.status === "active" && new Date(x.starts_at).getTime() <= Date.now() && new Date(x.ends_at).getTime() > Date.now());
+    if (!active.length) { empty(body, "Aucun contrat actif", "Acceptez une invitation valide pour commencer une collaboration."); return; }
+    const destinations = {
+      "products.read": ["catalogue", "Ouvrir le catalogue"],
+      "products.create": ["catalogue", "Créer un produit"],
+      "products.update": ["catalogue", "Modifier le catalogue"],
+      "products.delete": ["catalogue", "Gérer les produits"],
+      "media.manage": ["catalogue", "Gérer les photos"],
+      "metrics.views": ["statistics", "Voir les statistiques"],
+      "orders.read": ["orders", "Consulter les commandes"],
+      "shop.content.update": ["content", "Modifier le contenu"]
+    };
+    active.forEach(agreement => {
+      const context = d.partnerContexts[agreement.shop_id];
+      const permissions = context && Array.isArray(context.permissions) ? context.permissions : (agreement.permissions || []);
+      const shopName = d.shopNames[agreement.shop_id] || "Boutique VAlex";
+      const section = card(body, shopName, "Contrat jusqu’au " + date(agreement.ends_at) + " · commission " + (Number(agreement.commission_rate_bps || 0) / 100) + " %");
+      if (!permissions.length) {
+        status(section, "Contrat accepté. Aucun droit n’a encore été activé par le propriétaire.", "warning");
+        return;
+      }
+      const grid = add(section, el("div", null, "partner-rights-grid"));
+      permissions.forEach(key => {
+        const label = PERMISSIONS.find(x => x[0] === key)?.[1] || key;
+        const item = add(grid, el("article", null, "partner-right-card"));
+        add(item, pill("Accordé", "good"));
+        add(item, el("strong", label));
+        const destination = destinations[key];
+        if (destination) add(item, button(destination[1], "btn--quiet", () => {
+          S.activeShopId = agreement.shop_id;
+          S.tab = destination[0];
+          renderCurrent();
+        }));
+      });
+    });
+  }
   async function refreshData() {
     if (!S.user) return;
     const client = DB();
@@ -646,7 +787,7 @@
       if (page) status(page, "Connexion VAlex indisponible. Rechargez la page et réessayez.", "error");
       return;
     }
-    const page = pageFrame("Espace partenaires", "Un espace distinct pour gérer vos collaborations, boutiques et commissions.");
+    const page = pageFrame(forcedMode === "seller" ? "Gestion des partenariats" : "Espace partenaires", forcedMode === "seller" ? "Gérez les invitations, les contrats et les permissions accordées à vos partenaires." : "Un espace réservé aux partenaires pour suivre vos collaborations, performances et accès.");
     if (!page) return;
     try {
       S.user = await currentUser(client);
@@ -657,14 +798,12 @@
       }
       S.data = await loadData(client, S.user.id);
       const modes = availableModes(S.data, S.user.id);
-      if (!modes.seller && !modes.partner) {
-        S.mode = S.data.shops.length ? "seller" : "partner";
-      } else if (forcedMode && modes[forcedMode]) {
-        S.mode = forcedMode;
-      } else if (window.VAlexPartnerMode && modes[window.VAlexPartnerMode]) {
-        S.mode = window.VAlexPartnerMode;
-      } else if (modes.seller) S.mode = "seller";
-      else S.mode = "partner";
+      const requestedMode = forcedMode === "seller" ? "seller" : "partner";
+      if (requestedMode === "seller" && !modes.seller) {
+        status(page, "Cette page de gestion est réservée au propriétaire d’une boutique VAlex.", "error");
+        return;
+      }
+      S.mode = requestedMode;
       renderCurrent = () => {
         const frame = ROOT();
         if (!frame || !S.data || !S.user) return;
@@ -674,6 +813,9 @@
         if (existingShell) existingShell.remove();
         const existingToolbar = $(".partner-toolbar", pageNode);
         if (existingToolbar) existingToolbar.remove();
+        const existingTop = $(".partner-top-dashboard", pageNode);
+        if (existingTop) existingTop.remove();
+        renderTopDashboard(pageNode, S.data);
         const layout = renderNav(pageNode, modes);
         const heading = add(layout.content, el("div", null, "partner-view-heading"));
         const labels = {
@@ -685,7 +827,8 @@
           catalogue: ["Catalogue", "Consultez ou gérez les produits selon les droits du propriétaire."],
           orders: ["Commandes", "Consultez uniquement les informations explicitement autorisées."],
           content: ["Contenu boutique", "Modifiez les informations publiques si ce droit vous a été accordé."],
-          messages: ["Messages", "Accédez à la messagerie VAlex existante."],
+          statistics: ["Statistiques", "Consultez les vues réelles des produits si ce droit vous a été accordé."],
+          rights: ["Mes droits", "Consultez les permissions réellement activées et ouvrez les outils autorisés."],
           commissions: ["Commissions", "Suivi des montants inscrits au registre VAlex."],
           rules: ["Règles & accès", "Périmètre des droits, limites et conditions."]
         };
@@ -700,9 +843,10 @@
         else if (S.tab === "catalogue" && S.mode === "partner") renderCatalogue(view, client, S.data).catch(e => status(view, "Catalogue indisponible : " + safeError(e), "error"));
         else if (S.tab === "orders" && S.mode === "partner") renderOrders(view, client, S.data).catch(e => status(view, "Commandes indisponibles : " + safeError(e), "error"));
         else if (S.tab === "content" && S.mode === "partner") renderContent(view, client, S.data).catch(e => status(view, "Contenu boutique indisponible : " + safeError(e), "error"));
-        else if (S.tab === "messages") renderMessages(view);
+        else if (S.tab === "statistics" && S.mode === "partner") renderMetrics(view, client, S.data).catch(e => status(view, "Statistiques indisponibles : " + safeError(e), "error"));
+        else if (S.tab === "rights" && S.mode === "partner") renderRights(view, S.data);
         else if (S.tab === "commissions") renderCommissions(view, client).catch(e => status(view, "Impossible de charger les commissions : " + safeError(e), "error"));
-        else if (S.tab === "rules") renderRules(view);
+        else if (S.tab === "rules" && S.mode === "seller") renderRules(view);
         else renderOverview(view, S.data);
         if (window.VAlexLocale) window.VAlexLocale.refresh();
       };
@@ -719,6 +863,14 @@
     const client = DB();
     if (!token || !/^[0-9a-f]{64}$/i.test(token)) { status(page, "Lien d’invitation invalide ou incomplet.", "error"); return; }
     const body = card(page, "Conditions du partenariat", "Invitation personnelle, à usage unique et valable 72 heures.");
+    const flow = card(body, "Étapes après réception", "Votre accès se débloque progressivement, sans ouvrir les données privées du vendeur.");
+    const flowGrid = add(flow, el("div", null, "partner-invite__timeline"));
+    [["Invitation reçue", true], ["Connexion au compte VAlex", false], ["Contrat accepté", false], ["Droits attribués par le propriétaire", false], ["Accès aux outils autorisés", false]].forEach(([label, done], i) => {
+      const item = add(flowGrid, el("div", null, "partner-invite__stage" + (done ? " is-done" : "")));
+      add(item, el("span", done ? "✓" : String(i + 1), "partner-invite__stage-number"));
+      add(item, el("strong", label));
+      add(item, el("small", done ? "Terminé" : "À venir"));
+    });
     statGrid(body, [["Commission", "5 %"], ["Durée initiale", "365 jours"], ["Permissions au départ", "Aucune"], ["Versement", "Portefeuille VAlex"]]);
     add(body, el("p", "Après acceptation, le propriétaire choisit séparément les autorisations. Les paiements, retraits, soldes vendeur et coordonnées bancaires restent exclus.", "partner-muted"));
     if (!client) { status(body, "Connexion VAlex indisponible. Réessayez plus tard.", "error"); return; }
@@ -727,6 +879,11 @@
     if (!user) {
       status(body, "Connectez-vous avec l’adresse e-mail confirmée qui a reçu cette invitation, puis rouvrez le lien.", "warning");
       add(body, link("Se connecter à VAlex", "#/compte", "btn--primary"));
+      return;
+    }
+    if (!user.email_confirmed_at) {
+      status(body, "Votre adresse e-mail VAlex doit être confirmée avant de signer ce contrat.", "warning");
+      add(body, link("Confirmer mon adresse e-mail", "#/compte", "btn--primary"));
       return;
     }
     const feedback = add(body, el("p", "", "partner-form-feedback"));
@@ -741,7 +898,7 @@
         if (r.error) throw r.error;
         feedback.textContent = yes ? "Contrat accepté. Aucun accès boutique n’est activé avant l’accord explicite du propriétaire." : "Invitation refusée.";
         feedback.className = "partner-form-feedback success";
-        if (yes) { S.mode = "partner"; window.VAlexPartnerMode = "partner"; location.hash = PARTNER_ROUTE; }
+        if (yes) { S.mode = "partner"; S.tab = "rights"; window.VAlexPartnerMode = "partner"; location.hash = PARTNER_ROUTE; }
       } catch (e) {
         feedback.textContent = "Impossible de traiter l’invitation : " + safeError(e);
         feedback.className = "partner-form-feedback error";
@@ -753,7 +910,8 @@
   }
   function route() {
     const hash = String(location.hash || "");
-    if (hash.startsWith(PARTNER_ROUTE)) renderDashboard();
+    if (hash.startsWith(PARTNER_ROUTE)) renderDashboard("partner");
+    else if (hash.startsWith(OWNER_ROUTE)) renderDashboard("seller");
     else if (hash.startsWith(INVITE_ROUTE)) invitationPage();
   }
   window.VAlexPartnerDashboard = { render: renderDashboard, refresh: refreshData };
