@@ -10,7 +10,7 @@
   const DB = () => window.sb || null;
   const ROOT = () => document.getElementById("view");
   const BASE = "#/defis-influenceur";
-  const ROUTE_RE = /^#\\/defis-influenceur(?:[/?]|$)/i;
+  const ROUTE_RE = /^#\/defis-influenceur(?:[/?]|$)/i;
   const state = {
     user: null, shops: [], eligibleShops: [], products: [], tiktok: null,
     challenges: [], ownChallenges: [], openChallenges: [],
@@ -102,7 +102,7 @@
     setTimeout(() => n.remove(), 3600);
   }
   function readRoute() {
-    const path = (location.hash || "").replace(/^#\\/?/, "").split("?")[0].split("/");
+    const path = (location.hash || "").replace(/^#\/?/, "").split("?")[0].split("/");
     return { page: path[1] || "overview", id: path[2] || "" };
   }
   function isChallengeRoute() { return ROUTE_RE.test(location.hash || ""); }
@@ -546,7 +546,7 @@
   }
 
   async function submitVideo(participation, url, paidPartnership, submitButton) {
-    if (!/^https:\\/\\/(www\\.|vm\\.)?tiktok\\.com\\/.+\\/video\\/[0-9]{10,25}/i.test(url)) {
+    if (!/^https:\/\/(www\.|vm\.)?tiktok\.com\/.+\/video\/[0-9]{10,25}/i.test(url)) {
       toast("Collez l'URL d'une vidéo TikTok publique contenant /video/ID.", true);
       return;
     }
