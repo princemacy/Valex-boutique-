@@ -178,6 +178,7 @@
       add(top, el("span", null, "topbar__sp"));
       if (withDashboardMenu) {
         const menu = button("", "partner-menu-trigger", () => setDashboardDrawer(true));
+        menu.hidden = true;
         menu.setAttribute("aria-label", "Ouvrir le tableau de bord");
         menu.setAttribute("aria-expanded", "false");
         menu.setAttribute("aria-controls", "partner-dashboard-drawer");
@@ -285,6 +286,8 @@
     add(brand, el("span", "TABLEAU DE BORD", "partner-drawer__eyebrow"));
     add(head, button("×", "partner-drawer__close", () => setDashboardDrawer(false)));
     const context = add(panel, el("p", S.mode === "seller" ? "Gestion de vos boutiques et de vos partenaires." : "Accédez à vos collaborations et à vos outils autorisés.", "partner-drawer__context"));
+    const trigger = $(".partner-menu-trigger", document.getElementById("topbar") || document);
+    if (trigger) trigger.hidden = false;
     const nav = add(panel, el("nav", null, "partner-drawer__nav"));
     nav.setAttribute("aria-label", "Rubriques du tableau de bord");
     tabsFor(S.mode).forEach(([key, label], index) => {
@@ -654,7 +657,7 @@
       }
     });
     if (!seller) add(body, link("Ouvrir mon portefeuille VAlex", "#/portefeuille", "btn--primary"));
-    else add(body, el("p", "Les montants affichés sont des commissions partenaires, distinctes des frais de plateforme VAlex de 0,50 %.", "partner-muted"));
+    else add(body, el("p", "Les montants affichés correspondent aux commissions partenaires. Les frais de plateforme sont comptabilisés séparément.", "partner-muted"));
   }
   function selectedPartnerContext(d) {
     const active = d.agreements.filter(x => x.partner_id === S.user.id && x.status === "active");
