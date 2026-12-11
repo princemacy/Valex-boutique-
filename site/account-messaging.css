@@ -205,3 +205,136 @@ body.inchat .chat-file-note:empty{display:none}
   .newshop>span:nth-child(2) em{font-size:12.5px}
   .newshop>svg{width:18px!important;height:18px!important;min-width:18px;max-width:18px;flex-basis:18px}
 }
+
+
+/* Correctif ferme — cartes de sélection des boutiques (mobile + desktop) */
+#view .newchat{width:100%;max-width:760px;box-sizing:border-box}
+#view #newShopResults{width:100%;min-width:0}
+#view .newshop-list{
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:stretch!important;
+  gap:10px!important;
+  width:100%!important;
+  min-width:0!important;
+  overflow:visible!important;
+}
+#view .newshop-list>.newshop{
+  appearance:none!important;
+  -webkit-appearance:none!important;
+  position:relative!important;
+  display:flex!important;
+  flex:0 0 104px!important;
+  width:100%!important;
+  min-width:0!important;
+  min-height:104px!important;
+  height:104px!important;
+  max-height:104px!important;
+  box-sizing:border-box!important;
+  align-items:center!important;
+  justify-content:flex-start!important;
+  gap:14px!important;
+  padding:12px 16px!important;
+  margin:0!important;
+  overflow:hidden!important;
+  border:1px solid var(--line,#e8e8e8)!important;
+  border-radius:16px!important;
+  background:var(--card,#fff)!important;
+  color:var(--ink,#171717)!important;
+  text-align:left!important;
+  box-shadow:0 2px 8px rgba(17,17,17,.035)!important;
+}
+#view .newshop-list>.newshop>.av{
+  display:grid!important;
+  flex:0 0 54px!important;
+  width:54px!important;
+  min-width:54px!important;
+  max-width:54px!important;
+  height:54px!important;
+  min-height:54px!important;
+  max-height:54px!important;
+  box-sizing:border-box!important;
+  overflow:hidden!important;
+  border-radius:50%!important;
+}
+#view .newshop-list>.newshop>.av img{
+  display:block!important;
+  width:100%!important;
+  height:100%!important;
+  object-fit:cover!important;
+}
+#view .newshop-list>.newshop>span:nth-child(2){
+  display:flex!important;
+  flex:1 1 auto!important;
+  min-width:0!important;
+  width:auto!important;
+  max-width:none!important;
+  flex-direction:column!important;
+  align-items:flex-start!important;
+  justify-content:center!important;
+  gap:4px!important;
+  overflow:hidden!important;
+}
+#view .newshop-list>.newshop>span:nth-child(2)>strong{
+  display:block!important;
+  width:100%!important;
+  max-width:100%!important;
+  overflow:hidden!important;
+  font-size:16px!important;
+  line-height:1.25!important;
+  text-overflow:ellipsis!important;
+  white-space:nowrap!important;
+}
+#view .newshop-list>.newshop>span:nth-child(2)>em{
+  display:block!important;
+  width:100%!important;
+  max-width:100%!important;
+  overflow:hidden!important;
+  font-size:13px!important;
+  line-height:1.4!important;
+  text-overflow:ellipsis!important;
+  white-space:nowrap!important;
+}
+#view .newshop-list>.newshop>.newshop-arrow{
+  display:block!important;
+  position:relative!important;
+  flex:0 0 10px!important;
+  width:10px!important;
+  min-width:10px!important;
+  max-width:10px!important;
+  height:10px!important;
+  min-height:10px!important;
+  max-height:10px!important;
+  margin:0 5px 0 auto!important;
+  padding:0!important;
+  border:0!important;
+  border-top:2px solid currentColor!important;
+  border-right:2px solid currentColor!important;
+  border-radius:0!important;
+  background:transparent!important;
+  color:var(--ink-3,#777)!important;
+  transform:rotate(45deg)!important;
+  box-shadow:none!important;
+  pointer-events:none!important;
+}
+@media(max-width:480px){
+  #view .newshop-list>.newshop{
+    flex-basis:92px!important;
+    height:92px!important;
+    min-height:92px!important;
+    max-height:92px!important;
+    padding:10px 12px!important;
+    gap:12px!important;
+  }
+  #view .newshop-list>.newshop>.av{
+    flex-basis:50px!important;
+    width:50px!important;
+    min-width:50px!important;
+    max-width:50px!important;
+    height:50px!important;
+    min-height:50px!important;
+    max-height:50px!important;
+  }
+  #view .newshop-list>.newshop>span:nth-child(2)>strong{font-size:15px!important}
+  #view .newshop-list>.newshop>span:nth-child(2)>em{font-size:12px!important}
+}
