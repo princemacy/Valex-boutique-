@@ -1188,6 +1188,7 @@ test("Luma et Luma Pro restent intégrées au panneau avec préparation photo", 
   assert.match(hub, /task: "seller_photo"/);
   assert.match(hub, /async function prepareImage/);
   assert.match(hub, /body\.image = state\.photoData/);
+  assert.match(hub, /if \(!value && !state\.photoData\) return;/);
   assert.match(hub, /assistant_message_id/);
   assert.match(edge, /assistantPersona === "photo_pro" && !isProSeller/);
   assert.match(edge, /assistantPersona === "photo" && \["pro_background","protected_retouch","three_variants"\]/);
