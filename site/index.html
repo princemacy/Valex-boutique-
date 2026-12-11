@@ -6974,7 +6974,7 @@ V.chat=async function(cid){
   );
   const isMessageAudio=file=>!!file&&(
     /^audio\/(webm|ogg|mp4|mpeg|wav|aac)(;|$)/i.test(String(file.type||'')) ||
-    /\.(webm|ogg|m4a|mp3|wav|aac|3gp)$/i.test(String(file.name||''))
+    /\.(webm|ogg|m4a|mp3|wav|aac)$/i.test(String(file.name||''))
   );
   const isMessageAttachment=file=>isMessageImage(file)||isMessageAudio(file);
   const audioExtension=mime=>/ogg/i.test(mime)?'ogg':/mp4/i.test(mime)?'m4a':/mpeg/i.test(mime)?'mp3':/wav/i.test(mime)?'wav':/aac/i.test(mime)?'aac':'webm';
@@ -6987,8 +6987,8 @@ V.chat=async function(cid){
         try{
           const {data,error}=await sb.storage.from('message-attachments').createSignedUrl(m.attachment_path,86400);
           if(!error&&data&&data.signedUrl){
-            if(String(m.attachment_mime||'').startsWith('audio/')) image='<audio class="msg-audio" controls preload="metadata" src="'+attr(data.signedUrl)+'"></audio><a class="msg-download" href="'+attr(data.signedUrl)+'" download="valex-audio.'+audioExtension(m.attachment_mime)+'" href="'+attr(data.signedUrl+(data.signedUrl.includes('?')?'&':'?')+'download=valex-audio.'+audioExtension(m.attachment_mime))+'">Télécharger l’audio</a>';
-            else image='<button type="button" class="msg-image-open" aria-label="Ouvrir la photo en grand"><img class="msg-attachment" src="'+attr(data.signedUrl)+'" alt="Photo jointe" loading="lazy"></button><a class="msg-download" href="'+attr(data.signedUrl)+'" download="valex-photo.jpg" href="'+attr(data.signedUrl+(data.signedUrl.includes('?')?'&':'?')+'download=valex-photo.jpg')+'">Télécharger la photo</a>';
+            if(String(m.attachment_mime||'').startsWith('audio/')) image='<audio class="msg-audio" controls preload="metadata" src="'+attr(data.signedUrl)+'"></audio><a class="msg-download" href="'+attr(data.signedUrl+(data.signedUrl.includes('?')?'&':'?')+'download=valex-audio.'+audioExtension(m.attachment_mime))+'">Télécharger l’audio</a>';
+            else image='<button type="button" class="msg-image-open" aria-label="Ouvrir la photo en grand"><img class="msg-attachment" src="'+attr(data.signedUrl)+'" alt="Photo jointe" loading="lazy"></button><a class="msg-download" href="'+attr(data.signedUrl+(data.signedUrl.includes('?')?'&':'?')+'download=valex-photo.jpg')+'">Télécharger la photo</a>';
           }
         }catch(_){}
       }
