@@ -25,7 +25,7 @@
     "Supprimer le compte du propriétaire ou modifier sa sécurité",
     "S’accorder soi-même des autorisations"
   ];
-  const S = { mode: "partner", tab: "overview", filter: "all", query: "", expanded: null, data: null, user: null, loading: false, activeShopId: null };
+  const S = { mode: "partner", tab: "overview", filter: "all", query: "", expanded: null, data: null, user: null, loading: false, activeShopId: null, drawerKeyBound: false };
   const $ = (s, p = document) => p.querySelector(s);
   const el = (tag, value, cls) => {
     const n = document.createElement(tag);
@@ -98,44 +98,67 @@
   }
   function renderTopDashboard(host, d) {
     const a = d.summary.agreements || {}, inv = d.summary.invitations || {}, c = d.summary.commissions || {};
+    const seller = S.mode === "seller";
+    const activeAgreements = d.agreements.filter(x =>
+      (seller ? x.seller_id === S.user.id : x.partner_id === S.user.id) &&
+      x.status === "active" &&
+      (!x.starts_at || new Date(x.starts_at).getTime() <= Date.now()) &&
+      (!x.ends_at || new Date(x.ends_at).getTime() > Date.now())
+    );
+    const rightsCount = activeAgreements.reduce((sum, x) =>
+      sum + (Array.isArray(x.permissions) ? x.permissions.length : 0), 0);
     const top = add(host, el("section", null, "partner-top-dashboard"));
     const head = add(top, el("div", null, "partner-top-dashboard__head"));
-    add(head, el("span", S.mode === "seller" ? "ESPACE PROPRIÉTAIRE" : "ESPACE PARTENAIRE", "partner-eyebrow"));
-    add(head, el("h2", S.mode === "seller" ? "Pilotage des partenariats" : "Votre activité partenaire"));
-    add(head, el("p", S.mode === "seller" ? "Invitations, contrats et commissions de vos boutiques." : "Vos collaborations, vos performances et vos accès, réunis au même endroit.", "partner-muted"));
-    statGrid(top, S.mode === "seller" ? [
-      ["Partenariats actifs", Number(a.active_seller || 0), "Contrats en cours"],
-      ["Invitations en attente", Number(inv.pending || 0), "Réponse du destinataire attendue"],
-      ["Commissions à suivre", money(c.seller_partner_pending_cents), "Montants en attente"],
-      ["Boutiques gérées", d.shops.length, "Boutiques dont vous êtes propriétaire"]
+    const headingCopy = add(head, el("div", null, "partner-top-dashboard__copy"));
+    add(headingCopy, el("span", seller ? "ESPACE PROPRIÉTAIRE" : "ESPACE PARTENAIRE", "partner-eyebrow"));
+    add(headingCopy, el("h2", seller ? "Votre activité partenariats" : "Votre activité partenaire"));
+    add(headingCopy, el("p", seller
+      ? "Les indicateurs sont calculés depuis vos invitations, contrats et commissions enregistrés."
+      : "Vos contrats, accès, commandes attribuées et commissions réellement enregistrés."));
+    const refreshed = d.summary.generated_at
+      ? "Actualisé le " + new Date(d.summary.generated_at).toLocaleString("fr-HT", { day:"2-digit", month:"short", hour:"2-digit", minute:"2-digit" })
+      : "Données du compte connecté";
+    add(head, el("span", refreshed, "partner-dashboard-updated"));
+    const fmt = value => Number(value || 0).toLocaleString("fr-HT");
+    statGrid(top, seller ? [
+      ["Partenariats actifs", fmt(a.active_seller), "Contrats actuellement valides"],
+      ["Invitations en attente", fmt(inv.pending), "Réponses encore attendues"],
+      ["Commandes attribuées", fmt(c.seller_orders), "Commandes liées au registre partenaire"],
+      ["Commissions à suivre", money(c.seller_partner_pending_cents), "Montants en attente de règlement"]
     ] : [
-      ["Partenariats actifs", Number(a.active_partner || 0), "Contrats en cours"],
-      ["Commandes attribuées", Number(c.partner_orders || 0), "Selon le registre VAlex"],
-      ["Commissions en attente", money(c.partner_pending_cents), "Non encore créditées"],
-      ["Commissions créditées", money(c.partner_credited_cents), "Écritures comptables"]
+      ["Partenariats actifs", fmt(a.active_partner), "Contrats actuellement valides"],
+      ["Commandes attribuées", fmt(c.partner_orders), "Commandes liées à vos contrats"],
+      ["Commissions en attente", money(c.partner_pending_cents), "Montants non encore crédités"],
+      ["Commissions créditées", money(c.partner_credited_cents), "Écritures confirmées au registre"]
     ]);
-    if (S.mode !== "partner") return;
-    const active = d.agreements.filter(x => x.partner_id === S.user.id && x.status === "active" && new Date(x.ends_at).getTime() > Date.now());
-    const rightsCount = active.reduce((sum, x) => sum + (Array.isArray(x.permissions) ? x.permissions.length : 0), 0);
-    const progress = add(top, el("section", null, "partner-progress"));
-    const progressHead = add(progress, el("div", null, "partner-progress__head"));
-    add(progressHead, el("h3", "Progression de vos partenariats"));
-    add(progressHead, el("span", rightsCount ? rightsCount + " droit(s) actif(s)" : "Activation en attente", "partner-muted"));
-    const steps = [
-      ["Invitation reçue", active.length > 0],
-      ["Contrat accepté", active.length > 0],
-      ["Droits attribués", rightsCount > 0],
-      ["Accès opérationnel", active.some(x => (x.permissions || []).some(p => ["products.read","products.create","products.update","metrics.views","orders.read","shop.content.update"].includes(p)))]
+    const journey = add(top, el("section", null, "partner-progress"));
+    const journeyHead = add(journey, el("div", null, "partner-progress__head"));
+    add(journeyHead, el("div", "PARCOURS RÉEL", "partner-eyebrow"));
+    add(journeyHead, el("h3", seller ? "Du premier contact à la vente attribuée" : "De votre contrat aux résultats"));
+    const steps = seller ? [
+      ["Invitations envoyées", fmt(inv.sent), "Créées depuis vos boutiques"],
+      ["Contrats acceptés", fmt(inv.accepted), "Acceptations enregistrées"],
+      ["Droits actifs", fmt(rightsCount), "Permissions sur contrats actifs"],
+      ["Commandes attribuées", fmt(c.seller_orders), "Commandes reconnues par VAlex"]
+    ] : [
+      ["Contrats reçus", fmt(a.as_partner), "Contrats liés à votre compte"],
+      ["Partenariats actifs", fmt(a.active_partner), "Contrats actuellement valides"],
+      ["Droits actifs", fmt(rightsCount), "Permissions accordées par les propriétaires"],
+      ["Commandes attribuées", fmt(c.partner_orders), "Commandes reconnues par VAlex"]
     ];
-    const track = add(progress, el("div", null, "partner-progress__steps"));
-    steps.forEach(([label, done], index) => {
-      const item = add(track, el("div", null, "partner-progress__step" + (done ? " is-done" : "")));
-      add(item, el("span", done ? "✓" : String(index + 1), "partner-progress__number"));
-      add(item, el("strong", label));
-      add(item, el("small", done ? "Terminé" : "À venir"));
+    const track = add(journey, el("div", null, "partner-progress__steps"));
+    steps.forEach(([label, value, detail], index) => {
+      const item = add(track, el("article", null, "partner-progress__step" + (Number(value.replace(/\s/g, "")) > 0 ? " is-active" : "")));
+      add(item, el("span", String(index + 1).padStart(2, "0"), "partner-progress__number"));
+      add(item, el("strong", value, "partner-progress__value"));
+      add(item, el("span", label, "partner-progress__label"));
+      add(item, el("small", detail));
     });
-    if (!active.length) add(progress, el("p", "Après réception d'une invitation, acceptez le contrat depuis le lien e-mail. Votre progression apparaîtra ici.", "partner-muted"));
-    else if (!rightsCount) add(progress, el("p", "Contrat accepté. Le propriétaire doit maintenant vous attribuer les permissions nécessaires avant l'accès aux outils.", "partner-muted"));
+    if (seller && !Number(inv.sent || 0)) {
+      add(journey, el("p", "Aucune invitation n’a encore été créée depuis ce compte. Le parcours commencera à la première invitation.", "partner-muted"));
+    } else if (!seller && !Number(a.as_partner || 0)) {
+      add(journey, el("p", "Aucun contrat partenaire n’est encore associé à ce compte. Les étapes se mettront à jour dès la réception d’une invitation acceptée.", "partner-muted"));
+    }
   }
   function avatar(host, shop) {
     if (shop.logo_url && /^https:\/\//i.test(shop.logo_url)) {
@@ -147,12 +170,23 @@
       add(host, el("span", initials, "partner-avatar partner-avatar--initials"));
     }
   }
-  function pageFrame(title, description) {
+  function pageFrame(title, description, withDashboardMenu = true) {
     const top = document.getElementById("topbar");
     if (top) {
       top.replaceChildren();
-      add(top, el("strong", title));
+      add(top, el("strong", title, "partner-topbar-title"));
       add(top, el("span", null, "topbar__sp"));
+      if (withDashboardMenu) {
+        const menu = button("", "partner-menu-trigger", () => setDashboardDrawer(true));
+        menu.hidden = true;
+        menu.setAttribute("aria-label", "Ouvrir le tableau de bord");
+        menu.setAttribute("aria-expanded", "false");
+        menu.setAttribute("aria-controls", "partner-dashboard-drawer");
+        menu.title = "Tableau de bord";
+        const bars = add(menu, el("span", null, "partner-menu-trigger__bars"));
+        for (let i = 0; i < 3; i++) add(bars, el("span"));
+        add(top, menu);
+      }
     }
     const host = ROOT();
     if (!host) return null;
@@ -164,6 +198,28 @@
     add(copy, el("h1", title));
     add(copy, el("p", description, "partner-page__description"));
     return page;
+  }
+  function setDashboardDrawer(open) {
+    const layer = $(".partner-drawer-layer");
+    const top = document.getElementById("topbar");
+    const trigger = top && $(".partner-menu-trigger", top);
+    if (!layer) return;
+    layer.classList.toggle("is-open", !!open);
+    layer.setAttribute("aria-hidden", open ? "false" : "true");
+    if (trigger) trigger.setAttribute("aria-expanded", open ? "true" : "false");
+    document.body.style.overflow = open ? "hidden" : "";
+    if (open) {
+      const close = $(".partner-drawer__close", layer);
+      if (close) close.focus();
+      if (!S.drawerKeyBound) {
+        S.drawerKeyBound = true;
+        document.addEventListener("keydown", event => {
+          if (event.key === "Escape" && $(".partner-drawer-layer.is-open")) setDashboardDrawer(false);
+        });
+      }
+    } else if (trigger) {
+      trigger.focus();
+    }
   }
   async function currentUser(client) {
     const r = await client.auth.getUser();
@@ -220,22 +276,44 @@
     const modeRow = add(page, el("div", null, "partner-toolbar"));
     add(modeRow, el("span", S.mode === "seller" ? "Gestion propriétaire" : "Espace partenaire", "partner-mode-label"));
     const shell = add(page, el("div", null, "partner-shell"));
-    const nav = add(shell, el("nav", null, "partner-nav"));
-    nav.setAttribute("aria-label", S.mode === "seller" ? "Tableau de bord et navigation de gestion des partenariats" : "Tableau de bord et navigation du partenaire");
-    const navHead = add(nav, el("div", null, "partner-nav__head"));
-    add(navHead, el("span", "VALEX", "partner-nav__brand"));
-    add(navHead, el("strong", "TABLEAU DE BORD"));
-    add(navHead, el("p", S.mode === "seller" ? "Gestion des partenariats" : "Espace partenaire"));
-    add(nav, button("←  Retour à VAlex", "partner-nav__back", () => { location.hash = "#/compte"; }));
     const content = add(shell, el("main", null, "partner-content"));
-    tabsFor(S.mode).forEach(([key, label]) => {
-      const b = button(label, "partner-nav__item" + (S.tab === key ? " is-active" : ""), () => {
+    const layer = add(page, el("div", null, "partner-drawer-layer"));
+    layer.setAttribute("aria-hidden", "true");
+    const backdrop = add(layer, button("Fermer le tableau de bord", "partner-drawer-backdrop", () => setDashboardDrawer(false)));
+    backdrop.setAttribute("aria-label", "Fermer le tableau de bord");
+    const panel = add(layer, el("aside", null, "partner-drawer"));
+    panel.id = "partner-dashboard-drawer";
+    panel.setAttribute("role", "dialog");
+    panel.setAttribute("aria-modal", "true");
+    panel.setAttribute("aria-label", "Tableau de bord partenaire");
+    const head = add(panel, el("div", null, "partner-drawer__head"));
+    const brand = add(head, el("div", null, "partner-drawer__brand"));
+    add(brand, el("span", "VALEX", "partner-drawer__wordmark"));
+    add(brand, el("span", "TABLEAU DE BORD", "partner-drawer__eyebrow"));
+    add(head, button("×", "partner-drawer__close", () => setDashboardDrawer(false)));
+    const context = add(panel, el("p", S.mode === "seller" ? "Gestion de vos boutiques et de vos partenaires." : "Accédez à vos collaborations et à vos outils autorisés.", "partner-drawer__context"));
+    const trigger = $(".partner-menu-trigger", document.getElementById("topbar") || document);
+    if (trigger) trigger.hidden = false;
+    const nav = add(panel, el("nav", null, "partner-drawer__nav"));
+    nav.setAttribute("aria-label", "Rubriques du tableau de bord");
+    tabsFor(S.mode).forEach(([key, label], index) => {
+      const b = button("", "partner-drawer__item" + (S.tab === key ? " is-active" : ""), () => {
+        setDashboardDrawer(false);
         S.tab = key; S.expanded = null; renderCurrent();
       });
+      add(b, el("span", String(index + 1).padStart(2, "0"), "partner-drawer__index"));
+      add(b, el("span", label, "partner-drawer__label"));
+      if (S.tab === key) add(b, el("span", "●", "partner-drawer__active-dot"));
       b.setAttribute("aria-current", S.tab === key ? "page" : "false");
       add(nav, b);
     });
-    return { nav, content };
+    const footer = add(panel, el("div", null, "partner-drawer__footer"));
+    add(footer, el("p", "Retour vers votre espace VAlex principal", "partner-drawer__hint"));
+    add(footer, button("←  Retour à VAlex", "partner-drawer__back", () => {
+      setDashboardDrawer(false);
+      location.hash = "#/compte";
+    }));
+    return { content, drawer: panel };
   }
   let renderCurrent = () => {};
   async function createAndSendInvitation(client, shopId, email, feedback, submitButton) {
@@ -395,8 +473,8 @@
       add(recent, button("Voir mes boutiques", "btn--quiet", () => { S.tab = "shops"; renderCurrent(); }));
     }
     const quick = card(host, "Repères importants", "Les règles financières et les limites d’accès sont appliquées côté serveur.");
-    add(quick, el("p", "Commission contractuelle : 5 % · durée initiale : 365 jours · autorisations désactivées à l’acceptation jusqu’à validation du propriétaire.", "partner-muted"));
-    add(quick, el("p", "La commission partenaire et les frais de plateforme VAlex de 0,50 % sont deux éléments distincts.", "partner-muted"));
+    add(quick, el("p", "Le taux de commission et la durée sont ceux inscrits dans chaque contrat. Les autorisations restent désactivées tant que le propriétaire ne les a pas accordées.", "partner-muted"));
+    add(quick, el("p", "Les montants affichés proviennent du registre comptable VAlex. Aucun solde vendeur ni retrait du propriétaire n’est exposé ici.", "partner-muted"));
   }
   async function submitShopForReview(shopId) {
     if (!window.confirm("Renvoyer cette boutique à l’équipe VAlex pour une nouvelle validation ? Elle ne sera pas publiée avant l’approbation de VAlex.")) return;
@@ -585,7 +663,7 @@
       }
     });
     if (!seller) add(body, link("Ouvrir mon portefeuille VAlex", "#/portefeuille", "btn--primary"));
-    else add(body, el("p", "Les montants affichés sont des commissions partenaires, distinctes des frais de plateforme VAlex de 0,50 %.", "partner-muted"));
+    else add(body, el("p", "Les montants affichés correspondent aux commissions partenaires. Les frais de plateforme sont comptabilisés séparément.", "partner-muted"));
   }
   function selectedPartnerContext(d) {
     const active = d.agreements.filter(x => x.partner_id === S.user.id && x.status === "active");
@@ -714,7 +792,7 @@
     const forbidden = card(host, "Limites absolues", "Ces accès ne sont jamais accordés au partenaire, même sur demande.");
     FORBIDDEN.forEach(x => add(forbidden, el("p", "— " + x, "partner-forbidden")));
     const terms = card(host, "Conditions financières et durée", "Paramètres fixés par le contrat VAlex en vigueur.");
-    statGrid(terms, [["Commission partenaire", "5 %"], ["Durée initiale", "365 jours"], ["Frais de plateforme", "0,50 %", "Distincts de la commission partenaire"]]);
+    statGrid(terms, [["Taux partenaire", "Selon contrat"], ["Durée", "Selon contrat"], ["Calcul", "Registre VAlex", "Montants calculés côté serveur"]]);
     add(terms, el("p", "Les commissions sont calculées, ajustées après remboursements et créditées par le serveur. L’interface ne calcule ni ne modifie les montants comptables.", "partner-muted"));
   }
   async function renderMetrics(host, client, d) {
@@ -813,12 +891,15 @@
         if (!frame || !S.data || !S.user) return;
         const pageNode = $(".partner-page", frame);
         if (!pageNode) return;
+        setDashboardDrawer(false);
         const existingShell = $(".partner-shell", pageNode);
         if (existingShell) existingShell.remove();
         const existingToolbar = $(".partner-toolbar", pageNode);
         if (existingToolbar) existingToolbar.remove();
         const existingTop = $(".partner-top-dashboard", pageNode);
         if (existingTop) existingTop.remove();
+        const existingDrawer = $(".partner-drawer-layer", pageNode);
+        if (existingDrawer) existingDrawer.remove();
         const layout = renderNav(pageNode, modes);
         renderTopDashboard(layout.content, S.data);
         const heading = add(layout.content, el("div", null, "partner-view-heading"));
@@ -861,7 +942,7 @@
     }
   }
   async function invitationPage() {
-    const page = pageFrame("Invitation partenaire", "Examinez les conditions avant de confirmer votre collaboration.");
+    const page = pageFrame("Invitation partenaire", "Examinez les conditions avant de confirmer votre collaboration.", false);
     if (!page) return;
     const token = new URLSearchParams(String(location.hash).split("?")[1] || "").get("token") || "";
     const client = DB();
@@ -875,7 +956,7 @@
       add(item, el("strong", label));
       add(item, el("small", done ? "Terminé" : "À venir"));
     });
-    statGrid(body, [["Commission", "5 %"], ["Durée initiale", "365 jours"], ["Permissions au départ", "Aucune"], ["Versement", "Portefeuille VAlex"]]);
+    statGrid(body, [["Commission", "Selon contrat"], ["Durée", "Selon contrat"], ["Permissions au départ", "Aucune"], ["Accès financier", "Non autorisé"]]);
     add(body, el("p", "Après acceptation, le propriétaire choisit séparément les autorisations. Les paiements, retraits, soldes vendeur et coordonnées bancaires restent exclus.", "partner-muted"));
     if (!client) { status(body, "Connexion VAlex indisponible. Réessayez plus tard.", "error"); return; }
     let user = null;
@@ -917,6 +998,7 @@
     if (hash.startsWith(PARTNER_ROUTE)) renderDashboard("partner");
     else if (hash.startsWith(OWNER_ROUTE)) renderDashboard("seller");
     else if (hash.startsWith(INVITE_ROUTE)) invitationPage();
+    else if ($(".partner-drawer-layer")) setDashboardDrawer(false);
   }
   window.VAlexPartnerDashboard = { render: renderDashboard, refresh: refreshData };
   window.addEventListener("hashchange", route);

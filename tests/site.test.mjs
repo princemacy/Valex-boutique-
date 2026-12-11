@@ -178,7 +178,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v37/);
+  assert.match(sw, /valex-static-v38/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
@@ -968,7 +968,7 @@ test("les défis influenceurs à paliers sont reliés au Worker, à Supabase et 
   assert.match(challenge, /influencer_campaign_close/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /influencer-challenges\.js\?v=20261211-tiered1/);
-  assert.match(sw, /valex-static-v37/);
+  assert.match(sw, /valex-static-v38/);
   assert.match(wrangler, /binding = "MEDIA_BUCKET"/);
   assert.match(wrangler, /bucket_name = "valexboutique"/);
   assert.doesNotMatch(sw, /valex-static-v23/);
@@ -1556,11 +1556,11 @@ test("les trois animations et le chargement global flouté sont intégrés", () 
 
 test("le service worker invalide le cache précédent et précache les animations", () => {
   const worker = site("sw.js");
-  assert.match(worker, /const CACHE = "valex-static-v37"/);
+  assert.match(worker, /const CACHE = "valex-static-v38"/);
   const embedded = site("_worker.js");
-  assert.ok(embedded.includes("valex-static-v37"), "Worker must serve the current PWA cache version");
-  assert.ok(embedded.includes("/partner-dashboard.css?v=20261211-partner-ivory1"));
-  assert.ok(embedded.includes("/partner-dashboard.js?v=20261211-partner-ivory1"));
+  assert.ok(embedded.includes("valex-static-v38"), "Worker must serve the current PWA cache version");
+  assert.ok(embedded.includes("/partner-dashboard.css?v=20261211-partner-drawer2"));
+  assert.ok(embedded.includes("/partner-dashboard.js?v=20261211-partner-drawer2"));
   assert.ok(embedded.includes("/account-messaging.css?v=20261211-5"));
   assert.match(worker, /"\/loading-animations\.css\?v=20261210-4"/);
   assert.match(worker, /"\/loading-animations\.js\?v=20261210-4"/);
@@ -1731,10 +1731,10 @@ test("les invitations suivent les étapes e-mail, acceptation et activation des 
 test("les ressources partenaires sont versionnées et le cache PWA est invalidé", () => {
   const html = site("index.html");
   const sw = site("sw.js");
-  assert.ok(html.includes("/partner-dashboard.js?v=20261211-partner-ivory1"));
-  assert.ok(html.includes("/partner-dashboard.css?v=20261211-partner-ivory1"));
-  assert.ok(sw.includes('const CACHE = "valex-static-v37"'));
-  assert.ok(sw.includes("/partner-dashboard.css?v=20261211-partner-ivory1"));
+  assert.ok(html.includes("/partner-dashboard.js?v=20261211-partner-drawer2"));
+  assert.ok(html.includes("/partner-dashboard.css?v=20261211-partner-drawer2"));
+  assert.ok(sw.includes('const CACHE = "valex-static-v38"'));
+  assert.ok(sw.includes("/partner-dashboard.css?v=20261211-partner-drawer2"));
 });
 
 test("les boutiques propriétaires renvoient vers la gestion boutique existante", () => {
@@ -1771,4 +1771,26 @@ test("Worker uses local MonCash/NatCash assets and never falls back to stale Pro
   assert.match(worker, /Les tarifs VAlex Pro sont temporairement indisponibles/);
   assert.match(worker, /Acheteur partagé : 3 000 GDS\/30 jours/);
   assert.match(worker, /Vendeur partagé : 10 000 GDS\/30 jours/);
+});
+
+
+test("le tableau de bord partenaire s'ouvre en panneau coulissant depuis la droite", () => {
+  const dashboard = site("partner-dashboard.js");
+  const styles = site("partner-dashboard.css");
+  assert.ok(dashboard.includes("partner-menu-trigger"));
+  assert.ok(dashboard.includes("setDashboardDrawer(true)"));
+  assert.ok(dashboard.includes("partner-drawer-layer"));
+  assert.ok(dashboard.includes("partner-drawer__back"));
+  assert.ok(dashboard.includes("aria-expanded"));
+  assert.ok(styles.includes(".partner-drawer-layer.is-open .partner-drawer{transform:translateX(0)}"));
+  assert.ok(styles.includes("right:0"));
+});
+
+test("les indicateurs et le parcours partenaire proviennent des données réelles du compte", () => {
+  const dashboard = site("partner-dashboard.js");
+  for (const field of ["inv.sent", "inv.accepted", "inv.pending", "a.active_seller", "a.active_partner", "c.seller_orders", "c.partner_orders", "c.partner_pending_cents", "c.partner_credited_cents"]) {
+    assert.ok(dashboard.includes(field), "indicateur réel manquant : " + field);
+  }
+  assert.ok(dashboard.includes("PARCOURS RÉEL"));
+  assert.doesNotMatch(dashboard, /Commission contractuelle : 5 %|\["Commission partenaire", "5 %"\]|\["Durée initiale", "365 jours"\]/);
 });
