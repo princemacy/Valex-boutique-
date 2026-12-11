@@ -527,7 +527,7 @@
       if (inv.email_error) add(info, el("small", "Détail : " + inv.email_error, "partner-email-error"));
       if (inv.status === "pending" && new Date(inv.expires_at) > new Date()) {
         const actions = add(row, el("div", null, "partner-invite__actions"));
-        if (["accepted_by_provider","sent","deferred"].includes(inv.email_status)) {
+        if (["accepted_by_provider","sent","deferred","soft_bounce"].includes(inv.email_status)) {
           add(actions, button("Vérifier la livraison", "btn--quiet", e => verifyPartnerEmail(client, inv.id, e.currentTarget)));
         } else if (["not_sent","failed"].includes(inv.email_status || "not_sent")) {
           add(actions, button("Réessayer l’envoi", "btn--quiet", async () => {
@@ -787,7 +787,7 @@
       if (page) status(page, "Connexion VAlex indisponible. Rechargez la page et réessayez.", "error");
       return;
     }
-    const page = pageFrame("Espace partenaires", "Un espace distinct pour gérer vos collaborations, boutiques et commissions.");
+    const page = pageFrame(forcedMode === "seller" ? "Gestion des partenariats" : "Espace partenaires", forcedMode === "seller" ? "Gérez les invitations, les contrats et les permissions accordées à vos partenaires." : "Un espace réservé aux partenaires pour suivre vos collaborations, performances et accès.");
     if (!page) return;
     try {
       S.user = await currentUser(client);
