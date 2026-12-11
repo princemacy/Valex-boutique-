@@ -1051,6 +1051,7 @@ test("le serveur contrôle la boutique et revalide le produit avant publication"
   const publishGuard = repoFile("supabase/migrations/20261211170500_influencer_campaign_publish_guard.sql");
   const validationGuard = repoFile("supabase/migrations/20261211171000_influencer_campaign_validation_guards.sql");
   const payoutGuard = repoFile("supabase/migrations/20261211171500_influencer_payout_reverification.sql");
+  const forfeitGuard = repoFile("supabase/migrations/20261211172000_influencer_tier_forfeit.sql");
   const challenge = site("influencer-challenges.js");
   assert.match(migration, /s\.status='approved'/);
   assert.match(migration, /s\.is_active and not s\.is_demo/);
@@ -1063,6 +1064,9 @@ test("le serveur contrôle la boutique et revalide le produit avant publication"
   assert.match(payoutGuard, /p_views is null or p_views<0/);
   assert.match(payoutGuard, /p_is_public is distinct from true/);
   assert.match(challenge, /p_is_public:pub/);
+  assert.match(forfeitGuard, /tier_winner_forfeited/);
+  assert.match(challenge, /influencer_campaign_admin_forfeit_tier/);
+  assert.match(challenge, /Disqualifier et rouvrir le palier/);
   assert.match(challenge, /eq\("status","approved"\)/);
   assert.match(challenge, /eq\("status","published"\)/);
 });
