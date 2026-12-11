@@ -286,12 +286,15 @@ async function handle(req: Request) {
       else if (has("sent") || has("request")) emailStatus = "sent";
       const latest = normalized.map((event: any) => event.date ? new Date(event.date).getTime() : 0)
         .filter((time: number) => Number.isFinite(time) && time > 0).sort((a: number, b: number) => b - a)[0];
+      const deliveryEvent = normalized.find((event: any) => event.kind === "delivered") ||
+        normalized.find((event: any) => event.kind === "opened" || event.kind === "open" || event.kind === "clicked" || event.kind === "click");
+      const deliveryTime = deliveryEvent?.date ? new Date(deliveryEvent.date).getTime() : latest;
       const delivered = ["delivered", "opened", "clicked"].includes(emailStatus);
       const failure = ["hard_bounce", "soft_bounce", "blocked", "invalid", "spam", "error"].includes(emailStatus);
       const reason = normalized.find((event: any) => event.reason)?.reason || null;
       const { error: updateError } = await admin.from("seller_partner_invitations").update({
         email_status: emailStatus,
-        email_delivered_at: delivered ? (latest ? new Date(latest).toISOString() : new Date().toISOString()) : null,
+        email_delivered_at: delivered ? (deliveryTime ? new Date(deliveryTime).toISOString() : new Date().toISOString()) : null,
         email_last_event_at: latest ? new Date(latest).toISOString() : new Date().toISOString(),
         email_error: failure ? (reason || emailStatus) : null,
         updated_at: new Date().toISOString()
