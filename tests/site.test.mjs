@@ -93,7 +93,8 @@ test("une seule inscription du service worker dans tout le site", () => {
   const pwa = site("pwa.js");
   const push = site("push.js");
   const html = site("index.html");
-  assert.match(pwa, /navigator\.serviceWorker\s*\.register\(SW_URL/);
+  assert.match(pwa, /navigator\.serviceWorker\s*\.register\(SW_URL,\s*\{\s*scope:\s*["']\/["'],\s*updateViaCache:\s*["']none["']/);
+  assert.match(pwa, /registration\.update\(\)/);
   assert.doesNotMatch(push, /serviceWorker\.register/);
   assert.doesNotMatch(html, /serviceWorker\.register/);
   assert.match(push, /getRegistration as pwaRegistration/);
@@ -177,14 +178,14 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v33/);
+  assert.match(sw, /valex-static-v34/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
   assert.doesNotMatch(sw, /valex-static-v6/);
   assert.doesNotMatch(sw, /valex-static-v4["\']/);
   assert.doesNotMatch(sw, /valex-static-v3["\']/);
-  for (const asset of ["/locale.js", "/account-programs.js", "/account-messaging.css", "/moncash.svg", "/natcash.svg"]) {
+  for (const asset of ["/locale.js", "/account-programs.js", "/account-messaging.css?v=20261211-4", "/chat-viewport.js?v=20261211-2", "/pwa.js?v=20261211-force-update", "/moncash.svg", "/natcash.svg"]) {
     assert.ok(sw.includes(asset), `asset PWA attendu : ${asset}`);
   }
   assert.match(sw, /request\.mode === "navigate"/);
