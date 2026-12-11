@@ -371,9 +371,15 @@
       const active = d.agreements.filter(x => x.partner_id === S.user.id && x.status === "active");
       const shops = active.map(x => d.partnerContexts[x.shop_id] && d.partnerContexts[x.shop_id].shop).filter(Boolean);
       if (!shops.length) empty(body, "Aucune boutique partenaire active", "Les boutiques liées à un contrat actif apparaîtront ici, même si leur vitrine est encore privée.");
-      shops.forEach(s => shopCard(body, s, false, () => {
-        S.activeShopId = s.id; S.tab = "catalogue"; renderCurrent();
-      }));
+      shops.forEach(s => {
+        const permissions = new Set((d.partnerContexts[s.id] && d.partnerContexts[s.id].permissions) || []);
+        const canWork = ["products.read","products.create","products.update","orders.read","shop.content.update"].some(key => permissions.has(key));
+        const destination = permissions.has("products.read") || permissions.has("products.create") || permissions.has("products.update")
+          ? "catalogue" : permissions.has("orders.read") ? "orders" : "content";
+        shopCard(body, s, false, canWork ? () => {
+          S.activeShopId = s.id; S.tab = destination; renderCurrent();
+        } : null);
+      });
     }
   }
   function renderCollaborations(host, d) {
