@@ -10292,11 +10292,6 @@ async function start(){
       setTimeout(()=>{ loadSession().then(async()=>{await syncGoogleProfile();paintTabbar();route();}).catch(e=>console.warn('[VAlex] session auth',e)); },0);
     }
   });
-  const authFlow=new URLSearchParams(location.search||'').get('auth');
-  if(authFlow==='confirm'){
-    history.replaceState(null,'',location.pathname+'#/compte');
-    oauthReturnNotice=S.user?'Adresse e-mail confirmée. Votre compte VAlex est prêt.':'Le lien de confirmation a été traité. Connectez-vous pour continuer.';
-  }
   window.addEventListener('hashchange',()=>{ if($('#wiz').classList.contains('on'))wiz.close(); route(); });
   $('#scrim').onclick=closeNav;
   $('#wizQuit').onclick=()=>{wiz.close();route();};
