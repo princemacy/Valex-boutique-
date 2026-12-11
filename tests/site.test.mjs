@@ -1521,9 +1521,9 @@ test("l’espace partenaires est organisé en rubriques et expose boutiques et r
     assert.ok(dashboard.includes(label), `rubrique partenaire manquante : ${label}`);
   }
   assert.match(dashboard, /partnerShopCard\(page,client,directory,mode\)/);
-  assert.match(dashboard, /#\\/boutique\\//);
-  assert.match(dashboard, /#\\/boutiques/);
-  assert.match(dashboard, /#\\/devenir-vendeur/);
+  assert.ok(dashboard.includes('"#/boutique/"'));
+  assert.ok(dashboard.includes('"#/boutiques"'));
+  assert.ok(dashboard.includes('"#/devenir-vendeur"'));
   assert.match(dashboard, /Toujours interdit/);
   assert.match(styles, /\.partner-tabs/);
   assert.match(styles, /\.partner-shop-row/);
