@@ -1595,3 +1595,17 @@ test("le module partenaire ne donne pas accès aux pages vendeur financières", 
   assert.ok(app.includes("S.shop = data.shop"));
   assert.ok(app.includes("S.shop=S.partnerContext.originalShop||null"));
 });
+
+test("les messages réutilisent la messagerie VAlex et les invitations restent gérables", () => {
+  const dashboard = site("partner-dashboard.js");
+  assert.ok(dashboard.includes('["messages", "Messages"]'));
+  assert.ok(dashboard.includes('"#/messages"'));
+  assert.ok(dashboard.includes("Renvoyer l’e-mail"));
+  assert.ok(dashboard.includes("seller_partner_invitation_cancel"));
+  assert.ok(dashboard.includes("seller_partner_invite_create"));
+});
+
+test("les boutiques propriétaires renvoient vers la gestion boutique existante", () => {
+  const dashboard = site("partner-dashboard.js");
+  assert.ok(dashboard.includes('link("Gérer la boutique", "#/ma-boutique"'));
+});
