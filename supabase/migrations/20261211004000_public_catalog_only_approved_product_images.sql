@@ -11,7 +11,6 @@ AS $catalog_media$
     SELECT 1
       FROM public.media_assets m
      WHERE m.storage_path = p_storage_path
-       AND m.deleted_at IS NULL
        AND NOT (m.bucket = 'product-images' AND m.status = 'approved')
   );
 $catalog_media$;
