@@ -30,4 +30,9 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           VALEX_SUPABASE_PROJECT_REF: amigpgmtbyfobbcjlave
+          VALEX_AUTH_SMTP_FROM: ${{ secrets.VALEX_AUTH_SMTP_FROM }}
+          VALEX_AUTH_SMTP_USER: ${{ secrets.VALEX_AUTH_SMTP_USER }}
+          VALEX_AUTH_SMTP_PASS: ${{ secrets.VALEX_AUTH_SMTP_PASS }}
+          VALEX_AUTH_SMTP_HOST: smtp-relay.brevo.com
+          VALEX_AUTH_SMTP_PORT: '587'
         run: node scripts/apply-auth-email-templates.mjs --apply
