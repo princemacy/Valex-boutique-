@@ -3,7 +3,6 @@ on:
   push:
     branches:
       - main
-      - feature/inscription-otp-six-chiffres
     paths:
       - 'supabase/email-templates/valex-auth-templates.json'
       - '.github/workflows/apply-auth-email-templates.yml'
