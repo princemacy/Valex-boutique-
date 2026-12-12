@@ -2637,7 +2637,7 @@ async function route(){
   try{ await (R[seg]||R['']).call(V); }catch(err){ fail(err,'Affichage'); }
   if(S.partnerContext) $('#tabbar').classList.add('hidden');
   else { $('#tabbar').classList.remove('hidden'); paintTabbar(); }
-  $$('#nav a.item').forEach(x=>x.classList.toggle('on',x.getAttribute('href')===location.hash));
+  Array.from(document.querySelectorAll('#nav a.item')).forEach(x=>x.classList.toggle('on',x.getAttribute('href')===location.hash));
   window.scrollTo(0,0);
 }
 
