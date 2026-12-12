@@ -14,17 +14,17 @@ const cancelReversal = read("sql/2026-12-12-influencer-commission-cancel-reversa
 const rate8pct = read("supabase/migrations/20261212211000_influencer_attribution_commission_8pct.sql");
 
 test("le taux des nouvelles attributions influenceur est de 8 %, exprimé en points de base", () => {
-  assert.match(rate8pct, /seller_commission_rate_bps = 800/);
-  assert.match(rate8pct, /CHECK \\(seller_commission_rate_bps = 800\\)/);
-  assert.match(rate8pct, /commission_rate_bps SET DEFAULT 800/);
-  assert.match(rate8pct, /rate_bps SET DEFAULT 800/);
-  assert.match(rate8pct, /v_rate <> 800/);
-  assert.match(rate8pct, /NEW\\.commission_rate_bps := 800/);
-  assert.match(rate8pct, /commission_rate_bps IN \\(200, 500, 800\\)/);
-  assert.match(rate8pct, /rate_bps IN \\(200, 500, 800\\)/);
-  assert.match(rate8pct, /Les partenariats vendeurs distincts restent à 5 %/);
-  assert.match(rate8pct, /Les défis influenceurs gardent leurs frais de plateforme de 10 %/);
-  assert.doesNotMatch(rate8pct, /UPDATE public\\.influencer_commissions\\s+SET/);
+  assert.ok(rate8pct.includes("seller_commission_rate_bps = 800"));
+  assert.ok(rate8pct.includes("CHECK (seller_commission_rate_bps = 800)"));
+  assert.ok(rate8pct.includes("commission_rate_bps SET DEFAULT 800"));
+  assert.ok(rate8pct.includes("rate_bps SET DEFAULT 800"));
+  assert.ok(rate8pct.includes("v_rate <> 800"));
+  assert.ok(rate8pct.includes("NEW.commission_rate_bps := 800"));
+  assert.ok(rate8pct.includes("commission_rate_bps IN (200, 500, 800)"));
+  assert.ok(rate8pct.includes("rate_bps IN (200, 500, 800)"));
+  assert.ok(rate8pct.includes("Les partenariats vendeurs distincts restent à 5 %"));
+  assert.ok(rate8pct.includes("Les défis influenceurs gardent leurs frais de plateforme de 10 %"));
+  assert.ok(!rate8pct.includes("UPDATE public.influencer_commissions"));
 });
 
 test("la fenêtre de commission commence au lancement public et dure 12 mois", () => {
@@ -86,9 +86,9 @@ test("les fenêtres commission incomplètes sont réparées sans modifier les dr
 });
 
 test("toute nouvelle attribution influenceur reçoit obligatoirement 800 points de base", () => {
-  assert.match(rate8pct, /NEW\\.commission_rate_bps := 800/);
-  assert.match(rate8pct, /BEFORE INSERT ON public\\.influencer_shop_attributions/);
-  assert.match(rate8pct, /REVOKE ALL ON FUNCTION private\\.enforce_influencer_attribution_8pct\\(\\)/);
+  assert.ok(rate8pct.includes("NEW.commission_rate_bps := 800"));
+  assert.ok(rate8pct.includes("BEFORE INSERT ON public.influencer_shop_attributions"));
+  assert.ok(rate8pct.includes("REVOKE ALL ON FUNCTION private.enforce_influencer_attribution_8pct()"));
 });
 
 test("une annulation après livraison annule ou reprend la commission sans modifier le paiement", () => {
