@@ -1980,3 +1980,26 @@ test("le webhook Kobara suit le format documenté sans exiger des en-têtes non 
   ]) assert.ok(webhook.includes(marker), "Webhook implementation missing: " + marker);
   assert.doesNotMatch(webhook, /if\(!m\|\|!\["test","live"\]\.includes\(env\)\|\|!evHeader\|\|!tsHeader\)/);
 });
+
+test("le module QG référencé par le site existe et expose le contrôle MFA attendu", () => {
+  const html = site("index.html");
+  const qg = site("qg.js");
+  assert.ok(html.includes('src="/qg.js"'));
+  for (const api of [
+    "window.VAlexQG = api",
+    "async function loadAccess()",
+    "async function enrollmentState()",
+    "async function startEnrollment(",
+    "async function challenge(",
+    "async function verify(",
+    "async function unenroll(",
+    "async function loadStaff()",
+    "async function loadEvents(",
+    "function filterEvents(",
+  ]) assert.ok(qg.includes(api), "QG module missing API: " + api);
+  assert.ok(qg.includes('sb.rpc("current_staff_role")'));
+  assert.ok(qg.includes('sb.rpc("current_aal")'));
+  assert.ok(qg.includes('from("security_events")'));
+  assert.ok(!qg.includes("staff_register("));
+  assert.ok(!qg.includes("UPDATE public.profiles"));
+});
