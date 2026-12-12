@@ -403,7 +403,7 @@
     } catch (e) { window.alert("Réactivation impossible : " + safeError(e)); }
   }
   async function requestAgreementRenewal(id) {
-    if (!window.confirm("Proposer au partenaire un renouvellement explicite d’un an aux mêmes conditions (commission de 5 %) ? Le nouveau contrat ne sera actif qu’après son acceptation.")) return;
+    if (!window.confirm("Proposer au partenaire un renouvellement aux mêmes conditions contractuelles ? Le nouveau contrat ne sera actif qu’après son acceptation.")) return;
     try {
       const r = await DB().rpc("seller_partner_renewal_request", { p_agreement_id: id });
       if (r.error) throw r.error;
@@ -412,7 +412,7 @@
     } catch (e) { window.alert("Renouvellement impossible : " + safeError(e)); }
   }
   async function decideAgreementRenewal(id, accept) {
-    if (accept && !window.confirm("Accepter le renouvellement du contrat pour une nouvelle période d’un an, avec une commission de 5 % et les autorisations précédemment convenues ?")) return;
+    if (accept && !window.confirm("Accepter le renouvellement du contrat aux mêmes conditions et avec les autorisations précédemment convenues ?")) return;
     try {
       const r = await DB().rpc("seller_partner_renewal_decide", { p_request_id: id, p_accept: !!accept });
       if (r.error) throw r.error;
