@@ -1339,22 +1339,27 @@ test("recharges acheteur: retenue, montant net et limites 100 HTG à 1M HTG",()=
 });
 
 
-test("buyer wallet internal transfers charge only VAlex 0.50% without Kobara",()=>{
- const js=site("buyer-wallet.js"),edge=repoFile("supabase/functions/valex-kobara/index.ts"),migration=repoFile("supabase/migrations/20261210010550_buyer_wallet_internal_transfer_fee_050.sql");
+test("buyer wallet internal transfers and withdrawals charge 5 percent without Kobara",()=>{
+ const js=site("buyer-wallet.js"),edge=repoFile("supabase/functions/valex-kobara/index.ts"),migration=repoFile("supabase/migrations/20261212211500_unify_wallet_operation_fees_5pct.sql");
  assert.match(js,/buyer_wallet_payout_get/);assert.match(js,/buyer_wallet_payout_set/);assert.match(js,/buyer_wallet_internal_transfer/);
- assert.ok(js.includes("Math.round(a*50/10000)/100"));
- assert.ok(js.includes("Commission VAlex (0,50 %)"));
+ assert.ok(js.includes("Math.round(a*500/10000)/100"));
+ assert.ok(js.includes("Math.round(v*100*500/10000)/100"));
+ assert.ok(js.includes("Commission VAlex (5 %)"));
+ assert.ok(js.includes("Total débité du portefeuille"));
  assert.ok(js.includes("valex_wallet_transfer_intent_v1"));
  assert.ok(js.includes("sessionStorage.setItem(transferIntentStorageKey"));
- assert.ok(!js.includes("440/10000") && !js.includes("0.044") && !js.includes("4,4 %"));
- assert.match(edge,/buyer_wallet_withdraw_create/);
- assert.match(migration,/fee := round\(p_gross_cents \* 50 \/ 10000\.0\)/);
- assert.match(migration,/commission 0,5 % retenue/);
- assert.doesNotMatch(migration,/p_gross_cents \* 440/);
+ assert.ok(!js.includes("0,50 %") && !js.includes("0.005"));
+ assert.ok(edge.includes("const feeCents=Math.round(amountCents*500/10000)"));
+ assert.ok(edge.includes("p_fee_cents:feeCents"));
+ assert.ok(migration.includes("p_gross_cents * 500 / 10000.0"));
+ assert.ok(migration.includes("commission 5 % retenue"));
+ assert.ok(migration.includes("IF p_operation = 'withdrawal' THEN"));
+ assert.ok(migration.includes("v_valex_bps := 500"));
+ assert.ok(migration.includes("v_fee := round(p_amount_cents::numeric * 500 / 10000)"));
+ assert.doesNotMatch(migration,/p_gross_cents * 440/);
  assert.match(migration,/pg_advisory_xact_lock/);
  assert.match(migration,/FOR UPDATE/);
 });
-
 
 test("VAlex Pro acheteur est ajouté une seule fois au compte et pointe vers l’abonnement", () => {
   const html = site("index.html");
