@@ -177,6 +177,15 @@ async function checkPrivacyConsent(browser) {
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  // Le parcours confidentialité est volontairement hébergé sur son sous-domaine.
+  // On intercepte cette destination pour tester le redirect sans dépendre du DNS externe.
+  await page.route("https://confidentialite.valexboutique.store/**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "text/html; charset=utf-8",
+      body: "<!doctype html><html lang='fr'><head><title>Confidentialité | VAlex Boutique</title></head><body><main><h1>Confidentialité VAlex Boutique</h1></main></body></html>",
+    });
+  });
   const response = await page.goto(baseUrl + "/", { waitUntil: "domcontentloaded", timeout: 60000 });
   assert.equal(response?.status(), 200, "homepage should return HTTP 200");
   const consent = page.locator("#va-analytics-consent");
@@ -188,13 +197,12 @@ async function checkPrivacyConsent(browser) {
   assert.equal(await page.locator("#va-analytics-consent").count(), 0, "saved consent must not reopen the banner");
   assert.equal(await page.locator("#va-analytics-settings").count(), 0, "no floating privacy shortcut should be recreated");
   await page.evaluate(() => { location.hash = "#/confidentialite"; });
-  const settings = page.locator("#view [data-va-analytics-settings]");
-  await settings.waitFor({ state: "visible", timeout: 10000 });
-  await settings.click();
-  await page.locator("#va-analytics-consent").waitFor({ state: "visible", timeout: 5000 });
-  assert.deepEqual(errors, [], "privacy settings should not throw uncaught JavaScript errors");
+  await page.waitForURL("https://confidentialite.valexboutique.store/", { timeout: 10000 });
+  await page.getByRole("heading", { name: "Confidentialité VAlex Boutique" }).waitFor({ state: "visible", timeout: 5000 });
+  assert.deepEqual(errors, [], "privacy route should redirect to the branded legal subdomain without JavaScript errors");
   await context.close();
 }
+
 async function checkAuthEmailCooldown(browser) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, ignoreHTTPSErrors: true });
   const page = await context.newPage();
