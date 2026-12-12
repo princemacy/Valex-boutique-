@@ -1973,3 +1973,19 @@ test("le webhook Kobara suit le format documenté sans exiger des en-têtes non 
   ]) assert.ok(webhook.includes(marker), "Webhook implementation missing: " + marker);
   assert.doesNotMatch(webhook, /if\(!m\|\|!\["test","live"\]\.includes\(env\)\|\|!evHeader\|\|!tsHeader\)/);
 });
+
+
+test("le fil d’accueil ne réserve pas de colonnes vides lorsque le catalogue est court", () => {
+  const html = site("index.html");
+  assert.ok(html.includes("grid-template-columns:repeat(var(--n,2),minmax(0,1fr))"));
+  assert.ok(html.includes("const feedColumns=Math.max(1,Math.min(NCOL(),cur.length))"));
+  assert.ok(html.includes("feed.innerHTML=Array.from({length:feedColumns},()=>'<div></div>').join('')"));
+  assert.ok(html.includes("n=Math.max(1,Math.min(n||NCOL(),l.length))"));
+});
+
+test("le catalogue public masque un produit dont toutes les images sont en attente", () => {
+  const sql = repoFile("supabase/migrations/20261212124000_restore_public_catalog_approved_media_gate.sql");
+  assert.ok(sql.includes("WITH (security_invoker = true)"));
+  assert.ok(sql.includes("FROM public.product_images any_image"));
+  assert.ok(sql.includes("public.catalog_media_path_is_public(visible_image.storage_path)"));
+});
