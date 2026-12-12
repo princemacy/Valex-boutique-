@@ -14,7 +14,7 @@ test("le flux email utilise le mailer déployé et ne transmet le jeton qu’au 
   const api=read("site/influencer-api.js"),ui=read("site/influencer-ui.js");
   assert.match(api,/valex-influencer-mailer/);assert.match(api,/action: "invite_partner"/);
   assert.match(api,/seller_partner_invite_create/);assert.match(api,/seller_partner_invitation_decide/);
-  assert.match(ui,/sessionStorage/);assert.match(ui,/Invitation partenaire/);
+  assert.match(ui,/sessionStorage/);assert.match(ui,/INVITATION PARTENAIRE/i);
   assert.doesNotMatch(ui,/token_hash|SUPABASE_SERVICE_ROLE_KEY|service_role/i);
 });
 test("les commissions viennent de l’historique et du résumé backend", () => {
