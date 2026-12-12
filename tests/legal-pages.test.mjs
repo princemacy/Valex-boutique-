@@ -37,4 +37,8 @@ test("les anciens liens de confidentialité et de conditions redirigent vers les
     assert.ok(worker.includes(host + ".valexboutique.store"), "hôte absent du Worker : " + host);
   }
   assert.match(worker, /legal-redirect\.js/);
+  assert.match(redirect, /apropos\\.valexboutique\\.store/);
+  assert.match(redirect, /cookies\\.valexboutique\\.store/);
+  assert.match(worker, /a-propos\\.html[\\s\\S]*apropos\\.valexboutique\\.store/);
+  assert.match(worker, /defer src="\\/legal-redirect\\.js"/);
 });
