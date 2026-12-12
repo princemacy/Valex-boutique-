@@ -2008,6 +2008,14 @@ test("le test push utilise le meme pipeline Web Push que les notifications VAlex
   assert.ok(!migration.includes("public.push_to"));
   assert.ok(!migration.toLowerCase().includes("ntfy"));
   assert.ok(migration.includes("GRANT EXECUTE ON FUNCTION public.push_test() TO authenticated"));
+  const push = site("push.js");
+  const html = site("index.html");
+  assert.ok(push.includes('client.rpc("my_push_subscriptions")'));
+  assert.ok(push.includes("endpoint_masked === endpointMasked"));
+  assert.ok(push.includes("registered,"));
+  assert.ok(html.includes("!state.registered"));
+  assert.ok(html.includes("state.permission!=='granted'"));
+  assert.ok(html.includes("environ 2 minutes"));
 });
 
 test("les nouvelles attributions influenceur sont fixees a 8 pour cent sans recalcul historique", () => {
