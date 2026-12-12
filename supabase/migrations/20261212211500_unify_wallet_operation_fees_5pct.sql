@@ -258,6 +258,7 @@ DECLARE
   w public.buyer_wallets%rowtype;
   x public.buyer_wallet_withdrawals%rowtype;
   v_fee bigint;
+  v_net bigint;
   total bigint;
   newbal bigint;
 BEGIN
@@ -267,7 +268,7 @@ BEGIN
   IF p_amount_cents IS NULL OR p_amount_cents < 50000 OR p_amount_cents > 100000000 THEN
     RAISE EXCEPTION 'Montant de retrait invalide';
   END IF;
-  IF p_method NOT IN ('moncash','natcash') OR p_phone !~ '^\+509[0-9]{8}$' THEN
+  IF p_method NOT IN ('moncash','natcash') OR p_phone !~ '^\\+509[0-9]{8}$' THEN
     RAISE EXCEPTION 'Moyen ou numéro de retrait invalide';
   END IF;
 
@@ -275,6 +276,9 @@ BEGIN
   IF p_fee_cents IS DISTINCT FROM v_fee THEN
     RAISE EXCEPTION 'Les frais de retrait doivent être de cinq pour cent.';
   END IF;
+  v_net := p_amount_cents - v_fee;
+  IF v_net <= 0 THEN RAISE EXCEPTION 'Montant net de retrait invalide.'; END IF;
+  total := p_amount_cents;
 
   SELECT * INTO x FROM public.buyer_wallet_withdrawals WHERE idempotency_key = p_key;
   IF FOUND THEN
@@ -282,6 +286,7 @@ BEGIN
       'ok', true, 'duplicate', true, 'request_id', x.id,
       'reference', x.id::text, 'status', x.status,
       'amount_cents', x.amount_cents, 'fee_cents', x.fee_cents,
+      'net_cents', x.amount_cents,
       'total_debit_cents', x.amount_cents + x.fee_cents
     );
   END IF;
@@ -290,7 +295,6 @@ BEGIN
   VALUES (p_user) ON CONFLICT(user_id) DO NOTHING;
   SELECT * INTO w FROM public.buyer_wallets WHERE user_id = p_user FOR UPDATE;
 
-  total := p_amount_cents + v_fee;
   IF w.balance_cents < total THEN
     RAISE EXCEPTION 'Solde acheteur insuffisant pour le retrait et ses frais de cinq pour cent.';
   END IF;
@@ -305,20 +309,21 @@ BEGIN
   ) VALUES (
     p_user, 'buyer-withdrawal:' || p_key, 'withdrawal', total, newbal,
     'wallet_withdrawal', p_key, p_method,
-    'Retrait portefeuille acheteur · frais VAlex 5 % inclus dans le débit total'
+    'Retrait portefeuille acheteur · frais VAlex 5 % retenus sur le montant'
   );
 
   INSERT INTO public.buyer_wallet_withdrawals(
     user_id, idempotency_key, amount_cents, fee_cents, method, phone
   ) VALUES (
-    p_user, p_key, p_amount_cents, v_fee, p_method, p_phone
+    p_user, p_key, v_net, v_fee, p_method, p_phone
   ) RETURNING * INTO x;
 
   RETURN jsonb_build_object(
     'ok', true, 'duplicate', false, 'request_id', x.id,
     'reference', x.id::text, 'status', x.status,
     'amount_cents', x.amount_cents, 'fee_cents', x.fee_cents,
-    'total_debit_cents', total, 'balance_cents', newbal
+    'net_cents', v_net, 'total_debit_cents', total,
+    'balance_cents', newbal
   );
 END;
 $function$;
