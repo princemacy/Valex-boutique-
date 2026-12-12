@@ -1812,3 +1812,15 @@ test("la recharge acheteur récupère une session Kobara avec la même clé avan
   assert.ok(wallet.includes("serverMessage||data?.error||error.message"));
   assert.ok(page.includes("buyer-wallet.js?v=20261211-moncash-reconcile3"));
 });
+
+
+test("les itérations DOM multiples utilisent querySelectorAll et jamais querySelector", () => {
+  const html = site("index.html");
+  assert.doesNotMatch(html, /(^|[^$])\$\(['"][^)]*?\)\.forEach\s*\(/m);
+  assert.match(html, /\$\$\('#nav a\.item'\)\.forEach\(/);
+  assert.match(html, /\$\$\('.pitem'\)\.forEach\(/);
+  assert.match(html, /\$\$\('#vlist input'\)\.forEach\(/);
+  assert.match(html, /\$\$\('#subs \.chip'\)\.forEach\(/);
+  assert.match(html, /\$\$\('.lrow'\)\.forEach\(/);
+  assert.match(html, /\$\$\('\[data-staff-att\]'\)\.forEach\(/);
+});
