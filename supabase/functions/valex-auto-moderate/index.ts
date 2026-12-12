@@ -66,11 +66,11 @@ async function listModels(key: string): Promise<string[]> {
     });
     if (!response.ok) return ["gemini-3.5-flash-lite", "gemini-flash-latest", "gemini-2.5-flash"];
     const data = await response.json();
-    const names = (data.models || [])
+    const names: string[] = (data.models || [])
       .filter((m: any) => (m.supportedGenerationMethods || []).includes("generateContent"))
       .map((m: any) => String(m.name || "").replace(/^models\//, ""))
       .filter((n: string) => /flash/i.test(n) && !/image|tts|live|audio|embed|thinking|preview/i.test(n));
-    const preferred = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.8-flash", "gemini-flash-latest", "gemini-2.5-flash"];
+    const preferred: string[] = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.8-flash", "gemini-flash-latest", "gemini-2.5-flash"];
     return [...preferred.filter(x => names.includes(x)), ...names.filter(x => !preferred.includes(x))].slice(0, 4);
   } catch {
     return ["gemini-3.5-flash-lite", "gemini-flash-latest", "gemini-2.5-flash"];
