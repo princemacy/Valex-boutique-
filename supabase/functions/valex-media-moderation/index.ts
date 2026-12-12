@@ -97,8 +97,8 @@ Deno.serve(async (req: Request) => {
   if (action === "preview_video_post") {
     const postId = String(body?.postId || "");
     const { data: post, error: postError } = await user.from("video_posts")
-      .select("id,storage_path,status").eq("id", postId).maybeSingle();
-    if (postError || !post || post.status !== "pending") return json({ error: "video_post_not_visible" }, 404);
+      .select("id,storage_path,moderation_status").eq("id", postId).maybeSingle();
+    if (postError || !post || post.moderation_status !== "pending") return json({ error: "video_post_not_visible" }, 404);
     const { data, error: signError } = await admin.storage.from("product-videos")
       .createSignedUrl(post.storage_path, 300);
     if (signError || !data?.signedUrl) return json({ error: "preview_unavailable" }, 500);
@@ -116,15 +116,16 @@ Deno.serve(async (req: Request) => {
     if (post.status !== "pending") return json({ error: "already_reviewed" }, 409);
     const { data: decision, error: decisionError } = await user.rpc("admin_video_post_decide", {
       p_post_id: postId,
-      p_approve: approve,
+      p_approved: approve,
       p_reason: reason || null,
     });
     if (decisionError) return json({ error: decisionError.message || "video_post_decision_failed" }, 400);
+    if (!approve && reason.length < 10) return json({ error: "rejection_reason_too_short" }, 400);
     if (!approve) {
       const { error: deleteError } = await admin.storage.from("product-videos").remove([post.storage_path]);
       if (deleteError) return json({ status: "rejected", cleanup_pending: true });
     }
-    return json({ status: approve ? "approved" : "rejected", decision });
+    return json({ status: approve ? "published" : "rejected", decision });
   }
 
   if (action === "quarantine_pending") {
