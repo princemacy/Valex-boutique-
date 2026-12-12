@@ -9158,7 +9158,7 @@ V.moderation=async function(){
   try{ queue=await M.loadQueue(); }catch(_){ queue=[]; }
   try{ reviewed=await M.loadReviewed(); }catch(_){ reviewed=[]; }
   try{ videoQueue=await M.loadVideoQueue(); }catch(err){ console.warn('[VAlex] file vidéos à modérer',err); videoQueue=[]; }
-  await Promise.all(const mediaPreviews=new Map();
+  const mediaPreviews=new Map();
   await Promise.all(queue.filter(m=>M.canPreview(m)).map(async m=>{
     try{ mediaPreviews.set(m.id,await M.previewMedia(m.id)); }catch(_){}
   }));
