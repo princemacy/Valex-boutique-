@@ -249,6 +249,20 @@ test("le hash CSP reste synchronise entre index.html, _headers et _worker.js", (
   }
 });
 
+test("les documents juridiques ne sont plus intégrés à la SPA et ouvrent les sous-domaines", () => {
+  const html = site("index.html");
+  assert.doesNotMatch(html, /Ce que nous collectons|Votre âge n'est jamais public|const LEGAL=|function legalIndex\(/);
+  assert.doesNotMatch(html, /V\.legal|legal\(kind\)\s*\{/);
+  assert.match(html, /function redirectLegalRoute\(kind\)/);
+  assert.match(html, /'confidentialite':\(\)=>redirectLegalRoute\('confidentialite'\)/);
+  assert.match(html, /'conditions':\(\)=>redirectLegalRoute\('conditions'\)/);
+  assert.match(html, /'aide':\(\)=>redirectLegalRoute\('aide'\)/);
+  assert.match(html, /'legal':\(\)=>redirectLegalRoute\(a\|\|'conditions'\)/);
+  for (const host of ["confidentialite","conditions","vendeurs","achats","securite","cookies","apropos","aide"]) {
+    assert.ok(html.includes(host + ".valexboutique.store"), "sous-domaine absent : " + host);
+  }
+});
+
 test("les routes publiques de consentement restent declarees", () => {
   const html = site("index.html");
   assert.match(html, /'confidentialite'/);
