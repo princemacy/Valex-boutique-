@@ -24,7 +24,7 @@ function card(title,description=""){const section=el("section","","card influenc
 function head(title,subtitle){const h=el("header","","phead influencer-head"),t=el("div","","phead__t");t.append(el("h1",title),el("p",subtitle));h.appendChild(t);return h;}
 function dateLabel(value){if(!value)return"—";const d=new Date(value);return Number.isNaN(d.getTime())?"—":d.toLocaleString("fr-FR");}
 function statusLabel(value){return({pending:"En attente",accepted:"Acceptée",declined:"Refusée",cancelled:"Annulée",expired:"Expirée",active:"Actif",suspended:"Suspendu",revoked:"Révoqué",renewed:"Renouvelé"})[value]||"Statut inconnu";}
-function money(cents){return Number.isSafeInteger(Number(cents))&&Number(cents)>=0?(Number(cents)/100).toLocaleString("fr-HT",{minimumFractionDigits:2,maximumFractionDigits:2})+" GDS":"—";}
+function money(cents){return cents!==null&&cents!==undefined&&cents!==""&&Number.isSafeInteger(Number(cents))&&Number(cents)>=0?(Number(cents)/100).toLocaleString("fr-HT",{minimumFractionDigits:2,maximumFractionDigits:2})+" GDS":"—";}
 function setError(error){state.error=error?.message||"Le service partenaire n’a pas confirmé l’opération.";state.notice="";}
 function partnerPage(title,subtitle){const page=el("div","","page influencer-page");page.appendChild(head(title,subtitle));if(state.error)page.appendChild(msg(state.error,"error"));if(state.notice)page.appendChild(msg(state.notice,"success"));if(state.loading)page.appendChild(msg("Chargement des données VAlex…"));page.appendChild(btn("← Tableau de bord partenaire","btn btn--sm",()=>{location.hash=PARTNER_ROUTE;}));return page;}
 function navCard(host,title,description,path){const c=card(title,description);c.body.appendChild(btn("Ouvrir la page →","btn btn--pri",()=>{location.hash=path;}));host.appendChild(c.section);}
@@ -87,7 +87,7 @@ function renderInvitations(page){
   const list=el("ul","","influencer-list");
   for(const invite of state.invitations){
     const row=el("li","","influencer-row"),main=el("div","","influencer-row__main");
-    const shop=state.ownedShops.find(x=>x.id===invite.shop_id)?.name||"Boutique";
+    const shop=invite.shops?.name||state.ownedShops.find(x=>x.id===invite.shop_id)?.name||"Boutique";
     main.append(el("strong",invite.invited_email),el("span",shop),el("span",statusLabel(invite.status)+" · Email : "+(invite.email_status||"inconnu")),el("span",`Créée le ${dateLabel(invite.created_at)} · expire le ${dateLabel(invite.expires_at)}`,"t-small"));
     if(invite.email_error)main.appendChild(msg(invite.email_error,"error"));
     row.appendChild(main);
@@ -108,7 +108,7 @@ function renderShops(page){
   const list=el("ul","","influencer-list");
   for(const agreement of state.shops){
     const row=el("li","","influencer-row"),main=el("div","","influencer-row__main");
-    main.append(el("strong",agreement.shop_name||"Boutique"),statusLabel(agreement.status),el("span",`Commission contractuelle : ${(Number(agreement.commission_rate_bps||0)/100).toFixed(2)} % · Durée : ${agreement.term_days||"—"} jours`),el("span",`Fin : ${dateLabel(agreement.ends_at)}`,"t-small"));
+    main.append(el("strong",agreement.shop_name||"Boutique"),statusLabel(agreement.status),el("span",`Commission contractuelle : ${agreement.commission_rate_bps==null?"—":(Number(agreement.commission_rate_bps)/100).toFixed(2)+" %"} · Durée : ${agreement.term_days??"—"} jours`),el("span",`Fin : ${dateLabel(agreement.ends_at)}`,"t-small"));
     row.append(main,btn("Ouvrir le contrat →","btn btn--sm",()=>{location.hash=PARTNER_ROUTE+"/accord/"+agreement.id;}));list.appendChild(row);
   }
   c.body.appendChild(list);page.appendChild(c.section);
@@ -119,7 +119,7 @@ function renderAgreement(page,id){
   const isSeller=state.user?.id===agreement.seller_id,active=agreement.status==="active";
   const c=card(agreement.shop_name||"Boutique","Détails du contrat de partenariat.");
   c.body.append(statusLabel(agreement.status));
-  c.body.append(el("p",`Commission : ${(Number(agreement.commission_rate_bps||0)/100).toFixed(2)} % · Durée : ${agreement.term_days} jours · Version : ${agreement.contract_version||"—"}`));
+  c.body.append(el("p",`Commission : ${agreement.commission_rate_bps==null?"—":(Number(agreement.commission_rate_bps)/100).toFixed(2)+" %"} · Durée : ${agreement.term_days??"—"} jours · Version : ${agreement.contract_version||"—"}`));
   c.body.append(el("p",`Début : ${dateLabel(agreement.starts_at)} · Fin : ${dateLabel(agreement.ends_at)}`));
   c.body.append(el("p",isSeller?"Vous êtes le propriétaire de cette boutique.":"Vous êtes le partenaire de cette boutique."));
   const permissions=Array.isArray(agreement.permissions)?agreement.permissions:[];
