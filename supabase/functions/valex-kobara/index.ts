@@ -243,13 +243,13 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
     return out({error:"Recharge invalide. Montant autorisé : 100 à 1 000 000 HTG et moyen de paiement valide."},422,req.headers.get("origin"));
   {
     const {data:active,error:activeError}=await db.from("buyer_wallet_topups")
-      .select("id,idempotency_key,status,checkout_url,provider_payment_id,amount_cents,fee_cents,charge_amount_cents,net_amount_cents")
+      .select("id,idempotency_key,status,checkout_url,expires_at,provider_payment_id,amount_cents,fee_cents,charge_amount_cents,net_amount_cents")
       .eq("user_id",userId).eq("amount_cents",amountCents).eq("method",method)
       .in("status",["created","pending","review"]).order("created_at",{ascending:false}).limit(1).maybeSingle();
     if(activeError)return out({error:"Impossible de vérifier une recharge déjà en cours."},503,req.headers.get("origin"));
     if(active){
       if(active.status==="pending"&&active.checkout_url){
-        if(moncashSessionExpired(active.checkout_url)){
+        if(moncashSessionExpired(active.checkout_url)||(active.expires_at&&Date.parse(active.expires_at)<=Date.now())){
           const {data:closed,error:closeError}=await db.from("buyer_wallet_topups")
             .update({status:"expired"}).eq("id",active.id).eq("status","pending")
             .select("id,status").maybeSingle();
@@ -381,7 +381,7 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
 
   let topup:any=null;
   const {data:existing,error:lookupError}=await db.from("buyer_wallet_topups")
-    .select("id,user_id,amount_cents,fee_cents,charge_amount_cents,net_amount_cents,environment,method,status,provider_payment_id,checkout_url")
+    .select("id,user_id,amount_cents,fee_cents,charge_amount_cents,net_amount_cents,environment,method,status,provider_payment_id,checkout_url,expires_at")
     .eq("user_id",userId).eq("idempotency_key",idempotencyKey).maybeSingle();
   if(lookupError)return out({error:"Impossible de vérifier la tentative de recharge existante."},503,req.headers.get("origin"));
   if(existing){
@@ -393,7 +393,7 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
         amount_cents:existing.amount_cents,fee_cents:existing.fee_cents,charge_amount_cents:existing.charge_amount_cents,
         net_amount_cents:existing.net_amount_cents,status:"pending",reused:true},200,req.headers.get("origin"));
     }
-    if(existing.status==="expired"&&moncashSessionExpired(existing.checkout_url)){
+    if(existing.status==="expired"&&(moncashSessionExpired(existing.checkout_url)||(existing.expires_at&&Date.parse(existing.expires_at)<=Date.now()))){
       console.info("KOBARA_WALLET_TOPUP_EXPIRED_IDEMPOTENCY_ROTATED",JSON.stringify({topup_id:existing.id}));
       idempotencyKey=crypto.randomUUID();
       topup=null;
