@@ -170,7 +170,7 @@ export async function loadVideoQueue({ limit = 100 } = {}) {
   const size = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 200) : 100;
   const { data, error } = await client()
     .from("video_posts")
-    .select("id,user_id,shop_id,title,category,caption,author_name,author_avatar_url,storage_path,mime,duration_seconds,status,created_at")
+    .select("id,user_id,shop_id,title,category,caption,author_name,author_avatar_url,storage_path,mime,duration_seconds,status,created_at,shops!video_posts_shop_id_fkey(name,slug)")
     .eq("status", "pending")
     .order("created_at", { ascending: true })
     .limit(size);
