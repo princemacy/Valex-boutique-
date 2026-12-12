@@ -138,7 +138,8 @@ async function evaluate(admin: ReturnType<typeof createClient>, bucket: string, 
   let last: unknown = null;
   for (const key of keys) {
     try {
-      const result = await classify(key, bytes, mime, textContext);
+      const aiMime = mime === "video/quicktime" ? "video/mov" : mime;
+      const result = await classify(key, bytes, aiMime, textContext);
       const dimensions = isVideo ? null : await inspectImage(bytes);
       return {
         ...result,
@@ -240,7 +241,17 @@ Deno.serve(async (req: Request) => {
       if (isVideo && asset.product_id) {
         const { error: productError } = await admin.from("products").update({ video_path: asset.storage_path })
           .eq("id", asset.product_id).eq("shop_id", asset.shop_id);
-        if (productError) return json({ error: "product_video_link_failed", published: false }, 500);
+        if (productError) {
+          const rollback = await admin.storage.from(destination).move(asset.storage_path, asset.storage_path, { destinationBucket: asset.bucket });
+          if (!rollback.error) {
+            await admin.from("media_assets").update({
+              bucket: asset.bucket, status: "quarantined", moderation_decision: "retry",
+              review_note: "La liaison vidéo au produit a échoué; contrôle IA à reprendre.",
+            }).eq("id", asset.id).eq("bucket", destination);
+          }
+          return json({ error: "product_video_link_failed", published: false,
+            rollback: rollback.error ? "manual_reconciliation_required" : "restored_to_staging" }, 500);
+        }
       }
       return json({ status: "published", published: true, orientation, aspectRatio: ratio, confidence: decision.confidence, reason: decision.reason });
     }
