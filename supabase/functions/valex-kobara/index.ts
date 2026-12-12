@@ -36,19 +36,23 @@ function equal(a:string,b:string) {
   return d===0;
 }
 function toHex(b:Uint8Array) { return [...b].map(x=>x.toString(16).padStart(2,"0")).join(""); }
-async function hmac(secret:string,message:string) {
-  // Kobara webhook secrets use the whsec_ prefix followed by base64 key bytes.
-  // Decode those bytes before HMAC; signing with the printable secret string is incorrect.
-  let keyBytes:Uint8Array;
+async function hmacCandidates(secret:string,message:string) {
+  // Kobara documents HMAC-SHA256 over timestamp + raw body, but its public
+  // integration guide does not specify whether a whsec_ value is used literally
+  // or decoded first. Check both interpretations without exposing the secret.
+  const keys:Uint8Array[]=[new TextEncoder().encode(secret)];
   if(secret.startsWith("whsec_")) {
-    const encoded=secret.slice(6);
-    const binary=atob(encoded);
-    keyBytes=Uint8Array.from(binary,c=>c.charCodeAt(0));
-  } else {
-    keyBytes=new TextEncoder().encode(secret);
+    try {
+      const binary=atob(secret.slice(6));
+      const decoded=Uint8Array.from(binary,c=>c.charCodeAt(0));
+      if(decoded.length)keys.push(decoded);
+    } catch { /* malformed Base64: retain the literal-key candidate */ }
   }
-  const k=await crypto.subtle.importKey("raw",keyBytes,{name:"HMAC",hash:"SHA-256"},false,["sign"]);
-  return toHex(new Uint8Array(await crypto.subtle.sign("HMAC",k,new TextEncoder().encode(message))));
+  const messageBytes=new TextEncoder().encode(message);
+  return await Promise.all(keys.map(async keyBytes=>{
+    const k=await crypto.subtle.importKey("raw",keyBytes,{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+    return toHex(new Uint8Array(await crypto.subtle.sign("HMAC",k,messageBytes)));
+  }));
 }
 async function vault(names:string[]) {
   const {data,error}=await db.rpc("vault_get",{p_names:names});
@@ -427,11 +431,11 @@ async function webhook(req:Request) {
   if(!liveSecret&&!testSecret)return out({error:"Secret de signature Kobara indisponible."},503);
   const message=ts+"."+raw;
   const [liveExpected,testExpected]=await Promise.all([
-    liveSecret?hmac(liveSecret,message):Promise.resolve(""),
-    testSecret?hmac(testSecret,message):Promise.resolve("")
+    liveSecret?hmacCandidates(liveSecret,message):Promise.resolve([] as string[]),
+    testSecret?hmacCandidates(testSecret,message):Promise.resolve([] as string[])
   ]);
-  const liveMatch=Boolean(liveSecret)&&equal(signature.toLowerCase(),liveExpected);
-  const testMatch=Boolean(testSecret)&&equal(signature.toLowerCase(),testExpected);
+  const liveMatch=Boolean(liveSecret)&&liveExpected.some(expected=>equal(signature.toLowerCase(),expected));
+  const testMatch=Boolean(testSecret)&&testExpected.some(expected=>equal(signature.toLowerCase(),expected));
   if(!liveMatch&&!testMatch){console.warn("KOBARA_WEBHOOK_REJECT",JSON.stringify({reason:"hmac_mismatch",live_secret_configured:Boolean(liveSecret),test_secret_configured:Boolean(testSecret),signature_length:signature.length,body_length:raw.length,environment_header:envHeader||null}));return out({error:"Signature de paiement invalide."},401);}
 
   let event:any;try{event=JSON.parse(raw);}catch{return out({error:"JSON invalide."},400);}
