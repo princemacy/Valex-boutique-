@@ -2059,7 +2059,8 @@ function imgUrl(bucket,path){
   if(path.indexOf('demo:')===0)return IMG[path.slice(5)]||null;
   if(/^(https?:|data:)/.test(path))return path;
   if(bucket==='product-videos'){
-    const cached=VIDEO_URL_CACHE.get(path);
+    const cacheKey=(S.user?.id||'anon')+':'+path;
+    const cached=VIDEO_URL_CACHE.get(cacheKey);
     if(cached&&cached.expiresAt>Date.now()+30000)return cached.url;
     if(STAGED_MEDIA_URLS.has(path))return STAGED_MEDIA_URLS.get(path);
     return null;
@@ -2070,11 +2071,12 @@ function imgUrl(bucket,path){
 async function signedVideoUrl(path,ttl=3600){
   if(!path)return null;
   if(path.indexOf('demo:')===0)return IMG[path.slice(5)]||null;
-  const cached=VIDEO_URL_CACHE.get(path);
+  const cacheKey=(S.user?.id||'anon')+':'+path;
+  const cached=VIDEO_URL_CACHE.get(cacheKey);
   if(cached&&cached.expiresAt>Date.now()+60000)return cached.url;
   const {data,error}=await sb.storage.from('product-videos').createSignedUrl(path,ttl);
   if(error||!data?.signedUrl){console.warn('[VAlex] URL vidéo privée indisponible',error);return null;}
-  VIDEO_URL_CACHE.set(path,{url:data.signedUrl,expiresAt:Date.now()+ttl*1000});
+  VIDEO_URL_CACHE.set(cacheKey,{url:data.signedUrl,expiresAt:Date.now()+ttl*1000});
   return data.signedUrl;
 }
 const prodImg=p=>imgUrl('product-images',p);
@@ -9108,9 +9110,9 @@ function modTone(status){
   if(status==='quarantined')return 'badge--warn';
   return 'badge--soon';
 }
-function modMedia(m,canPreview){
+function modMedia(m,canPreview,previewOverride){
   const shop=m.shopName||(m.shopId?'boutique '+m.shopId.slice(0,8):'boutique inconnue');
-  const previewUrl=STAGED_MEDIA_URLS.get(m.path)||imgUrl(m.bucket,m.path);
+  const previewUrl=previewOverride||STAGED_MEDIA_URLS.get(m.path)||imgUrl(m.bucket,m.path);
   const preview=canPreview&&previewUrl?(m.kind==='video'
     ?'<div class="modthumb"><video src="'+attr(previewUrl)+'" controls playsinline preload="metadata" style="width:100%;max-height:240px;object-fit:contain;background:#111;border-radius:10px"></video></div>'
     :'<div class="modthumb"><img src="'+attr(previewUrl)+'" alt="" loading="lazy"></div>'):'';
@@ -9156,12 +9158,13 @@ V.moderation=async function(){
   try{ queue=await M.loadQueue(); }catch(_){ queue=[]; }
   try{ reviewed=await M.loadReviewed(); }catch(_){ reviewed=[]; }
   try{ videoQueue=await M.loadVideoQueue(); }catch(err){ console.warn('[VAlex] file vidéos à modérer',err); videoQueue=[]; }
+  await Promise.all(const mediaPreviews=new Map();
   await Promise.all(queue.filter(m=>M.canPreview(m)).map(async m=>{
-    try{ STAGED_MEDIA_URLS.set(m.path,await M.previewMedia(m.id)); }catch(_){}
+    try{ mediaPreviews.set(m.id,await M.previewMedia(m.id)); }catch(_){}
   }));
   const videoPreviews=new Map();
   await Promise.all(videoQueue.map(async p=>{
-    try{ const url=await M.previewVideoPost(p.id); videoPreviews.set(p.id,url); STAGED_MEDIA_URLS.set(p.storage_path,url); }catch(_){}
+    try{ videoPreviews.set(p.id,await M.previewVideoPost(p.id)); }catch(_){}
   }));
   const sm=M.summarizeMedia(queue);
 
