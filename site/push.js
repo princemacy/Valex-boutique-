@@ -103,18 +103,25 @@ export async function state() {
   const permission = supported ? Notification.permission : "unsupported";
   let configured = false;
   let subscribed = false;
+  let registered = false;
+  let endpointMasked = null;
 
   if (supported && secureContext) {
     try {
       const client = await waitForClient();
       configured = Boolean(await readVapidKey(client));
+      const subscription = await currentSubscription();
+      subscribed = Boolean(subscription);
+      if (subscription) {
+        endpointMasked = maskEndpoint(subscription.endpoint);
+        const { data, error } = await client.rpc("my_push_subscriptions");
+        registered = !error && Array.isArray(data) && data.some(
+          (item) => item.status === "active" && item.endpoint_masked === endpointMasked,
+        );
+      }
     } catch (_) {
-      configured = false;
-    }
-    try {
-      subscribed = Boolean(await currentSubscription());
-    } catch (_) {
-      subscribed = false;
+      // Un état illisible ne doit jamais être présenté comme un abonnement actif.
+      registered = false;
     }
   }
 
@@ -124,6 +131,8 @@ export async function state() {
     permission,
     configured,
     subscribed,
+    registered,
+    endpointMasked,
     plan: permissionPlan({ supported, secureContext, permission, hasKey: configured, subscribed }),
   };
 }
