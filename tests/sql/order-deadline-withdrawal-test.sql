@@ -98,6 +98,22 @@ BEGIN
     WHERE idempotency_key='seller-manual-50000-plus'
       AND status='requested' AND decided_at IS NULL
   ) THEN RAISE EXCEPTION 'Seller withdrawal above 50,000 HTG must remain manual.'; END IF;
+  SET CONSTRAINTS withdrawal_auto_approve_small_seller DEFERRED;
+
+  -- A withdrawal backed by influencer commissions remains manual, even if the user also owns an approved shop.
+  INSERT INTO public.withdrawal_requests(user_id,amount_cents,idempotency_key)
+  VALUES(seller_mixed,100000,'seller-with-influencer-commission')
+  RETURNING id INTO mixed_withdrawal;
+  INSERT INTO public.influencer_commission_payout_allocations(withdrawal_id,status)
+  VALUES(mixed_withdrawal,'reserved');
+  SET CONSTRAINTS withdrawal_auto_approve_small_seller IMMEDIATE;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.withdrawal_requests
+    WHERE id=mixed_withdrawal AND status='requested'
+  ) THEN
+    RAISE EXCEPTION 'Mixed seller/influencer withdrawal must remain manual.';
+  END IF;
+  SET CONSTRAINTS withdrawal_auto_approve_small_seller DEFERRED;
 
   -- Unapproved shops and blocked sellers never receive automatic approval.
   INSERT INTO public.withdrawal_requests(user_id,amount_cents,idempotency_key)
