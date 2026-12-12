@@ -15,7 +15,7 @@ begin
   end if;
 
   if p_method not in ('moncash','natcash')
-     or p_phone !~ E'^\\\\+509[0-9]{8}$' then
+     or p_phone !~ E'^\\+509[0-9]{8}$' then
     raise exception 'Moyen ou numéro invalide.';
   end if;
 
