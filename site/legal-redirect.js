@@ -2,6 +2,9 @@
 (() => {
   "use strict";
   const destinations = {
+    "a-propos": "https://apropos.valexboutique.store/",
+    "apropos": "https://apropos.valexboutique.store/",
+    "about": "https://apropos.valexboutique.store/",
     "conditions": "https://conditions.valexboutique.store/",
     "cond": "https://conditions.valexboutique.store/",
     "legal/conditions": "https://conditions.valexboutique.store/",
@@ -15,11 +18,21 @@
     "interdits": "https://securite.valexboutique.store/",
     "legal/interdits": "https://securite.valexboutique.store/",
     "livreurs": "https://vendeurs.valexboutique.store/",
-    "legal/livreurs": "https://vendeurs.valexboutique.store/"
+    "legal/livreurs": "https://vendeurs.valexboutique.store/",
+    "cookies": "https://cookies.valexboutique.store/",
+    "achats": "https://achats.valexboutique.store/",
+    "achats-retours": "https://achats.valexboutique.store/",
+    "securite": "https://securite.valexboutique.store/",
+    "aide": "https://aide.valexboutique.store/"
   };
   function run() {
     if (location.hostname !== "valexboutique.store" && location.hostname !== "www.valexboutique.store") return;
-    const key = decodeURIComponent(String(location.hash || "").replace(/^#\/?/, "").split(/[?]/)[0]).replace(/\/+$/, "").toLowerCase();
+    const path = String(location.pathname || "").replace(/\\/+$/, "").toLowerCase();
+    if (path === "/a-propos" || path === "/a-propos.html") {
+      location.replace("https://apropos.valexboutique.store/");
+      return;
+    }
+    const key = decodeURIComponent(String(location.hash || "").replace(/^#\\/?/, "").split(/[?]/)[0]).replace(/\\/+$/, "").toLowerCase();
     const target = destinations[key];
     if (target) location.replace(target);
   }
