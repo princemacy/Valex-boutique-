@@ -271,10 +271,9 @@ BEGIN
     RAISE EXCEPTION 'Moyen ou numéro de retrait invalide';
   END IF;
 
+  -- p_fee_cents is kept for RPC signature compatibility. The server always
+  -- computes the 5 percent fee and never trusts a caller-supplied fee amount.
   v_fee := round(p_amount_cents::numeric * 500 / 10000)::bigint;
-  IF p_fee_cents IS DISTINCT FROM v_fee THEN
-    RAISE EXCEPTION 'Les frais de retrait doivent être de cinq pour cent.';
-  END IF;
   total := p_amount_cents + v_fee;
 
   PERFORM pg_advisory_xact_lock(hashtextextended(p_user::text || ':' || p_key, 0));
