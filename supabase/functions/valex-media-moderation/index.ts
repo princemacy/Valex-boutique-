@@ -40,9 +40,9 @@ Deno.serve(async (req: Request) => {
   if (action === "preview") {
     const assetId = String(body?.assetId || "");
     const { data: visible, error: accessError } = await user.from("media_assets")
-      .select("id,bucket,storage_path").eq("id", assetId).eq("bucket", "media-staging").maybeSingle();
+      .select("id,bucket,storage_path").eq("id", assetId).in("bucket", ["media-staging", "video-staging"]).maybeSingle();
     if (accessError || !visible) return json({ error: "asset_not_visible" }, 403);
-    const { data, error: signError } = await admin.storage.from("media-staging").createSignedUrl(visible.storage_path, 300);
+    const { data, error: signError } = await admin.storage.from(visible.bucket).createSignedUrl(visible.storage_path, 300);
     if (signError || !data?.signedUrl) return json({ error: "preview_unavailable" }, 500);
     return json({ signedUrl: data.signedUrl, expiresIn: 300 });
   }
@@ -54,7 +54,7 @@ Deno.serve(async (req: Request) => {
       .select("id,shop_id,bucket,storage_path,status,product_id,publish_bucket,uploaded_by")
       .eq("id", assetId).maybeSingle();
     if (accessError || !visible) return json({ error: "asset_not_visible" }, 403);
-    if (!["media-staging", "product-images", "shop-logos"].includes(visible.bucket)) {
+    if (!["media-staging", "video-staging", "product-images", "shop-logos", "product-videos-public"].includes(visible.bucket)) {
       return json({ error: "unsupported_media_bucket" }, 409);
     }
     if (["owner", "admin", "moderator"].includes(String(role || "")) && aal !== "aal2") {
@@ -126,23 +126,24 @@ Deno.serve(async (req: Request) => {
       if (asset.bucket === asset.publish_bucket && asset.status === "approved") {
         return json({ status: "approved", bucket: asset.bucket, idempotent: true });
       }
-      if (asset.bucket !== "media-staging") return json({ error: "asset_not_staged" }, 409);
-      const destination = asset.publish_bucket || (asset.product_id ? "product-images" : "shop-logos");
-      if (!["product-images", "shop-logos"].includes(destination)) {
-        return json({ error: "invalid_publish_bucket" }, 409);
-      }
-      if (asset.kind !== "image") return json({ error: "image_asset_required" }, 409);
-      const { error: moveError } = await admin.storage.from("media-staging").move(
+      if (!["media-staging", "video-staging"].includes(asset.bucket)) return json({ error: "asset_not_staged" }, 409);
+      const sourceBucket = asset.bucket;
+      const destination = asset.publish_bucket || (asset.kind === "video" ? "product-videos-public" : (asset.product_id ? "product-images" : "shop-logos"));
+      const validDestination = asset.kind === "video"
+        ? destination === "product-videos-public" && sourceBucket === "video-staging" && !!asset.product_id
+        : asset.kind === "image" && ["product-images", "shop-logos"].includes(destination) && sourceBucket === "media-staging";
+      if (!validDestination) return json({ error: "media_kind_destination_mismatch" }, 409);
+      const { error: moveError } = await admin.storage.from(sourceBucket).move(
         asset.storage_path, asset.storage_path, { destinationBucket: destination },
       );
       if (moveError) return json({ error: "promotion_failed", detail: moveError.message }, 500);
       const { data: updatedAsset, error: updateError } = await admin.from("media_assets").update({
         bucket: destination, status: "approved", reviewed_by: userData.user.id,
         reviewed_at: new Date().toISOString(), review_note: note || null,
-      }).eq("id", assetId).eq("bucket", "media-staging").in("status", ["pending", "quarantined"]).select("id").maybeSingle();
+      }).eq("id", assetId).eq("bucket", sourceBucket).in("status", ["pending", "quarantined"]).select("id").maybeSingle();
       if (updateError || !updatedAsset) {
         const { error: rollbackError } = await admin.storage.from(destination).move(
-          asset.storage_path, asset.storage_path, { destinationBucket: "media-staging" },
+          asset.storage_path, asset.storage_path, { destinationBucket: sourceBucket },
         );
         return json({
           error: "metadata_update_failed",
@@ -150,7 +151,22 @@ Deno.serve(async (req: Request) => {
           rollback: rollbackError ? "manual_reconciliation_required" : "restored_to_staging",
         }, 500);
       }
-      // Storage path stays stable: product_images / shops keep their existing references.
+      if (asset.kind === "video" && asset.product_id) {
+        const { error: productUpdateError } = await admin.from("products")
+          .update({ video_path: asset.storage_path })
+          .eq("id", asset.product_id).eq("shop_id", asset.shop_id);
+        if (productUpdateError) {
+          const { error: rollbackError } = await admin.storage.from(destination).move(
+            asset.storage_path, asset.storage_path, { destinationBucket: sourceBucket },
+          );
+          if (!rollbackError) {
+            await admin.from("media_assets").update({ bucket: sourceBucket, status: "pending", reviewed_by: null, reviewed_at: null })
+              .eq("id", assetId).eq("bucket", destination);
+          }
+          return json({ error: "product_link_failed", detail: productUpdateError.message,
+            rollback: rollbackError ? "manual_reconciliation_required" : "restored_to_staging" }, 500);
+        }
+      }
       return json({ status: "approved", bucket: destination });
     }
 
@@ -164,7 +180,7 @@ Deno.serve(async (req: Request) => {
     }
 
     if (status === "rejected") {
-      if (!["media-staging", "product-images", "shop-logos"].includes(asset.bucket)) {
+      if (!["media-staging", "video-staging", "product-images", "shop-logos", "product-videos-public"].includes(asset.bucket)) {
         return json({ error: "unsupported_media_bucket" }, 409);
       }
       const { error: deleteError } = await admin.storage.from(asset.bucket).remove([asset.storage_path]);
@@ -190,6 +206,11 @@ Deno.serve(async (req: Request) => {
         if (logoError || bannerError) return json({ error: "shop_reference_cleanup_failed", detail: logoError?.message || bannerError?.message }, 500);
       }
 
+      if (asset.kind === "video" && asset.product_id) {
+        const { error: productClearError } = await admin.from("products").update({ video_path: null })
+          .eq("id", asset.product_id).eq("video_path", asset.storage_path);
+        if (productClearError) return json({ error: "product_video_reference_cleanup_failed", detail: productClearError.message }, 500);
+      }
       const { error: releaseError } = await user.rpc("storage_release", {
         p_asset: assetId, p_reason: note || "Média refusé par la modération", p_status: "rejected",
       });
