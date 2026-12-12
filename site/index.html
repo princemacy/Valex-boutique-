@@ -3029,7 +3029,12 @@ const V={
     if(!s){toast('Boutique introuvable.');go('#/');return;}
     const list=await fetchCatalog({shop:slug,limit:60});
     if(location.hash!==routeToken)return;
-    const logo=shopImg(s.logo_url);
+    const mine=!!(S.shop&&S.shop.id===s.id);
+    let logo=shopImg(s.logo_url);
+    if(!mine&&s.logo_url){
+      const {data:logoPublic,error:logoPublicError}=await sb.rpc('catalog_media_path_is_public',{p_storage_path:s.logo_url});
+      if(logoPublicError||!logoPublic)logo='';
+    }
     this.set('<div class="card enter" style="overflow:hidden">'+
       '<div style="height:96px;background:linear-gradient(120deg,var(--pine),var(--pine-3) 62%,#222222)"></div>'+
       '<div class="card__b" style="margin-top:-42px">'+
@@ -3072,6 +3077,10 @@ const V={
     }
     if(!S.cart.length){ this.cart(); return; }
 
+    const productIds=[...new Set(valid.map(v=>v.products.id))];
+    const {data:publicMedia,error:publicMediaError}=await sb.from('catalog_products').select('id,image_paths').in('id',productIds);
+    if(publicMediaError)console.warn('[VAlex] médias publics du panier indisponibles',publicMediaError);
+    const publicPathsByProduct=new Map((publicMedia||[]).map(p=>[p.id,new Set(p.image_paths||[])]));
     const groups={};
     valid.forEach(v=>{
       const sh=v.products.shops;
@@ -3096,7 +3105,7 @@ const V={
         '<div class="card__b" style="display:grid;gap:10px">'+
         g.items.map(v=>{
           const q=S.cart.find(x=>x.variantId===v.id).qty;
-          const im=(v.products.product_images||[]).sort((a,b)=>(b.is_primary-a.is_primary)||(a.position-b.position))[0];
+          const im=(v.products.product_images||[]).filter(image=>publicPathsByProduct.get(v.products.id)?.has(image.storage_path)).sort((a,b)=>(b.is_primary-a.is_primary)||(a.position-b.position))[0];
           const label=[v.size,v.color].filter(Boolean).join(' · ');
           return '<div class="citem"><span class="citem__img">'+(im?'<img src="'+attr(prodImg(im.storage_path))+'" alt="">':'')+'</span>'+
           '<span class="citem__b"><strong>'+esc(v.products.title)+'</strong>'+
@@ -6781,7 +6790,13 @@ V.shopPage=async function(slug){
   const {data:s}=await sb.from('shops').select('id,banner_url,pro_until').eq('slug',slug).maybeSingle(); if(!s)return;
   const card=$('#view .card.enter[style*="overflow:hidden"]'); if(!card)return;
   const ban=card.firstElementChild, logo=card.querySelector('.card__b > div > div');
-  if(s.banner_url&&ban)ban.style.background='url("'+shopImg(s.banner_url)+'") center/cover';
+  const mine=!!(S.shop&&S.shop.id===s.id);
+  let banner=s.banner_url?shopImg(s.banner_url):'';
+  if(!mine&&s.banner_url){
+    const {data:bannerPublic,error:bannerPublicError}=await sb.rpc('catalog_media_path_is_public',{p_storage_path:s.banner_url});
+    if(bannerPublicError||!bannerPublic)banner='';
+  }
+  if(s.banner_url&&ban&&banner)ban.style.background='url("'+banner+'") center/cover';
   if(isPro(s.pro_until)){ const h=card.querySelector('h1'); if(h)h.insertAdjacentHTML('beforeend',' <span class="probadge-s">'+ico('crown',2)+'Pro</span>'); }
   if(S.shop&&S.shop.id===s.id){
     if(ban){ban.style.position='relative'; ban.insertAdjacentHTML('beforeend','<button class="picbtn" id="banB">'+ico('camera',2)+'Changer la bannière</button>'); $('#banB').onclick=()=>shopPic('banner');}
