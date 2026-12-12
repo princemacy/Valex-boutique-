@@ -6358,7 +6358,7 @@ async function publishVideo(){
     const up=await sb.storage.from('product-videos').upload(path,file,{contentType:file.type||'video/mp4',upsert:false});if(up.error)throw up.error;
     const ins=await sb.from('video_posts').insert({user_id:S.user.id,shop_id:S.shop?.id||null,title,category,caption:caption||null,author_name:displayName,author_avatar_url:profile.avatar_url||null,storage_path:path}).select('id').single();
     if(ins.error)throw ins.error;
-    toast('Publication vidéo publiée.');V.feed(ins.data.id);
+    toast('Vidéo envoyée à la modération. Elle sera visible après validation.');V.feed(ins.data.id);
   }catch(err){
     if(path){try{await sb.storage.from('product-videos').remove([path]);}catch(cleanErr){console.warn('[VAlex] nettoyage vidéo non référencée',cleanErr);}}
     fail(err,'Publication vidéo');
