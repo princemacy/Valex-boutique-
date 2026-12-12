@@ -103,7 +103,7 @@ export async function declineInvitation(token) {
   return rpc("seller_partner_invitation_decide", { p_token: value, p_accept: false, p_permissions: [] });
 }
 export async function updateShopPermissions(agreementId, permissions) {
-  if (!PERMISSIONS.includes || !Array.isArray(permissions) || permissions.some(p => !PERMISSIONS.includes(p))) throw new Error("Liste de permissions invalide.");
+  if (!Array.isArray(permissions) || permissions.some(p => !PERMISSIONS.includes(p))) throw new Error("Liste de permissions invalide.");
   return rpc("seller_partner_permissions_set", { p_agreement_id: agreementId, p_permissions: permissions });
 }
 export async function revokeShopDelegation(agreementId, confirmation, reason = "Révocation demandée par le propriétaire") {
@@ -132,3 +132,10 @@ export async function decideRenewal(requestId, accept) {
   return rpc("seller_partner_renewal_decide", { p_request_id: requestId, p_accept: accept });
 }
 export const PARTNER_PERMISSIONS = PERMISSIONS;
+
+export async function cancelRenewal(requestId) {
+  if (!requestId) throw new Error("Demande de renouvellement invalide.");
+  const result = await rpc("seller_partner_renewal_cancel", { p_request_id: requestId });
+  if (result !== true) throw new Error("L’annulation du renouvellement n’a pas été confirmée.");
+  return { ok: true };
+}
