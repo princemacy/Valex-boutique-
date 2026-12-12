@@ -40,9 +40,15 @@ Deno.serve(async (req: Request) => {
   if (action === "preview") {
     const assetId = String(body?.assetId || "");
     const { data: visible, error: accessError } = await user.from("media_assets")
-      .select("id,bucket,storage_path").eq("id", assetId).eq("bucket", "media-staging").maybeSingle();
+      .select("id,bucket,storage_path,kind").eq("id", assetId).maybeSingle();
     if (accessError || !visible) return json({ error: "asset_not_visible" }, 403);
-    const { data, error: signError } = await admin.storage.from("media-staging").createSignedUrl(visible.storage_path, 300);
+    if (!["media-staging", "product-videos"].includes(visible.bucket)) {
+      return json({ error: "unsupported_preview_bucket" }, 409);
+    }
+    if (visible.bucket === "product-videos" && visible.kind !== "video") {
+      return json({ error: "video_asset_required" }, 409);
+    }
+    const { data, error: signError } = await admin.storage.from(visible.bucket).createSignedUrl(visible.storage_path, 300);
     if (signError || !data?.signedUrl) return json({ error: "preview_unavailable" }, 500);
     return json({ signedUrl: data.signedUrl, expiresIn: 300 });
   }
@@ -88,6 +94,39 @@ Deno.serve(async (req: Request) => {
   if (!["owner", "admin", "moderator"].includes(String(role || ""))) return json({ error: "staff_only" }, 403);
   if (aal !== "aal2") return json({ error: "aal2_required" }, 403);
 
+  if (action === "preview_video_post") {
+    const postId = String(body?.postId || "");
+    const { data: post, error: postError } = await user.from("video_posts")
+      .select("id,storage_path,status").eq("id", postId).maybeSingle();
+    if (postError || !post || post.status !== "pending") return json({ error: "video_post_not_visible" }, 404);
+    const { data, error: signError } = await admin.storage.from("product-videos")
+      .createSignedUrl(post.storage_path, 300);
+    if (signError || !data?.signedUrl) return json({ error: "preview_unavailable" }, 500);
+    return json({ signedUrl: data.signedUrl, expiresIn: 300 });
+  }
+
+  if (action === "review_video_post") {
+    const postId = String(body?.postId || "");
+    const approve = body?.approve === true;
+    if (typeof body?.approve !== "boolean") return json({ error: "invalid_review_decision" }, 400);
+    const reason = String(body?.reason || "").trim().slice(0, 500);
+    const { data: post, error: postError } = await admin.from("video_posts")
+      .select("id,storage_path,status").eq("id", postId).maybeSingle();
+    if (postError || !post) return json({ error: "video_post_not_found" }, 404);
+    if (post.status !== "pending") return json({ error: "already_reviewed" }, 409);
+    const { data: decision, error: decisionError } = await user.rpc("admin_video_post_decide", {
+      p_post_id: postId,
+      p_approve: approve,
+      p_reason: reason || null,
+    });
+    if (decisionError) return json({ error: decisionError.message || "video_post_decision_failed" }, 400);
+    if (!approve) {
+      const { error: deleteError } = await admin.storage.from("product-videos").remove([post.storage_path]);
+      if (deleteError) return json({ status: "rejected", cleanup_pending: true });
+    }
+    return json({ status: approve ? "approved" : "rejected", decision });
+  }
+
   if (action === "quarantine_pending") {
     const { data: assets, error } = await admin.from("media_assets")
       .select("id,shop_id,product_id,bucket,storage_path,status,kind")
@@ -121,6 +160,54 @@ Deno.serve(async (req: Request) => {
     const { data: asset, error } = await admin.from("media_assets").select("*").eq("id", assetId).maybeSingle();
     if (error || !asset) return json({ error: "asset_not_found" }, 404);
     if (asset.status === "deleted" || asset.status === "rejected") return json({ error: "already_removed" }, 409);
+
+    if (asset.bucket === "product-videos" && asset.kind === "video") {
+      if (!asset.product_id || !asset.shop_id) return json({ error: "product_video_claim_incomplete" }, 409);
+      if (status === "approved") {
+        if (asset.status === "approved") return json({ status: "approved", bucket: "product-videos", idempotent: true });
+        const { data: product, error: productReadError } = await admin.from("products")
+          .select("id,shop_id").eq("id", asset.product_id).eq("shop_id", asset.shop_id).maybeSingle();
+        if (productReadError || !product) return json({ error: "product_not_found_for_video" }, 409);
+        const { error: productUpdateError } = await admin.from("products")
+          .update({ video_path: asset.storage_path }).eq("id", asset.product_id).eq("shop_id", asset.shop_id);
+        if (productUpdateError) return json({ error: "product_video_link_failed", detail: productUpdateError.message }, 500);
+        const { data: updated, error: updateError } = await admin.from("media_assets").update({
+          status: "approved", reviewed_by: userData.user.id,
+          reviewed_at: new Date().toISOString(), review_note: note || null,
+        }).eq("id", assetId).eq("bucket", "product-videos")
+          .in("status", ["pending", "quarantined"]).select("id").maybeSingle();
+        if (updateError || !updated) {
+          await admin.from("products").update({ video_path: null })
+            .eq("id", asset.product_id).eq("video_path", asset.storage_path);
+          return json({ error: "product_video_approval_failed", detail: updateError?.message || "asset_state_changed" }, 500);
+        }
+        return json({ status: "approved", bucket: "product-videos" });
+      }
+      if (status === "quarantined") {
+        const { error: unlinkError } = await admin.from("products").update({ video_path: null })
+          .eq("id", asset.product_id).eq("video_path", asset.storage_path);
+        if (unlinkError) return json({ error: "product_video_unlink_failed", detail: unlinkError.message }, 500);
+        const { error: updateError } = await admin.from("media_assets").update({
+          status: "quarantined", reviewed_by: userData.user.id,
+          reviewed_at: new Date().toISOString(), review_note: note || null,
+        }).eq("id", assetId);
+        if (updateError) return json({ error: "review_update_failed", detail: updateError.message }, 500);
+        return json({ status: "quarantined" });
+      }
+      if (status === "rejected") {
+        const { error: unlinkError } = await admin.from("products").update({ video_path: null })
+          .eq("id", asset.product_id).eq("video_path", asset.storage_path);
+        if (unlinkError) return json({ error: "product_video_unlink_failed", detail: unlinkError.message }, 500);
+        const { error: releaseError } = await user.rpc("storage_release", {
+          p_asset: assetId, p_reason: note || "Vidéo produit refusée par la modération", p_status: "rejected",
+        });
+        if (releaseError) return json({ error: "quota_release_failed", detail: releaseError.message }, 500);
+        const { error: deleteError } = await admin.storage.from("product-videos").remove([asset.storage_path]);
+        if (deleteError) return json({ status: "rejected", cleanup_pending: true });
+        return json({ status: "rejected" });
+      }
+      return json({ error: "invalid_review_status" }, 400);
+    }
 
     if (status === "approved") {
       if (asset.bucket === asset.publish_bucket && asset.status === "approved") {
