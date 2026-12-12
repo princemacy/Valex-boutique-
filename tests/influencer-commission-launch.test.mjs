@@ -8,6 +8,7 @@ const guard = read("sql/2026-12-12-influencer-attribution-single-window-guard.sq
 const defaults = read("sql/2026-12-12-influencer-commission-default-5pct.sql");
 const separateWindow = read("sql/2026-12-12-separate-partner-commission-window-from-access.sql");
 const immutableLaunch = read("sql/2026-12-12-immutable-shop-launch-timestamp.sql");
+const repairWindow = read("sql/2026-12-12-repair-partner-commission-window-backfill.sql");
 
 test("le taux officiel du programme est de 5 %, exprimé en points de base", () => {
   assert.match(migration, /seller_commission_rate_bps\s*=\s*500/);
@@ -62,4 +63,12 @@ test("la date de lancement est fixée par le serveur et reste immuable", () => {
   assert.match(immutableLaunch, /IF OLD\.launched_at IS NOT NULL THEN\s+NEW\.launched_at := OLD\.launched_at/);
   assert.match(immutableLaunch, /ELSIF NEW\.status::text = 'approved'/);
   assert.match(immutableLaunch, /NEW\.launched_at := NULL/);
+});
+
+test("les fenêtres commission incomplètes sont réparées sans modifier les droits d'accès", () => {
+  assert.match(repairWindow, /commission_starts_at IS NULL OR a\.commission_ends_at IS NULL/);
+  assert.match(repairWindow, /commission_launch_at = NEW\.launched_at/);
+  assert.match(repairWindow, /commission_ends_at = NEW\.launched_at \+ interval '12 months'/);
+  assert.doesNotMatch(repairWindow, /^\s+starts_at\s*=/m);
+  assert.doesNotMatch(repairWindow, /^\s+ends_at\s*=/m);
 });
