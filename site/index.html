@@ -7524,11 +7524,16 @@ function bindAlerts(){
   };
   const test=$('#pushTest');
   if(test)test.onclick=async()=>{
-    busy('#pushTest',true,'Envoi du test…');
+    busy('#pushTest',true,'Vérification…');
     try{
+      if(!window.VAlexPush)throw new Error('Le module de notifications est indisponible.');
+      const state=await window.VAlexPush.state();
+      if(state.permission!=='granted'||!state.subscribed||!state.registered||!state.configured){
+        throw new Error('Cet appareil n’est pas encore enregistré pour les notifications. Activez d’abord les notifications sur cet appareil.');
+      }
       const {error}=await sb.rpc('push_test');
       if(error)throw error;
-      toast('Test enregistré. Le serveur le transmettra lors du prochain passage push.');
+      toast('Test enregistré. Le serveur le transmettra au prochain passage push (environ 2 minutes).');
       if(V.prefs)await V.prefs();
     }catch(e){busy('#pushTest',false);fail(e,'Test push');}
   };
