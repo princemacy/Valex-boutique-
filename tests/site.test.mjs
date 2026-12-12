@@ -178,7 +178,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v43/);
+  assert.match(sw, /valex-static-v44/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
@@ -986,7 +986,7 @@ test("les défis influenceurs à paliers sont reliés au Worker, à Supabase et 
   assert.match(challenge, /influencer_campaign_close/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /influencer-challenges\.js\?v=20261211-tiered1/);
-  assert.match(sw, /valex-static-v43/);
+  assert.match(sw, /valex-static-v44/);
   assert.match(wrangler, /binding = "MEDIA_BUCKET"/);
   assert.match(wrangler, /bucket_name = "valexboutique"/);
   assert.doesNotMatch(sw, /valex-static-v23/);
@@ -1580,11 +1580,11 @@ test("les trois animations et le chargement global flouté sont intégrés", () 
 
 test("le service worker invalide le cache précédent et précache les animations", () => {
   const worker = site("sw.js");
-  assert.match(worker, /const CACHE = "valex-static-v43"/);
+  assert.match(worker, /const CACHE = "valex-static-v44"/);
   const embedded = site("_worker.js");
-  assert.ok(embedded.includes("valex-static-v43"), "Worker must serve the current PWA cache version");
-  assert.ok(embedded.includes("/partner-dashboard.css?v=20261211-product-intelligence2"));
-  assert.ok(embedded.includes("/partner-dashboard.js?v=20261211-product-intelligence2"));
+  assert.ok(embedded.includes("valex-static-v44"), "Worker must serve the current PWA cache version");
+  assert.ok(embedded.includes("/partner-dashboard.css?v=20261212-contract-lifecycle1"));
+  assert.ok(embedded.includes("/partner-dashboard.js?v=20261212-contract-lifecycle1"));
   assert.ok(embedded.includes("/account-messaging.css?v=20261211-5"));
   assert.match(worker, /"\/loading-animations\.css\?v=20261210-4"/);
   assert.match(worker, /"\/loading-animations\.js\?v=20261210-4"/);
@@ -1755,10 +1755,10 @@ test("les invitations suivent les étapes e-mail, acceptation et activation des 
 test("les ressources partenaires sont versionnées et le cache PWA est invalidé", () => {
   const html = site("index.html");
   const sw = site("sw.js");
-  assert.ok(html.includes("/partner-dashboard.js?v=20261211-product-intelligence2"));
-  assert.ok(html.includes("/partner-dashboard.css?v=20261211-product-intelligence2"));
-  assert.ok(sw.includes('const CACHE = "valex-static-v43"'));
-  assert.ok(sw.includes("/partner-dashboard.css?v=20261211-product-intelligence2"));
+  assert.ok(html.includes("/partner-dashboard.js?v=20261212-contract-lifecycle1"));
+  assert.ok(html.includes("/partner-dashboard.css?v=20261212-contract-lifecycle1"));
+  assert.ok(sw.includes('const CACHE = "valex-static-v44"'));
+  assert.ok(sw.includes("/partner-dashboard.css?v=20261212-contract-lifecycle1"));
 });
 
 test("les boutiques propriétaires renvoient vers la gestion boutique existante", () => {
@@ -1895,18 +1895,19 @@ test("le webhook Kobara suit le format documenté sans exiger des en-têtes non 
   const end = edge.indexOf("async function refundDispatch(req:Request)", start);
   const webhook = edge.slice(start, end);
   assert.ok(start >= 0 && end > start);
-  assert.match(webhook, /Kobara-Signature/);
-  assert.match(webhook, /const message=ts\+"\\."\+raw/);
-  assert.match(webhook, /hmacCandidates\(liveSecret,message\)/);
-  assert.match(webhook, /hmacCandidates\(testSecret,message\)/);
-  assert.match(webhook, /if\(testMatch\)/);
-  assert.match(webhook, /environment:"test"/);
-  assert.match(webhook, /const env:Env="live"/);
+  for (const marker of [
+    "Kobara-Signature",
+    'const message=ts+"."+raw;',
+    "hmacCandidates(liveSecret,message)",
+    "hmacCandidates(testSecret,message)",
+    "if(testMatch)",
+    'environment:"test"',
+    'const env:Env="live"',
+    "if(tsHeader&&tsHeader!==ts)",
+    "if(evHeader&&evHeader!==eventType)",
+    'envHeader&&envHeader!=="live"',
+    "event?.event_type",
+    "data.id??data.payment_id"
+  ]) assert.ok(webhook.includes(marker), "Webhook implementation missing: " + marker);
   assert.doesNotMatch(webhook, /if\(!m\|\|!\["test","live"\]\.includes\(env\)\|\|!evHeader\|\|!tsHeader\)/);
-  assert.match(webhook, /if\(tsHeader&&tsHeader!==ts\)/);
-  assert.match(webhook, /if\(evHeader&&evHeader!==eventType\)/);
-  assert.match(webhook, /envHeader&&envHeader!=="live"/);
-
-  assert.match(webhook, /event\?\.event_type/);
-  assert.match(webhook, /data\.id\?\?data\.payment_id/);
 });
