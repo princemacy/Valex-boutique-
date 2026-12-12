@@ -547,8 +547,8 @@ export default {
       if (legalAssetRequestPath !== legalAssetPath && !legalStaticAssets.has(legalAssetRequestPath)) {
         return secure(errorPage(404, u.origin));
       }
-      // Workers Static Assets resolves files against the canonical site origin, not the legal subdomain.\n      const assetUrl = new URL(legalAssetRequestPath, "https://valexboutique.store");
-      const asset = await env.ASSETS.fetch(new Request(assetUrl.toString(), { method: req.method, headers: req.headers, redirect: "manual" }));
+      // Workers Static Assets matches only the pathname; use the documented neutral host.
+      const asset = await env.ASSETS.fetch(new Request("https://assets.local" + legalAssetRequestPath, { method: req.method, redirect: "manual" }));
       if (!asset.ok) return secure(errorPage(404, u.origin));
       const headers = new Headers(asset.headers);
       if (legalAssetRequestPath === legalAssetPath) {
