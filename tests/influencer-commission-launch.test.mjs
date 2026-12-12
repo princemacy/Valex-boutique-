@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const read = path => readFileSync(new URL(\`../\${path}\`, import.meta.url), "utf8");
+const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 const migration = read("sql/2026-12-12-influencer-partner-commission-launch-5pct.sql");
 const guard = read("sql/2026-12-12-influencer-attribution-single-window-guard.sql");
 const defaults = read("sql/2026-12-12-influencer-commission-default-5pct.sql");
