@@ -1730,14 +1730,14 @@ test("le module partenaire ne donne pas accès aux pages vendeur financières", 
 test("le portail partenaire ne duplique pas la messagerie et sépare la gestion propriétaire", () => {
   const dashboard = site("partner-dashboard.js");
   const programs = site("account-programs.js");
-  assert.ok(dashboard.includes('const OWNER_ROUTE = "#/gestion-partenariats"'));
+  assert.ok(dashboard.includes('const OWNER_ROUTE = "#/espace-partenaires/gestion"'));
   assert.ok(dashboard.includes('const PARTNER_ROUTE = "#/espace-partenaires"'));
   assert.ok(!dashboard.includes('["messages", "Messages"]'));
   assert.ok(!dashboard.includes("function renderMessages"));
   assert.ok(dashboard.includes("Renvoyer l’e-mail") || dashboard.includes("Réessayer l’envoi"));
   assert.ok(dashboard.includes("seller_partner_invitation_cancel"));
   assert.ok(dashboard.includes("seller_partner_invite_create"));
-  assert.ok(programs.includes("#/gestion-partenariats"));
+  assert.ok(programs.includes("#/espace-partenaires/gestion"));
 });
 
 
