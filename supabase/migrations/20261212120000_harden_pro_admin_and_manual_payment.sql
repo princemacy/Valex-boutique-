@@ -3,6 +3,8 @@ BEGIN;
 -- The admin queue exposes payment references and may activate paid access:
 -- staff must have a fresh MFA session for both reading and deciding requests.
 DROP POLICY IF EXISTS pro_plan_requests_select_own ON public.pro_plan_requests;
+DROP POLICY IF EXISTS pro_plan_requests_admin_read ON public.pro_plan_requests;
+DROP POLICY IF EXISTS pro_plan_requests_owner_read ON public.pro_plan_requests;
 CREATE POLICY pro_plan_requests_select_own
 ON public.pro_plan_requests FOR SELECT TO authenticated
 USING (
