@@ -5055,7 +5055,7 @@ Object.assign(V,{
       (o.ship_phone?'<a class="btn btn--sm btn--wa" target="_blank" rel="noopener" href="'+waLink(o.ship_phone,msg)+'">'+ico('wa')+'Client</a>':'')+
       (o.status==='pending'?'<button class="btn btn--sm btn--pri" data-oa="confirm" data-o="'+attr(o.id)+'">Accepter</button>':'')+
       (['pending','confirmed'].includes(o.status)?'<button class="btn btn--sm" data-oa="ship" data-o="'+attr(o.id)+'">Marquer envoyée</button>':'')+
-      (['confirmed','shipped'].includes(o.status)?'<button class="btn btn--sm btn--mango" data-oa="deliver" data-o="'+attr(o.id)+'">Livrée (code)</button>':'')+
+      (['confirmed','shipped'].includes(o.status)&&o.fulfillment_state!=='delivered_pending_confirmation'?'<button class="btn btn--sm btn--mango" data-oa="deliver" data-o="'+attr(o.id)+'">Signaler la remise (code)</button>':'')+
       (o.payment_status==='declared'&&o.status!=='cancelled'?'<button class="btn btn--sm" data-oa="paid" data-o="'+attr(o.id)+'">Paiement reçu</button>':'')+
       (['pending','confirmed'].includes(o.status)?'<button class="btn btn--sm btn--danger" data-oa="cancel" data-o="'+attr(o.id)+'">Refuser</button>':'')+
       '</div></div>';}).join('')
@@ -6578,7 +6578,7 @@ const HOWTO='<details class="howto"><summary>'+ico('help',2)+'Comment avancent l
   '<li><b>En attente</b> — le client vient de commander. Le vendeur a <b>24 heures</b> pour toucher « Accepter ». Passé ce délai, la commande est annulée toute seule, le stock revient et le client est prévenu.</li>'+
   '<li><b>Acceptée</b> — le vendeur s\'engage et prépare le colis. Le client voit « En préparation ».</li>'+
   '<li><b>Expédiée</b> — le vendeur touche « Marquer expédiée » quand le colis part (ou « Prête à retirer » si le client vient la chercher).</li>'+
-  '<li><b>Livrée</b> — à la remise, le client donne son code à 6 chiffres ; le vendeur le tape. C\'est la preuve de livraison. Le client peut aussi confirmer lui-même.</li>'+
+  '<li><b>Remise signalée</b> — à la remise, le client donne son code à 6 chiffres ; le vendeur le saisit. La commande attend ensuite la confirmation du client par le code envoyé à son e-mail.</li>'+
   '<li><b>Annulée</b> — refus du vendeur (avec une raison), annulation par le client tant que c\'est « En attente », ou délai de 24 h dépassé.</li></ol>'+
   '<p class="t-small">Après 7 jours « Expédiée » sans livraison, le client peut ouvrir un « Problème » : le QG examine.</p></details>';
 
@@ -6594,7 +6594,7 @@ V.orders=async function(){
   const l=all.filter(o=>o.status===t);
   $('#ores').innerHTML=l.length?l.map(o=>{
     const urgent=o.status==='pending'&&o.accept_by&&(new Date(o.accept_by)-Date.now())<3*36e5;
-    return '<div class="card ocard" style="margin-bottom:12px"><div class="card__h"><h3>'+esc(o.number)+'</h3><span class="badge '+ORDER_BADGE[o.status]+'" style="margin-left:auto">'+ORDER_LABEL[o.status]+'</span></div>'+
+    return '<div class="card ocard" style="margin-bottom:12px"><div class="card__h"><h3>'+esc(o.number)+'</h3><span class="badge '+ORDER_BADGE[o.status]+'" style="margin-left:auto">'+(o.fulfillment_state==='delivered_pending_confirmation'?'Confirmation client attendue':ORDER_LABEL[o.status])+'</span></div>'+
     (o.status==='pending'&&o.accept_by?'<div class="timer'+(urgent?' urgent':'')+'">'+ico('clock',2)+'<span>À accepter avant le <b>'+fdt(o.accept_by)+'</b> · reste '+left(o.accept_by)+'</span></div>':'')+
     '<div class="card__b">'+
     (o.order_items||[]).map(it=>'<div class="citem" style="border:0;padding:4px 0"><span class="citem__img">'+(it.image_path?'<img src="'+attr(prodImg(it.image_path))+'" alt="">':'')+'</span><span class="citem__b"><strong>'+esc(it.title)+'</strong><span class="t-small">'+esc(it.variant_label||'')+' × '+it.qty+'</span></span><b class="price">'+gds(it.line_total_cents||it.unit_price_cents*it.qty)+'</b></div>').join('')+
@@ -6629,7 +6629,7 @@ V.orders=async function(){
     if(a==='paid'&&!await ask({title:'Paiement bien reçu ?',body:'<p>Vérifiez sur votre téléphone que le transfert est arrivé avant de confirmer.</p>',ok:'Oui, reçu'}))return;
     const {error}=await sb.rpc('order_action',{p_order:b.dataset.o,p_action:a,p_code:code,p_note:note});
     if(error)return fail(error,'Commande');
-    toast('Commande mise à jour.'); go('#/commandes?t='+({confirm:'confirmed',ship:'shipped',deliver:'delivered',cancel:'cancelled'}[a]||t));
+    toast(a==='deliver'?'Remise signalée. Le client doit confirmer par e-mail.':'Commande mise à jour.'); go('#/commandes?t='+({confirm:'confirmed',ship:'shipped',deliver:'shipped',cancel:'cancelled'}[a]||t));
   });
 };
 
