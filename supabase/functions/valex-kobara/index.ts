@@ -298,7 +298,7 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
         if(replayResponse.ok&&replayPaymentId&&replayValid&&moncashSessionExpired(replayCheckout)){
           console.warn("KOBARA_WALLET_TOPUP_REPLAY_EXPIRED_CHECKOUT_BLOCKED",JSON.stringify({topup_id:active.id,payment_id:String(replayPaymentId)}));
           return out({topup_id:active.id,status:"review",reused:true,
-            error:"Kobara a renvoyé une ancienne session MonCash expirée. Le statut du paiement doit être vérifié avant toute nouvelle tentative."},409,req.headers.get("origin"));
+            error:"Le prestataire a renvoyé une ancienne session MonCash expirée. Le statut du paiement doit être vérifié avant toute nouvelle tentative."},409,req.headers.get("origin"));
         }
         if(replayResponse.ok&&replayPaymentId&&replayValid){
           const {data:reconciled,error:reconcileSave}=await db.from("buyer_wallet_topups").update({
