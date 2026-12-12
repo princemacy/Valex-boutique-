@@ -1,0 +1,42 @@
+name: Order deadline and seller withdrawal isolated SQL
+
+on:
+  pull_request:
+    paths:
+      - "supabase/migrations/20261212223000_order_delivery_72h_and_small_seller_withdrawal_auto_approval.sql"
+      - "tests/sql/order-deadline-withdrawal-*.sql"
+      - ".github/workflows/order-deadline-withdrawal-sql.yml"
+  workflow_dispatch:
+
+jobs:
+  migration-smoke:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: valex_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d valex_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Prepare isolated order and withdrawal schema
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d valex_test -v ON_ERROR_STOP=1 -f tests/sql/order-deadline-withdrawal-setup.sql
+      - name: Apply order deadline and withdrawal migration
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d valex_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261212223000_order_delivery_72h_and_small_seller_withdrawal_auto_approval.sql
+      - name: Verify deadlines, refund routing, and automatic approval
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d valex_test -v ON_ERROR_STOP=1 -f tests/sql/order-deadline-withdrawal-test.sql
