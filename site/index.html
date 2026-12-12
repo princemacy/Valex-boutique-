@@ -6784,11 +6784,13 @@ V.account=async function(){
       if(!$('#gfTerms')?.checked)return toast('Vous devez accepter les conditions.');
       busy('#googleFinishSave',true,'Enregistrement…');
       try{
-        const {data:available,error:availabilityError}=await sb.rpc('username_available',{p_username:username});
-        if(availabilityError&&!rpcMissing(availabilityError))throw availabilityError;
-        if(!availabilityError&&available===false)throw new Error('Ce nom d’utilisateur est déjà pris.');
-        const {error:usernameErrorResult}=await sb.rpc('set_username',{p_username:username});
-        if(usernameErrorResult)throw usernameErrorResult;
+        if(p.username!==username){
+          const {data:available,error:availabilityError}=await sb.rpc('username_available',{p_username:username});
+          if(availabilityError&&!rpcMissing(availabilityError))throw availabilityError;
+          if(!availabilityError&&available===false)throw new Error('Ce nom d’utilisateur est déjà pris.');
+          const {error:usernameErrorResult}=await sb.rpc('set_username',{p_username:username});
+          if(usernameErrorResult)throw usernameErrorResult;
+        }
         const {error:profileError}=await sb.from('profiles').update({first_name:first,last_name:last,age,phone,department}).eq('id',u.id);
         if(profileError)throw profileError;
         const {error:passwordError}=await sb.auth.updateUser({password:pw,data:{valex_password_set:true}});
