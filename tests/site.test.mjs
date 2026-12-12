@@ -1989,19 +1989,21 @@ test("le webhook Kobara suit le format documenté sans exiger des en-têtes non 
 test("aucune demande de notification ni installation automatique à la première visite", () => {
   const html = site("index.html");
   const pwa = site("pwa.js");
-  assert.doesNotMatch(html, /Notification\\.requestPermission\\(\\)/);
-  assert.doesNotMatch(html, /valex_push_after_signup/);
-  assert.match(pwa, /export async function requestInstall\\(\\)/);
-  assert.doesNotMatch(pwa, /SHOW_DELAY_MS|scheduleBanner\\(/);
-  assert.match(pwa, /beforeinstallprompt/);
+  assert.ok(!html.includes("Notification.requestPermission("));
+  assert.ok(!html.includes("valex_push_after_signup"));
+  assert.ok(pwa.includes("export async function requestInstall()"));
+  assert.ok(!pwa.includes("SHOW_DELAY_MS"));
+  assert.ok(!pwa.includes("scheduleBanner("));
+  assert.ok(pwa.includes("beforeinstallprompt"));
 });
 
 test("le test push utilise le meme pipeline Web Push que les notifications VAlex", () => {
   const migration = repoFile("supabase/migrations/20261212210500_route_push_test_through_web_push.sql");
-  assert.match(migration, /public\\.notify_user/);
-  assert.match(migration, /system_test/);
-  assert.doesNotMatch(migration, /public\\.push_to|ntfy/i);
-  assert.match(migration, /GRANT EXECUTE ON FUNCTION public\\.push_test\\(\\) TO authenticated/);
+  assert.ok(migration.includes("public.notify_user"));
+  assert.ok(migration.includes("system_test"));
+  assert.ok(!migration.includes("public.push_to"));
+  assert.ok(!migration.toLowerCase().includes("ntfy"));
+  assert.ok(migration.includes("GRANT EXECUTE ON FUNCTION public.push_test() TO authenticated"));
 });
 
 test("les nouvelles attributions influenceur sont fixees a 8 pour cent sans recalcul historique", () => {
