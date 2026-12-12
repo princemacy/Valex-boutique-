@@ -204,7 +204,11 @@ test("Google GIS utilise un nonce et signInWithIdToken, avec repli OAuth", () =>
   assert.match(html, /m\.avatar_url\|\|m\.picture/);
   assert.match(html, /id="googleFinishCard"/);
   assert.match(html, /id="googleFinishSave"/);
-  assert.match(html, /Votre compte est prêt\. Pour acheter ou vendre sur VAlex/);
+  assert.match(html, /Complétez ces informations pour activer votre compte VAlex/);
+  assert.match(html, /id="gfAge"/);
+  assert.match(html, /age<18/);
+  assert.match(html, /id="gfPw"/);
+  assert.match(html, /valex_password_set:true/);
   assert.doesNotMatch(html, /id="fiP"|id="fiD"/);
   const gis = html.slice(html.indexOf("async function gisSignIn"), html.indexOf("async function mountGis"));
   assert.doesNotMatch(gis, /password|mot de passe/i);
@@ -1512,6 +1516,7 @@ test("les fonctions SQL imposent 18 ans pour ouvrir une boutique et passer comma
   assert.match(migration, /Vous devez confirmer que vous avez au moins 18 ans pour passer une commande/);
   assert.match(html, /id="googleFinishCard"/);
   assert.match(html, /id="googleFinishSave"/);
+  assert.match(html, /id="gfAge"/);
   assert.match(html, /age<18/);
 });
 
@@ -1887,10 +1892,16 @@ test("le webhook Kobara suit le format documenté sans exiger des en-têtes non 
   const webhook = edge.slice(start, end);
   assert.ok(start >= 0 && end > start);
   assert.match(webhook, /Kobara-Signature/);
-  assert.match(webhook, /hmac\(c\.webhook,ts\+"\\."\+raw\)/);
+  assert.match(webhook, /const message=ts\+"\\."\+raw/);
+  assert.match(webhook, /hmacCandidates\(liveSecret,message\)/);
+  assert.match(webhook, /hmacCandidates\(testSecret,message\)/);
+  assert.match(webhook, /if\(testMatch\)/);
+  assert.match(webhook, /environment:"test"/);
   assert.match(webhook, /const env:Env="live"/);
   assert.doesNotMatch(webhook, /if\(!m\|\|!\["test","live"\]\.includes\(env\)\|\|!evHeader\|\|!tsHeader\)/);
-  assert.match(webhook, /if\(\(envHeader&&envHeader!==env\)\|\|\(tsHeader&&tsHeader!==ts\)\)/);
+  assert.match(webhook, /if\(tsHeader&&tsHeader!==ts\)/);
+  assert.match(webhook, /if\(evHeader&&evHeader!==eventType\)/);
+  assert.match(webhook, /envHeader&&envHeader!=="live"/);
   assert.match(webhook, /if\(\(evHeader&&evHeader!==eventType\)/);
   assert.match(webhook, /event\?\.event_type/);
   assert.match(webhook, /data\.id\?\?data\.payment_id/);
