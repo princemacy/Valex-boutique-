@@ -138,7 +138,7 @@ begin
     select coalesce(bool_or(pr.ship_mode is null), false), coalesce(max(case when pr.ship_mode = 'fee' then pr.ship_fee_cents end), 0)
       into n_def, n_max
       from jsonb_array_elements(p_items) e join product_variants pv on pv.id = (e->>'variant_id')::uuid join products pr on pr.id = pv.product_id;
-    if n_def and coalesce(d.mode,'separate') <> 'pickup' then ship := coalesce((d.dept_fees->>dep)::bigint, d.fee_cents, 0); end if;
+    if n_def and coalesce(d.mode,'separate') in ('separate','zones') then ship := coalesce((d.dept_fees->>dep)::bigint, d.fee_cents, 0); end if;
     ship := greatest(ship, n_max);
   end if;
 

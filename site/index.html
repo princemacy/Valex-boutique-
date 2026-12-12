@@ -1302,13 +1302,15 @@ body.ouvert .vlogin #serrure{opacity:0}
 .moditem{display:flex;gap:10px;align-items:flex-start;min-width:0}
 .modthumb{width:64px;height:64px;flex:0 0 auto;border-radius:10px;overflow:hidden;background:var(--sunk)}
 .modthumb img{width:100%;height:100%;object-fit:cover;display:block}
+.modthumb video{width:100%;height:100%;object-fit:contain;display:block;background:#000}
+.modthumb--video{width:160px;height:90px}
 .moditem__b{flex:1;min-width:0}
 .moditem__h{display:flex;align-items:center;gap:8px;font-size:13.5px}
 .moditem__m{font-size:11.5px;color:var(--ink-3);margin-top:3px}
 .moditem__p{font-size:11px;color:var(--ink-4);margin-top:3px;word-break:break-all;font-family:ui-monospace,monospace}
 .moditem__n{font-size:12px;color:var(--ink-2);margin-top:6px;background:var(--sunk);border-radius:8px;padding:6px 8px;word-break:break-word}
 .modacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-@media(max-width:520px){.modthumb{width:52px;height:52px}}
+@media(max-width:520px){.modthumb{width:52px;height:52px}.modthumb--video{width:128px;height:72px}}
 /* Assistance equipe (p49) */
 .sstfilters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
 .sstlist{display:flex;flex-direction:column;gap:10px}
@@ -2084,7 +2086,7 @@ function shrink(file,max,q){
       im.src=fr.result;};
     fr.readAsDataURL(file);});
 }
-const STORAGE_CLAIM_BUCKETS=['product-images','product-videos','shop-logos','media-staging'];
+const STORAGE_CLAIM_BUCKETS=['product-images','product-videos','shop-logos','media-staging','video-staging'];
 function storageModuleMissing(e){
   const code=String((e&&e.code)||''), m=String((e&&e.message)||'').toLowerCase();
   return code==='42883'||code==='42P01'||code==='PGRST202'||
@@ -2110,8 +2112,8 @@ async function storageClaim(path,bucket,bytes,opts){
   try{
     const {data,error}=await sb.rpc('storage_claim',{
       p_shop:shopId, p_product:(opts&&opts.productId)||null, p_bucket:bucket,
-      p_path:path, p_mime:'image/jpeg', p_bytes:bytes, p_sha256:null,
-      p_width:null, p_height:null, p_duration_seconds:null
+      p_path:path, p_mime:(opts&&opts.mime)||'image/jpeg', p_bytes:bytes, p_sha256:null,
+      p_width:null, p_height:null, p_duration_seconds:(opts&&opts.durationSeconds)||null
     });
     if(error){
       if(storageModuleMissing(error))return {assetId:null,active:false};
@@ -3092,7 +3094,7 @@ const V={
     Object.values(groups).forEach(g=>{
       g.items.forEach(v=>{ const q=S.cart.find(x=>x.variantId===v.id).qty; sub+=v.price_cents*q; });
       const d=(dels||[]).find(x=>x.shop_id===g.shop.id);
-      g.ship=(d&&(d.mode==='separate'||d.mode==='zones'))?d.fee_cents:0;
+      g.ship=(d&&d.mode==='separate')?d.fee_cents:0;
       g.mode=d?d.mode:'separate';
       ship+=g.ship;
     });
@@ -3822,7 +3824,22 @@ const V={
 
       if(status==='published'&&!d.imgs.length&&(!S.partnerContext||partnerPerms.has('media.manage')))return toast('Ajoutez au moins une photo avant de publier.');
       if(d.sellUnit&&d.sellUnit!=='piece'&&!(Number(d.perPack)>=2)){ tab='info'; $$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info'))); paint(); req('#pN',v=>Number(v)>=2); return toast('Indiquez combien d\'unités contient une '+d.sellUnit+'.'); }
-      if(d.ship==='fee'&&!(Number(d.shipFee)>0)){ tab='info'; $$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info'))); paint(); req('#pShip',v=>Number(v)>0); return toast('Indiquez le montant de la livraison.'); }
+      if(d.ship==='shop'){
+        const {data:shopDelivery,error:shopDeliveryError}=await sb.from('shop_delivery').select('mode,fee_cents').eq('shop_id',S.shop.id).maybeSingle();
+        if(shopDeliveryError)throw shopDeliveryError;
+        const defaultPrices=(d.has_variants?d.vars.map(v=>Number(v.price||d.price)):[Number(d.price)]).filter(v=>Number.isFinite(v)&&v>0);
+        const lowestDefaultPrice=defaultPrices.length?Math.min(...defaultPrices):Number(d.price);
+        if(shopDelivery&&shopDelivery.mode==='separate'&&lowestDefaultPrice>0&&Number(shopDelivery.fee_cents||0)>Math.floor(lowestDefaultPrice*0.20)){
+          tab='info';$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info')));paint();
+          return toast('Les frais habituels de votre boutique dépassent 20 % du prix de cet article. Réduisez-les ou choisissez une autre option.');
+        }
+      }
+      if(d.ship==='fee'){
+        const unitPrices=(d.has_variants?d.vars.map(v=>Number(v.price||d.price)):[Number(d.price)]).filter(v=>Number.isFinite(v)&&v>0);
+        const minUnitPrice=unitPrices.length?Math.min(...unitPrices):Number(d.price);
+        if(!(Number(d.shipFee)>0)){tab='info';$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info')));paint();req('#pShip',v=>Number(v)>0);return toast('Indiquez le montant de la livraison.');}
+        if(minUnitPrice>0&&Number(d.shipFee)>minUnitPrice*0.20){tab='info';$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info')));paint();return toast('Les frais de livraison ne peuvent pas dépasser 20 % du prix unitaire le plus bas.');}
+      }
       if(d.has_variants){
         const seen=new Set();
         for(const v of d.vars){
@@ -3932,15 +3949,14 @@ const V={
       '<p>Valeurs par défaut de votre boutique. Vos acheteurs les voient sur chaque fiche produit.</p></div></div>'+
       '<div class="card enter"><div class="card__b"><div class="picks">'+
       [['included','Livraison incluse dans le prix','Un seul montant affiché. Le plus simple pour l\'acheteur.'],
-       ['separate','Livraison facturée en plus','Produit et frais affichés séparément.'],
-       ['pickup','Retrait sur place uniquement','Le client vient chercher l\'article.'],
-       ['zones','Tarif selon la zone','Un prix différent par commune.']].map(([x,t,s])=>
+       ['separate','Livraison facturée en plus','Vous fixez vos frais, dans la limite de 20 % du montant des produits.'],
+       ['pickup','Retrait sur place uniquement','Le client vient chercher l\'article.']].map(([x,t,s])=>
         '<label class="pick '+(v.mode===x?'on':'')+'"><input type="radio" name="dm" value="'+x+'"'+(v.mode===x?' checked':'')+'>'+
         '<span><strong>'+t+'</strong><span>'+s+'</span></span></label>').join('')+'</div>'+
       '<div class="row2" style="margin-top:16px">'+
       '<div class="field"><label for="dF">Frais habituels en GDS</label><input type="number" id="dF" min="0" step="25" value="'+fromCents(v.fee_cents)+'" inputmode="decimal"></div>'+
       '<div class="field"><label for="dD">Délai annoncé</label><select id="dD">'+DELAYS.map(x=>'<option'+(x===v.delay_label?' selected':'')+'>'+x+'</option>').join('')+'</select></div></div>'+
-      '<div class="field"><label for="dZ">Zones desservies</label><input type="text" id="dZ" value="'+esc(v.zones||'')+'" placeholder="Cap-Haïtien, Limbé, Milot"></div>'+
+
       '<label class="check"><input type="checkbox" id="dP"'+(v.allows_pickup?' checked':'')+'> <span>J\'accepte aussi le retrait sur place</span></label></div>'+
       '<div class="card__f"><button class="btn btn--pri" id="dS">Enregistrer</button></div></div>'+
       '<div class="card enter" style="margin-top:14px"><div class="card__b">'+
@@ -3948,10 +3964,16 @@ const V={
     $$('input[name=dm]').forEach(r=>r.onchange=()=>$$('.pick').forEach(x=>x.classList.toggle('on',x.querySelector('input').checked)));
     $('#dS').onclick=async ()=>{
       const r=document.querySelector('input[name=dm]:checked');
+      const feeCents=toCents($('#dF').value);
+      if(!Number.isFinite(feeCents)||feeCents<0)return toast('Indiquez des frais de livraison valides.');
+      const {data:priceRows,error:priceError}=await sb.from('product_variants').select('price_cents,products!inner(shop_id,status,ship_mode)').eq('products.shop_id',S.shop.id).eq('products.status','published').is('products.ship_mode',null).gt('stock',0).order('price_cents',{ascending:true}).limit(1);
+      if(priceError)return fail(priceError,'Vérification du plafond de livraison');
+      const unitPrices=(priceRows||[]).map(x=>Number(x.price_cents)).filter(x=>Number.isFinite(x)&&x>0);
+      if(r&&r.value==='separate'&&unitPrices.length&&feeCents>Math.floor(Math.min(...unitPrices)*0.20))return toast('Vos frais ne peuvent pas dépasser 20 % du prix unitaire le plus bas de vos produits publiés.');
       busy('#dS',true,'…');
       const {error}=await sb.from('shop_delivery').upsert({shop_id:S.shop.id,mode:r?r.value:'separate',
-        fee_cents:toCents($('#dF').value),delay_label:$('#dD').value,zones:$('#dZ').value.trim(),
-        allows_pickup:$('#dP').checked,updated_at:now()});
+        fee_cents:(r&&r.value==='separate'?feeCents:0),delay_label:$('#dD').value,zones:null,
+        dept_fees:{},fees_may_vary:false,allows_pickup:$('#dP').checked,updated_at:now()});
       busy('#dS',false);
       if(error)return fail(error,'Livraison');
       flashSaved('#dS','Enregistré'); toast('Conditions enregistrées.');
@@ -4502,8 +4524,11 @@ Object.assign(V,{
       ]);
     }catch(err){console.warn('[VAlex] chargement du fil vidéo',err);feedL.innerHTML='<div class="feed__empty"><h3>Chargement impossible</h3><p>Le fil vidéo n’a pas pu être chargé. Vérifiez votre connexion puis réessayez.</p><button class="btn btn--mango" id="feedRetry">Réessayer</button></div>';const retry=$('#feedRetry');if(retry)retry.onclick=()=>this.feed(startId);return;}
     if(location.hash!==routeToken||renderSeq!==V._skSeq)return;
+    let publishedPostUrls={};
+    const postIds=(posts||[]).slice(0,50).map(p=>p.id);
+    if(postIds.length){try{const {data:urlData,error:urlError}=await sb.functions.invoke('valex-public-video-url',{body:{postIds}});if(urlError)throw urlError;publishedPostUrls=(urlData&&urlData.urls)||{};}catch(urlError){console.warn('[VAlex] URLs vidéo publique indisponibles',urlError);}}
     const productItems=(products||[]).filter(p=>!!p.video_path&&!p.is_demo).map(p=>({...p,feed_type:'product',feed_key:'p:'+p.id}));
-    const postItems=(posts||[]).map(p=>({...p,feed_type:'post',feed_key:'v:'+p.id}));
+    const postItems=(posts||[]).filter(p=>!!publishedPostUrls[p.id]).map(p=>({...p,video_url:publishedPostUrls[p.id],feed_type:'post',feed_key:'v:'+p.id}));
     let list=[...productItems,...postItems].sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
     if(tab==='suivis'){
       if(!S.user){feedL.innerHTML='<div class="feed__empty"><h3>Vos abonnements</h3><p>Connectez-vous pour retrouver ici les vidéos des boutiques que vous suivez.</p><a class="btn btn--mango" href="#/compte">Se connecter</a></div>';return;}
@@ -4518,7 +4543,7 @@ Object.assign(V,{
     let favs=[];
     if(S.user){const {data,error}=await sb.from('favorites').select('product_id').eq('user_id',S.user.id);if(error)console.warn('[VAlex] favoris du fil',error);if(location.hash!==routeToken||renderSeq!==V._skSeq)return;favs=(data||[]).map(x=>x.product_id);}
     feedL.innerHTML=list.map(p=>{
-      const isProduct=p.feed_type==='product',id=p.id,video=imgUrl('product-videos',isProduct?p.video_path:p.storage_path);
+      const isProduct=p.feed_type==='product',id=p.id,video=isProduct?imgUrl('product-videos-public',p.video_path):p.video_url;
       const imgs=isProduct?(p.image_paths||[]).map(prodImg).filter(Boolean):[];
       const thumb=imgs[0]||'',price=isProduct?(p.min_price_cents!=null?p.min_price_cents:p.base_price_cents):null;
       const shopName=isProduct?(p.shop_name||'Boutique'):(p.shops?.name||p.author_name||'Membre VAlex');
@@ -4601,7 +4626,7 @@ Object.assign(V,{
     const sizes=[...new Set(variants.map(v=>v.size).filter(Boolean))];
     const colors=[...new Set(variants.map(v=>v.color).filter(Boolean))];
     const media=images.map(im=>({k:'i',src:prodImg(im.storage_path)}));
-    if(p.video_path)media.unshift({k:'v',src:imgUrl('product-videos',p.video_path),poster:media[0]&&media[0].src});
+    if(p.video_path)media.unshift({k:'v',src:imgUrl('product-videos-public',p.video_path),poster:media[0]&&media[0].src});
     let cur=0;
     const mainHtml=m=>!m?ico('box'):m.k==='v'?'<video src="'+attr(m.src)+'" poster="'+attr(m.poster||'')+'" controls playsinline preload="metadata"></video>':'<img src="'+attr(m.src)+'" alt="">';
     const waTxt='Bonjour '+(shop.name||'')+', je suis intéressé par « '+p.title+' » vu sur VAlex Boutique : '+prodLink(p.id);
@@ -4878,7 +4903,7 @@ Object.assign(V,{
           const row=Array.isArray(data)?data[0]:data;
           if(s.relay){ const {error:re}=await sb.rpc('order_use_relay',{p_order:row.order_id,p_relay:s.relay}); if(re)fail(re,'Relais'); }
           done.push({id:row.order_id,number:row.order_number,shop:g.shop,items:g.items.map(v=>v.products.title+(v.size?' ('+v.size+')':'')+' × '+qty(v)),pay:s.pay,pickup:s.pickup,
-            total:g.items.reduce((t,v)=>t+v.price_cents*qty(v),0)+(s.pickup?0:((s.d.mode==='separate'||s.d.mode==='zones')?s.d.fee_cents:0))});
+            total:g.items.reduce((t,v)=>t+v.price_cents*qty(v),0)+(s.pickup?0:(s.d.mode==='separate'?s.d.fee_cents:0))});
           S.cart=S.cart.filter(l=>!g.items.some(v=>v.id===l.variantId)); saveCart();
         }
         const a=(adds||[]).find(x=>x.id===addr);
@@ -5552,7 +5577,7 @@ Object.assign(V,{
     const self=this;
     function totals(){let sub=0,ship=0,n=0;Object.values(groups).forEach(g=>{const on=g.items.filter(v=>sel.has(v.id));
       on.forEach(v=>{sub+=lineTotal(v,qty(v.id));n+=qty(v.id);}); const d=(dels||[]).find(x=>x.shop_id===g.shop.id);
-      if(on.length&&d&&(d.mode==='separate'||d.mode==='zones'))ship+=d.fee_cents||0;}); return {sub,ship,n};}
+      if(on.length&&d&&d.mode==='separate')ship+=d.fee_cents||0;}); return {sub,ship,n};}
     function paint(){
       const t=totals(), all=valid.every(v=>sel.has(v.id));
       self.set('<div class="cartbar enter"><span>'+valid.length+' article'+(valid.length>1?'s':'')+' · '+Object.keys(groups).length+' boutique'+(Object.keys(groups).length>1?'s':'')+'</span>'+
@@ -5567,7 +5592,7 @@ Object.assign(V,{
             '<span class="citem__b"><strong>'+esc(v.products.title)+'</strong>'+(lab?'<span class="t-small">'+esc(lab)+'</span>':'')+
             (v.stock<=2?'<span class="t-small" style="color:var(--pine)">Plus que '+v.stock+'</span>':'')+'<span class="price">'+gds(lineTotal(v,qty(v.id)))+'</span>'+(lotNote(v,qty(v.id))?'<span class="t-small lotok">'+lotNote(v,qty(v.id))+'</span>':(v.lot3_cents&&qty(v.id)<3?'<span class="t-small lothint">3 pour '+gds(v.lot3_cents)+'</span>':''))+'</span>'+
             '<span class="qty"><button data-m="'+attr(v.id)+'" aria-label="Moins">−</button><span>'+qty(v.id)+'</span><button data-pl="'+attr(v.id)+'" data-max="'+attr(v.stock)+'" aria-label="Plus">+</button></span></div>';}).join('')+'</div>'+
-          '<div class="card__f"><span class="t-small">Livraison : '+(d&&d.fee_cents&&(d.mode==='separate'||d.mode==='zones')?gds(d.fee_cents):(d&&d.mode==='pickup'?'retrait sur place':'incluse'))+(d&&d.delay_label?' · '+esc(d.delay_label):'')+'</span></div></div>';}).join('')+
+          '<div class="card__f"><span class="t-small">Livraison : '+(d&&d.fee_cents&&d.mode==='separate'?gds(d.fee_cents):(d&&d.mode==='pickup'?'retrait sur place':'incluse'))+(d&&d.delay_label?' · '+esc(d.delay_label):'')+'</span></div></div>';}).join('')+
         '<div class="trustbox enter">'+ico('shield',2)+'<span><strong>Achat protégé</strong> Paiement centralisé VAlex avant préparation, code de réception secret, signalement en cas de problème.</span></div>'+
         '<div class="paybar"><label class="cbx"><input type="checkbox" id="allSel"'+(all?' checked':'')+'><span></span><em>Tout</em></label>'+
         '<span class="paybar__t"><b>'+gds(t.sub+t.ship)+'</b><span>'+(t.ship?'dont livraison '+gds(t.ship):'livraison incluse')+'</span></span>'+
@@ -5938,7 +5963,7 @@ V.product=async function(id){
   const mediaFor=()=>{ const c=sel&&sel.color; let im=images.filter(x=>!x.color||x.color===c);
     const own=images.filter(x=>x.color&&x.color===c); if(own.length)im=own.concat(images.filter(x=>!x.color));
     if(!im.length)im=images; const m=im.map(x=>({k:'i',src:prodImg(x.storage_path)}));
-    if(p.video_path)m.unshift({k:'v',src:imgUrl('product-videos',p.video_path),poster:m[0]&&m[0].src}); return m; };
+    if(p.video_path)m.unshift({k:'v',src:imgUrl('product-videos-public',p.video_path),poster:m[0]&&m[0].src}); return m; };
   let media=mediaFor(), cur=0;
   const mainHtml=m=>!m?ico('box'):m.k==='v'?'<video src="'+attr(m.src)+'" poster="'+attr(m.poster||'')+'" controls playsinline preload="metadata"></video>':'<img src="'+attr(m.src)+'" alt="">';
   const waTxt='Bonjour '+(shop.name||'')+', je suis intéressé par « '+p.title+' » vu sur VAlex Boutique : '+prodLink(p.id);
@@ -6364,14 +6389,45 @@ async function publishVideo(){
     fail(err,'Publication vidéo');
   }
 }
+function readVideoDuration(file){
+  return new Promise((resolve,reject)=>{
+    const url=URL.createObjectURL(file), video=document.createElement('video');
+    video.preload='metadata';
+    const cleanup=()=>{URL.revokeObjectURL(url);video.removeAttribute('src');video.load();};
+    video.onloadedmetadata=()=>{const duration=Number(video.duration);cleanup();if(!Number.isFinite(duration)||duration<=0)return reject(new Error('Durée vidéo illisible.'));resolve(Math.ceil(duration));};
+    video.onerror=()=>{cleanup();reject(new Error('Impossible de lire les informations de cette vidéo.'));};
+    video.src=url;
+  });
+}
 async function publishProductVideo(){
-  if(!S.shop){toast('Les vidéos de produits sont réservées aux boutiques.');return;}
+  if(!S.shop||!S.user){toast('Connectez-vous avec votre boutique pour ajouter une vidéo.');return;}
   const {data:ps,error}=await sb.from('products').select('id,title,video_path').eq('shop_id',S.shop.id).order('created_at',{ascending:false});
   if(error){fail(error,'Produits');return;}
   if(!(ps||[]).length){if(await ask({title:'Vidéo produit',body:'<p>Ajoutez d’abord un produit à votre boutique.</p>',ok:'Ajouter un produit',cancel:'Fermer'}))go('#/produits/nouveau');return;}
-  const ok=await ask({title:'Vidéo de produit',body:'<div class="field"><label for="vpP">Produit</label><select id="vpP">'+ps.map(p=>'<option value="'+attr(p.id)+'">'+esc(p.title)+(p.video_path?' (a déjà une vidéo)':'')+'</option>').join('')+'</select></div><div class="field"><label for="vpF">Vidéo</label><input type="file" id="vpF" accept="video/mp4,video/webm,video/quicktime" capture="environment"><div class="hint">30 Mo maximum.</div></div>',ok:'Publier'});
-  if(!ok)return;const pid=$('#vpP')?.value,file=$('#vpF')?.files?.[0];if(!file)return toast('Choisissez une vidéo.');if(file.size>30*1024*1024)return toast('Vidéo trop lourde : 30 Mo maximum.');if(!/^video\/(mp4|webm|quicktime)$/i.test(file.type||''))return toast('Format vidéo non pris en charge. Utilisez MP4, WebM ou MOV.');
-  let path=null;try{const {data:vs}=await sb.rpc('service_state',{p_service:'video_upload'});if(vs&&vs.available===false)return toast('L’envoi de vidéos est momentanément indisponible. Réessayez plus tard.');path=S.user.id+'/'+Date.now()+'.'+((file.name.split('.').pop()||'mp4').toLowerCase().replace(/[^a-z0-9]/g,'')||'mp4');const up=await sb.storage.from('product-videos').upload(path,file,{contentType:file.type||'video/mp4',upsert:false});if(up.error)throw up.error;const upd=await sb.from('products').update({video_path:path}).eq('id',pid);if(upd.error)throw upd.error;toast('Vidéo produit publiée.');V.feed(pid);}catch(err){if(path)try{await sb.storage.from('product-videos').remove([path]);}catch(_){}fail(err,'Vidéo produit');}
+  const ok=await ask({title:'Vidéo de produit',body:'<div class="field"><label for="vpP">Produit</label><select id="vpP">'+ps.map(p=>'<option value="'+attr(p.id)+'">'+esc(p.title)+(p.video_path?' (vidéo déjà validée)':'')+'</option>').join('')+'</select></div><div class="field"><label for="vpF">Vidéo</label><input type="file" id="vpF" accept="video/mp4,video/webm,video/quicktime" capture="environment"><div class="hint">30 Mo maximum. La vidéo sera visible après validation.</div></div>',ok:'Envoyer à la modération'});
+  if(!ok)return;
+  const pid=$('#vpP')?.value,file=$('#vpF')?.files?.[0];
+  if(!file)return toast('Choisissez une vidéo.');
+  if(file.size>30*1024*1024)return toast('Vidéo trop lourde : 30 Mo maximum.');
+  if(!/^video\/(mp4|webm|quicktime)$/i.test(file.type||''))return toast('Format vidéo non pris en charge. Utilisez MP4, WebM ou MOV.');
+  let path=null,assetId=null;
+  try{
+    const {data:vs}=await sb.rpc('service_state',{p_service:'video_upload'});
+    if(vs&&vs.available===false)return toast('L’envoi de vidéos est momentanément indisponible. Réessayez plus tard.');
+    const durationSeconds=await readVideoDuration(file);
+    const ext=(file.name.split('.').pop()||'mp4').toLowerCase().replace(/[^a-z0-9]/g,'')||'mp4';
+    path=S.user.id+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,9)+'.'+ext;
+    const claim=await storageClaim(path,'video-staging',file.size,{shopId:S.shop.id,productId:pid,mime:file.type,durationSeconds,publishBucket:'product-videos-public'});
+    if(!claim.active||!claim.assetId)throw new Error('La réservation sécurisée de cette vidéo est indisponible. Aucun fichier n’a été envoyé.');
+    assetId=claim.assetId;
+    const up=await sb.storage.from('video-staging').upload(path,file,{contentType:file.type,upsert:false});
+    if(up.error)throw up.error;
+    toast('Vidéo envoyée en stockage privé. Elle sera publiée uniquement après validation humaine.');
+  }catch(err){
+    if(path){try{await sb.storage.from('video-staging').remove([path]);}catch(cleanErr){console.warn('[VAlex] nettoyage vidéo staging',cleanErr);}}
+    if(assetId)await storageRelease(assetId,'échec de téléversement vidéo');
+    fail(err,'Vidéo produit');
+  }
 }
 
 
@@ -7651,8 +7707,7 @@ V.product=async function(id){
   if(dl&&dl.terminal_ok)chips.push('<span class="dchip">'+ico('bus',2)+'Envoi en province par bus</span>');
   if(sh)chips.push('<span class="dchip">'+ico('ret',2)+RET[sh.return_policy||'none']+'</span>');
   { const myDep=(typeof LOC!=='undefined'&&LOC&&LOC.dep)||((S.profile||{}).department)||null;
-    const dfee=dl&&dl.dept_fees&&myDep&&dl.dept_fees[myDep]!=null?Number(dl.dept_fees[myDep]):null;
-    const fee=pr.ship_mode==='included'?0:pr.ship_mode==='fee'?(pr.ship_fee_cents||0):(dfee!=null?dfee:(dl&&(dl.mode==='separate'||dl.mode==='zones')?(dl.fee_cents||0):0));
+    const fee=pr.ship_mode==='included'?0:pr.ship_mode==='fee'?(pr.ship_fee_cents||0):(dl&&dl.mode==='separate'?(dl.fee_cents||0):0);
     if(!(dl&&dl.mode==='pickup'))chips.push('<span class="dchip">'+ico('truck',2)+(fee?'Livraison '+gds(fee)+(dfee!=null&&pr.ship_mode!=='fee'?' vers '+esc(myDep):''):'Livraison incluse')+(dl&&dl.fees_may_vary&&fee?' · peut varier':'')+' · frais du vendeur</span>');
     if(!dl||dl.allows_pickup!==false||dl.mode==='pickup')chips.push('<span class="dchip">'+ico('pin',2)+'Retrait gratuit chez le vendeur</span>'); }
   const h=$('#view h1'); if(h&&chips.length)h.insertAdjacentHTML('afterend','<div class="dchips">'+chips.join('')+'</div>');
@@ -7759,8 +7814,7 @@ function shipHTML(d){
 document.addEventListener('change',e=>{ if(e.target&&e.target.name==='shipm'){ document.querySelectorAll('.shipmode .pick').forEach(l=>l.classList.toggle('on',!!l.querySelector('input:checked'))); const f=document.querySelector('.shipfee'); if(f)f.classList.toggle('on',e.target.value==='fee'); } });
 function shipFor(items,d,dep){
   d=d||{}; const def=items.some(v=>!v.products.ship_mode);
-  const df=d.dept_fees&&dep&&d.dept_fees[dep]!=null?Number(d.dept_fees[dep]):null;
-  const base=def&&d.mode!=='pickup'?(df!=null?df:(d.fee_cents||0)):0;
+  const base=def&&d.mode==='separate'?(d.fee_cents||0):0;
   const mx=Math.max(0,...items.filter(v=>v.products.ship_mode==='fee').map(v=>v.products.ship_fee_cents||0));
   return Math.max(base,mx);
 }
@@ -7900,21 +7954,6 @@ function paintLoc(){ $$('.locbtn span').forEach(s=>s.textContent=locLabel()); }
 /* filet de sécurité : quelle que soit la façon dont la session s'ouvre, on demande une fois */
 setInterval(()=>{ try{ if(!S.user||localStorage.getItem('valex_loc_asked')||(LOC&&LOC.src==='gps'))return; if(document.querySelector('#modal.on'))return; locPrompt(); }catch(e){} },3000);
 
-
-/* Livraison : un prix par département (l'acheteur ne voit que le sien) */
-(function(){ const _dl=V.delivery; V.delivery=async function(){ await _dl.apply(this,arguments); if(!S.shop)return;
-  const {data:d}=await sb.from('shop_delivery').select('mode,dept_fees,fees_may_vary').eq('shop_id',S.shop.id).maybeSingle();
-  const f=(d&&d.dept_fees)||{}; const home=S.shop.department;
-  $('#view').insertAdjacentHTML('beforeend','<div class="card enter" id="dfCard" style="margin-top:14px"><div class="card__h"><h3>Frais de livraison par département</h3></div><div class="card__b">'+
-    '<p class="t-small" style="margin-bottom:10px">Indiquez seulement les départements que vous desservez. Laissez un champ vide si vous ne livrez pas dans ce département; mettez 0 si la livraison est gratuite. Si vous ne livrez jamais, choisissez « retrait seulement » plus haut.</p>'+
-    '<div class="dfgrid">'+Object.keys(DEPTS).map(k=>'<label><span>'+esc(k)+(k===home?' <em>(chez vous)</em>':'')+'</span><span class="dfin"><input type="number" min="0" step="25" inputmode="numeric" data-dep="'+attr(k)+'" value="'+(f[k]!=null?Math.round(f[k]/100):'')+'" placeholder="GDS"><b>GDS</b></span></label>').join('')+'</div>'+
-    '<label class="check" style="margin-top:12px"><input type="checkbox" id="dfVary"'+(d&&d.fees_may_vary?' checked':'')+'> <span>Ces frais peuvent varier un peu (le client en est prévenu)</span></label>'+
-    '<button class="btn btn--pri" id="dfSave" style="margin-top:12px">Enregistrer les frais</button></div></div>');
-  $('#dfSave').onclick=async()=>{ const out={}; let miss=0; $$('#dfCard input[data-dep]').forEach(i=>{ if(i.value===''){miss++;return;} out[i.dataset.dep]=Math.round(Number(i.value)*100); });
-    if(!Object.keys(out).length&&!(d&&d.mode==='pickup'))return toast('Indiquez au moins un département desservi; laissez les autres vides et mettez 0 si c\'est gratuit.');
-    busy('#dfSave',true,'…'); const {error}=await sb.from('shop_delivery').upsert({shop_id:S.shop.id,dept_fees:out,fees_may_vary:$('#dfVary').checked}); busy('#dfSave',false);
-    if(error)return fail(error,'Livraison'); toast('Prix de livraison enregistrés.'); };
-}; })();
 
 /* Ma boutique : position GPS (obligatoire) */
 (function(){ const _m=V.myShop; V.myShop=function(){ const r=_m.apply(this,arguments); setTimeout(()=>{ if(!S.shop||$('#gpsShop'))return; const f=$('#view .card__f'); if(!f)return;
@@ -9025,7 +9064,12 @@ function modTone(status){
 }
 function modMedia(m,canPreview){
   const shop=m.shopName||(m.shopId?'boutique '+m.shopId.slice(0,8):'boutique inconnue');
-  const thumb=canPreview?'<div class="modthumb"><img src="'+attr(imgUrl(m.bucket,m.path))+'" alt="" loading="lazy"></div>':'';
+  const stagedUrl=STAGED_MEDIA_URLS.get(m.path);
+  const previewUrl=stagedUrl||(m.kind==='image'&&['product-images','shop-logos','relay-photos'].includes(m.bucket)?imgUrl(m.bucket,m.path):null);
+  const previewMarkup=m.kind==='video'
+    ? '<video src="'+attr(previewUrl)+'" controls muted playsinline preload="metadata"></video>'
+    : '<img src="'+attr(previewUrl)+'" alt="" loading="lazy">';
+  const thumb=canPreview&&previewUrl?'<div class="modthumb'+(m.kind==='video'?' modthumb--video':'')+'">'+previewMarkup+'</div>':'';
   return '<div class="moditem">'+thumb+
     '<div class="moditem__b"><div class="moditem__h"><b>'+esc(m.bucketLabel)+'</b>'+
       '<span class="badge '+modTone(m.status)+'" style="margin-left:auto">'+esc(m.statusLabel)+'</span></div>'+
@@ -9067,7 +9111,7 @@ V.moderation=async function(){
   let queue=[], reviewed=[];
   try{ queue=await M.loadQueue(); }catch(_){ queue=[]; }
   try{ reviewed=await M.loadReviewed(); }catch(_){ reviewed=[]; }
-  await Promise.all(queue.filter(m=>m.bucket==='media-staging'&&M.canPreview(m)).map(async m=>{
+  await Promise.all(queue.filter(m=>['media-staging','video-staging'].includes(m.bucket)&&M.canPreview(m)).map(async m=>{
     try{ STAGED_MEDIA_URLS.set(m.path,await M.previewMedia(m.id)); }catch(_){}
   }));
   const sm=M.summarizeMedia(queue);

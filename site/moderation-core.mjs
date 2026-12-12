@@ -24,6 +24,8 @@ export const BUCKET_LABELS = Object.freeze({
   "product-videos": "Vidéo produit",
   "shop-logos": "Logo de boutique",
   "media-staging": "Média privé en attente",
+  "video-staging": "Vidéo produit en attente",
+  "product-videos-public": "Vidéo produit approuvée",
   "relay-photos": "Photo relais",
   "id-docs": "Pièce d'identité",
   "courier-docs": "Document livreur",
@@ -219,16 +221,15 @@ export const PREVIEW_BUCKETS = Object.freeze([
   "product-images",
   "shop-logos",
   "media-staging",
+  "video-staging",
   "relay-photos",
 ]);
 
 export function canPreview(media) {
-  return Boolean(
-    media &&
-      media.kind === "image" &&
-      PREVIEW_BUCKETS.includes(media.bucket) &&
-      typeof media.path === "string" &&
-      media.path.length > 0 &&
-      !media.path.startsWith("demo:"),
+  const previewable = media && (
+    (media.kind === "image" && PREVIEW_BUCKETS.includes(media.bucket)) ||
+    (media.kind === "video" && media.bucket === "video-staging")
   );
+  return Boolean(previewable && typeof media.path === "string" &&
+    media.path.length > 0 && !media.path.startsWith("demo:"));
 }
