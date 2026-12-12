@@ -1,5 +1,25 @@
 BEGIN;
 
+-- The existing video upload pipeline already uses these two buckets, but
+-- the metadata constraints had not been extended to allow the private staging
+-- and public destination buckets. Keep the DB invariant aligned with storage_claim.
+ALTER TABLE public.media_assets
+  DROP CONSTRAINT IF EXISTS media_assets_bucket_check;
+ALTER TABLE public.media_assets
+  ADD CONSTRAINT media_assets_bucket_check
+  CHECK (bucket = ANY (ARRAY[
+    'product-images','product-videos','shop-logos','relay-photos','id-docs',
+    'courier-docs','media-staging','video-staging','product-videos-public'
+  ]::text[]));
+
+ALTER TABLE public.media_assets
+  DROP CONSTRAINT IF EXISTS media_assets_publish_bucket_check;
+ALTER TABLE public.media_assets
+  ADD CONSTRAINT media_assets_publish_bucket_check
+  CHECK (publish_bucket IS NULL OR publish_bucket = ANY (ARRAY[
+    'product-images','shop-logos','product-videos-public'
+  ]::text[]));
+
 ALTER TABLE public.media_assets
   ADD COLUMN IF NOT EXISTS moderation_provider text,
   ADD COLUMN IF NOT EXISTS moderation_model text,
