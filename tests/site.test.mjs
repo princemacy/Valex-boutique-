@@ -1194,6 +1194,7 @@ test("VAlex transmet le moyen choisi au checkout Kobara sans second choix", () =
   assert.ok(edge.includes("KOBARA_WALLET_TOPUP_REPLAY_EXPIRED_CHECKOUT_BLOCKED"));
   assert.ok(edge.includes("KOBARA_WALLET_TOPUP_EXPIRED_SESSION_CLOSED"));
   assert.ok(edge.includes("KOBARA_WALLET_TOPUP_EXPIRED_IDEMPOTENCY_ROTATED"));
+  assert.ok(edge.includes("active.expires_at&&Date.parse(active.expires_at)<=Date.now()"));
   assert.ok(edge.includes("Le lien MonCash précédent a expiré"));
   assert.match(edge, /method!=="moncash"/);
   const natcashButton = wallet.slice(wallet.indexOf('data-m="natcash"'), wallet.indexOf('data-m="natcash"') + 140);
