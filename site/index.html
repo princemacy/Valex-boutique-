@@ -3954,7 +3954,7 @@ const V={
       const r=document.querySelector('input[name=dm]:checked');
       const feeCents=toCents($('#dF').value);
       if(!Number.isFinite(feeCents)||feeCents<0)return toast('Indiquez des frais de livraison valides.');
-      const {data:priceRows,error:priceError}=await sb.from('product_variants').select('price_cents,products!inner(shop_id,status)').eq('products.shop_id',S.shop.id).eq('products.status','published').gt('stock',0).limit(500);
+      const {data:priceRows,error:priceError}=await sb.from('product_variants').select('price_cents,products!inner(shop_id,status)').eq('products.shop_id',S.shop.id).eq('products.status','published').gt('stock',0).order('price_cents',{ascending:true}).limit(1);
       if(priceError)return fail(priceError,'Vérification du plafond de livraison');
       const unitPrices=(priceRows||[]).map(x=>Number(x.price_cents)).filter(x=>Number.isFinite(x)&&x>0);
       if(unitPrices.length&&feeCents>Math.floor(Math.min(...unitPrices)*0.20))return toast('Vos frais ne peuvent pas dépasser 20 % du prix unitaire le plus bas de vos produits publiés.');
