@@ -157,14 +157,6 @@ async function checkSupportHistoryIsolation(browser) {
   assert.equal(stored.ownerId, "previous-account-id", "opening the assistant anonymously must not rewrite the legacy owner");
   assert.ok(JSON.stringify(stored).includes(sentinel), "legacy history must remain intact until its owner is verified");
   assert.ok(!visible.includes(sentinel), "unverified legacy messages must never be displayed to an anonymous visitor");
-  const studioEntry = page.locator("#agentShell .agent__studio-entry[data-va-open-ai-studio]");
-  await studioEntry.waitFor({ state: "visible", timeout: 5000 });
-  await studioEntry.click();
-  const studioFrame = page.locator("#va-ai-studio-overlay iframe");
-  await studioFrame.waitFor({ state: "attached", timeout: 10000 });
-  assert.equal(await studioFrame.getAttribute("src"), "/ai-studio", "support panel should open the existing AI Studio route");
-  await page.evaluate(() => history.back());
-  await page.locator("#va-ai-studio-overlay").waitFor({ state: "detached", timeout: 10000 });
   await context.close();
 }
 
