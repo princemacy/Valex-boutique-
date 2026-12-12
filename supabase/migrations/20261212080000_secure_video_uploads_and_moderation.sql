@@ -64,6 +64,34 @@ BEGIN
     NEW.moderation_reason := NULL;
     NEW.published_at := NULL;
     NEW.updated_at := now();
+
+    SELECT p.first_name, p.last_name, p.username, p.avatar_url
+      INTO v_first_name, v_last_name, v_username, v_avatar_url
+    FROM public.profiles p
+    WHERE p.id = NEW.user_id;
+
+    NEW.author_name := coalesce(
+      nullif(btrim(concat_ws(' ', v_first_name, v_last_name)), ''),
+      nullif(btrim(v_username), ''),
+      'Membre VAlex'
+    );
+    NEW.author_avatar_url := nullif(btrim(v_avatar_url), '');
+
+    IF NEW.shop_id IS NOT NULL
+       AND NOT EXISTS (
+         SELECT 1
+         FROM public.shops s
+         WHERE s.id = NEW.shop_id
+           AND s.status = 'approved'
+           AND s.is_active = true
+           AND s.is_demo = false
+           AND (
+             s.owner_id = auth.uid()
+             OR private.influencer_shop_has_permission(NEW.shop_id, 'media.manage')
+           )
+       ) THEN
+      RAISE EXCEPTION 'Vous ne pouvez associer cette vidéo qu’à une boutique approuvée que vous êtes autorisé à gérer.' USING ERRCODE = '42501';
+    END IF;
   ELSE
     v_staff := public.has_role(ARRAY['owner','admin','moderator']);
     IF auth.uid() IS NOT NULL AND auth.uid() <> OLD.user_id AND NOT v_staff THEN
@@ -82,49 +110,16 @@ BEGIN
       NEW.moderated_at := OLD.moderated_at;
       NEW.moderation_reason := OLD.moderation_reason;
       NEW.published_at := OLD.published_at;
+      NEW.author_name := OLD.author_name;
+      NEW.author_avatar_url := OLD.author_avatar_url;
     END IF;
     NEW.updated_at := now();
-  END IF;
-
-  IF TG_OP = 'INSERT'
-     OR NEW.author_name IS DISTINCT FROM OLD.author_name
-     OR NEW.author_avatar_url IS DISTINCT FROM OLD.author_avatar_url THEN
-    SELECT p.first_name, p.last_name, p.username, p.avatar_url
-      INTO v_first_name, v_last_name, v_username, v_avatar_url
-    FROM public.profiles p
-    WHERE p.id = NEW.user_id;
-
-    NEW.author_name := coalesce(
-      nullif(btrim(concat_ws(' ', v_first_name, v_last_name)), ''),
-      nullif(btrim(v_username), ''),
-      'Membre VAlex'
-    );
-    NEW.author_avatar_url := nullif(btrim(v_avatar_url), '');
-  END IF;
-
-  IF TG_OP = 'INSERT'
-     OR NEW.shop_id IS DISTINCT FROM OLD.shop_id THEN
-    IF NEW.shop_id IS NOT NULL
-       AND auth.uid() IS NOT NULL
-       AND NOT EXISTS (
-         SELECT 1
-         FROM public.shops s
-         WHERE s.id = NEW.shop_id
-           AND s.status = 'approved'
-           AND s.is_active = true
-           AND s.is_demo = false
-           AND (
-             s.owner_id = auth.uid()
-             OR private.influencer_shop_has_permission(NEW.shop_id, 'media.manage')
-           )
-       ) THEN
-      RAISE EXCEPTION 'Vous ne pouvez associer cette vidéo qu’à une boutique approuvée que vous êtes autorisé à gérer.' USING ERRCODE = '42501';
-    END IF;
   END IF;
 
   RETURN NEW;
 END;
 $function$;
+
 CREATE TRIGGER video_posts_sync_author
 BEFORE INSERT OR UPDATE ON public.video_posts
 FOR EACH ROW EXECUTE FUNCTION public.video_posts_sync_author();
@@ -167,6 +162,7 @@ WITH CHECK (
   AND status = 'pending'
   AND moderated_by IS NULL
   AND moderated_at IS NULL
+  AND moderation_reason IS NULL
   AND published_at IS NULL
   AND storage_path LIKE auth.uid()::text || '/%'
 );
@@ -252,6 +248,7 @@ AS $function$
       LEFT JOIN public.shops s ON s.id = ma.shop_id
       WHERE ma.bucket = 'product-videos'
         AND ma.storage_path = p_path
+        AND ma.kind = 'video'
         AND ma.deleted_at IS NULL
         AND (
           (
@@ -329,6 +326,7 @@ WITH CHECK (
       WHERE ma.bucket = 'product-videos'
         AND ma.storage_path = name
         AND ma.uploaded_by = auth.uid()
+        AND ma.kind = 'video'
         AND ma.status = 'pending'
         AND ma.deleted_at IS NULL
         AND ma.mime = lower(metadata->>'mimetype')
