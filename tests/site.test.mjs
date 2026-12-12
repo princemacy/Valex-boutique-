@@ -1135,8 +1135,8 @@ test("le serveur contrôle la boutique et revalide le produit avant publication"
 
 test("le HTML du portefeuille ne rend pas un saut de ligne échappé dans l'en-tête", () => {
   const page = site("buyer-wallet.html");
-  assert.doesNotMatch(page, /\\n<\\/head>/);
-  assert.match(page, /<\\/script>\\s*<\\/head>/);
+  assert.doesNotMatch(page, /\\n<\/head>/);
+  assert.match(page, /<\/script>\s*<\/head>/);
 });
 
 
