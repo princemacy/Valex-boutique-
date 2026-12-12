@@ -90,7 +90,7 @@ const SYSTEM_POLICY = [
 async function classify(key: string, media: Uint8Array, mime: string, textContext: string): Promise<{ result: Decision; model: string }> {
   const models = await listModels(key);
   const part: any = { inline_data: { mime_type: mime, data: toBase64(media) } };
-  if (mime.startsWith("video/")) part.videoMetadata = { fps: 1.0 };
+  if (mime.startsWith("video/")) part.videoMetadata = { fps: 2.0 };
   const prompt = "Contexte de publication VAlex (titre, description, catégorie):\n" + textContext +
     "\nAnalyse le média entier, les images visibles et le texte superposé. Ne déduis pas l'orientation du nom du fichier.";
   let lastError = "no_compatible_model";
