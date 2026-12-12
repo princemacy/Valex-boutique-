@@ -2017,3 +2017,9 @@ test("les nouvelles attributions influenceur sont fixees a 8 pour cent sans reca
   assert.ok(!migration.includes("UPDATE public.influencer_shop_attributions"));
   assert.ok(!migration.includes("UPDATE public.influencer_commissions"));
 });
+
+test("OneSignal accepte le nom de secret deja present dans le Vault VAlex", () => {
+  const notify = repoFile("supabase/functions/valex-notify/index.ts");
+  assert.ok(notify.includes('"onesignal_rest_key"'));
+  assert.ok(notify.includes("secrets.onesignal_rest_api_key = secrets.onesignal_rest_key"));
+});
