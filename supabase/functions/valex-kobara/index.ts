@@ -399,23 +399,34 @@ async function walletTopupStatus(req:Request,b:Record<string,unknown>,userId:str
 async function webhook(req:Request) {
   if(req.method!=="POST")return out({error:"Méthode invalide."},405);
   const sig=req.headers.get("Kobara-Signature")??"";
-  const env=req.headers.get("Kobara-Environment")??"";
+  const envHeader=req.headers.get("Kobara-Environment")??"";
   const evHeader=req.headers.get("Kobara-Event")??"";
   const tsHeader=req.headers.get("Kobara-Timestamp")??"";
   const m=sig.match(/^t=(\d+),v1=([a-f0-9]{64})$/i);
-  if(!m||!["test","live"].includes(env)||!evHeader||!tsHeader)return out({error:"Signature, événement ou environnement invalide."},400);
+  if(!m)return out({error:"Signature Kobara invalide."},400);
   const [,ts,signature]=m, seconds=Number(ts);
-  if(!Number.isSafeInteger(seconds)||Math.abs(Math.floor(Date.now()/1000)-seconds)>300||tsHeader!==ts)
+  if(!Number.isSafeInteger(seconds)||Math.abs(Math.floor(Date.now()/1000)-seconds)>300)
     return out({error:"Webhook expiré ou timestamp invalide."},401);
   const raw=await req.text();
   if(raw.length>262144)return out({error:"Webhook trop volumineux."},413);
-  let event:any; try{event=JSON.parse(raw);}catch{return out({error:"JSON invalide."},400);}
-  const eventType=String(event?.event_type??"");
-  const data=event?.data??{};
-  if(event.environment!==env||data.environment!==env||eventType!==evHeader)return out({error:"Environnement ou événement incohérent."},401);
-  const c=await config(env as Env);
+
+  // Endpoint dédié à la production : le secret Live authentifie l'événement.
+  // Les en-têtes complémentaires sont vérifiés s'ils existent, sans les exiger.
+  const env:Env="live";
+  if((envHeader&&envHeader!==env)||(tsHeader&&tsHeader!==ts))
+    return out({error:"Environnement ou timestamp incohérent."},401);
+  const c=await config(env);
   const expected=await hmac(c.webhook,ts+"."+raw);
   if(!equal(signature.toLowerCase(),expected))return out({error:"Signature de paiement invalide."},401);
+
+  let event:any;try{event=JSON.parse(raw);}catch{return out({error:"JSON invalide."},400);}
+  const eventType=String(event?.event_type??"");
+  const data=event?.data??{};
+  if(!eventType)return out({error:"Type d'événement absent."},400);
+  if((evHeader&&evHeader!==eventType)||
+     (event.environment&&event.environment!==env)||
+     (data.environment&&data.environment!==env))
+    return out({error:"Environnement ou événement incohérent."},401);
   if(!["payment.succeeded","payment.failed","payment.expired"].includes(eventType))
     return out({received:true,ignored:true},200);
   const paymentId=String(data.id??data.payment_id??"");
