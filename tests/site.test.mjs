@@ -1861,7 +1861,7 @@ test("le moniteur signale les avis faibles non traités", () => {
 test("les médias non approuvés restent privés dans le catalogue, la boutique et le panier", () => {
   const migration = repoFile("supabase/migrations/20261212003058_filter_unapproved_shop_media_from_public_catalog.sql");
   assert.match(migration, /m\.bucket IN \('product-images', 'shop-logos'\)/);
-  assert.match(migration, /CASE WHEN catalog_media_path_is_public\(s\.logo_url\) THEN s\.logo_url ELSE NULL::text END AS shop_logo/);
+  assert.match(migration, /CASE\s+WHEN catalog_media_path_is_public\(s\.logo_url\)\s+THEN s\.logo_url\s+ELSE NULL::text\s+END AS shop_logo/);
   const html = site("index.html");
   assert.ok(html.includes("sb.rpc('catalog_media_path_is_public',{p_storage_path:s.logo_url})"));
   assert.ok(html.includes("sb.rpc('catalog_media_path_is_public',{p_storage_path:s.banner_url})"));
