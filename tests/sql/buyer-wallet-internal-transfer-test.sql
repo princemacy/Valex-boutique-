@@ -24,11 +24,11 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub', sender::text, true);
   result := public.buyer_wallet_internal_transfer(sender, 'recipient-test', 10000, 'test-idempotency-0001');
 
-  IF (result->>'fee_cents')::bigint <> 50 THEN
-    RAISE EXCEPTION 'Expected 50 basis points fee (50 cents), got %', result->>'fee_cents';
+  IF (result->>'fee_cents')::bigint <> 500 THEN
+    RAISE EXCEPTION 'Expected 5 percent fee (500 cents), got %', result->>'fee_cents';
   END IF;
-  IF (result->>'net_cents')::bigint <> 9950 THEN
-    RAISE EXCEPTION 'Expected net 9950 cents, got %', result->>'net_cents';
+  IF (result->>'net_cents')::bigint <> 9500 THEN
+    RAISE EXCEPTION 'Expected net 9500 cents, got %', result->>'net_cents';
   END IF;
 
   SELECT balance_cents INTO sender_balance FROM public.buyer_wallets WHERE user_id = sender;
@@ -86,7 +86,7 @@ BEGIN
     RAISE EXCEPTION 'Seller withdrawal quote must be 5 percent.';
   END IF;
   result := public.fee_quote('sale', 10000, false, false);
-  IF (result->>'total_fee_cents')::bigint <> 50 THEN
+  IF (result->>'total_fee_cents')::bigint <> 500 THEN
     RAISE EXCEPTION 'The wallet 5 percent rule must not overwrite the marketplace sale fee.';
   END IF;
 
