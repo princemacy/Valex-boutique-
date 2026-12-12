@@ -17,3 +17,9 @@ test("seller delivery is a fixed seller-set fee with a 20 percent cap and no dep
  const migration=read("../supabase/migrations/20261212113000_private_product_video_pipeline_and_seller_delivery_fee.sql"),site=read("../site/index.html");
  assert.match(migration,/shop_delivery_no_department_grid/);assert.match(site,/20 % du prix unitaire le plus bas/);assert.match(site,/Vos frais ne peuvent pas dépasser 20 %/);assert.doesNotMatch(site,/Frais de livraison par département/);
 });
+test("moderators can preview staged product videos before making a human decision",()=>{
+ const core=read("../site/moderation-core.mjs"),site=read("../site/index.html");
+ assert.match(core,/media\.kind === "video" && media\.bucket === "video-staging"/);
+ assert.match(site,/\['media-staging','video-staging'\]\.includes\(m\.bucket\)/);
+ assert.match(site,/m\.kind==='video'[\s\S]*<video src=/);
+});
