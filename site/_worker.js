@@ -651,7 +651,7 @@ export default {
       // renvoie une redirection, un corps vide ou une erreur de transformation.
       // Le contenu HTML original reste le fallback, puis une page autonome.
       try {
-        const sourcePath = u.pathname === "/a-propos" ? "/a-propos-source.htm" : "/faq-source.htm";
+        const sourcePath = "/faq-source.htm";
         const asset = await env.ASSETS.fetch(new Request(new URL(sourcePath, u), req));
         if (asset.status !== 200 || !asset.body) throw new Error("public_page_source_asset_unavailable:" + asset.status);
         const headers = new Headers(asset.headers);
@@ -664,7 +664,7 @@ export default {
       } catch (error) {
         console.error("[VALEX_PUBLIC_PAGE_RENDER]", u.pathname, error && (error.stack || error.message) || String(error));
         try {
-          const sourcePath = u.pathname === "/a-propos" ? "/a-propos-source.htm" : "/faq-source.htm";
+          const sourcePath = "/faq-source.htm";
           const raw = await env.ASSETS.fetch(new Request(new URL(sourcePath, u), req));
           if (raw.status === 200 && raw.body) {
             const headers = new Headers(raw.headers);
