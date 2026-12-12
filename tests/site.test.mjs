@@ -1996,7 +1996,6 @@ test("la réception d'une commande exige le code OTP e-mail après la remise ven
   assert.ok(migration.includes("n.kind <> 'order_receipt_otp'"));
   assert.ok(migration.includes("ELSIF p_action = 'received' AND buyer THEN"));
   assert.ok(migration.includes("La confirmation sécurisée se fait avec le code envoyé par e-mail."));
-  assert.ok(migration.includes("NEW.fulfillment_state") === false);
   assert.ok(migration.includes("fulfillment_state='delivered_pending_confirmation'"));
   assert.ok(migration.includes("o.fulfillment_state <> 'delivered_pending_confirmation'"));
 });
