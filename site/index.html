@@ -9054,7 +9054,11 @@ function modTone(status){
 }
 function modMedia(m,canPreview){
   const shop=m.shopName||(m.shopId?'boutique '+m.shopId.slice(0,8):'boutique inconnue');
-  const thumb=canPreview?'<div class="modthumb"><img src="'+attr(imgUrl(m.bucket,m.path))+'" alt="" loading="lazy"></div>':'';
+  const previewUrl=STAGED_MEDIA_URLS.get(m.path)||imgUrl(m.bucket,m.path);
+  const previewMarkup=m.kind==='video'
+    ? '<video src="'+attr(previewUrl)+'" controls muted playsinline preload="metadata"></video>'
+    : '<img src="'+attr(previewUrl)+'" alt="" loading="lazy">';
+  const thumb=canPreview?'<div class="modthumb">'+previewMarkup+'</div>':'';
   return '<div class="moditem">'+thumb+
     '<div class="moditem__b"><div class="moditem__h"><b>'+esc(m.bucketLabel)+'</b>'+
       '<span class="badge '+modTone(m.status)+'" style="margin-left:auto">'+esc(m.statusLabel)+'</span></div>'+
@@ -9096,7 +9100,7 @@ V.moderation=async function(){
   let queue=[], reviewed=[];
   try{ queue=await M.loadQueue(); }catch(_){ queue=[]; }
   try{ reviewed=await M.loadReviewed(); }catch(_){ reviewed=[]; }
-  await Promise.all(queue.filter(m=>m.bucket==='media-staging'&&M.canPreview(m)).map(async m=>{
+  await Promise.all(queue.filter(m=>['media-staging','video-staging'].includes(m.bucket)&&M.canPreview(m)).map(async m=>{
     try{ STAGED_MEDIA_URLS.set(m.path,await M.previewMedia(m.id)); }catch(_){}
   }));
   const sm=M.summarizeMedia(queue);
