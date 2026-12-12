@@ -155,6 +155,9 @@ function renderRenewals(page){
   if(!state.renewals.length)c.body.appendChild(msg("Aucune demande de renouvellement.","empty"));
   const list=el("ul","","influencer-list");
   for(const request of state.renewals){const row=el("li","","influencer-row"),main=el("div","","influencer-row__main");main.append(el("strong",request.shop_name||"Boutique"),statusLabel(request.status),el("span",`Expire le ${dateLabel(request.expires_at)}`,"t-small"));row.appendChild(main);
+    if(request.seller_id===state.user?.id&&request.status==="pending"){
+      row.appendChild(btn("Annuler la demande","btn btn--sm btn--danger",async()=>{if(!confirm("Annuler cette demande de renouvellement ?"))return;try{await API.cancelRenewal(request.id);state.notice="Demande de renouvellement annulée.";await refreshPartner();}catch(error){setError(error);renderPartner();}}));
+    }
     if(request.partner_id===state.user?.id&&request.status==="pending"){
       row.appendChild(btn("Accepter","btn btn--sm btn--pri",async()=>{try{await API.decideRenewal(request.id,true);state.notice="Renouvellement accepté.";await refreshPartner();}catch(error){setError(error);renderPartner();}}));
       row.appendChild(btn("Refuser","btn btn--sm btn--danger",async()=>{if(!confirm("Refuser ce renouvellement ?"))return;try{await API.decideRenewal(request.id,false);state.notice="Renouvellement refusé.";await refreshPartner();}catch(error){setError(error);renderPartner();}}));
