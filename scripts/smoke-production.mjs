@@ -158,7 +158,7 @@ async function checkAiStudio(browser) {
   const response = await page.goto(baseUrl + "/ai-studio", { waitUntil: "domcontentloaded", timeout: 60000 });
   assert.equal(response?.status(), 200, "AI Hub entry should return HTTP 200");
   await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
-  assert.ok(loaded.some((url) => url.endsWith("/ai-hub.js")), "AI Hub client bundle should load from the Worker");
+  assert.ok(loaded.some((url) => { try { return new URL(url).pathname === "/ai-hub.js"; } catch (_) { return false; } }), "AI Hub client bundle should load from the Worker");
   const result = await page.evaluate(() => ({
     title: document.title,
     width: document.documentElement.scrollWidth,
