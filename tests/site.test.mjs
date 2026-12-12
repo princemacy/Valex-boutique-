@@ -1766,6 +1766,16 @@ test("les boutiques propriétaires renvoient vers la gestion boutique existante"
   assert.ok(dashboard.includes('link("Gérer la boutique", "#/ma-boutique"'));
 });
 
+test("les statistiques de ventes publiques ne révèlent pas les boutiques privées", () => {
+  const migration = repoFile("supabase/migrations/20261212050000_harden_public_shop_sales_visibility.sql");
+  assert.match(migration, /sh\.status = 'approved'/);
+  assert.match(migration, /sh\.is_active = true/);
+  assert.match(migration, /sh\.is_demo = false/);
+  assert.match(migration, /sh\.owner_id = v_uid/);
+  assert.match(migration, /public\.is_admin\(\)/);
+  assert.match(migration, /private\.take_limit\('shop_sales'/);
+});
+
 test("les droits de création, suppression et photos exigent aussi le droit de modification", () => {
   const dashboard = site("partner-dashboard.js");
   const migration = repoFile("supabase/migrations/20261211120731_seller_partner_permission_dependencies.sql");
