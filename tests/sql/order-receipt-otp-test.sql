@@ -5,7 +5,7 @@ DECLARE
   order_id uuid := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   early_order uuid := 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
   issued jsonb;
-  notification_id uuid;
+  v_notification_id uuid;
   push_count integer;
   result text;
   failed boolean := false;
@@ -62,21 +62,21 @@ BEGIN
 
   -- The OTP is sent by email and queued for transactional delivery.
   issued := public.order_issue_otp(order_id);
-  IF issued->>'sent' <> 'true' OR issued->>'email' <> 'b***@example.com' THEN
+  IF issued->>'sent' <> 'true' OR issued->>'email' <> 'b****@example.com' THEN
     RAISE EXCEPTION 'Email OTP response is not valid: %',issued;
   END IF;
-  SELECT id INTO notification_id
+  SELECT id INTO v_notification_id
   FROM public.notifications
   WHERE user_id=buyer AND kind='order_receipt_otp'
   ORDER BY created_at DESC LIMIT 1;
-  IF notification_id IS NULL THEN RAISE EXCEPTION 'OTP notification missing.'; END IF;
+  IF v_notification_id IS NULL THEN RAISE EXCEPTION 'OTP notification missing.'; END IF;
   IF NOT EXISTS (
     SELECT 1 FROM public.notification_outbox
-    WHERE notification_id=notification_id AND channel='email' AND status='pending'
+    WHERE notification_outbox.notification_id=v_notification_id AND channel='email' AND status='pending'
   ) THEN RAISE EXCEPTION 'OTP email was not queued.'; END IF;
   IF NOT EXISTS (
     SELECT 1 FROM public.notifications
-    WHERE id=notification_id AND body LIKE '%123456%'
+    WHERE id=v_notification_id AND body LIKE '%123456%'
   ) THEN RAISE EXCEPTION 'OTP code missing from the private buyer notification/email body.'; END IF;
 
   -- The OTP is never placed in Web Push, even if a device is subscribed.
@@ -90,7 +90,7 @@ BEGIN
   IF push_count <> 1 THEN RAISE EXCEPTION 'Only the non-OTP test notification should be pushed, got %',push_count; END IF;
   IF EXISTS (
     SELECT 1 FROM public.notification_deliveries
-    WHERE notification_id=notification_id
+    WHERE notification_deliveries.notification_id=v_notification_id
   ) THEN RAISE EXCEPTION 'OTP must never enter push delivery queue.'; END IF;
 
   -- Wrong code is rejected; correct email code consumes the OTP and releases funds.
