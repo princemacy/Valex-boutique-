@@ -31,3 +31,12 @@ test("seller delivery is charged only in separate mode and the database enforces
  assert.match(site,/const base=def&&d\.mode==='separate'/);
  assert.match(site,/Number\(d\.shipFee\)>minUnitPrice\*0\.20/);
 });
+
+test("database rejects seller and product delivery fees above 20 percent of the lowest unit price",()=>{
+ const migration=read("../supabase/migrations/20261212117000_enforce_seller_delivery_fee_cap.sql");
+ assert.match(migration,/CREATE TRIGGER shop_delivery_fee_cap/);
+ assert.match(migration,/CREATE TRIGGER products_shipping_fee_cap/);
+ assert.match(migration,/CREATE TRIGGER product_variants_shipping_fee_cap/);
+ assert.match(migration,/floor\(v_min_price::numeric\*0\.20\)/);
+ assert.match(migration,/Les frais de livraison ne peuvent pas dépasser 20%%/);
+});
