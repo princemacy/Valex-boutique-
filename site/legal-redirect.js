@@ -1,4 +1,4 @@
-/* Redirections des anciennes pages juridiques intégrées vers les textes officiels hébergés sur les sous-domaines VAlex. */
+/* Redirections des anciennes pages intégrées vers les pages officielles hébergées sur les sous-domaines VAlex. */
 (() => {
   "use strict";
   const destinations = {
@@ -27,12 +27,12 @@
   };
   function run() {
     if (location.hostname !== "valexboutique.store" && location.hostname !== "www.valexboutique.store") return;
-    const path = String(location.pathname || "").replace(/\\/+$/, "").toLowerCase();
+    const path = String(location.pathname || "").replace(/\/+$/, "").toLowerCase();
     if (path === "/a-propos" || path === "/a-propos.html") {
       location.replace("https://apropos.valexboutique.store/");
       return;
     }
-    const key = decodeURIComponent(String(location.hash || "").replace(/^#\\/?/, "").split(/[?]/)[0]).replace(/\\/+$/, "").toLowerCase();
+    const key = decodeURIComponent(String(location.hash || "").replace(/^#\/?/, "").split(/[?]/)[0]).replace(/\/+$/, "").toLowerCase();
     const target = destinations[key];
     if (target) location.replace(target);
   }
