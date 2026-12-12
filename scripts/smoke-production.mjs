@@ -329,8 +329,12 @@ async function checkPrivacyConsent(browser) {
       body: "<!doctype html><html><body><main>privacy-policy-route-smoke</main></body></html>",
     });
   });
-  await page.evaluate(() => { location.hash = "#/confidentialite"; });
-  await page.waitForURL((url) => url.hostname === "confidentialite.valexboutique.store", { timeout: 10000 });
+  const legalNavigation = page.waitForURL(
+    (url) => url.hostname === "confidentialite.valexboutique.store",
+    { timeout: 10000, waitUntil: "commit" },
+  );
+  await page.evaluate(() => { location.hash = "#/confidentialite"; }).catch(() => {});
+  await legalNavigation;
   assert.match(await page.locator("body").innerText(), /privacy-policy-route-smoke/);
   assert.deepEqual(errors, [], "privacy settings should not throw uncaught JavaScript errors");
   await context.close();
