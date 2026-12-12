@@ -52,10 +52,10 @@ function parseJson(text: string): Decision | null {
     };
   } catch { return null; }
 }
-async function getGeminiKeys(admin: ReturnType<typeof createClient>) {
+async function getGeminiKeys(admin: any) {
   const { data, error } = await admin.rpc("vault_get", { p_names: ["gemini", "gemini_old"] });
   if (error) throw new Error("moderation_provider_unavailable");
-  const values = data || {};
+  const values = (data || {}) as Record<string, unknown>;
   return [values.gemini, values.gemini_old].filter((x): x is string => typeof x === "string" && x.length > 10);
 }
 async function listModels(key: string): Promise<string[]> {
@@ -127,7 +127,7 @@ async function inspectImage(bytes: Uint8Array) {
     return { width, height, orientation: orientationFromDimensions(width, height), ratio: width / height };
   } catch { return { width: null, height: null, orientation: "unknown", ratio: null }; }
 }
-async function evaluate(admin: ReturnType<typeof createClient>, bucket: string, path: string, mime: string, textContext: string) {
+async function evaluate(admin: any, bucket: string, path: string, mime: string, textContext: string) {
   const { data, error } = await admin.storage.from(bucket).download(path);
   if (error || !data) throw new Error("media_download_failed");
   const bytes = new Uint8Array(await data.arrayBuffer());
@@ -152,7 +152,7 @@ async function evaluate(admin: ReturnType<typeof createClient>, bucket: string, 
   }
   throw last instanceof Error ? last : new Error("moderation_provider_unavailable");
 }
-async function failClosed(admin: ReturnType<typeof createClient>, kind: "asset" | "post", id: string, reason: string) {
+async function failClosed(admin: any, kind: "asset" | "post", id: string, reason: string) {
   const note = "Contrôle IA interrompu; contenu conservé en privé. Motif technique : " + reason.slice(0, 150);
   if (kind === "asset") {
     await admin.from("media_assets").update({
