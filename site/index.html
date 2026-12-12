@@ -4486,7 +4486,7 @@ Object.assign(V,{
       sb.from('shops').select('id,name,slug,logo_url,city,is_founder,is_demo')
         .eq('status','approved').eq('is_active',true)
         .order('approved_at',{ascending:false}).limit(14),
-      sb.from('video_posts').select('id,title,category,created_at').eq('status','approved').order('created_at',{ascending:false}).limit(10)
+      sb.from('video_posts').select('id,title,category,created_at').eq('moderation_status','published').order('created_at',{ascending:false}).limit(10)
     ]);
     if(location.hash!==routeToken)return;
     const vids=[
@@ -4538,7 +4538,7 @@ Object.assign(V,{
     try{
       [products,posts,fol]=await Promise.all([
         fetchCatalog({limit:100}),
-        sb.from('video_posts').select('id,user_id,shop_id,title,category,caption,author_name,author_avatar_url,storage_path,mime,duration_seconds,status,published_at,created_at,shops!video_posts_shop_id_fkey(name,slug,logo_url)').order('created_at',{ascending:false}).limit(100).then(r=>{if(r.error)throw r.error;return r.data||[];}),
+        sb.from('video_posts').select('id,user_id,shop_id,title,category,caption,author_name,author_avatar_url,storage_path,mime,duration_seconds,moderation_status,created_at,shops!video_posts_shop_id_fkey(name,slug,logo_url)').order('created_at',{ascending:false}).limit(100).then(r=>{if(r.error)throw r.error;return r.data||[];}),
         myFollows()
       ]);
     }catch(err){console.warn('[VAlex] chargement du fil vidéo',err);feedL.innerHTML='<div class="feed__empty"><h3>Chargement impossible</h3><p>Le fil vidéo n’a pas pu être chargé. Vérifiez votre connexion puis réessayez.</p><button class="btn btn--mango" id="feedRetry">Réessayer</button></div>';const retry=$('#feedRetry');if(retry)retry.onclick=()=>this.feed(startId);return;}
@@ -4584,7 +4584,7 @@ Object.assign(V,{
         (isProduct?'<a class="feed__btn" href="#/produit/'+attr(id)+'"><span>'+ico('cart',2)+'</span><b>Acheter</b></a>':'')+
         '<button class="feed__btn" data-menu="'+attr(id)+'"><span>'+ico('dots',2)+'</span><b>Options</b></button></div>'+
         '<div class="feed__info">'+author+'<span class="av">'+(shopLogo?'<img src="'+attr(shopImg(shopLogo)||shopLogo)+'" alt="">':esc((shopName||'V')[0]))+'</span>'+esc(shopName)+(isProduct&&p.shop_founder?' '+ico('crown',2):'')+authorEnd+
-        (p.feed_type==='post'&&p.status==='pending'?'<span class="badge badge--warn">En attente de validation</span>':'')+
+        (p.feed_type==='post'&&p.moderation_status==='pending'?'<span class="badge badge--warn">En attente de validation</span>':'')+
         (p.shop_id?'<button class="feed__follow'+(followed?' is-on':'')+'" data-follow="'+attr(p.shop_id)+'" data-on="'+(followed?1:0)+'"><span class="lbl">'+(followed?'Abonné':'Suivre')+'</span></button>':'')+
         (isProduct?'':'<span class="feed__kind">'+esc(p.category||'Publication')+'</span>')+
         '<strong class="feed__title">'+esc(p.title)+'</strong>'+
@@ -9241,11 +9241,11 @@ V.moderation=async function(){
     const ok=await ask({title:approve?'Approuver cette vidéo ?':'Refuser cette vidéo ?',
       body:'<p>'+esc(post.title||'Publication vidéo')+' · '+esc(post.author_name||'Membre VAlex')+'</p>'+
         (approve?'<div class="p47note">La vidéo deviendra visible dans le fil public.</div>':'<div class="p47note bad">Le fichier sera supprimé et la publication restera marquée comme refusée.</div>')+
-        '<div class="field"><label for="vpostnote">Motif '+(approve?'<span class="opt">— facultatif</span>':'<span class="req">*</span>')+'</label><textarea id="vpostnote" rows="3" maxlength="500" placeholder="'+(approve?'Note interne facultative':'Expliquez le refus (5 caractères minimum)')+'"></textarea></div>',
+        '<div class="field"><label for="vpostnote">Motif '+(approve?'<span class="opt">— facultatif</span>':'<span class="req">*</span>')+'</label><textarea id="vpostnote" rows="3" maxlength="500" placeholder="'+(approve?'Note interne facultative':'Expliquez le refus (10 caractères minimum)')+'"></textarea></div>',
       ok:approve?'Approuver':'Refuser',danger:!approve});
     if(!ok)return;
     const reason=($('#vpostnote')?.value||'').trim();
-    if(!approve&&reason.length<5){toast('Le motif doit contenir au moins 5 caractères.');return;}
+    if(!approve&&reason.length<10){toast('Le motif doit contenir au moins 10 caractères.');return;}
     busy(btn,true,'…');
     try{await M.reviewVideoPost({postId:post.id,approve,reason});toast(approve?'Vidéo approuvée et publiée.':'Vidéo refusée.');V.moderation();}
     catch(err){busy(btn,false);toast(M.errorText(err));}
