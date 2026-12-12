@@ -28,11 +28,11 @@ test("les pages utilisent la feuille de style commune et les liens inter-pages",
   }
 });
 
-test("le Worker charge les pages et CSS juridiques depuis l'origine canonique des assets", () => {
+test("le Worker charge les pages et CSS juridiques avec une origine neutre pour les assets", () => {
   const worker = readFileSync(new URL("_worker.js", root), "utf8");
     assert.match(worker, /new Request\("https:\/\/assets\.local" \+ legalAssetRequestPath/);
   assert.match(worker, /const legalStaticAssets = new Set\(\["\/infos\/legal\.css"\]\)/);
-  assert.match(worker, /env\.ASSETS\.fetch\(new Request\(assetUrl\.toString\(\)/);
+  assert.match(worker, /env\.ASSETS\.fetch\(new Request\("https:\/\/assets\.local" \+ legalAssetRequestPath/);
 });
 
 test("les anciens liens de confidentialité et de conditions redirigent vers les pages officielles", () => {
