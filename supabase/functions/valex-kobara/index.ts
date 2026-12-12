@@ -34,13 +34,25 @@ function validKobaraCheckoutUrl(v: unknown): boolean {
   if(typeof v!=="string"||v.length>2048)return false;
   try {
     const u=new URL(v);
+    const safeProtocol=u.protocol==="https:"&&!u.username&&!u.password&&!u.port;
+    if(!safeProtocol)return false;
     const host=u.hostname.toLowerCase();
     const isKobara=host==="kobara.app"||host.endsWith(".kobara.app");
-    // Kobara's MonCash API may return a direct MonCash gateway URL instead
-    // of a hosted Kobara checkout. Permit only the official live gateway host.
-    const isOfficialMonCash=host==="moncashbutton.digicelgroup.com";
-    return u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&(isKobara||isOfficialMonCash);
+    // MonCash must be the official live gateway and the exact payment redirect route.
+    // A hostname match by itself would allow unrelated paths on the gateway domain.
+    const tokens=u.searchParams.getAll("token");
+    const isOfficialMonCash=host==="moncashbutton.digicelgroup.com"
+      &&u.pathname.replace(/\\/+$/,"")==="/Moncash-middleware/Payment/Redirect"
+      &&tokens.length===1&&Boolean(tokens[0].trim());
+    return isKobara||isOfficialMonCash;
   } catch { return false; }
+}
+function paymentRedirectUrl(payment:any): string {
+  // Kobara's MonCash response uses payment_url. Prefer it, then accept documented aliases.
+  const candidates=[payment?.payment_url,payment?.checkout_url,payment?.url,payment?.paymentUrl];
+  for(const candidate of candidates)
+    if(typeof candidate==="string"&&validKobaraCheckoutUrl(candidate))return candidate;
+  return "";
 }
 function equal(a:string,b:string) {
   if(a.length!==b.length)return false;
@@ -258,16 +270,34 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
         }
         const replayPayment=(replayRaw as any)?.data??(replayRaw as any)?.payment??replayRaw??{};
         const replayPaymentId=replayPayment.id??replayPayment.payment_id;
-        const replayCheckout=typeof replayPayment.checkout_url==="string"?replayPayment.checkout_url:
-          (typeof replayPayment.payment_url==="string"?replayPayment.payment_url:
-          (typeof replayPayment.url==="string"?replayPayment.url:(typeof replayPayment.paymentUrl==="string"?replayPayment.paymentUrl:"")));
-        const replayValid=validKobaraCheckoutUrl(replayCheckout);
+        const replayCheckout=paymentRedirectUrl(replayPayment);
+        const replayValid=Boolean(replayCheckout);
         if(replayResponse.ok&&replayPaymentId&&replayValid){
-          const {error:reconcileSave}=await db.from("buyer_wallet_topups").update({
+          const {data:reconciled,error:reconcileSave}=await db.from("buyer_wallet_topups").update({
             provider_payment_id:String(replayPaymentId),provider_reference:replayPayment.reference?String(replayPayment.reference):null,
             checkout_url:replayCheckout,status:"pending"
-          }).eq("id",active.id).eq("status",active.status);
-          if(reconcileSave)return out({topup_id:active.id,status:"review",error:"La session existante a été retrouvée, mais son suivi doit être réparé avant de continuer."},503,req.headers.get("origin"));
+          }).eq("id",active.id).eq("status",active.status)
+            .select("id,status,provider_payment_id,checkout_url").maybeSingle();
+          if(reconcileSave){
+            console.error("KOBARA_WALLET_TOPUP_REPLAY_RECONCILE_FAILED",JSON.stringify({
+              topup_id:active.id,code:reconcileSave.code??null,
+              message:String(reconcileSave.message??"").slice(0,180),
+              details:String(reconcileSave.details??"").slice(0,180),
+              hint:String(reconcileSave.hint??"").slice(0,120)
+            }));
+            return out({topup_id:active.id,status:"review",error:"La session MonCash a été retrouvée. Son enregistrement sécurisé doit être réessayé ; aucun deuxième paiement n’a été créé."},503,req.headers.get("origin"));
+          }
+          if(!reconciled){
+            // A concurrent retry may have saved the exact same payment first.
+            const {data:current,error:currentError}=await db.from("buyer_wallet_topups")
+              .select("id,status,provider_payment_id,checkout_url").eq("id",active.id).maybeSingle();
+            if(currentError||current?.status!=="pending"||current.provider_payment_id!==String(replayPaymentId)||current.checkout_url!==replayCheckout){
+              console.error("KOBARA_WALLET_TOPUP_REPLAY_RECONCILE_NOT_APPLIED",JSON.stringify({
+                topup_id:active.id,current_status:current?.status??null,read_error:Boolean(currentError)
+              }));
+              return out({topup_id:active.id,status:"review",error:"La session MonCash a été retrouvée. Son suivi sécurisé n’est pas encore synchronisé ; aucun deuxième paiement n’a été créé."},503,req.headers.get("origin"));
+            }
+          }
           console.info("KOBARA_WALLET_TOPUP_REPLAY_RECOVERED",JSON.stringify({topup_id:active.id,http_status:replayResponse.status}));
           return out({topup_id:active.id,checkout_url:replayCheckout,payment_id:String(replayPaymentId),
             amount_cents:active.amount_cents,fee_cents:active.fee_cents,charge_amount_cents:active.charge_amount_cents,
@@ -376,7 +406,7 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
   }
   const payment=(raw as any)?.data??(raw as any)?.payment??raw??{};
   const paymentId=payment.id??payment.payment_id;
-  const checkout=typeof payment.checkout_url==="string"?payment.checkout_url:(typeof payment.payment_url==="string"?payment.payment_url:"");const valid=validKobaraCheckoutUrl(checkout);
+  const checkout=paymentRedirectUrl(payment);const valid=Boolean(checkout);
   if(!response.ok){
     const providerError=(raw as any)?.error;
     const errorCode=String(providerError?.code??(raw as any)?.code??"");
