@@ -5,6 +5,8 @@ import { readFileSync } from "node:fs";
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const migration = read("sql/2026-12-12-influencer-partner-commission-launch-5pct.sql");
 const guard = read("sql/2026-12-12-influencer-attribution-single-window-guard.sql");
+const defaults = read("sql/2026-12-12-influencer-commission-default-5pct.sql");
+const separateWindow = read("sql/2026-12-12-separate-partner-commission-window-from-access.sql");
 
 test("le taux officiel du programme est de 5 %, exprimé en points de base", () => {
   assert.match(migration, /seller_commission_rate_bps\s*=\s*500/);
@@ -39,4 +41,17 @@ test("une boutique ne peut recevoir deux attributions simultanées pendant sa fe
   assert.match(guard, /v_shop\.launched_at IS NULL OR v_shop\.launched_at \+ interval '12 months' > v_start/);
   assert.match(guard, /commission_rate_bps/);
   assert.match(guard, /v_rate<>500/);
+});
+
+test("les dates de commission sont séparées des dates d'accès au partenariat", () => {
+  assert.match(separateWindow, /ADD COLUMN IF NOT EXISTS commission_starts_at timestamptz/);
+  assert.match(separateWindow, /ADD COLUMN IF NOT EXISTS commission_ends_at timestamptz/);
+  assert.match(separateWindow, /SET commission_launch_at = NEW\.launched_at,[\s\S]*commission_starts_at = GREATEST\(a\.accepted_at, NEW\.launched_at\),[\s\S]*commission_ends_at = NEW\.launched_at \+ interval '12 months'/);
+  assert.doesNotMatch(separateWindow, /SET commission_launch_at = NEW\.launched_at,[\s\S]{0,300}starts_at\s*=/);
+  assert.match(separateWindow, /NEW\.created_at >= a\.commission_starts_at/);
+  assert.match(separateWindow, /NEW\.created_at < a\.commission_ends_at/);
+});
+
+test("la valeur par défaut de configuration reste à 500 points de base", () => {
+  assert.match(defaults, /ALTER COLUMN seller_commission_rate_bps SET DEFAULT 500/);
 });
