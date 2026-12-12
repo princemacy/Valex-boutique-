@@ -850,9 +850,9 @@ input,select,textarea{font-size:16px}
 @media(max-width:360px){.paybar__t span{display:none}.cartbar>span{display:none}.cartbar{justify-content:flex-end}}
 
 /* ===== PHASE 1b : cartes Shein, quinconce, couleurs, défilement vertical ===== */
-.mgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:start;margin:0 -14px;padding:8px;background:#F4F4F4}
+.mgrid{display:grid;grid-template-columns:repeat(var(--n,2),minmax(0,1fr));gap:8px;align-items:start;margin:0 -14px;padding:8px;background:transparent}
 .mgrid>div{display:flex;flex-direction:column;gap:8px;min-width:0}
-@media(min-width:640px){.mgrid{grid-template-columns:repeat(2,minmax(0,1fr));max-width:720px}}
+@media(min-width:640px){.mgrid{grid-template-columns:repeat(var(--n,2),minmax(0,1fr));max-width:720px}}
 .mgrid .pcard{background:#FFFCF7;border-radius:8px;overflow:hidden}
 .mgrid .pcard__img{aspect-ratio:auto;border-radius:0;background:#F1F1F1;min-height:120px}
 .mgrid .pcard__img img{height:auto;max-height:260px;object-fit:cover;display:block}
@@ -5267,12 +5267,16 @@ Object.assign(V,{
     const hbody=$('#hbody');if(!hbody)return;
     hbody.innerHTML=ad+cats+row('Promotions','fire',promo)+bestBlock+vidBlock+shopsBlock+
       '<div class="feedtabs" id="ft"><button data-t="pour" class="'+(ft==='pour'?'on':'')+'">Pour vous</button><button data-t="new" class="'+(ft==='new'?'on':'')+'">'+ico('spark',2)+'Nouveautés</button><button data-t="must" class="'+(ft==='must'?'on':'')+'">'+ico('star',2)+'Incontournables</button></div>'+
-      '<div id="feed" class="mgrid" style="--n:'+NCOL()+'">'+'<div></div>'.repeat(NCOL())+'</div><div id="more" class="t-small" style="text-align:center;padding:18px 0"></div>'+
+      '<div id="feed" class="mgrid" style="--n:'+NCOL()+'"></div><div id="more" class="t-small" style="text-align:center;padding:18px 0"></div>'+
       (!S.user?'<div class="logbar" id="logbar"><span>Connectez-vous et profitez-en davantage</span><a class="btn btn--sm" href="#/compte">Connexion</a><button aria-label="Fermer" id="lbx">'+ico('x',2)+'</button></div>':'')+
       '<p class="t-small" style="text-align:center;margin-top:22px"><a href="/a-propos">À propos</a> · <a href="/faq">FAQ</a> · <a href="#/conditions">Conditions</a> · <a href="#/confidentialite">Confidentialité</a> · <a href="#/aide">Aide</a></p>';
     if($('#lbx'))$('#lbx').onclick=()=>$('#logbar').remove();
     const feeds={pour:sortList(list,'pert'),new:sortList(list,'recent'),must:sortList(list.filter(p=>!p.is_demo),'ventes')};
-    let shown=0; const cur=feeds[ft]||feeds.pour; const hh=Array(NCOL()).fill(0);
+    let shown=0; const cur=feeds[ft]||feeds.pour;
+    const feedColumns=Math.max(1,Math.min(NCOL(),cur.length));
+    const feed=$('#feed'); feed.style.setProperty('--n',String(feedColumns));
+    feed.innerHTML=Array.from({length:feedColumns},()=>'<div></div>').join('');
+    const hh=Array(feedColumns).fill(0);
     const page=()=>{const next=cur.slice(shown,shown+12); if(!next.length){$('#more').textContent=cur.length?'Vous avez tout vu.':'';return;}
       const cols=$$('#feed>div');
       next.forEach((p,i)=>{const est=100+(RANK[p.id]?16:0)+(tickerLines(p).length?16:0)+(OFF(p)>=5?16:0)+(String(p.title).length>22?18:0);
@@ -5693,7 +5697,7 @@ pcard=function(p,i){
 function NCOL(w){ w=w||Math.min(window.innerWidth,1440); return w<600?2:w<900?3:w<1180?4:w<1400?5:6; }
 grid=function(l,n){
   if(!l.length)return '';
-  n=n||NCOL(); const cols=Array.from({length:n},()=>[]), h=Array(n).fill(0);
+  n=Math.max(1,Math.min(n||NCOL(),l.length)); const cols=Array.from({length:n},()=>[]), h=Array(n).fill(0);
   l.forEach((p,i)=>{ const est=100+(RANK[p.id]?16:0)+(tickerLines(p).length?16:0)+(OFF(p)>=5?16:0)+(String(p.title).length>22?18:0);
     const k=h.indexOf(Math.min(...h)); cols[k].push(pcard(p,i)); h[k]+=est; });
   return '<div class="mgrid" style="--n:'+n+'">'+cols.map(c=>'<div>'+c.join('')+'</div>').join('')+'</div>';

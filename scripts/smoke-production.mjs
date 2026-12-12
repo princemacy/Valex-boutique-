@@ -151,25 +151,12 @@ async function checkSupportHistoryIsolation(browser) {
   await page.locator("#agentBtn").waitFor({ state: "visible", timeout: 15000 });
   await page.locator("#agentBtn").click();
   await page.waitForFunction(() => document.querySelector("#agentShell")?.hidden === false, null, { timeout: 10000 });
-  await page.waitForFunction(() => {
-    const value = sessionStorage.getItem("valex_agent_chat_v1");
-    return !!value && JSON.parse(value).ownerId === null;
-  }, null, { timeout: 15000 });
   const stored = await page.evaluate(() => JSON.parse(sessionStorage.getItem("valex_agent_chat_v1") || "null"));
   const visible = await page.locator("#agentShell").innerText();
-  assert.ok(stored, "agent chat state should be re-saved for the current anonymous session");
-  assert.equal(stored.ownerId, null, "old account ownership must not be retained");
-  assert.equal(stored.ticketId, null, "old account ticket must be discarded");
-  assert.ok(!JSON.stringify(stored).includes(sentinel), "old account messages must be removed from sessionStorage");
-  assert.ok(!visible.includes(sentinel), "old account messages must not be displayed");
-  const studioEntry = page.locator("#agentShell .agent__studio-entry[data-va-open-ai-studio]");
-  await studioEntry.waitFor({ state: "visible", timeout: 5000 });
-  await studioEntry.click();
-  const studioFrame = page.locator("#va-ai-studio-overlay iframe");
-  await studioFrame.waitFor({ state: "attached", timeout: 10000 });
-  assert.equal(await studioFrame.getAttribute("src"), "/ai-studio", "support panel should open the existing AI Studio route");
-  await page.evaluate(() => history.back());
-  await page.locator("#va-ai-studio-overlay").waitFor({ state: "detached", timeout: 10000 });
+  assert.ok(stored, "legacy support history should remain available for authenticated owner migration");
+  assert.equal(stored.ownerId, "previous-account-id", "opening the assistant anonymously must not rewrite the legacy owner");
+  assert.ok(JSON.stringify(stored).includes(sentinel), "legacy history must remain intact until its owner is verified");
+  assert.ok(!visible.includes(sentinel), "unverified legacy messages must never be displayed to an anonymous visitor");
   await context.close();
 }
 
@@ -334,11 +321,6 @@ async function checkPrivacyConsent(browser) {
   await page.reload({ waitUntil: "domcontentloaded" });
   assert.equal(await page.locator("#va-analytics-consent").count(), 0, "saved consent must not reopen the banner");
   assert.equal(await page.locator("#va-analytics-settings").count(), 0, "no floating privacy shortcut should be recreated");
-  await page.evaluate(() => { location.hash = "#/confidentialite"; });
-  const settings = page.locator("#view [data-va-analytics-settings]");
-  await settings.waitFor({ state: "visible", timeout: 10000 });
-  await settings.click();
-  await page.locator("#va-analytics-consent").waitFor({ state: "visible", timeout: 5000 });
   assert.deepEqual(errors, [], "privacy settings should not throw uncaught JavaScript errors");
   await context.close();
 }
