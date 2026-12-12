@@ -1990,3 +1990,11 @@ test("aucune demande de notification ni installation automatique à la première
   assert.doesNotMatch(pwa, /SHOW_DELAY_MS|scheduleBanner\\(/);
   assert.match(pwa, /beforeinstallprompt/);
 });
+
+test("le test push utilise le meme pipeline Web Push que les notifications VAlex", () => {
+  const migration = repoFile("supabase/migrations/20261212210500_route_push_test_through_web_push.sql");
+  assert.match(migration, /public\\.notify_user/);
+  assert.match(migration, /system_test/);
+  assert.doesNotMatch(migration, /public\\.push_to|ntfy/i);
+  assert.match(migration, /GRANT EXECUTE ON FUNCTION public\\.push_test\\(\\) TO authenticated/);
+});
