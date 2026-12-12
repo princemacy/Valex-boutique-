@@ -21,6 +21,10 @@ test("AI decisions do not require a human reviewer and only service role can cha
  const migration=read("../supabase/migrations/20261212150000_ai_auto_moderation_and_media_orientation.sql");
  assert.match(migration,/current_setting\('request\.jwt\.claim\.role', true\) = 'service_role'/);
  assert.match(migration,/IF NOT v_service_role AND NOT COALESCE\(public\.is_admin\(\), false\) THEN/);
+ assert.match(migration,/media_assets_bucket_check/);
+ assert.match(migration,/'video-staging','product-videos-public'/);
+ assert.match(migration,/media_assets_publish_bucket_check/);
+ assert.match(migration,/product-videos-public/);
  assert.match(migration,/moderation_provider/);
  assert.match(migration,/moderation_confidence/);
  assert.match(migration,/orientation/);
