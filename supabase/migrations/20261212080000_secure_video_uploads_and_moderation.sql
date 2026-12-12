@@ -35,7 +35,8 @@ DROP TRIGGER IF EXISTS video_posts_sync_author ON public.video_posts;
 CREATE OR REPLACE FUNCTION public.video_posts_sync_author()
 RETURNS trigger
 LANGUAGE plpgsql
-SET search_path TO 'public', 'private', 'auth', 'pg_temp'
+SECURITY DEFINER
+SET search_path TO 'pg_catalog', 'public', 'private', 'auth', 'pg_temp'
 AS $function$
 DECLARE
   v_first_name text;
