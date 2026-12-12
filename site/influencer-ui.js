@@ -22,7 +22,20 @@ function dateLabel(value) { if (!value) return "—"; const d = new Date(value);
 function pageHead(title, subtitle) { const h = el("header", "", "phead influencer-head"), t = el("div", "", "phead__t"); t.append(el("h1", title), el("p", subtitle)); h.appendChild(t); return h; }
 function status(label) { return el("span", label || "Statut inconnu", "influencer-status"); }
 async function currentSession() { const auth = window.sb?.auth; if (!auth?.getUser) return null; const { data, error } = await auth.getUser(); if (error || !data?.user) return null; return { id: data.user.id, email: data.user.email || null, confirmed: Boolean(data.user.email_confirmed_at) }; }
-function route() { const hash = String(location.hash || ""); if (hash.startsWith("#/invitation/")) { state.token = hash.slice("#/invitation/".length).split(/[?#]/)[0] || null; storeToken(state.token); history.replaceState(null, "", location.pathname + location.search + INVITE_ROUTE); return INVITE_ROUTE; } if (hash.startsWith("#/invitation?")) { try { state.token = new URLSearchParams(hash.slice(hash.indexOf("?") + 1)).get("token") || readStoredToken(); } catch { state.token = readStoredToken(); } if (state.token) storeToken(state.token); history.replaceState(null, "", location.pathname + location.search + INVITE_ROUTE); return INVITE_ROUTE; } if (hash === INVITE_ROUTE && !state.token) state.token = readStoredToken(); if (SHOP_DETAIL_RE.test(hash)) return PARTNER_ROUTE; return [PARTNER_ROUTE, INVITE_ROUTE, DELEGATIONS_ROUTE].includes(hash) ? hash : ""; }
+function route() {
+  let hash = String(location.hash || "");
+  if (hash.startsWith("#/espace-partenaires")) {
+    const canonical = hash.replace(/^#\/espace-partenaires/, PARTNER_ROUTE);
+    if (canonical !== hash) { location.hash = canonical; return canonical; }
+    hash = canonical;
+  }
+  if (hash.startsWith("#/invitation/")) { state.token = hash.slice("#/invitation/".length).split(/[?#]/)[0] || null; storeToken(state.token); history.replaceState(null, "", location.pathname + location.search + INVITE_ROUTE); return INVITE_ROUTE; }
+  if (hash.startsWith("#/invitation?")) { try { state.token = new URLSearchParams(hash.slice(hash.indexOf("?") + 1)).get("token") || readStoredToken(); } catch { state.token = readStoredToken(); } if (state.token) storeToken(state.token); history.replaceState(null, "", location.pathname + location.search + INVITE_ROUTE); return INVITE_ROUTE; }
+  if (hash === INVITE_ROUTE && !state.token) state.token = readStoredToken();
+  if (SHOP_DETAIL_RE.test(hash)) return hash;
+  if (hash.startsWith(PARTNER_ROUTE + "/")) return hash;
+  return [PARTNER_ROUTE, INVITE_ROUTE, DELEGATIONS_ROUTE].includes(hash) ? hash : "";
+}
 function fail(error) { state.error = error?.userMessage || "Le service partenaire n’est pas disponible. Aucune action n’a été confirmée."; state.notice = ""; }
 function setSuccess(result, text) { if (!result || result.ok !== true) throw new Error("Le serveur n’a pas confirmé l’opération."); state.notice = text; state.error = ""; }
 
@@ -59,18 +72,95 @@ function renderGrantedRights(host, shopId) {
   products.body.appendChild(message("Le parcours produit existant et ses contrôles de délégation n’ont pas été vérifiés. Aucun bouton d’édition n’est activé tant que le serveur ne confirme pas l’autorisation effective.", "info"));
   host.appendChild(products.section);
 }
+function partnerPage(title, subtitle) {
+  const page = el("div", "", "page influencer-page");
+  page.appendChild(pageHead(title, subtitle));
+  if (state.error) page.appendChild(message(state.error, "error"));
+  if (state.notice) page.appendChild(message(state.notice, "success"));
+  if (state.loading) page.appendChild(message("Chargement des informations confirmées par le serveur…"));
+  const back = btn("← Tableau de bord partenaire", "btn btn--sm", () => { location.hash = PARTNER_ROUTE; });
+  page.appendChild(back);
+  return page;
+}
+function partnerNavCard(host, title, description, href, action = "Ouvrir la page") {
+  const item = card(title, description);
+  item.body.appendChild(btn(action + " →", "btn btn--pri", () => { location.hash = href; }));
+  host.appendChild(item.section);
+}
+function renderInviteForm(host) {
+  const invite = card("Nouvelle invitation", "Invitez un commerçant par son adresse email. Le serveur génère et envoie le lien sécurisé.");
+  const form = el("form", "", "influencer-form"), label = el("label", "Adresse email du commerçant"), input = el("input");
+  label.htmlFor = "influencerInviteEmail";
+  Object.assign(input, { id: "influencerInviteEmail", type: "email", required: true, maxLength: 254, autocomplete: "email", placeholder: "nom@exemple.ht" });
+  const checkLabel = el("label", "", "check"), check = el("input");
+  check.type = "checkbox";
+  check.disabled = !(state.dashboard?.programStatus === "active" && state.dashboard?.charterAccepted === true);
+  checkLabel.append(check, el("span", state.dashboard?.charterVersion ? `Je confirme respecter la charte partenaire (${state.dashboard.charterVersion}).` : "Charte/version non confirmée par le serveur."));
+  const submit = el("button", "Envoyer l’invitation", "btn btn--pri");
+  submit.type = "submit"; submit.disabled = check.disabled;
+  form.append(label, input, checkLabel, submit);
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    if (!check.checked || !input.checkValidity()) return;
+    submit.disabled = true; submit.textContent = "Envoi en cours…";
+    try { const result = await API.sendInvitation(input.value); setSuccess(result, "Invitation envoyée et confirmée par le serveur."); await refreshPartner(); location.hash = PARTNER_ROUTE + "/invitations"; }
+    catch (error) { fail(error); submit.disabled = false; submit.textContent = "Réessayer l’envoi"; host.closest(".influencer-page")?.prepend(message(state.error, "error")); }
+  });
+  invite.body.append(form);
+  if (check.disabled) invite.body.appendChild(message("L’envoi est verrouillé tant que le programme n’est pas actif et que la charte n’est pas acceptée côté serveur.", "info"));
+  host.appendChild(invite.section);
+}
 function renderPartner() {
   const host = document.getElementById("view"); if (!host) return;
-  const detail = String(location.hash || "").match(/^#\/espace-partenaire\/boutique\/([0-9a-f-]{36})$/i);
-  const page = el("div", "", "page influencer-page"); page.appendChild(pageHead("ESPACE PARTENAIRE", "Suivi des invitations et boutiques associés à votre session VAlex."));
-  if (state.error) page.appendChild(message(state.error, "error")); if (state.notice) page.appendChild(message(state.notice, "success")); if (state.loading) page.appendChild(message("Chargement des informations confirmées par le serveur…"));
-  if (detail) { const id = detail[1]; const back = btn("← Retour à l’espace partenaire", "btn btn--sm", () => { location.hash = PARTNER_ROUTE; }); page.appendChild(back); const rights = card("Droits accordés par le marchand"); renderGrantedRights(rights.body, id); page.appendChild(rights.section); }
-  else {
-    if (state.dashboard) { const d = state.dashboard, stats = el("div", "", "stats influencer-stats"); [["Invitations envoyées",d.counts.invitationsSent],["Invitations acceptées",d.counts.invitationsAccepted],["Boutiques en préparation",d.counts.shopsPreparing],["Boutiques approuvées",d.counts.shopsApproved],["Boutiques suspendues",d.counts.shopsSuspended],["Ventes éligibles",d.counts.eligibleSales]].forEach(([label,value]) => { const m=el("div","","influencer-metric"); m.append(el("strong",value==null?"—":String(value)),el("span",label)); stats.appendChild(m); }); page.appendChild(stats); if (d.programStatus !== "active") page.appendChild(message("Le serveur ne confirme pas un statut partenaire actif; les mutations restent indisponibles.", "info")); }
-    const invite = card("Inviter un commerçant", "La réponse d’envoi et l’expiration doivent être confirmées par le backend."); const form=el("form","","influencer-form"), label=el("label","Adresse email du commerçant"), input=el("input"); label.htmlFor="influencerInviteEmail"; Object.assign(input,{id:"influencerInviteEmail",type:"email",required:true,maxLength:254,autocomplete:"email",placeholder:"nom@exemple.ht"}); const checkLabel=el("label","","check"), check=el("input"); check.type="checkbox"; check.disabled=!(state.dashboard?.programStatus==="active"&&state.dashboard?.charterAccepted===true); checkLabel.append(check,el("span",state.dashboard?.charterVersion?`Charte acceptée : ${state.dashboard.charterVersion}`:"Charte/version non confirmée par le backend.")); const submit=el("button","Envoyer l’invitation","btn btn--pri"); submit.type="submit"; submit.disabled=check.disabled; form.append(label,input,checkLabel,submit); form.addEventListener("submit",async e=>{e.preventDefault();if(!check.checked)return;submit.disabled=true;submit.textContent="Envoi en cours…";try{const result=await API.sendInvitation(input.value);setSuccess(result,"Invitation envoyée par le backend.");await refreshPartner();}catch(err){fail(err);renderPartner();}finally{submit.disabled=true;submit.textContent="Envoyer l’invitation";}}); invite.body.append(form,message("Aucune invitation fictive. Si la fonction backend manque, l’envoi échoue sans confirmation.","info")); page.appendChild(invite.section);
-    const invites=card("Liste des invitations");renderInvitations(invites.body);page.appendChild(invites.section);
-    const shops=card("Boutiques accompagnées");renderPartnerShops(shops.body);page.appendChild(shops.section);
-    const commission=card("Commissions", "Montants confirmés par le serveur, affichés en GDS."); const fmtGds = value => value && Number.isSafeInteger(value.amountCents) && value.amountCents >= 0 ? (value.amountCents / 100).toLocaleString("fr-HT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " GDS" : "—"; const amounts=el("div","","stats influencer-stats"); for(const [label,value] of [["En attente",d?.commissions?.pending],["Disponible",d?.commissions?.available]]){const metric=el("div","","influencer-metric");metric.append(el("strong",fmtGds(value)),el("span",label));amounts.appendChild(metric);} commission.body.appendChild(amounts);page.appendChild(commission.section);
+  const hash = String(location.hash || PARTNER_ROUTE);
+  const detail = hash.match(/^#\/espace-partenaire\/boutique\/([0-9a-f-]{36})$/i);
+  let page;
+  if (hash === PARTNER_ROUTE) {
+    page = el("div", "", "page influencer-page");
+    page.appendChild(pageHead("ESPACE PARTENAIRE", "Votre tableau de bord : chaque rubrique possède désormais sa propre page."));
+    if (state.error) page.appendChild(message(state.error, "error"));
+    if (state.notice) page.appendChild(message(state.notice, "success"));
+    if (state.loading) page.appendChild(message("Chargement des données confirmées par le serveur…"));
+    const d = state.dashboard;
+    if (d) {
+      const stats = el("div", "", "stats influencer-stats");
+      [["Invitations envoyées",d.counts.invitationsSent],["Invitations acceptées",d.counts.invitationsAccepted],["Boutiques en préparation",d.counts.shopsPreparing],["Boutiques approuvées",d.counts.shopsApproved],["Boutiques suspendues",d.counts.shopsSuspended],["Ventes éligibles",d.counts.eligibleSales]].forEach(([label,value]) => { const m=el("div","","influencer-metric"); m.append(el("strong",value==null?"—":String(value)),el("span",label)); stats.appendChild(m); });
+      page.appendChild(stats);
+      if (d.programStatus !== "active") page.appendChild(message("Le serveur ne confirme pas un statut partenaire actif; l’envoi d’invitations reste verrouillé.", "info"));
+    }
+    const nav = card("Navigation du programme", "Les actions ne sont plus empilées dans le tableau de bord.");
+    partnerNavCard(nav.body,"Envoyer une invitation","Inviter un nouveau commerçant avec un parcours dédié.",PARTNER_ROUTE+"/inviter");
+    partnerNavCard(nav.body,"Mes invitations","Consulter, renvoyer ou annuler les invitations.",PARTNER_ROUTE+"/invitations");
+    partnerNavCard(nav.body,"Mes boutiques","Consulter les boutiques accompagnées et leurs droits.",PARTNER_ROUTE+"/boutiques");
+    partnerNavCard(nav.body,"Mes commissions","Voir uniquement les montants renvoyés par le serveur.",PARTNER_ROUTE+"/commissions");
+    partnerNavCard(nav.body,"Accès délégués","Gérer les permissions accordées aux influenceurs.",DELEGATIONS_ROUTE);
+    page.appendChild(nav.section);
+  } else if (hash === PARTNER_ROUTE+"/inviter") {
+    page = partnerPage("ENVOYER UNE INVITATION","Une page distincte pour inviter un commerçant.");
+    renderInviteForm(page);
+  } else if (hash === PARTNER_ROUTE+"/invitations") {
+    page = partnerPage("MES INVITATIONS","Suivi des invitations, de leur expiration et de leur statut réel.");
+    page.appendChild(btn("＋ Nouvelle invitation","btn btn--pri",()=>{location.hash=PARTNER_ROUTE+"/inviter";}));
+    const invites = card("Historique des invitations"); renderInvitations(invites.body); page.appendChild(invites.section);
+  } else if (hash === PARTNER_ROUTE+"/boutiques") {
+    page = partnerPage("MES BOUTIQUES ACCOMPAGNÉES","Liste des boutiques associées à votre compte partenaire.");
+    const shops = card("Boutiques"); renderPartnerShops(shops.body); page.appendChild(shops.section);
+  } else if (hash === PARTNER_ROUTE+"/commissions") {
+    page = partnerPage("MES COMMISSIONS","Montants en GDS exclusivement issus du backend. Aucun calcul local.");
+    const commission = card("Situation des commissions");
+    const fmtGds = value => value && Number.isSafeInteger(value.amountCents) && value.amountCents >= 0 ? (value.amountCents / 100).toLocaleString("fr-HT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " GDS" : "—";
+    const d = state.dashboard;
+    const amounts = el("div","","stats influencer-stats");
+    for (const [label,value] of [["En attente",d?.commissions?.pending],["Disponible",d?.commissions?.available]]) { const metric=el("div","","influencer-metric"); metric.append(el("strong",fmtGds(value)),el("span",label)); amounts.appendChild(metric); }
+    commission.body.appendChild(amounts);
+    commission.body.appendChild(message("Les montants absents du retour serveur restent affichés « — ». Aucune commission n’est estimée ou recalculée.", "info"));
+    page.appendChild(commission.section);
+  } else if (detail) {
+    page = partnerPage("DÉTAIL DE LA BOUTIQUE","Droits effectifs retournés par le serveur.");
+    const rights = card("Droits accordés par le marchand"); renderGrantedRights(rights.body, detail[1]); page.appendChild(rights.section);
+  } else {
+    page = partnerPage("PAGE INTROUVABLE","Cette rubrique partenaire n’existe pas.");
+    page.appendChild(btn("Retour au tableau de bord","btn btn--pri",()=>{location.hash=PARTNER_ROUTE;}));
   }
   host.replaceChildren(page);
 }
@@ -96,8 +186,8 @@ async function refreshDelegations(){state.loading=true;state.error="";renderDele
 async function refreshPartner(){state.loading=true;state.error="";renderPartner();try{state.session=await currentSession();const [d,i,s]=await Promise.all([API.loadDashboard(),API.loadInvitations(),API.loadAccompaniedShops()]);state.dashboard=d;state.invitations=i;state.shops=s;const pairs=await Promise.all(s.map(async shop=>[shop.id,await API.loadShopPermissions(shop.id).catch(()=>null)]));state.shopPermissions=new Map(pairs.filter(([,p])=>p));}catch(error){fail(error);}finally{state.loading=false;renderPartner();}}
 async function verifyInvitation(){if(!state.token)return;state.loading=true;renderInvitation();try{state.session=await currentSession();state.invitation=await API.verifyInvitation(state.token);}catch(error){fail(error);}finally{state.loading=false;renderInvitation();}}
 function renderInvitation(){const host=document.getElementById("view");if(!host)return;const page=el("div","","page influencer-page");page.appendChild(pageHead("Invitation d’un commerçant","Votre compte et votre boutique restent sous votre identité."));if(state.error)page.appendChild(message(state.error,"error"));if(state.loading)page.appendChild(message("Vérification auprès du serveur…"));const box=card("Invitation", "L’email confirmé et l’identité Auth sont vérifiés côté serveur.");box.body.appendChild(message("Possédez-vous déjà un compte VAlex ? Connectez-vous avec celui-ci. Aucun compte Auth secondaire ne sera créé.","info"));box.body.appendChild(btn("Se connecter avec mon compte VAlex","btn btn--pri",()=>{location.hash="#/compte";}));if(state.invitation){box.body.appendChild(status(state.invitation.status_label||"État renvoyé par le backend"));if(!state.session)box.body.appendChild(message("Une session Auth existante est requise pour accepter l’invitation.","info"));else if(state.invitation.valid===true&&state.session.confirmed){const check=el("input");check.type="checkbox";const label=el("label","","check");label.append(check,el("span",`J’accepte la charte ${state.invitation.charter_version||"(version indisponible)"}.`));box.body.appendChild(label);const accept=btn("Accepter l’invitation","btn btn--pri",async()=>{if(!check.checked||!state.invitation.charter_version)return;accept.disabled=true;try{const res=await API.acceptInvitation(state.token,{charterVersion:state.invitation.charter_version,charterAccepted:true});setSuccess(res,"Acceptation confirmée par le serveur.");state.token=null;storeToken(null);renderInvitation();}catch(error){fail(error);renderInvitation();}});accept.disabled=!state.invitation.charter_version;box.body.appendChild(accept);}}else if(!state.loading)box.body.appendChild(message("Lien non vérifié ou backend indisponible. Aucune boutique ni aucun compte n’a été créé.","info"));page.appendChild(box.section);host.replaceChildren(page);}
-function render(){const r=route();if(r===PARTNER_ROUTE)renderPartner();else if(r===DELEGATIONS_ROUTE)renderDelegations();else if(r===INVITE_ROUTE)renderInvitation();}
+function render(){const r=route();if(r===PARTNER_ROUTE||r.startsWith(PARTNER_ROUTE+"/")||SHOP_DETAIL_RE.test(r))renderPartner();else if(r===DELEGATIONS_ROUTE)renderDelegations();else if(r===INVITE_ROUTE)renderInvitation();}
 function addNav(){const nav=document.querySelector(".nav");if(!nav)return;for(const [id,title,href] of [["valexInfluencerNav","ESPACE PARTENAIRE",PARTNER_ROUTE],["valexDelegationsNav","ACCÈS DÉLÉGUÉS",DELEGATIONS_ROUTE]]){let a=document.getElementById(id);if(!a){a=el("a",title,"item");a.id=id;a.href=href;(nav.querySelector(".nav__foot")||nav).appendChild(a);}const visible=id==="valexInfluencerNav"?state.dashboard?.programStatus==="active":Array.isArray(state.delegations)&&state.delegations.length>0;a.hidden=!visible;a.setAttribute("aria-hidden",visible?"false":"true");}}
-async function mount(){addNav();const r=route();if(r===PARTNER_ROUTE)await refreshPartner();else if(r===DELEGATIONS_ROUTE)await refreshDelegations();else if(r===INVITE_ROUTE){if(state.token)await verifyInvitation();else renderInvitation();}}
-window.addEventListener("hashchange",()=>{addNav();const r=route();if(r===PARTNER_ROUTE)refreshPartner();else if(r===DELEGATIONS_ROUTE)refreshDelegations();else if(r===INVITE_ROUTE){if(state.token)verifyInvitation();else renderInvitation();}});
+async function mount(){addNav();const r=route();if(r===PARTNER_ROUTE||r.startsWith(PARTNER_ROUTE+"/")||SHOP_DETAIL_RE.test(r))await refreshPartner();else if(r===DELEGATIONS_ROUTE)await refreshDelegations();else if(r===INVITE_ROUTE){if(state.token)await verifyInvitation();else renderInvitation();}}
+window.addEventListener("hashchange",()=>{addNav();const r=route();if(r===PARTNER_ROUTE||r.startsWith(PARTNER_ROUTE+"/")||SHOP_DETAIL_RE.test(r))refreshPartner();else if(r===DELEGATIONS_ROUTE)refreshDelegations();else if(r===INVITE_ROUTE){if(state.token)verifyInvitation();else renderInvitation();}});
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",mount,{once:true});else mount();
