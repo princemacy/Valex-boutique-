@@ -845,6 +845,7 @@ test("le nouvel espace partenaires est chargé, distinct du programme ambassadeu
   const dashboard = site("partner-dashboard.js");
   const css = site("partner-dashboard.css");
   const migration = repoFile("supabase/migrations/20261206103940_partner_dashboard_rpc.sql");
+  const lifecycle = repoFile("supabase/migrations/20261212030000_seller_partner_lifecycle_controls.sql");
   const sw = site("sw.js");
 
   assert.match(html, /src="\/partner-dashboard\.js(?:\?[^"]*)?"/);
@@ -857,6 +858,15 @@ test("le nouvel espace partenaires est chargé, distinct du programme ambassadeu
   assert.ok(dashboard.includes('seller_partner_permissions_set'));
   assert.ok(dashboard.includes('seller_partner_revoke'));
   assert.ok(dashboard.includes('seller_partner_invitation_cancel'));
+  assert.ok(dashboard.includes('seller_partner_suspend'));
+  assert.ok(dashboard.includes('seller_partner_resume'));
+  assert.ok(dashboard.includes('seller_partner_renewal_request'));
+  assert.ok(dashboard.includes('seller_partner_renewal_decide'));
+  assert.ok(dashboard.includes('seller_partner_renewal_cancel'));
+  assert.ok(dashboard.includes('seller_partner_renewal_requests'));
+  assert.ok(lifecycle.includes('seller_partner_suspensions'));
+  assert.ok(lifecycle.includes('seller_partner_renewal_requests'));
+  assert.ok(lifecycle.includes("a.status IN ('active','expired','revoked','renewed','suspended')"));
   assert.ok(dashboard.includes('partner_refund_debt_cents'));
   assert.ok(css.includes('.partner-statgrid'));
   assert.ok(sw.includes('/partner-dashboard.js'));
