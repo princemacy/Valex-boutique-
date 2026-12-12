@@ -371,7 +371,7 @@ DROP POLICY IF EXISTS media_assets_owner_or_delegated_read ON public.media_asset
 CREATE POLICY media_assets_owner_or_delegated_read
 ON public.media_assets FOR SELECT TO authenticated
 USING (
-  owns_shop(shop_id)
+  public.owns_shop(shop_id)
   OR (
     public.has_role(ARRAY['owner','admin','moderator'])
     AND public.current_aal() = 'aal2'
@@ -386,7 +386,7 @@ CREATE OR REPLACE FUNCTION public.storage_claim(p_shop uuid, p_product uuid, p_b
  RETURNS uuid
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO 'public', 'private', 'pg_temp'
+ SET search_path TO 'pg_catalog', 'public', 'private', 'pg_temp'
 AS $function$
 DECLARE
   me uuid := auth.uid();
@@ -513,7 +513,7 @@ CREATE OR REPLACE FUNCTION public.storage_release(p_asset uuid, p_reason text DE
  RETURNS uuid
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO 'public', 'private', 'pg_temp'
+ SET search_path TO 'pg_catalog', 'public', 'private', 'pg_temp'
 AS $function$
 DECLARE
   a record;
