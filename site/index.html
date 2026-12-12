@@ -4901,7 +4901,7 @@ Object.assign(V,{
           const row=Array.isArray(data)?data[0]:data;
           if(s.relay){ const {error:re}=await sb.rpc('order_use_relay',{p_order:row.order_id,p_relay:s.relay}); if(re)fail(re,'Relais'); }
           done.push({id:row.order_id,number:row.order_number,shop:g.shop,items:g.items.map(v=>v.products.title+(v.size?' ('+v.size+')':'')+' × '+qty(v)),pay:s.pay,pickup:s.pickup,
-            total:g.items.reduce((t,v)=>t+v.price_cents*qty(v),0)+(s.pickup?0:((s.d.mode==='separate'||s.d.mode==='zones')?s.d.fee_cents:0))});
+            total:g.items.reduce((t,v)=>t+v.price_cents*qty(v),0)+(s.pickup?0:(s.d.mode==='separate'?s.d.fee_cents:0))});
           S.cart=S.cart.filter(l=>!g.items.some(v=>v.id===l.variantId)); saveCart();
         }
         const a=(adds||[]).find(x=>x.id===addr);
@@ -5590,7 +5590,7 @@ Object.assign(V,{
             '<span class="citem__b"><strong>'+esc(v.products.title)+'</strong>'+(lab?'<span class="t-small">'+esc(lab)+'</span>':'')+
             (v.stock<=2?'<span class="t-small" style="color:var(--pine)">Plus que '+v.stock+'</span>':'')+'<span class="price">'+gds(lineTotal(v,qty(v.id)))+'</span>'+(lotNote(v,qty(v.id))?'<span class="t-small lotok">'+lotNote(v,qty(v.id))+'</span>':(v.lot3_cents&&qty(v.id)<3?'<span class="t-small lothint">3 pour '+gds(v.lot3_cents)+'</span>':''))+'</span>'+
             '<span class="qty"><button data-m="'+attr(v.id)+'" aria-label="Moins">−</button><span>'+qty(v.id)+'</span><button data-pl="'+attr(v.id)+'" data-max="'+attr(v.stock)+'" aria-label="Plus">+</button></span></div>';}).join('')+'</div>'+
-          '<div class="card__f"><span class="t-small">Livraison : '+(d&&d.fee_cents&&(d.mode==='separate'||d.mode==='zones')?gds(d.fee_cents):(d&&d.mode==='pickup'?'retrait sur place':'incluse'))+(d&&d.delay_label?' · '+esc(d.delay_label):'')+'</span></div></div>';}).join('')+
+          '<div class="card__f"><span class="t-small">Livraison : '+(d&&d.fee_cents&&d.mode==='separate'?gds(d.fee_cents):(d&&d.mode==='pickup'?'retrait sur place':'incluse'))+(d&&d.delay_label?' · '+esc(d.delay_label):'')+'</span></div></div>';}).join('')+
         '<div class="trustbox enter">'+ico('shield',2)+'<span><strong>Achat protégé</strong> Paiement centralisé VAlex avant préparation, code de réception secret, signalement en cas de problème.</span></div>'+
         '<div class="paybar"><label class="cbx"><input type="checkbox" id="allSel"'+(all?' checked':'')+'><span></span><em>Tout</em></label>'+
         '<span class="paybar__t"><b>'+gds(t.sub+t.ship)+'</b><span>'+(t.ship?'dont livraison '+gds(t.ship):'livraison incluse')+'</span></span>'+
@@ -7813,7 +7813,6 @@ function shipHTML(d){
 document.addEventListener('change',e=>{ if(e.target&&e.target.name==='shipm'){ document.querySelectorAll('.shipmode .pick').forEach(l=>l.classList.toggle('on',!!l.querySelector('input:checked'))); const f=document.querySelector('.shipfee'); if(f)f.classList.toggle('on',e.target.value==='fee'); } });
 function shipFor(items,d,dep){
   d=d||{}; const def=items.some(v=>!v.products.ship_mode);
-  const df=d.dept_fees&&dep&&d.dept_fees[dep]!=null?Number(d.dept_fees[dep]):null;
   const base=def&&d.mode==='separate'?(d.fee_cents||0):0;
   const mx=Math.max(0,...items.filter(v=>v.products.ship_mode==='fee').map(v=>v.products.ship_fee_cents||0));
   return Math.max(base,mx);
