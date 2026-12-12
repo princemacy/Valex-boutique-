@@ -178,10 +178,9 @@ BEGIN
 
   IF v_agreement.id IS NULL THEN RAISE EXCEPTION 'Contrat introuvable ou accès refusé.'; END IF;
 
-  IF v_agreement.status = 'active' AND v_agreement.ends_at <= now() THEN
+  IF v_agreement.status IN ('active','suspended') AND v_agreement.ends_at <= now() THEN
     UPDATE public.seller_partner_agreements
-    SET status = 'expired', permissions = '{}'::text[],
-        permissions_updated_at = now(), updated_at = now()
+    SET status = 'expired', updated_at = now()
     WHERE id = v_agreement.id;
     v_agreement.status := 'expired';
   END IF;
@@ -257,23 +256,22 @@ BEGIN
     RETURN NULL;
   END IF;
 
-  SELECT * INTO v_old
-  FROM public.seller_partner_agreements
-  WHERE id = v_request.agreement_id
-    AND shop_id = v_request.shop_id
-    AND seller_id = v_request.seller_id
-    AND partner_id = v_request.partner_id
-  FOR UPDATE;
+  SELECT a.* INTO v_old
+  FROM public.seller_partner_agreements a
+  JOIN public.shops s ON s.id = a.shop_id AND s.owner_id = a.seller_id
+  WHERE a.id = v_request.agreement_id
+    AND a.shop_id = v_request.shop_id
+    AND a.seller_id = v_request.seller_id
+    AND a.partner_id = v_request.partner_id
+  FOR UPDATE OF a;
 
   IF v_old.id IS NULL THEN RAISE EXCEPTION 'Contrat d’origine introuvable.'; END IF;
 
-  IF v_old.status = 'active' AND v_old.ends_at <= now() THEN
+  IF v_old.status IN ('active','suspended') AND v_old.ends_at <= now() THEN
     UPDATE public.seller_partner_agreements
-    SET status = 'expired', permissions = '{}'::text[],
-        permissions_updated_at = now(), updated_at = now()
+    SET status = 'expired', updated_at = now()
     WHERE id = v_old.id;
     v_old.status := 'expired';
-    v_old.permissions := '{}'::text[];
   END IF;
 
   IF v_old.status NOT IN ('active','expired') THEN
@@ -325,10 +323,11 @@ DECLARE
 BEGIN
   IF v_user IS NULL THEN RAISE EXCEPTION 'Connectez-vous.'; END IF;
 
-  UPDATE public.seller_partner_renewal_requests
+  UPDATE public.seller_partner_renewal_requests r
   SET status = 'cancelled', updated_at = now()
-  WHERE id = p_request_id AND seller_id = v_user
-    AND status = 'pending' AND requested_by = v_user;
+  WHERE r.id = p_request_id AND r.seller_id = v_user
+    AND r.status = 'pending' AND r.requested_by = v_user
+    AND EXISTS (SELECT 1 FROM public.shops s WHERE s.id = r.shop_id AND s.owner_id = v_user);
 
   RETURN FOUND;
 END;
