@@ -1,9 +1,28 @@
-import test from "node:test";import assert from "node:assert/strict";import {readFileSync} from "node:fs";import {normalizeMerchantDelegations,validatePermissionPatch} from "../site/influencer-core.mjs";import {loadMerchantDelegations} from "../site/influencer-api.js";
-const read=p=>readFileSync(new URL(`../${p}`,import.meta.url),"utf8");
-const SHOP="c1a8a11e-9c2a-4a10-8f88-30b33f8c11a1";
-test("normalise la délégation réelle sans fabriquer permissions ni activité",()=>{const rows=normalizeMerchantDelegations([{shop_id:SHOP,shop_name:"Boutique",influencer_public_name:"Influenceur",delegation_active:true,permissions:{stock_manage:true,payment_manage:true},base_permissions:{products_create:true}}]);assert.equal(rows.length,1);assert.equal(rows[0].permissions.stock_manage,true);assert.equal(rows[0].permissions.prices_manage,null);assert.equal("payment_manage" in rows[0].permissions,false);assert.equal(rows[0].lastActivityAt,null);assert.equal(normalizeMerchantDelegations([{shop_id:"not-a-uuid"}]).length,0);});
-test("le frontend limite les permissions modifiables aux options permises",()=>{assert.deepEqual(validatePermissionPatch({delivery_manage:false}),{delivery_manage:false});for(const forbidden of ["payment_manage","wallet_manage","withdrawal_manage","admin_role","bank_details"])assert.throws(()=>validatePermissionPatch({[forbidden]:true}),/permission_interdite/);});
-test("révocation et historique passent seulement par les RPC prévues et les vues n'affirment pas une autorisation frontend",()=>{const api=read("site/influencer-api.js"),ui=read("site/influencer-ui.js"),docs=read("docs/influencer-api-contract.md");assert.match(api,/merchant_revoke_influencer_access/);assert.match(api,/delegated_shop_activity/);assert.match(ui,/window\.confirm/);assert.match(ui,/backend.*chaque opération|Chaque opération produit\/commande doit être revérifiée/i);assert.match(docs,/révocation est \*\*indisponible\/non vérifiée\*\*/);});
-test("aucune capacité financière/admin n'est exposée dans les permissions facultatives",()=>{const core=read("site/influencer-core.mjs"),ui=read("site/influencer-ui.js");assert.doesNotMatch(core,/payment_manage|wallet_manage|withdrawal_manage/);assert.match(ui,/Paiements, destinations MonCash\/NatCash/);assert.doesNotMatch(ui,/requestWithdrawal|wallet\.js|withdrawal_request/);});
-test("la route dédiée Accès délégués est ajoutée au shell existant",()=>{const ui=read("site/influencer-ui.js"),css=read("site/influencer.css");assert.match(ui,/#\/acces-delegues/);assert.match(ui,/ACCÈS DÉLÉGUÉS/);assert.match(css,/influencer-permission/);});
-test("l'API signale un backend manquant au lieu de renvoyer des données locales",async()=>{globalThis.window={sb:{rpc:async()=>({data:null,error:{code:"PGRST202",message:"Could not find function"}})}};try{await assert.rejects(loadMerchantDelegations(),e=>e.missing===true);}finally{delete globalThis.window;}});
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { PARTNER_PERMISSIONS, updateShopPermissions, revokeShopDelegation, suspendAgreement, resumeAgreement, requestRenewal, decideRenewal, cancelRenewal } from "../site/influencer-api.js";
+const read = path => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+test("la liste blanche de permissions correspond aux droits contractuels VAlex", () => {
+  assert.deepEqual(PARTNER_PERMISSIONS, ["products.read","products.create","products.update","products.delete","media.manage","metrics.views","orders.read","orders.customer_name","shop.content.update"]);
+});
+test("les opérations de contrat utilisent les RPC existantes", () => {
+  const api=read("site/influencer-api.js"),ui=read("site/influencer-ui.js");
+  for(const name of ["seller_partner_permissions_set","seller_partner_revoke","seller_partner_suspend","seller_partner_resume","seller_partner_renewal_request","seller_partner_renewal_decide","seller_partner_renewal_cancel"]) assert.ok(api.includes(name));
+  assert.match(ui,/Suspendre le contrat/);assert.match(ui,/Reprendre le contrat/);assert.match(ui,/Révoquer le contrat/);assert.match(ui,/Demander un renouvellement/);assert.match(ui,/Annuler la demande/);
+});
+test("les opérations sensibles exigent confirmation ou raison", async () => {
+  globalThis.window={sb:{rpc:async()=>({data:true,error:null})}};
+  try {
+    await assert.rejects(revokeShopDelegation("agreement-1",false),/Confirmation/);
+    await assert.rejects(suspendAgreement("agreement-1","no"),/raison/);
+    await assert.rejects(requestRenewal(""),/Contrat invalide/);
+    await assert.rejects(decideRenewal("request-1","yes"),/Décision/);
+    await assert.rejects(cancelRenewal(""),/Demande/);
+  } finally { delete globalThis.window; }
+});
+test("l’interface n’affiche aucun accès aux portefeuilles ou destinations de paiement", () => {
+  const ui=read("site/influencer-ui.js"),api=read("site/influencer-api.js");
+  assert.match(ui,/L’accès aux paiements et aux portefeuilles n’est pas délégué/);
+  assert.doesNotMatch(ui+api,/wallet_manage|payment_manage|withdrawal_request|my_wallet/i);
+});
