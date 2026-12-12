@@ -1346,7 +1346,7 @@ test("buyer wallet internal transfers and withdrawals charge 5 percent without K
  assert.ok(js.includes("Math.round(v*100*500/10000)/100"));
  assert.ok(js.includes("Commission VAlex (5 %)"));
  assert.ok(js.includes("Total débité du portefeuille"));
- assert.ok(js.includes("net=a-fee,charge=a"));
+ assert.ok(js.includes("net=isIn?a-fee:a,charge=isIn?a:a+fee"));
  assert.ok(js.includes("Montant envoyé sur MonCash"));
  assert.ok(js.includes("valex_wallet_transfer_intent_v1"));
  assert.ok(js.includes("sessionStorage.setItem(transferIntentStorageKey"));
@@ -1358,7 +1358,7 @@ test("buyer wallet internal transfers and withdrawals charge 5 percent without K
  assert.ok(migration.includes("IF p_operation = 'withdrawal' THEN"));
  assert.ok(migration.includes("v_valex_bps := 500"));
  assert.ok(migration.includes("v_fee := round(p_amount_cents::numeric * 500 / 10000)"));
- assert.ok(migration.includes("v_net := p_amount_cents - v_fee"));
+ assert.ok(migration.includes("total := p_amount_cents + v_fee"));
  assert.ok(migration.includes("total := p_amount_cents"));
  assert.doesNotMatch(migration,/p_gross_cents * 440/);
  assert.match(migration,/pg_advisory_xact_lock/);
