@@ -175,7 +175,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   const sw = site("sw.js");
   const cacheBlock = sw.slice(sw.indexOf("const PRECACHE"), sw.indexOf("];") + 2);
   assert.doesNotMatch(cacheBlock, /supabase/i);
-  assert.doesNotMatch(cacheBlock, /rest\\/v1|auth\\/v1|functions\\/v1/i);
+  assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
   assert.match(sw, /valex-static-v46/);
@@ -183,12 +183,12 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
   assert.doesNotMatch(sw, /valex-static-v6/);
-  assert.doesNotMatch(sw, /valex-static-v4["\\']/);
-  assert.doesNotMatch(sw, /valex-static-v3["\\']/);
+  assert.doesNotMatch(sw, /valex-static-v4["\']/);
+  assert.doesNotMatch(sw, /valex-static-v3["\']/);
   for (const asset of ["/locale.js", "/account-programs.js", "/account-messaging.css?v=20261211-5", "/chat-viewport.js?v=20261211-2", "/pwa.js?v=20261211-force-update", "/moncash.svg", "/natcash.svg"]) {
     assert.ok(sw.includes(asset), `asset PWA attendu : ${asset}`);
   }
-  assert.match(sw, /request\\.mode === "navigate"/);
+  assert.match(sw, /request\.mode === "navigate"/);
 });
 
 test("les photos publiques approuvées sont mises en cache hors ligne sans exposer les médias privés", () => {
@@ -997,7 +997,7 @@ test("les défis influenceurs à paliers sont reliés au Worker, à Supabase et 
   assert.match(challenge, /influencer_campaign_close/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /influencer-challenges\.js\?v=20261211-tiered1/);
-  assert.match(sw, /valex-static-v45/);
+  assert.match(sw, /valex-static-v46/);
   assert.match(wrangler, /binding = "MEDIA_BUCKET"/);
   assert.match(wrangler, /bucket_name = "valexboutique"/);
   assert.doesNotMatch(sw, /valex-static-v23/);
@@ -1592,9 +1592,9 @@ test("les trois animations et le chargement global flouté sont intégrés", () 
 
 test("le service worker invalide le cache précédent et précache les animations", () => {
   const worker = site("sw.js");
-  assert.match(worker, /const CACHE = "valex-static-v45"/);
+  assert.match(worker, /const CACHE = "valex-static-v46"/);
   const embedded = site("_worker.js");
-  assert.ok(embedded.includes("valex-static-v45"), "Worker must serve the current PWA cache version");
+  assert.ok(embedded.includes("valex-static-v46"), "Worker must serve the current PWA cache version");
   assert.ok(embedded.includes("/partner-dashboard.css?v=20261212-contract-lifecycle1"));
   assert.ok(embedded.includes("/partner-dashboard.js?v=20261212-contract-lifecycle1"));
   assert.ok(embedded.includes("/account-messaging.css?v=20261211-5"));
@@ -1769,7 +1769,7 @@ test("les ressources partenaires sont versionnées et le cache PWA est invalidé
   const sw = site("sw.js");
   assert.ok(html.includes("/partner-dashboard.js?v=20261212-contract-lifecycle1"));
   assert.ok(html.includes("/partner-dashboard.css?v=20261212-contract-lifecycle1"));
-  assert.ok(sw.includes('const CACHE = "valex-static-v45"'));
+  assert.ok(sw.includes('const CACHE = "valex-static-v46"'));
   assert.ok(sw.includes("/partner-dashboard.css?v=20261212-contract-lifecycle1"));
 });
 
