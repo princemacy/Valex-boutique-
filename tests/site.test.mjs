@@ -175,7 +175,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   const sw = site("sw.js");
   const cacheBlock = sw.slice(sw.indexOf("const PRECACHE"), sw.indexOf("];") + 2);
   assert.doesNotMatch(cacheBlock, /supabase/i);
-  assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
+  assert.doesNotMatch(cacheBlock, /rest\\/v1|auth\\/v1|functions\\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
   assert.match(sw, /valex-static-v46/);
@@ -183,25 +183,24 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
   assert.doesNotMatch(sw, /valex-static-v6/);
-  assert.doesNotMatch(sw, /valex-static-v4["\']/);
-  assert.doesNotMatch(sw, /valex-static-v3["\']/);
+  assert.doesNotMatch(sw, /valex-static-v4["\\']/);
+  assert.doesNotMatch(sw, /valex-static-v3["\\']/);
   for (const asset of ["/locale.js", "/account-programs.js", "/account-messaging.css?v=20261211-5", "/chat-viewport.js?v=20261211-2", "/pwa.js?v=20261211-force-update", "/moncash.svg", "/natcash.svg"]) {
     assert.ok(sw.includes(asset), `asset PWA attendu : ${asset}`);
   }
-  assert.match(sw, /request\.mode === "navigate"/);
-})
+  assert.match(sw, /request\\.mode === "navigate"/);
+});
 
 test("les photos publiques approuvées sont mises en cache hors ligne sans exposer les médias privés", () => {
   const sw = site("sw.js");
-  assert.match(sw, /valex-public-images-v1/);
-  assert.match(sw, /amigpgmtbyfobbcjlave\\.supabase\\.co/);
-  assert.match(sw, /PUBLIC_MEDIA_PATH/);
-  assert.match(sw, /!url\\.searchParams\\.has\\("token"\\)/);
-  assert.match(sw, /!request\\.headers\\.has\\("authorization"\\)/);
-  assert.match(sw, /PUBLIC_IMAGE_CACHE_LIMIT = 80/);
-  assert.match(sw, /event\\.waitUntil\\(refresh\\.catch/);
+  assert.ok(sw.includes('const PUBLIC_IMAGE_CACHE = "valex-public-images-v1"'));
+  assert.ok(sw.includes('!url.searchParams.has("token")'));
+  assert.ok(sw.includes('!request.headers.has("authorization")'));
+  assert.ok(sw.includes("PUBLIC_IMAGE_CACHE_LIMIT = 80"));
+  assert.ok(sw.includes("key !== PUBLIC_IMAGE_CACHE"));
+  assert.ok(sw.includes("PUBLIC_MEDIA_PATH.test(url.pathname)"));
   assert.doesNotMatch(sw, /media-staging|video-staging|product-videos/);
-});;
+});
 
 test("Google GIS utilise un nonce et signInWithIdToken, avec repli OAuth", () => {
   const html = site("index.html");
