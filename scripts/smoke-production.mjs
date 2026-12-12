@@ -187,14 +187,14 @@ async function checkPrivacyConsent(browser) {
   await page.reload({ waitUntil: "domcontentloaded" });
   assert.equal(await page.locator("#va-analytics-consent").count(), 0, "saved consent must not reopen the banner");
   assert.equal(await page.locator("#va-analytics-settings").count(), 0, "no floating privacy shortcut should be recreated");
-  await page.evaluate(() => { location.hash = "#/confidentialite"; });
-  const settings = page.locator("#view [data-va-analytics-settings]");
-  await settings.waitFor({ state: "visible", timeout: 10000 });
-  await settings.click();
-  await page.locator("#va-analytics-consent").waitFor({ state: "visible", timeout: 5000 });
-  assert.deepEqual(errors, [], "privacy settings should not throw uncaught JavaScript errors");
+  // Le sous-domaine juridique est externe au Worker local. Vérifier son mapping
+  // dans le routeur sans déclencher une navigation réseau hors environnement.
+  const inlineScripts = await page.locator("script").evaluateAll((nodes) => nodes.map((node) => node.textContent || "").join("\n"));
+  assert.ok(inlineScripts.includes("'confidentialite':'https://confidentialite.valexboutique.store/'"), "privacy route must point to the VAlex-branded legal subdomain");
+  assert.deepEqual(errors, [], "privacy consent lifecycle should not throw uncaught JavaScript errors");
   await context.close();
 }
+
 async function checkAuthEmailCooldown(browser) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, ignoreHTTPSErrors: true });
   const page = await context.newPage();
