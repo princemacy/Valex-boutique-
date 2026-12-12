@@ -4,7 +4,7 @@
   const ROOT = () => document.getElementById("view");
   const DB = () => window.sb || null;
   const PARTNER_ROUTE = "#/espace-partenaires";
-  const OWNER_ROUTE = "#/gestion-partenariats";
+  const OWNER_ROUTE = "#/espace-partenaires/gestion";
   const INVITE_ROUTE = "#/invitation-partenaire";
   const PERMISSIONS = [
     ["products.read", "Consulter le catalogue"],
@@ -555,6 +555,10 @@
       if (!visible.length) empty(recent, "Aucune vitrine active", active.length ? "Votre contrat existe, mais la boutique n’est pas actuellement visible au public." : "Vous n’avez pas encore de collaboration active.");
       visible.slice(0, 3).forEach(s => shopCard(recent, s, false));
       add(recent, button("Voir mes boutiques", "btn--quiet", () => { location.hash = PARTNER_ROUTE + "/shops"; }));
+    }
+    if (seller) {
+      const invite = card(host, "Inviter un partenaire", "Créez une invitation distincte pour chaque boutique et suivez sa livraison.");
+      add(invite, button("Envoyer une invitation →", "btn--primary", () => { location.hash = OWNER_ROUTE + "/invite"; }));
     }
     const quick = card(host, "Repères importants", "Les règles financières et les limites d’accès sont appliquées côté serveur.");
     add(quick, el("p", "Le taux de commission et la durée sont ceux inscrits dans chaque contrat. Les autorisations restent désactivées tant que le propriétaire ne les a pas accordées.", "partner-muted"));
@@ -1179,12 +1183,12 @@
       const suffix = hash.slice(base.length).replace(/^\\/+/, "").split(/[?#]/)[0];
       return suffix || "overview";
     };
-    if (hash === PARTNER_ROUTE || hash.startsWith(PARTNER_ROUTE + "/")) {
-      S.tab = pageFor(PARTNER_ROUTE);
-      renderDashboard("partner");
-    } else if (hash === OWNER_ROUTE || hash.startsWith(OWNER_ROUTE + "/")) {
+    if (hash === OWNER_ROUTE || hash.startsWith(OWNER_ROUTE + "/")) {
       S.tab = pageFor(OWNER_ROUTE);
       renderDashboard("seller");
+    } else if (hash === PARTNER_ROUTE || hash.startsWith(PARTNER_ROUTE + "/")) {
+      S.tab = pageFor(PARTNER_ROUTE);
+      renderDashboard("partner");
     } else if (hash.startsWith(INVITE_ROUTE)) invitationPage();
     else if ($(".partner-drawer-layer")) setDashboardDrawer(false);
   }
