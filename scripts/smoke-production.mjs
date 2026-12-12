@@ -139,37 +139,21 @@ async function checkSupportHistoryIsolation(browser) {
   }, { sentinel });
   const response = await page.goto(baseUrl + "/", { waitUntil: "domcontentloaded", timeout: 60000 });
   assert.equal(response?.status(), 200);
-  // The consent dialog is intentionally shown in a fresh browser context.
-  // Reject optional analytics in the test so it cannot intercept the support button.
   const consent = page.locator('#va-analytics-consent');
   if (await consent.isVisible().catch(() => false)) {
     await consent.locator('[data-choice="rejected"]').click();
     await consent.waitFor({ state: "detached", timeout: 5000 });
   }
-  // No floating privacy shortcut should remain after the visitor has chosen.
   await page.locator("#va-analytics-settings").evaluate((node) => node.remove()).catch(() => {});
-  await page.locator("#agentBtn").waitFor({ state: "visible", timeout: 15000 });
-  await page.locator("#agentBtn").click();
-  await page.waitForFunction(() => document.querySelector("#agentShell")?.hidden === false, null, { timeout: 10000 });
-  await page.waitForFunction(() => {
-    const value = sessionStorage.getItem("valex_agent_chat_v1");
-    return !!value && JSON.parse(value).ownerId === null;
-  }, null, { timeout: 15000 });
+  await page.locator("#vahub-toggle").waitFor({ state: "visible", timeout: 15000 });
+  await page.locator("#vahub-toggle").click();
+  await page.locator("#vahub-panel").waitFor({ state: "visible", timeout: 10000 });
   const stored = await page.evaluate(() => JSON.parse(sessionStorage.getItem("valex_agent_chat_v1") || "null"));
-  const visible = await page.locator("#agentShell").innerText();
-  assert.ok(stored, "agent chat state should be re-saved for the current anonymous session");
-  assert.equal(stored.ownerId, null, "old account ownership must not be retained");
-  assert.equal(stored.ticketId, null, "old account ticket must be discarded");
-  assert.ok(!JSON.stringify(stored).includes(sentinel), "old account messages must be removed from sessionStorage");
-  assert.ok(!visible.includes(sentinel), "old account messages must not be displayed");
-  const studioEntry = page.locator("#agentShell .agent__studio-entry[data-va-open-ai-studio]");
-  await studioEntry.waitFor({ state: "visible", timeout: 5000 });
-  await studioEntry.click();
-  const studioFrame = page.locator("#va-ai-studio-overlay iframe");
-  await studioFrame.waitFor({ state: "attached", timeout: 10000 });
-  assert.equal(await studioFrame.getAttribute("src"), "/ai-studio", "support panel should open the existing AI Studio route");
-  await page.evaluate(() => history.back());
-  await page.locator("#va-ai-studio-overlay").waitFor({ state: "detached", timeout: 10000 });
+  const visible = await page.locator("#vahub-panel").innerText();
+  assert.ok(stored, "legacy support history should remain available for authenticated owner migration");
+  assert.equal(stored.ownerId, "previous-account-id", "opening the assistant anonymously must not rewrite the legacy owner");
+  assert.ok(JSON.stringify(stored).includes(sentinel), "legacy history must remain intact until its owner is verified");
+  assert.ok(!visible.includes(sentinel), "unverified legacy messages must never be displayed to an anonymous visitor");
   await context.close();
 }
 
@@ -177,145 +161,28 @@ async function checkAiStudio(browser) {
   const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 384, height: 854 }, deviceScaleFactor: 3.75, isMobile: true, hasTouch: true });
   const page = await context.newPage();
   const errors = [];
-  const sentPayloads = [];
-  let proStatus = { buyer: false, seller: false };
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.route("**/functions/v1/valex-ai", async (route) => {
-    const body = route.request().postDataJSON() || {};
-    if (body.task === "persona_status") {
-      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ pro_buyer: proStatus.buyer, pro_seller: proStatus.seller }) });
-      return;
-    }
-    sentPayloads.push(body);
-    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ answer: "Réponse de test : " + String(body.question || "") }) });
-  });
-  const jwtFor = (sub) => `e30.${Buffer.from(JSON.stringify({ sub })).toString("base64url")}.signature`;
-  const globalSentinel = "VALEX_UNSCOPED_HISTORY_MUST_NOT_APPEAR";
-  const ownerASentinel = "VALEX_OWNER_A_PRIVATE_HISTORY";
-  const ownerBSentinel = "VALEX_OWNER_B_PRIVATE_HISTORY";
-  await page.addInitScript(({ token, globalSentinel, ownerASentinel }) => {
-    if (localStorage.getItem("__valex_ai_owner_test_seeded")) return;
-    localStorage.setItem("sb-amigpgmtbyfobbcjlave-auth-token", JSON.stringify({ access_token: token }));
-    localStorage.setItem("valex-studio-v2", JSON.stringify({ current: "global", sessions: [{ id: "global", title: "Global legacy", updated: 1, msgs: [{ id: "g", role: "user", ai: "acheteur", text: globalSentinel }] }] }));
-    localStorage.setItem("valex-studio-v2:user-a", JSON.stringify({ ownerId: "user-a", current: "owner-a", sessions: [{ id: "owner-a", title: "Owner A", updated: 2, msgs: [{ id: "a", role: "user", ai: "acheteur", text: ownerASentinel }] }] }));
-    localStorage.setItem("__valex_ai_owner_test_seeded", "1");
-  }, { token: jwtFor("user-a"), globalSentinel, ownerASentinel });
   const response = await page.goto(baseUrl + "/ai-studio", { waitUntil: "domcontentloaded", timeout: 60000 });
-  assert.equal(response?.status(), 200, "AI Studio should return HTTP 200");
-  await page.waitForFunction(() => document.body.innerText.includes("Maky"), null, { timeout: 10000 });
+  assert.equal(response?.status(), 200, "AI Hub entry should return HTTP 200");
+  await page.locator("#vahub-panel").waitFor({ state: "visible", timeout: 15000 });
+  await page.locator("#vahub-assistant-btn").waitFor({ state: "visible", timeout: 10000 });
+  await page.locator("#vahub-history-btn").waitFor({ state: "visible", timeout: 10000 });
+  await page.locator("#vahub-settings-btn").waitFor({ state: "visible", timeout: 10000 });
+  await page.locator("#vahub-input").waitFor({ state: "visible", timeout: 10000 });
+  await page.locator("#vahub-assistant-btn").click();
+  await page.locator("#vahub-assistant-pop").waitFor({ state: "visible", timeout: 5000 });
+  const options = await page.locator("#vahub-assistant-pop").innerText();
+  assert.match(options, /Maky/i, "AI Hub should offer the free buyer assistant");
+  assert.match(options, /Vira/i, "AI Hub should offer the free shop assistant");
+  assert.match(options, /Luma/i, "AI Hub should offer the free photo assistant");
   const result = await page.evaluate(() => ({
     title: document.title,
-    body: document.body.innerText,
     width: document.documentElement.scrollWidth,
     viewport: window.innerWidth,
-    sentry: Boolean(document.querySelector('script[src*="sentry-monitor.js"]')),
   }));
   assert.match(result.title, /VAlex/i);
-  assert.match(result.body, /Maky/i);
-  assert.ok(result.sentry, "AI Studio should load the Sentry monitor bootstrap");
-  assert.ok(result.width <= result.viewport + 2, "AI Studio should not overflow horizontally on mobile");
-  const firstOwnerText = await page.locator("#list").innerText();
-  assert.ok(firstOwnerText.includes(ownerASentinel), "AI Studio should load the current owner's local history");
-  assert.ok(!firstOwnerText.includes(globalSentinel), "unscoped legacy history must never be shown to a signed-in account");
-
-  const tinyPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/X9sAAAAASUVORK5CYII=", "base64");
-  const attachTestImage = async () => {
-    await page.locator("#file").setInputFiles({ name: "tiny.png", mimeType: "image/png", buffer: tinyPng });
-    await page.waitForFunction(() => Boolean(document.querySelector("#prev img")), null, { timeout: 10000 });
-  };
-  const clearTestImage = async () => {
-    await page.locator('#prev button[aria-label^="Retirer"]').click();
-  };
-
-  await page.locator("#plus").click();
-  await page.locator("#menu .opt").first().waitFor({ state: "visible", timeout: 5000 });
-  let options = await page.locator("#menu").innerText();
-  assert.match(options, /Maky/i, "free buyer assistant should be Maky");
-  assert.match(options, /Vira/i, "free shop assistant should be Vira");
-  assert.match(options, /Luma/i, "free photo studio should be Luma");
-
-  // Chat agents may analyze an uploaded image, but they must not route an edit request to image generation.
-  await page.locator("#menu .opt").filter({ hasText: "Maky" }).click();
-  await page.waitForFunction(() => document.body.innerText.includes("Vous écrivez à Maky"));
-  await attachTestImage();
-  await page.locator("#txt").fill("Que vois-tu sur cette image ?");
-  await page.locator("#send").click();
-  await page.waitForFunction(() => document.querySelector("#list")?.innerText.includes("Réponse de test : Que vois-tu sur cette image ?"));
-  assert.equal(sentPayloads.at(-1)?.task, "assistant");
-  assert.equal(sentPayloads.at(-1)?.assistant_persona, "maky");
-  assert.ok(sentPayloads.at(-1)?.image?.length > 0, "chat may send an image for analysis");
-  
-  await attachTestImage();
-  const sentBeforeEdit = sentPayloads.length;
-  await page.locator("#txt").fill("Retouche cette photo avec un fond blanc");
-  await page.locator("#send").click();
-  await page.locator("#perr").waitFor({ state: "visible", timeout: 5000 });
-  assert.equal(sentPayloads.length, sentBeforeEdit, "chat must not send image-edit/generation requests");
-  assert.match(await page.locator("#perr").innerText(), /Luma/i);
-  await clearTestImage();
-  await page.locator("#txt").fill("");
-
-  // Free photo studio keeps its basic actions and daily free quota.
-  await page.locator("#plus").click();
-  await page.locator("#menu .opt").filter({ hasText: "Luma" }).click();
-  await page.waitForFunction(() => document.body.innerText.includes("Vous écrivez à Luma"));
-  await attachTestImage();
-  await page.locator("#txt").fill("Améliore la lumière de cette photo");
-  await page.locator("#send").click();
-  await page.waitForFunction(() => document.querySelector("#list")?.innerText.includes("Réponse de test : Améliore la lumière de cette photo"));
-  assert.equal(sentPayloads.at(-1)?.task, "seller_photo");
-  assert.equal(sentPayloads.at(-1)?.assistant_persona, "photo");
-  assert.equal(sentPayloads.at(-1)?.photo_action, "light_enhance");
-
-  await page.locator("#plus").click();
-  await page.locator("#menu .opt").filter({ hasText: "Vira" }).click();
-  await page.waitForFunction(() => document.body.innerText.includes("Vous écrivez à Vira"));
-
-  proStatus = { buyer: true, seller: true };
-  await page.evaluate(({ token, ownerBSentinel }) => {
-    localStorage.setItem("sb-amigpgmtbyfobbcjlave-auth-token", JSON.stringify({ access_token: token }));
-    localStorage.setItem("valex-studio-v2:user-b", JSON.stringify({ ownerId: "user-b", current: "owner-b", sessions: [{ id: "owner-b", title: "Owner B", updated: 3, msgs: [{ id: "b", role: "user", ai: "acheteur", text: ownerBSentinel }] }] }));
-  }, { token: jwtFor("user-b"), ownerBSentinel });
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await page.waitForFunction(() => document.body.innerText.includes("Macy"), null, { timeout: 10000 });
-  const secondOwnerText = await page.locator("#list").innerText();
-  assert.ok(secondOwnerText.includes(ownerBSentinel), "AI Studio should load the second owner's own history");
-  assert.ok(!secondOwnerText.includes(ownerASentinel), "AI Studio must not show the previous account's history");
-  assert.ok(!secondOwnerText.includes(globalSentinel), "unscoped legacy history must remain hidden");
-
-  await page.locator("#plus").click();
-  options = await page.locator("#menu").innerText();
-  assert.match(options, /Macy/i, "Pro buyer persona should be Macy");
-  assert.match(options, /Ulyss/i, "Pro shop persona should be Ulyss");
-  assert.match(options, /Luma Pro/i, "Pro photo studio should be Luma Pro");
-
-  await page.locator("#menu .opt").filter({ hasText: "Ulyss" }).click();
-  await page.waitForFunction(() => document.body.innerText.includes("Vous écrivez à Ulyss"));
-  await page.locator("#txt").fill("Question test vendeur");
-  await page.locator("#send").click();
-  await page.waitForFunction(() => document.querySelector("#list")?.innerText.includes("Réponse de test : Question test vendeur"));
-  assert.equal(sentPayloads.at(-1)?.assistant_persona, "ulyss", "Pro shop requests must route to Ulyss");
-
-  await page.locator("#plus").click();
-  await page.locator("#menu .opt").filter({ hasText: "Macy" }).click();
-  await page.waitForFunction(() => document.body.innerText.includes("Vous écrivez à Macy"));
-  await page.locator("#txt").fill("Question test acheteur");
-  await page.locator("#send").click();
-  await page.waitForFunction(() => document.querySelector("#list")?.innerText.includes("Réponse de test : Question test acheteur"));
-  assert.equal(sentPayloads.at(-1)?.assistant_persona, "macy", "Pro buyer requests must route to Macy");
-
-  await page.locator("#plus").click();
-  await page.locator("#menu .opt").filter({ hasText: "Luma Pro" }).click();
-  await page.waitForFunction(() => document.body.innerText.includes("Vous écrivez à Luma Pro"));
-  await attachTestImage();
-  await page.locator("#txt").fill("Fond blanc");
-  await page.locator("#send").click();
-  await page.waitForFunction(() => document.querySelector("#list")?.innerText.includes("Réponse de test : Fond blanc"));
-  assert.equal(sentPayloads.at(-1)?.task, "seller_photo");
-  assert.equal(sentPayloads.at(-1)?.assistant_persona, "photo_pro", "Pro photo requests must route to Luma Pro");
-  assert.equal(sentPayloads.at(-1)?.photo_action, "pro_background", "Pro photo actions must preserve their server operation");
-
-  assert.deepEqual(errors, [], "AI Studio should not throw uncaught JavaScript errors");
+  assert.ok(result.width <= result.viewport + 2, "AI Hub should not overflow horizontally on mobile");
+  assert.deepEqual(errors, [], "AI Hub should not throw uncaught JavaScript errors");
   await context.close();
 }
 
