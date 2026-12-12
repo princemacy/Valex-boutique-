@@ -1929,3 +1929,9 @@ test("le webhook Kobara suit le format documenté sans exiger des en-têtes non 
   ]) assert.ok(webhook.includes(marker), "Webhook implementation missing: " + marker);
   assert.doesNotMatch(webhook, /if\(!m\|\|!\["test","live"\]\.includes\(env\)\|\|!evHeader\|\|!tsHeader\)/);
 });
+
+
+test("route navigation never calls forEach on a single-element selector", () => {
+  const html = read("site/index.html");
+  assert.match(html, /Array\\.from\\(document\\.querySelectorAll\\('#nav a\\.item'\\)\\)\\.forEach/);
+});
