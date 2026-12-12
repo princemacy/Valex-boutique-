@@ -268,7 +268,7 @@ BEGIN
   IF p_amount_cents IS NULL OR p_amount_cents < 50000 OR p_amount_cents > 100000000 THEN
     RAISE EXCEPTION 'Montant de retrait invalide';
   END IF;
-  IF p_method NOT IN ('moncash','natcash') OR p_phone !~ '^\\+509[0-9]{8}$' THEN
+  IF p_method NOT IN ('moncash','natcash') OR p_phone !~ ('^' || chr(92) || '+509[0-9]{8}$') THEN
     RAISE EXCEPTION 'Moyen ou numéro de retrait invalide';
   END IF;
 
