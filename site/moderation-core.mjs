@@ -223,12 +223,11 @@ export const PREVIEW_BUCKETS = Object.freeze([
 ]);
 
 export function canPreview(media) {
-  return Boolean(
-    media &&
-      media.kind === "image" &&
-      PREVIEW_BUCKETS.includes(media.bucket) &&
-      typeof media.path === "string" &&
-      media.path.length > 0 &&
-      !media.path.startsWith("demo:"),
-  );
+  const pathOk =
+    typeof media?.path === "string" &&
+    media.path.length > 0 &&
+    !media.path.startsWith("demo:");
+  if (!media || !pathOk) return false;
+  if (media.kind === "video") return media.bucket === "product-videos";
+  return media.kind === "image" && PREVIEW_BUCKETS.includes(media.bucket);
 }

@@ -9,7 +9,7 @@
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
 // Invalidation explicite du cache precedent (v8 : profil social et messagerie mobile).
-const CACHE = "valex-static-v44";
+const CACHE = "valex-static-v46";
 const OFFLINE_SHELL = "/";
 
 const PRECACHE = [
@@ -29,6 +29,10 @@ const PRECACHE = [
   "/account-security.js",
   "/partner-dashboard.js?v=20261212-contract-lifecycle1",
   "/partner-dashboard.css?v=20261212-contract-lifecycle1",
+  "/moderation.js?v=20261212-video-moderation2",
+  "/moderation-core.mjs?v=20261212-video-moderation2",
+  "/valex-pro-public.css?v=20261212-pro-flow2",
+  "/valex-pro-public.js?v=20261212-pro-flow2",
   "/loading-animations.css?v=20261210-4",
   "/loading-animations.js?v=20261210-4",
   "/navigation-haitienne.css?v=20261211-1",
