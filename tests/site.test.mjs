@@ -868,9 +868,13 @@ test("le nouvel espace partenaires est chargé, distinct du programme ambassadeu
   assert.ok(dashboard.includes('seller_partner_renewal_decide'));
   assert.ok(dashboard.includes('seller_partner_renewal_cancel'));
   assert.ok(dashboard.includes('seller_partner_renewal_requests'));
+  const renewalHardening = repoFile("supabase/migrations/20261212043000_seller_partner_renewal_terms_hardening.sql");
   assert.ok(lifecycle.includes('seller_partner_suspensions'));
   assert.ok(lifecycle.includes('seller_partner_renewal_requests'));
   assert.ok(lifecycle.includes("a.status IN ('active','expired','revoked','renewed','suspended')"));
+  assert.ok(renewalHardening.includes("p_accept IS NULL"));
+  assert.ok(renewalHardening.includes("v_old.commission_rate_bps"));
+  assert.ok(renewalHardening.includes("make_interval(days => v_old.term_days)"));
   assert.ok(dashboard.includes('partner_refund_debt_cents'));
   assert.ok(css.includes('.partner-statgrid'));
   assert.ok(sw.includes('/partner-dashboard.js'));
