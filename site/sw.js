@@ -8,8 +8,12 @@
 // message, notification privee, KYC) n'entre dans le cache. Aucun contenu de
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
-// Invalidation explicite du cache precedent (v8 : profil social et messagerie mobile).
-const CACHE = "valex-static-v45";
+// Invalidation explicite du cache precedent (v46 : cache local des photos publiques approuvees).
+const CACHE = "valex-static-v46";
+const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
+const PUBLIC_IMAGE_CACHE_LIMIT = 80;
+const PUBLIC_MEDIA_ORIGIN = "https://amigpgmtbyfobbcjlave.supabase.co";
+const PUBLIC_MEDIA_PATH = /^\/storage\/v1\/(?:object|render\/image)\/public\/(?:product-images|shop-logos)\//;
 const OFFLINE_SHELL = "/";
 
 const PRECACHE = [
@@ -56,7 +60,7 @@ self.addEventListener("activate", (event) => {
     const keys = await caches.keys();
     await Promise.all(
       keys
-        .filter((key) => key.startsWith("valex-") && key !== CACHE)
+        .filter((key) => key.startsWith("valex-") && key !== CACHE && key !== PUBLIC_IMAGE_CACHE)
         .map((key) => caches.delete(key)),
     );
     await self.clients.claim();
@@ -81,6 +85,44 @@ self.addEventListener("fetch", (event) => {
   }
   if (url.origin !== self.location.origin) return;
   if (url.pathname === "/sw.js") return;
+  // Public approved photos only: keep a small offline cache for weak mobile connections.
+  // Private staging, signed URLs, API responses and user data are never cached here.
+  if (
+    url.origin === PUBLIC_MEDIA_ORIGIN &&
+    PUBLIC_MEDIA_PATH.test(url.pathname) &&
+    !url.searchParams.has("token") &&
+    !request.headers.has("authorization")
+  ) {
+    event.respondWith((async () => {
+      const cache = await caches.open(PUBLIC_IMAGE_CACHE);
+      const cached = await cache.match(request);
+      const refresh = fetch(request).then(async (response) => {
+        const type = response.headers.get("content-type") || "";
+        const control = response.headers.get("cache-control") || "";
+        if (
+          response.ok &&
+          /^image\/(?:jpeg|png|webp|gif|avif)(?:;|$)/i.test(type) &&
+          !/no-store|private/i.test(control)
+        ) {
+          await cache.put(request, response.clone());
+          const keys = await cache.keys();
+          if (keys.length > PUBLIC_IMAGE_CACHE_LIMIT) await cache.delete(keys[0]);
+        }
+        return response;
+      });
+      if (cached) {
+        event.waitUntil(refresh.catch(() => {}));
+        return cached;
+      }
+      try {
+        return await refresh;
+      } catch (_) {
+        return new Response("", { status: 504 });
+      }
+    })());
+    return;
+  }
+
   // Always fetch the live AI hub modules; conversation UI and auth rules must not be stale.
   if (url.pathname === "/agent.js" || url.pathname === "/agent-hub.js" || url.pathname === "/ai-hub.js") {
     event.respondWith(fetch(new Request(request, { cache: "no-store" })));
