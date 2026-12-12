@@ -331,7 +331,6 @@ DECLARE
   v_new uuid;
 BEGIN
   IF v_user IS NULL THEN RAISE EXCEPTION 'Connectez-vous.'; END IF;
-  IF p_accept IS NULL THEN RAISE EXCEPTION 'Choisissez explicitement d’accepter ou de refuser le renouvellement.'; END IF;
 
   SELECT * INTO v_request
   FROM public.seller_partner_renewal_requests
@@ -398,8 +397,8 @@ BEGIN
   )
   VALUES (
     v_old.shop_id,v_old.seller_id,v_old.partner_id,NULL,v_old.contract_version,
-    v_old.commission_rate_bps,v_old.term_days,'active',v_old.permissions,true,
-    now(),now(),now() + make_interval(days => v_old.term_days),v_old.id
+    500,365,'active',v_old.permissions,true,
+    now(),now(),now() + interval '365 days',v_old.id
   )
   RETURNING id INTO v_new;
 
