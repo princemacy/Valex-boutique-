@@ -9025,8 +9025,11 @@ function modTone(status){
 }
 function modMedia(m,canPreview){
   const shop=m.shopName||(m.shopId?'boutique '+m.shopId.slice(0,8):'boutique inconnue');
-  const thumb=canPreview?'<div class="modthumb"><img src="'+attr(imgUrl(m.bucket,m.path))+'" alt="" loading="lazy"></div>':'';
-  return '<div class="moditem">'+thumb+
+  const previewUrl=STAGED_MEDIA_URLS.get(m.path)||imgUrl(m.bucket,m.path);
+  const preview=canPreview&&previewUrl?(m.kind==='video'
+    ?'<div class="modthumb"><video src="'+attr(previewUrl)+'" controls playsinline preload="metadata" style="width:100%;max-height:240px;object-fit:contain;background:#111;border-radius:10px"></video></div>'
+    :'<div class="modthumb"><img src="'+attr(previewUrl)+'" alt="" loading="lazy"></div>'):'';
+  return '<div class="moditem">'+preview+
     '<div class="moditem__b"><div class="moditem__h"><b>'+esc(m.bucketLabel)+'</b>'+
       '<span class="badge '+modTone(m.status)+'" style="margin-left:auto">'+esc(m.statusLabel)+'</span></div>'+
       '<div class="moditem__m">'+esc(shop)+' · '+esc(m.kindLabel)+' · '+esc(m.sizeLabel)+' · '+esc(modWhen(m.createdAt))+'</div>'+
@@ -9064,11 +9067,16 @@ V.moderation=async function(){
     return;
   }
 
-  let queue=[], reviewed=[];
+  let queue=[], reviewed=[], videoQueue=[];
   try{ queue=await M.loadQueue(); }catch(_){ queue=[]; }
   try{ reviewed=await M.loadReviewed(); }catch(_){ reviewed=[]; }
-  await Promise.all(queue.filter(m=>m.bucket==='media-staging'&&M.canPreview(m)).map(async m=>{
+  try{ videoQueue=await M.loadVideoQueue(); }catch(err){ console.warn('[VAlex] file vidéos à modérer',err); videoQueue=[]; }
+  await Promise.all(queue.filter(m=>M.canPreview(m)).map(async m=>{
     try{ STAGED_MEDIA_URLS.set(m.path,await M.previewMedia(m.id)); }catch(_){}
+  }));
+  const videoPreviews=new Map();
+  await Promise.all(videoQueue.map(async p=>{
+    try{ const url=await M.previewVideoPost(p.id); videoPreviews.set(p.id,url); STAGED_MEDIA_URLS.set(p.storage_path,url); }catch(_){}
   }));
   const sm=M.summarizeMedia(queue);
 
@@ -9127,6 +9135,35 @@ V.moderation=async function(){
     $$('[data-modq]').forEach(b=>b.onclick=()=>{ const m=find(b.dataset.modq); if(m)run(b,m,'quarantined'); });
     $$('[data-modno]').forEach(b=>b.onclick=()=>{ const m=find(b.dataset.modno); if(m)run(b,m,'rejected'); });
   }
+
+  const videoCard=document.createElement('div');
+  videoCard.className='card enter';
+  body.appendChild(videoCard);
+  videoCard.innerHTML='<div class="card__h">'+ico('play',2)+'<h3>Publications vidéo libres</h3><span class="badge badge--soon" style="margin-left:auto">'+esc(String(videoQueue.length))+'</span></div>'+
+    '<div class="card__b">'+(videoQueue.length?'<div class="modlist">'+videoQueue.map(p=>{
+      const url=videoPreviews.get(p.id);
+      const shop=p.shops?.name||'Publication libre';
+      const preview=url?'<div class="modthumb"><video src="'+attr(url)+'" controls playsinline preload="metadata" style="width:100%;max-height:260px;object-fit:contain;background:#111;border-radius:10px"></video></div>':'<div class="p47note warn"><span>Aperçu indisponible. La publication reste privée.</span></div>';
+      return '<div class="modcard"><div class="moditem">'+preview+'<div class="moditem__b"><div class="moditem__h"><b>'+esc(p.title||'Vidéo sans titre')+'</b><span class="badge badge--soon" style="margin-left:auto">En attente</span></div>'+
+        '<div class="moditem__m">'+esc(p.author_name||'Membre VAlex')+' · '+esc(shop)+' · '+esc(p.category||'Autre')+' · '+esc(String(p.duration_seconds||0))+' s · '+esc(modWhen(p.created_at))+'</div>'+
+        (p.caption?'<p class="moditem__n">'+esc(p.caption)+'</p>':'')+'<div class="moditem__p" title="'+attr(p.storage_path)+'">'+esc(p.storage_path)+'</div></div></div>'+
+        '<div class="modacts"><button class="btn btn--pri btn--sm" data-vpostok="'+attr(p.id)+'">Approuver</button><button class="btn btn--danger btn--sm" data-vpostno="'+attr(p.id)+'">Refuser</button></div></div>';
+    }).join('')+'</div>':'<div class="p47note"><span>Aucune publication vidéo libre en attente.</span></div>')+'</div>';
+  const reviewVideo=async(btn,post,approve)=>{
+    const ok=await ask({title:approve?'Approuver cette vidéo ?':'Refuser cette vidéo ?',
+      body:'<p>'+esc(post.title||'Publication vidéo')+' · '+esc(post.author_name||'Membre VAlex')+'</p>'+
+        (approve?'<div class="p47note">La vidéo deviendra visible dans le fil public.</div>':'<div class="p47note bad">Le fichier sera supprimé et la publication restera marquée comme refusée.</div>')+
+        '<div class="field"><label for="vpostnote">Motif '+(approve?'<span class="opt">— facultatif</span>':'<span class="req">*</span>')+'</label><textarea id="vpostnote" rows="3" maxlength="500" placeholder="'+(approve?'Note interne facultative':'Expliquez le refus (5 caractères minimum)')+'"></textarea></div>',
+      ok:approve?'Approuver':'Refuser',danger:!approve});
+    if(!ok)return;
+    const reason=($('#vpostnote')?.value||'').trim();
+    if(!approve&&reason.length<5){toast('Le motif doit contenir au moins 5 caractères.');return;}
+    busy(btn,true,'…');
+    try{await M.reviewVideoPost({postId:post.id,approve,reason});toast(approve?'Vidéo approuvée et publiée.':'Vidéo refusée.');V.moderation();}
+    catch(err){busy(btn,false);toast(M.errorText(err));}
+  };
+  videoCard.querySelectorAll('[data-vpostok]').forEach(b=>b.onclick=()=>{const p=videoQueue.find(x=>x.id===b.dataset.vpostok);if(p)reviewVideo(b,p,true);});
+  videoCard.querySelectorAll('[data-vpostno]').forEach(b=>b.onclick=()=>{const p=videoQueue.find(x=>x.id===b.dataset.vpostno);if(p)reviewVideo(b,p,false);});
 
   const doneCard=document.createElement('div');
   doneCard.className='card enter';
