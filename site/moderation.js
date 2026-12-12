@@ -16,7 +16,7 @@ import {
   reviewActionLabel,
   summarizeMedia,
   validateReview,
-} from "./moderation-core.mjs";
+} from "./moderation-core.mjs?v=20261212-video-moderation2";
 
 function client() {
   if (typeof window === "undefined" || !window.sb) {
@@ -166,6 +166,37 @@ export async function previewMedia(assetId) {
   return data.signedUrl;
 }
 
+export async function loadVideoQueue({ limit = 100 } = {}) {
+  const size = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 200) : 100;
+  const { data, error } = await client()
+    .from("video_posts")
+    .select("id,user_id,shop_id,title,category,caption,author_name,author_avatar_url,storage_path,mime,duration_seconds,moderation_status,created_at,shops!video_posts_shop_id_fkey(name,slug)")
+    .eq("moderation_status", "pending")
+    .order("created_at", { ascending: true })
+    .limit(size);
+  if (error) throw new Error(errorText(error));
+  return data || [];
+}
+
+export async function previewVideoPost(postId) {
+  const { data, error } = await client().functions.invoke("valex-media-moderation", {
+    body: { action: "preview_video_post", postId },
+  });
+  if (error || !data?.signedUrl) {
+    throw new Error(errorText(error || new Error("Aperçu vidéo privé indisponible.")));
+  }
+  return data.signedUrl;
+}
+
+export async function reviewVideoPost({ postId, approve, reason }) {
+  const { data, error } = await client().functions.invoke("valex-media-moderation", {
+    body: { action: "review_video_post", postId, approve: !!approve, reason: reason ?? null },
+  });
+  if (error) throw new Error(errorText(error));
+  if (data?.error) throw new Error(data.error);
+  return data?.status || data;
+}
+
 export async function quarantinePendingMedia() {
   const { data, error } = await client().functions.invoke("valex-media-moderation", {
     body: { action: "quarantine_pending" },
@@ -224,7 +255,10 @@ const api = {
   loadAccess,
   loadQueue,
   loadReviewed,
+  loadVideoQueue,
   previewMedia,
+  previewVideoPost,
+  reviewVideoPost,
   quarantinePendingMedia,
   reviewMedia,
   errorText,
