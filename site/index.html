@@ -2088,7 +2088,7 @@ const avatarImg=p=>imgUrl(p&&(/(?:^|\/)avatar-[a-f0-9]{32}\.jpg$/i.test(p)||/^pr
    ========================================================== */
 function readVideoDuration(file){
   return new Promise((resolve,reject)=>{
-    if(!file||!/^video\\/(mp4|webm|quicktime)$/i.test(file.type||''))return reject(new Error('Format vidéo non pris en charge.'));
+    if(!file||!/^video\/(mp4|webm|quicktime)$/i.test(file.type||''))return reject(new Error('Format vidéo non pris en charge.'));
     const url=URL.createObjectURL(file), video=document.createElement('video');
     let done=false;
     const finish=(fn,value)=>{
