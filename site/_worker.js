@@ -361,7 +361,7 @@ async function homeMeta(res, origin) {
     .on("script", authBootstrapHandler())
     .on('meta[name="theme-color"]', { element(e) { e.setAttribute("content", "#FFFFFF"); } })
 
-    .on("head", { element(e) { e.append(head + BRAND_CSS + UI_CSS + LAUNCH_CSS + VALEX_FINAL_CSS + '<script defer src="/va-brand.js"></script><script defer src="/va-enhancements.js"></script><script type="module" src="/influencer-program.js?v=20261206-safe"></script>' + VALEX_FEATURE_MODULES, { html: true }); } })
+    .on("head", { element(e) { e.append(head + BRAND_CSS + UI_CSS + LAUNCH_CSS + VALEX_FINAL_CSS + '<script defer src="/va-brand.js"></script><script defer src="/va-enhancements.js"></script><script defer src="/legal-redirect.js"></script><script type="module" src="/influencer-program.js?v=20261206-safe"></script>' + VALEX_FEATURE_MODULES, { html: true }); } })
     .on("body", { element(e) { e.prepend(BRAND_CSS + fallback, { html: true }); } })
     .transform(res);
 }
@@ -375,7 +375,7 @@ async function publicPageMeta(res, origin, path) {
     .on('link[rel="canonical"]', { element(e) { e.remove(); } })
     .on('meta[property="og:url"]', { element(e) { e.remove(); } })
     .on('meta[name="theme-color"]', { element(e) { e.setAttribute("content", "#FFFFFF"); } })
-    .on("head", { element(e) { e.append(head + BRAND_CSS + UI_CSS + LAUNCH_CSS + VALEX_FINAL_CSS + '<script defer src="/va-brand.js"></script><script defer src="/va-enhancements.js"></script><script type="module" src="/influencer-program.js?v=20261206-safe"></script>', { html: true }); } })
+    .on("head", { element(e) { e.append(head + BRAND_CSS + UI_CSS + LAUNCH_CSS + VALEX_FINAL_CSS + '<script defer src="/va-brand.js"></script><script defer src="/va-enhancements.js"></script><script defer src="/legal-redirect.js"></script><script type="module" src="/influencer-program.js?v=20261206-safe"></script>', { html: true }); } })
     .transform(res);
   if (path !== "/a-propos") return transformed;
   let html = await transformed.text();
@@ -639,11 +639,14 @@ export default {
       out.headers.set("cache-control", "public, max-age=300");
       return out;
     }
-    if (u.pathname === "/a-propos.html" || u.pathname === "/faq.html" || u.pathname === "/a-propos/" || u.pathname === "/faq/" || u.pathname === "/404.html") {
-      const clean = u.pathname === "/404.html" ? "/404" : u.pathname.startsWith("/a-propos") ? "/a-propos" : "/faq";
+    if (u.pathname === "/a-propos.html" || u.pathname === "/a-propos/" || u.pathname === "/a-propos") {
+      return secure(Response.redirect("https://apropos.valexboutique.store/", 301));
+    }
+    if (u.pathname === "/faq.html" || u.pathname === "/faq/" || u.pathname === "/404.html") {
+      const clean = u.pathname === "/404.html" ? "/404" : "/faq";
       return secure(Response.redirect(`${u.origin}${clean}`, 301));
     }
-    if (u.pathname === "/a-propos" || u.pathname === "/faq") {
+    if (u.pathname === "/faq") {
       // Le rendu SEO ne doit jamais faire tomber le Worker si l'asset
       // renvoie une redirection, un corps vide ou une erreur de transformation.
       // Le contenu HTML original reste le fallback, puis une page autonome.
