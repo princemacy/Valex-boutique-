@@ -6389,7 +6389,7 @@ async function publishVideo(){
     const {data:vs}=await sb.rpc('service_state',{p_service:'video_upload'});
     if(vs&&vs.available===false)return toast('L’envoi de vidéos est momentanément indisponible. Réessayez plus tard.');
     const duration=await readVideoDuration(file);
-    const ext=(file.name.split('.').pop()||'mp4').toLowerCase().replace(/[^a-z0-9]/g,'')||'mp4';
+    const ext=file.type==='video/webm'?'webm':file.type==='video/quicktime'?'mov':'mp4';
     path=S.user.id+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.'+ext;
     const ins=await sb.from('video_posts').insert({
       user_id:S.user.id,shop_id:S.shop?.id||null,title,category,caption:caption||null,
@@ -6402,7 +6402,7 @@ async function publishVideo(){
     if(up.error)throw up.error;
     uploaded=true;
   }catch(err){
-    if(uploaded&&path){try{await sb.storage.from('product-videos').remove([path]);}catch(cleanErr){console.warn('[VAlex] nettoyage vidéo non référencée',cleanErr);}}
+    if(path){try{await sb.storage.from('product-videos').remove([path]);}catch(cleanErr){console.warn('[VAlex] nettoyage vidéo non référencée',cleanErr);}}
     if(postId){try{await sb.from('video_posts').delete().eq('id',postId);}catch(cleanErr){console.warn('[VAlex] nettoyage publication vidéo',cleanErr);}}
     fail(err,'Publication vidéo');return;
   }
@@ -6425,7 +6425,7 @@ async function publishProductVideo(){
     const {data:vs}=await sb.rpc('service_state',{p_service:'video_upload'});
     if(vs&&vs.available===false)return toast('L’envoi de vidéos est momentanément indisponible. Réessayez plus tard.');
     const duration=await readVideoDuration(file);
-    const ext=(file.name.split('.').pop()||'mp4').toLowerCase().replace(/[^a-z0-9]/g,'')||'mp4';
+    const ext=file.type==='video/webm'?'webm':file.type==='video/quicktime'?'mov':'mp4';
     path=S.user.id+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.'+ext;
     const claim=await sb.rpc('storage_claim',{
       p_shop:S.shop.id,p_product:pid,p_bucket:'product-videos',p_path:path,
@@ -6440,7 +6440,7 @@ async function publishProductVideo(){
     if(up.error)throw up.error;
     uploaded=true;
   }catch(err){
-    if(uploaded&&path){try{await sb.storage.from('product-videos').remove([path]);}catch(cleanErr){console.warn('[VAlex] nettoyage vidéo produit',cleanErr);}}
+    if(path){try{await sb.storage.from('product-videos').remove([path]);}catch(cleanErr){console.warn('[VAlex] nettoyage vidéo produit',cleanErr);}}
     if(assetId){try{await sb.rpc('storage_release',{p_asset:assetId,p_reason:'Échec du téléversement vidéo',p_status:'deleted'});}catch(releaseErr){console.warn('[VAlex] libération quota vidéo',releaseErr);}}
     fail(err,'Vidéo produit');return;
   }
