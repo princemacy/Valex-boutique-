@@ -83,8 +83,6 @@ self.addEventListener("fetch", (event) => {
   } catch (_) {
     return;
   }
-  if (url.origin !== self.location.origin) return;
-  if (url.pathname === "/sw.js") return;
   // Public approved photos only: keep a small offline cache for weak mobile connections.
   // Private staging, signed URLs, API responses and user data are never cached here.
   if (
@@ -122,6 +120,9 @@ self.addEventListener("fetch", (event) => {
     })());
     return;
   }
+
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname === "/sw.js") return;
 
   // Always fetch the live AI hub modules; conversation UI and auth rules must not be stale.
   if (url.pathname === "/agent.js" || url.pathname === "/agent-hub.js" || url.pathname === "/ai-hub.js") {
