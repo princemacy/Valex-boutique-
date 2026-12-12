@@ -70,14 +70,14 @@ BEGIN
     RAISE EXCEPTION 'anon must not be allowed to execute the transfer RPC';
   END IF;
 
-  -- Buyer withdrawal: 500 HTG sent to MonCash + 25 HTG fee = 525 HTG debited.
+  -- Buyer withdrawal: 500 HTG gross debit, 25 HTG fee retained, 475 HTG sent to MonCash.
   result := public.buyer_wallet_withdraw_create(sender, 'buyer-withdraw-test-0001', 50000, 'moncash', '+50912345678', 2500);
-  IF (result->>'fee_cents')::bigint <> 2500 OR (result->>'total_debit_cents')::bigint <> 52500 THEN
+  IF (result->>'fee_cents')::bigint <> 2500 OR (result->>'total_debit_cents')::bigint <> 50000 OR (result->>'amount_cents')::bigint <> 47500 THEN
     RAISE EXCEPTION 'Buyer withdrawal must charge exactly 5 percent.';
   END IF;
   SELECT balance_cents INTO sender_balance FROM public.buyer_wallets WHERE user_id = sender;
-  IF sender_balance <> 37500 THEN
-    RAISE EXCEPTION 'Buyer withdrawal must debit 52500 cents; balance is %', sender_balance;
+  IF sender_balance <> 40000 THEN
+    RAISE EXCEPTION 'Buyer withdrawal must debit 50000 cents; balance is %', sender_balance;
   END IF;
 
   -- Seller withdrawal quote: 5 percent. The wallet override must not force 5 percent onto sales.
