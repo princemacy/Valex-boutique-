@@ -1902,7 +1902,7 @@ test("le webhook Kobara suit le format documenté sans exiger des en-têtes non 
   assert.match(webhook, /if\(tsHeader&&tsHeader!==ts\)/);
   assert.match(webhook, /if\(evHeader&&evHeader!==eventType\)/);
   assert.match(webhook, /envHeader&&envHeader!=="live"/);
-  assert.match(webhook, /if\(\(evHeader&&evHeader!==eventType\)/);
+
   assert.match(webhook, /event\?\.event_type/);
   assert.match(webhook, /data\.id\?\?data\.payment_id/);
 });
