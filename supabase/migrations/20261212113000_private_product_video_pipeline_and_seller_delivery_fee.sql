@@ -1,8 +1,51 @@
 BEGIN;
 UPDATE storage.buckets SET public=false WHERE id='product-videos';
 INSERT INTO storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+VALUES('video-staging','video-staging',false,31457280,ARRAY['video/mp4','video/webm','video/quicktime']::text[])
+ON CONFLICT(id) DO UPDATE SET public=false,file_size_limit=EXCLUDED.file_size_limit,allowed_mime_types=EXCLUDED.allowed_mime_types;
+INSERT INTO storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
 VALUES('product-videos-public','product-videos-public',true,31457280,ARRAY['video/mp4','video/webm','video/quicktime']::text[])
 ON CONFLICT(id) DO UPDATE SET public=true,file_size_limit=EXCLUDED.file_size_limit,allowed_mime_types=EXCLUDED.allowed_mime_types;
+
+DROP POLICY IF EXISTS video_staging_owner_insert ON storage.objects;
+CREATE POLICY video_staging_owner_insert ON storage.objects
+FOR INSERT TO authenticated
+WITH CHECK (
+ bucket_id='video-staging'
+ AND (storage.foldername(name))[1]=(SELECT auth.uid())::text
+ AND public.storage_path_allowed('video-staging',name)
+ AND EXISTS(
+  SELECT 1 FROM public.media_assets m
+  WHERE m.bucket='video-staging' AND m.storage_path=name
+   AND m.uploaded_by=(SELECT auth.uid()) AND m.kind='video'
+   AND m.status='pending' AND m.deleted_at IS NULL
+   AND (public.owns_shop(m.shop_id) OR public.is_owner() OR public.is_moderator())
+ )
+);
+DROP POLICY IF EXISTS video_staging_owner_read ON storage.objects;
+CREATE POLICY video_staging_owner_read ON storage.objects
+FOR SELECT TO authenticated
+USING (
+ bucket_id='video-staging' AND (
+  (storage.foldername(name))[1]=(SELECT auth.uid())::text
+  OR public.is_owner() OR public.is_moderator()
+  OR EXISTS(
+   SELECT 1 FROM public.media_assets m
+   WHERE m.bucket='video-staging' AND m.storage_path=name
+    AND (public.owns_shop(m.shop_id) OR private.influencer_shop_has_permission(m.shop_id,'media.manage'))
+  )
+ )
+);
+DROP POLICY IF EXISTS video_staging_owner_delete ON storage.objects;
+CREATE POLICY video_staging_owner_delete ON storage.objects
+FOR DELETE TO authenticated
+USING (
+ bucket_id='video-staging' AND (
+  (storage.foldername(name))[1]=(SELECT auth.uid())::text
+  OR public.is_owner() OR public.is_moderator()
+ )
+);
+
 CREATE OR REPLACE FUNCTION public.storage_mime_kind(p_bucket text,p_mime text)
 RETURNS text LANGUAGE plpgsql IMMUTABLE SET search_path=public AS $$
 DECLARE v_mime text:=lower(coalesce(p_mime,''));
