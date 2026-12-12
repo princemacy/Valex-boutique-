@@ -10,6 +10,7 @@ const separateWindow = read("sql/2026-12-12-separate-partner-commission-window-f
 const immutableLaunch = read("sql/2026-12-12-immutable-shop-launch-timestamp.sql");
 const repairWindow = read("sql/2026-12-12-repair-partner-commission-window-backfill.sql");
 const enforceAttribution = read("sql/2026-12-12-enforce-influencer-attribution-5pct.sql");
+const cancelReversal = read("sql/2026-12-12-influencer-commission-cancel-reversal.sql");
 
 test("le taux officiel du programme est de 5 %, exprimé en points de base", () => {
   assert.match(migration, /seller_commission_rate_bps\s*=\s*500/);
@@ -78,4 +79,14 @@ test("toute nouvelle attribution influenceur reçoit obligatoirement 500 points 
   assert.match(enforceAttribution, /NEW\.commission_rate_bps := 500/);
   assert.match(enforceAttribution, /BEFORE INSERT ON public\.influencer_shop_attributions/);
   assert.match(enforceAttribution, /REVOKE ALL ON FUNCTION private\.enforce_influencer_attribution_5pct\(\)/);
+});
+
+test("une annulation après livraison annule ou reprend la commission sans modifier le paiement", () => {
+  assert.match(cancelReversal, /AFTER UPDATE OF status ON public\.orders/);
+  assert.match(cancelReversal, /NEW\.status::text = 'cancelled'/);
+  assert.match(cancelReversal, /IF v_c\.status = 'pending'/);
+  assert.match(cancelReversal, /influencer-cancel-reversal:/);
+  assert.match(cancelReversal, /cancel_reversal/);
+  assert.doesNotMatch(cancelReversal, /UPDATE\s+public\.orders/i);
+  assert.doesNotMatch(cancelReversal, /payment_status\s*=/i);
 });
