@@ -173,6 +173,54 @@ CREATE POLICY video_posts_owner_delete
 ON public.video_posts FOR DELETE TO authenticated
 USING (user_id = auth.uid() AND status = 'pending');
 
+CREATE OR REPLACE FUNCTION public.enforce_product_video_moderation()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'pg_catalog', 'public', 'auth', 'private', 'pg_temp'
+AS $function$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.video_path IS NOT NULL AND NOT EXISTS (
+      SELECT 1
+      FROM public.media_assets ma
+      WHERE ma.bucket = 'product-videos'
+        AND ma.kind = 'video'
+        AND ma.storage_path = NEW.video_path
+        AND ma.product_id = NEW.id
+        AND ma.shop_id = NEW.shop_id
+        AND ma.status = 'approved'
+        AND ma.deleted_at IS NULL
+    ) THEN
+      RAISE EXCEPTION 'Une vidéo produit doit être approuvée avant publication.' USING ERRCODE = '42501';
+    END IF;
+  ELSIF NEW.video_path IS DISTINCT FROM OLD.video_path AND NEW.video_path IS NOT NULL THEN
+    IF NOT EXISTS (
+      SELECT 1
+      FROM public.media_assets ma
+      WHERE ma.bucket = 'product-videos'
+        AND ma.kind = 'video'
+        AND ma.storage_path = NEW.video_path
+        AND ma.product_id = NEW.id
+        AND ma.shop_id = NEW.shop_id
+        AND ma.status = 'approved'
+        AND ma.deleted_at IS NULL
+    ) THEN
+      RAISE EXCEPTION 'Une vidéo produit doit être approuvée avant publication.' USING ERRCODE = '42501';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+
+DROP TRIGGER IF EXISTS products_video_path_moderation ON public.products;
+CREATE TRIGGER products_video_path_moderation
+BEFORE INSERT OR UPDATE ON public.products
+FOR EACH ROW EXECUTE FUNCTION public.enforce_product_video_moderation();
+
+REVOKE ALL ON FUNCTION public.enforce_product_video_moderation() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.enforce_product_video_moderation() TO authenticated;
+
 CREATE OR REPLACE FUNCTION public.admin_video_post_decide(
   p_post_id uuid,
   p_approve boolean,
