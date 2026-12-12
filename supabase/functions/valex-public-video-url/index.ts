@@ -15,6 +15,6 @@ Deno.serve(async(req:Request)=>{
  const {data:posts,error}=await admin.from("video_posts").select("id,storage_path").in("id",postIds).eq("moderation_status","published");
  if(error)return json({error:"published_video_lookup_failed"},500);
  const urls:Record<string,string>={};
- for(const post of posts||[]){const {data,error:signError}=await admin.storage.from("product-videos").createSignedUrl(post.storage_path,300);if(!signError&&data?.signedUrl)urls[post.id]=data.signedUrl;}
- return json({urls,expiresIn:300});
+ for(const post of posts||[]){const {data,error:signError}=await admin.storage.from("product-videos").createSignedUrl(post.storage_path,3600);if(!signError&&data?.signedUrl)urls[post.id]=data.signedUrl;}
+ return json({urls,expiresIn:3600});
 });
