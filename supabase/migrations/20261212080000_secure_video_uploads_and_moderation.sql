@@ -125,6 +125,8 @@ $function$;
 CREATE TRIGGER video_posts_sync_author
 BEFORE INSERT OR UPDATE ON public.video_posts
 FOR EACH ROW EXECUTE FUNCTION public.video_posts_sync_author();
+REVOKE ALL ON FUNCTION public.video_posts_sync_author() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.video_posts_sync_author() TO authenticated;
 
 DROP POLICY IF EXISTS video_posts_public_read ON public.video_posts;
 DROP POLICY IF EXISTS video_posts_owner_insert ON public.video_posts;
