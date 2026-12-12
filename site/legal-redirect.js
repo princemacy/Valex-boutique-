@@ -28,7 +28,13 @@
   function run() {
     if (location.hostname !== "valexboutique.store" && location.hostname !== "www.valexboutique.store") return;
     const path = String(location.pathname || "").replace(/\/+$/, "").toLowerCase();
-    if (path === "/a-propos" || path === "/a-propos.html") {
+    const pathKey = path.replace(/^\/+/, "");
+    const pathTarget = destinations[pathKey];
+    if (pathTarget) {
+      location.replace(pathTarget);
+      return;
+    }
+    if (path === "/a-propos.html") {
       location.replace("https://apropos.valexboutique.store/");
       return;
     }
