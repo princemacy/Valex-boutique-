@@ -1834,3 +1834,15 @@ test("les alertes du moniteur sont envoyées aux administrateurs par push avec d
   assert.match(migration, /'url', '\/#\/qg'/);
   assert.match(migration, /last_notified_at = COALESCE\(a\.last_notified_at, now\(\)\)/);
 });
+
+
+test("le moniteur alerte les recharges bloquées et les tickets sans première réponse", () => {
+  const migration = repoFile("supabase/migrations/20261212002427_monitor_wallet_topups_and_unanswered_support.sql");
+  assert.match(migration, /'wallet_topups_stale'/);
+  assert.match(migration, /public\.buyer_wallet_topups/);
+  assert.match(migration, /status in \('pending','review'\)/);
+  assert.match(migration, /'support_unanswered'/);
+  assert.match(migration, /public\.support_tickets/);
+  assert.match(migration, /first_response_at is null/);
+  assert.match(migration, /sla_due_at < now\(\)/);
+});
