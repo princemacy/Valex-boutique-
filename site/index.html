@@ -2596,7 +2596,7 @@ async function route(){
   try{ await (R[seg]||R['']).call(V); }catch(err){ fail(err,'Affichage'); }
   if(S.partnerContext) $('#tabbar').classList.add('hidden');
   else { $('#tabbar').classList.remove('hidden'); paintTabbar(); }
-  $('#nav a.item').forEach(x=>x.classList.toggle('on',x.getAttribute('href')===location.hash));
+  $$('#nav a.item').forEach(x=>x.classList.toggle('on',x.getAttribute('href')===location.hash));
   window.scrollTo(0,0);
 }
 
@@ -3533,7 +3533,7 @@ const V={
       '<h3>Rien à vendre pour l\'instant</h3>'+
       '<p>Photographiez un article sur fond clair, choisissez sa catégorie et ses tailles, publiez. Comptez cinq minutes.</p>'+
       (partnerAddAction?'<a class="btn btn--mango" href="#/produits/nouveau">Créer mon premier produit</a>':'')+'</div></div>'));
-    $('.pitem').forEach(e=>{
+    $$('.pitem').forEach(e=>{
       if(S.partnerContext && !partnerPerms.has('products.update')){e.disabled=true;e.setAttribute('aria-disabled','true');}
       else e.onclick=()=>go('#/produits/'+e.dataset.id);
     });
@@ -3781,7 +3781,7 @@ const V={
           d.vars[+b.dataset.mes].open=!d.vars[+b.dataset.mes].open; paint();});
         const refreshLotPreviews=()=>{d.vars.forEach((v,i)=>{const price=toCents(v.price||d.price);[[3,v.lot3,'lot3'],[12,v.lot12,'lot12']].forEach(([n,raw,key])=>{const host=$('#v'+i+'_'+key+'_preview');if(!host)return;const lot=toCents(raw);const regular=price*n;host.innerHTML=price>0&&lot>0&&lot<regular?'<s>Prix normal : '+gds(regular)+'</s><strong>Prix du lot : '+gds(lot)+'</strong><em>−'+Math.round((regular-lot)/regular*100)+'% · économie '+gds(regular-lot)+'</em>':'';});});};
         refreshLotPreviews();
-        $('#vlist input').forEach(e=>e.addEventListener('input',()=>{collect();refreshLotPreviews();score();}));
+        $$('#vlist input').forEach(e=>e.addEventListener('input',()=>{collect();refreshLotPreviews();score();}));
       }
       if(tab==='pho'){
         shots();
@@ -5376,7 +5376,7 @@ Object.assign(V,{
     const o={rayon:r.slug,sub:sub};
     await this._listing(o);
     if(location.hash!==routeToken||renderSeq!==V._skSeq)return;
-    $('#subs .chip').forEach(c=>c.onclick=()=>{$$('#subs .chip').forEach(x=>x.classList.toggle('on',x===c));
+    $$('#subs .chip').forEach(c=>c.onclick=()=>{$$('#subs .chip').forEach(x=>x.classList.toggle('on',x===c));
       history.replaceState(null,'','#/rayon/'+r.slug+(c.dataset.s?'/'+c.dataset.s:'')); o.setSub(c.dataset.s);});
   },
 
@@ -6299,7 +6299,7 @@ V.account=async function(){
     a.innerHTML=p.avatar_url?'<img src="'+attr(avatarImg(p.avatar_url))+'" alt="">':av.innerHTML; av.replaceWith(a); }
   const g=$('.me .iconbtn'); if(g){g.setAttribute('href','#/reglages'); g.setAttribute('aria-label','Réglages');}
   $$('.oicons a').forEach((a,i)=>a.setAttribute('href','#/mes-commandes?t='+['pending','confirmed','shipped','delivered','cancelled'][i]));
-  $('.lrow').forEach(r=>{ const h=r.getAttribute('href'); if(h==='#/adresses'||h==='#/compte/infos')r.remove(); });
+  $$('.lrow').forEach(r=>{ const h=r.getAttribute('href'); if(h==='#/adresses'||h==='#/compte/infos')r.remove(); });
 };
 })();
 
@@ -9209,7 +9209,7 @@ V.supportStaff=async function(){
         '</div></div>'+
       (thread?detailCard():'');
     if(thread){
-      $('[data-staff-att]').forEach(a=>{
+      $$('[data-staff-att]').forEach(a=>{
         X.signedAttachmentUrl(thread.ticket.id,a.dataset.staffAtt).then(url=>{
           if(url){a.href=url;a.target='_blank';a.rel='noopener';}
           else a.textContent='Pièce jointe indisponible';
