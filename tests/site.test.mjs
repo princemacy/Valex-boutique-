@@ -1848,7 +1848,7 @@ test("la recharge acheteur récupère une session Kobara avec la même clé avan
   assert.ok(edge.includes('idempotencyKey=crypto.randomUUID()'));
   assert.ok(wallet.includes("response.clone().json()"));
   assert.ok(wallet.includes("serverMessage||data?.error||error.message"));
-  assert.ok(page.includes("buyer-wallet.js?v=20261211-moncash-reconcile3"));
+  assert.ok(page.includes("buyer-wallet.js?v=20261212-fee5-live1"));
 });
 
 
