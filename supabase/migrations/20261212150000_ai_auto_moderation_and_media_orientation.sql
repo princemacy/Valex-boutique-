@@ -60,6 +60,7 @@ BEGIN
     NEW.moderation_categories := '[]'::jsonb;
     NEW.orientation := NULL;
     NEW.aspect_ratio := NULL;
+    NEW.moderation_version := 1;
     RETURN NEW;
   END IF;
 
@@ -72,7 +73,8 @@ BEGIN
      OR NEW.moderation_confidence IS DISTINCT FROM OLD.moderation_confidence
      OR NEW.moderation_categories IS DISTINCT FROM OLD.moderation_categories
      OR NEW.orientation IS DISTINCT FROM OLD.orientation
-     OR NEW.aspect_ratio IS DISTINCT FROM OLD.aspect_ratio THEN
+     OR NEW.aspect_ratio IS DISTINCT FROM OLD.aspect_ratio
+     OR NEW.moderation_version IS DISTINCT FROM OLD.moderation_version THEN
     IF NOT v_service_role AND NOT public.is_admin() THEN
       RAISE EXCEPTION 'La décision de modération est réservée au moteur automatique.'
         USING ERRCODE = '42501';
