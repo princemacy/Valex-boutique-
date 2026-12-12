@@ -614,12 +614,12 @@ test("les informations de paiement restent vérifiées et le nouvel assistant ne
 test("les pages publiques n'annoncent plus le paiement à la livraison", () => {
   const manifest = repoFile("site/manifest.json");
   const html = site("index.html");
-  const about = site("a-propos.html");
+  const about = site("infos/apropos.html");
   assert.match(manifest, /paiement centralisé VAlex/);
   assert.doesNotMatch(manifest, /paiement à la livraison/i);
   assert.match(html, /Paiement centralisé VAlex/);
   assert.doesNotMatch(html, /paiement à la livraison/i);
-  assert.match(about, /Paiement centralisé VAlex via MonCash/);
+  assert.match(about, /https:\/\/apropos\.valexboutique\.store\//);
   assert.doesNotMatch(about, /paiement à la livraison/i);
 });
 
