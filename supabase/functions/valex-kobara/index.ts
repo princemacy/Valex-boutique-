@@ -30,6 +30,13 @@ function returnUrl(v: unknown): string|null {
   if(typeof v!=="string"||v.length>2048)return null;
   try { const u=new URL(v); return u.protocol==="https:"&&ORIGINS.has(u.origin)?u.toString():null; } catch { return null; }
 }
+function validKobaraCheckoutUrl(v: unknown): boolean {
+  if(typeof v!=="string"||v.length>2048)return false;
+  try {
+    const u=new URL(v);
+    return u.protocol==="https:"&&(u.hostname==="kobara.app"||u.hostname.endsWith(".kobara.app"));
+  } catch { return false; }
+}
 function equal(a:string,b:string) {
   if(a.length!==b.length)return false;
   let d=0; for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);
@@ -249,8 +256,7 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
         const replayCheckout=typeof replayPayment.checkout_url==="string"?replayPayment.checkout_url:
           (typeof replayPayment.payment_url==="string"?replayPayment.payment_url:
           (typeof replayPayment.url==="string"?replayPayment.url:(typeof replayPayment.paymentUrl==="string"?replayPayment.paymentUrl:"")));
-        let replayValid=false;
-        try{const u=new URL(replayCheckout);replayValid=u.protocol==="https:"&&["kobara.app","pay.kobara.app"].includes(u.hostname);}catch{}
+        const replayValid=validKobaraCheckoutUrl(replayCheckout);
         if(replayResponse.ok&&replayPaymentId&&replayValid){
           const {error:reconcileSave}=await db.from("buyer_wallet_topups").update({
             provider_payment_id:String(replayPaymentId),provider_reference:replayPayment.reference?String(replayPayment.reference):null,
@@ -320,7 +326,7 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
     if(existing.status!=="created")
       return out({error:"Cette recharge est déjà dans un état qui nécessite une vérification."},409,req.headers.get("origin"));
   }else{
-    const feeCents=Math.round(amountCents*340/10000);
+    const feeCents=Math.round(amountCents*500/10000);
     const {data:created,error:insertError}=await db.from("buyer_wallet_topups").insert({
       user_id:userId,amount_cents:amountCents,fee_cents:feeCents,charge_amount_cents:amountCents,
       net_amount_cents:amountCents-feeCents,environment:"live",method,status:"created",
@@ -365,8 +371,7 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
   }
   const payment=(raw as any)?.data??(raw as any)?.payment??raw??{};
   const paymentId=payment.id??payment.payment_id;
-  const checkout=typeof payment.checkout_url==="string"?payment.checkout_url:(typeof payment.payment_url==="string"?payment.payment_url:"");let valid=false;
-  try{const u=new URL(checkout);valid=u.protocol==="https:"&&["kobara.app","pay.kobara.app"].includes(u.hostname);}catch{}
+  const checkout=typeof payment.checkout_url==="string"?payment.checkout_url:(typeof payment.payment_url==="string"?payment.payment_url:"");const valid=validKobaraCheckoutUrl(checkout);
   if(!response.ok){
     const providerError=(raw as any)?.error;
     const errorCode=String(providerError?.code??(raw as any)?.code??"");
