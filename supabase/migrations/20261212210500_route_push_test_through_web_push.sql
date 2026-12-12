@@ -1,5 +1,5 @@
 -- VAlex: le bouton de test doit utiliser le meme canal Web Push que les notifications reelles.
--- L'ancien push_test() appelait push_to()/ntfy et ne testait pas push_subscriptions.
+-- L'ancien push_test() utilisait un mécanisme de notification obsolète et ne testait pas push_subscriptions.
 CREATE OR REPLACE FUNCTION public.push_test()
 RETURNS void
 LANGUAGE plpgsql
