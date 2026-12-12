@@ -199,6 +199,7 @@ test("les photos publiques approuvées sont mises en cache hors ligne sans expos
   assert.ok(sw.includes("PUBLIC_IMAGE_CACHE_LIMIT = 80"));
   assert.ok(sw.includes("key !== PUBLIC_IMAGE_CACHE"));
   assert.ok(sw.includes("PUBLIC_MEDIA_PATH.test(url.pathname)"));
+  assert.ok(sw.indexOf("url.origin === PUBLIC_MEDIA_ORIGIN") < sw.indexOf("if (url.origin !== self.location.origin) return;"));
   assert.doesNotMatch(sw, /media-staging|video-staging|product-videos/);
 });
 
