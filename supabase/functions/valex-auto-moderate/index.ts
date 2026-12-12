@@ -62,7 +62,7 @@ async function listModels(key: string): Promise<string[]> {
   try {
     const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", {
       headers: { "x-goog-api-key": key },
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(5000),
     });
     if (!response.ok) return ["gemini-3.5-flash-lite", "gemini-flash-latest", "gemini-2.5-flash"];
     const data = await response.json();
@@ -104,7 +104,7 @@ async function classify(key: string, media: Uint8Array, mime: string, textContex
           contents: [{ role: "user", parts: [{ text: prompt }, part] }],
           generationConfig: { temperature: 0, maxOutputTokens: 700, responseMimeType: "application/json" },
         }),
-        signal: AbortSignal.timeout(35000),
+        signal: AbortSignal.timeout(30000),
       });
       const payload = await response.json();
       const output = payload?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || "").join("") || "";
