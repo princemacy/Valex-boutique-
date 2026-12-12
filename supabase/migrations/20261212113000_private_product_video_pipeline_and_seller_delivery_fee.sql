@@ -151,8 +151,8 @@ BEGIN
  IF v_delegate AND (p_bucket<>'product-images' OR a.product_id IS NULL) THEN RAISE EXCEPTION 'Un influenceur ne peut publier que des images produit.'; END IF;
  UPDATE public.media_assets SET publish_bucket=p_bucket WHERE id=p_asset;
 END $function$;
-UPDATE public.shop_delivery SET mode=CASE WHEN mode='zones' THEN 'separate' ELSE mode END,dept_fees='{}'::jsonb,fees_may_vary=false,updated_at=now()
-WHERE dept_fees<>'{}'::jsonb OR fees_may_vary OR mode='zones';
+UPDATE public.shop_delivery SET mode=CASE WHEN mode='zones' THEN 'separate' ELSE mode END,dept_fees='{}'::jsonb,fees_may_vary=false,zones=NULL,updated_at=now()
+WHERE dept_fees<>'{}'::jsonb OR fees_may_vary OR mode='zones' OR zones IS NOT NULL;
 DO $$ BEGIN
  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='public.shop_delivery'::regclass AND conname='shop_delivery_no_department_grid') THEN
   ALTER TABLE public.shop_delivery ADD CONSTRAINT shop_delivery_no_department_grid CHECK(dept_fees='{}'::jsonb);
