@@ -9112,7 +9112,7 @@ function modTone(status){
 }
 function modMedia(m,canPreview,previewOverride){
   const shop=m.shopName||(m.shopId?'boutique '+m.shopId.slice(0,8):'boutique inconnue');
-  const previewUrl=previewOverride||STAGED_MEDIA_URLS.get(m.path)||imgUrl(m.bucket,m.path);
+  const previewUrl=previewOverride||(m.bucket==='product-videos'?null:(STAGED_MEDIA_URLS.get(m.path)||imgUrl(m.bucket,m.path)));
   const preview=canPreview&&previewUrl?(m.kind==='video'
     ?'<div class="modthumb"><video src="'+attr(previewUrl)+'" controls playsinline preload="metadata" style="width:100%;max-height:240px;object-fit:contain;background:#111;border-radius:10px"></video></div>'
     :'<div class="modthumb"><img src="'+attr(previewUrl)+'" alt="" loading="lazy"></div>'):'';
@@ -9195,7 +9195,7 @@ V.moderation=async function(){
           '<button class="btn btn--ghost btn--sm" data-modq="'+attr(m.id)+'">Quarantaine</button>'+
           '<button class="btn btn--danger btn--sm" data-modno="'+attr(m.id)+'">Refuser</button>'+
         '</div>';
-        return '<div class="modcard">'+modMedia(m,M.canPreview&&M.canPreview(m))+actions+'</div>';
+        return '<div class="modcard">'+modMedia(m,M.canPreview&&M.canPreview(m),mediaPreviews.get(m.id))+actions+'</div>';
       }).join('')+'</div></div>';
 
     const find=id=>queue.find(x=>x.id===id);
