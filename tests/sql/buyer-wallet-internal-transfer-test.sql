@@ -17,7 +17,7 @@ BEGIN
     (recipient, 'recipient-test'),
     (sender_two, 'sender-two-test');
   INSERT INTO public.buyer_wallets(user_id, balance_cents) VALUES
-    (sender, 50000),
+    (sender, 100000),
     (recipient, 1000),
     (sender_two, 20000);
 
@@ -34,7 +34,7 @@ BEGIN
   SELECT balance_cents INTO sender_balance FROM public.buyer_wallets WHERE user_id = sender;
   SELECT balance_cents INTO recipient_balance FROM public.buyer_wallets WHERE user_id = recipient;
   SELECT fee_cents INTO fee FROM public.valex_internal_transfer_fees;
-  IF sender_balance <> 40000 OR recipient_balance <> 10500 OR fee <> 500 THEN
+  IF sender_balance <> 90000 OR recipient_balance <> 10500 OR fee <> 500 THEN
     RAISE EXCEPTION 'Unexpected balances/fee: sender %, recipient %, fee %', sender_balance, recipient_balance, fee;
   END IF;
 
@@ -71,13 +71,13 @@ BEGIN
   END IF;
 
   -- Buyer withdrawal: 100 HTG sent to MonCash + 5 HTG fee = 105 HTG debited.
-  result := public.buyer_wallet_withdraw_create(sender, 'buyer-withdraw-test-0001', 10000, 'moncash', '+50912345678', 500);
-  IF (result->>'fee_cents')::bigint <> 500 OR (result->>'total_debit_cents')::bigint <> 10500 THEN
+  result := public.buyer_wallet_withdraw_create(sender, 'buyer-withdraw-test-0001', 50000, 'moncash', '+50912345678', 2500);
+  IF (result->>'fee_cents')::bigint <> 2500 OR (result->>'total_debit_cents')::bigint <> 52500 THEN
     RAISE EXCEPTION 'Buyer withdrawal must charge exactly 5 percent.';
   END IF;
   SELECT balance_cents INTO sender_balance FROM public.buyer_wallets WHERE user_id = sender;
-  IF sender_balance <> 29500 THEN
-    RAISE EXCEPTION 'Buyer withdrawal must debit 10500 cents; balance is %', sender_balance;
+  IF sender_balance <> 37500 THEN
+    RAISE EXCEPTION 'Buyer withdrawal must debit 52500 cents; balance is %', sender_balance;
   END IF;
 
   -- Seller withdrawal quote: 5 percent. Marketplace sale remains at the separate 0.5 percent rule.
