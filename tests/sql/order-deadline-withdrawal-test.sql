@@ -75,6 +75,7 @@ BEGIN
   -- Seller withdrawal <= 50,000 HTG is approved but never marked paid.
   INSERT INTO public.withdrawal_requests(user_id,amount_cents,idempotency_key)
   VALUES(seller,5000000,'seller-auto-approval-50000');
+  SET CONSTRAINTS withdrawal_auto_approve_small_seller IMMEDIATE;
   IF NOT EXISTS (
     SELECT 1 FROM public.withdrawal_requests
     WHERE idempotency_key='seller-auto-approval-50000'
@@ -83,13 +84,15 @@ BEGIN
       AND note ILIKE '%Approbation automatique VAlex%'
   ) THEN RAISE EXCEPTION 'Seller withdrawal at 50,000 HTG must be auto-approved, not paid.';
   END IF;
-  SET CONSTRAINTS withdrawal_auto_approve_small_seller DEFERRED;\n  SELECT count(*) INTO approved_count FROM public.test_notifications
+  SET CONSTRAINTS withdrawal_auto_approve_small_seller DEFERRED;
+  SELECT count(*) INTO approved_count FROM public.test_notifications
   WHERE user_id=seller AND kind='withdrawal_approved';
   IF approved_count <> 1 THEN RAISE EXCEPTION 'Auto-approved seller must receive one notification, got %',approved_count; END IF;
 
   -- Above threshold remains manual.
   INSERT INTO public.withdrawal_requests(user_id,amount_cents,idempotency_key)
   VALUES(seller,5000001,'seller-manual-50000-plus');
+  SET CONSTRAINTS withdrawal_auto_approve_small_seller IMMEDIATE;
   IF NOT EXISTS (
     SELECT 1 FROM public.withdrawal_requests
     WHERE idempotency_key='seller-manual-50000-plus'
@@ -103,12 +106,14 @@ BEGIN
   VALUES(blocked_seller,100000,'seller-blocked');
   INSERT INTO public.withdrawal_requests(user_id,amount_cents,idempotency_key)
   VALUES(influencer,100000,'influencer-manual');
+  SET CONSTRAINTS withdrawal_auto_approve_small_seller IMMEDIATE;
   IF EXISTS (
     SELECT 1 FROM public.withdrawal_requests
     WHERE idempotency_key IN ('seller-pending-shop','seller-blocked','influencer-manual')
       AND status<>'requested'
   ) THEN RAISE EXCEPTION 'Ineligible accounts must not be auto-approved.'; END IF;
 
-  SET CONSTRAINTS withdrawal_auto_approve_small_seller DEFERRED;\n  RAISE NOTICE 'PASS: 72 hour deadline, automatic expiry/refund routing, pure seller pre-approval, and manual mixed/influencer withdrawals';
+  SET CONSTRAINTS withdrawal_auto_approve_small_seller DEFERRED;
+  RAISE NOTICE 'PASS: 72 hour deadline, automatic expiry/refund routing, pure seller pre-approval, and manual mixed/influencer withdrawals';
 END;
 $$;
