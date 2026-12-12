@@ -1180,7 +1180,7 @@
   function route() {
     const hash = String(location.hash || "");
     const pageFor = base => {
-      const suffix = hash.slice(base.length).replace(/^\\/+/, "").split(/[?#]/)[0];
+      const suffix = hash.slice(base.length).replace(/^\/+/, "").split(/[?#]/)[0];
       return suffix || "overview";
     };
     if (hash === OWNER_ROUTE || hash.startsWith(OWNER_ROUTE + "/")) {
