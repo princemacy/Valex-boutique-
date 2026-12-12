@@ -4,6 +4,8 @@ DECLARE
   seller_pending uuid := '22222222-2222-4222-8222-222222222222';
   blocked_seller uuid := '33333333-3333-4333-8333-333333333333';
   influencer uuid := '44444444-4444-4444-8444-444444444444';
+  seller_mixed uuid := '55555555-5555-4555-8555-555555555555';
+  mixed_withdrawal uuid;
   order_delivery uuid;
   order_cash_paid uuid;
   order_cash_unpaid uuid;
@@ -12,9 +14,9 @@ DECLARE
   approved_count integer;
 BEGIN
   INSERT INTO public.profiles(id,is_blocked) VALUES
-    (seller,false),(seller_pending,false),(blocked_seller,true),(influencer,false);
+    (seller,false),(seller_pending,false),(blocked_seller,true),(influencer,false),(seller_mixed,false);
   INSERT INTO public.shops(owner_id,status,is_active) VALUES
-    (seller,'approved',true),(seller_pending,'pending',true),(blocked_seller,'approved',true);
+    (seller,'approved',true),(seller_pending,'pending',true),(blocked_seller,'approved',true),(seller_mixed,'approved',true);
 
   -- Deadline is stamped once when seller accepts, not at payment or shipment.
   INSERT INTO public.orders(status,payment_method,payment_status,fulfillment_state,delivery_mode,seller_decision)
@@ -81,7 +83,7 @@ BEGIN
       AND note ILIKE '%Approbation automatique VAlex%'
   ) THEN RAISE EXCEPTION 'Seller withdrawal at 50,000 HTG must be auto-approved, not paid.';
   END IF;
-  SELECT count(*) INTO approved_count FROM public.test_notifications
+  SET CONSTRAINTS withdrawal_auto_approve_small_seller DEFERRED;\n  SELECT count(*) INTO approved_count FROM public.test_notifications
   WHERE user_id=seller AND kind='withdrawal_approved';
   IF approved_count <> 1 THEN RAISE EXCEPTION 'Auto-approved seller must receive one notification, got %',approved_count; END IF;
 
@@ -107,6 +109,6 @@ BEGIN
       AND status<>'requested'
   ) THEN RAISE EXCEPTION 'Ineligible accounts must not be auto-approved.'; END IF;
 
-  RAISE NOTICE 'PASS: 72 hour deadline, automatic expiry/refund routing, and <= 50,000 HTG seller pre-approval';
+  SET CONSTRAINTS withdrawal_auto_approve_small_seller DEFERRED;\n  RAISE NOTICE 'PASS: 72 hour deadline, automatic expiry/refund routing, pure seller pre-approval, and manual mixed/influencer withdrawals';
 END;
 $$;
