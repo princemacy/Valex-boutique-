@@ -2293,6 +2293,22 @@ const subsOf=rid=>S.cats.filter(c=>c.parent_id===rid).sort((a,b)=>a.position-b.p
 const catBySlug=sl=>S.cats.find(c=>c.slug===sl);
 const profOf=cat=>PROFILES[(cat&&cat.measure_profile)||'none']||PROFILES.none;
 
+let autoModerationSweepShopId=null;
+async function moderatePendingShopMedia(shopId){
+  if(!shopId||!S.user||autoModerationSweepShopId===shopId)return;
+  autoModerationSweepShopId=shopId;
+  try{
+    const {data,error}=await sb.from('media_assets').select('id')
+      .eq('shop_id',shopId).in('bucket',['media-staging','video-staging'])
+      .eq('status','pending').is('deleted_at',null).order('created_at',{ascending:true}).limit(3);
+    if(error){console.warn('[VAlex] file de modération IA indisponible',error);return;}
+    await Promise.all((data||[]).map(async asset=>{
+      const {error:moderationError}=await sb.functions.invoke('valex-auto-moderate',{body:{assetId:asset.id}});
+      if(moderationError)console.warn('[VAlex] contrôle IA différé',asset.id,moderationError);
+    }));
+  }catch(error){console.warn('[VAlex] traitement automatique des médias en attente',error);}
+}
+
 let sessionInFlight=null;
 async function loadSession(){
   if(sessionInFlight)return sessionInFlight;
@@ -2310,7 +2326,10 @@ async function loadSession(){
     if(shopResult.error)console.warn('[VAlex] boutique indisponible',shopResult.error);
     S.profile=profileResult.data||null;
     S.shop=shopResult.data||null;
-    if(S.shop)await hydrateStagedMediaPreviews([S.shop.logo_url,S.shop.banner_url]);
+    if(S.shop){
+      void moderatePendingShopMedia(S.shop.id);
+      await hydrateStagedMediaPreviews([S.shop.logo_url,S.shop.banner_url]);
+    }
     const partnerShopId = sessionStorage.getItem('valex_partner_shop_id');
     if(partnerShopId){
       const {data:ctx,error:ctxError}=await sb.rpc('seller_partner_shop_context',{p_shop_id:partnerShopId});
