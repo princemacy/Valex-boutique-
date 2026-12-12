@@ -11,7 +11,8 @@
 // Invalidation explicite du cache precedent (v46 : cache local des photos publiques approuvees).
 const CACHE = "valex-static-v46";
 const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
-const PUBLIC_IMAGE_CACHE_LIMIT = 80;
+const PUBLIC_IMAGE_CACHE_LIMIT = 50;
+const PUBLIC_IMAGE_MAX_BYTES = 1000000;
 const PUBLIC_MEDIA_ORIGIN = "https://amigpgmtbyfobbcjlave.supabase.co";
 const PUBLIC_MEDIA_PATH = /^\/storage\/v1\/(?:object|render\/image)\/public\/(?:product-images|shop-logos)\//;
 const OFFLINE_SHELL = "/";
@@ -97,14 +98,21 @@ self.addEventListener("fetch", (event) => {
       const refresh = fetch(request).then(async (response) => {
         const type = response.headers.get("content-type") || "";
         const control = response.headers.get("cache-control") || "";
+        const size = Number(response.headers.get("content-length") || 0);
         if (
           response.ok &&
           /^image\/(?:jpeg|png|webp|gif|avif)(?:;|$)/i.test(type) &&
+          size > 0 &&
+          size <= PUBLIC_IMAGE_MAX_BYTES &&
           !/no-store|private/i.test(control)
         ) {
-          await cache.put(request, response.clone());
-          const keys = await cache.keys();
-          if (keys.length > PUBLIC_IMAGE_CACHE_LIMIT) await cache.delete(keys[0]);
+          try {
+            await cache.put(request, response.clone());
+            const keys = await cache.keys();
+            if (keys.length > PUBLIC_IMAGE_CACHE_LIMIT) await cache.delete(keys[0]);
+          } catch (_) {
+            // A storage quota failure must never prevent the online image from displaying.
+          }
         }
         return response;
       });
