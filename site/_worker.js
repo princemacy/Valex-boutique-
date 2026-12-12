@@ -526,6 +526,7 @@ export default {
     if (u.pathname === "/influencer-challenges.js") return secure(new Response(VALEX_INFLUENCER_CHALLENGES_SOURCE,{headers:{"content-type":"text/javascript; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}}));
     if (u.pathname === "/sw.js") return secure(new Response(VALEX_SW_SOURCE,{headers:{"content-type":"text/javascript; charset=utf-8","cache-control":"no-store","service-worker-allowed":"/","x-content-type-options":"nosniff"}}));
     if (u.pathname === "/api/media/upload" || u.pathname.startsWith("/media/challenges/")) return secure(await challengeMedia(req, env, u));
+    // Toutes les pages d'information sont servies par leurs sous-domaines dédiés.
     const legalHostPages = {
       "confidentialite.valexboutique.store": "/infos/confidentialite.html",
       "cookies.valexboutique.store": "/infos/cookies.html",
