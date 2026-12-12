@@ -273,7 +273,7 @@ BEGIN
 
   v_fee := round(p_amount_cents::numeric * 500 / 10000)::bigint;
   IF p_fee_cents IS DISTINCT FROM v_fee THEN
-    RAISE EXCEPTION 'Les frais de retrait doivent être de 5 %.';
+    RAISE EXCEPTION 'Les frais de retrait doivent être de cinq pour cent.';
   END IF;
 
   SELECT * INTO x FROM public.buyer_wallet_withdrawals WHERE idempotency_key = p_key;
@@ -292,7 +292,7 @@ BEGIN
 
   total := p_amount_cents + v_fee;
   IF w.balance_cents < total THEN
-    RAISE EXCEPTION 'Solde acheteur insuffisant pour le retrait et ses frais de 5 %.';
+    RAISE EXCEPTION 'Solde acheteur insuffisant pour le retrait et ses frais de cinq pour cent.';
   END IF;
   newbal := w.balance_cents - total;
   UPDATE public.buyer_wallets
