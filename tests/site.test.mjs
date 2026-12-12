@@ -202,8 +202,8 @@ test("Google GIS utilise un nonce et signInWithIdToken, avec repli OAuth", () =>
   assert.match(html, /use_fedcm_for_prompt:false/);
   assert.match(html, /async function syncGoogleProfile/);
   assert.match(html, /m\.avatar_url\|\|m\.picture/);
-  assert.match(html, /id="googleAgeCard"/);
-  assert.match(html, /id="googleAgeSave"/);
+  assert.match(html, /id="googleFinishCard"/);
+  assert.match(html, /id="googleFinishSave"/);
   assert.match(html, /Votre compte est prêt\. Pour acheter ou vendre sur VAlex/);
   assert.doesNotMatch(html, /id="fiP"|id="fiD"/);
   const gis = html.slice(html.indexOf("async function gisSignIn"), html.indexOf("async function mountGis"));
@@ -1510,8 +1510,8 @@ test("les fonctions SQL imposent 18 ans pour ouvrir une boutique et passer comma
   assert.equal((migration.match(/age >= 18/g) || []).length, 2);
   assert.match(migration, /Vous devez confirmer que vous avez au moins 18 ans pour ouvrir une boutique/);
   assert.match(migration, /Vous devez confirmer que vous avez au moins 18 ans pour passer une commande/);
-  assert.match(html, /id="googleAgeCard"/);
-  assert.match(html, /id="googleAgeSave"/);
+  assert.match(html, /id="googleFinishCard"/);
+  assert.match(html, /id="googleFinishSave"/);
   assert.match(html, /age<18/);
 });
 
