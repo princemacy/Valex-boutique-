@@ -450,12 +450,14 @@ async function mediaIdentity(request) {
 async function mediaIsAdmin(identity) {
   if (!identity) return false;
   try {
-    const response = await fetch(SB + "/rest/v1/rpc/is_admin", {
-      method: "POST",
-      headers: { apikey: KEY, authorization: identity.authorization, "content-type": "application/json" },
-      body: "{}"
-    });
-    return response.ok && (await response.json()) === true;
+    const headers = { apikey: KEY, authorization: identity.authorization, "content-type": "application/json" };
+    const [adminResponse, aalResponse] = await Promise.all([
+      fetch(SB + "/rest/v1/rpc/is_admin", { method: "POST", headers, body: "{}" }),
+      fetch(SB + "/rest/v1/rpc/current_aal", { method: "POST", headers, body: "{}" })
+    ]);
+    if (!adminResponse.ok || !aalResponse.ok) return false;
+    const [isAdmin, aal] = await Promise.all([adminResponse.json(), aalResponse.json()]);
+    return isAdmin === true && aal === "aal2";
   } catch (_) { return false; }
 }
 async function challengeMedia(request, env, url) {
