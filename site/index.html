@@ -6408,7 +6408,7 @@ async function publishProductVideo(){
   if(!file)return toast('Choisissez une vidéo.');
   if(file.size>30*1024*1024)return toast('Vidéo trop lourde : 30 Mo maximum.');
   if(!/^video\/(mp4|webm|quicktime)$/i.test(file.type||''))return toast('Format vidéo non pris en charge. Utilisez MP4, WebM ou MOV.');
-  let path=null,assetId=null,uploaded=false;
+  let path=null,assetId=null;
   try{
     const {data:vs}=await sb.rpc('service_state',{p_service:'video_upload'});
     if(vs&&vs.available===false)return toast('L’envoi de vidéos est momentanément indisponible. Réessayez plus tard.');
@@ -6420,10 +6420,9 @@ async function publishProductVideo(){
     assetId=claim.assetId;
     const up=await sb.storage.from('video-staging').upload(path,file,{contentType:file.type,upsert:false});
     if(up.error)throw up.error;
-    uploaded=true;
     toast('Vidéo envoyée en stockage privé. Elle sera publiée uniquement après validation humaine.');
   }catch(err){
-    if(uploaded&&path){try{await sb.storage.from('video-staging').remove([path]);}catch(cleanErr){console.warn('[VAlex] nettoyage vidéo staging',cleanErr);}}
+    if(path){try{await sb.storage.from('video-staging').remove([path]);}catch(cleanErr){console.warn('[VAlex] nettoyage vidéo staging',cleanErr);}}
     if(assetId)await storageRelease(assetId,'échec de téléversement vidéo');
     fail(err,'Vidéo produit');
   }
@@ -9063,11 +9062,12 @@ function modTone(status){
 }
 function modMedia(m,canPreview){
   const shop=m.shopName||(m.shopId?'boutique '+m.shopId.slice(0,8):'boutique inconnue');
-  const previewUrl=STAGED_MEDIA_URLS.get(m.path)||imgUrl(m.bucket,m.path);
+  const stagedUrl=STAGED_MEDIA_URLS.get(m.path);
+  const previewUrl=stagedUrl||(m.kind==='image'&&['product-images','shop-logos','relay-photos'].includes(m.bucket)?imgUrl(m.bucket,m.path):null);
   const previewMarkup=m.kind==='video'
     ? '<video src="'+attr(previewUrl)+'" controls muted playsinline preload="metadata"></video>'
     : '<img src="'+attr(previewUrl)+'" alt="" loading="lazy">';
-  const thumb=canPreview?'<div class="modthumb">'+previewMarkup+'</div>':'';
+  const thumb=canPreview&&previewUrl?'<div class="modthumb">'+previewMarkup+'</div>':'';
   return '<div class="moditem">'+thumb+
     '<div class="moditem__b"><div class="moditem__h"><b>'+esc(m.bucketLabel)+'</b>'+
       '<span class="badge '+modTone(m.status)+'" style="margin-left:auto">'+esc(m.statusLabel)+'</span></div>'+
