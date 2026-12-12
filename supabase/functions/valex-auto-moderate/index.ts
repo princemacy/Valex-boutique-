@@ -192,7 +192,10 @@ Deno.serve(async (req: Request) => {
   if (assetId) {
     const { data: asset, error } = await admin.from("media_assets").select("*").eq("id", assetId).maybeSingle();
     if (error || !asset) return json({ error: "media_not_found" }, 404);
-    if (asset.uploaded_by !== authData.user.id) return json({ error: "media_owner_only" }, 403);
+    const { data: shopOwner } = await admin.from("shops").select("owner_id").eq("id", asset.shop_id).maybeSingle();
+    if (asset.uploaded_by !== authData.user.id && shopOwner?.owner_id !== authData.user.id) {
+      return json({ error: "media_owner_only" }, 403);
+    }
     if (!["pending", "quarantined"].includes(asset.status) || asset.deleted_at) return json({ error: "media_not_pending" }, 409);
     if (!["media-staging", "video-staging"].includes(asset.bucket)) return json({ error: "media_not_private_staging" }, 409);
     const isVideo = asset.kind === "video";
