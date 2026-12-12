@@ -2016,6 +2016,8 @@ test("le test push utilise le meme pipeline Web Push que les notifications VAlex
   assert.ok(html.includes("!state.registered"));
   assert.ok(html.includes("state.permission!=='granted'"));
   assert.ok(html.includes("environ 2 minutes"));
+  assert.ok(html.includes("window.VAlexPush.preferences()"));
+  assert.ok(html.includes("global?.push_enabled===false"));
 });
 
 test("les nouvelles attributions influenceur sont fixees a 8 pour cent sans recalcul historique", () => {
