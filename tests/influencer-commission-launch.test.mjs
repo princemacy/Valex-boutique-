@@ -64,11 +64,11 @@ test("les dates de commission sont séparées des dates d'accès au partenariat"
 });
 
 test("la configuration courante est portée à 800 points de base sans modifier les taux historiques", () => {
-  assert.match(rate8pct, /ALTER COLUMN seller_commission_rate_bps SET DEFAULT 800/);
-  assert.match(rate8pct, /SET seller_commission_rate_bps = 800/);
-  assert.match(rate8pct, /IN \\(200, 500, 800\\)/);
-  assert.doesNotMatch(rate8pct, /UPDATE public\\.influencer_shop_attributions\\s+SET/);
-  assert.doesNotMatch(rate8pct, /UPDATE public\\.influencer_commissions\\s+SET/);
+  assert.ok(rate8pct.includes("ALTER COLUMN seller_commission_rate_bps SET DEFAULT 800"));
+  assert.ok(rate8pct.includes("SET seller_commission_rate_bps = 800"));
+  assert.ok(rate8pct.includes("IN (200, 500, 800)"));
+  assert.ok(!rate8pct.includes("UPDATE public.influencer_shop_attributions"));
+  assert.ok(!rate8pct.includes("UPDATE public.influencer_commissions"));
 });
 
 test("la date de lancement est fixée par le serveur et reste immuable", () => {
