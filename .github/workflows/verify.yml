@@ -52,9 +52,6 @@ jobs:
       - name: Anti-secrets, CSP et syntaxe
         run: npm run check
 
-      - name: Tests unitaires
-        run: npm test
-
       - name: Installer Deno pour les Edge Functions
         uses: denoland/setup-deno@v2
         with:
@@ -66,11 +63,17 @@ jobs:
       - name: Vérifier les types de la modération des médias
         run: deno check --no-lock --node-modules-dir=auto supabase/functions/valex-media-moderation/index.ts
 
+      - name: Vérifier les types de la modération IA automatique
+        run: deno check --no-lock --node-modules-dir=auto supabase/functions/valex-auto-moderate/index.ts
+
       - name: Vérifier les types de la quarantaine des médias
         run: deno check --no-lock --node-modules-dir=auto supabase/functions/valex-media-quarantine/index.ts
 
       - name: Vérifier les types de la quarantaine des objets orphelins
         run: deno check --no-lock --node-modules-dir=auto supabase/functions/valex-media-orphan-quarantine/index.ts
+
+      - name: Tests unitaires
+        run: npm test
 
       - name: Verification a blanc de la configuration Workers
         env:

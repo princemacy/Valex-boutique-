@@ -2205,6 +2205,11 @@ async function upload(bucket,file,max,q,opts){
     }
     STAGED_MEDIA_URLS.set(path,signed.signedUrl);
     if(claim.assetId)STAGED_MEDIA_ASSETS.set(path,claim.assetId);
+    if(bucket==='shop-logos'&&claim.assetId){
+      const {data:decision,error:moderationError}=await sb.functions.invoke('valex-auto-moderate',{body:{assetId:claim.assetId}});
+      if(moderationError)console.warn('[VAlex] contrôle IA du logo en attente',moderationError);
+      if(decision?.published){STAGED_MEDIA_URLS.delete(path);STAGED_MEDIA_ASSETS.delete(path);}
+    }
   }
   return path;
 }
@@ -2240,7 +2245,20 @@ async function attachStagedProductMedia(paths,productId){
       if(attachError)throw attachError;
     }
   }
-  return {pending:assets.filter(a=>a.bucket==='media-staging'&&['pending','quarantined'].includes(a.status)).length};
+  // Publication autonome : seules les photos approuvées par l'IA deviennent publiques.
+  let pending=0,rejected=assets.filter(a=>a.status==='rejected').length;
+  let approved=assets.filter(a=>a.bucket==='product-images'&&a.status==='approved').length;
+  for(const asset of assets.filter(a=>a.bucket==='media-staging'&&['pending','quarantined'].includes(a.status))){
+    const {data:decision,error:moderationError}=await sb.functions.invoke('valex-auto-moderate',{body:{assetId:asset.id}});
+    if(moderationError){console.warn('[VAlex] contrôle IA photo en attente',asset.id,moderationError);pending++;continue;}
+    if(decision?.published){
+      approved++;
+      STAGED_MEDIA_URLS.delete(asset.storage_path);
+      STAGED_MEDIA_ASSETS.delete(asset.storage_path);
+    }else if(decision?.status==='rejected')rejected++;
+    else pending++;
+  }
+  return {approved,pending,rejected};
 }
 
 /* ==========================================================
@@ -2275,6 +2293,22 @@ const subsOf=rid=>S.cats.filter(c=>c.parent_id===rid).sort((a,b)=>a.position-b.p
 const catBySlug=sl=>S.cats.find(c=>c.slug===sl);
 const profOf=cat=>PROFILES[(cat&&cat.measure_profile)||'none']||PROFILES.none;
 
+let autoModerationSweepShopId=null;
+async function moderatePendingShopMedia(shopId){
+  if(!shopId||!S.user||autoModerationSweepShopId===shopId)return;
+  autoModerationSweepShopId=shopId;
+  try{
+    const {data,error}=await sb.from('media_assets').select('id')
+      .eq('shop_id',shopId).in('bucket',['media-staging','video-staging'])
+      .eq('status','pending').is('deleted_at',null).order('created_at',{ascending:true}).limit(3);
+    if(error){console.warn('[VAlex] file de modération IA indisponible',error);return;}
+    await Promise.all((data||[]).map(async asset=>{
+      const {error:moderationError}=await sb.functions.invoke('valex-auto-moderate',{body:{assetId:asset.id}});
+      if(moderationError)console.warn('[VAlex] contrôle IA différé',asset.id,moderationError);
+    }));
+  }catch(error){console.warn('[VAlex] traitement automatique des médias en attente',error);}
+}
+
 let sessionInFlight=null;
 async function loadSession(){
   if(sessionInFlight)return sessionInFlight;
@@ -2292,7 +2326,10 @@ async function loadSession(){
     if(shopResult.error)console.warn('[VAlex] boutique indisponible',shopResult.error);
     S.profile=profileResult.data||null;
     S.shop=shopResult.data||null;
-    if(S.shop)await hydrateStagedMediaPreviews([S.shop.logo_url,S.shop.banner_url]);
+    if(S.shop){
+      void moderatePendingShopMedia(S.shop.id);
+      await hydrateStagedMediaPreviews([S.shop.logo_url,S.shop.banner_url]);
+    }
     const partnerShopId = sessionStorage.getItem('valex_partner_shop_id');
     if(partnerShopId){
       const {data:ctx,error:ctxError}=await sb.rpc('seller_partner_shop_context',{p_shop_id:partnerShopId});
@@ -3854,8 +3891,8 @@ const V={
         const stagedPaths=d.imgs.map(im=>im&&im.path).filter(Boolean);
         const {data:stagedRows,error:stagedError}=stagedPaths.length?await sb.from('media_assets').select('bucket,status,storage_path').eq('shop_id',S.shop.id).eq('bucket','media-staging').in('storage_path',stagedPaths):{data:[],error:null};
         if(stagedError)throw stagedError;
-        const waitingForReview=(stagedRows||[]).some(a=>a.status==='pending'||a.status==='quarantined');
-        const keepDraft=status==='published'&&(!p||p.status!=='published')&&waitingForReview;
+        const waitingForAi=(stagedRows||[]).length>0;
+        const keepDraft=status==='published'&&(!p||p.status!=='published')&&waitingForAi;
         const body={
           shop_id:S.shop.id, category_id:d.category_id, declared_category_id:d.category_id,
           title:String(d.title).trim(), description:String(d.description).trim(),
@@ -3873,7 +3910,7 @@ const V={
           if(error)throw error;
           pid=ins.id;
         }
-        await attachStagedProductMedia(d.imgs.map(im=>im&&im.path),pid);
+        const mediaModeration=await attachStagedProductMedia(d.imgs.map(im=>im&&im.path),pid);
         /* Le déclencheur SQL crée une variante par défaut pour un
            article simple. On la retrouve pour la mettre à jour
            plutôt que d'en créer une seconde. */
@@ -3914,9 +3951,15 @@ const V={
           else { const {error}=await sb.from('product_images').insert({product_id:pid,storage_path:im.path,position:i,is_primary:i===0,color:im.color||null});
                  if(error)throw error; }
         }
+        let autoPublished=false;
+        if(keepDraft&&mediaModeration.pending===0&&mediaModeration.rejected===0&&mediaModeration.approved>0){
+          const {error:publishError}=await sb.from('products').update({status:'published',published_at:now()}).eq('id',pid).eq('status','draft');
+          if(publishError)throw publishError;
+          autoPublished=true;
+        }
         busy(btn,false);
         invalidateCatalogCache();
-        toast(keepDraft?'Brouillon enregistré. Les photos attendent la validation de la modération avant publication.':(status==='published'?'Produit publié.':'Brouillon enregistré.'));
+        toast(autoPublished?'Produit publié automatiquement après contrôle IA.':(keepDraft?(mediaModeration.rejected?'Produit conservé en brouillon : une photo a été refusée par le contrôle IA.':'Produit conservé en brouillon pendant le contrôle automatique IA.'):(status==='published'?'Produit enregistré. Les photos passent par le contrôle automatique IA.':'Brouillon enregistré.')));
         go('#/produits');
       }catch(err){ busy(btn,false); fail(err,'Enregistrement'); }
     }
@@ -6356,7 +6399,12 @@ async function publishVideo(){
     const up=await sb.storage.from('product-videos').upload(path,file,{contentType:file.type||'video/mp4',upsert:false});if(up.error)throw up.error;
     const ins=await sb.from('video_posts').insert({user_id:S.user.id,shop_id:S.shop?.id||null,title,category,caption:caption||null,author_name:displayName,author_avatar_url:profile.avatar_url||null,storage_path:path}).select('id').single();
     if(ins.error)throw ins.error;
-    toast('Vidéo envoyée à la modération. Elle sera visible après validation.');V.feed(ins.data.id);
+    const {data:moderation,error:moderationError}=await sb.functions.invoke('valex-auto-moderate',{body:{postId:ins.data.id}});
+    if(moderationError)toast('Vidéo enregistrée en privé. Le contrôle IA doit être relancé.');
+    else if(moderation?.status==='published')toast('Publication vérifiée et publiée automatiquement.');
+    else if(moderation?.status==='rejected')toast('Publication refusée par le contrôle automatique.');
+    else toast('Publication conservée en privé : contrôle IA complémentaire nécessaire.');
+    V.feed(ins.data.id);
   }catch(err){
     if(path){try{await sb.storage.from('product-videos').remove([path]);}catch(cleanErr){console.warn('[VAlex] nettoyage vidéo non référencée',cleanErr);}}
     fail(err,'Publication vidéo');
@@ -6377,7 +6425,7 @@ async function publishProductVideo(){
   const {data:ps,error}=await sb.from('products').select('id,title,video_path').eq('shop_id',S.shop.id).order('created_at',{ascending:false});
   if(error){fail(error,'Produits');return;}
   if(!(ps||[]).length){if(await ask({title:'Vidéo produit',body:'<p>Ajoutez d’abord un produit à votre boutique.</p>',ok:'Ajouter un produit',cancel:'Fermer'}))go('#/produits/nouveau');return;}
-  const ok=await ask({title:'Vidéo de produit',body:'<div class="field"><label for="vpP">Produit</label><select id="vpP">'+ps.map(p=>'<option value="'+attr(p.id)+'">'+esc(p.title)+(p.video_path?' (vidéo déjà validée)':'')+'</option>').join('')+'</select></div><div class="field"><label for="vpF">Vidéo</label><input type="file" id="vpF" accept="video/mp4,video/webm,video/quicktime" capture="environment"><div class="hint">30 Mo maximum. La vidéo sera visible après validation.</div></div>',ok:'Envoyer à la modération'});
+  const ok=await ask({title:'Vidéo de produit',body:'<div class="field"><label for="vpP">Produit</label><select id="vpP">'+ps.map(p=>'<option value="'+attr(p.id)+'">'+esc(p.title)+(p.video_path?' (vidéo déjà publiée)':'')+'</option>').join('')+'</select></div><div class="field"><label for="vpF">Vidéo</label><input type="file" id="vpF" accept="video/mp4,video/webm,video/quicktime" capture="environment"><div class="hint">30 Mo maximum. Contrôle automatique par IA avant publication.</div></div>',ok:'Publier'});
   if(!ok)return;
   const pid=$('#vpP')?.value,file=$('#vpF')?.files?.[0];
   if(!file)return toast('Choisissez une vidéo.');
@@ -6395,7 +6443,11 @@ async function publishProductVideo(){
     assetId=claim.assetId;
     const up=await sb.storage.from('video-staging').upload(path,file,{contentType:file.type,upsert:false});
     if(up.error)throw up.error;
-    toast('Vidéo envoyée en stockage privé. Elle sera publiée uniquement après validation humaine.');
+    const {data:moderation,error:moderationError}=await sb.functions.invoke('valex-auto-moderate',{body:{assetId}});
+    if(moderationError)toast('Vidéo conservée en privé. Le contrôle IA doit être relancé.');
+    else if(moderation?.status==='published')toast('Vidéo produit vérifiée et publiée automatiquement.');
+    else if(moderation?.status==='rejected')toast('Vidéo produit refusée par le contrôle automatique.');
+    else toast('Vidéo conservée en privé : contrôle IA complémentaire nécessaire.');
   }catch(err){
     if(path){try{await sb.storage.from('video-staging').remove([path]);}catch(cleanErr){console.warn('[VAlex] nettoyage vidéo staging',cleanErr);}}
     if(assetId)await storageRelease(assetId,'échec de téléversement vidéo');

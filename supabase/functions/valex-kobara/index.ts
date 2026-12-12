@@ -250,6 +250,8 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
     if(active){
       if(active.status==="pending"&&active.checkout_url){
         if(moncashSessionExpired(active.checkout_url)||(active.expires_at&&Date.parse(active.expires_at)<=Date.now())){
+          // Le lien MonCash précédent a expiré : bloquer sa réutilisation et fermer la tentative avant tout nouveau checkout.
+          console.info("KOBARA_WALLET_TOPUP_EXPIRED_CHECKOUT_BLOCKED",JSON.stringify({topup_id:active.id,payment_id:active.provider_payment_id}));
           const {data:closed,error:closeError}=await db.from("buyer_wallet_topups")
             .update({status:"expired"}).eq("id",active.id).eq("status","pending")
             .select("id,status").maybeSingle();
@@ -264,6 +266,7 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
           }
           console.info("KOBARA_WALLET_TOPUP_EXPIRED_SESSION_CLOSED",JSON.stringify({topup_id:active.id,payment_id:active.provider_payment_id}));
           idempotencyKey=crypto.randomUUID();
+          console.info("KOBARA_WALLET_TOPUP_EXPIRED_IDEMPOTENCY_ROTATED",JSON.stringify({topup_id:active.id}));
         }else{
           return out({topup_id:active.id,checkout_url:active.checkout_url,payment_id:active.provider_payment_id,
             amount_cents:active.amount_cents,fee_cents:active.fee_cents,charge_amount_cents:active.charge_amount_cents,

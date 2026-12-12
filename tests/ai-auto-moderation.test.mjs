@@ -1,0 +1,42 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const read=(path)=>readFileSync(new URL(path,import.meta.url),"utf8");
+
+test("AI media moderation publishes only high-confidence compliant staged assets",()=>{
+ const edge=read("../supabase/functions/valex-auto-moderate/index.ts");
+ assert.match(edge,/admin\.auth\.getUser\(token\)/);
+ assert.match(edge,/asset\.uploaded_by !== authData\.user\.id/);
+ assert.match(edge,/shopOwner\?\.owner_id !== authData\.user\.id/);
+ assert.match(edge,/responseMimeType: "application\/json"/);
+ assert.match(edge,/decision\.confidence >= 0\.86/);
+ assert.match(edge,/decision\.confidence >= 0\.92/);
+ assert.match(edge,/destinationBucket: destination/);
+ assert.match(edge,/status: "quarantined"/);
+ assert.match(edge,/video_posts/);
+ assert.match(edge,/moderation_categories/);
+ assert.match(edge,/orientation/);
+});
+
+test("AI decisions do not require a human reviewer and only service role can change video moderation",()=>{
+ const migration=read("../supabase/migrations/20261212150000_ai_auto_moderation_and_media_orientation.sql");
+ assert.match(migration,/current_setting\('request\.jwt\.claim\.role', true\) = 'service_role'/);
+ assert.match(migration,/IF NOT v_service_role AND NOT COALESCE\(public\.is_admin\(\), false\) THEN/);
+ assert.match(migration,/media_assets_bucket_check/);
+ assert.match(migration,/'video-staging','product-videos-public'/);
+ assert.match(migration,/media_assets_publish_bucket_check/);
+ assert.match(migration,/product-videos-public/);
+ assert.match(migration,/moderation_provider/);
+ assert.match(migration,/moderation_confidence/);
+ assert.match(migration,/orientation/);
+ assert.match(migration,/moderated_by := NULL/);
+});
+
+test("video posts are automatically checked after upload without human approval copy",()=>{
+ const site=read("../site/index.html");
+ assert.match(site,/functions\.invoke\('valex-auto-moderate',[\s\S]*postId:ins\.data\.id/);
+ assert.match(site,/functions\.invoke\('valex-auto-moderate',[\s\S]*assetId/);
+ assert.match(site,/moderatePendingShopMedia\(S\.shop\.id\)/);
+ assert.match(site,/\.limit\(3\)/);
+ assert.doesNotMatch(site,/visible uniquement après validation humaine/);
+});
