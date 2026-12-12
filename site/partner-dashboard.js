@@ -456,27 +456,28 @@
         ? "Proposition de renouvellement envoyée. Le partenaire doit encore répondre."
         : "Le propriétaire propose de renouveler ce contrat pour une année supplémentaire.", "info");
     }
+    const actionStatus = effectiveStatus;
     if (ownerMode) {
       const actions = add(box, el("div", null, "partner-record__actions"));
-      if (agreement.status === "active") {
+      if (actionStatus === "active") {
         add(actions, button(S.expanded === agreement.id ? "Fermer les réglages" : "Gérer les autorisations", "btn--primary", () => {
           S.expanded = S.expanded === agreement.id ? null : agreement.id; renderCurrent();
         }));
         add(actions, button("Suspendre temporairement", "btn--quiet", () => suspendAgreement(agreement.id)));
         add(actions, button("Révoquer définitivement", "btn--danger", () => revokeAgreement(agreement.id)));
-      } else if (agreement.status === "suspended") {
+      } else if (actionStatus === "suspended") {
         add(actions, button("Réactiver le partenariat", "btn--primary", () => resumeAgreement(agreement.id)));
         add(actions, button("Révoquer définitivement", "btn--danger", () => revokeAgreement(agreement.id)));
       }
-      const canRenew = ["active","expired"].includes(agreement.status) &&
-        (agreement.status === "expired" || new Date(agreement.ends_at).getTime() <= Date.now() + 30 * 86400000);
+      const canRenew = ["active","expired"].includes(actionStatus) &&
+        (actionStatus === "expired" || new Date(agreement.ends_at).getTime() <= Date.now() + 30 * 86400000);
       if (canRenew && !pendingRenewal) {
         add(actions, button("Proposer un renouvellement", "btn--quiet", () => requestAgreementRenewal(agreement.id)));
       }
       if (pendingRenewal) {
         add(actions, button("Annuler le renouvellement", "btn--quiet", () => cancelAgreementRenewal(pendingRenewal.id)));
       }
-      if (S.expanded === agreement.id && agreement.status === "active") permissionEditor(box, agreement);
+      if (S.expanded === agreement.id && actionStatus === "active") permissionEditor(box, agreement);
     } else if (pendingRenewal) {
       const actions = add(box, el("div", null, "partner-record__actions"));
       add(actions, button("Accepter le renouvellement", "btn--primary", () => decideAgreementRenewal(pendingRenewal.id, true)));
