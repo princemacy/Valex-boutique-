@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const read = path => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+const read = path => readFileSync(new URL(\`../\${path}\`, import.meta.url), "utf8");
 const migration = read("sql/2026-12-12-influencer-partner-commission-launch-5pct.sql");
 const guard = read("sql/2026-12-12-influencer-attribution-single-window-guard.sql");
 const defaults = read("sql/2026-12-12-influencer-commission-default-5pct.sql");
@@ -14,21 +14,23 @@ test("le taux officiel du programme est de 5 %, exprimé en points de base", () 
   assert.match(migration, /commission_rate_bps\s+SET DEFAULT 500/);
   assert.match(migration, /rate_bps\s+SET DEFAULT 500/);
   assert.match(migration, /v_rate<>500/);
+  assert.match(defaults, /ALTER COLUMN seller_commission_rate_bps SET DEFAULT 500/);
 });
 
 test("la fenêtre de commission commence au lancement public et dure 12 mois", () => {
   assert.match(migration, /ADD COLUMN IF NOT EXISTS launched_at timestamptz/);
   assert.match(migration, /NEW\.status::text = 'approved'/);
   assert.match(migration, /NEW\.launched_at/);
-  assert.match(migration, /interval '12 months'/);
-  assert.match(migration, /commission_launch_at/);
-  assert.match(migration, /NEW\.created_at >= GREATEST\(a\.starts_at,v_launch\)/);
+  assert.match(separateWindow, /commission_starts_at = GREATEST\(a\.accepted_at, NEW\.launched_at\)/);
+  assert.match(separateWindow, /commission_ends_at = NEW\.launched_at \+ interval '12 months'/);
+  assert.match(separateWindow, /NEW\.created_at >= a\.commission_starts_at/);
+  assert.match(separateWindow, /NEW\.created_at < a\.commission_ends_at/);
 });
 
 test("la commission reste conditionnée à une commande payée et livrée", () => {
   assert.match(migration, /NEW\.status::text <> 'delivered' OR NEW\.payment_status NOT IN \('received','paid'\)/);
-  assert.match(migration, /ON CONFLICT\(order_id\) DO NOTHING/);
-  assert.match(migration, /v_partner\\s*=\\s*v_seller/);
+  assert.match(separateWindow, /ON CONFLICT\(order_id\) DO NOTHING/);
+  assert.match(separateWindow, /v_partner\s*=\s*v_seller/);
 });
 
 test("aucune migration ne modifie les flux de paiement ni les anciennes commissions", () => {
@@ -49,8 +51,6 @@ test("les dates de commission sont séparées des dates d'accès au partenariat"
   assert.match(separateWindow, /SET commission_launch_at = NEW\.launched_at,[\s\S]*commission_starts_at = GREATEST\(a\.accepted_at, NEW\.launched_at\),[\s\S]*commission_ends_at = NEW\.launched_at \+ interval '12 months'/);
   assert.doesNotMatch(separateWindow, /^\s+starts_at\s*=/m);
   assert.doesNotMatch(separateWindow, /^\s+ends_at\s*=/m);
-  assert.match(separateWindow, /NEW\.created_at >= a\.commission_starts_at/);
-  assert.match(separateWindow, /NEW\.created_at < a\.commission_ends_at/);
 });
 
 test("la valeur par défaut de configuration reste à 500 points de base", () => {
