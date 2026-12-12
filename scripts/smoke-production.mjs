@@ -48,6 +48,7 @@ async function checkResponsiveHome(browser, viewport, mobile = false) {
 
   const response = await page.goto(baseUrl + "/", { waitUntil: "domcontentloaded", timeout: 60000 });
   assert.equal(response?.status(), 200, "homepage should return HTTP 200");
+  await page.waitForFunction(() => typeof window.VAlexQG?.loadAccess === "function", null, { timeout: 10000 });
   await page.waitForTimeout(1200);
 
   const metrics = await page.evaluate(() => ({
@@ -158,7 +159,7 @@ async function checkAiStudio(browser) {
   const response = await page.goto(baseUrl + "/ai-studio", { waitUntil: "domcontentloaded", timeout: 60000 });
   assert.equal(response?.status(), 200, "AI Hub entry should return HTTP 200");
   await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
-  assert.ok(loaded.some((url) => url.endsWith("/ai-hub.js")), "AI Hub client bundle should load from the Worker");
+  assert.ok(loaded.some((url) => { try { return new URL(url).pathname === "/ai-hub.js"; } catch (_) { return false; } }), "AI Hub client bundle should load from the Worker");
   const result = await page.evaluate(() => ({
     title: document.title,
     width: document.documentElement.scrollWidth,
@@ -187,14 +188,14 @@ async function checkPrivacyConsent(browser) {
   await page.reload({ waitUntil: "domcontentloaded" });
   assert.equal(await page.locator("#va-analytics-consent").count(), 0, "saved consent must not reopen the banner");
   assert.equal(await page.locator("#va-analytics-settings").count(), 0, "no floating privacy shortcut should be recreated");
-  await page.evaluate(() => { location.hash = "#/confidentialite"; });
-  const settings = page.locator("#view [data-va-analytics-settings]");
-  await settings.waitFor({ state: "visible", timeout: 10000 });
-  await settings.click();
-  await page.locator("#va-analytics-consent").waitFor({ state: "visible", timeout: 5000 });
-  assert.deepEqual(errors, [], "privacy settings should not throw uncaught JavaScript errors");
+  // Le sous-domaine juridique est externe au Worker local. Vérifier son mapping
+  // dans le routeur sans déclencher une navigation réseau hors environnement.
+  const inlineScripts = await page.locator("script").evaluateAll((nodes) => nodes.map((node) => node.textContent || "").join("\n"));
+  assert.ok(inlineScripts.includes("'confidentialite':'https://confidentialite.valexboutique.store/'"), "privacy route must point to the VAlex-branded legal subdomain");
+  assert.deepEqual(errors, [], "privacy consent lifecycle should not throw uncaught JavaScript errors");
   await context.close();
 }
+
 async function checkAuthEmailCooldown(browser) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, ignoreHTTPSErrors: true });
   const page = await context.newPage();
