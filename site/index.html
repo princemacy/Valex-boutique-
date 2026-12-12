@@ -5001,10 +5001,10 @@ Object.assign(V,{
     const ev=(o.order_events||[]).sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
     const steps=['pending','confirmed','shipped','delivered'], si=steps.indexOf(o.status);
     const sh=o.shops||{};
-    this.set('<div class="phead enter"><div class="phead__t"><h1>'+esc(o.number)+'</h1><p>'+esc(sh.name||'')+' · '+fdt(o.created_at)+'</p></div><span class="badge '+ORDER_BADGE[o.status]+'">'+ORDER_LABEL[o.status]+'</span></div>'+
+    this.set('<div class="phead enter"><div class="phead__t"><h1>'+esc(o.number)+'</h1><p>'+esc(sh.name||'')+' · '+fdt(o.created_at)+'</p></div><span class="badge '+ORDER_BADGE[o.status]+'">'+(o.fulfillment_state==='delivered_pending_confirmation'?'À confirmer par e-mail':ORDER_LABEL[o.status])+'</span></div>'+
       (o.status!=='cancelled'?'<div class="steps enter">'+['Envoyée','Acceptée','En route','Livrée'].map((t,i)=>'<span class="'+(i<=si?'on':'')+'"><i></i>'+t+'</span>').join('')+'</div>':
         '<div class="demo-note enter">'+ico('alert',2)+'<span>Commande annulée'+(o.cancel_reason?' : '+esc(o.cancel_reason):'')+'. Le stock a été remis en vente.</span></div>')+
-      (o.status!=='delivered'&&o.status!=='cancelled'&&code?'<div class="codebox enter"><span>Code de réception</span><b>'+esc(code)+'</b><p>Donnez ce code au livreur <u>seulement</u> quand vous avez l\'article en main. Il confirme la livraison.</p></div>':'')+
+      (o.fulfillment_state!=='delivered_pending_confirmation'&&o.fulfillment_state!=='confirmed_received'&&o.status!=='cancelled'&&code?'<div class="codebox enter"><span>Code de remise</span><b>'+esc(code)+'</b><p>Donnez ce code au vendeur ou au livreur uniquement lorsque la commande vous est remise. Vous devrez ensuite confirmer la réception avec le code envoyé à votre e-mail.</p></div>':'')+
       '<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>Articles</h3></div><div class="card__b" style="display:grid;gap:10px">'+
       (o.order_items||[]).map(it=>'<div><div class="citem" style="border:0;padding:0"><span class="citem__img">'+(it.image_path?'<img src="'+attr(prodImg(it.image_path))+'" alt="">':'')+'</span>'+
         '<span class="citem__b"><strong>'+esc(it.title)+'</strong><span class="t-small">'+esc(it.variant_label||'')+' × '+it.qty+'</span></span><b class="price">'+gds(it.line_total_cents||it.unit_price_cents*it.qty)+'</b></div></div>').join('')+
@@ -5017,12 +5017,12 @@ Object.assign(V,{
       '<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>Historique</h3></div><div class="card__b"><ul class="tl">'+ev.map(e=>'<li><b>'+esc(EVENT_LABEL[e.status]||e.status)+'</b><span>'+fdt(e.created_at)+(e.note?' · '+esc(e.note):'')+'</span></li>').join('')+'</ul></div></div>'+
       '<div class="btn-row enter" style="margin-top:14px">'+
       ((sh.whatsapp||sh.phone)?'<a class="btn btn--wa" target="_blank" rel="noopener" href="'+waLink(sh.whatsapp||sh.phone,'Bonjour '+sh.name+', au sujet de ma commande '+o.number+' sur VAlex Boutique.')+'">'+ico('wa')+'Écrire au vendeur</a>':'')+
-      (['confirmed','shipped'].includes(o.status)?'<button class="btn btn--pri" id="gotIt">J\'ai reçu ma commande</button>':'')+
+      (o.fulfillment_state==='delivered_pending_confirmation'?'<button class="btn btn--pri" id="gotIt">Confirmer la réception</button>':'')+
       (o.status==='pending'?'<button class="btn btn--danger" id="cancelIt">Annuler</button>':'')+
       '<button class="btn btn--ghost btn--sm" id="repO">'+ico('flag')+'Problème</button></div>');
     const act=async (a,note)=>{const {error}=await sb.rpc('order_action',{p_order:o.id,p_action:a,p_code:null,p_note:note||null});
       if(error)return fail(error,'Commande'); toast('Commande mise à jour.'); this.orderDetail(id);};
-    const g=$('#gotIt'); if(g)g.onclick=async ()=>{ if(await ask({title:'Vous avez bien reçu votre commande ?',body:'<p>Confirmez seulement si vous avez l\'article en main et qu\'il correspond.</p>',ok:'Oui, reçu'}))act('received'); };
+    const g=$('#gotIt'); if(g)g.onclick=async ()=>{try{if(!window.VAlexOrders)throw new Error('Le module de commandes est indisponible.');const issued=await window.VAlexOrders.issueReceiptCode(o.id);const ok=await ask({title:'Code envoyé par e-mail',body:'<p>Un code à six chiffres a été envoyé à <strong>'+esc(issued.email)+'</strong>. Saisissez-le pour confirmer la réception et débloquer le paiement.</p><div class="field"><label for="receiptOtp">Code de confirmation</label><input id="receiptOtp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000" required></div>',ok:'Confirmer la réception'});if(!ok)return;const otp=String($('#receiptOtp')?.value||'').replace(/\D/g,'').slice(0,6);if(otp.length!==6)throw new Error('Entrez le code à six chiffres reçu par e-mail.');const result=await window.VAlexOrders.confirmReceipt(o.id,otp);if(!result.ok)throw new Error(result.message||'Code de confirmation incorrect.');toast(result.message);this.orderDetail(id)}catch(e){fail(e,'Confirmation de réception')}};
     const c=$('#cancelIt'); if(c)c.onclick=async ()=>{ if(await ask({title:'Annuler la commande ?',body:'<div class="field" style="margin:0"><label for="cR">Raison <span class="opt">— facultatif</span></label><input type="text" id="cR"></div>',ok:'Annuler la commande',cancel:'Garder',danger:true}))act('cancel',$('#cR')?$('#cR').value:''); };
     $('#repO').onclick=()=>reportDialog('order',o.id);
   },
@@ -5055,7 +5055,7 @@ Object.assign(V,{
       (o.ship_phone?'<a class="btn btn--sm btn--wa" target="_blank" rel="noopener" href="'+waLink(o.ship_phone,msg)+'">'+ico('wa')+'Client</a>':'')+
       (o.status==='pending'?'<button class="btn btn--sm btn--pri" data-oa="confirm" data-o="'+attr(o.id)+'">Accepter</button>':'')+
       (['pending','confirmed'].includes(o.status)?'<button class="btn btn--sm" data-oa="ship" data-o="'+attr(o.id)+'">Marquer envoyée</button>':'')+
-      (['confirmed','shipped'].includes(o.status)?'<button class="btn btn--sm btn--mango" data-oa="deliver" data-o="'+attr(o.id)+'">Livrée (code)</button>':'')+
+      (['confirmed','shipped'].includes(o.status)&&o.fulfillment_state!=='delivered_pending_confirmation'?'<button class="btn btn--sm btn--mango" data-oa="deliver" data-o="'+attr(o.id)+'">Signaler la remise (code)</button>':'')+
       (o.payment_status==='declared'&&o.status!=='cancelled'?'<button class="btn btn--sm" data-oa="paid" data-o="'+attr(o.id)+'">Paiement reçu</button>':'')+
       (['pending','confirmed'].includes(o.status)?'<button class="btn btn--sm btn--danger" data-oa="cancel" data-o="'+attr(o.id)+'">Refuser</button>':'')+
       '</div></div>';}).join('')
@@ -6578,7 +6578,7 @@ const HOWTO='<details class="howto"><summary>'+ico('help',2)+'Comment avancent l
   '<li><b>En attente</b> — le client vient de commander. Le vendeur a <b>24 heures</b> pour toucher « Accepter ». Passé ce délai, la commande est annulée toute seule, le stock revient et le client est prévenu.</li>'+
   '<li><b>Acceptée</b> — le vendeur s\'engage et prépare le colis. Le client voit « En préparation ».</li>'+
   '<li><b>Expédiée</b> — le vendeur touche « Marquer expédiée » quand le colis part (ou « Prête à retirer » si le client vient la chercher).</li>'+
-  '<li><b>Livrée</b> — à la remise, le client donne son code à 6 chiffres ; le vendeur le tape. C\'est la preuve de livraison. Le client peut aussi confirmer lui-même.</li>'+
+  '<li><b>Remise signalée</b> — à la remise, le client donne son code à 6 chiffres ; le vendeur le saisit. La commande attend ensuite la confirmation du client par le code envoyé à son e-mail.</li>'+
   '<li><b>Annulée</b> — refus du vendeur (avec une raison), annulation par le client tant que c\'est « En attente », ou délai de 24 h dépassé.</li></ol>'+
   '<p class="t-small">Après 7 jours « Expédiée » sans livraison, le client peut ouvrir un « Problème » : le QG examine.</p></details>';
 
@@ -6594,7 +6594,7 @@ V.orders=async function(){
   const l=all.filter(o=>o.status===t);
   $('#ores').innerHTML=l.length?l.map(o=>{
     const urgent=o.status==='pending'&&o.accept_by&&(new Date(o.accept_by)-Date.now())<3*36e5;
-    return '<div class="card ocard" style="margin-bottom:12px"><div class="card__h"><h3>'+esc(o.number)+'</h3><span class="badge '+ORDER_BADGE[o.status]+'" style="margin-left:auto">'+ORDER_LABEL[o.status]+'</span></div>'+
+    return '<div class="card ocard" style="margin-bottom:12px"><div class="card__h"><h3>'+esc(o.number)+'</h3><span class="badge '+ORDER_BADGE[o.status]+'" style="margin-left:auto">'+(o.fulfillment_state==='delivered_pending_confirmation'?'Confirmation client attendue':ORDER_LABEL[o.status])+'</span></div>'+
     (o.status==='pending'&&o.accept_by?'<div class="timer'+(urgent?' urgent':'')+'">'+ico('clock',2)+'<span>À accepter avant le <b>'+fdt(o.accept_by)+'</b> · reste '+left(o.accept_by)+'</span></div>':'')+
     '<div class="card__b">'+
     (o.order_items||[]).map(it=>'<div class="citem" style="border:0;padding:4px 0"><span class="citem__img">'+(it.image_path?'<img src="'+attr(prodImg(it.image_path))+'" alt="">':'')+'</span><span class="citem__b"><strong>'+esc(it.title)+'</strong><span class="t-small">'+esc(it.variant_label||'')+' × '+it.qty+'</span></span><b class="price">'+gds(it.line_total_cents||it.unit_price_cents*it.qty)+'</b></div>').join('')+
@@ -6629,7 +6629,7 @@ V.orders=async function(){
     if(a==='paid'&&!await ask({title:'Paiement bien reçu ?',body:'<p>Vérifiez sur votre téléphone que le transfert est arrivé avant de confirmer.</p>',ok:'Oui, reçu'}))return;
     const {error}=await sb.rpc('order_action',{p_order:b.dataset.o,p_action:a,p_code:code,p_note:note});
     if(error)return fail(error,'Commande');
-    toast('Commande mise à jour.'); go('#/commandes?t='+({confirm:'confirmed',ship:'shipped',deliver:'delivered',cancel:'cancelled'}[a]||t));
+    toast(a==='deliver'?'Remise signalée. Le client doit confirmer par e-mail.':'Commande mise à jour.'); go('#/commandes?t='+({confirm:'confirmed',ship:'shipped',deliver:'shipped',cancel:'cancelled'}[a]||t));
   });
 };
 

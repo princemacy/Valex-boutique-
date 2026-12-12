@@ -1,0 +1,42 @@
+name: Secure order receipt OTP isolated SQL
+
+on:
+  pull_request:
+    paths:
+      - "supabase/migrations/20261212233000_secure_order_receipt_otp_email.sql"
+      - "tests/sql/order-receipt-otp-*.sql"
+      - ".github/workflows/order-receipt-otp-sql.yml"
+  workflow_dispatch:
+
+jobs:
+  migration-smoke:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: valex_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d valex_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Prepare isolated order OTP schema
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d valex_test -v ON_ERROR_STOP=1 -f tests/sql/order-receipt-otp-setup.sql
+      - name: Apply secure order receipt OTP migration
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d valex_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261212233000_secure_order_receipt_otp_email.sql
+      - name: Verify email OTP, handoff state, push exclusion, and wallet release
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d valex_test -v ON_ERROR_STOP=1 -f tests/sql/order-receipt-otp-test.sql

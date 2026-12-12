@@ -79,9 +79,10 @@ export async function issueReceiptCode(orderId) {
     buildIssueParams({ orderId }),
   );
   if (error) throw new Error(error.message || "code_reception_refuse");
-  const code = String(data ?? "");
-  if (!/^[0-9]{6}$/.test(code)) throw new Error("code_reception_invalide");
-  return code;
+  if (!data || data.ok !== true || data.sent !== true || typeof data.email !== "string") {
+    throw new Error("Le code de confirmation n'a pas pu être envoyé par e-mail.");
+  }
+  return data;
 }
 
 export async function confirmReceipt(orderId, code) {
