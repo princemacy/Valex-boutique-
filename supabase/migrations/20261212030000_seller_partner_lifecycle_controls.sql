@@ -24,6 +24,10 @@ CREATE TABLE IF NOT EXISTS public.seller_partner_suspensions (
   CHECK (resumed_at IS NULL OR resumed_at > suspended_at)
 );
 
+CREATE UNIQUE INDEX IF NOT EXISTS seller_partner_one_active_contract_idx
+  ON public.seller_partner_agreements(shop_id, partner_id)
+  WHERE status = 'active';
+
 CREATE INDEX IF NOT EXISTS seller_partner_suspensions_open_idx
   ON public.seller_partner_suspensions(agreement_id, suspended_at DESC)
   WHERE resumed_at IS NULL;
@@ -64,6 +68,90 @@ CREATE POLICY seller_partner_renewals_read_participants
   ON public.seller_partner_renewal_requests
   FOR SELECT TO authenticated
   USING (seller_id = (SELECT auth.uid()) OR partner_id = (SELECT auth.uid()));
+
+CREATE OR REPLACE FUNCTION public.seller_partner_invitation_decide(
+  p_token text,
+  p_accept boolean,
+  p_permissions text[] DEFAULT '{}'::text[]
+)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, private, pg_temp
+AS $function$
+DECLARE
+  v_user uuid := (SELECT auth.uid());
+  v_email text;
+  v_inv public.seller_partner_invitations%rowtype;
+  v_id uuid;
+  v_allowed text[] := ARRAY[
+    'products.read','products.create','products.update','products.delete',
+    'media.manage','metrics.views','orders.read','orders.customer_name',
+    'shop.content.update'
+  ];
+BEGIN
+  IF v_user IS NULL THEN RAISE EXCEPTION 'Connectez-vous.'; END IF;
+
+  SELECT lower(email) INTO v_email
+  FROM auth.users
+  WHERE id = v_user AND email_confirmed_at IS NOT NULL;
+  IF v_email IS NULL THEN RAISE EXCEPTION 'Confirmez votre adresse e-mail VAlex avant de répondre.'; END IF;
+  IF coalesce(p_token,'') = '' THEN RAISE EXCEPTION 'Invitation invalide.'; END IF;
+
+  SELECT * INTO v_inv
+  FROM public.seller_partner_invitations
+  WHERE token_hash = encode(extensions.digest(convert_to(p_token,'UTF8'),'sha256'),'hex')
+  FOR UPDATE;
+
+  IF v_inv.id IS NULL OR v_inv.status <> 'pending' OR v_inv.expires_at <= now() THEN
+    RAISE EXCEPTION 'Invitation expirée, annulée ou déjà utilisée.';
+  END IF;
+  IF v_email <> v_inv.invited_email THEN
+    RAISE EXCEPTION 'Cette invitation a été envoyée à une autre adresse e-mail.';
+  END IF;
+  IF v_user = v_inv.seller_id THEN RAISE EXCEPTION 'Le vendeur ne peut pas accepter sa propre invitation.'; END IF;
+
+  IF NOT p_accept THEN
+    UPDATE public.seller_partner_invitations
+    SET status = 'declined', accepted_by = v_user, accepted_at = now(), updated_at = now()
+    WHERE id = v_inv.id;
+    RETURN NULL;
+  END IF;
+
+  IF p_permissions IS NULL OR NOT (p_permissions <@ v_allowed) THEN
+    RAISE EXCEPTION 'Liste de permissions invalide.';
+  END IF;
+
+  UPDATE public.seller_partner_agreements
+  SET status = 'expired', updated_at = now()
+  WHERE shop_id = v_inv.shop_id AND partner_id = v_user
+    AND status = 'active' AND ends_at <= now();
+
+  IF EXISTS (
+    SELECT 1 FROM public.seller_partner_agreements
+    WHERE shop_id = v_inv.shop_id AND partner_id = v_user
+      AND status = 'active' AND ends_at > now()
+  ) THEN
+    RAISE EXCEPTION 'Un partenariat actif existe déjà pour ce compte et cette boutique.';
+  END IF;
+
+  INSERT INTO public.seller_partner_agreements(
+    shop_id,seller_id,partner_id,invitation_id,permissions,accepted_terms,
+    commission_rate_bps,term_days,starts_at,ends_at
+  )
+  VALUES (
+    v_inv.shop_id,v_inv.seller_id,v_user,v_inv.id,'{}'::text[],true,
+    500,365,now(),now() + interval '365 days'
+  )
+  RETURNING id INTO v_id;
+
+  UPDATE public.seller_partner_invitations
+  SET status = 'accepted', accepted_by = v_user, accepted_at = now(), updated_at = now()
+  WHERE id = v_inv.id;
+
+  RETURN v_id;
+END;
+$function$;
 
 CREATE OR REPLACE FUNCTION public.seller_partner_suspend(
   p_agreement_id uuid,
@@ -133,6 +221,16 @@ BEGIN
   FOR UPDATE OF a;
 
   IF v_agreement.id IS NULL THEN RETURN false; END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM public.seller_partner_agreements a
+    WHERE a.shop_id = v_agreement.shop_id
+      AND a.partner_id = v_agreement.partner_id
+      AND a.status = 'active' AND a.ends_at > now()
+      AND a.id <> v_agreement.id
+  ) THEN
+    RAISE EXCEPTION 'Un autre contrat actif existe déjà pour cette boutique et ce partenaire.';
+  END IF;
 
   SELECT id INTO v_suspension
   FROM public.seller_partner_suspensions
