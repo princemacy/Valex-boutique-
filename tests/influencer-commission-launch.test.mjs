@@ -9,6 +9,7 @@ const defaults = read("sql/2026-12-12-influencer-commission-default-5pct.sql");
 const separateWindow = read("sql/2026-12-12-separate-partner-commission-window-from-access.sql");
 const immutableLaunch = read("sql/2026-12-12-immutable-shop-launch-timestamp.sql");
 const repairWindow = read("sql/2026-12-12-repair-partner-commission-window-backfill.sql");
+const enforceAttribution = read("sql/2026-12-12-enforce-influencer-attribution-5pct.sql");
 
 test("le taux officiel du programme est de 5 %, exprimé en points de base", () => {
   assert.match(migration, /seller_commission_rate_bps\s*=\s*500/);
@@ -71,4 +72,10 @@ test("les fenêtres commission incomplètes sont réparées sans modifier les dr
   assert.match(repairWindow, /commission_ends_at = NEW\.launched_at \+ interval '12 months'/);
   assert.doesNotMatch(repairWindow, /^\s+starts_at\s*=/m);
   assert.doesNotMatch(repairWindow, /^\s+ends_at\s*=/m);
+});
+
+test("toute nouvelle attribution influenceur reçoit obligatoirement 500 points de base", () => {
+  assert.match(enforceAttribution, /NEW\.commission_rate_bps := 500/);
+  assert.match(enforceAttribution, /BEFORE INSERT ON public\.influencer_shop_attributions/);
+  assert.match(enforceAttribution, /REVOKE ALL ON FUNCTION private\.enforce_influencer_attribution_5pct\(\)/);
 });
