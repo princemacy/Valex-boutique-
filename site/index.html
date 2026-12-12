@@ -2205,6 +2205,11 @@ async function upload(bucket,file,max,q,opts){
     }
     STAGED_MEDIA_URLS.set(path,signed.signedUrl);
     if(claim.assetId)STAGED_MEDIA_ASSETS.set(path,claim.assetId);
+    if(bucket==='shop-logos'&&claim.assetId){
+      const {data:decision,error:moderationError}=await sb.functions.invoke('valex-auto-moderate',{body:{assetId:claim.assetId}});
+      if(moderationError)console.warn('[VAlex] contrôle IA du logo en attente',moderationError);
+      if(decision?.published){STAGED_MEDIA_URLS.delete(path);STAGED_MEDIA_ASSETS.delete(path);}
+    }
   }
   return path;
 }
@@ -2238,6 +2243,15 @@ async function attachStagedProductMedia(paths,productId){
     if(!asset.product_id){
       const {error:attachError}=await sb.rpc('storage_attach_product',{p_asset:asset.id,p_product:productId});
       if(attachError)throw attachError;
+    }
+  }
+  // Publication autonome : chaque photo rattachée passe par l'IA, jamais par une approbation humaine.
+  for(const asset of assets.filter(a=>a.bucket==='media-staging'&&['pending','quarantined'].includes(a.status))){
+    const {data:decision,error:moderationError}=await sb.functions.invoke('valex-auto-moderate',{body:{assetId:asset.id}});
+    if(moderationError)console.warn('[VAlex] contrôle IA photo en attente',asset.id,moderationError);
+    if(decision?.published){
+      STAGED_MEDIA_URLS.delete(asset.storage_path);
+      STAGED_MEDIA_ASSETS.delete(asset.storage_path);
     }
   }
   return {pending:assets.filter(a=>a.bucket==='media-staging'&&['pending','quarantined'].includes(a.status)).length};
@@ -6356,7 +6370,12 @@ async function publishVideo(){
     const up=await sb.storage.from('product-videos').upload(path,file,{contentType:file.type||'video/mp4',upsert:false});if(up.error)throw up.error;
     const ins=await sb.from('video_posts').insert({user_id:S.user.id,shop_id:S.shop?.id||null,title,category,caption:caption||null,author_name:displayName,author_avatar_url:profile.avatar_url||null,storage_path:path}).select('id').single();
     if(ins.error)throw ins.error;
-    toast('Vidéo envoyée à la modération. Elle sera visible après validation.');V.feed(ins.data.id);
+    const {data:moderation,error:moderationError}=await sb.functions.invoke('valex-auto-moderate',{body:{postId:ins.data.id}});
+    if(moderationError)toast('Vidéo enregistrée en privé. Le contrôle IA doit être relancé.');
+    else if(moderation?.status==='published')toast('Publication vérifiée et publiée automatiquement.');
+    else if(moderation?.status==='rejected')toast('Publication refusée par le contrôle automatique.');
+    else toast('Publication conservée en privé : contrôle IA complémentaire nécessaire.');
+    V.feed(ins.data.id);
   }catch(err){
     if(path){try{await sb.storage.from('product-videos').remove([path]);}catch(cleanErr){console.warn('[VAlex] nettoyage vidéo non référencée',cleanErr);}}
     fail(err,'Publication vidéo');
@@ -6377,7 +6396,7 @@ async function publishProductVideo(){
   const {data:ps,error}=await sb.from('products').select('id,title,video_path').eq('shop_id',S.shop.id).order('created_at',{ascending:false});
   if(error){fail(error,'Produits');return;}
   if(!(ps||[]).length){if(await ask({title:'Vidéo produit',body:'<p>Ajoutez d’abord un produit à votre boutique.</p>',ok:'Ajouter un produit',cancel:'Fermer'}))go('#/produits/nouveau');return;}
-  const ok=await ask({title:'Vidéo de produit',body:'<div class="field"><label for="vpP">Produit</label><select id="vpP">'+ps.map(p=>'<option value="'+attr(p.id)+'">'+esc(p.title)+(p.video_path?' (vidéo déjà validée)':'')+'</option>').join('')+'</select></div><div class="field"><label for="vpF">Vidéo</label><input type="file" id="vpF" accept="video/mp4,video/webm,video/quicktime" capture="environment"><div class="hint">30 Mo maximum. La vidéo sera visible après validation.</div></div>',ok:'Envoyer à la modération'});
+  const ok=await ask({title:'Vidéo de produit',body:'<div class="field"><label for="vpP">Produit</label><select id="vpP">'+ps.map(p=>'<option value="'+attr(p.id)+'">'+esc(p.title)+(p.video_path?' (vidéo déjà publiée)':'')+'</option>').join('')+'</select></div><div class="field"><label for="vpF">Vidéo</label><input type="file" id="vpF" accept="video/mp4,video/webm,video/quicktime" capture="environment"><div class="hint">30 Mo maximum. Contrôle automatique par IA avant publication.</div></div>',ok:'Publier'});
   if(!ok)return;
   const pid=$('#vpP')?.value,file=$('#vpF')?.files?.[0];
   if(!file)return toast('Choisissez une vidéo.');
@@ -6395,7 +6414,11 @@ async function publishProductVideo(){
     assetId=claim.assetId;
     const up=await sb.storage.from('video-staging').upload(path,file,{contentType:file.type,upsert:false});
     if(up.error)throw up.error;
-    toast('Vidéo envoyée en stockage privé. Elle sera publiée uniquement après validation humaine.');
+    const {data:moderation,error:moderationError}=await sb.functions.invoke('valex-auto-moderate',{body:{assetId}});
+    if(moderationError)toast('Vidéo conservée en privé. Le contrôle IA doit être relancé.');
+    else if(moderation?.status==='published')toast('Vidéo produit vérifiée et publiée automatiquement.');
+    else if(moderation?.status==='rejected')toast('Vidéo produit refusée par le contrôle automatique.');
+    else toast('Vidéo conservée en privé : contrôle IA complémentaire nécessaire.');
   }catch(err){
     if(path){try{await sb.storage.from('video-staging').remove([path]);}catch(cleanErr){console.warn('[VAlex] nettoyage vidéo staging',cleanErr);}}
     if(assetId)await storageRelease(assetId,'échec de téléversement vidéo');
