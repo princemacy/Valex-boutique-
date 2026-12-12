@@ -58,6 +58,11 @@ CREATE TABLE public.test_refund_queue(order_id uuid PRIMARY KEY, reason text);
 CREATE TABLE public.test_notifications(
   user_id uuid, kind text, title text, body text, idempotency_key text, payload jsonb
 );
+CREATE TABLE public.influencer_commission_payout_allocations(
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  withdrawal_id uuid NOT NULL,
+  status text NOT NULL DEFAULT 'reserved'
+);
 
 CREATE OR REPLACE FUNCTION public._restock(p_order uuid)
 RETURNS void LANGUAGE plpgsql AS $$
@@ -82,3 +87,22 @@ BEGIN
   INSERT INTO public.test_notifications(user_id,kind,title,body,idempotency_key,payload)
   VALUES(p_user,p_kind,p_title,p_body,p_key,p_payload);
 END $$;
+
+CREATE OR REPLACE FUNCTION public.notify_withdrawal_event()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.status IS DISTINCT FROM OLD.status THEN
+    PERFORM public.notify_user(
+      NEW.user_id,
+      'withdrawal_' || NEW.status,
+      'Retrait ' || NEW.status,
+      'Votre retrait est ' || NEW.status || '.',
+      'withdrawal:' || NEW.id::text || ':status:' || NEW.status,
+      jsonb_build_object('withdrawal_id',NEW.id,'status',NEW.status)
+    );
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER withdrawal_requests_notify
+AFTER UPDATE OF status ON public.withdrawal_requests
+FOR EACH ROW EXECUTE FUNCTION public.notify_withdrawal_event();
