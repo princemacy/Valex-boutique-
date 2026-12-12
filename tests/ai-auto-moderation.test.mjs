@@ -20,7 +20,7 @@ test("AI media moderation publishes only high-confidence compliant staged assets
 test("AI decisions do not require a human reviewer and only service role can change video moderation",()=>{
  const migration=read("../supabase/migrations/20261212150000_ai_auto_moderation_and_media_orientation.sql");
  assert.match(migration,/current_setting\('request\.jwt\.claim\.role', true\) = 'service_role'/);
- assert.match(migration,/IF NOT v_service_role AND NOT public\.is_admin\(\) THEN/);
+ assert.match(migration,/IF NOT v_service_role AND NOT COALESCE\(public\.is_admin\(\), false\) THEN/);
  assert.match(migration,/moderation_provider/);
  assert.match(migration,/moderation_confidence/);
  assert.match(migration,/orientation/);
