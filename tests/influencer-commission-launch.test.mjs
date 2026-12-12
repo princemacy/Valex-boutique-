@@ -11,6 +11,7 @@ const immutableLaunch = read("sql/2026-12-12-immutable-shop-launch-timestamp.sql
 const repairWindow = read("sql/2026-12-12-repair-partner-commission-window-backfill.sql");
 const enforceAttribution = read("sql/2026-12-12-enforce-influencer-attribution-5pct.sql");
 const cancelReversal = read("sql/2026-12-12-influencer-commission-cancel-reversal.sql");
+const rate8pct = read("supabase/migrations/20261212211000_influencer_attribution_commission_8pct.sql");
 
 test("le taux officiel du programme est de 5 %, exprimé en points de base", () => {
   assert.match(migration, /seller_commission_rate_bps\s*=\s*500/);
@@ -46,7 +47,7 @@ test("aucune migration ne modifie les flux de paiement ni les anciennes commissi
 test("une boutique ne peut recevoir deux attributions simultanées pendant sa fenêtre de commission", () => {
   assert.match(guard, /v_shop\.launched_at IS NULL OR v_shop\.launched_at \+ interval '12 months' > v_start/);
   assert.match(guard, /commission_rate_bps/);
-  assert.match(guard, /v_rate<>500/);
+  assert.match(rate8pct, /v_rate <> 800/);
 });
 
 test("les dates de commission sont séparées des dates d'accès au partenariat", () => {
@@ -57,8 +58,12 @@ test("les dates de commission sont séparées des dates d'accès au partenariat"
   assert.doesNotMatch(separateWindow, /^\s+ends_at\s*=/m);
 });
 
-test("la valeur par défaut de configuration reste à 500 points de base", () => {
-  assert.match(defaults, /ALTER COLUMN seller_commission_rate_bps SET DEFAULT 500/);
+test("la configuration courante est portée à 800 points de base sans modifier les taux historiques", () => {
+  assert.match(rate8pct, /ALTER COLUMN seller_commission_rate_bps SET DEFAULT 800/);
+  assert.match(rate8pct, /SET seller_commission_rate_bps = 800/);
+  assert.match(rate8pct, /IN \\(200, 500, 800\\)/);
+  assert.doesNotMatch(rate8pct, /UPDATE public\\.influencer_shop_attributions\\s+SET/);
+  assert.doesNotMatch(rate8pct, /UPDATE public\\.influencer_commissions\\s+SET/);
 });
 
 test("la date de lancement est fixée par le serveur et reste immuable", () => {
