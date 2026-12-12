@@ -223,6 +223,10 @@ test("Google GIS utilise un nonce et signInWithIdToken, avec repli OAuth", () =>
   assert.match(html, /age<18/);
   assert.match(html, /id="gfPw"/);
   assert.match(html, /valex_password_set:true/);
+  assert.ok(html.includes(String.raw`if(!/^\d{8}$/.test(phone))`));
+  assert.ok(!html.includes(String.raw`if(!/^\\d{8}$/.test(phone))`));
+  assert.ok(html.includes(String.raw`/\d/.test(pw)`));
+  assert.ok(!html.includes(String.raw`/\\d/.test(pw)`));
   assert.doesNotMatch(html, /id="fiP"|id="fiD"/);
   const gis = html.slice(html.indexOf("async function gisSignIn"), html.indexOf("async function mountGis"));
   assert.doesNotMatch(gis, /password|mot de passe/i);
