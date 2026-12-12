@@ -105,6 +105,7 @@ BEGIN
        OR NEW.duration_seconds IS DISTINCT FROM OLD.duration_seconds THEN
       RAISE EXCEPTION 'Identité, boutique et fichier vidéo immuables.' USING ERRCODE = '42501';
     END IF;
+    NEW.created_at := OLD.created_at;
     IF NOT v_staff THEN
       NEW.status := OLD.status;
       NEW.moderated_by := OLD.moderated_by;
