@@ -372,9 +372,10 @@ CREATE POLICY media_assets_owner_or_delegated_read
 ON public.media_assets FOR SELECT TO authenticated
 USING (
   owns_shop(shop_id)
-  OR is_owner()
-  OR is_moderator()
-  OR is_admin()
+  OR (
+    public.has_role(ARRAY['owner','admin','moderator'])
+    AND public.current_aal() = 'aal2'
+  )
   OR (
     bucket = ANY (ARRAY['product-images','media-staging','product-videos']::text[])
     AND private.influencer_shop_has_permission(shop_id, 'media.manage')
@@ -530,9 +531,10 @@ BEGIN
     AND private.influencer_shop_has_permission(a.shop_id, 'media.manage');
   IF NOT (
     public.owns_shop(a.shop_id)
-    OR public.is_owner()
-    OR public.is_moderator()
-    OR public.is_admin()
+    OR (
+      public.has_role(ARRAY['owner','admin','moderator'])
+      AND public.current_aal() = 'aal2'
+    )
     OR (
       v_delegate
       AND (
@@ -549,7 +551,7 @@ BEGIN
   UPDATE public.media_assets
   SET status = p_status,
       deleted_at = CASE WHEN p_status = 'deleted' THEN now() ELSE deleted_at END,
-      reviewed_by = CASE WHEN public.is_owner() OR public.is_moderator() OR public.is_admin() THEN auth.uid() ELSE reviewed_by END,
+      reviewed_by = CASE WHEN public.has_role(ARRAY['owner','admin','moderator']) AND public.current_aal() = 'aal2' THEN auth.uid() ELSE reviewed_by END,
       reviewed_at = CASE WHEN public.is_owner() OR public.is_moderator() THEN now() ELSE reviewed_at END,
       review_note = coalesce(nullif(trim(p_reason), ''), review_note)
   WHERE id = a.id;
