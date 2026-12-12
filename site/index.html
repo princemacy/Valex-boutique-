@@ -6738,27 +6738,68 @@ V.account=async function(){
     return;
   }
   await _a.call(this);
-  /* Google remplit l'identité. Seule la confirmation d'âge reste demandée
-     pour la règle 18+ de VAlex; téléphone et département seront demandés au bon moment. */
-  const p=S.profile||{};
-  if(!p.age){
+  /* Première connexion Google : finalisation obligatoire, alignée sur
+     les champs du parcours d'inscription classique. L'âge reste un contrôle
+     strict 18+ ; aucun compte incomplet ne doit être présenté comme prêt. */
+  const p=S.profile||{}, u=S.user;
+  const isGoogle=!!(u&&((u.app_metadata&&u.app_metadata.provider==='google')||
+    (Array.isArray(u.identities)&&u.identities.some(x=>x&&x.provider==='google'))));
+  const needsFinish=isGoogle&&(!p.age||!p.phone||!p.department||!p.username||!u.user_metadata?.valex_password_set);
+  if(needsFinish){
     const me=$('.me');
-    if(me&&!$('#googleAgeCard'))me.insertAdjacentHTML('afterend',
-      '<div class="card enter finish" id="googleAgeCard"><div class="card__h"><h3>Confirmez votre âge</h3></div><div class="card__b">'+
-      '<p class="t-small" style="margin-bottom:10px">Votre compte est prêt. Pour acheter ou vendre sur VAlex, confirmez simplement que vous avez au moins 18 ans.</p>'+
-      '<div class="field"><label for="fiA">Votre âge</label><input type="number" id="fiA" min="18" max="110" inputmode="numeric" placeholder="Ex. 25"></div>'+
-      '<button class="btn btn--pri" id="googleAgeSave">Continuer</button></div></div>');
-    const b=$('#googleAgeSave');
-    if(b)b.onclick=async()=>{
-      const age=Number($('#fiA')&&$('#fiA').value);
+    if(me&&!$('#googleFinishCard')){
+      const meta=u.user_metadata||{};
+      const full=String(meta.full_name||meta.name||'').trim().split(/\\s+/).filter(Boolean);
+      const first=p.first_name||meta.given_name||full[0]||'';
+      const last=p.last_name||meta.family_name||(full.length>1?full.slice(1).join(' '):'');
+      me.insertAdjacentHTML('afterend',
+       '<div class="card enter finish" id="googleFinishCard"><div class="card__h"><h3>Finaliser mon compte</h3></div><div class="card__b">'+
+       '<p class="t-small" style="margin-bottom:12px">Votre connexion Google est réussie. Complétez ces informations pour activer votre compte VAlex. Réservé aux personnes de 18 ans ou plus.</p>'+
+       '<div class="row2"><div class="field"><label for="gfFirst">Prénom *</label><input id="gfFirst" value="'+esc(first)+'" autocomplete="given-name"></div>'+
+       '<div class="field"><label for="gfLast">Nom *</label><input id="gfLast" value="'+esc(last)+'" autocomplete="family-name"></div></div>'+
+       '<div class="field"><label for="gfUser">Nom d’utilisateur *</label><input id="gfUser" maxlength="'+UN_MAX+'" value="'+esc(p.username||'')+'" autocomplete="username" autocapitalize="none" placeholder="ex. mirlande.ht"><div class="hint">3 à 24 caractères : lettres, chiffres, point ou tiret bas.</div></div>'+
+       '<div class="field"><label for="gfAge">Âge *</label><input type="number" id="gfAge" min="18" max="110" value="'+(p.age||'')+'" inputmode="numeric" placeholder="18 ou plus"></div>'+
+       '<div class="field"><label for="gfPhone">Téléphone *</label><div class="tel"><span>+509</span><input id="gfPhone" type="tel" maxlength="8" inputmode="numeric" value="'+esc(p.phone||'')+'" placeholder="8 chiffres"></div></div>'+
+       '<div class="field"><label for="gfDept">Département *</label>'+selDept('gfDept',p.department||'')+'</div>'+
+       '<div class="field"><label for="gfPw">Créer un mot de passe *</label><input id="gfPw" type="password" autocomplete="new-password" placeholder="8 caractères minimum"></div>'+
+       '<div class="field"><label for="gfPw2">Confirmer le mot de passe *</label><input id="gfPw2" type="password" autocomplete="new-password"></div>'+
+       '<label class="check"><input type="checkbox" id="gfTerms"><span>J’accepte les <a href="#/conditions" target="_blank">conditions d’utilisation</a> et la <a href="#/confidentialite" target="_blank">politique de confidentialité</a>.</span></label>'+
+       '<button class="btn btn--pri" id="googleFinishSave" style="margin-top:14px">Enregistrer et activer mon compte</button></div></div>');
+      telOnly('#gfPhone');
+    }
+    const save=$('#googleFinishSave');
+    if(save)save.onclick=async()=>{
+      const first=$('#gfFirst')?.value.trim()||'', last=$('#gfLast')?.value.trim()||'';
+      const username=unNorm($('#gfUser')?.value||''), usernameError=unError(username);
+      const age=Number($('#gfAge')?.value), phone=$('#gfPhone')?.value||'', department=$('#gfDept')?.value||'';
+      const pw=$('#gfPw')?.value||'', pw2=$('#gfPw2')?.value||'';
+      if(first.length<2||last.length<2)return toast('Indiquez votre prénom et votre nom.');
+      if(usernameError)return toast(usernameError);
       if(!Number.isInteger(age)||age<18||age>110)return toast('VAlex est réservé aux personnes de 18 ans ou plus.');
-      busy('#googleAgeSave',true,'Enregistrement…');
-      const {error}=await sb.from('profiles').update({age}).eq('id',S.user.id);
-      busy('#googleAgeSave',false);
-      if(error)return fail(error,'Profil');
-      await loadSession();toast('Profil prêt. Bienvenue sur VAlex.');V.account();
+      if(!/^\\d{8}$/.test(phone))return toast('Le téléphone doit contenir exactement 8 chiffres.');
+      if(!department)return toast('Choisissez votre département.');
+      const score=[pw.length>=8,/[A-Z]/.test(pw),/[a-z]/.test(pw),/\\d/.test(pw),/[^A-Za-z0-9]/.test(pw)].filter(Boolean).length;
+      if(pw.length<8||score<3)return toast('Choisissez un mot de passe plus solide (8 caractères minimum).');
+      if(pw!==pw2)return toast('Les deux mots de passe ne correspondent pas.');
+      if(!$('#gfTerms')?.checked)return toast('Vous devez accepter les conditions.');
+      busy('#googleFinishSave',true,'Enregistrement…');
+      try{
+        const {data:available,error:availabilityError}=await sb.rpc('username_available',{p_username:username});
+        if(availabilityError&&!rpcMissing(availabilityError))throw availabilityError;
+        if(!availabilityError&&available===false)throw new Error('Ce nom d’utilisateur est déjà pris.');
+        const {error:usernameErrorResult}=await sb.rpc('set_username',{p_username:username});
+        if(usernameErrorResult)throw usernameErrorResult;
+        const {error:profileError}=await sb.from('profiles').update({first_name:first,last_name:last,age,phone,department}).eq('id',u.id);
+        if(profileError)throw profileError;
+        const {error:passwordError}=await sb.auth.updateUser({password:pw,data:{valex_password_set:true}});
+        if(passwordError)throw passwordError;
+        await loadSession();
+        toast('Compte VAlex finalisé. Bienvenue !');
+        V.account();
+      }catch(err){fail(err,'Finalisation du compte');}
+      finally{busy('#googleFinishSave',false);}
     };
-  }
+  }else if($('#googleFinishCard'))$('#googleFinishCard').remove();
   const lc=$('.lcard');
   $$('.card .card__h h3').forEach(x=>{ if(x.textContent==='Mes commandes')x.textContent=S.shop?'Mes achats':'Mes commandes'; });
   if(lc){ $$('.lrow').forEach(x=>{
