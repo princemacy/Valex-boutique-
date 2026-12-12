@@ -7,7 +7,7 @@ Le service est en cours de lancement. Le catalogue public peut rester vide tant 
 ## Pages publiques
 
 - [Accueil](https://valexboutique.store/): catalogue, recherche, boutiques et catégories.
-- [À propos](https://valexboutique.store/a-propos): mission, fonctionnement, gratuité de lancement et engagements.
+- [À propos](https://apropos.valexboutique.store/): mission, fonctionnement, gratuité de lancement et engagements.
 - [FAQ](https://valexboutique.store/faq): 24 questions fréquentes sur les commandes, la livraison, les paiements, la gratuité, le parrainage et le support.
 - [Devenir vendeur](https://valexboutique.store/#/devenir-vendeur): ouverture d'une boutique et conditions de lancement.
 - [Aide](https://valexboutique.store/#/aide): réponses courtes pour acheter, vendre et signaler un problème.
