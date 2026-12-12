@@ -1,105 +1,59 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
-  BASE_CAPABILITIES,
-  OPTIONAL_PERMISSIONS,
-  canCancelInvitation,
-  canRetryInvitation,
-  normalizeActivityLog,
-  normalizeDashboard,
-  normalizeInvitation,
-  normalizeInvitations,
-  normalizePartnerShops,
-  normalizePermissions,
-  validateInviteEmail,
-  validatePermissionPatch,
-} from "../site/influencer-core.mjs";
-import { cancelInvitation, loadDashboard, sendInvitation, updateShopPermissions } from "../site/influencer-api.js";
-
-const SHOP_ID = "c1a8a11e-9c2a-4a10-8f88-30b33f8c11a1";
-
-test("refuse une invitation sans adresse email valide", () => {
-  for (const value of ["", "not-an-email", "x@", "a b@example.com"]) {
-    assert.throws(() => validateInviteEmail(value), /email_invitation_invalide/);
-  }
-  assert.equal(validateInviteEmail(" Marchand@Example.HT "), "marchand@example.ht");
-});
-
-test("normalise seulement les statuts d'invitation connus et ne retourne jamais de token", () => {
-  const item = normalizeInvitation({ id: "inv-1", email: "Shop@example.ht", status: "pending", token: "secret-token", invite_url: "https://bad" });
-  assert.equal(item.email, "shop@example.ht");
-  assert.equal(item.statusLabel, "En attente");
-  assert.equal("token" in item, false);
-  assert.equal("invite_url" in item, false);
-  assert.equal(normalizeInvitation({ id: "bad", status: "unknown" }), null);
-  assert.equal(normalizeInvitations([{ id: "inv-1", status: "expired" }, { id: "inv-1", status: "pending" }]).length, 1);
-});
-
-test("états de renvoi et d'annulation restent bornés", () => {
-  assert.equal(canRetryInvitation({ status: "send_error" }), true);
-  assert.equal(canRetryInvitation({ status: "accepted" }), false);
-  assert.equal(canCancelInvitation({ status: "pending" }), true);
-  assert.equal(canCancelInvitation({ status: "expired" }), false);
-});
-
-test("dashboard affiche uniquement les métriques du serveur sans calcul ni valeur de repli", () => {
-  const view = normalizeDashboard({
-    counts: { invitations_sent: 2, shops_approved: 1 },
-    commissions: { pending: { amount_cents: 400, currency: "GDS" } },
-  });
-  assert.equal(view.counts.invitationsSent, 2);
-  assert.equal(view.counts.invitationsAccepted, null);
-  assert.equal(view.commissions.pending.amountCents, 400);
-  assert.equal(view.commissions.available, null);
-  assert.equal(normalizeDashboard(null), null);
-});
-
-test("permissions facultatives utilisent une liste blanche sans privilèges sensibles", () => {
-  assert.deepEqual(validatePermissionPatch({ stock_manage: true, messages_reply: false }), {
-    stock_manage: true,
-    messages_reply: false,
-  });
-  assert.throws(() => validatePermissionPatch({ payment_manage: true }), /permission_interdite/);
-  assert.throws(() => validatePermissionPatch({ wallet_manage: true }), /permission_interdite/);
-  assert.throws(() => validatePermissionPatch({ stock_manage: "yes" }), /permissions_invalides/);
-  assert.ok(BASE_CAPABILITIES.length > 0);
-  assert.deepEqual(OPTIONAL_PERMISSIONS, ["stock_manage", "prices_manage", "orders_manage", "delivery_manage", "messages_reply"]);
-  const normalized = normalizePermissions({ base: { products_create: true }, optional: { stock_manage: true, payment_manage: true } });
-  assert.equal(normalized.base.products_create, true);
-  assert.equal(normalized.optional.stock_manage, true);
-  assert.equal("payment_manage" in normalized.optional, false);
-});
-
-test("les boutiques et événements ne synthétisent aucune donnée absente", () => {
-  assert.deepEqual(normalizePartnerShops([]), []);
-  const shop = normalizePartnerShops([{ id: SHOP_ID, name: "Boutique", status: "approved" }])[0];
-  assert.equal(shop.productCount, null);
-  assert.equal(shop.commissions.pending, null);
-  assert.equal(shop.delegationActive, null);
-  assert.deepEqual(normalizeActivityLog([{ id: "a1", kind: "payment_destination_changed" }]), []);
-});
-
-test("les appels API déclarent clairement les fonctions absentes et n'annoncent aucun succès", async () => {
+import { sendInvitation, cancelInvitation, acceptInvitation, declineInvitation, updateShopPermissions, revokeShopDelegation, loadDashboard } from "../site/influencer-api.js";
+const SHOP = "c1a8a11e-9c2a-4a10-8f88-30b33f8c11a1";
+const TOKEN = "a".repeat(64);
+function mock(overrides = {}) {
+  const calls = [];
   globalThis.window = { sb: {
-    rpc: async () => ({ data: null, error: { code: "PGRST202", message: "Could not find the function" } }),
-    functions: { invoke: async () => ({ data: null, error: { code: "404", message: "Not found" } }) },
+    auth: { getUser: async () => ({ data: { user: { id: "user-1", email: "owner@example.ht", email_confirmed_at: "2026-01-01" } }, error: null }) },
+    rpc: async (name, args) => { calls.push({ type: "rpc", name, args }); return overrides.rpc ? overrides.rpc(name, args) : ({ data: name === "seller_partner_invite_create" ? { invitation_id: "11111111-1111-4111-8111-111111111111", token: TOKEN, expires_at: "2027-01-01T00:00:00Z" } : true, error: null }); },
+    functions: { invoke: async (name, options) => { calls.push({ type: "function", name, body: options.body }); return overrides.invoke ? overrides.invoke(name, options.body) : ({ data: { ok: true }, error: null }); } },
+    from: () => { throw new Error("Unexpected table read"); }
   } };
-  try {
-    await assert.rejects(loadDashboard(), (error) => error.missing === true && error.userMessage.includes("pas encore activé"));
-    await assert.rejects(sendInvitation("shop@example.ht"), (error) => error.missing === true);
-    await assert.rejects(cancelInvitation("inv-1"), (error) => error.missing === true);
-    await assert.rejects(updateShopPermissions(SHOP_ID, { payment_manage: true }), /permission_interdite/);
-  } finally {
-    delete globalThis.window;
-  }
+  return calls;
+}
+test("refuse les emails invalides avant tout appel serveur", async () => {
+  const calls = mock();
+  await assert.rejects(sendInvitation("not-an-email", SHOP), /Adresse email invalide/);
+  assert.equal(calls.length, 0);
 });
-
-test("révocation refuse sans confirmation explicite", async () => {
-  globalThis.window = { sb: { rpc: async () => ({ data: true, error: null }) } };
-  try {
-    const { revokeShopDelegation } = await import("../site/influencer-api.js");
-    await assert.rejects(revokeShopDelegation(SHOP_ID, false), /confirmation_requise/);
-  } finally {
-    delete globalThis.window;
-  }
+test("crée une invitation via le RPC existant puis demande l’envoi au mailer", async () => {
+  const calls = mock();
+  const result = await sendInvitation(" Marchand@Example.HT ", SHOP);
+  assert.equal(result.ok, true);
+  assert.equal(calls[0].name, "seller_partner_invite_create");
+  assert.equal(calls[0].args.p_shop_id, SHOP);
+  assert.equal(calls[0].args.p_email, "marchand@example.ht");
+  assert.equal(calls[1].name, "valex-influencer-mailer");
+  assert.equal(calls[1].body.action, "invite_partner");
+  assert.equal(calls[1].body.invitation_id, "11111111-1111-4111-8111-111111111111");
+  assert.equal(calls[1].body.token, TOKEN);
+});
+test("l’envoi ne prétend pas réussir si le mailer refuse", async () => {
+  mock({ invoke: async () => ({ data: { error: "Email désactivé" }, error: null }) });
+  await assert.rejects(sendInvitation("partner@example.ht", SHOP), /Email désactivé/);
+});
+test("les permissions sensibles et inconnues sont bloquées", async () => {
+  const calls = mock();
+  await assert.rejects(updateShopPermissions("agreement-1", ["wallet.manage"]), /permissions/);
+  await updateShopPermissions("agreement-1", ["products.read", "products.update"]);
+  assert.equal(calls.at(-1).name, "seller_partner_permissions_set");
+});
+test("annulation et acceptation utilisent les RPC de contrat réelles", async () => {
+  const calls = mock();
+  await cancelInvitation("11111111-1111-4111-8111-111111111111");
+  await acceptInvitation(TOKEN);
+  await declineInvitation(TOKEN);
+  assert.deepEqual(calls.filter(x => x.type === "rpc").map(x => x.name), ["seller_partner_invitation_cancel", "seller_partner_invitation_decide", "seller_partner_invitation_decide"]);
+});
+test("la révocation exige une confirmation explicite", async () => {
+  mock();
+  await assert.rejects(revokeShopDelegation("agreement-1", false), /Confirmation/);
+});
+test("le tableau de bord lit les métriques directement du backend", async () => {
+  const calls = mock({ rpc: async () => ({ data: { invitations: { sent: 4 } }, error: null }) });
+  const result = await loadDashboard();
+  assert.equal(result.invitations.sent, 4);
+  assert.equal(calls[0].name, "seller_partner_dashboard_summary");
 });
