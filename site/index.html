@@ -2245,16 +2245,20 @@ async function attachStagedProductMedia(paths,productId){
       if(attachError)throw attachError;
     }
   }
-  // Publication autonome : chaque photo rattachée passe par l'IA, jamais par une approbation humaine.
+  // Publication autonome : seules les photos approuvées par l'IA deviennent publiques.
+  let pending=0,rejected=assets.filter(a=>a.status==='rejected').length;
+  let approved=assets.filter(a=>a.bucket==='product-images'&&a.status==='approved').length;
   for(const asset of assets.filter(a=>a.bucket==='media-staging'&&['pending','quarantined'].includes(a.status))){
     const {data:decision,error:moderationError}=await sb.functions.invoke('valex-auto-moderate',{body:{assetId:asset.id}});
-    if(moderationError)console.warn('[VAlex] contrôle IA photo en attente',asset.id,moderationError);
+    if(moderationError){console.warn('[VAlex] contrôle IA photo en attente',asset.id,moderationError);pending++;continue;}
     if(decision?.published){
+      approved++;
       STAGED_MEDIA_URLS.delete(asset.storage_path);
       STAGED_MEDIA_ASSETS.delete(asset.storage_path);
-    }
+    }else if(decision?.status==='rejected')rejected++;
+    else pending++;
   }
-  return {pending:assets.filter(a=>a.bucket==='media-staging'&&['pending','quarantined'].includes(a.status)).length};
+  return {approved,pending,rejected};
 }
 
 /* ==========================================================
@@ -3868,8 +3872,8 @@ const V={
         const stagedPaths=d.imgs.map(im=>im&&im.path).filter(Boolean);
         const {data:stagedRows,error:stagedError}=stagedPaths.length?await sb.from('media_assets').select('bucket,status,storage_path').eq('shop_id',S.shop.id).eq('bucket','media-staging').in('storage_path',stagedPaths):{data:[],error:null};
         if(stagedError)throw stagedError;
-        const waitingForReview=(stagedRows||[]).some(a=>a.status==='pending'||a.status==='quarantined');
-        const keepDraft=status==='published'&&(!p||p.status!=='published')&&waitingForReview;
+        const waitingForAi=(stagedRows||[]).length>0;
+        const keepDraft=status==='published'&&(!p||p.status!=='published')&&waitingForAi;
         const body={
           shop_id:S.shop.id, category_id:d.category_id, declared_category_id:d.category_id,
           title:String(d.title).trim(), description:String(d.description).trim(),
@@ -3887,7 +3891,7 @@ const V={
           if(error)throw error;
           pid=ins.id;
         }
-        await attachStagedProductMedia(d.imgs.map(im=>im&&im.path),pid);
+        const mediaModeration=await attachStagedProductMedia(d.imgs.map(im=>im&&im.path),pid);
         /* Le déclencheur SQL crée une variante par défaut pour un
            article simple. On la retrouve pour la mettre à jour
            plutôt que d'en créer une seconde. */
@@ -3928,9 +3932,15 @@ const V={
           else { const {error}=await sb.from('product_images').insert({product_id:pid,storage_path:im.path,position:i,is_primary:i===0,color:im.color||null});
                  if(error)throw error; }
         }
+        let autoPublished=false;
+        if(keepDraft&&mediaModeration.pending===0&&mediaModeration.rejected===0&&mediaModeration.approved>0){
+          const {error:publishError}=await sb.from('products').update({status:'published',published_at:now()}).eq('id',pid).eq('status','draft');
+          if(publishError)throw publishError;
+          autoPublished=true;
+        }
         busy(btn,false);
         invalidateCatalogCache();
-        toast(keepDraft?'Brouillon enregistré. Les photos seront contrôlées automatiquement par l’IA à la publication.':(status==='published'?'Produit enregistré. Les photos passent par le contrôle automatique IA.':'Brouillon enregistré.'));
+        toast(autoPublished?'Produit publié automatiquement après contrôle IA.':(keepDraft?(mediaModeration.rejected?'Produit conservé en brouillon : une photo a été refusée par le contrôle IA.':'Produit conservé en brouillon pendant le contrôle automatique IA.'):(status==='published'?'Produit enregistré. Les photos passent par le contrôle automatique IA.':'Brouillon enregistré.'));
         go('#/produits');
       }catch(err){ busy(btn,false); fail(err,'Enregistrement'); }
     }
