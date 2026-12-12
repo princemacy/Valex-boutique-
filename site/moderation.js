@@ -16,7 +16,7 @@ import {
   reviewActionLabel,
   summarizeMedia,
   validateReview,
-} from "./moderation-core.mjs?v=20261212-video-moderation1";
+} from "./moderation-core.mjs?v=20261212-video-moderation2";
 
 function client() {
   if (typeof window === "undefined" || !window.sb) {
