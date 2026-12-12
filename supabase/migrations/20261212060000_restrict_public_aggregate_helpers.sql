@@ -18,7 +18,7 @@ BEGIN
       AND o.status = 'delivered'
   ), 0);
 END
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.want_count(p uuid)
@@ -34,7 +34,7 @@ BEGIN
   END IF;
   RETURN (SELECT count(*) FROM public.product_wants WHERE product_id = p);
 END
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.follower_count(s uuid)
@@ -54,7 +54,7 @@ BEGIN
   END IF;
   RETURN (SELECT count(*) FROM public.follows WHERE shop_id = s);
 END
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.shop_level(s uuid)
@@ -154,7 +154,7 @@ BEGIN
     'badge', lvl = 7
   );
 END
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.shop_trust(s uuid)
@@ -187,7 +187,7 @@ BEGIN
     'return_policy', (SELECT return_policy FROM public.shops WHERE id = s)
   );
 END
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.public_profile(p_username text)
@@ -236,7 +236,7 @@ BEGIN
     AND NOT p.is_blocked
   LIMIT 1;
 END
-$function$
+$function$;
 
 
 COMMENT ON FUNCTION public.product_sold(uuid) IS
