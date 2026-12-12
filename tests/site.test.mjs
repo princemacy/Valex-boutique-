@@ -1868,3 +1868,20 @@ test("les médias non approuvés restent privés dans le catalogue, la boutique 
   assert.ok(html.includes("sb.from('catalog_products').select('id,image_paths').in('id',productIds)"));
   assert.ok(html.includes("publicPathsByProduct.get(v.products.id)?.has(image.storage_path)"));
 });
+
+
+test("le webhook Kobara suit le format documenté sans exiger des en-têtes non documentés", () => {
+  const edge = repoFile("supabase/functions/valex-kobara/index.ts");
+  const start = edge.indexOf("async function webhook(req:Request)");
+  const end = edge.indexOf("async function refundDispatch(req:Request)", start);
+  const webhook = edge.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(webhook, /Kobara-Signature/);
+  assert.match(webhook, /hmac\(c\.webhook,ts\+"\\."\+raw\)/);
+  assert.match(webhook, /const env:Env="live"/);
+  assert.doesNotMatch(webhook, /if\(!m\|\|!\["test","live"\]\.includes\(env\)\|\|!evHeader\|\|!tsHeader\)/);
+  assert.match(webhook, /if\(\(envHeader&&envHeader!==env\)\|\|\(tsHeader&&tsHeader!==ts\)\)/);
+  assert.match(webhook, /if\(\(evHeader&&evHeader!==eventType\)/);
+  assert.match(webhook, /event\?\.event_type/);
+  assert.match(webhook, /data\.id\?\?data\.payment_id/);
+});
