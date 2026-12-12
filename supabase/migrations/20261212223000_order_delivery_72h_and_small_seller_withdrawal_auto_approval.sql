@@ -91,7 +91,7 @@ BEGIN
   -- 'ready_for_pickup' et 'delivered_pending_confirmation' sont deja des
   -- etapes de remise et ne sont donc pas penalisees ici.
   FOR r IN
-    SELECT id, payment_method, payment_status
+    SELECT id, payment_method, payment_status, fulfillment_state
     FROM public.orders
     WHERE fulfillment_state IN ('accepted_by_seller','preparing','in_transit')
       AND due_by IS NOT NULL
@@ -100,7 +100,10 @@ BEGIN
     ORDER BY due_by
     FOR UPDATE SKIP LOCKED
   LOOP
-    PERFORM public._restock(r.id);
+    -- Ne jamais remettre en stock un colis déjà confié au transporteur.
+    IF r.fulfillment_state IN ('accepted_by_seller','preparing') THEN
+      PERFORM public._restock(r.id);
+    END IF;
     v_paid := r.payment_status IN ('received','paid');
     v_online := r.payment_method = 'online';
     v_reason := 'Le délai maximal de remise de 72 heures après acceptation est dépassé.';
@@ -121,12 +124,15 @@ BEGIN
     INSERT INTO public.order_events(order_id,status,actor_id,note)
     VALUES (r.id,'expired',NULL,v_reason);
 
-    IF v_paid AND v_online THEN
+    IF v_paid AND v_online AND r.fulfillment_state IN ('accepted_by_seller','preparing') THEN
       PERFORM private.queue_kobara_order_refund(
-        r.id,'Remboursement automatique : délai de remise de 72 heures dépassé.'
+        r.id,'Remboursement automatique : délai de remise de 72 heures dépassé avant expédition.'
       );
       INSERT INTO public.order_events(order_id,status,actor_id,note)
       VALUES (r.id,'refund_pending',NULL,'Le remboursement Kobara est en attente de confirmation.');
+    ELSIF v_paid AND v_online AND r.fulfillment_state = 'in_transit' THEN
+      INSERT INTO public.order_events(order_id,status,actor_id,note)
+      VALUES (r.id,'refund_pending',NULL,'Colis déjà en transit : vérifier le suivi et la réception avant d’envoyer le remboursement.');
     ELSIF v_paid THEN
       INSERT INTO public.order_events(order_id,status,actor_id,note)
       VALUES (r.id,'refund_pending',NULL,'Paiement reçu hors ligne : remboursement manuel requis.');
