@@ -402,7 +402,7 @@ async function webhook(req:Request) {
   const envHeader=(req.headers.get("Kobara-Environment")??"").toLowerCase();
   const evHeader=req.headers.get("Kobara-Event")??"";
   const tsHeader=req.headers.get("Kobara-Timestamp")??"";
-  const m=sig.match(/^t=(\\d+),v1=([a-f0-9]{64})$/i);
+  const m=sig.match(/^t=(\d+),v1=([a-f0-9]{64})$/i);
   if(!m)return out({error:"Signature Kobara invalide."},400);
   const [,ts,signature]=m, seconds=Number(ts);
   if(!Number.isSafeInteger(seconds)||Math.abs(Math.floor(Date.now()/1000)-seconds)>300)
