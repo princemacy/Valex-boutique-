@@ -1768,12 +1768,18 @@ test("les boutiques propriétaires renvoient vers la gestion boutique existante"
 
 test("les statistiques de ventes publiques ne révèlent pas les boutiques privées", () => {
   const migration = repoFile("supabase/migrations/20261212050000_harden_public_shop_sales_visibility.sql");
+  const aggregateMigration = repoFile("supabase/migrations/20261212060000_restrict_public_aggregate_helpers.sql");
   assert.match(migration, /sh\.status = 'approved'/);
   assert.match(migration, /sh\.is_active = true/);
   assert.match(migration, /sh\.is_demo = false/);
   assert.match(migration, /sh\.owner_id = v_uid/);
   assert.match(migration, /public\.is_admin\(\)/);
   assert.match(migration, /private\.take_limit\('shop_sales'/);
+  assert.match(aggregateMigration, /public\.product_visible\(pid\)/);
+  assert.match(aggregateMigration, /public\.product_visible\(p\)/);
+  assert.match(aggregateMigration, /public\.shop_is_public\(s\)/);
+  assert.match(aggregateMigration, /NOT v_can_view_internal/);
+  assert.match(aggregateMigration, /sh\.status::text = 'approved'/);
 });
 
 test("les droits de création, suppression et photos exigent aussi le droit de modification", () => {
