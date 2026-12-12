@@ -47,7 +47,7 @@ export async function loadOwnedShops() {
 }
 export async function loadInvitations() {
   return rows(client().from("seller_partner_invitations")
-    .select("id,shop_id,invited_email,status,expires_at,created_at,email_status,email_sent_at,email_delivered_at,email_last_event_at,email_error")
+    .select("id,shop_id,invited_email,status,expires_at,created_at,email_status,email_message_id,email_sent_at,email_delivered_at,email_last_event_at,email_error,shops(name)")
     .order("created_at", { ascending: false }).limit(100));
 }
 export async function loadAccompaniedShops() {
@@ -68,7 +68,7 @@ export async function loadRenewalRequests() {
   return data.map(row => ({ ...row, shop_name: row.shops?.name || "Boutique", shops: undefined }));
 }
 export async function loadCommissionHistory(side = "partner") {
-  return await rpc("seller_partner_commission_history", { p_side: side, p_limit: 100 });
+  const data = await rpc("seller_partner_commission_history", { p_side: side, p_limit: 100 });\n  return Array.isArray(data) ? data : [];
 }
 export async function sendInvitation(email, shopId) {
   const clean = cleanEmail(email);
