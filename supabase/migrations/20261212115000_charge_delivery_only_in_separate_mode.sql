@@ -78,9 +78,9 @@ begin
   insert into order_events(order_id, status, actor_id, note) values (oid, 'pending', me, 'Commande passée');
   return query select oid, onum;
 end
-$function$
+$function$;
 
-DO $$
+DO $
 DECLARE body text;
 BEGIN
   SELECT pg_get_functiondef('public.place_order(uuid,jsonb,uuid,text,text,text,boolean)'::regprocedure) INTO body;
