@@ -7,6 +7,7 @@ test("AI media moderation publishes only high-confidence compliant staged assets
  const edge=read("../supabase/functions/valex-auto-moderate/index.ts");
  assert.match(edge,/admin\.auth\.getUser\(token\)/);
  assert.match(edge,/asset\.uploaded_by !== authData\.user\.id/);
+ assert.match(edge,/shopOwner\?\.owner_id !== authData\.user\.id/);
  assert.match(edge,/responseMimeType: "application\/json"/);
  assert.match(edge,/decision\.confidence >= 0\.86/);
  assert.match(edge,/decision\.confidence >= 0\.92/);
@@ -35,5 +36,7 @@ test("video posts are automatically checked after upload without human approval 
  const site=read("../site/index.html");
  assert.match(site,/functions\.invoke\('valex-auto-moderate',[\s\S]*postId:ins\.data\.id/);
  assert.match(site,/functions\.invoke\('valex-auto-moderate',[\s\S]*assetId/);
+ assert.match(site,/moderatePendingShopMedia\(S\.shop\.id\)/);
+ assert.match(site,/\.limit\(3\)/);
  assert.doesNotMatch(site,/visible uniquement après validation humaine/);
 });
