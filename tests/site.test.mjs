@@ -2001,12 +2001,12 @@ test("le test push utilise le meme pipeline Web Push que les notifications VAlex
 
 test("les nouvelles attributions influenceur sont fixees a 8 pour cent sans recalcul historique", () => {
   const migration = repoFile("supabase/migrations/20261212211000_influencer_attribution_commission_8pct.sql");
-  assert.match(migration, /seller_commission_rate_bps = 800/);
-  assert.match(migration, /NEW\\.commission_rate_bps := 800/);
-  assert.match(migration, /v_rate <> 800/);
-  assert.match(migration, /commission_rate_bps IN \\(200, 500, 800\\)/);
-  assert.match(migration, /rate_bps IN \\(200, 500, 800\\)/);
-  assert.match(migration, /Les partenariats vendeurs distincts restent à 5 %/);
-  assert.doesNotMatch(migration, /UPDATE public\\.influencer_shop_attributions\\s+SET/);
-  assert.doesNotMatch(migration, /UPDATE public\\.influencer_commissions\\s+SET/);
+  assert.ok(migration.includes("seller_commission_rate_bps = 800"));
+  assert.ok(migration.includes("NEW.commission_rate_bps := 800"));
+  assert.ok(migration.includes("v_rate <> 800"));
+  assert.ok(migration.includes("commission_rate_bps IN (200, 500, 800)"));
+  assert.ok(migration.includes("rate_bps IN (200, 500, 800)"));
+  assert.ok(migration.includes("Les partenariats vendeurs distincts restent à 5 %"));
+  assert.ok(!migration.includes("UPDATE public.influencer_shop_attributions"));
+  assert.ok(!migration.includes("UPDATE public.influencer_commissions"));
 });
