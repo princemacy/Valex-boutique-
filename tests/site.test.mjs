@@ -1124,11 +1124,11 @@ test("wallet buyer normalizes topup and deducts the fee from the recharge amount
   const edge = repoFile("supabase/functions/valex-kobara/index.ts");
   assert.ok(wallet.includes("x.amt??x.amount"));
   assert.ok(wallet.includes("const type=['in','topup','recharge']"));
-  assert.ok(wallet.includes("Retenue VAlex (3,4 %)"));
+  assert.ok(wallet.includes("Retenue VAlex (5 %)"));
   assert.ok(wallet.includes("Montant payé chez Kobara"));
   assert.ok(wallet.includes("Session à vérifier"));
   assert.ok(wallet.includes("Paiement non confirmé"));
-  assert.ok(edge.includes("const feeCents=Math.round(amountCents*340/10000)") && edge.includes("fee_cents:feeCents"));
+  assert.ok(edge.includes("const feeCents=Math.round(amountCents*500/10000)") && edge.includes("fee_cents:feeCents"));
   assert.ok(edge.includes("charge_amount_cents:amountCents"));
   assert.ok(edge.includes("t.charge_amount_cents??t.amount_cents"));
   assert.ok(edge.includes("customer:{name,email:authUser.user.email,phone}"));
@@ -1280,9 +1280,9 @@ test("Luma et Luma Pro restent intégrées au panneau avec préparation photo", 
 test("recharges acheteur: retenue, montant net et limites 100 HTG à 1M HTG",()=>{
  const js=site("buyer-wallet.js"),edge=repoFile("supabase/functions/valex-kobara/index.ts"),migration=repoFile("supabase/migrations/20261207230000_buyer_wallet_net_fee_and_limits.sql");
  assert.ok(js.includes("in:100,max:1000000"));
- assert.ok(js.includes("Retenue VAlex (3,4 %)"));
+ assert.ok(js.includes("Retenue VAlex (5 %)"));
  assert.ok(edge.includes("amountCents<10000||amountCents>100000000"));
- assert.ok(edge.includes("Math.round(amountCents*340/10000)"));
+ assert.ok(edge.includes("Math.round(amountCents*500/10000)"));
  assert.ok(edge.includes("chargeCents=Number(topup.charge_amount_cents)"));
  assert.ok(edge.includes("net_amount_cents:netCents"));
  assert.ok(migration.includes("between 10000 and 100000000"));
