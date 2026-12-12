@@ -34,7 +34,12 @@ function validKobaraCheckoutUrl(v: unknown): boolean {
   if(typeof v!=="string"||v.length>2048)return false;
   try {
     const u=new URL(v);
-    return u.protocol==="https:"&&(u.hostname==="kobara.app"||u.hostname.endsWith(".kobara.app"));
+    const host=u.hostname.toLowerCase();
+    const isKobara=host==="kobara.app"||host.endsWith(".kobara.app");
+    // Kobara's MonCash API may return a direct MonCash gateway URL instead
+    // of a hosted Kobara checkout. Permit only the official live gateway host.
+    const isOfficialMonCash=host==="moncashbutton.digicelgroup.com";
+    return u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&(isKobara||isOfficialMonCash);
   } catch { return false; }
 }
 function equal(a:string,b:string) {
