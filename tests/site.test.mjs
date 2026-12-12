@@ -1142,13 +1142,13 @@ test("VAlex transmet le moyen choisi au checkout Kobara sans second choix", () =
   const wallet = site("buyer-wallet.js");
   const page = site("buyer-wallet.html");
   assert.match(edge, /amount,currency:"HTG",provider:method/);
-  assert.match(edge, /\["kobara\.app","pay\.kobara\.app"\]\.includes\(u\.hostname\)/);
+  assert.ok(edge.includes("function validKobaraCheckoutUrl(v: unknown): boolean") && edge.includes('u.hostname.endsWith(".kobara.app")'));
   assert.match(edge, /method!=="moncash"/);
   const natcashButton = wallet.slice(wallet.indexOf('data-m="natcash"'), wallet.indexOf('data-m="natcash"') + 140);
   assert.ok(natcashButton.includes("NatCash"), "NatCash est proposé dans le sélecteur");
   assert.match(natcashButton, /disabled|indisponible/i);
   assert.match(wallet, /location\.href=d\.payment_url/);
-  assert.match(page, /buyer-wallet\.js\?v=20261211-moncash-reconcile3/);
+  assert.match(page, /buyer-wallet\.js\?v=20261212-fee5-live1/);
   assert.match(wallet, /NatCash · Indisponible pour le moment/);
   assert.match(site("index.html"), /NatCash<\/strong><span>Indisponible pour le moment/);
 });
@@ -1280,7 +1280,8 @@ test("Luma et Luma Pro restent intégrées au panneau avec préparation photo", 
 test("recharges acheteur: retenue, montant net et limites 100 HTG à 1M HTG",()=>{
  const js=site("buyer-wallet.js"),edge=repoFile("supabase/functions/valex-kobara/index.ts"),migration=repoFile("supabase/migrations/20261207230000_buyer_wallet_net_fee_and_limits.sql");
  assert.ok(js.includes("in:100,max:1000000"));
- assert.ok(js.includes("Retenue VAlex (5 %)"));
+ assert.ok(js.includes("TOPUP_FEE_BPS=500"));
+ assert.ok(js.includes("topupFeeGds(a)")); assert.ok(js.includes("Retenue VAlex (5 %)"));
  assert.ok(edge.includes("amountCents<10000||amountCents>100000000"));
  assert.ok(edge.includes("Math.round(amountCents*500/10000)"));
  assert.ok(edge.includes("chargeCents=Number(topup.charge_amount_cents)"));
