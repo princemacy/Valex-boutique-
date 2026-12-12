@@ -37,7 +37,17 @@ function equal(a:string,b:string) {
 }
 function toHex(b:Uint8Array) { return [...b].map(x=>x.toString(16).padStart(2,"0")).join(""); }
 async function hmac(secret:string,message:string) {
-  const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  // Kobara webhook secrets use the whsec_ prefix followed by base64 key bytes.
+  // Decode those bytes before HMAC; signing with the printable secret string is incorrect.
+  let keyBytes:Uint8Array;
+  if(secret.startsWith("whsec_")) {
+    const encoded=secret.slice(6);
+    const binary=atob(encoded);
+    keyBytes=Uint8Array.from(binary,c=>c.charCodeAt(0));
+  } else {
+    keyBytes=new TextEncoder().encode(secret);
+  }
+  const k=await crypto.subtle.importKey("raw",keyBytes,{name:"HMAC",hash:"SHA-256"},false,["sign"]);
   return toHex(new Uint8Array(await crypto.subtle.sign("HMAC",k,new TextEncoder().encode(message))));
 }
 async function vault(names:string[]) {
