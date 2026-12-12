@@ -1824,3 +1824,13 @@ test("les itérations DOM multiples utilisent querySelectorAll et jamais querySe
   assert.match(html, /\$\$\('.lrow'\)\.forEach\(/);
   assert.match(html, /\$\$\('\[data-staff-att\]'\)\.forEach\(/);
 });
+
+
+test("les alertes du moniteur sont envoyées aux administrateurs par push avec déduplication", () => {
+  const migration = repoFile("supabase/migrations/20261212002240_route_monitor_alerts_to_admin_web_push.sql");
+  assert.match(migration, /INSERT INTO public\.notifications/);
+  assert.match(migration, /JOIN public\.profiles p ON p\.role = 'admin'/);
+  assert.match(migration, /ON CONFLICT \(dedupe_key\) DO NOTHING/);
+  assert.match(migration, /'url', '\/#\/qg'/);
+  assert.match(migration, /last_notified_at = COALESCE\(a\.last_notified_at, now\(\)\)/);
+});
