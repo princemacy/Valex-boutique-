@@ -12,7 +12,8 @@ publication.
 Le site est publié sur **Cloudflare Workers Static Assets**.
 
 - `site/` contient les fichiers publics : page principale, modules JavaScript,
-  images, manifeste, service worker, pages À propos et FAQ.
+  images, manifeste et service worker. Les pages d’information sont isolées sur
+  leurs sous-domaines dédiés (dont apropos.valexboutique.store) ; la FAQ reste sur le site principal.
 - `site/_worker.js` est le **point d'entrée serveur** déclaré par
   `wrangler.toml` (`main`). Il rend les pages produit et boutique lisibles par
   Google et les aperçus WhatsApp, génère `sitemap.xml` et `robots.txt`,
