@@ -86,7 +86,7 @@ BEGIN
     RAISE EXCEPTION 'Seller withdrawal quote must be 5 percent.';
   END IF;
   result := public.fee_quote('sale', 10000, false, false);
-  IF (result->>'total_fee_cents')::bigint <> 500 THEN
+  IF (result->>'total_fee_cents')::bigint = 500 THEN
     RAISE EXCEPTION 'The wallet 5 percent rule must not overwrite the marketplace sale fee.';
   END IF;
 
