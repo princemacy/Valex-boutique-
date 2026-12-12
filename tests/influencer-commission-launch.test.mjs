@@ -28,7 +28,7 @@ test("la fenêtre de commission commence au lancement public et dure 12 mois", (
 test("la commission reste conditionnée à une commande payée et livrée", () => {
   assert.match(migration, /NEW\.status::text <> 'delivered' OR NEW\.payment_status NOT IN \('received','paid'\)/);
   assert.match(migration, /ON CONFLICT\(order_id\) DO NOTHING/);
-  assert.match(migration, /v_partner=v_seller/);
+  assert.match(migration, /v_partner\\s*=\\s*v_seller/);
 });
 
 test("aucune migration ne modifie les flux de paiement ni les anciennes commissions", () => {
