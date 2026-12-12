@@ -437,7 +437,7 @@
     const rate = (Number(agreement.commission_rate_bps || 0) / 100).toLocaleString("fr-FR") + " %";
     add(identity, el("p", (ownerMode ? "Partenariat vendeur" : "Votre partenariat") + " · " + rate + " · " + Number(agreement.term_days || 365) + " jours"));
     if (ownerMode && partnerLabel) add(identity, el("p", "Partenaire : " + partnerLabel));
-    const effectiveStatus = agreement.status === "active" && agreement.ends_at && new Date(agreement.ends_at).getTime() <= Date.now() ? "expired" : agreement.status;
+    const effectiveStatus = ["active","suspended"].includes(agreement.status) && agreement.ends_at && new Date(agreement.ends_at).getTime() <= Date.now() ? "expired" : agreement.status;
     add(top, pill(statusText(effectiveStatus), statusClass(effectiveStatus)));
     const meta = add(box, el("div", null, "partner-record__meta"));
     [["Début", date(agreement.starts_at)], ["Fin", date(agreement.ends_at)], ["Accepté le", date(agreement.accepted_at)]].forEach(([k, v]) => {
