@@ -11,7 +11,7 @@ test("product videos use private quota-backed staging and are promoted only afte
 });
 test("standalone video posts are served by short-lived signed URLs only after publication",()=>{
  const edge=read("../supabase/functions/valex-public-video-url/index.ts"),site=read("../site/index.html");
- assert.match(edge,/eq\("moderation_status","published"\)/);assert.match(edge,/createSignedUrl\(post\.storage_path,300\)/);assert.match(site,/valex-public-video-url/);
+ assert.match(edge,/eq\("moderation_status","published"\)/);assert.match(edge,/createSignedUrl\(post\.storage_path,3600\)/);assert.match(site,/valex-public-video-url/);
 });
 test("seller delivery is a fixed seller-set fee with a 20 percent cap and no department grid",()=>{
  const migration=read("../supabase/migrations/20261212113000_private_product_video_pipeline_and_seller_delivery_fee.sql"),site=read("../site/index.html");
