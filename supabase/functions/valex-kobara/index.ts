@@ -47,6 +47,24 @@ function validKobaraCheckoutUrl(v: unknown): boolean {
     return isKobara||isOfficialMonCash;
   } catch { return false; }
 }
+function moncashSessionExpired(checkoutUrl:unknown, nowMs=Date.now()): boolean {
+  if(typeof checkoutUrl!=="string")return false;
+  try {
+    const url=new URL(checkoutUrl);
+    if(url.hostname.toLowerCase()!=="moncashbutton.digicelgroup.com")return false;
+    const token=url.searchParams.get("token");
+    if(!token)return true;
+    const payload=token.split(".")[1];
+    if(!payload)return true;
+    const normalized=payload.replace(/-/g,"+").replace(/_/g,"/");
+    const decoded=atob(normalized+"=".repeat((4-normalized.length%4)%4));
+    const claims=JSON.parse(decoded);
+    const expiry=Number(claims.ext??claims.exp??0);
+    if(!Number.isFinite(expiry)||expiry<=0)return false;
+    const expiryMs=expiry>1000000000000?expiry:expiry*1000;
+    return nowMs>=expiryMs;
+  } catch { return true; }
+}
 function paymentRedirectUrl(payment:any): string {
   // Kobara's MonCash response uses payment_url. Prefer it, then accept documented aliases.
   const candidates=[payment?.payment_url,payment?.checkout_url,payment?.url,payment?.paymentUrl];
@@ -231,6 +249,11 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
     if(activeError)return out({error:"Impossible de vérifier une recharge déjà en cours."},503,req.headers.get("origin"));
     if(active){
       if(active.status==="pending"&&active.checkout_url){
+        if(moncashSessionExpired(active.checkout_url)){
+          console.warn("KOBARA_WALLET_TOPUP_EXPIRED_CHECKOUT_BLOCKED",JSON.stringify({topup_id:active.id,payment_id:active.provider_payment_id}));
+          return out({topup_id:active.id,status:"review",reused:true,
+            error:"Le lien MonCash précédent a expiré. VAlex vérifie d’abord le résultat de ce paiement pour éviter tout double débit."},409,req.headers.get("origin"));
+        }
         return out({topup_id:active.id,checkout_url:active.checkout_url,payment_id:active.provider_payment_id,
           amount_cents:active.amount_cents,fee_cents:active.fee_cents,charge_amount_cents:active.charge_amount_cents,
           net_amount_cents:active.net_amount_cents,status:"pending",reused:true},200,req.headers.get("origin"));
@@ -272,6 +295,11 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
         const replayPaymentId=replayPayment.id??replayPayment.payment_id;
         const replayCheckout=paymentRedirectUrl(replayPayment);
         const replayValid=Boolean(replayCheckout);
+        if(replayResponse.ok&&replayPaymentId&&replayValid&&moncashSessionExpired(replayCheckout)){
+          console.warn("KOBARA_WALLET_TOPUP_REPLAY_EXPIRED_CHECKOUT_BLOCKED",JSON.stringify({topup_id:active.id,payment_id:String(replayPaymentId)}));
+          return out({topup_id:active.id,status:"review",reused:true,
+            error:"Kobara a renvoyé une ancienne session MonCash expirée. Le statut du paiement doit être vérifié avant toute nouvelle tentative."},409,req.headers.get("origin"));
+        }
         if(replayResponse.ok&&replayPaymentId&&replayValid){
           const {data:reconciled,error:reconcileSave}=await db.from("buyer_wallet_topups").update({
             provider_payment_id:String(replayPaymentId),provider_reference:replayPayment.reference?String(replayPayment.reference):null,
@@ -373,6 +401,8 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
           .select("id,amount_cents,fee_cents,charge_amount_cents,net_amount_cents,environment,method,status,provider_payment_id,checkout_url")
           .eq("user_id",userId).eq("idempotency_key",idempotencyKey).maybeSingle();
         if(race&&Number(race.amount_cents)===amountCents&&race.method===method&&race.environment==="live"){
+          if(race.status==="pending"&&race.checkout_url&&moncashSessionExpired(race.checkout_url))
+            return out({topup_id:race.id,status:"review",reused:true,error:"Le lien MonCash de cette recharge a expiré. Le paiement doit être vérifié avant une nouvelle tentative."},409,req.headers.get("origin"));
           if(race.status==="pending"&&race.checkout_url)return out({topup_id:race.id,checkout_url:race.checkout_url,payment_id:race.provider_payment_id,
             amount_cents:race.amount_cents,fee_cents:race.fee_cents,charge_amount_cents:race.charge_amount_cents,
             net_amount_cents:race.net_amount_cents,status:"pending",reused:true},200,req.headers.get("origin"));
