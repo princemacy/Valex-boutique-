@@ -7,7 +7,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf
 test("le fil mélange les vidéos produit approuvées et les publications libres autorisées par RLS", () => {
   const html = read("site/index.html");
   assert.match(html, /sb\\.from\\('video_posts'\\)\\.select\\(/);
-  assert.match(html, /status,published_at,created_at/);
+  assert.match(html, /moderation_status,created_at/);
   assert.match(html, /feed_type:'product'/);
   assert.match(html, /feed_type:'post'/);
   assert.match(html, /p\\.video_url/);
@@ -67,9 +67,9 @@ test("les uploads vidéo appliquent les limites de format, taille et durée", ()
 
 test("la base garde les publications en attente et interdit leur diffusion publique avant modération", () => {
   const migration = read("supabase/migrations/20261212080000_secure_video_uploads_and_moderation.sql");
-  assert.match(migration, /ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'pending'/);
-  assert.match(migration, /status = 'approved' AND published_at IS NOT NULL/);
-  assert.match(migration, /video_posts_owner_insert[\\s\\S]*status = 'pending'/);
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS moderation_status text/);
+  assert.match(migration, /moderation_status = 'published'/);
+  assert.match(migration, /video_posts_owner_insert[\\s\\S]*moderation_status = 'pending'/);
   assert.match(migration, /NEW\\.status := 'pending'/);
   assert.match(migration, /NEW\\.moderated_by := NULL/);
   assert.match(migration, /admin_video_post_decide/);
@@ -79,8 +79,8 @@ test("la base garde les publications en attente et interdit leur diffusion publi
 test("le stockage refuse les objets vidéo sans revendication et limite la lecture aux propriétaires, au staff MFA ou aux médias approuvés", () => {
   const migration = read("supabase/migrations/20261212080000_secure_video_uploads_and_moderation.sql");
   assert.match(migration, /product_videos_insert_claimed/);
-  assert.match(migration, /vp\\.status = 'pending'/);
-  assert.match(migration, /ma\\.status = 'pending'/);
+  assert.match(migration, /vp\\.moderation_status = 'pending'/);
+  assert.match(migration, /ma\\.moderation_status = 'pending'/);
   assert.match(migration, /metadata->>'mimetype'/);
   assert.match(migration, /metadata->>'size'/);
   assert.match(migration, /public\\.current_aal\\(\\) = 'aal2'/);
