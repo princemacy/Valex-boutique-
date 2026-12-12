@@ -112,7 +112,7 @@ function renderInviteForm(host) {
 }
 function renderPartner() {
   const host = document.getElementById("view"); if (!host) return;
-  const hash = String(location.hash || PARTNER_ROUTE);
+  const hash = String(location.hash || PARTNER_ROUTE).replace(/^#\\/espace-partenaires/, PARTNER_ROUTE);
   const detail = hash.match(/^#\/espace-partenaire\/boutique\/([0-9a-f-]{36})$/i);
   let page;
   if (hash === PARTNER_ROUTE) {
