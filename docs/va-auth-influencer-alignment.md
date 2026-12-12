@@ -5,7 +5,7 @@ Date de vérification : 7 décembre 2026. Source de vérité utilisée : projet 
 ## Règles financières distinctes — ne pas fusionner
 
 - **Partenariat vendeur (`seller_partner_agreements`)** : contrat à 5 % sur 365 jours, permissions de boutique limitées et révocables. Les commissions sont suivies dans le portefeuille VAlex. Les migrations `20261206102149` et `20261206103940` sont déjà dans le dépôt.
-- **Attribution influenceur vendeur (`influencer_shop_attributions`)** : 2 % sur 365 jours, délai de disponibilité de 7 jours dans `influencer_program_config`. La révocation des accès n’efface pas l’attribution financière.
+- **Attribution influenceur vendeur (`influencer_shop_attributions`)** : 8 % sur 365 jours pour les nouvelles attributions, délai de disponibilité de 7 jours dans `influencer_program_config`. Les anciennes attributions et commissions conservent leur taux et leur montant; la révocation des accès n’efface pas l’attribution financière.
 - **Défi influenceur (`influencer_challenges`)** : frais plateforme `fee_bps=1000` (10 %), récompense par créateur. `challenge_publish` réserve le budget en portefeuille; `challenge_record_views` réalise la vérification et le paiement via le grand livre. Ce sont trois contrats différents.
 
 ## E-mails — quatre circuits

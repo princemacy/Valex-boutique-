@@ -17,24 +17,24 @@ BEGIN
     (recipient, 'recipient-test'),
     (sender_two, 'sender-two-test');
   INSERT INTO public.buyer_wallets(user_id, balance_cents) VALUES
-    (sender, 50000),
+    (sender, 100000),
     (recipient, 1000),
     (sender_two, 20000);
 
   PERFORM set_config('request.jwt.claim.sub', sender::text, true);
   result := public.buyer_wallet_internal_transfer(sender, 'recipient-test', 10000, 'test-idempotency-0001');
 
-  IF (result->>'fee_cents')::bigint <> 50 THEN
-    RAISE EXCEPTION 'Expected 50 basis points fee (50 cents), got %', result->>'fee_cents';
+  IF (result->>'fee_cents')::bigint <> 500 THEN
+    RAISE EXCEPTION 'Expected 5 percent fee (500 cents), got %', result->>'fee_cents';
   END IF;
-  IF (result->>'net_cents')::bigint <> 9950 THEN
-    RAISE EXCEPTION 'Expected net 9950 cents, got %', result->>'net_cents';
+  IF (result->>'net_cents')::bigint <> 9500 THEN
+    RAISE EXCEPTION 'Expected net 9500 cents, got %', result->>'net_cents';
   END IF;
 
   SELECT balance_cents INTO sender_balance FROM public.buyer_wallets WHERE user_id = sender;
   SELECT balance_cents INTO recipient_balance FROM public.buyer_wallets WHERE user_id = recipient;
   SELECT fee_cents INTO fee FROM public.valex_internal_transfer_fees;
-  IF sender_balance <> 40000 OR recipient_balance <> 10950 OR fee <> 50 THEN
+  IF sender_balance <> 90000 OR recipient_balance <> 10500 OR fee <> 500 THEN
     RAISE EXCEPTION 'Unexpected balances/fee: sender %, recipient %, fee %', sender_balance, recipient_balance, fee;
   END IF;
 
@@ -54,7 +54,7 @@ BEGIN
   SELECT balance_cents INTO sender_balance FROM public.buyer_wallets WHERE user_id = sender;
   SELECT balance_cents INTO recipient_balance FROM public.buyer_wallets WHERE user_id = recipient;
   SELECT count(*) INTO transfer_count FROM public.buyer_wallet_transfers;
-  IF sender_balance <> 40000 OR recipient_balance <> 10950 OR transfer_count <> 1 THEN
+  IF sender_balance <> 90000 OR recipient_balance <> 10500 OR transfer_count <> 1 THEN
     RAISE EXCEPTION 'Idempotent retry changed balances or created a second transfer';
   END IF;
 
@@ -70,6 +70,26 @@ BEGIN
     RAISE EXCEPTION 'anon must not be allowed to execute the transfer RPC';
   END IF;
 
-  RAISE NOTICE 'PASS: 0.50 percent fee, sender-scoped idempotency, mismatched retry rejection, balances, and grants';
+  -- Buyer withdrawal: 500 HTG sent to MonCash + 25 HTG fee = 525 HTG debited.
+  result := public.buyer_wallet_withdraw_create(sender, 'buyer-withdraw-test-0001', 50000, 'moncash', '+50912345678', 2500);
+  IF (result->>'fee_cents')::bigint <> 2500 OR (result->>'total_debit_cents')::bigint <> 52500 OR (result->>'amount_cents')::bigint <> 50000 THEN
+    RAISE EXCEPTION 'Buyer withdrawal must charge exactly 5 percent.';
+  END IF;
+  SELECT balance_cents INTO sender_balance FROM public.buyer_wallets WHERE user_id = sender;
+  IF sender_balance <> 37500 THEN
+    RAISE EXCEPTION 'Buyer withdrawal must debit 52500 cents; balance is %', sender_balance;
+  END IF;
+
+  -- Seller withdrawal quote: 5 percent. The wallet override must not force 5 percent onto sales.
+  result := public.fee_quote('withdrawal', 10000, false, false);
+  IF (result->>'total_fee_cents')::bigint <> 500 OR (result->>'net_cents')::bigint <> 9500 THEN
+    RAISE EXCEPTION 'Seller withdrawal quote must be 5 percent.';
+  END IF;
+  result := public.fee_quote('sale', 10000, false, false);
+  IF (result->>'total_fee_cents')::bigint = 500 THEN
+    RAISE EXCEPTION 'The wallet 5 percent rule must not overwrite the marketplace sale fee.';
+  END IF;
+
+  RAISE NOTICE 'PASS: 5 percent transfer fee, sender-scoped idempotency, mismatched retry rejection, balances, and grants';
 END;
 $$;

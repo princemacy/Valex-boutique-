@@ -52,10 +52,17 @@ async function dispatchKey(admin: SupabaseClient) {
       "push_webhook",
       "onesignal_app_id",
       "onesignal_rest_api_key",
+      "onesignal_rest_key",
     ],
   });
   if (error) return {} as Record<string, string>;
-  return (data ?? {}) as Record<string, string>;
+  const secrets = (data ?? {}) as Record<string, string>;
+  // Backward-compatible alias: the existing production vault stores this key
+  // under onesignal_rest_key, while newer code expects onesignal_rest_api_key.
+  if (!secrets.onesignal_rest_api_key && secrets.onesignal_rest_key) {
+    secrets.onesignal_rest_api_key = secrets.onesignal_rest_key;
+  }
+  return secrets;
 }
 
 async function sendOneSignalPush(

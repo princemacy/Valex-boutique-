@@ -485,7 +485,8 @@ async function walletWithdrawCreate(req:Request,b:Record<string,unknown>,userId:
  const {data:p,error:pe}=await db.from("buyer_wallet_payout_methods").select("method,phone").eq("user_id",userId).maybeSingle();
  if(pe||!p)return out({error:"Enregistrez d’abord votre numéro de retrait permanent dans votre portefeuille."},409,req.headers.get("origin"));
  if(p.method==="natcash")return out({error:"NatCash est indisponible pour le moment. Le retrait ne peut pas être lancé avec ce moyen."},503,req.headers.get("origin"));
- const {data,error}=await db.rpc("buyer_wallet_withdraw_create",{p_user:userId,p_key:key,p_amount_cents:amountCents,p_method:p.method,p_phone:p.phone,p_fee_cents:0});
+ const feeCents=Math.round(amountCents*500/10000);
+ const {data,error}=await db.rpc("buyer_wallet_withdraw_create",{p_user:userId,p_key:key,p_amount_cents:amountCents,p_method:p.method,p_phone:p.phone,p_fee_cents:feeCents});
  if(error)return out({error:error.message||"Demande de retrait impossible."},422,req.headers.get("origin"));
  return out(data,200,req.headers.get("origin"));
 }

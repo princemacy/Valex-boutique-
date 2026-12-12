@@ -7,7 +7,6 @@
 
 const SW_URL = "/sw.js";
 const DISMISS_KEY = "valex_install_later";
-const SHOW_DELAY_MS = 2200;
 
 let registrationPromise = null;
 let deferredPrompt = null;
@@ -141,12 +140,31 @@ function showBanner(kind) {
   document.body.appendChild(banner);
 }
 
-function scheduleBanner() {
-  if (isStandalone() || dismissedForSession()) return;
-  setTimeout(() => {
-    if (deferredPrompt) showBanner("prompt");
-    else if (isIosSafari()) showBanner("ios");
-  }, SHOW_DELAY_MS);
+// L'installation n'est jamais proposée automatiquement. L'interface peut appeler
+// requestInstall() depuis un bouton explicite, après que le visiteur a découvert VAlex.
+export async function requestInstall() {
+  if (isStandalone()) return { outcome: "already_installed" };
+
+  if (deferredPrompt) {
+    const prompt = deferredPrompt;
+    deferredPrompt = null;
+    try {
+      await prompt.prompt();
+      const choice = await prompt.userChoice;
+      dismiss();
+      return { outcome: choice?.outcome || "dismissed" };
+    } catch (_) {
+      dismiss();
+      return { outcome: "dismissed" };
+    }
+  }
+
+  if (isIosSafari()) {
+    showBanner("ios");
+    return { outcome: "instructions" };
+  }
+
+  return { outcome: "unavailable" };
 }
 
 // --- Hors ligne : bandeau visible et blocage des mutations ---------------
@@ -204,14 +222,11 @@ function mountOffline() {
 // --- Cycle de vie --------------------------------------------------------
 export function boot() {
   mountOffline();
-  scheduleBanner();
 
   window.addEventListener("beforeinstallprompt", (event) => {
     event.preventDefault();
     deferredPrompt = event;
-    if (!shown && !dismissedForSession()) {
-      setTimeout(() => showBanner("prompt"), 600);
-    }
+    // Garder l'événement pour un bouton d'installation déclenché volontairement.
   });
 
   window.addEventListener("appinstalled", dismiss);
@@ -227,7 +242,7 @@ export function boot() {
   });
 }
 
-const api = { boot, getRegistration, isStandalone };
+const api = { boot, getRegistration, isStandalone, requestInstall };
 
 if (typeof window !== "undefined") {
   window.VAlexPWA = api;

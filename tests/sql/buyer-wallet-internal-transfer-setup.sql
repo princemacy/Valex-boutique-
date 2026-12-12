@@ -41,5 +41,32 @@ CREATE TABLE public.buyer_wallet_transactions (
   balance_after_cents bigint NOT NULL,
   purpose text NOT NULL,
   reference_id text NOT NULL,
-  memo text NOT NULL
+  memo text NOT NULL,
+  provider text
 );
+
+CREATE TABLE public.buyer_wallet_withdrawals (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL,
+  idempotency_key text NOT NULL UNIQUE,
+  amount_cents bigint NOT NULL,
+  fee_cents bigint NOT NULL DEFAULT 0,
+  method text NOT NULL,
+  phone text NOT NULL,
+  status text NOT NULL DEFAULT 'requested',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE public.fee_config (
+  code text NOT NULL,
+  label text NOT NULL DEFAULT '',
+  rate_bps integer NOT NULL,
+  payer text NOT NULL DEFAULT 'seller',
+  base text NOT NULL DEFAULT 'payment_amount',
+  applies_to text[] NOT NULL,
+  provider text,
+  active boolean NOT NULL DEFAULT true,
+  priority integer NOT NULL DEFAULT 10,
+  notes text NOT NULL DEFAULT ''
+);
+INSERT INTO public.fee_config(code, label, rate_bps, applies_to, active)
+VALUES ('valex_commission','Commission VAlex',50,ARRAY['sale','withdrawal'],true);

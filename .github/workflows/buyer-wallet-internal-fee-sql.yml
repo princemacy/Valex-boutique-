@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "supabase/migrations/*buyer_wallet_internal_transfer_fee_050.sql"
+      - "supabase/migrations/20261212211500_unify_wallet_operation_fees_5pct.sql"
       - "tests/sql/buyer-wallet-internal-transfer-*.sql"
       - ".github/workflows/buyer-wallet-internal-fee-sql.yml"
   workflow_dispatch:
@@ -40,6 +41,10 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d valex_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261210010550_buyer_wallet_internal_transfer_fee_050.sql
+      - name: Apply VAlex 5 percent wallet fee corrections
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d valex_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261212211500_unify_wallet_operation_fees_5pct.sql
       - name: Verify fee, ledger balances, and idempotency
         env:
           PGPASSWORD: postgres

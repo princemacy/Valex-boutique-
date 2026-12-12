@@ -7524,11 +7524,22 @@ function bindAlerts(){
   };
   const test=$('#pushTest');
   if(test)test.onclick=async()=>{
-    busy('#pushTest',true,'Envoi du test…');
+    busy('#pushTest',true,'Vérification…');
     try{
+      if(!window.VAlexPush)throw new Error('Le module de notifications est indisponible.');
+      const state=await window.VAlexPush.state();
+      if(state.permission!=='granted'||!state.subscribed||!state.registered||!state.configured){
+        throw new Error('Cet appareil n’est pas encore enregistré pour les notifications. Activez d’abord les notifications sur cet appareil.');
+      }
+      const prefs=await window.VAlexPush.preferences();
+      const specific=prefs.find(x=>x.kind==='system_test');
+      const global=prefs.find(x=>x.kind==='*');
+      if(specific?.push_enabled===false||(!specific&&global?.push_enabled===false)){
+        throw new Error('Les notifications push sont désactivées dans vos préférences.');
+      }
       const {error}=await sb.rpc('push_test');
       if(error)throw error;
-      toast('Test enregistré. Le serveur le transmettra lors du prochain passage push.');
+      toast('Test enregistré. Le serveur le transmettra au prochain passage push (environ 2 minutes).');
       if(V.prefs)await V.prefs();
     }catch(e){busy('#pushTest',false);fail(e,'Test push');}
   };
@@ -10208,26 +10219,7 @@ const wiz={
       rl.forEach((li,i)=>li.classList.toggle('ok',c[i]));
       const weak=/^(12345678|password|motdepasse|azerty|qwerty|00000000|haiti123)$/i.test(v);
       $('#pwW').textContent=weak?'Ce mot de passe figure dans toutes les listes des pirates.':(sc<3&&v?'Mélangez majuscules, chiffres et symboles.':'');});
-    const consentPush=$('#f_tc');
-    if(consentPush)consentPush.addEventListener('change',async()=>{
-      if(!consentPush.checked)return;
-      if(!window.isSecureContext||!('Notification' in window)||!('serviceWorker' in navigator)||!('PushManager' in window)){
-        toast('Les notifications push ne sont pas prises en charge par ce navigateur.');
-        return;
-      }
-      if(Notification.permission==='denied'){
-        toast('Les notifications sont bloquées dans les réglages du navigateur.');
-        return;
-      }
-      try{
-        // La demande native est lancée directement depuis le geste de consentement.
-        const permission=Notification.permission==='granted'?'granted':await Notification.requestPermission();
-        if(permission==='granted'){
-          try{sessionStorage.setItem('valex_push_after_signup','1');}catch(_){}
-          toast('Notifications autorisées. VAlex les reliera à votre compte après sa création.');
-        }
-      }catch(_){toast('Vous pourrez autoriser les notifications depuis votre compte VAlex.');}
-    });
+    // Les conditions d'utilisation ne déclenchent jamais une demande de notification.
     $('#pv').onclick=()=>this.go(this.step-1);
     $('#nx').onclick=async ()=>{
       let ok=true; const em=$('#f_em').value.trim();
@@ -10281,14 +10273,7 @@ const wiz={
           return;
         }
         await loadSession();
-        // Si l'utilisateur a autorisé les notifications au moment du consentement,
-        // l'abonnement Web Push est créé après l'ouverture de sa session.
-        let pushAfterConsent=false;
-        try{pushAfterConsent=sessionStorage.getItem('valex_push_after_signup')==='1';sessionStorage.removeItem('valex_push_after_signup');}catch(_){}
-        if(pushAfterConsent&&Notification.permission==='granted'&&window.VAlexPush){
-          window.VAlexPush.enable().then(()=>toast('Notifications push activées sur cet appareil.'))
-            .catch(()=>toast('Le compte est créé. Terminez l’activation push dans votre espace Compte.'));
-        }
+        // Aucune autorisation push n'est demandée automatiquement après l'inscription.
         /* Le déclencheur crée le profil ; on complète l'âge, qui
            ne fait pas partie des métadonnées d'inscription. */
         if(d.user.age)await sb.from('profiles').update({age:Number(d.user.age)}).eq('id',S.user.id);

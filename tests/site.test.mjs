@@ -161,8 +161,8 @@ test("les alertes utilisent le push natif du navigateur, sans application ntfy",
   assert.doesNotMatch(html, /NTFY_APP|ntfy_topic|ntfy_on|application ntfy|io\.heckel\.ntfy/i);
   assert.match(html, /id="pushEnable"/);
   assert.match(html, /id="f_tc"/);
-  assert.match(html, /Notification\.requestPermission\(\)/);
-  assert.match(html, /valex_push_after_signup/);
+  assert.ok(!html.includes("Notification.requestPermission("));
+  assert.doesNotMatch(html, /valex_push_after_signup/);
   assert.match(html, /window\.VAlexPush\.enable\(\)/);
   assert.match(html, /push_test/);
   assert.match(push, /Notification\.requestPermission/);
@@ -1339,22 +1339,31 @@ test("recharges acheteur: retenue, montant net et limites 100 HTG à 1M HTG",()=
 });
 
 
-test("buyer wallet internal transfers charge only VAlex 0.50% without Kobara",()=>{
- const js=site("buyer-wallet.js"),edge=repoFile("supabase/functions/valex-kobara/index.ts"),migration=repoFile("supabase/migrations/20261210010550_buyer_wallet_internal_transfer_fee_050.sql");
+test("buyer wallet internal transfers and withdrawals charge 5 percent without Kobara",()=>{
+ const js=site("buyer-wallet.js"),edge=repoFile("supabase/functions/valex-kobara/index.ts"),migration=repoFile("supabase/migrations/20261212211500_unify_wallet_operation_fees_5pct.sql");
  assert.match(js,/buyer_wallet_payout_get/);assert.match(js,/buyer_wallet_payout_set/);assert.match(js,/buyer_wallet_internal_transfer/);
- assert.ok(js.includes("Math.round(a*50/10000)/100"));
- assert.ok(js.includes("Commission VAlex (0,50 %)"));
+ assert.ok(js.includes("Math.round(a*500/10000)/100"));
+ assert.ok(js.includes("Math.round(v*100*500/10000)/100"));
+ assert.ok(js.includes("Commission VAlex (5 %)"));
+ assert.ok(js.includes("Total débité du portefeuille"));
+ assert.ok(js.includes("net=isIn?a-fee:a,charge=isIn?a:a+fee"));
+ assert.ok(js.includes("Montant envoyé sur MonCash"));
  assert.ok(js.includes("valex_wallet_transfer_intent_v1"));
  assert.ok(js.includes("sessionStorage.setItem(transferIntentStorageKey"));
- assert.ok(!js.includes("440/10000") && !js.includes("0.044") && !js.includes("4,4 %"));
- assert.match(edge,/buyer_wallet_withdraw_create/);
- assert.match(migration,/fee := round\(p_gross_cents \* 50 \/ 10000\.0\)/);
- assert.match(migration,/commission 0,5 % retenue/);
- assert.doesNotMatch(migration,/p_gross_cents \* 440/);
+ assert.ok(!js.includes("0,50 %") && !js.includes("0.005"));
+ assert.ok(edge.includes("const feeCents=Math.round(amountCents*500/10000)"));
+ assert.ok(edge.includes("p_fee_cents:feeCents"));
+ assert.ok(migration.includes("p_gross_cents * 500 / 10000.0"));
+ assert.ok(migration.includes("commission 5 % retenue"));
+ assert.ok(migration.includes("IF p_operation = 'withdrawal' THEN"));
+ assert.ok(migration.includes("v_valex_bps := 500"));
+ assert.ok(migration.includes("v_fee := round(p_amount_cents::numeric * 500 / 10000)"));
+ assert.ok(migration.includes("total := p_amount_cents + v_fee"));
+ assert.ok(migration.includes("total := p_amount_cents"));
+ assert.doesNotMatch(migration,/p_gross_cents * 440/);
  assert.match(migration,/pg_advisory_xact_lock/);
  assert.match(migration,/FOR UPDATE/);
 });
-
 
 test("VAlex Pro acheteur est ajouté une seule fois au compte et pointe vers l’abonnement", () => {
   const html = site("index.html");
@@ -1979,4 +1988,52 @@ test("le webhook Kobara suit le format documenté sans exiger des en-têtes non 
     "data.id??data.payment_id"
   ]) assert.ok(webhook.includes(marker), "Webhook implementation missing: " + marker);
   assert.doesNotMatch(webhook, /if\(!m\|\|!\["test","live"\]\.includes\(env\)\|\|!evHeader\|\|!tsHeader\)/);
+});
+
+test("aucune demande de notification ni installation automatique à la première visite", () => {
+  const html = site("index.html");
+  const pwa = site("pwa.js");
+  assert.ok(!html.includes("Notification.requestPermission("));
+  assert.ok(!html.includes("valex_push_after_signup"));
+  assert.ok(pwa.includes("export async function requestInstall()"));
+  assert.ok(!pwa.includes("SHOW_DELAY_MS"));
+  assert.ok(!pwa.includes("scheduleBanner("));
+  assert.ok(pwa.includes("beforeinstallprompt"));
+});
+
+test("le test push utilise le meme pipeline Web Push que les notifications VAlex", () => {
+  const migration = repoFile("supabase/migrations/20261212210500_route_push_test_through_web_push.sql");
+  assert.ok(migration.includes("public.notify_user"));
+  assert.ok(migration.includes("system_test"));
+  assert.ok(!migration.includes("public.push_to"));
+  assert.ok(!migration.toLowerCase().includes("ntfy"));
+  assert.ok(migration.includes("GRANT EXECUTE ON FUNCTION public.push_test() TO authenticated"));
+  const push = site("push.js");
+  const html = site("index.html");
+  assert.ok(push.includes('client.rpc("my_push_subscriptions")'));
+  assert.ok(push.includes("endpoint_masked === endpointMasked"));
+  assert.ok(push.includes("registered,"));
+  assert.ok(html.includes("!state.registered"));
+  assert.ok(html.includes("state.permission!=='granted'"));
+  assert.ok(html.includes("environ 2 minutes"));
+  assert.ok(html.includes("window.VAlexPush.preferences()"));
+  assert.ok(html.includes("global?.push_enabled===false"));
+});
+
+test("les nouvelles attributions influenceur sont fixees a 8 pour cent sans recalcul historique", () => {
+  const migration = repoFile("supabase/migrations/20261212211000_influencer_attribution_commission_8pct.sql");
+  assert.ok(migration.includes("seller_commission_rate_bps = 800"));
+  assert.ok(migration.includes("NEW.commission_rate_bps := 800"));
+  assert.ok(migration.includes("v_rate <> 800"));
+  assert.ok(migration.includes("commission_rate_bps IN (200, 500, 800)"));
+  assert.ok(migration.includes("rate_bps IN (200, 500, 800)"));
+  assert.ok(migration.includes("Les partenariats vendeurs distincts restent à 5 %"));
+  assert.ok(!migration.includes("UPDATE public.influencer_shop_attributions"));
+  assert.ok(!migration.includes("UPDATE public.influencer_commissions"));
+});
+
+test("OneSignal accepte le nom de secret deja present dans le Vault VAlex", () => {
+  const notify = repoFile("supabase/functions/valex-notify/index.ts");
+  assert.ok(notify.includes('"onesignal_rest_key"'));
+  assert.ok(notify.includes("secrets.onesignal_rest_api_key = secrets.onesignal_rest_key"));
 });
