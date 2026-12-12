@@ -1933,5 +1933,5 @@ test("le webhook Kobara suit le format documenté sans exiger des en-têtes non 
 
 test("route navigation never calls forEach on a single-element selector", () => {
   const html = read("site/index.html");
-  assert.match(html, /Array\\.from\\(document\\.querySelectorAll\\('#nav a\\.item'\\)\\)\\.forEach/);
+  assert.ok(html.includes("Array.from(document.querySelectorAll('#nav a.item')).forEach"));
 });
