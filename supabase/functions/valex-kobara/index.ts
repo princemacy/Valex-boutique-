@@ -42,7 +42,7 @@ function validKobaraCheckoutUrl(v: unknown): boolean {
     // A hostname match by itself would allow unrelated paths on the gateway domain.
     const tokens=u.searchParams.getAll("token");
     const isOfficialMonCash=host==="moncashbutton.digicelgroup.com"
-      &&u.pathname.replace(/\\/+$/,"")==="/Moncash-middleware/Payment/Redirect"
+      &&u.pathname.replace(/\/+$/,"")==="/Moncash-middleware/Payment/Redirect"
       &&tokens.length===1&&Boolean(tokens[0].trim());
     return isKobara||isOfficialMonCash;
   } catch { return false; }
