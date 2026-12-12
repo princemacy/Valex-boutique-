@@ -162,7 +162,7 @@ test("les alertes utilisent le push natif du navigateur, sans application ntfy",
   assert.match(html, /id="pushEnable"/);
   assert.match(html, /id="f_tc"/);
   assert.match(html, /Notification\.requestPermission\(\)/);
-  assert.match(html, /valex_push_after_signup/);
+  assert.doesNotMatch(html, /valex_push_after_signup/);
   assert.match(html, /window\.VAlexPush\.enable\(\)/);
   assert.match(html, /push_test/);
   assert.match(push, /Notification\.requestPermission/);
@@ -1979,4 +1979,14 @@ test("le webhook Kobara suit le format documenté sans exiger des en-têtes non 
     "data.id??data.payment_id"
   ]) assert.ok(webhook.includes(marker), "Webhook implementation missing: " + marker);
   assert.doesNotMatch(webhook, /if\(!m\|\|!\["test","live"\]\.includes\(env\)\|\|!evHeader\|\|!tsHeader\)/);
+});
+
+test("aucune demande de notification ni installation automatique à la première visite", () => {
+  const html = site("index.html");
+  const pwa = site("pwa.js");
+  assert.doesNotMatch(html, /Notification\\.requestPermission\\(\\)/);
+  assert.doesNotMatch(html, /valex_push_after_signup/);
+  assert.match(pwa, /export async function requestInstall\\(\\)/);
+  assert.doesNotMatch(pwa, /SHOW_DELAY_MS|scheduleBanner\\(/);
+  assert.match(pwa, /beforeinstallprompt/);
 });
