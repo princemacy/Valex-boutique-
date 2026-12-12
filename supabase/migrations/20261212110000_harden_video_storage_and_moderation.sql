@@ -123,6 +123,49 @@ $function$;
 REVOKE ALL ON FUNCTION public.video_posts_guard_moderation() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.video_posts_guard_moderation() TO authenticated;
 
+-- Restrict public reads to published posts and staff queue access to MFA sessions.
+DROP POLICY IF EXISTS video_posts_public_read ON public.video_posts;
+DROP POLICY IF EXISTS video_posts_owner_read ON public.video_posts;
+DROP POLICY IF EXISTS video_posts_admin_read ON public.video_posts;
+DROP POLICY IF EXISTS video_posts_admin_update ON public.video_posts;
+DROP POLICY IF EXISTS video_posts_owner_insert ON public.video_posts;
+DROP POLICY IF EXISTS video_posts_owner_update ON public.video_posts;
+DROP POLICY IF EXISTS video_posts_owner_delete ON public.video_posts;
+
+CREATE POLICY video_posts_public_read
+ON public.video_posts FOR SELECT TO anon, authenticated
+USING (moderation_status = 'published');
+
+CREATE POLICY video_posts_owner_read
+ON public.video_posts FOR SELECT TO authenticated
+USING (user_id = auth.uid());
+
+CREATE POLICY video_posts_admin_read
+ON public.video_posts FOR SELECT TO authenticated
+USING (
+  public.has_role(ARRAY['owner','admin','moderator'])
+  AND public.current_aal() = 'aal2'
+);
+
+CREATE POLICY video_posts_owner_insert
+ON public.video_posts FOR INSERT TO authenticated
+WITH CHECK (
+  user_id = auth.uid()
+  AND moderation_status = 'pending'
+  AND moderated_by IS NULL
+  AND moderated_at IS NULL
+  AND moderation_note IS NULL
+);
+
+CREATE POLICY video_posts_owner_update
+ON public.video_posts FOR UPDATE TO authenticated
+USING (user_id = auth.uid() AND moderation_status = 'pending')
+WITH CHECK (user_id = auth.uid() AND moderation_status = 'pending');
+
+CREATE POLICY video_posts_owner_delete
+ON public.video_posts FOR DELETE TO authenticated
+USING (user_id = auth.uid());
+
 -- The decision RPC is the only path for moderators to publish/reject a post.
 CREATE OR REPLACE FUNCTION public.admin_video_post_decide(
   p_post_id uuid,
