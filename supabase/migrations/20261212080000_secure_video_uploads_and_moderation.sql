@@ -552,7 +552,7 @@ BEGIN
   SET status = p_status,
       deleted_at = CASE WHEN p_status = 'deleted' THEN now() ELSE deleted_at END,
       reviewed_by = CASE WHEN public.has_role(ARRAY['owner','admin','moderator']) AND public.current_aal() = 'aal2' THEN auth.uid() ELSE reviewed_by END,
-      reviewed_at = CASE WHEN public.is_owner() OR public.is_moderator() THEN now() ELSE reviewed_at END,
+      reviewed_at = CASE WHEN public.has_role(ARRAY['owner','admin','moderator']) AND public.current_aal() = 'aal2' THEN now() ELSE reviewed_at END,
       review_note = coalesce(nullif(trim(p_reason), ''), review_note)
   WHERE id = a.id;
 
