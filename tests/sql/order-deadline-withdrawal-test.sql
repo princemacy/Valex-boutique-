@@ -7,6 +7,7 @@ DECLARE
   seller_mixed uuid := '55555555-5555-4555-8555-555555555555';
   mixed_withdrawal uuid;
   order_delivery uuid;
+  order_transit uuid;
   order_cash_paid uuid;
   order_cash_unpaid uuid;
   v_due timestamptz;
@@ -31,7 +32,7 @@ BEGIN
 
   -- An overdue online order is cancelled, restocked, and queued for Kobara refund.
   UPDATE public.orders
-  SET fulfillment_state='in_transit',status='shipped',due_by=now()-interval '1 minute'
+  SET fulfillment_state='preparing',status='confirmed',due_by=now()-interval '1 minute'
   WHERE id=order_delivery;
   n := public.expire_pending_orders();
   IF n <> 1 THEN RAISE EXCEPTION 'Expected one overdue order to expire, got %',n; END IF;
@@ -44,7 +45,24 @@ BEGIN
     RAISE EXCEPTION 'Overdue online order must queue Kobara refund.';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM public.test_restocked_orders WHERE order_id=order_delivery) THEN
-    RAISE EXCEPTION 'Overdue order must restock inventory.';
+    RAISE EXCEPTION 'Overdue unshipped order must restock inventory.';
+  END IF;
+
+  -- A parcel already in transit is flagged for review, never auto-refunded or restocked.
+  INSERT INTO public.orders(status,payment_method,payment_status,fulfillment_state,delivery_mode,seller_decision,due_by)
+  VALUES('shipped','online','paid','in_transit','delivery','accepted',now()-interval '1 minute')
+  RETURNING id INTO order_transit;
+  PERFORM public.expire_pending_orders();
+  IF NOT EXISTS (
+    SELECT 1 FROM public.orders
+    WHERE id=order_transit AND fulfillment_state='refund_pending'
+      AND status='cancelled' AND refund_due=true
+  ) THEN RAISE EXCEPTION 'Overdue in-transit order must be flagged for refund review.'; END IF;
+  IF EXISTS (SELECT 1 FROM public.test_refund_queue WHERE order_id=order_transit) THEN
+    RAISE EXCEPTION 'An in-transit parcel must not be automatically refunded before tracking review.';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.test_restocked_orders WHERE order_id=order_transit) THEN
+    RAISE EXCEPTION 'An in-transit parcel must not be restocked before return.';
   END IF;
 
   -- Paid cash orders require a manual refund; no Kobara request is fabricated.
