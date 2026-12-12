@@ -1133,6 +1133,13 @@ test("le serveur contrôle la boutique et revalide le produit avant publication"
 
 
 
+test("le HTML du portefeuille ne rend pas un saut de ligne échappé dans l'en-tête", () => {
+  const page = site("buyer-wallet.html");
+  assert.doesNotMatch(page, /\\n<\\/head>/);
+  assert.match(page, /<\\/script>\\s*<\\/head>/);
+});
+
+
 test("wallet buyer normalizes topup and deducts the fee from the recharge amount", () => {
   const wallet = site("buyer-wallet.js");
   const edge = repoFile("supabase/functions/valex-kobara/index.ts");
