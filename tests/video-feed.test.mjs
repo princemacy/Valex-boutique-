@@ -50,6 +50,9 @@ test("les vidéos produit utilisent storage_claim et ne deviennent visibles qu�
   assert.match(html, /p_duration_seconds:duration/);
   assert.doesNotMatch(html, /sb\\.from\\('products'\\)\\.update\\(\\{video_path:path\\}\\)/);
   assert.match(migration, /ma\\.status = 'approved'[\\s\\S]*p\\.video_path = p_path/);
+  assert.match(migration, /enforce_product_video_moderation/);
+  assert.match(migration, /BEFORE INSERT OR UPDATE ON public\\.products/);
+  assert.match(migration, /Une vidéo produit doit être approuvée avant publication/);
 });
 
 test("les uploads vidéo appliquent les limites de format, taille et durée", () => {
