@@ -163,12 +163,15 @@ test("new product images can be claimed privately before the product row exists,
   assert.match(migration, /guard_product_publish_media/);
 });
 
-test("a new product with pending staged images is saved as a draft until moderation approves them", () => {
+test("a new product is published automatically only after every staged photo passes AI moderation", () => {
   const html = read("../site/index.html");
   const migration = read("../supabase/migrations/20261210134158_complete_staged_product_media.sql");
-  assert.match(html, /const keepDraft=status==='published'&&\(!p\|\|p\.status!=='published'\)&&waitingForReview/);
-  assert.match(html, /status:keepDraft\?'draft':status/);
-  assert.match(html, /Les photos attendent la validation de la modération/);
+  assert.match(html, /const keepDraft=status==='published'&&\(!p\|\|p\.status!=='published'\)&&waitingForAi/);
+  assert.match(html, /const mediaModeration=await attachStagedProductMedia/);
+  assert.match(html, /mediaModeration\.pending===0&&mediaModeration\.rejected===0&&mediaModeration\.approved>0/);
+  assert.match(html, /status:'published',published_at:now\(\)/);
+  assert.match(html, /functions\.invoke\('valex-auto-moderate',[\s\S]*assetId:asset\.id/);
+  assert.doesNotMatch(html, /Les photos attendent la validation de la modération/);
   assert.match(migration, /Photos en attente de moderation/);
 });
 
