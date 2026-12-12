@@ -98,6 +98,10 @@ BEGIN
   INSERT INTO public.seller_partner_suspensions(agreement_id,suspended_by,reason)
   VALUES (v_agreement.id,v_user,v_reason);
 
+  UPDATE public.seller_partner_renewal_requests
+  SET status = 'cancelled', updated_at = now()
+  WHERE agreement_id = v_agreement.id AND status = 'pending';
+
   UPDATE public.seller_partner_agreements
   SET status = 'suspended', updated_at = now()
   WHERE id = v_agreement.id AND status = 'active';
@@ -189,6 +193,10 @@ BEGIN
   IF v_agreement.status = 'active' AND v_agreement.ends_at > now() + interval '30 days' THEN
     RAISE EXCEPTION 'Le renouvellement est disponible pendant les 30 derniers jours du contrat.';
   END IF;
+
+  UPDATE public.seller_partner_renewal_requests
+  SET status = 'expired', updated_at = now()
+  WHERE agreement_id = v_agreement.id AND status = 'pending' AND expires_at <= now();
 
   IF EXISTS (
     SELECT 1 FROM public.seller_partner_renewal_requests r
@@ -354,7 +362,13 @@ BEGIN
     AND a.status IN ('active','suspended')
     AND EXISTS (SELECT 1 FROM public.shops s WHERE s.id = a.shop_id AND s.owner_id = v_user);
 
-  RETURN FOUND;
+  IF FOUND THEN
+    UPDATE public.seller_partner_renewal_requests
+    SET status = 'cancelled', updated_at = now()
+    WHERE agreement_id = p_agreement_id AND status = 'pending';
+    RETURN true;
+  END IF;
+  RETURN false;
 END;
 $function$;
 
