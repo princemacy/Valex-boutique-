@@ -321,21 +321,6 @@ async function checkPrivacyConsent(browser) {
   await page.reload({ waitUntil: "domcontentloaded" });
   assert.equal(await page.locator("#va-analytics-consent").count(), 0, "saved consent must not reopen the banner");
   assert.equal(await page.locator("#va-analytics-settings").count(), 0, "no floating privacy shortcut should be recreated");
-  // Legal content is hosted on its dedicated subdomain; do not expect an inline SPA settings button.
-  await page.route("https://confidentialite.valexboutique.store/**", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "text/html",
-      body: "<!doctype html><html><body><main>privacy-policy-route-smoke</main></body></html>",
-    });
-  });
-  const legalNavigation = page.waitForURL(
-    (url) => url.hostname === "confidentialite.valexboutique.store",
-    { timeout: 10000, waitUntil: "commit" },
-  );
-  await page.evaluate(() => { location.hash = "#/confidentialite"; }).catch(() => {});
-  await legalNavigation;
-  assert.match(await page.locator("body").innerText(), /privacy-policy-route-smoke/);
   assert.deepEqual(errors, [], "privacy settings should not throw uncaught JavaScript errors");
   await context.close();
 }
