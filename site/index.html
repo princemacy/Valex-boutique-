@@ -3930,7 +3930,7 @@ const V={
         }
         busy(btn,false);
         invalidateCatalogCache();
-        toast(keepDraft?'Brouillon enregistré. Les photos attendent la validation de la modération avant publication.':(status==='published'?'Produit publié.':'Brouillon enregistré.'));
+        toast(keepDraft?'Brouillon enregistré. Les photos seront contrôlées automatiquement par l’IA à la publication.':(status==='published'?'Produit enregistré. Les photos passent par le contrôle automatique IA.':'Brouillon enregistré.'));
         go('#/produits');
       }catch(err){ busy(btn,false); fail(err,'Enregistrement'); }
     }
