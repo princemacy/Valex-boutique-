@@ -528,14 +528,14 @@ export default {
     if (u.pathname === "/api/media/upload" || u.pathname.startsWith("/media/challenges/")) return secure(await challengeMedia(req, env, u));
     // Toutes les pages d'information sont servies par leurs sous-domaines dédiés.
     const legalHostPages = {
-      "confidentialite.valexboutique.store": "/infos/confidentialite.html",
-      "cookies.valexboutique.store": "/infos/cookies.html",
-      "conditions.valexboutique.store": "/infos/conditions.html",
-      "achats.valexboutique.store": "/infos/achats.html",
-      "vendeurs.valexboutique.store": "/infos/vendeurs.html",
-      "securite.valexboutique.store": "/infos/securite.html",
-      "aide.valexboutique.store": "/infos/aide.html",
-      "apropos.valexboutique.store": "/infos/apropos.html"
+      "confidentialite.valexboutique.store": "/infos/confidentialite",
+      "cookies.valexboutique.store": "/infos/cookies",
+      "conditions.valexboutique.store": "/infos/conditions",
+      "achats.valexboutique.store": "/infos/achats",
+      "vendeurs.valexboutique.store": "/infos/vendeurs",
+      "securite.valexboutique.store": "/infos/securite",
+      "aide.valexboutique.store": "/infos/aide",
+      "apropos.valexboutique.store": "/infos/apropos"
     };
     const legalAssetPath = legalHostPages[u.hostname.toLowerCase()];
     if (legalAssetPath) {
