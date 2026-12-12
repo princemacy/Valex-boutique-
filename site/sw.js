@@ -28,7 +28,7 @@ const PRECACHE = [
   "/influencer-challenges.js?v=20261211-tiered1",
   "/account-security.js",
   "/partner-dashboard.js?v=20261212-contract-lifecycle1",
-  "/partner-dashboard.css?v=20261211-product-intelligence2",
+  "/partner-dashboard.css?v=20261212-contract-lifecycle1",
   "/loading-animations.css?v=20261210-4",
   "/loading-animations.js?v=20261210-4",
   "/navigation-haitienne.css?v=20261211-1",
