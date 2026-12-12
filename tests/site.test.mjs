@@ -1204,24 +1204,20 @@ test("le portefeuille acheteur utilise son écran dédié et les opérations sé
 });
 
 
-test("les routes publiques À propos et FAQ ne peuvent pas provoquer une exception Worker 1101", () => {
+test("À propos redirige vers son sous-domaine et la FAQ conserve son rendu robuste", () => {
   const worker = site("_worker.js");
-  const routeStart = worker.indexOf('if (u.pathname === "/a-propos" || u.pathname === "/faq")');
+  assert.match(worker, /a-propos\.html[\s\S]*apropos\.valexboutique\.store/);
+  assert.match(worker, /u\.pathname === "\/faq"/);
+  const routeStart = worker.indexOf('if (u.pathname === "/faq")');
   const routeEnd = worker.indexOf('if (u.pathname === "/404")', routeStart);
-  assert.ok(routeStart >= 0 && routeEnd > routeStart, "routes publiques trouvées");
+  assert.ok(routeStart >= 0 && routeEnd > routeStart, "route FAQ trouvée");
   const route = worker.slice(routeStart, routeEnd);
   assert.match(route, /try\s*\{/);
-  assert.match(route, /a-propos-source\.htm/);
   assert.match(route, /faq-source\.htm/);
+  assert.doesNotMatch(route, /a-propos-source\.htm/);
   assert.match(route, /new Response\(req\.method === "HEAD" \? null : asset\.body/);
-  assert.match(route, /new Response\(req\.method === "HEAD" \? null : raw\.body/);
-  assert.match(route, /for \(const \[key, value\] of Object\.entries\(SEC\)\)/);
-  assert.doesNotMatch(route, /publicPageMeta\(/, "les pages statiques évitent la transformation HTML fragile");
   assert.match(route, /catch\s*\(error\)/);
   assert.match(route, /VALEX_PUBLIC_PAGE_RENDER/);
-  assert.match(route, /status:\s*200/);
-  assert.match(route, /content-type":\s*"text\/html/);
-  assert.match(route, /req\.method === "HEAD" \? null : html/);
 });
 
 test("la CSP ne contient aucun guillemet apostrophe isolé après un hash", () => {
@@ -1232,7 +1228,6 @@ test("la CSP ne contient aucun guillemet apostrophe isolé après un hash", () =
 });
 
 test("les assets sources des pages publiques restent identiques aux pages éditoriales", () => {
-  assert.equal(site("a-propos-source.htm"), site("a-propos.html"));
   assert.equal(site("faq-source.htm"), site("faq.html"));
 });
 
