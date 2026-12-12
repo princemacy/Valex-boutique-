@@ -161,7 +161,7 @@ test("les alertes utilisent le push natif du navigateur, sans application ntfy",
   assert.doesNotMatch(html, /NTFY_APP|ntfy_topic|ntfy_on|application ntfy|io\.heckel\.ntfy/i);
   assert.match(html, /id="pushEnable"/);
   assert.match(html, /id="f_tc"/);
-  assert.doesNotMatch(html, /Notification\\.requestPermission/);
+  assert.ok(!html.includes("Notification.requestPermission("));
   assert.doesNotMatch(html, /valex_push_after_signup/);
   assert.match(html, /window\.VAlexPush\.enable\(\)/);
   assert.match(html, /push_test/);
