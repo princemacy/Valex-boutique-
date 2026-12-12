@@ -94,7 +94,7 @@ async function classify(key: string, media: Uint8Array, mime: string, textContex
   const prompt = "Contexte de publication VAlex (titre, description, catégorie):\n" + textContext +
     "\nAnalyse le média entier, les images visibles et le texte superposé. Ne déduis pas l'orientation du nom du fichier.";
   let lastError = "no_compatible_model";
-  for (const model of models) {
+  for (const model of models.slice(0, 2)) {
     try {
       const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: "POST",
@@ -104,7 +104,7 @@ async function classify(key: string, media: Uint8Array, mime: string, textContex
           contents: [{ role: "user", parts: [{ text: prompt }, part] }],
           generationConfig: { temperature: 0, maxOutputTokens: 700, responseMimeType: "application/json" },
         }),
-        signal: AbortSignal.timeout(55000),
+        signal: AbortSignal.timeout(35000),
       });
       const payload = await response.json();
       const output = payload?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || "").join("") || "";
@@ -153,7 +153,7 @@ async function evaluate(admin: ReturnType<typeof createClient>, bucket: string, 
   throw last instanceof Error ? last : new Error("moderation_provider_unavailable");
 }
 async function failClosed(admin: ReturnType<typeof createClient>, kind: "asset" | "post", id: string, reason: string) {
-  const note = "Contrôle IA à reprendre automatiquement : " + reason.slice(0, 180);
+  const note = "Contrôle IA interrompu; contenu conservé en privé. Motif technique : " + reason.slice(0, 150);
   if (kind === "asset") {
     await admin.from("media_assets").update({
       status: "quarantined", moderation_decision: "retry", moderation_provider: "gemini",
