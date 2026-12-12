@@ -1,25 +1,134 @@
-// VAlex — accès API du programme partenaire; toutes les autorisations sont serveur.
-import { createIdempotencyKey, normalizeActivityLog, normalizeDashboard, normalizeInvitations, normalizeMerchantDelegations, normalizePartnerShops, normalizePermissions, validateInviteEmail, validatePermissionPatch } from "./influencer-core.mjs";
-export class InfluencerApiError extends Error { constructor(message, { code = "influencer_api_error", missing = false } = {}) { super(message); this.name = "InfluencerApiError"; this.code = code; this.missing = missing; this.userMessage = missing ? "Le programme partenaire n’est pas encore activé sur le serveur. Aucune action n’a été effectuée." : "L’opération n’a pas abouti. Vérifiez votre connexion puis réessayez."; } }
-function client() { if (typeof window === "undefined" || !window.sb) throw new InfluencerApiError("client_indisponible", { code: "client_indisponible" }); return window.sb; }
-function isMissing(error) { const code = String(error?.code || ""), message = String(error?.message || "").toLowerCase(); return ["42883", "42P01", "PGRST202", "PGRST204"].includes(code) || message.includes("could not find the function") || message.includes("schema cache") || message.includes("does not exist") || message.includes("not found"); }
-function apiError(error) { return new InfluencerApiError(String(error?.message || "backend_refuse"), { code: isMissing(error) ? "backend_unavailable" : String(error?.code || "influencer_api_error"), missing: isMissing(error) }); }
-async function invokeEdge(name, body) { const { data, error } = await client().functions.invoke(name, { body }); if (error) throw apiError(error); if (!data || data.ok !== true) throw new InfluencerApiError("reponse_backend_invalide", { code: "reponse_backend_invalide" }); return data; }
-async function callRpc(name, args = {}) { const { data, error } = await client().rpc(name, args); if (error) throw apiError(error); return data; }
-const pendingInvites = new Map();
-export async function sendInvitation(email) { const clean = validateInviteEmail(email); if (pendingInvites.has(clean)) return pendingInvites.get(clean); const request = invokeEdge("valex-influencer-invites", { action: "send", email: clean, idempotency_key: createIdempotencyKey("invite") }).finally(() => pendingInvites.delete(clean)); pendingInvites.set(clean, request); return request; }
-export async function resendInvitation(id) { if (!String(id || "").trim()) throw new InfluencerApiError("invitation_invalide", { code: "invitation_invalide" }); return invokeEdge("valex-influencer-invites", { action: "resend", invitation_id: String(id).trim(), idempotency_key: createIdempotencyKey("resend") }); }
-export async function cancelInvitation(id) { if (!String(id || "").trim()) throw new InfluencerApiError("invitation_invalide", { code: "invitation_invalide" }); return invokeEdge("valex-influencer-invites", { action: "cancel", invitation_id: String(id).trim(), idempotency_key: createIdempotencyKey("cancel") }); }
-export async function verifyInvitation(token) { const value = String(token ?? "").trim(); if (!value) throw new InfluencerApiError("invitation_invalide", { code: "invitation_invalide" }); return invokeEdge("valex-influencer-invitation", { action: "verify", token: value }); }
-export async function acceptInvitation(token, { charterVersion, charterAccepted } = {}) { const value = String(token ?? "").trim(); if (!value || !charterAccepted || !String(charterVersion ?? "").trim()) throw new InfluencerApiError("acceptation_incomplete", { code: "acceptation_incomplete" }); return invokeEdge("valex-influencer-invitation", { action: "accept", token: value, charter_version: String(charterVersion).trim(), charter_accepted: true }); }
-export async function loadDashboard() { return normalizeDashboard(await callRpc("influencer_dashboard")); }
-export async function loadInvitations({ limit = 50 } = {}) { return normalizeInvitations(await callRpc("influencer_invitations", { p_limit: Number.isInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50 })); }
-export async function loadAccompaniedShops({ limit = 50 } = {}) { return normalizePartnerShops(await callRpc("influencer_shops", { p_limit: Number.isInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50 })); }
-export async function loadShopPermissions(shopId) { if (!shopId) throw new InfluencerApiError("boutique_invalide", { code: "boutique_invalide" }); return normalizePermissions(await callRpc("influencer_shop_permissions", { p_shop: shopId })); }
-export async function updateShopPermissions(shopId, patch) { if (!shopId) throw new InfluencerApiError("boutique_invalide", { code: "boutique_invalide" }); return callRpc("merchant_update_influencer_permissions", { p_shop: shopId, p_permissions: validatePermissionPatch(patch) }); }
-export async function revokeShopDelegation(shopId, confirmation) { if (!shopId || confirmation !== true) throw new InfluencerApiError("confirmation_requise", { code: "confirmation_requise" }); return callRpc("merchant_revoke_influencer_access", { p_shop: shopId }); }
-export async function loadShopActivity(shopId, { limit = 50 } = {}) { if (!shopId) throw new InfluencerApiError("boutique_invalide", { code: "boutique_invalide" }); return normalizeActivityLog(await callRpc("delegated_shop_activity", { p_shop: shopId, p_limit: Number.isInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50 })); }
-export async function loadMerchantDelegations({ limit = 50 } = {}) { return normalizeMerchantDelegations(await callRpc("merchant_influencer_delegations", { p_limit: Number.isInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50 })); }
-const api = { sendInvitation, resendInvitation, cancelInvitation, verifyInvitation, acceptInvitation, loadDashboard, loadInvitations, loadAccompaniedShops, loadShopPermissions, updateShopPermissions, revokeShopDelegation, loadShopActivity, loadMerchantDelegations };
-if (typeof window !== "undefined") window.VAlexInfluencer = api;
-export default api;
+// VAlex — API du programme vendeur/partenaire existant.
+// Les contrôles d'identité, de propriété, d'état et de permissions restent dans Supabase.
+const PERMISSIONS = Object.freeze([
+  "products.read", "products.create", "products.update", "products.delete",
+  "media.manage", "metrics.views", "orders.read", "orders.customer_name",
+  "shop.content.update"
+]);
+function client() {
+  if (typeof window === "undefined" || !window.sb) throw new Error("Connexion VAlex indisponible.");
+  return window.sb;
+}
+function checked(result) {
+  if (result?.error) throw result.error;
+  return result?.data;
+}
+async function rpc(name, args = {}) {
+  const { data, error } = await client().rpc(name, args);
+  if (error) throw error;
+  return data;
+}
+async function rows(query) {
+  const { data, error } = await query;
+  if (error) throw error;
+  return Array.isArray(data) ? data : [];
+}
+async function invokeMailer(body) {
+  const { data, error } = await client().functions.invoke("valex-influencer-mailer", { body });
+  if (error) throw error;
+  if (!data || data.ok !== true) throw new Error(data?.error || "Le service email n’a pas confirmé l’envoi.");
+  return data;
+}
+function cleanEmail(value) {
+  const email = String(value || "").trim().toLowerCase();
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new Error("Adresse email invalide.");
+  return email;
+}
+export async function currentUser() {
+  const { data, error } = await client().auth.getUser();
+  if (error || !data?.user) return null;
+  return { id: data.user.id, email: data.user.email || null, confirmed: Boolean(data.user.email_confirmed_at) };
+}
+export async function loadDashboard() { return await rpc("seller_partner_dashboard_summary"); }
+export async function loadOwnedShops() {
+  const user = await currentUser();
+  if (!user) throw new Error("Connectez-vous à VAlex.");
+  return rows(client().from("shops").select("id,name,status").eq("owner_id", user.id).order("name", { ascending: true }).limit(100));
+}
+export async function loadInvitations() {
+  return rows(client().from("seller_partner_invitations")
+    .select("id,shop_id,invited_email,status,expires_at,created_at,email_status,email_sent_at,email_delivered_at,email_last_event_at,email_error")
+    .order("created_at", { ascending: false }).limit(100));
+}
+export async function loadAccompaniedShops() {
+  const data = await rows(client().from("seller_partner_agreements")
+    .select("id,shop_id,seller_id,partner_id,status,permissions,commission_rate_bps,term_days,contract_version,starts_at,ends_at,created_at,revoked_at,revocation_reason,shops(name)")
+    .order("created_at", { ascending: false }).limit(100));
+  return data.map(row => ({ ...row, shop_name: row.shops?.name || "Boutique", shops: undefined }));
+}
+export async function loadMerchantDelegations() {
+  const user = await currentUser();
+  if (!user) throw new Error("Connectez-vous à VAlex.");
+  return (await loadAccompaniedShops()).filter(row => row.seller_id === user.id);
+}
+export async function loadRenewalRequests() {
+  const data = await rows(client().from("seller_partner_renewal_requests")
+    .select("id,agreement_id,shop_id,seller_id,partner_id,requested_by,status,expires_at,decided_at,created_at,shops(name)")
+    .order("created_at", { ascending: false }).limit(100));
+  return data.map(row => ({ ...row, shop_name: row.shops?.name || "Boutique", shops: undefined }));
+}
+export async function loadCommissionHistory(side = "partner") {
+  return await rpc("seller_partner_commission_history", { p_side: side, p_limit: 100 });
+}
+export async function sendInvitation(email, shopId) {
+  const clean = cleanEmail(email);
+  if (!/^[0-9a-f-]{36}$/i.test(String(shopId || ""))) throw new Error("Sélectionnez une boutique valide.");
+  const created = await rpc("seller_partner_invite_create", { p_shop_id: shopId, p_email: clean });
+  if (!created?.invitation_id || !created?.token) throw new Error("Le serveur n’a pas créé une invitation vérifiable.");
+  const sent = await invokeMailer({ action: "invite_partner", invitation_id: created.invitation_id, token: created.token });
+  return { ok: true, invitation_id: created.invitation_id, expires_at: created.expires_at, email_status: sent.email_status || "accepted_by_provider" };
+}
+export async function resendInvitation(invitation) {
+  if (!invitation?.shop_id || !invitation?.invited_email) throw new Error("Données d’invitation insuffisantes pour le renvoi.");
+  return sendInvitation(invitation.invited_email, invitation.shop_id);
+}
+export async function cancelInvitation(id) {
+  if (!id) throw new Error("Invitation invalide.");
+  const ok = await rpc("seller_partner_invitation_cancel", { p_invitation_id: id });
+  if (ok !== true) throw new Error("Le serveur n’a pas annulé cette invitation. Vérifiez son statut et vos droits.");
+  return { ok: true };
+}
+export async function checkInvitationEmailStatus(id) {
+  if (!id) throw new Error("Invitation invalide.");
+  return invokeMailer({ action: "check_partner_email_status", invitation_id: id });
+}
+export async function acceptInvitation(token) {
+  const value = String(token || "").trim();
+  if (!/^[0-9a-f]{64}$/i.test(value)) throw new Error("Lien d’invitation invalide.");
+  return rpc("seller_partner_invitation_decide", { p_token: value, p_accept: true, p_permissions: [] });
+}
+export async function declineInvitation(token) {
+  const value = String(token || "").trim();
+  if (!/^[0-9a-f]{64}$/i.test(value)) throw new Error("Lien d’invitation invalide.");
+  return rpc("seller_partner_invitation_decide", { p_token: value, p_accept: false, p_permissions: [] });
+}
+export async function updateShopPermissions(agreementId, permissions) {
+  if (!PERMISSIONS.includes || !Array.isArray(permissions) || permissions.some(p => !PERMISSIONS.includes(p))) throw new Error("Liste de permissions invalide.");
+  return rpc("seller_partner_permissions_set", { p_agreement_id: agreementId, p_permissions: permissions });
+}
+export async function revokeShopDelegation(agreementId, confirmation, reason = "Révocation demandée par le propriétaire") {
+  if (!agreementId || confirmation !== true) throw new Error("Confirmation de révocation requise.");
+  const result = await rpc("seller_partner_revoke", { p_agreement_id: agreementId, p_reason: String(reason).slice(0, 500) });
+  if (result !== true) throw new Error("La révocation n’a pas été confirmée par le serveur.");
+  return { ok: true };
+}
+export async function suspendAgreement(agreementId, reason) {
+  if (!agreementId || String(reason || "").trim().length < 5) throw new Error("Une raison de suspension d’au moins 5 caractères est requise.");
+  const result = await rpc("seller_partner_suspend", { p_agreement_id: agreementId, p_reason: String(reason).trim().slice(0, 500) });
+  if (result !== true) throw new Error("La suspension n’a pas été confirmée par le serveur.");
+  return { ok: true };
+}
+export async function resumeAgreement(agreementId) {
+  const result = await rpc("seller_partner_resume", { p_agreement_id: agreementId });
+  if (result !== true) throw new Error("La reprise n’a pas été confirmée par le serveur.");
+  return { ok: true };
+}
+export async function requestRenewal(agreementId) {
+  if (!agreementId) throw new Error("Contrat invalide.");
+  return rpc("seller_partner_renewal_request", { p_agreement_id: agreementId });
+}
+export async function decideRenewal(requestId, accept) {
+  if (!requestId || typeof accept !== "boolean") throw new Error("Décision de renouvellement invalide.");
+  return rpc("seller_partner_renewal_decide", { p_request_id: requestId, p_accept: accept });
+}
+export const PARTNER_PERMISSIONS = PERMISSIONS;
