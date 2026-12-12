@@ -2058,11 +2058,13 @@ function imgUrl(bucket,path){
   if(!path)return null;
   if(path.indexOf('demo:')===0)return IMG[path.slice(5)]||null;
   if(/^(https?:|data:)/.test(path))return path;
-  if(STAGED_MEDIA_URLS.has(path))return STAGED_MEDIA_URLS.get(path);
   if(bucket==='product-videos'){
     const cached=VIDEO_URL_CACHE.get(path);
-    return cached&&cached.expiresAt>Date.now()+30000?cached.url:null;
+    if(cached&&cached.expiresAt>Date.now()+30000)return cached.url;
+    if(STAGED_MEDIA_URLS.has(path))return STAGED_MEDIA_URLS.get(path);
+    return null;
   }
+  if(STAGED_MEDIA_URLS.has(path))return STAGED_MEDIA_URLS.get(path);
   return sb.storage.from(bucket).getPublicUrl(path).data.publicUrl;
 }
 async function signedVideoUrl(path,ttl=3600){
@@ -4482,7 +4484,7 @@ Object.assign(V,{
       sb.from('shops').select('id,name,slug,logo_url,city,is_founder,is_demo')
         .eq('status','approved').eq('is_active',true)
         .order('approved_at',{ascending:false}).limit(14),
-      sb.from('video_posts').select('id,title,category,created_at').order('created_at',{ascending:false}).limit(10)
+      sb.from('video_posts').select('id,title,category,created_at').eq('status','approved').order('created_at',{ascending:false}).limit(10)
     ]);
     if(location.hash!==routeToken)return;
     const vids=[
@@ -4534,7 +4536,7 @@ Object.assign(V,{
     try{
       [products,posts,fol]=await Promise.all([
         fetchCatalog({limit:100}),
-        sb.from('video_posts').select('id,user_id,shop_id,title,category,caption,author_name,author_avatar_url,storage_path,created_at,shops!video_posts_shop_id_fkey(name,slug,logo_url)').order('created_at',{ascending:false}).limit(100).then(r=>{if(r.error)throw r.error;return r.data||[];}),
+        sb.from('video_posts').select('id,user_id,shop_id,title,category,caption,author_name,author_avatar_url,storage_path,mime,duration_seconds,status,published_at,created_at,shops!video_posts_shop_id_fkey(name,slug,logo_url)').order('created_at',{ascending:false}).limit(100).then(r=>{if(r.error)throw r.error;return r.data||[];}),
         myFollows()
       ]);
     }catch(err){console.warn('[VAlex] chargement du fil vidéo',err);feedL.innerHTML='<div class="feed__empty"><h3>Chargement impossible</h3><p>Le fil vidéo n’a pas pu être chargé. Vérifiez votre connexion puis réessayez.</p><button class="btn btn--mango" id="feedRetry">Réessayer</button></div>';const retry=$('#feedRetry');if(retry)retry.onclick=()=>this.feed(startId);return;}
@@ -4547,6 +4549,12 @@ Object.assign(V,{
       list=list.filter(p=>p.shop_id&&fol.includes(p.shop_id));
     }
     if(startId){const i=list.findIndex(p=>p.id===startId);if(i>0)list=[list[i],...list.slice(0,i),...list.slice(i+1)];}
+    list=list.slice(0,30);
+    await Promise.all(list.map(async p=>{
+      const path=p.feed_type==='product'?p.video_path:p.storage_path;
+      p.video_url=await signedVideoUrl(path);
+    }));
+    list=list.filter(p=>!!p.video_url);
     if(!list.length){
       feedL.innerHTML='<div class="feed__empty"><h3>Aucune vidéo pour le moment</h3><p>Publiez une vidéo de produit ou une publication libre pour présenter une application, un service, une promotion ou un tutoriel.</p>'+
         (S.user?'<button class="btn btn--mango" id="emptyVideoAdd">Publier une vidéo</button>':'<a class="btn btn--mango" href="#/compte">Se connecter pour publier</a>')+'</div>';
@@ -4555,7 +4563,7 @@ Object.assign(V,{
     let favs=[];
     if(S.user){const {data,error}=await sb.from('favorites').select('product_id').eq('user_id',S.user.id);if(error)console.warn('[VAlex] favoris du fil',error);if(location.hash!==routeToken||renderSeq!==V._skSeq)return;favs=(data||[]).map(x=>x.product_id);}
     feedL.innerHTML=list.map(p=>{
-      const isProduct=p.feed_type==='product',id=p.id,video=imgUrl('product-videos',isProduct?p.video_path:p.storage_path);
+      const isProduct=p.feed_type==='product',id=p.id,video=p.video_url;
       const imgs=isProduct?(p.image_paths||[]).map(prodImg).filter(Boolean):[];
       const thumb=imgs[0]||'',price=isProduct?(p.min_price_cents!=null?p.min_price_cents:p.base_price_cents):null;
       const shopName=isProduct?(p.shop_name||'Boutique'):(p.shops?.name||p.author_name||'Membre VAlex');
@@ -4574,6 +4582,7 @@ Object.assign(V,{
         (isProduct?'<a class="feed__btn" href="#/produit/'+attr(id)+'"><span>'+ico('cart',2)+'</span><b>Acheter</b></a>':'')+
         '<button class="feed__btn" data-menu="'+attr(id)+'"><span>'+ico('dots',2)+'</span><b>Options</b></button></div>'+
         '<div class="feed__info">'+author+'<span class="av">'+(shopLogo?'<img src="'+attr(shopImg(shopLogo)||shopLogo)+'" alt="">':esc((shopName||'V')[0]))+'</span>'+esc(shopName)+(isProduct&&p.shop_founder?' '+ico('crown',2):'')+authorEnd+
+        (p.feed_type==='post'&&p.status==='pending'?'<span class="badge badge--warn">En attente de validation</span>':'')+
         (p.shop_id?'<button class="feed__follow'+(followed?' is-on':'')+'" data-follow="'+attr(p.shop_id)+'" data-on="'+(followed?1:0)+'"><span class="lbl">'+(followed?'Abonné':'Suivre')+'</span></button>':'')+
         (isProduct?'':'<span class="feed__kind">'+esc(p.category||'Publication')+'</span>')+
         '<strong class="feed__title">'+esc(p.title)+'</strong>'+
@@ -4637,8 +4646,9 @@ Object.assign(V,{
     const pays=[]; if(pay){ if(pay.cash_on_delivery)pays.push('Espèces à la livraison'); if(pay.moncash)pays.push('MonCash'); if(pay.natcash)pays.push('NatCash'); }
     const sizes=[...new Set(variants.map(v=>v.size).filter(Boolean))];
     const colors=[...new Set(variants.map(v=>v.color).filter(Boolean))];
+    const signedProductVideo=p.video_path?await signedVideoUrl(p.video_path):null;
     const media=images.map(im=>({k:'i',src:prodImg(im.storage_path)}));
-    if(p.video_path)media.unshift({k:'v',src:imgUrl('product-videos',p.video_path),poster:media[0]&&media[0].src});
+    if(p.video_path&&signedProductVideo)media.unshift({k:'v',src:signedProductVideo,poster:media[0]&&media[0].src});
     let cur=0;
     const mainHtml=m=>!m?ico('box'):m.k==='v'?'<video src="'+attr(m.src)+'" poster="'+attr(m.poster||'')+'" controls playsinline preload="metadata"></video>':'<img src="'+attr(m.src)+'" alt="">';
     const waTxt='Bonjour '+(shop.name||'')+', je suis intéressé par « '+p.title+' » vu sur VAlex Boutique : '+prodLink(p.id);
@@ -5971,11 +5981,12 @@ V.product=async function(id){
   const sizes=[...new Set(variants.map(v=>v.size).filter(Boolean))];
   const colors=[...new Set(variants.map(v=>v.color).filter(Boolean))];
   const prices=variants.filter(v=>demo||v.stock>0).map(v=>v.price_cents), minP=Math.min(...prices), maxP=Math.max(...prices);
+  const signedProductVideo=p.video_path?await signedVideoUrl(p.video_path):null;
   /* photos de la couleur choisie seulement : les autres ne se chargent qu'au clic */
   const mediaFor=()=>{ const c=sel&&sel.color; let im=images.filter(x=>!x.color||x.color===c);
     const own=images.filter(x=>x.color&&x.color===c); if(own.length)im=own.concat(images.filter(x=>!x.color));
     if(!im.length)im=images; const m=im.map(x=>({k:'i',src:prodImg(x.storage_path)}));
-    if(p.video_path)m.unshift({k:'v',src:imgUrl('product-videos',p.video_path),poster:m[0]&&m[0].src}); return m; };
+    if(p.video_path&&signedProductVideo)m.unshift({k:'v',src:signedProductVideo,poster:m[0]&&m[0].src}); return m; };
   let media=mediaFor(), cur=0;
   const mainHtml=m=>!m?ico('box'):m.k==='v'?'<video src="'+attr(m.src)+'" poster="'+attr(m.poster||'')+'" controls playsinline preload="metadata"></video>':'<img src="'+attr(m.src)+'" alt="">';
   const waTxt='Bonjour '+(shop.name||'')+', je suis intéressé par « '+p.title+' » vu sur VAlex Boutique : '+prodLink(p.id);
