@@ -50,7 +50,7 @@
   const safeError = e => String(e && e.message || "Erreur inattendue").replace(/\s+/g, " ").slice(0, 240);
   const statusText = s => ({
     active: "Actif", pending: "En attente", accepted: "Acceptée", declined: "Refusée",
-    cancelled: "Annulée", expired: "Expiré", revoked: "Révoqué", approved: "Publiée",
+    cancelled: "Annulée", expired: "Expiré", revoked: "Révoqué", renewed: "Renouvelé", approved: "Publiée",
     rejected: "Refusée", draft: "Brouillon", suspended: "Suspendu"
   }[s] || s || "—");
   const statusClass = s => ["active", "accepted", "approved"].includes(s) ? "good" :
@@ -227,7 +227,7 @@
     return r.data && r.data.user || null;
   }
   async function loadData(client, uid) {
-    const [summary, agreements, invitations, shops] = await Promise.all([
+    const [summary, agreements, invitations, shops, renewals] = await Promise.all([
       client.rpc("seller_partner_dashboard_summary"),
       client.from("seller_partner_agreements")
         .select("id,shop_id,seller_id,partner_id,commission_rate_bps,term_days,status,permissions,starts_at,ends_at,accepted_at,revoked_at,invitation_id,created_at")
@@ -238,9 +238,13 @@
         .eq("seller_id", uid).order("created_at", { ascending: false }).limit(100),
       client.from("shops")
         .select("id,name,slug,activity,description,department,city,logo_url,is_active,status,is_verified,approved_at,rejected_reason,created_at")
-        .eq("owner_id", uid).order("created_at", { ascending: false }).limit(100)
+        .eq("owner_id", uid).order("created_at", { ascending: false }).limit(100),
+      client.from("seller_partner_renewal_requests")
+        .select("id,agreement_id,shop_id,seller_id,partner_id,requested_by,status,expires_at,created_at,decided_at")
+        .or("seller_id.eq." + uid + ",partner_id.eq." + uid)
+        .order("created_at", { ascending: false }).limit(100)
     ]);
-    for (const r of [summary, agreements, invitations, shops]) if (r.error) throw r.error;
+    for (const r of [summary, agreements, invitations, shops, renewals]) if (r.error) throw r.error;
     const shopNames = {};
     const partnerShops = [];
     const partnerContexts = {};
@@ -259,7 +263,7 @@
     return {
       summary: summary.data || {}, agreements: agreements.data || [],
       invitations: invitations.data || [], shops: shops.data || [],
-      partnerShops, partnerContexts, shopNames
+      renewals: renewals.data || [], partnerShops, partnerContexts, shopNames
     };
   }
   function availableModes(d, uid) {
@@ -374,6 +378,57 @@
     });
     form.addEventListener("submit", e => e.preventDefault());
   }
+  async function suspendAgreement(id) {
+    const reason = window.prompt("Motif de suspension (obligatoire, 5 à 500 caractères) :");
+    if (reason === null) return;
+    if (reason.trim().length < 5 || reason.trim().length > 500) {
+      window.alert("Le motif doit contenir entre 5 et 500 caractères.");
+      return;
+    }
+    if (!window.confirm("Suspendre immédiatement les accès de ce partenaire ? Les commissions liées aux commandes créées avant la suspension restent traitées selon le contrat.")) return;
+    try {
+      const r = await DB().rpc("seller_partner_suspend", { p_agreement_id: id, p_reason: reason.trim() });
+      if (r.error) throw r.error;
+      if (r.data !== true) throw new Error("Le contrat n’a pas pu être suspendu.");
+      S.expanded = null; await refreshData();
+    } catch (e) { window.alert("Suspension impossible : " + safeError(e)); }
+  }
+  async function resumeAgreement(id) {
+    if (!window.confirm("Réactiver les autorisations précédemment accordées à ce partenaire ?")) return;
+    try {
+      const r = await DB().rpc("seller_partner_resume", { p_agreement_id: id });
+      if (r.error) throw r.error;
+      if (r.data !== true) throw new Error("Le contrat n’a pas pu être réactivé. Vérifiez sa date d’échéance.");
+      await refreshData();
+    } catch (e) { window.alert("Réactivation impossible : " + safeError(e)); }
+  }
+  async function requestAgreementRenewal(id) {
+    if (!window.confirm("Proposer au partenaire un renouvellement explicite d’un an aux mêmes conditions (commission de 5 %) ? Le nouveau contrat ne sera actif qu’après son acceptation.")) return;
+    try {
+      const r = await DB().rpc("seller_partner_renewal_request", { p_agreement_id: id });
+      if (r.error) throw r.error;
+      if (!r.data) throw new Error("La demande de renouvellement n’a pas été créée.");
+      await refreshData();
+    } catch (e) { window.alert("Renouvellement impossible : " + safeError(e)); }
+  }
+  async function decideAgreementRenewal(id, accept) {
+    if (accept && !window.confirm("Accepter le renouvellement du contrat pour une nouvelle période d’un an, avec une commission de 5 % et les autorisations précédemment convenues ?")) return;
+    try {
+      const r = await DB().rpc("seller_partner_renewal_decide", { p_request_id: id, p_accept: !!accept });
+      if (r.error) throw r.error;
+      if (accept && !r.data) throw new Error("Le renouvellement a expiré ou n’a pas pu être confirmé.");
+      await refreshData();
+    } catch (e) { window.alert("Décision impossible : " + safeError(e)); }
+  }
+  async function cancelAgreementRenewal(id) {
+    if (!window.confirm("Annuler cette proposition de renouvellement ? Le contrat actuel reste soumis à sa date d’échéance.")) return;
+    try {
+      const r = await DB().rpc("seller_partner_renewal_cancel", { p_request_id: id });
+      if (r.error) throw r.error;
+      if (r.data !== true) throw new Error("La proposition n’est plus en attente.");
+      await refreshData();
+    } catch (e) { window.alert("Annulation impossible : " + safeError(e)); }
+  }
   function agreementCard(host, agreement, shopName, ownerMode, partnerLabel) {
     const box = add(host, el("article", null, "partner-record"));
     const top = add(box, el("div", null, "partner-record__top"));
@@ -393,13 +448,39 @@
     add(permissions, el("strong", "Autorisations actuellement accordées"));
     const names = (agreement.permissions || []).map(key => PERMISSIONS.find(x => x[0] === key)?.[1] || key);
     add(permissions, el("p", names.length ? names.join(" · ") : "Aucune autorisation. Le partenaire ne peut pas encore gérer la boutique."));
-    if (ownerMode && agreement.status === "active") {
+    const pendingRenewal = (S.data && S.data.renewals || []).find(x =>
+      x.agreement_id === agreement.id && x.status === "pending" && new Date(x.expires_at).getTime() > Date.now()
+    );
+    if (pendingRenewal) {
+      status(box, ownerMode
+        ? "Proposition de renouvellement envoyée. Le partenaire doit encore répondre."
+        : "Le propriétaire propose de renouveler ce contrat pour une année supplémentaire.", "info");
+    }
+    if (ownerMode) {
       const actions = add(box, el("div", null, "partner-record__actions"));
-      add(actions, button(S.expanded === agreement.id ? "Fermer les réglages" : "Gérer les autorisations", "btn--primary", () => {
-        S.expanded = S.expanded === agreement.id ? null : agreement.id; renderCurrent();
-      }));
-      add(actions, button("Révoquer l’accès", "btn--danger", () => revokeAgreement(agreement.id)));
-      if (S.expanded === agreement.id) permissionEditor(box, agreement);
+      if (agreement.status === "active") {
+        add(actions, button(S.expanded === agreement.id ? "Fermer les réglages" : "Gérer les autorisations", "btn--primary", () => {
+          S.expanded = S.expanded === agreement.id ? null : agreement.id; renderCurrent();
+        }));
+        add(actions, button("Suspendre temporairement", "btn--quiet", () => suspendAgreement(agreement.id)));
+        add(actions, button("Révoquer définitivement", "btn--danger", () => revokeAgreement(agreement.id)));
+      } else if (agreement.status === "suspended") {
+        add(actions, button("Réactiver le partenariat", "btn--primary", () => resumeAgreement(agreement.id)));
+        add(actions, button("Révoquer définitivement", "btn--danger", () => revokeAgreement(agreement.id)));
+      }
+      const canRenew = ["active","expired"].includes(agreement.status) &&
+        (agreement.status === "expired" || new Date(agreement.ends_at).getTime() <= Date.now() + 30 * 86400000);
+      if (canRenew && !pendingRenewal) {
+        add(actions, button("Proposer un renouvellement", "btn--quiet", () => requestAgreementRenewal(agreement.id)));
+      }
+      if (pendingRenewal) {
+        add(actions, button("Annuler le renouvellement", "btn--quiet", () => cancelAgreementRenewal(pendingRenewal.id)));
+      }
+      if (S.expanded === agreement.id && agreement.status === "active") permissionEditor(box, agreement);
+    } else if (pendingRenewal) {
+      const actions = add(box, el("div", null, "partner-record__actions"));
+      add(actions, button("Accepter le renouvellement", "btn--primary", () => decideAgreementRenewal(pendingRenewal.id, true)));
+      add(actions, button("Refuser", "btn--quiet", () => decideAgreementRenewal(pendingRenewal.id, false)));
     }
     return box;
   }
