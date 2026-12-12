@@ -51,7 +51,7 @@ Deno.serve(async (req: Request) => {
     const assetId = String(body?.assetId || "");
     const reason = String(body?.reason || "Média retiré par le vendeur").slice(0, 300);
     const { data: visible, error: accessError } = await user.from("media_assets")
-      .select("id,shop_id,bucket,storage_path,status,product_id,publish_bucket,uploaded_by")
+      .select("id,shop_id,bucket,storage_path,status,kind,product_id,publish_bucket,uploaded_by")
       .eq("id", assetId).maybeSingle();
     if (accessError || !visible) return json({ error: "asset_not_visible" }, 403);
     if (!["media-staging", "video-staging", "product-images", "shop-logos", "product-videos-public"].includes(visible.bucket)) {
@@ -76,8 +76,18 @@ Deno.serve(async (req: Request) => {
       return json({ error: "media_still_referenced" }, 409);
     }
 
+    if (visible.kind === "video" && visible.product_id) {
+      const { error: clearError } = await admin.from("products").update({ video_path: null })
+        .eq("id", visible.product_id).eq("video_path", visible.storage_path);
+      if (clearError) return json({ error: "product_video_reference_cleanup_failed", detail: clearError.message }, 500);
+    }
     const { error: deleteError } = await admin.storage.from(visible.bucket).remove([visible.storage_path]);
-    if (deleteError) return json({ error: "media_delete_failed", detail: deleteError.message }, 500);
+    if (deleteError) {
+      if (visible.kind === "video" && visible.product_id) {
+        await admin.from("products").update({ video_path: visible.storage_path }).eq("id", visible.product_id).is("video_path", null);
+      }
+      return json({ error: "media_delete_failed", detail: deleteError.message }, 500);
+    }
     const { error: releaseError } = await user.rpc("storage_release", {
       p_asset: assetId, p_reason: reason, p_status: "deleted",
     });
@@ -183,8 +193,18 @@ Deno.serve(async (req: Request) => {
       if (!["media-staging", "video-staging", "product-images", "shop-logos", "product-videos-public"].includes(asset.bucket)) {
         return json({ error: "unsupported_media_bucket" }, 409);
       }
+      if (asset.kind === "video" && asset.product_id) {
+        const { error: productClearError } = await admin.from("products").update({ video_path: null })
+          .eq("id", asset.product_id).eq("video_path", asset.storage_path);
+        if (productClearError) return json({ error: "product_video_reference_cleanup_failed", detail: productClearError.message }, 500);
+      }
       const { error: deleteError } = await admin.storage.from(asset.bucket).remove([asset.storage_path]);
-      if (deleteError) return json({ error: "media_delete_failed", detail: deleteError.message }, 500);
+      if (deleteError) {
+        if (asset.kind === "video" && asset.product_id) {
+          await admin.from("products").update({ video_path: asset.storage_path }).eq("id", asset.product_id).is("video_path", null);
+        }
+        return json({ error: "media_delete_failed", detail: deleteError.message }, 500);
+      }
 
       // Remove every canonical reference by path, including legacy rows whose
       // media_assets.product_id was never populated during the original upload.
