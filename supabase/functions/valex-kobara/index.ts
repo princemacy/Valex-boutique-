@@ -250,13 +250,25 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
     if(active){
       if(active.status==="pending"&&active.checkout_url){
         if(moncashSessionExpired(active.checkout_url)){
-          console.warn("KOBARA_WALLET_TOPUP_EXPIRED_CHECKOUT_BLOCKED",JSON.stringify({topup_id:active.id,payment_id:active.provider_payment_id}));
-          return out({topup_id:active.id,status:"review",reused:true,
-            error:"Le lien MonCash précédent a expiré. VAlex vérifie d’abord le résultat de ce paiement pour éviter tout double débit."},409,req.headers.get("origin"));
+          const {data:closed,error:closeError}=await db.from("buyer_wallet_topups")
+            .update({status:"expired"}).eq("id",active.id).eq("status","pending")
+            .select("id,status").maybeSingle();
+          if(closeError)return out({topup_id:active.id,status:"pending",
+            error:"La session MonCash a expiré, mais VAlex n’a pas pu clôturer proprement cette tentative. Réessayez dans quelques instants."},503,req.headers.get("origin"));
+          if(!closed){
+            const {data:latest,error:latestError}=await db.from("buyer_wallet_topups")
+              .select("status").eq("id",active.id).maybeSingle();
+            if(latestError||latest?.status==="paid"||latest?.status==="pending"||latest?.status==="review")
+              return out({topup_id:active.id,status:latest?.status??"review",
+                error:"Le statut de la tentative précédente vient de changer. Actualisez le portefeuille avant de continuer."},409,req.headers.get("origin"));
+          }
+          console.info("KOBARA_WALLET_TOPUP_EXPIRED_SESSION_CLOSED",JSON.stringify({topup_id:active.id,payment_id:active.provider_payment_id}));
+          idempotencyKey=crypto.randomUUID();
+        }else{
+          return out({topup_id:active.id,checkout_url:active.checkout_url,payment_id:active.provider_payment_id,
+            amount_cents:active.amount_cents,fee_cents:active.fee_cents,charge_amount_cents:active.charge_amount_cents,
+            net_amount_cents:active.net_amount_cents,status:"pending",reused:true},200,req.headers.get("origin"));
         }
-        return out({topup_id:active.id,checkout_url:active.checkout_url,payment_id:active.provider_payment_id,
-          amount_cents:active.amount_cents,fee_cents:active.fee_cents,charge_amount_cents:active.charge_amount_cents,
-          net_amount_cents:active.net_amount_cents,status:"pending",reused:true},200,req.headers.get("origin"));
       }
       if(active.status==="review"||(active.status==="pending"&&!active.checkout_url)){
         // Safe recovery: replay the exact first request with the SAME Kobara idempotency key.
@@ -348,8 +360,8 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
           return out({topup_id:active.id,status:"review",error:"La recharge précédente reste en vérification. Le système a empêché toute création de paiement en double."},
             replayResponse.status===409?409:503,req.headers.get("origin"));
         }
-      }else if(active.idempotency_key)idempotencyKey=active.idempotency_key;
-      else await db.from("buyer_wallet_topups").update({idempotency_key:idempotencyKey}).eq("id",active.id).is("idempotency_key",null);
+      }else if(active.status==="created"&&active.idempotency_key)idempotencyKey=active.idempotency_key;
+       else if(active.status==="created")await db.from("buyer_wallet_topups").update({idempotency_key:idempotencyKey}).eq("id",active.id).is("idempotency_key",null);
     }
   }
   if(!/^[A-Za-z0-9_-]{12,120}$/.test(idempotencyKey))
@@ -381,7 +393,11 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
         amount_cents:existing.amount_cents,fee_cents:existing.fee_cents,charge_amount_cents:existing.charge_amount_cents,
         net_amount_cents:existing.net_amount_cents,status:"pending",reused:true},200,req.headers.get("origin"));
     }
-    if(existing.status==="paid"||existing.status==="review"||existing.status==="failed"||existing.status==="expired"){
+    if(existing.status==="expired"&&moncashSessionExpired(existing.checkout_url)){
+      console.info("KOBARA_WALLET_TOPUP_EXPIRED_IDEMPOTENCY_ROTATED",JSON.stringify({topup_id:existing.id}));
+      idempotencyKey=crypto.randomUUID();
+      topup=null;
+    }else if(existing.status==="paid"||existing.status==="review"||existing.status==="failed"||existing.status==="expired"){
       return out({topup_id:existing.id,status:existing.status,amount_cents:existing.amount_cents,
         fee_cents:existing.fee_cents,charge_amount_cents:existing.charge_amount_cents,
         net_amount_cents:existing.net_amount_cents,reused:true},200,req.headers.get("origin"));
