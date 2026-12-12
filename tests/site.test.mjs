@@ -1598,6 +1598,8 @@ test("le service worker invalide le cache précédent et précache les animation
   assert.match(worker, /const CACHE = "valex-static-v46"/);
   const embedded = site("_worker.js");
   assert.ok(embedded.includes("valex-static-v46"), "Worker must serve the current PWA cache version");
+  assert.ok(embedded.includes("PUBLIC_IMAGE_CACHE"), "Worker must serve the public image cache handler");
+  assert.ok(embedded.includes("PUBLIC_MEDIA_PATH"), "Worker must serve the approved public media path guard");
   assert.ok(embedded.includes("/partner-dashboard.css?v=20261212-contract-lifecycle1"));
   assert.ok(embedded.includes("/partner-dashboard.js?v=20261212-contract-lifecycle1"));
   assert.ok(embedded.includes("/account-messaging.css?v=20261211-5"));
