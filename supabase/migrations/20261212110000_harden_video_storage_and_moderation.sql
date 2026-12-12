@@ -267,7 +267,10 @@ AS $function$
       WHERE vp.storage_path = p_path
         AND (
           vp.moderation_status = 'published'
-          OR vp.user_id = auth.uid()
+          OR (
+            vp.user_id = auth.uid()
+            AND vp.moderation_status IN ('pending','quarantined')
+          )
           OR (
             public.has_role(ARRAY['owner','admin','moderator'])
             AND public.current_aal() = 'aal2'
