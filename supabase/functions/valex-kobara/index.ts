@@ -417,7 +417,7 @@ async function webhook(req:Request) {
   const evHeader=req.headers.get("Kobara-Event")??"";
   const tsHeader=req.headers.get("Kobara-Timestamp")??"";
   const m=sig.match(/^t=(\d+),v1=([a-f0-9]{64})$/i);
-  if(!m){console.warn("KOBARA_WEBHOOK_REJECT",JSON.stringify({reason:"signature_header_missing_or_bad_format",has_signature:Boolean(sig),header_length:sig.length,header_prefix:sig.slice(0,2)}));return out({error:"Signature Kobara invalide."},400);}
+  if(!m){console.warn("KOBARA_WEBHOOK_REJECT",JSON.stringify({reason:"signature_header_missing_or_bad_format",has_signature:Boolean(sig),header_length:sig.length,header_prefix:sig.slice(0,2)}));return out({error:"Signature de paiement invalide."},400);}
   const [,ts,signature]=m, seconds=Number(ts);
   if(!Number.isSafeInteger(seconds)||Math.abs(Math.floor(Date.now()/1000)-seconds)>300){console.warn("KOBARA_WEBHOOK_REJECT",JSON.stringify({reason:"timestamp_invalid_or_stale",timestamp_valid:Number.isSafeInteger(seconds),age_seconds:Number.isSafeInteger(seconds)?Math.floor(Date.now()/1000)-seconds:null}));return out({error:"Webhook expiré ou timestamp invalide."},401);}
   const raw=await req.text();
@@ -428,7 +428,7 @@ async function webhook(req:Request) {
   const secrets=await vault(["kobara_webhook_secret","kobara_webhook_secret_test"]);
   const liveSecret=String(secrets.kobara_webhook_secret??"");
   const testSecret=String(secrets.kobara_webhook_secret_test??"");
-  if(!liveSecret&&!testSecret)return out({error:"Secret de signature Kobara indisponible."},503);
+  if(!liveSecret&&!testSecret)return out({error:"Vérification du paiement temporairement indisponible."},503);
   const message=ts+"."+raw;
   const [liveExpected,testExpected]=await Promise.all([
     liveSecret?hmacCandidates(liveSecret,message):Promise.resolve([] as string[]),
