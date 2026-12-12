@@ -147,7 +147,7 @@ CREATE OR REPLACE FUNCTION private.auto_approve_small_seller_withdrawal()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = pg_catalog, public, pg_temp
+SET search_path = pg_catalog, public, private, pg_temp
 AS $function$
 BEGIN
   IF NEW.status = 'requested'
@@ -163,14 +163,25 @@ BEGIN
        SELECT 1 FROM public.profiles p
        WHERE p.id = NEW.user_id
          AND coalesce(p.is_blocked, false) = true
+     )
+     -- The current withdrawal RPC may also reserve influencer commissions.
+     -- Keep mixed/influencer-backed withdrawals manual until source-separated.
+     AND NOT EXISTS (
+       SELECT 1
+       FROM public.influencer_commission_payout_allocations a
+       WHERE a.withdrawal_id = NEW.id
+         AND a.status = 'reserved'
      ) THEN
-    NEW.status := 'approved';
-    NEW.decided_at := coalesce(NEW.decided_at, now());
-    NEW.note := concat_ws(
-      ' · ',
-      nullif(trim(coalesce(NEW.note,'')), ''),
-      'Approbation automatique VAlex : vendeur actif, montant ≤ 50 000 HTG. Versement non exécuté automatiquement.'
-    );
+    UPDATE public.withdrawal_requests
+    SET status = 'approved',
+        decided_at = coalesce(decided_at, now()),
+        note = concat_ws(
+          ' · ',
+          nullif(trim(coalesce(note,'')), ''),
+          'Approbation automatique VAlex : vendeur actif, montant ≤ 50 000 HTG. Versement non exécuté automatiquement.'
+        )
+    WHERE id = NEW.id
+      AND status = 'requested';
   END IF;
   RETURN NEW;
 END;
@@ -180,42 +191,10 @@ REVOKE ALL ON FUNCTION private.auto_approve_small_seller_withdrawal()
 FROM PUBLIC, anon, authenticated;
 
 DROP TRIGGER IF EXISTS withdrawal_auto_approve_small_seller ON public.withdrawal_requests;
-CREATE TRIGGER withdrawal_auto_approve_small_seller
-BEFORE INSERT ON public.withdrawal_requests
-FOR EACH ROW EXECUTE FUNCTION private.auto_approve_small_seller_withdrawal();
-
-CREATE OR REPLACE FUNCTION private.notify_auto_approved_seller_withdrawal()
-RETURNS trigger
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = pg_catalog, public, private, pg_temp
-AS $function$
-BEGIN
-  IF NEW.status = 'approved'
-     AND NEW.amount_cents <= 5000000
-     AND NEW.decided_at IS NOT NULL
-     AND NEW.decided_by IS NULL
-     AND NEW.note ILIKE '%Approbation automatique VAlex%' THEN
-    PERFORM public.notify_user(
-      NEW.user_id,
-      'withdrawal_approved',
-      'Retrait approuvé',
-      'Votre demande de retrait de ' || (NEW.amount_cents / 100)::text ||
-        ' GDS est approuvée. Le versement sera effectué séparément.',
-      'withdrawal:' || NEW.id::text || ':status:approved',
-      jsonb_build_object('withdrawal_id', NEW.id, 'status', 'approved')
-    );
-  END IF;
-  RETURN NEW;
-END;
-$function$;
-
-REVOKE ALL ON FUNCTION private.notify_auto_approved_seller_withdrawal()
-FROM PUBLIC, anon, authenticated;
-
 DROP TRIGGER IF EXISTS withdrawal_auto_approved_notify ON public.withdrawal_requests;
-CREATE TRIGGER withdrawal_auto_approved_notify
+CREATE CONSTRAINT TRIGGER withdrawal_auto_approve_small_seller
 AFTER INSERT ON public.withdrawal_requests
-FOR EACH ROW EXECUTE FUNCTION private.notify_auto_approved_seller_withdrawal();
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION private.auto_approve_small_seller_withdrawal();
 
 NOTIFY pgrst, 'reload schema';
