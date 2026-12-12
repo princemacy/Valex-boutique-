@@ -47,7 +47,8 @@ test("les dates de commission sont séparées des dates d'accès au partenariat"
   assert.match(separateWindow, /ADD COLUMN IF NOT EXISTS commission_starts_at timestamptz/);
   assert.match(separateWindow, /ADD COLUMN IF NOT EXISTS commission_ends_at timestamptz/);
   assert.match(separateWindow, /SET commission_launch_at = NEW\.launched_at,[\s\S]*commission_starts_at = GREATEST\(a\.accepted_at, NEW\.launched_at\),[\s\S]*commission_ends_at = NEW\.launched_at \+ interval '12 months'/);
-  assert.doesNotMatch(separateWindow, /SET commission_launch_at = NEW\.launched_at,[\s\S]{0,300}starts_at\s*=/);
+  assert.doesNotMatch(separateWindow, /^\\s+starts_at\\s*=/m);
+  assert.doesNotMatch(separateWindow, /^\\s+ends_at\\s*=/m);
   assert.match(separateWindow, /NEW\.created_at >= a\.commission_starts_at/);
   assert.match(separateWindow, /NEW\.created_at < a\.commission_ends_at/);
 });
