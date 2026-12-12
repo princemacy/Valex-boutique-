@@ -1998,3 +1998,15 @@ test("le test push utilise le meme pipeline Web Push que les notifications VAlex
   assert.doesNotMatch(migration, /public\\.push_to|ntfy/i);
   assert.match(migration, /GRANT EXECUTE ON FUNCTION public\\.push_test\\(\\) TO authenticated/);
 });
+
+test("les nouvelles attributions influenceur sont fixees a 8 pour cent sans recalcul historique", () => {
+  const migration = repoFile("supabase/migrations/20261212211000_influencer_attribution_commission_8pct.sql");
+  assert.match(migration, /seller_commission_rate_bps = 800/);
+  assert.match(migration, /NEW\\.commission_rate_bps := 800/);
+  assert.match(migration, /v_rate <> 800/);
+  assert.match(migration, /commission_rate_bps IN \\(200, 500, 800\\)/);
+  assert.match(migration, /rate_bps IN \\(200, 500, 800\\)/);
+  assert.match(migration, /Les partenariats vendeurs distincts restent à 5 %/);
+  assert.doesNotMatch(migration, /UPDATE public\\.influencer_shop_attributions\\s+SET/);
+  assert.doesNotMatch(migration, /UPDATE public\\.influencer_commissions\\s+SET/);
+});
