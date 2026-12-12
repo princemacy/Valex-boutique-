@@ -1780,6 +1780,8 @@ test("les statistiques de ventes publiques ne révèlent pas les boutiques priv�
   assert.match(aggregateMigration, /public\.shop_is_public\(s\)/);
   assert.match(aggregateMigration, /NOT v_can_view_internal/);
   assert.match(aggregateMigration, /sh\.status::text = 'approved'/);
+  const profilePrivacy = repoFile("supabase/migrations/20261212070000_public_profile_hidden_shop_privacy.sql");
+  assert.match(profilePrivacy, /sh\.id IS NULL OR NOT \(sh\.is_active AND sh\.status::text = 'approved'\)/);
 });
 
 test("les droits de création, suppression et photos exigent aussi le droit de modification", () => {
