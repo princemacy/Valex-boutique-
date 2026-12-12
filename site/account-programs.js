@@ -81,7 +81,7 @@ function enhanceAccount() {
   const sellerRole = /Compte vendeur/i.test(roleLabel);
   const ownerPartnerId = "valex-owner-partnerships-link";
   if (sellerRole && !menu.querySelector("#" + ownerPartnerId)) {
-    const ownerLink = routeLink("#/gestion-partenariats", "Gestion des partenariats", "Invitations, contrats et droits des partenaires", "◇");
+    const ownerLink = routeLink("#/espace-partenaires/gestion", "Gestion des partenariats", "Invitations, contrats et droits des partenaires", "◇");
     ownerLink.id = ownerPartnerId;
     const partnerLink = menu.querySelector("#valex-partner-dashboard-link");
     if (partnerLink) partnerLink.after(ownerLink);

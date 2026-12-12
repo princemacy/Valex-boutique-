@@ -4,7 +4,7 @@
   const ROOT = () => document.getElementById("view");
   const DB = () => window.sb || null;
   const PARTNER_ROUTE = "#/espace-partenaires";
-  const OWNER_ROUTE = "#/gestion-partenariats";
+  const OWNER_ROUTE = "#/espace-partenaires/gestion";
   const INVITE_ROUTE = "#/invitation-partenaire";
   const PERMISSIONS = [
     ["products.read", "Consulter le catalogue"],
@@ -273,7 +273,7 @@
   }
   function tabsFor(mode) {
     return mode === "seller"
-      ? [["overview", "Vue d’ensemble"], ["collaborations", "Collaborations"], ["shops", "Boutiques"], ["invitations", "Invitations"], ["commissions", "Commissions"], ["rules", "Règles & accès"], ["api", "IA & API"]]
+      ? [["overview", "Vue d’ensemble"], ["invite", "Envoyer une invitation"], ["invitations", "Invitations"], ["collaborations", "Collaborations"], ["shops", "Boutiques"], ["commissions", "Commissions"], ["rules", "Règles & accès"], ["api", "IA & API"]]
       : [["overview", "Vue d’ensemble"], ["shops", "Mes boutiques"], ["catalogue", "Catalogue"], ["statistics", "Statistiques"], ["orders", "Commandes"], ["content", "Contenu boutique"], ["contracts", "Mes contrats"], ["rights", "Mes droits"], ["commissions", "Commissions"]];
   }
   function renderNav(page, modes) {
@@ -303,7 +303,9 @@
     tabsFor(S.mode).forEach(([key, label], index) => {
       const b = button("", "partner-drawer__item" + (S.tab === key ? " is-active" : ""), () => {
         setDashboardDrawer(false);
-        S.tab = key; S.expanded = null; renderCurrent();
+        S.expanded = null;
+        const base = S.mode === "seller" ? OWNER_ROUTE : PARTNER_ROUTE;
+        location.hash = key === "overview" ? base : base + "/" + key;
       });
       add(b, el("span", String(index + 1).padStart(2, "0"), "partner-drawer__index"));
       add(b, el("span", label, "partner-drawer__label"));
@@ -545,14 +547,18 @@
       const own = d.agreements.filter(x => x.seller_id === S.user.id).slice(0, 4);
       if (!own.length) empty(recent, "Aucun partenariat accepté", "Envoyez une invitation pour commencer une collaboration.");
       own.forEach(x => { const invitation = d.invitations.find(i => i.id === x.invitation_id); agreementCard(recent, x, d.shopNames[x.shop_id], true, invitation && invitation.invited_email); });
-      add(recent, button("Voir toutes les collaborations", "btn--quiet", () => { S.tab = "collaborations"; renderCurrent(); }));
+      add(recent, button("Voir toutes les collaborations", "btn--quiet", () => { location.hash = OWNER_ROUTE + "/collaborations"; }));
     } else {
       const recent = card(host, "Boutiques associées", "Les boutiques visibles sont celles publiées et actives.");
       const active = d.agreements.filter(x => x.partner_id === S.user.id && x.status === "active");
       const visible = d.partnerShops.filter(x => x.status === "approved" && x.is_active !== false);
       if (!visible.length) empty(recent, "Aucune vitrine active", active.length ? "Votre contrat existe, mais la boutique n’est pas actuellement visible au public." : "Vous n’avez pas encore de collaboration active.");
       visible.slice(0, 3).forEach(s => shopCard(recent, s, false));
-      add(recent, button("Voir mes boutiques", "btn--quiet", () => { S.tab = "shops"; renderCurrent(); }));
+      add(recent, button("Voir mes boutiques", "btn--quiet", () => { location.hash = PARTNER_ROUTE + "/shops"; }));
+    }
+    if (seller) {
+      const invite = card(host, "Inviter un partenaire", "Créez une invitation distincte pour chaque boutique et suivez sa livraison.");
+      add(invite, button("Envoyer une invitation →", "btn--primary", () => { location.hash = OWNER_ROUTE + "/invite"; }));
     }
     const quick = card(host, "Repères importants", "Les règles financières et les limites d’accès sont appliquées côté serveur.");
     add(quick, el("p", "Le taux de commission et la durée sont ceux inscrits dans chaque contrat. Les autorisations restent désactivées tant que le propriétaire ne les a pas accordées.", "partner-muted"));
@@ -675,7 +681,6 @@
     }
   }
   function renderInvitations(host, client, d) {
-    invitationComposer(host, client, d.shops);
     const body = card(host, "Suivi des invitations", "Suivez chaque étape, de l’envoi du message jusqu’à l’activation réelle des droits.");
     const rows = d.invitations;
     if (!rows.length) empty(body, "Aucune invitation", "Les invitations envoyées par vos boutiques apparaîtront ici.");
@@ -1080,6 +1085,7 @@
         const heading = add(layout.content, el("div", null, "partner-view-heading"));
         const labels = {
           overview: ["Vue d’ensemble", "Un aperçu fiable de votre activité."],
+          invite: ["Envoyer une invitation", "Invitez un partenaire sur une boutique que vous possédez."],
           collaborations: ["Collaborations", "Contrats et autorisations liés à vos boutiques."],
           shops: [S.mode === "seller" ? "Vos boutiques" : "Mes boutiques partenaires", "État de publication et accès aux vitrines."],
           invitations: ["Invitations", "Envoyez, suivez et gérez les invitations partenaires."],
@@ -1097,6 +1103,7 @@
         add(heading, el("p", labels[S.tab]?.[1] || ""));
         const view = add(layout.content, el("div", null, "partner-view"));
         if (S.tab === "overview") renderOverview(view, S.data);
+        else if (S.tab === "invite" && S.mode === "seller") invitationComposer(view, client, S.data.shops);
         else if (S.tab === "collaborations" && S.mode === "seller") renderCollaborations(view, S.data);
         else if (S.tab === "shops") renderShops(view, S.data);
         else if (S.tab === "invitations" && S.mode === "seller") renderInvitations(view, client, S.data);
@@ -1172,9 +1179,17 @@
   }
   function route() {
     const hash = String(location.hash || "");
-    if (hash.startsWith(PARTNER_ROUTE)) renderDashboard("partner");
-    else if (hash.startsWith(OWNER_ROUTE)) renderDashboard("seller");
-    else if (hash.startsWith(INVITE_ROUTE)) invitationPage();
+    const pageFor = base => {
+      const suffix = hash.slice(base.length).replace(/^\/+/, "").split(/[?#]/)[0];
+      return suffix || "overview";
+    };
+    if (hash === OWNER_ROUTE || hash.startsWith(OWNER_ROUTE + "/")) {
+      S.tab = pageFor(OWNER_ROUTE);
+      renderDashboard("seller");
+    } else if (hash === PARTNER_ROUTE || hash.startsWith(PARTNER_ROUTE + "/")) {
+      S.tab = pageFor(PARTNER_ROUTE);
+      renderDashboard("partner");
+    } else if (hash.startsWith(INVITE_ROUTE)) invitationPage();
     else if ($(".partner-drawer-layer")) setDashboardDrawer(false);
   }
   window.VAlexPartnerDashboard = { render: renderDashboard, refresh: refreshData };
