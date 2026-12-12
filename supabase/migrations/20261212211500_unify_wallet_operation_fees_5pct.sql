@@ -258,7 +258,6 @@ DECLARE
   w public.buyer_wallets%rowtype;
   x public.buyer_wallet_withdrawals%rowtype;
   v_fee bigint;
-  v_net bigint;
   total bigint;
   newbal bigint;
 BEGIN
@@ -276,12 +275,18 @@ BEGIN
   IF p_fee_cents IS DISTINCT FROM v_fee THEN
     RAISE EXCEPTION 'Les frais de retrait doivent être de cinq pour cent.';
   END IF;
-  v_net := p_amount_cents - v_fee;
-  IF v_net <= 0 THEN RAISE EXCEPTION 'Montant net de retrait invalide.'; END IF;
-  total := p_amount_cents;
+  total := p_amount_cents + v_fee;
 
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_user::text || ':' || p_key, 0));
   SELECT * INTO x FROM public.buyer_wallet_withdrawals WHERE idempotency_key = p_key;
   IF FOUND THEN
+    IF x.user_id IS DISTINCT FROM p_user
+       OR x.amount_cents IS DISTINCT FROM p_amount_cents
+       OR x.fee_cents IS DISTINCT FROM v_fee
+       OR x.method IS DISTINCT FROM p_method
+       OR x.phone IS DISTINCT FROM p_phone THEN
+      RAISE EXCEPTION 'Cette référence est déjà associée à un autre retrait.';
+    END IF;
     RETURN jsonb_build_object(
       'ok', true, 'duplicate', true, 'request_id', x.id,
       'reference', x.id::text, 'status', x.status,
@@ -309,20 +314,20 @@ BEGIN
   ) VALUES (
     p_user, 'buyer-withdrawal:' || p_key, 'withdrawal', total, newbal,
     'wallet_withdrawal', p_key, p_method,
-    'Retrait portefeuille acheteur · frais VAlex 5 % retenus sur le montant'
+    'Retrait portefeuille acheteur · frais VAlex 5 % ajoutés au montant envoyé'
   );
 
   INSERT INTO public.buyer_wallet_withdrawals(
     user_id, idempotency_key, amount_cents, fee_cents, method, phone
   ) VALUES (
-    p_user, p_key, v_net, v_fee, p_method, p_phone
+    p_user, p_key, p_amount_cents, v_fee, p_method, p_phone
   ) RETURNING * INTO x;
 
   RETURN jsonb_build_object(
     'ok', true, 'duplicate', false, 'request_id', x.id,
     'reference', x.id::text, 'status', x.status,
     'amount_cents', x.amount_cents, 'fee_cents', x.fee_cents,
-    'net_cents', v_net, 'total_debit_cents', total,
+    'net_cents', x.amount_cents, 'total_debit_cents', total,
     'balance_cents', newbal
   );
 END;
