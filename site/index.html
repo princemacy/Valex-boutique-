@@ -3822,6 +3822,16 @@ const V={
 
       if(status==='published'&&!d.imgs.length&&(!S.partnerContext||partnerPerms.has('media.manage')))return toast('Ajoutez au moins une photo avant de publier.');
       if(d.sellUnit&&d.sellUnit!=='piece'&&!(Number(d.perPack)>=2)){ tab='info'; $$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info'))); paint(); req('#pN',v=>Number(v)>=2); return toast('Indiquez combien d\'unités contient une '+d.sellUnit+'.'); }
+      if(d.ship==='shop'){
+        const {data:shopDelivery,error:shopDeliveryError}=await sb.from('shop_delivery').select('mode,fee_cents').eq('shop_id',S.shop.id).maybeSingle();
+        if(shopDeliveryError)throw shopDeliveryError;
+        const defaultPrices=(d.has_variants?d.vars.map(v=>Number(v.price||d.price)):[Number(d.price)]).filter(v=>Number.isFinite(v)&&v>0);
+        const lowestDefaultPrice=defaultPrices.length?Math.min(...defaultPrices):Number(d.price);
+        if(shopDelivery&&shopDelivery.mode==='separate'&&lowestDefaultPrice>0&&Number(shopDelivery.fee_cents||0)>Math.floor(lowestDefaultPrice*0.20)){
+          tab='info';$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info')));paint();
+          return toast('Les frais habituels de votre boutique dépassent 20 % du prix de cet article. Réduisez-les ou choisissez une autre option.');
+        }
+      }
       if(d.ship==='fee'){
         const unitPrices=(d.has_variants?d.vars.map(v=>Number(v.price||d.price)):[Number(d.price)]).filter(v=>Number.isFinite(v)&&v>0);
         const minUnitPrice=unitPrices.length?Math.min(...unitPrices):Number(d.price);
@@ -3954,7 +3964,7 @@ const V={
       const r=document.querySelector('input[name=dm]:checked');
       const feeCents=toCents($('#dF').value);
       if(!Number.isFinite(feeCents)||feeCents<0)return toast('Indiquez des frais de livraison valides.');
-      const {data:priceRows,error:priceError}=await sb.from('product_variants').select('price_cents,products!inner(shop_id,status)').eq('products.shop_id',S.shop.id).eq('products.status','published').gt('stock',0).order('price_cents',{ascending:true}).limit(1);
+      const {data:priceRows,error:priceError}=await sb.from('product_variants').select('price_cents,products!inner(shop_id,status,ship_mode)').eq('products.shop_id',S.shop.id).eq('products.status','published').is('products.ship_mode',null).gt('stock',0).order('price_cents',{ascending:true}).limit(1);
       if(priceError)return fail(priceError,'Vérification du plafond de livraison');
       const unitPrices=(priceRows||[]).map(x=>Number(x.price_cents)).filter(x=>Number.isFinite(x)&&x>0);
       if(r&&r.value==='separate'&&unitPrices.length&&feeCents>Math.floor(Math.min(...unitPrices)*0.20))return toast('Vos frais ne peuvent pas dépasser 20 % du prix unitaire le plus bas de vos produits publiés.');
