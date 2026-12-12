@@ -59,19 +59,28 @@ BEGIN
  END IF;
  RETURN NULL;
 END $$;
-CREATE OR REPLACE FUNCTION public.storage_path_allowed(p_bucket text,p_path text)
-RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path=public AS $$
- SELECT CASE
-  WHEN p_path IS NULL OR length(trim(p_path))<3 THEN false
-  WHEN p_path ~ '^/' THEN false
-  WHEN p_path ~ '(^|/)\.\.(/|$)' THEN false
-  WHEN p_path ~ '[\\\\]' THEN false
-  WHEN p_path ~* '\\.(exe|sh|bat|cmd|js|mjs|html?|php|py|rb|svg)(\\?|$)' THEN false
-  WHEN p_bucket IN ('product-images','shop-logos','media-staging','relay-photos') THEN p_path ~* '\\.(jpe?g|png|webp|avif)$'
-  WHEN p_bucket IN ('product-videos','video-staging','product-videos-public') THEN p_path ~* '\\.(mp4|webm|mov)$'
-  WHEN p_bucket IN ('id-docs','courier-docs') THEN p_path ~* '\\.(jpe?g|png|webp|pdf)$'
-  ELSE false END;
-$$;
+CREATE OR REPLACE FUNCTION public.storage_path_allowed(p_bucket text, p_path text)
+RETURNS boolean
+LANGUAGE sql
+IMMUTABLE
+SET search_path TO pg_catalog
+AS $function$
+  SELECT CASE
+    WHEN p_path IS NULL OR length(btrim(p_path)) < 3 THEN false
+    WHEN p_path ~ '^/' THEN false
+    WHEN p_path ~ '(^|/)\.\.(/|$)' THEN false
+    WHEN position(chr(92) IN p_path) > 0 THEN false
+    WHEN p_path ~* '\.(exe|sh|bat|cmd|js|mjs|html?|php|py|rb|svg)(\?|$)' THEN false
+    WHEN p_bucket IN ('product-images','shop-logos','media-staging','relay-photos')
+      THEN p_path ~* '\.(jpe?g|png|webp|avif)$'
+    WHEN p_bucket IN ('product-videos','video-staging','product-videos-public')
+      THEN p_path ~* '\.(mp4|webm|mov)$'
+    WHEN p_bucket IN ('id-docs','courier-docs')
+      THEN p_path ~* '\.(jpe?g|png|webp|pdf)$'
+    ELSE false
+  END;
+$function$;
+
 CREATE OR REPLACE FUNCTION public.storage_claim(
  p_shop uuid,p_product uuid,p_bucket text,p_path text,p_mime text,p_bytes bigint,
  p_sha256 text DEFAULT NULL,p_width integer DEFAULT NULL,p_height integer DEFAULT NULL,p_duration_seconds integer DEFAULT NULL
