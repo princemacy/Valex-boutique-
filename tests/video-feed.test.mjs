@@ -12,7 +12,10 @@ test("le fil mélange les vraies vidéos produit et les publications libres depu
   assert.match(html, /feed_type:'post'/);
   assert.match(html, /sb\.from\('video_posts'\)\.insert\(/);
   assert.match(html, /sb\.storage\.from\('product-videos'\)\.upload\(/);
-  assert.match(html, /sb\.from\('products'\)\.update\(\{video_path:path\}\)/);
+  assert.match(html, /sb\.functions\.invoke\('valex-public-video-url'/);
+  assert.match(html, /storageClaim\(path,'video-staging',file\.size/);
+  assert.match(html, /storage\.from\('video-staging'\)\.upload/);
+  assert.doesNotMatch(html, /sb\.from\('products'\)\.update\(\{video_path:path\}\)/);
 });
 
 test("l’accueil ne présente que les vraies vidéos et inclut les publications libres", () => {
