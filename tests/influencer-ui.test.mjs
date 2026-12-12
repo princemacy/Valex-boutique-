@@ -1,16 +1,38 @@
-import test from "node:test";import assert from "node:assert/strict";import {readFileSync} from "node:fs";import {normalizeDashboard,normalizePartnerShops,validateInviteEmail,validatePermissionPatch} from "../site/influencer-core.mjs";
-const file=p=>readFileSync(new URL(`../${p}`,import.meta.url),"utf8");
-test("email valide seulement",()=>{assert.equal(validateInviteEmail(" Marchand@Example.ht "),"marchand@example.ht");for(const v of ["","bad","a@","a b@example.ht"])assert.throws(()=>validateInviteEmail(v),/email_invitation_invalide/);});
-test("dashboard ne synthétise rien",()=>{const d=normalizeDashboard({counts:{invitations_sent:2},commissions:{pending:{amount_cents:500,currency:"GDS"}}});assert.equal(d.counts.invitationsSent,2);assert.equal(d.counts.invitationsAccepted,null);assert.equal(d.commissions.pending.amountCents,500);assert.equal(d.commissions.available,null);});
-test("boutiques réelles seulement",()=>{const s=normalizePartnerShops([{id:"c1a8a11e-9c2a-4a10-8f88-30b33f8c11a1",name:"Vraie",status:"approved"},{id:"fake",status:"approved"}]);assert.equal(s.length,1);assert.equal(s[0].productCount,null);assert.equal(s[0].commissions.pending,null);});
-test("permissions liste blanche",()=>{assert.deepEqual(validatePermissionPatch({stock_manage:true}),{stock_manage:true});assert.throws(()=>validatePermissionPatch({wallet_manage:true}),/permission_interdite/);assert.throws(()=>validatePermissionPatch({stock_manage:"yes"}),/permissions_invalides/);});
-test("auth existante sans signup ni mots de passe",()=>{const ui=file("site/influencer-ui.js");assert.match(ui,/getUser/);assert.doesNotMatch(ui,/signUp\s*\(|signInWithPassword\s*\(|create_shop\s*\(|user_metadata/);assert.match(ui,/Aucune action n’a été confirmée/);});
-test("routes, formulaire, invitations, réception et badge présents",()=>{const ui=file("site/influencer-ui.js");assert.match(ui,/ESPACE PARTENAIRE/);assert.match(ui,/#\/espace-partenaire/);assert.match(ui,/#\/invitation/);assert.match(ui,/Adresse email du commerçant/);assert.match(ui,/Historique des invitations/);assert.match(ui,/J’accepte la charte/);assert.match(ui,/verifyInvitation/);});
-test("aucun calcul ni fausse donnée de commission",()=>{const ui=file("site/influencer-ui.js"),core=file("site/influencer-core.mjs");assert.match(ui,/aucune commission n’est estimée/i);assert.doesNotMatch(ui,/2\s*%|amountCents\s*\*|availableCents\s*\+/);assert.match(core,/Aucun accès réseau, rôle local, calcul financier ou donnée de démonstration/);});
-
-test("jeton d'invitation conservé pendant la connexion et supprimé après acceptation",()=>{const ui=file("site/influencer-ui.js");assert.match(ui,/sessionStorage\.getItem\(TOKEN_STORAGE_KEY\)/);assert.match(ui,/sessionStorage\.setItem\(TOKEN_STORAGE_KEY/);assert.match(ui,/sessionStorage\.removeItem\(TOKEN_STORAGE_KEY/);assert.match(ui,/storeToken\(state\.token\)/);});
-test("les entrées de navigation partenaire attendent une confirmation serveur",()=>{const ui=file("site/influencer-ui.js");assert.match(ui,/state\.dashboard\?\.programStatus==="active"/);assert.match(ui,/state\.delegations\)\s*&&\s*state\.delegations\.length>0/);});
-
-test("tableau partenaire: chaque rubrique ouvre une page dédiée",()=>{const ui=file("site/influencer-ui.js");for(const route of ["/inviter","/invitations","/boutiques","/commissions"])assert.ok(ui.includes('PARTNER_ROUTE+"'+route+'"')||ui.includes("PARTNER_ROUTE+\""+route+"\""),"route manquante "+route);assert.match(ui,/renderInviteForm\(page\)/);assert.match(ui,/renderInvitations\(invites\.body\)/);assert.match(ui,/renderPartnerShops\(shops\.body\)/);assert.match(ui,/const d = state\.dashboard/);});
-test("ancien lien espace-partenaires est reconnu et normalisé",()=>{const ui=file("site/influencer-ui.js");assert.ok(ui.includes("espace-partenaires"));assert.match(ui,/hash\\.replace/);});
-test("le formulaire d'invitation n'est plus intégré au tableau de bord",()=>{const ui=file("site/influencer-ui.js");const dashboard=ui.slice(ui.indexOf('if (hash === PARTNER_ROUTE) {'),ui.indexOf('} else if (hash === PARTNER_ROUTE+"/inviter")'));assert.doesNotMatch(dashboard,/renderInviteForm|Adresse email du commerçant/);});
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const read = path => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+test("le tableau partenaire possède une page dédiée pour chaque rubrique", () => {
+  const ui = read("site/influencer-ui.js");
+  for (const route of ["/inviter", "/invitations", "/boutiques", "/commissions", "/renouvellements"]) assert.ok(ui.includes('PARTNER_ROUTE+"'+route+'"'));
+  assert.match(ui, /renderInviteForm\(page\)/);
+  assert.match(ui, /renderInvitations\(page\)/);
+  assert.match(ui, /renderShops\(page\)/);
+  assert.match(ui, /renderCommissions\(page\)/);
+  assert.match(ui, /renderRenewals\(page\)/);
+});
+test("le lien public espace-partenaires reste compatible", () => {
+  const ui = read("site/influencer-ui.js");
+  assert.ok(ui.includes("#/espace-partenaires"));
+  assert.ok(ui.includes('hash.replace("#/espace-partenaires",PARTNER_ROUTE)'));
+});
+test("l’invitation est une page indépendante et conserve le jeton", () => {
+  const ui = read("site/influencer-ui.js");
+  assert.match(ui, /#\/invitation-partenaire/);
+  assert.match(ui, /sessionStorage\.getItem\(TOKEN_KEY\)/);
+  assert.match(ui, /sessionStorage\.setItem\(TOKEN_KEY/);
+  assert.match(ui, /sessionStorage\.removeItem\(TOKEN_KEY/);
+  assert.match(ui, /Accepter le partenariat/);
+  assert.match(ui, /Refuser l’invitation/);
+});
+test("le frontend utilise le contrat vendeur-partenaire réel, pas les RPC fictives de la première version", () => {
+  const api = read("site/influencer-api.js");
+  for (const name of ["seller_partner_dashboard_summary", "seller_partner_invite_create", "seller_partner_invitation_cancel", "seller_partner_invitation_decide", "seller_partner_commission_history", "seller_partner_permissions_set", "seller_partner_revoke", "seller_partner_renewal_request", "seller_partner_renewal_decide", "seller_partner_renewal_cancel"]) assert.ok(api.includes(name), name);
+  for (const obsolete of ["influencer_dashboard", "merchant_revoke_influencer_access", "valex-influencer-invites"]) assert.equal(api.includes(obsolete), false, obsolete);
+});
+test("aucun compte secondaire ni privilège financier n’est créé par l’interface", () => {
+  const ui = read("site/influencer-ui.js"), api = read("site/influencer-api.js");
+  assert.doesNotMatch(ui + api, /signUp\s*\(|createUser\s*\(|service_role|sb_secret_/i);
+  assert.match(ui, /Le propriétaire attribuera ensuite les permissions nécessaires/);
+  assert.match(ui, /L’accès aux paiements et aux portefeuilles n’est pas délégué/);
+});
