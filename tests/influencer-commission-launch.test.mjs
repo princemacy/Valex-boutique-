@@ -7,6 +7,7 @@ const migration = read("sql/2026-12-12-influencer-partner-commission-launch-5pct
 const guard = read("sql/2026-12-12-influencer-attribution-single-window-guard.sql");
 const defaults = read("sql/2026-12-12-influencer-commission-default-5pct.sql");
 const separateWindow = read("sql/2026-12-12-separate-partner-commission-window-from-access.sql");
+const immutableLaunch = read("sql/2026-12-12-immutable-shop-launch-timestamp.sql");
 
 test("le taux officiel du programme est de 5 %, exprimé en points de base", () => {
   assert.match(migration, /seller_commission_rate_bps\s*=\s*500/);
@@ -55,4 +56,10 @@ test("les dates de commission sont séparées des dates d'accès au partenariat"
 
 test("la valeur par défaut de configuration reste à 500 points de base", () => {
   assert.match(defaults, /ALTER COLUMN seller_commission_rate_bps SET DEFAULT 500/);
+});
+
+test("la date de lancement est fixée par le serveur et reste immuable", () => {
+  assert.match(immutableLaunch, /IF OLD\.launched_at IS NOT NULL THEN\s+NEW\.launched_at := OLD\.launched_at/);
+  assert.match(immutableLaunch, /ELSIF NEW\.status::text = 'approved'/);
+  assert.match(immutableLaunch, /NEW\.launched_at := NULL/);
 });
