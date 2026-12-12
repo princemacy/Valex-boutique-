@@ -47,7 +47,7 @@ SET search_path = pg_catalog, public, pg_temp
 AS $function$
 DECLARE
   v_service_role boolean :=
-    current_setting('request.jwt.claim.role', true) = 'service_role';
+    COALESCE(current_setting('request.jwt.claim.role', true) = 'service_role', false);
 BEGIN
   IF TG_OP = 'INSERT' THEN
     NEW.moderation_status := 'pending';
@@ -75,7 +75,7 @@ BEGIN
      OR NEW.orientation IS DISTINCT FROM OLD.orientation
      OR NEW.aspect_ratio IS DISTINCT FROM OLD.aspect_ratio
      OR NEW.moderation_version IS DISTINCT FROM OLD.moderation_version THEN
-    IF NOT v_service_role AND NOT public.is_admin() THEN
+    IF NOT v_service_role AND NOT COALESCE(public.is_admin(), false) THEN
       RAISE EXCEPTION 'La décision de modération est réservée au moteur automatique.'
         USING ERRCODE = '42501';
     END IF;
