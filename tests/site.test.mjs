@@ -178,7 +178,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v45/);
+  assert.match(sw, /valex-static-v46/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
@@ -189,7 +189,19 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
     assert.ok(sw.includes(asset), `asset PWA attendu : ${asset}`);
   }
   assert.match(sw, /request\.mode === "navigate"/);
-});
+})
+
+test("les photos publiques approuvées sont mises en cache hors ligne sans exposer les médias privés", () => {
+  const sw = site("sw.js");
+  assert.match(sw, /valex-public-images-v1/);
+  assert.match(sw, /amigpgmtbyfobbcjlave\\.supabase\\.co/);
+  assert.match(sw, /PUBLIC_MEDIA_PATH/);
+  assert.match(sw, /!url\\.searchParams\\.has\\("token"\\)/);
+  assert.match(sw, /!request\\.headers\\.has\\("authorization"\\)/);
+  assert.match(sw, /PUBLIC_IMAGE_CACHE_LIMIT = 80/);
+  assert.match(sw, /event\\.waitUntil\\(refresh\\.catch/);
+  assert.doesNotMatch(sw, /media-staging|video-staging|product-videos/);
+});;
 
 test("Google GIS utilise un nonce et signInWithIdToken, avec repli OAuth", () => {
   const html = site("index.html");
