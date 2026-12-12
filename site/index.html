@@ -7531,6 +7531,12 @@ function bindAlerts(){
       if(state.permission!=='granted'||!state.subscribed||!state.registered||!state.configured){
         throw new Error('Cet appareil n’est pas encore enregistré pour les notifications. Activez d’abord les notifications sur cet appareil.');
       }
+      const prefs=await window.VAlexPush.preferences();
+      const specific=prefs.find(x=>x.kind==='system_test');
+      const global=prefs.find(x=>x.kind==='*');
+      if(specific?.push_enabled===false||(!specific&&global?.push_enabled===false)){
+        throw new Error('Les notifications push sont désactivées dans vos préférences.');
+      }
       const {error}=await sb.rpc('push_test');
       if(error)throw error;
       toast('Test enregistré. Le serveur le transmettra au prochain passage push (environ 2 minutes).');
