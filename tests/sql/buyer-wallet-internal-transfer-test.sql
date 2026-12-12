@@ -54,7 +54,7 @@ BEGIN
   SELECT balance_cents INTO sender_balance FROM public.buyer_wallets WHERE user_id = sender;
   SELECT balance_cents INTO recipient_balance FROM public.buyer_wallets WHERE user_id = recipient;
   SELECT count(*) INTO transfer_count FROM public.buyer_wallet_transfers;
-  IF sender_balance <> 40000 OR recipient_balance <> 10500 OR transfer_count <> 1 THEN
+  IF sender_balance <> 90000 OR recipient_balance <> 10500 OR transfer_count <> 1 THEN
     RAISE EXCEPTION 'Idempotent retry changed balances or created a second transfer';
   END IF;
 
@@ -70,7 +70,7 @@ BEGIN
     RAISE EXCEPTION 'anon must not be allowed to execute the transfer RPC';
   END IF;
 
-  -- Buyer withdrawal: 100 HTG sent to MonCash + 5 HTG fee = 105 HTG debited.
+  -- Buyer withdrawal: 500 HTG sent to MonCash + 25 HTG fee = 525 HTG debited.
   result := public.buyer_wallet_withdraw_create(sender, 'buyer-withdraw-test-0001', 50000, 'moncash', '+50912345678', 2500);
   IF (result->>'fee_cents')::bigint <> 2500 OR (result->>'total_debit_cents')::bigint <> 52500 THEN
     RAISE EXCEPTION 'Buyer withdrawal must charge exactly 5 percent.';
@@ -80,7 +80,7 @@ BEGIN
     RAISE EXCEPTION 'Buyer withdrawal must debit 52500 cents; balance is %', sender_balance;
   END IF;
 
-  -- Seller withdrawal quote: 5 percent. Marketplace sale remains at the separate 0.5 percent rule.
+  -- Seller withdrawal quote: 5 percent. The wallet override must not force 5 percent onto sales.
   result := public.fee_quote('withdrawal', 10000, false, false);
   IF (result->>'total_fee_cents')::bigint <> 500 OR (result->>'net_cents')::bigint <> 9500 THEN
     RAISE EXCEPTION 'Seller withdrawal quote must be 5 percent.';
