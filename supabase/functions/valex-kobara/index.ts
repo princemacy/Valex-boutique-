@@ -399,10 +399,10 @@ async function walletTopupStatus(req:Request,b:Record<string,unknown>,userId:str
 async function webhook(req:Request) {
   if(req.method!=="POST")return out({error:"Méthode invalide."},405);
   const sig=req.headers.get("Kobara-Signature")??"";
-  const envHeader=req.headers.get("Kobara-Environment")??"";
+  const envHeader=(req.headers.get("Kobara-Environment")??"").toLowerCase();
   const evHeader=req.headers.get("Kobara-Event")??"";
   const tsHeader=req.headers.get("Kobara-Timestamp")??"";
-  const m=sig.match(/^t=(\d+),v1=([a-f0-9]{64})$/i);
+  const m=sig.match(/^t=(\\d+),v1=([a-f0-9]{64})$/i);
   if(!m)return out({error:"Signature Kobara invalide."},400);
   const [,ts,signature]=m, seconds=Number(ts);
   if(!Number.isSafeInteger(seconds)||Math.abs(Math.floor(Date.now()/1000)-seconds)>300)
@@ -410,23 +410,43 @@ async function webhook(req:Request) {
   const raw=await req.text();
   if(raw.length>262144)return out({error:"Webhook trop volumineux."},413);
 
-  // Endpoint dédié à la production : le secret Live authentifie l'événement.
-  // Les en-têtes complémentaires sont vérifiés s'ils existent, sans les exiger.
-  const env:Env="live";
-  if((envHeader&&envHeader!==env)||(tsHeader&&tsHeader!==ts))
-    return out({error:"Environnement ou timestamp incohérent."},401);
-  const c=await config(env);
-  const expected=await hmac(c.webhook,ts+"."+raw);
-  if(!equal(signature.toLowerCase(),expected))return out({error:"Signature de paiement invalide."},401);
+  // Verify against both isolated signing secrets. The test secret can authenticate
+  // delivery tests, but a test-signed event is NEVER allowed to settle production data.
+  const secrets=await vault(["kobara_webhook_secret","kobara_webhook_secret_test"]);
+  const liveSecret=String(secrets.kobara_webhook_secret??"");
+  const testSecret=String(secrets.kobara_webhook_secret_test??"");
+  if(!liveSecret&&!testSecret)return out({error:"Secret de signature Kobara indisponible."},503);
+  const message=ts+"."+raw;
+  const [liveExpected,testExpected]=await Promise.all([
+    liveSecret?hmac(liveSecret,message):Promise.resolve(""),
+    testSecret?hmac(testSecret,message):Promise.resolve("")
+  ]);
+  const liveMatch=Boolean(liveSecret)&&equal(signature.toLowerCase(),liveExpected);
+  const testMatch=Boolean(testSecret)&&equal(signature.toLowerCase(),testExpected);
+  if(!liveMatch&&!testMatch)return out({error:"Signature de paiement invalide."},401);
 
   let event:any;try{event=JSON.parse(raw);}catch{return out({error:"JSON invalide."},400);}
   const eventType=String(event?.event_type??"");
   const data=event?.data??{};
   if(!eventType)return out({error:"Type d'événement absent."},400);
-  if((evHeader&&evHeader!==eventType)||
-     (event.environment&&event.environment!==env)||
-     (data.environment&&data.environment!==env))
-    return out({error:"Environnement ou événement incohérent."},401);
+  if(tsHeader&&tsHeader!==ts)return out({error:"Timestamp incohérent."},401);
+  if(evHeader&&evHeader!==eventType)return out({error:"Type d'événement incohérent."},401);
+
+  if(testMatch) {
+    if(envHeader&&envHeader!=="test")return out({error:"Environnement incohérent avec la signature Test."},401);
+    if((event.environment&&String(event.environment).toLowerCase()!=="test")||
+       (data.environment&&String(data.environment).toLowerCase()!=="test"))
+      return out({error:"Environnement incohérent avec la signature Test."},401);
+    console.info("KOBARA_TEST_WEBHOOK_VERIFIED_IGNORED",JSON.stringify({event_type:eventType}));
+    return out({received:true,ignored:true,environment:"test"},200);
+  }
+
+  // Live signature only from here onward. Test signatures can never reach settlement.
+  const env:Env="live";
+  if((envHeader&&envHeader!=="live")||
+     (event.environment&&String(event.environment).toLowerCase()!=="live")||
+     (data.environment&&String(data.environment).toLowerCase()!=="live"))
+    return out({error:"Environnement incohérent avec la signature Live."},401);
   if(!["payment.succeeded","payment.failed","payment.expired"].includes(eventType))
     return out({received:true,ignored:true},200);
   const paymentId=String(data.id??data.payment_id??"");
