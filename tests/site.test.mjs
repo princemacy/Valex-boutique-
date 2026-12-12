@@ -1846,3 +1846,13 @@ test("le moniteur alerte les recharges bloquées et les tickets sans première r
   assert.match(migration, /first_response_at is null/);
   assert.match(migration, /sla_due_at < now\(\)/);
 });
+
+
+test("le moniteur signale les avis faibles non traités", () => {
+  const migration = repoFile("supabase/migrations/20261212002823_monitor_unanswered_low_rating_feedback.sql");
+  assert.match(migration, /'feedback_unanswered'/);
+  assert.match(migration, /public\.feedback/);
+  assert.match(migration, /status = 'new'/);
+  assert.match(migration, /rating <= 2/);
+  assert.match(migration, /created_at < now\(\) - interval '24 hours'/);
+});
