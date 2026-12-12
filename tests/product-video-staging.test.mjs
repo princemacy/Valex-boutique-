@@ -1,0 +1,19 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const read=(path)=>readFileSync(new URL(path,import.meta.url),"utf8");
+test("product videos use private quota-backed staging and are promoted only after review",()=>{
+ const migration=read("../supabase/migrations/20261212113000_private_product_video_pipeline_and_seller_delivery_fee.sql");
+ const site=read("../site/index.html"),edge=read("../supabase/functions/valex-media-moderation/index.ts");
+ assert.match(migration,/'video-staging'/);assert.match(migration,/'product-videos-public'/);assert.match(migration,/public=false WHERE id='product-videos'/);
+ assert.match(site,/storageClaim\(path,'video-staging',file\.size/);assert.match(site,/publishBucket:'product-videos-public'/);assert.match(site,/storage\.from\('video-staging'\)\.upload/);
+ assert.match(site,/imgUrl\('product-videos-public',p\.video_path\)/);assert.match(edge,/asset\.kind === "video"/);assert.match(edge,/destination === "product-videos-public"/);assert.match(edge,/video_path: asset\.storage_path/);
+});
+test("standalone video posts are served by short-lived signed URLs only after publication",()=>{
+ const edge=read("../supabase/functions/valex-public-video-url/index.ts"),site=read("../site/index.html");
+ assert.match(edge,/eq\("moderation_status","published"\)/);assert.match(edge,/createSignedUrl\(post\.storage_path,300\)/);assert.match(site,/valex-public-video-url/);
+});
+test("seller delivery is a fixed seller-set fee with a 20 percent cap and no department grid",()=>{
+ const migration=read("../supabase/migrations/20261212113000_private_product_video_pipeline_and_seller_delivery_fee.sql"),site=read("../site/index.html");
+ assert.match(migration,/shop_delivery_no_department_grid/);assert.match(site,/20 % du prix unitaire le plus bas/);assert.match(site,/Vos frais ne peuvent pas dépasser 20 %/);assert.doesNotMatch(site,/Frais de livraison par département/);
+});
