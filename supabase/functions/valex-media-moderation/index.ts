@@ -168,18 +168,21 @@ Deno.serve(async (req: Request) => {
         const { data: product, error: productReadError } = await admin.from("products")
           .select("id,shop_id").eq("id", asset.product_id).eq("shop_id", asset.shop_id).maybeSingle();
         if (productReadError || !product) return json({ error: "product_not_found_for_video" }, 409);
-        const { error: productUpdateError } = await admin.from("products")
-          .update({ video_path: asset.storage_path }).eq("id", asset.product_id).eq("shop_id", asset.shop_id);
-        if (productUpdateError) return json({ error: "product_video_link_failed", detail: productUpdateError.message }, 500);
         const { data: updated, error: updateError } = await admin.from("media_assets").update({
           status: "approved", reviewed_by: userData.user.id,
           reviewed_at: new Date().toISOString(), review_note: note || null,
         }).eq("id", assetId).eq("bucket", "product-videos")
           .in("status", ["pending", "quarantined"]).select("id").maybeSingle();
         if (updateError || !updated) {
-          await admin.from("products").update({ video_path: null })
-            .eq("id", asset.product_id).eq("video_path", asset.storage_path);
-          return json({ error: "product_video_approval_failed", detail: updateError?.message || "asset_state_changed" }, 500);
+          return json({ error: "product_video_approval_failed", detail: updateError?.message || "asset_state_changed" }, 409);
+        }
+        const { error: productUpdateError } = await admin.from("products")
+          .update({ video_path: asset.storage_path }).eq("id", asset.product_id).eq("shop_id", asset.shop_id);
+        if (productUpdateError) {
+          await admin.from("media_assets").update({
+            status: asset.status, reviewed_by: null, reviewed_at: null, review_note: null,
+          }).eq("id", assetId).eq("status", "approved");
+          return json({ error: "product_video_link_failed", detail: productUpdateError.message }, 500);
         }
         return json({ status: "approved", bucket: "product-videos" });
       }
