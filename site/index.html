@@ -3825,8 +3825,8 @@ const V={
       if(d.ship==='fee'){
         const unitPrices=(d.has_variants?d.vars.map(v=>Number(v.price||d.price)):[Number(d.price)]).filter(v=>Number.isFinite(v)&&v>0);
         const minUnitPrice=unitPrices.length?Math.min(...unitPrices):Number(d.price);
-        if(!(Number(d.shipFee)>0)){tab='info';$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info')));paint();req('#pShip',v=>Number(v)>0);return toast('Indiquez le montant de la livraison.');}
-        if(minUnitPrice>0&&Number(d.shipFee)>minUnitPrice*0.20){tab='info';$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info')));paint();return toast('Les frais de livraison ne peuvent pas dépasser 20 % du prix unitaire le plus bas.');}
+        if(!(Number(d.shipFee)>0)){tab='info';$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info')));paint();req('#pShip',v=>Number(v)>0);return toast('Indiquez le montant de la livraison.');}
+        if(minUnitPrice>0&&Number(d.shipFee)>minUnitPrice*0.20){tab='info';$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info')));paint();return toast('Les frais de livraison ne peuvent pas dépasser 20 % du prix unitaire le plus bas.');}
       }
       if(d.has_variants){
         const seen=new Set();
