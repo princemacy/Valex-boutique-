@@ -3957,10 +3957,10 @@ const V={
       const {data:priceRows,error:priceError}=await sb.from('product_variants').select('price_cents,products!inner(shop_id,status)').eq('products.shop_id',S.shop.id).eq('products.status','published').gt('stock',0).order('price_cents',{ascending:true}).limit(1);
       if(priceError)return fail(priceError,'Vérification du plafond de livraison');
       const unitPrices=(priceRows||[]).map(x=>Number(x.price_cents)).filter(x=>Number.isFinite(x)&&x>0);
-      if(unitPrices.length&&feeCents>Math.floor(Math.min(...unitPrices)*0.20))return toast('Vos frais ne peuvent pas dépasser 20 % du prix unitaire le plus bas de vos produits publiés.');
+      if(r&&r.value==='separate'&&unitPrices.length&&feeCents>Math.floor(Math.min(...unitPrices)*0.20))return toast('Vos frais ne peuvent pas dépasser 20 % du prix unitaire le plus bas de vos produits publiés.');
       busy('#dS',true,'…');
       const {error}=await sb.from('shop_delivery').upsert({shop_id:S.shop.id,mode:r?r.value:'separate',
-        fee_cents:toCents($('#dF').value),delay_label:$('#dD').value,zones:null,
+        fee_cents:(r&&r.value==='separate'?feeCents:0),delay_label:$('#dD').value,zones:null,
         dept_fees:{},fees_may_vary:false,allows_pickup:$('#dP').checked,updated_at:now()});
       busy('#dS',false);
       if(error)return fail(error,'Livraison');
@@ -7804,7 +7804,7 @@ document.addEventListener('change',e=>{ if(e.target&&e.target.name==='shipm'){ d
 function shipFor(items,d,dep){
   d=d||{}; const def=items.some(v=>!v.products.ship_mode);
   const df=d.dept_fees&&dep&&d.dept_fees[dep]!=null?Number(d.dept_fees[dep]):null;
-  const base=def&&d.mode!=='pickup'?(d.fee_cents||0):0;
+  const base=def&&d.mode==='separate'?(d.fee_cents||0):0;
   const mx=Math.max(0,...items.filter(v=>v.products.ship_mode==='fee').map(v=>v.products.ship_fee_cents||0));
   return Math.max(base,mx);
 }
