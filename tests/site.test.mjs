@@ -196,7 +196,9 @@ test("les photos publiques approuvées sont mises en cache hors ligne sans expos
   assert.ok(sw.includes('const PUBLIC_IMAGE_CACHE = "valex-public-images-v1"'));
   assert.ok(sw.includes('!url.searchParams.has("token")'));
   assert.ok(sw.includes('!request.headers.has("authorization")'));
-  assert.ok(sw.includes("PUBLIC_IMAGE_CACHE_LIMIT = 80"));
+  assert.ok(sw.includes("PUBLIC_IMAGE_CACHE_LIMIT = 50"));
+  assert.ok(sw.includes("PUBLIC_IMAGE_MAX_BYTES = 1000000"));
+  assert.ok(sw.includes("A storage quota failure must never prevent the online image from displaying."));
   assert.ok(sw.includes("key !== PUBLIC_IMAGE_CACHE"));
   assert.ok(sw.includes("PUBLIC_MEDIA_PATH.test(url.pathname)"));
   assert.ok(sw.indexOf("url.origin === PUBLIC_MEDIA_ORIGIN") < sw.indexOf("if (url.origin !== self.location.origin) return;"));
