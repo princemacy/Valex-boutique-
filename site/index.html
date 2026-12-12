@@ -2589,7 +2589,7 @@ async function route(){
     'videos':()=>V.feed(a), 'boutiques':()=>V.shopsList(), 'commander':()=>V.checkout(), 'merci':()=>V.thanks(),
     'paiement-retour':()=>V.paymentReturn(a,false), 'paiement-annule':()=>V.paymentReturn(a,true),
     'mes-commandes':()=>V.myOrders(), 'commande':()=>V.orderDetail(a),
-    'conditions':()=>V.legal('index'), 'confidentialite':()=>V.legal('confidentialite'), 'aide':()=>V.legal('aide'), 'legal':()=>V.legal(a||'index'),
+    'conditions':()=>redirectLegalRoute('conditions'), 'confidentialite':()=>redirectLegalRoute('confidentialite'), 'aide':()=>redirectLegalRoute('aide'), 'legal':()=>redirectLegalRoute(a||'conditions'),
     'assistance':()=>V.support(a),
     'qg':V.qg, 'finances':V.finances, 'remboursements':V.refunds, 'mes-remboursements':V.myRefunds, 'moderation':V.moderation, 'assistance-equipe':V.supportStaff, 'publicites-equipe':V.adModeration, 'litiges':V.disputes, 'notifications':()=>{sessionStorage.setItem('valex_inb','notif');return V.inbox();}, 'preferences-notifications':V.notifications,
     'messages':()=>{sessionStorage.setItem('valex_inb','msg');return V.inbox(a);}, 'statistiques':()=>V.stats(), 'pro':()=>go('#/compte'), 'assistant':()=>V.assistant(), 'verification':()=>V.verification(), 'payer':()=>V.payFor(a), 'relais':()=>V.relay()
@@ -5032,33 +5032,6 @@ Object.assign(V,{
     });
   },
 
-  /* ---------- PAGES D'INFORMATION ---------- */
-  legal(kind){
-    topbar('back',{title:kind==='conf'?'Confidentialité':kind==='aide'?'Aide':'Conditions'});
-    const P={
-      cond:['Conditions d\'utilisation','<p>Dernière mise à jour : '+new Date(2026,9,22).toLocaleDateString('fr-FR')+'.</p>'+
-        '<h3>Ce qu\'est VAlex Boutique</h3><p>VAlex Boutique est une place de marché qui permet à des vendeurs indépendants installés en Haïti de présenter leurs articles et de recevoir des commandes. VAlex met acheteurs et vendeurs en relation. VAlex ne vend pas les articles, ne les livre pas et n\'encaisse pas l\'argent des ventes.</p>'+
-        '<h3>Comptes</h3><p>Il faut avoir 18 ans ou plus pour créer un compte. Les informations données doivent être exactes. Un compte peut servir à acheter et à vendre.</p>'+
-        '<h3>Vendeurs</h3><p>Chaque boutique est vérifiée avant d\'être visible (délai indicatif de 24 h, sans garantie). Le vendeur est seul responsable de ses prix, de la description et de la qualité de ses articles, de la livraison et de l\'encaissement. Il s\'engage à publier ses propres photos et des tailles exactes. Aucune commission n\'est prélevée sur les ventes. L\'ouverture d\'une boutique est gratuite jusqu\'au 31 décembre 2026 inclus. Après cette date, aucun prélèvement et aucune suspension automatiques : les conditions seront annoncées à l\'avance.</p>'+
-        '<h3>Produits interdits</h3><p>Armes à feu et munitions, drogues, médicaments vendus sans autorisation, contrefaçons, objets volés, produits dangereux, contenus pour adultes et tout ce qui est illégal en Haïti. VAlex peut retirer un produit ou suspendre une boutique sans préavis.</p>'+
-        '<h3>Avis et notes</h3><p>Les avis généraux sur les articles sont fermés. Les avis sur une boutique sont réservés à un acheteur qui a reçu sa commande : un seul avis par commande, sans modification possible. VAlex peut masquer un avis contraire aux règles, avec un historique de modération.</p>'+
-        '<h3>Commandes et paiement</h3><p>Une commande est un engagement envers le vendeur. Le paiement se fait directement au vendeur : en espèces à la livraison, ou par MonCash ou NatCash vers le numéro du vendeur. VAlex ne détient pas l\'argent. L\'acheteur peut annuler tant que le vendeur n\'a pas accepté. La livraison est confirmée par le code de réception que seul l\'acheteur possède.</p>'+
-        '<h3>Litiges</h3><p>En cas de problème, utilisez le bouton « Signaler » ou « Problème » sur la commande. VAlex examine les signalements et peut suspendre un vendeur, sans pouvoir garantir un remboursement, puisque l\'argent est versé directement au vendeur.</p>'],
-      conf:['Confidentialité','<h3>Ce que nous collectons</h3><p>Votre nom, votre e-mail, votre téléphone, votre département et, si vous commandez, votre adresse de livraison avec son point de repère. Pour les vendeurs : les informations de la boutique, ses photos et ses numéros de paiement.</p>'+
-        '<h3>Pourquoi</h3><p>Pour faire fonctionner votre compte, transmettre vos commandes au vendeur concerné et lutter contre la fraude.</p>'+
-        '<h3>Qui voit quoi</h3><p>Votre adresse et votre téléphone ne sont visibles que par le vendeur d\'une commande que vous passez, et par l\'administration de VAlex. Les informations d\'une boutique validée sont publiques. Nous ne vendons pas vos données.</p>'+
-        '<h3>Où sont-elles stockées</h3><p>Chez notre hébergeur de base de données (Supabase), sur des serveurs sécurisés hors d\'Haïti.</p>'+
-        '<h3>Vos droits</h3><p>Vous pouvez modifier vos informations dans « Compte » et demander la suppression de votre compte en nous écrivant depuis la page Aide.</p>'+
-        '<h3>Sur ce téléphone</h3><p>Votre panier et votre connexion sont gardés dans la mémoire du navigateur, sans publicité ni pistage.</p>'],
-      aide:['Aide','<h3>Comment acheter ?</h3><p>Choisissez un article, sa taille, touchez « Acheter », indiquez votre adresse et votre mode de paiement. Le vendeur accepte puis vous livre. Donnez votre code de réception uniquement quand l\'article est entre vos mains.</p>'+
-        '<h3>Comment payer ?</h3><p>En espèces à la livraison, ou par MonCash ou NatCash directement au vendeur si celui-ci l\'accepte. Indiquez alors le numéro de transaction.</p>'+
-        '<h3>Comment vendre ?</h3><p>Créez un compte, ouvrez votre boutique, ajoutez vos produits avec des photos sur fond clair, leur catégorie et leurs tailles. Votre boutique devient visible après vérification.</p>'+
-        '<h3>Un problème avec une commande ?</h3><p>Écrivez d\'abord au vendeur avec le bouton WhatsApp de la commande. Si rien ne bouge, touchez « Problème » : l\'équipe VAlex examine chaque signalement.</p>'+
-        '<h3>Nous écrire</h3><p>Utilisez « Signaler » ou « Problème » depuis une commande, un produit ou une boutique, ou ouvrez <a href="#/assistance">l\'assistance</a> pour suivre votre demande avec un agent.</p>']};
-    const t=P[kind]||P.cond;
-    this.set('<div class="card enter"><div class="card__b legal"><h1 class="t-h1">'+t[0]+'</h1>'+t[1]+'</div></div>');
-  },
-
   async settings(){
     const p=S.profile||{};
     this.set('<div class="phead enter"><div class="phead__t"><h1>Paramètres</h1><p>Votre compte.</p></div></div>'+
@@ -7301,74 +7274,18 @@ V.profile=async function(id){
 /* ---------------------------------------------------------
    13. CONDITIONS ET RÈGLES (toutes les pages)
    --------------------------------------------------------- */
-const MAJ='31 octobre 2026';
-const LEGAL={
- conditions:['Conditions générales d\'utilisation','doc',
-  '<h3>1. Qui sommes-nous</h3><p>VAlex Boutique (« VAlex ») est une place de marché en ligne qui permet à des vendeurs indépendants installés en Haïti d\'ouvrir une boutique, de présenter leurs articles et services, et de recevoir des commandes. VAlex met en relation acheteurs et vendeurs. VAlex n\'est pas le vendeur des articles, sauf mention contraire.</p>'+
-  '<h3>2. Le compte</h3><p>Il faut avoir 18 ans ou plus. Un compte est personnel : vous êtes responsable de ce qui s\'y passe et de la sécurité de votre mot de passe. Les informations données (nom, âge, téléphone) doivent être exactes. Un seul compte sert à acheter ; la boutique s\'ouvre ensuite depuis ce compte.</p>'+
-  '<h3>3. Ce qui est interdit à tous</h3><p>Fausses identités, faux avis, harcèlement, menaces, contenus haineux, arnaques, demandes de paiement hors VAlex pour contourner les règles, et tout ce que décrit la page « Articles interdits ».</p>'+
-  '<h3>4. Commandes</h3><p>Une commande est un engagement. Le vendeur a 24 heures pour l\'accepter, sinon elle est annulée automatiquement. Le client peut annuler tant qu\'elle n\'est pas acceptée. À la livraison, le client donne son code à 6 chiffres seulement quand il a l\'article en main : ce code vaut confirmation de réception.</p>'+
-  '<h3>5. Paiement</h3><p>Pour chaque article, le vendeur choisit une seule façon d\'être payé, affichée sur la fiche :</p><ul>'+
-  '<li><b>À la livraison</b> : vous payez en espèces quand vous recevez l\'article.</li>'+
-  '<li><b>Avant la livraison</b> : vous envoyez l\'argent directement sur le numéro MonCash ou NatCash du vendeur. <b>VAlex n\'est pas partie à ce paiement, ne détient pas cet argent et ne pourra en aucun cas le rembourser.</b> Parlez au vendeur par la messagerie VAlex avant de payer, et ne payez qu\'un vendeur en qui vous avez confiance.</li>'+
-  '<li><b>Payé via VAlex</b> (bientôt) : VAlex reçoit votre paiement, le garde jusqu\'à la livraison confirmée par votre code, puis le verse au vendeur. Si l\'article ne vous est pas remis, VAlex vous rembourse.</li></ul>'+
-  '<h3>5 bis. Payer pour quelqu\'un d\'autre</h3><p>Chaque commande a un code de paiement à 6 chiffres. Vous pouvez l\'envoyer à un proche, en Haïti ou à l\'étranger, pour qu\'il paie à votre place. Celui qui paie ne reçoit pas l\'article : seule la personne qui a passé la commande peut le récupérer, avec son propre code de réception. La page de paiement ne montre ni nom, ni adresse, ni téléphone. Ne partagez jamais votre code de réception.</p>'+
-  '<h3>5 ter. Livraison</h3><p>Le vendeur indique pour chaque article ses frais de livraison (inclus dans le prix ou un montant). Vous pouvez toujours choisir d\'aller chercher l\'article chez le vendeur : vous ne payez alors pas la livraison. Lorsque la livraison par VAlex ouvrira, ses tarifs seront affichés avant chaque commande ; les articles de plus de 5 000 GDS ne seront pas livrés par VAlex (retrait chez le vendeur, ou livraison par le vendeur).</p>'+
-  '<h3>6. Avis et notes</h3><p>La collecte de notes et d\'avis est fermée. Aucune nouvelle note ne peut être soumise. Les avis historiques restent conservés sans être affichés, et aucun avis ne peut être acheté, échangé ou rédigé par le vendeur.</p>'+
-  '<h3>7. Messagerie</h3><p>Les messages sont accessibles aux deux participants. Les équipes VAlex ne les consultent pas dans le fonctionnement normal du service. En cas de litige, un participant peut choisir de partager une conversation avec le QG pour examen.</p>'+
-  '<h3>8. Sanctions</h3><p>Voir « Articles interdits et sanctions ». VAlex peut retirer un contenu ou suspendre un compte qui enfreint ces règles. Aucune boutique n\'est supprimée et aucun argent légitime n\'est retenu sans examen ; toute décision peut faire l\'objet d\'un recours.</p>'+
-  '<h3>9. Responsabilité</h3><p>Le vendeur est responsable de ses articles, de leur conformité, de leur description et de leur livraison. VAlex fait de son mieux pour garder le site disponible et sûr, sans pouvoir garantir l\'absence de panne.</p>'+
-  '<h3>10. Changements</h3><p>Ces conditions peuvent évoluer. Les changements importants sont annoncés dans l\'application au moins 7 jours avant.</p>'+
-  '<h3>11. Droit applicable</h3><p>Droit haïtien. En cas de désaccord, nous cherchons d\'abord une solution amiable via la page Aide.</p>'],
- vendeurs:['Conditions des vendeurs','shop',
-  '<h3>1. Ouvrir une boutique</h3><p>Depuis votre compte, avec un nom de boutique, une activité, une ville et un numéro. La boutique est vérifiée avant d\'être visible (en général sous 24 h). Le badge « Vérifiée par VAlex » demande en plus une pièce d\'identité et, si vous en avez une, la localisation et la photo de votre boutique physique. Ces documents restent privés et ne sont vus que par le QG.</p>'+
-  '<h3>2. Vos articles</h3><p>Vous vendez uniquement ce que vous avez réellement en stock (pas de précommande). Photos de vos propres articles : pas de photos prises sur internet. Description honnête : état, taille, défauts. Un article épuisé reste visible avec le bouton « Je le veux ».</p>'+
-  '<h3>3. Prix</h3><p>Vous fixez vos prix librement, y compris par taille, par couleur et par lot. Un prix ne peut baisser qu\'une fois ; le prix barré n\'apparaît qu\'après 7 jours au prix d\'origine, pour éviter les fausses promotions.</p>'+
-  '<h3>4. Commandes et délais</h3><p>Acceptez ou refusez sous 24 h. Marquez « Expédiée » quand le colis part. Demandez le code de réception à la remise. Refuser trop souvent après avoir accepté fait baisser votre visibilité.</p>'+
-  '<h3>5. Coût</h3><p>Ouverture gratuite jusqu\'au 31 décembre 2026 inclus. VAlex ne retient aucune commission sur vos ventes (0 %), que le client paie à la livraison ou directement sur votre numéro. Quand c\'est VAlex qui livre, VAlex retient 20 % des frais de livraison ; ces 20 % rémunèrent le service de livraison VAlex. Le montant exact que vous recevrez sera toujours affiché avant de publier. Après le 31 décembre 2026, aucun prélèvement et aucune suspension automatiques : les conditions seront annoncées à l\'avance. L\'option Pro reste facultative (2 500 GDS/mois pour une boutique, 1 500 GDS/mois pour un acheteur) et ne se renouvelle pas toute seule. Aucun tarif annuel n\'est proposé.</p>'+
-  '<h3>5 bis. Mode de paiement de chaque article</h3><p>À la publication, vous choisissez une seule option : à la livraison, ou avant la livraison avec votre numéro MonCash ou NatCash. Si vous choisissez « avant la livraison », vous êtes seul responsable de l\'argent reçu et de la livraison : en cas d\'article non livré, VAlex peut sanctionner la boutique jusqu\'au bannissement.</p>'+
-  '<h3>6. Ce que vous vous engagez à ne pas faire</h3><p>Fausses informations, faux stock, articles interdits, demander au client de payer en dehors d\'une commande pour éviter les règles, harceler un client, revendre ses données.</p>'+
-  '<h3>7. Données des clients</h3><p>Nom, téléphone et adresse d\'un client ne servent qu\'à livrer sa commande. Interdit de les réutiliser pour de la publicité ou de les transmettre.</p>'+
-  '<h3>8. Titres des vendeurs</h3><p>Votre boutique gagne des titres au fil des commandes : Nouveau vendeur, Vendeur prometteur (5 livraisons, 80 % de réussite), Vendeur expérimenté (25, 90 %), Vendeur de confiance (60, 93 %, identité vérifiée, aucune faute en cours), Vendeur d\'élite (150, 95 %, note 4,5), Maître vendeur (300, 96 %, note 4,6, 6 mois, aucune faute en 12 mois), et le badge Légende VAlex (600, 97 %, note 4,7, 12 mois, commandes acceptées en moins de 6 h). Seules comptent les livraisons confirmées par le code de réception du client. Une commande « échouée » est une commande annulée par la boutique après l\'avoir acceptée, ou non acceptée à temps. Les titres se calculent automatiquement et ne se vendent pas.</p>'],
- confidentialite:['Politique de confidentialité','lock',
-  '<h3>Ce que nous collectons</h3><p>Compte : nom, email, âge, téléphone, département, photo si vous en ajoutez une. Commandes : adresse et point de repère. Boutiques : informations publiques de la boutique, numéros de paiement. Vérification : pièce d\'identité (privée). Activité : pages vues et recherches, de façon anonyme, pour mesurer ce qui marche.</p>'+
-  '<h3>Ce que nous ne collectons pas</h3><p>Le contenu de vos conversations : il est stocké pour vous et votre interlocuteur, mais VAlex ne le lit pas. Nous ne vendons aucune donnée et n\'affichons pas de publicité ciblée sur vos messages.</p>'+
-  '<h3>Qui voit quoi</h3><p>Votre âge n\'est jamais public. Votre adresse et votre téléphone ne sont visibles que par le vendeur d\'une commande que vous passez, pour la livrer. Les pièces d\'identité ne sont vues que par le QG. Les informations d\'une boutique validée sont publiques.</p>'+
-  '<h3>Où sont les données</h3><p>Chez notre hébergeur de base de données (Supabase), sur des serveurs sécurisés hors d\'Haïti, avec des règles d\'accès ligne par ligne. Le site lui-même est servi par Cloudflare. Les numéros de paiement des vendeurs ne sont visibles que par des personnes connectées.</p>'+
-  '<h3>Services qui nous aident</h3><p><b>Assistant et rédaction IA</b> : vos questions à l\'assistant et les textes ou photos de produits envoyés pour rédaction passent par des fournisseurs d\'IA (Groq, Google Gemini, Mistral, OpenRouter, Cloudflare). Ne mettez pas d\'informations personnelles dans ces demandes. <b>Paiement en ligne</b> (bientôt) : le montant, la référence de commande et votre email sont transmis au prestataire de paiement. <b>Notifications push</b> : si vous les autorisez, VAlex transmet les alertes au service push du navigateur pour les afficher sur vos appareils. <b>Erreurs</b> : quand le site plante, nous enregistrons la page et le message d\'erreur technique, sans vos mots de passe ni vos messages.</p>'+
-  '<h3>Position et pièces d\'identité</h3><p>À la création du compte, VAlex vous demande si vous voulez autoriser la position de votre téléphone. Si vous acceptez, elle sert uniquement à vous montrer d\'abord les produits de votre ville et de votre département (vous voyez toujours les autres). Votre position exacte reste sur votre téléphone ; votre profil privé garde seulement votre ville, votre département et une position arrondie à environ 100 m. Vous pouvez refuser et choisir votre ville à la main, ou la changer à tout moment avec l\'icône de localisation. La position sert aussi à la livraison si vous touchez « Je suis ici » pour une adresse. Les pièces d\'identité et photos de vérification sont rangées dans un espace privé lu seulement par le QG, et ne sont jamais publiées.</p>'+
-  '<h3>Sécurité</h3><p>Mots de passe chiffrés, connexion sécurisée (HTTPS), double authentification obligatoire pour l\'équipe VAlex, accès aux données limité ligne par ligne. Si une fuite de données vous concernant arrivait, nous vous préviendrions.</p>'+
-  '<h3>Combien de temps</h3><p>Tant que votre compte existe. Les données de commandes peuvent être gardées plus longtemps si la loi ou un litige l\'exige.</p>'+
-  '<h3>Vos droits</h3><p>Voir, corriger ou supprimer vos données : depuis Compte › Mon profil, ou en écrivant via la page Aide.</p>'+
-  '<h3>Sur votre téléphone</h3><p>Le panier, la connexion et quelques réglages sont gardés dans la mémoire du navigateur. Pas de pisteur publicitaire.</p>'],
- retours:['Retours et remboursements','box',
-  '<h3>Avant la livraison</h3><p>Annulation gratuite tant que la commande est « En attente ». Ensuite, demandez au vendeur par la messagerie.</p>'+
-  '<h3>À la livraison</h3><p>Vérifiez l\'article avant de donner votre code. Si ce n\'est pas le bon article, refusez-le et ne donnez pas le code.</p>'+
-  '<h3>Après la livraison</h3><p>Chaque boutique affiche sa propre politique de retour. Sans indication, VAlex recommande un retour possible sous 3 jours pour un article non conforme à sa description, non porté et dans son emballage.</p>'+
-  '<h3>Un problème ?</h3><p>Touchez « Problème » sur la commande. Le QG examine les deux versions (vous pouvez partager la conversation). Quand vous avez payé à la livraison ou directement le vendeur, VAlex peut sanctionner un vendeur fautif mais ne peut pas rembourser lui-même. Quand vous aurez payé via VAlex (bientôt), l\'argent est gardé jusqu\'à la livraison : un article jamais remis est remboursé par VAlex.</p>'],
- interdits:['Articles interdits et sanctions','shield',
-  '<h3>Interdits sur VAlex</h3><p>Armes, munitions et pièces d\'armes ; drogues et accessoires liés ; médicaments sur ordonnance ; produits volés ; contrefaçons ; animaux protégés ; contenus pour adultes ; documents officiels (faux papiers, permis) ; logiciels malveillants, piratage, comptes volés ou partagés illégalement, logiciels « crackés » ; abonnements de télévision revendus sans autorisation ; produits dangereux ou périmés ; tout ce qui est illégal en Haïti.</p>'+
-  '<h3>Autorisés avec règles</h3><p>Services (coiffure, construction, réparation) : photos de vos propres réalisations. Matériaux de construction : unité de vente claire (sac, m³, camion). Produits numériques : uniquement ce que vous avez le droit de vendre. Véhicules et machines : fiche technique honnête.</p>'+
-  '<h3>Échelle des sanctions</h3><p>1<sup>re</sup> faute : avertissement. 2<sup>e</sup> : boutique gelée 3 jours. 3<sup>e</sup> : boutique cachée 14 jours. 4<sup>e</sup> : bannissement. Les faits graves (arme, drogue, arnaque, menace, contenu impliquant un mineur) entraînent un bannissement immédiat. Les fautes s\'effacent après 6 mois sans récidive. Chaque sanction peut faire l\'objet d\'un recours.</p>'],
- livreurs:['Conditions des livreurs VAlex','truck',
-  '<p>Réseau en préparation. Candidature à partir de 18 ans, avec pièce d\'identité, photo et, pour une moto, un permis. Les documents restent privés. Une candidature ne vaut pas embauche : VAlex prévient chaque candidat de la suite donnée.</p>'+
-  '<h3>Tarifs prévus de la livraison VAlex</h3><p>Article léger (moins de 2 kg) : 500 GDS par tranche de 10 km. Article moyen (2 à 10 kg) : 750 GDS par tranche. Article lourd (10 à 25 kg) : 1 000 GDS par tranche. Au-delà de 25 kg ou encombrant (meuble, matériaux) : sur devis. Les articles de plus de 5 000 GDS ne sont pas livrés par VAlex. Ces tarifs peuvent varier et seront toujours affichés avant la commande.</p>'],
- pro:['Conditions de VAlex Pro','crown',
-  '<p>Pro boutique : 2 500 GDS par mois. Pro achats : 1 500 GDS par mois. Aucun tarif annuel n\'est proposé. Paiement par MonCash ou NatCash avec numéro de transaction, vérifié par le QG. Pas de renouvellement automatique : à la fin de la période, la boutique repasse en gratuit sans rien perdre. La gratuité de lancement court jusqu\'au 31 décembre 2026 inclus ; ensuite, aucun prélèvement et aucune suspension automatiques. Un paiement non trouvé est refusé avec une explication.</p>']
-};
-V.legal=function(kind){
-  if(kind==='cond')kind='conditions'; if(kind==='conf')kind='confidentialite';
-  if(kind==='aide'){ topbar('back',{title:'Aide'}); return this.set('<div class="card enter"><div class="card__b legal"><h1 class="t-h1">Aide</h1><p class="t-small">Version détaillée : <a href="/faq">FAQ</a> · <a href="/a-propos">À propos</a>.</p>'+
-    '<h3>Comment acheter ?</h3><p>Choisissez un article, sa taille et sa couleur, touchez « Acheter », indiquez votre adresse. Le vendeur a 24 h pour accepter. Donnez votre code de réception seulement quand l\'article est dans vos mains.</p>'+
-    '<h3>Comment vendre ?</h3><p>Créez votre compte, puis « Ouvrir ma boutique » dans Compte. Publiez vos articles avec vos propres photos.</p>'+
-    '<h3>Parler à un vendeur</h3><p>« Écrire au vendeur » sur l\'article ou la boutique. Vos messages arrivent dans la cloche.</p>'+
-    '<h3>Un problème ?</h3><p>Touchez « Problème » sur la commande, ou « Signaler » sur un article ou une boutique : le QG reçoit directement.</p></div></div>'+legalIndex()); }
-  if(kind==='index'||!LEGAL[kind]){ topbar('back',{title:'Conditions et règles'}); return this.set('<h1 class="t-h1 enter">Conditions et règles</h1><p class="t-sub enter" style="margin:4px 0 12px">Mises à jour le '+MAJ+'.</p>'+legalIndex()+
-    '<p class="t-small" style="margin-top:14px">Ces textes doivent être relus par un juriste haïtien avant l\'ouverture au public.</p>'); }
-  const t=LEGAL[kind]; topbar('back',{title:t[0]});
-  this.set('<div class="card enter"><div class="card__b legal"><h1 class="t-h1">'+t[0]+'</h1><p class="t-small">Dernière mise à jour : '+MAJ+'.</p>'+t[2]+'</div></div>'+legalIndex(kind));
-};
-function legalIndex(cur){ return '<div class="lcard enter" style="margin-top:12px">'+Object.entries(LEGAL).filter(([k])=>k!==cur).map(([k,[t,i]])=>'<a class="lrow" href="#/legal/'+k+'">'+ico(i)+'<span>'+t+'</span>'+ico('chev',2)+'</a>').join('')+'</div>'; }
+/* Les pages juridiques sont hébergées sur leurs sous-domaines dédiés. */
+function redirectLegalRoute(kind){
+  const destinations={
+    'conditions':'https://conditions.valexboutique.store/','cond':'https://conditions.valexboutique.store/','index':'https://conditions.valexboutique.store/',
+    'confidentialite':'https://confidentialite.valexboutique.store/','conf':'https://confidentialite.valexboutique.store/',
+    'vendeurs':'https://vendeurs.valexboutique.store/','retours':'https://achats.valexboutique.store/','achats':'https://achats.valexboutique.store/',
+    'interdits':'https://securite.valexboutique.store/','securite':'https://securite.valexboutique.store/','livreurs':'https://vendeurs.valexboutique.store/',
+    'pro':'https://conditions.valexboutique.store/','aide':'https://aide.valexboutique.store/','cookies':'https://cookies.valexboutique.store/',
+    'apropos':'https://apropos.valexboutique.store/','a-propos':'https://apropos.valexboutique.store/'
+  };
+  location.replace(destinations[String(kind||'conditions').toLowerCase()]||'https://conditions.valexboutique.store/');
+}
 /* le compteur du panier (en haut) suit chaque ajout */
 (function(){ const _sc=saveCart; saveCart=function(){ const r=_sc.apply(this,arguments); try{ window.dispatchEvent(new Event('valex-cart')); }catch(e){} return r; }; })();
 
