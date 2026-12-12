@@ -1,11 +1,20 @@
-# Vérification finale — état de disponibilité du frontend partenaire
+# Vérification frontend — espace vendeur / partenaire
 
-**Le code client est une préparation, pas un programme activé.** Les tests locaux doivent couvrir validation email, retours API absents, normalisation stricte, comptes Auth existants, permissions, révocation, provenance des métriques financières et CSP.
+## Intégration constatée
 
-État du backend au moment de ce changement : non installé/non vérifié. Sont donc indisponibles jusqu’à preuve de création et tests Supabase : `valex-influencer-invites`, `valex-influencer-invitation`, `influencer_dashboard`, `influencer_invitations`, `influencer_shops`, `influencer_shop_permissions`, `merchant_influencer_delegations`, `merchant_update_influencer_permissions`, `merchant_revoke_influencer_access` et `delegated_shop_activity`.
+Le projet Supabase `amigpgmtbyfobbcjlave` est actif. Les objets utilisés par l'interface ont été vérifiés dans la base :
+- RPC de résumé, invitation, annulation, acceptation, permissions, suspension, reprise, révocation, renouvellement et historique des commissions.
+- Tables `seller_partner_invitations`, `seller_partner_agreements`, `seller_partner_renewal_requests`.
+- Edge Function active `valex-influencer-mailer`, qui gère `invite_partner` et `check_partner_email_status`.
 
-La vue partenaire ne présente aucun montant de commission. La structure de normalisation peut traiter des métriques server-side, mais l’interface ne rend pas les commissions jusqu’à ce qu’un contrat financier existant et l’autorisation d’exposition soient confirmés.
+Le frontend a été raccordé à ces objets existants. L'ancienne API d'influenceur isolée, qui appelait des RPC inexistantes (`influencer_dashboard`, `merchant_revoke_influencer_access`, etc.), n'est plus utilisée.
 
-La vue d’accès délégué affiche les permissions retournées, transmet les modifications et révocations aux RPC prévues et n’accorde aucune permission côté client. Les modifications ne sont **pas sécurisées/actives** tant que les fonctions serveur, RLS et tests de révocation en session ouverte ne sont pas créés et vérifiés. Les opérations produit existantes ne sont pas reliées à une délégation, faute d’inspection et preuve des contrôles serveur correspondants.
+## Limites de validation
 
-Les liens d’invitation, créations de boutique, soumissions, badges et actions d’activité sont des contrats d’intégration préparatoires uniquement. Ne pas les annoncer comme opérationnels sans backend.
+Aucune invitation réelle n'a été envoyée pendant ce travail. L'envoi reste soumis aux drapeaux email VAlex, à la configuration Vault/Brevo, au compte connecté et à la propriété effective d'une boutique. Le statut fournisseur n'est pas présenté comme une preuve de livraison.
+
+Les tests statiques et unitaires doivent encore être exécutés dans l'environnement Node du dépôt et la navigation doit être vérifiée avec une session VAlex réelle. La vérification de ces objets Supabase ne prouve pas à elle seule qu'un email arrivera dans une boîte de réception.
+
+## Sécurité
+
+L'identité et les autorisations sont validées par les RPC/Edge Functions Supabase. Les jetons bruts ne sont pas enregistrés dans les tables. Les permissions financières, les portefeuilles, les retraits et les destinations MonCash/NatCash ne sont pas exposés aux partenaires.
