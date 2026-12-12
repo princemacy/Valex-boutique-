@@ -34,7 +34,7 @@ BEGIN
   SELECT balance_cents INTO sender_balance FROM public.buyer_wallets WHERE user_id = sender;
   SELECT balance_cents INTO recipient_balance FROM public.buyer_wallets WHERE user_id = recipient;
   SELECT fee_cents INTO fee FROM public.valex_internal_transfer_fees;
-  IF sender_balance <> 40000 OR recipient_balance <> 10950 OR fee <> 50 THEN
+  IF sender_balance <> 40000 OR recipient_balance <> 10500 OR fee <> 500 THEN
     RAISE EXCEPTION 'Unexpected balances/fee: sender %, recipient %, fee %', sender_balance, recipient_balance, fee;
   END IF;
 
@@ -54,7 +54,7 @@ BEGIN
   SELECT balance_cents INTO sender_balance FROM public.buyer_wallets WHERE user_id = sender;
   SELECT balance_cents INTO recipient_balance FROM public.buyer_wallets WHERE user_id = recipient;
   SELECT count(*) INTO transfer_count FROM public.buyer_wallet_transfers;
-  IF sender_balance <> 40000 OR recipient_balance <> 10950 OR transfer_count <> 1 THEN
+  IF sender_balance <> 40000 OR recipient_balance <> 10500 OR transfer_count <> 1 THEN
     RAISE EXCEPTION 'Idempotent retry changed balances or created a second transfer';
   END IF;
 
@@ -70,6 +70,26 @@ BEGIN
     RAISE EXCEPTION 'anon must not be allowed to execute the transfer RPC';
   END IF;
 
-  RAISE NOTICE 'PASS: 0.50 percent fee, sender-scoped idempotency, mismatched retry rejection, balances, and grants';
+  -- Buyer withdrawal: 100 HTG sent to MonCash + 5 HTG fee = 105 HTG debited.
+  result := public.buyer_wallet_withdraw_create(sender, 'buyer-withdraw-test-0001', 10000, 'moncash', '+50912345678', 500);
+  IF (result->>'fee_cents')::bigint <> 500 OR (result->>'total_debit_cents')::bigint <> 10500 THEN
+    RAISE EXCEPTION 'Buyer withdrawal must charge exactly 5 percent.';
+  END IF;
+  SELECT balance_cents INTO sender_balance FROM public.buyer_wallets WHERE user_id = sender;
+  IF sender_balance <> 29500 THEN
+    RAISE EXCEPTION 'Buyer withdrawal must debit 10500 cents; balance is %', sender_balance;
+  END IF;
+
+  -- Seller withdrawal quote: 5 percent. Marketplace sale remains at the separate 0.5 percent rule.
+  result := public.fee_quote('withdrawal', 10000, false, false);
+  IF (result->>'total_fee_cents')::bigint <> 500 OR (result->>'net_cents')::bigint <> 9500 THEN
+    RAISE EXCEPTION 'Seller withdrawal quote must be 5 percent.';
+  END IF;
+  result := public.fee_quote('sale', 10000, false, false);
+  IF (result->>'total_fee_cents')::bigint <> 50 THEN
+    RAISE EXCEPTION 'The wallet 5 percent rule must not overwrite the marketplace sale fee.';
+  END IF;
+
+  RAISE NOTICE 'PASS: 5 percent transfer fee, sender-scoped idempotency, mismatched retry rejection, balances, and grants';
 END;
 $$;
