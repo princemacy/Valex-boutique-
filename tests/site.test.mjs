@@ -1184,6 +1184,11 @@ test("VAlex transmet le moyen choisi au checkout Kobara sans second choix", () =
   assert.ok(edge.includes("function validKobaraCheckoutUrl(v: unknown): boolean") && edge.includes('host.endsWith(".kobara.app")'));
   assert.ok(edge.includes('host==="moncashbutton.digicelgroup.com"'), "Le checkout MonCash officiel doit être accepté en HTTPS.");
   assert.ok(edge.includes('!u.username&&!u.password&&!u.port'), "Les URLs de paiement refusent les identifiants intégrés et ports non standards.");
+  assert.ok(edge.includes('u.pathname.replace(/\\\\/+$/,"")==="/Moncash-middleware/Payment/Redirect"'));
+  assert.ok(edge.includes('tokens.length===1&&Boolean(tokens[0].trim())'), "Le lien MonCash exige un unique jeton de paiement.");
+  assert.ok(edge.includes("function paymentRedirectUrl(payment:any): string"));
+  assert.ok(edge.includes('.select("id,status,provider_payment_id,checkout_url").maybeSingle()'));
+  assert.ok(edge.includes("KOBARA_WALLET_TOPUP_REPLAY_RECONCILE_FAILED"));
   assert.match(edge, /method!=="moncash"/);
   const natcashButton = wallet.slice(wallet.indexOf('data-m="natcash"'), wallet.indexOf('data-m="natcash"') + 140);
   assert.ok(natcashButton.includes("NatCash"), "NatCash est proposé dans le sélecteur");
