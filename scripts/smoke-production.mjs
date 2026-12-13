@@ -187,11 +187,11 @@ async function checkPrivacyConsent(browser) {
   await page.reload({ waitUntil: "domcontentloaded" });
   assert.equal(await page.locator("#va-analytics-consent").count(), 0, "saved consent must not reopen the banner");
   assert.equal(await page.locator("#va-analytics-settings").count(), 0, "no floating privacy shortcut should be recreated");
-  await page.evaluate(() => { location.hash = "#/confidentialite"; });
-  const settings = page.locator("#view [data-va-analytics-settings]");
-  await settings.waitFor({ state: "visible", timeout: 10000 });
-  await settings.click();
+  await page.evaluate(() => window.VAlexAnalytics?.openSettings());
   await page.locator("#va-analytics-consent").waitFor({ state: "visible", timeout: 5000 });
+  await page.locator('#va-analytics-consent [data-choice="rejected"]').click();
+  await page.locator("#va-analytics-consent").waitFor({ state: "detached", timeout: 5000 });
+  assert.equal(await page.evaluate(() => window.VAlexAnalytics?.status()), "rejected", "privacy settings should persist an explicit refusal");
   assert.deepEqual(errors, [], "privacy settings should not throw uncaught JavaScript errors");
   await context.close();
 }
