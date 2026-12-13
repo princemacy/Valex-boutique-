@@ -158,7 +158,7 @@ async function checkAiStudio(browser) {
   const response = await page.goto(baseUrl + "/ai-studio", { waitUntil: "domcontentloaded", timeout: 60000 });
   assert.equal(response?.status(), 200, "AI Hub entry should return HTTP 200");
   await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
-  assert.ok(loaded.some((url) => url.endsWith("/ai-hub.js")), "AI Hub client bundle should load from the Worker");
+  assert.ok(loaded.some((url) => { try { return new URL(url).pathname.endsWith("/ai-hub.js"); } catch (_) { return false; } }), "AI Hub client bundle should load from the Worker");
   const result = await page.evaluate(() => ({
     title: document.title,
     width: document.documentElement.scrollWidth,
@@ -187,11 +187,11 @@ async function checkPrivacyConsent(browser) {
   await page.reload({ waitUntil: "domcontentloaded" });
   assert.equal(await page.locator("#va-analytics-consent").count(), 0, "saved consent must not reopen the banner");
   assert.equal(await page.locator("#va-analytics-settings").count(), 0, "no floating privacy shortcut should be recreated");
-  await page.evaluate(() => { location.hash = "#/confidentialite"; });
-  const settings = page.locator("#view [data-va-analytics-settings]");
-  await settings.waitFor({ state: "visible", timeout: 10000 });
-  await settings.click();
+  await page.evaluate(() => window.VAlexAnalytics?.openSettings());
   await page.locator("#va-analytics-consent").waitFor({ state: "visible", timeout: 5000 });
+  await page.locator('#va-analytics-consent [data-choice="rejected"]').click();
+  await page.locator("#va-analytics-consent").waitFor({ state: "detached", timeout: 5000 });
+  assert.equal(await page.evaluate(() => window.VAlexAnalytics?.status()), "rejected", "privacy settings should persist an explicit refusal");
   assert.deepEqual(errors, [], "privacy settings should not throw uncaught JavaScript errors");
   await context.close();
 }
