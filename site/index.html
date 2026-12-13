@@ -4645,8 +4645,8 @@ Object.assign(V,{
     $$('.feed__item').forEach(s=>io.observe(s));
     $$('.feed__sound').forEach(b=>b.onclick=()=>{const v=b.closest('.feed__item').querySelector('video');v.muted=!v.muted;b.classList.toggle('is-on',!v.muted);});
     $$('.feed__vid').forEach(v=>v.onclick=()=>{if(v.paused)v.play().catch(()=>{});else v.pause();});
-    $('[data-fav]').forEach(b=>b.onclick=()=>toggleFav(b.dataset.fav,b));
-    $('[data-follow]').forEach(b=>b.onclick=()=>toggleFollow(b.dataset.follow,b));
+    $$('[data-fav]').forEach(b=>b.onclick=()=>toggleFav(b.dataset.fav,b));
+    $$('[data-follow]').forEach(b=>b.onclick=()=>toggleFollow(b.dataset.follow,b));
     $('[data-post-like]').forEach(b=>b.onclick=async()=>{
       if(!S.user){toast('Connectez-vous pour aimer cette vidéo.');return;}
       const postId=b.dataset.postLike,on=b.classList.contains('is-on');b.disabled=true;
