@@ -1634,8 +1634,8 @@ test("le service worker invalide le cache précédent et précache les animation
   assert.ok(embedded.includes("valex-static-v47"), "Worker must serve the current PWA cache version");
   assert.ok(embedded.includes("PUBLIC_IMAGE_CACHE"), "Worker must serve the public image cache handler");
   assert.ok(embedded.includes("PUBLIC_MEDIA_PATH"), "Worker must serve the approved public media path guard");
-  assert.ok(embedded.includes("/partner-dashboard.css?v=20261212-contract-lifecycle1"));
-  assert.ok(embedded.includes("/partner-dashboard.js?v=20261212-contract-lifecycle1"));
+  assert.ok(embedded.includes("/partner-dashboard.css?v=20261213-directory-requests1"));
+  assert.ok(embedded.includes("/partner-dashboard.js?v=20261213-directory-requests1"));
   assert.ok(embedded.includes("/account-messaging.css?v=20261211-5"));
   assert.match(worker, /"\/loading-animations\.css\?v=20261210-4"/);
   assert.match(worker, /"\/loading-animations\.js\?v=20261210-4"/);
@@ -1806,10 +1806,10 @@ test("les invitations suivent les étapes e-mail, acceptation et activation des 
 test("les ressources partenaires sont versionnées et le cache PWA est invalidé", () => {
   const html = site("index.html");
   const sw = site("sw.js");
-  assert.ok(html.includes("/partner-dashboard.js?v=20261212-contract-lifecycle1"));
-  assert.ok(html.includes("/partner-dashboard.css?v=20261212-contract-lifecycle1"));
+  assert.ok(html.includes("/partner-dashboard.js?v=20261213-directory-requests1"));
+  assert.ok(html.includes("/partner-dashboard.css?v=20261213-directory-requests1"));
   assert.ok(sw.includes('const CACHE = "valex-static-v47"'));
-  assert.ok(sw.includes("/partner-dashboard.css?v=20261212-contract-lifecycle1"));
+  assert.ok(sw.includes("/partner-dashboard.css?v=20261213-directory-requests1"));
 });
 
 test("les boutiques propriétaires renvoient vers la gestion boutique existante", () => {

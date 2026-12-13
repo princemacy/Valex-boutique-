@@ -273,7 +273,7 @@
   }
   function tabsFor(mode) {
     return mode === "seller"
-      ? [["overview","Vue d’ensemble"],["invite","Envoyer une invitation"],["invitations","Invitations"],["requests","Demandes reçues"],["directory","Annuaire"],["history","Historique"],["collaborations","Collaborations"],["shops","Boutiques"],["commissions","Commissions"],["apk","APK"],["rules","Règles & accès"],["api","IA & API"]]
+      ? [["overview","Vue d’ensemble"],["invite", "Envoyer une invitation"],["invitations","Invitations"],["requests","Demandes reçues"],["directory","Annuaire"],["history","Historique"],["collaborations","Collaborations"],["shops","Boutiques"],["commissions","Commissions"],["apk","APK"],["rules","Règles & accès"],["api","IA & API"]]
       : [["overview","Vue d’ensemble"],["shops","Mes boutiques"],["directory","Recherche partenaires"],["become","Devenir partenaire"],["received","Invitations reçues"],["requests","Mes demandes"],["history","Historique"],["catalogue","Catalogue"],["statistics","Statistiques"],["orders","Commandes"],["content","Contenu boutique"],["contracts","Mes contrats"],["rights","Mes droits"],["commissions","Commissions"],["apk","APK"]];
   }
   function renderNav(page, modes) {
