@@ -756,3 +756,61 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - Dernier build : succès, 148 tests réussis, 0 échec ; Worker version 557 déployé à 100 % sur le domaine personnalisé `valexboutique.store`.
 - Le paiement d'achat des crédits n'est pas encore relié à Kobara : les boutons restent désactivés (« Bientôt »). Ne pas présenter l'achat de crédits comme opérationnel avant la mise en place et le test du checkout et du webhook de confirmation.
 - Le contrôle syntaxique, le hash CSP et le contrôle pré-publication sont passés. La vérification visuelle sur un vrai téléphone reste à faire après actualisation du site.
+
+
+## 2026-12-14 — Mission autonome 2 : audit GitHub et tableau de bord IA Acheteur
+
+### État initial vérifié
+
+- Dépôt public officiel : `princemacy/Valex-boutique-`.
+- Branche de production : `main`.
+- HEAD réel au début de la mission : `c64e6c4926f8ab79bef93f8c2b7c95ba198af60e` (commit Q160, 14 décembre 2026).
+- Le HEAD de `main` a été recontrôlé après le début des travaux : il n'avait pas changé.
+- Inventaire paginé : 256 branches et 29 pull requests ouvertes au moment de l'inspection.
+- La branche `main` n'était pas protégée. Aucun commit de cette mission n'a été écrit sur `main`.
+- Branche de travail créée : `feat/ai-buyer-dashboard-20261214`. HEAD de cette branche avant la mise à jour du présent carnet : `1801ad614d42ff15a2de2be5e34ddcc69fe9e879`.
+
+### PR et branches existantes examinées
+
+- PR #198 — Défis d'influenceur : module dédié, suivi actuel centré sur TikTok et revue humaine. La PR ajoute aussi des migrations Supabase ; elle n'a pas été fusionnée ni reprise dans cette mission. Elle ne satisfait pas à elle seule les décisions multi-plateformes du 14 décembre.
+- PR #200 — ancienne refonte partenaire ; son corps indique qu'elle a été remplacée. PR #203 est fermée. Le module partenaire présent sur `main` a été conservé.
+- PR #254 — changements de frais de portefeuille et de commissions d'attribution, notifications et accueil. Non fusionnée et non reprise ; aucun taux ni calcul financier n'a été ajouté dans l'interface de cette mission.
+- PR #255 — échéance de livraison 72 h et approbation de certaines demandes de retrait. Le corps précise que l'approbation n'entraîne pas le versement automatique. Non fusionnée et non reprise.
+- PR #149 — isolation de l'historique IA, avec changements frontend et migrations Supabase. Le Hub présent sur `main` utilise déjà `ai_conversations` et `ai_conversation_messages`; le nouveau tableau de bord reste limité aux lectures déjà utilisées par ce Hub.
+- PR #244/#245 — travaux de sécurité vidéo/média et Pro ; PR #252 — catalogue et médias en attente. Ces PR ne sont pas fusionnées par cette mission.
+
+### Contrats frontend/backend confirmés sur main
+
+- `site/ai-hub.js` conserve les six assistants existants : Maky, Vira, Macy, Ulyss, Luma et Luma Pro. Ils ne sont pas remplacés par les profils de comportement Q144.
+- `valex-ai` expose la tâche `persona_status`, qui retourne le statut `pro_buyer`, `pro_seller` et les coûts publics d'IA.
+- Le Hub utilise la RPC `my_credits`, la table `credit_packs`, ainsi que les coûts retournés par le serveur. Les montants ne sont pas redéfinis dans le nouveau module.
+- L'historique du Hub lit `ai_conversations` et `ai_conversation_messages`. Le Hub actuel affiche au plus 80 conversations actives et charge jusqu'à 60 messages pour la conversation ouverte.
+- Les tables `credit_lots` et `credit_movements` existent dans le modèle de crédits, mais aucun parcours frontend de lecture de leur historique détaillé n'a été confirmé. Aucune lecture directe de ces tables n'a été ajoutée.
+- `site/notification-prefs.js` utilise `my_notification_preferences` et `notification_preference_set` pour les préférences générales. `site/notifications.js` utilise `my_notifications`. Ces contrats ne démontrent pas l'existence de catégories, niveaux et priorités propres aux alertes IA Acheteur.
+- `site/valex-pro-public.js` affiche les offres Pro, mais précise que choisir une offre ne déclenche aucun paiement. La page ne constitue donc pas un parcours d'abonnement opérationnel.
+- Aucun contrat client confirmé n'a été trouvé pour les produits surveillés, alertes et historique de prix, mémoire/préférences IA, profils de comportement, historique détaillé des crédits, conversation vocale bidirectionnelle, gestion IA activée/désactivée ou checkout/post-commande.
+
+### Changements de code préparés sur la branche dédiée
+
+- Ajout de `site/ai-buyer-dashboard-core.mjs` : calculs purs pour le solde acheteur, les coûts filtrés, les statistiques et le manifeste d'export.
+- Ajout de `site/ai-buyer-dashboard.js` : écran `#/ia-acheteur`, authentification obligatoire, historique privé, solde acheteur, statut Pro, coûts et packs lus depuis les interfaces existantes.
+- Mise à jour de `site/va-pro-buyer-dashboard.js` : entrée « Mon IA Acheteur » et conservation de l'entrée VAlex Pro dans le compte.
+- L'export JSON et le rapport imprimable couvrent les conversations actives exposées par le Hub (80 maximum), jusqu'à 60 messages par conversation, le solde et le statut Pro. Ils déclarent explicitement leur portée partielle ; les pièces jointes binaires, la mémoire, les préférences, les alertes et l'historique détaillé des crédits ne sont pas inclus.
+- Les fonctions absentes sont affichées comme non raccordées/indisponibles. Aucun endpoint arbitraire, faux crédit, faux solde, faux produit surveillé, faux prix ou faux paiement n'a été créé.
+- Les coûts restent lus du serveur. Aucun achat de crédits ou abonnement n'est déclenché. Le contrôle final de tout paiement reste inchangé.
+
+### Correction de cache PWA
+
+L'audit a trouvé un décalage : `site/sw.js` utilisait le cache `valex-static-v48`, tandis que le Worker intégrait encore le service worker `valex-static-v47`. La branche synchronise maintenant les deux versions sur `valex-static-v49` et ajoute au pré-cache `va-pro-buyer-dashboard.js`, `ai-buyer-dashboard.js` et `ai-buyer-dashboard-core.mjs`.
+
+### Tests ajoutés ou adaptés
+
+- `tests/ai-buyer-dashboard.test.mjs` couvre le filtrage du solde acheteur, les coûts acheteur, les statistiques, la portée partielle des exports et l'utilisation exclusive des contrats confirmés.
+- `tests/site.test.mjs` vérifie le cache PWA v49, le Worker intégré et l'injection unique des deux entrées du compte.
+- À l'instant de cette entrée, les tests n'ont pas encore été exécutés par le workflow GitHub de la pull request. Aucun résultat vert n'est revendiqué. `npm ci`, `npm run check`, `npm test` et `npm run dry-run` restent à valider par CI.
+- Aucun accès ni changement n'a été effectué dans le projet Supabase, ses migrations, fonctions, politiques, secrets ou paramètres. Aucun déploiement ni publication de production n'a été effectué.
+
+### Fichiers de cette tranche
+
+`site/ai-buyer-dashboard-core.mjs`, `site/ai-buyer-dashboard.js`, `site/va-pro-buyer-dashboard.js`, `site/sw.js`, `site/_worker.js`, `tests/ai-buyer-dashboard.test.mjs`, `tests/site.test.mjs`.
+
