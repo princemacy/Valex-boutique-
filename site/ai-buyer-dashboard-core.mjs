@@ -72,7 +72,7 @@ export function buildBuyerAIExport({
     },
     account: {
       plan: plan ?? null,
-      buyer_credits_available: Number.isFinite(Number(credits)) ? Number(credits) : null,
+      buyer_credits_available: credits == null || !Number.isFinite(Number(credits)) ? null : Number(credits),
     },
     usage: usage || null,
     conversations: Array.isArray(conversations) ? conversations : [],
