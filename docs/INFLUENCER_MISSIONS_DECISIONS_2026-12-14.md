@@ -384,3 +384,8 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - Décision : l’IA envoie une notification immédiate pour chaque occasion intéressante détectée, notamment une baisse de prix, une meilleure offre ou un produit correspondant aux préférences du client.
 - Les préférences de notification, les seuils anti-spam et les limites de fréquence restent à définir afin d’éviter les alertes répétitives ou peu pertinentes.
 - Réponse utilisateur : « A ».
+
+### Q148 — Contrôle des catégories de notifications
+- Décision : le client peut activer ou désactiver indépendamment chaque catégorie de notifications, sans désactiver l’IA dans son ensemble.
+- Les catégories exactes à exposer dans les réglages restent à définir.
+- Réponse utilisateur : « A ».
