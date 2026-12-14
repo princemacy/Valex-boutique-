@@ -170,7 +170,8 @@
       add(host, el("span", initials, "partner-avatar partner-avatar--initials"));
     }
   }
-  function pageFrame(title, description, withDashboardMenu = true) {
+  function isOverviewTab(tab) { return tab === "overview"; }
+  function pageFrame(title, description, withDashboardMenu = true, showIntro = true) {
     const top = document.getElementById("topbar");
     if (top) {
       top.replaceChildren();
@@ -192,11 +193,13 @@
     if (!host) return null;
     host.replaceChildren();
     const page = add(host, el("div", null, "partner-page"));
-    const intro = add(page, el("header", null, "partner-page__intro"));
-    const copy = add(intro, el("div", null));
-    add(copy, el("p", "VALEX · ESPACE PARTENAIRES", "partner-eyebrow"));
-    add(copy, el("h1", title));
-    add(copy, el("p", description, "partner-page__description"));
+    if (showIntro) {
+      const intro = add(page, el("header", null, "partner-page__intro"));
+      const copy = add(intro, el("div", null));
+      add(copy, el("p", "VALEX · ESPACE PARTENAIRES", "partner-eyebrow"));
+      add(copy, el("h1", title));
+      add(copy, el("p", description, "partner-page__description"));
+    }
     return page;
   }
   function setDashboardDrawer(open) {
@@ -1064,7 +1067,12 @@
       if (page) status(page, "Connexion VAlex indisponible. Rechargez la page et réessayez.", "error");
       return;
     }
-    const page = pageFrame(forcedMode === "seller" ? "Gestion des partenariats" : "Espace partenaires", forcedMode === "seller" ? "Gérez les invitations, les contrats et les permissions accordées à vos partenaires." : "Un espace réservé aux partenaires pour suivre vos collaborations, performances et accès.");
+    const page = pageFrame(
+      forcedMode === "seller" ? "Gestion des partenariats" : "Espace partenaires",
+      forcedMode === "seller" ? "Gérez les invitations, les contrats et les permissions accordées à vos partenaires." : "Un espace réservé aux partenaires pour suivre vos collaborations, performances et accès.",
+      true,
+      isOverviewTab(S.tab)
+    );
     if (!page) return;
     try {
       S.user = await currentUser(client);
@@ -1096,7 +1104,7 @@
         const existingDrawer = $(".partner-drawer-layer", pageNode);
         if (existingDrawer) existingDrawer.remove();
         const layout = renderNav(pageNode, modes);
-        renderTopDashboard(layout.content, S.data);
+        if (isOverviewTab(S.tab)) renderTopDashboard(layout.content, S.data);
         const heading = add(layout.content, el("div", null, "partner-view-heading"));
         const labels = {
           overview: ["Vue d’ensemble", "Un aperçu fiable de votre activité."],
