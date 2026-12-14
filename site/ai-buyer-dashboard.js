@@ -208,7 +208,7 @@ function mountBuyerAIDashboard() {
   }
   function renderExport(userId, host) {
     const sec = section("Export des données");
-    sec.appendChild(el("p", "vab-na", "Disponible actuellement : export JSON des conversations uniquement. L’export complet et le PDF restent indisponibles."));
+    sec.appendChild(el("p", "vab-na", "Disponible actuellement : export JSON des conversations déjà enregistrées côté serveur uniquement. Les anciens historiques encore présents dans le navigateur ne sont pas inclus. L’export complet et le PDF restent indisponibles."));
     const btn = el("button", "vab-btn", "Exporter mes conversations (JSON)");
     btn.type = "button";
     const msg = el("p", "vab-na", "");
