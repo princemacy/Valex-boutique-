@@ -338,3 +338,9 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - Si le client décide de ne plus utiliser son IA Acheteur, celle-ci est désactivée sans supprimer les données associées.
 - Les conversations, préférences, mémoire, alertes et historiques sont conservés pendant la désactivation.
 - Les modalités de réactivation et la durée de conservation des données restent à préciser.
+
+
+### Q140 — Réactivation et conservation permanente des préférences
+- Lorsqu’un client réactive son IA Acheteur, il peut reprendre son expérience antérieure avec ses conversations et son historique, ou choisir de repartir de zéro pour l’expérience conversationnelle.
+- Les préférences personnelles et la mémoire personnalisée du client sont conservées en permanence, y compris pendant la désactivation, et ne sont pas effacées par le choix de repartir de zéro.
+- La réactivation ne réinitialise donc jamais les préférences ni la mémoire. Toute modification ou suppression de ces données relève d’une action distincte et volontaire du client.
