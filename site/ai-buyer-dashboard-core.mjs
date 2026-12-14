@@ -39,7 +39,7 @@ export function buildUsageSnapshot(conversations, messages, totalMessages = null
     conversations: rows.length,
     userMessages: entries.filter((entry) => entry?.role === "user").length,
     assistantMessages: entries.filter((entry) => entry?.role === "assistant").length,
-    messages: Number.isInteger(totalMessages) && totalMessages >= 0 ? totalMessages : entries.length,
+    messages: Number.isInteger(totalMessages) && totalMessages >= 0 ? totalMessages : null,
     latestActivity: latest ? new Date(latest).toISOString() : null,
   };
 }
