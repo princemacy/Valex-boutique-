@@ -439,3 +439,8 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - Décision : l’IA propose les deux possibilités, selon les limites applicables au compte : acheter des crédits supplémentaires ou passer au plan Pro si celui-ci donne accès à une limite supérieure.
 - Les plafonds précis et les règles d’éligibilité à chaque option restent à définir ; aucune souscription ni aucun achat ne doit être effectué automatiquement.
 - Réponse utilisateur : « C ».
+
+### Q159 — Priorité des produits surveillés avec des crédits limités
+- Décision : le client choisit manuellement quels produits sont prioritaires pour la surveillance.
+- L’IA ne réordonne pas automatiquement les priorités à sa place. Les modalités de sélection et de gestion des priorités restent à définir.
+- Réponse utilisateur : « A ».
