@@ -6497,7 +6497,7 @@ async function publishVideo(){
   try{
     const {data:vs}=await sb.rpc('service_state',{p_service:'video_upload'});
     if(vs&&vs.available===false)return toast('L’envoi de vidéos est momentanément indisponible. Réessayez plus tard.');
-    const ext=(file.name.split('.').pop()||'mp4').toLowerCase().replace(/[^a-z0-9]/g,'')||'mp4';
+    const ext=({'video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov'})[file.type.toLowerCase()];
     const videoUuid=window.crypto&&crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return (c==='x'?r:(r&3|8)).toString(16);});
     path=S.user.id+'/r2-'+videoUuid+'.'+ext;
     const ins=await sb.from('video_posts').insert({user_id:S.user.id,shop_id:S.shop?.id||null,title,category,caption:caption||null,author_name:displayName,author_avatar_url:profile.avatar_url||null,storage_path:path}).select('id').single();
@@ -6545,7 +6545,7 @@ async function publishProductVideo(){
     const {data:vs}=await sb.rpc('service_state',{p_service:'video_upload'});
     if(vs&&vs.available===false)return toast('L’envoi de vidéos est momentanément indisponible. Réessayez plus tard.');
     const durationSeconds=await readVideoDuration(file);
-    const ext=(file.name.split('.').pop()||'mp4').toLowerCase().replace(/[^a-z0-9]/g,'')||'mp4';
+    const ext=({'video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov'})[file.type.toLowerCase()];
     const videoUuid=window.crypto&&crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return (c==='x'?r:(r&3|8)).toString(16);});
     path=S.user.id+'/r2-'+videoUuid+'.'+ext;
     const claim=await storageClaim(path,'video-staging',file.size,{shopId:S.shop.id,productId:pid,mime:file.type,durationSeconds,publishBucket:'product-videos-public'});
