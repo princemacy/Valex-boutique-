@@ -292,3 +292,8 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - Les utilisateurs gratuits et les abonnés Pro peuvent acheter des packs de crédits supplémentaires sans devoir changer de plan.
 - L’achat de crédits supplémentaires ne modifie pas l’abonnement en cours.
 - Les tarifs, tailles des packs, modalités de validité et règles de priorité de consommation entre crédits inclus et crédits achetés restent à définir.
+
+
+### Q131 — Priorité de consommation des crédits
+- Lorsque le client possède à la fois des crédits inclus dans son abonnement et des crédits achetés séparément, le système consomme d’abord les crédits dont la date d’expiration est la plus proche.
+- En cas de même date d’expiration, la règle de départage reste à définir.
