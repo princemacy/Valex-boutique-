@@ -155,3 +155,18 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - Les règles des sections 1 à 7 retranscrivent les choix confirmés pendant l’entretien.
 - Les points de la section 8 sont des vérifications techniques et questions restantes ; ils ne modifient pas les décisions fonctionnelles.
 - Ce document est un cahier de décisions, pas une preuve d’implémentation. Chaque fonctionnalité doit ensuite être vérifiée dans l’interface, le backend, la base de données, les règles RLS, les webhooks, les écritures financières et les tests.
+
+
+## 10. Décisions complémentaires — IA Acheteur (Q109–Q110)
+
+### Q109 — Comparaison intelligente des offres
+- L’IA Acheteur compare les offres de plusieurs boutiques VAlex de manière détaillée.
+- Elle compare le prix, les caractéristiques, les variantes, tailles, couleurs et disponibilités.
+- Elle inclut les frais de livraison et calcule le coût total réel.
+- Elle évalue le rapport qualité-prix, pas uniquement le prix le plus bas.
+- Elle expose les avantages et inconvénients de chaque offre et recommande la meilleure selon les besoins et le budget de l’acheteur.
+
+### Q110 — Alertes de baisse de prix
+- L’IA Acheteur permet à un client de surveiller un produit et de recevoir automatiquement une notification lorsque son prix baisse.
+- Les alertes sont personnalisables par le client.
+- Les paramètres précis de personnalisation (seuil de baisse, durée de surveillance, fréquence/canal des notifications) restent à définir.
