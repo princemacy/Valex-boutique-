@@ -798,3 +798,25 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - Le contrat backend manquant est documenté dans `docs/AI_BUYER_BACKEND_CONTRACT.md`. Aucun nom de RPC hypothétique n'a été ajouté.
 - Les PR ouvertes liées à l'historique IA, à la sécurité IA, aux notifications et aux espaces influenceurs restent indépendantes et non fusionnées.
 
+### Complément d'audit — contrats réellement absents et séparation des programmes
+
+- La tâche `assistant` de `supabase/functions/valex-ai/index.ts` recherche des produits dans `catalog_products` et retourne des correspondances avec identifiant, titre, prix minimum, stock, catégorie et boutique. Elle ne fournit pas les variantes, frais de livraison, coût total vérifié, sources ni horodatages requis pour une comparaison complète. Les résultats web Pro sont explicitement à vérifier.
+- La liste `KNOWN_TASKS` de `valex-ai` ne contient pas de tâche dédiée aux alertes/prix surveillés, à la mémoire, aux profils Q144, à la voix, au checkout ou à l'assistance après commande. `persona_status` retourne les droits Pro et les coûts, pas ces contrats.
+- La fonction IA normalise actuellement la langue à `fr` ou `ht` ; anglais, espagnol et voix en direct ne sont pas confirmés par les modules audités.
+- Les notifications générales existantes connaissent les catégories fixes `support_*`, `dispute_staff` et les familles `order_*`, `withdrawal_*`, `ad_*`. Aucun type explicite de renouvellement de crédits ou d'occasion IA n'a été identifié dans les modules frontend.
+- Différence documentaire conservée : Q136 prévoit app + push + e-mail pour le renouvellement des crédits ; Q149 limite les alertes IA à VAlex + push et exclut e-mail/WhatsApp. Aucune ancienne règle n'a été supprimée.
+- Le module `influencer-challenges.js` et sa migration décrivent des campagnes à paliers avec commission de 10 %, frais de publication et paliers prédéfinis. Ce modèle ne correspond pas aux missions publiques à gagnant unique ni aux missions privées individuelles à 5 %. Il n'a pas été modifié.
+- Le programme partenaire utilise ses propres invitations/contrats et reste séparé des missions. Aucune API de mission privée dédiée n'a été identifiée.
+- Création de `docs/INFLUENCER_MISSIONS_BACKEND_CONTRACT.md` pour décrire les contrats attendus sans inventer de noms de RPC, tables ou statuts.
+- Le tableau de bord IA Acheteur liste désormais explicitement la comparaison, la fraîcheur du stock, le checkout, l'assistance après commande et les notifications IA comme indisponibles, en plus des autres capacités non contractualisées.
+
+### Commits complémentaires
+- `dda2bc276d48c80de7c587522793151d9c7fc14f` — liste complète des capacités IA Acheteur indisponibles.
+- `ba77afcf840390d7f12a6a3a37b172feac6fb93f` — assertions couvrant ces capacités.
+- `5a8ad90c0c50841df6c09c2e0c5878a183ce47ce` — audit des contrats backend IA.
+- `dcfef11055397840c4f5a501713496d6b7f547a5` — distinction Q136/Q149.
+- `986c4c43ff303223b709ba481307481d6a1bb469` — contrat backend des missions publiques/privées.
+
+### Vérifications statiques de la branche
+- 11 contrôles statiques effectués directement sur les fichiers commités : 11 réussis (absence de mutation Supabase, RPC limité à `my_credits`, absence de stockage navigateur et de taux codés en dur, achat désactivé, chargement du module, entrée compte, indisponibilités visibles, tests et documentation présents).
+- Ces contrôles ciblés ne remplacent pas `npm ci`, `npm run check`, `npm test`, `npm run dry-run` ni les tests navigateur. Les statuts CI ne sont pas encore remontés.
