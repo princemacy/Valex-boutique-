@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const site = (name) => readFileSync(new URL(`../site/${name}`, import.meta.url), "utf8");
+const read = (name) => readFileSync(new URL(`../site/${name}`, import.meta.url), "utf8");
+// Les styles de la page sont dans app.css : ils comptent comme faisant partie de index.html.
+const site = (name) => name === "index.html" ? read(name) + "\n" + read("app.css") : read(name);
 
 test("le menu vendeur reste au-dessus de la barre inférieure sur mobile", () => {
   const html = site("index.html");
