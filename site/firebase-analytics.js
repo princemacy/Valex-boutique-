@@ -29,6 +29,11 @@ import {
     try { localStorage.setItem(CONSENT_KEY, value); } catch (_) {}
   }
 
+  function safeAnalyticsLocation(screen) {
+    const origin = location.origin || 'https://valexboutique.store';
+    return origin + '/analytics/' + encodeURIComponent(String(screen || 'other'));
+  }
+
   function currentClientContext() {
     const uaData = navigator.userAgentData || null;
     return buildClientAnalyticsContext({
@@ -77,6 +82,8 @@ import {
         page_title: 'VAlex Boutique',
         ...currentClientContext(),
         source_domain: referrerHost(document.referrer, location.hostname),
+        page_location: safeAnalyticsLocation(activeScreen),
+        page_referrer: '',
         analytics_version: 'v2'
       });
     }
@@ -91,6 +98,8 @@ import {
           screen_name: screen,
           engagement_time_msec: duration,
           exit_reason: reason,
+          page_location: safeAnalyticsLocation(screen),
+          page_referrer: '',
           analytics_version: 'v2'
         });
       }
@@ -125,6 +134,8 @@ import {
       logEvent(analytics, 'navigation_select', {
         screen_name: activeScreen || routeNameFromHash(location.hash),
         destination_screen: destination,
+        page_location: safeAnalyticsLocation(activeScreen || routeNameFromHash(location.hash)),
+        page_referrer: '',
         analytics_version: 'v2'
       });
     }
@@ -139,6 +150,8 @@ import {
       logEvent(analytics, 'search', {
         screen_name: activeScreen || routeNameFromHash(location.hash),
         search_term_length: Math.min(100, queryLength),
+        page_location: safeAnalyticsLocation(activeScreen || routeNameFromHash(location.hash)),
+        page_referrer: '',
         analytics_version: 'v2'
       });
     }
@@ -180,7 +193,11 @@ import {
         setAnalyticsCollectionEnabled = analyticsSdk.setAnalyticsCollectionEnabled;
         setConsent(GRANTED);
         analytics = analyticsSdk.initializeAnalytics(app, { config: {
-          send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false
+          send_page_view: false,
+          page_location: (location.origin || 'https://valexboutique.store') + '/',
+          page_referrer: '',
+          allow_google_signals: false,
+          allow_ad_personalization_signals: false
         }});
         setAnalyticsCollectionEnabled(analytics, true);
         startNavigationTracking();
