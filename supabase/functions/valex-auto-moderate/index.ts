@@ -25,6 +25,33 @@ type Decision = {
   aspect_ratio: number | null;
 };
 
+
+function isR2VideoPath(path: string): boolean {
+  const parts = String(path || "").split("/");
+  return parts.length === 2 && /^r2-[0-9a-f-]{36}\.(?:mp4|webm|mov)$/i.test(parts[1]);
+}
+async function fetchR2VideoBytes(kind: "asset" | "post", id: string, token: string): Promise<Uint8Array> {
+  const field = kind === "asset" ? "assetId" : "postId";
+  const response = await fetch(ORIGIN + "/api/media/video/download", {
+    method: "POST",
+    headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ [field]: id }),
+  });
+  if (!response.ok) throw new Error("r2_video_download_failed");
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (!bytes.length || bytes.length > MAX_VIDEO_BYTES) throw new Error("media_size_invalid");
+  return bytes;
+}
+async function r2VideoAction(action: "publish" | "delete", kind: "asset" | "post", id: string, token: string): Promise<void> {
+  const field = kind === "asset" ? "assetId" : "postId";
+  const response = await fetch(ORIGIN + "/api/media/video/" + action, {
+    method: "POST",
+    headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ [field]: id }),
+  });
+  if (!response.ok) throw new Error("r2_video_" + action + "_failed");
+}
+
 function toBase64(bytes: Uint8Array): string {
   let binary = "";
   const chunk = 0x8000;
@@ -127,10 +154,13 @@ async function inspectImage(bytes: Uint8Array) {
     return { width, height, orientation: orientationFromDimensions(width, height), ratio: width / height };
   } catch { return { width: null, height: null, orientation: "unknown", ratio: null }; }
 }
-async function evaluate(admin: any, bucket: string, path: string, mime: string, textContext: string) {
-  const { data, error } = await admin.storage.from(bucket).download(path);
-  if (error || !data) throw new Error("media_download_failed");
-  const bytes = new Uint8Array(await data.arrayBuffer());
+async function evaluate(admin: any, bucket: string, path: string, mime: string, textContext: string, providedBytes?: Uint8Array) {
+  let bytes = providedBytes;
+  if (!bytes) {
+    const { data, error } = await admin.storage.from(bucket).download(path);
+    if (error || !data) throw new Error("media_download_failed");
+    bytes = new Uint8Array(await data.arrayBuffer());
+  }
   const isVideo = mime.startsWith("video/");
   if (!bytes.length || bytes.length > (isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES)) throw new Error("media_size_invalid");
   const keys = await getGeminiKeys(admin);
@@ -207,7 +237,11 @@ Deno.serve(async (req: Request) => {
       return product ? `Produit: ${product.title || ""}. Description: ${product.description || ""}.` : "Média de boutique.";
     })() : "Média de boutique.";
     let evaluated;
-    try { evaluated = await evaluate(admin, asset.bucket, asset.storage_path, mime, textContext); }
+    try {
+      const r2Bytes = isVideo && isR2VideoPath(asset.storage_path)
+        ? await fetchR2VideoBytes("asset", asset.id, token) : undefined;
+      evaluated = await evaluate(admin, asset.bucket, asset.storage_path, mime, textContext, r2Bytes);
+    }
     catch (error) {
       await failClosed(admin, "asset", asset.id, String((error as Error).message || error));
       return json({ status: "quarantined", published: false, reason: "Le contrôle IA sera réessayé automatiquement.", code: "moderation_temporarily_unavailable" }, 202);
@@ -227,32 +261,51 @@ Deno.serve(async (req: Request) => {
       const destination = asset.publish_bucket || (isVideo ? "product-videos-public" : (asset.product_id ? "product-images" : "shop-logos"));
       const valid = isVideo ? destination === "product-videos-public" : ["product-images", "shop-logos"].includes(destination);
       if (!valid) return json({ error: "publish_destination_invalid" }, 409);
-      const { error: moveError } = await admin.storage.from(asset.bucket).move(asset.storage_path, asset.storage_path, { destinationBucket: destination });
-      if (moveError) {
-        await failClosed(admin, "asset", asset.id, "promotion_failed");
-        return json({ status: "quarantined", published: false, code: "promotion_failed" }, 202);
+      const r2Video = isVideo && isR2VideoPath(asset.storage_path);
+      if (!r2Video) {
+        const { error: moveError } = await admin.storage.from(asset.bucket).move(asset.storage_path, asset.storage_path, { destinationBucket: destination });
+        if (moveError) {
+          await failClosed(admin, "asset", asset.id, "promotion_failed");
+          return json({ status: "quarantined", published: false, code: "promotion_failed" }, 202);
+        }
       }
       const { error: updateError } = await admin.from("media_assets").update({
         ...common, bucket: destination, status: "approved", moderation_decision: "approved",
         width: evaluated.dimensions?.width ?? asset.width, height: evaluated.dimensions?.height ?? asset.height,
       }).eq("id", asset.id).eq("bucket", asset.bucket).in("status", ["pending", "quarantined"]);
       if (updateError) {
-        await admin.storage.from(destination).move(asset.storage_path, asset.storage_path, { destinationBucket: asset.bucket });
+        if (!r2Video) await admin.storage.from(destination).move(asset.storage_path, asset.storage_path, { destinationBucket: asset.bucket });
         return json({ error: "media_state_update_failed" }, 500);
       }
       if (isVideo && asset.product_id) {
         const { error: productError } = await admin.from("products").update({ video_path: asset.storage_path })
           .eq("id", asset.product_id).eq("shop_id", asset.shop_id);
         if (productError) {
-          const rollback = await admin.storage.from(destination).move(asset.storage_path, asset.storage_path, { destinationBucket: asset.bucket });
-          if (!rollback.error) {
+          let rollbackFailed = false;
+          if (!r2Video) {
+            const rollback = await admin.storage.from(destination).move(asset.storage_path, asset.storage_path, { destinationBucket: asset.bucket });
+            rollbackFailed = !!rollback.error;
+          }
+          if (!rollbackFailed) {
             await admin.from("media_assets").update({
               bucket: asset.bucket, status: "quarantined", moderation_decision: "retry",
               review_note: "La liaison vidéo au produit a échoué; contrôle IA à reprendre.",
             }).eq("id", asset.id).eq("bucket", destination);
           }
           return json({ error: "product_video_link_failed", published: false,
-            rollback: rollback.error ? "manual_reconciliation_required" : "restored_to_staging" }, 500);
+            rollback: rollbackFailed ? "manual_reconciliation_required" : "restored_to_staging" }, 500);
+        }
+      }
+      if (r2Video) {
+        try { await r2VideoAction("publish", "asset", asset.id, token); }
+        catch (_) {
+          if (asset.product_id) await admin.from("products").update({ video_path: null })
+            .eq("id", asset.product_id).eq("video_path", asset.storage_path);
+          await admin.from("media_assets").update({
+            bucket: asset.bucket, status: "quarantined", moderation_decision: "retry",
+            review_note: "Publication R2 non confirmée; la vidéo reste privée et sera réessayée.",
+          }).eq("id", asset.id).eq("bucket", destination);
+          return json({ status: "quarantined", published: false, code: "r2_publish_failed" }, 202);
         }
       }
       return json({ status: "published", published: true, orientation, aspectRatio: ratio, confidence: decision.confidence, reason: decision.reason });
@@ -271,8 +324,10 @@ Deno.serve(async (req: Request) => {
   const mime = ext === "webm" ? "video/webm" : ext === "mov" || ext === "m4v" ? "video/quicktime" : "video/mp4";
   let evaluated;
   try {
+    const r2Bytes = isR2VideoPath(post.storage_path)
+      ? await fetchR2VideoBytes("post", post.id, token) : undefined;
     evaluated = await evaluate(admin, "product-videos", post.storage_path, mime,
-      `Titre: ${post.title || ""}. Catégorie: ${post.category || ""}. Description: ${post.caption || ""}.`);
+      `Titre: ${post.title || ""}. Catégorie: ${post.category || ""}. Description: ${post.caption || ""}.`, r2Bytes);
   } catch (error) {
     await failClosed(admin, "post", post.id, String((error as Error).message || error));
     return json({ status: "quarantined", published: false, reason: "Le contrôle IA sera réessayé automatiquement.", code: "moderation_temporarily_unavailable" }, 202);
@@ -287,6 +342,21 @@ Deno.serve(async (req: Request) => {
     orientation: evaluated.orientation, aspect_ratio: evaluated.aspectRatio, moderation_version: POLICY_VERSION,
   }).eq("id", post.id).eq("moderation_status", "pending");
   if (updateError) return json({ error: "post_moderation_update_failed" }, 500);
+  if (isR2VideoPath(post.storage_path)) {
+    if (status === "published") {
+      try { await r2VideoAction("publish", "post", post.id, token); }
+      catch (_) {
+        await admin.from("video_posts").update({
+          moderation_status: "quarantined",
+          moderation_note: "Publication R2 non confirmée; la vidéo reste privée et sera réessayée.",
+        }).eq("id", post.id).eq("moderation_status", "published");
+        return json({ status: "quarantined", published: false, code: "r2_publish_failed" }, 202);
+      }
+    } else if (status === "rejected") {
+      try { await r2VideoAction("delete", "post", post.id, token); }
+      catch (_) { console.warn("[VALEX_R2_VIDEO] suppression de la vidéo refusée à reprendre", post.id); }
+    }
+  }
   return json({ status, published: status === "published", orientation: evaluated.orientation,
     aspectRatio: evaluated.aspectRatio, confidence: decision.confidence, reason: decision.reason });
 });
