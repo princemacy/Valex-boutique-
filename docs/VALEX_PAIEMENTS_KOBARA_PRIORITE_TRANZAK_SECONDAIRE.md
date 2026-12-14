@@ -52,8 +52,8 @@ La documentation de l'API standard Tranzak indique les méthodes `moncash`, `nat
 - Authentifier le client avec Supabase Auth et retrouver son identité côté serveur.
 - Vérifier le propriétaire du groupe de commande, son état, son montant HTG, son moyen autorisé et le fournisseur attendu.
 - Vérifier que Tranzak est actif et que l'environnement du groupe correspond à celui de la clé.
-- Créer le paiement avec `POST /api/gateway/v1/payments`, header `X-Api-Key`, référence VAlex unique et métadonnées non sensibles.
-- Conserver l'identifiant Tranzak et la référence dans le groupe avant de rediriger vers `payment_url`.
+- Créer une session hébergée avec `POST /api/gateway/v1/checkout-sessions`, headers `X-Api-Key` et `Idempotency-Key`, référence VAlex unique et métadonnées non sensibles. Cette route fournit un `payment_url` et une protection d'idempotence native.
+- Lire aussi `GET /api/gateway/v1/payment-methods` et afficher uniquement les méthodes réellement activées pour la clé. Conserver `session_id`, `transaction_id`, référence, montant et `payment_url` dans le groupe avant de rediriger le client.
 - Ne jamais accepter un montant, une commission, un utilisateur ou un statut fourni uniquement par le navigateur.
 
 ### Webhook
@@ -62,13 +62,13 @@ La documentation de l'API standard Tranzak indique les méthodes `moncash`, `nat
 - Ne jamais enregistrer le secret ou l'en-tête de signature complet dans les logs.
 - Dédupliquer sur `transaction_id + event`; rendre le règlement idempotent.
 - Ne pas rejeter un webhook uniquement parce que son timestamp est ancien : Tranzak réutilise le timestamp initial lors des tentatives de livraison.
-- Après signature valide, relire le paiement via l'API Tranzak et comparer transaction ID, référence, montant exact, devise HTG, statut et moyen de paiement.
+- Après signature valide, relire le paiement puis, si son état doit être confirmé en temps réel, utiliser `POST /api/gateway/v1/payments/{transaction_id}/verify`. Comparer transaction ID, référence, montant exact, devise HTG, statut et moyen de paiement.
 - Enregistrer l'événement dans `payment_events` avec `provider='tranzak'`.
 - Les événements inconnus, incohérents ou de remboursement ne créditent jamais un portefeuille ; ils sont ignorés ou mis en revue manuelle.
 - Répondre rapidement en 2xx après avoir sécurisé la réception et l'idempotence. Le traitement lourd doit être maîtrisé et observable.
 
 ### Retour navigateur
-- Tranzak standard documente une seule URL de retour dans Developer → Websites, distincte du webhook.
+- Tranzak standard documente une seule URL de retour dans Developer → Websites, distincte du webhook. Elle est configurée sur le site marchand Tranzak, pas envoyée comme deux paramètres success/cancel dans chaque création de session.
 - La signature porte sur la query string exacte avant `&signature=`, dans l'ordre original des paramètres.
 - Vérifier cette signature et interroger le statut côté serveur.
 - La page affiche « vérification en cours » tant que le webhook ou la vérification serveur n'a pas confirmé le paiement.
