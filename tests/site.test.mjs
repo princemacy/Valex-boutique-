@@ -1993,3 +1993,28 @@ test("les champs vidéo et les documents vendeur laissent choisir un fichier sur
   assert.doesNotMatch(html, /id="vf_'\+k\+'"\s+accept="image\/\*"\s+capture=/);
   assert.match(html, /id="pCam" accept="image\/\*" capture="environment"/);
 });
+
+
+test("le résumé complet du tableau de bord partenaire n’apparaît que sur Vue d’ensemble", () => {
+  const dashboard = site("partner-dashboard.js");
+  const html = site("index.html");
+  const worker = site("sw.js");
+
+  assert.match(dashboard, /function isOverviewTab\\(tab\\) \\{ return tab === "overview"; \\}/);
+  assert.match(dashboard, /function pageFrame\\([^)]*showIntro = true\\)/);
+  const frameStart = dashboard.indexOf("function pageFrame(");
+  const frameEnd = dashboard.indexOf("\\n  function setDashboardDrawer", frameStart);
+  const frame = dashboard.slice(frameStart, frameEnd);
+  assert.match(frame, /if \\(showIntro\\)/);
+
+  const renderStart = dashboard.indexOf("renderCurrent = () =>");
+  const renderEnd = dashboard.indexOf("\\n      };", renderStart);
+  const render = dashboard.slice(renderStart, renderEnd);
+  const overviewCall = render.indexOf("renderTopDashboard(layout.content, S.data)");
+  assert.ok(overviewCall > 0, "le résumé existe dans le rendu");
+  assert.match(render.slice(Math.max(0, overviewCall - 70), overviewCall), /if \\(isOverviewTab\\(S.tab\\)\\)/);
+  assert.equal((render.match(/renderTopDashboard\\(layout.content, S.data\\)/g) || []).length, 1);
+
+  assert.match(html, /src="\\/partner-dashboard\\.js\\?v=20261214-overview-tabs1"/);
+  assert.match(worker, /"\\/partner-dashboard\\.js\\?v=20261214-overview-tabs1"/);
+});
