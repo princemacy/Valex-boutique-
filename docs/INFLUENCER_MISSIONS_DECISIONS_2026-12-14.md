@@ -187,3 +187,9 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - Lors de la comparaison des offres, l’IA Acheteur vérifie la disponibilité des produits en temps réel lorsque les données de stock sont accessibles.
 - Elle distingue les produits disponibles, indisponibles et presque épuisés, et signale les stocks faibles à l’acheteur.
 - La fiabilité et l’horodatage des données de stock doivent être visibles ; si une boutique ne fournit pas de stock actualisé, l’IA doit signaler que la disponibilité n’est pas confirmée plutôt que de l’inventer.
+
+
+### Q114 — Préférences et recommandations personnalisées
+- L’IA Acheteur apprend progressivement les préférences du client afin de personnaliser ses recommandations : marques, tailles, couleurs, budget, catégories et habitudes d’achat.
+- Le client dispose d’une mémoire personnalisée qu’il peut consulter, modifier ou désactiver.
+- Les préférences mémorisées doivent être utilisées dans les recommandations uniquement dans le cadre des autorisations et réglages du client.
