@@ -429,3 +429,8 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - Décision : l’IA actualise les prix et les disponibilités en temps réel, dès que les sources et intégrations permettent une mise à jour.
 - Limite opérationnelle : si une source ne fournit pas de données en temps réel, l’IA doit afficher la date ou l’heure de dernière vérification et ne pas présenter une donnée ancienne comme actuelle.
 - Réponse utilisateur : « A ».
+
+### Q157 — Nombre de produits surveillés simultanément
+- Décision : la limite de produits surveillés par client est évolutive selon son forfait et ses crédits.
+- Les plafonds exacts par forfait, le coût éventuel en crédits et le comportement lorsque la limite est atteinte restent à définir.
+- Réponse utilisateur : « D ».
