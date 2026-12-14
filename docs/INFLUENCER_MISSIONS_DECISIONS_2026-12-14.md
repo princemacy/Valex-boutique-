@@ -241,3 +241,8 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 ### Q121 — Langues de l’IA Acheteur
 - L’IA Acheteur prend en charge le français, le créole haïtien, l’anglais et l’espagnol.
 - Elle détecte automatiquement la langue utilisée par le client et adapte ses réponses à cette langue.
+
+
+### Q122 — Conversation vocale de l’IA Acheteur
+- L’IA Acheteur propose une conversation vocale bidirectionnelle en direct : le client peut parler naturellement et recevoir des réponses orales.
+- Le client peut à tout moment revenir au mode texte.
