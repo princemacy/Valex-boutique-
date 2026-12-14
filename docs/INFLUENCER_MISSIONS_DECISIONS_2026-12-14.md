@@ -224,3 +224,9 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - Lorsque l’assistance après commande a été activée et qu’un problème survient (retard, colis perdu, produit incorrect ou vendeur injoignable), l’IA détecte le problème, explique la situation et propose des solutions.
 - Le client garde le contrôle et choisit lui-même la solution à appliquer.
 - L’IA ne contacte pas automatiquement le vendeur et n’entreprend pas de démarche externe à la place du client dans ce scénario.
+
+
+### Q119 — Assistance et résolution des problèmes après commande
+- Lorsque le client a volontairement activé l’assistance après commande, l’IA détecte les problèmes éventuels (retard, colis perdu, produit incorrect ou vendeur injoignable), explique la situation et propose des solutions.
+- L’IA peut contacter le vendeur pour tenter de résoudre le problème, mais uniquement après avoir obtenu l’autorisation du client.
+- Le client garde le choix de la solution et le contrôle des échanges ; l’IA ne doit pas engager une action ayant des conséquences financières ou contractuelles sans confirmation explicite.
