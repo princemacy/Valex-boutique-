@@ -1,11 +1,17 @@
-import "./ai-buyer-dashboard.js";
-
 /* Entrées du tableau de bord IA Acheteur et de VAlex Pro dans le compte. */
 (() => {
   'use strict';
   const icon = (path, width = 1.7) =>
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + width +
     '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + '</svg>';
+
+  function loadBuyerAIDashboard() {
+    if (window.VAlexBuyerAIDashboard || window.__vaBuyerAIDashboardLoading) return;
+    window.__vaBuyerAIDashboardLoading = true;
+    import("./ai-buyer-dashboard.js").catch(() => {
+      window.__vaBuyerAIDashboardLoading = false;
+    });
+  }
 
   function addBuyerProEntry() {
     const route = (location.hash || '').slice(2).split(/[/?]/)[0];
@@ -42,6 +48,8 @@ import "./ai-buyer-dashboard.js";
     }
   }
   function observe() {
+    const route = (location.hash || '').slice(2).split(/[/?]/)[0];
+    if (route === 'ia-acheteur') loadBuyerAIDashboard();
     addBuyerProEntry();
     const view = document.getElementById('view');
     if (view && !view.__vaBuyerProObserver) {
