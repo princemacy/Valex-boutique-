@@ -593,98 +593,12 @@ async function webhook(req:Request) {
 }
 
 
-async function refundDispatch(req:Request) {
-  if(req.method!=="POST")return out({error:"Méthode invalide."},405);
-  const supplied=req.headers.get("x-kobara-refund-dispatch-key")??"";
-  const secrets=await vault(["kobara_refund_dispatch_key"]);
-  const expected=String(secrets.kobara_refund_dispatch_key??"");
-  if(!expected||!supplied||!equal(supplied,expected))return out({error:"Accès refusé."},401);
-
-  const c=await config("live");
-  const {data:items,error:claimError}=await db.rpc("kobara_refund_claim",{p_limit:10});
-  if(claimError)return out({error:"Impossible de récupérer la file de remboursements."},503);
-  const rows=Array.isArray(items)?items:[];
-  const results=[] as Array<{payout_id:string;result:string}>;
-  for(const item of rows) {
-    const payoutId=String(item.payout_id??"");
-    const amount=Number(item.gross_cents)/100;
-    const wallet=String(item.destination_phone??"");
-    const method=String(item.method??"");
-    const key=String(item.idempotency_key??"");
-    if(!payoutId || !Number.isFinite(amount) || amount<=0 ||
-       !/^509[0-9]{8}$/.test(wallet) || !["moncash","natcash"].includes(method) || !key) {
-      const {data,error}=await db.rpc("kobara_refund_result",{
-        p_payout_id:payoutId,p_http_status:0,p_provider_status:null,p_provider_ref:null,
-        p_gross_cents:null,p_fee_cents:null,p_net_cents:null,
-        p_error_code:"INVALID_REFUND_SNAPSHOT",
-        p_error_message:"Le montant ou le portefeuille de restitution est invalide."
-      });
-      results.push({payout_id:payoutId,result:error?"manual_review":String(data??"manual_review")});
-      continue;
-    }
-
-    let response:Response;
-    let payload:any={};
-    try {
-      response=await fetch(c.base+"/withdrawals",{
-        method:"POST",
-        headers:{
-          Authorization:"Bearer "+c.api,
-          "Content-Type":"application/json",
-          "Idempotency-Key":key
-        },
-        body:JSON.stringify({
-          amount:Number(amount.toFixed(2)),
-          method,
-          account_currency:"HTG",
-          wallet
-        })
-      });
-      payload=await response.json().catch(()=>({}));
-    } catch(_) {
-      // The request may have reached Kobara. Keep the same key and require
-      // reconciliation rather than create a second transfer.
-      const {data,error}=await db.rpc("kobara_refund_result",{
-        p_payout_id:payoutId,p_http_status:0,p_provider_status:"unknown",p_provider_ref:null,
-        p_gross_cents:null,p_fee_cents:null,p_net_cents:null,
-        p_error_code:"NETWORK_OUTCOME_UNKNOWN",
-        p_error_message:"La réponse du service de paiement n’a pas pu être vérifiée. Une vérification manuelle est requise."
-      });
-      results.push({payout_id:payoutId,result:error?"manual_review":String(data??"manual_review")});
-      continue;
-    }
-
-    const d=payload?.data??payload??{};
-    const status=String(d.status??payload?.status??"").toLowerCase();
-    const reference=d.reference??d.withdrawal_id??d.id??null;
-    const errorObject=payload?.error??payload?.data?.error??payload;
-    const errorCode=String(errorObject?.code??errorObject?.error_code??payload?.code??"");
-    const errorMessage=String(errorObject?.message??payload?.message??"Le retrait n’a pas été confirmé.").slice(0,500);
-    const gross=moneyCents(d.amount??d.gross_amount??d.gross);
-    const fee=moneyCents(d.fee_amount??d.fees??d.fee);
-    const net=moneyCents(d.payout_amount??d.net_amount??d.net);
-    const {data:recorded,error:recordError}=await db.rpc("kobara_refund_result",{
-      p_payout_id:payoutId,
-      p_http_status:response.status,
-      p_provider_status:status||null,
-      p_provider_ref:reference?String(reference):null,
-      p_gross_cents:gross,
-      p_fee_cents:fee,
-      p_net_cents:net,
-      p_error_code:response.ok?null:(errorCode||"KOBARA_WITHDRAWAL_FAILED"),
-      p_error_message:response.ok?null:errorMessage
-    });
-    results.push({payout_id:payoutId,result:recordError?"record_failed":String(recorded??"unknown")});
-  }
-  return out({processed:rows.length,results},200);
-}
 
 Deno.serve(async(req:Request)=>{
   const origin=req.headers.get("origin");
   if(req.method==="OPTIONS")return origin&&ORIGINS.has(origin)?out({},204,origin):new Response(null,{status:403});
   try{
     const url=new URL(req.url);
-    if(url.searchParams.get("refund_dispatch")==="1")return await refundDispatch(req);
     if(url.searchParams.get("hook")==="1")return await webhook(req);
     if(req.method!=="POST")return out({error:"Méthode invalide."},405,origin);
     if(origin&&!ORIGINS.has(origin))return out({error:"Origine non autorisée."},403);
