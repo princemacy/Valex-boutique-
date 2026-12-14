@@ -35,6 +35,7 @@ const UNAVAILABLE = [
   ["Historique des crédits", "Mouvements, crédits expirés et prochaine date de renouvellement."],
   ["Préférences et mémoire", "Consultation en lecture seule. Aucune modification ni suppression ne sera proposée."],
   ["Profils de comportement", "Expert, Conseiller, Assistant discret et Commercial, avec acceptation du client."],
+  ["Style de communication", "Réglages explicitement approuvés du style de réponse, sans éditeur illimité ni modification de mémoire."],
   ["Historique des profils", "Profils utilisés et dates, sans raisons des suggestions."],
   ["Voix et langue", "Quatre langues demandées, détection automatique et conversation vocale bidirectionnelle en direct."],
   ["Checkout assisté", "Vérification des variantes, quantités, adresse, frais et erreurs avant paiement."],
