@@ -37,6 +37,8 @@ Règle métier : **aucun remboursement, transfert client ou payout ne doit être
 
 La documentation de l'API standard Tranzak indique les méthodes `moncash`, `natcash` et `card`. Les crypto-actifs sont proposés sur demande et l'accès Live aux cartes/crypto nécessite une approbation préalable. Cette première intégration se limite volontairement à MonCash et NatCash.
 
+Tarifs publics consultés le 14 décembre 2026 : MonCash 4,5 % par transaction réussie ; NatCash 4,5 % avec un minimum de 20 HTG ; cartes 5 %. Aucun frais d'installation ou d'abonnement mensuel annoncé. Tranzak indique pouvoir modifier sa grille avec préavis ; les frais réellement facturés doivent donc être lus dans les réponses de transaction et rapprochés dans le ledger, pas figés comme vérité permanente dans le frontend.
+
 ## 3. Ordre des prestataires
 
 1. Kobara est essayé en premier.
