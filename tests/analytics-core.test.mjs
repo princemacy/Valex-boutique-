@@ -57,6 +57,9 @@ test("les crawlers OpenAI et Perplexity sont étiquetés sans inventer un modèl
   });
   assert.equal(classifyAIAgent("Mozilla/5.0 compatible; OAI-SearchBot/1.4").accessMode, "ai_search_crawl");
   assert.equal(classifyAIAgent("Mozilla/5.0 compatible; ChatGPT-User/1.0").accessMode, "user_triggered_fetch");
+  assert.equal(classifyAIAgent("Mozilla/5.0 compatible; ClaudeBot/1.0").accessMode, "training_crawl");
+  assert.equal(classifyAIAgent("Mozilla/5.0 compatible; Claude-SearchBot/1.0").accessMode, "ai_search_crawl");
+  assert.equal(classifyAIAgent("Mozilla/5.0 compatible; Claude-User/1.0").accessMode, "user_triggered_fetch");
   assert.equal(classifyAIAgent("Mozilla/5.0 compatible; PerplexityBot/1.0").agent, "perplexity_bot");
   assert.equal(classifyAIAgent("Mozilla/5.0 compatible; Perplexity-User/1.0").accessMode, "user_triggered_fetch");
   assert.equal(classifyAIAgent("Mozilla/5.0 Chrome/131.0.0.0 Safari/537.36"), null);
