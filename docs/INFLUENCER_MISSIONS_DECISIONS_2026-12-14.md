@@ -356,3 +356,9 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - Personnalisation autorisée : le client peut modifier le comportement de l’IA (par exemple son style de communication, sa voix et ses paramètres de réponse), sans que cela lui donne la possibilité de modifier les données de préférence ou la mémoire personnelle.
 - Les contrôles exacts de personnalisation restent à préciser.
 - Réponse utilisateur : « B mais il pourrait modifier le comportement de l'IA ».
+
+### Q143 — Étendue de la personnalisation du comportement de l’IA
+- Décision : le client peut personnaliser tous les aspects du comportement de l’IA au moyen de réglages avancés.
+- Limite : ces réglages modifient la manière dont l’IA interagit et répond ; ils ne donnent pas accès à la modification ou à la suppression des données de préférences et de mémoire personnelle.
+- La liste détaillée des paramètres avancés et leurs limites reste à définir.
+- Réponse utilisateur : « C ».
