@@ -28,13 +28,18 @@ const CSS = [
   "@media(min-width:900px){.vab-body{padding-top:18px}.vab-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.vab-grid .vab-sec{margin:0}}"
 ].join("");
 const UNAVAILABLE = [
+  ["Comparaison des produits", "Prix, variantes, frais de livraison, coût total, sources et recommandations vérifiées."],
+  ["Disponibilité et fraîcheur du stock", "Stock confirmé ou ancien, source et dernière vérification."],
   ["Alertes de prix", "Surveillance, prix cible, baisse minimale, historique et graphique."],
   ["Produits surveillés", "Surveillance active, suspendue (crédits insuffisants) ou reprise selon Q160."],
   ["Historique des crédits", "Mouvements, crédits expirés et prochaine date de renouvellement."],
   ["Préférences et mémoire", "Consultation en lecture seule. Aucune modification ni suppression ne sera proposée."],
   ["Profils de comportement", "Expert, Conseiller, Assistant discret et Commercial, avec acceptation du client."],
   ["Historique des profils", "Profils utilisés et dates, sans raisons des suggestions."],
-  ["Voix et langue", "Français, créole haïtien, anglais et espagnol ; conversation vocale réelle."],
+  ["Voix et langue", "Quatre langues demandées, détection automatique et conversation vocale bidirectionnelle en direct."],
+  ["Checkout assisté", "Vérification des variantes, quantités, adresse, frais et erreurs avant paiement."],
+  ["Assistance après commande", "Suivi, retards et contact vendeur uniquement avec votre autorisation."],
+  ["Notifications IA", "Alertes VAlex + push (Q149), catégories indépendantes, quatre niveaux et déduplication critique."],
   ["Activer ou désactiver l’IA", "Désactivation sans suppression des conversations, préférences ni mémoire."],
   ["Export complet et PDF", "L’export complet (alertes, préférences et mémoire) et le PDF attendent le contrat serveur."]
 ];
