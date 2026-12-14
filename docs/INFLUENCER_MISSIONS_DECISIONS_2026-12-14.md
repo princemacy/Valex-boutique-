@@ -276,3 +276,8 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - Les fonctionnalités avancées sont réservées au plan Pro.
 - Le plan Pro donne également accès à davantage de crédits et à des quotas plus élevés.
 - La liste exacte des fonctions essentielles et avancées, ainsi que les crédits et quotas par offre, reste à définir dans la grille tarifaire.
+
+
+### Q128 — Priorité de traitement des utilisateurs Pro
+- Lorsque les serveurs VAlex sont fortement sollicités, les utilisateurs du plan Pro bénéficient d’une priorité de traitement afin d’obtenir des réponses plus rapides.
+- Cette priorité ne doit pas compromettre la sécurité, l’intégrité des paiements ni la disponibilité minimale du service pour les utilisateurs gratuits.
