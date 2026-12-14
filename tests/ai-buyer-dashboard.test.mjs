@@ -22,7 +22,7 @@ test("les achats restent désactivés depuis ce tableau de bord", () => {
 });
 
 test("les fonctions sans backend sont explicitement indisponibles", () => {
-  for (const name of ["Comparaison des produits", "Disponibilité et fraîcheur du stock", "Alertes de prix", "Produits surveillés", "Préférences et mémoire", "Profils de comportement", "Checkout assisté", "Assistance après commande", "Notifications IA"]) {
+  for (const name of ["Comparaison des produits", "Disponibilité et fraîcheur du stock", "Alertes de prix", "Produits surveillés", "Préférences et mémoire", "Profils de comportement", "Style de communication", "Checkout assisté", "Assistance après commande", "Notifications IA"]) {
     assert.ok(src.includes(name), name);
   }
   assert.match(src, /Indisponible/);
