@@ -8,8 +8,8 @@
 // message, notification privee, KYC) n'entre dans le cache. Aucun contenu de
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
-// Invalidation explicite du cache precedent (v50 : reconciliation et renouvellement des abonnements push).
-const CACHE = "valex-static-v50";
+// Invalidation explicite du cache precedent (v51 : retour clair sur les conflits de numéro vendeur).
+const CACHE = "valex-static-v51";
 const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
 const PUBLIC_IMAGE_CACHE_LIMIT = 50;
 const PUBLIC_IMAGE_MAX_BYTES = 1000000;
