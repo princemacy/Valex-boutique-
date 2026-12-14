@@ -28,6 +28,7 @@ test("les coûts sont filtrés par acheteur et chat, sans accepter de valeurs in
     { side: "seller", kind: "chat", label: "Vendeur", cost_min: 10, cost_max: 10 },
     { side: "buyer", kind: "photo", label: "Photo", cost_min: 5, cost_max: 5 },
     { side: "buyer", kind: "chat", label: "Invalid", cost_min: 5, cost_max: 2 },
+    { side: "buyer", kind: "chat", label: "Missing", cost_min: null, cost_max: null },
   ]);
   assert.equal(costs.length, 1);
   assert.equal(costs[0].code, "buyer_question");
@@ -79,6 +80,7 @@ test("le tableau de bord n’appelle que les contrats IA déjà utilisés dans l
   assert.ok(dashboard.includes("aucun contrat de lecture client confirmé"));
   assert.ok(dashboard.includes('const ROUTE = "#/ia-acheteur"'));
   assert.ok(dashboard.includes("Historique détaillé des crédits"));
+  assert.match(dashboard, /\.order\("created_at", \{ ascending: false \}\)[\s\S]*?\.limit\(MAX_MESSAGES_PER_CONVERSATION\)[\s\S]*?\.reverse\(\)/);
   assert.ok(sw.includes('const CACHE = "valex-static-v49"'));
   for (const asset of ["/va-pro-buyer-dashboard.js", "/ai-buyer-dashboard.js", "/ai-buyer-dashboard-core.mjs"]) assert.ok(sw.includes(asset));
   assert.ok(worker.includes("valex-static-v49"));
