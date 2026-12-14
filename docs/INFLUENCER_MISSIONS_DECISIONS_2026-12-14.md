@@ -419,3 +419,8 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - Décision : l’IA peut utiliser toutes les sources disponibles pour vérifier les prix et les offres, avec un système de classement de leur fiabilité.
 - Les critères de fiabilité, les sources admissibles et les règles de résolution des contradictions restent à définir. L’IA doit signaler les incertitudes et ne pas traiter une source peu fiable comme une confirmation.
 - Réponse utilisateur : « C ».
+
+### Q155 — Gestion des prix contradictoires entre sources
+- Décision : si des sources fiables affichent des prix différents pour le même produit, l’IA effectue des vérifications supplémentaires et retient le prix confirmé le plus récent.
+- Les autres résultats sont conservés à titre de comparaison. L’IA doit afficher les dates et les sources pertinentes et signaler toute divergence non résolue ; elle ne doit pas présenter un prix non confirmé comme certain.
+- Réponse utilisateur : « C ».
