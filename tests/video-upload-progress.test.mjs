@@ -9,11 +9,13 @@ test("le téléversement vidéo expose une progression réelle, une estimation e
   const css = read("site/video-upload.css");
   const html = read("site/index.html");
   assert.match(uploader, /XMLHttpRequest/);
+  assert.match(html, /window\.VAlexVideoUploadWithProgress/);
   assert.match(uploader, /xhr\.upload\.addEventListener\("progress"/);
   assert.match(uploader, /aria-valuenow/);
   assert.match(uploader, /reste ~/);
   assert.match(uploader, /xhr\.abort\(\)/);
   assert.match(uploader, /Un téléversement vidéo est déjà en cours/);
+  assert.match(uploader, /window\.sb/);
   assert.match(css, /\.vx-video-upload-ring/);
   assert.match(css, /safe-area-inset-bottom/);
   assert.match(html, /video-upload\.css\?v=20261214-progress1/);
