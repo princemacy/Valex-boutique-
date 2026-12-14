@@ -260,10 +260,10 @@ async function loadExportMessages(conversations) {
       const { data, error } = await database.from("ai_conversation_messages")
         .select("id,conversation_id,role,content,metadata,created_at")
         .eq("conversation_id", conversation.id)
-        .order("created_at", { ascending: true })
+        .order("created_at", { ascending: false })
         .limit(MAX_MESSAGES_PER_CONVERSATION);
       if (error) throw error;
-      return data || [];
+      return (data || []).reverse();
     }));
     batch.forEach((entries) => messages.push(...entries));
   }
