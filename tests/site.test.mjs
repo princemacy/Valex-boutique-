@@ -2000,21 +2000,23 @@ test("le résumé complet du tableau de bord partenaire n’apparaît que sur Vu
   const html = site("index.html");
   const worker = site("sw.js");
 
-  assert.match(dashboard, /function isOverviewTab\\(tab\\) \\{ return tab === "overview"; \\}/);
-  assert.match(dashboard, /function pageFrame\\([^)]*showIntro = true\\)/);
+  assert.match(dashboard, /function isOverviewTab\(tab\) \{ return tab === "overview"; \}/);
+  assert.match(dashboard, /function pageFrame\([^)]*showIntro = true\)/);
   const frameStart = dashboard.indexOf("function pageFrame(");
-  const frameEnd = dashboard.indexOf("\\n  function setDashboardDrawer", frameStart);
+  const frameEnd = dashboard.indexOf("\n  function setDashboardDrawer", frameStart);
+  assert.ok(frameEnd > frameStart, "pageFrame est isolée");
   const frame = dashboard.slice(frameStart, frameEnd);
-  assert.match(frame, /if \\(showIntro\\)/);
+  assert.match(frame, /if \(showIntro\)/);
 
   const renderStart = dashboard.indexOf("renderCurrent = () =>");
-  const renderEnd = dashboard.indexOf("\\n      };", renderStart);
+  const renderEnd = dashboard.indexOf("\n      };", renderStart);
+  assert.ok(renderEnd > renderStart, "fonction renderCurrent trouvée");
   const render = dashboard.slice(renderStart, renderEnd);
   const overviewCall = render.indexOf("renderTopDashboard(layout.content, S.data)");
   assert.ok(overviewCall > 0, "le résumé existe dans le rendu");
-  assert.match(render.slice(Math.max(0, overviewCall - 70), overviewCall), /if \\(isOverviewTab\\(S.tab\\)\\)/);
-  assert.equal((render.match(/renderTopDashboard\\(layout.content, S.data\\)/g) || []).length, 1);
+  assert.match(render.slice(Math.max(0, overviewCall - 70), overviewCall), /if \(isOverviewTab\(S\.tab\)\)\s*$/);
+  assert.equal((render.match(/renderTopDashboard\(layout\.content, S\.data\)/g) || []).length, 1);
 
-  assert.match(html, /src="\\/partner-dashboard\\.js\\?v=20261214-overview-tabs1"/);
-  assert.match(worker, /"\\/partner-dashboard\\.js\\?v=20261214-overview-tabs1"/);
+  assert.match(html, /src="\/partner-dashboard\.js\?v=20261214-overview-tabs1"/);
+  assert.match(worker, /"\/partner-dashboard\.js\?v=20261214-overview-tabs1"/);
 });
