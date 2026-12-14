@@ -21,7 +21,7 @@ Le module `site/firebase-analytics.js` ne charge les SDK Firebase qu'après que 
 
 | Événement | Champs envoyés | Ce que cela permet de mesurer |
 |---|---|---|
-| `screen_view` | catégorie d'écran, titre fixe « VAlex Boutique », catégorie appareil, famille système, famille navigateur, classe de largeur, langue, hôte référent | pages/catégories consultées, appareil au niveau grossier, provenance par domaine |
+| `screen_view` | catégorie d'écran, titre fixe « VAlex Boutique », catégorie appareil, famille système, famille navigateur, classe de largeur, langue, domaine référent sans sous-domaine | pages/catégories consultées, appareil au niveau grossier, provenance par domaine |
 | `page_engagement` | catégorie d'écran, temps visible en millisecondes, motif de sortie | temps passé sur un écran lorsque l'onglet est visible |
 | `navigation_select` | catégorie d'écran de départ et de destination | navigation interne entre les grandes sections |
 | `search` | catégorie d'écran et longueur de la requête (0–100) | fréquence et taille des recherches sans conserver les termes saisis |
