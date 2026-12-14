@@ -404,3 +404,8 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - Décision : quatre niveaux de priorité sont retenus : information, normal, important et critique.
 - Les règles d’attribution et les comportements de notification associés à chaque niveau restent à définir.
 - Réponse utilisateur : « B ».
+
+### Q152 — Traitement des notifications critiques
+- Décision : lorsqu’une occasion critique est détectée, l’IA envoie une notification push prioritaire et une alerte dans VAlex.
+- Aucun rappel répété n’est prévu par cette décision.
+- Réponse utilisateur : « A ».
