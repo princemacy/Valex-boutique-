@@ -17,8 +17,8 @@ export function getBuyerCosts(costs) {
     .map((entry) => ({
       code: String(entry.code || ""),
       label: String(entry.label || "Opération IA"),
-      minimum: Number(entry.cost_min),
-      maximum: Number(entry.cost_max),
+      minimum: entry.cost_min == null || entry.cost_min === "" ? Number.NaN : Number(entry.cost_min),
+      maximum: entry.cost_max == null || entry.cost_max === "" ? Number.NaN : Number(entry.cost_max),
     }))
     .filter((entry) =>
       Number.isFinite(entry.minimum) &&
