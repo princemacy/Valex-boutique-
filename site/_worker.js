@@ -761,7 +761,8 @@ async function r2VideoHandler(request, env, url) {
           cacheControl: "public, max-age=31536000, immutable" },
         customMetadata: { ...meta, visibility: "public", publishedAt: new Date().toISOString() }
       });
-      await env.MEDIA_BUCKET.delete(stagingKey);
+      try { await env.MEDIA_BUCKET.delete(stagingKey); }
+      catch (error) { console.error("[VALEX_R2_VIDEO_STAGE_CLEANUP]", error && (error.message || error) || String(error)); }
       return r2Json({ status: "published", url: "/media/videos/" + row.storage_path });
     }
 
