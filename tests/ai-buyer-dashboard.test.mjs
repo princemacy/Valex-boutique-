@@ -76,7 +76,7 @@ test("le tableau de bord n’appelle que les contrats IA déjà utilisés dans l
     assert.ok(!dashboard.includes(invented), "appel arbitraire interdit : " + invented);
   }
   assert.ok(dashboard.includes("Aucun accès de lecture dédié"));
-  assert.ok(dashboard.includes("aucun contrat client confirmé"));
+  assert.ok(dashboard.includes("aucun contrat de lecture client confirmé"));
   assert.ok(dashboard.includes('const ROUTE = "#/ia-acheteur"'));
   assert.ok(dashboard.includes("Historique détaillé des crédits"));
   assert.ok(sw.includes('const CACHE = "valex-static-v49"'));
