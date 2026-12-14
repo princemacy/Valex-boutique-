@@ -756,3 +756,14 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - Dernier build : succès, 148 tests réussis, 0 échec ; Worker version 557 déployé à 100 % sur le domaine personnalisé `valexboutique.store`.
 - Le paiement d'achat des crédits n'est pas encore relié à Kobara : les boutons restent désactivés (« Bientôt »). Ne pas présenter l'achat de crédits comme opérationnel avant la mise en place et le test du checkout et du webhook de confirmation.
 - Le contrôle syntaxique, le hash CSP et le contrôle pré-publication sont passés. La vérification visuelle sur un vrai téléphone reste à faire après actualisation du site.
+
+
+## 2026-12-14 — PR #265 : aperçu partenaire limité à « Vue d’ensemble »
+
+- Bug reproduit dans `site/partner-dashboard.js` : `renderTopDashboard(layout.content, S.data)` était appelé sans condition dans `renderCurrent`, ce qui injectait les indicateurs et le parcours partenaire dans chaque onglet.
+- Correction : le résumé complet n'est rendu que lorsque `S.tab === "overview"`. L'introduction générique de page est également masquée sur les onglets secondaires ; leur titre et leur contenu deviennent le premier contenu de la page.
+- Cache : version du script partenaire mise à jour vers `20261214-overview-tabs1` dans `site/index.html`, `site/sw.js` et la copie embarquée `VALEX_SW_SOURCE` de `site/_worker.js`.
+- Test de régression ajouté : `le résumé complet du tableau de bord partenaire n’apparaît que sur Vue d’ensemble`. Les anciennes assertions de version ont été alignées.
+- Validation CI sur le commit `5ac5b4f80185a39e3c7033c16918701017c7bd66` : `Verify` réussi ; `VAlex Worker UI smoke tests` réussi. Le smoke Playwright confirme les parcours responsive sur 360, 384, 768 et 1365 px, la page d'accueil, le handshake portefeuille acheteur, le cycle de consentement, la route partenaire et le routage des personas IA.
+- PR : https://github.com/princemacy/Valex-boutique-/pull/265 . Aucun changement Supabase, aucune migration, aucun paiement ou aucune donnée de production modifiés.
+- État : PR ouverte, non fusionnée et non publiée en production en attendant l'ordre explicite de publication prévu par le cahier maître.
