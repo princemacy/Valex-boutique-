@@ -151,7 +151,7 @@
             (state.speed > 0 ? " · " + formatBytes(state.speed) + "/s" : "");
         state.notificationQueue = state.notificationQueue.then(async () => {
           if (!("serviceWorker" in navigator)) return;
-          const registration = await navigator.serviceWorker.getRegistration();
+          const registration = await navigator.serviceWorker.getRegistration() || await navigator.serviceWorker.ready;
           if (!registration || typeof registration.showNotification !== "function") return;
           await registration.showNotification("VAlex — Envoi vidéo", {
             body,
@@ -161,7 +161,7 @@
             renotify: false,
             silent: true,
             timestamp: now,
-            data: { url: window.location.href }
+            data: { url: window.location.origin + "/#/videos" }
           });
         }).catch(() => {});
       },
