@@ -399,3 +399,8 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - Décision : lorsque plusieurs occasions sont détectées simultanément, l’IA classe les notifications par importance et envoie les plus urgentes en premier.
 - Les critères de classement, niveaux de priorité et règles en cas d’égalité restent à définir.
 - Réponse utilisateur : « B ».
+
+### Q151 — Niveaux de priorité des notifications
+- Décision : quatre niveaux de priorité sont retenus : information, normal, important et critique.
+- Les règles d’attribution et les comportements de notification associés à chaque niveau restent à définir.
+- Réponse utilisateur : « B ».
