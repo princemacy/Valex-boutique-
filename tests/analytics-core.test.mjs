@@ -42,6 +42,9 @@ test("la provenance conserve uniquement l'hôte et distingue le trafic direct", 
   assert.equal(referrerHost("", "valexboutique.store"), "direct");
   assert.equal(referrerHost("https://valexboutique.store/catalogue?email=a@b.test", "valexboutique.store"), "internal");
   assert.equal(referrerHost("https://example.org/path?token=secret", "valexboutique.store"), "example.org");
+  assert.equal(referrerHost("https://random.customer.example.org/path?id=secret", "valexboutique.store"), "example.org");
+  assert.equal(referrerHost("https://shop.valexboutique.store/path", "valexboutique.store"), "internal");
+  assert.equal(referrerHost("https://192.0.2.10/path", "valexboutique.store"), "external");
 });
 
 test("les crawlers OpenAI et Perplexity sont étiquetés sans inventer un modèle", () => {
