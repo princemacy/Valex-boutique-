@@ -1422,7 +1422,6 @@ test("Firebase Analytics reste désactivé sans consentement et ne journalise pa
   assert.match(analytics, /buildClientAnalyticsContext/);
   assert.match(analytics, /page_location: safeAnalyticsLocation/);
   assert.match(analytics, /page_referrer: ''/);
-  assert.doesNotMatch(analytics, /page_location: location\\.href/);
   assert.doesNotMatch(analytics, /page_location:\s*location\.href/);
   assert.match(worker, /pathname === "\/api\/firebase-config"/);
   assert.match(worker, /projectId: "valex-57ae7"/);
