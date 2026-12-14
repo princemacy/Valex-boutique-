@@ -5,6 +5,7 @@ const baseUrl = (process.env.BASE_URL || "https://127.0.0.1:8787").replace(/\/$/
 const expectedMarkers = [
   "sentry-monitor.js?v=20261209-privacy",
   "account-wallet.js?v=20261209-ready-handshake",
+  "ai-buyer-dashboard.js?v=20261214-buyer-dashboard1",
 ];
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -106,6 +107,42 @@ async function checkBuyerWalletHandshake(browser) {
   assert.deepEqual(pageErrors, [], "wallet route should not throw uncaught JavaScript errors");
 
   await context.close();
+}
+
+async function checkBuyerAIDashboard(browser) {
+  const viewports = [
+    { width: 360, height: 800, mobile: true },
+    { width: 390, height: 844, mobile: true },
+    { width: 1365, height: 768, mobile: false },
+  ];
+  for (const viewport of viewports) {
+    const context = await browser.newContext({
+      ignoreHTTPSErrors: true,
+      viewport: { width: viewport.width, height: viewport.height },
+      deviceScaleFactor: viewport.mobile ? 3.75 : 1,
+      isMobile: viewport.mobile,
+      hasTouch: viewport.mobile,
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const response = await page.goto(baseUrl + "/", { waitUntil: "domcontentloaded", timeout: 60000 });
+    assert.equal(response?.status(), 200, "buyer AI dashboard shell should return HTTP 200");
+    await page.evaluate(() => { location.hash = "#/ai-acheteur"; });
+    await page.waitForSelector("#vab-root:not([hidden])", { timeout: 15000 });
+    await page.waitForFunction(() => document.querySelector("#vab-root h1")?.textContent === "IA Acheteur", null, { timeout: 5000 });
+    const state = await page.evaluate(() => ({
+      width: document.documentElement.scrollWidth,
+      viewport: window.innerWidth,
+      title: document.querySelector("#vab-root h1")?.textContent || "",
+      visible: Boolean(document.querySelector("#vab-root") && !document.querySelector("#vab-root").hidden),
+    }));
+    assert.equal(state.title, "IA Acheteur", "buyer AI dashboard should render its own heading");
+    assert.equal(state.visible, true, "buyer AI dashboard overlay should be visible on its route");
+    assert.ok(state.width <= state.viewport + 2, "buyer AI dashboard should not overflow at " + viewport.width + "px");
+    assert.deepEqual(errors, [], "buyer AI dashboard should not throw uncaught JavaScript errors at " + viewport.width + "px");
+    await context.close();
+  }
 }
 
 async function checkPartnerRoute(browser) {
@@ -228,12 +265,13 @@ try {
     responsive.push(await checkResponsiveHome(browser, { width: item.width, height: item.height }, item.mobile));
   }
   await checkBuyerWalletHandshake(browser);
+  await checkBuyerAIDashboard(browser);
   await checkPartnerRoute(browser);
   await checkSupportHistoryIsolation(browser);
   await checkPrivacyConsent(browser);
   await checkAiStudio(browser);
   await checkAuthEmailCooldown(browser);
-  console.log("PASS: responsive homepage, buyer-wallet handshake, privacy consent lifecycle, partner route, and AI persona routing", responsive);
+  console.log("PASS: responsive homepage, buyer-wallet handshake, buyer AI dashboard, privacy consent lifecycle, partner route, and AI persona routing", responsive);
 } finally {
   await browser.close();
 }

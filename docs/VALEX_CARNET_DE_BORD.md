@@ -756,3 +756,131 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - Dernier build : succès, 148 tests réussis, 0 échec ; Worker version 557 déployé à 100 % sur le domaine personnalisé `valexboutique.store`.
 - Le paiement d'achat des crédits n'est pas encore relié à Kobara : les boutons restent désactivés (« Bientôt »). Ne pas présenter l'achat de crédits comme opérationnel avant la mise en place et le test du checkout et du webhook de confirmation.
 - Le contrôle syntaxique, le hash CSP et le contrôle pré-publication sont passés. La vérification visuelle sur un vrai téléphone reste à faire après actualisation du site.
+
+---
+
+## Journal des sessions — 14 décembre 2026 — Mission autonome 2 (IA Acheteur, tranche frontend 1)
+
+### Référence Git et périmètre
+- Dépôt public : `princemacy/Valex-boutique-`.
+- Branche de travail : `feat/ai-buyer-dashboard-autonomous-20261214`, créée depuis `main`.
+- HEAD de `main` vérifié au démarrage : `c64e6c4926f8ab79bef93f8c2b7c95ba198af60e` (Q160).
+- Aucun commit direct sur `main`, aucune fusion et aucun déploiement de production.
+- Aucun accès ni changement Supabase : les contrats et modules Supabase ont été lus uniquement dans le dépôt.
+
+### Audit initial
+- Le tableau de bord `site/ai-buyer-dashboard.js` et son test dédié n'étaient pas présents sur `main` au démarrage (404 confirmé).
+- Les interfaces existantes réutilisables ont été vérifiées dans `site/ai-hub.js` : `my_credits`, `credit_packs`, la tâche `persona_status`, `ai_conversations` et `ai_conversation_messages`.
+- `persona_status` fournit déjà les droits Pro et les coûts ; le tableau de bord les lit sans les recalculer.
+- `site/notification-prefs.js` utilise déjà `my_notification_preferences` et `notification_preference_set`. Aucun doublon de préférences n'a été créé.
+- Le code existant des six assistants reste inchangé. Aucun profil Q144 n'a été transformé en identité d'assistant.
+- Les branches et PR ouvertes ont été recensées ; aucune PR existante n'a été fusionnée ou réutilisée aveuglément.
+
+### Modifications préparées sur la branche
+- Ajout de `site/ai-buyer-dashboard.js` : tableau de bord mobile-first, route `#/ai-acheteur`, entrée depuis le compte, lecture des crédits acheteur, des coûts serveur, du statut Pro, des packs et du nombre de conversations.
+- Ajout de l'export JSON client des conversations du compte connecté. Le périmètre est déclaré dans le fichier exporté ; une éventuelle limite de 500 conversations est signalée. L'export complet et le PDF restent indisponibles.
+- Les alertes de prix, produits surveillés, historique des crédits, mémoire/préférences, profils, voix/langues, activation de l'IA, notifications IA et assistance après commande restent affichés comme indisponibles tant que leurs contrats backend ne sont pas confirmés.
+- Aucun achat, débit, changement d'abonnement, écriture de mémoire ou mutation de préférence n'est déclenché par ce tableau de bord.
+- Ajout de `tests/ai-buyer-dashboard.test.mjs` et de `docs/AI_BUYER_BACKEND_CONTRACT.md`.
+- Ajout du chargement du module à `site/index.html`. Seul un script externe versionné a été ajouté ; le script inline principal et son hash CSP n'ont pas été modifiés.
+- Le Worker, le SQL, les migrations, les Edge Functions, les secrets et les paramètres Supabase n'ont pas été modifiés.
+
+### Commits de cette branche
+- `9a2aac2eb223d587ff8bcc5c86af497171b857ca` — ajout du tableau de bord.
+- `770ae50a551049561d516f771f2e582bb9f5af6b` — tests de régression dédiés.
+- `1079d1810f23911604385e180f491d87a27ea509` — contrat backend manquant.
+- `a54e0be422ab003aa1b9374acd934f6af0bee624` — chargement du module dans la page.
+
+### Validation et limites
+- Le test statique fourni avec les fichiers de travail a réussi localement sur la version initiale fournie : 4 tests réussis. Ce résultat ne remplace pas la validation de la version commitée.
+- La version de branche et la suite complète du dépôt doivent encore passer `npm ci`, `npm run check`, `npm test` et `npm run dry-run` dans un environnement capable d'installer les dépendances.
+- Aucun test navigateur réel, test Android, test de compte Free/Pro connecté, ni test de transaction n'est revendiqué à ce stade.
+- Le contrat backend manquant est documenté dans `docs/AI_BUYER_BACKEND_CONTRACT.md`. Aucun nom de RPC hypothétique n'a été ajouté.
+- Les PR ouvertes liées à l'historique IA, à la sécurité IA, aux notifications et aux espaces influenceurs restent indépendantes et non fusionnées.
+
+### Complément d'audit — contrats réellement absents et séparation des programmes
+
+- La tâche `assistant` de `supabase/functions/valex-ai/index.ts` recherche des produits dans `catalog_products` et retourne des correspondances avec identifiant, titre, prix minimum, stock, catégorie et boutique. Elle ne fournit pas les variantes, frais de livraison, coût total vérifié, sources ni horodatages requis pour une comparaison complète. Les résultats web Pro sont explicitement à vérifier.
+- La liste `KNOWN_TASKS` de `valex-ai` ne contient pas de tâche dédiée aux alertes/prix surveillés, à la mémoire, aux profils Q144, à la voix, au checkout ou à l'assistance après commande. `persona_status` retourne les droits Pro et les coûts, pas ces contrats.
+- La fonction IA normalise actuellement la langue à `fr` ou `ht` ; anglais, espagnol et voix en direct ne sont pas confirmés par les modules audités.
+- Les notifications générales existantes connaissent les catégories fixes `support_*`, `dispute_staff` et les familles `order_*`, `withdrawal_*`, `ad_*`. Aucun type explicite de renouvellement de crédits ou d'occasion IA n'a été identifié dans les modules frontend.
+- Différence documentaire conservée : Q136 prévoit app + push + e-mail pour le renouvellement des crédits ; Q149 limite les alertes IA à VAlex + push et exclut e-mail/WhatsApp. Aucune ancienne règle n'a été supprimée.
+- Le module `influencer-challenges.js` et sa migration décrivent des campagnes à paliers avec commission de 10 %, frais de publication et paliers prédéfinis. Ce modèle ne correspond pas aux missions publiques à gagnant unique ni aux missions privées individuelles à 5 %. Il n'a pas été modifié.
+- Le programme partenaire utilise ses propres invitations/contrats et reste séparé des missions. Aucune API de mission privée dédiée n'a été identifiée.
+- Création de `docs/INFLUENCER_MISSIONS_BACKEND_CONTRACT.md` pour décrire les contrats attendus sans inventer de noms de RPC, tables ou statuts.
+- Le tableau de bord IA Acheteur liste désormais explicitement la comparaison, la fraîcheur du stock, le checkout, l'assistance après commande et les notifications IA comme indisponibles, en plus des autres capacités non contractualisées.
+
+### Commits complémentaires
+- `dda2bc276d48c80de7c587522793151d9c7fc14f` — liste complète des capacités IA Acheteur indisponibles.
+- `ba77afcf840390d7f12a6a3a37b172feac6fb93f` — assertions couvrant ces capacités.
+- `5a8ad90c0c50841df6c09c2e0c5878a183ce47ce` — audit des contrats backend IA.
+- `dcfef11055397840c4f5a501713496d6b7f547a5` — distinction Q136/Q149.
+- `986c4c43ff303223b709ba481307481d6a1bb469` — contrat backend des missions publiques/privées.
+
+### Vérifications statiques de la branche
+- 11 contrôles statiques effectués directement sur les fichiers commités : 11 réussis (absence de mutation Supabase, RPC limité à `my_credits`, absence de stockage navigateur et de taux codés en dur, achat désactivé, chargement du module, entrée compte, indisponibilités visibles, tests et documentation présents).
+- Ces contrôles ciblés ne remplacent pas `npm ci`, `npm run check`, `npm test`, `npm run dry-run` ni les tests navigateur. Les statuts CI ne sont pas encore remontés.
+
+---
+
+## Rapport de clôture — Mission autonome 2 (14 décembre 2026)
+
+### État GitHub
+- Dépôt : `princemacy/Valex-boutique-`.
+- `main` au démarrage : `c64e6c4926f8ab79bef93f8c2b7c95ba198af60e`. Aucun commit n'a été poussé sur `main`.
+- Branche de travail : `feat/ai-buyer-dashboard-autonomous-20261214`.
+- PR : [#261 — IA Acheteur, tableau de bord frontend sécurisé (tranche 1)](https://github.com/princemacy/Valex-boutique-/pull/261).
+- PR laissée ouverte en brouillon, état GitHub `mergeable=true` au dernier contrôle. Aucune fusion, aucun déploiement.
+- 29 PR ouvertes ont été recensées ; les PR pertinentes pour l'IA, les missions, les partenaires, les frais et la sécurité ont été comparées. Aucune PR existante n'a été fusionnée.
+- La PR contient 13 fichiers modifiés et 35 commits de travail ; le dernier HEAD de code validé est `6b988c00f70b166eeaa9244e0fe68ecb8c4553da` ; le commit documentaire final est `72f03fa7bb299a338f8c9c9af7ee36cda840ff6a` (documentation uniquement, sans changement de code).
+
+### Correction du périmètre Worker
+Une entrée précédente indiquait que le Worker n'avait pas été modifié. Correction : `site/_worker.js` a été modifié uniquement pour synchroniser le hash CSP et la copie embarquée du service worker. Aucun routage, secret, binding, environnement ou paramètre de production n'a été changé.
+- `site/sw.js` et le service worker embarqué utilisent maintenant `valex-static-v49`.
+- Le bundle `/ai-buyer-dashboard.js?v=20261214-buyer-dashboard1` est précaché dans les deux versions du service worker.
+- Le hash CSP de `site/_headers` et `site/_worker.js` correspond au script inline actuel de `site/index.html`.
+
+### Bugs et causes racines
+1. **Fil vidéo :** les actions J’aime, Enregistrer et Commentaires appelaient `forEach` sur le résultat de `querySelector`. Ce dernier renvoie un seul élément, pas une collection. Les trois sélecteurs utilisent maintenant `querySelectorAll` ; les assertions correspondantes sont ajoutées.
+2. **PWA :** le service worker statique était en v48 alors que la copie embarquée du Worker était en v47. Les deux copies et les tests ont été synchronisés en v49.
+3. **CSP :** le hash publié était périmé. Le contrôle `npm run check` a d'abord reproduit le refus de publication ; les hashes ont ensuite été recalculés/synchronisés après la correction du script inline.
+4. **Tests obsolètes :** plusieurs assertions utilisaient encore v47 ; elles suivent maintenant v49.
+5. **Test vidéo social :** le test cherchait une contrainte SQL dans `site/index.html` alors que cette contrainte appartient à la migration existante. Le test lit maintenant le fichier de migration ; aucune migration SQL n'a été modifiée.
+
+### IA Acheteur : état réel
+- Actif dans la tranche frontend : route `#/ai-acheteur`, entrée compte acheteur, lecture de `my_credits`, packs actifs `credit_packs`, coûts et statut Pro via `valex-ai/persona_status`, nombre de conversations non archivées et export JSON des conversations serveur.
+- L'export annonce explicitement son périmètre, la limite possible de 500 conversations et l'exclusion des anciens historiques locaux non importés.
+- Les fonctionnalités sans contrat backend confirmé restent « Indisponible » : comparaison complète, stock/fraîcheur, alertes, surveillance Q160, historique des crédits, mémoire/préférences, profils, style de communication, voix/langues, checkout, assistance après commande, notifications IA, activation/désactivation et export complet/PDF.
+- Aucun faux solde, achat, débit, changement Pro, appel RPC inventé ou mutation de mémoire/préférence.
+- `site/ai-hub.js` conserve les anciens historiques locaux si `import_legacy_ai_history` échoue. La migration correspondante est présente dans la PR ouverte #149, pas dans `main` au moment de l'audit ; le déploiement distant n'a pas été vérifié. L'export du tableau de bord n'inclut donc pas ces caches locaux non importés.
+
+### Missions et programmes
+- Le module existant de campagnes à paliers (commission 10 %, frais de publication, seuils prédéfinis, suivi centré sur TikTok) n'est pas équivalent aux missions publiques à gagnant unique et aux missions privées individuelles à 5 %. Il n'a pas été remplacé.
+- Le contrat backend des missions est documenté dans `docs/INFLUENCER_MISSIONS_BACKEND_CONTRACT.md`, en distinguant aussi le programme partenaire.
+- PR #254 propose des règles de portefeuille/attribution différentes (notamment 5 % sur certaines opérations et 8 % d'attribution) ; elles n'ont pas été reprises. Aucun taux de portefeuille ou de vente n'a été codé en dur.
+- PR #200 sur le programme partenaire reste indépendante. PR #127 ne fournit pas le contrat complet nécessaire à la comparaison produit. PR #149 porte la migration d'import des anciens historiques et reste non intégrée à `main`.
+- Le cahier maître Notion et le cahier de sécurité ont été consultés ; Notion les marque `unverified`. Le cahier de sécurité décrit TOTP Google Authenticator via Supabase Auth et l'exigence serveur `aal2` pour l'administration. Aucun parcours admin ni contrôle d'accès n'a été modifié.
+
+### Résultats CI sur le HEAD `6b988c00f70b166eeaa9244e0fe68ecb8c4553da`
+- Workflow **Verify**, run `49269750226` : réussi.
+  - `npm ci` : réussi.
+  - `npm audit --audit-level=high` : réussi.
+  - `npm run check` : réussi.
+  - Vérifications de types Deno des Edge Functions auditées : réussies.
+  - `npm test` : **259 réussis, 0 échec**.
+  - `npm run dry-run` / `wrangler deploy --dry-run` : réussi, sans déploiement.
+- **AI quota isolated PostgreSQL**, run `49269750193` : réussi ; tests sur schéma PostgreSQL isolé.
+- **Partner migration isolated SQL**, run `49269750241` : réussi ; migrations vérifiées dans un environnement de test isolé.
+- **VAlex Worker UI smoke tests**, run `49269750219` : réussi. Le Worker réel a été démarré localement et le smoke Playwright a réussi, y compris la route IA Acheteur aux largeurs 360, 390 et 1365 px.
+
+### Tests non réalisés / limites
+- Aucun compte réel Free ou Pro, aucune session acheteur/vendeur/influenceur réelle et aucune permission réelle n'ont été utilisés.
+- Aucun appel au projet Supabase distant, aucune vérification de son état de déploiement et aucune modification de celui-ci.
+- Aucun paiement, retrait, achat de crédits, notification push réelle, fournisseur vocal ou API sociale n'a été exécuté.
+- Les tests Playwright vérifient le Worker local et la coque de la route IA Acheteur, pas les fonctions backend indisponibles.
+- Les tests de connexion lente, de transactions réelles et d'appareils Android physiques restent à faire.
+
+### Séparation des tâches
+- Modifications réalisées uniquement sur la branche de travail GitHub.
+- Aucun fichier SQL, migration, Edge Function, politique RLS, secret, paramètre Supabase ou configuration de production modifié.
+- Aucune PR existante fusionnée ; aucune publication en production.

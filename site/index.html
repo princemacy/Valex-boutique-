@@ -4647,19 +4647,19 @@ Object.assign(V,{
     $$('.feed__vid').forEach(v=>v.onclick=()=>{if(v.paused)v.play().catch(()=>{});else v.pause();});
     $$('[data-fav]').forEach(b=>b.onclick=()=>toggleFav(b.dataset.fav,b));
     $$('[data-follow]').forEach(b=>b.onclick=()=>toggleFollow(b.dataset.follow,b));
-    $('[data-post-like]').forEach(b=>b.onclick=async()=>{
+    $$('[data-post-like]').forEach(b=>b.onclick=async()=>{
       if(!S.user){toast('Connectez-vous pour aimer cette vidéo.');return;}
       const postId=b.dataset.postLike,on=b.classList.contains('is-on');b.disabled=true;
       try{const res=on?await sb.from('video_post_likes').delete().eq('post_id',postId).eq('user_id',S.user.id):await sb.from('video_post_likes').insert({post_id:postId,user_id:S.user.id});if(res.error)throw res.error;b.classList.toggle('is-on',!on);const n=b.querySelector('span');if(n)n.textContent=String(Math.max(0,Number(n.textContent||0)+(on?-1:1)));}
       catch(err){fail(err,'J’aime vidéo');}finally{b.disabled=false;}
     });
-    $('[data-post-save]').forEach(b=>b.onclick=async()=>{
+    $$('[data-post-save]').forEach(b=>b.onclick=async()=>{
       if(!S.user){toast('Connectez-vous pour enregistrer cette vidéo.');return;}
       const postId=b.dataset.postSave,on=b.classList.contains('is-on');b.disabled=true;
       try{const res=on?await sb.from('video_post_saves').delete().eq('post_id',postId).eq('user_id',S.user.id):await sb.from('video_post_saves').insert({post_id:postId,user_id:S.user.id});if(res.error)throw res.error;b.classList.toggle('is-on',!on);toast(on?'Vidéo retirée des éléments enregistrés.':'Vidéo enregistrée.');}
       catch(err){fail(err,'Enregistrement vidéo');}finally{b.disabled=false;}
     });
-    $('[data-post-comments]').forEach(b=>b.onclick=async()=>{
+    $$('[data-post-comments]').forEach(b=>b.onclick=async()=>{
       const postId=b.dataset.postComments;
       const {data,error}=await sb.from('video_post_comments').select('id,user_id,content,created_at,parent_id').eq('post_id',postId).is('parent_id',null).order('created_at',{ascending:false}).limit(30);
       if(error){fail(error,'Commentaires');return;}
@@ -11118,6 +11118,7 @@ start().catch(error=>{
 <script type="module" src="/pwa.js?v=20261211-force-update"></script>
 <script type="module" src="/push.js"></script>
 <script type="module" src="/va-pro-buyer-dashboard.js"></script>
+<script type="module" src="/ai-buyer-dashboard.js?v=20261214-buyer-dashboard1"></script>
 <script type="module" src="/firebase-analytics.js"></script>
 
  <script src="/navigation-haitienne.js?v=20261211-1" defer></script>
