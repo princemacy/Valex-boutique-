@@ -374,3 +374,8 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - Décision : l’IA peut suggérer automatiquement un changement de profil selon la situation, mais le changement ne s’effectue qu’après confirmation du client.
 - Le choix du profil reste donc sous le contrôle du client ; aucune bascule automatique sans accord.
 - Réponse utilisateur : « C ».
+
+### Q146 — Historique des profils de comportement
+- Décision : le client peut consulter les profils utilisés et les dates auxquelles ils ont été utilisés ou changés.
+- L’historique n’affiche pas les raisons des suggestions de changement de profil.
+- Réponse utilisateur : « B ».
