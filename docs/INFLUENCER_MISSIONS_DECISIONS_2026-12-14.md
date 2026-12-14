@@ -181,3 +181,9 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 ### Q112 — Historique des prix des produits
 - L’IA Acheteur affiche un historique détaillé de l’évolution du prix d’un produit.
 - La présentation comprend un graphique d’évolution dans le temps ainsi que les statistiques de prix minimum et maximum.
+
+
+### Q113 — Disponibilité et niveau de stock
+- Lors de la comparaison des offres, l’IA Acheteur vérifie la disponibilité des produits en temps réel lorsque les données de stock sont accessibles.
+- Elle distingue les produits disponibles, indisponibles et presque épuisés, et signale les stocks faibles à l’acheteur.
+- La fiabilité et l’horodatage des données de stock doivent être visibles ; si une boutique ne fournit pas de stock actualisé, l’IA doit signaler que la disponibilité n’est pas confirmée plutôt que de l’inventer.
