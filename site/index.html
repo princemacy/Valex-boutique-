@@ -6505,7 +6505,7 @@ async function publishVideo(){
     postId=ins.data.id;
     toast('Envoi direct vers R2… gardez la page ouverte.');
     await uploadR2Video(file,'post',postId);
-    const {data:moderation,error:moderationError}=await sb.functions.invoke('valex-auto-moderate',{body:{postId}});
+    const {data:moderation,error:moderationError}=await sb.functions.invoke('valex-auto-moderate',{body:{postId:ins.data.id}});
     if(moderationError)toast('Vidéo conservée en privé dans R2. Le contrôle IA doit être relancé.');
     else if(moderation?.status==='published')toast('Publication vérifiée et publiée automatiquement.');
     else if(moderation?.status==='rejected')toast('Publication refusée par le contrôle automatique.');
