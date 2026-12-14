@@ -394,3 +394,8 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - Décision : les notifications sont envoyées dans VAlex et par notifications push.
 - L’e-mail et WhatsApp ne sont pas retenus comme canaux de notification pour cette fonctionnalité.
 - Réponse utilisateur : « A ».
+
+### Q150 — Priorité des notifications
+- Décision : lorsque plusieurs occasions sont détectées simultanément, l’IA classe les notifications par importance et envoie les plus urgentes en premier.
+- Les critères de classement, niveaux de priorité et règles en cas d’égalité restent à définir.
+- Réponse utilisateur : « B ».
