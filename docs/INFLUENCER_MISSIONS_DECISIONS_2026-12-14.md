@@ -193,3 +193,9 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - L’IA Acheteur apprend progressivement les préférences du client afin de personnaliser ses recommandations : marques, tailles, couleurs, budget, catégories et habitudes d’achat.
 - Le client dispose d’une mémoire personnalisée qu’il peut consulter, modifier ou désactiver.
 - Les préférences mémorisées doivent être utilisées dans les recommandations uniquement dans le cadre des autorisations et réglages du client.
+
+
+### Q115 — Confidentialité des données de l’acheteur
+- L’historique des achats et les préférences personnelles sont strictement privés.
+- L’IA Acheteur utilise ces données uniquement pour personnaliser l’expérience du client.
+- Ces données ne sont jamais partagées avec les boutiques ni avec les autres clients.
