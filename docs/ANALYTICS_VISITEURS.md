@@ -26,6 +26,8 @@ Le module `site/firebase-analytics.js` ne charge les SDK Firebase qu'après que 
 | `navigation_select` | catégorie d'écran de départ et de destination | navigation interne entre les grandes sections |
 | `search` | catégorie d'écran et longueur de la requête (0–100) | fréquence et taille des recherches sans conserver les termes saisis |
 
+Les champs Google Analytics standard `page_location` et `page_referrer` sont également neutralisés : les événements utilisent une URL synthétique `/analytics/<catégorie>` et un référent vide. L'URL réelle du navigateur, ses fragments et ses paramètres ne sont donc pas transmis par ces événements.
+
 Le temps de consultation est cumulé uniquement lorsque le document est visible. Le code ne transmet pas le texte saisi dans la recherche.
 
 ### Exclusions côté navigateur
