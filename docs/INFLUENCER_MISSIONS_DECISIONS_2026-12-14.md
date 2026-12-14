@@ -256,3 +256,10 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 ### Q124 — Présence visuelle de l’IA Acheteur
 - L’IA Acheteur utilise une interface minimaliste accompagnée d’une animation vocale.
 - Aucun avatar animé n’est affiché.
+
+
+### Q125 — Disponibilité, crédits et plan Pro de l’IA Acheteur
+- L’IA Acheteur est accessible 24 h/24 et 7 j/7 depuis toutes les pages de VAlex.
+- Son utilisation est soumise au système de crédits et aux conditions du plan Pro applicables au compte du client.
+- L’interface doit afficher clairement le solde de crédits et les limites ou avantages liés au plan, avant et pendant l’utilisation.
+- Lorsque les crédits sont épuisés ou que le plan ne permet pas une fonction, l’IA doit expliquer clairement la restriction et les possibilités de renouvellement ou de mise à niveau, sans effectuer d’achat ou de paiement automatiquement.
