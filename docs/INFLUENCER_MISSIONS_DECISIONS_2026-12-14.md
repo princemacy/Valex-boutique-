@@ -251,3 +251,8 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 ### Q123 — Personnalité et voix de l’IA Acheteur
 - Le client peut personnaliser le style de communication et la voix de l’IA Acheteur.
 - Le choix du style et de la voix appartient au client ; les options disponibles et leurs paramètres restent à définir.
+
+
+### Q124 — Présence visuelle de l’IA Acheteur
+- L’IA Acheteur utilise une interface minimaliste accompagnée d’une animation vocale.
+- Aucun avatar animé n’est affiché.
