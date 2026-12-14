@@ -756,3 +756,45 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - Dernier build : succès, 148 tests réussis, 0 échec ; Worker version 557 déployé à 100 % sur le domaine personnalisé `valexboutique.store`.
 - Le paiement d'achat des crédits n'est pas encore relié à Kobara : les boutons restent désactivés (« Bientôt »). Ne pas présenter l'achat de crédits comme opérationnel avant la mise en place et le test du checkout et du webhook de confirmation.
 - Le contrôle syntaxique, le hash CSP et le contrôle pré-publication sont passés. La vérification visuelle sur un vrai téléphone reste à faire après actualisation du site.
+
+---
+
+## Journal des sessions — 14 décembre 2026 — Mission autonome 2 (IA Acheteur, tranche frontend 1)
+
+### Référence Git et périmètre
+- Dépôt public : `princemacy/Valex-boutique-`.
+- Branche de travail : `feat/ai-buyer-dashboard-autonomous-20261214`, créée depuis `main`.
+- HEAD de `main` vérifié au démarrage : `c64e6c4926f8ab79bef93f8c2b7c95ba198af60e` (Q160).
+- Aucun commit direct sur `main`, aucune fusion et aucun déploiement de production.
+- Aucun accès ni changement Supabase : les contrats et modules Supabase ont été lus uniquement dans le dépôt.
+
+### Audit initial
+- Le tableau de bord `site/ai-buyer-dashboard.js` et son test dédié n'étaient pas présents sur `main` au démarrage (404 confirmé).
+- Les interfaces existantes réutilisables ont été vérifiées dans `site/ai-hub.js` : `my_credits`, `credit_packs`, la tâche `persona_status`, `ai_conversations` et `ai_conversation_messages`.
+- `persona_status` fournit déjà les droits Pro et les coûts ; le tableau de bord les lit sans les recalculer.
+- `site/notification-prefs.js` utilise déjà `my_notification_preferences` et `notification_preference_set`. Aucun doublon de préférences n'a été créé.
+- Le code existant des six assistants reste inchangé. Aucun profil Q144 n'a été transformé en identité d'assistant.
+- Les branches et PR ouvertes ont été recensées ; aucune PR existante n'a été fusionnée ou réutilisée aveuglément.
+
+### Modifications préparées sur la branche
+- Ajout de `site/ai-buyer-dashboard.js` : tableau de bord mobile-first, route `#/ai-acheteur`, entrée depuis le compte, lecture des crédits acheteur, des coûts serveur, du statut Pro, des packs et du nombre de conversations.
+- Ajout de l'export JSON client des conversations du compte connecté. Le périmètre est déclaré dans le fichier exporté ; une éventuelle limite de 500 conversations est signalée. L'export complet et le PDF restent indisponibles.
+- Les alertes de prix, produits surveillés, historique des crédits, mémoire/préférences, profils, voix/langues, activation de l'IA, notifications IA et assistance après commande restent affichés comme indisponibles tant que leurs contrats backend ne sont pas confirmés.
+- Aucun achat, débit, changement d'abonnement, écriture de mémoire ou mutation de préférence n'est déclenché par ce tableau de bord.
+- Ajout de `tests/ai-buyer-dashboard.test.mjs` et de `docs/AI_BUYER_BACKEND_CONTRACT.md`.
+- Ajout du chargement du module à `site/index.html`. Seul un script externe versionné a été ajouté ; le script inline principal et son hash CSP n'ont pas été modifiés.
+- Le Worker, le SQL, les migrations, les Edge Functions, les secrets et les paramètres Supabase n'ont pas été modifiés.
+
+### Commits de cette branche
+- `9a2aac2eb223d587ff8bcc5c86af497171b857ca` — ajout du tableau de bord.
+- `770ae50a551049561d516f771f2e582bb9f5af6b` — tests de régression dédiés.
+- `1079d1810f23911604385e180f491d87a27ea509` — contrat backend manquant.
+- `a54e0be422ab003aa1b9374acd934f6af0bee624` — chargement du module dans la page.
+
+### Validation et limites
+- Le test statique fourni avec les fichiers de travail a réussi localement sur la version initiale fournie : 4 tests réussis. Ce résultat ne remplace pas la validation de la version commitée.
+- La version de branche et la suite complète du dépôt doivent encore passer `npm ci`, `npm run check`, `npm test` et `npm run dry-run` dans un environnement capable d'installer les dépendances.
+- Aucun test navigateur réel, test Android, test de compte Free/Pro connecté, ni test de transaction n'est revendiqué à ce stade.
+- Le contrat backend manquant est documenté dans `docs/AI_BUYER_BACKEND_CONTRACT.md`. Aucun nom de RPC hypothétique n'a été ajouté.
+- Les PR ouvertes liées à l'historique IA, à la sécurité IA, aux notifications et aux espaces influenceurs restent indépendantes et non fusionnées.
+
