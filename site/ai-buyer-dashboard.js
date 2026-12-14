@@ -66,12 +66,16 @@ function addAccountEntry() {
   const card = assistant?.closest(".lcard");
   if (!assistant || !card || card.querySelector('a.lrow[href="#/ai-acheteur"]')) return;
   const entry = document.createElement("a");
+  const icon = (path, width = 1.7) =>
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + width +
+    '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + '</svg>';
   entry.className = "lrow";
   entry.href = ROUTE;
   entry.setAttribute("aria-label", "Ouvrir le tableau de bord IA Acheteur");
-  const copy = el("span", "", "IA Acheteur");
-  copy.append(el("em", "", "Crédits, utilisation et fonctionnalités"));
-  entry.append(copy);
+  entry.innerHTML =
+    icon('<path d="M12 3 13.5 8.5 19 10l-5.5 1.5L12 17l-1.5-5.5L5 10l5.5-1.5L12 3Z"/><path d="m19 16 .8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"/>', 1.6) +
+    '<span>IA Acheteur<em>Crédits, utilisation et fonctionnalités</em></span>' +
+    icon('<path d="m9 18 6-6-6-6"/>', 2);
   const pro = card.querySelector('a.lrow[href="#/abonnement"]');
   (pro || assistant).insertAdjacentElement("afterend", entry);
 }
