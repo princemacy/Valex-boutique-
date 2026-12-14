@@ -8,8 +8,8 @@
 // message, notification privee, KYC) n'entre dans le cache. Aucun contenu de
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
-// Invalidation explicite du cache precedent (v47 : rechargement des pages partenaires mises a jour).
-const CACHE = "valex-static-v49";
+// Invalidation explicite du cache precedent (v50 : reconciliation et renouvellement des abonnements push).
+const CACHE = "valex-static-v50";
 const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
 const PUBLIC_IMAGE_CACHE_LIMIT = 50;
 const PUBLIC_IMAGE_MAX_BYTES = 1000000;
@@ -27,7 +27,7 @@ const PRECACHE = [
   "/ads.js",
   "/pwa.js?v=20261211-force-update",
   "/push-core.mjs",
-  "/push.js",
+  "/push.js?v=20261214-subscription-recovery1",
   "/locale.js",
   "/account-programs.js?v=20261211-partner-dark1",
   "/influencer-challenges.js?v=20261211-tiered1",
