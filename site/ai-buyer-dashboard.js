@@ -127,7 +127,7 @@ function renderDashboard(root, data) {
   const packs = data.packs.length
     ? data.packs.map((pack) => `
       <div class="vab-credit-cost"><span>${escapeHTML(pack.credits)} crédits</span><strong>${money(pack.price_gds)} GDS</strong></div>`).join("")
-    : '<div class="vab-empty">Aucun pack acheteur n’est actuellement retourné par le serveur.</div>';
+    : data.packsError ? '<div class="vab-empty">La liste des packs acheteur n’a pas pu être vérifiée.</div>' : '<div class="vab-empty">Aucun pack acheteur actif n’est retourné par le serveur.</div>';
   const features = FEATURES.map(([name, status, description]) => `
     <article class="vab-feature">
       <span class="vab-status">${escapeHTML(status)}</span>
@@ -142,7 +142,6 @@ function renderDashboard(root, data) {
       : "Statut Pro indisponible : aucune conclusion sur votre abonnement.";
   const creditLabel = data.credits == null ? "—" : money(data.credits);
   const messageLabel = usage.messages == null ? "—" : money(usage.messages);
-  const userMessageLabel = money(usage.userMessages);
   root.innerHTML = `
     <main class="vab" id="vab-dashboard">
       <section class="vab-hero">
@@ -162,7 +161,7 @@ function renderDashboard(root, data) {
       <section class="vab-columns">
         <article class="vab-card vab-section">
           <h2>Historique des conversations</h2>
-          <p class="vab-muted">Dernière activité : ${escapeHTML(dateTime(usage.latestActivity))}. ${userMessageLabel} messages utilisateur relevés dans les données chargées.</p>
+          <p class="vab-muted">Dernière activité : ${escapeHTML(dateTime(usage.latestActivity))}. Le compteur porte sur les messages accessibles aux règles du compte.</p>
           <div class="vab-list">${conversationRows}</div>
           <p class="vab-foot">L’historique affiché reprend les conversations non archivées du Hub IA. Le Hub peut charger jusqu’à 80 conversations et jusqu’à 60 messages par conversation.</p>
         </article>
@@ -363,6 +362,7 @@ async function fetchDashboardData(user) {
       : null,
     costs,
     packs,
+    packsError: !packsResponse || Boolean(packsResponse.error),
     loadedAt: new Date().toISOString(),
   };
 }
@@ -398,7 +398,7 @@ async function render() {
 function scheduleRender() {
   if (currentRoute() !== ROUTE) return;
   const root = $("#view");
-  if (root?.querySelector("#vab-dashboard") || root?.querySelector(".vab-hero")) return;
+  if (root?.querySelector(".vab")) return;
   window.setTimeout(() => {
     if (currentRoute() === ROUTE) render();
   }, 80);
