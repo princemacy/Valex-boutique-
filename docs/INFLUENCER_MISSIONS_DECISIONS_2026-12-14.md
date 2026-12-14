@@ -317,3 +317,7 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 ### Q135 — Solde de crédits insuffisant
 - Si une action demandée coûte plus que le solde disponible, l’action est bloquée et n’est pas exécutée partiellement.
 - L’interface propose au client deux possibilités : acheter des crédits supplémentaires ou attendre le renouvellement de ses crédits gratuits/inclus.
+
+
+### Q136 — Notifications de renouvellement des crédits
+- Lors du renouvellement des crédits gratuits ou inclus dans le plan Pro, le client reçoit une notification dans l’application, une notification push et un e-mail.
