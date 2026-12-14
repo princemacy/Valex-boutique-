@@ -1,0 +1,55 @@
+/* Bulle de téléversement VAlex — légère, mobile-first et sans dépendance. */
+.vx-video-upload-host{
+  position:fixed;z-index:20050;right:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 82px);
+  width:min(390px,calc(100vw - 24px));pointer-events:none;font-family:var(--ff-b,system-ui,sans-serif)
+}
+.vx-video-upload-card{
+  display:grid;grid-template-columns:58px minmax(0,1fr);align-items:center;gap:13px;
+  padding:13px;border:1px solid rgba(18,18,18,.1);border-radius:18px;
+  background:rgba(255,252,247,.98);color:#171717;box-shadow:0 14px 42px rgba(0,0,0,.2);
+  backdrop-filter:blur(14px);pointer-events:auto;animation:vxUploadIn .24s cubic-bezier(.22,1,.36,1)
+}
+.vx-video-upload-ring{
+  --vx-upload-angle:0deg;position:relative;width:58px;height:58px;border-radius:50%;
+  display:grid;place-items:center;flex:none;
+  background:conic-gradient(#ff6a00 var(--vx-upload-angle),#e9e7e2 0);
+  color:#171717;font-size:13px;font-weight:800;font-variant-numeric:tabular-nums
+}
+.vx-video-upload-ring::before{content:"";position:absolute;inset:5px;border-radius:50%;background:#fffdf9}
+.vx-video-upload-ring span{position:relative;z-index:1}
+.vx-video-upload-content{min-width:0}
+.vx-video-upload-header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.vx-video-upload-header strong{font-size:13px;line-height:1.3;font-weight:800}
+.vx-video-upload-iconbtn{
+  width:28px;height:28px;border-radius:9px;background:#f1eee8;color:#292929;font-size:19px;
+  line-height:1;display:grid;place-items:center;flex:none
+}
+.vx-video-upload-filename{margin-top:2px;color:#676767;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vx-video-upload-track{height:5px;margin-top:8px;border-radius:99px;background:#ebe8e2;overflow:hidden}
+.vx-video-upload-fill{display:block;width:0;height:100%;border-radius:inherit;background:#ff6a00;transition:width .14s linear}
+.vx-video-upload-status{margin-top:6px;color:#303030;font-size:11px;line-height:1.35}
+.vx-video-upload-details{margin-top:2px;color:#777;font-size:10px;font-variant-numeric:tabular-nums;line-height:1.35}
+.vx-video-upload-actions{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
+.vx-video-upload-actions button{border:0;border-radius:8px;padding:6px 9px;font:700 10px var(--ff-b,system-ui,sans-serif);cursor:pointer}
+.vx-video-upload-notify{background:#fff1e6;color:#a84300}
+.vx-video-upload-cancel{background:#f1f1f1;color:#393939}
+.vx-video-upload-actions button:disabled{opacity:.55;cursor:wait}
+.vx-video-upload-actions button[hidden]{display:none}
+.vx-video-upload-card.is-complete .vx-video-upload-ring{background:conic-gradient(#218b52 360deg,#e9e7e2 0)}
+.vx-video-upload-card.is-complete .vx-video-upload-fill{background:#218b52}
+.vx-video-upload-card.is-error .vx-video-upload-ring{background:conic-gradient(#c43b32 var(--vx-upload-angle),#e9e7e2 0)}
+.vx-video-upload-card.is-error .vx-video-upload-fill{background:#c43b32}
+.vx-video-upload-host.is-collapsed .vx-video-upload-card{grid-template-columns:48px minmax(0,1fr);gap:10px;padding:9px 11px}
+.vx-video-upload-host.is-collapsed .vx-video-upload-ring{width:48px;height:48px;font-size:12px}
+.vx-video-upload-host.is-collapsed .vx-video-upload-content>*:not(.vx-video-upload-header){display:none}
+.vx-video-upload-host.is-collapsed .vx-video-upload-header strong{font-size:12px}
+@keyframes vxUploadIn{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(max-width:560px){
+  .vx-video-upload-host{left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 78px);width:auto}
+  .vx-video-upload-card{grid-template-columns:54px minmax(0,1fr);gap:11px;padding:11px;border-radius:16px}
+  .vx-video-upload-ring{width:54px;height:54px}
+}
+@media(prefers-reduced-motion:reduce){
+  .vx-video-upload-card{animation:none}
+  .vx-video-upload-fill{transition:none}
+}
