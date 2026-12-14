@@ -166,7 +166,7 @@
         }).catch(() => {});
       },
       complete() {
-        host.classList.add("is-complete");
+        card.classList.add("is-complete");
         state.render(file.size, true);
         state.setStatus("Envoi terminé — contrôle automatique de la vidéo…");
         cancelButton.hidden = true;
@@ -175,7 +175,7 @@
         state.removeTimer = setTimeout(() => host.remove(), 7000);
       },
       fail(error) {
-        host.classList.add("is-error");
+        card.classList.add("is-error");
         cancelButton.hidden = true;
         notificationButton.hidden = true;
         const cancelled = state.cancelled || (error && error.name === "AbortError");
@@ -229,7 +229,7 @@
   }
 
   // Remplace la fonction globale existante sans modifier le flux métier ni le Worker R2.
-  window.uploadR2Video = async function uploadR2VideoWithProgress(file, kind, id) {
+  window.VAlexVideoUploadWithProgress = async function uploadR2VideoWithProgress(file, kind, id) {
     if (activeUpload) throw new Error("Un téléversement vidéo est déjà en cours.");
     if (!file || !Number.isFinite(file.size) || file.size <= 0) throw new Error("Fichier vidéo vide ou invalide.");
     if (file.size > MAX_VIDEO_BYTES) throw new Error("Vidéo trop lourde : 30 Mo maximum.");
@@ -239,10 +239,11 @@
     const tracker = createTracker(file);
     activeUpload = tracker;
     try {
-      if (typeof sb === "undefined" || !sb.auth || typeof sb.auth.getSession !== "function") {
+      const supabaseClient = window.sb;
+      if (!supabaseClient || !supabaseClient.auth || typeof supabaseClient.auth.getSession !== "function") {
         throw new Error("La session VAlex est indisponible. Rechargez la page et reconnectez-vous.");
       }
-      const { data, error } = await sb.auth.getSession();
+      const { data, error } = await supabaseClient.auth.getSession();
       if (error) throw error;
       const token = data && data.session && data.session.access_token;
       if (!token) throw new Error("Votre session a expiré. Reconnectez-vous avant d’envoyer la vidéo.");
