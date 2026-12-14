@@ -281,3 +281,8 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 ### Q128 — Priorité de traitement des utilisateurs Pro
 - Lorsque les serveurs VAlex sont fortement sollicités, les utilisateurs du plan Pro bénéficient d’une priorité de traitement afin d’obtenir des réponses plus rapides.
 - Cette priorité ne doit pas compromettre la sécurité, l’intégrité des paiements ni la disponibilité minimale du service pour les utilisateurs gratuits.
+
+
+### Q129 — Expiration des crédits non utilisés
+- Les crédits quotidiens ou mensuels non utilisés sont perdus à la fin de leur période de validité.
+- Ils ne sont pas reportés sur la période suivante.
