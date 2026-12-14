@@ -76,3 +76,16 @@ la vérification effectuée.
   arrière ci-dessus, puis corriger sur une branche.
 - Ne jamais ajouter un second système de déploiement concurrent, ni un
   workflow GitHub qui exécute `wrangler deploy` sans autorisation explicite.
+
+
+## Stockage vidéo R2
+
+Le bucket R2 **valexboutique** existant est lié au Worker par **MEDIA_BUCKET**. Les nouveaux fichiers utilisent **videos/staging/** (privé) puis **videos/public/** (approuvé). Ne rendez pas le bucket entier public et n’activez pas le domaine **r2.dev** : le Worker **valexboutique** sert les vidéos approuvées via **/media/videos/<user-id>/r2-<uuid>.<mp4|webm|mov>**.
+
+Les routes serveur **/api/media/video/** vérifient la session Supabase et les enregistrements **media_assets** ou **video_posts**. Les octets sont téléversés directement du navigateur vers le Worker puis R2, sans passer par Supabase Storage. Supabase conserve les réservations de quota et les métadonnées de modération. Les anciennes vidéos sans préfixe **r2-** gardent leur lecture Supabase pendant la migration.
+
+Vérifications après déploiement :
+- Une vidéo libre passe par **/api/media/video/upload**, reste privée pendant le contrôle IA puis devient lisible depuis **/media/videos/** si elle est approuvée.
+- Une vidéo produit suit la même séquence après **storage_claim** et reste rattachée à **media_assets** et **products.video_path**.
+- Une vidéo en attente est lisible dans le QG uniquement via une requête authentifiée ; une URL publique directe ne doit pas fonctionner.
+- La lecture publique doit répondre aux requêtes **Range** avec **206 Partial Content** et **Content-Range**.
