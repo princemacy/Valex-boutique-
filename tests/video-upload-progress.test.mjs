@@ -27,6 +27,8 @@ test("les notifications système sont facultatives et utilisent le service worke
   const serviceWorker = read("site/sw.js");
   assert.match(uploader, /Notification\.requestPermission\(\)/);
   assert.match(uploader, /registration\.showNotification/);
+  assert.match(uploader, /window\.location\.origin \+ "\/#\/videos"/);
+  assert.match(uploader, /navigator\.serviceWorker\.ready/);
   assert.match(uploader, /tag: NOTIFICATION_TAG/);
   assert.match(uploader, /navigator\.serviceWorker\.getRegistration\(\)/);
   assert.match(serviceWorker, /self\.addEventListener\("notificationclick"/);
