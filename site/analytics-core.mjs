@@ -104,14 +104,33 @@ export function buildClientAnalyticsContext({
   };
 }
 
+const MULTI_LABEL_PUBLIC_SUFFIXES = new Set([
+  "co.uk", "org.uk", "ac.uk", "gov.uk",
+  "com.au", "net.au", "org.au",
+  "co.nz", "com.br", "com.mx", "co.jp", "co.in",
+  "com.sg", "com.hk", "com.tr", "com.tw", "com.cn"
+]);
+
+function registrableDomain(hostname) {
+  const host = String(hostname || "").toLowerCase().replace(/^www\\./, "");
+  if (!host || /^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(host) || host.startsWith("[")) return "external";
+  const parts = host.split(".").filter(Boolean);
+  if (parts.length <= 2) return host;
+  const lastTwo = parts.slice(-2).join(".");
+  return MULTI_LABEL_PUBLIC_SUFFIXES.has(lastTwo)
+    ? parts.slice(-3).join(".")
+    : lastTwo;
+}
+
 export function referrerHost(referrer, currentHost = "") {
   const value = cleanString(referrer, 2048);
   if (!value) return "direct";
   try {
     const parsed = new URL(value);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "other";
-    const hostname = parsed.hostname.toLowerCase().slice(0, 120);
-    return hostname === String(currentHost || "").toLowerCase() ? "internal" : hostname;
+    const sourceDomain = registrableDomain(parsed.hostname);
+    const currentDomain = registrableDomain(currentHost);
+    return sourceDomain === currentDomain ? "internal" : sourceDomain;
   } catch (_) {
     return "other";
   }
