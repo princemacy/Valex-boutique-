@@ -59,6 +59,22 @@ async function readVapidKey(client) {
   return value || null;
 }
 
+async function serverSubscriptionStatus(client, subscription) {
+  const { data, error } = await client.rpc("my_push_subscription_status", {
+    p_endpoint: subscription.endpoint,
+  });
+  if (error) {
+    throw new PushError(
+      "statut_serveur_illisible",
+      "VAlex n'a pas pu vérifier l'état de cet abonnement. Réessayez.",
+    );
+  }
+  if (!["active", "revoked", "missing"].includes(data)) {
+    throw new PushError("statut_serveur_invalide", "État de notification invalide.");
+  }
+  return data;
+}
+
 async function workerRegistration() {
   if (!browserSupported()) {
     throw new PushError("non_supporte", "Ce navigateur ne gere pas les notifications.");
@@ -105,14 +121,22 @@ export async function state() {
   let subscribed = false;
 
   if (supported && secureContext) {
+    let client = null;
     try {
-      const client = await waitForClient();
+      client = await waitForClient();
       configured = Boolean(await readVapidKey(client));
     } catch (_) {
       configured = false;
     }
     try {
-      subscribed = Boolean(await currentSubscription());
+      const localSubscription = await currentSubscription();
+      // Une PushSubscription locale peut rester présente après une réponse 404/410.
+      // Seul le statut conservé côté VAlex prouve que cet appareil est encore actif.
+      subscribed = Boolean(
+        localSubscription &&
+        client &&
+        await serverSubscriptionStatus(client, localSubscription) === "active"
+      );
     } catch (_) {
       subscribed = false;
     }
@@ -165,6 +189,21 @@ export async function enable() {
   const registration = await workerRegistration();
 
   let subscription = await registration.pushManager.getSubscription();
+  if (subscription) {
+    const status = await serverSubscriptionStatus(client, subscription);
+    if (status === "revoked") {
+      // 404/410 côté fournisseur : l'ancien endpoint est mort. Il faut créer
+      // un nouvel abonnement navigateur, pas simplement réactiver l'ancien.
+      await subscription.unsubscribe().catch(() => false);
+      subscription = await registration.pushManager.getSubscription();
+      if (subscription) {
+        throw new PushError(
+          "ancien_abonnement_non_supprime",
+          "L'ancien abonnement est expiré. Supprimez les données du site puis réessayez.",
+        );
+      }
+    }
+  }
   if (!subscription) {
     try {
       subscription = await registration.pushManager.subscribe({
