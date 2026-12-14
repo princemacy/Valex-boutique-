@@ -22,6 +22,9 @@ const AI_AGENT_PATTERNS = Object.freeze([
   { agent: "openai_gptbot", accessMode: "training_crawl", pattern: /\bGPTBot(?:\/[0-9.]+)?\b/i },
   { agent: "openai_oai_searchbot", accessMode: "ai_search_crawl", pattern: /\bOAI-SearchBot(?:\/[0-9.]+)?\b/i },
   { agent: "openai_chatgpt_user", accessMode: "user_triggered_fetch", pattern: /\bChatGPT-User(?:\/[0-9.]+)?\b/i },
+  { agent: "anthropic_claudebot", accessMode: "training_crawl", pattern: /\bClaudeBot(?:\/[0-9.]+)?\b/i },
+  { agent: "anthropic_claude_searchbot", accessMode: "ai_search_crawl", pattern: /\bClaude-SearchBot(?:\/[0-9.]+)?\b/i },
+  { agent: "anthropic_claude_user", accessMode: "user_triggered_fetch", pattern: /\bClaude-User(?:\/[0-9.]+)?\b/i }
   { agent: "perplexity_bot", accessMode: "search_crawl", pattern: /\bPerplexityBot(?:\/[0-9.]+)?\b/i },
   { agent: "perplexity_user", accessMode: "user_triggered_fetch", pattern: /\bPerplexity-User(?:\/[0-9.]+)?\b/i }
 ]);
