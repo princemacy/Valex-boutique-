@@ -170,3 +170,9 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - L’IA Acheteur permet à un client de surveiller un produit et de recevoir automatiquement une notification lorsque son prix baisse.
 - Les alertes sont personnalisables par le client.
 - Les paramètres précis de personnalisation (seuil de baisse, durée de surveillance, fréquence/canal des notifications) restent à définir.
+
+
+### Q111 — Seuils personnalisables des alertes de prix
+- L’acheteur peut définir un prix cible précis : il reçoit une notification lorsque le prix atteint ce montant ou passe en dessous.
+- L’acheteur peut aussi définir un pourcentage minimal de baisse qui déclenche une notification.
+- Les deux modes sont disponibles ; l’acheteur choisit celui qui lui convient pour chaque surveillance.
