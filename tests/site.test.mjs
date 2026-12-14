@@ -1391,7 +1391,11 @@ test("les entrées IA Acheteur et VAlex Pro sont injectées une seule fois aprè
     body: { appendChild() {} },
     querySelector: (selector) => selector === '#view .lcard a.lrow[href="#/assistant"]' ? assistant : null,
     getElementById: (id) => id === "view" ? view : null,
-    createElement: () => ({ attributes: {}, setAttribute(k,v){this.attributes[k]=v;}, addEventListener(){}, className:"", href:"", innerHTML:"" }),
+    createElement: () => ({
+      attributes: {}, setAttribute(k,v){this.attributes[k]=v;}, addEventListener(){},
+      insertAdjacentElement: (_position, element) => { inserted.push(element); },
+      className:"", href:"", innerHTML:""
+    }),
     addEventListener() {}
   };
   class Observer {
