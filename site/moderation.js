@@ -158,8 +158,33 @@ export async function loadReviewed({ limit = 30 } = {}) {
   return withShopNames(data);
 }
 
+const r2PreviewUrls = new Map();
+function isR2VideoPath(path) {
+  const parts = String(path || "").split("/");
+  return parts.length === 2 && /^r2-[0-9a-f-]{36}\.(?:mp4|webm|mov)$/i.test(parts[1]);
+}
 export async function previewMedia(assetId) {
-  const { data, error } = await client().functions.invoke("valex-media-moderation", {
+  const sb = client();
+  const { data: media, error: mediaError } = await sb.from("media_assets")
+    .select("kind,storage_path").eq("id", assetId).maybeSingle();
+  if (!mediaError && media?.kind === "video" && isR2VideoPath(media.storage_path)) {
+    const { data: auth, error: authError } = await sb.auth.getSession();
+    const token = auth?.session?.access_token;
+    if (authError || !token) throw new Error("Session VAlex requise pour prévisualiser cette vidéo.");
+    const response = await fetch("/api/media/video/preview?assetId=" + encodeURIComponent(assetId), {
+      headers: { Authorization: "Bearer " + token },
+    });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
+      throw new Error(payload.error || "Aperçu privé R2 indisponible.");
+    }
+    const previous = r2PreviewUrls.get(assetId);
+    if (previous) URL.revokeObjectURL(previous);
+    const url = URL.createObjectURL(await response.blob());
+    r2PreviewUrls.set(assetId, url);
+    return url;
+  }
+  const { data, error } = await sb.functions.invoke("valex-media-moderation", {
     body: { action: "preview", assetId },
   });
   if (error || !data?.signedUrl) throw new Error(errorText(error || new Error("Aperçu privé indisponible.")));
