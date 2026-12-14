@@ -85,3 +85,11 @@ Les seules données affichées comme actives dans la tranche 1 sont celles lues 
 - Dans les modules frontend audités, `KNOWN_KINDS` expose `support_opened`, `support_reply`, `support_status`, `support_assigned` et `dispute_staff`. Les familles dynamiques connues sont `order_*`, `withdrawal_*` et `ad_*`. Aucun type explicite de renouvellement de crédits ou d'occasion IA n'a été trouvé dans cette liste.
 - L'interface actuelle ne permet donc pas de confirmer si la notification Q136 est effectivement envoyée par e-mail ou si elle est déjà opérationnelle. Ne pas supprimer ni modifier ce canal sans audit backend autorisé et décision distincte.
 - Le moteur d'occasions IA, les quatre niveaux de priorité, les contrôles indépendants et la déduplication des alertes critiques restent à construire/contractualiser.
+
+## 13. Migration des anciens historiques IA — vérification de dépôt
+
+- `site/ai-hub.js` appelle `import_legacy_ai_history` pour migrer les anciens fils `valex-studio-v2:<user_id>` et le transcript de support `valex_agent_chat_v1`.
+- En cas d'échec de l'appel, le code actuel conserve les données locales et écrit un avertissement ; il ne supprime le cache qu'après réussite. Ce comportement de conservation ne doit pas être supprimé.
+- La migration `20261210184903_import_owner_verified_legacy_ai_history.sql` est présente dans la PR ouverte #149, mais n'a pas été trouvée sur `main` lors de cet audit. La PR #149 est non fusionnable à l'état observé et son contrat ne doit pas être considéré comme livré dans le dépôt de production.
+- Le déploiement éventuel de cette RPC dans le projet Supabase distant n'a pas été vérifié, volontairement, car cette mission interdit tout accès au projet Supabase.
+- L'export du tableau de bord ne lit que les conversations déjà enregistrées dans `ai_conversations` et `ai_conversation_messages`. Les anciens historiques encore présents dans le navigateur ne sont pas inclus. Le tableau de bord ne les importe pas, ne les supprime pas et n'écrit rien dans le stockage navigateur.
