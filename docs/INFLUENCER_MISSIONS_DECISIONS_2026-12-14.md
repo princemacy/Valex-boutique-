@@ -414,3 +414,8 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - Décision : avant toute alerte critique, l’IA effectue plusieurs vérifications indépendantes et signale clairement toute incertitude.
 - La vérification doit notamment éviter de présenter comme certaines des informations non confirmées ; les sources, critères et nombre de contrôles restent à définir.
 - Réponse utilisateur : « C ».
+
+### Q154 — Sources de vérification des prix et des offres
+- Décision : l’IA peut utiliser toutes les sources disponibles pour vérifier les prix et les offres, avec un système de classement de leur fiabilité.
+- Les critères de fiabilité, les sources admissibles et les règles de résolution des contradictions restent à définir. L’IA doit signaler les incertitudes et ne pas traiter une source peu fiable comme une confirmation.
+- Réponse utilisateur : « C ».
