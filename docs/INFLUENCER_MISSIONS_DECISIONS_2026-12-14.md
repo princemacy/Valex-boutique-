@@ -434,3 +434,8 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - Décision : la limite de produits surveillés par client est évolutive selon son forfait et ses crédits.
 - Les plafonds exacts par forfait, le coût éventuel en crédits et le comportement lorsque la limite est atteinte restent à définir.
 - Réponse utilisateur : « D ».
+
+### Q158 — Réaction lorsque la limite de surveillance est atteinte
+- Décision : l’IA propose les deux possibilités, selon les limites applicables au compte : acheter des crédits supplémentaires ou passer au plan Pro si celui-ci donne accès à une limite supérieure.
+- Les plafonds précis et les règles d’éligibilité à chaque option restent à définir ; aucune souscription ni aucun achat ne doit être effectué automatiquement.
+- Réponse utilisateur : « C ».
