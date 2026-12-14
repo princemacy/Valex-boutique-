@@ -212,3 +212,9 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - En mode live, l’IA Acheteur peut remplir les champs, sélectionner les variantes et préparer la commande directement dans l’interface.
 - Le client conserve le contrôle final : il doit lui-même vérifier et confirmer le paiement.
 - L’IA ne peut ni déclencher ni confirmer le paiement au nom du client.
+
+
+### Q118 — Assistance volontaire après commande
+- Après le paiement, l’IA Acheteur peut continuer à accompagner le client en mode live : suivi de commande, notifications, estimation de livraison, détection des retards et assistance en cas de problème.
+- Cette assistance après commande est facultative et doit être activée volontairement par le client ; elle ne démarre pas automatiquement sans son accord.
+- Le client peut choisir de l'activer ou non.
