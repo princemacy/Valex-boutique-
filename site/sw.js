@@ -8,8 +8,8 @@
 // message, notification privee, KYC) n'entre dans le cache. Aucun contenu de
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
-// Invalidation explicite du cache precedent (v47 : rechargement des pages partenaires mises a jour).
-const CACHE = "valex-static-v48";
+// Invalidation explicite du cache precedent (v48 : tableau de bord IA Acheteur).
+const CACHE = "valex-static-v49";
 const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
 const PUBLIC_IMAGE_CACHE_LIMIT = 50;
 const PUBLIC_IMAGE_MAX_BYTES = 1000000;
@@ -32,6 +32,9 @@ const PRECACHE = [
   "/account-programs.js?v=20261211-partner-dark1",
   "/influencer-challenges.js?v=20261211-tiered1",
   "/account-security.js",
+  "/va-pro-buyer-dashboard.js",
+  "/ai-buyer-dashboard.js",
+  "/ai-buyer-dashboard-core.mjs",
   "/partner-dashboard.js?v=20261213-directory-requests1",
   "/partner-dashboard.css?v=20261213-directory-requests1",
   "/loading-animations.css?v=20261210-4",
