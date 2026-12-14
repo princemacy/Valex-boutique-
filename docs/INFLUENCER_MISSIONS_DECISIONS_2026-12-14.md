@@ -236,3 +236,8 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - L’IA Acheteur conserve un historique complet de ses interventions après commande.
 - Le client peut consulter cet historique et le supprimer.
 - L’historique comprend les problèmes signalés, les échanges avec les vendeurs et les solutions apportées.
+
+
+### Q121 — Langues de l’IA Acheteur
+- L’IA Acheteur prend en charge le français, le créole haïtien, l’anglais et l’espagnol.
+- Elle détecte automatiquement la langue utilisée par le client et adapte ses réponses à cette langue.
