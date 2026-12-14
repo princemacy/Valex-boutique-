@@ -379,3 +379,8 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - Décision : le client peut consulter les profils utilisés et les dates auxquelles ils ont été utilisés ou changés.
 - L’historique n’affiche pas les raisons des suggestions de changement de profil.
 - Réponse utilisateur : « B ».
+
+### Q147 — Notifications intelligentes pour les occasions
+- Décision : l’IA envoie une notification immédiate pour chaque occasion intéressante détectée, notamment une baisse de prix, une meilleure offre ou un produit correspondant aux préférences du client.
+- Les préférences de notification, les seuils anti-spam et les limites de fréquence restent à définir afin d’éviter les alertes répétitives ou peu pertinentes.
+- Réponse utilisateur : « A ».
