@@ -389,3 +389,8 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - Décision : le client peut activer ou désactiver indépendamment chaque catégorie de notifications, sans désactiver l’IA dans son ensemble.
 - Les catégories exactes à exposer dans les réglages restent à définir.
 - Réponse utilisateur : « A ».
+
+### Q149 — Canaux de notification de l’IA Acheteur
+- Décision : les notifications sont envoyées dans VAlex et par notifications push.
+- L’e-mail et WhatsApp ne sont pas retenus comme canaux de notification pour cette fonctionnalité.
+- Réponse utilisateur : « A ».
