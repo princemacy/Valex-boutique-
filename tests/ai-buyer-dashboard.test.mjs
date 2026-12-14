@@ -38,7 +38,7 @@ test("l'export est limité au compte connecté et annonce son périmètre", () =
   assert.match(src, /\.eq\("user_id", userId\)/);
   assert.match(src, /conversations_only/);
   assert.match(src, /possible_truncation/);
-  assert.match(src, /conversations uniquement/);
+  assert.match(src, /conversations déjà enregistrées côté serveur uniquement/);
   assert.match(src, /anciens historiques encore présents dans le navigateur ne sont pas inclus/);
 });
 
