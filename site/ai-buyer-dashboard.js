@@ -11,10 +11,14 @@ const MAX_MESSAGES_PER_CONVERSATION = 60;
 const STYLE_ID = "vab-dashboard-styles";
 
 const FEATURES = [
+  ["Comparaison avancée des offres", "Partielle", "Le Hub fournit des résultats de catalogue, mais aucun écran vérifié ne compare encore variantes, livraison, coût total et sources datées."],
+  ["Disponibilité et fraîcheur du stock", "Non confirmées", "Le catalogue expose certains stocks, sans contrat de vérification en temps réel ni horodatage fiable présenté à l’acheteur."],
   ["Surveillance des produits", "Non raccordée", "Les produits surveillés et leur état de suspension ne disposent pas encore d’un contrat de lecture client vérifié."],
   ["Alertes et historique des prix", "Non raccordés", "Aucun endpoint client confirmé pour les seuils, les graphiques, les prix minimum/maximum ou les dates de vérification."],
   ["Mémoire et préférences", "Lecture indisponible", "Aucun accès de lecture dédié n’a été confirmé. Aucun contrôle de modification ou de suppression n’est proposé."],
   ["Profils de comportement", "Non raccordés", "Les profils Expert, Conseiller, Assistant discret et Commercial ne sont pas encore reliés à un contrat serveur confirmé."],
+  ["Historique détaillé des crédits", "Lecture indisponible", "Le Hub lit le solde et les coûts, mais aucun historique client des mouvements, expirations et renouvellements n’est exposé."],
+  ["Langues de conversation", "Partielles", "Le flux actuellement vérifié transmet français ou créole haïtien ; anglais, espagnol et détection complète ne sont pas raccordés à ce parcours."],
   ["Voix en direct", "Indisponible", "Le Hub actuellement livré ne fournit pas de parcours vocal bidirectionnel vérifié."],
   ["Notifications IA", "Non raccordées", "Les réglages globaux VAlex existent, mais pas les catégories, niveaux et règles de priorité propres à l’IA Acheteur."],
   ["Checkout et suivi après commande", "Non raccordés", "Aucune intégration vérifiée ne permet à l’IA d’agir dans le checkout ou de suivre volontairement une commande."],
@@ -171,7 +175,7 @@ function renderDashboard(root, data) {
           ${costs}
           <h2 style="margin-top:18px">Packs affichés par le serveur</h2>
           ${packs}
-          <p class="vab-foot">L’achat de crédits n’est pas lancé depuis ce tableau de bord. Le Hub IA actuel affiche également les packs sans activer leur paiement.</p>
+          <p class="vab-foot">L’achat de crédits n’est pas lancé depuis ce tableau de bord. Le Hub IA actuel affiche également les packs sans activer leur paiement. La page VAlex Pro présente les offres, mais la sélection n’y déclenche pas encore de paiement.</p>
         </article>
       </section>
       <section class="vab-section">
@@ -226,8 +230,10 @@ function bindActions(root) {
         const link = document.createElement("a");
         link.href = url;
         link.download = "valex-ia-acheteur-export.json";
+        document.body.appendChild(link);
         link.click();
-        URL.revokeObjectURL(url);
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
         if (status) status.textContent = "Export JSON préparé. Il contient uniquement les données réellement accessibles indiquées dans le fichier.";
       } else {
         openPrintableReport(payload);
@@ -345,7 +351,7 @@ async function fetchDashboardData(user) {
   }
 
   const planData = planResponse?.data || null;
-  const credits = creditResponse && !creditResponse.error
+  const credits = creditResponse && !creditResponse.error && Array.isArray(creditResponse.data?.balances)
     ? getBuyerCreditBalance(creditResponse.data)
     : null;
   const costs = getBuyerCosts(planData?.costs);
@@ -404,10 +410,6 @@ function scheduleRender() {
   }, 80);
 }
 
-function watchRoute() {
-  if (currentRoute() === ROUTE) scheduleRender();
-}
-
 function mount() {
   addStyles();
   window.addEventListener("hashchange", () => {
@@ -420,7 +422,7 @@ function mount() {
   const root = $("#view");
   if (root && !rootObserver) {
     rootObserver = new MutationObserver(() => {
-      if (currentRoute() === ROUTE && !root.querySelector("#vab-dashboard") && !root.querySelector(".vab-hero")) {
+      if (currentRoute() === ROUTE && !root.querySelector(".vab")) {
         scheduleRender();
       }
     });
