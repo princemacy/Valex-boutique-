@@ -490,7 +490,7 @@ async function challengeMedia(request, env, url) {
         customMetadata: { ownerId: identity.user.id, visibility: "private", scope, uploadedAt: new Date().toISOString() }
       });
     } catch (error) {
-      console.error("[VALEX_MEDIA_UPLOAD]", error && (error.stack || error.message) || String(error));
+      console.error(JSON.stringify({ event: "VALEX_MEDIA_UPLOAD", error_type: error && error.name ? String(error.name).slice(0, 40) : "Error" }));
       const tooLarge = error && error.message === "MEDIA_SIZE_LIMIT";
       return new Response(JSON.stringify({ error: tooLarge ? "La preuve dépasse la taille maximale autorisée." : "Échec de l’enregistrement du fichier." }), { status: tooLarge ? 413 : 502, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
     }
@@ -693,7 +693,7 @@ async function r2VideoHandler(request, env, url) {
         }
       });
     } catch (error) {
-      console.error("[VALEX_R2_VIDEO_UPLOAD]", error && (error.stack || error.message) || String(error));
+      console.error(JSON.stringify({ event: "VALEX_R2_VIDEO_UPLOAD", error_type: error && error.name ? String(error.name).slice(0, 40) : "Error" }));
       const tooLarge = error && error.message === "R2_VIDEO_SIZE_LIMIT";
       return r2Json({ error: tooLarge ? "video_size_exceeded" : "r2_upload_failed" }, tooLarge ? 413 : 502);
     }
@@ -763,7 +763,7 @@ async function r2VideoHandler(request, env, url) {
         customMetadata: { ...meta, visibility: "public", publishedAt: new Date().toISOString() }
       });
       try { await env.MEDIA_BUCKET.delete(stagingKey); }
-      catch (error) { console.error("[VALEX_R2_VIDEO_STAGE_CLEANUP]", error && (error.message || error) || String(error)); }
+      catch (error) { console.error(JSON.stringify({ event: "VALEX_R2_VIDEO_STAGE_CLEANUP", error_type: error && error.name ? String(error.name).slice(0, 40) : "Error" })); }
       return r2Json({ status: "published", url: "/media/videos/" + row.storage_path });
     }
 
@@ -949,7 +949,7 @@ export default {
         headers.set("cache-control", "public, max-age=3600");
         return new Response(req.method === "HEAD" ? null : asset.body, { status: asset.status, statusText: asset.statusText, headers });
       } catch (error) {
-        console.error("[VALEX_PUBLIC_PAGE_RENDER]", u.pathname, error && (error.stack || error.message) || String(error));
+        console.error(JSON.stringify({ event: "VALEX_PUBLIC_PAGE_RENDER", route: publicPageCategory(u.hostname, u.pathname) || "other_public_page", error_type: error && error.name ? String(error.name).slice(0, 40) : "Error" }));
         try {
           const sourcePath = "/faq-source.htm";
           const raw = await env.ASSETS.fetch(new Request(new URL(sourcePath, u), req));
@@ -963,7 +963,7 @@ export default {
             return new Response(req.method === "HEAD" ? null : raw.body, { status: raw.status, statusText: raw.statusText, headers });
           }
         } catch (fallbackError) {
-          console.error("[VALEX_PUBLIC_PAGE_ASSET_FALLBACK]", u.pathname, fallbackError && (fallbackError.stack || fallbackError.message) || String(fallbackError));
+          console.error(JSON.stringify({ event: "VALEX_PUBLIC_PAGE_ASSET_FALLBACK", route: publicPageCategory(u.hostname, u.pathname) || "other_public_page", error_type: fallbackError && fallbackError.name ? String(fallbackError.name).slice(0, 40) : "Error" }));
         }
         const isAbout = u.pathname === "/a-propos";
         const title = isAbout ? "À propos de VAlex Boutique" : "Questions fréquentes — VAlex Boutique";
