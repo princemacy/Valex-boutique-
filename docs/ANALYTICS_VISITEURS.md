@@ -43,7 +43,7 @@ Le Worker `site/_worker.js` observe uniquement les requêtes `GET` et `HEAD` rec
 - catégorie d'agent IA déclarée comme vérifiée par Cloudflare (`AI Assistant`, `AI Crawler` ou `AI Search`), lorsque la métadonnée est fournie ;
 - User-Agent correspondant à un agent connu. Dans ce cas, l'étiquette est marquée `user_agent_claim` et n'est **pas** considérée comme une authentification de l'émetteur.
 
-Les étiquettes incluses dans cette version sont `GPTBot`, `OAI-SearchBot`, `ChatGPT-User`, `PerplexityBot` et `Perplexity-User`. Leur usage est séparé : par exemple, OpenAI distingue son robot d'exploration GPTBot, son robot de recherche OAI-SearchBot et l'agent ChatGPT-User déclenché par une action de l'utilisateur ; Perplexity distingue pareillement PerplexityBot et Perplexity-User. Les User-Agents et catégories doivent être réexaminés périodiquement : ils peuvent évoluer et un User-Agent peut être falsifié.
+Les étiquettes incluses dans cette version sont `GPTBot`, `OAI-SearchBot`, `ChatGPT-User`, `ClaudeBot`, `Claude-SearchBot`, `Claude-User`, `PerplexityBot` et `Perplexity-User`. Leur usage est séparé : par exemple, OpenAI distingue son robot d'exploration GPTBot, son robot de recherche OAI-SearchBot et l'agent ChatGPT-User déclenché par une action de l'utilisateur ; Perplexity distingue pareillement PerplexityBot et Perplexity-User. Les User-Agents et catégories doivent être réexaminés périodiquement : ils peuvent évoluer et un User-Agent peut être falsifié.
 
 ### Champs du journal Cloudflare
 
