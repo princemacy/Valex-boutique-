@@ -128,3 +128,15 @@ Le dépôt public est la source de vérité de production. Au 6 décembre 2026 :
   dans le HTML, le JavaScript public ou les réponses clientes.
 - Le QG dispose d'un diagnostic des connexions sans génération facturée et
   d'un formulaire OpenCode réservé à l'administrateur avec MFA.
+
+
+## Vidéos et Cloudflare R2
+
+Les nouvelles vidéos ne sont plus téléversées dans Supabase Storage. Le bucket R2 existant **valexboutique**, lié au Worker par **MEDIA_BUCKET**, reçoit les fichiers sous deux préfixes :
+
+- **videos/staging/** : fichiers privés avant et pendant la modération.
+- **videos/public/** : fichiers approuvés, servis par le Worker sur **/media/videos/** avec prise en charge des requêtes HTTP Range.
+
+Supabase conserve les données métier (auteur, boutique, produit, quotas, état de modération, commentaires, favoris et relations). Les vidéos anciennes qui résident encore dans Supabase restent lisibles ; les nouveaux chemins **r2-UUID.extension** sont servis depuis R2.
+
+L’envoi direct au bucket R2 n’est pas exposé au navigateur. Le navigateur envoie le fichier au Worker authentifié ; le Worker vérifie la session et la ligne métier avant d’écrire dans le préfixe privé. La publication est possible uniquement après que la fonction de modération a marqué le média comme approuvé ou publié. Le bucket ne possède pas de domaine public R2 : les lectures publiques passent par le Worker, qui vérifie les métadonnées de visibilité.
