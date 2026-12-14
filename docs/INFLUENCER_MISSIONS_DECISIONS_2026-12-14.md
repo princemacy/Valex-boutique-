@@ -326,3 +326,9 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 ### Q137 — Tableau de bord dédié à l’IA Acheteur
 - Une page dédiée permet au client de gérer l’ensemble de son IA Acheteur.
 - Elle regroupe les statistiques d’utilisation, le solde et l’historique des crédits, les préférences et la mémoire personnalisée, les alertes de prix, les paramètres vocaux et la gestion du plan Pro.
+
+
+### Q138 — Export des données de l’IA Acheteur
+- Le client peut télécharger une copie complète des données liées à son IA Acheteur.
+- Deux formats d’export sont proposés : PDF et JSON.
+- L’export couvre l’historique, les préférences, la mémoire personnalisée, les alertes et les conversations.
