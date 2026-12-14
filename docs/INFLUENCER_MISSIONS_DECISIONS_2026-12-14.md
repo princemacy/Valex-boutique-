@@ -246,3 +246,8 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 ### Q122 — Conversation vocale de l’IA Acheteur
 - L’IA Acheteur propose une conversation vocale bidirectionnelle en direct : le client peut parler naturellement et recevoir des réponses orales.
 - Le client peut à tout moment revenir au mode texte.
+
+
+### Q123 — Personnalité et voix de l’IA Acheteur
+- Le client peut personnaliser le style de communication et la voix de l’IA Acheteur.
+- Le choix du style et de la voix appartient au client ; les options disponibles et leurs paramètres restent à définir.
