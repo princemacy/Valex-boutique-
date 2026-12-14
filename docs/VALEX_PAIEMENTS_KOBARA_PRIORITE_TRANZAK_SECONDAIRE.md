@@ -93,6 +93,7 @@ La documentation de l'API standard Tranzak indique les méthodes `moncash`, `nat
 - Un remboursement client est une écriture interne VAlex, après demande, vérification, décision par un administrateur autorisé avec MFA renforcée, puis écriture comptable idempotente.
 - Le remboursement est crédité dans le portefeuille VAlex, pas envoyé à MonCash ou NatCash par le prestataire.
 - Les opérations internes doivent être couvertes par une réserve de liquidité adéquate : le fait de créditer un portefeuille VAlex n'annule pas les frais déjà prélevés par Tranzak et n'entraîne pas de remboursement externe au marchand.
+- Le choix de traiter les remboursements dans VAlex ne supprime pas les obligations du marchand vis-à-vis de Tranzak : les conditions Tranzak indiquent que les frais de transaction ne sont pas remboursables et que les rétrofacturations/litiges imputables au marchand restent à sa charge. Les CGV et le service client VAlex doivent donc expliquer clairement le traitement interne des crédits et les cas de contestation.
 - Si un client doit récupérer des espèces à l'extérieur, ce cas relève d'un processus séparé et explicitement autorisé par VAlex, jamais d'un appel automatique Tranzak.
 
 ## 7. Secrets Vault à créer — ne jamais les mettre dans le navigateur
