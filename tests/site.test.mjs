@@ -1635,7 +1635,7 @@ test("le service worker invalide le cache précédent et précache les animation
   assert.ok(embedded.includes("PUBLIC_IMAGE_CACHE"), "Worker must serve the public image cache handler");
   assert.ok(embedded.includes("PUBLIC_MEDIA_PATH"), "Worker must serve the approved public media path guard");
   assert.ok(embedded.includes("/partner-dashboard.css?v=20261213-directory-requests1"));
-  assert.ok(embedded.includes("/partner-dashboard.js?v=20261213-directory-requests1"));
+  assert.ok(embedded.includes("/partner-dashboard.js?v=20261214-overview-tabs1"));
   assert.ok(embedded.includes("/account-messaging.css?v=20261211-5"));
   assert.match(worker, /"\/loading-animations\.css\?v=20261210-4"/);
   assert.match(worker, /"\/loading-animations\.js\?v=20261210-4"/);
@@ -1806,7 +1806,7 @@ test("les invitations suivent les étapes e-mail, acceptation et activation des 
 test("les ressources partenaires sont versionnées et le cache PWA est invalidé", () => {
   const html = site("index.html");
   const sw = site("sw.js");
-  assert.ok(html.includes("/partner-dashboard.js?v=20261213-directory-requests1"));
+  assert.ok(html.includes("/partner-dashboard.js?v=20261214-overview-tabs1"));
   assert.ok(html.includes("/partner-dashboard.css?v=20261213-directory-requests1"));
   assert.ok(sw.includes('const CACHE = "valex-static-v48"'));
   assert.ok(sw.includes("/partner-dashboard.css?v=20261213-directory-requests1"));
@@ -1992,4 +1992,31 @@ test("les champs vidéo et les documents vendeur laissent choisir un fichier sur
   assert.match(html, /id="vf_'\+k\+'"\s+accept="image\/\*"\s+class="sr"/);
   assert.doesNotMatch(html, /id="vf_'\+k\+'"\s+accept="image\/\*"\s+capture=/);
   assert.match(html, /id="pCam" accept="image\/\*" capture="environment"/);
+});
+
+
+test("le résumé complet du tableau de bord partenaire n’apparaît que sur Vue d’ensemble", () => {
+  const dashboard = site("partner-dashboard.js");
+  const html = site("index.html");
+  const worker = site("sw.js");
+
+  assert.match(dashboard, /function isOverviewTab\(tab\) \{ return tab === "overview"; \}/);
+  assert.match(dashboard, /function pageFrame\([^)]*showIntro = true\)/);
+  const frameStart = dashboard.indexOf("function pageFrame(");
+  const frameEnd = dashboard.indexOf("\n  function setDashboardDrawer", frameStart);
+  assert.ok(frameEnd > frameStart, "pageFrame est isolée");
+  const frame = dashboard.slice(frameStart, frameEnd);
+  assert.match(frame, /if \(showIntro\)/);
+
+  const renderStart = dashboard.indexOf("renderCurrent = () =>");
+  const renderEnd = dashboard.indexOf("\n      };", renderStart);
+  assert.ok(renderEnd > renderStart, "fonction renderCurrent trouvée");
+  const render = dashboard.slice(renderStart, renderEnd);
+  const overviewCall = render.indexOf("renderTopDashboard(layout.content, S.data)");
+  assert.ok(overviewCall > 0, "le résumé existe dans le rendu");
+  assert.match(render.slice(Math.max(0, overviewCall - 70), overviewCall), /if \(isOverviewTab\(S\.tab\)\)\s*$/);
+  assert.equal((render.match(/renderTopDashboard\(layout\.content, S\.data\)/g) || []).length, 1);
+
+  assert.match(html, /src="\/partner-dashboard\.js\?v=20261214-overview-tabs1"/);
+  assert.match(worker, /"\/partner-dashboard\.js\?v=20261214-overview-tabs1"/);
 });
