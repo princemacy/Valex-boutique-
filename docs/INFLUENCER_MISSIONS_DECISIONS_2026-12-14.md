@@ -306,3 +306,9 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 ### Q133 — Historique détaillé des crédits
 - Le client dispose d’un historique détaillé de sa consommation et de ses mouvements de crédits.
 - Chaque opération indique le message ou l’action concernée, son coût en crédits, la date, le solde avant et après l’opération, ainsi que les crédits achetés et expirés.
+
+
+### Q134 — Débit automatique des crédits
+- Les crédits sont débités automatiquement selon le barème affiché dans les paramètres.
+- Aucune confirmation supplémentaire n’est demandée avant chaque action payante.
+- Le coût doit rester consultable et transparent dans l’interface et dans l’historique détaillé des crédits.
