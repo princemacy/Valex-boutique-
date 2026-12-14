@@ -301,3 +301,8 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 
 ### Q132 — Remboursement des packs de crédits achetés
 - Aucun remboursement n’est accordé après l’achat d’un pack de crédits, y compris lorsque les crédits n’ont pas été utilisés.
+
+
+### Q133 — Historique détaillé des crédits
+- Le client dispose d’un historique détaillé de sa consommation et de ses mouvements de crédits.
+- Chaque opération indique le message ou l’action concernée, son coût en crédits, la date, le solde avant et après l’opération, ainsi que les crédits achetés et expirés.
