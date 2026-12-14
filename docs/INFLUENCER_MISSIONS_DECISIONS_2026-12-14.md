@@ -424,3 +424,8 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - Décision : si des sources fiables affichent des prix différents pour le même produit, l’IA effectue des vérifications supplémentaires et retient le prix confirmé le plus récent.
 - Les autres résultats sont conservés à titre de comparaison. L’IA doit afficher les dates et les sources pertinentes et signaler toute divergence non résolue ; elle ne doit pas présenter un prix non confirmé comme certain.
 - Réponse utilisateur : « C ».
+
+### Q156 — Fraîcheur des prix et disponibilités
+- Décision : l’IA actualise les prix et les disponibilités en temps réel, dès que les sources et intégrations permettent une mise à jour.
+- Limite opérationnelle : si une source ne fournit pas de données en temps réel, l’IA doit afficher la date ou l’heure de dernière vérification et ne pas présenter une donnée ancienne comme actuelle.
+- Réponse utilisateur : « A ».
