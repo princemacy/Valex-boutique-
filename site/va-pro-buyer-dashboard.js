@@ -1,7 +1,6 @@
 import "./ai-buyer-dashboard.js";
 
-/* VAlex Pro — accès dans le tableau de bord acheteur.
-   Le lien mène à la section Pro existante (#/abonnement). */
+/* Entrées du tableau de bord IA Acheteur et de VAlex Pro dans le compte. */
 (() => {
   'use strict';
   const icon = (path, width = 1.7) =>
