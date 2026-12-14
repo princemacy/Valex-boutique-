@@ -7599,6 +7599,30 @@ new MutationObserver(()=>{ clearTimeout(window.__g1); window.__g1=setTimeout(()=
    ========================================================== */
 Object.assign(I,{ idcard:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2.2"/><path d="M6 16c.6-1.6 1.8-2.4 3-2.4s2.4.8 3 2.4M14 10h4M14 13h3"/>' });
 /* ---------- Notifications Web Push natives VAlex ----------------------- */
+async function activatePendingSignupPush(){
+  if(!S.user)return false;
+  const storageKey='valex_push_after_signup';
+  let pendingValue='';
+  try{pendingValue=localStorage.getItem(storageKey)||'';localStorage.removeItem(storageKey);}catch(_){}
+  try{
+    const sessionValue=sessionStorage.getItem(storageKey)||'';
+    sessionStorage.removeItem(storageKey);
+    if(!pendingValue)pendingValue=sessionValue;
+  }catch(_){}
+  if(!pendingValue)return false;
+  // Le compte doit correspondre à l'adresse saisie au moment de l'inscription.
+  if(pendingValue!=='1'&&String(S.user.email||'').trim().toLowerCase()!==pendingValue.trim().toLowerCase())return false;
+  if(!window.VAlexPush||!window.isSecureContext||!('Notification' in window)||Notification.permission!=='granted')return false;
+  try{
+    // enable() réutilise l'abonnement navigateur existant et l'enregistre pour ce compte.
+    await window.VAlexPush.enable();
+    toast('Notifications push activées sur cet appareil.');
+    return true;
+  }catch(_){
+    toast('Compte créé. Activez les notifications depuis Mon compte.');
+    return false;
+  }
+}
 async function alertsCard(compact){
   if(!S.user||!window.VAlexPush)return '';
   let st;
@@ -10306,6 +10330,7 @@ const wiz={
       <input type="password" id="f_pw2" autocomplete="new-password"><div class="err">Les deux mots de passe sont différents.</div></div>
     <label class="check" style="margin-top:4px"><input type="checkbox" id="f_tc">
       <span>J'accepte les <a href="#/conditions" target="_blank">conditions d'utilisation</a> et la <a href="#/confidentialite" target="_blank">politique de confidentialité</a>.</span></label>
+    <div class="hint" style="margin-top:7px">À la création du compte, votre navigateur peut afficher sa propre demande d’autorisation. Si vous l’autorisez, VAlex activera automatiquement les notifications sur cet appareil.</div>
     <div class="err" id="tcE" style="display:none;margin-top:8px">Vous devez accepter les conditions.</div>
     <div class="btn-row btn-row--split" style="margin-top:20px">
       <button class="btn btn--ghost" id="pv">Retour</button><button class="btn btn--mango" id="nx">Créer mon compte</button></div>`;},
@@ -10320,26 +10345,6 @@ const wiz={
       rl.forEach((li,i)=>li.classList.toggle('ok',c[i]));
       const weak=/^(12345678|password|motdepasse|azerty|qwerty|00000000|haiti123)$/i.test(v);
       $('#pwW').textContent=weak?'Ce mot de passe figure dans toutes les listes des pirates.':(sc<3&&v?'Mélangez majuscules, chiffres et symboles.':'');});
-    const consentPush=$('#f_tc');
-    if(consentPush)consentPush.addEventListener('change',async()=>{
-      if(!consentPush.checked)return;
-      if(!window.isSecureContext||!('Notification' in window)||!('serviceWorker' in navigator)||!('PushManager' in window)){
-        toast('Les notifications push ne sont pas prises en charge par ce navigateur.');
-        return;
-      }
-      if(Notification.permission==='denied'){
-        toast('Les notifications sont bloquées dans les réglages du navigateur.');
-        return;
-      }
-      try{
-        // La demande native est lancée directement depuis le geste de consentement.
-        const permission=Notification.permission==='granted'?'granted':await Notification.requestPermission();
-        if(permission==='granted'){
-          try{sessionStorage.setItem('valex_push_after_signup','1');}catch(_){}
-          toast('Notifications autorisées. VAlex les reliera à votre compte après sa création.');
-        }
-      }catch(_){toast('Vous pourrez autoriser les notifications depuis votre compte VAlex.');}
-    });
     $('#pv').onclick=()=>this.go(this.step-1);
     $('#nx').onclick=async ()=>{
       let ok=true; const em=$('#f_em').value.trim();
@@ -10349,6 +10354,24 @@ const wiz={
       ok=req('#f_pw',()=>v.length>=8&&sc>=3)&&ok; ok=req('#f_pw2',x=>x===v&&x.length>0)&&ok;
       if(!$('#f_tc').checked){$('#tcE').style.display='block';ok=false;}
       if(!ok)return toast('Corrigez les champs en rouge.');
+      // La demande système part du clic « Créer mon compte », jamais de la case des conditions.
+      // Un refus de notification ne bloque pas la création du compte.
+      if(!S.user){
+        try{
+          let pushPermission='unsupported';
+          if(window.isSecureContext&&'Notification' in window&&'serviceWorker' in navigator&&'PushManager' in window){
+            pushPermission=Notification.permission==='granted'?'granted':
+              Notification.permission==='default'?await Notification.requestPermission():'denied';
+          }
+          if(pushPermission==='granted'){
+            try{localStorage.setItem('valex_push_after_signup',em.toLowerCase());}catch(_){}
+            try{sessionStorage.setItem('valex_push_after_signup',em.toLowerCase());}catch(_){}
+          }else{
+            try{localStorage.removeItem('valex_push_after_signup');}catch(_){}
+            try{sessionStorage.removeItem('valex_push_after_signup');}catch(_){}
+          }
+        }catch(_){}
+      }
       this.d.acc.email=em; this.d.acc.pw=v;
       this.finish();};},
 
@@ -10393,14 +10416,8 @@ const wiz={
           return;
         }
         await loadSession();
-        // Si l'utilisateur a autorisé les notifications au moment du consentement,
-        // l'abonnement Web Push est créé après l'ouverture de sa session.
-        let pushAfterConsent=false;
-        try{pushAfterConsent=sessionStorage.getItem('valex_push_after_signup')==='1';sessionStorage.removeItem('valex_push_after_signup');}catch(_){}
-        if(pushAfterConsent&&Notification.permission==='granted'&&window.VAlexPush){
-          window.VAlexPush.enable().then(()=>toast('Notifications push activées sur cet appareil.'))
-            .catch(()=>toast('Le compte est créé. Terminez l’activation push dans votre espace Compte.'));
-        }
+        // L'abonnement est lié au compte dès que la session devient disponible.
+        activatePendingSignupPush();
         /* Le déclencheur crée le profil ; on complète l'âge, qui
            ne fait pas partie des métadonnées d'inscription. */
         if(d.user.age)await sb.from('profiles').update({age:Number(d.user.age)}).eq('id',S.user.id);
@@ -10620,7 +10637,11 @@ async function start(){
       return;
     }
     if(['SIGNED_IN','SIGNED_OUT','USER_UPDATED'].includes(ev)){
-      setTimeout(()=>{ loadSession().then(async()=>{await syncGoogleProfile();paintTabbar();route();}).catch(e=>console.warn('[VAlex] session auth',e)); },0);
+      setTimeout(()=>{ loadSession().then(async()=>{
+        await syncGoogleProfile();
+        if(ev==='SIGNED_IN')activatePendingSignupPush();
+        paintTabbar();route();
+      }).catch(e=>console.warn('[VAlex] session auth',e)); },0);
     }
   });
   window.addEventListener('hashchange',()=>{ if($('#wiz').classList.contains('on'))wiz.close(); route(); });
