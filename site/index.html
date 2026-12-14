@@ -4647,19 +4647,19 @@ Object.assign(V,{
     $$('.feed__vid').forEach(v=>v.onclick=()=>{if(v.paused)v.play().catch(()=>{});else v.pause();});
     $$('[data-fav]').forEach(b=>b.onclick=()=>toggleFav(b.dataset.fav,b));
     $$('[data-follow]').forEach(b=>b.onclick=()=>toggleFollow(b.dataset.follow,b));
-    $('[data-post-like]').forEach(b=>b.onclick=async()=>{
+    $$('[data-post-like]').forEach(b=>b.onclick=async()=>{
       if(!S.user){toast('Connectez-vous pour aimer cette vidéo.');return;}
       const postId=b.dataset.postLike,on=b.classList.contains('is-on');b.disabled=true;
       try{const res=on?await sb.from('video_post_likes').delete().eq('post_id',postId).eq('user_id',S.user.id):await sb.from('video_post_likes').insert({post_id:postId,user_id:S.user.id});if(res.error)throw res.error;b.classList.toggle('is-on',!on);const n=b.querySelector('span');if(n)n.textContent=String(Math.max(0,Number(n.textContent||0)+(on?-1:1)));}
       catch(err){fail(err,'J’aime vidéo');}finally{b.disabled=false;}
     });
-    $('[data-post-save]').forEach(b=>b.onclick=async()=>{
+    $$('[data-post-save]').forEach(b=>b.onclick=async()=>{
       if(!S.user){toast('Connectez-vous pour enregistrer cette vidéo.');return;}
       const postId=b.dataset.postSave,on=b.classList.contains('is-on');b.disabled=true;
       try{const res=on?await sb.from('video_post_saves').delete().eq('post_id',postId).eq('user_id',S.user.id):await sb.from('video_post_saves').insert({post_id:postId,user_id:S.user.id});if(res.error)throw res.error;b.classList.toggle('is-on',!on);toast(on?'Vidéo retirée des éléments enregistrés.':'Vidéo enregistrée.');}
       catch(err){fail(err,'Enregistrement vidéo');}finally{b.disabled=false;}
     });
-    $('[data-post-comments]').forEach(b=>b.onclick=async()=>{
+    $$('[data-post-comments]').forEach(b=>b.onclick=async()=>{
       const postId=b.dataset.postComments;
       const {data,error}=await sb.from('video_post_comments').select('id,user_id,content,created_at,parent_id').eq('post_id',postId).is('parent_id',null).order('created_at',{ascending:false}).limit(30);
       if(error){fail(error,'Commentaires');return;}
@@ -6429,7 +6429,7 @@ async function publishVideo(){
   const body='<div class="field"><label for="vpTitle">Titre</label><input id="vpTitle" maxlength="100" placeholder="Ex. Découvrez mon application" required></div>'+
     '<div class="field"><label for="vpCategory">Catégorie</label><select id="vpCategory">'+categories.map(x=>'<option>'+esc(x)+'</option>').join('')+'</select></div>'+
     '<div class="field"><label for="vpCaption">Description <span class="opt">(facultatif)</span></label><textarea id="vpCaption" maxlength="1000" placeholder="Présentez votre application, service ou annonce…"></textarea></div>'+
-    '<div class="field"><label for="vpFile">Vidéo</label><input type="file" id="vpFile" accept="video/mp4,video/webm,video/quicktime" capture="environment"><div class="hint">MP4, WebM ou MOV — 30 Mo maximum.</div></div>';
+    '<div class="field"><label for="vpFile">Vidéo</label><input type="file" id="vpFile" accept="video/mp4,video/webm,video/quicktime"><div class="hint">MP4, WebM ou MOV — 30 Mo maximum.</div></div>';
   const ok=await ask({title:'Publication libre',body,ok:'Publier',cancel:'Annuler'});
   if(!ok)return;
   const title=($('#vpTitle')?.value||'').trim(),category=$('#vpCategory')?.value||'Autre',caption=($('#vpCaption')?.value||'').trim(),file=$('#vpFile')?.files?.[0];
@@ -6472,7 +6472,7 @@ async function publishProductVideo(){
   const {data:ps,error}=await sb.from('products').select('id,title,video_path').eq('shop_id',S.shop.id).order('created_at',{ascending:false});
   if(error){fail(error,'Produits');return;}
   if(!(ps||[]).length){if(await ask({title:'Vidéo produit',body:'<p>Ajoutez d’abord un produit à votre boutique.</p>',ok:'Ajouter un produit',cancel:'Fermer'}))go('#/produits/nouveau');return;}
-  const ok=await ask({title:'Vidéo de produit',body:'<div class="field"><label for="vpP">Produit</label><select id="vpP">'+ps.map(p=>'<option value="'+attr(p.id)+'">'+esc(p.title)+(p.video_path?' (vidéo déjà publiée)':'')+'</option>').join('')+'</select></div><div class="field"><label for="vpF">Vidéo</label><input type="file" id="vpF" accept="video/mp4,video/webm,video/quicktime" capture="environment"><div class="hint">30 Mo maximum. Contrôle automatique par IA avant publication.</div></div>',ok:'Publier'});
+  const ok=await ask({title:'Vidéo de produit',body:'<div class="field"><label for="vpP">Produit</label><select id="vpP">'+ps.map(p=>'<option value="'+attr(p.id)+'">'+esc(p.title)+(p.video_path?' (vidéo déjà publiée)':'')+'</option>').join('')+'</select></div><div class="field"><label for="vpF">Vidéo</label><input type="file" id="vpF" accept="video/mp4,video/webm,video/quicktime"><div class="hint">30 Mo maximum. Contrôle automatique par IA avant publication.</div></div>',ok:'Publier'});
   if(!ok)return;
   const pid=$('#vpP')?.value,file=$('#vpF')?.files?.[0];
   if(!file)return toast('Choisissez une vidéo.');
@@ -7616,7 +7616,7 @@ V.verification=async function(){
     '<div class="card enter"><div class="card__b">'+
     [['idf','Pièce d\'identité (recto)','CIN, NIF, passeport ou permis. Bien lisible, sans reflet.',1],['self','Photo de vous avec la pièce','Tenez la pièce à côté de votre visage.',1],['shop','Photo de votre boutique physique','Facultatif : la devanture, si vous en avez une.',0]].map(([k,l,h,req])=>
       '<div class="field"><label>'+l+(req?' <span class="req">*</span>':' <span class="opt">— facultatif</span>')+'</label><label class="docpick" for="vf_'+k+'" id="vp_'+k+'">'+ico(k==='shop'?'shop':k==='self'?'camera':'idcard',2)+'<span>Prendre ou choisir une photo</span></label>'+
-      '<input type="file" id="vf_'+k+'" accept="image/*" capture="environment" class="sr"><div class="hint">'+h+'</div></div>').join('')+
+      '<input type="file" id="vf_'+k+'" accept="image/*" class="sr"><div class="hint">'+h+'</div></div>').join('')+
     '<div class="field"><label for="vAdr">Adresse de la boutique <span class="opt">— facultatif</span></label><input id="vAdr" placeholder="Rue, repère, ville"></div>'+
     '<button class="btn btn--sm gpsbtn" id="vGps" type="button">'+ico('gps',2)+'Position GPS de la boutique</button><span class="t-small" id="vGpsT"></span>'+
     '<button class="btn btn--pri btn--wide" id="vGo" style="margin-top:14px">Envoyer ma demande</button></div></div>');

@@ -19,7 +19,8 @@ test("les commentaires sont bornés et affichés comme du texte échappé", () =
   const html = read("site/index.html");
   assert.match(html, /maxlength="500"/);
   assert.match(html, /esc\(c\.content\)/);
-  assert.match(html, /char_length\(btrim\(content\)\) between 1 and 500/);
+  const sql = read("supabase/migrations/20261213145000_video_feed_social_interactions.sql");
+  assert.match(sql, /char_length\(btrim\(content\)\) between 1 and 500/);
 });
 
 test("les actions sociales demandent une session et traitent les erreurs", () => {

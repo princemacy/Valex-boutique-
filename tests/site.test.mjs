@@ -178,7 +178,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v47/);
+  assert.match(sw, /valex-static-v48/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
@@ -1018,7 +1018,7 @@ test("les défis influenceurs à paliers sont reliés au Worker, à Supabase et 
   assert.match(challenge, /influencer_campaign_close/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /influencer-challenges\.js\?v=20261211-tiered1/);
-  assert.match(sw, /valex-static-v47/);
+  assert.match(sw, /valex-static-v48/);
   assert.match(wrangler, /binding = "MEDIA_BUCKET"/);
   assert.match(wrangler, /bucket_name = "valexboutique"/);
   assert.doesNotMatch(sw, /valex-static-v23/);
@@ -1629,9 +1629,9 @@ test("les trois animations et le chargement global flouté sont intégrés", () 
 
 test("le service worker invalide le cache précédent et précache les animations", () => {
   const worker = site("sw.js");
-  assert.match(worker, /const CACHE = "valex-static-v47"/);
+  assert.match(worker, /const CACHE = "valex-static-v48"/);
   const embedded = site("_worker.js");
-  assert.ok(embedded.includes("valex-static-v47"), "Worker must serve the current PWA cache version");
+  assert.ok(embedded.includes("valex-static-v48"), "Worker must serve the current PWA cache version");
   assert.ok(embedded.includes("PUBLIC_IMAGE_CACHE"), "Worker must serve the public image cache handler");
   assert.ok(embedded.includes("PUBLIC_MEDIA_PATH"), "Worker must serve the approved public media path guard");
   assert.ok(embedded.includes("/partner-dashboard.css?v=20261213-directory-requests1"));
@@ -1808,7 +1808,7 @@ test("les ressources partenaires sont versionnées et le cache PWA est invalidé
   const sw = site("sw.js");
   assert.ok(html.includes("/partner-dashboard.js?v=20261213-directory-requests1"));
   assert.ok(html.includes("/partner-dashboard.css?v=20261213-directory-requests1"));
-  assert.ok(sw.includes('const CACHE = "valex-static-v47"'));
+  assert.ok(sw.includes('const CACHE = "valex-static-v48"'));
   assert.ok(sw.includes("/partner-dashboard.css?v=20261213-directory-requests1"));
 });
 
@@ -1979,4 +1979,17 @@ test("le webhook Kobara suit le format documenté sans exiger des en-têtes non 
     "data.id??data.payment_id"
   ]) assert.ok(webhook.includes(marker), "Webhook implementation missing: " + marker);
   assert.doesNotMatch(webhook, /if\(!m\|\|!\["test","live"\]\.includes\(env\)\|\|!evHeader\|\|!tsHeader\)/);
+});
+
+test("les champs vidéo et les documents vendeur laissent choisir un fichier sur mobile", () => {
+  const html = site("index.html");
+  const videoInputs = [...html.matchAll(/<input[^>]*id="(?:vpFile|vpF)"[^>]*>/g)];
+  assert.equal(videoInputs.length, 2);
+  for (const match of videoInputs) {
+    assert.match(match[0], /accept="video\/mp4,video\/webm,video\/quicktime"/);
+    assert.doesNotMatch(match[0], /\bcapture\s*=/i);
+  }
+  assert.match(html, /id="vf_'\+k\+'"\s+accept="image\/\*"\s+class="sr"/);
+  assert.doesNotMatch(html, /id="vf_'\+k\+'"\s+accept="image\/\*"\s+capture=/);
+  assert.match(html, /id="pCam" accept="image\/\*" capture="environment"/);
 });
