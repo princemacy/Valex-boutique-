@@ -76,3 +76,12 @@ Audit effectué sur `supabase/functions/valex-ai/index.ts`, `site/ai-hub.js`, `s
 ### Conséquence frontend
 
 Les seules données affichées comme actives dans la tranche 1 sont celles lues depuis les interfaces existantes. Tout le reste reste explicitement indisponible. Ne pas créer de noms RPC, de tables ou de paramètres côté client pour combler ces lacunes.
+
+## 12. Différence documentée entre renouvellement des crédits et alertes IA
+
+- La décision Q136 du document de décisions prévoit, pour le renouvellement des crédits gratuits/inclus, une notification dans l'application, une notification push et un e-mail.
+- La décision Q149 prévoit pour les notifications IA d'occasions uniquement VAlex + push ; e-mail et WhatsApp sont exclus.
+- Ces deux familles ne doivent pas être fusionnées : la règle Q149 ne supprime pas silencieusement la règle distincte Q136.
+- Dans les modules frontend audités, `KNOWN_KINDS` expose `support_opened`, `support_reply`, `support_status`, `support_assigned` et `dispute_staff`. Les familles dynamiques connues sont `order_*`, `withdrawal_*` et `ad_*`. Aucun type explicite de renouvellement de crédits ou d'occasion IA n'a été trouvé dans cette liste.
+- L'interface actuelle ne permet donc pas de confirmer si la notification Q136 est effectivement envoyée par e-mail ou si elle est déjà opérationnelle. Ne pas supprimer ni modifier ce canal sans audit backend autorisé et décision distincte.
+- Le moteur d'occasions IA, les quatre niveaux de priorité, les contrôles indépendants et la déduplication des alertes critiques restent à construire/contractualiser.
