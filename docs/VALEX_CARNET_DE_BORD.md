@@ -831,7 +831,8 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - Branche de travail : `feat/ai-buyer-dashboard-autonomous-20261214`.
 - PR : [#261 — IA Acheteur, tableau de bord frontend sécurisé (tranche 1)](https://github.com/princemacy/Valex-boutique-/pull/261).
 - PR laissée ouverte en brouillon, état GitHub `mergeable=true` au dernier contrôle. Aucune fusion, aucun déploiement.
-- La PR contient 13 fichiers modifiés et 35 commits de travail ; le dernier HEAD de code validé est `6b988c00f70b166eeaa9244e0fe68ecb8c4553da` ; le commit documentaire final est `1130ec777731eb111cf82847e8d89cbb8a2d84cd` (documentation uniquement, sans changement de code).
+- 29 PR ouvertes ont été recensées ; les PR pertinentes pour l'IA, les missions, les partenaires, les frais et la sécurité ont été comparées. Aucune PR existante n'a été fusionnée.
+- La PR contient 13 fichiers modifiés et 35 commits de travail ; le dernier HEAD de code validé est `6b988c00f70b166eeaa9244e0fe68ecb8c4553da` ; le commit documentaire final est `72f03fa7bb299a338f8c9c9af7ee36cda840ff6a` (documentation uniquement, sans changement de code).
 
 ### Correction du périmètre Worker
 Une entrée précédente indiquait que le Worker n'avait pas été modifié. Correction : `site/_worker.js` a été modifié uniquement pour synchroniser le hash CSP et la copie embarquée du service worker. Aucun routage, secret, binding, environnement ou paramètre de production n'a été changé.
