@@ -2023,3 +2023,13 @@ test("le résumé complet du tableau de bord partenaire n’apparaît que sur Vu
   assert.match(html, /src="\/partner-dashboard\.js\?v=20261214-overview-tabs1"/);
   assert.match(worker, /"\/partner-dashboard\.js\?v=20261214-overview-tabs1"/);
 });
+
+test("le test push utilise la vraie file Web Push et non le canal ntfy legacy", () => {
+  const migration = repoFile("supabase/migrations/20261214164528_fix_push_test_to_use_web_push_dispatch.sql");
+  assert.match(migration, /create or replace function public\\.push_test\\(\\)/i);
+  assert.match(migration, /auth\\.uid\\(\\)/i);
+  assert.match(migration, /perform public\\.notify_user\\(/i);
+  assert.match(migration, /p_kind\\s*=>\\s*'push_test'/i);
+  assert.match(migration, /p_dedupe_key\\s*=>/i);
+  assert.doesNotMatch(migration, /public\\.push_to\\(/i);
+});
