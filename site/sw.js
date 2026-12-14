@@ -8,8 +8,8 @@
 // message, notification privee, KYC) n'entre dans le cache. Aucun contenu de
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
-// Invalidation explicite du cache precedent (v47 : rechargement des pages partenaires mises a jour).
-const CACHE = "valex-static-v48";
+// Invalidation explicite du cache precedent (v48 : ajout du tableau de bord IA Acheteur).
+const CACHE = "valex-static-v49";
 const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
 const PUBLIC_IMAGE_CACHE_LIMIT = 50;
 const PUBLIC_IMAGE_MAX_BYTES = 1000000;
@@ -40,6 +40,7 @@ const PRECACHE = [
   "/navigation-haitienne.js?v=20261211-1",
   "/account-messaging.css?v=20261211-5",
   "/chat-viewport.js?v=20261211-2",
+  "/ai-buyer-dashboard.js?v=20261214-buyer-dashboard1",
   "/moncash.svg",
   "/natcash.svg",
 ];
