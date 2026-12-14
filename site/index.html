@@ -6468,6 +6468,7 @@ async function r2VideoApi(endpoint,payload,file,kind,id){
   return result;
 }
 async function uploadR2Video(file,kind,id){
+  if(typeof window.VAlexVideoUploadWithProgress==='function')return window.VAlexVideoUploadWithProgress(file,kind,id);
   return r2VideoApi('/api/media/video/upload',null,file,kind,id);
 }
 async function deleteR2Video(kind,id){
