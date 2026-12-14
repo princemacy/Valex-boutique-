@@ -61,6 +61,8 @@ test("l’export indique clairement sa portée partielle et n’invente pas les 
   assert.ok(payload.scope.excluded.some((item) => item.includes("Mémoire")));
   assert.ok(payload.scope.excluded.some((item) => item.includes("Alertes de prix")));
   assert.equal(payload.messages.length, 1);
+  const unknownCredits = buildBuyerAIExport({ credits: null });
+  assert.equal(unknownCredits.account.buyer_credits_available, null);
 });
 
 test("le tableau de bord n’appelle que les contrats IA déjà utilisés dans le dépôt", () => {
@@ -73,4 +75,6 @@ test("le tableau de bord n’appelle que les contrats IA déjà utilisés dans l
   }
   assert.ok(dashboard.includes("Aucun accès de lecture dédié"));
   assert.ok(dashboard.includes("aucun contrat client confirmé"));
+  assert.ok(dashboard.includes('const ROUTE = "#/ia-acheteur"'));
+  assert.ok(dashboard.includes("Historique détaillé des crédits"));
 });
