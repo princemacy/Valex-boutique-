@@ -831,7 +831,7 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - Branche de travail : `feat/ai-buyer-dashboard-autonomous-20261214`.
 - PR : [#261 — IA Acheteur, tableau de bord frontend sécurisé (tranche 1)](https://github.com/princemacy/Valex-boutique-/pull/261).
 - PR laissée ouverte en brouillon, état GitHub `mergeable=true` au dernier contrôle. Aucune fusion, aucun déploiement.
-- La PR contient 13 fichiers modifiés et 35 commits de travail ; le dernier HEAD validé avant ce rapport est `6b988c00f70b166eeaa9244e0fe68ecb8c4553da`.
+- La PR contient 13 fichiers modifiés et 35 commits de travail ; le dernier HEAD de code validé est `6b988c00f70b166eeaa9244e0fe68ecb8c4553da` ; le commit documentaire final est `1130ec777731eb111cf82847e8d89cbb8a2d84cd` (documentation uniquement, sans changement de code).
 
 ### Correction du périmètre Worker
 Une entrée précédente indiquait que le Worker n'avait pas été modifié. Correction : `site/_worker.js` a été modifié uniquement pour synchroniser le hash CSP et la copie embarquée du service worker. Aucun routage, secret, binding, environnement ou paramètre de production n'a été changé.
@@ -870,7 +870,7 @@ Une entrée précédente indiquait que le Worker n'avait pas été modifié. Cor
   - `npm run dry-run` / `wrangler deploy --dry-run` : réussi, sans déploiement.
 - **AI quota isolated PostgreSQL**, run `49269750193` : réussi ; tests sur schéma PostgreSQL isolé.
 - **Partner migration isolated SQL**, run `49269750241` : réussi ; migrations vérifiées dans un environnement de test isolé.
-- **VAlex Worker UI smoke tests**, run `49269750219` : validation de syntaxe réussie ; test Playwright du Worker local en cours au moment de cette mise à jour. Le smoke test IA Acheteur vérifie les largeurs 360, 390 et 1365 px ; le résultat final doit être consulté avant fusion.
+- **VAlex Worker UI smoke tests**, run `49269750219` : réussi. Le Worker réel a été démarré localement et le smoke Playwright a réussi, y compris la route IA Acheteur aux largeurs 360, 390 et 1365 px.
 
 ### Tests non réalisés / limites
 - Aucun compte réel Free ou Pro, aucune session acheteur/vendeur/influenceur réelle et aucune permission réelle n'ont été utilisés.
