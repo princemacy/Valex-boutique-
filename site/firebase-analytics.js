@@ -76,7 +76,7 @@ import {
         screen_name: activeScreen,
         page_title: 'VAlex Boutique',
         ...currentClientContext(),
-        source_host: referrerHost(document.referrer, location.hostname),
+        source_domain: referrerHost(document.referrer, location.hostname),
         analytics_version: 'v2'
       });
     }
