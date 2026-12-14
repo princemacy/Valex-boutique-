@@ -1429,8 +1429,10 @@ test("Firebase Analytics reste désactivé sans consentement et ne journalise pa
   assert.match(worker, /classifyAIAgent/);
   assert.match(worker, /valex_ai_agent_request/);
   assert.match(worker, /publicPageCategory/);
-  assert.doesNotMatch(worker, /console\\.error\\("\\[VALEX_MEDIA_UPLOAD\\]", error/);
-  assert.doesNotMatch(worker, /console\\.error\\("\\[VALEX_PUBLIC_PAGE_RENDER\\]", u\\.pathname/);
+  assert.ok(worker.includes('console.error(JSON.stringify({ event: "VALEX_MEDIA_UPLOAD"'));
+  assert.ok(!worker.includes('console.error("[VALEX_MEDIA_UPLOAD]", error'));
+  assert.ok(worker.includes('event: "VALEX_PUBLIC_PAGE_RENDER"'));
+  assert.ok(!worker.includes('console.error("[VALEX_PUBLIC_PAGE_RENDER]", u.pathname'));
   assert.match(worker, /https:\/\/www\.gstatic\.com/);
   assert.match(headers, /https:\/\/www\.gstatic\.com/);
 });
