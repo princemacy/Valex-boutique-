@@ -362,3 +362,10 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - Limite : ces réglages modifient la manière dont l’IA interagit et répond ; ils ne donnent pas accès à la modification ou à la suppression des données de préférences et de mémoire personnelle.
 - La liste détaillée des paramètres avancés et leurs limites reste à définir.
 - Réponse utilisateur : « C ».
+
+### Q144 — Profils de comportement prédéfinis
+- Décision : l’IA proposera plusieurs profils de comportement prédéfinis que le client pourra sélectionner.
+- Exemples de profils : expert, conseiller, assistant discret et commercial.
+- La personnalisation manuelle complète en complément des profils n’est pas retenue à cette question.
+- Les profils exacts, leurs paramètres et leurs limites restent à définir.
+- Réponse utilisateur : « A ».
