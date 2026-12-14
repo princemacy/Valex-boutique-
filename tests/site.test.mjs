@@ -1980,3 +1980,16 @@ test("le webhook Kobara suit le format documenté sans exiger des en-têtes non 
   ]) assert.ok(webhook.includes(marker), "Webhook implementation missing: " + marker);
   assert.doesNotMatch(webhook, /if\(!m\|\|!\["test","live"\]\.includes\(env\)\|\|!evHeader\|\|!tsHeader\)/);
 });
+
+test("les champs vidéo et les documents vendeur laissent choisir un fichier sur mobile", () => {
+  const html = site("index.html");
+  const videoInputs = [...html.matchAll(/<input[^>]*id="(?:vpFile|vpF)"[^>]*>/g)];
+  assert.equal(videoInputs.length, 2);
+  for (const match of videoInputs) {
+    assert.match(match[0], /accept="video\/mp4,video\/webm,video\/quicktime"/);
+    assert.doesNotMatch(match[0], /\bcapture\s*=/i);
+  }
+  assert.match(html, /id="vf_'\+k\+'"\s+accept="image\/\*"\s+class="sr"/);
+  assert.doesNotMatch(html, /id="vf_'\+k\+'"\s+accept="image\/\*"\s+capture=/);
+  assert.match(html, /id="pCam" accept="image\/\*" capture="environment"/);
+});
