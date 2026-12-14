@@ -405,7 +405,7 @@ test("les erreurs utilisateur sont neutres et les logs masques", () => {
   const html = site("index.html");
   assert.match(html, /const id='VX-'/);
   assert.match(html, /\[masque\]/);
-  assert.match(html, /toast\(msg\+' Code '\+id\+'\.'\)/);
+  assert.match(html, /toast\(displayMsg\+' Code '\+id\+'\.'\)/);
   assert.doesNotMatch(html, /toast\(raw\)/);
 });
 
