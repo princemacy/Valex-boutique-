@@ -409,3 +409,8 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - Décision : lorsqu’une occasion critique est détectée, l’IA envoie une notification push prioritaire et une alerte dans VAlex.
 - Aucun rappel répété n’est prévu par cette décision.
 - Réponse utilisateur : « A ».
+
+### Q153 — Vérification des alertes critiques
+- Décision : avant toute alerte critique, l’IA effectue plusieurs vérifications indépendantes et signale clairement toute incertitude.
+- La vérification doit notamment éviter de présenter comme certaines des informations non confirmées ; les sources, critères et nombre de contrôles restent à définir.
+- Réponse utilisateur : « C ».
