@@ -58,3 +58,21 @@ Toutes les lectures sont filtrées sur \`auth.uid()\`. Les tarifs, plafonds et t
 - Retour : prix, variantes, caractéristiques, disponibilité, frais de livraison, coût total, source, date et fraîcheur des données.
 - Les offres de plusieurs boutiques restent distinctes ; ne jamais présenter un prix incertain comme confirmé.
 - La recommandation doit tenir compte du besoin et du budget, pas uniquement du prix le plus bas.
+
+## 11. État réel observé dans le code de `main` (lecture seule)
+
+Audit effectué sur `supabase/functions/valex-ai/index.ts`, `site/ai-hub.js`, `site/notification-prefs.js` et `site/notifications.js`. Cette section décrit les interfaces présentes dans le dépôt ; elle ne certifie pas leur déploiement ni leur fonctionnement sur une base distante.
+
+- La liste `KNOWN_TASKS` de `valex-ai` comprend notamment `assistant` et `persona_status`, mais pas de tâche dédiée à la comparaison d'offres, à la surveillance de prix, à la mémoire, aux profils de comportement, à la voix, au checkout assisté ou au suivi après commande.
+- La tâche `assistant` consulte le catalogue et peut retourner des correspondances avec identifiant, titre, prix minimum, stock, catégorie et boutique. Elle ne retourne pas le contrat complet demandé pour une comparaison : variantes, frais de livraison, coût total vérifié, sources et horodatages de prix/stock. Les résultats web Pro sont présentés comme informations à vérifier, pas comme prix officiels confirmés.
+- `persona_status` retourne actuellement `pro_buyer`, `pro_seller` et les coûts configurés. Il ne retourne pas de profils Expert/Conseiller/Discret/Commercial, de suggestions à accepter, d'historique de profils, de mémoire ou de préférences.
+- Le code de `valex-ai` normalise actuellement la langue à `ht` ou `fr`. L'anglais et l'espagnol ne sont donc pas confirmés par ce contrat.
+- L'AI Hub actuel est une interface conversationnelle texte avec pièce jointe photo. Aucune API de conversation vocale bidirectionnelle en direct n'a été identifiée dans les modules audités ; ne pas afficher cette fonction comme active.
+- `my_credits` est utilisé pour les soldes ; `credit_packs` fournit les packs actifs. Aucun contrat de lecture de l'historique détaillé des mouvements, expirations et renouvellements n'a été identifié.
+- Les notifications générales utilisent déjà `my_notifications`, `notifications_mark_read`, `my_notification_preferences` et `notification_preference_set`. Elles ne prouvent pas l'existence du moteur d'occasions IA, de ses quatre priorités, de la déduplication critique ou de sa politique Q149.
+- L'historique conversationnel est présent. L'export actuellement exposé par le nouveau tableau de bord reste limité aux conversations JSON ; il ne couvre pas encore les alertes, préférences ou mémoire.
+- Aucun contrat de suivi des produits, de suspension/reprise Q160, de mémoire en lecture seule, d'activation/désactivation IA, de checkout assisté ou d'assistance après commande n'a été identifié dans les tâches et modules audités.
+
+### Conséquence frontend
+
+Les seules données affichées comme actives dans la tranche 1 sont celles lues depuis les interfaces existantes. Tout le reste reste explicitement indisponible. Ne pas créer de noms RPC, de tables ou de paramètres côté client pour combler ces lacunes.
