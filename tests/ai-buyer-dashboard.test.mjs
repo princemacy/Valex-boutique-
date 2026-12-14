@@ -67,6 +67,8 @@ test("l’export indique clairement sa portée partielle et n’invente pas les 
 
 test("le tableau de bord n’appelle que les contrats IA déjà utilisés dans le dépôt", () => {
   const dashboard = readFileSync(new URL("../site/ai-buyer-dashboard.js", import.meta.url), "utf8");
+  const sw = readFileSync(new URL("../site/sw.js", import.meta.url), "utf8");
+  const worker = readFileSync(new URL("../site/_worker.js", import.meta.url), "utf8");
   for (const contract of ['rpc("my_credits")', 'body: { task: "persona_status" }', 'from("ai_conversations")', 'from("ai_conversation_messages")', 'from("credit_packs")']) {
     assert.ok(dashboard.includes(contract), "contrat attendu manquant : " + contract);
   }
@@ -77,4 +79,8 @@ test("le tableau de bord n’appelle que les contrats IA déjà utilisés dans l
   assert.ok(dashboard.includes("aucun contrat client confirmé"));
   assert.ok(dashboard.includes('const ROUTE = "#/ia-acheteur"'));
   assert.ok(dashboard.includes("Historique détaillé des crédits"));
+  assert.ok(sw.includes('const CACHE = "valex-static-v49"'));
+  for (const asset of ["/va-pro-buyer-dashboard.js", "/ai-buyer-dashboard.js", "/ai-buyer-dashboard-core.mjs"]) assert.ok(sw.includes(asset));
+  assert.ok(worker.includes("valex-static-v49"));
+  assert.ok(!worker.includes("valex-static-v47"));
 });
