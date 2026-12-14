@@ -286,3 +286,9 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 ### Q129 — Expiration des crédits non utilisés
 - Les crédits quotidiens ou mensuels non utilisés sont perdus à la fin de leur période de validité.
 - Ils ne sont pas reportés sur la période suivante.
+
+
+### Q130 — Achat de crédits supplémentaires
+- Les utilisateurs gratuits et les abonnés Pro peuvent acheter des packs de crédits supplémentaires sans devoir changer de plan.
+- L’achat de crédits supplémentaires ne modifie pas l’abonnement en cours.
+- Les tarifs, tailles des packs, modalités de validité et règles de priorité de consommation entre crédits inclus et crédits achetés restent à définir.
