@@ -269,3 +269,10 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - La consommation de crédits combine deux dimensions : les messages envoyés à l’IA Acheteur et les actions exécutées.
 - Les tarifs en crédits sont différenciés selon le type d’action et son coût réel (par exemple recherche, comparaison, analyse, assistance live, mode vocal ou suivi de commande).
 - Le barème exact doit être défini et affiché clairement au client avant l’exécution d’une action payante ; éviter toute double facturation d’une même opération.
+
+
+### Q127 — Répartition des fonctionnalités gratuites et Pro
+- Les fonctionnalités essentielles de l’IA Acheteur restent accessibles dans l’offre gratuite.
+- Les fonctionnalités avancées sont réservées au plan Pro.
+- Le plan Pro donne également accès à davantage de crédits et à des quotas plus élevés.
+- La liste exacte des fonctions essentielles et avancées, ainsi que les crédits et quotas par offre, reste à définir dans la grille tarifaire.
