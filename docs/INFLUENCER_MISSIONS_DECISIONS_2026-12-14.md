@@ -206,3 +206,9 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - Elle vérifie en direct l’adéquation du produit aux besoins du client, les variantes, les quantités et l’adresse.
 - Elle signale les frais supplémentaires avant le paiement, explique les conditions de livraison et de retour et détecte les erreurs avant confirmation.
 - L’assistant intervient au fil des étapes, et non uniquement avant l’achat ou à la fin du processus.
+
+
+### Q117 — Actions autorisées à l’IA Acheteur pendant le checkout
+- En mode live, l’IA Acheteur peut remplir les champs, sélectionner les variantes et préparer la commande directement dans l’interface.
+- Le client conserve le contrôle final : il doit lui-même vérifier et confirmer le paiement.
+- L’IA ne peut ni déclencher ni confirmer le paiement au nom du client.
