@@ -1,0 +1,157 @@
+# VAlex — Décisions confirmées : missions d’influence, IA et missions privées
+
+**Date de consolidation :** 14 décembre 2026  
+**Statut :** transcription structurée des choix confirmés pendant l’entretien.  
+**Portée :** complément au « Cahier des décisions VAlex » (version 8). Ce document ne prétend pas que les fonctionnalités sont déjà développées ou en production.
+
+## 1. Missions publiques
+
+- Le vendeur crée une mission, choisit librement la récompense, l’objectif de vues, les plateformes et la date limite.
+- Le vendeur finance intégralement la récompense avant publication. Les fonds sont débités de son solde disponible et conservés dans une réserve distincte propre à chaque mission.
+- Les missions publiques sont consultables par tous, même sans compte influenceur. Un compte et un profil complété sont nécessaires pour soumettre une vidéo.
+- Plateformes prévues au lancement : TikTok, YouTube et Facebook. Le vendeur peut choisir une plateforme ou plusieurs.
+- Une mission multi-plateforme utilise un même seuil de vues par vidéo et par plateforme. Les vues de plusieurs vidéos ou plateformes ne sont jamais additionnées.
+- Il n’y a pas de minimum ou maximum imposé au montant de la récompense ou au seuil de vues. Le vendeur choisit librement.
+- La durée est choisie librement par le vendeur.
+- Le nombre d’influenceurs pouvant participer n’est pas limité. Un influenceur peut participer à plusieurs missions simultanément et soumettre plusieurs vidéos pour une même mission.
+- La participation commence officiellement à la soumission du premier lien vidéo, et non au simple clic sur « Participer ».
+- Le vendeur peut modifier récompense, objectif et délai après publication uniquement avant la première soumission d’un lien vidéo. Après cette première soumission, les paramètres sont verrouillés.
+- Le vendeur ne peut pas annuler la mission après la première soumission d’un lien vidéo.
+- Le vendeur ne peut pas participer à sa propre mission, y compris par un compte secondaire.
+- Les conditions sont librement définies par le vendeur (hashtags, mention, présentation d’un produit, script, compte à identifier, etc.) et sont visibles intégralement avant participation.
+- Chaque vidéo est suivie individuellement. L’influenceur peut soumettre une nouvelle vidéo sans limite tant que la mission reste active si une précédente vidéo est rejetée.
+- Le suivi des vues doit être automatique et périodique à partir du lien soumis, sans connexion obligatoire du compte social par l’influenceur.
+- Le classement du premier à atteindre l’objectif repose sur le moment où l’objectif a été atteint, pas sur l’heure de soumission du lien ni uniquement sur l’ordre de validation. Si le premier candidat est rejeté, le candidat suivant éligible peut gagner.
+- La validation finale est humaine. Les modérateurs peuvent accepter ou rejeter une vidéo et doivent obligatoirement justifier leur décision par écrit.
+- Si la vidéo atteint l’objectif avant la date limite mais attend encore une validation, le principe de priorité temporelle reste celui de l’atteinte de l’objectif ; la règle précise de gel ou de prolongation pendant la vérification reste à spécifier.
+- Un seul gagnant reçoit la récompense de la mission publique : le premier influenceur éligible dont la vidéo atteint l’objectif et est validée.
+- VAlex retient 5 % de la récompense ; l’influenceur reçoit 95 %. Exemple : 10 000 HTG → 500 HTG de commission et 9 500 HTG nets.
+- Si aucune vidéo gagnante n’est confirmée à l’expiration, le vendeur reçoit 95 % du montant réservé et VAlex conserve 5 %. La réserve est suivie séparément par mission.
+- La commission est calculée et inscrite automatiquement dans la comptabilité ; aucune modification manuelle par les administrateurs n’est prévue.
+- Une fois le gagnant confirmé par le modérateur, les 95 % nets sont immédiatement crédités au solde disponible de l’influenceur.
+- Le retrait est ensuite possible immédiatement, via MonCash ou NatCash, avec 5 % de frais VAlex sur le retrait et un minimum de retrait de 100 HTG. Les éventuels frais externes du prestataire restent distincts et ne sont pas réputés inclus.
+- Le tableau de bord vendeur présente les missions et statuts, dépenses, vues, influenceurs participants, performances, retours sur investissement et analyses.
+- Les missions sont découvertes au moyen de filtres et tris intelligents : plateforme, récompense, vues, échéance, catégorie, date de publication, etc.
+
+## 2. Influenceurs : profil, réputation et sécurité
+
+- Âge minimum retenu pour participer : 16 ans.
+- Le profil doit être complété avant toute soumission : nom, photo, coordonnées et informations de paiement.
+- Le profil public présente les statistiques, missions gagnées et vidéos validées.
+- L’influenceur choisit si l’historique détaillé des missions est public ou privé. S’il est public, il peut montrer boutique, récompense, plateforme, vues et date.
+- L’influenceur choisit également si ses revenus cumulés sont publics ou privés.
+- Après une mission terminée, le vendeur peut noter l’influenceur de 1 à 5 étoiles et commenter. Seul un vendeur ayant réellement réalisé une mission avec cet influenceur peut le noter.
+- L’influenceur peut répondre publiquement aux avis reçus, sans limite.
+- Les influenceurs peuvent aussi noter les boutiques de 1 à 5 étoiles et commenter. La boutique affiche une moyenne globale et les commentaires clients/influenceurs ; elle peut répondre publiquement.
+- Les commentaires peuvent être signalés. Un signalement déclenche un examen humain VAlex ; aucun commentaire n’est supprimé automatiquement sur le seul nombre de signalements.
+- Les signaux de fraude incluent vues artificielles, bots, trafic automatisé ou acheté. Une fraude doit être confirmée avant sanction.
+- Après fraude confirmée : 1re infraction = suspension 7 jours ; 2e = 30 jours ; 3e = 90 jours ; 4e = décision de l’administrateur principal.
+- L’influenceur peut faire appel auprès de VAlex. La suspension reste active pendant l’appel ; l’administrateur principal examine le dossier, sans délai fixe de décision.
+- L’influenceur peut consulter l’historique complet des sanctions, motifs, dates, durées et résultats d’appel.
+- Kanel produit un indice de fiabilité fondé sur les signaux disponibles (cohérence abonnés/vues/interactions, pics anormaux, signaux de trafic suspect, historique). Un signal ou un score faible n’est pas une preuve de fraude.
+- L’influenceur voit son indice, ses facteurs, les anomalies signalées, les explications et les conseils d’amélioration.
+- L’influenceur peut déposer une contestation officielle ; l’équipe VAlex procède à une réévaluation humaine et corrige les données si nécessaire.
+
+## 3. Portefeuille, paiements et comptabilité des missions
+
+- Un seul portefeuille par utilisateur, avec deux soldes : disponible et bloqué.
+- L’historique du portefeuille est complet : recharges, retraits, récompenses, commissions, remboursements, transferts, blocages et déblocages, avec montant, date, statut et référence.
+- Le financement d’une mission publique débite le solde disponible du vendeur ; les fonds sont isolés dans une réserve liée à cette mission.
+- La réserve de mission ne doit pas être confondue avec le solde bloqué général du portefeuille.
+- La récompense gagnée est créditée immédiatement après validation humaine finale.
+- VAlex prélève 5 % sur les retraits MonCash et NatCash ; minimum de retrait 100 HTG.
+- Les commissions de mission et de retrait sont des opérations distinctes. Éviter tout double prélèvement.
+- Les tableaux financiers administrateur doivent suivre récompenses financées, commissions VAlex, paiements influenceurs, remboursements, réserves et retraits.
+- Les écritures financières et mouvements de réserve doivent être traçables et associés à chaque mission.
+
+## 4. Modération, administration et audit
+
+- Le tableau de bord administrateur suit toutes les missions, vidéos, validations, paiements, remboursements, réserves et statistiques.
+- Seule l’équipe spécialisée de modération des missions peut valider ou rejeter les vidéos.
+- Rôles retenus : administrateur principal (contrôle complet), modérateur missions (gestion des missions et validation des vidéos), support client (consultation des dossiers et assistance, sans validation vidéo).
+- Journal d’audit complet et non modifiable par les modérateurs ou le support. Il conserve identité, action, mission, anciennes/nouvelles valeurs, horodatage et résultat.
+- Seul l’administrateur principal peut consulter le journal d’audit.
+- Le tableau de bord financier de l’administrateur principal comporte graphiques, filtres temporels et exports : montants financés, commissions, paiements, remboursements, réserves et retraits.
+- Les actions de validation/rejet, modification de mission, remboursement et changement de réserve doivent être auditées.
+
+## 5. Notifications et messagerie
+
+- Notifications prévues dans l’application, par e-mail et push mobile.
+- Événements : mission correspondante nouvellement publiée, participation, vidéo soumise, objectif atteint, validation/rejet, victoire, crédit de récompense, expiration et remboursement.
+- Les notifications système essentielles ne peuvent pas être désactivées : paiements/retraits, sécurité du compte, récompense gagnée/créditée, acceptation/rejet vidéo, expiration/remboursement.
+- Les notifications de conversation peuvent être réglées par conversation : son, silencieux ou désactivées.
+- Messagerie privée complète entre boutiques et influenceurs. Une personne peut envoyer un seul premier message ; sans réponse, elle ne peut pas relancer. La conversation s’ouvre si le destinataire répond. Pas de bouton explicite de refus.
+- Blocage d’un utilisateur : empêche les messages, sans supprimer automatiquement les autres interactions ou les avis.
+- Pièces jointes autorisées : texte, images, vidéos, fichiers et messages vocaux ; pas d’appels audio/vidéo.
+- Limites de taille selon le type de fichier à définir.
+- Suppression « pour moi » et « pour tout le monde » ; suppression pour tous limitée à 15 minutes.
+- Indicateurs : un check envoyé, deux checks reçu, deux checks bleus lu ; présence en ligne, dernière connexion et indicateur de saisie. L’utilisateur peut masquer sa présence et sa dernière connexion.
+
+## 6. IA VAlex : trois assistants spécialisés
+
+### Kanel — IA Boutique / vendeur
+- Analyse le catalogue complet et classe les produits selon leur potentiel commercial.
+- Identifie les produits qui méritent une campagne d’influence et recommande plateformes, budget et stratégie.
+- Prépare une mission complète (récompense, objectif de vues, plateformes, conditions, durée) à la demande du vendeur ; publication uniquement après validation explicite du vendeur.
+- Analyse budget disponible, prix, coûts, marges, campagnes précédentes, coût par vue et retour sur investissement potentiel ; propose plusieurs scénarios et avertit des risques.
+- Surveille les missions publiées, détecte sous-performance et anomalies, alerte le vendeur, recommande des ajustements et prépare des rapports.
+- Ne dépense pas d’argent et ne modifie pas les paramètres importants sans autorisation du vendeur.
+- Classe les influenceurs les plus adaptés à chaque produit selon audience, qualité, vues, taux de réussite, avis, plateformes, historique et adéquation produit/public.
+- Fournit un outil de comparaison détaillée et côte à côte des profils et performances.
+- Peut conseiller les deux parties pendant la négociation d’une mission privée, proposer un compromis et expliquer les options, sans décider à leur place.
+
+### IA Influenceur
+- Assistant spécialisé pour découvrir et sélectionner des missions, comprendre les conditions, analyser les performances, améliorer le profil et suivre les revenus.
+- Accès limité aux informations autorisées pour l’influenceur ; ne révèle pas les données privées des boutiques ou d’autres influenceurs.
+
+### IA Acheteur
+- Assistant spécialisé pour aider l’acheteur à découvrir, rechercher et comparer des produits, comprendre les informations utiles, effectuer ses achats et suivre ses commandes.
+- Accès limité aux données nécessaires et autorisées de l’acheteur.
+
+### Principes communs
+- Les trois assistants sont distincts et adaptés au rôle de l’utilisateur.
+- Respect des permissions, confidentialité et cloisonnement des données.
+- Les recommandations IA sont des aides à la décision, pas des preuves ni des décisions administratives.
+- Kanel ne publie pas de mission, n’engage pas de fonds et ne réalise aucune modification importante sans validation explicite du vendeur.
+
+## 7. Missions privées boutique → influenceur
+
+- Une boutique peut sélectionner un ou plusieurs influenceurs et envoyer des invitations privées.
+- La sélection combine recherche manuelle (nom, plateforme, catégorie, statistiques) et recommandations/classification de Kanel.
+- Les invitations groupées sont permises, mais chaque invitation et chaque mission sont individuelles et indépendantes.
+- Une mission privée n’est pas une course entre influenceurs : il n’y a pas de gagnant unique ni de compétition entre les invités.
+- Chaque influenceur invité voit uniquement ses propres propositions privées ; les administrateurs VAlex peuvent également consulter les missions privées. Les autres influenceurs ne les voient pas.
+- Chaque influenceur peut accepter, refuser ou négocier individuellement la récompense et les conditions avec la boutique.
+- Kanel peut assister les deux parties, analyser les propositions et suggérer un compromis ; l’accord final appartient exclusivement à la boutique et à l’influenceur.
+- Après refus d’une invitation, la boutique peut inviter immédiatement un autre influenceur. Kanel peut également proposer des remplaçants adaptés ; le vendeur choisit librement.
+- Chaque mission privée doit être entièrement prépayée séparément avant son activation. Pas de cagnotte globale répartie entre plusieurs missions.
+- La commission VAlex est de 5 % sur chaque récompense privée. Exemple : 2 000 HTG → 100 HTG de commission et 1 900 HTG nets à l’influenceur si la mission est réussie et validée.
+- Chaque influenceur exécute sa propre mission, avec son propre objectif, son propre délai, ses propres conditions, son financement et son suivi.
+- Aucune récompense n’est due si la vidéo n’atteint pas l’objectif convenu, même si le travail de production a commencé ou si la vidéo a été réalisée.
+- Le paiement n’est dû qu’après atteinte de l’objectif et validation VAlex.
+- Si l’influenceur abandonne avant le début du travail, remboursement intégral (100 %) à la boutique ; aucune commission de mission n’est retenue.
+- Si la mission expire sans atteindre l’objectif, l’influenceur ne reçoit rien ; la boutique récupère 95 % du montant financé et VAlex conserve 5 %.
+- Une prolongation peut être proposée par la boutique ou par l’influenceur. Elle nécessite l’accord des deux parties et doit être enregistrée avant l’expiration.
+- Si la récompense reste inchangée, la prolongation n’exige aucun nouveau paiement.
+- La boutique peut proposer une augmentation de récompense lors d’une prolongation ; l’influenceur doit l’accepter et le supplément doit être payé avant activation. La commission de 5 % s’applique à la nouvelle récompense totale.
+- Les anciennes conditions restent en vigueur tant que les deux parties n’ont pas accepté la modification.
+- Si l’influenceur abandonne après le début du travail, aucune récompense n’est due si l’objectif de vues n’est pas atteint. Le seuil, et non le temps ou l’effort de production, déclenche le droit à récompense.
+
+## 8. Points techniques à vérifier avant développement ou mise en production
+
+Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que les plateformes sociales fournissent les données nécessaires ni que le code existe déjà.
+
+1. Vérifier pour chaque type de contenu TikTok, YouTube et Facebook les possibilités réelles d’accès aux vues publiques via API officielle ou fournisseur autorisé, sans connexion du compte influenceur.
+2. Un dépôt GitHub est du code, pas un fournisseur de statistiques. Ne pas promettre le suivi automatique de tout lien tant que l’accès aux données n’est pas démontré.
+3. Définir comment établir l’heure exacte d’atteinte de l’objectif. Si les vues sont interrogées périodiquement, l’heure exacte peut être inconnue ; une règle de « premier franchissement observé » ou une autre méthode doit être approuvée.
+4. Définir le traitement des candidats ayant atteint l’objectif avant l’échéance mais encore en attente de modération lorsque la mission expire.
+5. Définir la preuve vérifiable du début de travail pour les remboursements intégraux des missions privées.
+6. Définir les limites de fichiers, délais d’appel, durées de conservation, obligations applicables aux participants de 16–17 ans et contrôles adaptés avant mise en production.
+7. Faire vérifier tous les calculs de commission, réserves, remboursements et écritures comptables pour éviter double prélèvement et fonds négatifs.
+8. Ne pas déployer de scraping fragile ou de contournement des contrôles des plateformes comme substitut silencieux aux API autorisées.
+
+## 9. Règle de statut
+
+- Les règles des sections 1 à 7 retranscrivent les choix confirmés pendant l’entretien.
+- Les points de la section 8 sont des vérifications techniques et questions restantes ; ils ne modifient pas les décisions fonctionnelles.
+- Ce document est un cahier de décisions, pas une preuve d’implémentation. Chaque fonctionnalité doit ensuite être vérifiée dans l’interface, le backend, la base de données, les règles RLS, les webhooks, les écritures financières et les tests.
