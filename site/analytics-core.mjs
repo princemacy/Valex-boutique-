@@ -112,8 +112,8 @@ const MULTI_LABEL_PUBLIC_SUFFIXES = new Set([
 ]);
 
 function registrableDomain(hostname) {
-  const host = String(hostname || "").toLowerCase().replace(/^www\\./, "");
-  if (!host || /^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(host) || host.startsWith("[")) return "external";
+  const host = String(hostname || "").toLowerCase().replace(/^www\./, "");
+  if (!host || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || host.startsWith("[")) return "external";
   const parts = host.split(".").filter(Boolean);
   if (parts.length <= 2) return host;
   const lastTwo = parts.slice(-2).join(".");
