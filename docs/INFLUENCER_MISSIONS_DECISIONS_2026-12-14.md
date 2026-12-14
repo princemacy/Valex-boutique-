@@ -332,3 +332,9 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - Le client peut télécharger une copie complète des données liées à son IA Acheteur.
 - Deux formats d’export sont proposés : PDF et JSON.
 - L’export couvre l’historique, les préférences, la mémoire personnalisée, les alertes et les conversations.
+
+
+### Q139 — Désactivation de l’IA Acheteur
+- Si le client décide de ne plus utiliser son IA Acheteur, celle-ci est désactivée sans supprimer les données associées.
+- Les conversations, préférences, mémoire, alertes et historiques sont conservés pendant la désactivation.
+- Les modalités de réactivation et la durée de conservation des données restent à préciser.
