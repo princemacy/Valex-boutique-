@@ -6,8 +6,8 @@ test("product videos use private quota-backed staging and are promoted only afte
  const migration=read("../supabase/migrations/20261212113000_private_product_video_pipeline_and_seller_delivery_fee.sql");
  const site=read("../site/index.html"),edge=read("../supabase/functions/valex-media-moderation/index.ts");
  assert.match(migration,/'video-staging'/);assert.match(migration,/'product-videos-public'/);assert.match(migration,/public=false WHERE id='product-videos'/);assert.match(migration,/video_staging_owner_insert/);assert.match(migration,/video_staging_owner_read/);
- assert.match(site,/storageClaim\(path,'video-staging',file\.size/);assert.match(site,/publishBucket:'product-videos-public'/);assert.match(site,/storage\.from\('video-staging'\)\.upload/);
- assert.match(site,/imgUrl\('product-videos-public',p\.video_path\)/);assert.match(edge,/asset\.kind === "video"/);assert.match(edge,/destination === "product-videos-public"/);assert.match(edge,/video_path: asset\.storage_path/);
+ assert.match(site,/storageClaim\(path,'video-staging',file\.size/);assert.match(site,/publishBucket:'product-videos-public'/);assert.match(site,/uploadR2Video\(file,'asset',assetId\)/);assert.doesNotMatch(site,/storage\.from\('video-staging'\)\.upload/);
+ assert.match(site,/videoUrl\(p\.video_path\)/);assert.match(edge,/asset\.kind === "video"/);assert.match(edge,/destination === "product-videos-public"/);assert.match(edge,/r2VideoAction\("publish", "asset"/);assert.match(edge,/video_path: asset\.storage_path/);
 });
 test("standalone video posts are served by short-lived signed URLs only after publication",()=>{
  const edge=read("../supabase/functions/valex-public-video-url/index.ts"),site=read("../site/index.html");
