@@ -78,3 +78,36 @@ Les décisions consolidées signalent encore des points à vérifier avant activ
 - limites de fichiers, conservation, délais d'appel et contrôles adaptés aux participants de 16–17 ans.
 
 Tant que ces contrats et preuves ne sont pas disponibles, l'interface doit afficher la fonctionnalité comme indisponible ou en attente, sans faux compteurs, faux soldes, faux gagnants ni faux paiements.
+
+## 7. Précisions complémentaires du cahier maître (annexe consolidée du 14 décembre)
+
+### Public
+- Aucun minimum ou maximum n'est imposé à la récompense, à l'objectif de vues ou à l'échéance.
+- Les missions sont visibles publiquement, même sans compte. Un compte influenceur et un profil complété sont nécessaires pour soumettre un lien.
+- Le nombre de participants est illimité ; un influenceur peut participer à plusieurs missions en parallèle et soumettre plusieurs vidéos pour une mission.
+- Le vendeur ne peut pas participer à sa propre mission, y compris avec un compte secondaire.
+- Après rejet humain d'une vidéo, l'influenceur peut soumettre une autre vidéo sans limite tant que la mission est active.
+- La participation commence à la première soumission de lien vidéo. Après cela, le vendeur ne peut plus modifier les paramètres ni annuler la mission.
+- Les 95 % nets sont crédités immédiatement au solde disponible après validation humaine finale.
+
+### Privé
+- Une boutique peut envoyer des invitations groupées, mais chaque invitation reste un dossier individuel et indépendant.
+- Seul l'influenceur invité et l'administration VAlex voient la mission privée.
+- Après un refus, la boutique peut inviter un autre influenceur. Kanel peut recommander des remplaçants sans imposer le choix.
+- Aucune récompense n'est due si l'objectif n'est pas atteint, même si la production de la vidéo a commencé ou est terminée.
+- Une prolongation peut être demandée par la boutique ou l'influenceur avant expiration ; elle exige l'accord des deux parties. Une hausse de récompense exige le préfinancement du supplément ; les anciennes conditions restent actives jusqu'à l'accord mutuel.
+
+### Profil, réputation et contrôle humain
+- Âge minimum influenceur : 16 ans ; profil complété avant soumission.
+- L'influenceur choisit la visibilité de son historique et de ses revenus cumulés.
+- Après mission terminée, le vendeur peut noter l'influenceur de 1 à 5 étoiles et commenter ; seuls les vendeurs ayant réellement travaillé avec lui peuvent le noter. L'influenceur peut répondre publiquement.
+- L'influenceur peut aussi noter une boutique de 1 à 5 étoiles et commenter ; les signalements sont examinés humainement, sans suppression automatique.
+- Sanctions pour fraude confirmée : 7 jours à la première infraction, 30 jours à la deuxième, 90 jours à la troisième, décision de l'administrateur principal à la quatrième. Un soupçon ou un score faible ne constitue pas une preuve.
+- Appel possible auprès de VAlex ; réévaluation officielle du score par l'équipe humaine.
+- Rôles d'administration distincts : administrateur principal, modérateur missions et support client. Les modérateurs/support ne peuvent pas modifier le journal d'audit.
+
+### Notifications et portefeuille
+- Les notifications d'événements de mission sont une famille distincte des alertes IA Acheteur Q149. Le cahier maître prévoit app, e-mail et push pour participation, soumission, objectif atteint, acceptation/rejet, victoire, crédit de récompense, expiration et remboursement.
+- La commission de mission de 5 % est distincte des frais de retrait du portefeuille. Le cahier maître mentionne des frais de retrait et un minimum, mais une divergence documentaire subsiste sur certains frais de portefeuille ; le frontend ne doit coder aucun taux en dur et doit afficher la valeur serveur.
+- Les réserves de mission sont distinctes du solde bloqué général du portefeuille. Tous les financements, commissions, paiements et remboursements doivent être auditables et idempotents.
+- Le programme partenaire boutique/influenceur reste distinct : contrats par boutique, permissions individuelles, révocations et historique des commissions ne doivent pas être confondus avec les missions publiques ou privées.
