@@ -44,7 +44,7 @@ const FRENCH_TO_HT = {
   "Compte acheteur":"Kont achtè","Compte vendeur":"Kont vandè",
   "Se connecter":"Konekte","Créer un compte":"Kreye yon kont",
   "Mot de passe oublié ?":"Ou bliye modpas ou?","Email":"Imèl","Mot de passe":"Modpas",
-  "Téléphone":"Telefòn","Département":"Depatman","Ville":"Vil","Adresse":"Adrès",
+  "Téléphone":"Telefòn","Chaque numéro de contact ne peut être associé qu’à une seule boutique VAlex.":"Yon nimewo kontak pa ka asosye ak plis pase yon sèl boutik VAlex.","Ce numéro est déjà utilisé par une autre boutique. Saisissez un autre numéro de contact. Si ce numéro vous appartient, contactez l’assistance VAlex pour vérification.":"Nimewo sa a deja asosye ak yon lòt boutik. Mete yon lòt nimewo kontak. Si nimewo sa a se pou ou, kontakte sèvis asistans VAlex pou verifye sa.","Département":"Depatman","Ville":"Vil","Adresse":"Adrès",
   "Prénom":"Non","Nom":"Siyati","Ajouter":"Ajoute","Annuler":"Anile",
   "Continuer":"Kontinye","Recommencer":"Eseye ankò","Prix":"Pri","Stock":"Stòk",
   "Quantité":"Kantite","Total":"Total","Confirmer":"Konfime",
