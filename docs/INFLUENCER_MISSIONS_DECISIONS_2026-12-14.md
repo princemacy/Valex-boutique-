@@ -176,3 +176,8 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - L’acheteur peut définir un prix cible précis : il reçoit une notification lorsque le prix atteint ce montant ou passe en dessous.
 - L’acheteur peut aussi définir un pourcentage minimal de baisse qui déclenche une notification.
 - Les deux modes sont disponibles ; l’acheteur choisit celui qui lui convient pour chaque surveillance.
+
+
+### Q112 — Historique des prix des produits
+- L’IA Acheteur affiche un historique détaillé de l’évolution du prix d’un produit.
+- La présentation comprend un graphique d’évolution dans le temps ainsi que les statistiques de prix minimum et maximum.
