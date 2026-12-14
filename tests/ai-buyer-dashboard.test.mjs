@@ -1,0 +1,40 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const src = readFileSync(new URL("../site/ai-buyer-dashboard.js", import.meta.url), "utf8");
+const html = readFileSync(new URL("../site/index.html", import.meta.url), "utf8");
+
+test("aucune mutation de mémoire, de crédits ou d'abonnement", () => {
+  assert.doesNotMatch(src, /\.(insert|update|delete|upsert)\(/);
+  assert.doesNotMatch(src, /rpc\(\s*["'](?!my_credits)/);
+});
+
+test("pas de stockage navigateur ni de taux en dur", () => {
+  assert.doesNotMatch(src, /localStorage|sessionStorage/);
+  assert.doesNotMatch(src, /0[.,]5\s*%|\b25\s*%|\b95\s*%/);
+});
+
+test("les achats restent désactivés depuis ce tableau de bord", () => {
+  assert.match(src, /buy\.disabled = true/);
+});
+
+test("les fonctions sans backend sont explicitement indisponibles", () => {
+  for (const name of ["Alertes de prix", "Produits surveillés", "Préférences et mémoire", "Profils de comportement"]) {
+    assert.ok(src.includes(name), name);
+  }
+  assert.match(src, /Indisponible/);
+});
+
+test("le tableau de bord est chargé comme module et possède une entrée compte", () => {
+  assert.match(html, /ai-buyer-dashboard\.js\?v=/);
+  assert.match(src, /href = ROUTE/);
+  assert.match(src, /#\/ai-acheteur/);
+});
+
+test("l'export est limité au compte connecté et annonce son périmètre", () => {
+  assert.match(src, /\.eq\("user_id", userId\)/);
+  assert.match(src, /conversations_only/);
+  assert.match(src, /possible_truncation/);
+  assert.match(src, /conversations uniquement/);
+});
