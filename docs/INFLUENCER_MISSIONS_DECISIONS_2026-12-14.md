@@ -218,3 +218,9 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - Après le paiement, l’IA Acheteur peut continuer à accompagner le client en mode live : suivi de commande, notifications, estimation de livraison, détection des retards et assistance en cas de problème.
 - Cette assistance après commande est facultative et doit être activée volontairement par le client ; elle ne démarre pas automatiquement sans son accord.
 - Le client peut choisir de l'activer ou non.
+
+
+### Q119 — Gestion des problèmes après commande
+- Lorsque l’assistance après commande a été activée et qu’un problème survient (retard, colis perdu, produit incorrect ou vendeur injoignable), l’IA détecte le problème, explique la situation et propose des solutions.
+- Le client garde le contrôle et choisit lui-même la solution à appliquer.
+- L’IA ne contacte pas automatiquement le vendeur et n’entreprend pas de démarche externe à la place du client dans ce scénario.
