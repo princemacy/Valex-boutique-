@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 
 const src = readFileSync(new URL("../site/ai-buyer-dashboard.js", import.meta.url), "utf8");
 const html = readFileSync(new URL("../site/index.html", import.meta.url), "utf8");
+const sw = readFileSync(new URL("../site/sw.js", import.meta.url), "utf8");
+const worker = readFileSync(new URL("../site/_worker.js", import.meta.url), "utf8");
 
 test("aucune mutation de mémoire, de crédits ou d'abonnement", () => {
   assert.doesNotMatch(src, /\.(insert|update|delete|upsert)\(/);
@@ -37,4 +39,12 @@ test("l'export est limité au compte connecté et annonce son périmètre", () =
   assert.match(src, /conversations_only/);
   assert.match(src, /possible_truncation/);
   assert.match(src, /conversations uniquement/);
+});
+
+test("le module IA Acheteur est précaché et les deux service workers partagent la version", () => {
+  const asset = "/ai-buyer-dashboard.js?v=20261214-buyer-dashboard1";
+  assert.ok(sw.includes(asset));
+  assert.ok(worker.includes(asset));
+  assert.match(sw, /valex-static-v49/);
+  assert.match(worker, /valex-static-v49/);
 });
