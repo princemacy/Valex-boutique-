@@ -110,32 +110,39 @@ async function checkBuyerWalletHandshake(browser) {
 }
 
 async function checkBuyerAIDashboard(browser) {
-  const context = await browser.newContext({
-    ignoreHTTPSErrors: true,
-    viewport: { width: 384, height: 854 },
-    deviceScaleFactor: 3.75,
-    isMobile: true,
-    hasTouch: true,
-  });
-  const page = await context.newPage();
-  const errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  const response = await page.goto(baseUrl + "/", { waitUntil: "domcontentloaded", timeout: 60000 });
-  assert.equal(response?.status(), 200, "buyer AI dashboard shell should return HTTP 200");
-  await page.evaluate(() => { location.hash = "#/ai-acheteur"; });
-  await page.waitForSelector("#vab-root:not([hidden])", { timeout: 15000 });
-  await page.waitForFunction(() => document.querySelector("#vab-root h1")?.textContent === "IA Acheteur", null, { timeout: 5000 });
-  const state = await page.evaluate(() => ({
-    width: document.documentElement.scrollWidth,
-    viewport: window.innerWidth,
-    title: document.querySelector("#vab-root h1")?.textContent || "",
-    visible: Boolean(document.querySelector("#vab-root") && !document.querySelector("#vab-root").hidden),
-  }));
-  assert.equal(state.title, "IA Acheteur", "buyer AI dashboard should render its own heading");
-  assert.equal(state.visible, true, "buyer AI dashboard overlay should be visible on its route");
-  assert.ok(state.width <= state.viewport + 2, "buyer AI dashboard should not overflow horizontally on mobile");
-  assert.deepEqual(errors, [], "buyer AI dashboard route should not throw uncaught JavaScript errors");
-  await context.close();
+  const viewports = [
+    { width: 360, height: 800, mobile: true },
+    { width: 390, height: 844, mobile: true },
+    { width: 1365, height: 768, mobile: false },
+  ];
+  for (const viewport of viewports) {
+    const context = await browser.newContext({
+      ignoreHTTPSErrors: true,
+      viewport: { width: viewport.width, height: viewport.height },
+      deviceScaleFactor: viewport.mobile ? 3.75 : 1,
+      isMobile: viewport.mobile,
+      hasTouch: viewport.mobile,
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const response = await page.goto(baseUrl + "/", { waitUntil: "domcontentloaded", timeout: 60000 });
+    assert.equal(response?.status(), 200, "buyer AI dashboard shell should return HTTP 200");
+    await page.evaluate(() => { location.hash = "#/ai-acheteur"; });
+    await page.waitForSelector("#vab-root:not([hidden])", { timeout: 15000 });
+    await page.waitForFunction(() => document.querySelector("#vab-root h1")?.textContent === "IA Acheteur", null, { timeout: 5000 });
+    const state = await page.evaluate(() => ({
+      width: document.documentElement.scrollWidth,
+      viewport: window.innerWidth,
+      title: document.querySelector("#vab-root h1")?.textContent || "",
+      visible: Boolean(document.querySelector("#vab-root") && !document.querySelector("#vab-root").hidden),
+    }));
+    assert.equal(state.title, "IA Acheteur", "buyer AI dashboard should render its own heading");
+    assert.equal(state.visible, true, "buyer AI dashboard overlay should be visible on its route");
+    assert.ok(state.width <= state.viewport + 2, "buyer AI dashboard should not overflow at " + viewport.width + "px");
+    assert.deepEqual(errors, [], "buyer AI dashboard should not throw uncaught JavaScript errors at " + viewport.width + "px");
+    await context.close();
+  }
 }
 
 async function checkPartnerRoute(browser) {
