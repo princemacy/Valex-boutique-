@@ -820,3 +820,66 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 ### Vérifications statiques de la branche
 - 11 contrôles statiques effectués directement sur les fichiers commités : 11 réussis (absence de mutation Supabase, RPC limité à `my_credits`, absence de stockage navigateur et de taux codés en dur, achat désactivé, chargement du module, entrée compte, indisponibilités visibles, tests et documentation présents).
 - Ces contrôles ciblés ne remplacent pas `npm ci`, `npm run check`, `npm test`, `npm run dry-run` ni les tests navigateur. Les statuts CI ne sont pas encore remontés.
+
+---
+
+## Rapport de clôture — Mission autonome 2 (14 décembre 2026)
+
+### État GitHub
+- Dépôt : `princemacy/Valex-boutique-`.
+- `main` au démarrage : `c64e6c4926f8ab79bef93f8c2b7c95ba198af60e`. Aucun commit n'a été poussé sur `main`.
+- Branche de travail : `feat/ai-buyer-dashboard-autonomous-20261214`.
+- PR : [#261 — IA Acheteur, tableau de bord frontend sécurisé (tranche 1)](https://github.com/princemacy/Valex-boutique-/pull/261).
+- PR laissée ouverte en brouillon, état GitHub `mergeable=true` au dernier contrôle. Aucune fusion, aucun déploiement.
+- La PR contient 13 fichiers modifiés et 35 commits de travail ; le dernier HEAD validé avant ce rapport est `6b988c00f70b166eeaa9244e0fe68ecb8c4553da`.
+
+### Correction du périmètre Worker
+Une entrée précédente indiquait que le Worker n'avait pas été modifié. Correction : `site/_worker.js` a été modifié uniquement pour synchroniser le hash CSP et la copie embarquée du service worker. Aucun routage, secret, binding, environnement ou paramètre de production n'a été changé.
+- `site/sw.js` et le service worker embarqué utilisent maintenant `valex-static-v49`.
+- Le bundle `/ai-buyer-dashboard.js?v=20261214-buyer-dashboard1` est précaché dans les deux versions du service worker.
+- Le hash CSP de `site/_headers` et `site/_worker.js` correspond au script inline actuel de `site/index.html`.
+
+### Bugs et causes racines
+1. **Fil vidéo :** les actions J’aime, Enregistrer et Commentaires appelaient `forEach` sur le résultat de `querySelector`. Ce dernier renvoie un seul élément, pas une collection. Les trois sélecteurs utilisent maintenant `querySelectorAll` ; les assertions correspondantes sont ajoutées.
+2. **PWA :** le service worker statique était en v48 alors que la copie embarquée du Worker était en v47. Les deux copies et les tests ont été synchronisés en v49.
+3. **CSP :** le hash publié était périmé. Le contrôle `npm run check` a d'abord reproduit le refus de publication ; les hashes ont ensuite été recalculés/synchronisés après la correction du script inline.
+4. **Tests obsolètes :** plusieurs assertions utilisaient encore v47 ; elles suivent maintenant v49.
+5. **Test vidéo social :** le test cherchait une contrainte SQL dans `site/index.html` alors que cette contrainte appartient à la migration existante. Le test lit maintenant le fichier de migration ; aucune migration SQL n'a été modifiée.
+
+### IA Acheteur : état réel
+- Actif dans la tranche frontend : route `#/ai-acheteur`, entrée compte acheteur, lecture de `my_credits`, packs actifs `credit_packs`, coûts et statut Pro via `valex-ai/persona_status`, nombre de conversations non archivées et export JSON des conversations serveur.
+- L'export annonce explicitement son périmètre, la limite possible de 500 conversations et l'exclusion des anciens historiques locaux non importés.
+- Les fonctionnalités sans contrat backend confirmé restent « Indisponible » : comparaison complète, stock/fraîcheur, alertes, surveillance Q160, historique des crédits, mémoire/préférences, profils, style de communication, voix/langues, checkout, assistance après commande, notifications IA, activation/désactivation et export complet/PDF.
+- Aucun faux solde, achat, débit, changement Pro, appel RPC inventé ou mutation de mémoire/préférence.
+- `site/ai-hub.js` conserve les anciens historiques locaux si `import_legacy_ai_history` échoue. La migration correspondante est présente dans la PR ouverte #149, pas dans `main` au moment de l'audit ; le déploiement distant n'a pas été vérifié. L'export du tableau de bord n'inclut donc pas ces caches locaux non importés.
+
+### Missions et programmes
+- Le module existant de campagnes à paliers (commission 10 %, frais de publication, seuils prédéfinis, suivi centré sur TikTok) n'est pas équivalent aux missions publiques à gagnant unique et aux missions privées individuelles à 5 %. Il n'a pas été remplacé.
+- Le contrat backend des missions est documenté dans `docs/INFLUENCER_MISSIONS_BACKEND_CONTRACT.md`, en distinguant aussi le programme partenaire.
+- PR #254 propose des règles de portefeuille/attribution différentes (notamment 5 % sur certaines opérations et 8 % d'attribution) ; elles n'ont pas été reprises. Aucun taux de portefeuille ou de vente n'a été codé en dur.
+- PR #200 sur le programme partenaire reste indépendante. PR #127 ne fournit pas le contrat complet nécessaire à la comparaison produit. PR #149 porte la migration d'import des anciens historiques et reste non intégrée à `main`.
+- Le cahier maître Notion et le cahier de sécurité ont été consultés ; Notion les marque `unverified`. Le cahier de sécurité décrit TOTP Google Authenticator via Supabase Auth et l'exigence serveur `aal2` pour l'administration. Aucun parcours admin ni contrôle d'accès n'a été modifié.
+
+### Résultats CI sur le HEAD `6b988c00f70b166eeaa9244e0fe68ecb8c4553da`
+- Workflow **Verify**, run `49269750226` : réussi.
+  - `npm ci` : réussi.
+  - `npm audit --audit-level=high` : réussi.
+  - `npm run check` : réussi.
+  - Vérifications de types Deno des Edge Functions auditées : réussies.
+  - `npm test` : **259 réussis, 0 échec**.
+  - `npm run dry-run` / `wrangler deploy --dry-run` : réussi, sans déploiement.
+- **AI quota isolated PostgreSQL**, run `49269750193` : réussi ; tests sur schéma PostgreSQL isolé.
+- **Partner migration isolated SQL**, run `49269750241` : réussi ; migrations vérifiées dans un environnement de test isolé.
+- **VAlex Worker UI smoke tests**, run `49269750219` : validation de syntaxe réussie ; test Playwright du Worker local en cours au moment de cette mise à jour. Le smoke test IA Acheteur vérifie les largeurs 360, 390 et 1365 px ; le résultat final doit être consulté avant fusion.
+
+### Tests non réalisés / limites
+- Aucun compte réel Free ou Pro, aucune session acheteur/vendeur/influenceur réelle et aucune permission réelle n'ont été utilisés.
+- Aucun appel au projet Supabase distant, aucune vérification de son état de déploiement et aucune modification de celui-ci.
+- Aucun paiement, retrait, achat de crédits, notification push réelle, fournisseur vocal ou API sociale n'a été exécuté.
+- Les tests Playwright vérifient le Worker local et la coque de la route IA Acheteur, pas les fonctions backend indisponibles.
+- Les tests de connexion lente, de transactions réelles et d'appareils Android physiques restent à faire.
+
+### Séparation des tâches
+- Modifications réalisées uniquement sur la branche de travail GitHub.
+- Aucun fichier SQL, migration, Edge Function, politique RLS, secret, paramètre Supabase ou configuration de production modifié.
+- Aucune PR existante fusionnée ; aucune publication en production.
