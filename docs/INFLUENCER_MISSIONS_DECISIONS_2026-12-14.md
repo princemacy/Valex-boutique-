@@ -344,3 +344,9 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - Lorsqu’un client réactive son IA Acheteur, il peut reprendre son expérience antérieure avec ses conversations et son historique, ou choisir de repartir de zéro pour l’expérience conversationnelle.
 - Les préférences personnelles et la mémoire personnalisée du client sont conservées en permanence, y compris pendant la désactivation, et ne sont pas effacées par le choix de repartir de zéro.
 - La réactivation ne réinitialise donc jamais les préférences ni la mémoire. Toute modification ou suppression de ces données relève d’une action distincte et volontaire du client.
+
+
+### Q141 — Protection de la mémoire
+- Décision : l’IA Acheteur ne peut ni modifier ni supprimer les préférences ou la mémoire personnelle du client. Elle ne réalise aucune opération de ce type.
+- Précision : les modalités par lesquelles le client peut lui-même consulter, modifier ou supprimer ces données restent à définir ; ne pas les attribuer à l’IA.
+- Réponse utilisateur : « Non, l’IA ne pourra pas faire ça. »
