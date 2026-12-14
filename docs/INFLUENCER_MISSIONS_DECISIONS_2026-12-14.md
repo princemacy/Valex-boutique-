@@ -297,3 +297,7 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 ### Q131 — Priorité de consommation des crédits
 - Lorsque le client possède à la fois des crédits inclus dans son abonnement et des crédits achetés séparément, le système consomme d’abord les crédits dont la date d’expiration est la plus proche.
 - En cas de même date d’expiration, la règle de départage reste à définir.
+
+
+### Q132 — Remboursement des packs de crédits achetés
+- Aucun remboursement n’est accordé après l’achat d’un pack de crédits, y compris lorsque les crédits n’ont pas été utilisés.
