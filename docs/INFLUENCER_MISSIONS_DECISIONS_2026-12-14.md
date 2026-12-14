@@ -350,3 +350,9 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - Décision : l’IA Acheteur ne peut ni modifier ni supprimer les préférences ou la mémoire personnelle du client. Elle ne réalise aucune opération de ce type.
 - Précision : les modalités par lesquelles le client peut lui-même consulter, modifier ou supprimer ces données restent à définir ; ne pas les attribuer à l’IA.
 - Réponse utilisateur : « Non, l’IA ne pourra pas faire ça. »
+
+### Q142 — Gestion des préférences et personnalisation du comportement de l’IA
+- Décision : le client peut consulter ses préférences et sa mémoire, mais ne peut pas les modifier ni les supprimer depuis le tableau de bord.
+- Personnalisation autorisée : le client peut modifier le comportement de l’IA (par exemple son style de communication, sa voix et ses paramètres de réponse), sans que cela lui donne la possibilité de modifier les données de préférence ou la mémoire personnelle.
+- Les contrôles exacts de personnalisation restent à préciser.
+- Réponse utilisateur : « B mais il pourrait modifier le comportement de l'IA ».
