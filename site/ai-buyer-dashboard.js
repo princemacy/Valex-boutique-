@@ -58,7 +58,7 @@ function addStyles() {
     .vab-hero h1{font-size:25px;line-height:1.15;margin:0 0 8px;color:#171717}
     .vab-hero p{margin:0;color:#686868;line-height:1.5;max-width:660px}
     .vab-actions{display:flex;gap:8px;flex-wrap:wrap}
-    .vab-btn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;border:1px solid #dedbd6;border-radius:10px;padding:9px 13px;background:#fff;color:#222;text-decoration:none;font:600 13px inherit;cursor:pointer}
+    .vab-btn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;border:1px solid #dedbd6;border-radius:10px;padding:9px 13px;background:#fff;color:#222;text-decoration:none;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer}
     .vab-btn.primary{background:#ff6a00;border-color:#ff6a00;color:#fff}
     .vab-btn:disabled{opacity:.55;cursor:not-allowed}
     .vab-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}
@@ -307,7 +307,7 @@ function openPrintableReport(payload) {
   window.print();
   window.setTimeout(() => {
     if (document.body.classList.contains("vab-printing")) cleanup();
-  }, 1200);
+  }, 30000);
 }
 
 async function fetchDashboardData(user) {
@@ -362,7 +362,7 @@ async function fetchDashboardData(user) {
     conversations,
     usage,
     credits,
-    creditError: !creditResponse || Boolean(creditResponse.error),
+    creditError: !creditResponse || Boolean(creditResponse.error) || !Array.isArray(creditResponse.data?.balances),
     plan: planResponse && !planResponse.error && typeof planData?.pro_buyer === "boolean"
       ? planData.pro_buyer
       : null,
