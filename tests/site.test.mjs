@@ -1646,7 +1646,7 @@ test("le service worker invalide le cache précédent et précache les animation
   const embedded = site("_worker.js");
   assert.ok(embedded.includes("valex-static-v51"), "Worker must serve the current PWA cache version");
   const embeddedStart = embedded.indexOf("const VALEX_SW_SOURCE=");
-  const embeddedEnd = embedded.indexOf(";\n\nexport default {", embeddedStart);
+  const embeddedEnd = embedded.indexOf(";\n\n/* R2 video pipeline", embeddedStart);
   assert.ok(embeddedStart >= 0 && embeddedEnd > embeddedStart, "Worker embeds its service worker source");
   const embeddedSource = embedded.slice(embeddedStart + "const VALEX_SW_SOURCE=".length, embeddedEnd);
   assert.equal(JSON.parse(embeddedSource), worker, "Worker serves the same service worker as site/sw.js");
