@@ -1,3 +1,4 @@
+// Shared analytics helpers are bundled into the edge Worker and imported by the browser module.
 import { classifyAIAgent, isAIDocumentRequest, publicPageCategory } from "./analytics-core.mjs";
 // Publication du shell et du cache PWA v3 : 2026-12-04T12:48Z
 // nettoyage-2026-12-03 : doublons, menu compte, squelettes, logo (voir scripts/nettoyage-site.mjs)
