@@ -7,14 +7,16 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf
 test("le fil mélange les vraies vidéos produit et les publications libres depuis Supabase", () => {
   const html = read("site/index.html");
   assert.match(html, /sb\.from\('video_posts'\)\.select\(/);
-  assert.match(html, /fetchCatalog\(\{limit:100\}\)/);
+  assert.match(html, /fetchCatalog\(\{limit:24\}\)/);
   assert.match(html, /feed_type:'product'/);
   assert.match(html, /feed_type:'post'/);
   assert.match(html, /sb\.from\('video_posts'\)\.insert\(/);
-  assert.match(html, /sb\.storage\.from\('product-videos'\)\.upload\(/);
+  assert.match(html, /uploadR2Video\(file,'post',postId\)/);
   assert.match(html, /sb\.functions\.invoke\('valex-public-video-url'/);
+  assert.match(html, /\/media\/videos\//);
+  assert.match(html, /preload="none"/);
   assert.match(html, /storageClaim\(path,'video-staging',file\.size/);
-  assert.match(html, /storage\.from\('video-staging'\)\.upload/);
+  assert.match(html, /uploadR2Video\(file,'asset',assetId\)/);
   assert.doesNotMatch(html, /sb\.from\('products'\)\.update\(\{video_path:path\}\)/);
 });
 
