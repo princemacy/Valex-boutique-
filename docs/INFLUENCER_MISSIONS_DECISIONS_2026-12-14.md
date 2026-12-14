@@ -199,3 +199,10 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - L’historique des achats et les préférences personnelles sont strictement privés.
 - L’IA Acheteur utilise ces données uniquement pour personnaliser l’expérience du client.
 - Ces données ne sont jamais partagées avec les boutiques ni avec les autres clients.
+
+
+### Q116 — Accompagnement en direct pendant tout l’achat
+- L’IA Acheteur accompagne le client en mode live pendant l’ensemble du processus de commande, jusqu’à la confirmation.
+- Elle vérifie en direct l’adéquation du produit aux besoins du client, les variantes, les quantités et l’adresse.
+- Elle signale les frais supplémentaires avant le paiement, explique les conditions de livraison et de retour et détecte les erreurs avant confirmation.
+- L’assistant intervient au fil des étapes, et non uniquement avant l’achat ou à la fin du processus.
