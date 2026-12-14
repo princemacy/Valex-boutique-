@@ -181,7 +181,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v49/);
+  assert.match(sw, /valex-static-v51/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
@@ -405,7 +405,7 @@ test("les erreurs utilisateur sont neutres et les logs masques", () => {
   const html = site("index.html");
   assert.match(html, /const id='VX-'/);
   assert.match(html, /\[masque\]/);
-  assert.match(html, /toast\(msg\+' Code '\+id\+'\.'\)/);
+  assert.match(html, /toast\(displayMsg\+' Code '\+id\+'\.'\)/);
   assert.doesNotMatch(html, /toast\(raw\)/);
 });
 
@@ -1021,7 +1021,7 @@ test("les défis influenceurs à paliers sont reliés au Worker, à Supabase et 
   assert.match(challenge, /influencer_campaign_close/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /influencer-challenges\.js\?v=20261211-tiered1/);
-  assert.match(sw, /valex-static-v49/);
+  assert.match(sw, /valex-static-v51/);
   assert.match(wrangler, /binding = "MEDIA_BUCKET"/);
   assert.match(wrangler, /bucket_name = "valexboutique"/);
   assert.doesNotMatch(sw, /valex-static-v23/);
@@ -1630,11 +1630,26 @@ test("les trois animations et le chargement global flouté sont intégrés", () 
   assert.match(styles, /backdrop-filter:blur\(9px\)/);
 });
 
+test("la création de boutique explique clairement le conflit de numéro et respecte la langue choisie", () => {
+  const html = site("index.html");
+  const locale = site("locale.js");
+  assert.match(html, /ce numéro est déjà associé à une autre boutique|shops_phone_normalized_uq/i);
+  assert.match(html, /window\.VAlexLocale\.translate\(msg\)/);
+  assert.match(html, /Chaque numéro de contact ne peut être associé qu’à une seule boutique VAlex/);
+  assert.match(locale, /Yon nimewo kontak pa ka asosye ak plis pase yon sèl boutik VAlex/);
+  assert.match(locale, /Nimewo sa a deja asosye ak yon lòt boutik/);
+});
+
 test("le service worker invalide le cache précédent et précache les animations", () => {
   const worker = site("sw.js");
-  assert.match(worker, /const CACHE = "valex-static-v49"/);
+  assert.match(worker, /const CACHE = "valex-static-v51"/);
   const embedded = site("_worker.js");
-  assert.ok(embedded.includes("valex-static-v49"), "Worker must serve the current PWA cache version");
+  assert.ok(embedded.includes("valex-static-v51"), "Worker must serve the current PWA cache version");
+  const embeddedStart = embedded.indexOf("const VALEX_SW_SOURCE=");
+  const embeddedEnd = embedded.indexOf(";\n\n/* R2 video pipeline", embeddedStart);
+  assert.ok(embeddedStart >= 0 && embeddedEnd > embeddedStart, "Worker embeds its service worker source");
+  const embeddedSource = embedded.slice(embeddedStart + "const VALEX_SW_SOURCE=".length, embeddedEnd);
+  assert.equal(JSON.parse(embeddedSource), worker, "Worker serves the same service worker as site/sw.js");
   assert.ok(embedded.includes("PUBLIC_IMAGE_CACHE"), "Worker must serve the public image cache handler");
   assert.ok(embedded.includes("PUBLIC_MEDIA_PATH"), "Worker must serve the approved public media path guard");
   assert.ok(embedded.includes("/partner-dashboard.css?v=20261213-directory-requests1"));
@@ -1811,7 +1826,7 @@ test("les ressources partenaires sont versionnées et le cache PWA est invalidé
   const sw = site("sw.js");
   assert.ok(html.includes("/partner-dashboard.js?v=20261214-overview-tabs1"));
   assert.ok(html.includes("/partner-dashboard.css?v=20261213-directory-requests1"));
-  assert.ok(sw.includes('const CACHE = "valex-static-v49"'));
+  assert.ok(sw.includes('const CACHE = "valex-static-v51"'));
   assert.ok(sw.includes("/partner-dashboard.css?v=20261213-directory-requests1"));
 });
 
@@ -2026,10 +2041,10 @@ test("le résumé complet du tableau de bord partenaire n’apparaît que sur Vu
 
 test("le test push utilise la vraie file Web Push et non le canal ntfy legacy", () => {
   const migration = repoFile("supabase/migrations/20261214164528_fix_push_test_to_use_web_push_dispatch.sql");
-  assert.match(migration, /create or replace function public\\.push_test\\(\\)/i);
-  assert.match(migration, /auth\\.uid\\(\\)/i);
-  assert.match(migration, /perform public\\.notify_user\\(/i);
-  assert.match(migration, /p_kind\\s*=>\\s*'push_test'/i);
-  assert.match(migration, /p_dedupe_key\\s*=>/i);
-  assert.doesNotMatch(migration, /public\\.push_to\\(/i);
+  assert.match(migration, /create or replace function public\.push_test\(\)/i);
+  assert.match(migration, /auth\.uid\(\)/i);
+  assert.match(migration, /perform public\.notify_user\(/i);
+  assert.match(migration, /p_kind\s*=>\s*'push_test'/i);
+  assert.match(migration, /p_dedupe_key\s*=>/i);
+  assert.doesNotMatch(migration, /public\.push_to\(/i);
 });
