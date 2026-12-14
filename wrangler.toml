@@ -21,3 +21,14 @@ not_found_handling = "none"
 [[r2_buckets]]
 binding = "MEDIA_BUCKET"
 bucket_name = "valexboutique"
+
+# Persist only the custom, minimized AI-agent events emitted by the Worker.
+# Invocation logs are disabled to avoid storing request URLs and query strings.
+[observability]
+enabled = true
+head_sampling_rate = 1
+
+[observability.logs]
+enabled = true
+invocation_logs = false
+head_sampling_rate = 1
