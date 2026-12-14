@@ -1363,7 +1363,7 @@ test("VAlex Pro acheteur est ajout√© une seule fois au compte et pointe vers l‚Ä
   assert.match(module, /route !== 'compte'/);
   assert.match(module, /href = '#\/abonnement'/);
   assert.match(module, /href = '#\/ia-acheteur'/);
-  assert.match(module, /import "\.\/ai-buyer-dashboard\.js"/);
+  assert.match(module, /import\("\.\/ai-buyer-dashboard\.js"\)/);
   assert.match(module, /href="#\/assistant"/);
   assert.match(module, /MutationObserver/);
   assert.match(module, /Pro acheteur et Pro vendeur/);
