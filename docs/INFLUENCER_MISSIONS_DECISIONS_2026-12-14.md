@@ -444,3 +444,8 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - Décision : le client choisit manuellement quels produits sont prioritaires pour la surveillance.
 - L’IA ne réordonne pas automatiquement les priorités à sa place. Les modalités de sélection et de gestion des priorités restent à définir.
 - Réponse utilisateur : « A ».
+
+### Q160 — Comportement lorsque le solde de crédits est insuffisant pour les surveillances
+- Décision : suspendre toutes les surveillances de produits lorsque le client manque de crédits.
+- Les produits déjà suivis ne sont pas supprimés de la liste de surveillance ; les surveillances restent suspendues jusqu’au renouvellement ou à l’achat de crédits permettant leur reprise.
+- Réponse utilisateur : « A ».
