@@ -1,0 +1,143 @@
+# VAlex — architecture de paiement Kobara prioritaire, Tranzak secondaire
+
+Dernière vérification : 14 décembre 2026  
+Projet Supabase : `amigpgmtbyfobbcjlave`  
+Règle métier : **aucun remboursement, transfert client ou payout ne doit être déclenché par l'API Tranzak.**
+
+## 1. État réellement installé
+
+- Kobara reste le prestataire principal, en production et actif.
+- Tranzak est enregistré comme second prestataire dans `payment_providers`, mais en mode `test` et `active=false`.
+- Les contraintes SQL acceptent maintenant `kobara` ou `tranzak` pour les groupes de paiement et les rechargements portefeuille.
+- Le compte comptable `tranzak_processing_fee` est réservé.
+- Les 11 rechargements portefeuille existants sont conservés avec `provider='kobara'`.
+- La fonction `valex-kobara` reste active pour les paiements Kobara. Le dispatch externe de remboursement a été supprimé.
+- Les quatre RPC de l'ancien circuit de remboursement Kobara externe sont désactivées pour tous les rôles applicatifs.
+- La clé Vault `kobara_refund_dispatch_key` a été supprimée.
+- Les remboursements VAlex internes et les transferts internes du portefeuille VAlex ne sont pas désactivés.
+
+**Tranzak n'est pas encore opérationnel dans le checkout** : aucune fonction Tranzak de création/webhook/règlement n'est déployée et aucune clé Tranzak n'est enregistrée dans Vault. Le frontend et les fonctions actuelles de création/règlement du checkout imposent encore Kobara/MonCash.
+
+## 2. Périmètre Tranzak autorisé pour la première version
+
+À intégrer :
+- Paiement MonCash en HTG.
+- Paiement NatCash en HTG.
+- Consultation serveur du statut d'une transaction.
+- Webhook signé et rapprochement serveur.
+- Retour navigateur vérifié, sans jamais le considérer comme preuve définitive de paiement.
+
+À exclure :
+- API de remboursement Tranzak.
+- Tranzak Pay par QR : produit séparé utilisant des cartes enregistrées dans l'application Tranzak Pay et disposant de sa propre API de remboursement.
+- Paiements par carte dans la première version.
+- Crypto-actifs dans la première version.
+- Retraits marchands, transferts externes et payout API.
+- Toute fonction qui déplacerait des fonds VAlex vers un compte externe.
+
+La documentation de l'API standard Tranzak indique les méthodes `moncash`, `natcash` et `card`. Les crypto-actifs sont proposés sur demande et l'accès Live aux cartes/crypto nécessite une approbation préalable. Cette première intégration se limite volontairement à MonCash et NatCash.
+
+## 3. Ordre des prestataires
+
+1. Kobara est essayé en premier.
+2. Tranzak peut être choisi explicitement comme deuxième prestataire ou utilisé comme solution de repli uniquement lorsque la création Kobara a échoué avec certitude avant toute session de paiement.
+3. Si une demande a expiré côté réseau ou si le résultat est ambigu, ne jamais lancer automatiquement un deuxième débit. Rechercher d'abord la transaction par référence/idempotency key et interroger son état.
+4. Une session `pending` ou `processing` bloque toute tentative parallèle avec l'autre prestataire pour le même groupe de commande.
+5. Chaque paiement conserve un fournisseur, une devise, un montant, un identifiant externe et une clé d'idempotence propres.
+
+## 4. Flux serveur Tranzak
+
+### Création
+- Fonction Edge dédiée `valex-tranzak`.
+- Authentifier le client avec Supabase Auth et retrouver son identité côté serveur.
+- Vérifier le propriétaire du groupe de commande, son état, son montant HTG, son moyen autorisé et le fournisseur attendu.
+- Vérifier que Tranzak est actif et que l'environnement du groupe correspond à celui de la clé.
+- Créer le paiement avec `POST /api/gateway/v1/payments`, header `X-Api-Key`, référence VAlex unique et métadonnées non sensibles.
+- Conserver l'identifiant Tranzak et la référence dans le groupe avant de rediriger vers `payment_url`.
+- Ne jamais accepter un montant, une commission, un utilisateur ou un statut fourni uniquement par le navigateur.
+
+### Webhook
+- Endpoint serveur public HTTPS, authentifié par HMAC-SHA256 sur les octets exacts du corps reçu.
+- Comparaison de signature en temps constant avant l'analyse JSON.
+- Ne jamais enregistrer le secret ou l'en-tête de signature complet dans les logs.
+- Dédupliquer sur `transaction_id + event`; rendre le règlement idempotent.
+- Ne pas rejeter un webhook uniquement parce que son timestamp est ancien : Tranzak réutilise le timestamp initial lors des tentatives de livraison.
+- Après signature valide, relire le paiement via l'API Tranzak et comparer transaction ID, référence, montant exact, devise HTG, statut et moyen de paiement.
+- Enregistrer l'événement dans `payment_events` avec `provider='tranzak'`.
+- Les événements inconnus, incohérents ou de remboursement ne créditent jamais un portefeuille ; ils sont ignorés ou mis en revue manuelle.
+- Répondre rapidement en 2xx après avoir sécurisé la réception et l'idempotence. Le traitement lourd doit être maîtrisé et observable.
+
+### Retour navigateur
+- Tranzak standard documente une seule URL de retour dans Developer → Websites, distincte du webhook.
+- La signature porte sur la query string exacte avant `&signature=`, dans l'ordre original des paramètres.
+- Vérifier cette signature et interroger le statut côté serveur.
+- La page affiche « vérification en cours » tant que le webhook ou la vérification serveur n'a pas confirmé le paiement.
+- Le paramètre `status` du navigateur ne modifie jamais la commande à lui seul.
+- La fonction `valex-tranzak-cancel` actuellement déployée est une page statique d'interruption et ne remplace pas ce gestionnaire de retour.
+
+## 5. Règlements et portefeuille VAlex
+
+- Le webhook validé déclenche une seule transaction comptable atomique dans le ledger VAlex.
+- Le règlement vérifie le groupe, le montant, la devise, la référence, l'identifiant fournisseur, l'environnement, le moyen et l'état des commandes.
+- Les frais du fournisseur sont inscrits sur `tranzak_processing_fee`, séparément des revenus VAlex et du net vendeur.
+- Les fonds vendeurs sont bloqués selon les règles de retenue VAlex existantes.
+- Le rechargement de portefeuille crédite uniquement le grand livre VAlex après confirmation serveur.
+- Les transferts entre portefeuilles acheteurs restent des opérations internes VAlex. Ils ne déclenchent aucune opération Tranzak.
+- Les retraits du portefeuille VAlex restent soumis aux règles d'approbation VAlex, et ne sont pas des appels à l'API Tranzak.
+
+## 6. Remboursements : strictement internes VAlex
+
+- Aucun endpoint Tranzak de remboursement ne sera appelé.
+- Aucun accès de remboursement ne sera demandé à Tranzak.
+- Aucun webhook `payment.refunded` ne peut créditer automatiquement un utilisateur.
+- Un remboursement client est une écriture interne VAlex, après demande, vérification, décision par un administrateur autorisé avec MFA renforcée, puis écriture comptable idempotente.
+- Le remboursement est crédité dans le portefeuille VAlex, pas envoyé à MonCash ou NatCash par le prestataire.
+- Les opérations internes doivent être couvertes par une réserve de liquidité adéquate : le fait de créditer un portefeuille VAlex n'annule pas les frais déjà prélevés par Tranzak et n'entraîne pas de remboursement externe au marchand.
+- Si un client doit récupérer des espèces à l'extérieur, ce cas relève d'un processus séparé et explicitement autorisé par VAlex, jamais d'un appel automatique Tranzak.
+
+## 7. Secrets Vault à créer — ne jamais les mettre dans le navigateur
+
+Noms prévus :
+- `tranzak_sk_test`
+- `tranzak_webhook_secret_test`
+- `tranzak_sk_live`
+- `tranzak_webhook_secret_live`
+
+Les valeurs doivent être ajoutées dans Supabase Vault par le propriétaire. Ne jamais coller les clés dans GitHub, le frontend, une variable `NEXT_PUBLIC_*`, un ticket ou un message ChatGPT. Utiliser les clés `tk_test_...` pendant les tests. N'ajouter les clés Live qu'après validation Tranzak et réussite des tests.
+
+## 8. Tests obligatoires avant activation Live
+
+- Création MonCash et NatCash en environnement Test.
+- Vérification des références et de l'idempotence : deux appels identiques ne créent pas deux paiements.
+- Signature webhook valide / invalide / corps modifié / mauvais secret.
+- Événement répété, événement retardé, ordre d'événements inversé.
+- Paiement d'un montant incorrect, d'une autre devise, d'une autre référence ou d'un autre groupe.
+- Retour navigateur falsifié : aucun crédit et aucun changement d'état.
+- NatCash sans webhook d'expiration : rapprochement au bout de 15 minutes.
+- Interruption réseau pendant la création : rechercher par référence avant toute seconde tentative.
+- Paiement confirmé : une seule écriture au ledger et une seule confirmation de commande.
+- Tentative de remboursement Tranzak : aucun endpoint ni code d'appel existant.
+- Vérification qu'aucun secret ou numéro complet n'apparaît dans les logs.
+- Tests de non-régression Kobara : création, statut, webhook, rechargement et règlement.
+- Activer Tranzak seulement après ces tests et approbation Live.
+
+## 9. Sécurité générale encore à traiter
+
+Dernier audit Supabase : aucun finding de sévérité critique. Des avertissements restent présents :
+- 25 fonctions `SECURITY DEFINER` exécutables par le rôle anonyme ;
+- 265 fonctions `SECURITY DEFINER` exécutables par le rôle authentifié ;
+- la protection Supabase contre les mots de passe compromis est désactivée.
+
+Il ne faut pas révoquer aveuglément les 290 droits : certains RPC servent les pages publiques, les commandes, les profils, le suivi ou les fonctions administratives. Chaque fonction doit être classée par usage, identité requise, rôle autorisé, MFA, limitation de débit et politique RLS. La protection contre les mots de passe compromis doit être activée dans les paramètres Auth du projet.
+
+## 10. Conditions de mise en service
+
+Tranzak reste `active=false` et `mode='test'` tant que :
+1. les secrets Test ne sont pas déposés dans Vault ;
+2. la fonction Edge Tranzak et son webhook signés ne sont pas développés ;
+3. le règlement Tranzak et le ledger sont testés ;
+4. le frontend checkout et portefeuille acceptent le second fournisseur sans double paiement ;
+5. le retour navigateur a été vérifié ;
+6. le compte marchand Tranzak est approuvé pour le Live.
+
+Kobara reste donc le seul fournisseur de paiement actuellement en production.
