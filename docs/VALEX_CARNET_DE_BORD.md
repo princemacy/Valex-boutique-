@@ -767,3 +767,17 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - Validation CI sur le commit `5ac5b4f80185a39e3c7033c16918701017c7bd66` : `Verify` réussi ; `VAlex Worker UI smoke tests` réussi. Le smoke Playwright confirme les parcours responsive sur 360, 384, 768 et 1365 px, la page d'accueil, le handshake portefeuille acheteur, le cycle de consentement, la route partenaire et le routage des personas IA.
 - PR : https://github.com/princemacy/Valex-boutique-/pull/265 . Aucun changement Supabase, aucune migration, aucun paiement ou aucune donnée de production modifiés.
 - État au moment de cette entrée : PR ouverte et non encore publiée. La carte blanche consignée en section 0 du présent carnet autorise la fusion et la publication automatiques dès que tous les contrôles sont satisfaisants ; aucune action financière réelle n'est nécessaire pour cette correction.
+
+
+## 14 décembre 2026 — Mesure des visites et détection des agents IA
+
+Branche de travail : `feat/consented-visitor-analytics` (base `bcf179d`).
+
+- Ajout de `site/analytics-core.mjs` pour normaliser les catégories de routes, le contexte d'appareil grossier et les agents IA reconnus.
+- Enrichissement de `site/firebase-analytics.js` : vues d'écran, durée réellement visible, navigation interne et longueur de recherche, uniquement après consentement explicite ; aucun terme de recherche, URL complète, donnée de commande, message, modèle exact ou GPS n'est envoyé par ce module.
+- Ajout de la détection côté Worker des User-Agents OpenAI/Perplexity connus et des catégories IA vérifiées par Cloudflare. Les simples User-Agents sont étiquetés comme déclarations non vérifiées. Les logs ne contiennent pas d'IP brute, de User-Agent complet, d'URL complète ou d'identifiant de produit.
+- Activation des Workers Logs personnalisés avec journaux d'invocation désactivés ; le journal personnalisé Cloudflare est limité à 7 jours et la consommation incluse quotidienne doit être surveillée.
+- Mise à jour de la politique de confidentialité, de la page cookies, du cache PWA (v52), des tests et de cette documentation.
+- Aucun schéma ni donnée Supabase n'a été modifié. L'ancien historique opérationnel `activity_log` reste séparé de la mesure Analytics.
+
+Validation prévue dans CI : `npm run check` et `npm test`. Le déploiement de production n'est pas considéré comme validé tant que les contrôles GitHub Actions et la vérification Cloudflare post-déploiement ne sont pas terminés.

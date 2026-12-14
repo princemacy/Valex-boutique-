@@ -1,5 +1,13 @@
-/* Firebase Analytics VAlex — collecte limitée, désactivée tant que consentement absent.
-   Ne transmet ni identifiants, ni e-mail, ni URL/hash complet, ni données de commande. */
+/* Firebase Analytics VAlex — facultatif, sans collecte avant consentement.
+   Les événements n'incluent ni identifiants de compte, ni e-mail, ni URL complète,
+   ni termes de recherche, ni données de commande, ni contenu des messages. */
+import {
+  buildClientAnalyticsContext,
+  referrerHost,
+  routeNameFromHash,
+  routeNameFromHref
+} from "./analytics-core.mjs";
+
 (() => {
   'use strict';
   const CONSENT_KEY = 'valex.analytics.consent.v1';
@@ -8,28 +16,167 @@
   let setConsent = null;
   let setAnalyticsCollectionEnabled = null;
   let initPromise = null;
+  let stopPageTracking = null;
+
   const DENIED = { analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' };
   const GRANTED = { analytics_storage: 'granted', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' };
-  const routeLabels = {
-    '': 'home', accueil: 'home', catalogue: 'catalogue', recherche: 'search',
-    boutique: 'shop', produit: 'product', compte: 'account', panier: 'cart',
-    commandes: 'orders', portefeuille: 'wallet', abonnement: 'subscription',
-    partenaire: 'partner', assistant: 'assistant', favoris: 'favorites'
-  };
+
   function readChoice() {
     try { return localStorage.getItem(CONSENT_KEY); } catch (_) { return null; }
   }
+
   function saveChoice(value) {
     try { localStorage.setItem(CONSENT_KEY, value); } catch (_) {}
   }
-  function routeName() {
-    const raw = (location.hash || '#/').replace(/^#\/?/, '').split(/[/?]/)[0].toLowerCase();
-    return routeLabels[raw] || 'other';
+
+  function safeAnalyticsLocation(screen) {
+    const origin = location.origin || 'https://valexboutique.store';
+    return origin + '/analytics/' + encodeURIComponent(String(screen || 'other'));
   }
-  function pageEvent() {
-    if (!analytics || !logEvent) return;
-    logEvent(analytics, 'screen_view', { screen_name: routeName(), page_title: 'VAlex Boutique' });
+
+  function currentClientContext() {
+    const uaData = navigator.userAgentData || null;
+    return buildClientAnalyticsContext({
+      userAgent: navigator.userAgent || '',
+      platform: uaData && uaData.platform ? uaData.platform : (navigator.platform || ''),
+      mobile: uaData && typeof uaData.mobile === 'boolean' ? uaData.mobile : null,
+      width: window.innerWidth || 0,
+      language: navigator.language || ''
+    });
   }
+
+  function stopNavigationTracking() {
+    if (typeof stopPageTracking === 'function') {
+      stopPageTracking();
+      stopPageTracking = null;
+    }
+  }
+
+  function startNavigationTracking() {
+    if (!analytics || !logEvent || stopPageTracking) return;
+
+    let activeScreen = null;
+    let visibleElapsed = 0;
+    let visibleSince = null;
+    const now = () => (window.performance && typeof performance.now === 'function' ? performance.now() : Date.now());
+
+    function pauseVisibleTimer() {
+      if (visibleSince !== null) {
+        visibleElapsed += Math.max(0, now() - visibleSince);
+        visibleSince = null;
+      }
+    }
+
+    function resumeVisibleTimer() {
+      if (activeScreen && document.visibilityState === 'visible' && visibleSince === null) {
+        visibleSince = now();
+      }
+    }
+
+    function beginPage() {
+      activeScreen = routeNameFromHash(location.hash);
+      visibleElapsed = 0;
+      visibleSince = document.visibilityState === 'visible' ? now() : null;
+      logEvent(analytics, 'screen_view', {
+        screen_name: activeScreen,
+        page_title: 'VAlex Boutique',
+        ...currentClientContext(),
+        source_domain: referrerHost(document.referrer, location.hostname),
+        page_location: safeAnalyticsLocation(activeScreen),
+        page_referrer: '',
+        analytics_version: 'v2'
+      });
+    }
+
+    function flushPage(reason) {
+      if (!activeScreen) return;
+      pauseVisibleTimer();
+      const screen = activeScreen;
+      const duration = Math.min(7200000, Math.round(visibleElapsed));
+      if (duration >= 1000) {
+        logEvent(analytics, 'page_engagement', {
+          screen_name: screen,
+          engagement_time_msec: duration,
+          exit_reason: reason,
+          page_location: safeAnalyticsLocation(screen),
+          page_referrer: '',
+          analytics_version: 'v2'
+        });
+      }
+      activeScreen = null;
+      visibleElapsed = 0;
+      visibleSince = null;
+    }
+
+    function onRouteChange() {
+      flushPage('route_change');
+      beginPage();
+    }
+
+    function onVisibilityChange() {
+      if (document.visibilityState === 'hidden') pauseVisibleTimer();
+      else resumeVisibleTimer();
+    }
+
+    function onPageHide() {
+      flushPage('page_exit');
+    }
+
+    function onPageShow() {
+      if (!activeScreen) beginPage();
+    }
+
+    function onInternalNavigation(event) {
+      const target = event.target;
+      const link = target && typeof target.closest === 'function' ? target.closest('a[href^="#/"]') : null;
+      if (!link) return;
+      const destination = routeNameFromHref(link.getAttribute('href'));
+      logEvent(analytics, 'navigation_select', {
+        screen_name: activeScreen || routeNameFromHash(location.hash),
+        destination_screen: destination,
+        page_location: safeAnalyticsLocation(activeScreen || routeNameFromHash(location.hash)),
+        page_referrer: '',
+        analytics_version: 'v2'
+      });
+    }
+
+    function onSearchSubmit(event) {
+      const form = event.target;
+      if (!form || typeof form.querySelector !== 'function') return;
+      const field = form.querySelector('input[type="search"], input[name="q"], input[name="search"], [data-va-search]');
+      if (!field) return;
+      const queryLength = String(field.value || '').trim().length;
+      if (!queryLength) return;
+      logEvent(analytics, 'search', {
+        screen_name: activeScreen || routeNameFromHash(location.hash),
+        search_term_length: Math.min(100, queryLength),
+        page_location: safeAnalyticsLocation(activeScreen || routeNameFromHash(location.hash)),
+        page_referrer: '',
+        analytics_version: 'v2'
+      });
+    }
+
+    window.addEventListener('hashchange', onRouteChange);
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pageshow', onPageShow);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    document.addEventListener('click', onInternalNavigation, true);
+    document.addEventListener('submit', onSearchSubmit, true);
+    beginPage();
+
+    stopPageTracking = () => {
+      window.removeEventListener('hashchange', onRouteChange);
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('pageshow', onPageShow);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      document.removeEventListener('click', onInternalNavigation, true);
+      document.removeEventListener('submit', onSearchSubmit, true);
+      activeScreen = null;
+      visibleElapsed = 0;
+      visibleSince = null;
+    };
+  }
+
   async function startCollection() {
     if (initPromise) return initPromise;
     initPromise = (async () => {
@@ -46,11 +193,14 @@
         setAnalyticsCollectionEnabled = analyticsSdk.setAnalyticsCollectionEnabled;
         setConsent(GRANTED);
         analytics = analyticsSdk.initializeAnalytics(app, { config: {
-          send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false
+          send_page_view: false,
+          page_location: (location.origin || 'https://valexboutique.store') + '/',
+          page_referrer: '',
+          allow_google_signals: false,
+          allow_ad_personalization_signals: false
         }});
         setAnalyticsCollectionEnabled(analytics, true);
-        pageEvent();
-        window.addEventListener('hashchange', pageEvent);
+        startNavigationTracking();
       } catch (err) {
         initPromise = null;
         console.warn('[VAlex Analytics] initialisation différée/indisponible', err && err.message ? err.message : '');
@@ -58,20 +208,23 @@
     })();
     return initPromise;
   }
+
   function applyChoice(value) {
     const accepted = value === 'accepted';
     saveChoice(accepted ? 'accepted' : 'rejected');
     if (analytics && setAnalyticsCollectionEnabled && setConsent) {
       setConsent(accepted ? GRANTED : DENIED);
       setAnalyticsCollectionEnabled(analytics, accepted);
-      if (accepted) pageEvent();
+      if (accepted) startNavigationTracking();
+      else stopNavigationTracking();
     } else if (accepted) {
       startCollection();
     }
     renderBanner(false);
   }
+
   function renderBanner(open) {
-    let old = document.getElementById('va-analytics-consent');
+    const old = document.getElementById('va-analytics-consent');
     if (old) old.remove();
     const banner = document.createElement('section');
     banner.id = 'va-analytics-consent';
@@ -82,6 +235,7 @@
     banner.querySelectorAll('[data-choice]').forEach(btn => btn.addEventListener('click', () => applyChoice(btn.dataset.choice)));
     if (!open) banner.remove();
   }
+
   function installUI() {
     if (!document.getElementById('va-analytics-consent-style')) {
       const style = document.createElement('style');
@@ -95,6 +249,7 @@
     const privacyObserver = new MutationObserver(syncPrivacyPreferencesEntry);
     privacyObserver.observe(document.getElementById('view') || document.body, { childList: true, subtree: true });
   }
+
   function syncPrivacyPreferencesEntry() {
     const hash = String(location.hash || '').toLowerCase();
     if (!hash.startsWith('#/confidentialite') && !hash.startsWith('#/legal/confidentialite')) return;
@@ -120,6 +275,7 @@
     setConsent: (accepted) => applyChoice(accepted ? 'accepted' : 'rejected'),
     status: () => readChoice() || 'not-set'
   };
+
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', installUI, { once: true });
   else installUI();
   if (readChoice() === 'accepted') startCollection();
