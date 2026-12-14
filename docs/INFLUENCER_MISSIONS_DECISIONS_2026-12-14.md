@@ -369,3 +369,8 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - La personnalisation manuelle complète en complément des profils n’est pas retenue à cette question.
 - Les profils exacts, leurs paramètres et leurs limites restent à définir.
 - Réponse utilisateur : « A ».
+
+### Q145 — Changement de profil de comportement
+- Décision : l’IA peut suggérer automatiquement un changement de profil selon la situation, mais le changement ne s’effectue qu’après confirmation du client.
+- Le choix du profil reste donc sous le contrôle du client ; aucune bascule automatique sans accord.
+- Réponse utilisateur : « C ».
