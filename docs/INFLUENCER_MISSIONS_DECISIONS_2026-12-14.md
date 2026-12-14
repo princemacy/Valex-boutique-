@@ -312,3 +312,8 @@ Les choix ci-dessus sont des décisions fonctionnelles. Ils ne prouvent pas que 
 - Les crédits sont débités automatiquement selon le barème affiché dans les paramètres.
 - Aucune confirmation supplémentaire n’est demandée avant chaque action payante.
 - Le coût doit rester consultable et transparent dans l’interface et dans l’historique détaillé des crédits.
+
+
+### Q135 — Solde de crédits insuffisant
+- Si une action demandée coûte plus que le solde disponible, l’action est bloquée et n’est pas exécutée partiellement.
+- L’interface propose au client deux possibilités : acheter des crédits supplémentaires ou attendre le renouvellement de ses crédits gratuits/inclus.
