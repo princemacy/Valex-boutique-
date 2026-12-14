@@ -181,7 +181,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v51/);
+  assert.match(sw, /valex-static-v52/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
@@ -1021,7 +1021,7 @@ test("les défis influenceurs à paliers sont reliés au Worker, à Supabase et 
   assert.match(challenge, /influencer_campaign_close/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /influencer-challenges\.js\?v=20261211-tiered1/);
-  assert.match(sw, /valex-static-v51/);
+  assert.match(sw, /valex-static-v52/);
   assert.match(wrangler, /binding = "MEDIA_BUCKET"/);
   assert.match(wrangler, /bucket_name = "valexboutique"/);
   assert.doesNotMatch(sw, /valex-static-v23/);
@@ -1416,12 +1416,19 @@ test("Firebase Analytics reste désactivé sans consentement et ne journalise pa
   assert.match(analytics, /send_page_view: false/);
   assert.match(analytics, /allow_google_signals: false/);
   assert.match(analytics, /page_title: 'VAlex Boutique'/);
+  assert.match(analytics, /page_engagement/);
+  assert.match(analytics, /navigation_select/);
+  assert.match(analytics, /search_term_length/);
+  assert.match(analytics, /buildClientAnalyticsContext/);
   assert.doesNotMatch(analytics, /page_location:\s*location\.href/);
   assert.match(worker, /pathname === "\/api\/firebase-config"/);
   assert.match(worker, /projectId: "valex-57ae7"/);
   assert.match(worker, /apiKey: env\.FIREBASE_WEB_API_KEY/);
   assert.doesNotMatch(worker, /AIza[0-9A-Za-z_-]{30,}/, "la clé API web reste hors du dépôt");
   assert.match(worker, /measurementId: "G-E5BSP4FWDZ"/);
+  assert.match(worker, /classifyAIAgent/);
+  assert.match(worker, /valex_ai_agent_request/);
+  assert.match(worker, /publicPageCategory/);
   assert.match(worker, /https:\/\/www\.gstatic\.com/);
   assert.match(headers, /https:\/\/www\.gstatic\.com/);
 });
@@ -1642,9 +1649,9 @@ test("la création de boutique explique clairement le conflit de numéro et resp
 
 test("le service worker invalide le cache précédent et précache les animations", () => {
   const worker = site("sw.js");
-  assert.match(worker, /const CACHE = "valex-static-v51"/);
+  assert.match(worker, /const CACHE = "valex-static-v52"/);
   const embedded = site("_worker.js");
-  assert.ok(embedded.includes("valex-static-v51"), "Worker must serve the current PWA cache version");
+  assert.ok(embedded.includes("valex-static-v52"), "Worker must serve the current PWA cache version");
   const embeddedStart = embedded.indexOf("const VALEX_SW_SOURCE=");
   const embeddedEnd = embedded.indexOf(";\n\n/* R2 video pipeline", embeddedStart);
   assert.ok(embeddedStart >= 0 && embeddedEnd > embeddedStart, "Worker embeds its service worker source");
@@ -1826,8 +1833,10 @@ test("les ressources partenaires sont versionnées et le cache PWA est invalidé
   const sw = site("sw.js");
   assert.ok(html.includes("/partner-dashboard.js?v=20261214-overview-tabs1"));
   assert.ok(html.includes("/partner-dashboard.css?v=20261213-directory-requests1"));
-  assert.ok(sw.includes('const CACHE = "valex-static-v51"'));
+  assert.ok(sw.includes('const CACHE = "valex-static-v52"'));
   assert.ok(sw.includes("/partner-dashboard.css?v=20261213-directory-requests1"));
+  assert.ok(sw.includes("/analytics-core.mjs"));
+  assert.ok(sw.includes("/firebase-analytics.js"));
 });
 
 test("les boutiques propriétaires renvoient vers la gestion boutique existante", () => {
