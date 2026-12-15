@@ -32,4 +32,5 @@ test("wallet top-ups and withdrawals keep their separate 5% fee", () => {
   assert.match(wallet, /const TOPUP_FEE_BPS=500/);
   assert.match(wallet, /Retenue VAlex \(5 %\)/);
   assert.match(migration, /valex_wallet_fee/);
+  assert.match(migration, /v_global_bps - v_valex_bps - v_sale_bps - v_transfer_bps/);
 });
