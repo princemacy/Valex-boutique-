@@ -53,7 +53,7 @@ function enhanceAccount() {
     const href = item.getAttribute("href") || "";
     const label = item.textContent || "";
     if (/^#\/pro(?:[/?]|$)/i.test(href) || /VAlex\s+Pro\s+(acheteur|vendeur)/i.test(label)) item.remove();
-    if (/^#\/portefeuille(?:[/?]|$)/i.test(href) || /^Mon portefeuille(?:\s|$)/i.test(label)) item.remove();
+    if (href === "#/portefeuille" || /^#\/portefeuille(?:[/?]|$)/i.test(href) || /^Mon portefeuille(?:\s|$)/i.test(label)) item.remove();
     if (item.id === "valex-ambassador-link" || item.id === "valex-owner-partnerships-link" ||
         /^#\/(?:programme-ambassadeur|espace-partenaires)(?:[/?]|$)/.test(href)) item.remove();
   });
