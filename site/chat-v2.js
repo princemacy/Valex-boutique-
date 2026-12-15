@@ -147,6 +147,8 @@
     state.root = null;
     cleanupChannel();
     stopRecording();
+    for (const url of state.r2MediaUrls.values()) URL.revokeObjectURL(url);
+    state.r2MediaUrls.clear();
   };
   const addLaunchButton = () => {
     if (location.hash.split("?")[0] !== "#/messages") return;
@@ -752,12 +754,14 @@
     if (!map[mime]) return flash("Choisissez une image JPG, PNG, WebP ou une vidéo MP4/WebM.", true);
     const statusId = newId();
     const path = "r2/" + state.user.id + "/" + statusId + "." + map[mime][0];
+    let statusCreated = false;
     try {
       const { error } = await client().from("chat_statuses").insert({
         id: statusId, user_id: state.user.id, kind: map[mime][1], body: "",
         media_path: path, media_mime: mime, audience: "contacts",
       });
       if (error) throw error;
+      statusCreated = true;
       const token = await r2SessionToken();
       const response = await fetch("/api/media/status/upload", {
         method: "POST",
@@ -766,13 +770,21 @@
         body: file,
       });
       const payload = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        await client().from("chat_statuses").delete().eq("id", statusId).catch(() => {});
-        throw new Error(payload.error || "Envoi du statut dans R2 impossible.");
-      }
+      if (!response.ok) throw new Error(payload.error || "Envoi du statut dans R2 impossible.");
       flash("Statut publié pour 24 heures.");
       await renderInbox();
-    } catch (error) { flash(errorText(error), true); }
+    } catch (error) {
+      if (statusCreated) {
+        const token = await r2SessionToken().catch(() => null);
+        if (token) await fetch("/api/media/status/delete", {
+          method: "POST",
+          headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+          body: JSON.stringify({ statusId }),
+        }).catch(() => {});
+        await client().from("chat_statuses").delete().eq("id", statusId).catch(() => {});
+      }
+      flash(errorText(error), true);
+    }
   }
   async function openStatuses(userId, own = false) {
     const user = userId || state.user.id;
