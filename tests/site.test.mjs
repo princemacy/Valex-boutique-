@@ -1344,18 +1344,19 @@ test("recharges acheteur: retenue, montant net et limites 100 HTG à 1M HTG",()=
 });
 
 
-test("buyer wallet internal transfers charge only VAlex 0.50% without Kobara",()=>{
- const js=site("buyer-wallet.js"),edge=repoFile("supabase/functions/valex-kobara/index.ts"),migration=repoFile("supabase/migrations/20261210010550_buyer_wallet_internal_transfer_fee_050.sql");
+test("buyer wallet internal transfers charge 1.90% to the recipient without Kobara",()=>{
+ const js=site("buyer-wallet.js"),edge=repoFile("supabase/functions/valex-kobara/index.ts"),migration=repoFile("supabase/migrations/20261215010000_valex_transaction_commission_1_9.sql");
  assert.match(js,/buyer_wallet_payout_get/);assert.match(js,/buyer_wallet_payout_set/);assert.match(js,/buyer_wallet_internal_transfer/);
- assert.ok(js.includes("Math.round(a*50/10000)/100"));
- assert.ok(js.includes("Commission VAlex (0,50 %)"));
+ assert.ok(js.includes("fee=Math.round(a*190)/10000"));
+ assert.ok(js.includes("Commission VAlex (1,90 %)"));
+ assert.ok(js.includes("Math.round(x.amt*0.019*100)/100"));
  assert.ok(js.includes("valex_wallet_transfer_intent_v1"));
  assert.ok(js.includes("sessionStorage.setItem(transferIntentStorageKey"));
  assert.ok(!js.includes("440/10000") && !js.includes("0.044") && !js.includes("4,4 %"));
  assert.match(edge,/buyer_wallet_withdraw_create/);
- assert.match(migration,/fee := round\(p_gross_cents \* 50 \/ 10000\.0\)/);
- assert.match(migration,/commission 0,5 % retenue/);
- assert.doesNotMatch(migration,/p_gross_cents \* 440/);
+ assert.match(migration,/recipient_transfer_commission/);
+ assert.match(migration,/fee_quote\('internal_transfer', p_gross_cents, false, false\)/);
+ assert.match(migration,/commission bénéficiaire 1,90 % retenue/);
  assert.match(migration,/pg_advisory_xact_lock/);
  assert.match(migration,/FOR UPDATE/);
 });
@@ -1981,7 +1982,7 @@ test("les médias non approuvés restent privés dans le catalogue, la boutique 
 test("le webhook Kobara suit le format documenté sans exiger des en-têtes non documentés", () => {
   const edge = repoFile("supabase/functions/valex-kobara/index.ts");
   const start = edge.indexOf("async function webhook(req:Request)");
-  const end = edge.indexOf("Deno.serve(async(req:Request)=>{", start);
+  const end = edge.indexOf("\nDeno.serve(", start);
   const webhook = edge.slice(start, end);
   assert.ok(start >= 0 && end > start);
   for (const marker of [
