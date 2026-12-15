@@ -15,11 +15,12 @@ test("chaque rubrique du tableau de bord possède une route dédiée", () => {
 
 test("l'espace propriétaire reste sous la route SPA reconnue par index.html", () => {
   assert.match(dashboard, /const OWNER_ROUTE = "#\/espace-partenaires\/gestion"/);
-  assert.match(accountPrograms, /routeLink\("#\/espace-partenaires\/gestion", "Gestion des partenariats"/);
+  assert.match(accountPrograms, /const partnerHref = sellerRole \? "#\/espace-partenaires\/gestion" : "#\/espace-partenaires"/);
+  assert.match(accountPrograms, /Partenariats & influence/);
 });
 
 test("envoyer une invitation est une page distincte de l'historique", () => {
-  assert.match(dashboard, /\["invite", "Envoyer une invitation"\]/);
+  assert.match(dashboard, /\["invite", "Inviter un partenaire"\]/);
   assert.match(dashboard, /S\.tab === "invite" && S\.mode === "seller"\) invitationComposer/);
   const start = dashboard.indexOf("function renderInvitations(");
   const end = dashboard.indexOf("\n  function ", start + 10);
@@ -37,4 +38,10 @@ test("le menu conserve les rubriques utiles des deux rôles", () => {
   for (const tab of ["overview", "invite", "invitations", "collaborations", "shops", "commissions", "rules", "api", "catalogue", "statistics", "orders", "content", "contracts", "rights"]) {
     assert.ok(dashboard.includes('["' + tab + '"'), "rubrique absente : " + tab);
   }
+});
+
+test("le compte expose un seul raccourci vers les partenariats et l’influence", () => {
+  assert.match(accountPrograms, /Partenariats & influence/);
+  assert.equal((accountPrograms.match(/const partnerLink = routeLink/g) || []).length, 1);
+  assert.doesNotMatch(accountPrograms, /routeLink\(href, "Ambassadeur \/ partenaire"/);
 });

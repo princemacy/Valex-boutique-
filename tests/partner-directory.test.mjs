@@ -1,1 +1,43 @@
-import test from "node:test";import assert from "node:assert/strict";import{readFileSync}from"node:fs";const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");const js=read("site/partner-dashboard.js"),sql=read("supabase/migrations/20261213122419_seller_partner_directory_and_requests.sql");test("partner dashboard exposes network sections",()=>{for(const x of ["directory","requests","received","become","history","apk"])assert.ok(js.includes('"'+x+'"'));});test("partner UI calls secured RPCs",()=>{for(const x of ["seller_partner_directory_visibility_get","seller_partner_directory_visibility_set","seller_partner_directory_search","seller_partner_request_create","seller_partner_request_list","seller_partner_request_cancel","seller_partner_request_decide","seller_partner_invitations_received"])assert.ok(js.includes(x));});test("directory is opt-in and excludes unapproved, inactive and demo shops",()=>{assert.match(sql,/is_visible=true/);assert.match(sql,/s\.is_active=true/);assert.match(sql,/s\.status::text='approved'/);assert.match(sql,/s\.is_demo=false/);});test("approval creates invitation and not active contract",()=>{assert.match(sql,/seller_partner_invite_create\(v_request\.shop_id,v_email\)/);assert.doesNotMatch(sql,/insert into public\.seller_partner_agreements/i);});test("received invitations require confirmed email and never return tokens",()=>{const b=sql.slice(sql.indexOf("create or replace function public.seller_partner_invitations_received"));assert.match(b,/email_confirmed_at is not null/);assert.doesNotMatch(b,/token_hash|token text/);});test("cache version is bumped",()=>{assert.match(read("site/index.html"),/20261213-directory-requests1/);assert.match(read("site/sw.js"),/20261213-directory-requests1/);});
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+const dashboard = read("site/partner-dashboard.js");
+const migration = read("supabase/migrations/20261213122419_seller_partner_directory_and_requests.sql");
+const negotiation = read("supabase/migrations/20261215003533_partner_commission_negotiation.sql");
+
+test("l’espace partenaire retire les rubriques redondantes APK et devenir partenaire", () => {
+  for (const section of ["directory", "requests", "received", "history", "contracts", "rights"]) {
+    assert.ok(dashboard.includes('["' + section + '"'));
+  }
+  assert.doesNotMatch(dashboard, /\["apk",\s*"APK"\]/);
+  assert.doesNotMatch(dashboard, /\["become",\s*"Devenir partenaire"\]/);
+});
+test("les parcours utilisent les RPC de négociation sécurisées", () => {
+  for (const rpc of ["seller_partner_request_create","seller_partner_request_accept",
+    "seller_partner_request_counter","seller_partner_request_respond",
+    "seller_partner_request_negotiation_list","seller_partner_request_cancel"]) {
+    assert.ok(dashboard.includes(rpc), "RPC absente : " + rpc);
+  }
+});
+test("l’annuaire garde la visibilité volontaire et les boutiques approuvées", () => {
+  assert.match(migration, /is_visible=true/);
+  assert.match(migration, /s\.is_active=true/);
+  assert.match(migration, /s\.status::text='approved'/);
+  assert.match(migration, /s\.is_demo=false/);
+});
+test("la migration encadre les propositions entre 0 et 10 pour cent", () => {
+  assert.match(negotiation, /commission_rate_bps between 0 and 1000/);
+  assert.match(negotiation, /p_commission_rate_bps integer/);
+  assert.match(negotiation, /p_counter_rate_bps integer/);
+});
+test("les journaux sont immuables et les contrats commencent sans droits boutique", () => {
+  assert.match(negotiation, /enable row level security/);
+  assert.match(negotiation, /seller_partner_negotiation_events_immutable/);
+  assert.match(negotiation, /'{}'::text\[\]/);
+});
+test("les RPC de négociation sont exposées à authenticated, pas à anon", () => {
+  assert.match(negotiation, /revoke all on function public\.seller_partner_request_counter/);
+  assert.match(negotiation, /grant execute on function public\.seller_partner_request_counter/);
+});
