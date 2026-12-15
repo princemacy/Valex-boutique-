@@ -49,12 +49,18 @@
   const date = value => value ? new Date(value).toLocaleDateString("fr-HT", { day: "2-digit", month: "short", year: "numeric" }) : "—";
   const safeError = e => String(e && e.message || "Erreur inattendue").replace(/\s+/g, " ").slice(0, 240);
   const statusText = s => ({
-    active: "Actif", pending: "En attente", accepted: "Acceptée", declined: "Refusée",
-    cancelled: "Annulée", expired: "Expiré", revoked: "Révoqué", renewed: "Renouvelé", approved: "Publiée",
+    active: "Actif", pending: "En attente", countered: "Contre-proposition envoyée",
+    accepted: "Acceptée", declined: "Refusée", declined_by_requester: "Contre-proposition refusée",
+    cancelled: "Annulée", expired: "Expirée", invited: "Invitation envoyée",
+    revoked: "Révoqué", renewed: "Renouvelé", approved: "Publiée",
     rejected: "Refusée", draft: "Brouillon", suspended: "Suspendu"
   }[s] || s || "—");
   const statusClass = s => ["active", "accepted", "approved"].includes(s) ? "good" :
-    ["pending", "draft"].includes(s) ? "wait" : ["revoked", "expired", "declined", "cancelled", "rejected", "suspended"].includes(s) ? "muted" : "info";
+    ["pending", "countered", "draft", "invited"].includes(s) ? "wait" :
+    ["revoked", "expired", "declined", "declined_by_requester", "cancelled", "rejected", "suspended"].includes(s) ? "muted" : "info";
+  const commissionLabel = rate => (Number(rate || 0) / 100).toLocaleString("fr-HT", {
+    minimumFractionDigits: 0, maximumFractionDigits: 2
+  }) + " %";
   const emailStatusText = s => ({
     not_sent: "E-mail non envoyé",
     failed: "Échec d’envoi — nouvelle tentative possible",
@@ -98,23 +104,18 @@
   }
   function renderTopDashboard(host, d) {
     const a = d.summary.agreements || {}, inv = d.summary.invitations || {}, c = d.summary.commissions || {};
+    const requests = d.requests || [];
     const seller = S.mode === "seller";
-    const activeAgreements = d.agreements.filter(x =>
-      (seller ? x.seller_id === S.user.id : x.partner_id === S.user.id) &&
-      x.status === "active" &&
-      (!x.starts_at || new Date(x.starts_at).getTime() <= Date.now()) &&
-      (!x.ends_at || new Date(x.ends_at).getTime() > Date.now())
-    );
-    const rightsCount = activeAgreements.reduce((sum, x) =>
-      sum + (Array.isArray(x.permissions) ? x.permissions.length : 0), 0);
+    const incoming = requests.filter(x => x.side === "seller" && ["pending","countered"].includes(x.status)).length;
+    const counteroffers = requests.filter(x => x.side === "requester" && x.status === "countered").length;
     const top = add(host, el("section", null, "partner-top-dashboard"));
     const head = add(top, el("div", null, "partner-top-dashboard__head"));
-    const headingCopy = add(head, el("div", null, "partner-top-dashboard__copy"));
-    add(headingCopy, el("span", seller ? "ESPACE PROPRIÉTAIRE" : "ESPACE PARTENAIRE", "partner-eyebrow"));
-    add(headingCopy, el("h2", seller ? "Votre activité partenariats" : "Votre activité partenaire"));
-    add(headingCopy, el("p", seller
-      ? "Les indicateurs sont calculés depuis vos invitations, contrats et commissions enregistrés."
-      : "Vos contrats, accès, commandes attribuées et commissions réellement enregistrés."));
+    const copy = add(head, el("div", null));
+    add(copy, el("span", seller ? "ESPACE PROPRIÉTAIRE" : "ESPACE PARTENAIRE", "partner-eyebrow"));
+    add(copy, el("h2", seller ? "Votre activité partenariats" : "Votre activité partenaire"));
+    add(copy, el("p", seller
+      ? "Invitations, demandes négociées, contrats et commissions du registre VAlex."
+      : "Vos propositions, contre-offres, contrats, permissions et commissions enregistrés."));
     const refreshed = d.summary.generated_at
       ? "Actualisé le " + new Date(d.summary.generated_at).toLocaleString("fr-HT", { day:"2-digit", month:"short", hour:"2-digit", minute:"2-digit" })
       : "Données du compte connecté";
@@ -122,28 +123,28 @@
     const fmt = value => Number(value || 0).toLocaleString("fr-HT");
     statGrid(top, seller ? [
       ["Partenariats actifs", fmt(a.active_seller), "Contrats actuellement valides"],
-      ["Invitations en attente", fmt(inv.pending), "Réponses encore attendues"],
-      ["Commandes attribuées", fmt(c.seller_orders), "Commandes liées au registre partenaire"],
-      ["Commissions à suivre", money(c.seller_partner_pending_cents), "Montants en attente de règlement"]
+      ["Invitations en attente", fmt(inv.pending), "Invitations par e-mail"],
+      ["Demandes à traiter", fmt(incoming), "Propositions et contre-offres ouvertes"],
+      ["Commissions à suivre", money(c.seller_partner_pending_cents), "Montants en attente"]
     ] : [
       ["Partenariats actifs", fmt(a.active_partner), "Contrats actuellement valides"],
+      ["Contre-propositions reçues", fmt(counteroffers), "Décision attendue de votre part"],
       ["Commandes attribuées", fmt(c.partner_orders), "Commandes liées à vos contrats"],
-      ["Commissions en attente", money(c.partner_pending_cents), "Montants non encore crédités"],
-      ["Commissions créditées", money(c.partner_credited_cents), "Écritures confirmées au registre"]
+      ["Commissions en attente", money(c.partner_pending_cents), "Montants non encore crédités"]
     ]);
     const journey = add(top, el("section", null, "partner-progress"));
     const journeyHead = add(journey, el("div", null, "partner-progress__head"));
     add(journeyHead, el("div", "PARCOURS RÉEL", "partner-eyebrow"));
-    add(journeyHead, el("h3", seller ? "Du premier contact à la vente attribuée" : "De votre contrat aux résultats"));
+    add(journeyHead, el("h3", seller ? "De la proposition au contrat accepté" : "De votre proposition à la collaboration"));
     const steps = seller ? [
-      ["Invitations envoyées", fmt(inv.sent), "Créées depuis vos boutiques"],
-      ["Contrats acceptés", fmt(inv.accepted), "Acceptations enregistrées"],
-      ["Droits actifs", fmt(rightsCount), "Permissions sur contrats actifs"],
+      ["Invitations envoyées", fmt(inv.sent), "Invitations liées à vos boutiques"],
+      ["Propositions à examiner", fmt(incoming), "Répondez ou faites une contre-offre"],
+      ["Contrats actifs", fmt(a.active_seller), "Conditions acceptées par les deux parties"],
       ["Commandes attribuées", fmt(c.seller_orders), "Commandes reconnues par VAlex"]
     ] : [
-      ["Contrats reçus", fmt(a.as_partner), "Contrats liés à votre compte"],
-      ["Partenariats actifs", fmt(a.active_partner), "Contrats actuellement valides"],
-      ["Droits actifs", fmt(rightsCount), "Permissions accordées par les propriétaires"],
+      ["Propositions envoyées", fmt(requests.filter(x => x.side === "requester").length), "Vos taux demandés"],
+      ["Contre-offres reçues", fmt(counteroffers), "Vous gardez le dernier mot"],
+      ["Partenariats actifs", fmt(a.active_partner), "Contrats confirmés"],
       ["Commandes attribuées", fmt(c.partner_orders), "Commandes reconnues par VAlex"]
     ];
     const track = add(journey, el("div", null, "partner-progress__steps"));
@@ -154,12 +155,8 @@
       add(item, el("span", label, "partner-progress__label"));
       add(item, el("small", detail));
     });
-    if (seller && !Number(inv.sent || 0)) {
-      add(journey, el("p", "Aucune invitation n’a encore été créée depuis ce compte. Le parcours commencera à la première invitation.", "partner-muted"));
-    } else if (!seller && !Number(a.as_partner || 0)) {
-      add(journey, el("p", "Aucun contrat partenaire n’est encore associé à ce compte. Les étapes se mettront à jour dès la réception d’une invitation acceptée.", "partner-muted"));
-    }
   }
+
   function avatar(host, shop) {
     if (shop.logo_url && /^https:\/\//i.test(shop.logo_url)) {
       const img = add(host, el("img", null, "partner-avatar"));
@@ -230,7 +227,7 @@
     return r.data && r.data.user || null;
   }
   async function loadData(client, uid) {
-    const [summary, agreements, invitations, shops, renewals] = await Promise.all([
+    const [summary, agreements, invitations, shops, renewals, requests] = await Promise.all([
       client.rpc("seller_partner_dashboard_summary"),
       client.from("seller_partner_agreements")
         .select("id,shop_id,seller_id,partner_id,commission_rate_bps,term_days,status,permissions,starts_at,ends_at,accepted_at,revoked_at,invitation_id,created_at")
@@ -245,9 +242,10 @@
       client.from("seller_partner_renewal_requests")
         .select("id,agreement_id,shop_id,seller_id,partner_id,requested_by,status,expires_at,created_at,decided_at")
         .or("seller_id.eq." + uid + ",partner_id.eq." + uid)
-        .order("created_at", { ascending: false }).limit(100)
+        .order("created_at", { ascending: false }).limit(100),
+      client.rpc("seller_partner_request_negotiation_list")
     ]);
-    for (const r of [summary, agreements, invitations, shops, renewals]) if (r.error) throw r.error;
+    for (const r of [summary, agreements, invitations, shops, renewals, requests]) if (r.error) throw r.error;
     const shopNames = {};
     const partnerShops = [];
     const partnerContexts = {};
@@ -266,22 +264,29 @@
     return {
       summary: summary.data || {}, agreements: agreements.data || [],
       invitations: invitations.data || [], shops: shops.data || [],
-      renewals: renewals.data || [], partnerShops, partnerContexts, shopNames
+      renewals: renewals.data || [], requests: requests.data || [],
+      partnerShops, partnerContexts, shopNames
     };
   }
   function availableModes(d, uid) {
     const seller = d.shops.length > 0 || d.agreements.some(x => x.seller_id === uid) || d.invitations.length > 0;
-    const partner = d.agreements.some(x => x.partner_id === uid);
+    const partner = d.agreements.some(x => x.partner_id === uid) ||
+      (d.requests || []).some(x => x.side === "requester");
     return { seller, partner };
   }
   function tabsFor(mode) {
     return mode === "seller"
-      ? [["overview","Vue d’ensemble"],["invite", "Envoyer une invitation"],["invitations","Invitations"],["requests","Demandes reçues"],["directory","Annuaire"],["history","Historique"],["collaborations","Collaborations"],["shops","Boutiques"],["commissions","Commissions"],["apk","APK"],["rules","Règles & accès"],["api","IA & API"]]
-      : [["overview","Vue d’ensemble"],["shops","Mes boutiques"],["directory","Recherche partenaires"],["become","Devenir partenaire"],["received","Invitations reçues"],["requests","Mes demandes"],["history","Historique"],["catalogue","Catalogue"],["statistics","Statistiques"],["orders","Commandes"],["content","Contenu boutique"],["contracts","Mes contrats"],["rights","Mes droits"],["commissions","Commissions"],["apk","APK"]];
+      ? [["overview","Vue d’ensemble"],["invite", "Inviter un partenaire"],["invitations","Invitations"],["requests","Demandes reçues"],["directory","Annuaire"],["history","Historique"],["collaborations","Collaborations"],["shops","Boutiques"],["commissions","Commissions"],["rules","Règles & accès"],["api","IA & API"]]
+      : [["overview","Vue d’ensemble"],["directory","Annuaire des boutiques"],["requests","Mes demandes"],["received","Invitations reçues"],["history","Historique"],["shops","Mes boutiques"],["contracts","Mes contrats"],["rights","Mes droits"],["catalogue","Catalogue"],["statistics","Statistiques"],["orders","Commandes"],["content","Contenu boutique"],["commissions","Commissions"]];
   }
   function renderNav(page, modes) {
     const modeRow = add(page, el("div", null, "partner-toolbar"));
     add(modeRow, el("span", S.mode === "seller" ? "Gestion propriétaire" : "Espace partenaire", "partner-mode-label"));
+    if (modes.seller && modes.partner) add(modeRow, button(
+      S.mode === "seller" ? "Ouvrir mes partenariats" : "Gérer mes boutiques",
+      "btn--quiet partner-mode-switch",
+      () => { S.tab = "overview"; location.hash = S.mode === "seller" ? PARTNER_ROUTE : OWNER_ROUTE; }
+    ));
     const shell = add(page, el("div", null, "partner-shell"));
     const content = add(shell, el("main", null, "partner-content"));
     const layer = add(page, el("div", null, "partner-drawer-layer"));
@@ -1046,18 +1051,319 @@
     renderCurrent();
   }
 
-  async function renderPartnerDirectory(host,client){
-    const body=card(host,"Annuaire des boutiques partenaires","Seules les boutiques approuvées et les propriétaires ayant activé leur visibilité apparaissent ici.");
-    if(S.mode==="seller"){const label=add(body,el("label","Rendre mes boutiques visibles dans l’annuaire","partner-directory-visibility"));const t=add(label,el("input"));t.type="checkbox";t.disabled=true;try{const v=await client.rpc("seller_partner_directory_visibility_get");if(v.error)throw v.error;t.checked=v.data===true;t.disabled=false;}catch(e){status(body,"Visibilité indisponible : "+safeError(e),"warning");}t.addEventListener("change",async()=>{t.disabled=true;try{const r=await client.rpc("seller_partner_directory_visibility_set",{p_visible:t.checked});if(r.error)throw r.error;status(body,t.checked?"Vos boutiques sont visibles.":"Vos boutiques ne sont plus visibles.","success");}catch(e){t.checked=!t.checked;status(body,"Modification impossible : "+safeError(e),"error");}finally{t.disabled=false;}});}
-    const controls=add(body,el("div",null,"partner-directory-controls")),q=add(controls,el("input"));q.type="search";q.maxLength=80;q.placeholder="Nom, activité, ville ou département…";const go=add(controls,button("Rechercher","btn--primary")),results=add(body,el("div",null,"partner-directory-results"));let offset=0,busy=false;
-    const load=async reset=>{if(busy)return;busy=true;go.disabled=true;if(reset){offset=0;results.replaceChildren();}try{const r=await client.rpc("seller_partner_directory_search",{p_query:q.value.trim(),p_limit:20,p_offset:offset});if(r.error)throw r.error;const rows=r.data||[];if(reset&&!rows.length)empty(results,"Aucune boutique trouvée","Les propriétaires non visibles restent absents de l’annuaire.");rows.forEach(x=>{const item=add(results,el("article",null,"partner-directory-card")),h=add(item,el("div",null,"partner-directory-card__heading"));if(x.logo_url){const img=add(h,el("img"));img.src=x.logo_url;img.alt="";img.loading="lazy";}const c=add(h,el("div"));add(c,el("strong",x.shop_name||"Boutique VAlex"));add(c,el("p",[x.owner_display_name,x.owner_username?"@"+x.owner_username:"",x.activity,[x.city,x.department].filter(Boolean).join(", ")].filter(Boolean).join(" · "),"partner-muted"));if(x.description)add(item,el("p",String(x.description).slice(0,220),"partner-muted"));if(S.mode!=="seller")add(item,button("Demander à devenir partenaire","btn--primary",async ev=>{const b=ev.currentTarget;b.disabled=true;try{const c=await client.rpc("seller_partner_request_create",{p_shop_id:x.shop_id});if(c.error)throw c.error;status(item,"Demande envoyée. Si le propriétaire l’accepte, vous recevrez une invitation officielle à accepter.","success");}catch(e){status(item,"Demande impossible : "+safeError(e),"error");}finally{b.disabled=false;}}));});offset+=rows.length;const old=$(".partner-directory-more",body);if(old)old.remove();if(rows.length===20)add(body,button("Afficher plus","btn--quiet partner-directory-more",()=>load(false)));}catch(e){status(results,"Annuaire indisponible : "+safeError(e),"error");}finally{busy=false;go.disabled=false;}};go.addEventListener("click",()=>load(true));q.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();load(true);}});await load(true);
+  async function renderPartnerDirectory(host, client) {
+    const body = card(host, "Annuaire des boutiques partenaires",
+      "Découvrez les boutiques approuvées qui acceptent les demandes de collaboration.");
+    if (S.mode === "seller") {
+      const label = add(body, el("label", "Rendre mes boutiques visibles dans l’annuaire", "partner-directory-visibility"));
+      const toggle = add(label, el("input"));
+      toggle.type = "checkbox"; toggle.disabled = true;
+      try {
+        const visible = await client.rpc("seller_partner_directory_visibility_get");
+        if (visible.error) throw visible.error;
+        toggle.checked = visible.data === true; toggle.disabled = false;
+      } catch (error) { status(body, "Visibilité indisponible : " + safeError(error), "warning"); }
+      toggle.addEventListener("change", async () => {
+        toggle.disabled = true;
+        try {
+          const saved = await client.rpc("seller_partner_directory_visibility_set", { p_visible: toggle.checked });
+          if (saved.error) throw saved.error;
+          status(body, toggle.checked ? "Vos boutiques sont visibles dans l’annuaire." : "Vos boutiques ne sont plus visibles.", "success");
+        } catch (error) {
+          toggle.checked = !toggle.checked;
+          status(body, "Modification impossible : " + safeError(error), "error");
+        } finally { toggle.disabled = false; }
+      });
+    } else {
+      const rules = card(host, "Conditions à lire avant chaque proposition",
+        "Le taux est proposé par vous, puis accepté ou négocié par le propriétaire. Aucun contrat ne démarre sur une simple demande.");
+      const list = add(rules.body, el("ul", null, "partner-terms-list"));
+      [
+        "Commission librement proposée entre 0 % et 10 %, par pas de 0,1 %.",
+        "Durée initiale : 365 jours. Le renouvellement exige un nouvel accord.",
+        "Commission calculée par le serveur sur le sous-total après remises des commandes éligibles livrées et payées.",
+        "Fenêtre de commission limitée aux 12 mois suivant le lancement public de la boutique.",
+        "Mise en attente de 7 jours après livraison. Les corrections suivent le registre financier VAlex.",
+        "Droits boutique séparés et initialement désactivés. Paiements, retraits, portefeuilles vendeur et coordonnées bancaires exclus."
+      ].forEach(line => add(list, el("li", line)));
+    }
+    const controls = add(body, el("div", null, "partner-directory-controls"));
+    const query = add(controls, el("input"));
+    query.type = "search"; query.maxLength = 80;
+    query.placeholder = "Nom, activité, ville ou département…";
+    const search = add(controls, button("Rechercher", "btn--primary"));
+    const results = add(body, el("div", null, "partner-directory-results"));
+    let offset = 0, busy = false;
+    const load = async reset => {
+      if (busy) return;
+      busy = true; search.disabled = true;
+      if (reset) { offset = 0; results.replaceChildren(); }
+      try {
+        const result = await client.rpc("seller_partner_directory_search", {
+          p_query: query.value.trim(), p_limit: 20, p_offset: offset
+        });
+        if (result.error) throw result.error;
+        const shops = result.data || [];
+        if (reset && !shops.length) empty(results, "Aucune boutique trouvée", "Les boutiques privées ou non approuvées restent absentes de l’annuaire.");
+        shops.forEach(shop => {
+          const item = add(results, el("article", null, "partner-directory-card"));
+          const heading = add(item, el("div", null, "partner-directory-card__heading"));
+          if (shop.logo_url) {
+            const img = add(heading, el("img")); img.src = shop.logo_url; img.alt = ""; img.loading = "lazy";
+          }
+          const info = add(heading, el("div"));
+          add(info, el("strong", shop.shop_name || "Boutique VAlex"));
+          add(info, el("p", [
+            shop.owner_display_name, shop.owner_username ? "@" + shop.owner_username : "",
+            shop.activity, [shop.city, shop.department].filter(Boolean).join(", ")
+          ].filter(Boolean).join(" · "), "partner-muted"));
+          if (shop.description) add(item, el("p", String(shop.description).slice(0, 220), "partner-muted"));
+          if (S.mode !== "seller") {
+            const existing = (S.data?.requests || []).find(x =>
+              x.side === "requester" && x.shop_id === shop.shop_id && ["pending","countered"].includes(x.status)
+            );
+            if (existing) {
+              add(item, pill(existing.status === "countered" ? "Contre-proposition à examiner" : "Demande en cours", "wait"));
+              add(item, el("p", "Taux proposé : " + commissionLabel(existing.requested_commission_rate_bps) +
+                (existing.counter_commission_rate_bps !== null && existing.counter_commission_rate_bps !== undefined
+                  ? " · Contre-offre : " + commissionLabel(existing.counter_commission_rate_bps) : ""), "partner-muted"));
+              add(item, button("Suivre ma demande", "btn--quiet", () => { location.hash = PARTNER_ROUTE + "/requests"; }));
+              return;
+            }
+            const form = add(item, el("div", null, "partner-rate-form"));
+            const rateLabel = add(form, el("label", "Commission souhaitée (%)"));
+            const rate = add(rateLabel, el("input"));
+            rate.type = "number"; rate.min = "0"; rate.max = "10"; rate.step = "0.1";
+            rate.value = "5"; rate.required = true; rate.setAttribute("inputmode", "decimal");
+            const consent = add(form, el("label", null, "partner-terms-check"));
+            const terms = add(consent, el("input")); terms.type = "checkbox";
+            add(consent, el("span", "J’ai lu et j’accepte les règles du partenariat."));
+            const feedback = add(form, el("p", "", "partner-form-feedback"));
+            const submit = add(form, button("Envoyer ma proposition", "btn--primary"));
+            submit.addEventListener("click", async () => {
+              const percentage = Number(rate.value);
+              if (!Number.isFinite(percentage) || percentage < 0 || percentage > 10) {
+                feedback.textContent = "Choisissez un taux entre 0 et 10 %.";
+                feedback.className = "partner-form-feedback error"; return;
+              }
+              if (!terms.checked) {
+                feedback.textContent = "Confirmez d’abord les règles du partenariat.";
+                feedback.className = "partner-form-feedback error"; return;
+              }
+              submit.disabled = true; feedback.textContent = "Envoi sécurisé de votre proposition…";
+              try {
+                const created = await client.rpc("seller_partner_request_create", {
+                  p_shop_id: shop.shop_id, p_commission_rate_bps: Math.round(percentage * 100),
+                  p_terms_accepted: true
+                });
+                if (created.error) throw created.error;
+                feedback.textContent = "Proposition envoyée à " + commissionLabel(Math.round(percentage * 100)) +
+                  ". Le vendeur peut l’accepter ou vous faire une contre-proposition.";
+                feedback.className = "partner-form-feedback success";
+                await refreshData();
+              } catch (error) {
+                feedback.textContent = "Demande impossible : " + safeError(error);
+                feedback.className = "partner-form-feedback error"; submit.disabled = false;
+              }
+            });
+          }
+        });
+        offset += shops.length;
+        const old = $(".partner-directory-more", body); if (old) old.remove();
+        if (shops.length === 20) add(body, button("Afficher plus", "btn--quiet partner-directory-more", () => load(false)));
+      } catch (error) { status(results, "Annuaire indisponible : " + safeError(error), "error"); }
+      finally { busy = false; search.disabled = false; }
+    };
+    search.addEventListener("click", () => load(true));
+    query.addEventListener("keydown", event => {
+      if (event.key === "Enter") { event.preventDefault(); load(true); }
+    });
+    await load(true);
   }
-  async function renderPartnerRequests(host,client){
-    const seller=S.mode==="seller",body=card(host,seller?"Demandes reçues":"Mes demandes de partenariat",seller?"L’acceptation crée une invitation officielle. Elle n’active pas directement le contrat.":"Suivez ou annulez vos demandes envoyées.");const r=await client.rpc("seller_partner_request_list");if(r.error){status(body,"Demandes indisponibles : "+safeError(r.error),"error");return;}const rows=(r.data||[]).filter(x=>x.side===(seller?"seller":"requester"));if(!rows.length){empty(body,"Aucune demande","Les demandes de partenariat apparaîtront ici.");return;}rows.forEach(x=>{const item=add(body,el("article",null,"partner-directory-card"));add(item,el("strong",x.shop_name||"Boutique VAlex"));add(item,el("p",(seller?"Candidat : "+(x.requester_display_name||x.requester_username||"Compte VAlex"):"Propriétaire : "+(x.seller_display_name||"Compte VAlex"))+" · "+date(x.created_at),"partner-muted"));add(item,pill(statusText(x.status),statusClass(x.status)));if(seller&&x.status==="pending")add(item,button("Accepter et envoyer l’invitation","btn--primary",async ev=>{const b=ev.currentTarget;b.disabled=true;try{const d=await client.rpc("seller_partner_request_decide",{p_request_id:x.request_id,p_accept:true});if(d.error)throw d.error;const inv=d.data&&d.data.invitation;if(!inv||!inv.invitation_id||!inv.token)throw new Error("La demande a expiré ou l’invitation n’a pas été créée.");const mail=await client.functions.invoke("valex-influencer-mailer",{body:{action:"invite_partner",invitation_id:inv.invitation_id,token:inv.token}});if(mail.error||!mail.data||mail.data.ok!==true)throw new Error("Invitation créée mais e-mail non confirmé. Vérifiez le suivi avant de recommencer.");status(item,"Invitation envoyée. Le candidat doit encore accepter les conditions.","success");}catch(e){status(item,"Traitement impossible : "+safeError(e),"error");}finally{b.disabled=false;}}));if(seller&&x.status==="pending")add(item,button("Refuser","btn--quiet",async ev=>{const b=ev.currentTarget;b.disabled=true;try{const d=await client.rpc("seller_partner_request_decide",{p_request_id:x.request_id,p_accept:false});if(d.error)throw d.error;status(item,"Demande refusée.","success");if(window.VAlexPartnerDashboard)await window.VAlexPartnerDashboard.refresh();}catch(e){status(item,"Refus impossible : "+safeError(e),"error");}finally{b.disabled=false;}}));if(!seller&&x.status==="pending")add(item,button("Annuler ma demande","btn--quiet",async ev=>{const b=ev.currentTarget;b.disabled=true;try{const d=await client.rpc("seller_partner_request_cancel",{p_request_id:x.request_id});if(d.error)throw d.error;if(!d.data)throw new Error("La demande ne peut plus être annulée.");status(item,"Demande annulée.","success");if(window.VAlexPartnerDashboard)await window.VAlexPartnerDashboard.refresh();}catch(e){status(item,"Annulation impossible : "+safeError(e),"error");}finally{b.disabled=false;}}));});
+
+  async function renderPartnerRequests(host, client) {
+    const seller = S.mode === "seller";
+    const body = card(host, seller ? "Demandes reçues" : "Mes propositions et négociations",
+      seller ? "Acceptez le taux proposé, envoyez une contre-proposition de 0 à 10 %, ou refusez."
+        : "Une contre-proposition ne devient un contrat qu’après votre acceptation.");
+    const terms = add(body, el("div", null, "partner-terms-summary"));
+    add(terms, el("strong", "Règles contractuelles"));
+    add(terms, el("p", "Durée initiale : 365 jours, renouvellement explicite. Commission calculée côté serveur sur le sous-total après remises des commandes livrées et payées. Fenêtre de commission : 12 mois à partir du lancement public de la boutique. Mise en attente : 7 jours."));
+    add(terms, el("p", "Les droits boutique sont séparés et commencent à zéro. Les paiements, retraits et portefeuilles vendeur ne sont jamais inclus."));
+    const result = await client.rpc("seller_partner_request_negotiation_list");
+    if (result.error) { status(body, "Demandes indisponibles : " + safeError(result.error), "error"); return; }
+    const rows = (result.data || []).filter(x => x.side === (seller ? "seller" : "requester"));
+    if (!rows.length) { empty(body, "Aucune demande pour le moment", "Les propositions et contre-propositions apparaîtront ici."); return; }
+    const eventLabels = {
+      proposal_created: "Proposition initiale", counteroffered: "Contre-proposition du vendeur",
+      proposal_accepted: "Taux initial accepté", counter_accepted: "Contre-proposition acceptée",
+      counter_declined: "Contre-proposition refusée", request_cancelled: "Demande retirée"
+    };
+    for (const request of rows) {
+      const item = add(body, el("article", null, "partner-directory-card partner-negotiation-card"));
+      add(item, el("strong", request.shop_name || "Boutique VAlex"));
+      add(item, el("p", (seller
+        ? "Influenceur : " + (request.requester_display_name || request.requester_username || "Compte VAlex")
+        : "Propriétaire : " + (request.seller_display_name || "Compte VAlex")) + " · " + date(request.created_at), "partner-muted"));
+      add(item, pill(statusText(request.status), statusClass(request.status)));
+      add(item, el("p", "Taux demandé : " + commissionLabel(request.requested_commission_rate_bps), "partner-negotiation-rate"));
+      if (request.counter_commission_rate_bps !== null && request.counter_commission_rate_bps !== undefined)
+        add(item, el("p", "Contre-proposition : " + commissionLabel(request.counter_commission_rate_bps), "partner-negotiation-rate"));
+      if (request.counter_note) add(item, el("p", "Message du vendeur : " + request.counter_note, "partner-muted"));
+      if (request.final_commission_rate_bps !== null && request.final_commission_rate_bps !== undefined)
+        add(item, el("p", "Taux final enregistré : " + commissionLabel(request.final_commission_rate_bps), "partner-negotiation-final"));
+
+      if (seller && request.status === "pending") {
+        add(item, button("Accepter " + commissionLabel(request.requested_commission_rate_bps), "btn--primary", async event => {
+          const action = event.currentTarget;
+          if (!window.confirm("Accepter " + commissionLabel(request.requested_commission_rate_bps) +
+              " pour 365 jours ? Les permissions boutique restent séparées.")) return;
+          action.disabled = true;
+          try {
+            const accepted = await client.rpc("seller_partner_request_accept", { p_request_id: request.request_id });
+            if (accepted.error) throw accepted.error;
+            await refreshData();
+          } catch (error) { status(item, "Acceptation impossible : " + safeError(error), "error"); action.disabled = false; }
+        }));
+        const form = add(item, el("form", null, "partner-counter-form"));
+        const rateLabel = add(form, el("label", "Votre contre-proposition (%)"));
+        const rate = add(rateLabel, el("input"));
+        rate.type = "number"; rate.min = "0"; rate.max = "10"; rate.step = "0.1";
+        rate.value = String(Number(request.requested_commission_rate_bps) / 100); rate.required = true;
+        const note = add(form, el("textarea"));
+        note.maxLength = 400; note.rows = 2; note.placeholder = "Expliquez votre proposition (facultatif).";
+        const feedback = add(form, el("p", "", "partner-form-feedback"));
+        const counter = add(form, button("Envoyer la contre-proposition", "btn--quiet"));
+        counter.addEventListener("click", async event => {
+          event.preventDefault();
+          const percentage = Number(rate.value);
+          if (!Number.isFinite(percentage) || percentage < 0 || percentage > 10) {
+            feedback.textContent = "Le taux doit être compris entre 0 et 10 %.";
+            feedback.className = "partner-form-feedback error"; return;
+          }
+          counter.disabled = true;
+          try {
+            const saved = await client.rpc("seller_partner_request_counter", {
+              p_request_id: request.request_id, p_counter_rate_bps: Math.round(percentage * 100),
+              p_note: note.value.trim() || null
+            });
+            if (saved.error) throw saved.error;
+            await refreshData();
+          } catch (error) {
+            feedback.textContent = "Contre-proposition impossible : " + safeError(error);
+            feedback.className = "partner-form-feedback error"; counter.disabled = false;
+          }
+        });
+        form.addEventListener("submit", event => event.preventDefault());
+        add(item, button("Refuser la demande", "btn--danger", async event => {
+          const action = event.currentTarget;
+          if (!window.confirm("Refuser cette proposition ? Aucun contrat ne sera créé.")) return;
+          action.disabled = true;
+          try {
+            const declined = await client.rpc("seller_partner_request_decide", {
+              p_request_id: request.request_id, p_accept: false
+            });
+            if (declined.error) throw declined.error;
+            await refreshData();
+          } catch (error) { status(item, "Refus impossible : " + safeError(error), "error"); action.disabled = false; }
+        }));
+      } else if (seller && request.status === "countered") {
+        add(item, el("p", "Votre contre-proposition attend la réponse de l’influenceur. Aucun contrat n’est encore actif.", "partner-muted"));
+      } else if (!seller && request.status === "pending") {
+        add(item, el("p", "Votre proposition attend la réponse du vendeur. Aucun accès boutique n’est activé.", "partner-muted"));
+        add(item, button("Retirer ma demande", "btn--quiet", async event => {
+          const action = event.currentTarget;
+          if (!window.confirm("Retirer votre demande ?")) return;
+          action.disabled = true;
+          try {
+            const cancelled = await client.rpc("seller_partner_request_cancel", { p_request_id: request.request_id });
+            if (cancelled.error) throw cancelled.error;
+            if (!cancelled.data) throw new Error("La demande ne peut plus être retirée.");
+            await refreshData();
+          } catch (error) { status(item, "Retrait impossible : " + safeError(error), "error"); action.disabled = false; }
+        }));
+      } else if (!seller && request.status === "countered") {
+        add(item, el("p", "Le vendeur propose " + commissionLabel(request.counter_commission_rate_bps) +
+          ". C’est vous qui décidez d’accepter ou de refuser cette offre.", "partner-muted"));
+        add(item, button("Accepter la contre-proposition", "btn--primary", async event => {
+          const action = event.currentTarget;
+          if (!window.confirm("Accepter " + commissionLabel(request.counter_commission_rate_bps) +
+              " pour 365 jours ? Les permissions boutique restent désactivées jusqu’à leur accord séparé.")) return;
+          action.disabled = true;
+          try {
+            const accepted = await client.rpc("seller_partner_request_respond", {
+              p_request_id: request.request_id, p_accept: true
+            });
+            if (accepted.error) throw accepted.error;
+            await refreshData();
+          } catch (error) { status(item, "Acceptation impossible : " + safeError(error), "error"); action.disabled = false; }
+        }));
+        add(item, button("Refuser la contre-proposition", "btn--quiet", async event => {
+          const action = event.currentTarget;
+          if (!window.confirm("Refuser cette contre-proposition ? Aucun contrat ne sera créé.")) return;
+          action.disabled = true;
+          try {
+            const declined = await client.rpc("seller_partner_request_respond", {
+              p_request_id: request.request_id, p_accept: false
+            });
+            if (declined.error) throw declined.error;
+            await refreshData();
+          } catch (error) { status(item, "Refus impossible : " + safeError(error), "error"); action.disabled = false; }
+        }));
+      } else if (request.status === "accepted") {
+        add(item, link("Voir mes contrats", PARTNER_ROUTE + "/contracts", "btn--primary"));
+      } else if (request.status === "invited") {
+        add(item, el("p", "Le parcours d’invitation historique attend toujours la signature du destinataire.", "partner-muted"));
+      }
+
+      const history = Array.isArray(request.negotiation_history) ? request.negotiation_history : [];
+      if (history.length) {
+        const details = add(item, el("details", null, "partner-negotiation-history"));
+        add(details, el("summary", "Historique de négociation"));
+        const list = add(details, el("ol"));
+        history.forEach(entry => {
+          const line = add(list, el("li"));
+          const rate = entry.commission_rate_bps === null || entry.commission_rate_bps === undefined
+            ? "" : " · " + commissionLabel(entry.commission_rate_bps);
+          add(line, el("strong", eventLabels[entry.event_type] || "Événement"));
+          add(line, el("span", rate + " · " + date(entry.created_at), "partner-muted"));
+          if (entry.message) add(line, el("p", entry.message, "partner-muted"));
+        });
+      }
+    }
   }
+
   async function renderReceivedPartnerInvitations(host,client){const body=card(host,"Invitations reçues","Liste liée à l’adresse e-mail confirmée. Le jeton personnel n’est jamais exposé ici.");const r=await client.rpc("seller_partner_invitations_received");if(r.error){status(body,"Invitations indisponibles : "+safeError(r.error),"error");return;}const rows=r.data||[];if(!rows.length){empty(body,"Aucune invitation reçue","Les invitations adressées à votre e-mail confirmé apparaîtront ici.");return;}rows.forEach(x=>{const item=add(body,el("article",null,"partner-directory-card"));add(item,el("strong",x.shop_name||"Boutique VAlex"));add(item,el("p","Propriétaire : "+(x.seller_display_name||"Compte VAlex")+" · "+date(x.created_at),"partner-muted"));add(item,pill(statusText(x.status),statusClass(x.status)));add(item,el("p","Expiration : "+date(x.expires_at)+" · E-mail : "+(x.email_status||"non envoyé"),"partner-muted"));if(x.status==="pending")add(item,el("p","Ouvrez le lien personnel reçu par e-mail pour lire les conditions et accepter l’invitation.","partner-muted"));});}
   function renderBecomePartner(host){const body=card(host,"Devenir partenaire","1. Découvrez les boutiques visibles. 2. Consultez leurs informations publiques. 3. Envoyez une demande. 4. Si elle est acceptée, recevez puis acceptez l’invitation officielle VAlex.");add(body,button("Découvrir les boutiques","btn--primary",()=>{location.hash=PARTNER_ROUTE+"/directory";}));}
-  function renderPartnerHistory(host,d){const body=card(host,"Historique des partenariats","Historique des invitations et contrats disponibles pour votre compte.");const rows=[];(d.invitations||[]).forEach(x=>rows.push({at:x.created_at,title:"Invitation à "+(x.invited_email||"un partenaire"),meta:((d.shopNames||{})[x.shop_id]||"Boutique")+" · "+statusText(x.status)}));(d.agreements||[]).forEach(x=>rows.push({at:x.created_at||x.accepted_at,title:"Contrat partenaire",meta:((d.shopNames||{})[x.shop_id]||"Boutique")+" · "+statusText(x.status)}));rows.sort((a,b)=>new Date(b.at||0)-new Date(a.at||0));if(!rows.length){empty(body,"Aucun historique","Les événements apparaîtront ici.");return;}rows.slice(0,100).forEach(x=>{const item=add(body,el("article",null,"partner-directory-history"));add(item,el("strong",x.title));add(item,el("p",x.meta+" · "+date(x.at),"partner-muted"));});}
+  function renderPartnerHistory(host, d) {
+    const body = card(host, "Historique des partenariats", "Invitations, négociations et contrats enregistrés.");
+    const rows = [];
+    (d.requests || []).forEach(request => {
+      const rate = request.final_commission_rate_bps ?? request.counter_commission_rate_bps ?? request.requested_commission_rate_bps;
+      rows.push({
+        at: request.responded_at || request.countered_at || request.created_at,
+        title: (request.side === "seller" ? "Demande reçue · " : "Proposition envoyée · ") + (request.shop_name || "Boutique VAlex"),
+        meta: statusText(request.status) + " · " + commissionLabel(rate)
+      });
+    });
+    (d.invitations || []).forEach(invitation => rows.push({
+      at: invitation.created_at, title: "Invitation envoyée à " + (invitation.invited_email || "un partenaire"),
+      meta: ((d.shopNames || {})[invitation.shop_id] || "Boutique") + " · " + statusText(invitation.status)
+    }));
+    (d.agreements || []).forEach(agreement => rows.push({
+      at: agreement.accepted_at || agreement.created_at, title: "Contrat partenaire",
+      meta: ((d.shopNames || {})[agreement.shop_id] || "Boutique") + " · " + statusText(agreement.status) +
+        " · " + commissionLabel(agreement.commission_rate_bps)
+    }));
+    rows.sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0));
+    if (!rows.length) { empty(body, "Aucun historique", "Vos propositions et événements apparaîtront ici."); return; }
+    rows.slice(0, 100).forEach(row => {
+      const item = add(body, el("article", null, "partner-directory-history"));
+      add(item, el("strong", row.title));
+      add(item, el("p", row.meta + " · " + date(row.at), "partner-muted"));
+    });
+  }
+
   async function renderPartnerApk(host){const body=card(host,"Application Android VAlex","Téléchargez uniquement une version officielle publiée.");let info=null;try{const r=await fetch("/apk/latest.json",{cache:"no-store",headers:{accept:"application/json"}});if(r.ok&&(r.headers.get("content-type")||"").includes("json"))info=await r.json();}catch(_){}const valid=info&&info.version&&typeof info.url==="string"&&/^\/apk\/[A-Za-z0-9._-]+\.apk$/.test(info.url)&&/^[a-f0-9]{64}$/i.test(String(info.sha256||""));if(!valid){empty(body,"Aucun APK officiel publié","Aucun lien ne sera affiché sans fichier et empreinte SHA-256 valides.");return;}try{const h=await fetch(info.url,{method:"HEAD",cache:"no-store"});if(!h.ok)throw new Error();}catch(_){empty(body,"APK indisponible","Le fichier n’a pas pu être vérifié.");return;}statGrid(body,[["Version",String(info.version)],["Publication",date(info.published_at)],["Android minimum",String(info.min_android||"—")]]);add(body,el("code",String(info.sha256),"partner-directory-hash"));add(body,link("Télécharger l’APK officiel",info.url,"btn--primary"));}
 
   async function renderDashboard(forcedMode) {
@@ -1131,7 +1437,14 @@
         add(heading, el("h2", labels[S.tab]?.[0] || "Espace partenaires"));
         add(heading, el("p", labels[S.tab]?.[1] || ""));
         const view = add(layout.content, el("div", null, "partner-view"));
-        if (S.tab === "overview") renderOverview(view, S.data);
+        if (S.tab === "overview") {
+          renderOverview(view, S.data);
+          if (S.mode === "partner") {
+            const program = card(view, "Programme influenceur & ambassadeur",
+              "Déposez votre candidature influenceur, puis gérez vos propositions et commissions dans cet espace.");
+            add(program.body, link("Voir le programme influenceur", "#/programme-ambassadeur?type=ambassadeur", "btn--quiet"));
+          }
+        }
         else if (S.tab === "invite" && S.mode === "seller") invitationComposer(view, client, S.data.shops);
         else if (S.tab === "collaborations" && S.mode === "seller") renderCollaborations(view, S.data);
         else if (S.tab === "shops") renderShops(view, S.data);

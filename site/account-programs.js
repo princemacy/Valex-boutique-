@@ -46,54 +46,39 @@ function routeLink(href, title, subtitle, glyph) {
 function enhanceAccount() {
   const host = rootView();
   if (!host || !host.querySelector(".me")) return;
-  host.querySelectorAll("#valex-programs").forEach((node) => node.remove());
+  host.querySelectorAll("#valex-programs").forEach(node => node.remove());
   const menu = host.querySelector(".lcard");
   if (!menu) return;
-  [...host.querySelectorAll(".lcard a, .lcard button")].forEach((item) => {
+  [...host.querySelectorAll(".lcard a, .lcard button")].forEach(item => {
     const href = item.getAttribute("href") || "";
     const label = item.textContent || "";
     if (/^#\/pro(?:[/?]|$)/i.test(href) || /VAlex\s+Pro\s+(acheteur|vendeur)/i.test(label)) item.remove();
+    if (/^#\/portefeuille(?:[/?]|$)/i.test(href) || /^Mon portefeuille(?:\s|$)/i.test(label)) item.remove();
+    if (item.id === "valex-ambassador-link" || item.id === "valex-owner-partnerships-link" ||
+        /^#\/(?:programme-ambassadeur|espace-partenaires)(?:[/?]|$)/.test(href)) item.remove();
   });
-  // Remove wallet only from the lower navigation list: the top shortcut stays.
-  host.querySelectorAll(".lcard a, .lcard button").forEach((item) => {
-    const href = (item.getAttribute("href") || "").trim();
-    const label = (item.textContent || "").replace(/\s+/g, " ").trim();
-    if (href === "#/portefeuille" || /^Mon portefeuille(?:\s|$)/i.test(label)) item.remove();
-  });
+  const roleLabel = host.querySelector(".t-sub")?.textContent || "";
+  const sellerRole = /Compte vendeur/i.test(roleLabel);
+  const buyerRole = /Compte acheteur/i.test(roleLabel);
+  const partnerHref = sellerRole ? "#/espace-partenaires/gestion" : "#/espace-partenaires";
+  const partnerLink = routeLink(partnerHref, "Partenariats & influence",
+    "Invitations, négociations et commissions", "◆");
+  partnerLink.id = "valex-partner-dashboard-link";
+  const messages = menu.querySelector("a[href='#/messages']");
+  if (messages) messages.after(partnerLink);
+  else menu.appendChild(partnerLink);
   const securityHref = "#/securite-compte";
   if (!menu.querySelector('a[href="' + securityHref + '"]')) {
     const securityLink = routeLink(securityHref, "Sécurité du compte", "Mot de passe et accès", "◈");
     securityLink.id = "valex-account-security-link";
-    const partnerItem = menu.querySelector("#valex-partner-dashboard-link");
-    if (partnerItem) partnerItem.after(securityLink);
-    else menu.appendChild(securityLink);
+    partnerLink.after(securityLink);
   }
-  const partnerHref = "#/espace-partenaires";
-  if (!menu.querySelector('a[href="' + partnerHref + '"]')) {
-    const partnerLink = routeLink(partnerHref, "Espace partenaires", "Contrats, permissions et commissions", "◆");
-    partnerLink.id = "valex-partner-dashboard-link";
-    const oldProgram = menu.querySelector("#valex-ambassador-link");
-    if (oldProgram) oldProgram.after(partnerLink);
-    else menu.appendChild(partnerLink);
-  }
-  // VAlex Pro: buyer account only. Use the rendered role label instead of trusting client-supplied role data.
-  const roleLabel = host.querySelector(".t-sub")?.textContent || "";
-  const sellerRole = /Compte vendeur/i.test(roleLabel);
-  const ownerPartnerId = "valex-owner-partnerships-link";
-  if (sellerRole && !menu.querySelector("#" + ownerPartnerId)) {
-    const ownerLink = routeLink("#/espace-partenaires/gestion", "Gestion des partenariats", "Invitations, contrats et droits des partenaires", "◇");
-    ownerLink.id = ownerPartnerId;
-    const partnerLink = menu.querySelector("#valex-partner-dashboard-link");
-    if (partnerLink) partnerLink.after(ownerLink);
-    else menu.appendChild(ownerLink);
-  }
-  const buyerRole = /Compte acheteur/i.test(roleLabel);
   const buyerProId = "valex-pro-buyer-link";
   const buyerProExisting = menu.querySelector("#" + buyerProId);
   if (buyerRole && !buyerProExisting) {
     const proLink = routeLink("#/abonnement", "VAlex Pro", "Pro acheteur et Pro vendeur", "♛");
     proLink.id = buyerProId;
-    const assistantLink = [...menu.querySelectorAll("a")].find((item) =>
+    const assistantLink = [...menu.querySelectorAll("a")].find(item =>
       (item.getAttribute("href") || "") === "#/assistant" || /Assistant d'achat/i.test(item.textContent || "")
     );
     if (assistantLink) assistantLink.after(proLink);
@@ -101,14 +86,8 @@ function enhanceAccount() {
   } else if (!buyerRole && buyerProExisting) {
     buyerProExisting.remove();
   }
-  const href = "#/programme-ambassadeur?type=ambassadeur";
-  if (menu.querySelector("a[href='" + href + "']")) return;
-  const link = routeLink(href, "Ambassadeur / partenaire", "", "★");
-  link.id = "valex-ambassador-link";
-  const messages = menu.querySelector("a[href='#/messages']");
-  if (messages) messages.after(link);
-  else menu.appendChild(link);
 }
+
 function backHeader(title) {
   const bar = document.getElementById("topbar");
   if (!bar) return;

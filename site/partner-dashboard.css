@@ -318,3 +318,25 @@
 .partner-directory-card__heading{display:flex;align-items:center;gap:12px;min-width:0}
 .partner-directory-card__heading img{width:48px;height:48px;object-fit:cover;border-radius:12px;flex:0 0 auto}
 .partner-directory-hash{display:block;overflow-wrap:anywhere;padding:10px;background:var(--partner-soft,#f1eadb);border-radius:10px}
+
+
+/* Formulaires de négociation des commissions, adaptés aux petits écrans. */
+.partner-rate-form,.partner-counter-form{display:grid;gap:10px;margin-top:13px;padding:12px;border:1px solid #EFE4DB;border-radius:12px;background:#FFFCF8}
+.partner-rate-form>label,.partner-counter-form>label{display:grid;gap:6px;color:#3D3935;font-size:12px;font-weight:750}
+.partner-rate-form input[type=number],.partner-counter-form input[type=number],.partner-counter-form textarea{box-sizing:border-box;width:100%;min-height:42px;padding:10px 12px;border:1px solid #DED3C8;border-radius:9px;background:#fff;color:#211E1B;font:inherit}
+.partner-terms-check{display:flex;align-items:flex-start;gap:9px;color:#5C554F;font-size:12px;line-height:1.45}
+.partner-terms-check input{flex:0 0 auto;margin-top:2px}
+.partner-terms-list{display:grid;gap:7px;padding-left:20px;margin:0;color:#5C554F;font-size:12px;line-height:1.5}
+.partner-terms-summary{padding:12px;border:1px solid #EFE4DB;border-radius:12px;background:#FFFAF6;color:#5C554F;font-size:12px;line-height:1.55}
+.partner-terms-summary strong{display:block;margin-bottom:5px;color:#211E1B}
+.partner-terms-summary p{margin:4px 0}
+.partner-negotiation-card{display:grid;gap:9px}
+.partner-negotiation-rate{font-weight:800;color:#654719;font-variant-numeric:tabular-nums}
+.partner-negotiation-final{font-weight:800;color:#24623B}
+.partner-negotiation-history{border-top:1px solid #F0E5DC;padding-top:8px;color:#5C554F;font-size:12px}
+.partner-negotiation-history summary{cursor:pointer;font-weight:750;color:#3D3935}
+.partner-negotiation-history ol{display:grid;gap:8px;padding-left:20px}
+.partner-negotiation-history li{padding:4px 0}
+.partner-negotiation-history li strong,.partner-negotiation-history li span{display:block}
+.partner-mode-switch{margin-left:auto}
+@media(max-width:640px){.partner-rate-form,.partner-counter-form{padding:10px}.partner-mode-switch{margin-left:0}}
