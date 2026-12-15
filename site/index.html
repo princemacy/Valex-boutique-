@@ -11216,13 +11216,13 @@ async function start(){
 
   V.paymentReturn = async function (groupId, canceled) {
     topbar("back", { title: "Paiement VAlex" });
-    const id = String(groupId || "").split("?")[0];
+    const pending = readStorage(PENDING_KEY);
+    const id = String(groupId || (pending && pending.groupId) || "").split("?")[0];
     const host = document.getElementById("view");
     if (!S.user || !id) {
       this.set('<div class="card"><div class="card__b"><h2 class="t-h2">Paiement VAlex</h2><p class="t-small">Connectez-vous pour retrouver votre paiement.</p><a class="btn btn--pri" href="#/compte">Mon compte</a></div></div>');
       return;
     }
-    const pending = readStorage(PENDING_KEY);
     const owned = pending && pending.userId === S.user.id && pending.groupId === id ? pending : null;
     let checking = false;
 
