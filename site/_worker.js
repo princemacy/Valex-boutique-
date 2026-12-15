@@ -572,7 +572,7 @@ async function r2LoadVideoRecord(identity, kind, id) {
       "id,shop_id,product_id,uploaded_by,bucket,storage_path,mime,bytes,kind,status,publish_bucket,deleted_at");
   }
   return r2Select(identity, "video_posts", { id: "eq." + id },
-    "id,user_id,storage_path,moderation_status,title,caption,category");
+    "id,user_id,storage_path,moderation_status,moderation_categories,title,caption,category");
 }
 async function r2CheckObjectOwner(object, row, kind, id) {
   const meta = object && object.customMetadata || {};
@@ -737,7 +737,9 @@ async function r2VideoHandler(request, env, url) {
     if (url.pathname === "/api/media/video/download") {
       const valid = kind === "asset"
         ? row.bucket === "video-staging" && ["pending", "quarantined"].includes(row.status)
-        : row.moderation_status === "pending";
+        : row.moderation_status === "pending" ||
+          (row.moderation_status === "quarantined" && Array.isArray(row.moderation_categories) &&
+            row.moderation_categories.includes("technical_review"));
       if (!valid) return r2Json({ error: "video_not_pending" }, 409);
       const object = await env.MEDIA_BUCKET.get(stagingKey);
       if (!object || !(await r2CheckObjectOwner(object, row, kind, id))) return r2Json({ error: "video_not_found" }, 404);
