@@ -839,6 +839,14 @@ test("les contenus publics et les erreurs de paiement ne révèlent pas les dét
   assert.doesNotMatch(paymentFunction, /error:\s*"[^"]*Kobara|new Error\("[^"]*Kobara|p_error_message:\s*"[^"]*Kobara/i);
 });
 
+test("les textes publics du paiement restent neutres sur le prestataire", () => {
+  const html = site("index.html");
+  const worker = site("_worker.js");
+  assert.doesNotMatch(html, /Kobara|MonCashConnect/i);
+  assert.doesNotMatch(worker, /Google Gemini, Groq, Mistral, OpenRouter, NVIDIA, SambaNova|Google OAuth lorsque vous choisissez|Cloudflare\. La base de données et l’authentification/i);
+  assert.match(worker, /prestataires spécialisés en intelligence artificielle/);
+});
+
 test("les textes clients ne révèlent pas le fournisseur interne ni les fonds bloqués", () => {
   const html = site("index.html");
   assert.match(html, /Le paiement central VAlex est actif en production/);
@@ -1169,7 +1177,10 @@ test("wallet buyer normalizes topup and deducts the fee from the recharge amount
   assert.ok(wallet.includes("x.amt??x.amount"));
   assert.ok(wallet.includes("const type=['in','topup','recharge']"));
   assert.ok(wallet.includes("Retenue VAlex (5 %)"));
-  assert.ok(wallet.includes("Montant payé chez Kobara"));
+  assert.ok(wallet.includes("Montant du paiement"));
+  assert.ok(wallet.includes("b.textContent='Redirection vers '+MN[method]+'…';"));
+  assert.doesNotMatch(wallet, /Redirection vers Kobara|Payer avec Kobara|confirmation du paiement par Kobara|Montant payé chez Kobara|sans frais Kobara/i);
+  assert.doesNotMatch(site("buyer-wallet.html"), /confirmation du paiement par Kobara/i);
   assert.ok(wallet.includes("Session à vérifier"));
   assert.ok(wallet.includes("Paiement non confirmé"));
   assert.ok(edge.includes("const feeCents=Math.round(amountCents*500/10000)") && edge.includes("fee_cents:feeCents"));
