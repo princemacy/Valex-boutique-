@@ -2074,7 +2074,7 @@ const STAGED_MEDIA_URLS = new Map();
 const STAGED_MEDIA_ASSETS = new Map();
 function isR2ImagePath(path){
   const name=String(path||'').split('/').pop()||'';
-  return /^r2-[0-9a-f-]{36}\\.(?:jpe?g|png|webp|avif)$/i.test(name);
+  return /^r2-[0-9a-f-]{36}\.(?:jpe?g|png|webp|avif)$/i.test(name);
 }
 function imgUrl(bucket,path){
   if(!path)return null;
@@ -2100,7 +2100,7 @@ function videoUrl(path){
 }
 const prodImg=p=>imgUrl('product-images',p);
 const shopImg=p=>imgUrl('shop-logos',p);
-const avatarImg=p=>imgUrl(p&&(/(?:^|\/)avatar-[a-f0-9]{32}\.jpg$/i.test(p)||/^profile-avatars\//i.test(p)?'profile-avatars':'shop-logos'),p);
+const avatarImg=p=>imgUrl(p&&(isR2ImagePath(p)||/(?:^|\/)avatar-[a-f0-9]{32}\.jpg$/i.test(p)||/^profile-avatars\//i.test(p)?'profile-avatars':'shop-logos'),p);
 
 /* ==========================================================
    5. IMAGES — compression avant envoi
