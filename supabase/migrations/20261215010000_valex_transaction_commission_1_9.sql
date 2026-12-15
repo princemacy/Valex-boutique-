@@ -149,7 +149,7 @@ begin
     'lines', v_lines
   );
 end
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.buyer_wallet_internal_transfer(p_sender uuid, p_recipient_username text, p_gross_cents bigint, p_idempotency_key text)
@@ -298,7 +298,7 @@ BEGIN
     'net_cents', net
   );
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.checkout_group_settle(p_checkout_group_id uuid, p_environment text, p_event_id text, p_event_type text, p_payment_id text, p_provider_reference text, p_method text, p_currency text, p_amount_cents bigint, p_fee_cents bigint, p_net_cents bigint)
@@ -420,7 +420,7 @@ begin
   update public.payment_events set status='processed',processed_at=now() where id=v_event;
   return 'paid';
 end;
-$function$
+$function$;
 
 
 COMMIT;
