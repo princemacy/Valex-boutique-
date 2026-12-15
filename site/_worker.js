@@ -976,7 +976,9 @@ async function r2ImageHandler(request, env, url) {
     const published = await env.MEDIA_BUCKET.get(publicKey);
     for (const object of [staging, published]) {
       if (object && (object.customMetadata?.ownerId !== row.uploaded_by ||
-          object.customMetadata?.assetId !== assetId || object.customMetadata?.scope !== "product-image")) {
+          object.customMetadata?.assetId !== assetId ||
+          (object.customMetadata?.visibility === "private" && object.customMetadata?.scope !== "product-image") ||
+          (object.customMetadata?.visibility === "public" && !["product-image", "shop-logo"].includes(object.customMetadata?.scope)))) {
         return r2Json({ error: "image_owner_mismatch" }, 403);
       }
     }
