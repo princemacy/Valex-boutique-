@@ -181,7 +181,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v53/);
+  assert.match(sw, /valex-static-v54/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
@@ -196,10 +196,10 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
 
 test("les photos publiques approuvées sont mises en cache hors ligne sans exposer les médias privés", () => {
   const sw = site("sw.js");
-  assert.ok(sw.includes('const PUBLIC_IMAGE_CACHE = "valex-public-images-v1"'));
+  assert.ok(sw.includes('const PUBLIC_IMAGE_CACHE = "valex-public-images-v2"'));
   assert.ok(sw.includes('!url.searchParams.has("token")'));
   assert.ok(sw.includes('!request.headers.has("authorization")'));
-  assert.ok(sw.includes("PUBLIC_IMAGE_CACHE_LIMIT = 50"));
+  assert.ok(sw.includes("PUBLIC_IMAGE_CACHE_LIMIT = 60"));
   assert.ok(sw.includes("PUBLIC_IMAGE_MAX_BYTES = 1000000"));
   assert.ok(sw.includes("A storage quota failure must never prevent the online image from displaying."));
   assert.ok(sw.includes("key !== PUBLIC_IMAGE_CACHE"));
@@ -1043,7 +1043,7 @@ test("les défis influenceurs à paliers sont reliés au Worker, à Supabase et 
   assert.match(challenge, /influencer_campaign_close/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /influencer-challenges\.js\?v=20261211-tiered1/);
-  assert.match(sw, /valex-static-v53/);
+  assert.match(sw, /valex-static-v54/);
   assert.match(wrangler, /binding = "MEDIA_BUCKET"/);
   assert.match(wrangler, /bucket_name = "valexboutique"/);
   assert.doesNotMatch(sw, /valex-static-v23/);
@@ -1668,9 +1668,9 @@ test("la création de boutique explique clairement le conflit de numéro et resp
 
 test("le service worker invalide le cache précédent et précache les animations", () => {
   const worker = site("sw.js");
-  assert.match(worker, /const CACHE = "valex-static-v53"/);
+  assert.match(worker, /const CACHE = "valex-static-v54"/);
   const embedded = site("_worker.js");
-  assert.ok(embedded.includes("valex-static-v53"), "Worker must serve the current PWA cache version");
+  assert.ok(embedded.includes("valex-static-v54"), "Worker must serve the current PWA cache version");
   const embeddedStart = embedded.indexOf("const VALEX_SW_SOURCE=");
   const embeddedEnd = embedded.indexOf(";\n\n/* R2 video pipeline", embeddedStart);
   assert.ok(embeddedStart >= 0 && embeddedEnd > embeddedStart, "Worker embeds its service worker source");
@@ -1716,7 +1716,7 @@ test("les photos privées restent invisibles au public et prévisualisables par 
   assert.match(html, /await hydrateStagedMediaPreviews\(storedImages\.map\(im=>im\.storage_path\)\)/);
   assert.match(html, /from\('catalog_products'\)\.select\('image_paths'\)/);
   assert.match(deletedGuard, /m\.deleted_at IS NULL/);
-  assert.match(html, /list\.forEach\(path=>\{STAGED_MEDIA_URLS\.delete\(path\)/);
+  assert.match(html, /list\.forEach\(path=>clearStagedMediaPreview\(path\)/);
   assert.match(html, /if\(asset\.bucket!==\x27media-staging\x27\)continue/);
   assert.match(html, /const routeToken=location\.hash/);
 });
@@ -1852,7 +1852,7 @@ test("les ressources partenaires sont versionnées et le cache PWA est invalidé
   const sw = site("sw.js");
   assert.ok(html.includes("/partner-dashboard.js?v=20261215-negotiation2"));
   assert.ok(html.includes("/partner-dashboard.css?v=20261215-negotiation2"));
-  assert.ok(sw.includes('const CACHE = "valex-static-v53"'));
+  assert.ok(sw.includes('const CACHE = "valex-static-v54"'));
   assert.ok(sw.includes("/partner-dashboard.css?v=20261215-negotiation2"));
 });
 
