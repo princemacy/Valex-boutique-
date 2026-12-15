@@ -81,7 +81,7 @@ test("order checkout keeps the provider selection across repaint and supports Tr
   assert.match(checkout, /let tranzakAvailable = false/);
   assert.match(checkout, /data-va-provider-selector="1"/);
   assert.match(checkout, /name="va-payment-provider"/);
-  assert.match(checkout, /provider === "tranzak" \? \["moncash", "natcash"\]/);
+  assert.match(checkout, /provider === "tranzak"\s*\?\s*\["moncash", "natcash"\]/);
   assert.match(checkout, /checkout_place_order_group_v2/);
   assert.match(checkout, /owned && owned\.provider === "tranzak" \? "valex-tranzak" : "valex-kobara"/);
   assert.match(checkout, /pending && pending\.groupId/);
