@@ -134,7 +134,17 @@ export async function loadQueue({ limit = 100 } = {}) {
       const { data: preview } = await client().functions.invoke("valex-media-moderation", {
         body: { action: "preview", assetId: item.id },
       });
-      if (preview?.signedUrl) byPath.set("product-images/" + item.storage_path, preview.signedUrl);
+      if (preview?.signedUrl) {
+        byPath.set("product-images/" + item.storage_path, preview.signedUrl);
+      } else if (preview?.r2Preview) {
+        const { data: auth } = await client().auth.getSession();
+        const token = auth?.session?.access_token;
+        if (!token) continue;
+        const response = await fetch("/api/media/image/preview?assetId=" + encodeURIComponent(item.id), {
+          headers: { Authorization: "Bearer " + token },
+        });
+        if (response.ok) byPath.set("product-images/" + item.storage_path, URL.createObjectURL(await response.blob()));
+      }
     }
     for (const row of rows) row.preview_url = byPath.get(row.image_path) || null;
   }
