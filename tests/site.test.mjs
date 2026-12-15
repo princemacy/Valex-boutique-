@@ -786,7 +786,8 @@ test("les compteurs sociaux sont consolidés dans le profil du compte", () => {
 test("le programme Ambassadeur est une ligne normale du menu Compte", () => {
   const program = site("account-programs.js");
   assert.ok(program.includes('const menu = host.querySelector(".lcard")'));
-  assert.ok(program.includes('link.id = "valex-ambassador-link"'));
+  assert.ok(program.includes('routeLink(partnerHref, "Partenariats & influence"'));
+  assert.ok(program.includes('partnerLink.id = "valex-partner-dashboard-link"'));
   assert.ok(!program.includes('valex-programs__heading{background'));
   assert.ok(!program.includes('make("div", null, "lcard enter valex-programs")'));
 });
