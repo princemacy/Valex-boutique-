@@ -11022,13 +11022,30 @@ async function start(){
     });
 
     let method = "moncash";
+    let provider = "kobara";
+    let tranzakAvailable = false;
     let message = "";
     const view = document.getElementById("view");
+    try {
+      const [providerResult, paymentFlag] = await Promise.all([
+        sb.from("payment_providers").select("mode,active").eq("code", "tranzak").maybeSingle(),
+        sb.from("app_settings").select("value").eq("key", "online_pay").maybeSingle()
+      ]);
+      tranzakAvailable = !providerResult.error && !paymentFlag.error &&
+        providerResult.data?.active === true && providerResult.data?.mode === "live" &&
+        paymentFlag.data?.value === "on";
+    } catch (_) {
+      tranzakAvailable = false;
+    }
 
     const paint = () => {
       const address = currentAddress(addresses, addressId);
       const needsAddress = ids.some(function (id) { return !states[id].pickup; });
-      if (!AVAILABLE_KOBARA_METHODS.includes(method)) {
+      const methodAvailable = provider === "tranzak"
+        ? ["moncash", "natcash"].includes(method)
+        : AVAILABLE_KOBARA_METHODS.includes(method);
+      if (!methodAvailable || (provider === "tranzak" && !tranzakAvailable)) {
+        method = "moncash";
         message = "Ce moyen de paiement est temporairement indisponible. Choisissez MonCash.";
         paint();
         return;
@@ -11051,12 +11068,16 @@ async function start(){
       const paymentCard =
         '<section class="card enter" style="margin-top:14px"><div class="card__h"><h3>Paiement sécurisé par VAlex</h3></div>' +
         '<div class="card__b"><p class="t-small">Le paiement est regroupé en une seule session sécurisée VAlex, même si votre panier contient plusieurs boutiques. VAlex confirme la commande uniquement après la confirmation serveur du paiement.</p>' +
-        '<div class="picks" style="margin-top:10px">' +
-        '<label class="pick ' + (method === "moncash" ? "on" : "") + '"><input type="radio" name="kobara-method" value="moncash" checked>' +
-        '<span><strong>MonCash</strong><span>Vous payez sur la page sécurisée de paiement VAlex.</span></span></label>' +
-        '<label class="pick" aria-disabled="true" style="opacity:.55;pointer-events:none">' +
-        '<input type="radio" name="kobara-method" value="natcash" disabled>' +
-        '<span><strong>NatCash — indisponible temporairement</strong><span>Ce moyen de paiement est temporairement indisponible. MonCash reste proposé.</span></span></label>' +
+        '<div class="picks" data-va-provider-selector="1" style="margin-top:10px">' +
+        '<label class="pick ' + (provider === "kobara" ? "on" : "") + '"><input type="radio" name="va-payment-provider" value="kobara"' + (provider === "kobara" ? " checked" : "") + '>' +
+        '<span><strong>Kobara</strong><span>MonCash</span></span></label>' +
+        '<label class="pick ' + (provider === "tranzak" ? "on" : "") + '" ' + (!tranzakAvailable ? 'aria-disabled="true" style="opacity:.55"' : '') + '><input type="radio" name="va-payment-provider" value="tranzak"' + (provider === "tranzak" ? " checked" : "") + (tranzakAvailable ? "" : " disabled") + '>' +
+        '<span><strong>Tranzak</strong><span>' + (tranzakAvailable ? "MonCash et NatCash" : "Activation en attente") + '</span></span></label>' +
+        '</div><div class="picks" style="margin-top:10px">' +
+        '<label class="pick ' + (method === "moncash" ? "on" : "") + '"><input type="radio" name="kobara-method" value="moncash"' + (method === "moncash" ? " checked" : "") + '>' +
+        '<span><strong>MonCash</strong><span>Vous payez sur la page sécurisée du prestataire choisi.</span></span></label>' +
+        '<label class="pick ' + (method === "natcash" ? "on" : "") + '" ' + (provider !== "tranzak" ? 'aria-disabled="true" style="opacity:.55"' : '') + '><input type="radio" name="kobara-method" value="natcash"' + (method === "natcash" ? " checked" : "") + (provider === "tranzak" ? "" : " disabled") + '>' +
+        '<span><strong>NatCash</strong><span>' + (provider === "tranzak" ? "Disponible avec Tranzak" : "Disponible uniquement avec Tranzak") + '</span></span></label>' +
         '</div><p class="t-small" style="margin-top:10px">Ne transférez pas d’argent directement à un vendeur. VAlex ne reconnaît un paiement qu’après sa confirmation par le serveur.</p>' +
         '</div></section>';
 
@@ -11075,8 +11096,19 @@ async function start(){
       $$('input[name="kobara-address"]').forEach(function (input) {
         input.onchange = function () { addressId = input.value; paint(); };
       });
-      $$('input[name="kobara-method"]').forEach(function (input) {
-        input.onchange = function () { method = input.value; paint(); };
+      $('input[name="va-payment-provider"]').forEach(function (input) {
+        input.onchange = function () {
+          provider = input.value === "tranzak" && tranzakAvailable ? "tranzak" : "kobara";
+          if (provider === "kobara" && method === "natcash") method = "moncash";
+          paint();
+        };
+      });
+      $('input[name="kobara-method"]').forEach(function (input) {
+        input.onchange = function () {
+          if (input.value === "natcash" && provider !== "tranzak") return;
+          method = input.value;
+          paint();
+        };
       });
       $$('[data-fulfill]').forEach(function (button) {
         button.onclick = function () {
@@ -11163,7 +11195,6 @@ async function start(){
       const button = $("#kobara-place");
       if (button) { button.disabled = true; button.textContent = "Préparation du paiement…"; }
       try {
-        const provider = document.querySelector('input[name="va-payment-provider"]:checked')?.value === "tranzak" ? "tranzak" : "kobara";
         const key = idempotencyKey(cartSnapshot) + "-" + provider;
         const rpcName = provider === "tranzak" ? "checkout_place_order_group_v2" : "checkout_place_order_group";
         const rpcArgs = {
