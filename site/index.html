@@ -6578,7 +6578,7 @@ async function r2VideoApi(endpoint,payload,file,kind,id){
   }
   const response=await fetch(endpoint,{method:'POST',headers,body});
   const result=await response.json().catch(()=>({}));
-  if(!response.ok)throw new Error(result.error||'Le stockage R2 ne répond pas correctement ('+response.status+').');
+  if(!response.ok)throw new Error(result.error||'Le stockage sécurisé ne répond pas correctement ('+response.status+').');
   return result;
 }
 async function uploadR2Video(file,kind,id){
