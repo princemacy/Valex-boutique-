@@ -65,3 +65,26 @@ test("buyer wallet selects and verifies Tranzak topups without browser-side cred
   assert.match(wallet, /buyer_wallet_topup_create/);
   assert.match(wallet, /tranzakAvailable/);
 });
+
+test("Tranzak uses the website-level webhook secret when environment-specific secrets are absent", () => {
+  assert.match(edge, /tranzak_webhook_secret/);
+  assert.match(edge, /const commonSecret = String\(secrets\.tranzak_webhook_secret/);
+  assert.match(edge, /const liveSecret = String\(secrets\.tranzak_webhook_secret_live \?\? commonSecret\)/);
+  assert.match(edge, /const testSecret = String\(secrets\.tranzak_webhook_secret_test \?\? commonSecret\)/);
+});
+
+test("order checkout keeps the provider selection across repaint and supports Tranzak NatCash", () => {
+  assert.match(checkout, /let provider = "kobara"/);
+  assert.match(checkout, /let tranzakAvailable = false/);
+  assert.match(checkout, /data-va-provider-selector="1"/);
+  assert.match(checkout, /name="va-payment-provider"/);
+  assert.match(checkout, /provider === "tranzak" \? \["moncash", "natcash"\]/);
+  assert.match(checkout, /checkout_place_order_group_v2/);
+  assert.match(checkout, /owned && owned\.provider === "tranzak" \? "valex-tranzak" : "valex-kobara"/);
+  assert.match(checkout, /pending && pending\.groupId/);
+});
+
+test("Tranzak parses API decimal amounts without floating-point rounding", () => {
+  assert.match(edge, /const \[whole, fraction = ""\] = raw\.split\("\."\)/);
+  assert.match(edge, /Number\(whole\) \* 100 \+ Number\(\(fraction \+ "00"\)\.slice\(0, 2\)\)/);
+});
