@@ -4,12 +4,17 @@ import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
-test("unpublished product and shop images upload only to the private staging bucket", () => {
+test("unpublished product and shop images upload to private R2 staging after a quota-backed claim", () => {
   const html = read("../site/index.html");
+  const worker = read("../site/_worker.js");
   assert.match(html, /const targetBucket=staged\?'media-staging':bucket/);
-  assert.match(html, /storage\.from\(targetBucket\)\.upload/);
   assert.match(html, /staged&&!claim\.active/);
-  assert.match(html, /createSignedUrl\(path,300\)/);
+  assert.match(html, /fetch\('\/api\/media\/image\/upload'/);
+  assert.match(html, /r2ImagePreview\(claim\.assetId\)/);
+  assert.match(html, /hydrateStagedMediaPreviews/);
+  assert.match(worker, /images\/staging\//);
+  assert.match(worker, /scope: "product-image"/);
+  assert.match(worker, /visibility: "private"/);
   assert.doesNotMatch(html, /storage\.from\(bucket\)\.upload\(path,blob/);
 });
 
@@ -175,12 +180,14 @@ test("a new product is published automatically only after every staged photo pas
   assert.match(migration, /Photos en attente de moderation/);
 });
 
-test("shop onboarding defers logo upload until the shop exists and profile avatars use their own bucket", () => {
+test("shop onboarding defers logo upload and profile avatars use private-authenticated R2 writes", () => {
   const html = read("../site/index.html");
   assert.match(html, /s\.logoFile=f/);
   assert.match(html, /upload\('shop-logos',d\.shop\.logoFile/);
   assert.match(html, /p_logo_url:null/);
-  assert.match(html, /upload\('profile-avatars',file,500/);
+  assert.match(html, /if\(bucket==='profile-avatars'\)/);
+  assert.match(html, /fetch\('\/api\/media\/avatar\/upload'/);
+  assert.match(html, /avatarImg\(p\.avatar_url\)/);
 });
 
 test("moderation rejection removes private or already-public media and clears all path references", () => {
@@ -214,6 +221,7 @@ test("seller retirement deletes only unreferenced media through the authenticate
 
 test("staged upload object names use cryptographically strong UUIDs when supported", () => {
   const html = read("../site/index.html");
-  assert.match(html, /window\.crypto&&window\.crypto\.randomUUID/);
+  assert.match(html, /typeof window\.crypto\.randomUUID==='function'/);
+  assert.match(html, /window\.crypto\.getRandomValues/);
   assert.match(html, /randomUUID\(\)\.replace\(\/-\/g,''\)/);
 });
