@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const migration = readFileSync(new URL("../supabase/migrations/20261211130000_fix_storage_path_allowed_regex.sql", import.meta.url), "utf8");
+const migration = readFileSync(new URL("../supabase/migrations/20261211123907_fix_storage_path_allowed_regex.sql", import.meta.url), "utf8");
 
 test("storage path validator accepts real image extensions without double escaping", () => {
   assert.ok(migration.includes("p_path ~* '\\.(jpe?g|png|webp|avif)$'"));
