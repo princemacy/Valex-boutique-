@@ -11,6 +11,7 @@ migrations = [
     Path("supabase/migrations/20261213122419_seller_partner_directory_and_requests.sql"),
     Path("supabase/migrations/20261213122456_enable_rls_for_private_partner_directory_tables.sql"),
     Path("supabase/migrations/20261215003533_partner_commission_negotiation.sql"),
+    Path("supabase/migrations/20261215005600_partner_negotiation_event_audit_integrity.sql"),
 ]
 for migration in migrations:
     statements = parse_sql(migration.read_text(encoding="utf-8"))
