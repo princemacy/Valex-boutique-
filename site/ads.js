@@ -150,7 +150,7 @@ export function quote(tier, hours) {
   return adPriceCents(tier, Number(hours));
 }
 
-// Paiement d'une campagne par le checkout Kobara hébergé.
+// Paiement d'une campagne par le checkout sécurisé VAlex.
 export async function createPayment(input) {
   const idempotencyKey = input?.idempotencyKey || newIdempotencyKey();
   const params = buildPurchaseParams({ ...input, idempotencyKey });
