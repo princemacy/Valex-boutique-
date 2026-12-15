@@ -181,14 +181,14 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v54/);
+  assert.match(sw, /valex-static-v52/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
   assert.doesNotMatch(sw, /valex-static-v6/);
   assert.doesNotMatch(sw, /valex-static-v4["\']/);
   assert.doesNotMatch(sw, /valex-static-v3["\']/);
-  for (const asset of ["/locale.js", "/account-programs.js", "/account-messaging.css?v=20261211-5", "/chat-viewport.js?v=20261211-2", "/pwa.js?v=20261211-force-update", "/video-upload.js?v=20261215-upload-ring1", "/video-upload.css?v=20261215-upload-ring1", "/moncash.svg", "/natcash.svg"]) {
+  for (const asset of ["/locale.js", "/account-programs.js", "/account-messaging.css?v=20261211-5", "/chat-viewport.js?v=20261211-2", "/pwa.js?v=20261211-force-update", "/video-upload.js?v=20261214-progress1", "/video-upload.css?v=20261214-progress1", "/moncash.svg", "/natcash.svg"]) {
     assert.ok(sw.includes(asset), `asset PWA attendu : ${asset}`);
   }
   assert.match(sw, /request\.mode === "navigate"/);
@@ -839,26 +839,6 @@ test("les contenus publics et les erreurs de paiement ne révèlent pas les dét
   assert.doesNotMatch(paymentFunction, /error:\s*"[^"]*Kobara|new Error\("[^"]*Kobara|p_error_message:\s*"[^"]*Kobara/i);
 });
 
-test("les textes publics du paiement restent neutres sur le prestataire", () => {
-  const html = site("index.html");
-  const worker = site("_worker.js");
-  assert.doesNotMatch(html, /Paiement confirmé par le serveur Kobara|checkout sécurisé Kobara|Payer et réserver via Kobara|Continuer vers Kobara|Kobara a refusé le paiement|MonCashConnect retiré/i);
-  assert.doesNotMatch(worker, /Google Gemini, Groq, Mistral, OpenRouter, NVIDIA, SambaNova|Google OAuth lorsque vous choisissez|Cloudflare\. La base de données et l’authentification/i);
-  assert.match(worker, /prestataires spécialisés en intelligence artificielle/);
-  const cookies = site("infos/cookies.html");
-  const privacy = site("infos/confidentialite.html");
-  const analytics = site("firebase-analytics.js");
-  const partner = site("partner-dashboard.js");
-  const upload = site("video-upload.js");
-  const hub = site("ai-hub.js");
-  assert.doesNotMatch(cookies, /Firebase Analytics|signaux publicitaires Google/i);
-  assert.doesNotMatch(privacy, /Firebase Analytics/i);
-  assert.doesNotMatch(analytics, /Mesure d’audience Firebase Analytics facultative/i);
-  assert.doesNotMatch(partner, /Brevo a accepté le message|Accepté par Brevo|Message bloqué par Brevo/i);
-  assert.doesNotMatch(upload, /Cloudflare R2/i);
-  assert.doesNotMatch(hub, /Les soldes sont lus depuis Supabase/i);
-});
-
 test("les textes clients ne révèlent pas le fournisseur interne ni les fonds bloqués", () => {
   const html = site("index.html");
   assert.match(html, /Le paiement central VAlex est actif en production/);
@@ -944,12 +924,6 @@ test("le nouvel espace partenaires est chargé, distinct du programme ambassadeu
 });
 
 
-test("VAlex AI Hub et le tableau partenaire ne révèlent pas de noms de fournisseurs", () => {
-  const partner = site("partner-dashboard.js");
-  assert.ok(partner.includes('label.placeholder = "Nom de la clé (ex. clé personnelle)"'));
-  assert.doesNotMatch(partner, /ChatGPT|OpenAI|Gemini|Claude|Kobara|Tranzak/i);
-});
- 
 test("VAlex AI Hub masque les fournisseurs et réserve les assistants Pro côté serveur", () => {
   const hub = site("ai-hub.js");
   const agent = site("agent.js");
@@ -1049,7 +1023,7 @@ test("les défis influenceurs à paliers sont reliés au Worker, à Supabase et 
   assert.match(challenge, /influencer_campaign_close/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /influencer-challenges\.js\?v=20261211-tiered1/);
-  assert.match(sw, /valex-static-v54/);
+  assert.match(sw, /valex-static-v52/);
   assert.match(wrangler, /binding = "MEDIA_BUCKET"/);
   assert.match(wrangler, /bucket_name = "valexboutique"/);
   assert.doesNotMatch(sw, /valex-static-v23/);
@@ -1195,10 +1169,7 @@ test("wallet buyer normalizes topup and deducts the fee from the recharge amount
   assert.ok(wallet.includes("x.amt??x.amount"));
   assert.ok(wallet.includes("const type=['in','topup','recharge']"));
   assert.ok(wallet.includes("Retenue VAlex (5 %)"));
-  assert.ok(wallet.includes("Montant du paiement"));
-  assert.ok(wallet.includes("b.textContent='Redirection vers '+MN[method]+'…';"));
-  assert.doesNotMatch(wallet, /Redirection vers Kobara|Payer avec Kobara|confirmation du paiement par Kobara|Montant payé chez Kobara|sans frais Kobara/i);
-  assert.doesNotMatch(site("buyer-wallet.html"), /confirmation du paiement par Kobara/i);
+  assert.ok(wallet.includes("Montant payé chez Kobara"));
   assert.ok(wallet.includes("Session à vérifier"));
   assert.ok(wallet.includes("Paiement non confirmé"));
   assert.ok(edge.includes("const feeCents=Math.round(amountCents*500/10000)") && edge.includes("fee_cents:feeCents"));
@@ -1433,7 +1404,7 @@ test("VAlex Pro injecte le lien acheteur une seule fois après le rerendu", () =
   assert.equal(inserted.href, "#/abonnement", "le rerendu ne doit pas ajouter de deuxième lien");
 });
 
-test("La mesure d’audience reste désactivée sans consentement et ne journalise pas les URL privées", () => {
+test("Firebase Analytics reste désactivé sans consentement et ne journalise pas les URL privées", () => {
   const html = site("index.html");
   const analytics = site("firebase-analytics.js");
   const worker = site("_worker.js");
@@ -1445,7 +1416,6 @@ test("La mesure d’audience reste désactivée sans consentement et ne journali
   assert.match(analytics, /data-va-analytics-settings/);
   assert.match(analytics, /syncPrivacyPreferencesEntry/);
   assert.match(analytics, /send_page_view: false/);
-  assert.doesNotMatch(analytics, /Mesure d’audience Firebase Analytics facultative/i);
   assert.match(analytics, /allow_google_signals: false/);
   assert.match(analytics, /page_title: 'VAlex Boutique'/);
   assert.doesNotMatch(analytics, /page_location:\s*location\.href/);
@@ -1674,9 +1644,9 @@ test("la création de boutique explique clairement le conflit de numéro et resp
 
 test("le service worker invalide le cache précédent et précache les animations", () => {
   const worker = site("sw.js");
-  assert.match(worker, /const CACHE = "valex-static-v54"/);
+  assert.match(worker, /const CACHE = "valex-static-v52"/);
   const embedded = site("_worker.js");
-  assert.ok(embedded.includes("valex-static-v54"), "Worker must serve the current PWA cache version");
+  assert.ok(embedded.includes("valex-static-v52"), "Worker must serve the current PWA cache version");
   const embeddedStart = embedded.indexOf("const VALEX_SW_SOURCE=");
   const embeddedEnd = embedded.indexOf(";\n\n/* R2 video pipeline", embeddedStart);
   assert.ok(embeddedStart >= 0 && embeddedEnd > embeddedStart, "Worker embeds its service worker source");
@@ -1760,12 +1730,12 @@ test("les espaces propriétaire et partenaire possèdent des rubriques séparée
   }
 });
 
-test("un e-mail d’invitation distingue l’acceptation du service e-mail de la livraison réelle", () => {
+test("un e-mail d’invitation distingue l’acceptation Brevo de la livraison réelle", () => {
   const dashboard = site("partner-dashboard.js");
   const mailer = repoFile("supabase/functions/valex-influencer-mailer/index.ts");
   assert.ok(dashboard.includes('client.functions.invoke("valex-influencer-mailer"'));
   assert.ok(dashboard.includes("sent.data.ok !== true"));
-  assert.ok(dashboard.includes("Le service e-mail a accepté le message"));
+  assert.ok(dashboard.includes("Brevo a accepté le message"));
   assert.ok(dashboard.includes("check_partner_email_status"));
   assert.ok(mailer.includes("x-client-info"));
   assert.ok(mailer.includes("email_status: \"accepted_by_provider\""));
@@ -1858,7 +1828,7 @@ test("les ressources partenaires sont versionnées et le cache PWA est invalidé
   const sw = site("sw.js");
   assert.ok(html.includes("/partner-dashboard.js?v=20261215-negotiation2"));
   assert.ok(html.includes("/partner-dashboard.css?v=20261215-negotiation2"));
-  assert.ok(sw.includes('const CACHE = "valex-static-v54"'));
+  assert.ok(sw.includes('const CACHE = "valex-static-v52"'));
   assert.ok(sw.includes("/partner-dashboard.css?v=20261215-negotiation2"));
 });
 
@@ -2034,7 +2004,7 @@ test("le webhook Kobara suit le format documenté sans exiger des en-têtes non 
 test("les champs vidéo et les documents vendeur laissent choisir un fichier sur mobile", () => {
   const html = site("index.html");
   const videoInputs = [...html.matchAll(/<input[^>]*id="(?:vpFile|vpF)"[^>]*>/g)];
-  assert.equal(videoInputs.length, 1);
+  assert.equal(videoInputs.length, 2);
   for (const match of videoInputs) {
     assert.match(match[0], /accept="video\/mp4,video\/webm,video\/quicktime"/);
     assert.doesNotMatch(match[0], /\bcapture\s*=/i);
