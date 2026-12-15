@@ -13,8 +13,8 @@ test("unpublished product and shop images upload to private R2 staging after a q
   assert.match(html, /r2ImagePreview\(claim\.assetId\)/);
   assert.match(html, /hydrateStagedMediaPreviews/);
   assert.match(worker, /r2ImageKey\("staging", path\)/);
-  assert.match(worker, /scope: "product-image"/);
-  assert.match(worker, /visibility: "private"/);
+  assert.match(worker, /scope:\s*"product-image"/);
+  assert.match(worker, /visibility:\s*"private"/);
   assert.doesNotMatch(html, /storage\.from\(bucket\)\.upload\(path,blob/);
 });
 
@@ -226,5 +226,5 @@ test("staged upload object names use cryptographically strong UUIDs when support
   assert.match(html, /window\.crypto\.randomUUID\(\)/);
   assert.match(html, /window\.crypto\.getRandomValues\(new Uint8Array\(16\)\)/);
   assert.match(html, /return h\.slice\(0,8\)\+'-'\+h\.slice\(8,12\)/);
-  assert.match(html, /r2-'\+randomUuid\(\)\+'/);
+  assert.match(html, /r2-'\+randomUuid\(\)\+'\.jpg/);
 });
