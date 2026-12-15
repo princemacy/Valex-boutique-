@@ -1799,7 +1799,7 @@ html,body{min-height:100%;min-height:100dvh}
 <link rel="stylesheet" href="/account-messaging.css?v=20261211-5"><link rel="stylesheet" href="/partner-dashboard.css?v=20261215-negotiation2">
 <link rel="stylesheet" href="/loading-animations.css?v=20261210-4">
  <link rel="stylesheet" href="/navigation-haitienne.css?v=20261211-1">
-<link rel="stylesheet" href="/video-upload.css?v=20261214-progress1">
+<link rel="stylesheet" href="/video-upload.css?v=20261215-upload-ring1">
 </head>
 <body>
 
@@ -6560,14 +6560,14 @@ V.feed=async function(startId){
   // Le bouton + est rendu dans l'en-tête du fil et relié à publishVideo().
 };
 })();
-async function r2VideoApi(endpoint,payload,file,kind,id){
+async function r2VideoApi(endpoint,payload,file,kind,id,contentType){
   const {data,error}=await sb.auth.getSession();
   const token=data&&data.session&&data.session.access_token;
   if(error||!token)throw new Error('Votre session a expiré. Reconnectez-vous avant d’envoyer la vidéo.');
   const headers={Authorization:'Bearer '+token};
   let body;
   if(file){
-    headers['Content-Type']=file.type;
+    headers['Content-Type']=contentType||file.type;
     headers['X-File-Size']=String(file.size);
     headers['X-Media-Kind']=kind;
     headers['X-Media-Id']=id;
@@ -6581,9 +6581,9 @@ async function r2VideoApi(endpoint,payload,file,kind,id){
   if(!response.ok)throw new Error(result.error||'Le stockage sécurisé ne répond pas correctement ('+response.status+').');
   return result;
 }
-async function uploadR2Video(file,kind,id){
-  if(typeof window.VAlexVideoUploadWithProgress==='function')return window.VAlexVideoUploadWithProgress(file,kind,id);
-  return r2VideoApi('/api/media/video/upload',null,file,kind,id);
+async function uploadR2Video(file,kind,id,contentType){
+  if(typeof window.VAlexVideoUploadWithProgress==='function')return window.VAlexVideoUploadWithProgress(file,kind,id,{mimeType:contentType||file.type});
+  return r2VideoApi('/api/media/video/upload',null,file,kind,id,contentType);
 }
 async function deleteR2Video(kind,id){
   const payload=kind==='asset'?{assetId:id}:{postId:id};
@@ -6612,37 +6612,76 @@ async function moderateVideoRequestWithRetry(body){
   return lastData||{status:'quarantined',published:false,code:'auto_retry_exhausted'};
 }
 async function publishVideo(){
-  if(!S.user){if(await ask({title:'Publier une vidéo',body:'<p>Connectez-vous à votre compte VAlex pour publier une vidéo. Aucune boutique n’est nécessaire.</p>',ok:'Se connecter',cancel:'Plus tard'}))go('#/compte');return;}
-  const body='<p>Publiez une vidéo depuis n’importe quel compte VAlex connecté. L’IA analyse automatiquement son contenu, crée son titre, choisit sa catégorie et la rattache à un produit de votre boutique uniquement si elle reconnaît ce produit avec une grande certitude. Sinon, la vidéo reste une publication indépendante.</p>'+
+  if(!S.user){
+    if(await ask({title:'Publier une vidéo',body:'<p>Connectez-vous à votre compte VAlex pour publier une vidéo. Aucune boutique n’est nécessaire.</p>',ok:'Se connecter',cancel:'Plus tard'}))go('#/compte');
+    return;
+  }
+
+  const eligibleShop=S.shop&&S.shop.status==='approved'&&S.shop.is_active===true&&S.shop.is_demo!==true?S.shop.id:null;
+  const productOption=eligibleShop
+    ? '<option value="product">Vidéo d’un produit de ma boutique</option>'
+    : '<option value="product" disabled>Vidéo d’un produit (boutique approuvée requise)</option>';
+  const body='<p>Choisissez le type avant l’envoi. Une vidéo générale reste une publication indépendante. Pour une vidéo de produit, l’IA cherche uniquement dans les produits publiés de votre boutique et ne crée un lien que si elle reconnaît clairement le bon produit.</p>'+
+    '<div class="field"><label for="vpType">Type de publication</label><select id="vpType" required><option value="" disabled selected>Choisir le type de vidéo</option>'+productOption+'<option value="general">Autre vidéo — session, événement ou contenu</option></select></div>'+
     '<div class="field"><label for="vpCaption">Description ou contexte <span class="opt">(facultatif)</span></label><textarea id="vpCaption" maxlength="1000" placeholder="Expliquez ce que montre la vidéo…"></textarea></div>'+
-    '<div class="field"><label for="vpFile">Vidéo</label><input type="file" id="vpFile" accept="video/mp4,video/webm,video/quicktime"><div class="hint">MP4, WebM ou MOV — 30 Mo maximum. Envoi direct et privé vers notre espace sécurisé avant l’analyse IA.</div></div>';
-  const ok=await ask({title:'Publier une vidéo',body,ok:'Envoyer la vidéo',cancel:'Annuler'});
+    '<div class="field"><label for="vpFile">Vidéo</label><input type="file" id="vpFile" accept="video/mp4,video/webm,video/quicktime"><div class="hint">MP4, WebM ou MOV — 30 Mo maximum. Téléversement direct vers le stockage privé VAlex, avec progression réelle.</div></div>';
+  const ok=await ask({title:'Publier une vidéo',body,ok:'Publier la vidéo',cancel:'Annuler'});
   if(!ok)return;
-  const caption=($('#vpCaption')?.value||'').trim(),file=$('#vpFile')?.files?.[0];
+
+  const publicationType=($('#vpType')?.value||'').trim();
+  const caption=($('#vpCaption')?.value||'').trim();
+  const file=$('#vpFile')?.files?.[0];
+  if(!publicationType)return toast('Choisissez le type de publication.');
+  if(publicationType!=='product'&&publicationType!=='general')return toast('Type de publication invalide.');
+  if(publicationType==='product'&&!eligibleShop)return toast('Une boutique approuvée et active est nécessaire pour publier une vidéo de produit.');
   if(!file)return toast('Choisissez une vidéo.');
+  if(file.size<=0)return toast('Le fichier vidéo est vide.');
   if(file.size>30*1024*1024)return toast('Vidéo trop lourde : 30 Mo maximum.');
-  if(!/^video\/(mp4|webm|quicktime)$/i.test(file.type||''))return toast('Format vidéo non pris en charge. Utilisez MP4, WebM ou MOV.');
+
+  // Certains sélecteurs Android renvoient un MIME vide ou application/octet-stream.
+  // Dans ce cas, on utilise uniquement les extensions vidéo explicitement autorisées.
+  const extByMime={'video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov'};
+  const mimeByExt={mp4:'video/mp4',webm:'video/webm',mov:'video/quicktime'};
+  let contentType=String(file.type||'').toLowerCase().split(';')[0].trim();
+  if(!extByMime[contentType]){
+    const filenameExtension=String(file.name||'').split('.').pop().toLowerCase();
+    contentType=mimeByExt[filenameExtension]||'';
+  }
+  if(!extByMime[contentType])return toast('Format vidéo non pris en charge. Utilisez un fichier MP4, WebM ou MOV.');
+  const ext=extByMime[contentType];
+
   let postId=null;
   try{
     const {data:vs,error:serviceError}=await sb.rpc('service_state',{p_service:'video_upload'});
     if(serviceError)console.warn('[VAlex] état du service vidéo indisponible',serviceError);
     if(vs&&vs.available===false)return toast('L’envoi de vidéos est momentanément indisponible. Réessayez plus tard.');
-    const ext=({'video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov'})[file.type.toLowerCase()];
+
     const videoUuid=window.crypto&&crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return (c==='x'?r:(r&3|8)).toString(16);});
     const path=S.user.id+'/r2-'+videoUuid+'.'+ext;
-    const eligibleShop=S.shop&&S.shop.status==='approved'&&S.shop.is_active===true&&S.shop.is_demo!==true?S.shop.id:null;
     const ins=await sb.from('video_posts').insert({
-      user_id:S.user.id,shop_id:eligibleShop,title:'Publication vidéo',category:'Autre',
-      caption:caption||null,storage_path:path
+      user_id:S.user.id,
+      shop_id:eligibleShop,
+      publication_type:publicationType,
+      title:'Publication vidéo',
+      category:'Autre',
+      caption:caption||null,
+      storage_path:path
     }).select('id').single();
     if(ins.error)throw ins.error;
     postId=ins.data.id;
-    toast('Envoi sécurisé de la vidéo… gardez la page ouverte.');
-    await uploadR2Video(file,'post',postId);
+
+    toast('Téléversement sécurisé en cours…');
+    await uploadR2Video(file,'post',postId,contentType);
+
     const moderation=await moderateVideoRequestWithRetry({postId});
     if(moderation?.status==='published'){
-      if(moderation.productTitle)toast('Vidéo publiée et associée automatiquement au produit « '+moderation.productTitle+' ».');
-      else toast('Vidéo publiée. L’IA a choisi sa catégorie et l’a classée dans le fil vidéo.');
+      if(moderation.productTitle){
+        toast('Vidéo publiée et associée au produit « '+moderation.productTitle+' ».');
+      }else if(publicationType==='product'){
+        toast('Vidéo publiée. Aucun produit n’a été reconnu avec assez de certitude : elle reste dans le fil vidéo.');
+      }else{
+        toast('Vidéo publiée dans le fil. Elle reste indépendante des produits.');
+      }
     }else if(moderation?.status==='rejected'){
       toast('La vidéo n’a pas été publiée : elle ne respecte pas les règles de contenu VAlex.');
     }else{
@@ -6651,8 +6690,12 @@ async function publishVideo(){
     V.feed(ins.data.id);
   }catch(err){
     if(postId){
-      try{await deleteR2Video('post',postId);}catch(cleanErr){console.warn('[VAlex] nettoyage R2 vidéo',cleanErr);}
-      await sb.from('video_posts').delete().eq('id',postId).eq('user_id',S.user.id);
+      try{await deleteR2Video('post',postId);}
+      catch(cleanErr){console.warn('[VAlex] nettoyage R2 vidéo',cleanErr);}
+      try{
+        const cleanup=await sb.from('video_posts').delete().eq('id',postId).eq('user_id',S.user.id);
+        if(cleanup.error)console.warn('[VAlex] nettoyage de la publication vidéo',cleanup.error);
+      }catch(cleanErr){console.warn('[VAlex] nettoyage de la publication vidéo',cleanErr);}
     }
     fail(err,'Publication vidéo');
   }
@@ -11271,7 +11314,7 @@ start().catch(error=>{
 
 })();
 </script>
-<script src="/video-upload.js?v=20261214-progress1" defer></script>
+<script src="/video-upload.js?v=20261215-upload-ring1" defer></script>
 <script src="/loading-animations.js?v=20261210-4" defer></script>
 <script src="/valex-pro-public.js" defer></script>
 <script type="module" src="/ads.js"></script>

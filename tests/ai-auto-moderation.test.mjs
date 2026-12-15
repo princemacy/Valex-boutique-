@@ -17,6 +17,8 @@ test("AI media moderation publishes only high-confidence compliant staged assets
  assert.match(edge,/moderation_categories/);
  assert.match(edge,/orientation/);
  assert.match(edge,/matched_product_id/);
+ assert.ok(edge.includes('post.publication_type === "product"'));
+ assert.ok(edge.includes('publicationType === "product" && status === "published"'));
  assert.match(edge,/product_match_confidence >= 0\.93/);
  assert.match(edge,/VIDEO_CATEGORIES/);
 });

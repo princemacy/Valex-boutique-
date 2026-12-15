@@ -342,6 +342,7 @@ Deno.serve(async (req: Request) => {
   const { data: post, error: postError } = await admin.from("video_posts").select("*").eq("id", postId).maybeSingle();
   if (postError || !post) return json({ error: "post_not_found" }, 404);
   if (post.user_id !== authData.user.id) return json({ error: "post_owner_only" }, 403);
+  const publicationType = post.publication_type === "product" ? "product" : "general";
   const retryTechnical = post.moderation_status === "quarantined" &&
     Array.isArray(post.moderation_categories) && post.moderation_categories.includes("technical_review");
   if (post.moderation_status !== "pending" && !retryTechnical) return json({ error: "post_not_pending" }, 409);
@@ -351,7 +352,7 @@ Deno.serve(async (req: Request) => {
   let evaluated;
   let productCandidates: any[] = [];
   try {
-    if (post.shop_id) {
+    if (publicationType === "product" && post.shop_id) {
       const { data: shop } = await admin.from("shops").select("id,status,is_active,is_demo")
         .eq("id", post.shop_id).maybeSingle();
       if (shop && shop.status === "approved" && shop.is_active === true && shop.is_demo !== true) {
@@ -368,7 +369,10 @@ Deno.serve(async (req: Request) => {
       ? await fetchR2VideoBytes("post", post.id, token) : undefined;
     const userCaption = String(post.caption || "").trim();
     const userTitle = post.title === "Publication vidéo" ? "Aucun titre fourni : génère un titre à partir de la vidéo." : "Titre fourni : " + String(post.title || "");
-    const context = userTitle + " Description fournie : " + (userCaption || "Aucune : génère une courte description factuelle si le contenu le permet.");
+    const publicationIntent = publicationType === "product"
+      ? "Intention : vidéo de produit. Recherche uniquement un produit de la boutique dans le catalogue autorisé et ne le sélectionne que si la vidéo présente clairement ce produit précis."
+      : "Intention : vidéo générale (session, événement ou autre contenu). Ne rattache aucun produit à cette publication.";
+    const context = publicationIntent + " " + userTitle + " Description fournie : " + (userCaption || "Aucune : génère une courte description factuelle si le contenu le permet.");
     evaluated = await evaluate(admin, "product-videos", post.storage_path, mime,
       context, r2Bytes, productCandidates);
   } catch (error) {
@@ -410,7 +414,7 @@ Deno.serve(async (req: Request) => {
   let linkedProductId: string | null = null;
   let linkedProductTitle: string | null = null;
   const matchedProduct = productCandidates.find((p: any) => p.id === decision.matched_product_id);
-  if (status === "published" && isR2VideoPath(post.storage_path) && matchedProduct &&
+  if (publicationType === "product" && status === "published" && isR2VideoPath(post.storage_path) && matchedProduct &&
       decision.product_match_confidence >= 0.93 && post.shop_id) {
     const { data: linkedProduct, error: productLinkError } = await admin.from("products")
       .update({ video_path: post.storage_path })

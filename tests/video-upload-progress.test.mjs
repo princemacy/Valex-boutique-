@@ -9,6 +9,10 @@ test("le téléversement vidéo expose une progression réelle, une estimation e
   const css = read("site/video-upload.css");
   const html = read("site/index.html");
   assert.match(uploader, /XMLHttpRequest/);
+  assert.ok(uploader.includes('updateFeedButton(state.percent, "uploading")'));
+  assert.ok(uploader.includes("vx-video-upload-button-ring"));
+  assert.ok(uploader.includes('updateFeedButton(100, "complete")'));
+  assert.ok(uploader.includes("xhr.timeout = 180000"));
   assert.match(html, /window\.VAlexVideoUploadWithProgress/);
   assert.match(uploader, /xhr\.upload\.addEventListener\("progress"/);
   assert.match(uploader, /aria-valuenow/);
@@ -18,8 +22,10 @@ test("le téléversement vidéo expose une progression réelle, une estimation e
   assert.match(uploader, /window\.sb/);
   assert.match(css, /\.vx-video-upload-ring/);
   assert.match(css, /safe-area-inset-bottom/);
-  assert.match(html, /video-upload\.css\?v=20261214-progress1/);
-  assert.match(html, /video-upload\.js\?v=20261214-progress1/);
+  assert.ok(css.includes(".feed__add.vx-video-upload-active"));
+  assert.ok(css.includes(".vx-video-upload-button-ring"));
+  assert.match(html, /video-upload\.css\?v=20261215-upload-ring1/);
+  assert.match(html, /video-upload\.js\?v=20261215-upload-ring1/);
 });
 
 test("les notifications système sont facultatives et utilisent le service worker existant", () => {
@@ -38,10 +44,10 @@ test("les notifications système sont facultatives et utilisent le service worke
 test("les nouveaux assets de progression sont versionnés dans le cache PWA", () => {
   const serviceWorker = read("site/sw.js");
   const worker = read("site/_worker.js");
-  assert.match(serviceWorker, /valex-static-v53/);
-  assert.ok(serviceWorker.includes("/video-upload.js?v=20261214-progress1"));
-  assert.ok(serviceWorker.includes("/video-upload.css?v=20261214-progress1"));
-  assert.match(worker, /valex-static-v53/);
-  assert.ok(worker.includes("/video-upload.js?v=20261214-progress1"));
-  assert.ok(worker.includes("/video-upload.css?v=20261214-progress1"));
+  assert.match(serviceWorker, /valex-static-v54/);
+  assert.ok(serviceWorker.includes("/video-upload.js?v=20261215-upload-ring1"));
+  assert.ok(serviceWorker.includes("/video-upload.css?v=20261215-upload-ring1"));
+  assert.match(worker, /valex-static-v54/);
+  assert.ok(worker.includes("/video-upload.js?v=20261215-upload-ring1"));
+  assert.ok(worker.includes("/video-upload.css?v=20261215-upload-ring1"));
 });

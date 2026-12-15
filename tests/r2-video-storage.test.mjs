@@ -13,7 +13,7 @@ test("R2 is the binary store for new videos; Supabase keeps ownership and modera
   assert.ok(worker.includes('visibility: "private"'));
   assert.ok(worker.includes('visibility: "public"'));
   assert.ok(worker.includes('"accept-ranges"'));
-  assert.ok(site.includes("uploadR2Video(file,'post',postId)"));
+  assert.ok(site.includes("uploadR2Video(file,'post',postId,contentType)"));
   assert.ok(site.includes("moderateVideoRequestWithRetry({postId})"));
   assert.ok(site.includes("shop_id:eligibleShop"));
   assert.ok(!site.includes("sb.storage.from('product-videos').upload"));
