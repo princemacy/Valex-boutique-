@@ -40,8 +40,6 @@ const PRECACHE = [
   "/navigation-haitienne.js?v=20261211-1",
   "/account-messaging.css?v=20261211-5",
   "/chat-viewport.js?v=20261211-2",
-  "/chat-v2.js?v=20261215-1",
-  "/chat-v2.css?v=20261215-1",
   "/video-upload.js?v=20261215-upload-ring1",
   "/video-upload.css?v=20261215-upload-ring1",
   "/moncash.svg",
