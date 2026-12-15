@@ -1,0 +1,53 @@
+name: Chat v2 notification migration
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/migrations/20261215130000_chat_v2_push_notifications.sql"
+      - "scripts/chat-v2-notification-fixture.sql"
+      - "scripts/chat-v2-notification-smoke.sql"
+      - ".github/workflows/chat-v2-migration.yml"
+  push:
+    branches: [main]
+    paths:
+      - "supabase/migrations/20261215130000_chat_v2_push_notifications.sql"
+      - "scripts/chat-v2-notification-fixture.sql"
+      - "scripts/chat-v2-notification-smoke.sql"
+      - ".github/workflows/chat-v2-migration.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  notification-migration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci_only
+          POSTGRES_DB: valex_chat_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d valex_chat_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: ci_only
+      PGDATABASE: valex_chat_ci
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create isolated minimal schema
+        run: psql -v ON_ERROR_STOP=1 -f scripts/chat-v2-notification-fixture.sql
+      - name: Apply Chat v2 notification migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261215130000_chat_v2_push_notifications.sql
+      - name: Verify active, muted, system and private-message cases
+        run: psql -v ON_ERROR_STOP=1 -f scripts/chat-v2-notification-smoke.sql
