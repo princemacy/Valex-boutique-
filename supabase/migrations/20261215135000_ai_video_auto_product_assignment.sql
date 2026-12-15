@@ -15,7 +15,7 @@ SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
 AS $$
 DECLARE
-  v_service_role boolean := COALESCE(auth.role() = 'service_role', false);
+  v_service_role boolean := COALESCE(current_setting('request.jwt.claim.role', true) = 'service_role', false);
   v_admin boolean := COALESCE(public.is_admin(), false);
 BEGIN
   IF TG_OP = 'INSERT' THEN
