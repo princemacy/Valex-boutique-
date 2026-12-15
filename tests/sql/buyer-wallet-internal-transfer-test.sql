@@ -22,7 +22,7 @@ BEGIN
        WHERE line->>'code' = 'kobara'
          AND (line->>'amount_cents')::bigint = 390
      ) THEN
-    RAISE EXCEPTION 'Seller sale commission must be 1.90% and Kobara processing must remain a separate 3.90% line.';
+    RAISE EXCEPTION 'Seller sale commission must be 1.90%% and Kobara processing must remain a separate 3.90%% line.';
   END IF;
   quote := public.fee_quote('internal_transfer',10000,false,false);
   IF (quote->>'recipient_commission_cents')::bigint <> 190
