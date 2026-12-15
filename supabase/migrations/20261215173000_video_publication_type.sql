@@ -1,6 +1,7 @@
 begin;
 
 -- L’intention est conservée en base : vidéo de produit ou vidéo générale.
+-- Elle est contrôlée ici afin que le fil, l’IA et les vues produit partagent la même source de vérité.
 -- Les publications existantes deviennent des vidéos générales par défaut.
 alter table public.video_posts
   add column if not exists publication_type text not null default 'general';
