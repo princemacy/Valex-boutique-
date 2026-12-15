@@ -130,7 +130,8 @@
       ["Partenariats actifs", fmt(a.active_partner), "Contrats actuellement valides"],
       ["Contre-propositions reçues", fmt(counteroffers), "Décision attendue de votre part"],
       ["Commandes attribuées", fmt(c.partner_orders), "Commandes liées à vos contrats"],
-      ["Commissions en attente", money(c.partner_pending_cents), "Montants non encore crédités"]
+      ["Commissions en attente", money(c.partner_pending_cents), "Montants non encore crédités"],
+      ["Commissions créditées", money(c.partner_credited_cents), "Écritures confirmées au registre"]
     ]);
     const journey = add(top, el("section", null, "partner-progress"));
     const journeyHead = add(journey, el("div", null, "partner-progress__head"));
