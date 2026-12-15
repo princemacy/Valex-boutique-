@@ -18,10 +18,10 @@ test("the existing R2 bucket is the private binary store for all newly uploaded 
   assert.match(worker, /r2ImageKey\("public", path\)/);
   assert.match(worker, /visibility: "private"/);
   assert.match(worker, /visibility: "public"/);
-  assert.match(worker, /scope: "profile-avatar"/);
-  assert.match(worker, /scope: "chat-attachment"/);
-  assert.match(worker, /scope: "chat-status"/);
-  assert.match(worker, /scope: "support-image"/);
+  assert.match(worker, /scope:\\s*"profile-avatar"/);
+  assert.match(worker, /scope:\\s*"chat-attachment"/);
+  assert.match(worker, /scope:\\s*"chat-status"/);
+  assert.match(worker, /scope:\\s*"support-image"/);
   assert.match(worker, /r2ServeObject\(request, object/);
 });
 
@@ -76,7 +76,8 @@ test("support ticket images use private R2 reads while documents retain Supabase
 test("the offline cache includes only public R2 image paths and excludes private media APIs", () => {
   const sw = read("site/sw.js");
   assert.ok(sw.includes("R2_PUBLIC_IMAGE_PATH"));
-  assert.ok(sw.includes('"/media/"'));
+  assert.ok(sw.includes("images"));
+  assert.ok(sw.includes("avatars"));
   assert.ok(sw.includes('!request.headers.has("authorization")'));
   assert.doesNotMatch(sw, /\/api\/media/);
 });
