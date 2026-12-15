@@ -15,8 +15,14 @@ DECLARE
 BEGIN
   quote := public.fee_quote('sale',10000,true,false);
   IF (quote->>'seller_commission_cents')::bigint <> 190
-     OR (quote->>'kobara') IS NOT NULL AND (quote->>'total_fee_cents')::bigint <> 580 THEN
-    RAISE EXCEPTION 'Seller sale commission must be 1.90%% and Kobara processing must remain separate.';
+     OR (quote->>'total_fee_cents')::bigint <> 580
+     OR NOT EXISTS (
+       SELECT 1
+       FROM jsonb_array_elements(quote->'lines') AS line
+       WHERE line->>'code' = 'kobara'
+         AND (line->>'amount_cents')::bigint = 390
+     ) THEN
+    RAISE EXCEPTION 'Seller sale commission must be 1.90% and Kobara processing must remain a separate 3.90% line.';
   END IF;
   quote := public.fee_quote('internal_transfer',10000,false,false);
   IF (quote->>'recipient_commission_cents')::bigint <> 190
