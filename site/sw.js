@@ -8,7 +8,7 @@
 // message, notification privee, KYC) n'entre dans le cache. Aucun contenu de
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
-// Invalidation explicite du cache precedent (v51 : retour clair sur les conflits de numéro vendeur).
+// Invalidation explicite du cache précédent (v52 : négociation des commissions partenaires).
 const CACHE = "valex-static-v52";
 const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
 const PUBLIC_IMAGE_CACHE_LIMIT = 50;
@@ -29,11 +29,11 @@ const PRECACHE = [
   "/push-core.mjs",
   "/push.js?v=20261214-subscription-recovery1",
   "/locale.js",
-  "/account-programs.js?v=20261211-partner-dark1",
+  "/account-programs.js?v=20261215-negotiation2",
   "/influencer-challenges.js?v=20261211-tiered1",
   "/account-security.js",
-  "/partner-dashboard.js?v=20261214-overview-tabs1",
-  "/partner-dashboard.css?v=20261213-directory-requests1",
+  "/partner-dashboard.js?v=20261215-negotiation2",
+  "/partner-dashboard.css?v=20261215-negotiation2",
   "/loading-animations.css?v=20261210-4",
   "/loading-animations.js?v=20261210-4",
   "/navigation-haitienne.css?v=20261211-1",
