@@ -249,7 +249,7 @@
       if (!token) throw new Error("Votre session a expiré. Reconnectez-vous avant d’envoyer la vidéo.");
       if (tracker.cancelled) throw makeAbortError();
 
-      tracker.setStatus("Connexion sécurisée à Cloudflare R2…");
+      tracker.setStatus("Connexion à notre stockage sécurisé…");
       tracker.render(0, true);
 
       const result = await new Promise((resolve, reject) => {
@@ -264,7 +264,7 @@
 
         xhr.upload.addEventListener("progress", (event) => {
           const loaded = event.lengthComputable ? event.loaded : Math.min(file.size, event.loaded);
-          tracker.setStatus("Téléversement vers Cloudflare R2…");
+          tracker.setStatus("Téléversement vers notre stockage sécurisé…");
           tracker.render(loaded, false);
         });
 
@@ -272,7 +272,7 @@
           let payload = {};
           try { payload = JSON.parse(xhr.responseText || "{}"); } catch (_) {}
           if (xhr.status < 200 || xhr.status >= 300) {
-            const error = new Error(payload.error || "Le stockage R2 ne répond pas correctement (" + xhr.status + ").");
+            const error = new Error(payload.error || "Le stockage sécurisé ne répond pas correctement (" + xhr.status + ").");
             error.status = xhr.status;
             reject(error);
             return;
