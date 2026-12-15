@@ -589,7 +589,7 @@
     if (!mapped) return flash("Format non accepté. Utilisez JPG, PNG, WebP, MP4, WebM ou un format audio courant.", true);
     const kind = forcedKind || mapped[1];
     let path = "";
-    const useR2 = kind === "image" || kind === "video";
+    const useR2 = kind === "image" || kind === "video" || kind === "voice";
     flash("Envoi du fichier…");
     try {
       if (useR2) {
