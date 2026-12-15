@@ -31,7 +31,7 @@ test("VAlex Chat v2 uses the authenticated chat API and protected media buckets"
 
 test("the PWA precaches the new assets and invalidates the previous shell cache", () => {
   const sw = read("site/sw.js");
-  assert.ok(sw.includes('const CACHE = "valex-static-v53"'));
+  assert.ok(sw.includes('const CACHE = "valex-static-v54"'));
   assert.ok(sw.includes('"/chat-v2.js?v=20261215-1"'));
   assert.ok(sw.includes('"/chat-v2.css?v=20261215-1"'));
 });
