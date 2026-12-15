@@ -2004,7 +2004,7 @@ test("le webhook Kobara suit le format documenté sans exiger des en-têtes non 
 test("les champs vidéo et les documents vendeur laissent choisir un fichier sur mobile", () => {
   const html = site("index.html");
   const videoInputs = [...html.matchAll(/<input[^>]*id="(?:vpFile|vpF)"[^>]*>/g)];
-  assert.equal(videoInputs.length, 2);
+  assert.equal(videoInputs.length, 1);
   for (const match of videoInputs) {
     assert.match(match[0], /accept="video\/mp4,video\/webm,video\/quicktime"/);
     assert.doesNotMatch(match[0], /\bcapture\s*=/i);

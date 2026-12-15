@@ -14,7 +14,7 @@ const FIREBASE_WEB_CONFIG = Object.freeze({
 });
 const KEY = "sb_publishable_OVLKYU3-9c-t_3UwY92UzQ_kxd1Z63Q";
 
-const CSP = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' https://js.sentry-cdn.com 'sha256-bCcn2JxbiFyV6rBAp5ALuQ7MZ5TL9/89iCqPTGZrXsM=' https://cdn.jsdelivr.net https://accounts.google.com https://static.cloudflareinsights.com https://www.gstatic.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://amigpgmtbyfobbcjlave.supabase.co https://lh3.googleusercontent.com https://*.aig.cloudflare.com https://*.bria.ai; connect-src 'self' https://o4512573527621632.ingest.us.sentry.io https://*.aig.cloudflare.com https://*.bria.ai https://accounts.google.com https://amigpgmtbyfobbcjlave.supabase.co wss://amigpgmtbyfobbcjlave.supabase.co https://api.upcitemdb.com https://world.openfoodfacts.org https://world.openbeautyfacts.org https://world.openproductsfacts.org https://nominatim.openstreetmap.org https://overpass-api.de https://firebaseinstallations.googleapis.com https://firebaselogging.googleapis.com https://www.google-analytics.com https://region1.google-analytics.com https://analytics.google.com; media-src 'self' blob: https://amigpgmtbyfobbcjlave.supabase.co; worker-src 'self' blob:; manifest-src 'self'; frame-src 'self' https://accounts.google.com; upgrade-insecure-requests";
+const CSP = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' https://js.sentry-cdn.com 'sha256-LVPkJ8eYaN1i3nDpYTraNDcvu9z9YxCrbKl03+geyLk=' https://cdn.jsdelivr.net https://accounts.google.com https://static.cloudflareinsights.com https://www.gstatic.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://amigpgmtbyfobbcjlave.supabase.co https://lh3.googleusercontent.com https://*.aig.cloudflare.com https://*.bria.ai; connect-src 'self' https://o4512573527621632.ingest.us.sentry.io https://*.aig.cloudflare.com https://*.bria.ai https://accounts.google.com https://amigpgmtbyfobbcjlave.supabase.co wss://amigpgmtbyfobbcjlave.supabase.co https://api.upcitemdb.com https://world.openfoodfacts.org https://world.openbeautyfacts.org https://world.openproductsfacts.org https://nominatim.openstreetmap.org https://overpass-api.de https://firebaseinstallations.googleapis.com https://firebaselogging.googleapis.com https://www.google-analytics.com https://region1.google-analytics.com https://analytics.google.com; media-src 'self' blob: https://amigpgmtbyfobbcjlave.supabase.co; worker-src 'self' blob:; manifest-src 'self'; frame-src 'self' https://accounts.google.com; upgrade-insecure-requests";
 const SEC = {
   "content-security-policy": CSP,
   "strict-transport-security": "max-age=31536000; includeSubDomains",
@@ -587,7 +587,7 @@ async function r2LoadVideoRecord(identity, kind, id) {
       "id,shop_id,product_id,uploaded_by,bucket,storage_path,mime,bytes,kind,status,publish_bucket,deleted_at");
   }
   return r2Select(identity, "video_posts", { id: "eq." + id },
-    "id,user_id,storage_path,moderation_status,title,caption,category");
+    "id,user_id,storage_path,moderation_status,moderation_categories,title,caption,category");
 }
 async function r2CheckObjectOwner(object, row, kind, id) {
   const meta = object && object.customMetadata || {};
@@ -752,7 +752,9 @@ async function r2VideoHandler(request, env, url) {
     if (url.pathname === "/api/media/video/download") {
       const valid = kind === "asset"
         ? row.bucket === "video-staging" && ["pending", "quarantined"].includes(row.status)
-        : row.moderation_status === "pending";
+        : row.moderation_status === "pending" ||
+          (row.moderation_status === "quarantined" && Array.isArray(row.moderation_categories) &&
+            row.moderation_categories.includes("technical_review"));
       if (!valid) return r2Json({ error: "video_not_pending" }, 409);
       const object = await env.MEDIA_BUCKET.get(stagingKey);
       if (!object || !(await r2CheckObjectOwner(object, row, kind, id))) return r2Json({ error: "video_not_found" }, 404);

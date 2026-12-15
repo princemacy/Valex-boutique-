@@ -14,18 +14,21 @@ test("R2 is the binary store for new videos; Supabase keeps ownership and modera
   assert.ok(worker.includes('visibility: "public"'));
   assert.ok(worker.includes('"accept-ranges"'));
   assert.ok(site.includes("uploadR2Video(file,'post',postId)"));
-  assert.ok(site.includes("uploadR2Video(file,'asset',assetId)"));
+  assert.ok(site.includes("moderateVideoRequestWithRetry({postId})"));
+  assert.ok(site.includes("shop_id:eligibleShop"));
   assert.ok(!site.includes("sb.storage.from('product-videos').upload"));
   assert.ok(!site.includes("sb.storage.from('video-staging').upload"));
 });
 
 test("automatic moderation downloads private R2 bytes and publishes only approved videos",()=>{
-  const edge=read("supabase/functions/valex-auto-moderate/index.ts");
+  const edge=read("supabase/functions/valex-auto-moderate/index.ts"),worker=read("site/_worker.js");
   assert.ok(edge.includes('fetchR2VideoBytes("asset", asset.id, token)'));
   assert.ok(edge.includes('fetchR2VideoBytes("post", post.id, token)'));
   assert.ok(edge.includes('r2VideoAction("publish", "asset", asset.id, token)'));
   assert.ok(edge.includes('r2VideoAction("publish", "post", post.id, token)'));
   assert.ok(edge.includes("admin.storage.from(bucket).download(path)"));
+  assert.ok(worker.includes('row.moderation_categories.includes("technical_review")'));
+  assert.ok(worker.includes('row.moderation_status === "quarantined"'));
 });
 
 test("manual moderation uses authenticated R2 previews and Worker promotion/deletion",()=>{

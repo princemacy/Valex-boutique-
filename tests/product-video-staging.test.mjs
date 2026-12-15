@@ -2,12 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const read=(path)=>readFileSync(new URL(path,import.meta.url),"utf8");
-test("product videos use private quota-backed staging and are promoted only after review",()=>{
+test("les vidéos produit passent par la publication libre et le classement automatique IA",()=>{
  const migration=read("../supabase/migrations/20261212113000_private_product_video_pipeline_and_seller_delivery_fee.sql");
- const site=read("../site/index.html"),edge=read("../supabase/functions/valex-media-moderation/index.ts");
- assert.match(migration,/'video-staging'/);assert.match(migration,/'product-videos-public'/);assert.match(migration,/public=false WHERE id='product-videos'/);assert.match(migration,/video_staging_owner_insert/);assert.match(migration,/video_staging_owner_read/);
- assert.match(site,/storageClaim\(path,'video-staging',file\.size/);assert.match(site,/publishBucket:'product-videos-public'/);assert.match(site,/uploadR2Video\(file,'asset',assetId\)/);assert.doesNotMatch(site,/storage\.from\('video-staging'\)\.upload/);
- assert.match(site,/videoUrl\(p\.video_path\)/);assert.match(edge,/asset\.kind === "video"/);assert.match(edge,/destination === "product-videos-public"/);assert.match(edge,/r2VideoAction\("publish", assetId, token\)/);assert.match(edge,/video_path: asset\.storage_path/);
+ const site=read("../site/index.html"),edge=read("../supabase/functions/valex-auto-moderate/index.ts"),manualEdge=read("../supabase/functions/valex-media-moderation/index.ts");
+ assert.match(migration,/'video-staging'/);assert.match(migration,/'product-videos-public'/);assert.match(migration,/video_staging_owner_insert/);assert.match(migration,/video_staging_owner_read/);
+ assert.match(site,/uploadR2Video\(file,'post',postId\)/);assert.match(site,/moderateVideoRequestWithRetry\(\{postId\}\)/);assert.match(site,/shop_id:eligibleShop/);
+ assert.doesNotMatch(site,/publishProductVideo|vpType|vpP|readVideoDuration/);
+ assert.match(site,/videoUrl\(p\.video_path\)/);assert.match(edge,/asset\.kind === "video"/);assert.match(edge,/destination === "product-videos-public"/);assert.match(manualEdge,/r2VideoAction\("publish", assetId, token\)/);assert.match(edge,/video_path: asset\.storage_path/);
 });
 test("standalone video posts are served by short-lived signed URLs only after publication",()=>{
  const edge=read("../supabase/functions/valex-public-video-url/index.ts"),site=read("../site/index.html");
