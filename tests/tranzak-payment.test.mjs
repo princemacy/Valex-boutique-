@@ -5,6 +5,9 @@ import { readFile } from "node:fs/promises";
 const edge = await readFile(new URL("../supabase/functions/valex-tranzak/index.ts", import.meta.url), "utf8");
 const migration = await readFile(new URL("../supabase/migrations/20261215213219_tranzak_live_integration_20261215.sql", import.meta.url), "utf8");
 const feeConfig = await readFile(new URL("../supabase/migrations/20261215213622_tranzak_fee_configuration.sql", import.meta.url), "utf8");
+const checkout = await readFile(new URL("../site/index.html", import.meta.url), "utf8");
+const worker = await readFile(new URL("../site/_worker.js", import.meta.url), "utf8");
+const wallet = await readFile(new URL("../site/buyer-wallet.js", import.meta.url), "utf8");
 
 test("Tranzak API keys are read only from Supabase Vault", () => {
   assert.match(edge, /tranzak_sk_/);
@@ -44,4 +47,21 @@ test("Tranzak processing fees remain configurable and reflect the published base
   assert.match(feeConfig, /tranzak_natcash_min_fee_cents','2000'/);
   assert.match(edge, /tranzak_moncash_fee_bps/);
   assert.match(edge, /tranzak_natcash_min_fee_cents/);
+});
+
+test("modern order checkout routes Tranzak creation and return status correctly", () => {
+  assert.match(checkout, /checkout_place_order_group_v2/);
+  assert.match(checkout, /rpcArgs\.p_provider = "tranzak"/);
+  assert.match(checkout, /provider: provider/);
+  assert.match(checkout, /owned && owned\.provider === "tranzak" \? "valex-tranzak" : "valex-kobara"/);
+  assert.match(checkout, /sb\.functions\.invoke\(paymentFunction/);
+  assert.match(worker, /va-payment-provider/);
+  assert.match(worker, /checkout_place_order_group_v2/);
+});
+
+test("buyer wallet selects and verifies Tranzak topups without browser-side crediting", () => {
+  assert.match(wallet, /valex-tranzak/);
+  assert.match(wallet, /buyer_wallet_topup_status/);
+  assert.match(wallet, /buyer_wallet_topup_create/);
+  assert.match(wallet, /tranzakAvailable/);
 });
