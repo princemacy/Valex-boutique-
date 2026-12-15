@@ -37,8 +37,9 @@ test("AI decisions do not require a human reviewer and only service role can cha
 
 test("video posts are automatically checked after upload without human approval copy",()=>{
  const site=read("../site/index.html");
- assert.match(site,/functions\.invoke\('valex-auto-moderate',[\s\S]*postId:ins\.data\.id/);
- assert.match(site,/functions\.invoke\('valex-auto-moderate',[\s\S]*assetId/);
+ assert.match(site,/async function moderateVideoRequestWithRetry\(body\)[\s\S]*sb\.functions\.invoke\('valex-auto-moderate',\{body\}\)/);
+ assert.match(site,/moderateVideoRequestWithRetry\(\{postId\}\)/);
+ assert.match(site,/assetId:asset\.id/);
  assert.match(site,/moderatePendingShopMedia\(S\.shop\.id\)/);
  assert.match(site,/\.limit\(10\)/);
  assert.match(site,/technical_review/);
