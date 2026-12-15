@@ -1,3 +1,7 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const read=(path)=>readFileSync(new URL(path,import.meta.url),"utf8");
 test("les vidéos produit passent par la publication libre et le classement automatique IA",()=>{
  const migration=read("../supabase/migrations/20261212113000_private_product_video_pipeline_and_seller_delivery_fee.sql");
  const site=read("../site/index.html"),edge=read("../supabase/functions/valex-auto-moderate/index.ts");
