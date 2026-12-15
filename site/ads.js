@@ -13,6 +13,38 @@ import {
   validateCampaignInput,
 } from "./ads-core.mjs";
 
+const AD_PENDING_KEY = "valex_ad_payment_pending_v1";
+
+function rememberPendingPayment(shopId, idempotencyKey) {
+  try {
+    localStorage.setItem(AD_PENDING_KEY, JSON.stringify({
+      shopId: String(shopId || ""),
+      idempotencyKey: String(idempotencyKey || ""),
+      savedAt: Date.now(),
+    }));
+  } catch (_) {}
+}
+
+function pendingPaymentKey(shopId) {
+  try {
+    const value = JSON.parse(localStorage.getItem(AD_PENDING_KEY) || "null");
+    if (!value || value.shopId !== String(shopId || "") ||
+        typeof value.idempotencyKey !== "string") return null;
+    return value.idempotencyKey;
+  } catch (_) {
+    return null;
+  }
+}
+
+function clearPendingPayment(idempotencyKey) {
+  try {
+    const value = JSON.parse(localStorage.getItem(AD_PENDING_KEY) || "null");
+    if (value && value.idempotencyKey === String(idempotencyKey || "")) {
+      localStorage.removeItem(AD_PENDING_KEY);
+    }
+  } catch (_) {}
+}
+
 function client() {
   if (typeof window === "undefined" || !window.sb) {
     throw new Error("client_indisponible");
@@ -122,6 +154,7 @@ export function quote(tier, hours) {
 export async function createPayment(input) {
   const idempotencyKey = input?.idempotencyKey || newIdempotencyKey();
   const params = buildPurchaseParams({ ...input, idempotencyKey });
+  rememberPendingPayment(params.p_shop, params.p_idempotency_key);
   const { data, error } = await client().functions.invoke("valex-kobara", {
     body: {
       action: "ad_payment_create",
@@ -146,6 +179,9 @@ export async function paymentStatus(idempotencyKey) {
   });
   if (error) throw new Error(error.message || "statut_paiement_publicite_indisponible");
   if (!data || data.error) throw new Error(data?.error || "statut_paiement_publicite_indisponible");
+  if (["paid", "failed", "expired", "refunded_to_wallet"].includes(data.status)) {
+    clearPendingPayment(key);
+  }
   return data;
 }
 
@@ -156,7 +192,7 @@ export async function purchase(input) {
 
 export { formatCents, validateCampaignInput, buildPurchaseParams, newIdempotencyKey };
 
-const api = { load, mount, render, resolveImages, quote, purchase, createPayment, paymentStatus, newIdempotencyKey, formatCents, validateCampaignInput, buildPurchaseParams };
+const api = { load, mount, render, resolveImages, quote, purchase, createPayment, paymentStatus, pendingPaymentKey, newIdempotencyKey, formatCents, validateCampaignInput, buildPurchaseParams };
 
 if (typeof window !== "undefined") {
   window.VAlexAds = api;
