@@ -126,7 +126,7 @@ begin
   if v_margin > 0 then
     v_lines := v_lines || jsonb_build_array(jsonb_build_object(
       'code', 'global_margin', 'label', 'Marge VAlex',
-      'rate_bps', v_global_bps - v_valex_bps - case when p_online then v_kobara_bps else 0 end,
+      'rate_bps', v_global_bps - v_valex_bps - v_sale_bps - v_transfer_bps - case when p_online then v_kobara_bps else 0 end,
       'amount_cents', v_margin, 'payer', 'seller', 'account', 'valex_revenue'));
   end if;
   if v_commercial_amt > 0 then
