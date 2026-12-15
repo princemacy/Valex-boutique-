@@ -75,8 +75,8 @@ test("support ticket images use private R2 reads while documents retain Supabase
 
 test("the offline cache includes only public R2 image paths and excludes private media APIs", () => {
   const sw = read("site/sw.js");
-  assert.match(sw, /R2_PUBLIC_IMAGE_PATH/);
-  assert.match(sw, /\/media\\\/(?:images|avatars)/);
-  assert.match(sw, /!request\.headers\.has\("authorization"\)/);
-  assert.match(sw, /\/api\/media/);
+  assert.ok(sw.includes("R2_PUBLIC_IMAGE_PATH"));
+  assert.ok(sw.includes('"/media/"'));
+  assert.ok(sw.includes('!request.headers.has("authorization")'));
+  assert.doesNotMatch(sw, /\/api\/media/);
 });
