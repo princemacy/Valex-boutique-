@@ -4175,10 +4175,82 @@ const V={
   async ads(){
     if(!S.user){ go('#/compte'); return; }
     if(!S.shop){ go('#/devenir-vendeur'); return; }
+
+    let A=window.VAlexAds;
+    for(let i=0;i<20&&!A;i++){ await new Promise(r=>setTimeout(r,50)); A=window.VAlexAds; }
+
+    const params=new URLSearchParams((location.hash.split('?')[1]||''));
+    const returnKey=params.get('ad_return')||params.get('ad_cancel')||'';
+    let paymentState=null, paymentError='';
+    if(returnKey&&A&&A.paymentStatus){
+      try{ paymentState=await A.paymentStatus(returnKey); }
+      catch(err){ paymentError=String(err&&err.message||'Statut de paiement non disponible.'); }
+    }
+
+    const [providerResult,onlineResult,campaignResult]=await Promise.all([
+      sb.from('payment_providers').select('mode,active').eq('code','kobara').maybeSingle(),
+      sb.from('app_settings').select('value').eq('key','online_pay').maybeSingle(),
+      sb.from('ad_campaigns').select('id,title,tier,duration_hours,price_cents,status,moderation_status,created_at,starts_at,ends_at')
+        .eq('shop_id',S.shop.id).order('created_at',{ascending:false}).limit(20)
+    ]);
+    const paymentReady=!providerResult.error&&!onlineResult.error&&providerResult.data
+      &&providerResult.data.active===true&&providerResult.data.mode==='live'
+      &&onlineResult.data&&onlineResult.data.value==='on';
+
+    const campaignStatus={
+      pending_payment:'Paiement en attente',queued:'En attente de diffusion',active:'En diffusion',
+      expired:'Terminée',cancelled:'Annulée',rejected:'Refusée'
+    };
+    const moderationStatus={
+      pending:'Modération en attente',approved:'Approuvée',rejected:'Refusée'
+    };
+    let notice='';
+    if(paymentState){
+      const state=paymentState.status;
+      const messages={
+        paid:'Paiement confirmé par le serveur Kobara. Votre campagne est en attente de modération.',
+        pending:'Paiement en attente de confirmation. Le retour de la page Kobara ne suffit pas : VAlex attend son webhook signé. Ne payez pas une deuxième fois.',
+        review:'La tentative est en vérification. Ne créez pas un autre paiement pour cette campagne.',
+        failed:'Kobara a refusé le paiement. Aucune publicité ne sera diffusée.',
+        expired:'La session de paiement a expiré. Cette campagne ne sera pas diffusée.',
+        refunded_to_wallet:'Le montant a été rendu dans le portefeuille VAlex après le refus de la campagne.'
+      };
+      notice='<div class="card enter" style="margin-top:14px"><div class="card__b">'+
+        '<b>'+esc(messages[state]||'Statut du paiement : '+state)+'</b>'+
+        (paymentState.checkout_url&&state==='pending'
+          ?'<p class="t-small" style="margin-top:8px"><a class="btn btn--sm" href="'+attr(paymentState.checkout_url)+'" rel="noopener">Reprendre le checkout Kobara</a></p>':'')+
+        (paymentError?'<p class="t-small" style="margin-top:8px">'+esc(paymentError)+'</p>':'')+
+        '<div class="btn-row" style="margin-top:10px"><button class="btn btn--sm" id="adRefresh">Actualiser le statut</button></div>'+
+        '</div></div>';
+    }else if(params.has('ad_return')||params.has('ad_cancel')){
+      notice='<div class="card enter" style="margin-top:14px"><div class="card__b"><p class="t-small">Lecture du statut de paiement…</p></div></div>';
+    }
+
+    const rows=campaignResult.error?[]:(campaignResult.data||[]);
+    const campaignList=rows.length
+      ?'<div class="stack">'+rows.map(c=>
+        '<div class="p47note" style="display:block;margin-top:8px">'+
+          '<div style="display:flex;gap:8px;align-items:flex-start;justify-content:space-between">'+
+            '<b>'+esc(c.title)+'</b><b>'+esc(adFmtCents(c.price_cents))+'</b>'+
+          '</div>'+
+          '<p class="t-small" style="margin-top:5px">'+esc(c.tier==='premium'?'Premium':'Standard')+
+            ' · '+esc(AD_RATES.find(x=>x[0]===Number(c.duration_hours))?.[1]||String(c.duration_hours)+' h')+
+            ' · '+esc(campaignStatus[c.status]||c.status)+'</p>'+
+          '<p class="t-small">'+esc(moderationStatus[c.moderation_status]||c.moderation_status)+
+            (c.starts_at?' · Début : '+esc(shortDate(c.starts_at)):'')+
+            (c.ends_at?' · Fin : '+esc(shortDate(c.ends_at)):'')+'</p>'+
+        '</div>').join('')+'</div>'
+      :'<p class="t-small">'+(campaignResult.error?'Impossible de charger les campagnes.':'Aucune campagne réservée pour cette boutique.')+'</p>';
+
     this.set('<div class="phead enter"><div class="phead__t"><h1>Publicités</h1>'+
-      '<p>Les emplacements publicitaires sont distincts du parrainage, du support et du programme ambassadeurs. Les tarifs et la facturation sont préparés côté serveur ; aucun paiement en ligne n\'est ouvert.</p></div></div>'+
+      '<p>Réservez une campagne pour les emplacements publicitaires visibles sur la page publique VAlex. La diffusion commence après le paiement confirmé, la modération et l’ouverture du créneau.</p></div></div>'+
+      notice+
       '<div class="card enter"><div class="card__h"><h3>Tarifs</h3></div><div class="card__b">'+adPriceTable()+'</div></div>'+
-      '<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>Réserver un emplacement</h3></div>'+
+      '<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>Paiement sécurisé</h3></div><div class="card__b">'+
+        '<p class="t-small">Le paiement passe par le checkout hébergé Kobara. Celui-ci affiche les moyens réellement activés sur le compte marchand au moment du règlement. NatCash n’est proposé que lorsqu’il est effectivement disponible.</p>'+
+        (paymentReady?'':'<p class="t-small" style="color:var(--red);margin-top:8px">Le paiement en ligne VAlex est momentanément indisponible. Aucune somme ne sera débitée.</p>')+
+      '</div></div>'+
+      '<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>Créer une campagne</h3></div>'+
         '<div class="card__b stack">'+
           '<div class="field"><label for="adTier">Niveau</label>'+
             '<select id="adTier"><option value="standard">Standard</option><option value="premium">Premium (priorité, ×10)</option></select></div>'+
@@ -4193,64 +4265,86 @@ const V={
             '<input type="text" id="adUrl" maxlength="300" placeholder="/boutique/ma-boutique"></div>'+
           '<div class="wquote" id="adQuote">Choisissez un niveau et une durée.</div>'+
         '</div>'+
-        '<div class="card__f"><button class="btn btn--pri" id="adGo">Réserver et payer</button></div></div>'+
-      '<div class="card enter" style="margin-top:14px"><div class="card__b"><p class="t-small">'+
-        'Le montant est imputé à votre compte publicitaire au moment de la réservation. La publicité passe en modération avant diffusion. Aucun prélèvement automatique et aucun remboursement automatique.</p></div></div>');
+        '<div class="card__f"><button class="btn btn--pri" id="adGo" '+(paymentReady?'':'disabled')+'>Payer et réserver via Kobara</button></div></div>'+
+      '<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>Mes campagnes</h3><button class="btn btn--sm" id="adCampaignReload">Actualiser</button></div>'+
+        '<div class="card__b">'+(campaignResult.error?'<p class="t-small">Lecture impossible pour le moment.</p>':campaignList)+'</div></div>'+
+      '<div class="card enter" style="margin-top:14px"><div class="card__b"><p class="t-small">Le montant affiché est le prix de la campagne. VAlex ne lance pas la diffusion sur le simple retour du navigateur : seule la confirmation signée de Kobara valide le paiement. Chaque campagne passe ensuite en modération. Un refus crédite le montant au portefeuille VAlex du vendeur.</p></div></div>');
 
     const tier=$('#adTier'), dur=$('#adDur'), quote=$('#adQuote');
-    const refreshQuote=async()=>{
-      const t=tier.value, h=Number(dur.value);
-      const local=window.VAlexAds&&window.VAlexAds.quote?window.VAlexAds.quote(t,h):adQuoteLocal(t,h);
-      let price=local, fromServer=false;
-      try{
-        const {data,error}=await sb.rpc('ad_price',{p_tier:t,p_duration_hours:h});
-        if(!error&&Number.isFinite(Number(data))){ price=Number(data); fromServer=true; }
-      }catch(_){}
-      if(!quote.isConnected)return;
-      quote.innerHTML='Prix : <b>'+esc(adFmtCents(price))+'</b> '+
-        (fromServer?'(confirmé par le serveur)':'(aperçu local ; le serveur fera foi)')+'.';
+    if(tier&&dur&&quote){
+      const refreshQuote=async()=>{
+        const t=tier.value,h=Number(dur.value);
+        const local=A&&A.quote?A.quote(t,h):adQuoteLocal(t,h);
+        let price=local,fromServer=false;
+        try{
+          const {data,error}=await sb.rpc('ad_price',{p_tier:t,p_duration_hours:h});
+          if(!error&&Number.isFinite(Number(data))){price=Number(data);fromServer=true;}
+        }catch(_){}
+        if(!quote.isConnected)return;
+        quote.innerHTML='Prix : <b>'+esc(adFmtCents(price))+'</b> '+(fromServer?'(confirmé par le serveur)':'(aperçu local ; le serveur fera foi)')+'.';
+      };
+      tier.onchange=refreshQuote;dur.onchange=refreshQuote;refreshQuote();
+    }
+
+    const fileInput=$('#adFile'),imageInput=$('#adImg');
+    if(fileInput)fileInput.onchange=()=>{const file=fileInput.files&&fileInput.files[0];if(file)imageInput.value='';};
+    if(imageInput)imageInput.oninput=()=>{if(imageInput.value.trim()&&fileInput)fileInput.value='';};
+
+    const refreshButton=$('#adRefresh');
+    if(refreshButton)refreshButton.onclick=async()=>{
+      if(!A||!returnKey)return;
+      busy('#adRefresh',true,'Vérification…');
+      try{paymentState=await A.paymentStatus(returnKey);toast('Statut actualisé.');V.ads();}
+      catch(err){busy('#adRefresh',false);toast(String(err&&err.message||'Vérification impossible.'));}
     };
-    tier.onchange=refreshQuote; dur.onchange=refreshQuote; refreshQuote();
+    const reloadButton=$('#adCampaignReload');
+    if(reloadButton)reloadButton.onclick=()=>V.ads();
 
-    $('#adFile').onchange=()=>{ const f=$('#adFile').files&&$('#adFile').files[0]; if(f)$('#adImg').value=''; };
-    $('#adImg').oninput=()=>{ if($('#adImg').value.trim())$('#adFile').value=''; };
-
-    $('#adGo').onclick=async()=>{
-      const A=window.VAlexAds;
-      const t=tier.value, h=Number(dur.value);
-      const title=$('#adTitle').value, targetUrl=$('#adUrl').value.trim();
+    const adButton=$('#adGo');
+    if(adButton)adButton.onclick=async()=>{
+      if(!A||!A.createPayment) return toast('Le module de paiement publicitaire n’est pas chargé. Actualisez la page.');
+      const t=tier.value,h=Number(dur.value);
+      const title=$('#adTitle').value,targetUrl=$('#adUrl').value.trim();
       let imagePath=$('#adImg').value.trim();
       const file=$('#adFile').files&&$('#adFile').files[0];
       let clean;
       try{
         if(file&&!imagePath){
-          busy('#adGo',true,'Envoi de l\'image…');
+          busy('#adGo',true,'Envoi de l’image…');
           imagePath='product-images/'+await upload('product-images',file,1400,.82,{publishBucket:'product-images'});
         }
-        if(!A)throw new Error('publicite_module_absent');
         clean=A.validateCampaignInput({tier:t,hours:h,title,targetUrl,imagePath});
       }catch(err){
         busy('#adGo',false);
         toast(adErrorText(err));
         return;
       }
-      const ok=await ask({title:'Réserver et payer ?',
-        body:'<p>'+esc(adFmtCents(clean.priceCents))+' seront imputés à votre compte publicitaire. La publicité passe en modération avant diffusion.</p>',
-        ok:'Réserver',cancel:'Annuler'});
+      const ok=await ask({title:'Continuer vers Kobara ?',body:
+        '<p>Montant : <b>'+esc(adFmtCents(clean.priceCents))+'</b>.</p>'+
+        '<p style="margin-top:8px">Vous serez redirigé vers le checkout sécurisé Kobara. La campagne ne sera mise en file qu’après confirmation du paiement.</p>',
+        ok:'Continuer',cancel:'Annuler'});
       if(!ok)return;
-      busy('#adGo',true,'Réservation…');
+      busy('#adGo',true,'Ouverture du paiement…');
       try{
-        await A.purchase({shopId:S.shop.id,tier:clean.tier,hours:clean.hours,
-          title:clean.title,targetUrl:clean.targetUrl,imagePath:clean.imagePath});
-        toast('Emplacement réservé. Il passe en modération.');
-        go('#/tableau-de-bord');
+        const result=await A.createPayment({
+          shopId:S.shop.id,tier:clean.tier,hours:clean.hours,
+          title:clean.title,targetUrl:clean.targetUrl,imagePath:clean.imagePath
+        });
+        if(result.checkout_url){
+          window.location.assign(result.checkout_url);
+          return;
+        }
+        busy('#adGo',false);
+        if(result.status==='paid')toast('Paiement déjà confirmé. La campagne est en cours de traitement.');
+        else if(result.status==='review')toast('Paiement en vérification. Ne relancez pas de paiement.');
+        else toast('Statut de réservation : '+String(result.status||'inconnu'));
       }catch(err){
         busy('#adGo',false);
         toast(adErrorText(err));
       }
     };
   },
-
+  
   async support(id){
     if(!S.user){ go('#/compte'); return; }
     topbar('back',{title:'Assistance'});
