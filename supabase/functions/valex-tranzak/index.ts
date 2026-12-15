@@ -68,7 +68,9 @@ async function hmacHex(secret: string, raw: Uint8Array): Promise<string> {
     false,
     ["sign"],
   );
-  return bytesToHex(new Uint8Array(await crypto.subtle.sign("HMAC", key, raw)));
+  const bodyBuffer = new ArrayBuffer(raw.byteLength);
+  new Uint8Array(bodyBuffer).set(raw);
+  return bytesToHex(new Uint8Array(await crypto.subtle.sign("HMAC", key, bodyBuffer)));
 }
 async function vault(names: string[]): Promise<Record<string, string>> {
   const { data, error } = await db.rpc("vault_get", { p_names: names });
