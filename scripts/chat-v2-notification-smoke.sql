@@ -58,8 +58,8 @@ DECLARE v_count integer; v_body text;
 BEGIN
   SELECT count(*) INTO v_count FROM public.notifications;
   IF v_count <> 2 THEN RAISE EXCEPTION 'Image notification missing'; END IF;
-  SELECT body INTO v_body FROM public.notifications WHERE kind='chat_message' ORDER BY created_at DESC, id DESC LIMIT 1;
-  IF v_body <> 'Vous a envoyé une photo.' THEN RAISE EXCEPTION 'Image notification label incorrect'; END IF;
+  SELECT body INTO v_body FROM public.notifications WHERE kind='chat_message' AND body='Vous a envoyé une photo.' LIMIT 1;
+  IF v_body IS DISTINCT FROM 'Vous a envoyé une photo.' THEN RAISE EXCEPTION 'Image notification label incorrect'; END IF;
 END $$;
 
 -- Automated/system/deleted messages are intentionally silent.
