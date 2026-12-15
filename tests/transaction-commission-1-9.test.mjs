@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const migration = readFileSync(new URL("../sql/2026-12-14-transaction-commission-1-9.sql", import.meta.url), "utf8");
+const migration = readFileSync(new URL("../supabase/migrations/20261215010000_valex_transaction_commission_1_9.sql", import.meta.url), "utf8");
 const wallet = readFileSync(new URL("../site/buyer-wallet.js", import.meta.url), "utf8");
 
 test("1.90% is configured independently for seller sales and recipient transfers", () => {
