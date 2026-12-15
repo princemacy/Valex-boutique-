@@ -4212,17 +4212,17 @@ const V={
     if(paymentState){
       const state=paymentState.status;
       const messages={
-        paid:'Paiement confirmé par le serveur Kobara. Votre campagne est en attente de modération.',
-        pending:'Paiement en attente de confirmation. Le retour de la page Kobara ne suffit pas : VAlex attend son webhook signé. Ne payez pas une deuxième fois.',
+        paid:'Paiement confirmé par VAlex. Votre campagne est en attente de modération.',
+        pending:'Paiement en attente de confirmation. Le retour du navigateur ne suffit pas : VAlex attend la confirmation sécurisée du paiement. Ne payez pas une deuxième fois.',
         review:'La tentative est en vérification. Ne créez pas un autre paiement pour cette campagne.',
-        failed:'Kobara a refusé le paiement. Aucune publicité ne sera diffusée.',
+        failed:'Le paiement n’a pas été accepté. Aucune publicité ne sera diffusée.',
         expired:'La session de paiement a expiré. Cette campagne ne sera pas diffusée.',
         refunded_to_wallet:'Le montant a été rendu dans le portefeuille VAlex après le refus de la campagne.'
       };
       notice='<div class="card enter" style="margin-top:14px"><div class="card__b">'+
         '<b>'+esc(messages[state]||'Statut du paiement : '+state)+'</b>'+
         (paymentState.checkout_url&&state==='pending'
-          ?'<p class="t-small" style="margin-top:8px"><a class="btn btn--sm" href="'+attr(paymentState.checkout_url)+'" rel="noopener">Reprendre le checkout Kobara</a></p>':'')+
+          ?'<p class="t-small" style="margin-top:8px"><a class="btn btn--sm" href="'+attr(paymentState.checkout_url)+'" rel="noopener">Reprendre le paiement sécurisé</a></p>':'')+
         (paymentError?'<p class="t-small" style="margin-top:8px">'+esc(paymentError)+'</p>':'')+
         '<div class="btn-row" style="margin-top:10px"><button class="btn btn--sm" id="adRefresh">Actualiser le statut</button></div>'+
         '</div></div>';
@@ -4251,7 +4251,7 @@ const V={
       notice+
       '<div class="card enter"><div class="card__h"><h3>Tarifs</h3></div><div class="card__b">'+adPriceTable()+'</div></div>'+
       '<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>Paiement sécurisé</h3></div><div class="card__b">'+
-        '<p class="t-small">Le paiement passe par le checkout hébergé Kobara. Celui-ci affiche les moyens réellement activés sur le compte marchand au moment du règlement. NatCash n’est proposé que lorsqu’il est effectivement disponible.</p>'+
+        '<p class="t-small">Le paiement est traité par le système sécurisé VAlex. Les moyens disponibles sont ceux affichés au moment du règlement.</p>'+
         (paymentReady?'':'<p class="t-small" style="color:var(--red);margin-top:8px">Le paiement en ligne VAlex est momentanément indisponible. Aucune somme ne sera débitée.</p>')+
       '</div></div>'+
       '<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>Créer une campagne</h3></div>'+
@@ -4269,10 +4269,10 @@ const V={
             '<input type="text" id="adUrl" maxlength="300" placeholder="/boutique/ma-boutique"></div>'+
           '<div class="wquote" id="adQuote">Choisissez un niveau et une durée.</div>'+
         '</div>'+
-        '<div class="card__f"><button class="btn btn--pri" id="adGo" '+(paymentReady?'':'disabled')+'>Payer et réserver via Kobara</button></div></div>'+
+        '<div class="card__f"><button class="btn btn--pri" id="adGo" '+(paymentReady?'':'disabled')+'>Payer et réserver</button></div></div>'+
       '<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>Mes campagnes</h3><button class="btn btn--sm" id="adCampaignReload">Actualiser</button></div>'+
         '<div class="card__b">'+(campaignResult.error?'<p class="t-small">Lecture impossible pour le moment.</p>':campaignList)+'</div></div>'+
-      '<div class="card enter" style="margin-top:14px"><div class="card__b"><p class="t-small">Le montant affiché est le prix de la campagne. VAlex ne lance pas la diffusion sur le simple retour du navigateur : seule la confirmation signée de Kobara valide le paiement. Chaque campagne passe ensuite en modération. Un refus crédite le montant au portefeuille VAlex du vendeur.</p></div></div>');
+      '<div class="card enter" style="margin-top:14px"><div class="card__b"><p class="t-small">Le montant affiché est le prix de la campagne. VAlex ne lance pas la diffusion sur le simple retour du navigateur : seule la confirmation sécurisée du paiement valide la campagne. Chaque campagne passe ensuite en modération. Un refus crédite le montant au portefeuille VAlex du vendeur.</p></div></div>');
 
     const tier=$('#adTier'), dur=$('#adDur'), quote=$('#adQuote');
     if(tier&&dur&&quote){
@@ -4323,9 +4323,9 @@ const V={
         toast(adErrorText(err));
         return;
       }
-      const ok=await ask({title:'Continuer vers Kobara ?',body:
+      const ok=await ask({title:'Continuer vers le paiement sécurisé ?',body:
         '<p>Montant : <b>'+esc(adFmtCents(clean.priceCents))+'</b>.</p>'+
-        '<p style="margin-top:8px">Vous serez redirigé vers le checkout sécurisé Kobara. La campagne ne sera mise en file qu’après confirmation du paiement.</p>',
+        '<p style="margin-top:8px">Vous serez redirigé vers la page de paiement sécurisée VAlex. La campagne ne sera mise en file qu’après confirmation du paiement.</p>',
         ok:'Continuer',cancel:'Annuler'});
       if(!ok)return;
       busy('#adGo',true,'Ouverture du paiement…');
@@ -6615,7 +6615,7 @@ async function publishVideo(){
   if(!S.user){if(await ask({title:'Publier une vidéo',body:'<p>Connectez-vous à votre compte VAlex pour publier une vidéo. Aucune boutique n’est nécessaire.</p>',ok:'Se connecter',cancel:'Plus tard'}))go('#/compte');return;}
   const body='<p>Publiez une vidéo depuis n’importe quel compte VAlex connecté. L’IA analyse automatiquement son contenu, crée son titre, choisit sa catégorie et la rattache à un produit de votre boutique uniquement si elle reconnaît ce produit avec une grande certitude. Sinon, la vidéo reste une publication indépendante.</p>'+
     '<div class="field"><label for="vpCaption">Description ou contexte <span class="opt">(facultatif)</span></label><textarea id="vpCaption" maxlength="1000" placeholder="Expliquez ce que montre la vidéo…"></textarea></div>'+
-    '<div class="field"><label for="vpFile">Vidéo</label><input type="file" id="vpFile" accept="video/mp4,video/webm,video/quicktime"><div class="hint">MP4, WebM ou MOV — 30 Mo maximum. Envoi direct et privé vers Cloudflare R2 avant l’analyse IA.</div></div>';
+    '<div class="field"><label for="vpFile">Vidéo</label><input type="file" id="vpFile" accept="video/mp4,video/webm,video/quicktime"><div class="hint">MP4, WebM ou MOV — 30 Mo maximum. Envoi direct et privé vers notre espace sécurisé avant l’analyse IA.</div></div>';
   const ok=await ask({title:'Publier une vidéo',body,ok:'Envoyer la vidéo',cancel:'Annuler'});
   if(!ok)return;
   const caption=($('#vpCaption')?.value||'').trim(),file=$('#vpFile')?.files?.[0];
@@ -7832,7 +7832,7 @@ fetchCatalog=async function(opts){
 })();
 
 /* ==========================================================
-   PHASE 1i (30/10) — checkout en ligne unifié via Kobara (MonCashConnect retiré),
+   PHASE 1i (30/10) — checkout en ligne unifié VAlex,
    image pour statut WhatsApp, livraison express et terminal,
    gourdes / dollars / dola, politique de retour, fiche confiance,
    assistance qui transmet à l'équipe, journal des erreurs
@@ -7854,9 +7854,9 @@ setTimeout(async ()=>{ try{ const {data}=await sb.from('app_settings').select('k
 
 /* page produit en 2 colonnes sur PC : on retire la classe ailleurs */
 window.addEventListener('hashchange',()=>{ if(!/^#\/produit\//.test(location.hash)){ const vw=document.getElementById('view'); if(vw)vw.classList.remove('pdp'); } });
-/* ---------- 2. Paiement en ligne unifié VAlex/Kobara ---------- */
-/* Le paiement est créé et confirmé par le checkout groupé valex-kobara.
-   L'ancien valex-pay/MonCashConnect renvoie 410 et ne doit plus être appelé
+/* ---------- 2. Paiement en ligne sécurisé VAlex ---------- */
+/* Le paiement est créé et confirmé par le checkout groupé VAlex.
+   L'ancien ancien service de paiement renvoie 410 et ne doit plus être appelé
    par l'interface. Les moyens MonCash/NatCash du vendeur restent distincts. */
 /* ---------- 3. Image pour le statut WhatsApp ---------- */
 function loadQR(){ return window.qrcode?Promise.resolve():new Promise((res,rej)=>{ const s=document.createElement('script'); s.src='https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js'; s.onload=res; s.onerror=rej; document.head.appendChild(s); }); }
@@ -10476,9 +10476,9 @@ const wiz={
           options:{emailRedirectTo:location.origin+location.pathname+'?auth=confirm',data:{role:role,first_name:d.user.firstName,last_name:d.user.lastName,
             phone:d.user.phone,department:d.user.department,username:d.user.username||null}}});
         if(error)throw error;
-        if(!data||!data.user)throw new Error("Supabase n'a pas retourné les informations du compte.");
+        if(!data||!data.user)throw new Error("Le service de compte n'a pas retourné les informations nécessaires.");
         if(!data.session){
-          // Anti-spam côté interface : Supabase impose un délai minimal entre les emails Auth.
+          // Anti-spam côté interface : Le service d’authentification impose un délai minimal entre les emails de confirmation.
           try{localStorage.setItem('valex_auth_mail_'+d.acc.email.toLowerCase(),String(Date.now()));}catch{}
           busy('#nx',false);
           const resend=await ask({title:'Confirmation par email requise',
@@ -10498,7 +10498,7 @@ const wiz={
               if(resendError)throw resendError;
               busy('#nx',false);
               await ask({title:'Demande de renvoi effectuée',
-                body:"<p>Supabase a accepté la demande de renvoi pour <b>"+esc(d.acc.email)+"</b>. Cela ne garantit pas la livraison : vérifiez la boîte de réception et les spams.</p>",
+                body:"<p>La demande de renvoi a été acceptée pour <b>"+esc(d.acc.email)+"</b>. Cela ne garantit pas la livraison : vérifiez la boîte de réception et les spams.</p>",
                 ok:'Compris',cancel:false});
             }catch(resendErr){
               busy('#nx',false);
@@ -10618,7 +10618,7 @@ async function start(){
   const t0=Date.now();
   if(!window.supabase||!window.supabase.createClient){
     return bootFail('Bibliothèque non chargée',
-      "Le fichier a besoin d'Internet au premier chargement pour récupérer la bibliothèque Supabase. Vérifiez votre connexion et rouvrez la page.");
+      "Le fichier a besoin d'Internet au premier chargement pour récupérer la bibliothèque de connexion sécurisée. Vérifiez votre connexion et rouvrez la page.");
   }
   if(location.protocol!=='http:'&&location.protocol!=='https:'){
     return bootNeedsHosting();
