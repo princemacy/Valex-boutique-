@@ -118,21 +118,45 @@ export function quote(tier, hours) {
   return adPriceCents(tier, Number(hours));
 }
 
-// Achat d'un emplacement payant. Le montant est debite du portefeuille par
-// `ad_purchase` ; l'appelant doit avoir confirme explicitement.
-export async function purchase(input) {
-  const params = buildPurchaseParams({
-    ...input,
-    idempotencyKey: input?.idempotencyKey || newIdempotencyKey(),
+// Paiement d'une campagne par le checkout Kobara hébergé.
+export async function createPayment(input) {
+  const idempotencyKey = input?.idempotencyKey || newIdempotencyKey();
+  const params = buildPurchaseParams({ ...input, idempotencyKey });
+  const { data, error } = await client().functions.invoke("valex-kobara", {
+    body: {
+      action: "ad_payment_create",
+      shop_id: params.p_shop,
+      tier: params.p_tier,
+      duration_hours: params.p_duration_hours,
+      title: params.p_title,
+      image_path: params.p_image_path,
+      target_url: params.p_target_url,
+      idempotency_key: params.p_idempotency_key,
+    },
   });
-  const { data, error } = await client().rpc("ad_purchase", params);
-  if (error) throw new Error(error.message || "achat_publicite_refuse");
-  return { id: data, priceCents: adPriceCents(params.p_tier, params.p_duration_hours) };
+  if (error) throw new Error(error.message || "paiement_publicite_indisponible");
+  if (!data || data.error) throw new Error(data?.error || "paiement_publicite_indisponible");
+  return { ...data, idempotencyKey: params.p_idempotency_key };
 }
 
-export { formatCents, validateCampaignInput, buildPurchaseParams };
+export async function paymentStatus(idempotencyKey) {
+  const key = buildIdempotencyKey(idempotencyKey);
+  const { data, error } = await client().functions.invoke("valex-kobara", {
+    body: { action: "ad_payment_status", idempotency_key: key },
+  });
+  if (error) throw new Error(error.message || "statut_paiement_publicite_indisponible");
+  if (!data || data.error) throw new Error(data?.error || "statut_paiement_publicite_indisponible");
+  return data;
+}
 
-const api = { load, mount, render, resolveImages, quote, purchase, formatCents, validateCampaignInput, buildPurchaseParams };
+// Alias conservé pour les anciens appelants : ne débite plus le portefeuille.
+export async function purchase(input) {
+  return createPayment(input);
+}
+
+export { formatCents, validateCampaignInput, buildPurchaseParams, newIdempotencyKey };
+
+const api = { load, mount, render, resolveImages, quote, purchase, createPayment, paymentStatus, newIdempotencyKey, formatCents, validateCampaignInput, buildPurchaseParams };
 
 if (typeof window !== "undefined") {
   window.VAlexAds = api;
