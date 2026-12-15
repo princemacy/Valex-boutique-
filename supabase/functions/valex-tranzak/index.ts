@@ -582,9 +582,21 @@ async function webhook(req: Request) {
     "tranzak_webhook_secret_live",
     "tranzak_webhook_secret_test",
   ]);
-  const commonSecret = String(secrets.tranzak_webhook_secret ?? "");
-  const liveSecret = String(secrets.tranzak_webhook_secret_live ?? commonSecret);
-  const testSecret = String(secrets.tranzak_webhook_secret_test ?? commonSecret);
+  const commonSecret = String(
+    secrets.tranzak_webhook_secret ??
+    Deno.env.get("TRANZAK_WEBHOOK_SECRET") ??
+    ""
+  );
+  const liveSecret = String(
+    secrets.tranzak_webhook_secret_live ??
+    Deno.env.get("TRANZAK_WEBHOOK_SECRET_LIVE") ??
+    commonSecret
+  );
+  const testSecret = String(
+    secrets.tranzak_webhook_secret_test ??
+    Deno.env.get("TRANZAK_WEBHOOK_SECRET_TEST") ??
+    commonSecret
+  );
   if (!liveSecret && !testSecret) return out({ error: "Secret de webhook Tranzak non configuré dans Supabase Vault." }, 503);
   const [liveExpected, testExpected] = await Promise.all([
     liveSecret ? hmacHex(liveSecret, raw) : Promise.resolve(""),
