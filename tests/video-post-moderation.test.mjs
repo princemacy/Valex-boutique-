@@ -33,6 +33,6 @@ test("les catégories et associations produit sont réservées au moteur IA", ()
   assert.match(migration, /NEW\.category := 'Autre'/);
   assert.match(migration, /video_posts_guard_moderation/);
   assert.match(migration, /video_posts_clear_product_video/);
-  assert.match(migration, /moderation_status = 'published'/);
+  assert.match(migration, /NEW\.moderation_status <> 'published'/);
   assert.match(migration, /p\.video_path = NEW\.storage_path/);
 });
