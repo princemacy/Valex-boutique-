@@ -69,9 +69,9 @@ async function call(path,opt){
          serverMessage=String(payload?.error||payload?.message||"");
        }
      }catch(_){}
-     throw new Error(serverMessage||data?.error||error.message||"Création du paiement Kobara impossible.");
+     throw new Error(serverMessage||data?.error||error.message||"Création du paiement impossible.");
    }
-   if(!data?.checkout_url)throw new Error(data?.error||"Kobara n’a pas fourni de session de paiement utilisable.");
+   if(!data?.checkout_url)throw new Error(data?.error||"Le système de paiement n’a pas fourni de session utilisable.");
    return {payment_url:data.checkout_url,reference:data.topup_id,status:data.status};
  }
  if(path==="/payout"){
@@ -188,10 +188,10 @@ function openSheet(m){
 <div class="fld"><div class="lb">Moyen de paiement</div><div class="seg"><button type="button" aria-pressed="true" data-m="moncash">MonCash</button><button type="button" aria-pressed="false" data-m="natcash" disabled aria-disabled="true" title="Indisponible pour le moment">NatCash · Indisponible pour le moment</button></div></div>
 ${isIn?'':S.payout?'<div class="fld"><label>Numéro de retrait permanent</label><div class="hint">'+esc(S.payout.phone_masked)+' · '+esc(MN[S.payout.method])+'</div></div>':'<div class="fld"><label>Destination à enregistrer au premier retrait</label><div class="hint">Elle sera conservée pour ce compte.</div></div>'}
 <p class="err" id="err" role="alert"></p>
-<button class="cta" id="go">${isIn?'Payer avec Kobara':'Continuer'}</button>
-<p class="hint" style="margin-top:12px">${isIn?`Le solde sera crédité uniquement après confirmation du paiement par Kobara. Recharge de 100 à 1 000 000 GDS. La retenue VAlex est déduite du montant payé.`:`Retrait minimal : ${fmt(min)} GDS${S.lim.fee?' · frais : '+fmt(S.lim.fee)+' GDS':''}. Les retraits du portefeuille acheteur sont indépendants du solde vendeur.`}</p>
+<button class="cta" id="go">${isIn?'Payer en toute sécurité':'Continuer'}</button>
+<p class="hint" style="margin-top:12px">${isIn?`Le solde sera crédité uniquement après confirmation du paiement par VAlex. Recharge de 100 à 1 000 000 GDS. La retenue VAlex est déduite du montant payé.`:`Retrait minimal : ${fmt(min)} GDS${S.lim.fee?' · frais : '+fmt(S.lim.fee)+' GDS':''}. Les retraits du portefeuille acheteur sont indépendants du solde vendeur.`}</p>
 <button class="ghost" id="cancel">Annuler</button>`;
-  if(isIn){const preview=()=>{const v=Math.floor(Number($('amt').value)||0),fee=topupFeeGds(v),net=v-fee;$('fee-preview').textContent=v>=min&&v<=max?'Retenue VAlex (5 %) : '+fmtMoney(fee)+' GDS · Crédit net : '+fmtMoney(net)+' GDS · Payé chez Kobara : '+fmtMoney(v)+' GDS':'Recharge : 100 à 1 000 000 GDS · retenue 5 %';};$('amt').addEventListener('input',preview);preview();}
+  if(isIn){const preview=()=>{const v=Math.floor(Number($('amt').value)||0),fee=topupFeeGds(v),net=v-fee;$('fee-preview').textContent=v>=min&&v<=max?'Retenue VAlex (5 %) : '+fmtMoney(fee)+' GDS · Crédit net : '+fmtMoney(net)+' GDS · Montant de la transaction : '+fmtMoney(v)+' GDS':'Recharge : 100 à 1 000 000 GDS · retenue 5 %';};$('amt').addEventListener('input',preview);preview();}
   $('sb').querySelectorAll('.q button').forEach(b=>b.onclick=()=>{$('amt').value=b.dataset.v==='all'?Math.floor(S.bal):b.dataset.v;$('amt').dispatchEvent(new Event('input',{bubbles:true}))});
   $('sb').querySelectorAll('.seg button').forEach(b=>{if(!isIn&&S.payout){b.disabled=true;b.setAttribute('aria-pressed',b.dataset.m===S.payout.method)}b.onclick=()=>{if(b.disabled)return;method=b.dataset.m;$('bn').src=BN[mode][method];$('bn').alt=(mode==='in'?'Recharge':'Retrait')+' par '+MN[method];$('sb').querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-pressed',x===b))}});
   $('go').onclick=validate;$('cancel').onclick=closeSheet;openOv();setTimeout(()=>$('amt').focus(),50);
@@ -209,7 +209,7 @@ function validate(){
     if(a+fee>S.bal)return fail('Solde insuffisant : '+fmt(S.bal)+' GDS disponibles.');
   }
   $('st').textContent='Confirmer l’opération';
-  $('sb').innerHTML=`<img class="bn" src="${BN[mode][method]}" alt="${isIn?'Recharge':'Retrait'} par ${MN[method]}"><div class="sum"><div><span>Opération</span><span>${isIn?'Recharge':'Retrait'}</span></div><div><span>Moyen</span><span>${MN[method]}${!isIn&&S.payout?' · '+esc(S.payout.phone_masked):''}</span></div><div><span>Montant</span><span>${fmt(a)} GDS</span></div>${fee?`<div><span>${isIn?'Retenue VAlex (5 %)':'Frais de retrait'}</span><span>${fmtMoney(fee)} GDS</span></div>`:''}${isIn?`<div><span>Montant payé chez Kobara</span><span>${fmtMoney(charge)} GDS</span></div>`:''}<div><span>${isIn?'Crédit net après confirmation':'Solde après'}</span><span>${fmtMoney(isIn?S.bal+net:S.bal-a-fee)} GDS</span></div></div>
+  $('sb').innerHTML=`<img class="bn" src="${BN[mode][method]}" alt="${isIn?'Recharge':'Retrait'} par ${MN[method]}"><div class="sum"><div><span>Opération</span><span>${isIn?'Recharge':'Retrait'}</span></div><div><span>Moyen</span><span>${MN[method]}${!isIn&&S.payout?' · '+esc(S.payout.phone_masked):''}</span></div><div><span>Montant</span><span>${fmt(a)} GDS</span></div>${fee?`<div><span>${isIn?'Retenue VAlex (5 %)':'Frais de retrait'}</span><span>${fmtMoney(fee)} GDS</span></div>`:''}${isIn?`<div><span>Montant du paiement</span><span>${fmtMoney(charge)} GDS</span></div>`:''}<div><span>${isIn?'Crédit net après confirmation':'Solde après'}</span><span>${fmtMoney(isIn?S.bal+net:S.bal-a-fee)} GDS</span></div></div>
 <p class="err" id="err" role="alert"></p><button class="cta" id="ok">Confirmer</button><button class="ghost" id="cancel">Annuler</button>`;
   $('cancel').onclick=closeSheet;
   const key=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random());
@@ -221,7 +221,7 @@ async function submit(a,tel,key){
     if(mode==='in'){
       const d=await call('/topups',{method:'POST',body:JSON.stringify({amount:a,method:method,idempotency_key:key})});
       if(!d.payment_url)throw new Error('Le paiement n’a pas pu être initialisé. Réessayez.');
-      b.textContent='Redirection vers Kobara…';
+      b.textContent='Redirection vers '+MN[method]+'…';
       if(embedded)window.top.location.assign(d.payment_url);else location.href=d.payment_url;
       return;
     }
@@ -238,7 +238,7 @@ function setupPayout(){
 }
 function openTransfer(){
  $('st').textContent='Envoyer de l’argent VAlex';
- $('sb').innerHTML='<p class="hint">Transfert interne sans frais Kobara. VAlex retient uniquement sa commission de 0,50 % sur le montant envoyé.</p><div class="fld"><label for="to-user">Nom d’utilisateur VAlex</label><input class="inp" id="to-user" autocomplete="off" placeholder="@destinataire"></div><div class="fld"><label for="transfer-amt">Montant brut (GDS)</label><input class="inp" id="transfer-amt" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="Minimum 1 GDS"></div><div class="sum" id="transfer-preview"></div><p class="err" id="err" role="alert"></p><button class="cta" id="transfer-go">Confirmer le transfert</button><button class="ghost" id="cancel">Annuler</button>';
+ $('sb').innerHTML='<p class="hint">Transfert interne sans frais de passerelle. VAlex retient uniquement sa commission de 0,50 % sur le montant envoyé.</p><div class="fld"><label for="to-user">Nom d’utilisateur VAlex</label><input class="inp" id="to-user" autocomplete="off" placeholder="@destinataire"></div><div class="fld"><label for="transfer-amt">Montant brut (GDS)</label><input class="inp" id="transfer-amt" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="Minimum 1 GDS"></div><div class="sum" id="transfer-preview"></div><p class="err" id="err" role="alert"></p><button class="cta" id="transfer-go">Confirmer le transfert</button><button class="ghost" id="cancel">Annuler</button>';
  const preview=()=>{const a=Math.floor(Number($('transfer-amt').value)||0),fee=Math.round(a*50/10000)/100,net=a-fee;$('transfer-preview').innerHTML='<div><span>Commission VAlex (0,50 %)</span><span>'+fmtMoney(fee)+' GDS</span></div><div><span>Net destinataire</span><span>'+fmtMoney(net)+' GDS</span></div><div><span>Total débité</span><span>'+fmtMoney(a)+' GDS</span></div>'};
  $('transfer-amt').oninput=preview;preview();$('cancel').onclick=closeSheet;
  const transferIntentStorageKey='valex_wallet_transfer_intent_v1';
