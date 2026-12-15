@@ -1415,7 +1415,7 @@ test("VAlex Pro injecte le lien acheteur une seule fois après le rerendu", () =
   assert.equal(inserted.href, "#/abonnement", "le rerendu ne doit pas ajouter de deuxième lien");
 });
 
-test("Firebase Analytics reste désactivé sans consentement et ne journalise pas les URL privées", () => {
+test("La mesure d’audience reste désactivée sans consentement et ne journalise pas les URL privées", () => {
   const html = site("index.html");
   const analytics = site("firebase-analytics.js");
   const worker = site("_worker.js");
@@ -1427,6 +1427,7 @@ test("Firebase Analytics reste désactivé sans consentement et ne journalise pa
   assert.match(analytics, /data-va-analytics-settings/);
   assert.match(analytics, /syncPrivacyPreferencesEntry/);
   assert.match(analytics, /send_page_view: false/);
+  assert.doesNotMatch(analytics, /Mesure d’audience Firebase Analytics facultative/i);
   assert.match(analytics, /allow_google_signals: false/);
   assert.match(analytics, /page_title: 'VAlex Boutique'/);
   assert.doesNotMatch(analytics, /page_location:\s*location\.href/);
@@ -1741,12 +1742,12 @@ test("les espaces propriétaire et partenaire possèdent des rubriques séparée
   }
 });
 
-test("un e-mail d’invitation distingue l’acceptation Brevo de la livraison réelle", () => {
+test("un e-mail d’invitation distingue l’acceptation du service e-mail de la livraison réelle", () => {
   const dashboard = site("partner-dashboard.js");
   const mailer = repoFile("supabase/functions/valex-influencer-mailer/index.ts");
   assert.ok(dashboard.includes('client.functions.invoke("valex-influencer-mailer"'));
   assert.ok(dashboard.includes("sent.data.ok !== true"));
-  assert.ok(dashboard.includes("Brevo a accepté le message"));
+  assert.ok(dashboard.includes("Le service e-mail a accepté le message"));
   assert.ok(dashboard.includes("check_partner_email_status"));
   assert.ok(mailer.includes("x-client-info"));
   assert.ok(mailer.includes("email_status: \"accepted_by_provider\""));
