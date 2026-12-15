@@ -114,7 +114,7 @@ async function secure(res) {
       }
     });
     // Injecte Chat v2 uniquement dans le shell SPA, sans modifier les pages publiques.
-    if (/\\bid\\s*=\\s*["']view["']/i.test(html)) {
+    if (/\bid\s*=\s*["']view["']/i.test(html)) {
       rewriter = rewriter
         .on("head", {
           element(e) {
