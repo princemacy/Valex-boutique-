@@ -11096,14 +11096,14 @@ async function start(){
       $$('input[name="kobara-address"]').forEach(function (input) {
         input.onchange = function () { addressId = input.value; paint(); };
       });
-      $('input[name="va-payment-provider"]').forEach(function (input) {
+      $$('input[name="va-payment-provider"]').forEach(function (input) {
         input.onchange = function () {
           provider = input.value === "tranzak" && tranzakAvailable ? "tranzak" : "kobara";
           if (provider === "kobara" && method === "natcash") method = "moncash";
           paint();
         };
       });
-      $('input[name="kobara-method"]').forEach(function (input) {
+      $$('input[name="kobara-method"]').forEach(function (input) {
         input.onchange = function () {
           if (input.value === "natcash" && provider !== "tranzak") return;
           method = input.value;
