@@ -1050,14 +1050,17 @@ async function r2ImageHandler(request, env, url) {
 /* Private R2 media for chat messages and ephemeral status posts. */
 const R2_CHAT_IMAGE_MIME = new Set(["image/jpeg", "image/png", "image/webp"]);
 const R2_CHAT_VIDEO_MIME = new Set(["video/mp4", "video/webm"]);
+const R2_CHAT_AUDIO_MIME = new Set(["audio/webm","audio/ogg","audio/mp4","audio/mpeg","audio/wav","audio/aac"]);
 const R2_CHAT_EXT = {
   "image/jpeg":"jpg","image/png":"png","image/webp":"webp",
-  "video/mp4":"mp4","video/webm":"webm"
+  "video/mp4":"mp4","video/webm":"webm",
+  "audio/webm":"webm","audio/ogg":"ogg","audio/mp4":"m4a",
+  "audio/mpeg":"mp3","audio/wav":"wav","audio/aac":"aac"
 };
 function r2ChatMessagePath(path, userId, threadId) {
   const parts=String(path||"").split("/");
   return parts.length===3&&parts[0]===userId&&parts[1]===threadId&&
-    /^[0-9a-f-]{36}\.(?:jpg|png|webp|mp4|webm)$/i.test(parts[2]);
+    /^[0-9a-f-]{36}\.(?:jpg|png|webp|mp4|webm|ogg|m4a|mp3|wav|aac)$/i.test(parts[2]);
 }
 function r2ChatStatusPath(path, userId) {
   const parts=String(path||"").split("/");
@@ -1085,7 +1088,7 @@ async function r2ChatMediaHandler(request, env, url) {
     const threadId=String(request.headers.get("x-thread-id")||"");
     const type=String(request.headers.get("content-type")||"").toLowerCase().split(";")[0].trim();
     const size=Number(request.headers.get("x-file-size")||request.headers.get("content-length")||0);
-    const allowed=R2_CHAT_IMAGE_MIME.has(type)||R2_CHAT_VIDEO_MIME.has(type);
+    const allowed=R2_CHAT_IMAGE_MIME.has(type)||R2_CHAT_VIDEO_MIME.has(type)||R2_CHAT_AUDIO_MIME.has(type);
     if(!/^[0-9a-f-]{36}$/i.test(threadId)||!allowed) return r2Json({error:"invalid_chat_media"},400);
     if(!Number.isSafeInteger(size)||size<1||size>16*1024*1024||!request.body) return r2Json({error:"chat_media_size_invalid"},413);
     if(!(await r2ChatCanSend(identity,threadId))) return r2Json({error:"chat_send_forbidden"},403);
@@ -1120,7 +1123,7 @@ async function r2ChatMediaHandler(request, env, url) {
     if(!/^[0-9a-f-]{36}$/i.test(threadId)||!r2ChatMessagePath(path,identity.user.id,threadId)) return r2Json({error:"chat_media_forbidden"},403);
     const row=await r2Select(identity,"chat_messages",{
       thread_id:"eq."+threadId,attachment_path:"eq."+path,attachment_bucket:"eq.r2",
-      kind:"in.(image,video)"
+      kind:"in.(image,video,voice)"
     },"id,sender_id,kind,attachment_mime,attachment_size_bytes");
     if(!row) return r2Json({error:"chat_media_not_found"},404);
     const key="chat/messages/"+path;
