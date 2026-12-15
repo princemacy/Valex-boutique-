@@ -11,7 +11,9 @@ import {
   normalizeAdRows,
 } from "../site/ads-core.mjs";
 
-const site = (name) => readFileSync(new URL(`../site/${name}`, import.meta.url), "utf8");
+const read = (name) => readFileSync(new URL(`../site/${name}`, import.meta.url), "utf8");
+// Les styles de la page sont dans app.css : ils comptent comme faisant partie de index.html.
+const site = (name) => name === "index.html" ? read(name) + "\n" + read("app.css") : read(name);
 const repoFile = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const repoExists = (path) => existsSync(new URL(`../${path}`, import.meta.url));
 
