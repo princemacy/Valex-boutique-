@@ -1208,11 +1208,92 @@ async function r2ChatMediaHandler(request, env, url) {
 }
 
 
+
+const R2_LEGACY_IMAGE_MIME = new Set(["image/jpeg","image/png","image/webp"]);
+const R2_LEGACY_AUDIO_MIME = new Set(["audio/webm","audio/ogg","audio/mp4","audio/mpeg","audio/wav","audio/aac"]);
+const R2_LEGACY_EXT = {
+  "image/jpeg":"jpg","image/png":"png","image/webp":"webp",
+  "audio/webm":"webm","audio/ogg":"ogg","audio/mp4":"m4a",
+  "audio/mpeg":"mp3","audio/wav":"wav","audio/aac":"aac"
+};
+function r2LegacyMessagePath(path,userId,conversationId){
+  const parts=String(path||"").split("/");
+  return parts.length===4&&parts[0]==="r2"&&parts[1]===userId&&parts[2]===conversationId&&
+    /^[0-9a-f-]{36}\.(?:jpg|png|webp|webm|ogg|m4a|mp3|wav|aac)$/i.test(parts[3]);
+}
+async function r2LegacyChatHandler(request,env,url){
+  if(!env.MEDIA_BUCKET)return r2Json({error:"r2_not_configured"},503);
+  const origin=request.headers.get("origin");
+  if(origin&&origin!=="https://valexboutique.store")return r2Json({error:"origin_not_allowed"},403);
+  const identity=await mediaIdentity(request);
+  if(!identity)return r2Json({error:"session_required"},401);
+
+  if(url.pathname==="/api/media/legacy-chat/upload"){
+    if(request.method!=="POST")return r2Json({error:"method_not_allowed"},405);
+    const conversationId=String(request.headers.get("x-conversation-id")||"");
+    const type=String(request.headers.get("content-type")||"").toLowerCase().split(";")[0].trim();
+    const size=Number(request.headers.get("x-file-size")||request.headers.get("content-length")||0);
+    if(!/^[0-9a-f-]{36}$/i.test(conversationId)||(!R2_LEGACY_IMAGE_MIME.has(type)&&!R2_LEGACY_AUDIO_MIME.has(type)))return r2Json({error:"invalid_message_attachment"},400);
+    if(!Number.isSafeInteger(size)||size<1||size>5*1024*1024||!request.body)return r2Json({error:"message_attachment_size_invalid"},413);
+    const conversation=await r2Select(identity,"conversations",{id:"eq."+conversationId},"id");
+    if(!conversation)return r2Json({error:"conversation_not_accessible"},403);
+    const path="r2/"+identity.user.id+"/"+conversationId+"/"+crypto.randomUUID()+"."+R2_LEGACY_EXT[type];
+    const key="legacy-chat/"+path.slice(3);
+    let actualBytes=0;
+    const limitedBody=request.body.pipeThrough(new TransformStream({
+      transform(chunk,controller){actualBytes+=chunk.byteLength;if(actualBytes>size||actualBytes>5*1024*1024)throw new Error("R2_LEGACY_CHAT_SIZE_LIMIT");controller.enqueue(chunk);}
+    }));
+    try{
+      await env.MEDIA_BUCKET.put(key,limitedBody,{
+        httpMetadata:{contentType:type,cacheControl:"private, no-store"},
+        customMetadata:{ownerId:identity.user.id,conversationId,visibility:"private",
+          scope:"legacy-chat-attachment",uploadedAt:new Date().toISOString()}
+      });
+    }catch(error){
+      const tooLarge=error&&error.message==="R2_LEGACY_CHAT_SIZE_LIMIT";
+      return r2Json({error:tooLarge?"message_attachment_size_exceeded":"r2_upload_failed"},tooLarge?413:502);
+    }
+    if(actualBytes!==size){await env.MEDIA_BUCKET.delete(key);return r2Json({error:"message_attachment_size_mismatch"},400);}
+    return r2Json({path,size:actualBytes,contentType:type},201);
+  }
+
+  if(url.pathname==="/api/media/legacy-chat/file"){
+    if(request.method!=="GET"&&request.method!=="HEAD")return r2Json({error:"method_not_allowed"},405);
+    const conversationId=url.searchParams.get("conversationId")||"";
+    const path=url.searchParams.get("path")||"";
+    if(!/^[0-9a-f-]{36}$/i.test(conversationId)||!r2LegacyMessagePath(path,identity.user.id,conversationId))return r2Json({error:"message_attachment_forbidden"},403);
+    const row=await r2Select(identity,"messages",{conversation_id:"eq."+conversationId,attachment_path:"eq."+path},
+      "id,sender_id,attachment_mime,attachment_size_bytes");
+    if(!row)return r2Json({error:"message_attachment_not_found"},404);
+    const key="legacy-chat/"+path.slice(3),object=await env.MEDIA_BUCKET.get(key);
+    if(!object||object.customMetadata?.visibility!=="private"||
+       object.customMetadata?.scope!=="legacy-chat-attachment"||
+       object.customMetadata?.ownerId!==row.sender_id||
+       object.customMetadata?.conversationId!==conversationId)return r2Json({error:"message_attachment_not_found"},404);
+    return r2ServeObject(request,object,{bucket:env.MEDIA_BUCKET,key});
+  }
+
+  if(url.pathname==="/api/media/legacy-chat/delete"){
+    if(request.method!=="POST")return r2Json({error:"method_not_allowed"},405);
+    let body={};try{body=await request.json();}catch(_){return r2Json({error:"invalid_json"},400);}
+    const conversationId=String(body.conversationId||""),path=String(body.path||"");
+    if(!/^[0-9a-f-]{36}$/i.test(conversationId)||!r2LegacyMessagePath(path,identity.user.id,conversationId))return r2Json({error:"message_attachment_forbidden"},403);
+    const key="legacy-chat/"+path.slice(3),object=await env.MEDIA_BUCKET.get(key);
+    if(object&&(object.customMetadata?.ownerId!==identity.user.id||
+      object.customMetadata?.conversationId!==conversationId||object.customMetadata?.scope!=="legacy-chat-attachment"))return r2Json({error:"message_attachment_owner_mismatch"},403);
+    if(object)await env.MEDIA_BUCKET.delete(key);
+    return r2Json({status:"deleted"});
+  }
+  return r2Json({error:"not_found"},404);
+}
+
+
 export default {
   async fetch(req, env) {
     const u = new URL(req.url);
     if (u.pathname.startsWith("/api/media/image/") || u.pathname.startsWith("/media/images/") || u.pathname.startsWith("/media/avatars/") || u.pathname.startsWith("/api/media/avatar/")) return r2ImageHandler(req, env, u);
     if (u.pathname.startsWith("/api/media/chat/") || u.pathname.startsWith("/api/media/status/")) return r2ChatMediaHandler(req, env, u);
+    if (u.pathname.startsWith("/api/media/legacy-chat/")) return r2LegacyChatHandler(req, env, u);
     if (u.pathname.startsWith("/api/media/video/") || u.pathname.startsWith("/media/videos/")) return r2VideoHandler(req, env, u);
     if (u.pathname === "/influencer-challenges.js") return secure(new Response(VALEX_INFLUENCER_CHALLENGES_SOURCE,{headers:{"content-type":"text/javascript; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}}));
     if (u.pathname === "/sw.js") return secure(new Response(VALEX_SW_SOURCE,{headers:{"content-type":"text/javascript; charset=utf-8","cache-control":"no-store","service-worker-allowed":"/","x-content-type-options":"nosniff"}}));
