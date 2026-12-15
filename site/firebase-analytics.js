@@ -77,7 +77,7 @@
     banner.id = 'va-analytics-consent';
     banner.setAttribute('role', 'dialog');
     banner.setAttribute('aria-label', 'Préférences de confidentialité');
-    banner.innerHTML = '<div class="va-ac-copy"><strong>Confidentialité</strong><span>Mesure d’audience Firebase Analytics facultative. Aucun suivi avant votre choix. Pas de publicité personnalisée.</span></div><div class="va-ac-actions"><button type="button" data-choice="accepted">Autoriser la mesure</button><button type="button" data-choice="rejected">Refuser</button></div>';
+    banner.innerHTML = '<div class="va-ac-copy"><strong>Confidentialité</strong><span>Mesure d’audience facultative par un service spécialisé. Aucun suivi avant votre choix. Pas de publicité personnalisée.</span></div><div class="va-ac-actions"><button type="button" data-choice="accepted">Autoriser la mesure</button><button type="button" data-choice="rejected">Refuser</button></div>';
     document.body.appendChild(banner);
     banner.querySelectorAll('[data-choice]').forEach(btn => btn.addEventListener('click', () => applyChoice(btn.dataset.choice)));
     if (!open) banner.remove();
