@@ -105,14 +105,29 @@ async function secure(res) {
     let html = await res.text();
     html = removeLegacySkeletonCss(html);
     const response = new Response(html, { status: res.status, statusText: res.statusText, headers: h });
-    return new HTMLRewriter().on("script", {
+    let rewriter = new HTMLRewriter().on("script", {
       element(e) {
         const type = (e.getAttribute("type") || "").trim().toLowerCase();
         if (e.hasAttribute("src")) return;
         if (type === "application/ld+json" || type === "application/json") return;
         e.setAttribute("nonce", nonce);
       }
-    }).transform(response);
+    });
+    // Injecte Chat v2 uniquement dans le shell SPA, sans modifier les pages publiques.
+    if (/\\bid\\s*=\\s*["']view["']/i.test(html)) {
+      rewriter = rewriter
+        .on("head", {
+          element(e) {
+            e.append('<link rel="stylesheet" href="/chat-v2.css?v=20261215-1">', { html: true });
+          }
+        })
+        .on("body", {
+          element(e) {
+            e.append('<script type="module" src="/chat-v2.js?v=20261215-1"></script>', { html: true });
+          }
+        });
+    }
+    return rewriter.transform(response);
   }
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
 }
