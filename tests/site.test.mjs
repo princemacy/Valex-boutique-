@@ -2037,8 +2037,8 @@ test("le résumé complet du tableau de bord partenaire n’apparaît que sur Vu
   assert.match(render.slice(Math.max(0, overviewCall - 70), overviewCall), /if \(isOverviewTab\(S\.tab\)\)\s*$/);
   assert.equal((render.match(/renderTopDashboard\(layout\.content, S\.data\)/g) || []).length, 1);
 
-  assert.match(html, /src="\/partner-dashboard\.js\?v=20261214-overview-tabs1"/);
-  assert.match(worker, /"\/partner-dashboard\.js\?v=20261214-overview-tabs1"/);
+  assert.match(html, /src="\/partner-dashboard\.js\?v=20261215-negotiation2"/);
+  assert.match(worker, /"\/partner-dashboard\.js\?v=20261215-negotiation2"/);
 });
 
 test("le test push utilise la vraie file Web Push et non le canal ntfy legacy", () => {
