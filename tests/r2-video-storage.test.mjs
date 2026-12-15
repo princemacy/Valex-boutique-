@@ -21,7 +21,7 @@ test("R2 is the binary store for new videos; Supabase keeps ownership and modera
 });
 
 test("automatic moderation downloads private R2 bytes and publishes only approved videos",()=>{
-  const edge=read("supabase/functions/valex-auto-moderate/index.ts");
+  const edge=read("supabase/functions/valex-auto-moderate/index.ts"),worker=read("site/_worker.js");
   assert.ok(edge.includes('fetchR2VideoBytes("asset", asset.id, token)'));
   assert.ok(edge.includes('fetchR2VideoBytes("post", post.id, token)'));
   assert.ok(edge.includes('r2VideoAction("publish", "asset", asset.id, token)'));
