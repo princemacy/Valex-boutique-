@@ -16,6 +16,9 @@ test("AI media moderation publishes only high-confidence compliant staged assets
  assert.match(edge,/video_posts/);
  assert.match(edge,/moderation_categories/);
  assert.match(edge,/orientation/);
+ assert.match(edge,/matched_product_id/);
+ assert.match(edge,/product_match_confidence >= 0\.93/);
+ assert.match(edge,/VIDEO_CATEGORIES/);
 });
 
 test("AI decisions do not require a human reviewer and only service role can change video moderation",()=>{
@@ -37,6 +40,7 @@ test("video posts are automatically checked after upload without human approval 
  assert.match(site,/functions\.invoke\('valex-auto-moderate',[\s\S]*postId:ins\.data\.id/);
  assert.match(site,/functions\.invoke\('valex-auto-moderate',[\s\S]*assetId/);
  assert.match(site,/moderatePendingShopMedia\(S\.shop\.id\)/);
- assert.match(site,/\.limit\(3\)/);
+ assert.match(site,/\.limit\(10\)/);
+ assert.match(site,/technical_review/);
  assert.doesNotMatch(site,/visible uniquement après validation humaine/);
 });
