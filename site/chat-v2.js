@@ -9,7 +9,7 @@
   const state = {
     user: null, root: null, path: null, threadId: null, thread: null,
     members: [], messages: [], reactions: [], receipts: [], channel: null,
-    observer: null, reloadTimer: null, presenceTimer: null, reloadBusy: false,
+    observer: null, reloadTimer: null, pollTimer: null, presenceTimer: null, reloadBusy: false,
     mediaRecorder: null, mediaStream: null, recordStartedAt: 0,
     selectedMembers: new Set(), shops: [], initialized: false,
   };
@@ -118,7 +118,9 @@
       state.channel = null;
     }
     if (state.reloadTimer) clearTimeout(state.reloadTimer);
+    if (state.pollTimer) clearInterval(state.pollTimer);
     state.reloadTimer = null;
+    state.pollTimer = null;
     state.threadId = null;
   };
   const exitMode = () => {
@@ -204,6 +206,7 @@
     target.innerHTML = '<div class="vxchat-toolbar"><h2>Messages</h2>' +
       '<button class="vxchat-btn primary" data-vx-action="new">＋ Nouveau</button></div>' +
       '<section class="vxchat-section"><h3>Statuts</h3><div id="vxchat-statuses" class="vxchat-status-row"><span class="vxchat-hint">Chargement…</span></div></section>' +
+      '<input type="file" id="vxchat-status-file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" hidden>' +
       '<section class="vxchat-section"><div class="vxchat-toolbar"><h2 style="font-size:15px">Conversations</h2>' +
       '<button class="vxchat-btn" data-vx-action="group">＋ Groupe</button><button class="vxchat-btn" data-vx-action="settings">Réglages</button></div>' +
       '<div id="vxchat-inbox" class="vxchat-list"><div class="vxchat-empty">Chargement des conversations…</div></div></section>' +
@@ -424,6 +427,9 @@
           state.reloadTimer = setTimeout(() => refreshThreadMessages(threadId), 180);
         }
       }).subscribe();
+    state.pollTimer = setInterval(() => {
+      if (active() && !document.hidden) refreshThreadMessages(threadId);
+    }, 25000);
     const input = $("#vxchat-input", target);
     if (input) input.addEventListener("input", () => {
       input.style.height = "auto";
@@ -611,9 +617,11 @@
     state.mediaRecorder = null;
   }
   async function acceptThread() {
-    await rpc("chat_accept", { p_thread: state.threadId });
+    const acceptedThreadId = state.threadId;
+    await rpc("chat_accept", { p_thread: acceptedThreadId });
     flash("Conversation acceptée.");
-    await renderThread(state.threadId);
+    await cleanupChannel();
+    await renderThread(acceptedThreadId);
   }
   async function toggleReaction(messageId, emoji) {
     const existing = state.reactions.find((r) => String(r.message_id) === String(messageId) && r.user_id === state.user.id);
