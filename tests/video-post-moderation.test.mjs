@@ -25,3 +25,14 @@ test("video authors cannot self-publish or alter moderation decisions", () => {
   assert.match(migration, /NEW\.moderated_by := auth\.uid\(\)/);
   assert.match(migration, /NEW\.moderated_at := now\(\)/);
 });
+
+
+test("les catégories et associations produit sont réservées au moteur IA", () => {
+  const migration = read("../supabase/migrations/20261215135000_ai_video_auto_product_assignment.sql");
+  assert.match(migration, /NEW\.product_id := NULL/);
+  assert.match(migration, /NEW\.category := 'Autre'/);
+  assert.match(migration, /video_posts_guard_moderation/);
+  assert.match(migration, /video_posts_clear_product_video/);
+  assert.match(migration, /moderation_status = 'published'/);
+  assert.match(migration, /p\.video_path = NEW\.storage_path/);
+});
