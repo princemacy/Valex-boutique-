@@ -546,7 +546,7 @@ function mountVAlexAIHub() {
     });
     const note = document.createElement("div");
     note.className = "vahub-pop-title";
-    note.textContent = "Les soldes sont lus depuis Supabase. Aucun achat ni débit n’est lancé depuis cet écran tant que le paiement sécurisé des crédits n’est pas activé.";
+    note.textContent = "Les soldes sont lus depuis le service sécurisé VAlex. Aucun achat ni débit n’est lancé depuis cet écran tant que le paiement sécurisé des crédits n’est pas activé.";
     pop.appendChild(note);
     const human = document.createElement("button");
     human.type = "button";
