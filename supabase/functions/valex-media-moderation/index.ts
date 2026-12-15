@@ -14,6 +14,18 @@ function isR2VideoPath(path: string): boolean {
   const parts = String(path || "").split("/");
   return parts.length === 2 && /^r2-[0-9a-f-]{36}\.(?:mp4|webm|mov)$/i.test(parts[1]);
 }
+function isR2ImagePath(path: string): boolean {
+  const parts = String(path || "").split("/");
+  return parts.length === 2 && /^r2-[0-9a-f-]{36}\.(?:jpe?g|png|webp|avif)$/i.test(parts[1]);
+}
+async function r2ImageAction(action: "publish" | "delete", assetId: string, token: string): Promise<void> {
+  const response = await fetch("https://valexboutique.store/api/media/image/" + action, {
+    method: "POST",
+    headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ assetId }),
+  });
+  if (!response.ok) throw new Error("r2_image_" + action + "_failed");
+}
 async function r2VideoAction(action: "publish" | "delete", assetId: string, token: string): Promise<void> {
   const response = await fetch("https://valexboutique.store/api/media/video/" + action, {
     method: "POST",
@@ -54,8 +66,11 @@ Deno.serve(async (req: Request) => {
   if (action === "preview") {
     const assetId = String(body?.assetId || "");
     const { data: visible, error: accessError } = await user.from("media_assets")
-      .select("id,bucket,storage_path").eq("id", assetId).in("bucket", ["media-staging", "video-staging"]).maybeSingle();
+      .select("id,bucket,storage_path,kind").eq("id", assetId).in("bucket", ["media-staging", "video-staging"]).maybeSingle();
     if (accessError || !visible) return json({ error: "asset_not_visible" }, 403);
+    if (visible.kind === "image" && isR2ImagePath(visible.storage_path)) {
+      return json({ r2Preview: true, assetId, expiresIn: 300 });
+    }
     const { data, error: signError } = await admin.storage.from(visible.bucket).createSignedUrl(visible.storage_path, 300);
     if (signError || !data?.signedUrl) return json({ error: "preview_unavailable" }, 500);
     return json({ signedUrl: data.signedUrl, expiresIn: 300 });
@@ -96,6 +111,7 @@ Deno.serve(async (req: Request) => {
       if (clearError) return json({ error: "product_video_reference_cleanup_failed", detail: clearError.message }, 500);
     }
     const r2Video = visible.kind === "video" && isR2VideoPath(visible.storage_path);
+    const r2Image = visible.kind === "image" && isR2ImagePath(visible.storage_path);
     if (r2Video) {
       try { await r2VideoAction("delete", assetId, token); }
       catch (_) {
@@ -104,6 +120,9 @@ Deno.serve(async (req: Request) => {
         }
         return json({ error: "media_delete_failed", detail: "R2 video deletion failed." }, 500);
       }
+    } else if (r2Image) {
+      try { await r2ImageAction("delete", assetId, token); }
+      catch (_) { return json({ error: "media_delete_failed", detail: "R2 image deletion failed." }, 500); }
     } else {
       const { error: deleteError } = await admin.storage.from(visible.bucket).remove([visible.storage_path]);
       if (deleteError) {
@@ -169,7 +188,9 @@ Deno.serve(async (req: Request) => {
         : asset.kind === "image" && ["product-images", "shop-logos"].includes(destination) && sourceBucket === "media-staging";
       if (!validDestination) return json({ error: "media_kind_destination_mismatch" }, 409);
       const r2Video = asset.kind === "video" && isR2VideoPath(asset.storage_path);
-      if (!r2Video) {
+      const r2Image = asset.kind === "image" && isR2ImagePath(asset.storage_path);
+      const r2Media = r2Video || r2Image;
+      if (!r2Media) {
         const { error: moveError } = await admin.storage.from(sourceBucket).move(
           asset.storage_path, asset.storage_path, { destinationBucket: destination },
         );
@@ -181,7 +202,7 @@ Deno.serve(async (req: Request) => {
       }).eq("id", assetId).eq("bucket", sourceBucket).in("status", ["pending", "quarantined"]).select("id").maybeSingle();
       if (updateError || !updatedAsset) {
         let rollbackError = null;
-        if (!r2Video) {
+        if (!r2Media) {
           const rollback = await admin.storage.from(destination).move(
             asset.storage_path, asset.storage_path, { destinationBucket: sourceBucket },
           );
@@ -199,7 +220,7 @@ Deno.serve(async (req: Request) => {
           .eq("id", asset.product_id).eq("shop_id", asset.shop_id);
         if (productUpdateError) {
           let rollbackError = null;
-          if (!r2Video) {
+          if (!r2Media) {
             const rollback = await admin.storage.from(destination).move(
               asset.storage_path, asset.storage_path, { destinationBucket: sourceBucket },
             );
@@ -226,6 +247,16 @@ Deno.serve(async (req: Request) => {
           return json({ error: "r2_publish_failed", rollback: "restored_to_staging" }, 502);
         }
       }
+      if (r2Image) {
+        try { await r2ImageAction("publish", assetId, token); }
+        catch (_) {
+          await admin.from("media_assets").update({
+            bucket: sourceBucket, status: "quarantined", reviewed_by: null, reviewed_at: null,
+            moderation_decision: "retry", review_note: "Publication R2 non confirmée; l'image reste privée.",
+          }).eq("id", assetId).eq("bucket", destination);
+          return json({ error: "r2_image_publish_failed", rollback: "restored_to_staging" }, 502);
+        }
+      }
       return json({ status: "approved", bucket: destination });
     }
 
@@ -248,6 +279,7 @@ Deno.serve(async (req: Request) => {
         if (productClearError) return json({ error: "product_video_reference_cleanup_failed", detail: productClearError.message }, 500);
       }
       const r2Video = asset.kind === "video" && isR2VideoPath(asset.storage_path);
+      const r2Image = asset.kind === "image" && isR2ImagePath(asset.storage_path);
       if (r2Video) {
         try { await r2VideoAction("delete", assetId, token); }
         catch (_) {
@@ -256,6 +288,9 @@ Deno.serve(async (req: Request) => {
           }
           return json({ error: "media_delete_failed", detail: "R2 video deletion failed." }, 500);
         }
+      } else if (r2Image) {
+        try { await r2ImageAction("delete", assetId, token); }
+        catch (_) { return json({ error: "media_delete_failed", detail: "R2 image deletion failed." }, 500); }
       } else {
         const { error: deleteError } = await admin.storage.from(asset.bucket).remove([asset.storage_path]);
         if (deleteError) {

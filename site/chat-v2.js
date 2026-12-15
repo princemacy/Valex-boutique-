@@ -11,7 +11,7 @@
     members: [], messages: [], reactions: [], receipts: [], channel: null,
     observer: null, reloadTimer: null, pollTimer: null, presenceTimer: null, reloadBusy: false,
     mediaRecorder: null, mediaStream: null, recordStartedAt: 0,
-    selectedMembers: new Set(), shops: [], initialized: false,
+    selectedMembers: new Set(), shops: [], initialized: false, r2MediaUrls: new Map(),
   };
 
   const $ = (selector, parent = document) => parent.querySelector(selector);
@@ -22,6 +22,24 @@
     if (!window.sb) throw new Error("La connexion VAlex n’est pas encore prête.");
     return window.sb;
   };
+  async function r2SessionToken() {
+    const { data, error } = await client().auth.getSession();
+    const token = data && data.session && data.session.access_token;
+    if (error || !token) throw new Error("Votre session VAlex a expiré. Reconnectez-vous.");
+    return token;
+  }
+  async function r2MediaBlobUrl(url) {
+    const token = await r2SessionToken();
+    const response = await fetch(url, { headers: { Authorization: "Bearer " + token } });
+    if (!response.ok) throw new Error("Média privé indisponible.");
+    return URL.createObjectURL(await response.blob());
+  }
+  function rememberMediaUrl(key, url) {
+    const previous = state.r2MediaUrls.get(key);
+    if (previous && previous !== url) URL.revokeObjectURL(previous);
+    state.r2MediaUrls.set(key, url);
+    return url;
+  }
   const active = () => location.hash.split("?")[0] === "#/whatsapp" ||
     location.hash.split("?")[0].startsWith("#/whatsapp/");
   const pathParts = () => location.hash.split("?")[0].replace(/^#\/whatsapp\/?/, "").split("/").filter(Boolean);
@@ -129,6 +147,8 @@
     state.root = null;
     cleanupChannel();
     stopRecording();
+    for (const url of state.r2MediaUrls.values()) URL.revokeObjectURL(url);
+    state.r2MediaUrls.clear();
   };
   const addLaunchButton = () => {
     if (location.hash.split("?")[0] !== "#/messages") return;
@@ -442,7 +462,7 @@
     state.reloadBusy = true;
     try {
       const { data, error } = await client().from("chat_messages").select(
-        "id,thread_id,sender_id,kind,body,reply_to,forwarded,product_id,attachment_path,attachment_mime,attachment_size_bytes,duration_ms,latitude,longitude,edited_at,deleted_at,created_at,is_auto"
+        "id,thread_id,sender_id,kind,body,reply_to,forwarded,product_id,attachment_path,attachment_mime,attachment_size_bytes,attachment_bucket,duration_ms,latitude,longitude,edited_at,deleted_at,created_at,is_auto"
       ).eq("thread_id", threadId).order("id", { ascending: true }).limit(100);
       if (error) throw error;
       state.messages = data || [];
@@ -473,16 +493,34 @@
   async function renderMessageRows() {
     const host = $("#vxchat-messages");
     if (!host) return;
+    const activeMedia = new Set(state.messages.filter((m) => m.attachment_bucket === "r2" && m.attachment_path && !m.deleted_at).map((m) => "message:" + m.id));
+    for (const [key, url] of state.r2MediaUrls) {
+      if (key.startsWith("message:") && !activeMedia.has(key)) {
+        URL.revokeObjectURL(url);
+        state.r2MediaUrls.delete(key);
+      }
+    }
     const rows = await Promise.all(state.messages.map(async (m) => {
       const mine = m.sender_id === state.user.id;
       let media = "";
       if (m.attachment_path) {
         try {
-          const { data, error } = await client().storage.from(CHAT_BUCKET).createSignedUrl(m.attachment_path, 600);
-          if (!error && data && data.signedUrl) {
-            const url = esc(data.signedUrl);
+          let mediaUrl = null;
+          if (m.attachment_bucket === "r2" && ["image", "video"].includes(m.kind)) {
+            const cacheKey = "message:" + m.id;
+            mediaUrl = state.r2MediaUrls.get(cacheKey);
+            if (!mediaUrl) {
+              const qs = new URLSearchParams({ threadId: m.thread_id, path: m.attachment_path });
+              mediaUrl = rememberMediaUrl(cacheKey, await r2MediaBlobUrl("/api/media/chat/file?" + qs.toString()));
+            }
+          } else {
+            const { data, error } = await client().storage.from(CHAT_BUCKET).createSignedUrl(m.attachment_path, 600);
+            if (!error && data && data.signedUrl) mediaUrl = data.signedUrl;
+          }
+          if (mediaUrl) {
+            const url = esc(mediaUrl);
             if (m.kind === "image") media = '<a href="' + url + '" target="_blank" rel="noopener"><img class="vxchat-attachment" loading="lazy" src="' + url + '" alt="Image partagée"></a>';
-            else if (m.kind === "video") media = '<video class="vxchat-attachment" controls preload="metadata" src="' + url + '"></video>';
+            else if (m.kind === "video") media = '<video class="vxchat-attachment" controls preload="metadata" playsinline src="' + url + '"></video>';
             else if (m.kind === "voice") media = '<audio controls preload="metadata" src="' + url + '"></audio>';
             else media = '<a href="' + url + '" target="_blank" rel="noopener">Ouvrir le fichier</a>';
           } else media = '<span class="vxchat-hint">Pièce jointe indisponible.</span>';
@@ -550,20 +588,41 @@
     const mapped = extMap[mime];
     if (!mapped) return flash("Format non accepté. Utilisez JPG, PNG, WebP, MP4, WebM ou un format audio courant.", true);
     const kind = forcedKind || mapped[1];
-    const path = state.user.id + "/" + state.threadId + "/" + newId() + "." + mapped[0];
+    let path = "";
+    const useR2 = kind === "image" || kind === "video" || kind === "voice";
     flash("Envoi du fichier…");
     try {
-      const { error: uploadError } = await client().storage.from(CHAT_BUCKET).upload(path, file, {
-        contentType: mime, cacheControl: "3600", upsert: false,
-      });
-      if (uploadError) throw uploadError;
+      if (useR2) {
+        const token = await r2SessionToken();
+        const response = await fetch("/api/media/chat/upload", {
+          method: "POST",
+          headers: { Authorization: "Bearer " + token, "X-Thread-Id": state.threadId,
+            "X-File-Size": String(file.size), "Content-Type": mime },
+          body: file,
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || !payload.path) throw new Error(payload.error || "Envoi R2 impossible.");
+        path = payload.path;
+      } else {
+        path = state.user.id + "/" + state.threadId + "/" + newId() + "." + mapped[0];
+        const { error: uploadError } = await client().storage.from(CHAT_BUCKET).upload(path, file, {
+          contentType: mime, cacheControl: "3600", upsert: false,
+        });
+        if (uploadError) throw uploadError;
+      }
       const { error: messageError } = await client().from("chat_messages").insert({
         thread_id: state.threadId, sender_id: state.user.id, kind, body: "",
         attachment_path: path, attachment_mime: mime, attachment_size_bytes: file.size,
+        attachment_bucket: useR2 ? "r2" : CHAT_BUCKET,
         duration_ms: duration && (kind === "voice" || kind === "video") ? Math.min(Math.round(duration), 900000) : null,
       });
       if (messageError) {
-        await client().storage.from(CHAT_BUCKET).remove([path]).catch(() => {});
+        if (useR2) {
+          const token = await r2SessionToken();
+          await fetch("/api/media/chat/delete", { method: "POST",
+            headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+            body: JSON.stringify({ threadId: state.threadId, path }) }).catch(() => {});
+        } else await client().storage.from(CHAT_BUCKET).remove([path]).catch(() => {});
         throw messageError;
       }
       flash("Fichier envoyé.");
@@ -693,20 +752,39 @@
     const mime = String(file.type || "").toLowerCase().split(";")[0];
     const map = { "image/jpeg": ["jpg", "image"], "image/png": ["png", "image"], "image/webp": ["webp", "image"], "video/mp4": ["mp4", "video"], "video/webm": ["webm", "video"] };
     if (!map[mime]) return flash("Choisissez une image JPG, PNG, WebP ou une vidéo MP4/WebM.", true);
-    const path = state.user.id + "/" + newId() + "." + map[mime][0];
+    const statusId = newId();
+    const path = "r2/" + state.user.id + "/" + statusId + "." + map[mime][0];
+    let statusCreated = false;
     try {
-      const { error: uploadError } = await client().storage.from(STATUS_BUCKET).upload(path, file, { contentType: mime, cacheControl: "3600", upsert: false });
-      if (uploadError) throw uploadError;
       const { error } = await client().from("chat_statuses").insert({
-        user_id: state.user.id, kind: map[mime][1], body: "", media_path: path, media_mime: mime, audience: "contacts",
+        id: statusId, user_id: state.user.id, kind: map[mime][1], body: "",
+        media_path: path, media_mime: mime, audience: "contacts",
       });
-      if (error) {
-        await client().storage.from(STATUS_BUCKET).remove([path]).catch(() => {});
-        throw error;
-      }
+      if (error) throw error;
+      statusCreated = true;
+      const token = await r2SessionToken();
+      const response = await fetch("/api/media/status/upload", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token, "X-Status-Id": statusId,
+          "X-File-Size": String(file.size), "Content-Type": mime },
+        body: file,
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || "Envoi du statut dans R2 impossible.");
       flash("Statut publié pour 24 heures.");
       await renderInbox();
-    } catch (error) { flash(errorText(error), true); }
+    } catch (error) {
+      if (statusCreated) {
+        const token = await r2SessionToken().catch(() => null);
+        if (token) await fetch("/api/media/status/delete", {
+          method: "POST",
+          headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+          body: JSON.stringify({ statusId }),
+        }).catch(() => {});
+        await client().from("chat_statuses").delete().eq("id", statusId).catch(() => {});
+      }
+      flash(errorText(error), true);
+    }
   }
   async function openStatuses(userId, own = false) {
     const user = userId || state.user.id;
@@ -721,10 +799,20 @@
       if (!own && !status.seen) await rpc("chat_status_view", { p_id: status.id }).catch(() => {});
       let media = "";
       if (status.media_path) {
-        const { data } = await client().storage.from(STATUS_BUCKET).createSignedUrl(status.media_path, 600);
-        const url = data && data.signedUrl ? esc(data.signedUrl) : "";
+        let mediaUrl = null;
+        if (String(status.media_path).startsWith("r2/")) {
+          try {
+            const cacheKey = "status:" + status.id;
+            mediaUrl = state.r2MediaUrls.get(cacheKey);
+            if (!mediaUrl) mediaUrl = rememberMediaUrl(cacheKey, await r2MediaBlobUrl("/api/media/status/file?statusId=" + encodeURIComponent(status.id)));
+          } catch (_) {}
+        } else {
+          const { data } = await client().storage.from(STATUS_BUCKET).createSignedUrl(status.media_path, 600);
+          mediaUrl = data && data.signedUrl ? data.signedUrl : null;
+        }
+        const url = mediaUrl ? esc(mediaUrl) : "";
         if (url && status.kind === "image") media = '<img class="vxchat-status-media" src="' + url + '" alt="Statut">';
-        if (url && status.kind === "video") media = '<video class="vxchat-status-media" controls playsinline src="' + url + '"></video>';
+        if (url && status.kind === "video") media = '<video class="vxchat-status-media" controls playsinline preload="metadata" src="' + url + '"></video>';
       }
       statusHtml.push('<article style="padding:10px 0;border-bottom:1px solid #eee5dc">' +
         (media || '<p style="font-size:20px;line-height:1.45;text-align:center;white-space:pre-wrap">' + esc(status.body || "") + '</p>') +

@@ -26,6 +26,13 @@ function client() {
   }
   return window.sb;
 }
+const R2_SUPPORT_URLS = new Map();
+async function supportR2Token() {
+  const { data, error } = await client().auth.getSession();
+  const token = data && data.session && data.session.access_token;
+  if (error || !token) throw new Error("connexion_requise");
+  return token;
+}
 
 function cleanLimit(value) {
   const n = Number(value);
@@ -205,6 +212,18 @@ export async function uploadAttachment(ticketId, file) {
   const userId = await currentUserId();
   if (!userId) throw new Error("connexion_requise");
   const clean = validateAttachment(file);
+  if (["image/jpeg", "image/png", "image/webp"].includes(clean.type)) {
+    const token = await supportR2Token();
+    const response = await fetch("/api/media/support/upload", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "X-Ticket-Id": id,
+        "X-File-Size": String(file.size), "Content-Type": clean.type },
+      body: file,
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || !payload.path) throw new Error(payload.error || "piece_jointe_refusee");
+    return payload.path;
+  }
   const path = attachmentPath(id, userId, file);
   const { error } = await client()
     .storage.from(ATTACHMENT_BUCKET)
@@ -216,7 +235,21 @@ export async function uploadAttachment(ticketId, file) {
 export async function removeAttachment(ticketId, path) {
   const id = String(ticketId ?? "").trim();
   const clean = String(path ?? "").trim();
-  if (!id || !clean.startsWith(id + "/") || clean.includes("..")) return false;
+  if (!id || clean.includes("..")) return false;
+  if (clean.startsWith("r2/" + id + "/")) {
+    const token = await supportR2Token();
+    const response = await fetch("/api/media/support/delete", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ ticketId: id, path: clean }),
+    });
+    if (!response.ok) throw new Error("suppression_piece_jointe_refusee");
+    const previous = R2_SUPPORT_URLS.get(clean);
+    if (previous) URL.revokeObjectURL(previous);
+    R2_SUPPORT_URLS.delete(clean);
+    return true;
+  }
+  if (!clean.startsWith(id + "/")) return false;
   const { error } = await client().storage.from(ATTACHMENT_BUCKET).remove([clean]);
   if (error) throw new Error("suppression_piece_jointe_refusee");
   return true;
@@ -225,6 +258,20 @@ export async function removeAttachment(ticketId, path) {
 export async function signedAttachmentUrl(path) {
   const clean = String(path ?? "").trim();
   if (!clean) return null;
+  if (clean.startsWith("r2/")) {
+    if (R2_SUPPORT_URLS.has(clean)) return R2_SUPPORT_URLS.get(clean);
+    const parts = clean.split("/");
+    if (parts.length !== 4) return null;
+    const token = await supportR2Token();
+    const qs = new URLSearchParams({ ticketId: parts[1], path: clean });
+    const response = await fetch("/api/media/support/file?" + qs.toString(), {
+      headers: { Authorization: "Bearer " + token },
+    });
+    if (!response.ok) return null;
+    const objectUrl = URL.createObjectURL(await response.blob());
+    R2_SUPPORT_URLS.set(clean, objectUrl);
+    return objectUrl;
+  }
   const { data, error } = await client()
     .storage.from(ATTACHMENT_BUCKET)
     .createSignedUrl(clean, 600);

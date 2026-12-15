@@ -2072,11 +2072,20 @@ const isSeller=()=>S.profile&&S.profile.role==='seller';
 /* Images : la base ne garde qu'un chemin, l'URL se compose ici. */
 const STAGED_MEDIA_URLS = new Map();
 const STAGED_MEDIA_ASSETS = new Map();
+function isR2ImagePath(path){
+  const name=String(path||'').split('/').pop()||'';
+  return /^r2-[0-9a-f-]{36}\.(?:jpe?g|png|webp|avif)$/i.test(name);
+}
 function imgUrl(bucket,path){
   if(!path)return null;
   if(path.indexOf('demo:')===0)return IMG[path.slice(5)]||null;
-  if(/^(https?:|data:)/.test(path))return path;
+  if(/^(https?:|data:|blob:)/.test(path))return path;
   if(STAGED_MEDIA_URLS.has(path))return STAGED_MEDIA_URLS.get(path);
+  if(isR2ImagePath(path)){
+    const clean=bucket==='product-images'&&String(path).startsWith('product-images/')?String(path).slice('product-images/'.length):String(path);
+    const base=bucket==='profile-avatars'?'/media/avatars/':'/media/images/';
+    return base+clean.split('/').map(encodeURIComponent).join('/');
+  }
   return sb.storage.from(bucket).getPublicUrl(path).data.publicUrl;
 }
 function isR2VideoPath(path){
@@ -2091,7 +2100,7 @@ function videoUrl(path){
 }
 const prodImg=p=>imgUrl('product-images',p);
 const shopImg=p=>imgUrl('shop-logos',p);
-const avatarImg=p=>imgUrl(p&&(/(?:^|\/)avatar-[a-f0-9]{32}\.jpg$/i.test(p)||/^profile-avatars\//i.test(p)?'profile-avatars':'shop-logos'),p);
+const avatarImg=p=>imgUrl(p&&(isR2ImagePath(p)||/(?:^|\/)avatar-[a-f0-9]{32}\.jpg$/i.test(p)||/^profile-avatars\//i.test(p)?'profile-avatars':'shop-logos'),p);
 
 /* ==========================================================
    5. IMAGES — compression avant envoi
@@ -2204,39 +2213,93 @@ async function releaseMediaByPaths(paths,reason){
     return done;
   }catch(_){ return 0; }
 }
+async function r2SessionToken(){
+  const {data,error}=await sb.auth.getSession();
+  const token=data&&data.session&&data.session.access_token;
+  if(error||!token)throw new Error('Session VAlex requise pour envoyer ce média.');
+  return token;
+}
+async function r2ImagePreview(assetId){
+  const token=await r2SessionToken();
+  const response=await fetch('/api/media/image/preview?assetId='+encodeURIComponent(assetId),{
+    headers:{Authorization:'Bearer '+token}
+  });
+  if(!response.ok){
+    const payload=await response.json().catch(()=>({}));
+    throw new Error(payload.error||'Aperçu privé R2 indisponible.');
+  }
+  return URL.createObjectURL(await response.blob());
+}
+async function r2ImageDelete(assetId){
+  const token=await r2SessionToken();
+  const response=await fetch('/api/media/image/delete',{
+    method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+    body:JSON.stringify({assetId})
+  });
+  return response.ok;
+}
+function clearStagedMediaPreview(path){
+  const previous=STAGED_MEDIA_URLS.get(path);
+  if(previous&&String(previous).startsWith('blob:'))URL.revokeObjectURL(previous);
+  STAGED_MEDIA_URLS.delete(path);
+  STAGED_MEDIA_ASSETS.delete(path);
+}
 async function upload(bucket,file,max,q,opts){
   const blob=await shrink(file,max,q);
-  const randomId=()=>window.crypto&&window.crypto.randomUUID
-    ?window.crypto.randomUUID().replace(/-/g,'')
-    :Array.from({length:32},()=>Math.floor(Math.random()*16).toString(16)).join('');
-  const path=bucket==='profile-avatars'
-    ? S.user.id+'/avatar-'+randomId()+'.jpg'
-    : S.user.id+'/'+Date.now()+'-'+randomId()+'.jpg';
+  const randomUuid=()=>{
+    if(window.crypto&&typeof window.crypto.randomUUID==='function')return window.crypto.randomUUID();
+    if(!window.crypto||typeof window.crypto.getRandomValues!=='function')throw new Error('Générateur sécurisé indisponible.');
+    const bytes=window.crypto.getRandomValues(new Uint8Array(16));
+    bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;
+    const h=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+    return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);
+  };
   const staged=['product-images','shop-logos'].includes(bucket);
+  const path=staged||bucket==='profile-avatars'
+    ? S.user.id+'/r2-'+randomUuid()+'.jpg'
+    : S.user.id+'/'+Date.now()+'-'+randomUuid().replace(/-/g,'')+'.jpg';
+  if(bucket==='profile-avatars'){
+    const token=await r2SessionToken();
+    const response=await fetch('/api/media/avatar/upload',{
+      method:'POST',
+      headers:{Authorization:'Bearer '+token,'Content-Type':'image/jpeg','X-File-Size':String(blob.size)},
+      body:blob
+    });
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok||!result.path)throw new Error(result.error||'Envoi de la photo de profil impossible.');
+    return result.path;
+  }
   const targetBucket=staged?'media-staging':bucket;
   if(staged&&!(opts&&opts.shopId)&&!(S.shop&&S.shop.id))throw new Error('Sélectionnez une boutique avant de téléverser ce média.');
   const claimOptions=staged?{...(opts||{}),publishBucket:(opts&&opts.publishBucket)||bucket}:opts;
   const claim=await storageClaim(path,targetBucket,blob.size,claimOptions);
   if(staged&&!claim.active)throw new Error('La réservation sécurisée du média est indisponible. Aucun envoi public ne sera effectué.');
-  const {error}=await sb.storage.from(targetBucket).upload(path,blob,{contentType:'image/jpeg',upsert:false});
-  if(error){
-    await storageRelease(claim.assetId,'envoi echoue');
-    throw error;
-  }
   if(staged){
-    const {data:signed,error:signedError}=await sb.storage.from(targetBucket).createSignedUrl(path,300);
-    if(signedError||!signed?.signedUrl){
-      await sb.storage.from(targetBucket).remove([path]);
-      await storageRelease(claim.assetId,'URL de prévisualisation indisponible');
-      throw new Error('Impossible de créer l’aperçu privé du média.');
+    try{
+      const token=await r2SessionToken();
+      const response=await fetch('/api/media/image/upload',{
+        method:'POST',
+        headers:{Authorization:'Bearer '+token,'X-Media-Id':claim.assetId,'X-File-Size':String(blob.size),'Content-Type':'image/jpeg'},
+        body:blob
+      });
+      const result=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(result.error||'Envoi R2 de la photo impossible.');
+      const preview=await r2ImagePreview(claim.assetId);
+      STAGED_MEDIA_URLS.set(path,preview);
+      if(claim.assetId)STAGED_MEDIA_ASSETS.set(path,claim.assetId);
+    }catch(error){
+      await r2ImageDelete(claim.assetId).catch(()=>false);
+      await storageRelease(claim.assetId,'envoi R2 echoue');
+      throw error;
     }
-    STAGED_MEDIA_URLS.set(path,signed.signedUrl);
-    if(claim.assetId)STAGED_MEDIA_ASSETS.set(path,claim.assetId);
     if(bucket==='shop-logos'&&claim.assetId){
       const {data:decision,error:moderationError}=await sb.functions.invoke('valex-auto-moderate',{body:{assetId:claim.assetId}});
       if(moderationError)console.warn('[VAlex] contrôle IA du logo en attente',moderationError);
-      if(decision?.published){STAGED_MEDIA_URLS.delete(path);STAGED_MEDIA_ASSETS.delete(path);}
+      if(decision?.published)clearStagedMediaPreview(path);
     }
+  }else{
+    const {error}=await sb.storage.from(targetBucket).upload(path,blob,{contentType:'image/jpeg',upsert:false});
+    if(error)throw error;
   }
   return path;
 }
@@ -2245,8 +2308,16 @@ async function hydrateStagedMediaPreviews(paths){
   if(!list.length||!S.shop||!S.shop.id)return;
   const {data,error}=await sb.from('media_assets').select('id,storage_path').eq('shop_id',S.shop.id).eq('bucket','media-staging').in('storage_path',list);
   if(error)return;
-  list.forEach(path=>{STAGED_MEDIA_URLS.delete(path);STAGED_MEDIA_ASSETS.delete(path);});
+  list.forEach(path=>clearStagedMediaPreview(path));
   await Promise.all((data||[]).map(async a=>{
+    if(isR2ImagePath(a.storage_path)){
+      try{
+        const preview=await r2ImagePreview(a.id);
+        STAGED_MEDIA_URLS.set(a.storage_path,preview);
+        STAGED_MEDIA_ASSETS.set(a.storage_path,a.id);
+      }catch(error){console.warn('[VAlex] aperçu image R2 indisponible',a.id,error);}
+      return;
+    }
     const {data:signed,error:signError}=await sb.storage.from('media-staging').createSignedUrl(a.storage_path,300);
     if(!signError&&signed&&signed.signedUrl){
       STAGED_MEDIA_URLS.set(a.storage_path,signed.signedUrl);
@@ -2280,8 +2351,7 @@ async function attachStagedProductMedia(paths,productId){
     if(moderationError){console.warn('[VAlex] contrôle IA photo en attente',asset.id,moderationError);pending++;continue;}
     if(decision?.published){
       approved++;
-      STAGED_MEDIA_URLS.delete(asset.storage_path);
-      STAGED_MEDIA_ASSETS.delete(asset.storage_path);
+      clearStagedMediaPreview(asset.storage_path);
     }else if(decision?.status==='rejected')rejected++;
     else pending++;
   }
@@ -6527,8 +6597,11 @@ V.accountInfos=async function(){
   $('#view').insertAdjacentHTML('beforeend','<div class="card enter" style="margin-top:14px"><div class="card__h">'+ico('pin')+'<h3>Mes adresses de livraison</h3></div><div class="card__b">'+
     ((ad||[]).length?(ad||[]).map(a=>'<p style="font-size:14px;margin:0 0 6px"><b>'+esc(a.label||a.full_name||'')+'</b> · '+esc([a.city,a.department].filter(Boolean).join(', '))+(a.landmark?' · '+esc(a.landmark):'')+'</p>').join(''):'<p class="t-small">Aucune adresse pour l\'instant.</p>')+
     '<a class="btn btn--sm" href="#/adresses" style="margin-top:8px">Gérer mes adresses</a></div></div>');
-  $('#avF').onchange=async e=>{ const f=e.target.files[0]; if(!f)return; try{ const oldAvatar=S.profile&&S.profile.avatar_url; toast('Envoi de la photo…'); const path=await upload('profile-avatars',f,500,.82);
-    const {error}=await sb.from('profiles').update({avatar_url:path}).eq('id',S.user.id); if(error)throw error; if(oldAvatar&&oldAvatar!==path)await releaseMediaByPaths([oldAvatar],'avatar remplace'); await loadSession(); toast('Photo de profil changée.'); V.accountInfos(); }catch(err){fail(err,'Photo');} };
+  $('#avF').onchange=async e=>{ const f=e.target.files[0]; if(!f)return; let nextAvatar=null; try{ const oldAvatar=S.profile&&S.profile.avatar_url; toast('Envoi de la photo…'); nextAvatar=await upload('profile-avatars',f,500,.82);
+    const {error}=await sb.from('profiles').update({avatar_url:nextAvatar}).eq('id',S.user.id); if(error)throw error;
+    if(oldAvatar&&oldAvatar!==nextAvatar&&isR2ImagePath(oldAvatar)){const token=await r2SessionToken();await fetch('/api/media/avatar/delete',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({path:oldAvatar})}).catch(()=>{});}
+    await loadSession(); toast('Photo de profil changée.'); V.accountInfos();
+  }catch(err){if(nextAvatar&&isR2ImagePath(nextAvatar)&&(!S.profile||S.profile.avatar_url!==nextAvatar)){const token=await r2SessionToken().catch(()=>null);if(token)await fetch('/api/media/avatar/delete',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({path:nextAvatar})}).catch(()=>{});}fail(err,'Photo');} };
 };
 const _a=V.account;
 V.account=async function(){
@@ -7331,6 +7404,7 @@ V.chat=async function(cid){
   document.body.classList.add('inchat');
   const d=sessionStorage.getItem('valex_draft_'+cid); if(d){$('#mIn').value=d; sessionStorage.removeItem('valex_draft_'+cid);}
   let last=0, loading=false;
+  const legacyMediaUrls=new Map();
   const box=$('#msgs'), input=$('#mIn'), fileInput=$('#mFile'), sendButton=$('#mGo');
   const MAX_MESSAGE_IMAGE_INPUT=20*1024*1024, MAX_MESSAGE_IMAGE_UPLOAD=5*1024*1024;
   let recordedAudioFile=null, mediaRecorder=null, audioChunks=[];
@@ -7350,15 +7424,27 @@ V.chat=async function(cid){
     const rendered=await Promise.all(rows.filter(m=>Number(m.id)>last).map(async m=>{
       let image='';
       if(m.attachment_path){
-        try{
-          const {data,error}=await sb.storage.from('message-attachments').createSignedUrl(m.attachment_path,86400);
-          if(!error&&data&&data.signedUrl){
-            if(String(m.attachment_mime||'').startsWith('audio/')) image='<audio class="msg-audio" controls preload="metadata" src="'+attr(data.signedUrl)+'"></audio><a class="msg-download" href="'+attr(data.signedUrl+(data.signedUrl.includes('?')?'&':'?')+'download=valex-audio.'+audioExtension(m.attachment_mime))+'">Télécharger l’audio</a>';
-            else image='<button type="button" class="msg-image-open" aria-label="Ouvrir la photo en grand"><img class="msg-attachment" src="'+attr(data.signedUrl)+'" alt="Photo jointe" loading="lazy"></button><a class="msg-download" href="'+attr(data.signedUrl+(data.signedUrl.includes('?')?'&':'?')+'download=valex-photo.jpg')+'">Télécharger la photo</a>';
-          }
-        }catch(_){}
-      }
-      const body=esc(m.body||'').replace(/\n/g,'<br>');
+         try{
+           let attachmentUrl=null;
+           if(String(m.attachment_path).startsWith('r2/')){
+             const token=await r2SessionToken();
+             const qs=new URLSearchParams({conversationId:cid,path:m.attachment_path});
+             const response=await fetch('/api/media/legacy-chat/file?'+qs.toString(),{headers:{Authorization:'Bearer '+token}});
+             if(response.ok){
+               attachmentUrl=URL.createObjectURL(await response.blob());
+               legacyMediaUrls.set(String(m.id),attachmentUrl);
+             }else throw new Error('private_attachment_unavailable');
+           }else{
+             const {data,error}=await sb.storage.from('message-attachments').createSignedUrl(m.attachment_path,86400);
+             if(!error&&data&&data.signedUrl)attachmentUrl=data.signedUrl;
+           }
+           if(attachmentUrl){
+             if(String(m.attachment_mime||'').startsWith('audio/')) image='<audio class="msg-audio" controls preload="metadata" src="'+attr(attachmentUrl)+'"></audio><a class="msg-download" href="'+attr(attachmentUrl)+'" download="valex-audio.'+audioExtension(m.attachment_mime)+'">Télécharger l’audio</a>';
+             else image='<button type="button" class="msg-image-open" aria-label="Ouvrir la photo en grand"><img class="msg-attachment" src="'+attr(attachmentUrl)+'" alt="Photo jointe" loading="lazy"></button><a class="msg-download" href="'+attr(attachmentUrl)+'" download="valex-photo.jpg">Télécharger la photo</a>';
+           }
+         }catch(_){}
+       }
+       const body=esc(m.body||'').replace(/\n/g,'<br>');
       const inner=body+(image|| (m.attachment_path?'<em class="msg-image-error">Photo indisponible</em>':''));
       last=Math.max(last,Number(m.id)||0);
       return '<div class="msg'+(m.sender_id===S.user.id?' me':'')+'"><span>'+inner+'</span><em>'+fdt(m.created_at)+'</em></div>';
@@ -7387,6 +7473,8 @@ V.chat=async function(cid){
     clearInterval(timer);
     if(channel&&sb.removeChannel)sb.removeChannel(channel);
     document.body.classList.remove('inchat');
+     for(const url of legacyMediaUrls.values())URL.revokeObjectURL(url);
+     legacyMediaUrls.clear();
     window.removeEventListener('hashchange',stop);
   };
   window.addEventListener('hashchange',stop);
@@ -7472,9 +7560,15 @@ V.chat=async function(cid){
         uploadMime=String(uploadFile.type||inferredType).toLowerCase().split(';')[0];
         const ext=audio?audioExtension(uploadMime):(uploadMime==='image/jpeg'?'jpg':uploadMime==='image/png'?'png':uploadMime==='image/webp'?'webp':null);
         if(!ext||(!audio&&!['image/jpeg','image/png','image/webp'].includes(uploadMime)))throw new Error('Format non pris en charge. Utilisez JPG, PNG, WebP ou un audio WebM, OGG ou MP4.');
-        path=S.user.id+'/'+cid+'/'+uuid()+'.'+ext;
-        const {error:uploadError}=await sb.storage.from('message-attachments').upload(path,uploadFile,{cacheControl:'3600',contentType:uploadMime,upsert:false});
-        if(uploadError)throw uploadError;
+        const token=await r2SessionToken();
+        const response=await fetch('/api/media/legacy-chat/upload',{
+          method:'POST',
+          headers:{Authorization:'Bearer '+token,'X-Conversation-Id':cid,'X-File-Size':String(uploadFile.size),'Content-Type':uploadMime},
+          body:uploadFile
+        });
+        const payload=await response.json().catch(()=>({}));
+        if(!response.ok||!payload.path)throw new Error(payload.error||'Envoi R2 de la pièce jointe impossible.');
+        path=payload.path;
       }
       const {error:insertError}=await sb.from('messages').insert({
         conversation_id:cid,sender_id:S.user.id,body:text,ref_product:c.product_id||null,
@@ -7484,7 +7578,12 @@ V.chat=async function(cid){
       input.value='';input.style.height='auto';fileInput.value='';recordedAudioFile=null;$('#mFileNote').textContent='';
       await load();
     }catch(e){
-      if(path)await sb.storage.from('message-attachments').remove([path]).catch(()=>{});
+      if(path&&String(path).startsWith('r2/')){
+        const token=await r2SessionToken().catch(()=>null);
+        if(token)await fetch('/api/media/legacy-chat/delete',{method:'POST',
+          headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+          body:JSON.stringify({conversationId:cid,path})}).catch(()=>{});
+      }else if(path)await sb.storage.from('message-attachments').remove([path]).catch(()=>{});
       fail(e,'Envoi du message');
     }finally{sendButton.disabled=false;$('#mAttach').disabled=false;$('#mRecord').disabled=false;}
   };
