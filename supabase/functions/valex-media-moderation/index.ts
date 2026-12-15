@@ -66,7 +66,7 @@ Deno.serve(async (req: Request) => {
   if (action === "preview") {
     const assetId = String(body?.assetId || "");
     const { data: visible, error: accessError } = await user.from("media_assets")
-      .select("id,bucket,storage_path").eq("id", assetId).in("bucket", ["media-staging", "video-staging"]).maybeSingle();
+      .select("id,bucket,storage_path,kind").eq("id", assetId).in("bucket", ["media-staging", "video-staging"]).maybeSingle();
     if (accessError || !visible) return json({ error: "asset_not_visible" }, 403);
     if (visible.kind === "image" && isR2ImagePath(visible.storage_path)) {
       return json({ r2Preview: true, assetId, expiresIn: 300 });
