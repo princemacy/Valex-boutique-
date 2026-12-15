@@ -1048,12 +1048,14 @@ const R2_CHAT_EXT = {
   "video/mp4":"mp4","video/webm":"webm"
 };
 function r2ChatMessagePath(path, userId, threadId) {
-  return new RegExp("^" + userId.replace(/-/g,"\\\\-") + "/" + threadId.replace(/-/g,"\\\\-") +
-    "/[0-9a-f-]{36}\\\\.(?:jpg|png|webp|mp4|webm)$","i").test(String(path||""));
+  const parts=String(path||"").split("/");
+  return parts.length===3&&parts[0]===userId&&parts[1]===threadId&&
+    /^[0-9a-f-]{36}\.(?:jpg|png|webp|mp4|webm)$/i.test(parts[2]);
 }
 function r2ChatStatusPath(path, userId) {
-  return new RegExp("^r2/" + userId.replace(/-/g,"\\\\-") +
-    "/[0-9a-f-]{36}\\\\.(?:jpg|png|webp|mp4|webm)$","i").test(String(path||""));
+  const parts=String(path||"").split("/");
+  return parts.length===3&&parts[0]==="r2"&&parts[1]===userId&&
+    /^[0-9a-f-]{36}\.(?:jpg|png|webp|mp4|webm)$/i.test(parts[2]);
 }
 async function r2ChatCanSend(identity, threadId) {
   const response = await fetch(SB + "/rest/v1/rpc/chat_can_send", {
