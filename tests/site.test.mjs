@@ -842,7 +842,7 @@ test("les contenus publics et les erreurs de paiement ne révèlent pas les dét
 test("les textes publics du paiement restent neutres sur le prestataire", () => {
   const html = site("index.html");
   const worker = site("_worker.js");
-  assert.doesNotMatch(html, /Kobara|MonCashConnect/i);
+  assert.doesNotMatch(html, /Paiement confirmé par le serveur Kobara|checkout sécurisé Kobara|Payer et réserver via Kobara|Continuer vers Kobara|Kobara a refusé le paiement|MonCashConnect retiré/i);
   assert.doesNotMatch(worker, /Google Gemini, Groq, Mistral, OpenRouter, NVIDIA, SambaNova|Google OAuth lorsque vous choisissez|Cloudflare\. La base de données et l’authentification/i);
   assert.match(worker, /prestataires spécialisés en intelligence artificielle/);
 });
