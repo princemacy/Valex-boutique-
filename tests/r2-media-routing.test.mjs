@@ -16,12 +16,12 @@ test("the existing R2 bucket is the private binary store for all newly uploaded 
   ]) assert.ok(worker.includes(route), "missing R2 route " + route);
   assert.match(worker, /r2ImageKey\("staging", path\)/);
   assert.match(worker, /r2ImageKey\("public", path\)/);
-  assert.match(worker, /visibility: "private"/);
-  assert.match(worker, /visibility: "public"/);
-  assert.match(worker, /scope:\\s*"profile-avatar"/);
-  assert.match(worker, /scope:\\s*"chat-attachment"/);
-  assert.match(worker, /scope:\\s*"chat-status"/);
-  assert.match(worker, /scope:\\s*"support-image"/);
+  assert.match(worker, /visibility:\s*"private"/);
+  assert.match(worker, /visibility:\s*"public"/);
+  assert.match(worker, /scope:\s*"profile-avatar"/);
+  assert.match(worker, /scope:\s*"chat-attachment"/);
+  assert.match(worker, /scope:\s*"chat-status"/);
+  assert.match(worker, /scope:\s*"support-image"/);
   assert.match(worker, /r2ServeObject\(request, object/);
 });
 
