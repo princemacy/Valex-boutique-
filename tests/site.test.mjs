@@ -1343,7 +1343,7 @@ test("recharges acheteur: retenue, montant net et limites 100 HTG à 1M HTG",()=
 
 
 test("buyer wallet internal transfers charge 1.90% to the recipient without Kobara",()=>{
- const js=site("buyer-wallet.js"),edge=repoFile("supabase/functions/valex-kobara/index.ts"),migration=repoFile("sql/2026-12-14-transaction-commission-1-9.sql");
+ const js=site("buyer-wallet.js"),edge=repoFile("supabase/functions/valex-kobara/index.ts"),migration=repoFile("supabase/migrations/20261215010000_valex_transaction_commission_1_9.sql");
  assert.match(js,/buyer_wallet_payout_get/);assert.match(js,/buyer_wallet_payout_set/);assert.match(js,/buyer_wallet_internal_transfer/);
  assert.ok(js.includes("fee=Math.round(a*190)/10000"));
  assert.ok(js.includes("Commission VAlex (1,90 %)"));
