@@ -9,7 +9,7 @@
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
 // Invalidation explicite du cache précédent (v52 : négociation des commissions partenaires).
-const CACHE = "valex-static-v52";
+const CACHE = "valex-static-v53";
 const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
 const PUBLIC_IMAGE_CACHE_LIMIT = 50;
 const PUBLIC_IMAGE_MAX_BYTES = 1000000;
@@ -40,6 +40,8 @@ const PRECACHE = [
   "/navigation-haitienne.js?v=20261211-1",
   "/account-messaging.css?v=20261211-5",
   "/chat-viewport.js?v=20261211-2",
+  "/chat-v2.js?v=20261215-1",
+  "/chat-v2.css?v=20261215-1",
   "/video-upload.js?v=20261214-progress1",
   "/video-upload.css?v=20261214-progress1",
   "/moncash.svg",
