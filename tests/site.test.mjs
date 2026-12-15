@@ -944,6 +944,12 @@ test("le nouvel espace partenaires est chargé, distinct du programme ambassadeu
 });
 
 
+test("VAlex AI Hub et le tableau partenaire ne révèlent pas de noms de fournisseurs", () => {
+  const partner = site("partner-dashboard.js");
+  assert.ok(partner.includes('label.placeholder = "Nom de la clé (ex. clé personnelle)"'));
+  assert.doesNotMatch(partner, /ChatGPT|OpenAI|Gemini|Claude|Kobara|Tranzak/i);
+});
+ 
 test("VAlex AI Hub masque les fournisseurs et réserve les assistants Pro côté serveur", () => {
   const hub = site("ai-hub.js");
   const agent = site("agent.js");

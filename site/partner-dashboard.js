@@ -1009,7 +1009,7 @@
     } catch (e) { status(products, "Impossible de charger vos codes : " + safeError(e), "error"); }
     const keysCard = card(body, "Clés d’accès IA", "Créez une clé par intégration et révoquez-la dès que nécessaire.");
     const form = add(keysCard, el("div", null, "partner-api-key-form")), label = add(form, el("input"));
-    label.type = "text"; label.maxLength = 64; label.placeholder = "Nom de la clé (ex. ChatGPT personnel)"; label.setAttribute("aria-label", "Nom de la clé API");
+    label.type = "text"; label.maxLength = 64; label.placeholder = "Nom de la clé (ex. clé personnelle)"; label.setAttribute("aria-label", "Nom de la clé API");
     const expiry = add(form, el("select"));
     [["90","90 jours"],["30","30 jours"],["180","180 jours"],["365","1 an"],["0","Sans expiration"]].forEach(([v,t]) => { const op = el("option", t); op.value = v; expiry.appendChild(op); }); expiry.value = "90";
     const scopes = add(form, el("div", null, "partner-api-scopes"));
