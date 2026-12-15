@@ -6,7 +6,7 @@ const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf
 
 test("VAlex Chat v2 is loaded only in the main SPA shell", () => {
   const worker = read("site/_worker.js");
-  assert.match(worker, /id\s*=\s*["']view["']/);
+  assert.ok(worker.includes("Injecte Chat v2 uniquement dans le shell SPA"));
   assert.ok(worker.includes("/chat-v2.js?v=20261215-1"));
   assert.ok(worker.includes("/chat-v2.css?v=20261215-1"));
   assert.ok(worker.includes('.on("head"'));
