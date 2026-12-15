@@ -555,7 +555,12 @@
       const recent = card(host, "Collaborations récentes", "Vue rapide des contrats liés à vos boutiques.");
       const own = d.agreements.filter(x => x.seller_id === S.user.id).slice(0, 4);
       if (!own.length) empty(recent, "Aucun partenariat accepté", "Envoyez une invitation pour commencer une collaboration.");
-      own.forEach(x => { const invitation = d.invitations.find(i => i.id === x.invitation_id); agreementCard(recent, x, d.shopNames[x.shop_id], true, invitation && invitation.invited_email); });
+      own.forEach(x => {
+        const invitation = d.invitations.find(i => i.id === x.invitation_id);
+        const request = (d.requests || []).find(r => r.agreement_id === x.id && r.side === "seller");
+        const partnerName = invitation?.invited_email || request?.requester_display_name || request?.requester_username || null;
+        agreementCard(recent, x, d.shopNames[x.shop_id], true, partnerName);
+      });
       add(recent, button("Voir toutes les collaborations", "btn--quiet", () => { location.hash = OWNER_ROUTE + "/collaborations"; }));
     } else {
       const recent = card(host, "Boutiques associées", "Les boutiques visibles sont celles publiées et actives.");
@@ -643,11 +648,18 @@
         })
         .filter(x => {
           const invitation = d.invitations.find(i => i.id === x.invitation_id);
+          const request = (d.requests || []).find(r => r.agreement_id === x.id && r.side === "seller");
+          const partnerName = invitation?.invited_email || request?.requester_display_name || request?.requester_username || "";
           const needle = S.query.toLowerCase();
-          return (d.shopNames[x.shop_id] || "").toLowerCase().includes(needle) || String(invitation && invitation.invited_email || "").toLowerCase().includes(needle);
+          return (d.shopNames[x.shop_id] || "").toLowerCase().includes(needle) || String(partnerName).toLowerCase().includes(needle);
         });
       if (!rows.length) empty(list, "Aucun résultat", "Essayez un autre filtre ou une autre recherche.");
-      rows.forEach(x => { const invitation = d.invitations.find(i => i.id === x.invitation_id); agreementCard(list, x, d.shopNames[x.shop_id], true, invitation && invitation.invited_email); });
+      rows.forEach(x => {
+        const invitation = d.invitations.find(i => i.id === x.invitation_id);
+        const request = (d.requests || []).find(r => r.agreement_id === x.id && r.side === "seller");
+        const partnerName = invitation?.invited_email || request?.requester_display_name || request?.requester_username || null;
+        agreementCard(list, x, d.shopNames[x.shop_id], true, partnerName);
+      });
     }
     fill();
   }
@@ -877,7 +889,7 @@
     form.addEventListener("submit", e => e.preventDefault());
   }
   function renderContracts(host, d) {
-    const body = card(host, "Mes contrats", "Contrats acceptés avec les boutiques qui vous ont invité.");
+    const body = card(host, "Mes contrats", "Contrats dont les conditions financières ont été acceptées par les deux parties.");
     const rows = d.agreements.filter(x => x.partner_id === S.user.id);
     if (!rows.length) empty(body, "Aucun contrat partenaire", "Lorsqu’un propriétaire vous invitera, vous pourrez examiner et accepter les conditions depuis le lien reçu par e-mail.");
     rows.forEach(x => agreementCard(body, x, d.shopNames[x.shop_id], false));
