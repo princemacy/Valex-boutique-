@@ -64,7 +64,7 @@
   const emailStatusText = s => ({
     not_sent: "E-mail non envoyé",
     failed: "Échec d’envoi — nouvelle tentative possible",
-    accepted_by_provider: "Accepté par Brevo — livraison à confirmer",
+    accepted_by_provider: "Accepté par le service e-mail — livraison à confirmer",
     sent: "Envoyé — livraison à confirmer",
     delivered: "Livré à la boîte du destinataire",
     opened: "E-mail ouvert",
@@ -72,7 +72,7 @@
     deferred: "Livraison différée",
     soft_bounce: "Refus temporaire du serveur destinataire",
     hard_bounce: "Adresse rejetée définitivement",
-    blocked: "Message bloqué par Brevo",
+    blocked: "Message bloqué par le service e-mail",
     spam: "Signalé comme indésirable",
     invalid: "Adresse invalide",
     error: "Erreur de livraison"
@@ -353,7 +353,7 @@
         feedback.className = "partner-form-feedback error";
         return false;
       }
-      feedback.textContent = "Brevo a accepté le message pour " + normalized + ". La livraison sera confirmée séparément dans le suivi de l’invitation · expiration " + date(invitation.expires_at) + ".";
+      feedback.textContent = "Le service e-mail a accepté le message pour " + normalized + ". La livraison sera confirmée séparément dans le suivi de l’invitation · expiration " + date(invitation.expires_at) + ".";
       feedback.className = "partner-form-feedback success";
       return true;
     } catch (e) {
