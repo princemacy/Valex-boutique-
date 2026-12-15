@@ -8,7 +8,7 @@
 // message, notification privee, KYC) n'entre dans le cache. Aucun contenu de
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
-// Invalidation explicite du cache précédent (v52 : négociation des commissions partenaires).
+// Invalidation explicite du cache précédent (v53 : intégration VAlex Chat v2).
 const CACHE = "valex-static-v53";
 const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
 const PUBLIC_IMAGE_CACHE_LIMIT = 50;
