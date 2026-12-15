@@ -61,7 +61,7 @@ AS $function$
 begin
   raise exception 'Les événements de négociation sont immuables.';
 end;
-$function$
+$function$;
 
 revoke all on function private.block_seller_partner_negotiation_event_mutation() from public,anon,authenticated;
 drop trigger if exists seller_partner_negotiation_events_immutable on private.seller_partner_negotiation_events;
@@ -197,7 +197,7 @@ begin
   );
   return v_agreement;
 end;
-$function$
+$function$;
 
 revoke all on function private.seller_partner_finalize_request(uuid) from public,anon,authenticated;
 
@@ -282,7 +282,7 @@ begin
   );
   return v_id;
 end;
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION public.seller_partner_request_create(p_shop_id uuid)
  RETURNS uuid
@@ -291,7 +291,7 @@ CREATE OR REPLACE FUNCTION public.seller_partner_request_create(p_shop_id uuid)
  SET search_path TO 'pg_catalog', 'public', 'private', 'pg_temp'
 AS $function$
   select public.seller_partner_request_create(p_shop_id, 500, true);
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION public.seller_partner_request_accept(p_request_id uuid)
  RETURNS uuid
@@ -302,7 +302,7 @@ AS $function$
 begin
   return private.seller_partner_finalize_request(p_request_id);
 end;
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION public.seller_partner_request_counter(p_request_id uuid, p_counter_rate_bps integer, p_note text DEFAULT NULL::text)
  RETURNS boolean
@@ -359,7 +359,7 @@ begin
   );
   return true;
 end;
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION public.seller_partner_request_respond(p_request_id uuid, p_accept boolean)
  RETURNS uuid
@@ -408,7 +408,7 @@ begin
   );
   return null;
 end;
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION public.seller_partner_request_negotiation_list()
  RETURNS TABLE(request_id uuid, shop_id uuid, shop_name text, requester_display_name text, requester_username text, seller_display_name text, status text, expires_at timestamp with time zone, created_at timestamp with time zone, decided_at timestamp with time zone, side text, requested_commission_rate_bps integer, counter_commission_rate_bps integer, counter_note text, countered_at timestamp with time zone, responded_at timestamp with time zone, final_commission_rate_bps integer, agreement_id uuid, negotiation_history jsonb)
@@ -449,7 +449,7 @@ begin
   order by r.created_at desc
   limit 100;
 end;
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION public.seller_partner_request_cancel(p_request_id uuid)
  RETURNS boolean
@@ -482,7 +482,7 @@ begin
   );
   return true;
 end;
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION public.seller_partner_request_decide(p_request_id uuid, p_accept boolean)
  RETURNS jsonb
@@ -527,7 +527,7 @@ begin
   where id=v_request.id;
   return jsonb_build_object('status','invited','request_id',v_request.id,'invitation',v_invitation);
 end;
-$function$
+$function$;
 
 
 revoke all on function public.seller_partner_request_create(uuid,integer,boolean) from public,anon;
