@@ -53,3 +53,26 @@
   .vx-video-upload-card{animation:none}
   .vx-video-upload-fill{transition:none}
 }
+/* Le bouton + du fil devient un indicateur circulaire pendant le transfert réel. */
+.feed__add.vx-video-upload-active{
+  display:grid!important;place-items:center!important;padding:0!important;
+  background:transparent!important;border:0!important;box-shadow:none!important;
+  opacity:1!important;cursor:progress!important
+}
+.feed__add.vx-video-upload-active:disabled{opacity:1!important}
+.vx-video-upload-button-ring{
+  --vx-upload-angle:0deg;position:relative;display:grid;place-items:center;
+  width:40px;height:40px;flex:none;border-radius:50%;
+  background:conic-gradient(#ff6a00 var(--vx-upload-angle),#e9e7e2 0);
+  color:#171717;font-size:10px;font-weight:800;font-variant-numeric:tabular-nums
+}
+.vx-video-upload-button-ring::before{
+  content:"";position:absolute;inset:4px;border-radius:50%;background:#fffdf9
+}
+.vx-video-upload-button-ring span{position:relative;z-index:1}
+.feed__add.vx-video-upload-button-complete .vx-video-upload-button-ring{
+  background:conic-gradient(#218b52 360deg,#e9e7e2 0);color:#176a3d
+}
+.feed__add.vx-video-upload-button-error .vx-video-upload-button-ring{
+  background:conic-gradient(#c43b32 var(--vx-upload-angle),#e9e7e2 0);color:#98251f
+}
