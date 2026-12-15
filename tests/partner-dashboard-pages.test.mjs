@@ -20,7 +20,7 @@ test("l'espace propriétaire reste sous la route SPA reconnue par index.html", (
 });
 
 test("envoyer une invitation est une page distincte de l'historique", () => {
-  assert.match(dashboard, /\["invite", "Envoyer une invitation"\]/);
+  assert.match(dashboard, /\["invite", "Inviter un partenaire"\]/);
   assert.match(dashboard, /S\.tab === "invite" && S\.mode === "seller"\) invitationComposer/);
   const start = dashboard.indexOf("function renderInvitations(");
   const end = dashboard.indexOf("\n  function ", start + 10);
@@ -42,6 +42,6 @@ test("le menu conserve les rubriques utiles des deux rôles", () => {
 
 test("le compte expose un seul raccourci vers les partenariats et l’influence", () => {
   assert.match(accountPrograms, /Partenariats & influence/);
-  assert.doesNotMatch(accountPrograms, /valex-ambassador-link/);
-  assert.doesNotMatch(accountPrograms, /valex-owner-partnerships-link/);
+  assert.equal((accountPrograms.match(/const partnerLink = routeLink/g) || []).length, 1);
+  assert.doesNotMatch(accountPrograms, /routeLink\(href, "Ambassadeur \/ partenaire"/);
 });
