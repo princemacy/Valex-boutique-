@@ -144,3 +144,18 @@ Tranzak reste `active=false` et `mode='test'` tant que :
 6. le compte marchand Tranzak est approuvé pour le Live.
 
 Kobara reste donc le seul fournisseur de paiement actuellement en production.
+
+## 11. Vérifications réelles du 15 décembre 2026
+
+- La ligne `tranzak` a été passée à `mode='live'` tout en restant `active=false`. Kobara demeure `live/active`.
+- La clé Live Tranzak a répondu `HTTP 200` sur `GET /api/gateway/v1/payment-methods` ; l'API retourne `environment='live'`, MonCash `available=true` et NatCash `available=true`.
+- La clé Test a répondu `HTTP 200` sur le même endpoint ; l'API retourne `environment='test'`.
+- Une session Sandbox NatCash de 20 HTG a été créée via `POST /api/gateway/v1/checkout-sessions` avec `HTTP 201` et `test_mode=true`. Transaction test : `17973454561457` ; session : `cs_wtme6y9ytikcei3kywsuf8spxwx2c6uu`.
+- `GET /api/gateway/v1/payments/17973454561457` a répondu `HTTP 200` et a rendu la même transaction en `processing`. Aucun paiement n'a été finalisé et aucun fonds réel n'a été déplacé.
+- Les cartes bancaires sont `available=false` en Live avec `reason='not_approved'`. Elles restent hors production jusqu'à approbation Tranzak.
+- Le propriétaire indique que le secret webhook est déjà configuré dans les secrets Supabase. Son chargement effectif dans une future fonction Edge Tranzak et la vérification d'une signature entrante doivent encore être contrôlés dans le runtime.
+- Ces appels valident l'authentification Live/Test, la lecture des moyens et la création/lecture d'une session Sandbox. Ils ne valident pas encore le webhook, le crédit du portefeuille, le règlement comptable, ni le flux de retour navigateur.
+
+## 12. Point de mise en service restant
+
+Le passage de `payment_providers.mode` à `live` sélectionne les identifiants de production ; il ne signifie pas que le fournisseur est prêt à encaisser dans VAlex. Conserver `active=false` jusqu'à ce que `valex-tranzak` soit déployée avec création de recharge, webhook HMAC-SHA256, rapprochement serveur, crédit idempotent du portefeuille et tests de non-régression. Le même principe s'applique au portefeuille comme moyen de paiement unique pour les achats VAlex : la règle doit être imposée dans les RPC côté serveur, pas seulement dans les écrans.
