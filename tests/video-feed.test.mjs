@@ -39,7 +39,7 @@ test("AI-selected product videos are surfaced through the existing product video
   const intentMigration = read("supabase/migrations/20261215173000_video_publication_type.sql");
   assert.ok(intentMigration.includes("add column if not exists publication_type text not null default 'general'"));
   assert.ok(intentMigration.includes("video_posts_guard_publication_type"));
-  assert.ok(intentMigration.includes("NEW.publication_type IS DISTINCT FROM OLD.publication_type"));
+  assert.ok(intentMigration.includes("new.publication_type is distinct from old.publication_type"));
 });
 
 test("l’accueil et le fil n’exposent que les vidéos réellement publiées", () => {
