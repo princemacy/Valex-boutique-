@@ -163,15 +163,22 @@ function isR2VideoPath(path) {
   const parts = String(path || "").split("/");
   return parts.length === 2 && /^r2-[0-9a-f-]{36}\.(?:mp4|webm|mov)$/i.test(parts[1]);
 }
+function isR2ImagePath(path) {
+  const parts = String(path || "").split("/");
+  return parts.length === 2 && /^r2-[0-9a-f-]{36}\.(?:jpe?g|png|webp|avif)$/i.test(parts[1]);
+}
 export async function previewMedia(assetId) {
   const sb = client();
   const { data: media, error: mediaError } = await sb.from("media_assets")
     .select("kind,storage_path").eq("id", assetId).maybeSingle();
-  if (!mediaError && media?.kind === "video" && isR2VideoPath(media.storage_path)) {
+  const r2Video = !mediaError && media?.kind === "video" && isR2VideoPath(media.storage_path);
+  const r2Image = !mediaError && media?.kind === "image" && isR2ImagePath(media.storage_path);
+  if (r2Video || r2Image) {
     const { data: auth, error: authError } = await sb.auth.getSession();
     const token = auth?.session?.access_token;
-    if (authError || !token) throw new Error("Session VAlex requise pour prévisualiser cette vidéo.");
-    const response = await fetch("/api/media/video/preview?assetId=" + encodeURIComponent(assetId), {
+    if (authError || !token) throw new Error("Session VAlex requise pour prévisualiser ce média.");
+    const endpoint = r2Video ? "/api/media/video/preview?assetId=" : "/api/media/image/preview?assetId=";
+    const response = await fetch(endpoint + encodeURIComponent(assetId), {
       headers: { Authorization: "Bearer " + token },
     });
     if (!response.ok) {
