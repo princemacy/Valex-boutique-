@@ -11,7 +11,23 @@ DECLARE
   transfer_count integer;
   mismatch_caught boolean := false;
   second_result jsonb;
+  quote jsonb;
 BEGIN
+  quote := public.fee_quote('sale',10000,true,false);
+  IF (quote->>'seller_commission_cents')::bigint <> 190
+     OR (quote->>'kobara') IS NOT NULL AND (quote->>'total_fee_cents')::bigint <> 580 THEN
+    RAISE EXCEPTION 'Seller sale commission must be 1.90%% and Kobara processing must remain separate.';
+  END IF;
+  quote := public.fee_quote('internal_transfer',10000,false,false);
+  IF (quote->>'recipient_commission_cents')::bigint <> 190
+     OR (quote->>'total_fee_cents')::bigint <> 190 THEN
+    RAISE EXCEPTION 'Recipient transfer commission must be 1.90%%.';
+  END IF;
+  quote := public.fee_quote('withdrawal',10000,false,false);
+  IF (quote->>'total_fee_cents')::bigint <> 500 THEN
+    RAISE EXCEPTION 'Wallet withdrawal fee must remain 5%%.';
+  END IF;
+
   INSERT INTO public.profiles(id, username) VALUES
     (sender, 'sender-test'),
     (recipient, 'recipient-test'),
@@ -24,17 +40,17 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub', sender::text, true);
   result := public.buyer_wallet_internal_transfer(sender, 'recipient-test', 10000, 'test-idempotency-0001');
 
-  IF (result->>'fee_cents')::bigint <> 50 THEN
-    RAISE EXCEPTION 'Expected 50 basis points fee (50 cents), got %', result->>'fee_cents';
+  IF (result->>'fee_cents')::bigint <> 190 THEN
+    RAISE EXCEPTION 'Expected 1.90 percent fee (190 cents), got %', result->>'fee_cents';
   END IF;
-  IF (result->>'net_cents')::bigint <> 9950 THEN
-    RAISE EXCEPTION 'Expected net 9950 cents, got %', result->>'net_cents';
+  IF (result->>'net_cents')::bigint <> 9810 THEN
+    RAISE EXCEPTION 'Expected net 9810 cents, got %', result->>'net_cents';
   END IF;
 
   SELECT balance_cents INTO sender_balance FROM public.buyer_wallets WHERE user_id = sender;
   SELECT balance_cents INTO recipient_balance FROM public.buyer_wallets WHERE user_id = recipient;
   SELECT fee_cents INTO fee FROM public.valex_internal_transfer_fees;
-  IF sender_balance <> 40000 OR recipient_balance <> 10950 OR fee <> 50 THEN
+  IF sender_balance <> 40000 OR recipient_balance <> 10810 OR fee <> 190 THEN
     RAISE EXCEPTION 'Unexpected balances/fee: sender %, recipient %, fee %', sender_balance, recipient_balance, fee;
   END IF;
 
@@ -54,7 +70,7 @@ BEGIN
   SELECT balance_cents INTO sender_balance FROM public.buyer_wallets WHERE user_id = sender;
   SELECT balance_cents INTO recipient_balance FROM public.buyer_wallets WHERE user_id = recipient;
   SELECT count(*) INTO transfer_count FROM public.buyer_wallet_transfers;
-  IF sender_balance <> 40000 OR recipient_balance <> 10950 OR transfer_count <> 1 THEN
+  IF sender_balance <> 40000 OR recipient_balance <> 10810 OR transfer_count <> 1 THEN
     RAISE EXCEPTION 'Idempotent retry changed balances or created a second transfer';
   END IF;
 
@@ -70,6 +86,6 @@ BEGIN
     RAISE EXCEPTION 'anon must not be allowed to execute the transfer RPC';
   END IF;
 
-  RAISE NOTICE 'PASS: 0.50 percent fee, sender-scoped idempotency, mismatched retry rejection, balances, and grants';
+  RAISE NOTICE 'PASS: 1.90 percent recipient fee, 5 percent wallet fee, separate Kobara fee, sender-scoped idempotency, balances, and grants';
 END;
 $$;
