@@ -845,6 +845,18 @@ test("les textes publics du paiement restent neutres sur le prestataire", () => 
   assert.doesNotMatch(html, /Paiement confirmé par le serveur Kobara|checkout sécurisé Kobara|Payer et réserver via Kobara|Continuer vers Kobara|Kobara a refusé le paiement|MonCashConnect retiré/i);
   assert.doesNotMatch(worker, /Google Gemini, Groq, Mistral, OpenRouter, NVIDIA, SambaNova|Google OAuth lorsque vous choisissez|Cloudflare\. La base de données et l’authentification/i);
   assert.match(worker, /prestataires spécialisés en intelligence artificielle/);
+  const cookies = site("infos/cookies.html");
+  const privacy = site("infos/confidentialite.html");
+  const analytics = site("firebase-analytics.js");
+  const partner = site("partner-dashboard.js");
+  const upload = site("video-upload.js");
+  const hub = site("ai-hub.js");
+  assert.doesNotMatch(cookies, /Firebase Analytics|signaux publicitaires Google/i);
+  assert.doesNotMatch(privacy, /Firebase Analytics/i);
+  assert.doesNotMatch(analytics, /Mesure d’audience Firebase Analytics facultative/i);
+  assert.doesNotMatch(partner, /Brevo a accepté le message|Accepté par Brevo|Message bloqué par Brevo/i);
+  assert.doesNotMatch(upload, /Cloudflare R2/i);
+  assert.doesNotMatch(hub, /Les soldes sont lus depuis Supabase/i);
 });
 
 test("les textes clients ne révèlent pas le fournisseur interne ni les fonds bloqués", () => {
