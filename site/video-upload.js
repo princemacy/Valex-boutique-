@@ -41,6 +41,40 @@
     return element;
   }
 
+  let feedButtonRestoreTimer = null;
+
+  function updateFeedButton(percent, mode) {
+    const button = document.getElementById("vAdd");
+    if (!button) return;
+    if (!button.classList.contains("vx-video-upload-active")) {
+      button.dataset.vxUploadOriginal = button.innerHTML;
+      button.dataset.vxUploadLabel = button.getAttribute("aria-label") || "Publier une vidéo";
+    }
+    const value = Math.max(0, Math.min(100, Math.floor(Number(percent) || 0)));
+    const complete = mode === "complete";
+    const failed = mode === "error";
+    const label = complete ? "✓" : failed ? "!" : value + "%";
+    button.innerHTML = '<span class="vx-video-upload-button-ring" role="progressbar" aria-label="Progression du téléversement vidéo" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + value + '" style="--vx-upload-angle:' + (value * 3.6) + 'deg"><span>' + label + '</span></span>';
+    button.classList.add("vx-video-upload-active");
+    button.classList.toggle("vx-video-upload-button-complete", complete);
+    button.classList.toggle("vx-video-upload-button-error", failed);
+    button.disabled = mode === "uploading";
+    button.setAttribute("aria-busy", mode === "uploading" ? "true" : "false");
+    button.setAttribute("aria-label", complete ? "Téléversement terminé" : failed ? "Échec du téléversement" : "Téléversement vidéo : " + value + " pour cent");
+  }
+
+  function restoreFeedButton() {
+    const button = document.getElementById("vAdd");
+    if (!button) return;
+    if (button.dataset.vxUploadOriginal) button.innerHTML = button.dataset.vxUploadOriginal;
+    button.classList.remove("vx-video-upload-active", "vx-video-upload-button-complete", "vx-video-upload-button-error");
+    button.disabled = false;
+    button.removeAttribute("aria-busy");
+    button.setAttribute("aria-label", button.dataset.vxUploadLabel || "Publier une vidéo");
+    delete button.dataset.vxUploadOriginal;
+    delete button.dataset.vxUploadLabel;
+  }
+
   function createTracker(file) {
     const host = makeElement("div", "vx-video-upload-host");
     host.id = "vxVideoUpload";
@@ -126,6 +160,7 @@
         ring.setAttribute("aria-valuenow", String(state.percent));
         ringValue.textContent = state.percent + "%";
         fill.style.width = state.percent + "%";
+        updateFeedButton(state.percent, "uploading");
 
         const speedText = state.speed > 0 ? " · " + formatBytes(state.speed) + "/s" : "";
         const etaText = state.speed > 0 && safeLoaded < total
@@ -168,6 +203,9 @@
       complete() {
         card.classList.add("is-complete");
         state.render(file.size, true);
+        updateFeedButton(100, "complete");
+        clearTimeout(feedButtonRestoreTimer);
+        feedButtonRestoreTimer = setTimeout(restoreFeedButton, 1800);
         state.setStatus("Envoi terminé — contrôle automatique de la vidéo…");
         cancelButton.hidden = true;
         notificationButton.hidden = true;
@@ -179,6 +217,9 @@
         cancelButton.hidden = true;
         notificationButton.hidden = true;
         const cancelled = state.cancelled || (error && error.name === "AbortError");
+        updateFeedButton(state.percent, "error");
+        clearTimeout(feedButtonRestoreTimer);
+        feedButtonRestoreTimer = setTimeout(restoreFeedButton, 3000);
         state.setStatus(cancelled
           ? "Envoi annulé — nettoyage du fichier temporaire."
           : "Envoi interrompu. Vérifiez la connexion puis réessayez.");
@@ -229,11 +270,12 @@
   }
 
   // Remplace la fonction globale existante sans modifier le flux métier ni le Worker R2.
-  window.VAlexVideoUploadWithProgress = async function uploadR2VideoWithProgress(file, kind, id) {
+  window.VAlexVideoUploadWithProgress = async function uploadR2VideoWithProgress(file, kind, id, options) {
     if (activeUpload) throw new Error("Un téléversement vidéo est déjà en cours.");
     if (!file || !Number.isFinite(file.size) || file.size <= 0) throw new Error("Fichier vidéo vide ou invalide.");
     if (file.size > MAX_VIDEO_BYTES) throw new Error("Vidéo trop lourde : 30 Mo maximum.");
-    if (!/^video\/(mp4|webm|quicktime)$/i.test(file.type || "")) throw new Error("Format vidéo non pris en charge. Utilisez MP4, WebM ou MOV.");
+    const contentType = String(options && options.mimeType || file.type || "").toLowerCase().split(";")[0].trim();
+    if (!["video/mp4", "video/webm", "video/quicktime"].includes(contentType)) throw new Error("Format vidéo non pris en charge. Utilisez MP4, WebM ou MOV.");
     if (!["asset", "post"].includes(kind) || !id) throw new Error("Référence de téléversement vidéo invalide.");
 
     const tracker = createTracker(file);
@@ -256,8 +298,9 @@
         const xhr = new XMLHttpRequest();
         tracker.xhr = xhr;
         xhr.open("POST", "/api/media/video/upload", true);
+        xhr.timeout = 180000;
         xhr.setRequestHeader("Authorization", "Bearer " + token);
-        xhr.setRequestHeader("Content-Type", file.type);
+        xhr.setRequestHeader("Content-Type", contentType);
         xhr.setRequestHeader("X-File-Size", String(file.size));
         xhr.setRequestHeader("X-Media-Kind", kind);
         xhr.setRequestHeader("X-Media-Id", id);
