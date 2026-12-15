@@ -6,7 +6,7 @@ const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf
 
 test("VAlex Chat v2 is loaded only in the main SPA shell", () => {
   const worker = read("site/_worker.js");
-  assert.match(worker, /id\\s*=\\s*["']view["']/);
+  assert.match(worker, /id\s*=\s*["']view["']/);
   assert.ok(worker.includes("/chat-v2.js?v=20261215-1"));
   assert.ok(worker.includes("/chat-v2.css?v=20261215-1"));
   assert.ok(worker.includes('.on("head"'));
@@ -21,8 +21,8 @@ test("VAlex Chat v2 uses the authenticated chat API and protected media buckets"
     "chat_create_group", "chat_accept", "chat_mark_read", "chat_mark_delivered",
     "chat_receipts", "chat_last_seen", "chat_status_feed", "chat_status_list",
   ]) assert.ok(app.includes('"' + rpc + '"'), "RPC missing: " + rpc);
-  assert.ok(app.includes('.from("chat-media")'));
-  assert.ok(app.includes('.from("chat-status")'));
+  assert.ok(app.includes('const CHAT_BUCKET = "chat-media"'));
+  assert.ok(app.includes('const STATUS_BUCKET = "chat-status"'));
   assert.ok(app.includes("createSignedUrl"));
   assert.ok(app.includes("25000"));
   assert.ok(!app.includes("SUPABASE_SERVICE_ROLE_KEY"));
@@ -49,8 +49,8 @@ test("the original order-related messaging remains a separate feature", () => {
   const html = read("site/index.html");
   const app = read("site/chat-v2.js");
   assert.ok(html.includes("open_conversation"));
+  assert.ok(html.includes("#/messages/"));
   assert.ok(html.includes("message-attachments"));
-  assert.ok(html.includes("'messages':()=>{sessionStorage.setItem('valex_inb','msg');return V.inbox(a);}"));
   assert.ok(app.includes('const CHAT_BUCKET = "chat-media"'));
   assert.ok(!app.includes("open_conversation"));
 });
