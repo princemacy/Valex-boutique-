@@ -4,16 +4,18 @@ import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
-test("any authenticated member can publish a free video without a shop or manual product selection", () => {
+test("les membres connectés choisissent entre une vidéo de produit et une vidéo générale", () => {
   const html = read("site/index.html");
-  assert.match(html, /async function publishVideo\(\)/);
-  assert.match(html, /Aucune boutique n’est nécessaire/);
-  assert.match(html, /S\.shop\.status==='approved'/);
-  assert.match(html, /shop_id:eligibleShop/);
-  assert.match(html, /sb\.from\('video_posts'\)\.insert\(/);
-  assert.match(html, /uploadR2Video\(file,'post',postId\)/);
-  assert.match(html, /moderateVideoRequestWithRetry\(\{postId\}\)/);
-  assert.doesNotMatch(html, /publishProductVideo|vpType|vpP|readVideoDuration/);
+  assert.ok(html.includes("async function publishVideo()"));
+  assert.ok(html.includes("Aucune boutique n’est nécessaire"));
+  assert.ok(html.includes('id="vpType"'));
+  assert.ok(html.includes('value="product"'));
+  assert.ok(html.includes('value="general"'));
+  assert.ok(html.includes("publication_type:publicationType"));
+  assert.ok(html.includes("publicationType==='product'&&!eligibleShop"));
+  assert.ok(html.includes("mimeByExt={mp4:'video/mp4',webm:'video/webm',mov:'video/quicktime'}"));
+  assert.ok(html.includes("uploadR2Video(file,'post',postId,contentType)"));
+  assert.ok(html.includes("moderateVideoRequestWithRetry({postId})"));
 });
 
 test("AI resume retries only stale pending posts and technical quarantines", () => {
@@ -28,10 +30,16 @@ test("AI-selected product videos are surfaced through the existing product video
   const edge = read("supabase/functions/valex-auto-moderate/index.ts");
   const migration = read("supabase/migrations/20261215135000_ai_video_auto_product_assignment.sql");
   assert.match(edge, /matched_product_id/);
+  assert.ok(edge.includes('post.publication_type === "product"'));
+  assert.ok(edge.includes('publicationType === "product" && status === "published"'));
   assert.match(edge, /product_match_confidence >= 0\.93/);
   assert.match(edge, /video_path: post\.storage_path/);
   assert.match(edge, /product_id: linkedProduct\.id/);
   assert.match(migration, /ADD COLUMN IF NOT EXISTS product_id/);
+  const intentMigration = read("supabase/migrations/20261215173000_video_publication_type.sql");
+  assert.ok(intentMigration.includes("add column if not exists publication_type text not null default 'general'"));
+  assert.ok(intentMigration.includes("video_posts_guard_publication_type"));
+  assert.ok(intentMigration.includes("NEW.publication_type IS DISTINCT FROM OLD.publication_type"));
 });
 
 test("l’accueil et le fil n’exposent que les vidéos réellement publiées", () => {
