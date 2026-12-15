@@ -23,8 +23,8 @@ export const PAYMENT_STATUS_LABELS = Object.freeze({
 });
 
 export const PROVIDER_LABELS = Object.freeze({
-  kobara: "Kobara",
-  moncashconnect: "MonCashConnect",
+  kobara: "Passerelle de paiement",
+  moncashconnect: "Service de paiement",
 });
 
 export const DECIDABLE_STATUSES = Object.freeze(["requested", "under_review"]);
@@ -70,7 +70,7 @@ export function paymentStatusLabel(status) {
 }
 
 export function providerLabel(provider) {
-  return PROVIDER_LABELS[provider] || cleanText(provider, 30) || "Prestataire";
+  return PROVIDER_LABELS[provider] || "Prestataire de paiement";
 }
 
 export function formatCents(value) {
