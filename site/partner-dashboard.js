@@ -123,7 +123,7 @@
     const fmt = value => Number(value || 0).toLocaleString("fr-HT");
     statGrid(top, seller ? [
       ["Partenariats actifs", fmt(a.active_seller), "Contrats actuellement valides"],
-      ["Invitations en attente", fmt(inv.pending), "Invitations par e-mail"],
+      ["Invitations acceptées / en attente", fmt(inv.accepted) + " / " + fmt(inv.pending), "Réponses enregistrées / réponses attendues"],
       ["Demandes à traiter", fmt(incoming), "Propositions et contre-offres ouvertes"],
       ["Commissions à suivre", money(c.seller_partner_pending_cents), "Montants en attente"]
     ] : [
