@@ -767,3 +767,13 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - Validation CI sur le commit `5ac5b4f80185a39e3c7033c16918701017c7bd66` : `Verify` réussi ; `VAlex Worker UI smoke tests` réussi. Le smoke Playwright confirme les parcours responsive sur 360, 384, 768 et 1365 px, la page d'accueil, le handshake portefeuille acheteur, le cycle de consentement, la route partenaire et le routage des personas IA.
 - PR : https://github.com/princemacy/Valex-boutique-/pull/265 . Aucun changement Supabase, aucune migration, aucun paiement ou aucune donnée de production modifiés.
 - État au moment de cette entrée : PR ouverte et non encore publiée. La carte blanche consignée en section 0 du présent carnet autorise la fusion et la publication automatiques dès que tous les contrôles sont satisfaisants ; aucune action financière réelle n'est nécessaire pour cette correction.
+
+
+## 2026-12-15 — Réconciliation vérifiée de migrations Supabase (tranche ciblée)
+
+- Lecture en **read-only** de `supabase_migrations.schema_migrations.statements` sur le projet `amigpgmtbyfobbcjlave`; aucune écriture de production, aucun `db push`, aucun reset et aucune transaction financière.
+- `support_history_profile_avatars` : versions distantes `20261205185515` et `20261205185539` contenaient exactement le même SQL (7 659 octets, empreinte MD5 identique). Le SQL complet est restauré sous la version canonique; la seconde entrée source est maintenant un `SELECT 1` documenté afin qu'une base neuve ne rejoue pas deux fois les mêmes créations de fonctions, politiques et bucket.
+- `buyer_wallet_topup_idempotency` : versions `20261210152324` et `20261210152428` contenaient exactement le même SQL (1 158 octets, empreinte MD5 identique). Même traitement : une migration canonique complète et une entrée historique no-op.
+- `fix_storage_path_allowed_regex` : les deux fichiers sources contenaient exactement les SQL enregistrés à distance, mais leurs préfixes locaux étaient erronés. Les fichiers ont été alignés sur `20261211123907` et `20261212104409`; le test de validation de chemin pointe vers le préfixe distant exact. Ces deux migrations ne sont **pas** des doublons de contenu : la seconde ajoute les buckets vidéo.
+- Tests de régression ajoutés pour empêcher le retour de ces désalignements et doublons.
+- Cette correction est limitée aux six versions vérifiées par comparaison exacte du SQL. Le ticket P0 #156 reste ouvert : l'audit antérieur comptait encore de nombreuses versions distantes sans source locale; aucune baseline globale n'est déclarée et aucune migration supplémentaire n'est marquée comme appliquée.
