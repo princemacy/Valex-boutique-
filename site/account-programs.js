@@ -214,6 +214,8 @@ async function showAmbassador() {
         add(text, make("strong", shop.shop_name || "Boutique"));
         add(text, make("em", "Accès : " + String(shop.access_level || "inconnu")));
       });
+      const unified = card(page, "Espace partenariats & négociation", "Les propositions de commission, contre-propositions, contrats et permissions se gèrent désormais dans un seul espace.");
+      add(unified.body, routeLink("#/espace-partenaires", "Ouvrir mon espace partenariats", "Proposer un taux de 0 à 10 % et suivre mes négociations", "◆"));
       return;
     }
 
