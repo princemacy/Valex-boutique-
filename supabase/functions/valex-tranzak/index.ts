@@ -31,10 +31,12 @@ function asObject(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
 function cents(value: unknown): number | null {
-  const n = typeof value === "string" && value.trim() ? Number(value) : Number(value);
-  if (!Number.isFinite(n) || n < 0 || n > 1000000) return null;
-  const v = Math.round(n * 100);
-  return Number.isSafeInteger(v) ? v : null;
+  if (typeof value !== "string" && typeof value !== "number") return null;
+  const raw = String(value).trim();
+  if (!/^\\d{1,7}(?:\\.\\d{1,2})?$/.test(raw)) return null;
+  const [whole, fraction = ""] = raw.split(".");
+  const amount = Number(whole) * 100 + Number((fraction + "00").slice(0, 2));
+  return Number.isSafeInteger(amount) && amount <= 100000000 ? amount : null;
 }
 function asAmount(centsValue: number): number {
   return Number((centsValue / 100).toFixed(2));
@@ -575,9 +577,14 @@ async function webhook(req: Request) {
   if (!/^[a-f0-9]{64}$/.test(signature)) return out({ error: "Signature Tranzak invalide." }, 401);
   const raw = new Uint8Array(await req.arrayBuffer());
   if (raw.length > 262144) return out({ error: "Webhook trop volumineux." }, 413);
-  const secrets = await vault(["tranzak_webhook_secret_live", "tranzak_webhook_secret_test"]);
-  const liveSecret = String(secrets.tranzak_webhook_secret_live ?? "");
-  const testSecret = String(secrets.tranzak_webhook_secret_test ?? "");
+  const secrets = await vault([
+    "tranzak_webhook_secret",
+    "tranzak_webhook_secret_live",
+    "tranzak_webhook_secret_test",
+  ]);
+  const commonSecret = String(secrets.tranzak_webhook_secret ?? "");
+  const liveSecret = String(secrets.tranzak_webhook_secret_live ?? commonSecret);
+  const testSecret = String(secrets.tranzak_webhook_secret_test ?? commonSecret);
   if (!liveSecret && !testSecret) return out({ error: "Secret de webhook Tranzak non configuré dans Supabase Vault." }, 503);
   const [liveExpected, testExpected] = await Promise.all([
     liveSecret ? hmacHex(liveSecret, raw) : Promise.resolve(""),
