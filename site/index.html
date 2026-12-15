@@ -7404,6 +7404,7 @@ V.chat=async function(cid){
   document.body.classList.add('inchat');
   const d=sessionStorage.getItem('valex_draft_'+cid); if(d){$('#mIn').value=d; sessionStorage.removeItem('valex_draft_'+cid);}
   let last=0, loading=false;
+  const legacyMediaUrls=new Map();
   const box=$('#msgs'), input=$('#mIn'), fileInput=$('#mFile'), sendButton=$('#mGo');
   const MAX_MESSAGE_IMAGE_INPUT=20*1024*1024, MAX_MESSAGE_IMAGE_UPLOAD=5*1024*1024;
   let recordedAudioFile=null, mediaRecorder=null, audioChunks=[];
@@ -7423,15 +7424,27 @@ V.chat=async function(cid){
     const rendered=await Promise.all(rows.filter(m=>Number(m.id)>last).map(async m=>{
       let image='';
       if(m.attachment_path){
-        try{
-          const {data,error}=await sb.storage.from('message-attachments').createSignedUrl(m.attachment_path,86400);
-          if(!error&&data&&data.signedUrl){
-            if(String(m.attachment_mime||'').startsWith('audio/')) image='<audio class="msg-audio" controls preload="metadata" src="'+attr(data.signedUrl)+'"></audio><a class="msg-download" href="'+attr(data.signedUrl+(data.signedUrl.includes('?')?'&':'?')+'download=valex-audio.'+audioExtension(m.attachment_mime))+'">Télécharger l’audio</a>';
-            else image='<button type="button" class="msg-image-open" aria-label="Ouvrir la photo en grand"><img class="msg-attachment" src="'+attr(data.signedUrl)+'" alt="Photo jointe" loading="lazy"></button><a class="msg-download" href="'+attr(data.signedUrl+(data.signedUrl.includes('?')?'&':'?')+'download=valex-photo.jpg')+'">Télécharger la photo</a>';
-          }
-        }catch(_){}
-      }
-      const body=esc(m.body||'').replace(/\n/g,'<br>');
+         try{
+           let attachmentUrl=null;
+           if(String(m.attachment_path).startsWith('r2/')){
+             const token=await r2SessionToken();
+             const qs=new URLSearchParams({conversationId:cid,path:m.attachment_path});
+             const response=await fetch('/api/media/legacy-chat/file?'+qs.toString(),{headers:{Authorization:'Bearer '+token}});
+             if(response.ok){
+               attachmentUrl=URL.createObjectURL(await response.blob());
+               legacyMediaUrls.set(String(m.id),attachmentUrl);
+             }else throw new Error('private_attachment_unavailable');
+           }else{
+             const {data,error}=await sb.storage.from('message-attachments').createSignedUrl(m.attachment_path,86400);
+             if(!error&&data&&data.signedUrl)attachmentUrl=data.signedUrl;
+           }
+           if(attachmentUrl){
+             if(String(m.attachment_mime||'').startsWith('audio/')) image='<audio class="msg-audio" controls preload="metadata" src="'+attr(attachmentUrl)+'"></audio><a class="msg-download" href="'+attr(attachmentUrl)+'" download="valex-audio.'+audioExtension(m.attachment_mime)+'">Télécharger l’audio</a>';
+             else image='<button type="button" class="msg-image-open" aria-label="Ouvrir la photo en grand"><img class="msg-attachment" src="'+attr(attachmentUrl)+'" alt="Photo jointe" loading="lazy"></button><a class="msg-download" href="'+attr(attachmentUrl)+'" download="valex-photo.jpg">Télécharger la photo</a>';
+           }
+         }catch(_){}
+       }
+       const body=esc(m.body||'').replace(/\n/g,'<br>');
       const inner=body+(image|| (m.attachment_path?'<em class="msg-image-error">Photo indisponible</em>':''));
       last=Math.max(last,Number(m.id)||0);
       return '<div class="msg'+(m.sender_id===S.user.id?' me':'')+'"><span>'+inner+'</span><em>'+fdt(m.created_at)+'</em></div>';
@@ -7460,6 +7473,8 @@ V.chat=async function(cid){
     clearInterval(timer);
     if(channel&&sb.removeChannel)sb.removeChannel(channel);
     document.body.classList.remove('inchat');
+     for(const url of legacyMediaUrls.values())URL.revokeObjectURL(url);
+     legacyMediaUrls.clear();
     window.removeEventListener('hashchange',stop);
   };
   window.addEventListener('hashchange',stop);
@@ -7545,9 +7560,15 @@ V.chat=async function(cid){
         uploadMime=String(uploadFile.type||inferredType).toLowerCase().split(';')[0];
         const ext=audio?audioExtension(uploadMime):(uploadMime==='image/jpeg'?'jpg':uploadMime==='image/png'?'png':uploadMime==='image/webp'?'webp':null);
         if(!ext||(!audio&&!['image/jpeg','image/png','image/webp'].includes(uploadMime)))throw new Error('Format non pris en charge. Utilisez JPG, PNG, WebP ou un audio WebM, OGG ou MP4.');
-        path=S.user.id+'/'+cid+'/'+uuid()+'.'+ext;
-        const {error:uploadError}=await sb.storage.from('message-attachments').upload(path,uploadFile,{cacheControl:'3600',contentType:uploadMime,upsert:false});
-        if(uploadError)throw uploadError;
+        const token=await r2SessionToken();
+        const response=await fetch('/api/media/legacy-chat/upload',{
+          method:'POST',
+          headers:{Authorization:'Bearer '+token,'X-Conversation-Id':cid,'X-File-Size':String(uploadFile.size),'Content-Type':uploadMime},
+          body:uploadFile
+        });
+        const payload=await response.json().catch(()=>({}));
+        if(!response.ok||!payload.path)throw new Error(payload.error||'Envoi R2 de la pièce jointe impossible.');
+        path=payload.path;
       }
       const {error:insertError}=await sb.from('messages').insert({
         conversation_id:cid,sender_id:S.user.id,body:text,ref_product:c.product_id||null,
@@ -7557,7 +7578,12 @@ V.chat=async function(cid){
       input.value='';input.style.height='auto';fileInput.value='';recordedAudioFile=null;$('#mFileNote').textContent='';
       await load();
     }catch(e){
-      if(path)await sb.storage.from('message-attachments').remove([path]).catch(()=>{});
+      if(path&&String(path).startsWith('r2/')){
+        const token=await r2SessionToken().catch(()=>null);
+        if(token)await fetch('/api/media/legacy-chat/delete',{method:'POST',
+          headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+          body:JSON.stringify({conversationId:cid,path})}).catch(()=>{});
+      }else if(path)await sb.storage.from('message-attachments').remove([path]).catch(()=>{});
       fail(e,'Envoi du message');
     }finally{sendButton.disabled=false;$('#mAttach').disabled=false;$('#mRecord').disabled=false;}
   };
