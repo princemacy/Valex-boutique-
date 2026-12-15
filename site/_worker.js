@@ -797,9 +797,250 @@ async function r2VideoHandler(request, env, url) {
   return r2Json({ error: "not_found" }, 404);
 }
 
+
+/* R2 product/shop images and avatars: media bytes never enter Supabase Storage. */
+const R2_IMAGE_PATH_RE = /^[0-9a-f-]{36}\/r2-[0-9a-f-]{36}\.(?:jpe?g|png|webp|avif)$/i;
+const R2_IMAGE_MIME = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
+function isR2ImagePath(path) {
+  return R2_IMAGE_PATH_RE.test(String(path || ""));
+}
+function r2ImageKey(stage, path) {
+  return "images/" + stage + "/" + path;
+}
+async function r2CanManageImage(identity, row) {
+  if (!identity || !row) return false;
+  if (row.uploaded_by === identity.user.id) return true;
+  if (row.shop_id) {
+    try {
+      const response = await fetch(SB + "/rest/v1/rpc/owns_shop", {
+        method: "POST",
+        headers: { apikey: KEY, authorization: identity.authorization, "content-type": "application/json" },
+        body: JSON.stringify({ s: row.shop_id })
+      });
+      if (response.ok && (await response.json()) === true) return true;
+    } catch (_) {}
+  }
+  return r2CanManage(identity, row);
+}
+async function r2LoadImageRecord(identity, assetId) {
+  return r2Select(identity, "media_assets", { id: "eq." + assetId, kind: "eq.image" },
+    "id,shop_id,product_id,uploaded_by,bucket,storage_path,mime,bytes,kind,status,publish_bucket,deleted_at");
+}
+async function r2CheckImageOwner(object, row, assetId) {
+  const meta = object && object.customMetadata || {};
+  return meta.visibility === "private" && meta.ownerId === row.uploaded_by &&
+    meta.assetId === assetId && meta.scope === "product-image";
+}
+async function r2ImageHandler(request, env, url) {
+  if (!env.MEDIA_BUCKET) return r2Json({ error: "r2_not_configured" }, 503);
+
+  if (url.pathname.startsWith("/media/images/")) {
+    if (request.method !== "GET" && request.method !== "HEAD") return r2Json({ error: "method_not_allowed" }, 405);
+    let path = "";
+    try { path = decodeURIComponent(url.pathname.slice("/media/images/".length)); } catch (_) {}
+    if (!isR2ImagePath(path)) return r2Json({ error: "image_not_found" }, 404);
+    const key = r2ImageKey("public", path);
+    const object = await env.MEDIA_BUCKET.get(key);
+    if (!object || object.customMetadata?.visibility !== "public" ||
+        !["product-image", "shop-logo"].includes(object.customMetadata?.scope)) {
+      return r2Json({ error: "image_not_found" }, 404);
+    }
+    return r2ServeObject(request, object, { public: true, bucket: env.MEDIA_BUCKET, key });
+  }
+
+  if (url.pathname.startsWith("/media/avatars/")) {
+    if (request.method !== "GET" && request.method !== "HEAD") return r2Json({ error: "method_not_allowed" }, 405);
+    let path = "";
+    try { path = decodeURIComponent(url.pathname.slice("/media/avatars/".length)); } catch (_) {}
+    if (!R2_IMAGE_PATH_RE.test(path)) return r2Json({ error: "avatar_not_found" }, 404);
+    const key = "avatars/public/" + path;
+    const object = await env.MEDIA_BUCKET.get(key);
+    if (!object || object.customMetadata?.visibility !== "public" ||
+        object.customMetadata?.scope !== "profile-avatar") return r2Json({ error: "avatar_not_found" }, 404);
+    return r2ServeObject(request, object, { public: true, bucket: env.MEDIA_BUCKET, key });
+  }
+
+  const origin = request.headers.get("origin");
+  if (origin && origin !== "https://valexboutique.store") return r2Json({ error: "origin_not_allowed" }, 403);
+  const identity = await mediaIdentity(request);
+  if (!identity) return r2Json({ error: "session_required" }, 401);
+
+  if (url.pathname === "/api/media/image/upload") {
+    if (request.method !== "POST") return r2Json({ error: "method_not_allowed" }, 405);
+    const assetId = String(request.headers.get("x-media-id") || "");
+    const type = String(request.headers.get("content-type") || "").toLowerCase().split(";")[0].trim();
+    const size = Number(request.headers.get("x-file-size") || request.headers.get("content-length") || 0);
+    if (!/^[0-9a-f-]{36}$/i.test(assetId)) return r2Json({ error: "invalid_image_reference" }, 400);
+    if (!R2_IMAGE_MIME.has(type)) return r2Json({ error: "unsupported_image_type" }, 415);
+    if (!Number.isSafeInteger(size) || size < 1 || size > 5 * 1024 * 1024) return r2Json({ error: "image_size_invalid" }, 413);
+    const row = await r2LoadImageRecord(identity, assetId);
+    const path = String(row && row.storage_path || "");
+    if (!row || row.uploaded_by !== identity.user.id || row.bucket !== "media-staging" ||
+        row.status !== "pending" || row.deleted_at || !isR2ImagePath(path) ||
+        path.split("/")[0] !== identity.user.id || Number(row.bytes) !== size ||
+        String(row.mime || "").toLowerCase() !== type) {
+      return r2Json({ error: "image_claim_invalid" }, 409);
+    }
+    const key = r2ImageKey("staging", path);
+    if (await env.MEDIA_BUCKET.head(key)) return r2Json({ error: "image_already_uploaded" }, 409);
+    if (!request.body) return r2Json({ error: "image_body_missing" }, 400);
+    let actualBytes = 0;
+    const limitedBody = request.body.pipeThrough(new TransformStream({
+      transform(chunk, controller) {
+        actualBytes += chunk.byteLength;
+        if (actualBytes > size || actualBytes > 5 * 1024 * 1024) throw new Error("R2_IMAGE_SIZE_LIMIT");
+        controller.enqueue(chunk);
+      }
+    }));
+    try {
+      await env.MEDIA_BUCKET.put(key, limitedBody, {
+        httpMetadata: { contentType: type, cacheControl: "private, no-store" },
+        customMetadata: { ownerId: row.uploaded_by, visibility: "private", scope: "product-image",
+          assetId, shopId: row.shop_id, uploadedAt: new Date().toISOString() }
+      });
+    } catch (error) {
+      console.error("[VALEX_R2_IMAGE_UPLOAD]", error && (error.stack || error.message) || String(error));
+      const tooLarge = error && error.message === "R2_IMAGE_SIZE_LIMIT";
+      return r2Json({ error: tooLarge ? "image_size_exceeded" : "r2_upload_failed" }, tooLarge ? 413 : 502);
+    }
+    if (actualBytes !== size) {
+      await env.MEDIA_BUCKET.delete(key);
+      return r2Json({ error: "image_size_mismatch" }, 400);
+    }
+    return r2Json({ path, size: actualBytes, contentType: type, visibility: "private" }, 201);
+  }
+
+  if (url.pathname === "/api/media/image/preview") {
+    if (request.method !== "GET" && request.method !== "HEAD") return r2Json({ error: "method_not_allowed" }, 405);
+    const id = url.searchParams.get("assetId") || "";
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return r2Json({ error: "invalid_asset_id" }, 400);
+    const row = await r2LoadImageRecord(identity, id);
+    if (!row || row.bucket !== "media-staging" || !["pending", "quarantined"].includes(row.status) ||
+        !isR2ImagePath(row.storage_path) || !(await r2CanManageImage(identity, row))) {
+      return r2Json({ error: "preview_forbidden" }, 403);
+    }
+    const key = r2ImageKey("staging", row.storage_path);
+    const object = await env.MEDIA_BUCKET.get(key);
+    if (!object || !(await r2CheckImageOwner(object, row, id))) return r2Json({ error: "image_not_found" }, 404);
+    return r2ServeObject(request, object, { bucket: env.MEDIA_BUCKET, key });
+  }
+
+  if (url.pathname === "/api/media/image/download" ||
+      url.pathname === "/api/media/image/publish" ||
+      url.pathname === "/api/media/image/delete") {
+    if (request.method !== "POST") return r2Json({ error: "method_not_allowed" }, 405);
+    let body = {};
+    try { body = await request.json(); } catch (_) { return r2Json({ error: "invalid_json" }, 400); }
+    const assetId = typeof body.assetId === "string" ? body.assetId : "";
+    if (!/^[0-9a-f-]{36}$/i.test(assetId)) return r2Json({ error: "invalid_asset_id" }, 400);
+    const row = await r2LoadImageRecord(identity, assetId);
+    if (!row || !isR2ImagePath(row.storage_path) || !(await r2CanManageImage(identity, row))) {
+      return r2Json({ error: "image_not_accessible" }, 403);
+    }
+    const stagingKey = r2ImageKey("staging", row.storage_path);
+    const publicKey = r2ImageKey("public", row.storage_path);
+
+    if (url.pathname === "/api/media/image/download") {
+      if (row.bucket !== "media-staging" || !["pending", "quarantined"].includes(row.status)) {
+        return r2Json({ error: "image_not_pending" }, 409);
+      }
+      const object = await env.MEDIA_BUCKET.get(stagingKey);
+      if (!object || !(await r2CheckImageOwner(object, row, assetId))) return r2Json({ error: "image_not_found" }, 404);
+      return r2ServeObject(request, object, { bucket: env.MEDIA_BUCKET, key: stagingKey });
+    }
+
+    if (url.pathname === "/api/media/image/publish") {
+      if (!["product-images", "shop-logos"].includes(row.bucket) || row.status !== "approved" || row.deleted_at) {
+        return r2Json({ error: "image_not_approved" }, 409);
+      }
+      const existing = await env.MEDIA_BUCKET.get(publicKey);
+      if (existing && existing.customMetadata?.visibility === "public" &&
+          existing.customMetadata?.assetId === assetId && existing.customMetadata?.ownerId === row.uploaded_by) {
+        return r2Json({ status: "published", idempotent: true, url: "/media/images/" + row.storage_path });
+      }
+      const object = await env.MEDIA_BUCKET.get(stagingKey);
+      if (!object || !(await r2CheckImageOwner(object, row, assetId))) return r2Json({ error: "staged_image_not_found" }, 404);
+      await env.MEDIA_BUCKET.put(publicKey, object.body, {
+        httpMetadata: { contentType: object.httpMetadata?.contentType || row.mime || "image/jpeg",
+          cacheControl: "public, max-age=31536000, immutable" },
+        customMetadata: { ...(object.customMetadata || {}), visibility: "public",
+          scope: row.bucket === "shop-logos" ? "shop-logo" : "product-image",
+          publishedAt: new Date().toISOString() }
+      });
+      try { await env.MEDIA_BUCKET.delete(stagingKey); }
+      catch (error) { console.error("[VALEX_R2_IMAGE_STAGE_CLEANUP]", error && (error.message || error) || String(error)); }
+      return r2Json({ status: "published", url: "/media/images/" + row.storage_path });
+    }
+
+    const staging = await env.MEDIA_BUCKET.get(stagingKey);
+    const published = await env.MEDIA_BUCKET.get(publicKey);
+    for (const object of [staging, published]) {
+      if (object && (object.customMetadata?.ownerId !== row.uploaded_by ||
+          object.customMetadata?.assetId !== assetId || object.customMetadata?.scope !== "product-image")) {
+        return r2Json({ error: "image_owner_mismatch" }, 403);
+      }
+    }
+    if (staging) await env.MEDIA_BUCKET.delete(stagingKey);
+    if (published) await env.MEDIA_BUCKET.delete(publicKey);
+    return r2Json({ status: "deleted" });
+  }
+
+  if (url.pathname === "/api/media/avatar/upload") {
+    if (request.method !== "POST") return r2Json({ error: "method_not_allowed" }, 405);
+    const type = String(request.headers.get("content-type") || "").toLowerCase().split(";")[0].trim();
+    const size = Number(request.headers.get("x-file-size") || request.headers.get("content-length") || 0);
+    if (!R2_IMAGE_MIME.has(type)) return r2Json({ error: "unsupported_image_type" }, 415);
+    if (!Number.isSafeInteger(size) || size < 1 || size > 2 * 1024 * 1024 || !request.body) {
+      return r2Json({ error: "avatar_size_invalid" }, 413);
+    }
+    const path = identity.user.id + "/r2-" + crypto.randomUUID() + ".jpg";
+    const key = "avatars/public/" + path;
+    let actualBytes = 0;
+    const limitedBody = request.body.pipeThrough(new TransformStream({
+      transform(chunk, controller) {
+        actualBytes += chunk.byteLength;
+        if (actualBytes > size || actualBytes > 2 * 1024 * 1024) throw new Error("R2_AVATAR_SIZE_LIMIT");
+        controller.enqueue(chunk);
+      }
+    }));
+    try {
+      await env.MEDIA_BUCKET.put(key, limitedBody, {
+        httpMetadata: { contentType: type, cacheControl: "public, max-age=86400" },
+        customMetadata: { ownerId: identity.user.id, visibility: "public", scope: "profile-avatar",
+          uploadedAt: new Date().toISOString() }
+      });
+    } catch (error) {
+      const tooLarge = error && error.message === "R2_AVATAR_SIZE_LIMIT";
+      return r2Json({ error: tooLarge ? "avatar_size_exceeded" : "r2_upload_failed" }, tooLarge ? 413 : 502);
+    }
+    if (actualBytes !== size) {
+      await env.MEDIA_BUCKET.delete(key);
+      return r2Json({ error: "avatar_size_mismatch" }, 400);
+    }
+    return r2Json({ path, size: actualBytes, contentType: type }, 201);
+  }
+
+  if (url.pathname === "/api/media/avatar/delete") {
+    if (request.method !== "POST") return r2Json({ error: "method_not_allowed" }, 405);
+    let body = {};
+    try { body = await request.json(); } catch (_) { return r2Json({ error: "invalid_json" }, 400); }
+    const path = String(body.path || "");
+    if (!R2_IMAGE_PATH_RE.test(path) || path.split("/")[0] !== identity.user.id) return r2Json({ error: "avatar_not_owned" }, 403);
+    const key = "avatars/public/" + path;
+    const object = await env.MEDIA_BUCKET.get(key);
+    if (object && (object.customMetadata?.ownerId !== identity.user.id ||
+        object.customMetadata?.scope !== "profile-avatar")) return r2Json({ error: "avatar_owner_mismatch" }, 403);
+    if (object) await env.MEDIA_BUCKET.delete(key);
+    return r2Json({ status: "deleted" });
+  }
+
+  return r2Json({ error: "not_found" }, 404);
+}
+
 export default {
   async fetch(req, env) {
     const u = new URL(req.url);
+    if (u.pathname.startsWith("/api/media/image/") || u.pathname.startsWith("/media/images/") || u.pathname.startsWith("/media/avatars/") || u.pathname.startsWith("/api/media/avatar/")) return r2ImageHandler(req, env, u);
     if (u.pathname.startsWith("/api/media/video/") || u.pathname.startsWith("/media/videos/")) return r2VideoHandler(req, env, u);
     if (u.pathname === "/influencer-challenges.js") return secure(new Response(VALEX_INFLUENCER_CHALLENGES_SOURCE,{headers:{"content-type":"text/javascript; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}}));
     if (u.pathname === "/sw.js") return secure(new Response(VALEX_SW_SOURCE,{headers:{"content-type":"text/javascript; charset=utf-8","cache-control":"no-store","service-worker-allowed":"/","x-content-type-options":"nosniff"}}));
