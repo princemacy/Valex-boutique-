@@ -418,13 +418,14 @@ Deno.serve(async (req: Request) => {
       .eq("status", "published").eq("is_demo", false).is("video_path", null)
       .select("id,title").maybeSingle();
     if (!productLinkError && linkedProduct?.id) {
-      const { error: postLinkError } = await admin.from("video_posts")
+      const { data: linkedPost, error: postLinkError } = await admin.from("video_posts")
         .update({ product_id: linkedProduct.id })
-        .eq("id", post.id).eq("moderation_status", "published").is("product_id", null);
-      if (postLinkError) {
+        .eq("id", post.id).eq("moderation_status", "published").is("product_id", null)
+        .select("id").maybeSingle();
+      if (postLinkError || !linkedPost?.id) {
         await admin.from("products").update({ video_path: null })
           .eq("id", linkedProduct.id).eq("video_path", post.storage_path);
-        console.warn("[VALEX_VIDEO_PRODUCT_LINK]", post.id, postLinkError);
+        console.warn("[VALEX_VIDEO_PRODUCT_LINK]", post.id, postLinkError || "post_not_linked");
       } else {
         linkedProductId = linkedProduct.id;
         linkedProductTitle = String(linkedProduct.title || matchedProduct.title || "").slice(0, 160) || null;
