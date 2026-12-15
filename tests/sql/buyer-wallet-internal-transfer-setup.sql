@@ -43,3 +43,46 @@ CREATE TABLE public.buyer_wallet_transactions (
   reference_id text NOT NULL,
   memo text NOT NULL
 );
+
+
+-- Minimal fee configuration and order types needed to compile the transaction-fee migration.
+CREATE TABLE public.fee_config (
+  code text PRIMARY KEY,
+  label text NOT NULL,
+  rate_bps integer NOT NULL,
+  payer text NOT NULL,
+  base text NOT NULL,
+  applies_to text[] NOT NULL,
+  provider text,
+  active boolean NOT NULL,
+  priority integer NOT NULL,
+  notes text,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+INSERT INTO public.fee_config(code,label,rate_bps,payer,base,applies_to,provider,active,priority,notes)
+VALUES
+  ('valex_wallet_fee','Frais VAlex portefeuille',500,'requester','withdrawal_amount',ARRAY['deposit','withdrawal']::text[],NULL,true,11,'Keep existing wallet fee at 5%.'),
+  ('kobara','Frais Kobara',390,'seller','payment_amount',ARRAY['sale']::text[],'kobara',true,20,'Existing provider fee at 3.9%.');
+
+DO $$ BEGIN
+  CREATE TYPE public.order_status AS ENUM ('pending','confirmed','shipped','delivered','cancelled');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+CREATE TABLE public.checkout_groups (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  buyer_id uuid,
+  provider text,
+  method text,
+  currency text,
+  amount_cents bigint,
+  status text,
+  environment text,
+  expires_at timestamptz,
+  provider_payment_id text,
+  provider_reference text,
+  provider_fee_cents bigint,
+  provider_net_cents bigint,
+  paid_at timestamptz,
+  updated_at timestamptz DEFAULT now()
+);
