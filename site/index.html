@@ -11163,13 +11163,17 @@ async function start(){
       const button = $("#kobara-place");
       if (button) { button.disabled = true; button.textContent = "Préparation du paiement…"; }
       try {
-        const key = idempotencyKey(cartSnapshot);
-        const { data: groupData, error: groupError } = await sb.rpc("checkout_place_order_group", {
+        const provider = document.querySelector('input[name="va-payment-provider"]:checked')?.value === "tranzak" ? "tranzak" : "kobara";
+        const key = idempotencyKey(cartSnapshot) + "-" + provider;
+        const rpcName = provider === "tranzak" ? "checkout_place_order_group_v2" : "checkout_place_order_group";
+        const rpcArgs = {
           p_orders: ordersPayload,
           p_address: needsAddress ? address.id : null,
           p_method: method,
           p_idempotency_key: key
-        });
+        };
+        if (provider === "tranzak") rpcArgs.p_provider = "tranzak";
+        const { data: groupData, error: groupError } = await sb.rpc(rpcName, rpcArgs);
         if (groupError) throw groupError;
         const group = Array.isArray(groupData) ? groupData[0] : groupData;
         if (!group || !group.checkout_group_id) throw new Error("Le serveur n'a pas retourné le groupe de paiement.");
@@ -11178,6 +11182,7 @@ async function start(){
           userId: S.user.id,
           groupId: group.checkout_group_id,
           amountCents: Number(group.amount_cents || 0),
+          provider: provider,
           method: method,
           orders: group.orders || [],
           cart: cartSnapshot,
@@ -11185,7 +11190,8 @@ async function start(){
         };
         writeStorage(PENDING_KEY, pending);
 
-        const payment = await sb.functions.invoke("valex-kobara", {
+        const paymentFunction = provider === "tranzak" ? "valex-tranzak" : "valex-kobara";
+        const payment = await sb.functions.invoke(paymentFunction, {
           body: {
             action: "create",
             checkout_group_id: group.checkout_group_id,
@@ -11270,7 +11276,8 @@ async function start(){
       checking = true;
       render("pending", "Vérification du statut auprès du serveur VAlex…");
       try {
-        const { data, error } = await sb.functions.invoke("valex-kobara", {
+        const paymentFunction = owned && owned.provider === "tranzak" ? "valex-tranzak" : "valex-kobara";
+        const { data, error } = await sb.functions.invoke(paymentFunction, {
           body: { action: "status", checkout_group_id: id }
         });
         if (error) throw error;
