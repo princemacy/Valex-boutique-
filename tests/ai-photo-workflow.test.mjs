@@ -33,6 +33,15 @@ test("une erreur de génération annule les crédits réservés et les sorties p
   assert.match(edge, /admin\.storage\.from\(AI_PRIVATE_MEDIA_BUCKET\)\.remove\(savedPaths\)/);
 });
 
+test("la retouche protégée non implémentée est refusée avant toute réservation", () => {
+  const edge = read("../supabase/functions/valex-ai/index.ts");
+  const guard = edge.indexOf('if (photoAction === "protected_retouch") return J(');
+  const billing = edge.indexOf("const billing = billingFor(", guard);
+  assert.ok(guard >= 0 && billing > guard);
+  assert.match(edge, /code: "photo_action_unavailable"/);
+  assert.doesNotMatch(edge, /new Set\(\["light_enhance", "new_scene", "pro_background", "protected_retouch"/);
+});
+
 test("aucun résultat IA photo n'est automatiquement publié au catalogue", () => {
   const edge = read("../supabase/functions/valex-ai/index.ts");
   assert.doesNotMatch(edge, /from\("product-images"\)\.upload\(/);
