@@ -6748,10 +6748,10 @@ async function publishVideo(){
     '<div class="field"><label for="vpType">Type de publication</label><select id="vpType" required><option value="" disabled selected>Choisir le type de vidéo</option>'+productOption+'<option value="general">Autre vidéo — session, événement ou contenu</option></select></div>'+
     '<div class="field"><label for="vpTitle">Titre <span class="opt">(facultatif)</span></label><input id="vpTitle" type="text" maxlength="100" placeholder="Donnez un titre à votre vidéo"></div>'+
     '<div class="field"><label for="vpCaption">Description ou contexte <span class="opt">(facultatif)</span></label><textarea id="vpCaption" maxlength="1000" placeholder="Expliquez ce que montre la vidéo…"></textarea></div>'+
-    '<div class="field"><label>Vidéo</label><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn--sm" type="button" id="vpCam">Filmer</button><button class="btn btn--sm" type="button" id="vpGallery">Choisir dans le téléphone</button></div><video id="vpPreview" controls playsinline muted preload="metadata" hidden style="display:none;width:100%;max-height:220px;object-fit:contain;background:#111;border-radius:12px;margin-top:10px"></video><input type="file" id="vpFile" accept="video/mp4,video/webm,video/quicktime" hidden><div class="hint" id="vpFileName">MP4, WebM ou MOV — 30 Mo maximum. Aperçu avant publication. Téléversement sécurisé avec progression réelle.</div></div>';
+    '<div class="field"><label>Vidéo</label><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn--sm" type="button" id="vpCam">Filmer</button><button class="btn btn--sm" type="button" id="vpGallery">Choisir dans le téléphone</button></div><video id="videoPreview" controls playsinline muted preload="metadata" hidden style="display:none;width:100%;max-height:220px;object-fit:contain;background:#111;border-radius:12px;margin-top:10px"></video><input type="file" id="vpFile" accept="video/mp4,video/webm,video/quicktime" hidden><div class="hint" id="vpFileName">MP4, WebM ou MOV — 30 Mo maximum. Aperçu avant publication. Téléversement sécurisé avec progression réelle.</div></div>';
   const publishDialog=ask({title:'Publier une vidéo',body,ok:'Publier la vidéo',cancel:'Annuler'});
   let selectedVideoFile=null,previewUrl=null;
-  const preview=$('#vpPreview'),videoName=$('#vpFileName');
+  const preview=$('#videoPreview'),videoName=$('#vpFileName');
   const setVideoFile=input=>{
     const file=input&&input.files&&input.files[0];if(!file)return;
     selectedVideoFile=file;
