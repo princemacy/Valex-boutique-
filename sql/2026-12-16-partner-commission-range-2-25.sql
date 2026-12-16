@@ -80,7 +80,7 @@ begin
   end if;
 
   if v_rate is null or v_rate < 200 or v_rate > 2500 then
-    raise exception 'Le taux enregistré doit être compris entre 2 et 25 %.';
+    raise exception 'Le taux enregistré doit être compris entre 2 et 25 %%.';
   end if;
 
   select * into v_shop from public.shops
