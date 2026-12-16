@@ -10848,12 +10848,7 @@ const wiz={
         await loadSession();
         // L'abonnement est lié au compte dès que la session devient disponible.
         activatePendingSignupPush();
-        /* Le déclencheur crée le profil ; on complète l'âge, qui
-           ne fait pas partie des métadonnées d'inscription. */
-        if(d.user.age){
-          const {error:ageSaveError}=await sb.from('profiles').update({age:Number(d.user.age)}).eq('id',S.user.id);
-          if(ageSaveError)throw ageSaveError;
-        }
+
         /* p60 : le nom d'utilisateur est posé par la RPC, jamais par une
            écriture directe du navigateur. Si la migration n'est pas encore
            appliquée, l'inscription reste valide et le nom se choisit depuis
@@ -10866,16 +10861,24 @@ const wiz={
           }
         }
         await loadSession();
-        if(role==='seller'&&(!Number.isInteger(Number(S.profile&&S.profile.age))||Number(S.profile.age)<18)){
-          throw new Error('L’âge de votre compte n’a pas pu être enregistré. Réessayez avant de créer la boutique.');
-        }
+
       }
-      if(this.role==='shop-only'&&d.user.ageNeedsConfirm){
+      if(role==='seller'||this.role==='shop-only'){
         const age=Number(d.user.age);
         if(!Number.isInteger(age)||age<18||age>120)throw new Error('Vous devez confirmer un âge compris entre 18 et 120 ans.');
-        const {error:ageError}=await sb.rpc('confirm_shop_age',{p_age:age});
-        if(ageError)throw ageError;
-        d.user.ageNeedsConfirm=false;
+        if(this.role==='shop-only'&&d.user.ageNeedsConfirm){
+          const {error:ageError}=await sb.rpc('confirm_shop_age',{p_age:age});
+          if(ageError)throw ageError;
+          d.user.ageNeedsConfirm=false;
+        }else{
+          const {error:ageSaveError}=await sb.from('profiles').update({age}).eq('id',S.user.id);
+          if(ageSaveError)throw ageSaveError;
+        }
+        await loadSession();
+        const savedAge=Number(S.profile&&S.profile.age);
+        if(!Number.isInteger(savedAge)||savedAge<18||savedAge!==age){
+          throw new Error('L’âge de votre compte n’a pas pu être enregistré. Réessayez avant de créer la boutique.');
+        }
       }
       if(role==='seller'||this.role==='shop-only'){
         /* La boutique et l'attribution de parrainage sont creees par le
