@@ -739,6 +739,75 @@ begin
 end;
 $function$;
 
+create or replace function private.influencer_public_mission_expire_due(p_limit integer default 100)
+returns integer
+language plpgsql
+security definer
+set search_path to 'pg_catalog', 'public', 'private', 'pg_temp'
+as $function$
+declare
+  v_mission_id uuid;
+  v_count integer:=0;
+begin
+  -- This private function is executable only by trusted backend roles / the
+  -- database-owned pg_cron job. It marks the current transaction as service_role
+  -- only for the internal public settlement function.
+  perform set_config('request.jwt.claim.role','service_role',true);
+
+  for v_mission_id in
+    select m.id
+    from public.influencer_public_missions m
+    where m.status='published'
+      and m.deadline_at<=now()
+      and not exists(
+        select 1
+        from public.influencer_public_mission_videos v
+        where v.mission_id=m.id
+          and v.target_reached_at is not null
+          and v.target_reached_at<=m.deadline_at
+          and v.status in ('submitted','under_review','disputed','approved')
+      )
+    order by m.deadline_at,m.id
+    limit greatest(1,least(coalesce(p_limit,100),500))
+    for update of m skip locked
+  loop
+    perform public.influencer_public_mission_expire(v_mission_id);
+    v_count:=v_count+1;
+  end loop;
+  return v_count;
+end;
+$function$;
+
+revoke all on function private.influencer_public_mission_expire_due(integer)
+  from public,anon,authenticated;
+grant execute on function private.influencer_public_mission_expire_due(integer)
+  to service_role;
+
+-- Supabase has pg_cron enabled. If this migration is run in a disposable
+-- PostgreSQL fixture without the extension, the schema/function is still valid
+-- and this scheduling block is skipped.
+do $schedule$
+declare
+  v_job_id bigint;
+begin
+  if to_regprocedure('cron.schedule(text,text,text)') is not null then
+    execute 'select jobid from cron.job where jobname = $1'
+      into v_job_id using 'valex-public-missions-expiry';
+    if v_job_id is not null then
+      execute 'select cron.unschedule($1)' using v_job_id;
+    end if;
+    execute 'select cron.schedule($1,$2,$3)'
+      into v_job_id
+      using 'valex-public-missions-expiry',
+            '*/5 * * * *',
+            'select private.influencer_public_mission_expire_due(100);';
+  end if;
+end;
+$schedule$;
+
+comment on function private.influencer_public_mission_expire_due(integer) is
+  'Scheduled every five minutes by pg_cron. Expires due public missions and settles only when no deadline-qualified video is awaiting human moderation.';
+
 create or replace function public.influencer_public_mission_moderation_queue()
 returns table(
   video_id uuid,mission_id uuid,creator_id uuid,creator_name text,
