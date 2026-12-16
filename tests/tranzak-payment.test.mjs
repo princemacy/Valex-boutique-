@@ -86,6 +86,16 @@ test("Tranzak uses the website-level webhook secret when environment-specific se
   assert.ok(edge.includes("secrets.tranzak_webhook_secret_test"));
 });
 
+test("shared Tranzak website webhook secret resolves the environment from the stored payment", () => {
+  assert.match(edge, /async function environmentForPayment/);
+  assert.match(edge, /buyer_wallet_topups/);
+  assert.match(edge, /checkout_groups/);
+  assert.match(edge, /bothEnvironmentsMatch/);
+  assert.match(edge, /await environmentForPayment\(paymentId\)/);
+  assert.match(edge, /Environnement du paiement Tranzak introuvable/);
+  assert.match(edge, /never guess "live"/);
+});
+
 test("order checkout keeps the provider selection across repaint and supports Tranzak NatCash", () => {
   assert.match(checkout, /let provider = "kobara"/);
   assert.match(checkout, /let tranzakAvailable = false/);
