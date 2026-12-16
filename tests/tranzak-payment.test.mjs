@@ -117,10 +117,18 @@ test("buyer wallet explains pending payments with elapsed time and animated wait
   assert.ok(wallet.includes("Traitement en cours"));
   assert.ok(wallet.includes("Une recharge précédente"));
   assert.ok(wallet.includes("activeTopups"));
-  assert.ok(wallet.includes("Consulter l’aide VAlex"));
-  assert.ok(wallet.includes("pending.status===\"review\""));
+  assert.ok(wallet.includes('const timedOut=pending.status==="timeout"'));
+  assert.ok(wallet.includes("Échec — paiement non confirmé"));
+  assert.ok(wallet.includes("10 minutes"));
   assert.ok(wallet.includes("if(refreshButton)refreshButton.onclick"));
-  assert.ok(wallet.includes('href="#/aide" target="_top"'));
+});
+
+test("buyer wallet keeps timed-out unconfirmed topups locked while status reconciliation continues", () => {
+  assert.ok(wallet.includes("latestAgeMs>=10*60*1000"));
+  assert.ok(wallet.includes('status:timedOutUnconfirmed?"timeout":String(latestPending.status)'));
+  assert.ok(wallet.includes('["created","pending","review"].includes(String(x.status))'));
+  assert.ok(edge.includes('topup.status === "paid" || ["failed", "expired"].includes(String(topup.status))'));
+  assert.ok(edge.includes('group.status === "paid" || ["failed", "expired"].includes(String(group.status))'));
 });
 
 test("buyer wallet selects and verifies Tranzak topups without browser-side crediting", () => {
