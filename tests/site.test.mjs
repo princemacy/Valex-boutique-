@@ -1235,7 +1235,7 @@ test("VAlex transmet le moyen choisi au checkout Kobara sans second choix", () =
   assert.ok(natcashButton.includes("NatCash"), "NatCash est proposé dans le sélecteur");
   assert.match(natcashButton, /disabled|indisponible/i);
   assert.match(wallet, /location\.href=d\.payment_url/);
-  assert.match(page, /buyer-wallet\.js\?v=20261216-account-number4871/);
+  assert.match(page, /buyer-wallet\.js\?v=20261216-tranzak-wallet1/);
   assert.match(wallet, /NatCash · Indisponible pour le moment/);
   assert.match(site("index.html"), /NatCash<\/strong><span>Indisponible pour le moment/);
 });
@@ -1948,7 +1948,7 @@ test("la recharge acheteur récupère une session Kobara avec la même clé avan
   assert.ok(edge.includes('idempotencyKey=crypto.randomUUID()'));
   assert.ok(wallet.includes("response.clone().json()"));
   assert.ok(wallet.includes("serverMessage||data?.error||error.message"));
-  assert.ok(page.includes("buyer-wallet.js?v=20261216-account-number4871"));
+  assert.ok(page.includes("buyer-wallet.js?v=20261216-tranzak-wallet1"));
 });
 
 
