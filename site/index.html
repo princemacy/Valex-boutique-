@@ -11092,7 +11092,7 @@ async function start(){
       $$('input[name="kobara-address"]').forEach(function (input) {
         input.onchange = function () { addressId = input.value; paint(); };
       });
-      $('input[name="va-payment-method"]').forEach(function (input) {
+      $$('input[name="va-payment-method"]').forEach(function (input) {
         input.onchange = function () {
           if (input.value === "natcash" && !tranzakAvailable) return;
           method = input.value;
