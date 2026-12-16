@@ -99,7 +99,8 @@ BEGIN
 
   -- Simulate a seller who accepts in time but creates the shop after the link expiry.
   UPDATE public.influencer_shop_invitations
-  SET expires_at = now() - interval '1 hour'
+  SET accepted_at = now() - interval '8 days',
+      expires_at = now() - interval '7 days'
   WHERE id=v_invitation_id;
 
   INSERT INTO public.shops(id,owner_id,name)
