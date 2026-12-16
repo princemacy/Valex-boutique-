@@ -2092,6 +2092,7 @@ test("l’ouverture d’une boutique pour un compte existant confirme l’âge m
   assert.ok(html.includes("const age=Number(d.user.age);"));
   assert.ok(html.includes("const savedAge=Number(S.profile&&S.profile.age);"));
   assert.ok(html.includes("if(ageSaveError)throw ageSaveError;"));
+  assert.ok(html.includes("else if(this.role!=='shop-only')"));
   assert.match(html, /ageSaveError/);
   assert.match(html, /L’âge de votre compte n’a pas pu être enregistré/);
   assert.match(html, /sb\.rpc\('confirm_shop_age',\{p_age:age\}\)/);
