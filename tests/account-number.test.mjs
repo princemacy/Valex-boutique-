@@ -23,7 +23,7 @@ test("buyer wallet shows its real account number beside the VAlex logo", () => {
   assert.match(wallet, /IDENTIFIANT VALEX/);
   assert.match(wallet, /esc\(S\.identity\)/);
   assert.ok(wallet.includes("/^\\+487[0-9]{7}$/"));
-  assert.match(page, /buyer-wallet\.js\?v=20261216-wallet-private2/);
+  assert.match(page, /buyer-wallet\.js\?v=20261216-wallet-private3/);
   assert.match(page, /\.identity-mark\{/);
 });
 
