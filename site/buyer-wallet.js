@@ -62,7 +62,7 @@ async function call(path,opt){
    const paidTopups=new Map((top.data||[]).filter(x=>x.status==="paid").map(x=>[String(x.id),x]));
    const tx=(t.data||[]).filter(x=>x.transaction_type!=="withdrawal").map(x=>{const p=paidTopups.get(String(x.reference_id||""));return {
      type:({topup:"in",refund:"in",transfer_received:"transfer_in",transfer_sent:"transfer_out",purchase:"buy",adjustment:"buy"})[x.transaction_type]||"buy",
-     amt:Number(x.amount_cents||0)/100,method:String(x.provider||"").toLowerCase().includes("natcash")?"NatCash":String(x.provider||"").toLowerCase().includes("moncash")?"MonCash":"",
+     amt:Number(x.amount_cents||0)/100,method:p?.method==="natcash"?"NatCash":p?.method==="moncash"?"MonCash":String(x.provider||"").toLowerCase().includes("natcash")?"NatCash":String(x.provider||"").toLowerCase().includes("moncash")?"MonCash":"",
      st:x.status==="posted"?"success":x.status==="failed"?"failed":"pending",ts:x.created_at,ref:x.reference_id||"",memo:x.memo||"",fee:p?Number(p.fee_cents||0)/100:0,charge:p?Number(p.charge_amount_cents||p.amount_cents||0)/100:0
    }});
    (top.data||[]).filter(x=>x.status!=="paid").forEach(x=>tx.push({type:"in",amt:Number(x.net_amount_cents??(Number(x.amount_cents||0)-Number(x.fee_cents||0)))/100,method:x.method==="natcash"?"NatCash":"MonCash",st:["failed","expired"].includes(x.status)?"failed":x.status==="review"?"review":"pending",ts:x.created_at,ref:x.provider_reference||"",memo:x.status==="review"?"Recharge · vérification requise":x.status==="created"?"Recharge · session créée":"Recharge · paiement en attente",fee:Number(x.fee_cents||0)/100,charge:Number(x.charge_amount_cents||x.amount_cents||0)/100}));
