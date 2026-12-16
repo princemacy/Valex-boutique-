@@ -93,11 +93,13 @@ async function call(path,opt){
      .filter(x=>["created","pending","review"].includes(String(x.status)))
      .sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
    const latestPending=activeTopups[0]||null;
+   const latestAgeMs=latestPending?Math.max(0,Date.now()-new Date(latestPending.created_at).getTime()):0;
+   const timedOutUnconfirmed=Boolean(latestPending&&latestAgeMs>=10*60*1000&&["created","pending","review"].includes(String(latestPending.status)));
    const pendingTopup=latestPending?{
      id:String(latestPending.id),
      amount:Number(latestPending.charge_amount_cents||latestPending.amount_cents||0)/100,
      method:latestPending.method==="natcash"?"NatCash":"MonCash",
-     status:String(latestPending.status),
+     status:timedOutUnconfirmed?"timeout":String(latestPending.status),
      created_at:latestPending.created_at,
      expires_at:latestPending.expires_at,
      provider:String(latestPending.provider||"")
@@ -202,8 +204,13 @@ function stopPendingUi(){clearInterval(pendingElapsedTimer);clearInterval(pendin
 function stopPaymentProgress(){clearInterval(paymentWaitTimer);clearInterval(paymentMessageTimer);paymentWaitTimer=null;paymentMessageTimer=null;}
 function showPendingTopup(pending){
   stopPendingUi();
-  const status=pending.status==="review"?"Vérification nécessaire":pending.status==="created"?"Préparation en cours":"Confirmation en attente";
-  const phrases=pending.status==="review"?[
+  const timedOut=pending.status==="timeout";
+  const status=timedOut?"Échec — paiement non confirmé":pending.status==="review"?"Vérification nécessaire":pending.status==="created"?"Préparation en cours":"Confirmation en attente";
+  const phrases=timedOut?[
+    "Aucune confirmation de paiement n’a été reçue dans les 10 minutes.",
+    "Aucun crédit n’a été ajouté à votre portefeuille.",
+    "La tentative reste vérifiée automatiquement pour éviter tout double débit."
+  ]:pending.status==="review"?[
     "Cette tentative nécessite une vérification par VAlex.",
     "Aucun crédit ne sera ajouté sans confirmation validée.",
     "Ne lancez pas une nouvelle recharge avant la résolution de cette tentative."
@@ -212,12 +219,10 @@ function showPendingTopup(pending){
     "Aucun crédit n’est ajouté sans confirmation validée.",
     "Vous pouvez actualiser le statut sans relancer le paiement."
   ];
-  const actions=pending.status==="review"
-    ?'<a class="ghost" href="#/aide" target="_top">Consulter l’aide VAlex</a>'
-    :'<button class="cta" id="pending-refresh">Actualiser le statut</button>';
+  const actions='<button class="cta" id="pending-refresh">Vérifier le statut</button>';
   let index=0;
-  $('st').textContent="Recharge à vérifier";
-  $('sb').innerHTML='<div class="wallet-wait" role="status" aria-live="polite"><div class="wallet-wait__icon" aria-hidden="true"><span></span><span></span><span></span></div><h3>'+esc(status)+'</h3><p>Une recharge précédente de <b>'+fmtMoney(pending.amount)+' GDS</b> attend encore sa confirmation.</p><div class="wallet-wait__time">Temps écoulé : <b id="pending-elapsed">'+elapsedLabel(pending.created_at)+'</b></div><p class="wallet-wait__message" id="pending-message">'+phrases[0]+'</p><p class="hint">Pour éviter un double débit, aucune nouvelle recharge ne sera lancée avant la résolution de cette tentative.</p></div>'+actions+'<button class="ghost" id="cancel">Fermer</button>';
+  $('st').textContent=timedOut?"Recharge échouée":"Recharge à vérifier";
+  $('sb').innerHTML='<div class="wallet-wait'+(timedOut?' wallet-wait--failed':'')+'" role="status" aria-live="polite"><div class="wallet-wait__icon" aria-hidden="true"><span></span><span></span><span></span></div><h3>'+esc(status)+'</h3><p>Une recharge précédente de <b>'+fmtMoney(pending.amount)+' GDS</b> '+(timedOut?'n’a pas été confirmée dans le délai de 10 minutes.':'attend encore sa confirmation.')+'</p><div class="wallet-wait__time">Temps écoulé : <b id="pending-elapsed">'+elapsedLabel(pending.created_at)+'</b></div><p class="wallet-wait__message" id="pending-message">'+phrases[0]+'</p><p class="hint">Pour éviter un double débit, aucune nouvelle recharge ne sera lancée avant la résolution de cette tentative.</p></div>'+actions+'<button class="ghost" id="cancel">Fermer</button>';
   openOv();
   const tick=()=>{const el=$('pending-elapsed');if(el)el.textContent=elapsedLabel(pending.created_at);};
   tick();pendingElapsedTimer=setInterval(tick,1000);
