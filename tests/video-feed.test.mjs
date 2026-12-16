@@ -31,12 +31,17 @@ test("le formulaire de publication vidéo unique reprend le panneau mobile et le
 
 test("une vidéo de produit doit être liée au produit exact choisi avant l’envoi", () => {
   const migration = read("supabase/migrations/20261216110100_video_posts_requested_product_selection.sql");
+  const leastPrivilege = read("supabase/migrations/20261216111500_video_posts_selected_product_service_role_guard.sql");
   const edge = read("supabase/functions/valex-auto-moderate/index.ts");
   assert.match(migration, /requested_product_id/);
   assert.match(migration, /product_selection_required/);
   assert.match(migration, /private\.influencer_shop_has_permission/);
   assert.match(migration, /Le produit choisi ne peut pas être remplacé/);
   assert.doesNotMatch(migration, /SECURITY DEFINER/i);
+  assert.match(leastPrivilege, /current_setting\('request\.jwt\.claim\.role', true\) = 'service_role'/);
+  assert.match(leastPrivilege, /REVOKE ALL ON FUNCTION public\.video_posts_guard_requested_product/);
+  assert.doesNotMatch(leastPrivilege, /public\.is_admin/);
+  assert.doesNotMatch(leastPrivilege, /SECURITY DEFINER/i);
   assert.match(edge, /post\.requested_product_id/);
   assert.match(edge, /\.eq\("id", requestedProductId\)/);
   assert.match(edge, /matchedProduct\?\.id !== requestedProductId/);
