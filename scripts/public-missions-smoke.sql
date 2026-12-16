@@ -25,7 +25,8 @@ BEGIN
     'public.influencer_public_mission_moderation_queue()',
     'public.influencer_public_mission_audit_list(uuid)',
     'public.influencer_public_mission_list(integer)',
-    'private.influencer_public_mission_resolve_winner(uuid)'
+    'private.influencer_public_mission_resolve_winner(uuid)',
+    'private.influencer_public_mission_expire_due(integer)'
   ] LOOP
     IF to_regprocedure(f) IS NULL THEN RAISE EXCEPTION 'Missing public mission function: %', f; END IF;
   END LOOP;
@@ -49,6 +50,12 @@ BEGIN
   IF has_function_privilege('authenticated','public.influencer_public_mission_record_views(uuid,bigint,boolean,boolean,timestamp with time zone,text)','EXECUTE')
      OR has_function_privilege('anon','public.influencer_public_mission_record_views(uuid,bigint,boolean,boolean,timestamp with time zone,text)','EXECUTE') THEN
     RAISE EXCEPTION 'Only service_role may ingest mission metrics';
+  END IF;
+  IF has_function_privilege('authenticated','private.influencer_public_mission_expire_due(integer)','EXECUTE') THEN
+    RAISE EXCEPTION 'Authenticated users must not invoke the scheduled expiry worker';
+  END IF;
+  IF NOT has_function_privilege('service_role','private.influencer_public_mission_expire_due(integer)','EXECUTE') THEN
+    RAISE EXCEPTION 'The backend must be able to invoke scheduled expiry';
   END IF;
   IF NOT has_function_privilege('service_role','public.influencer_public_mission_record_views(uuid,bigint,boolean,boolean,timestamp with time zone,text)','EXECUTE') THEN
     RAISE EXCEPTION 'service_role must be able to ingest mission metrics';
