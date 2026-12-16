@@ -471,6 +471,7 @@ async function renderSellerAmbassadorControls(page, client, user) {
       input.type = "checkbox";
       input.value = key;
       input.checked = (request.requested_permissions || []).includes(key);
+      input.disabled = !(request.requested_permissions || []).includes(key);
       checks[key] = input;
       add(row, make("span", label));
     });
