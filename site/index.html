@@ -2018,7 +2018,7 @@ function fail(err,ctx){
   else if(/email not confirmed/i.test(raw))msg='Confirmez votre email avant de vous connecter.';
   else if(/rate limit|too many/i.test(raw))msg='Trop de tentatives. Réessayez dans quelques minutes.';
   else if(/failed to fetch|network|load failed|offline/i.test(raw))msg='Connexion difficile. Vérifiez internet et réessayez.';
-  else if(/au moins 18 ans|age.*18|18.*age/i.test(raw))msg='Pour ouvrir une boutique, votre profil doit confirmer un âge d’au moins 18 ans.';
+  else if(/au moins 18 ans|âge.*18|18.*âge|age.*18|18.*age|condition d’âge minimum/i.test(raw))msg='Pour ouvrir une boutique, votre profil doit confirmer un âge d’au moins 18 ans.';
   else if(/ce numéro est déjà associé à une autre boutique|shops_phone_normalized_uq/i.test(raw))msg='Ce numéro est déjà utilisé par une autre boutique. Saisissez un autre numéro de contact. Si ce numéro vous appartient, contactez l’assistance VAlex pour vérification.';
   else if(/duplicate key|unique constraint/i.test(raw))msg='Cette information existe déjà.';
   else if(/row-level security|permission denied/i.test(raw))msg='Cette action n\'est pas autorisée pour ce compte.';
@@ -10850,7 +10850,10 @@ const wiz={
         activatePendingSignupPush();
         /* Le déclencheur crée le profil ; on complète l'âge, qui
            ne fait pas partie des métadonnées d'inscription. */
-        if(d.user.age)await sb.from('profiles').update({age:Number(d.user.age)}).eq('id',S.user.id);
+        if(d.user.age){
+          const {error:ageSaveError}=await sb.from('profiles').update({age:Number(d.user.age)}).eq('id',S.user.id);
+          if(ageSaveError)throw ageSaveError;
+        }
         /* p60 : le nom d'utilisateur est posé par la RPC, jamais par une
            écriture directe du navigateur. Si la migration n'est pas encore
            appliquée, l'inscription reste valide et le nom se choisit depuis
@@ -10863,6 +10866,9 @@ const wiz={
           }
         }
         await loadSession();
+        if(role==='seller'&&(!Number.isInteger(Number(S.profile&&S.profile.age))||Number(S.profile.age)<18)){
+          throw new Error('L’âge de votre compte n’a pas pu être enregistré. Réessayez avant de créer la boutique.');
+        }
       }
       if(this.role==='shop-only'&&d.user.ageNeedsConfirm){
         const age=Number(d.user.age);
