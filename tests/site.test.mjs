@@ -2089,6 +2089,9 @@ test("l’ouverture d’une boutique pour un compte existant confirme l’âge m
   assert.match(html, /id="f_shop_age"/);
   assert.match(html, /id="f_shop_age_confirm"/);
   assert.ok(html.includes("ok=req('#f_shop_age',v=>/^\\d{1,3}$/.test(v)"), "age validation must match digits, not a literal backslash");
+  assert.ok(html.includes("const age=Number(d.user.age);"));
+  assert.ok(html.includes("const savedAge=Number(S.profile&&S.profile.age);"));
+  assert.ok(html.includes("if(ageSaveError)throw ageSaveError;"));
   assert.match(html, /ageSaveError/);
   assert.match(html, /L’âge de votre compte n’a pas pu être enregistré/);
   assert.match(html, /sb\.rpc\('confirm_shop_age',\{p_age:age\}\)/);
