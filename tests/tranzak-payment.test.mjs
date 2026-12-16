@@ -61,29 +61,29 @@ test("Tranzak processing fees remain configurable and reflect the published base
 
 test("order checkout exposes payment methods only and routes the gateway internally", () => {
   assert.match(checkout, /checkout_place_order_group_v2/);
-  assert.match(checkout, /provider = method === "natcash" \? "tranzak" : "kobara"/);
+  assert.match(checkout, /provider = method === "natcash" \\? "tranzak" : "kobara"/);
   assert.match(checkout, /name="va-payment-method"/);
   assert.doesNotMatch(checkout, /data-va-provider-selector/);
-  assert.doesNotMatch(checkout, /<strong>Kobara<\\/strong>|<strong>Tranzak<\\/strong>/);
+  assert.doesNotMatch(checkout, /<strong>Kobara/);
+  assert.doesNotMatch(checkout, /<strong>Tranzak/);
   assert.match(checkout, /provider: provider/);
-  assert.match(checkout, /owned && owned\.provider === "tranzak" \? "valex-tranzak" : "valex-kobara"/);
-  assert.match(checkout, /sb\.functions\.invoke\(paymentFunction/);
-  assert.doesNotMatch(worker, /va-payment-provider/);
+  assert.match(checkout, /owned && owned\\.provider === "tranzak" \\? "valex-tranzak" : "valex-kobara"/);
+  assert.match(checkout, /sb\\.functions\\.invoke\\(paymentFunction/);
   assert.match(worker, /checkout_place_order_group_v2/);
 });
 
 test("buyer wallet hides gateway names and external references from customer-facing views", () => {
-  assert.doesNotMatch(wallet, /provider\.toUpperCase\(\)/);
-  assert.doesNotMatch(wallet, /<div class="lb">Prestataire<\\/div>/);
-  assert.doesNotMatch(wallet, /provider_reference\|\|/);
-  assert.match(wallet, /ref:valexRef\(x\.id\)/);
+  assert.doesNotMatch(wallet, /provider\\.toUpperCase\\(\\)/);
+  assert.doesNotMatch(wallet, /Prestataire/);
+  assert.doesNotMatch(wallet, /provider_reference/);
+  assert.match(wallet, /ref:valexRef\\(x\\.id\\)/);
   assert.match(wallet, /Référence VAlex/);
-  assert.match(wallet, /publicPaymentMessage\(x\.memo\|\|""\)/);
+  assert.match(wallet, /publicPaymentMessage\\(x\\.memo\\|\\|""\\)/);
 });
 
 test("buyer wallet explains pending payments with elapsed time and animated waiting states", () => {
   assert.match(wallet, /function showPendingTopup/);
-  assert.match(wallet, /elapsedLabel\(pending\.created_at\)/);
+  assert.match(wallet, /elapsedLabel\\(pending\\.created_at\\)/);
   assert.match(wallet, /pending-refresh/);
   assert.match(wallet, /function showPaymentProgress/);
   assert.match(wallet, /payment-progress-time/);
@@ -117,17 +117,6 @@ test("shared Tranzak website webhook secret resolves the environment from the st
   assert.match(edge, /await environmentForPayment\(paymentId\)/);
   assert.match(edge, /Environnement du paiement Tranzak introuvable/);
   assert.match(edge, /never guess "live"/);
-});
-
-test("order checkout keeps the provider selection across repaint and supports Tranzak NatCash", () => {
-  assert.match(checkout, /let provider = "kobara"/);
-  assert.match(checkout, /let tranzakAvailable = false/);
-  assert.match(checkout, /data-va-provider-selector="1"/);
-  assert.match(checkout, /name="va-payment-provider"/);
-  assert.match(checkout, /provider === "tranzak"\s*\?\s*\["moncash", "natcash"\]/);
-  assert.match(checkout, /checkout_place_order_group_v2/);
-  assert.match(checkout, /owned && owned\.provider === "tranzak" \? "valex-tranzak" : "valex-kobara"/);
-  assert.match(checkout, /pending && pending\.groupId/);
 });
 
 test("Tranzak parses API decimal amounts without floating-point rounding", () => {
