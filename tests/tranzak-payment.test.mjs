@@ -106,6 +106,9 @@ test("buyer wallet hides gateway names and external references from customer-fac
   assert.ok(wallet.includes("ref:valexRef(x.id)"));
   assert.ok(wallet.includes("Référence VAlex"));
   assert.ok(wallet.includes('publicPaymentMessage(x.memo||"")'));
+  assert.ok(wallet.includes("function showAlert(m){const safe=publicPaymentMessage(m)"));
+  assert.ok(wallet.includes("const fail=m=>{$('err').textContent=publicPaymentMessage(m)}"));
+  assert.ok(wallet.includes("e.textContent=publicPaymentMessage(m)"));
 });
 
 test("buyer wallet explains pending payments with elapsed time and animated waiting states", () => {
