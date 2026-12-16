@@ -2117,6 +2117,8 @@ test("l'ouverture d'une boutique redirige un compte incomplet et affiche une ale
   assert.match(html, /prefers-reduced-motion:reduce/);
   assert.match(html, /wrapper\.classList\.add\(\x27vx-shop-gate-field\x27\)/);
   assert.match(html, /field\.removeAttribute\(\x27aria-invalid\x27\)/);
+  assert.match(html, /refreshShopAccountGateAfterCompletion\(\)/);
+  assert.match(html, /if\(shopAccountCompletionState\(\)\)return false/);
   assert.match(html, /if\(S\.shop\)return _b\.call\(this\)/);
   assert.match(html, /scrollIntoView\(\{behavior:'smooth',block:'start'\}\)/);
   assert.match(html, /scrollIntoView\(\{behavior:'smooth',block:'center'\}\)/);
