@@ -59,14 +59,37 @@ test("Tranzak processing fees remain configurable and reflect the published base
   assert.match(edge, /tranzak_natcash_min_fee_cents/);
 });
 
-test("modern order checkout routes Tranzak creation and return status correctly", () => {
+test("order checkout exposes payment methods only and routes the gateway internally", () => {
   assert.match(checkout, /checkout_place_order_group_v2/);
-  assert.match(checkout, /rpcArgs\.p_provider = "tranzak"/);
+  assert.match(checkout, /provider = method === "natcash" \? "tranzak" : "kobara"/);
+  assert.match(checkout, /name="va-payment-method"/);
+  assert.doesNotMatch(checkout, /data-va-provider-selector/);
+  assert.doesNotMatch(checkout, /<strong>Kobara<\\/strong>|<strong>Tranzak<\\/strong>/);
   assert.match(checkout, /provider: provider/);
   assert.match(checkout, /owned && owned\.provider === "tranzak" \? "valex-tranzak" : "valex-kobara"/);
   assert.match(checkout, /sb\.functions\.invoke\(paymentFunction/);
-  assert.match(worker, /va-payment-provider/);
+  assert.doesNotMatch(worker, /va-payment-provider/);
   assert.match(worker, /checkout_place_order_group_v2/);
+});
+
+test("buyer wallet hides gateway names and external references from customer-facing views", () => {
+  assert.doesNotMatch(wallet, /provider\.toUpperCase\(\)/);
+  assert.doesNotMatch(wallet, /<div class="lb">Prestataire<\\/div>/);
+  assert.doesNotMatch(wallet, /provider_reference\|\|/);
+  assert.match(wallet, /ref:valexRef\(x\.id\)/);
+  assert.match(wallet, /Référence VAlex/);
+  assert.match(wallet, /publicPaymentMessage\(x\.memo\|\|""\)/);
+});
+
+test("buyer wallet explains pending payments with elapsed time and animated waiting states", () => {
+  assert.match(wallet, /function showPendingTopup/);
+  assert.match(wallet, /elapsedLabel\(pending\.created_at\)/);
+  assert.match(wallet, /pending-refresh/);
+  assert.match(wallet, /function showPaymentProgress/);
+  assert.match(wallet, /payment-progress-time/);
+  assert.match(wallet, /Traitement en cours/);
+  assert.match(wallet, /Une recharge précédente/);
+  assert.match(wallet, /activeTopups/);
 });
 
 test("buyer wallet selects and verifies Tranzak topups without browser-side crediting", () => {
