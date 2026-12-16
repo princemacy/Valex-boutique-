@@ -1145,7 +1145,7 @@
             const form = add(item, el("div", null, "partner-rate-form"));
             const rateLabel = add(form, el("label", "Commission souhaitée (%)"));
             const rate = add(rateLabel, el("input"));
-            rate.type = "number"; rate.min = "0"; rate.max = "10"; rate.step = "0.1";
+            rate.type = "number"; rate.min = "2"; rate.max = "25"; rate.step = "0.1";
             rate.value = "5"; rate.required = true; rate.setAttribute("inputmode", "decimal");
             const consent = add(form, el("label", null, "partner-terms-check"));
             const terms = add(consent, el("input")); terms.type = "checkbox";
@@ -1154,8 +1154,8 @@
             const submit = add(form, button("Envoyer ma proposition", "btn--primary"));
             submit.addEventListener("click", async () => {
               const percentage = Number(rate.value);
-              if (!Number.isFinite(percentage) || percentage < 0 || percentage > 10) {
-                feedback.textContent = "Choisissez un taux entre 0 et 10 %.";
+              if (!Number.isFinite(percentage) || percentage < 2 || percentage > 25) {
+                feedback.textContent = "Choisissez un taux entre 2 et 25 %.";
                 feedback.className = "partner-form-feedback error"; return;
               }
               if (!terms.checked) {
@@ -1196,11 +1196,12 @@
   async function renderPartnerRequests(host, client) {
     const seller = S.mode === "seller";
     const body = card(host, seller ? "Demandes reçues" : "Mes propositions et négociations",
-      seller ? "Acceptez le taux proposé, envoyez une contre-proposition de 0 à 10 %, ou refusez."
+      seller ? "Acceptez le taux proposé, envoyez une contre-proposition de 2 à 25 %, ou refusez."
         : "Une contre-proposition ne devient un contrat qu’après votre acceptation.");
     const terms = add(body, el("div", null, "partner-terms-summary"));
     add(terms, el("strong", "Règles contractuelles"));
     add(terms, el("p", "Durée initiale : 365 jours, renouvellement explicite. Commission calculée côté serveur sur le sous-total après remises des commandes livrées et payées. Fenêtre de commission : 12 mois à partir du lancement public de la boutique. Mise en attente : 7 jours."));
+    add(terms, el("p", "Le taux négocié doit être compris entre 2 et 25 %, par paliers de 0,1 %. Le taux final ne devient actif qu’après acceptation explicite des deux parties."));
     add(terms, el("p", "Les droits boutique sont séparés et commencent à zéro. Les paiements, retraits et portefeuilles vendeur ne sont jamais inclus."));
     const result = await client.rpc("seller_partner_request_negotiation_list");
     if (result.error) { status(body, "Demandes indisponibles : " + safeError(result.error), "error"); return; }
@@ -1240,7 +1241,7 @@
         const form = add(item, el("form", null, "partner-counter-form"));
         const rateLabel = add(form, el("label", "Votre contre-proposition (%)"));
         const rate = add(rateLabel, el("input"));
-        rate.type = "number"; rate.min = "0"; rate.max = "10"; rate.step = "0.1";
+        rate.type = "number"; rate.min = "2"; rate.max = "25"; rate.step = "0.1";
         rate.value = String(Number(request.requested_commission_rate_bps) / 100); rate.required = true;
         const note = add(form, el("textarea"));
         note.maxLength = 400; note.rows = 2; note.placeholder = "Expliquez votre proposition (facultatif).";
@@ -1249,8 +1250,8 @@
         counter.addEventListener("click", async event => {
           event.preventDefault();
           const percentage = Number(rate.value);
-          if (!Number.isFinite(percentage) || percentage < 0 || percentage > 10) {
-            feedback.textContent = "Le taux doit être compris entre 0 et 10 %.";
+          if (!Number.isFinite(percentage) || percentage < 2 || percentage > 25) {
+            feedback.textContent = "Le taux doit être compris entre 2 et 25 %.";
             feedback.className = "partner-form-feedback error"; return;
           }
           counter.disabled = true;
