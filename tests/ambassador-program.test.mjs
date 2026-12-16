@@ -13,6 +13,8 @@ test("ambassador applications use the dedicated table and server review RPC", ()
   assert.match(account, /Programme Ambassadeur/);
   assert.match(migration, /CREATE OR REPLACE FUNCTION public\.influencer_ambassador_review/);
   assert.match(migration, /status = 'approved'/);
+  assert.match(migration, /Votre candidature est déjà en cours d’examen/);
+  assert.match(migration, /Votre candidature est déjà approuvée/);
 });
 
 test("approved ambassadors can use the seller invitation path only after server approval", () => {
@@ -35,6 +37,8 @@ test("invitation email state does not claim guaranteed mailbox delivery", () => 
   assert.match(migration, /accepted_by_provider/);
   assert.match(mailer, /email_status: "accepted_by_provider"/);
   assert.match(account, /ne garantit pas la réception dans la boîte/);
+  assert.match(mailer, /L’opération n’a pas pu être finalisée/);
+  assert.doesNotMatch(mailer, /return json\(\{ error: msg\.slice\(0, 240\) \}/);
 });
 
 test("ambassador display data falls back to the approved TikTok profile", () => {
