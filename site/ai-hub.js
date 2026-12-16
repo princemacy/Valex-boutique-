@@ -629,7 +629,7 @@ function mountVAlexAIHub() {
     host.replaceChildren();
     if (!state.photoData) { host.hidden = true; return; }
     host.hidden = false;
-    const choices = photoActionsFor(state.proSeller);
+    const choices = photoActionsFor(selectedAssistant().id === "luma_pro");
     choices.forEach(({ action, label, prompt }) => {
       const button = document.createElement("button");
       button.type = "button";
