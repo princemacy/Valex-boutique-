@@ -72,6 +72,33 @@ test("order checkout exposes payment methods only and routes the gateway interna
   assert.ok(worker.includes("checkout_place_order_group_v2"));
 });
 
+test("public checkout never names payment providers and shows a timed animated wait state", () => {
+  const start=checkout.indexOf("V.checkout = async function");
+  const end=checkout.indexOf("V.paymentReturn = async function",start);
+  const checkoutUi=checkout.slice(start,end);
+  assert.ok(start>=0 && end>start);
+  assert.ok(checkoutUi.includes('name="va-payment-method"'));
+  assert.ok(!checkoutUi.includes('data-va-provider-selector'));
+  assert.ok(!checkoutUi.includes("<strong>Kobara"));
+  assert.ok(!checkoutUi.includes("<strong>Tranzak"));
+  assert.ok(!checkoutUi.includes("Prestataire"));
+  assert.ok(checkoutUi.includes('id="va-checkout-wait"'));
+  assert.ok(checkoutUi.includes("function startCheckoutWait()"));
+  assert.ok(checkoutUi.includes("checkoutElapsed(checkoutWaitStart)"));
+  assert.ok(checkoutUi.includes("Ne relancez pas le paiement"));
+  assert.ok(checkout.includes("va-checkout-bounce"));
+});
+
+test("payment return page sanitizes gateway errors and shows elapsed confirmation time", () => {
+  const start=checkout.indexOf("V.paymentReturn = async function");
+  const paymentReturn=checkout.slice(start);
+  assert.ok(paymentReturn.includes("safeCustomerPaymentText"));
+  assert.ok(paymentReturn.includes('id="va-payment-return-time"'));
+  assert.ok(paymentReturn.includes('id="va-payment-return-message"'));
+  assert.ok(paymentReturn.includes("function startReturnWait()"));
+  assert.ok(paymentReturn.includes("checkoutError(error"));
+});
+
 test("buyer wallet hides gateway names and external references from customer-facing views", () => {
   assert.ok(!wallet.includes("provider.toUpperCase()"));
   assert.ok(!wallet.includes("Prestataire"));
