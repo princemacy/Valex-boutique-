@@ -371,7 +371,7 @@ async function handle(req: Request) {
           "Vous êtes invité à rejoindre VAlex Boutique",
           "Une personne souhaite vous accompagner sur VAlex",
           [
-            applicantName + " vous a invité à créer votre boutique sur VAlex Boutique.",
+            applicantName + " vous invite à rejoindre VAlex Boutique et à associer votre boutique existante ou celle que vous allez créer.",
             "Vous gardez le contrôle de votre compte et déciderez séparément si vous autorisez ensuite cette personne à gérer certains éléments de votre boutique.",
             "L’accès à votre boutique ne sera jamais ouvert sans votre accord.",
           ],
