@@ -4734,7 +4734,7 @@ Object.assign(V,{
     const linkedPostsByProduct=new Map(visiblePosts.filter(p=>p.product_id).map(p=>[p.product_id,p]));
     const productItems=(products||[]).filter(p=>!!p.video_path&&!p.is_demo).map(p=>{
       const linked=linkedPostsByProduct.get(p.id);
-      return {...p,feed_type:'product',feed_key:'p:'+p.id,social_post_id:linked?.id||null};
+      return {...p,feed_type:'product',feed_key:'p:'+p.id,social_post_id:linked?.id||null,video_post_owner_id:linked?.user_id||null,video_post_caption:linked?.caption||null};
     });
     const productIds=new Set(productItems.map(p=>p.id));
     const postItems=visiblePosts.filter(p=>!p.product_id||!productIds.has(p.product_id))
@@ -4794,7 +4794,7 @@ Object.assign(V,{
         (isProduct?'<button class="feed__btn'+(favs.includes(id)?' is-on':'')+'" data-fav="'+attr(id)+'" data-on="'+(favs.includes(id)?1:0)+'"><span>'+ico('heart',2)+'</span><b>Favori</b></button>':'')+
         (!isProduct?'<button class="feed__btn" data-share="'+attr(id)+'" data-kind="post"><span>'+ico('share',2)+'</span><b>Partager</b></button>':'<button class="feed__btn" data-share="'+attr(id)+'" data-kind="product"><span>'+ico('share',2)+'</span><b>Partager</b></button>')+
         (isProduct?'<a class="feed__btn" href="#/produit/'+attr(id)+'"><span>'+ico('cart',2)+'</span><b>Acheter</b></a>':'')+
-        '<button class="feed__btn" data-menu="'+attr(id)+'"><span>'+ico('dots',2)+'</span><b>Options</b></button></div>'+
+        '<button class="feed__btn" data-menu="'+attr(id)+'" data-menu-kind="'+(isProduct?'product':'post')+'"><span>'+ico('dots',2)+'</span><b>Options</b></button></div>'+
         '<div class="feed__info">'+author+'<span class="av">'+(shopLogo?'<img src="'+attr(shopImg(shopLogo)||shopLogo)+'" alt="">':esc((shopName||'V')[0]))+'</span>'+esc(shopName)+(isProduct&&p.shop_founder?' '+ico('crown',2):'')+authorEnd+
         (p.shop_id?'<button class="feed__follow'+(followed?' is-on':'')+'" data-follow="'+attr(p.shop_id)+'" data-on="'+(followed?1:0)+'"><span class="lbl">'+(followed?'Abonné':'Suivre')+'</span></button>':(!isProduct&&p.user_id&&p.user_id!==S.user?.id?'<button class="feed__follow'+(creatorFollowed?' is-on':'')+'" data-creator-follow="'+attr(p.user_id)+'" data-on="'+(creatorFollowed?1:0)+'"><span class="lbl">'+(creatorFollowed?'Abonné':'Suivre')+'</span></button>':''))+(isProduct?'':'<span class="feed__kind">'+esc(p.category||'Publication')+'</span>')+
         '<strong class="feed__title">'+esc(p.title)+'</strong>'+
@@ -4900,7 +4900,41 @@ Object.assign(V,{
     });
     $$('[data-share]').forEach(b=>b.onclick=()=>{const card=b.closest('.feed__item'),p=list.find(x=>x.id===b.dataset.share&&x.feed_type===(b.dataset.kind==='product'?'product':'post'));if(!p)return;const url=b.dataset.kind==='product'?prodLink(p.id):location.origin+location.pathname+'#/videos/'+encodeURIComponent(p.id);shareLink(p.title+(b.dataset.kind==='product'?' — '+gds(p.min_price_cents!=null?p.min_price_cents:p.base_price_cents):'')+' sur VAlex',url);});
     $$('[data-more]').forEach(b=>b.onclick=()=>{const box=b.closest('.feed__caption');box.classList.toggle('open');b.textContent=box.classList.contains('open')?'voir moins':'voir plus';});
-    $$('[data-menu]').forEach(b=>b.onclick=async()=>{const current=Number(sessionStorage.getItem('valex_video_speed')||1);const ok=await ask({title:'Options vidéo',body:'<div class="field"><label for="vSpeed">Vitesse de lecture</label><select id="vSpeed"><option value="0.5"'+(current===.5?' selected':'')+'>0,5×</option><option value="1"'+(current===1?' selected':'')+'>Normale</option><option value="1.5"'+(current===1.5?' selected':'')+'>1,5×</option><option value="2"'+(current===2?' selected':'')+'>2×</option></select></div>',ok:'Appliquer',cancel:'Fermer'});if(!ok)return;const speed=Number(($('#vSpeed')||{}).value||current);sessionStorage.setItem('valex_video_speed',String(speed));$$('.feed__vid').forEach(v=>v.playbackRate=speed);});
+    $('[data-menu]').forEach(b=>b.onclick=async()=>{
+      const p=list.find(x=>x.id===b.dataset.menu&&x.feed_type===b.dataset.menuKind);if(!p)return;
+      const current=Number(sessionStorage.getItem('valex_video_speed')||1);
+      const postId=p.feed_type==='product'?p.social_post_id:p.id;
+      const ownerId=p.feed_type==='product'?p.video_post_owner_id:p.user_id;
+      const canManage=!!(S.user&&postId&&ownerId===S.user.id);
+      const canEdit=canManage&&p.feed_type==='post';
+      const actions=canManage?'<div class="field"><label for="vAction">Gestion de cette vidéo</label><select id="vAction"><option value="none">Aucune action</option>'+(canEdit?'<option value="edit">Modifier le titre et la description</option>':'')+'<option value="delete">Supprimer cette vidéo</option></select><div class="hint">Les actions de gestion sont réservées à l’auteur de la publication.</div></div>':'';
+      const ok=await ask({title:'Options vidéo',body:'<div class="field"><label for="vSpeed">Vitesse de lecture</label><select id="vSpeed"><option value="0.5"'+(current===.5?' selected':'')+'>0,5×</option><option value="1"'+(current===1?' selected':'')+'>Normale</option><option value="1.5"'+(current===1.5?' selected':'')+'>1,5×</option><option value="2"'+(current===2?' selected':'')+'>2×</option></select></div>'+actions,ok:'Appliquer',cancel:'Fermer'});
+      if(!ok)return;
+      const speed=Number(($('#vSpeed')||{}).value||current);sessionStorage.setItem('valex_video_speed',String(speed));$('.feed__vid').forEach(v=>v.playbackRate=speed);
+      const action=canManage?(($('#vAction')||{}).value||'none'):'none';
+      if(action==='edit'&&canEdit){
+        const oldTitle=String(p.title||''),oldCaption=String(p.caption||'');
+        const saved=await ask({title:'Modifier la publication',body:'<div class="field"><label for="vEditTitle">Titre</label><input id="vEditTitle" maxlength="100" value="'+attr(oldTitle)+'"></div><div class="field"><label for="vEditCaption">Description ou contexte</label><textarea id="vEditCaption" maxlength="1000" rows="4">'+esc(oldCaption)+'</textarea><div class="hint">Le titre doit contenir au moins 3 caractères. La description est facultative.</div></div>',ok:'Enregistrer',cancel:'Annuler'});
+        if(!saved)return;
+        const title=String(($('#vEditTitle')||{}).value||'').trim(),caption=String(($('#vEditCaption')||{}).value||'').trim();
+        if(title.length<3||title.length>100){toast('Le titre doit contenir entre 3 et 100 caractères.');return;}
+        if(caption.length>1000){toast('La description est trop longue.');return;}
+        try{
+          const {data,error}=await sb.from('video_posts').update({title,caption:caption||null}).eq('id',postId).eq('user_id',S.user.id).eq('moderation_status','published').select('id').maybeSingle();
+          if(error)throw error;if(!data)throw new Error('Cette publication ne peut plus être modifiée.');
+          toast('Publication modifiée.');this.feed(viewMode==='mes-videos'?'mes-videos':viewMode==='enregistrees'?'enregistrees':undefined);
+        }catch(error){fail(error,'Modification vidéo');}
+      }else if(action==='delete'&&canManage){
+        const confirmed=await ask({title:'Supprimer cette vidéo ?',body:'<p>La vidéo sera retirée du fil. Les réactions et commentaires associés seront supprimés. Cette action est définitive.</p>',ok:'Supprimer la vidéo',cancel:'Garder',danger:true});
+        if(!confirmed)return;
+        try{
+          await deleteR2Video('post',postId);
+          const {error}=await sb.from('video_posts').delete().eq('id',postId).eq('user_id',S.user.id);
+          if(error)throw error;
+          toast('Vidéo supprimée.');this.feed(viewMode==='mes-videos'?'mes-videos':viewMode==='enregistrees'?'enregistrees':undefined);
+        }catch(error){fail(error,'Suppression vidéo');}
+      }
+    });
   },
   /* ---------- FICHE PRODUIT ---------- */
   async product(id){
@@ -6712,14 +6746,33 @@ async function publishVideo(){
     '<div class="field"><label for="vpType">Type de publication</label><select id="vpType" required><option value="" disabled selected>Choisir le type de vidéo</option>'+productOption+'<option value="general">Autre vidéo — session, événement ou contenu</option></select></div>'+
     '<div class="field"><label for="vpTitle">Titre <span class="opt">(facultatif)</span></label><input id="vpTitle" type="text" maxlength="100" placeholder="Donnez un titre à votre vidéo"></div>'+
     '<div class="field"><label for="vpCaption">Description ou contexte <span class="opt">(facultatif)</span></label><textarea id="vpCaption" maxlength="1000" placeholder="Expliquez ce que montre la vidéo…"></textarea></div>'+
-    '<div class="field"><label>Vidéo</label><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn--sm" type="button" id="vpCam">Filmer</button><button class="btn btn--sm" type="button" id="vpGallery">Choisir dans le téléphone</button></div><input type="file" id="vpFile" accept="video/mp4,video/webm,video/quicktime" hidden><div class="hint" id="vpFileName">MP4, WebM ou MOV — 30 Mo maximum. Téléversement direct vers le stockage privé VAlex, avec progression réelle.</div></div>';
+    '<div class="field"><label>Vidéo</label><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn--sm" type="button" id="vpCam">Filmer</button><button class="btn btn--sm" type="button" id="vpGallery">Choisir dans le téléphone</button></div><video id="vpPreview" controls playsinline muted preload="metadata" hidden style="display:none;width:100%;max-height:220px;object-fit:contain;background:#111;border-radius:12px;margin-top:10px"></video><input type="file" id="vpFile" accept="video/mp4,video/webm,video/quicktime" hidden><div class="hint" id="vpFileName">MP4, WebM ou MOV — 30 Mo maximum. Aperçu avant publication. Téléversement sécurisé avec progression réelle.</div></div>';
   const publishDialog=ask({title:'Publier une vidéo',body,ok:'Publier la vidéo',cancel:'Annuler'});
-  let selectedVideoFile=null;
-  const setVideoFile=input=>{const file=input&&input.files&&input.files[0];if(!file)return;selectedVideoFile=file;const name=$('#vpFileName');if(name)name.textContent=file.name+' · '+(file.size/1048576).toFixed(1)+' Mo';input.removeAttribute('capture');};
-  $('#vpCam').onclick=()=>{const input=$('#vpFile');if(!input)return;input.setAttribute('capture','environment');input.click();};
-  $('#vpGallery').onclick=()=>{const input=$('#vpFile');if(!input)return;input.removeAttribute('capture');input.click();};
+  let selectedVideoFile=null,previewUrl=null;
+  const preview=$('#vpPreview'),videoName=$('#vpFileName');
+  const setVideoFile=input=>{
+    const file=input&&input.files&&input.files[0];if(!file)return;
+    selectedVideoFile=file;
+    if(previewUrl)URL.revokeObjectURL(previewUrl);
+    previewUrl=URL.createObjectURL(file);
+    if(preview){preview.src=previewUrl;preview.hidden=false;preview.style.display='block';preview.onloadedmetadata=()=>{
+      if(videoName&&selectedVideoFile===file){const duration=Number.isFinite(preview.duration)?' · '+Math.floor(preview.duration)+' s':'';videoName.textContent=file.name+' · '+(file.size/1048576).toFixed(1)+' Mo'+duration;}
+    };preview.load();}
+    if(videoName)videoName.textContent=file.name+' · '+(file.size/1048576).toFixed(1)+' Mo';
+    input.removeAttribute('capture');
+  };
+  const chooseVideo=camera=>{
+    const input=$('#vpFile');if(!input)return;
+    input.value='';
+    if(camera)input.setAttribute('capture','environment');else input.removeAttribute('capture');
+    input.click();
+  };
+  $('#vpCam').onclick=()=>chooseVideo(true);
+  $('#vpGallery').onclick=()=>chooseVideo(false);
   $('#vpFile').onchange=e=>setVideoFile(e.target);
   const ok=await publishDialog;
+  if(preview){preview.pause();preview.removeAttribute('src');preview.onloadedmetadata=null;preview.load();}
+  if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl=null;}
   if(!ok)return;
   const publicationType=($('#vpType')?.value||'').trim();
   const title=($('#vpTitle')?.value||'').trim();
