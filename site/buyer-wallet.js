@@ -66,7 +66,7 @@ async function call(path,opt){
      window.sb.rpc("my_buyer_wallet"),
      window.sb.from("buyer_wallet_transactions").select("id,transaction_type,amount_cents,status,purpose,reference_id,provider,memo,created_at").order("created_at",{ascending:false}).limit(80),
      window.sb.from("buyer_wallet_topups").select("id,amount_cents,fee_cents,charge_amount_cents,net_amount_cents,status,method,provider,provider_payment_id,created_at,paid_at,expires_at").eq("user_id",userRes.data.user.id).order("created_at",{ascending:false}).limit(30),
-     window.sb.from("buyer_wallet_withdrawals").select("id,amount_cents,fee_cents,status,method,provider_reference,created_at,paid_at").eq("user_id",userRes.data.user.id).order("created_at",{ascending:false}).limit(30),
+     window.sb.from("buyer_wallet_withdrawals").select("id,amount_cents,fee_cents,status,method,created_at,paid_at").eq("user_id",userRes.data.user.id).order("created_at",{ascending:false}).limit(30),
      window.sb.rpc("buyer_wallet_payout_get"),
      window.sb.rpc("my_buyer_wallet_identity")
    ]);
