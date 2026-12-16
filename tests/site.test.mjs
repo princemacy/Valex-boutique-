@@ -1200,7 +1200,7 @@ test("wallet buyer normalizes topup and deducts the fee from the recharge amount
   assert.doesNotMatch(wallet, /Redirection vers Kobara|Payer avec Kobara|confirmation du paiement par Kobara|Montant payé chez Kobara|sans frais Kobara/i);
   assert.doesNotMatch(site("buyer-wallet.html"), /confirmation du paiement par Kobara/i);
   assert.ok(wallet.includes("Vérification nécessaire"));
-  assert.ok(wallet.includes("Paiement non confirmé"));
+  assert.ok(wallet.includes("Confirmation en attente"));
   assert.ok(edge.includes("const feeCents=Math.round(amountCents*500/10000)") && edge.includes("fee_cents:feeCents"));
   assert.ok(edge.includes("charge_amount_cents:amountCents"));
   assert.ok(edge.includes("t.charge_amount_cents??t.amount_cents"));
