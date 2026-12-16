@@ -186,9 +186,34 @@ async function createSession(
     platform: "valex",
     platform_version: "1.0",
   }, input.idempotencyKey);
-  const p = unwrapPayment(raw);
-  const paymentId = String(p.transaction_id ?? "");
-  const sessionId = String(p.session_id ?? "");
+
+  // A checkout creation can return its transaction and session identifiers
+  // before the redirect URL is populated. Recover the same session by its
+  // session_id; never create a second session to obtain a missing URL.
+  const created = unwrapPayment(raw);
+  let p: Record<string, unknown> = { ...created };
+  let recoveredBySessionLookup = false;
+  const initialSessionId = String(created.session_id ?? "");
+  if (!safePaymentUrl(created.payment_url) && /^[A-Za-z0-9_-]{5,80}$/.test(initialSessionId)) {
+    try {
+      const detailRaw = await apiCall(
+        apiKey,
+        "/checkout-sessions/" + encodeURIComponent(initialSessionId),
+      );
+      const detail = unwrapPayment(detailRaw);
+      p = { ...created, ...detail };
+      recoveredBySessionLookup = true;
+    } catch (error) {
+      const status = Number((error as Error & { status?: number }).status ?? 0);
+      console.warn("VALEX_TRANZAK_SESSION_LOOKUP_RECOVERY_FAILED", JSON.stringify({
+        hasSessionId: true,
+        status: Number.isFinite(status) ? status : 0,
+      }));
+    }
+  }
+
+  const paymentId = String(p.transaction_id ?? created.transaction_id ?? "");
+  const sessionId = String(p.session_id ?? created.session_id ?? "");
   const paymentUrl = safePaymentUrl(p.payment_url);
   const actualAmount = cents(p.amount);
   const actualMethod = String(p.payment_method ?? "");
@@ -202,10 +227,23 @@ async function createSession(
     actualCurrency === "HTG" &&
     (testMode === null || testMode === (input.env === "test"));
   if (!valid) {
+    let paymentUrlHost = "";
+    let paymentUrlPathPrefix = "";
+    try {
+      const parsed = new URL(String(p.payment_url ?? ""));
+      paymentUrlHost = parsed.hostname.toLowerCase();
+      paymentUrlPathPrefix = parsed.pathname.split("/").slice(0, 3).join("/");
+    } catch {
+      // Do not log the raw URL or any query token.
+    }
     console.error("VALEX_TRANZAK_SESSION_MISMATCH", JSON.stringify({
       hasPaymentId: Boolean(paymentId),
       hasSessionId: Boolean(sessionId),
       hasPaymentUrl: Boolean(paymentUrl),
+      hasRawPaymentUrl: Boolean(p.payment_url),
+      paymentUrlHost,
+      paymentUrlPathPrefix,
+      recoveredBySessionLookup,
       amountMatches: actualAmount === input.amountCents,
       methodMatches: actualMethod === input.method,
       referenceMatches: actualReference === input.reference,
@@ -213,7 +251,7 @@ async function createSession(
       testMode,
       expectedEnv: input.env,
     }));
-    throw new Error("La réponse de Tranzak ne correspond pas exactement au paiement VAlex. La tentative est conservée pour rapprochement.");
+    throw new Error("Le lien de paiement n’a pas pu être validé. La même tentative est conservée et sera récupérée sans créer de doublon.");
   }
   return {
     paymentId,
