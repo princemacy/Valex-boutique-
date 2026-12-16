@@ -26,6 +26,25 @@ ALTER TABLE public.influencer_shop_access
   ADD COLUMN IF NOT EXISTS granted_by uuid,
   ADD COLUMN IF NOT EXISTS granted_at timestamptz NOT NULL DEFAULT now();
 
+CREATE TABLE IF NOT EXISTS public.influencer_applications (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL UNIQUE,
+  full_name text NOT NULL,
+  public_name text NOT NULL,
+  bio text,
+  content_categories text[] NOT NULL DEFAULT '{}'::text[],
+  audience_country text,
+  audience_languages text[] NOT NULL DEFAULT '{}'::text[],
+  audience_size_estimate bigint,
+  status text NOT NULL DEFAULT 'draft',
+  submitted_at timestamptz,
+  reviewed_by uuid,
+  reviewed_at timestamptz,
+  review_note text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS public.influencer_ambassador_applications (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL UNIQUE,
