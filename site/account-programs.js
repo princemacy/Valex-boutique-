@@ -752,7 +752,7 @@ async function showAmbassador() {
   backHeader("Influenceur / Ambassadeur");
   setCompteActive();
   host.replaceChildren();
-  const page = add(host, make("div", null, "valex-program-page"));
+  const page = add(host, make("div", null, "valex-program-page valex-ambassador-page"));
   const header = add(page, make("div", null, "phead enter"));
   const headerText = add(header, make("div", null, "phead__t"));
   add(headerText, make("h1", "Programmes Influenceur & Ambassadeur"));
@@ -1031,14 +1031,14 @@ function routeChanged() {
     }, 400);
     window.setTimeout(() => {
       const host = rootView();
-      if (host && !host.querySelector(".valex-program-page")) showSellerInvitation();
+      if (host && !host.querySelector(".valex-seller-invitation-page")) showSellerInvitation();
     }, 1200);
     return;
   }
   if (ambassadorRoute()) {
     window.setTimeout(() => {
       const host = rootView();
-      if (host && !host.querySelector(".valex-program-page")) showAmbassador();
+      if (host && !host.querySelector(".valex-ambassador-page")) showAmbassador();
     }, 400);
     window.setTimeout(() => {
       const host = rootView();

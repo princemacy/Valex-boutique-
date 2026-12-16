@@ -58,3 +58,9 @@ test("shop association can finish after timely invitation acceptance and is idem
   assert.match(migration, /v_inv\.accepted_at > v_inv\.expires_at/);
   assert.match(migration, /IF v_inv\.status = 'shop_created' THEN\s+IF v_inv\.shop_id = p_shop_id THEN RETURN true/);
 });
+
+test("ambassador and seller invitation routes use page-specific render guards", () => {
+  assert.match(account, /valex-program-page valex-ambassador-page/);
+  assert.match(account, /!host\.querySelector\("\.valex-ambassador-page"\)/);
+  assert.match(account, /!host\.querySelector\("\.valex-seller-invitation-page"\)/);
+});
