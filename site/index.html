@@ -3431,7 +3431,7 @@ const V={
         phone:$('#pfP').value,department:$('#pfD').value}).eq('id',S.user.id);
       busy('#pfSave',false);
       if(error)return fail(error,'Profil');
-      await loadSession(); flashSaved('#pfSave','Enregistré'); toast('Informations mises à jour.');
+      await loadSession(); refreshShopAccountGateAfterCompletion(); flashSaved('#pfSave','Enregistré'); toast('Informations mises à jour.');
     };
     $('#outBtn').onclick=async ()=>{
       if(await ask({title:'Se déconnecter ?',body:'<p>Votre panier reste dans ce téléphone.</p>',ok:'Se déconnecter'})){
@@ -5899,7 +5899,7 @@ Object.assign(V,{
       }
       const {error}=await sb.from('profiles').update({first_name:$('#pfF').value.trim(),last_name:$('#pfL').value.trim(),phone:$('#pfP').value,department:$('#pfD').value}).eq('id',S.user.id);
       busy('#pfSave',false); if(error)return fail(error,'Profil');
-      await loadSession(); flashSaved('#pfSave','Enregistré'); toast('Informations mises à jour.');};
+      await loadSession(); refreshShopAccountGateAfterCompletion(); flashSaved('#pfSave','Enregistré'); toast('Informations mises à jour.');};
   },
 
   async history(){
@@ -7539,6 +7539,14 @@ function showShopAccountGateNotice(){
   window.setTimeout(()=>banner.scrollIntoView({behavior:'smooth',block:'start'}),180);
 }
 
+function refreshShopAccountGateAfterCompletion(){
+  if(shopAccountCompletionState())return false;
+  pendingShopAccountGate=null;
+  try{sessionStorage.removeItem(SHOP_ACCOUNT_GATE_KEY);}catch(_){}
+  const banner=$('#vxShopAccountGate');
+  if(banner)banner.remove();
+  return true;
+}
 const _shopGateAccount=V.account;
 V.account=async function(){
   await _shopGateAccount.call(this);
