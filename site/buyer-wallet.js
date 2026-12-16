@@ -121,9 +121,9 @@ async function call(path,opt){
      type:"in",
      amt:Number(x.net_amount_cents??(Number(x.amount_cents||0)-Number(x.fee_cents||0)))/100,
      method:x.method==="natcash"?"NatCash":"MonCash",
-     st:["failed","expired"].includes(x.status)?"failed":x.status==="review"?"review":"pending",
+     st:["failed","expired"].includes(x.status)?"ko":x.status==="review"?"review":"wait",
      ts:x.created_at,ref:valexRef(x.id),
-     memo:x.status==="review"?"Recharge · vérification nécessaire":x.status==="created"?"Recharge · préparation":"Recharge · confirmation en attente",
+     memo:["failed","expired"].includes(x.status)?"Recharge · Échec — paiement non confirmé":x.status==="review"?"Recharge · vérification nécessaire":x.status==="created"?"Recharge · préparation":"Recharge · confirmation en attente",
      fee:Number(x.fee_cents||0)/100,
      charge:Number(x.charge_amount_cents||x.amount_cents||0)/100
    }));
