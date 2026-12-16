@@ -2084,10 +2084,11 @@ test("le test push utilise la vraie file Web Push et non le canal ntfy legacy", 
 
 test("l’ouverture d’une boutique pour un compte existant confirme l’âge manquant avant l’appel serveur", () => {
   const html = site("index.html");
-  const migration = repoFile("supabase/migrations/20261216190000_confirm_age_for_existing_shop_owners.sql");
+  const migration = repoFile("supabase/migrations/20261216222500_confirm_age_for_existing_shop_owners.sql");
   assert.match(html, /ageNeedsConfirm:S\.profile\.age==null/);
   assert.match(html, /id="f_shop_age"/);
   assert.match(html, /id="f_shop_age_confirm"/);
+  assert.ok(html.includes("ok=req('#f_shop_age',v=>/^\\d{1,3}$/.test(v)"), "age validation must match digits, not a literal backslash");
   assert.match(html, /sb\.rpc\('confirm_shop_age',\{p_age:age\}\)/);
   assert.match(html, /Vous devez confirmer un âge compris entre 18 et 120 ans/);
   assert.match(migration, /auth\.uid\(\)/i);
