@@ -203,14 +203,21 @@ function stopPaymentProgress(){clearInterval(paymentWaitTimer);clearInterval(pay
 function showPendingTopup(pending){
   stopPendingUi();
   const status=pending.status==="review"?"Vérification nécessaire":pending.status==="created"?"Préparation en cours":"Confirmation en attente";
-  const phrases=[
+  const phrases=pending.status==="review"?[
+    "Cette tentative nécessite une vérification par VAlex.",
+    "Aucun crédit ne sera ajouté sans confirmation validée.",
+    "Ne lancez pas une nouvelle recharge avant la résolution de cette tentative."
+  ]:[
     "Nous attendons la confirmation définitive de cette demande.",
     "Aucun crédit n’est ajouté sans confirmation validée.",
     "Vous pouvez actualiser le statut sans relancer le paiement."
   ];
+  const actions=pending.status==="review"
+    ?'<a class="ghost" href="#/aide">Consulter l’aide VAlex</a>'
+    :'<button class="cta" id="pending-refresh">Actualiser le statut</button>';
   let index=0;
   $('st').textContent="Recharge à vérifier";
-  $('sb').innerHTML='<div class="wallet-wait" role="status" aria-live="polite"><div class="wallet-wait__icon" aria-hidden="true"><span></span><span></span><span></span></div><h3>'+esc(status)+'</h3><p>Une recharge précédente de <b>'+fmtMoney(pending.amount)+' GDS</b> attend encore sa confirmation.</p><div class="wallet-wait__time">Temps écoulé : <b id="pending-elapsed">'+elapsedLabel(pending.created_at)+'</b></div><p class="wallet-wait__message" id="pending-message">'+phrases[0]+'</p><p class="hint">Pour éviter un double débit, aucune nouvelle recharge ne sera lancée avant la résolution de cette tentative.</p></div><button class="cta" id="pending-refresh">Actualiser le statut</button><button class="ghost" id="cancel">Fermer</button>';
+  $('sb').innerHTML='<div class="wallet-wait" role="status" aria-live="polite"><div class="wallet-wait__icon" aria-hidden="true"><span></span><span></span><span></span></div><h3>'+esc(status)+'</h3><p>Une recharge précédente de <b>'+fmtMoney(pending.amount)+' GDS</b> attend encore sa confirmation.</p><div class="wallet-wait__time">Temps écoulé : <b id="pending-elapsed">'+elapsedLabel(pending.created_at)+'</b></div><p class="wallet-wait__message" id="pending-message">'+phrases[0]+'</p><p class="hint">Pour éviter un double débit, aucune nouvelle recharge ne sera lancée avant la résolution de cette tentative.</p></div>'+actions+'<button class="ghost" id="cancel">Fermer</button>';
   openOv();
   const tick=()=>{const el=$('pending-elapsed');if(el)el.textContent=elapsedLabel(pending.created_at);};
   tick();pendingElapsedTimer=setInterval(tick,1000);
