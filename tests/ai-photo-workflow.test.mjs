@@ -8,8 +8,9 @@ test("le produit détouré conserve strictement les dimensions source et n'est j
   const edge = read("../supabase/functions/valex-ai/index.ts");
   assert.match(edge, /cutout\.width !== source\.width \|\| cutout\.height !== source\.height/);
   assert.match(edge, /Le détourage a changé les dimensions de la photo/);
-  assert.match(edge, /background\.composite\(cutout, \{ x: 0, y: 0 \}\)/);
+  assert.match(edge, /background\.composite\(productLayer, \{ x: 0, y: 0 \}\)/);
   assert.match(edge, /new ImageScript\(cutout\.width, cutout\.height\)\.fill\(0xffffffff\)/);
+  assert.match(edge, /source\.bitmap = restoreOriginalRgbWithSegmentationAlpha\(source\.bitmap, cutout\.bitmap\)/);
   assert.match(edge, /const cutoutBytes = await callBriaProductCutout/);
   assert.match(edge, /makeProductPreview\(sourceBytes, "remove_background"/);
 });
