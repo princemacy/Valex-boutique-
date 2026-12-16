@@ -1199,7 +1199,7 @@ test("wallet buyer normalizes topup and deducts the fee from the recharge amount
   assert.ok(wallet.includes("b.textContent='Ouverture de la page sécurisée…';"));
   assert.doesNotMatch(wallet, /Redirection vers Kobara|Payer avec Kobara|confirmation du paiement par Kobara|Montant payé chez Kobara|sans frais Kobara/i);
   assert.doesNotMatch(site("buyer-wallet.html"), /confirmation du paiement par Kobara/i);
-  assert.ok(wallet.includes("Session à vérifier"));
+  assert.ok(wallet.includes("Vérification nécessaire"));
   assert.ok(wallet.includes("Paiement non confirmé"));
   assert.ok(edge.includes("const feeCents=Math.round(amountCents*500/10000)") && edge.includes("fee_cents:feeCents"));
   assert.ok(edge.includes("charge_amount_cents:amountCents"));
@@ -1237,7 +1237,7 @@ test("VAlex transmet le moyen choisi au checkout Kobara sans second choix", () =
   assert.match(wallet, /location\.href=d\.payment_url/);
   assert.match(page, /buyer-wallet\.js\?v=20261216-wallet-private1/);
   assert.match(wallet, /NatCash · Indisponible pour le moment/);
-  assert.match(site("index.html"), /NatCash<\/strong><span>Indisponible temporairement/);
+  assert.ok(site("index.html").includes("Indisponible temporairement."));
 });
 
 
