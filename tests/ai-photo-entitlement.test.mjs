@@ -14,3 +14,8 @@ test("the free photo agent cannot invoke Pro-only retouch operations", () => {
   assert.match(edge, /assistantPersona === "photo" && \["pro_background","protected_retouch","three_variants"\]\.includes\(photoAction\)/);
   assert.match(edge, /Luma Pro est réservé aux boutiques VAlex Pro/);
 });
+
+test("Luma gratuit ne peut pas contourner le contrôle Pro du fond blanc", () => {
+  assert.match(edge, /assistantPersona === "photo" && \["pro_background","protected_retouch","three_variants"\]\.includes\(photoAction\)/);
+  assert.match(edge, /photo_pro_required/);
+});
