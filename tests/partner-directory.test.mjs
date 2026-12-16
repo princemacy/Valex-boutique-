@@ -34,6 +34,7 @@ test("les demandes, contre-offres, contrats et journaux acceptent uniquement 2 �
   assert.match(commissionRange, /final_commission_rate_bps between 200 and 2500/);
   assert.match(commissionRange, /commission_rate_bps between 200 and 2500/);
   assert.match(commissionRange, /v_rate < 200 or v_rate > 2500/);
+  assert.match(commissionRange, /Le taux enregistré doit être compris entre 2 et 25 %%\\./);
   assert.match(commissionRange, /p_counter_rate_bps < 200 or p_counter_rate_bps > 2500/);
   assert.match(commissionRange, /VALEX-PARTNER-NEGOTIATION-2.1/);
   assert.match(dashboard, /rate\.min = "2"; rate\.max = "25"; rate\.step = "0.1";/);
