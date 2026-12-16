@@ -58,7 +58,7 @@ BEGIN
     WHERE conrelid='public.influencer_public_missions'::regclass
       AND conname='influencer_public_missions_fee_bps_check'
   ) THEN
-    RAISE EXCEPTION 'The public mission 5% commission constraint is missing';
+    RAISE EXCEPTION 'The public mission 5%% commission constraint is missing';
   END IF;
 END
 $$;
