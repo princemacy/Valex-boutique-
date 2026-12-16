@@ -15,6 +15,13 @@ test("le panneau IA remplace l'ancien bouton de lancement du Studio séparé", (
   assert.match(hub, /vahub-history-btn/);
   assert.match(hub, /vahub-settings-btn/);
   assert.match(hub, /ai_conversation_messages/);
+  assert.match(hub, /Améliorer doucement/);
+  assert.match(hub, /Détourer le fond/);
+  assert.match(hub, /Fond blanc studio/);
+  assert.match(hub, /Nouveau décor/);
+  assert.match(hub, /state\.selected = state\.proSeller \? "luma_pro" : "luma"/);
+  assert.match(hub, /Le mode mannequin\/personne n’est pas encore activé/);
+  assert.match(hub, /aperçu privé/);
   assert.doesNotMatch(page, /ai-studio-entry\.js/);
   assert.match(worker, /open-ai/);
   assert.match(sw, /url\.pathname === "\/ai-hub\.js"/);
