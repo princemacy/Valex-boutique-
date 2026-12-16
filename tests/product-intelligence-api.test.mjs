@@ -18,4 +18,5 @@ test("REST and MCP only expose public published non-demo products",()=>{
 });
 test("owner dashboard exposes product codes and revocable keys",()=>{
  assert.match(dashboard,/public_code/);assert.match(dashboard,/Copier le code/);assert.match(dashboard,/Révoquer/);assert.match(dashboard,/partner-api-endpoints/);assert.match(html,/20261215-negotiation2/);
+ assert.match(html,/Code VAlex : /);assert.match(html,/Référence VAlex : /);
 });
