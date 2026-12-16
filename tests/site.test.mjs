@@ -2080,3 +2080,18 @@ test("le test push utilise la vraie file Web Push et non le canal ntfy legacy", 
   assert.match(migration, /p_dedupe_key\s*=>/i);
   assert.doesNotMatch(migration, /public\.push_to\(/i);
 });
+
+
+test("l’ouverture d’une boutique pour un compte existant confirme l’âge manquant avant l’appel serveur", () => {
+  const html = site("index.html");
+  const migration = repoFile("supabase/migrations/20261216190000_confirm_age_for_existing_shop_owners.sql");
+  assert.match(html, /ageNeedsConfirm:S\.profile\.age==null/);
+  assert.match(html, /id="f_shop_age"/);
+  assert.match(html, /id="f_shop_age_confirm"/);
+  assert.match(html, /sb\.rpc\('confirm_shop_age',\{p_age:age\}\)/);
+  assert.match(html, /Vous devez confirmer un âge compris entre 18 et 120 ans/);
+  assert.match(migration, /auth\.uid\(\)/i);
+  assert.match(migration, /p_age < 18 OR p_age > 120/i);
+  assert.match(migration, /WHERE id = me AND age IS NULL/i);
+  assert.match(migration, /TO authenticated/i);
+});
