@@ -11,6 +11,9 @@ test("les vidéos produit passent par la publication libre et le classement auto
  assert.match(site,/value="product"/);
  assert.match(site,/value="general"/);
  assert.match(site,/publication_type:publicationType/);
+ assert.match(site,/id="videoProductSelect"/);
+ assert.match(site,/requested_product_id:selectedProductId/);
+ assert.match(site,/Description et hashtags/);
  assert.doesNotMatch(site,/publishProductVideo|vpP|readVideoDuration/);
  assert.match(site,/videoUrl\(p\.video_path\)/);assert.match(edge,/asset\.kind === "video"/);assert.match(edge,/destination === "product-videos-public"/);assert.match(manualEdge,/r2VideoAction\("publish", assetId, token\)/);assert.match(edge,/video_path: asset\.storage_path/);
 });
