@@ -37,14 +37,26 @@ test("Tranzak recovers a missing checkout link from the same session without cre
   assert.doesNotMatch(edge, /console\.(?:log|warn|error)\([^\n]*payment_url:\s*p\.payment_url/);
 });
 
-test("Tranzak accepts only official hosted checkout and exact MonCash redirect hosts", () => {
+test("Tranzak accepts only official hosted checkout, exact MonCash, and exact NatCash redirect hosts", () => {
   assert.match(edge, /safeTranzakCheckout/);
   assert.match(edge, /safeMoncashRedirect/);
+  assert.match(edge, /safeNatcashRedirect/);
+  assert.match(edge, /host === "merchantpay\.natcom\.com\.ht"/);
+  assert.match(edge, /u\.pathname === "\/" && u\.search\.length > 1/);
   assert.match(edge, /sandbox\.moncashbutton\.digicelgroup\.com/);
   assert.match(edge, /moncashbutton\.digicelgroup\.com/);
   assert.match(edge, /Moncash-middleware\/Payment\/Redirect/);
   assert.match(edge, /moncashTokens\.length === 1/);
   assert.match(edge, /!u\.username && !u\.password && !u\.port/);
+});
+
+test("Tranzak resumes a timed-out unlinked wallet attempt with the same topup and provider idempotency key", () => {
+  assert.match(edge, /\.eq\("idempotency_key", idempotencyKey\)/);
+  assert.match(edge, /const existing = sameIntent \?\? activeTopup/);
+  assert.match(edge, /A local timeout happened before VAlex saved the gateway IDs/);
+  assert.match(edge, /"valex-wallet-" \+ String\(topup\.id\)/);
+  assert.match(edge, /sameIntent\.provider_payment_id/);
+  assert.match(edge, /sameIntent\.provider_event_id/);
 });
 
 test("wallet and order credits require verified Tranzak status", () => {
