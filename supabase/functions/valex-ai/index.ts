@@ -747,7 +747,8 @@ async function cleanPhoto(
 
   await reservePhotoDailySlot(25);
   try {
-    const bytes = await callBriaProductCutout(img, options.signal);
+    const sourceBytes = Uint8Array.from(atob(img), (character) => character.charCodeAt(0));
+    const bytes = await makeProductPreview(sourceBytes, "remove_background", "", options.signal);
     const stored = await savePrivateAiPreview(options.userId || "", bytes);
     const preview = { url: stored.url, path: stored.path, bucket: AI_PRIVATE_MEDIA_BUCKET, expires_in: stored.expires_in };
     return {
