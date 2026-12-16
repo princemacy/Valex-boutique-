@@ -10730,7 +10730,7 @@ const wiz={
     const pv=$('#pv'); if(pv)pv.onclick=()=>this.go(1);
     $('#nx').onclick=()=>{let ok=true;
       if(first&&this.d.user.ageNeedsConfirm){
-        ok=req('#f_shop_age',v=>/^\\d{1,3}$/.test(v)&&Number(v)>=18&&Number(v)<=120)&&ok;
+        ok=req('#f_shop_age',v=>/^\d{1,3}$/.test(v)&&Number(v)>=18&&Number(v)<=120)&&ok;
         const consent=$('#f_shop_age_confirm');
         if(!consent||!consent.checked){const field=consent&&consent.closest('.field');if(field)field.classList.add('is-bad');ok=false;}
         if(ok)this.d.user.age=Number($('#f_shop_age').value);
