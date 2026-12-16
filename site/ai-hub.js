@@ -666,6 +666,10 @@ function mountVAlexAIHub() {
     const value = String(text || "").trim();
     const assistant = selectedAssistant();
     if (!value && !state.photoData) return;
+    if (assistant.photo && /mannequin|sur une personne|sur un modèle|sur une femme|sur un homme/i.test(value)) {
+      setStatus("Le mode mannequin/personne n’est pas encore activé. Aucune retouche de remplacement ne sera lancée : le produit doit rester fidèle à l’original.", true);
+      return;
+    }
     if (!isUnlocked(assistant)) {
       setStatus("Cet assistant nécessite VAlex Pro pour cet espace.", true);
       return;
@@ -921,6 +925,10 @@ function mountVAlexAIHub() {
     try {
       state.photoData = await prepareImage(file);
       state.photoFile = file;
+      if (!selectedAssistant().photo) {
+        state.selected = state.proSeller ? "luma_pro" : "luma";
+        renderHeader();
+      }
       const preview = $("vahub-photo-preview");
       preview.hidden = false;
       preview.textContent = "Photo prête : " + file.name + " ";
