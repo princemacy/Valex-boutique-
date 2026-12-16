@@ -6,6 +6,7 @@ const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8"
 const dashboard = read("site/partner-dashboard.js");
 const migration = read("supabase/migrations/20261213122419_seller_partner_directory_and_requests.sql");
 const negotiation = read("supabase/migrations/20261215003533_partner_commission_negotiation.sql");
+const commissionRange = read("supabase/migrations/20261216225500_partner_commission_range_2_25.sql");
 
 test("l’espace partenaire retire les rubriques redondantes APK et devenir partenaire", () => {
   for (const section of ["directory", "requests", "received", "history", "contracts", "rights"]) {
@@ -27,10 +28,18 @@ test("l’annuaire garde la visibilité volontaire et les boutiques approuvées"
   assert.match(migration, /s\.status::text='approved'/);
   assert.match(migration, /s\.is_demo=false/);
 });
-test("la migration encadre les propositions entre 0 et 10 pour cent", () => {
-  assert.match(negotiation, /commission_rate_bps between 0 and 1000/);
-  assert.match(negotiation, /p_commission_rate_bps integer/);
-  assert.match(negotiation, /p_counter_rate_bps integer/);
+test("les demandes, contre-offres, contrats et journaux acceptent uniquement 2 à 25 pour cent", () => {
+  assert.match(commissionRange, /requested_commission_rate_bps between 200 and 2500/);
+  assert.match(commissionRange, /counter_commission_rate_bps between 200 and 2500/);
+  assert.match(commissionRange, /final_commission_rate_bps between 200 and 2500/);
+  assert.match(commissionRange, /commission_rate_bps between 200 and 2500/);
+  assert.match(commissionRange, /v_rate < 200 or v_rate > 2500/);
+  assert.match(commissionRange, /Le taux enregistré doit être compris entre 2 et 25 %%[.]/);
+  assert.match(commissionRange, /p_counter_rate_bps < 200 or p_counter_rate_bps > 2500/);
+  assert.match(commissionRange, /VALEX-PARTNER-NEGOTIATION-2.1/);
+  assert.match(dashboard, /rate\.min = "2"; rate\.max = "25"; rate\.step = "0.1";/);
+  assert.match(dashboard, /percentage < 2 \|\| percentage > 25/);
+  assert.match(dashboard, /2 à 25 %/);
 });
 test("les journaux sont immuables et les contrats commencent sans droits boutique", () => {
   assert.match(negotiation, /enable row level security/);
