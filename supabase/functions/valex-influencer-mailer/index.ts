@@ -143,10 +143,19 @@ async function userClientFromRequest(req: Request) {
   if (error || !data.user) return { error: "Session VAlex invalide." } as const;
   return { client, user: data.user } as const;
 }
-async function cancelSellerInvitation(id: string) {
-  await admin.from("influencer_shop_invitations").update({
-    status: "cancelled", updated_at: new Date().toISOString(),
-  }).eq("id", id).eq("status", "pending");
+async function cancelSellerInvitation(id: string, reason?: unknown) {
+  const now = new Date().toISOString();
+  const patch: Record<string, unknown> = {
+    status: "cancelled",
+    updated_at: now,
+  };
+  if (reason !== undefined) {
+    patch.email_status = "failed";
+    patch.email_error = "L’envoi du message n’a pas pu être confirmé.";
+    patch.email_last_event_at = now;
+  }
+  await admin.from("influencer_shop_invitations").update(patch)
+    .eq("id", id).eq("status", "pending");
 }
 async function cancelClientInvitation(id: string) {
   await admin.from("influencer_client_invitations").update({
@@ -311,8 +320,14 @@ async function handle(req: Request) {
       if (error || !invitation?.token || !invitation?.invitation_id) {
         return json({ error: error?.message || "Invitation client impossible." }, 400, origin);
       }
-      const { data: app } = await admin.from("influencer_applications")
-        .select("public_name").eq("user_id", auth.user.id).eq("status", "verified").maybeSingle();
+      const [{ data: app }, { data: ambassador }] = await Promise.all([
+        admin.from("influencer_applications")
+          .select("public_name").eq("user_id", auth.user.id).eq("status", "verified").maybeSingle(),
+        admin.from("influencer_ambassador_applications")
+          .select("tiktok_handle").eq("user_id", auth.user.id).eq("status", "approved").maybeSingle(),
+      ]);
+      const applicantName = safeText(app?.public_name, 100) ||
+        (ambassador?.tiktok_handle ? "Ambassadeur @" + safeText(ambassador.tiktok_handle, 80) : "Un partenaire VAlex approuvé");
       try {
         const link = SITE_URL + "/#/invitation-client?token=" + encodeURIComponent(invitation.token);
         await sendEmail(
@@ -320,7 +335,7 @@ async function handle(req: Request) {
           "Vous êtes invité à découvrir VAlex Boutique",
           "Une personne vous invite sur VAlex",
           [
-            (safeText(app?.public_name, 100) || "Un influenceur vérifié") + " vous invite à découvrir VAlex Boutique.",
+            applicantName + " vous invite à découvrir VAlex Boutique.",
             "Ouvrez le lien, créez votre compte ou connectez-vous avec cette adresse e-mail, puis confirmez-la pour accepter le parrainage.",
             "Cette invitation est personnelle, expire dans 7 jours et ne peut être acceptée qu’une seule fois.",
           ],
@@ -341,26 +356,47 @@ async function handle(req: Request) {
       if (error || !invitation?.token || !invitation?.invitation_id) {
         return json({ error: error?.message || "Invitation vendeur impossible." }, 400, origin);
       }
-      const { data: app } = await admin.from("influencer_applications")
-        .select("public_name").eq("user_id", auth.user.id).eq("status", "verified").maybeSingle();
+      const [{ data: app }, { data: ambassador }] = await Promise.all([
+        admin.from("influencer_applications")
+          .select("public_name").eq("user_id", auth.user.id).eq("status", "verified").maybeSingle(),
+        admin.from("influencer_ambassador_applications")
+          .select("tiktok_handle").eq("user_id", auth.user.id).eq("status", "approved").maybeSingle(),
+      ]);
+      const applicantName = safeText(app?.public_name, 100) ||
+        (ambassador?.tiktok_handle ? "Ambassadeur @" + safeText(ambassador.tiktok_handle, 80) : "Un partenaire VAlex approuvé");
       try {
         const link = SITE_URL + "/#/invitation-vendeur?token=" + encodeURIComponent(invitation.token);
-        await sendEmail(
+        const messageId = await sendEmail(
           secrets, invitation.email, "Vendeur",
           "Vous êtes invité à rejoindre VAlex Boutique",
           "Une personne souhaite vous accompagner sur VAlex",
           [
-            (safeText(app?.public_name, 100) || "Un influenceur vérifié") + " vous a invité à créer votre boutique sur VAlex Boutique.",
+            applicantName + " vous invite à rejoindre VAlex Boutique et à associer votre boutique existante ou celle que vous allez créer.",
             "Vous gardez le contrôle de votre compte et déciderez séparément si vous autorisez ensuite cette personne à gérer certains éléments de votre boutique.",
             "L’accès à votre boutique ne sera jamais ouvert sans votre accord.",
           ],
           "Consulter l’invitation", link, "seller-invitation",
         );
+        const sentAt = new Date().toISOString();
+        const { error: trackingError } = await admin.from("influencer_shop_invitations").update({
+          email_status: "accepted_by_provider",
+          email_message_id: messageId,
+          email_sent_at: sentAt,
+          email_last_event_at: sentAt,
+          email_error: null,
+          updated_at: sentAt,
+        }).eq("id", invitation.invitation_id).eq("influencer_id", auth.user.id);
+        return json({
+          ok: true,
+          invitation_id: invitation.invitation_id,
+          expires_at: invitation.expires_at,
+          email_status: "accepted_by_provider",
+          email_tracking_saved: !trackingError,
+        }, 200, origin);
       } catch (e) {
-        await cancelSellerInvitation(invitation.invitation_id);
+        await cancelSellerInvitation(invitation.invitation_id, e instanceof Error ? e.message : "Échec d’envoi.");
         throw e;
       }
-      return json({ ok: true, invitation_id: invitation.invitation_id, expires_at: invitation.expires_at }, 200, origin);
     }
 
     if (action === "request_access") {
@@ -379,11 +415,14 @@ async function handle(req: Request) {
         .eq("id", requestId).maybeSingle();
       if (!request) return json({ error: "Demande créée, mais destinataire introuvable." }, 202, origin);
 
-      const [{ data: app }, { data: shop }, { data: seller }] = await Promise.all([
-        admin.from("influencer_applications").select("public_name").eq("user_id", request.influencer_id).maybeSingle(),
+      const [{ data: app }, { data: ambassador }, { data: shop }, { data: seller }] = await Promise.all([
+        admin.from("influencer_applications").select("public_name").eq("user_id", request.influencer_id).eq("status", "verified").maybeSingle(),
+        admin.from("influencer_ambassador_applications").select("tiktok_handle").eq("user_id", request.influencer_id).eq("status", "approved").maybeSingle(),
         admin.from("shops").select("name").eq("id", request.shop_id).maybeSingle(),
         admin.auth.admin.getUserById(request.seller_id),
       ]);
+      const applicantName = safeText(app?.public_name, 100) ||
+        (ambassador?.tiktok_handle ? "Ambassadeur @" + safeText(ambassador.tiktok_handle, 80) : "Un partenaire VAlex approuvé");
       const sellerEmail = seller?.user?.email ?? "";
       if (!validEmail(sellerEmail) || !seller.user.email_confirmed_at) {
         await admin.from("influencer_shop_access_requests").update({ status: "cancelled" }).eq("id", requestId);
@@ -398,7 +437,7 @@ async function handle(req: Request) {
           "Demande d’accès à votre boutique VAlex",
           "Un influenceur demande votre autorisation",
           [
-            (safeText(app?.public_name, 100) || "Un influenceur vérifié") + " souhaite travailler sur la boutique « " + safeText(shop?.name, 120) + " ».",
+            applicantName + " souhaite travailler sur la boutique « " + safeText(shop?.name, 120) + " ».",
             "Niveau demandé : " + request.requested_access_level + ".",
             "Autorisations proposées : " + permissions + ".",
             "Vous pouvez accepter, réduire les permissions ou refuser. Aucun accès ne sera accordé avant votre décision.",
@@ -422,15 +461,18 @@ async function handle(req: Request) {
       if (!request || request.seller_id !== auth.user.id || !["approved", "rejected"].includes(request.status)) {
         return json({ error: "Aucune décision vendeur valide trouvée." }, 403, origin);
       }
-      const [{ data: app }, { data: shop }, { data: influencer }] = await Promise.all([
-        admin.from("influencer_applications").select("public_name").eq("user_id", request.influencer_id).maybeSingle(),
+      const [{ data: app }, { data: ambassador }, { data: shop }, { data: influencer }] = await Promise.all([
+        admin.from("influencer_applications").select("public_name").eq("user_id", request.influencer_id).eq("status", "verified").maybeSingle(),
+        admin.from("influencer_ambassador_applications").select("tiktok_handle").eq("user_id", request.influencer_id).eq("status", "approved").maybeSingle(),
         admin.from("shops").select("name").eq("id", request.shop_id).maybeSingle(),
         admin.auth.admin.getUserById(request.influencer_id),
       ]);
       const target = influencer?.user?.email ?? "";
-      if (!validEmail(target)) return json({ error: "Adresse de l’influenceur indisponible." }, 409, origin);
+      if (!validEmail(target)) return json({ error: "Adresse du partenaire indisponible." }, 409, origin);
+      const applicantName = safeText(app?.public_name, 100) ||
+        (ambassador?.tiktok_handle ? "Ambassadeur @" + safeText(ambassador.tiktok_handle, 80) : "Partenaire VAlex");
       await sendEmail(
-        secrets, target, safeText(app?.public_name, 100) || "Influenceur",
+        secrets, target, applicantName,
         request.status === "approved" ? "Accès accordé à une boutique VAlex" : "Demande d’accès refusée",
         request.status === "approved" ? "Le vendeur a accepté la collaboration" : "Le vendeur a refusé la demande",
         [
@@ -439,15 +481,17 @@ async function handle(req: Request) {
             ? "Les autorisations accordées sont maintenant visibles dans votre espace influenceur."
             : "Aucun accès à cette boutique n’a été ouvert.",
         ],
-        "Ouvrir mon espace influenceur", SITE_URL + "/#/espace-influenceur", "access-decision",
+        "Ouvrir mon espace ambassadeur", SITE_URL + "/#/programme-ambassadeur", "access-decision",
       );
       return json({ ok: true }, 200, origin);
     }
 
     return json({ error: "Action inconnue." }, 400, origin);
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : "Erreur d’envoi.";
-    return json({ error: msg.slice(0, 240) }, 502, origin);
+  } catch (_) {
+    // Do not expose provider names, vendor responses, request IDs or secret configuration to the browser.
+    return json({
+      error: "L’opération n’a pas pu être finalisée. Vérifiez les informations puis réessayez."
+    }, 502, origin);
   }
 }
 Deno.serve(handle);
