@@ -9,7 +9,7 @@
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
 // Invalidation explicite du cache précédent (v54 : ressources statiques et téléversement).
-const CACHE = "valex-static-v54";
+const CACHE = "valex-static-v56";
 const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
 const PUBLIC_IMAGE_CACHE_LIMIT = 50;
 const PUBLIC_IMAGE_MAX_BYTES = 1000000;
@@ -29,8 +29,9 @@ const PRECACHE = [
   "/push-core.mjs",
   "/push.js?v=20261214-subscription-recovery1",
   "/locale.js",
-  "/account-programs.js?v=20261215-negotiation2",
+  "/account-programs.js?v=20261217-public1",
   "/influencer-challenges.js?v=20261211-tiered1",
+  "/influencer-missions.js?v=20261217-public1",
   "/account-security.js",
   "/partner-dashboard.js?v=20261215-negotiation2",
   "/partner-dashboard.css?v=20261215-negotiation2",

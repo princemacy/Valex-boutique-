@@ -46,7 +46,7 @@ jobs:
         with:
           node-version: "22"
       - name: Check partner frontend JavaScript syntax
-        run: node --check site/partner-dashboard.js && node --check site/account-programs.js && node --check site/sw.js
+        run: node --check site/partner-dashboard.js && node --check site/account-programs.js && node --check site/influencer-missions.js && node --check site/sw.js
       - name: Run VAlex site regression tests
         run: node --test tests/site.test.mjs
       - name: Run ambassador program regression tests
@@ -100,6 +100,12 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f sql/2026-12-16-ambassador-program-end-to-end.sql
       - name: Exercise ambassador, invitation, consent, and permission flows
         run: psql -v ON_ERROR_STOP=1 -f scripts/ambassador-migration-smoke.sql
+      - name: Add isolated public-missions schema prerequisites
+        run: psql -v ON_ERROR_STOP=1 -f scripts/public-missions-fixture.sql
+      - name: Apply public influencer missions migration to disposable PostgreSQL
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261217010000_public_influencer_missions.sql
+      - name: Verify public influencer mission RLS, functions, and service-only metrics access
+        run: psql -v ON_ERROR_STOP=1 -f scripts/public-missions-smoke.sql
       - name: Verify ambassador program schema objects
         run: |
           psql -v ON_ERROR_STOP=1 -c "select to_regclass('public.influencer_ambassador_applications'), to_regclass('public.influencer_shop_invitations'), to_regclass('public.influencer_shop_access_requests'), to_regprocedure('public.influencer_ambassador_apply(text,text)'), to_regprocedure('public.influencer_ambassador_review(uuid,boolean,text)'), to_regprocedure('public.influencer_shop_invitation_accept(text)'), to_regprocedure('public.influencer_shop_invitation_complete_setup(uuid,uuid)'), to_regprocedure('public.influencer_shop_invite_create(text)'), to_regprocedure('public.influencer_shop_request_access(uuid,uuid,text,text[])'), to_regprocedure('public.influencer_shop_access_decide(uuid,boolean,text,text[],text)'), to_regprocedure('public.influencer_dashboard_summary()'), to_regprocedure('public.influencer_my_shops()'), to_regprocedure('private.influencer_program_user_is_approved(uuid)'), to_regprocedure('private.influencer_shop_has_permission(uuid,text)');"
