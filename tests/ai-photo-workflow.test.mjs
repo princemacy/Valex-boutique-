@@ -11,6 +11,7 @@ test("le produit détouré conserve strictement les dimensions source et n'est j
   assert.match(edge, /background\.composite\(cutout, \{ x: 0, y: 0 \}\)/);
   assert.match(edge, /new ImageScript\(cutout\.width, cutout\.height\)\.fill\(0xffffffff\)/);
   assert.match(edge, /const cutoutBytes = await callBriaProductCutout/);
+  assert.match(edge, /makeProductPreview\(sourceBytes, "remove_background"/);
 });
 
 test("les aperçus IA restent privés, temporaires et renouvelables uniquement par le propriétaire", () => {
