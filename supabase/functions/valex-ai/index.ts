@@ -768,7 +768,7 @@ async function sellerPhotoEdit(
   action: string,
   options: { userId: string; shopId: string; prompt?: string; signal?: AbortSignal },
 ) {
-  const allowed = new Set(["light_enhance", "new_scene", "pro_background", "protected_retouch", "three_variants", "remove_background"]);
+  const allowed = new Set(["light_enhance", "new_scene", "pro_background", "three_variants", "remove_background"]);
   if (!allowed.has(action)) throw new InputError("Action photo non prise en charge.", 400, "invalid_photo_action");
 
   const extra = String(options.prompt || "").trim();
@@ -1317,7 +1317,8 @@ Deno.serve(async (req) => {
   if (["photo", "photo_pro"].includes(assistantPersona) && /mannequin|sur une personne|sur un modèle|sur une femme|sur un homme|on a mannequin|on a person|on a model/i.test(String(body.prompt || body.question || ""))) {
     return J({ error: "Le mode mannequin/personne n’est pas encore activé. Aucune image de remplacement ne sera générée afin d’éviter de déformer le produit.", code: "virtual_tryon_not_available" }, 422);
   }
-  if (assistantPersona === "photo" && ["pro_background","protected_retouch","three_variants"].includes(photoAction)) return J({ error: "Cette retouche avancée est réservée à Luma Pro. Passez à VAlex Pro pour continuer.", code: "photo_pro_required" }, 403);
+  if (assistantPersona === "photo" && ["pro_background","three_variants"].includes(photoAction)) return J({ error: "Cette retouche avancée est réservée à Luma Pro. Passez à VAlex Pro pour continuer.", code: "photo_pro_required" }, 403);
+  if (photoAction === "protected_retouch") return J({ error: "La retouche avancée protégée n'est pas encore disponible. Aucune réservation de crédits n'a été effectuée.", code: "photo_action_unavailable" }, 422);
   const img900 = cleanB64(body.image, 900000);
   const cleanImg = task === "clean_photo" ? cleanB64(body.image, 1500000) : img900;
   if ((task === "clean_photo" || task === "seller_photo") && !cleanImg) return J({ error: "Envoyez une photo (JPEG ou PNG)." }, 400);
