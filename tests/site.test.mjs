@@ -1196,11 +1196,11 @@ test("wallet buyer normalizes topup and deducts the fee from the recharge amount
   assert.ok(wallet.includes("const type=['in','topup','recharge']"));
   assert.ok(wallet.includes("Retenue VAlex (5 %)"));
   assert.ok(wallet.includes("Montant du paiement"));
-  assert.ok(wallet.includes("b.textContent='Redirection vers '+MN[method]+'…';"));
+  assert.ok(wallet.includes("b.textContent='Ouverture de la page sécurisée…';"));
   assert.doesNotMatch(wallet, /Redirection vers Kobara|Payer avec Kobara|confirmation du paiement par Kobara|Montant payé chez Kobara|sans frais Kobara/i);
   assert.doesNotMatch(site("buyer-wallet.html"), /confirmation du paiement par Kobara/i);
-  assert.ok(wallet.includes("Session à vérifier"));
-  assert.ok(wallet.includes("Paiement non confirmé"));
+  assert.ok(wallet.includes("Vérification nécessaire"));
+  assert.ok(wallet.includes("Confirmation en attente"));
   assert.ok(edge.includes("const feeCents=Math.round(amountCents*500/10000)") && edge.includes("fee_cents:feeCents"));
   assert.ok(edge.includes("charge_amount_cents:amountCents"));
   assert.ok(edge.includes("t.charge_amount_cents??t.amount_cents"));
@@ -1235,9 +1235,9 @@ test("VAlex transmet le moyen choisi au checkout Kobara sans second choix", () =
   assert.ok(natcashButton.includes("NatCash"), "NatCash est proposé dans le sélecteur");
   assert.match(natcashButton, /disabled|indisponible/i);
   assert.match(wallet, /location\.href=d\.payment_url/);
-  assert.match(page, /buyer-wallet\.js\?v=20261216-tranzak-wallet1/);
+  assert.match(page, /buyer-wallet\.js\?v=20261216-wallet-private1/);
   assert.match(wallet, /NatCash · Indisponible pour le moment/);
-  assert.match(site("index.html"), /NatCash<\/strong><span>Indisponible pour le moment/);
+  assert.ok(site("index.html").includes("Indisponible temporairement."));
 });
 
 
@@ -1948,7 +1948,7 @@ test("la recharge acheteur récupère une session Kobara avec la même clé avan
   assert.ok(edge.includes('idempotencyKey=crypto.randomUUID()'));
   assert.ok(wallet.includes("response.clone().json()"));
   assert.ok(wallet.includes("serverMessage||data?.error||error.message"));
-  assert.ok(page.includes("buyer-wallet.js?v=20261216-tranzak-wallet1"));
+  assert.ok(page.includes("buyer-wallet.js?v=20261216-wallet-private1"));
 });
 
 
