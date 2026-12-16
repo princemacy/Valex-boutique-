@@ -29,8 +29,32 @@ const fmtMoney=n=>Number(n||0).toLocaleString('fr-FR',{minimumFractionDigits:2,m
 const money=b=>b>=1e6?fmt(b):b.toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const valexRef=value=>{
+ const raw=String(value||"");
+ return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw)?"VA-"+raw.replace(/-/g,"").slice(0,8).toUpperCase():"";
+};
+const elapsedLabel=value=>{
+ const stamp=Date.parse(value||"");
+ if(!Number.isFinite(stamp))return "durée indisponible";
+ let s=Math.max(0,Math.floor((Date.now()-stamp)/1000));
+ const days=Math.floor(s/86400);s%=86400;
+ const hours=Math.floor(s/3600);s%=3600;
+ const minutes=Math.floor(s/60);const seconds=s%60;
+ if(days)return days+" j "+hours+" h";
+ if(hours)return hours+" h "+String(minutes).padStart(2,"0")+" min";
+ if(minutes)return minutes+" min "+String(seconds).padStart(2,"0")+" s";
+ return seconds+" s";
+};
+const publicPaymentMessage=value=>{
+ const raw=String(value||"");
+ if(/\b(?:Kobara|Tranzak|prestataire)\b/i.test(raw))
+   return "VAlex n’a pas pu finaliser cette demande. Vérifiez son statut dans l’historique avant de recommencer.";
+ return raw;
+};
 
-let S={bal:null,identity:null,hide:false,tx:[],flt:'all',n:10,lim:{in:100,max:1000000,out:500,fee:0},payout:null},lastTier=-1,timer=null;
+
+let S={bal:null,identity:null,hide:false,tx:[],pendingTopup:null,flt:'all',n:10,lim:{in:100,max:1000000,out:500,fee:0},payout:null},lastTier=-1,timer=null;
+let pendingElapsedTimer=null,pendingMessageTimer=null,paymentWaitTimer=null,paymentMessageTimer=null;
 try{S.hide=localStorage.getItem('valex_wallet_hide')==='1'}catch(e){}
 const savePref=()=>{try{localStorage.setItem('valex_wallet_hide',S.hide?'1':'0')}catch(e){}};
 
@@ -41,7 +65,7 @@ async function call(path,opt){
    let [w,t,top,wd,payout,identity]=await Promise.all([
      window.sb.rpc("my_buyer_wallet"),
      window.sb.from("buyer_wallet_transactions").select("id,transaction_type,amount_cents,status,purpose,reference_id,provider,memo,created_at").order("created_at",{ascending:false}).limit(80),
-     window.sb.from("buyer_wallet_topups").select("id,amount_cents,fee_cents,charge_amount_cents,net_amount_cents,status,method,provider,provider_payment_id,provider_reference,created_at,paid_at").eq("user_id",userRes.data.user.id).order("created_at",{ascending:false}).limit(30),
+     window.sb.from("buyer_wallet_topups").select("id,amount_cents,fee_cents,charge_amount_cents,net_amount_cents,status,method,provider,provider_payment_id,created_at,paid_at,expires_at").eq("user_id",userRes.data.user.id).order("created_at",{ascending:false}).limit(30),
      window.sb.from("buyer_wallet_withdrawals").select("id,amount_cents,fee_cents,status,method,provider_reference,created_at,paid_at").eq("user_id",userRes.data.user.id).order("created_at",{ascending:false}).limit(30),
      window.sb.rpc("buyer_wallet_payout_get"),
      window.sb.rpc("my_buyer_wallet_identity")
@@ -49,26 +73,65 @@ async function call(path,opt){
    if(w.error)throw w.error;if(t.error)throw t.error;if(top.error)throw top.error;if(wd.error)throw wd.error;if(payout.error)throw payout.error;if(identity.error)throw identity.error;
    const accountNumber=String(identity.data?.valex_number||"");
    if(!/^\+487[0-9]{7}$/.test(accountNumber))throw new Error("Le numéro VAlex de ce compte n’est pas disponible.");
-   const pendingTranzak=(top.data||[]).filter(x=>x.provider==="tranzak"&&["created","pending","review"].includes(x.status)).slice(0,3);
-   if(pendingTranzak.length){
-     await Promise.all(pendingTranzak.map(x=>window.sb.functions.invoke("valex-tranzak",{body:{action:"buyer_wallet_topup_status",topup_id:x.id}}).catch(()=>null)));
+   const activeBefore=(top.data||[])
+     .filter(x=>["created","pending","review"].includes(String(x.status)))
+     .sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
+   const rowsToRefresh=activeBefore.slice(0,3);
+   if(rowsToRefresh.length){
+     await Promise.all(rowsToRefresh.map(x=>{
+       const functionName=x.provider==="tranzak"?"valex-tranzak":"valex-kobara";
+       return window.sb.functions.invoke(functionName,{body:{action:"buyer_wallet_topup_status",topup_id:x.id}}).catch(()=>null);
+     }));
      const refreshed=await Promise.all([
        window.sb.rpc("my_buyer_wallet"),
        window.sb.from("buyer_wallet_transactions").select("id,transaction_type,amount_cents,status,purpose,reference_id,provider,memo,created_at").order("created_at",{ascending:false}).limit(80),
-       window.sb.from("buyer_wallet_topups").select("id,amount_cents,fee_cents,charge_amount_cents,net_amount_cents,status,method,provider,provider_payment_id,provider_reference,created_at,paid_at").eq("user_id",userRes.data.user.id).order("created_at",{ascending:false}).limit(30)
+       window.sb.from("buyer_wallet_topups").select("id,amount_cents,fee_cents,charge_amount_cents,net_amount_cents,status,method,provider,provider_payment_id,created_at,paid_at,expires_at").eq("user_id",userRes.data.user.id).order("created_at",{ascending:false}).limit(30)
      ]);
      if(!refreshed[0].error&&!refreshed[1].error&&!refreshed[2].error){w=refreshed[0];t=refreshed[1];top=refreshed[2];}
    }
+   const activeTopups=(top.data||[])
+     .filter(x=>["created","pending","review"].includes(String(x.status)))
+     .sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
+   const latestPending=activeTopups[0]||null;
+   const pendingTopup=latestPending?{
+     id:String(latestPending.id),
+     amount:Number(latestPending.charge_amount_cents||latestPending.amount_cents||0)/100,
+     method:latestPending.method==="natcash"?"NatCash":"MonCash",
+     status:String(latestPending.status),
+     created_at:latestPending.created_at,
+     expires_at:latestPending.expires_at,
+     provider:String(latestPending.provider||"")
+   }:null;
    const paidTopups=new Map((top.data||[]).filter(x=>x.status==="paid").map(x=>[String(x.id),x]));
-   const tx=(t.data||[]).filter(x=>x.transaction_type!=="withdrawal").map(x=>{const p=paidTopups.get(String(x.reference_id||""));return {
-     type:({topup:"in",refund:"in",transfer_received:"transfer_in",transfer_sent:"transfer_out",purchase:"buy",adjustment:"buy"})[x.transaction_type]||"buy",
-     amt:Number(x.amount_cents||0)/100,method:p?.method==="natcash"?"NatCash":p?.method==="moncash"?"MonCash":String(x.provider||"").toLowerCase().includes("natcash")?"NatCash":String(x.provider||"").toLowerCase().includes("moncash")?"MonCash":"",
-     st:x.status==="posted"?"success":x.status==="failed"?"failed":"pending",ts:x.created_at,ref:x.reference_id||"",memo:x.memo||"",fee:p?Number(p.fee_cents||0)/100:0,charge:p?Number(p.charge_amount_cents||p.amount_cents||0)/100:0
-   }});
-   (top.data||[]).filter(x=>x.status!=="paid").forEach(x=>tx.push({type:"in",amt:Number(x.net_amount_cents??(Number(x.amount_cents||0)-Number(x.fee_cents||0)))/100,method:x.method==="natcash"?"NatCash":"MonCash",st:["failed","expired"].includes(x.status)?"failed":x.status==="review"?"review":"pending",ts:x.created_at,ref:x.provider_reference||"",memo:x.status==="review"?"Recharge · vérification requise":x.status==="created"?"Recharge · session créée":"Recharge · paiement en attente",fee:Number(x.fee_cents||0)/100,charge:Number(x.charge_amount_cents||x.amount_cents||0)/100}));
-   (wd.data||[]).forEach(x=>tx.push({type:"out",amt:Number(x.amount_cents||0)/100,method:x.method==="natcash"?"NatCash":"MonCash",st:x.status==="paid"?"success":x.status==="rejected"||x.status==="cancelled"?"failed":"pending",ts:x.created_at,ref:x.provider_reference||x.id,memo:"Demande de retrait · "+x.status}));
+   const tx=(t.data||[]).filter(x=>x.transaction_type!=="withdrawal").map(x=>{
+     const p=paidTopups.get(String(x.reference_id||""));
+     return {
+       type:({topup:"in",refund:"in",transfer_received:"transfer_in",transfer_sent:"transfer_out",purchase:"buy",adjustment:"buy"})[x.transaction_type]||"buy",
+       amt:Number(x.amount_cents||0)/100,
+       method:p?.method==="natcash"?"NatCash":p?.method==="moncash"?"MonCash":String(x.provider||"").toLowerCase().includes("natcash")?"NatCash":String(x.provider||"").toLowerCase().includes("moncash")?"MonCash":"",
+       st:x.status==="posted"?"success":x.status==="failed"?"failed":"pending",
+       ts:x.created_at,ref:valexRef(x.reference_id),memo:x.memo||"",
+       fee:p?Number(p.fee_cents||0)/100:0,
+       charge:p?Number(p.charge_amount_cents||p.amount_cents||0)/100:0
+     };
+   });
+   (top.data||[]).filter(x=>x.status!=="paid").forEach(x=>tx.push({
+     type:"in",
+     amt:Number(x.net_amount_cents??(Number(x.amount_cents||0)-Number(x.fee_cents||0)))/100,
+     method:x.method==="natcash"?"NatCash":"MonCash",
+     st:["failed","expired"].includes(x.status)?"failed":x.status==="review"?"review":"pending",
+     ts:x.created_at,ref:valexRef(x.id),
+     memo:x.status==="review"?"Recharge · vérification nécessaire":x.status==="created"?"Recharge · préparation":"Recharge · confirmation en attente",
+     fee:Number(x.fee_cents||0)/100,
+     charge:Number(x.charge_amount_cents||x.amount_cents||0)/100
+   }));
+   (wd.data||[]).forEach(x=>tx.push({
+     type:"out",amt:Number(x.amount_cents||0)/100,method:x.method==="natcash"?"NatCash":"MonCash",
+     st:x.status==="paid"?"success":x.status==="rejected"||x.status==="cancelled"?"failed":"pending",
+     ts:x.created_at,ref:valexRef(x.id),memo:"Demande de retrait · "+x.status
+   }));
    tx.sort((a,b)=>new Date(b.ts||0)-new Date(a.ts||0));
-   return {balance:Number(w.data?.balance_gds||0),identity:accountNumber,limits:{min_topup:100,max_topup:1000000,min_withdrawal:500,withdrawal_fee:0},payout:payout.data,transactions:tx};
+   return {balance:Number(w.data?.balance_gds||0),identity:accountNumber,limits:{min_topup:100,max_topup:1000000,min_withdrawal:500,withdrawal_fee:0},payout:payout.data,transactions:tx,pendingTopup};
  }
  const b=JSON.parse(opt.body||"{}");
  if(path==="/topups"){
@@ -110,7 +173,7 @@ const BN={out:{natcash:"data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDA
 const TYPE={topup:'in',recharge:'in',withdrawal:'out',withdraw:'out',purchase:'buy',order:'buy'};
 const STAT={success:'ok',completed:'ok',paid:'ok',pending:'wait',processing:'wait',failed:'ko',cancelled:'ko',canceled:'ko',expired:'ko'};
 function norm(d){
-  S.bal=Math.max(0,Number(d.balance)||0);S.identity=String(d.identity||"");S.payout=d.payout?.configured?d.payout:null;
+  S.bal=Math.max(0,Number(d.balance)||0);S.identity=String(d.identity||"");S.payout=d.payout?.configured?d.payout:null;S.pendingTopup=d.pendingTopup||null;
   const l=d.limits||{};S.lim={in:Number(l.min_topup)||500,out:Number(l.min_withdrawal)||500,fee:Number(l.withdrawal_fee)||0};
   S.tx=(d.transactions||[]).map(x=>{
     const raw=String(x.type??x.transaction_type??'').toLowerCase();
@@ -134,7 +197,7 @@ function celebrate(i){
   c.appendChild(b);setTimeout(()=>b.remove(),1400);
   toast('Félicitations ! Votre portefeuille passe au palier '+T[i].n+'.');
 }
-function schedule(){clearTimeout(timer);if(S.tx.some(x=>x.st==='wait')&&!document.hidden)timer=setTimeout(()=>load(true),8000)}
+function schedule(){clearTimeout(timer);if((S.pendingTopup||S.tx.some(x=>x.st==='wait'))&&!document.hidden)timer=setTimeout(()=>load(true),15000)}
 function showAlert(m){$('alert').hidden=!m;$('alerttxt').textContent=m}
 
 function render(){
