@@ -806,7 +806,7 @@ BEGIN
         'handle',amb.tiktok_handle,
         'profile_url',amb.profile_url,
         'follower_count',NULL,
-        'verification_status','approved'
+        'verification_status',amb.status
       ))
       ELSE '[]'::jsonb
     END,
@@ -895,11 +895,10 @@ BEGIN
   LEFT JOIN public.influencer_applications app
     ON app.user_id = a.influencer_id AND app.status = 'verified'
   LEFT JOIN public.influencer_ambassador_applications amb
-    ON amb.user_id = a.influencer_id AND amb.status = 'approved'
+    ON amb.user_id = a.influencer_id
   LEFT JOIN public.influencer_shop_attributions at
     ON at.shop_id = a.shop_id AND at.influencer_id = a.influencer_id
   WHERE a.shop_id = p_shop_id
-    AND (app.user_id IS NOT NULL OR amb.user_id IS NOT NULL)
   ORDER BY a.granted_at DESC;
 END;
 $function$;
