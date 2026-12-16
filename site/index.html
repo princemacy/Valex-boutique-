@@ -431,6 +431,40 @@ p{margin:0}
 .modal__box h3{font-size:18px;padding:19px 20px 0}
 .modal__box .body{padding:9px 20px 4px;font-size:14px;color:var(--ink-2);line-height:1.6}
 .modal__box .foot{padding:16px 20px 20px;display:flex;gap:9px;justify-content:flex-end;flex-wrap:wrap}
+/* VAlex Vidéos — formulaire unique, panneau mobile et fenêtre desktop */
+#modal.va-video-publish{place-items:end center;padding:0}
+#modal.va-video-publish .modal__box{width:100%;max-width:700px;max-height:min(94dvh,900px);height:auto;margin:0;border-radius:25px 25px 0 0;display:flex;flex-direction:column;overflow:hidden;animation:vaVideoSheetIn .28s cubic-bezier(.2,.8,.2,1)}
+#modal.va-video-publish .modal__box h3{padding:22px 22px 13px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex:0 0 auto;font-size:24px;font-weight:800;letter-spacing:-.03em;color:var(--ink)}
+.va-video-close{width:42px;height:42px;flex:0 0 42px;border:0;border-radius:50%;background:transparent;color:var(--ink);font-size:34px;line-height:1;display:grid;place-items:center;cursor:pointer}
+#modal.va-video-publish .modal__box .body{padding:8px 22px 22px;overflow-y:auto;overscroll-behavior:contain;flex:1 1 auto;color:var(--ink);font-size:15px}
+#modal.va-video-publish .modal__box .foot{padding:13px 22px calc(14px + env(safe-area-inset-bottom,0px));display:block;flex:0 0 auto;border-top:1px solid var(--line);background:var(--card)}
+#modal.va-video-publish .modal__box .foot button{width:100%;min-height:62px;margin:0;border-radius:15px;font-size:19px;font-weight:800}
+#modal.va-video-publish .modal__box .foot [data-a="0"]{display:none}
+.va-video-pick-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:4px 0 23px}
+.va-video-pick-actions .btn{min-height:58px;border-radius:13px;font-size:16px;font-weight:800}
+.va-video-pick-actions .va-video-camera{background:#ff6a00;border-color:#ff6a00;color:#fff}
+.va-video-pick-actions .va-video-gallery{background:#f0f1f3;border-color:#f0f1f3;color:#171717}
+#modal.va-video-publish .field{margin-bottom:18px}
+#modal.va-video-publish .field>label{font-size:16px;font-weight:750;color:var(--ink);margin-bottom:7px}
+#modal.va-video-publish .field input,#modal.va-video-publish .field select,#modal.va-video-publish .field textarea{font-size:17px;min-height:58px;padding:13px 14px;border-radius:13px;background:var(--sunk)}
+#modal.va-video-publish .field textarea{min-height:150px;resize:vertical}
+#modal.va-video-publish .field .hint{font-size:13px;line-height:1.45}
+#modal.va-video-publish #videoPreview{width:100%;max-height:260px;object-fit:contain;background:#101010;border-radius:14px;margin:12px 0 6px}
+#modal.va-video-publish #videoPreview[hidden]{display:none!important}
+.va-video-file-status{font-size:13px;color:var(--ink-3);margin-top:8px;line-height:1.45}
+.va-video-loading{display:inline-flex;align-items:center;gap:8px}
+.va-video-loading .spin{border-color:rgba(0,0,0,.16);border-top-color:#ff6a00}
+@keyframes vaVideoSheetIn{from{opacity:.7;transform:translateY(25px)}to{opacity:1;transform:translateY(0)}}
+@media(min-width:720px){
+ #modal.va-video-publish{place-items:center;padding:24px}
+ #modal.va-video-publish .modal__box{width:min(100%,650px);max-height:88dvh;border-radius:24px;animation:modalIn .28s var(--ease-back)}
+ #modal.va-video-publish .modal__box h3{padding:24px 26px 14px}
+ #modal.va-video-publish .modal__box .body{padding:8px 26px 24px}
+ #modal.va-video-publish .modal__box .foot{padding:16px 26px 22px}
+ #modal.va-video-publish .modal__box .foot button{max-width:none}
+}
+@media(prefers-reduced-motion:reduce){#modal.va-video-publish .modal__box{animation:none}}
+
 .toast{position:fixed;left:50%;bottom:calc(var(--tab-h) + 16px + env(safe-area-inset-bottom,0px));z-index:100;transform:translate(-50%,190%);background:var(--ink);color:#FFFCF7;padding:11px 17px;border-radius:12px;font-size:14px;font-weight:500;box-shadow:var(--sh-3);max-width:calc(100vw - 32px);display:flex;align-items:center;gap:9px;transition:transform .48s var(--ease-back)}
 .toast.on{transform:translate(-50%,0)}
 .toast .ic{width:17px;height:17px;flex:0 0 auto;color:var(--mango)}
@@ -1936,13 +1970,20 @@ async function showAuthCooldown(seconds,title='Veuillez patienter'){
 }
 function toast(m){$('#toastTxt').textContent=m;const t=$('#toast');t.classList.add('on');clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('on'),3400);}
 function ask(o){return new Promise(res=>{
-  const m=$('#modal');
-  $('#mdTitle').textContent=o.title; $('#mdBody').innerHTML=o.body||'';
+  const m=$('#modal'),title=$('#mdTitle');
+  if(o.className){
+    m.classList.add(o.className);
+    title.innerHTML='<span>'+esc(o.title||'')+'</span><button class="va-video-close" type="button" data-close aria-label="Fermer">×</button>';
+  }else{
+    title.textContent=o.title||'';
+  }
+  $('#mdBody').innerHTML=o.body||'';
+  const submitClass=o.className==='va-video-publish'?'btn btn--mango':'btn '+(o.danger?'btn--danger':'btn--pri');
   $('#mdFoot').innerHTML=(o.cancel===false?'':'<button class="btn" data-a="0">'+esc(o.cancel||'Annuler')+'</button>')+
-    '<button class="btn '+(o.danger?'btn--danger':'btn--pri')+'" data-a="1">'+esc(o.ok||'Confirmer')+'</button>';
+    '<button class="'+submitClass+'" data-a="1">'+esc(o.ok||'Confirmer')+'</button>';
   m.classList.add('on');
-  const close=v=>{m.classList.remove('on');m.removeEventListener('click',h);res(v);};
-  function h(e){ if(e.target.hasAttribute('data-close'))return close(false);
+  const close=v=>{m.classList.remove('on');if(o.className)m.classList.remove(o.className);m.removeEventListener('click',h);res(v);};
+  function h(e){ if(e.target.hasAttribute('data-close')||e.target.closest('[data-close]'))return close(false);
     const b=e.target.closest('[data-a]'); if(b)close(b.dataset.a==='1'); }
   m.addEventListener('click',h);
 });}
@@ -6740,28 +6781,63 @@ async function publishVideo(){
     return;
   }
 
-  const eligibleShop=S.shop&&S.shop.status==='approved'&&S.shop.is_active===true&&S.shop.is_demo!==true?S.shop.id:null;
-  const productOption=eligibleShop
-    ? '<option value="product">Vidéo d’un produit de ma boutique</option>'
-    : '<option value="product" disabled>Vidéo d’un produit (boutique approuvée requise)</option>';
-  const body='<p>Choisissez le type avant l’envoi. Une vidéo générale reste une publication indépendante. Pour une vidéo de produit, l’IA cherche uniquement dans les produits publiés de votre boutique et ne crée un lien que si elle reconnaît clairement le bon produit.</p>'+
-    '<div class="field"><label for="vpType">Type de publication</label><select id="vpType" required><option value="" disabled selected>Choisir le type de vidéo</option>'+productOption+'<option value="general">Autre vidéo — session, événement ou contenu</option></select></div>'+
-    '<div class="field"><label for="vpTitle">Titre <span class="opt">(facultatif)</span></label><input id="vpTitle" type="text" maxlength="100" placeholder="Donnez un titre à votre vidéo"></div>'+
-    '<div class="field"><label for="vpCaption">Description ou contexte <span class="opt">(facultatif)</span></label><textarea id="vpCaption" maxlength="1000" placeholder="Expliquez ce que montre la vidéo…"></textarea></div>'+
-    '<div class="field"><label>Vidéo</label><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn--sm" type="button" id="vpCam">Filmer</button><button class="btn btn--sm" type="button" id="vpGallery">Choisir dans le téléphone</button></div><video id="videoPreview" controls playsinline muted preload="metadata" hidden style="display:none;width:100%;max-height:220px;object-fit:contain;background:#111;border-radius:12px;margin-top:10px"></video><input type="file" id="vpFile" accept="video/mp4,video/webm,video/quicktime" hidden><div class="hint" id="vpFileName">MP4, WebM ou MOV — 30 Mo maximum. Aperçu avant publication. Téléversement sécurisé avec progression réelle.</div></div>';
-  const publishDialog=ask({title:'Publier une vidéo',body,ok:'Publier la vidéo',cancel:'Annuler'});
-  let selectedVideoFile=null,previewUrl=null;
-  const preview=$('#videoPreview'),videoName=$('#vpFileName');
+  const partnerCanManageVideo=!S.partnerContext||new Set(S.partnerContext.permissions||[]).has('media.manage');
+  const eligibleShop=S.shop&&S.shop.status==='approved'&&S.shop.is_active===true&&S.shop.is_demo!==true&&partnerCanManageVideo?S.shop.id:null;
+  const canPublishProduct=!!eligibleShop;
+  const body=
+    '<div class="va-video-pick-actions">'+
+      '<button class="btn va-video-camera" type="button" id="vpCam">Filmer</button>'+
+      '<button class="btn va-video-gallery" type="button" id="vpGallery">Choisir dans le téléphone</button>'+
+    '</div>'+
+    '<div class="field"><label for="vpType">Type</label><select id="vpType" required>'+
+      (canPublishProduct?'<option value="product" selected>Vidéo d’un produit à vendre</option>':'<option value="general" selected>Autre vidéo — session, événement ou contenu</option>')+
+      '<option value="general"'+(!canPublishProduct?' hidden':'')+'>Autre vidéo — session, événement ou contenu</option>'+
+      (canPublishProduct?'':'<option value="product" disabled>Vidéo d’un produit — boutique approuvée requise</option>')+
+    '</select></div>'+
+    '<div class="field" id="videoProductField"'+(canPublishProduct?'':' hidden')+'>'+
+      '<label for="videoProductSelect">Produit déjà publié</label>'+
+      '<select id="videoProductSelect" disabled required><option value="">Chargement des produits…</option></select>'+
+      '<div class="hint" id="videoProductHint">Sélectionnez le produit exact présenté dans la vidéo. Il ne sera pas remplacé automatiquement par un autre produit.</div>'+
+    '</div>'+
+    '<div class="field"><label for="vpTitle">Titre</label><input id="vpTitle" type="text" maxlength="100" placeholder="Donnez un titre à votre vidéo"></div>'+
+    '<div class="field"><label for="vpCaption">Description et hashtags</label><textarea id="vpCaption" maxlength="1000" placeholder="Présentez votre vidéo et ajoutez vos hashtags…"></textarea><div class="hint">1000 caractères maximum.</div></div>'+
+    '<div class="field"><label for="vpFile">Vidéo</label>'+
+      '<video id="videoPreview" controls playsinline muted preload="metadata" hidden></video>'+
+      '<input type="file" id="vpFile" accept="video/mp4,video/webm,video/quicktime" hidden>'+
+      '<div class="va-video-file-status" id="vpFileName">MP4, WebM ou MOV — 30 Mo maximum. Choisissez une vidéo pour afficher son aperçu avant publication.</div>'+
+    '</div>';
+
+  const publishDialog=ask({title:'Publier une vidéo',body,ok:'Publier',cancel:false,className:'va-video-publish'});
+  let selectedVideoFile=null,previewUrl=null,productsLoaded=!canPublishProduct,productLoadFailed=false;
+  const preview=$('#videoPreview'),videoName=$('#vpFileName'),typeSelect=$('#vpType');
+  const productField=$('#videoProductField'),productSelect=$('#videoProductSelect'),productHint=$('#videoProductHint');
+  const publishButton=$('#mdFoot [data-a="1"]');
+
+  const updatePublishState=()=>{
+    if(!publishButton||!typeSelect)return;
+    const productMode=typeSelect.value==='product';
+    const productReady=!productMode||(productsLoaded&&!productLoadFailed&&!!productSelect&&!!productSelect.value);
+    publishButton.disabled=!selectedVideoFile||!productReady;
+    if(productField)productField.hidden=!productMode;
+  };
   const setVideoFile=input=>{
     const file=input&&input.files&&input.files[0];if(!file)return;
     selectedVideoFile=file;
     if(previewUrl)URL.revokeObjectURL(previewUrl);
     previewUrl=URL.createObjectURL(file);
-    if(preview){preview.src=previewUrl;preview.hidden=false;preview.style.display='block';preview.onloadedmetadata=()=>{
-      if(videoName&&selectedVideoFile===file){const duration=Number.isFinite(preview.duration)?' · '+Math.floor(preview.duration)+' s':'';videoName.textContent=file.name+' · '+(file.size/1048576).toFixed(1)+' Mo'+duration;}
-    };preview.load();}
-    if(videoName)videoName.textContent=file.name+' · '+(file.size/1048576).toFixed(1)+' Mo';
+    if(preview){
+      preview.src=previewUrl;preview.hidden=false;preview.style.display='block';
+      preview.onloadedmetadata=()=>{
+        if(videoName&&selectedVideoFile===file){
+          const duration=Number.isFinite(preview.duration)?' · '+Math.floor(preview.duration)+' s':'';
+          videoName.textContent=file.name+' · '+(file.size/1048576).toFixed(1)+' Mo'+duration;
+        }
+      };
+      preview.load();
+    }
+    if(videoName)videoName.textContent=file.name+' · '+(file.size/1048576).toFixed(1)+' Mo — aperçu prêt';
     input.removeAttribute('capture');
+    updatePublishState();
   };
   const chooseVideo=camera=>{
     const input=$('#vpFile');if(!input)return;
@@ -6769,20 +6845,74 @@ async function publishVideo(){
     if(camera)input.setAttribute('capture','environment');else input.removeAttribute('capture');
     input.click();
   };
-  $('#vpCam').onclick=()=>chooseVideo(true);
-  $('#vpGallery').onclick=()=>chooseVideo(false);
-  $('#vpFile').onchange=e=>setVideoFile(e.target);
+  if($('#vpCam'))$('#vpCam').onclick=()=>chooseVideo(true);
+  if($('#vpGallery'))$('#vpGallery').onclick=()=>chooseVideo(false);
+  if($('#vpFile'))$('#vpFile').onchange=e=>setVideoFile(e.target);
+  if(typeSelect)typeSelect.onchange=()=>{
+    updatePublishState();
+    if(typeSelect.value==='product'&&productLoadFailed)toast('La liste de produits est indisponible. Réessayez ou publiez une vidéo générale.');
+  };
+  if(productSelect)productSelect.onchange=updatePublishState;
+
+  const loadProducts=async()=>{
+    if(!canPublishProduct||!productSelect)return;
+    try{
+      if(productHint)productHint.textContent='Chargement de vos produits publiés…';
+      const {data,error}=await sb.from('products')
+        .select('id,title,base_price_cents')
+        .eq('shop_id',eligibleShop)
+        .eq('status','published')
+        .eq('is_demo',false)
+        .is('video_path',null)
+        .order('created_at',{ascending:false})
+        .limit(60);
+      if(error)throw error;
+      const available=(data||[]).filter(p=>p&&p.id&&p.title);
+      productsLoaded=true;
+      if(!available.length){
+        productLoadFailed=true;
+        if(productSelect){productSelect.innerHTML='<option value="">Aucun produit publié disponible</option>';productSelect.disabled=true;}
+        const productOption=typeSelect&&typeSelect.querySelector('option[value="product"]');
+        if(productOption)productOption.disabled=true;
+        if(typeSelect){typeSelect.value='general';typeSelect.dispatchEvent(new Event('change'));}
+        if(productHint)productHint.textContent='Publiez d’abord un produit dans votre boutique pour pouvoir lui associer une vidéo.';
+        toast('Aucun produit publié disponible pour une nouvelle vidéo.');
+        updatePublishState();
+        return;
+      }
+      productSelect.innerHTML='<option value="">Choisir le produit exact</option>'+available.map(p=>
+        '<option value="'+attr(p.id)+'">'+esc(p.title)+' — '+esc(gds(p.base_price_cents))+'</option>'
+      ).join('');
+      productSelect.disabled=false;
+      if(productHint)productHint.textContent='Choisissez le produit précis présenté dans la vidéo. Le lien sera confirmé automatiquement après le contrôle.';
+      updatePublishState();
+    }catch(error){
+      productsLoaded=true;productLoadFailed=true;
+      if(productSelect){productSelect.innerHTML='<option value="">Impossible de charger les produits</option>';productSelect.disabled=true;}
+      const productOption=typeSelect&&typeSelect.querySelector('option[value="product"]');
+      if(productOption)productOption.disabled=true;
+      if(typeSelect){typeSelect.value='general';typeSelect.dispatchEvent(new Event('change'));}
+      if(productHint)productHint.textContent='La liste de produits est temporairement indisponible. Vous pouvez publier une vidéo générale.';
+      console.warn('[VAlex] produits disponibles pour vidéo',error);
+      toast('La liste des produits n’a pas pu être chargée. Réessayez plus tard.');
+      updatePublishState();
+    }
+  };
+  if(canPublishProduct)loadProducts();
+  updatePublishState();
+
   const ok=await publishDialog;
+  const publicationType=(typeSelect?.value||'').trim();
+  const title=($('#vpTitle')?.value||'').trim();
+  const caption=($('#vpCaption')?.value||'').trim();
+  const selectedProductId=publicationType==='product'?(productSelect?.value||'').trim():null;
+  const file=selectedVideoFile||$('#vpFile')?.files?.[0];
   if(preview){preview.pause();preview.removeAttribute('src');preview.onloadedmetadata=null;preview.load();}
   if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl=null;}
   if(!ok)return;
-  const publicationType=($('#vpType')?.value||'').trim();
-  const title=($('#vpTitle')?.value||'').trim();
-  const caption=($('#vpCaption')?.value||'').trim();
-  const file=selectedVideoFile||$('#vpFile')?.files?.[0];
-  if(!publicationType)return toast('Choisissez le type de publication.');
-  if(publicationType!=='product'&&publicationType!=='general')return toast('Type de publication invalide.');
+  if(publicationType!=='product'&&publicationType!=='general')return toast('Choisissez le type de publication.');
   if(publicationType==='product'&&!eligibleShop)return toast('Une boutique approuvée et active est nécessaire pour publier une vidéo de produit.');
+  if(publicationType==='product'&&!selectedProductId)return toast('Choisissez le produit exact présenté dans la vidéo.');
   if(title&&title.length<3)return toast('Le titre doit contenir au moins 3 caractères.');
   if(!file)return toast('Choisissez une vidéo.');
   if(file.size<=0)return toast('Le fichier vidéo est vide.');
@@ -6812,6 +6942,7 @@ async function publishVideo(){
       user_id:S.user.id,
       shop_id:eligibleShop,
       publication_type:publicationType,
+      requested_product_id:selectedProductId,
       title:title||'Publication vidéo',
       category:'Autre',
       caption:caption||null,
@@ -6828,10 +6959,14 @@ async function publishVideo(){
       if(moderation.productTitle){
         toast('Vidéo publiée et associée au produit « '+moderation.productTitle+' ».');
       }else if(publicationType==='product'){
-        toast('Vidéo publiée. Aucun produit n’a été reconnu avec assez de certitude : elle reste dans le fil vidéo.');
+        toast('Vidéo publiée dans le fil. Le produit choisi n’a pas été associé : aucune correspondance assez certaine.');
       }else{
         toast('Vidéo publiée dans le fil. Elle reste indépendante des produits.');
       }
+    }else if(moderation?.code==='selected_product_not_confirmed'){
+      toast('La vidéo reste privée : elle ne correspond pas assez clairement au produit choisi. Vérifiez la vidéo et recommencez.');
+    }else if(moderation?.code==='selected_product_unavailable'){
+      toast('Le produit choisi n’est plus disponible. Sélectionnez un produit publié et recommencez.');
     }else if(moderation?.status==='rejected'){
       toast('La vidéo n’a pas été publiée : elle ne respecte pas les règles de contenu VAlex.');
     }else{
