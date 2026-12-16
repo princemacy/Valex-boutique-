@@ -13,6 +13,7 @@ migrations = [
     Path("supabase/migrations/20261215003533_partner_commission_negotiation.sql"),
     Path("supabase/migrations/20261215005600_partner_negotiation_event_audit_integrity.sql"),
     Path("supabase/migrations/20261216225500_partner_commission_range_2_25.sql"),
+    Path("supabase/migrations/20261217010000_public_influencer_missions.sql"),
     Path("sql/2026-12-16-ambassador-program-end-to-end.sql"),
 ]
 for migration in migrations:
