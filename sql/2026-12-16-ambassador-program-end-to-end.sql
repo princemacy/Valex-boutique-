@@ -216,9 +216,6 @@ AS $function$
     );
 $function$;
 
-REVOKE ALL ON FUNCTION private.influencer_shop_has_permission(uuid,text)
-  FROM PUBLIC, anon, authenticated;
-
 CREATE OR REPLACE FUNCTION public.influencer_shop_invite_create(p_email text)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -630,7 +627,7 @@ AS $function$
          CASE WHEN s.launched_at IS NOT NULL THEN s.launched_at + interval '12 months' ELSE NULL END
   FROM public.influencer_shop_access a
   JOIN public.shops s ON s.id = a.shop_id
-  JOIN public.influencer_shop_attributions at
+  LEFT JOIN public.influencer_shop_attributions at
     ON at.shop_id = a.shop_id AND at.influencer_id = a.influencer_id
   WHERE a.influencer_id = (SELECT auth.uid())
     AND a.status = 'active'
@@ -905,14 +902,6 @@ BEGIN
     AND (app.user_id IS NOT NULL OR amb.user_id IS NOT NULL)
   ORDER BY a.granted_at DESC;
 END;
-$function$;
-
-CREATE OR REPLACE FUNCTION public.influencer_client_referral_attach_dummy_guard()
-RETURNS boolean
-LANGUAGE sql
-IMMUTABLE
-AS $function$
-  SELECT true;
 $function$;
 
 DROP POLICY IF EXISTS influencer_code_owner_read ON public.influencer_referral_codes;
