@@ -17,7 +17,7 @@ import {
   runBilledCall,
   takeFreeQuota,
 } from "./core/ai-billing.mjs";
-import { uniqueOwnedAiPreviewPaths } from "./core/photo-preview.mjs";
+import { restoreOriginalRgbWithSegmentationAlpha, uniqueOwnedAiPreviewPaths } from "./core/photo-preview.mjs";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -226,7 +226,12 @@ async function makeProductPreview(
     throw new InputError("Le détourage a changé les dimensions de la photo. VAlex refuse ce résultat pour éviter toute modification de taille ou de proportions.", 422, "cutout_dimension_mismatch");
   }
 
-  if (action === "remove_background") return await cutout.encodePNG();
+  // Use Bria only for its alpha matte. Restore RGB from the original uploaded photo
+  // so no generated/segmented model output can repaint product colour, text or texture.
+  source.bitmap = restoreOriginalRgbWithSegmentationAlpha(source.bitmap, cutout.bitmap);
+  const productLayer = source;
+
+  if (action === "remove_background") return await productLayer.encodePNG();
 
   let background: InstanceType<typeof ImageScript>;
   if (action === "pro_background") {
@@ -250,7 +255,7 @@ async function makeProductPreview(
   }
 
   // The backdrop is generated/resized; the original segmented item is overlaid unchanged.
-  background.composite(cutout, { x: 0, y: 0 });
+  background.composite(productLayer, { x: 0, y: 0 });
   return await background.encodePNG();
 }
 
