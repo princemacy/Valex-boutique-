@@ -411,7 +411,7 @@ async function orderStatus(req: Request, body: Record<string, unknown>, userId: 
   if (!/^[0-9a-f-]{36}$/i.test(id)) return out({ error: "Référence de paiement invalide." }, 400, req.headers.get("origin"));
   const group = await groupForBuyer(id, userId);
   if (!group || group.provider !== "tranzak") return out({ error: "Paiement Tranzak introuvable." }, 404, req.headers.get("origin"));
-  if (group.status === "paid" || ["failed", "expired", "review"].includes(String(group.status))) {
+  if (group.status === "paid" || ["failed", "expired"].includes(String(group.status))) {
     return out({ status: group.status, paid: group.status === "paid", expires_at: group.expires_at }, 200, req.headers.get("origin"));
   }
   if (!group.provider_payment_id || !group.provider_reference) {
@@ -544,7 +544,7 @@ async function topupStatus(req: Request, body: Record<string, unknown>, userId: 
     .select("id,user_id,provider,environment,method,status,provider_payment_id,provider_reference,checkout_url,provider_session_id,amount_cents,fee_cents,charge_amount_cents,net_amount_cents,provider_fee_cents,expires_at")
     .eq("id", id).eq("user_id", userId).eq("provider", "tranzak").maybeSingle();
   if (error || !topup) return out({ error: "Recharge Tranzak introuvable." }, 404, req.headers.get("origin"));
-  if (topup.status === "paid" || ["failed", "expired", "review"].includes(String(topup.status))) {
+  if (topup.status === "paid" || ["failed", "expired"].includes(String(topup.status))) {
     const { data: wallet } = await db.rpc("my_buyer_wallet");
     return out({ ...topup, paid: topup.status === "paid", wallet }, 200, req.headers.get("origin"));
   }
