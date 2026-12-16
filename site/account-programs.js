@@ -757,6 +757,8 @@ async function showAmbassador() {
   const headerText = add(header, make("div", null, "phead__t"));
   add(headerText, make("h1", "Programmes Influenceur & Ambassadeur"));
   add(headerText, make("p", "Deux candidatures distinctes, des invitations réelles et des accès toujours validés par le propriétaire.", "t-sub"));
+  const publicMissionsCard = card(page, "Missions publiques", "Découvrez les missions ouvertes ou gérez vos propres missions, vos vidéos et les validations VAlex.");
+  add(publicMissionsCard.body, routeLink("#/missions-publiques", "Ouvrir les missions publiques", "Récompenses, objectifs de vues, vidéos et suivi des paiements"));
   if (!client) {
     message(page, "Sèvis la poko pare. Tanpri rechaje paj la.", "error");
     return;
