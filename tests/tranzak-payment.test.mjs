@@ -28,11 +28,11 @@ test("Tranzak checkout requests use the official server endpoint and idempotency
 test("Tranzak accepts only official hosted checkout and exact MonCash redirect hosts", () => {
   assert.match(edge, /safeTranzakCheckout/);
   assert.match(edge, /safeMoncashRedirect/);
-  assert.match(edge, /sandbox\\.moncashbutton\\.digicelgroup\\.com/);
-  assert.match(edge, /moncashbutton\\.digicelgroup\\.com/);
-  assert.match(edge, /Moncash-middleware\\/Payment\\/Redirect/);
-  assert.match(edge, /moncashTokens\\.length === 1/);
-  assert.match(edge, /!u\\.username && !u\\.password && !u\\.port/);
+  assert.match(edge, /sandbox\.moncashbutton\.digicelgroup\.com/);
+  assert.match(edge, /moncashbutton\.digicelgroup\.com/);
+  assert.match(edge, /Moncash-middleware\/Payment\/Redirect/);
+  assert.match(edge, /moncashTokens\.length === 1/);
+  assert.match(edge, /!u\.username && !u\.password && !u\.port/);
 });
 
 test("wallet and order credits require verified Tranzak status", () => {
