@@ -1,4 +1,5 @@
 import supportApi from "./support.js";
+import { applyPrivatePreviewUrls, imagePreviewItems, photoActionFor, photoActionsFor, privatePreviewPaths } from "./ai-photo-core.mjs";
 
 const AI_ENDPOINT = "valex-ai";
 const MAX_HISTORY = 60;
@@ -69,6 +70,11 @@ const CSS = `
 .vahub-photo{border-color:#E5E1D8;background:#FFF7E5;color:#17223B}
 .vahub-photo[hidden]{display:none!important}
 .vahub-photo-preview{display:flex;align-items:center;gap:8px;padding:0 12px 8px;background:#FFFCF7;font-size:11px;color:#777}
+.vahub-photo-actions{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 8px;background:#FFFCF7}
+.vahub-photo-actions[hidden]{display:none!important}
+.vahub-photo-actions button{border:1px solid #E3DED4;border-radius:999px;padding:7px 10px;background:#fff;color:#273044;font-size:11px;font-weight:700;cursor:pointer}
+.vahub-photo-actions button:focus-visible{outline:2px solid #B98524;outline-offset:2px}
+.vahub-photo-note{flex-basis:100%;font-size:10.5px;line-height:1.4;color:#7B6E58}
 .vahub-photo-preview button{border:0;background:none;color:#B42318;font-weight:700}
 .vahub-setting-line{display:flex;justify-content:space-between;gap:12px;padding:10px 8px;border-bottom:1px solid #F0F0EF;font-size:13px;color:#293246}
 .vahub-setting-line strong{color:#111}
@@ -118,6 +124,7 @@ function mountVAlexAIHub() {
       <section class="vahub-pop" id="vahub-settings-pop" hidden aria-label="Paramètres et crédits"></section>
       <div class="vahub-log" id="vahub-log" role="log" aria-live="polite" aria-relevant="additions"></div>
       <div class="vahub-photo-preview" id="vahub-photo-preview" hidden></div>
+      <div class="vahub-photo-actions" id="vahub-photo-actions" hidden></div>
       <div class="vahub-status" id="vahub-status" role="status"></div>
       <form class="vahub-composer" id="vahub-form" autocomplete="off">
         <textarea id="vahub-input" rows="1" maxlength="2000" placeholder="Écrivez votre message…" aria-label="Votre message"></textarea>
@@ -144,6 +151,7 @@ function mountVAlexAIHub() {
     busy: false,
     photoFile: null,
     photoData: null,
+    photoAction: null,
     ticketId: null,
     authenticated: false,
   };
@@ -345,8 +353,8 @@ function mountVAlexAIHub() {
       bubble.className = "vahub-bubble";
       bubble.textContent = message.content || "";
       row.append(who, bubble);
-      const images = [message.metadata?.image, ...(Array.isArray(message.metadata?.images) ? message.metadata.images : [])].filter((v) => typeof v === "string" && v);
-      images.slice(0, 3).forEach((src) => {
+      const images = imagePreviewItems(message.metadata);
+      images.forEach(({ url: src }) => {
         const image = document.createElement("img");
         image.className = "vahub-image";
         image.src = src;
@@ -446,6 +454,7 @@ function mountVAlexAIHub() {
           if (error) throw error;
           state.current = conversation;
           state.messages = data || [];
+          await refreshPrivatePreviews(state.messages);
           applyConversationAssistant(conversation);
           await enableAssistantSwitching(conversation);
           clearPhoto();
@@ -577,16 +586,6 @@ function mountVAlexAIHub() {
     return data;
   }
 
-  function photoActionFor(text) {
-    const t = String(text || "").toLowerCase();
-    if (/(fond blanc|white background)/.test(t)) return "pro_background";
-    if (/(supprimer|retirer|enlever|effacer|détourer).{0,40}(fond|arrière-plan)|remove background/.test(t)) return "remove_background";
-    if (/(trois|3).{0,20}(variantes|versions)|three variants/.test(t)) return "three_variants";
-    if (/(nouveau décor|new scene|mise en scène|ambiance)/.test(t)) return "new_scene";
-    if (/(retouche avancée|retouche précise)/.test(t)) return "protected_retouch";
-    return "light_enhance";
-  }
-
   async function prepareImage(file) {
     if (!file || !/^image\/(jpeg|png|webp|avif|heic|heif)$/i.test(file.type)) throw new Error("Format d’image non pris en charge.");
     if (file.size > MAX_IMAGE_BYTES) throw new Error("La photo dépasse 15 Mo.");
@@ -615,10 +614,41 @@ function mountVAlexAIHub() {
   function clearPhoto() {
     state.photoFile = null;
     state.photoData = null;
+    state.photoAction = null;
     const preview = $("vahub-photo-preview");
     preview.hidden = true;
     preview.textContent = "";
+    const actions = $("vahub-photo-actions");
+    if (actions) { actions.hidden = true; actions.replaceChildren(); }
     $("vahub-file").value = "";
+  }
+
+  function renderPhotoActions() {
+    const host = $("vahub-photo-actions");
+    if (!host) return;
+    host.replaceChildren();
+    if (!state.photoData) { host.hidden = true; return; }
+    host.hidden = false;
+    const choices = photoActionsFor(selectedAssistant().id === "luma_pro");
+    choices.forEach(({ action, label, prompt }) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.addEventListener("click", () => {
+        const input = $("vahub-input");
+        state.photoAction = action;
+        input.value = prompt;
+        input.style.height = "auto";
+        input.style.height = Math.min(input.scrollHeight, 120) + "px";
+        $("vahub-send").disabled = state.busy || !input.value.trim();
+        input.focus();
+      });
+      host.appendChild(button);
+    });
+    const note = document.createElement("span");
+    note.className = "vahub-photo-note";
+    note.textContent = "L’original reste intact. Le résultat IA est un aperçu privé : vérifiez la forme, les proportions et les détails avant de l’utiliser ou de le publier.";
+    host.appendChild(note);
   }
 
   async function sendMessage(text) {
@@ -626,6 +656,10 @@ function mountVAlexAIHub() {
     const value = String(text || "").trim();
     const assistant = selectedAssistant();
     if (!value && !state.photoData) return;
+    if (assistant.photo && /mannequin|sur une personne|sur un modèle|sur une femme|sur un homme/i.test(value)) {
+      setStatus("Le mode mannequin/personne n’est pas encore activé. Aucune retouche de remplacement ne sera lancée : le produit doit rester fidèle à l’original.", true);
+      return;
+    }
     if (!isUnlocked(assistant)) {
       setStatus("Cet assistant nécessite VAlex Pro pour cet espace.", true);
       return;
@@ -675,7 +709,7 @@ function mountVAlexAIHub() {
       if (state.photoData) body.image = state.photoData.slice("data:image/jpeg;base64,".length);
       if (assistant.photo) {
         if (!state.photoData) throw new Error("Joignez une photo pour utiliser Luma.");
-        body.photo_action = photoActionFor(value);
+        body.photo_action = state.photoAction || photoActionFor(value);
         body.prompt = value.slice(0, 600);
       }
       const { data, error } = await client().functions.invoke(AI_ENDPOINT, { body });
@@ -709,6 +743,20 @@ function mountVAlexAIHub() {
     }
   }
 
+  async function refreshPrivatePreviews(messages) {
+    const paths = privatePreviewPaths(messages);
+    if (!paths.length) return;
+    try {
+      const { data, error } = await client().functions.invoke(AI_ENDPOINT, {
+        body: { task: "photo_preview_refresh", paths }
+      });
+      if (error || !Array.isArray(data?.previews)) return;
+      applyPrivatePreviewUrls(messages, data.previews);
+    } catch (error) {
+      console.warn("[VAlex AI] Aperçus privés non actualisés.", error);
+    }
+  }
+
   async function loadMessages(conversationId) {
     const { data, error } = await client().from("ai_conversation_messages")
       .select("id,role,content,metadata,created_at")
@@ -717,6 +765,7 @@ function mountVAlexAIHub() {
       .limit(MAX_HISTORY);
     if (error) throw error;
     state.messages = data || [];
+    await refreshPrivatePreviews(state.messages);
     renderMessages();
   }
 
@@ -881,6 +930,10 @@ function mountVAlexAIHub() {
     try {
       state.photoData = await prepareImage(file);
       state.photoFile = file;
+      if (!selectedAssistant().photo) {
+        state.selected = state.proSeller ? "luma_pro" : "luma";
+        renderHeader();
+      }
       const preview = $("vahub-photo-preview");
       preview.hidden = false;
       preview.textContent = "Photo prête : " + file.name + " ";
@@ -889,6 +942,7 @@ function mountVAlexAIHub() {
       remove.textContent = "Retirer";
       remove.addEventListener("click", clearPhoto);
       preview.appendChild(remove);
+      renderPhotoActions();
       setComposerAvailability(state.authenticated);
       setStatus("");
     } catch (error) {

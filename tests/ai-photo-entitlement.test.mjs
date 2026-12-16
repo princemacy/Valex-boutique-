@@ -11,6 +11,13 @@ test("Luma Pro is server-authorized only for an active Pro seller", () => {
 });
 
 test("the free photo agent cannot invoke Pro-only retouch operations", () => {
-  assert.match(edge, /assistantPersona === "photo" && \["pro_background","protected_retouch","three_variants"\]\.includes\(photoAction\)/);
+  assert.match(edge, /assistantPersona === "photo" && \["pro_background","three_variants"\]\.includes\(photoAction\)/);
   assert.match(edge, /Luma Pro est réservé aux boutiques VAlex Pro/);
+  assert.match(edge, /photoAction === "protected_retouch"\) return J\(/);
+  assert.match(edge, /photo_action_unavailable/);
+});
+
+test("Luma gratuit ne peut pas contourner le contrôle Pro du fond blanc", () => {
+  assert.match(edge, /assistantPersona === "photo" && \["pro_background","three_variants"\]\.includes\(photoAction\)/);
+  assert.match(edge, /photo_pro_required/);
 });

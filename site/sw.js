@@ -9,7 +9,7 @@
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
 // Invalidation explicite du cache précédent (v54 : ressources statiques et téléversement).
-const CACHE = "valex-static-v54";
+const CACHE = "valex-static-v55";
 const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
 const PUBLIC_IMAGE_CACHE_LIMIT = 50;
 const PUBLIC_IMAGE_MAX_BYTES = 1000000;
@@ -24,6 +24,7 @@ const PRECACHE = [
   "/icon-512.png",
   "/favicon-32.png",
   "/ads-core.mjs",
+  "/ai-photo-core.mjs",
   "/ads.js",
   "/pwa.js?v=20261211-force-update",
   "/push-core.mjs",

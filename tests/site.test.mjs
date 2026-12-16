@@ -181,7 +181,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v54/);
+  assert.match(sw, /valex-static-v55/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
@@ -1049,7 +1049,7 @@ test("les défis influenceurs à paliers sont reliés au Worker, à Supabase et 
   assert.match(challenge, /influencer_campaign_close/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /influencer-challenges\.js\?v=20261211-tiered1/);
-  assert.match(sw, /valex-static-v54/);
+  assert.match(sw, /valex-static-v55/);
   assert.match(wrangler, /binding = "MEDIA_BUCKET"/);
   assert.match(wrangler, /bucket_name = "valexboutique"/);
   assert.doesNotMatch(sw, /valex-static-v23/);
@@ -1356,7 +1356,9 @@ test("Luma et Luma Pro restent intégrées au panneau avec préparation photo", 
   assert.match(hub, /if \(!value && !state\.photoData\) return;/);
   assert.match(hub, /assistant_message_id/);
   assert.match(edge, /assistantPersona === "photo_pro" && !isProSeller/);
-  assert.match(edge, /assistantPersona === "photo" && \["pro_background","protected_retouch","three_variants"\]/);
+  assert.match(edge, /assistantPersona === "photo" && \["pro_background","three_variants"\]/);
+  assert.match(edge, /photoAction === "protected_retouch"\) return J\(/);
+  assert.match(edge, /photo_action_unavailable/);
   assert.match(billing, /remove_background: "photo_remove_bg"/);
 });
 test("recharges acheteur: retenue, montant net et limites 100 HTG à 1M HTG",()=>{
@@ -1674,9 +1676,9 @@ test("la création de boutique explique clairement le conflit de numéro et resp
 
 test("le service worker invalide le cache précédent et précache les animations", () => {
   const worker = site("sw.js");
-  assert.match(worker, /const CACHE = "valex-static-v54"/);
+  assert.match(worker, /const CACHE = "valex-static-v55"/);
   const embedded = site("_worker.js");
-  assert.ok(embedded.includes("valex-static-v54"), "Worker must serve the current PWA cache version");
+  assert.ok(embedded.includes("valex-static-v55"), "Worker must serve the current PWA cache version");
   const embeddedStart = embedded.indexOf("const VALEX_SW_SOURCE=");
   const embeddedEnd = embedded.indexOf(";\n\n/* R2 video pipeline", embeddedStart);
   assert.ok(embeddedStart >= 0 && embeddedEnd > embeddedStart, "Worker embeds its service worker source");
@@ -1858,7 +1860,7 @@ test("les ressources partenaires sont versionnées et le cache PWA est invalidé
   const sw = site("sw.js");
   assert.ok(html.includes("/partner-dashboard.js?v=20261215-negotiation2"));
   assert.ok(html.includes("/partner-dashboard.css?v=20261215-negotiation2"));
-  assert.ok(sw.includes('const CACHE = "valex-static-v54"'));
+  assert.ok(sw.includes('const CACHE = "valex-static-v55"'));
   assert.ok(sw.includes("/partner-dashboard.css?v=20261215-negotiation2"));
 });
 
