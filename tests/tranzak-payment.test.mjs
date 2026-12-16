@@ -68,7 +68,7 @@ test("order checkout exposes payment methods only and routes the gateway interna
   assert.doesNotMatch(checkout, /<strong>Tranzak/);
   assert.match(checkout, /provider: provider/);
   assert.match(checkout, /owned && owned\\.provider === "tranzak" \\? "valex-tranzak" : "valex-kobara"/);
-  assert.match(checkout, /sb\\.functions\\.invoke\\(paymentFunction/);
+  assert.ok(checkout.includes("sb.functions.invoke(paymentFunction"));
   assert.match(worker, /checkout_place_order_group_v2/);
 });
 
