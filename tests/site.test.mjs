@@ -2102,3 +2102,37 @@ test("l’ouverture d’une boutique pour un compte existant confirme l’âge m
   assert.match(migration, /WHERE id = me AND age IS NULL/i);
   assert.match(migration, /TO authenticated/i);
 });
+
+
+test("l'ouverture d'une boutique redirige un compte incomplet et affiche une alerte rouge qui amène au formulaire", () => {
+  const html = site("index.html");
+  assert.match(html, /function googleAccountNeedsFinish\(user,profile\)/);
+  assert.match(html, /function shopAccountCompletionState\(\)/);
+  assert.match(html, /valex_shop_account_gate/);
+  assert.match(html, /kind==='google'/);
+  assert.match(html, /kind==='profile'/);
+  assert.match(html, /class="vx-shop-account-gate"/);
+  assert.match(html, /role="alert" aria-live="assertive"/);
+  assert.match(html, /@keyframes vxShopGateShake/);
+  assert.match(html, /prefers-reduced-motion:reduce/);
+  assert.match(html, /wrapper\.classList\.add\(\x27vx-shop-gate-field\x27\)/);
+  assert.match(html, /field\.removeAttribute\(\x27aria-invalid\x27\)/);
+  assert.match(html, /refreshShopAccountGateAfterCompletion\(\)/);
+  assert.match(html, /if\(shopAccountCompletionState\(\)\)return false/);
+  assert.match(html, /if\(S\.shop\)return _b\.call\(this\)/);
+  assert.match(html, /scrollIntoView\(\{behavior:'smooth',block:'start'\}\)/);
+  assert.match(html, /scrollIntoView\(\{behavior:'smooth',block:'center'\}\)/);
+  assert.match(html, /Finalisez d’abord votre compte/);
+  assert.match(html, /Créez ou connectez-vous à votre compte VAlex/);
+  assert.match(html, /complétez votre prénom, votre nom, votre téléphone et votre département/);
+  assert.match(html, /V\.account=async function\(\)[\s\S]*?showShopAccountGateNotice\(\)/);
+  assert.match(html, /V\.accountInfos=async function\(\)[\s\S]*?showShopAccountGateNotice\(\)/);
+});
+
+test("le contrôle de finalisation avant boutique ne traite pas l'adresse ni l'âge manquant comme un profil standard incomplet", () => {
+  const html = site("index.html");
+  assert.match(html, /const missing=\[\];[\s\S]*?missing\.push\('first_name'\)[\s\S]*?missing\.push\('last_name'\)[\s\S]*?missing\.push\('phone'\)[\s\S]*?missing\.push\('department'\)/);
+  assert.doesNotMatch(html, /missing\.push\('address'\)/);
+  assert.match(html, /ageNeedsConfirm:S\.profile\.age==null/);
+  assert.match(html, /confirm_shop_age/);
+});
