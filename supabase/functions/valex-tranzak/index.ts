@@ -46,9 +46,18 @@ function safePaymentUrl(value: unknown): string {
   try {
     const u = new URL(value);
     const host = u.hostname.toLowerCase();
-    const safeHost = host === "tranzak.co" || host.endsWith(".tranzak.co");
-    return u.protocol === "https:" && safeHost && !u.username && !u.password && !u.port &&
-      u.pathname.startsWith("/commerce/pay/") ? u.toString() : "";
+    const safeTranzakHost = host === "tranzak.co" || host.endsWith(".tranzak.co");
+    const safeTranzakCheckout = safeTranzakHost && u.pathname.startsWith("/commerce/pay/");
+    const safeMoncashHost = host === "sandbox.moncashbutton.digicelgroup.com" ||
+      host === "moncashbutton.digicelgroup.com";
+    const moncashTokens = u.searchParams.getAll("token");
+    const safeMoncashRedirect = safeMoncashHost &&
+      u.pathname === "/Moncash-middleware/Payment/Redirect" &&
+      moncashTokens.length === 1 &&
+      moncashTokens[0].length >= 8 &&
+      moncashTokens[0].length <= 512;
+    return u.protocol === "https:" && !u.username && !u.password && !u.port && !u.hash &&
+      (safeTranzakCheckout || safeMoncashRedirect) ? u.toString() : "";
   } catch {
     return "";
   }
