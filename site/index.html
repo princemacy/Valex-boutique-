@@ -1794,6 +1794,17 @@ html,body{min-height:100%;min-height:100dvh}
 .feed__heart-burst{position:absolute;z-index:5;left:50%;top:43%;width:104px;height:104px;margin:-52px;display:grid;place-items:center;color:#ff3b5c;pointer-events:none;filter:drop-shadow(0 2px 8px #0008);animation:feedHeartBurst .82s ease-out forwards}
 .feed__heart-burst svg{width:100%;height:100%;fill:#ff3b5c;stroke:#ff3b5c}
 @keyframes feedHeartBurst{0%{transform:scale(.2) rotate(-12deg);opacity:0}25%{transform:scale(1.12) rotate(5deg);opacity:1}65%{transform:scale(1);opacity:1}100%{transform:translateY(-48px) scale(1.18);opacity:0}}
+.va-checkout-wait{margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--soft,#fafafa);text-align:center}
+.va-checkout-wait[hidden]{display:none}
+.va-checkout-wait b{display:block;font-size:13px;margin:6px 0}
+.va-checkout-wait p{font-size:12.5px;line-height:1.45;color:var(--muted,#666);margin:6px 0;min-height:18px;animation:va-checkout-copy-in .25s ease}
+.va-checkout-wait small{font-size:11.5px;color:var(--muted,#666)}
+.va-checkout-wait__dots{display:flex;justify-content:center;gap:6px;margin:2px 0 8px}
+.va-checkout-wait__dots i{width:8px;height:8px;border-radius:50%;background:var(--primary,#bb4b0a);animation:va-checkout-bounce 1.05s ease-in-out infinite}
+.va-checkout-wait__dots i:nth-child(2){animation-delay:.14s}.va-checkout-wait__dots i:nth-child(3){animation-delay:.28s}
+@keyframes va-checkout-bounce{0%,80%,100%{transform:translateY(0);opacity:.4}40%{transform:translateY(-6px);opacity:1}}
+@keyframes va-checkout-copy-in{from{opacity:.35;transform:translateY(3px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.va-checkout-wait__dots i,.va-checkout-wait p{animation:none!important}
 </style>
 <link rel="stylesheet" href="/valex-pro-public.css">
 <link rel="stylesheet" href="/account-messaging.css?v=20261211-5"><link rel="stylesheet" href="/partner-dashboard.css?v=20261215-negotiation2">
@@ -11110,6 +11121,50 @@ async function start(){
     let tranzakAvailable = false;
     let message = "";
     const view = document.getElementById("view");
+    const safeCustomerPaymentText = function (value) {
+      return String(value || "")
+        .replace(/\b(?:Kobara|Tranzak)\b/gi, "VAlex")
+        .replace(/\bprestataire\b/gi, "service de paiement");
+    };
+    let checkoutWaitTimer=null,checkoutMessageTimer=null,checkoutWaitStart=0;
+    const checkoutWaitCopy=[
+      "Vérification de votre commande…",
+      "Préparation de votre demande sécurisée…",
+      "Transmission de la demande au service de paiement VAlex…",
+      "La confirmation peut prendre un peu de temps. Gardez cette page ouverte…"
+    ];
+    function checkoutElapsed(start){
+      let seconds=Math.max(0,Math.floor((Date.now()-start)/1000));
+      const minutes=Math.floor(seconds/60);seconds%=60;
+      return minutes?minutes+" min "+String(seconds).padStart(2,"0")+" s":seconds+" s";
+    }
+    function stopCheckoutWait(){
+      clearInterval(checkoutWaitTimer);clearInterval(checkoutMessageTimer);
+      checkoutWaitTimer=null;checkoutMessageTimer=null;
+    }
+    function startCheckoutWait(){
+      stopCheckoutWait();checkoutWaitStart=Date.now();
+      const panel=view&&view.querySelector("#va-checkout-wait");
+      const button=view&&view.querySelector("#kobara-place");
+      if(panel)panel.hidden=false;
+      if(button){button.disabled=true;button.textContent="Traitement en cours…";}
+      let messageIndex=0;
+      const update=()=>{
+        const time=view&&view.querySelector("#va-checkout-wait-time");
+        const message=view&&view.querySelector("#va-checkout-wait-message");
+        if(time)time.textContent=checkoutElapsed(checkoutWaitStart);
+        const elapsed=(Date.now()-checkoutWaitStart)/1000;
+        if(elapsed>=30&&message)message.textContent="Cette étape prend plus de temps que prévu. Ne relancez pas le paiement : VAlex vérifie la demande.";
+      };
+      update();
+      checkoutWaitTimer=setInterval(update,1000);
+      checkoutMessageTimer=setInterval(()=>{
+        const message=view&&view.querySelector("#va-checkout-wait-message");
+        if(!message||(Date.now()-checkoutWaitStart)>=30000)return;
+        messageIndex=(messageIndex+1)%checkoutWaitCopy.length;
+        message.textContent=checkoutWaitCopy[messageIndex];
+      },4200);
+    }
     try {
       const [providerResult, paymentFlag] = await Promise.all([
         sb.from("payment_providers").select("mode,active").eq("code", "tranzak").maybeSingle(),
@@ -11125,8 +11180,9 @@ async function start(){
     const paint = () => {
       const address = currentAddress(addresses, addressId);
       const needsAddress = ids.some(function (id) { return !states[id].pickup; });
-      const methodAvailable = provider === "tranzak"
-        ? ["moncash", "natcash"].includes(method)
+      provider = method === "natcash" ? "tranzak" : "kobara";
+      const methodAvailable = method === "natcash"
+        ? tranzakAvailable
         : AVAILABLE_KOBARA_METHODS.includes(method);
       if (!methodAvailable || (provider === "tranzak" && !tranzakAvailable)) {
         method = "moncash";
@@ -11152,16 +11208,11 @@ async function start(){
       const paymentCard =
         '<section class="card enter" style="margin-top:14px"><div class="card__h"><h3>Paiement sécurisé par VAlex</h3></div>' +
         '<div class="card__b"><p class="t-small">Le paiement est regroupé en une seule session sécurisée VAlex, même si votre panier contient plusieurs boutiques. VAlex confirme la commande uniquement après la confirmation serveur du paiement.</p>' +
-        '<div class="picks" data-va-provider-selector="1" style="margin-top:10px">' +
-        '<label class="pick ' + (provider === "kobara" ? "on" : "") + '"><input type="radio" name="va-payment-provider" value="kobara"' + (provider === "kobara" ? " checked" : "") + '>' +
-        '<span><strong>Kobara</strong><span>MonCash</span></span></label>' +
-        '<label class="pick ' + (provider === "tranzak" ? "on" : "") + '" ' + (!tranzakAvailable ? 'aria-disabled="true" style="opacity:.55"' : '') + '><input type="radio" name="va-payment-provider" value="tranzak"' + (provider === "tranzak" ? " checked" : "") + (tranzakAvailable ? "" : " disabled") + '>' +
-        '<span><strong>Tranzak</strong><span>' + (tranzakAvailable ? "MonCash et NatCash" : "Activation en attente") + '</span></span></label>' +
-        '</div><div class="picks" style="margin-top:10px">' +
-        '<label class="pick ' + (method === "moncash" ? "on" : "") + '"><input type="radio" name="kobara-method" value="moncash"' + (method === "moncash" ? " checked" : "") + '>' +
-        '<span><strong>MonCash</strong><span>Vous payez sur la page sécurisée du prestataire choisi.</span></span></label>' +
-        '<label class="pick ' + (method === "natcash" ? "on" : "") + '" ' + (provider !== "tranzak" ? 'aria-disabled="true" style="opacity:.55"' : '') + '><input type="radio" name="kobara-method" value="natcash"' + (method === "natcash" ? " checked" : "") + (provider === "tranzak" ? "" : " disabled") + '>' +
-        '<span><strong>NatCash</strong><span>' + (provider === "tranzak" ? "Disponible avec Tranzak" : "Disponible uniquement avec Tranzak") + '</span></span></label>' +
+        '<div class="picks" style="margin-top:10px">' +
+        '<label class="pick ' + (method === "moncash" ? "on" : "") + '"><input type="radio" name="va-payment-method" value="moncash"' + (method === "moncash" ? " checked" : "") + '>' +
+        '<span><strong>MonCash</strong><span>Paiement sécurisé via VAlex.</span></span></label>' +
+        '<label class="pick ' + (method === "natcash" ? "on" : "") + '" ' + (!tranzakAvailable ? 'aria-disabled="true" style="opacity:.55"' : '') + '><input type="radio" name="va-payment-method" value="natcash"' + (method === "natcash" ? " checked" : "") + (tranzakAvailable ? "" : " disabled") + '>' +
+        '<span><strong>NatCash</strong><span>' + (tranzakAvailable ? "Paiement sécurisé via VAlex." : "Indisponible temporairement.") + '</span></span></label>' +
         '</div><p class="t-small" style="margin-top:10px">Ne transférez pas d’argent directement à un vendeur. VAlex ne reconnaît un paiement qu’après sa confirmation par le serveur.</p>' +
         '</div></section>';
 
@@ -11172,6 +11223,12 @@ async function start(){
         }).join("") + paymentCard +
         '<section class="card enter" style="margin-top:14px"><div class="card__b">' +
         '<div class="sumline"><span>Total estimé</span><b>' + gds(estimate) + '</b></div>' +
+        '<div class="va-checkout-wait" id="va-checkout-wait" hidden role="status" aria-live="polite">' +
+        '<div class="va-checkout-wait__dots" aria-hidden="true"><i></i><i></i><i></i></div>' +
+        '<b>Préparation du paiement sécurisé</b>' +
+        '<p id="va-checkout-wait-message">Vérification de votre commande…</p>' +
+        '<small>Temps écoulé : <strong id="va-checkout-wait-time">0 s</strong></small>' +
+        '</div>' + 
         '<p class="t-small" style="margin-top:6px">Le montant définitif est calculé et vérifié par le serveur avant l’ouverture du paiement.</p>' +
         (message ? '<p class="t-small" role="status" style="color:var(--red);margin-top:8px">' + esc(message) + '</p>' : "") +
         '<button class="btn btn--pri btn--wide btn--lg" id="kobara-place" style="margin-top:14px">Continuer vers le paiement sécurisé</button>' +
@@ -11180,17 +11237,11 @@ async function start(){
       $$('input[name="kobara-address"]').forEach(function (input) {
         input.onchange = function () { addressId = input.value; paint(); };
       });
-      $$('input[name="va-payment-provider"]').forEach(function (input) {
+      $$('input[name="va-payment-method"]').forEach(function (input) {
         input.onchange = function () {
-          provider = input.value === "tranzak" && tranzakAvailable ? "tranzak" : "kobara";
-          if (provider === "kobara" && method === "natcash") method = "moncash";
-          paint();
-        };
-      });
-      $$('input[name="kobara-method"]').forEach(function (input) {
-        input.onchange = function () {
-          if (input.value === "natcash" && provider !== "tranzak") return;
+          if (input.value === "natcash" && !tranzakAvailable) return;
           method = input.value;
+          provider = method === "natcash" ? "tranzak" : "kobara";
           paint();
         };
       });
@@ -11277,7 +11328,7 @@ async function start(){
         };
       });
       const button = $("#kobara-place");
-      if (button) { button.disabled = true; button.textContent = "Préparation du paiement…"; }
+      startCheckoutWait();
       try {
         const key = idempotencyKey(cartSnapshot) + "-" + provider;
         const rpcName = provider === "tranzak" ? "checkout_place_order_group_v2" : "checkout_place_order_group";
@@ -11319,9 +11370,13 @@ async function start(){
         if (!payment.data || !payment.data.checkout_url) {
           throw new Error((payment.data && payment.data.error) || "Le service de paiement n'a pas retourné de lien sécurisé.");
         }
+        stopCheckoutWait();
         window.location.assign(payment.data.checkout_url);
       } catch (error) {
-        message = checkoutError(error, "La session de paiement n'a pas pu être créée.");
+        stopCheckoutWait();
+        message = checkoutError(error, "La session de paiement n'a pas pu être créée.")
+          .replace(/\b(?:Kobara|Tranzak)\b/gi, "VAlex")
+          .replace(/\bprestataire\b/gi, "service de paiement");
         paint();
       }
     };
@@ -11339,7 +11394,42 @@ async function start(){
       return;
     }
     const owned = pending && pending.userId === S.user.id && pending.groupId === id ? pending : null;
+    const safeCustomerPaymentText = function (value) {
+      return String(value || "")
+        .replace(/\b(?:Kobara|Tranzak)\b/gi, "VAlex")
+        .replace(/\bprestataire\b/gi, "service de paiement");
+    };
     let checking = false;
+    let returnElapsedTimer=null,returnMessageTimer=null;
+    function stopReturnWait(){
+      clearInterval(returnElapsedTimer);clearInterval(returnMessageTimer);
+      returnElapsedTimer=null;returnMessageTimer=null;
+    }
+    function startReturnWait(){
+      stopReturnWait();
+      const since=(owned&&Date.parse(owned.createdAt))||Date.now();
+      const phrases=[
+        "Nous attendons la confirmation définitive de VAlex.",
+        "Aucun crédit ni aucune commande ne seront confirmés avant validation.",
+        "Vous pouvez patienter ici : le statut peut prendre un peu de temps.",
+        "Ne relancez pas un deuxième paiement pendant cette vérification."
+      ];
+      let index=0;
+      const update=()=>{
+        const clock=document.getElementById("va-payment-return-time");
+        if(clock){
+          const seconds=Math.max(0,Math.floor((Date.now()-since)/1000));
+          const minutes=Math.floor(seconds/60),rest=seconds%60;
+          clock.textContent=minutes?minutes+" min "+String(rest).padStart(2,"0")+" s":rest+" s";
+        }
+      };
+      update();
+      returnElapsedTimer=setInterval(update,1000);
+      returnMessageTimer=setInterval(()=>{
+        const node=document.getElementById("va-payment-return-message");
+        if(node){index=(index+1)%phrases.length;node.textContent=phrases[index];}
+      },4200);
+    }
 
     const render = (state, detail) => {
       const paid = state === "paid";
@@ -11356,7 +11446,8 @@ async function start(){
         '<section class="card enter"><div class="card__b">' +
         '<div class="sumline"><span>Référence VAlex</span><b style="font-size:12px;word-break:break-all">' + esc(id) + '</b></div>' +
         (owned ? '<div class="sumline" style="margin-top:8px"><span>Montant</span><b>' + gds(owned.amountCents) + '</b></div>' : "") +
-        '<p class="t-small" style="margin-top:10px">' + esc(detail || (state === "paid" ? "Les fonds restent bloqués par VAlex jusqu'à la confirmation de réception." : "Le statut définitif vient du serveur, jamais du simple retour du navigateur.")) + '</p>' +
+        '<p class="t-small" style="margin-top:10px">' + esc(safeCustomerPaymentText(detail || (state === "paid" ? "Les fonds restent bloqués par VAlex jusqu'à la confirmation de réception." : "Le statut définitif vient du serveur, jamais du simple retour du navigateur."))) + '</p>' +
+        ((!paid && !failed) ? '<div class="va-checkout-wait" role="status" aria-live="polite"><div class="va-checkout-wait__dots" aria-hidden="true"><i></i><i></i><i></i></div><b>' + (state === "review" ? "Vérification en cours" : "Confirmation en attente") + '</b><p id="va-payment-return-message">Nous attendons la confirmation définitive de VAlex.</p><small>Temps écoulé : <strong id="va-payment-return-time">0 s</strong></small></div>' : "") +
         (paid && owned && owned.orders && owned.orders.length ? '<div style="margin-top:12px">' +
           owned.orders.map(function (order) {
             return '<div class="lrow"><span><strong>' + esc(order.order_number || "Commande") + '</strong><em>' +
@@ -11367,6 +11458,7 @@ async function start(){
           (checking ? " disabled" : "") + '>' + (checking ? "Vérification…" : "Vérifier le paiement") + '</button>' +
           (failed ? '<a class="btn btn--wide" href="#/panier" style="margin-top:8px">Retourner au panier</a>' : "")) +
         '</div></section>');
+      if (!paid && !failed) startReturnWait(); else stopReturnWait();
       const check = $("#kobara-check-status");
       if (check) check.onclick = checkStatus;
     };
@@ -11419,7 +11511,7 @@ async function start(){
         render("pending", "Le statut est toujours en attente. Vous pouvez vérifier à nouveau dans quelques instants.");
       } catch (error) {
         checking = false;
-        render("pending", checkoutError(error, "Le statut n'a pas pu être vérifié. Réessayez."));
+        render("pending", safeCustomerPaymentText(checkoutError(error, "Le statut n'a pas pu être vérifié. Réessayez.")));
       }
     }
 
