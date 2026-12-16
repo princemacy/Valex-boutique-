@@ -45,6 +45,11 @@ CREATE TABLE IF NOT EXISTS public.influencer_applications (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- Earlier CI migrations may create a minimal influencer application table.
+ALTER TABLE public.influencer_applications
+  ADD COLUMN IF NOT EXISTS public_name text,
+  ADD COLUMN IF NOT EXISTS bio text;
+
 CREATE TABLE IF NOT EXISTS public.influencer_ambassador_applications (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL UNIQUE,
