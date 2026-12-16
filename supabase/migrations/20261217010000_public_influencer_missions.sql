@@ -675,7 +675,8 @@ begin
   end if;
   select * into v_m from public.influencer_public_missions where id=p_mission_id for update;
   if not found then raise exception 'Mission introuvable.'; end if;
-  if coalesce(auth.role(),'')<>'service_role' and v_m.seller_id<>v_user then
+  if coalesce(auth.role(),'')<>'service_role' and v_m.seller_id<>v_user
+    and not public.is_admin() and not public.is_moderator() then
     raise exception 'Seul le vendeur peut clôturer cette mission.';
   end if;
   if v_m.status in ('completed','cancelled','expired') then
