@@ -213,7 +213,7 @@ function showPendingTopup(pending){
     "Vous pouvez actualiser le statut sans relancer le paiement."
   ];
   const actions=pending.status==="review"
-    ?'<a class="ghost" href="#/aide">Consulter l’aide VAlex</a>'
+    ?'<a class="ghost" href="#/aide" target="_top">Consulter l’aide VAlex</a>'
     :'<button class="cta" id="pending-refresh">Actualiser le statut</button>';
   let index=0;
   $('st').textContent="Recharge à vérifier";
@@ -223,9 +223,10 @@ function showPendingTopup(pending){
   tick();pendingElapsedTimer=setInterval(tick,1000);
   pendingMessageTimer=setInterval(()=>{index=(index+1)%phrases.length;const el=$('pending-message');if(el)el.textContent=phrases[index];},4200);
   $('cancel').onclick=closeSheet;
-  $('pending-refresh').onclick=async()=>{
-    const button=$('pending-refresh');if(button.disabled)return;
-    button.disabled=true;button.textContent="Actualisation…";
+  const refreshButton=$('pending-refresh');
+  if(refreshButton)refreshButton.onclick=async()=>{
+    if(refreshButton.disabled)return;
+    refreshButton.disabled=true;refreshButton.textContent="Actualisation…";
     await load(true);
     if(S.pendingTopup){showPendingTopup(S.pendingTopup);}
     else{closeSheet();openSheet('in');}
