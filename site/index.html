@@ -11327,7 +11327,9 @@ async function start(){
         render("pending", "Le statut est toujours en attente. Vous pouvez vérifier à nouveau dans quelques instants.");
       } catch (error) {
         checking = false;
-        render("pending", checkoutError(error, "Le statut n'a pas pu être vérifié. Réessayez."));
+        render("pending", checkoutError(error, "Le statut n'a pas pu être vérifié. Réessayez.")
+          .replace(/\\b(?:Kobara|Tranzak)\\b/gi, "VAlex")
+          .replace(/\\bprestataire\\b/gi, "service de paiement"));
       }
     }
 
