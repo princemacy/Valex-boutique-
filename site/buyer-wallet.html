@@ -171,6 +171,25 @@ button.tx{width:100%;background:none;border:0;text-align:left;font:inherit;color
 .burst{inset:0}.burst span{position:absolute;left:50%;top:50%;width:9px;height:9px;border-radius:50%;animation:bs 1.2s ease-out forwards}
 @keyframes bs{from{transform:translate(0,0) scale(1);opacity:1}to{transform:translate(var(--x),var(--y)) scale(.3);opacity:0}}
 .done{text-align:center;padding:18px 0 4px}.done svg{color:var(--ok)}.done p{margin-top:10px;font-size:14px;line-height:1.5;color:var(--mut)}
+.wallet-wait{text-align:center;padding:8px 2px 16px}
+.wallet-wait h3{margin:12px 0 8px;font-size:18px}
+.wallet-wait p{font-size:13.5px;line-height:1.5;color:var(--mut);margin:9px 0}
+.wallet-wait__time{padding:10px 12px;border-radius:12px;background:#F7F7F7;font-size:13px;margin:12px 0}
+.wallet-wait__icon{display:flex;align-items:center;justify-content:center;gap:7px;height:32px}
+.wallet-wait__icon span{width:9px;height:9px;border-radius:50%;background:var(--acc);animation:wallet-wait-bounce 1.05s ease-in-out infinite}
+.wallet-wait__icon span:nth-child(2){animation-delay:.14s}.wallet-wait__icon span:nth-child(3){animation-delay:.28s}
+@keyframes wallet-wait-bounce{0%,80%,100%{transform:translateY(0);opacity:.45}40%{transform:translateY(-7px);opacity:1}}
+.wallet-wait__message{min-height:22px;animation:wallet-message-in .25s ease}
+@keyframes wallet-message-in{from{opacity:.35;transform:translateY(3px)}to{opacity:1;transform:none}}
+.wallet-progress{display:flex;align-items:center;gap:12px;margin:14px 0;padding:13px;border:1px solid var(--line);border-radius:14px;background:#FAFAFA}
+.wallet-progress[hidden]{display:none}
+.wallet-progress__ring{width:24px;height:24px;flex:none;border:3px solid #E7E7E7;border-top-color:var(--acc);border-radius:50%;animation:wallet-spin .8s linear infinite}
+@keyframes wallet-spin{to{transform:rotate(360deg)}}
+.wallet-progress p{margin:0;font-size:13px;line-height:1.45}
+.wallet-progress small{display:block;margin-top:3px;color:var(--mut);font-size:11.5px}
+.st-w:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:5px;vertical-align:1px;animation:wallet-status-pulse 1.5s ease-in-out infinite}
+@keyframes wallet-status-pulse{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1.1)}}
+@media(prefers-reduced-motion:reduce){.wallet-wait__icon span,.wallet-wait__message,.wallet-progress__ring,.st-w:before{animation:none!important}}
 </style>
 <script src="/sentry-monitor.js?v=20261209-privacy"></script>
 <script src="https://js.sentry-cdn.com/376bb1970fa55b72628ca2577580efa0.min.js" crossorigin="anonymous"></script>
