@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const edge = await readFile(new URL("../supabase/functions/valex-tranzak/index.ts", import.meta.url), "utf8");
+const kobara = await readFile(new URL("../supabase/functions/valex-kobara/index.ts", import.meta.url), "utf8");
+const timeoutMigration = await readFile(new URL("../supabase/migrations/20261216102800_buyer_wallet_10_minute_timeout.sql", import.meta.url), "utf8");
 const migration = await readFile(new URL("../supabase/migrations/20261215213219_tranzak_live_integration_20261215.sql", import.meta.url), "utf8");
 const feeConfig = await readFile(new URL("../supabase/migrations/20261215213622_tranzak_fee_configuration.sql", import.meta.url), "utf8");
 const checkout = await readFile(new URL("../site/index.html", import.meta.url), "utf8");
@@ -123,12 +125,23 @@ test("buyer wallet explains pending payments with elapsed time and animated wait
   assert.ok(wallet.includes("if(refreshButton)refreshButton.onclick"));
 });
 
-test("buyer wallet keeps timed-out unconfirmed topups locked while status reconciliation continues", () => {
+test("buyer wallet stores timed-out topups as failed after 10 minutes", () => {
   assert.ok(wallet.includes("latestAgeMs>=10*60*1000"));
   assert.ok(wallet.includes('status:timedOutUnconfirmed?"timeout":String(latestPending.status)'));
-  assert.ok(wallet.includes('["created","pending","review"].includes(String(x.status))'));
-  assert.ok(edge.includes('topup.status === "paid" || ["failed", "expired"].includes(String(topup.status))'));
-  assert.ok(edge.includes('group.status === "paid" || ["failed", "expired"].includes(String(group.status))'));
+  assert.ok(wallet.includes('st:["failed","expired"].includes(x.status)?"ko"'));
+  assert.ok(wallet.includes('memo:["failed","expired"].includes(x.status)?"Recharge · Échec — paiement non confirmé"'));
+  assert.ok(kobara.includes("Date.now()-createdAt>=10*60*1000"));
+  assert.ok(kobara.includes('.update({status:"failed"})'));
+  assert.ok(edge.includes("Date.now() - createdAt >= 10 * 60 * 1000"));
+  assert.ok(edge.includes("closeAsUnconfirmed"));
+});
+
+test("timed-out topups can only be credited later by a valid signed success event", () => {
+  assert.ok(timeoutMigration.includes("t.status = 'failed'"));
+  assert.ok(timeoutMigration.includes("t.provider_event_id IS NULL"));
+  assert.ok(timeoutMigration.includes("t.provider_payment_id IS NOT NULL"));
+  assert.ok(timeoutMigration.includes("p_event_type = 'payment.succeeded'"));
+  assert.ok(timeoutMigration.includes("public.buyer_wallet_post"));
 });
 
 test("buyer wallet selects and verifies Tranzak topups without browser-side crediting", () => {
