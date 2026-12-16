@@ -822,12 +822,11 @@ BEGIN
   FROM public.influencer_shop_access_requests r
   JOIN public.shops s ON s.id = r.shop_id AND s.owner_id = (SELECT auth.uid())
   LEFT JOIN public.influencer_applications app
-    ON app.user_id = r.influencer_id AND app.status = 'verified'
+    ON app.user_id = r.influencer_id
   LEFT JOIN public.influencer_ambassador_applications amb
-    ON amb.user_id = r.influencer_id AND amb.status = 'approved'
+    ON amb.user_id = r.influencer_id
   WHERE r.seller_id = (SELECT auth.uid())
     AND r.status = 'pending'
-    AND (app.user_id IS NOT NULL OR amb.user_id IS NOT NULL)
   ORDER BY r.created_at DESC;
 END;
 $function$;
