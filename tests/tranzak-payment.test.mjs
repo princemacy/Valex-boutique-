@@ -60,36 +60,36 @@ test("Tranzak processing fees remain configurable and reflect the published base
 });
 
 test("order checkout exposes payment methods only and routes the gateway internally", () => {
-  assert.match(checkout, /checkout_place_order_group_v2/);
-  assert.match(checkout, /provider = method === "natcash" \\? "tranzak" : "kobara"/);
-  assert.match(checkout, /name="va-payment-method"/);
-  assert.doesNotMatch(checkout, /data-va-provider-selector/);
-  assert.doesNotMatch(checkout, /<strong>Kobara/);
-  assert.doesNotMatch(checkout, /<strong>Tranzak/);
-  assert.match(checkout, /provider: provider/);
-  assert.match(checkout, /owned && owned\\.provider === "tranzak" \\? "valex-tranzak" : "valex-kobara"/);
+  assert.ok(checkout.includes("checkout_place_order_group_v2"));
+  assert.ok(checkout.includes('provider = method === "natcash" ? "tranzak" : "kobara"'));
+  assert.ok(checkout.includes('name="va-payment-method"'));
+  assert.ok(!checkout.includes("data-va-provider-selector"));
+  assert.ok(!checkout.includes("<strong>Kobara"));
+  assert.ok(!checkout.includes("<strong>Tranzak"));
+  assert.ok(checkout.includes("provider: provider"));
+  assert.ok(checkout.includes('owned && owned.provider === "tranzak" ? "valex-tranzak" : "valex-kobara"'));
   assert.ok(checkout.includes("sb.functions.invoke(paymentFunction"));
-  assert.match(worker, /checkout_place_order_group_v2/);
+  assert.ok(worker.includes("checkout_place_order_group_v2"));
 });
 
 test("buyer wallet hides gateway names and external references from customer-facing views", () => {
-  assert.doesNotMatch(wallet, /provider\\.toUpperCase\\(\\)/);
-  assert.doesNotMatch(wallet, /Prestataire/);
-  assert.doesNotMatch(wallet, /provider_reference/);
-  assert.match(wallet, /ref:valexRef\\(x\\.id\\)/);
-  assert.match(wallet, /Référence VAlex/);
-  assert.match(wallet, /publicPaymentMessage\\(x\\.memo\\|\\|""\\)/);
+  assert.ok(!wallet.includes("provider.toUpperCase()"));
+  assert.ok(!wallet.includes("Prestataire"));
+  assert.ok(!wallet.includes("provider_reference"));
+  assert.ok(wallet.includes("ref:valexRef(x.id)"));
+  assert.ok(wallet.includes("Référence VAlex"));
+  assert.ok(wallet.includes('publicPaymentMessage(x.memo||"")'));
 });
 
 test("buyer wallet explains pending payments with elapsed time and animated waiting states", () => {
-  assert.match(wallet, /function showPendingTopup/);
-  assert.match(wallet, /elapsedLabel\\(pending\\.created_at\\)/);
-  assert.match(wallet, /pending-refresh/);
-  assert.match(wallet, /function showPaymentProgress/);
-  assert.match(wallet, /payment-progress-time/);
-  assert.match(wallet, /Traitement en cours/);
-  assert.match(wallet, /Une recharge précédente/);
-  assert.match(wallet, /activeTopups/);
+  assert.ok(wallet.includes("function showPendingTopup"));
+  assert.ok(wallet.includes("elapsedLabel(pending.created_at)"));
+  assert.ok(wallet.includes("pending-refresh"));
+  assert.ok(wallet.includes("function showPaymentProgress"));
+  assert.ok(wallet.includes("payment-progress-time"));
+  assert.ok(wallet.includes("Traitement en cours"));
+  assert.ok(wallet.includes("Une recharge précédente"));
+  assert.ok(wallet.includes("activeTopups"));
 });
 
 test("buyer wallet selects and verifies Tranzak topups without browser-side crediting", () => {
