@@ -7,6 +7,7 @@ const site = (name) => readFileSync(new URL(`../site/${name}`, import.meta.url),
 test("le panneau IA remplace l'ancien bouton de lancement du Studio séparé", () => {
   const agent = site("agent.js");
   const hub = site("ai-hub.js");
+  const photoCore = site("ai-photo-core.mjs");
   const page = site("index.html");
   const worker = site("_worker.js");
   const sw = site("sw.js");
@@ -15,10 +16,11 @@ test("le panneau IA remplace l'ancien bouton de lancement du Studio séparé", (
   assert.match(hub, /vahub-history-btn/);
   assert.match(hub, /vahub-settings-btn/);
   assert.match(hub, /ai_conversation_messages/);
-  assert.match(hub, /Améliorer doucement/);
-  assert.match(hub, /Détourer le fond/);
-  assert.match(hub, /Fond blanc studio/);
-  assert.match(hub, /Nouveau décor/);
+  assert.match(photoCore, /Améliorer doucement/);
+  assert.match(photoCore, /Détourer le fond/);
+  assert.match(photoCore, /Fond blanc studio/);
+  assert.match(photoCore, /Nouveau décor/);
+  assert.match(photoCore, /photoActionsFor\(isProSeller\)/);
   assert.match(hub, /state\.selected = state\.proSeller \? "luma_pro" : "luma"/);
   assert.match(hub, /Le mode mannequin\/personne n’est pas encore activé/);
   assert.match(hub, /aperçu privé/);
@@ -26,7 +28,7 @@ test("le panneau IA remplace l'ancien bouton de lancement du Studio séparé", (
   assert.match(worker, /open-ai/);
   assert.match(sw, /url\.pathname === "\/ai-hub\.js"/);
   assert.doesNotMatch(worker, /VALEX_AI_STUDIO_HTML/);
-  const moduleSource = hub.replace(/^import .*;\s*/m, "").replace(/^export .*;?\s*$/m, "");
+  const moduleSource = hub.replace(/^import .*;\s*/gm, "").replace(/^export .*;?\s*$/gm, "");
   assert.doesNotThrow(() => new Function(moduleSource), "le module IA intégré doit être syntaxiquement valide");
 
 });
