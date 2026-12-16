@@ -7501,6 +7501,23 @@ function showShopAccountGateNotice(){
       '<div class="vx-shop-account-gate__content"><strong>'+config.title+'</strong><p>'+config.body+'</p>'+
       '<button type="button" class="vx-shop-account-gate__action" id="vxShopAccountGateAction">'+config.action+'</button></div></aside>');
   const banner=$('#vxShopAccountGate');
+  if(state.kind==='profile'){
+    const ids={first_name:'pfF',last_name:'pfL',phone:'pfP',department:'pfD'};
+    state.missing.forEach(key=>{
+      const field=$('#'+ids[key]);
+      const wrapper=field&&field.closest('.field');
+      if(!field||!wrapper)return;
+      wrapper.classList.add('vx-shop-gate-field');
+      field.setAttribute('aria-invalid','true');
+      const clearWhenValid=()=>{
+        const value=key==='phone'?normalizedShopPhone(field.value):String(field.value||'').trim();
+        const valid=key==='phone'?/^\d{8}$/.test(value):key==='department'?!!value:value.length>=2;
+        if(valid){wrapper.classList.remove('vx-shop-gate-field');field.removeAttribute('aria-invalid');}
+      };
+      field.addEventListener('input',clearWhenValid);
+      field.addEventListener('change',clearWhenValid);
+    });
+  }
   const action=$('#vxShopAccountGateAction');
   if(action)action.onclick=()=>{
     let target=null;
@@ -7535,6 +7552,7 @@ V.accountInfos=async function(){
 
 const _b=V.becomeSeller;
 V.becomeSeller=function(){
+  if(S.shop)return _b.call(this);
   const state=shopAccountCompletionState();
   if(state){
     saveShopAccountGate(state);
