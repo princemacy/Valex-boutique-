@@ -27,6 +27,16 @@ test("Tranzak checkout requests use the official server endpoint and idempotency
   assert.match(edge, /actualReference === input\.reference/);
 });
 
+test("Tranzak recovers a missing checkout link from the same session without creating a duplicate", () => {
+  assert.match(edge, /\/checkout-sessions\/" \+ encodeURIComponent\(initialSessionId\)/);
+  assert.match(edge, /recoveredBySessionLookup/);
+  assert.match(edge, /const initialSessionId = String\(created\.session_id \?\? ""\)/);
+  assert.match(edge, /}, input\.idempotencyKey\)/);
+  assert.match(edge, /hasRawPaymentUrl/);
+  assert.match(edge, /paymentUrlHost/);
+  assert.doesNotMatch(edge, /console\.(?:log|warn|error)\([^\n]*payment_url:\s*p\.payment_url/);
+});
+
 test("Tranzak accepts only official hosted checkout and exact MonCash redirect hosts", () => {
   assert.match(edge, /safeTranzakCheckout/);
   assert.match(edge, /safeMoncashRedirect/);
