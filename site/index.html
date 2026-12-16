@@ -7355,9 +7355,7 @@ V.account=async function(){
      les champs du parcours d'inscription classique. L'âge reste un contrôle
      strict 18+ ; aucun compte incomplet ne doit être présenté comme prêt. */
   const p=S.profile||{}, u=S.user;
-  const isGoogle=!!(u&&((u.app_metadata&&u.app_metadata.provider==='google')||
-    (Array.isArray(u.identities)&&u.identities.some(x=>x&&x.provider==='google'))));
-  const needsFinish=isGoogle&&(!p.age||!p.phone||!p.department||!p.username||!u.user_metadata?.valex_password_set);
+  const needsFinish=googleAccountNeedsFinish(u,p);
   if(needsFinish){
     const me=$('.me');
     if(me&&!$('#googleFinishCard')){
@@ -7422,8 +7420,128 @@ V.account=async function(){
     if(x.getAttribute('href')==='#/conditions'){const s=x.querySelector('span'); if(s)s.childNodes[0].textContent='Conditions et règles';}
   });}
 };
+const SHOP_ACCOUNT_GATE_KEY='valex_shop_account_gate';
+let pendingShopAccountGate=null;
+
+function isGoogleAccount(user){
+  return !!(user&&((user.app_metadata&&user.app_metadata.provider==='google')||
+    (Array.isArray(user.identities)&&user.identities.some(x=>x&&x.provider==='google'))));
+}
+function googleAccountNeedsFinish(user,profile){
+  if(!isGoogleAccount(user))return false;
+  const p=profile||{}, age=Number(p.age), phone=String(p.phone||'');
+  return !String(p.first_name||'').trim()||!String(p.last_name||'').trim()||
+    !Number.isInteger(age)||age<18||age>110||!(/^\d{8}$/.test(normalizedShopPhone(phone)))||
+    !String(p.department||'').trim()||!p.username||!!unError(p.username)||
+    !user.user_metadata?.valex_password_set;
+}
+function normalizedShopPhone(value){
+  const digits=String(value||'').replace(/\D/g,'');
+  return digits.startsWith('509')&&digits.length===11?digits.slice(3):digits;
+}
+function shopAccountCompletionState(){
+  const user=S.user;
+  if(!user)return {kind:'login',missing:[]};
+  const profile=S.profile||{};
+  if(googleAccountNeedsFinish(user,profile))return {kind:'google',missing:[]};
+  const missing=[];
+  if(String(profile.first_name||'').trim().length<2)missing.push('first_name');
+  if(String(profile.last_name||'').trim().length<2)missing.push('last_name');
+  if(!/^\d{8}$/.test(normalizedShopPhone(profile.phone)))missing.push('phone');
+  if(!String(profile.department||'').trim())missing.push('department');
+  return missing.length?{kind:'profile',missing}:null;
+}
+function saveShopAccountGate(state){
+  pendingShopAccountGate=state;
+  try{sessionStorage.setItem(SHOP_ACCOUNT_GATE_KEY,JSON.stringify(state));}catch(_){}
+}
+function takeShopAccountGate(){
+  let state=pendingShopAccountGate;
+  pendingShopAccountGate=null;
+  try{
+    const stored=sessionStorage.getItem(SHOP_ACCOUNT_GATE_KEY);
+    if(stored){sessionStorage.removeItem(SHOP_ACCOUNT_GATE_KEY);state=JSON.parse(stored);}
+  }catch(_){}
+  if(!state||!['login','google','profile'].includes(state.kind))return null;
+  const allowed=['first_name','last_name','phone','department'];
+  return {kind:state.kind,missing:Array.isArray(state.missing)?state.missing.filter(x=>allowed.includes(x)):[]};
+}
+function ensureShopAccountGateStyles(){
+  if(document.getElementById('vxShopAccountGateStyles'))return;
+  const style=document.createElement('style');
+  style.id='vxShopAccountGateStyles';
+  style.textContent=[
+    ".vx-shop-account-gate{display:flex;align-items:flex-start;gap:11px;margin:8px 0 16px;padding:13px 14px;border:1px solid #fda4af;border-left:5px solid #dc2626;border-radius:13px;background:#fff1f2;color:#881337;box-shadow:0 5px 18px rgba(190,18,60,.12);scroll-margin-top:104px;animation:vxShopGateShake .62s ease-in-out 2,vxShopGatePulse 1.55s ease-in-out 3}",
+    ".vx-shop-account-gate__icon{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border-radius:10px;background:#fee2e2;color:#b91c1c}",
+    ".vx-shop-account-gate__content{min-width:0;flex:1}",
+    ".vx-shop-account-gate__content strong{display:block;font-size:14px;font-weight:800;line-height:1.3}",
+    ".vx-shop-account-gate__content p{margin:4px 0 9px;font-size:12px;line-height:1.5;color:#9f1239}",
+    ".vx-shop-account-gate__action{min-height:36px;border:0;border-radius:9px;padding:8px 12px;background:#be123c;color:#fff;font:inherit;font-size:12px;font-weight:800;cursor:pointer}",
+    ".vx-shop-gate-field input,.vx-shop-gate-field select{border-color:#e11d48!important;box-shadow:0 0 0 2px rgba(225,29,72,.10)}",
+    ".vx-shop-gate-focus{outline:3px solid rgba(225,29,72,.28);outline-offset:3px;border-radius:12px}",
+    "@keyframes vxShopGateShake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-4px)}40%,80%{transform:translateX(4px)}}",
+    "@keyframes vxShopGatePulse{0%,100%{box-shadow:0 5px 18px rgba(190,18,60,.12)}50%{box-shadow:0 5px 22px rgba(190,18,60,.28)}}",
+    "@media(prefers-reduced-motion:reduce){.vx-shop-account-gate{animation:none!important}}"
+  ].join("\n");
+  document.head.appendChild(style);
+}
+function showShopAccountGateNotice(){
+  const state=takeShopAccountGate(), view=$('#view');
+  if(!state||!view)return;
+  ensureShopAccountGateStyles();
+  const config={
+    login:{title:'Compte VAlex requis',body:'Créez ou connectez-vous à votre compte VAlex avant d’ouvrir une boutique.',action:'Accéder au compte'},
+    google:{title:'Finalisez d’abord votre compte',body:'Avant d’ouvrir votre boutique, terminez la finalisation de votre compte VAlex dans le formulaire ci-dessous.',action:'Finaliser mon compte'},
+    profile:{title:'Informations du compte incomplètes',body:'Avant d’ouvrir votre boutique, complétez votre prénom, votre nom, votre téléphone et votre département.',action:'Compléter mes informations'}
+  }[state.kind];
+  if(!config)return;
+  view.insertAdjacentHTML('afterbegin',
+    '<aside class="vx-shop-account-gate" id="vxShopAccountGate" role="alert" aria-live="assertive" aria-atomic="true" tabindex="-1">'+
+      '<span class="vx-shop-account-gate__icon">'+ico('alert',2)+'</span>'+
+      '<div class="vx-shop-account-gate__content"><strong>'+config.title+'</strong><p>'+config.body+'</p>'+
+      '<button type="button" class="vx-shop-account-gate__action" id="vxShopAccountGateAction">'+config.action+'</button></div></aside>');
+  const banner=$('#vxShopAccountGate');
+  const action=$('#vxShopAccountGateAction');
+  if(action)action.onclick=()=>{
+    let target=null;
+    if(state.kind==='google')target=$('#googleFinishCard');
+    else if(state.kind==='login')target=$('.vlogin');
+    else{
+      const ids={first_name:'pfF',last_name:'pfL',phone:'pfP',department:'pfD'};
+      const first=state.missing.map(k=>ids[k]).find(id=>id&&$('#'+id));
+      target=first?$('#'+first):$('#pfF');
+      if(target&&target.closest('.field'))target.closest('.field').classList.add('vx-shop-gate-field');
+    }
+    if(target){
+      target.scrollIntoView({behavior:'smooth',block:'center'});
+      target.classList.add('vx-shop-gate-focus');
+      window.setTimeout(()=>target.classList.remove('vx-shop-gate-focus'),1800);
+      if(state.kind==='profile'&&typeof target.focus==='function')window.setTimeout(()=>target.focus({preventScroll:true}),260);
+    }
+  };
+  window.setTimeout(()=>banner.scrollIntoView({behavior:'smooth',block:'start'}),180);
+}
+
+const _shopGateAccount=V.account;
+V.account=async function(){
+  await _shopGateAccount.call(this);
+  showShopAccountGateNotice();
+};
+const _shopGateAccountInfos=V.accountInfos;
+V.accountInfos=async function(){
+  await _shopGateAccountInfos.call(this);
+  showShopAccountGateNotice();
+};
+
 const _b=V.becomeSeller;
-V.becomeSeller=function(){ if(!S.user){ toast('Créez d\'abord votre compte gratuit, puis ouvrez votre boutique.'); return go('#/compte'); } return _b.call(this); };
+V.becomeSeller=function(){
+  const state=shopAccountCompletionState();
+  if(state){
+    saveShopAccountGate(state);
+    return go(state.kind==='profile'?'#/compte/infos':'#/compte');
+  }
+  return _b.call(this);
+};
 })();
 
 /* ---------------------------------------------------------
