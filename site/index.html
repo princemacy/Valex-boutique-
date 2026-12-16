@@ -6790,9 +6790,9 @@ async function publishVideo(){
       '<button class="btn va-video-gallery" type="button" id="vpGallery">Choisir dans le téléphone</button>'+
     '</div>'+
     '<div class="field"><label for="vpType">Type</label><select id="vpType" required>'+
-      (canPublishProduct?'<option value="product" selected>Vidéo d’un produit à vendre</option>':'<option value="general" selected>Autre vidéo — session, événement ou contenu</option>')+
-      '<option value="general"'+(!canPublishProduct?' hidden':'')+'>Autre vidéo — session, événement ou contenu</option>'+
-      (canPublishProduct?'':'<option value="product" disabled>Vidéo d’un produit — boutique approuvée requise</option>')+
+      (canPublishProduct
+        ? '<option value="product" selected>Vidéo d’un produit à vendre</option><option value="general">Autre vidéo — session, événement ou contenu</option>'
+        : '<option value="general" selected>Autre vidéo — session, événement ou contenu</option><option value="product" disabled>Vidéo d’un produit — boutique approuvée requise</option>')+
     '</select></div>'+
     '<div class="field" id="videoProductField"'+(canPublishProduct?'':' hidden')+'>'+
       '<label for="videoProductSelect">Produit déjà publié</label>'+
