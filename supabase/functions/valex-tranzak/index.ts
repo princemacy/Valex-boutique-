@@ -56,8 +56,12 @@ function safePaymentUrl(value: unknown): string {
       moncashTokens.length === 1 &&
       moncashTokens[0].length >= 8 &&
       moncashTokens[0].length <= 512;
+    // NatCash checkout is served on this exact Natcom-owned host and root path.
+    // Keep the query string intact because it carries the hosted payment session.
+    const safeNatcashRedirect = host === "merchantpay.natcom.com.ht" &&
+      u.pathname === "/" && u.search.length > 1;
     return u.protocol === "https:" && !u.username && !u.password && !u.port && !u.hash &&
-      (safeTranzakCheckout || safeMoncashRedirect) ? u.toString() : "";
+      (safeTranzakCheckout || safeMoncashRedirect || safeNatcashRedirect) ? u.toString() : "";
   } catch {
     return "";
   }
@@ -471,24 +475,45 @@ async function createWalletTopup(req: Request, body: Record<string, unknown>, us
   }
   const config = await activeConfig();
   const customer = await profileFor(userId);
-  const { data: existing, error: existingError } = await db.from("buyer_wallet_topups")
-    .select("id,user_id,provider,environment,method,status,provider_payment_id,provider_reference,checkout_url,provider_session_id,amount_cents,fee_cents,charge_amount_cents,net_amount_cents,idempotency_key,expires_at")
-    .eq("user_id", userId).in("status", ["created", "pending", "review"])
-    .order("created_at", { ascending: false }).limit(1).maybeSingle();
-  if (existingError) return out({ error: "Impossible de vérifier une recharge déjà en cours." }, 503, req.headers.get("origin"));
-  if (existing) {
-    if (existing.provider !== "tranzak" || Number(existing.amount_cents) !== amountCents || existing.method !== method ||
-        (existing.idempotency_key && existing.idempotency_key !== idempotencyKey)) {
-      return out({ error: "Une recharge précédente est encore en cours. Vérifiez son statut avant d’en démarrer une autre." }, 409, req.headers.get("origin"));
+  const topupSelect = "id,user_id,provider,environment,method,status,provider_payment_id,provider_reference,checkout_url,provider_session_id,amount_cents,fee_cents,charge_amount_cents,net_amount_cents,idempotency_key,expires_at,paid_at,provider_event_id";
+  const [sameIntentResult, activeResult] = await Promise.all([
+    db.from("buyer_wallet_topups").select(topupSelect)
+      .eq("user_id", userId).eq("idempotency_key", idempotencyKey).maybeSingle(),
+    db.from("buyer_wallet_topups").select(topupSelect)
+      .eq("user_id", userId).in("status", ["created", "pending", "review"])
+      .order("created_at", { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  if (sameIntentResult.error || activeResult.error) {
+    return out({ error: "Impossible de vérifier une recharge déjà en cours." }, 503, req.headers.get("origin"));
+  }
+  const sameIntent = sameIntentResult.data;
+  const activeTopup = activeResult.data;
+  if (sameIntent && (sameIntent.provider !== "tranzak" ||
+      Number(sameIntent.amount_cents) !== amountCents || sameIntent.method !== method)) {
+    return out({ error: "Cette demande de recharge ne correspond plus à son opération initiale." }, 409, req.headers.get("origin"));
+  }
+  if (sameIntent && (sameIntent.status === "paid" || sameIntent.paid_at || sameIntent.provider_event_id)) {
+    return out({ error: "Cette opération a déjà été clôturée. Consultez son statut dans l’historique." }, 409, req.headers.get("origin"));
+  }
+  if (sameIntent && ["failed", "expired"].includes(String(sameIntent.status))) {
+    const expiresAt = Date.parse(String(sameIntent.expires_at ?? ""));
+    if (sameIntent.provider_payment_id || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+      return out({ error: "Cette tentative est clôturée. Actualisez le portefeuille avant de commencer une nouvelle recharge." }, 409, req.headers.get("origin"));
     }
-    if (existing.status === "pending" && existing.checkout_url) {
-      return out({
-        topup_id: existing.id, checkout_url: existing.checkout_url, payment_id: existing.provider_payment_id,
-        amount_cents: existing.amount_cents, fee_cents: existing.fee_cents,
-        charge_amount_cents: existing.charge_amount_cents, net_amount_cents: existing.net_amount_cents,
-        status: "pending", reused: true,
-      }, 200, req.headers.get("origin"));
-    }
+    // A local timeout happened before VAlex saved the gateway IDs. Reuse the
+    // same topup row and the same gateway idempotency key to recover that session.
+  }
+  if (activeTopup && (!sameIntent || activeTopup.id !== sameIntent.id)) {
+    return out({ error: "Une recharge précédente est encore en cours. Vérifiez son statut avant d’en démarrer une autre." }, 409, req.headers.get("origin"));
+  }
+  const existing = sameIntent ?? activeTopup;
+  if (existing?.status === "pending" && existing.checkout_url) {
+    return out({
+      topup_id: existing.id, checkout_url: existing.checkout_url, payment_id: existing.provider_payment_id,
+      amount_cents: existing.amount_cents, fee_cents: existing.fee_cents,
+      charge_amount_cents: existing.charge_amount_cents, net_amount_cents: existing.net_amount_cents,
+      status: "pending", reused: true,
+    }, 200, req.headers.get("origin"));
   }
   let topup: Record<string, unknown>;
   if (existing) {
