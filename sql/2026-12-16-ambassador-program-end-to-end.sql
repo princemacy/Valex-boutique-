@@ -85,6 +85,9 @@ BEGIN
   IF v_status = 'suspended' THEN
     RAISE EXCEPTION 'Cette candidature est suspendue. Contactez VAlex.';
   END IF;
+  IF v_status = 'approved' THEN
+    RAISE EXCEPTION 'Votre candidature est déjà approuvée. Contactez VAlex pour modifier votre profil TikTok.';
+  END IF;
 
   INSERT INTO public.influencer_ambassador_applications(
     user_id,tiktok_handle,profile_url,status,review_note,
