@@ -69,6 +69,11 @@ const CSS = `
 .vahub-photo{border-color:#E5E1D8;background:#FFF7E5;color:#17223B}
 .vahub-photo[hidden]{display:none!important}
 .vahub-photo-preview{display:flex;align-items:center;gap:8px;padding:0 12px 8px;background:#FFFCF7;font-size:11px;color:#777}
+.vahub-photo-actions{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 8px;background:#FFFCF7}
+.vahub-photo-actions[hidden]{display:none!important}
+.vahub-photo-actions button{border:1px solid #E3DED4;border-radius:999px;padding:7px 10px;background:#fff;color:#273044;font-size:11px;font-weight:700;cursor:pointer}
+.vahub-photo-actions button:focus-visible{outline:2px solid #B98524;outline-offset:2px}
+.vahub-photo-note{flex-basis:100%;font-size:10.5px;line-height:1.4;color:#7B6E58}
 .vahub-photo-preview button{border:0;background:none;color:#B42318;font-weight:700}
 .vahub-setting-line{display:flex;justify-content:space-between;gap:12px;padding:10px 8px;border-bottom:1px solid #F0F0EF;font-size:13px;color:#293246}
 .vahub-setting-line strong{color:#111}
@@ -118,6 +123,7 @@ function mountVAlexAIHub() {
       <section class="vahub-pop" id="vahub-settings-pop" hidden aria-label="Paramètres et crédits"></section>
       <div class="vahub-log" id="vahub-log" role="log" aria-live="polite" aria-relevant="additions"></div>
       <div class="vahub-photo-preview" id="vahub-photo-preview" hidden></div>
+      <div class="vahub-photo-actions" id="vahub-photo-actions" hidden></div>
       <div class="vahub-status" id="vahub-status" role="status"></div>
       <form class="vahub-composer" id="vahub-form" autocomplete="off">
         <textarea id="vahub-input" rows="1" maxlength="2000" placeholder="Écrivez votre message…" aria-label="Votre message"></textarea>
@@ -618,7 +624,41 @@ function mountVAlexAIHub() {
     const preview = $("vahub-photo-preview");
     preview.hidden = true;
     preview.textContent = "";
+    const actions = $("vahub-photo-actions");
+    if (actions) { actions.hidden = true; actions.replaceChildren(); }
     $("vahub-file").value = "";
+  }
+
+  function renderPhotoActions() {
+    const host = $("vahub-photo-actions");
+    if (!host) return;
+    host.replaceChildren();
+    if (!state.photoData) { host.hidden = true; return; }
+    host.hidden = false;
+    const choices = [
+      ["Améliorer doucement", "Améliore légèrement cette photo de produit. Conserve exactement sa silhouette, ses proportions, sa taille relative, sa couleur, ses textures, ses coutures, ses logos, ses inscriptions et tous ses détails. Ne modifie pas le produit."],
+      ["Détourer le fond", "Retire uniquement l’arrière-plan et conserve le produit tel qu’il apparaît sur la photo originale."],
+      ["Fond blanc studio", "Remplace uniquement le fond par un fond blanc propre de studio. Garde le produit tel qu’il apparaît sur la photo originale."],
+      ["Nouveau décor", "Crée un nouveau décor commercial discret autour du produit. Ne modifie pas le produit lui-même."]
+    ];
+    choices.forEach(([label, prompt]) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.addEventListener("click", () => {
+        const input = $("vahub-input");
+        input.value = prompt;
+        input.style.height = "auto";
+        input.style.height = Math.min(input.scrollHeight, 120) + "px";
+        $("vahub-send").disabled = state.busy || !input.value.trim();
+        input.focus();
+      });
+      host.appendChild(button);
+    });
+    const note = document.createElement("span");
+    note.className = "vahub-photo-note";
+    note.textContent = "L’original reste intact. Le résultat IA est un aperçu privé : vérifiez la forme, les proportions et les détails avant de l’utiliser ou de le publier.";
+    host.appendChild(note);
   }
 
   async function sendMessage(text) {
@@ -889,6 +929,7 @@ function mountVAlexAIHub() {
       remove.textContent = "Retirer";
       remove.addEventListener("click", clearPhoto);
       preview.appendChild(remove);
+      renderPhotoActions();
       setComposerAvailability(state.authenticated);
       setStatus("");
     } catch (error) {
