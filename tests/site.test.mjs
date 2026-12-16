@@ -2102,3 +2102,32 @@ test("l’ouverture d’une boutique pour un compte existant confirme l’âge m
   assert.match(migration, /WHERE id = me AND age IS NULL/i);
   assert.match(migration, /TO authenticated/i);
 });
+
+
+test("les missions publiques utilisent leur module et backend dédiés, séparés des campagnes à paliers", () => {
+  const module = site("influencer-missions.js");
+  const worker = site("_worker.js");
+  const sw = site("sw.js");
+  const account = site("account-programs.js");
+  const migration = repoFile("supabase/migrations/20261217010000_public_influencer_missions.sql");
+  assert.match(worker, /influencer-missions\\.js\\?v=20261217-public1/);
+  assert.match(sw, /influencer-missions\\.js\\?v=20261217-public1/);
+  assert.match(sw, /valex-static-v55/);
+  assert.match(account, /#\\/missions-publiques/);
+  for (const name of ["influencer_public_missions","influencer_public_mission_videos","influencer_public_mission_view_snapshots","influencer_public_mission_audit"]) {
+    assert.match(migration, new RegExp("create table if not exists public\\\\."+name));
+  }
+  for (const rpc of ["influencer_public_mission_create","influencer_public_mission_edit","influencer_public_mission_publish","influencer_public_mission_cancel","influencer_public_mission_submit","influencer_public_mission_review","influencer_public_mission_expire","influencer_public_mission_moderation_queue"]) {
+    assert.ok(migration.includes("function public."+rpc), "RPC manquante: "+rpc);
+    assert.ok(module.includes(rpc), "Le module ne consomme pas: "+rpc);
+  }
+  assert.match(migration, /fee_bps integer not null default 500 check \\(fee_bps = 500\\)/);
+  assert.match(migration, /first_video_submitted_at=coalesce\\(first_video_submitted_at,now\\(\\)\\)/);
+  assert.match(migration, /status in \\('submitted','under_review','disputed','rejected','approved','paid','expired'\\)/);
+  assert.match(migration, /private\\.influencer_public_mission_resolve_winner/);
+  assert.match(migration, /public\\.ledger_post/);
+  assert.match(migration, /public\\.wallet_move/);
+  assert.match(migration, /public\\.is_moderator\\(\\)/);
+  assert.match(migration, /create unique index if not exists influencer_public_mission_video_url_unique/);
+  assert.doesNotMatch(module, /influencer_campaign_create/);
+});
