@@ -11123,6 +11123,11 @@ async function start(){
     let tranzakAvailable = false;
     let message = "";
     const view = document.getElementById("view");
+    const safeCustomerPaymentText = function (value) {
+      return String(value || "")
+        .replace(/\b(?:Kobara|Tranzak)\b/gi, "VAlex")
+        .replace(/\bprestataire\b/gi, "service de paiement");
+    };
     let checkoutWaitTimer=null,checkoutMessageTimer=null,checkoutWaitStart=0;
     const checkoutWaitCopy=[
       "Vérification de votre commande…",
@@ -11392,6 +11397,36 @@ async function start(){
     }
     const owned = pending && pending.userId === S.user.id && pending.groupId === id ? pending : null;
     let checking = false;
+    let returnElapsedTimer=null,returnMessageTimer=null;
+    function stopReturnWait(){
+      clearInterval(returnElapsedTimer);clearInterval(returnMessageTimer);
+      returnElapsedTimer=null;returnMessageTimer=null;
+    }
+    function startReturnWait(){
+      stopReturnWait();
+      const since=(owned&&Date.parse(owned.createdAt))||Date.now();
+      const phrases=[
+        "Nous attendons la confirmation définitive de VAlex.",
+        "Aucun crédit ni aucune commande ne seront confirmés avant validation.",
+        "Vous pouvez patienter ici : le statut peut prendre un peu de temps.",
+        "Ne relancez pas un deuxième paiement pendant cette vérification."
+      ];
+      let index=0;
+      const update=()=>{
+        const clock=document.getElementById("va-payment-return-time");
+        if(clock){
+          const seconds=Math.max(0,Math.floor((Date.now()-since)/1000));
+          const minutes=Math.floor(seconds/60),rest=seconds%60;
+          clock.textContent=minutes?minutes+" min "+String(rest).padStart(2,"0")+" s":rest+" s";
+        }
+      };
+      update();
+      returnElapsedTimer=setInterval(update,1000);
+      returnMessageTimer=setInterval(()=>{
+        const node=document.getElementById("va-payment-return-message");
+        if(node){index=(index+1)%phrases.length;node.textContent=phrases[index];}
+      },4200);
+    }
 
     const render = (state, detail) => {
       const paid = state === "paid";
@@ -11408,7 +11443,8 @@ async function start(){
         '<section class="card enter"><div class="card__b">' +
         '<div class="sumline"><span>Référence VAlex</span><b style="font-size:12px;word-break:break-all">' + esc(id) + '</b></div>' +
         (owned ? '<div class="sumline" style="margin-top:8px"><span>Montant</span><b>' + gds(owned.amountCents) + '</b></div>' : "") +
-        '<p class="t-small" style="margin-top:10px">' + esc(detail || (state === "paid" ? "Les fonds restent bloqués par VAlex jusqu'à la confirmation de réception." : "Le statut définitif vient du serveur, jamais du simple retour du navigateur.")) + '</p>' +
+        '<p class="t-small" style="margin-top:10px">' + esc(safeCustomerPaymentText(detail || (state === "paid" ? "Les fonds restent bloqués par VAlex jusqu'à la confirmation de réception." : "Le statut définitif vient du serveur, jamais du simple retour du navigateur."))) + '</p>' +
+        ((!paid && !failed) ? '<div class="va-checkout-wait" role="status" aria-live="polite"><div class="va-checkout-wait__dots" aria-hidden="true"><i></i><i></i><i></i></div><b>' + (state === "review" ? "Vérification en cours" : "Confirmation en attente") + '</b><p id="va-payment-return-message">Nous attendons la confirmation définitive de VAlex.</p><small>Temps écoulé : <strong id="va-payment-return-time">0 s</strong></small></div>' : "") +
         (paid && owned && owned.orders && owned.orders.length ? '<div style="margin-top:12px">' +
           owned.orders.map(function (order) {
             return '<div class="lrow"><span><strong>' + esc(order.order_number || "Commande") + '</strong><em>' +
@@ -11419,6 +11455,7 @@ async function start(){
           (checking ? " disabled" : "") + '>' + (checking ? "Vérification…" : "Vérifier le paiement") + '</button>' +
           (failed ? '<a class="btn btn--wide" href="#/panier" style="margin-top:8px">Retourner au panier</a>' : "")) +
         '</div></section>');
+      if (!paid && !failed) startReturnWait(); else stopReturnWait();
       const check = $("#kobara-check-status");
       if (check) check.onclick = checkStatus;
     };
@@ -11471,7 +11508,7 @@ async function start(){
         render("pending", "Le statut est toujours en attente. Vous pouvez vérifier à nouveau dans quelques instants.");
       } catch (error) {
         checking = false;
-        render("pending", checkoutError(error, "Le statut n'a pas pu être vérifié. Réessayez."));
+        render("pending", safeCustomerPaymentText(checkoutError(error, "Le statut n'a pas pu être vérifié. Réessayez.")));
       }
     }
 
