@@ -1196,7 +1196,7 @@ test("wallet buyer normalizes topup and deducts the fee from the recharge amount
   assert.ok(wallet.includes("const type=['in','topup','recharge']"));
   assert.ok(wallet.includes("Retenue VAlex (5 %)"));
   assert.ok(wallet.includes("Montant du paiement"));
-  assert.ok(wallet.includes("b.textContent='Redirection vers '+MN[method]+'…';"));
+  assert.ok(wallet.includes("b.textContent='Ouverture de la page sécurisée…';"));
   assert.doesNotMatch(wallet, /Redirection vers Kobara|Payer avec Kobara|confirmation du paiement par Kobara|Montant payé chez Kobara|sans frais Kobara/i);
   assert.doesNotMatch(site("buyer-wallet.html"), /confirmation du paiement par Kobara/i);
   assert.ok(wallet.includes("Session à vérifier"));
@@ -1237,7 +1237,7 @@ test("VAlex transmet le moyen choisi au checkout Kobara sans second choix", () =
   assert.match(wallet, /location\.href=d\.payment_url/);
   assert.match(page, /buyer-wallet\.js\?v=20261216-tranzak-wallet1/);
   assert.match(wallet, /NatCash · Indisponible pour le moment/);
-  assert.match(site("index.html"), /NatCash<\/strong><span>Indisponible pour le moment/);
+  assert.match(site("index.html"), /NatCash<\/strong><span>Indisponible temporairement/);
 });
 
 
@@ -1948,7 +1948,7 @@ test("la recharge acheteur récupère une session Kobara avec la même clé avan
   assert.ok(edge.includes('idempotencyKey=crypto.randomUUID()'));
   assert.ok(wallet.includes("response.clone().json()"));
   assert.ok(wallet.includes("serverMessage||data?.error||error.message"));
-  assert.ok(page.includes("buyer-wallet.js?v=20261216-tranzak-wallet1"));
+  assert.ok(page.includes("buyer-wallet.js?v=20261216-wallet-private1"));
 });
 
 
