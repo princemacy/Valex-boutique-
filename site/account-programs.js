@@ -590,7 +590,7 @@ async function showSellerInvitation() {
   backHeader("Invitation boutique");
   setCompteActive();
   host.replaceChildren();
-  const page = add(host, make("div", null, "valex-program-page"));
+  const page = add(host, make("div", null, "valex-program-page valex-seller-invitation-page"));
   const header = add(page, make("div", null, "phead enter"));
   const title = add(header, make("div", null, "phead__t"));
   add(title, make("h1", "Invitation de boutique VAlex"));
@@ -1027,7 +1027,7 @@ function routeChanged() {
   if (sellerInvitationRoute()) {
     window.setTimeout(() => {
       const host = rootView();
-      if (host && !host.querySelector(".valex-program-page")) showSellerInvitation();
+      if (host && !host.querySelector(".valex-seller-invitation-page")) showSellerInvitation();
     }, 400);
     window.setTimeout(() => {
       const host = rootView();
