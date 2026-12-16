@@ -493,10 +493,34 @@ async function walletWithdrawCreate(req:Request,b:Record<string,unknown>,userId:
 async function walletTopupStatus(req:Request,b:Record<string,unknown>,userId:string) {
   const id=String(b.topup_id??"");
   if(!/^[0-9a-f-]{36}$/i.test(id))return out({error:"Référence de recharge invalide."},400,req.headers.get("origin"));
-  const {data,error}=await db.from("buyer_wallet_topups").select("id,amount_cents,status,expires_at,paid_at").eq("id",id).eq("user_id",userId).maybeSingle();
+  const {data,error}=await db.from("buyer_wallet_topups")
+    .select("id,amount_cents,status,expires_at,created_at,paid_at,provider_event_id")
+    .eq("id",id).eq("user_id",userId).maybeSingle();
   if(error||!data)return out({error:"Recharge introuvable."},404,req.headers.get("origin"));
+
+  let topup=data;
+  const createdAt=Date.parse(String(topup.created_at??""));
+  const timedOut=Number.isFinite(createdAt)&&Date.now()-createdAt>=10*60*1000;
+  if(["created","pending","review"].includes(String(topup.status))&&
+     !topup.paid_at&&!topup.provider_event_id&&timedOut){
+    const {data:closed,error:closeError}=await db.from("buyer_wallet_topups")
+      .update({status:"failed"})
+      .eq("id",id).eq("user_id",userId)
+      .in("status",["created","pending","review"])
+      .is("paid_at",null).is("provider_event_id",null)
+      .select("id,status").maybeSingle();
+    if(closeError)return out({error:"Le délai de confirmation est dépassé, mais le statut n’a pas pu être enregistré. Actualisez le portefeuille."},503,req.headers.get("origin"));
+    if(closed)topup={...topup,...closed};
+    else{
+      const {data:latest,error:latestError}=await db.from("buyer_wallet_topups")
+        .select("id,amount_cents,status,expires_at,created_at,paid_at,provider_event_id")
+        .eq("id",id).eq("user_id",userId).maybeSingle();
+      if(latestError||!latest)return out({error:"Impossible de confirmer le statut de la recharge."},503,req.headers.get("origin"));
+      topup=latest;
+    }
+  }
   const {data:wallet}=await db.rpc("my_buyer_wallet");
-  return out({...data,paid:data.status==="paid",wallet},200,req.headers.get("origin"));
+  return out({...topup,paid:topup.status==="paid",wallet},200,req.headers.get("origin"));
 }
 
 async function webhook(req:Request) {
