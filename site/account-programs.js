@@ -573,6 +573,177 @@ async function renderSellerAmbassadorControls(page, client, user) {
   }
 }
 
+
+function sellerInvitationRoute() {
+  return /^#\/invitation-vendeur(?:\?|$)/.test(String(location.hash || ""));
+}
+function sellerInvitationTokenFromHash() {
+  const hash = String(location.hash || "");
+  const index = hash.indexOf("?");
+  return index < 0 ? "" : new URLSearchParams(hash.slice(index + 1)).get("token") || "";
+}
+async function showSellerInvitation() {
+  if (!sellerInvitationRoute()) return;
+  const client = db();
+  const host = rootView();
+  if (!host) return;
+  backHeader("Invitation boutique");
+  setCompteActive();
+  host.replaceChildren();
+  const page = add(host, make("div", null, "valex-program-page"));
+  const header = add(page, make("div", null, "phead enter"));
+  const title = add(header, make("div", null, "phead__t"));
+  add(title, make("h1", "Invitation de boutique VAlex"));
+  add(title, make("p", "Acceptez avec l’adresse e-mail invitée, puis choisissez la boutique concernée. Aucun accès n’est accordé à l’influenceur sans votre décision.", "t-sub"));
+
+  if (!client) {
+    message(page, "Le service de compte n’est pas encore prêt. Rechargez la page.", "error");
+    return;
+  }
+  const loading = add(page, make("div", "Vérification de l’invitation…", "card card__b t-small"));
+  try {
+    let token = sellerInvitationTokenFromHash();
+    const tokenKey = "valex-seller-invitation-token";
+    const previousToken = sessionStorage.getItem(tokenKey) || "";
+    if (token && !/^[0-9a-f]{64}$/i.test(token)) throw new Error("Le lien d’invitation est invalide.");
+    if (token && token !== previousToken) {
+      sessionStorage.setItem(tokenKey, token);
+      // A new token must never reuse an earlier invitation ID.
+      for (const key of Object.keys(sessionStorage)) {
+        if (key.startsWith("valex-seller-invitation-id-")) sessionStorage.removeItem(key);
+      }
+    }
+    if (!token) token = sessionStorage.getItem(tokenKey) || "";
+
+    const user = await getCurrentUser(client);
+    if (!user) {
+      loading.remove();
+      const loginCard = card(page, "Connexion requise", "Connectez-vous ou créez un compte VAlex avec l’adresse e-mail qui a reçu cette invitation. Confirmez cette adresse, puis rouvrez le lien depuis votre e-mail.");
+      loginCard.body.appendChild(routeLink("#/compte", "Ouvrir mon compte VAlex", "Utilisez l’adresse e-mail destinataire"));
+      return;
+    }
+
+    const idKey = "valex-seller-invitation-id-" + user.id;
+    let invitationId = sessionStorage.getItem(idKey) || "";
+    if (token && !invitationId) {
+      const accepted = await client.rpc("influencer_shop_invitation_accept", { p_token: token });
+      if (accepted.error) throw accepted.error;
+      invitationId = String(accepted.data || "");
+      if (!/^[0-9a-f-]{36}$/i.test(invitationId)) throw new Error("Le serveur n’a pas confirmé l’acceptation.");
+      sessionStorage.setItem(idKey, invitationId);
+    }
+    if (!invitationId) {
+      loading.remove();
+      const unavailable = card(page, "Lien manquant", "Rouvrez le lien personnel reçu par e-mail. Il est nécessaire pour vérifier l’invitation.");
+      return;
+    }
+
+    const invitationResult = await client.from("influencer_shop_invitations")
+      .select("id,email_normalized,status,expires_at,shop_id")
+      .eq("id", invitationId)
+      .maybeSingle();
+    if (invitationResult.error) throw invitationResult.error;
+    const invitation = invitationResult.data;
+    if (!invitation) throw new Error("Cette invitation n’est pas accessible à ce compte.");
+    if (String(invitation.email_normalized || "").toLowerCase() !== String(user.email || "").toLowerCase()) {
+      throw new Error("Connectez-vous avec l’adresse e-mail qui a reçu l’invitation.");
+    }
+    loading.remove();
+
+    const stateCard = card(page, "État de l’invitation", "Votre compte VAlex est le seul à pouvoir accepter cette invitation.");
+    add(stateCard.body, make("span", ({
+      accepted: "Invitation acceptée",
+      shop_created: "Boutique associée",
+      authorized: "Accès décidé par le propriétaire",
+      declined: "Invitation refusée",
+      expired: "Invitation expirée",
+      cancelled: "Invitation annulée"
+    })[invitation.status] || "Invitation indisponible", "badge"));
+    add(stateCard.body, make("p", "Adresse invitée : " + invitation.email_normalized, "t-small"));
+    add(stateCard.body, make("p", "Expiration : " + new Date(invitation.expires_at).toLocaleString("fr-FR"), "t-small"));
+
+    if (!["accepted", "shop_created", "authorized"].includes(invitation.status)) {
+      message(stateCard.body, "Cette invitation ne peut plus être associée à une boutique. Demandez une nouvelle invitation à votre partenaire.", "warning");
+      return;
+    }
+
+    if (invitation.status === "shop_created" || invitation.status === "authorized") {
+      let shopName = "Votre boutique";
+      if (invitation.shop_id) {
+        const linked = await client.from("shops").select("id,name")
+          .eq("id", invitation.shop_id).eq("owner_id", user.id).maybeSingle();
+        if (linked.error) throw linked.error;
+        if (linked.data?.name) shopName = linked.data.name;
+      }
+      const linkedCard = card(page, "Boutique associée", "L’association ne donne aucun accès de gestion. Le partenaire devra demander des autorisations que vous pourrez accepter, réduire ou refuser.");
+      add(linkedCard.body, make("strong", shopName));
+      message(linkedCard.body, invitation.status === "authorized"
+        ? "Vous avez déjà pris une décision sur les autorisations. Vous gardez le droit de les révoquer depuis votre espace Ambassadeur."
+        : "Invitation acceptée et boutique associée. Vous recevrez une demande distincte avant tout accès.", "success");
+      linkedCard.body.appendChild(routeLink("#/programme-ambassadeur", "Ouvrir la page Ambassadeur", "Gérer les demandes d’accès à vos boutiques"));
+      return;
+    }
+
+    const shopsResult = await client.from("shops")
+      .select("id,name,status,created_at")
+      .eq("owner_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(30);
+    if (shopsResult.error) throw shopsResult.error;
+    const shops = shopsResult.data || [];
+    const chooseCard = card(
+      page,
+      shops.length ? "Associer une boutique" : "Créer votre boutique",
+      shops.length
+        ? "Choisissez uniquement la boutique concernée. Cette étape n’accorde aucun droit au partenaire."
+        : "Vous avez accepté l’invitation, mais aucune boutique n’est encore associée à votre compte. Créez votre boutique, puis revenez ici."
+    );
+
+    if (!shops.length) {
+      chooseCard.body.appendChild(routeLink("#/devenir-vendeur", "Créer ma boutique VAlex", "Vous reviendrez ensuite ici pour terminer l’association"));
+      const refresh = add(chooseCard.body, make("button", "J’ai créé ma boutique", "btn btn--pri"));
+      refresh.type = "button";
+      refresh.addEventListener("click", () => showSellerInvitation());
+      return;
+    }
+
+    const form = add(chooseCard.body, make("form", null, "stack"));
+    const label = add(form, make("label", "Boutique concernée", "field"));
+    label.htmlFor = "valex-seller-invitation-shop";
+    const select = add(label, make("select"));
+    select.id = "valex-seller-invitation-shop";
+    shops.forEach(shop => {
+      const option = add(select, make("option", (shop.name || "Boutique VAlex") + (shop.status ? " · " + shop.status : "")));
+      option.value = shop.id;
+    });
+    const feedback = add(form, make("p", "", "t-small"));
+    const submit = add(form, make("button", "Associer cette boutique", "btn btn--pri"));
+    submit.type = "submit";
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      submit.disabled = true;
+      feedback.textContent = "Association sécurisée en cours…";
+      try {
+        const { error } = await client.rpc("influencer_shop_invitation_complete_setup", {
+          p_invitation_id: invitationId,
+          p_shop_id: select.value
+        });
+        if (error) throw error;
+        feedback.textContent = "Boutique associée. Aucun accès n’a été accordé au partenaire.";
+        await showSellerInvitation();
+      } catch (error) {
+        feedback.textContent = "Association impossible : " + humanError(error);
+        submit.disabled = false;
+      }
+    });
+  } catch (error) {
+    loading.remove();
+    const errorCard = card(page, "Invitation non finalisée", "L’invitation n’a pas été associée à une boutique.");
+    message(errorCard.body, humanError(error), "error");
+    errorCard.body.appendChild(routeLink("#/compte", "Retour au compte", "Vérifiez l’adresse e-mail et l’état de votre compte"));
+  }
+}
+
 async function showAmbassador() {
   if (!ambassadorRoute()) return;
   const client = db();
@@ -853,6 +1024,17 @@ function rewriteSetupText() {
   });
 }
 function routeChanged() {
+  if (sellerInvitationRoute()) {
+    window.setTimeout(() => {
+      const host = rootView();
+      if (host && !host.querySelector(".valex-program-page")) showSellerInvitation();
+    }, 400);
+    window.setTimeout(() => {
+      const host = rootView();
+      if (host && !host.querySelector(".valex-program-page")) showSellerInvitation();
+    }, 1200);
+    return;
+  }
   if (ambassadorRoute()) {
     window.setTimeout(() => {
       const host = rootView();
