@@ -362,6 +362,66 @@ BEGIN
 END;
 $function$;
 
+
+CREATE OR REPLACE FUNCTION public.influencer_shop_invitation_complete_setup(
+  p_invitation_id uuid,
+  p_shop_id uuid
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, private, pg_temp
+AS $function$
+DECLARE
+  v_user uuid := auth.uid();
+  v_email text;
+  v_inv public.influencer_shop_invitations%rowtype;
+BEGIN
+  IF v_user IS NULL THEN RAISE EXCEPTION 'Connectez-vous.'; END IF;
+
+  SELECT lower(email) INTO v_email
+  FROM auth.users
+  WHERE id = v_user AND email_confirmed_at IS NOT NULL;
+  IF v_email IS NULL THEN RAISE EXCEPTION 'Confirmez votre adresse e-mail.'; END IF;
+
+  SELECT * INTO v_inv
+  FROM public.influencer_shop_invitations
+  WHERE id = p_invitation_id
+  FOR UPDATE;
+
+  IF v_inv.id IS NULL OR v_inv.accepted_by <> v_user
+     OR v_inv.email_normalized <> v_email THEN
+    RAISE EXCEPTION 'Invitation acceptée introuvable pour ce compte.';
+  END IF;
+
+  IF v_inv.status = 'shop_created' THEN
+    IF v_inv.shop_id = p_shop_id THEN RETURN true; END IF;
+    RAISE EXCEPTION 'Cette invitation est déjà associée à une autre boutique.';
+  END IF;
+
+  -- The invitation must have been accepted before it expired.
+  -- Creating the seller's shop may legitimately take longer.
+  IF v_inv.status <> 'accepted'
+     OR v_inv.accepted_at IS NULL
+     OR v_inv.accepted_at > v_inv.expires_at THEN
+    RAISE EXCEPTION 'Acceptez une invitation valide avant de créer ou associer votre boutique.';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.shops
+    WHERE id = p_shop_id AND owner_id = v_user
+  ) THEN
+    RAISE EXCEPTION 'La boutique ne vous appartient pas.';
+  END IF;
+
+  UPDATE public.influencer_shop_invitations
+  SET status = 'shop_created',shop_id = p_shop_id,updated_at = now()
+  WHERE id = v_inv.id;
+
+  RETURN true;
+END;
+$function$;
+
 CREATE OR REPLACE FUNCTION public.influencer_shop_request_access(
   p_invitation_id uuid,
   p_shop_id uuid,
