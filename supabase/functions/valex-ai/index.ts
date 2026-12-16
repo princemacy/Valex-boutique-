@@ -17,6 +17,7 @@ import {
   runBilledCall,
   takeFreeQuota,
 } from "./core/ai-billing.mjs";
+import { uniqueOwnedAiPreviewPaths } from "./core/photo-preview.mjs";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -104,6 +105,14 @@ async function savePrivateAiPreview(userId: string, bytes: Uint8Array) {
     throw new AIUnavailableError("Le résultat a été stocké, mais son aperçu privé n’a pas pu être créé.");
   }
   return { path, url: signed.data.signedUrl, expires_in: AI_PREVIEW_TTL_SECONDS };
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(bytes.length, offset + 0x8000)));
+  }
+  return btoa(binary);
 }
 
 async function providerImageBytes(value: string, signal?: AbortSignal): Promise<Uint8Array> {
@@ -211,7 +220,7 @@ async function makeProductPreview(
 
   // The product itself is removed from the scene by a segmentation model.
   // Never resize, warp, or regenerate the segmented product pixels afterwards.
-  const cutoutBytes = await callBriaProductCutout(btoa(String.fromCharCode(...new Uint8Array(sourceBytes))), signal);
+  const cutoutBytes = await callBriaProductCutout(bytesToBase64(sourceBytes), signal);
   const cutout = await ImageScript.decode(cutoutBytes);
   if (cutout.width !== source.width || cutout.height !== source.height) {
     throw new InputError("Le détourage a changé les dimensions de la photo. VAlex refuse ce résultat pour éviter toute modification de taille ou de proportions.", 422, "cutout_dimension_mismatch");
@@ -601,7 +610,7 @@ function expiredIn(t: string): string | null {
 }
 
 const SELLER_TASKS = new Set(["describe", "seller", "clean_photo", "seller_photo", "shop_layout"]);
-const KNOWN_TASKS = new Set(["describe", "assistant", "moderate", "translate", "support", "seller", "clean_photo", "seller_photo", "shop_layout", "scan_fraud", "site_audit_start", "site_audit_status", "cloudflare_config", "cloudflare_status", "persona_status", "auto"]);
+const KNOWN_TASKS = new Set(["describe", "assistant", "moderate", "translate", "support", "seller", "clean_photo", "seller_photo", "shop_layout", "scan_fraud", "site_audit_start", "site_audit_status", "cloudflare_config", "cloudflare_status", "persona_status", "photo_preview_refresh", "auto"]);
 const BANNED = /\b(pistolet|fusil|munition|arme à feu|glock|kalach|ak-?47|cocaïne|crack|héroïne|marijuana|cannabis|weed|zeb|ecstasy|tramadol|codéine|faux papier|faux passeport|permis falsifié|compte piraté|crack(é|e) logiciel|logiciel cracké|malware|ransomware|keylogger|carte clonée|cvv)\b/i;
 
 // Accueil IA du bouton « Contacter un agent ». Le modele ne recoit aucun
@@ -791,8 +800,7 @@ async function sellerPhotoEdit(
           : extra;
         const outputBytes = await makeProductPreview(sourceBytes, action, variantPrompt, options.signal);
         // A final check rejects unsafe/invented text but does not claim pixel-level geometry proof.
-        const binary = Array.from(outputBytes, (byte) => String.fromCharCode(byte)).join("");
-        const review = await cloudflareVision(btoa(binary),
+        const review = await cloudflareVision(bytesToBase64(outputBytes),
           "Contrôle final VAlex. Vérifie seulement le contenu interdit, texte/logo/marque/prix/filigrane inventés. Ne demande pas de modifier le produit. Réponds PASS si aucun problème n’est détecté, sinon FAIL. En cas de doute, FAIL.",
           options.signal);
         if (!/^PASS(?:\s|$)/i.test(review.text.trim())) {
@@ -1135,6 +1143,16 @@ Deno.serve(async (req) => {
 
   const { data: prof } = await admin.from("profiles").select("is_blocked,role").eq("id", user.id).maybeSingle();
   if (prof?.is_blocked) return J({ error: "Compte bloqué." }, 403);
+  if (task === "photo_preview_refresh") {
+    const paths = uniqueOwnedAiPreviewPaths(user.id, body.paths);
+    const bucket = admin.storage.from(AI_PRIVATE_MEDIA_BUCKET);
+    const previews = (await Promise.all(paths.map(async (path) => {
+      const signed = await bucket.createSignedUrl(path, AI_PREVIEW_TTL_SECONDS);
+      if (signed.error || !signed.data?.signedUrl) return null;
+      return { path, url: signed.data.signedUrl, expires_in: AI_PREVIEW_TTL_SECONDS };
+    }))).filter(Boolean);
+    return J({ previews });
+  }
   if (task === "persona_status") {
     const active = await proSubscriptions(user.id);
     const proBuyer = active.some((s: any) => s.side === "buyer");
@@ -1295,6 +1313,9 @@ Deno.serve(async (req) => {
   // immobiliser des credits.
   const photoAction = String(body.photo_action || "light_enhance");
   if (assistantPersona === "photo_pro" && !isProSeller) return J({ error: "Luma Pro est réservé aux boutiques VAlex Pro.", code: "persona_pro_required" }, 403);
+  if (["photo", "photo_pro"].includes(assistantPersona) && /mannequin|sur une personne|sur un modèle|sur une femme|sur un homme|on a mannequin|on a person|on a model/i.test(String(body.prompt || body.question || ""))) {
+    return J({ error: "Le mode mannequin/personne n’est pas encore activé. Aucune image de remplacement ne sera générée afin d’éviter de déformer le produit.", code: "virtual_tryon_not_available" }, 422);
+  }
   if (assistantPersona === "photo" && ["pro_background","protected_retouch","three_variants"].includes(photoAction)) return J({ error: "Cette retouche avancée est réservée à Luma Pro. Passez à VAlex Pro pour continuer.", code: "photo_pro_required" }, 403);
   const img900 = cleanB64(body.image, 900000);
   const cleanImg = task === "clean_photo" ? cleanB64(body.image, 1500000) : img900;
@@ -1543,6 +1564,7 @@ Deno.serve(async (req) => {
           assistant_persona: assistantPersona,
           pro: Boolean(out.pro),
           image: out.cutout || out.image || null,
+          image_path: out.cutout_path || out.images?.[0]?.path || null,
           images: out.images || null,
           action: out.action || null,
           billing: meta.billing || null,
