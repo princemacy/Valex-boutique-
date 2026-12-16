@@ -275,6 +275,93 @@ BEGIN
 END;
 $function$;
 
+
+CREATE OR REPLACE FUNCTION public.influencer_shop_invitation_accept(p_token text)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, private, pg_temp
+AS $function$
+DECLARE
+  v_user uuid := auth.uid();
+  v_email text;
+  v_hash text;
+  v_inv public.influencer_shop_invitations%rowtype;
+  v_shop_count integer := 0;
+  v_shop uuid;
+  v_inv_count integer := 0;
+BEGIN
+  IF v_user IS NULL THEN RAISE EXCEPTION 'Connectez-vous avec le compte e-mail invité.'; END IF;
+  SELECT lower(email) INTO v_email
+  FROM auth.users
+  WHERE id = v_user AND email_confirmed_at IS NOT NULL;
+  IF v_email IS NULL THEN RAISE EXCEPTION 'Confirmez votre adresse e-mail avant d’accepter.'; END IF;
+  IF p_token IS NULL OR length(trim(p_token)) < 40 THEN
+    RAISE EXCEPTION 'Invitation invalide.';
+  END IF;
+
+  v_hash := encode(extensions.digest(convert_to(trim(p_token),'UTF8'),'sha256'),'hex');
+  SELECT * INTO v_inv
+  FROM public.influencer_shop_invitations
+  WHERE token_hash = v_hash
+  FOR UPDATE;
+  IF v_inv.id IS NULL THEN RAISE EXCEPTION 'Invitation introuvable.'; END IF;
+
+  IF v_inv.status IN ('accepted','shop_created','authorized')
+     AND v_inv.accepted_by = v_user THEN
+    -- Reopening the same email link is safe and idempotent after acceptance.
+    -- Never relink an invitation already associated with a shop.
+    IF v_inv.status = 'accepted' THEN
+      SELECT count(*),(array_agg(id ORDER BY created_at DESC))[1]
+      INTO v_shop_count,v_shop
+      FROM public.shops
+      WHERE owner_id = v_user;
+
+      SELECT count(*) INTO v_inv_count
+      FROM public.influencer_shop_invitations
+      WHERE accepted_by = v_user
+        AND status IN ('accepted','shop_created','authorized');
+
+      IF v_shop_count = 1 AND v_inv_count = 1 THEN
+        UPDATE public.influencer_shop_invitations
+        SET status = 'shop_created',shop_id = v_shop,updated_at = now()
+        WHERE id = v_inv.id AND status = 'accepted' AND shop_id IS NULL;
+      END IF;
+    END IF;
+    RETURN v_inv.id;
+  END IF;
+
+  IF v_inv.status <> 'pending' OR v_inv.expires_at <= now() THEN
+    RAISE EXCEPTION 'Invitation expirée, annulée ou déjà utilisée.';
+  END IF;
+  IF v_inv.email_normalized <> v_email THEN
+    RAISE EXCEPTION 'Connectez-vous avec l’adresse e-mail qui a reçu l’invitation.';
+  END IF;
+
+  UPDATE public.influencer_shop_invitations
+  SET status = 'accepted',accepted_by = v_user,accepted_at = now(),updated_at = now()
+  WHERE id = v_inv.id;
+
+  SELECT count(*),(array_agg(id ORDER BY created_at DESC))[1]
+  INTO v_shop_count,v_shop
+  FROM public.shops
+  WHERE owner_id = v_user;
+
+  SELECT count(*) INTO v_inv_count
+  FROM public.influencer_shop_invitations
+  WHERE accepted_by = v_user
+    AND status IN ('accepted','shop_created','authorized');
+
+  IF v_shop_count = 1 AND v_inv_count = 1 THEN
+    UPDATE public.influencer_shop_invitations
+    SET status = 'shop_created',shop_id = v_shop,updated_at = now()
+    WHERE id = v_inv.id;
+  END IF;
+
+  RETURN v_inv.id;
+END;
+$function$;
+
 CREATE OR REPLACE FUNCTION public.influencer_shop_request_access(
   p_invitation_id uuid,
   p_shop_id uuid,
