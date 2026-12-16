@@ -4,18 +4,44 @@ import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
-test("les membres connectés choisissent entre une vidéo de produit et une vidéo générale", () => {
+test("le formulaire de publication vidéo unique reprend le panneau mobile et les deux modes", () => {
   const html = read("site/index.html");
   assert.ok(html.includes("async function publishVideo()"));
   assert.ok(html.includes("Aucune boutique n’est nécessaire"));
+  assert.ok(html.includes("va-video-publish"));
+  assert.ok(html.includes("va-video-pick-actions"));
+  assert.ok(html.indexOf('id="vpCam"') < html.indexOf('id="vpType"'));
+  assert.ok(html.indexOf('id="vpGallery"') < html.indexOf('id="vpType"'));
   assert.ok(html.includes('id="vpType"'));
   assert.ok(html.includes('value="product"'));
   assert.ok(html.includes('value="general"'));
+  assert.ok(html.includes('id="videoProductSelect"'));
+  assert.ok(html.includes("Produit déjà publié"));
+  assert.ok(html.includes(".eq('shop_id',eligibleShop)"));
+  assert.ok(html.includes(".eq('status','published')"));
+  assert.ok(html.includes(".eq('is_demo',false)"));
   assert.ok(html.includes("publication_type:publicationType"));
+  assert.ok(html.includes("requested_product_id:selectedProductId"));
   assert.ok(html.includes("publicationType==='product'&&!eligibleShop"));
   assert.ok(html.includes("mimeByExt={mp4:'video/mp4',webm:'video/webm',mov:'video/quicktime'}"));
   assert.ok(html.includes("uploadR2Video(file,'post',postId,contentType)"));
   assert.ok(html.includes("moderateVideoRequestWithRetry({postId})"));
+  assert.ok(html.includes("Description et hashtags"));
+});
+
+test("une vidéo de produit doit être liée au produit exact choisi avant l’envoi", () => {
+  const migration = read("supabase/migrations/20261216110100_video_posts_requested_product_selection.sql");
+  const edge = read("supabase/functions/valex-auto-moderate/index.ts");
+  assert.match(migration, /requested_product_id/);
+  assert.match(migration, /product_selection_required/);
+  assert.match(migration, /private\.influencer_shop_has_permission/);
+  assert.match(migration, /Le produit choisi ne peut pas être remplacé/);
+  assert.doesNotMatch(migration, /SECURITY DEFINER/i);
+  assert.match(edge, /post\.requested_product_id/);
+  assert.match(edge, /\.eq\("id", requestedProductId\)/);
+  assert.match(edge, /matchedProduct\?\.id !== requestedProductId/);
+  assert.match(edge, /selected_product_not_confirmed/);
+  assert.match(edge, /selected_product_unavailable/);
 });
 
 test("AI resume retries only stale pending posts and technical quarantines", () => {
