@@ -45,3 +45,11 @@ test("ambassador display data falls back to the approved TikTok profile", () => 
   assert.match(migration, /'Ambassadeur ' \|\| amb\.tiktok_handle/);
   assert.match(migration, /'profile_url',amb\.profile_url/);
 });
+
+test("seller email invitations have an accepting route and safe shop association", () => {
+  assert.match(account, /sellerInvitationRoute\(\)/);
+  assert.match(account, /influencer_shop_invitation_accept/);
+  assert.match(account, /influencer_shop_invitation_complete_setup/);
+  assert.match(account, /Aucun accès n’est accordé à l’influenceur sans votre décision/);
+  assert.match(migration, /v_inv\.status IN \('accepted','shop_created','authorized'\)/);
+});
