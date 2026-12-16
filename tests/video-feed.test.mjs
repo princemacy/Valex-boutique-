@@ -76,3 +76,26 @@ test("les publications associées respectent les droits médias des partenaires"
   assert.ok(delegates.includes("'media.manage'"));
   assert.ok(delegates.includes("s.status = 'approved'"));
 });
+
+
+test("l’aperçu local et les options de gestion du prototype sont intégrés au vrai parcours vidéo", () => {
+  const html = read("site/index.html");
+  assert.match(html, /id="vpPreview"/);
+  assert.match(html, /URL\.createObjectURL\(file\)/);
+  assert.match(html, /URL\.revokeObjectURL\(previewUrl\)/);
+  assert.match(html, /data-menu-kind/);
+  assert.match(html, /video_post_owner_id:linked\?\.user_id/);
+  assert.match(html, /Modifier le titre et la description/);
+  assert.match(html, /deleteR2Video\('post',postId\)/);
+  assert.match(html, /\.eq\('user_id',S\.user\.id\)\.eq\('moderation_status','published'\)/);
+});
+
+test("les options d’une vidéo de produit ouvrent le vrai formulaire du catalogue", () => {
+  const html = read("site/index.html");
+  assert.match(html, /value="edit-product"/);
+  assert.match(html, /go\('#\/produits\/\'\+encodeURIComponent\(p\.id\)\)/);
+  assert.match(html, /base_price_cents/);
+  assert.match(html, /compare_at_cents/);
+  assert.match(html, /const mediaFor=\(\)=>/);
+  assert.match(html, /product-videos-public/);
+});
