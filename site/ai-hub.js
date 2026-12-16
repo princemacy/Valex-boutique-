@@ -1,4 +1,5 @@
 import supportApi from "./support.js";
+import { applyPrivatePreviewUrls, imagePreviewItems, photoActionFor, photoActionsFor, privatePreviewPaths } from "./ai-photo-core.mjs";
 
 const AI_ENDPOINT = "valex-ai";
 const MAX_HISTORY = 60;
@@ -150,6 +151,7 @@ function mountVAlexAIHub() {
     busy: false,
     photoFile: null,
     photoData: null,
+    photoAction: null,
     ticketId: null,
     authenticated: false,
   };
@@ -351,8 +353,8 @@ function mountVAlexAIHub() {
       bubble.className = "vahub-bubble";
       bubble.textContent = message.content || "";
       row.append(who, bubble);
-      const images = [message.metadata?.image, ...(Array.isArray(message.metadata?.images) ? message.metadata.images : [])].filter((v) => typeof v === "string" && v);
-      images.slice(0, 3).forEach((src) => {
+      const images = imagePreviewItems(message.metadata);
+      images.forEach(({ url: src }) => {
         const image = document.createElement("img");
         image.className = "vahub-image";
         image.src = src;
@@ -452,6 +454,7 @@ function mountVAlexAIHub() {
           if (error) throw error;
           state.current = conversation;
           state.messages = data || [];
+          await refreshPrivatePreviews(state.messages);
           applyConversationAssistant(conversation);
           await enableAssistantSwitching(conversation);
           clearPhoto();
@@ -583,16 +586,6 @@ function mountVAlexAIHub() {
     return data;
   }
 
-  function photoActionFor(text) {
-    const t = String(text || "").toLowerCase();
-    if (/(fond blanc|white background)/.test(t)) return "pro_background";
-    if (/(supprimer|retirer|enlever|effacer|détourer).{0,40}(fond|arrière-plan)|remove background/.test(t)) return "remove_background";
-    if (/(trois|3).{0,20}(variantes|versions)|three variants/.test(t)) return "three_variants";
-    if (/(nouveau décor|new scene|mise en scène|ambiance)/.test(t)) return "new_scene";
-    if (/(retouche avancée|retouche précise)/.test(t)) return "protected_retouch";
-    return "light_enhance";
-  }
-
   async function prepareImage(file) {
     if (!file || !/^image\/(jpeg|png|webp|avif|heic|heif)$/i.test(file.type)) throw new Error("Format d’image non pris en charge.");
     if (file.size > MAX_IMAGE_BYTES) throw new Error("La photo dépasse 15 Mo.");
@@ -621,6 +614,7 @@ function mountVAlexAIHub() {
   function clearPhoto() {
     state.photoFile = null;
     state.photoData = null;
+    state.photoAction = null;
     const preview = $("vahub-photo-preview");
     preview.hidden = true;
     preview.textContent = "";
@@ -635,18 +629,14 @@ function mountVAlexAIHub() {
     host.replaceChildren();
     if (!state.photoData) { host.hidden = true; return; }
     host.hidden = false;
-    const choices = [
-      ["Améliorer doucement", "Améliore légèrement cette photo de produit. Conserve exactement sa silhouette, ses proportions, sa taille relative, sa couleur, ses textures, ses coutures, ses logos, ses inscriptions et tous ses détails. Ne modifie pas le produit."],
-      ["Détourer le fond", "Retire uniquement l’arrière-plan et conserve le produit tel qu’il apparaît sur la photo originale."],
-      ["Fond blanc studio", "Remplace uniquement le fond par un fond blanc propre de studio. Garde le produit tel qu’il apparaît sur la photo originale."],
-      ["Nouveau décor", "Crée un nouveau décor commercial discret autour du produit. Ne modifie pas le produit lui-même."]
-    ];
-    choices.forEach(([label, prompt]) => {
+    const choices = photoActionsFor(state.proSeller);
+    choices.forEach(({ action, label, prompt }) => {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = label;
       button.addEventListener("click", () => {
         const input = $("vahub-input");
+        state.photoAction = action;
         input.value = prompt;
         input.style.height = "auto";
         input.style.height = Math.min(input.scrollHeight, 120) + "px";
@@ -719,7 +709,7 @@ function mountVAlexAIHub() {
       if (state.photoData) body.image = state.photoData.slice("data:image/jpeg;base64,".length);
       if (assistant.photo) {
         if (!state.photoData) throw new Error("Joignez une photo pour utiliser Luma.");
-        body.photo_action = photoActionFor(value);
+        body.photo_action = state.photoAction || photoActionFor(value);
         body.prompt = value.slice(0, 600);
       }
       const { data, error } = await client().functions.invoke(AI_ENDPOINT, { body });
@@ -753,6 +743,20 @@ function mountVAlexAIHub() {
     }
   }
 
+  async function refreshPrivatePreviews(messages) {
+    const paths = privatePreviewPaths(messages);
+    if (!paths.length) return;
+    try {
+      const { data, error } = await client().functions.invoke(AI_ENDPOINT, {
+        body: { task: "photo_preview_refresh", paths }
+      });
+      if (error || !Array.isArray(data?.previews)) return;
+      applyPrivatePreviewUrls(messages, data.previews);
+    } catch (error) {
+      console.warn("[VAlex AI] Aperçus privés non actualisés.", error);
+    }
+  }
+
   async function loadMessages(conversationId) {
     const { data, error } = await client().from("ai_conversation_messages")
       .select("id,role,content,metadata,created_at")
@@ -761,6 +765,7 @@ function mountVAlexAIHub() {
       .limit(MAX_HISTORY);
     if (error) throw error;
     state.messages = data || [];
+    await refreshPrivatePreviews(state.messages);
     renderMessages();
   }
 
