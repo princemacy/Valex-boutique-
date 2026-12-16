@@ -91,3 +91,13 @@ test("Tranzak parses API decimal amounts without floating-point rounding", () =>
   assert.match(edge, /const \[whole, fraction = ""\] = raw\.split\("\."\)/);
   assert.match(edge, /Number\(whole\) \* 100 \+ Number\(\(fraction \+ "00"\)\.slice\(0, 2\)\)/);
 });
+
+test("Tranzak wallet support preserves the permanent +487 buyer identity", () => {
+  assert.match(wallet, /my_buyer_wallet_identity/);
+  assert.match(wallet, /IDENTIFIANT VALEX/);
+  assert.match(wallet, /let \[w,t,top,wd,payout,identity\]/);
+  assert.ok(wallet.includes("/^\\\\+487[0-9]{7}$/"));
+  assert.match(wallet, /provider=provider/);
+  assert.match(wallet, /valex-tranzak/);
+  assert.match(wallet, /p\?\.method===\"natcash\"/);
+});
