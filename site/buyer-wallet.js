@@ -34,7 +34,7 @@ const valexRef=value=>{
  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw)?"VA-"+raw.replace(/-/g,"").slice(0,8).toUpperCase():"";
 };
 const elapsedLabel=value=>{
- const stamp=Date.parse(value||"");
+ const stamp=typeof value==="number"?value:Date.parse(value||"");
  if(!Number.isFinite(stamp))return "durée indisponible";
  let s=Math.max(0,Math.floor((Date.now()-stamp)/1000));
  const days=Math.floor(s/86400);s%=86400;
@@ -380,6 +380,7 @@ async function submit(a,tel,key){
     done('Demande de retrait envoyée','Retrait de '+fmt(a)+' GDS vers le numéro permanent '+S.payout.phone_masked+' enregistré.',valexRef(d.reference));load();
   }catch(e){
     stopPaymentProgress();busy=false;
+    const progressPanel=$('payment-progress');if(progressPanel)progressPanel.hidden=true;
     if(b){b.disabled=false;b.textContent='Confirmer';}
     fail(publicPaymentMessage(e.message));
     if(mode==='in'&&/recharge précédente|tentative précédente|déjà en cours|vérifi/i.test(String(e.message||""))){
