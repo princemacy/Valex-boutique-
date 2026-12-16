@@ -80,7 +80,7 @@ test("les publications associées respectent les droits médias des partenaires"
 
 test("l’aperçu local et les options de gestion du prototype sont intégrés au vrai parcours vidéo", () => {
   const html = read("site/index.html");
-  assert.match(html, /id="vpPreview"/);
+  assert.match(html, /id="videoPreview"/);
   assert.match(html, /URL\.createObjectURL\(file\)/);
   assert.match(html, /URL\.revokeObjectURL\(previewUrl\)/);
   assert.match(html, /data-menu-kind/);
