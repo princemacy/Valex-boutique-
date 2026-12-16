@@ -377,7 +377,8 @@ begin
   end if;
   if v_m.seller_id=v_user then raise exception 'Vous ne pouvez pas participer à votre propre mission.'; end if;
   if not (p_platform=any(v_m.platforms)) then raise exception 'Cette plateforme ne fait pas partie de la mission.'; end if;
-  if p_video_published_at is null or p_video_published_at>now() or p_video_published_at>v_m.deadline_at then
+  if p_video_published_at is null or p_video_published_at>now() or p_video_published_at>v_m.deadline_at
+     or p_video_published_at<v_m.published_at then
     raise exception 'La vidéo doit avoir été publiée avant la date limite de la mission.';
   end if;
   if p_video_url is null or char_length(trim(p_video_url)) not between 12 and 1000 then
@@ -464,6 +465,7 @@ begin
   ) values(p_video_id,p_views,p_is_public,p_owner_matches,p_provider);
 
   v_reached:=p_is_public and p_owner_matches
+    and p_video_published_at>=v_m.published_at
     and p_video_published_at<=v_m.deadline_at
     and now()<=v_m.deadline_at
     and p_views>=v_m.target_views;
@@ -626,8 +628,8 @@ begin
         reviewed_by=v_user,reviewed_at=now(),updated_at=now()
     where id=p_video_id;
   else
-    if not p_is_public or not p_owner_matches or p_video_published_at>v_m.deadline_at
-      or p_views<v_m.target_views then
+    if not p_is_public or not p_owner_matches or p_video_published_at<v_m.published_at
+      or p_video_published_at>v_m.deadline_at or p_views<v_m.target_views then
       raise exception 'La vidéo ne satisfait pas les critères publics, de propriété, de date ou de vues.';
     end if;
     update public.influencer_public_mission_videos
