@@ -343,6 +343,8 @@ Deno.serve(async (req: Request) => {
   if (postError || !post) return json({ error: "post_not_found" }, 404);
   if (post.user_id !== authData.user.id) return json({ error: "post_owner_only" }, 403);
   const publicationType = post.publication_type === "product" ? "product" : "general";
+  const productSelectionRequired = post.product_selection_required === true;
+  const requestedProductId = typeof post.requested_product_id === "string" ? post.requested_product_id : null;
   const retryTechnical = post.moderation_status === "quarantined" &&
     Array.isArray(post.moderation_categories) && post.moderation_categories.includes("technical_review");
   if (post.moderation_status !== "pending" && !retryTechnical) return json({ error: "post_not_pending" }, 409);
@@ -351,20 +353,75 @@ Deno.serve(async (req: Request) => {
   const mime = ext === "webm" ? "video/webm" : ext === "mov" || ext === "m4v" ? "video/quicktime" : "video/mp4";
   let evaluated;
   let productCandidates: any[] = [];
+  let selectedProductUnavailable = false;
   try {
     if (publicationType === "product" && post.shop_id) {
       const { data: shop } = await admin.from("shops").select("id,status,is_active,is_demo")
         .eq("id", post.shop_id).maybeSingle();
       if (shop && shop.status === "approved" && shop.is_active === true && shop.is_demo !== true) {
-        const { data: products, error: productsError } = await admin.from("products")
-          .select("id,title,description")
-          .eq("shop_id", shop.id).eq("status", "published").eq("is_demo", false)
-          .is("video_path", null).order("created_at", { ascending: false }).limit(30);
-        if (!productsError) productCandidates = (products || []).map((p: any) => ({
-          id: p.id, title: p.title, description: p.description,
-        }));
+        if (productSelectionRequired) {
+          if (!requestedProductId) {
+            selectedProductUnavailable = true;
+          } else {
+            const { data: selectedProduct, error: selectedProductError } = await admin.from("products")
+              .select("id,title,description")
+              .eq("id", requestedProductId)
+              .eq("shop_id", shop.id)
+              .eq("status", "published")
+              .eq("is_demo", false)
+              .is("video_path", null)
+              .maybeSingle();
+            if (selectedProductError) throw new Error("selected_product_lookup_failed");
+            if (selectedProduct) {
+              productCandidates = [{
+                id: selectedProduct.id,
+                title: selectedProduct.title,
+                description: selectedProduct.description,
+              }];
+            } else {
+              selectedProductUnavailable = true;
+            }
+          }
+        } else {
+          // Compatibility for older product posts created before explicit product selection.
+          const { data: products, error: productsError } = await admin.from("products")
+            .select("id,title,description")
+            .eq("shop_id", shop.id).eq("status", "published").eq("is_demo", false)
+            .is("video_path", null).order("created_at", { ascending: false }).limit(30);
+          if (productsError) throw new Error("legacy_product_catalog_lookup_failed");
+          productCandidates = (products || []).map((p: any) => ({
+            id: p.id, title: p.title, description: p.description,
+          }));
+        }
+      } else if (productSelectionRequired) {
+        selectedProductUnavailable = true;
       }
+    } else if (publicationType === "product" && productSelectionRequired) {
+      selectedProductUnavailable = true;
     }
+
+    if (selectedProductUnavailable) {
+      const unavailableUpdate = admin.from("video_posts").update({
+        moderation_status: "quarantined",
+        moderation_categories: ["product_selection_unavailable"],
+        moderation_note: "Le produit choisi n’est plus disponible dans cette boutique. La vidéo reste privée.",
+        moderated_by: null,
+        moderated_at: new Date().toISOString(),
+        moderation_version: POLICY_VERSION,
+      }).eq("id", post.id);
+      const guardedUnavailableUpdate = retryTechnical
+        ? unavailableUpdate.eq("moderation_status", "quarantined").contains("moderation_categories", ["technical_review"])
+        : unavailableUpdate.eq("moderation_status", "pending");
+      const { error: unavailableError } = await guardedUnavailableUpdate;
+      if (unavailableError) return json({ error: "selected_product_quarantine_failed" }, 500);
+      return json({
+        status: "quarantined",
+        published: false,
+        code: "selected_product_unavailable",
+        reason: "Le produit choisi n’est plus disponible. Sélectionnez un autre produit et renvoyez la vidéo.",
+      }, 202);
+    }
+
     const r2Bytes = isR2VideoPath(post.storage_path)
       ? await fetchR2VideoBytes("post", post.id, token) : undefined;
     const userCaption = String(post.caption || "").trim();
@@ -380,12 +437,23 @@ Deno.serve(async (req: Request) => {
     return json({ status: "quarantined", published: false, reason: "Le contrôle IA sera réessayé automatiquement.", code: "moderation_temporarily_unavailable" }, 202);
   }
   const decision = evaluated.result;
-  const status = decision.decision === "allow" && decision.confidence >= 0.86 ? "published" :
+  let status = decision.decision === "allow" && decision.confidence >= 0.86 ? "published" :
     decision.decision === "reject" && decision.confidence >= 0.92 ? "rejected" : "quarantined";
+  const matchedProduct = productCandidates.find((p: any) => p.id === decision.matched_product_id);
+  const productSelectionMismatch = publicationType === "product"
+    && productSelectionRequired
+    && status === "published"
+    && (!requestedProductId
+      || matchedProduct?.id !== requestedProductId
+      || decision.product_match_confidence < 0.93);
+  if (productSelectionMismatch) status = "quarantined";
   const postUpdate = admin.from("video_posts").update({
     moderation_status: status, moderation_provider: evaluated.provider, moderation_model: evaluated.model,
     moderation_confidence: decision.confidence, moderation_categories: decision.categories,
-    moderation_note: decision.reason, moderated_by: null, moderated_at: new Date().toISOString(),
+    moderation_note: productSelectionMismatch
+      ? "La vidéo ne correspond pas avec assez de certitude au produit choisi. Elle reste privée."
+      : decision.reason,
+    moderated_by: null, moderated_at: new Date().toISOString(),
     orientation: evaluated.orientation, aspect_ratio: evaluated.aspectRatio, moderation_version: POLICY_VERSION,
     title: post.title === "Publication vidéo" ? decision.title : post.title,
     caption: post.caption || decision.caption,
@@ -413,7 +481,6 @@ Deno.serve(async (req: Request) => {
   }
   let linkedProductId: string | null = null;
   let linkedProductTitle: string | null = null;
-  const matchedProduct = productCandidates.find((p: any) => p.id === decision.matched_product_id);
   if (publicationType === "product" && status === "published" && isR2VideoPath(post.storage_path) && matchedProduct &&
       decision.product_match_confidence >= 0.93 && post.shop_id) {
     const { data: linkedProduct, error: productLinkError } = await admin.from("products")
@@ -438,5 +505,6 @@ Deno.serve(async (req: Request) => {
   }
   return json({ status, published: status === "published", orientation: evaluated.orientation,
     aspectRatio: evaluated.aspectRatio, confidence: decision.confidence, reason: decision.reason,
-    category: decision.category, productId: linkedProductId, productTitle: linkedProductTitle });
+    category: decision.category, productId: linkedProductId, productTitle: linkedProductTitle,
+    code: productSelectionMismatch ? "selected_product_not_confirmed" : undefined });
 });
