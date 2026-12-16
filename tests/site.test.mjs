@@ -2123,6 +2123,8 @@ test("les missions publiques utilisent leur module et backend dédiés, séparé
   }
   assert.ok(migration.includes("fee_bps integer not null default 500 check (fee_bps = 500)"));
   assert.ok(migration.includes("first_video_submitted_at=coalesce(first_video_submitted_at,now())"));
+  assert.ok(migration.includes("p_video_published_at<v_m.published_at"), "A video must not predate the mission launch");
+  assert.ok(migration.includes("p_video_published_at>=v_m.published_at"), "Server metrics must check the mission launch date");
   assert.ok(migration.includes("private.influencer_public_mission_resolve_winner"));
   assert.ok(migration.includes("public.ledger_post"));
   assert.ok(migration.includes("public.wallet_move"));
