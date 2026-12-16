@@ -254,7 +254,7 @@ function showPaymentProgress(){
   tick();paymentWaitTimer=setInterval(tick,1000);
   paymentMessageTimer=setInterval(()=>{index=(index+1)%phrases.length;const elapsed=Math.floor((Date.now()-started)/1000);if(elapsed<30&&message)message.textContent=phrases[index];},4200);
 }
-function showAlert(m){$('alert').hidden=!m;$('alerttxt').textContent=m}
+function showAlert(m){const safe=publicPaymentMessage(m);$('alert').hidden=!safe;$('alerttxt').textContent=safe}
 
 function render(){
   if(S.bal===null){$('card').className='card sk';return}
@@ -351,7 +351,7 @@ ${isIn?'':S.payout?'<div class="fld"><label>Numéro de retrait permanent</label>
   $('go').onclick=validate;$('cancel').onclick=closeSheet;openOv();setTimeout(()=>$('amt').focus(),50);
 }
 function closeSheet(){stopPendingUi();stopPaymentProgress();$('ov').hidden=true;document.body.style.overflow='';busy=false}
-const fail=m=>{$('err').textContent=m};
+const fail=m=>{$('err').textContent=publicPaymentMessage(m)};
 function validate(){
   const a=Math.floor(Number($('amt').value)),isIn=mode==='in',min=isIn?S.lim.in:S.lim.out,max=isIn?Number(S.lim.max||1000000):Infinity,fee=isIn?topupFeeGds(a):S.lim.fee,net=isIn?a-fee:a,charge=isIn?a:a+fee;
   if(isIn&&method==="natcash"&&!tranzakAvailable)return fail("NatCash est temporairement indisponible. Choisissez MonCash.");
@@ -433,7 +433,7 @@ function detail(x){
   const c=$('cp');if(c)c.onclick=()=>{navigator.clipboard?navigator.clipboard.writeText(x.ref).then(()=>toast('Référence VAlex copiée.'),()=>toast('Copie impossible.')):toast('Copie impossible.')};
   openOv();
 }
-let tt;function toast(m){const e=$('toast');e.textContent=m;e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,3200)}
+let tt;function toast(m){const e=$('toast');e.textContent=publicPaymentMessage(m);e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,3200)}
 
 $('bin').onclick=()=>openSheet('in');$('bout').onclick=()=>openSheet('out');$('btransfer').onclick=()=>openTransfer();
 $('bhist').onclick=()=>$('hist').scrollIntoView({behavior:'smooth'});
