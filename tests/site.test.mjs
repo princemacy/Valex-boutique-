@@ -2080,3 +2080,25 @@ test("le test push utilise la vraie file Web Push et non le canal ntfy legacy", 
   assert.match(migration, /p_dedupe_key\s*=>/i);
   assert.doesNotMatch(migration, /public\.push_to\(/i);
 });
+
+
+test("l’ouverture d’une boutique pour un compte existant confirme l’âge manquant avant l’appel serveur", () => {
+  const html = site("index.html");
+  const migration = repoFile("supabase/migrations/20261216222500_confirm_age_for_existing_shop_owners.sql");
+  assert.match(html, /ageNeedsConfirm:S\.profile\.age==null/);
+  assert.match(html, /id="f_shop_age"/);
+  assert.match(html, /id="f_shop_age_confirm"/);
+  assert.ok(html.includes("ok=req('#f_shop_age',v=>/^\\d{1,3}$/.test(v)"), "age validation must match digits, not a literal backslash");
+  assert.ok(html.includes("const age=Number(d.user.age);"));
+  assert.ok(html.includes("const savedAge=Number(S.profile&&S.profile.age);"));
+  assert.ok(html.includes("if(ageSaveError)throw ageSaveError;"));
+  assert.ok(html.includes("else if(this.role!=='shop-only')"));
+  assert.match(html, /ageSaveError/);
+  assert.match(html, /L’âge de votre compte n’a pas pu être enregistré/);
+  assert.match(html, /sb\.rpc\('confirm_shop_age',\{p_age:age\}\)/);
+  assert.match(html, /Vous devez confirmer un âge compris entre 18 et 120 ans/);
+  assert.match(migration, /auth\.uid\(\)/i);
+  assert.match(migration, /p_age < 18 OR p_age > 120/i);
+  assert.match(migration, /WHERE id = me AND age IS NULL/i);
+  assert.match(migration, /TO authenticated/i);
+});
