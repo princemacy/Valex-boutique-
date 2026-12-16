@@ -61,12 +61,20 @@ function enhanceAccount() {
   const sellerRole = /Compte vendeur/i.test(roleLabel);
   const buyerRole = /Compte acheteur/i.test(roleLabel);
   const partnerHref = sellerRole ? "#/espace-partenaires/gestion" : "#/espace-partenaires";
+  const ambassadorLink = routeLink("#/programme-ambassadeur", "Programme Ambassadeur",
+    "Candidature, invitations et accès aux boutiques", "★");
+  ambassadorLink.id = "valex-ambassador-link";
   const partnerLink = routeLink(partnerHref, "Partenariats & influence",
     "Invitations, négociations et commissions", "◆");
   partnerLink.id = "valex-partner-dashboard-link";
   const messages = menu.querySelector("a[href='#/messages']");
-  if (messages) messages.after(partnerLink);
-  else menu.appendChild(partnerLink);
+  if (messages) {
+    messages.after(ambassadorLink);
+    ambassadorLink.after(partnerLink);
+  } else {
+    menu.appendChild(ambassadorLink);
+    menu.appendChild(partnerLink);
+  }
   const securityHref = "#/securite-compte";
   if (!menu.querySelector('a[href="' + securityHref + '"]')) {
     const securityLink = routeLink(securityHref, "Sécurité du compte", "Mot de passe et accès", "◈");
