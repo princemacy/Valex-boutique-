@@ -292,15 +292,15 @@ function renderHist(){
   const L=S.tx.filter(x=>S.flt==='all'||(S.flt==='transfer'?String(x.type).startsWith('transfer'):x.type===S.flt));S.view=L;
   $('txs').innerHTML=L.length?L.slice(0,S.n).map((x,k)=>{
     const pos=x.type==='in'||x.type==='transfer_in',d=new Date(x.ts),ds=isNaN(d)?'':d.toLocaleString('fr-FR',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
-    const sl={ok:'Réussi',wait:'Paiement non confirmé',review:'Session à vérifier',ko:'Échoué'}[x.st],sc={ok:'st-o',wait:'st-w',review:'st-w',ko:'st-k'}[x.st];
+    const sl={ok:'Réussi',wait:'Confirmation en attente',review:'Vérification nécessaire',ko:'Échoué'}[x.st],sc={ok:'st-o',wait:'st-w',review:'st-w',ko:'st-k'}[x.st];
+    const elapsed=['wait','review'].includes(x.st)&&x.ts?' · depuis '+elapsedLabel(x.ts):'';
     return `<button class="tx" data-i="${k}"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[x.type]}</svg></div>
-<div class="m"><b>${LBL[x.type]}${x.method?' · '+x.method:''}</b><small>${x.memo?esc(x.memo)+' · ':''}${ds}${x.ref?' · Réf. '+esc(x.ref):''}</small></div>
+<div class="m"><b>${LBL[x.type]}${x.method?' · '+x.method:''}</b><small>${x.memo?esc(x.memo)+' · ':''}${ds}${elapsed}${x.ref?' · '+esc(x.ref):''}</small></div>
 <div class="a ${pos&&x.st!=='ko'?'pos':'neg'}">${pos?'+':'−'}${fmt(x.amt)} GDS<small class="${sc}">${sl}</small></div></button>`}).join('')+(L.length>S.n?'<div style="padding:6px 12px 12px"><button class="lk" id="more">Voir plus</button></div>':'')
   :'<div class="empty">Aucun mouvement du portefeuille acheteur pour le moment.</div>';
   $('txs').querySelectorAll('.tx').forEach(b=>b.onclick=()=>detail(S.view[Number(b.dataset.i)]));
   const m=$('more');if(m)m.onclick=()=>{S.n+=10;renderHist()};
 }
-
 const MN={moncash:'MonCash',natcash:'NatCash'};
 let mode='in',method='moncash',provider='kobara',tranzakAvailable=false,busy=false;
 async function refreshTranzakAvailability(){
