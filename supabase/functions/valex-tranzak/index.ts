@@ -580,6 +580,28 @@ async function settleFromVerifiedPayment(payment: PaymentData, env: Env) {
   }
   throw new Error("Aucun paiement VAlex ne correspond à cette transaction Tranzak.");
 }
+async function environmentForPayment(paymentId: string): Promise<Env | null> {
+  const [topup, group] = await Promise.all([
+    db.from("buyer_wallet_topups")
+      .select("environment")
+      .eq("provider", "tranzak")
+      .eq("provider_payment_id", paymentId)
+      .maybeSingle(),
+    db.from("checkout_groups")
+      .select("environment")
+      .eq("provider", "tranzak")
+      .eq("provider_payment_id", paymentId)
+      .maybeSingle(),
+  ]);
+  if (topup.error || group.error) {
+    throw new Error("Impossible de déterminer l’environnement du paiement Tranzak.");
+  }
+  const values = [topup.data?.environment, group.data?.environment]
+    .filter((value): value is string => typeof value === "string" && value.length > 0);
+  const unique = [...new Set(values)];
+  if (unique.length !== 1 || (unique[0] !== "live" && unique[0] !== "test")) return null;
+  return unique[0] as Env;
+}
 async function webhook(req: Request) {
   if (req.method !== "POST") return out({ error: "Méthode invalide." }, 405);
   const signature = String(req.headers.get("X-Tranzak-Signature") ?? "").trim().toLowerCase();
@@ -611,9 +633,9 @@ async function webhook(req: Request) {
     liveSecret ? hmacHex(liveSecret, raw) : Promise.resolve(""),
     testSecret ? hmacHex(testSecret, raw) : Promise.resolve(""),
   ]);
-  const env: Env | null = liveSecret && equalHex(signature, liveExpected) ? "live" :
-    testSecret && equalHex(signature, testExpected) ? "test" : null;
-  if (!env) return out({ error: "Signature Tranzak invalide." }, 401);
+  const liveSignatureValid = Boolean(liveSecret) && equalHex(signature, liveExpected);
+  const testSignatureValid = Boolean(testSecret) && equalHex(signature, testExpected);
+  if (!liveSignatureValid && !testSignatureValid) return out({ error: "Signature Tranzak invalide." }, 401);
   let event: Record<string, unknown>;
   try {
     event = asObject(JSON.parse(new TextDecoder().decode(raw)));
@@ -625,6 +647,18 @@ async function webhook(req: Request) {
   const paymentId = String(data.transaction_id ?? "");
   if (!paymentId || !["payment.success", "payment.failed", "payment.refunded"].includes(eventName)) {
     return out({ received: true, ignored: true }, 200);
+  }
+
+  // One Tranzak website has one webhook secret shared by its test and live API keys.
+  // If both signatures match, recover the environment from the VAlex payment row;
+  // never guess "live" merely because that comparison happens first.
+  const bothEnvironmentsMatch = liveSignatureValid && testSignatureValid;
+  const env: Env | null = bothEnvironmentsMatch
+    ? await environmentForPayment(paymentId)
+    : liveSignatureValid ? "live" : "test";
+  if (!env) {
+    console.warn("VALEX_TRANZAK_WEBHOOK_ENV_UNRESOLVED", JSON.stringify({ hasPaymentId: Boolean(paymentId) }));
+    return out({ error: "Environnement du paiement Tranzak introuvable. La notification doit être réessayée." }, 503);
   }
   const cfg = await configForExisting(env);
   const payment = await paymentById(cfg.apiKey, paymentId);
