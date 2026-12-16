@@ -117,6 +117,8 @@ test("buyer wallet explains pending payments with elapsed time and animated wait
   assert.ok(wallet.includes("Traitement en cours"));
   assert.ok(wallet.includes("Une recharge précédente"));
   assert.ok(wallet.includes("activeTopups"));
+  assert.ok(wallet.includes("Consulter l’aide VAlex"));
+  assert.ok(wallet.includes("pending.status===\"review\""));
 });
 
 test("buyer wallet selects and verifies Tranzak topups without browser-side crediting", () => {
