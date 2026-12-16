@@ -1235,7 +1235,7 @@ test("VAlex transmet le moyen choisi au checkout Kobara sans second choix", () =
   assert.ok(natcashButton.includes("NatCash"), "NatCash est proposé dans le sélecteur");
   assert.match(natcashButton, /disabled|indisponible/i);
   assert.match(wallet, /location\.href=d\.payment_url/);
-  assert.match(page, /buyer-wallet\.js\?v=20261212-fee5-live1/);
+  assert.match(page, /buyer-wallet\.js\?v=20261216-tranzak-wallet1/);
   assert.match(wallet, /NatCash · Indisponible pour le moment/);
   assert.match(site("index.html"), /NatCash<\/strong><span>Indisponible pour le moment/);
 });
@@ -1373,17 +1373,17 @@ test("recharges acheteur: retenue, montant net et limites 100 HTG à 1M HTG",()=
 });
 
 
-test("buyer wallet internal transfers charge only VAlex 0.50% without Kobara",()=>{
- const js=site("buyer-wallet.js"),edge=repoFile("supabase/functions/valex-kobara/index.ts"),migration=repoFile("supabase/migrations/20261210010550_buyer_wallet_internal_transfer_fee_050.sql");
+test("buyer wallet internal transfers apply the active VAlex 5% fee without Kobara",()=>{
+ const js=site("buyer-wallet.js"),edge=repoFile("supabase/functions/valex-kobara/index.ts"),migration=repoFile("supabase/migrations/20261216005102_valex_account_number_487.sql");
  assert.match(js,/buyer_wallet_payout_get/);assert.match(js,/buyer_wallet_payout_set/);assert.match(js,/buyer_wallet_internal_transfer/);
- assert.ok(js.includes("Math.round(a*50/10000)/100"));
- assert.ok(js.includes("Commission VAlex (0,50 %)"));
+ assert.ok(js.includes("Math.round(a*500)/10000"));
+ assert.ok(js.includes("Commission VAlex (5 %)"));
  assert.ok(js.includes("valex_wallet_transfer_intent_v1"));
  assert.ok(js.includes("sessionStorage.setItem(transferIntentStorageKey"));
  assert.ok(!js.includes("440/10000") && !js.includes("0.044") && !js.includes("4,4 %"));
  assert.match(edge,/buyer_wallet_withdraw_create/);
- assert.match(migration,/fee := round\(p_gross_cents \* 50 \/ 10000\.0\)/);
- assert.match(migration,/commission 0,5 % retenue/);
+ assert.match(migration,/fee := round\(p_gross_cents \* 500 \/ 10000\.0\)/);
+ assert.match(migration,/commission 5 % retenue/);
  assert.doesNotMatch(migration,/p_gross_cents \* 440/);
  assert.match(migration,/pg_advisory_xact_lock/);
  assert.match(migration,/FOR UPDATE/);
@@ -1948,7 +1948,7 @@ test("la recharge acheteur récupère une session Kobara avec la même clé avan
   assert.ok(edge.includes('idempotencyKey=crypto.randomUUID()'));
   assert.ok(wallet.includes("response.clone().json()"));
   assert.ok(wallet.includes("serverMessage||data?.error||error.message"));
-  assert.ok(page.includes("buyer-wallet.js?v=20261212-fee5-live1"));
+  assert.ok(page.includes("buyer-wallet.js?v=20261216-account-number4871"));
 });
 
 
