@@ -11398,8 +11398,8 @@ async function start(){
     const owned = pending && pending.userId === S.user.id && pending.groupId === id ? pending : null;
     const safeCustomerPaymentText = function (value) {
       return String(value || "")
-        .replace(/\\b(?:Kobara|Tranzak)\\b/gi, "VAlex")
-        .replace(/\\bprestataire\\b/gi, "service de paiement");
+        .replace(/\b(?:Kobara|Tranzak)\\b/gi, "VAlex")
+        .replace(/\bprestataire\\b/gi, "service de paiement");
     };
     let checking = false;
     let returnElapsedTimer=null,returnMessageTimer=null;
