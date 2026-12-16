@@ -4817,7 +4817,7 @@ Object.assign(V,{
     $$('.feed__item').forEach(s=>io.observe(s));
     $$('.feed__sound').forEach(b=>b.onclick=()=>{const v=b.closest('.feed__item').querySelector('video');v.muted=!v.muted;b.classList.toggle('is-on',!v.muted);});
     let videoTapTimer=null,lastVideoTap=0,lastVideoTapItem=null;
-    $$('.feed__vid').forEach(v=>v.onclick=()=>{
+    $$$('.feed__vid').forEach(v=>v.onclick=()=>{
       const nowTap=Date.now(),item=v.closest('.feed__item');
       if(item===lastVideoTapItem&&nowTap-lastVideoTap<280){
         clearTimeout(videoTapTimer);
@@ -4900,7 +4900,7 @@ Object.assign(V,{
     });
     $$('[data-share]').forEach(b=>b.onclick=()=>{const card=b.closest('.feed__item'),p=list.find(x=>x.id===b.dataset.share&&x.feed_type===(b.dataset.kind==='product'?'product':'post'));if(!p)return;const url=b.dataset.kind==='product'?prodLink(p.id):location.origin+location.pathname+'#/videos/'+encodeURIComponent(p.id);shareLink(p.title+(b.dataset.kind==='product'?' — '+gds(p.min_price_cents!=null?p.min_price_cents:p.base_price_cents):'')+' sur VAlex',url);});
     $$('[data-more]').forEach(b=>b.onclick=()=>{const box=b.closest('.feed__caption');box.classList.toggle('open');b.textContent=box.classList.contains('open')?'voir moins':'voir plus';});
-    $('[data-menu]').forEach(b=>b.onclick=async()=>{
+    $$('[data-menu]').forEach(b=>b.onclick=async()=>{
       const p=list.find(x=>x.id===b.dataset.menu&&x.feed_type===b.dataset.menuKind);if(!p)return;
       const current=Number(sessionStorage.getItem('valex_video_speed')||1);
       const postId=p.feed_type==='product'?p.social_post_id:p.id;
@@ -4911,7 +4911,7 @@ Object.assign(V,{
       const actions=(canManage||canEditProduct)?'<div class="field"><label for="vAction">Gestion de cette vidéo</label><select id="vAction"><option value="none">Aucune action</option>'+(canEditProduct?'<option value="edit-product">Modifier le produit (prix, stock et détails)</option>':'')+(canEdit?'<option value="edit">Modifier le titre et la description</option>':'')+(canManage?'<option value="delete">Supprimer cette vidéo</option>':'')+'</select><div class="hint">La fiche produit permet de modifier le prix, les variantes et le stock. La suppression d’une vidéo reste réservée à son auteur.</div></div>':'';
       const ok=await ask({title:'Options vidéo',body:'<div class="field"><label for="vSpeed">Vitesse de lecture</label><select id="vSpeed"><option value="0.5"'+(current===.5?' selected':'')+'>0,5×</option><option value="1"'+(current===1?' selected':'')+'>Normale</option><option value="1.5"'+(current===1.5?' selected':'')+'>1,5×</option><option value="2"'+(current===2?' selected':'')+'>2×</option></select></div>'+actions,ok:'Appliquer',cancel:'Fermer'});
       if(!ok)return;
-      const speed=Number(($('#vSpeed')||{}).value||current);sessionStorage.setItem('valex_video_speed',String(speed));$('.feed__vid').forEach(v=>v.playbackRate=speed);
+      const speed=Number(($('#vSpeed')||{}).value||current);sessionStorage.setItem('valex_video_speed',String(speed));$$('.feed__vid').forEach(v=>v.playbackRate=speed);
       const action=(canManage||canEditProduct)?(($('#vAction')||{}).value||'none'):'none';
       if(action==='edit-product'&&canEditProduct){go('#/produits/'+encodeURIComponent(p.id));return;}
       if(action==='edit'&&canEdit){
