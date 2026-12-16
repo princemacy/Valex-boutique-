@@ -110,7 +110,7 @@ async function call(path,opt){
        amt:Number(x.amount_cents||0)/100,
        method:p?.method==="natcash"?"NatCash":p?.method==="moncash"?"MonCash":String(x.provider||"").toLowerCase().includes("natcash")?"NatCash":String(x.provider||"").toLowerCase().includes("moncash")?"MonCash":"",
        st:x.status==="posted"?"success":x.status==="failed"?"failed":"pending",
-       ts:x.created_at,ref:valexRef(x.reference_id),memo:x.memo||"",
+       ts:x.created_at,ref:valexRef(x.reference_id),memo:publicPaymentMessage(x.memo||""),
        fee:p?Number(p.fee_cents||0)/100:0,
        charge:p?Number(p.charge_amount_cents||p.amount_cents||0)/100:0
      };
