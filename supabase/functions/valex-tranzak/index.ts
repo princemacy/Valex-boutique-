@@ -541,19 +541,63 @@ async function topupStatus(req: Request, body: Record<string, unknown>, userId: 
   const id = String(body.topup_id ?? "");
   if (!/^[0-9a-f-]{36}$/i.test(id)) return out({ error: "Référence de recharge invalide." }, 400, req.headers.get("origin"));
   const { data: topup, error } = await db.from("buyer_wallet_topups")
-    .select("id,user_id,provider,environment,method,status,provider_payment_id,provider_reference,checkout_url,provider_session_id,amount_cents,fee_cents,charge_amount_cents,net_amount_cents,provider_fee_cents,expires_at")
+    .select("id,user_id,provider,environment,method,status,provider_payment_id,provider_reference,checkout_url,provider_session_id,amount_cents,fee_cents,charge_amount_cents,net_amount_cents,provider_fee_cents,expires_at,created_at,paid_at,provider_event_id")
     .eq("id", id).eq("user_id", userId).eq("provider", "tranzak").maybeSingle();
-  if (error || !topup) return out({ error: "Recharge Tranzak introuvable." }, 404, req.headers.get("origin"));
+  if (error || !topup) return out({ error: "Recharge introuvable." }, 404, req.headers.get("origin"));
+
+  const createdAt = Date.parse(String(topup.created_at ?? ""));
+  const timedOut = Number.isFinite(createdAt) && Date.now() - createdAt >= 10 * 60 * 1000;
+  const closeAsUnconfirmed = async () => {
+    const { data: closed, error: closeError } = await db.from("buyer_wallet_topups")
+      .update({ status: "failed" })
+      .eq("id", id).eq("user_id", userId)
+      .in("status", ["created", "pending", "review"])
+      .is("paid_at", null).is("provider_event_id", null)
+      .select("id,status").maybeSingle();
+    if (closeError) throw new Error("Le délai de confirmation est dépassé, mais le statut n’a pas pu être enregistré.");
+    if (closed) return { ...topup, ...closed };
+    const { data: latest, error: latestError } = await db.from("buyer_wallet_topups")
+      .select("id,status,paid_at,provider_event_id")
+      .eq("id", id).eq("user_id", userId).maybeSingle();
+    if (latestError || !latest) throw new Error("Impossible de confirmer le statut de la recharge.");
+    return { ...topup, ...latest };
+  };
+
   if (topup.status === "paid" || ["failed", "expired"].includes(String(topup.status))) {
     const { data: wallet } = await db.rpc("my_buyer_wallet");
     return out({ ...topup, paid: topup.status === "paid", wallet }, 200, req.headers.get("origin"));
   }
+
   if (!topup.provider_payment_id) {
-    return out({ ...topup, paid: false, message: "La session n’est pas encore enregistrée chez Tranzak. Ne relancez pas le paiement." }, 200, req.headers.get("origin"));
+    const result = timedOut && !topup.paid_at && !topup.provider_event_id
+      ? await closeAsUnconfirmed()
+      : topup;
+    const { data: wallet } = await db.rpc("my_buyer_wallet");
+    return out({ ...result, paid: false, wallet,
+      message: result.status === "failed"
+        ? "Échec — paiement non confirmé dans les 10 minutes."
+        : "La session n’est pas encore enregistrée. Ne relancez pas le paiement."
+    }, 200, req.headers.get("origin"));
   }
-  const cfg = await configForExisting(String(topup.environment) as Env);
-  const payment = await paymentById(cfg.apiKey, String(topup.provider_payment_id));
+
+  let payment: PaymentData;
+  try {
+    const cfg = await configForExisting(String(topup.environment) as Env);
+    payment = await paymentById(cfg.apiKey, String(topup.provider_payment_id));
+  } catch (error) {
+    if (!timedOut || topup.paid_at || topup.provider_event_id) throw error;
+    const result = await closeAsUnconfirmed();
+    const { data: wallet } = await db.rpc("my_buyer_wallet");
+    return out({ ...result, paid: false, wallet, message: "Échec — aucune confirmation reçue dans les 10 minutes." }, 200, req.headers.get("origin"));
+  }
+
   const settled = await settleWalletTopup(topup, payment);
+  if (settled.status === "pending" && timedOut && !topup.paid_at && !topup.provider_event_id) {
+    const result = await closeAsUnconfirmed();
+    const { data: wallet } = await db.rpc("my_buyer_wallet");
+    return out({ ...result, paid: false, wallet, message: "Échec — aucune confirmation reçue dans les 10 minutes." }, 200, req.headers.get("origin"));
+  }
+
   const { data: latest } = await db.from("buyer_wallet_topups")
     .select("id,status,amount_cents,fee_cents,charge_amount_cents,net_amount_cents,provider_fee_cents,paid_at")
     .eq("id", id).maybeSingle();
