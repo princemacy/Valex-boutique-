@@ -10870,7 +10870,7 @@ const wiz={
           const {error:ageError}=await sb.rpc('confirm_shop_age',{p_age:age});
           if(ageError)throw ageError;
           d.user.ageNeedsConfirm=false;
-        }else{
+        }else if(this.role!=='shop-only'){
           const {error:ageSaveError}=await sb.from('profiles').update({age}).eq('id',S.user.id);
           if(ageSaveError)throw ageSaveError;
         }
