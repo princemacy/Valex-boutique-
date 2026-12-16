@@ -53,3 +53,8 @@ test("seller email invitations have an accepting route and safe shop association
   assert.match(account, /Aucun accès n’est accordé à l’influenceur sans votre décision/);
   assert.match(migration, /v_inv\.status IN \('accepted','shop_created','authorized'\)/);
 });
+
+test("shop association can finish after timely invitation acceptance and is idempotent", () => {
+  assert.match(migration, /v_inv\.accepted_at > v_inv\.expires_at/);
+  assert.match(migration, /IF v_inv\.status = 'shop_created' THEN\s+IF v_inv\.shop_id = p_shop_id THEN RETURN true/);
+});
