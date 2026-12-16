@@ -151,7 +151,7 @@ async function cancelSellerInvitation(id: string, reason?: unknown) {
   };
   if (reason !== undefined) {
     patch.email_status = "failed";
-    patch.email_error = safeText(reason, 220);
+    patch.email_error = "L’envoi du message n’a pas pu être confirmé.";
     patch.email_last_event_at = now;
   }
   await admin.from("influencer_shop_invitations").update(patch)
@@ -487,9 +487,11 @@ async function handle(req: Request) {
     }
 
     return json({ error: "Action inconnue." }, 400, origin);
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : "Erreur d’envoi.";
-    return json({ error: msg.slice(0, 240) }, 502, origin);
+  } catch (_) {
+    // Do not expose provider names, vendor responses, request IDs or secret configuration to the browser.
+    return json({
+      error: "L’opération n’a pas pu être finalisée. Vérifiez les informations puis réessayez."
+    }, 502, origin);
   }
 }
 Deno.serve(handle);
