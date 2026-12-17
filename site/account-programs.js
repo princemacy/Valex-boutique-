@@ -60,26 +60,17 @@ function enhanceAccount() {
   const roleLabel = host.querySelector(".t-sub")?.textContent || "";
   const sellerRole = /Compte vendeur/i.test(roleLabel);
   const buyerRole = /Compte acheteur/i.test(roleLabel);
-  const partnerHref = sellerRole ? "#/espace-partenaires/gestion" : "#/espace-partenaires";
   const ambassadorLink = routeLink("#/programme-ambassadeur", "Programme Ambassadeur",
-    "Candidature, invitations et accès aux boutiques", "★");
+    "Candidature et espace Ambassadeur VAlex", "★");
   ambassadorLink.id = "valex-ambassador-link";
-  const partnerLink = routeLink(partnerHref, "Partenariats & influence",
-    "Invitations, négociations et commissions", "◆");
-  partnerLink.id = "valex-partner-dashboard-link";
   const messages = menu.querySelector("a[href='#/messages']");
-  if (messages) {
-    messages.after(ambassadorLink);
-    ambassadorLink.after(partnerLink);
-  } else {
-    menu.appendChild(ambassadorLink);
-    menu.appendChild(partnerLink);
-  }
+  if (messages) messages.after(ambassadorLink);
+  else menu.appendChild(ambassadorLink);
   const securityHref = "#/securite-compte";
   if (!menu.querySelector('a[href="' + securityHref + '"]')) {
     const securityLink = routeLink(securityHref, "Sécurité du compte", "Mot de passe et accès", "◈");
     securityLink.id = "valex-account-security-link";
-    partnerLink.after(securityLink);
+    ambassadorLink.after(securityLink);
   }
   const buyerProId = "valex-pro-buyer-link";
   const buyerProExisting = menu.querySelector("#" + buyerProId);
@@ -151,8 +142,8 @@ function ambassadorEmailStatus(status) {
 }
 function addProfileLink(parent, profileUrl, label) {
   const url = String(profileUrl || "");
-  if (!/^https:\/\/(www\.)?tiktok\.com\/@[A-Za-z0-9._]+\/?$/i.test(url)) {
-    add(parent, make("span", label || "Profil TikTok", "t-small"));
+  if (!/^https:\/\//i.test(url)) {
+    add(parent, make("span", label || "Profil social", "t-small"));
     return;
   }
   const link = make("a", label || url, "t-small");
@@ -164,33 +155,173 @@ function addProfileLink(parent, profileUrl, label) {
 async function renderAmbassadorSection(page, client, user, application) {
   const section = card(
     page,
-    "Programme Ambassadeur",
-    "La candidature Ambassadeur est séparée de la candidature Influenceur. Après approbation, vous pourrez inviter une boutique avec son adresse e-mail. Le propriétaire garde le contrôle et décide lui-même des accès."
+    "Votre candidature Ambassadeur",
+    "Présentez votre activité, vos réseaux sociaux et ce que vous souhaitez accomplir avec VAlex. Après approbation, vous recevrez par e-mail le lien d’installation de l’application Ambassadeur VAlex."
   );
   if (!application || application.status === "rejected") {
+    const saved = application?.application_data && typeof application.application_data === "object"
+      ? application.application_data : {};
     const form = add(section.body, make("form", null, "stack"));
-    const oldHandle = application?.tiktok_handle || "";
-    const oldUrl = application?.profile_url || "";
-    const handle = field(form, "Identifiant TikTok", "ambassador-tiktok-handle", "text", oldHandle, "@votrecompte");
-    const url = field(form, "Lien de votre profil TikTok", "ambassador-tiktok-url", "url", oldUrl, "https://www.tiktok.com/@votrecompte");
-    add(form, make("p", "Utilisez le lien public exact de votre compte TikTok. Une candidature envoyée passe en vérification; elle n’active aucun accès automatiquement.", "t-small"));
-    if (application?.review_note) {
-      message(form, "Note de VAlex : " + application.review_note, "warning");
-    }
+    const accountEmail = String(user?.email || "").trim();
+    const fullName = field(form, "Nom et prénom", "ambassador-full-name", "text", saved.full_name || "", "Votre nom légal complet");
+    fullName.required = true;
+    fullName.maxLength = 160;
+    fullName.autocomplete = "name";
+    const phone = field(form, "Numéro de téléphone WhatsApp ou appel", "ambassador-phone", "tel", saved.phone || "", "+509 0000 0000");
+    phone.required = true;
+    phone.maxLength = 25;
+    phone.autocomplete = "tel";
+    const emailWrap = add(form, make("div", null, "valex-field field"));
+    add(emailWrap, make("label", "Adresse e-mail de réponse"));
+    const email = add(emailWrap, make("input"));
+    email.type = "email";
+    email.value = accountEmail;
+    email.readOnly = true;
+    email.autocomplete = "email";
+    add(emailWrap, make("p", "La décision et, en cas d’acceptation, le lien d’installation seront envoyés à cette adresse. Modifiez-la dans votre compte avant de postuler si elle n’est plus correcte.", "t-small"));
+    const country = field(form, "Pays de résidence", "ambassador-country", "text", saved.country || "Haïti", "Haïti");
+    country.required = true;
+    country.maxLength = 80;
+    const city = field(form, "Ville / commune", "ambassador-city", "text", saved.city || "", "Ex. Cap-Haïtien");
+    city.required = true;
+    city.maxLength = 100;
+
+    const categoryWrap = add(form, make("div", null, "valex-field field"));
+    const categoryLabel = add(categoryWrap, make("label", "Type de contenu que vous publiez"));
+    categoryLabel.htmlFor = "ambassador-category";
+    const category = add(categoryWrap, make("select"));
+    category.id = "ambassador-category";
+    category.required = true;
+    [
+      ["","Choisir une catégorie"],
+      ["mode","Mode et beauté"],
+      ["technologie","Technologie"],
+      ["gaming","Jeux vidéo et gaming"],
+      ["cuisine","Cuisine et gastronomie"],
+      ["musique","Musique et divertissement"],
+      ["humour","Humour et lifestyle"],
+      ["sport","Sport et fitness"],
+      ["education","Éducation et conseils"],
+      ["autre","Autre"]
+    ].forEach(([value,label]) => {
+      const option = add(category, make("option", label));
+      option.value = value;
+    });
+    category.value = saved.activity_category || "";
+
+    const socialCard = card(form, "Votre réseau social principal", "Choisissez la plateforme où vous êtes le plus actif. Le lien doit ouvrir directement votre profil public.");
+    const platformLabel = add(socialCard.body, make("label", "Plateforme", "field"));
+    platformLabel.htmlFor = "ambassador-platform";
+    const platform = add(platformLabel, make("select"));
+    platform.id = "ambassador-platform";
+    platform.required = true;
+    [
+      ["","Choisir une plateforme"],
+      ["tiktok","TikTok"],
+      ["instagram","Instagram"],
+      ["youtube","YouTube"],
+      ["facebook","Facebook"],
+      ["twitch","Twitch"],
+      ["x","X"]
+    ].forEach(([value,label]) => {
+      const option = add(platform, make("option", label));
+      option.value = value;
+    });
+    platform.value = saved.platform || "";
+    const handle = field(socialCard.body, "Nom d’utilisateur / identifiant du compte", "ambassador-handle", "text", saved.handle || "", "@votrecompte");
+    handle.required = true;
+    handle.maxLength = 100;
+    const url = field(socialCard.body, "Lien direct vers votre profil", "ambassador-profile-url", "url", saved.profile_url || "", "https://…");
+    url.required = true;
+    url.maxLength = 500;
+    const followers = field(socialCard.body, "Nombre actuel d’abonnés", "ambassador-followers", "number", saved.follower_count ?? "", "Ex. 2500");
+    followers.required = true;
+    followers.min = "0";
+    followers.max = "1000000000";
+    followers.step = "1";
+    add(socialCard.body, make("p", "Indiquez le nombre réel affiché sur votre profil. Il pourra être comparé aux informations publiques du compte.", "t-small"));
+
+    const description = field(form, "Que publiez-vous concrètement ?", "ambassador-content-description", "textarea", saved.content_description || "", "Décrivez les sujets, formats et la fréquence de vos publications.");
+    description.required = true;
+    description.maxLength = 1000;
+    description.minLength = 20;
+    const goal = field(form, "Quel est votre objectif avec le programme Ambassadeur VAlex ?", "ambassador-goal", "textarea", saved.collaboration_goal || "", "Expliquez ce que vous voulez accomplir, le public que vous souhaitez toucher et les résultats que vous espérez apporter.");
+    goal.required = true;
+    goal.maxLength = 1500;
+    goal.minLength = 30;
+
+    const methodsCard = card(form, "Comment comptez-vous promouvoir VAlex ?", "Sélectionnez les actions que vous êtes réellement prêt à réaliser.");
+    const methods = {};
+    [
+      ["videos","Vidéos de présentation ou démonstration"],
+      ["stories","Stories et publications régulières"],
+      ["live","Diffusions en direct"],
+      ["reviews","Avis et tests de produits"],
+      ["community","Partage auprès de ma communauté"],
+      ["discounts","Partage de codes promotionnels"]
+    ].forEach(([value,label]) => {
+      const row = add(methodsCard.body, make("label", null, "check"));
+      const input = add(row, make("input"));
+      input.type = "checkbox";
+      input.value = value;
+      input.checked = Array.isArray(saved.promotion_methods) && saved.promotion_methods.includes(value);
+      methods[value] = input;
+      add(row, make("span", label));
+    });
+
+    const truthRow = add(form, make("label", null, "check"));
+    const truth = add(truthRow, make("input"));
+    truth.type = "checkbox";
+    truth.checked = saved.truthful_information === true;
+    truth.required = true;
+    add(truthRow, make("span", "Je certifie que les informations fournies sont exactes et que le compte social indiqué m’appartient ou que je suis autorisé à le représenter."));
+
+    if (application?.review_note) message(form, "Précision demandée par VAlex : " + application.review_note, "warning");
+    const timing = add(form, make("div", null, "valex-status info"));
+    add(timing, make("strong", "Délais de réponse"));
+    add(timing, make("p", "Après l’envoi, votre candidature sera examinée. La réponse sera envoyée à votre adresse e-mail, généralement en moins de 12 heures. Si des vérifications supplémentaires sont nécessaires, le traitement peut prendre environ 24 heures ou davantage. Pensez à vérifier aussi vos courriers indésirables.", "t-small"));
+    add(timing, make("p", "En cas d’acceptation, un second e-mail vous indiquera comment installer l’application Ambassadeur VAlex.", "t-small"));
+
     const status = add(form, make("p", "", "t-small"));
     const submit = add(form, make("button", application ? "Renvoyer ma candidature" : "Envoyer ma candidature", "btn btn--pri"));
     submit.type = "submit";
     form.addEventListener("submit", async event => {
       event.preventDefault();
+      if (!accountEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(accountEmail)) {
+        status.textContent = "Ajoutez une adresse e-mail valide à votre compte avant de postuler.";
+        return;
+      }
+      const selectedMethods = Object.keys(methods).filter(key => methods[key].checked);
+      if (!selectedMethods.length) {
+        status.textContent = "Sélectionnez au moins une manière de promouvoir VAlex.";
+        return;
+      }
+      const followerCount = Number(followers.value);
+      if (!Number.isSafeInteger(followerCount) || followerCount < 0 || followerCount > 1000000000) {
+        status.textContent = "Le nombre d’abonnés doit être un nombre entier valide.";
+        return;
+      }
+      const payload = {
+        full_name: fullName.value.trim(),
+        phone: phone.value.trim(),
+        country: country.value.trim(),
+        city: city.value.trim(),
+        activity_category: category.value,
+        platform: platform.value,
+        handle: handle.value.trim().replace(/^@/, ""),
+        profile_url: url.value.trim(),
+        follower_count: followerCount,
+        content_description: description.value.trim(),
+        collaboration_goal: goal.value.trim(),
+        promotion_methods: selectedMethods,
+        truthful_information: truth.checked
+      };
       submit.disabled = true;
-      status.textContent = "Envoi sécurisé de la candidature…";
+      status.textContent = "Envoi sécurisé de votre candidature…";
       try {
-        const { error } = await client.rpc("influencer_ambassador_apply", {
-          p_tiktok_handle: handle.value.trim().replace(/^@/, ""),
-          p_profile_url: url.value.trim()
-        });
+        const { error } = await client.rpc("influencer_ambassador_apply_v2", { p_payload: payload });
         if (error) throw error;
-        status.textContent = "Candidature envoyée. Elle attend la décision de l’équipe VAlex.";
+        status.textContent = "Candidature envoyée. Surveillez votre boîte e-mail pour recevoir la décision de VAlex.";
         await showAmbassador();
       } catch (error) {
         status.textContent = "Impossible d’envoyer la candidature : " + humanError(error);
@@ -202,12 +333,16 @@ async function renderAmbassadorSection(page, client, user, application) {
 
   const stateCard = add(section.body, make("div", null, "stack"));
   add(stateCard, make("span", appStatusLabel(application.status), "badge"));
-  add(stateCard, make("p", "Profil TikTok : " + application.tiktok_handle, "t-small"));
-  addProfileLink(stateCard, application.profile_url, "Ouvrir le profil TikTok");
+  const details = application.application_data && typeof application.application_data === "object"
+    ? application.application_data : {};
+  add(stateCard, make("p", "Plateforme : " + String(details.platform || (application.tiktok_handle ? "TikTok" : "—")), "t-small"));
+  add(stateCard, make("p", "Compte : @" + String(details.handle || application.tiktok_handle || "—"), "t-small"));
+  if (details.follower_count !== undefined) add(stateCard, make("p", "Audience déclarée : " + Number(details.follower_count).toLocaleString("fr-FR") + " abonnés", "t-small"));
+  addProfileLink(stateCard, details.profile_url || application.profile_url, "Ouvrir le profil social");
   if (application.review_note) add(stateCard, make("p", "Note de VAlex : " + application.review_note, "t-small"));
 
   if (application.status === "pending") {
-    message(stateCard, "Votre candidature est en cours d’examen. Les invitations de boutiques seront disponibles après approbation.", "info");
+    message(stateCard, "Votre candidature a bien été reçue. La réponse sera envoyée à " + String(details.account_email || user?.email || "votre adresse e-mail") + " généralement en moins de 12 heures. Si des vérifications supplémentaires sont nécessaires, le délai peut atteindre 24 heures ou davantage. Pensez à vérifier vos courriers indésirables.", "info");
     return;
   }
   if (application.status === "suspended") {
@@ -749,199 +884,44 @@ async function showAmbassador() {
   const client = db();
   const host = rootView();
   if (!host) return;
-  backHeader("Influenceur / Ambassadeur");
+  backHeader("Programme Ambassadeur");
   setCompteActive();
   host.replaceChildren();
   const page = add(host, make("div", null, "valex-program-page valex-ambassador-page"));
-  const header = add(page, make("div", null, "phead enter"));
-  const headerText = add(header, make("div", null, "phead__t"));
-  add(headerText, make("h1", "Programmes Influenceur & Ambassadeur"));
-  add(headerText, make("p", "Deux candidatures distinctes, des invitations réelles et des accès toujours validés par le propriétaire.", "t-sub"));
+  const hero = add(page, make("div", null, "phead enter"));
+  const logo = add(hero, make("img"));
+  logo.src = "/ambassador-icon.svg";
+  logo.alt = "Logo Ambassadeur VAlex";
+  logo.width = 54;
+  logo.height = 54;
+  logo.style.cssText = "width:54px;height:54px;object-fit:contain;border-radius:14px;flex:0 0 auto";
+  const headerText = add(hero, make("div", null, "phead__t"));
+  add(headerText, make("h1", "Programme Ambassadeur"));
+  add(headerText, make("p", "Une candidature claire, un examen individuel et un espace réservé aux ambassadeurs approuvés.", "t-sub"));
   if (!client) {
-    message(page, "Sèvis la poko pare. Tanpri rechaje paj la.", "error");
+    message(page, "Le service de compte n’est pas encore prêt. Rechargez la page.", "error");
     return;
   }
-  const loading = add(page, make("div", "Ap chaje pwogram nan…", "card card__b t-small"));
+  const loading = add(page, make("div", "Chargement du programme…", "card card__b t-small"));
   try {
     const user = await getCurrentUser(client);
     if (!user) {
       loading.remove();
-      const login = card(page, "Connexion requise", "Connectez-vous pour déposer ou suivre une candidature.");
-      login.body.appendChild(routeLink("#/compte", "Aller à mon compte", "Connexion et création de compte"));
+      const login = card(page, "Connexion requise", "Connectez-vous à votre compte VAlex pour déposer ou suivre une candidature.");
+      login.body.appendChild(routeLink("#/compte", "Ouvrir mon compte VAlex", "Connexion et création de compte"));
       return;
     }
-    const [applicationResult, socialResult, ambassadorResult] = await Promise.all([
-      client.from("influencer_applications")
-        .select("full_name,public_name,bio,content_categories,audience_country,audience_languages,audience_size_estimate,status,review_note,submitted_at")
-        .eq("user_id", user.id).maybeSingle(),
-      client.from("influencer_social_accounts")
-        .select("platform,handle,profile_url,follower_count,verification_status")
-        .eq("user_id", user.id),
-      client.from("influencer_ambassador_applications")
-        .select("id,tiktok_handle,profile_url,status,review_note,reviewed_at,created_at")
-        .eq("user_id", user.id).maybeSingle()
-    ]);
-    if (applicationResult.error) throw applicationResult.error;
-    if (socialResult.error) throw socialResult.error;
-    if (ambassadorResult.error) throw ambassadorResult.error;
-    const application = applicationResult.data || { status: "draft" };
-    const ambassadorApplication = ambassadorResult.data || null;
-    const socials = socialResult.data || [];
-    const byPlatform = Object.fromEntries(socials.map((item) => [item.platform, item]));
+    const result = await client.from("influencer_ambassador_applications")
+      .select("id,tiktok_handle,profile_url,application_data,status,review_note,reviewed_at,approval_email_status,approval_email_sent_at,created_at")
+      .eq("user_id", user.id).maybeSingle();
+    if (result.error) throw result.error;
     loading.remove();
-    await renderAmbassadorSection(page, client, user, ambassadorApplication);
+    await renderAmbassadorSection(page, client, user, result.data || null);
     await renderSellerAmbassadorControls(page, client, user);
-
-    if (application.status === "verified") {
-      const [summaryResult, codeResult, shopsResult] = await Promise.all([
-        client.rpc("influencer_dashboard_summary"),
-        client.rpc("influencer_my_referral_code"),
-        client.rpc("influencer_my_shops")
-      ]);
-      if (summaryResult.error) throw summaryResult.error;
-      const summary = summaryResult.data || {};
-      const shops = shopsResult.error ? [] : (shopsResult.data || []);
-      const summaryCard = card(page, "Votre espace ambassadeur", "Estatistik sa yo soti dirèkteman nan sèvè VAlex.");
-      const grid = add(summaryCard.body, make("div", null, "valex-statgrid"));
-      const stats = [
-        ["Commissions disponibles", formatGds(summary.commission_available_cents)],
-        ["Commissions en attente", formatGds(summary.commission_pending_cents)],
-        ["Boutiques accompagnées", summary.seller_shops_authorized || 0],
-        ["Commandes attribuées", summary.attributed_orders || 0],
-        ["Vues visibles", summary.views_visible || 0],
-        ["Parrainages clients", summary.client_referrals || 0]
-      ];
-      stats.forEach((entry) => {
-        const item = add(grid, make("div", null, "valex-stat"));
-        add(item, make("b", String(entry[1])));
-        add(item, make("span", entry[0]));
-      });
-      if (!codeResult.error && codeResult.data) {
-        const codeCard = card(page, "Votre code ambassadeur", "Pataje kòd sa a selon règ pwogram VAlex yo.");
-        const code = add(codeCard.body, make("code", String(codeResult.data)));
-        code.style.fontSize = "22px";
-        code.style.fontWeight = "800";
-        const copy = add(codeCard.body, make("button", "Copier le code", "btn btn--sm"));
-        copy.type = "button";
-        copy.addEventListener("click", async () => {
-          try {
-            await navigator.clipboard.writeText(String(codeResult.data));
-            copy.textContent = "Code copié";
-          } catch (_) {
-            copy.textContent = String(codeResult.data);
-          }
-        });
-      }
-      const shopsCard = card(page, "Boutiques accompagnées", "Boutik kote sèvè a ba ou aksè reyèlman.");
-      if (!shops.length) add(shopsCard.body, make("p", "Ou poko akonpaye okenn boutik.", "t-small"));
-      shops.forEach((shop) => {
-        const item = add(shopsCard.body, make("div", null, "lrow"));
-        const text = add(item, make("span", null));
-        add(text, make("strong", shop.shop_name || "Boutique"));
-        add(text, make("em", "Accès : " + String(shop.access_level || "inconnu")));
-      });
-      const unified = card(page, "Espace partenariats & négociation", "Les propositions de commission, contre-propositions, contrats et permissions se gèrent désormais dans un seul espace.");
-      add(unified.body, routeLink("#/espace-partenaires", "Ouvrir mon espace partenariats", "Proposer un taux de 2 à 25 % et suivre mes négociations", "◆"));
-      return;
-    }
-
-    const state = application.status || "draft";
-    const title = state === "submitted" ? "Candidature envoyée"
-      : state === "rejected" ? "Candidature à corriger" : "Devenir ambassadeur VAlex";
-    const intro = state === "submitted"
-      ? "Votre candidature est en cours d'examen. Attendez la décision de l'équipe VAlex."
-      : state === "rejected"
-        ? "L'équipe demande une correction. Mettez à jour les informations puis envoyez à nouveau."
-        : "Ou ka sove yon bouyon anvan ou voye kandidati a.";
-    const stateCard = card(page, title, intro);
-    add(stateCard.body, make("span", state === "submitted" ? "En cours d'examen" : state === "rejected" ? "À corriger" : "Brouillon", "badge"));
-    if (application.review_note) add(stateCard.body, make("p", "Note de l'équipe : " + application.review_note, "t-small"));
-    if (state === "submitted") return;
-
-    const profileCard = card(page, "Votre profil", "Pa mete modpas, kòd verifikasyon oswa enfòmasyon peman nan fòm sa a.");
-    const inputs = {};
-    inputs.fullName = field(profileCard.body, "Nom complet", "amb-full-name", "text", application.full_name || "", "Votre nom");
-    inputs.publicName = field(profileCard.body, "Nom public", "amb-public-name", "text", application.public_name || "", "Nom affiché");
-    inputs.bio = field(profileCard.body, "Présentation", "amb-bio", "textarea", application.bio || "", "Présentez votre activité");
-    inputs.categories = field(profileCard.body, "Catégories de contenu", "amb-categories", "text", (application.content_categories || []).join(", "), "Mode, beauté, technologie…");
-    inputs.country = field(profileCard.body, "Pays de votre audience", "amb-country", "text", application.audience_country || "Haïti", "Haïti");
-    inputs.languages = field(profileCard.body, "Langues de votre audience", "amb-languages", "text", (application.audience_languages || ["ht","fr"]).join(", "), "ht, fr");
-    inputs.audience = field(profileCard.body, "Nombre approximatif d'abonnés", "amb-audience", "number", application.audience_size_estimate || "", "Ex. 5000");
-
-    const socialCard = card(page, "Réseaux sociaux", "Ajoute omwen yon pwofil TikTok oswa YouTube pou voye kandidati a.");
-    const socialInputs = {};
-    ["tiktok", "youtube"].forEach((platform) => {
-      const saved = byPlatform[platform] || {};
-      add(socialCard.body, make("h3", platform === "tiktok" ? "TikTok" : "YouTube", "t-h3"));
-      const handle = field(socialCard.body, "Identifiant / nom d'utilisateur", "amb-" + platform + "-handle", "text", saved.handle || "", "@votrecompte");
-      const url = field(socialCard.body, "Lien du profil", "amb-" + platform + "-url", "url", saved.profile_url || "", "https://…");
-      const followers = field(socialCard.body, "Abonnés (facultatif)", "amb-" + platform + "-followers", "number", saved.follower_count || "", "5000");
-      socialInputs[platform] = { handle, url, followers };
-    });
-
-    const statusLine = add(profileCard.body, make("p", "", "t-small"));
-    const buttons = add(profileCard.body, make("div", null, "valex-actions"));
-    const saveButton = add(buttons, make("button", "Enregistrer le brouillon", "btn btn--pri"));
-    const submitButton = add(buttons, make("button", "Envoyer ma candidature", "btn"));
-    saveButton.type = "button";
-    submitButton.type = "button";
-    async function saveAll(submitNow) {
-      statusLine.textContent = "Enregistrement…";
-      saveButton.disabled = true;
-      submitButton.disabled = true;
-      try {
-        const fullName = inputs.fullName.value.trim();
-        const publicName = inputs.publicName.value.trim();
-        const categories = parseList(inputs.categories.value, 30);
-        const languages = parseList(inputs.languages.value, 10);
-        const audience = inputs.audience.value.trim() ? Number(inputs.audience.value) : null;
-        const { error: saveError } = await client.rpc("influencer_application_save", {
-          p_full_name: fullName,
-          p_public_name: publicName,
-          p_bio: inputs.bio.value.trim() || null,
-          p_content_categories: categories,
-          p_audience_country: inputs.country.value.trim() || null,
-          p_audience_languages: languages,
-          p_audience_size_estimate: audience
-        });
-        if (saveError) throw saveError;
-        for (const platform of ["tiktok", "youtube"]) {
-          const values = socialInputs[platform];
-          const handle = values.handle.value.trim();
-          const url = values.url.value.trim();
-          if (!handle && !url) continue;
-          if (!handle || !/^https?:\/\//i.test(url)) throw new Error("Complétez le nom et le lien de chaque profil commencé.");
-          const followers = values.followers.value.trim() ? Number(values.followers.value) : null;
-          if (followers !== null && (!Number.isSafeInteger(followers) || followers < 0)) throw new Error("Le nombre d'abonnés doit être un entier positif.");
-          const { error: socialError } = await client.rpc("influencer_social_account_save", {
-            p_platform: platform,
-            p_handle: handle,
-            p_profile_url: url,
-            p_follower_count: followers
-          });
-          if (socialError) throw socialError;
-        }
-        if (submitNow) {
-          const { error: submitError } = await client.rpc("influencer_application_submit");
-          if (submitError) throw submitError;
-          statusLine.textContent = "Votre candidature a été envoyée.";
-        } else {
-          statusLine.textContent = "Brouillon enregistré.";
-        }
-        await showAmbassador();
-      } catch (error) {
-        statusLine.textContent = "Impossible de terminer : " + humanError(error);
-      } finally {
-        saveButton.disabled = false;
-        submitButton.disabled = false;
-      }
-    }
-    saveButton.addEventListener("click", () => saveAll(false));
-    submitButton.addEventListener("click", () => saveAll(true));
     if (window.VAlexLocale) window.VAlexLocale.refresh();
   } catch (error) {
     loading.remove();
-    message(page, "Le programme n'a pas pu être chargé : " + humanError(error), "error");
+    message(page, "Le programme n’a pas pu être chargé : " + humanError(error), "error");
   }
 }
 
