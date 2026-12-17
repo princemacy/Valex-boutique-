@@ -3339,7 +3339,7 @@ const V={
               <div class="gsibox vlogin__gsi" id="gsiBox" hidden></div>
               <button class="vlogin__google" id="gIn" type="button"><span class="google-mark" aria-hidden="true">G</span>Continuer avec Google</button>
             </div>
-            <p class="vlogin__legal"><a href="/a-propos">À propos</a> · <a href="/faq">FAQ</a> · <a href="#/conditions">Conditions</a> · <a href="#/confidentialite">Confidentialité</a></p>
+            <p class="vlogin__legal"><a href="/a-propos">À propos</a> · <a href="/faq">FAQ</a> · <a href="#/conditions">Conditions</a> · <a href="#/confidentialite">Confidentialité</a> · <a href="mailto:contact@valexboutique.store">Contact</a></p>
           </div>
         </section>`);
       const vloginRoot=$('.vlogin'),vloginScene=$('.vlogin__brand'),vloginSvg=$('#vlogin-logo');
@@ -3423,7 +3423,7 @@ const V={
       '<div class="field" style="margin-bottom:0"><label for="pfD">Département</label>'+selDept('pfD',p.department)+'</div></div>'+
       '<div class="card__f"><button class="btn btn--pri" id="pfSave">Enregistrer</button>'+
       '<button class="btn" id="outBtn" style="margin-left:auto">Se déconnecter</button></div></div>'+
-      '<p class="t-small" style="text-align:center;margin-top:16px"><a href="/a-propos">À propos</a> · <a href="/faq">FAQ</a> · <a href="#/aide">Aide</a> · <a href="#/conditions">Conditions</a> · <a href="#/confidentialite">Confidentialité</a></p>');
+      '<p class="t-small" style="text-align:center;margin-top:16px"><a href="/a-propos">À propos</a> · <a href="/faq">FAQ</a> · <a href="#/aide">Aide</a> · <a href="#/conditions">Conditions</a> · <a href="#/confidentialite">Confidentialité</a> · <a href="mailto:contact@valexboutique.store">Contact</a></p>');
     telOnly('#pfP');
     $('#pfSave').onclick=async ()=>{
       busy('#pfSave',true,'…');
@@ -4409,7 +4409,7 @@ const V={
     if(id)return this.supportThread(String(id).split('?')[0],MP);
     this.set('<div class="phead enter"><div class="phead__t"><h1>Assistance</h1>'+
       '<p>Une question sur un compte, une commande, un paiement ou une publicité. Un agent vous répond ici.</p></div>'+
-      '<a class="btn btn--sm" href="#/aide">'+ico('help')+'Aide</a></div>'+
+      '<a class="btn btn--sm" href="#/aide">'+ico('help')+'Aide</a></div>'+'<div class="card enter" style="margin-top:12px"><div class="card__h"><h3>Contacter Valex par email</h3></div><div class="card__b stack">'+'<p class="t-small">Assistance clients : <a href="mailto:support@valexboutique.store">support@valexboutique.store</a></p>'+'<p class="t-small">Contact général : <a href="mailto:contact@valexboutique.store">contact@valexboutique.store</a></p>'+'<p class="t-small">Facturation : <a href="mailto:facturation@valexboutique.store">facturation@valexboutique.store</a></p>'+'<p class="t-small">Vendeurs : <a href="mailto:vendeurs@valexboutique.store">vendeurs@valexboutique.store</a></p>'+'<p class="t-small">Partenariats : <a href="mailto:partenariat@valexboutique.store">partenariat@valexboutique.store</a></p>'+'</div></div>'+
       '<div id="spBody">'+skeleton(2,'messageThread')+'</div>');
     if(!MP){
       $('#spBody').innerHTML='<div class="card enter"><div class="card__b stack">'+
@@ -4679,7 +4679,7 @@ Object.assign(V,{
         '<span class="trust__pt" style="animation-delay:.16s">'+ico('money',2)+'Paiement centralisé VAlex</span>'+
         '<span class="trust__pt" style="animation-delay:.22s">'+ico('shield',2)+'Boutiques vérifiées une par une</span>'+
         '<span class="trust__pt" style="animation-delay:.28s">'+ico('pin',2)+'Vendeurs haïtiens</span></div></div>'+
-      '<p class="t-small" style="text-align:center;margin-top:18px"><a href="/a-propos">À propos</a> · <a href="/faq">FAQ</a> · <a href="#/conditions">Conditions</a> · <a href="#/confidentialite">Confidentialité</a> · <a href="#/aide">Aide</a></p>');
+      '<p class="t-small" style="text-align:center;margin-top:18px"><a href="/a-propos">À propos</a> · <a href="/faq">FAQ</a> · <a href="#/conditions">Conditions</a> · <a href="#/confidentialite">Confidentialité</a> · <a href="#/aide">Aide</a> · <a href="mailto:contact@valexboutique.store">Contact</a></p>');
     const q=$('#q'); q.addEventListener('keydown',e=>{if(e.key==='Enter'&&q.value.trim())go('#/recherche/'+encodeURIComponent(q.value.trim()));});
     const tr=$('#heroT'); tr.addEventListener('scroll',()=>{const i=Math.round(tr.scrollLeft/tr.clientWidth);
       $$('#heroD button').forEach((b,k)=>b.classList.toggle('on',k===i));},{passive:true});
