@@ -60,8 +60,30 @@ jobs:
         run: python -m pip install --disable-pip-version-check pglast
       - name: Parse PostgreSQL migration
         run: python scripts/parse_partner_migration.py
+      - name: Parse adaptive product catalog migration
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from pglast import parse_sql
+
+          migration = Path("supabase/migrations/20261217160000_adaptive_product_catalog.sql")
+          statements = parse_sql(migration.read_text(encoding="utf-8"))
+          if not statements:
+              raise SystemExit("La migration du catalogue adaptatif est vide.")
+          print(f"Migration du catalogue adaptatif valide : {len(statements)} instructions SQL.")
+          PY
+      - name: Run adaptive product catalog regression tests
+        run: node --test tests/adaptive-product-catalog.test.mjs
       - name: Create minimal existing-VAlex schema fixture
         run: psql -v ON_ERROR_STOP=1 -f scripts/partner-migration-fixture.sql
+      - name: Create disposable database for the adaptive product catalog
+        run: createdb --maintenance-db="$PGDATABASE" adaptive_catalog_ci
+      - name: Create adaptive catalog schema fixture
+        run: psql --dbname=adaptive_catalog_ci -v ON_ERROR_STOP=1 -f scripts/adaptive-catalog-migration-fixture.sql
+      - name: Apply adaptive catalog migration to disposable PostgreSQL
+        run: psql --dbname=adaptive_catalog_ci -v ON_ERROR_STOP=1 -f supabase/migrations/20261217160000_adaptive_product_catalog.sql
+      - name: Exercise digital delivery, refund revocation, mixed stock and buyer limits
+        run: psql --dbname=adaptive_catalog_ci -v ON_ERROR_STOP=1 -f scripts/adaptive-catalog-migration-smoke.sql
       - name: Apply feature migration to disposable PostgreSQL
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261206102149_seller_partner_contracts_wallet.sql
       - name: Apply dashboard RPC migration to disposable PostgreSQL
