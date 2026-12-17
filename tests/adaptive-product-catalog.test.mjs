@@ -76,3 +76,9 @@ test("service listings cannot be quick-added as physical stock", () => {
   assert.match(site, /p\.rayon_slug!=='services'/);
   assert.match(site, /Contacter la boutique/);
 });
+
+test("adding a replacement file does not unpublish an already-published digital product", () => {
+  assert.match(site, /const keepDraft=status==='published'&&\(!p\|\|p\.status!=='published'\)&&waitingForAi/);
+  assert.match(site, /const saveAsDraft=keepDraft\|\|\(pendingDigitalUpload&&\(!p\|\|p\.status!=='published'\)\)/);
+  assert.match(site, /if\(status==='published'&&saveAsDraft&&mediaModeration\.pending===0&&mediaModeration\.rejected===0&&mediaModeration\.approved>0\)/);
+});
