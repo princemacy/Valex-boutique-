@@ -438,7 +438,23 @@ function detail(x){
   const c=$('cp');if(c)c.onclick=()=>{navigator.clipboard?navigator.clipboard.writeText(x.ref).then(()=>toast('Référence VAlex copiée.'),()=>toast('Copie impossible.')):toast('Copie impossible.')};
   openOv();
 }
-let tt;function toast(m){const e=$('toast');e.textContent=m;e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,3200)}
+let tt;function toastKind(message,requested){
+  if(requested==='error'||requested==='success'||requested==='info')return requested;
+  const text=String(message||'').toLocaleLowerCase('fr');
+  if(/félicitations|copié|copiée|enregistré|enregistrée|confirmé|confirmée|crédité|créditée|transmis|transmise|activé|activée|réception confirmée/.test(text))return 'success';
+  if(/impossible|indisponible|introuvable|invalide|refus|refusé|refusée|pas pu|ne peut|n'est pas|n’est pas|aucun |aucune |insuffisant|minimum|maximum|autorisé|autorisée|doit |doivent |obligatoire|erreur|échoué|échec|hors ligne|réessayez|réessay|saisissez|entrez |choisissez|indiquez|confirmez|trop |limite|denied|forbidden/.test(text))return 'error';
+  return 'info';
+}
+function toast(m,kind){
+  const e=$('toast'),type=toastKind(m,kind);
+  e.textContent=String(m==null?'':m);
+  e.classList.remove('toast--error','toast--success','toast--info');
+  e.classList.add('toast--'+type);
+  e.setAttribute('role',type==='error'?'alert':'status');
+  e.setAttribute('aria-live',type==='error'?'assertive':'polite');
+  e.hidden=false;
+  clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,type==='error'?5200:3600);
+}
 
 $('bin').onclick=()=>openSheet('in');$('bout').onclick=()=>openSheet('out');$('btransfer').onclick=()=>openTransfer();
 $('bhist').onclick=()=>$('hist').scrollIntoView({behavior:'smooth'});
