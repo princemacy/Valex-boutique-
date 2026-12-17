@@ -206,6 +206,7 @@ declare
   me uuid := auth.uid(); it jsonb; v record; d record; pay record;
   nm text; ph text; dep text; cty text; lmk text; q int; lt bigint;
   sub bigint := 0; ship bigint := 0; n_def boolean; n_max bigint; oid uuid; onum text; n int := 0;
+  n_bought bigint := 0;
   has_physical boolean := false; has_digital boolean := false; has_service boolean := false;
 begin
   if me is null then raise exception 'Connectez-vous pour commander.'; end if;
@@ -268,7 +269,7 @@ begin
   returning id, number into oid, onum;
 
   for it in select * from jsonb_array_elements(p_items) loop
-    select pv.*, pr.title, pr.shop_id as sid, pr.status as pst, pr.is_demo as demo, pr.cod_ok as cod, pr.product_type as ptype,
+    select pv.*, pr.title, pr.shop_id as sid, pr.status as pst, pr.is_demo as demo, pr.cod_ok as cod, pr.product_type as ptype, pr.max_per_buyer as pmax,
       coalesce(
         (select i.storage_path from public.product_images i where i.product_id = pr.id and i.variant_id = pv.id order by i.is_primary desc, i.position limit 1),
         (select i.storage_path from public.product_images i where i.product_id = pr.id and i.variant_id is null and i.color = pv.color order by i.is_primary desc, i.position limit 1),
@@ -282,6 +283,19 @@ begin
     if v.ptype='physical' and p_payment = 'cash' and not v.cod then raise exception '« % » : le vendeur demande le paiement avant la livraison.', v.title; end if;
     q := (it->>'qty')::int;
     if q < 1 then raise exception 'Quantité invalide.'; end if;
+    if v.pmax is not null and v.pmax >= 1 then
+      -- Serialize per buyer/product so two concurrent checkouts cannot bypass the same limit.
+      perform pg_advisory_xact_lock(hashtext(me::text),hashtext(v.product_id::text));
+      select coalesce(sum(oi.qty),0) into n_bought
+      from public.order_items oi
+      join public.orders o on o.id=oi.order_id
+      where oi.product_id=v.product_id
+        and o.buyer_id=me
+        and coalesce(o.fulfillment_state,'') not in ('cancelled','refunded','expired');
+      if n_bought + q > v.pmax then
+        raise exception 'La limite de % exemplaire(s) par acheteur est atteinte pour « % ».',v.pmax,v.title;
+      end if;
+    end if;
     if v.ptype<>'digital' and v.stock < q then raise exception 'Stock insuffisant pour « % » (reste %).', v.title, v.stock; end if;
     lt := public.line_total(v.price_cents, v.lot3_cents, v.lot12_cents, q);
     if v.ptype='physical' then
