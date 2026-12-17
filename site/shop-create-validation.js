@@ -113,7 +113,12 @@
         const error = ageWrapper.querySelector(".err");
         if (error) error.textContent = "Confirmez un âge compris entre 18 et 120 ans.";
       }
-      markField(ageField, ageValid, "Confirmez un âge compris entre 18 et 120 ans.");
+      if (ageValid) ageField.removeAttribute("aria-invalid");
+      else ageField.setAttribute("aria-invalid", "true");
+      if (ageConsent) {
+        if (consentValid) ageConsent.removeAttribute("aria-invalid");
+        else ageConsent.setAttribute("aria-invalid", "true");
+      }
       if (!ageValid) {
         issues.push({
           label: "Âge",
