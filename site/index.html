@@ -4011,9 +4011,20 @@ const V={
         };
         const av=$('#addVar'); if(av)av.onclick=()=>{collect();
           d.vars.push({id:null,size:'',color:'',price:d.price||'',lot3:'',lot12:'',stock:1,measures:{},open:false});paint();};
-        $$('[data-rm]').forEach(b=>b.onclick=()=>{collect();
-          const v=d.vars[+b.dataset.rm]; if(v.id)d.removedVars.push(v.id);
-          d.vars.splice(+b.dataset.rm,1); paint();});
+        $('[data-rm]').forEach(b=>b.onclick=()=>{
+          collect();
+          const removeIndex=Number(b.dataset.rm);
+          const v=d.vars[removeIndex];
+          if(v&&v.id)d.removedVars.push(v.id);
+          d.imgs.forEach(im=>{
+            const key=String(im.variantKey||'');
+            if(!key.startsWith('new:'))return;
+            const variantIndex=Number(key.slice(4));
+            if(variantIndex===removeIndex)im.variantKey='';
+            else if(variantIndex>removeIndex)im.variantKey='new:'+(variantIndex-1);
+          });
+          d.vars.splice(removeIndex,1); paint();
+        });
         $$('[data-mes]').forEach(b=>b.onclick=()=>{collect();
           d.vars[+b.dataset.mes].open=!d.vars[+b.dataset.mes].open; paint();});
         const refreshLotPreviews=()=>{d.vars.forEach((v,i)=>{const price=toCents(v.price||d.price);[[3,v.lot3,'lot3'],[12,v.lot12,'lot12']].forEach(([n,raw,key])=>{const host=$('#v'+i+'_'+key+'_preview');if(!host)return;const lot=toCents(raw);const regular=price*n;host.innerHTML=price>0&&lot>0&&lot<regular?'<s>Prix normal : '+gds(regular)+'</s><strong>Prix du lot : '+gds(lot)+'</strong><em>−'+Math.round((regular-lot)/regular*100)+'% · économie '+gds(regular-lot)+'</em>':'';});});};
@@ -4105,7 +4116,8 @@ const V={
         const {data:stagedRows,error:stagedError}=stagedPaths.length?await sb.from('media_assets').select('bucket,status,storage_path').eq('shop_id',S.shop.id).eq('bucket','media-staging').in('storage_path',stagedPaths):{data:[],error:null};
         if(stagedError)throw stagedError;
         const waitingForAi=(stagedRows||[]).length>0;
-        const keepDraft=status==='published'&&(!p||p.status!=='published')&&(waitingForAi||d.productType==='digital');
+        const pendingDigitalUpload=d.productType==='digital'&&d.digitalFiles.some(file=>!file.saved);
+        const keepDraft=status==='published'&&(waitingForAi||pendingDigitalUpload);
         const body={
           shop_id:S.shop.id, category_id:d.category_id, declared_category_id:d.category_id,
           title:String(d.title).trim(), description:String(d.description).trim(),
@@ -4143,7 +4155,7 @@ const V={
           const v=d.vars[0];
           const {data:def}=await sb.from('product_variants').select('id').eq('product_id',pid).limit(1);
           const payload={product_id:pid,size:null,color:null,lot3_cents:v.lot3?toCents(v.lot3):null,lot12_cents:v.lot12?toCents(v.lot12):null,price_cents:toCents(v.price||d.price),
-            stock:d.productType==='digital'?2147483647:(Number(v.stock)||0),measures:v.measures,is_default:true,position:0};
+            stock:d.productType==='digital'?1:(Number(v.stock)||0),measures:v.measures,is_default:true,position:0};
           if(def&&def.length){ const {error}=await sb.from('product_variants').update(payload).eq('id',def[0].id); if(error)throw error; v.id=def[0].id; }
           else { const {data:createdVariant,error}=await sb.from('product_variants').insert(payload).select('id').single(); if(error)throw error; v.id=createdVariant.id; }
           /* Une bascule variantes → simple laisse des lignes en trop. */
