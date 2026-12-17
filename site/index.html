@@ -5535,11 +5535,8 @@ Object.assign(V,{
     const buyer=o.buyer_id===S.user.id;
     if(!buyer){go('#/commandes');return;}
     const {data:code}=await sb.rpc('my_receipt_code',{o:o.id});
-    const productIds=[...new Set((o.order_items||[]).map(it=>it.product_id).filter(Boolean))];
-    const {data:productMeta}=productIds.length?await sb.from('products').select('id,product_type').in('id',productIds):{data:[],error:null};
-    const productTypes=new Map((productMeta||[]).map(x=>[x.id,x.product_type||'physical']));
-    const digitalProductIds=[...productTypes.entries()].filter(([,type])=>type==='digital').map(([pid])=>pid);
-    const digitalOnly=digitalProductIds.length>0&&digitalProductIds.length===productIds.length;
+    const digitalProductIds=[...new Set((o.order_items||[]).filter(it=>it.product_type==='digital').map(it=>it.product_id).filter(Boolean))];
+    const digitalOnly=(o.order_items||[]).length>0&&(o.order_items||[]).every(it=>it.product_type==='digital');
     const digitalPaid=['received','paid'].includes(o.payment_status)&&!['refund_pending','refunded','cancelled','expired'].includes(o.fulfillment_state);
     let digitalDownloads=[];
     if(digitalPaid&&digitalProductIds.length){
