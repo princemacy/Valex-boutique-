@@ -3980,8 +3980,16 @@ const V={
           collect();
           if(d.productType!=='physical'){
             d.has_variants=false;
+            if(d.vars[0]){d.vars[0].stock=1;d.vars[0].size='';d.vars[0].color='';}
             const root=S.rayons.find(x=>x.slug===(d.productType==='digital'?'numerique':'services'));
             if(root){const first=subsOf(root.id)[0];if(first)d.category_id=first.id;}
+          }else{
+            const current=rayonOf(d.category_id);
+            if(current&&['numerique','services'].includes(current.slug)){
+              const physicalRoot=S.rayons.find(x=>!['numerique','services'].includes(x.slug));
+              const first=physicalRoot?subsOf(physicalRoot.id)[0]:null;
+              if(first)d.category_id=first.id;
+            }
           }
           paint();score();
         };
@@ -4155,7 +4163,7 @@ const V={
           const v=d.vars[0];
           const {data:def}=await sb.from('product_variants').select('id').eq('product_id',pid).limit(1);
           const payload={product_id:pid,size:null,color:null,lot3_cents:v.lot3?toCents(v.lot3):null,lot12_cents:v.lot12?toCents(v.lot12):null,price_cents:toCents(v.price||d.price),
-            stock:d.productType==='digital'?1:(Number(v.stock)||0),measures:v.measures,is_default:true,position:0};
+            stock:d.productType==='physical'?(Number(v.stock)||0):1,measures:v.measures,is_default:true,position:0};
           if(def&&def.length){ const {error}=await sb.from('product_variants').update(payload).eq('id',def[0].id); if(error)throw error; v.id=def[0].id; }
           else { const {data:createdVariant,error}=await sb.from('product_variants').insert(payload).select('id').single(); if(error)throw error; v.id=createdVariant.id; }
           /* Une bascule variantes → simple laisse des lignes en trop. */
