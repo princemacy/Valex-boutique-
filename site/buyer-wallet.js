@@ -285,7 +285,7 @@ function renderCard(){
 <div class="l-sheen" style="opacity:${t.sheen};background:linear-gradient(100deg,rgba(255,255,255,0),${t.sc} 50%,rgba(255,255,255,0))"></div>${sp}
 <div class="l-body" style="color:${t.ink}">
  <div class="row">
-  <div class="identity-mark"><svg width="26" height="30" viewBox="0 0 26 30" role="img" aria-label="VAlex"><path d="M1 2H7.5L13 15.5L18.5 2H25L15.5 23H10.5Z" fill="currentColor"/><rect x="5" y="26" width="16" height="3" rx="1.5" fill="#FF6A00"/></svg><div class="identity-values"><div class="identity-copy"><span>IDENTIFIANT VALEX</span><strong>${esc(S.identifier||"487")}</strong></div><div class="identity-copy"><span>NUMÉRO DE COMPTE</span><strong>${esc(S.identity)}</strong></div></div></div>
+  <div class="identity-mark"><svg width="26" height="30" viewBox="0 0 26 30" role="img" aria-label="VAlex"><path d="M1 2H7.5L13 15.5L18.5 2H25L15.5 23H10.5Z" fill="currentColor"/><rect x="5" y="26" width="16" height="3" rx="1.5" fill="#FF6A00"/></svg><div class="identity-values"><div class="identity-copy"><span>IDENTIFIANT VALEX</span><strong>+(${esc(S.identifier||"487")}) ${esc(S.identity)}</strong></div></div></div>
   <div class="pill" style="color:${t.ink};background:${t.dark?'rgba(255,255,255,.14)':'rgba(255,255,255,.55)'};box-shadow:inset 0 0 0 1px ${t.dark?'rgba(255,255,255,.28)':'rgba(0,0,0,.10)'}">Palier ${t.n}</div>
  </div>
  <div style="flex:1"></div>
@@ -417,7 +417,7 @@ function setupPayout(){
 }
 function openTransfer(){
  $('st').textContent='Envoyer de l’argent VAlex';
- $('sb').innerHTML='<p class="hint">Transfert interne sans frais de passerelle. VAlex retient une commission de 5 % sur le montant envoyé.</p><div class="fld"><label for="to-user">Numéro VAlex ou nom d’utilisateur</label><input class="inp" id="to-user" autocomplete="off" placeholder="1234567 ou @nom"></div><div class="fld"><label for="transfer-amt">Montant brut (GDS)</label><input class="inp" id="transfer-amt" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="Minimum 1 GDS"></div><div class="sum" id="transfer-preview"></div><p class="err" id="err" role="alert"></p><button class="cta" id="transfer-go">Confirmer le transfert</button><button class="ghost" id="cancel">Annuler</button>';
+ $('sb').innerHTML='<p class="hint">Transfert interne sans frais de passerelle. VAlex retient une commission de 5 % sur le montant envoyé.</p><div class="fld"><label for="to-user">Numéro VAlex ou nom d’utilisateur</label><input class="inp" id="to-user" autocomplete="off" placeholder="+(487) 1234567 ou @nom"></div><div class="fld"><label for="transfer-amt">Montant brut (GDS)</label><input class="inp" id="transfer-amt" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="Minimum 1 GDS"></div><div class="sum" id="transfer-preview"></div><p class="err" id="err" role="alert"></p><button class="cta" id="transfer-go">Confirmer le transfert</button><button class="ghost" id="cancel">Annuler</button>';
  const preview=()=>{const a=Math.floor(Number($('transfer-amt').value)||0),fee=Math.round(a*500)/10000,net=a-fee;$('transfer-preview').innerHTML='<div><span>Commission VAlex (5 %)</span><span>'+fmtMoney(fee)+' GDS</span></div><div><span>Net destinataire</span><span>'+fmtMoney(net)+' GDS</span></div><div><span>Total débité</span><span>'+fmtMoney(a)+' GDS</span></div>'};
  $('transfer-amt').oninput=preview;preview();$('cancel').onclick=closeSheet;
  const transferIntentStorageKey='valex_wallet_transfer_intent_v1';
