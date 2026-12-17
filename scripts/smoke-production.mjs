@@ -250,7 +250,7 @@ async function checkShopCreationValidation(browser) {
     ].join("");
   });
 
-  await page.locator("#wiz #nx").click();
+  await page.locator("#wiz #nx").evaluate((button) => button.click());
   const notice = page.locator("#vx-shop-create-notice");
   await notice.waitFor({ state: "visible", timeout: 5000 });
   assert.match(await notice.innerText(), /Nom de la boutique/);
