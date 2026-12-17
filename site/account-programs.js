@@ -1,4 +1,4 @@
-// VAlex — menus du compte, programme Influenceur / Ambassadeur et zones de livraison.
+// VAlex — menus du compte, programme Ambassadeur et zones de livraison.
 // Les lectures/écritures du programme passent uniquement par les RPC réels de Supabase.
 
 const rootView = () => document.getElementById("view");
@@ -350,6 +350,12 @@ async function renderAmbassadorSection(page, client, user, application) {
     return;
   }
   if (application.status !== "approved") return;
+  const responseEmail = String(details.account_email || user?.email || "votre adresse e-mail");
+  if (application.approval_email_status === "accepted_by_provider") {
+    message(stateCard, "Votre candidature est approuvée. Vérifiez votre boîte e-mail à l’adresse " + responseEmail + ", ainsi que vos courriers indésirables. Le service d’envoi a accepté le message contenant le lien d’installation d’Ambassadeur VAlex ; cela ne confirme pas encore son arrivée dans votre boîte.", "success");
+  } else {
+    message(stateCard, "Votre candidature est approuvée. L’envoi du lien d’installation à " + responseEmail + " n’est pas encore confirmé. Contactez l’assistance VAlex pour recevoir le lien officiel.", "warning");
+  }
 
   const [summaryResult, codeResult, shopsResult, invitationsResult] = await Promise.all([
     client.rpc("influencer_dashboard_summary"),
