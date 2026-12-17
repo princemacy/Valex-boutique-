@@ -39,7 +39,7 @@
 
     frame = document.createElement("iframe");
     frame.title = "Mon portefeuille VAlex";
-    frame.src = "/buyer-wallet.html?embed=1&v=20261217-account-number-random1" +
+    frame.src = "/buyer-wallet.html?embed=1&v=20261217-identifier-format1" +
       (info.payment ? "&payment=" + encodeURIComponent(info.payment) : "");
     frame.setAttribute("allow", "clipboard-read; clipboard-write");
     frame.style.cssText = "display:block;width:100%;height:100%;border:0;background:#fff";

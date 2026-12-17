@@ -201,6 +201,8 @@ test("Tranzak parses API decimal amounts without floating-point rounding", () =>
 test("Tranzak wallet support preserves the permanent +487 buyer identity", () => {
   assert.match(wallet, /my_buyer_wallet_identity/);
   assert.match(wallet, /IDENTIFIANT VALEX/);
+  assert.match(wallet, /\+\(\$\{esc\(S\.identifier\|\|"487"\)\}\) \$\{esc\(S\.identity\)\}/);
+  assert.match(wallet, /placeholder="\+\(487\) 1234567 ou @nom"/);
   assert.match(wallet, /let \[w,t,top,wd,payout,identity\]/);
   assert.ok(wallet.includes("/^[1-9][0-9]{6}$/"));
   assert.match(wallet, /provider:provider/);
