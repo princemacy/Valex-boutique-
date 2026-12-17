@@ -5535,6 +5535,30 @@ Object.assign(V,{
     const buyer=o.buyer_id===S.user.id;
     if(!buyer){go('#/commandes');return;}
     const {data:code}=await sb.rpc('my_receipt_code',{o:o.id});
+    const productIds=[...new Set((o.order_items||[]).map(it=>it.product_id).filter(Boolean))];
+    const {data:productMeta}=productIds.length?await sb.from('products').select('id,product_type').in('id',productIds):{data:[],error:null};
+    const productTypes=new Map((productMeta||[]).map(x=>[x.id,x.product_type||'physical']));
+    const digitalProductIds=[...productTypes.entries()].filter(([,type])=>type==='digital').map(([pid])=>pid);
+    const digitalOnly=digitalProductIds.length>0&&digitalProductIds.length===productIds.length;
+    const digitalPaid=['received','paid'].includes(o.payment_status)&&!['refund_pending','refunded','cancelled','expired'].includes(o.fulfillment_state);
+    let digitalDownloads=[];
+    if(digitalPaid&&digitalProductIds.length){
+      const {data:assets}=await sb.from('product_digital_assets').select('id,product_id,storage_path,file_name,mime_type,bytes,position')
+        .in('product_id',digitalProductIds).eq('is_active',true).order('position');
+      const signed=await Promise.all((assets||[]).map(async asset=>{
+        const {data:url,error}=await sb.storage.from('digital-deliveries').createSignedUrl(asset.storage_path,120);
+        return !error&&url?.signedUrl?{...asset,url:url.signedUrl}:null;
+      }));
+      digitalDownloads=signed.filter(Boolean);
+    }
+    const fileSize=n=>{const b=Math.max(0,Number(n)||0);return b<1024?b+' o':b<1048576?(b/1024).toFixed(1)+' Ko':(b/1048576).toFixed(1)+' Mo';};
+    const digitalCard=digitalProductIds.length
+      ?'<div class="card enter" style="margin-top:14px"><div class="card__h">'+ico('download')+'<h3>Fichiers numériques</h3></div><div class="card__b">'+
+        (digitalDownloads.length?'<p class="t-small">Paiement confirmé. Vos fichiers sont disponibles. Les liens sont temporaires ; revenez ici pour en générer de nouveaux.</p><div style="display:grid;gap:9px;margin-top:12px">'+
+          digitalDownloads.map(file=>'<a class="pick" href="'+attr(file.url)+'" download="'+attr(file.file_name)+'" target="_blank" rel="noopener"><span style="flex:1;min-width:0"><strong style="display:block;overflow-wrap:anywhere">'+esc(file.file_name)+'</strong><span class="t-small">'+esc(file.mime_type)+' · '+fileSize(file.bytes)+'</span></span><span>'+ico('download')+'</span></a>').join('')+'</div>'
+        :digitalPaid?'<p class="t-small">Le paiement est confirmé, mais aucun fichier actif n’est disponible. Contactez la boutique pour assistance.</p>'
+        :'<p class="t-small">Le téléchargement sera débloqué automatiquement après confirmation du paiement en ligne via VAlex.</p>')+'</div></div>'
+      :'';
     const ev=(o.order_events||[]).sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
     const steps=['pending','confirmed','shipped','delivered'], si=steps.indexOf(o.status);
     const sh=o.shops||{};
@@ -5547,9 +5571,10 @@ Object.assign(V,{
         '<span class="citem__b"><strong>'+esc(it.title)+'</strong><span class="t-small">'+esc(it.variant_label||'')+' × '+it.qty+'</span></span><b class="price">'+gds(it.line_total_cents||it.unit_price_cents*it.qty)+'</b></div></div>').join('')+
       '</div><div class="card__f" style="display:block">'+
       '<div class="sumline"><span>Articles</span><span>'+gds(o.subtotal_cents)+'</span></div>'+
-      '<div class="sumline"><span>Livraison</span><span>'+(o.delivery_mode==='pickup'?'Retrait sur place':gds(o.shipping_cents))+'</span></div>'+
+      '<div class="sumline"><span>'+(digitalOnly?'Livraison numérique':'Livraison')+'</span><span>'+(digitalOnly?'Automatique après paiement':(o.delivery_mode==='pickup'?'Retrait sur place':gds(o.shipping_cents)))+'</span></div>'+
       '<div class="sumline total"><span>Total</span><b>'+gds(o.total_cents)+'</b></div>'+
       '<p class="t-small">'+PAY_LABEL[o.payment_method]+(o.payment_ref?' · transaction '+esc(o.payment_ref):'')+' · '+({unpaid:'à payer',declared:'paiement déclaré, en vérification',received:'paiement reçu par le vendeur'})[o.payment_status]+'</p></div></div>'+
+      digitalCard+
       (o.delivery_mode==='delivery'?'<div class="card enter" style="margin-top:14px"><div class="card__b"><strong class="t-h3">Livraison</strong><p class="t-small" style="margin-top:6px">'+esc(o.ship_name||'')+' · +509 '+esc(o.ship_phone||'')+'<br>'+esc(o.ship_city||'')+', '+esc(o.ship_department||'')+' — '+esc(o.ship_landmark||'')+'</p></div></div>':'')+
       '<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>Historique</h3></div><div class="card__b"><ul class="tl">'+ev.map(e=>'<li><b>'+esc(EVENT_LABEL[e.status]||e.status)+'</b><span>'+fdt(e.created_at)+(e.note?' · '+esc(e.note):'')+'</span></li>').join('')+'</ul></div></div>'+
       '<div class="btn-row enter" style="margin-top:14px">'+
