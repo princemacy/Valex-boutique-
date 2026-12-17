@@ -5,6 +5,7 @@ const baseUrl = (process.env.BASE_URL || "https://127.0.0.1:8787").replace(/\/$/
 const expectedMarkers = [
   "sentry-monitor.js?v=20261209-privacy",
   "account-wallet.js?v=20261217-account-number-random1",
+  "shop-create-validation.js?v=20261217-shop-errors1",
 ];
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
