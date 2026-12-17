@@ -3170,7 +3170,8 @@ const V={
       const ac=$('#addCart'); if(ac)ac.onclick=()=>{
         if(!sel)return toast('Choisissez une variante.');
         const line=S.cart.find(x=>x.variantId===sel.id);
-        if(line&&line.qty>=sel.stock)return toast('Stock maximum atteint.');
+        const limit=p.product_type==='digital'?1:Math.min(sel.stock,Number(p.max_per_buyer)||sel.stock);
+        if(line&&line.qty>=limit)return toast(p.product_type==='digital'?'Un seul exemplaire numérique peut être acheté par commande.':'Stock maximum atteint.');
         cartAdd(sel.id,1); topbar('back',{title:'Produit'}); toast('Ajouté au panier.');};
       $('#favBtn').onclick=async ()=>{
         if(!S.user)return toast('Connectez-vous pour garder vos favoris.');
@@ -3228,7 +3229,7 @@ const V={
     this.set(skeleton(2,'cart'));
     const ids=S.cart.map(l=>l.variantId);
     const {data:vs,error}=await sb.from('product_variants')
-      .select('*, products(id,title,status,product_type,shop_id, shops(id,name,slug,city), product_images(storage_path,is_primary,position))')
+      .select('*, products(id,title,status,product_type,max_per_buyer,shop_id, shops(id,name,slug,city), product_images(storage_path,is_primary,position))')
       .in('id',ids);
     if(error){fail(error,'Panier');return;}
     /* On retire silencieusement les lignes dont le produit a été
@@ -3274,7 +3275,7 @@ const V={
           '<span class="citem__b"><strong>'+esc(v.products.title)+'</strong>'+
           (label?'<span class="t-small">'+esc(label)+'</span>':'')+
           '<span class="t-small">'+gds(v.price_cents)+' · stock '+v.stock+'</span></span>'+
-          '<span class="qty"><button data-m="'+attr(v.id)+'">−</button><span>'+q+'</span><button data-pl="'+attr(v.id)+'" data-max="'+attr(v.stock)+'">+</button></span></div>';
+          '<span class="qty"><button data-m="'+attr(v.id)+'">−</button><span>'+q+'</span><button data-pl="'+attr(v.id)+'" data-max="'+attr(Math.min(v.stock,Number(v.products.max_per_buyer)||v.stock))+'">+</button></span></div>';
         }).join('')+'</div>'+
         '<div class="card__f"><span class="t-small">'+(g.mode==='digital'?'Livraison numérique après confirmation du paiement':('Livraison : '+(g.ship?gds(g.ship):(g.mode==='pickup'?'retrait sur place':'incluse'))))+'</span></div></div>';
       }).join('')+
@@ -4123,7 +4124,7 @@ const V={
           ship_fee_cents:d.productType==='physical'&&d.ship==='fee'?toCents(d.shipFee):null,
           sell_unit:d.productType==='physical'?(d.sellUnit||'piece'):'piece',
           units_per_pack:d.productType==='physical'&&d.sellUnit&&d.sellUnit!=='piece'&&Number(d.perPack)>=2?Math.round(Number(d.perPack)):null,
-          max_per_buyer:Number(d.maxBuyer)>=1?Math.round(Number(d.maxBuyer)):null
+          max_per_buyer:d.productType==='digital'?1:(d.productType==='physical'&&Number(d.maxBuyer)>=1?Math.round(Number(d.maxBuyer)):null)
         };
         let pid=id;
         if(id){
