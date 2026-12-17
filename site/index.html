@@ -10860,7 +10860,7 @@ const wiz={
     <div class="btn-row btn-row--split" style="margin-top:20px">
       ${first?'<span></span>':'<button class="btn btn--ghost" id="pv">Retour</button>'}
       <button class="btn ${first?'btn--mango':'btn--pri'}" id="nx">${first?'Ouvrir ma boutique':'Continuer'}</button></div>`;},
-  b_boutique(){const s=this.d.shop;
+  b_boutique(){const s=this.d.shop,first=this.role==='shop-only';
     telOnly('#f_sp'); bindCity('#f_sd','#f_sc',s.city);
     const rf=$('#f_ref'); if(rf)rf.addEventListener('input',()=>{rf.value=rf.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8);});
     $('#f_sn').addEventListener('input',e=>{$('#slugH').textContent=e.target.value.trim()?'Adresse : /'+slugify(e.target.value):'';});
