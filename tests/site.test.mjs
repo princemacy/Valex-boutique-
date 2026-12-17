@@ -2136,3 +2136,10 @@ test("le contrôle de finalisation avant boutique ne traite pas l'adresse ni l'�
   assert.match(html, /ageNeedsConfirm:S\.profile\.age==null/);
   assert.match(html, /confirm_shop_age/);
 });
+
+
+test("le gestionnaire du formulaire boutique définit son propre état de parcours avant le clic", () => {
+  const html = site("index.html");
+  assert.match(html, /b_boutique\(\)\{const s=this\.d\.shop,first=this\.role==='shop-only';[\s\S]*?\$\('#nx'\)\.onclick=\(\)=>\{let ok=true;[\s\S]*?if\(first&&this\.d\.user\.ageNeedsConfirm\)/);
+  assert.match(html, /if\(this\.role==='shop-only'\)this\.finish\(\);else this\.go\(this\.step\+1\)/);
+});
