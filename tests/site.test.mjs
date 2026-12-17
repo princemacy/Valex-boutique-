@@ -2181,6 +2181,14 @@ test("les notifications globales remplacent le fond noir par des états erreur, 
   assert.match(html, /toast--info/);
   assert.match(html, /t\.setAttribute\('role',type==='error'\?'alert':'status'\)/);
   assert.match(html, /window\.toast=toast/);
+  const classifierSource = html.match(/function toastKind\(message,requested\)\{[\\s\\S]*?\\n\}/)?.[0];
+  assert.ok(classifierSource, "classificateur de notifications trouvé");
+  const sandbox = {};
+  vm.runInNewContext(classifierSource, sandbox);
+  assert.equal(sandbox.toastKind("Ce nom de boutique est déjà utilisé."), "error");
+  assert.equal(sandbox.toastKind("Connexion difficile. Vérifiez internet."), "error");
+  assert.equal(sandbox.toastKind("Connexion rétablie."), "success");
+  assert.equal(sandbox.toastKind("Logo prêt à être envoyé."), "info");
   assert.doesNotMatch(toastCss, /background:var\(--ink\)/);
   assert.match(pwa, /window\.toast\("Hors ligne : action non envoyée\. Réessayez avec internet\.", "error"\)/);
   assert.match(pwa, /window\.toast\("Connexion rétablie\.", "success"\)/);
@@ -2200,7 +2208,7 @@ test("les erreurs de création de boutique donnent une explication rouge et cibl
   assert.match(html, /Ce nom de boutique est déjà utilisé\. Choisissez un nom différent\./);
   assert.match(html, /Ce numéro est déjà utilisé par une autre boutique/);
   assert.match(html, /showShopWizardAlert\(message,shopCreationErrorTarget\(err\)\)/);
-  assert.match(html, /toast\(displayMsg\+' Code '\+id\+ '\.','error'\)/);
+  assert.ok(html.includes("toast(displayMsg+' Code '+id+'.','error');"));
   assert.match(html, /function shopAccountCompletionState\(\)/);
   assert.match(html, /Finalisez d’abord votre compte/);
 });
