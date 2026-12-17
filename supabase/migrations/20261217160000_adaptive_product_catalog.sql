@@ -6,6 +6,18 @@ ALTER TABLE public.products
   ADD COLUMN IF NOT EXISTS service_delivery_mode text,
   ADD COLUMN IF NOT EXISTS service_requires_appointment boolean NOT NULL DEFAULT false;
 
+-- Snapshot du type au moment de la vente pour garder un accès fiable dans l'historique.
+ALTER TABLE public.order_items
+  ADD COLUMN IF NOT EXISTS product_type text NOT NULL DEFAULT 'physical';
+
+DO $
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='order_items_product_type_check') THEN
+    ALTER TABLE public.order_items ADD CONSTRAINT order_items_product_type_check
+      CHECK (product_type IN ('physical','digital'));
+  END IF;
+END $;
+
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='products_product_type_check') THEN
@@ -250,8 +262,8 @@ begin
     if v.ptype='physical' then
       update product_variants set stock = stock - q where id = v.id;
     end if;
-    insert into order_items(order_id, product_id, variant_id, title, variant_label, image_path, unit_price_cents, qty, line_total_cents)
-    values (oid, v.product_id, v.id, v.title, nullif(concat_ws(' · ', v.size, v.color),''), v.img, round(lt::numeric/q)::bigint, q, lt);
+    insert into order_items(order_id, product_id, variant_id, title, variant_label, image_path, product_type, unit_price_cents, qty, line_total_cents)
+    values (oid, v.product_id, v.id, v.title, nullif(concat_ws(' · ', v.size, v.color),''), v.img, v.ptype, round(lt::numeric/q)::bigint, q, lt);
     sub := sub + lt; n := n + 1;
   end loop;
   if n = 0 then raise exception 'Panier vide.'; end if;
