@@ -5772,6 +5772,8 @@ pcard=function(p,i){
   else if(!p.total_stock)tl.push('<span class="tg tg--out">Épuisé</span>');
   if(off>=5)tl.push('<span class="tg tg--off">−'+off+' %</span>');
   if(p.video_path)tl.push('<span class="tg tg--vid">'+ico('play',2.2)+'Vidéo</span>');
+  if(p.rayon_slug==='numerique')tl.push('<span class="tg tg--live">Numérique</span>');
+  if(p.rayon_slug==='services')tl.push('<span class="tg tg--live">Service</span>');
   const m=[];
   if(RANK[p.id])m.push('<span class="mn mn--rank">N°'+RANK[p.id]+' des ventes · '+esc(p.category_label||'')+'</span>');
   const line=[];
@@ -5781,7 +5783,7 @@ pcard=function(p,i){
   return '<div class="pcard" role="link" tabindex="0" data-p="'+attr(p.id)+'" style="animation-delay:'+Math.min(i||0,12)*.03+'s">'+
     '<span class="pcard__img">'+(cover?'<img src="'+attr(cover)+'" alt="" loading="lazy">':ico('box'))+
     (tl.length?'<span class="pcard__tags">'+tl.join('')+'</span>':'')+
-    (!p.is_demo&&p.total_stock?'<button class="qadd" data-qa="'+attr(p.id)+'" aria-label="Ajouter au panier">'+ico('cart',2)+'</button>':'')+'</span>'+
+    (!p.is_demo&&p.total_stock&&p.rayon_slug!=='services'?'<button class="qadd" data-qa="'+attr(p.id)+'" aria-label="Ajouter au panier">'+ico('cart',2)+'</button>':'')+'</span>'+
     '<span class="pcard__b"><span class="pc-t">'+esc(p.title)+'</span>'+m.join('')+
     '<span class="pc-pr"><span class="price">'+gds(price)+'</span>'+(off>=5?'<span class="was">'+gds(p.compare_at_cents)+'</span>':'')+'</span>'+
     '<span class="pc-sh">'+(p.shop_founder?'<span class="vf">'+ico('shield',2.2)+'</span>':'')+esc(p.shop_name||'')+(p.shop_city?' · '+esc(p.shop_city):'')+'</span>'+
