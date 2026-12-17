@@ -2145,6 +2145,22 @@ test("le gestionnaire du formulaire boutique définit son propre état de parcou
 });
 
 
+
+test("la creation de boutique bloque les champs invalides avec une alerte detaillee dans le formulaire", () => {
+  const html = site("index.html");
+  const validation = site("shop-create-validation.js");
+  assert.match(html, /shop-create-validation\.js\?v=20261217-shop-errors1/);
+  for (const field of ["#f_sn", "#f_ac", "#f_sd", "#f_sc", "#f_sp"]) {
+    assert.ok(validation.includes(field), "validation absente pour " + field);
+  }
+  assert.match(validation, /role", "alert"/);
+  assert.match(validation, /aria-live", "assertive"/);
+  assert.match(validation, /stopImmediatePropagation/);
+  assert.match(validation, /scrollIntoView/);
+  assert.match(validation, /MutationObserver/);
+  assert.match(validation, /Message de VAlex/);
+});
+ 
 test("les noms publics de boutiques peuvent se répéter sans partager la même adresse", () => {
   const migration = repoFile("supabase/migrations/20261217133000_allow_duplicate_shop_display_names_and_lock_slug_generation.sql");
   const guardStart = migration.indexOf("create or replace function public.guard_shop_identity_unique()");

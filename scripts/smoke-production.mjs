@@ -5,6 +5,7 @@ const baseUrl = (process.env.BASE_URL || "https://127.0.0.1:8787").replace(/\/$/
 const expectedMarkers = [
   "sentry-monitor.js?v=20261209-privacy",
   "account-wallet.js?v=20261217-account-number-random1",
+  "shop-create-validation.js?v=20261217-shop-errors1",
 ];
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -214,6 +215,72 @@ async function checkAuthEmailCooldown(browser) {
   await context.close();
 }
 
+
+async function checkShopCreationValidation(browser) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    ignoreHTTPSErrors: true,
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  const response = await page.goto(baseUrl + "/", { waitUntil: "domcontentloaded", timeout: 60000 });
+  assert.equal(response?.status(), 200, "VAlex should load before testing shop creation validation");
+  await page.waitForFunction(
+    () => document.documentElement.dataset.vxShopCreateValidation === "ready",
+    { timeout: 15000 },
+  );
+
+  await page.evaluate(() => {
+    const wizard = document.getElementById("wiz");
+    const card = document.getElementById("wizCard");
+    if (!wizard || !card) throw new Error("Shop creation wizard shell is missing");
+    wizard.classList.add("on");
+    card.innerHTML = [
+      '<div class="wiz__head"><h2>Votre boutique</h2></div>',
+      '<div class="field"><label for="f_sn">Nom de la boutique</label><input id="f_sn" value=""><div class="err">Donnez un nom.</div></div>',
+      '<div class="field"><label for="f_ac">Activité</label><input id="f_ac" value=""><div class="err">Décrivez votre activité.</div></div>',
+      '<div class="field"><label for="f_sd">Département</label><select id="f_sd"><option value="">Choisir</option><option value="Nord">Nord</option></select><div class="err">Champ obligatoire.</div></div>',
+      '<div class="field"><label for="f_sc">Ville</label><select id="f_sc"><option value="">Choisir</option><option value="Cap-Haïtien">Cap-Haïtien</option></select><div class="err">Champ obligatoire.</div></div>',
+      '<div class="field"><label for="f_sp">Téléphone</label><input id="f_sp" value=""><div class="err">8 chiffres attendus.</div></div>',
+      '<button type="button" id="nx">Ouvrir ma boutique</button>',
+    ].join("");
+  });
+
+  await page.locator("#wiz #nx").evaluate((button) => button.click());
+  const notice = page.locator("#vx-shop-create-notice");
+  await notice.waitFor({ state: "visible", timeout: 5000 });
+  assert.match(await notice.innerText(), /Nom de la boutique/);
+  assert.match(await notice.innerText(), /Département/);
+  assert.match(await notice.innerText(), /Ville/);
+  assert.match(await notice.innerText(), /Numéro de contact/);
+  assert.equal(await notice.getAttribute("role"), "alert");
+  assert.equal(await page.locator("#f_sn").getAttribute("aria-invalid"), "true");
+  assert.equal(await page.locator("#f_sn").evaluate((node) => node.closest(".field").classList.contains("is-bad")), true);
+
+  await page.locator("#f_sn").fill("Boutique test");
+  await page.locator("#f_ac").fill("Vêtements");
+  await page.locator("#f_sd").selectOption("Nord");
+  await page.locator("#f_sc").selectOption("Cap-Haïtien");
+  await page.locator("#f_sp").fill("34567890");
+  await notice.waitFor({ state: "detached", timeout: 5000 });
+
+  await page.evaluate(() => {
+    const toast = document.getElementById("toastTxt");
+    if (!toast) throw new Error("VAlex toast output is missing");
+    toast.textContent = "Impossible de créer la boutique : ce numéro est déjà associé à une autre boutique.";
+  });
+  await page.waitForSelector('#vx-shop-create-notice[data-kind="server"]', { timeout: 5000 });
+  assert.match(await page.locator("#vx-shop-create-notice").innerText(), /Message de VAlex/);
+  assert.match(await page.locator("#vx-shop-create-notice").innerText(), /numéro est déjà associé/);
+  assert.deepEqual(errors, [], "shop validation must not throw uncaught JavaScript errors");
+
+  await context.close();
+}
+
 const browser = await chromium.launch({ headless: true });
 try {
   await waitForAppReady(browser);
@@ -233,7 +300,8 @@ try {
   await checkPrivacyConsent(browser);
   await checkAiStudio(browser);
   await checkAuthEmailCooldown(browser);
-  console.log("PASS: responsive homepage, buyer-wallet handshake, privacy consent lifecycle, partner route, and AI persona routing", responsive);
+  await checkShopCreationValidation(browser);
+  console.log("PASS: responsive homepage, buyer-wallet handshake, privacy consent lifecycle, partner route, AI persona routing, and shop creation validation", responsive);
 } finally {
   await browser.close();
 }
