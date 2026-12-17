@@ -10,15 +10,15 @@ ALTER TABLE public.products
 ALTER TABLE public.order_items
   ADD COLUMN IF NOT EXISTS product_type text NOT NULL DEFAULT 'physical';
 
-DO $
+DO $catalog$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='order_items_product_type_check') THEN
     ALTER TABLE public.order_items ADD CONSTRAINT order_items_product_type_check
       CHECK (product_type IN ('physical','digital'));
   END IF;
-END $;
+END $catalog$;
 
-DO $
+DO $catalog$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='products_product_type_check') THEN
     ALTER TABLE public.products ADD CONSTRAINT products_product_type_check
@@ -32,7 +32,7 @@ BEGIN
     ALTER TABLE public.products ADD CONSTRAINT products_service_mode_check
       CHECK (service_delivery_mode IS NULL OR service_delivery_mode IN ('online','seller_location','customer_location'));
   END IF;
-END $$;
+END $catalog$;
 
 CREATE TABLE IF NOT EXISTS public.product_digital_assets (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
