@@ -61,6 +61,7 @@ USING (
     SELECT 1 FROM public.order_items oi
     JOIN public.orders o ON o.id=oi.order_id
     WHERE oi.product_id=product_digital_assets.product_id
+      AND oi.product_type='digital'
       AND o.buyer_id=(SELECT auth.uid())
       AND o.payment_status IN ('received','paid')
       AND o.fulfillment_state NOT IN ('refund_pending','refunded','cancelled','expired')
@@ -124,14 +125,14 @@ USING (
   bucket_id='digital-deliveries'
   AND EXISTS (
     SELECT 1 FROM public.product_digital_assets a
-    JOIN public.products p ON p.id=a.product_id
-    WHERE a.storage_path=name AND a.is_active AND p.product_type='digital'
+    WHERE a.storage_path=name AND a.is_active
       AND (
-        public.owns_product(p.id) OR public.is_admin()
+        public.owns_product(a.product_id) OR public.is_admin()
         OR EXISTS (
           SELECT 1 FROM public.order_items oi
           JOIN public.orders o ON o.id=oi.order_id
-          WHERE oi.product_id=a.product_id AND o.buyer_id=(SELECT auth.uid())
+          WHERE oi.product_id=a.product_id AND oi.product_type='digital'
+            AND o.buyer_id=(SELECT auth.uid())
             AND o.payment_status IN ('received','paid')
             AND o.fulfillment_state NOT IN ('refund_pending','refunded','cancelled','expired')
         )
