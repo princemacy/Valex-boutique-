@@ -4124,7 +4124,8 @@ const V={
         if(stagedError)throw stagedError;
         const waitingForAi=(stagedRows||[]).length>0;
         const pendingDigitalUpload=d.productType==='digital'&&d.digitalFiles.some(file=>!file.saved);
-        const keepDraft=status==='published'&&(waitingForAi||pendingDigitalUpload);
+        const keepDraft=status==='published'&&(!p||p.status!=='published')&&waitingForAi;
+        const saveAsDraft=keepDraft||pendingDigitalUpload;
         const body={
           shop_id:S.shop.id, category_id:d.category_id, declared_category_id:d.category_id,
           title:String(d.title).trim(), description:String(d.description).trim(),
@@ -4134,9 +4135,9 @@ const V={
           service_requires_appointment:d.productType==='service'&&!!d.serviceAppointment,
           condition:d.condition, barcode:d.productType==='physical'?(d.barcode||null):null,
           audience:d.audience||null, occasions:d.occasions||[], age_group:d.age_group||null, kid_gender:d.kid_gender||null, plus_size:!!d.plus_size,
-          status:keepDraft?'draft':status, has_variants:d.productType==='physical'&&d.has_variants,
+          status:saveAsDraft?'draft':status, has_variants:d.productType==='physical'&&d.has_variants,
           base_price_cents:toCents(d.price),
-          published_at: keepDraft ? null : (status==='published' ? (p&&p.published_at?p.published_at:now()) : null),
+          published_at: saveAsDraft ? null : (status==='published' ? (p&&p.published_at?p.published_at:now()) : null),
           video_path: d.video||null, pay_mode: null, cod_ok: false,
           color_label:d.productType==='physical'?(d.colorLabel||null):null,
           ship_mode:d.productType==='physical'?(d.ship==='shop'?null:d.ship):null,
@@ -4241,7 +4242,7 @@ const V={
         invalidateCatalogCache();
         const successMessage=autoPublished
           ?'Produit publié automatiquement après contrôle IA.'
-          :keepDraft
+          :saveAsDraft
             ?(mediaModeration.rejected
               ?'Produit conservé en brouillon : une photo a été refusée par le contrôle IA.'
               :'Produit conservé en brouillon pendant le contrôle automatique IA.')
