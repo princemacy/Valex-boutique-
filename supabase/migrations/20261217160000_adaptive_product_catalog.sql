@@ -158,6 +158,26 @@ CREATE OR REPLACE FUNCTION public.guard_product_type_publish()
 RETURNS trigger LANGUAGE plpgsql SET search_path TO 'public','pg_temp'
 AS $$
 BEGIN
+  IF NEW.status='published' AND NEW.product_type IN ('digital','service') THEN
+    IF NOT EXISTS (
+      SELECT 1
+      FROM public.categories c
+      LEFT JOIN public.categories root ON root.id=c.parent_id
+      WHERE c.id=NEW.category_id
+        AND (c.slug=CASE WHEN NEW.product_type='digital' THEN 'numerique' ELSE 'services' END
+          OR root.slug=CASE WHEN NEW.product_type='digital' THEN 'numerique' ELSE 'services' END)
+    ) THEN
+      RAISE EXCEPTION 'La catégorie choisie ne correspond pas au type de fiche (%).', NEW.product_type;
+    END IF;
+  ELSIF NEW.status='published' AND NEW.product_type='physical' AND EXISTS (
+    SELECT 1
+    FROM public.categories c
+    LEFT JOIN public.categories root ON root.id=c.parent_id
+    WHERE c.id=NEW.category_id AND (c.slug IN ('numerique','services') OR root.slug IN ('numerique','services'))
+  ) THEN
+    RAISE EXCEPTION 'Un produit physique doit être placé dans un rayon physique.';
+  END IF;
+
   IF NEW.status='published' AND NEW.product_type='digital'
      AND NOT EXISTS (SELECT 1 FROM public.product_digital_assets a WHERE a.product_id=NEW.id AND a.is_active) THEN
     RAISE EXCEPTION 'Ajoutez au moins un fichier numérique avant la publication.';
