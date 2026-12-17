@@ -1,5 +1,5 @@
 -- Disposable fixture used only by GitHub Actions. Never run against production.
-CREATE ROLE authenticated NOLOGIN;
+DO $role$ BEGIN CREATE ROLE authenticated NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $role$;
 CREATE SCHEMA auth;
 CREATE SCHEMA storage;
 CREATE SCHEMA private;
@@ -150,7 +150,7 @@ CREATE TABLE storage.objects(
 );
 ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
 GRANT USAGE ON SCHEMA public,auth,storage,private TO authenticated;
-GRANT SELECT ON public.products,public.shops TO authenticated;
+GRANT SELECT ON public.products,public.shops,public.orders,public.order_items TO authenticated;
 GRANT SELECT,INSERT,DELETE ON storage.objects TO authenticated;
 
 CREATE FUNCTION public.owns_shop(p_shop uuid)
