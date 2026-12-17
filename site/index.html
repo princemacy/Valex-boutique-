@@ -3059,6 +3059,19 @@ const V={
     const dText=del?({included:'Livraison incluse dans le prix',separate:'Livraison en supplément : '+gds(del.fee_cents),
       pickup:'Retrait sur place uniquement',zones:'Frais selon la zone, à partir de '+gds(del.fee_cents)})[del.mode]:'À convenir avec le vendeur';
     const pays=[]; if(pay){ if(pay.cash_on_delivery)pays.push('Espèces à la livraison'); if(pay.moncash)pays.push('MonCash'); if(pay.bank_transfer)pays.push('Virement'); }
+    let digitalDownloads=[];
+    if(p.product_type==='digital'&&S.user){
+      const {data:assets,error:assetError}=await sb.from('product_digital_assets')
+        .select('id,storage_path,file_name,mime_type,bytes,position')
+        .eq('product_id',id).eq('is_active',true).order('position');
+      if(!assetError&&assets&&assets.length){
+        const signed=await Promise.all(assets.map(async asset=>{
+          const {data:url,error}=await sb.storage.from('digital-deliveries').createSignedUrl(asset.storage_path,120);
+          return !error&&url?.signedUrl?{...asset,url:url.signedUrl}:null;
+        }));
+        digitalDownloads=signed.filter(Boolean);
+      }
+    }
     const sizes=[...new Set(variants.map(v=>v.size).filter(Boolean))];
     const colors=[...new Set(variants.map(v=>v.color).filter(Boolean))];
 
@@ -3067,10 +3080,29 @@ const V={
       const price=sel?sel.price_cents:p.base_price_cents;
       const mes=sel&&sel.measures?sel.measures:{};
       const rows=prof.fields.filter(([k])=>mes[k]).map(([k,l,u])=>'<tr><td>'+l+'</td><td>'+esc(mes[k])+' '+u+'</td></tr>').join('');
+      const variantImages=sel?images.filter(im=>im.variant_id===sel.id):[];
+      const generalImages=images.filter(im=>!im.variant_id&&(!im.color||!sel||!sel.color||im.color===sel.color));
+      const viewImages=variantImages.length?[...variantImages,...generalImages]:(generalImages.length?generalImages:images.filter(im=>!im.variant_id));
+      const contactNumber=String(shop.whatsapp||shop.phone||'').replace(/\D/g,'');
+      const contactUrl=contactNumber?'https://wa.me/'+contactNumber+'?text='+encodeURIComponent('Bonjour, je vous contacte au sujet du service « '+p.title+' » sur VAlex.'):'#/boutique/'+(shop.slug||'');
+      const serviceModeLabel=({online:'À distance / en ligne',seller_location:'Chez le prestataire',customer_location:'Chez le client'})[p.service_delivery_mode]||'À confirmer';
+      const fileSize=n=>{const b=Math.max(0,Number(n)||0);return b<1024?b+' o':b<1048576?(b/1024).toFixed(1)+' Ko':(b/1048576).toFixed(1)+' Mo';};
+      const digitalContentHtml=p.product_type==='digital'
+        ?'<div class="card enter" style="margin-top:14px"><div class="card__h">'+ico('download')+'<h3>Contenu numérique</h3></div><div class="card__b">'+
+          (digitalDownloads.length?'<p class="t-small">Votre achat est confirmé. Téléchargez vos fichiers ci-dessous. Le lien est temporaire et peut être renouvelé depuis cette fiche.</p><div style="display:grid;gap:9px;margin-top:12px">'+
+            digitalDownloads.map(file=>'<a class="pick" href="'+attr(file.url)+'" download="'+attr(file.file_name)+'" target="_blank" rel="noopener"><span style="flex:1;min-width:0"><strong style="display:block;overflow-wrap:anywhere">'+esc(file.file_name)+'</strong><span class="t-small">'+esc(file.mime_type)+' · '+fileSize(file.bytes)+'</span></span><span>'+ico('download')+'</span></a>').join('')+'</div>'
+          :'<p class="t-small">Les fichiers seront disponibles automatiquement ici après confirmation du paiement en ligne via VAlex.</p>')+'</div></div>'
+        :'';
+      const serviceInfoHtml=p.product_type==='service'
+        ?'<div class="card enter" style="margin-top:14px"><div class="card__h">'+ico('calendar')+'<h3>Détails de la prestation</h3></div><div class="card__b"><table class="measure-tab">'+
+          '<tr><td>Durée estimée</td><td>'+Number(p.service_duration_minutes||0)+' minutes</td></tr><tr><td>Réalisation</td><td>'+esc(serviceModeLabel)+'</td></tr>'+
+          '<tr><td>Réservation</td><td>'+(p.service_requires_appointment?'Nécessaire':'À confirmer avec la boutique')+'</td></tr>'+
+          '</table><p class="t-small" style="margin-top:10px">Contactez la boutique pour vérifier les disponibilités, le tarif final et confirmer la réservation. Le calendrier de réservation en ligne n’est pas encore actif.</p></div></div>'
+        :'';
       this.set(
         '<div class="gal enter"><div class="gal__main" id="galMain">'+
-        (images[0]?'<img src="'+attr(prodImg(images[0].storage_path))+'" alt="">':ico('box'))+'</div>'+
-        (images.length>1?'<div class="gal__thumbs">'+images.map((im,i)=>
+        (viewImages[0]?'<img src="'+attr(prodImg(viewImages[0].storage_path))+'" alt="">':ico('box'))+'</div>'+
+        (viewImages.length>1?'<div class="gal__thumbs">'+viewImages.map((im,i)=>
           '<button class="'+(i===0?'on':'')+'" data-i="'+attr(i)+'"><img src="'+attr(prodImg(im.storage_path))+'" alt=""></button>').join('')+'</div>':'')+'</div>'+
 
         '<h1 class="t-h1 enter" style="margin-top:16px;animation-delay:.05s">'+esc(p.title)+'</h1>'+
@@ -3079,28 +3111,30 @@ const V={
         '<div class="enter" style="display:flex;gap:7px;flex-wrap:wrap;margin-top:10px;animation-delay:.09s">'+
         '<span class="badge badge--draft">'+esc(p.condition)+'</span>'+
         '<span class="badge badge--draft">'+esc(cat.label||'')+'</span>'+
-        (stock>0?'<span class="badge badge--live"><span class="dot"></span>'+stock+' disponible'+(stock>1?'s':'')+'</span>':'<span class="badge badge--out">Épuisé</span>')+'</div>'+
+        (p.product_type==='physical'?(stock>0?'<span class="badge badge--live"><span class="dot"></span>'+stock+' disponible'+(stock>1?'s':'')+'</span>':'<span class="badge badge--out">Épuisé</span>'):
+          (p.product_type==='digital'?'<span class="badge badge--live">Téléchargement après paiement</span>':'<span class="badge badge--live">Service sur demande</span>'))+'</div>'+
 
-        (sizes.length?'<div class="enter" style="margin-top:16px"><strong class="t-h3">Taille</strong><div class="vpick" id="vSize">'+
+        (p.product_type==='physical'&&sizes.length?'<div class="enter" style="margin-top:16px"><strong class="t-h3">Taille</strong><div class="vpick" id="vSize">'+
           sizes.map(s=>{const av=variants.some(v=>v.size===s&&v.stock>0);
             return '<button data-size="'+attr(s)+'"'+(sel&&sel.size===s?' class="on"':'')+(av?'':' disabled')+'>'+esc(s)+'</button>';}).join('')+'</div></div>':'')+
-        (colors.length?'<div class="enter" style="margin-top:14px"><strong class="t-h3">Couleur</strong><div class="vpick" id="vColor">'+
+        (p.product_type==='physical'&&colors.length?'<div class="enter" style="margin-top:14px"><strong class="t-h3">Couleur</strong><div class="vpick" id="vColor">'+
           colors.map(c=>{const av=variants.some(v=>v.color===c&&v.stock>0);
             return '<button data-color="'+attr(c)+'"'+(sel&&sel.color===c?' class="on"':'')+(av?'':' disabled')+'>'+esc(c)+'</button>';}).join('')+'</div></div>':'')+
 
         (p.description?'<p class="enter" style="margin-top:16px;font-size:14.5px;color:var(--ink-2);line-height:1.65;max-width:62ch">'+esc(p.description)+'</p>':'')+
 
-        (rows?'<div class="card enter" style="margin-top:18px"><div class="card__h">'+ico('ruler')+'<h3>Mesures réelles de l\'article</h3></div>'+
+        (p.product_type==='physical'&&rows?'<div class="card enter" style="margin-top:18px"><div class="card__h">'+ico('ruler')+'<h3>Mesures réelles de l\'article</h3></div>'+
           '<div class="card__b"><table class="measure-tab">'+rows+'</table>'+
           '<p class="t-small" style="margin-top:10px">Mesuré à plat par le vendeur. Comparez avec un vêtement que vous possédez déjà.</p></div></div>':'')+
 
-        '<div class="card enter" style="margin-top:14px"><div class="card__h">'+ico('truck')+'<h3>Livraison et paiement</h3></div>'+
+        (p.product_type==='physical'?'<div class="card enter" style="margin-top:14px"><div class="card__h">'+ico('truck')+'<h3>Livraison et paiement</h3></div>'+
         '<div class="card__b"><table class="measure-tab">'+
         '<tr><td>Livraison</td><td>'+esc(dText)+'</td></tr>'+
         (del&&del.delay_label?'<tr><td>Délai annoncé</td><td>'+esc(del.delay_label)+'</td></tr>':'')+
         (del&&del.zones?'<tr><td>Zones</td><td>'+esc(del.zones)+'</td></tr>':'')+
         (pays.length?'<tr><td>Paiement</td><td>'+esc(pays.join(', '))+'</td></tr>':'')+
-        '</table><p class="t-small" style="margin-top:10px">VAlex Boutique ne livre pas et n\'encaisse pas. Tout se règle directement avec le vendeur.</p></div></div>'+
+        '</table><p class="t-small" style="margin-top:10px">VAlex Boutique ne livre pas et n\'encaisse pas. Tout se règle directement avec le vendeur.</p></div></div>':'')+
+        digitalContentHtml+serviceInfoHtml+
 
         '<div style="margin-top:14px" class="enter"><a class="shopline" href="#/boutique/'+attr(shop.slug||'')+'">'+
         '<span class="av">'+(shopImg(shop.logo_url)?'<img src="'+attr(shopImg(shop.logo_url))+'" alt="">':esc((shop.name||'B')[0]))+'</span>'+
@@ -3112,12 +3146,14 @@ const V={
         '<button class="btn btn--sm" id="favBtn">'+ico('heart')+'Favori</button>'+
         '<button class="btn btn--sm btn--ghost" id="repBtn">'+ico('flag')+'Signaler</button></div>'+
 
-        '<div class="buybar"><div class="p"><div class="price" style="font-size:18px">'+gds(price)+'</div>'+
-        '<div class="t-small">'+(stock>0?'Vendu par '+esc(shop.name||''):'Article épuisé')+'</div></div>'+
-        '<button class="btn btn--mango btn--lg" id="addCart"'+(stock>0?'':' disabled')+'>Ajouter au panier</button></div>');
+        (p.product_type==='service'
+          ?'<div class="buybar"><div class="p"><div class="price" style="font-size:18px">'+gds(price)+'</div><div class="t-small">Tarif indicatif · à confirmer</div></div><a class="btn btn--mango btn--lg" href="'+attr(contactUrl)+'" target="_blank" rel="noopener">Contacter la boutique</a></div>'
+          :'<div class="buybar"><div class="p"><div class="price" style="font-size:18px">'+gds(price)+'</div>'+
+            '<div class="t-small">'+(p.product_type==='digital'?'Livraison numérique après paiement':(stock>0?'Vendu par '+esc(shop.name||''):'Article épuisé'))+'</div></div>'+
+            '<button class="btn btn--mango btn--lg" id="addCart"'+(p.product_type==='digital'||stock>0?'':' disabled')+'>Ajouter au panier</button></div>'));
 
-      $$('.gal__thumbs button').forEach(b=>b.onclick=()=>{
-        $('#galMain').innerHTML='<img src="'+attr(prodImg(images[b.dataset.i].storage_path))+'" alt="">';
+      $('.gal__thumbs button').forEach(b=>b.onclick=()=>{
+        $('#galMain').innerHTML='<img src="'+attr(prodImg(viewImages[b.dataset.i].storage_path))+'" alt="">';
         $$('.gal__thumbs button').forEach(x=>x.classList.toggle('on',x===b));});
       $$('#vSize button').forEach(b=>b.onclick=()=>{
         const nv=variants.find(v=>v.size===b.dataset.size&&(!sel||!sel.color||v.color===sel.color)&&v.stock>0)
