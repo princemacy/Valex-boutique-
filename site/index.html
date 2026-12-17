@@ -2068,7 +2068,10 @@ const I={
   image:'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
   sound:'<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 010 6M18.5 6.5a7.5 7.5 0 010 11"/>',
   star:'<path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9z"/>',
-  video:'<rect x="2" y="5" width="14" height="14" rx="2"/><path d="M16 10l6-4v12l-6-4"/>'
+  video:'<rect x="2" y="5" width="14" height="14" rx="2"/><path d="M16 10l6-4v12l-6-4"/>',
+  download:'<path d="M12 3v12m-5-5l5 5 5-5"/><path d="M4 17v4h16v-4"/>',
+  calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>'
+'
 };
 const BRAND=()=>'<span class="brand brand--wordmark">VAlex<i>.</i></span>';
 const ico=(n,w)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(w||1.7)+'" stroke-linecap="round" stroke-linejoin="round">'+(I[n]||I.dots)+'</svg>';
@@ -3224,7 +3227,7 @@ const V={
     this.set(skeleton(2,'cart'));
     const ids=S.cart.map(l=>l.variantId);
     const {data:vs,error}=await sb.from('product_variants')
-      .select('*, products(id,title,status,shop_id, shops(id,name,slug,city), product_images(storage_path,is_primary,position))')
+      .select('*, products(id,title,status,product_type,shop_id, shops(id,name,slug,city), product_images(storage_path,is_primary,position))')
       .in('id',ids);
     if(error){fail(error,'Panier');return;}
     /* On retire silencieusement les lignes dont le produit a été
@@ -3250,8 +3253,9 @@ const V={
     Object.values(groups).forEach(g=>{
       g.items.forEach(v=>{ const q=S.cart.find(x=>x.variantId===v.id).qty; sub+=v.price_cents*q; });
       const d=(dels||[]).find(x=>x.shop_id===g.shop.id);
-      g.ship=(d&&d.mode==='separate')?d.fee_cents:0;
-      g.mode=d?d.mode:'separate';
+      const hasPhysical=g.items.some(v=>v.products.product_type!=='digital');
+      g.ship=(hasPhysical&&d&&d.mode==='separate')?d.fee_cents:0;
+      g.mode=hasPhysical?(d?d.mode:'separate'):'digital';
       ship+=g.ship;
     });
 
@@ -3271,14 +3275,14 @@ const V={
           '<span class="t-small">'+gds(v.price_cents)+' · stock '+v.stock+'</span></span>'+
           '<span class="qty"><button data-m="'+attr(v.id)+'">−</button><span>'+q+'</span><button data-pl="'+attr(v.id)+'" data-max="'+attr(v.stock)+'">+</button></span></div>';
         }).join('')+'</div>'+
-        '<div class="card__f"><span class="t-small">Livraison : '+(g.ship?gds(g.ship):(g.mode==='pickup'?'retrait sur place':'incluse'))+'</span></div></div>';
+        '<div class="card__f"><span class="t-small">'+(g.mode==='digital'?'Livraison numérique après confirmation du paiement':('Livraison : '+(g.ship?gds(g.ship):(g.mode==='pickup'?'retrait sur place':'incluse'))))+'</span></div></div>';
       }).join('')+
       '<div class="card enter" style="margin-top:14px"><div class="card__b">'+
       '<div class="sumline"><span>Articles</span><span>'+gds(sub)+'</span></div>'+
       '<div class="sumline"><span>Livraison estimée</span><span>'+gds(ship)+'</span></div>'+
       '<div class="sumline total"><span>Total</span><b>'+gds(sub+ship)+'</b></div>'+
       '<button class="btn btn--mango btn--wide btn--lg" id="checkout" style="margin-top:14px">Passer la commande</button>'+
-      '<p class="t-small" style="margin-top:10px;text-align:center">Chaque vendeur livre et encaisse sa propre commande.</p></div></div>');
+      '<p class="t-small" style="margin-top:10px;text-align:center">Les produits numériques sont débloqués automatiquement après paiement confirmé. Les articles physiques suivent leur livraison habituelle.</p></div></div>');
 
     $$('[data-pl]').forEach(b=>b.onclick=()=>{
       const l=S.cart.find(x=>x.variantId===b.dataset.pl);
@@ -4137,7 +4141,7 @@ const V={
           const v=d.vars[0];
           const {data:def}=await sb.from('product_variants').select('id').eq('product_id',pid).limit(1);
           const payload={product_id:pid,size:null,color:null,lot3_cents:v.lot3?toCents(v.lot3):null,lot12_cents:v.lot12?toCents(v.lot12):null,price_cents:toCents(v.price||d.price),
-            stock:Number(v.stock)||0,measures:v.measures,is_default:true,position:0};
+            stock:d.productType==='digital'?2147483647:(Number(v.stock)||0),measures:v.measures,is_default:true,position:0};
           if(def&&def.length){ const {error}=await sb.from('product_variants').update(payload).eq('id',def[0].id); if(error)throw error; v.id=def[0].id; }
           else { const {data:createdVariant,error}=await sb.from('product_variants').insert(payload).select('id').single(); if(error)throw error; v.id=createdVariant.id; }
           /* Une bascule variantes → simple laisse des lignes en trop. */
@@ -5370,7 +5374,7 @@ Object.assign(V,{
     if(!S.cart.length){go('#/panier');return;}
     this.set(skeleton(2,'checkout'));
     const {data:vs,error}=await sb.from('product_variants')
-      .select('*, products(id,title,status,shop_id,is_demo,cod_ok,ship_mode,ship_fee_cents, shops(id,name,slug,city,department,phone,whatsapp), product_images(storage_path,is_primary,position))')
+      .select('*, products(id,title,status,product_type,shop_id,is_demo,cod_ok,ship_mode,ship_fee_cents, shops(id,name,slug,city,department,phone,whatsapp), product_images(storage_path,is_primary,position))')
       .in('id',S.cart.map(l=>l.variantId));
     if(error)return fail(error,'Commande');
     const valid=(vs||[]).filter(v=>v.products&&v.products.status==='published'&&!v.products.is_demo);
@@ -5386,10 +5390,17 @@ Object.assign(V,{
     ids.forEach(id=>{const d=(dels||[]).find(x=>x.shop_id===id)||{mode:'separate',fee_cents:0,allows_pickup:true};
       const p=(pays||[]).find(x=>x.shop_id===id)||{cash_on_delivery:true};
       /* Le vendeur choisit par produit : à la livraison (espèces) OU avant la livraison (son numéro). */
-      const noCod=groups[id].items.filter(v=>v.products.cod_ok===false).map(v=>v.products.title);
-      const methods=[]; if(!noCod.length)methods.push('cash'); else { if(p.moncash&&p.moncash_number)methods.push('moncash'); if(p.natcash&&p.natcash_number)methods.push('natcash'); }
-      if(typeof ONLINE_PAY!=='undefined'&&ONLINE_PAY)methods.push('online');
-      st[id]={d,p,methods,noCod,pay:methods[0]||null,pickup:d.mode==='pickup',relay:null,ref:'',note:''};});
+      const digitalOnly=groups[id].items.every(v=>v.products.product_type==='digital');
+      const containsDigital=groups[id].items.some(v=>v.products.product_type==='digital');
+      const noCod=groups[id].items.filter(v=>v.products.product_type==='physical'&&v.products.cod_ok===false).map(v=>v.products.title);
+      const methods=[];
+      if(containsDigital){if(typeof ONLINE_PAY!=='undefined'&&ONLINE_PAY)methods.push('online');}
+      else{
+        if(!noCod.length)methods.push('cash');
+        else { if(p.moncash&&p.moncash_number)methods.push('moncash'); if(p.natcash&&p.natcash_number)methods.push('natcash'); }
+        if(typeof ONLINE_PAY!=='undefined'&&ONLINE_PAY)methods.push('online');
+      }
+      st[id]={d,p,methods,noCod,pay:methods[0]||null,pickup:digitalOnly||d.mode==='pickup',digitalOnly,containsDigital,relay:null,ref:'',note:''};});
     const qty=v=>(S.cart.find(x=>x.variantId===v.id)||{qty:1}).qty;
 
     const paint=()=>{
@@ -5405,14 +5416,15 @@ Object.assign(V,{
         ids.map(id=>{const g=groups[id], s=st[id];
           const sub=g.items.reduce((t,v)=>t+lineTotal(v,qty(v)),0);
           const bdep=((adds||[]).find(a=>a.id===addr)||{}).department; const rch=relayChoices(g.shop.department,bdep);
-          const ship=s.pickup?0:s.relay?(routePrice(g.shop.department,(RLD.relays.find(r=>r.id===s.relay)||{}).department)||0):shipFor(g.items,s.d,bdep);
+          const shipItems=g.items.filter(v=>v.products.product_type==='physical');
+          const ship=s.pickup?0:s.relay?(routePrice(g.shop.department,(RLD.relays.find(r=>r.id===s.relay)||{}).department)||0):shipFor(shipItems,s.d,bdep);
           const M=s.relay?['moncash','natcash'].filter(m=>s.p[m]&&s.p[m+'_number']).concat(s.methods.includes('online')?['online']:[]):s.methods; grand+=sub+ship;
           const num=s.pay==='moncash'?s.p.moncash_number:s.pay==='natcash'?s.p.natcash_number:'';
           return '<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>'+esc(g.shop.name)+'</h3><span class="t-small" style="margin-left:auto">'+esc(g.shop.city||'')+'</span></div><div class="card__b">'+
           g.items.map(v=>{const im=(v.products.product_images||[]).sort((a,b)=>(b.is_primary-a.is_primary)||(a.position-b.position))[0];
             return '<div class="citem" style="border:0;padding:6px 0"><span class="citem__img">'+(im?'<img src="'+attr(prodImg(im.storage_path))+'" alt="">':'')+'</span>'+
             '<span class="citem__b"><strong>'+esc(v.products.title)+'</strong><span class="t-small">'+esc([v.size,v.color].filter(Boolean).join(' · '))+' × '+qty(v)+'</span>'+(lotNote(v,qty(v))?'<span class="t-small lotok">'+lotNote(v,qty(v))+'</span>':'')+'</span><b class="price">'+gds(lineTotal(v,qty(v)))+'</b></div>';}).join('')+
-          (((s.d.mode!=='pickup')+(rch.length?1:0)+((s.d.mode==='pickup'||s.d.allows_pickup)?1:0))>1?'<div class="seg" style="margin-top:12px">'+(s.d.mode!=='pickup'?'<button data-pk="'+attr(id)+'" data-v="0" class="'+(!s.pickup&&!s.relay?'on':'')+'">Par le vendeur</button>':'')+(rch.length?'<button data-rl="'+attr(id)+'" class="'+(s.relay?'on':'')+'">Relais VAlex</button>':'')+((s.d.mode==='pickup'||s.d.allows_pickup)?'<button data-pk="'+attr(id)+'" data-v="1" class="'+(s.pickup?'on':'')+'">Retrait sur place</button>':'')+'</div>':'')+
+          ((!s.digitalOnly&&((s.d.mode!=='pickup')+(rch.length?1:0)+((s.d.mode==='pickup'||s.d.allows_pickup)?1:0))>1)?'<div class="seg" style="margin-top:12px">'+(s.d.mode!=='pickup'?'<button data-pk="'+attr(id)+'" data-v="0" class="'+(!s.pickup&&!s.relay?'on':'')+'">Par le vendeur</button>':'')+(rch.length?'<button data-rl="'+attr(id)+'" class="'+(s.relay?'on':'')+'">Relais VAlex</button>':'')+((s.d.mode==='pickup'||s.d.allows_pickup)?'<button data-pk="'+attr(id)+'" data-v="1" class="'+(s.pickup?'on':'')+'">Retrait sur place</button>':'')+'</div>':'')+
           (s.relay?'<div class="field" style="margin:10px 0 0"><label for="rl_'+id+'">Votre relais</label><select id="rl_'+id+'">'+rch.map(r=>'<option value="'+r.id+'"'+(r.id===s.relay?' selected':'')+'>'+esc(r.name+' — '+r.city+' ('+r.department+')')+' · '+gds(routePrice(g.shop.department,r.department))+'</option>').join('')+'</select><div class="hint">Prix VAlex « à partir de », revu chaque semaine sur les vrais prix du transport. Si le transport coûte moins, la différence vous est rendue. Le relais ne prend pas d\'argent : vous payez avant.</div></div>':'')+
           (s.d.mode==='pickup'?'<p class="t-small" style="margin-top:10px">Ce vendeur propose uniquement le retrait sur place à '+esc(g.shop.city||'')+'.</p>':'')+
           '<strong class="t-h3" style="display:block;margin-top:14px">Paiement</strong>'+
@@ -5426,7 +5438,7 @@ Object.assign(V,{
           (s.pay==='moncash'||s.pay==='natcash'?'<div class="paybox"><p>Envoyez <b>'+gds(sub+ship)+'</b> au '+(s.pay==='moncash'?'MonCash':'NatCash')+' du vendeur : <b>+509 '+esc(num||'?')+'</b></p>'+
             '<div class="field" style="margin:10px 0 0"><label for="ref_'+id+'">Numéro de transaction <span class="req">*</span></label><input type="text" id="ref_'+id+'" value="'+esc(s.ref)+'" placeholder="Ex. 3248761"><div class="hint">Il figure dans le SMS de confirmation. Le vendeur vérifie avant d\'envoyer.</div></div></div>':'')+
           '<div class="field" style="margin:12px 0 0"><label for="note_'+id+'">Message au vendeur <span class="opt">— facultatif</span></label><input type="text" id="note_'+id+'" value="'+esc(s.note)+'" placeholder="Heure de passage, précision…"></div>'+
-          '</div><div class="card__f"><span class="t-small">Articles '+gds(sub)+' · Livraison '+(s.pickup?'retrait':ship?gds(ship):'incluse')+'</span><b class="price" style="margin-left:auto">'+gds(sub+ship)+'</b></div></div>';}).join('')+
+          '</div><div class="card__f"><span class="t-small">Articles '+gds(sub)+' · '+(s.digitalOnly?'Livraison numérique après paiement':('Livraison '+(s.pickup?'retrait':ship?gds(ship):'incluse')))+'</span><b class="price" style="margin-left:auto">'+gds(sub+ship)+'</b></div></div>';}).join('')+
         '<div class="card enter" style="margin-top:14px"><div class="card__b">'+
         '<div class="sumline total"><span>Total à payer</span><b>'+gds(grand)+'</b></div>'+
         '<button class="btn btn--mango btn--wide btn--lg" id="placeIt" style="margin-top:14px">Confirmer '+(ids.length>1?'les '+ids.length+' commandes':'la commande')+'</button>'+
@@ -5470,7 +5482,7 @@ Object.assign(V,{
           if(error){ busy('#placeIt',false); fail(error,g.shop.name); if(done.length)break; return; }
           const row=Array.isArray(data)?data[0]:data;
           if(s.relay){ const {error:re}=await sb.rpc('order_use_relay',{p_order:row.order_id,p_relay:s.relay}); if(re)fail(re,'Relais'); }
-          done.push({id:row.order_id,number:row.order_number,shop:g.shop,items:g.items.map(v=>v.products.title+(v.size?' ('+v.size+')':'')+' × '+qty(v)),pay:s.pay,pickup:s.pickup,
+          done.push({id:row.order_id,number:row.order_number,shop:g.shop,items:g.items.map(v=>v.products.title+(v.size?' ('+v.size+')':'')+' × '+qty(v)),pay:s.pay,pickup:s.pickup&&!s.digitalOnly,digital:s.digitalOnly,
             total:g.items.reduce((t,v)=>t+v.price_cents*qty(v),0)+(s.pickup?0:(s.d.mode==='separate'?s.d.fee_cents:0))});
           S.cart=S.cart.filter(l=>!g.items.some(v=>v.id===l.variantId)); saveCart();
         }
