@@ -134,7 +134,8 @@
           element: null,
         });
       } else {
-        markField(ageConsent, consentValid, "Cochez la confirmation de votre âge.");
+        if (consentValid) ageConsent.removeAttribute("aria-invalid");
+        else ageConsent.setAttribute("aria-invalid", "true");
         if (!consentValid) {
           issues.push({
             label: "Confirmation de l’âge",
