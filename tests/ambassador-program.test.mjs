@@ -7,6 +7,8 @@ const account = read("site/account-programs.js");
 const mailer = read("supabase/functions/valex-influencer-mailer/index.ts");
 const migration = read("sql/2026-12-16-ambassador-program-end-to-end.sql");
 const applicationV2 = read("sql/2026-12-17-ambassador-application-details.sql");
+const installPage = read("site/ambassadeur-install.html");
+const installManifest = JSON.parse(read("site/ambassador.webmanifest"));
 
 test("ambassador applications use the dedicated table and server review RPC", () => {
   assert.match(account, /influencer_ambassador_applications/);
@@ -95,4 +97,14 @@ test("approved ambassador email points to the distinct install experience", () =
   assert.match(mailer, /ambassador_review_notice/);
   assert.match(mailer, /ambassadeur-install\.html/);
   assert.match(mailer, /approval_email_status/);
+});
+
+test("Ambassadeur VAlex has a separate install identity and entry point", () => {
+  assert.equal(installManifest.name, "Ambassadeur VAlex");
+  assert.equal(installManifest.short_name, "Ambassadeur");
+  assert.equal(installManifest.start_url, "/#/programme-ambassadeur");
+  assert.ok(installManifest.icons.some(icon => icon.src === "/ambassador-icon.svg"));
+  assert.match(installPage, /Installer l’application/);
+  assert.match(installPage, /ambassador\.webmanifest/);
+  assert.match(installPage, /ambassador-icon\.svg/);
 });
