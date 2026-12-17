@@ -17,35 +17,42 @@ test("VAlex uses a random seven-digit account number separate from identifier 48
   assert.match(migration, /ORDER BY created_at, id/i);
 });
 
-test("the wallet clearly separates identifier 487 and the account number", () => {
+test("the wallet displays the exact VAlex format +(487) followed by the account number", () => {
   const wallet = read("../site/buyer-wallet.js");
   const page = read("../site/buyer-wallet.html");
   assert.match(wallet, /rpc\("my_buyer_wallet_identity"\)/);
   assert.match(wallet, /identity\.data\?\.valex_identifier/);
   assert.match(wallet, /IDENTIFIANT VALEX/);
-  assert.match(wallet, /NUMÉRO DE COMPTE/);
-  assert.match(wallet, /esc\(S\.identifier/);
-  assert.match(wallet, /esc\(S\.identity/);
+  assert.match(wallet, /\+\(\$\{esc\(S\.identifier\|\|"487"\)\}\) \$\{esc\(S\.identity\)\}/);
   assert.ok(wallet.includes("/^[1-9][0-9]{6}$/"));
-  assert.match(wallet, /placeholder="1234567 ou @nom"/);
-  assert.ok(page.includes("buyer-wallet.js?v=20261217-account-number-random1"));
+  assert.match(wallet, /placeholder="\+\(487\) 1234567 ou @nom"/);
+  assert.ok(page.includes("buyer-wallet.js?v=20261217-identifier-format1"));
   assert.match(page, /\.identity-values\{/);
 });
 
-test("wallet transfers resolve recipients by the account number or username", () => {
-  const originalMigration = read("../supabase/migrations/20261216005102_valex_account_number_487.sql");
+test("wallet transfers resolve recipients by the full +(487) number, seven-digit number, or username", () => {
+  const displayMigration = read("../supabase/migrations/20261217150000_valex_identifier_display_format.sql");
   const wallet = read("../site/buyer-wallet.js");
-  assert.match(originalMigration, /valex_number = recipient_key/i);
-  assert.match(originalMigration, /lower\(username\) = lower\(regexp_replace\(recipient_key, '\^@', ''\)\)/i);
+  assert.ok(displayMigration.includes("^[+][(]487[)][[:space:]]*"));
+  assert.ok(displayMigration.includes("account_number_key := regexp_replace"));
+  assert.ok(displayMigration.includes("valex_number = account_number_key"));
+  assert.ok(displayMigration.includes("lower(username) = lower(regexp_replace(recipient_key, '^@', ''))"));
   assert.match(wallet, /Numéro VAlex ou nom d’utilisateur/);
-  assert.match(wallet, /placeholder="1234567 ou @nom"/);
+  assert.match(wallet, /placeholder="\+\(487\) 1234567 ou @nom"/);
+});
+
+test("profile and wallet-identity rows are constrained to the same VAlex identifier and number", () => {
+  const migration = read("../supabase/migrations/20261217150000_valex_identifier_display_format.sql");
+  assert.match(migration, /profiles_valex_identity_number_unique_idx/i);
+  assert.match(migration, /buyer_wallet_identities_profile_identity_fk/i);
+  assert.match(migration, /FOREIGN KEY \(user_id, valex_identifier, valex_number\)/i);
 });
 
 test("the embedded wallet and production smoke test use the new cache version", () => {
   const loader = read("../site/account-wallet.js");
   const page = read("../site/index.html");
   const smoke = read("../scripts/smoke-production.mjs");
-  assert.ok(loader.includes("20261217-account-number-random1"));
-  assert.ok(page.includes("account-wallet.js?v=20261217-account-number-random1"));
-  assert.ok(smoke.includes("account-wallet.js?v=20261217-account-number-random1"));
+  assert.ok(loader.includes("20261217-identifier-format1"));
+  assert.ok(page.includes("account-wallet.js?v=20261217-identifier-format1"));
+  assert.ok(smoke.includes("account-wallet.js?v=20261217-identifier-format1"));
 });
