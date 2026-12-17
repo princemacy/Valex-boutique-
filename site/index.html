@@ -3694,7 +3694,7 @@ const V={
     let p=null, variants=[], images=[];
     if(id){
       const {data,error}=await sb.from('products')
-        .select('*, product_variants(*), product_images(*)').eq('id',id).maybeSingle();
+        .select('*, product_variants(*), product_images(*), product_digital_assets(*)').eq('id',id).maybeSingle();
       if(error||!data){fail(error||new Error('Introuvable'),'Produit');go('#/produits');return;}
       p=data;
       variants=(data.product_variants||[]).sort((a,b)=>a.position-b.position);
@@ -3703,6 +3703,12 @@ const V={
     }
     const d={
       title:p?p.title:'', description:p?(p.description||''):'',
+      productType:p?(p.product_type||'physical'):'physical',
+      serviceDuration:p&&p.service_duration_minutes?p.service_duration_minutes:60,
+      serviceMode:p?(p.service_delivery_mode||'online'):'online',
+      serviceAppointment:p?!!p.service_requires_appointment:false,
+      digitalFiles:p?(p.product_digital_assets||[]).filter(f=>f.is_active).sort((a,b)=>a.position-b.position).map(f=>({...f,saved:true})):[],
+      removedDigitalFiles:[],
       category_id:p?p.category_id:(subsOf(S.rayons[0].id)[0]||{}).id,
       condition:p?p.condition:'Très bon état', audience:p?(p.audience||''):'', occasions:p?(p.occasions||[]):[], age_group:p?(p.age_group||''):'', kid_gender:p?(p.kid_gender||''):'', plus_size:p?!!p.plus_size:false,
       has_variants:p?p.has_variants:false,
@@ -3711,7 +3717,7 @@ const V={
       status:p?p.status:'draft',
       vars: p ? variants.map(v=>({id:v.id,size:v.size||'',color:v.color||'',price:fromCents(v.price_cents),lot3:v.lot3_cents?fromCents(v.lot3_cents):'',lot12:v.lot12_cents?fromCents(v.lot12_cents):'',stock:v.stock,measures:v.measures||{},open:false}))
               : [{id:null,size:'',color:'',price:'',lot3:'',lot12:'',stock:1,measures:{},open:true}],
-      imgs: images.map(i=>({id:i.id,path:i.storage_path,is_primary:i.is_primary,color:i.color||''})), barcode:p?(p.barcode||''):'',
+      imgs: images.map(i=>({id:i.id,path:i.storage_path,is_primary:i.is_primary,color:i.color||'',variantKey:i.variant_id||''})), barcode:p?(p.barcode||''):'',
       video: p?p.video_path:null, colorLabel:p?(p.color_label||''):'', group:p?(p.group_id||null):null, ship:p?(p.ship_mode||'shop'):'shop', shipFee:p&&p.ship_fee_cents!=null?fromCents(p.ship_fee_cents):'', maxBuyer:p&&p.max_per_buyer?p.max_per_buyer:'', sellUnit:p?(p.sell_unit||'piece'):'piece', perPack:p&&p.units_per_pack?p.units_per_pack:'',
       removedVars:[], removedImgs:[], removedPaths:[]
     };
@@ -3749,6 +3755,10 @@ const V={
 
     function collect(){
       if(tab==='info'){
+        d.productType=val('#pType')||d.productType;
+        if($('#pServiceDuration'))d.serviceDuration=val('#pServiceDuration');
+        if($('#pServiceMode'))d.serviceMode=val('#pServiceMode');
+        if($('#pServiceAppointment'))d.serviceAppointment=$('#pServiceAppointment').checked;
         d.title=val('#pT'); d.category_id=val('#pS')||d.category_id; d.condition=val('#pE'); d.audience=val('#pA'); if($('#pBar'))d.barcode=val('#pBar').replace(/\D/g,''); if($('#pOcc')){d.occasions=$$('#pOcc input:checked').map(x=>x.value);} if($('#pAge'))d.age_group=val('#pAge'); if($('#pKg'))d.kid_gender=val('#pKg'); if($('#pPlus'))d.plus_size=$('#pPlus').checked;
         d.price=val('#pP'); d.description=val('#pD');
         { const r=document.querySelector('input[name=shipm]:checked'); if(r)d.ship=r.value; if($('#pShip'))d.shipFee=$('#pShip').value; if($('#pCol'))d.colorLabel=$('#pCol').value.trim(); if($('#pU'))d.sellUnit=$('#pU').value; if($('#pN'))d.perPack=$('#pN').value; if($('#pMax'))d.maxBuyer=$('#pMax').value; }
@@ -3784,7 +3794,12 @@ const V={
     const T={
       info:()=>{
         const r=rayonOf(d.category_id)||S.rayons[0];
-        return '<div class="field"><label for="pT">Nom du produit <span class="req">*</span></label>'+
+        return '<div class="field"><label for="pType">Type de fiche <span class="req">*</span></label>'+
+        '<select id="pType"><option value="physical"'+(d.productType==='physical'?' selected':'')+'>Produit physique · stock et livraison</option>'+
+        '<option value="digital"'+(d.productType==='digital'?' selected':'')+'>Produit numérique · fichier livré après paiement</option>'+
+        '<option value="service"'+(d.productType==='service'?' selected':'')+'>Service · prise de contact avec la boutique</option></select>'+
+        '<div class="hint">Choisissez le bon type : il détermine les informations, le paiement et la livraison.</div></div>'+
+        '<div class="field"><label for="pT">Nom du produit ou du service <span class="req">*</span></label>'+
         '<input type="text" id="pT" value="'+esc(d.title)+'" placeholder="Chemise en lin bleu ciel"><div class="err">Donnez un nom clair.</div>'+
         '<div class="hint">Décrivez ce que c\'est, pas ce que vous en pensez.</div></div>'+
         '<div class="field"><label for="pBar">Code-barres <span class="opt">— remplit la fiche tout seul</span></label><div class="barrow"><input id="pBar" inputmode="numeric" value="'+esc(d.barcode||'')+'" placeholder="Scannez ou tapez les chiffres">'+
@@ -3793,8 +3808,8 @@ const V={
         S.rayons.map(x=>'<option value="'+x.id+'"'+(x.id===r.id?' selected':'')+'>'+esc(x.label)+'</option>').join('')+'</select></div>'+
         '<div class="field"><label for="pS">Sous-rayon <span class="req">*</span></label><select id="pS"></select>'+
         '<div class="hint" id="profH"></div><div class="hint">Choisissez bien : c\'est là que les clients chercheront. VAlex peut corriger une catégorie mal choisie.</div></div>'+
-        '<div class="field"><label for="pE">État <span class="req">*</span></label><select id="pE">'+
-        CONDITIONS.map(x=>'<option'+(x===d.condition?' selected':'')+'>'+x+'</option>').join('')+'</select></div>'+
+        (d.productType==='physical'?'<div class="field"><label for="pE">État <span class="req">*</span></label><select id="pE">'+
+        CONDITIONS.map(x=>'<option'+(x===d.condition?' selected':'')+'>'+x+'</option>').join('')+'</select></div>':'')+
         '<div class="field"><label for="pA">Pour qui ?</label><select id="pA"><option value="">Choisir…</option>'+
         [['femme','Femme'],['homme','Homme'],['enfant','Enfant'],['mixte','Tout le monde']].map(([k,l])=>'<option value="'+k+'"'+(k===d.audience?' selected':'')+'>'+l+'</option>').join('')+
         '</select><div class="hint">Sert aux onglets Femmes, Hommes, Enfants de l\'accueil.</div></div>'+
@@ -3808,7 +3823,17 @@ const V={
         '<div class="field"><label>Prix barré</label><div class="hint" style="margin-top:4px">Automatique : il apparaît si vous baissez votre prix, une seule fois, après 7 jours au prix d\'origine.</div></div></div>'+
         '<div class="field" style="margin-bottom:0"><label for="pD">Description</label>'+
         '<textarea id="pD" placeholder="Matière, coupe, défauts éventuels…">'+esc(d.description)+'</textarea>'+
-        '<div class="hint">Signalez les défauts. Un acheteur prévenu ne réclame pas.</div></div>'+sellUnitHTML(d)+colorLabelHTML(d)+payModeHTML(d)+shipHTML(d);
+        '<div class="hint">Ajoutez les détails utiles. Soyez précis sur le contenu et les limites de votre offre.</div></div>'+
+        (d.productType==='service'?'<div class="card" style="margin:12px 0"><div class="card__h"><h3>Informations du service</h3></div><div class="card__b">'+
+          '<div class="field"><label for="pServiceDuration">Durée estimée (minutes) <span class="req">*</span></label><input id="pServiceDuration" type="number" min="15" max="1440" step="15" value="'+esc(d.serviceDuration)+'" inputmode="numeric"><div class="err">Indiquez une durée entre 15 et 1 440 minutes.</div></div>'+
+          '<div class="field"><label for="pServiceMode">Mode de réalisation <span class="req">*</span></label><select id="pServiceMode">'+
+            '<option value="online"'+(d.serviceMode==='online'?' selected':'')+'>À distance / en ligne</option>'+
+            '<option value="seller_location"'+(d.serviceMode==='seller_location'?' selected':'')+'>Chez le prestataire</option>'+
+            '<option value="customer_location"'+(d.serviceMode==='customer_location'?' selected':'')+'>Chez le client</option></select></div>'+
+          '<label class="check"><input id="pServiceAppointment" type="checkbox"'+(d.serviceAppointment?' checked':'')+'> <span>Une réservation préalable est nécessaire</span></label>'+
+          '<p class="t-small" style="margin-top:8px">La réservation se confirme avec la boutique. Le calendrier de réservation en ligne n’est pas encore activé.</p>'+
+        '</div></div>':'')+
+        (d.productType==='physical'?sellUnitHTML(d)+colorLabelHTML(d)+payModeHTML(d)+shipHTML:'');
       },
       var:()=>{
         const f=prof().fields;
@@ -3821,7 +3846,8 @@ const V={
         (d.has_variants?'<button class="btn btn--sm" id="addVar">+ Ajouter une variante</button>':'')+
         (f.length?'<p class="t-small" style="margin-top:12px">Mesurez l\'article posé à plat, sans l\'étirer. C\'est ce que l\'acheteur comparera à un vêtement qu\'il possède déjà.</p>':'');
       },
-      pho:()=>'<p class="t-small" style="margin-bottom:12px">Jusqu\'à 8 photos. La première sert de vignette. Fond clair, lumière du jour, l\'article seul. La vidéo se publie depuis l\'onglet Vidéos.</p>'+
+      pho:()=>'<p class="t-small" style="margin-bottom:12px">Jusqu\'à 8 photos. La première sert de vignette. Fond clair, lumière du jour, le produit seul. La vidéo se publie depuis l\'onglet Vidéos.</p>'+
+        (d.productType==='digital'?digitalFilesPanel():'')+
         (cols().length>1?'<div class="field"><label for="pColFor">Les prochaines photos sont pour la couleur</label><select id="pColFor"><option value="">Toutes les couleurs</option>'+cols().map(c=>'<option'+(c===(window.__photoColor||'')?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select><div class="hint">Le client verra ces photos en touchant la couleur.</div></div>':'')+
         '<div class="btn-row" style="margin-bottom:12px"><label class="btn btn--pri btn--sm" for="pCam">'+ico('image',2)+'Prendre une photo</label><label class="btn btn--sm" for="pPh">Choisir dans la galerie</label></div>'+
         '<div class="shots" id="shots"></div><input type="file" id="pPh" accept="image/*" multiple class="sr"><input type="file" id="pCam" accept="image/*" capture="environment" class="sr">'
@@ -3860,25 +3886,56 @@ const V={
       $('#profH').textContent='Tailles proposées : '+(prof().sizes||SIZES).join(', ')+'.';
     }
 
+    function digitalFilesPanel(){
+      const totalBytes=d.digitalFiles.reduce((sum,f)=>sum+Number(f.bytes||(f.file&&f.file.size)||0),0);
+      return '<div class="card" style="margin-bottom:14px"><div class="card__h"><h3>Fichiers à livrer après paiement</h3></div><div class="card__b">'+
+        '<p class="t-small">Ajoutez le contenu acheté par le client : PDF, EPUB, ZIP, documents, audio ou vidéo. Les fichiers restent privés et ne sont accessibles qu’après confirmation du paiement via VAlex.</p>'+
+        '<div style="display:grid;gap:8px;margin:12px 0">'+(d.digitalFiles.length?d.digitalFiles.map((f,i)=>'<div class="pick" style="display:flex;align-items:center;gap:10px"><span style="flex:1;min-width:0"><strong style="display:block;overflow-wrap:anywhere">'+esc(f.file_name||(f.file&&f.file.name)||'Fichier')+'</strong><span class="t-small">'+(f.saved?'Déjà enregistré · privé':'Prêt à envoyer')+' · '+formatBytes(Number(f.bytes||(f.file&&f.file.size)||0))+'</span></span><button class="vrow__x" type="button" data-rmdigital="'+attr(i)+'" aria-label="Retirer le fichier">×</button></div>').join(''):'<p class="t-small">Aucun fichier ajouté.</p>')+'</div>'+
+        '<label class="btn btn--pri btn--sm" for="pDigitalFiles">Ajouter des fichiers</label><input type="file" id="pDigitalFiles" class="sr" multiple accept=".pdf,.epub,.zip,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.mp3,.m4a,.wav,.mp4,.webm,.jpg,.jpeg,.png,.webp">'+
+        '<p class="t-small" style="margin-top:10px">'+d.digitalFiles.length+' fichier(s) · '+formatBytes(totalBytes)+' · 100 Mo maximum par fichier · 12 fichiers maximum.</p>'+
+        '</div></div>';
+    }
+    function formatBytes(value){
+      const bytes=Math.max(0,Number(value)||0);
+      if(bytes<1024)return bytes+' o';
+      if(bytes<1048576)return (bytes/1024).toFixed(1)+' Ko';
+      return (bytes/1048576).toFixed(1)+' Mo';
+    }
     function shots(){
       const b=$('#shots'); if(!b)return;
-      b.innerHTML=d.imgs.map((im,i)=>'<div class="shot"><img src="'+attr(prodImg(im.path))+'" alt="">'+
-        '<button class="x" data-rmi="'+attr(i)+'">×</button>'+(i===0?'<span class="main-tag">Vignette</span>':'')+
-        (cols().length>1?'<select class="shotcol" data-ci="'+attr(i)+'"><option value="">Toutes couleurs</option>'+cols().map(c=>'<option'+(c===im.color?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select>':'')+'</div>').join('')+
-        (d.imgs.length<8?'<button class="shot shot--add" id="addShot"><span style="font-size:20px">+</span>Ajouter</button>':'');
+      const options=d.has_variants?d.vars.map((v,j)=>{
+        const key=v.id||('new:'+j),label=[v.size,v.color].filter(Boolean).join(' · ')||('Variante '+(j+1));
+        return '<option value="'+attr(key)+'"'+(String(imVariantKey(key))?'':'')+'>'+esc(label)+'</option>';
+      }):[];
+      b.innerHTML=d.imgs.map((im,i)=>{
+        const general='<option value=""'+(!im.variantKey?' selected':'')+'>Toutes les variantes</option>';
+        const variantSelect=d.has_variants&&d.vars.length>1?'<select class="shotcol" data-vi="'+attr(i)+'">'+general+options.map(o=>o.replace('<option value="','<option value="')).join('')+'</select>':'';
+        const colorSelect=!variantSelect&&cols().length>1?'<select class="shotcol" data-ci="'+attr(i)+'"><option value="">Toutes couleurs</option>'+cols().map(c=>'<option value="'+attr(c)+'"'+(c===im.color?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select>':'';
+        return '<div class="shot"><img src="'+attr(prodImg(im.path))+'" alt=""><button class="x" data-rmi="'+attr(i)+'">×</button>'+
+          (i===0?'<span class="main-tag">Vignette</span>':'')+variantSelect+colorSelect+'</div>';
+      }).join('')+(d.imgs.length<8?'<button class="shot shot--add" id="addShot"><span style="font-size:20px">+</span>Ajouter</button>':'');
       const a=$('#addShot'); if(a)a.onclick=()=>$('#pPh').click();
+      b.querySelectorAll('[data-vi]').forEach(x=>x.onchange=()=>{d.imgs[+x.dataset.vi].variantKey=x.value;});
       b.querySelectorAll('[data-ci]').forEach(x=>x.onchange=()=>{d.imgs[+x.dataset.ci].color=x.value;});
       b.querySelectorAll('[data-rmi]').forEach(x=>x.onclick=()=>{
-        const im=d.imgs[+x.dataset.rmi];
-        if(im.id)d.removedImgs.push(im.id);
+        const im=d.imgs[+x.dataset.rmi]; if(im.id)d.removedImgs.push(im.id);
         if(im.path)d.removedPaths.push(im.path);
-        d.imgs.splice(+x.dataset.rmi,1); shots(); score();});
+        d.imgs.splice(+x.dataset.rmi,1); shots(); score();
+      });
     }
+    function imVariantKey(key){return key;}
 
     function paint(){
+      if(d.productType!=='physical'&&tab==='var')tab='info';
+      const variantTab=$('.tabs button[data-t="var"]');if(variantTab)variantTab.hidden=d.productType!=='physical';
       $('#tb').innerHTML=T[tab]()+'<datalist id="szl">'+(prof().sizes||SIZES).map(s=>'<option>'+s+'</option>').join('')+'</datalist>';
       if(tab==='info'){
         subSelect();
+        const productType=$('#pType');if(productType)productType.onchange=()=>{
+          d.productType=productType.value;
+          if(d.productType!=='physical')d.has_variants=false;
+          paint();score();
+        };
         $('#pR').onchange=()=>{d.category_id='';subSelect();collect();score();};
         $('#pS').onchange=()=>{d.category_id=$('#pS').value;$('#profH').textContent='Tailles proposées : '+(prof().sizes||SIZES).join(', ')+'.';score();};
         ['#pT','#pP','#pD'].forEach(s=>{const e=$(s);if(e)e.addEventListener('input',()=>{collect();score();});});
@@ -3916,6 +3973,24 @@ const V={
       }
       if(tab==='pho'){
         shots();
+        const digitalInput=$('#pDigitalFiles');
+        if(digitalInput)digitalInput.onchange=e=>{
+          const files=Array.from(e.target.files||[]);
+          const allowed=new Set(['pdf','epub','zip','doc','docx','xls','xlsx','ppt','pptx','txt','mp3','m4a','wav','mp4','webm','jpg','jpeg','png','webp']);
+          for(const file of files){
+            const ext=(file.name.split('.').pop()||'').toLowerCase();
+            if(!allowed.has(ext)){toast('Format non accepté : '+file.name);continue;}
+            if(file.size<=0||file.size>104857600){toast('Chaque fichier doit peser entre 1 octet et 100 Mo.');continue;}
+            if(d.digitalFiles.length>=12){toast('Maximum 12 fichiers par produit.');break;}
+            d.digitalFiles.push({file,saved:false,file_name:file.name,mime_type:file.type||'application/octet-stream',bytes:file.size});
+          }
+          paint();
+        };
+        $('[data-rmdigital]').forEach(b=>b.onclick=()=>{
+          const file=d.digitalFiles[Number(b.dataset.rmdigital)];
+          if(file&&file.saved)d.removedDigitalFiles.push(file);
+          d.digitalFiles.splice(Number(b.dataset.rmdigital),1);paint();
+        });
         $('#pPh').onchange=async e=>{
           const fs=Array.from(e.target.files).slice(0,8-d.imgs.length);
           for(const f of fs){
