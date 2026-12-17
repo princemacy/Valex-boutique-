@@ -4220,7 +4220,16 @@ const V={
         }
         busy(btn,false);
         invalidateCatalogCache();
-        toast(autoPublished?'Produit publié automatiquement après contrôle IA.':(keepDraft?(mediaModeration.rejected?'Produit conservé en brouillon : une photo a été refusée par le contrôle IA.':'Produit conservé en brouillon pendant le contrôle automatique IA.':(d.productType==='digital'?'Fichiers privés enregistrés.':'Fiche enregistrée.')):(status==='published'?'Produit enregistré. Les photos passent par le contrôle automatique IA.':'Brouillon enregistré.')));
+        const successMessage=autoPublished
+          ?'Produit publié automatiquement après contrôle IA.'
+          :keepDraft
+            ?(mediaModeration.rejected
+              ?'Produit conservé en brouillon : une photo a été refusée par le contrôle IA.'
+              :'Produit conservé en brouillon pendant le contrôle automatique IA.')
+            :status==='published'
+              ?(d.productType==='digital'?'Fichiers privés enregistrés.':'Produit enregistré. Les photos passent par le contrôle automatique IA.')
+              :'Brouillon enregistré.';
+        toast(successMessage);
         go('#/produits');
       }catch(err){ busy(btn,false); fail(err,'Enregistrement'); }
     }
