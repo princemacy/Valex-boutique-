@@ -2181,7 +2181,7 @@ test("les notifications globales remplacent le fond noir par des états erreur, 
   assert.match(html, /toast--info/);
   assert.match(html, /t\.setAttribute\('role',type==='error'\?'alert':'status'\)/);
   assert.match(html, /window\.toast=toast/);
-  const classifierSource = html.match(/function toastKind\(message,requested\)\{[\\s\\S]*?\\n\}/)?.[0];
+  const classifierSource = html.match(/function toastKind\(message,requested\)\{[\s\S]*?\n\}/)?.[0];
   assert.ok(classifierSource, "classificateur de notifications trouvé");
   const sandbox = {};
   vm.runInNewContext(classifierSource, sandbox);
