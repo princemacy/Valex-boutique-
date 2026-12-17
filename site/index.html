@@ -3086,7 +3086,8 @@ const V={
       const variantImages=sel?images.filter(im=>im.variant_id===sel.id):[];
       const generalImages=images.filter(im=>!im.variant_id&&(!im.color||!sel||!sel.color||im.color===sel.color));
       const viewImages=variantImages.length?[...variantImages,...generalImages]:(generalImages.length?generalImages:images.filter(im=>!im.variant_id));
-      const contactNumber=String(shop.whatsapp||shop.phone||'').replace(/\D/g,'');
+      let contactNumber=String(shop.whatsapp||shop.phone||'').replace(/\D/g,'');
+      if(contactNumber.length===8)contactNumber='509'+contactNumber;
       const contactUrl=contactNumber?'https://wa.me/'+contactNumber+'?text='+encodeURIComponent('Bonjour, je vous contacte au sujet du service « '+p.title+' » sur VAlex.'):'#/boutique/'+(shop.slug||'');
       const serviceModeLabel=({online:'À distance / en ligne',seller_location:'Chez le prestataire',customer_location:'Chez le client'})[p.service_delivery_mode]||'À confirmer';
       const fileSize=n=>{const b=Math.max(0,Number(n)||0);return b<1024?b+' o':b<1048576?(b/1024).toFixed(1)+' Ko':(b/1048576).toFixed(1)+' Mo';};
@@ -3799,7 +3800,7 @@ const V={
         if($('#pServiceDuration'))d.serviceDuration=val('#pServiceDuration');
         if($('#pServiceMode'))d.serviceMode=val('#pServiceMode');
         if($('#pServiceAppointment'))d.serviceAppointment=$('#pServiceAppointment').checked;
-        d.title=val('#pT'); d.category_id=val('#pS')||d.category_id; d.condition=val('#pE'); d.audience=val('#pA'); if($('#pBar'))d.barcode=val('#pBar').replace(/\D/g,''); if($('#pOcc')){d.occasions=$$('#pOcc input:checked').map(x=>x.value);} if($('#pAge'))d.age_group=val('#pAge'); if($('#pKg'))d.kid_gender=val('#pKg'); if($('#pPlus'))d.plus_size=$('#pPlus').checked;
+        d.title=val('#pT'); d.category_id=val('#pS')||d.category_id; d.condition=d.productType==='physical'?val('#pE'):'Non applicable'; d.audience=val('#pA'); if($('#pBar'))d.barcode=val('#pBar').replace(/\D/g,''); if($('#pOcc')){d.occasions=$$('#pOcc input:checked').map(x=>x.value);} if($('#pAge'))d.age_group=val('#pAge'); if($('#pKg'))d.kid_gender=val('#pKg'); if($('#pPlus'))d.plus_size=$('#pPlus').checked;
         d.price=val('#pP'); d.description=val('#pD');
         { const r=document.querySelector('input[name=shipm]:checked'); if(r)d.ship=r.value; if($('#pShip'))d.shipFee=$('#pShip').value; if($('#pCol'))d.colorLabel=$('#pCol').value.trim(); if($('#pU'))d.sellUnit=$('#pU').value; if($('#pN'))d.perPack=$('#pN').value; if($('#pMax'))d.maxBuyer=$('#pMax').value; }
       } else if(tab==='var'){
@@ -5503,9 +5504,10 @@ Object.assign(V,{
       '<div class="done__ring"><svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="46"/><circle class="ring" cx="50" cy="50" r="42"/><path class="tick" d="M32 51l12 12 24-26"/></svg></div>'+
       '<h2 class="t-h1">Commande envoyée</h2><p class="t-sub" style="margin-top:8px">Prévenez le vendeur sur WhatsApp : il voit aussi votre commande dans son espace.</p></div></div>'+
       info.orders.map(o=>{const msg='Bonjour '+o.shop.name+', je viens de passer la commande '+o.number+' sur VAlex Boutique.\n'+
-          o.items.join('\n')+'\nTotal : '+gds(o.total)+' ('+PAY_LABEL[o.pay]+')\n'+(o.pickup?'Je viendrai la récupérer.':(a?'Livraison : '+a.full_name+', '+a.city+' — '+a.landmark+' — +509 '+a.phone:''))+'\nSuivi : '+SITE()+'#/commande/'+o.id;
+          o.items.join('\n')+'\nTotal : '+gds(o.total)+' ('+PAY_LABEL[o.pay]+')\n'+(o.digital?'Commande numérique : les fichiers seront disponibles dans le détail de la commande après confirmation du paiement.':(o.pickup?'Je viendrai la récupérer.':(a?'Livraison : '+a.full_name+', '+a.city+' — '+a.landmark+' — +509 '+a.phone:'')))+'\nSuivi : '+SITE()+'#/commande/'+o.id;
         return '<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>'+esc(o.number)+'</h3><span class="t-small" style="margin-left:auto">'+esc(o.shop.name)+'</span></div>'+
         '<div class="card__b"><p class="t-small">'+o.items.map(esc).join('<br>')+'</p><p style="margin-top:8px"><b class="price">'+gds(o.total)+'</b> · '+PAY_LABEL[o.pay]+'</p>'+
+        (o.digital?'<p class="t-small" style="margin-top:8px">Vos téléchargements apparaîtront dans le détail de la commande après paiement confirmé.</p>':'')+
         '<div class="btn-row" style="margin-top:12px">'+((o.shop.whatsapp||o.shop.phone)?'<a class="btn btn--wa" target="_blank" rel="noopener" href="'+waLink(o.shop.whatsapp||o.shop.phone,msg)+'">'+ico('wa')+'Prévenir sur WhatsApp</a>':'')+
         '<a class="btn" href="#/commande/'+attr(o.id)+'">Suivre</a></div></div></div>';}).join('')+
       '<p style="text-align:center;margin-top:16px"><a class="btn btn--ghost" href="#/">Continuer mes achats</a></p>');
