@@ -2188,6 +2188,8 @@ test("les notifications globales remplacent le fond noir par des états erreur, 
   assert.equal(sandbox.toastKind("Ce nom de boutique est déjà utilisé."), "error");
   assert.equal(sandbox.toastKind("Connexion difficile. Vérifiez internet."), "error");
   assert.equal(sandbox.toastKind("Connexion rétablie."), "success");
+  assert.equal(sandbox.toastKind("Le fichier vidéo est vide."), "error");
+  assert.equal(sandbox.toastKind("Cet article est épuisé."), "error");
   assert.equal(sandbox.toastKind("Logo prêt à être envoyé."), "info");
   assert.doesNotMatch(toastCss, /background:var\(--ink\)/);
   assert.match(pwa, /window\.toast\("Hors ligne : action non envoyée\. Réessayez avec internet\.", "error"\)/);
