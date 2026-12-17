@@ -13,10 +13,12 @@ test("chaque rubrique du tableau de bord possède une route dédiée", () => {
   assert.ok(dashboard.includes('replace(/^\\/+/, ""'));
 });
 
-test("l'espace propriétaire reste sous la route SPA reconnue par index.html", () => {
+test("l'espace propriétaire conserve ses routes mais ne crée plus de raccourci dans le compte", () => {
   assert.match(dashboard, /const OWNER_ROUTE = "#\/espace-partenaires\/gestion"/);
-  assert.match(accountPrograms, /const partnerHref = sellerRole \? "#\/espace-partenaires\/gestion" : "#\/espace-partenaires"/);
-  assert.match(accountPrograms, /Partenariats & influence/);
+  assert.match(dashboard, /const PARTNER_ROUTE = "#\/espace-partenaires"/);
+  assert.match(accountPrograms, /ambassadorLink\.id = "valex-ambassador-link"/);
+  assert.doesNotMatch(accountPrograms, /Partenariats & influence/);
+  assert.doesNotMatch(accountPrograms, /valex-partner-dashboard-link/);
 });
 
 test("envoyer une invitation est une page distincte de l'historique", () => {
@@ -40,8 +42,9 @@ test("le menu conserve les rubriques utiles des deux rôles", () => {
   }
 });
 
-test("le compte expose un seul raccourci vers les partenariats et l’influence", () => {
-  assert.match(accountPrograms, /Partenariats & influence/);
-  assert.equal((accountPrograms.match(/const partnerLink = routeLink/g) || []).length, 1);
-  assert.doesNotMatch(accountPrograms, /routeLink\(href, "Ambassadeur \/ partenaire"/);
+test("le menu Compte ne propose plus l’ancien accès partenariats", () => {
+  assert.match(accountPrograms, /ambassadorLink\.id = "valex-ambassador-link"/);
+  assert.doesNotMatch(accountPrograms, /Partenariats & influence/);
+  assert.doesNotMatch(accountPrograms, /valex-partner-dashboard-link/);
+  assert.equal((accountPrograms.match(/const partnerLink = routeLink/g) || []).length, 0);
 });

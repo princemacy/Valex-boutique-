@@ -181,7 +181,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v54/);
+  assert.match(sw, /valex-static-v55/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
   assert.doesNotMatch(sw, /valex-static-v7/);
@@ -420,15 +420,16 @@ test("le kreyòl est la langue initiale et le bouton permet de basculer", () => 
   assert.match(locale, /language:\s*language/);
 });
 
-test("le compte expose un seul accès unifié aux partenariats et à l'influence", () => {
+test("le compte met en avant le programme Ambassadeur et masque l’ancien accès partenariats", () => {
   const html = site("index.html");
   const programs = site("account-programs.js");
   assert.match(html, /src="\/account-programs\.js(?:\?[^"]*)?"/);
   assert.ok(programs.includes('const menu = host.querySelector(".lcard")'));
-  assert.ok(programs.includes('const partnerHref = sellerRole ? "#\/espace-partenaires\/gestion" : "#\/espace-partenaires"'));
-  assert.ok(programs.includes('routeLink(partnerHref, "Partenariats & influence"'));
-  assert.ok(programs.includes('partnerLink.id = "valex-partner-dashboard-link"'));
-  assert.equal((programs.match(/const partnerLink = routeLink/g) || []).length, 1);
+  assert.ok(programs.includes('ambassadorLink.id = "valex-ambassador-link"'));
+  assert.ok(programs.includes('routeLink("#/programme-ambassadeur", "Programme Ambassadeur"'));
+  assert.ok(programs.includes('^#\\/(?:programme-ambassadeur|espace-partenaires)'));
+  assert.doesNotMatch(programs, /Partenariats & influence/);
+  assert.doesNotMatch(programs, /valex-partner-dashboard-link/);
   assert.ok(!programs.includes("Programmes VAlex"));
   assert.ok(!programs.includes("lcard enter valex-programs"));
 });
@@ -685,8 +686,9 @@ test("le logo de marque n'est plus injecté dans les en-têtes internes", () => 
 
 test("la section Ambassadeur est une ligne normale et aucun raccourci Worker n'est dupliqué", () => {
   const programs = site("account-programs.js");
-  assert.ok(programs.includes('partnerLink.id = "valex-partner-dashboard-link"'));
+  assert.ok(programs.includes('ambassadorLink.id = "valex-ambassador-link"'));
   assert.ok(programs.includes('const menu = host.querySelector(".lcard")'));
+  assert.doesNotMatch(programs, /valex-partner-dashboard-link/);
   assert.ok(!programs.includes("Programmes VAlex"));
   assert.ok(!programs.includes("valex-programs__heading"));
   const worker = site("_worker.js");
@@ -783,11 +785,12 @@ test("les compteurs sociaux sont consolidés dans le profil du compte", () => {
   assert.ok(!html.includes("Boutiques suivies</span></a></div>"));
 });
 
-test("le programme Ambassadeur est une ligne normale du menu Compte", () => {
+test("le programme Ambassadeur reste l’unique programme mis en avant dans le menu Compte", () => {
   const program = site("account-programs.js");
   assert.ok(program.includes('const menu = host.querySelector(".lcard")'));
-  assert.ok(program.includes('routeLink(partnerHref, "Partenariats & influence"'));
-  assert.ok(program.includes('partnerLink.id = "valex-partner-dashboard-link"'));
+  assert.ok(program.includes('ambassadorLink.id = "valex-ambassador-link"'));
+  assert.doesNotMatch(program, /Partenariats & influence/);
+  assert.doesNotMatch(program, /valex-partner-dashboard-link/);
   assert.ok(!program.includes('valex-programs__heading{background'));
   assert.ok(!program.includes('make("div", null, "lcard enter valex-programs")'));
 });
@@ -906,8 +909,9 @@ test("le nouvel espace partenaires est chargé, distinct du programme ambassadeu
 
   assert.match(html, /src="\/partner-dashboard\.js(?:\?[^"]*)?"/);
   assert.match(html, /href="\/partner-dashboard\.css(?:\?[^"]*)?"/);
-  assert.ok(programs.includes('const partnerHref = sellerRole ? "#/espace-partenaires/gestion" : "#/espace-partenaires"'));
-  assert.ok(programs.includes('valex-partner-dashboard-link'));
+  assert.doesNotMatch(programs, /valex-partner-dashboard-link/);
+  assert.ok(dashboard.includes('const OWNER_ROUTE = "#/espace-partenaires/gestion"'));
+  assert.ok(dashboard.includes('const PARTNER_ROUTE = "#/espace-partenaires"'));
   assert.ok(dashboard.includes('seller_partner_dashboard_summary'));
   assert.ok(dashboard.includes('seller_partner_request_create'));
   assert.ok(dashboard.includes('seller_partner_request_accept'));
@@ -1049,7 +1053,7 @@ test("les défis influenceurs à paliers sont reliés au Worker, à Supabase et 
   assert.match(challenge, /influencer_campaign_close/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /influencer-challenges\.js\?v=20261211-tiered1/);
-  assert.match(sw, /valex-static-v54/);
+  assert.match(sw, /valex-static-v55/);
   assert.match(wrangler, /binding = "MEDIA_BUCKET"/);
   assert.match(wrangler, /bucket_name = "valexboutique"/);
   assert.doesNotMatch(sw, /valex-static-v23/);
@@ -1683,9 +1687,9 @@ test("la création de boutique explique clairement le conflit de numéro et resp
 
 test("le service worker invalide le cache précédent et précache les animations", () => {
   const worker = site("sw.js");
-  assert.match(worker, /const CACHE = "valex-static-v54"/);
+  assert.match(worker, /const CACHE = "valex-static-v55"/);
   const embedded = site("_worker.js");
-  assert.ok(embedded.includes("valex-static-v54"), "Worker must serve the current PWA cache version");
+  assert.ok(embedded.includes("valex-static-v55"), "Worker must serve the current PWA cache version");
   const embeddedStart = embedded.indexOf("const VALEX_SW_SOURCE=");
   const embeddedEnd = embedded.indexOf(";\n\n/* R2 video pipeline", embeddedStart);
   assert.ok(embeddedStart >= 0 && embeddedEnd > embeddedStart, "Worker embeds its service worker source");
@@ -1847,7 +1851,7 @@ test("le portail partenaire ne duplique pas la messagerie et sépare la gestion 
   assert.ok(dashboard.includes("Renvoyer l’e-mail") || dashboard.includes("Réessayer l’envoi"));
   assert.ok(dashboard.includes("seller_partner_invitation_cancel"));
   assert.ok(dashboard.includes("seller_partner_invite_create"));
-  assert.ok(programs.includes("#/espace-partenaires/gestion"));
+  assert.doesNotMatch(programs, /#\/espace-partenaires/);
 });
 
 
@@ -1867,7 +1871,7 @@ test("les ressources partenaires sont versionnées et le cache PWA est invalidé
   const sw = site("sw.js");
   assert.ok(html.includes("/partner-dashboard.js?v=20261215-negotiation2"));
   assert.ok(html.includes("/partner-dashboard.css?v=20261215-negotiation2"));
-  assert.ok(sw.includes('const CACHE = "valex-static-v54"'));
+  assert.ok(sw.includes('const CACHE = "valex-static-v55"'));
   assert.ok(sw.includes("/partner-dashboard.css?v=20261215-negotiation2"));
 });
 

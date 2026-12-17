@@ -201,6 +201,91 @@ async function handle(req: Request) {
 
   const action = safeText(body?.action, 50);
   try {
+    if (action === "ambassador_review_notice") {
+      const { data: isAdmin, error: adminError } = await auth.client.rpc("is_admin");
+      if (adminError || isAdmin !== true) {
+        return json({ error: "Décision réservée à l’administration VAlex." }, 403, origin);
+      }
+      const applicationId = safeText(body?.application_id, 60);
+      if (!/^[0-9a-f-]{36}$/i.test(applicationId)) {
+        return json({ error: "Candidature invalide." }, 400, origin);
+      }
+      const { data: application, error: applicationError } = await admin
+        .from("influencer_ambassador_applications")
+        .select("id,user_id,status,review_note,application_data,approval_email_status")
+        .eq("id", applicationId)
+        .maybeSingle();
+      if (applicationError || !application || !["approved", "rejected"].includes(application.status)) {
+        return json({ error: "Aucune décision définitive n’a été trouvée pour cette candidature." }, 409, origin);
+      }
+      if (application.approval_email_status === "accepted_by_provider" && body?.force !== true) {
+        return json({ ok: true, email_status: "accepted_by_provider", already_sent: true }, 200, origin);
+      }
+      const { data: targetUser, error: targetError } = await admin.auth.admin.getUserById(application.user_id);
+      const target = targetUser?.user?.email ?? "";
+      if (targetError || !validEmail(target) || !targetUser?.user?.email_confirmed_at) {
+        await admin.from("influencer_ambassador_applications").update({
+          approval_email_status: "failed",
+          approval_email_error: "Adresse e-mail confirmée indisponible.",
+        }).eq("id", application.id);
+        return json({ error: "L’adresse e-mail confirmée du candidat est indisponible." }, 409, origin);
+      }
+      const data = application.application_data && typeof application.application_data === "object"
+        ? application.application_data as Record<string, unknown> : {};
+      const candidateName = safeText(data.full_name, 100) || "candidat VAlex";
+      const approved = application.status === "approved";
+      const link = approved
+        ? SITE_URL + "/ambassadeur-install.html"
+        : SITE_URL + "/#/programme-ambassadeur";
+      const paragraphs = approved
+        ? [
+            "Votre candidature au programme Ambassadeur VAlex a été approuvée.",
+            "Ouvrez le lien ci-dessous pour installer l’application Ambassadeur VAlex. Son nom et son icône sont distincts de ceux de VAlex Boutique.",
+            "Après l’installation, connectez-vous avec le compte VAlex utilisé pour déposer votre candidature.",
+          ]
+        : [
+            "Votre candidature au programme Ambassadeur VAlex n’a pas été acceptée en l’état.",
+            application.review_note
+              ? "Précision de l’équipe VAlex : " + safeText(application.review_note, 500)
+              : "Vous pouvez consulter votre espace Ambassadeur pour prendre connaissance de la suite à donner.",
+            "Aucun accès ambassadeur n’est activé. Vous pourrez corriger les informations demandées et renvoyer votre candidature lorsque cela sera possible.",
+          ];
+      try {
+        const messageId = await sendEmail(
+          secrets,
+          target,
+          candidateName,
+          approved ? "Votre candidature Ambassadeur VAlex est approuvée" : "Mise à jour de votre candidature Ambassadeur VAlex",
+          approved ? "Bienvenue dans le programme Ambassadeur VAlex" : "Votre candidature nécessite une mise à jour",
+          paragraphs,
+          approved ? "Installer Ambassadeur VAlex" : "Consulter ma candidature",
+          link,
+          approved ? "ambassador-approved" : "ambassador-review-result",
+        );
+        const sentAt = new Date().toISOString();
+        const { error: trackingError } = await admin.from("influencer_ambassador_applications").update({
+          approval_email_status: "accepted_by_provider",
+          approval_email_message_id: messageId,
+          approval_email_sent_at: sentAt,
+          approval_email_error: null,
+          updated_at: sentAt,
+        }).eq("id", application.id);
+        return json({
+          ok: true,
+          email_status: "accepted_by_provider",
+          delivery_confirmed: false,
+          tracking_saved: !trackingError,
+        }, 200, origin);
+      } catch (_) {
+        await admin.from("influencer_ambassador_applications").update({
+          approval_email_status: "failed",
+          approval_email_error: "L’envoi du message de décision n’a pas pu être confirmé.",
+          updated_at: new Date().toISOString(),
+        }).eq("id", application.id);
+        return json({ error: "La décision est enregistrée, mais l’e-mail n’a pas pu être envoyé. Vous pouvez réessayer depuis le QG." }, 502, origin);
+      }
+    }
+
     if (action === "invite_partner") {
       const invitationId = safeText(body?.invitation_id, 60);
       const token = typeof body?.token === "string" ? body.token : "";

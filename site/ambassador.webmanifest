@@ -1,0 +1,32 @@
+{
+  "name": "Ambassadeur VAlex",
+  "short_name": "Ambassadeur",
+  "id": "/ambassador-app",
+  "start_url": "/#/programme-ambassadeur",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#090A0D",
+  "theme_color": "#FF6A00",
+  "description": "L’application dédiée aux ambassadeurs VAlex.",
+  "icons": [
+    {
+      "src": "/ambassador-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/ambassador-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/ambassador-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
