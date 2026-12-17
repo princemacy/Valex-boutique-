@@ -30,6 +30,8 @@ const PRECACHE = [
   "/push.js?v=20261214-subscription-recovery1",
   "/locale.js",
   "/account-programs.js?v=20261217-ambassador-v2",
+  "/ambassador-192.png",
+  "/ambassador-512.png",
   "/ambassador-icon.svg",
   "/ambassador.webmanifest",
   "/ambassadeur-install.html",
