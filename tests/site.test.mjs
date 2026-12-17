@@ -2149,7 +2149,7 @@ test("le gestionnaire du formulaire boutique définit son propre état de parcou
 test("la creation de boutique bloque les champs invalides avec une alerte detaillee dans le formulaire", () => {
   const html = site("index.html");
   const validation = site("shop-create-validation.js");
-  assert.match(html, /shop-create-validation\\.js\\?v=20261217-shop-errors1/);
+  assert.match(html, /shop-create-validation\.js\?v=20261217-shop-errors1/);
   for (const field of ["#f_sn", "#f_ac", "#f_sd", "#f_sc", "#f_sp"]) {
     assert.ok(validation.includes(field), "validation absente pour " + field);
   }
