@@ -1074,6 +1074,15 @@ test("les e-mails Auth VAlex ont les variables Supabase réelles et restent hors
   assert.match(readme, /ne sont jamais stockés/);
 });
 
+test("les nouveaux comptes demandent une confirmation Auth et proposent le renvoi", () => {
+  const html = site("index.html");
+  assert.match(html, /sb\.auth\.signUp\(\{email:d\.acc\.email/);
+  assert.match(html, /emailRedirectTo:location\.origin\+location\.pathname\+'\?auth=confirm'/);
+  assert.match(html, /sb\.auth\.resend\(\{type:'signup'/);
+  assert.match(html, /Renvoyer la confirmation/);
+  assert.match(html, /Cela ne garantit pas la livraison/);
+});
+
 test("la gestion du mot de passe passe par Supabase Auth et exige une réauthentification", () => {
   const security = site("account-security.js");
   const worker = site("_worker.js");
