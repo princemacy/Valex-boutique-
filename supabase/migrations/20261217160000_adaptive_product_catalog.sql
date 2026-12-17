@@ -296,7 +296,7 @@ begin
   insert into order_events(order_id, status, actor_id, note) values (oid, 'pending', me, 'Commande passée');
   return query select oid, onum;
 end
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION private.complete_digital_order_after_payment()
