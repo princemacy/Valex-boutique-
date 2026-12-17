@@ -4125,7 +4125,7 @@ const V={
         const waitingForAi=(stagedRows||[]).length>0;
         const pendingDigitalUpload=d.productType==='digital'&&d.digitalFiles.some(file=>!file.saved);
         const keepDraft=status==='published'&&(!p||p.status!=='published')&&waitingForAi;
-        const saveAsDraft=keepDraft||pendingDigitalUpload;
+        const saveAsDraft=keepDraft||(pendingDigitalUpload&&(!p||p.status!=='published'));
         const body={
           shop_id:S.shop.id, category_id:d.category_id, declared_category_id:d.category_id,
           title:String(d.title).trim(), description:String(d.description).trim(),
@@ -4233,7 +4233,7 @@ const V={
           }
         }
         let autoPublished=false;
-        if(status==='published'&&keepDraft&&mediaModeration.pending===0&&mediaModeration.rejected===0&&mediaModeration.approved>0){
+        if(status==='published'&&saveAsDraft&&mediaModeration.pending===0&&mediaModeration.rejected===0&&mediaModeration.approved>0){
           const {error:publishError}=await sb.from('products').update({status:'published',published_at:now()}).eq('id',pid).eq('status','draft');
           if(publishError)throw publishError;
           autoPublished=true;
