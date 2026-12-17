@@ -2143,3 +2143,24 @@ test("le gestionnaire du formulaire boutique définit son propre état de parcou
   assert.match(html, /b_boutique\(\)\{const s=this\.d\.shop,first=this\.role==='shop-only';[\s\S]*?\$\('#nx'\)\.onclick=\(\)=>\{let ok=true;[\s\S]*?if\(first&&this\.d\.user\.ageNeedsConfirm\)/);
   assert.match(html, /if\(this\.role==='shop-only'\)this\.finish\(\);\s*else this\.go\(this\.step\+1\)/);
 });
+
+
+test("les noms publics de boutiques peuvent se répéter sans partager la même adresse", () => {
+  const migration = repoFile("supabase/migrations/20261217133000_allow_duplicate_shop_display_names_and_lock_slug_generation.sql");
+  const guardStart = migration.indexOf("create or replace function public.guard_shop_identity_unique()");
+  const guardEnd = migration.indexOf("$function$;", guardStart);
+  assert.ok(guardStart >= 0 && guardEnd > guardStart, "garde d'identité boutique trouvée");
+  const guard = migration.slice(guardStart, guardEnd);
+
+  assert.match(migration, /drop index if exists public\.shops_name_normalized_uq/i);
+  assert.doesNotMatch(guard, /Ce nom de boutique est déjà utilisé|lower\(regexp_replace\(btrim\(s\.name/i);
+  assert.match(guard, /Ce numéro est déjà associé à une autre boutique/);
+  assert.match(guard, /length\(v_phone\) <> 8/);
+  assert.doesNotMatch(migration, /drop index if exists public\.shops_phone_normalized_uq/i);
+  assert.match(migration, /shops_slug_key|unique slug index/i);
+
+  assert.match(migration, /pg_advisory_xact_lock\(hashtextextended\('valex:shop-slug-allocation', 0\)\)/i);
+  assert.match(migration, /loop\s+exit when not exists\s*\(select 1 from public\.shops where slug = v_slug\)/i);
+  assert.match(migration, /left\(v_base, 55\) \|\| '-' \|\| v_n::text/i);
+  assert.match(migration, /return jsonb_build_object\([\s\S]*?'shop_id'[\s\S]*?'slug'/i);
+});
