@@ -100,6 +100,9 @@ p{margin:0}
 .field input:focus,.field select:focus,.field textarea:focus{outline:none;background:var(--card);border-color:var(--pine);box-shadow:0 0 0 3px rgba(255,106,0,.13)}
 .field .hint{font-size:12.5px;color:var(--ink-3);margin-top:5px}
 .field .err{font-size:12.5px;color:var(--red);margin-top:5px;display:none;font-weight:500}
+.shop-form-alert{display:flex;align-items:flex-start;gap:10px;margin:0 0 14px;padding:12px 13px;border:1px solid #F1C4BF;border-left:4px solid #C52B24;border-radius:12px;background:#FFF1EF;color:#851E19;font-size:13px;line-height:1.5;font-weight:600;overflow-wrap:anywhere}
+.shop-form-alert:before{content:"!";display:grid;place-items:center;flex:0 0 20px;width:20px;height:20px;border-radius:50%;background:#C52B24;color:#fff;font-size:13px;font-weight:900}
+.shop-form-alert[hidden]{display:none}
 .field.is-bad input,.field.is-bad select,.field.is-bad textarea,.field.is-bad .tel{border-color:var(--red);background:var(--red-soft)}
 .field.is-bad .err{display:block;animation:shakeIn .34s var(--ease)}
 @keyframes shakeIn{0%,100%{transform:translateX(0)}20%{transform:translateX(-5px)}40%{transform:translateX(4px)}60%{transform:translateX(-3px)}80%{transform:translateX(2px)}}
@@ -465,9 +468,13 @@ p{margin:0}
 }
 @media(prefers-reduced-motion:reduce){#modal.va-video-publish .modal__box{animation:none}}
 
-.toast{position:fixed;left:50%;bottom:calc(var(--tab-h) + 16px + env(safe-area-inset-bottom,0px));z-index:100;transform:translate(-50%,190%);background:var(--ink);color:#FFFCF7;padding:11px 17px;border-radius:12px;font-size:14px;font-weight:500;box-shadow:var(--sh-3);max-width:calc(100vw - 32px);display:flex;align-items:center;gap:9px;transition:transform .48s var(--ease-back)}
+.toast{position:fixed;left:50%;bottom:calc(var(--tab-h) + 16px + env(safe-area-inset-bottom,0px));z-index:100;transform:translate(-50%,190%);background:#FFFCF7;color:var(--ink);border:1px solid #E7DED3;padding:11px 17px;border-radius:12px;font-size:14px;font-weight:600;line-height:1.45;box-shadow:var(--sh-3);max-width:calc(100vw - 32px);display:flex;align-items:center;gap:9px;transition:transform .32s ease,background .18s,border-color .18s}
 .toast.on{transform:translate(-50%,0)}
-.toast .ic{width:17px;height:17px;flex:0 0 auto;color:var(--mango)}
+.toast .ic{width:18px;height:18px;flex:0 0 auto;color:currentColor}
+.toast--error{background:#FFF1EF;color:#8A201A;border-color:#F1C4BF}
+.toast--success{background:#EDF8F1;color:#17613B;border-color:#B9E1C8}
+.toast--info{background:#FFFCF7;color:var(--ink);border-color:#E7DED3}
+@media(prefers-reduced-motion:reduce){.toast{transition:none!important}}
 
 /* --- PWA : banniere d'installation et etat hors ligne --- */
 .installbar{position:fixed;left:10px;right:10px;bottom:calc(var(--tab-h) + 10px + env(safe-area-inset-bottom,0px));z-index:96;display:flex;align-items:center;gap:10px;background:#FFFCF7;border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh-3);padding:10px 12px;max-width:440px;margin:0 auto}
@@ -1893,8 +1900,8 @@ html,body{min-height:100%;min-height:100dvh}
   </div>
 </div>
 
-<div class="toast" id="toast">
-  <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+<div class="toast toast--info" id="toast" role="status" aria-live="polite" aria-atomic="true">
+  <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>
   <span id="toastTxt"></span>
 </div>
 
@@ -1968,7 +1975,32 @@ async function showAuthCooldown(seconds,title='Veuillez patienter'){
   tick();const timer=setInterval(()=>{if(!tick())clearInterval(timer);},250);
   await dialog;clearInterval(timer);
 }
-function toast(m){$('#toastTxt').textContent=m;const t=$('#toast');t.classList.add('on');clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('on'),3400);}
+function toastKind(message,requested){
+  if(requested==='error'||requested==='success'||requested==='info')return requested;
+  const text=String(message||'').toLocaleLowerCase('fr');
+  if(/félicitations|ajouté au panier|ajouté à vos favoris|message envoyé|demande envoyée|informations mises à jour|mise à jour\.|enregistré\.|enregistrée\.|créé\.|créée\.|publié\.|publiée\.|copié\.|copiée\.|activé\.|activée\.|confirmé\.|confirmée\.|à bientôt|bienvenue|merci, votre avis|connexion rétablie|photo de profil changée|boutique suivie|créateur suivi|réception confirmée/.test(text))return 'success';
+  if(/erreur|impossible|indisponible|introuvable|invalide|refus|refusé|refusée|déjà pris|déjà utilisé|déjà reçu|pas pu|pas encore|ne peut|ne peuvent|ne doit|ne doivent|n'est pas|n’est pas|n'est plus|n’est plus|n'a pas|n’a pas|ne relancez pas|ne gère pas|ne\s+\w+\s+pas|aucun |aucune |insuffisant|stock maximum atteint|est vide|vides?|épuisé|épuisée|ont la même|non pris en charge|pas disponible|corrigez|choisissez|sélectionnez|ajoutez|indiquez|saisissez|entrez |connectez-vous|écrivez|devez |dois |autorisez|activez|vérifiez|réessayez|réessayer|au moins|doit |doivent |obligatoire|nécessaire|limite|maximum|minimum|réservé|hors ligne|connexion difficile|position refusée|reste privée|non disponible|non autorisé|bloqué|expiré|expirée|too many|denied|forbidden|unauthorized|failed to fetch/.test(text))return 'error';
+  return 'info';
+}
+function toast(m,kind){
+  const message=String(m==null?'':m), type=toastKind(message,kind);
+  const t=$('#toast'), icon=t&&t.querySelector('.ic');
+  if(!t)return;
+  $('#toastTxt').textContent=message;
+  t.classList.remove('toast--error','toast--success','toast--info');
+  t.classList.add('toast--'+type);
+  t.setAttribute('role',type==='error'?'alert':'status');
+  t.setAttribute('aria-live',type==='error'?'assertive':'polite');
+  if(icon)icon.innerHTML=type==='error'
+    ?'<path d="M12 3l9 17H3L12 3z"/><path d="M12 9v4m0 3h.01"/>'
+    :type==='success'
+      ?'<path d="M20 6L9 17l-5-5"/>'
+      :'<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>';
+  t.classList.add('on');
+  clearTimeout(toast._t);
+  toast._t=setTimeout(()=>t.classList.remove('on'),type==='error'?5200:3600);
+}
+window.toast=toast;
 function ask(o){return new Promise(res=>{
   const m=$('#modal'),title=$('#mdTitle');
   if(o.className){
@@ -2005,7 +2037,7 @@ function flashSaved(sel,l){const b=$(sel);if(!b)return;const o=b.innerHTML;b.inn
 /* Toute erreur Supabase remonte à l'écran. Rien n'échoue en
    silence : c'est la règle la plus utile quand on débogue
    depuis un téléphone. */
-function fail(err,ctx){
+function fail(err,ctx,options){
   const id='VX-'+Math.random().toString(36).slice(2,6).toUpperCase();
   try{
     const raw=String((err&&(err.message||err.error_description))||'');
@@ -2019,13 +2051,16 @@ function fail(err,ctx){
   else if(/rate limit|too many/i.test(raw))msg='Trop de tentatives. Réessayez dans quelques minutes.';
   else if(/failed to fetch|network|load failed|offline/i.test(raw))msg='Connexion difficile. Vérifiez internet et réessayez.';
   else if(/au moins 18 ans|âge.*18|18.*âge|age.*18|18.*age|condition d’âge minimum/i.test(raw))msg='Pour ouvrir une boutique, votre profil doit confirmer un âge d’au moins 18 ans.';
+  else if(/ce nom de boutique est déjà utilisé|shops_name_normalized_uq/i.test(raw))msg='Ce nom de boutique est déjà utilisé. Choisissez un nom différent.';
+  else if(/shops_slug_key/i.test(raw))msg='Cette adresse de boutique est déjà utilisée. Réessayez : VAlex doit lui attribuer une adresse différente.';
   else if(/ce numéro est déjà associé à une autre boutique|shops_phone_normalized_uq/i.test(raw))msg='Ce numéro est déjà utilisé par une autre boutique. Saisissez un autre numéro de contact. Si ce numéro vous appartient, contactez l’assistance VAlex pour vérification.';
-  else if(/duplicate key|unique constraint/i.test(raw))msg='Cette information existe déjà.';
+  else if(/shops_owner_id_key|vous avez deja une boutique|vous avez déjà une boutique/i.test(raw))msg='Ce compte possède déjà une boutique. Ouvrez « Ma boutique » pour la gérer.';
+  else if(/duplicate key|unique constraint/i.test(raw))msg='Cette information est déjà utilisée. Vérifiez le nom de la boutique et le numéro de contact.';
   else if(/row-level security|permission denied/i.test(raw))msg='Cette action n\'est pas autorisée pour ce compte.';
   let displayMsg=msg;
   try{if(window.VAlexLocale&&typeof window.VAlexLocale.translate==='function')displayMsg=window.VAlexLocale.translate(msg)||msg;}catch(_){}
-  toast(displayMsg+' Code '+id+'.');
-  return null;
+  if(!(options&&options.toast===false))toast(displayMsg+' Code '+id+'.','error');
+  return options&&options.returnMessage?displayMsg+' Code '+id+'.':null;
 }
 
 /* ==========================================================
@@ -10748,6 +10783,34 @@ async function reportDialog(type,id){
 /* ==========================================================
    12. INSCRIPTION
    ========================================================== */
+function showShopWizardAlert(message,targetSelector){
+  const box=$('#shopFormAlert');
+  if(!box){toast(message,'error');return;}
+  box.textContent=String(message||'Un problème empêche la création de la boutique.');
+  box.hidden=false;
+  let target=targetSelector?$(targetSelector):null;
+  if(target){
+    const field=target.closest('.field');
+    if(field)field.classList.add('is-bad');
+    target.setAttribute('aria-invalid','true');
+  }
+  box.scrollIntoView({behavior:'smooth',block:'center'});
+  if(target){
+    try{target.focus({preventScroll:true});}catch(_){target.focus();}
+  }
+}
+function clearShopWizardAlert(){
+  const box=$('#shopFormAlert');
+  if(box){box.hidden=true;box.textContent='';}
+}
+function shopCreationErrorTarget(err){
+  const raw=String((err&&(err.message||err.error_description))||'').toLowerCase();
+  if(/nom de boutique.*déjà utilisé|shops_name_normalized_uq/.test(raw))return '#f_sn';
+  if(/numéro.*déjà|phone_normalized_uq|8 chiffres haïtiens/.test(raw))return '#f_sp';
+  if(/âge|age|18 ans|confirm_shop_age/.test(raw))return $('#f_shop_age')?'#f_shop_age':null;
+  return null;
+}
+
 const wiz={
   role:'seller', step:1, dir:1,
   d:{user:{firstName:'',lastName:'',age:'',phone:'',department:'',username:''},
@@ -10830,6 +10893,7 @@ const wiz={
 
   v_boutique(){const s=this.d.shop;const first=this.role==='shop-only';return `
     <div class="wiz__head"><h2>Votre boutique</h2><p>Tout ce que vous écrivez ici sera visible par vos acheteurs.</p></div>
+    <div class="shop-form-alert" id="shopFormAlert" role="alert" aria-live="assertive" aria-atomic="true" hidden></div>
     ${first&&this.d.user.ageNeedsConfirm?`<div class="field"><label for="f_shop_age">Votre âge <span class="req">*</span></label><input type="number" id="f_shop_age" min="18" max="120" step="1" inputmode="numeric" value="" placeholder="18"><div class="err">Vous devez avoir au moins 18 ans.</div><label class="check" style="margin-top:8px"><input type="checkbox" id="f_shop_age_confirm"><span>Je confirme que l’âge indiqué est exact et que j’ai au moins 18 ans.</span></label></div>`:''}
     ${first&&Number(this.d.user.age)<18?`<div class="notice notice--warning" role="alert">Ce profil indique un âge inférieur à 18 ans. L’ouverture d’une boutique n’est pas autorisée.</div>`:''}
     <div class="field"><label>Logo <span class="opt">— facultatif</span></label>
@@ -10872,18 +10936,36 @@ const wiz={
         $('#lgP').innerHTML='<img src="'+attr(s.logoPreviewUrl)+'" alt="">'; toast('Logo prêt. Il sera envoyé après la création de la boutique.'); }
       catch(err){ fail(err,'Logo'); }};
     const pv=$('#pv'); if(pv)pv.onclick=()=>this.go(1);
-    $('#nx').onclick=()=>{let ok=true;
+    $('#nx').onclick=()=>{clearShopWizardAlert();let ok=true;
       if(first&&this.d.user.ageNeedsConfirm){
-        ok=req('#f_shop_age',v=>/^\d{1,3}$/.test(v)&&Number(v)>=18&&Number(v)<=120)&&ok;
+        const ageOk=req('#f_shop_age',v=>/^\d{1,3}$/.test(v)&&Number(v)>=18&&Number(v)<=120);
         const consent=$('#f_shop_age_confirm');
-        if(!consent||!consent.checked){const field=consent&&consent.closest('.field');if(field)field.classList.add('is-bad');ok=false;}
-        if(ok)this.d.user.age=Number($('#f_shop_age').value);
+        const consentOk=!!(consent&&consent.checked);
+        if(!consentOk){const field=consent&&consent.closest('.field');if(field)field.classList.add('is-bad');}
+        if(!ageOk||!consentOk){
+          showShopWizardAlert('Finalisez d’abord la confirmation de votre âge : indiquez un âge compris entre 18 et 120 ans et cochez la case de confirmation.',ageOk?'#f_shop_age_confirm':'#f_shop_age');
+          return;
+        }
+        this.d.user.age=Number($('#f_shop_age').value);
       }
-      if(first&&Number(this.d.user.age)<18)return toast('Un âge d’au moins 18 ans est requis pour ouvrir une boutique.');
+      if(first&&Number(this.d.user.age)<18){
+        showShopWizardAlert('La création d’une boutique est réservée aux personnes de 18 ans ou plus. Si votre âge de compte est erroné, corrigez-le dans votre profil.',null);
+        return;
+      }
       ok=req('#f_sn',v=>v.trim().length>=2)&&ok; ok=req('#f_ac',v=>v.trim().length>=4)&&ok;
       ok=req('#f_sd',v=>!!v)&&ok; ok=req('#f_sc',v=>!!v)&&ok; ok=req('#f_sp',v=>/^\d{8}$/.test(v))&&ok;
       ok=req('#f_ref',v=>!v||/^[A-HJ-NP-Z2-9]{8}$/.test(v.toUpperCase()))&&ok;
-      if(!ok)return toast('Corrigez les champs en rouge.');
+      if(!ok){
+        const invalid=['#f_sn','#f_ac','#f_sd','#f_sc','#f_sp','#f_ref'].find(selector=>{
+          const input=$(selector),field=input&&input.closest('.field');return !!(field&&field.classList.contains('is-bad'));
+        });
+        const message=invalid==='#f_sn'?'Indiquez un nom de boutique valide (au moins 2 caractères).':
+          invalid==='#f_ac'?'Décrivez ce que vous vendez en au moins 4 caractères.':
+          invalid==='#f_sp'?'Le numéro de contact doit contenir exactement 8 chiffres et ne peut pas déjà être associé à une autre boutique.':
+          'Vérifiez les champs obligatoires signalés en rouge avant de continuer.';
+        showShopWizardAlert(message,invalid||null);
+        return;
+      }
       s.name=$('#f_sn').value.trim();s.activity=$('#f_ac').value.trim();s.description=$('#f_ds').value.trim();
       s.department=$('#f_sd').value;s.city=$('#f_sc').value;s.phone=$('#f_sp').value;
       s.ref=($('#f_ref').value||'').trim().toUpperCase();
@@ -10951,6 +11033,7 @@ const wiz={
 
   async finish(){
     const d=this.d, role=this.role==='buyer'?'buyer':'seller';
+    let shopCreationFlow=this.role==='shop-only';
     busy('#nx',true,'Création…');
     try{
       if(!S.user){
@@ -11008,6 +11091,7 @@ const wiz={
 
       }
       if(role==='seller'||this.role==='shop-only'){
+        shopCreationFlow=true;
         const age=Number(d.user.age);
         if(!Number.isInteger(age)||age<18||age>120)throw new Error('Vous devez confirmer un âge compris entre 18 et 120 ans.');
         if(this.role==='shop-only'&&d.user.ageNeedsConfirm){
@@ -11052,7 +11136,14 @@ const wiz={
       }
       busy('#nx',false);
       this.step=99; this.dir=1; this.render();
-    }catch(err){ busy('#nx',false); fail(err,'Inscription'); }
+    }catch(err){
+      busy('#nx',false);
+      if(shopCreationFlow){
+        const message=fail(err,'Création de boutique',{toast:false,returnMessage:true})||'La boutique n’a pas pu être créée. Vérifiez les informations puis réessayez.';
+        if(this.role==='seller'&&this.step!==2){this.step=2;this.dir=-1;this.render();}
+        showShopWizardAlert(message,shopCreationErrorTarget(err));
+      }else fail(err,'Inscription');
+    }
   },
 
   v_fin(){
@@ -11911,7 +12002,7 @@ start().catch(error=>{
 <script type="module" src="/support.js"></script>
 <script type="module" src="/agent.js?v=20261210-integrated-ai-hub"></script>
 
-<script type="module" src="/pwa.js?v=20261211-force-update"></script>
+<script type="module" src="/pwa.js?v=20261217-red-notifications1"></script>
 <script type="module" src="/push.js?v=20261214-subscription-recovery1"></script>
 <script type="module" src="/va-pro-buyer-dashboard.js"></script>
 <script type="module" src="/firebase-analytics.js"></script>

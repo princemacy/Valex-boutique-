@@ -167,7 +167,7 @@ function mountOffline() {
     bar.hidden = !offline;
     document.documentElement.classList.toggle("offline", offline);
     if (!offline && wasOffline && typeof window.toast === "function") {
-      window.toast("Connexion rétablie.");
+      window.toast("Connexion rétablie.", "success");
     }
     wasOffline = offline;
   };
@@ -193,7 +193,7 @@ function mountOffline() {
     const mutating = method !== "GET" && method !== "HEAD";
     if (navigator.onLine === false && mutating && /supabase\.co/i.test(url)) {
       if (typeof window.toast === "function") {
-        window.toast("Hors ligne : action non envoyée. Réessayez avec internet.");
+        window.toast("Hors ligne : action non envoyée. Réessayez avec internet.", "error");
       }
       return Promise.reject(new DOMException("Hors ligne", "NetworkError"));
     }

@@ -1858,8 +1858,10 @@ test("les ressources partenaires sont versionnées et le cache PWA est invalidé
   const sw = site("sw.js");
   assert.ok(html.includes("/partner-dashboard.js?v=20261215-negotiation2"));
   assert.ok(html.includes("/partner-dashboard.css?v=20261215-negotiation2"));
-  assert.ok(sw.includes('const CACHE = "valex-static-v54"'));
+  assert.ok(sw.includes('const CACHE = "valex-static-v55"'));
   assert.ok(sw.includes("/partner-dashboard.css?v=20261215-negotiation2"));
+  assert.ok(sw.includes("/pwa.js?v=20261217-red-notifications1"));
+  assert.ok(html.includes('/pwa.js?v=20261217-red-notifications1'));
 });
 
 test("les boutiques propriétaires renvoient vers la gestion boutique existante", () => {
@@ -2163,4 +2165,52 @@ test("les noms publics de boutiques peuvent se répéter sans partager la même 
   assert.match(migration, /loop\s+exit when not exists\s*\(select 1 from public\.shops where slug = v_slug\)/i);
   assert.match(migration, /left\(v_base, 55\) \|\| '-' \|\| v_n::text/i);
   assert.match(migration, /return jsonb_build_object\([\s\S]*?'shop_id'[\s\S]*?'slug'/i);
+});
+
+
+test("les notifications globales remplacent le fond noir par des états erreur, succès et information", () => {
+  const html = site("index.html");
+  const pwa = site("pwa.js");
+  const wallet = site("buyer-wallet.html");
+  const walletJs = site("buyer-wallet.js");
+  const toastCss = html.slice(html.indexOf(".toast{"), html.indexOf("/* --- PWA"));
+  assert.match(html, /function toastKind\(message,requested\)/);
+  assert.match(html, /function toast\(m,kind\)/);
+  assert.match(html, /toast--error/);
+  assert.match(html, /toast--success/);
+  assert.match(html, /toast--info/);
+  assert.match(html, /t\.setAttribute\('role',type==='error'\?'alert':'status'\)/);
+  assert.match(html, /window\.toast=toast/);
+  const classifierSource = html.match(/function toastKind\(message,requested\)\{[\s\S]*?\n\}/)?.[0];
+  assert.ok(classifierSource, "classificateur de notifications trouvé");
+  const sandbox = {};
+  vm.runInNewContext(classifierSource, sandbox);
+  assert.equal(sandbox.toastKind("Ce nom de boutique est déjà utilisé."), "error");
+  assert.equal(sandbox.toastKind("Connexion difficile. Vérifiez internet."), "error");
+  assert.equal(sandbox.toastKind("Connexion rétablie."), "success");
+  assert.equal(sandbox.toastKind("Le fichier vidéo est vide."), "error");
+  assert.equal(sandbox.toastKind("Cet article est épuisé."), "error");
+  assert.equal(sandbox.toastKind("Logo prêt à être envoyé."), "info");
+  assert.doesNotMatch(toastCss, /background:var\(--ink\)/);
+  assert.match(pwa, /window\.toast\("Hors ligne : action non envoyée\. Réessayez avec internet\.", "error"\)/);
+  assert.match(pwa, /window\.toast\("Connexion rétablie\.", "success"\)/);
+  assert.doesNotMatch(wallet.match(/\.toast\{[^}]+\}/)?.[0] || "", /background:var\(--ink\)/);
+  assert.match(wallet, /\.toast\.toast--error/);
+  assert.match(walletJs, /function toastKind\(message,requested\)/);
+  assert.match(walletJs, /e\.setAttribute\('role',type==='error'\?'alert':'status'\)/);
+});
+
+test("les erreurs de création de boutique donnent une explication rouge et ciblent le champ concerné", () => {
+  const html = site("index.html");
+  assert.match(html, /id="shopFormAlert" role="alert" aria-live="assertive"/);
+  assert.match(html, /function showShopWizardAlert\(message,targetSelector\)/);
+  assert.match(html, /function shopCreationErrorTarget\(err\)/);
+  assert.match(html, /Finalisez d’abord la confirmation de votre âge/);
+  assert.match(html, /La création d’une boutique est réservée aux personnes de 18 ans ou plus/);
+  assert.match(html, /Ce nom de boutique est déjà utilisé\. Choisissez un nom différent\./);
+  assert.match(html, /Ce numéro est déjà utilisé par une autre boutique/);
+  assert.match(html, /showShopWizardAlert\(message,shopCreationErrorTarget\(err\)\)/);
+  assert.ok(html.includes("toast(displayMsg+' Code '+id+'.','error');"));
+  assert.match(html, /function shopAccountCompletionState\(\)/);
+  assert.match(html, /Finalisez d’abord votre compte/);
 });
