@@ -3903,14 +3903,19 @@ const V={
     }
     function shots(){
       const b=$('#shots'); if(!b)return;
-      const options=d.has_variants?d.vars.map((v,j)=>{
-        const key=v.id||('new:'+j),label=[v.size,v.color].filter(Boolean).join(' · ')||('Variante '+(j+1));
-        return '<option value="'+attr(key)+'"'+(String(imVariantKey(key))?'':'')+'>'+esc(label)+'</option>';
-      }):[];
       b.innerHTML=d.imgs.map((im,i)=>{
         const general='<option value=""'+(!im.variantKey?' selected':'')+'>Toutes les variantes</option>';
-        const variantSelect=d.has_variants&&d.vars.length>1?'<select class="shotcol" data-vi="'+attr(i)+'">'+general+options.map(o=>o.replace('<option value="','<option value="')).join('')+'</select>':'';
-        const colorSelect=!variantSelect&&cols().length>1?'<select class="shotcol" data-ci="'+attr(i)+'"><option value="">Toutes couleurs</option>'+cols().map(c=>'<option value="'+attr(c)+'"'+(c===im.color?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select>':'';
+        const variantSelect=d.has_variants&&d.vars.length>1
+          ?'<select class="shotcol" data-vi="'+attr(i)+'">'+general+d.vars.map((v,j)=>{
+            const key=String(v.id||('new:'+j));
+            const label=[v.size,v.color].filter(Boolean).join(' · ')||('Variante '+(j+1));
+            return '<option value="'+attr(key)+'"'+(String(im.variantKey||'')===key?' selected':'')+'>'+esc(label)+'</option>';
+          }).join('')+'</select>'
+          :'';
+        const colorSelect=!variantSelect&&cols().length>1
+          ?'<select class="shotcol" data-ci="'+attr(i)+'"><option value=""'+(!im.color?' selected':'')+'>Toutes couleurs</option>'+
+            cols().map(c=>'<option value="'+attr(c)+'"'+(c===im.color?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select>'
+          :'';
         return '<div class="shot"><img src="'+attr(prodImg(im.path))+'" alt=""><button class="x" data-rmi="'+attr(i)+'">×</button>'+
           (i===0?'<span class="main-tag">Vignette</span>':'')+variantSelect+colorSelect+'</div>';
       }).join('')+(d.imgs.length<8?'<button class="shot shot--add" id="addShot"><span style="font-size:20px">+</span>Ajouter</button>':'');
@@ -3923,8 +3928,6 @@ const V={
         d.imgs.splice(+x.dataset.rmi,1); shots(); score();
       });
     }
-    function imVariantKey(key){return key;}
-
     function paint(){
       if(d.productType!=='physical'&&tab==='var')tab='info';
       const variantTab=$('.tabs button[data-t="var"]');if(variantTab)variantTab.hidden=d.productType!=='physical';
@@ -3932,8 +3935,12 @@ const V={
       if(tab==='info'){
         subSelect();
         const productType=$('#pType');if(productType)productType.onchange=()=>{
-          d.productType=productType.value;
-          if(d.productType!=='physical')d.has_variants=false;
+          collect();
+          if(d.productType!=='physical'){
+            d.has_variants=false;
+            const root=S.rayons.find(x=>x.slug===(d.productType==='digital'?'numerique':'services'));
+            if(root){const first=subsOf(root.id)[0];if(first)d.category_id=first.id;}
+          }
           paint();score();
         };
         $('#pR').onchange=()=>{d.category_id='';subSelect();collect();score();};
