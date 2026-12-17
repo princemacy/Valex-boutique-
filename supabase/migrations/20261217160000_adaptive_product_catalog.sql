@@ -18,7 +18,7 @@ BEGIN
   END IF;
 END $;
 
-DO $$
+DO $
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='products_product_type_check') THEN
     ALTER TABLE public.products ADD CONSTRAINT products_product_type_check
@@ -146,7 +146,11 @@ USING (
   bucket_id='digital-deliveries'
   AND split_part(name,'/',1)=(SELECT auth.uid())::text
   AND split_part(name,'/',2) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-  AND public.owns_product((split_part(name,'/',2))::uuid)
+  AND EXISTS (
+    SELECT 1 FROM public.products p
+    WHERE p.id::text=split_part(name,'/',2)
+      AND public.owns_shop(p.shop_id)
+  )
 );
 
 CREATE OR REPLACE FUNCTION public.guard_product_type_publish()
@@ -282,12 +286,12 @@ BEGIN
   IF NEW.payment_status IN ('received','paid')
      AND OLD.payment_status NOT IN ('received','paid')
      AND EXISTS (
-       SELECT 1 FROM public.order_items oi JOIN public.products p ON p.id=oi.product_id
-       WHERE oi.order_id=NEW.id AND p.product_type='digital'
+       SELECT 1 FROM public.order_items oi
+       WHERE oi.order_id=NEW.id AND oi.product_type='digital'
      )
      AND NOT EXISTS (
-       SELECT 1 FROM public.order_items oi JOIN public.products p ON p.id=oi.product_id
-       WHERE oi.order_id=NEW.id AND p.product_type<>'digital'
+       SELECT 1 FROM public.order_items oi
+       WHERE oi.order_id=NEW.id AND oi.product_type<>'digital'
      ) THEN
     UPDATE public.orders
     SET status='delivered',fulfillment_state='confirmed_received',
@@ -296,6 +300,9 @@ BEGIN
         updated_at=now()
     WHERE id=NEW.id
       AND fulfillment_state NOT IN ('refund_pending','refunded','cancelled','expired');
+
+    INSERT INTO public.order_events(order_id,status,actor_id,note)
+    VALUES(NEW.id,'delivered',NULL,'Contenu numérique rendu disponible après confirmation du paiement.');
   END IF;
   RETURN NEW;
 END
