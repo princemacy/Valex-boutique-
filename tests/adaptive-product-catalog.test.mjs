@@ -35,6 +35,9 @@ test("checkout keeps services out of cart orders and requires VAlex payment for 
   assert.match(migration, /if v\.ptype='physical' then\s+update product_variants set stock = stock - q/);
   assert.match(migration, /where pr\.product_type='physical'/);
   assert.match(migration, /product_type, unit_price_cents/);
+  assert.match(migration, /pr\.max_per_buyer as pmax/);
+  assert.match(migration, /pg_advisory_xact_lock\(hashtext\(me::text\),hashtext\(v\.product_id::text\)\)/);
+  assert.match(migration, /n_bought \+ q > v\.pmax/);
   assert.match(migration, /Contenu numérique rendu disponible après confirmation du paiement/);
 });
 
