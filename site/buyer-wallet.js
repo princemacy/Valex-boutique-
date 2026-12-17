@@ -442,7 +442,7 @@ let tt;function toastKind(message,requested){
   if(requested==='error'||requested==='success'||requested==='info')return requested;
   const text=String(message||'').toLocaleLowerCase('fr');
   if(/félicitations|copié|copiée|enregistré|enregistrée|confirmé|confirmée|crédité|créditée|transmis|transmise|activé|activée|réception confirmée/.test(text))return 'success';
-  if(/impossible|indisponible|introuvable|invalide|refus|refusé|refusée|pas pu|ne peut|n'est pas|n’est pas|aucun |aucune |insuffisant|minimum|maximum|autorisé|autorisée|doit |doivent |obligatoire|erreur|échoué|échec|hors ligne|réessayez|réessay|saisissez|entrez |choisissez|indiquez|confirmez|trop |limite|denied|forbidden/.test(text))return 'error';
+  if(/impossible|indisponible|introuvable|invalide|refus|refusé|refusée|pas pu|ne peut|ne peuvent|n'est pas|n’est pas|n'a pas|n’a pas|n'est plus|n’est plus|aucun |aucune |insuffisant|minimum|maximum|autorisé|autorisée|doit |doivent |obligatoire|erreur|échoué|échec|hors ligne|réessayez|réessay|saisissez|entrez |choisissez|indiquez|confirmez|trop |limite|denied|forbidden/.test(text))return 'error';
   return 'info';
 }
 function toast(m,kind){
