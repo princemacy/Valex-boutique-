@@ -113,9 +113,10 @@ BEGIN
   IF char_length(v_goal) < 30 OR char_length(v_goal) > 1500 THEN
     RAISE EXCEPTION 'Expliquez votre objectif en au moins 30 caractères.';
   END IF;
-  IF jsonb_typeof(v_methods) <> 'array'
-    OR jsonb_array_length(v_methods) < 1
-    OR jsonb_array_length(v_methods) > 6
+  IF jsonb_typeof(v_methods) IS DISTINCT FROM 'array' THEN
+    RAISE EXCEPTION 'Sélectionnez au moins une méthode de promotion valide.';
+  END IF;
+  IF jsonb_array_length(v_methods) < 1 OR jsonb_array_length(v_methods) > 6
     OR EXISTS (
       SELECT 1
       FROM jsonb_array_elements_text(v_methods) AS method(value)
