@@ -6154,9 +6154,9 @@ Object.assign(V,{
     }
     this.set(skeleton(2,'cart'));
     const ids=S.cart.map(l=>l.variantId);
-    const {data:vs,error}=await sb.from('product_variants').select('*, products(id,title,status,shop_id, shops(id,name,slug,city), product_images(storage_path,is_primary,position))').in('id',ids);
+    const {data:vs,error}=await sb.from('product_variants').select('*, products(id,title,status,product_type,max_per_buyer,shop_id, shops(id,name,slug,city), product_images(storage_path,is_primary,position))').in('id',ids);
     if(error){fail(error,'Panier');return;}
-    const valid=(vs||[]).filter(v=>v.products&&v.products.status==='published');
+    const valid=(vs||[]).filter(v=>v.products&&v.products.status==='published'&&v.products.product_type!=='service');
     if(valid.length!==S.cart.length){S.cart=S.cart.filter(l=>valid.some(v=>v.id===l.variantId));saveCart();paintTabbar();}
     if(!S.cart.length){this.cart();return;}
     const sel=new Set(LS.get('valex_sel',null)||S.cart.map(l=>l.variantId)); [...sel].forEach(x=>{if(!S.cart.some(l=>l.variantId===x))sel.delete(x);});
@@ -6166,12 +6166,12 @@ Object.assign(V,{
     const self=this;
     function totals(){let sub=0,ship=0,n=0;Object.values(groups).forEach(g=>{const on=g.items.filter(v=>sel.has(v.id));
       on.forEach(v=>{sub+=lineTotal(v,qty(v.id));n+=qty(v.id);}); const d=(dels||[]).find(x=>x.shop_id===g.shop.id);
-      if(on.length&&d&&d.mode==='separate')ship+=d.fee_cents||0;}); return {sub,ship,n};}
+      if(on.some(v=>v.products.product_type==='physical')&&d&&d.mode==='separate')ship+=d.fee_cents||0;}); return {sub,ship,n};}
     function paint(){
       const t=totals(), all=valid.every(v=>sel.has(v.id));
       self.set('<div class="cartbar enter"><span>'+valid.length+' article'+(valid.length>1?'s':'')+' · '+Object.keys(groups).length+' boutique'+(Object.keys(groups).length>1?'s':'')+'</span>'+
         '<button class="btn btn--sm" id="shareCart">'+ico('share',2)+'Partager mon panier</button></div>'+
-        Object.values(groups).map(g=>{const gall=g.items.every(v=>sel.has(v.id)); const d=(dels||[]).find(x=>x.shop_id===g.shop.id);
+        Object.values(groups).map(g=>{const picked=g.items.filter(v=>sel.has(v.id));const gall=g.items.every(v=>sel.has(v.id));const digitalOnly=picked.length>0&&picked.every(v=>v.products.product_type==='digital');const d=(dels||[]).find(x=>x.shop_id===g.shop.id);
           return '<div class="card cgroup enter"><div class="card__h"><label class="cbx"><input type="checkbox" data-g="'+attr(g.shop.id)+'"'+(gall?' checked':'')+'><span></span></label>'+
           '<a href="#/boutique/'+attr(g.shop.slug)+'"><h3>'+esc(g.shop.name)+'</h3></a><span class="t-small" style="margin-left:auto">'+esc(g.shop.city||'')+'</span></div>'+
           '<div class="card__b" style="display:grid;gap:12px">'+g.items.map(v=>{const im=(v.products.product_images||[]).sort((a,b)=>(b.is_primary-a.is_primary)||(a.position-b.position))[0];
@@ -6179,9 +6179,9 @@ Object.assign(V,{
             return '<div class="citem"><label class="cbx"><input type="checkbox" data-v="'+attr(v.id)+'"'+(sel.has(v.id)?' checked':'')+'><span></span></label>'+
             '<a class="citem__img" href="#/produit/'+v.products.id+'">'+(im?'<img src="'+attr(prodImg(im.storage_path))+'" alt="">':'')+'</a>'+
             '<span class="citem__b"><strong>'+esc(v.products.title)+'</strong>'+(lab?'<span class="t-small">'+esc(lab)+'</span>':'')+
-            (v.stock<=2?'<span class="t-small" style="color:var(--pine)">Plus que '+v.stock+'</span>':'')+'<span class="price">'+gds(lineTotal(v,qty(v.id)))+'</span>'+(lotNote(v,qty(v.id))?'<span class="t-small lotok">'+lotNote(v,qty(v.id))+'</span>':(v.lot3_cents&&qty(v.id)<3?'<span class="t-small lothint">3 pour '+gds(v.lot3_cents)+'</span>':''))+'</span>'+
-            '<span class="qty"><button data-m="'+attr(v.id)+'" aria-label="Moins">−</button><span>'+qty(v.id)+'</span><button data-pl="'+attr(v.id)+'" data-max="'+attr(v.stock)+'" aria-label="Plus">+</button></span></div>';}).join('')+'</div>'+
-          '<div class="card__f"><span class="t-small">Livraison : '+(d&&d.fee_cents&&d.mode==='separate'?gds(d.fee_cents):(d&&d.mode==='pickup'?'retrait sur place':'incluse'))+(d&&d.delay_label?' · '+esc(d.delay_label):'')+'</span></div></div>';}).join('')+
+            (v.products.product_type==='physical'&&v.stock<=2?'<span class="t-small" style="color:var(--pine)">Plus que '+v.stock+'</span>':'')+'<span class="price">'+gds(lineTotal(v,qty(v.id)))+'</span>'+(lotNote(v,qty(v.id))?'<span class="t-small lotok">'+lotNote(v,qty(v.id))+'</span>':(v.lot3_cents&&qty(v.id)<3?'<span class="t-small lothint">3 pour '+gds(v.lot3_cents)+'</span>':''))+'</span>'+
+            '<span class="qty"><button data-m="'+attr(v.id)+'" aria-label="Moins">−</button><span>'+qty(v.id)+'</span><button data-pl="'+attr(v.id)+'" data-max="'+attr(Math.min(v.stock,Number(v.products.max_per_buyer)||v.stock))+'" aria-label="Plus">+</button></span></div>';}).join('')+'</div>'+
+          '<div class="card__f"><span class="t-small">'+(digitalOnly?'Livraison numérique après confirmation du paiement':('Livraison : '+(d&&d.fee_cents&&d.mode==='separate'?gds(d.fee_cents):(d&&d.mode==='pickup'?'retrait sur place':'incluse'))))+(d&&d.delay_label&&!digitalOnly?' · '+esc(d.delay_label):'')+'</span></div></div>';}).join('')+
         '<div class="trustbox enter">'+ico('shield',2)+'<span><strong>Achat protégé</strong> Paiement centralisé VAlex avant préparation, code de réception secret, signalement en cas de problème.</span></div>'+
         '<div class="paybar"><label class="cbx"><input type="checkbox" id="allSel"'+(all?' checked':'')+'><span></span><em>Tout</em></label>'+
         '<span class="paybar__t"><b>'+gds(t.sub+t.ship)+'</b><span>'+(t.ship?'dont livraison '+gds(t.ship):'livraison incluse')+'</span></span>'+
@@ -11552,24 +11552,30 @@ async function start(){
     const subtotal = group.items.reduce(function (sum, variant) {
       return sum + lineTotal(variant, cartQuantity(variant));
     }, 0);
-    if (state.pickup) return { subtotal: subtotal, shipping: 0, total: subtotal };
+    const physicalItems = group.items.filter(function (variant) {
+      return variant.products && variant.products.product_type === "physical";
+    });
+    if (!physicalItems.length || state.pickup) return { subtotal: subtotal, shipping: 0, total: subtotal };
     if (state.relay) {
       const target = (RLD && RLD.relays || []).find(function (x) { return x.id === state.relay; });
       const fee = target ? Number(routePrice(group.shop.department, target.department) || 0) : 0;
       return { subtotal: subtotal, shipping: fee, total: subtotal + fee };
     }
     const dept = address ? address.department : "";
-    const fee = shipFor(group.items, state.delivery, dept);
+    const fee = shipFor(physicalItems, state.delivery, dept);
     return { subtotal: subtotal, shipping: fee, total: subtotal + fee };
   }
   function renderShopCard(id, group, state, address) {
     const amounts = moneyTotal(group, state, address);
     const delivery = state.delivery || {};
-    const choices = delivery.mode === "pickup" ? [] : relayChoices(group.shop.department, address ? address.department : "");
-    const canSellerDeliver = delivery.mode !== "pickup";
-    const canPickup = delivery.mode === "pickup" || delivery.allows_pickup !== false;
-    let modes = "";
-    if (canSellerDeliver || choices.length || canPickup) {
+    const digitalOnly = !!state.digitalOnly;
+    const choices = digitalOnly || delivery.mode === "pickup" ? [] : relayChoices(group.shop.department, address ? address.department : "");
+    const canSellerDeliver = !digitalOnly && delivery.mode !== "pickup";
+    const canPickup = !digitalOnly && (delivery.mode === "pickup" || delivery.allows_pickup !== false);
+    let modes = digitalOnly
+      ? '<p class="t-small" style="margin-top:10px">Aucune adresse ni livraison physique n’est nécessaire. Les fichiers seront accessibles après confirmation du paiement.</p>'
+      : "";
+    if (!digitalOnly && (canSellerDeliver || choices.length || canPickup)) {
       modes = '<div class="seg" style="margin-top:12px">';
       if (canSellerDeliver) {
         modes += '<button type="button" data-fulfill="' + attr(id) + '" data-mode="seller" class="' +
@@ -11612,7 +11618,7 @@ async function start(){
         '</span><b class="price">' + gds(lineTotal(variant, cartQuantity(variant))) + '</b></div>';
     }).join("");
 
-    const shipText = state.pickup ? "Retrait sur place" : "Livraison " + (amounts.shipping ? gds(amounts.shipping) : "à confirmer");
+    const shipText = digitalOnly ? "Livraison numérique après paiement" : state.pickup ? "Retrait sur place" : "Livraison " + (amounts.shipping ? gds(amounts.shipping) : "à confirmer");
     return '<section class="card enter kobara-shop-card" data-shop="' + attr(id) + '" style="margin-top:14px">' +
       '<div class="card__h"><h3>' + esc(shopTitle(group.shop)) + '</h3><span class="t-small" style="margin-left:auto">' +
       esc(group.shop.city || "") + '</span></div>' +
@@ -11651,12 +11657,12 @@ async function start(){
       return { variantId: x.variantId, qty: Math.max(1, Number(x.qty) || 1) };
     });
     const { data: variants, error: variantsError } = await sb.from("product_variants")
-      .select("*, products(id,title,status,shop_id,is_demo,ship_mode,ship_fee_cents, shops(id,name,slug,city,department), product_images(storage_path,is_primary,position))")
+      .select("*, products(id,title,status,product_type,max_per_buyer,shop_id,is_demo,ship_mode,ship_fee_cents, shops(id,name,slug,city,department), product_images(storage_path,is_primary,position))")
       .in("id", cartSnapshot.map(function (x) { return x.variantId; }));
 
     if (variantsError) { fail(variantsError, "Commande"); return; }
     const valid = (variants || []).filter(function (v) {
-      return v.products && v.products.status === "published" && !v.products.is_demo;
+      return v.products && v.products.status === "published" && !v.products.is_demo && v.products.product_type !== "service";
     });
     const invalidOrOutOfStock = valid.length !== cartSnapshot.length ||
       valid.some(function (variant) { return Number(variant.stock) < cartQuantity(variant); });
@@ -11686,9 +11692,13 @@ async function start(){
     ids.forEach(function (id) {
       const delivery = (deliveryResult.data || []).find(function (x) { return x.shop_id === id; }) ||
         { mode: "separate", fee_cents: 0, allows_pickup: true, dept_fees: {} };
+      const digitalOnly = groups[id].items.length > 0 && groups[id].items.every(function (variant) {
+        return variant.products.product_type === "digital";
+      });
       states[id] = {
         delivery: delivery,
-        pickup: delivery.mode === "pickup",
+        pickup: digitalOnly || delivery.mode === "pickup",
+        digitalOnly: digitalOnly,
         relay: null,
         note: ""
       };
