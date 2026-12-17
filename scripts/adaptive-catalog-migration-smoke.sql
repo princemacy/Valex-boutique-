@@ -212,4 +212,4 @@ END
 $refunded$;
 RESET ROLE;
 
-echo 'Adaptive product catalog migration: PostgreSQL runtime smoke checks passed.'
+SELECT 'Adaptive product catalog migration: PostgreSQL runtime smoke checks passed.' AS result;
