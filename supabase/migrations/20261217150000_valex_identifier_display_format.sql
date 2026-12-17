@@ -34,7 +34,7 @@ CREATE OR REPLACE FUNCTION public.buyer_wallet_internal_transfer(
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path TO 'pg_catalog', 'public', 'private', 'pg_temp'
+SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 DECLARE
   sender uuid := auth.uid();
