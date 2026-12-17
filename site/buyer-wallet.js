@@ -53,7 +53,7 @@ const publicPaymentMessage=value=>{
 };
 
 
-let S={bal:null,identity:null,hide:false,tx:[],pendingTopup:null,flt:'all',n:10,lim:{in:100,max:1000000,out:500,fee:0},payout:null},lastTier=-1,timer=null;
+let S={bal:null,identity:null,identifier:"487",hide:false,tx:[],pendingTopup:null,flt:'all',n:10,lim:{in:100,max:1000000,out:500,fee:0},payout:null},lastTier=-1,timer=null;
 let pendingElapsedTimer=null,pendingMessageTimer=null,paymentWaitTimer=null,paymentMessageTimer=null;
 try{S.hide=localStorage.getItem('valex_wallet_hide')==='1'}catch(e){}
 const savePref=()=>{try{localStorage.setItem('valex_wallet_hide',S.hide?'1':'0')}catch(e){}};
@@ -71,8 +71,14 @@ async function call(path,opt){
      window.sb.rpc("my_buyer_wallet_identity")
    ]);
    if(w.error)throw w.error;if(t.error)throw t.error;if(top.error)throw top.error;if(wd.error)throw wd.error;if(payout.error)throw payout.error;if(identity.error)throw identity.error;
-   const accountNumber=String(identity.data?.valex_number||"");
-   if(!/^\+487[0-9]{7}$/.test(accountNumber))throw new Error("Le numéro VAlex de ce compte n’est pas disponible.");
+   const storedNumber=String(identity.data?.valex_number||"");
+   const legacyMatch=storedNumber.match(/^\+?487([0-9]{7})$/);
+   const accountNumber=/^[1-9][0-9]{6}$/.test(storedNumber)
+     ? storedNumber
+     : (legacyMatch?.[1]||"").replace(/^0+/,"");
+   const accountIdentifier=String(identity.data?.valex_identifier||"487");
+   if(accountIdentifier!=="487"||!/^[1-9][0-9]{0,6}$/.test(accountNumber))
+     throw new Error("Le numéro VAlex de ce compte n’est pas disponible.");
    const activeBefore=(top.data||[])
      .filter(x=>["created","pending","review"].includes(String(x.status)))
      .sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
@@ -133,7 +139,7 @@ async function call(path,opt){
      ts:x.created_at,ref:valexRef(x.id),memo:"Demande de retrait · "+x.status
    }));
    tx.sort((a,b)=>new Date(b.ts||0)-new Date(a.ts||0));
-   return {balance:Number(w.data?.balance_gds||0),identity:accountNumber,limits:{min_topup:100,max_topup:1000000,min_withdrawal:500,withdrawal_fee:0},payout:payout.data,transactions:tx,pendingTopup};
+   return {balance:Number(w.data?.balance_gds||0),identity:accountNumber,identifier:accountIdentifier,limits:{min_topup:100,max_topup:1000000,min_withdrawal:500,withdrawal_fee:0},payout:payout.data,transactions:tx,pendingTopup};
  }
  const b=JSON.parse(opt.body||"{}");
  if(path==="/topups"){
@@ -175,7 +181,7 @@ const BN={out:{natcash:"data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDA
 const TYPE={topup:'in',recharge:'in',withdrawal:'out',withdraw:'out',purchase:'buy',order:'buy'};
 const STAT={success:'ok',completed:'ok',paid:'ok',pending:'wait',processing:'wait',failed:'ko',cancelled:'ko',canceled:'ko',expired:'ko'};
 function norm(d){
-  S.bal=Math.max(0,Number(d.balance)||0);S.identity=String(d.identity||"");S.payout=d.payout?.configured?d.payout:null;S.pendingTopup=d.pendingTopup||null;
+  S.bal=Math.max(0,Number(d.balance)||0);S.identity=String(d.identity||"");S.identifier=String(d.identifier||"487");S.payout=d.payout?.configured?d.payout:null;S.pendingTopup=d.pendingTopup||null;
   const l=d.limits||{};S.lim={in:Number(l.min_topup)||500,out:Number(l.min_withdrawal)||500,fee:Number(l.withdrawal_fee)||0};
   S.tx=(d.transactions||[]).map(x=>{
     const raw=String(x.type??x.transaction_type??'').toLowerCase();
@@ -279,7 +285,7 @@ function renderCard(){
 <div class="l-sheen" style="opacity:${t.sheen};background:linear-gradient(100deg,rgba(255,255,255,0),${t.sc} 50%,rgba(255,255,255,0))"></div>${sp}
 <div class="l-body" style="color:${t.ink}">
  <div class="row">
-  <div class="identity-mark"><svg width="26" height="30" viewBox="0 0 26 30" role="img" aria-label="VAlex"><path d="M1 2H7.5L13 15.5L18.5 2H25L15.5 23H10.5Z" fill="currentColor"/><rect x="5" y="26" width="16" height="3" rx="1.5" fill="#FF6A00"/></svg><div class="identity-copy"><span>IDENTIFIANT VALEX</span><strong>${esc(S.identity)}</strong></div></div>
+  <div class="identity-mark"><svg width="26" height="30" viewBox="0 0 26 30" role="img" aria-label="VAlex"><path d="M1 2H7.5L13 15.5L18.5 2H25L15.5 23H10.5Z" fill="currentColor"/><rect x="5" y="26" width="16" height="3" rx="1.5" fill="#FF6A00"/></svg><div class="identity-values"><div class="identity-copy"><span>IDENTIFIANT VALEX</span><strong>${esc(S.identifier||"487")}</strong></div><div class="identity-copy"><span>NUMÉRO DE COMPTE</span><strong>${esc(S.identity)}</strong></div></div></div>
   <div class="pill" style="color:${t.ink};background:${t.dark?'rgba(255,255,255,.14)':'rgba(255,255,255,.55)'};box-shadow:inset 0 0 0 1px ${t.dark?'rgba(255,255,255,.28)':'rgba(0,0,0,.10)'}">Palier ${t.n}</div>
  </div>
  <div style="flex:1"></div>
@@ -411,7 +417,7 @@ function setupPayout(){
 }
 function openTransfer(){
  $('st').textContent='Envoyer de l’argent VAlex';
- $('sb').innerHTML='<p class="hint">Transfert interne sans frais de passerelle. VAlex retient une commission de 5 % sur le montant envoyé.</p><div class="fld"><label for="to-user">Numéro VAlex ou nom d’utilisateur</label><input class="inp" id="to-user" autocomplete="off" placeholder="+4870000001 ou @nom"></div><div class="fld"><label for="transfer-amt">Montant brut (GDS)</label><input class="inp" id="transfer-amt" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="Minimum 1 GDS"></div><div class="sum" id="transfer-preview"></div><p class="err" id="err" role="alert"></p><button class="cta" id="transfer-go">Confirmer le transfert</button><button class="ghost" id="cancel">Annuler</button>';
+ $('sb').innerHTML='<p class="hint">Transfert interne sans frais de passerelle. VAlex retient une commission de 5 % sur le montant envoyé.</p><div class="fld"><label for="to-user">Numéro VAlex ou nom d’utilisateur</label><input class="inp" id="to-user" autocomplete="off" placeholder="1234567 ou @nom"></div><div class="fld"><label for="transfer-amt">Montant brut (GDS)</label><input class="inp" id="transfer-amt" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="Minimum 1 GDS"></div><div class="sum" id="transfer-preview"></div><p class="err" id="err" role="alert"></p><button class="cta" id="transfer-go">Confirmer le transfert</button><button class="ghost" id="cancel">Annuler</button>';
  const preview=()=>{const a=Math.floor(Number($('transfer-amt').value)||0),fee=Math.round(a*500)/10000,net=a-fee;$('transfer-preview').innerHTML='<div><span>Commission VAlex (5 %)</span><span>'+fmtMoney(fee)+' GDS</span></div><div><span>Net destinataire</span><span>'+fmtMoney(net)+' GDS</span></div><div><span>Total débité</span><span>'+fmtMoney(a)+' GDS</span></div>'};
  $('transfer-amt').oninput=preview;preview();$('cancel').onclick=closeSheet;
  const transferIntentStorageKey='valex_wallet_transfer_intent_v1';
