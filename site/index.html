@@ -4018,8 +4018,14 @@ const V={
       }
 
       if(status==='published'&&!d.imgs.length&&(!S.partnerContext||partnerPerms.has('media.manage')))return toast('Ajoutez au moins une photo avant de publier.');
-      if(d.sellUnit&&d.sellUnit!=='piece'&&!(Number(d.perPack)>=2)){ tab='info'; $$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info'))); paint(); req('#pN',v=>Number(v)>=2); return toast('Indiquez combien d\'unités contient une '+d.sellUnit+'.'); }
-      if(d.ship==='shop'){
+      if(d.productType==='service'&&(!(Number(d.serviceDuration)>=15)||Number(d.serviceDuration)>1440||!['online','seller_location','customer_location'].includes(d.serviceMode))){
+        tab='info';$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info')));paint();
+        req('#pServiceDuration',v=>Number(v)>=15&&Number(v)<=1440);
+        return toast('Indiquez une durée de service valide et un mode de réalisation.');
+      }
+      if(status==='published'&&d.productType==='digital'&&!d.digitalFiles.length)return toast('Ajoutez au moins un fichier numérique avant de publier.');
+      if(d.productType==='physical'&&d.sellUnit&&d.sellUnit!=='piece'&&!(Number(d.perPack)>=2)){ tab='info'; $$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info'))); paint(); req('#pN',v=>Number(v)>=2); return toast('Indiquez combien d\'unités contient une '+d.sellUnit+'.'); }
+      if(d.productType==='physical'&&d.ship==='shop'){
         const {data:shopDelivery,error:shopDeliveryError}=await sb.from('shop_delivery').select('mode,fee_cents').eq('shop_id',S.shop.id).maybeSingle();
         if(shopDeliveryError)throw shopDeliveryError;
         const defaultPrices=(d.has_variants?d.vars.map(v=>Number(v.price||d.price)):[Number(d.price)]).filter(v=>Number.isFinite(v)&&v>0);
@@ -4029,13 +4035,13 @@ const V={
           return toast('Les frais habituels de votre boutique dépassent 20 % du prix de cet article. Réduisez-les ou choisissez une autre option.');
         }
       }
-      if(d.ship==='fee'){
+      if(d.productType==='physical'&&d.ship==='fee'){
         const unitPrices=(d.has_variants?d.vars.map(v=>Number(v.price||d.price)):[Number(d.price)]).filter(v=>Number.isFinite(v)&&v>0);
         const minUnitPrice=unitPrices.length?Math.min(...unitPrices):Number(d.price);
         if(!(Number(d.shipFee)>0)){tab='info';$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info')));paint();req('#pShip',v=>Number(v)>0);return toast('Indiquez le montant de la livraison.');}
         if(minUnitPrice>0&&Number(d.shipFee)>minUnitPrice*0.20){tab='info';$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info')));paint();return toast('Les frais de livraison ne peuvent pas dépasser 20 % du prix unitaire le plus bas.');}
       }
-      if(d.has_variants){
+      if(d.productType==='physical'&&d.has_variants){
         const seen=new Set();
         for(const v of d.vars){
           const k=(v.size||'')+'|'+(v.color||'');
@@ -4050,14 +4056,26 @@ const V={
         const {data:stagedRows,error:stagedError}=stagedPaths.length?await sb.from('media_assets').select('bucket,status,storage_path').eq('shop_id',S.shop.id).eq('bucket','media-staging').in('storage_path',stagedPaths):{data:[],error:null};
         if(stagedError)throw stagedError;
         const waitingForAi=(stagedRows||[]).length>0;
-        const keepDraft=status==='published'&&(!p||p.status!=='published')&&waitingForAi;
+        const keepDraft=status==='published'&&(!p||p.status!=='published')&&(waitingForAi||d.productType==='digital');
         const body={
           shop_id:S.shop.id, category_id:d.category_id, declared_category_id:d.category_id,
           title:String(d.title).trim(), description:String(d.description).trim(),
-          condition:d.condition, barcode:d.barcode||null, audience:d.audience||null, occasions:d.occasions||[], age_group:d.age_group||null, kid_gender:d.kid_gender||null, plus_size:!!d.plus_size, status:keepDraft?'draft':status, has_variants:d.has_variants,
+          product_type:d.productType||'physical',
+          service_duration_minutes:d.productType==='service'?Math.round(Number(d.serviceDuration)):null,
+          service_delivery_mode:d.productType==='service'?d.serviceMode:null,
+          service_requires_appointment:d.productType==='service'&&!!d.serviceAppointment,
+          condition:d.condition, barcode:d.productType==='physical'?(d.barcode||null):null,
+          audience:d.audience||null, occasions:d.occasions||[], age_group:d.age_group||null, kid_gender:d.kid_gender||null, plus_size:!!d.plus_size,
+          status:keepDraft?'draft':status, has_variants:d.productType==='physical'&&d.has_variants,
           base_price_cents:toCents(d.price),
           published_at: keepDraft ? null : (status==='published' ? (p&&p.published_at?p.published_at:now()) : null),
-          video_path: d.video||null, pay_mode: null, cod_ok: false, color_label: d.colorLabel||null, ship_mode: d.ship==='shop'?null:d.ship, ship_fee_cents: d.ship==='fee'?toCents(d.shipFee):null, sell_unit: d.sellUnit||'piece', units_per_pack: d.sellUnit&&d.sellUnit!=='piece'&&Number(d.perPack)>=2?Math.round(Number(d.perPack)):null, max_per_buyer: Number(d.maxBuyer)>=1?Math.round(Number(d.maxBuyer)):null
+          video_path: d.video||null, pay_mode: null, cod_ok: false,
+          color_label:d.productType==='physical'?(d.colorLabel||null):null,
+          ship_mode:d.productType==='physical'?(d.ship==='shop'?null:d.ship):null,
+          ship_fee_cents:d.productType==='physical'&&d.ship==='fee'?toCents(d.shipFee):null,
+          sell_unit:d.productType==='physical'?(d.sellUnit||'piece'):'piece',
+          units_per_pack:d.productType==='physical'&&d.sellUnit&&d.sellUnit!=='piece'&&Number(d.perPack)>=2?Math.round(Number(d.perPack)):null,
+          max_per_buyer:Number(d.maxBuyer)>=1?Math.round(Number(d.maxBuyer)):null
         };
         let pid=id;
         if(id){
@@ -4077,8 +4095,8 @@ const V={
           const {data:def}=await sb.from('product_variants').select('id').eq('product_id',pid).limit(1);
           const payload={product_id:pid,size:null,color:null,lot3_cents:v.lot3?toCents(v.lot3):null,lot12_cents:v.lot12?toCents(v.lot12):null,price_cents:toCents(v.price||d.price),
             stock:Number(v.stock)||0,measures:v.measures,is_default:true,position:0};
-          if(def&&def.length){ const {error}=await sb.from('product_variants').update(payload).eq('id',def[0].id); if(error)throw error; }
-          else { const {error}=await sb.from('product_variants').insert(payload); if(error)throw error; }
+          if(def&&def.length){ const {error}=await sb.from('product_variants').update(payload).eq('id',def[0].id); if(error)throw error; v.id=def[0].id; }
+          else { const {data:createdVariant,error}=await sb.from('product_variants').insert(payload).select('id').single(); if(error)throw error; v.id=createdVariant.id; }
           /* Une bascule variantes → simple laisse des lignes en trop. */
           if(def&&def.length){
             const keep=def[0].id;
@@ -4093,7 +4111,7 @@ const V={
               price_cents:toCents(v.price||d.price),stock:Number(v.stock)||0,lot3_cents:v.lot3?toCents(v.lot3):null,lot12_cents:v.lot12?toCents(v.lot12):null,
               measures:v.measures,is_default:i===0,position:i};
             if(v.id){ const {error}=await sb.from('product_variants').update(payload).eq('id',v.id); if(error)throw error; }
-            else { const {error}=await sb.from('product_variants').insert(payload); if(error)throw error; }
+            else { const {data:createdVariant,error}=await sb.from('product_variants').insert(payload).select('id').single(); if(error)throw error; v.id=createdVariant.id; }
           }
           /* Si l'article vient de passer en variantes, la variante
              par défaut créée par le déclencheur doit disparaître. */
@@ -4105,19 +4123,55 @@ const V={
         if(d.removedPaths.length)await releaseMediaByPaths(d.removedPaths,'photo retiree');
         for(let i=0;i<d.imgs.length;i++){
           const im=d.imgs[i];
-          if(im.id){ await sb.from('product_images').update({position:i,is_primary:i===0,color:im.color||null}).eq('id',im.id); }
-          else { const {error}=await sb.from('product_images').insert({product_id:pid,storage_path:im.path,position:i,is_primary:i===0,color:im.color||null});
-                 if(error)throw error; }
+          let variantId=null;
+          if(im.variantKey){
+            if(String(im.variantKey).startsWith('new:'))variantId=d.vars[Number(String(im.variantKey).slice(4))]?.id||null;
+            else if(d.vars.some(v=>v.id===im.variantKey))variantId=im.variantKey;
+          }
+          const imagePayload={position:i,is_primary:i===0,color:im.color||null,variant_id:variantId};
+          if(im.id){ const {error}=await sb.from('product_images').update(imagePayload).eq('id',im.id); if(error)throw error; }
+          else { const {error}=await sb.from('product_images').insert({product_id:pid,storage_path:im.path,...imagePayload}); if(error)throw error; }
+        }
+
+        for(const file of d.removedDigitalFiles){
+          if(file.storage_path){
+            const {error:storageError}=await sb.storage.from('digital-deliveries').remove([file.storage_path]);
+            if(storageError)throw storageError;
+          }
+          if(file.id){
+            const {error:rowError}=await sb.from('product_digital_assets').delete().eq('id',file.id);
+            if(rowError)throw rowError;
+          }
+        }
+        if(d.productType==='digital'){
+          const mimeByExt={pdf:'application/pdf',epub:'application/epub+zip',zip:'application/zip',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',ppt:'application/vnd.ms-powerpoint',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation',txt:'text/plain',mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',mp4:'video/mp4',webm:'video/webm',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp'};
+          for(const fileRow of d.digitalFiles.filter(f=>!f.saved)){
+            const file=fileRow.file,ext=(file.name.split('.').pop()||'').toLowerCase(),mime=file.type||mimeByExt[ext];
+            if(!mime||!mimeByExt[ext]||mime!==mimeByExt[ext]&&!(ext==='zip'&&mime==='application/x-zip-compressed'))throw new Error('Type de fichier numérique invalide : '+file.name);
+            const random=window.crypto&&window.crypto.randomUUID?window.crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(16).slice(2);
+            const storagePath=S.user.id+'/'+pid+'/'+random+'.'+ext;
+            const {data:asset,error:assetError}=await sb.from('product_digital_assets').insert({
+              product_id:pid,uploaded_by:S.user.id,storage_path:storagePath,file_name:file.name.slice(0,180),
+              mime_type:mime==='application/x-zip-compressed'?'application/zip':mime,bytes:file.size,position:d.digitalFiles.indexOf(fileRow)
+            }).select('id').single();
+            if(assetError)throw assetError;
+            const {error:uploadError}=await sb.storage.from('digital-deliveries').upload(storagePath,file,{contentType:mime==='application/x-zip-compressed'?'application/zip':mime,upsert:false});
+            if(uploadError){
+              await sb.from('product_digital_assets').delete().eq('id',asset.id);
+              throw uploadError;
+            }
+            Object.assign(fileRow,{id:asset.id,storage_path:storagePath,saved:true,file_name:file.name,mime_type:mime,bytes:file.size});
+          }
         }
         let autoPublished=false;
-        if(keepDraft&&mediaModeration.pending===0&&mediaModeration.rejected===0&&mediaModeration.approved>0){
+        if(status==='published'&&keepDraft&&mediaModeration.pending===0&&mediaModeration.rejected===0&&mediaModeration.approved>0){
           const {error:publishError}=await sb.from('products').update({status:'published',published_at:now()}).eq('id',pid).eq('status','draft');
           if(publishError)throw publishError;
           autoPublished=true;
         }
         busy(btn,false);
         invalidateCatalogCache();
-        toast(autoPublished?'Produit publié automatiquement après contrôle IA.':(keepDraft?(mediaModeration.rejected?'Produit conservé en brouillon : une photo a été refusée par le contrôle IA.':'Produit conservé en brouillon pendant le contrôle automatique IA.'):(status==='published'?'Produit enregistré. Les photos passent par le contrôle automatique IA.':'Brouillon enregistré.')));
+        toast(autoPublished?'Produit publié automatiquement après contrôle IA.':(keepDraft?(mediaModeration.rejected?'Produit conservé en brouillon : une photo a été refusée par le contrôle IA.':'Produit conservé en brouillon pendant le contrôle automatique IA.':(d.productType==='digital'?'Fichiers privés enregistrés.':'Fiche enregistrée.')):(status==='published'?'Produit enregistré. Les photos passent par le contrôle automatique IA.':'Brouillon enregistré.')));
         go('#/produits');
       }catch(err){ busy(btn,false); fail(err,'Enregistrement'); }
     }
