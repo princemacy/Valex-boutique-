@@ -6,6 +6,7 @@ const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8"
 const account = read("site/account-programs.js");
 const mailer = read("supabase/functions/valex-influencer-mailer/index.ts");
 const migration = read("sql/2026-12-16-ambassador-program-end-to-end.sql");
+const applicationV2 = read("sql/2026-12-17-ambassador-application-details.sql");
 
 test("ambassador applications use the dedicated table and server review RPC", () => {
   assert.match(account, /influencer_ambassador_applications/);
@@ -63,4 +64,35 @@ test("ambassador and seller invitation routes use page-specific render guards", 
   assert.match(account, /valex-program-page valex-ambassador-page/);
   assert.match(account, /!host\.querySelector\("\.valex-ambassador-page"\)/);
   assert.match(account, /!host\.querySelector\("\.valex-seller-invitation-page"\)/);
+});
+
+test("ambassador application is independent from the legacy influencer and partnership screen", () => {
+  assert.doesNotMatch(account, /Partenariats & influence/);
+  assert.doesNotMatch(account, /Programmes Influenceur & Ambassadeur/);
+  assert.match(account, /make\("h1", "Programme Ambassadeur"\)/);
+  assert.match(account, /influencer_ambassador_apply_v2/);
+});
+
+test("ambassador application collects verifiable profile information and a clear objective", () => {
+  for (const label of ["Nom et prénom", "Numéro de téléphone", "Plateforme", "Lien direct vers votre profil",
+    "Nombre actuel d’abonnés", "Que publiez-vous concrètement ?", "Quel est votre objectif avec le programme Ambassadeur VAlex ?"]) {
+    assert.ok(account.includes(label), "Champ absent: " + label);
+  }
+  assert.match(applicationV2, /email_confirmed_at IS NULL/);
+  assert.match(applicationV2, /application_data jsonb NOT NULL/);
+  assert.match(applicationV2, /collaboration_goal/);
+  assert.match(applicationV2, /Le lien ne correspond pas à la plateforme choisie/);
+  assert.match(applicationV2, /truthful_information/);
+});
+
+test("applicant receives the stated review window without mentioning AI review", () => {
+  assert.match(account, /en moins de 12 heures/);
+  assert.match(account, /24 heures ou davantage/);
+  assert.doesNotMatch(account, /intelligence artificielle|\bIA\b/i);
+});
+
+test("approved ambassador email points to the distinct install experience", () => {
+  assert.match(mailer, /ambassador_review_notice/);
+  assert.match(mailer, /ambassadeur-install\.html/);
+  assert.match(mailer, /approval_email_status/);
 });
