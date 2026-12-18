@@ -129,6 +129,55 @@ ON public.product_digital_assets FOR DELETE TO authenticated
 USING (public.owns_product(product_id) OR public.is_admin());
 GRANT SELECT,INSERT,UPDATE,DELETE ON public.product_digital_assets TO authenticated;
 
+-- Une fiche numérique publiée doit toujours conserver au moins un fichier actif.
+-- Le formulaire téléverse les remplacements avant de retirer les anciens fichiers.
+CREATE OR REPLACE FUNCTION public.guard_last_published_digital_asset()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path TO 'public','pg_temp'
+AS $
+DECLARE
+  v_product_id uuid;
+  v_is_active boolean;
+BEGIN
+  IF TG_OP='DELETE' THEN
+    v_product_id:=OLD.product_id;
+    v_is_active:=OLD.is_active;
+  ELSE
+    IF NOT OLD.is_active OR NEW.is_active THEN
+      RETURN NEW;
+    END IF;
+    v_product_id:=OLD.product_id;
+    v_is_active:=OLD.is_active;
+  END IF;
+
+  IF v_is_active
+     AND EXISTS (
+       SELECT 1 FROM public.products p
+       WHERE p.id=v_product_id AND p.status='published' AND p.product_type='digital'
+     )
+     AND NOT EXISTS (
+       SELECT 1 FROM public.product_digital_assets a
+       WHERE a.product_id=v_product_id AND a.is_active AND a.id<>OLD.id
+     ) THEN
+    RAISE EXCEPTION 'Une fiche numérique publiée doit conserver au moins un fichier actif.';
+  END IF;
+
+  IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+  RETURN NEW;
+END
+$;
+
+DROP TRIGGER IF EXISTS product_digital_assets_keep_published_file_delete ON public.product_digital_assets;
+CREATE TRIGGER product_digital_assets_keep_published_file_delete
+BEFORE DELETE ON public.product_digital_assets
+FOR EACH ROW EXECUTE FUNCTION public.guard_last_published_digital_asset();
+
+DROP TRIGGER IF EXISTS product_digital_assets_keep_published_file_deactivate ON public.product_digital_assets;
+CREATE TRIGGER product_digital_assets_keep_published_file_deactivate
+BEFORE UPDATE OF is_active ON public.product_digital_assets
+FOR EACH ROW EXECUTE FUNCTION public.guard_last_published_digital_asset();
+
 INSERT INTO storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
 VALUES (
   'digital-deliveries','digital-deliveries',false,104857600,
