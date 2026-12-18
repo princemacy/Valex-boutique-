@@ -7,6 +7,7 @@ const account = read("site/account-programs.js");
 const mailer = read("supabase/functions/valex-influencer-mailer/index.ts");
 const migration = read("sql/2026-12-16-ambassador-program-end-to-end.sql");
 const applicationV2 = read("sql/2026-12-17-ambassador-application-details.sql");
+const commissionMigration = read("sql/2026-12-17-ambassador-seller-selected-commission-2-25.sql");
 const installPage = read("site/ambassadeur-install.html");
 const installManifest = JSON.parse(read("site/ambassador.webmanifest"));
 
@@ -107,4 +108,26 @@ test("Ambassadeur VAlex has a separate install identity and entry point", () => 
   assert.match(installPage, /Installer l’application/);
   assert.match(installPage, /ambassador\.webmanifest/);
   assert.match(installPage, /ambassador-icon\.svg/);
+});
+
+test("le vendeur choisit librement le taux Ambassadeur entre 2 % et 25 % inclus", () => {
+  assert.match(account, /Taux de commission que vous choisissez/);
+  assert.match(account, /commissionRate\.min = "2"/);
+  assert.match(account, /commissionRate\.max = "25"/);
+  assert.match(account, /commissionRate\.step = "0\.01"/);
+  assert.match(account, /p_commission_rate_bps: commissionRateBps/);
+  assert.match(commissionMigration, /commission_rate_bps BETWEEN 200 AND 2500/);
+  assert.match(commissionMigration, /rate_bps BETWEEN 200 AND 2500/);
+  assert.match(commissionMigration, /v_rate := p_commission_rate_bps/);
+  assert.match(commissionMigration, /p_commission_rate_bps integer/);
+  assert.match(commissionMigration, /taux vendeur choisi/);
+  assert.doesNotMatch(commissionMigration, /NEW\.commission_rate_bps := 500/);
+});
+
+test("le taux est enregistré par boutique et communiqué à l’ambassadeur", () => {
+  assert.match(commissionMigration, /INSERT INTO public\.influencer_shop_attributions/);
+  assert.match(commissionMigration, /p_commission_rate_bps/);
+  assert.match(mailer, /commission_rate_bps/);
+  assert.match(mailer, /après réductions et hors frais de livraison/);
+  assert.match(mailer, /commande annulée ou remboursée/);
 });
