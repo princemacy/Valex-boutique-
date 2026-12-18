@@ -35,7 +35,7 @@ test("checkout keeps services out of cart orders and requires VAlex payment for 
   assert.match(migration, /if v\.ptype='digital' and p_payment<>'online' then raise exception/);
   assert.match(migration, /if v\.ptype='physical' then\s+update product_variants set stock = stock - q/);
   assert.match(migration, /where pr\.product_type='physical'/);
-  assert.match(migration, /product_type, unit_price_cents/);
+  assert.match(migration, /product_type, digital_kind, course_instructor, course_outline, unit_price_cents/);
   assert.match(migration, /pr\.max_per_buyer as pmax/);
   assert.match(migration, /pg_advisory_xact_lock\(hashtext\(me::text\),hashtext\(v\.product_id::text\)\)/);
   assert.match(migration, /n_bought \+ q > v\.pmax/);
@@ -140,4 +140,39 @@ test("catalog cards identify books, e-books and courses instead of showing physi
   assert.match(site, /Formation/);
   assert.match(site, /E-book/);
   assert.match(site, /else if\(!isDigital&&!isService&&!p\.total_stock\)/);
+});
+
+test("order items preserve digital type and the course syllabus at purchase time", () => {
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS digital_kind text NOT NULL DEFAULT 'file'/);
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS course_outline jsonb NOT NULL DEFAULT '\\[\\]'::jsonb/);
+  assert.match(migration, /pr\.digital_kind as dkind/);
+  assert.match(migration, /pr\.course_outline as course_outline/);
+  assert.match(migration, /coalesce\(v\.course_outline,'\\[\\]'::jsonb\)/);
+  assert.match(site, /const courseCard=courseItems\.length/);
+  assert.match(site, /item\.course_outline/);
+  assert.match(site, /J'ai accédé au contenu numérique/);
+});
+
+test("paid digital products and their files cannot be deleted out from under existing buyers", () => {
+  assert.match(migration, /guard_digital_product_delete_with_orders/);
+  assert.match(migration, /products_guard_digital_delete_with_orders/);
+  assert.match(migration, /Cette fiche a déjà généré une commande numérique/);
+  assert.match(migration, /Ce fichier a déjà été acheté/);
+  assert.match(migration, /SECURITY DEFINER[\\s\\S]*?guard_last_published_digital_asset/);
+});
+
+test("seller digital-order actions do not ask for physical shipment", () => {
+  const sellerStart = site.indexOf("  async orders(){");
+  const sellerEnd = site.indexOf("\\n  async settings(){", sellerStart);
+  const seller = site.slice(sellerStart, sellerEnd);
+  assert.match(seller, /const digitalOnly=/);
+  assert.match(seller, /Contenu numérique/);
+  assert.match(seller, /Téléchargement accessible après confirmation du paiement/);
+  assert.match(seller, /!digitalOnly&&\['pending','confirmed'\]\.includes\(o\.status\)/);
+  assert.match(seller, /Confirmer l’accès \(code\)/);
+});
+
+test("the buyer digital download card is not appended twice", () => {
+  assert.match(site, /const digitalCard=digitalProductIds\.length/);
+  assert.doesNotMatch(site, /valexDigitalOrderFiles/);
 });
