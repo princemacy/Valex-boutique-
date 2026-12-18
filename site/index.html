@@ -4059,6 +4059,11 @@ const V={
           collect();
           if(d.productType!=='physical'){
             d.has_variants=false;
+            d.imgs.forEach(im=>{
+              const key=String(im.variantKey||'');
+              if(key.startsWith('new:')&&key!=='new:0')im.variantKey='';
+              if(d.vars.slice(1).some(v=>v.id&&String(v.id)===key))im.variantKey='';
+            });
             if(d.vars[0]){d.vars[0].stock=1;d.vars[0].size='';d.vars[0].color='';}
             const root=S.rayons.find(x=>x.slug===(d.productType==='digital'?'numerique':'services'));
             if(root){
@@ -4110,7 +4115,14 @@ const V={
         $('#hv').onchange=e=>{
           collect(); d.has_variants=e.target.checked;
           if(!d.has_variants&&d.vars.length>1){
-            d.vars.slice(1).forEach(v=>{if(v.id)d.removedVars.push(v.id);});
+            d.vars.slice(1).forEach((v,index)=>{
+              if(v.id)d.removedVars.push(v.id);
+              d.imgs.forEach(im=>{
+                const key=String(im.variantKey||'');
+                if(v.id&&key===String(v.id))im.variantKey='';
+                if(key==='new:'+(index+1))im.variantKey='';
+              });
+            });
             d.vars=[d.vars[0]];
           }
           paint();
@@ -4124,6 +4136,7 @@ const V={
           if(v&&v.id)d.removedVars.push(v.id);
           d.imgs.forEach(im=>{
             const key=String(im.variantKey||'');
+            if(v&&v.id&&key===String(v.id)){im.variantKey='';return;}
             if(!key.startsWith('new:'))return;
             const variantIndex=Number(key.slice(4));
             if(variantIndex===removeIndex)im.variantKey='';
