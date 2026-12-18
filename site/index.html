@@ -3930,6 +3930,14 @@ const V={
         '</div>';
     }
 
+    const isPaperBook=()=>d.productType==='physical'&&((rayonOf(d.category_id)||{}).slug==='livres');
+    const isEbook=()=>d.productType==='digital'&&d.digitalKind==='ebook';
+    const isCourse=()=>d.productType==='digital'&&d.digitalKind==='course';
+    function setDigitalCategory(kind){
+      const target=kind==='course'?'numerique-formations':kind==='file'?'numerique-modeles':'numerique-livres';
+      const child=Object.values(S.subs||{}).find(x=>x.slug===target);
+      if(child)d.category_id=child.id;
+    }
     function subSelect(){
       const r=S.rayons.find(x=>x.id===$('#pR').value)||S.rayons[0];
       const list=subsOf(r.id);
@@ -3952,6 +3960,42 @@ const V={
       if(bytes<1024)return bytes+' o';
       if(bytes<1048576)return (bytes/1024).toFixed(1)+' Ko';
       return (bytes/1048576).toFixed(1)+' Mo';
+    }
+    function bookMetadataPanel(kind){
+      const digital=kind==='digital';
+      return '<div class="card" style="margin:12px 0"><div class="card__h"><h3>'+(digital?'Informations de l’e-book':'Informations du livre')+'</h3></div><div class="card__b">'+
+        '<div class="field"><label for="pBookAuthor">Auteur</label><input id="pBookAuthor" value="'+esc(d.bookAuthor)+'" placeholder="Nom de l’auteur"></div>'+
+        '<div class="field"><label for="pBookPublisher">Éditeur <span class="opt">— facultatif</span></label><input id="pBookPublisher" value="'+esc(d.bookPublisher)+'" placeholder="Maison d’édition"></div>'+
+        '<div class="row2"><div class="field"><label for="pBookIsbn">ISBN <span class="opt">— facultatif</span></label><input id="pBookIsbn" value="'+esc(d.bookIsbn)+'" placeholder="ISBN"></div>'+
+        '<div class="field"><label for="pBookPages">Nombre de pages</label><input id="pBookPages" type="number" min="1" max="10000" value="'+esc(d.bookPages)+'" placeholder="120"></div></div>'+
+        '<div class="row2"><div class="field"><label for="pBookLanguage">Langue</label><select id="pBookLanguage">'+
+        [['fr','Français'],['ht','Kreyòl ayisyen'],['en','English'],['es','Español'],['other','Autre']].map(([v,l])=>'<option value="'+v+'"'+(d.bookLanguage===v?' selected':'')+'>'+l+'</option>').join('')+'</select></div>'+
+        '<div class="field"><label for="pBookFormat">Format</label><select id="pBookFormat">'+
+        (digital?[['pdf','PDF'],['epub','EPUB']]:[['paperback','Broché'],['hardcover','Relié'],['spiral','Spirale']]).map(([v,l])=>'<option value="'+v+'"'+(d.bookFormat===v?' selected':'')+'>'+l+'</option>').join('')+'</select></div></div>'+
+        '</div></div>';
+    }
+    function courseOutlinePanel(){
+      return '<div class="card" style="margin:12px 0"><div class="card__h"><h3>Programme de la formation</h3></div><div class="card__b">'+
+        '<div class="field"><label for="pCourseInstructor">Formateur ou organisme <span class="req">*</span></label><input id="pCourseInstructor" value="'+esc(d.courseInstructor)+'" placeholder="Nom du formateur"></div>'+
+        '<div class="row2"><div class="field"><label for="pCourseLevel">Niveau</label><select id="pCourseLevel">'+[['beginner','Débutant'],['intermediate','Intermédiaire'],['advanced','Avancé'],['all','Tous niveaux']].map(([v,l])=>'<option value="'+v+'"'+(d.courseLevel===v?' selected':'')+'>'+l+'</option>').join('')+'</select></div>'+
+        '<div class="field"><label for="pCourseFormat">Format</label><select id="pCourseFormat">'+[['self_paced','À suivre à son rythme'],['live','Séances en direct'],['hybrid','Mixte : direct et autonome']].map(([v,l])=>'<option value="'+v+'"'+(d.courseFormat===v?' selected':'')+'>'+l+'</option>').join('')+'</select></div></div>'+
+        '<div class="field"><label for="pCourseDuration">Durée totale estimée (heures)</label><input id="pCourseDuration" type="number" min="1" max="1000" value="'+esc(d.courseDuration)+'" placeholder="8"></div>'+
+        '<div class="field"><label>Modules et leçons <span class="req">*</span></label>'+
+        (d.courseOutline.length?d.courseOutline.map((module,i)=>'<div class="vrow" style="margin-bottom:10px"><div class="field"><label for="courseModule'+i+'">Module '+(i+1)+'</label><input id="courseModule'+i+'" data-course-module="'+i+'" value="'+esc(module.title)+'" placeholder="Ex. : Les bases"></div>'+
+          '<div class="field"><label for="courseLessons'+i+'">Leçons (une par ligne)</label><textarea id="courseLessons'+i+'" data-course-lessons="'+i+'" rows="3" placeholder="Introduction&#10;Leçon 1&#10;Leçon 2">'+esc((module.lessons||[]).join('\n'))+'</textarea></div>'+
+          '<button class="btn btn--sm" type="button" data-remove-course-module="'+i+'">Supprimer ce module</button></div>').join(''):'<p class="t-small">Ajoutez le programme de votre formation en créant des modules et leurs leçons.</p>')+
+        '<button class="btn btn--sm" id="addCourseModule" type="button">+ Ajouter un module</button></div>'+
+        '<p class="t-small">Les vidéos, PDF et autres supports se joignent dans la section « Photos et fichiers » ci-dessous. Ils restent privés et sont accessibles après confirmation du paiement.</p>'+
+        '</div></div>';
+    }
+    function productPhotosPanel(){
+      const canManage=!S.partnerContext||partnerPerms.has('media.manage');
+      return '<div class="card" style="margin:12px 0"><div class="card__h"><h3>Photos du produit</h3></div><div class="card__b">'+
+        '<p class="t-small">Ajoutez une photo principale et, si nécessaire, d’autres vues. Les photos propres à une taille ou une couleur se prennent directement dans la carte de cette variante.</p>'+
+        (canManage?'<div class="btn-row" style="margin:10px 0"><label class="btn btn--pri btn--sm" for="pCam">'+ico('image',2)+'Prendre une photo</label><label class="btn btn--sm" for="pPh">Choisir dans la galerie</label></div>'+
+          '<div class="shots" id="shots"></div><input type="file" id="pPh" accept="image/*" multiple class="sr"><input type="file" id="pCam" accept="image/*" capture="environment" class="sr">'
+          :'<p class="t-small">La gestion des médias n’est pas autorisée pour ce compte partenaire.</p>')+
+        '</div></div>';
     }
     function shots(){
       const b=$('#shots'); if(!b)return;
