@@ -8,8 +8,8 @@
 // message, notification privee, KYC) n'entre dans le cache. Aucun contenu de
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
-// Invalidation explicite du cache précédent (v55 : parcours et commission Ambassadeur).
-const CACHE = "valex-static-v56";
+// Invalidation explicite du cache précédent (v56 : ajout de la pré-vérification Ambassadeur).
+const CACHE = "valex-static-v57";
 const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
 const PUBLIC_IMAGE_CACHE_LIMIT = 50;
 const PUBLIC_IMAGE_MAX_BYTES = 1000000;
@@ -29,7 +29,7 @@ const PRECACHE = [
   "/push-core.mjs",
   "/push.js?v=20261214-subscription-recovery1",
   "/locale.js",
-  "/account-programs.js?v=20261217-ambassador-commission2",
+  "/account-programs.js?v=20261218-ambassador-review1",
   "/ambassador-192.png",
   "/ambassador-512.png",
   "/ambassador-icon.svg",
