@@ -153,11 +153,11 @@ function addProfileLink(parent, profileUrl, label) {
   add(parent, link);
 }
 async function renderAmbassadorSection(page, client, user, application) {
-  const RULES_VERSION = "2026-12-18-v1";
+  const RULES_VERSION = "2026-12-18-v2";
   const section = card(
     page,
     "Votre candidature Ambassadeur",
-    "Présentez votre profil et le type de partenariat que vous souhaitez construire avec les boutiques VAlex."
+    "Présentez votre profil, les boutiques que vous souhaitez promouvoir et le contenu concret que vous comptez créer. Vous pouvez postuler même sans avoir encore trouvé de boutique partenaire."
   );
   if (!application || application.status === "rejected") {
     const saved = application?.application_data && typeof application.application_data === "object"
@@ -191,7 +191,7 @@ async function renderAmbassadorSection(page, client, user, application) {
     city.required = true;
     city.maxLength = 100;
 
-    const profileCard = card(form, "2. Votre profil et votre audience", "Nous devons comprendre le type de contenu que vous créez déjà et vérifier le compte social que vous présentez.");
+    const profileCard = card(form, "2. Votre profil et votre audience", "Indiquez où vous publiez et quel public vous touchez déjà. Aucun minimum d’abonnés n’est imposé.");
     const categoryWrap = add(profileCard.body, make("div", null, "valex-field field"));
     const categoryLabel = add(categoryWrap, make("label", "Quel est votre univers de contenu principal ?"));
     categoryLabel.htmlFor = "ambassador-category";
@@ -200,7 +200,7 @@ async function renderAmbassadorSection(page, client, user, application) {
     category.required = true;
     [
       ["","Choisir une catégorie"],
-      ["mode","Mode et beauté"],
+      ["mode","Mode et vêtements"],
       ["technologie","Technologie"],
       ["gaming","Jeux vidéo et gaming"],
       ["cuisine","Cuisine et gastronomie"],
@@ -245,32 +245,47 @@ async function renderAmbassadorSection(page, client, user, application) {
     followers.min = "0";
     followers.max = "1000000000";
     followers.step = "1";
-    add(socialCard.body, make("p", "Indiquez le nombre réel affiché sur votre profil. Aucun minimum d’abonnés n’est exigé pour postuler.", "t-small"));
-    const description = field(profileCard.body, "Quel contenu publiez-vous habituellement ?", "ambassador-content-description", "textarea", saved.content_description || "", "Décrivez vos sujets habituels, votre style et les personnes qui vous suivent.");
+    add(socialCard.body, make("p", "Indiquez le nombre réellement affiché sur votre profil. Il sert à comprendre votre audience, pas à appliquer un seuil minimum.", "t-small"));
+    const description = field(profileCard.body, "Quel contenu publiez-vous habituellement ?", "ambassador-content-description", "textarea", saved.content_description || "", "Décrivez vos sujets, votre style, les formats que vous utilisez et les personnes que vous touchez.");
     description.required = true;
     description.maxLength = 1000;
     description.minLength = 20;
 
     const projectCard = card(
       form,
-      "3. Votre projet de partenariat avec les boutiques",
-      "Vous n’avez pas besoin d’avoir déjà trouvé, contacté ou choisi une boutique. À cette étape, indiquez simplement les secteurs que vous aimeriez promouvoir. Les boutiques et les autorisations seront définies plus tard, séparément, avec chaque vendeur."
+      "3. Les boutiques et produits que vous souhaitez promouvoir",
+      "Vous n’avez pas besoin d’avoir déjà trouvé, contacté ou choisi une boutique. Indiquez les secteurs qui vous intéressent ; les boutiques concrètes et les autorisations seront définies séparément avec leurs propriétaires."
     );
-    const shopCategoryCard = card(projectCard.body, "Quels types de boutiques aimeriez-vous parrainer ?", "Vous pouvez choisir plusieurs catégories. Choisissez « Toutes les catégories » si vous êtes ouvert à n’importe quel secteur.");
+    const shopStatusWrap = add(projectCard.body, make("div", null, "valex-field field"));
+    const shopStatusLabel = add(shopStatusWrap, make("label", "Avez-vous déjà identifié une boutique que vous aimeriez parrainer ?"));
+    shopStatusLabel.htmlFor = "ambassador-shop-search-status";
+    const shopStatus = add(shopStatusWrap, make("select"));
+    shopStatus.id = "ambassador-shop-search-status";
+    shopStatus.required = true;
+    [
+      ["","Choisir une réponse"],
+      ["not_yet","Non, pas encore. Je souhaite trouver des boutiques sur VAlex."],
+      ["identified_no_agreement","Oui, j’ai repéré une boutique, mais aucun accord n’est conclu."],
+      ["contacted_waiting","Oui, j’ai déjà échangé avec un vendeur et j’attends sa réponse."]
+    ].forEach(([value,label]) => {
+      const option = add(shopStatus, make("option", label));
+      option.value = value;
+    });
+    shopStatus.value = saved.shop_search_status || "not_yet";
+
+    const shopName = field(projectCard.body, "Nom de la boutique repérée, si vous en avez une (facultatif)", "ambassador-shop-interest-name", "text", saved.shop_interest_name || "", "Nom de la boutique ou laissez vide");
+    shopName.maxLength = 160;
+
+    const shopCategoryCard = card(projectCard.body, "Quels types de boutiques aimeriez-vous parrainer ?", "Sélectionnez les catégories qui vous correspondent. Ces choix indiquent vos préférences ; ils ne vous associent pas automatiquement à une boutique.");
     const shopCategoryOptions = [
-      ["fashion_accessories","Mode, vêtements et accessoires"],
-      ["beauty_personal_care","Beauté, parfums et soins personnels"],
-      ["phones_accessories","Téléphones et accessoires"],
-      ["electronics_computers","Électronique, informatique et équipements"],
-      ["home_kitchen","Maison, décoration et cuisine"],
-      ["food_grocery","Alimentation et produits du quotidien"],
-      ["sports_fitness","Sport, fitness et plein air"],
-      ["gaming_entertainment","Jeux vidéo et divertissement"],
-      ["books_education","Livres, fournitures et éducation"],
-      ["baby_family","Bébé, enfants et famille"],
-      ["auto_moto","Automobile, moto et accessoires"],
-      ["services","Services et prestations"],
-      ["other","Autres catégories"],
+      ["mode","Vêtements"],
+      ["chaussures","Chaussures"],
+      ["sacs","Sacs et accessoires"],
+      ["tech","Téléphones et électronique"],
+      ["beaute","Beauté et soins"],
+      ["maison","Maison et cuisine"],
+      ["bebe","Bébé et enfant"],
+      ["autre","Sport, livres et autres produits"],
       ["all","Je suis ouvert(e) à toutes les catégories"]
     ];
     const shopCategories = {};
@@ -283,26 +298,24 @@ async function renderAmbassadorSection(page, client, user, application) {
       shopCategories[value] = input;
       add(row, make("span", label));
     });
-    if (shopCategories.all) {
-      shopCategories.all.addEventListener("change", () => {
-        if (shopCategories.all.checked) {
-          Object.entries(shopCategories).forEach(([key,input]) => { if (key !== "all") input.checked = false; });
-        }
-      });
-    }
+    shopCategories.all.addEventListener("change", () => {
+      if (shopCategories.all.checked) {
+        Object.entries(shopCategories).forEach(([key,input]) => { if (key !== "all") input.checked = false; });
+      }
+    });
     Object.entries(shopCategories).forEach(([key,input]) => {
       if (key !== "all") input.addEventListener("change", () => { if (input.checked) shopCategories.all.checked = false; });
     });
 
-    const productInterests = field(projectCard.body, "Quels produits aimeriez-vous mettre en avant ?", "ambassador-product-interests", "textarea", saved.product_interests || "", "Ex. vêtements, téléphones, accessoires, produits de beauté… (facultatif)");
+    const productInterests = field(projectCard.body, "Quels produits aimeriez-vous particulièrement mettre en avant ? (facultatif)", "ambassador-product-interests", "textarea", saved.product_interests || "", "Ex. téléphones, baskets, vêtements, parfums, accessoires, articles pour la maison…");
     productInterests.maxLength = 1000;
     const contentPlan = field(
       projectCard.body,
-      "Quels contenus prévoyez-vous de publier pour les boutiques partenaires VAlex ?",
+      "Quels contenus précis prévoyez-vous de publier pour les boutiques partenaires VAlex ?",
       "ambassador-store-content-plan",
       "textarea",
       saved.store_content_plan || "",
-      "Ex. présentation d’un produit, démonstration, déballage, comparaison, tutoriel, sélection de produits, annonce d’une offre autorisée… Précisez ce que vous comptez réellement créer."
+      "Décrivez des idées concrètes : présentation d’un produit, démonstration, déballage, comparaison, tutoriel, sélection de produits, vidéo courte, story ou avis honnête. Expliquez ce que vous allez réellement créer."
     );
     contentPlan.required = true;
     contentPlan.minLength = 40;
@@ -326,36 +339,37 @@ async function renderAmbassadorSection(page, client, user, application) {
     });
     frequency.value = saved.posting_frequency || "";
 
-    const objectiveCard = card(projectCard.body, "Quel est votre objectif avec ces partenariats ?", "Sélectionnez les résultats que vous souhaitez poursuivre. Vous pourrez préciser votre approche juste après.");
+    const objectiveCard = card(projectCard.body, "Quel est votre objectif principal avec ces partenariats ?", "Choisissez votre priorité principale. Vous pourrez la détailler juste après.");
+    const objectiveLabel = add(objectiveCard.body, make("label", "Objectif prioritaire", "field"));
+    objectiveLabel.htmlFor = "ambassador-primary-objective";
+    const primaryObjective = add(objectiveLabel, make("select"));
+    primaryObjective.id = "ambassador-primary-objective";
+    primaryObjective.required = true;
     const objectiveOptions = [
+      ["","Choisir un objectif"],
       ["brand_awareness","Faire connaître les boutiques et leurs marques"],
-      ["shop_visits","Amener des personnes vers les boutiques"],
-      ["sales","Générer des ventes avec un suivi transparent"],
-      ["product_demonstrations","Montrer comment les produits s’utilisent"],
-      ["product_launches","Présenter les nouveautés et lancements"],
-      ["community_trust","Créer une relation de confiance avec ma communauté"]
+      ["shop_visits","Amener des visiteurs vers les boutiques"],
+      ["sales","Générer des ventes attribuables et suivies"],
+      ["product_demonstrations","Montrer comment les produits fonctionnent ou s’utilisent"],
+      ["product_launches","Présenter les nouveautés et les lancements"],
+      ["community_trust","Créer une relation de confiance entre ma communauté et les boutiques"]
     ];
-    const objectives = {};
     objectiveOptions.forEach(([value,label]) => {
-      const row = add(objectiveCard.body, make("label", null, "check"));
-      const input = add(row, make("input"));
-      input.type = "checkbox";
-      input.value = value;
-      input.checked = Array.isArray(saved.partnership_objectives) && saved.partnership_objectives.includes(value);
-      objectives[value] = input;
-      add(row, make("span", label));
+      const option = add(primaryObjective, make("option", label));
+      option.value = value;
     });
+    primaryObjective.value = saved.primary_partnership_objective || (Array.isArray(saved.partnership_objectives) ? saved.partnership_objectives[0] || "" : "");
     const goal = field(
       projectCard.body,
-      "Expliquez votre objectif et votre façon de travailler",
+      "Expliquez votre objectif et votre méthode",
       "ambassador-goal",
       "textarea",
       saved.collaboration_goal || "",
-      "Qu’aimeriez-vous obtenir grâce à ces partenariats ? Quel public voulez-vous toucher ? Comment comptez-vous aider les boutiques à présenter leurs produits ?"
+      "Quel public souhaitez-vous toucher ? Comment allez-vous présenter les boutiques et leurs produits ? Quel résultat chercherez-vous à obtenir (découverte, visites, clics, demandes ou ventes) et comment comptez-vous y contribuer ?"
     );
     goal.required = true;
     goal.maxLength = 1500;
-    goal.minLength = 30;
+    goal.minLength = 50;
 
     const methodsCard = card(form, "4. Les formats que vous êtes prêt(e) à utiliser", "Sélectionnez uniquement les actions que vous êtes réellement en mesure de réaliser.");
     const methods = {};
@@ -376,21 +390,25 @@ async function renderAmbassadorSection(page, client, user, application) {
       add(row, make("span", label));
     });
 
-    const rulesCard = card(form, "5. Règles de partenariat Ambassadeur VAlex", "Ces règles s’appliquent à chaque boutique que vous choisirez de promouvoir. Lisez-les avant de déposer votre candidature.");
+    const rulesCard = card(form, "5. Règles de partenariat Ambassadeur VAlex", "La participation au programme suppose le respect de ces règles. Lisez-les attentivement avant de déposer votre candidature.");
     const rules = [
-      "Exactitude : fournir des informations sincères et maintenir à jour les coordonnées et profils indiqués dans la candidature.",
-      "Autorisation : promouvoir uniquement les boutiques, marques, produits, prix et offres que le vendeur a autorisés. Ne jamais publier au nom d’une boutique sans accord.",
-      "Contenu honnête : présenter les caractéristiques et limites des produits sans inventer de résultats, de garanties, de témoignages ou de promotions. Les avis doivent refléter une expérience réelle.",
-      "Transparence : signaler clairement à votre audience lorsqu’un contenu est réalisé dans le cadre d’un partenariat ou peut générer une commission, conformément aux règles de la plateforme utilisée.",
-      "Respect : ne pas publier de contenu trompeur, haineux, harcelant, diffamatoire, illicite ou portant atteinte aux droits d’auteur, aux marques ou à la vie privée d’autrui.",
-      "Aucune fraude : ne pas acheter de faux abonnés ou interactions, fabriquer de commandes, détourner des liens ou codes, s’attribuer de fausses ventes ni manipuler le suivi des commissions.",
-      "Confidentialité et accès : ne pas partager les informations privées des vendeurs ou clients et ne pas utiliser un compte, une donnée ou une autorisation qui ne vous a pas été expressément accordée.",
-      "Produits et plateformes : respecter les lois applicables, les règles des réseaux sociaux et les restrictions de publication. Ne pas promouvoir de produit interdit ou non autorisé par le vendeur.",
-      "Commissions : le vendeur fixe le taux de chaque boutique entre 2 % et 25 % et le présente avant l’autorisation. Les commissions portent sur les ventes effectivement payées, après réductions et hors frais de livraison. Une commande annulée ou remboursée ne génère pas de commission. Aucun revenu n’est garanti.",
-      "Contrôle du programme : VAlex peut demander des précisions, refuser une candidature ou suspendre un accès en cas d’informations fausses, de fraude ou de non-respect des présentes règles. L’approbation du programme ne donne pas automatiquement accès à une boutique."
+      "Informations exactes : fournir des renseignements sincères, un profil social réel et des coordonnées valides. Ne pas gonfler artificiellement ses statistiques et signaler toute modification importante.",
+      "Pas de boutique obligatoire à ce stade : les catégories sélectionnées expriment vos préférences uniquement. Elles ne constituent ni un partenariat conclu, ni une autorisation de publier pour une boutique.",
+      "Accord préalable du vendeur : ne présenter une boutique comme partenaire et ne publier au nom d’une boutique qu’après son accord explicite et après avoir reçu les autorisations correspondantes dans VAlex.",
+      "Produits et offres véridiques : reprendre les prix, caractéristiques, disponibilités et conditions confirmés par le vendeur. Ne jamais inventer une réduction, une garantie, une performance, un avis ou une promesse de résultat.",
+      "Avis honnêtes : ne pas publier de faux témoignage ni prétendre avoir utilisé un produit si ce n’est pas le cas. Distinguer une expérience personnelle d’une simple présentation commerciale.",
+      "Transparence du partenariat : signaler clairement à l’audience les contenus sponsorisés, les liens affiliés et la possibilité de toucher une commission, conformément aux règles du réseau social concerné.",
+      "Respect des lois et des plateformes : respecter les lois applicables, les règles des réseaux sociaux, les droits d’auteur, les marques et la vie privée. Ne pas promouvoir de produits interdits ou non autorisés.",
+      "Contenu responsable : ne pas publier de contenu trompeur, frauduleux, haineux, harcelant, diffamatoire, discriminatoire ou illicite, ni utiliser des méthodes de spam.",
+      "Aucune manipulation : ne pas acheter de faux abonnés ou interactions, fabriquer des commandes, s’auto-attribuer artificiellement des ventes, détourner des codes ou liens, ni manipuler le suivi des commissions.",
+      "Confidentialité des clients et vendeurs : ne pas copier, partager, vendre ou utiliser les informations privées des clients, des commandes ou des boutiques en dehors des autorisations accordées.",
+      "Sécurité des accès : garder ses identifiants et liens d’invitation confidentiels, ne pas partager son compte et signaler rapidement toute utilisation suspecte ou compromission.",
+      "Commissions : le vendeur choisit le taux de chaque boutique entre 2 % et 25 % et doit le présenter avant l’autorisation. Les commissions sont calculées sur les ventes effectivement payées, après réductions et hors frais de livraison. Les commandes annulées ou remboursées ne génèrent aucune commission. Aucun revenu n’est garanti.",
+      "Autonomie des vendeurs : chaque propriétaire reste libre d’accepter ou de refuser une collaboration, de limiter les autorisations et de les retirer. L’approbation VAlex ne donne automatiquement accès à aucune boutique.",
+      "Contrôle du programme : VAlex peut demander des précisions, différer une décision ou suspendre/retirer l’accès au programme en cas d’informations fausses, de fraude, d’abus ou de non-respect des présentes règles."
     ];
     rules.forEach((rule,index) => add(rulesCard.body, make("p", (index+1)+". "+rule, "t-small")));
-    add(rulesCard.body, make("p", "Chaque boutique reste libre d’accepter ou de refuser votre demande de partenariat et de définir les autorisations accordées.", "t-small"));
+    add(rulesCard.body, make("p", "La commission et les permissions sont définies séparément pour chaque boutique ; l’acceptation de ces règles ne remplace jamais l’accord du vendeur.", "t-small"));
 
     const truthRow = add(form, make("label", null, "check"));
     const truth = add(truthRow, make("input"));
@@ -404,7 +422,7 @@ async function renderAmbassadorSection(page, client, user, application) {
     termsAccepted.type = "checkbox";
     termsAccepted.checked = saved.partnership_rules_accepted === true && saved.partnership_rules_version === RULES_VERSION;
     termsAccepted.required = true;
-    add(termsRow, make("span", "J’ai lu, compris et j’accepte les Règles de partenariat Ambassadeur VAlex, version "+RULES_VERSION+". Je comprends qu’une candidature acceptée ne garantit pas qu’une boutique m’accordera un accès ou une commission."));
+    add(termsRow, make("span", "J’ai lu, compris et j’accepte les Règles de partenariat Ambassadeur VAlex, version "+RULES_VERSION+". Je comprends qu’une candidature acceptée ne garantit ni partenariat avec une boutique ni revenu."));
 
     if (application?.review_note) message(form, "Précision demandée par VAlex : " + application.review_note, "warning");
     const timing = add(form, make("div", null, "valex-status info"));
@@ -423,13 +441,16 @@ async function renderAmbassadorSection(page, client, user, application) {
       }
       const selectedMethods = Object.keys(methods).filter(key => methods[key].checked);
       const selectedShopCategories = Object.keys(shopCategories).filter(key => shopCategories[key].checked);
-      const selectedObjectives = Object.keys(objectives).filter(key => objectives[key].checked);
       if (!selectedShopCategories.length) {
         status.textContent = "Choisissez au moins un type de boutique que vous aimeriez parrainer.";
         return;
       }
-      if (!selectedObjectives.length) {
-        status.textContent = "Sélectionnez au moins un objectif de partenariat.";
+      if (selectedShopCategories.includes("all") && selectedShopCategories.length !== 1) {
+        status.textContent = "Si vous choisissez toutes les catégories, désélectionnez les autres.";
+        return;
+      }
+      if (!primaryObjective.value) {
+        status.textContent = "Choisissez votre objectif principal de partenariat.";
         return;
       }
       if (!selectedMethods.length) {
@@ -459,11 +480,14 @@ async function renderAmbassadorSection(page, client, user, application) {
         content_description: description.value.trim(),
         collaboration_goal: goal.value.trim(),
         promotion_methods: selectedMethods,
+        shop_search_status: shopStatus.value,
+        shop_interest_name: shopName.value.trim(),
         preferred_shop_categories: selectedShopCategories,
         product_interests: productInterests.value.trim(),
         store_content_plan: contentPlan.value.trim(),
         posting_frequency: frequency.value,
-        partnership_objectives: selectedObjectives,
+        primary_partnership_objective: primaryObjective.value,
+        partnership_objectives: [primaryObjective.value],
         truthful_information: truth.checked,
         partnership_rules_accepted: termsAccepted.checked,
         partnership_rules_version: RULES_VERSION
