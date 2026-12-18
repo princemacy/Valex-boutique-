@@ -38,7 +38,8 @@ test("checkout keeps services out of cart orders and requires VAlex payment for 
   assert.match(migration, /pr\.max_per_buyer as pmax/);
   assert.match(migration, /pg_advisory_xact_lock\(hashtext\(me::text\),hashtext\(v\.product_id::text\)\)/);
   assert.match(migration, /n_bought \+ q > v\.pmax/);
-  assert.match(migration, /Contenu numérique rendu disponible après confirmation du paiement/);
+  assert.match(migration, /case when p_pickup or not has_physical then 'pickup' else 'delivery' end/);
+  assert.match(migration, /where pr\.product_type='physical'/);
 });
 
 test("digital access is granted by verified payment without changing logistics or seller payout status", () => {
@@ -106,7 +107,9 @@ test("photos are part of the main form and every variant can own its own images"
   const formStart = site.indexOf("async productForm(id){");
   const formEnd = site.indexOf("\n  orders(){", formStart);
   const form = site.slice(formStart, formEnd);
-  const tabBar = form.slice(form.indexOf('role="tablist"'), form.indexOf("const val="));
+  const tabStart = form.indexOf('role="tablist"');
+  const tabEnd = form.indexOf('<div class="card enter"', tabStart);
+  const tabBar = form.slice(tabStart, tabEnd);
   assert.doesNotMatch(tabBar, /data-t="pho"/);
   assert.match(form, /productPhotosPanel\(\)/);
   assert.match(form, /data-pvariant=/);
