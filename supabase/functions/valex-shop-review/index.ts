@@ -69,8 +69,11 @@ async function availableModels(key: string): Promise<string[]> {
       .filter((m: any) => (m.supportedGenerationMethods || []).includes("generateContent"))
       .map((m: any) => String(m.name || "").replace(/^models\//, ""))
       .filter((name: string) => /flash/i.test(name) && !/image|tts|live|audio|embed|thinking|preview/i.test(name));
-    const preferred = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest", "gemini-2.5-flash"];
-    const selected = [...preferred.filter((name) => names.includes(name)), ...names.filter((name) => !preferred.includes(name))];
+    const preferred: string[] = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest", "gemini-2.5-flash"];
+    const selected = [
+      ...preferred.filter((name: string) => names.includes(name)),
+      ...names.filter((name: string) => !preferred.includes(name)),
+    ];
     return selected.slice(0, 3);
   } catch {
     return ["gemini-2.5-flash", "gemini-2.0-flash"];
