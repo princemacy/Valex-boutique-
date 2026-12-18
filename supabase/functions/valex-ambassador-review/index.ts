@@ -2,9 +2,9 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { decideAmbassadorReview } from "./policy.mjs";
 
 const URL = Deno.env.get("SUPABASE_URL") ?? "";
-const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const PUBLIC = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY") ?? "";
-const admin = createClient(URL, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
+const admin = createClient(URL, SERVICE_ROLE, { auth: { persistSession: false, autoRefreshToken: false } });
 const origins = new Set(["https://valexboutique.store", "https://www.valexboutique.store"]);
 const headers = (origin: string) => ({
   "Content-Type": "application/json; charset=utf-8",
@@ -151,8 +151,8 @@ async function sendApprovedEmail(applicationId: string) {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        apikey: SERVICE,
-        Authorization: "Bearer " + SERVICE,
+        apikey: SERVICE_ROLE,
+        Authorization: "Bearer " + SERVICE_ROLE,
       },
       body: JSON.stringify({ action: "ambassador_review_notice", application_id: applicationId }),
       signal: AbortSignal.timeout(12000),
@@ -169,7 +169,7 @@ Deno.serve(async req => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: headers(origin) });
   if (req.method !== "POST") return json({ error: "Méthode non autorisée." }, 405, origin);
   if (origin && !origins.has(origin)) return json({ error: "Origine non autorisée." }, 403, origin);
-  if (!URL || !SERVICE || !PUBLIC) return json({ error: "Service temporairement indisponible." }, 503, origin);
+  if (!URL || !SERVICE_ROLE || !PUBLIC) return json({ error: "Service temporairement indisponible." }, 503, origin);
 
   let body: Record<string, unknown>;
   try {
