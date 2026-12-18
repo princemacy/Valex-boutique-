@@ -4129,10 +4129,10 @@ const V={
         ['#pBookLanguage','#pBookFormat','#pCourseLevel','#pCourseFormat'].forEach(selector=>{
           const element=$(selector);if(element)element.addEventListener('change',()=>{collect();score();});
         });
-        $$$('[data-course-module],[data-course-lessons]').forEach(element=>element.addEventListener('input',()=>{collect();score();}));
+        $$$$('[data-course-module],[data-course-lessons]').forEach(element=>element.addEventListener('input',()=>{collect();score();}));
         const addCourseModule=$('#addCourseModule');
         if(addCourseModule)addCourseModule.onclick=()=>{collect();d.courseOutline.push({title:'',lessons:[]});paint();};
-        $$$('[data-remove-course-module]').forEach(button=>button.onclick=()=>{
+        $$$$('[data-remove-course-module]').forEach(button=>button.onclick=()=>{
           collect();d.courseOutline.splice(Number(button.dataset.removeCourseModule),1);paint();score();
         });
         const bh=t=>{const e=$('#barH'); if(e)e.textContent=t;};
@@ -4165,7 +4165,7 @@ const V={
         };
         const av=$('#addVar'); if(av)av.onclick=()=>{collect();
           d.vars.push({id:null,size:'',color:'',price:d.price||'',lot3:'',lot12:'',stock:1,measures:{},open:false});paint();};
-        $$$('[data-rm]').forEach(b=>b.onclick=()=>{
+        $$$$('[data-rm]').forEach(b=>b.onclick=()=>{
           collect();
           const removeIndex=Number(b.dataset.rm);
           const v=d.vars[removeIndex];
@@ -4180,11 +4180,11 @@ const V={
           });
           d.vars.splice(removeIndex,1); paint();
         });
-        $$$('[data-mes]').forEach(b=>b.onclick=()=>{collect();
+        $$$$('[data-mes]').forEach(b=>b.onclick=()=>{collect();
           d.vars[+b.dataset.mes].open=!d.vars[+b.dataset.mes].open; paint();});
         const refreshLotPreviews=()=>{d.vars.forEach((v,i)=>{const price=toCents(v.price||d.price);[[3,v.lot3,'lot3'],[12,v.lot12,'lot12']].forEach(([n,raw,key])=>{const host=$('#v'+i+'_'+key+'_preview');if(!host)return;const lot=toCents(raw);const regular=price*n;host.innerHTML=price>0&&lot>0&&lot<regular?'<s>Prix normal : '+gds(regular)+'</s><strong>Prix du lot : '+gds(lot)+'</strong><em>−'+Math.round((regular-lot)/regular*100)+'% · économie '+gds(regular-lot)+'</em>':'';});});};
         refreshLotPreviews();
-        $$$('#vlist input').forEach(e=>e.addEventListener('input',()=>{collect();refreshLotPreviews();score();}));
+        $$$$('#vlist input').forEach(e=>e.addEventListener('input',()=>{collect();refreshLotPreviews();score();}));
       }
       if(tab==='info'||tab==='var'){
         if(tab==='info')shots();
@@ -4201,7 +4201,7 @@ const V={
           }
           paint();
         };
-        $$$('[data-rmdigital]').forEach(b=>b.onclick=()=>{
+        $$$$('[data-rmdigital]').forEach(b=>b.onclick=()=>{
           const file=d.digitalFiles[Number(b.dataset.rmdigital)];
           if(file&&file.saved)d.removedDigitalFiles.push(file);
           d.digitalFiles.splice(Number(b.dataset.rmdigital),1);paint();
@@ -4231,15 +4231,15 @@ const V={
           e.target.value='';paint();score();
         };
         const pcf=$('#pColFor');if(pcf)pcf.onchange=e=>{window.__photoColor=e.target.value;};
-        if(tab==='info')$$$('label[for="pPh"]').forEach(label=>label.addEventListener('click',()=>{pendingPhotoVariantKey='';}));
-        $$$('[data-pvariant]').forEach(button=>button.onclick=()=>{
+        if(tab==='info')$$$$('label[for="pPh"]').forEach(label=>label.addEventListener('click',()=>{pendingPhotoVariantKey='';}));
+        $$$$('[data-pvariant]').forEach(button=>button.onclick=()=>{
           collect();
           const variant=d.vars[Number(button.dataset.pvariant)];
           if(!variant)return;
           pendingPhotoVariantKey=String(variant.id||('new:'+Number(button.dataset.pvariant)));
           const input=$('#pPh');if(input)input.click();
         });
-        $$$('[data-rmi]').forEach(button=>button.onclick=()=>removeProductImage(Number(button.dataset.rmi)));
+        $$$$('[data-rmi]').forEach(button=>button.onclick=()=>removeProductImage(Number(button.dataset.rmi)));
       }
       score();
     }
@@ -6180,7 +6180,7 @@ Object.assign(V,{
         (f.promo?'<button class="chip on" data-rm="promo">En promo ×</button>':'')+(f.stock?'<button class="chip on" data-rm="stock">Disponible ×</button>':'');
       $('#fSort').onchange=e=>{f.sort=e.target.value;save();run();};
       $('#fBtn').onclick=sheet;
-      $$$('[data-rm]').forEach(b=>b.onclick=()=>{f[b.dataset.rm]=false;save();run();});};
+      $$$$('[data-rm]').forEach(b=>b.onclick=()=>{f[b.dataset.rm]=false;save();run();});};
     const save=()=>LS.set('valex_filters',{sort:f.sort,min:f.min,max:f.max,city:f.city,promo:f.promo,stock:f.stock,aud:f.aud});
     async function run(){
       const thisRun=++runSeq;
