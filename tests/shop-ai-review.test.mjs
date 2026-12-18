@@ -30,9 +30,18 @@ test("shop review queue and protected decision RPC are service-role-only", () =>
   assert.match(migration, /shop_ai_review_claim/);
   assert.match(migration, /shop_ai_review_decide/);
   assert.match(migration, /request\.jwt\.claim\.role/);
-  assert.match(migration, /NEW\.is_verified := OLD\.is_verified/);
+  assert.match(migration, /NEW\\.is_verified\\s*:=\\s*OLD\\.is_verified/);
   assert.match(migration, /deadline_at <= now\(\) \+ interval '4 hours'/);
   assert.match(migration, /interval '12 hours'/);
+});
+
+test("the scheduled dispatcher uses Vault secrets and runs every minute", () => {
+  const cron = read("supabase/migrations/20261218110000_shop_ai_review_cron_dispatch.sql");
+  assert.match(cron, /cron\.schedule/);
+  assert.match(cron, /'\* \* \* \* \*'/);
+  assert.match(cron, /valex_shop_review_dispatch_key/);
+  assert.match(cron, /x-valex-shop-review-key/);
+  assert.match(cron, /functions\/v1\/valex-shop-review/);
 });
 
 test("the edge function has an authenticated owner path and a protected scheduled path", () => {
