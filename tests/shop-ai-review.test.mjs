@@ -50,10 +50,10 @@ test("modern Supabase secret keys work without relying on JWT role claims", () =
     fix.indexOf("CREATE OR REPLACE FUNCTION public.guard_shop"),
     fix.indexOf("REVOKE ALL ON FUNCTION public.shop_ai_review_claim", fix.indexOf("CREATE OR REPLACE FUNCTION public.guard_shop"))
   );
-  const executableClaim = claim.split("\\n").filter((line) => !line.trim().startsWith("--")).join("\\n");
-  const executableDecide = decide.split("\\n").filter((line) => !line.trim().startsWith("--")).join("\\n");
-  assert.doesNotMatch(executableClaim, /current_setting\\('request\\.jwt\\.claim\\.role'/);
-  assert.doesNotMatch(executableDecide, /current_setting\\('request\\.jwt\\.claim\\.role'/);
+  const executableClaim = claim.split("\n").filter((line) => !line.trim().startsWith("--")).join("\n");
+  const executableDecide = decide.split("\n").filter((line) => !line.trim().startsWith("--")).join("\n");
+  assert.equal(executableClaim.includes("current_setting('request.jwt.claim.role'"), false);
+  assert.equal(executableDecide.includes("current_setting('request.jwt.claim.role'"), false);
   assert.match(decide, /set_config\('valex\.shop_ai_review', 'on', true\)/);
   assert.match(guard, /current_setting\('valex\.shop_ai_review',true\)/);
   assert.match(fix, /GRANT EXECUTE ON FUNCTION public\.shop_ai_review_claim\(integer,uuid\) TO service_role/);
