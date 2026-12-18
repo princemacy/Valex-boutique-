@@ -284,7 +284,7 @@ async function paymentById(apiKey: string, id: string) {
   return p;
 }
 async function paymentByReference(apiKey: string, reference: string) {
-  if (!/^VALEX-(?:WALLET|ORDER)-[A-Za-z0-9-]{8,80}$/.test(reference)) throw new Error("Référence de paiement invalide.");
+  if (!/^VALEX-(?:WALLET|ORDER|AD)-[A-Za-z0-9-]{8,80}$/.test(reference)) throw new Error("Référence de paiement invalide.");
   const raw = await apiCall(apiKey, "/payments/reference/" + encodeURIComponent(reference));
   return unwrapPayment(raw);
 }
@@ -519,7 +519,7 @@ async function createWalletTopup(req: Request, body: Record<string, unknown>, us
   if (existing) {
     topup = existing;
   } else {
-    const feeCents = Math.round(amountCents * 500 / 10000);
+    const feeCents = Math.round(amountCents * 300 / 10000);
     const netCents = amountCents - feeCents;
     const referenceId = crypto.randomUUID();
     const { data, error } = await db.from("buyer_wallet_topups").insert({
@@ -667,6 +667,510 @@ async function topupStatus(req: Request, body: Record<string, unknown>, userId: 
   const { data: wallet } = await db.rpc("my_buyer_wallet");
   return out({ ...(latest ?? topup), ...settled, paid: String(latest?.status ?? settled.status) === "paid", wallet }, 200, req.headers.get("origin"));
 }
+
+const TREASURY_API = "https://api.tranzak.co/api/treasury/v1";
+
+type TreasuryResult = { payload: Record<string, unknown>; data: Record<string, unknown> };
+async function treasuryCall(apiKey: string, path: string, method = "GET", body?: unknown): Promise<TreasuryResult> {
+  let response: Response;
+  try {
+    response = await fetch(TREASURY_API + path, {
+      method,
+      headers: {
+        "X-API-Key": apiKey,
+        "Accept": "application/json",
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch {
+    throw new Error("Le service de retrait est momentanément injoignable. Votre portefeuille VALEX n’a pas été débité.");
+  }
+  const payload = asObject(await response.json().catch(() => ({})));
+  if (!response.ok || payload.success === false) {
+    const code = String(payload.error ?? payload.code ?? "");
+    const error = new Error(
+      code === "payouts_not_enabled_for_key"
+        ? "Les retraits Tranzak ne sont pas encore autorisés pour le compte VALEX. Aucun montant n’a été débité."
+        : code === "insufficient_wallet_balance"
+          ? "Les fonds de retrait sont temporairement insuffisants pour ce réseau. Votre portefeuille VALEX n’a pas été débité."
+          : String(payload.message ?? "Tranzak ne peut pas traiter ce retrait pour le moment.")
+    ) as Error & { status?: number; code?: string; payload?: Record<string, unknown> };
+    error.status = response.status;
+    error.code = code;
+    error.payload = payload;
+    throw error;
+  }
+  return { payload, data: asObject(payload.data ?? payload) };
+}
+
+async function settleWalletWithdrawal(
+  id: string,
+  status: "processing" | "paid" | "rejected",
+  details: { providerId?: string; reference?: string; providerStatus?: string; note?: string } = {},
+) {
+  const { data, error } = await db.rpc("buyer_wallet_withdraw_settle", {
+    p_id: id,
+    p_status: status,
+    p_provider_withdrawal_id: details.providerId ?? null,
+    p_provider_reference: details.reference ?? null,
+    p_provider_status: details.providerStatus ?? null,
+    p_note: details.note ?? null,
+  });
+  if (error) {
+    console.error("VALEX_TRANZAK_WITHDRAWAL_SETTLEMENT_FAILED", JSON.stringify({ withdrawal_id: id, status, code: error.code ?? null }));
+    throw new Error("Le résultat du retrait est en cours de rapprochement. Ne soumettez pas une deuxième demande.");
+  }
+  return data;
+}
+
+function payoutDetails(payload: Record<string, unknown>): Record<string, unknown> {
+  return asObject(payload.payout ?? payload.data ?? payload);
+}
+
+async function settleTranzakPayout(withdrawal: Record<string, unknown>, payout: Record<string, unknown>) {
+  const payoutId = String(payout.payout_id ?? "");
+  const reference = String(payout.reference ?? withdrawal.provider_reference ?? "");
+  const network = String(payout.network ?? "");
+  const receiver = String(payout.receiver ?? "").replace(/\\D/g, "");
+  const expectedReceiver = String(withdrawal.phone ?? "").replace(/\\D/g, "");
+  const amountCents = cents(payout.amount);
+  const expectedAmount = Number(withdrawal.amount_cents);
+  const currency = String(payout.currency ?? "");
+  const status = String(payout.status ?? "");
+  if (!payoutId || !reference || reference !== String(withdrawal.provider_reference ?? "") ||
+      network !== String(withdrawal.method ?? "") || receiver !== expectedReceiver ||
+      amountCents !== expectedAmount || currency !== "HTG") {
+    throw new Error("La réponse de décaissement Tranzak ne correspond pas à la demande VALEX.");
+  }
+  if (status === "completed") {
+    return await settleWalletWithdrawal(String(withdrawal.id), "paid", {
+      providerId: payoutId, reference, providerStatus: status, note: "Décaissement Tranzak confirmé.",
+    });
+  }
+  if (status === "failed" && String(payout.refund_status ?? "") === "refunded") {
+    return await settleWalletWithdrawal(String(withdrawal.id), "rejected", {
+      providerId: payoutId, reference, providerStatus: status,
+      note: "Tranzak confirme l’échec et le retour des fonds dans son portefeuille de décaissement.",
+    });
+  }
+  return await settleWalletWithdrawal(String(withdrawal.id), "processing", {
+    providerId: payoutId, reference, providerStatus: status || "pending",
+    note: status === "failed"
+      ? "Échec reçu, mais le remboursement du portefeuille Tranzak n’est pas encore confirmé."
+      : "Décaissement Tranzak accepté; confirmation finale en attente.",
+  });
+}
+
+async function findWithdrawalByReference(reference: string, userId?: string) {
+  let query = db.from("buyer_wallet_withdrawals")
+    .select("id,user_id,idempotency_key,amount_cents,fee_cents,method,phone,status,provider_reference,provider_withdrawal_id,provider_status")
+    .eq("provider_reference", reference);
+  if (userId) query = query.eq("user_id", userId);
+  const { data, error } = await query.maybeSingle();
+  if (error) throw new Error("Impossible de lire le suivi du retrait.");
+  return data;
+}
+
+async function walletWithdrawCreate(req: Request, body: Record<string, unknown>, userId: string) {
+  const origin = req.headers.get("origin");
+  const amountCents = cents(body.amount_gds);
+  const idempotencyKey = String(body.idempotency_key ?? "").trim();
+  if (amountCents === null || amountCents < 7500 || amountCents > 7500000 ||
+      !Number.isInteger(amountCents / 100) ||
+      !/^[A-Za-z0-9_-]{12,120}$/.test(idempotencyKey)) {
+    return out({ ok: false, error: "Retrait autorisé : 75 à 75 000 GDS, en gourdes entières." }, 422, origin);
+  }
+
+  const payoutMethod = await db.from("buyer_wallet_payout_methods")
+    .select("method,phone").eq("user_id", userId).maybeSingle();
+  if (payoutMethod.error || !payoutMethod.data ||
+      !["moncash", "natcash"].includes(String(payoutMethod.data.method)) ||
+      !/^\\+509[0-9]{8}$/.test(String(payoutMethod.data.phone ?? ""))) {
+    return out({ ok: false, error: "Enregistrez un numéro MonCash ou NatCash valide avant le retrait." }, 422, origin);
+  }
+  const method = String(payoutMethod.data.method) as Method;
+  const phone = String(payoutMethod.data.phone);
+  const receiver = phone.replace(/\\D/g, "");
+
+  const same = await db.from("buyer_wallet_withdrawals")
+    .select("id,user_id,idempotency_key,amount_cents,fee_cents,method,phone,status,provider_reference,provider_withdrawal_id,provider_status")
+    .eq("user_id", userId).eq("idempotency_key", idempotencyKey).maybeSingle();
+  if (same.error) return out({ ok: false, error: "Impossible de vérifier cette demande de retrait." }, 503, origin);
+  if (same.data) {
+    const row = same.data;
+    if (Number(row.amount_cents) !== amountCents || row.method !== method || row.phone !== phone) {
+      return out({ ok: false, error: "Cette clé correspond déjà à une autre demande de retrait." }, 409, origin);
+    }
+    if (row.status === "paid" || row.status === "rejected" || row.status === "cancelled") {
+      return out({ ok: row.status === "paid", status: row.status, request_id: row.id, payout_amount_gds: row.status === "paid" ? amountCents / 100 : 0 }, 200, origin);
+    }
+    const ref = String(row.provider_reference ?? "");
+    if (ref) {
+      try {
+        const config = await activeConfig();
+        if (config.env !== "live") throw new Error("Les retraits ne sont disponibles qu’en environnement Live.");
+        const existing = await treasuryCall(config.apiKey, "/payouts/reference/" + encodeURIComponent(ref));
+        const payout = payoutDetails(existing.payload);
+        const settled = await settleTranzakPayout(row, payout);
+        return out({ ok: true, status: String(settled?.status ?? row.status), request_id: row.id, reference: ref, payout_amount_gds: amountCents / 100, reused: true }, 200, origin);
+      } catch (error) {
+        const status = Number((error as Error & { status?: number }).status ?? 0);
+        const code = String((error as Error & { code?: string }).code ?? "");
+        if (status === 404) {
+          return out({ ok: true, status: row.status, request_id: row.id, reference: ref, message: "Cette demande doit être rapprochée avant toute nouvelle tentative. Ne la soumettez pas à nouveau." }, 202, origin);
+        }
+        return out({ ok: true, status: row.status, request_id: row.id, reference: ref, message: (error as Error).message || "Retrait en cours de vérification." }, 202, origin);
+      }
+    }
+    return out({ ok: true, status: row.status, request_id: row.id, message: "Cette demande est déjà enregistrée et doit être rapprochée. Ne la soumettez pas à nouveau." }, 202, origin);
+  }
+
+  const active = await db.from("buyer_wallet_withdrawals")
+    .select("id,status,method,amount_cents,provider_reference")
+    .eq("user_id", userId).in("status", ["requested", "processing"])
+    .order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (active.error) return out({ ok: false, error: "Impossible de vérifier les retraits en cours." }, 503, origin);
+  if (active.data) {
+    return out({ ok: false, status: "processing", error: "Un retrait précédent est encore en cours. Attendez sa confirmation avant d’en créer un autre." }, 409, origin);
+  }
+
+  const config = await activeConfig();
+  if (config.env !== "live") {
+    return out({ ok: false, error: "Les retraits réels nécessitent une clé Tranzak Live." }, 503, origin);
+  }
+  const feeCents = Math.round(amountCents * 500 / 10000);
+  const totalWalletDebit = amountCents + feeCents;
+  const wallet = await db.from("buyer_wallets").select("balance_cents").eq("user_id", userId).maybeSingle();
+  if (wallet.error || !wallet.data || Number(wallet.data.balance_cents) < totalWalletDebit) {
+    return out({ ok: false, error: "Solde VALEX insuffisant pour le montant demandé et les frais VALEX de 5 %." }, 422, origin);
+  }
+
+  // Preflight is deliberately before the VALEX debit: a disabled Tranzak Payouts key,
+  // frozen treasury, missing network or insufficient prepaid network wallet cannot charge the user.
+  let balance: Record<string, unknown>;
+  try {
+    const response = await treasuryCall(config.apiKey, "/balance");
+    balance = response.data;
+  } catch (error) {
+    const status = Number((error as Error & { status?: number }).status ?? 0);
+    const code = String((error as Error & { code?: string }).code ?? "");
+    console.warn("VALEX_TRANZAK_PAYOUT_PREFLIGHT_FAILED", JSON.stringify({ status, code, method }));
+    return out({ ok: false, error: (error as Error).message || "Le retrait Tranzak est indisponible. Aucun montant n’a été débité." }, status >= 400 && status <= 599 ? status : 503, origin);
+  }
+  const networks = Array.isArray(balance.networks) ? balance.networks.map(String) : [];
+  const wallets = asObject(balance.wallets);
+  const minimums = asObject(balance.minimums);
+  const minGds = Number(minimums[method] ?? 25);
+  const walletFunds = Number(wallets[method] ?? 0);
+  const amountGds = amountCents / 100;
+  if (balance.treasury_status !== "active" || balance.payouts_frozen === true || !networks.includes(method)) {
+    return out({ ok: false, error: "Les retraits ne sont pas activés pour ce réseau sur le compte VALEX. Aucun montant n’a été débité." }, 503, origin);
+  }
+  if (!Number.isFinite(minGds) || amountGds < minGds) {
+    return out({ ok: false, error: "Le minimum Tranzak pour ce réseau est de " + String(minGds) + " GDS." }, 422, origin);
+  }
+  const remainingToday = Number(balance.remaining_today ?? 0);
+  if (Number.isFinite(remainingToday) && remainingToday < amountGds) {
+    return out({ ok: false, error: "La limite quotidienne de retrait Tranzak est atteinte. Aucun montant n’a été débité." }, 422, origin);
+  }
+
+  const reference = "VALEX-WD-" + idempotencyKey.slice(0, 80);
+  let authorization: Record<string, unknown>;
+  try {
+    const result = await treasuryCall(config.apiKey, "/payouts/authorize", "POST", {
+      amount: amountGds,
+      network: method,
+      receiver,
+      reference,
+      description: "VALEX portefeuille utilisateur",
+    });
+    authorization = asObject(result.data.authorization ?? result.payload.authorization ?? result.data);
+  } catch (error) {
+    const status = Number((error as Error & { status?: number }).status ?? 0);
+    const code = String((error as Error & { code?: string }).code ?? "");
+    console.warn("VALEX_TRANZAK_PAYOUT_AUTHORIZE_FAILED", JSON.stringify({ status, code, method }));
+    return out({ ok: false, error: (error as Error).message || "Tranzak n’a pas autorisé ce retrait. Aucun montant n’a été débité." }, status >= 400 && status <= 599 ? status : 503, origin);
+  }
+
+  const token = String(authorization.authorization_token ?? "");
+  const quoteAmount = cents(authorization.amount);
+  const providerFee = cents(authorization.fee);
+  const totalDebited = cents(authorization.total_debited);
+  if (!token || quoteAmount !== amountCents || providerFee === null || totalDebited !== amountCents + providerFee ||
+      String(authorization.network ?? "") !== method ||
+      String(authorization.receiver ?? "").replace(/\\D/g, "") !== receiver ||
+      String(authorization.currency ?? "") !== "HTG") {
+    return out({ ok: false, error: "Le devis de retrait Tranzak n’a pas pu être vérifié. Aucun montant VALEX n’a été débité." }, 502, origin);
+  }
+  if (walletFunds < totalDebited / 100) {
+    return out({ ok: false, error: "Le portefeuille de décaissement " + (method === "moncash" ? "MonCash" : "NatCash") + " ne dispose pas des fonds nécessaires. Aucun montant VALEX n’a été débité." }, 402, origin);
+  }
+
+  const created = await db.rpc("buyer_wallet_withdraw_create", {
+    p_user: userId,
+    p_key: idempotencyKey,
+    p_amount_cents: amountCents,
+    p_method: method,
+    p_phone: phone,
+    p_fee_cents: 0,
+  });
+  if (created.error || !created.data?.ok) {
+    return out({ ok: false, error: created.error?.message || "Le retrait n’a pas pu être enregistré. Aucun versement externe n’a été lancé." }, 422, origin);
+  }
+  const requestId = String(created.data.request_id ?? "");
+  if (!requestId) return out({ ok: false, error: "Référence interne de retrait absente." }, 503, origin);
+  const rowQuery = await db.from("buyer_wallet_withdrawals")
+    .select("id,user_id,idempotency_key,amount_cents,fee_cents,method,phone,status,provider_reference,provider_withdrawal_id,provider_status")
+    .eq("id", requestId).eq("user_id", userId).single();
+  if (rowQuery.error || !rowQuery.data) {
+    return out({ ok: true, status: "processing", request_id: requestId, reference, message: "Le retrait est enregistré et doit être rapproché. Ne soumettez pas une deuxième demande." }, 202, origin);
+  }
+  const row = rowQuery.data;
+  if (row.status === "paid" || row.status === "rejected") {
+    return out({ ok: row.status === "paid", status: row.status, request_id: requestId, reference, payout_amount_gds: row.status === "paid" ? amountGds : 0 }, 200, origin);
+  }
+  await db.from("buyer_wallet_withdrawals").update({
+    provider_reference: reference,
+    provider_status: "authorized",
+    admin_note: "Autorisation Tranzak obtenue; envoi du décaissement en cours.",
+    updated_at: new Date().toISOString(),
+  }).eq("id", requestId).in("status", ["requested", "processing"]);
+
+  let payoutPayload: Record<string, unknown> | null = null;
+  let payoutError: unknown = null;
+  for (let attempt = 0; attempt < 2 && !payoutPayload; attempt++) {
+    try {
+      const result = await treasuryCall(config.apiKey, "/payouts", "POST", { authorization_token: token });
+      payoutPayload = payoutDetails(result.payload);
+    } catch (error) {
+      payoutError = error;
+      const status = Number((error as Error & { status?: number }).status ?? 0);
+      const code = String((error as Error & { code?: string }).code ?? "");
+      if (code === "reference_already_used") {
+        try {
+          const existing = await treasuryCall(config.apiKey, "/payouts/reference/" + encodeURIComponent(reference));
+          payoutPayload = payoutDetails(existing.payload);
+        } catch { /* leave the reserved withdrawal processing for reconciliation */ }
+        break;
+      }
+      if (status >= 400 && status < 500) break;
+    }
+  }
+  if (!payoutPayload) {
+    const status = Number((payoutError as Error & { status?: number } | undefined)?.status ?? 0);
+    const code = String((payoutError as Error & { code?: string } | undefined)?.code ?? "");
+    if (status >= 400 && status < 500 && code !== "payouts_not_enabled_for_key") {
+      await settleWalletWithdrawal(requestId, "rejected", {
+        reference, providerStatus: code || "payout_request_rejected",
+        note: "Tranzak a refusé le décaissement avant son exécution. Remboursement VALEX intégral.",
+      });
+      return out({ ok: false, status: "rejected", refunded: true, reference: requestId, error: "Tranzak a refusé le décaissement. Les fonds VALEX ont été restitués." }, 422, origin);
+    }
+    await settleWalletWithdrawal(requestId, "processing", {
+      reference, providerStatus: code || "submission_unknown",
+      note: "La réponse finale de Tranzak est incertaine; aucun nouveau décaissement ne sera lancé.",
+    });
+    return out({ ok: true, status: "processing", request_id: requestId, reference: requestId, message: "Le retrait est en cours de confirmation. Ne créez pas une deuxième demande." }, 202, origin);
+  }
+
+  const settled = await settleTranzakPayout(row, payoutPayload);
+  const payoutStatus = String(payoutPayload.status ?? "processing");
+  return out({
+    ok: true,
+    status: String(settled?.status ?? payoutStatus),
+    request_id: requestId,
+    reference: requestId,
+    payout_amount_gds: amountGds,
+    provider_fee_gds: providerFee / 100,
+    message: payoutStatus === "completed"
+      ? "Le retrait est confirmé."
+      : "Le retrait est accepté et attend la confirmation finale. Ne soumettez pas une deuxième demande.",
+  }, payoutStatus === "completed" ? 200 : 202, origin);
+}
+
+async function walletWithdrawStatus(req: Request, body: Record<string, unknown>, userId: string) {
+  const id = String(body.withdrawal_id ?? "");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return out({ error: "Référence de retrait invalide." }, 400, req.headers.get("origin"));
+  const { data: row, error } = await db.from("buyer_wallet_withdrawals")
+    .select("id,user_id,amount_cents,fee_cents,method,phone,status,provider_reference,provider_withdrawal_id,provider_status")
+    .eq("id", id).eq("user_id", userId).maybeSingle();
+  if (error || !row) return out({ error: "Retrait introuvable." }, 404, req.headers.get("origin"));
+  if (["paid", "rejected", "cancelled"].includes(String(row.status))) return out({ ...row, ok: row.status === "paid" }, 200, req.headers.get("origin"));
+  const reference = String(row.provider_reference ?? "");
+  if (!reference) return out({ ...row, ok: true, message: "Demande enregistrée; rapprochement en attente." }, 202, req.headers.get("origin"));
+  const config = await activeConfig();
+  if (config.env !== "live") return out({ error: "Suivi de retrait Live indisponible." }, 503, req.headers.get("origin"));
+  try {
+    const result = await treasuryCall(config.apiKey, "/payouts/reference/" + encodeURIComponent(reference));
+    const settled = await settleTranzakPayout(row, payoutDetails(result.payload));
+    return out({ ...row, ...asObject(settled), ok: true }, 200, req.headers.get("origin"));
+  } catch (error) {
+    return out({ ...row, ok: true, status: row.status, message: (error as Error).message || "Le retrait reste en vérification." }, 202, req.headers.get("origin"));
+  }
+}
+
+async function settleTranzakPayoutWebhook(eventName: string, data: Record<string, unknown>) {
+  const reference = String(data.reference ?? "");
+  const payoutId = String(data.payout_id ?? "");
+  if (!reference || !payoutId) throw new Error("Événement de décaissement incomplet.");
+  const row = await findWithdrawalByReference(reference);
+  if (!row) throw new Error("Aucun retrait VALEX ne correspond à ce décaissement.");
+  const status = String(data.status ?? "");
+  const network = String(data.network ?? "");
+  const receiver = String(data.receiver ?? "").replace(/\\D/g, "");
+  const amountCents = cents(data.amount);
+  if (network !== String(row.method) ||
+      receiver !== String(row.phone).replace(/\\D/g, "") ||
+      amountCents !== Number(row.amount_cents) ||
+      String(data.currency ?? "") !== "HTG") {
+    throw new Error("Les informations du webhook de retrait ne correspondent pas à la demande VALEX.");
+  }
+  if (eventName === "payout.completed" && status === "completed") {
+    return await settleWalletWithdrawal(String(row.id), "paid", {
+      providerId: payoutId, reference, providerStatus: status,
+      note: "Webhook signé Tranzak : décaissement terminé.",
+    });
+  }
+  if (eventName === "payout.failed" && status === "failed" && String(data.refund_status ?? "") === "refunded") {
+    return await settleWalletWithdrawal(String(row.id), "rejected", {
+      providerId: payoutId, reference, providerStatus: status,
+      note: "Webhook signé Tranzak : décaissement échoué et fonds retournés au portefeuille Tranzak.",
+    });
+  }
+  return await settleWalletWithdrawal(String(row.id), "processing", {
+    providerId: payoutId, reference, providerStatus: status || "pending",
+    note: "Webhook Tranzak reçu; remboursement externe non confirmé, aucune restitution VALEX automatique.",
+  });
+}
+
+async function settleAdPayment(attempt: Record<string, unknown>, payment: PaymentData) {
+  const paymentId = String(attempt.provider_payment_id ?? "");
+  const reference = String(attempt.provider_reference ?? "");
+  const method = String(attempt.payment_method ?? "") as Method;
+  const amountCents = Number(attempt.amount_cents);
+  await verifyPaymentMatches(payment, { paymentId, reference, method, amountCents });
+  const paymentStatus = String(payment.status ?? "");
+  if (paymentStatus !== "completed" && paymentStatus !== "failed") return { status: "pending", paid: false };
+  const eventType = paymentStatus === "completed" ? "payment.succeeded" : "payment.failed";
+  const eventId = paymentId + ":" + (paymentStatus === "completed" ? "payment.success" : "payment.failed");
+  const processorFee = paymentStatus === "completed" ? await feeSettings(method, amountCents) : 0;
+  const { data, error } = await db.rpc("ad_payment_settle", {
+    p_attempt_id: String(attempt.id),
+    p_environment: String(attempt.environment),
+    p_event_id: eventId,
+    p_event_type: eventType,
+    p_payment_id: paymentId,
+    p_reference: reference,
+    p_method: method,
+    p_amount_cents: amountCents,
+    p_fee_cents: processorFee,
+  });
+  if (error) {
+    console.error("VALEX_TRANZAK_AD_SETTLE_FAILED", JSON.stringify({ attempt_id: attempt.id, code: error.code ?? null }));
+    throw new Error("Le paiement publicitaire est confirmé, mais son règlement doit être réconcilié. Ne repayez pas.");
+  }
+  return { status: String(data ?? (paymentStatus === "completed" ? "paid" : "failed")), paid: paymentStatus === "completed" };
+}
+
+async function adPaymentCreate(req: Request, body: Record<string, unknown>, userId: string) {
+  const shopId = String(body.shop_id ?? "");
+  const tier = String(body.tier ?? "");
+  const duration = Number(body.duration_hours);
+  const method = String(body.method ?? "moncash") as Method;
+  const title = String(body.title ?? "").trim();
+  const imagePath = String(body.image_path ?? "").trim();
+  const targetUrl = String(body.target_url ?? "").trim();
+  const key = String(body.idempotency_key ?? "").trim();
+  if (!/^[0-9a-f-]{36}$/i.test(shopId) || !["premium", "standard"].includes(tier) ||
+      ![1, 24, 168, 720, 2160].includes(duration) || !["moncash", "natcash"].includes(method) ||
+      title.length < 3 || imagePath.length < 3 || !/^[A-Za-z0-9_-]{12,120}$/.test(key)) {
+    return out({ error: "Paramètres de publicité ou de paiement invalides." }, 422, req.headers.get("origin"));
+  }
+  const config = await activeConfig();
+  const prepared = await db.rpc("ad_payment_prepare", {
+    p_user: userId,
+    p_shop: shopId,
+    p_tier: tier,
+    p_duration_hours: duration,
+    p_title: title,
+    p_image_path: imagePath,
+    p_target_url: targetUrl || null,
+    p_method: method,
+    p_environment: config.env,
+    p_idempotency_key: key,
+  });
+  if (prepared.error || !prepared.data?.attempt_id) {
+    return out({ error: prepared.error?.message || "Impossible de préparer le paiement publicitaire." }, 422, req.headers.get("origin"));
+  }
+  const attemptId = String(prepared.data.attempt_id);
+  const existing = await db.from("ad_payment_attempts")
+    .select("id,campaign_id,user_id,provider,checkout_method,payment_method,environment,amount_cents,status,idempotency_key,provider_payment_id,provider_reference,checkout_url")
+    .eq("id", attemptId).eq("user_id", userId).maybeSingle();
+  if (existing.error || !existing.data) return out({ error: "Tentative publicitaire introuvable." }, 503, req.headers.get("origin"));
+  const attempt = existing.data;
+  if (attempt.status === "paid") return out({ status: "paid", campaign_id: attempt.campaign_id, reused: true }, 200, req.headers.get("origin"));
+  if (attempt.checkout_url && attempt.provider_payment_id && attempt.status === "pending") {
+    return out({ status: "pending", campaign_id: attempt.campaign_id, checkout_url: attempt.checkout_url, payment_id: attempt.provider_payment_id, reused: true }, 200, req.headers.get("origin"));
+  }
+  const customer = await profileFor(userId);
+  const reference = String(attempt.provider_reference || ("VALEX-AD-" + attempt.id.replace(/-/g, "")));
+  let session: Awaited<ReturnType<typeof createSession>>;
+  try {
+    const raw = await apiCall(config.apiKey, "/payments/reference/" + encodeURIComponent(reference));
+    const payment = unwrapPayment(raw);
+    const id = String(payment.transaction_id ?? "");
+    if (!id) throw new Error("Référence publicitaire existante sans transaction; vérification requise.");
+    const paymentUrl = safePaymentUrl(payment.payment_url);
+    if (cents(payment.amount) !== Number(attempt.amount_cents) || String(payment.reference) !== reference || String(payment.currency) !== "HTG" || !paymentUrl) {
+      throw new Error("La session publicitaire retrouvée ne correspond pas au montant VALEX.");
+    }
+    session = { paymentId: id, sessionId: String(payment.session_id ?? ""), paymentUrl, reference };
+  } catch (lookupError) {
+    const status = Number((lookupError as Error & { status?: number }).status ?? 0);
+    if (status !== 404) return out({ status: "review", campaign_id: attempt.campaign_id, error: "La tentative publicitaire doit être rapprochée avant toute nouvelle création." }, 409, req.headers.get("origin"));
+    session = await createSession(config.apiKey, {
+      amountCents: Number(attempt.amount_cents),
+      method,
+      name: customer.name,
+      email: customer.email,
+      phone: customer.phone,
+      reference,
+      description: "VAlex · publicité boutique",
+      metadata: { valex_ad_attempt_id: attempt.id, valex_ad_campaign_id: attempt.campaign_id, valex_buyer_id: userId, purpose: "advertising" },
+      idempotencyKey: "valex-ad-" + attempt.id,
+      env: config.env,
+    });
+  }
+  const { error: saveError } = await db.from("ad_payment_attempts").update({
+    provider_payment_id: session.paymentId,
+    provider_reference: session.reference,
+    checkout_url: session.paymentUrl,
+    status: "pending",
+    updated_at: new Date().toISOString(),
+  }).eq("id", attempt.id).eq("user_id", userId);
+  if (saveError) return out({ status: "review", campaign_id: attempt.campaign_id, error: "La session existe, mais son suivi reste en cours d’enregistrement. Ne relancez pas le paiement." }, 503, req.headers.get("origin"));
+  return out({ status: "pending", campaign_id: attempt.campaign_id, checkout_url: session.paymentUrl, payment_id: session.paymentId, amount_cents: attempt.amount_cents, reference: session.reference, reused: false }, 200, req.headers.get("origin"));
+}
+
+async function adPaymentStatus(req: Request, body: Record<string, unknown>, userId: string) {
+  const key = String(body.idempotency_key ?? "");
+  if (!/^[A-Za-z0-9_-]{12,120}$/.test(key)) return out({ error: "Référence publicitaire invalide." }, 400, req.headers.get("origin"));
+  const { data: attempt, error } = await db.from("ad_payment_attempts")
+    .select("id,campaign_id,user_id,provider,environment,payment_method,amount_cents,status,idempotency_key,provider_payment_id,provider_reference,checkout_url,provider_fee_cents,provider_net_cents")
+    .eq("user_id", userId).eq("provider", "tranzak").eq("idempotency_key", key).maybeSingle();
+  if (error || !attempt) return out({ error: "Paiement publicitaire introuvable." }, 404, req.headers.get("origin"));
+  if (["paid", "failed", "expired", "refunded_to_wallet"].includes(String(attempt.status))) {
+    return out({ status: attempt.status, campaign_id: attempt.campaign_id, paid: attempt.status === "paid" }, 200, req.headers.get("origin"));
+  }
+  if (!attempt.provider_payment_id) return out({ status: attempt.status, campaign_id: attempt.campaign_id, paid: false, checkout_url: attempt.checkout_url }, 202, req.headers.get("origin"));
+  const cfg = await configForExisting(String(attempt.environment) as Env);
+  const payment = await paymentById(cfg.apiKey, String(attempt.provider_payment_id));
+  const settled = await settleAdPayment(attempt, payment);
+  return out({ status: settled.status, campaign_id: attempt.campaign_id, paid: settled.paid }, 200, req.headers.get("origin"));
+}
+
 async function settleFromVerifiedPayment(payment: PaymentData, env: Env) {
   const paymentId = String(payment.transaction_id ?? "");
   const reference = String(payment.reference ?? "");
@@ -685,10 +1189,19 @@ async function settleFromVerifiedPayment(payment: PaymentData, env: Env) {
     if (group.environment !== env || group.provider_reference !== reference) throw new Error("Référence Tranzak incohérente.");
     return await settleOrderGroup(group, payment);
   }
+
+  const { data: adAttempt, error: adAttemptError } = await db.from("ad_payment_attempts")
+    .select("id,campaign_id,user_id,provider,environment,payment_method,amount_cents,status,provider_payment_id,provider_reference,provider_fee_cents,provider_net_cents")
+    .eq("provider", "tranzak").eq("provider_payment_id", paymentId).maybeSingle();
+  if (adAttemptError) throw new Error("Impossible de retrouver la campagne publicitaire Tranzak.");
+  if (adAttempt) {
+    if (adAttempt.environment !== env || adAttempt.provider_reference !== reference) throw new Error("Référence de paiement publicitaire incohérente.");
+    return await settleAdPayment(adAttempt, payment);
+  }
   throw new Error("Aucun paiement VAlex ne correspond à cette transaction Tranzak.");
 }
 async function environmentForPayment(paymentId: string): Promise<Env | null> {
-  const [topup, group] = await Promise.all([
+  const [topup, group, adAttempt] = await Promise.all([
     db.from("buyer_wallet_topups")
       .select("environment")
       .eq("provider", "tranzak")
@@ -699,11 +1212,16 @@ async function environmentForPayment(paymentId: string): Promise<Env | null> {
       .eq("provider", "tranzak")
       .eq("provider_payment_id", paymentId)
       .maybeSingle(),
+    db.from("ad_payment_attempts")
+      .select("environment")
+      .eq("provider", "tranzak")
+      .eq("provider_payment_id", paymentId)
+      .maybeSingle(),
   ]);
-  if (topup.error || group.error) {
+  if (topup.error || group.error || adAttempt.error) {
     throw new Error("Impossible de déterminer l’environnement du paiement Tranzak.");
   }
-  const values = [topup.data?.environment, group.data?.environment]
+  const values = [topup.data?.environment, group.data?.environment, adAttempt.data?.environment]
     .filter((value): value is string => typeof value === "string" && value.length > 0);
   const unique = [...new Set(values)];
   if (unique.length !== 1 || (unique[0] !== "live" && unique[0] !== "test")) return null;
@@ -751,6 +1269,10 @@ async function webhook(req: Request) {
   }
   const eventName = String(req.headers.get("X-Tranzak-Event") ?? event.event ?? "");
   const data = asObject(event.data);
+  if (eventName === "payout.completed" || eventName === "payout.failed") {
+    const settled = await settleTranzakPayoutWebhook(eventName, data);
+    return out({ received: true, settlement: settled }, 200);
+  }
   const paymentId = String(data.transaction_id ?? "");
   if (!paymentId || !["payment.success", "payment.failed", "payment.refunded"].includes(eventName)) {
     return out({ received: true, ignored: true }, 200);
@@ -792,6 +1314,10 @@ Deno.serve(async (req: Request) => {
     if (body.action === "status") return await orderStatus(req, body, user.id);
     if (body.action === "buyer_wallet_topup_create") return await createWalletTopup(req, body, user.id);
     if (body.action === "buyer_wallet_topup_status") return await topupStatus(req, body, user.id);
+    if (body.action === "buyer_wallet_withdraw_create") return await walletWithdrawCreate(req, body, user.id);
+    if (body.action === "buyer_wallet_withdraw_status") return await walletWithdrawStatus(req, body, user.id);
+    if (body.action === "ad_payment_create") return await adPaymentCreate(req, body, user.id);
+    if (body.action === "ad_payment_status") return await adPaymentStatus(req, body, user.id);
     return out({ error: "Action Tranzak inconnue." }, 400, origin);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Erreur serveur.";
