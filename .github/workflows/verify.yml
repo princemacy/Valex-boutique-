@@ -69,6 +69,9 @@ jobs:
       - name: Vérifier les types de la modération IA automatique
         run: deno check --no-lock --node-modules-dir=auto supabase/functions/valex-auto-moderate/index.ts
 
+      - name: Vérifier les types du contrôle IA des boutiques
+        run: deno check --no-lock --node-modules-dir=auto supabase/functions/valex-shop-review/index.ts
+
       - name: Vérifier les types de la quarantaine des médias
         run: deno check --no-lock --node-modules-dir=auto supabase/functions/valex-media-quarantine/index.ts
 
