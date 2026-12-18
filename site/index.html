@@ -4413,13 +4413,15 @@ const V={
           }
         }
         for(const file of d.removedDigitalFiles){
-          if(file.storage_path){
-            const {error:storageError}=await sb.storage.from('digital-deliveries').remove([file.storage_path]);
-            if(storageError)throw storageError;
-          }
+          // Supabase RLS/trigger validates buyer entitlements first. Do not remove
+          // the stored object before the metadata delete has been accepted.
           if(file.id){
             const {error:rowError}=await sb.from('product_digital_assets').delete().eq('id',file.id);
             if(rowError)throw rowError;
+          }
+          if(file.storage_path){
+            const {error:storageError}=await sb.storage.from('digital-deliveries').remove([file.storage_path]);
+            if(storageError)throw storageError;
           }
         }
         let autoPublished=false;
