@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS private.influencer_ambassador_ai_reviews (
 );
 
 REVOKE ALL ON TABLE private.influencer_ambassador_ai_reviews FROM PUBLIC, anon, authenticated;
+GRANT USAGE ON SCHEMA private TO service_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE private.influencer_ambassador_ai_reviews TO service_role;
 
 COMMENT ON TABLE private.influencer_ambassador_ai_reviews IS
