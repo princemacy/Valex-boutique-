@@ -94,6 +94,7 @@ DECLARE
   v_token text;
   v_access_request uuid;
   v_access_id uuid;
+  v_primary_access_id uuid;
   v_rate_shop uuid;
   v_rate_invitation uuid;
   v_rate_request uuid;
@@ -228,6 +229,7 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Le taux de 17,25 % choisi par le vendeur n’a pas été conservé.';
   END IF;
+  v_primary_access_id := v_access_id;
 
   PERFORM set_config('request.jwt.claim.sub',v_ambassador::text,true);
   IF NOT private.influencer_shop_has_permission(v_shop,'products.read') THEN
@@ -290,6 +292,7 @@ BEGIN
   END IF;
 
   PERFORM set_config('request.jwt.claim.sub',v_seller::text,true);
+  v_access_id := v_primary_access_id;
   IF NOT EXISTS (
     SELECT 1 FROM public.influencer_seller_access_list(v_shop)
     WHERE access_id=v_access_id AND access_status='active'
