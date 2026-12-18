@@ -4353,16 +4353,6 @@ const V={
           else { const {error}=await sb.from('product_images').insert({product_id:pid,storage_path:im.path,...imagePayload}); if(error)throw error; }
         }
 
-        for(const file of d.removedDigitalFiles){
-          if(file.storage_path){
-            const {error:storageError}=await sb.storage.from('digital-deliveries').remove([file.storage_path]);
-            if(storageError)throw storageError;
-          }
-          if(file.id){
-            const {error:rowError}=await sb.from('product_digital_assets').delete().eq('id',file.id);
-            if(rowError)throw rowError;
-          }
-        }
         if(d.productType==='digital'){
           const mimeByExt={pdf:'application/pdf',epub:'application/epub+zip',zip:'application/zip',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',ppt:'application/vnd.ms-powerpoint',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation',txt:'text/plain',mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',mp4:'video/mp4',webm:'video/webm',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp'};
           for(const fileRow of d.digitalFiles.filter(f=>!f.saved)){
@@ -4381,6 +4371,16 @@ const V={
               throw uploadError;
             }
             Object.assign(fileRow,{id:asset.id,storage_path:storagePath,saved:true,file_name:file.name,mime_type:mime,bytes:file.size});
+          }
+        }
+        for(const file of d.removedDigitalFiles){
+          if(file.storage_path){
+            const {error:storageError}=await sb.storage.from('digital-deliveries').remove([file.storage_path]);
+            if(storageError)throw storageError;
+          }
+          if(file.id){
+            const {error:rowError}=await sb.from('product_digital_assets').delete().eq('id',file.id);
+            if(rowError)throw rowError;
           }
         }
         let autoPublished=false;
