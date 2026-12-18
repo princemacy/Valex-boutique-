@@ -12386,46 +12386,7 @@ start().catch(error=>{
 
 })();
 
-/* Accès aux fichiers numériques depuis le détail de commande :
-   le serveur et les policies RLS restent les seules autorités d'accès. */
-(function(){
-  const previousOrderDetail=V.orderDetail;
-  V.orderDetail=async function(id){
-    await previousOrderDetail.apply(this,arguments);
-    const orderId=String(id||'').split('?')[0];
-    if(!orderId||!S.user)return;
-    const {data:order,error:orderError}=await sb.from('orders')
-      .select('id,buyer_id,payment_status,fulfillment_state')
-      .eq('id',orderId).maybeSingle();
-    if(orderError||!order||order.buyer_id!==S.user.id)return;
-    if(!['received','paid'].includes(order.payment_status)||
-      ['refund_pending','refunded','cancelled','expired'].includes(order.fulfillment_state))return;
-    const {data:items,error:itemError}=await sb.from('order_items')
-      .select('product_id,product_type').eq('order_id',orderId);
-    if(itemError||!items)return;
-    const productIds=[...new Set(items.filter(item=>item.product_type==='digital').map(item=>item.product_id).filter(Boolean))];
-    if(!productIds.length)return;
-    const {data:assets,error:assetError}=await sb.from('product_digital_assets')
-      .select('id,product_id,storage_path,file_name,mime_type,bytes,position')
-      .in('product_id',productIds).eq('is_active',true).order('position');
-    if(assetError)return;
-    const signed=await Promise.all((assets||[]).map(async asset=>{
-      const {data:url,error}=await sb.storage.from('digital-deliveries').createSignedUrl(asset.storage_path,120);
-      return !error&&url&&url.signedUrl?{...asset,url:url.signedUrl}:null;
-    }));
-    const downloads=signed.filter(Boolean);
-    const view=$('#view');
-    if(!view)return;
-    const old=$('#valexDigitalOrderFiles');if(old)old.remove();
-    const size=value=>{const bytes=Math.max(0,Number(value)||0);return bytes<1024?bytes+' o':bytes<1048576?(bytes/1024).toFixed(1)+' Ko':(bytes/1048576).toFixed(1)+' Mo';};
-    const html='<section class="card enter" id="valexDigitalOrderFiles" style="margin-top:14px"><div class="card__h"><h3>Vos contenus numériques</h3></div><div class="card__b">'+
-      (downloads.length?'<p class="t-small">Paiement confirmé. Les liens sont temporaires ; revenez dans cette commande pour en créer de nouveaux.</p><div style="display:grid;gap:9px;margin-top:12px">'+
-        downloads.map(file=>'<a class="pick" href="'+attr(file.url)+'" download="'+attr(file.file_name)+'" target="_blank" rel="noopener"><span style="flex:1;min-width:0"><strong style="display:block;overflow-wrap:anywhere">'+esc(file.file_name)+'</strong><span class="t-small">'+esc(file.mime_type)+' · '+size(file.bytes)+'</span></span><b>Télécharger</b></a>').join('')+'</div>'
-      :'<p class="t-small">Le paiement est confirmé. La boutique n’a pas encore ajouté de fichier disponible à cette commande. Contactez-la pour assistance.</p>')+
-      '</div></section>';
-    view.insertAdjacentHTML('beforeend',html);
-  };
-})();
+
 </script>
 <script src="/video-upload.js?v=20261215-upload-ring1" defer></script>
 <script src="/loading-animations.js?v=20261210-4" defer></script>
