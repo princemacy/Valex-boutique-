@@ -20,13 +20,24 @@ ALTER TABLE public.products
 
 -- Snapshot du type au moment de la vente pour garder un accès fiable dans l'historique.
 ALTER TABLE public.order_items
-  ADD COLUMN IF NOT EXISTS product_type text NOT NULL DEFAULT 'physical';
+  ADD COLUMN IF NOT EXISTS product_type text NOT NULL DEFAULT 'physical',
+  ADD COLUMN IF NOT EXISTS digital_kind text NOT NULL DEFAULT 'file',
+  ADD COLUMN IF NOT EXISTS course_instructor text,
+  ADD COLUMN IF NOT EXISTS course_outline jsonb NOT NULL DEFAULT '[]'::jsonb;
 
 DO $catalog$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='order_items_product_type_check') THEN
     ALTER TABLE public.order_items ADD CONSTRAINT order_items_product_type_check
       CHECK (product_type IN ('physical','digital'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='order_items_digital_kind_check') THEN
+    ALTER TABLE public.order_items ADD CONSTRAINT order_items_digital_kind_check
+      CHECK (digital_kind IN ('ebook','course','file'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='order_items_course_outline_array_check') THEN
+    ALTER TABLE public.order_items ADD CONSTRAINT order_items_course_outline_array_check
+      CHECK (jsonb_typeof(course_outline)='array');
   END IF;
 END $catalog$;
 
@@ -171,6 +182,17 @@ BEGIN
     v_is_active:=OLD.is_active;
   END IF;
 
+  IF v_is_active AND EXISTS (
+    SELECT 1
+    FROM public.order_items oi
+    JOIN public.orders o ON o.id=oi.order_id
+    WHERE oi.product_id=v_product_id AND oi.product_type='digital'
+      AND o.payment_status IN ('received','paid')
+      AND coalesce(o.fulfillment_state,'') NOT IN ('refund_pending','refunded','cancelled','expired')
+  ) THEN
+    RAISE EXCEPTION 'Ce fichier a déjà été acheté. Il ne peut pas être retiré des commandes existantes.';
+  END IF;
+
   IF v_is_active
      AND EXISTS (
        SELECT 1 FROM public.products p
@@ -265,6 +287,32 @@ USING (
   bucket_id='digital-deliveries'
   AND split_part(name,'/',1) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 );
+
+-- Une fiche numérique achetée peut être masquée, mais pas effacée :
+-- les commandes historiques et leurs fichiers doivent rester accessibles.
+CREATE OR REPLACE FUNCTION public.guard_digital_product_delete_with_orders()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path TO 'public','pg_temp'
+AS $delete_digital_product$
+BEGIN
+  IF OLD.product_type='digital' AND EXISTS (
+    SELECT 1
+    FROM public.order_items oi
+    JOIN public.orders o ON o.id=oi.order_id
+    WHERE oi.product_id=OLD.id AND oi.product_type='digital'
+      AND coalesce(o.fulfillment_state,'') NOT IN ('cancelled','expired','refunded')
+  ) THEN
+    RAISE EXCEPTION 'Cette fiche a déjà généré une commande numérique. Mettez-la en brouillon au lieu de la supprimer pour préserver les accès des acheteurs.';
+  END IF;
+  RETURN OLD;
+END
+$delete_digital_product$;
+
+DROP TRIGGER IF EXISTS products_guard_digital_delete_with_orders ON public.products;
+CREATE TRIGGER products_guard_digital_delete_with_orders
+BEFORE DELETE ON public.products
+FOR EACH ROW EXECUTE FUNCTION public.guard_digital_product_delete_with_orders();
 
 CREATE OR REPLACE FUNCTION public.guard_product_type_publish()
 RETURNS trigger LANGUAGE plpgsql SET search_path TO 'public','pg_temp'
@@ -409,7 +457,9 @@ begin
   returning id, number into oid, onum;
 
   for it in select * from jsonb_array_elements(p_items) loop
-    select pv.*, pr.title, pr.shop_id as sid, pr.status as pst, pr.is_demo as demo, pr.cod_ok as cod, pr.product_type as ptype, pr.max_per_buyer as pmax,
+    select pv.*, pr.title, pr.shop_id as sid, pr.status as pst, pr.is_demo as demo, pr.cod_ok as cod, pr.product_type as ptype,
+      pr.digital_kind as dkind, pr.course_instructor as course_instructor, pr.course_outline as course_outline,
+      pr.max_per_buyer as pmax,
       coalesce(
         (select i.storage_path from public.product_images i where i.product_id = pr.id and i.variant_id = pv.id order by i.is_primary desc, i.position limit 1),
         (select i.storage_path from public.product_images i where i.product_id = pr.id and i.variant_id is null and i.color = pv.color order by i.is_primary desc, i.position limit 1),
@@ -441,8 +491,10 @@ begin
     if v.ptype='physical' then
       update product_variants set stock = stock - q where id = v.id;
     end if;
-    insert into order_items(order_id, product_id, variant_id, title, variant_label, image_path, product_type, unit_price_cents, qty, line_total_cents)
-    values (oid, v.product_id, v.id, v.title, nullif(concat_ws(' · ', v.size, v.color),''), v.img, v.ptype, round(lt::numeric/q)::bigint, q, lt);
+    insert into order_items(order_id, product_id, variant_id, title, variant_label, image_path, product_type, digital_kind, course_instructor, course_outline, unit_price_cents, qty, line_total_cents)
+    values (oid, v.product_id, v.id, v.title, nullif(concat_ws(' · ', v.size, v.color),''), v.img, v.ptype,
+      coalesce(v.dkind,'file'), v.course_instructor, coalesce(v.course_outline,'[]'::jsonb),
+      round(lt::numeric/q)::bigint, q, lt);
     sub := sub + lt; n := n + 1;
   end loop;
   if n = 0 then raise exception 'Panier vide.'; end if;
