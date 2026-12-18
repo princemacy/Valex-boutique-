@@ -59,7 +59,7 @@ test("les dates de commission sont séparées des dates d'accès au partenariat"
 });
 
 test("le taux historique de configuration ne remplace plus le choix du vendeur", () => {
-  assert.match(commissionMigration, /v_rate := p_commission_rate_bps/);
+  assert.match(commissionMigration, /v_rate integer := p_commission_rate_bps/);
   assert.doesNotMatch(commissionMigration, /SELECT seller_commission_rate_bps/);
   assert.match(commissionMigration, /Vous devez choisir une commission comprise entre 2 % et 25 % inclus/);
   assert.match(commissionMigration, /Le programme Ambassadeur exige le taux choisi par le vendeur/);
