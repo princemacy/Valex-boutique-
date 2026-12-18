@@ -3775,6 +3775,7 @@ const V={
       removedVars:[], removedImgs:[], removedPaths:[]
     };
     let tab='info';
+    let pendingPhotoVariantKey='';
     const cat=()=>S.subs[d.category_id]||{};
     const prof=()=>profOf(cat());
     const cols=()=>[...new Set(d.vars.map(v=>v.color).filter(Boolean))];
@@ -4010,32 +4011,27 @@ const V={
     }
     function shots(){
       const b=$('#shots'); if(!b)return;
-      b.innerHTML=d.imgs.map((im,i)=>{
-        const general='<option value=""'+(!im.variantKey?' selected':'')+'>Toutes les variantes</option>';
-        const variantSelect=d.has_variants&&d.vars.length>1
-          ?'<select class="shotcol" data-vi="'+attr(i)+'">'+general+d.vars.map((v,j)=>{
-            const key=String(v.id||('new:'+j));
-            const label=[v.size,v.color].filter(Boolean).join(' · ')||('Variante '+(j+1));
-            return '<option value="'+attr(key)+'"'+(String(im.variantKey||'')===key?' selected':'')+'>'+esc(label)+'</option>';
-          }).join('')+'</select>'
-          :'';
-        const colorSelect=!variantSelect&&cols().length>1
-          ?'<select class="shotcol" data-ci="'+attr(i)+'"><option value=""'+(!im.color?' selected':'')+'>Toutes couleurs</option>'+
+      const general=d.imgs.map((im,index)=>({im,index})).filter(x=>!x.im.variantKey);
+      b.innerHTML=general.map(({im,index},position)=>{
+        const colorSelect=cols().length>1
+          ?'<select class="shotcol" data-ci="'+attr(index)+'"><option value=""'+(!im.color?' selected':'')+'>Toutes les couleurs</option>'+
             cols().map(c=>'<option value="'+attr(c)+'"'+(c===im.color?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select>'
           :'';
-        return '<div class="shot"><img src="'+attr(prodImg(im.path))+'" alt=""><button class="x" data-rmi="'+attr(i)+'">×</button>'+
-          (i===0?'<span class="main-tag">Vignette</span>':'')+variantSelect+colorSelect+'</div>';
-      }).join('')+(d.imgs.length<8?'<button class="shot shot--add" id="addShot"><span style="font-size:20px">+</span>Ajouter</button>':'');
-      const a=$('#addShot'); if(a)a.onclick=()=>$('#pPh').click();
-      b.querySelectorAll('[data-vi]').forEach(x=>x.onchange=()=>{d.imgs[+x.dataset.vi].variantKey=x.value;});
-      b.querySelectorAll('[data-ci]').forEach(x=>x.onchange=()=>{d.imgs[+x.dataset.ci].color=x.value;});
-      b.querySelectorAll('[data-rmi]').forEach(x=>x.onclick=()=>{
-        const im=d.imgs[+x.dataset.rmi]; if(im.id)d.removedImgs.push(im.id);
-        if(im.path)d.removedPaths.push(im.path);
-        d.imgs.splice(+x.dataset.rmi,1); shots(); score();
-      });
+        return '<div class="shot"><img src="'+attr(prodImg(im.path))+'" alt=""><button class="x" data-rmi="'+attr(index)+'" type="button" aria-label="Retirer la photo">×</button>'+
+          (position===0?'<span class="main-tag">Photo générale</span>':'')+colorSelect+'</div>';
+      }).join('')+(d.imgs.length<8?'<button class="shot shot--add" id="addShot" type="button"><span style="font-size:20px">+</span>Ajouter une photo</button>':'');
+      const add=$('#addShot'); if(add)add.onclick=()=>{pendingPhotoVariantKey='';const input=$('#pPh');if(input)input.click();};
+      b.querySelectorAll('[data-ci]').forEach(x=>x.onchange=()=>{d.imgs[Number(x.dataset.ci)].color=x.value;});
+      b.querySelectorAll('[data-rmi]').forEach(x=>x.onclick=()=>removeProductImage(Number(x.dataset.rmi)));
     }
-    function paint(){
+    function removeProductImage(index){
+      const im=d.imgs[index];if(!im)return;
+      if(im.id)d.removedImgs.push(im.id);
+      if(im.path)d.removedPaths.push(im.path);
+      d.imgs.splice(index,1);
+      paint();score();
+    }
+        function paint(){
       if(d.productType!=='physical'&&tab==='var')tab='info';
       const variantTab=$('.tabs button[data-t="var"]');if(variantTab)variantTab.hidden=d.productType!=='physical';
       $('#tb').innerHTML=T[tab]()+'<datalist id="szl">'+(prof().sizes||SIZES).map(s=>'<option>'+s+'</option>').join('')+'</datalist>';
@@ -4104,8 +4100,8 @@ const V={
         refreshLotPreviews();
         $$('#vlist input').forEach(e=>e.addEventListener('input',()=>{collect();refreshLotPreviews();score();}));
       }
-      if(tab==='pho'){
-        shots();
+      if(tab==='info'||tab==='var'){
+        if(tab==='info')shots();
         const digitalInput=$('#pDigitalFiles');
         if(digitalInput)digitalInput.onchange=e=>{
           const files=Array.from(e.target.files||[]);
@@ -4119,21 +4115,44 @@ const V={
           }
           paint();
         };
-        $$('[data-rmdigital]').forEach(b=>b.onclick=()=>{
+        $('[data-rmdigital]').forEach(b=>b.onclick=()=>{
           const file=d.digitalFiles[Number(b.dataset.rmdigital)];
           if(file&&file.saved)d.removedDigitalFiles.push(file);
           d.digitalFiles.splice(Number(b.dataset.rmdigital),1);paint();
         });
-        $('#pPh').onchange=async e=>{
-          const fs=Array.from(e.target.files).slice(0,8-d.imgs.length);
-          for(const f of fs){
-            try{ toast('Envoi…'); const path=await upload('product-images',f,1100,.78,{productId:p?p.id:null});
-              d.imgs.push({id:null,path:path,is_primary:d.imgs.length===0,color:window.__photoColor||''}); }
-            catch(err){ fail(err,'Photo'); }
+        const photoInput=$('#pPh');
+        if(photoInput)photoInput.onchange=async e=>{
+          const selectedKey=pendingPhotoVariantKey;pendingPhotoVariantKey='';
+          const files=Array.from(e.target.files||[]).slice(0,Math.max(0,8-d.imgs.length));
+          for(const file of files){
+            try{
+              toast('Envoi…');
+              const path=await upload('product-images',file,1100,.78,{productId:p?p.id:null});
+              d.imgs.push({id:null,path,is_primary:d.imgs.length===0,color:selectedKey?'':(window.__photoColor||''),variantKey:selectedKey});
+            }catch(err){fail(err,'Photo');}
           }
-          e.target.value=''; shots(); score();};
-        $('#pCam').onchange=$('#pPh').onchange;
-        const pcf=$('#pColFor'); if(pcf)pcf.onchange=e=>{window.__photoColor=e.target.value;};
+          e.target.value='';
+          paint();score();
+        };
+        const cameraInput=$('#pCam');
+        if(cameraInput)cameraInput.onchange=async e=>{
+          const files=Array.from(e.target.files||[]).slice(0,Math.max(0,8-d.imgs.length));
+          pendingPhotoVariantKey='';
+          for(const file of files){
+            try{const path=await upload('product-images',file,1100,.78,{productId:p?p.id:null});d.imgs.push({id:null,path,is_primary:d.imgs.length===0,color:window.__photoColor||'',variantKey:''});}
+            catch(err){fail(err,'Photo');}
+          }
+          e.target.value='';paint();score();
+        };
+        const pcf=$('#pColFor');if(pcf)pcf.onchange=e=>{window.__photoColor=e.target.value;};
+        $('[data-pvariant]').forEach(button=>button.onclick=()=>{
+          collect();
+          const variant=d.vars[Number(button.dataset.pvariant)];
+          if(!variant)return;
+          pendingPhotoVariantKey=String(variant.id||('new:'+Number(button.dataset.pvariant)));
+          const input=$('#pPh');if(input)input.click();
+        });
+        $('[data-rmi]').forEach(button=>button.onclick=()=>removeProductImage(Number(button.dataset.rmi)));
       }
       score();
     }
