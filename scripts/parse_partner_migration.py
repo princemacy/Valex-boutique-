@@ -17,6 +17,7 @@ migrations = [
     Path("sql/2026-12-17-ambassador-application-details.sql"),
     Path("sql/2026-12-17-ambassador-seller-selected-commission-2-25.sql"),
     Path("sql/2026-12-18-ambassador-ai-review.sql"),
+    Path("sql/2026-12-18-ambassador-application-rules-v2.sql"),
 ]
 for migration in migrations:
     statements = parse_sql(migration.read_text(encoding="utf-8"))
