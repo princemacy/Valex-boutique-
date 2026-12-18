@@ -56,6 +56,18 @@ export function decideAmbassadorReview({ application, searchResults, assessment 
   const data = application.application_data && typeof application.application_data === "object"
     ? application.application_data : {};
   const profile = validateAmbassadorProfile(data.platform, data.handle, data.profile_url);
+  const termsAccepted = data.partnership_rules_accepted === true &&
+    data.partnership_rules_version === "2026-12-18-v1";
+  const shopCategories = Array.isArray(data.preferred_shop_categories)
+    ? data.preferred_shop_categories.filter(x => typeof x === "string").slice(0, 14) : [];
+  const objectives = Array.isArray(data.partnership_objectives)
+    ? data.partnership_objectives.filter(x => typeof x === "string").slice(0, 6) : [];
+  const campaignPlanReady = termsAccepted &&
+    shopCategories.length > 0 &&
+    objectives.length > 0 &&
+    typeof data.store_content_plan === "string" &&
+    data.store_content_plan.trim().length >= 40 &&
+    ["monthly_2_3", "weekly_1_2", "weekly_3_4", "flexible"].includes(data.posting_frequency);
   const results = Array.isArray(searchResults) ? searchResults.slice(0, 8) : [];
   const evidence = results.map((result, index) => ({
     index,
@@ -88,6 +100,7 @@ export function decideAmbassadorReview({ application, searchResults, assessment 
 
   const noMaterialRisk = flags.length === 0;
   const canApprove = profile.ok &&
+    campaignPlanReady &&
     results.length > 0 &&
     exactProfileEvidence &&
     profileMatch &&
@@ -109,6 +122,15 @@ export function decideAmbassadorReview({ application, searchResults, assessment 
 
   const reasons = [];
   if (!profile.ok) reasons.push(profile.reason);
+  if (!termsAccepted) reasons.push("L’acceptation de la version actuelle des règles de partenariat n’est pas enregistrée.");
+  if (!shopCategories.length) reasons.push("Les catégories de boutiques à parrainer ne sont pas renseignées.");
+  if (!objectives.length) reasons.push("Les objectifs du partenariat ne sont pas renseignés.");
+  if (typeof data.store_content_plan !== "string" || data.store_content_plan.trim().length < 40) {
+    reasons.push("Le plan de contenu destiné aux boutiques partenaires est incomplet.");
+  }
+  if (!["monthly_2_3", "weekly_1_2", "weekly_3_4", "flexible"].includes(data.posting_frequency)) {
+    reasons.push("Le rythme de publication proposé n’est pas renseigné.");
+  }
   if (!exactProfileEvidence) reasons.push("Aucun résultat public ne confirme directement le profil indiqué.");
   if (!profileMatch) reasons.push("La correspondance entre le profil public et le compte déclaré n’est pas établie.");
   if (!contentFit) reasons.push("La cohérence du contenu et de l’objectif nécessite une vérification.");

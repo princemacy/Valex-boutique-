@@ -12,6 +12,7 @@ const installPage = read("site/ambassadeur-install.html");
 const installManifest = JSON.parse(read("site/ambassador.webmanifest"));
 const ambassadorReview = read("supabase/functions/valex-ambassador-review/index.ts");
 const ambassadorPolicy = read("supabase/functions/valex-ambassador-review/policy.mjs");
+const applicationRulesMigration = read("sql/2026-12-18-ambassador-application-rules-v2.sql");
 
 
 test("ambassador applications use the dedicated table and server review RPC", () => {
@@ -81,7 +82,7 @@ test("ambassador application is independent from the legacy influencer and partn
 
 test("ambassador application collects verifiable profile information and a clear objective", () => {
   for (const label of ["Nom et prénom", "Numéro de téléphone", "Plateforme", "Lien direct vers votre profil",
-    "Nombre actuel d’abonnés", "Que publiez-vous concrètement ?", "Quel est votre objectif avec le programme Ambassadeur VAlex ?"]) {
+    "Nombre actuel d’abonnés", "Quel contenu publiez-vous habituellement ?", "Quels contenus prévoyez-vous de publier pour les boutiques partenaires VAlex ?", "Quel est votre objectif avec ces partenariats ?"]) {
     assert.ok(account.includes(label), "Champ absent: " + label);
   }
   assert.match(applicationV2, /email_confirmed_at IS NULL/);
@@ -161,4 +162,27 @@ test("only the internal service-role review can request a decision email without
   assert.match(mailer, /action === "ambassador_review_notice"/);
   assert.match(mailer, /if \(!auth\.internal\)/);
   assert.match(ambassadorReview, /Authorization: "Bearer " \+ SERVICE_ROLE/);
+});
+
+test("Ambassador application asks about shop categories, planned boutique content and objectives", () => {
+  assert.match(account, /Vous n’avez pas besoin d’avoir déjà trouvé, contacté ou choisi une boutique/);
+  assert.match(account, /Quels types de boutiques aimeriez-vous parrainer/);
+  assert.match(account, /Quels contenus prévoyez-vous de publier pour les boutiques partenaires VAlex/);
+  assert.match(account, /Quel est votre objectif avec ces partenariats/);
+  assert.match(account, /preferred_shop_categories/);
+  assert.match(account, /store_content_plan/);
+  assert.match(account, /partnership_objectives/);
+  assert.match(account, /posting_frequency/);
+});
+
+test("Ambassador partnership rules must be accepted and acceptance is recorded as an immutable versioned snapshot", () => {
+  assert.match(account, /Règles de partenariat Ambassadeur VAlex/);
+  assert.match(account, /termsAccepted\.required = true/);
+  assert.match(account, /partnership_rules_accepted: termsAccepted\.checked/);
+  assert.match(account, /partnership_rules_version: RULES_VERSION/);
+  assert.match(applicationRulesMigration, /influencer_ambassador_terms_acceptances/);
+  assert.match(applicationRulesMigration, /terms_snapshot jsonb NOT NULL/);
+  assert.match(applicationRulesMigration, /IF NOT v_rules_accepted OR v_rules_version <> v_current_rules_version/);
+  assert.match(applicationRulesMigration, /partnership_rules_accepted_at/);
+  assert.match(applicationRulesMigration, /REVOKE ALL ON TABLE private\.influencer_ambassador_terms_acceptances FROM PUBLIC, anon, authenticated/);
 });

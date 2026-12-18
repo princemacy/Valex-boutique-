@@ -9,7 +9,7 @@
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
 // Invalidation explicite du cache précédent (v56 : ajout de la pré-vérification Ambassadeur).
-const CACHE = "valex-static-v59";
+const CACHE = "valex-static-v60";
 const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
 const PUBLIC_IMAGE_CACHE_LIMIT = 50;
 const PUBLIC_IMAGE_MAX_BYTES = 1000000;
@@ -29,7 +29,7 @@ const PRECACHE = [
   "/push-core.mjs",
   "/push.js?v=20261214-subscription-recovery1",
   "/locale.js",
-  "/account-programs.js?v=20261218-ambassador-review1",
+  "/account-programs.js?v=20261218-ambassador-application2",
   "/ambassador-192.svg",
   "/ambassador-512.svg",
   "/ambassador-192.png",

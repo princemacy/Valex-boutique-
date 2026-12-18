@@ -55,7 +55,14 @@ DECLARE
     'content_description','Je publie des vidéos de jeux, des conseils et des présentations de produits.',
     'collaboration_goal','Je souhaite présenter les produits VAlex à ma communauté et générer des visites qualifiées.',
     'promotion_methods',jsonb_build_array('videos','stories'),
-    'truthful_information',true
+    'preferred_shop_categories',jsonb_build_array('phones_accessories','electronics_computers'),
+    'product_interests','Téléphones, accessoires et petits équipements électroniques.',
+    'store_content_plan','Je publierai des démonstrations courtes, des présentations de produits, des comparaisons honnêtes et des stories qui orientent vers les boutiques partenaires.',
+    'posting_frequency','weekly_1_2',
+    'partnership_objectives',jsonb_build_array('brand_awareness','shop_visits','sales'),
+    'truthful_information',true,
+    'partnership_rules_accepted',true,
+    'partnership_rules_version','2026-12-18-v1'
   );
 BEGIN
   PERFORM set_config('request.jwt.claim.sub',v_user::text,true);
@@ -68,9 +75,29 @@ BEGIN
       AND application_data->>'platform'='instagram'
       AND application_data->>'account_email'='ambassador-v2-ci@example.invalid'
       AND application_data->>'handle'='valex_test'
+      AND application_data->'preferred_shop_categories'=jsonb_build_array('phones_accessories','electronics_computers')
+      AND application_data->>'store_content_plan' LIKE 'Je publierai des démonstrations%'
+      AND application_data->>'posting_frequency'='weekly_1_2'
+      AND application_data->>'partnership_rules_accepted'='true'
+      AND application_data->>'partnership_rules_version'='2026-12-18-v1'
       AND approval_email_status='not_sent'
   ) THEN
-    RAISE EXCEPTION 'La candidature Ambassadeur v2 ou ses informations structurées sont incorrectes.';
+    RAISE EXCEPTION 'La candidature Ambassadeur v2 ou ses nouvelles réponses structurées sont incorrectes.';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM private.influencer_ambassador_terms_acceptances
+    WHERE application_id=v_application
+      AND user_id=v_user
+      AND terms_version='2026-12-18-v1'
+      AND jsonb_array_length(terms_snapshot)>=10
+      AND accepted_at IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'L’acceptation versionnée des règles de partenariat n’a pas été conservée.';
+  END IF;
+
+  IF has_table_privilege('authenticated','private.influencer_ambassador_terms_acceptances','SELECT') THEN
+    RAISE EXCEPTION 'Un candidat peut lire directement les preuves privées d’acceptation.';
   END IF;
 
   BEGIN
@@ -78,6 +105,27 @@ BEGIN
     RAISE EXCEPTION 'Une candidature sans attestation de véracité a été acceptée.';
   EXCEPTION WHEN OTHERS THEN
     IF SQLERRM = 'Une candidature sans attestation de véracité a été acceptée.' THEN RAISE; END IF;
+  END;
+
+  BEGIN
+    PERFORM public.influencer_ambassador_apply_v2(v_payload || jsonb_build_object('partnership_rules_accepted',false));
+    RAISE EXCEPTION 'Une candidature sans acceptation des règles a été acceptée.';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM = 'Une candidature sans acceptation des règles a été acceptée.' THEN RAISE; END IF;
+  END;
+
+  BEGIN
+    PERFORM public.influencer_ambassador_apply_v2(v_payload || jsonb_build_object('partnership_rules_version','ancienne-version'));
+    RAISE EXCEPTION 'Une ancienne version des règles a été acceptée.';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM = 'Une ancienne version des règles a été acceptée.' THEN RAISE; END IF;
+  END;
+
+  BEGIN
+    PERFORM public.influencer_ambassador_apply_v2(v_payload || jsonb_build_object('preferred_shop_categories','[]'::jsonb));
+    RAISE EXCEPTION 'Une candidature sans catégorie de boutique a été acceptée.';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM = 'Une candidature sans catégorie de boutique a été acceptée.' THEN RAISE; END IF;
   END;
 END;
 $ambassador_v2$;
