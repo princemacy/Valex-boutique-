@@ -5926,13 +5926,21 @@ function remember(p){ const h=LS.get('valex_vus',[]).filter(x=>x!==p); h.unshift
 /* ---------- carte produit (CAHIER §3.2) : chaque mention n'apparaît que si elle est vraie ---------- */
 pcard=function(p,i){
   const cover=prodImg(p.cover_path), price=PX(p), off=OFF(p);
+  const isDigital=p.rayon_slug==='numerique';
+  const isService=p.rayon_slug==='services';
+  const isPaperBook=p.rayon_slug==='livres';
+  const isCourse=isDigital&&p.category_slug==='numerique-formations';
+  const isEbook=isDigital&&p.category_slug==='numerique-livres';
   const tl=[];
   if(p.is_demo)tl.push('<span class="tg tg--demo">Exemple</span>');
-  else if(!p.total_stock)tl.push('<span class="tg tg--out">Épuisé</span>');
+  else if(!isDigital&&!isService&&!p.total_stock)tl.push('<span class="tg tg--out">Épuisé</span>');
   if(off>=5)tl.push('<span class="tg tg--off">−'+off+' %</span>');
   if(p.video_path)tl.push('<span class="tg tg--vid">'+ico('play',2.2)+'Vidéo</span>');
-  if(p.rayon_slug==='numerique')tl.push('<span class="tg tg--live">Numérique</span>');
-  if(p.rayon_slug==='services')tl.push('<span class="tg tg--live">Service</span>');
+  if(isEbook)tl.push('<span class="tg tg--live">E-book</span>');
+  else if(isCourse)tl.push('<span class="tg tg--live">Formation</span>');
+  else if(isDigital)tl.push('<span class="tg tg--live">Numérique</span>');
+  if(isPaperBook)tl.push('<span class="tg tg--live">Livre papier</span>');
+  if(isService)tl.push('<span class="tg tg--live">Service</span>');
   const m=[];
   if(RANK[p.id])m.push('<span class="mn mn--rank">N°'+RANK[p.id]+' des ventes · '+esc(p.category_label||'')+'</span>');
   const line=[];
@@ -5942,7 +5950,7 @@ pcard=function(p,i){
   return '<div class="pcard" role="link" tabindex="0" data-p="'+attr(p.id)+'" style="animation-delay:'+Math.min(i||0,12)*.03+'s">'+
     '<span class="pcard__img">'+(cover?'<img src="'+attr(cover)+'" alt="" loading="lazy">':ico('box'))+
     (tl.length?'<span class="pcard__tags">'+tl.join('')+'</span>':'')+
-    (!p.is_demo&&p.total_stock&&p.rayon_slug!=='services'?'<button class="qadd" data-qa="'+attr(p.id)+'" aria-label="Ajouter au panier">'+ico('cart',2)+'</button>':'')+'</span>'+
+    (!p.is_demo&&p.total_stock&&!isService?'<button class="qadd" data-qa="'+attr(p.id)+'" aria-label="Ajouter au panier">'+ico('cart',2)+'</button>':'')+'</span>'+
     '<span class="pcard__b"><span class="pc-t">'+esc(p.title)+'</span>'+m.join('')+
     '<span class="pc-pr"><span class="price">'+gds(price)+'</span>'+(off>=5?'<span class="was">'+gds(p.compare_at_cents)+'</span>':'')+'</span>'+
     '<span class="pc-sh">'+(p.shop_founder?'<span class="vf">'+ico('shield',2.2)+'</span>':'')+esc(p.shop_name||'')+(p.shop_city?' · '+esc(p.shop_city):'')+'</span>'+
