@@ -4061,7 +4061,11 @@ const V={
             d.has_variants=false;
             if(d.vars[0]){d.vars[0].stock=1;d.vars[0].size='';d.vars[0].color='';}
             const root=S.rayons.find(x=>x.slug===(d.productType==='digital'?'numerique':'services'));
-            if(root){const first=subsOf(root.id)[0];if(first)d.category_id=first.id;}
+            if(root){
+              const target=d.productType==='digital'?(d.digitalKind==='course'?'numerique-formations':d.digitalKind==='file'?'numerique-modeles':'numerique-livres'):null;
+              const child=target?Object.values(S.subs||{}).find(x=>x.slug===target):subsOf(root.id)[0];
+              if(child)d.category_id=child.id;
+            }
           }else{
             const current=rayonOf(d.category_id);
             if(current&&['numerique','services'].includes(current.slug)){
@@ -4072,9 +4076,24 @@ const V={
           }
           paint();score();
         };
-        $('#pR').onchange=()=>{d.category_id='';subSelect();collect();score();};
-        $('#pS').onchange=()=>{d.category_id=$('#pS').value;$('#profH').textContent='Tailles proposées : '+(prof().sizes||SIZES).join(', ')+'.';score();};
-        ['#pT','#pP','#pD'].forEach(s=>{const e=$(s);if(e)e.addEventListener('input',()=>{collect();score();});});
+        const digitalKind=$('#pDigitalKind');
+        if(digitalKind)digitalKind.onchange=()=>{
+          collect();d.digitalKind=digitalKind.value;setDigitalCategory(d.digitalKind);paint();score();
+        };
+        $('#pR').onchange=()=>{d.category_id='';subSelect();collect();paint();score();};
+        $('#pS').onchange=()=>{d.category_id=$('#pS').value;paint();score();};
+        ['#pT','#pP','#pD','#pBookAuthor','#pBookPublisher','#pBookIsbn','#pBookPages','#pCourseInstructor','#pCourseDuration'].forEach(selector=>{
+          const element=$(selector);if(element)element.addEventListener('input',()=>{collect();score();});
+        });
+        ['#pBookLanguage','#pBookFormat','#pCourseLevel','#pCourseFormat'].forEach(selector=>{
+          const element=$(selector);if(element)element.addEventListener('change',()=>{collect();score();});
+        });
+        $('[data-course-module],[data-course-lessons]').forEach(element=>element.addEventListener('input',()=>{collect();score();}));
+        const addCourseModule=$('#addCourseModule');
+        if(addCourseModule)addCourseModule.onclick=()=>{collect();d.courseOutline.push({title:'',lessons:[]});paint();};
+        $('[data-remove-course-module]').forEach(button=>button.onclick=()=>{
+          collect();d.courseOutline.splice(Number(button.dataset.removeCourseModule),1);paint();score();
+        });
         const bh=t=>{const e=$('#barH'); if(e)e.textContent=t;};
         const fillBar=async code=>{ if(!code)return; $('#pBar').value=code; bh('Recherche du produit…');
           const r=await lookupBarcode(code); if(!$('#pBar'))return; collect(); d.barcode=code;
@@ -4083,8 +4102,8 @@ const V={
           if(!String(d.description).trim())d.description=[r.brand?'Marque : '+r.brand:'',r.qty?'Contenance : '+r.qty:''].filter(Boolean).join('\n');
           if(r.beauty){const rb=catBySlug('beaute'); if(rb&&subsOf(rb.id)[0])d.category_id=subsOf(rb.id)[0].id;}
           paint(); score(); bh('Trouvé sur '+r.source+'. Vérifiez, puis ajoutez le prix et la quantité.');};
-        $('#scanBtn').onclick=async ()=>{ const c=await scanBarcode(); if(c)fillBar(c); };
-        $('#pBar').addEventListener('change',e=>{const c=e.target.value.replace(/\D/g,''); if(c.length>=8)fillBar(c);});
+        const scanButton=$('#scanBtn');if(scanButton)scanButton.onclick=async ()=>{ const c=await scanBarcode(); if(c)fillBar(c); };
+        const barcodeInput=$('#pBar');if(barcodeInput)barcodeInput.addEventListener('change',e=>{const c=e.target.value.replace(/\D/g,''); if(c.length>=8)fillBar(c);});
       }
       if(tab==='var'){
         if(d.has_variants)bindBuilder(d,paint,collect);
