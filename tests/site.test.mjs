@@ -588,7 +588,7 @@ test("le formulaire produit utilise le paiement central VAlex sans numéro perso
   const end = html.indexOf("/* ---------- PARRAINAGE ---------- */", start);
   assert.ok(start >= 0 && end > start);
   const form = html.slice(start, end);
-  assert.match(form, /payModeHTML\(d\)/);
+  assert.match(form, /payModeHTML\(\)/);
   assert.match(html, /Paiement centralisé VAlex/);
   assert.doesNotMatch(form, /pmode|pNum|pNet|shop_payment|MonCash ou NatCash \(8 chiffres\)/);
   assert.match(html, /pay_mode:\s*null,\s*cod_ok:\s*false/);
@@ -631,6 +631,41 @@ test("les métadonnées de composition et de livraison sont enregistrées sans c
   assert.doesNotMatch(form, /id="pMax"|id="pCol"/);
   assert.match(html, /Comprend :/);
   assert.match(html, /Livraison :/);
+});
+
+test("l'atelier photo IA conserve la modération VAlex", () => {
+  const html = site("index.html");
+  const start = html.indexOf("async productForm(id){");
+  const end = html.indexOf("/* ---------- PARRAINAGE ---------- */", start);
+  const form = html.slice(start, end);
+  assert.match(form, /id="vx-photo-ai"/);
+  assert.match(form, /id="vx-ai-review"/);
+  assert.match(form, /id="vx-ai-classify"/);
+  assert.match(form, /callAI\('clean_photo'/);
+  assert.match(form, /callAI\('seller_photo'/);
+  assert.match(form, /uploadInput\.onchange/);
+  assert.match(form, /repassera par la modération VAlex/);
+});
+
+test("la classification IA utilise le catalogue et ne devine pas le public enfant", () => {
+  const edge = repoFile("supabase/functions/valex-ai/index.ts");
+  assert.match(edge, /categoryTaxonomy/);
+  assert.match(edge, /category_id_guess/);
+  assert.match(edge, /audience_guess/);
+  assert.match(edge, /Ne classe JAMAIS un vêtement enfant dans homme ou femme/);
+  assert.match(edge, /vrai kreyòl ayisyen naturel/);
+  assert.match(edge, /audience_confidence/);
+  assert.match(edge, /categoryRows\.some/);
+});
+
+test("l'IA ne modifie la catégorie ou le public qu'après confirmation du vendeur", () => {
+  const html = site("index.html");
+  const start = html.indexOf("async productForm(id){");
+  const end = html.indexOf("/* ---------- PARRAINAGE ---------- */", start);
+  const form = html.slice(start, end);
+  assert.match(form, /Aucune catégorie ni aucun public ne sera modifié sans votre confirmation/);
+  assert.match(form, /ok:'Appliquer les propositions'/);
+  assert.match(form, /if\(guessed&&\$\('#pA'\)\)/);
 });
 
 test("la page Paiement vendeur n'expose plus de numéros de paiement personnels", () => {
