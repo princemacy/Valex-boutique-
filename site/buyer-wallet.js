@@ -379,7 +379,7 @@ function validate(){
 <div><span>Moyen</span><span>${MN[method]}</span></div>
 <div><span>${isIn?'Montant de la recharge':'Montant brut du retrait'}</span><span>${fmt(a)} GDS</span></div>
 ${isIn?`<div><span>Retenue VAlex (5 %)</span><span>${fmtMoney(fee)} GDS</span></div><div><span>Montant du paiement</span><span>${fmtMoney(charge)} GDS</span></div><div><span>Crédit net après confirmation</span><span>${fmtMoney(net)} GDS</span></div>`:`<div><span>Frais VAlex (5 %)</span><span>${fmtMoney(fee)} GDS</span></div><div><span>Frais Kobara (5 %)</span><span>${fmtMoney(providerFee)} GDS</span></div><div><span>Net estimé vers ${MN[method]}</span><span>${fmtMoney(net)} GDS</span></div><div><span>Total débité du portefeuille</span><span>${fmtMoney(charge)} GDS</span></div>`}
-<div><span>${isIn?'Solde après recharge':'Solde après retrait'}</span><span>${fmtMoney(isIn?S.bal+net:S.bal-charge)} GDS</span></div></div>`
+<div><span>${isIn?'Solde après recharge':'Solde après retrait'}</span><span>${fmtMoney(isIn?S.bal+net:S.bal-charge)} GDS</span></div></div>
 <div class="wallet-progress" id="payment-progress" hidden role="status" aria-live="polite"><div class="wallet-progress__ring" aria-hidden="true"></div><div><p id="payment-progress-message">Préparation de votre demande…</p><small>Temps écoulé : <b id="payment-progress-time">0 s</b></small></div></div>
 <p class="err" id="err" role="alert"></p><button class="cta" id="ok">Confirmer</button><button class="ghost" id="cancel">Annuler</button>`;
   $('cancel').onclick=closeSheet;
