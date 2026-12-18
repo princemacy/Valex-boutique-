@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
-const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE") ?? "";
 const SITE_URL = "https://valexboutique.store";
 const BREVO_API = "https://api.brevo.com/v3/smtp/email";
 const admin = createClient(SUPABASE_URL, SERVICE_ROLE, {
@@ -177,9 +177,9 @@ async function handle(req: Request) {
     return json({ error: "JSON invalide." }, 400, origin);
   }
   const action = safeText(body?.action, 50);
-  const serviceAuthorization = "Bearer " + SERVICE_ROLE_KEY;
+  const serviceAuthorization = "Bearer " + SERVICE_ROLE;
   const internalDecisionMail = action === "ambassador_review_notice" &&
-    SERVICE_ROLE_KEY.length > 0 &&
+    SERVICE_ROLE.length > 0 &&
     (req.headers.get("authorization") ?? "") === serviceAuthorization;
   const userAuth = internalDecisionMail ? null : await userClientFromRequest(req);
   if (!internalDecisionMail && (!userAuth || "error" in userAuth)) {
