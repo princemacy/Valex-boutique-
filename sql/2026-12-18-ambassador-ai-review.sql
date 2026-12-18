@@ -92,7 +92,7 @@ BEGIN
   IF p_status = 'processing'
     AND v_existing.status = 'processing'
     AND v_existing.updated_at > now() - interval '5 minutes' THEN
-    RETURN 'processing';
+    RETURN 'busy';
   END IF;
 
   IF p_status IN ('approved','rejected') THEN
