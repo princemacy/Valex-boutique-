@@ -4,7 +4,19 @@ ALTER TABLE public.products
   ADD COLUMN IF NOT EXISTS product_type text NOT NULL DEFAULT 'physical',
   ADD COLUMN IF NOT EXISTS service_duration_minutes integer,
   ADD COLUMN IF NOT EXISTS service_delivery_mode text,
-  ADD COLUMN IF NOT EXISTS service_requires_appointment boolean NOT NULL DEFAULT false;
+  ADD COLUMN IF NOT EXISTS service_requires_appointment boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS digital_kind text NOT NULL DEFAULT 'file',
+  ADD COLUMN IF NOT EXISTS book_author text,
+  ADD COLUMN IF NOT EXISTS book_publisher text,
+  ADD COLUMN IF NOT EXISTS book_isbn text,
+  ADD COLUMN IF NOT EXISTS book_language text,
+  ADD COLUMN IF NOT EXISTS book_pages integer,
+  ADD COLUMN IF NOT EXISTS book_format text,
+  ADD COLUMN IF NOT EXISTS course_instructor text,
+  ADD COLUMN IF NOT EXISTS course_level text,
+  ADD COLUMN IF NOT EXISTS course_format text,
+  ADD COLUMN IF NOT EXISTS course_duration_hours integer,
+  ADD COLUMN IF NOT EXISTS course_outline jsonb NOT NULL DEFAULT '[]'::jsonb;
 
 -- Snapshot du type au moment de la vente pour garder un accès fiable dans l'historique.
 ALTER TABLE public.order_items
@@ -31,6 +43,34 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='products_service_mode_check') THEN
     ALTER TABLE public.products ADD CONSTRAINT products_service_mode_check
       CHECK (service_delivery_mode IS NULL OR service_delivery_mode IN ('online','seller_location','customer_location'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='products_digital_kind_check') THEN
+    ALTER TABLE public.products ADD CONSTRAINT products_digital_kind_check
+      CHECK (digital_kind IN ('ebook','course','file'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='products_book_pages_check') THEN
+    ALTER TABLE public.products ADD CONSTRAINT products_book_pages_check
+      CHECK (book_pages IS NULL OR book_pages BETWEEN 1 AND 10000);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='products_book_format_check') THEN
+    ALTER TABLE public.products ADD CONSTRAINT products_book_format_check
+      CHECK (book_format IS NULL OR book_format IN ('paperback','hardcover','spiral','pdf','epub'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='products_course_level_check') THEN
+    ALTER TABLE public.products ADD CONSTRAINT products_course_level_check
+      CHECK (course_level IS NULL OR course_level IN ('beginner','intermediate','advanced','all'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='products_course_format_check') THEN
+    ALTER TABLE public.products ADD CONSTRAINT products_course_format_check
+      CHECK (course_format IS NULL OR course_format IN ('self_paced','live','hybrid'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='products_course_duration_check') THEN
+    ALTER TABLE public.products ADD CONSTRAINT products_course_duration_check
+      CHECK (course_duration_hours IS NULL OR course_duration_hours BETWEEN 1 AND 1000);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='products_course_outline_array_check') THEN
+    ALTER TABLE public.products ADD CONSTRAINT products_course_outline_array_check
+      CHECK (jsonb_typeof(course_outline)='array');
   END IF;
 END $catalog$;
 
@@ -178,6 +218,34 @@ BEGIN
     RAISE EXCEPTION 'Un produit physique doit être placé dans un rayon physique.';
   END IF;
 
+  IF NEW.status='published' AND NEW.product_type='digital' THEN
+    IF NEW.digital_kind='ebook' AND NOT EXISTS (
+      SELECT 1 FROM public.categories c
+      LEFT JOIN public.categories root ON root.id=c.parent_id
+      WHERE c.id=NEW.category_id AND (c.slug='numerique-livres' OR root.slug='numerique' AND c.slug='numerique-livres')
+    ) THEN
+      RAISE EXCEPTION 'Choisissez la catégorie des e-books et livres numériques.';
+    END IF;
+    IF NEW.digital_kind='course' AND NOT EXISTS (
+      SELECT 1 FROM public.categories c
+      LEFT JOIN public.categories root ON root.id=c.parent_id
+      WHERE c.id=NEW.category_id AND (c.slug='numerique-formations' OR root.slug='numerique' AND c.slug='numerique-formations')
+    ) THEN
+      RAISE EXCEPTION 'Choisissez la catégorie des cours et formations.';
+    END IF;
+    IF NEW.digital_kind='course' AND (
+      nullif(trim(NEW.course_instructor),'') IS NULL
+      OR NEW.course_format IS NULL
+      OR jsonb_array_length(NEW.course_outline)=0
+      OR NOT EXISTS (
+        SELECT 1 FROM jsonb_array_elements(NEW.course_outline) m
+        WHERE jsonb_typeof(m->'lessons')='array'
+          AND jsonb_array_length(m->'lessons')>0
+      )
+    ) THEN
+      RAISE EXCEPTION 'Ajoutez un formateur, le format et au moins un module avec une leçon.';
+    END IF;
+  END IF;
   IF NEW.status='published' AND NEW.product_type='digital'
      AND NOT EXISTS (SELECT 1 FROM public.product_digital_assets a WHERE a.product_id=NEW.id AND a.is_active) THEN
     RAISE EXCEPTION 'Ajoutez au moins un fichier numérique avant la publication.';
@@ -349,7 +417,22 @@ AFTER UPDATE OF payment_status ON public.orders
 FOR EACH ROW EXECUTE FUNCTION private.complete_digital_order_after_payment();
 
 INSERT INTO public.categories(parent_id,slug,label,position,measure_profile,is_active)
-SELECT NULL,'numerique','Produits numériques',9,'none',true
+SELECT NULL,'livres','Livres papier',9,'none',true
+WHERE NOT EXISTS (SELECT 1 FROM public.categories WHERE slug='livres' AND parent_id IS NULL);
+
+INSERT INTO public.categories(parent_id,slug,label,position,measure_profile,is_active)
+SELECT root.id,x.slug,x.label,x.position,'none',true
+FROM (VALUES
+  ('livres-romans','Romans et littérature',1),
+  ('livres-scolaires','Livres scolaires et universitaires',2),
+  ('livres-pratiques','Guides et ouvrages pratiques',3),
+  ('livres-enfants','Livres pour enfants',4)
+) AS x(slug,label,position)
+JOIN public.categories root ON root.slug='livres' AND root.parent_id IS NULL
+WHERE NOT EXISTS (SELECT 1 FROM public.categories c WHERE c.slug=x.slug);
+
+INSERT INTO public.categories(parent_id,slug,label,position,measure_profile,is_active)
+SELECT NULL,'numerique','Produits numériques',10,'none',true
 WHERE NOT EXISTS (SELECT 1 FROM public.categories WHERE slug='numerique' AND parent_id IS NULL);
 
 INSERT INTO public.categories(parent_id,slug,label,position,measure_profile,is_active)
