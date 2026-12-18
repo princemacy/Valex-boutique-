@@ -4095,11 +4095,7 @@ const V={
             if(firstBookCategory)d.category_id=firstBookCategory.id;
           }else if(d.productType!=='physical'){
             d.has_variants=false;
-            d.imgs.forEach(im=>{
-              const key=String(im.variantKey||'');
-              if(key.startsWith('new:')&&key!=='new:0')im.variantKey='';
-              if(d.vars.slice(1).some(v=>v.id&&String(v.id)===key))im.variantKey='';
-            });
+            d.imgs.forEach(im=>{im.variantKey='';});
             if(d.vars[0]){d.vars[0].stock=1;d.vars[0].size='';d.vars[0].color='';}
             const root=S.rayons.find(x=>x.slug===(d.productType==='digital'?'numerique':'services'));
             if(root){
@@ -4150,16 +4146,10 @@ const V={
         if(d.has_variants)bindBuilder(d,paint,collect);
         $('#hv').onchange=e=>{
           collect(); d.has_variants=e.target.checked;
-          if(!d.has_variants&&d.vars.length>1){
-            d.vars.slice(1).forEach((v,index)=>{
-              if(v.id)d.removedVars.push(v.id);
-              d.imgs.forEach(im=>{
-                const key=String(im.variantKey||'');
-                if(v.id&&key===String(v.id))im.variantKey='';
-                if(key==='new:'+(index+1))im.variantKey='';
-              });
-            });
+          if(!d.has_variants){
+            d.vars.slice(1).forEach(v=>{if(v.id)d.removedVars.push(v.id);});
             d.vars=[d.vars[0]];
+            d.imgs.forEach(im=>{im.variantKey='';});
           }
           paint();
         };
