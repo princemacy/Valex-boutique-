@@ -10,6 +10,7 @@ const admin = createClient(SUPABASE_URL, SERVICE_ROLE, {
 const ALLOWED_ORIGINS = new Set([
   "https://valexboutique.store",
   "https://www.valexboutique.store",
+  "https://qg.valexboutique.store",
   "https://9726c8f3-valexboutique.valexboutique01.workers.dev",
   "https://b0ee1b78-valexboutique.valexboutique01.workers.dev",
   "https://2ab76820-valexboutique.valexboutique01.workers.dev",
