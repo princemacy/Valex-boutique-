@@ -3762,7 +3762,7 @@ const V={
         else if(d.publicChoice==='bebe'){d.audience='enfant';d.kid_gender='mixte';d.age_group='0-3';}
         else if(d.publicChoice==='unisexe'){d.audience='mixte';d.kid_gender=null;d.age_group=null;}
         else if(d.publicChoice==='enfant'){d.audience='enfant';d.kid_gender=null;}
-        if($('#pBar'))d.barcode=val('#pBar').replace(/\D/g,''); if($('#pOcc')){d.occasions=$$('#pOcc input:checked').map(x=>x.value);} if($('#pAge'))d.age_group=val('#pAge'); if($('#pPlus'))d.plus_size=$('#pPlus').checked;
+        if($('#pBar'))d.barcode=val('#pBar').replace(/\D/g,''); if($('#pOcc')){d.occasions=$$('#pOcc input:checked').map(x=>x.value);} if($('#pAge')&&d.publicChoice!=='bebe')d.age_group=val('#pAge'); if($('#pPlus'))d.plus_size=$('#pPlus').checked;
         if($('#pPieceMode'))d.pieceMode=val('#pPieceMode');
         if($('#pIncludedPieces'))d.includedPieces=$$('#pIncludedPieces input[data-piece]').map(x=>String(x.value||'').trim()).filter(Boolean);
         if($('#pLimitDepartments'))d.deliveryScope=$('#pLimitDepartments').checked?'limited':'all';
@@ -3818,8 +3818,7 @@ const V={
         '</select><div class="hint">Sert aux onglets Femmes, Hommes, Enfants de l\'accueil.</div></div>'+
         '<details class="moreopt"><summary>Plus d\'options <span class="opt">— facultatif</span></summary><p class="t-small" style="margin:6px 0 12px">L\'occasion fait apparaître l\'article dans les tuiles Travail, Église, Fête… des onglets Femmes et Hommes. L\'âge et fille/garçon servent à l\'onglet Enfants.</p>'+
         '<div class="field"><label>Occasions <span class="opt">— facultatif</span></label><div class="occsel" id="pOcc">'+OCCASIONS.map(([k,l])=>'<label><input type="checkbox" value="'+k+'"'+((d.occasions||[]).includes(k)?' checked':'')+'>'+l+'</label>').join('')+'</div></div>'+
-        '<div class="row2"><div class="field"><label for="pAge">Âge (enfants)</label><select id="pAge"><option value="">—</option>'+AGES.map(([k,l])=>'<option value="'+k+'"'+(k===d.age_group?' selected':'')+'>'+l+'</option>').join('')+'</select></div>'+
-        '<div class="field"><label for="pKg">Fille ou garçon</label><select id="pKg"><option value="">—</option>'+[['fille','Fille'],['garcon','Garçon'],['mixte','Les deux']].map(([k,l])=>'<option value="'+k+'"'+(k===d.kid_gender?' selected':'')+'>'+l+'</option>').join('')+'</select></div></div>'+
+        '<div class="field"><label for="pAge">Âge (enfants) <span class="opt">— facultatif</span></label><select id="pAge"><option value="">—</option>'+AGES.map(([k,l])=>'<option value="'+k+'"'+(k===d.age_group?' selected':'')+'>'+l+'</option>').join('')+'</select></div>'+
         '<label class="check" style="margin-bottom:6px"><input type="checkbox" id="pPlus"'+(d.plus_size?' checked':'')+'> <span>Existe en grande taille</span></label></details>'+
         '<div class="row2"><div class="field"><label for="pP">Prix en GDS <span class="req">*</span></label>'+
         '<input type="number" id="pP" min="0" step="25" value="'+esc(d.price)+'" inputmode="decimal" placeholder="2500"><div class="err">Prix supérieur à zéro.</div></div>'+
@@ -3880,6 +3879,7 @@ const V={
 
     function shots(){
       const b=$('#shots'); if(!b)return;
+      d.imgs.forEach(im=>{const key=String(im.variant_id||'');if(key.startsWith('new:')){if(!d.vars[Number(key.slice(4))])im.variant_id=null;}else if(key&&!d.vars.some(v=>v.id===key))im.variant_id=null;});
       b.innerHTML=d.imgs.map((im,i)=>'<div class="shot"><img src="'+attr(prodImg(im.path))+'" alt="">'+
         '<button class="x" data-rmi="'+attr(i)+'">×</button>'+(i===0?'<span class="main-tag">Vignette</span>':'')+
         (d.has_variants?'<select class="shotvariant" data-vi="'+attr(i)+'" aria-label="Variante de cette photo"><option value="">Photo générale</option>'+d.vars.map((v,vi)=>{const key=v.id||('new:'+vi),label=[v.size,v.color].filter(Boolean).join(' · ')||('Variante '+(vi+1));return '<option value="'+attr(key)+'"'+(String(im.variant_id||'')===String(key)?' selected':'')+'>'+esc(label)+'</option>';}).join('')+'</select>':'')+'</div>').join('')+
