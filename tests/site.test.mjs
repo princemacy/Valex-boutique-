@@ -1392,7 +1392,7 @@ test("recharges acheteur: retenue 3%, montant net et limites 100 HTG à 1M HTG",
   assert.match(edge, /amountCents\s*<\s*10000\s*\|\|\s*amountCents\s*>\s*100000000/);
   assert.match(edge, /Math\.round\(amountCents\s*\*\s*300\s*\/\s*10000\)/);
   assert.match(edge, /net_amount_cents\s*:\s*netCents/);
-  assert.ok(policy.includes("rate_bps, payer, base"));
+  assert.match(policy, /rate_bps\s*,\s*payer\s*,\s*base/);
 });
 
 test("buyer wallet internal transfers apply the active VALEX 3.5% fee", () => {
