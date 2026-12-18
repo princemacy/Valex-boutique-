@@ -92,7 +92,7 @@ begin
   total := p_amount_cents + v_fee;
 
   if w.balance_cents<total then
-    raise exception 'Solde VAlex insuffisant pour le retrait et les frais de service de 5 %.';
+    raise exception 'Solde VAlex insuffisant pour le retrait et les frais de service de 5 %%.';
   end if;
 
   newbal := w.balance_cents-total;
