@@ -118,7 +118,7 @@ test("le vendeur choisit librement le taux Ambassadeur entre 2 % et 25 % inclus"
   assert.match(account, /p_commission_rate_bps: commissionRateBps/);
   assert.match(commissionMigration, /commission_rate_bps BETWEEN 200 AND 2500/);
   assert.match(commissionMigration, /rate_bps BETWEEN 200 AND 2500/);
-  assert.match(commissionMigration, /v_rate := p_commission_rate_bps/);
+  assert.match(commissionMigration, /v_rate integer := p_commission_rate_bps/);
   assert.match(commissionMigration, /p_commission_rate_bps integer/);
   assert.match(commissionMigration, /taux vendeur choisi/);
   assert.doesNotMatch(commissionMigration, /NEW\.commission_rate_bps := 500/);
