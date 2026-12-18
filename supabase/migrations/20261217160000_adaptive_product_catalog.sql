@@ -381,40 +381,9 @@ end
 $function$;
 
 
-CREATE OR REPLACE FUNCTION private.complete_digital_order_after_payment()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
-SET search_path TO 'pg_catalog','public','private','pg_temp'
-AS $$
-BEGIN
-  IF NEW.payment_status IN ('received','paid')
-     AND OLD.payment_status NOT IN ('received','paid')
-     AND EXISTS (
-       SELECT 1 FROM public.order_items oi
-       WHERE oi.order_id=NEW.id AND oi.product_type='digital'
-     )
-     AND NOT EXISTS (
-       SELECT 1 FROM public.order_items oi
-       WHERE oi.order_id=NEW.id AND oi.product_type<>'digital'
-     ) THEN
-    UPDATE public.orders
-    SET status='delivered',fulfillment_state='confirmed_received',
-        delivered_at=COALESCE(delivered_at,now()),
-        seller_decision='accepted',seller_decided_at=COALESCE(seller_decided_at,now()),
-        updated_at=now()
-    WHERE id=NEW.id
-      AND fulfillment_state NOT IN ('refund_pending','refunded','cancelled','expired');
-
-    INSERT INTO public.order_events(order_id,status,actor_id,note)
-    VALUES(NEW.id,'delivered',NULL,'Contenu numérique rendu disponible après confirmation du paiement.');
-  END IF;
-  RETURN NEW;
-END
-$$;
-
-DROP TRIGGER IF EXISTS orders_complete_digital_after_payment ON public.orders;
-CREATE TRIGGER orders_complete_digital_after_payment
-AFTER UPDATE OF payment_status ON public.orders
-FOR EACH ROW EXECUTE FUNCTION private.complete_digital_order_after_payment();
+-- Digital file access is granted by RLS from confirmed payment status.
+-- Do not mark a digital order as delivered here: status=delivered also
+-- releases seller payouts and triggers referral/partner commissions.
 
 INSERT INTO public.categories(parent_id,slug,label,position,measure_profile,is_active)
 SELECT NULL,'livres','Livres papier',9,'none',true
