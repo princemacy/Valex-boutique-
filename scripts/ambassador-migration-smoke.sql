@@ -82,6 +82,78 @@ BEGIN
 END;
 $ambassador_v2$;
 
+DO $ambassador_ai$
+DECLARE
+  v_application uuid;
+  v_status text;
+BEGIN
+  SELECT id INTO v_application
+  FROM public.influencer_ambassador_applications
+  WHERE application_data->>'handle'='valex_test';
+
+  IF v_application IS NULL THEN
+    RAISE EXCEPTION 'La candidature de test pour la vérification IA est absente.';
+  END IF;
+
+  PERFORM set_config('request.jwt.claim.role','authenticated',true);
+  BEGIN
+    PERFORM public.influencer_ambassador_ai_review_save(
+      v_application,'processing',NULL,'test',NULL,'[]'::jsonb,NULL,NULL
+    );
+    RAISE EXCEPTION 'Un compte authentifié a pu écrire dans le dossier privé IA.';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  PERFORM set_config('request.jwt.claim.role','service_role',true);
+  v_status := public.influencer_ambassador_ai_review_save(
+    v_application,'processing',NULL,'Vérification en cours.','test isolé CI','[]'::jsonb,'ci','ci-model'
+  );
+  IF v_status <> 'processing' THEN
+    RAISE EXCEPTION 'Le verrou de première vérification est incorrect : %',v_status;
+  END IF;
+
+  v_status := public.influencer_ambassador_ai_review_save(
+    v_application,'processing',NULL,'Vérification en cours.','test isolé CI','[]'::jsonb,'ci','ci-model'
+  );
+  IF v_status <> 'busy' THEN
+    RAISE EXCEPTION 'La deuxième demande n’a pas été bloquée : %',v_status;
+  END IF;
+
+  v_status := public.influencer_ambassador_ai_review_save(
+    v_application,'approved',0.97,
+    'Le profil public déclaré est confirmé.',
+    'Preuve exacte et cohérence vérifiée dans le test isolé.',
+    jsonb_build_array(jsonb_build_object(
+      'index',0,'title','Profil test','url','https://www.instagram.com/valex_test/','snippet','Profil correspondant.'
+    )),
+    'ci','ci-model'
+  );
+  IF v_status <> 'approved' THEN
+    RAISE EXCEPTION 'La décision automatique favorable n’a pas été enregistrée : %',v_status;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.influencer_ambassador_applications
+    WHERE id=v_application AND status='approved'
+  ) THEN
+    RAISE EXCEPTION 'La candidature n’a pas été approuvée côté application.';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.influencer_referral_codes
+    WHERE user_id=(SELECT user_id FROM public.influencer_ambassador_applications WHERE id=v_application)
+      AND active
+  ) THEN
+    RAISE EXCEPTION 'Le code Ambassadeur n’a pas été créé lors de l’approbation.';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM private.influencer_ambassador_ai_reviews
+    WHERE application_id=v_application AND status='approved' AND confidence=0.97
+  ) THEN
+    RAISE EXCEPTION 'Le résultat et les preuves internes de la vérification n’ont pas été conservés.';
+  END IF;
+END;
+$ambassador_ai$;
+
 DO $smoke$
 DECLARE
   v_ambassador uuid := '10000000-0000-4000-8000-000000000001';
