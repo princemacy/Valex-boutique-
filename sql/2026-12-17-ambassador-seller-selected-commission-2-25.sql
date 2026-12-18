@@ -112,15 +112,22 @@ BEGIN
     RETURN NULL;
   END IF;
 
-  IF NOT EXISTS (
+  IF EXISTS (
     SELECT 1 FROM public.influencer_ambassador_applications
     WHERE user_id = v_req.influencer_id AND status = 'approved'
   ) THEN
-    RAISE EXCEPTION 'Ce taux personnalisé est réservé au programme Ambassadeur.';
-  END IF;
-
-  IF v_rate IS NULL OR v_rate < 200 OR v_rate > 2500 THEN
-    RAISE EXCEPTION 'Vous devez choisir une commission comprise entre 2 % et 25 % inclus.';
+    IF v_rate IS NULL OR v_rate < 200 OR v_rate > 2500 THEN
+      RAISE EXCEPTION 'Vous devez choisir une commission comprise entre 2 % et 25 % inclus.';
+    END IF;
+  ELSIF EXISTS (
+    SELECT 1 FROM public.influencer_applications
+    WHERE user_id = v_req.influencer_id AND status = 'verified'
+  ) THEN
+    IF v_rate IS DISTINCT FROM 500 THEN
+      RAISE EXCEPTION 'Le taux du programme Influenceur historique reste fixé à 5 %.';
+    END IF;
+  ELSE
+    RAISE EXCEPTION 'Le compte Influenceur ou Ambassadeur n’est pas approuvé.';
   END IF;
 
   IF p_access_level NOT IN ('publisher','manager','extended')
