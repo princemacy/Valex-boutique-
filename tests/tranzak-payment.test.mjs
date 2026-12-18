@@ -220,4 +220,10 @@ test("Tranzak payout and advertising paths are server-authorized and idempotent"
   assert.ok(edge.includes('payouts_not_enabled_for_key'));
   assert.ok(edge.indexOf('treasuryCall(config.apiKey, "/balance")') < edge.indexOf('db.rpc("buyer_wallet_withdraw_create"'));
   assert.ok(edge.includes('amountCents < 7500'));
+  assert.ok(edge.includes('savedPhone.length !== 12'));
+  assert.ok(edge.includes('savedPhone.startsWith("+509")'));
+  assert.ok(edge.includes('replace(/[^0-9]/g, "")'));
+  assert.ok(edge.includes('if (!liveSignatureValid)'));
+  assert.ok(!edge.includes("!/^\\\\+509[0-9]{8}$/.test(String(payoutMethod.data.phone ?? \"\"))"));
+
 });

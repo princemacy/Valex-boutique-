@@ -733,8 +733,8 @@ async function settleTranzakPayout(withdrawal: Record<string, unknown>, payout: 
   const payoutId = String(payout.payout_id ?? "");
   const reference = String(payout.reference ?? withdrawal.provider_reference ?? "");
   const network = String(payout.network ?? "");
-  const receiver = String(payout.receiver ?? "").replace(/\\D/g, "");
-  const expectedReceiver = String(withdrawal.phone ?? "").replace(/\\D/g, "");
+  const receiver = String(payout.receiver ?? "").replace(/[^0-9]/g, "");
+  const expectedReceiver = String(withdrawal.phone ?? "").replace(/[^0-9]/g, "");
   const amountCents = cents(payout.amount);
   const expectedAmount = Number(withdrawal.amount_cents);
   const currency = String(payout.currency ?? "");
@@ -785,14 +785,15 @@ async function walletWithdrawCreate(req: Request, body: Record<string, unknown>,
 
   const payoutMethod = await db.from("buyer_wallet_payout_methods")
     .select("method,phone").eq("user_id", userId).maybeSingle();
+  const savedPhone = String(payoutMethod.data?.phone ?? "");
   if (payoutMethod.error || !payoutMethod.data ||
       !["moncash", "natcash"].includes(String(payoutMethod.data.method)) ||
-      !/^\\+509[0-9]{8}$/.test(String(payoutMethod.data.phone ?? ""))) {
+      savedPhone.length !== 12 || !savedPhone.startsWith("+509") || !/^[0-9]{8}$/.test(savedPhone.slice(4))) {
     return out({ ok: false, error: "Enregistrez un numéro MonCash ou NatCash valide avant le retrait." }, 422, origin);
   }
   const method = String(payoutMethod.data.method) as Method;
   const phone = String(payoutMethod.data.phone);
-  const receiver = phone.replace(/\\D/g, "");
+  const receiver = phone.replace(/[^0-9]/g, "");
 
   const same = await db.from("buyer_wallet_withdrawals")
     .select("id,user_id,idempotency_key,amount_cents,fee_cents,method,phone,status,provider_reference,provider_withdrawal_id,provider_status")
@@ -900,7 +901,7 @@ async function walletWithdrawCreate(req: Request, body: Record<string, unknown>,
   const totalDebited = cents(authorization.total_debited);
   if (!token || quoteAmount !== amountCents || providerFee === null || totalDebited !== amountCents + providerFee ||
       String(authorization.network ?? "") !== method ||
-      String(authorization.receiver ?? "").replace(/\\D/g, "") !== receiver ||
+      String(authorization.receiver ?? "").replace(/[^0-9]/g, "") !== receiver ||
       String(authorization.currency ?? "") !== "HTG") {
     return out({ ok: false, error: "Le devis de retrait Tranzak n’a pas pu être vérifié. Aucun montant VALEX n’a été débité." }, 502, origin);
   }
@@ -1019,10 +1020,10 @@ async function settleTranzakPayoutWebhook(eventName: string, data: Record<string
   if (!row) throw new Error("Aucun retrait VALEX ne correspond à ce décaissement.");
   const status = String(data.status ?? "");
   const network = String(data.network ?? "");
-  const receiver = String(data.receiver ?? "").replace(/\\D/g, "");
+  const receiver = String(data.receiver ?? "").replace(/[^0-9]/g, "");
   const amountCents = cents(data.amount);
   if (network !== String(row.method) ||
-      receiver !== String(row.phone).replace(/\\D/g, "") ||
+      receiver !== String(row.phone).replace(/[^0-9]/g, "") ||
       amountCents !== Number(row.amount_cents) ||
       String(data.currency ?? "") !== "HTG") {
     throw new Error("Les informations du webhook de retrait ne correspondent pas à la demande VALEX.");
@@ -1270,8 +1271,20 @@ async function webhook(req: Request) {
   const eventName = String(req.headers.get("X-Tranzak-Event") ?? event.event ?? "");
   const data = asObject(event.data);
   if (eventName === "payout.completed" || eventName === "payout.failed") {
-    const settled = await settleTranzakPayoutWebhook(eventName, data);
-    return out({ received: true, settlement: settled }, 200);
+    // Payouts are Live-only: a Test signing secret must never settle a real withdrawal.
+    if (!liveSignatureValid) {
+      return out({ error: "Un événement de décaissement doit être signé avec le secret Live." }, 401);
+    }
+    try {
+      const settled = await settleTranzakPayoutWebhook(eventName, data);
+      return out({ received: true, settlement: settled }, 200);
+    } catch (error) {
+      console.error("VALEX_TRANZAK_PAYOUT_WEBHOOK_RECONCILE_FAILED", JSON.stringify({
+        event: eventName,
+        code: String((error as Error & { code?: string }).code ?? ""),
+      }));
+      return out({ error: "Le décaissement reçu doit être rapproché. Tranzak peut renvoyer cette notification." }, 503);
+    }
   }
   const paymentId = String(data.transaction_id ?? "");
   if (!paymentId || !["payment.success", "payment.failed", "payment.refunded"].includes(eventName)) {

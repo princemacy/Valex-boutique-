@@ -1223,6 +1223,7 @@ test("wallet buyer deposits keep the fixed 3% VALEX fee and Tranzak routing", ()
   const edge = repoFile("supabase/functions/valex-tranzak/index.ts");
   assert.ok(wallet.includes("TOPUP_FEE_BPS=300"));
   assert.ok(wallet.includes("Retenue VALEX (3 %)"));
+  assert.ok(!wallet.includes("Retenue VAlex (5 %)"));
   assert.ok(wallet.includes("Crédit net"));
   assert.ok(wallet.includes('const functionName="valex-tranzak"'));
   assert.ok(edge.includes("feeCents = Math.round(amountCents * 300 / 10000)"));
