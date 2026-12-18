@@ -4129,10 +4129,10 @@ const V={
         ['#pBookLanguage','#pBookFormat','#pCourseLevel','#pCourseFormat'].forEach(selector=>{
           const element=$(selector);if(element)element.addEventListener('change',()=>{collect();score();});
         });
-        $$$$('[data-course-module],[data-course-lessons]').forEach(element=>element.addEventListener('input',()=>{collect();score();}));
+        $$('[data-course-module],[data-course-lessons]').forEach(element=>element.addEventListener('input',()=>{collect();score();}));
         const addCourseModule=$('#addCourseModule');
         if(addCourseModule)addCourseModule.onclick=()=>{collect();d.courseOutline.push({title:'',lessons:[]});paint();};
-        $$$$('[data-remove-course-module]').forEach(button=>button.onclick=()=>{
+        $$('[data-remove-course-module]').forEach(button=>button.onclick=()=>{
           collect();d.courseOutline.splice(Number(button.dataset.removeCourseModule),1);paint();score();
         });
         const bh=t=>{const e=$('#barH'); if(e)e.textContent=t;};
@@ -4165,7 +4165,7 @@ const V={
         };
         const av=$('#addVar'); if(av)av.onclick=()=>{collect();
           d.vars.push({id:null,size:'',color:'',price:d.price||'',lot3:'',lot12:'',stock:1,measures:{},open:false});paint();};
-        $$$$('[data-rm]').forEach(b=>b.onclick=()=>{
+        $$('[data-rm]').forEach(b=>b.onclick=()=>{
           collect();
           const removeIndex=Number(b.dataset.rm);
           const v=d.vars[removeIndex];
@@ -4180,11 +4180,11 @@ const V={
           });
           d.vars.splice(removeIndex,1); paint();
         });
-        $$$$('[data-mes]').forEach(b=>b.onclick=()=>{collect();
+        $$('[data-mes]').forEach(b=>b.onclick=()=>{collect();
           d.vars[+b.dataset.mes].open=!d.vars[+b.dataset.mes].open; paint();});
         const refreshLotPreviews=()=>{d.vars.forEach((v,i)=>{const price=toCents(v.price||d.price);[[3,v.lot3,'lot3'],[12,v.lot12,'lot12']].forEach(([n,raw,key])=>{const host=$('#v'+i+'_'+key+'_preview');if(!host)return;const lot=toCents(raw);const regular=price*n;host.innerHTML=price>0&&lot>0&&lot<regular?'<s>Prix normal : '+gds(regular)+'</s><strong>Prix du lot : '+gds(lot)+'</strong><em>−'+Math.round((regular-lot)/regular*100)+'% · économie '+gds(regular-lot)+'</em>':'';});});};
         refreshLotPreviews();
-        $$$$('#vlist input').forEach(e=>e.addEventListener('input',()=>{collect();refreshLotPreviews();score();}));
+        $$('#vlist input').forEach(e=>e.addEventListener('input',()=>{collect();refreshLotPreviews();score();}));
       }
       if(tab==='info'||tab==='var'){
         if(tab==='info')shots();
@@ -4201,7 +4201,7 @@ const V={
           }
           paint();
         };
-        $$$$('[data-rmdigital]').forEach(b=>b.onclick=()=>{
+        $$('[data-rmdigital]').forEach(b=>b.onclick=()=>{
           const file=d.digitalFiles[Number(b.dataset.rmdigital)];
           if(file&&file.saved)d.removedDigitalFiles.push(file);
           d.digitalFiles.splice(Number(b.dataset.rmdigital),1);paint();
@@ -4231,58 +4231,58 @@ const V={
           e.target.value='';paint();score();
         };
         const pcf=$('#pColFor');if(pcf)pcf.onchange=e=>{window.__photoColor=e.target.value;};
-        if(tab==='info')$$$$('label[for="pPh"]').forEach(label=>label.addEventListener('click',()=>{pendingPhotoVariantKey='';}));
-        $$$$('[data-pvariant]').forEach(button=>button.onclick=()=>{
+        if(tab==='info')$$('label[for="pPh"]').forEach(label=>label.addEventListener('click',()=>{pendingPhotoVariantKey='';}));
+        $$('[data-pvariant]').forEach(button=>button.onclick=()=>{
           collect();
           const variant=d.vars[Number(button.dataset.pvariant)];
           if(!variant)return;
           pendingPhotoVariantKey=String(variant.id||('new:'+Number(button.dataset.pvariant)));
           const input=$('#pPh');if(input)input.click();
         });
-        $$$$('[data-rmi]').forEach(button=>button.onclick=()=>removeProductImage(Number(button.dataset.rmi)));
+        $$('[data-rmi]').forEach(button=>button.onclick=()=>removeProductImage(Number(button.dataset.rmi)));
       }
       score();
     }
-    $$$('.tabs button').forEach(b=>b.onclick=()=>{collect();tab=b.dataset.t;
-      $$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x===b)));paint();});
+    $('.tabs button').forEach(b=>b.onclick=()=>{collect();tab=b.dataset.t;
+      $('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x===b)));paint();});
     paint();
 
     async function persist(status){
       if(S.partnerContext) status = p ? p.status : 'draft';
       collect();
       if(!String(d.title).trim()||!(Number(d.price)>0)){
-        tab='info'; $$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info'))); paint();
+        tab='info'; $('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info'))); paint();
         req('#pT',v=>v.trim().length>0); req('#pP',v=>Number(v)>0);
         return toast('Il faut au minimum un nom et un prix.');
       }
 
       if(status==='published'&&!d.imgs.length&&(!S.partnerContext||partnerPerms.has('media.manage')))return toast('Ajoutez au moins une photo avant de publier.');
       if(d.productType==='service'&&(!(Number(d.serviceDuration)>=15)||Number(d.serviceDuration)>1440||!['online','seller_location','customer_location'].includes(d.serviceMode))){
-        tab='info';$$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info')));paint();
+        tab='info';$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info')));paint();
         req('#pServiceDuration',v=>Number(v)>=15&&Number(v)<=1440);
         return toast('Indiquez une durée de service valide et un mode de réalisation.');
       }
       if(status==='published'&&d.productType==='digital'&&!d.digitalFiles.length)return toast('Ajoutez au moins un fichier numérique avant de publier.');
       if(status==='published'&&isCourse()&&(!String(d.courseInstructor||'').trim()||!d.courseOutline.length||!d.courseOutline.some(m=>m.title&&m.lessons&&m.lessons.length))){
-        tab='info';$$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info')));paint();
+        tab='info';$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info')));paint();
         return toast('Ajoutez le nom du formateur et au moins un module avec une leçon.');
       }
-      if(d.productType==='physical'&&d.sellUnit&&d.sellUnit!=='piece'&&!(Number(d.perPack)>=2)){ tab='info'; $$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info'))); paint(); req('#pN',v=>Number(v)>=2); return toast('Indiquez combien d\'unités contient une '+d.sellUnit+'.'); }
+      if(d.productType==='physical'&&d.sellUnit&&d.sellUnit!=='piece'&&!(Number(d.perPack)>=2)){ tab='info'; $('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info'))); paint(); req('#pN',v=>Number(v)>=2); return toast('Indiquez combien d\'unités contient une '+d.sellUnit+'.'); }
       if(d.productType==='physical'&&d.ship==='shop'){
         const {data:shopDelivery,error:shopDeliveryError}=await sb.from('shop_delivery').select('mode,fee_cents').eq('shop_id',S.shop.id).maybeSingle();
         if(shopDeliveryError)throw shopDeliveryError;
         const defaultPrices=(d.has_variants?d.vars.map(v=>Number(v.price||d.price)):[Number(d.price)]).filter(v=>Number.isFinite(v)&&v>0);
         const lowestDefaultPrice=defaultPrices.length?Math.min(...defaultPrices):Number(d.price);
         if(shopDelivery&&shopDelivery.mode==='separate'&&lowestDefaultPrice>0&&Number(shopDelivery.fee_cents||0)>Math.floor(lowestDefaultPrice*0.20)){
-          tab='info';$$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info')));paint();
+          tab='info';$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info')));paint();
           return toast('Les frais habituels de votre boutique dépassent 20 % du prix de cet article. Réduisez-les ou choisissez une autre option.');
         }
       }
       if(d.productType==='physical'&&d.ship==='fee'){
         const unitPrices=(d.has_variants?d.vars.map(v=>Number(v.price||d.price)):[Number(d.price)]).filter(v=>Number.isFinite(v)&&v>0);
         const minUnitPrice=unitPrices.length?Math.min(...unitPrices):Number(d.price);
-        if(!(Number(d.shipFee)>0)){tab='info';$$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info')));paint();req('#pShip',v=>Number(v)>0);return toast('Indiquez le montant de la livraison.');}
-        if(minUnitPrice>0&&Number(d.shipFee)>minUnitPrice*0.20){tab='info';$$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info')));paint();return toast('Les frais de livraison ne peuvent pas dépasser 20 % du prix unitaire le plus bas.');}
+        if(!(Number(d.shipFee)>0)){tab='info';$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info')));paint();req('#pShip',v=>Number(v)>0);return toast('Indiquez le montant de la livraison.');}
+        if(minUnitPrice>0&&Number(d.shipFee)>minUnitPrice*0.20){tab='info';$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info')));paint();return toast('Les frais de livraison ne peuvent pas dépasser 20 % du prix unitaire le plus bas.');}
       }
       if(d.productType==='physical'&&d.has_variants){
         const seen=new Set();
