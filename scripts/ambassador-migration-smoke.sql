@@ -94,6 +94,12 @@ DECLARE
   v_token text;
   v_access_request uuid;
   v_access_id uuid;
+  v_primary_access_id uuid;
+  v_rate_shop uuid;
+  v_rate_invitation uuid;
+  v_rate_request uuid;
+  v_rate integer;
+  v_rate_index integer;
 BEGIN
   PERFORM set_config('request.jwt.claim.sub',v_ambassador::text,true);
   PERFORM set_config('request.jwt.claim.aal','aal1',true);
@@ -183,12 +189,29 @@ BEGIN
   END IF;
 
   PERFORM set_config('request.jwt.claim.sub',v_seller::text,true);
+
+  -- Hors plage: le vendeur ne peut ni descendre sous 2 %, ni dépasser 25 %.
+  BEGIN
+    PERFORM public.influencer_shop_access_decide(
+      v_access_request,true,'publisher',ARRAY['products.read']::text[],199,'Taux invalide CI'
+    );
+    RAISE EXCEPTION 'Un taux inférieur à 2 %% a été accepté.';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM = 'Un taux inférieur à 2 %% a été accepté.' THEN RAISE; END IF;
+  END;
+  BEGIN
+    PERFORM public.influencer_shop_access_decide(
+      v_access_request,true,'publisher',ARRAY['products.read']::text[],2501,'Taux invalide CI'
+    );
+    RAISE EXCEPTION 'Un taux supérieur à 25 %% a été accepté.';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM = 'Un taux supérieur à 25 %% a été accepté.' THEN RAISE; END IF;
+  END;
+
+  -- Valeur libre au centième: 17,25 % doit être conservé exactement.
   v_access_id := public.influencer_shop_access_decide(
-    v_access_request,
-    true,
-    'publisher',
-    ARRAY['products.read']::text[],
-    'Accès réduit et accordé pendant le test CI'
+    v_access_request,true,'publisher',ARRAY['products.read']::text[],1725,
+    '17,25 %% choisi par le vendeur dans le test CI'
   );
 
   IF NOT EXISTS (
@@ -198,12 +221,68 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Les autorisations décidées par le propriétaire ne correspondent pas.';
   END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.influencer_shop_attributions
+    WHERE access_request_id=v_access_request
+      AND shop_id=v_shop AND influencer_id=v_ambassador
+      AND commission_rate_bps=1725
+  ) THEN
+    RAISE EXCEPTION 'Le taux de 17,25 %% choisi par le vendeur n’a pas été conservé.';
+  END IF;
+  v_primary_access_id := v_access_id;
 
   PERFORM set_config('request.jwt.claim.sub',v_ambassador::text,true);
   IF NOT private.influencer_shop_has_permission(v_shop,'products.read') THEN
     RAISE EXCEPTION 'Le droit approuvé n’est pas reconnu par le moteur de permission.';
   END IF;
 
+  -- The exact lower and upper boundaries are also valid seller choices.
+  FOR v_rate_index IN 1..2 LOOP
+    IF v_rate_index=1 THEN
+      v_rate:=200;
+      v_rate_shop:='20000000-0000-4000-8000-000000000002';
+      v_rate_invitation:='30000000-0000-4000-8000-000000000002';
+    ELSE
+      v_rate:=2500;
+      v_rate_shop:='20000000-0000-4000-8000-000000000003';
+      v_rate_invitation:='30000000-0000-4000-8000-000000000003';
+    END IF;
+
+    INSERT INTO public.shops(id,owner_id,name)
+    VALUES(v_rate_shop,v_seller,'Boutique taux '||v_rate::text)
+    ON CONFLICT(id) DO NOTHING;
+
+    INSERT INTO public.influencer_shop_invitations(
+      id,influencer_id,email_normalized,token_hash,status,expires_at,
+      accepted_by,accepted_at,shop_id
+    ) VALUES(
+      v_rate_invitation,v_ambassador,'seller-ci@example.invalid',
+      repeat(CASE WHEN v_rate=200 THEN 'a' ELSE 'b' END,64),
+      'shop_created',now()+interval '7 days',v_seller,now(),v_rate_shop
+    );
+
+    PERFORM set_config('request.jwt.claim.sub',v_ambassador::text,true);
+    v_rate_request:=public.influencer_shop_request_access(
+      v_rate_invitation,v_rate_shop,'publisher',ARRAY['products.read']::text[]
+    );
+
+    PERFORM set_config('request.jwt.claim.sub',v_seller::text,true);
+    v_access_id:=public.influencer_shop_access_decide(
+      v_rate_request,true,'publisher',ARRAY['products.read']::text[],v_rate,
+      'Borne du taux choisie par le vendeur dans le test CI'
+    );
+
+    IF NOT EXISTS (
+      SELECT 1 FROM public.influencer_shop_attributions
+      WHERE access_request_id=v_rate_request
+        AND shop_id=v_rate_shop AND influencer_id=v_ambassador
+        AND commission_rate_bps=v_rate
+    ) THEN
+      RAISE EXCEPTION 'La borne % bps n’a pas été conservée.',v_rate;
+    END IF;
+  END LOOP;
+
+  PERFORM set_config('request.jwt.claim.sub',v_ambassador::text,true);
   UPDATE public.influencer_ambassador_applications
   SET status='suspended',updated_at=now()
   WHERE user_id=v_ambassador;
@@ -213,6 +292,7 @@ BEGIN
   END IF;
 
   PERFORM set_config('request.jwt.claim.sub',v_seller::text,true);
+  v_access_id := v_primary_access_id;
   IF NOT EXISTS (
     SELECT 1 FROM public.influencer_seller_access_list(v_shop)
     WHERE access_id=v_access_id AND access_status='active'

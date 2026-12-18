@@ -569,7 +569,7 @@ async function renderSellerAmbassadorControls(page, client, user) {
   const cardRequests = card(
     page,
     "Demandes reçues pour mes boutiques",
-    "Vous pouvez réduire les droits demandés ou refuser. Aucun accès n’est activé avant votre décision."
+    "Vous choisissez vous-même les droits accordés et le taux de commission. Le taux est libre entre 2,00 % et 25,00 % inclus ; aucune valeur n’est imposée."
   );
   if (!pending.length) add(cardRequests.body, make("p", "Aucune demande en attente.", "t-small"));
 
@@ -616,6 +616,27 @@ async function renderSellerAmbassadorControls(page, client, user) {
       checks[key] = input;
       add(row, make("span", label));
     });
+    add(body, make("p",
+      "Commission sur les ventes réellement payées : montant des produits après réductions, hors frais de livraison. Aucune commission sur les commandes annulées ou remboursées.",
+      "t-small"
+    ));
+    const commissionRate = field(
+      body,
+      "Taux de commission que vous choisissez (%)",
+      "ambassador-commission-rate-" + request.request_id,
+      "number",
+      "",
+      "Entre 2 et 25"
+    );
+    commissionRate.min = "2";
+    commissionRate.max = "25";
+    commissionRate.step = "0.01";
+    commissionRate.required = true;
+    commissionRate.inputMode = "decimal";
+    const rateHint = add(body, make("p",
+      "Saisissez librement votre taux : 2,00 ; 5,00 ; 10,00 ; 17,00 ; 20,00 ; 25,00 ou toute autre valeur au centième dans cette plage.",
+      "t-small"
+    ));
     const note = field(body, "Note facultative", "ambassador-decision-note-" + request.request_id, "text", "", "Précision pour le partenaire");
     const feedback = add(body, make("p", "", "t-small"));
     const actions = add(body, make("div", null, "valex-actions"));
@@ -625,6 +646,18 @@ async function renderSellerAmbassadorControls(page, client, user) {
       const chosen = approved
         ? permissions.filter(([key]) => checks[key].checked).map(([key]) => key)
         : [];
+      let commissionRateBps = null;
+      if (approved) {
+        const percentage = Number(String(commissionRate.value || "").trim().replace(",", "."));
+        const basisPoints = Math.round(percentage * 100);
+        if (!Number.isFinite(percentage) || basisPoints < 200 || basisPoints > 2500 ||
+            Math.abs(percentage * 100 - basisPoints) > 0.000001) {
+          feedback.textContent = "Choisissez un taux compris entre 2,00 % et 25,00 %, avec au maximum deux décimales.";
+          commissionRate.focus();
+          return;
+        }
+        commissionRateBps = basisPoints;
+      }
       if (approved && !chosen.includes("products.read")) {
         feedback.textContent = "La consultation des produits est nécessaire.";
         return;
@@ -646,6 +679,7 @@ async function renderSellerAmbassadorControls(page, client, user) {
           p_approve: approved,
           p_access_level: level.value,
           p_permissions: chosen,
+          p_commission_rate_bps: commissionRateBps,
           p_note: note.value.trim() || null
         });
         if (error) throw error;
@@ -658,7 +692,10 @@ async function renderSellerAmbassadorControls(page, client, user) {
         } catch (_) {
           notificationNote = " La décision est enregistrée, mais l’e-mail de notification n’a pas été confirmé.";
         }
-        message(body, (approved ? "Accès accordé." : "Demande refusée.") + notificationNote, "success");
+        const decisionText = approved
+          ? "Accès accordé. Taux choisi : " + (commissionRateBps / 100).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " %."
+          : "Demande refusée.";
+        message(body, decisionText + notificationNote, "success");
         await showAmbassador();
       } catch (error) {
         feedback.textContent = "Décision impossible : " + humanError(error);
