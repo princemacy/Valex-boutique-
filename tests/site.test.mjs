@@ -1069,7 +1069,7 @@ test("les défis influenceurs à paliers sont reliés au Worker, à Supabase et 
   assert.match(challenge, /influencer_campaign_close/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /influencer-challenges\.js\?v=20261211-tiered1/);
-  assert.match(sw, /valex-static-v57/);
+  assert.match(sw, /valex-static-v58/);
   assert.match(wrangler, /binding = "MEDIA_BUCKET"/);
   assert.match(wrangler, /bucket_name = "valexboutique"/);
   assert.doesNotMatch(sw, /valex-static-v23/);
@@ -1693,9 +1693,9 @@ test("la création de boutique explique clairement le conflit de numéro et resp
 
 test("le service worker invalide le cache précédent et précache les animations", () => {
   const worker = site("sw.js");
-  assert.match(worker, /const CACHE = "valex-static-v57"/);
+  assert.match(worker, /const CACHE = "valex-static-v58"/);
   const embedded = site("_worker.js");
-  assert.ok(embedded.includes("valex-static-v57"), "Worker must serve the current PWA cache version");
+  assert.ok(embedded.includes("valex-static-v58"), "Worker must serve the current PWA cache version");
   const embeddedStart = embedded.indexOf("const VALEX_SW_SOURCE=");
   const embeddedEnd = embedded.indexOf(";\n\n/* R2 video pipeline", embeddedStart);
   assert.ok(embeddedStart >= 0 && embeddedEnd > embeddedStart, "Worker embeds its service worker source");
@@ -1877,7 +1877,7 @@ test("les ressources partenaires sont versionnées et le cache PWA est invalidé
   const sw = site("sw.js");
   assert.ok(html.includes("/partner-dashboard.js?v=20261215-negotiation2"));
   assert.ok(html.includes("/partner-dashboard.css?v=20261215-negotiation2"));
-  assert.ok(sw.includes('const CACHE = "valex-static-v57"'));
+  assert.ok(sw.includes('const CACHE = "valex-static-v58"'));
   assert.ok(sw.includes("/partner-dashboard.css?v=20261215-negotiation2"));
 });
 
