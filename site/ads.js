@@ -155,7 +155,7 @@ export async function createPayment(input) {
   const idempotencyKey = input?.idempotencyKey || newIdempotencyKey();
   const params = buildPurchaseParams({ ...input, idempotencyKey });
   rememberPendingPayment(params.p_shop, params.p_idempotency_key);
-  const { data, error } = await client().functions.invoke("valex-kobara", {
+  const { data, error } = await client().functions.invoke("valex-tranzak", {
     body: {
       action: "ad_payment_create",
       shop_id: params.p_shop,
@@ -174,7 +174,7 @@ export async function createPayment(input) {
 
 export async function paymentStatus(idempotencyKey) {
   const key = buildIdempotencyKey(idempotencyKey);
-  const { data, error } = await client().functions.invoke("valex-kobara", {
+  const { data, error } = await client().functions.invoke("valex-tranzak", {
     body: { action: "ad_payment_status", idempotency_key: key },
   });
   if (error) throw new Error(error.message || "statut_paiement_publicite_indisponible");
