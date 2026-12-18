@@ -478,18 +478,267 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
   return out({topup_id:topup.id,checkout_url:checkout,payment_id:String(paymentId),amount_cents:amountCents,fee_cents:feeCents,charge_amount_cents:chargeCents,net_amount_cents:netCents,status:"pending",reused:false},200,req.headers.get("origin"));
 }
 
-async function walletWithdrawCreate(req:Request,b:Record<string,unknown>,userId:string) {
- const amountCents=moneyCents(b.amount_gds),key=String(b.idempotency_key??"");
- if(amountCents===null||amountCents<50000||amountCents>100000000||key.length<12||key.length>120)
-   return out({error:"Retrait invalide. Montant minimum 500 HTG et maximum 1 000 000 HTG."},422,req.headers.get("origin"));
- const {data:p,error:pe}=await db.from("buyer_wallet_payout_methods").select("method,phone").eq("user_id",userId).maybeSingle();
- if(pe||!p)return out({error:"Enregistrez d’abord votre numéro de retrait permanent dans votre portefeuille."},409,req.headers.get("origin"));
- if(p.method==="natcash")return out({error:"NatCash est indisponible pour le moment. Le retrait ne peut pas être lancé avec ce moyen."},503,req.headers.get("origin"));
- const {data,error}=await db.rpc("buyer_wallet_withdraw_create",{p_user:userId,p_key:key,p_amount_cents:amountCents,p_method:p.method,p_phone:p.phone,p_fee_cents:0});
- if(error)return out({error:error.message||"Demande de retrait impossible."},422,req.headers.get("origin"));
- return out(data,200,req.headers.get("origin"));
+async function settleBuyerWalletWithdrawal(
+  requestId:string,
+  status:"processing"|"paid"|"rejected",
+  details:Record<string,unknown>={}
+) {
+  const {data,error}=await db.rpc("buyer_wallet_withdraw_settle",{
+    p_id:requestId,
+    p_status:status,
+    p_provider_withdrawal_id:String(details.providerId??""),
+    p_provider_reference:String(details.reference??""),
+    p_provider_status:String(details.providerStatus??""),
+    p_note:String(details.note??"")
+  });
+  if(error){
+    console.error("VALEX_BUYER_WITHDRAWAL_SETTLEMENT_FAILED",JSON.stringify({
+      request_id:requestId,status,code:error.code??null
+    }));
+    return null;
+  }
+  return data;
 }
 
+async function walletWithdrawCreate(req:Request,b:Record<string,unknown>,userId:string) {
+  const amountCents=moneyCents(b.amount_gds),key=String(b.idempotency_key??"");
+  const origin=req.headers.get("origin");
+  if(amountCents===null||amountCents<50000||amountCents>7500000||key.length<12||key.length>120)
+    return out({error:"Retrait invalide. Montant autorisé : 500 à 75 000 HTG."},422,origin);
+
+  const {data:p,error:pe}=await db.from("buyer_wallet_payout_methods")
+    .select("method,phone").eq("user_id",userId).maybeSingle();
+  if(pe)return out({error:"Impossible de vérifier votre destination de retrait."},503,origin);
+  if(!p)return out({error:"Enregistrez d’abord votre numéro de retrait permanent dans votre portefeuille."},409,origin);
+  const method=String(p.method??"");
+  const phone=String(p.phone??"");
+  if(!["moncash","natcash"].includes(method)||! /^[+]509[0-9]{8}$/.test(phone))
+    return out({error:"Le moyen ou le numéro de retrait enregistré est invalide."},409,origin);
+
+  // A single open withdrawal per buyer prevents duplicate payouts and duplicate wallet debits.
+  const {data:pendingRows,error:pendingError}=await db.from("buyer_wallet_withdrawals")
+    .select("id,idempotency_key,amount_cents,fee_cents,method,phone,status,provider_reference,provider_withdrawal_id,provider_status")
+    .eq("user_id",userId).in("status",["requested","processing"])
+    .order("created_at",{ascending:false}).limit(1);
+  if(pendingError)return out({error:"Impossible de vérifier les retraits déjà en cours."},503,origin);
+
+  let record:any=(pendingRows??[])[0]??null;
+  if(record){
+    if(Number(record.amount_cents)!==amountCents||record.method!==method||record.phone!==phone){
+      return out({
+        error:"Une demande de retrait précédente est encore en cours. Attendez sa confirmation avant d’en créer une autre.",
+        status:record.status,reference:record.id
+      },409,origin);
+    }
+    if(String(record.provider_status??"").toLowerCase()==="verification_pending"){
+      return out({
+        ok:true,duplicate:true,status:"processing",request_id:record.id,reference:record.id,
+        provider_reference:record.provider_reference,
+        message:"Kobara vérifie ce retrait auprès de l’opérateur. Ne soumettez pas une deuxième demande."
+      },202,origin);
+    }
+  } else {
+    const {data:created,error}=await db.rpc("buyer_wallet_withdraw_create",{
+      p_user:userId,p_key:key,p_amount_cents:amountCents,
+      p_method:method,p_phone:phone,p_fee_cents:0
+    });
+    if(error)return out({error:error.message||"Demande de retrait impossible."},422,origin);
+    if(!created?.ok||!created?.request_id)
+      return out({error:"VAlex n’a pas pu enregistrer la demande de retrait."},503,origin);
+
+    const {data:loaded,error:loadError}=await db.from("buyer_wallet_withdrawals")
+      .select("id,idempotency_key,amount_cents,fee_cents,method,phone,status,provider_reference,provider_withdrawal_id,provider_status")
+      .eq("id",created.request_id).eq("user_id",userId).maybeSingle();
+    if(loadError||!loaded)
+      return out({
+        ok:true,status:"processing",request_id:created.request_id,reference:created.request_id,
+        message:"La demande est enregistrée. Son état doit être vérifié avant toute nouvelle tentative."
+      },202,origin);
+    record=loaded;
+  }
+
+  if(record.status==="paid"){
+    return out({
+      ok:true,duplicate:true,status:"paid",request_id:record.id,reference:record.id,
+      provider_reference:record.provider_reference,payout_amount_gds:null,
+      message:"Ce retrait a déjà été confirmé par Kobara."
+    },200,origin);
+  }
+  if(record.status==="rejected"||record.status==="cancelled"){
+    return out({
+      error:"Cette demande de retrait est déjà clôturée. Consultez son statut et votre solde avant de recommencer.",
+      status:record.status,reference:record.id
+    },409,origin);
+  }
+
+  let cfg:{api:string,webhook:string,base:string};
+  try{
+    cfg=await config("live");
+  }catch(_){
+    const settled=await settleBuyerWalletWithdrawal(String(record.id),"rejected",{
+      providerStatus:"configuration_error",
+      note:"Configuration Live Kobara indisponible avant l’envoi du retrait."
+    });
+    if(settled?.ok)
+      return out({error:"Le service de retrait Kobara n’est pas correctement configuré. Le montant a été restitué à votre portefeuille."},503,origin);
+    await db.from("buyer_wallet_withdrawals").update({
+      status:"processing",provider_status:"configuration_error",
+      admin_note:"Configuration Kobara indisponible; remboursement automatique à vérifier par le QG."
+    }).eq("id",record.id).in("status",["requested","processing"]);
+    return out({
+      ok:true,status:"processing",request_id:record.id,reference:record.id,
+      message:"Le retrait est conservé en vérification VAlex. Ne soumettez pas une deuxième demande."
+    },202,origin);
+  }
+
+  const apiIdempotencyKey="va-wallet-withdrawal-"+String(record.id);
+  const requestBody={
+    amount:Number((Number(record.amount_cents)/100).toFixed(2)),
+    method:record.method,
+    account_currency:"HTG",
+    wallet:String(record.phone).replace(/[^0-9]/g,""),
+    description:"VAlex wallet withdrawal "+String(record.id)
+  };
+
+  let response:Response;
+  let raw:any=null;
+  try{
+    response=await fetch(cfg.base+"/withdrawals",{
+      method:"POST",
+      headers:{
+        "Authorization":"Bearer "+cfg.api,
+        "Content-Type":"application/json",
+        "Idempotency-Key":apiIdempotencyKey
+      },
+      body:JSON.stringify(requestBody),
+      signal:AbortSignal.timeout(15000)
+    });
+    const rawText=await response.text();
+    try{raw=rawText?JSON.parse(rawText):{};}catch{raw={};}
+  }catch(_){
+    await settleBuyerWalletWithdrawal(String(record.id),"processing",{
+      providerStatus:"network_unknown",
+      note:"Réponse réseau Kobara incertaine. Vérification manuelle requise; ne pas recréer le retrait."
+    });
+    return out({
+      ok:true,status:"processing",request_id:record.id,reference:record.id,
+      message:"Kobara n’a pas encore confirmé le résultat. Le retrait reste en cours de vérification. Ne recommencez pas."
+    },202,origin);
+  }
+
+  const providerData=raw?.data&&typeof raw.data==="object"?raw.data:{};
+  const providerId=String(providerData.id??"");
+  const providerReference=String(providerData.reference??"");
+  const providerStatus=String(providerData.status??"").toLowerCase();
+  const verificationPending=raw?.verification_pending===true||providerData?.verification_pending===true;
+  const providerNet=Number(providerData.payout_amount??providerData.net_amount??0);
+  const providerFees=Number(providerData.fees??0);
+
+  if(response.ok){
+    const storedStatus=verificationPending?"verification_pending":(providerStatus||"accepted");
+    if(providerStatus==="completed"&&(providerId||providerReference)){
+      const settled=await settleBuyerWalletWithdrawal(String(record.id),"paid",{
+        providerId,reference:providerReference,providerStatus:"completed",
+        note:"Retrait confirmé par Kobara."
+      });
+      if(settled?.ok){
+        return out({
+          ok:true,status:"paid",request_id:record.id,reference:record.id,
+          provider_reference:providerReference,payout_amount_gds:providerNet,
+          provider_fees_gds:providerFees,message:"Kobara a confirmé le retrait."
+        },200,origin);
+      }
+      await db.from("buyer_wallet_withdrawals").update({
+        status:"processing",provider_withdrawal_id:providerId||null,
+        provider_reference:providerReference||null,provider_status:"completed",
+        admin_note:"Kobara a confirmé le retrait, mais VAlex doit rapprocher son statut."
+      }).eq("id",record.id).in("status",["requested","processing"]);
+      return out({
+        ok:true,status:"processing",request_id:record.id,reference:record.id,
+        provider_reference:providerReference,payout_amount_gds:providerNet,
+        message:"Kobara a confirmé le transfert. VAlex termine le rapprochement du portefeuille; ne recommencez pas."
+      },202,origin);
+    }
+
+    const note=verificationPending
+      ?"Kobara signale verification_pending. Une vérification auprès de l’opérateur est nécessaire; aucune relance automatique."
+      :"Retrait accepté par Kobara et en attente de confirmation finale.";
+    const settled=await settleBuyerWalletWithdrawal(String(record.id),"processing",{
+      providerId,reference:providerReference,providerStatus:storedStatus,note
+    });
+    if(!settled?.ok){
+      await db.from("buyer_wallet_withdrawals").update({
+        status:"processing",provider_withdrawal_id:providerId||null,
+        provider_reference:providerReference||null,provider_status:storedStatus,
+        admin_note:note
+      }).eq("id",record.id).in("status",["requested","processing"]);
+    }
+    return out({
+      ok:true,status:"processing",request_id:record.id,reference:record.id,
+      provider_reference:providerReference,payout_amount_gds:providerNet||null,
+      provider_fees_gds:providerFees||null,
+      message:verificationPending
+        ?"Kobara vérifie ce retrait auprès de l’opérateur. Ne soumettez pas une deuxième demande."
+        :"La demande a été acceptée par Kobara et attend sa confirmation finale. Ne recommencez pas."
+    },202,origin);
+  }
+
+  const errorObject=raw?.error&&typeof raw.error==="object"?raw.error:raw;
+  const errorCode=String(errorObject?.code??raw?.code??raw?.error_code??"").toUpperCase();
+  const providerMessage=String(errorObject?.message??raw?.message??"").slice(0,240);
+  const definiteFailure=
+    (response.status>=400&&response.status<500&&response.status!==409)||
+    ["FUNDS_PENDING_RELEASE","KYC_REQUIRED","PROVIDER_TRANSFER_FAILED","SECRET_API_KEY_REQUIRED","VALIDATION_ERROR"].includes(errorCode);
+
+  if(definiteFailure){
+    const message=errorCode==="KYC_REQUIRED"
+      ?"Le compte marchand Kobara doit être autorisé aux retraits. La demande n’a pas été envoyée."
+      :errorCode==="FUNDS_PENDING_RELEASE"
+      ?"Le solde Kobara est encore sous délai de disponibilité. La demande n’a pas été envoyée."
+      :errorCode==="PROVIDER_TRANSFER_FAILED"
+      ?"L’opérateur a refusé le transfert. Kobara indique avoir recrédité les fonds."
+      :errorCode==="SECRET_API_KEY_REQUIRED"
+      ?"La clé API Live Kobara n’est pas acceptée."
+      :"Kobara a refusé la demande de retrait.";
+    const settled=await settleBuyerWalletWithdrawal(String(record.id),"rejected",{
+      providerStatus:errorCode||("http_"+response.status),
+      note:message+(providerMessage?" "+providerMessage:"")
+    });
+    if(settled?.ok){
+      return out({
+        ok:false,status:"rejected",refunded:true,reference:record.id,
+        error:message+" Les fonds débités par VAlex ont été restitués à votre portefeuille."
+      },422,origin);
+    }
+    await db.from("buyer_wallet_withdrawals").update({
+      status:"processing",provider_status:errorCode||("http_"+response.status),
+      admin_note:"Kobara a refusé la demande, mais la restitution VAlex doit être vérifiée par le QG."
+    }).eq("id",record.id).in("status",["requested","processing"]);
+    return out({
+      ok:true,status:"processing",request_id:record.id,reference:record.id,
+      message:"Kobara a refusé le retrait, mais VAlex doit vérifier la restitution du solde. Ne recommencez pas."
+    },202,origin);
+  }
+
+  const ambiguousNote="Réponse Kobara non définitive ("+(errorCode||("HTTP "+response.status))+"). Vérification manuelle requise; aucun nouveau retrait ne doit être créé.";
+  const pendingSettle=await settleBuyerWalletWithdrawal(String(record.id),"processing",{
+    providerId,reference:providerReference,
+    providerStatus:errorCode||("http_"+response.status),note:ambiguousNote
+  });
+  if(!pendingSettle?.ok){
+    await db.from("buyer_wallet_withdrawals").update({
+      status:"processing",provider_withdrawal_id:providerId||null,
+      provider_reference:providerReference||null,
+      provider_status:errorCode||("http_"+response.status),
+      admin_note:ambiguousNote
+    }).eq("id",record.id).in("status",["requested","processing"]);
+  }
+  return out({
+    ok:true,status:"processing",request_id:record.id,reference:record.id,
+    provider_reference:providerReference,
+    message:"Le résultat du retrait n’est pas encore confirmé par Kobara. Le dossier est conservé pour vérification; ne recommencez pas."
+  },202,origin);
+}
 async function walletTopupStatus(req:Request,b:Record<string,unknown>,userId:string) {
   const id=String(b.topup_id??"");
   if(!/^[0-9a-f-]{36}$/i.test(id))return out({error:"Référence de recharge invalide."},400,req.headers.get("origin"));
