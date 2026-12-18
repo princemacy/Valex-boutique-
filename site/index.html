@@ -3979,7 +3979,7 @@ const V={
       const totalBytes=d.digitalFiles.reduce((sum,f)=>sum+Number(f.bytes||(f.file&&f.file.size)||0),0);
       return '<div class="card" style="margin-bottom:14px"><div class="card__h"><h3>Fichiers à livrer après paiement</h3></div><div class="card__b">'+
         '<p class="t-small">Ajoutez le contenu acheté par le client : PDF, EPUB, ZIP, documents, audio ou vidéo. Les fichiers restent privés et ne sont accessibles qu’après confirmation du paiement via VAlex.</p>'+
-        '<div style="display:grid;gap:8px;margin:12px 0">'+(d.digitalFiles.length?d.digitalFiles.map((f,i)=>'<div class="pick" style="display:flex;align-items:center;gap:10px"><span style="flex:1;min-width:0"><strong style="display:block;overflow-wrap:anywhere">'+esc(f.file_name||(f.file&&f.file.name)||'Fichier')+'</strong><span class="t-small">'+(f.saved?'Déjà enregistré · privé':'Prêt à envoyer')+' · '+formatBytes(Number(f.bytes||(f.file&&f.file.size)||0))+'</span></span><button class="vrow__x" type="button" data-rmdigital="'+attr(i)+'" aria-label="Retirer le fichier">×</button></div>').join(''):'<p class="t-small">Aucun fichier ajouté.</p>')+'</div>'+
+        '<div style="display:grid;gap:8px;margin:12px 0">'+(d.digitalFiles.length?d.digitalFiles.map((f,i)=>'<div class="pick" style="display:flex;align-items:center;gap:10px"><span style="flex:1;min-width:0"><strong style="display:block;overflow-wrap:anywhere">'+esc(f.file_name||(f.file&&f.file.name)||'Fichier')+'</strong><span class="t-small">'+(f.saved?'Déjà enregistré · privé':'Prêt à envoyer')+' · '+formatBytes(Number(f.bytes||(f.file&&f.file.size)||0))+'</span></span>'+((!S.partnerContext||partnerPerms.has('media.manage'))?'<button class="vrow__x" type="button" data-rmdigital="'+attr(i)+'" aria-label="Retirer le fichier">×</button>':'')+'</div>').join(''):'<p class="t-small">Aucun fichier ajouté.</p>')+'</div>'+
         ((!S.partnerContext||partnerPerms.has('media.manage'))?'<label class="btn btn--pri btn--sm" for="pDigitalFiles">Ajouter des fichiers</label><input type="file" id="pDigitalFiles" class="sr" multiple accept=".pdf,.epub,.zip,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.mp3,.m4a,.wav,.mp4,.webm,.jpg,.jpeg,.png,.webp">':'<p class="t-small">La gestion des fichiers n’est pas autorisée pour ce compte partenaire.</p>')+
         '<p class="t-small" style="margin-top:10px">'+d.digitalFiles.length+' fichier(s) · '+formatBytes(totalBytes)+' · 100 Mo maximum par fichier · 12 fichiers maximum.</p>'+
         '</div></div>';
@@ -4195,7 +4195,8 @@ const V={
           e.target.value='';paint();score();
         };
         const pcf=$('#pColFor');if(pcf)pcf.onchange=e=>{window.__photoColor=e.target.value;};
-        $$('[data-pvariant]').forEach(button=>button.onclick=()=>{
+        if(tab==='info')$('label[for="pPh"]').forEach(label=>label.addEventListener('click',()=>{pendingPhotoVariantKey='';}));
+        $('[data-pvariant]').forEach(button=>button.onclick=()=>{
           collect();
           const variant=d.vars[Number(button.dataset.pvariant)];
           if(!variant)return;
