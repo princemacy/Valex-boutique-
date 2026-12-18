@@ -9,7 +9,14 @@ const application = {
     profile_url: "https://www.instagram.com/valex_creator/",
     follower_count: 12,
     content_description: "Je publie des vidéos sur le gaming et des tests de produits.",
-    collaboration_goal: "Présenter des produits VAlex utiles à ma communauté et générer des visites qualifiées."
+    collaboration_goal: "Présenter des produits VAlex utiles à ma communauté et générer des visites qualifiées.",
+    preferred_shop_categories: ["phones_accessories","electronics_computers"],
+    product_interests: "Téléphones, accessoires et petits équipements électroniques.",
+    store_content_plan: "Je publierai des démonstrations courtes, des présentations de produits, des comparaisons honnêtes et des stories vers les boutiques.",
+    posting_frequency: "weekly_1_2",
+    partnership_objectives: ["brand_awareness","shop_visits","sales"],
+    partnership_rules_accepted: true,
+    partnership_rules_version: "2026-12-18-v1"
   }
 };
 const searchResults = [{
@@ -87,4 +94,37 @@ test("a model recommendation to reject never directly rejects a candidate", () =
     assessment: { recommendation:"reject",confidence:0.999,profile_match:true,content_fit:false,risk_flags:["Risque à examiner"] }
   });
   assert.equal(result.status, "manual_review");
+});
+
+test("no existing shop is required when the candidate has a clear category-based plan", () => {
+  assert.equal("shop_id" in application.application_data, false);
+  const result = decideAmbassadorReview({
+    application, searchResults,
+    assessment: {
+      recommendation: "approve", confidence: 0.97, profile_match: true, content_fit: true,
+      risk_flags: [], summary_fr: "Profil et plan de boutique cohérents."
+    }
+  });
+  assert.equal(result.status, "approved");
+});
+
+test("missing or outdated partnership-rule acceptance blocks automatic approval", () => {
+  for (const changes of [
+    { partnership_rules_accepted: false },
+    { partnership_rules_version: "ancienne-version" },
+    { preferred_shop_categories: [] },
+    { store_content_plan: "Plan trop court." },
+    { posting_frequency: "" },
+    { partnership_objectives: [] }
+  ]) {
+    const result = decideAmbassadorReview({
+      application: { application_data: { ...application.application_data, ...changes } },
+      searchResults,
+      assessment: {
+        recommendation: "approve", confidence: 0.99, profile_match: true, content_fit: true,
+        risk_flags: [], summary_fr: "Profil cohérent."
+      }
+    });
+    assert.equal(result.status, "manual_review");
+  }
 });
