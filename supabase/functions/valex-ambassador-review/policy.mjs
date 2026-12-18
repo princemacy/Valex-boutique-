@@ -1,0 +1,126 @@
+const PLATFORM_HOSTS = {
+  tiktok: ["tiktok.com"],
+  instagram: ["instagram.com"],
+  youtube: ["youtube.com", "youtu.be"],
+  facebook: ["facebook.com", "fb.com"],
+  twitch: ["twitch.tv"],
+  x: ["x.com", "twitter.com"],
+};
+
+function cleanHandle(value) {
+  return String(value || "").trim().replace(/^@/, "").toLowerCase();
+}
+
+function hostMatches(host, allowed) {
+  return allowed.some(domain => host === domain || host.endsWith("." + domain));
+}
+
+export function validateAmbassadorProfile(platform, handle, profileUrl) {
+  const key = String(platform || "").toLowerCase();
+  const allowed = PLATFORM_HOSTS[key];
+  if (!allowed) return { ok: false, reason: "Plateforme non prise en charge." };
+  let url;
+  try {
+    url = new URL(String(profileUrl || ""));
+  } catch {
+    return { ok: false, reason: "Lien de profil illisible." };
+  }
+  if (url.protocol !== "https:" || !hostMatches(url.hostname.toLowerCase(), allowed)) {
+    return { ok: false, reason: "Le domaine du lien ne correspond pas à la plateforme choisie." };
+  }
+  const expected = cleanHandle(handle);
+  if (!expected) return { ok: false, reason: "Identifiant social absent." };
+
+  const path = decodeURIComponent(url.pathname).replace(/\/+$/, "");
+  const parts = path.split("/").filter(Boolean);
+  const candidate = key === "youtube"
+    ? (parts[0]?.startsWith("@") ? parts[0].slice(1) : "")
+    : (key === "facebook" && parts[0] === "profile.php"
+      ? new URLSearchParams(url.search).get("id") || ""
+      : parts[0] || "");
+  const actual = cleanHandle(candidate);
+  if (!actual || actual !== expected) {
+    return { ok: false, reason: "Le nom d’utilisateur ne correspond pas au lien fourni." };
+  }
+  return { ok: true, normalizedUrl: url.toString(), normalizedHandle: expected };
+}
+
+function safeText(value, max) {
+  return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+
+export function decideAmbassadorReview({ application, searchResults, assessment }) {
+  if (!application || typeof application !== "object") {
+    return { status: "manual_review", confidence: null, summary_fr: "Dossier incomplet : vérification humaine nécessaire.", admin_notes_fr: "Données de candidature absentes.", evidence: [] };
+  }
+  const data = application.application_data && typeof application.application_data === "object"
+    ? application.application_data : {};
+  const profile = validateAmbassadorProfile(data.platform, data.handle, data.profile_url);
+  const results = Array.isArray(searchResults) ? searchResults.slice(0, 8) : [];
+  const evidence = results.map((result, index) => ({
+    index,
+    title: safeText(result?.title, 240),
+    url: safeText(result?.url, 600),
+    snippet: safeText(result?.content ?? result?.snippet, 900),
+  })).filter(item => item.url || item.snippet);
+  const confidence = Number(assessment?.confidence);
+  const normalizedConfidence = Number.isFinite(confidence) && confidence >= 0 && confidence <= 1
+    ? Number(confidence.toFixed(3)) : null;
+  const summary = safeText(assessment?.summary_fr, 1200);
+  const notes = safeText(assessment?.admin_notes_fr, 2500);
+  const recommendation = String(assessment?.recommendation || "").toLowerCase();
+  const profileMatch = assessment?.profile_match === true;
+  const contentFit = assessment?.content_fit === true;
+  const flags = Array.isArray(assessment?.risk_flags)
+    ? assessment.risk_flags.map(x => safeText(x, 100)).filter(Boolean).slice(0, 8)
+    : ["Réponse du modèle sans liste de risques valide."];
+
+  const exactProfileEvidence = evidence.some(item => {
+    try {
+      const u = new URL(item.url);
+      return profile.ok && u.protocol === "https:" &&
+        u.hostname.toLowerCase() === new URL(profile.normalizedUrl).hostname.toLowerCase() &&
+        u.pathname.replace(/\/+$/, "").toLowerCase() === new URL(profile.normalizedUrl).pathname.replace(/\/+$/, "").toLowerCase();
+    } catch {
+      return false;
+    }
+  });
+
+  const noMaterialRisk = flags.length === 0;
+  const canApprove = profile.ok &&
+    results.length > 0 &&
+    exactProfileEvidence &&
+    profileMatch &&
+    contentFit &&
+    recommendation === "approve" &&
+    normalizedConfidence !== null &&
+    normalizedConfidence >= 0.92 &&
+    noMaterialRisk;
+
+  if (canApprove) {
+    return {
+      status: "approved",
+      confidence: normalizedConfidence,
+      summary_fr: summary || "Le profil public correspond au compte déclaré et le projet de collaboration est cohérent.",
+      admin_notes_fr: notes || "Vérification automatique favorable. Aucune limite minimale d’abonnés n’a été appliquée.",
+      evidence,
+    };
+  }
+
+  const reasons = [];
+  if (!profile.ok) reasons.push(profile.reason);
+  if (!exactProfileEvidence) reasons.push("Aucun résultat public ne confirme directement le profil indiqué.");
+  if (!profileMatch) reasons.push("La correspondance entre le profil public et le compte déclaré n’est pas établie.");
+  if (!contentFit) reasons.push("La cohérence du contenu et de l’objectif nécessite une vérification.");
+  if (recommendation === "reject") reasons.push("Le modèle recommande un refus, qui doit être confirmé par un administrateur.");
+  if (flags.length) reasons.push("Des signaux de risque ou des informations contradictoires nécessitent un examen humain.");
+  if (normalizedConfidence === null || normalizedConfidence < 0.92) reasons.push("Le niveau de certitude ne permet pas une décision automatique.");
+  return {
+    status: "manual_review",
+    confidence: normalizedConfidence,
+    summary_fr: summary || "Des éléments du dossier ne peuvent pas être confirmés automatiquement.",
+    admin_notes_fr: [notes, ...reasons].filter(Boolean).join(" ").slice(0, 3000) ||
+      "Vérification humaine nécessaire. Aucun refus automatique n’a été prononcé.",
+    evidence,
+  };
+}
