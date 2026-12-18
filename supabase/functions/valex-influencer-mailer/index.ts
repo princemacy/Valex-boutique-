@@ -523,7 +523,7 @@ async function handle(req: Request) {
       const applicantName = safeText(app?.public_name, 100) ||
         (ambassador?.tiktok_handle ? "Ambassadeur @" + safeText(ambassador.tiktok_handle, 80) : "Un partenaire VAlex approuvé");
       const sellerEmail = seller?.user?.email ?? "";
-      if (!validEmail(sellerEmail) || !seller.user.email_confirmed_at) {
+      if (!validEmail(sellerEmail) || !seller?.user?.email_confirmed_at) {
         await admin.from("influencer_shop_access_requests").update({ status: "cancelled" }).eq("id", requestId);
         return json({ error: "Le vendeur doit confirmer son adresse e-mail avant de recevoir la demande." }, 409, origin);
       }
