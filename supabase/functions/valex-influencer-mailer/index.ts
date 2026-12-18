@@ -10,6 +10,7 @@ const admin = createClient(SUPABASE_URL, SERVICE_ROLE, {
 const ALLOWED_ORIGINS = new Set([
   "https://valexboutique.store",
   "https://www.valexboutique.store",
+  "https://qg.valexboutique.store",
   "https://9726c8f3-valexboutique.valexboutique01.workers.dev",
   "https://b0ee1b78-valexboutique.valexboutique01.workers.dev",
   "https://2ab76820-valexboutique.valexboutique01.workers.dev",
@@ -176,8 +177,20 @@ async function handle(req: Request) {
   } catch {
     return json({ error: "JSON invalide." }, 400, origin);
   }
-  const auth = await userClientFromRequest(req);
-  if ("error" in auth) return json({ error: auth.error }, 401, origin);
+  const action = safeText(body?.action, 50);
+  const serviceAuthorization = "Bearer " + SERVICE_ROLE;
+  const internalDecisionMail = action === "ambassador_review_notice" &&
+    SERVICE_ROLE.length > 0 &&
+    (req.headers.get("authorization") ?? "") === serviceAuthorization;
+  const userAuth = internalDecisionMail ? null : await userClientFromRequest(req);
+  if (!internalDecisionMail && (!userAuth || "error" in userAuth)) {
+    return json({ error: userAuth && "error" in userAuth ? userAuth.error : "Session manquante." }, 401, origin);
+  }
+  const auth: { client: typeof admin; user: { id: string }; internal: boolean } = {
+    client: internalDecisionMail ? admin : (userAuth as any).client,
+    user: internalDecisionMail ? { id: "internal-service-role" } : (userAuth as any).user,
+    internal: internalDecisionMail,
+  };
 
   let enabled = false;
   try { enabled = await emailGate(); }
@@ -199,12 +212,13 @@ async function handle(req: Request) {
     }, 503, origin);
   }
 
-  const action = safeText(body?.action, 50);
   try {
     if (action === "ambassador_review_notice") {
-      const { data: isAdmin, error: adminError } = await auth.client.rpc("is_admin");
-      if (adminError || isAdmin !== true) {
-        return json({ error: "Décision réservée à l’administration VAlex." }, 403, origin);
+      if (!auth.internal) {
+        const { data: isAdmin, error: adminError } = await auth.client.rpc("is_admin");
+        if (adminError || isAdmin !== true) {
+          return json({ error: "Décision réservée à l’administration VAlex." }, 403, origin);
+        }
       }
       const applicationId = safeText(body?.application_id, 60);
       if (!/^[0-9a-f-]{36}$/i.test(applicationId)) {
@@ -509,7 +523,7 @@ async function handle(req: Request) {
       const applicantName = safeText(app?.public_name, 100) ||
         (ambassador?.tiktok_handle ? "Ambassadeur @" + safeText(ambassador.tiktok_handle, 80) : "Un partenaire VAlex approuvé");
       const sellerEmail = seller?.user?.email ?? "";
-      if (!validEmail(sellerEmail) || !seller.user.email_confirmed_at) {
+      if (!validEmail(sellerEmail) || !seller?.user?.email_confirmed_at) {
         await admin.from("influencer_shop_access_requests").update({ status: "cancelled" }).eq("id", requestId);
         return json({ error: "Le vendeur doit confirmer son adresse e-mail avant de recevoir la demande." }, 409, origin);
       }

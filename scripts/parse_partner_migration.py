@@ -14,6 +14,9 @@ migrations = [
     Path("supabase/migrations/20261215005600_partner_negotiation_event_audit_integrity.sql"),
     Path("supabase/migrations/20261216225500_partner_commission_range_2_25.sql"),
     Path("sql/2026-12-16-ambassador-program-end-to-end.sql"),
+    Path("sql/2026-12-17-ambassador-application-details.sql"),
+    Path("sql/2026-12-17-ambassador-seller-selected-commission-2-25.sql"),
+    Path("sql/2026-12-18-ambassador-ai-review.sql"),
 ]
 for migration in migrations:
     statements = parse_sql(migration.read_text(encoding="utf-8"))

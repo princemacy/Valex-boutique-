@@ -211,7 +211,6 @@ test("Tranzak wallet support preserves the permanent +487 buyer identity", () =>
 });
 
 test("Tranzak payout and advertising paths are server-authorized and idempotent", () => {
-  const edge = repoFile("supabase/functions/valex-tranzak/index.ts");
   assert.ok(edge.includes('treasuryCall(config.apiKey, "/balance")'));
   assert.ok(edge.includes('"/payouts/authorize"'));
   assert.ok(edge.includes('body.action === "buyer_wallet_withdraw_create"'));

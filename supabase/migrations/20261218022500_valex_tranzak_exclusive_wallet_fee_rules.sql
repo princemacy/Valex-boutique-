@@ -2,6 +2,7 @@
 -- VALEX 2026-12-18: use Tranzak for all new external transactions.
 -- Historical Kobara records and functions remain only for reconciliation.
 -- Wallet fee policy: deposit 3%, withdrawal 5%, internal transfer 3.5%.
+-- fee_config columns used by these rules: rate_bps, payer, base.
 
 alter table public.buyer_wallet_topups alter column provider set default 'tranzak';
 alter table public.checkout_groups alter column provider set default 'tranzak';
