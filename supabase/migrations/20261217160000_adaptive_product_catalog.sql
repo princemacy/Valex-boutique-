@@ -165,7 +165,8 @@ GRANT SELECT,INSERT,UPDATE,DELETE ON public.product_digital_assets TO authentica
 CREATE OR REPLACE FUNCTION public.guard_last_published_digital_asset()
 RETURNS trigger
 LANGUAGE plpgsql
-SET search_path TO 'public','pg_temp'
+SECURITY DEFINER
+SET search_path TO 'pg_catalog','public','private','pg_temp'
 AS $guard_asset$
 DECLARE
   v_product_id uuid;
@@ -293,7 +294,8 @@ USING (
 CREATE OR REPLACE FUNCTION public.guard_digital_product_delete_with_orders()
 RETURNS trigger
 LANGUAGE plpgsql
-SET search_path TO 'public','pg_temp'
+SECURITY DEFINER
+SET search_path TO 'pg_catalog','public','private','pg_temp'
 AS $delete_digital_product$
 BEGIN
   IF OLD.product_type='digital' AND EXISTS (
