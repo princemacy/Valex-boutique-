@@ -26,6 +26,7 @@ test("digital files are private, bounded, owner-managed and buyer-gated", () => 
   assert.match(migration, /o\.payment_status IN \('received','paid'\)/);
   assert.match(migration, /o\.fulfillment_state NOT IN \('refund_pending','refunded','cancelled','expired'\)/);
   assert.match(migration, /oi\.product_type='digital'/);
+  assert.match(migration, /private\.influencer_shop_has_permission\(p\.shop_id,'media\.manage'\)/);
 });
 
 test("checkout keeps services out of cart orders and requires VAlex payment for digital content", () => {
@@ -56,6 +57,8 @@ test("seller form offers type-specific fields, private digital assets and varian
   assert.match(site, /id="pType"/);
   assert.match(site, /productType==='service'/);
   assert.match(site, /productType==='digital'/);
+  assert.match(site, /value="paper_book"/);
+  assert.match(site, /const fields=\[hasTitle,hasPrice,hasCover,hasDescription\]/);
   assert.match(site, /pDigitalFiles/);
   assert.match(site, /digital-deliveries/);
   assert.match(site, /variantKey/);
@@ -113,6 +116,8 @@ test("photos are part of the main form and every variant can own its own images"
   assert.doesNotMatch(tabBar, /data-t="pho"/);
   assert.match(form, /productPhotosPanel\(\)/);
   assert.match(form, /data-pvariant=/);
+  assert.match(form, /\$\$\('\[data-pvariant\]'\)/);
+  assert.match(form, /\$\$\('\[data-rmdigital\]'\)/);
   assert.match(form, /variantKey/);
   assert.match(form, /variant_id:variantId/);
   assert.match(site, /variant_id===sel\.id/);
