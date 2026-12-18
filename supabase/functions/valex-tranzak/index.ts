@@ -858,7 +858,12 @@ async function walletWithdrawCreate(req: Request, body: Record<string, unknown>,
     const status = Number((error as Error & { status?: number }).status ?? 0);
     const code = String((error as Error & { code?: string }).code ?? "");
     console.warn("VALEX_TRANZAK_PAYOUT_PREFLIGHT_FAILED", JSON.stringify({ status, code, method }));
-    return out({ ok: false, error: (error as Error).message || "Le retrait Tranzak est indisponible. Aucun montant n’a été débité." }, status >= 400 && status <= 599 ? status : 503, origin);
+    return out({
+      ok: false,
+      code: code || null,
+      debited: false,
+      error: (error as Error).message || "Le retrait Tranzak est indisponible. Aucun montant n’a été débité.",
+    }, status >= 400 && status <= 599 ? status : 503, origin);
   }
   const networks = Array.isArray(balance.networks) ? balance.networks.map(String) : [];
   const wallets = asObject(balance.wallets);
@@ -892,7 +897,12 @@ async function walletWithdrawCreate(req: Request, body: Record<string, unknown>,
     const status = Number((error as Error & { status?: number }).status ?? 0);
     const code = String((error as Error & { code?: string }).code ?? "");
     console.warn("VALEX_TRANZAK_PAYOUT_AUTHORIZE_FAILED", JSON.stringify({ status, code, method }));
-    return out({ ok: false, error: (error as Error).message || "Tranzak n’a pas autorisé ce retrait. Aucun montant n’a été débité." }, status >= 400 && status <= 599 ? status : 503, origin);
+    return out({
+      ok: false,
+      code: code || null,
+      debited: false,
+      error: (error as Error).message || "Tranzak n’a pas autorisé ce retrait. Aucun montant n’a été débité.",
+    }, status >= 400 && status <= 599 ? status : 503, origin);
   }
 
   const token = String(authorization.authorization_token ?? "");

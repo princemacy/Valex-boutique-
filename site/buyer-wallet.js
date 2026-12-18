@@ -172,7 +172,18 @@ async function call(path,opt){
  }
  if(path==="/withdrawals"){
    const {data,error}=await window.sb.functions.invoke("valex-tranzak",{body:{action:"buyer_wallet_withdraw_create",amount_gds:b.amount,idempotency_key:b.idempotency_key}});
-   if(error||!data?.ok)throw new Error(data?.error||error?.message||"Demande de retrait impossible.");
+   if(error){
+     let serverMessage="";
+     try{
+       const response=error.context;
+       if(response&&typeof response.clone==="function"){
+         const payload=await response.clone().json();
+         serverMessage=String(payload?.error||payload?.message||"");
+       }
+     }catch(_){}
+     throw new Error(serverMessage||data?.error||error.message||"Demande de retrait impossible.");
+   }
+   if(!data?.ok)throw new Error(data?.error||"Demande de retrait impossible.");
    return data;
  }
  throw new Error("Opération portefeuille inconnue.");
@@ -344,10 +355,10 @@ async function openSheet(m){
   provider='tranzak';
   const isIn=m==='in',min=isIn?S.lim.in:S.lim.out,max=isIn?Number(S.lim.max||1000000):75000;
   $('st').textContent=isIn?'Recharger mon portefeuille':'Retirer de mon portefeuille';
-  $('sb').innerHTML=`<img class="bn" id="bn" src="${BN[m].moncash}" alt="${isIn?'Recharge':'Retrait'} par MonCash"><p class="hint" style="margin-top:12px">${isIn?'Solde actuel':'Disponible'} : <b>${fmt(S.bal)} GDS</b></p>
+  $('sb').innerHTML=`<img class="bn" id="bn" src="${BN[m][method]}" alt="${isIn?'Recharge':'Retrait'} par ${MN[method]}"><p class="hint" style="margin-top:12px">${isIn?'Solde actuel':'Disponible'} : <b>${fmt(S.bal)} GDS</b></p>
 <div class="fld"><label for="amt">Montant (GDS)</label><input class="inp" id="amt" type="number" inputmode="numeric" min="${min}" max="${isIn?max:''}" step="1" placeholder="Minimum ${fmt(min)}" autocomplete="off"></div>${isIn?'<p class="hint" id="fee-preview">Retenue VALEX : 3 %</p>':'<p class="hint" id="withdraw-fee-preview">Frais VALEX : 5 % ajoutés au montant demandé</p>'}
 <div class="fld"><div class="q">${(isIn?[100,500,1000,5000,10000,1000000]:[75,100,500,1000,5000]).map(v=>`<button type="button" data-v="${v}">${fmt(v)}</button>`).join('')}${isIn?'':'<button type="button" data-v="all">Tout retirer</button>'}</div></div>
-<div class="fld"><div class="lb">Moyen de paiement</div><div class="seg"><button type="button" aria-pressed="true" data-m="moncash" ${isIn&&!tranzakAvailable?'disabled':''}>${isIn&&!tranzakAvailable?'MonCash · Indisponible pour le moment':'MonCash'}</button><button type="button" aria-pressed="false" data-m="natcash" ${isIn&&!tranzakAvailable?'disabled':''}>${isIn&&!tranzakAvailable?'NatCash · Indisponible pour le moment':'NatCash'}</button></div></div>
+<div class="fld"><div class="lb">Moyen de paiement</div><div class="seg"><button type="button" aria-pressed="${method==='moncash'}" data-m="moncash" ${isIn&&!tranzakAvailable?'disabled':''}>${isIn&&!tranzakAvailable?'MonCash · Indisponible pour le moment':'MonCash'}</button><button type="button" aria-pressed="${method==='natcash'}" data-m="natcash" ${isIn&&!tranzakAvailable?'disabled':''}>${isIn&&!tranzakAvailable?'NatCash · Indisponible pour le moment':'NatCash'}</button></div></div>
 ${isIn?'':S.payout?'<div class="fld"><label>Numéro de retrait permanent</label><div class="hint">'+esc(S.payout.phone_masked)+' · '+esc(MN[S.payout.method])+'</div></div>':'<div class="fld"><label>Destination à enregistrer au premier retrait</label><div class="hint">Elle sera conservée pour ce compte.</div></div>'}
 <p class="err" id="err" role="alert"></p>
 <button class="cta" id="go">Continuer</button>
