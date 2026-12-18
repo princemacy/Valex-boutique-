@@ -167,12 +167,18 @@ test("only the internal service-role review can request a decision email without
 test("Ambassador application asks about shop categories, planned boutique content and objectives", () => {
   assert.match(account, /Vous n’avez pas besoin d’avoir déjà trouvé, contacté ou choisi une boutique/);
   assert.match(account, /Quels types de boutiques aimeriez-vous parrainer/);
-  assert.match(account, /Quels contenus prévoyez-vous de publier pour les boutiques partenaires VAlex/);
-  assert.match(account, /Quel est votre objectif avec ces partenariats/);
+  assert.match(account, /Quels contenus précis prévoyez-vous de publier pour les boutiques partenaires VAlex/);
+  assert.match(account, /Quel est votre objectif principal avec ces partenariats/);
+  assert.match(account, /Avez-vous déjà identifié une boutique/);
+  assert.match(account, /shop_search_status/);
   assert.match(account, /preferred_shop_categories/);
   assert.match(account, /store_content_plan/);
+  assert.match(account, /primary_partnership_objective/);
   assert.match(account, /partnership_objectives/);
   assert.match(account, /posting_frequency/);
+  for (const category of ["mode","chaussures","sacs","tech","beaute","maison","bebe","autre","all"]) {
+    assert.match(account, new RegExp('\\["' + category + '"'));
+  }
 });
 
 test("Ambassador partnership rules must be accepted and acceptance is recorded as an immutable versioned snapshot", () => {
@@ -183,6 +189,10 @@ test("Ambassador partnership rules must be accepted and acceptance is recorded a
   assert.match(applicationRulesMigration, /influencer_ambassador_terms_acceptances/);
   assert.match(applicationRulesMigration, /terms_snapshot jsonb NOT NULL/);
   assert.match(applicationRulesMigration, /IF NOT v_rules_accepted OR v_rules_version <> v_current_rules_version/);
+  assert.match(applicationRulesMigration, /v_current_rules_version constant text := '2026-12-18-v2'/);
   assert.match(applicationRulesMigration, /partnership_rules_accepted_at/);
+  assert.match(applicationRulesMigration, /v_primary_objective/);
+  assert.match(applicationRulesMigration, /shop_search_status/);
+  assert.match(applicationRulesMigration, /BEFORE UPDATE OR DELETE ON private\.influencer_ambassador_terms_acceptances/);
   assert.match(applicationRulesMigration, /REVOKE ALL ON TABLE private\.influencer_ambassador_terms_acceptances FROM PUBLIC, anon, authenticated/);
 });
