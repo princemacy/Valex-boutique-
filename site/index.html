@@ -3963,7 +3963,7 @@ const V={
       return '<div class="card" style="margin-bottom:14px"><div class="card__h"><h3>Fichiers à livrer après paiement</h3></div><div class="card__b">'+
         '<p class="t-small">Ajoutez le contenu acheté par le client : PDF, EPUB, ZIP, documents, audio ou vidéo. Les fichiers restent privés et ne sont accessibles qu’après confirmation du paiement via VAlex.</p>'+
         '<div style="display:grid;gap:8px;margin:12px 0">'+(d.digitalFiles.length?d.digitalFiles.map((f,i)=>'<div class="pick" style="display:flex;align-items:center;gap:10px"><span style="flex:1;min-width:0"><strong style="display:block;overflow-wrap:anywhere">'+esc(f.file_name||(f.file&&f.file.name)||'Fichier')+'</strong><span class="t-small">'+(f.saved?'Déjà enregistré · privé':'Prêt à envoyer')+' · '+formatBytes(Number(f.bytes||(f.file&&f.file.size)||0))+'</span></span><button class="vrow__x" type="button" data-rmdigital="'+attr(i)+'" aria-label="Retirer le fichier">×</button></div>').join(''):'<p class="t-small">Aucun fichier ajouté.</p>')+'</div>'+
-        '<label class="btn btn--pri btn--sm" for="pDigitalFiles">Ajouter des fichiers</label><input type="file" id="pDigitalFiles" class="sr" multiple accept=".pdf,.epub,.zip,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.mp3,.m4a,.wav,.mp4,.webm,.jpg,.jpeg,.png,.webp">'+
+        ((!S.partnerContext||partnerPerms.has('media.manage'))?'<label class="btn btn--pri btn--sm" for="pDigitalFiles">Ajouter des fichiers</label><input type="file" id="pDigitalFiles" class="sr" multiple accept=".pdf,.epub,.zip,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.mp3,.m4a,.wav,.mp4,.webm,.jpg,.jpeg,.png,.webp">':'<p class="t-small">La gestion des fichiers n’est pas autorisée pour ce compte partenaire.</p>')+
         '<p class="t-small" style="margin-top:10px">'+d.digitalFiles.length+' fichier(s) · '+formatBytes(totalBytes)+' · 100 Mo maximum par fichier · 12 fichiers maximum.</p>'+
         '</div></div>';
     }
@@ -4004,7 +4004,8 @@ const V={
       const canManage=!S.partnerContext||partnerPerms.has('media.manage');
       return '<div class="card" style="margin:12px 0"><div class="card__h"><h3>Photos du produit</h3></div><div class="card__b">'+
         '<p class="t-small">Ajoutez une photo principale et, si nécessaire, d’autres vues. Les photos propres à une taille ou une couleur se prennent directement dans la carte de cette variante.</p>'+
-        (canManage?'<div class="btn-row" style="margin:10px 0"><label class="btn btn--pri btn--sm" for="pCam">'+ico('image',2)+'Prendre une photo</label><label class="btn btn--sm" for="pPh">Choisir dans la galerie</label></div>'+
+        (canManage?(cols().length>1?'<div class="field"><label for="pColFor">Photos générales pour</label><select id="pColFor"><option value="">Toutes les couleurs</option>'+cols().map(c=>'<option value="'+attr(c)+'"'+(c===(window.__photoColor||'')?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select><div class="hint">Utilisé seulement pour les images générales. Pour une photo propre à une variante, utilisez son bouton dédié.</div></div>':'')+
+          '<div class="btn-row" style="margin:10px 0"><label class="btn btn--pri btn--sm" for="pCam">'+ico('image',2)+'Prendre une photo</label><label class="btn btn--sm" for="pPh">Choisir dans la galerie</label></div>'+
           '<div class="shots" id="shots"></div><input type="file" id="pPh" accept="image/*" multiple class="sr"><input type="file" id="pCam" accept="image/*" capture="environment" class="sr">'
           :'<p class="t-small">La gestion des médias n’est pas autorisée pour ce compte partenaire.</p>')+
         '</div></div>';
