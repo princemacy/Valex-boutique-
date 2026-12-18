@@ -50,7 +50,7 @@ jobs:
       - name: Run VAlex site regression tests
         run: node --test tests/site.test.mjs
       - name: Run ambassador program regression tests
-        run: node --test tests/ambassador-program.test.mjs
+        run: node --test tests/ambassador-program.test.mjs tests/ambassador-review-policy.test.mjs
       - name: Run influencer and ambassador commission regression tests
         run: node --test tests/influencer-commission-launch.test.mjs
       - name: Run partner commission range regression tests
@@ -104,6 +104,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f sql/2026-12-17-ambassador-application-details.sql
       - name: Apply seller-selected Ambassador commission range migration
         run: psql -v ON_ERROR_STOP=1 -f sql/2026-12-17-ambassador-seller-selected-commission-2-25.sql
+      - name: Apply private Ambassador AI review migration
+        run: psql -v ON_ERROR_STOP=1 -f sql/2026-12-18-ambassador-ai-review.sql
       - name: Exercise ambassador, invitation, consent, and permission flows
         run: psql -v ON_ERROR_STOP=1 -f scripts/ambassador-migration-smoke.sql
       - name: Verify ambassador program schema objects
