@@ -4357,8 +4357,10 @@ const V={
         if(d.productType==='digital'){
           const mimeByExt={pdf:'application/pdf',epub:'application/epub+zip',zip:'application/zip',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',ppt:'application/vnd.ms-powerpoint',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation',txt:'text/plain',mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',mp4:'video/mp4',webm:'video/webm',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp'};
           for(const fileRow of d.digitalFiles.filter(f=>!f.saved)){
-            const file=fileRow.file,ext=(file.name.split('.').pop()||'').toLowerCase(),mime=file.type||mimeByExt[ext];
-            if(!mime||!mimeByExt[ext]||mime!==mimeByExt[ext]&&!(ext==='zip'&&mime==='application/x-zip-compressed'))throw new Error('Type de fichier numérique invalide : '+file.name);
+            const file=fileRow.file,ext=(file.name.split('.').pop()||'').toLowerCase(),expectedMime=mimeByExt[ext];
+            const suppliedMime=String(file.type||'').toLowerCase();
+            const mime=(!suppliedMime||suppliedMime==='application/octet-stream')?expectedMime:suppliedMime;
+            if(!expectedMime||mime!==expectedMime&&!(ext==='zip'&&mime==='application/x-zip-compressed'))throw new Error('Type de fichier numérique invalide : '+file.name);
             const random=window.crypto&&window.crypto.randomUUID?window.crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(16).slice(2);
             const storagePath=S.user.id+'/'+pid+'/'+random+'.'+ext;
             const {data:asset,error:assetError}=await sb.from('product_digital_assets').insert({
