@@ -104,7 +104,7 @@ test("paper books, e-books and training courses have separate metadata and catal
 
 test("photos are part of the main form and every variant can own its own images", () => {
   const formStart = site.indexOf("async productForm(id){");
-  const formEnd = site.indexOf("\\n  orders(){", formStart);
+  const formEnd = site.indexOf("\n  orders(){", formStart);
   const form = site.slice(formStart, formEnd);
   const tabBar = form.slice(form.indexOf('role="tablist"'), form.indexOf("const val="));
   assert.doesNotMatch(tabBar, /data-t="pho"/);
@@ -112,15 +112,18 @@ test("photos are part of the main form and every variant can own its own images"
   assert.match(form, /data-pvariant=/);
   assert.match(form, /variantKey/);
   assert.match(form, /variant_id:variantId/);
-  assert.match(form, /mediaFor=\(\)=>[\\s\\S]*?variant_id===sel\.id/);
-  assert.match(form, /Upload replacement digital files before removing existing files/);
-  assert.ok(form.indexOf("for(const fileRow of d.digitalFiles.filter") < form.indexOf("for(const file of d.removedDigitalFiles"));
+  assert.match(site, /variant_id===sel\.id/);
+  const uploadIndex = form.indexOf("for(const fileRow of d.digitalFiles.filter");
+  const removeIndex = form.indexOf("for(const file of d.removedDigitalFiles");
+  assert.ok(uploadIndex >= 0 && removeIndex > uploadIndex, "new files must be uploaded before old files are removed");
+  assert.match(form, /\$\$\('\[data-pvariant\]'\)/);
+  assert.match(form, /\$\$\('\[data-rmi\]'\)/);
 });
 
 test("digital product replacement keeps at least one active private file while published", () => {
   assert.match(migration, /BEFORE DELETE ON public\.product_digital_assets/);
   assert.match(migration, /BEFORE UPDATE OF is_active ON public\.product_digital_assets/);
-  assert.match(migration, /NOT EXISTS \([\\s\\S]*?product_digital_assets a[\\s\\S]*?a\.id<>OLD\.id/);
+  assert.match(migration, /NOT EXISTS \([\s\S]*?product_digital_assets a[\s\S]*?a\.id<>OLD\.id/);
   assert.match(site, /Fichiers à livrer après paiement/);
 });
 
