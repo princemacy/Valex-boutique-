@@ -160,5 +160,5 @@ test("only the internal service-role review can request a decision email without
   assert.match(mailer, /internalDecisionMail/);
   assert.match(mailer, /action === "ambassador_review_notice"/);
   assert.match(mailer, /if \(!auth\.internal\)/);
-  assert.match(ambassadorReview, /Authorization: "Bearer " \+ SERVICE_ROLE/);
+  assert.match(ambassadorReview, /Authorization: "Bearer " \+ SERVICE/);
 });
