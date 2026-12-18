@@ -6371,6 +6371,7 @@ function lineTotal(v,q){ let r=q,t=0;
 window.lineTotal=lineTotal;
 const lotNote=(v,q)=>{const plein=q*v.price_cents, t=lineTotal(v,q); return t<plein?'Prix lot appliqué · −'+gds(plein-t):'';};
 
+/* VALEX_PRODUCT_PUBLISHING_UX */
 /* ---------- FICHE PRODUIT ---------- */
 V.product=async function(id){
   id=String(id||'').split('?')[0]; if(id)remember(id);
