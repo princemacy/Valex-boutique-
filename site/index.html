@@ -3906,7 +3906,8 @@ const V={
         (d.has_variants?builderHtml(d,(prof().sizes||SIZES).concat(d._extraSizes||[])):'')+
         '<div id="vlist">'+d.vars.map((v,i)=>vrow(v,i,f)).join('')+'</div>'+
         (d.has_variants?'<button class="btn btn--sm" id="addVar">+ Ajouter une variante</button>':'')+
-        (f.length?'<p class="t-small" style="margin-top:12px">Mesurez l\'article posé à plat, sans l\'étirer. C\'est ce que l\'acheteur comparera à un vêtement qu\'il possède déjà.</p>':'');
+        (f.length?'<p class="t-small" style="margin-top:12px">Mesurez l\'article posé à plat, sans l\'étirer. C\'est ce que l\'acheteur comparera à un vêtement qu\'il possède déjà.</p>':'')+
+        '<input type="file" id="pPh" accept="image/*" multiple class="sr">';
       },
       pho:()=>'<p class="t-small" style="margin-bottom:12px">Jusqu\'à 8 photos. La première sert de vignette. Fond clair, lumière du jour, le produit seul. La vidéo se publie depuis l\'onglet Vidéos.</p>'+
         (d.productType==='digital'?digitalFilesPanel():'')+
@@ -3916,9 +3917,15 @@ const V={
     };
 
     function vrow(v,i,f){
+      const variantKey=String(v.id||('new:'+i));
+      const canManage=!S.partnerContext||partnerPerms.has('media.manage');
+      const attached=d.imgs.map((im,index)=>({im,index})).filter(x=>String(x.im.variantKey||'')===variantKey);
+      const photoList=attached.length
+        ?'<div class="shots" style="margin:8px 0">'+attached.map(({im,index})=>'<div class="shot"><img src="'+attr(prodImg(im.path))+'" alt=""><button class="x" data-rmi="'+attr(index)+'" type="button" aria-label="Retirer la photo">×</button></div>').join('')+'</div>'
+        :'<p class="t-small" style="margin:6px 0">Aucune photo propre à cette variante. La photo générale du produit sera utilisée.</p>';
       return '<div class="vrow" data-i="'+attr(i)+'">'+
         (d.has_variants?'<div class="vrow__top">'+
-          '<div class="field"><label for="v'+i+'_size">Taille</label>'+
+          '<div class="field"><label for="v'+i+'_size">Taille ou modèle</label>'+
           '<input list="szl" type="text" id="v'+i+'_size" value="'+esc(v.size)+'" placeholder="M"></div>'+
           '<div class="field"><label for="v'+i+'_color">Couleur</label>'+
           '<select id="v'+i+'_color"><option value="">Couleur…</option>'+COLORS.map(([n,h])=>'<option'+(n===v.color?' selected':'')+'>'+n+'</option>').join('')+'</select></div>'+
@@ -3937,18 +3944,12 @@ const V={
           (v.open?'<div class="vrow__mes">'+f.map(([k,l,u])=>
             '<div class="field"><label for="v'+i+'_m_'+k+'">'+l+' ('+u+')</label>'+
             '<input type="number" id="v'+i+'_m_'+k+'" step="0.5" min="0" inputmode="decimal" value="'+esc(v.measures[k]||'')+'"></div>').join('')+'</div>':''):'')+
-        '</div>';
+        '<div class="variant-photos" style="margin-top:12px"><strong>Photos de cette variante</strong>'+photoList+
+        (canManage&&d.imgs.length<8?'<button class="btn btn--sm" type="button" data-pvariant="'+attr(i)+'">+ Ajouter une photo pour cette variante</button>':'')+
+        '</div></div>';
     }
 
-    const isPaperBook=()=>d.productType==='physical'&&((rayonOf(d.category_id)||{}).slug==='livres');
-    const isEbook=()=>d.productType==='digital'&&d.digitalKind==='ebook';
-    const isCourse=()=>d.productType==='digital'&&d.digitalKind==='course';
-    function setDigitalCategory(kind){
-      const target=kind==='course'?'numerique-formations':kind==='file'?'numerique-modeles':'numerique-livres';
-      const child=Object.values(S.subs||{}).find(x=>x.slug===target);
-      if(child)d.category_id=child.id;
-    }
-    function subSelect(){
+        function subSelect(){
       const r=S.rayons.find(x=>x.id===$('#pR').value)||S.rayons[0];
       const list=subsOf(r.id);
       if(!list.some(c=>c.id===d.category_id))d.category_id=list[0].id;
