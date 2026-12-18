@@ -55,14 +55,17 @@ DECLARE
     'content_description','Je publie des vidéos de jeux, des conseils et des présentations de produits.',
     'collaboration_goal','Je souhaite présenter les produits VAlex à ma communauté et générer des visites qualifiées.',
     'promotion_methods',jsonb_build_array('videos','stories'),
-    'preferred_shop_categories',jsonb_build_array('phones_accessories','electronics_computers'),
+    'shop_search_status','not_yet',
+    'shop_interest_name','',
+    'preferred_shop_categories',jsonb_build_array('tech','autre'),
     'product_interests','Téléphones, accessoires et petits équipements électroniques.',
     'store_content_plan','Je publierai des démonstrations courtes, des présentations de produits, des comparaisons honnêtes et des stories qui orientent vers les boutiques partenaires.',
     'posting_frequency','weekly_1_2',
-    'partnership_objectives',jsonb_build_array('brand_awareness','shop_visits','sales'),
+    'primary_partnership_objective','shop_visits',
+    'partnership_objectives',jsonb_build_array('shop_visits'),
     'truthful_information',true,
     'partnership_rules_accepted',true,
-    'partnership_rules_version','2026-12-18-v1'
+    'partnership_rules_version','2026-12-18-v2'
   );
 BEGIN
   PERFORM set_config('request.jwt.claim.sub',v_user::text,true);
@@ -75,11 +78,13 @@ BEGIN
       AND application_data->>'platform'='instagram'
       AND application_data->>'account_email'='ambassador-v2-ci@example.invalid'
       AND application_data->>'handle'='valex_test'
-      AND application_data->'preferred_shop_categories'=jsonb_build_array('phones_accessories','electronics_computers')
+      AND application_data->'preferred_shop_categories'=jsonb_build_array('tech','autre')
       AND application_data->>'store_content_plan' LIKE 'Je publierai des démonstrations%'
+      AND application_data->>'shop_search_status'='not_yet'
+      AND application_data->>'primary_partnership_objective'='shop_visits'
       AND application_data->>'posting_frequency'='weekly_1_2'
       AND application_data->>'partnership_rules_accepted'='true'
-      AND application_data->>'partnership_rules_version'='2026-12-18-v1'
+      AND application_data->>'partnership_rules_version'='2026-12-18-v2'
       AND approval_email_status='not_sent'
   ) THEN
     RAISE EXCEPTION 'La candidature Ambassadeur v2 ou ses nouvelles réponses structurées sont incorrectes.';
@@ -89,8 +94,8 @@ BEGIN
     SELECT 1 FROM private.influencer_ambassador_terms_acceptances
     WHERE application_id=v_application
       AND user_id=v_user
-      AND terms_version='2026-12-18-v1'
-      AND jsonb_array_length(terms_snapshot)>=10
+      AND terms_version='2026-12-18-v2'
+      AND jsonb_array_length(terms_snapshot)=14
       AND accepted_at IS NOT NULL
   ) THEN
     RAISE EXCEPTION 'L’acceptation versionnée des règles de partenariat n’a pas été conservée.';
@@ -126,6 +131,33 @@ BEGIN
     RAISE EXCEPTION 'Une candidature sans catégorie de boutique a été acceptée.';
   EXCEPTION WHEN OTHERS THEN
     IF SQLERRM = 'Une candidature sans catégorie de boutique a été acceptée.' THEN RAISE; END IF;
+  END;
+
+  BEGIN
+    PERFORM public.influencer_ambassador_apply_v2(
+      v_payload || jsonb_build_object('preferred_shop_categories',jsonb_build_array('all','mode'))
+    );
+    RAISE EXCEPTION 'Une sélection « toutes catégories » combinée à d’autres choix a été acceptée.';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM = 'Une sélection « toutes catégories » combinée à d’autres choix a été acceptée.' THEN RAISE; END IF;
+  END;
+
+  BEGIN
+    PERFORM public.influencer_ambassador_apply_v2(
+      v_payload || jsonb_build_object('store_content_plan','Trop court')
+    );
+    RAISE EXCEPTION 'Un plan de publication trop court a été accepté.';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM = 'Un plan de publication trop court a été accepté.' THEN RAISE; END IF;
+  END;
+
+  BEGIN
+    PERFORM public.influencer_ambassador_apply_v2(
+      v_payload || jsonb_build_object('shop_search_status','not_yet','shop_interest_name','Boutique test')
+    );
+    RAISE EXCEPTION 'Le test facultatif de boutique a provoqué un comportement inattendu.';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM = 'Le test facultatif de boutique a provoqué un comportement inattendu.' THEN RAISE; END IF;
   END;
 END;
 $ambassador_v2$;
