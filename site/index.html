@@ -3937,7 +3937,7 @@ const V={
           '<label class="check"><input id="pServiceAppointment" type="checkbox"'+(d.serviceAppointment?' checked':'')+'> <span>Une réservation préalable est nécessaire</span></label>'+
           '<p class="t-small" style="margin-top:8px">La réservation se confirme avec la boutique. Le calendrier de réservation en ligne n’est pas encore activé.</p>'+
         '</div></div>':'')+
-        (d.productType==='physical'?sellUnitHTML(d)+colorLabelHTML(d)+payModeHTML(d)+shipHTML:'')+
+        (d.productType==='physical'?(isPaperBook()?payModeHTML(d)+shipHTML:sellUnitHTML(d)+colorLabelHTML(d)+payModeHTML(d)+shipHTML):'')+
         productPhotosPanel()+
         (d.productType==='digital'?digitalFilesPanel():'');
       },
@@ -4076,14 +4076,20 @@ const V={
       paint();score();
     }
         function paint(){
-      if(d.productType!=='physical'&&tab==='var')tab='info';
-      const variantTab=$('.tabs button[data-t="var"]');if(variantTab)variantTab.hidden=d.productType!=='physical';
+      if((d.productType!=='physical'||isPaperBook())&&tab==='var')tab='info';
+      const variantTab=$('.tabs button[data-t="var"]');if(variantTab)variantTab.hidden=d.productType!=='physical'||isPaperBook();
       $('#tb').innerHTML=T[tab]()+'<datalist id="szl">'+(prof().sizes||SIZES).map(s=>'<option>'+s+'</option>').join('')+'</datalist>';
       if(tab==='info'){
         subSelect();
         const productType=$('#pType');if(productType)productType.onchange=()=>{
           collect();
           if(productType.value==='paper_book'){
+            d.has_variants=false;
+            if(d.vars.length>1){
+              d.vars.slice(1).forEach(v=>{if(v.id)d.removedVars.push(v.id);});
+              d.vars=[d.vars[0]];
+            }
+            d.imgs.forEach(im=>{im.variantKey='';});
             const bookRoot=S.rayons.find(x=>x.slug==='livres');
             const firstBookCategory=bookRoot?subsOf(bookRoot.id)[0]:null;
             if(firstBookCategory)d.category_id=firstBookCategory.id;
