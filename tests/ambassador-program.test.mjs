@@ -10,6 +10,9 @@ const applicationV2 = read("sql/2026-12-17-ambassador-application-details.sql");
 const commissionMigration = read("sql/2026-12-17-ambassador-seller-selected-commission-2-25.sql");
 const installPage = read("site/ambassadeur-install.html");
 const installManifest = JSON.parse(read("site/ambassador.webmanifest"));
+const ambassadorReview = read("supabase/functions/valex-ambassador-review/index.ts");
+const ambassadorPolicy = read("supabase/functions/valex-ambassador-review/policy.mjs");
+
 
 test("ambassador applications use the dedicated table and server review RPC", () => {
   assert.match(account, /influencer_ambassador_applications/);
@@ -130,4 +133,32 @@ test("le taux est enregistré par boutique et communiqué à l’ambassadeur", (
   assert.match(mailer, /commission_rate_bps/);
   assert.match(mailer, /après réductions et hors frais de livraison/);
   assert.match(mailer, /commande annulée ou remboursée/);
+});
+
+test("candidate submits the application to the private review service without seeing AI terminology", () => {
+  assert.match(account, /client\.functions\.invoke\("valex-ambassador-review"/);
+  assert.match(ambassadorReview, /application\.user_id !== applicant\.id/);
+  assert.match(ambassadorReview, /status: "manual_review"/);
+  assert.doesNotMatch(account, /intelligence artificielle|\bIA\b/i);
+});
+
+test("automatic approval requires exact public profile evidence and has no follower threshold", () => {
+  assert.match(ambassadorPolicy, /exactProfileEvidence/);
+  assert.match(ambassadorPolicy, /normalizedConfidence >= 0\.92/);
+  assert.match(ambassadorPolicy, /risk_flags/);
+  assert.match(ambassadorReview, /aucun minimum d'abonnés/i);
+  assert.doesNotMatch(ambassadorPolicy, /follower_count/);
+});
+
+test("uncertainty is routed to manual review and an automatic rejection is never applied", () => {
+  assert.match(ambassadorPolicy, /status: "manual_review"/);
+  assert.match(ambassadorPolicy, /recommendation === "reject"/);
+  assert.doesNotMatch(ambassadorPolicy, /status: "rejected"/);
+});
+
+test("only the internal service-role review can request a decision email without AAL2 user auth", () => {
+  assert.match(mailer, /internalDecisionMail/);
+  assert.match(mailer, /action === "ambassador_review_notice"/);
+  assert.match(mailer, /if \(!auth\.internal\)/);
+  assert.match(ambassadorReview, /Authorization: "Bearer " \+ SERVICE_ROLE/);
 });
