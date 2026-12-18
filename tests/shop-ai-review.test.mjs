@@ -25,7 +25,7 @@ test("uncertain or malformed AI decisions go to the QG, never public approval", 
 });
 
 test("shop review queue and protected decision RPC are service-role-only", () => {
-  const migration = read("supabase/migrations/20261218105500_automated_shop_review_ai.sql");
+  const migration = read("supabase/migrations/20261218112000_automated_shop_review_ai.sql");
   assert.match(migration, /private\.shop_ai_review_jobs/);
   assert.match(migration, /shop_ai_review_claim/);
   assert.match(migration, /shop_ai_review_decide/);
@@ -37,7 +37,7 @@ test("shop review queue and protected decision RPC are service-role-only", () =>
 });
 
 test("the scheduled dispatcher uses Vault secrets and runs every minute", () => {
-  const cron = read("supabase/migrations/20261218110000_shop_ai_review_cron_dispatch.sql");
+  const cron = read("supabase/migrations/20261218112100_shop_ai_review_cron_dispatch.sql");
   assert.match(cron, /cron\.schedule/);
   assert.match(cron, /'\* \* \* \* \*'/);
   assert.match(cron, /valex_shop_review_dispatch_key/);
