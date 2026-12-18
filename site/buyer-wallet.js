@@ -23,7 +23,7 @@ const SPOTS=[[46,12,12,.4,2.8],[74,34,16,0,3.2],[90,50,12,1.2,2.6],[8,44,14,.8,3
 
 const tierOf=b=>{let i=0;T.forEach((t,k)=>{if(b>=t.min)i=k});return i};
 const fmt=n=>Math.round(n).toLocaleString('fr-FR');
-const TOPUP_FEE_BPS=500;
+const TOPUP_FEE_BPS=300;
 const topupFeeGds=amount=>Math.round(Number(amount)*TOPUP_FEE_BPS)/10000;
 const fmtMoney=n=>Number(n||0).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const money=b=>b>=1e6?fmt(b):b.toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -53,7 +53,7 @@ const publicPaymentMessage=value=>{
 };
 
 
-let S={bal:null,identity:null,identifier:"487",hide:false,tx:[],pendingTopup:null,flt:'all',n:10,lim:{in:100,max:1000000,out:500,fee:0},payout:null},lastTier=-1,timer=null;
+let S={bal:null,identity:null,identifier:"487",hide:false,tx:[],pendingTopup:null,flt:'all',n:10,lim:{in:100,max:1000000,out:75,fee:500},payout:null},lastTier=-1,timer=null;
 let pendingElapsedTimer=null,pendingMessageTimer=null,paymentWaitTimer=null,paymentMessageTimer=null;
 try{S.hide=localStorage.getItem('valex_wallet_hide')==='1'}catch(e){}
 const savePref=()=>{try{localStorage.setItem('valex_wallet_hide',S.hide?'1':'0')}catch(e){}};
@@ -139,12 +139,12 @@ async function call(path,opt){
      ts:x.created_at,ref:valexRef(x.id),memo:x.provider_status==="verification_pending"?"Retrait · vérification de l’opérateur en cours. Ne créez pas une deuxième demande.":"Demande de retrait · "+x.status
    }));
    tx.sort((a,b)=>new Date(b.ts||0)-new Date(a.ts||0));
-   return {balance:Number(w.data?.balance_gds||0),identity:accountNumber,identifier:accountIdentifier,limits:{min_topup:100,max_topup:1000000,min_withdrawal:500,withdrawal_fee:0},payout:payout.data,transactions:tx,pendingTopup};
+   return {balance:Number(w.data?.balance_gds||0),identity:accountNumber,identifier:accountIdentifier,limits:{min_topup:100,max_topup:1000000,min_withdrawal:75,withdrawal_fee:500},payout:payout.data,transactions:tx,pendingTopup};
  }
  const b=JSON.parse(opt.body||"{}");
  if(path==="/topups"){
-   const provider=b.provider==="tranzak"?"tranzak":"kobara";
-    const functionName=provider==="tranzak"?"valex-tranzak":"valex-kobara";
+   const provider="tranzak";
+    const functionName="valex-tranzak";
     const {data,error}=await window.sb.functions.invoke(functionName,{body:{action:"buyer_wallet_topup_create",amount_gds:b.amount,method:b.method,idempotency_key:b.idempotency_key,success_url:walletReturn("success"),cancel_url:walletReturn("cancel")}});
    if(error){
      let serverMessage="";
@@ -171,7 +171,7 @@ async function call(path,opt){
    if(error||!data?.ok)throw new Error(error?.message||"Transfert refusé.");return data;
  }
  if(path==="/withdrawals"){
-   const {data,error}=await window.sb.functions.invoke("valex-kobara",{body:{action:"buyer_wallet_withdraw_create",amount_gds:b.amount,idempotency_key:b.idempotency_key}});
+   const {data,error}=await window.sb.functions.invoke("valex-tranzak",{body:{action:"buyer_wallet_withdraw_create",amount_gds:b.amount,idempotency_key:b.idempotency_key}});
    if(error||!data?.ok)throw new Error(data?.error||error?.message||"Demande de retrait impossible.");
    return data;
  }
@@ -182,7 +182,7 @@ const TYPE={topup:'in',recharge:'in',withdrawal:'out',withdraw:'out',purchase:'b
 const STAT={success:'ok',completed:'ok',paid:'ok',pending:'wait',processing:'wait',failed:'ko',cancelled:'ko',canceled:'ko',expired:'ko'};
 function norm(d){
   S.bal=Math.max(0,Number(d.balance)||0);S.identity=String(d.identity||"");S.identifier=String(d.identifier||"487");S.payout=d.payout?.configured?d.payout:null;S.pendingTopup=d.pendingTopup||null;
-  const l=d.limits||{};S.lim={in:Number(l.min_topup)||500,out:Number(l.min_withdrawal)||500,fee:Number(l.withdrawal_fee)||0};
+  const l=d.limits||{};S.lim={in:Number(l.min_topup)||100,out:75,fee:500};
   S.tx=(d.transactions||[]).map(x=>{
     const raw=String(x.type??x.transaction_type??'').toLowerCase();
     const type=['in','topup','recharge'].includes(raw)?'in':['out','withdrawal','withdraw'].includes(raw)?'out':'buy';
@@ -321,7 +321,7 @@ function renderHist(){
   const m=$('more');if(m)m.onclick=()=>{S.n+=10;renderHist()};
 }
 const MN={moncash:'MonCash',natcash:'NatCash'};
-let mode='in',method='moncash',provider='kobara',tranzakAvailable=false,busy=false;
+let mode='in',method='moncash',provider='tranzak',tranzakAvailable=false,busy=false;
 async function refreshTranzakAvailability(){
   try{
     const [p,f]=await Promise.all([
@@ -341,33 +341,33 @@ async function openSheet(m){
     if(S.pendingTopup){showPendingTopup(S.pendingTopup);return;}
     await refreshTranzakAvailability();
   }
-  provider=method==='natcash'?'tranzak':'kobara';
+  provider='tranzak';
   const isIn=m==='in',min=isIn?S.lim.in:S.lim.out,max=isIn?Number(S.lim.max||1000000):75000;
   $('st').textContent=isIn?'Recharger mon portefeuille':'Retirer de mon portefeuille';
   $('sb').innerHTML=`<img class="bn" id="bn" src="${BN[m].moncash}" alt="${isIn?'Recharge':'Retrait'} par MonCash"><p class="hint" style="margin-top:12px">${isIn?'Solde actuel':'Disponible'} : <b>${fmt(S.bal)} GDS</b></p>
-<div class="fld"><label for="amt">Montant (GDS)</label><input class="inp" id="amt" type="number" inputmode="numeric" min="${min}" max="${isIn?max:''}" step="1" placeholder="Minimum ${fmt(min)}" autocomplete="off"></div>${isIn?'<p class="hint" id="fee-preview">Retenue VAlex estimée : 5 %</p>':'<p class="hint" id="withdraw-fee-preview">Frais VAlex : 5 % · frais de transfert : 5 %</p>'}
-<div class="fld"><div class="q">${(isIn?[100,500,1000,5000,10000,1000000]:[500,1000,5000]).map(v=>`<button type="button" data-v="${v}">${fmt(v)}</button>`).join('')}${isIn?'':'<button type="button" data-v="all">Tout retirer</button>'}</div></div>
-<div class="fld"><div class="lb">Moyen de paiement</div><div class="seg"><button type="button" aria-pressed="true" data-m="moncash">MonCash</button><button type="button" aria-pressed="false" data-m="natcash" ${isIn&&!tranzakAvailable?'disabled':''}>${isIn&&!tranzakAvailable?'NatCash · Indisponible pour le moment':'NatCash'}</button></div></div>
+<div class="fld"><label for="amt">Montant (GDS)</label><input class="inp" id="amt" type="number" inputmode="numeric" min="${min}" max="${isIn?max:''}" step="1" placeholder="Minimum ${fmt(min)}" autocomplete="off"></div>${isIn?'<p class="hint" id="fee-preview">Retenue VALEX : 3 %</p>':'<p class="hint" id="withdraw-fee-preview">Frais VALEX : 5 % ajoutés au montant demandé</p>'}
+<div class="fld"><div class="q">${(isIn?[100,500,1000,5000,10000,1000000]:[75,100,500,1000,5000]).map(v=>`<button type="button" data-v="${v}">${fmt(v)}</button>`).join('')}${isIn?'':'<button type="button" data-v="all">Tout retirer</button>'}</div></div>
+<div class="fld"><div class="lb">Moyen de paiement</div><div class="seg"><button type="button" aria-pressed="true" data-m="moncash" ${isIn&&!tranzakAvailable?'disabled':''}>${isIn&&!tranzakAvailable?'MonCash · Indisponible pour le moment':'MonCash'}</button><button type="button" aria-pressed="false" data-m="natcash" ${isIn&&!tranzakAvailable?'disabled':''}>${isIn&&!tranzakAvailable?'NatCash · Indisponible pour le moment':'NatCash'}</button></div></div>
 ${isIn?'':S.payout?'<div class="fld"><label>Numéro de retrait permanent</label><div class="hint">'+esc(S.payout.phone_masked)+' · '+esc(MN[S.payout.method])+'</div></div>':'<div class="fld"><label>Destination à enregistrer au premier retrait</label><div class="hint">Elle sera conservée pour ce compte.</div></div>'}
 <p class="err" id="err" role="alert"></p>
 <button class="cta" id="go">Continuer</button>
-<p class="hint" style="margin-top:12px">${isIn?`Le solde sera crédité uniquement après confirmation. Recharge de 100 à 1 000 000 GDS. La retenue VAlex est déduite du montant payé.`:`Retrait autorisé : 500 à 75 000 GDS. Frais VAlex : 5 % en sus; frais de transfert : 5 % déduits du montant envoyé. Les retraits du portefeuille acheteur sont indépendants du solde vendeur.`}</p>
+<p class="hint" style="margin-top:12px">${isIn?`Le solde sera crédité uniquement après confirmation. Recharge de 100 à 1 000 000 GDS. La retenue VAlex est déduite du montant payé.`:`Retrait autorisé : 75 à 75 000 GDS. Frais VALEX : 5 % ajoutés au montant demandé. Le montant demandé est envoyé sur votre numéro.`}</p>
 <button class="ghost" id="cancel">Annuler</button>`;
-  if(isIn){const preview=()=>{const v=Math.floor(Number($('amt').value)||0),fee=topupFeeGds(v),net=v-fee;$('fee-preview').textContent=v>=min&&v<=max?'Retenue VAlex (5 %) : '+fmtMoney(fee)+' GDS · Crédit net : '+fmtMoney(net)+' GDS · Montant du paiement : '+fmtMoney(v)+' GDS':'Recharge : 100 à 1 000 000 GDS · retenue 5 %';};$('amt').addEventListener('input',preview);preview();}else{const preview=()=>{const v=Math.floor(Number($('amt').value)||0),fee=Math.round(v*500)/10000,net=v-fee;$('withdraw-fee-preview').textContent=v>=min&&v<=max?'Frais VAlex (5 %) : '+fmtMoney(fee)+' GDS · frais de transfert (5 %) : '+fmtMoney(fee)+' GDS · net estimé : '+fmtMoney(net)+' GDS':'Retrait : 500 à 75 000 GDS · deux frais de 5 %';};$('amt').addEventListener('input',preview);preview();}
+  if(isIn){const preview=()=>{const v=Math.floor(Number($('amt').value)||0),fee=topupFeeGds(v),net=v-fee;$('fee-preview').textContent=v>=min&&v<=max?'Retenue VALEX (3 %) : '+fmtMoney(fee)+' GDS · Crédit net : '+fmtMoney(net)+' GDS · Montant du paiement : '+fmtMoney(v)+' GDS':'Recharge : 100 à 1 000 000 GDS · retenue 3 %';};$('amt').addEventListener('input',preview);preview();}else{const preview=()=>{const v=Math.floor(Number($('amt').value)||0),fee=Math.round(v*500)/10000;$('withdraw-fee-preview').textContent=v>=min&&v<=max?'Frais VALEX (5 %) : '+fmtMoney(fee)+' GDS · montant envoyé : '+fmtMoney(v)+' GDS':'Retrait : 75 à 75 000 GDS · frais VALEX 5 %';};$('amt').addEventListener('input',preview);preview();}
   $('sb').querySelectorAll('.q button').forEach(b=>b.onclick=()=>{$('amt').value=b.dataset.v==='all'?Math.min(Math.floor(S.bal),75000):b.dataset.v;$('amt').dispatchEvent(new Event('input',{bubbles:true}))});
   $('sb').querySelectorAll('[data-m]').forEach(b=>{
     if(!isIn&&S.payout){b.disabled=true;b.setAttribute('aria-pressed',b.dataset.m===S.payout.method);}
-    b.onclick=()=>{if(b.disabled)return;method=b.dataset.m;provider=method==='natcash'?'tranzak':'kobara';$('bn').src=BN[mode][method];$('bn').alt=(mode==='in'?'Recharge':'Retrait')+' par '+MN[method];$('sb').querySelectorAll('[data-m]').forEach(x=>x.setAttribute('aria-pressed',x===b));};
+    b.onclick=()=>{if(b.disabled)return;method=b.dataset.m;provider='tranzak';$('bn').src=BN[mode][method];$('bn').alt=(mode==='in'?'Recharge':'Retrait')+' par '+MN[method];$('sb').querySelectorAll('[data-m]').forEach(x=>x.setAttribute('aria-pressed',x===b));};
   });
   $('go').onclick=validate;$('cancel').onclick=closeSheet;openOv();setTimeout(()=>$('amt').focus(),50);
 }
 function closeSheet(){stopPendingUi();stopPaymentProgress();$('ov').hidden=true;document.body.style.overflow='';busy=false}
 const fail=m=>{$('err').textContent=m};
 function validate(){
-  const a=Math.floor(Number($('amt').value)),isIn=mode==='in',min=isIn?S.lim.in:S.lim.out,max=isIn?Number(S.lim.max||1000000):75000,fee=isIn?topupFeeGds(a):Math.round(a*500)/10000,providerFee=isIn?0:Math.round(a*500)/10000,net=isIn?a-fee:a-providerFee,charge=isIn?a:a+fee;
-  if(isIn&&method==="natcash"&&!tranzakAvailable)return fail("NatCash est temporairement indisponible. Choisissez MonCash.");
-  provider=isIn&&method==="natcash"?"tranzak":"kobara";
-  if(!a||a<min||a>max)return fail(isIn?'Recharge autorisée : 100 à 1 000 000 GDS.':'Retrait autorisé : 500 à 75 000 GDS.');
+  const a=Math.floor(Number($('amt').value)),isIn=mode==='in',min=isIn?S.lim.in:S.lim.out,max=isIn?Number(S.lim.max||1000000):75000,fee=isIn?topupFeeGds(a):Math.round(a*500)/10000,providerFee=0,net=isIn?a-fee:a,charge=isIn?a:a+fee;
+  if(isIn&&!tranzakAvailable)return fail("Le paiement Tranzak est temporairement indisponible. Aucun dépôt n’a été lancé.");
+  provider="tranzak";
+  if(!a||a<min||a>max)return fail(isIn?'Recharge autorisée : 100 à 1 000 000 GDS.':'Retrait autorisé : 75 à 75 000 GDS.');
   let tel='';
   if(!isIn){
     if(!S.payout)return setupPayout();
@@ -378,7 +378,7 @@ function validate(){
 <div><span>Opération</span><span>${isIn?'Recharge':'Retrait'}</span></div>
 <div><span>Moyen</span><span>${MN[method]}</span></div>
 <div><span>${isIn?'Montant de la recharge':'Montant brut du retrait'}</span><span>${fmt(a)} GDS</span></div>
-${isIn?`<div><span>Retenue VAlex (5 %)</span><span>${fmtMoney(fee)} GDS</span></div><div><span>Montant du paiement</span><span>${fmtMoney(charge)} GDS</span></div><div><span>Crédit net après confirmation</span><span>${fmtMoney(net)} GDS</span></div>`:`<div><span>Frais VAlex (5 %)</span><span>${fmtMoney(fee)} GDS</span></div><div><span>Frais de transfert (5 %)</span><span>${fmtMoney(providerFee)} GDS</span></div><div><span>Net estimé vers ${MN[method]}</span><span>${fmtMoney(net)} GDS</span></div><div><span>Total débité du portefeuille</span><span>${fmtMoney(charge)} GDS</span></div>`}
+${isIn?`<div><span>Retenue VAlex (5 %)</span><span>${fmtMoney(fee)} GDS</span></div><div><span>Montant du paiement</span><span>${fmtMoney(charge)} GDS</span></div><div><span>Crédit net après confirmation</span><span>${fmtMoney(net)} GDS</span></div>`:`<div><span>Frais VAlex (5 %)</span><span>${fmtMoney(fee)} GDS</span></div><div><span>Montant envoyé vers ${MN[method]}</span><span>${fmtMoney(net)} GDS</span></div><div><span>Total débité du portefeuille</span><span>${fmtMoney(charge)} GDS</span></div>`}
 <div><span>${isIn?'Solde après recharge':'Solde après retrait'}</span><span>${fmtMoney(isIn?S.bal+net:S.bal-charge)} GDS</span></div></div>
 <div class="wallet-progress" id="payment-progress" hidden role="status" aria-live="polite"><div class="wallet-progress__ring" aria-hidden="true"></div><div><p id="payment-progress-message">Préparation de votre demande…</p><small>Temps écoulé : <b id="payment-progress-time">0 s</b></small></div></div>
 <p class="err" id="err" role="alert"></p><button class="cta" id="ok">Confirmer</button><button class="ghost" id="cancel">Annuler</button>`;
@@ -398,7 +398,7 @@ async function submit(a,tel,key){
       return;
     }
     const d=await call('/withdrawals',{method:'POST',body:JSON.stringify({amount:a,idempotency_key:key})});
-    const estimatedNet=Number(d.payout_amount_gds)||Math.round((a-Math.round(a*500)/10000)*100)/100;
+    const estimatedNet=Number(d.payout_amount_gds)||a;
     const resultText=(d.status==='paid'?'Retrait confirmé. ':'Demande acceptée, confirmation finale en attente. ')+fmtMoney(estimatedNet)+' GDS net estimés vers '+MN[S.payout.method]+' ('+S.payout.phone_masked+').'+' Ne soumettez pas une deuxième demande avant la clôture de celle-ci.';
     done(d.status==='paid'?'Retrait confirmé':'Retrait en cours de confirmation',resultText,valexRef(d.reference));load();
   }catch(e){
@@ -421,8 +421,8 @@ function setupPayout(){
 }
 function openTransfer(){
  $('st').textContent='Envoyer de l’argent VAlex';
- $('sb').innerHTML='<p class="hint">Transfert interne sans frais de passerelle. VAlex retient une commission de 5 % sur le montant envoyé.</p><div class="fld"><label for="to-user">Numéro VAlex ou nom d’utilisateur</label><input class="inp" id="to-user" autocomplete="off" placeholder="+(487) 1234567 ou @nom"></div><div class="fld"><label for="transfer-amt">Montant brut (GDS)</label><input class="inp" id="transfer-amt" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="Minimum 1 GDS"></div><div class="sum" id="transfer-preview"></div><p class="err" id="err" role="alert"></p><button class="cta" id="transfer-go">Confirmer le transfert</button><button class="ghost" id="cancel">Annuler</button>';
- const preview=()=>{const a=Math.floor(Number($('transfer-amt').value)||0),fee=Math.round(a*500)/10000,net=a-fee;$('transfer-preview').innerHTML='<div><span>Commission VAlex (5 %)</span><span>'+fmtMoney(fee)+' GDS</span></div><div><span>Net destinataire</span><span>'+fmtMoney(net)+' GDS</span></div><div><span>Total débité</span><span>'+fmtMoney(a)+' GDS</span></div>'};
+ $('sb').innerHTML='<p class="hint">Transfert interne sans frais de passerelle. VALEX retient une commission de 3,5 % sur le montant envoyé.</p><div class="fld"><label for="to-user">Numéro VAlex ou nom d’utilisateur</label><input class="inp" id="to-user" autocomplete="off" placeholder="+(487) 1234567 ou @nom"></div><div class="fld"><label for="transfer-amt">Montant brut (GDS)</label><input class="inp" id="transfer-amt" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="Minimum 1 GDS"></div><div class="sum" id="transfer-preview"></div><p class="err" id="err" role="alert"></p><button class="cta" id="transfer-go">Confirmer le transfert</button><button class="ghost" id="cancel">Annuler</button>';
+ const preview=()=>{const a=Math.floor(Number($('transfer-amt').value)||0),fee=Math.round(a*350)/10000,net=a-fee;$('transfer-preview').innerHTML='<div><span>Commission VALEX (3,5 %)</span><span>'+fmtMoney(fee)+' GDS</span></div><div><span>Net destinataire</span><span>'+fmtMoney(net)+' GDS</span></div><div><span>Total débité</span><span>'+fmtMoney(a)+' GDS</span></div>'};
  $('transfer-amt').oninput=preview;preview();$('cancel').onclick=closeSheet;
  const transferIntentStorageKey='valex_wallet_transfer_intent_v1';
  const getTransferIntent=(ownerId,signature)=>{
