@@ -144,10 +144,10 @@ test("catalog cards identify books, e-books and courses instead of showing physi
 
 test("order items preserve digital type and the course syllabus at purchase time", () => {
   assert.match(migration, /ADD COLUMN IF NOT EXISTS digital_kind text NOT NULL DEFAULT 'file'/);
-  assert.match(migration, /ADD COLUMN IF NOT EXISTS course_outline jsonb NOT NULL DEFAULT '\\[\\]'::jsonb/);
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS course_outline jsonb NOT NULL DEFAULT '\[\]'::jsonb/);
   assert.match(migration, /pr\.digital_kind as dkind/);
   assert.match(migration, /pr\.course_outline as course_outline/);
-  assert.match(migration, /coalesce\(v\.course_outline,'\\[\\]'::jsonb\)/);
+  assert.match(migration, /coalesce\(v\.course_outline,'\[\]'::jsonb\)/);
   assert.match(site, /const courseCard=courseItems\.length/);
   assert.match(site, /item\.course_outline/);
   assert.match(site, /J'ai accédé au contenu numérique/);
@@ -163,7 +163,7 @@ test("paid digital products and their files cannot be deleted out from under exi
 
 test("seller digital-order actions do not ask for physical shipment", () => {
   const sellerStart = site.indexOf("  async orders(){");
-  const sellerEnd = site.indexOf("\\n  async settings(){", sellerStart);
+  const sellerEnd = site.indexOf("\n  async settings(){", sellerStart);
   const seller = site.slice(sellerStart, sellerEnd);
   assert.match(seller, /const digitalOnly=/);
   assert.match(seller, /Contenu numérique/);
