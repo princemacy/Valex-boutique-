@@ -3711,8 +3711,10 @@ const V={
       status:p?p.status:'draft',
       vars: p ? variants.map(v=>({id:v.id,size:v.size||'',color:v.color||'',price:fromCents(v.price_cents),lot3:v.lot3_cents?fromCents(v.lot3_cents):'',lot12:v.lot12_cents?fromCents(v.lot12_cents):'',stock:v.stock,measures:v.measures||{},open:false}))
               : [{id:null,size:'',color:'',price:'',lot3:'',lot12:'',stock:1,measures:{},open:true}],
-      imgs: images.map(i=>({id:i.id,path:i.storage_path,is_primary:i.is_primary,color:i.color||''})), barcode:p?(p.barcode||''):'',
+      imgs: images.map(i=>({id:i.id,path:i.storage_path,is_primary:i.is_primary,color:i.color||'',variant_id:i.variant_id||null})), barcode:p?(p.barcode||''):'',
       video: p?p.video_path:null, colorLabel:p?(p.color_label||''):'', group:p?(p.group_id||null):null, ship:p?(p.ship_mode||'shop'):'shop', shipFee:p&&p.ship_fee_cents!=null?fromCents(p.ship_fee_cents):'', maxBuyer:p&&p.max_per_buyer?p.max_per_buyer:'', sellUnit:p?(p.sell_unit||'piece'):'piece', perPack:p&&p.units_per_pack?p.units_per_pack:'',
+      pieceMode:p?(p.piece_mode||'single'):'single', includedPieces:p&&Array.isArray(p.included_pieces)?p.included_pieces.slice():[], deliveryScope:p?(p.delivery_scope||'all'):'all', deliveryDepartments:p&&Array.isArray(p.delivery_departments)?p.delivery_departments.slice():[],
+      publicChoice:p?(p.audience==='enfant'?(p.kid_gender==='garcon'?'garcon':p.kid_gender==='fille'?'fille':p.age_group==='0-3'?'bebe':'enfant'):(p.audience==='mixte'?'unisexe':(p.audience||''))):'',
       removedVars:[], removedImgs:[], removedPaths:[]
     };
     let tab='info';
@@ -3720,6 +3722,9 @@ const V={
     const prof=()=>profOf(cat());
     const cols=()=>[...new Set(d.vars.map(v=>v.color).filter(Boolean))];
     const rayonOf=cid=>{const c=S.subs[cid];return c?S.subs[c.parent_id]:null;};
+    const PUBLISH_DEPTS=['Artibonite','Centre',\"Grand'Anse\",'Nippes','Nord','Nord-Est','Nord-Ouest','Ouest','Sud','Sud-Est'];
+    const compositionHTML=()=>'<details class="moreopt" style="margin-top:12px"><summary>Le produit comprend plusieurs pièces ? <span class="opt">— facultatif</span></summary><div class="field" style="margin-top:10px"><label for="pPieceMode">Composition vendue</label><select id="pPieceMode"><option value="single"'+(d.pieceMode==='single'?' selected':'')+'>Un seul article</option><option value="multiple"'+(d.pieceMode==='multiple'?' selected':'')+'>Un ensemble de plusieurs pièces</option></select></div><div id="pIncludedPieces"'+(d.pieceMode==='multiple'?'':' hidden')+'><div class="hint">Nommez les éléments réellement inclus dans le prix. Exemple : chemise + pantalon.</div>'+d.includedPieces.map((x,i)=>'<div class="row2" style="align-items:center"><input type="text" data-piece="1" value="'+esc(x)+'" maxlength="70" placeholder="Pièce '+(i+1)+'"><button type="button" class="btn btn--sm" data-remove-piece="'+i+'" aria-label="Retirer cette pièce">×</button></div>').join('')+'<button type="button" class="btn btn--sm" id="pAddPiece">+ Ajouter une pièce</button></div></details>';
+    const deliveryScopeHTML=()=>'<details class="moreopt" style="margin-top:10px"><summary>Limiter les départements de livraison ? <span class="opt">— facultatif</span></summary><label class="check" style="margin-top:9px"><input type="checkbox" id="pLimitDepartments"'+(d.deliveryScope==='limited'?' checked':'')+'> <span>Je ne livre que dans certains départements</span></label><div id="pDeliveryDepartments"'+(d.deliveryScope==='limited'?'':' hidden')+' style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px">'+PUBLISH_DEPTS.map(dep=>'<label class="check"><input type="checkbox" data-department="1" value="'+attr(dep)+'"'+(d.deliveryDepartments.includes(dep)?' checked':'')+'> <span>'+esc(dep)+'</span></label>').join('')+'</div></details>';
 
     this.set('<div class="phead enter"><div class="phead__t"><h1>'+(p?'Modifier le produit':'Nouveau produit')+'</h1>'+
       '<p>'+(p?'Modifié le '+new Date(p.updated_at).toLocaleDateString('fr-FR'):'Plus la fiche est précise, moins vous aurez de retours.')+'</p></div>'+
@@ -3749,9 +3754,22 @@ const V={
 
     function collect(){
       if(tab==='info'){
-        d.title=val('#pT'); d.category_id=val('#pS')||d.category_id; d.condition=val('#pE'); d.audience=val('#pA'); if($('#pBar'))d.barcode=val('#pBar').replace(/\D/g,''); if($('#pOcc')){d.occasions=$$('#pOcc input:checked').map(x=>x.value);} if($('#pAge'))d.age_group=val('#pAge'); if($('#pKg'))d.kid_gender=val('#pKg'); if($('#pPlus'))d.plus_size=$('#pPlus').checked;
+        d.title=val('#pT'); d.category_id=val('#pS')||d.category_id; d.condition=val('#pE'); d.publicChoice=val('#pA');
+        if(d.publicChoice==='femme'){d.audience='femme';d.kid_gender=null;d.age_group=null;}
+        else if(d.publicChoice==='homme'){d.audience='homme';d.kid_gender=null;d.age_group=null;}
+        else if(d.publicChoice==='garcon'){d.audience='enfant';d.kid_gender='garcon';}
+        else if(d.publicChoice==='fille'){d.audience='enfant';d.kid_gender='fille';}
+        else if(d.publicChoice==='bebe'){d.audience='enfant';d.kid_gender='mixte';d.age_group='0-3';}
+        else if(d.publicChoice==='unisexe'){d.audience='mixte';d.kid_gender=null;d.age_group=null;}
+        else if(d.publicChoice==='enfant'){d.audience='enfant';d.kid_gender=null;}
+        if($('#pBar'))d.barcode=val('#pBar').replace(/\D/g,''); if($('#pOcc')){d.occasions=$$('#pOcc input:checked').map(x=>x.value);} if($('#pAge'))d.age_group=val('#pAge'); if($('#pPlus'))d.plus_size=$('#pPlus').checked;
+        if($('#pPieceMode'))d.pieceMode=val('#pPieceMode');
+        if($('#pIncludedPieces'))d.includedPieces=$$('#pIncludedPieces input[data-piece]').map(x=>String(x.value||'').trim()).filter(Boolean);
+        if($('#pLimitDepartments'))d.deliveryScope=$('#pLimitDepartments').checked?'limited':'all';
+        if($('#pDeliveryDepartments'))d.deliveryDepartments=$$('#pDeliveryDepartments input[data-department]:checked').map(x=>x.value);
+        if(d.deliveryDepartments.length===10){d.deliveryScope='all';d.deliveryDepartments=[];}
         d.price=val('#pP'); d.description=val('#pD');
-        { const r=document.querySelector('input[name=shipm]:checked'); if(r)d.ship=r.value; if($('#pShip'))d.shipFee=$('#pShip').value; if($('#pCol'))d.colorLabel=$('#pCol').value.trim(); if($('#pU'))d.sellUnit=$('#pU').value; if($('#pN'))d.perPack=$('#pN').value; if($('#pMax'))d.maxBuyer=$('#pMax').value; }
+        { const r=document.querySelector('input[name=shipm]:checked'); if(r)d.ship=r.value; if($('#pShip'))d.shipFee=$('#pShip').value; if($('#pU'))d.sellUnit=$('#pU').value; if($('#pN'))d.perPack=$('#pN').value; }
       } else if(tab==='var'){
         d.has_variants=$('#hv')?$('#hv').checked:d.has_variants;
         d.vars.forEach((v,i)=>{
@@ -3796,7 +3814,7 @@ const V={
         '<div class="field"><label for="pE">État <span class="req">*</span></label><select id="pE">'+
         CONDITIONS.map(x=>'<option'+(x===d.condition?' selected':'')+'>'+x+'</option>').join('')+'</select></div>'+
         '<div class="field"><label for="pA">Pour qui ?</label><select id="pA"><option value="">Choisir…</option>'+
-        [['femme','Femme'],['homme','Homme'],['enfant','Enfant'],['mixte','Tout le monde']].map(([k,l])=>'<option value="'+k+'"'+(k===d.audience?' selected':'')+'>'+l+'</option>').join('')+
+        [['femme','Femme'],['homme','Homme'],['garcon','Garçon'],['fille','Fille'],['bebe','Bébé'],['enfant','Enfant (à préciser)'],['unisexe','Unisexe']].map(([k,l])=>'<option value="'+k+'"'+(k===d.publicChoice?' selected':'')+'>'+l+'</option>').join('')+
         '</select><div class="hint">Sert aux onglets Femmes, Hommes, Enfants de l\'accueil.</div></div>'+
         '<details class="moreopt"><summary>Plus d\'options <span class="opt">— facultatif</span></summary><p class="t-small" style="margin:6px 0 12px">L\'occasion fait apparaître l\'article dans les tuiles Travail, Église, Fête… des onglets Femmes et Hommes. L\'âge et fille/garçon servent à l\'onglet Enfants.</p>'+
         '<div class="field"><label>Occasions <span class="opt">— facultatif</span></label><div class="occsel" id="pOcc">'+OCCASIONS.map(([k,l])=>'<label><input type="checkbox" value="'+k+'"'+((d.occasions||[]).includes(k)?' checked':'')+'>'+l+'</label>').join('')+'</div></div>'+
@@ -3806,9 +3824,10 @@ const V={
         '<div class="row2"><div class="field"><label for="pP">Prix en GDS <span class="req">*</span></label>'+
         '<input type="number" id="pP" min="0" step="25" value="'+esc(d.price)+'" inputmode="decimal" placeholder="2500"><div class="err">Prix supérieur à zéro.</div></div>'+
         '<div class="field"><label>Prix barré</label><div class="hint" style="margin-top:4px">Automatique : il apparaît si vous baissez votre prix, une seule fois, après 7 jours au prix d\'origine.</div></div></div>'+
-        '<div class="field" style="margin-bottom:0"><label for="pD">Description</label>'+
-        '<textarea id="pD" placeholder="Matière, coupe, défauts éventuels…">'+esc(d.description)+'</textarea>'+
-        '<div class="hint">Signalez les défauts. Un acheteur prévenu ne réclame pas.</div></div>'+sellUnitHTML(d)+colorLabelHTML(d)+payModeHTML(d)+shipHTML(d);
+        '<div class="field" style="margin-bottom:0"><label for="pD">Description en créole haïtien <span class="req">*</span></label>'+
+        '<textarea id="pD" required placeholder="Dekri materyèl, fòm, itilizasyon ak nenpòt defo pwodwi a…">'+esc(d.description)+'</textarea>'+
+        '<div class="btn-row" style="margin-top:7px"><button class="btn btn--sm" type="button" id="pDescAI">'+ico('sparkles',2)+' Rédiger en kreyòl avec l’IA</button></div>'+
+        '<div class="hint">Ekri enfòmasyon ki vre sèlman. Pa ajoute mak, materyèl oswa garanti si ou pa sèten.</div></div>'+compositionHTML()+sellUnitHTML(d)+payModeHTML()+shipHTML(d)+deliveryScopeHTML();
       },
       var:()=>{
         const f=prof().fields;
@@ -3821,8 +3840,7 @@ const V={
         (d.has_variants?'<button class="btn btn--sm" id="addVar">+ Ajouter une variante</button>':'')+
         (f.length?'<p class="t-small" style="margin-top:12px">Mesurez l\'article posé à plat, sans l\'étirer. C\'est ce que l\'acheteur comparera à un vêtement qu\'il possède déjà.</p>':'');
       },
-      pho:()=>'<p class="t-small" style="margin-bottom:12px">Jusqu\'à 8 photos. La première sert de vignette. Fond clair, lumière du jour, l\'article seul. La vidéo se publie depuis l\'onglet Vidéos.</p>'+
-        (cols().length>1?'<div class="field"><label for="pColFor">Les prochaines photos sont pour la couleur</label><select id="pColFor"><option value="">Toutes les couleurs</option>'+cols().map(c=>'<option'+(c===(window.__photoColor||'')?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select><div class="hint">Le client verra ces photos en touchant la couleur.</div></div>':'')+
+      pho:()=>'<p class="t-small" style="margin-bottom:12px">Ajoutez une photo générale ou associez chaque photo à une variante précise. La première photo générale sert de vignette.</p>'+
         '<div class="btn-row" style="margin-bottom:12px"><label class="btn btn--pri btn--sm" for="pCam">'+ico('image',2)+'Prendre une photo</label><label class="btn btn--sm" for="pPh">Choisir dans la galerie</label></div>'+
         '<div class="shots" id="shots"></div><input type="file" id="pPh" accept="image/*" multiple class="sr"><input type="file" id="pCam" accept="image/*" capture="environment" class="sr">'
     };
@@ -3864,10 +3882,10 @@ const V={
       const b=$('#shots'); if(!b)return;
       b.innerHTML=d.imgs.map((im,i)=>'<div class="shot"><img src="'+attr(prodImg(im.path))+'" alt="">'+
         '<button class="x" data-rmi="'+attr(i)+'">×</button>'+(i===0?'<span class="main-tag">Vignette</span>':'')+
-        (cols().length>1?'<select class="shotcol" data-ci="'+attr(i)+'"><option value="">Toutes couleurs</option>'+cols().map(c=>'<option'+(c===im.color?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select>':'')+'</div>').join('')+
+        (d.has_variants?'<select class="shotvariant" data-vi="'+attr(i)+'" aria-label="Variante de cette photo"><option value="">Photo générale</option>'+d.vars.map((v,vi)=>{const key=v.id||('new:'+vi),label=[v.size,v.color].filter(Boolean).join(' · ')||('Variante '+(vi+1));return '<option value="'+attr(key)+'"'+(String(im.variant_id||'')===String(key)?' selected':'')+'>'+esc(label)+'</option>';}).join('')+'</select>':'')+'</div>').join('')+
         (d.imgs.length<8?'<button class="shot shot--add" id="addShot"><span style="font-size:20px">+</span>Ajouter</button>':'');
       const a=$('#addShot'); if(a)a.onclick=()=>$('#pPh').click();
-      b.querySelectorAll('[data-ci]').forEach(x=>x.onchange=()=>{d.imgs[+x.dataset.ci].color=x.value;});
+      b.querySelectorAll('[data-vi]').forEach(x=>x.onchange=()=>{d.imgs[+x.dataset.vi].variant_id=x.value||null;});
       b.querySelectorAll('[data-rmi]').forEach(x=>x.onclick=()=>{
         const im=d.imgs[+x.dataset.rmi];
         if(im.id)d.removedImgs.push(im.id);
@@ -3881,6 +3899,11 @@ const V={
         subSelect();
         $('#pR').onchange=()=>{d.category_id='';subSelect();collect();score();};
         $('#pS').onchange=()=>{d.category_id=$('#pS').value;$('#profH').textContent='Tailles proposées : '+(prof().sizes||SIZES).join(', ')+'.';score();};
+        const descAI=$('#pDescAI'); if(descAI)descAI.onclick=async()=>{collect();if(!String(d.title||'').trim())return toast('Ajoutez d’abord le nom du produit.');descAI.disabled=true;const old=descAI.innerHTML;descAI.textContent='Rédaction en kreyòl…';try{const out=await callAI('describe',{title:d.title,category:(cat()||{}).label||'',details:d.description||'',language:'ht'});if(out&&out.description){d.description=String(out.description).trim();const field=$('#pD');if(field)field.value=d.description;score();toast('Description en kreyòl proposée. Relisez-la avant de publier.');}}finally{descAI.disabled=false;descAI.innerHTML=old;}};
+        const pieceMode=$('#pPieceMode');if(pieceMode)pieceMode.onchange=()=>{d.pieceMode=pieceMode.value;const block=$('#pIncludedPieces');if(block)block.hidden=d.pieceMode!=='multiple';};
+        const addPiece=$('#pAddPiece');if(addPiece)addPiece.onclick=()=>{collect();d.includedPieces.push('');paint();};
+        $$('[data-remove-piece]').forEach(b=>b.onclick=()=>{collect();d.includedPieces.splice(Number(b.dataset.removePiece),1);paint();});
+        const limited=$('#pLimitDepartments');if(limited)limited.onchange=()=>{const block=$('#pDeliveryDepartments');if(block)block.hidden=!limited.checked;};
         ['#pT','#pP','#pD'].forEach(s=>{const e=$(s);if(e)e.addEventListener('input',()=>{collect();score();});});
         const bh=t=>{const e=$('#barH'); if(e)e.textContent=t;};
         const fillBar=async code=>{ if(!code)return; $('#pBar').value=code; bh('Recherche du produit…');
@@ -3920,12 +3943,12 @@ const V={
           const fs=Array.from(e.target.files).slice(0,8-d.imgs.length);
           for(const f of fs){
             try{ toast('Envoi…'); const path=await upload('product-images',f,1100,.78,{productId:p?p.id:null});
-              d.imgs.push({id:null,path:path,is_primary:d.imgs.length===0,color:window.__photoColor||''}); }
+              d.imgs.push({id:null,path:path,is_primary:d.imgs.length===0,color:'',variant_id:null}); }
             catch(err){ fail(err,'Photo'); }
           }
           e.target.value=''; shots(); score();};
         $('#pCam').onchange=$('#pPh').onchange;
-        const pcf=$('#pColFor'); if(pcf)pcf.onchange=e=>{window.__photoColor=e.target.value;};
+        
       }
       score();
     }
@@ -3936,13 +3959,15 @@ const V={
     async function persist(status){
       if(S.partnerContext) status = p ? p.status : 'draft';
       collect();
-      if(!String(d.title).trim()||!(Number(d.price)>0)){
+      if(!String(d.title).trim()||!(Number(d.price)>0)||!String(d.description||'').trim()){
         tab='info'; $$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info'))); paint();
         req('#pT',v=>v.trim().length>0); req('#pP',v=>Number(v)>0);
-        return toast('Il faut au minimum un nom et un prix.');
+        return toast('Le nom, le prix et la description en kreyòl sont obligatoires.');
       }
 
       if(status==='published'&&!d.imgs.length&&(!S.partnerContext||partnerPerms.has('media.manage')))return toast('Ajoutez au moins une photo avant de publier.');
+      if(d.pieceMode==='multiple'&&(!Array.isArray(d.includedPieces)||d.includedPieces.length<2||d.includedPieces.some(x=>!String(x||'').trim()))){tab='info';$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info')));paint();return toast('Décrivez au moins deux pièces incluses dans cet ensemble.');}
+      if(d.deliveryScope==='limited'&&(!Array.isArray(d.deliveryDepartments)||d.deliveryDepartments.length<1||d.deliveryDepartments.length>9)){tab='info';$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info')));paint();return toast('Choisissez entre un et neuf départements, ou désactivez la restriction.');}
       if(d.sellUnit&&d.sellUnit!=='piece'&&!(Number(d.perPack)>=2)){ tab='info'; $$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info'))); paint(); req('#pN',v=>Number(v)>=2); return toast('Indiquez combien d\'unités contient une '+d.sellUnit+'.'); }
       if(d.ship==='shop'){
         const {data:shopDelivery,error:shopDeliveryError}=await sb.from('shop_delivery').select('mode,fee_cents').eq('shop_id',S.shop.id).maybeSingle();
@@ -3982,7 +4007,8 @@ const V={
           condition:d.condition, barcode:d.barcode||null, audience:d.audience||null, occasions:d.occasions||[], age_group:d.age_group||null, kid_gender:d.kid_gender||null, plus_size:!!d.plus_size, status:keepDraft?'draft':status, has_variants:d.has_variants,
           base_price_cents:toCents(d.price),
           published_at: keepDraft ? null : (status==='published' ? (p&&p.published_at?p.published_at:now()) : null),
-          video_path: d.video||null, pay_mode: null, cod_ok: false, color_label: d.colorLabel||null, ship_mode: d.ship==='shop'?null:d.ship, ship_fee_cents: d.ship==='fee'?toCents(d.shipFee):null, sell_unit: d.sellUnit||'piece', units_per_pack: d.sellUnit&&d.sellUnit!=='piece'&&Number(d.perPack)>=2?Math.round(Number(d.perPack)):null, max_per_buyer: Number(d.maxBuyer)>=1?Math.round(Number(d.maxBuyer)):null
+          video_path: d.video||null, pay_mode: null, cod_ok: false, color_label: d.colorLabel||null, ship_mode: d.ship==='shop'?null:d.ship, ship_fee_cents: d.ship==='fee'?toCents(d.shipFee):null, sell_unit: d.sellUnit||'piece', units_per_pack: d.sellUnit&&d.sellUnit!=='piece'&&Number(d.perPack)>=2?Math.round(Number(d.perPack)):null, max_per_buyer: Number(d.maxBuyer)>=1?Math.round(Number(d.maxBuyer)):null,
+          piece_mode:d.pieceMode==='multiple'?'multiple':'single', included_pieces:d.pieceMode==='multiple'?d.includedPieces.map(x=>String(x).trim()):[], delivery_scope:d.deliveryScope==='limited'?'limited':'all', delivery_departments:d.deliveryScope==='limited'?d.deliveryDepartments:[]
         };
         let pid=id;
         if(id){
@@ -4002,8 +4028,8 @@ const V={
           const {data:def}=await sb.from('product_variants').select('id').eq('product_id',pid).limit(1);
           const payload={product_id:pid,size:null,color:null,lot3_cents:v.lot3?toCents(v.lot3):null,lot12_cents:v.lot12?toCents(v.lot12):null,price_cents:toCents(v.price||d.price),
             stock:Number(v.stock)||0,measures:v.measures,is_default:true,position:0};
-          if(def&&def.length){ const {error}=await sb.from('product_variants').update(payload).eq('id',def[0].id); if(error)throw error; }
-          else { const {error}=await sb.from('product_variants').insert(payload); if(error)throw error; }
+          if(def&&def.length){ const {error}=await sb.from('product_variants').update(payload).eq('id',def[0].id); if(error)throw error; v.id=def[0].id; }
+          else { const {data:created,error}=await sb.from('product_variants').insert(payload).select('id').single(); if(error)throw error; if(created)v.id=created.id; }
           /* Une bascule variantes → simple laisse des lignes en trop. */
           if(def&&def.length){
             const keep=def[0].id;
@@ -4018,7 +4044,7 @@ const V={
               price_cents:toCents(v.price||d.price),stock:Number(v.stock)||0,lot3_cents:v.lot3?toCents(v.lot3):null,lot12_cents:v.lot12?toCents(v.lot12):null,
               measures:v.measures,is_default:i===0,position:i};
             if(v.id){ const {error}=await sb.from('product_variants').update(payload).eq('id',v.id); if(error)throw error; }
-            else { const {error}=await sb.from('product_variants').insert(payload); if(error)throw error; }
+            else { const {data:created,error}=await sb.from('product_variants').insert(payload).select('id').single(); if(error)throw error; if(created)v.id=created.id; }
           }
           /* Si l'article vient de passer en variantes, la variante
              par défaut créée par le déclencheur doit disparaître. */
@@ -4030,9 +4056,10 @@ const V={
         if(d.removedPaths.length)await releaseMediaByPaths(d.removedPaths,'photo retiree');
         for(let i=0;i<d.imgs.length;i++){
           const im=d.imgs[i];
-          if(im.id){ await sb.from('product_images').update({position:i,is_primary:i===0,color:im.color||null}).eq('id',im.id); }
-          else { const {error}=await sb.from('product_images').insert({product_id:pid,storage_path:im.path,position:i,is_primary:i===0,color:im.color||null});
-                 if(error)throw error; }
+          const assigned=im.variant_id?String(im.variant_id):'';
+          const variantId=assigned.startsWith('new:')?(d.vars[Number(assigned.slice(4))]||{}).id||null:(assigned||null);
+          if(im.id){ const {error}=await sb.from('product_images').update({position:i,is_primary:i===0,color:im.color||null,variant_id:variantId}).eq('id',im.id); if(error)throw error; }
+          else { const {error}=await sb.from('product_images').insert({product_id:pid,storage_path:im.path,position:i,is_primary:i===0,color:im.color||null,variant_id:variantId}); if(error)throw error; }
         }
         let autoPublished=false;
         if(keepDraft&&mediaModeration.pending===0&&mediaModeration.rejected===0&&mediaModeration.approved>0){
@@ -6331,8 +6358,10 @@ V.product=async function(id){
   const colors=[...new Set(variants.map(v=>v.color).filter(Boolean))];
   const prices=variants.filter(v=>demo||v.stock>0).map(v=>v.price_cents), minP=Math.min(...prices), maxP=Math.max(...prices);
   /* photos de la couleur choisie seulement : les autres ne se chargent qu'au clic */
-  const mediaFor=()=>{ const c=sel&&sel.color; let im=images.filter(x=>!x.color||x.color===c);
-    const own=images.filter(x=>x.color&&x.color===c); if(own.length)im=own.concat(images.filter(x=>!x.color));
+  const mediaFor=()=>{ const c=sel&&sel.color, exact=sel?images.filter(x=>x.variant_id===sel.id):[];
+    const color=images.filter(x=>x.color&&x.color===c&&(!sel||x.variant_id!==sel.id));
+    const shared=images.filter(x=>!x.variant_id&&!x.color);
+    let im=exact.length?exact.concat(shared):color.length?color.concat(shared):images.filter(x=>!x.variant_id);
     if(!im.length)im=images; const m=im.map(x=>({k:'i',src:prodImg(x.storage_path)}));
     if(p.video_path)m.unshift({k:'v',src:imgUrl('product-videos-public',p.video_path),poster:m[0]&&m[0].src}); return m; };
   let media=mediaFor(), cur=0;
@@ -6399,7 +6428,7 @@ V.product=async function(id){
         '<button class="btn btn--pri btn--lg" id="buyNow"'+(stock>0&&!demo?'':' disabled')+'>Acheter</button>')+'</div>');
 
     $$('.gal__thumbs button').forEach(b=>b.onclick=()=>{cur=+b.dataset.i;$('#galMain').innerHTML=mainHtml(media[cur]);$$('.gal__thumbs button').forEach(x=>x.classList.toggle('on',x===b));});
-    $$('#vSize button').forEach(b=>b.onclick=()=>{const nv=variants.find(v=>v.size===b.dataset.size&&(!sel||!sel.color||v.color===sel.color)&&(demo||v.stock>0))||variants.find(v=>v.size===b.dataset.size&&(demo||v.stock>0)); if(nv){sel=nv;render();}});
+    $$('#vSize button').forEach(b=>b.onclick=()=>{const nv=variants.find(v=>v.size===b.dataset.size&&(!sel||!sel.color||v.color===sel.color)&&(demo||v.stock>0))||variants.find(v=>v.size===b.dataset.size&&(demo||v.stock>0)); if(nv){sel=nv;media=mediaFor();cur=0;render();}});
     $$('#vColor button').forEach(b=>b.onclick=()=>{const nv=variants.find(v=>v.color===b.dataset.color&&(!sel||!sel.size||v.size===sel.size)&&(demo||v.stock>0))||variants.find(v=>v.color===b.dataset.color&&(demo||v.stock>0));
       if(nv){const changed=!sel||sel.color!==nv.color; sel=nv; if(changed){media=mediaFor();cur=0;} render();}});
     $$('[data-lot]').forEach(b=>b.onclick=()=>{q=+b.dataset.lot;render();});
@@ -8366,12 +8395,14 @@ V.product=async function(id){
   await _p.apply(this,arguments);
   const vw=$('#view'); if(vw&&/^#\/produit\//.test(location.hash))vw.classList.add('pdp');
   const pid=String(id||'').split('?')[0];
-  const {data:pr}=await sb.from('products').select('shop_id,cod_ok,group_id,color_label,ship_mode,ship_fee_cents').eq('id',pid).maybeSingle(); if(!pr)return;
+  const {data:pr}=await sb.from('products').select('shop_id,cod_ok,group_id,color_label,ship_mode,ship_fee_cents,piece_mode,included_pieces,delivery_scope,delivery_departments').eq('id',pid).maybeSingle(); if(!pr)return;
   const [{data:sh},{data:dl},{data:sib}]=await Promise.all([sb.from('shops').select('city,return_policy').eq('id',pr.shop_id).maybeSingle(),
     sb.from('shop_delivery').select('express_city,terminal_ok,mode,fee_cents,allows_pickup,dept_fees,fees_may_vary').eq('shop_id',pr.shop_id).maybeSingle(),
     pr.group_id?sb.from('products').select('id,color_label,status,product_images(storage_path,is_primary,position)').eq('group_id',pr.group_id).eq('status','published'):Promise.resolve({data:[]})]);
   const chips=[];
   chips.push('<span class="dchip ok">'+ico('money',2)+'Paiement centralisé VAlex</span>');
+  if(pr.piece_mode==='multiple'&&Array.isArray(pr.included_pieces)&&pr.included_pieces.length>1)chips.push('<span class="dchip">'+ico('box',2)+'Comprend : '+pr.included_pieces.map(x=>esc(x)).join(' · ')+'</span>');
+  if(pr.delivery_scope==='limited'&&Array.isArray(pr.delivery_departments)&&pr.delivery_departments.length)chips.push('<span class="dchip">'+ico('truck',2)+'Livraison : '+pr.delivery_departments.map(x=>esc(x)).join(', ')+'</span>');
   if(dl&&dl.express_city)chips.push('<span class="dchip dhot">'+ico('bolt',2)+'Livré en moins d\'1 h à '+esc((sh||{}).city||'')+'</span>');
   if(dl&&dl.terminal_ok)chips.push('<span class="dchip">'+ico('bus',2)+'Envoi en province par bus</span>');
   if(sh)chips.push('<span class="dchip">'+ico('ret',2)+RET[sh.return_policy||'none']+'</span>');
@@ -8441,13 +8472,7 @@ V.assistant=async function(){ await _a.apply(this,arguments);
 
 /* ---------- Choix du paiement : géré par le checkout central VAlex ---------- */
 function payModeHTML(){
-  return '<section class="field payment-policy" id="pModeF" aria-labelledby="paymentPolicyTitle">'+
-    '<h3 id="paymentPolicyTitle">Paiement de la commande</h3>'+
-    '<div class="payment-policy__body">'+
-      '<span class="payment-policy__label">'+ico('shield',2)+' Paiement centralisé VAlex</span>'+
-      '<p>Le paiement se fait dans le parcours sécurisé de VAlex, lorsqu’il est activé en production. La commande n’est confirmée qu’après validation du paiement par le serveur.</p>'+
-      '<p class="hint">Ne demandez pas de transfert direct au vendeur pour une commande passée sur VAlex. La disponibilité du paiement est vérifiée au moment de commander.</p>'+
-    '</div></section>';
+  return '<p class="hint" id="pModeF" style="display:flex;gap:7px;align-items:center;margin:10px 0 0">'+ico('shield',1)+' <span><strong>Paiement sécurisé VAlex.</strong> La commande est confirmée après validation du serveur.</span></p>';
 }
 
 /* ---------- Une fiche par couleur (31/10) ---------- */
@@ -8640,7 +8665,7 @@ const UNITS={piece:'À la pièce',caisse:'Par caisse',carton:'Par carton',paquet
 function sellUnitHTML(d){
   return '<div class="row2" style="margin-top:16px"><div class="field"><label for="pU">Vendu</label><select id="pU">'+Object.entries(UNITS).map(([k,l])=>'<option value="'+k+'"'+((d.sellUnit||'piece')===k?' selected':'')+'>'+l+'</option>').join('')+'</select></div>'+
     '<div class="field" id="pNw"'+((d.sellUnit||'piece')==='piece'?' hidden':'')+'><label for="pN">Unités dans une '+esc(((d.sellUnit||'caisse')==='douzaine'?'douzaine':(d.sellUnit||'caisse')))+'</label><input type="number" id="pN" min="2" step="1" inputmode="numeric" value="'+esc(d.perPack||'')+'" placeholder="24"><div class="hint">Le prix indiqué plus haut est celui de la '+esc(d.sellUnit&&d.sellUnit!=='piece'?d.sellUnit:'caisse')+' entière.</div></div></div>'+
-    '<div class="field" style="margin-top:12px"><label for="pMax">Maximum par client et par jour <span class="opt">— facultatif</span></label><input type="number" id="pMax" min="1" step="1" inputmode="numeric" value="'+esc(d.maxBuyer||'')+'" placeholder="Pas de limite"><div class="hint">Pour les articles rares : un seul client ne peut pas tout acheter pour revendre plus cher.</div></div>';
+    '';
 }
 document.addEventListener('change',e=>{ if(e.target&&e.target.id==='pU'){ const w=$('#pNw'); if(w)w.hidden=e.target.value==='piece'; const n=$('#pN'); if(n&&e.target.value==='douzaine'&&!n.value)n.value=12; } });
 (function(){ const _p=V.product; V.product=async function(id){ await _p.apply(this,arguments);
