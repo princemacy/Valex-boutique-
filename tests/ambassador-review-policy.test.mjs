@@ -10,13 +10,16 @@ const application = {
     follower_count: 12,
     content_description: "Je publie des vidéos sur le gaming et des tests de produits.",
     collaboration_goal: "Présenter des produits VAlex utiles à ma communauté et générer des visites qualifiées.",
-    preferred_shop_categories: ["phones_accessories","electronics_computers"],
+    shop_search_status: "not_yet",
+    shop_interest_name: "",
+    preferred_shop_categories: ["tech","autre"],
     product_interests: "Téléphones, accessoires et petits équipements électroniques.",
     store_content_plan: "Je publierai des démonstrations courtes, des présentations de produits, des comparaisons honnêtes et des stories vers les boutiques.",
     posting_frequency: "weekly_1_2",
-    partnership_objectives: ["brand_awareness","shop_visits","sales"],
+    primary_partnership_objective: "shop_visits",
+    partnership_objectives: ["shop_visits"],
     partnership_rules_accepted: true,
-    partnership_rules_version: "2026-12-18-v1"
+    partnership_rules_version: "2026-12-18-v2"
   }
 };
 const searchResults = [{
@@ -127,4 +130,44 @@ test("missing or outdated partnership-rule acceptance blocks automatic approval"
     });
     assert.equal(result.status, "manual_review");
   }
+});
+
+test("a candidate can apply without a shop already identified", () => {
+  const result = decideAmbassadorReview({
+    application,
+    searchResults,
+    assessment: {
+      recommendation: "approve",
+      confidence: 0.97,
+      profile_match: true,
+      content_fit: true,
+      risk_flags: [],
+      summary_fr: "Le profil public correspond au compte déclaré."
+    }
+  });
+  assert.equal(application.application_data.shop_search_status, "not_yet");
+  assert.equal(result.status, "approved");
+});
+
+test("old or missing rules consent can never receive automatic approval", () => {
+  const stale = {
+    application_data: {
+      ...application.application_data,
+      partnership_rules_version: "2026-12-18-v1",
+    }
+  };
+  const result = decideAmbassadorReview({
+    application: stale,
+    searchResults,
+    assessment: {
+      recommendation: "approve",
+      confidence: 0.999,
+      profile_match: true,
+      content_fit: true,
+      risk_flags: [],
+      summary_fr: "Profil confirmé."
+    }
+  });
+  assert.equal(result.status, "manual_review");
+  assert.match(result.admin_notes_fr, /version actuelle des règles/i);
 });
