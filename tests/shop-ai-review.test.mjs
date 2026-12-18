@@ -36,6 +36,28 @@ test("shop review queue and protected decision RPC are service-role-only", () =>
   assert.match(migration, /interval '12 hours'/);
 });
 
+test("modern Supabase secret keys work without relying on JWT role claims", () => {
+  const fix = read("supabase/migrations/20261218113000_shop_ai_review_secret_key_authorization_fix.sql");
+  const claim = fix.slice(
+    fix.indexOf("CREATE OR REPLACE FUNCTION public.shop_ai_review_claim"),
+    fix.indexOf("REVOKE ALL ON FUNCTION public.shop_ai_review_claim")
+  );
+  const decide = fix.slice(
+    fix.indexOf("CREATE OR REPLACE FUNCTION public.shop_ai_review_decide"),
+    fix.indexOf("REVOKE ALL ON FUNCTION public.shop_ai_review_decide")
+  );
+  const guard = fix.slice(
+    fix.indexOf("CREATE OR REPLACE FUNCTION public.guard_shop"),
+    fix.indexOf("REVOKE ALL ON FUNCTION public.shop_ai_review_claim", fix.indexOf("CREATE OR REPLACE FUNCTION public.guard_shop"))
+  );
+  assert.doesNotMatch(claim, /request\.jwt\.claim\.role/);
+  assert.doesNotMatch(decide, /request\.jwt\.claim\.role/);
+  assert.match(decide, /set_config\('valex\.shop_ai_review', 'on', true\)/);
+  assert.match(guard, /current_setting\('valex\.shop_ai_review',true\)/);
+  assert.match(fix, /GRANT EXECUTE ON FUNCTION public\.shop_ai_review_claim\(integer,uuid\) TO service_role/);
+  assert.match(fix, /GRANT EXECUTE ON FUNCTION public\.shop_ai_review_decide\(uuid,text,numeric,text,text,text,integer\) TO service_role/);
+});
+
 test("the scheduled dispatcher uses Vault secrets and runs every minute", () => {
   const cron = read("supabase/migrations/20261218112100_shop_ai_review_cron_dispatch.sql");
   assert.match(cron, /cron\.schedule/);
