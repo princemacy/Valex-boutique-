@@ -1925,7 +1925,7 @@ const ADVANCED_AUTH_READY = true;
 /* ==========================================================
    1. OUTILS
    ========================================================== */
-const $=s=>document.querySelector(s), $=s=>Array.from(document.querySelectorAll(s)), $$=s=>Array.from(document.querySelectorAll(s));
+const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s)), $$$=s=>Array.from(document.querySelectorAll(s));
 const esc=t=>{const d=document.createElement('div');d.textContent=t==null?'':String(t);return d.innerHTML;};
 /* Valeur sûre dans un attribut HTML (src, href, data-*). */
 const attr=t=>String(t==null?'':t).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/'/g,'&#39;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
