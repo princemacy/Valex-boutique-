@@ -1391,7 +1391,7 @@ test("recharges acheteur: retenue 3%, montant net et limites 100 HTG à 1M HTG",
   assert.ok(js.includes("Retenue VALEX (3 %)"));
   assert.match(edge, /amountCents\s*<\s*10000\s*\|\|\s*amountCents\s*>\s*100000000/);
   assert.match(edge, /Math\.round\(amountCents\s*\*\s*300\s*\/\s*10000\)/);
-  assert.ok(edge.includes("net_amount_cents:netCents"));
+  assert.match(edge, /net_amount_cents\s*:\s*netCents/);
   assert.ok(policy.includes("rate_bps, payer, base"));
 });
 
