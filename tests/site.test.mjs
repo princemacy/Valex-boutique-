@@ -817,6 +817,21 @@ test("les boutiques suivies ne sont pas comptées deux fois", () => {
   assert.ok(html.includes("grid-template-columns:repeat(2,minmax(0,1fr))"));
 });
 
+
+test("les retraits MonCash et NatCash utilisent le paiement serveur avec idempotence", () => {
+  const wallet = site("buyer-wallet.js");
+  const payout = repoFile("supabase/functions/valex-kobara/index.ts");
+  const migration = repoFile("supabase/migrations/20261218012000_buyer_wallet_natcash_withdrawals.sql");
+  assert.match(wallet, /data-pm="natcash" aria-pressed="false">NatCash/);
+  assert.match(wallet, /isIn&&!tranzakAvailable/);
+  assert.match(wallet, /Retrait autorisé : 500 à 75 000 GDS/);
+  assert.doesNotMatch(payout, /if\(p\.method==="natcash"\)/);
+  assert.match(payout, /cfg\.base\+"\/withdrawals"/);
+  assert.match(payout, /"Idempotency-Key":apiIdempotencyKey/);
+  assert.match(payout, /buyer_wallet_withdraw_settle/);
+  assert.match(migration, /buyer_wallet_withdraw_settle/);
+});
+
 test("les contenus publics et les erreurs de paiement ne révèlent pas les détails internes", () => {
   const locale = site("locale.js");
   assert.doesNotMatch(locale, /Kobara/i);
