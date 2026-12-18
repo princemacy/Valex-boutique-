@@ -3847,19 +3847,43 @@ const V={
     }
 
     function score(){
-      const f=prof().fields;
-      const anyMes=d.vars.some(v=>f.some(([k])=>v.measures[k]));
-      const allMes=d.vars.every(v=>f.every(([k])=>v.measures[k]));
-      const has=[!!String(d.title).trim(), Number(d.price)>0, d.imgs.length>0, d.imgs.length>=2,
-        !!String(d.description).trim(), !f.length||anyMes, !f.length||allMes, d.vars.some(v=>Number(v.stock)>0)];
-      const n=Math.round(has.filter(Boolean).length/has.length*100);
-      const gf=$('#gF'); if(gf){gf.style.width=n+'%'; $('#gN').textContent=n+'%';}
+      const physical=d.productType==='physical';
+      const digital=d.productType==='digital';
+      const course=digital&&d.digitalKind==='course';
+      const service=d.productType==='service';
+      const hasTitle=!!String(d.title).trim();
+      const hasPrice=Number(d.price)>0;
+      const hasCover=d.imgs.length>0;
+      const hasDescription=!!String(d.description).trim();
+      const hasStock=d.vars.some(v=>Number(v.stock)>0);
+      const hasDigitalFile=d.digitalFiles.length>0;
+      const hasCourseInstructor=!!String(d.courseInstructor||'').trim();
+      const hasCourseOutline=d.courseOutline.some(module=>String(module.title||'').trim()&&(module.lessons||[]).some(lesson=>String(lesson||'').trim()));
+      const hasServiceDetails=Number(d.serviceDuration)>=15&&Number(d.serviceDuration)<=1440&&['online','seller_location','customer_location'].includes(d.serviceMode);
+      const fields=[hasTitle,hasPrice,hasCover,hasDescription];
+      if(physical)fields.push(hasStock);
+      if(digital)fields.push(hasDigitalFile);
+      if(course)fields.push(hasCourseInstructor,hasCourseOutline);
+      if(service)fields.push(hasServiceDetails);
+      const n=Math.round(fields.filter(Boolean).length/fields.length*100);
+      const gf=$('#gF');if(gf){gf.style.width=n+'%';$('#gN').textContent=n+'%';}
       const tips=[];
-      if(!d.imgs.length)tips.push('ajoutez une photo'); else if(d.imgs.length<2)tips.push('une deuxième photo rassure');
-      if(f.length&&!allMes)tips.push('complétez les mesures');
-      if(!String(d.description).trim())tips.push('écrivez deux lignes de description');
-      if(!d.vars.some(v=>Number(v.stock)>0))tips.push('indiquez au moins une quantité');
-      const gt=$('#gT'); if(gt)gt.textContent=tips.length?'Pour aller plus loin : '+tips.join(', ')+'.':'Fiche complète.';
+      if(!hasTitle)tips.push('ajoutez un nom clair');
+      if(!hasPrice)tips.push('indiquez le prix');
+      if(!hasCover)tips.push('ajoutez une photo de couverture');
+      if(!hasDescription)tips.push('rédigez une description utile');
+      if(physical&&!hasStock)tips.push('indiquez au moins une quantité');
+      if(digital&&!hasDigitalFile)tips.push('ajoutez le fichier qui sera livré après paiement');
+      if(course&&!hasCourseInstructor)tips.push('indiquez le formateur');
+      if(course&&!hasCourseOutline)tips.push('ajoutez un module et au moins une leçon');
+      if(service&&!hasServiceDetails)tips.push('précisez la durée et le mode de réalisation');
+      const f=prof().fields;
+      if(physical&&f.length&&d.has_variants){
+        const allMes=d.vars.every(v=>f.every(([k])=>String(v.measures[k]||'').trim()));
+        if(!allMes)tips.push('complétez les mesures des variantes si elles sont utiles');
+      }
+      const gt=$('#gT');
+      if(gt)gt.textContent=tips.length?'Pour terminer ou améliorer la fiche : '+tips.join(', ')+'.':'Les informations essentielles de cette fiche sont prêtes.';
     }
 
     const T={
