@@ -4668,7 +4668,7 @@ Object.assign(V,{
       '<div class="vrail" id="vids">'+'<div class="sk" style="height:200px;width:128px;flex:0 0 auto"></div>'.repeat(3)+'</div>'+
       '<div class="sechead"><h2>Nouveautés</h2><a class="more" href="#/explorer">Tout voir</a></div>'+
       '<div id="res">'+skeleton(6)+'</div>'+
-      '<div class="sechead"><h2>Boutiques vérifiées</h2><a class="more" href="#/boutiques">Toutes</a></div>'+
+      '<div class="sechead"><h2>Boutiques approuvées</h2><a class="more" href="#/boutiques">Toutes</a></div>'+
       '<div class="rail" id="shopsR"></div>'+
       '<a class="sellcard enter" href="'+(S.shop?'#/tableau-de-bord':'#/devenir-vendeur')+'" style="background-image:linear-gradient(90deg,rgba(17,17,17,.95) 30%,rgba(17,17,17,.2)),url('+IMG.b_vendeur+')">'+
         '<strong>'+(S.shop?'Votre boutique':'Vous avez quelque chose à vendre ?')+'</strong>'+
@@ -4677,7 +4677,7 @@ Object.assign(V,{
       '<div class="trust enter" style="margin-top:18px"><h1>Pourquoi VAlex</h1>'+
         '<div class="trust__pts"><span class="trust__pt" style="animation-delay:.1s">'+ico('ruler',2)+'Mesures réelles en cm</span>'+
         '<span class="trust__pt" style="animation-delay:.16s">'+ico('money',2)+'Paiement centralisé VAlex</span>'+
-        '<span class="trust__pt" style="animation-delay:.22s">'+ico('shield',2)+'Boutiques vérifiées une par une</span>'+
+        '<span class="trust__pt" style="animation-delay:.22s">'+ico('shield',2)+'Boutiques contrôlées par VAlex AI et le QG</span>'+
         '<span class="trust__pt" style="animation-delay:.28s">'+ico('pin',2)+'Vendeurs haïtiens</span></div></div>'+
       '<p class="t-small" style="text-align:center;margin-top:18px"><a href="/a-propos">À propos</a> · <a href="/faq">FAQ</a> · <a href="#/conditions">Conditions</a> · <a href="#/confidentialite">Confidentialité</a> · <a href="#/aide">Aide</a> · <a href="mailto:contact@valexboutique.store">Contact</a></p>');
     const q=$('#q'); q.addEventListener('keydown',e=>{if(e.key==='Enter'&&q.value.trim())go('#/recherche/'+encodeURIComponent(q.value.trim()));});
@@ -4717,7 +4717,7 @@ Object.assign(V,{
     this.set(skeleton(4,'shops'));
     const {data}=await sb.from('shops').select('id,name,slug,logo_url,city,department,activity,is_founder,is_demo').eq('status','approved').eq('is_active',true).order('approved_at',{ascending:false});
     const l=data||[];
-    this.set('<h1 class="t-h1 enter">Boutiques vérifiées</h1><p class="t-sub enter" style="margin-top:4px">Chaque boutique est vérifiée à la main avant d\'apparaître ici.</p>'+
+    this.set('<h1 class="t-h1 enter">Boutiques approuvées</h1><p class="t-sub enter" style="margin-top:4px"Chaque boutique passe par un contrôle automatique VAlex AI. Les dossiers ordinaires sont décidés en moins de 12 h ; les cas incertains restent privés et sont transmis au QG..</p>'+
       '<div class="plist" style="margin-top:14px">'+l.map((s,i)=>'<a class="pitem" href="#/boutique/'+attr(s.slug)+'" style="animation-delay:'+Math.min(i,10)*.04+'s">'+
       '<span class="pitem__img">'+(shopImg(s.logo_url)?'<img src="'+attr(shopImg(s.logo_url))+'" alt="">':'<b style="font-family:var(--ff-d);font-size:22px;color:var(--pine)">'+esc((s.name||'B')[0])+'</b>')+'</span>'+
       '<span class="pitem__b"><strong>'+esc(s.name)+'</strong><span class="t-small">'+esc(s.activity||'')+'</span>'+
@@ -8262,9 +8262,9 @@ V.verification=async function(){
   const {data:l}=await sb.from('verification_requests').select('*').eq('user_id',S.user.id).order('created_at',{ascending:false}).limit(1);
   const r=l&&l[0];
   if(S.shop.is_verified)return this.set('<div class="card"><div class="empty"><div class="empty__ic">'+ico('verified')+'</div><h3>Votre boutique est vérifiée</h3><p>Le badge apparaît sur votre page et sur vos articles.</p></div></div>');
-  if(r&&r.status==='pending')return this.set('<div class="ostate ostate--pending enter">'+ico('clock',2)+'<span>Demande envoyée le '+fdt(r.created_at)+'. Le QG la vérifie, en général sous 48 h. Vous serez prévenu.</span></div>');
+  if(r&&r.status==='pending')return this.set('<div class="ostate ostate--pending enter">'+ico('clock',2)+'<span>Demande du badge « Vérifiée par VAlex » envoyée le '+fdt(r.created_at)+'. Le QG contrôle les pièces d’identité séparément de l’activation commerciale automatique de votre boutique.</span></div>');
   const files={};
-  this.set('<div class="phead enter"><div class="phead__t"><h1>Vérifier ma boutique</h1><p>Vos documents restent privés : seul le QG VAlex les voit. Ils ne sont jamais affichés aux clients.</p></div></div>'+
+  this.set('<div class="phead enter"><div class="phead__t"><h1>Vérifier mon identité pour le badge VAlex</h1><p>Cette démarche concerne uniquement le badge « Vérifiée par VAlex ». Elle est distincte de l’activation commerciale de la boutique, contrôlée automatiquement. Vos documents restent privés et ne sont jamais affichés aux clients.</p></div></div>'+
     (r&&r.status==='rejected'?'<div class="ostate ostate--cancelled">'+ico('x',2)+'<span>Demande précédente refusée'+(r.note?' : '+esc(r.note):'')+'.</span></div>':'')+
     '<div class="card enter"><div class="card__b">'+
     [['idf','Pièce d\'identité (recto)','CIN, NIF, passeport ou permis. Bien lisible, sans reflet.',1],['self','Photo de vous avec la pièce','Tenez la pièce à côté de votre visage.',1],['shop','Photo de votre boutique physique','Facultatif : la devanture, si vous en avez une.',0]].map(([k,l,h,req])=>
@@ -11049,6 +11049,19 @@ const wiz={
             await loadSession();
           }catch(logoErr){console.warn('[VAlex] logo boutique différé',logoErr);toast('Boutique créée. Le logo n’a pas pu être envoyé ; ajoutez-le depuis « Ma boutique ».');}
         }
+        // Start AI shop screening immediately. The scheduled queue remains the
+        // recovery path if the browser closes or this request cannot complete.
+        const newShopId=shopRes&&shopRes.shop_id;
+        if(newShopId){
+          void sb.functions.invoke('valex-shop-review',{body:{action:'review',shopId:newShopId}})
+            .then(({data:reviewData,error:reviewError})=>{
+              if(reviewError){console.warn('[VAlex] contrôle IA de la boutique reporté',reviewError);return;}
+              if((reviewData?.results||[]).some(item=>item.shop_id===newShopId&&item.state==='approved')){
+                void loadSession().then(()=>paintNav()).catch(err=>console.warn('[VAlex] actualisation boutique après approbation',err));
+              }
+            })
+            .catch(reviewError=>console.warn('[VAlex] contrôle IA de la boutique reporté',reviewError));
+        }
       }
       busy('#nx',false);
       this.step=99; this.dir=1; this.render();
@@ -11064,7 +11077,7 @@ const wiz={
       <h2 class="t-h1">${buyer?'Bienvenue sur VAlex':esc(this.d.shop.name)+' est créée'}</h2>
       <p class="t-sub" style="margin-top:8px;max-width:36ch;margin-left:auto;margin-right:auto">
         ${buyer?'Votre compte est prêt. Parcourez les rayons et remplissez votre panier.'
-               :"Nous la vérifions (environ 24 h) avant de la rendre visible. Ajoutez vos produits dès maintenant : ils apparaîtront dès la validation."}</p>
+               :"VAlex AI analyse automatiquement votre boutique. La décision est normalement prise en moins de 12 h. Si le dossier est ambigu ou si un service rencontre un incident, il reste privé et passe au QG. Vous pouvez déjà préparer vos produits."}</p>
       ${!buyer&&this.refOk?'<div class="p47note ok" style="margin-top:12px;text-align:left">'+ico('check',2)+'<span>Votre parrain a bien été enregistré. Il touchera sa commission après vos livraisons confirmées.</span></div>':''}
       ${!buyer&&this.refError?'<div class="p47note warn" style="margin-top:12px;text-align:left">'+ico('alert',2)+'<span>'+esc(this.refError)+' Votre boutique est bien créée, sans parrain.</span></div>':''}
       <div class="btn-row" style="justify-content:center;margin-top:20px">
