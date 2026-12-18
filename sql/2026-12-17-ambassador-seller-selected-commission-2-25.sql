@@ -61,7 +61,7 @@ CREATE OR REPLACE FUNCTION public.influencer_shop_access_decide(
   p_access_level text,
   p_permissions text[],
   p_commission_rate_bps integer,
-  p_note text DEFAULT NULL
+  p_note text
 )
 RETURNS uuid
 LANGUAGE plpgsql
