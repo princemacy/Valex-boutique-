@@ -102,6 +102,7 @@ DECLARE
     'Contrôle du programme : VAlex peut demander des précisions, différer une décision ou suspendre/retirer l’accès au programme en cas d’informations fausses, de fraude, d’abus ou de non-respect des présentes règles.'
   );
   v_status text;
+  v_existing_application_data jsonb;
   v_id uuid;
   v_application_data jsonb;
 BEGIN
@@ -236,7 +237,7 @@ BEGIN
     RAISE EXCEPTION 'Confirmez l’exactitude des informations et votre autorisation sur ce compte.';
   END IF;
 
-  SELECT status INTO v_status
+  SELECT status,application_data INTO v_status,v_existing_application_data
   FROM public.influencer_ambassador_applications
   WHERE user_id = v_user
   FOR UPDATE;
@@ -247,9 +248,12 @@ BEGIN
   IF v_status = 'approved' THEN
     RAISE EXCEPTION 'Votre candidature est déjà approuvée. Contactez VAlex pour modifier votre profil.';
   END IF;
-  IF v_status = 'pending' THEN
+  IF v_status = 'pending'
+    AND coalesce(v_existing_application_data->>'partnership_rules_version','') = v_current_rules_version THEN
     RAISE EXCEPTION 'Votre candidature est déjà en cours d’examen. Attendez la décision de VAlex.';
   END IF;
+  -- A pending application created under an older rule version may be updated
+  -- once so the candidate can explicitly accept the current version.
 
   v_application_data := jsonb_build_object(
     'full_name',v_full_name,
@@ -304,6 +308,9 @@ BEGIN
     approval_email_error = NULL,
     updated_at = now()
   RETURNING id INTO v_id;
+
+  DELETE FROM private.influencer_ambassador_ai_reviews
+  WHERE application_id = v_id;
 
   INSERT INTO private.influencer_ambassador_terms_acceptances(
     application_id,user_id,terms_version,terms_snapshot,accepted_at
