@@ -195,23 +195,23 @@ BEGIN
     PERFORM public.influencer_shop_access_decide(
       v_access_request,true,'publisher',ARRAY['products.read']::text[],199,'Taux invalide CI'
     );
-    RAISE EXCEPTION 'Un taux inférieur à 2 % a été accepté.';
+    RAISE EXCEPTION 'Un taux inférieur à 2 %% a été accepté.';
   EXCEPTION WHEN OTHERS THEN
-    IF SQLERRM = 'Un taux inférieur à 2 % a été accepté.' THEN RAISE; END IF;
+    IF SQLERRM = 'Un taux inférieur à 2 %% a été accepté.' THEN RAISE; END IF;
   END;
   BEGIN
     PERFORM public.influencer_shop_access_decide(
       v_access_request,true,'publisher',ARRAY['products.read']::text[],2501,'Taux invalide CI'
     );
-    RAISE EXCEPTION 'Un taux supérieur à 25 % a été accepté.';
+    RAISE EXCEPTION 'Un taux supérieur à 25 %% a été accepté.';
   EXCEPTION WHEN OTHERS THEN
-    IF SQLERRM = 'Un taux supérieur à 25 % a été accepté.' THEN RAISE; END IF;
+    IF SQLERRM = 'Un taux supérieur à 25 %% a été accepté.' THEN RAISE; END IF;
   END;
 
   -- Valeur libre au centième: 17,25 % doit être conservé exactement.
   v_access_id := public.influencer_shop_access_decide(
     v_access_request,true,'publisher',ARRAY['products.read']::text[],1725,
-    '17,25 % choisi par le vendeur dans le test CI'
+    '17,25 %% choisi par le vendeur dans le test CI'
   );
 
   IF NOT EXISTS (
@@ -227,7 +227,7 @@ BEGIN
       AND shop_id=v_shop AND influencer_id=v_ambassador
       AND commission_rate_bps=1725
   ) THEN
-    RAISE EXCEPTION 'Le taux de 17,25 % choisi par le vendeur n’a pas été conservé.';
+    RAISE EXCEPTION 'Le taux de 17,25 %% choisi par le vendeur n’a pas été conservé.';
   END IF;
   v_primary_access_id := v_access_id;
 
