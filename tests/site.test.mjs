@@ -1225,8 +1225,8 @@ test("wallet buyer deposits keep the fixed 3% VALEX fee and Tranzak routing", ()
   assert.ok(wallet.includes("Crédit net"));
   assert.ok(wallet.includes('const functionName="valex-tranzak"'));
   assert.ok(edge.includes("feeCents = Math.round(amountCents * 300 / 10000)"));
-  assert.ok(edge.replace(/\\s/g, "").includes("charge_amount_cents:amountCents"));
-  assert.ok(edge.replace(/\\s/g, "").includes("net_amount_cents:netCents"));
+  assert.match(edge, /charge_amount_cents\s*:\s*amountCents/);
+  assert.match(edge, /net_amount_cents\s*:\s*netCents/);
   assert.ok(edge.includes("KOBARA") === false);
   assert.ok(wallet.includes("Montant du paiement"));
   assert.ok(wallet.includes("Confirmation en attente"));
