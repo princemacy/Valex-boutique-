@@ -1342,6 +1342,7 @@ Deno.serve(async (req) => {
         const parent = c.parent_id ? categoryMap.get(String(c.parent_id)) : null;
         return String(c.id) + " | " + (parent ? String(parent.label) + " > " : "") + String(c.label);
       }).join("\n").slice(0, 7000);
+      const kw = String(body.title || "").toLowerCase().split(/[^a-zà-ÿ0-9]+/).filter((w: string) => w.length > 3).slice(0, 3);
       let near = "";
       if (kw.length) { const { data: sim } = await admin.from("catalog_products").select("title,description,category_label,min_price_cents").or(kw.map((w: string) => `title.ilike.%${w.replace(/[%,()]/g, "")}%`).join(",")).limit(5);
         near = (sim || []).map((x: any) => `- ${x.title} (${x.category_label}, ${Math.round((x.min_price_cents || 0) / 100)} GDS) : ${(x.description || "").slice(0, 160)}`).join("\n"); }
