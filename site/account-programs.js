@@ -159,10 +159,16 @@ async function renderAmbassadorSection(page, client, user, application) {
     "Votre candidature Ambassadeur",
     "Présentez votre profil, les boutiques que vous souhaitez promouvoir et le contenu concret que vous comptez créer. Vous pouvez postuler même sans avoir encore trouvé de boutique partenaire."
   );
-  if (!application || application.status === "rejected") {
-    const saved = application?.application_data && typeof application.application_data === "object"
-      ? application.application_data : {};
+  const existingData = application?.application_data && typeof application.application_data === "object"
+    ? application.application_data : {};
+  const needsRulesUpdate = application?.status === "pending" &&
+    (existingData.partnership_rules_accepted !== true || existingData.partnership_rules_version !== RULES_VERSION);
+  if (!application || application.status === "rejected" || needsRulesUpdate) {
+    const saved = existingData;
     const form = add(section.body, make("form", null, "stack"));
+    if (needsRulesUpdate) {
+      message(form, "Les règles de partenariat ont été mises à jour. Votre candidature reste enregistrée, mais vous devez lire et accepter la nouvelle version pour poursuivre son examen.", "warning");
+    }
     const accountEmail = String(user?.email || "").trim();
 
     const identityCard = card(form, "1. Vos coordonnées", "Utilisez des coordonnées auxquelles VAlex pourra vous joindre.");
