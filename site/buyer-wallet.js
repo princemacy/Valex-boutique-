@@ -66,7 +66,7 @@ async function call(path,opt){
      window.sb.rpc("my_buyer_wallet"),
      window.sb.from("buyer_wallet_transactions").select("id,transaction_type,amount_cents,status,purpose,reference_id,provider,memo,created_at").order("created_at",{ascending:false}).limit(80),
      window.sb.from("buyer_wallet_topups").select("id,amount_cents,fee_cents,charge_amount_cents,net_amount_cents,status,method,provider,provider_payment_id,created_at,paid_at,expires_at").eq("user_id",userRes.data.user.id).order("created_at",{ascending:false}).limit(30),
-     window.sb.from("buyer_wallet_withdrawals").select("id,amount_cents,fee_cents,status,method,created_at,paid_at,provider_reference,provider_status,admin_note").eq("user_id",userRes.data.user.id).order("created_at",{ascending:false}).limit(30),
+     window.sb.from("buyer_wallet_withdrawals").select("id,amount_cents,fee_cents,status,method,created_at,paid_at,provider_status").eq("user_id",userRes.data.user.id).order("created_at",{ascending:false}).limit(30),
      window.sb.rpc("buyer_wallet_payout_get"),
      window.sb.rpc("my_buyer_wallet_identity")
    ]);
@@ -347,7 +347,7 @@ async function openSheet(m){
   $('sb').innerHTML=`<img class="bn" id="bn" src="${BN[m].moncash}" alt="${isIn?'Recharge':'Retrait'} par MonCash"><p class="hint" style="margin-top:12px">${isIn?'Solde actuel':'Disponible'} : <b>${fmt(S.bal)} GDS</b></p>
 <div class="fld"><label for="amt">Montant (GDS)</label><input class="inp" id="amt" type="number" inputmode="numeric" min="${min}" max="${isIn?max:''}" step="1" placeholder="Minimum ${fmt(min)}" autocomplete="off"></div>${isIn?'<p class="hint" id="fee-preview">Retenue VAlex estimée : 5 %</p>':'<p class="hint" id="withdraw-fee-preview">Frais VAlex : 5 % · frais de transfert : 5 %</p>'}
 <div class="fld"><div class="q">${(isIn?[100,500,1000,5000,10000,1000000]:[500,1000,5000]).map(v=>`<button type="button" data-v="${v}">${fmt(v)}</button>`).join('')}${isIn?'':'<button type="button" data-v="all">Tout retirer</button>'}</div></div>
-<div class="fld"><div class="lb">Moyen de paiement</div><div class="seg"><button type="button" aria-pressed="true" data-m="moncash">MonCash</button><button type="button" aria-pressed="false" data-m="natcash" ${isIn&&!tranzakAvailable?'disabled aria-disabled="true" title="Indisponible temporairement"':''}>NatCash${isIn&&!tranzakAvailable?' · Indisponible':''}</button></div></div>
+<div class="fld"><div class="lb">Moyen de paiement</div><div class="seg"><button type="button" aria-pressed="true" data-m="moncash">MonCash</button><button type="button" aria-pressed="false" data-m="natcash" ${isIn&&!tranzakAvailable?'disabled aria-disabled="true" title="Indisponible temporairement"':''}>${isIn&&!tranzakAvailable?'NatCash · Indisponible pour le moment':'NatCash'}</button></div></div>
 ${isIn?'':S.payout?'<div class="fld"><label>Numéro de retrait permanent</label><div class="hint">'+esc(S.payout.phone_masked)+' · '+esc(MN[S.payout.method])+'</div></div>':'<div class="fld"><label>Destination à enregistrer au premier retrait</label><div class="hint">Elle sera conservée pour ce compte.</div></div>'}
 <p class="err" id="err" role="alert"></p>
 <button class="cta" id="go">Continuer</button>
@@ -399,7 +399,7 @@ async function submit(a,tel,key){
     }
     const d=await call('/withdrawals',{method:'POST',body:JSON.stringify({amount:a,idempotency_key:key})});
     const estimatedNet=Number(d.payout_amount_gds)||Math.round((a-Math.round(a*500)/10000)*100)/100;
-    const resultText=(d.status==='paid'?'Retrait confirmé. ':'Demande acceptée, confirmation finale en attente. ')+fmtMoney(estimatedNet)+' GDS net estimés vers '+MN[S.payout.method]+' ('+S.payout.phone_masked+').'+(d.provider_reference?' Référence de transfert : '+d.provider_reference+'.':'')+' Ne soumettez pas une deuxième demande avant la clôture de celle-ci.';
+    const resultText=(d.status==='paid'?'Retrait confirmé. ':'Demande acceptée, confirmation finale en attente. ')+fmtMoney(estimatedNet)+' GDS net estimés vers '+MN[S.payout.method]+' ('+S.payout.phone_masked+').'+' Ne soumettez pas une deuxième demande avant la clôture de celle-ci.';
     done(d.status==='paid'?'Retrait confirmé':'Retrait en cours de confirmation',resultText,valexRef(d.reference));load();
   }catch(e){
     stopPaymentProgress();busy=false;
