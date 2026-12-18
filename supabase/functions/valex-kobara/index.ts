@@ -880,6 +880,13 @@ Deno.serve(async(req:Request)=>{
     let b:Record<string,unknown>;try{b=await req.json();}catch{return out({error:"Requête JSON invalide."},400,origin);}
     if(b.action==="create")return await create(req,b,u.id);
     if(b.action==="status")return await status(req,b,u.id);
+    if(b.action==="buyer_wallet_topup_create"||b.action==="buyer_wallet_withdraw_create"){
+      const {data:legacyProvider,error:legacyProviderError}=await db.from("payment_providers")
+        .select("active").eq("code","kobara").maybeSingle();
+      if(legacyProviderError||legacyProvider?.active!==true){
+        return out({error:"Kobara est désactivé pour les nouvelles opérations. Utilisez le moyen de paiement actuellement disponible dans VALEX."},410,origin);
+      }
+    }
     if(b.action==="buyer_wallet_topup_create")return await walletTopupCreate(req,b,u.id);
     if(b.action==="buyer_wallet_topup_status")return await walletTopupStatus(req,b,u.id);
     if(b.action==="buyer_wallet_withdraw_create")return await walletWithdrawCreate(req,b,u.id);
