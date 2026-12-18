@@ -165,7 +165,7 @@ test("only the internal service-role review can request a decision email without
 });
 
 test("Ambassador application asks about shop categories, planned boutique content and objectives", () => {
-  assert.match(account, /Vous n’avez pas besoin d’avoir déjà trouvé, contacté ou choisi une boutique/);
+  assert.match(account, /Vous pouvez postuler même sans avoir encore trouvé de boutique partenaire/);
   assert.match(account, /Quels types de boutiques aimeriez-vous parrainer/);
   assert.match(account, /Quels contenus précis prévoyez-vous de publier pour les boutiques partenaires VAlex/);
   assert.match(account, /Quel est votre objectif principal avec ces partenariats/);
