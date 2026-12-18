@@ -1,10 +1,10 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { decideAmbassadorReview } from "./policy.mjs";
 
-const URL = Deno.env.get("SUPABASE_URL") ?? "";
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const PUBLIC = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY") ?? "";
-const admin = createClient(URL, SERVICE_ROLE, { auth: { persistSession: false, autoRefreshToken: false } });
+const admin = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { persistSession: false, autoRefreshToken: false } });
 const origins = new Set(["https://valexboutique.store", "https://www.valexboutique.store"]);
 const headers = (origin: string) => ({
   "Content-Type": "application/json; charset=utf-8",
@@ -23,7 +23,7 @@ const safe = (value: unknown, max: number) => typeof value === "string" ? value.
 async function applicantFromRequest(req: Request) {
   const authorization = req.headers.get("authorization") ?? "";
   if (!/^Bearer\s+\S+/i.test(authorization) || !PUBLIC) return null;
-  const client = createClient(URL, PUBLIC, {
+  const client = createClient(SUPABASE_URL, PUBLIC, {
     global: { headers: { Authorization: authorization } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
@@ -147,7 +147,7 @@ async function saveReview(applicationId: string, input: Record<string, unknown>)
 
 async function sendApprovedEmail(applicationId: string) {
   try {
-    const r = await fetch(URL.replace(/\/+$/, "") + "/functions/v1/valex-influencer-mailer", {
+    const r = await fetch(SUPABASE_URL.replace(/\/+$/, "") + "/functions/v1/valex-influencer-mailer", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -169,7 +169,7 @@ Deno.serve(async req => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: headers(origin) });
   if (req.method !== "POST") return json({ error: "Méthode non autorisée." }, 405, origin);
   if (origin && !origins.has(origin)) return json({ error: "Origine non autorisée." }, 403, origin);
-  if (!URL || !SERVICE_ROLE || !PUBLIC) return json({ error: "Service temporairement indisponible." }, 503, origin);
+  if (!SUPABASE_URL || !SERVICE_ROLE || !PUBLIC) return json({ error: "Service temporairement indisponible." }, 503, origin);
 
   let body: Record<string, unknown>;
   try {
