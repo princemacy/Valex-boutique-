@@ -3808,7 +3808,8 @@ const V={
 
     function collect(){
       if(tab==='info'){
-        d.productType=val('#pType')||d.productType;
+        const selectedProductType=val('#pType');
+        d.productType=selectedProductType==='paper_book'?'physical':(selectedProductType||d.productType);
         if($('#pDigitalKind'))d.digitalKind=val('#pDigitalKind');
         if($('#pBookAuthor'))d.bookAuthor=val('#pBookAuthor');
         if($('#pBookPublisher'))d.bookPublisher=val('#pBookPublisher');
@@ -3865,13 +3866,14 @@ const V={
       info:()=>{
         const r=rayonOf(d.category_id)||S.rayons[0];
         return '<div class="field"><label for="pType">Type de fiche <span class="req">*</span></label>'+
-        '<select id="pType"><option value="physical"'+(d.productType==='physical'?' selected':'')+'>Produit physique · stock et livraison</option>'+
+        '<select id="pType"><option value="physical"'+(d.productType==='physical'&&!isPaperBook()?' selected':'')+'>Produit physique · stock et livraison</option>'+
+        '<option value="paper_book"'+(d.productType==='physical'&&isPaperBook()?' selected':'')+'>Livre papier · stock et livraison</option>'+
         '<option value="digital"'+(d.productType==='digital'?' selected':'')+'>Produit numérique · fichier livré après paiement</option>'+
         '<option value="service"'+(d.productType==='service'?' selected':'')+'>Service · prise de contact avec la boutique</option></select>'+
         '<div class="hint">Choisissez le bon type : il détermine les informations, le paiement et la livraison.</div></div>'+
         '<div class="field"><label for="pT">Nom du produit ou du service <span class="req">*</span></label>'+
         '<input type="text" id="pT" value="'+esc(d.title)+'" placeholder="Chemise en lin bleu ciel"><div class="err">Donnez un nom clair.</div>'+
-        '<div class="hint">Décrivez ce que c\'est, pas ce que vous en pensez.</div></div>'+
+        '<div class="hint">Donnez les informations utiles à l\'acheteur : contenu, caractéristiques, matière, format ou avantages.</div></div>'+
         (d.productType==='physical'?'<div class="field"><label for="pBar">Code-barres <span class="opt">— facultatif</span></label><div class="barrow"><input id="pBar" inputmode="numeric" value="'+esc(d.barcode||'')+'" placeholder="Scannez ou tapez les chiffres">'+
         '<button class="btn btn--sm" id="scanBtn" type="button">'+ico('image')+'Scanner</button></div><div class="hint" id="barH">Utile pour les produits emballés. Vous pouvez aussi remplir la fiche à la main.</div></div>':'')+
         '<div class="field"><label for="pR">Rayon <span class="req">*</span></label><select id="pR">'+
@@ -4057,7 +4059,11 @@ const V={
         subSelect();
         const productType=$('#pType');if(productType)productType.onchange=()=>{
           collect();
-          if(d.productType!=='physical'){
+          if(productType.value==='paper_book'){
+            const bookRoot=S.rayons.find(x=>x.slug==='livres');
+            const firstBookCategory=bookRoot?subsOf(bookRoot.id)[0]:null;
+            if(firstBookCategory)d.category_id=firstBookCategory.id;
+          }else if(d.productType!=='physical'){
             d.has_variants=false;
             d.imgs.forEach(im=>{
               const key=String(im.variantKey||'');
@@ -8887,13 +8893,9 @@ V.assistant=async function(){ await _a.apply(this,arguments);
 
 /* ---------- Choix du paiement : géré par le checkout central VAlex ---------- */
 function payModeHTML(){
-  return '<section class="field payment-policy" id="pModeF" aria-labelledby="paymentPolicyTitle">'+
-    '<h3 id="paymentPolicyTitle">Paiement de la commande</h3>'+
-    '<div class="payment-policy__body">'+
-      '<span class="payment-policy__label">'+ico('shield',2)+' Paiement centralisé VAlex</span>'+
-      '<p>Le paiement se fait dans le parcours sécurisé de VAlex, lorsqu’il est activé en production. La commande n’est confirmée qu’après validation du paiement par le serveur.</p>'+
-      '<p class="hint">Ne demandez pas de transfert direct au vendeur pour une commande passée sur VAlex. La disponibilité du paiement est vérifiée au moment de commander.</p>'+
-    '</div></section>';
+  return '<div class="payment-policy" id="pModeF" role="note" style="margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)">'+
+    '<strong style="display:block;font-size:13px;margin-bottom:4px">Paiement sécurisé VAlex</strong>'+
+    '<p class="t-small" style="margin:0">Le client paie dans le parcours centralisé VAlex. La commande est confirmée uniquement après validation du paiement par le serveur. Aucun transfert direct au vendeur n’est demandé ici.</p></div>';
 }
 
 /* ---------- Une fiche par couleur (31/10) ---------- */
