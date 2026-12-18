@@ -176,3 +176,51 @@ test("the buyer digital download card is not appended twice", () => {
   assert.match(site, /const digitalCard=digitalProductIds\.length/);
   assert.doesNotMatch(site, /valexDigitalOrderFiles/);
 });
+
+test("digital course information is snapshotted on order lines and survives catalog edits", () => {
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS digital_kind text NOT NULL DEFAULT 'file'/);
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS course_instructor text/);
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS course_outline jsonb NOT NULL DEFAULT '\\[\\]'::jsonb/);
+  assert.match(migration, /pr\.digital_kind as dkind/);
+  assert.match(migration, /pr\.course_instructor as course_instructor/);
+  assert.match(migration, /pr\.course_outline as course_outline/);
+  assert.match(migration, /product_type, digital_kind, course_instructor, course_outline, unit_price_cents/);
+  assert.match(site, /const courseCard=courseItems\.length/);
+  assert.match(site, /item\.course_outline/);
+  assert.match(site, /J'ai accédé au contenu numérique/);
+});
+
+test("digital products and their files cannot be deleted out from under paid buyers", () => {
+  assert.match(migration, /guard_digital_product_delete_with_orders/);
+  assert.match(migration, /products_guard_digital_delete_with_orders/);
+  assert.match(migration, /Cette fiche a déjà généré une commande numérique/);
+  assert.match(migration, /Ce fichier a déjà été acheté/);
+  assert.match(migration, /SECURITY DEFINER[\\s\\S]*?guard_last_published_digital_asset/);
+  const formStart=site.indexOf("async productForm(id){");
+  const formEnd=site.indexOf("\\n  orders(){",formStart);
+  const form=site.slice(formStart,formEnd);
+  const removeStart=form.indexOf("for(const file of d.removedDigitalFiles");
+  const removeEnd=form.indexOf("let autoPublished=false",removeStart);
+  const removal=form.slice(removeStart,removeEnd);
+  assert.ok(removal.indexOf("product_digital_assets').delete()") < removal.indexOf(".storage.from('digital-deliveries').remove("));
+});
+
+test("digital order history gives the buyer access without a duplicate detail-page block", () => {
+  const orderStart=site.indexOf("async orderDetail(id){");
+  const orderEnd=site.indexOf("\\n  /* ---------- COMMANDES (vendeur) ---------- */",orderStart);
+  const order=site.slice(orderStart,orderEnd);
+  assert.match(order,/const digitalPaid=/);
+  assert.match(order,/createSignedUrl\(asset\.storage_path,120\)/);
+  assert.match(order,/const digitalCard=digitalProductIds\.length/);
+  assert.match(order,/const courseCard=courseItems\.length/);
+  assert.doesNotMatch(site,/valexDigitalOrderFiles/);
+});
+
+test("turning off variants keeps their photos visible as general product photos", () => {
+  const formStart=site.indexOf("async productForm(id){");
+  const formEnd=site.indexOf("\\n  orders(){",formStart);
+  const form=site.slice(formStart,formEnd);
+  assert.match(form,/if\(!d\.has_variants\)\{[\\s\\S]*?d\.imgs\.forEach\(im=>\{im\.variantKey=''\;\}\)/);
+  assert.match(form,/else if\(d\.productType!=='physical'\)\{[\\s\\S]*?d\.imgs\.forEach\(im=>\{im\.variantKey=''\;\}\)/);
+});
+
