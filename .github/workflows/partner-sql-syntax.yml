@@ -53,6 +53,11 @@ jobs:
         run: node --test tests/ambassador-program.test.mjs tests/ambassador-review-policy.test.mjs
       - name: Run influencer and ambassador commission regression tests
         run: node --test tests/influencer-commission-launch.test.mjs
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Ambassador review and transactional mailer Edge Functions
+        run: deno check supabase/functions/valex-ambassador-review/index.ts supabase/functions/valex-influencer-mailer/index.ts
       - name: Run partner commission range regression tests
         run: node --test tests/partner-directory.test.mjs
       - uses: actions/setup-python@v5
