@@ -3844,7 +3844,7 @@ const V={
         '<strong style="display:block;margin-bottom:4px">Atelier photo IA</strong><p class="t-small" style="margin:0 0 9px">Obtenez un avis sur votre photo ou améliorez sa présentation. L’original reste intact et aucun résultat n’est publié sans votre confirmation.</p>'+
         '<label class="field"><span>Photo à analyser ou transformer</span><input id="vx-ai-source" type="file" accept="image/jpeg,image/png,image/webp"></label>'+
         '<div id="vx-ai-preview" hidden style="margin:8px 0"><img alt="Aperçu de la photo" style="max-width:120px;max-height:120px;object-fit:contain;border-radius:8px"></div>'+
-        '<div class="row2"><button type="button" class="btn btn--sm" id="vx-ai-review">Avis sur ma photo</button><select id="vx-ai-action" aria-label="Transformation photo"><option value="light_enhance">Améliorer lumière et netteté</option><option value="remove_background">Retirer l’arrière-plan</option><option value="new_scene">Décor naturel professionnel</option><option value="pro_background">Fond studio premium — VAlex Pro</option></select></div>'+
+        '<div class="btn-row"><button type="button" class="btn btn--sm" id="vx-ai-classify">Analyser la photo et proposer la catégorie</button><button type="button" class="btn btn--sm" id="vx-ai-review">Avis sur ma photo</button></div><div class="row2" style="margin-top:8px"><select id="vx-ai-action" aria-label="Transformation photo"><option value="light_enhance">Améliorer lumière et netteté</option><option value="remove_background">Retirer l’arrière-plan</option><option value="new_scene">Décor naturel professionnel</option><option value="pro_background">Fond studio premium — VAlex Pro</option></select></div>'+
         '<label class="check" style="margin:8px 0"><input type="checkbox" id="vx-ai-keep" checked> <span>Conserver aussi la photo originale</span></label>'+
         '<button type="button" class="btn btn--pri btn--sm" id="vx-ai-run">Transformer la photo</button></div></section>'+
         '<div class="btn-row" style="margin-bottom:12px"><label class="btn btn--pri btn--sm" for="pCam">'+ico('image',2)+'Prendre une photo</label><label class="btn btn--sm" for="pPh">Choisir dans la galerie</label></div>'+
@@ -3950,6 +3950,41 @@ const V={
         if(aiSource)aiSource.onchange=()=>{
           const file=aiSource.files&&aiSource.files[0];
           if(aiPreview){if(file){const img=aiPreview.querySelector('img');if(img){if(img.dataset.objectUrl)URL.revokeObjectURL(img.dataset.objectUrl);img.dataset.objectUrl=URL.createObjectURL(file);img.src=img.dataset.objectUrl;}aiPreview.hidden=false;}else aiPreview.hidden=true;}
+        };
+        const aiClassify=$('#vx-ai-classify');
+        if(aiClassify)aiClassify.onclick=async()=>{
+          const file=aiSource&&aiSource.files&&aiSource.files[0];
+          if(!file)return toast('Choisissez une photo pour identifier le produit.');
+          if(file.size>12*1024*1024)return toast('La photo doit faire au maximum 12 Mo.');
+          if(!String(d.title||'').trim()&&!String(d.description||'').trim())return toast('Ajoutez au moins le nom du produit ou quelques détails.');
+          busy(aiClassify,true,'Analyse et classement…');
+          try{
+            const image=await fileToB64(file,900);if(!image)throw new Error('Impossible de lire cette photo.');
+            const result=await callAI('describe',{title:d.title,category:(cat()||{}).label||'',details:d.description||'',language:'ht',image});
+            if(!result)return;
+            const audienceMap={femme:'femme',homme:'homme',garcon:'garcon',fille:'fille',bebe:'bebe',unisexe:'unisexe'};
+            const audienceLabel={femme:'Femme',homme:'Homme',garcon:'Garçon',fille:'Fille',bebe:'Bébé',unisexe:'Unisexe'};
+            const guessed=audienceMap[result.audience_guess]||'';
+            const categoryOption=result.category_id_guess&&$('#pS')&&Array.from($('#pS').options).some(o=>o.value===result.category_id_guess);
+            const categoryName=String(result.category_guess||'');
+            const reason=String(result.classification_reason||'');
+            const confidence=(result.audience_confidence||'low')==='high'?'Élevée':(result.audience_confidence||'low')==='medium'?'Moyenne':'Faible';
+            const categoryConfidence=(result.category_confidence||'low')==='high'?'Élevée':(result.category_confidence||'low')==='medium'?'Moyenne':'Faible';
+            const suggestion='<p><b>Public proposé :</b> '+(guessed?esc(audienceLabel[guessed]):'À confirmer')+' <span class="opt">— confiance '+confidence+'</span></p>'+
+              '<p><b>Catégorie proposée :</b> '+(categoryName?esc(categoryName):'À confirmer')+' <span class="opt">— confiance '+categoryConfidence+'</span></p>'+
+              (reason?'<p class="t-small">'+esc(reason)+'</p>':'')+
+              (result.description?'<hr><b>Description en kreyòl proposée</b><p>'+esc(result.description)+'</p>':'')+
+              (result.warning?'<p class="hint">'+esc(result.warning)+'</p>':'')+
+              '<p class="t-small">Aucune catégorie ni aucun public ne sera modifié sans votre confirmation.</p>';
+            const accepted=await ask({title:'Vérification du produit',body:suggestion,ok:'Appliquer les propositions',cancel:'Vérifier moi-même'});
+            if(!accepted)return;
+            if(guessed&&$('#pA'))$('#pA').value=guessed;
+            if(categoryOption&&$('#pS'))$('#pS').value=result.category_id_guess;
+            if(result.description&&$('#pD'))$('#pD').value=String(result.description).slice(0,1800);
+            collect();paint();
+            toast('Suggestions appliquées. Vérifiez le public et la catégorie avant publication.');
+          }catch(error){toast(error&&error.message?error.message:'L’analyse du produit a échoué.');}
+          finally{busy(aiClassify,false);}
         };
         const aiReview=$('#vx-ai-review');
         if(aiReview)aiReview.onclick=async()=>{
