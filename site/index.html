@@ -3745,6 +3745,18 @@ const V={
     const d={
       title:p?p.title:'', description:p?(p.description||''):'',
       productType:p?(p.product_type||'physical'):'physical',
+      digitalKind:p?(p.digital_kind||'ebook'):'ebook',
+      bookAuthor:p?(p.book_author||''):'',
+      bookPublisher:p?(p.book_publisher||''):'',
+      bookIsbn:p?(p.book_isbn||''):'',
+      bookLanguage:p?(p.book_language||'fr'):'fr',
+      bookPages:p&&p.book_pages?p.book_pages:'',
+      bookFormat:p?(p.book_format||'paperback'):'paperback',
+      courseInstructor:p?(p.course_instructor||''):'',
+      courseLevel:p?(p.course_level||'beginner'):'beginner',
+      courseFormat:p?(p.course_format||'self_paced'):'self_paced',
+      courseDuration:p&&p.course_duration_hours?p.course_duration_hours:'',
+      courseOutline:p&&Array.isArray(p.course_outline)?p.course_outline.map(m=>({title:m.title||'',lessons:Array.isArray(m.lessons)?m.lessons.map(x=>typeof x==='string'?x:(x.title||'')):[]})):[],
       serviceDuration:p&&p.service_duration_minutes?p.service_duration_minutes:60,
       serviceMode:p?(p.service_delivery_mode||'online'):'online',
       serviceAppointment:p?!!p.service_requires_appointment:false,
@@ -3776,8 +3788,7 @@ const V={
       '<p class="t-small" style="margin-top:8px" id="gT"></p></div></div>'+
       '<div class="tabs" role="tablist">'+
       '<button role="tab" aria-selected="true" data-t="info">L\'article</button>'+
-      '<button role="tab" aria-selected="false" data-t="var">Variantes et stock</button>'+
-      '<button role="tab" aria-selected="false" data-t="pho">Photos</button></div>'+
+      '<button role="tab" aria-selected="false" data-t="var">Variantes et stock</button></div>'+
       '<div class="card enter"><div class="card__b" id="tb"></div>'+
       '<div class="card__f"><button class="btn btn--pri" id="pub">'+(d.status==='published'?'Enregistrer':'Publier')+'</button>'+
       '<button class="btn" id="drf">Garder en brouillon</button>'+
