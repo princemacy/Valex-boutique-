@@ -41,13 +41,14 @@ test("checkout keeps services out of cart orders and requires VAlex payment for 
   assert.match(migration, /Contenu numérique rendu disponible après confirmation du paiement/);
 });
 
-test("digital fulfilment is triggered only after a newly confirmed payment and is based on the order snapshot", () => {
-  assert.match(migration, /CREATE OR REPLACE FUNCTION private\.complete_digital_order_after_payment/);
-  assert.match(migration, /NEW\.payment_status IN \('received','paid'\)/);
-  assert.match(migration, /OLD\.payment_status NOT IN \('received','paid'\)/);
+test("digital access is granted by verified payment without changing logistics or seller payout status", () => {
   assert.match(migration, /oi\.product_type='digital'/);
-  assert.match(migration, /oi\.product_type<>'digital'/);
-  assert.match(migration, /fulfillment_state='confirmed_received'/);
+  assert.match(migration, /o\.payment_status IN \('received','paid'\)/);
+  assert.match(migration, /o\.fulfillment_state NOT IN \('refund_pending','refunded','cancelled','expired'\)/);
+  assert.doesNotMatch(migration, /complete_digital_order_after_payment/);
+  assert.doesNotMatch(migration, /SET status='delivered'/);
+  assert.match(migration, /guard_last_published_digital_asset/);
+  assert.match(migration, /doit conserver au moins un fichier actif/);
 });
 
 test("seller form offers type-specific fields, private digital assets and variant-specific photos", () => {
@@ -84,4 +85,48 @@ test("adding a replacement file does not unpublish an already-published digital 
   assert.match(site, /const keepDraft=status==='published'&&\(!p\|\|p\.status!=='published'\)&&waitingForAi/);
   assert.match(site, /const saveAsDraft=keepDraft\|\|\(pendingDigitalUpload&&\(!p\|\|p\.status!=='published'\)\)/);
   assert.match(site, /if\(status==='published'&&saveAsDraft&&mediaModeration\.pending===0&&mediaModeration\.rejected===0&&mediaModeration\.approved>0\)/);
+});
+
+test("paper books, e-books and training courses have separate metadata and catalog categories", () => {
+  assert.match(migration, /book_author text/);
+  assert.match(migration, /book_isbn text/);
+  assert.match(migration, /course_instructor text/);
+  assert.match(migration, /course_outline jsonb/);
+  assert.match(migration, /numerique-livres/);
+  assert.match(migration, /numerique-formations/);
+  assert.match(migration, /livres-scolaires/);
+  assert.match(migration, /course_outline_array_check/);
+  assert.match(site, /bookMetadataPanel/);
+  assert.match(site, /courseOutlinePanel/);
+  assert.match(site, /bookDetailsHtml/);
+  assert.match(site, /courseOutlineHtml/);
+});
+
+test("photos are part of the main form and every variant can own its own images", () => {
+  const formStart = site.indexOf("async productForm(id){");
+  const formEnd = site.indexOf("\\n  orders(){", formStart);
+  const form = site.slice(formStart, formEnd);
+  const tabBar = form.slice(form.indexOf('role="tablist"'), form.indexOf("const val="));
+  assert.doesNotMatch(tabBar, /data-t="pho"/);
+  assert.match(form, /productPhotosPanel\(\)/);
+  assert.match(form, /data-pvariant=/);
+  assert.match(form, /variantKey/);
+  assert.match(form, /variant_id:variantId/);
+  assert.match(form, /mediaFor=\(\)=>[\\s\\S]*?variant_id===sel\.id/);
+  assert.match(form, /Upload replacement digital files before removing existing files/);
+  assert.ok(form.indexOf("for(const fileRow of d.digitalFiles.filter") < form.indexOf("for(const file of d.removedDigitalFiles"));
+});
+
+test("digital product replacement keeps at least one active private file while published", () => {
+  assert.match(migration, /BEFORE DELETE ON public\.product_digital_assets/);
+  assert.match(migration, /BEFORE UPDATE OF is_active ON public\.product_digital_assets/);
+  assert.match(migration, /NOT EXISTS \([\\s\\S]*?product_digital_assets a[\\s\\S]*?a\.id<>OLD\.id/);
+  assert.match(site, /Fichiers à livrer après paiement/);
+});
+
+test("catalog cards identify books, e-books and courses instead of showing physical stock status", () => {
+  assert.match(site, /Livre papier/);
+  assert.match(site, /Formation/);
+  assert.match(site, /E-book/);
+  assert.match(site, /else if\(!isDigital&&!isService&&!p\.total_stock\)/);
 });
