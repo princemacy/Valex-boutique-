@@ -82,7 +82,7 @@ test("ambassador application is independent from the legacy influencer and partn
 
 test("ambassador application collects verifiable profile information and a clear objective", () => {
   for (const label of ["Nom et prénom", "Numéro de téléphone", "Plateforme", "Lien direct vers votre profil",
-    "Nombre actuel d’abonnés", "Quel contenu publiez-vous habituellement ?", "Quels contenus précis prévoyez-vous de publier pour les boutiques partenaires VAlex ?", "Quel est votre objectif avec ces partenariats ?"]) {
+    "Nombre actuel d’abonnés", "Quel contenu publiez-vous habituellement ?", "Quels contenus précis prévoyez-vous de publier pour les boutiques partenaires VAlex ?", "Quel est votre objectif principal avec ces partenariats ?"]) {
     assert.ok(account.includes(label), "Champ absent: " + label);
   }
   assert.match(applicationV2, /email_confirmed_at IS NULL/);
