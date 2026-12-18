@@ -818,18 +818,18 @@ test("les boutiques suivies ne sont pas comptées deux fois", () => {
 });
 
 
-test("les retraits MonCash et NatCash utilisent le paiement serveur avec idempotence", () => {
+test("les retraits MonCash et NatCash passent par Tranzak avec minimum 75 GDS et idempotence", () => {
   const wallet = site("buyer-wallet.js");
-  const payout = repoFile("supabase/functions/valex-kobara/index.ts");
-  const migration = repoFile("supabase/migrations/20261218012000_buyer_wallet_natcash_withdrawals.sql");
-  assert.match(wallet, /data-pm="natcash" aria-pressed="false">NatCash/);
-  assert.match(wallet, /isIn&&!tranzakAvailable/);
-  assert.match(wallet, /Retrait autorisé : 500 à 75 000 GDS/);
-  assert.doesNotMatch(payout, /if\(p\.method==="natcash"\)/);
-  assert.match(payout, /cfg\.base\+"\/withdrawals"/);
-  assert.match(payout, /"Idempotency-Key":apiIdempotencyKey/);
+  const payout = repoFile("supabase/functions/valex-tranzak/index.ts");
+  const migration = repoFile("supabase/migrations/20261218022500_valex_tranzak_exclusive_wallet_fee_rules.sql");
+  assert.match(wallet, /Retrait autorisé : 75 à 75 000 GDS/);
+  assert.match(wallet, /functions\.invoke\("valex-tranzak"/);
+  assert.match(payout, /TREASURY_API/);
+  assert.match(payout, /\/payouts\/authorize/);
   assert.match(payout, /buyer_wallet_withdraw_settle/);
-  assert.match(migration, /buyer_wallet_withdraw_settle/);
+  assert.match(payout, /payouts_not_enabled_for_key/);
+  assert.match(migration, /amount_cents>=7500/);
+  assert.match(migration, /p_amount_cents<7500/);
 });
 
 test("les contenus publics et les erreurs de paiement ne révèlent pas les détails internes", () => {
@@ -844,9 +844,9 @@ test("les contenus publics et les erreurs de paiement ne révèlent pas les dét
   const worker = site("_worker.js");
   assert.doesNotMatch(worker, /Paiement centralisé VAlex \\(Kobara\\)|Kobara confirme avant|via Kobara lorsque|fonds du vendeur restent bloqués|l'argent est gardé jusqu'à la livraison/i);
   assert.match(worker, /online:'Paiement centralisé VAlex'/);
-  assert.match(worker, /const methods=ONLINE_PAY\?\['moncash'\]:\[\]/);
-  assert.match(worker, /if\(method!=='moncash'\)/);
-  assert.doesNotMatch(worker, /const methods=ONLINE_PAY\?\['moncash','natcash'\]:\[\]/);
+  assert.match(worker, /const methods=ONLINE_PAY\?\['moncash','natcash'\]:\[\]/);
+  assert.match(worker, /if\(!\['moncash','natcash'\]\.includes\(method\)\)/);
+  assert.doesNotMatch(worker, /const methods=ONLINE_PAY\?\['moncash'\]:\[\]/);
   assert.ok(worker.includes("startKobaraCheckout"));
   assert.ok(worker.includes("valex-kobara"));
 
@@ -1217,26 +1217,20 @@ test("le HTML du portefeuille ne rend pas un saut de ligne échappé dans l'en-t
 });
 
 
-test("wallet buyer normalizes topup and deducts the fee from the recharge amount", () => {
+test("wallet buyer deposits keep the fixed 3% VALEX fee and Tranzak routing", () => {
   const wallet = site("buyer-wallet.js");
-  const edge = repoFile("supabase/functions/valex-kobara/index.ts");
-  assert.ok(wallet.includes("x.amt??x.amount"));
-  assert.ok(wallet.includes("const type=['in','topup','recharge']"));
-  assert.ok(wallet.includes("Retenue VAlex (5 %)"));
-  assert.ok(wallet.includes("Montant du paiement"));
-  assert.ok(wallet.includes("b.textContent='Ouverture de la page sécurisée…';"));
-  assert.doesNotMatch(wallet, /Redirection vers Kobara|Payer avec Kobara|confirmation du paiement par Kobara|Montant payé chez Kobara|sans frais Kobara/i);
-  assert.doesNotMatch(site("buyer-wallet.html"), /confirmation du paiement par Kobara/i);
-  assert.ok(wallet.includes("Vérification nécessaire"));
-  assert.ok(wallet.includes("Confirmation en attente"));
-  assert.ok(edge.includes("const feeCents=Math.round(amountCents*500/10000)") && edge.includes("fee_cents:feeCents"));
+  const edge = repoFile("supabase/functions/valex-tranzak/index.ts");
+  assert.ok(wallet.includes("TOPUP_FEE_BPS=300"));
+  assert.ok(wallet.includes("Retenue VALEX (3 %)"));
+  assert.ok(wallet.includes("Crédit net"));
+  assert.ok(wallet.includes('const functionName="valex-tranzak"'));
+  assert.ok(edge.includes("feeCents = Math.round(amountCents * 300 / 10000)"));
   assert.ok(edge.includes("charge_amount_cents:amountCents"));
-  assert.ok(edge.includes("t.charge_amount_cents??t.amount_cents"));
-  assert.ok(edge.includes("customer:{name,email:authUser.user.email,phone}"));
-  assert.ok(edge.includes("KOBARA_WALLET_TOPUP_REJECTED"));
-  assert.ok(wallet.includes("NatCash · Indisponible pour le moment"));
+  assert.ok(edge.includes("net_amount_cents:netCents"));
+  assert.ok(edge.includes("KOBARA") === false);
+  assert.ok(wallet.includes("Montant du paiement"));
+  assert.ok(wallet.includes("Confirmation en attente"));
 });
-
 
 test("VAlex transmet le moyen choisi au checkout Kobara sans second choix", () => {
   const edge = repoFile("supabase/functions/valex-kobara/index.ts");
@@ -1387,36 +1381,32 @@ test("Luma et Luma Pro restent intégrées au panneau avec préparation photo", 
   assert.match(edge, /assistantPersona === "photo" && \["pro_background","protected_retouch","three_variants"\]/);
   assert.match(billing, /remove_background: "photo_remove_bg"/);
 });
-test("recharges acheteur: retenue, montant net et limites 100 HTG à 1M HTG",()=>{
- const js=site("buyer-wallet.js"),edge=repoFile("supabase/functions/valex-kobara/index.ts"),migration=repoFile("supabase/migrations/20261207230000_buyer_wallet_net_fee_and_limits.sql");
- assert.ok(js.includes("in:100,max:1000000"));
- assert.ok(js.includes("TOPUP_FEE_BPS=500"));
- assert.ok(js.includes("topupFeeGds(a)")); assert.ok(js.includes("Retenue VAlex (5 %)"));
- assert.ok(edge.includes("amountCents<10000||amountCents>100000000"));
- assert.ok(edge.includes("Math.round(amountCents*500/10000)"));
- assert.ok(edge.includes("chargeCents=Number(topup.charge_amount_cents)"));
- assert.ok(edge.includes("net_amount_cents:netCents"));
- assert.ok(migration.includes("between 10000 and 100000000"));
- assert.ok(migration.includes("t.net_amount_cents"));
+test("recharges acheteur: retenue 3%, montant net et limites 100 HTG à 1M HTG", () => {
+  const js = site("buyer-wallet.js");
+  const edge = repoFile("supabase/functions/valex-tranzak/index.ts");
+  const policy = repoFile("supabase/migrations/20261218022500_valex_tranzak_exclusive_wallet_fee_rules.sql");
+  assert.ok(js.includes("in:100,max:1000000"));
+  assert.ok(js.includes("TOPUP_FEE_BPS=300"));
+  assert.ok(js.includes("topupFeeGds(a)"));
+  assert.ok(js.includes("Retenue VALEX (3 %)"));
+  assert.match(edge, /amountCents\s*<\s*10000\s*\|\|\s*amountCents\s*>\s*100000000/);
+  assert.match(edge, /Math\.round\(amountCents\s*\*\s*300\s*\/\s*10000\)/);
+  assert.ok(edge.includes("net_amount_cents:netCents"));
+  assert.ok(policy.includes("rate_bps, payer, base"));
 });
 
-
-test("buyer wallet internal transfers apply the active VAlex 5% fee without Kobara",()=>{
- const js=site("buyer-wallet.js"),edge=repoFile("supabase/functions/valex-kobara/index.ts"),migration=repoFile("supabase/migrations/20261216005102_valex_account_number_487.sql");
- assert.match(js,/buyer_wallet_payout_get/);assert.match(js,/buyer_wallet_payout_set/);assert.match(js,/buyer_wallet_internal_transfer/);
- assert.ok(js.includes("Math.round(a*500)/10000"));
- assert.ok(js.includes("Commission VAlex (5 %)"));
- assert.ok(js.includes("valex_wallet_transfer_intent_v1"));
- assert.ok(js.includes("sessionStorage.setItem(transferIntentStorageKey"));
- assert.ok(!js.includes("440/10000") && !js.includes("0.044") && !js.includes("4,4 %"));
- assert.match(edge,/buyer_wallet_withdraw_create/);
- assert.match(migration,/fee := round\(p_gross_cents \* 500 \/ 10000\.0\)/);
- assert.match(migration,/commission 5 % retenue/);
- assert.doesNotMatch(migration,/p_gross_cents \* 440/);
- assert.match(migration,/pg_advisory_xact_lock/);
- assert.match(migration,/FOR UPDATE/);
+test("buyer wallet internal transfers apply the active VALEX 3.5% fee", () => {
+  const js = site("buyer-wallet.js");
+  const migration = repoFile("supabase/migrations/20261218022500_valex_tranzak_exclusive_wallet_fee_rules.sql");
+  assert.match(js, /buyer_wallet_internal_transfer/);
+  assert.ok(js.includes("fee=Math.round(a*350)/10000"));
+  assert.ok(js.includes("Commission VALEX (3,5 %)"));
+  assert.ok(js.includes("valex_wallet_transfer_intent_v1"));
+  assert.ok(js.includes("sessionStorage.setItem(transferIntentStorageKey"));
+  assert.match(migration, /fee := round\(p_gross_cents \* 350 \/ 10000\.0\)/);
+  assert.match(migration, /valex_wallet_transfer_fee/);
+  assert.match(migration, /p_amount_cents<7500/);
 });
-
 
 test("VAlex Pro acheteur est ajouté une seule fois au compte et pointe vers l’abonnement", () => {
   const html = site("index.html");
