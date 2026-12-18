@@ -3840,6 +3840,13 @@ const V={
         (f.length?'<p class="t-small" style="margin-top:12px">Mesurez l\'article posé à plat, sans l\'étirer. C\'est ce que l\'acheteur comparera à un vêtement qu\'il possède déjà.</p>':'');
       },
       pho:()=>'<p class="t-small" style="margin-bottom:12px">Ajoutez une photo générale ou associez chaque photo à une variante précise. La première photo générale sert de vignette.</p>'+
+        '<section id="vx-photo-ai" class="card" style="margin:0 0 12px;border:1px solid #e8d8c5;background:#fffaf2"><div class="card__b">'+
+        '<strong style="display:block;margin-bottom:4px">Atelier photo IA</strong><p class="t-small" style="margin:0 0 9px">Obtenez un avis sur votre photo ou améliorez sa présentation. L’original reste intact et aucun résultat n’est publié sans votre confirmation.</p>'+
+        '<label class="field"><span>Photo à analyser ou transformer</span><input id="vx-ai-source" type="file" accept="image/jpeg,image/png,image/webp"></label>'+
+        '<div id="vx-ai-preview" hidden style="margin:8px 0"><img alt="Aperçu de la photo" style="max-width:120px;max-height:120px;object-fit:contain;border-radius:8px"></div>'+
+        '<div class="row2"><button type="button" class="btn btn--sm" id="vx-ai-review">Avis sur ma photo</button><select id="vx-ai-action" aria-label="Transformation photo"><option value="light_enhance">Améliorer lumière et netteté</option><option value="remove_background">Retirer l’arrière-plan</option><option value="new_scene">Décor naturel professionnel</option><option value="pro_background">Fond studio premium — VAlex Pro</option></select></div>'+
+        '<label class="check" style="margin:8px 0"><input type="checkbox" id="vx-ai-keep" checked> <span>Conserver aussi la photo originale</span></label>'+
+        '<button type="button" class="btn btn--pri btn--sm" id="vx-ai-run">Transformer la photo</button></div></section>'+
         '<div class="btn-row" style="margin-bottom:12px"><label class="btn btn--pri btn--sm" for="pCam">'+ico('image',2)+'Prendre une photo</label><label class="btn btn--sm" for="pPh">Choisir dans la galerie</label></div>'+
         '<div class="shots" id="shots"></div><input type="file" id="pPh" accept="image/*" multiple class="sr"><input type="file" id="pCam" accept="image/*" capture="environment" class="sr">'
     };
@@ -3939,6 +3946,58 @@ const V={
       }
       if(tab==='pho'){
         shots();
+        const aiSource=$('#vx-ai-source'),aiPreview=$('#vx-ai-preview');
+        if(aiSource)aiSource.onchange=()=>{
+          const file=aiSource.files&&aiSource.files[0];
+          if(aiPreview){if(file){const img=aiPreview.querySelector('img');if(img){if(img.dataset.objectUrl)URL.revokeObjectURL(img.dataset.objectUrl);img.dataset.objectUrl=URL.createObjectURL(file);img.src=img.dataset.objectUrl;}aiPreview.hidden=false;}else aiPreview.hidden=true;}
+        };
+        const aiReview=$('#vx-ai-review');
+        if(aiReview)aiReview.onclick=async()=>{
+          const file=aiSource&&aiSource.files&&aiSource.files[0];
+          if(!file)return toast('Choisissez une photo avant de demander un avis.');
+          if(file.size>12*1024*1024)return toast('La photo doit faire au maximum 12 Mo.');
+          busy(aiReview,true,'Analyse en cours…');
+          try{
+            const image=await fileToB64(file,900);if(!image)throw new Error('Impossible de lire cette photo.');
+            const result=await callAI('clean_photo',{image,language:'ht'});if(!result)return;
+            const advice=result.advice||{},items=x=>Array.isArray(x)?x:[];
+            await ask({title:'Avis sur votre photo',body:
+              (advice.score!=null?'<p><b>Note : '+esc(advice.score)+' / 10</b></p>':'')+
+              (items(advice.issues).length?'<b>Sa ki ka amelyore :</b><ul>'+items(advice.issues).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'<p>Foto a pa montre gwo pwoblèm.</p>')+
+              (items(advice.tips).length?'<b>Konsèy :</b><ul>'+items(advice.tips).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'')+
+              '<p class="t-small">Se yon konsèy IA. Se ou menm ki deside.</p>',ok:'Compris',cancel:false});
+          }catch(error){toast(error&&error.message?error.message:'L’analyse photo a échoué.');}
+          finally{busy(aiReview,false);}
+        };
+        const aiRun=$('#vx-ai-run');
+        if(aiRun)aiRun.onclick=async()=>{
+          const file=aiSource&&aiSource.files&&aiSource.files[0];
+          if(!file)return toast('Choisissez une photo avant de lancer la transformation.');
+          if(file.size>12*1024*1024)return toast('La photo doit faire au maximum 12 Mo.');
+          const keep=!!($('#vx-ai-keep')&&$('#vx-ai-keep').checked),needed=keep?2:1;
+          if(d.imgs.length+needed>8)return toast('La galerie est limitée à 8 photos. Retirez une photo ou désactivez la conservation de l’original.');
+          const uploadInput=$('#pPh');if(!uploadInput||typeof uploadInput.onchange!=='function')return toast('Le téléversement normal est indisponible. Réessayez.');
+          const choice=val('#vx-ai-action')||'light_enhance';
+          const prompt=choice==='new_scene'?'Place this exact product alone in a realistic everyday environment with natural daylight. Preserve its identity, color, shape, included parts and details. Do not add other products or accessories.': '';
+          const previous=aiRun.innerHTML;busy(aiRun,true,'Transformation en cours…');
+          try{
+            const image=await fileToB64(file,900);if(!image)throw new Error('Impossible de lire cette photo.');
+            const result=await callAI('seller_photo',{assistant_persona:'photo',photo_action:choice,prompt,image});
+            if(!result)return;
+            const imageUrl=result.image||(result.images&&result.images[0]&&result.images[0].url);
+            if(!imageUrl)throw new Error('L’IA n’a pas retourné d’aperçu.');
+            const accepted=await ask({title:'Aperçu de la photo transformée',body:'<img src="'+attr(imageUrl)+'" alt="Résultat IA" style="display:block;max-width:100%;max-height:55vh;object-fit:contain;margin:auto;border-radius:9px"><p class="t-small">La photo d’origine reste intacte. Le résultat ne sera ajouté qu’après votre confirmation et repassera par la modération VAlex.</p>',ok:'Ajouter à mes photos',cancel:'Annuler'});
+            if(!accepted)return;
+            const response=await fetch(imageUrl,{credentials:'omit',cache:'no-store'});if(!response.ok)throw new Error('L’aperçu IA a expiré. Relancez le traitement.');
+            const blob=await response.blob();if(!blob.size||blob.size>5*1024*1024)throw new Error('Le résultat dépasse la taille autorisée.');
+            const extension=blob.type==='image/png'?'png':'jpg',output=new File([blob],'valex-photo-ia-'+Date.now()+'.'+extension,{type:blob.type||'image/jpeg'});
+            if(keep)await uploadInput.onchange({target:{files:[file],value:''}});
+            if(d.imgs.length>=8)throw new Error('La galerie a atteint sa limite de 8 photos.');
+            await uploadInput.onchange({target:{files:[output],value:''}});
+            toast('Photo ajoutée. Elle suit maintenant la modération automatique VAlex.');
+          }catch(error){console.error('[VAlex photo IA]',error);toast(error&&error.message?error.message:'La transformation photo a échoué.');}
+          finally{busy(aiRun,false);aiRun.innerHTML=previous;}
+        };
         $('#pPh').onchange=async e=>{
           const fs=Array.from(e.target.files).slice(0,8-d.imgs.length);
           for(const f of fs){
