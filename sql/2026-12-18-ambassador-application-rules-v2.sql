@@ -86,21 +86,21 @@ DECLARE
   v_current_rules_version constant text := '2026-12-18-v2';
   v_rules_accepted_at timestamptz := now();
   v_rules_snapshot constant jsonb := jsonb_build_array(
-    "Informations exactes : fournir des renseignements sincères, un profil social réel et des coordonnées valides. Ne pas gonfler artificiellement ses statistiques et signaler toute modification importante.",
-    "Pas de boutique obligatoire à ce stade : les catégories sélectionnées expriment vos préférences uniquement. Elles ne constituent ni un partenariat conclu, ni une autorisation de publier pour une boutique.",
-    "Accord préalable du vendeur : ne présenter une boutique comme partenaire et ne publier au nom d’une boutique qu’après son accord explicite et après avoir reçu les autorisations correspondantes dans VAlex.",
-    "Produits et offres véridiques : reprendre les prix, caractéristiques, disponibilités et conditions confirmés par le vendeur. Ne jamais inventer une réduction, une garantie, une performance, un avis ou une promesse de résultat.",
-    "Avis honnêtes : ne pas publier de faux témoignage ni prétendre avoir utilisé un produit si ce n’est pas le cas. Distinguer une expérience personnelle d’une simple présentation commerciale.",
-    "Transparence du partenariat : signaler clairement à l’audience les contenus sponsorisés, les liens affiliés et la possibilité de toucher une commission, conformément aux règles du réseau social concerné.",
-    "Respect des lois et des plateformes : respecter les lois applicables, les règles des réseaux sociaux, les droits d’auteur, les marques et la vie privée. Ne pas promouvoir de produits interdits ou non autorisés.",
-    "Contenu responsable : ne pas publier de contenu trompeur, frauduleux, haineux, harcelant, diffamatoire, discriminatoire ou illicite, ni utiliser des méthodes de spam.",
-    "Aucune manipulation : ne pas acheter de faux abonnés ou interactions, fabriquer des commandes, s’auto-attribuer artificiellement des ventes, détourner des codes ou liens, ni manipuler le suivi des commissions.",
-    "Confidentialité des clients et vendeurs : ne pas copier, partager, vendre ou utiliser les informations privées des clients, des commandes ou des boutiques en dehors des autorisations accordées.",
-    "Sécurité des accès : garder ses identifiants et liens d’invitation confidentiels, ne pas partager son compte et signaler rapidement toute utilisation suspecte ou compromission.",
-    "Commissions : le vendeur choisit le taux de chaque boutique entre 2 % et 25 % et doit le présenter avant l’autorisation. Les commissions sont calculées sur les ventes effectivement payées, après réductions et hors frais de livraison. Les commandes annulées ou remboursées ne génèrent aucune commission. Aucun revenu n’est garanti.",
-    "Autonomie des vendeurs : chaque propriétaire reste libre d’accepter ou de refuser une collaboration, de limiter les autorisations et de les retirer. L’approbation VAlex ne donne automatiquement accès à aucune boutique.",
-    "Contrôle du programme : VAlex peut demander des précisions, différer une décision ou suspendre/retirer l’accès au programme en cas d’informations fausses, de fraude, d’abus ou de non-respect des présentes règles."
-  );;
+    'Informations exactes : fournir des renseignements sincères, un profil social réel et des coordonnées valides. Ne pas gonfler artificiellement ses statistiques et signaler toute modification importante.',
+    'Pas de boutique obligatoire à ce stade : les catégories sélectionnées expriment vos préférences uniquement. Elles ne constituent ni un partenariat conclu, ni une autorisation de publier pour une boutique.',
+    'Accord préalable du vendeur : ne présenter une boutique comme partenaire et ne publier au nom d’une boutique qu’après son accord explicite et après avoir reçu les autorisations correspondantes dans VAlex.',
+    'Produits et offres véridiques : reprendre les prix, caractéristiques, disponibilités et conditions confirmés par le vendeur. Ne jamais inventer une réduction, une garantie, une performance, un avis ou une promesse de résultat.',
+    'Avis honnêtes : ne pas publier de faux témoignage ni prétendre avoir utilisé un produit si ce n’est pas le cas. Distinguer une expérience personnelle d’une simple présentation commerciale.',
+    'Transparence du partenariat : signaler clairement à l’audience les contenus sponsorisés, les liens affiliés et la possibilité de toucher une commission, conformément aux règles du réseau social concerné.',
+    'Respect des lois et des plateformes : respecter les lois applicables, les règles des réseaux sociaux, les droits d’auteur, les marques et la vie privée. Ne pas promouvoir de produits interdits ou non autorisés.',
+    'Contenu responsable : ne pas publier de contenu trompeur, frauduleux, haineux, harcelant, diffamatoire, discriminatoire ou illicite, ni utiliser des méthodes de spam.',
+    'Aucune manipulation : ne pas acheter de faux abonnés ou interactions, fabriquer des commandes, s’auto-attribuer artificiellement des ventes, détourner des codes ou liens, ni manipuler le suivi des commissions.',
+    'Confidentialité des clients et vendeurs : ne pas copier, partager, vendre ou utiliser les informations privées des clients, des commandes ou des boutiques en dehors des autorisations accordées.',
+    'Sécurité des accès : garder ses identifiants et liens d’invitation confidentiels, ne pas partager son compte et signaler rapidement toute utilisation suspecte ou compromission.',
+    'Commissions : le vendeur choisit le taux de chaque boutique entre 2 % et 25 % et doit le présenter avant l’autorisation. Les commissions sont calculées sur les ventes effectivement payées, après réductions et hors frais de livraison. Les commandes annulées ou remboursées ne génèrent aucune commission. Aucun revenu n’est garanti.',
+    'Autonomie des vendeurs : chaque propriétaire reste libre d’accepter ou de refuser une collaboration, de limiter les autorisations et de les retirer. L’approbation VAlex ne donne automatiquement accès à aucune boutique.',
+    'Contrôle du programme : VAlex peut demander des précisions, différer une décision ou suspendre/retirer l’accès au programme en cas d’informations fausses, de fraude, d’abus ou de non-respect des présentes règles.'
+  );;;
   v_status text;
   v_id uuid;
   v_application_data jsonb;
