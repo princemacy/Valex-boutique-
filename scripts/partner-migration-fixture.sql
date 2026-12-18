@@ -2,6 +2,13 @@
 -- This is not production data and is not a substitute for owner-run end-to-end checks.
 create role anon nologin;
 create role authenticated nologin;
+DO $role_fixture$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN
+    CREATE ROLE service_role NOLOGIN;
+  END IF;
+END;
+$role_fixture$;
 create schema auth;
 create schema private;
 create schema extensions;
