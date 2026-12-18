@@ -6714,11 +6714,33 @@ V.product=async function(id){
     }else if(fileError)console.warn('[VAlex] Téléchargements numériques indisponibles',fileError);
   }
   const serviceModeLabel=({online:'À distance / en ligne',seller_location:'Chez le prestataire',customer_location:'Chez le client'})[p.service_delivery_mode]||'À confirmer';
+  const bookDetailsHtml=(p.book_author||p.book_publisher||p.book_isbn||p.book_pages||p.book_language||p.book_format)
+    ?'<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>Informations du livre</h3></div><div class="card__b"><table class="measure-tab">'+
+      (p.book_author?'<tr><td>Auteur</td><td>'+esc(p.book_author)+'</td></tr>':'')+
+      (p.book_publisher?'<tr><td>Éditeur</td><td>'+esc(p.book_publisher)+'</td></tr>':'')+
+      (p.book_isbn?'<tr><td>ISBN</td><td>'+esc(p.book_isbn)+'</td></tr>':'')+
+      (p.book_pages?'<tr><td>Pages</td><td>'+Number(p.book_pages)+'</td></tr>':'')+
+      (p.book_language?'<tr><td>Langue</td><td>'+esc(({fr:'Français',ht:'Kreyòl ayisyen',en:'English',es:'Español',other:'Autre'})[p.book_language]||p.book_language)+'</td></tr>':'')+
+      (p.book_format?'<tr><td>Format</td><td>'+esc(({paperback:'Broché',hardcover:'Relié',spiral:'Spirale',pdf:'PDF',epub:'EPUB'})[p.book_format]||p.book_format)+'</td></tr>':'')+
+      '</table></div></div>'
+    :'';
+  const courseOutlineHtml=p.product_type==='digital'&&p.digital_kind==='course'
+    ?'<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>Programme de la formation</h3></div><div class="card__b">'+
+      '<div class="measure-tab">'+
+      (p.course_instructor?'<div class="sumline"><span>Formateur</span><strong>'+esc(p.course_instructor)+'</strong></div>':'')+
+      (p.course_level?'<div class="sumline"><span>Niveau</span><strong>'+esc(({beginner:'Débutant',intermediate:'Intermédiaire',advanced:'Avancé',all:'Tous niveaux'})[p.course_level]||p.course_level)+'</strong></div>':'')+
+      (p.course_duration_hours?'<div class="sumline"><span>Durée estimée</span><strong>'+Number(p.course_duration_hours)+' heures</strong></div>':'')+
+      (p.course_format?'<div class="sumline"><span>Format</span><strong>'+esc(({self_paced:'À suivre à son rythme',live:'Séances en direct',hybrid:'Mixte'})[p.course_format]||p.course_format)+'</strong></div>':'')+
+      '</div><div style="display:grid;gap:10px;margin-top:12px">'+
+      (Array.isArray(p.course_outline)?p.course_outline.map((module,i)=>'<div class="pick"><span style="flex:1"><strong>Module '+(i+1)+' · '+esc(module.title||'Module')+'</strong>'+
+        (Array.isArray(module.lessons)&&module.lessons.length?'<span style="display:block;margin-top:6px">'+module.lessons.map((lesson,j)=>'<span class="t-small" style="display:block">'+(j+1)+'. '+esc(typeof lesson==='string'?lesson:(lesson.title||''))+'</span>').join('')+'</span>':'')+
+        '</span></div>').join(''):'')+'</div></div></div>'
+    :'';
   const serviceMessage='Bonjour '+(shop.name||'')+', je souhaite en savoir plus sur le service « '+p.title+' » sur VAlex : '+prodLink(p.id);
   const serviceUrl=(shop.whatsapp||shop.phone)?waLink(shop.whatsapp||shop.phone,serviceMessage):'#/boutique/'+attr(shop.slug||'');
   const formatFileSize=value=>{const bytes=Math.max(0,Number(value)||0);return bytes<1024?bytes+' o':bytes<1048576?(bytes/1024).toFixed(1)+' Ko':(bytes/1048576).toFixed(1)+' Mo';};
   const digitalFilesHtml=p.product_type==='digital'
-    ?'<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>Contenu numérique</h3></div><div class="card__b">'+
+    ?'<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>'+(p.digital_kind==='course'?'Supports de la formation':'Fichiers numériques')+'</h3></div><div class="card__b">'+
       (digitalDownloads.length?'<p class="t-small">Votre achat est confirmé. Les liens sont temporaires et peuvent être renouvelés depuis votre commande.</p><div style="display:grid;gap:9px;margin-top:12px">'+digitalDownloads.map(file=>'<a class="pick" href="'+attr(file.url)+'" download="'+attr(file.file_name)+'" target="_blank" rel="noopener"><span style="flex:1;min-width:0"><strong style="display:block;overflow-wrap:anywhere">'+esc(file.file_name)+'</strong><span class="t-small">'+esc(file.mime_type)+' · '+formatFileSize(file.bytes)+'</span></span><b>Télécharger</b></a>').join('')+'</div>'
       :'<p class="t-small">Les fichiers seront disponibles ici après confirmation du paiement sécurisé VAlex. Connectez-vous au compte utilisé pour l’achat.</p>')+'</div></div>'
     :'';
@@ -6769,7 +6791,7 @@ V.product=async function(id){
       lotHtml+
       (p.product_type==='physical'&&!allOut&&!demo&&!mine?'<div class="qtyrow enter"><strong class="t-h3">Quantité</strong><span class="qty"><button id="qM" aria-label="Moins">−</button><span id="qV">'+q+'</span><button id="qP" aria-label="Plus">+</button></span></div>':'')+
       (p.description?'<p class="enter" style="margin-top:16px;font-size:14.5px;color:var(--ink-2);line-height:1.65;max-width:62ch;white-space:pre-line">'+esc(p.description)+'</p>':'')+
-      digitalFilesHtml+serviceHtml+
+      bookDetailsHtml+courseOutlineHtml+digitalFilesHtml+serviceHtml+
       (p.barcode?'<p class="t-small" style="margin-top:6px">Code-barres '+esc(p.barcode)+'</p>':'')+
       '<div class="actrow enter">'+
         '<button class="btn btn--sm'+(isFav?' is-on':'')+'" id="favBtn" data-on="'+(isFav?1:0)+'">'+ico('heart')+'Favori</button>'+
