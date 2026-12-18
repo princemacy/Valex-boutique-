@@ -146,7 +146,7 @@ test("automatic approval requires exact public profile evidence and has no follo
   assert.match(ambassadorPolicy, /exactProfileEvidence/);
   assert.match(ambassadorPolicy, /normalizedConfidence >= 0\.92/);
   assert.match(ambassadorPolicy, /risk_flags/);
-  assert.match(ambassadorReview, /aucun minimum d'abonnés/i);
+  assert.match(ambassadorReview, /aucun nombre minimum d'abonnés/i);
   assert.doesNotMatch(ambassadorPolicy, /follower_count/);
 });
 
