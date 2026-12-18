@@ -212,6 +212,15 @@ Deno.serve(async req => {
 
     const data = application.application_data && typeof application.application_data === "object"
       ? application.application_data as Record<string, unknown> : {};
+    if (data.partnership_rules_accepted !== true || data.partnership_rules_version !== "2026-12-18-v2") {
+      await saveReview(id, {
+        status: "manual_review",
+        summary_fr: "La nouvelle version des règles doit être acceptée avant la poursuite de l’examen.",
+        admin_notes_fr: "Le candidat doit ouvrir sa candidature et accepter explicitement les Règles de partenariat Ambassadeur VAlex version 2026-12-18-v2. Aucun accès ni approbation automatique ne doit être accordé avant cette acceptation.",
+        evidence: [],
+      });
+      return json({ received: true, status: "manual_review" }, 200, origin);
+    }
     const platform = safe(data.platform, 30).toLowerCase();
     const handle = safe(data.handle, 100).replace(/^@/, "");
     const profileUrl = safe(data.profile_url, 500);
