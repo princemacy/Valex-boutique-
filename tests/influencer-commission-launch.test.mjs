@@ -15,7 +15,7 @@ const cancelReversal = read("sql/2026-12-12-influencer-commission-cancel-reversa
 test("le taux Ambassadeur est choisi par le vendeur entre 2 % et 25 %", () => {
   assert.match(commissionMigration, /commission_rate_bps BETWEEN 200 AND 2500/);
   assert.match(commissionMigration, /rate_bps BETWEEN 200 AND 2500/);
-  assert.match(commissionMigration, /v_rate := p_commission_rate_bps/);
+  assert.match(commissionMigration, /v_rate integer := p_commission_rate_bps/);
   assert.match(commissionMigration, /p_commission_rate_bps integer/);
   assert.match(commissionMigration, /ALTER COLUMN commission_rate_bps DROP DEFAULT/);
   assert.match(commissionMigration, /ALTER COLUMN rate_bps DROP DEFAULT/);
