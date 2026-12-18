@@ -22,6 +22,30 @@ REVOKE ALL ON TABLE private.influencer_ambassador_terms_acceptances FROM PUBLIC,
 GRANT USAGE ON SCHEMA private TO service_role;
 GRANT SELECT ON TABLE private.influencer_ambassador_terms_acceptances TO service_role;
 
+
+-- Accepted terms are an evidence record. Normal application roles cannot read or
+-- mutate it; this trigger also prevents accidental UPDATE/DELETE by future code.
+CREATE OR REPLACE FUNCTION private.prevent_influencer_ambassador_terms_acceptance_mutation()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, private, pg_temp
+AS $function$
+BEGIN
+  RAISE EXCEPTION 'Les preuves d’acceptation des règles Ambassadeur sont immuables.'
+    USING errcode = '42501';
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION private.prevent_influencer_ambassador_terms_acceptance_mutation()
+  FROM PUBLIC, anon, authenticated, service_role;
+
+DROP TRIGGER IF EXISTS influencer_ambassador_terms_acceptance_immutable_trg
+  ON private.influencer_ambassador_terms_acceptances;
+CREATE TRIGGER influencer_ambassador_terms_acceptance_immutable_trg
+BEFORE UPDATE OR DELETE ON private.influencer_ambassador_terms_acceptances
+FOR EACH ROW
+EXECUTE FUNCTION private.prevent_influencer_ambassador_terms_acceptance_mutation();
+
 COMMENT ON TABLE private.influencer_ambassador_terms_acceptances IS
   'Historique privé et append-only des versions des Règles de partenariat Ambassadeur VAlex acceptées par chaque candidat.';
 
@@ -50,28 +74,35 @@ DECLARE
   v_methods jsonb := p_payload->'promotion_methods';
   v_shop_categories jsonb := p_payload->'preferred_shop_categories';
   v_objectives jsonb := p_payload->'partnership_objectives';
+  v_shop_search_status text := lower(trim(coalesce(p_payload->>'shop_search_status','')));
+  v_shop_interest_name text := trim(coalesce(p_payload->>'shop_interest_name',''));
+  v_primary_objective text := lower(trim(coalesce(p_payload->>'primary_partnership_objective','')));
   v_product_interests text := trim(coalesce(p_payload->>'product_interests',''));
   v_store_content_plan text := trim(coalesce(p_payload->>'store_content_plan',''));
   v_posting_frequency text := lower(trim(coalesce(p_payload->>'posting_frequency','')));
   v_truthful boolean := coalesce((p_payload->>'truthful_information')::boolean,false);
   v_rules_accepted boolean := coalesce((p_payload->>'partnership_rules_accepted')::boolean,false);
   v_rules_version text := trim(coalesce(p_payload->>'partnership_rules_version',''));
-  v_current_rules_version constant text := '2026-12-18-v1';
+  v_current_rules_version constant text := '2026-12-18-v2';
   v_rules_accepted_at timestamptz := now();
   v_rules_snapshot constant jsonb := jsonb_build_array(
-    'Exactitude : fournir des informations sincères et maintenir à jour les coordonnées et profils indiqués dans la candidature.',
-    'Autorisation : promouvoir uniquement les boutiques, marques, produits, prix et offres que le vendeur a autorisés. Ne jamais publier au nom d’une boutique sans accord.',
-    'Contenu honnête : présenter les caractéristiques et limites des produits sans inventer de résultats, de garanties, de témoignages ou de promotions. Les avis doivent refléter une expérience réelle.',
-    'Transparence : signaler clairement à votre audience lorsqu’un contenu est réalisé dans le cadre d’un partenariat ou peut générer une commission, conformément aux règles de la plateforme utilisée.',
-    'Respect : ne pas publier de contenu trompeur, haineux, harcelant, diffamatoire, illicite ou portant atteinte aux droits d’auteur, aux marques ou à la vie privée d’autrui.',
-    'Aucune fraude : ne pas acheter de faux abonnés ou interactions, fabriquer de commandes, détourner des liens ou codes, s’attribuer de fausses ventes ni manipuler le suivi des commissions.',
-    'Confidentialité et accès : ne pas partager les informations privées des vendeurs ou clients et ne pas utiliser un compte, une donnée ou une autorisation qui ne vous a pas été expressément accordée.',
-    'Produits et plateformes : respecter les lois applicables, les règles des réseaux sociaux et les restrictions de publication. Ne pas promouvoir de produit interdit ou non autorisé par le vendeur.',
-    'Commissions : le vendeur fixe le taux de chaque boutique entre 2 % et 25 % et le présente avant l’autorisation. Les commissions portent sur les ventes effectivement payées, après réductions et hors frais de livraison. Une commande annulée ou remboursée ne génère pas de commission. Aucun revenu n’est garanti.',
-    'Contrôle du programme : VAlex peut demander des précisions, refuser une candidature ou suspendre un accès en cas d’informations fausses, de fraude ou de non-respect des présentes règles. L’approbation du programme ne donne pas automatiquement accès à une boutique.',
-    'Chaque boutique reste libre d’accepter ou de refuser votre demande de partenariat et de définir les autorisations accordées.'
+    'Informations exactes : fournir des renseignements sincères, un profil social réel et des coordonnées valides. Ne pas gonfler artificiellement ses statistiques et signaler toute modification importante.',
+    'Pas de boutique obligatoire à ce stade : les catégories sélectionnées expriment vos préférences uniquement. Elles ne constituent ni un partenariat conclu, ni une autorisation de publier pour une boutique.',
+    'Accord préalable du vendeur : ne présenter une boutique comme partenaire et ne publier au nom d’une boutique qu’après son accord explicite et après avoir reçu les autorisations correspondantes dans VAlex.',
+    'Produits et offres véridiques : reprendre les prix, caractéristiques, disponibilités et conditions confirmés par le vendeur. Ne jamais inventer une réduction, une garantie, une performance, un avis ou une promesse de résultat.',
+    'Avis honnêtes : ne pas publier de faux témoignage ni prétendre avoir utilisé un produit si ce n’est pas le cas. Distinguer une expérience personnelle d’une simple présentation commerciale.',
+    'Transparence du partenariat : signaler clairement à l’audience les contenus sponsorisés, les liens affiliés et la possibilité de toucher une commission, conformément aux règles du réseau social concerné.',
+    'Respect des lois et des plateformes : respecter les lois applicables, les règles des réseaux sociaux, les droits d’auteur, les marques et la vie privée. Ne pas promouvoir de produits interdits ou non autorisés.',
+    'Contenu responsable : ne pas publier de contenu trompeur, frauduleux, haineux, harcelant, diffamatoire, discriminatoire ou illicite, ni utiliser des méthodes de spam.',
+    'Aucune manipulation : ne pas acheter de faux abonnés ou interactions, fabriquer des commandes, s’auto-attribuer artificiellement des ventes, détourner des codes ou liens, ni manipuler le suivi des commissions.',
+    'Confidentialité des clients et vendeurs : ne pas copier, partager, vendre ou utiliser les informations privées des clients, des commandes ou des boutiques en dehors des autorisations accordées.',
+    'Sécurité des accès : garder ses identifiants et liens d’invitation confidentiels, ne pas partager son compte et signaler rapidement toute utilisation suspecte ou compromission.',
+    'Commissions : le vendeur choisit le taux de chaque boutique entre 2 % et 25 % et doit le présenter avant l’autorisation. Les commissions sont calculées sur les ventes effectivement payées, après réductions et hors frais de livraison. Les commandes annulées ou remboursées ne génèrent aucune commission. Aucun revenu n’est garanti.',
+    'Autonomie des vendeurs : chaque propriétaire reste libre d’accepter ou de refuser une collaboration, de limiter les autorisations et de les retirer. L’approbation VAlex ne donne automatiquement accès à aucune boutique.',
+    'Contrôle du programme : VAlex peut demander des précisions, différer une décision ou suspendre/retirer l’accès au programme en cas d’informations fausses, de fraude, d’abus ou de non-respect des présentes règles.'
   );
   v_status text;
+  v_existing_application_data jsonb;
   v_id uuid;
   v_application_data jsonb;
 BEGIN
@@ -138,20 +169,22 @@ BEGIN
   IF jsonb_typeof(v_shop_categories) IS DISTINCT FROM 'array' THEN
     RAISE EXCEPTION 'Choisissez au moins un type de boutique que vous aimeriez parrainer.';
   END IF;
-  IF jsonb_array_length(v_shop_categories) < 1 OR jsonb_array_length(v_shop_categories) > 14
+  IF jsonb_array_length(v_shop_categories) < 1 OR jsonb_array_length(v_shop_categories) > 9
     OR EXISTS (
       SELECT 1 FROM jsonb_array_elements_text(v_shop_categories) AS item(value)
-      WHERE item.value NOT IN (
-        'fashion_accessories','beauty_personal_care','phones_accessories','electronics_computers',
-        'home_kitchen','food_grocery','sports_fitness','gaming_entertainment','books_education',
-        'baby_family','auto_moto','services','other','all'
-      )
+      WHERE item.value NOT IN ('mode','chaussures','sacs','tech','beaute','maison','bebe','autre','all')
     )
     OR (SELECT count(DISTINCT item.value) FROM jsonb_array_elements_text(v_shop_categories) AS item(value))
        <> jsonb_array_length(v_shop_categories)
     OR ('all' IN (SELECT item.value FROM jsonb_array_elements_text(v_shop_categories) AS item(value))
         AND jsonb_array_length(v_shop_categories) <> 1) THEN
     RAISE EXCEPTION 'La sélection des types de boutiques est invalide.';
+  END IF;
+  IF v_shop_search_status NOT IN ('not_yet','identified_no_agreement','contacted_waiting') THEN
+    RAISE EXCEPTION 'Indiquez si vous avez déjà identifié une boutique.';
+  END IF;
+  IF char_length(v_shop_interest_name) > 160 THEN
+    RAISE EXCEPTION 'Le nom de boutique indiqué est trop long.';
   END IF;
   IF char_length(v_product_interests) > 1000 THEN
     RAISE EXCEPTION 'La liste des produits souhaités est trop longue.';
@@ -162,8 +195,13 @@ BEGIN
   IF v_posting_frequency NOT IN ('monthly_2_3','weekly_1_2','weekly_3_4','flexible') THEN
     RAISE EXCEPTION 'Choisissez un rythme de publication réaliste.';
   END IF;
+  IF v_primary_objective NOT IN (
+    'brand_awareness','shop_visits','sales','product_demonstrations','product_launches','community_trust'
+  ) THEN
+    RAISE EXCEPTION 'Choisissez un objectif principal de partenariat.';
+  END IF;
   IF jsonb_typeof(v_objectives) IS DISTINCT FROM 'array' THEN
-    RAISE EXCEPTION 'Choisissez au moins un objectif de partenariat.';
+    RAISE EXCEPTION 'Choisissez un objectif de partenariat.';
   END IF;
   IF jsonb_array_length(v_objectives) < 1 OR jsonb_array_length(v_objectives) > 6
     OR EXISTS (
@@ -173,7 +211,8 @@ BEGIN
       )
     )
     OR (SELECT count(DISTINCT item.value) FROM jsonb_array_elements_text(v_objectives) AS item(value))
-       <> jsonb_array_length(v_objectives) THEN
+       <> jsonb_array_length(v_objectives)
+    OR NOT (v_objectives ? v_primary_objective) THEN
     RAISE EXCEPTION 'La sélection de vos objectifs est invalide.';
   END IF;
   IF NOT v_rules_accepted OR v_rules_version <> v_current_rules_version THEN
@@ -198,7 +237,7 @@ BEGIN
     RAISE EXCEPTION 'Confirmez l’exactitude des informations et votre autorisation sur ce compte.';
   END IF;
 
-  SELECT status INTO v_status
+  SELECT status,application_data INTO v_status,v_existing_application_data
   FROM public.influencer_ambassador_applications
   WHERE user_id = v_user
   FOR UPDATE;
@@ -209,9 +248,12 @@ BEGIN
   IF v_status = 'approved' THEN
     RAISE EXCEPTION 'Votre candidature est déjà approuvée. Contactez VAlex pour modifier votre profil.';
   END IF;
-  IF v_status = 'pending' THEN
+  IF v_status = 'pending'
+    AND coalesce(v_existing_application_data->>'partnership_rules_version','') = v_current_rules_version THEN
     RAISE EXCEPTION 'Votre candidature est déjà en cours d’examen. Attendez la décision de VAlex.';
   END IF;
+  -- A pending application created under an older rule version may be updated
+  -- once so the candidate can explicitly accept the current version.
 
   v_application_data := jsonb_build_object(
     'full_name',v_full_name,
@@ -227,10 +269,13 @@ BEGIN
     'content_description',v_description,
     'collaboration_goal',v_goal,
     'promotion_methods',v_methods,
+    'shop_search_status',v_shop_search_status,
+    'shop_interest_name',v_shop_interest_name,
     'preferred_shop_categories',v_shop_categories,
     'product_interests',v_product_interests,
     'store_content_plan',v_store_content_plan,
     'posting_frequency',v_posting_frequency,
+    'primary_partnership_objective',v_primary_objective,
     'partnership_objectives',v_objectives,
     'truthful_information',true,
     'partnership_rules_accepted',true,
@@ -264,6 +309,9 @@ BEGIN
     updated_at = now()
   RETURNING id INTO v_id;
 
+  DELETE FROM private.influencer_ambassador_ai_reviews
+  WHERE application_id = v_id;
+
   INSERT INTO private.influencer_ambassador_terms_acceptances(
     application_id,user_id,terms_version,terms_snapshot,accepted_at
   )
@@ -279,7 +327,9 @@ BEGIN
       'country',v_country,
       'city',v_city,
       'promotion_methods',v_methods,
+      'shop_search_status',v_shop_search_status,
       'preferred_shop_categories',v_shop_categories,
+      'primary_partnership_objective',v_primary_objective,
       'partnership_objectives',v_objectives,
       'partnership_rules_version',v_current_rules_version,
       'partnership_rules_accepted_at',v_rules_accepted_at

@@ -57,14 +57,17 @@ export function decideAmbassadorReview({ application, searchResults, assessment 
     ? application.application_data : {};
   const profile = validateAmbassadorProfile(data.platform, data.handle, data.profile_url);
   const termsAccepted = data.partnership_rules_accepted === true &&
-    data.partnership_rules_version === "2026-12-18-v1";
+    data.partnership_rules_version === "2026-12-18-v2";
   const shopCategories = Array.isArray(data.preferred_shop_categories)
-    ? data.preferred_shop_categories.filter(x => typeof x === "string").slice(0, 14) : [];
+    ? data.preferred_shop_categories.filter(x => typeof x === "string").slice(0, 9) : [];
   const objectives = Array.isArray(data.partnership_objectives)
     ? data.partnership_objectives.filter(x => typeof x === "string").slice(0, 6) : [];
+  const primaryObjective = String(data.primary_partnership_objective || "");
+  const shopSearchStatus = String(data.shop_search_status || "");
   const campaignPlanReady = termsAccepted &&
     shopCategories.length > 0 &&
-    objectives.length > 0 &&
+    objectives.includes(primaryObjective) &&
+    ["not_yet", "identified_no_agreement", "contacted_waiting"].includes(shopSearchStatus) &&
     typeof data.store_content_plan === "string" &&
     data.store_content_plan.trim().length >= 40 &&
     ["monthly_2_3", "weekly_1_2", "weekly_3_4", "flexible"].includes(data.posting_frequency);
@@ -124,7 +127,8 @@ export function decideAmbassadorReview({ application, searchResults, assessment 
   if (!profile.ok) reasons.push(profile.reason);
   if (!termsAccepted) reasons.push("L’acceptation de la version actuelle des règles de partenariat n’est pas enregistrée.");
   if (!shopCategories.length) reasons.push("Les catégories de boutiques à parrainer ne sont pas renseignées.");
-  if (!objectives.length) reasons.push("Les objectifs du partenariat ne sont pas renseignés.");
+  if (!objectives.length || !objectives.includes(primaryObjective)) reasons.push("L’objectif principal du partenariat est absent ou incohérent.");
+  if (!["not_yet", "identified_no_agreement", "contacted_waiting"].includes(shopSearchStatus)) reasons.push("Le statut de recherche de boutique n’est pas renseigné.");
   if (typeof data.store_content_plan !== "string" || data.store_content_plan.trim().length < 40) {
     reasons.push("Le plan de contenu destiné aux boutiques partenaires est incomplet.");
   }
