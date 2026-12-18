@@ -3820,8 +3820,8 @@ const V={
         if($('#pCourseLevel'))d.courseLevel=val('#pCourseLevel');
         if($('#pCourseFormat'))d.courseFormat=val('#pCourseFormat');
         if($('#pCourseDuration'))d.courseDuration=val('#pCourseDuration');
-        if($('[data-course-module]').length){
-          d.courseOutline=$('[data-course-module]').map((el,i)=>({
+        if($$('[data-course-module]').length){
+          d.courseOutline=$$('[data-course-module]').map((el,i)=>({
             title:el.value.trim(),
             lessons:(($('#courseLessons'+i)||{}).value||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
           })).filter(module=>module.title||module.lessons.length);
@@ -4096,7 +4096,7 @@ const V={
         $('[data-course-module],[data-course-lessons]').forEach(element=>element.addEventListener('input',()=>{collect();score();}));
         const addCourseModule=$('#addCourseModule');
         if(addCourseModule)addCourseModule.onclick=()=>{collect();d.courseOutline.push({title:'',lessons:[]});paint();};
-        $('[data-remove-course-module]').forEach(button=>button.onclick=()=>{
+        $$('[data-remove-course-module]').forEach(button=>button.onclick=()=>{
           collect();d.courseOutline.splice(Number(button.dataset.removeCourseModule),1);paint();score();
         });
         const bh=t=>{const e=$('#barH'); if(e)e.textContent=t;};
@@ -4195,14 +4195,14 @@ const V={
           e.target.value='';paint();score();
         };
         const pcf=$('#pColFor');if(pcf)pcf.onchange=e=>{window.__photoColor=e.target.value;};
-        $('[data-pvariant]').forEach(button=>button.onclick=()=>{
+        $$('[data-pvariant]').forEach(button=>button.onclick=()=>{
           collect();
           const variant=d.vars[Number(button.dataset.pvariant)];
           if(!variant)return;
           pendingPhotoVariantKey=String(variant.id||('new:'+Number(button.dataset.pvariant)));
           const input=$('#pPh');if(input)input.click();
         });
-        $('[data-rmi]').forEach(button=>button.onclick=()=>removeProductImage(Number(button.dataset.rmi)));
+        $$('[data-rmi]').forEach(button=>button.onclick=()=>removeProductImage(Number(button.dataset.rmi)));
       }
       score();
     }
