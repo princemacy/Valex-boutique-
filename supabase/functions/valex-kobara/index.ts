@@ -534,7 +534,7 @@ async function walletWithdrawCreate(req:Request,b:Record<string,unknown>,userId:
       return out({
         ok:true,duplicate:true,status:"processing",request_id:record.id,reference:record.id,
         provider_reference:record.provider_reference,
-        message:"Kobara vérifie ce retrait auprès de l’opérateur. Ne soumettez pas une deuxième demande."
+        message:"Le retrait est en cours de vérification. Ne soumettez pas une deuxième demande."
       },202,origin);
     }
   } else {
@@ -561,7 +561,7 @@ async function walletWithdrawCreate(req:Request,b:Record<string,unknown>,userId:
     return out({
       ok:true,duplicate:true,status:"paid",request_id:record.id,reference:record.id,
       provider_reference:record.provider_reference,payout_amount_gds:null,
-      message:"Ce retrait a déjà été confirmé par Kobara."
+      message:"Ce retrait a déjà été confirmé."
     },200,origin);
   }
   if(record.status==="rejected"||record.status==="cancelled"){
@@ -580,7 +580,7 @@ async function walletWithdrawCreate(req:Request,b:Record<string,unknown>,userId:
       note:"Configuration Live Kobara indisponible avant l’envoi du retrait."
     });
     if(settled?.ok)
-      return out({error:"Le service de retrait Kobara n’est pas correctement configuré. Le montant a été restitué à votre portefeuille."},503,origin);
+      return out({error:"Le service de retrait n’est pas correctement configuré. Le montant a été restitué à votre portefeuille."},503,origin);
     await db.from("buyer_wallet_withdrawals").update({
       status:"processing",provider_status:"configuration_error",
       admin_note:"Configuration Kobara indisponible; remboursement automatique à vérifier par le QG."
@@ -622,7 +622,7 @@ async function walletWithdrawCreate(req:Request,b:Record<string,unknown>,userId:
     });
     return out({
       ok:true,status:"processing",request_id:record.id,reference:record.id,
-      message:"Kobara n’a pas encore confirmé le résultat. Le retrait reste en cours de vérification. Ne recommencez pas."
+      message:"Le résultat du retrait n’est pas encore confirmé. Le dossier reste en cours de vérification. Ne recommencez pas."
     },202,origin);
   }
 
@@ -645,7 +645,7 @@ async function walletWithdrawCreate(req:Request,b:Record<string,unknown>,userId:
         return out({
           ok:true,status:"paid",request_id:record.id,reference:record.id,
           provider_reference:providerReference,payout_amount_gds:providerNet,
-          provider_fees_gds:providerFees,message:"Kobara a confirmé le retrait."
+          provider_fees_gds:providerFees,message:"Le retrait a été confirmé."
         },200,origin);
       }
       await db.from("buyer_wallet_withdrawals").update({
@@ -656,7 +656,7 @@ async function walletWithdrawCreate(req:Request,b:Record<string,unknown>,userId:
       return out({
         ok:true,status:"processing",request_id:record.id,reference:record.id,
         provider_reference:providerReference,payout_amount_gds:providerNet,
-        message:"Kobara a confirmé le transfert. VAlex termine le rapprochement du portefeuille; ne recommencez pas."
+        message:"Le transfert est confirmé. VAlex termine le rapprochement du portefeuille; ne recommencez pas."
       },202,origin);
     }
 
@@ -678,8 +678,8 @@ async function walletWithdrawCreate(req:Request,b:Record<string,unknown>,userId:
       provider_reference:providerReference,payout_amount_gds:providerNet||null,
       provider_fees_gds:providerFees||null,
       message:verificationPending
-        ?"Kobara vérifie ce retrait auprès de l’opérateur. Ne soumettez pas une deuxième demande."
-        :"La demande a été acceptée par Kobara et attend sa confirmation finale. Ne recommencez pas."
+        ?"Le retrait est en cours de vérification. Ne soumettez pas une deuxième demande."
+        :"La demande a été acceptée et attend sa confirmation finale. Ne recommencez pas."
     },202,origin);
   }
 
@@ -692,14 +692,14 @@ async function walletWithdrawCreate(req:Request,b:Record<string,unknown>,userId:
 
   if(definiteFailure){
     const message=errorCode==="KYC_REQUIRED"
-      ?"Le compte marchand Kobara doit être autorisé aux retraits. La demande n’a pas été envoyée."
+      ?"Ce compte n’est pas encore autorisé à effectuer des retraits. Contactez le support VAlex."
       :errorCode==="FUNDS_PENDING_RELEASE"
-      ?"Le solde Kobara est encore sous délai de disponibilité. La demande n’a pas été envoyée."
+      ?"Les fonds ne sont pas encore disponibles pour ce retrait. Réessayez lorsque le solde de retrait sera disponible."
       :errorCode==="PROVIDER_TRANSFER_FAILED"
-      ?"L’opérateur a refusé le transfert. Kobara indique avoir recrédité les fonds."
+      ?"Le transfert n’a pas abouti. Votre portefeuille VAlex a été recrédité."
       :errorCode==="SECRET_API_KEY_REQUIRED"
-      ?"La clé API Live Kobara n’est pas acceptée."
-      :"Kobara a refusé la demande de retrait.";
+      ?"Une erreur de configuration empêche ce retrait. Contactez le support VAlex."
+      :"Le retrait n’a pas abouti. Les fonds ont été restitués à votre portefeuille VAlex.";
     const settled=await settleBuyerWalletWithdrawal(String(record.id),"rejected",{
       providerStatus:errorCode||("http_"+response.status),
       note:message+(providerMessage?" "+providerMessage:"")
@@ -716,7 +716,7 @@ async function walletWithdrawCreate(req:Request,b:Record<string,unknown>,userId:
     }).eq("id",record.id).in("status",["requested","processing"]);
     return out({
       ok:true,status:"processing",request_id:record.id,reference:record.id,
-      message:"Kobara a refusé le retrait, mais VAlex doit vérifier la restitution du solde. Ne recommencez pas."
+      message:"Le retrait a été refusé, mais VAlex doit vérifier la restitution du solde. Ne recommencez pas."
     },202,origin);
   }
 
@@ -736,7 +736,7 @@ async function walletWithdrawCreate(req:Request,b:Record<string,unknown>,userId:
   return out({
     ok:true,status:"processing",request_id:record.id,reference:record.id,
     provider_reference:providerReference,
-    message:"Le résultat du retrait n’est pas encore confirmé par Kobara. Le dossier est conservé pour vérification; ne recommencez pas."
+    message:"Le résultat du retrait n’est pas encore confirmé. Le dossier est conservé pour vérification; ne recommencez pas."
   },202,origin);
 }
 async function walletTopupStatus(req:Request,b:Record<string,unknown>,userId:string) {
