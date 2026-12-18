@@ -21,11 +21,11 @@ ALTER TABLE public.influencer_commissions
   ALTER COLUMN rate_bps DROP DEFAULT;
 
 COMMENT ON COLUMN public.influencer_shop_attributions.commission_rate_bps IS
-  'Taux choisi par le propriétaire de la boutique lors de l’autorisation de l’ambassadeur. 200 = 2 %, 2500 = 25 %.';
+  'Taux choisi par le propriétaire de la boutique lors de l’autorisation de l’ambassadeur. 200 = 2 %, 2500 = 25 %%.';
 COMMENT ON COLUMN public.influencer_commissions.rate_bps IS
   'Copie immuable du taux vendeur choisi dans l’attribution au moment où la commission est créée.';
 
--- Remove the historic trigger that silently overwrote every new rate with 5 %.
+-- Remove the historic trigger that silently overwrote every new rate with 5 %%.
 DROP TRIGGER IF EXISTS influencer_attribution_5pct_rate_trg
   ON public.influencer_shop_attributions;
 DROP FUNCTION IF EXISTS private.enforce_influencer_attribution_5pct();
@@ -40,7 +40,7 @@ BEGIN
   IF NEW.commission_rate_bps IS NULL
      OR NEW.commission_rate_bps < 200
      OR NEW.commission_rate_bps > 2500 THEN
-    RAISE EXCEPTION 'Le taux de commission doit être compris entre 2 % et 25 % inclus.';
+    RAISE EXCEPTION 'Le taux de commission doit être compris entre 2 %% et 25 %% inclus.';
   END IF;
   RETURN NEW;
 END;
@@ -117,14 +117,14 @@ BEGIN
     WHERE user_id = v_req.influencer_id AND status = 'approved'
   ) THEN
     IF v_rate IS NULL OR v_rate < 200 OR v_rate > 2500 THEN
-      RAISE EXCEPTION 'Vous devez choisir une commission comprise entre 2 % et 25 % inclus.';
+      RAISE EXCEPTION 'Vous devez choisir une commission comprise entre 2 %% et 25 %% inclus.';
     END IF;
   ELSIF EXISTS (
     SELECT 1 FROM public.influencer_applications
     WHERE user_id = v_req.influencer_id AND status = 'verified'
   ) THEN
     IF v_rate IS DISTINCT FROM 500 THEN
-      RAISE EXCEPTION 'Le taux du programme Influenceur historique reste fixé à 5 %.';
+      RAISE EXCEPTION 'Le taux du programme Influenceur historique reste fixé à 5 %%.';
     END IF;
   ELSE
     RAISE EXCEPTION 'Le compte Influenceur ou Ambassadeur n’est pas approuvé.';
@@ -230,7 +230,7 @@ REVOKE ALL ON FUNCTION public.influencer_shop_access_decide(uuid,boolean,text,te
 GRANT EXECUTE ON FUNCTION public.influencer_shop_access_decide(uuid,boolean,text,text[],integer,text)
   TO authenticated;
 
--- Keep the separate historical Influencer path working at its existing 5 %.
+-- Keep the separate historical Influencer path working at its existing 5 %%.
 -- Ambassador approvals must use the six-argument RPC and explicitly supply the
 -- shop owner's chosen rate. Declines remain compatible with both programs.
 CREATE OR REPLACE FUNCTION public.influencer_shop_access_decide(
@@ -264,7 +264,7 @@ BEGIN
     SELECT 1 FROM public.influencer_ambassador_applications
     WHERE user_id = v_influencer AND status = 'approved'
   ) THEN
-    RAISE EXCEPTION 'Le programme Ambassadeur exige le taux choisi par le vendeur (2 % à 25 %).';
+    RAISE EXCEPTION 'Le programme Ambassadeur exige le taux choisi par le vendeur (2 %% à 25 %%).';
   END IF;
 
   IF NOT EXISTS (
@@ -286,6 +286,6 @@ GRANT EXECUTE ON FUNCTION public.influencer_shop_access_decide(uuid,boolean,text
   TO authenticated;
 
 COMMENT ON FUNCTION public.influencer_shop_access_decide(uuid,boolean,text,text[],integer,text) IS
-  'Le propriétaire accorde les permissions et choisit lui-même un taux de commission de 2 % à 25 % inclus.';
+  'Le propriétaire accorde les permissions et choisit lui-même un taux de commission de 2 %% à 25 %% inclus.';
 
 NOTIFY pgrst, 'reload schema';
