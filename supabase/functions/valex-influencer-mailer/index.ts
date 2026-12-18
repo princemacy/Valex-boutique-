@@ -555,15 +555,31 @@ async function handle(req: Request) {
       const target = influencer?.user?.email ?? "";
       if (!validEmail(target)) return json({ error: "Adresse du partenaire indisponible." }, 409, origin);
       const applicantName = safeText(app?.public_name, 100) ||
-        (ambassador?.tiktok_handle ? "Ambassadeur @" + safeText(ambassador.tiktok_handle, 80) : "Partenaire VAlex");
+        (ambassador?.tiktok_handle ? "Ambassadeur @" + safeText(ambassador.tiktok_handle, 80) : "Partenaire VALEX");
+      let commissionParagraph = "";
+      if (request.status === "approved") {
+        const { data: attribution, error: attributionError } = await admin
+          .from("influencer_shop_attributions")
+          .select("commission_rate_bps")
+          .eq("access_request_id", requestId)
+          .maybeSingle();
+        const rate = Number(attribution?.commission_rate_bps);
+        if (attributionError || !Number.isInteger(rate) || rate < 200 || rate > 2500) {
+          return json({ error: "Le taux de commission choisi par le vendeur n’a pas pu être vérifié." }, 409, origin);
+        }
+        commissionParagraph = "Le vendeur a choisi une commission de " +
+          (rate / 100).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) +
+          " % sur les ventes effectivement payées, après réductions et hors frais de livraison. Aucune commission n’est due sur une commande annulée ou remboursée.";
+      }
       await sendEmail(
         secrets, target, applicantName,
         request.status === "approved" ? "Accès accordé à une boutique VAlex" : "Demande d’accès refusée",
         request.status === "approved" ? "Le vendeur a accepté la collaboration" : "Le vendeur a refusé la demande",
         [
           "La décision concerne la boutique « " + safeText(shop?.name, 120) + " ».",
+          ...(commissionParagraph ? [commissionParagraph] : []),
           request.status === "approved"
-            ? "Les autorisations accordées sont maintenant visibles dans votre espace influenceur."
+            ? "Les autorisations accordées sont maintenant visibles dans votre espace Ambassadeur."
             : "Aucun accès à cette boutique n’a été ouvert.",
         ],
         "Ouvrir mon espace ambassadeur", SITE_URL + "/#/programme-ambassadeur", "access-decision",
