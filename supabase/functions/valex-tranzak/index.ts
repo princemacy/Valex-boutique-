@@ -940,22 +940,19 @@ async function walletWithdrawCreate(req: Request, body: Record<string, unknown>,
 
   let payoutPayload: Record<string, unknown> | null = null;
   let payoutError: unknown = null;
-  for (let attempt = 0; attempt < 2 && !payoutPayload; attempt++) {
-    try {
-      const result = await treasuryCall(config.apiKey, "/payouts", "POST", { authorization_token: token });
-      payoutPayload = payoutDetails(result.payload);
-    } catch (error) {
-      payoutError = error;
-      const status = Number((error as Error & { status?: number }).status ?? 0);
-      const code = String((error as Error & { code?: string }).code ?? "");
-      if (code === "reference_already_used") {
-        try {
-          const existing = await treasuryCall(config.apiKey, "/payouts/reference/" + encodeURIComponent(reference));
-          payoutPayload = payoutDetails(existing.payload);
-        } catch { /* leave the reserved withdrawal processing for reconciliation */ }
-        break;
-      }
-      if (status >= 400 && status < 500) break;
+  // The authorization token is single-use: never retry POST /payouts after an
+  // uncertain response. Reconcile by merchant reference instead.
+  try {
+    const result = await treasuryCall(config.apiKey, "/payouts", "POST", { authorization_token: token });
+    payoutPayload = payoutDetails(result.payload);
+  } catch (error) {
+    payoutError = error;
+    const code = String((error as Error & { code?: string }).code ?? "");
+    if (code === "reference_already_used") {
+      try {
+        const existing = await treasuryCall(config.apiKey, "/payouts/reference/" + encodeURIComponent(reference));
+        payoutPayload = payoutDetails(existing.payload);
+      } catch { /* keep processing; never resubmit a one-time token */ }
     }
   }
   if (!payoutPayload) {
