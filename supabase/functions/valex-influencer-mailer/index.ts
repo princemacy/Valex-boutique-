@@ -185,9 +185,9 @@ async function handle(req: Request) {
   if (!internalDecisionMail && (!userAuth || "error" in userAuth)) {
     return json({ error: userAuth && "error" in userAuth ? userAuth.error : "Session manquante." }, 401, origin);
   }
-  const auth: { client: typeof admin; user: { id: string } | null; internal: boolean } = {
+  const auth: { client: typeof admin; user: { id: string }; internal: boolean } = {
     client: internalDecisionMail ? admin : (userAuth as any).client,
-    user: internalDecisionMail ? null : (userAuth as any).user,
+    user: internalDecisionMail ? { id: "internal-service-role" } : (userAuth as any).user,
     internal: internalDecisionMail,
   };
 
