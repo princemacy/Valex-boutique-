@@ -112,6 +112,13 @@ BEGIN
     RETURN NULL;
   END IF;
 
+  IF NOT EXISTS (
+    SELECT 1 FROM public.influencer_ambassador_applications
+    WHERE user_id = v_req.influencer_id AND status = 'approved'
+  ) THEN
+    RAISE EXCEPTION 'Ce taux personnalisé est réservé au programme Ambassadeur.';
+  END IF;
+
   IF v_rate IS NULL OR v_rate < 200 OR v_rate > 2500 THEN
     RAISE EXCEPTION 'Vous devez choisir une commission comprise entre 2 % et 25 % inclus.';
   END IF;
@@ -216,8 +223,9 @@ REVOKE ALL ON FUNCTION public.influencer_shop_access_decide(uuid,boolean,text,te
 GRANT EXECUTE ON FUNCTION public.influencer_shop_access_decide(uuid,boolean,text,text[],integer,text)
   TO authenticated;
 
--- Backwards-compatible decline-only wrapper. It must never approve at the old
--- implicit 5 % rate; stale clients are required to collect the seller's choice.
+-- Keep the separate historical Influencer path working at its existing 5 %.
+-- Ambassador approvals must use the six-argument RPC and explicitly supply the
+-- shop owner's chosen rate. Declines remain compatible with both programs.
 CREATE OR REPLACE FUNCTION public.influencer_shop_access_decide(
   p_request_id uuid,
   p_approve boolean,
@@ -232,12 +240,35 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, public, private, pg_temp
 AS $function$
+DECLARE
+  v_influencer uuid;
 BEGIN
-  IF p_approve IS DISTINCT FROM false THEN
-    RAISE EXCEPTION 'Choisissez d’abord le taux vendeur entre 2 % et 25 % dans la version actuelle de VAlex.';
+  IF p_approve IS DISTINCT FROM true THEN
+    RETURN public.influencer_shop_access_decide(
+      p_request_id,false,p_access_level,p_permissions,NULL::integer,p_note
+    );
   END IF;
+
+  SELECT influencer_id INTO v_influencer
+  FROM public.influencer_shop_access_requests
+  WHERE id = p_request_id;
+
+  IF EXISTS (
+    SELECT 1 FROM public.influencer_ambassador_applications
+    WHERE user_id = v_influencer AND status = 'approved'
+  ) THEN
+    RAISE EXCEPTION 'Le programme Ambassadeur exige le taux choisi par le vendeur (2 % à 25 %).';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.influencer_applications
+    WHERE user_id = v_influencer AND status = 'verified'
+  ) THEN
+    RAISE EXCEPTION 'Le compte Influenceur ou Ambassadeur n’est pas approuvé.';
+  END IF;
+
   RETURN public.influencer_shop_access_decide(
-    p_request_id,false,p_access_level,p_permissions,NULL::integer,p_note
+    p_request_id,true,p_access_level,p_permissions,500,p_note
   );
 END;
 $function$;
