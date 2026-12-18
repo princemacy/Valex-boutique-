@@ -417,7 +417,7 @@ async function renderAmbassadorSection(page, client, user, application) {
     submit.type = "submit";
     form.addEventListener("submit", async event => {
       event.preventDefault();
-      if (!accountEmail || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(accountEmail)) {
+      if (!accountEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(accountEmail)) {
         status.textContent = "Ajoutez une adresse e-mail valide à votre compte avant de postuler.";
         return;
       }
