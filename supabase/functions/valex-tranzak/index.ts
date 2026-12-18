@@ -975,7 +975,10 @@ async function walletWithdrawCreate(req: Request, body: Record<string, unknown>,
     return out({ ok: true, status: "processing", request_id: requestId, reference: requestId, message: "Le retrait est en cours de confirmation. Ne créez pas une deuxième demande." }, 202, origin);
   }
 
-  const settled = await settleTranzakPayout(row, payoutPayload);
+  // The freshly inserted row does not yet contain the provider reference fetched above.
+  // Supply the verified reference to settlement so a completed first response can settle safely.
+  const rowForSettlement = { ...row, provider_reference: reference };
+  const settled = await settleTranzakPayout(rowForSettlement, payoutPayload);
   const payoutStatus = String(payoutPayload.status ?? "processing");
   return out({
     ok: true,
