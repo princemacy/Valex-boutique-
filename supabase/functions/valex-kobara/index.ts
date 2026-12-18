@@ -884,7 +884,7 @@ Deno.serve(async(req:Request)=>{
       const {data:legacyProvider,error:legacyProviderError}=await db.from("payment_providers")
         .select("active").eq("code","kobara").maybeSingle();
       if(legacyProviderError||legacyProvider?.active!==true){
-        return out({error:"Kobara est désactivé pour les nouvelles opérations. Utilisez le moyen de paiement actuellement disponible dans VALEX."},410,origin);
+        return out({error:"Ce moyen de paiement est momentanément indisponible pour les nouvelles opérations. Utilisez le moyen proposé dans VALEX."},410,origin);
       }
     }
     if(b.action==="buyer_wallet_topup_create")return await walletTopupCreate(req,b,u.id);
