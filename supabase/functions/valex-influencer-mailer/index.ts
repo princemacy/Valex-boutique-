@@ -176,8 +176,20 @@ async function handle(req: Request) {
   } catch {
     return json({ error: "JSON invalide." }, 400, origin);
   }
-  const auth = await userClientFromRequest(req);
-  if ("error" in auth) return json({ error: auth.error }, 401, origin);
+  const action = safeText(body?.action, 50);
+  const serviceAuthorization = "Bearer " + SERVICE_ROLE_KEY;
+  const internalDecisionMail = action === "ambassador_review_notice" &&
+    SERVICE_ROLE_KEY.length > 0 &&
+    (req.headers.get("authorization") ?? "") === serviceAuthorization;
+  const userAuth = internalDecisionMail ? null : await userClientFromRequest(req);
+  if (!internalDecisionMail && (!userAuth || "error" in userAuth)) {
+    return json({ error: userAuth && "error" in userAuth ? userAuth.error : "Session manquante." }, 401, origin);
+  }
+  const auth: { client: typeof admin; user: { id: string } | null; internal: boolean } = {
+    client: internalDecisionMail ? admin : (userAuth as any).client,
+    user: internalDecisionMail ? null : (userAuth as any).user,
+    internal: internalDecisionMail,
+  };
 
   let enabled = false;
   try { enabled = await emailGate(); }
@@ -199,12 +211,13 @@ async function handle(req: Request) {
     }, 503, origin);
   }
 
-  const action = safeText(body?.action, 50);
   try {
     if (action === "ambassador_review_notice") {
-      const { data: isAdmin, error: adminError } = await auth.client.rpc("is_admin");
-      if (adminError || isAdmin !== true) {
-        return json({ error: "Décision réservée à l’administration VAlex." }, 403, origin);
+      if (!auth.internal) {
+        const { data: isAdmin, error: adminError } = await auth.client.rpc("is_admin");
+        if (adminError || isAdmin !== true) {
+          return json({ error: "Décision réservée à l’administration VAlex." }, 403, origin);
+        }
       }
       const applicationId = safeText(body?.application_id, 60);
       if (!/^[0-9a-f-]{36}$/i.test(applicationId)) {
