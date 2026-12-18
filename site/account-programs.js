@@ -319,9 +319,20 @@ async function renderAmbassadorSection(page, client, user, application) {
       submit.disabled = true;
       status.textContent = "Envoi sécurisé de votre candidature…";
       try {
-        const { error } = await client.rpc("influencer_ambassador_apply_v2", { p_payload: payload });
+        const { data: applicationId, error } = await client.rpc("influencer_ambassador_apply_v2", { p_payload: payload });
         if (error) throw error;
         status.textContent = "Candidature envoyée. Surveillez votre boîte e-mail pour recevoir la décision de VAlex.";
+        if (typeof applicationId === "string" && /^[0-9a-f-]{36}$/i.test(applicationId)) {
+          // The review service may route uncertain cases to the administration.
+          // Its result is deliberately not exposed as an AI decision to the applicant.
+          try {
+            await client.functions.invoke("valex-ambassador-review", {
+              body: { application_id: applicationId }
+            });
+          } catch {
+            // Keep the submitted application valid; the QG can review it manually.
+          }
+        }
         await showAmbassador();
       } catch (error) {
         status.textContent = "Impossible d’envoyer la candidature : " + humanError(error);
