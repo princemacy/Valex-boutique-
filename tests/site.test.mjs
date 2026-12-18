@@ -594,6 +594,45 @@ test("le formulaire produit utilise le paiement central VAlex sans numéro perso
   assert.match(html, /pay_mode:\s*null,\s*cod_ok:\s*false/);
 });
 
+test("la publication relie les photos aux variantes exactes", () => {
+  const html = site("index.html");
+  const start = html.indexOf("async productForm(id){");
+  const end = html.indexOf("/* ---------- PARRAINAGE ---------- */", start);
+  const form = html.slice(start, end);
+  assert.match(form, /variant_id:i\.variant_id\|\|null/);
+  assert.match(form, /data-vi=/);
+  assert.match(form, /variant_id:variantId/);
+  assert.match(html, /images\.filter\(x=>x\.variant_id===sel\.id\)/);
+  assert.match(html, /sel=nv;media=mediaFor\(\);cur=0;render\(\)/);
+  assert.doesNotMatch(form, /pColFor|id="pCol"|id="pMax"/);
+});
+
+test("la description doit être renseignée et l'IA la rédige en kreyòl", () => {
+  const html = site("index.html");
+  const start = html.indexOf("async productForm(id){");
+  const end = html.indexOf("/* ---------- PARRAINAGE ---------- */", start);
+  const form = html.slice(start, end);
+  assert.match(form, /Description en créole haïtien/);
+  assert.match(form, /id="pD" required/);
+  assert.match(form, /callAI\('describe',[\s\S]*language:'ht'/);
+  assert.match(form, /!String\(d\.description\|\|''\)\.trim\(\)/);
+});
+
+test("les métadonnées de composition et de livraison sont enregistrées sans champ quotidien inutile", () => {
+  const html = site("index.html");
+  const start = html.indexOf("async productForm(id){");
+  const end = html.indexOf("/* ---------- PARRAINAGE ---------- */", start);
+  const form = html.slice(start, end);
+  assert.match(form, /pieceMode/);
+  assert.match(form, /included_pieces:/);
+  assert.match(form, /delivery_scope:/);
+  assert.match(form, /delivery_departments:/);
+  assert.match(form, /Décrivez au moins deux pièces incluses/);
+  assert.doesNotMatch(form, /id="pMax"|id="pCol"/);
+  assert.match(html, /Comprend :/);
+  assert.match(html, /Livraison :/);
+});
+
 test("la page Paiement vendeur n'expose plus de numéros de paiement personnels", () => {
   const html = site("index.html");
   const start = html.indexOf("  async payment(){");
