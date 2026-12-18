@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><title>Icône Ambassadeur VAlex</title>
+<rect width="512" height="512" rx="108" fill="#05060B"/>
+<!-- Étoile et couronne de lauriers -->
+<g fill="#FF6A00">
+  <path d="M256 40 273 80 316 84 284 113 292 156 256 135 220 156 228 113 196 84 239 80Z"/>
+</g>
+<g fill="#FFF9EF">
+  <path d="M154 206C111 183 104 135 125 103 119 137 132 163 166 181Z"/>
+  <path d="M155 170C112 158 95 119 109 86 109 115 127 137 161 145Z"/>
+  <path d="M171 140C137 115 136 80 157 56 148 81 155 105 181 119Z"/>
+  <path d="M358 206C401 183 408 135 387 103 393 137 380 163 346 181Z"/>
+  <path d="M357 170C400 158 417 119 403 86 403 115 385 137 351 145Z"/>
+  <path d="M341 140C375 115 376 80 355 56 364 81 357 105 331 119Z"/>
+</g>
+<!-- Ambassadeur -->
+<circle cx="256" cy="178" r="36" fill="#FFF9EF"/>
+<path d="M177 278C188 235 218 213 256 213 294 213 324 235 335 278L315 319H197Z" fill="#FFF9EF"/>
+<path d="M256 230C288 226 317 236 344 255L331 282C308 268 287 262 265 264Z" fill="#FF6A00"/>
+<path d="m256 251 9 17 19 3-14 13 3 19-17-9-17 9 3-19-14-13 19-3Z" fill="#05060B"/>
+<!-- Lettre V -->
+<path d="M74 148H134L244 416C248 426 255 432 266 432H284L244 474H256C222 474 202 459 188 430Z" fill="#FFF9EF"/>
+<path d="M438 148H378L268 416C264 426 257 432 246 432H228L268 474H256C290 474 310 459 324 430Z" fill="#FF6A00"/>
+<!-- Ruban de recommandation -->
+<path d="M75 324C38 354 53 385 104 402 203 435 380 390 440 337 471 309 453 281 411 260 441 284 434 309 395 331 310 378 170 393 105 371 70 359 65 340 91 321Z" fill="#FF6A00"/>
+<path d="M62 357C145 399 325 358 455 286" fill="none" stroke="#FFF9EF" stroke-width="13" stroke-linecap="round"/>
+<!-- Mégaphone -->
+<g transform="rotate(-8 400 360)">
+  <path d="M354 337 415 303Q430 297 436 313L455 359Q461 375 445 382L391 379 369 400 353 387Z" fill="#FFF9EF"/>
+  <path d="M367 382 389 378 398 416 377 425Z" fill="#FFF9EF"/>
+  <path d="M418 309 438 370" fill="none" stroke="#05060B" stroke-width="9" stroke-linecap="round"/>
+  <path d="M351 346 368 340 383 384 366 391Z" fill="#FFF9EF"/>
+</g>
+<g fill="none" stroke="#FF6A00" stroke-width="10" stroke-linecap="round">
+  <path d="m458 307 20-17M468 337h26M460 367l20 12"/>
+</g></svg>
