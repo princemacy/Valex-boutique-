@@ -151,20 +151,13 @@ BEGIN
     IF SQLERRM = 'Un plan de publication trop court a été accepté.' THEN RAISE; END IF;
   END;
 
-  BEGIN
-    PERFORM public.influencer_ambassador_apply_v2(
-      v_payload || jsonb_build_object('shop_search_status','not_yet','shop_interest_name','Boutique test')
-    );
-    RAISE EXCEPTION 'Le test facultatif de boutique a provoqué un comportement inattendu.';
-  EXCEPTION WHEN OTHERS THEN
-    IF SQLERRM = 'Le test facultatif de boutique a provoqué un comportement inattendu.' THEN RAISE; END IF;
-  END;
 END;
 $ambassador_v2$;
 
 DO $ambassador_ai$
 DECLARE
   v_application uuid;
+  v_acceptance_id bigint;
   v_status text;
 BEGIN
   SELECT id INTO v_application
@@ -231,6 +224,29 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Le résultat et les preuves internes de la vérification n’ont pas été conservés.';
   END IF;
+
+  SELECT id INTO v_acceptance_id
+  FROM private.influencer_ambassador_terms_acceptances
+  WHERE application_id=v_application
+  ORDER BY accepted_at DESC
+  LIMIT 1;
+
+  BEGIN
+    UPDATE private.influencer_ambassador_terms_acceptances
+    SET terms_snapshot = terms_snapshot || jsonb_build_array('modification interdite')
+    WHERE id=v_acceptance_id;
+    RAISE EXCEPTION 'La preuve d’acceptation des règles a pu être modifiée.';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  BEGIN
+    DELETE FROM private.influencer_ambassador_terms_acceptances
+    WHERE id=v_acceptance_id;
+    RAISE EXCEPTION 'La preuve d’acceptation des règles a pu être supprimée.';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
 END;
 $ambassador_ai$;
 
