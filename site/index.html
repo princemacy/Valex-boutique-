@@ -3809,6 +3809,23 @@ const V={
     function collect(){
       if(tab==='info'){
         d.productType=val('#pType')||d.productType;
+        if($('#pDigitalKind'))d.digitalKind=val('#pDigitalKind');
+        if($('#pBookAuthor'))d.bookAuthor=val('#pBookAuthor');
+        if($('#pBookPublisher'))d.bookPublisher=val('#pBookPublisher');
+        if($('#pBookIsbn'))d.bookIsbn=val('#pBookIsbn');
+        if($('#pBookLanguage'))d.bookLanguage=val('#pBookLanguage');
+        if($('#pBookPages'))d.bookPages=val('#pBookPages');
+        if($('#pBookFormat'))d.bookFormat=val('#pBookFormat');
+        if($('#pCourseInstructor'))d.courseInstructor=val('#pCourseInstructor');
+        if($('#pCourseLevel'))d.courseLevel=val('#pCourseLevel');
+        if($('#pCourseFormat'))d.courseFormat=val('#pCourseFormat');
+        if($('#pCourseDuration'))d.courseDuration=val('#pCourseDuration');
+        if($('[data-course-module]').length){
+          d.courseOutline=$('[data-course-module]').map((el,i)=>({
+            title:el.value.trim(),
+            lessons:(($('#courseLessons'+i)||{}).value||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
+          })).filter(module=>module.title||module.lessons.length);
+        }
         if($('#pServiceDuration'))d.serviceDuration=val('#pServiceDuration');
         if($('#pServiceMode'))d.serviceMode=val('#pServiceMode');
         if($('#pServiceAppointment'))d.serviceAppointment=$('#pServiceAppointment').checked;
@@ -4177,6 +4194,10 @@ const V={
         return toast('Indiquez une durée de service valide et un mode de réalisation.');
       }
       if(status==='published'&&d.productType==='digital'&&!d.digitalFiles.length)return toast('Ajoutez au moins un fichier numérique avant de publier.');
+      if(status==='published'&&isCourse()&&(!String(d.courseInstructor||'').trim()||!d.courseOutline.length||!d.courseOutline.some(m=>m.title&&m.lessons&&m.lessons.length))){
+        tab='info';$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info')));paint();
+        return toast('Ajoutez le nom du formateur et au moins un module avec une leçon.');
+      }
       if(d.productType==='physical'&&d.sellUnit&&d.sellUnit!=='piece'&&!(Number(d.perPack)>=2)){ tab='info'; $$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info'))); paint(); req('#pN',v=>Number(v)>=2); return toast('Indiquez combien d\'unités contient une '+d.sellUnit+'.'); }
       if(d.productType==='physical'&&d.ship==='shop'){
         const {data:shopDelivery,error:shopDeliveryError}=await sb.from('shop_delivery').select('mode,fee_cents').eq('shop_id',S.shop.id).maybeSingle();
@@ -4216,6 +4237,18 @@ const V={
           shop_id:S.shop.id, category_id:d.category_id, declared_category_id:d.category_id,
           title:String(d.title).trim(), description:String(d.description).trim(),
           product_type:d.productType||'physical',
+          digital_kind:d.productType==='digital'?d.digitalKind:'file',
+          book_author:(isPaperBook()||isEbook())?(String(d.bookAuthor||'').trim()||null):null,
+          book_publisher:(isPaperBook()||isEbook())?(String(d.bookPublisher||'').trim()||null):null,
+          book_isbn:(isPaperBook()||isEbook())?(String(d.bookIsbn||'').trim()||null):null,
+          book_language:(isPaperBook()||isEbook())?(d.bookLanguage||'fr'):null,
+          book_pages:(isPaperBook()||isEbook())&&Number(d.bookPages)>=1?Math.round(Number(d.bookPages)):null,
+          book_format:(isPaperBook()||isEbook())?(d.bookFormat||(isEbook()?'pdf':'paperback')):null,
+          course_instructor:isCourse()?(String(d.courseInstructor||'').trim()||null):null,
+          course_level:isCourse()?(d.courseLevel||'beginner'):null,
+          course_format:isCourse()?(d.courseFormat||'self_paced'):null,
+          course_duration_hours:isCourse()&&Number(d.courseDuration)>=1?Math.round(Number(d.courseDuration)):null,
+          course_outline:isCourse()?d.courseOutline:[],
           service_duration_minutes:d.productType==='service'?Math.round(Number(d.serviceDuration)):null,
           service_delivery_mode:d.productType==='service'?d.serviceMode:null,
           service_requires_appointment:d.productType==='service'&&!!d.serviceAppointment,
