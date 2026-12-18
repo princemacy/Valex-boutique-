@@ -85,7 +85,7 @@ test("Tranzak processing fees remain configurable and reflect the published base
 
 test("order checkout exposes payment methods only and routes the gateway internally", () => {
   assert.ok(checkout.includes("checkout_place_order_group_v2"));
-  assert.ok(checkout.includes('provider = method === "natcash" ? "tranzak" : "kobara"'));
+  assert.ok(checkout.includes('provider = "tranzak"'));
   assert.ok(checkout.includes('name="va-payment-method"'));
   assert.ok(!checkout.includes("data-va-provider-selector"));
   assert.ok(!checkout.includes("<strong>Kobara"));
@@ -208,4 +208,17 @@ test("Tranzak wallet support preserves the permanent +487 buyer identity", () =>
   assert.match(wallet, /provider:provider/);
   assert.match(wallet, /valex-tranzak/);
   assert.match(wallet, /p\?\.method===\"natcash\"/);
+});
+
+test("Tranzak payout and advertising paths are server-authorized and idempotent", () => {
+  const edge = repoFile("supabase/functions/valex-tranzak/index.ts");
+  assert.ok(edge.includes('treasuryCall(config.apiKey, "/balance")'));
+  assert.ok(edge.includes('"/payouts/authorize"'));
+  assert.ok(edge.includes('body.action === "buyer_wallet_withdraw_create"'));
+  assert.ok(edge.includes('body.action === "ad_payment_create"'));
+  assert.ok(edge.includes('db.rpc("ad_payment_prepare"'));
+  assert.ok(edge.includes('db.rpc("ad_payment_settle"'));
+  assert.ok(edge.includes('payouts_not_enabled_for_key'));
+  assert.ok(edge.indexOf('treasuryCall(config.apiKey, "/balance")') < edge.indexOf('db.rpc("buyer_wallet_withdraw_create"'));
+  assert.ok(edge.includes('amountCents < 7500'));
 });
