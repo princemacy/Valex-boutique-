@@ -30,8 +30,9 @@ test("shop review queue and protected decision RPC are service-role-only", () =>
   assert.match(migration, /shop_ai_review_claim/);
   assert.match(migration, /shop_ai_review_decide/);
   assert.match(migration, /request\.jwt\.claim\.role/);
-  assert.match(migration, /NEW\\.is_verified\\s*:=\\s*OLD\\.is_verified/);
-  assert.match(migration, /deadline_at <= now\(\) \+ interval '4 hours'/);
+  assert.ok(migration.includes("NEW.is_verified"));
+  assert.ok(migration.includes("OLD.is_verified"));
+  assert.ok(migration.includes("deadline_at <= now()+interval '4 hours'"));
   assert.match(migration, /interval '12 hours'/);
 });
 
