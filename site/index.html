@@ -3854,28 +3854,36 @@ const V={
         '<div class="field"><label for="pT">Nom du produit ou du service <span class="req">*</span></label>'+
         '<input type="text" id="pT" value="'+esc(d.title)+'" placeholder="Chemise en lin bleu ciel"><div class="err">Donnez un nom clair.</div>'+
         '<div class="hint">Décrivez ce que c\'est, pas ce que vous en pensez.</div></div>'+
-        '<div class="field"><label for="pBar">Code-barres <span class="opt">— remplit la fiche tout seul</span></label><div class="barrow"><input id="pBar" inputmode="numeric" value="'+esc(d.barcode||'')+'" placeholder="Scannez ou tapez les chiffres">'+
-        '<button class="btn btn--sm" id="scanBtn" type="button">'+ico('image')+'Scanner</button></div><div class="hint" id="barH">Parfums, crèmes, lait, téléphones en boîte : scannez, on remplit le nom et la marque.</div></div>'+
+        (d.productType==='physical'?'<div class="field"><label for="pBar">Code-barres <span class="opt">— facultatif</span></label><div class="barrow"><input id="pBar" inputmode="numeric" value="'+esc(d.barcode||'')+'" placeholder="Scannez ou tapez les chiffres">'+
+        '<button class="btn btn--sm" id="scanBtn" type="button">'+ico('image')+'Scanner</button></div><div class="hint" id="barH">Utile pour les produits emballés. Vous pouvez aussi remplir la fiche à la main.</div></div>':'')+
         '<div class="field"><label for="pR">Rayon <span class="req">*</span></label><select id="pR">'+
         S.rayons.map(x=>'<option value="'+x.id+'"'+(x.id===r.id?' selected':'')+'>'+esc(x.label)+'</option>').join('')+'</select></div>'+
         '<div class="field"><label for="pS">Sous-rayon <span class="req">*</span></label><select id="pS"></select>'+
         '<div class="hint" id="profH"></div><div class="hint">Choisissez bien : c\'est là que les clients chercheront. VAlex peut corriger une catégorie mal choisie.</div></div>'+
         (d.productType==='physical'?'<div class="field"><label for="pE">État <span class="req">*</span></label><select id="pE">'+
         CONDITIONS.map(x=>'<option'+(x===d.condition?' selected':'')+'>'+x+'</option>').join('')+'</select></div>':'')+
-        '<div class="field"><label for="pA">Pour qui ?</label><select id="pA"><option value="">Choisir…</option>'+
+        (d.productType==='physical'&&['mode','bebe'].includes(r.slug)?'<div class="field"><label for="pA">Pour qui ?</label><select id="pA"><option value="">Choisir…</option>'+
         [['femme','Femme'],['homme','Homme'],['enfant','Enfant'],['mixte','Tout le monde']].map(([k,l])=>'<option value="'+k+'"'+(k===d.audience?' selected':'')+'>'+l+'</option>').join('')+
-        '</select><div class="hint">Sert aux onglets Femmes, Hommes, Enfants de l\'accueil.</div></div>'+
-        '<details class="moreopt"><summary>Plus d\'options <span class="opt">— facultatif</span></summary><p class="t-small" style="margin:6px 0 12px">L\'occasion fait apparaître l\'article dans les tuiles Travail, Église, Fête… des onglets Femmes et Hommes. L\'âge et fille/garçon servent à l\'onglet Enfants.</p>'+
+        '</select><div class="hint">Sert aux onglets Femmes, Hommes et Enfants de l\'accueil.</div></div>'+
+        '<details class="moreopt"><summary>Plus d\'options <span class="opt">— facultatif</span></summary><p class="t-small" style="margin:6px 0 12px">L\'occasion, l\'âge et la grande taille sont facultatifs.</p>'+
         '<div class="field"><label>Occasions <span class="opt">— facultatif</span></label><div class="occsel" id="pOcc">'+OCCASIONS.map(([k,l])=>'<label><input type="checkbox" value="'+k+'"'+((d.occasions||[]).includes(k)?' checked':'')+'>'+l+'</label>').join('')+'</div></div>'+
         '<div class="row2"><div class="field"><label for="pAge">Âge (enfants)</label><select id="pAge"><option value="">—</option>'+AGES.map(([k,l])=>'<option value="'+k+'"'+(k===d.age_group?' selected':'')+'>'+l+'</option>').join('')+'</select></div>'+
         '<div class="field"><label for="pKg">Fille ou garçon</label><select id="pKg"><option value="">—</option>'+[['fille','Fille'],['garcon','Garçon'],['mixte','Les deux']].map(([k,l])=>'<option value="'+k+'"'+(k===d.kid_gender?' selected':'')+'>'+l+'</option>').join('')+'</select></div></div>'+
-        '<label class="check" style="margin-bottom:6px"><input type="checkbox" id="pPlus"'+(d.plus_size?' checked':'')+'> <span>Existe en grande taille</span></label></details>'+
+        '<label class="check" style="margin-bottom:6px"><input type="checkbox" id="pPlus"'+(d.plus_size?' checked':'')+'> <span>Existe en grande taille</span></label></details>':'')+
         '<div class="row2"><div class="field"><label for="pP">Prix en GDS <span class="req">*</span></label>'+
         '<input type="number" id="pP" min="0" step="25" value="'+esc(d.price)+'" inputmode="decimal" placeholder="2500"><div class="err">Prix supérieur à zéro.</div></div>'+
         '<div class="field"><label>Prix barré</label><div class="hint" style="margin-top:4px">Automatique : il apparaît si vous baissez votre prix, une seule fois, après 7 jours au prix d\'origine.</div></div></div>'+
         '<div class="field" style="margin-bottom:0"><label for="pD">Description</label>'+
         '<textarea id="pD" placeholder="Matière, coupe, défauts éventuels…">'+esc(d.description)+'</textarea>'+
         '<div class="hint">Ajoutez les détails utiles. Soyez précis sur le contenu et les limites de votre offre.</div></div>'+
+        (d.productType==='digital'?'<div class="card" style="margin:12px 0"><div class="card__b"><div class="field"><label for="pDigitalKind">Que vendez-vous exactement ?</label><select id="pDigitalKind">'+
+          '<option value="ebook"'+(d.digitalKind==='ebook'?' selected':'')+'>E-book / livre numérique</option>'+
+          '<option value="course"'+(d.digitalKind==='course'?' selected':'')+'>Cours ou formation</option>'+
+          '<option value="file"'+(d.digitalKind==='file'?' selected':'')+'>Autre fichier numérique</option>'+
+          '</select><div class="hint">VAlex adapte les informations et la présentation au contenu vendu.</div></div></div></div>':'')+
+        (isPaperBook()?bookMetadataPanel('paper'):'')+
+        (isEbook()?bookMetadataPanel('digital'):'')+
+        (isCourse()?courseOutlinePanel():'')+
         (d.productType==='service'?'<div class="card" style="margin:12px 0"><div class="card__h"><h3>Informations du service</h3></div><div class="card__b">'+
           '<div class="field"><label for="pServiceDuration">Durée estimée (minutes) <span class="req">*</span></label><input id="pServiceDuration" type="number" min="15" max="1440" step="15" value="'+esc(d.serviceDuration)+'" inputmode="numeric"><div class="err">Indiquez une durée entre 15 et 1 440 minutes.</div></div>'+
           '<div class="field"><label for="pServiceMode">Mode de réalisation <span class="req">*</span></label><select id="pServiceMode">'+
@@ -3885,7 +3893,9 @@ const V={
           '<label class="check"><input id="pServiceAppointment" type="checkbox"'+(d.serviceAppointment?' checked':'')+'> <span>Une réservation préalable est nécessaire</span></label>'+
           '<p class="t-small" style="margin-top:8px">La réservation se confirme avec la boutique. Le calendrier de réservation en ligne n’est pas encore activé.</p>'+
         '</div></div>':'')+
-        (d.productType==='physical'?sellUnitHTML(d)+colorLabelHTML(d)+payModeHTML(d)+shipHTML:'');
+        (d.productType==='physical'?sellUnitHTML(d)+colorLabelHTML(d)+payModeHTML(d)+shipHTML:'')+
+        productPhotosPanel()+
+        (d.productType==='digital'?digitalFilesPanel():'');
       },
       var:()=>{
         const f=prof().fields;
