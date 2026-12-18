@@ -1335,18 +1335,62 @@ Deno.serve(async (req) => {
       const img = img900;
       let photoFacts = "";
       if (img) photoFacts = (await cloudflareVision(img, "Describe only visible product details for a VAlex listing: item type, count, color, shape and visible features. Do not guess brand, size or composition. French.", req.signal)).text.slice(0, 1200);
-      const kw = String(body.title || "").toLowerCase().split(/[^a-zà-ÿ0-9]+/).filter((w: string) => w.length > 3).slice(0, 3);
+      const { data: activeCategories } = await admin.from("categories").select("id,label,parent_id").eq("is_active",true).limit(120);
+      const categoryRows = activeCategories || [];
+      const categoryMap = new Map(categoryRows.map((c: any) => [String(c.id), c]));
+      const categoryTaxonomy = categoryRows.map((c: any) => {
+        const parent = c.parent_id ? categoryMap.get(String(c.parent_id)) : null;
+        return String(c.id) + " | " + (parent ? String(parent.label) + " > " : "") + String(c.label);
+      }).join("\n").slice(0, 7000);
       let near = "";
       if (kw.length) { const { data: sim } = await admin.from("catalog_products").select("title,description,category_label,min_price_cents").or(kw.map((w: string) => `title.ilike.%${w.replace(/[%,()]/g, "")}%`).join(",")).limit(5);
         near = (sim || []).map((x: any) => `- ${x.title} (${x.category_label}, ${Math.round((x.min_price_cents || 0) / 100)} GDS) : ${(x.description || "").slice(0, 160)}`).join("\n"); }
+      const systemPrompt = [
+        "Tu aides un vendeur haïtien à publier sur VAlex Boutique. Réponds en " + responseLanguage + ", en langage simple.",
+        "Si language=ht, toute description générée doit être en véritable kreyòl ayisyen naturel, pas en français traduit mot à mot.",
+        "N'invente aucune caractéristique : jamais de marque, matière, taille, âge exact, garantie, composition, public ou promesse qui ne soit visible ou donnée par le vendeur.",
+        "Sépare les faits visibles des hypothèses. Ignore le décor et les objets qui ne sont pas réellement vendus.",
+        "Pour chaque produit, pose au maximum UNE question groupée, uniquement sur les informations réellement manquantes.",
+        "CLASSIFICATION : category_id_guess doit être un identifiant exact parmi les catégories fournies, sinon null. category_guess doit reprendre le libellé exact.",
+        "Pour les vêtements, audience_guess doit être exactement femme, homme, garcon, fille, bebe, unisexe ou unknown. kid_gender_guess doit être garcon, fille, mixte ou null.",
+        "Ne classe JAMAIS un vêtement enfant dans homme ou femme. Ne déduis pas garçon/fille seulement à partir d'une couleur, d'une pose ou d'un mannequin.",
+        "Utilise d'abord les mots du vendeur, le titre, une étiquette, la taille ou une indication claire. Si ces éléments ne suffisent pas, retourne unknown et une faible confiance.",
+        "Pour bébé, utilise bebe seulement si le titre, une étiquette ou des dimensions fiables le justifient. Ne prends jamais une catégorie adulte par défaut lorsque le public est incertain.",
+        "Si la photo montre un vêtement porté par un adulte mais que l'article vendu est un vêtement enfant, classe l'article vendu et non la personne qui pose.",
+        "audience_confidence et category_confidence doivent être high, medium ou low. classification_reason doit expliquer brièvement les éléments qui soutiennent la proposition.",
+        "La description doit utiliser uniquement le titre, les détails du vendeur et les faits visuels fiables. Si les données sont insuffisantes, reste neutre et pose une question au lieu d'inventer des arguments.",
+        "Réponds uniquement en JSON : {\"products\":[{\"name\":\"nom court\",\"title\":\"max 70 caractères\",\"description\":\"description fidèle\",\"highlights\":[\"faits confirmés seulement\"],\"category_guess\":\"libellé exact ou vide\",\"category_id_guess\":\"UUID exact ou null\",\"category_confidence\":\"high|medium|low\",\"audience_guess\":\"femme|homme|garcon|fille|bebe|unisexe|unknown\",\"kid_gender_guess\":\"garcon|fille|mixte|null\",\"audience_confidence\":\"high|medium|low\",\"classification_reason\":\"raison courte\",\"seen\":\"faits visibles\",\"ask\":\"question groupée ou vide\"}],\"warning\":\"vide ou raison pour un article interdit ou périmé\"}. Le produit principal est le premier.",
+        "Catégories disponibles (ID | rayon > sous-catégorie) :\n" + categoryTaxonomy
+      ].join("\n");
       const r = await askCloudflare([
-        { role: "system", content: "Tu aides un vendeur haïtien à publier sur VAlex Boutique. Réponds en " + responseLanguage + ", avec chaleur et en mots simples. N'invente AUCUNE caractéristique que tu ne vois pas ou que le vendeur n'a pas donnée (pas de marque, matière, garantie ou taille inventées). La photo peut montrer PLUSIEURS produits différents : repère chacun (ignore le décor et les objets qui ne sont pas à vendre). Pour chaque produit, pose UNE SEULE question groupée qui réunit tout ce qui manque (3 à 5 points dans la même phrase, par exemple : « Pour le sac marron : combien en avez-vous, en quelles couleurs, combien par couleur, et à quel prix ? »). Ne demande pas ce qui se voit sur la photo ou ce qui est déjà connu grâce aux produits proches fournis. Réponds uniquement en JSON : {\"products\":[{\"name\":\"nom court\",\"title\":\"max 70 caractères\",\"description\":\"3 à 5 phrases courtes\",\"highlights\":[\"3 points forts\"],\"category_guess\":\"catégorie\",\"seen\":\"couleurs ou détails visibles\",\"ask\":\"la question groupée\"}],\"warning\":\"vide, ou la raison si un article semble interdit (arme, drogue, médicament sur ordonnance, contrefaçon, piratage) ou périmé\"}. Le produit principal (celui du titre donné, sinon le plus visible) est le premier de la liste." },
-        { role: "user", content: `Titre donné : ${body.title || "(aucun)"}\nCatégorie : ${body.category || "(aucune)"}\nDétails du vendeur : ${body.details || "(aucun)"}${photoFacts ? "\nAnalyse visuelle Cloudflare à vérifier : " + photoFacts : ""}${near ? "\nProduits proches déjà sur VAlex :\n" + near : ""}` },
-      ], true, req.signal);
+        { role: "system", content: systemPrompt },
+        { role: "user", content: "Titre donné : " + String(body.title || "(aucun)").slice(0,160) +
+          "\nCatégorie sélectionnée par le vendeur : " + String(body.category || "(aucune)").slice(0,180) +
+          "\nDétails fournis par le vendeur : " + String(body.details || "(aucun)").slice(0,1400) +
+          (photoFacts ? "\nAnalyse visuelle (faits à vérifier, ne remplace pas les informations vendeur) : " + photoFacts : "") +
+          (near ? "\nProduits proches VAlex (contexte secondaire, ne copie pas leur public) :\n" + near : "") }
+      , true, req.signal);
       const j = parseJson(r.text) || { products: [{ description: r.text }] };
       const ps = Array.isArray(j.products) && j.products.length ? j.products.slice(0, 20) : [{ title: j.title, description: j.description, highlights: j.highlights, category_guess: j.category_guess, ask: (j.questions || []).join(" ") }];
       const m = ps[0] || {};
-      out = { title: m.title, description: m.description, highlights: m.highlights || [], category_guess: m.category_guess, questions: m.ask ? [m.ask] : [], products: ps, warning: j.warning || "", provider: r.provider };
+      const categoryIdGuess = categoryRows.some((c: any) => String(c.id) === String(m.category_id_guess || "")) ? String(m.category_id_guess) : null;
+      const audienceValues = ["femme","homme","garcon","fille","bebe","unisexe","unknown"];
+      const kidValues = ["garcon","fille","mixte"];
+      const confidenceValues = ["high","medium","low"];
+      out = {
+        title: String(m.title || "").slice(0,70),
+        description: String(m.description || "").slice(0,1800),
+        highlights: Array.isArray(m.highlights) ? m.highlights.slice(0,6).map((x: any)=>String(x).slice(0,180)) : [],
+        category_guess: String(m.category_guess || "").slice(0,120),
+        category_id_guess: categoryIdGuess,
+        category_confidence: confidenceValues.includes(m.category_confidence) ? m.category_confidence : "low",
+        audience_guess: audienceValues.includes(m.audience_guess) ? m.audience_guess : "unknown",
+        kid_gender_guess: kidValues.includes(m.kid_gender_guess) ? m.kid_gender_guess : null,
+        audience_confidence: confidenceValues.includes(m.audience_confidence) ? m.audience_confidence : "low",
+        classification_reason: String(m.classification_reason || "").slice(0,240),
+        questions: m.ask ? [String(m.ask).slice(0,500)] : [],
+        products: ps, warning: String(j.warning || "").slice(0,500), provider: r.provider
+      };
     } else if (task === "moderate") {
       const txt = `${body.title || ""} ${body.description || ""}`;
       const img = img900;
