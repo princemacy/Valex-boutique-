@@ -9,16 +9,17 @@ const defaults = read("sql/2026-12-12-influencer-commission-default-5pct.sql");
 const separateWindow = read("sql/2026-12-12-separate-partner-commission-window-from-access.sql");
 const immutableLaunch = read("sql/2026-12-12-immutable-shop-launch-timestamp.sql");
 const repairWindow = read("sql/2026-12-12-repair-partner-commission-window-backfill.sql");
-const enforceAttribution = read("sql/2026-12-12-enforce-influencer-attribution-5pct.sql");
+const commissionMigration = read("sql/2026-12-17-ambassador-seller-selected-commission-2-25.sql");
 const cancelReversal = read("sql/2026-12-12-influencer-commission-cancel-reversal.sql");
 
-test("le taux officiel du programme est de 5 %, exprimé en points de base", () => {
-  assert.match(migration, /seller_commission_rate_bps\s*=\s*500/);
-  assert.match(migration, /CHECK\s*\(seller_commission_rate_bps\s*=\s*500\)/);
-  assert.match(migration, /commission_rate_bps\s+SET DEFAULT 500/);
-  assert.match(migration, /rate_bps\s+SET DEFAULT 500/);
-  assert.match(migration, /v_rate<>500/);
-  assert.match(defaults, /ALTER COLUMN seller_commission_rate_bps SET DEFAULT 500/);
+test("le taux Ambassadeur est choisi par le vendeur entre 2 % et 25 %", () => {
+  assert.match(commissionMigration, /commission_rate_bps BETWEEN 200 AND 2500/);
+  assert.match(commissionMigration, /rate_bps BETWEEN 200 AND 2500/);
+  assert.match(commissionMigration, /v_rate := p_commission_rate_bps/);
+  assert.match(commissionMigration, /p_commission_rate_bps integer/);
+  assert.match(commissionMigration, /ALTER COLUMN commission_rate_bps DROP DEFAULT/);
+  assert.match(commissionMigration, /ALTER COLUMN rate_bps DROP DEFAULT/);
+  assert.doesNotMatch(commissionMigration, /NEW\.commission_rate_bps := 500/);
 });
 
 test("la fenêtre de commission commence au lancement public et dure 12 mois", () => {
@@ -45,8 +46,8 @@ test("aucune migration ne modifie les flux de paiement ni les anciennes commissi
 
 test("une boutique ne peut recevoir deux attributions simultanées pendant sa fenêtre de commission", () => {
   assert.match(guard, /v_shop\.launched_at IS NULL OR v_shop\.launched_at \+ interval '12 months' > v_start/);
-  assert.match(guard, /commission_rate_bps/);
-  assert.match(guard, /v_rate<>500/);
+  assert.match(guard, /influencer_shop_attributions/);
+  assert.doesNotMatch(commissionMigration, /v_rate<>500/);
 });
 
 test("les dates de commission sont séparées des dates d'accès au partenariat", () => {
@@ -57,8 +58,10 @@ test("les dates de commission sont séparées des dates d'accès au partenariat"
   assert.doesNotMatch(separateWindow, /^\s+ends_at\s*=/m);
 });
 
-test("la valeur par défaut de configuration reste à 500 points de base", () => {
-  assert.match(defaults, /ALTER COLUMN seller_commission_rate_bps SET DEFAULT 500/);
+test("le taux historique de configuration ne remplace plus le choix du vendeur", () => {
+  assert.match(commissionMigration, /v_rate := p_commission_rate_bps/);
+  assert.doesNotMatch(commissionMigration, /SELECT seller_commission_rate_bps/);
+  assert.match(commissionMigration, /Choisissez un taux vendeur entre 2 % et 25 %/);
 });
 
 test("la date de lancement est fixée par le serveur et reste immuable", () => {
@@ -75,10 +78,12 @@ test("les fenêtres commission incomplètes sont réparées sans modifier les dr
   assert.doesNotMatch(repairWindow, /^\s+ends_at\s*=/m);
 });
 
-test("toute nouvelle attribution influenceur reçoit obligatoirement 500 points de base", () => {
-  assert.match(enforceAttribution, /NEW\.commission_rate_bps := 500/);
-  assert.match(enforceAttribution, /BEFORE INSERT ON public\.influencer_shop_attributions/);
-  assert.match(enforceAttribution, /REVOKE ALL ON FUNCTION private\.enforce_influencer_attribution_5pct\(\)/);
+test("le déclencheur valide la plage sans écraser le taux choisi", () => {
+  assert.match(commissionMigration, /DROP TRIGGER IF EXISTS influencer_attribution_5pct_rate_trg/);
+  assert.match(commissionMigration, /validate_influencer_attribution_commission_rate/);
+  assert.match(commissionMigration, /NEW\.commission_rate_bps < 200/);
+  assert.match(commissionMigration, /NEW\.commission_rate_bps > 2500/);
+  assert.doesNotMatch(commissionMigration, /NEW\.commission_rate_bps := 500/);
 });
 
 test("une annulation après livraison annule ou reprend la commission sans modifier le paiement", () => {
