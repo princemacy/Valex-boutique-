@@ -10,7 +10,7 @@
 3. `#pub` et `#drf` appellent la même fonction `persist(status)` ; seule la valeur `published` / `draft` diffère (`site/index.html:3948-4063`).
 4. Le Worker réécrit le script inline de la SPA et y injecte les blocs `vx-*` (`site/_worker.js:277-298`, runtime embarqué physiquement à la ligne 280).
 5. Le navigateur vérifie les champs principaux, les photos, certains frais, doublons de variantes et métadonnées Worker (`site/index.html:3951-3982`, Worker runtime lignes virtuelles 229-243).
-6. PostgreSQL impose des contrôles supplémentaires : prix/stock/lot, pièces, départements, images rattachées à la bonne variante, modération des photos et droits RLS (base active, objets détaillés ci-dessous).
+6. PostgreSQL impose des contrôles supplémentaires : prix/stock/lot, pièces, départements, images rattachées à la bonne variante, modération des photos et droits RLS. La limite par acheteur a toutefois une faille intra-commande lorsque plusieurs variantes du même produit sont achetées ensemble.
 7. Le classement IA produit séparément `category_id_guess` et `audience_guess` ; aucune contrainte DB ne lie la sous-catégorie au public (`supabase/functions/valex-ai/index.ts:1334-1395`).
 8. Les filtres d’accueil autorisent `audience='mixte'` dans les onglets Femmes et Hommes (`site/index.html:5650-5653,6057-6065`).
 9. Plusieurs champs encore lus/écrits en base ne sont plus proposés dans le formulaire courant : couleur de fiche, unité caisse/sac/carton et maximum par client (`site/index.html:3715,3997,8464-8468,8648-8653`).
@@ -85,7 +85,7 @@ Le Worker ajoute un deuxième garde-fou aux clics `pub` **et** `drf` (`site/_wor
 - Trigger `guard_publish()` : vérifie `shop_missing(shop_id)` avant publication.
 - Trigger `guard_product_publish_media()` : refuse la publication si une photo du produit est toujours en `pending` ou `quarantined`.
 - Trigger `validate_product_image_variant()` : refuse qu’une photo soit associée à une variante d’un autre produit.
-- Trigger `order_items_max` / fonction `guard_max_per_buyer()` : vérifie la quantité cumulée du même produit par acheteur sur les dernières 24 heures, hors commandes annulées.
+- Trigger `order_items_max` / fonction `guard_max_per_buyer()` : vérifie la quantité du même produit par acheteur sur 24 heures, hors commandes annulées. **Faille identifiée :** la fonction exclut `o.id = new.order_id` de son cumul. Elle ignore donc les lignes déjà insérées dans la commande en cours. Si un panier contient deux variantes du même produit, chaque ligne peut passer séparément alors que leur somme dépasse `max_per_buyer`. Exemple : plafond 5, variante A × 3 et variante B × 3 ; les deux lignes peuvent passer. Le cumul entre commandes est vérifié, mais pas le cumul intra-commande.
 - Trigger `order_items_delivery_department_guard` / fonction `guard_product_delivery_department()` : refuse une commande hors des départements autorisés d’un produit à zone limitée.
 
 **Limite de la validation serveur :** les checks SQL valident les valeurs autorisées de `audience` et de `category_id` séparément. Aucun check, trigger ou FK trouvé ne garantit qu’un produit dans `Pantalons et shorts homme` a `audience='homme'`, ni qu’un pantalon garçon est enregistré dans une catégorie enfant.
@@ -160,7 +160,7 @@ Ces blocs sont injectés par des wrappers de `V.dash()`, pas par `V.productForm(
 
 - `colorLabelHTML(d)` construit `#pCol` (`site/index.html:8464-8468`), mais cette fonction n’est pas appelée par `T.info`. Le champ `colorLabel` est chargé et sauvegardé (`3715,3997`) sans contrôle visible pour le modifier.
 - `sellUnitHTML(d)` construit `#pU` / `#pN` pour pièce, caisse, carton, paquet, sac, douzaine (`site/index.html:8648-8653`), mais n’est pas appelé par `T.info`. `collect()` lit pourtant `pU` / `pN` s’ils existent (`3764`) et `persist()` réécrit `sell_unit` / `units_per_pack` (`3997`).
-- `maxBuyer` est hydraté depuis `products.max_per_buyer` (`site/index.html:3715`) et réécrit (`3997`), mais aucun champ correspondant n’est présent dans `T.info`. La fiche acheteur n’affiche que « Maximum X par client » (`10595-10598`).
+- `maxBuyer` est hydraté depuis `products.max_per_buyer` (`site/index.html:3715`) et réécrit (`3997`), mais aucun champ correspondant n’est présent dans `T.info`. La fiche acheteur n’affiche que « Maximum X par client » (`10595-10598`). Ces champs sont aussi renvoyés par l’API produit (`supabase/functions/valex-product-api/index.ts:15,40`) avec `color_label`, `sell_unit` et `units_per_pack` ; ils ne sont donc pas uniquement des colonnes dormantes.
 - Le test existant confirme l’absence de contrôles `pMax` et `pCol` dans le formulaire SPA (`tests/site.test.mjs:644-659`).
 
 ---
@@ -171,8 +171,8 @@ Ces blocs sont injectés par des wrappers de `V.dash()`, pas par `V.productForm(
 
 | Bouton / fonction | Appel | Rôle |
 |---|---|---|
-| `aiDesc` | `callAI('describe', {title, category, details, image})` | Bouton inséré dynamiquement avant `#pD` par `aiForProduct()` (`site/index.html:8108-8125`). |
-| `pDescAI` | `callAI('describe', {title, category, details, language:'ht'})` | Bouton construit dans `T.info` puis lié par `paint()` (`site/index.html:3820-3821,3895`). |
+| `aiDesc` | `callAI('describe', {title, category, details, image})` | Bouton inséré dynamiquement avant `#pD` par `aiForProduct()` (`site/index.html:8108-8125`), fonction déclenchée par l’observateur de l’écran (`8171-8173`). Utilise le titre, les sélecteurs de catégorie, les détails et éventuellement la dernière photo choisie. |
+| `pDescAI` | `callAI('describe', {title, category, details, language:'ht'})` | Bouton construit dans `T.info` puis lié par `paint()` (`site/index.html:3820-3821,3889-3895`). Il rédige en kreyòl sans image jointe. |
 | `aiPhoto` | `callAI('clean_photo', {image})` | Bouton d’avis de photo ajouté par `aiPhotoAdvice()` (`site/index.html:10653-10671`). |
 | `vx-ai-classify` | `callAI('describe', {..., image})` | Analyse photo + proposition de public et sous-catégorie (Worker runtime virtuel 150-182). |
 | `vx-ai-review` | `callAI('clean_photo', {image, language:'ht'})` | Avis qualité photo, pas une transformation (Worker runtime virtuel 133-145). |
@@ -265,7 +265,7 @@ Recherche effectuée dans les fichiers principaux (`site/index.html`, `site/_wor
 | Maximum client / jour | `site/locale.js:251` : « Maximum par client et par jour » / « Maksimòm pou chak kliyan pa jou ». `site/index.html:3715,3997` hydratation/sauvegarde de `max_per_buyer`; `10596-10597` affiche « Maximum X par client ». Base active : trigger `order_items_max`, fonction `guard_max_per_buyer()`, fenêtre glissante de 24 h. |
 | `caisse` | Contrôle historique : `site/index.html:8648-8653`, `UNITS` / `sellUnitHTML(d)`; traduction `site/locale.js:246`. Les autres correspondances de la chaîne « caisse » dans `site/index.html:3103,3245,3513,4102,5240,5417` sont des verbes / messages d’encaissement, pas des unités de vente. |
 | `carton` | Lot 12 : `site/index.html:3856-3857` ; unité historique : `8648-8649` ; traduction : `site/locale.js:247`. |
-| `sac` | Unité historique : `site/index.html:8649`, traduction `site/locale.js:249`. Autres usages sémantiques : profil mesure sac `site/index.html:2098`, rayon/icone sacs `2102`, onglets rayon `6064-6065,6603`, exemple de recherche `8146`, synonyme IA créole `8308`. |
+| `sac` | Unité historique : `site/index.html:8649`, traduction `site/locale.js:249`. Autres usages sémantiques : profil mesure sac `site/index.html:2098`, rayon/icone sacs `2102`, onglets rayon `6064-6065,6603`, exemple de recherche `8146`, synonyme IA créole `8308`. Hors formulaire : sac de marque animé dans `site/loading-animations.css:1,70` et `site/loading-animations.js:1` ; fixtures « Sac en cuir » dans `tests/site.test.mjs:37,39-40,64` et test d’animation dans `tests/ai-studio-entry.test.mjs:27`. |
 | `lot3` | `site/index.html:3712-3713` hydratation ; `3772` collecte ; `3854-3855` champ ; `3919` ajout variante ; `3925` calcul aperçu ; `4015,4030` sauvegarde SQL ; `5977` aperçu panier ; `6296` calcul du total ; `6366` choix du lot ; `6579,6581` génération de variantes dans le sélecteur. |
 | `lot12` | `site/index.html:3712-3713,3772,3856-3857,3919,3925,4015,4030,6295,6366,6579,6581` ; mêmes étapes que `lot3`, avec lot de 12 / carton. |
 | « Article 1 » / « Atik 1 » | **Introuvable** dans les fichiers SPA, Worker, locale et Edge Function examinés ; recherche des chaînes exactes sans résultat. Le champ réellement injecté est « Nom de la pièce 1 » (`site/_worker.js:280`, runtime virtuel ligne 27). |
@@ -299,6 +299,8 @@ Recherche effectuée dans les fichiers principaux (`site/index.html`, `site/_wor
 3. **P1 — Champs historiques :** choisir quoi faire de `color_label`, `sell_unit`, `units_per_pack` et `max_per_buyer` : les remettre dans un parcours simple et traduit, ou documenter leur dépréciation sans les écraser silencieusement. Le système DB applique déjà max par acheteur / 24 h, mais le vendeur ne peut pas régler le maximum depuis le formulaire actuel.
 4. **P1 — Composition :** donner un défaut sûr `single` pour les nouveaux produits ou expliquer plus tôt pourquoi le choix est obligatoire. Garder les validations serveur additives et préserver les données historiques.
 5. **P1 — IA :** aligner les actions description et classification pour éviter deux boutons rédaction équivalents ; ne pas appliquer un public si la catégorie proposée est incompatible ou indisponible dans le rayon courant ; clarifier qu’un avis photo n’est pas une transformation et facturer en conséquence.
+9. **P1 — Limite par acheteur :** corriger `guard_max_per_buyer()` pour cumuler aussi les lignes déjà présentes dans la commande courante (ou agréger les quantités par `product_id` dans `place_order()` avant insertion). Ajouter un test avec deux variantes du même produit dont la somme dépasse la limite.
+10. **P2 — Prix des lots :** les contraintes DB exigent que `lot3_cents` et `lot12_cents` soient positifs, mais ne vérifient pas qu’ils soient moins chers que le prix régulier correspondant. `line_total()` applique les lots de 12, puis de 3, même si le prix du lot est supérieur au prix unitaire cumulé. L’aperçu frontend ne montre une remise que si le lot est moins cher, mais il ne bloque pas une valeur plus élevée. Ajouter une validation serveur ou ne pas appliquer un lot plus cher que le prix unitaire cumulé.
 6. **P1 — Langue / design :** déplacer les chaînes Worker vers i18n, compléter le kreyòl et remplacer les styles inline des blocs injectés par les classes du design system.
 7. **P2 — Robustesse Worker :** remplacer les injections basées sur les ancres textuelles fragiles par des points d’extension stables ; ajouter un test de non-régression qui vérifie l’écran final rendu, pas uniquement la présence des chaînes dans le fichier.
 8. **P2 — Sauvegarde par étapes :** `persist()` enchaîne plusieurs écritures REST (produit, variantes, images) ; un échec tardif peut laisser une fiche brouillon partiellement enregistrée. Évaluer une RPC transactionnelle de sauvegarde dans un chantier séparé, sans toucher aux paiements/portefeuille.
