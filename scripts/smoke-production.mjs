@@ -4,7 +4,7 @@ import { chromium } from "playwright";
 const baseUrl = (process.env.BASE_URL || "https://127.0.0.1:8787").replace(/\/$/, "");
 const expectedMarkers = [
   "sentry-monitor.js?v=20261209-privacy",
-  "account-wallet.js?v=20261217-identifier-format1",
+  "account-wallet.js?v=20261219-two-balances",
   "shop-create-validation.js?v=20261217-shop-errors1",
 ];
 
