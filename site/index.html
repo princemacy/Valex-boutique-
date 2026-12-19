@@ -4065,13 +4065,26 @@ const V={
           }
         }else{
           if(d.removedVars.length)await sb.from('product_variants').delete().in('id',d.removedVars);
+          const newVariantRows=[];
           for(let i=0;i<d.vars.length;i++){
             const v=d.vars[i];
             const payload={product_id:pid,size:v.size||null,color:v.color||null,color_hex:hexOf(v.color)||null,
               price_cents:toCents(v.price||d.price),stock:Number(v.stock)||0,lot3_cents:v.lot3?toCents(v.lot3):null,lot12_cents:v.lot12?toCents(v.lot12):null,
               measures:v.measures,is_default:i===0,position:i};
             if(v.id){ const {error}=await sb.from('product_variants').update(payload).eq('id',v.id); if(error)throw error; }
-            else { const {data:created,error}=await sb.from('product_variants').insert(payload).select('id').single(); if(error)throw error; if(created)v.id=created.id; }
+            else newVariantRows.push({variant:v,payload});
+          }
+          /* Une seule insertion groupée évite 100 allers-retours réseau
+             pour un produit qui possède, par exemple, 100 couleurs. */
+          if(newVariantRows.length){
+            const {data:createdRows,error:createError}=await sb.from('product_variants').insert(newVariantRows.map(row=>row.payload)).select('id,size,color');
+            if(createError)throw createError;
+            const createdIds=new Map((createdRows||[]).map(row=>[(row.size||'')+'|'+(row.color||''),row.id]));
+            newVariantRows.forEach(row=>{
+              const key=(row.payload.size||'')+'|'+(row.payload.color||''),createdId=createdIds.get(key);
+              if(!createdId)throw new Error('Impossible de retrouver une variante créée.');
+              row.variant.id=createdId;
+            });
           }
           /* Si l'article vient de passer en variantes, la variante
              par défaut créée par le déclencheur doit disparaître. */
