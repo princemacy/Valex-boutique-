@@ -44,16 +44,16 @@ export function validateAmbassadorProfile(platform, handle, profileUrl) {
   const first = String(parts[0] || "");
   let candidate = "";
   if (key === "youtube") {
-    if (first.startsWith("@")) candidate = first.slice(1);
-    else if (["channel", "c", "user"].includes(first.toLowerCase())) candidate = parts[1] || "";
+    if (parts.length === 1 && first.startsWith("@")) candidate = first.slice(1);
+    else if (parts.length === 2 && ["channel", "c", "user"].includes(first.toLowerCase())) candidate = parts[1] || "";
   } else if (key === "facebook" && first.toLowerCase() === "profile.php") {
-    candidate = url.searchParams.get("id") || "";
+    candidate = parts.length === 1 ? (url.searchParams.get("id") || "") : "";
   } else if (key === "instagram" && first === "_u") {
-    candidate = parts[1] || "";
+    candidate = parts.length === 2 ? (parts[1] || "") : "";
   } else if (key === "tiktok") {
-    candidate = first.startsWith("@") ? first.slice(1) : "";
+    candidate = parts.length === 1 && first.startsWith("@") ? first.slice(1) : "";
   } else {
-    candidate = first;
+    candidate = parts.length === 1 ? first : "";
   }
 
   const actual = cleanHandle(candidate);
