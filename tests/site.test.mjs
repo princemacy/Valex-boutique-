@@ -653,7 +653,7 @@ test("la classification IA utilise le catalogue et ne devine pas le public enfan
   assert.match(edge, /category_id_guess/);
   assert.match(edge, /audience_guess/);
   assert.match(edge, /Ne classe JAMAIS un vêtement enfant dans homme ou femme/);
-  assert.match(edge, /vrai kreyòl ayisyen naturel/);
+  assert.match(edge, /véritable kreyòl ayisyen naturel/);
   assert.match(edge, /audience_confidence/);
   assert.match(edge, /categoryRows\.some/);
 });
