@@ -16,7 +16,7 @@ on:
       - ".github/workflows/build-ambassador-android.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-debug-apk:
@@ -47,3 +47,20 @@ jobs:
           path: android/ambassador/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish the latest Android test APK
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="ambassador-test-latest"
+          APK="android/ambassador/app/build/outputs/apk/debug/app-debug.apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK#ambassadeur-valex-android-test.apk" --clobber
+          else
+            gh release create "$TAG" --target "$GITHUB_SHA" \
+              --title "Ambassadeur VAlex — APK Android de test" \
+              --notes "Version Android de test. Elle utilise le compte VAlex connecté et n'accorde pas de statut ambassadeur. Le dashboard reste soumis à l'approbation réelle de la candidature." \
+              --prerelease
+            gh release upload "$TAG" "$APK#ambassadeur-valex-android-test.apk"
+          fi
