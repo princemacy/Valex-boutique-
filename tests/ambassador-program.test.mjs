@@ -91,6 +91,7 @@ test("ambassador application collects verifiable profile information and a clear
   assert.match(applicationRulesMigration, /collaboration_goal/);
   assert.match(applicationRulesMigration, /truthful_information/);
   assert.ok(profileLinkMigration.includes("v_url_path := regexp_replace(v_url"), "share-link tracking parameters must be stripped server-side");
+  assert.ok(applicationV2.includes("ADD COLUMN IF NOT EXISTS application_data jsonb NOT NULL"));
 });
 
 test("ambassador form has one promotion plan answer instead of duplicated free-text questions", () => {
@@ -102,6 +103,10 @@ test("ambassador form has one promotion plan answer instead of duplicated free-t
   assert.ok(account.includes("primary_partnership_objective: primaryObjective.value,"));
   assert.ok(account.includes("normalizeAmbassadorProfileUrl(url.value, platform.value, handle.value)"));
   assert.match(account, /Les paramètres de partage ajoutés automatiquement/);
+  assert.ok(account.includes("store_content_plan: goal.value.trim(),"));
+  assert.ok(account.includes("collaboration_goal: goal.value.trim(),"));
+  assert.ok(account.includes("primary_partnership_objective: primaryObjective.value,"));
+  assert.ok(account.includes("normalizeAmbassadorProfileUrl(url.value, platform.value, handle.value)"));
 });
 test("applicant receives the stated review window without mentioning AI review", () => {
   assert.match(account, /en moins de 12 heures/);
