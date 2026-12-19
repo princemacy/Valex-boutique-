@@ -25,11 +25,16 @@ test("les emails de cycle de vie marketplace utilisent la file transactionnelle 
     assert.ok(migration.includes(marker), "événement manquant : " + marker);
   }
 
-  assert.match(migration, /payment_status is distinct from 'received'/);
-  assert.match(migration, /e\.status = 'confirmed_received'/);
-  assert.match(migration, /w\.status = 'active'/);
-  assert.match(migration, /on conflict \\(dedupe_key\\) do nothing/i);
-  assert.match(migration, /cron\.schedule\\([\\s\\S]*'0 14 \\* \\* 1'/);
-  assert.match(brevo, /challenge_\|influencer_\|product_\\)/);
-  assert.match(brevo, /return "produit";/);
+  for (const marker of [
+    "payment_status is distinct from 'received'",
+    "e.status = 'confirmed_received'",
+    "w.status = 'active'",
+    "on conflict (dedupe_key) do nothing",
+    "'0 14 * * 1'",
+  ]) {
+    assert.ok(migration.includes(marker), "règle manquante : " + marker);
+  }
+
+  assert.ok(brevo.includes("|challenge_|influencer_|product_)/.test(kind);"));
+  assert.ok(brevo.includes('if (/^(product_)/.test(kind)) return "produit";'));
 });
