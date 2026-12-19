@@ -127,6 +127,14 @@ BEGIN
   SELECT count(*) INTO v_admin_logs FROM public.admin_logs WHERE target_id=v_withdrawal;
   IF v_admin_logs <> 1 THEN RAISE EXCEPTION 'Le journal d’audit QG est absent.'; END IF;
 
+  -- QG snapshot must report role slices from unified accounts, not the legacy balance table.
+  IF position('from public.buyer_wallets' in pg_get_functiondef('public.admin_qg_snapshot(integer)'::regprocedure)) > 0 THEN
+    RAISE EXCEPTION 'Le tableau QG lit encore l’ancien solde acheteur.';
+  END IF;
+  IF position('from public.wallet_accounts' in pg_get_functiondef('public.admin_qg_snapshot(integer)'::regprocedure)) = 0 THEN
+    RAISE EXCEPTION 'Le tableau QG ne lit pas le portefeuille unifié.';
+  END IF;
+
   -- Public access stays closed; only authenticated users can read their own wallet.
   IF has_function_privilege('anon','public.my_buyer_wallet()','EXECUTE') THEN
     RAISE EXCEPTION 'anon ne doit pas pouvoir lire un portefeuille.';
