@@ -4122,6 +4122,7 @@ const V={
     }
     function organizeInfoPanes(){
       const tb=$('#tb');if(!tb||tb.querySelector('[data-vx-pub-pane]'))return;
+      const legacyTabs=tb.querySelector('.tabs');if(legacyTabs)legacyTabs.remove();
       const nodes=Array.from(tb.children).filter(node=>node.tagName!=='DATALIST');
       const lists=Array.from(tb.children).filter(node=>node.tagName==='DATALIST');
       const panes=[document.createElement('section'),document.createElement('section'),document.createElement('section')];
@@ -4207,7 +4208,7 @@ const V={
       const prev=$('#productWizardPrev'),next=$('#productWizardNext'),label=$('#productWizardNextLabel'),publish=$('#pub');
       if(prev)prev.disabled=activeWizardStep===0;if(next)next.hidden=activeWizardStep===5;
       if(label)label.textContent=activeWizardStep===4?'Vérifier et continuer':'Continuer';
-      if(publish){publish.hidden=activeWizardStep!==5;if(activeWizardStep===5)publish.textContent=d.status==='published'?'Enregistrer les modifications':'Publier le produit';}
+      if(publish){publish.hidden=activeWizardStep!==5||!!S.partnerContext;if(activeWizardStep===5)publish.textContent=d.status==='published'?'Enregistrer les modifications':'Publier le produit';}
       updateWizardPaneVisibility();
     }
     function showWizardStep(step){
