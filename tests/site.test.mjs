@@ -2452,6 +2452,7 @@ test("le formulaire vendeur utilise l’assistant VAlex de publication en six é
   assert.match(form, /#vx-delivery-scope/);
   assert.match(form, /partnerPerms\.has\('media\.manage'\)/);
   assert.doesNotMatch(form, /data-t="info"/);
+  assert.match(form, /publish\\.hidden=activeWizardStep!==5\\|\\|!!S\\.partnerContext/);
 });
 
 test("le Worker relie les outils de publication aux étapes et respecte les droits photo", () => {
