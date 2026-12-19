@@ -28,14 +28,16 @@ INSERT INTO auth.users(id,email,email_confirmed_at) VALUES
   ('10000000-0000-4000-8000-000000000001','ambassador-ci@example.invalid',now()),
   ('10000000-0000-4000-8000-000000000002','seller-ci@example.invalid',now()),
   ('10000000-0000-4000-8000-000000000003','admin-ci@example.invalid',now()),
-  ('10000000-0000-4000-8000-000000000004','ambassador-v2-ci@example.invalid',now())
+  ('10000000-0000-4000-8000-000000000004','ambassador-v2-ci@example.invalid',now()),
+  ('10000000-0000-4000-8000-000000000005','ambassador-share-ci@example.invalid',now())
 ON CONFLICT(id) DO NOTHING;
 
 INSERT INTO public.profiles(id,first_name,last_name,role,is_blocked) VALUES
   ('10000000-0000-4000-8000-000000000001','Test','Ambassador','buyer',false),
   ('10000000-0000-4000-8000-000000000002','Test','Seller','seller',false),
   ('10000000-0000-4000-8000-000000000003','Test','Admin','admin',false),
-  ('10000000-0000-4000-8000-000000000004','Test','Ambassador V2','buyer',false)
+  ('10000000-0000-4000-8000-000000000004','Test','Ambassador V2','buyer',false),
+  ('10000000-0000-4000-8000-000000000005','Test','Ambassador Share','buyer',false)
 ON CONFLICT(id) DO UPDATE SET role=excluded.role,is_blocked=excluded.is_blocked;
 
 DO $ambassador_v2$
@@ -50,7 +52,7 @@ DECLARE
     'activity_category','gaming',
     'platform','instagram',
     'handle','valex_test',
-    'profile_url','https://www.instagram.com/valex_test/',
+    'profile_url','https://www.instagram.com/valex_test/?igsh=MTF4Y2Qx&ref=profile_share',
     'follower_count',1250,
     'content_description','Je publie des vidéos de jeux, des conseils et des présentations de produits.',
     'collaboration_goal','Je souhaite présenter les produits VAlex à ma communauté et générer des visites qualifiées.',
@@ -78,6 +80,7 @@ BEGIN
       AND application_data->>'platform'='instagram'
       AND application_data->>'account_email'='ambassador-v2-ci@example.invalid'
       AND application_data->>'handle'='valex_test'
+      AND application_data->>'profile_url'='https://www.instagram.com/valex_test/'
       AND application_data->'preferred_shop_categories'=jsonb_build_array('tech','autre')
       AND application_data->>'store_content_plan' LIKE 'Je publierai des démonstrations%'
       AND application_data->>'shop_search_status'='not_yet'
@@ -153,6 +156,36 @@ BEGIN
 
 END;
 $ambassador_v2$;
+
+-- Test a second platform with tracking parameters copied by TikTok's profile-share flow.
+DO $ambassador_share_link$
+DECLARE
+  v_user uuid := '10000000-0000-4000-8000-000000000005';
+  v_payload jsonb;
+  v_application uuid;
+BEGIN
+  SELECT application_data INTO v_payload
+  FROM public.influencer_ambassador_applications
+  WHERE user_id='10000000-0000-4000-8000-000000000004';
+  v_payload := v_payload || jsonb_build_object(
+    'platform','tiktok',
+    'handle','valex_test_tiktok',
+    'profile_url','https://www.tiktok.com/@valex_test_tiktok?is_from_webapp=1&sender_device=pc'
+  );
+
+  PERFORM set_config('request.jwt.claim.sub',v_user::text,true);
+  v_application := public.influencer_ambassador_apply_v2(v_payload);
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.influencer_ambassador_applications
+    WHERE id=v_application AND status='pending'
+      AND application_data->>'platform'='tiktok'
+      AND application_data->>'profile_url'='https://www.tiktok.com/@valex_test_tiktok'
+  ) THEN
+    RAISE EXCEPTION 'Un lien de profil TikTok valide avec paramètres de partage a été rejeté ou mal normalisé.';
+  END IF;
+END;
+$ambassador_share_link$;
 
 DO $ambassador_ai$
 DECLARE
