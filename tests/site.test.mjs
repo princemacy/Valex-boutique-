@@ -1386,7 +1386,7 @@ test("VAlex transmet le moyen choisi au checkout Kobara sans second choix", () =
   assert.ok(natcashButton.includes("NatCash"), "NatCash est proposé dans le sélecteur");
   assert.match(natcashButton, /disabled|indisponible/i);
   assert.match(wallet, /location\.href=d\.payment_url/);
-  assert.match(page, /buyer-wallet\.js\?v=20261217-identifier-format1/);
+  assert.match(page, /buyer-wallet\.js\?v=20261219-two-balances/);
   assert.match(wallet, /NatCash · Indisponible pour le moment/);
   assert.ok(site("index.html").includes("Indisponible temporairement."));
 });
@@ -1415,7 +1415,7 @@ test("le portefeuille acheteur utilise son écran dédié et les opérations sé
   assert.match(buyerWalletJs, /Solde bloqué/);
   assert.match(buyerWalletJs, /blocked_gds/);
   assert.match(buyerWalletJs, /total_gds/);
-  assert.match(buyerWalletJs, /tierOf\\(S\\.total\\)/);
+  assert.match(buyerWalletJs, /tierOf\(S\.total\)/);
   assert.match(buyerWallet, /Recharger/);
   assert.match(buyerWallet, /Retirer/);
 });
@@ -2099,7 +2099,7 @@ test("la recharge acheteur récupère une session Kobara avec la même clé avan
   assert.ok(edge.includes('idempotencyKey=crypto.randomUUID()'));
   assert.ok(wallet.includes("response.clone().json()"));
   assert.ok(wallet.includes("serverMessage||data?.error||error.message"));
-  assert.ok(page.includes("buyer-wallet.js?v=20261217-identifier-format1"));
+  assert.ok(page.includes("buyer-wallet.js?v=20261219-two-balances"));
 });
 
 
