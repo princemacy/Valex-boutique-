@@ -8253,9 +8253,10 @@ function gpsLinks(root){ (root||document).querySelectorAll('#view td, #view .t-s
 /* ---------- 4. Fiche produit : rédaction IA + vérification avant publication ---------- */
 document.addEventListener('change',e=>{ const t=e.target; if(t&&(t.id==='pPh'||t.id==='pCam')&&t.files&&t.files[0])window.__aiShot=t.files[0]; },true);
 function aiForProduct(){
-  const d=$('#pD'); if(!d||d.dataset.ai)return; d.dataset.ai='1';
+  const d=$('#pD'); if(!d||d.dataset.ai)return; d.dataset.ai='1'; micFor(d);
+  if($('#pDescAI'))return;
   const b=document.createElement('button'); b.type='button'; b.className='btn btn--sm aibtn'; b.id='aiDesc'; b.innerHTML=ico('sparkle',2)+'Rédiger avec l\'IA';
-  d.insertAdjacentElement('beforebegin',b); micFor(d);
+  d.insertAdjacentElement('beforebegin',b);
   b.onclick=async ()=>{ const title=($('#pT')||{}).value||'';
     const cats=$$('#view select').slice(0,2).map(s=>s.selectedOptions&&s.selectedOptions[0]?s.selectedOptions[0].text:'').filter(x=>x&&x!=='Choisir…').join(' › ');
     if(!title.trim()&&!window.__aiShot)return toast('Donnez un nom ou ajoutez une photo d\'abord.');
