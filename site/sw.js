@@ -8,8 +8,8 @@
 // message, notification privee, KYC) n'entre dans le cache. Aucun contenu de
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
-// Invalidation explicite du cache précédent (v62 : correction de la candidature Ambassadeur et des liens sociaux).
-const CACHE = "valex-static-v64";
+// Invalidation explicite du cache précédent (v64 : cohérence du public cible des produits).
+const CACHE = "valex-static-v65";
 const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
 const PUBLIC_IMAGE_CACHE_LIMIT = 50;
 const PUBLIC_IMAGE_MAX_BYTES = 1000000;
