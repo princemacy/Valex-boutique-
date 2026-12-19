@@ -103,12 +103,12 @@ BEGIN
   -- Facebook profile.php links keep their query string because it can contain the profile ID.
   v_url_path := regexp_replace(v_url, '[?#].*$', '');
 
-  IF (v_platform = 'tiktok' AND v_url_path !~* '^https://([a-z0-9-]+\\.)*tiktok\\.com/@[A-Za-z0-9._-]+/?$')
-    OR (v_platform = 'instagram' AND v_url_path !~* '^https://([a-z0-9-]+\\.)*instagram\\.com/(_u/)?[A-Za-z0-9._-]+/?$')
-    OR (v_platform = 'youtube' AND v_url_path !~* '^https://([a-z0-9-]+\\.)*youtube\\.com/(@[A-Za-z0-9._-]+|channel/[A-Za-z0-9_-]+|c/[A-Za-z0-9._-]+|user/[A-Za-z0-9._-]+)/?$')
-    OR (v_platform = 'facebook' AND v_url !~* '^https://([a-z0-9-]+\\.)*(facebook\\.com|fb\\.com)/[^[:space:]]+$')
-    OR (v_platform = 'twitch' AND v_url_path !~* '^https://([a-z0-9-]+\\.)*twitch\\.tv/[A-Za-z0-9_]+/?$')
-    OR (v_platform = 'x' AND v_url_path !~* '^https://([a-z0-9-]+\\.)*(x\\.com|twitter\\.com)/[A-Za-z0-9_]+/?$') THEN
+  IF (v_platform = 'tiktok' AND v_url_path !~* '^https://([a-z0-9-]+\.)*tiktok\.com/@[A-Za-z0-9._-]+/?$')
+    OR (v_platform = 'instagram' AND v_url_path !~* '^https://([a-z0-9-]+\.)*instagram\.com/(_u/)?[A-Za-z0-9._-]+/?$')
+    OR (v_platform = 'youtube' AND v_url_path !~* '^https://([a-z0-9-]+\.)*youtube\.com/(@[A-Za-z0-9._-]+|channel/[A-Za-z0-9_-]+|c/[A-Za-z0-9._-]+|user/[A-Za-z0-9._-]+)/?$')
+    OR (v_platform = 'facebook' AND v_url !~* '^https://([a-z0-9-]+\.)*(facebook\.com|fb\.com)/[^[:space:]]+$')
+    OR (v_platform = 'twitch' AND v_url_path !~* '^https://([a-z0-9-]+\.)*twitch\.tv/[A-Za-z0-9_]+/?$')
+    OR (v_platform = 'x' AND v_url_path !~* '^https://([a-z0-9-]+\.)*(x\.com|twitter\.com)/[A-Za-z0-9_]+/?$') THEN
     RAISE EXCEPTION 'Le lien ne correspond pas à la plateforme choisie. Copiez le lien du profil, pas celui d’une publication.';
   END IF;
 
