@@ -76,13 +76,14 @@ export async function load() {
   return normalizePreferencesMap(data);
 }
 
-export async function set(kind, inApp, push) {
+export async function set(kind, inApp, push, email) {
   const guard = validateToggle({ kind, field: "inApp" });
   if (!guard.ok) throw new Error(guard.error);
   const { error } = await client().rpc("notification_preference_set", {
     p_kind: kind,
     p_in_app: Boolean(inApp),
     p_push: Boolean(push),
+    p_email: Boolean(email),
   });
   if (error) throw new Error(errorText(error));
   return true;
