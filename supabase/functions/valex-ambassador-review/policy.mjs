@@ -1,7 +1,7 @@
 const PLATFORM_HOSTS = {
   tiktok: ["tiktok.com"],
   instagram: ["instagram.com"],
-  youtube: ["youtube.com", "youtu.be"],
+  youtube: ["youtube.com"],
   facebook: ["facebook.com", "fb.com"],
   twitch: ["twitch.tv"],
   x: ["x.com", "twitter.com"],
