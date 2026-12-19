@@ -220,6 +220,8 @@ test("Tranzak payout and advertising paths are server-authorized and idempotent"
   assert.ok(edge.includes('payouts_not_enabled_for_key'));
   assert.ok(edge.indexOf('treasuryCall(config.apiKey, "/balance")') < edge.indexOf('db.rpc("buyer_wallet_withdraw_create"'));
   assert.ok(edge.includes('amountCents < 7500'));
+  assert.ok(edge.includes('from("wallet_accounts").select("available_cents")'));
+  assert.doesNotMatch(edge, /from\\("buyer_wallets"\\)\\.select\\("balance_cents"\\)/);
   const walletUi = wallet;
   assert.ok(walletUi.includes('src="${BN[m][method]}"'));
   assert.ok(walletUi.includes('aria-pressed="${method===\'natcash\'}"'));
