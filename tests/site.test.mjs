@@ -658,6 +658,47 @@ test("la rédaction IA de la description produit n’est pas affichée en double
   assert.ok(html.includes("if($('#pDescAI'))return;"), "le bouton IA global doit laisser la place au bouton ciblé");
 });
 
+test("les filtres publics priorisent le public Enfant et respectent les sous-rayons genrés", () => {
+  const html = site("index.html");
+  assert.match(html, /const isChildAudienceProduct=p=>/);
+  assert.match(html, /p\.audience==='enfant'\|\|p\.kid_gender!=null\|\|p\.age_group!=null\|\|p\.rayon_slug==='bebe'/);
+  assert.match(html, /const publicAudienceForCatalog=p=>/);
+  assert.match(html, /FEMALE_AUDIENCE_CATEGORY_SLUGS/);
+  assert.match(html, /MALE_AUDIENCE_CATEGORY_SLUGS/);
+  assert.match(html, /femme:p=>\{const audience=publicAudienceForCatalog\(p\);return audience==='femme'\|\|audience==='mixte';\}/);
+  assert.match(html, /homme:p=>\{const audience=publicAudienceForCatalog\(p\);return audience==='homme'\|\|audience==='mixte';\}/);
+  assert.match(html, /enfant:p=>isChildAudienceProduct\(p\)/);
+  assert.match(html, /isChildAudienceProduct\(p\)\&\&\(p\.kid_gender===g\|\|p\.kid_gender==='mixte'\)/);
+});
+
+test("le formulaire vendeur harmonise le public avec le rayon et bloque une incohérence avant sauvegarde", () => {
+  const html = site("index.html");
+  const start = html.indexOf("async productForm(id){");
+  const end = html.indexOf("/* ---------- PARRAINAGE ---------- */", start);
+  const form = html.slice(start, end);
+  assert.match(form, /const expectedAudienceForCategory=\(\)=>/);
+  assert.match(form, /function applyExpectedAudience\(\)/);
+  assert.match(form, /function audienceValidationError\(status\)/);
+  assert.match(form, /Ce sous-rayon est réservé au public/);
+  assert.match(form, /Sélectionnez le public cible avant de publier un vêtement ou une chaussure/);
+  assert.match(form, /applyExpectedAudience\(\);\s*const audienceProblem=audienceValidationError\(status\)/);
+  assert.match(form, /id="audienceHint"/);
+  assert.match(form, /d\.audience==='enfant'\&\&\$\('#pAge'\)/);
+});
+
+test("la migration SQL verrouille les marqueurs enfants et le public des sous-rayons genrés", () => {
+  const migration = repoFile("supabase/migrations/20261219193000_product_audience_consistency.sql");
+  assert.match(migration, /products_normalize_audience/);
+  assert.match(migration, /normalize_product_audience\(\)/);
+  assert.match(migration, /mode-hauts-femme/);
+  assert.match(migration, /mode-hauts-homme/);
+  assert.match(migration, /chaussures-femme/);
+  assert.match(migration, /chaussures-homme/);
+  assert.match(migration, /audience = 'enfant'/);
+  assert.match(migration, /status::text = 'published'/);
+  assert.match(migration, /products_child_metadata_requires_enfant/);
+});
+
 test("les métadonnées de composition et de livraison sont gérées par le Worker et visibles côté acheteur", () => {
   const worker = site("_worker.js");
   assert.match(worker, /patchProductPublishingUX/);
