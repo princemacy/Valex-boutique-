@@ -665,6 +665,26 @@ test("les métadonnées de composition et de livraison sont gérées par le Work
   assert.doesNotMatch(form, /pMax|pColFor|id="pCol"/);
 });
 
+test("les cartes publiques et la fiche acheteur affichent les nouvelles métadonnées du produit", () => {
+  const worker = site("_worker.js");
+  for (const token of [
+    "publicCatalogRuntime",
+    "vx-public-product-meta",
+    "vx-buyer-product-facts",
+    "audienceText",
+    "ageText",
+    "Public concerné",
+    "Tranche d’âge",
+    "Occasions",
+    "Grande taille",
+    "Zones de livraison limitées",
+    "Ensemble · "
+  ]) {
+    assert.ok(worker.includes(token), "affichage public manquant : " + token);
+  }
+  assert.ok(worker.includes('span class="pc-t"'), "les métadonnées doivent être rattachées au titre de la carte produit");
+});
+
 test("l'atelier photo IA du Worker conserve la modération VAlex et propose avis/classification", () => {
   const worker = site("_worker.js");
   assert.match(worker, /vx-photo-ai/);
