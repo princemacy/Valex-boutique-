@@ -619,6 +619,18 @@ test("la description doit être renseignée et l'IA la rédige en kreyòl", () =
   assert.match(form, /!String\(d\.description\|\|''\)\.trim\(\)/);
 });
 
+test("la page principale de l’application exécute le transformateur du formulaire vendeur", () => {
+  const worker = site("_worker.js");
+  const start = worker.indexOf("async function homeMeta(res, origin)");
+  const end = worker.indexOf("async function publicPageMeta", start);
+  assert.ok(start >= 0 && end > start, "homeMeta doit être présent avant publicPageMeta");
+  const home = worker.slice(start, end);
+  assert.ok(home.includes('.on("script", checkoutScriptHandler())'));
+  assert.ok(!home.includes('.on("script", homepageFeatureScriptHandler())'));
+  assert.ok(worker.includes("function checkoutScriptHandler()"));
+  assert.ok(worker.includes("function patchProductPublishingUX(source)"));
+});
+
 test("le commentaire historique ne bloque pas l’injection du formulaire vendeur", () => {
   const worker = site("_worker.js");
   const html = site("index.html");
