@@ -74,7 +74,15 @@ insert into public.product_sale_formats(product_id,shop_id,variant_id,format_kin
 values ('30000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001','bundle','Ensemble test',2,180,1,2);
 update public.product_sale_formats set price_cents=190
 where label='Ensemble test';
-delete from public.product_sale_formats where label='Ensemble test';
+do $
+begin
+  begin
+    delete from public.product_sale_formats where label='Ensemble test';
+    raise exception 'TEST FAILURE: authenticated owner hard-deleted a format';
+  exception when insufficient_privilege then
+    null;
+  end;
+end $;
 reset role;
 do $$
 begin
@@ -109,7 +117,7 @@ declare
   first_result jsonb;
   second_result jsonb;
   group_id uuid;
-  order_id uuid;
+  v_order_id uuid;
   unit_stock integer;
   pack_stock integer;
   carton_stock integer;
@@ -130,21 +138,21 @@ begin
   if group_id is null or coalesce((first_result->>'reused')::boolean,true) then
     raise exception 'Checkout did not create a new group: %',first_result;
   end if;
-  select order_id into order_id from public.checkout_group_orders where checkout_group_id=group_id;
+  select c.order_id into v_order_id from public.checkout_group_orders c where checkout_group_id=group_id;
   select stock into unit_stock from public.product_variants where id='40000000-0000-0000-0000-000000000001';
   select stock into pack_stock from public.product_sale_formats where id='50000000-0000-0000-0000-000000000001';
   select stock into carton_stock from public.product_sale_formats where id='50000000-0000-0000-0000-000000000002';
   if unit_stock<>8 or pack_stock<>2 or carton_stock<>1 then
     raise exception 'Wrong stock reservation: unit %, pack %, carton %',unit_stock,pack_stock,carton_stock;
   end if;
-  select count(*),sum(line_total_cents) into item_count,total from public.order_items where order_id=order_id;
+  select count(*),sum(line_total_cents) into item_count,total from public.order_items where order_id=v_order_id;
   if item_count<>3 or total<>3600 then
     raise exception 'Wrong order lines/totals: line count %, total %',item_count,total;
   end if;
-  if not exists(select 1 from public.order_items where order_id=order_id and sale_format_id='50000000-0000-0000-0000-000000000001' and sale_format_label='Paquet de 6' and sale_format_units=6 and qty=2 and line_total_cents=1000) then
+  if not exists(select 1 from public.order_items where order_id=v_order_id and sale_format_id='50000000-0000-0000-0000-000000000001' and sale_format_label='Paquet de 6' and sale_format_units=6 and qty=2 and line_total_cents=1000) then
     raise exception 'Pack order snapshot missing or incorrect';
   end if;
-  if not exists(select 1 from public.order_items where order_id=order_id and sale_format_id='50000000-0000-0000-0000-000000000002' and sale_format_label='Carton de 48' and sale_format_units=48 and qty=1 and line_total_cents=2400) then
+  if not exists(select 1 from public.order_items where order_id=v_order_id and sale_format_id='50000000-0000-0000-0000-000000000002' and sale_format_label='Carton de 48' and sale_format_units=48 and qty=1 and line_total_cents=2400) then
     raise exception 'Carton order snapshot missing or incorrect';
   end if;
 
@@ -196,7 +204,7 @@ begin
   end if;
 
   -- The private restock helper returns package stock and unit stock separately.
-  perform public._restock(order_id);
+  perform public._restock(v_order_id);
   if (select stock from public.product_variants where id='40000000-0000-0000-0000-000000000001')<>10 then
     raise exception 'Base unit stock was not restored';
   end if;
@@ -221,18 +229,27 @@ begin
   if not exists(select 1 from public.order_items where variant_id='40000000-0000-0000-0000-000000000001' and sale_format_id is null and qty=3 and line_total_cents=270) then
     raise exception 'Legacy line_total for 3 units changed';
   end if;
-  select o.id into order_id
+  select o.id into v_order_id
   from public.orders o
   join public.checkout_group_orders c on c.order_id=o.id
   where c.checkout_group_id=(select id from public.checkout_groups where id<>group_id and buyer_id='20000000-0000-0000-0000-000000000002' order by created_at desc limit 1);
-  perform public._restock(order_id);
+  perform public._restock(v_order_id);
   if (select stock from public.product_variants where id='40000000-0000-0000-0000-000000000001')<>10 then
     raise exception 'Legacy unit stock restock changed';
   end if;
 end $$;
 
 -- Product/variant deletion preserves order-format snapshots by deactivating formats.
-delete from public.product_variants where id='40000000-0000-0000-0000-000000000002';
-delete from public.products where id='30000000-0000-0000-0000-000000000002';
+delete from public.product_variants where id='40000000-0000-0000-0000-000000000001';
+delete from public.products where id='30000000-0000-0000-0000-000000000001';
+do $$
+begin
+  if exists(select 1 from public.product_sale_formats where id in ('50000000-0000-0000-0000-000000000001','50000000-0000-0000-0000-000000000002') and is_active) then
+    raise exception 'Deleted product variant left active sale formats';
+  end if;
+  if not exists(select 1 from public.order_items where sale_format_id='50000000-0000-0000-0000-000000000001' and sale_format_label='Paquet de 6' and sale_format_units=6) then
+    raise exception 'Deleting a product removed the order sale-format snapshot';
+  end if;
+end $$;
 
 rollback;
