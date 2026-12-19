@@ -39,7 +39,7 @@ jobs:
       - name: Apply wallet unification migration
         env:
           PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d valex_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261219185500_unify_wallet_available_blocked.sql
+        run: psql -h localhost -U postgres -d valex_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261219190428_unify_wallet_available_blocked_20261219.sql
       - name: Verify balances, fees, withdrawals, and permissions
         env:
           PGPASSWORD: postgres
