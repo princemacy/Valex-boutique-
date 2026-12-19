@@ -374,7 +374,7 @@ async function homeMeta(res, origin) {
     .on('meta[property^="og:"]', { element(e) { e.remove(); } })
     .on('meta[name^="twitter:"]', { element(e) { e.remove(); } })
     .on('link[rel="canonical"]', { element(e) { e.remove(); } })
-    .on("script", homepageFeatureScriptHandler())
+    .on("script", checkoutScriptHandler())
     .on("script", authBootstrapHandler())
     .on('meta[name="theme-color"]', { element(e) { e.setAttribute("content", "#FFFFFF"); } })
 
