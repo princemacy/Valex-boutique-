@@ -3789,6 +3789,52 @@ const V={
     const prof=()=>profOf(cat());
     const cols=()=>[...new Set(d.vars.map(v=>v.color).filter(Boolean))];
     const rayonOf=cid=>{const c=S.subs[cid];return c?S.subs[c.parent_id]:null;};
+    const categoryRootSlug=()=>{const root=rayonOf(d.category_id)||cat();return root&&root.slug||'';};
+    const expectedAudienceForCategory=()=>{
+      const slug=(cat()||{}).slug||'',root=categoryRootSlug();
+      if(FEMALE_AUDIENCE_CATEGORY_SLUGS.has(slug))return 'femme';
+      if(MALE_AUDIENCE_CATEGORY_SLUGS.has(slug))return 'homme';
+      if(slug==='bebe'||root==='bebe')return 'enfant';
+      return null;
+    };
+    const audienceLabel=value=>({femme:'Femme',homme:'Homme',enfant:'Enfant',mixte:'Unisexe'})[value]||'';
+    function applyExpectedAudience(){
+      const expected=expectedAudienceForCategory();
+      if(expected&&!d.audience){
+        d.audience=expected;
+        d.publicChoice=expected==='femme'?'femme':expected==='homme'?'homme':'enfant';
+        const select=$('#pA');if(select)select.value=d.publicChoice;
+      }
+      syncAudienceHint();
+    }
+    function syncAudienceHint(){
+      const host=$('#audienceHint');if(!host)return;
+      const expected=expectedAudienceForCategory(),root=categoryRootSlug();
+      if(expected&&d.audience&&d.audience!==expected){
+        host.textContent='Ce sous-rayon est réservé au public '+audienceLabel(expected)+'. Choisissez « '+audienceLabel(expected)+' » ou changez de sous-rayon.';
+      }else if(expected&&!d.audience){
+        host.textContent='Ce sous-rayon exige le public '+audienceLabel(expected)+'.';
+      }else if(['mode','chaussures'].includes(root)&&!d.audience){
+        host.textContent='Choisissez le public cible avant de publier cet article.';
+      }else if(d.audience==='enfant'){
+        host.textContent='Les informations enfant restent dans l’onglet Enfants, jamais dans Femmes ou Hommes.';
+      }else{
+        host.textContent='Sert aux onglets Femmes, Hommes et Enfants de l’accueil. « Unisexe » apparaît dans Femmes et Hommes.';
+      }
+    }
+    function audienceValidationError(status){
+      const expected=expectedAudienceForCategory(),root=categoryRootSlug();
+      if(expected&&d.audience!==expected){
+        return 'Le sous-rayon sélectionné exige le public '+audienceLabel(expected)+'. Corrigez « Pour qui ? » ou changez de sous-rayon.';
+      }
+      if((d.kid_gender!=null||d.age_group!=null)&&d.audience!=='enfant'){
+        return 'Une taille d’âge ou une indication fille/garçon exige le public Enfant.';
+      }
+      if(status==='published'&&['mode','chaussures'].includes(root)&&!d.audience){
+        return 'Sélectionnez le public cible avant de publier un vêtement ou une chaussure.';
+      }
+      return '';
+    }
 
 
     this.set('<div class="phead enter"><div class="phead__t"><h1>'+(p?'Modifier le produit':'Nouveau produit')+'</h1>'+
@@ -3827,7 +3873,11 @@ const V={
         else if(d.publicChoice==='bebe'){d.audience='enfant';d.kid_gender='mixte';d.age_group='0-3';}
         else if(d.publicChoice==='unisexe'){d.audience='mixte';d.kid_gender=null;d.age_group=null;}
         else if(d.publicChoice==='enfant'){d.audience='enfant';d.kid_gender=null;}
-        if($('#pBar'))d.barcode=val('#pBar').replace(/\D/g,''); if($('#pOcc')){d.occasions=$$('#pOcc input:checked').map(x=>x.value);} if($('#pAge')&&d.publicChoice!=='bebe')d.age_group=val('#pAge'); if($('#pPlus'))d.plus_size=$('#pPlus').checked;
+        else {d.audience='';d.kid_gender=null;d.age_group=null;}
+        if($('#pBar'))d.barcode=val('#pBar').replace(/\D/g,''); if($('#pOcc')){d.occasions=$$('#pOcc input:checked').map(x=>x.value);}
+        if(d.audience==='enfant'&&$('#pAge')&&d.publicChoice!=='bebe')d.age_group=val('#pAge')||null;
+        else if(d.audience!=='enfant')d.age_group=null;
+        if($('#pPlus'))d.plus_size=$('#pPlus').checked;
         d.price=val('#pP'); d.description=val('#pD');
         { const r=document.querySelector('input[name=shipm]:checked'); if(r)d.ship=r.value; if($('#pShip'))d.shipFee=$('#pShip').value; if($('#pU'))d.sellUnit=$('#pU').value; if($('#pN'))d.perPack=$('#pN').value; }
       } else if(tab==='var'){
@@ -3875,7 +3925,7 @@ const V={
         CONDITIONS.map(x=>'<option'+(x===d.condition?' selected':'')+'>'+x+'</option>').join('')+'</select></div>'+
         '<div class="field"><label for="pA">Pour qui ?</label><select id="pA"><option value="">Choisir…</option>'+
         [['femme','Femme'],['homme','Homme'],['garcon','Garçon'],['fille','Fille'],['bebe','Bébé'],['enfant','Enfant (à préciser)'],['unisexe','Unisexe']].map(([k,l])=>'<option value="'+k+'"'+(k===d.publicChoice?' selected':'')+'>'+l+'</option>').join('')+
-        '</select><div class="hint">Sert aux onglets Femmes, Hommes, Enfants de l\'accueil.</div></div>'+
+        '</select><div class="hint" id="audienceHint">Sert aux onglets Femmes, Hommes, Enfants de l\'accueil.</div></div>'+
         '<details class="moreopt"><summary>Plus d\'options <span class="opt">— facultatif</span></summary><p class="t-small" style="margin:6px 0 12px">L\'occasion fait apparaître l\'article dans les tuiles Travail, Église, Fête… des onglets Femmes et Hommes. L\'âge et fille/garçon servent à l\'onglet Enfants.</p>'+
         '<div class="field"><label>Occasions <span class="opt">— facultatif</span></label><div class="occsel" id="pOcc">'+OCCASIONS.map(([k,l])=>'<label><input type="checkbox" value="'+k+'"'+((d.occasions||[]).includes(k)?' checked':'')+'>'+l+'</label>').join('')+'</div></div>'+
         '<div class="field"><label for="pAge">Âge (enfants) <span class="opt">— facultatif</span></label><select id="pAge"><option value="">—</option>'+AGES.map(([k,l])=>'<option value="'+k+'"'+(k===d.age_group?' selected':'')+'>'+l+'</option>').join('')+'</select></div>'+
@@ -3935,6 +3985,7 @@ const V={
       const list=subsOf(r.id);
       if(!list.some(c=>c.id===d.category_id))d.category_id=list[0].id;
       $('#pS').innerHTML=list.map(c=>'<option value="'+c.id+'"'+(c.id===d.category_id?' selected':'')+'>'+esc(c.label)+'</option>').join('');
+      applyExpectedAudience();
       $('#profH').textContent='Tailles proposées : '+(prof().sizes||SIZES).join(', ')+'.';
     }
 
@@ -3959,8 +4010,11 @@ const V={
       $('#tb').innerHTML=T[tab]()+'<datalist id="szl">'+(prof().sizes||SIZES).concat(d._extraSizes||[]).map(s=>'<option>'+esc(s)+'</option>').join('')+'</datalist><datalist id="cll">'+colorOptions.map(color=>'<option>'+esc(color)+'</option>').join('')+'</datalist>';
       if(tab==='info'){
         subSelect();
-        $('#pR').onchange=()=>{d.category_id='';subSelect();collect();score();};
-        $('#pS').onchange=()=>{d.category_id=$('#pS').value;$('#profH').textContent='Tailles proposées : '+(prof().sizes||SIZES).join(', ')+'.';score();};
+        $('#pR').onchange=()=>{d.category_id='';subSelect();collect();syncAudienceHint();score();};
+        $('#pS').onchange=()=>{d.category_id=$('#pS').value;applyExpectedAudience();collect();syncAudienceHint();$('#profH').textContent='Tailles proposées : '+(prof().sizes||SIZES).join(', ')+'.';score();};
+        $('#pA').onchange=()=>{collect();syncAudienceHint();score();};
+        if($('#pAge'))$('#pAge').onchange=()=>{collect();syncAudienceHint();score();};
+        syncAudienceHint();
         const descAI=$('#pDescAI'); if(descAI)descAI.onclick=async()=>{collect();if(!String(d.title||'').trim())return toast('Ajoutez d’abord le nom du produit.');descAI.disabled=true;const old=descAI.innerHTML;descAI.textContent='Rédaction en kreyòl…';try{const out=await callAI('describe',{title:d.title,category:(cat()||{}).label||'',details:d.description||'',language:'ht'});if(out&&out.description){d.description=String(out.description).trim();const field=$('#pD');if(field)field.value=d.description;score();toast('Description en kreyòl proposée. Relisez-la avant de publier.');}}finally{descAI.disabled=false;descAI.innerHTML=old;}};
         ['#pT','#pP','#pD'].forEach(s=>{const e=$(s);if(e)e.addEventListener('input',()=>{collect();score();});});
         const bh=t=>{const e=$('#barH'); if(e)e.textContent=t;};
@@ -4017,6 +4071,12 @@ const V={
     async function persist(status){
       if(S.partnerContext) status = p ? p.status : 'draft';
       collect();
+      applyExpectedAudience();
+      const audienceProblem=audienceValidationError(status);
+      if(audienceProblem){
+        tab='info';$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info')));paint();
+        return toast(audienceProblem);
+      }
       if(!String(d.title).trim()||!(Number(d.price)>0)||!String(d.description||'').trim()){
         tab='info'; $$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info'))); paint();
         req('#pT',v=>v.trim().length>0); req('#pP',v=>Number(v)>0);
@@ -6143,11 +6203,20 @@ const cssUrl=u=>'url("'+String(u||'').replace(/["\\\n\r]/g,c=>encodeURIComponent
 const OCCASIONS=[['quotidien','Tous les jours','sun'],['travail','Travail','box'],['eglise','Église','church'],['fete','Fête','spark'],['plage','Plage','sun'],['sport','Sport','trend']];
 const AGES=[['0-3','0-3 ans'],['4-7','4-7 ans'],['8-12','8-12 ans'],['13-16','13-16 ans']];
 Object.assign(AUD,{tous:'Tous',femme:'Femmes',homme:'Hommes',enfant:'Enfants',grande:'Grande taille',chaussures:'Chaussures'});
+const FEMALE_AUDIENCE_CATEGORY_SLUGS=new Set(['mode-hauts-femme','mode-bas-femme','chaussures-femme']);
+const MALE_AUDIENCE_CATEGORY_SLUGS=new Set(['mode-hauts-homme','mode-bas-homme','chaussures-homme']);
+const isChildAudienceProduct=p=>!!p&&(p.audience==='enfant'||p.kid_gender!=null||p.age_group!=null||p.rayon_slug==='bebe');
+const publicAudienceForCatalog=p=>{
+  if(isChildAudienceProduct(p))return 'enfant';
+  if(FEMALE_AUDIENCE_CATEGORY_SLUGS.has(p.category_slug))return 'femme';
+  if(MALE_AUDIENCE_CATEGORY_SLUGS.has(p.category_slug))return 'homme';
+  return p.audience||'';
+};
 const AUD_FILTER={
-  femme:p=>p.audience==='femme'||p.audience==='mixte',
-  homme:p=>p.audience==='homme'||p.audience==='mixte',
-  enfant:p=>p.audience==='enfant'||p.rayon_slug==='bebe',
-  grande:p=>!!p.plus_size,
+  femme:p=>{const audience=publicAudienceForCatalog(p);return audience==='femme'||audience==='mixte';},
+  homme:p=>{const audience=publicAudienceForCatalog(p);return audience==='homme'||audience==='mixte';},
+  enfant:p=>isChildAudienceProduct(p),
+  grande:p=>!!p.plus_size&&!isChildAudienceProduct(p),
   chaussures:p=>p.rayon_slug==='chaussures'
 };
 const AUD_RAYONS={femme:['mode','chaussures','sacs','beaute'],homme:['mode','chaussures','tech','autre'],enfant:['bebe','mode','chaussures'],grande:['mode'],chaussures:['chaussures']};
@@ -6242,7 +6311,7 @@ function audienceBlock(aud,all){
                 ['garcon','0-3','Bébés garçons (0-3 ans)'],['garcon','4-7','Garçons (4-7 ans)'],['garcon','8-12','Garçons (8-12 ans)'],['garcon','13-16','Ados garçons (13-16 ans)']];
     const list=age?kids.filter(k=>k[1]===age):kids;
     circles='<div class="agebox enter"><div class="agetabs" id="ages"><button data-g="" class="'+(age?'':'on')+'">Catégorie</button>'+AGES.map(([k,l])=>'<button data-g="'+attr(k)+'" class="'+(age===k?'on':'')+'">'+l+'</button>').join('')+'</div>'+
-      '<div class="circs4">'+list.map(([g,a,l])=>{const c=all.filter(p=>p.kid_gender===g&&p.age_group===a&&p.cover_path&&!p.is_demo).sort((x,y)=>(y.views||0)-(x.views||0))[0];
+      '<div class="circs4">'+list.map(([g,a,l])=>{const c=all.filter(p=>isChildAudienceProduct(p)&&(p.kid_gender===g||p.kid_gender==='mixte')&&p.age_group===a&&p.cover_path&&!p.is_demo).sort((x,y)=>(y.views||0)-(x.views||0))[0];
         return '<a class="circ" href="#/enfants/'+g+'/'+a+'"><span class="ci">'+(c?'<img src="'+attr(prodImg(c.cover_path))+'" alt="">':'<img src="'+attr(neutralTile(l))+'" alt="">')+'</span><span>'+l+'</span></a>';}).join('')+'</div></div>';
   } else {
     const subs=(AUD_RAYONS[aud]||[]).flatMap(rs=>{const r=catBySlug(rs);return r?subsOf(r.id).map(c=>({c,r})):[];});
@@ -6302,7 +6371,7 @@ Object.assign(V,{
     topbar('back',{title:(g==='fille'?'Filles':'Garçons')+' '+a+' ans'});
     this.set('<div id="lst">'+skeleton(4)+'</div>');
     const all=await fetchCatalog({limit:300}); computeRanks(all);
-    const l=all.filter(p=>!p.is_demo&&(p.kid_gender===g||p.kid_gender==='mixte')&&p.age_group===a);
+    const l=all.filter(p=>!p.is_demo&&isChildAudienceProduct(p)&&(p.kid_gender===g||p.kid_gender==='mixte')&&p.age_group===a);
     $('#lst').innerHTML=l.length?grid(sortList(l,'pert')):'<div class="card"><div class="empty"><h3>Bientôt</h3><p>Aucun article pour cet âge pour l\'instant.</p></div></div>';
     bindCards();
   }
