@@ -153,6 +153,6 @@ BEGIN
     RAISE EXCEPTION 'service_role doit pouvoir créer une demande après vérification serveur.';
   END IF;
 
-  RAISE NOTICE 'PASS: unification, available/blocked separation, spend protection, 3.5% transfer fee, 5% withdrawal reserve, settlement/refund, QG audit, and grants';
+  RAISE NOTICE 'PASS: unification, available/blocked separation, spend protection, 3.5%% transfer fee, 5%% withdrawal reserve, settlement/refund, QG audit, and grants';
 END;
 $tests$;
