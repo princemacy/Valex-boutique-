@@ -50,7 +50,7 @@ jobs:
       - name: Run VAlex site regression tests
         run: node --test tests/site.test.mjs
       - name: Run ambassador program regression tests
-        run: node --test tests/ambassador-program.test.mjs tests/ambassador-review-policy.test.mjs
+        run: node --test tests/ambassador-program.test.mjs tests/ambassador-review-policy.test.mjs tests/ambassador-android.test.mjs
       - name: Run influencer and ambassador commission regression tests
         run: node --test tests/influencer-commission-launch.test.mjs
       - uses: denoland/setup-deno@v2
@@ -113,6 +113,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f sql/2026-12-18-ambassador-ai-review.sql
       - name: Apply versioned Ambassador partnership application rules migration
         run: psql -v ON_ERROR_STOP=1 -f sql/2026-12-18-ambassador-application-rules-v2.sql
+      - name: Apply social profile URL validation reliability migration
+        run: psql -v ON_ERROR_STOP=1 -f sql/2026-12-19-ambassador-profile-link-validation.sql
       - name: Exercise ambassador, invitation, consent, and permission flows
         run: psql -v ON_ERROR_STOP=1 -f scripts/ambassador-migration-smoke.sql
       - name: Verify ambassador program schema objects

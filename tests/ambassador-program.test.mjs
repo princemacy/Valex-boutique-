@@ -13,6 +13,7 @@ const installManifest = JSON.parse(read("site/ambassador.webmanifest"));
 const ambassadorReview = read("supabase/functions/valex-ambassador-review/index.ts");
 const ambassadorPolicy = read("supabase/functions/valex-ambassador-review/policy.mjs");
 const applicationRulesMigration = read("sql/2026-12-18-ambassador-application-rules-v2.sql");
+const profileLinkMigration = read("sql/2026-12-19-ambassador-profile-link-validation.sql");
 
 
 test("ambassador applications use the dedicated table and server review RPC", () => {
@@ -82,16 +83,31 @@ test("ambassador application is independent from the legacy influencer and partn
 
 test("ambassador application collects verifiable profile information and a clear objective", () => {
   for (const label of ["Nom et prénom", "Numéro de téléphone", "Plateforme", "Lien direct vers votre profil",
-    "Nombre actuel d’abonnés", "Quel contenu publiez-vous habituellement ?", "Quels contenus précis prévoyez-vous de publier pour les boutiques partenaires VAlex ?", "Quel est votre objectif principal avec ces partenariats ?"]) {
+    "Nombre actuel d’abonnés", "Quel contenu publiez-vous habituellement ?", "Quel plan concret suivrez-vous pour promouvoir les boutiques et leurs produits ?"]) {
     assert.ok(account.includes(label), "Champ absent: " + label);
   }
-  assert.match(applicationV2, /email_confirmed_at IS NULL/);
-  assert.match(applicationV2, /application_data jsonb NOT NULL/);
-  assert.match(applicationV2, /collaboration_goal/);
-  assert.match(applicationV2, /Le lien ne correspond pas à la plateforme choisie/);
-  assert.match(applicationV2, /truthful_information/);
+  assert.match(applicationRulesMigration, /email_confirmed_at IS NULL/);
+  assert.ok(applicationV2.includes("ADD COLUMN IF NOT EXISTS application_data jsonb NOT NULL DEFAULT '{}'::jsonb"));
+  assert.match(applicationRulesMigration, /collaboration_goal/);
+  assert.match(applicationRulesMigration, /truthful_information/);
+  assert.ok(profileLinkMigration.includes("v_url_path := regexp_replace(v_url"), "share-link tracking parameters must be stripped server-side");
+  assert.ok(applicationV2.includes("ADD COLUMN IF NOT EXISTS application_data jsonb NOT NULL"));
 });
 
+test("ambassador form has one promotion plan answer instead of duplicated free-text questions", () => {
+  assert.doesNotMatch(account, /Quels contenus précis prévoyez-vous de publier pour les boutiques partenaires VAlex/);
+  assert.doesNotMatch(account, /Quels produits aimeriez-vous particulièrement mettre en avant/);
+  assert.doesNotMatch(account, /productInterests|contentPlan/);
+  assert.ok(account.includes("store_content_plan: goal.value.trim(),"));
+  assert.ok(account.includes("collaboration_goal: goal.value.trim(),"));
+  assert.ok(account.includes("primary_partnership_objective: primaryObjective.value,"));
+  assert.ok(account.includes("normalizeAmbassadorProfileUrl(url.value, platform.value, handle.value)"));
+  assert.match(account, /Les paramètres de partage ajoutés automatiquement/);
+  assert.ok(account.includes("store_content_plan: goal.value.trim(),"));
+  assert.ok(account.includes("collaboration_goal: goal.value.trim(),"));
+  assert.ok(account.includes("primary_partnership_objective: primaryObjective.value,"));
+  assert.ok(account.includes("normalizeAmbassadorProfileUrl(url.value, platform.value, handle.value)"));
+});
 test("applicant receives the stated review window without mentioning AI review", () => {
   assert.match(account, /en moins de 12 heures/);
   assert.match(account, /24 heures ou davantage/);
@@ -167,8 +183,10 @@ test("only the internal service-role review can request a decision email without
 test("Ambassador application asks about shop categories, planned boutique content and objectives", () => {
   assert.match(account, /Vous pouvez postuler même sans avoir encore trouvé de boutique partenaire/);
   assert.match(account, /Quels types de boutiques aimeriez-vous parrainer/);
-  assert.match(account, /Quels contenus précis prévoyez-vous de publier pour les boutiques partenaires VAlex/);
-  assert.match(account, /Quel est votre objectif principal avec ces partenariats/);
+  assert.match(account, /Quel résultat souhaitez-vous privilégier/);
+  assert.match(account, /Quel plan concret suivrez-vous pour promouvoir les boutiques/);
+  assert.doesNotMatch(account, /Quels contenus précis prévoyez-vous de publier pour les boutiques partenaires VAlex/);
+  assert.doesNotMatch(account, /Quel est votre objectif principal avec ces partenariats/);
   assert.match(account, /Avez-vous déjà identifié une boutique/);
   assert.match(account, /shop_search_status/);
   assert.match(account, /preferred_shop_categories/);

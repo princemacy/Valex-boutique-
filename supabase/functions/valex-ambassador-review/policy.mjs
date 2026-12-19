@@ -1,7 +1,7 @@
 const PLATFORM_HOSTS = {
   tiktok: ["tiktok.com"],
   instagram: ["instagram.com"],
-  youtube: ["youtube.com", "youtu.be"],
+  youtube: ["youtube.com"],
   facebook: ["facebook.com", "fb.com"],
   twitch: ["twitch.tv"],
   x: ["x.com", "twitter.com"],
@@ -19,29 +19,57 @@ export function validateAmbassadorProfile(platform, handle, profileUrl) {
   const key = String(platform || "").toLowerCase();
   const allowed = PLATFORM_HOSTS[key];
   if (!allowed) return { ok: false, reason: "Plateforme non prise en charge." };
+
   let url;
   try {
-    url = new URL(String(profileUrl || ""));
+    url = new URL(String(profileUrl || "").trim());
   } catch {
     return { ok: false, reason: "Lien de profil illisible." };
   }
-  if (url.protocol !== "https:" || !hostMatches(url.hostname.toLowerCase(), allowed)) {
+  if (url.protocol !== "https:" || !hostMatches(url.hostname.toLowerCase(), allowed) ||
+      url.username || url.password || url.port) {
     return { ok: false, reason: "Le domaine du lien ne correspond pas à la plateforme choisie." };
   }
+
   const expected = cleanHandle(handle);
   if (!expected) return { ok: false, reason: "Identifiant social absent." };
 
-  const path = decodeURIComponent(url.pathname).replace(/\/+$/, "");
-  const parts = path.split("/").filter(Boolean);
-  const candidate = key === "youtube"
-    ? (parts[0]?.startsWith("@") ? parts[0].slice(1) : "")
-    : (key === "facebook" && parts[0] === "profile.php"
-      ? new URLSearchParams(url.search).get("id") || ""
-      : parts[0] || "");
+  let parts;
+  try {
+    parts = decodeURIComponent(url.pathname).split("/").filter(Boolean);
+  } catch {
+    return { ok: false, reason: "Le chemin du profil contient un caractère invalide." };
+  }
+
+  const first = String(parts[0] || "");
+  let candidate = "";
+  if (key === "youtube") {
+    if (parts.length === 1 && first.startsWith("@")) candidate = first.slice(1);
+    else if (parts.length === 2 && ["channel", "c", "user"].includes(first.toLowerCase())) candidate = parts[1] || "";
+  } else if (key === "facebook" && first.toLowerCase() === "profile.php") {
+    candidate = parts.length === 1 ? (url.searchParams.get("id") || "") : "";
+  } else if (key === "instagram" && first === "_u") {
+    candidate = parts.length === 2 ? (parts[1] || "") : "";
+  } else if (key === "tiktok") {
+    candidate = parts.length === 1 && first.startsWith("@") ? first.slice(1) : "";
+  } else {
+    candidate = parts.length === 1 ? first : "";
+  }
+
   const actual = cleanHandle(candidate);
   if (!actual || actual !== expected) {
     return { ok: false, reason: "Le nom d’utilisateur ne correspond pas au lien fourni." };
   }
+
+  // Tracking parameters from profile-share links do not change the identity of the profile.
+  // Keep only the Facebook profile ID when the platform uses profile.php?id=...
+  if (key === "facebook" && first.toLowerCase() === "profile.php") {
+    const id = url.searchParams.get("id");
+    url.search = id ? "?id=" + encodeURIComponent(id) : "";
+  } else {
+    url.search = "";
+  }
+  url.hash = "";
   return { ok: true, normalizedUrl: url.toString(), normalizedHandle: expected };
 }
 
