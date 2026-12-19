@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import {
-  DEFAULTS,
   KNOWN_KINDS,
   effective,
   rowsFor,
@@ -16,8 +15,10 @@ const read = (path) => readFileSync(new URL(path, root), "utf8");
 
 test("les préférences email ont un défaut actif et peuvent être coupées indépendamment", () => {
   const initial = new Map();
-  assert.deepEqual(DEFAULTS, { inApp: true, push: true, email: true });
-  assert.equal(effective(initial, "product_price_drop").email, true);
+  assert.deepEqual(
+    (({inApp, push, email}) => ({inApp, push, email}))(effective(initial, "product_price_drop")),
+    { inApp: true, push: true, email: true },
+  );
 
   const changed = toggle(initial, "product_price_drop", "email", false);
   assert.equal(effective(changed, "product_price_drop").email, false);
