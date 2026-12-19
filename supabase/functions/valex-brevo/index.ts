@@ -10,8 +10,18 @@ const BREVO_API = "https://api.brevo.com/v3/smtp/email";
 const SITE_URL = "https://valexboutique.store";
 const DISPATCH_HEADER = "x-valex-brevo-dispatch-key";
 function isTransactionalKind(kind: string): boolean {
+  const productEmailKinds = new Set([
+    "product_first_published",
+    "product_price_drop",
+    "product_back_in_stock",
+    "product_trending",
+    "product_popular",
+    "product_low_stock",
+    "product_out_of_stock",
+  ]);
   return /^(order|money|support|security|ads|storage)$/.test(kind)
-    || /^(order_|money_|payment_|withdrawal_|refund_|dispute_|support_|security_|ad_|storage_|challenge_|influencer_|product_)/.test(kind);
+    || /^(order_|money_|payment_|withdrawal_|refund_|dispute_|support_|security_|ad_|storage_|challenge_|influencer_)/.test(kind)
+    || productEmailKinds.has(kind);
 }
 function kindLabel(kind: string): string {
   if (/^(order_)/.test(kind)) return "commande";
