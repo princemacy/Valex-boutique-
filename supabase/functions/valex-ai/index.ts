@@ -1337,9 +1337,10 @@ Deno.serve(async (req) => {
       if (img) photoFacts = (await cloudflareVision(img, "Describe only visible product details for a VAlex listing: item type, count, color, shape and visible features. Do not guess brand, size or composition. French.", req.signal)).text.slice(0, 1200);
       const { data: activeCategories } = await admin.from("categories").select("id,label,parent_id").eq("is_active",true).limit(120);
       const categoryRows = activeCategories || [];
+      const leafCategoryRows = categoryRows.filter((c: any) => !!c.parent_id);
       const categoryMap = new Map(categoryRows.map((c: any) => [String(c.id), c]));
-      const categoryTaxonomy = categoryRows.map((c: any) => {
-        const parent = c.parent_id ? categoryMap.get(String(c.parent_id)) : null;
+      const categoryTaxonomy = leafCategoryRows.map((c: any) => {
+        const parent = categoryMap.get(String(c.parent_id));
         return String(c.id) + " | " + (parent ? String(parent.label) + " > " : "") + String(c.label);
       }).join("\n").slice(0, 7000);
       const kw = String(body.title || "").toLowerCase().split(/[^a-zà-ÿ0-9]+/).filter((w: string) => w.length > 3).slice(0, 3);
@@ -1374,7 +1375,7 @@ Deno.serve(async (req) => {
       const j = parseJson(r.text) || { products: [{ description: r.text }] };
       const ps = Array.isArray(j.products) && j.products.length ? j.products.slice(0, 20) : [{ title: j.title, description: j.description, highlights: j.highlights, category_guess: j.category_guess, ask: (j.questions || []).join(" ") }];
       const m = ps[0] || {};
-      const categoryIdGuess = categoryRows.some((c: any) => String(c.id) === String(m.category_id_guess || "")) ? String(m.category_id_guess) : null;
+      const categoryIdGuess = leafCategoryRows.some((c: any) => String(c.id) === String(m.category_id_guess || "")) ? String(m.category_id_guess) : null;
       const audienceValues = ["femme","homme","garcon","fille","bebe","unisexe","unknown"];
       const kidValues = ["garcon","fille","mixte"];
       const confidenceValues = ["high","medium","low"];
