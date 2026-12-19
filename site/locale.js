@@ -369,35 +369,7 @@ function setLanguage(value) {
   try { localStorage.setItem(KEY, language); } catch (_) {}
   document.documentElement.lang = language === "ht" ? "ht" : "fr";
   translateRoot(document.body);
-  updateLanguageControl();
   window.dispatchEvent(new CustomEvent("valex:language-change", { detail: { language: language } }));
-}
-function updateLanguageControl() {
-  const button = document.getElementById("valex-language-toggle");
-  if (!button) return;
-  /* On n'écrit que si la valeur change : réécrire le même texte crée une
-     nouvelle mutation, relance l'observateur et gèle la page en boucle. */
-  const label = language === "ht" ? "FR" : "HT";
-  const title = language === "ht" ? "Chanje sou franse" : "Chanje sou kreyòl";
-  if (button.textContent !== label) button.textContent = label;
-  if (button.title !== title) button.title = title;
-  if (button.getAttribute("aria-label") !== title) button.setAttribute("aria-label", title);
-}
-function ensureLanguageControl() {
-  const bar = document.getElementById("topbar");
-  if (!bar) return;
-  let button = document.getElementById("valex-language-toggle");
-  if (button && button.parentElement !== bar) button.remove();
-  if (!button) {
-    button = document.createElement("button");
-    button.type = "button";
-    button.id = "valex-language-toggle";
-    button.className = "valex-lang-toggle";
-    button.setAttribute("data-no-translate", "1");
-    button.addEventListener("click", () => setLanguage(language === "ht" ? "fr" : "ht"));
-    bar.appendChild(button);
-  }
-  updateLanguageControl();
 }
 function addPaymentLogos() {
   document.querySelectorAll("#view label.pick strong").forEach((strong) => {
@@ -418,7 +390,6 @@ function addPaymentLogos() {
 function addStyle() {
   if (document.getElementById("valex-language-style")) return;
   const css = [
-    "#topbar .valex-lang-toggle{flex:0 0 auto;min-width:42px;height:34px;padding:0 9px;border:1px solid #D5B15A;border-radius:999px;background:#FFF9E9;color:#7D5A0A;font:700 12px/1 Arial,sans-serif;letter-spacing:.04em;box-shadow:0 0 12px rgba(213,177,90,.18)}",
     ".tabbar a.on{color:#C29A42!important;position:relative;text-shadow:0 0 10px rgba(194,154,66,.16)}",
     ".tabbar a.on svg{filter:drop-shadow(0 0 5px rgba(194,154,66,.42))!important;transform:translateY(-2px) scale(1.06)!important}",
     ".tabbar a.on:after{content:'';position:absolute;top:1px;left:50%;width:5px;height:5px;border-radius:50%;background:#D4AF55;box-shadow:0 0 9px rgba(212,175,85,.85);transform:translateX(-50%)}",
@@ -464,7 +435,6 @@ function patchAiLanguage() {
 }
 function refresh() {
   translateRoot(document.body);
-  ensureLanguageControl();
   addPaymentLogos();
   addStyle();
   patchAiLanguage();
