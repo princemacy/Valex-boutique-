@@ -9,7 +9,7 @@
 //
 // Aucun acces reseau ici, aucune valeur inventee.
 
-import { normalizePreferences } from "./push-core.mjs";
+import { normalizePreferences } from "./push-core.mjs?v=20261219-email-preferences1";
 
 export const GLOBAL_KIND = "*";
 export const MAX_KIND = 40;
@@ -42,6 +42,56 @@ export const KNOWN_KINDS = Object.freeze([
     label: "Litige à traiter",
     group: "Équipe",
   },
+  {
+    kind: "product_price_drop",
+    label: "Baisse de prix sur un favori ou un produit suivi",
+    group: "Produits suivis",
+  },
+  {
+    kind: "product_back_in_stock",
+    label: "Retour en stock d’un produit favori ou suivi",
+    group: "Produits suivis",
+  },
+  {
+    kind: "product_trending",
+    label: "Produit récent qui devient populaire",
+    group: "Découvertes",
+  },
+  {
+    kind: "product_popular",
+    label: "Palier de ventes atteint sur un produit",
+    group: "Boutique",
+  },
+  {
+    kind: "product_low_stock",
+    label: "Stock bientôt épuisé",
+    group: "Boutique",
+  },
+  {
+    kind: "product_out_of_stock",
+    label: "Produit épuisé",
+    group: "Boutique",
+  },
+  {
+    kind: "order_first_purchase",
+    label: "Premier achat confirmé",
+    group: "Premières étapes",
+  },
+  {
+    kind: "order_first_received",
+    label: "Première commande reçue",
+    group: "Premières étapes",
+  },
+  {
+    kind: "order_first_sale",
+    label: "Première vente confirmée",
+    group: "Premières étapes",
+  },
+  {
+    kind: "product_first_published",
+    label: "Première publication de produit",
+    group: "Premières étapes",
+  },
 ]);
 
 // Familles a nom variable : elles suivent le reglage global.
@@ -51,7 +101,7 @@ export const DYNAMIC_FAMILIES = Object.freeze([
   { prefix: "ad_", label: "Publicités", note: "un type par statut de campagne" },
 ]);
 
-const DEFAULTS = Object.freeze({ inApp: true, push: true });
+const DEFAULTS = Object.freeze({ inApp: true, push: true, email: true });
 
 export function isGlobalKind(kind) {
   return kind === GLOBAL_KIND;
@@ -76,7 +126,7 @@ export function normalizePreferencesMap(rows) {
   const map = new Map();
   for (const [kind, pref] of source) {
     if (!isValidKind(kind)) continue;
-    map.set(kind, { inApp: pref.inApp !== false, push: pref.push !== false });
+    map.set(kind, { inApp: pref.inApp !== false, push: pref.push !== false, email: pref.email !== false });
   }
   return map;
 }
@@ -104,6 +154,7 @@ export function rowsFor(map) {
       group: "Général",
       inApp: global.inApp,
       push: global.push,
+      email: global.email,
       source: global.source,
       overridden: false,
     },
@@ -114,6 +165,7 @@ export function rowsFor(map) {
       ...entry,
       inApp: value.inApp,
       push: value.push,
+      email: value.email,
       source: value.source,
       overridden: value.source === "exact",
     });
@@ -131,6 +183,7 @@ export function summarize(map) {
     overrides: exact.length,
     pushOff: rows.filter((row) => !row.push).length,
     inAppOff: rows.filter((row) => !row.inApp).length,
+    emailOff: rows.filter((row) => !row.email).length,
     rows: rows.length,
   };
 }
@@ -139,12 +192,13 @@ export function summarize(map) {
 export function toggle(map, kind, field, value) {
   const prefs = map instanceof Map ? map : normalizePreferencesMap(map);
   if (!isValidKind(kind)) throw new Error("kind_invalide");
-  if (field !== "inApp" && field !== "push") throw new Error("champ_invalide");
+  if (field !== "inApp" && field !== "push" && field !== "email") throw new Error("champ_invalide");
   const current = effective(prefs, kind);
   const next = new Map(prefs);
   next.set(kind, {
     inApp: field === "inApp" ? Boolean(value) : current.inApp,
     push: field === "push" ? Boolean(value) : current.push,
+    email: field === "email" ? Boolean(value) : current.email,
   });
   return next;
 }
@@ -157,7 +211,7 @@ export function alignToGlobal(map, kind) {
   if (!isValidKind(kind) || isGlobalKind(kind)) return new Map(prefs);
   const global = globalPreference(prefs);
   const next = new Map(prefs);
-  next.set(kind, { inApp: global.inApp, push: global.push });
+  next.set(kind, { inApp: global.inApp, push: global.push, email: global.email });
   return next;
 }
 
@@ -166,14 +220,14 @@ export function sameAsGlobal(map, kind) {
   const prefs = map instanceof Map ? map : normalizePreferencesMap(map);
   const value = effective(prefs, kind);
   const global = globalPreference(prefs);
-  return value.inApp === global.inApp && value.push === global.push;
+  return value.inApp === global.inApp && value.push === global.push && value.email === global.email;
 }
 
 export function validateToggle({ kind, field } = {}) {
   if (!isValidKind(kind)) {
     return { ok: false, error: "Type de notification inconnu." };
   }
-  if (field !== "inApp" && field !== "push") {
+  if (field !== "inApp" && field !== "push" && field !== "email") {
     return { ok: false, error: "Canal inconnu." };
   }
   return { ok: true, kind, field };
@@ -212,5 +266,6 @@ export function assessAccess({ signedIn, moduleAvailable } = {}) {
 export function channelLabel(field) {
   if (field === "inApp") return "dans le site";
   if (field === "push") return "en push";
+  if (field === "email") return "par email";
   return "canal inconnu";
 }
