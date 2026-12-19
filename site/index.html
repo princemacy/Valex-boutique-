@@ -290,6 +290,22 @@ p{margin:0}
 .vpick button:active{transform:scale(.96)}
 .vpick button.on{border-color:var(--pine);background:var(--pine-soft);color:var(--pine)}
 .vpick button:disabled{opacity:.4;text-decoration:line-through;cursor:not-allowed}
+.vselect{margin-top:9px;border:1px solid var(--line);border-radius:var(--r-m);background:var(--card);overflow:hidden}
+.vselect>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:58px;padding:10px 13px;cursor:pointer;list-style:none}
+.vselect>summary::-webkit-details-marker{display:none}
+.vselect>summary:after{content:"⌄";font-size:19px;color:var(--ink-3);transition:transform .18s ease}
+.vselect[open]>summary:after{transform:rotate(180deg)}
+.vselect__summary{display:grid;gap:2px;min-width:0}
+.vselect__summary small{font-size:11px;color:var(--ink-3);font-weight:600}
+.vselect__summary strong{font-size:14px;overflow-wrap:anywhere}
+.vselect__change{font-size:12px;color:var(--pine);font-weight:700;white-space:nowrap}
+.vselect__panel{border-top:1px solid var(--line);padding:10px}
+.vselect__search{box-sizing:border-box;width:100%;min-height:42px;padding:9px 11px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--sunk);color:var(--ink);font:inherit;font-size:14px;margin-bottom:9px}
+.vselect__list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-height:220px;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:1px}
+.vselect__list button{min-width:0;min-height:40px;padding:8px 9px;text-align:left;overflow-wrap:anywhere}
+.vselect__list button.on{border-color:var(--pine);background:var(--pine-soft);color:var(--pine)}
+.vselect__empty{margin:8px 2px 2px;color:var(--ink-3);font-size:12px}
+@media(max-width:420px){.vselect__list{grid-template-columns:1fr}}
 
 .citem{display:flex;gap:12px;padding:12px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-m);align-items:center}
 .citem__img{width:64px;height:64px;flex:0 0 auto;border-radius:var(--r-s);overflow:hidden;background:var(--sunk)}
