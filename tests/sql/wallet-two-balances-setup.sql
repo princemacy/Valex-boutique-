@@ -276,7 +276,7 @@ INSERT INTO public.buyer_wallet_transactions(
   user_id,idempotency_key,transaction_type,amount_cents,balance_after_cents,
   status,purpose,reference_id,provider,memo
 ) VALUES
- ('11111111-1111-4111-8111-111111111111','legacy-topup-one','topup',19000,29500,'posted','wallet_funding','legacy-topup-one','tranzak','Recharge historique'),
+ ('11111111-1111-4111-8111-111111111111','legacy-topup-one','topup',29500,29500,'posted','wallet_funding','legacy-topup-one','tranzak','Recharge historique'),
  ('11111111-1111-4111-8111-111111111111','buyer-withdrawal:legacy-withdrawal-001','withdrawal',10500,19000,'posted','wallet_withdrawal','legacy-withdrawal-001','moncash','Retrait historique en attente');
 
 INSERT INTO public.buyer_wallet_withdrawals(
