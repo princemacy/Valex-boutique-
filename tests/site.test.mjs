@@ -2300,3 +2300,30 @@ test("les noms publics de boutiques peuvent se répéter sans partager la même 
   assert.match(migration, /left\(v_base, 55\) \|\| '-' \|\| v_n::text/i);
   assert.match(migration, /return jsonb_build_object\([\s\S]*?'shop_id'[\s\S]*?'slug'/i);
 });
+
+
+test("les sélecteurs de variantes vendeur et acheteur utilisent des listes compactes et recherchables", () => {
+  const html = site("index.html");
+  assert.match(html, /const MAX_PRODUCT_VARIANTS=500/);
+  assert.match(html, /data-bgroup="color"/);
+  assert.match(html, /data-bgroup="size"/);
+  assert.match(html, /data-bsearch="color"/);
+  assert.match(html, /data-bsearch="size"/);
+  assert.match(html, /data-badd="color"/);
+  assert.match(html, /data-badd="size"/);
+  assert.match(html, /data-bselect-visible="color"/);
+  assert.match(html, /data-bselect-visible="size"/);
+  assert.match(html, /id="vColorSearch"/);
+  assert.match(html, /id="vSizeSearch"/);
+  assert.match(html, /vselect__list/);
+  assert.ok(html.includes("#vlist{max-height:720px;overflow-y:auto"));
+  assert.ok(html.includes("product_variants("));
+  assert.ok(html.includes("variant_id:variantId"));
+  assert.ok(html.includes('list="cll"'));
+  assert.ok(html.includes('id="cll"'));
+  assert.ok(html.includes("Number.isInteger(stock)"));
+  assert.ok(html.includes("d.vars.length>MAX_PRODUCT_VARIANTS"));
+  assert.ok(html.includes("stock:0,measures"));
+  assert.ok(html.includes(".insert(newVariantRows.map(row=>row.payload)).select('id,size,color')"));
+  assert.ok(html.indexOf('id="vColor"') < html.indexOf('id="vSize"'));
+});

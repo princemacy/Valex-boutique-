@@ -290,6 +290,22 @@ p{margin:0}
 .vpick button:active{transform:scale(.96)}
 .vpick button.on{border-color:var(--pine);background:var(--pine-soft);color:var(--pine)}
 .vpick button:disabled{opacity:.4;text-decoration:line-through;cursor:not-allowed}
+.vselect{margin-top:9px;border:1px solid var(--line);border-radius:var(--r-m);background:var(--card);overflow:hidden}
+.vselect>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:58px;padding:10px 13px;cursor:pointer;list-style:none}
+.vselect>summary::-webkit-details-marker{display:none}
+.vselect>summary:after{content:"⌄";font-size:19px;color:var(--ink-3);transition:transform .18s ease}
+.vselect[open]>summary:after{transform:rotate(180deg)}
+.vselect__summary{display:grid;gap:2px;min-width:0}
+.vselect__summary small{font-size:11px;color:var(--ink-3);font-weight:600}
+.vselect__summary strong{font-size:14px;overflow-wrap:anywhere}
+.vselect__change{font-size:12px;color:var(--pine);font-weight:700;white-space:nowrap}
+.vselect__panel{border-top:1px solid var(--line);padding:10px}
+.vselect__search{box-sizing:border-box;width:100%;min-height:42px;padding:9px 11px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--sunk);color:var(--ink);font:inherit;font-size:14px;margin-bottom:9px}
+.vselect__list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-height:220px;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:1px}
+.vselect__list button{min-width:0;min-height:40px;padding:8px 9px;text-align:left;overflow-wrap:anywhere}
+.vselect__list button.on{border-color:var(--pine);background:var(--pine-soft);color:var(--pine)}
+.vselect__empty{margin:8px 2px 2px;color:var(--ink-3);font-size:12px}
+@media(max-width:420px){.vselect__list{grid-template-columns:1fr}}
 
 .citem{display:flex;gap:12px;padding:12px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-m);align-items:center}
 .citem__img{width:64px;height:64px;flex:0 0 auto;border-radius:var(--r-s);overflow:hidden;background:var(--sunk)}
@@ -1003,8 +1019,35 @@ body.kb .shell{padding-bottom:0}
 .catmain .mgrid{margin:0 -4px;padding:6px;border-radius:10px}
 .catmain{min-width:0;overflow:hidden}
 .simgrid .mgrid{margin:0 -14px}
-.vbuild{border:1px dashed var(--line);border-radius:12px;padding:12px;margin-bottom:14px;display:grid;gap:10px}
-.vbuild strong{font-size:13.5px}
+.vbuild{min-width:0;border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:14px;display:grid;gap:11px;background:var(--card)}
+.vbuild>div>strong,.vbuild>strong{font-size:14px}
+.vbuild__preview{padding:10px 11px;border-radius:9px;background:var(--pine-soft);color:var(--ink);font-size:12.5px;line-height:1.45}
+.vopt{min-width:0;border:1px solid var(--line);border-radius:10px;background:var(--card);overflow:hidden}
+.vopt>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px;min-height:56px;cursor:pointer;list-style:none}
+.vopt>summary::-webkit-details-marker{display:none}
+.vopt>summary:after{content:"+";font-size:20px;color:var(--ink-3);font-weight:400}
+.vopt[open]>summary:after{content:"−"}
+.vopt>summary span{display:grid;gap:3px;min-width:0}
+.vopt>summary b{font-size:13.5px}
+.vopt>summary small{color:var(--ink-3);font-size:11.5px}
+.vopt>summary em{font-style:normal;font-size:11px;color:var(--pine);font-weight:700;text-align:right}
+.vopt__body{border-top:1px solid var(--line);padding:10px}
+.vopt__search,.vopt__body textarea{box-sizing:border-box;width:100%;min-width:0;padding:10px 11px;border:1px solid var(--line);border-radius:8px;background:var(--sunk);color:var(--ink);font:inherit;font-size:14px}
+.vopt__search{min-height:42px;margin-bottom:8px}
+.vopt__body textarea{min-height:62px;resize:vertical}
+.vopt__actions{display:flex;gap:7px;flex-wrap:wrap;margin:2px 0 8px}
+.vopt__actions button{border:1px solid var(--line);border-radius:8px;background:var(--card);padding:7px 9px;font-size:11px;font-weight:650;color:var(--ink-2)}
+.vopt__list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-height:210px;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:1px;margin-bottom:9px}
+.vopt__item{display:flex;align-items:center;gap:7px;min-width:0;min-height:38px;padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);font-size:12px;cursor:pointer}
+.vopt__item[hidden]{display:none}
+.vopt__item input{flex:0 0 auto;width:16px;height:16px;margin:0;accent-color:var(--pine)}
+.vopt__item span{min-width:0;overflow-wrap:anywhere}
+.vopt__item i{flex:0 0 13px;width:13px;height:13px;border:1px solid #0003;border-radius:50%}
+.vopt__empty{margin:0 0 9px;color:var(--ink-3);font-size:12px}
+.vopt__bulk-label{display:block;font-size:11.5px;font-weight:700;margin:8px 0 5px}
+.vopt__add{margin-top:7px}
+#vlist{max-height:720px;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:1px 3px 1px 1px}
+@media(max-width:440px){.vopt__list{grid-template-columns:1fr}.vopt>summary{padding:10px}}
 .chips{display:flex;flex-wrap:wrap;gap:6px;max-height:190px;overflow-y:auto}
 .chips button{padding:7px 11px;border:1.5px solid var(--line);border-radius:999px;font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:5px}
 .chips button.on{border-color:var(--ink);background:var(--ink);color:#FFFCF7}
@@ -3081,12 +3124,12 @@ const V={
         '<span class="badge badge--draft">'+esc(cat.label||'')+'</span>'+
         (stock>0?'<span class="badge badge--live"><span class="dot"></span>'+stock+' disponible'+(stock>1?'s':'')+'</span>':'<span class="badge badge--out">Épuisé</span>')+'</div>'+
 
-        (sizes.length?'<div class="enter" style="margin-top:16px"><strong class="t-h3">Taille</strong><div class="vpick" id="vSize">'+
-          sizes.map(s=>{const av=variants.some(v=>v.size===s&&v.stock>0);
-            return '<button data-size="'+attr(s)+'"'+(sel&&sel.size===s?' class="on"':'')+(av?'':' disabled')+'>'+esc(s)+'</button>';}).join('')+'</div></div>':'')+
-        (colors.length?'<div class="enter" style="margin-top:14px"><strong class="t-h3">Couleur</strong><div class="vpick" id="vColor">'+
+        (colors.length?'<div class="enter" style="margin-top:16px"><details class="vselect" id="vColor"><summary><span class="vselect__summary"><small>Couleur</small><strong>'+(sel&&sel.color?esc(sel.color):'Choisir une couleur')+'</strong></span><span class="vselect__change">Modifier</span></summary><div class="vselect__panel"><input class="vselect__search" id="vColorSearch" type="search" placeholder="Rechercher une couleur…" aria-label="Rechercher une couleur"><div class="vpick vselect__list">'+
           colors.map(c=>{const av=variants.some(v=>v.color===c&&v.stock>0);
-            return '<button data-color="'+attr(c)+'"'+(sel&&sel.color===c?' class="on"':'')+(av?'':' disabled')+'>'+esc(c)+'</button>';}).join('')+'</div></div>':'')+
+            return '<button type="button" data-color="'+attr(c)+'"'+(sel&&sel.color===c?' class="on"':'')+(av?'':' disabled')+'>'+esc(c)+'</button>';}).join('')+'</div><p class="vselect__empty" data-vempty="color" hidden>Aucun résultat.</p></div></details></div>':'')+
+        (sizes.length?'<div class="enter" style="margin-top:14px"><details class="vselect" id="vSize"><summary><span class="vselect__summary"><small>Taille / modèle</small><strong>'+(sel&&sel.size?esc(sel.size):'Choisir une taille ou un modèle')+'</strong></span><span class="vselect__change">Modifier</span></summary><div class="vselect__panel"><input class="vselect__search" id="vSizeSearch" type="search" placeholder="Rechercher une taille ou un modèle…" aria-label="Rechercher une taille ou un modèle"><div class="vpick vselect__list">'+
+          sizes.map(s=>{const av=variants.some(v=>v.size===s&&v.stock>0);
+            return '<button type="button" data-size="'+attr(s)+'"'+(sel&&sel.size===s?' class="on"':'')+(av?'':' disabled')+'>'+esc(s)+'</button>';}).join('')+'</div><p class="vselect__empty" data-vempty="size" hidden>Aucun résultat.</p></div></details></div>':'')+
 
         (p.description?'<p class="enter" style="margin-top:16px;font-size:14.5px;color:var(--ink-2);line-height:1.65;max-width:62ch">'+esc(p.description)+'</p>':'')+
 
@@ -3119,14 +3162,31 @@ const V={
       $$('.gal__thumbs button').forEach(b=>b.onclick=()=>{
         $('#galMain').innerHTML='<img src="'+attr(prodImg(images[b.dataset.i].storage_path))+'" alt="">';
         $$('.gal__thumbs button').forEach(x=>x.classList.toggle('on',x===b));});
-      $$('#vSize button').forEach(b=>b.onclick=()=>{
-        const nv=variants.find(v=>v.size===b.dataset.size&&(!sel||!sel.color||v.color===sel.color)&&v.stock>0)
-              ||variants.find(v=>v.size===b.dataset.size&&v.stock>0);
-        if(nv){sel=nv;render();}});
-      $$('#vColor button').forEach(b=>b.onclick=()=>{
-        const nv=variants.find(v=>v.color===b.dataset.color&&(!sel||!sel.size||v.size===sel.size)&&v.stock>0)
-              ||variants.find(v=>v.color===b.dataset.color&&v.stock>0);
-        if(nv){sel=nv;render();}});
+      const bindVariantPicker=(id,kind)=>{
+        const box=$('#'+id);if(!box)return;
+        const search=box.querySelector('.vselect__search'),buttons=Array.from(box.querySelectorAll('button[data-'+kind+']'));
+        const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+        const filter=()=>{
+          const query=normalize(search&&search.value);let visible=0;
+          buttons.forEach(button=>{const show=!query||normalize(button.dataset[kind]).includes(query);button.hidden=!show;if(show)visible++;});
+          const empty=box.querySelector('[data-vempty]');if(empty)empty.hidden=visible>0;
+        };
+        if(search)search.addEventListener('input',filter);
+        buttons.forEach(button=>button.addEventListener('click',()=>{
+          let nextVariant=null;
+          if(kind==='size'){
+            nextVariant=variants.find(v=>v.size===button.dataset.size&&(!sel||!sel.color||v.color===sel.color)&&v.stock>0)
+              ||variants.find(v=>v.size===button.dataset.size&&v.stock>0);
+          }else{
+            nextVariant=variants.find(v=>v.color===button.dataset.color&&(!sel||!sel.size||v.size===sel.size)&&v.stock>0)
+              ||variants.find(v=>v.color===button.dataset.color&&v.stock>0);
+          }
+          if(nextVariant){sel=nextVariant;render();}
+        }));
+        filter();
+      };
+      bindVariantPicker('vSize','size');
+      bindVariantPicker('vColor','color');
       const ac=$('#addCart'); if(ac)ac.onclick=()=>{
         if(!sel)return toast('Choisissez une variante.');
         const line=S.cart.find(x=>x.variantId===sel.id);
@@ -3839,10 +3899,10 @@ const V={
     function vrow(v,i,f){
       return '<div class="vrow" data-i="'+attr(i)+'">'+
         (d.has_variants?'<div class="vrow__top">'+
-          '<div class="field"><label for="v'+i+'_size">Taille</label>'+
-          '<input list="szl" type="text" id="v'+i+'_size" value="'+esc(v.size)+'" placeholder="M"></div>'+
+          '<div class="field"><label for="v'+i+'_size">Taille / modèle</label>'+
+          '<input list="szl" type="text" id="v'+i+'_size" value="'+esc(v.size)+'" placeholder="M, 42, 128 Go…"></div>'+
           '<div class="field"><label for="v'+i+'_color">Couleur</label>'+
-          '<select id="v'+i+'_color"><option value="">Couleur…</option>'+COLORS.map(([n,h])=>'<option'+(n===v.color?' selected':'')+'>'+n+'</option>').join('')+'</select></div>'+
+          '<input list="cll" type="text" id="v'+i+'_color" value="'+esc(v.color||'')+'" placeholder="Noir, Bleu ciel…"></div>'+
           (d.vars.length>1?'<button class="vrow__x" data-rm="'+attr(i)+'" aria-label="Retirer">×</button>':'<span></span>')+
         '</div>':'')+
         '<div class="vrow__num">'+
@@ -3887,7 +3947,8 @@ const V={
     }
 
     function paint(){
-      $('#tb').innerHTML=T[tab]()+'<datalist id="szl">'+(prof().sizes||SIZES).map(s=>'<option>'+s+'</option>').join('')+'</datalist>';
+      const colorOptions=[...new Set([...COLORS.map(([name])=>name),...(d._extraColors||[]),...d.vars.map(v=>v.color).filter(Boolean)])];
+      $('#tb').innerHTML=T[tab]()+'<datalist id="szl">'+(prof().sizes||SIZES).concat(d._extraSizes||[]).map(s=>'<option>'+esc(s)+'</option>').join('')+'</datalist><datalist id="cll">'+colorOptions.map(color=>'<option>'+esc(color)+'</option>').join('')+'</datalist>';
       if(tab==='info'){
         subSelect();
         $('#pR').onchange=()=>{d.category_id='';subSelect();collect();score();};
@@ -3973,9 +4034,16 @@ const V={
         if(minUnitPrice>0&&Number(d.shipFee)>minUnitPrice*0.20){tab='info';$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info')));paint();return toast('Les frais de livraison ne peuvent pas dépasser 20 % du prix unitaire le plus bas.');}
       }
       if(d.has_variants){
+        if(!Array.isArray(d.vars)||!d.vars.length)return toast('Ajoutez au moins une variante avant de continuer.');
+        if(d.vars.length>MAX_PRODUCT_VARIANTS)return toast('Ce produit dépasse la limite de '+MAX_PRODUCT_VARIANTS+' variantes.');
         const seen=new Set();
         for(const v of d.vars){
-          const k=(v.size||'')+'|'+(v.color||'');
+          const size=String(v.size||'').trim(),color=String(v.color||'').trim();
+          if(!size&&!color)return toast('Chaque variante doit avoir une couleur ou une taille / un modèle.');
+          const price=Number(v.price||d.price),stock=Number(v.stock);
+          if(!Number.isFinite(price)||price<=0)return toast('Chaque variante doit avoir un prix supérieur à zéro.');
+          if(String(v.stock==null?'':v.stock).trim()===''||!Number.isInteger(stock)||stock<0)return toast('Indiquez un stock entier, égal ou supérieur à zéro, pour chaque variante.');
+          const k=size.toLocaleLowerCase()+'|'+color.toLocaleLowerCase();
           if(seen.has(k))return toast('Deux variantes ont la même taille et la même couleur.');
           seen.add(k);
         }
@@ -4024,13 +4092,26 @@ const V={
           }
         }else{
           if(d.removedVars.length)await sb.from('product_variants').delete().in('id',d.removedVars);
+          const newVariantRows=[];
           for(let i=0;i<d.vars.length;i++){
             const v=d.vars[i];
             const payload={product_id:pid,size:v.size||null,color:v.color||null,color_hex:hexOf(v.color)||null,
               price_cents:toCents(v.price||d.price),stock:Number(v.stock)||0,lot3_cents:v.lot3?toCents(v.lot3):null,lot12_cents:v.lot12?toCents(v.lot12):null,
               measures:v.measures,is_default:i===0,position:i};
             if(v.id){ const {error}=await sb.from('product_variants').update(payload).eq('id',v.id); if(error)throw error; }
-            else { const {data:created,error}=await sb.from('product_variants').insert(payload).select('id').single(); if(error)throw error; if(created)v.id=created.id; }
+            else newVariantRows.push({variant:v,payload});
+          }
+          /* Une seule insertion groupée évite 100 allers-retours réseau
+             pour un produit qui possède, par exemple, 100 couleurs. */
+          if(newVariantRows.length){
+            const {data:createdRows,error:createError}=await sb.from('product_variants').insert(newVariantRows.map(row=>row.payload)).select('id,size,color');
+            if(createError)throw createError;
+            const createdIds=new Map((createdRows||[]).map(row=>[(row.size||'')+'|'+(row.color||''),row.id]));
+            newVariantRows.forEach(row=>{
+              const key=(row.payload.size||'')+'|'+(row.payload.color||''),createdId=createdIds.get(key);
+              if(!createdId)throw new Error('Impossible de retrouver une variante créée.');
+              row.variant.id=createdId;
+            });
           }
           /* Si l'article vient de passer en variantes, la variante
              par défaut créée par le déclencheur doit disparaître. */
@@ -6556,30 +6637,90 @@ PROFILES.haut.sizes=['XXS','XS','S','M','L','XL','XXL','3XL','4XL','5XL','Taille
 PROFILES.bas.sizes=['XS','S','M','L','XL','XXL','3XL','28','30','32','34','36','38','40','42','44','46','48'];
 PROFILES.robe.sizes=['XS','S','M','L','XL','XXL','3XL','4XL','34','36','38','40','42','44','46','48'];
 
-/* --- publication : tailles × couleurs en quelques touches --- */
+/* --- publication : options de variantes repliables, recherchables et compactes --- */
+const MAX_PRODUCT_VARIANTS=500;
 function builderHtml(d,sizes){
-  const have=new Set(d.vars.map(v=>v.size).filter(Boolean)), cols=new Set(d.vars.map(v=>v.color).filter(Boolean));
-  return '<div class="vbuild"><strong>1. Touchez les tailles que vous avez</strong><div class="chips" id="bSz">'+sizes.map(s=>'<button type="button" data-bsz="'+attr(s)+'" class="'+(have.has(s)?'on':'')+'">'+esc(s)+'</button>').join('')+
-    '<button type="button" id="bSzOther" class="ghost">+ Autre</button></div>'+
-    '<strong>2. Touchez les couleurs</strong><div class="chips" id="bCol">'+COLORS.map(([n,h])=>'<button type="button" data-bcol="'+attr(n)+'" class="col '+(cols.has(n)?'on':'')+'"><i style="'+swatch(h)+'"></i>'+esc(n)+'</button>').join('')+'</div>'+
-    '<button type="button" class="btn btn--pri btn--sm" id="bGo">Créer les combinaisons</button>'+
-    '<p class="t-small">Chaque combinaison (ex. 42 · Noir) a ensuite son prix, son stock et ses prix par lot. Ajoutez les photos de chaque couleur dans l\'onglet Photos.</p></div>';
+  const saved=d._variantBuilderSelection||{};
+  const have=new Set(Array.isArray(saved.sizes)?saved.sizes:d.vars.map(v=>v.size).filter(Boolean));
+  const cols=new Set(Array.isArray(saved.colors)?saved.colors:d.vars.map(v=>v.color).filter(Boolean));
+  const allSizes=[...new Set([...(sizes||[]),...(d._extraSizes||[]),...d.vars.map(v=>v.size).filter(Boolean)])];
+  const extraColors=[...(d._extraColors||[]),...d.vars.map(v=>v.color).filter(Boolean)];
+  const allColors=[...new Set([...COLORS.map(x=>x[0]),...extraColors])];
+  const renderItems=(kind,values,selected)=>values.map(value=>{
+    const known=kind==='color'?COLORS.find(x=>x[0]===value):null;
+    const swatchHTML=known?'<i style="'+swatch(known[1])+'"></i>':'';
+    return '<label class="vopt__item"><input type="checkbox" data-bvalue="'+kind+'" value="'+attr(value)+'"'+(selected.has(value)?' checked':'')+'>'+swatchHTML+'<span>'+esc(value)+'</span></label>';
+  }).join('');
+  return '<div class="vbuild" id="vxVariantBuilder">'+
+    '<div><strong>Configurer les options du produit</strong><p class="t-small" style="margin:4px 0 0">Ouvrez une liste, recherchez une valeur, puis cochez uniquement ce qui existe réellement dans votre stock. Les listes restent fermées pour garder la page compacte.</p></div>'+
+    '<details class="vopt" data-bgroup="color"><summary><span><b>1. Couleurs</b><small>Choisir une ou plusieurs couleurs</small></span><em data-bcount="color">'+cols.size+' sélectionnée(s)</em></summary>'+
+      '<div class="vopt__body"><input class="vopt__search" type="search" data-bsearch="color" placeholder="Rechercher une couleur…" aria-label="Rechercher une couleur">'+
+      '<div class="vopt__actions"><button type="button" data-bselect-visible="color">Tout sélectionner dans les résultats</button><button type="button" data-bclear="color">Tout désélectionner</button></div>'+
+      '<div class="vopt__list" data-blist="color">'+renderItems('color',allColors,cols)+'</div><p class="vopt__empty" data-bempty="color" hidden>Aucune couleur ne correspond à la recherche.</p>'+
+      '<label class="vopt__bulk-label" for="bBulkColor">Ajouter plusieurs couleurs</label><textarea id="bBulkColor" rows="2" data-bulk="color" placeholder="Une couleur par ligne : Bleu ciel, Lavande, Terracotta…"></textarea><button type="button" class="btn btn--sm vopt__add" data-badd="color">Ajouter les couleurs</button></div></details>'+
+    '<details class="vopt" data-bgroup="size"><summary><span><b>2. Taille, modèle ou capacité</b><small>Choisir une ou plusieurs options</small></span><em data-bcount="size">'+have.size+' sélectionnée(s)</em></summary>'+
+      '<div class="vopt__body"><input class="vopt__search" type="search" data-bsearch="size" placeholder="Rechercher une taille ou un modèle…" aria-label="Rechercher une taille ou un modèle">'+
+      '<div class="vopt__actions"><button type="button" data-bselect-visible="size">Tout sélectionner dans les résultats</button><button type="button" data-bclear="size">Tout désélectionner</button></div>'+
+      '<div class="vopt__list" data-blist="size">'+renderItems('size',allSizes,have)+'</div><p class="vopt__empty" data-bempty="size" hidden>Aucune option ne correspond à la recherche.</p>'+
+      '<label class="vopt__bulk-label" for="bBulkSize">Ajouter plusieurs valeurs</label><textarea id="bBulkSize" rows="2" data-bulk="size" placeholder="Une valeur par ligne : XS, S, M, L…"></textarea><button type="button" class="btn btn--sm vopt__add" data-badd="size">Ajouter les valeurs</button></div></details>'+
+    '<div class="vbuild__preview" id="bVariantPreview" role="status" aria-live="polite">Sélectionnez au moins une couleur ou une taille pour préparer vos variantes.</div>'+
+    '<button type="button" class="btn btn--pri btn--sm" id="bGo" disabled>Créer les combinaisons</button>'+
+    '<p class="t-small" style="margin:0">Chaque combinaison conserve son prix, son stock, ses tarifs par lot et ses photos associées. Maximum : '+MAX_PRODUCT_VARIANTS+' variantes par produit dans ce formulaire.</p></div>';
 }
 function bindBuilder(d,paint,collect){
-  const pick={sz:new Set(d.vars.map(v=>v.size).filter(Boolean)),col:new Set(d.vars.map(v=>v.color).filter(Boolean))};
-  $$('[data-bsz]').forEach(b=>b.onclick=()=>{const k=b.dataset.bsz; pick.sz.has(k)?pick.sz.delete(k):pick.sz.add(k); b.classList.toggle('on');});
-  $$('[data-bcol]').forEach(b=>b.onclick=()=>{const k=b.dataset.bcol; pick.col.has(k)?pick.col.delete(k):pick.col.add(k); b.classList.toggle('on');});
-  const o=$('#bSzOther'); if(o)o.onclick=async ()=>{ const ok=await ask({title:'Autre taille',body:'<div class="field" style="margin:0"><input id="bSzV" placeholder="Ex. 52, 3XL, 120 cm, 1 L"></div>',ok:'Ajouter'});
-    const v=(($('#bSzV')||{}).value||'').trim(); if(ok&&v){pick.sz.add(v); collect(); d._extraSizes=(d._extraSizes||[]).concat(v); paint();}};
-  const g=$('#bGo'); if(g)g.onclick=()=>{ collect();
-    const sz=pick.sz.size?[...pick.sz]:[''], co=pick.col.size?[...pick.col]:[''];
-    const keep=d.vars.filter(v=>(v.size||'')||(v.color||'')||v.id);
-    const next=[];
-    sz.forEach(s=>co.forEach(c=>{ const ex=keep.find(v=>(v.size||'')===s&&(v.color||'')===c);
-      next.push(ex||{id:null,size:s,color:c,price:d.price||'',lot3:'',lot12:'',stock:1,measures:{},open:false}); }));
-    d.vars.filter(v=>v.id&&!next.includes(v)).forEach(v=>d.removedVars.push(v.id));
-    d.vars=next.length?next:[{id:null,size:'',color:'',price:d.price||'',lot3:'',lot12:'',stock:1,measures:{},open:false}];
-    paint(); toast(d.vars.length+' combinaison'+(d.vars.length>1?'s':'')+' prête'+(d.vars.length>1?'s':'')+' : mettez le stock de chacune.');};
+  const root=$('#vxVariantBuilder');if(!root)return;
+  const saved=d._variantBuilderSelection||{};
+  const pick={size:new Set(Array.isArray(saved.sizes)?saved.sizes:d.vars.map(v=>v.size).filter(Boolean)),color:new Set(Array.isArray(saved.colors)?saved.colors:d.vars.map(v=>v.color).filter(Boolean))};
+  const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  const saveSelection=()=>{d._variantBuilderSelection={sizes:[...pick.size],colors:[...pick.color]};};
+  const unique=list=>{const seen=new Set();return list.filter(value=>{const key=normalize(value);if(!key||seen.has(key))return false;seen.add(key);return true;});};
+  const update=()=>{
+    saveSelection();
+    ['color','size'].forEach(kind=>{const counter=root.querySelector('[data-bcount="'+kind+'"]');if(counter)counter.textContent=pick[kind].size+' sélectionnée(s)';});
+    const count=(pick.size.size||pick.color.size)?(pick.size.size||1)*(pick.color.size||1):0;
+    const preview=$('#bVariantPreview'),button=$('#bGo');
+    if(preview)preview.textContent=count?count+' combinaison(s) seront créées. '+(count>MAX_PRODUCT_VARIANTS?'Réduisez votre sélection à '+MAX_PRODUCT_VARIANTS+' variantes maximum.':'Les variantes existantes correspondantes conserveront leurs données.'):'Sélectionnez au moins une couleur ou une taille pour préparer vos variantes.';
+    if(button)button.disabled=!count||count>MAX_PRODUCT_VARIANTS;
+  };
+  const filter=kind=>{
+    const search=root.querySelector('[data-bsearch="'+kind+'"]'),needle=normalize(search&&search.value);let visible=0;
+    root.querySelectorAll('[data-bvalue="'+kind+'"]').forEach(input=>{const item=input.closest('.vopt__item'),show=!needle||normalize(input.value).includes(needle);if(item)item.hidden=!show;if(show)visible++;});
+    const empty=root.querySelector('[data-bempty="'+kind+'"]');if(empty)empty.hidden=visible>0;
+  };
+  root.addEventListener('change',event=>{const input=event.target.closest('[data-bvalue]');if(!input)return;const kind=input.dataset.bvalue;if(input.checked)pick[kind].add(input.value);else pick[kind].delete(input.value);update();});
+  root.addEventListener('input',event=>{const search=event.target.closest('[data-bsearch]');if(search)filter(search.dataset.bsearch);});
+  root.addEventListener('click',event=>{
+    const select=event.target.closest('[data-bselect-visible]');
+    if(select){const kind=select.dataset.bselectVisible;root.querySelectorAll('[data-bvalue="'+kind+'"]').forEach(input=>{const item=input.closest('.vopt__item');if(item&&!item.hidden){input.checked=true;pick[kind].add(input.value);}});update();return;}
+    const clear=event.target.closest('[data-bclear]');
+    if(clear){const kind=clear.dataset.bclear;root.querySelectorAll('[data-bvalue="'+kind+'"]').forEach(input=>{input.checked=false;pick[kind].delete(input.value);});update();return;}
+    const add=event.target.closest('[data-badd]');
+    if(add){
+      const kind=add.dataset.badd,field=root.querySelector('[data-bulk="'+kind+'"]'),values=unique((field&&field.value||'').split(/[\n,;]+/).map(value=>value.trim()));
+      if(!values.length){toast('Ajoutez au moins une valeur.');return;}
+      const current=kind==='color'?(d._extraColors||[]):(d._extraSizes||[]),merged=unique(current.concat(values));
+      if(merged.length>MAX_PRODUCT_VARIANTS){toast('Cette liste dépasse la limite de '+MAX_PRODUCT_VARIANTS+' valeurs.');return;}
+      if(kind==='color')d._extraColors=merged;else d._extraSizes=merged;
+      values.forEach(value=>pick[kind].add(value));saveSelection();collect();paint();
+      toast(values.length+' valeur(s) ajoutée(s). Vérifiez la sélection avant de créer les variantes.');
+    }
+  });
+  const create=$('#bGo');
+  if(create)create.onclick=()=>{
+    if(!pick.size.size&&!pick.color.size){toast('Choisissez au moins une couleur ou une taille.');return;}
+    const sizeValues=pick.size.size?[...pick.size]:[''],colorValues=pick.color.size?[...pick.color]:[''],total=sizeValues.length*colorValues.length;
+    if(total>MAX_PRODUCT_VARIANTS){toast('Vous avez sélectionné '+total+' combinaisons. La limite est de '+MAX_PRODUCT_VARIANTS+'.');return;}
+    collect();
+    const previous=d.vars.slice(),next=[];
+    sizeValues.forEach(size=>colorValues.forEach(color=>{
+      const existing=previous.find(variant=>(variant.size||'')===size&&(variant.color||'')===color);
+      next.push(existing||{id:null,size,color,price:d.price||'',lot3:'',lot12:'',stock:0,measures:{},open:false});
+    }));
+    previous.forEach(variant=>{if(variant.id&&!next.includes(variant)&&!d.removedVars.includes(variant.id))d.removedVars.push(variant.id);});
+    d.vars=next;saveSelection();paint();
+    toast(d.vars.length+' combinaison(s) prête(s). Renseignez le stock réel et vérifiez le prix de chaque variante.');
+  };
+  update();filter('color');filter('size');
 }
 window.builderHtml=builderHtml; window.bindBuilder=bindBuilder;
 
