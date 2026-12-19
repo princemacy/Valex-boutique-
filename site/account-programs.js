@@ -192,22 +192,24 @@ function normalizeAmbassadorProfileUrl(value, platform, handle) {
 
   switch (String(platform || "").toLowerCase()) {
     case "tiktok":
-      candidate = parts[0]?.startsWith("@") ? parts[0].slice(1) : "";
+      candidate = parts.length === 1 && parts[0]?.startsWith("@") ? parts[0].slice(1) : "";
       break;
     case "instagram":
-      candidate = parts[0] === "_u" ? (parts[1] || "") : (parts[0] || "");
+      candidate = parts[0] === "_u" && parts.length === 2
+        ? (parts[1] || "")
+        : (parts.length === 1 ? (parts[0] || "") : "");
       break;
     case "youtube":
-      if (parts[0]?.startsWith("@")) candidate = parts[0].slice(1);
-      else if (["channel", "c", "user"].includes((parts[0] || "").toLowerCase())) candidate = parts[1] || "";
+      if (parts.length === 1 && parts[0]?.startsWith("@")) candidate = parts[0].slice(1);
+      else if (parts.length === 2 && ["channel", "c", "user"].includes((parts[0] || "").toLowerCase())) candidate = parts[1] || "";
       break;
     case "facebook":
-      if ((parts[0] || "").toLowerCase() === "profile.php") candidate = url.searchParams.get("id") || "";
-      else candidate = parts[0] || "";
+      if (parts.length === 1 && (parts[0] || "").toLowerCase() === "profile.php") candidate = url.searchParams.get("id") || "";
+      else candidate = parts.length === 1 ? (parts[0] || "") : "";
       break;
     case "twitch":
     case "x":
-      candidate = parts[0] || "";
+      candidate = parts.length === 1 ? (parts[0] || "") : "";
       break;
   }
 
