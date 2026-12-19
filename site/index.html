@@ -6572,30 +6572,90 @@ PROFILES.haut.sizes=['XXS','XS','S','M','L','XL','XXL','3XL','4XL','5XL','Taille
 PROFILES.bas.sizes=['XS','S','M','L','XL','XXL','3XL','28','30','32','34','36','38','40','42','44','46','48'];
 PROFILES.robe.sizes=['XS','S','M','L','XL','XXL','3XL','4XL','34','36','38','40','42','44','46','48'];
 
-/* --- publication : tailles × couleurs en quelques touches --- */
+/* --- publication : options de variantes repliables, recherchables et compactes --- */
+const MAX_PRODUCT_VARIANTS=500;
 function builderHtml(d,sizes){
-  const have=new Set(d.vars.map(v=>v.size).filter(Boolean)), cols=new Set(d.vars.map(v=>v.color).filter(Boolean));
-  return '<div class="vbuild"><strong>1. Touchez les tailles que vous avez</strong><div class="chips" id="bSz">'+sizes.map(s=>'<button type="button" data-bsz="'+attr(s)+'" class="'+(have.has(s)?'on':'')+'">'+esc(s)+'</button>').join('')+
-    '<button type="button" id="bSzOther" class="ghost">+ Autre</button></div>'+
-    '<strong>2. Touchez les couleurs</strong><div class="chips" id="bCol">'+COLORS.map(([n,h])=>'<button type="button" data-bcol="'+attr(n)+'" class="col '+(cols.has(n)?'on':'')+'"><i style="'+swatch(h)+'"></i>'+esc(n)+'</button>').join('')+'</div>'+
-    '<button type="button" class="btn btn--pri btn--sm" id="bGo">Créer les combinaisons</button>'+
-    '<p class="t-small">Chaque combinaison (ex. 42 · Noir) a ensuite son prix, son stock et ses prix par lot. Ajoutez les photos de chaque couleur dans l\'onglet Photos.</p></div>';
+  const saved=d._variantBuilderSelection||{};
+  const have=new Set(Array.isArray(saved.sizes)?saved.sizes:d.vars.map(v=>v.size).filter(Boolean));
+  const cols=new Set(Array.isArray(saved.colors)?saved.colors:d.vars.map(v=>v.color).filter(Boolean));
+  const allSizes=[...new Set([...(sizes||[]),...(d._extraSizes||[]),...d.vars.map(v=>v.size).filter(Boolean)])];
+  const extraColors=[...(d._extraColors||[]),...d.vars.map(v=>v.color).filter(Boolean)];
+  const allColors=[...new Set([...COLORS.map(x=>x[0]),...extraColors])];
+  const renderItems=(kind,values,selected)=>values.map(value=>{
+    const known=kind==='color'?COLORS.find(x=>x[0]===value):null;
+    const swatchHTML=known?'<i style="'+swatch(known[1])+'"></i>':'';
+    return '<label class="vopt__item"><input type="checkbox" data-bvalue="'+kind+'" value="'+attr(value)+'"'+(selected.has(value)?' checked':'')+'>'+swatchHTML+'<span>'+esc(value)+'</span></label>';
+  }).join('');
+  return '<div class="vbuild" id="vxVariantBuilder">'+
+    '<div><strong>Configurer les options du produit</strong><p class="t-small" style="margin:4px 0 0">Ouvrez une liste, recherchez une valeur, puis cochez uniquement ce qui existe réellement dans votre stock. Les listes restent fermées pour garder la page compacte.</p></div>'+
+    '<details class="vopt" data-bgroup="color"><summary><span><b>1. Couleurs</b><small>Choisir une ou plusieurs couleurs</small></span><em data-bcount="color">'+cols.size+' sélectionnée(s)</em></summary>'+
+      '<div class="vopt__body"><input class="vopt__search" type="search" data-bsearch="color" placeholder="Rechercher une couleur…" aria-label="Rechercher une couleur">'+
+      '<div class="vopt__actions"><button type="button" data-bselect-visible="color">Tout sélectionner dans les résultats</button><button type="button" data-bclear="color">Tout désélectionner</button></div>'+
+      '<div class="vopt__list" data-blist="color">'+renderItems('color',allColors,cols)+'</div><p class="vopt__empty" data-bempty="color" hidden>Aucune couleur ne correspond à la recherche.</p>'+
+      '<label class="vopt__bulk-label" for="bBulkColor">Ajouter plusieurs couleurs</label><textarea id="bBulkColor" rows="2" data-bulk="color" placeholder="Une couleur par ligne : Bleu ciel, Lavande, Terracotta…"></textarea><button type="button" class="btn btn--sm vopt__add" data-badd="color">Ajouter les couleurs</button></div></details>'+
+    '<details class="vopt" data-bgroup="size"><summary><span><b>2. Taille, modèle ou capacité</b><small>Choisir une ou plusieurs options</small></span><em data-bcount="size">'+have.size+' sélectionnée(s)</em></summary>'+
+      '<div class="vopt__body"><input class="vopt__search" type="search" data-bsearch="size" placeholder="Rechercher une taille ou un modèle…" aria-label="Rechercher une taille ou un modèle">'+
+      '<div class="vopt__actions"><button type="button" data-bselect-visible="size">Tout sélectionner dans les résultats</button><button type="button" data-bclear="size">Tout désélectionner</button></div>'+
+      '<div class="vopt__list" data-blist="size">'+renderItems('size',allSizes,have)+'</div><p class="vopt__empty" data-bempty="size" hidden>Aucune option ne correspond à la recherche.</p>'+
+      '<label class="vopt__bulk-label" for="bBulkSize">Ajouter plusieurs valeurs</label><textarea id="bBulkSize" rows="2" data-bulk="size" placeholder="Une valeur par ligne : XS, S, M, L…"></textarea><button type="button" class="btn btn--sm vopt__add" data-badd="size">Ajouter les valeurs</button></div></details>'+
+    '<div class="vbuild__preview" id="bVariantPreview" role="status" aria-live="polite">Sélectionnez au moins une couleur ou une taille pour préparer vos variantes.</div>'+
+    '<button type="button" class="btn btn--pri btn--sm" id="bGo" disabled>Créer les combinaisons</button>'+
+    '<p class="t-small" style="margin:0">Chaque combinaison conserve son prix, son stock, ses tarifs par lot et ses photos associées. Maximum : '+MAX_PRODUCT_VARIANTS+' variantes par produit dans ce formulaire.</p></div>';
 }
 function bindBuilder(d,paint,collect){
-  const pick={sz:new Set(d.vars.map(v=>v.size).filter(Boolean)),col:new Set(d.vars.map(v=>v.color).filter(Boolean))};
-  $$('[data-bsz]').forEach(b=>b.onclick=()=>{const k=b.dataset.bsz; pick.sz.has(k)?pick.sz.delete(k):pick.sz.add(k); b.classList.toggle('on');});
-  $$('[data-bcol]').forEach(b=>b.onclick=()=>{const k=b.dataset.bcol; pick.col.has(k)?pick.col.delete(k):pick.col.add(k); b.classList.toggle('on');});
-  const o=$('#bSzOther'); if(o)o.onclick=async ()=>{ const ok=await ask({title:'Autre taille',body:'<div class="field" style="margin:0"><input id="bSzV" placeholder="Ex. 52, 3XL, 120 cm, 1 L"></div>',ok:'Ajouter'});
-    const v=(($('#bSzV')||{}).value||'').trim(); if(ok&&v){pick.sz.add(v); collect(); d._extraSizes=(d._extraSizes||[]).concat(v); paint();}};
-  const g=$('#bGo'); if(g)g.onclick=()=>{ collect();
-    const sz=pick.sz.size?[...pick.sz]:[''], co=pick.col.size?[...pick.col]:[''];
-    const keep=d.vars.filter(v=>(v.size||'')||(v.color||'')||v.id);
-    const next=[];
-    sz.forEach(s=>co.forEach(c=>{ const ex=keep.find(v=>(v.size||'')===s&&(v.color||'')===c);
-      next.push(ex||{id:null,size:s,color:c,price:d.price||'',lot3:'',lot12:'',stock:1,measures:{},open:false}); }));
-    d.vars.filter(v=>v.id&&!next.includes(v)).forEach(v=>d.removedVars.push(v.id));
-    d.vars=next.length?next:[{id:null,size:'',color:'',price:d.price||'',lot3:'',lot12:'',stock:1,measures:{},open:false}];
-    paint(); toast(d.vars.length+' combinaison'+(d.vars.length>1?'s':'')+' prête'+(d.vars.length>1?'s':'')+' : mettez le stock de chacune.');};
+  const root=$('#vxVariantBuilder');if(!root)return;
+  const saved=d._variantBuilderSelection||{};
+  const pick={size:new Set(Array.isArray(saved.sizes)?saved.sizes:d.vars.map(v=>v.size).filter(Boolean)),color:new Set(Array.isArray(saved.colors)?saved.colors:d.vars.map(v=>v.color).filter(Boolean))};
+  const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  const saveSelection=()=>{d._variantBuilderSelection={sizes:[...pick.size],colors:[...pick.color]};};
+  const unique=list=>{const seen=new Set();return list.filter(value=>{const key=normalize(value);if(!key||seen.has(key))return false;seen.add(key);return true;});};
+  const update=()=>{
+    saveSelection();
+    ['color','size'].forEach(kind=>{const counter=root.querySelector('[data-bcount="'+kind+'"]');if(counter)counter.textContent=pick[kind].size+' sélectionnée(s)';});
+    const count=(pick.size.size||pick.color.size)?(pick.size.size||1)*(pick.color.size||1):0;
+    const preview=$('#bVariantPreview'),button=$('#bGo');
+    if(preview)preview.textContent=count?count+' combinaison(s) seront créées. '+(count>MAX_PRODUCT_VARIANTS?'Réduisez votre sélection à '+MAX_PRODUCT_VARIANTS+' variantes maximum.':'Les variantes existantes correspondantes conserveront leurs données.'):'Sélectionnez au moins une couleur ou une taille pour préparer vos variantes.';
+    if(button)button.disabled=!count||count>MAX_PRODUCT_VARIANTS;
+  };
+  const filter=kind=>{
+    const search=root.querySelector('[data-bsearch="'+kind+'"]'),needle=normalize(search&&search.value);let visible=0;
+    root.querySelectorAll('[data-bvalue="'+kind+'"]').forEach(input=>{const item=input.closest('.vopt__item'),show=!needle||normalize(input.value).includes(needle);if(item)item.hidden=!show;if(show)visible++;});
+    const empty=root.querySelector('[data-bempty="'+kind+'"]');if(empty)empty.hidden=visible>0;
+  };
+  root.addEventListener('change',event=>{const input=event.target.closest('[data-bvalue]');if(!input)return;const kind=input.dataset.bvalue;if(input.checked)pick[kind].add(input.value);else pick[kind].delete(input.value);update();});
+  root.addEventListener('input',event=>{const search=event.target.closest('[data-bsearch]');if(search)filter(search.dataset.bsearch);});
+  root.addEventListener('click',event=>{
+    const select=event.target.closest('[data-bselect-visible]');
+    if(select){const kind=select.dataset.bselectVisible;root.querySelectorAll('[data-bvalue="'+kind+'"]').forEach(input=>{const item=input.closest('.vopt__item');if(item&&!item.hidden){input.checked=true;pick[kind].add(input.value);}});update();return;}
+    const clear=event.target.closest('[data-bclear]');
+    if(clear){const kind=clear.dataset.bclear;root.querySelectorAll('[data-bvalue="'+kind+'"]').forEach(input=>{input.checked=false;pick[kind].delete(input.value);});update();return;}
+    const add=event.target.closest('[data-badd]');
+    if(add){
+      const kind=add.dataset.badd,field=root.querySelector('[data-bulk="'+kind+'"]'),values=unique((field&&field.value||'').split(/[\n,;]+/).map(value=>value.trim()));
+      if(!values.length){toast('Ajoutez au moins une valeur.');return;}
+      const current=kind==='color'?(d._extraColors||[]):(d._extraSizes||[]),merged=unique(current.concat(values));
+      if(merged.length>MAX_PRODUCT_VARIANTS){toast('Cette liste dépasse la limite de '+MAX_PRODUCT_VARIANTS+' valeurs.');return;}
+      if(kind==='color')d._extraColors=merged;else d._extraSizes=merged;
+      values.forEach(value=>pick[kind].add(value));saveSelection();collect();paint();
+      toast(values.length+' valeur(s) ajoutée(s). Vérifiez la sélection avant de créer les variantes.');
+    }
+  });
+  const create=$('#bGo');
+  if(create)create.onclick=()=>{
+    if(!pick.size.size&&!pick.color.size){toast('Choisissez au moins une couleur ou une taille.');return;}
+    const sizeValues=pick.size.size?[...pick.size]:[''],colorValues=pick.color.size?[...pick.color]:[''],total=sizeValues.length*colorValues.length;
+    if(total>MAX_PRODUCT_VARIANTS){toast('Vous avez sélectionné '+total+' combinaisons. La limite est de '+MAX_PRODUCT_VARIANTS+'.');return;}
+    collect();
+    const previous=d.vars.slice(),next=[];
+    sizeValues.forEach(size=>colorValues.forEach(color=>{
+      const existing=previous.find(variant=>(variant.size||'')===size&&(variant.color||'')===color);
+      next.push(existing||{id:null,size,color,price:d.price||'',lot3:'',lot12:'',stock:0,measures:{},open:false});
+    }));
+    previous.forEach(variant=>{if(variant.id&&!next.includes(variant)&&!d.removedVars.includes(variant.id))d.removedVars.push(variant.id);});
+    d.vars=next;saveSelection();paint();
+    toast(d.vars.length+' combinaison(s) prête(s). Renseignez le stock réel et vérifiez le prix de chaque variante.');
+  };
+  update();filter('color');filter('size');
 }
 window.builderHtml=builderHtml; window.bindBuilder=bindBuilder;
 
