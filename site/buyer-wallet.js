@@ -53,7 +53,7 @@ const publicPaymentMessage=value=>{
 };
 
 
-let S={bal:null,identity:null,identifier:"487",hide:false,tx:[],pendingTopup:null,flt:'all',n:10,lim:{in:100,max:1000000,out:75,fee:500},payout:null},lastTier=-1,timer=null;
+let S={bal:null,blocked:0,total:0,identity:null,identifier:"487",hide:false,tx:[],pendingTopup:null,flt:'all',n:10,lim:{in:100,max:1000000,out:75,fee:500},payout:null},lastTier=-1,timer=null;
 let pendingElapsedTimer=null,pendingMessageTimer=null,paymentWaitTimer=null,paymentMessageTimer=null;
 try{S.hide=localStorage.getItem('valex_wallet_hide')==='1'}catch(e){}
 const savePref=()=>{try{localStorage.setItem('valex_wallet_hide',S.hide?'1':'0')}catch(e){}};
@@ -139,7 +139,10 @@ async function call(path,opt){
      ts:x.created_at,ref:valexRef(x.id),memo:x.provider_status==="verification_pending"?"Retrait · vérification de l’opérateur en cours. Ne créez pas une deuxième demande.":"Demande de retrait · "+x.status
    }));
    tx.sort((a,b)=>new Date(b.ts||0)-new Date(a.ts||0));
-   return {balance:Number(w.data?.balance_gds||0),identity:accountNumber,identifier:accountIdentifier,limits:{min_topup:100,max_topup:1000000,min_withdrawal:75,withdrawal_fee:500},payout:payout.data,transactions:tx,pendingTopup};
+   const availableGds=Number(w.data?.available_gds??w.data?.balance_gds??0);
+   const blockedGds=Number(w.data?.blocked_gds??0);
+   const totalGds=Number(w.data?.total_gds??(availableGds+blockedGds));
+   return {balance:availableGds,blocked:blockedGds,total:totalGds,identity:accountNumber,identifier:accountIdentifier,limits:{min_topup:100,max_topup:1000000,min_withdrawal:75,withdrawal_fee:500},payout:payout.data,transactions:tx,pendingTopup};
  }
  const b=JSON.parse(opt.body||"{}");
  if(path==="/topups"){
@@ -192,7 +195,7 @@ const BN={out:{natcash:"data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDA
 const TYPE={topup:'in',recharge:'in',withdrawal:'out',withdraw:'out',purchase:'buy',order:'buy'};
 const STAT={success:'ok',completed:'ok',paid:'ok',pending:'wait',processing:'wait',failed:'ko',cancelled:'ko',canceled:'ko',expired:'ko'};
 function norm(d){
-  S.bal=Math.max(0,Number(d.balance)||0);S.identity=String(d.identity||"");S.identifier=String(d.identifier||"487");S.payout=d.payout?.configured?d.payout:null;S.pendingTopup=d.pendingTopup||null;
+  S.bal=Math.max(0,Number(d.balance)||0);S.blocked=Math.max(0,Number(d.blocked)||0);S.total=Math.max(S.bal+S.blocked,Number(d.total)||0);S.identity=String(d.identity||"");S.identifier=String(d.identifier||"487");S.payout=d.payout?.configured?d.payout:null;S.pendingTopup=d.pendingTopup||null;
   const l=d.limits||{};S.lim={in:Number(l.min_topup)||100,out:75,fee:500};
   S.tx=(d.transactions||[]).map(x=>{
     const raw=String(x.type??x.transaction_type??'').toLowerCase();
@@ -208,7 +211,7 @@ async function load(quiet){
   if(embedded)window.parent.postMessage({type:"VALEX_WALLET_READY"},location.origin);
 }
 const TK='valex_wallet_tier';
-function tierUp(){const i=tierOf(S.bal);let r=null;try{r=localStorage.getItem(TK);localStorage.setItem(TK,String(i))}catch(e){return null}return r!==null&&i>Number(r)?i:null}
+function tierUp(){const i=tierOf(S.total);let r=null;try{r=localStorage.getItem(TK);localStorage.setItem(TK,String(i))}catch(e){return null}return r!==null&&i>Number(r)?i:null}
 function celebrate(i){
   const c=$('card');c.classList.remove('wow');void c.offsetWidth;c.classList.add('wow');
   const b=document.createElement('div');b.className='burst';b.setAttribute('aria-hidden','true');
@@ -284,8 +287,9 @@ function render(){
   renderCard();renderHist();
 }
 function renderCard(){
-  const bal=S.bal,i=tierOf(bal),t=T[i];
+  const bal=S.bal,blocked=S.blocked||0,total=S.total??(bal+blocked),i=tierOf(total),t=T[i];
   const txt=S.hide?'••••••':money(bal);
+  const blockedTxt=S.hide?'••••••':money(blocked);
   const size=txt.length<=10?34:txt.length<=12?30:27;
   const sp=t.sp?SPOTS.map((p,j)=>`<svg class="sp" viewBox="0 0 24 24" aria-hidden="true" style="left:${p[0]}%;top:${p[1]}%;width:${p[2]}px;height:${p[2]}px;animation-delay:${p[3]}s;animation-duration:${p[4]}s"><path d="M12 0L14.2 9.8L24 12L14.2 14.2L12 24L9.8 14.2L0 12L9.8 9.8Z" fill="${t.sp[j%2]}"/></svg>`).join(''):'';
   const c=$('card');
@@ -300,10 +304,14 @@ function renderCard(){
   <div class="pill" style="color:${t.ink};background:${t.dark?'rgba(255,255,255,.14)':'rgba(255,255,255,.55)'};box-shadow:inset 0 0 0 1px ${t.dark?'rgba(255,255,255,.28)':'rgba(0,0,0,.10)'}">Palier ${t.n}</div>
  </div>
  <div style="flex:1"></div>
- <div class="row"><div class="lbl" style="color:${t.sub}">Solde disponible pour les achats</div>
-  <button class="eye" id="eye" aria-pressed="${S.hide}" aria-label="${S.hide?'Afficher':'Masquer'} le solde"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${S.hide?'<path d="M3 3l18 18M10.6 6.1A10 10 0 0 1 12 6c5 0 8.5 4 10 6-.7 1-1.8 2.3-3.2 3.4M6.5 7.6C4.5 9 3 11 2 12c1.5 2 5 6 10 6 1.4 0 2.7-.3 3.8-.8"/>':'<path d="M2 12c1.5-2 5-6 10-6s8.5 4 10 6c-1.5 2-5 6-10 6S3.5 14 2 12z"/><circle cx="12" cy="12" r="3"/>'}</svg></button></div>
+ <div class="row"><div class="lbl" style="color:${t.sub}">Solde disponible</div>
+  <button class="eye" id="eye" aria-pressed="${S.hide}" aria-label="${S.hide?'Afficher':'Masquer'} les deux soldes"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${S.hide?'<path d="M3 3l18 18M10.6 6.1A10 10 0 0 1 12 6c5 0 8.5 4 10 6-.7 1-1.8 2.3-3.2 3.4M6.5 7.6C4.5 9 3 11 2 12c1.5 2 5 6 10 6 1.4 0 2.7-.3 3.8-.8"/>':'<path d="M2 12c1.5-2 5-6 10-6s8.5 4 10 6c-1.5 2-5 6-10 6S3.5 14 2 12z"/><circle cx="12" cy="12" r="3"/>'}</svg></button></div>
  <div class="bal"><b style="font-size:${size}px">${txt}</b><i style="font-size:${Math.round(size/2)}px">GDS</i></div>
- <div class="foot" style="color:${t.sub}"><span>Solde acheteur indépendant · HTG</span>
+ <div class="wallet-balance-secondary" style="color:${t.sub}">
+   <div class="wallet-balance-secondary__label"><span>Solde bloqué</span><small>En attente de résolution</small></div>
+   <strong>${blockedTxt}<i>GDS</i></strong>
+ </div>
+ <div class="foot" style="color:${t.sub}"><span>Portefeuille VALEX · HTG</span>
   <svg width="36" height="28" viewBox="0 0 36 28" aria-hidden="true" style="color:${t.ink}"><rect x="1" y="1" width="34" height="26" rx="6" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1.5"/><path d="M1 10H35M1 18H35M13 1V27M23 1V27" fill="none" stroke="currentColor" stroke-opacity=".3" stroke-width="1.2"/></svg></div>
 </div>
 <div class="l-edge" style="box-shadow:inset 0 0 0 1px ${t.edge}"></div>`;
