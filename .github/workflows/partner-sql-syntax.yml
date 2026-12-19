@@ -50,7 +50,7 @@ jobs:
       - name: Run VAlex site regression tests
         run: node --test tests/site.test.mjs
       - name: Run ambassador program regression tests
-        run: node --test tests/ambassador-program.test.mjs tests/ambassador-review-policy.test.mjs
+        run: node --test tests/ambassador-program.test.mjs tests/ambassador-review-policy.test.mjs tests/ambassador-android.test.mjs
       - name: Run influencer and ambassador commission regression tests
         run: node --test tests/influencer-commission-launch.test.mjs
       - uses: denoland/setup-deno@v2
