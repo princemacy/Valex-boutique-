@@ -799,3 +799,13 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - Sécurité de publication : le hash SHA-256 du script inline principal a été recalculé et synchronisé entre `site/_headers` et `site/_worker.js`. Aucun secret, paiement, solde, donnée réelle ou schéma de production n'a été modifié.
 - Validation : un premier cycle de CI a mis en évidence l'ancien hash CSP et une assertion de test mal échappée; les deux ont été corrigés dans la branche. Les workflows doivent être relus sur le dernier commit avant toute fusion. Le smoke test navigateur et les tests isolés du quota IA avaient réussi sur le premier commit de la PR; cela ne remplace pas une validation complète du commit final.
 - Publication : PR #320 fusionnée dans `main` par squash (merge commit `038a8d647657727e3b494ce2a23a53e00e50a383`, 2026-12-19 15:04:19 UTC). Les quatre workflows GitHub ont ensuite réussi sur le commit de fusion : Verify, Partner migration isolated SQL, AI quota isolated PostgreSQL et VAlex Worker UI smoke tests. Cloudflare confirme la version Worker `valexboutique` **723** active à 100 % du trafic, déployée le 2026-12-19 à 15:04:50 UTC; les en-têtes CSP de cette version contiennent l'empreinte SHA-256 du script inline livré. Aucun changement de schéma Supabase, de paiement ou de solde.
+
+## 2026-12-19 — Correctif de lisibilité des réglages et du formulaire variantes
+
+- Branche : `fix/settings-language-and-compact-variant-toggle-20261219`. Correctif ciblé après retour de test : la précédente PR #320 avait bien livré les listes de variantes, mais n'avait pas retiré l'entrée « Langue — Français · Kreyòl bientôt » des Réglages et avait laissé le grand encart de sélection des variantes.
+- Retrait complet de l'entrée de langue non disponible et de son gestionnaire de clic dans `V.prefs`.
+- Remplacement de l'encart `.pick` du formulaire Variantes et stock par `.variant-toggle`, une ligne compacte avec case 16 × 16 px, hauteur minimale de 42 px, texte réduit et état sélectionné discret. Les composants `.pick` réutilisés par les modes de paiement/livraison restent inchangés.
+- La case conserve le même identifiant `#hv`, le même événement `onchange` et le même flux `d.has_variants`; les données et la sauvegarde des variantes ne changent pas.
+- Tests de régression ajoutés pour empêcher le retour de l'entrée de langue et du grand encart. Aucun changement SQL ou paiement.
+- Le hash CSP est recalculé et synchronisé entre `site/_headers` et `site/_worker.js` car le script inline principal a changé.
+- Statut à cette étape : modifications sur une branche isolée; pas encore fusionnées ni déployées. Ne confirmer la production qu'après réussite des workflows, fusion et vérification Cloudflare.
