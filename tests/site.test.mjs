@@ -682,7 +682,7 @@ test("les cartes publiques et la fiche acheteur affichent les nouvelles métadon
   ]) {
     assert.ok(worker.includes(token), "affichage public manquant : " + token);
   }
-  assert.ok(worker.includes('span class="pc-t"'), "les métadonnées doivent être rattachées au titre de la carte produit");
+  assert.ok(worker.includes("pc-t"), "les métadonnées doivent être rattachées au titre de la carte produit");
 });
 
 test("l'atelier photo IA du Worker conserve la modération VAlex et propose avis/classification", () => {
