@@ -60,8 +60,8 @@ function enhanceAccount() {
   const roleLabel = host.querySelector(".t-sub")?.textContent || "";
   const sellerRole = /Compte vendeur/i.test(roleLabel);
   const buyerRole = /Compte acheteur/i.test(roleLabel);
-  const ambassadorLink = routeLink("#/programme-ambassadeur", "Programme Ambassadeur",
-    "Candidature et espace Ambassadeur VAlex", "★");
+  const ambassadorLink = routeLink("#/programme-ambassadeur", "Espace Ambassadeur",
+    "Votre tableau de bord et vos collaborations VAlex", "★");
   ambassadorLink.id = "valex-ambassador-link";
   const messages = menu.querySelector("a[href='#/messages']");
   if (messages) messages.after(ambassadorLink);
@@ -120,8 +120,19 @@ function formatGds(cents) {
   return (Number(cents || 0) / 100).toLocaleString("fr-HT", { maximumFractionDigits: 2 }) + " GDS";
 }
 async function getCurrentUser(client) {
-  const result = await client.auth.getUser();
-  if (result.error) throw result.error;
+  const auth = client && client.auth;
+  if (!auth || typeof auth.getSession !== "function" || typeof auth.getUser !== "function") return null;
+
+  // Android WebView keeps its own Supabase storage; it does not inherit Chrome's session.
+  const sessionResult = await auth.getSession();
+  if (sessionResult.error) throw sessionResult.error;
+  if (!sessionResult.data?.session?.access_token) return null;
+
+  const result = await auth.getUser();
+  if (result.error) {
+    if (/auth session missing|session missing/i.test(String(result.error.message || ""))) return null;
+    throw result.error;
+  }
   return result.data && result.data.user ? result.data.user : null;
 }
 
@@ -226,10 +237,13 @@ function normalizeAmbassadorProfileUrl(value, platform, handle) {
 }
 async function renderAmbassadorSection(page, client, user, application) {
   const RULES_VERSION = "2026-12-18-v2";
+  const isApproved = application?.status === "approved";
   const section = card(
     page,
-    "Votre candidature Ambassadeur",
-    "Présentez votre profil, les boutiques que vous souhaitez promouvoir et le contenu concret que vous comptez créer. Vous pouvez postuler même sans avoir encore trouvé de boutique partenaire."
+    isApproved ? "Tableau de bord Ambassadeur" : "Votre candidature Ambassadeur",
+    isApproved
+      ? "Votre accès Ambassadeur est actif. Retrouvez ici vos résultats, vos invitations et vos boutiques autorisées."
+      : "Présentez votre profil, les boutiques que vous souhaitez promouvoir et le contenu concret que vous comptez créer. Vous pouvez postuler même sans avoir encore trouvé de boutique partenaire."
   );
   const existingData = application?.application_data && typeof application.application_data === "object"
     ? application.application_data : {};
@@ -1214,7 +1228,7 @@ async function showAmbassador() {
     const user = await getCurrentUser(client);
     if (!user) {
       loading.remove();
-      const login = card(page, "Connexion requise", "Connectez-vous à votre compte VAlex pour déposer ou suivre une candidature.");
+      const login = card(page, "Connexion requise", "Connectez-vous à votre compte VAlex pour accéder à votre espace Ambassadeur.");
       login.body.appendChild(routeLink("#/compte", "Ouvrir mon compte VAlex", "Connexion et création de compte"));
       return;
     }
@@ -1223,7 +1237,16 @@ async function showAmbassador() {
       .eq("user_id", user.id).maybeSingle();
     if (result.error) throw result.error;
     loading.remove();
-    await renderAmbassadorSection(page, client, user, result.data || null);
+
+    const application = result.data || null;
+    if (application?.status === "approved") {
+      backHeader("Tableau de bord Ambassadeur");
+      const heading = hero.querySelector("h1");
+      if (heading) heading.textContent = "Tableau de bord Ambassadeur";
+      const subtitle = hero.querySelector(".t-sub");
+      if (subtitle) subtitle.textContent = "Votre accès est approuvé. Gérez votre activité et vos collaborations VAlex.";
+    }
+    await renderAmbassadorSection(page, client, user, application);
     await renderSellerAmbassadorControls(page, client, user);
     if (window.VAlexLocale) window.VAlexLocale.refresh();
   } catch (error) {

@@ -48,3 +48,11 @@ test("le menu Compte ne propose plus l’ancien accès partenariats", () => {
   assert.doesNotMatch(accountPrograms, /valex-partner-dashboard-link/);
   assert.equal((accountPrograms.match(/const partnerLink = routeLink/g) || []).length, 0);
 });
+
+
+test("le tableau de bord partenaire traite proprement une WebView sans session", () => {
+  assert.match(dashboard, /await auth\.getSession\(\)/);
+  assert.match(dashboard, /!sessionResult\.data\?\.session\?\.access_token/);
+  assert.match(dashboard, /auth session missing\|session missing/i);
+  assert.match(dashboard, /Connectez-vous à votre compte VAlex/);
+});

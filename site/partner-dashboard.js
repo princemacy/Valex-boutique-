@@ -222,8 +222,17 @@
     }
   }
   async function currentUser(client) {
-    const r = await client.auth.getUser();
-    if (r.error) throw r.error;
+    const auth = client && client.auth;
+    if (!auth || typeof auth.getSession !== "function" || typeof auth.getUser !== "function") return null;
+    const sessionResult = await auth.getSession();
+    if (sessionResult.error) throw sessionResult.error;
+    if (!sessionResult.data?.session?.access_token) return null;
+
+    const r = await auth.getUser();
+    if (r.error) {
+      if (/auth session missing|session missing/i.test(String(r.error.message || ""))) return null;
+      throw r.error;
+    }
     return r.data && r.data.user || null;
   }
   async function loadData(client, uid) {

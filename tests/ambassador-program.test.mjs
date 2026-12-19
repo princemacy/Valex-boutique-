@@ -227,3 +227,18 @@ test("Ambassador partnership rules must be accepted and acceptance is recorded a
   assert.match(applicationRulesMigration, /BEFORE UPDATE OR DELETE ON private\.influencer_ambassador_terms_acceptances/);
   assert.match(applicationRulesMigration, /REVOKE ALL ON TABLE private\.influencer_ambassador_terms_acceptances FROM PUBLIC, anon, authenticated/);
 });
+
+
+test("la WebView sans session affiche la connexion au lieu de propager Auth session missing", () => {
+  assert.match(account, /await auth\.getSession\(\)/);
+  assert.match(account, /!sessionResult\.data\?\.session\?\.access_token/);
+  assert.match(account, /auth session missing\|session missing/i);
+  assert.match(account, /Connectez-vous à votre compte VAlex pour accéder à votre espace Ambassadeur/);
+});
+
+test("une candidature approuvée ouvre le tableau de bord et ne rend plus le formulaire", () => {
+  assert.match(account, /const isApproved = application\?\.status === "approved"/);
+  assert.match(account, /isApproved \? "Tableau de bord Ambassadeur"/);
+  assert.match(account, /if \(!application \|\| application\.status === "rejected" \|\| needsRulesUpdate\)/);
+  assert.match(account, /heading\.textContent = "Tableau de bord Ambassadeur"/);
+});
