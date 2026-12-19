@@ -2319,4 +2319,10 @@ test("les sélecteurs de variantes vendeur et acheteur utilisent des listes comp
   assert.match(html, /#vlist\{max-height:720px;overflow-y:auto/);
   assert.match(html, /product_variants\(/);
   assert.match(html, /variant_id:variantId/);
+  assert.match(html, /list="cll"/);
+  assert.match(html, /id="cll"/);
+  assert.match(html, /Number.isInteger\(stock\)/);
+  assert.match(html, /d.vars.length>MAX_PRODUCT_VARIANTS/);
+  assert.match(html, /stock:0,measures/);
+  assert.ok(html.indexOf('id="vColor"') < html.indexOf('id="vSize"'));
 });
