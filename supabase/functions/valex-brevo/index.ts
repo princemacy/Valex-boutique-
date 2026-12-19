@@ -11,7 +11,7 @@ const SITE_URL = "https://valexboutique.store";
 const DISPATCH_HEADER = "x-valex-brevo-dispatch-key";
 function isTransactionalKind(kind: string): boolean {
   return /^(order|money|support|security|ads|storage)$/.test(kind)
-    || /^(order_|money_|payment_|withdrawal_|refund_|dispute_|support_|security_|ad_|storage_|challenge_|influencer_)/.test(kind);
+    || /^(order_|money_|payment_|withdrawal_|refund_|dispute_|support_|security_|ad_|storage_|challenge_|influencer_|product_)/.test(kind);
 }
 function kindLabel(kind: string): string {
   if (/^(order_)/.test(kind)) return "commande";
@@ -21,6 +21,7 @@ function kindLabel(kind: string): string {
   if (/^(security_)/.test(kind)) return "sécurité";
   if (/^(ad_)/.test(kind)) return "publicité";
   if (/^(storage_)/.test(kind)) return "média";
+  if (/^(product_)/.test(kind)) return "produit";
   if (/^(challenge_|influencer_)/.test(kind)) return "défi et programme influenceur";
   return kind;
 }
