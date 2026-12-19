@@ -465,7 +465,7 @@ test("les anciennes exigences rouges ne bloquent plus la publication frontend", 
 });
 
 
-test("la route accueil preserve le script principal sans patch legacy et retire seulement les modules reinjectes", () => {
+test("la route accueil preserve le script principal, applique le patch vendeur et retire les modules reinjectes", () => {
   const worker = site("_worker.js");
   const start = worker.indexOf("function homepageFeatureScriptHandler()");
   const end = worker.indexOf("function checkoutScriptHandler()", start);
@@ -493,8 +493,8 @@ test("la route accueil preserve le script principal sans patch legacy et retire 
   const homeStart = worker.indexOf("async function homeMeta(res, origin) {");
   const homeEnd = worker.indexOf("async function publicPageMeta", homeStart);
   const home = worker.slice(homeStart, homeEnd);
-  assert.ok(home.includes("homepageFeatureScriptHandler()"));
-  assert.equal(home.includes("checkoutScriptHandler()"), false);
+  assert.ok(home.includes("checkoutScriptHandler()"));
+  assert.equal(home.includes("homepageFeatureScriptHandler()"), false);
 
   const injectStart = worker.indexOf("function inject(");
   const injectEnd = worker.indexOf("async function homeMeta", injectStart);
@@ -617,6 +617,18 @@ test("la description doit être renseignée et l'IA la rédige en kreyòl", () =
   assert.match(form, /id="pD" required/);
   assert.match(form, /callAI\('describe',[\s\S]*language:'ht'/);
   assert.match(form, /!String\(d\.description\|\|''\)\.trim\(\)/);
+});
+
+test("la page principale de l’application exécute le transformateur du formulaire vendeur", () => {
+  const worker = site("_worker.js");
+  const start = worker.indexOf("async function homeMeta(res, origin)");
+  const end = worker.indexOf("async function publicPageMeta", start);
+  assert.ok(start >= 0 && end > start, "homeMeta doit être présent avant publicPageMeta");
+  const home = worker.slice(start, end);
+  assert.ok(home.includes('.on("script", checkoutScriptHandler())'));
+  assert.ok(!home.includes('.on("script", homepageFeatureScriptHandler())'));
+  assert.ok(worker.includes("function checkoutScriptHandler()"));
+  assert.ok(worker.includes("function patchProductPublishingUX(source)"));
 });
 
 test("le commentaire historique ne bloque pas l’injection du formulaire vendeur", () => {
