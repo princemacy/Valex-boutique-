@@ -843,8 +843,31 @@ async function walletWithdrawCreate(req: Request, body: Record<string, unknown>,
   }
   const feeCents = Math.round(amountCents * 500 / 10000);
   const totalWalletDebit = amountCents + feeCents;
-  const wallet = await db.from("buyer_wallets").select("balance_cents").eq("user_id", userId).maybeSingle();
-  if (wallet.error || !wallet.data || Number(wallet.data.balance_cents) < totalWalletDebit) {
+  const wallet = await db.from("wallet_accounts").select("available_cents").eq("user_id", userId).maybeSingle();
+  if (wallet.error) {
+    return out({ ok: false, error: "Impossible de vérifier le solde disponible VALEX. Aucun montant n’a été débité." }, 503, origin);
+  }
+
+  let availableCents = wallet.data ? Number(wallet.data.available_cents) : null;
+  if (availableCents === null) {
+    // Deploy-before-migration compatibility: read the legacy balance only when
+    // no unified account exists yet. The migration creates a wallet_accounts
+    // row for every legacy buyer wallet and revokes all writes to buyer_wallets.
+    const legacy = await db.from("buyer_wallets").select("balance_cents").eq("user_id", userId).maybeSingle();
+    if (legacy.error) {
+      return out({ ok: false, error: "Impossible de vérifier le solde disponible VALEX. Aucun montant n’a été débité." }, 503, origin);
+    }
+    availableCents = legacy.data ? Number(legacy.data.balance_cents) : 0;
+
+    // A concurrent migration may have created the unified account while the
+    // legacy lookup waited for the table lock. Prefer the newly committed account.
+    if (!legacy.data || availableCents === 0) {
+      const retry = await db.from("wallet_accounts").select("available_cents").eq("user_id", userId).maybeSingle();
+      if (!retry.error && retry.data) availableCents = Number(retry.data.available_cents);
+    }
+  }
+
+  if (!Number.isFinite(availableCents) || availableCents < totalWalletDebit) {
     return out({ ok: false, error: "Solde VALEX insuffisant pour le montant demandé et les frais VALEX de 5 %." }, 422, origin);
   }
 

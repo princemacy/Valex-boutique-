@@ -26,7 +26,7 @@ test("the wallet displays the exact VAlex format +(487) followed by the account 
   assert.match(wallet, /\+\(\$\{esc\(S\.identifier\|\|"487"\)\}\) \$\{esc\(S\.identity\)\}/);
   assert.ok(wallet.includes("/^[1-9][0-9]{6}$/"));
   assert.match(wallet, /placeholder="\+\(487\) 1234567 ou @nom"/);
-  assert.ok(page.includes("buyer-wallet.js?v=20261217-identifier-format1"));
+  assert.ok(page.includes("buyer-wallet.js?v=20261219-two-balances"));
   assert.match(page, /\.identity-values\{/);
 });
 
@@ -52,7 +52,7 @@ test("the embedded wallet and production smoke test use the new cache version", 
   const loader = read("../site/account-wallet.js");
   const page = read("../site/index.html");
   const smoke = read("../scripts/smoke-production.mjs");
-  assert.ok(loader.includes("20261217-identifier-format1"));
-  assert.ok(page.includes("account-wallet.js?v=20261217-identifier-format1"));
-  assert.ok(smoke.includes("account-wallet.js?v=20261217-identifier-format1"));
+  assert.ok(loader.includes("20261219-two-balances"));
+  assert.ok(page.includes("account-wallet.js?v=20261219-two-balances"));
+  assert.ok(smoke.includes("account-wallet.js?v=20261219-two-balances"));
 });

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#FFFFFF">
-<title>Mon portefeuille acheteur · VAlex</title>
+<title>Mon portefeuille VALEX · VAlex</title>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
 <style>
 :root{--ink:#141414;--mut:#5F5F5F;--line:#E6E6E6;--acc:#C84600;--ok:#0E7A3E;--bad:#B3261E}
@@ -46,6 +46,7 @@ h2.s{font-size:15px;font-weight:700}
 .bal i{font-style:normal;font-weight:700;opacity:.85}
 .eye{width:44px;height:44px;margin:-8px -10px -8px 0;border:0;background:none;color:inherit;display:flex;align-items:center;justify-content:center}
 .foot{margin-top:6px;font-size:12px;font-weight:500;display:flex;justify-content:space-between;align-items:center}
+.wallet-balance-secondary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:6px;margin-top:4px;border-top:1px solid rgba(0,0,0,.12);font-size:13px;line-height:1.15}.wallet-balance-secondary__label{display:flex;flex-direction:column;gap:3px}.wallet-balance-secondary__label span{font-size:11px;font-weight:700}.wallet-balance-secondary__label small{font-size:9px;font-weight:500;opacity:.78}.wallet-balance-secondary strong{font-size:14px;font-weight:800;white-space:nowrap}.wallet-balance-secondary i{font-size:9px;font-style:normal;margin-left:3px}
 
 
 
@@ -204,7 +205,7 @@ button.tx{width:100%;background:none;border:0;text-align:left;font:inherit;color
 <main>
   <div>
     <h1>Mon portefeuille</h1>
-    <p class="sub">Portefeuille réservé aux achats VAlex. Il est indépendant des revenus et retraits du portefeuille vendeur.</p>
+    <p class="sub">Un seul portefeuille VALEX pour vos achats, vos transferts et vos revenus. Le solde disponible est utilisable ; le solde bloqué reste réservé jusqu’à la résolution de l’opération.</p>
   </div>
   <div class="alert" id="alert" role="alert" hidden><span id="alerttxt"></span><button id="retry">Actualiser</button></div>
   <div id="card" class="card sk" role="group" aria-label="Carte du portefeuille" aria-busy="true"></div>
@@ -219,10 +220,10 @@ button.tx{width:100%;background:none;border:0;text-align:left;font:inherit;color
     <div class="flt" id="flt"></div>
     <div id="txs"></div>
   </section>
-  <div class="note"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Le solde est crédité uniquement après confirmation du paiement par VAlex. Ne partagez jamais vos codes MonCash ou NatCash.</span></div>
+  <div class="note"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Le solde disponible peut être dépensé ou retiré. Le solde bloqué correspond aux fonds réservés, notamment aux retraits en cours et aux revenus de vente en attente. Une vente confirmée est libérée au disponible ; un retrait payé est décaissé, tandis qu’un retrait refusé ou annulé est restitué. Ne partagez jamais vos codes MonCash ou NatCash.</span></div>
 </main>
 <div class="ov" id="ov" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="st"><div class="grab"></div><h2 id="st"></h2><div id="sb"></div></div></div>
 <div class="toast" id="toast" role="status" hidden></div>
-<script src="/buyer-wallet.js?v=20261217-identifier-format1"></script>
+<script src="/buyer-wallet.js?v=20261219-two-balances"></script>
 </body>
 </html>
