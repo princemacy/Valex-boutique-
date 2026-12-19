@@ -60,7 +60,7 @@ ALTER TABLE public.products
   ADD CONSTRAINT products_child_metadata_requires_enfant
   CHECK (
     (kid_gender IS NULL AND age_group IS NULL)
-    OR audience = 'enfant'
+    OR audience IS NOT DISTINCT FROM 'enfant'
   ) NOT VALID;
 
 ALTER TABLE public.products
