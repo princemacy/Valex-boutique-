@@ -1392,7 +1392,7 @@ test("le portefeuille acheteur utilise son écran dédié et les opérations sé
   assert.match(buyerWalletJs, /buyer_wallet_withdraw_create/);
   assert.match(buyerWalletJs, /buyer_wallet_transactions/);
   assert.match(buyerWallet, /Un seul portefeuille VALEX/);
-  assert.match(buyerWallet, /Solde bloqué/);
+  assert.match(buyerWalletJs, /Solde bloqué/);
   assert.match(buyerWalletJs, /blocked_gds/);
   assert.match(buyerWalletJs, /total_gds/);
   assert.match(buyerWalletJs, /tierOf\(S\.total\)/);
