@@ -435,7 +435,7 @@ async function renderAmbassadorSection(page, client, user, application) {
       "Décrivez en une seule réponse le public que vous souhaitez toucher, les contenus que vous allez créer et la manière dont vous présenterez les boutiques et leurs produits."
     );
     goal.required = true;
-    goal.maxLength = 1800;
+    goal.maxLength = 1500;
     goal.minLength = 50;
 
     const methodsCard = card(form, "4. Les formats que vous êtes prêt(e) à utiliser", "Sélectionnez uniquement les actions que vous êtes réellement en mesure de réaliser.");
