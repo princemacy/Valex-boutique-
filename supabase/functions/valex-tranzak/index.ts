@@ -843,8 +843,8 @@ async function walletWithdrawCreate(req: Request, body: Record<string, unknown>,
   }
   const feeCents = Math.round(amountCents * 500 / 10000);
   const totalWalletDebit = amountCents + feeCents;
-  const wallet = await db.from("buyer_wallets").select("balance_cents").eq("user_id", userId).maybeSingle();
-  if (wallet.error || !wallet.data || Number(wallet.data.balance_cents) < totalWalletDebit) {
+  const wallet = await db.from("wallet_accounts").select("available_cents").eq("user_id", userId).maybeSingle();
+  if (wallet.error || !wallet.data || Number(wallet.data.available_cents) < totalWalletDebit) {
     return out({ ok: false, error: "Solde VALEX insuffisant pour le montant demandé et les frais VALEX de 5 %." }, 422, origin);
   }
 

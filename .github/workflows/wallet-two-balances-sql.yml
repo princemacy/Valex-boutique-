@@ -1,0 +1,46 @@
+name: Wallet available and blocked isolated SQL
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/migrations/*unify_wallet_available_blocked.sql"
+      - "tests/sql/wallet-two-balances-*.sql"
+      - ".github/workflows/wallet-two-balances-sql.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wallet-migration-smoke:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: valex_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d valex_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Prepare disposable wallet schema
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d valex_test -v ON_ERROR_STOP=1 -f tests/sql/wallet-two-balances-setup.sql
+      - name: Apply wallet unification migration
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d valex_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261219185500_unify_wallet_available_blocked.sql
+      - name: Verify balances, fees, withdrawals, and permissions
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d valex_test -v ON_ERROR_STOP=1 -f tests/sql/wallet-two-balances-test.sql
