@@ -137,9 +137,9 @@ test("Ambassadeur install page offers a real Android APK download and labels the
   assert.match(installPage, /releases\/download\/ambassador-test-latest\/ambassadeur-valex-android-test\.apk/);
   assert.match(installPage, /Télécharger l’application Android/);
   assert.match(installPage, /candidature Ambassadeur est approuvée/);
-  assert.match(ambassadorAndroidWorkflow, /RELEASE_APK="ambassadeur-valex-android-test\\.apk"/);
-  assert.match(ambassadorAndroidWorkflow, /cp "\\$APK" "\\$RELEASE_APK"/);
-  assert.match(ambassadorAndroidWorkflow, /gh release upload "\\$TAG" "\\$RELEASE_APK"/);
+  assert.match(ambassadorAndroidWorkflow, /RELEASE_APK="ambassadeur-valex-android-test\.apk"/);
+  assert.match(ambassadorAndroidWorkflow, /cp "\$APK" "\$RELEASE_APK"/);
+  assert.match(ambassadorAndroidWorkflow, /gh release upload "\$TAG" "\$RELEASE_APK"/);
   assert.match(ambassadorAndroidWorkflow, /--clobber/);
 });
 
