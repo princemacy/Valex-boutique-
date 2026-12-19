@@ -2300,3 +2300,23 @@ test("les noms publics de boutiques peuvent se répéter sans partager la même 
   assert.match(migration, /left\(v_base, 55\) \|\| '-' \|\| v_n::text/i);
   assert.match(migration, /return jsonb_build_object\([\s\S]*?'shop_id'[\s\S]*?'slug'/i);
 });
+
+
+test("les sélecteurs de variantes vendeur et acheteur utilisent des listes compactes et recherchables", () => {
+  const html = site("index.html");
+  assert.match(html, /const MAX_PRODUCT_VARIANTS=500/);
+  assert.match(html, /data-bgroup="color"/);
+  assert.match(html, /data-bgroup="size"/);
+  assert.match(html, /data-bsearch="color"/);
+  assert.match(html, /data-bsearch="size"/);
+  assert.match(html, /data-badd="color"/);
+  assert.match(html, /data-badd="size"/);
+  assert.match(html, /data-bselect-visible="color"/);
+  assert.match(html, /data-bselect-visible="size"/);
+  assert.match(html, /id="vColorSearch"/);
+  assert.match(html, /id="vSizeSearch"/);
+  assert.match(html, /vselect__list/);
+  assert.match(html, /#vlist\{max-height:720px;overflow-y:auto/);
+  assert.match(html, /product_variants\(/);
+  assert.match(html, /variant_id:variantId/);
+});
