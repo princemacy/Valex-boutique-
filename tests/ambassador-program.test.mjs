@@ -9,6 +9,7 @@ const migration = read("sql/2026-12-16-ambassador-program-end-to-end.sql");
 const applicationV2 = read("sql/2026-12-17-ambassador-application-details.sql");
 const commissionMigration = read("sql/2026-12-17-ambassador-seller-selected-commission-2-25.sql");
 const installPage = read("site/ambassadeur-install.html");
+const ambassadorAndroidWorkflow = read(".github/workflows/build-ambassador-android.yml");
 const installManifest = JSON.parse(read("site/ambassador.webmanifest"));
 const ambassadorReview = read("supabase/functions/valex-ambassador-review/index.ts");
 const ambassadorPolicy = read("supabase/functions/valex-ambassador-review/policy.mjs");
@@ -128,6 +129,16 @@ test("Ambassadeur VAlex has a separate install identity and entry point", () => 
   assert.match(installPage, /Installer l’application/);
   assert.match(installPage, /ambassador\.webmanifest/);
   assert.match(installPage, /ambassador-icon\.svg/);
+});
+
+
+test("Ambassadeur install page offers a real Android APK download and labels the test build", () => {
+  assert.match(installPage, /id="download-apk"/);
+  assert.match(installPage, /releases\/download\/ambassador-test-latest\/ambassadeur-valex-android-test\.apk/);
+  assert.match(installPage, /Télécharger l’application Android/);
+  assert.match(installPage, /candidature Ambassadeur est approuvée/);
+  assert.match(ambassadorAndroidWorkflow, /gh release upload/);
+  assert.match(ambassadorAndroidWorkflow, /--clobber/);
 });
 
 test("le vendeur choisit librement le taux Ambassadeur entre 2 % et 25 % inclus", () => {
