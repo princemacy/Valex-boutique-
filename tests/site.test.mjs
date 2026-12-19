@@ -694,7 +694,7 @@ test("la migration SQL verrouille les marqueurs enfants et le public des sous-ra
   assert.match(migration, /mode-hauts-homme/);
   assert.match(migration, /chaussures-femme/);
   assert.match(migration, /chaussures-homme/);
-  assert.match(migration, /audience = 'enfant'/);
+  assert.match(migration, /audience IS NOT DISTINCT FROM 'enfant'/);
   assert.match(migration, /status::text = 'published'/);
   assert.match(migration, /products_child_metadata_requires_enfant/);
 });
