@@ -9,7 +9,7 @@
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
 // Invalidation explicite du cache précédent (v62 : correction de la candidature Ambassadeur et des liens sociaux).
-const CACHE = "valex-static-v63";
+const CACHE = "valex-static-v64";
 const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
 const PUBLIC_IMAGE_CACHE_LIMIT = 50;
 const PUBLIC_IMAGE_MAX_BYTES = 1000000;
@@ -28,6 +28,9 @@ const PRECACHE = [
   "/pwa.js?v=20261211-force-update",
   "/push-core.mjs",
   "/push.js?v=20261214-subscription-recovery1",
+  "/notification-prefs.js?v=20261219-email-preferences1",
+  "/notification-prefs-core.mjs?v=20261219-email-preferences1",
+  "/push-core.mjs?v=20261219-email-preferences1",
   "/locale.js?v=20261219-no-language-toggle1",
   "/account-programs.js?v=20261219-ambassador-form-reliability1",
   "/ambassador-192.svg",
