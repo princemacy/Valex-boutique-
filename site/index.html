@@ -3097,12 +3097,12 @@ const V={
         '<span class="badge badge--draft">'+esc(cat.label||'')+'</span>'+
         (stock>0?'<span class="badge badge--live"><span class="dot"></span>'+stock+' disponible'+(stock>1?'s':'')+'</span>':'<span class="badge badge--out">Épuisé</span>')+'</div>'+
 
-        (sizes.length?'<div class="enter" style="margin-top:16px"><strong class="t-h3">Taille</strong><div class="vpick" id="vSize">'+
+        (sizes.length?'<div class="enter" style="margin-top:16px"><details class="vselect" id="vSize"><summary><span class="vselect__summary"><small>Taille / modèle</small><strong>'+(sel&&sel.size?esc(sel.size):'Choisir une taille ou un modèle')+'</strong></span><span class="vselect__change">Modifier</span></summary><div class="vselect__panel"><input class="vselect__search" id="vSizeSearch" type="search" placeholder="Rechercher une taille ou un modèle…" aria-label="Rechercher une taille ou un modèle"><div class="vpick vselect__list">'+
           sizes.map(s=>{const av=variants.some(v=>v.size===s&&v.stock>0);
-            return '<button data-size="'+attr(s)+'"'+(sel&&sel.size===s?' class="on"':'')+(av?'':' disabled')+'>'+esc(s)+'</button>';}).join('')+'</div></div>':'')+
-        (colors.length?'<div class="enter" style="margin-top:14px"><strong class="t-h3">Couleur</strong><div class="vpick" id="vColor">'+
+            return '<button type="button" data-size="'+attr(s)+'"'+(sel&&sel.size===s?' class="on"':'')+(av?'':' disabled')+'>'+esc(s)+'</button>';}).join('')+'</div><p class="vselect__empty" data-vempty="size" hidden>Aucun résultat.</p></div></details></div>':'')+
+        (colors.length?'<div class="enter" style="margin-top:14px"><details class="vselect" id="vColor"><summary><span class="vselect__summary"><small>Couleur</small><strong>'+(sel&&sel.color?esc(sel.color):'Choisir une couleur')+'</strong></span><span class="vselect__change">Modifier</span></summary><div class="vselect__panel"><input class="vselect__search" id="vColorSearch" type="search" placeholder="Rechercher une couleur…" aria-label="Rechercher une couleur"><div class="vpick vselect__list">'+
           colors.map(c=>{const av=variants.some(v=>v.color===c&&v.stock>0);
-            return '<button data-color="'+attr(c)+'"'+(sel&&sel.color===c?' class="on"':'')+(av?'':' disabled')+'>'+esc(c)+'</button>';}).join('')+'</div></div>':'')+
+            return '<button type="button" data-color="'+attr(c)+'"'+(sel&&sel.color===c?' class="on"':'')+(av?'':' disabled')+'>'+esc(c)+'</button>';}).join('')+'</div><p class="vselect__empty" data-vempty="color" hidden>Aucun résultat.</p></div></details></div>':'')+
 
         (p.description?'<p class="enter" style="margin-top:16px;font-size:14.5px;color:var(--ink-2);line-height:1.65;max-width:62ch">'+esc(p.description)+'</p>':'')+
 
@@ -3135,14 +3135,31 @@ const V={
       $$('.gal__thumbs button').forEach(b=>b.onclick=()=>{
         $('#galMain').innerHTML='<img src="'+attr(prodImg(images[b.dataset.i].storage_path))+'" alt="">';
         $$('.gal__thumbs button').forEach(x=>x.classList.toggle('on',x===b));});
-      $$('#vSize button').forEach(b=>b.onclick=()=>{
-        const nv=variants.find(v=>v.size===b.dataset.size&&(!sel||!sel.color||v.color===sel.color)&&v.stock>0)
-              ||variants.find(v=>v.size===b.dataset.size&&v.stock>0);
-        if(nv){sel=nv;render();}});
-      $$('#vColor button').forEach(b=>b.onclick=()=>{
-        const nv=variants.find(v=>v.color===b.dataset.color&&(!sel||!sel.size||v.size===sel.size)&&v.stock>0)
-              ||variants.find(v=>v.color===b.dataset.color&&v.stock>0);
-        if(nv){sel=nv;render();}});
+      const bindVariantPicker=(id,kind)=>{
+        const box=$('#'+id);if(!box)return;
+        const search=box.querySelector('.vselect__search'),buttons=Array.from(box.querySelectorAll('button[data-'+kind+']'));
+        const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+        const filter=()=>{
+          const query=normalize(search&&search.value);let visible=0;
+          buttons.forEach(button=>{const show=!query||normalize(button.dataset[kind]).includes(query);button.hidden=!show;if(show)visible++;});
+          const empty=box.querySelector('[data-vempty]');if(empty)empty.hidden=visible>0;
+        };
+        if(search)search.addEventListener('input',filter);
+        buttons.forEach(button=>button.addEventListener('click',()=>{
+          let nextVariant=null;
+          if(kind==='size'){
+            nextVariant=variants.find(v=>v.size===button.dataset.size&&(!sel||!sel.color||v.color===sel.color)&&v.stock>0)
+              ||variants.find(v=>v.size===button.dataset.size&&v.stock>0);
+          }else{
+            nextVariant=variants.find(v=>v.color===button.dataset.color&&(!sel||!sel.size||v.size===sel.size)&&v.stock>0)
+              ||variants.find(v=>v.color===button.dataset.color&&v.stock>0);
+          }
+          if(nextVariant){sel=nextVariant;render();}
+        }));
+        filter();
+      };
+      bindVariantPicker('vSize','size');
+      bindVariantPicker('vColor','color');
       const ac=$('#addCart'); if(ac)ac.onclick=()=>{
         if(!sel)return toast('Choisissez une variante.');
         const line=S.cart.find(x=>x.variantId===sel.id);
