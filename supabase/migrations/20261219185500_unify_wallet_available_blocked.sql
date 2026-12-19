@@ -187,7 +187,7 @@ BEGIN
     RAISE EXCEPTION 'Recharge non confirmée par un prestataire autorisé.';
   END IF;
 
-  PERFORM pg_advisory_xact_lock(hashtextextended(p_user::text || ':' || p_key, 0));
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_key, 0));
 
   SELECT * INTO old
   FROM public.buyer_wallet_transactions
@@ -505,7 +505,7 @@ BEGIN
     RAISE EXCEPTION 'Moyen ou numéro de retrait invalide.';
   END IF;
 
-  PERFORM pg_advisory_xact_lock(hashtextextended(p_user::text || ':' || p_key, 0));
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_key, 0));
 
   SELECT * INTO x
   FROM public.buyer_wallet_withdrawals
