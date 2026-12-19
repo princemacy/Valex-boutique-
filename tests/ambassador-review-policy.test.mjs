@@ -171,3 +171,30 @@ test("old or missing rules consent can never receive automatic approval", () => 
   assert.equal(result.status, "manual_review");
   assert.match(result.admin_notes_fr, /version actuelle des règles/i);
 });
+
+test("profile share links with tracking parameters remain valid and normalize safely", () => {
+  const cases = [
+    ["instagram","@valex_creator","https://www.instagram.com/valex_creator/?igsh=MTF4Y2Qx"],
+    ["tiktok","valex_creator","https://www.tiktok.com/@valex_creator?is_from_webapp=1&sender_device=pc"],
+    ["youtube","@valex_creator","https://www.youtube.com/@valex_creator?si=tracking-code"],
+    ["twitch","valex_creator","https://www.twitch.tv/valex_creator?tt_content=profile"],
+    ["x","valex_creator","https://x.com/valex_creator?utm_source=share"],
+    ["facebook","123456789","https://www.facebook.com/profile.php?id=123456789&ref=share"]
+  ];
+  for (const [platform, handle, url] of cases) {
+    const result = validateAmbassadorProfile(platform, handle, url);
+    assert.equal(result.ok, true, platform + " should accept a valid profile share URL");
+    assert.doesNotMatch(result.normalizedUrl, /utm_|igsh=|sender_device=|tt_content=|si=tracking/);
+  }
+  assert.equal(
+    validateAmbassadorProfile("facebook","123456789","https://www.facebook.com/profile.php?id=123456789&ref=share").normalizedUrl,
+    "https://www.facebook.com/profile.php?id=123456789"
+  );
+});
+
+test("profile validator rejects lookalike domains and mismatched accounts", () => {
+  assert.equal(validateAmbassadorProfile("instagram","valex_creator","https://instagram.com.evil.example/valex_creator/").ok,false);
+  assert.equal(validateAmbassadorProfile("tiktok","other_creator","https://www.tiktok.com/@valex_creator?share=1").ok,false);
+  assert.equal(validateAmbassadorProfile("youtube","valex_creator","https://www.youtube.com/channel/UCabc?feature=shared").ok,false);
+  assert.equal(validateAmbassadorProfile("youtube","UCabc","https://www.youtube.com/channel/UCabc?feature=shared").ok,true);
+});
