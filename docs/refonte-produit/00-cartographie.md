@@ -230,10 +230,16 @@ Images et contrôle IA : le formulaire charge des photos liées au produit, puis
 
 La base active contient 39 catégories actives : 8 rayons racines et 31 sous-catégories. `loadCategories()` charge les catégories actives, sépare les racines `S.rayons` et remplit `S.subs` (`site/index.html:2348-2375`). `subsOf()` et `catBySlug()` servent aux sélecteurs (`site/index.html:2376-2378`).
 
-Rayons racines présents :
+Rayons racines et sous-catégories actifs (liste complète relevée dans la base) :
 
-- Vêtements (`mode`) : Hauts femme, Robes et jupes, Pantalons et shorts femme, T-shirts et chemises homme, Pantalons et shorts homme, Ensembles et tenues.
-- Chaussures (`chaussures`) ; Sacs et accessoires (`sacs`) ; Téléphones et électronique (`tech`) ; Beauté et soins (`beaute`) ; Maison et cuisine (`maison`) ; Bébé et enfant (`bebe`) ; Autres (`autre`).
+- **Vêtements (`mode`)** : Hauts femme (`mode-hauts-femme`), Robes et jupes (`mode-robes`), Pantalons et shorts femme (`mode-bas-femme`), T-shirts et chemises homme (`mode-hauts-homme`), Pantalons et shorts homme (`mode-bas-homme`), Ensembles et tenues (`mode-ensembles`).
+- **Chaussures (`chaussures`)** : Baskets, Chaussures femme, Chaussures homme, Sandales et claquettes.
+- **Sacs et accessoires (`sacs`)** : Sacs à main, Sacs à dos, Bijoux et montres, Lunettes/casquettes/ceintures.
+- **Téléphones et électronique (`tech`)** : Téléphones, Écouteurs et casques, Chargeurs et accessoires, Ordinateurs et tablettes.
+- **Beauté et soins (`beaute`)** : Parfums, Maquillage, Cheveux et perruques, Soins du corps.
+- **Maison et cuisine (`maison`)** : Cuisine, Décoration, Électroménager.
+- **Bébé et enfant (`bebe`)** : Vêtements enfant (`bebe-vetements`), Jouets, Soins bébé.
+- **Autres (`autre`)** : Sport, Livres et école, Divers.
 
 Les catégories ont `parent_id`, `slug`, `label` et `measure_profile`, mais **pas de colonne audience/sexe**. Les slugs `mode-bas-femme`, `mode-bas-homme` et `bebe-vetements` ne sont donc pas liés par contrainte DB à `products.audience` ou `kid_gender`.
 
@@ -262,13 +268,13 @@ Recherche effectuée dans les fichiers principaux (`site/index.html`, `site/_wor
 |---|---|
 | « couleur fiche » | `site/index.html:8464-8468`, fonction `colorLabelHTML(d)` (`#pCol`) ; helper non appelé par `T.info`. |
 | Équivalent kreyòl | `site/locale.js:253` : « Koulè fich sa a » pour « Couleur de cette fiche ». Entrée de dictionnaire, pas un contrôle actuellement rendu. |
-| Maximum client / jour | `site/locale.js:251` : « Maximum par client et par jour » / « Maksimòm pou chak kliyan pa jou ». `site/index.html:3715,3997` hydratation/sauvegarde de `max_per_buyer`; `10596-10597` affiche « Maximum X par client ». Base active : trigger `order_items_max`, fonction `guard_max_per_buyer()`, fenêtre glissante de 24 h. |
-| `caisse` | Contrôle historique : `site/index.html:8648-8653`, `UNITS` / `sellUnitHTML(d)`; traduction `site/locale.js:246`. Les autres correspondances de la chaîne « caisse » dans `site/index.html:3103,3245,3513,4102,5240,5417` sont des verbes / messages d’encaissement, pas des unités de vente. |
-| `carton` | Lot 12 : `site/index.html:3856-3857` ; unité historique : `8648-8649` ; traduction : `site/locale.js:247`. |
+| Maximum client / jour | Libellé traduit : `site/locale.js:251` (« Maximum par client et par jour » / « Maksimòm pou chak kliyan pa jou »). Lecture/écriture : `site/index.html:3715,3997`. Affichage acheteur : `site/index.html:10596-10597`. L’API produit sélectionne puis expose `max_per_buyer` (`supabase/functions/valex-product-api/index.ts:15,40`). Base : trigger `order_items_max` et fonction `guard_max_per_buyer()` (voir le risque de dépassement dans une même commande ci-dessus). Le test actuel affirme l’absence du contrôle vendeur `pMax` dans le formulaire (`tests/site.test.mjs:644-659`). |
+| `caisse` | Mot exact uniquement dans le helper d’unité de vente : commentaire `site/index.html:8648`, entrée `UNITS.caisse` `8649`, libellé de secours dans le calcul du champ `pN` `8652`. Traduction : `site/locale.js:246`. Les formes « encaisse », « encaisser » et « encaissement » ne sont pas le mot exact `caisse`.
+| `carton` | Champ lot de 12 pièces / carton (`site/index.html:3856-3857`), helper unité de vente (`8648-8649`). Traduction : `site/locale.js:247`. Le mot est aussi présent dans l’aide du lot de prix (`3853`). |
 | `sac` | Unité historique : `site/index.html:8649`, traduction `site/locale.js:249`. Autres usages sémantiques : profil mesure sac `site/index.html:2098`, rayon/icone sacs `2102`, onglets rayon `6064-6065,6603`, exemple de recherche `8146`, synonyme IA créole `8308`. Hors formulaire : sac de marque animé dans `site/loading-animations.css:1,70` et `site/loading-animations.js:1` ; fixtures « Sac en cuir » dans `tests/site.test.mjs:37,39-40,64` et test d’animation dans `tests/ai-studio-entry.test.mjs:27`. |
 | `lot3` | `site/index.html:3712-3713` hydratation ; `3772` collecte ; `3854-3855` champ ; `3919` ajout variante ; `3925` calcul aperçu ; `4015,4030` sauvegarde SQL ; `5977` aperçu panier ; `6296` calcul du total ; `6366` choix du lot ; `6579,6581` génération de variantes dans le sélecteur. |
 | `lot12` | `site/index.html:3712-3713,3772,3856-3857,3919,3925,4015,4030,6295,6366,6579,6581` ; mêmes étapes que `lot3`, avec lot de 12 / carton. |
-| « Article 1 » / « Atik 1 » | **Introuvable** dans les fichiers SPA, Worker, locale et Edge Function examinés ; recherche des chaînes exactes sans résultat. Le champ réellement injecté est « Nom de la pièce 1 » (`site/_worker.js:280`, runtime virtuel ligne 27). |
+| « Article 1 » / « Atik 1 » | **Introuvable** comme chaînes exactes dans la SPA, le Worker, le dictionnaire, l’Edge Function et les tests. Le libellé dynamique réellement rendu est `Nom de la pièce ${i+1}` dans le runtime Worker (`site/_worker.js:280`, runtime virtuel ligne 27) : la première ligne devient « Nom de la pièce 1 ». |
 | `vx-piece-mode` | Worker uniquement : `site/_worker.js:280`, runtime virtuel lignes 36-37 (radios), 191 (lecture), 205-207 (gestion du changement). Pas de champ littéral dans `site/index.html` ni le dictionnaire. |
 | `v0_price`, `v0_stock`, `v0_lot3`, `v0_lot12` | **Aucune chaîne littérale** trouvée. Les identifiants sont créés dynamiquement dans `vrow(v,i,f)` (`site/index.html:3839-3862`) avec l’index `i` ; la ligne initiale (`i=0`) donne les quatre IDs demandés. |
 | `vx-limit-department` | Worker uniquement : `site/_worker.js:280`, runtime virtuel lignes 53-55 (contrôle), 194 et 209 (lecture / événement). |
@@ -296,7 +302,7 @@ Recherche effectuée dans les fichiers principaux (`site/index.html`, `site/_wor
 
 1. **P0 — Cohérence taxonomie/public :** définir une seule règle métier pour catégorie, public, `kid_gender` et âge. Si l’IA propose `unknown` ou faible confiance, demander une confirmation ; si la sous-catégorie change de rayon, synchroniser `pR` et `pS`. Ajouter une validation serveur / DB qui refuse les couples manifestement incohérents. Ne pas laisser `mixte` signifier « tout public » par défaut pour un vêtement enfant.
 2. **P0 — Filtres d’accueil :** décider explicitement si `mixte` doit vraiment apparaître dans Femmes et Hommes, et si un produit mixte peut apparaître dans Enfants. Aligner le feed, `AUD_FILTER`, les filtres de recherche et les tuiles d’âge.
-3. **P1 — Champs historiques :** choisir quoi faire de `color_label`, `sell_unit`, `units_per_pack` et `max_per_buyer` : les remettre dans un parcours simple et traduit, ou documenter leur dépréciation sans les écraser silencieusement. Le système DB applique déjà max par acheteur / 24 h, mais le vendeur ne peut pas régler le maximum depuis le formulaire actuel.
+3. **P1 — Champs historiques et limite d’achat :** choisir quoi faire de `color_label`, `sell_unit`, `units_per_pack` et `max_per_buyer` : les remettre dans un parcours simple et traduit, ou documenter leur dépréciation sans les écraser silencieusement. Le contrôle SQL du maximum par client existe, mais le vendeur ne peut pas régler le champ depuis le formulaire et le trigger exclut les autres lignes de la commande en cours ; corriger et tester aussi le cumul entre variantes d’une même commande.
 4. **P1 — Composition :** donner un défaut sûr `single` pour les nouveaux produits ou expliquer plus tôt pourquoi le choix est obligatoire. Garder les validations serveur additives et préserver les données historiques.
 5. **P1 — IA :** aligner les actions description et classification pour éviter deux boutons rédaction équivalents ; ne pas appliquer un public si la catégorie proposée est incompatible ou indisponible dans le rayon courant ; clarifier qu’un avis photo n’est pas une transformation et facturer en conséquence.
 9. **P1 — Limite par acheteur :** corriger `guard_max_per_buyer()` pour cumuler aussi les lignes déjà présentes dans la commande courante (ou agréger les quantités par `product_id` dans `place_order()` avant insertion). Ajouter un test avec deux variantes du même produit dont la somme dépasse la limite.
@@ -304,6 +310,10 @@ Recherche effectuée dans les fichiers principaux (`site/index.html`, `site/_wor
 6. **P1 — Langue / design :** déplacer les chaînes Worker vers i18n, compléter le kreyòl et remplacer les styles inline des blocs injectés par les classes du design system.
 7. **P2 — Robustesse Worker :** remplacer les injections basées sur les ancres textuelles fragiles par des points d’extension stables ; ajouter un test de non-régression qui vérifie l’écran final rendu, pas uniquement la présence des chaînes dans le fichier.
 8. **P2 — Sauvegarde par étapes :** `persist()` enchaîne plusieurs écritures REST (produit, variantes, images) ; un échec tardif peut laisser une fiche brouillon partiellement enregistrée. Évaluer une RPC transactionnelle de sauvegarde dans un chantier séparé, sans toucher aux paiements/portefeuille.
+
+### Contrôle supplémentaire à ajouter à la suite de l’audit
+
+Le trigger `guard_max_per_buyer()` calcule `already` avec `o.id <> new.order_id`. L’exclusion évite de compter les lignes déjà créées dans la commande actuelle. Or `place_order()` insère les éléments de `p_items` en boucle, et `order_items` n’a pas d’index/contrainte unique sur `(order_id, product_id)` : seul l’ID de ligne est unique. Un test de non-régression devrait créer une commande de test contenant deux variantes du même produit, chacune sous le maximum individuel, mais dont la somme le dépasse. Le résultat attendu est un refus de la commande entière. La fonction SQL peut être corrigée en comptant les autres lignes du même produit déjà insérées dans `new.order_id`, en plus des commandes antérieures des dernières 24 heures. Aucun test ou achat réel n’a été lancé dans cet audit.
 
 ### Trois vérifications à effectuer sur téléphone (360 px minimum)
 
