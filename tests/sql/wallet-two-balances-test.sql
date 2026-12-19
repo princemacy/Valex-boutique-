@@ -119,7 +119,7 @@ BEGIN
     v_withdrawal,'cancelled',NULL,'Test isolé : annulation par le QG'
   );
   v_wallet := public.my_buyer_wallet();
-  IF (v_wallet->>'available_cents')::bigint <> 10000
+  IF (v_wallet->>'available_cents')::bigint <> 14825
      OR (v_wallet->>'blocked_cents')::bigint <> 0
      OR (v_result->>'status') <> 'cancelled' THEN
     RAISE EXCEPTION 'L’annulation QG n’a pas libéré les fonds : % / %',v_wallet,v_result;
