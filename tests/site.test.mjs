@@ -2324,5 +2324,6 @@ test("les sélecteurs de variantes vendeur et acheteur utilisent des listes comp
   assert.match(html, /Number.isInteger\(stock\)/);
   assert.match(html, /d.vars.length>MAX_PRODUCT_VARIANTS/);
   assert.match(html, /stock:0,measures/);
+  assert.match(html, /insert\(newVariantRows\.map\(row=>row\.payload\)\)\.select\('id,size,color'\)/);
   assert.ok(html.indexOf('id="vColor"') < html.indexOf('id="vSize"'));
 });
