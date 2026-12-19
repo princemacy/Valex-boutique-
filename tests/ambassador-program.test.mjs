@@ -134,7 +134,7 @@ test("Ambassadeur VAlex has a separate install identity and entry point", () => 
 
 test("Ambassadeur install page offers a real Android APK download and clearly labels the test build", () => {
   assert.match(installPage, /id="download-apk"/);
-  assert.match(installPage, /releases\/download\/ambassador-test-latest\/ambassadeur-valex-android-test\\.apk/);
+  assert.match(installPage, /releases\/download\/ambassador-test-latest\/ambassadeur-valex-android-test\.apk/);
   assert.match(installPage, /Télécharger l’application Android/);
   assert.match(installPage, /candidature Ambassadeur est approuvée/);
   assert.match(ambassadorAndroidWorkflow, /gh release upload/);
