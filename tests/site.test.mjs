@@ -434,7 +434,7 @@ test("le compte met en avant le programme Ambassadeur et masque l’ancien accè
   assert.match(html, /src="\/account-programs\.js(?:\?[^"]*)?"/);
   assert.ok(programs.includes('const menu = host.querySelector(".lcard")'));
   assert.ok(programs.includes('ambassadorLink.id = "valex-ambassador-link"'));
-  assert.ok(programs.includes('routeLink("#/programme-ambassadeur", "Programme Ambassadeur"'));
+  assert.ok(programs.includes('routeLink("#/programme-ambassadeur", "Espace Ambassadeur"'));
   assert.ok(programs.includes('^#\\/(?:programme-ambassadeur|espace-partenaires)'));
   assert.doesNotMatch(programs, /Partenariats & influence/);
   assert.doesNotMatch(programs, /valex-partner-dashboard-link/);
@@ -2228,8 +2228,8 @@ test("le résumé complet du tableau de bord partenaire n’apparaît que sur Vu
   assert.match(render.slice(Math.max(0, overviewCall - 70), overviewCall), /if \(isOverviewTab\(S\.tab\)\)\s*$/);
   assert.equal((render.match(/renderTopDashboard\(layout\.content, S\.data\)/g) || []).length, 1);
 
-  assert.match(html, /src="\/partner-dashboard\.js\?v=20261215-negotiation2"/);
-  assert.match(worker, /"\/partner-dashboard\.js\?v=20261215-negotiation2"/);
+  assert.match(html, /src="\/partner-dashboard\.js\?v=20261219-session-guard1"/);
+  assert.match(worker, /"\/partner-dashboard\.js\?v=20261219-session-guard1"/);
 });
 
 test("le test push utilise la vraie file Web Push et non le canal ntfy legacy", () => {
