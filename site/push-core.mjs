@@ -141,6 +141,7 @@ export function normalizePreferences(rows) {
     map.set(row.kind, {
       inApp: row.in_app_enabled !== false,
       push: row.push_enabled !== false,
+      email: row.email_enabled !== false,
     });
   }
   return map;
