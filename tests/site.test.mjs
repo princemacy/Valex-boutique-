@@ -644,8 +644,18 @@ test("le commentaire historique ne bloque pas l’injection du formulaire vendeu
   assert.ok(html.includes("/* VALEX_PRODUCT_PUBLISHING_UX */"));
   assert.ok(!html.includes("window.__VALEX_PRODUCT_PUBLISHING_UX=true;"));
   assert.ok(worker.includes('source.includes("window.__VALEX_PRODUCT_PUBLISHING_UX=true;")'));
-  assert.ok(worker.includes("vx-publish-guide"));
+  assert.ok(!worker.includes("vx-publish-guide"));
+  assert.ok(!worker.includes("vx-variant-help"));
+  assert.ok(!worker.includes("vx-photo-help"));
+  assert.ok(worker.includes("vx-photo-ai"));
   assert.ok(worker.includes("vx-ai-classify"));
+});
+
+
+test("la rédaction IA de la description produit n’est pas affichée en double", () => {
+  const html = site("index.html");
+  assert.ok(html.includes('id="pDescAI"'), "le bouton intégré en kreyòl doit rester présent");
+  assert.ok(html.includes("if($('#pDescAI'))return;"), "le bouton IA global doit laisser la place au bouton ciblé");
 });
 
 test("les métadonnées de composition et de livraison sont gérées par le Worker et visibles côté acheteur", () => {
