@@ -181,7 +181,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v65/);
+  assert.match(sw, /valex-static-v66/);
   assert.doesNotMatch(sw, /valex-static-v57/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
@@ -422,9 +422,9 @@ test("le kreyòl reste la langue initiale sans bouton visible de changement de l
   assert.match(locale, /function setLanguage\(value\)/);
   assert.match(locale, /translateRoot\(document\.body\)/);
   assert.match(locale, /language:\s*language/);
-  assert.match(sw, /valex-static-v65/);
+  assert.match(sw, /valex-static-v66/);
   assert.match(sw, /locale\.js\?v=20261219-no-language-toggle1/);
-  assert.match(worker, /valex-static-v65/);
+  assert.match(worker, /valex-static-v66/);
   assert.match(worker, /locale\.js\?v=20261219-no-language-toggle1/);
 });
 
@@ -656,6 +656,47 @@ test("la rédaction IA de la description produit n’est pas affichée en double
   const html = site("index.html");
   assert.ok(html.includes('id="pDescAI"'), "le bouton intégré en kreyòl doit rester présent");
   assert.ok(html.includes("if($('#pDescAI'))return;"), "le bouton IA global doit laisser la place au bouton ciblé");
+});
+
+test("les filtres publics priorisent le public Enfant et respectent les sous-rayons genrés", () => {
+  const html = site("index.html");
+  assert.match(html, /const isChildAudienceProduct=p=>/);
+  assert.match(html, /p\.audience==='enfant'\|\|p\.kid_gender!=null\|\|p\.age_group!=null\|\|p\.rayon_slug==='bebe'/);
+  assert.match(html, /const publicAudienceForCatalog=p=>/);
+  assert.match(html, /FEMALE_AUDIENCE_CATEGORY_SLUGS/);
+  assert.match(html, /MALE_AUDIENCE_CATEGORY_SLUGS/);
+  assert.match(html, /femme:p=>\{const audience=publicAudienceForCatalog\(p\);return audience==='femme'\|\|audience==='mixte';\}/);
+  assert.match(html, /homme:p=>\{const audience=publicAudienceForCatalog\(p\);return audience==='homme'\|\|audience==='mixte';\}/);
+  assert.match(html, /enfant:p=>isChildAudienceProduct\(p\)/);
+  assert.match(html, /isChildAudienceProduct\(p\)\&\&\(p\.kid_gender===g\|\|p\.kid_gender==='mixte'\)/);
+});
+
+test("le formulaire vendeur harmonise le public avec le rayon et bloque une incohérence avant sauvegarde", () => {
+  const html = site("index.html");
+  const start = html.indexOf("async productForm(id){");
+  const end = html.indexOf("/* ---------- PARRAINAGE ---------- */", start);
+  const form = html.slice(start, end);
+  assert.match(form, /const expectedAudienceForCategory=\(\)=>/);
+  assert.match(form, /function applyExpectedAudience\(\)/);
+  assert.match(form, /function audienceValidationError\(status\)/);
+  assert.match(form, /Ce sous-rayon est réservé au public/);
+  assert.match(form, /Sélectionnez le public cible avant de publier un vêtement ou une chaussure/);
+  assert.match(form, /applyExpectedAudience\(\);\s*const audienceProblem=audienceValidationError\(status\)/);
+  assert.match(form, /id="audienceHint"/);
+  assert.match(form, /d\.audience==='enfant'\&\&\$\('#pAge'\)/);
+});
+
+test("la migration SQL verrouille les marqueurs enfants et le public des sous-rayons genrés", () => {
+  const migration = repoFile("supabase/migrations/20261219193000_product_audience_consistency.sql");
+  assert.match(migration, /products_normalize_audience/);
+  assert.match(migration, /normalize_product_audience\(\)/);
+  assert.match(migration, /mode-hauts-femme/);
+  assert.match(migration, /mode-hauts-homme/);
+  assert.match(migration, /chaussures-femme/);
+  assert.match(migration, /chaussures-homme/);
+  assert.match(migration, /audience IS NOT DISTINCT FROM 'enfant'/);
+  assert.match(migration, /status::text = 'published'/);
+  assert.match(migration, /products_child_metadata_requires_enfant/);
 });
 
 test("les métadonnées de composition et de livraison sont gérées par le Worker et visibles côté acheteur", () => {
@@ -1206,7 +1247,7 @@ test("les défis influenceurs à paliers sont reliés au Worker, à Supabase et 
   assert.match(challenge, /influencer_campaign_close/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /influencer-challenges\.js\?v=20261211-tiered1/);
-  assert.match(sw, /valex-static-v65/);
+  assert.match(sw, /valex-static-v66/);
   assert.match(wrangler, /binding = "MEDIA_BUCKET"/);
   assert.match(wrangler, /bucket_name = "valexboutique"/);
   assert.doesNotMatch(sw, /valex-static-v23/);
@@ -1835,9 +1876,9 @@ test("la création de boutique explique clairement le conflit de numéro et resp
 
 test("le service worker invalide le cache précédent et précache les animations", () => {
   const worker = site("sw.js");
-  assert.match(worker, /const CACHE = "valex-static-v65"/);
+  assert.match(worker, /const CACHE = "valex-static-v66"/);
   const embedded = site("_worker.js");
-  assert.ok(embedded.includes("valex-static-v65"), "Worker must serve the current PWA cache version");
+  assert.ok(embedded.includes("valex-static-v66"), "Worker must serve the current PWA cache version");
   const embeddedStart = embedded.indexOf("const VALEX_SW_SOURCE=");
   const embeddedEnd = embedded.indexOf(";\n\n/* R2 video pipeline", embeddedStart);
   assert.ok(embeddedStart >= 0 && embeddedEnd > embeddedStart, "Worker embeds its service worker source");
@@ -2019,7 +2060,7 @@ test("les ressources partenaires sont versionnées et le cache PWA est invalidé
   const sw = site("sw.js");
   assert.ok(html.includes("/partner-dashboard.js?v=20261219-session-guard1"));
   assert.ok(html.includes("/partner-dashboard.css?v=20261215-negotiation2"));
-  assert.ok(sw.includes('const CACHE = "valex-static-v65"'));
+  assert.ok(sw.includes('const CACHE = "valex-static-v66"'));
   assert.ok(sw.includes("/partner-dashboard.css?v=20261215-negotiation2"));
 });
 
