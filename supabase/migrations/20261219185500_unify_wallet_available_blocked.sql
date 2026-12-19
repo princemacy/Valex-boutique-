@@ -548,7 +548,7 @@ BEGIN
   v_total := p_amount_cents + v_fee;
 
   IF v_account_row.available_cents < v_total THEN
-    RAISE EXCEPTION 'Solde disponible insuffisant pour le retrait et les frais de service de 5 %.';
+    RAISE EXCEPTION 'Solde disponible insuffisant pour le retrait et les frais de service de 5 %%.';
   END IF;
 
   PERFORM public.ledger_post(
