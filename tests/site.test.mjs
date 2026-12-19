@@ -181,7 +181,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v66/);
+  assert.match(sw, /valex-static-v67/);
   assert.doesNotMatch(sw, /valex-static-v57/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
@@ -422,9 +422,9 @@ test("le kreyòl reste la langue initiale sans bouton visible de changement de l
   assert.match(locale, /function setLanguage\(value\)/);
   assert.match(locale, /translateRoot\(document\.body\)/);
   assert.match(locale, /language:\s*language/);
-  assert.match(sw, /valex-static-v66/);
+  assert.match(sw, /valex-static-v67/);
   assert.match(sw, /locale\.js\?v=20261219-no-language-toggle1/);
-  assert.match(worker, /valex-static-v66/);
+  assert.match(worker, /valex-static-v67/);
   assert.match(worker, /locale\.js\?v=20261219-no-language-toggle1/);
 });
 
@@ -1247,7 +1247,7 @@ test("les défis influenceurs à paliers sont reliés au Worker, à Supabase et 
   assert.match(challenge, /influencer_campaign_close/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /influencer-challenges\.js\?v=20261211-tiered1/);
-  assert.match(sw, /valex-static-v66/);
+  assert.match(sw, /valex-static-v67/);
   assert.match(wrangler, /binding = "MEDIA_BUCKET"/);
   assert.match(wrangler, /bucket_name = "valexboutique"/);
   assert.doesNotMatch(sw, /valex-static-v23/);
@@ -1876,9 +1876,9 @@ test("la création de boutique explique clairement le conflit de numéro et resp
 
 test("le service worker invalide le cache précédent et précache les animations", () => {
   const worker = site("sw.js");
-  assert.match(worker, /const CACHE = "valex-static-v66"/);
+  assert.match(worker, /const CACHE = "valex-static-v67"/);
   const embedded = site("_worker.js");
-  assert.ok(embedded.includes("valex-static-v66"), "Worker must serve the current PWA cache version");
+  assert.ok(embedded.includes("valex-static-v67"), "Worker must serve the current PWA cache version");
   const embeddedStart = embedded.indexOf("const VALEX_SW_SOURCE=");
   const embeddedEnd = embedded.indexOf(";\n\n/* R2 video pipeline", embeddedStart);
   assert.ok(embeddedStart >= 0 && embeddedEnd > embeddedStart, "Worker embeds its service worker source");
@@ -2060,7 +2060,7 @@ test("les ressources partenaires sont versionnées et le cache PWA est invalidé
   const sw = site("sw.js");
   assert.ok(html.includes("/partner-dashboard.js?v=20261219-session-guard1"));
   assert.ok(html.includes("/partner-dashboard.css?v=20261215-negotiation2"));
-  assert.ok(sw.includes('const CACHE = "valex-static-v66"'));
+  assert.ok(sw.includes('const CACHE = "valex-static-v67"'));
   assert.ok(sw.includes("/partner-dashboard.css?v=20261215-negotiation2"));
 });
 
@@ -2422,4 +2422,49 @@ test("les réglages ne montrent plus la langue indisponible et le choix des vari
   assert.match(html, /d\.has_variants=\$\('#hv'\)\?\$\('#hv'\)\.checked:d\.has_variants/);
   assert.match(html, /if\(d\.has_variants\)bindBuilder\(d,paint,collect\)/);
   assert.match(html, /\.pick input\{margin:2px 0 0;accent-color:var\(--pine\);width:17px;height:17px/);
+});
+
+
+test("le formulaire vendeur utilise l’assistant VAlex de publication en six étapes", () => {
+  const html = site("index.html");
+  const start = html.indexOf("async productForm(id){");
+  const end = html.indexOf("/* ---------- PARRAINAGE ---------- */", start);
+  assert.ok(start >= 0 && end > start);
+  const form = html.slice(start, end);
+  for (const token of [
+    "Médias & identité visuelle",
+    "Identité du produit",
+    "Description & public",
+    "Prix & livraison",
+    "Variantes & stock",
+    "Vérification finale",
+    'id="productWizardStepper"',
+    'id="productWizardNext"',
+    'id="vxPubPreviewBody"',
+    "function showWizardStep",
+    "function renderWizardReview",
+    "moveInjectedWizardSections"
+  ]) assert.ok(form.includes(token), "élément de l’assistant manquant : " + token);
+  assert.match(form, /sb\.from\('products'\)\.insert\(body\)/);
+  assert.match(form, /variant_id:variantId/);
+  assert.match(form, /audienceValidationError/);
+  assert.match(form, /#vx-composition/);
+  assert.match(form, /#vx-delivery-scope/);
+  assert.match(form, /partnerPerms\.has\('media\.manage'\)/);
+  assert.doesNotMatch(form, /data-t="info"/);
+  assert.match(form, /publish\\.hidden=activeWizardStep!==5\\|\\|!!S\\.partnerContext/);
+});
+
+test("le Worker relie les outils de publication aux étapes et respecte les droits photo", () => {
+  const worker = site("_worker.js");
+  assert.match(worker, /productWizardCounter/);
+  assert.match(worker, /step===1.*pho/);
+  assert.match(worker, /canManageMedia=!S\.partnerContext\|\|partnerPerms\.has/);
+  assert.match(worker, /data-vx-step=/);
+  assert.match(worker, /vx-photo-ai/);
+});
+
+test("le service worker invalide le shell antérieur à l’assistant de publication", () => {
+  const sw = site("sw.js");
+  assert.match(sw, /valex-static-v67/);
 });

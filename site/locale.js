@@ -293,7 +293,27 @@ Object.assign(FRENCH_TO_HT, {
   "Checkout central activé":"Peman santral aktive",
   "Checkout central indisponible":"Peman santral pa disponib",
   "Retour à mes produits":"Retounen nan pwodwi mwen yo",
-  "Prix barré":"Ansyen pri"
+  "Prix barré":"Ansyen pri",
+  "Étape 1 sur 6":"Etap 1 sou 6",
+  "Médias & identité visuelle":"Foto ak idantite vizyèl",
+  "Identité du produit":"Idantite pwodwi a",
+  "Description & public":"Deskripsyon ak piblik la",
+  "Prix & livraison":"Pri ak livrezon",
+  "Vérification finale":"Dènye verifikasyon",
+  "Enregistrer le brouillon":"Sove bouyon an",
+  "Retour aux produits":"Retounen nan pwodwi yo",
+  "Continuer":"Kontinye",
+  "Précédent":"Anvan",
+  "Vérifier et continuer":"Verifye epi kontinye",
+  "Publier le produit":"Pibliye pwodwi a",
+  "Enregistrer les modifications":"Anrejistre modifikasyon yo",
+  "Voir l’aperçu du produit":"Gade aperçu pwodwi a",
+  "Masquer l’aperçu":"Kache aperçu a",
+  "Aperçu client":"Aperçu kliyan",
+  "Score & audit":"Nòt ak verifikasyon",
+  "Aperçu SEO":"Aperçu SEO",
+  "Score de qualité":"Nòt kalite",
+  "Photos du produit":"Foto pwodwi a"
 });
 
 const KEY = "valex_language_preference";
