@@ -408,7 +408,7 @@ async function renderAmbassadorSection(page, client, user, application) {
     });
     frequency.value = saved.posting_frequency || "";
 
-    const objectiveCard = card(projectCard.body, "Quel est votre objectif principal avec ces partenariats ?", "Choisissez votre priorité principale. Vous pourrez la détailler juste après.");
+    const objectiveCard = card(projectCard.body, "Quel résultat souhaitez-vous privilégier ?", "Choisissez le résultat prioritaire qui guidera votre partenariat avec les boutiques.");
     const objectiveLabel = add(objectiveCard.body, make("label", "Objectif prioritaire", "field"));
     objectiveLabel.htmlFor = "ambassador-primary-objective";
     const primaryObjective = add(objectiveLabel, make("select"));
@@ -430,7 +430,7 @@ async function renderAmbassadorSection(page, client, user, application) {
     primaryObjective.value = saved.primary_partnership_objective || (Array.isArray(saved.partnership_objectives) ? saved.partnership_objectives[0] || "" : "");
     const goal = field(
       projectCard.body,
-      "Quel résultat souhaitez-vous obtenir et comment allez-vous y parvenir ?",
+      "Quel plan concret suivrez-vous pour promouvoir les boutiques et leurs produits ?",
       "ambassador-goal",
       "textarea",
       saved.collaboration_goal || saved.store_content_plan || "",
