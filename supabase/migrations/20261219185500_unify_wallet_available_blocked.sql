@@ -101,6 +101,12 @@ COMMENT ON TABLE public.buyer_wallets IS
 COMMENT ON COLUMN public.buyer_wallets.balance_cents IS
   'Deprecated legacy balance. Current balance is wallet_accounts.available_cents plus wallet_accounts.blocked_cents.';
 
+-- Make the old single-balance table audit-only. All runtime balance movements
+-- now go through wallet_accounts and the balanced ledger.
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE
+  ON TABLE public.buyer_wallets
+  FROM anon, authenticated, service_role;
+
 CREATE OR REPLACE FUNCTION public.my_buyer_wallet()
 RETURNS jsonb
 LANGUAGE plpgsql
