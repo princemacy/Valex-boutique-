@@ -603,6 +603,7 @@ test("la publication relie les photos aux variantes exactes", () => {
   assert.match(form, /data-vi=/);
   assert.match(form, /variant_id:variantId/);
   assert.match(html, /images\.filter\(x=>x\.variant_id===sel\.id\)/);
+  assert.doesNotMatch(html, /if\(!im\.length\)im=images/);
   assert.match(html, /sel=nv;media=mediaFor\(\);cur=0;render\(\)/);
   assert.doesNotMatch(form, /pColFor|id="pCol"|id="pMax"/);
 });
