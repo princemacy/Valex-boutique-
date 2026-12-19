@@ -6110,25 +6110,56 @@ Object.assign(V,{
 
   async sharedCart(code){
     topbar('back',{title:'Panier partagé'});
-    let lines=[]; try{lines=atob(decodeURIComponent(code||'')).split(',').map(x=>{const [v,q]=x.split(':');return {variantId:v,qty:Math.max(1,Number(q)||1)};}).filter(l=>l.variantId);}catch(e){}
+    let lines=[];
+    try{
+      const raw=atob(decodeURIComponent(code||''));
+      try{
+        const parsed=JSON.parse(raw);
+        if(Array.isArray(parsed))lines=parsed.map(x=>({variantId:String(x.variantId||''),saleFormatId:x.saleFormatId||null,qty:Math.max(1,Math.min(99,Number(x.qty)||1))})).filter(x=>x.variantId);
+      }catch(parseError){
+        lines=raw.split(',').map(x=>{const [variantId,qty]=x.split(':');return {variantId:String(variantId||''),saleFormatId:null,qty:Math.max(1,Math.min(99,Number(qty)||1))};}).filter(x=>x.variantId);
+      }
+    }catch(e){}
     if(!lines.length){this.set('<div class="card"><div class="empty"><h3>Lien invalide</h3><p>Demandez à la personne de vous renvoyer son panier.</p></div></div>');return;}
-    const {data}=await sb.from('product_variants').select('*, products(id,title,status, product_images(storage_path,is_primary,position))').in('id',lines.map(l=>l.variantId));
-    const ok=(data||[]).filter(v=>v.products&&v.products.status==='published');
-    let tot=0; ok.forEach(v=>tot+=lineTotal(v,lines.find(l=>l.variantId===v.id).qty));
-    this.set('<div class="card enter"><div class="card__b"><h3 class="t-h3">On vous a envoyé un panier</h3><p class="t-small" style="margin-top:6px">Vous pouvez le commander et le payer pour cette personne. À l\'étape suivante, indiquez son adresse de livraison.</p></div></div>'+
-      '<div class="card enter" style="margin-top:12px"><div class="card__b" style="display:grid;gap:10px">'+ok.map(v=>{const im=(v.products.product_images||[])[0];const q=lines.find(l=>l.variantId===v.id).qty;
-        return '<div class="citem"><span class="citem__img">'+(im?'<img src="'+attr(prodImg(im.storage_path))+'" alt="">':'')+'</span><span class="citem__b"><strong>'+esc(v.products.title)+'</strong><span class="t-small">'+esc([v.size,v.color].filter(Boolean).join(' · '))+' × '+q+'</span><span class="price">'+gds(lineTotal(v,q))+'</span></span></div>';}).join('')+'</div>'+
-      '<div class="card__f"><b>Total articles : '+gds(tot)+'</b></div></div>'+
+    const ids=[...new Set(lines.map(l=>l.variantId))],formatIds=[...new Set(lines.map(l=>l.saleFormatId).filter(Boolean))];
+    const [{data:variants,error},{data:formats,error:formatError}]=await Promise.all([
+      sb.from('product_variants').select('*, products(id,title,status, product_images(storage_path,is_primary,position))').in('id',ids),
+      formatIds.length?sb.from('product_sale_formats').select('*').in('id',formatIds).eq('is_active',true):Promise.resolve({data:[],error:null})
+    ]);
+    if(error)return fail(error,'Panier partagé');
+    if(formatError)return fail(formatError,'Formats partagés');
+    const valid=lines.map(line=>{
+      const variant=(variants||[]).find(v=>v.id===line.variantId);
+      const format=line.saleFormatId?(formats||[]).find(f=>f.id===line.saleFormatId&&f.variant_id===line.variantId):null;
+      if(!variant||!variant.products||variant.products.status!=='published'||(line.saleFormatId&&!format))return null;
+      const stock=format?Number(format.stock):Number(variant.stock);
+      if(stock<1)return null;
+      return {variant,format,qty:Math.min(stock,line.qty),key:cartLineKey(line)};
+    }).filter(Boolean);
+    if(!valid.length){this.set('<div class="card"><div class="empty"><h3>Panier indisponible</h3><p>Aucun article de ce panier n’est actuellement disponible.</p></div></div>');return;}
+    const total=valid.reduce((sum,row)=>sum+(row.format?Number(row.format.price_cents)*row.qty:lineTotal(row.variant,row.qty)),0);
+    this.set('<div class="card enter"><div class="card__b"><h3 class="t-h3">On vous a envoyé un panier</h3><p class="t-small" style="margin-top:6px">Vérifiez les variantes et les formats avant de les ajouter à votre panier. À l’étape suivante, indiquez l’adresse de livraison.</p></div></div>'+
+      '<div class="card enter" style="margin-top:12px"><div class="card__b" style="display:grid;gap:10px">'+valid.map(row=>{
+        const v=row.variant,f=row.format,im=(v.products.product_images||[])[0];
+        return '<div class="citem"><span class="citem__img">'+(im?'<img src="'+attr(prodImg(im.storage_path))+'" alt="">':'')+'</span><span class="citem__b"><strong>'+esc(v.products.title)+'</strong><span class="t-small">'+esc([v.size,v.color].filter(Boolean).join(' · '))+' · '+esc(f?f.label+' ('+f.units_per_sale+' unités)':'À l’unité')+' × '+row.qty+'</span><span class="price">'+gds(f?Number(f.price_cents)*row.qty:lineTotal(v,row.qty))+'</span></span></div>';
+      }).join('')+'</div><div class="card__f"><b>Total articles : '+gds(total)+'</b></div></div>'+
       '<button class="btn btn--pri btn--wide btn--lg" id="take" style="margin-top:14px">Ajouter à mon panier</button>');
-    $('#take').onclick=()=>{ok.forEach(v=>{const q=lines.find(l=>l.variantId===v.id).qty; const l=S.cart.find(x=>x.variantId===v.id); if(l)l.qty=Math.max(l.qty,q); else S.cart.push({variantId:v.id,qty:Math.min(q,v.stock||q)});});
-      saveCart(); paintTabbar(); go('#/panier');};
+    $('#take').onclick=()=>{
+      valid.forEach(row=>{
+        const saleFormatId=row.format?row.format.id:null;
+        const line=S.cart.find(x=>x.variantId===row.variant.id&&(x.saleFormatId||null)===saleFormatId);
+        if(line)line.qty=Math.min(row.format?Number(row.format.stock):Number(row.variant.stock),Math.max(line.qty,row.qty));
+        else S.cart.push({variantId:row.variant.id,saleFormatId,qty:row.qty});
+      });
+      saveCart();paintTabbar();go('#/panier');
+    };
   }
 });
 
 /* panier : articles non sélectionnés mis de côté pendant la commande */
 function restoreRest(){
   const rest=LS.get('valex_cart_rest',null); if(!rest||!rest.length)return;
-  rest.forEach(r=>{const l=S.cart.find(x=>x.variantId===r.variantId); if(l)l.qty+=r.qty; else S.cart.push(r);});
+  rest.forEach(r=>{const l=S.cart.find(x=>cartLineKey(x)===cartLineKey(r)); if(l)l.qty+=r.qty; else S.cart.push(r);});
   LS.set('valex_cart_rest',[]); saveCart();
 }
 
@@ -6227,16 +6258,30 @@ bindCards=function(){
 };
 /* « + » sur la carte : ajoute directement, ou fait choisir taille/couleur sans quitter la page */
 async function quickAdd(pid,btn){
-  const {data}=await sb.from('product_variants').select('*').eq('product_id',pid).order('position');
-  const ok=(data||[]).filter(v=>v.stock>0);
-  const done=()=>{ if(btn){btn.classList.add('done'); setTimeout(()=>btn.classList.remove('done'),900);} };
-  if(!ok.length)return toast('Cet article est épuisé.');
-  if(ok.length===1){ cartAdd(ok[0].id,1); toast('Ajouté au panier.'); return done(); }
-  let pick=null;
-  setTimeout(()=>$$('#qpk button').forEach(x=>x.onclick=()=>{ pick=x.dataset.v; $$('#qpk button').forEach(y=>y.classList.toggle('on',y===x)); }),0);
-  const r=await ask({title:'Choisissez',body:'<div class="qpk" id="qpk">'+ok.map(v=>'<button type="button" data-v="'+attr(v.id)+'">'+(v.color_hex?'<i style="'+swatch(v.color_hex)+'"></i>':'')+'<span>'+esc([v.size,v.color].filter(Boolean).join(' · ')||'Modèle unique')+'</span><b>'+gds(v.price_cents)+'</b></button>').join('')+'</div>',ok:'Ajouter au panier',cancel:'Annuler'});
-  if(!r)return; if(!pick)return toast('Choisissez une taille ou une couleur.');
-  cartAdd(pick,1); toast('Ajouté au panier.'); done();
+  const [{data:variants,error},{data:formats,error:formatError}]=await Promise.all([
+    sb.from('product_variants').select('*').eq('product_id',pid).order('position'),
+    sb.from('product_sale_formats').select('*').eq('product_id',pid).eq('is_active',true).order('position')
+  ]);
+  if(error)return fail(error,'Produit');
+  if(formatError)return fail(formatError,'Formats de vente');
+  const options=[];
+  (variants||[]).forEach(v=>{if(Number(v.stock)>0)options.push({variant:v,format:null,stock:Number(v.stock)});});
+  (formats||[]).forEach(f=>{const v=(variants||[]).find(x=>x.id===f.variant_id);if(v&&Number(f.stock)>0)options.push({variant:v,format:f,stock:Number(f.stock)});});
+  const done=()=>{if(btn){btn.classList.add('done');setTimeout(()=>btn.classList.remove('done'),900);}};
+  if(!options.length)return toast('Cet article est épuisé.');
+  const addOption=o=>{cartAdd(o.variant.id,1,o.format?o.format.id:null);toast('Ajouté au panier.');done();};
+  if(options.length===1){addOption(options[0]);return;}
+  let pick=-1;
+  setTimeout(()=>$$('#qpk button').forEach(x=>x.onclick=()=>{
+    pick=Number(x.dataset.pick);$$('#qpk button').forEach(y=>y.classList.toggle('on',y===x));
+  }),0);
+  const r=await ask({title:'Choisissez une variante et un format',body:'<div class="qpk" id="qpk">'+options.map((o,i)=>{
+    const v=o.variant,f=o.format,variant=[v.size,v.color].filter(Boolean).join(' · ')||'Modèle unique';
+    return '<button type="button" data-pick="'+i+'"><span>'+(v.color_hex?'<i style="'+swatch(v.color_hex)+'"></i>':'')+esc(variant)+' · '+(f?esc(f.label)+' ('+Number(f.units_per_sale)+' unités)':'À l’unité')+'</span><b>'+gds(f?f.price_cents:v.price_cents)+'</b><small>Stock : '+o.stock+'</small></button>';
+  }).join('')+'</div>',ok:'Ajouter au panier',cancel:'Annuler'});
+  if(!r)return;
+  if(pick<0||!options[pick])return toast('Choisissez une option.');
+  addOption(options[pick]);
 }
 
 /* bloc propre à chaque onglet (Femmes, Hommes, Enfants, Grande taille, Chaussures) */
