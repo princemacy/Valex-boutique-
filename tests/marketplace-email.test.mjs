@@ -48,7 +48,7 @@ test("les alertes de produits récurrentes sont déclenchées par des événemen
   assert.doesNotMatch(emailFilter, /product_new/);
   assert.ok(brevo.includes('"product_price_drop"'));
   assert.ok(brevo.includes('"product_trending"'));
-  assert.doesNotMatch(brevo, /influencer_\|product_\)\/.test\(kind\)/);
+  assert.ok(!brevo.includes("|product_)/.test(kind);"));
 });
 
 test("les emails produit ont un réglage email indépendant du site et du push", () => {
