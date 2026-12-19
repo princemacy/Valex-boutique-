@@ -6272,13 +6272,14 @@ async function quickAdd(pid,btn){
   const addOption=o=>{cartAdd(o.variant.id,1,o.format?o.format.id:null);toast('Ajouté au panier.');done();};
   if(options.length===1){addOption(options[0]);return;}
   let pick=-1;
-  setTimeout(()=>$$('#qpk button').forEach(x=>x.onclick=()=>{
-    pick=Number(x.dataset.pick);$$('#qpk button').forEach(y=>y.classList.toggle('on',y===x));
-  }),0);
-  const r=await ask({title:'Choisissez une variante et un format',body:'<div class="qpk" id="qpk">'+options.map((o,i)=>{
+  const pending=ask({title:'Choisissez une variante et un format',body:'<div class="qpk" id="qpk">'+options.map((o,i)=>{
     const v=o.variant,f=o.format,variant=[v.size,v.color].filter(Boolean).join(' · ')||'Modèle unique';
     return '<button type="button" data-pick="'+i+'"><span>'+(v.color_hex?'<i style="'+swatch(v.color_hex)+'"></i>':'')+esc(variant)+' · '+(f?esc(f.label)+' ('+Number(f.units_per_sale)+' unités)':'À l’unité')+'</span><b>'+gds(f?f.price_cents:v.price_cents)+'</b><small>Stock : '+o.stock+'</small></button>';
   }).join('')+'</div>',ok:'Ajouter au panier',cancel:'Annuler'});
+  $('#qpk button').forEach(x=>x.onclick=()=>{
+    pick=Number(x.dataset.pick);$('#qpk button').forEach(y=>y.classList.toggle('on',y===x));
+  });
+  const r=await pending;
   if(!r)return;
   if(pick<0||!options[pick])return toast('Choisissez une option.');
   addOption(options[pick]);
