@@ -2423,3 +2423,47 @@ test("les réglages ne montrent plus la langue indisponible et le choix des vari
   assert.match(html, /if\(d\.has_variants\)bindBuilder\(d,paint,collect\)/);
   assert.match(html, /\.pick input\{margin:2px 0 0;accent-color:var\(--pine\);width:17px;height:17px/);
 });
+
+
+test("le formulaire vendeur utilise l’assistant VAlex de publication en six étapes", () => {
+  const html = site("index.html");
+  const start = html.indexOf("async productForm(id){");
+  const end = html.indexOf("/* ---------- PARRAINAGE ---------- */", start);
+  assert.ok(start >= 0 && end > start);
+  const form = html.slice(start, end);
+  for (const token of [
+    "Médias & identité visuelle",
+    "Identité du produit",
+    "Description & public",
+    "Prix & livraison",
+    "Variantes & stock",
+    "Vérification finale",
+    'id="productWizardStepper"',
+    'id="productWizardNext"',
+    'id="vxPubPreviewBody"',
+    "function showWizardStep",
+    "function renderWizardReview",
+    "moveInjectedWizardSections"
+  ]) assert.ok(form.includes(token), "élément de l’assistant manquant : " + token);
+  assert.match(form, /sb\.from\('products'\)\.insert\(body\)/);
+  assert.match(form, /variant_id:variantId/);
+  assert.match(form, /audienceValidationError/);
+  assert.match(form, /#vx-composition/);
+  assert.match(form, /#vx-delivery-scope/);
+  assert.match(form, /partnerPerms\.has\('media\.manage'\)/);
+  assert.doesNotMatch(form, /data-t="info"/);
+});
+
+test("le Worker relie les outils de publication aux étapes et respecte les droits photo", () => {
+  const worker = site("_worker.js");
+  assert.match(worker, /productWizardCounter/);
+  assert.match(worker, /step===1.*pho/);
+  assert.match(worker, /canManageMedia=!S\.partnerContext\|\|partnerPerms\.has/);
+  assert.match(worker, /data-vx-step=/);
+  assert.match(worker, /vx-photo-ai/);
+});
+
+test("le service worker invalide le shell antérieur à l’assistant de publication", () => {
+  const sw = site("sw.js");
+  assert.match(sw, /valex-static-v67/);
+});
