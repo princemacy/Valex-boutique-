@@ -809,3 +809,12 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - Tests de régression ajoutés pour empêcher le retour de l'entrée de langue et du grand encart. Aucun changement SQL ou paiement.
 - Le hash CSP est recalculé et synchronisé entre `site/_headers` et `site/_worker.js` car le script inline principal a changé.
 - Statut à cette étape : modifications sur une branche isolée; pas encore fusionnées ni déployées. Ne confirmer la production qu'après réussite des workflows, fusion et vérification Cloudflare.
+
+## 2026-12-19 — Correctif complémentaire : retrait du bouton de langue global
+
+- Retour confirmé : après PR #321, la ligne « Langue — Français · Kreyòl bientôt » des Réglages et la grande carte du choix de variantes ont disparu, mais un deuxième contrôle FR/HT restait injecté dans la barre supérieure par `site/locale.js`.
+- Retrait du bouton global `#valex-language-toggle`, de son injection DOM, de son gestionnaire de clic et de son style. Le moteur de traduction reste présent, le kreyòl reste la langue initiale par défaut, et l'API interne de traduction continue de fonctionner. Aucun bouton de changement de langue n'est désormais créé à l'écran.
+- Le fichier `locale.js` reçoit un identifiant de version `20261219-no-language-toggle1`; le cache du service worker passe de v62 à v63 pour invalider les interfaces PWA conservées sur les téléphones.
+- La liste de précache `site/sw.js` et la copie embarquée `VALEX_SW_SOURCE` dans `site/_worker.js` sont synchronisées byte pour byte (comparaison de la source décodée).
+- Tests adaptés pour vérifier l'absence du contrôle, la conservation du moteur de traduction et la nouvelle version du cache dans les deux chemins (service worker statique et Worker Cloudflare).
+- Aucun changement au catalogue, au stock, aux paiements, aux portefeuilles ou au schéma Supabase. Statut : branche isolée, PR et CI à finaliser; ne pas annoncer la publication avant le déploiement Cloudflare de cette branche fusionnée.
