@@ -35,6 +35,7 @@ test("les emails de cycle de vie marketplace utilisent la file transactionnelle 
     assert.ok(migration.includes(marker), "règle manquante : " + marker);
   }
 
-  assert.ok(brevo.includes("|challenge_|influencer_|product_)/.test(kind);"));
+  assert.ok(brevo.includes("|challenge_|influencer_)/.test(kind)"));
+  assert.ok(brevo.includes("|| productEmailKinds.has(kind);"));
   assert.ok(brevo.includes('if (/^(product_)/.test(kind)) return "produit";'));
 });
