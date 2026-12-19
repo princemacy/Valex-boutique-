@@ -619,6 +619,16 @@ test("la description doit être renseignée et l'IA la rédige en kreyòl", () =
   assert.match(form, /!String\(d\.description\|\|''\)\.trim\(\)/);
 });
 
+test("le commentaire historique ne bloque pas l’injection du formulaire vendeur", () => {
+  const worker = site("_worker.js");
+  const html = site("index.html");
+  assert.ok(html.includes("/* VALEX_PRODUCT_PUBLISHING_UX */"));
+  assert.ok(!html.includes("window.__VALEX_PRODUCT_PUBLISHING_UX=true;"));
+  assert.ok(worker.includes('source.includes("window.__VALEX_PRODUCT_PUBLISHING_UX=true;")'));
+  assert.ok(worker.includes("vx-publish-guide"));
+  assert.ok(worker.includes("vx-ai-classify"));
+});
+
 test("les métadonnées de composition et de livraison sont gérées par le Worker et visibles côté acheteur", () => {
   const worker = site("_worker.js");
   assert.match(worker, /patchProductPublishingUX/);
