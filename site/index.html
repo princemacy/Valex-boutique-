@@ -6346,10 +6346,10 @@ V.product=async function(id){
   const prices=variants.filter(v=>demo||v.stock>0).map(v=>v.price_cents), minP=Math.min(...prices), maxP=Math.max(...prices);
   /* photos de la couleur choisie seulement : les autres ne se chargent qu'au clic */
   const mediaFor=()=>{ const c=sel&&sel.color, exact=sel?images.filter(x=>x.variant_id===sel.id):[];
-    const color=images.filter(x=>x.color&&x.color===c&&(!sel||x.variant_id!==sel.id));
+    const color=images.filter(x=>!x.variant_id&&x.color&&x.color===c);
     const shared=images.filter(x=>!x.variant_id&&!x.color);
-    let im=exact.length?exact.concat(shared):color.length?color.concat(shared):images.filter(x=>!x.variant_id);
-    if(!im.length)im=images; const m=im.map(x=>({k:'i',src:prodImg(x.storage_path)}));
+    const im=exact.length?exact.concat(shared):color.length?color.concat(shared):shared;
+    const m=im.map(x=>({k:'i',src:prodImg(x.storage_path)}));
     if(p.video_path)m.unshift({k:'v',src:imgUrl('product-videos-public',p.video_path),poster:m[0]&&m[0].src}); return m; };
   let media=mediaFor(), cur=0;
   const mainHtml=m=>!m?ico('box'):m.k==='v'?'<video src="'+attr(m.src)+'" poster="'+attr(m.poster||'')+'" controls playsinline preload="metadata"></video>':'<img src="'+attr(m.src)+'" alt="">';
