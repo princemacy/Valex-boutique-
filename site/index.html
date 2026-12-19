@@ -1438,7 +1438,7 @@ body.ouvert .vlogin #serrure{opacity:0}
 .npfrow__l{display:flex;flex-direction:column;gap:2px;min-width:0}
 .npfrow__l b{font-size:13.5px;word-break:break-word}
 .npfrow__l span{font-size:11px;color:var(--ink-3)}
-.npfrow__c{display:flex;gap:10px;margin-left:auto;flex:0 0 auto}
+.npfrow__c{display:flex;flex-wrap:wrap;gap:7px;margin-left:auto;flex:0 0 auto}
 .npfcheck{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;color:var(--ink-3)}
 .npfcheck input{width:18px;height:18px;accent-color:var(--pine);margin:0;cursor:pointer}
 .npfsum{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;font-size:11.5px;color:var(--ink-3)}
@@ -10536,7 +10536,7 @@ function npfRow(row){
   return '<div class="npfrow'+(row.overridden?' npfrow--own':'')+'">'+
     '<div class="npfrow__l"><b>'+esc(row.label)+'</b>'+
       '<span>'+esc(row.overridden?'Réglage propre':'Suit le réglage global')+'</span></div>'+
-    '<div class="npfrow__c">'+npfCheck(row.kind,'inApp',row.inApp,'Site')+npfCheck(row.kind,'push',row.push,'Push')+'</div>'+
+    '<div class="npfrow__c">'+npfCheck(row.kind,'inApp',row.inApp,'Site')+npfCheck(row.kind,'push',row.push,'Push')+npfCheck(row.kind,'email',row.email,'Email')+'</div>'+
   '</div>';
 }
 V.notifications=async function(){
@@ -10603,11 +10603,11 @@ V.notifications=async function(){
         '<span class="badge badge--soon" style="margin-left:auto">Compte</span></div>'+
         '<div class="card__b">'+
           '<div class="p47note">'+ico('check',2)+
-          '<span>Le réglage global s\'applique partout, sauf pour un type où vous posez un réglage propre. Les commandes, retraits et publicités utilisent un type par statut : ils suivent le réglage global.</span></div>'+
+          '<span>Le réglage global s\'applique au site, au push et aux emails, sauf pour un type où vous posez un réglage propre. Les premières étapes sont des messages uniques ; les alertes de prix et de popularité peuvent revenir lors d’un nouvel événement vérifié.</span></div>'+
           '<div class="npflist" style="margin-top:10px">'+
             '<div class="npfrow npfrow--all">'+
               '<div class="npfrow__l"><b>'+esc(global.label)+'</b><span>Réglage de référence</span></div>'+
-              '<div class="npfrow__c">'+npfCheck(global.kind,'inApp',global.inApp,'Site')+npfCheck(global.kind,'push',global.push,'Push')+'</div>'+
+              '<div class="npfrow__c">'+npfCheck(global.kind,'inApp',global.inApp,'Site')+npfCheck(global.kind,'push',global.push,'Push')+npfCheck(global.kind,'email',global.email,'Email')+'</div>'+
             '</div>'+
             others.map(npfRow).join('')+
           '</div>'+
@@ -10615,6 +10615,7 @@ V.notifications=async function(){
             '<span>'+(sm.overrides?esc(String(sm.overrides))+' réglage(s) propre(s)':'Aucun réglage propre')+'</span>'+
             '<span>'+esc(String(sm.pushOff))+' ligne(s) sans push</span>'+
             '<span>'+esc(String(sm.inAppOff))+' ligne(s) sans site</span>'+
+            '<span>'+esc(String(sm.emailOff))+' ligne(s) sans email</span>'+
           '</div>'+
         '</div></div>'+
       '<div class="card enter"><div class="card__h">'+ico('doc',2)+'<h3>Types qui suivent le global</h3></div>'+
@@ -10642,7 +10643,7 @@ V.notifications=async function(){
       const value=next.get(kind);
       input.disabled=true;
       try{
-        await P.set(kind,value.inApp,value.push);
+        await P.set(kind,value.inApp,value.push,value.email);
         prefs=next;
         toast('Préférence enregistrée.');
         render();
@@ -12064,7 +12065,7 @@ start().catch(error=>{
 <script type="module" src="/support-staff.js"></script>
 <script type="module" src="/ad-moderation.js"></script>
 <script type="module" src="/disputes.js"></script>
-<script type="module" src="/notification-prefs.js"></script>
+<script type="module" src="/notification-prefs.js?v=20261219-email-preferences1"></script>
 <script type="module" src="/locale.js?v=20261219-no-language-toggle1"></script>
 <script type="module" src="/account-programs.js?v=20261219-ambassador-form-reliability1"></script>
 <script type="module" src="/account-security.js?v=20261207-fix1"></script>
