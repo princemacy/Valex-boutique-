@@ -12,7 +12,7 @@ import {
   summarize,
   toggle,
   validateToggle,
-} from "./notification-prefs-core.mjs";
+} from "./notification-prefs-core.mjs?v=20261219-email-preferences1";
 
 function client() {
   if (typeof window === "undefined" || !window.sb) {
