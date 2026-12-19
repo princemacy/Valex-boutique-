@@ -26,10 +26,10 @@ test("les emails de cycle de vie marketplace utilisent la file transactionnelle 
   }
 
   assert.match(migration, /payment_status is distinct from 'received'/);
-  assert.match(migration, /e\\.status = 'confirmed_received'/);
-  assert.match(migration, /w\\.status = 'active'/);
+  assert.match(migration, /e\.status = 'confirmed_received'/);
+  assert.match(migration, /w\.status = 'active'/);
   assert.match(migration, /on conflict \\(dedupe_key\\) do nothing/i);
-  assert.match(migration, /cron\\.schedule\\([\\s\\S]*'0 14 \\* \\* 1'/);
-  assert.match(brevo, /challenge_\\|influencer_\\|product_\\)/);
+  assert.match(migration, /cron\.schedule\\([\\s\\S]*'0 14 \\* \\* 1'/);
+  assert.match(brevo, /challenge_\|influencer_\|product_\\)/);
   assert.match(brevo, /return "produit";/);
 });
