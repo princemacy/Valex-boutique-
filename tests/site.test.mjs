@@ -618,54 +618,57 @@ test("la description doit être renseignée et l'IA la rédige en kreyòl", () =
   assert.match(form, /!String\(d\.description\|\|''\)\.trim\(\)/);
 });
 
-test("les métadonnées de composition et de livraison sont enregistrées sans champ quotidien inutile", () => {
+test("les métadonnées de composition et de livraison sont gérées par le Worker et visibles côté acheteur", () => {
+  const worker = site("_worker.js");
+  assert.match(worker, /patchProductPublishingUX/);
+  assert.match(worker, /piece_mode:/);
+  assert.match(worker, /included_pieces:/);
+  assert.match(worker, /delivery_scope:/);
+  assert.match(worker, /delivery_departments:/);
+  assert.match(worker, /Ce que vous recevrez/);
+  assert.match(worker, /Départements de vente et de livraison/);
   const html = site("index.html");
   const start = html.indexOf("async productForm(id){");
   const end = html.indexOf("/* ---------- PARRAINAGE ---------- */", start);
   const form = html.slice(start, end);
-  assert.match(form, /pieceMode/);
-  assert.match(form, /included_pieces:/);
-  assert.match(form, /delivery_scope:/);
-  assert.match(form, /delivery_departments:/);
-  assert.match(form, /Décrivez au moins deux pièces incluses/);
-  assert.doesNotMatch(form, /id="pMax"|id="pCol"/);
-  assert.match(html, /Comprend :/);
-  assert.match(html, /Livraison :/);
+  assert.doesNotMatch(form, /pPieceMode|pIncludedPieces|pLimitDepartments|pDeliveryDepartments/);
+  assert.doesNotMatch(form, /pMax|pColFor|id="pCol"/);
 });
 
-test("l'atelier photo IA conserve la modération VAlex", () => {
-  const html = site("index.html");
-  const start = html.indexOf("async productForm(id){");
-  const end = html.indexOf("/* ---------- PARRAINAGE ---------- */", start);
-  const form = html.slice(start, end);
-  assert.match(form, /id="vx-photo-ai"/);
-  assert.match(form, /id="vx-ai-review"/);
-  assert.match(form, /id="vx-ai-classify"/);
-  assert.match(form, /callAI\('clean_photo'/);
-  assert.match(form, /callAI\('seller_photo'/);
-  assert.match(form, /uploadInput\.onchange/);
-  assert.match(form, /repassera par la modération VAlex/);
+test("l'atelier photo IA du Worker conserve la modération VAlex et propose avis/classification", () => {
+  const worker = site("_worker.js");
+  assert.match(worker, /vx-photo-ai/);
+  assert.match(worker, /vx-ai-source/);
+  assert.match(worker, /vx-ai-review/);
+  assert.match(worker, /vx-ai-classify/);
+  assert.match(worker, /clean_photo/);
+  assert.match(worker, /seller_photo/);
+  assert.match(worker, /upload\.onchange/);
+  assert.match(worker, /modération habituelle/);
+  assert.match(worker, /L’original reste intact/);
 });
 
 test("la classification IA utilise le catalogue et ne devine pas le public enfant", () => {
   const edge = repoFile("supabase/functions/valex-ai/index.ts");
+  const worker = site("_worker.js");
   assert.match(edge, /categoryTaxonomy/);
   assert.match(edge, /category_id_guess/);
   assert.match(edge, /audience_guess/);
   assert.match(edge, /Ne classe JAMAIS un vêtement enfant dans homme ou femme/);
   assert.match(edge, /véritable kreyòl ayisyen naturel/);
   assert.match(edge, /audience_confidence/);
-  assert.match(edge, /categoryRows\.some/);
+  assert.match(edge, /leafCategoryRows\.some/);
+  assert.match(worker, /Aucune catégorie ni aucun public ne sera modifié sans votre confirmation/);
+  assert.match(worker, /Appliquer les propositions/);
+  assert.match(worker, /runAIClassify/);
 });
 
 test("l'IA ne modifie la catégorie ou le public qu'après confirmation du vendeur", () => {
-  const html = site("index.html");
-  const start = html.indexOf("async productForm(id){");
-  const end = html.indexOf("/* ---------- PARRAINAGE ---------- */", start);
-  const form = html.slice(start, end);
-  assert.match(form, /Aucune catégorie ni aucun public ne sera modifié sans votre confirmation/);
-  assert.match(form, /ok:'Appliquer les propositions'/);
-  assert.match(form, /if\(guessed&&\$\('#pA'\)\)/);
+  const worker = site("_worker.js");
+  assert.match(worker, /Aucune catégorie ni aucun public ne sera modifié sans votre confirmation/);
+  assert.match(worker, /Appliquer les propositions/);
+  assert.match(worker, /result\.category_id_guess/);
+  assert.match(worker, /audienceNode\.value=audience/);
 });
 
 test("la page Paiement vendeur n'expose plus de numéros de paiement personnels", () => {
