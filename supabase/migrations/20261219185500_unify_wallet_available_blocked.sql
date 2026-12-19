@@ -909,3 +909,179 @@ GRANT EXECUTE ON FUNCTION public.admin_qg_buyer_withdrawal_decide(uuid,text,text
   TO authenticated, service_role;
 
 NOTIFY pgrst, 'reload schema';
+
+
+-- QG reports role slices from the same unified user ledger.
+CREATE OR REPLACE FUNCTION public.admin_qg_snapshot(p_days integer DEFAULT 30)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+declare
+  d integer := least(greatest(coalesce(p_days,30),7),180);
+  v jsonb;
+begin
+  if public.is_admin() is not true then
+    raise exception 'Accès réservé au QG avec double vérification.' using errcode='42501';
+  end if;
+
+  select jsonb_build_object(
+    'generated_at', now(),
+    'window_days', d,
+    'users', jsonb_build_object(
+      'total', (select count(*) from public.profiles),
+      'buyers', (select count(*) from public.profiles where role::text='buyer'),
+      'sellers', (select count(*) from public.profiles where role::text='seller'),
+      'staff', (select count(*) from public.profiles where role::text in ('admin','owner','developer','moderator','secretary')),
+      'blocked', (select count(*) from public.profiles where is_blocked),
+      'verified', (select count(*) from public.profiles where is_verified),
+      'new_7d', (select count(*) from public.profiles where created_at >= now()-interval '7 days')
+    ),
+    'shops', jsonb_build_object(
+      'total', (select count(*) from public.shops),
+      'pending', (select count(*) from public.shops where status::text='pending'),
+      'approved', (select count(*) from public.shops where status::text='approved'),
+      'rejected', (select count(*) from public.shops where status::text='rejected'),
+      'inactive', (select count(*) from public.shops where not is_active),
+      'verified', (select count(*) from public.shops where is_verified),
+      'demo', (select count(*) from public.shops where is_demo)
+    ),
+    'products', jsonb_build_object(
+      'total', (select count(*) from public.products),
+      'published', (select count(*) from public.products where status::text='published' and not is_demo),
+      'draft', (select count(*) from public.products where status::text='draft' and not is_demo),
+      'suspended', (select count(*) from public.products where status::text='suspended' and not is_demo),
+      'demo', (select count(*) from public.products where is_demo),
+      'views', (select coalesce(sum(views),0) from public.products where not is_demo)
+    ),
+    'orders', jsonb_build_object(
+      'total', (select count(*) from public.orders),
+      'pending', (select count(*) from public.orders where status::text in ('pending','confirmed')),
+      'shipped', (select count(*) from public.orders where status::text='shipped'),
+      'delivered', (select count(*) from public.orders where status::text='delivered'),
+      'cancelled', (select count(*) from public.orders where status::text='cancelled'),
+      'gross_cents', (select coalesce(sum(total_cents),0) from public.orders where status::text<>'cancelled'),
+      'last_30d_cents', (select coalesce(sum(total_cents),0) from public.orders where created_at>=now()-interval '30 days' and status::text<>'cancelled'),
+      'refund_due', (select count(*) from public.orders where refund_due is true),
+      'refund_due_cents', (select coalesce(sum(greatest(coalesce(delivery_fee_cents,0)-coalesce(refunded_delivery_cents,0),0)),0) from public.orders where refund_due is true)
+    ),
+    'payments', jsonb_build_object(
+      'total', (select count(*) from public.payments),
+      'paid', (select count(*) from public.payments where status::text in ('paid','completed','success','succeeded')),
+      'payout_due', (select count(*) from public.payments where payout_status='due'),
+      'payout_due_htg', (select coalesce(sum(net_htg),0) from public.payments where payout_status='due'),
+      'by_provider', (select coalesce(jsonb_agg(to_jsonb(x) order by x.provider,x.status),'[]'::jsonb)
+        from (select provider,status,count(*) as count,coalesce(sum(amount_htg),0) as amount_htg
+              from public.payments group by provider,status) x)
+    ),
+    'wallets', (select jsonb_build_object(
+      'accounts',count(*),
+      'available_cents',coalesce(sum(wa.available_cents),0),
+      'blocked_cents',coalesce(sum(wa.blocked_cents),0),
+      'total_cents',coalesce(sum(wa.available_cents + wa.blocked_cents),0)
+    ) from public.wallet_accounts wa where wa.user_id is not null),
+    'seller_wallets', (select coalesce(jsonb_agg(to_jsonb(x) order by x.currency),'[]'::jsonb)
+      from (select wa.currency,count(*) as accounts,
+                   coalesce(sum(wa.available_cents),0) as available_cents,
+                   coalesce(sum(wa.blocked_cents),0) as blocked_cents,
+                   coalesce(sum(wa.available_cents + wa.blocked_cents),0) as total_cents
+            from public.wallet_accounts wa
+            join public.profiles p on p.id=wa.user_id
+            where p.role::text='seller'
+            group by wa.currency) x),
+    'buyer_wallets', jsonb_build_object(
+      'unified', true,
+      'accounts', (select count(*) from public.wallet_accounts wa
+        join public.profiles p on p.id=wa.user_id where p.role::text='buyer'),
+      'by_currency', (select coalesce(jsonb_agg(to_jsonb(x) order by x.currency),'[]'::jsonb)
+        from (select wa.currency,count(*) as accounts,
+                     coalesce(sum(wa.available_cents),0) as balance_cents,
+                     coalesce(sum(wa.available_cents),0) as available_cents,
+                     coalesce(sum(wa.blocked_cents),0) as blocked_cents,
+                     coalesce(sum(wa.available_cents + wa.blocked_cents),0) as total_cents
+              from public.wallet_accounts wa
+              join public.profiles p on p.id=wa.user_id
+              where p.role::text='buyer'
+              group by wa.currency) x),
+      'topups', (select coalesce(jsonb_agg(to_jsonb(x) order by x.status,x.environment),'[]'::jsonb)
+        from (select status,environment,method,count(*) as count,
+                     coalesce(sum(amount_cents),0) as amount_cents,
+                     coalesce(sum(fee_cents),0) as fee_cents
+              from public.buyer_wallet_topups group by status,environment,method) x),
+      'transfers', jsonb_build_object(
+        'count',(select count(*) from public.buyer_wallet_transfers),
+        'gross_cents',(select coalesce(sum(gross_cents),0) from public.buyer_wallet_transfers where status='completed'),
+        'fees_cents',(select coalesce(sum(fee_cents),0) from public.buyer_wallet_transfers where status='completed')
+      )
+    ),
+    'withdrawals', jsonb_build_object(
+      'seller_pending_count', (select count(*) from public.withdrawal_requests where status in ('requested','pending','review','approved','processing')),
+      'seller_pending_cents', (select coalesce(sum(amount_cents),0) from public.withdrawal_requests where status in ('requested','pending','review','approved','processing')),
+      'buyer_pending_count', (select count(*) from public.buyer_wallet_withdrawals where status in ('requested','processing')),
+      'buyer_pending_cents', (select coalesce(sum(amount_cents+fee_cents),0) from public.buyer_wallet_withdrawals where status in ('requested','processing'))
+    ),
+    'disputes', jsonb_build_object(
+      'total',(select count(*) from public.disputes),
+      'open',(select count(*) from public.disputes where status in ('open','under_review'))
+    ),
+    'reports', jsonb_build_object(
+      'total',(select count(*) from public.reports),
+      'open',(select count(*) from public.reports where status::text='open')
+    ),
+    'support', jsonb_build_object(
+      'total',(select count(*) from public.support_tickets),
+      'open',(select count(*) from public.support_tickets where status in ('open','in_progress')),
+      'urgent',(select count(*) from public.support_tickets where priority in ('urgent','high') and status in ('open','in_progress'))
+    ),
+    'ads', jsonb_build_object(
+      'total',(select count(*) from public.ad_campaigns),
+      'pending_review',(select count(*) from public.ad_campaigns where moderation_status in ('pending','submitted','under_review')),
+      'active',(select count(*) from public.ad_campaigns where status='active')
+    ),
+    'pro', jsonb_build_object(
+      'active_subscriptions',(select count(*) from public.pro_subscriptions where status='active' and expires_at>now()),
+      'pending_shop_or_user',(select count(*) from public.pro_requests where status='pending'),
+      'pending_plans',(select count(*) from public.pro_plan_requests where status='pending')
+    ),
+    'influencers', jsonb_build_object(
+      'applications',(select count(*) from public.influencer_applications),
+      'applications_pending',(select count(*) from public.influencer_applications where status in ('submitted','under_review')),
+      'challenges',(select count(*) from public.influencer_challenges),
+      'challenges_live',(select count(*) from public.influencer_challenges where status in ('published','active','open')),
+      'participations',(select count(*) from public.challenge_participations),
+      'commissions_unpaid_cents',(select coalesce(sum(greatest(amount_cents-reversed_cents-offset_cents,0)),0)
+        from public.influencer_commissions where status not in ('paid','reversed'))
+    ),
+    'partners', jsonb_build_object(
+      'agreements_active',(select count(*) from public.seller_partner_agreements where status='active'),
+      'agreements_total',(select count(*) from public.seller_partner_agreements),
+      'debts_outstanding_cents',(select coalesce(sum(outstanding_cents),0) from public.seller_partner_commission_debts where outstanding_cents>0)
+    ),
+    'referrals', jsonb_build_object(
+      'attributions',(select count(*) from public.referral_attributions),
+      'commissions_pending_cents',(select coalesce(sum(amount_cents-reversed_cents-offset_cents),0) from public.referral_commissions where status='pending'),
+      'debts_cents',(select coalesce(sum(outstanding_cents),0) from public.referral_debts where outstanding_cents>0)
+    ),
+    'risk', jsonb_build_object(
+      'security_events_30d',(select count(*) from public.security_events where created_at>=now()-interval '30 days'),
+      'client_errors_30d',(select count(*) from public.client_errors where created_at>=now()-interval '30 days'),
+      'open_alerts',(select count(*) from public.monitor_alerts where status not in ('resolved','closed')),
+      'failed_payment_events',(select count(*) from public.payment_events where status not in ('processed','success','ok')),
+      'failed_notifications',(select count(*) from public.notification_outbox where status in ('failed','error'))
+    ),
+    'ai', jsonb_build_object(
+      'requests_30d',(select count(*) from public.ai_log where created_at>=now()-interval '30 days'),
+      'failed_30d',(select count(*) from public.ai_log where created_at>=now()-interval '30 days' and ok is false),
+      'guard_events_30d',(select count(*) from public.ai_guard_events where created_at>=now()-interval '30 days')
+    ),
+    'admin', jsonb_build_object(
+      'actions_total',(select count(*) from public.admin_logs),
+      'last_action',(select max(created_at) from public.admin_logs)
+    )
+  ) into v;
+
+  return v;
+end;
+$function$
+
