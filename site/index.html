@@ -5275,11 +5275,26 @@ Object.assign(V,{
     if(!S.user){go('#/compte');return;}
     if(!S.cart.length){go('#/panier');return;}
     this.set(skeleton(2,'checkout'));
+    const variantIds=[...new Set(S.cart.map(l=>l.variantId))];
     const {data:vs,error}=await sb.from('product_variants')
       .select('*, products(id,title,status,shop_id,is_demo,cod_ok,ship_mode,ship_fee_cents, shops(id,name,slug,city,department,phone,whatsapp), product_images(storage_path,is_primary,position))')
-      .in('id',S.cart.map(l=>l.variantId));
+      .in('id',variantIds);
     if(error)return fail(error,'Commande');
-    const valid=(vs||[]).filter(v=>v.products&&v.products.status==='published'&&!v.products.is_demo);
+    const formatIds=[...new Set(S.cart.map(l=>l.saleFormatId).filter(Boolean))];
+    let saleFormats=[];
+    if(formatIds.length){const {data,error:formatError}=await sb.from('product_sale_formats').select('*').in('id',formatIds).eq('is_active',true);if(formatError)return fail(formatError,'Formats de commande');saleFormats=data||[];}
+    const valid=(S.cart||[]).map(line=>{
+      const v=(vs||[]).find(x=>x.id===line.variantId);
+      const format=line.saleFormatId?saleFormats.find(f=>f.id===line.saleFormatId&&f.variant_id===line.variantId):null;
+      if(!v||!v.products||v.products.status!=='published'||v.products.is_demo||(line.saleFormatId&&!format))return null;
+      const row=Object.assign({},v,{_cartLine:line,_cartKey:cartLineKey(line),_saleFormat:format||null});
+      const max=row._saleFormat?Number(row._saleFormat.stock):Number(row.stock);
+      if(max<1)return null;
+      line.qty=Math.max(1,Math.min(max,Number(line.qty)||1));
+      return row;
+    }).filter(Boolean);
+    if(valid.length!==S.cart.length){const keys=new Set(valid.map(v=>v._cartKey));S.cart=S.cart.filter(l=>keys.has(cartLineKey(l)));saveCart();paintTabbar();}
+    if(!valid.length){toast('Aucun article commandable dans le panier.');go('#/panier');return;}
     const groups={};
     valid.forEach(v=>{const sh=v.products.shops;(groups[sh.id]=groups[sh.id]||{shop:sh,items:[]}).items.push(v);});
     const ids=Object.keys(groups);
@@ -5296,7 +5311,9 @@ Object.assign(V,{
       const methods=[]; if(!noCod.length)methods.push('cash'); else { if(p.moncash&&p.moncash_number)methods.push('moncash'); if(p.natcash&&p.natcash_number)methods.push('natcash'); }
       if(typeof ONLINE_PAY!=='undefined'&&ONLINE_PAY)methods.push('online');
       st[id]={d,p,methods,noCod,pay:methods[0]||null,pickup:d.mode==='pickup',relay:null,ref:'',note:''};});
-    const qty=v=>(S.cart.find(x=>x.variantId===v.id)||{qty:1}).qty;
+    const qty=v=>Number(v._cartLine.qty)||1;
+    const lineAmount=v=>v._saleFormat?Number(v._saleFormat.price_cents)*qty(v):lineTotal(v,qty(v));
+    const lineText=v=>(v._saleFormat?(v._saleFormat.label+' · '+v._saleFormat.units_per_sale+' unités/format'):'À l’unité');
 
     const paint=()=>{
       let grand=0;
@@ -5309,7 +5326,7 @@ Object.assign(V,{
           :'<p class="t-small">Ajoutez une adresse avec un point de repère : c\'est ce qui permet au livreur de vous trouver.</p>')+'</div>'+
           '<button class="btn btn--sm" id="addAdr" style="margin-top:10px">'+ico('plus',2)+'Nouvelle adresse</button><div id="adrForm"></div></div></div>':'')+
         ids.map(id=>{const g=groups[id], s=st[id];
-          const sub=g.items.reduce((t,v)=>t+lineTotal(v,qty(v)),0);
+          const sub=g.items.reduce((t,v)=>t+lineAmount(v),0);
           const bdep=((adds||[]).find(a=>a.id===addr)||{}).department; const rch=relayChoices(g.shop.department,bdep);
           const ship=s.pickup?0:s.relay?(routePrice(g.shop.department,(RLD.relays.find(r=>r.id===s.relay)||{}).department)||0):shipFor(g.items,s.d,bdep);
           const M=s.relay?['moncash','natcash'].filter(m=>s.p[m]&&s.p[m+'_number']).concat(s.methods.includes('online')?['online']:[]):s.methods; grand+=sub+ship;
@@ -5317,7 +5334,7 @@ Object.assign(V,{
           return '<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>'+esc(g.shop.name)+'</h3><span class="t-small" style="margin-left:auto">'+esc(g.shop.city||'')+'</span></div><div class="card__b">'+
           g.items.map(v=>{const im=(v.products.product_images||[]).sort((a,b)=>(b.is_primary-a.is_primary)||(a.position-b.position))[0];
             return '<div class="citem" style="border:0;padding:6px 0"><span class="citem__img">'+(im?'<img src="'+attr(prodImg(im.storage_path))+'" alt="">':'')+'</span>'+
-            '<span class="citem__b"><strong>'+esc(v.products.title)+'</strong><span class="t-small">'+esc([v.size,v.color].filter(Boolean).join(' · '))+' × '+qty(v)+'</span>'+(lotNote(v,qty(v))?'<span class="t-small lotok">'+lotNote(v,qty(v))+'</span>':'')+'</span><b class="price">'+gds(lineTotal(v,qty(v)))+'</b></div>';}).join('')+
+            '<span class="citem__b"><strong>'+esc(v.products.title)+'</strong><span class="t-small">'+esc([v.size,v.color].filter(Boolean).join(' · '))+' · '+esc(lineText(v))+' × '+qty(v)+'</span>'+(!v._saleFormat&&lotNote(v,qty(v))?'<span class="t-small lotok">'+lotNote(v,qty(v))+'</span>':'')+'</span><b class="price">'+gds(lineAmount(v))+'</b></div>';}).join('')+
           (((s.d.mode!=='pickup')+(rch.length?1:0)+((s.d.mode==='pickup'||s.d.allows_pickup)?1:0))>1?'<div class="seg" style="margin-top:12px">'+(s.d.mode!=='pickup'?'<button data-pk="'+attr(id)+'" data-v="0" class="'+(!s.pickup&&!s.relay?'on':'')+'">Par le vendeur</button>':'')+(rch.length?'<button data-rl="'+attr(id)+'" class="'+(s.relay?'on':'')+'">Relais VAlex</button>':'')+((s.d.mode==='pickup'||s.d.allows_pickup)?'<button data-pk="'+attr(id)+'" data-v="1" class="'+(s.pickup?'on':'')+'">Retrait sur place</button>':'')+'</div>':'')+
           (s.relay?'<div class="field" style="margin:10px 0 0"><label for="rl_'+id+'">Votre relais</label><select id="rl_'+id+'">'+rch.map(r=>'<option value="'+r.id+'"'+(r.id===s.relay?' selected':'')+'>'+esc(r.name+' — '+r.city+' ('+r.department+')')+' · '+gds(routePrice(g.shop.department,r.department))+'</option>').join('')+'</select><div class="hint">Prix VAlex « à partir de », revu chaque semaine sur les vrais prix du transport. Si le transport coûte moins, la différence vous est rendue. Le relais ne prend pas d\'argent : vous payez avant.</div></div>':'')+
           (s.d.mode==='pickup'?'<p class="t-small" style="margin-top:10px">Ce vendeur propose uniquement le retrait sur place à '+esc(g.shop.city||'')+'.</p>':'')+
@@ -5371,14 +5388,15 @@ Object.assign(V,{
         busy('#placeIt',true,'Envoi…');
         const done=[];
         for(const id of ids){ const s=st[id], g=groups[id];
-          const {data,error}=await sb.rpc('place_order',{p_shop:id,p_items:g.items.map(v=>({variant_id:v.id,qty:qty(v)})),
+          const {data,error}=await sb.rpc('place_order',{p_shop:id,p_items:g.items.map(v=>({variant_id:v.id,sale_format_id:v._saleFormat?v._saleFormat.id:null,qty:qty(v)})),
             p_address:s.pickup?null:addr,p_payment:s.pay,p_payment_ref:s.ref||null,p_note:s.note||null,p_pickup:s.pickup});
           if(error){ busy('#placeIt',false); fail(error,g.shop.name); if(done.length)break; return; }
           const row=Array.isArray(data)?data[0]:data;
           if(s.relay){ const {error:re}=await sb.rpc('order_use_relay',{p_order:row.order_id,p_relay:s.relay}); if(re)fail(re,'Relais'); }
-          done.push({id:row.order_id,number:row.order_number,shop:g.shop,items:g.items.map(v=>v.products.title+(v.size?' ('+v.size+')':'')+' × '+qty(v)),pay:s.pay,pickup:s.pickup,
-            total:g.items.reduce((t,v)=>t+v.price_cents*qty(v),0)+(s.pickup?0:(s.d.mode==='separate'?s.d.fee_cents:0))});
-          S.cart=S.cart.filter(l=>!g.items.some(v=>v.id===l.variantId)); saveCart();
+          done.push({id:row.order_id,number:row.order_number,shop:g.shop,items:g.items.map(v=>v.products.title+(v.size?' ('+v.size+')':'')+' — '+lineText(v)+' × '+qty(v)),pay:s.pay,pickup:s.pickup,
+            total:g.items.reduce((t,v)=>t+lineAmount(v),0)+(s.pickup?0:(s.d.mode==='separate'?s.d.fee_cents:0))});
+          const completedKeys=new Set(g.items.map(v=>v._cartKey));
+          S.cart=S.cart.filter(l=>!completedKeys.has(cartLineKey(l))); saveCart();
         }
         const a=(adds||[]).find(x=>x.id===addr);
         sessionStorage.setItem('valex_done',JSON.stringify({orders:done,addr:a||null}));
