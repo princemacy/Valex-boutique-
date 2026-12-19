@@ -55,12 +55,14 @@ jobs:
         run: |
           TAG="ambassador-test-latest"
           APK="android/ambassador/app/build/outputs/apk/debug/app-debug.apk"
+          RELEASE_APK="ambassadeur-valex-android-test.apk"
+          cp "$APK" "$RELEASE_APK"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK#ambassadeur-valex-android-test.apk" --clobber
+            gh release upload "$TAG" "$RELEASE_APK" --clobber
           else
             gh release create "$TAG" --target "$GITHUB_SHA" \
               --title "Ambassadeur VAlex — APK Android de test" \
               --notes "Version Android de test. Elle utilise le compte VAlex connecté et n'accorde pas de statut ambassadeur. Le dashboard reste soumis à l'approbation réelle de la candidature." \
               --prerelease
-            gh release upload "$TAG" "$APK#ambassadeur-valex-android-test.apk"
+            gh release upload "$TAG" "$RELEASE_APK"
           fi
