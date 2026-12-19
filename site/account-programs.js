@@ -142,7 +142,7 @@ function ambassadorEmailStatus(status) {
 }
 function addProfileLink(parent, profileUrl, label) {
   const url = String(profileUrl || "");
-  if (!/^https:\\/\\//i.test(url)) {
+  if (!/^https:\/\//i.test(url)) {
     add(parent, make("span", label || "Profil social", "t-small"));
     return;
   }
