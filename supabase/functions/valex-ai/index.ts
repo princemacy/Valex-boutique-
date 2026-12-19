@@ -1370,7 +1370,7 @@ Deno.serve(async (req) => {
           "\nDétails fournis par le vendeur : " + String(body.details || "(aucun)").slice(0,1400) +
           (photoFacts ? "\nAnalyse visuelle (faits à vérifier, ne remplace pas les informations vendeur) : " + photoFacts : "") +
           (near ? "\nProduits proches VAlex (contexte secondaire, ne copie pas leur public) :\n" + near : "") }
-      , true, req.signal);
+      ], true, req.signal);
       const j = parseJson(r.text) || { products: [{ description: r.text }] };
       const ps = Array.isArray(j.products) && j.products.length ? j.products.slice(0, 20) : [{ title: j.title, description: j.description, highlights: j.highlights, category_guess: j.category_guess, ask: (j.questions || []).join(" ") }];
       const m = ps[0] || {};
