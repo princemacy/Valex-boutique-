@@ -2327,3 +2327,17 @@ test("les sélecteurs de variantes vendeur et acheteur utilisent des listes comp
   assert.ok(html.includes(".insert(newVariantRows.map(row=>row.payload)).select('id,size,color')"));
   assert.ok(html.indexOf('id="vColor"') < html.indexOf('id="vSize"'));
 });
+
+
+test("les réglages ne montrent plus la langue indisponible et le choix des variantes est compact", () => {
+  const html = site("index.html");
+  assert.doesNotMatch(html, /Français · Kreyòl bientôt|lgBtn/);
+  assert.match(html, /class="variant-toggle"/);
+  assert.match(html, /id="hv"/);
+  assert.match(html, /class="variant-toggle__copy"/);
+  assert.match(html, /\.variant-toggle input\{width:16px;height:16px/);
+  assert.match(html, /\.variant-toggle:has\(input:checked\)/);
+  assert.match(html, /d\.has_variants=\$\('#hv'\)\?\$\('#hv'\)\.checked:d\.has_variants/);
+  assert.match(html, /if\(d\.has_variants\)bindBuilder\(d,paint,collect\)/);
+  assert.match(html, /\.pick input\{margin:2px 0 0;accent-color:var\(--pine\);width:17px;height:17px/);
+});
