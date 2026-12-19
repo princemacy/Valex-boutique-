@@ -135,6 +135,17 @@ BEGIN
     RAISE EXCEPTION 'Le tableau QG ne lit pas le portefeuille unifié.';
   END IF;
 
+  -- The old buyer balance table is audit-only after the migration.
+  IF has_table_privilege('service_role','public.buyer_wallets','INSERT')
+     OR has_table_privilege('service_role','public.buyer_wallets','UPDATE')
+     OR has_table_privilege('service_role','public.buyer_wallets','DELETE')
+     OR has_table_privilege('service_role','public.buyer_wallets','TRUNCATE') THEN
+    RAISE EXCEPTION 'service_role peut encore modifier l’ancienne table des soldes acheteurs.';
+  END IF;
+  IF has_table_privilege('authenticated','public.buyer_wallets','UPDATE') THEN
+    RAISE EXCEPTION 'authenticated peut modifier l’ancienne table des soldes acheteurs.';
+  END IF;
+
   -- Public access stays closed; only authenticated users can read their own wallet.
   IF has_function_privilege('anon','public.my_buyer_wallet()','EXECUTE') THEN
     RAISE EXCEPTION 'anon ne doit pas pouvoir lire un portefeuille.';
