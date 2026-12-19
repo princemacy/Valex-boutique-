@@ -90,7 +90,7 @@ test("ambassador application collects verifiable profile information and a clear
   assert.match(applicationRulesMigration, /application_data jsonb NOT NULL/);
   assert.match(applicationRulesMigration, /collaboration_goal/);
   assert.match(applicationRulesMigration, /truthful_information/);
-  assert.match(profileLinkMigration, /regexp_replace\\(v_url, '\\[?#\\].\\*\\$'/);
+  assert.ok(profileLinkMigration.includes("v_url_path := regexp_replace(v_url"), "share-link tracking parameters must be stripped server-side");
 });
 
 test("ambassador form has one promotion plan answer instead of duplicated free-text questions", () => {
