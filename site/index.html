@@ -3713,7 +3713,6 @@ const V={
               : [{id:null,size:'',color:'',price:'',lot3:'',lot12:'',stock:1,measures:{},open:true}],
       imgs: images.map(i=>({id:i.id,path:i.storage_path,is_primary:i.is_primary,color:i.color||'',variant_id:i.variant_id||null})), barcode:p?(p.barcode||''):'',
       video: p?p.video_path:null, colorLabel:p?(p.color_label||''):'', group:p?(p.group_id||null):null, ship:p?(p.ship_mode||'shop'):'shop', shipFee:p&&p.ship_fee_cents!=null?fromCents(p.ship_fee_cents):'', maxBuyer:p&&p.max_per_buyer?p.max_per_buyer:'', sellUnit:p?(p.sell_unit||'piece'):'piece', perPack:p&&p.units_per_pack?p.units_per_pack:'',
-      pieceMode:p?(p.piece_mode||'single'):'single', includedPieces:p&&Array.isArray(p.included_pieces)?p.included_pieces.slice():[], deliveryScope:p?(p.delivery_scope||'all'):'all', deliveryDepartments:p&&Array.isArray(p.delivery_departments)?p.delivery_departments.slice():[],
       publicChoice:p?(p.audience==='enfant'?(p.kid_gender==='garcon'?'garcon':p.kid_gender==='fille'?'fille':p.age_group==='0-3'?'bebe':'enfant'):(p.audience==='mixte'?'unisexe':(p.audience||''))):'',
       removedVars:[], removedImgs:[], removedPaths:[]
     };
@@ -3722,9 +3721,7 @@ const V={
     const prof=()=>profOf(cat());
     const cols=()=>[...new Set(d.vars.map(v=>v.color).filter(Boolean))];
     const rayonOf=cid=>{const c=S.subs[cid];return c?S.subs[c.parent_id]:null;};
-    const PUBLISH_DEPTS=['Artibonite','Centre',"Grand'Anse",'Nippes','Nord','Nord-Est','Nord-Ouest','Ouest','Sud','Sud-Est'];
-    const compositionHTML=()=>'<details class="moreopt" style="margin-top:12px"><summary>Le produit comprend plusieurs pièces ? <span class="opt">— facultatif</span></summary><div class="field" style="margin-top:10px"><label for="pPieceMode">Composition vendue</label><select id="pPieceMode"><option value="single"'+(d.pieceMode==='single'?' selected':'')+'>Un seul article</option><option value="multiple"'+(d.pieceMode==='multiple'?' selected':'')+'>Un ensemble de plusieurs pièces</option></select></div><div id="pIncludedPieces"'+(d.pieceMode==='multiple'?'':' hidden')+'><div class="hint">Nommez les éléments réellement inclus dans le prix. Exemple : chemise + pantalon.</div>'+d.includedPieces.map((x,i)=>'<div class="row2" style="align-items:center"><input type="text" data-piece="1" value="'+esc(x)+'" maxlength="70" placeholder="Pièce '+(i+1)+'"><button type="button" class="btn btn--sm" data-remove-piece="'+i+'" aria-label="Retirer cette pièce">×</button></div>').join('')+'<button type="button" class="btn btn--sm" id="pAddPiece">+ Ajouter une pièce</button></div></details>';
-    const deliveryScopeHTML=()=>'<details class="moreopt" style="margin-top:10px"><summary>Limiter les départements de livraison ? <span class="opt">— facultatif</span></summary><label class="check" style="margin-top:9px"><input type="checkbox" id="pLimitDepartments"'+(d.deliveryScope==='limited'?' checked':'')+'> <span>Je ne livre que dans certains départements</span></label><div id="pDeliveryDepartments"'+(d.deliveryScope==='limited'?'':' hidden')+' style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px">'+PUBLISH_DEPTS.map(dep=>'<label class="check"><input type="checkbox" data-department="1" value="'+attr(dep)+'"'+(d.deliveryDepartments.includes(dep)?' checked':'')+'> <span>'+esc(dep)+'</span></label>').join('')+'</div></details>';
+
 
     this.set('<div class="phead enter"><div class="phead__t"><h1>'+(p?'Modifier le produit':'Nouveau produit')+'</h1>'+
       '<p>'+(p?'Modifié le '+new Date(p.updated_at).toLocaleDateString('fr-FR'):'Plus la fiche est précise, moins vous aurez de retours.')+'</p></div>'+
@@ -3763,11 +3760,6 @@ const V={
         else if(d.publicChoice==='unisexe'){d.audience='mixte';d.kid_gender=null;d.age_group=null;}
         else if(d.publicChoice==='enfant'){d.audience='enfant';d.kid_gender=null;}
         if($('#pBar'))d.barcode=val('#pBar').replace(/\D/g,''); if($('#pOcc')){d.occasions=$$('#pOcc input:checked').map(x=>x.value);} if($('#pAge')&&d.publicChoice!=='bebe')d.age_group=val('#pAge'); if($('#pPlus'))d.plus_size=$('#pPlus').checked;
-        if($('#pPieceMode'))d.pieceMode=val('#pPieceMode');
-        if($('#pIncludedPieces'))d.includedPieces=$$('#pIncludedPieces input[data-piece]').map(x=>String(x.value||'').trim()).filter(Boolean);
-        if($('#pLimitDepartments'))d.deliveryScope=$('#pLimitDepartments').checked?'limited':'all';
-        if($('#pDeliveryDepartments'))d.deliveryDepartments=$$('#pDeliveryDepartments input[data-department]:checked').map(x=>x.value);
-        if(d.deliveryDepartments.length===10){d.deliveryScope='all';d.deliveryDepartments=[];}
         d.price=val('#pP'); d.description=val('#pD');
         { const r=document.querySelector('input[name=shipm]:checked'); if(r)d.ship=r.value; if($('#pShip'))d.shipFee=$('#pShip').value; if($('#pU'))d.sellUnit=$('#pU').value; if($('#pN'))d.perPack=$('#pN').value; }
       } else if(tab==='var'){
@@ -3826,7 +3818,7 @@ const V={
         '<div class="field" style="margin-bottom:0"><label for="pD">Description en créole haïtien <span class="req">*</span></label>'+
         '<textarea id="pD" required placeholder="Dekri materyèl, fòm, itilizasyon ak nenpòt defo pwodwi a…">'+esc(d.description)+'</textarea>'+
         '<div class="btn-row" style="margin-top:7px"><button class="btn btn--sm" type="button" id="pDescAI">'+ico('sparkles',2)+' Rédiger en kreyòl avec l’IA</button></div>'+
-        '<div class="hint">Ekri enfòmasyon ki vre sèlman. Pa ajoute mak, materyèl oswa garanti si ou pa sèten.</div></div>'+compositionHTML()+payModeHTML()+shipHTML(d)+deliveryScopeHTML();
+        '<div class="hint">Ekri enfòmasyon ki vre sèlman. Pa ajoute mak, materyèl oswa garanti si ou pa sèten.</div></div>'+payModeHTML()+shipHTML(d);
       },
       var:()=>{
         const f=prof().fields;
@@ -3840,13 +3832,6 @@ const V={
         (f.length?'<p class="t-small" style="margin-top:12px">Mesurez l\'article posé à plat, sans l\'étirer. C\'est ce que l\'acheteur comparera à un vêtement qu\'il possède déjà.</p>':'');
       },
       pho:()=>'<p class="t-small" style="margin-bottom:12px">Ajoutez une photo générale ou associez chaque photo à une variante précise. La première photo générale sert de vignette.</p>'+
-        '<section id="vx-photo-ai" class="card" style="margin:0 0 12px;border:1px solid #e8d8c5;background:#fffaf2"><div class="card__b">'+
-        '<strong style="display:block;margin-bottom:4px">Atelier photo IA</strong><p class="t-small" style="margin:0 0 9px">Obtenez un avis sur votre photo ou améliorez sa présentation. L’original reste intact et aucun résultat n’est publié sans votre confirmation.</p>'+
-        '<label class="field"><span>Photo à analyser ou transformer</span><input id="vx-ai-source" type="file" accept="image/jpeg,image/png,image/webp"></label>'+
-        '<div id="vx-ai-preview" hidden style="margin:8px 0"><img alt="Aperçu de la photo" style="max-width:120px;max-height:120px;object-fit:contain;border-radius:8px"></div>'+
-        '<div class="btn-row"><button type="button" class="btn btn--sm" id="vx-ai-classify">Analyser la photo et proposer la catégorie</button><button type="button" class="btn btn--sm" id="vx-ai-review">Avis sur ma photo</button></div><div class="row2" style="margin-top:8px"><select id="vx-ai-action" aria-label="Transformation photo"><option value="light_enhance">Améliorer lumière et netteté</option><option value="remove_background">Retirer l’arrière-plan</option><option value="new_scene">Décor naturel professionnel</option><option value="pro_background">Fond studio premium — VAlex Pro</option></select></div>'+
-        '<label class="check" style="margin:8px 0"><input type="checkbox" id="vx-ai-keep" checked> <span>Conserver aussi la photo originale</span></label>'+
-        '<button type="button" class="btn btn--pri btn--sm" id="vx-ai-run">Transformer la photo</button></div></section>'+
         '<div class="btn-row" style="margin-bottom:12px"><label class="btn btn--pri btn--sm" for="pCam">'+ico('image',2)+'Prendre une photo</label><label class="btn btn--sm" for="pPh">Choisir dans la galerie</label></div>'+
         '<div class="shots" id="shots"></div><input type="file" id="pPh" accept="image/*" multiple class="sr"><input type="file" id="pCam" accept="image/*" capture="environment" class="sr">'
     };
@@ -3908,10 +3893,6 @@ const V={
         $('#pR').onchange=()=>{d.category_id='';subSelect();collect();score();};
         $('#pS').onchange=()=>{d.category_id=$('#pS').value;$('#profH').textContent='Tailles proposées : '+(prof().sizes||SIZES).join(', ')+'.';score();};
         const descAI=$('#pDescAI'); if(descAI)descAI.onclick=async()=>{collect();if(!String(d.title||'').trim())return toast('Ajoutez d’abord le nom du produit.');descAI.disabled=true;const old=descAI.innerHTML;descAI.textContent='Rédaction en kreyòl…';try{const out=await callAI('describe',{title:d.title,category:(cat()||{}).label||'',details:d.description||'',language:'ht'});if(out&&out.description){d.description=String(out.description).trim();const field=$('#pD');if(field)field.value=d.description;score();toast('Description en kreyòl proposée. Relisez-la avant de publier.');}}finally{descAI.disabled=false;descAI.innerHTML=old;}};
-        const pieceMode=$('#pPieceMode');if(pieceMode)pieceMode.onchange=()=>{d.pieceMode=pieceMode.value;const block=$('#pIncludedPieces');if(block)block.hidden=d.pieceMode!=='multiple';};
-        const addPiece=$('#pAddPiece');if(addPiece)addPiece.onclick=()=>{collect();d.includedPieces.push('');paint();};
-        $$('[data-remove-piece]').forEach(b=>b.onclick=()=>{collect();d.includedPieces.splice(Number(b.dataset.removePiece),1);paint();});
-        const limited=$('#pLimitDepartments');if(limited)limited.onchange=()=>{const block=$('#pDeliveryDepartments');if(block)block.hidden=!limited.checked;};
         ['#pT','#pP','#pD'].forEach(s=>{const e=$(s);if(e)e.addEventListener('input',()=>{collect();score();});});
         const bh=t=>{const e=$('#barH'); if(e)e.textContent=t;};
         const fillBar=async code=>{ if(!code)return; $('#pBar').value=code; bh('Recherche du produit…');
@@ -3947,93 +3928,6 @@ const V={
       }
       if(tab==='pho'){
         shots();
-        const aiSource=$('#vx-ai-source'),aiPreview=$('#vx-ai-preview');
-        if(aiSource)aiSource.onchange=()=>{
-          const file=aiSource.files&&aiSource.files[0];
-          if(aiPreview){if(file){const img=aiPreview.querySelector('img');if(img){if(img.dataset.objectUrl)URL.revokeObjectURL(img.dataset.objectUrl);img.dataset.objectUrl=URL.createObjectURL(file);img.src=img.dataset.objectUrl;}aiPreview.hidden=false;}else aiPreview.hidden=true;}
-        };
-        const aiClassify=$('#vx-ai-classify');
-        if(aiClassify)aiClassify.onclick=async()=>{
-          const file=aiSource&&aiSource.files&&aiSource.files[0];
-          if(!file)return toast('Choisissez une photo pour identifier le produit.');
-          if(file.size>12*1024*1024)return toast('La photo doit faire au maximum 12 Mo.');
-          if(!String(d.title||'').trim()&&!String(d.description||'').trim())return toast('Ajoutez au moins le nom du produit ou quelques détails.');
-          busy(aiClassify,true,'Analyse et classement…');
-          try{
-            const image=await fileToB64(file,900);if(!image)throw new Error('Impossible de lire cette photo.');
-            const result=await callAI('describe',{title:d.title,category:(cat()||{}).label||'',details:d.description||'',language:'ht',image});
-            if(!result)return;
-            const audienceMap={femme:'femme',homme:'homme',garcon:'garcon',fille:'fille',bebe:'bebe',unisexe:'unisexe'};
-            const audienceLabel={femme:'Femme',homme:'Homme',garcon:'Garçon',fille:'Fille',bebe:'Bébé',unisexe:'Unisexe'};
-            const guessed=audienceMap[result.audience_guess]||'';
-            const categoryOption=result.category_id_guess&&$('#pS')&&Array.from($('#pS').options).some(o=>o.value===result.category_id_guess);
-            const categoryName=String(result.category_guess||'');
-            const reason=String(result.classification_reason||'');
-            const confidence=(result.audience_confidence||'low')==='high'?'Élevée':(result.audience_confidence||'low')==='medium'?'Moyenne':'Faible';
-            const categoryConfidence=(result.category_confidence||'low')==='high'?'Élevée':(result.category_confidence||'low')==='medium'?'Moyenne':'Faible';
-            const suggestion='<p><b>Public proposé :</b> '+(guessed?esc(audienceLabel[guessed]):'À confirmer')+' <span class="opt">— confiance '+confidence+'</span></p>'+
-              '<p><b>Catégorie proposée :</b> '+(categoryName?esc(categoryName):'À confirmer')+' <span class="opt">— confiance '+categoryConfidence+'</span></p>'+
-              (reason?'<p class="t-small">'+esc(reason)+'</p>':'')+
-              (result.description?'<hr><b>Description en kreyòl proposée</b><p>'+esc(result.description)+'</p>':'')+
-              (result.warning?'<p class="hint">'+esc(result.warning)+'</p>':'')+
-              '<p class="t-small">Aucune catégorie ni aucun public ne sera modifié sans votre confirmation.</p>';
-            const accepted=await ask({title:'Vérification du produit',body:suggestion,ok:'Appliquer les propositions',cancel:'Vérifier moi-même'});
-            if(!accepted)return;
-            if(guessed&&$('#pA'))$('#pA').value=guessed;
-            if(categoryOption&&$('#pS'))$('#pS').value=result.category_id_guess;
-            if(result.description&&$('#pD'))$('#pD').value=String(result.description).slice(0,1800);
-            collect();paint();
-            toast('Suggestions appliquées. Vérifiez le public et la catégorie avant publication.');
-          }catch(error){toast(error&&error.message?error.message:'L’analyse du produit a échoué.');}
-          finally{busy(aiClassify,false);}
-        };
-        const aiReview=$('#vx-ai-review');
-        if(aiReview)aiReview.onclick=async()=>{
-          const file=aiSource&&aiSource.files&&aiSource.files[0];
-          if(!file)return toast('Choisissez une photo avant de demander un avis.');
-          if(file.size>12*1024*1024)return toast('La photo doit faire au maximum 12 Mo.');
-          busy(aiReview,true,'Analyse en cours…');
-          try{
-            const image=await fileToB64(file,900);if(!image)throw new Error('Impossible de lire cette photo.');
-            const result=await callAI('clean_photo',{image,language:'ht'});if(!result)return;
-            const advice=result.advice||{},items=x=>Array.isArray(x)?x:[];
-            await ask({title:'Avis sur votre photo',body:
-              (advice.score!=null?'<p><b>Note : '+esc(advice.score)+' / 10</b></p>':'')+
-              (items(advice.issues).length?'<b>Sa ki ka amelyore :</b><ul>'+items(advice.issues).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'<p>Foto a pa montre gwo pwoblèm.</p>')+
-              (items(advice.tips).length?'<b>Konsèy :</b><ul>'+items(advice.tips).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'')+
-              '<p class="t-small">Se yon konsèy IA. Se ou menm ki deside.</p>',ok:'Compris',cancel:false});
-          }catch(error){toast(error&&error.message?error.message:'L’analyse photo a échoué.');}
-          finally{busy(aiReview,false);}
-        };
-        const aiRun=$('#vx-ai-run');
-        if(aiRun)aiRun.onclick=async()=>{
-          const file=aiSource&&aiSource.files&&aiSource.files[0];
-          if(!file)return toast('Choisissez une photo avant de lancer la transformation.');
-          if(file.size>12*1024*1024)return toast('La photo doit faire au maximum 12 Mo.');
-          const keep=!!($('#vx-ai-keep')&&$('#vx-ai-keep').checked),needed=keep?2:1;
-          if(d.imgs.length+needed>8)return toast('La galerie est limitée à 8 photos. Retirez une photo ou désactivez la conservation de l’original.');
-          const uploadInput=$('#pPh');if(!uploadInput||typeof uploadInput.onchange!=='function')return toast('Le téléversement normal est indisponible. Réessayez.');
-          const choice=val('#vx-ai-action')||'light_enhance';
-          const prompt=choice==='new_scene'?'Place this exact product alone in a realistic everyday environment with natural daylight. Preserve its identity, color, shape, included parts and details. Do not add other products or accessories.': '';
-          const previous=aiRun.innerHTML;busy(aiRun,true,'Transformation en cours…');
-          try{
-            const image=await fileToB64(file,900);if(!image)throw new Error('Impossible de lire cette photo.');
-            const result=await callAI('seller_photo',{assistant_persona:'photo',photo_action:choice,prompt,image});
-            if(!result)return;
-            const imageUrl=result.image||(result.images&&result.images[0]&&result.images[0].url);
-            if(!imageUrl)throw new Error('L’IA n’a pas retourné d’aperçu.');
-            const accepted=await ask({title:'Aperçu de la photo transformée',body:'<img src="'+attr(imageUrl)+'" alt="Résultat IA" style="display:block;max-width:100%;max-height:55vh;object-fit:contain;margin:auto;border-radius:9px"><p class="t-small">La photo d’origine reste intacte. Le résultat ne sera ajouté qu’après votre confirmation et repassera par la modération VAlex.</p>',ok:'Ajouter à mes photos',cancel:'Annuler'});
-            if(!accepted)return;
-            const response=await fetch(imageUrl,{credentials:'omit',cache:'no-store'});if(!response.ok)throw new Error('L’aperçu IA a expiré. Relancez le traitement.');
-            const blob=await response.blob();if(!blob.size||blob.size>5*1024*1024)throw new Error('Le résultat dépasse la taille autorisée.');
-            const extension=blob.type==='image/png'?'png':'jpg',output=new File([blob],'valex-photo-ia-'+Date.now()+'.'+extension,{type:blob.type||'image/jpeg'});
-            if(keep)await uploadInput.onchange({target:{files:[file],value:''}});
-            if(d.imgs.length>=8)throw new Error('La galerie a atteint sa limite de 8 photos.');
-            await uploadInput.onchange({target:{files:[output],value:''}});
-            toast('Photo ajoutée. Elle suit maintenant la modération automatique VAlex.');
-          }catch(error){console.error('[VAlex photo IA]',error);toast(error&&error.message?error.message:'La transformation photo a échoué.');}
-          finally{busy(aiRun,false);aiRun.innerHTML=previous;}
-        };
         $('#pPh').onchange=async e=>{
           const fs=Array.from(e.target.files).slice(0,8-d.imgs.length);
           for(const f of fs){
@@ -4061,8 +3955,6 @@ const V={
       }
 
       if(status==='published'&&!d.imgs.length&&(!S.partnerContext||partnerPerms.has('media.manage')))return toast('Ajoutez au moins une photo avant de publier.');
-      if(d.pieceMode==='multiple'&&(!Array.isArray(d.includedPieces)||d.includedPieces.length<2||d.includedPieces.some(x=>!String(x||'').trim()))){tab='info';$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info')));paint();return toast('Décrivez au moins deux pièces incluses dans cet ensemble.');}
-      if(d.deliveryScope==='limited'&&(!Array.isArray(d.deliveryDepartments)||d.deliveryDepartments.length<1||d.deliveryDepartments.length>9)){tab='info';$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info')));paint();return toast('Choisissez entre un et neuf départements, ou désactivez la restriction.');}
       if(d.sellUnit&&d.sellUnit!=='piece'&&!(Number(d.perPack)>=2)){ tab='info'; $$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info'))); paint(); req('#pN',v=>Number(v)>=2); return toast('Indiquez combien d\'unités contient une '+d.sellUnit+'.'); }
       if(d.ship==='shop'){
         const {data:shopDelivery,error:shopDeliveryError}=await sb.from('shop_delivery').select('mode,fee_cents').eq('shop_id',S.shop.id).maybeSingle();
@@ -4102,8 +3994,7 @@ const V={
           condition:d.condition, barcode:d.barcode||null, audience:d.audience||null, occasions:d.occasions||[], age_group:d.age_group||null, kid_gender:d.kid_gender||null, plus_size:!!d.plus_size, status:keepDraft?'draft':status, has_variants:d.has_variants,
           base_price_cents:toCents(d.price),
           published_at: keepDraft ? null : (status==='published' ? (p&&p.published_at?p.published_at:now()) : null),
-          video_path: d.video||null, pay_mode: null, cod_ok: false, color_label: d.colorLabel||null, ship_mode: d.ship==='shop'?null:d.ship, ship_fee_cents: d.ship==='fee'?toCents(d.shipFee):null, sell_unit: d.sellUnit||'piece', units_per_pack: d.sellUnit&&d.sellUnit!=='piece'&&Number(d.perPack)>=2?Math.round(Number(d.perPack)):null, max_per_buyer: Number(d.maxBuyer)>=1?Math.round(Number(d.maxBuyer)):null,
-          piece_mode:d.pieceMode==='multiple'?'multiple':'single', included_pieces:d.pieceMode==='multiple'?d.includedPieces.map(x=>String(x).trim()):[], delivery_scope:d.deliveryScope==='limited'?'limited':'all', delivery_departments:d.deliveryScope==='limited'?d.deliveryDepartments:[]
+          video_path: d.video||null, pay_mode: null, cod_ok: false, color_label: d.colorLabel||null, ship_mode: d.ship==='shop'?null:d.ship, ship_fee_cents: d.ship==='fee'?toCents(d.shipFee):null, sell_unit: d.sellUnit||'piece', units_per_pack: d.sellUnit&&d.sellUnit!=='piece'&&Number(d.perPack)>=2?Math.round(Number(d.perPack)):null, max_per_buyer: Number(d.maxBuyer)>=1?Math.round(Number(d.maxBuyer)):null
         };
         let pid=id;
         if(id){
@@ -8491,14 +8382,12 @@ V.product=async function(id){
   await _p.apply(this,arguments);
   const vw=$('#view'); if(vw&&/^#\/produit\//.test(location.hash))vw.classList.add('pdp');
   const pid=String(id||'').split('?')[0];
-  const {data:pr}=await sb.from('products').select('shop_id,cod_ok,group_id,color_label,ship_mode,ship_fee_cents,piece_mode,included_pieces,delivery_scope,delivery_departments').eq('id',pid).maybeSingle(); if(!pr)return;
+  const {data:pr}=await sb.from('products').select('shop_id,cod_ok,group_id,color_label,ship_mode,ship_fee_cents').eq('id',pid).maybeSingle(); if(!pr)return;
   const [{data:sh},{data:dl},{data:sib}]=await Promise.all([sb.from('shops').select('city,return_policy').eq('id',pr.shop_id).maybeSingle(),
     sb.from('shop_delivery').select('express_city,terminal_ok,mode,fee_cents,allows_pickup,dept_fees,fees_may_vary').eq('shop_id',pr.shop_id).maybeSingle(),
     pr.group_id?sb.from('products').select('id,color_label,status,product_images(storage_path,is_primary,position)').eq('group_id',pr.group_id).eq('status','published'):Promise.resolve({data:[]})]);
   const chips=[];
   chips.push('<span class="dchip ok">'+ico('money',2)+'Paiement centralisé VAlex</span>');
-  if(pr.piece_mode==='multiple'&&Array.isArray(pr.included_pieces)&&pr.included_pieces.length>1)chips.push('<span class="dchip">'+ico('box',2)+'Comprend : '+pr.included_pieces.map(x=>esc(x)).join(' · ')+'</span>');
-  if(pr.delivery_scope==='limited'&&Array.isArray(pr.delivery_departments)&&pr.delivery_departments.length)chips.push('<span class="dchip">'+ico('truck',2)+'Livraison : '+pr.delivery_departments.map(x=>esc(x)).join(', ')+'</span>');
   if(dl&&dl.express_city)chips.push('<span class="dchip dhot">'+ico('bolt',2)+'Livré en moins d\'1 h à '+esc((sh||{}).city||'')+'</span>');
   if(dl&&dl.terminal_ok)chips.push('<span class="dchip">'+ico('bus',2)+'Envoi en province par bus</span>');
   if(sh)chips.push('<span class="dchip">'+ico('ret',2)+RET[sh.return_policy||'none']+'</span>');
