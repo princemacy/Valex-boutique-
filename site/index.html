@@ -4286,7 +4286,7 @@ const V={
     const previous=$('#productWizardPrev');if(previous)previous.onclick=()=>showWizardStep(activeWizardStep-1);
     const next=$('#productWizardNext');if(next)next.onclick=()=>showWizardStep(activeWizardStep+1);
     const previewToggle=$('#vxPubPreviewToggle');if(previewToggle)previewToggle.onclick=()=>{const panel=$('#vxPubPreviewCard'),open=panel.classList.toggle('is-open');previewToggle.setAttribute('aria-expanded',String(open));previewToggle.textContent=open?'Masquer l’aperçu':'Voir l’aperçu du produit';};
-    $('.vx-pub-preview-tabs [data-vx-preview]').forEach(button=>button.onclick=()=>{previewTab=button.dataset.vxPreview;renderWizardPreview();});
+    $$('.vx-pub-preview-tabs [data-vx-preview]').forEach(button=>button.onclick=()=>{previewTab=button.dataset.vxPreview;renderWizardPreview();});
     if(tbNode){
       const extrasObserver=new MutationObserver(()=>moveInjectedWizardSections());extrasObserver.observe(tbNode,{childList:true,subtree:true});
       const cleanupExtras=()=>{if(!/^#\/produits\/(?:nouveau|[0-9a-f-]{36})(?:$|[/?])/i.test(location.hash)){extrasObserver.disconnect();window.removeEventListener('hashchange',cleanupExtras);}};
