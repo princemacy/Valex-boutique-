@@ -1,0 +1,59 @@
+name: Independent sale formats isolated PostgreSQL
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sale-formats-migration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci_only
+          POSTGRES_DB: valex_sale_formats_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d valex_sale_formats_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: ci_only
+      PGDATABASE: valex_sale_formats_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check site and worker JavaScript syntax and security guards
+        run: npm run check
+      - name: Run existing site regression suite
+        run: npm test
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PostgreSQL parser
+        run: python -m pip install --disable-pip-version-check pglast
+      - name: Parse independent sale-format migration
+        run: python -c "from pglast import parse_sql; parse_sql(open('supabase/migrations/20261218224500_independent_product_sale_formats.sql').read()); print('Migration SQL parses successfully')"
+      - name: Build disposable existing-VAlex PostgreSQL schema
+        run: psql -v ON_ERROR_STOP=1 -f scripts/sale-formats-migration-fixture.sql
+      - name: Apply independent sale-format migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261218224500_independent_product_sale_formats.sql
+      - name: Test RLS, independent prices, cart checkout, idempotency, stock and restock
+        run: psql -v ON_ERROR_STOP=1 -f scripts/sale-formats-migration-test.sql
