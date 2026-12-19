@@ -3691,7 +3691,7 @@ const V={
       };
       return;
     }
-    let p=null, variants=[], images=[];
+    let p=null, variants=[], images=[], saleFormats=[];
     if(id){
       const {data,error}=await sb.from('products')
         .select('*, product_variants(*), product_images(*)').eq('id',id).maybeSingle();
@@ -3699,6 +3699,10 @@ const V={
       p=data;
       variants=(data.product_variants||[]).sort((a,b)=>a.position-b.position);
       images=(data.product_images||[]).sort((a,b)=>(b.is_primary-a.is_primary)||(a.position-b.position));
+      const {data:formatRows,error:formatError}=await sb.from('product_sale_formats')
+        .select('*').eq('product_id',id).eq('is_active',true).order('position');
+      if(formatError){fail(formatError,'Formats de vente');go('#/produits');return;}
+      saleFormats=formatRows||[];
       await hydrateStagedMediaPreviews(images.map(im=>im.storage_path));
     }
     const d={
@@ -3709,8 +3713,8 @@ const V={
       price:p?fromCents(p.base_price_cents):'',
       compare:p&&p.compare_at_cents?fromCents(p.compare_at_cents):'',
       status:p?p.status:'draft',
-      vars: p ? variants.map(v=>({id:v.id,size:v.size||'',color:v.color||'',price:fromCents(v.price_cents),lot3:v.lot3_cents?fromCents(v.lot3_cents):'',lot12:v.lot12_cents?fromCents(v.lot12_cents):'',stock:v.stock,measures:v.measures||{},open:false}))
-              : [{id:null,size:'',color:'',price:'',lot3:'',lot12:'',stock:1,measures:{},open:true}],
+      vars: p ? variants.map(v=>({id:v.id,size:v.size||'',color:v.color||'',price:fromCents(v.price_cents),lot3:v.lot3_cents?fromCents(v.lot3_cents):'',lot12:v.lot12_cents?fromCents(v.lot12_cents):'',stock:v.stock,measures:v.measures||{},formats:saleFormats.filter(f=>f.variant_id===v.id).map(f=>({id:f.id,format_kind:f.format_kind,label:f.label,units_per_sale:f.units_per_sale,price:fromCents(f.price_cents),stock:f.stock,is_active:true,position:f.position})),open:false}))
+              : [{id:null,size:'',color:'',price:'',lot3:'',lot12:'',stock:1,measures:{},formats:[],open:true}],
       imgs: images.map(i=>({id:i.id,path:i.storage_path,is_primary:i.is_primary,color:i.color||'',variant_id:i.variant_id||null})), barcode:p?(p.barcode||''):'',
       video: p?p.video_path:null, colorLabel:p?(p.color_label||''):'', group:p?(p.group_id||null):null, ship:p?(p.ship_mode||'shop'):'shop', shipFee:p&&p.ship_fee_cents!=null?fromCents(p.ship_fee_cents):'', maxBuyer:p&&p.max_per_buyer?p.max_per_buyer:'', sellUnit:p?(p.sell_unit||'piece'):'piece', perPack:p&&p.units_per_pack?p.units_per_pack:'',
       publicChoice:p?(p.audience==='enfant'?(p.kid_gender==='garcon'?'garcon':p.kid_gender==='fille'?'fille':p.age_group==='0-3'?'bebe':'enfant'):(p.audience==='mixte'?'unisexe':(p.audience||''))):'',
@@ -3771,6 +3775,14 @@ const V={
           if(g('price')!==undefined)v.price=g('price');
           if(g('stock')!==undefined)v.stock=g('stock'); if(g('lot3')!==undefined)v.lot3=g('lot3'); if(g('lot12')!==undefined)v.lot12=g('lot12');
           prof().fields.forEach(([k])=>{const e=$('#v'+i+'_m_'+k); if(e)v.measures[k]=e.value;});
+          (v.formats||[]).forEach((f,j)=>{
+            const getFormat=k=>{const e=$('#sf'+i+'_'+j+'_'+k);return e?e.value:undefined;};
+            if(getFormat('kind')!==undefined)f.format_kind=getFormat('kind');
+            if(getFormat('label')!==undefined)f.label=getFormat('label');
+            if(getFormat('units')!==undefined)f.units_per_sale=getFormat('units');
+            if(getFormat('price')!==undefined)f.price=getFormat('price');
+            if(getFormat('stock')!==undefined)f.stock=getFormat('stock');
+          });
         });
       }
     }
@@ -3780,14 +3792,14 @@ const V={
       const anyMes=d.vars.some(v=>f.some(([k])=>v.measures[k]));
       const allMes=d.vars.every(v=>f.every(([k])=>v.measures[k]));
       const has=[!!String(d.title).trim(), Number(d.price)>0, d.imgs.length>0, d.imgs.length>=2,
-        !!String(d.description).trim(), !f.length||anyMes, !f.length||allMes, d.vars.some(v=>Number(v.stock)>0)];
+        !!String(d.description).trim(), !f.length||anyMes, !f.length||allMes, d.vars.some(v=>Number(v.stock)>0||(v.formats||[]).some(x=>x.is_active&&Number(x.stock)>0))];
       const n=Math.round(has.filter(Boolean).length/has.length*100);
       const gf=$('#gF'); if(gf){gf.style.width=n+'%'; $('#gN').textContent=n+'%';}
       const tips=[];
       if(!d.imgs.length)tips.push('ajoutez une photo'); else if(d.imgs.length<2)tips.push('une deuxième photo rassure');
       if(f.length&&!allMes)tips.push('complétez les mesures');
       if(!String(d.description).trim())tips.push('écrivez deux lignes de description');
-      if(!d.vars.some(v=>Number(v.stock)>0))tips.push('indiquez au moins une quantité');
+      if(!d.vars.some(v=>Number(v.stock)>0||(v.formats||[]).some(x=>x.is_active&&Number(x.stock)>0)))tips.push('indiquez un stock pour l’unité ou un format');
       const gt=$('#gT'); if(gt)gt.textContent=tips.length?'Pour aller plus loin : '+tips.join(', ')+'.':'Fiche complète.';
     }
 
@@ -3828,6 +3840,8 @@ const V={
         '<span>Chaque combinaison taille × couleur a son propre stock et son propre prix. Laissez décoché pour une pièce unique.</span></span></label>'+
         (d.has_variants?builderHtml(d,(prof().sizes||SIZES).concat(d._extraSizes||[])):'')+
         '<div id="vlist">'+d.vars.map((v,i)=>vrow(v,i,f)).join('')+'</div>'+
+        '<div class="vx-sale-intro" style="margin-top:16px;padding:12px;border:1px solid var(--line,#e7e0d8);border-radius:12px;background:var(--paper,#fffdf9)"><strong>Formats de vente indépendants</strong><p class="t-small" style="margin:5px 0 0">L’unité garde son prix et son stock ci-dessus. Ajoutez ici des paquets, cartons ou autres formats avec leur propre prix et leur propre stock. Le stock indiqué correspond au nombre de paquets/cartons disponibles, pas au nombre d’unités dedans.</p></div>'+
+        d.vars.map((v,i)=>saleFormatsEditor(v,i)).join('')+
         (d.has_variants?'<button class="btn btn--sm" id="addVar">+ Ajouter une variante</button>':'')+
         (f.length?'<p class="t-small" style="margin-top:12px">Mesurez l\'article posé à plat, sans l\'étirer. C\'est ce que l\'acheteur comparera à un vêtement qu\'il possède déjà.</p>':'');
       },
@@ -3835,6 +3849,29 @@ const V={
         '<div class="btn-row" style="margin-bottom:12px"><label class="btn btn--pri btn--sm" for="pCam">'+ico('image',2)+'Prendre une photo</label><label class="btn btn--sm" for="pPh">Choisir dans la galerie</label></div>'+
         '<div class="shots" id="shots"></div><input type="file" id="pPh" accept="image/*" multiple class="sr"><input type="file" id="pCam" accept="image/*" capture="environment" class="sr">'
     };
+
+    function saleFormatsEditor(v,i){
+      const formats=(v.formats||[]);
+      const rows=formats.map((x,j)=>x.is_active?(
+        '<div class="vx-sale-format" style="margin-top:10px;padding:12px;border:1px solid var(--line,#e7e0d8);border-radius:10px">'+
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong>Format '+(j+1)+'</strong><button type="button" class="btn btn--sm btn--ghost" data-rmsf="'+i+'_'+j+'">Retirer</button></div>'+
+          '<div class="row2" style="margin-top:8px">'+
+            '<div class="field"><label for="sf'+i+'_'+j+'_kind">Type</label><select id="sf'+i+'_'+j+'_kind" data-sf><option value="pack"'+(x.format_kind==='pack'?' selected':'')+'>Paquet</option><option value="carton"'+(x.format_kind==='carton'?' selected':'')+'>Carton</option><option value="bundle"'+(x.format_kind==='bundle'?' selected':'')+'>Lot / ensemble</option><option value="other"'+(x.format_kind==='other'?' selected':'')+'>Autre</option></select></div>'+
+            '<div class="field"><label for="sf'+i+'_'+j+'_label">Nom affiché</label><input id="sf'+i+'_'+j+'_label" data-sf value="'+esc(x.label||'')+'" maxlength="80" placeholder="Paquet de 6"></div>'+
+          '</div>'+
+          '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px">'+
+            '<div class="field"><label for="sf'+i+'_'+j+'_units">Unités / format</label><input id="sf'+i+'_'+j+'_units" data-sf type="number" min="2" max="100000" step="1" inputmode="numeric" value="'+attr(x.units_per_sale||'')+'"></div>'+
+            '<div class="field"><label for="sf'+i+'_'+j+'_price">Prix (GDS)</label><input id="sf'+i+'_'+j+'_price" data-sf type="number" min="1" step="1" inputmode="decimal" value="'+attr(x.price||'')+'"></div>'+
+            '<div class="field"><label for="sf'+i+'_'+j+'_stock">Stock formats</label><input id="sf'+i+'_'+j+'_stock" data-sf type="number" min="0" max="100000000" step="1" inputmode="numeric" value="'+attr(x.stock??0)+'"></div>'+
+          '</div>'+
+        '</div>'
+      ):'').join('');
+      return '<section class="vx-sale-formats" style="margin-top:12px;padding:12px;border:1px dashed var(--line,#ddd4c9);border-radius:12px">'+
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong>'+esc([v.size,v.color].filter(Boolean).join(' · ')||'Format pour cette variante')+'</strong><span class="t-small">'+formats.filter(x=>x.is_active).length+' format(s)</span></div>'+
+        rows+
+        '<button type="button" class="btn btn--sm" data-addsf="'+i+'" style="margin-top:10px">+ Ajouter un paquet / carton</button>'+
+      '</section>';
+    }
 
     function vrow(v,i,f){
       return '<div class="vrow" data-i="'+attr(i)+'">'+
@@ -3924,7 +3961,11 @@ const V={
           d.vars[+b.dataset.mes].open=!d.vars[+b.dataset.mes].open; paint();});
         const refreshLotPreviews=()=>{d.vars.forEach((v,i)=>{const price=toCents(v.price||d.price);[[3,v.lot3,'lot3'],[12,v.lot12,'lot12']].forEach(([n,raw,key])=>{const host=$('#v'+i+'_'+key+'_preview');if(!host)return;const lot=toCents(raw);const regular=price*n;host.innerHTML=price>0&&lot>0&&lot<regular?'<s>Prix normal : '+gds(regular)+'</s><strong>Prix du lot : '+gds(lot)+'</strong><em>−'+Math.round((regular-lot)/regular*100)+'% · économie '+gds(regular-lot)+'</em>':'';});});};
         refreshLotPreviews();
-        $$('#vlist input').forEach(e=>e.addEventListener('input',()=>{collect();refreshLotPreviews();score();}));
+        $('#vlist input').forEach(e=>e.addEventListener('input',()=>{collect();refreshLotPreviews();score();}));
+        $('[data-sf]').forEach(e=>e.addEventListener('input',()=>{collect();score();}));
+        $('[data-sf]').forEach(e=>e.addEventListener('change',()=>{collect();score();}));
+        $('[data-addsf]').forEach(b=>b.onclick=()=>{collect();const i=Number(b.dataset.addsf),v=d.vars[i];if(!v)return;v.formats=v.formats||[];if(v.formats.filter(x=>x.is_active).length>=10)return toast('Maximum de 10 formats par variante.');v.formats.push({id:null,format_kind:'pack',label:'Paquet',units_per_sale:6,price:'',stock:0,is_active:true,position:v.formats.length});paint();});
+        $('[data-rmsf]').forEach(b=>b.onclick=()=>{collect();const [i,j]=b.dataset.rmsf.split('_').map(Number),f=d.vars[i]&&d.vars[i].formats&&d.vars[i].formats[j];if(!f)return;if(f.id)f.is_active=false;else d.vars[i].formats.splice(j,1);paint();});
       }
       if(tab==='pho'){
         shots();
@@ -3971,6 +4012,14 @@ const V={
         const minUnitPrice=unitPrices.length?Math.min(...unitPrices):Number(d.price);
         if(!(Number(d.shipFee)>0)){tab='info';$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info')));paint();req('#pShip',v=>Number(v)>0);return toast('Indiquez le montant de la livraison.');}
         if(minUnitPrice>0&&Number(d.shipFee)>minUnitPrice*0.20){tab='info';$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='info')));paint();return toast('Les frais de livraison ne peuvent pas dépasser 20 % du prix unitaire le plus bas.');}
+      }
+      for(const v of d.vars){
+        for(const f of (v.formats||[]).filter(x=>x.is_active)){
+          if(!String(f.label||'').trim()||!Number.isInteger(Number(f.units_per_sale))||Number(f.units_per_sale)<2||Number(f.units_per_sale)>100000||!(Number(f.price)>0)||!Number.isInteger(Number(f.stock))||Number(f.stock)<0){
+            tab='var';$('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.t==='var')));paint();
+            return toast('Chaque format doit avoir un nom, au moins 2 unités, un prix positif et un stock entier (0 autorisé).');
+          }
+        }
       }
       if(d.has_variants){
         const seen=new Set();
@@ -4037,6 +4086,19 @@ const V={
           const {data:all}=await sb.from('product_variants').select('id,size,color').eq('product_id',pid);
           const ghosts=(all||[]).filter(x=>!x.size&&!x.color&&d.vars.some(v=>v.size||v.color));
           if(ghosts.length)await sb.from('product_variants').delete().in('id',ghosts.map(x=>x.id));
+        }
+        // Enregistrer les formats indépendants seulement après avoir obtenu les UUID de variantes.
+        for(const v of d.vars){
+          if(!v.id)throw new Error('Une variante n’a pas été enregistrée : ses formats ne peuvent pas être associés.');
+          for(const f of (v.formats||[])){
+            if(!f.is_active){
+              if(f.id){const {error}=await sb.from('product_sale_formats').update({is_active:false}).eq('id',f.id).eq('product_id',pid);if(error)throw error;}
+              continue;
+            }
+            const payload={product_id:pid,shop_id:S.shop.id,variant_id:v.id,format_kind:f.format_kind||'other',label:String(f.label||'').trim(),units_per_sale:Number(f.units_per_sale),price_cents:toCents(f.price),stock:Number(f.stock),is_active:true,position:Number.isInteger(Number(f.position))?Number(f.position):0};
+            if(f.id){const {error}=await sb.from('product_sale_formats').update(payload).eq('id',f.id).eq('product_id',pid);if(error)throw error;}
+            else{const {data:created,error}=await sb.from('product_sale_formats').insert(payload).select('id').single();if(error)throw error;if(created)f.id=created.id;}
+          }
         }
         if(d.removedImgs.length)await sb.from('product_images').delete().in('id',d.removedImgs);
         if(d.removedPaths.length)await releaseMediaByPaths(d.removedPaths,'photo retiree');
