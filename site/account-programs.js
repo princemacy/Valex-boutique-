@@ -33,6 +33,65 @@ function field(parent, labelText, id, type, value, placeholder) {
   if (placeholder) input.placeholder = placeholder;
   return input;
 }
+
+function normalizeAmbassadorProfile(platform, rawUrl) {
+  const key = String(platform || "").trim().toLowerCase();
+  const raw = String(rawUrl || "").trim();
+  if (!raw) return { ok: false, reason: "Ajoutez le lien public de votre profil." };
+  const candidate = /^https?:\/\//i.test(raw) ? raw : "https://" + raw.replace(/^\/+/, "");
+  let parsed;
+  try { parsed = new URL(candidate); }
+  catch { return { ok: false, reason: "Le lien ne peut pas être lu. Collez l’adresse de votre profil public." }; }
+  if (!["https:", "http:"].includes(parsed.protocol) || parsed.username || parsed.password) {
+    return { ok: false, reason: "Utilisez un lien public HTTPS, sans identifiant ni mot de passe dans l’adresse." };
+  }
+  const host = parsed.hostname.toLowerCase();
+  const domains = {
+    tiktok: ["tiktok.com"], instagram: ["instagram.com"], youtube: ["youtube.com"],
+    facebook: ["facebook.com", "fb.com"], twitch: ["twitch.tv"], x: ["x.com", "twitter.com"]
+  };
+  const allowed = domains[key] || [];
+  if (!allowed.some(domain => host === domain || host.endsWith("." + domain))) {
+    return { ok: false, reason: "Ce lien ne correspond pas à la plateforme sélectionnée. Vérifiez le réseau social et le lien de votre profil." };
+  }
+  let path;
+  try { path = decodeURIComponent(parsed.pathname).replace(/\/+$/, "") || "/"; }
+  catch { return { ok: false, reason: "Le chemin de ce lien est invalide." }; }
+  const segments = path.split("/").filter(Boolean);
+  const first = segments[0] || "";
+  const reserved = {
+    instagram: ["accounts","about","explore","reels","stories","direct","p","ar","developer","legal"],
+    facebook: ["share","watch","photo","photos","groups","events","marketplace","login","help","privacy","reel","story","posts"],
+    x: ["home","explore","search","notifications","messages","i","settings","compose","intent"]
+  };
+  let handle = "";
+  if (key === "tiktok" && /^@[A-Za-z0-9._]{1,100}$/.test(first)) {
+    handle = first.slice(1);
+  } else if (key === "instagram" && /^[A-Za-z0-9._]{1,30}$/.test(first) &&
+      !reserved.instagram.includes(first.toLowerCase()) && segments.length === 1) {
+    handle = first;
+  } else if (key === "youtube") {
+    const channel = path.match(/^\/(?:@([A-Za-z0-9._-]{1,100})|(?:channel|c|user)\/([A-Za-z0-9._-]{1,100}))(?:\/(?:videos|shorts|featured))?$/i);
+    if (channel) handle = channel[1] || channel[2] || "";
+  } else if (key === "facebook") {
+    if (/^\/profile\.php$/i.test(path)) handle = new URLSearchParams(parsed.search).get("id") || "";
+    else if (/^[A-Za-z0-9.]{3,100}$/.test(first) && !reserved.facebook.includes(first.toLowerCase()) && segments.length === 1) handle = first;
+  } else if (key === "twitch" && /^[A-Za-z0-9_]{1,25}$/.test(first) && segments.length === 1) {
+    handle = first;
+  } else if (key === "x" && /^[A-Za-z0-9_]{1,15}$/.test(first) &&
+      !reserved.x.includes(first.toLowerCase()) && segments.length === 1) {
+    handle = first;
+  }
+  if (!handle) {
+    return { ok: false, reason: "Ce lien semble mener à une vidéo, une publication ou une page secondaire, pas directement à votre profil public." };
+  }
+  const canonicalHost = parsed.hostname.toLowerCase();
+  const canonicalPath = path === "/" ? "" : path;
+  const canonicalQuery = key === "facebook" && /^\/profile\.php$/i.test(path)
+    ? "?id=" + encodeURIComponent(handle) : "";
+  return { ok: true, url: "https://" + canonicalHost + canonicalPath + canonicalQuery, handle };
+}
+
 function routeLink(href, title, subtitle, glyph) {
   const link = make("a", null, "lrow");
   link.href = href;
@@ -221,8 +280,8 @@ async function renderAmbassadorSection(page, client, user, application) {
     });
     category.value = saved.activity_category || "";
 
-    const socialCard = card(profileCard.body, "Votre réseau social principal", "Choisissez la plateforme où vous êtes le plus actif. Le lien doit ouvrir directement votre profil.");
-    const platformLabel = add(socialCard.body, make("label", "Plateforme", "field"));
+    const socialCard = { body: profileCard.body };
+    const platformLabel = add(socialCard.body, make("label", "Sur quel réseau publiez-vous le plus ?", "field"));
     platformLabel.htmlFor = "ambassador-platform";
     const platform = add(platformLabel, make("select"));
     platform.id = "ambassador-platform";
@@ -240,12 +299,22 @@ async function renderAmbassadorSection(page, client, user, application) {
       option.value = value;
     });
     platform.value = saved.platform || "";
-    const handle = field(socialCard.body, "Nom d’utilisateur / identifiant du compte", "ambassador-handle", "text", saved.handle || "", "@votrecompte");
-    handle.required = true;
-    handle.maxLength = 100;
-    const url = field(socialCard.body, "Lien direct vers votre profil", "ambassador-profile-url", "url", saved.profile_url || "", "https://…");
+    const url = field(socialCard.body, "Lien public de votre profil", "ambassador-profile-url", "text", saved.profile_url || "", "instagram.com/votrecompte");
     url.required = true;
     url.maxLength = 500;
+    url.autocomplete = "url";
+    url.inputMode = "url";
+    url.spellcheck = false;
+    const profileHint = add(socialCard.body, make("p", "Le nom du compte sera reconnu automatiquement à partir du lien. Vous pouvez coller le lien avec ou sans « https:// » et avec ses paramètres de partage.", "t-small"));
+    const updateProfileHint = () => {
+      const result = normalizeAmbassadorProfile(platform.value, url.value);
+      profileHint.textContent = result.ok
+        ? "Profil reconnu : @" + result.handle
+        : "Le nom du compte sera reconnu automatiquement. Collez le lien de votre profil, pas celui d’une vidéo.";
+    };
+    url.addEventListener("input", updateProfileHint);
+    platform.addEventListener("change", updateProfileHint);
+    updateProfileHint();
     const followers = field(socialCard.body, "Nombre actuel d’abonnés", "ambassador-followers", "number", saved.follower_count ?? "", "Ex. 2500");
     followers.required = true;
     followers.min = "0";
@@ -317,11 +386,11 @@ async function renderAmbassadorSection(page, client, user, application) {
     productInterests.maxLength = 1000;
     const contentPlan = field(
       projectCard.body,
-      "Quels contenus précis prévoyez-vous de publier pour les boutiques partenaires VAlex ?",
+      "Comment allez-vous concrètement atteindre cet objectif ?",
       "ambassador-store-content-plan",
       "textarea",
-      saved.store_content_plan || "",
-      "Décrivez des idées concrètes : présentation d’un produit, démonstration, déballage, comparaison, tutoriel, sélection de produits, vidéo courte, story ou avis honnête. Expliquez ce que vous allez réellement créer."
+      saved.store_content_plan || saved.collaboration_goal || "",
+      "Expliquez le public que vous voulez toucher et les contenus que vous allez créer pour les boutiques : présentation d’un produit, démonstration, déballage, comparaison, tutoriel, vidéo courte, story ou avis honnête. Décrivez votre méthode."
     );
     contentPlan.required = true;
     contentPlan.minLength = 40;
@@ -345,8 +414,8 @@ async function renderAmbassadorSection(page, client, user, application) {
     });
     frequency.value = saved.posting_frequency || "";
 
-    const objectiveCard = card(projectCard.body, "Quel est votre objectif principal avec ces partenariats ?", "Choisissez votre priorité principale. Vous pourrez la détailler juste après.");
-    const objectiveLabel = add(objectiveCard.body, make("label", "Objectif prioritaire", "field"));
+    const objectiveCard = card(projectCard.body, "Votre objectif principal", "Choisissez le résultat que vous souhaitez surtout apporter à la boutique.");
+    const objectiveLabel = add(objectiveCard.body, make("label", "Résultat recherché", "field"));
     objectiveLabel.htmlFor = "ambassador-primary-objective";
     const primaryObjective = add(objectiveLabel, make("select"));
     primaryObjective.id = "ambassador-primary-objective";
@@ -365,18 +434,6 @@ async function renderAmbassadorSection(page, client, user, application) {
       option.value = value;
     });
     primaryObjective.value = saved.primary_partnership_objective || (Array.isArray(saved.partnership_objectives) ? saved.partnership_objectives[0] || "" : "");
-    const goal = field(
-      projectCard.body,
-      "Expliquez votre objectif et votre méthode",
-      "ambassador-goal",
-      "textarea",
-      saved.collaboration_goal || "",
-      "Quel public souhaitez-vous toucher ? Comment allez-vous présenter les boutiques et leurs produits ? Quel résultat chercherez-vous à obtenir (découverte, visites, clics, demandes ou ventes) et comment comptez-vous y contribuer ?"
-    );
-    goal.required = true;
-    goal.maxLength = 1500;
-    goal.minLength = 50;
-
     const methodsCard = card(form, "4. Les formats que vous êtes prêt(e) à utiliser", "Sélectionnez uniquement les actions que vous êtes réellement en mesure de réaliser.");
     const methods = {};
     [
@@ -445,6 +502,12 @@ async function renderAmbassadorSection(page, client, user, application) {
         status.textContent = "Ajoutez une adresse e-mail valide à votre compte avant de postuler.";
         return;
       }
+      const normalizedProfile = normalizeAmbassadorProfile(platform.value, url.value);
+      if (!normalizedProfile.ok) {
+        status.textContent = normalizedProfile.reason;
+        url.focus();
+        return;
+      }
       const selectedMethods = Object.keys(methods).filter(key => methods[key].checked);
       const selectedShopCategories = Object.keys(shopCategories).filter(key => shopCategories[key].checked);
       if (!selectedShopCategories.length) {
@@ -480,11 +543,11 @@ async function renderAmbassadorSection(page, client, user, application) {
         city: city.value.trim(),
         activity_category: category.value,
         platform: platform.value,
-        handle: handle.value.trim().replace(/^@/, ""),
-        profile_url: url.value.trim(),
+        handle: normalizedProfile.handle,
+        profile_url: normalizedProfile.url,
         follower_count: followerCount,
         content_description: description.value.trim(),
-        collaboration_goal: goal.value.trim(),
+        collaboration_goal: contentPlan.value.trim(),
         promotion_methods: selectedMethods,
         shop_search_status: shopStatus.value,
         shop_interest_name: shopName.value.trim(),
