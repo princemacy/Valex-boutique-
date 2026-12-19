@@ -536,8 +536,11 @@ $function$;
 -- Keep the existing API entry point callable only by authenticated buyers.
 revoke all on function public.checkout_place_order_group_v2(jsonb,uuid,text,text,text) from public, anon;
 grant execute on function public.checkout_place_order_group_v2(jsonb,uuid,text,text,text) to authenticated;
-revoke all on function public.place_order(uuid,jsonb,uuid,text,text,text,boolean) from public, anon;
-grant execute on function public.place_order(uuid,jsonb,uuid,text,text,text,boolean) to authenticated;
+-- place_order and _restock are internal helpers. Buyers must use the
+-- rate-limited, idempotent checkout RPC; SECURITY DEFINER code invokes
+-- these helpers with the function owner's privileges.
+revoke all on function public.place_order(uuid,jsonb,uuid,text,text,text,boolean) from public, anon, authenticated;
+revoke all on function public._restock(uuid) from public, anon, authenticated;
 
 
 -- Public catalog uses the true lowest price across in-stock units and formats.
