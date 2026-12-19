@@ -26,9 +26,10 @@
     <p class="brand">VALEX</p>
     <h1>Ambassadeur VAlex</h1>
     <p class="sub">Votre espace dédié pour accompagner les boutiques, partager VAlex et suivre votre activité d’ambassadeur.</p>
-    <button id="install" type="button">Installer l’application</button>
+    <a class="btn" id="download-apk" href="https://github.com/princemacy/Valex-boutique-/releases/download/ambassador-test-latest/ambassadeur-valex-android-test.apk">Télécharger l’application Android (.APK)</a>
+    <button id="install-pwa" class="secondary" type="button">Installer aussi la version web</button>
     <a class="btn secondary" href="/#/programme-ambassadeur">Ouvrir mon espace Ambassadeur</a>
-    <p class="status" id="status" role="status" aria-live="polite">Application officielle VAlex. Connectez-vous avec le compte qui a été approuvé.</p>
+    <p class="status" id="status" role="status" aria-live="polite">APK Android de test. Le tableau de bord est réservé aux comptes dont la candidature Ambassadeur est approuvée.</p>
     <section class="card" id="help" hidden>
       <strong>Installation manuelle</strong>
       <p id="instructions">Ouvrez le menu de votre navigateur et choisissez l’option d’installation.</p>
@@ -40,7 +41,7 @@
   </main>
   <script>
     let deferredPrompt=null;
-    const installButton=document.getElementById("install");
+    const installButton=document.getElementById("install-pwa");
     const status=document.getElementById("status");
     const help=document.getElementById("help");
     const instructions=document.getElementById("instructions");
@@ -71,7 +72,7 @@
       installButton.hidden=true;
     }else if(android){
       help.hidden=false;
-      instructions.textContent="Si le bouton Installer ne s’affiche pas, ouvrez le menu ⋮ de Chrome puis choisissez « Installer l’application » ou « Ajouter à l’écran d’accueil ».";
+      instructions.textContent="Pour l’APK : ouvrez le fichier téléchargé depuis « Téléchargements ». Si Android le demande, autorisez l’installation depuis cette source, puis relancez l’installation. Pour la version web, utilisez le menu ⋮ de Chrome puis « Installer l’application »."
     }else{
       help.hidden=false;
       instructions.textContent="Ouvrez cette page dans un navigateur compatible avec l’installation des applications web.";
