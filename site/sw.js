@@ -9,7 +9,7 @@
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
 // Invalidation explicite du cache précédent (v66 : assistant de publication produit en six étapes).
-const CACHE = "valex-static-v70";
+const CACHE = "valex-static-v71";
 const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
 const PUBLIC_IMAGE_CACHE_LIMIT = 50;
 const PUBLIC_IMAGE_MAX_BYTES = 1000000;
