@@ -9,9 +9,50 @@ CREATE OR REPLACE FUNCTION auth.uid()
 RETURNS uuid
 LANGUAGE sql
 STABLE
-AS $$
+AS $
   SELECT NULLIF(current_setting('request.jwt.claim.sub', true), '')::uuid
-$$;
+$;
+
+CREATE TABLE private.rpc_limits (
+  key text PRIMARY KEY,
+  window_start timestamptz NOT NULL DEFAULT now(),
+  hits integer NOT NULL DEFAULT 0
+);
+
+CREATE OR REPLACE FUNCTION private.take_limit(p_bucket text,p_max integer,p_window interval DEFAULT interval '10 minutes')
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'private','pg_temp'
+AS $
+DECLARE
+  hdr json := '{}'::json;
+  ip text;
+  k text;
+  n integer;
+BEGIN
+  BEGIN
+    hdr := coalesce(nullif(current_setting('request.headers',true),''),'{}')::json;
+  EXCEPTION WHEN others THEN hdr := '{}'::json;
+  END;
+  ip := nullif(btrim(hdr->>'cf-connecting-ip'),'');
+  IF ip IS NOT NULL THEN
+    k := 'ip:' || md5(host(ip::inet));
+  ELSIF auth.uid() IS NOT NULL THEN
+    k := 'user:' || auth.uid()::text;
+  ELSE
+    k := 'anon';
+  END IF;
+  INSERT INTO private.rpc_limits AS rl(key,window_start,hits)
+  VALUES (p_bucket || ':' || k,now(),1)
+  ON CONFLICT (key) DO UPDATE SET
+    hits=CASE WHEN rl.window_start < now()-p_window THEN 1 ELSE rl.hits+1 END,
+    window_start=CASE WHEN rl.window_start < now()-p_window THEN now() ELSE rl.window_start END
+  RETURNING hits INTO n;
+  IF n>p_max THEN RAISE EXCEPTION 'Trop de demandes. Réessayez dans quelques minutes.'; END IF;
+END
+$;
+
 
 GRANT USAGE ON SCHEMA auth, storage TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION auth.uid() TO anon, authenticated;
