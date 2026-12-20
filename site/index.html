@@ -5129,7 +5129,7 @@ Object.assign(V,{
       visitorKey=(typeof crypto!=='undefined'&&crypto.randomUUID)?crypto.randomUUID():'v_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2);
       sessionStorage.setItem('valex_feed_visitor',visitorKey);
     }
-    let products=[],posts=[],fol=[],creatorFol=[],algorithmRows=null,recoveryPosts=[];
+    let products=[],posts=[],fol=[],creatorFol=[],algorithmRows=null,recoveryPosts=[],pinnedOwnPost=null;
     try{
       if(algorithmFeed){
         const recoveryQuery=S.user
@@ -5155,6 +5155,14 @@ Object.assign(V,{
         if(postResult.error)throw postResult.error;
         products=catalogRows||[];
         posts=postResult.data||[];
+        if(startId&&S.user&&!rankedIds.includes(startId)){
+          const ownResult=await sb.from('video_posts')
+            .select('id,user_id,shop_id,product_id,title,category,caption,author_name,author_avatar_url,storage_path,created_at,moderation_status,moderation_categories,shops!video_posts_shop_id_fkey(name,slug,logo_url)')
+            .eq('id',startId).eq('user_id',S.user.id).eq('moderation_status','published').maybeSingle();
+          if(ownResult.error)throw ownResult.error;
+          pinnedOwnPost=ownResult.data||null;
+          if(pinnedOwnPost)posts.unshift(pinnedOwnPost);
+        }
         fol=followRows;creatorFol=creatorRows;recoveryPosts=recoveryResult.data||[];
       }else{
         [products,posts,fol,creatorFol]=await Promise.all([
@@ -5187,7 +5195,7 @@ Object.assign(V,{
     const videoSearch=(sessionStorage.getItem('valex_fq')||'').trim().toLowerCase();
     if(videoSearch)posts=posts.filter(p=>[p.title,p.category,p.caption,p.author_name,p.shops?.name].filter(Boolean).join(' ').toLowerCase().includes(videoSearch));
     let publishedPostUrls={};
-    const postIds=(posts||[]).slice(0,24).map(p=>p.id);
+    const postIds=(posts||[]).slice(0,25).map(p=>p.id);
     if(postIds.length){try{const {data:urlData,error:urlError}=await sb.functions.invoke('valex-public-video-url',{body:{postIds}});if(urlError)throw urlError;publishedPostUrls=(urlData&&urlData.urls)||{};}catch(urlError){console.warn('[VAlex] URLs vidéo publique indisponibles',urlError);}}
     const visiblePosts=(posts||[]).filter(p=>!!publishedPostUrls[p.id]);
     const linkedPostsByProduct=new Map(visiblePosts.filter(p=>p.product_id).map(p=>[p.product_id,p]));
@@ -5198,11 +5206,14 @@ Object.assign(V,{
     const productIds=new Set(productItems.map(p=>p.id));
     const visiblePostsById=new Map(visiblePosts.map(p=>[p.id,p]));
     const postItems=algorithmFeed
-      ?(algorithmRows||[]).map(row=>{
-        const p=visiblePostsById.get(row.item_id);
-        return p?{...p,video_url:publishedPostUrls[p.id],feed_type:'post',feed_key:'v:'+p.id,
-          feed_algorithm:true,feed_stage:row.stage_no,feed_rank_score:row.rank_score,feed_is_replay:row.is_replay}:null;
-      }).filter(Boolean).filter(p=>!p.product_id||!productIds.has(p.product_id))
+      ?[
+        ...(pinnedOwnPost&&publishedPostUrls[pinnedOwnPost.id]?[{...pinnedOwnPost,video_url:publishedPostUrls[pinnedOwnPost.id],feed_type:'post',feed_key:'v:'+pinnedOwnPost.id,feed_pinned:true}]:[]),
+        ...(algorithmRows||[]).map(row=>{
+          const p=visiblePostsById.get(row.item_id);
+          return p?{...p,video_url:publishedPostUrls[p.id],feed_type:'post',feed_key:'v:'+p.id,
+            feed_algorithm:true,feed_stage:row.stage_no,feed_rank_score:row.rank_score,feed_is_replay:row.is_replay}:null;
+        }).filter(Boolean)
+      ].filter(p=>!p.product_id||!productIds.has(p.product_id))
       :visiblePosts.filter(p=>!p.product_id||!productIds.has(p.product_id))
         .map(p=>({...p,video_url:publishedPostUrls[p.id],feed_type:'post',feed_key:'v:'+p.id}));
     let list=algorithmFeed?[...postItems,...productItems]
