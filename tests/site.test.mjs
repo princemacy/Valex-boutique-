@@ -821,9 +821,11 @@ test("les informations de paiement restent vérifiées et le nouvel assistant ne
   assert.match(faq, /MonCash et NatCash peuvent être proposés via Tranzak/);
   assert.match(faq, /statut « Payé » apparaît dans votre compte VAlex/);
   assert.match(faq, /gratuites jusqu'au 31 décembre 2026 inclus/);
-  assert.match(faq, /https:\\/\\/apropos\\.valexboutique\\.store\\/#gratuite/);
+  assert.ok(faq.includes("https://apropos.valexboutique.store/#gratuite"));
   assert.doesNotMatch(faq, /paiement VAlex via MonCash est activé en production|NatCash n'est pas proposé/);
-  assert.doesNotMatch(faq, /webhook|côté serveur|America\\/Port-au-Prince|registre comptable distinct|\bQG\b|depuis l'API/i);
+  for (const jargon of ["webhook", "côté serveur", "America/Port-au-Prince", "registre comptable distinct", "QG", "depuis l'API"]) {
+    assert.equal(faq.includes(jargon), false, "terme technique encore présent : " + jargon);
+  }
   assert.match(faq, /Ne transférez jamais d'argent directement au numéro personnel d'un vendeur/);
   assert.doesNotMatch(faq, /Kobara/i);
   assert.doesNotMatch(hub, /Kobara|MonCash|Utilisez le paiement direct au vendeur/i);
