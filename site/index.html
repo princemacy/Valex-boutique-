@@ -4964,9 +4964,9 @@ const neutralTile=label=>{
 };
 
 async function shareLink(title,url){
-  if(navigator.share){ try{ await navigator.share({title:title,text:title,url:url}); return; }catch(e){ if(e&&e.name==='AbortError')return; } }
-  try{ await navigator.clipboard.writeText(url); toast('Lien copié.'); }
-  catch(e){ ask({title:'Lien à partager',body:'<p style="word-break:break-all">'+esc(url)+'</p>',ok:'Fermer',cancel:false}); }
+  if(navigator.share){ try{ await navigator.share({title:title,text:title,url:url}); return true; }catch(e){ if(e&&e.name==='AbortError')return false; } }
+  try{ await navigator.clipboard.writeText(url); toast('Lien copié.'); return true; }
+  catch(e){ ask({title:'Lien à partager',body:'<p style="word-break:break-all">'+esc(url)+'</p>',ok:'Fermer',cancel:false}); return false; }
 }
 
 /* Image prête pour le statut WhatsApp : photo, prix, boutique, lien. */
@@ -5414,7 +5414,7 @@ Object.assign(V,{
         toast(replyTo?'Réponse publiée.':'Commentaire publié.');
       }
     });
-    $$('[data-share]').forEach(b=>b.onclick=()=>{const card=b.closest('.feed__item'),p=list.find(x=>x.id===b.dataset.share&&x.feed_type===(b.dataset.kind==='product'?'product':'post'));if(!p)return;recordFeedSignal(card,{shared:true});const url=b.dataset.kind==='product'?prodLink(p.id):location.origin+location.pathname+'#/videos/'+encodeURIComponent(p.id);shareLink(p.title+(b.dataset.kind==='product'?' — '+gds(p.min_price_cents!=null?p.min_price_cents:p.base_price_cents):'')+' sur VAlex',url);});
+    $$('[data-share]').forEach(b=>b.onclick=async()=>{const card=b.closest('.feed__item'),p=list.find(x=>x.id===b.dataset.share&&x.feed_type===(b.dataset.kind==='product'?'product':'post'));if(!p)return;const url=b.dataset.kind==='product'?prodLink(p.id):location.origin+location.pathname+'#/videos/'+encodeURIComponent(p.id);const shared=await shareLink(p.title+(b.dataset.kind==='product'?' — '+gds(p.min_price_cents!=null?p.min_price_cents:p.base_price_cents):'')+' sur VAlex',url);if(shared)recordFeedSignal(card,{shared:true});});
     $$('[data-more]').forEach(b=>b.onclick=()=>{const box=b.closest('.feed__caption');box.classList.toggle('open');b.textContent=box.classList.contains('open')?'voir moins':'voir plus';});
     $$('[data-menu]').forEach(b=>b.onclick=async()=>{
       const p=list.find(x=>x.id===b.dataset.menu&&x.feed_type===b.dataset.menuKind);if(!p)return;
