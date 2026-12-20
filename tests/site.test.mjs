@@ -2501,6 +2501,8 @@ test("les options de variantes changent selon la catégorie et acceptent des val
 test("les départements autorisés sont exigés et la fonction de commande bloque une livraison hors zone", () => {
   const worker = site("_worker.js");
   assert.ok(worker.includes("s.departments.includes") && worker.includes("s.deliveryLimit&&(!s.departments.length"));
+  assert.ok(worker.includes("host.hidden=!s.deliveryLimit"));
+  assert.ok(worker.includes("DEPTS.every"));
   assert.ok(worker.includes("msg.indexOf") && worker.includes("?4:1"));
   const migration = repoFile("supabase/migrations/20261220004500_product_delivery_department_guard.sql");
   assert.match(migration, /pr\.delivery_scope, pr\.delivery_departments/);
