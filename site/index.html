@@ -5302,15 +5302,18 @@ Object.assign(V,{
       }).then(({error})=>{if(error)console.warn('[VAlex] signal du fil algorithmique',error);});
     };
     const feedWatch=new Map();
-    const flushFeedWatch=(item,video,final)=>{
+    const flushFeedWatch=(item,video,final,keepPlaying=false)=>{
       if(!item||item.dataset.feedAlgo!=='1')return;
       const state=feedWatch.get(item.dataset.id);
-      if(!state||state.lastStart===null||state.settled)return;
-      state.watchMs+=Math.max(0,Date.now()-state.lastStart);
-      state.lastStart=final?null:Date.now();
+      if(!state||state.settled)return;
+      if(state.lastStart!==null){
+        state.watchMs+=Math.max(0,Date.now()-state.lastStart);
+        state.lastStart=keepPlaying?Date.now():null;
+      }else if(!final)return;
       if(Number.isFinite(video.duration)&&video.duration>0)state.durationMs=Math.min(3600000,Math.round(video.duration*1000));
       recordFeedSignal(item,{watch_ms:Math.min(3600000,Math.floor(state.watchMs)),duration_ms:state.durationMs,final:!!final});
       if(final){state.settled=true;if(state.timer)clearInterval(state.timer);state.timer=null;}
+      else if(!keepPlaying&&state.timer){clearInterval(state.timer);state.timer=null;}
     };
     const startFeedWatch=video=>{
       const item=video.closest('.feed__item');
@@ -5319,17 +5322,17 @@ Object.assign(V,{
       if(!state){state={watchMs:0,durationMs:0,lastStart:Date.now(),timer:null,settled:false};feedWatch.set(item.dataset.id,state);}
       if(state.settled)return;
       if(state.lastStart===null)state.lastStart=Date.now();
-      if(!state.timer)state.timer=setInterval(()=>flushFeedWatch(item,video,false),5000);
+      if(!state.timer)state.timer=setInterval(()=>flushFeedWatch(item,video,false,true),5000);
     };
     $$('.feed__vid').forEach(v=>{
       v.addEventListener('play',()=>startFeedWatch(v));
-      v.addEventListener('pause',()=>flushFeedWatch(v.closest('.feed__item'),v,true));
+      v.addEventListener('pause',()=>flushFeedWatch(v.closest('.feed__item'),v,false,false));
     });
     const seen=new Set();
     const io=new IntersectionObserver(es=>es.forEach(e=>{
       const v=e.target.querySelector('video');
       if(e.isIntersecting&&e.intersectionRatio>.6){if(v){v.playbackRate=Number(sessionStorage.getItem('valex_video_speed')||1);v.play().catch(()=>{});}const id=e.target.dataset.id;if(!seen.has(id)){seen.add(id);if(e.target.dataset.kind==='product')sb.rpc('count_view',{p:id});}}
-      else if(v)v.pause();
+      else if(v){flushFeedWatch(e.target,v,true,false);v.pause();}
     }),{threshold:[0,.6,1]});
     V._feedIO=io;
     $$('.feed__item').forEach(s=>io.observe(s));
