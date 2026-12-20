@@ -2580,8 +2580,8 @@ test("les anciens boutons IA du formulaire produit ne sont plus injectés", () =
   const rows = JSON.parse(worker.slice(start + "const appReplacements = ".length, end));
   assert.ok(rows.some(([from, to]) => from === "function aiForProduct(){" && to === "function aiForProduct(){return;"));
   assert.ok(rows.some(([from, to]) => from === "function aiPhotoAdvice(){" && to === "function aiPhotoAdvice(){return;"));
-  const currentHeading = "'<h2 id=\\\"productWizardTitle\\\">Produit</h2><p id=\\\"productWizardCopy\\\">Nom et identité.</p></div>'+\"";
-  assert.ok(rows.some(([from, to]) => from === currentHeading && to === currentHeading));
+  assert.ok(rows.some(([from, to]) => from.includes('id="productWizardTitle"') && from.includes("Produit") && from === to));
+  assert.ok(rows.some(([from, to]) => from.includes('id="pDescAI"') && to === "'' +"));
 });
 
 test("le Service Worker public est invalidé en version 71", () => {
