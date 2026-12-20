@@ -614,6 +614,13 @@ test("chaque variante peut recevoir et retirer ses propres photos depuis son for
   assert.match(worker, /VAlex limite un produit à 8 photos/);
 });
 
+test("les options de variantes restent neutres avant la classification automatique", () => {
+  const worker = site("_worker.js");
+  assert.ok(worker.includes("window.__VALEX_PRODUCT_CLASSIFY_ALLOWED&&!window.__VALEX_PRODUCT_AUTO_CATEGORY"));
+  assert.ok(worker.includes("fields:[],sizes:SIZES"));
+  assert.ok(worker.includes('sizeLabel:"Taille / modèle"'));
+  assert.ok(worker.includes('sizeOptions:["Standard","Taille unique","XS","S","M","L","XL","XXL"]'));
+});
 test("la publication relie les photos aux variantes exactes", () => {
   const html = site("index.html");
   const start = html.indexOf("async productForm(id){");
