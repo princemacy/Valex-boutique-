@@ -5138,9 +5138,8 @@ Object.assign(V,{
             .lt('created_at',new Date(Date.now()-5*60*1000).toISOString())
             .order('created_at',{ascending:true}).limit(5)
           :Promise.resolve({data:[],error:null});
-        const [catalogRows,rankedResult,followRows,creatorRows,recoveryResult]=await Promise.all([
-          fetchCatalog({limit:24}),
-          sb.rpc('feed_get',{p_limit:24,p_types:['video'],p_visitor:visitorKey}),
+        const [rankedResult,followRows,creatorRows,recoveryResult]=await Promise.all([
+          sb.rpc('feed_get',{p_limit:24,p_types:['video','product'],p_visitor:visitorKey}),
           myFollows(),
           myCreatorFollows(),
           recoveryQuery
@@ -5148,12 +5147,19 @@ Object.assign(V,{
         if(rankedResult.error)throw rankedResult.error;
         if(recoveryResult.error)throw recoveryResult.error;
         algorithmRows=rankedResult.data||[];
-        const rankedIds=Array.from(new Set(algorithmRows.map(row=>row.item_id).filter(Boolean)));
-        const postResult=rankedIds.length
-          ?await sb.from('video_posts').select('id,user_id,shop_id,product_id,title,category,caption,author_name,author_avatar_url,storage_path,created_at,moderation_status,moderation_categories,shops!video_posts_shop_id_fkey(name,slug,logo_url)').in('id',rankedIds).eq('moderation_status','published')
-          :{data:[],error:null};
+        const rankedVideoIds=Array.from(new Set(algorithmRows.filter(row=>row.kind==='video').map(row=>row.item_id).filter(Boolean)));
+        const rankedProductIds=Array.from(new Set(algorithmRows.filter(row=>row.kind==='product').map(row=>row.item_id).filter(Boolean)));
+        const [postResult,productResult]=await Promise.all([
+          rankedVideoIds.length
+            ?sb.from('video_posts').select('id,user_id,shop_id,product_id,title,category,caption,author_name,author_avatar_url,storage_path,created_at,moderation_status,moderation_categories,shops!video_posts_shop_id_fkey(name,slug,logo_url)').in('id',rankedVideoIds).eq('moderation_status','published')
+            :Promise.resolve({data:[],error:null}),
+          rankedProductIds.length
+            ?sb.from('catalog_products').select('*').in('id',rankedProductIds)
+            :Promise.resolve({data:[],error:null})
+        ]);
         if(postResult.error)throw postResult.error;
-        products=catalogRows||[];
+        if(productResult.error)throw productResult.error;
+        products=productResult.data||[];
         posts=postResult.data||[];
         if(startId&&!rankedIds.includes(startId)){
           const directResult=await sb.from('video_posts')
@@ -5206,7 +5212,18 @@ Object.assign(V,{
     if(postIds.length){try{const {data:urlData,error:urlError}=await sb.functions.invoke('valex-public-video-url',{body:{postIds}});if(urlError)throw urlError;publishedPostUrls=(urlData&&urlData.urls)||{};}catch(urlError){console.warn('[VAlex] URLs vidéo publique indisponibles',urlError);}}
     const visiblePosts=(posts||[]).filter(p=>!!publishedPostUrls[p.id]);
     const linkedPostsByProduct=new Map(visiblePosts.filter(p=>p.product_id).map(p=>[p.product_id,p]));
-    const productItems=(products||[]).filter(p=>!!p.video_path&&!p.is_demo).map(p=>{
+    const productById=new Map((products||[]).map(p=>[p.id,p]));
+    const rankedProductItems=algorithmFeed
+      ?(algorithmRows||[]).filter(row=>row.kind==='product').map(row=>{
+        const p=productById.get(row.item_id);
+        if(!p||!p.video_path||p.is_demo)return null;
+        const linked=linkedPostsByProduct.get(p.id);
+        return {...p,feed_type:'product',feed_key:'p:'+p.id,social_post_id:linked?.id||null,
+          video_post_owner_id:linked?.user_id||null,video_post_caption:linked?.caption||null,
+          feed_algorithm:true,feed_stage:row.stage_no,feed_rank_score:row.rank_score,feed_is_replay:row.is_replay};
+      }).filter(Boolean)
+      :[];
+    const productItems=algorithmFeed?rankedProductItems:(products||[]).filter(p=>!!p.video_path&&!p.is_demo).map(p=>{
       const linked=linkedPostsByProduct.get(p.id);
       return {...p,feed_type:'product',feed_key:'p:'+p.id,social_post_id:linked?.id||null,video_post_owner_id:linked?.user_id||null,video_post_caption:linked?.caption||null};
     });
@@ -5215,7 +5232,7 @@ Object.assign(V,{
     const postItems=algorithmFeed
       ?[
         ...(pinnedOpenPost&&publishedPostUrls[pinnedOpenPost.id]?[{...pinnedOpenPost,video_url:publishedPostUrls[pinnedOpenPost.id],feed_type:'post',feed_key:'v:'+pinnedOpenPost.id,feed_pinned:true}]:[]),
-        ...(algorithmRows||[]).map(row=>{
+        ...(algorithmRows||[]).filter(row=>row.kind==='video').map(row=>{
           const p=visiblePostsById.get(row.item_id);
           return p?{...p,video_url:publishedPostUrls[p.id],feed_type:'post',feed_key:'v:'+p.id,
             feed_algorithm:true,feed_stage:row.stage_no,feed_rank_score:row.rank_score,feed_is_replay:row.is_replay}:null;
@@ -5223,7 +5240,11 @@ Object.assign(V,{
       ].filter(p=>!p.product_id||!productIds.has(p.product_id))
       :visiblePosts.filter(p=>!p.product_id||!productIds.has(p.product_id))
         .map(p=>({...p,video_url:publishedPostUrls[p.id],feed_type:'post',feed_key:'v:'+p.id}));
-    let list=algorithmFeed?[...postItems,...productItems]
+    const rankedVideoById=new Map(postItems.filter(p=>p.feed_algorithm).map(p=>[p.id,p]));
+    const rankedProductsById=new Map(productItems.filter(p=>p.feed_algorithm).map(p=>[p.id,p]));
+    let list=algorithmFeed
+      ?(algorithmRows||[]).map(row=>row.kind==='video'?rankedVideoById.get(row.item_id):rankedProductsById.get(row.item_id)).filter(Boolean)
+        .concat(postItems.filter(p=>p.feed_pinned))
       :[...productItems,...postItems].sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
     if(tab==='suivis'&&viewMode==='pour'){
       if(!S.user){feedL.innerHTML='<div class="feed__empty"><h3>Vos abonnements</h3><p>Connectez-vous pour retrouver ici les vidéos des boutiques que vous suivez.</p><a class="btn btn--mango" href="#/compte">Se connecter</a></div>';return;}
@@ -5272,7 +5293,7 @@ Object.assign(V,{
       const caption=isProduct?String(p.description||p.category_label||'').trim():String(p.caption||'').trim();
       const author=(isProduct||(p.shop_id&&shopSlug))?'<a class="feed__shop" href="#/boutique/'+attr(shopSlug||'')+'">':'<div class="feed__shop">';
       const authorEnd=(isProduct||(p.shop_id&&shopSlug))?'</a>':'</div>';
-      return '<section class="feed__item" data-id="'+attr(id)+'" data-kind="'+(isProduct?'product':'post')+'" data-feed-algo="'+(p.feed_algorithm?'1':'0')+'" data-feed-type="video">'+
+      return '<section class="feed__item" data-id="'+attr(id)+'" data-kind="'+(isProduct?'product':'post')+'" data-feed-algo="'+(p.feed_algorithm?'1':'0')+'" data-feed-type="'+(isProduct?'product':'video')+'">'+
         '<video class="feed__vid" src="'+attr(video)+'"'+(thumb?' poster="'+attr(thumb)+'"':'')+' muted loop playsinline preload="none"></video><div class="feed__shade"></div>'+
         '<button class="feed__sound" aria-label="Activer ou couper le son">'+ico('sound',2)+'</button>'+
         '<div class="feed__side">'+
@@ -5295,7 +5316,7 @@ Object.assign(V,{
     const recordFeedSignal=(item,signals)=>{
       if(!algorithmFeed||!item||item.dataset.feedAlgo!=='1'||!item.dataset.id)return;
       sb.rpc('feed_record',{
-        p_content_type:'video',
+        p_content_type:item.dataset.feedType||'video',
         p_content_id:item.dataset.id,
         p_signals:signals,
         p_visitor:visitorKey
