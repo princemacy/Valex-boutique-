@@ -2596,6 +2596,11 @@ test("les deux tarifs de livraison sont configurables par département et prése
   assert.match(delivery[1], /Dans les autres départements/);
   assert.match(delivery[1], /dept_fees:deptFees/);
   assert.match(delivery[1], /fees_may_vary:useDifferent/);
+  const upsertStart = delivery[1].indexOf(".upsert({");
+  const upsertEnd = delivery[1].indexOf("});", upsertStart);
+  const upsert = delivery[1].slice(upsertStart, upsertEnd);
+  assert.match(upsert, /dept_fees:deptFees/);
+  assert.doesNotMatch(upsert, /dept_fees:\{\}/);
 });
 
 test("le calcul des frais utilise le département réel et le supplément produit", () => {
