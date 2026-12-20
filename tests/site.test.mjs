@@ -751,27 +751,27 @@ test("le classement produit est automatique et n'affiche plus l'atelier IA au ve
   assert.doesNotMatch(runtime, /vx-photo-ai|vx-ai-review|vx-ai-classify|Atelier photo IA/);
 });
 
-test("la classification IA utilise le catalogue et ne devine pas le public enfant", () => {
+test("la classification automatique analyse photo, catalogue et sous-catégories actives", () => {
   const edge = repoFile("supabase/functions/valex-ai/index.ts");
   const worker = site("_worker.js");
-  assert.match(edge, /categoryTaxonomy/);
+  assert.match(edge, /const taxonomy/);
   assert.match(edge, /category_id_guess/);
   assert.match(edge, /audience_guess/);
-  assert.match(edge, /Ne classe JAMAIS un vêtement enfant dans homme ou femme/);
-  assert.match(edge, /véritable kreyòl ayisyen naturel/);
-  assert.match(edge, /audience_confidence/);
-  assert.match(edge, /leafCategoryRows\.some/);
-  assert.match(worker, /Aucune catégorie ni aucun public ne sera modifié sans votre confirmation/);
-  assert.match(worker, /Appliquer les propositions/);
-  assert.match(worker, /runAIClassify/);
+  assert.match(edge, /Ne confonds jamais un article enfant porté par un adulte/);
+  assert.match(edge, /leafCategories/);
+  assert.match(edge, /\.eq\("is_active", true\)/);
+  assert.match(edge, /autre-divers/);
+  assert.match(worker, /runAutoProductClassification/);
+  assert.match(worker, /applyAutoProductCategory/);
+  assert.doesNotMatch(worker, /runAIClassify/);
 });
 
-test("l'IA ne modifie la catégorie ou le public qu'après confirmation du vendeur", () => {
+test("la catégorie et le public sont appliqués sans étape de confirmation manuelle", () => {
   const worker = site("_worker.js");
-  assert.match(worker, /Aucune catégorie ni aucun public ne sera modifié sans votre confirmation/);
-  assert.match(worker, /Appliquer les propositions/);
-  assert.match(worker, /result\.category_id_guess/);
-  assert.match(worker, /audienceNode\.value=audience/);
+  assert.match(worker, /window\.__VALEX_PRODUCT_AUTO_CATEGORY/);
+  assert.match(worker, /applyAutoProductCategory/);
+  assert.match(worker, /category_id:categoryId/);
+  assert.doesNotMatch(worker, /Appliquer les propositions|Aucune catégorie ni aucun public ne sera modifié sans votre confirmation|runAIClassify/);
 });
 
 test("la page Paiement vendeur n'expose plus de numéros de paiement personnels", () => {
