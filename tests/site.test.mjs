@@ -2492,7 +2492,8 @@ test("les options de variantes changent selon la catégorie et acceptent des val
   for (const token of [
     "Pointure (EU)","Taille","Âge / taille","Capacité de stockage",
     "Configuration (RAM / stockage)","Contenance","Teinte / nuance","Longueur",
-    "Dimensions / format","Édition / format","variantMeta.sizeOptions",
+    "Dimensions / format","Édition / format","Taille / dimensions",
+    "Type de soin / formule","Discipline / modèle","Matière / finition","variantMeta.sizeOptions",
     "variantMeta.colorOptions","Ajouter ces valeurs"
   ]) assert.ok(worker.includes(token), "configuration de variante manquante : " + token);
   assert.match(worker, /variantConfig/);
