@@ -350,7 +350,7 @@ const VALEX_FINAL_CSS="<style id=\"va-final-ui-fixes\">\n#topbar .tb-logo .brand
 const VALEX_FEATURE_MODULES="<script type=\"module\" src=\"/account-security.js?v=20261207-auth\"></script><script type=\"module\" src=\"/influencer-challenges.js?v=20261211-tiered1\"></script><script type=\"module\" src=\"/ads.js\"></script><script type=\"module\" src=\"/qg.js\"></script><script type=\"module\" src=\"/finance.js\"></script><script type=\"module\" src=\"/refunds.js\"></script><script type=\"module\" src=\"/disputes.js\"></script><script type=\"module\" src=\"/moderation.js\"></script><script type=\"module\" src=\"/support-staff.js\"></script><script type=\"module\" src=\"/ad-moderation.js\"></script><script type=\"module\" src=\"/notification-prefs.js\"></script>";
 function inject(res, { title, desc, image, url, jsonld, body, hash }) {
   const head = `<title>${esc(title)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${esc(url)}">
-<meta property="og:type" content="${jsonld && jsonld["@type"] === "Store" ? "website" : "product"}"><meta property="og:site_name" content="VAlex Boutique"><meta property="og:title" content="${esc(title)}">
+<meta property="og:type" content="${jsonld && jsonld["@type"] === "Product" ? "product" : "website"}"><meta property="og:site_name" content="VAlex Boutique"><meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${esc(url)}">${image ? `<meta property="og:image" content="${esc(image)}"><meta name="twitter:card" content="summary_large_image">` : ""}
 <script type="application/ld+json">${JSON.stringify(jsonld).replace(/</g, "\\u003c")}</script>
 <script src="/r.js" data-hash="${esc(hash)}"></script>`;
@@ -955,7 +955,16 @@ export default {
       }
       const s = found.item;
       if (!s) return secure(errorPage(404, u.origin));
-      const prods = await rest(`catalog_products?shop_id=eq.${s.id}&is_demo=eq.false&select=id,title,min_price_cents&order=published_at.desc&limit=30`);
+      let prods;
+      try {
+        prods = await rest(`catalog_products?shop_id=eq.${s.id}&is_demo=eq.false&select=id,title,min_price_cents&order=published_at.desc&limit=30`);
+      } catch (error) {
+        console.error("[VALEX_PUBLIC_SHOP_PRODUCTS]", error && (error.stack || error.message) || String(error));
+        const slug=m[1], url=`${u.origin}/b/${slug}`, title="Boutique — VAlex Boutique";
+        const fallback=await secure(inject(await page(),{title,desc:"Les articles de cette boutique sont momentanément indisponibles. Le lien reste valide.",url,hash:`#/boutique/${slug}`,jsonld:{"@context":"https://schema.org","@type":"WebPage",name:title,url},body:"<h1>Boutique momentanément indisponible</h1><p>Actualisez la page pour réessayer.</p>"}));
+        fallback.headers.set("cache-control","no-store");
+        return fallback;
+      }
       const productCount = prods.length === 30 ? "30+ articles" : `${prods.length} article${prods.length === 1 ? "" : "s"}`;
       const url = `${u.origin}/b/${s.slug}`, image = img("shop-logos", s.logo_url);
       const out = await secure(inject(await page(), { title: `${s.name} — boutique à ${s.city || "Haïti"} | VAlex`, desc: `${s.activity || "Boutique"} · ${productCount} · ${s.city || ""} ${s.department || ""}. Découvrez les articles sur VAlex Boutique.`,
