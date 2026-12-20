@@ -373,7 +373,7 @@ export async function privacySettings(ctx) {
         '</select><em id="v2WhoHelp">Tout le monde peut vous envoyer un premier message.</em></label>' +
         '<label class="vchat2-setting-row"><span><strong>Afficher mon statut en ligne et ma dernière présence</strong><small>Lorsque cette option est désactivée, vos contacts ne voient plus votre présence ni votre dernière connexion.</small></span><input id="v2ShowOnline" type="checkbox" ' + (value.show_online ? "checked" : "") + '></label>' +
         '<label class="vchat2-setting-row"><span><strong>Accusés de lecture</strong><small>Autoriser les doubles coches bleues. Si vous les désactivez, vous ne verrez pas non plus celles des autres.</small></span><input id="v2ShowReads" type="checkbox" ' + (value.show_read_receipts ? "checked" : "") + '></label>' +
-        '<label class="vchat2-setting-row"><span><strong>Indicateur de saisie</strong><small>Autoriser l'affichage de « écrit… » dans vos conversations.</small></span><input id="v2ShowTyping" type="checkbox" ' + (value.show_typing ? "checked" : "") + '></label>' +
+        '<label class="vchat2-setting-row"><span><strong>Indicateur de saisie</strong><small>Autoriser l\'affichage de « écrit… » dans vos conversations.</small></span><input id="v2ShowTyping" type="checkbox" ' + (value.show_typing ? "checked" : "") + '></label>' +
         '<div class="vchat2-setting-actions"><button class="btn btn--pri btn--wide" id="v2SavePrivacy">Enregistrer les préférences</button><span id="v2PrivacyStatus" role="status"></span></div>' +
       '</div>' +
       '<div class="vchat2-setting-card"><div class="vchat2-block-head"><div><h2>Personnes bloquées</h2><p>Les personnes bloquées ne peuvent plus échanger de messages avec vous.</p></div></div>' +
@@ -381,9 +381,9 @@ export async function privacySettings(ctx) {
           '<div class="vchat2-block-row">' + avatar(ctx, row.avatar_url, row.display_name || row.username) +
           '<span><strong>' + escapeText(ctx, row.display_name || row.username || "Membre VAlex") + '</strong><small>' + (row.username ? '@' + escapeText(ctx, row.username) : 'Membre VAlex') + '</small></span>' +
           '<button type="button" data-unblock="' + escapeAttr(ctx, row.user_id) + '">Débloquer</button></div>'
-        ).join("") + '</div>' : '<p class="vchat2-no-blocks">Vous n'avez bloqué personne.</p>') +
+        ).join("") + '</div>' : '<p class="vchat2-no-blocks">Vous n\'avez bloqué personne.</p>') +
       '</div>' +
-      '<p class="vchat2-private-note">' + ctx.ico("shield", 2) + '<span>VAlex ne lit pas le contenu privé de vos conversations. Les permissions d'accès sont contrôlées par le serveur et la base de données.</span></p>' +
+      '<p class="vchat2-private-note">' + ctx.ico("shield", 2) + '<span>VAlex ne lit pas le contenu privé de vos conversations. Les permissions d\'accès sont contrôlées par le serveur et la base de données.</span></p>' +
     '</section>'
   );
 
