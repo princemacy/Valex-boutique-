@@ -29,7 +29,8 @@ returns table (
   display_name text,
   avatar_url text,
   is_verified boolean,
-  account_number text
+  account_number text,
+  can_message boolean
 )
 language sql
 stable
@@ -59,7 +60,8 @@ as $function$
     )::text as display_name,
     p.avatar_url,
     p.is_verified,
-    (coalesce(p.valex_identifier, '487') || coalesce(p.valex_number, ''))::text as account_number
+    (coalesce(p.valex_identifier, '487') || coalesce(p.valex_number, ''))::text as account_number,
+    (coalesce(cp.who_can_message, 'everyone') <> 'nobody') as can_message
   from public.profiles p
   left join public.chat_privacy cp on cp.user_id = p.id
   cross join normalized n
@@ -69,7 +71,6 @@ as $function$
     and not coalesce(p.is_blocked, false)
     and not public.chat_is_blocked_between(auth.uid(), p.id)
     and coalesce(cp.show_in_directory, true)
-    and coalesce(cp.who_can_message, 'everyone') <> 'nobody'
     and (
       (
         char_length(n.term) >= 2
