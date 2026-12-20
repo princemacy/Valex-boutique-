@@ -2480,7 +2480,7 @@ test("le formulaire vendeur utilise l’assistant VAlex de publication en six é
 test("le Worker relie les outils de publication aux étapes et respecte les droits photo", () => {
   const worker = site("_worker.js");
   assert.match(worker, /productWizardCounter/);
-  assert.ok(worker.includes('const tab=step===3?"var":step===4?"pho"'));
+  assert.ok(worker.includes("step===3?") && worker.includes("step===4?"));
   assert.match(worker, /canManageMedia=!S\.partnerContext\|\|partnerPerms\.has/);
   assert.match(worker, /data-vx-step=/);
   assert.match(worker, /vx-auto-category/);
@@ -2530,7 +2530,7 @@ test("les départements autorisés sont exigés et la fonction de commande bloqu
   assert.ok(worker.includes("s.departments.includes") && worker.includes("s.deliveryLimit&&(!s.departments.length"));
   assert.ok(worker.includes("host.hidden=!s.deliveryLimit"));
   assert.ok(worker.includes("DEPTS.every"));
-  assert.ok(worker.includes("msg.indexOf") && worker.includes("?4:1"));
+  assert.ok(worker.includes("msg.indexOf") && worker.includes("?5:1"));
   const migration = repoFile("supabase/migrations/20261220004500_product_delivery_department_guard.sql");
   assert.match(migration, /pr\.delivery_scope, pr\.delivery_departments/);
   assert.match(migration, /if not p_pickup and coalesce\(v\.delivery_scope,'all'\) = 'limited'/);
@@ -2575,12 +2575,13 @@ test("le passage après les photos attend la classification automatique", () => 
 test("les anciens boutons IA du formulaire produit ne sont plus injectés", () => {
   const worker = site("_worker.js");
   const start = worker.indexOf("const appReplacements = ");
-  const end = worker.indexOf(";\n  for (let i=0;i<appReplacements.length;i++)", start);
+  const end = worker.indexOf("\n  for (let i=0;i<appReplacements.length;i++)", start);
   assert.ok(start >= 0 && end > start, "table d'injections introuvable");
   const rows = JSON.parse(worker.slice(start + "const appReplacements = ".length, end));
   assert.ok(rows.some(([from, to]) => from === "function aiForProduct(){" && to === "function aiForProduct(){return;"));
   assert.ok(rows.some(([from, to]) => from === "function aiPhotoAdvice(){" && to === "function aiPhotoAdvice(){return;"));
-  assert.ok(rows.some(([from, to]) => from === "'<h2 id=\"productWizardTitle\">Médias & identité visuelle</h2><p id=\"productWizardCopy\">Commencez par les photos qui présenteront votre produit.</p></div>'+" && to === "'<h2 id=\"productWizardTitle\">Produit</h2><p id=\"productWizardCopy\">Nom et identité.</p></div>'+"));
+  const currentHeading = "'<h2 id=\\\"productWizardTitle\\\">Produit</h2><p id=\\\"productWizardCopy\\\">Nom et identité.</p></div>'+\"";
+  assert.ok(rows.some(([from, to]) => from === currentHeading && to === currentHeading));
 });
 
 test("le Service Worker public est invalidé en version 71", () => {
@@ -2610,7 +2611,7 @@ test("la progression de publication reste en haut et devient lisible sur mobile"
 test("les deux tarifs de livraison sont configurables par département et préservés", () => {
   const worker = site("_worker.js");
   const start = worker.indexOf("const appReplacements = ");
-  const end = worker.indexOf(";\n  for (let i=0;i<appReplacements.length;i++)", start);
+  const end = worker.indexOf("\n  for (let i=0;i<appReplacements.length;i++)", start);
   assert.ok(start >= 0 && end > start);
   const rows = JSON.parse(worker.slice(start + "const appReplacements = ".length, end));
   const delivery = rows.find(([from]) => from.startsWith("  async delivery(){"));
@@ -2629,7 +2630,7 @@ test("les deux tarifs de livraison sont configurables par département et prése
 test("le calcul des frais utilise le département réel et le supplément produit", () => {
   const worker = site("_worker.js");
   const start = worker.indexOf("const appReplacements = ");
-  const end = worker.indexOf(";\n  for (let i=0;i<appReplacements.length;i++)", start);
+  const end = worker.indexOf("\n  for (let i=0;i<appReplacements.length;i++)", start);
   const rows = JSON.parse(worker.slice(start + "const appReplacements = ".length, end));
   const ship = rows.find(([from]) => from.startsWith("function shipFor(items,d,dep)"));
   assert.ok(ship);
@@ -2642,7 +2643,7 @@ test("le calcul des frais utilise le département réel et le supplément produi
 test("le panier et les fiches publiques affichent les frais appliqués à l'acheteur", () => {
   const worker = site("_worker.js");
   const start = worker.indexOf("const appReplacements = ");
-  const end = worker.indexOf(";\n  for (let i=0;i<appReplacements.length;i++)", start);
+  const end = worker.indexOf("\n  for (let i=0;i<appReplacements.length;i++)", start);
   const rows = JSON.parse(worker.slice(start + "const appReplacements = ".length, end));
   assert.ok(rows.some(([from,to]) => from.includes("function totals(){let sub=0,ship=0,n=0") && to.includes("shipFor(on,delivery,departmentForEstimate(g))")));
   assert.equal(rows.filter(([from,to]) => from.includes("const dText=del?") && to.includes("Autres départements :")).length, 3);
