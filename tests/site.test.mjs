@@ -2602,7 +2602,7 @@ test("les anciens boutons IA du formulaire produit ne sont plus injectés", () =
   assert.ok(rows.some(([from, to]) => from.includes('id="pDescAI"') && to === "''+"));
 });
 
-test("le Service Worker public est invalidé en version 75", () => {
+test("le Service Worker public est invalidé en version 77", () => {
   const worker = site("_worker.js");
   const sw = site("sw.js");
   assert.match(worker, /valex-static-v77/);
@@ -2668,10 +2668,57 @@ test("le panier et les fiches publiques affichent les frais appliqués à l'ache
   assert.ok(rows.some(([from,to]) => from.includes("dfee!=null") && to.includes("shipFor([{products:pr}],dl")));
 });
 
-test("les paramètres de livraison sont mis à jour avec le cache public v75", () => {
+test("les paramètres de livraison sont mis à jour avec le cache public v77", () => {
   const worker = site("_worker.js"), sw = site("sw.js");
   assert.match(worker, /valex-static-v77/);
   assert.match(sw, /valex-static-v77/);
   assert.doesNotMatch(worker, /valex-static-v72/);
   assert.doesNotMatch(sw, /valex-static-v72/);
+});
+
+
+test("le Worker transforme réellement le checkout actuel et échoue sans revenir au paiement vendeur", () => {
+  const html = site("index.html");
+  const worker = site("_worker.js");
+  const supabase = html.indexOf("supabase.js");
+  const scriptStart = html.indexOf("<script>", supabase);
+  const scriptEnd = html.indexOf("</script>", scriptStart);
+  assert.ok(supabase >= 0 && scriptStart >= 0 && scriptEnd > scriptStart, "script principal trouvé");
+  const inline = html.slice(scriptStart + 8, scriptEnd);
+
+  const checkoutStart = worker.indexOf("const checkoutHandler=");
+  const cleanStart = worker.indexOf("function cleanLegacySkeletonAppSource", checkoutStart);
+  const patchStart = worker.indexOf("function patchMainInlineScript(source){", cleanStart);
+  const productPatchStart = worker.indexOf("function patchProductPublishingUX(source)", patchStart);
+  assert.ok(checkoutStart >= 0 && cleanStart > checkoutStart && patchStart > cleanStart && productPatchStart > patchStart,
+    "fonctions de transformation du checkout présentes");
+
+  const definitions = worker.slice(checkoutStart, cleanStart) +
+    worker.slice(cleanStart, patchStart) +
+    worker.slice(patchStart, productPatchStart);
+  const transform = new Function("source", definitions + "; return patchMainInlineScript(source);");
+  const transformed = transform(inline);
+
+  assert.match(transformed, /checkout_place_order_group/);
+  assert.match(transformed, /valex-tranzak/);
+  assert.match(transformed, /!ONLINE_PAY\?' disabled':''/);
+  assert.doesNotMatch(transformed, /Envoi direct au numéro/);
+  assert.match(worker, /console\.error\('\[VALEX checkout patch\]'/);
+  assert.match(worker, /throw error;\}try\{value=patchProductPublishingUX/);
+});
+
+test("les aperçus de boutiques n'annoncent pas le paiement à la livraison et utilisent le bon type Open Graph", () => {
+  const worker = site("_worker.js");
+  assert.match(worker, /jsonld && jsonld\["@type"\] === "Store" \? "website" : "product"/);
+  assert.doesNotMatch(worker, /paiement à la livraison possible/i);
+  assert.match(worker, /productCount = prods\.length === 30/);
+  assert.match(worker, /fallback.*no-store/s);
+});
+
+test("le bandeau d'installation mémorise le refus pendant quatorze jours", () => {
+  const pwa = site("pwa.js");
+  assert.match(pwa, /localStorage\.getItem\(DISMISS_KEY\)/);
+  assert.match(pwa, /localStorage\.setItem\(DISMISS_KEY, String\(Date\.now\(\)\)\)/);
+  assert.match(pwa, /14 \* 24 \* 60 \* 60 \* 1000/);
+  assert.doesNotMatch(pwa, /sessionStorage\.(?:getItem|setItem)\(DISMISS_KEY/);
 });
