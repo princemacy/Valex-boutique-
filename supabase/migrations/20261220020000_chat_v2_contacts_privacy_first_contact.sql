@@ -356,6 +356,73 @@ create trigger zz_chat_enforce_first_contact_limit
 before insert on public.chat_messages
 for each row execute function public.chat_enforce_first_contact_limit();
 
+-- Notify a recipient of a first direct-message request even when their
+-- chat_members row is still pending (accepted=false). Replying accepts it.
+create or replace function public.chat_push()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $function$
+declare
+  th record;
+  r record;
+  v_title text;
+  v_body text;
+  n integer;
+begin
+  if new.is_auto or new.kind = 'system' then
+    return new;
+  end if;
+
+  select kind, title into th
+  from public.chat_threads
+  where id = new.thread_id;
+
+  select count(*) into n
+  from public.chat_members
+  where thread_id = new.thread_id
+    and left_at is null;
+
+  if n > 50 then
+    return new;
+  end if;
+
+  v_body := case new.kind
+    when 'text' then left(new.body, 140)
+    when 'image' then 'Photo'
+    when 'voice' then 'Message vocal'
+    when 'video' then 'Vidéo'
+    when 'product' then 'Produit partagé'
+    when 'location' then 'Position'
+    else 'Fichier'
+  end;
+
+  v_title := case
+    when th.kind = 'group' then coalesce(th.title, 'Groupe VAlex')
+    else 'Nouveau message sur VAlex'
+  end;
+
+  for r in
+    select user_id
+    from public.chat_members
+    where thread_id = new.thread_id
+      and left_at is null
+      and user_id <> new.sender_id
+      and (accepted or th.kind = 'direct')
+      and (muted_until is null or muted_until < now())
+  loop
+    if not public.chat_is_blocked_between(new.sender_id, r.user_id) then
+      perform public.push_to(r.user_id, v_title, v_body, 'speech_balloon');
+    end if;
+  end loop;
+
+  return new;
+exception when others then
+  return new;
+end
+$function$;
+
 create or replace function public.chat_mark_delivered_until(p_thread uuid, p_message_id bigint)
 returns void
 language plpgsql
