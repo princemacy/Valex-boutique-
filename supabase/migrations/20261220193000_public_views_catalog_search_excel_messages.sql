@@ -40,7 +40,7 @@ DECLARE
   v_viewer_hash text;
   v_inserted integer;
 BEGIN
-  IF p_id IS NULL OR p_type NOT IN ('product', 'video') THEN
+  IF p_id IS NULL OR p_type IS NULL OR p_type NOT IN ('product', 'video') THEN
     RETURN false;
   END IF;
 
@@ -54,8 +54,8 @@ BEGIN
 
   IF p_type = 'product' THEN
     IF NOT EXISTS (
-      SELECT 1 FROM public.products p
-      WHERE p.id = p_id AND p.status = 'published'
+      SELECT 1 FROM public.catalog_products cp
+      WHERE cp.id = p_id
     ) THEN
       RETURN false;
     END IF;
@@ -167,6 +167,7 @@ AS $function$
       SELECT 1
       FROM public.product_variants AS pv
       WHERE pv.product_id = cp.id
+        AND pv.stock > 0
         AND (
           (pv.lot3_cents > 0 AND pv.lot3_cents < pv.price_cents * 3)
           OR (pv.lot12_cents > 0 AND pv.lot12_cents < pv.price_cents * 12)
