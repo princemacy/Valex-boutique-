@@ -66,7 +66,6 @@ as $function$
   where auth.uid() is not null
     and n.term <> ''
     and p.id <> auth.uid()
-    and p.username is not null
     and not coalesce(p.is_blocked, false)
     and not public.chat_is_blocked_between(auth.uid(), p.id)
     and coalesce(cp.show_in_directory, true)
