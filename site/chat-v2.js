@@ -1,0 +1,1001 @@
+const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024;
+const MESSAGE_PAGE_SIZE = 40;
+
+function escapeText(ctx, value) {
+  return ctx.esc(value == null ? "" : String(value));
+}
+function escapeAttr(ctx, value) {
+  return ctx.attr(value == null ? "" : String(value));
+}
+function initials(value) {
+  const text = String(value || "V").trim();
+  return text.slice(0, 1).toUpperCase() || "V";
+}
+function avatar(ctx, url, name, shop = false) {
+  let src = url || "";
+  try {
+    if (src && shop && ctx.shopImg) src = ctx.shopImg(src);
+    else if (src && ctx.avatarImg) src = ctx.avatarImg(src);
+  } catch (_) {}
+  return '<span class="vchat2-avatar">' +
+    (src ? '<img src="' + escapeAttr(ctx, src) + '" alt="" loading="lazy">' : escapeText(ctx, initials(name))) +
+    '</span>';
+}
+function formatClock(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "";
+  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+function uuid() {
+  if (globalThis.crypto && typeof globalThis.crypto.randomUUID === "function") {
+    return globalThis.crypto.randomUUID();
+  }
+  if (!globalThis.crypto || !globalThis.crypto.getRandomValues) {
+    throw new Error("Votre navigateur ne permet pas de sécuriser cet envoi.");
+  }
+  const bytes = new Uint8Array(16);
+  globalThis.crypto.getRandomValues(bytes);
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return hex.slice(0, 8) + "-" + hex.slice(8, 12) + "-" + hex.slice(12, 16) + "-" +
+    hex.slice(16, 20) + "-" + hex.slice(20);
+}
+function messageKind(file) {
+  if (!file) return null;
+  const mime = String(file.type || "").toLowerCase().split(";")[0];
+  const name = String(file.name || "").toLowerCase();
+  if (["image/jpeg", "image/png", "image/webp"].includes(mime) || /\.(jpe?g|png|webp)$/.test(name)) return "image";
+  if (["video/mp4", "video/webm"].includes(mime) || /\.(mp4|webm)$/.test(name)) return "video";
+  if (
+    ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav", "audio/aac"].includes(mime) ||
+    /\.(webm|ogg|m4a|mp3|wav|aac)$/.test(name)
+  ) return "voice";
+  return null;
+}
+function mimeFor(file, kind) {
+  const mime = String(file.type || "").toLowerCase().split(";")[0];
+  if (mime) return mime;
+  const ext = String(file.name || "").split(".").pop().toLowerCase();
+  const map = {
+    jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp",
+    mp4: kind === "video" ? "video/mp4" : "audio/mp4",
+    webm: kind === "video" ? "video/webm" : "audio/webm",
+    ogg: "audio/ogg", m4a: "audio/mp4", mp3: "audio/mpeg", wav: "audio/wav", aac: "audio/aac"
+  };
+  return map[ext] || "";
+}
+function extensionFor(mime, kind) {
+  const map = {
+    "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp",
+    "video/mp4": "mp4", "video/webm": "webm",
+    "audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m4a",
+    "audio/mpeg": "mp3", "audio/wav": "wav", "audio/aac": "aac"
+  };
+  const ext = map[mime];
+  if (!ext || (kind === "image" && !ext.match(/^(jpg|png|webp)$/)) ||
+      (kind === "video" && !ext.match(/^(mp4|webm)$/)) ||
+      (kind === "voice" && !ext.match(/^(webm|ogg|m4a|mp3|wav|aac)$/))) {
+    throw new Error("Ce format de pièce jointe n'est pas accepté.");
+  }
+  return ext;
+}
+
+export async function renderInbox(ctx) {
+  const user = ctx.S && ctx.S.user;
+  if (!user) { ctx.go("#/compte"); return; }
+
+  ctx.topbar("back", { title: "Messages et notifications" });
+  ctx.render(
+    '<section class="vchat2-home">' +
+      '<nav class="vchat2-main-tabs" aria-label="Messages et notifications">' +
+        '<span class="is-active">Messages</span>' +
+        '<button type="button" id="vchat2ShowNotifications">Notifications</button>' +
+      '</nav>' +
+      '<header class="vchat2-home-head">' +
+        '<div><span class="vchat2-eyebrow">VALEX MESSAGES</span><h1>Vos conversations</h1><p>Retrouvez vos échanges et vos demandes de contact.</p></div>' +
+        '<div class="vchat2-head-actions">' +
+          '<a class="vchat2-icon-button" href="#/messages/parametres" aria-label="Confidentialité des messages" title="Confidentialité">' + ctx.ico("gear", 2) + '</a>' +
+          '<a class="vchat2-add-button" href="#/messages/nouveau">' + ctx.ico("plus", 2) + '<span>Ajouter</span></a>' +
+        '</div>' +
+      '</header>' +
+      '<label class="vchat2-search"><span>' + ctx.ico("search", 2) + '</span><input id="vchat2InboxSearch" type="search" autocomplete="off" placeholder="Rechercher dans mes conversations…"></label>' +
+      '<nav class="vchat2-filters" aria-label="Filtrer les conversations">' +
+        '<button type="button" class="on" data-filter="all">Tout</button>' +
+        '<button type="button" data-filter="people">Personnes</button>' +
+        '<button type="button" data-filter="requests">Demandes</button>' +
+        '<button type="button" data-filter="groups">Groupes</button>' +
+        '<button type="button" data-filter="shops">Boutiques</button>' +
+      '</nav>' +
+      '<div id="vchat2InboxList"><div class="spin"></div></div>' +
+      '<a class="vchat2-shop-link" href="#/messages/boutique">Écrire à une boutique</a>' +
+      '<p class="vchat2-private-note">' + ctx.ico("shield", 2) + '<span>Vos conversations sont privées. Seuls les participants autorisés peuvent lire les messages et les pièces jointes.</span></p>' +
+    '</section>'
+  );
+
+  let threads = [];
+  let legacy = [];
+  let activeFilter = "all";
+  let failed = "";
+  const listNode = document.getElementById("vchat2InboxList");
+  const searchNode = document.getElementById("vchat2InboxSearch");
+
+  async function loadData() {
+    const [v2Result, legacyResult] = await Promise.all([
+      ctx.sb.rpc("chat_inbox"),
+      ctx.sb.from("conversations").select("*").order("last_at", { ascending: false }).limit(100)
+    ]);
+    threads = Array.isArray(v2Result.data) ? v2Result.data : [];
+    legacy = Array.isArray(legacyResult.data) ? legacyResult.data : [];
+    failed = v2Result.error ? "Le nouveau service de messagerie n'est pas encore disponible. Les conversations existantes restent accessibles." : "";
+    const shopIds = Array.from(new Set(legacy.map((row) => row.shop_id).filter(Boolean)));
+    let shopMap = {};
+    if (shopIds.length) {
+      const shopResult = await ctx.sb.from("shops").select("id,name,logo_url").in("id", shopIds);
+      shopMap = Object.fromEntries((shopResult.data || []).map((shop) => [shop.id, shop]));
+    }
+
+    const oldRows = legacy.map((row) => {
+      const asSeller = Boolean(ctx.S.shop && row.shop_id === ctx.S.shop.id);
+      const shop = shopMap[row.shop_id] || {};
+      const name = asSeller ? (row.buyer_name || "Client") : (shop.name || "Boutique");
+      return {
+        source: "legacy",
+        id: row.id,
+        kind: "shop",
+        title: name,
+        avatar: asSeller ? null : shop.logo_url,
+        preview: row.last_text || "Nouvelle conversation",
+        last_at: row.last_at,
+        unread: Number(asSeller ? row.seller_unread : row.buyer_unread) || 0,
+        pinned: false,
+        accepted: true,
+        asSeller
+      };
+    });
+    return oldRows;
+  }
+
+  function getRows() {
+    const v2Rows = threads.map((row) => ({
+      source: "v2",
+      id: row.thread_id,
+      kind: row.kind,
+      title: row.title || (row.kind === "group" ? "Groupe VAlex" : row.kind === "shop" ? "Boutique" : "Membre VAlex"),
+      avatar: row.avatar,
+      preview: row.last_text || (row.accepted === false ? "Nouvelle demande de contact" : "Commencez la conversation"),
+      last_at: row.last_at,
+      unread: Number(row.unread) || 0,
+      pinned: Boolean(row.pinned),
+      accepted: row.accepted !== false,
+      archived: Boolean(row.archived),
+      other_user_id: row.other_user_id
+    }));
+    return v2Rows.concat(legacy);
+  }
+
+  function rowHtml(row) {
+    const isRequest = row.source === "v2" && row.accepted === false;
+    const isShop = row.kind === "shop";
+    const image = avatar(ctx, row.avatar, row.title, row.source === "legacy" || isShop);
+    const badge = row.unread ? '<span class="vchat2-unread">' + row.unread + '</span>' : "";
+    const detail = isRequest ? "Demande de contact · Répondez pour accepter" :
+      row.archived ? "Archivée" : (row.kind === "group" ? "Groupe" : isShop ? "Boutique" : "Conversation privée");
+    const href = row.source === "v2" ? "#/messages/v2-" + encodeURIComponent(row.id) : "#/messages/" + encodeURIComponent(row.id);
+    return '<a class="vchat2-row' + (row.unread ? " is-unread" : "") + (isRequest ? " is-request" : "") + '" href="' + escapeAttr(ctx, href) + '">' +
+      image +
+      '<span class="vchat2-row-main"><strong>' + escapeText(ctx, row.title) + '</strong>' +
+      '<span class="vchat2-row-preview">' + escapeText(ctx, row.preview) + '</span>' +
+      '<small>' + escapeText(ctx, detail) + '</small></span>' +
+      '<span class="vchat2-row-meta"><time>' + escapeText(ctx, ctx.fdt(row.last_at)) + '</time>' + badge +
+      (row.pinned ? '<span class="vchat2-pin" aria-label="Épinglée">●</span>' : "") +
+      '</span></a>';
+  }
+
+  function renderRows() {
+    if (!listNode) return;
+    const query = String(searchNode && searchNode.value || "").trim().toLowerCase();
+    const all = getRows().filter((row) => {
+      if (activeFilter === "requests" && !(row.source === "v2" && !row.accepted)) return false;
+      if (activeFilter === "people" && !(row.source === "v2" && row.kind === "direct")) return false;
+      if (activeFilter === "groups" && !(row.source === "v2" && row.kind === "group")) return false;
+      if (activeFilter === "shops" && row.kind !== "shop") return false;
+      if (query && ![row.title, row.preview, row.kind].join(" ").toLowerCase().includes(query)) return false;
+      return true;
+    }).sort((a, b) => {
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+      return new Date(b.last_at || 0) - new Date(a.last_at || 0);
+    });
+
+    if (failed) listNode.innerHTML = '<p class="vchat2-warning">' + escapeText(ctx, failed) + '</p>';
+    else listNode.innerHTML = "";
+    if (!all.length) {
+      listNode.insertAdjacentHTML("beforeend",
+        '<div class="vchat2-empty"><span class="vchat2-empty-icon">' + ctx.ico("dots", 2.5) + '</span>' +
+        '<strong>' + (activeFilter === "requests" ? "Aucune demande" : "Aucune conversation") + '</strong>' +
+        '<p>' + (activeFilter === "requests" ? "Les nouveaux premiers messages apparaîtront ici." : "Recherchez un membre VAlex ou ajoutez un contact pour commencer.") + '</p>' +
+        '<a href="#/messages/nouveau" class="vchat2-empty-action">' + ctx.ico("plus", 2) + ' Ajouter un contact</a></div>'
+      );
+      return;
+    }
+    listNode.insertAdjacentHTML("beforeend", '<div class="vchat2-list">' + all.map(rowHtml).join("") + '</div>');
+  }
+
+  await loadData();
+  renderRows();
+  const notificationsButton = document.getElementById("vchat2ShowNotifications");
+  notificationsButton && notificationsButton.addEventListener("click", () => {
+    sessionStorage.setItem("valex_inb", "notif");
+    ctx.go("#/notifications");
+  });
+  const touchPresence = () => {
+    if (!document.hidden) ctx.sb.rpc("chat_touch_presence").catch(() => {});
+  };
+  touchPresence();
+  const presenceTimer = setInterval(touchPresence, 60000);
+  searchNode && searchNode.addEventListener("input", renderRows);
+  document.querySelectorAll(".vchat2-filters [data-filter]").forEach((button) => {
+    button.addEventListener("click", () => {
+      activeFilter = button.dataset.filter || "all";
+      document.querySelectorAll(".vchat2-filters [data-filter]").forEach((item) => item.classList.toggle("on", item === button));
+      renderRows();
+    });
+  });
+
+  let deliveryChannel = null;
+  try {
+    deliveryChannel = ctx.sb.channel("valex-chat-v2-inbox-" + user.id)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages" }, async (event) => {
+        const message = event && event.new;
+        if (!message || message.sender_id === user.id) return;
+        try {
+          await ctx.sb.rpc("chat_mark_delivered_until", {
+            p_thread: message.thread_id,
+            p_message_id: message.id
+          });
+        } catch (_) {}
+        await loadData();
+        renderRows();
+      })
+      .subscribe();
+  } catch (_) {}
+
+  let stopped = false;
+  const cleanup = () => {
+    if (stopped) return;
+    stopped = true;
+    if (deliveryChannel && ctx.sb.removeChannel) ctx.sb.removeChannel(deliveryChannel);
+    clearInterval(presenceTimer);
+    window.removeEventListener("hashchange", cleanup);
+  };
+  window.addEventListener("hashchange", cleanup);
+}
+
+export async function addContact(ctx) {
+  const user = ctx.S && ctx.S.user;
+  if (!user) { ctx.go("#/compte"); return; }
+  ctx.topbar("back", { title: "Ajouter un contact" });
+  ctx.render(
+    '<section class="vchat2-add-page">' +
+      '<header><span class="vchat2-eyebrow">NOUVELLE DISCUSSION</span><h1>Ajouter un contact</h1>' +
+      '<p>Recherchez une personne par son nom, son identifiant ou son numéro VAlex. Les résultats apparaissent pendant votre saisie.</p></header>' +
+      '<label class="vchat2-search vchat2-contact-search"><span>' + ctx.ico("search", 2) + '</span><input id="vchat2ContactQuery" type="search" autocomplete="off" spellcheck="false" placeholder="Nom, @identifiant ou numéro VAlex…"></label>' +
+      '<p class="vchat2-hint">Pour un nom ou un identifiant : deux caractères suffisent. Pour un téléphone : les quatre premiers chiffres. Pour un numéro VAlex : 487 suivi d’au moins deux chiffres.</p>' +
+      '<div id="vchat2ContactResults" class="vchat2-contact-results"><div class="vchat2-empty"><p>Les résultats arrivent pendant la saisie : deux caractères pour un nom ou identifiant, quatre chiffres pour un téléphone.</p></div></div>' +
+      '<a class="vchat2-shop-link" href="#/messages/boutique">Vous souhaitez écrire à une boutique ?</a>' +
+      '<p class="vchat2-private-note">' + ctx.ico("shield", 2) + '<span>La recherche respecte la visibilité du profil, les blocages et les préférences de confidentialité de chaque membre.</span></p>' +
+    '</section>'
+  );
+
+  const input = document.getElementById("vchat2ContactQuery");
+  const results = document.getElementById("vchat2ContactResults");
+  let timer = null;
+  let requestNumber = 0;
+
+  async function search() {
+    const raw = String(input.value || "").trim();
+    const query = raw.replace(/^@/, "");
+    const digits = query.replace(/\D/g, "");
+    if (query.length < 2 || (/^\d+$/.test(query) && digits === "487")) {
+      results.innerHTML = '<div class="vchat2-empty"><p>Continuez à saisir le nom ou les premiers chiffres du numéro VAlex.</p></div>';
+      return;
+    }
+    const currentRequest = ++requestNumber;
+    results.innerHTML = '<div class="spin"></div>';
+    const { data, error } = await ctx.sb.rpc("chat_search_contacts", { q: raw });
+    if (currentRequest !== requestNumber) return;
+    if (error) {
+      results.innerHTML = '<div class="vchat2-warning">La recherche de contacts est temporairement indisponible. Réessayez dans un instant.</div>';
+      return;
+    }
+    const rows = Array.isArray(data) ? data : [];
+    if (!rows.length) {
+      results.innerHTML = '<div class="vchat2-empty"><p>Aucun profil visible ne correspond à cette recherche.</p></div>';
+      return;
+    }
+    results.innerHTML = '<div class="vchat2-contact-list">' + rows.map((row) => {
+      const name = row.display_name || row.username || "Membre VAlex";
+      const number = row.account_number ? String(row.account_number).replace(/^(\\d{3})(\\d+)$/, "$1 $2") : "";
+      const canMessage = row.can_message !== false;
+      return '<button type="button" class="vchat2-contact-row" data-user-id="' + escapeAttr(ctx, row.id) + '"' +
+        (canMessage ? '' : ' disabled aria-disabled="true" title="Cette personne n’accepte pas les nouveaux messages"') + '>' +
+        avatar(ctx, row.avatar_url, name) +
+        '<span class="vchat2-contact-main"><strong>' + escapeText(ctx, name) + (row.is_verified ? '<span class="vchat2-verified" aria-label="Profil vérifié">✓</span>' : '') + '</strong>' +
+        '<small>' + (row.username ? '@' + escapeText(ctx, row.username) : "Membre VAlex") + '</small>' +
+        (number ? '<em>Numéro VAlex · ' + escapeText(ctx, number) + '</em>' : '') +
+        (canMessage ? '' : '<em>Ce membre n’accepte pas les nouveaux messages.</em>') +
+        '</span>' + (canMessage ? '<span class="vchat2-contact-arrow">›</span>' : '<span class="vchat2-contact-arrow" aria-hidden="true">—</span>') + '</button>';
+    }).join("") + '</div>';
+
+    results.querySelectorAll("[data-user-id]").forEach((button) => {
+      button.addEventListener("click", async () => {
+        const id = button.dataset.userId;
+        if (!id) return;
+        button.disabled = true;
+        try {
+          const { data: threadId, error: startError } = await ctx.sb.rpc("chat_start_direct", { other: id });
+          if (startError) throw startError;
+          if (!threadId) throw new Error("La conversation n'a pas pu être ouverte.");
+          sessionStorage.setItem("valex_inb", "msg");
+          ctx.go("#/messages/v2-" + threadId);
+        } catch (error) {
+          button.disabled = false;
+          ctx.fail(error, "Ajouter un contact");
+        }
+      });
+    });
+  }
+
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(search, 220);
+  });
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") ctx.go("#/messages");
+  });
+}
+
+export async function privacySettings(ctx) {
+  const user = ctx.S && ctx.S.user;
+  if (!user) { ctx.go("#/compte"); return; }
+  ctx.topbar("back", { title: "Confidentialité des messages" });
+  ctx.render('<section class="vchat2-settings"><div class="spin"></div></section>');
+
+  const [privacyResult, blocksResult] = await Promise.all([
+    ctx.sb.from("chat_privacy").select("*").eq("user_id", user.id).maybeSingle(),
+    ctx.sb.rpc("chat_my_blocks")
+  ]);
+  if (privacyResult.error) {
+    ctx.render('<div class="card"><div class="empty"><h3>Paramètres indisponibles</h3><p>Impossible de charger la confidentialité de votre messagerie.</p></div></div>');
+    return;
+  }
+  const value = Object.assign({
+    who_can_message: "everyone",
+    show_in_directory: true,
+    show_online: true,
+    show_read_receipts: true
+  }, privacyResult.data || {});
+  const blocked = Array.isArray(blocksResult.data) ? blocksResult.data : [];
+
+  ctx.render(
+    '<section class="vchat2-settings">' +
+      '<header><span class="vchat2-eyebrow">VOTRE ESPACE PRIVÉ</span><h1>Confidentialité</h1><p>Choisissez qui peut vous trouver et comment votre activité apparaît dans les conversations.</p></header>' +
+      '<div class="vchat2-setting-card">' +
+        '<label class="vchat2-setting-row"><span><strong>Profil trouvable dans la messagerie</strong><small>Autoriser les autres membres à vous trouver avec votre nom, votre identifiant ou votre numéro VAlex.</small></span><input id="v2ShowDirectory" type="checkbox" ' + (value.show_in_directory ? "checked" : "") + '></label>' +
+        '<label class="vchat2-setting-field"><span><strong>Qui peut vous envoyer un premier message ?</strong><small>Les conversations déjà ouvertes ne sont pas supprimées par ce réglage.</small></span><select id="v2WhoCanMessage">' +
+          '<option value="everyone"' + (value.who_can_message === "everyone" ? " selected" : "") + '>Tout le monde</option>' +
+          '<option value="requests"' + (value.who_can_message === "requests" ? " selected" : "") + '>Demandes de message</option>' +
+          '<option value="nobody"' + (value.who_can_message === "nobody" ? " selected" : "") + '>Personne</option>' +
+        '</select><em id="v2WhoHelp">Tout le monde peut vous envoyer un premier message.</em></label>' +
+        '<label class="vchat2-setting-row"><span><strong>Afficher mon statut en ligne et ma dernière présence</strong><small>Lorsque cette option est désactivée, vos contacts ne voient plus votre présence ni votre dernière connexion, et vous ne voyez plus non plus la leur.</small></span><input id="v2ShowOnline" type="checkbox" ' + (value.show_online ? "checked" : "") + '></label>' +
+        '<label class="vchat2-setting-row"><span><strong>Accusés de lecture</strong><small>Autoriser les doubles coches bleues. Si vous les désactivez, vous ne verrez pas non plus celles des autres.</small></span><input id="v2ShowReads" type="checkbox" ' + (value.show_read_receipts ? "checked" : "") + '></label>' +
+        '<div class="vchat2-setting-actions"><button class="btn btn--pri btn--wide" id="v2SavePrivacy">Enregistrer les préférences</button><span id="v2PrivacyStatus" role="status"></span></div>' +
+      '</div>' +
+      '<div class="vchat2-setting-card"><div class="vchat2-block-head"><div><h2>Personnes bloquées</h2><p>Les personnes bloquées ne peuvent plus échanger de messages avec vous.</p></div></div>' +
+        (blocked.length ? '<div class="vchat2-block-list">' + blocked.map((row) =>
+          '<div class="vchat2-block-row">' + avatar(ctx, row.avatar_url, row.display_name || row.username) +
+          '<span><strong>' + escapeText(ctx, row.display_name || row.username || "Membre VAlex") + '</strong><small>' + (row.username ? '@' + escapeText(ctx, row.username) : 'Membre VAlex') + '</small></span>' +
+          '<button type="button" data-unblock="' + escapeAttr(ctx, row.user_id) + '">Débloquer</button></div>'
+        ).join("") + '</div>' : '<p class="vchat2-no-blocks">Vous n\'avez bloqué personne.</p>') +
+      '</div>' +
+      '<p class="vchat2-private-note">' + ctx.ico("shield", 2) + '<span>VAlex ne lit pas le contenu privé de vos conversations. Les permissions d\'accès sont contrôlées par le serveur et la base de données.</span></p>' +
+    '</section>'
+  );
+
+  const who = document.getElementById("v2WhoCanMessage");
+  const help = document.getElementById("v2WhoHelp");
+  const updateHelp = () => {
+    if (who.value === "requests") help.textContent = "Les nouveaux premiers messages apparaissent dans l'onglet Demandes. La conversation s'ouvre lorsque vous répondez.";
+    else if (who.value === "nobody") help.textContent = "Aucun nouveau contact ne pourra démarrer une conversation avec vous.";
+    else help.textContent = "Tout membre dont le profil est visible peut vous envoyer un premier message.";
+  };
+  who.addEventListener("change", updateHelp);
+  updateHelp();
+
+  document.getElementById("v2SavePrivacy").addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    const status = document.getElementById("v2PrivacyStatus");
+    button.disabled = true;
+    status.textContent = "Enregistrement…";
+    const payload = {
+      user_id: user.id,
+      who_can_message: who.value,
+      show_in_directory: document.getElementById("v2ShowDirectory").checked,
+      show_online: document.getElementById("v2ShowOnline").checked,
+      show_read_receipts: document.getElementById("v2ShowReads").checked,
+      updated_at: new Date().toISOString()
+    };
+    try {
+      const { error } = await ctx.sb.from("chat_privacy").upsert(payload, { onConflict: "user_id" });
+      if (error) throw error;
+      status.textContent = "Préférences enregistrées.";
+    } catch (error) {
+      status.textContent = "Enregistrement impossible. Réessayez.";
+      ctx.fail(error, "Confidentialité");
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  document.querySelectorAll("[data-unblock]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const blockedId = button.dataset.unblock;
+      button.disabled = true;
+      try {
+        const { error } = await ctx.sb.from("chat_blocks").delete()
+          .eq("blocker_id", user.id).eq("blocked_id", blockedId);
+        if (error) throw error;
+        await privacySettings(ctx);
+      } catch (error) {
+        button.disabled = false;
+        ctx.fail(error, "Débloquer");
+      }
+    });
+  });
+}
+
+export async function openThread(ctx, threadId) {
+  const user = ctx.S && ctx.S.user;
+  if (!user) { ctx.go("#/compte"); return; }
+  if (!/^[0-9a-f-]{36}$/i.test(String(threadId || ""))) {
+    ctx.render('<div class="card"><div class="empty"><h3>Conversation introuvable</h3></div></div>');
+    return;
+  }
+
+  const [threadResult, memberResult] = await Promise.all([
+    ctx.sb.from("chat_threads").select("id,kind,title,avatar_path,shop_id").eq("id", threadId).maybeSingle(),
+    ctx.sb.rpc("chat_thread_members", { p_thread: threadId })
+  ]);
+  const thread = threadResult.data;
+  const members = Array.isArray(memberResult.data) ? memberResult.data : [];
+  if (threadResult.error || !thread || memberResult.error || !members.some((member) => member.user_id === user.id)) {
+    ctx.topbar("back", { title: "Conversation" });
+    ctx.render('<div class="card"><div class="empty"><h3>Conversation introuvable</h3><p>Seuls les participants autorisés peuvent ouvrir cette conversation.</p></div></div>');
+    return;
+  }
+
+  const others = members.filter((member) => member.user_id !== user.id);
+  let other = others[0] || null;
+  let title = thread.kind === "group" ? (thread.title || "Groupe VAlex") :
+    thread.kind === "shop" ? "Boutique VAlex" :
+    (other && (other.display_name || other.username)) || "Membre VAlex";
+  let photo = thread.kind === "group" ? thread.avatar_path : (other && other.avatar_url);
+  if (thread.kind === "shop" && thread.shop_id) {
+    const shopResult = await ctx.sb.from("shops").select("name,logo_url").eq("id", thread.shop_id).maybeSingle();
+    if (shopResult.data) {
+      title = shopResult.data.name || title;
+      photo = shopResult.data.logo_url || photo;
+    }
+  }
+
+  let blocked = false;
+  if (thread.kind === "direct" && other) {
+    const blockResult = await ctx.sb.rpc("chat_is_blocked_between", { a: user.id, b: other.user_id });
+    blocked = Boolean(blockResult.data);
+  }
+  const ownMember = await ctx.sb.from("chat_members").select("accepted")
+    .eq("thread_id", threadId).eq("user_id", user.id).maybeSingle();
+  const isRequest = thread.kind === "direct" && ownMember.data && ownMember.data.accepted === false;
+
+  ctx.topbar("back", { title: "Messages" });
+  document.body.classList.add("inchat");
+  ctx.render(
+    '<section class="vchat2-thread">' +
+      '<header class="vchat2-thread-head">' +
+        '<div class="vchat2-thread-person">' + avatar(ctx, photo, title, thread.kind === "shop") +
+          '<span><strong>' + escapeText(ctx, title) + '</strong><small id="vchat2PresenceLabel">' +
+            (thread.kind === "group" ? members.length + " participants" : thread.kind === "shop" ? "Conversation boutique" : (other && other.username ? '@' + escapeText(ctx, other.username) : "Conversation privée")) +
+          '</small></span></div>' +
+        '<div class="vchat2-thread-actions">' +
+          (thread.kind === "direct" && other ? '<button type="button" id="vchat2Block" class="vchat2-icon-button" aria-label="Bloquer ce contact" title="Bloquer">' + ctx.ico("alert", 2) + '</button>' : '') +
+          '<a class="vchat2-icon-button" href="#/messages/parametres" aria-label="Confidentialité" title="Confidentialité">' + ctx.ico("gear", 2) + '</a>' +
+        '</div>' +
+      '</header>' +
+      (isRequest ? '<div class="vchat2-request-note">Demande de contact : répondez au premier message pour accepter cette conversation. Il n’y a pas de relance automatique.</div>' : '') +
+      '<div class="vchat2-message-list" id="vchat2Messages"><div class="spin"></div></div>' +
+      '<div class="vchat2-older-row" id="vchat2OlderRow" hidden><button type="button" id="vchat2LoadOlder">Charger les messages précédents</button></div>' +
+      '<div class="vchat2-awaiting" id="vchat2Awaiting" hidden>Votre premier message a été envoyé. Attendez une réponse avant de pouvoir en envoyer un autre.</div>' +
+      '<div class="vchat2-blocked-note" id="vchat2BlockedNote" ' + (blocked ? '' : 'hidden') + '>Cette conversation est bloquée. Aucun nouveau message ne peut être envoyé.</div>' +
+      '<div class="vchat2-composer" id="vchat2Composer">' +
+        '<input id="vchat2File" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,audio/webm,audio/ogg,audio/mp4,audio/mpeg,audio/wav,audio/aac" hidden>' +
+        '<button type="button" id="vchat2Attach" aria-label="Joindre une photo ou une vidéo" title="Photo ou vidéo">' + ctx.ico("image", 2) + '</button>' +
+        '<button type="button" id="vchat2Record" aria-label="Enregistrer un message vocal" title="Message vocal">' + ctx.ico("sound", 2) + '</button>' +
+        '<textarea id="vchat2Input" rows="1" maxlength="4000" placeholder="Votre message…"></textarea>' +
+        '<button type="button" id="vchat2Send" aria-label="Envoyer le message">' + ctx.ico("share", 2) + '</button>' +
+      '</div><div class="vchat2-file-note" id="vchat2FileNote" aria-live="polite"></div>' +
+    '</section>'
+  );
+
+  const box = document.getElementById("vchat2Messages");
+  const input = document.getElementById("vchat2Input");
+  const fileInput = document.getElementById("vchat2File");
+  const sendButton = document.getElementById("vchat2Send");
+  const blockButton = document.getElementById("vchat2Block");
+  const awaitingNode = document.getElementById("vchat2Awaiting");
+  const blockedNode = document.getElementById("vchat2BlockedNote");
+  const composer = document.getElementById("vchat2Composer");
+  const fileNote = document.getElementById("vchat2FileNote");
+
+  let messages = [];
+  let lastId = 0;
+  let firstId = 0;
+  let loading = false;
+  let waitingForReply = false;
+  let channel = null;
+  let pollTimer = null;
+  let presenceTimer = null;
+  let statusTimer = null;
+  let mediaRecorder = null;
+  let recordingStream = null;
+  let audioChunks = [];
+  let recordedFile = null;
+  let stopped = false;
+  let receipts = [];
+
+  function updateComposerState() {
+    const locked = blocked || waitingForReply;
+    if (input) input.disabled = locked;
+    if (sendButton) sendButton.disabled = locked;
+    const attach = document.getElementById("vchat2Attach");
+    const record = document.getElementById("vchat2Record");
+    if (attach) attach.disabled = locked;
+    if (record) record.disabled = locked;
+    if (awaitingNode) awaitingNode.hidden = !waitingForReply;
+    if (blockedNode) blockedNode.hidden = !blocked;
+    if (composer) composer.classList.toggle("is-disabled", locked);
+  }
+
+  async function refreshFirstContactState() {
+    if (thread.kind !== "direct") { waitingForReply = false; updateComposerState(); return; }
+    const firstResult = await ctx.sb.from("chat_messages").select("id,sender_id")
+      .eq("thread_id", threadId).order("id", { ascending: true }).limit(1);
+    const first = firstResult.data && firstResult.data[0];
+    if (!first || first.sender_id !== user.id) {
+      waitingForReply = false;
+      updateComposerState();
+      return;
+    }
+    const replyResult = await ctx.sb.from("chat_messages").select("id")
+      .eq("thread_id", threadId).neq("sender_id", first.sender_id).limit(1);
+    waitingForReply = !(replyResult.data && replyResult.data.length);
+    updateComposerState();
+  }
+
+  async function refreshOtherPresence() {
+    if (thread.kind !== "direct" || !other) return;
+    const label = document.getElementById("vchat2PresenceLabel");
+    if (!label) return;
+    const { data, error } = await ctx.sb.rpc("chat_last_seen", { p_user: other.user_id });
+    if (error || !data) {
+      label.textContent = other.username ? "@" + other.username : "Conversation privée";
+      label.classList.remove("is-online");
+      return;
+    }
+    const lastSeen = new Date(data).getTime();
+    if (!Number.isFinite(lastSeen)) return;
+    const age = Math.max(0, Date.now() - lastSeen);
+    if (age <= 90000) {
+      label.textContent = "En ligne";
+      label.classList.add("is-online");
+      return;
+    }
+    label.classList.remove("is-online");
+    if (age < 3600000) label.textContent = "Vu il y a " + Math.max(1, Math.floor(age / 60000)) + " min";
+    else if (age < 86400000) label.textContent = "Vu il y a " + Math.floor(age / 3600000) + " h";
+    else label.textContent = "Vu le " + new Date(lastSeen).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+  }
+
+  async function refreshReceipts() {
+    const result = await ctx.sb.rpc("chat_receipts", { p_thread: threadId });
+    if (!result.error) receipts = Array.isArray(result.data) ? result.data : [];
+    applyReceiptMarks();
+  }
+
+  function receiptState(messageId) {
+    if (!receipts.length) return "sent";
+    const delivered = receipts.every((row) => Number(row.delivered_id || 0) >= Number(messageId));
+    if (!delivered) return "sent";
+    const read = receipts.every((row) => row.read_id != null && Number(row.read_id) >= Number(messageId));
+    return read ? "read" : "delivered";
+  }
+
+  function applyReceiptMarks() {
+    box && box.querySelectorAll("[data-vchat2-status]").forEach((node) => {
+      const state = receiptState(node.dataset.vchat2Status);
+      node.className = "vchat2-status " + state;
+      node.textContent = state === "sent" ? "✓" : "✓✓";
+      node.setAttribute("aria-label", state === "read" ? "Lu" : state === "delivered" ? "Distribué" : "Envoyé");
+    });
+  }
+
+  async function attachmentMarkup(message) {
+    if (!message.attachment_path) return "";
+    try {
+      const bucket = message.attachment_bucket || "chat-media";
+      const { data, error } = await ctx.sb.storage.from(bucket).createSignedUrl(message.attachment_path, 600);
+      if (error || !data || !data.signedUrl) return '<small class="vchat2-attachment-missing">Pièce jointe indisponible</small>';
+      const url = escapeAttr(ctx, data.signedUrl);
+      if (message.kind === "image") {
+        return '<a class="vchat2-image-open" href="' + url + '" target="_blank" rel="noopener"><img src="' + url + '" alt="Photo jointe" loading="lazy"></a>';
+      }
+      if (message.kind === "video") {
+        return '<video class="vchat2-video" controls playsinline preload="metadata" src="' + url + '"></video>';
+      }
+      if (message.kind === "voice") {
+        return '<audio class="vchat2-audio" controls preload="metadata" src="' + url + '"></audio>';
+      }
+      return '<a class="vchat2-download" href="' + url + '" target="_blank" rel="noopener">Télécharger la pièce jointe</a>';
+    } catch (_) {
+      return '<small class="vchat2-attachment-missing">Pièce jointe indisponible</small>';
+    }
+  }
+
+  async function messageMarkup(message) {
+    const mine = message.sender_id === user.id;
+    const body = message.deleted_at ? "Message supprimé" : String(message.body || "");
+    const attachment = message.deleted_at ? "" : await attachmentMarkup(message);
+    const content = escapeText(ctx, body).replace(/\n/g, "<br>");
+    const date = formatClock(message.created_at);
+    return '<article class="vchat2-message ' + (mine ? "mine" : "theirs") + '" data-message-id="' + escapeAttr(ctx, message.id) + '">' +
+      (message.is_auto ? '<small class="vchat2-auto-label">Réponse automatique</small>' : '') +
+      '<div class="vchat2-bubble">' + (content ? '<div class="vchat2-body">' + content + '</div>' : '') + attachment + '</div>' +
+      '<footer><time>' + escapeText(ctx, date) + '</time>' +
+      (mine ? '<span class="vchat2-status sent" data-vchat2-status="' + escapeAttr(ctx, message.id) + '" aria-label="Envoyé">✓</span>' : '') +
+      '</footer></article>';
+  }
+
+  async function appendMessages(rows, prepend = false) {
+    if (!Array.isArray(rows) || !rows.length) return;
+    const known = new Set(messages.map((message) => String(message.id)));
+    const fresh = rows.filter((message) => !known.has(String(message.id)));
+    if (!fresh.length) return;
+    const html = [];
+    for (const message of fresh) html.push(await messageMarkup(message));
+    if (!prepend && messages.length === 0) box.innerHTML = "";
+    if (prepend) {
+      box.insertAdjacentHTML("afterbegin", html.join(""));
+      messages = fresh.concat(messages);
+      firstId = Math.min(firstId || Number(fresh[0].id), ...fresh.map((message) => Number(message.id)));
+    } else {
+      box.insertAdjacentHTML("beforeend", html.join(""));
+      messages = messages.concat(fresh);
+      lastId = Math.max(lastId, ...fresh.map((message) => Number(message.id)));
+    }
+    applyReceiptMarks();
+    if (!prepend) box.scrollTop = box.scrollHeight;
+    await refreshFirstContactState();
+  }
+
+  async function markVisibleMessages() {
+    if (!messages.length || document.visibilityState === "hidden") return;
+    const visibleId = Number(messages[messages.length - 1].id);
+    if (!visibleId) return;
+    await Promise.all([
+      ctx.sb.rpc("chat_mark_delivered_until", { p_thread: threadId, p_message_id: visibleId }),
+      ctx.sb.rpc("chat_mark_read_until", { p_thread: threadId, p_message_id: visibleId })
+    ]);
+    await refreshReceipts();
+  }
+
+  async function loadInitial() {
+    const result = await ctx.sb.from("chat_messages").select("*")
+      .eq("thread_id", threadId).order("id", { ascending: false }).limit(MESSAGE_PAGE_SIZE);
+    if (result.error) throw result.error;
+    const rows = (result.data || []).slice().reverse();
+    box.innerHTML = "";
+    messages = [];
+    lastId = 0;
+    firstId = 0;
+    if (!rows.length) {
+      box.innerHTML = '<div class="vchat2-no-messages"><strong>Commencez la conversation</strong><span>Votre message est privé et visible uniquement par les participants autorisés.</span></div>';
+    } else {
+      await appendMessages(rows);
+      firstId = Number(rows[0].id);
+      lastId = Number(rows[rows.length - 1].id);
+      document.getElementById("vchat2OlderRow").hidden = rows.length < MESSAGE_PAGE_SIZE;
+      await markVisibleMessages();
+    }
+    await refreshFirstContactState();
+    await refreshReceipts();
+  }
+
+  async function loadNewMessages() {
+    if (loading || stopped || !box.isConnected) return;
+    loading = true;
+    try {
+      const result = await ctx.sb.from("chat_messages").select("*")
+        .eq("thread_id", threadId).gt("id", lastId).order("id", { ascending: true }).limit(100);
+      if (result.error) throw result.error;
+      if (result.data && result.data.length) {
+        await appendMessages(result.data);
+        await markVisibleMessages();
+      } else {
+        await refreshReceipts();
+      }
+    } catch (error) {
+      console.warn("[VAlex chat v2] synchronisation", error);
+    } finally {
+      loading = false;
+    }
+  }
+
+  async function loadOlderMessages() {
+    if (!firstId || loading) return;
+    const button = document.getElementById("vchat2LoadOlder");
+    button.disabled = true;
+    const oldHeight = box.scrollHeight;
+    try {
+      const result = await ctx.sb.from("chat_messages").select("*")
+        .eq("thread_id", threadId).lt("id", firstId).order("id", { ascending: false }).limit(MESSAGE_PAGE_SIZE);
+      if (result.error) throw result.error;
+      const rows = (result.data || []).slice().reverse();
+      await appendMessages(rows, true);
+      box.scrollTop = box.scrollHeight - oldHeight;
+      document.getElementById("vchat2OlderRow").hidden = rows.length < MESSAGE_PAGE_SIZE;
+    } catch (error) {
+      ctx.fail(error, "Historique des messages");
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  function stop() {
+    if (stopped) return;
+    stopped = true;
+    clearInterval(pollTimer);
+    if (channel && ctx.sb.removeChannel) ctx.sb.removeChannel(channel);
+    clearInterval(presenceTimer);
+    clearInterval(statusTimer);
+    if (mediaRecorder && mediaRecorder.state === "recording") mediaRecorder.stop();
+    if (recordingStream) recordingStream.getTracks().forEach((track) => track.stop());
+    document.body.classList.remove("inchat");
+    window.removeEventListener("hashchange", stop);
+    document.removeEventListener("visibilitychange", onVisibility);
+  }
+  function onVisibility() {
+    if (document.visibilityState === "visible") {
+      touchPresence();
+      loadNewMessages();
+      refreshOtherPresence();
+    }
+  }
+
+  const touchPresence = () => {
+    if (!document.hidden) ctx.sb.rpc("chat_touch_presence").catch(() => {});
+  };
+  touchPresence();
+  presenceTimer = setInterval(touchPresence, 60000);
+  statusTimer = setInterval(refreshOtherPresence, 30000);
+  await loadInitial();
+  await refreshOtherPresence();
+  try {
+    channel = ctx.sb.channel("valex-chat-v2-thread-" + threadId)
+      .on("postgres_changes", {
+        event: "INSERT", schema: "public", table: "chat_messages", filter: "thread_id=eq." + threadId
+      }, () => loadNewMessages())
+      .subscribe();
+  } catch (_) {}
+  pollTimer = setInterval(() => {
+    if (document.visibilityState === "visible") loadNewMessages();
+  }, 10000);
+  window.addEventListener("hashchange", stop);
+  document.addEventListener("visibilitychange", onVisibility);
+
+  const olderButton = document.getElementById("vchat2LoadOlder");
+  olderButton && olderButton.addEventListener("click", loadOlderMessages);
+  input.addEventListener("input", () => {
+    input.style.height = "auto";
+    input.style.height = Math.min(112, input.scrollHeight) + "px";
+  });
+  input.addEventListener("focus", () => setTimeout(() => { box.scrollTop = box.scrollHeight; }, 100));
+  document.getElementById("vchat2Attach").addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", () => {
+    const file = fileInput.files && fileInput.files[0];
+    recordedFile = null;
+    if (!file) { fileNote.textContent = ""; return; }
+    const kind = messageKind(file);
+    if (!kind || file.size > MAX_ATTACHMENT_BYTES) {
+      fileInput.value = "";
+      fileNote.textContent = "Choisissez une photo, une vidéo MP4/WebM ou un audio accepté (15 Mo maximum).";
+      return;
+    }
+    fileNote.textContent = (kind === "image" ? "Photo prête : " : kind === "video" ? "Vidéo prête : " : "Audio prêt : ") +
+      file.name + " · " + Math.ceil(file.size / 1024) + " Ko";
+  });
+
+  document.getElementById("vchat2Record").addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    if (mediaRecorder && mediaRecorder.state === "recording") {
+      mediaRecorder.stop();
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+      fileNote.textContent = "L'enregistrement vocal n'est pas pris en charge par ce navigateur.";
+      return;
+    }
+    try {
+      recordingStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const preferred = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"]
+        .find((type) => MediaRecorder.isTypeSupported(type));
+      mediaRecorder = preferred ? new MediaRecorder(recordingStream, { mimeType: preferred }) : new MediaRecorder(recordingStream);
+      audioChunks = [];
+      mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size) audioChunks.push(e.data); };
+      mediaRecorder.onstop = () => {
+        if (recordingStream) recordingStream.getTracks().forEach((track) => track.stop());
+        const mime = mediaRecorder.mimeType || "audio/webm";
+        const blob = new Blob(audioChunks, { type: mime });
+        recordedFile = new File([blob], "message-vocal." + extensionFor(mime.split(";")[0], "voice"), { type: mime.split(";")[0] });
+        fileInput.value = "";
+        fileNote.textContent = blob.size > MAX_ATTACHMENT_BYTES ? "Audio trop volumineux (15 Mo maximum)." : "Message vocal prêt. Appuyez sur envoyer.";
+        button.innerHTML = ctx.ico("sound", 2);
+        button.setAttribute("aria-label", "Enregistrer un message vocal");
+        mediaRecorder = null;
+        recordingStream = null;
+        audioChunks = [];
+      };
+      mediaRecorder.start();
+      button.textContent = "■";
+      button.setAttribute("aria-label", "Arrêter l'enregistrement");
+      fileNote.textContent = "Enregistrement en cours… Appuyez sur ■ pour terminer.";
+    } catch (error) {
+      fileNote.textContent = "Microphone indisponible. Autorisez son accès puis réessayez.";
+      console.warn("[VAlex chat v2] microphone", error);
+      if (recordingStream) recordingStream.getTracks().forEach((track) => track.stop());
+      recordingStream = null;
+    }
+  });
+
+  if (blockButton && other) {
+    blockButton.addEventListener("click", async () => {
+      if (!await ctx.ask({
+        title: "Bloquer ce contact",
+        body: "<p>Cette personne ne pourra plus vous envoyer de messages. Les autres interactions sur VAlex ne sont pas automatiquement bloquées.</p>",
+        ok: "Bloquer",
+        cancel: "Annuler"
+      })) return;
+      blockButton.disabled = true;
+      try {
+        const { error } = await ctx.sb.from("chat_blocks").upsert({
+          blocker_id: user.id,
+          blocked_id: other.user_id
+        }, { onConflict: "blocker_id,blocked_id" });
+        if (error) throw error;
+        blocked = true;
+        updateComposerState();
+        ctx.toast("Contact bloqué.");
+      } catch (error) {
+        blockButton.disabled = false;
+        ctx.fail(error, "Bloquer ce contact");
+      }
+    });
+  }
+
+  const pendingKey = "valex_chat_v2_pending_" + threadId;
+  const getClientMessageId = (text, file) => {
+    const fingerprint = [text, file && file.name || "", file && file.size || 0, file && file.lastModified || 0].join("|");
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(pendingKey) || "null");
+      if (saved && saved.fingerprint === fingerprint && saved.id) return saved.id;
+      const next = { id: uuid(), fingerprint };
+      sessionStorage.setItem(pendingKey, JSON.stringify(next));
+      return next.id;
+    } catch (_) {
+      return uuid();
+    }
+  };
+
+  async function sendMessage() {
+    const text = String(input.value || "").trim();
+    const file = (fileInput.files && fileInput.files[0]) || recordedFile;
+    if (!text && !file) return;
+    if (blocked || waitingForReply) return;
+    if (text.length > 4000) { fileNote.textContent = "Le message dépasse 4 000 caractères."; return; }
+    const kind = file ? messageKind(file) : "text";
+    if (file && (!kind || file.size > MAX_ATTACHMENT_BYTES)) {
+      fileNote.textContent = "Pièce jointe non prise en charge ou trop volumineuse.";
+      return;
+    }
+
+    const clientMessageId = getClientMessageId(text, file);
+    const fingerprint = [text, file && file.name || "", file && file.size || 0, file && file.lastModified || 0].join("|");
+    let uploadedPath = null;
+    sendButton.disabled = true;
+    document.getElementById("vchat2Attach").disabled = true;
+    document.getElementById("vchat2Record").disabled = true;
+
+    try {
+      let uploadFile = file;
+      let attachmentMime = null;
+      if (file) {
+        if (kind === "image" && ctx.shrink) {
+          try { uploadFile = await ctx.shrink(file, 1600); } catch (_) { uploadFile = file; }
+        }
+        if (!uploadFile || uploadFile.size > MAX_ATTACHMENT_BYTES) throw new Error("La pièce jointe dépasse 15 Mo.");
+        attachmentMime = mimeFor(uploadFile, kind) || mimeFor(file, kind);
+        const extension = extensionFor(attachmentMime, kind);
+        uploadedPath = user.id + "/" + threadId + "/" + uuid() + "." + extension;
+        const { error: uploadError } = await ctx.sb.storage.from("chat-media").upload(uploadedPath, uploadFile, {
+          cacheControl: "3600",
+          contentType: attachmentMime,
+          upsert: false
+        });
+        if (uploadError) throw uploadError;
+      }
+
+      const row = {
+        thread_id: threadId,
+        sender_id: user.id,
+        client_msg_id: clientMessageId,
+        kind,
+        body: text,
+        attachment_bucket: file ? "chat-media" : null,
+        attachment_path: uploadedPath,
+        attachment_mime: attachmentMime,
+        attachment_size_bytes: file ? uploadFile.size : null
+      };
+      const inserted = await ctx.sb.from("chat_messages").insert(row).select("*").single();
+      if (inserted.error) {
+        // A timeout may occur after the database has committed. Resolve the
+        // same client_msg_id before asking the user to send anything again.
+        const duplicate = await ctx.sb.from("chat_messages").select("*")
+          .eq("thread_id", threadId).eq("sender_id", user.id).eq("client_msg_id", clientMessageId).maybeSingle();
+        if (duplicate.error || !duplicate.data) throw inserted.error;
+        if (uploadedPath && duplicate.data.attachment_path !== uploadedPath) {
+          await ctx.sb.storage.from("chat-media").remove([uploadedPath]).catch(() => {});
+          uploadedPath = null;
+        }
+      }
+
+      sessionStorage.removeItem(pendingKey);
+      input.value = "";
+      input.style.height = "auto";
+      fileInput.value = "";
+      recordedFile = null;
+      fileNote.textContent = "";
+      await loadNewMessages();
+    } catch (error) {
+      // A lost HTTP response may hide a successful commit. Keep the uploaded
+      // object rather than deleting an attachment that a committed message uses.
+      fileNote.textContent = "Envoi impossible. Vérifiez votre connexion puis réessayez.";
+      ctx.fail(error, "Envoi du message");
+    } finally {
+      const locked = blocked || waitingForReply;
+      sendButton.disabled = locked;
+      document.getElementById("vchat2Attach").disabled = locked;
+      document.getElementById("vchat2Record").disabled = locked;
+      if (fingerprint) applyReceiptMarks();
+    }
+  }
+
+  sendButton.addEventListener("click", sendMessage);
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      sendMessage();
+    }
+  });
+
+  updateComposerState();
+  await refreshReceipts();
+}
