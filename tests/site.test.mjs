@@ -2552,7 +2552,7 @@ test("le passage après les photos attend la classification automatique", () => 
 test("les anciens boutons IA du formulaire produit ne sont plus injectés", () => {
   const worker = site("_worker.js");
   const start = worker.indexOf("const appReplacements = ");
-  const end = worker.indexOf(";\\n  for (let i=0;i<appReplacements.length;i++)", start);
+  const end = worker.indexOf(";\n  for (let i=0;i<appReplacements.length;i++)", start);
   assert.ok(start >= 0 && end > start, "table d'injections introuvable");
   const rows = JSON.parse(worker.slice(start + "const appReplacements = ".length, end));
   assert.ok(rows.some(([from, to]) => from === "function aiForProduct(){" && to === "function aiForProduct(){return;"));
