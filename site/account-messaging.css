@@ -548,3 +548,9 @@ body.inchat .vchat2-thread-head{position:static;flex:0 0 auto}
 .vchat2-thread-person small.is-online{color:#16824a;font-weight:800}
 .vchat2-contact-row:disabled{cursor:not-allowed;background:var(--sunk);opacity:.8}
 .vchat2-contact-row:disabled .vchat2-contact-arrow{color:var(--ink-3)}
+
+.vchat2-main-tabs{display:flex;gap:7px;margin:0 0 17px;padding:4px;border:1px solid var(--line);border-radius:13px;background:var(--sunk)}
+.vchat2-main-tabs span,.vchat2-main-tabs button{flex:1;min-height:35px;display:flex;align-items:center;justify-content:center;border:0;border-radius:9px;background:transparent;color:var(--ink-2);font:inherit;font-size:12px;font-weight:800}
+.vchat2-main-tabs .is-active{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.07)}
+.vchat2-main-tabs button{cursor:pointer}
+.vchat2-main-tabs button:active{background:var(--card)}
