@@ -2732,3 +2732,25 @@ test("le bandeau d'installation mémorise le refus pendant quatorze jours", () =
   assert.match(pwa, /14 \* 24 \* 60 \* 60 \* 1000/);
   assert.doesNotMatch(pwa, /sessionStorage\.(?:getItem|setItem)\(DISMISS_KEY/);
 });
+
+
+test("les boutiques sans article publié ne sont pas listées dans la découverte publique", () => {
+  const html = site("index.html");
+  const start = html.indexOf("async shopsList(){");
+  const end = html.indexOf("/* ---------- FIL VIDÉO", start);
+  assert.ok(start >= 0 && end > start, "liste publique des boutiques trouvée");
+  const list = html.slice(start, end);
+  assert.match(list, /from\('catalog_products'\)/);
+  assert.match(list, /select\('shop_id,is_demo'\)/);
+  assert.match(list, /shopIdsWithProducts/);
+  assert.match(list, /au moins un article publié/);
+  assert.doesNotMatch(list, /style="margin-top:4px"Chaque boutique/);
+
+  const home = html.slice(html.indexOf("async home(){"), html.indexOf("async shopsList(){"));
+  assert.match(home, /from\('catalog_products'\)/);
+  assert.match(home, /shopIdsWithProducts/);
+
+  const worker = site("_worker.js");
+  assert.match(worker, /select=id,published_at,shop_id/);
+  assert.match(worker, /shops = \(shops \|\| \[\]\)\.filter\(\(shop\) => shopIdsWithProducts\.has\(shop\.id\)\)/);
+});
