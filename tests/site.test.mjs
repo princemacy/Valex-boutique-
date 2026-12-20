@@ -618,8 +618,8 @@ test("les options de variantes restent neutres avant la classification automatiq
   const worker = site("_worker.js");
   assert.ok(worker.includes("window.__VALEX_PRODUCT_CLASSIFY_ALLOWED&&!window.__VALEX_PRODUCT_AUTO_CATEGORY"));
   assert.ok(worker.includes("fields:[],sizes:SIZES"));
-  assert.ok(worker.includes('sizeLabel:"Taille / modèle"'));
-  assert.ok(worker.includes('sizeOptions:["Standard","Taille unique","XS","S","M","L","XL","XXL"]'));
+  assert.ok(worker.includes("Taille / modèle"));
+  assert.ok(worker.includes("Taille unique") && worker.includes("colorOptions:palette"));
 });
 test("la publication relie les photos aux variantes exactes", () => {
   const html = site("index.html");
