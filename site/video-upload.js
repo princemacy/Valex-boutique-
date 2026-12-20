@@ -375,6 +375,7 @@
           resetIdleTimer();
           xhr.send(file);
         } catch (error) {
+          clearIdleTimer();
           reject(error);
         }
       });
