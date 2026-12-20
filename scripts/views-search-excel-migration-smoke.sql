@@ -53,6 +53,25 @@ BEGIN
   SELECT views INTO n FROM public.video_posts WHERE id='44444444-4444-4444-8444-444444444444';
   IF n <> 1 THEN RAISE EXCEPTION 'expected exactly one video view, got %',n; END IF;
 
+  -- Anonymous requests from one IP cannot rotate visitor UUIDs to inflate the counter.
+  PERFORM set_config('request.jwt.claim.sub','',true);
+  PERFORM set_config('request.headers','{"cf-connecting-ip":"203.0.113.5"}',true);
+  v := public.count_content_view('video','44444444-4444-4444-8444-444444444444','77777777-7777-4777-8777-777777777771');
+  IF v IS DISTINCT FROM true THEN RAISE EXCEPTION 'first anonymous video view was not counted'; END IF;
+  v := public.count_content_view('video','44444444-4444-4444-8444-444444444444','77777777-7777-4777-8777-777777777772');
+  IF v IS DISTINCT FROM true THEN RAISE EXCEPTION 'second anonymous video view was not counted'; END IF;
+  v := public.count_content_view('video','44444444-4444-4444-8444-444444444444','77777777-7777-4777-8777-777777777773');
+  IF v IS DISTINCT FROM true THEN RAISE EXCEPTION 'third anonymous video view was not counted'; END IF;
+  v := public.count_content_view('video','44444444-4444-4444-8444-444444444444','77777777-7777-4777-8777-777777777774');
+  IF v IS DISTINCT FROM true THEN RAISE EXCEPTION 'fourth anonymous video view was not counted'; END IF;
+  v := public.count_content_view('video','44444444-4444-4444-8444-444444444444','77777777-7777-4777-8777-777777777775');
+  IF v IS DISTINCT FROM true THEN RAISE EXCEPTION 'fifth anonymous video view was not counted'; END IF;
+  v := public.count_content_view('video','44444444-4444-4444-8444-444444444444','77777777-7777-4777-8777-777777777776');
+  IF v IS DISTINCT FROM false THEN RAISE EXCEPTION 'anonymous IP rate limit was not enforced'; END IF;
+  SELECT views INTO n FROM public.video_posts WHERE id='44444444-4444-4444-8444-444444444444';
+  IF n <> 6 THEN RAISE EXCEPTION 'rate-limited video views expected 6 total, got %',n; END IF;
+
+  PERFORM set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
   v := public.count_content_view('product','33333333-3333-4333-8333-333333333333',NULL);
   IF v IS DISTINCT FROM false THEN RAISE EXCEPTION 'unpublished product must not be counted'; END IF;
 
