@@ -46,17 +46,19 @@ test("video publication continues to separate general posts from exact-product p
 
 test("For You video feed uses the staged database ranking algorithm and records watch and engagement signals", () => {
   const site = read("site/index.html");
-  assert.match(site, /const algorithmFeed=viewMode==='pour'&&tab==='pour'/);
-  assert.match(site, /sb\\.rpc\\('feed_get'/);
-  assert.match(site, /p_types:\\['video'\\]/);
-  assert.match(site, /sb\\.rpc\\('feed_record'/);
-  assert.match(site, /feed_algorithm:true/);
-  assert.match(site, /data-feed-algo=/);
-  assert.match(site, /watch_ms:/);
-  assert.match(site, /duration_ms:/);
-  assert.match(site, /final:!!final/);
-  assert.match(site, /recordFeedSignal\\(b\\.closest\\('.feed__item'\\),\\{liked:true\\}\\)/);
-  assert.match(site, /recordFeedSignal\\(b\\.closest\\('.feed__item'\\),\\{saved:true\\}\\)/);
-  assert.match(site, /recordFeedSignal\\(b\\.closest\\('.feed__item'\\),\\{commented:true\\}\\)/);
-  assert.match(site, /recordFeedSignal\\(card,\\{shared:true\\}\\)/);
+  for (const fragment of [
+    "const algorithmFeed=viewMode==='pour'&&tab==='pour'",
+    "sb.rpc('feed_get'",
+    "p_types:['video']",
+    "sb.rpc('feed_record'",
+    "feed_algorithm:true",
+    "data-feed-algo=",
+    "watch_ms:",
+    "duration_ms:",
+    "final:!!final",
+    "recordFeedSignal(b.closest('.feed__item'),{liked:true})",
+    "recordFeedSignal(b.closest('.feed__item'),{saved:true})",
+    "recordFeedSignal(b.closest('.feed__item'),{commented:true})",
+    "recordFeedSignal(card,{shared:true})"
+  ]) assert.ok(site.includes(fragment), "Missing algorithm feed integration: " + fragment);
 });
