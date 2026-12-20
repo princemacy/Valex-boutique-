@@ -45,7 +45,7 @@ BEGIN
   IF v IS DISTINCT FROM false THEN RAISE EXCEPTION 'same-user product view was not deduplicated'; END IF;
   SELECT views INTO n FROM public.products WHERE id='11111111-1111-4111-8111-111111111111';
   IF n <> 1 THEN RAISE EXCEPTION 'expected exactly one product view, got %',n; END IF;
-  SELECT n INTO n FROM public.product_view_days WHERE product_id='11111111-1111-4111-8111-111111111111';
+  SELECT pvd.n INTO n FROM public.product_view_days AS pvd WHERE pvd.product_id='11111111-1111-4111-8111-111111111111';
   IF n <> 1 THEN RAISE EXCEPTION 'daily product view aggregate was not updated'; END IF;
 
   v := public.count_content_view('video','44444444-4444-4444-8444-444444444444',NULL);
