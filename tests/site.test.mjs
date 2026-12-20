@@ -2581,7 +2581,7 @@ test("les anciens boutons IA du formulaire produit ne sont plus injectés", () =
   assert.ok(rows.some(([from, to]) => from === "function aiForProduct(){" && to === "function aiForProduct(){return;"));
   assert.ok(rows.some(([from, to]) => from === "function aiPhotoAdvice(){" && to === "function aiPhotoAdvice(){return;"));
   assert.ok(rows.some(([from, to]) => from.includes('id="productWizardTitle"') && from.includes("Produit") && from === to));
-  assert.ok(rows.some(([from, to]) => from.includes('id="pDescAI"') && to === "'' +"));
+  assert.ok(rows.some(([from, to]) => from.includes('id="pDescAI"') && to === "''+"));
 });
 
 test("le Service Worker public est invalidé en version 71", () => {
