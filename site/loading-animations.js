@@ -104,10 +104,16 @@
   let pageLoaderFailsafe = 0;
   let pageLoaderToken = 0;
   let pageLoaderObserver = null;
+  function disconnectPageLoaderObserver() {
+    if (!pageLoaderObserver) return;
+    pageLoaderObserver.disconnect();
+    pageLoaderObserver = null;
+  }
   function hidePageLoader(token) {
     if (token !== pageLoaderToken) return;
     window.clearTimeout(pageLoaderTimer);
     window.clearTimeout(pageLoaderFailsafe);
+    disconnectPageLoaderObserver();
     const loader = document.getElementById("vaPageLoader");
     if (!loader) return;
     loader.classList.remove("is-visible");
@@ -127,7 +133,7 @@
     // A broken third-party section must never leave the overlay stuck forever.
     pageLoaderFailsafe = window.setTimeout(() => hidePageLoader(token), 12000);
     const view = document.getElementById("view");
-    if (pageLoaderObserver) pageLoaderObserver.disconnect();
+    disconnectPageLoaderObserver();
     if (view) {
       let sawViewChange = false;
       pageLoaderObserver = new MutationObserver((records) => {
@@ -142,7 +148,12 @@
         window.clearTimeout(pageLoaderTimer);
         pageLoaderTimer = window.setTimeout(() => hidePageLoader(token), 220);
       });
-      pageLoaderObserver.observe(view, { childList: true, subtree: true, attributes: true });
+      pageLoaderObserver.observe(view, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["class", "aria-busy", "hidden"]
+      });
       // External section modules can render outside #view; retain a bounded fallback.
       pageLoaderTimer = window.setTimeout(() => {
         if (token === pageLoaderToken && !sawViewChange) hidePageLoader(token);
@@ -151,6 +162,18 @@
       pageLoaderTimer = window.setTimeout(() => hidePageLoader(token), 500);
     }
     return token;
+  }
+
+  function isOverlayRoute(hash) {
+    const route = String(hash || "").replace(/^#\/?/, "").split(/[/?]/, 1)[0].toLowerCase();
+    return route === "assistant" || route === "portefeuille";
+  }
+  function handleHashChange() {
+    if (isOverlayRoute(location.hash)) {
+      hidePageLoader(pageLoaderToken);
+      return;
+    }
+    showPageLoader();
   }
 
   window.VAlexLoading = {
@@ -171,9 +194,9 @@
   };
 
   replaceBootSplash();
-  window.addEventListener("hashchange", showPageLoader, true);
+  window.addEventListener("hashchange", handleHashChange, true);
   const initialHash = location.hash;
-  if (initialHash && initialHash !== "#") showPageLoader();
+  if (initialHash && initialHash !== "#" && !isOverlayRoute(initialHash)) showPageLoader();
   replaceBootSplash();
   scan(document);
   const observer = new MutationObserver(records => {
@@ -187,10 +210,37 @@
     }
   });
   observer.observe(document.documentElement, {subtree:true, childList:true});
+  const googlePendingStates = new WeakMap();
+  function restoreGoogleButton(button) {
+    const state = googlePendingStates.get(button);
+    if (!state) return;
+    window.clearTimeout(state.timer);
+    googlePendingStates.delete(button);
+    if (!button.isConnected || button.dataset.vaGooglePending !== "1") return;
+    button.innerHTML = state.original;
+    delete button.dataset.vaGooglePending;
+    delete button.dataset.vaLoading;
+    button.classList.remove("va-is-loading");
+  }
+  function resetGoogleButtonOnReturn() {
+    if (document.visibilityState && document.visibilityState !== "visible") return;
+    const button = document.querySelector("#gIn[data-vaGooglePending='1']");
+    const state = button && googlePendingStates.get(button);
+    if (state && state.leftPage) restoreGoogleButton(button);
+  }
+  window.addEventListener("blur", () => {
+    const button = document.querySelector("#gIn[data-vaGooglePending='1']");
+    const state = button && googlePendingStates.get(button);
+    if (state) state.leftPage = true;
+  });
+  window.addEventListener("focus", resetGoogleButtonOnReturn);
+  document.addEventListener("visibilitychange", resetGoogleButtonOnReturn);
+
   document.addEventListener("click", event => {
     const button = event.target.closest && event.target.closest("#gIn");
-    if (!button || button.disabled) return;
-    const original = button.innerHTML;
+    if (!button || button.disabled || button.dataset.vaGooglePending === "1") return;
+    const state = { original: button.innerHTML, leftPage: false, timer: 0 };
+    googlePendingStates.set(button, state);
     button.dataset.vaLoading = "1";
     button.dataset.vaGooglePending = "1";
     button.classList.add("va-is-loading");
@@ -198,13 +248,6 @@
     const text = document.createElement("span");
     text.textContent = "Connexion à Google…";
     button.appendChild(text);
-    window.setTimeout(() => {
-      if (button.isConnected && button.dataset.vaGooglePending === "1") {
-        button.innerHTML = original;
-        delete button.dataset.vaGooglePending;
-        delete button.dataset.vaLoading;
-        button.classList.remove("va-is-loading");
-      }
-    }, 10000);
+    state.timer = window.setTimeout(() => restoreGoogleButton(button), 10000);
   }, true);
 })();

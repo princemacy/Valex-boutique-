@@ -181,7 +181,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v75/);
+  assert.match(sw, /valex-static-v76/);
   assert.doesNotMatch(sw, /valex-static-v57/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
@@ -422,9 +422,9 @@ test("le kreyòl reste la langue initiale sans bouton visible de changement de l
   assert.match(locale, /function setLanguage\(value\)/);
   assert.match(locale, /translateRoot\(document\.body\)/);
   assert.match(locale, /language:\s*language/);
-  assert.match(sw, /valex-static-v75/);
+  assert.match(sw, /valex-static-v76/);
   assert.match(sw, /locale\.js\?v=20261219-no-language-toggle1/);
-  assert.match(worker, /valex-static-v75/);
+  assert.match(worker, /valex-static-v76/);
   assert.match(worker, /locale\.js\?v=20261219-no-language-toggle1/);
 });
 
@@ -1279,7 +1279,7 @@ test("les défis influenceurs à paliers sont reliés au Worker, à Supabase et 
   assert.match(challenge, /influencer_campaign_close/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /influencer-challenges\.js\?v=20261211-tiered1/);
-  assert.match(sw, /valex-static-v75/);
+  assert.match(sw, /valex-static-v76/);
   assert.match(wrangler, /binding = "MEDIA_BUCKET"/);
   assert.match(wrangler, /bucket_name = "valexboutique"/);
   assert.doesNotMatch(sw, /valex-static-v23/);
@@ -1885,11 +1885,17 @@ test("les trois animations et le chargement global flouté sont intégrés", () 
   assert.match(html, /class="va-loading-mark va-loading-mark--draw"/);
   assert.doesNotMatch(html, /va-boot-login|va-boot-trace|va-boot-word/);
   assert.match(html, /loading-animations\.css\?v=20261210-4/);
-  assert.match(html, /loading-animations\.js\?v=20261210-4/);
+  assert.match(html, /loading-animations\.js\?v=20261220-loader1/);
   assert.match(animation, /function replaceBootSplash\(\)/);
   assert.match(animation, /boot\.replaceChildren\(splash\)/);
-  assert.match(animation, /window\.addEventListener\("hashchange", showPageLoader, true\)/);
-  assert.match(animation, /window\.VAlexLoading/);
+  assert.match(animation, /function disconnectPageLoaderObserver\(\)/);
+  assert.match(animation, /disconnectPageLoaderObserver\(\)/);
+  assert.match(animation, /attributeFilter: \["class", "aria-busy", "hidden"\]/);
+  assert.match(animation, /function isOverlayRoute\(hash\)/);
+  assert.match(animation, /route === "assistant" \|\| route === "portefeuille"/);
+  assert.match(animation, /window\.addEventListener\("hashchange", handleHashChange, true\)/);
+  assert.match(animation, /window\.addEventListener\("focus", resetGoogleButtonOnReturn\)/);
+  assert.match(animation, /document\.addEventListener\("visibilitychange", resetGoogleButtonOnReturn\)/);
   assert.match(animation, /explicitMode/);
   assert.match(animation, /const mode = isOrder \? "fill" : explicitMode \|\| \(isLogin \? "draw" : "swing"\)/);
   assert.match(styles, /va-loading-mark--swing/);
@@ -1910,9 +1916,9 @@ test("la création de boutique explique clairement le conflit de numéro et resp
 
 test("le service worker invalide le cache précédent et précache les animations", () => {
   const worker = site("sw.js");
-  assert.match(worker, /const CACHE = "valex-static-v75"/);
+  assert.match(worker, /const CACHE = "valex-static-v76"/);
   const embedded = site("_worker.js");
-  assert.ok(embedded.includes("valex-static-v75"), "Worker must serve the current PWA cache version");
+  assert.ok(embedded.includes("valex-static-v76"), "Worker must serve the current PWA cache version");
   const embeddedStart = embedded.indexOf("const VALEX_SW_SOURCE=");
   const embeddedEnd = embedded.indexOf(";\n\n/* R2 video pipeline", embeddedStart);
   assert.ok(embeddedStart >= 0 && embeddedEnd > embeddedStart, "Worker embeds its service worker source");
@@ -1924,7 +1930,7 @@ test("le service worker invalide le cache précédent et précache les animation
   assert.ok(embedded.includes("/partner-dashboard.js?v=20261219-session-guard1"));
   assert.ok(embedded.includes("/account-messaging.css?v=20261211-5"));
   assert.match(worker, /"\/loading-animations\.css\?v=20261210-4"/);
-  assert.match(worker, /"\/loading-animations\.js\?v=20261210-4"/);
+  assert.match(worker, /"\/loading-animations\.js\?v=20261220-loader1"/);
 });
 
 test("la route IA ouvre le panneau et conserve le composeur visible avec pièces jointes", () => {
@@ -2094,7 +2100,7 @@ test("les ressources partenaires sont versionnées et le cache PWA est invalidé
   const sw = site("sw.js");
   assert.ok(html.includes("/partner-dashboard.js?v=20261219-session-guard1"));
   assert.ok(html.includes("/partner-dashboard.css?v=20261215-negotiation2"));
-  assert.ok(sw.includes('const CACHE = "valex-static-v75"'));
+  assert.ok(sw.includes('const CACHE = "valex-static-v76"'));
   assert.ok(sw.includes("/partner-dashboard.css?v=20261215-negotiation2"));
 });
 
@@ -2501,7 +2507,7 @@ test("le Worker relie les outils de publication aux étapes et respecte les droi
 
 test("le service worker invalide le shell antérieur à l’assistant de publication", () => {
   const sw = site("sw.js");
-  assert.match(sw, /valex-static-v75/);
+  assert.match(sw, /valex-static-v76/);
 });
 
 test("le parcours vendeur conserve un ordre unique et enregistre les variantes avant les images", () => {
@@ -2599,8 +2605,8 @@ test("les anciens boutons IA du formulaire produit ne sont plus injectés", () =
 test("le Service Worker public est invalidé en version 75", () => {
   const worker = site("_worker.js");
   const sw = site("sw.js");
-  assert.match(worker, /valex-static-v75/);
-  assert.match(sw, /valex-static-v75/);
+  assert.match(worker, /valex-static-v76/);
+  assert.match(sw, /valex-static-v76/);
   assert.doesNotMatch(worker, /valex-static-v70/);
   assert.doesNotMatch(sw, /valex-static-v70/);
 });
@@ -2664,8 +2670,8 @@ test("le panier et les fiches publiques affichent les frais appliqués à l'ache
 
 test("les paramètres de livraison sont mis à jour avec le cache public v75", () => {
   const worker = site("_worker.js"), sw = site("sw.js");
-  assert.match(worker, /valex-static-v75/);
-  assert.match(sw, /valex-static-v75/);
+  assert.match(worker, /valex-static-v76/);
+  assert.match(sw, /valex-static-v76/);
   assert.doesNotMatch(worker, /valex-static-v72/);
   assert.doesNotMatch(sw, /valex-static-v72/);
 });
