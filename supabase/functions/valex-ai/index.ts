@@ -461,8 +461,8 @@ function expiredIn(t: string): string | null {
   return (day ? day + "/" : "") + month + "/" + year;
 }
 
-const SELLER_TASKS = new Set(["describe", "seller", "clean_photo", "seller_photo", "shop_layout"]);
-const KNOWN_TASKS = new Set(["describe", "assistant", "moderate", "translate", "support", "seller", "clean_photo", "seller_photo", "shop_layout", "scan_fraud", "site_audit_start", "site_audit_status", "cloudflare_config", "cloudflare_status", "persona_status", "auto"]);
+const SELLER_TASKS = new Set(["describe", "seller", "clean_photo", "seller_photo", "shop_layout", "classify_product"]);
+const KNOWN_TASKS = new Set(["describe", "assistant", "moderate", "translate", "support", "seller", "clean_photo", "seller_photo", "shop_layout", "classify_product", "scan_fraud", "site_audit_start", "site_audit_status", "cloudflare_config", "cloudflare_status", "persona_status", "auto"]);
 const BANNED = /\b(pistolet|fusil|munition|arme à feu|glock|kalach|ak-?47|cocaïne|crack|héroïne|marijuana|cannabis|weed|zeb|ecstasy|tramadol|codéine|faux papier|faux passeport|permis falsifié|compte piraté|crack(é|e) logiciel|logiciel cracké|malware|ransomware|keylogger|carte clonée|cvv)\b/i;
 
 // Accueil IA du bouton « Contacter un agent ». Le modele ne recoit aucun
@@ -1279,6 +1279,9 @@ Deno.serve(async (req) => {
   if (assistantPersona === "photo_pro" && !isProSeller) return J({ error: "Luma Pro est réservé aux boutiques VAlex Pro.", code: "persona_pro_required" }, 403);
   if (assistantPersona === "photo" && ["pro_background","protected_retouch","three_variants"].includes(photoAction)) return J({ error: "Cette retouche avancée est réservée à Luma Pro. Passez à VAlex Pro pour continuer.", code: "photo_pro_required" }, 403);
   const img900 = cleanB64(body.image, 900000);
+  if (task === "classify_product" && (!img900 || String(body.title || "").trim().length < 2)) {
+    return J({ error: "Ajoutez une photo et le nom du produit pour son classement automatique.", code: "classification_input_required" }, 400);
+  }
   const cleanImg = task === "clean_photo" ? cleanB64(body.image, 1500000) : img900;
   if ((task === "clean_photo" || task === "seller_photo") && !cleanImg) return J({ error: "Envoyez une photo (JPEG ou PNG)." }, 400);
   if (task === "seller_photo" && !["light_enhance","new_scene","pro_background","protected_retouch","three_variants","remove_background"].includes(photoAction)) return J({ error: "Action photo inconnue." }, 400);
@@ -1311,6 +1314,21 @@ Deno.serve(async (req) => {
     if (assistantPersona === "photo" && !shop) {
       freeQuota = await takeFreeQuota(admin, { userId: user.id, task: "photo_agent", limit: 3, today });
       if (!freeQuota.ok) return J({ error: "Les 3 retouches gratuites quotidiennes sans boutique sont utilisées. Ouvrez votre boutique pour continuer avec les crédits photo VAlex.", limit: true, code: freeQuota.code }, 429);
+    } else if (task === "classify_product") {
+      // Classement automatique non facturé en crédits vendeur.
+      // Un quota journalier évite les appels abusifs tout en restant invisible au vendeur.
+      freeQuota = await takeFreeQuota(admin, {
+        userId: user.id,
+        task: "product_category_auto",
+        limit: 30,
+        today,
+      });
+      if (!freeQuota.ok) {
+        return J({
+          error: "Le classement automatique est momentanément indisponible. Réessayez plus tard.",
+          code: freeQuota.code
+        }, freeQuota.status || 503);
+      }
     } else if (task === "describe") {
       // Publication par photo avant l'ouverture de la boutique : essais a vie.
       freeQuota = await takeFreeQuota(admin, {
@@ -1331,7 +1349,121 @@ Deno.serve(async (req) => {
 
   const runTask = async () => {
     let out: any;
-    if (task === "describe") {
+    if (task === "classify_product") {
+      const title = String(body.title || "").trim().slice(0, 160);
+      const details = String(body.details || "").trim().slice(0, 1400);
+      const image = img900 as string;
+
+      const visualFacts = (await cloudflareVision(
+        image,
+        "Identify only the actual product being sold. State its object type, visible form, likely use, visible size or age clues and distinctive features. Ignore the person, mannequin, room, decorations and any accessory not included in the sale. Never guess a brand or hidden material. French.",
+        req.signal
+      )).text.slice(0, 1300);
+
+      const { data: activeCategories, error: categoryError } = await admin
+        .from("categories")
+        .select("id,label,parent_id,slug")
+        .eq("is_active", true)
+        .limit(160);
+      if (categoryError) throw new AIUnavailableError("Les catégories actives n'ont pas pu être chargées.");
+
+      const categories = activeCategories || [];
+      const leafCategories = categories.filter((category: any) => !!category.parent_id);
+      const categoriesById = new Map(categories.map((category: any) => [String(category.id), category]));
+      const taxonomy = leafCategories.map((category: any) => {
+        const parent = categoriesById.get(String(category.parent_id));
+        return String(category.id) + " | " +
+          (parent ? String(parent.label) + " > " : "") +
+          String(category.label);
+      }).join("\n").slice(0, 8500);
+
+      const words = (title + " " + details)
+        .toLowerCase()
+        .split(/[^a-zà-ÿ0-9]+/)
+        .filter((word: string) => word.length > 3)
+        .slice(0, 4);
+      let similarProducts = "";
+      if (words.length) {
+        const { data: similar } = await admin
+          .from("catalog_products")
+          .select("title,description,category_label")
+          .or(words.map((word: string) =>
+            "title.ilike.%" + word.replace(/[%,()]/g, "") + "%"
+          ).join(","))
+          .limit(6);
+        similarProducts = (similar || []).map((product: any) =>
+          "- " + String(product.title || "").slice(0, 100) +
+          " | " + String(product.category_label || "") +
+          " | " + String(product.description || "").slice(0, 120)
+        ).join("\n");
+      }
+      if (!leafCategories.length) {
+        throw new AIUnavailableError("Aucune sous-catégorie active n'est disponible.");
+      }
+
+      const systemPrompt = [
+        "Tu es le moteur de classement automatique des produits de VAlex Boutique, une marketplace haïtienne.",
+        "Ta mission est de reconnaître le produit réellement vendu et de choisir la sous-catégorie la plus précise parmi la taxonomie fournie.",
+        "Analyse conjointement la photo, le nom, les détails du vendeur et les produits similaires déjà publiés sur VAlex.",
+        "category_id_guess doit être l'identifiant exact d'une sous-catégorie fournie, jamais celui d'un rayon parent.",
+        "Ignore le décor, les mannequins, les personnes et les accessoires qui ne sont pas vendus.",
+        "Pour vêtements et chaussures, identifie le produit et son public à partir d'indices fiables. Ne confonds jamais un article enfant porté par un adulte avec un article adulte.",
+        "Ne déduis pas garçon/fille d'une couleur ou d'une pose. Si le public n'est pas fiable, utilise unknown.",
+        "N'invente pas de marque, matière, âge, taille ou composition. Ne rédige pas de description et ne pose pas de question.",
+        "Si plusieurs sous-catégories sont possibles, choisis celle qui décrit le mieux l'objet lui-même.",
+        "Réponds uniquement en JSON : {\"category_id_guess\":\"UUID exact\",\"category_guess\":\"libellé exact\",\"category_confidence\":\"high|medium|low\",\"audience_guess\":\"femme|homme|garcon|fille|bebe|unisexe|unknown\",\"kid_gender_guess\":\"garcon|fille|mixte|null\",\"classification_reason\":\"raison courte\"}.",
+        "Sous-catégories actives VAlex (ID | rayon > sous-catégorie) :\n" + taxonomy
+      ].join("\n");
+
+      const response = await askCloudflare([
+        { role: "system", content: systemPrompt },
+        {
+          role: "user",
+          content: "Nom du produit : " + title +
+            "\nDétails du vendeur : " + (details || "(aucun)") +
+            "\nFaits visibles sur la photo : " + visualFacts +
+            (similarProducts ? "\nProduits similaires du catalogue VAlex :\n" + similarProducts : "")
+        }
+      ], true, req.signal);
+
+      const guess = parseJson(response.text) || {};
+      const requestedId = String(guess.category_id_guess || "");
+      let selected = leafCategories.find((category: any) =>
+        String(category.id) === requestedId
+      ) || null;
+
+      if (!selected && guess.category_guess) {
+        const requestedLabel = String(guess.category_guess).trim().toLocaleLowerCase();
+        selected = leafCategories.find((category: any) =>
+          String(category.label || "").trim().toLocaleLowerCase() === requestedLabel
+        ) || null;
+      }
+
+      let fallbackUsed = false;
+      if (!selected) {
+        selected = leafCategories.find((category: any) => category.slug === "autre-divers") ||
+          leafCategories.find((category: any) =>
+            String(category.label || "").trim().toLocaleLowerCase() === "divers"
+          ) || null;
+        if (!selected) throw new AIUnavailableError("La catégorie de repli Divers n'est pas active.");
+        fallbackUsed = true;
+      }
+
+      const confidenceValues = ["high", "medium", "low"];
+      const audienceValues = ["femme", "homme", "garcon", "fille", "bebe", "unisexe", "unknown"];
+      const kidValues = ["garcon", "fille", "mixte"];
+      out = {
+        category_id_guess: String(selected.id),
+        category_guess: String(selected.label || "").slice(0, 120),
+        category_confidence: confidenceValues.includes(guess.category_confidence) && !fallbackUsed
+          ? guess.category_confidence : "low",
+        audience_guess: audienceValues.includes(guess.audience_guess) ? guess.audience_guess : "unknown",
+        kid_gender_guess: kidValues.includes(guess.kid_gender_guess) ? guess.kid_gender_guess : null,
+        classification_reason: String(guess.classification_reason || "").slice(0, 240),
+        fallback_used: fallbackUsed,
+        provider: response.provider
+      };
+    } else if (task === "describe") {
       const img = img900;
       let photoFacts = "";
       if (img) photoFacts = (await cloudflareVision(img, "Describe only visible product details for a VAlex listing: item type, count, color, shape and visible features. Do not guess brand, size or composition. French.", req.signal)).text.slice(0, 1200);
