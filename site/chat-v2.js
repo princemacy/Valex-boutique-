@@ -301,13 +301,16 @@ export async function addContact(ctx) {
     }
     results.innerHTML = '<div class="vchat2-contact-list">' + rows.map((row) => {
       const name = row.display_name || row.username || "Membre VAlex";
-      const number = row.account_number ? String(row.account_number).replace(/^(\d{3})(\d+)$/, "$1 $2") : "";
-      return '<button type="button" class="vchat2-contact-row" data-user-id="' + escapeAttr(ctx, row.id) + '">' +
+      const number = row.account_number ? String(row.account_number).replace(/^(\\d{3})(\\d+)$/, "$1 $2") : "";
+      const canMessage = row.can_message !== false;
+      return '<button type="button" class="vchat2-contact-row" data-user-id="' + escapeAttr(ctx, row.id) + '"' +
+        (canMessage ? '' : ' disabled aria-disabled="true" title="Cette personne n’accepte pas les nouveaux messages"') + '>' +
         avatar(ctx, row.avatar_url, name) +
         '<span class="vchat2-contact-main"><strong>' + escapeText(ctx, name) + (row.is_verified ? '<span class="vchat2-verified" aria-label="Profil vérifié">✓</span>' : '') + '</strong>' +
         '<small>' + (row.username ? '@' + escapeText(ctx, row.username) : "Membre VAlex") + '</small>' +
         (number ? '<em>Numéro VAlex · ' + escapeText(ctx, number) + '</em>' : '') +
-        '</span><span class="vchat2-contact-arrow">›</span></button>';
+        (canMessage ? '' : '<em>Ce membre n’accepte pas les nouveaux messages.</em>') +
+        '</span>' + (canMessage ? '<span class="vchat2-contact-arrow">›</span>' : '<span class="vchat2-contact-arrow" aria-hidden="true">—</span>') + '</button>';
     }).join("") + '</div>';
 
     results.querySelectorAll("[data-user-id]").forEach((button) => {
