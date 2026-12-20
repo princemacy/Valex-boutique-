@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { takeFreeQuota } from "../supabase/functions/valex-ai/core/ai-billing.mjs";
+import { billingFor, isBilledTask, takeFreeQuota } from "../supabase/functions/valex-ai/core/ai-billing.mjs";
 
 test("free quota reserves atomically through the service RPC", async () => {
   const calls = [];
@@ -94,4 +94,10 @@ test("quota service errors fail closed", async () => {
   assert.equal(quota.ok, false);
   assert.equal(quota.status, 503);
   assert.equal(quota.code, "quota_unavailable");
+});
+
+
+test("la classification automatique de catégorie ne consomme pas les crédits vendeur", () => {
+  assert.equal(isBilledTask("classify_product"), false);
+  assert.equal(billingFor("classify_product", { hasImage: true, hasShop: true }), null);
 });

@@ -181,11 +181,11 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v67/);
+  assert.match(sw, /valex-static-v70/);
   assert.doesNotMatch(sw, /valex-static-v57/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
-  assert.doesNotMatch(sw, /valex-static-v7/);
+  assert.doesNotMatch(sw, /valex-static-v7["']/);
   assert.doesNotMatch(sw, /valex-static-v(56|57|58|59|60)/);
   assert.doesNotMatch(sw, /valex-static-v4["\']/);
   assert.doesNotMatch(sw, /valex-static-v3["\']/);
@@ -422,9 +422,9 @@ test("le kreyòl reste la langue initiale sans bouton visible de changement de l
   assert.match(locale, /function setLanguage\(value\)/);
   assert.match(locale, /translateRoot\(document\.body\)/);
   assert.match(locale, /language:\s*language/);
-  assert.match(sw, /valex-static-v67/);
+  assert.match(sw, /valex-static-v70/);
   assert.match(sw, /locale\.js\?v=20261219-no-language-toggle1/);
-  assert.match(worker, /valex-static-v67/);
+  assert.match(worker, /valex-static-v70/);
   assert.match(worker, /locale\.js\?v=20261219-no-language-toggle1/);
 });
 
@@ -647,8 +647,10 @@ test("le commentaire historique ne bloque pas l’injection du formulaire vendeu
   assert.ok(!worker.includes("vx-publish-guide"));
   assert.ok(!worker.includes("vx-variant-help"));
   assert.ok(!worker.includes("vx-photo-help"));
-  assert.ok(worker.includes("vx-photo-ai"));
-  assert.ok(worker.includes("vx-ai-classify"));
+  assert.ok(!worker.includes("vx-photo-ai"));
+  assert.ok(!worker.includes("vx-ai-classify"));
+  assert.ok(worker.includes("vx-auto-category"));
+  assert.ok(worker.includes("classify_product"));
 });
 
 
@@ -707,7 +709,7 @@ test("les métadonnées de composition et de livraison sont gérées par le Work
   assert.match(worker, /delivery_scope:/);
   assert.match(worker, /delivery_departments:/);
   assert.match(worker, /Ce que vous recevrez/);
-  assert.match(worker, /Départements de vente et de livraison/);
+  assert.match(worker, /Départements où la livraison est possible/);
   const html = site("index.html");
   const start = html.indexOf("async productForm(id){");
   const end = html.indexOf("/* ---------- PARRAINAGE ---------- */", start);
@@ -736,40 +738,40 @@ test("les cartes publiques et la fiche acheteur affichent les nouvelles métadon
   assert.ok(worker.includes("pc-t"), "les métadonnées doivent être rattachées au titre de la carte produit");
 });
 
-test("l'atelier photo IA du Worker conserve la modération VAlex et propose avis/classification", () => {
+test("le classement produit est automatique et n'affiche plus l'atelier IA au vendeur", () => {
   const worker = site("_worker.js");
-  assert.match(worker, /vx-photo-ai/);
-  assert.match(worker, /vx-ai-source/);
-  assert.match(worker, /vx-ai-review/);
-  assert.match(worker, /vx-ai-classify/);
-  assert.match(worker, /clean_photo/);
-  assert.match(worker, /seller_photo/);
-  assert.match(worker, /upload\.onchange/);
-  assert.match(worker, /modération habituelle/);
-  assert.match(worker, /L’original reste intact/);
+  const start = worker.indexOf("const runtime = ");
+  const quote = worker.indexOf('"', start);
+  const end = worker.indexOf(" + publicCatalogRuntime;", quote);
+  assert.ok(start >= 0 && quote > start && end > quote);
+  const runtime = JSON.parse(worker.slice(quote, end));
+  assert.match(runtime, /runAutoProductClassification/);
+  assert.match(runtime, /callAI\("classify_product"/);
+  assert.match(runtime, /Catégorie déterminée automatiquement après la photo/);
+  assert.doesNotMatch(runtime, /vx-photo-ai|vx-ai-review|vx-ai-classify|Atelier photo IA/);
 });
 
-test("la classification IA utilise le catalogue et ne devine pas le public enfant", () => {
+test("la classification automatique analyse photo, catalogue et sous-catégories actives", () => {
   const edge = repoFile("supabase/functions/valex-ai/index.ts");
   const worker = site("_worker.js");
-  assert.match(edge, /categoryTaxonomy/);
+  assert.match(edge, /const taxonomy/);
   assert.match(edge, /category_id_guess/);
   assert.match(edge, /audience_guess/);
-  assert.match(edge, /Ne classe JAMAIS un vêtement enfant dans homme ou femme/);
-  assert.match(edge, /véritable kreyòl ayisyen naturel/);
-  assert.match(edge, /audience_confidence/);
-  assert.match(edge, /leafCategoryRows\.some/);
-  assert.match(worker, /Aucune catégorie ni aucun public ne sera modifié sans votre confirmation/);
-  assert.match(worker, /Appliquer les propositions/);
-  assert.match(worker, /runAIClassify/);
+  assert.match(edge, /Ne confonds jamais un article enfant porté par un adulte/);
+  assert.match(edge, /leafCategories/);
+  assert.match(edge, /\.eq\("is_active", true\)/);
+  assert.match(edge, /autre-divers/);
+  assert.match(worker, /runAutoProductClassification/);
+  assert.match(worker, /applyAutoProductCategory/);
+  assert.doesNotMatch(worker, /runAIClassify/);
 });
 
-test("l'IA ne modifie la catégorie ou le public qu'après confirmation du vendeur", () => {
+test("la catégorie et le public sont appliqués sans étape de confirmation manuelle", () => {
   const worker = site("_worker.js");
-  assert.match(worker, /Aucune catégorie ni aucun public ne sera modifié sans votre confirmation/);
-  assert.match(worker, /Appliquer les propositions/);
-  assert.match(worker, /result\.category_id_guess/);
-  assert.match(worker, /audienceNode\.value=audience/);
+  assert.match(worker, /window\.__VALEX_PRODUCT_AUTO_CATEGORY/);
+  assert.match(worker, /applyAutoProductCategory/);
+  assert.match(worker, /category_id:categoryId/);
+  assert.doesNotMatch(worker, /Appliquer les propositions|Aucune catégorie ni aucun public ne sera modifié sans votre confirmation|runAIClassify/);
 });
 
 test("la page Paiement vendeur n'expose plus de numéros de paiement personnels", () => {
@@ -1247,7 +1249,7 @@ test("les défis influenceurs à paliers sont reliés au Worker, à Supabase et 
   assert.match(challenge, /influencer_campaign_close/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /influencer-challenges\.js\?v=20261211-tiered1/);
-  assert.match(sw, /valex-static-v67/);
+  assert.match(sw, /valex-static-v70/);
   assert.match(wrangler, /binding = "MEDIA_BUCKET"/);
   assert.match(wrangler, /bucket_name = "valexboutique"/);
   assert.doesNotMatch(sw, /valex-static-v23/);
@@ -1876,9 +1878,9 @@ test("la création de boutique explique clairement le conflit de numéro et resp
 
 test("le service worker invalide le cache précédent et précache les animations", () => {
   const worker = site("sw.js");
-  assert.match(worker, /const CACHE = "valex-static-v67"/);
+  assert.match(worker, /const CACHE = "valex-static-v70"/);
   const embedded = site("_worker.js");
-  assert.ok(embedded.includes("valex-static-v67"), "Worker must serve the current PWA cache version");
+  assert.ok(embedded.includes("valex-static-v70"), "Worker must serve the current PWA cache version");
   const embeddedStart = embedded.indexOf("const VALEX_SW_SOURCE=");
   const embeddedEnd = embedded.indexOf(";\n\n/* R2 video pipeline", embeddedStart);
   assert.ok(embeddedStart >= 0 && embeddedEnd > embeddedStart, "Worker embeds its service worker source");
@@ -2060,7 +2062,7 @@ test("les ressources partenaires sont versionnées et le cache PWA est invalidé
   const sw = site("sw.js");
   assert.ok(html.includes("/partner-dashboard.js?v=20261219-session-guard1"));
   assert.ok(html.includes("/partner-dashboard.css?v=20261215-negotiation2"));
-  assert.ok(sw.includes('const CACHE = "valex-static-v67"'));
+  assert.ok(sw.includes('const CACHE = "valex-static-v70"'));
   assert.ok(sw.includes("/partner-dashboard.css?v=20261215-negotiation2"));
 });
 
@@ -2458,13 +2460,90 @@ test("le formulaire vendeur utilise l’assistant VAlex de publication en six é
 test("le Worker relie les outils de publication aux étapes et respecte les droits photo", () => {
   const worker = site("_worker.js");
   assert.match(worker, /productWizardCounter/);
-  assert.match(worker, /step===1.*pho/);
+  assert.ok(worker.includes("step===3?") && worker.includes("step===4?"));
   assert.match(worker, /canManageMedia=!S\.partnerContext\|\|partnerPerms\.has/);
   assert.match(worker, /data-vx-step=/);
-  assert.match(worker, /vx-photo-ai/);
+  assert.match(worker, /vx-auto-category/);
+  assert.doesNotMatch(worker, /vx-photo-ai/);
 });
 
 test("le service worker invalide le shell antérieur à l’assistant de publication", () => {
   const sw = site("sw.js");
-  assert.match(sw, /valex-static-v67/);
+  assert.match(sw, /valex-static-v70/);
+});
+
+test("la publication crée les variantes avant les photos et montre une progression claire", () => {
+  const worker = site("_worker.js");
+  assert.match(worker, /title:'Produit'.*title:'Détails'.*title:'Photos'.*title:'Variantes'.*title:'Prix'/s);
+  assert.match(worker, /activeWizardStep===0\?'1':activeWizardStep===1\?'2':activeWizardStep===4\?'3'/);
+  assert.ok(worker.includes("step===3?") && worker.includes("step===4?"));
+  assert.match(worker, /vx-publishing-polish/);
+  assert.match(worker, /vx-pub-progress__fill/);
+});
+
+test("les photos produit ont un vrai conteneur image et un sélecteur de variante visible sous la photo", () => {
+  const worker = site("_worker.js");
+  assert.match(worker, /shot__media/);
+  assert.match(worker, /shot__variant-field/);
+  assert.match(worker, /shotvariant/);
+  assert.match(worker, /grid-template-rows:auto auto/);
+  assert.match(worker, /overflow:visible/);
+});
+
+test("les options de variantes changent selon la catégorie et acceptent des valeurs personnalisées", () => {
+  const worker = site("_worker.js");
+  for (const token of [
+    "Pointure (EU)","Taille","Âge / taille","Capacité de stockage",
+    "Configuration (RAM / stockage)","Contenance","Teinte / nuance","Longueur",
+    "Dimensions / format","Édition / format","Taille / dimensions",
+    "Type de soin / formule","Discipline / modèle","Matière / finition","variantMeta.sizeOptions",
+    "variantMeta.colorOptions","Ajouter ces valeurs"
+  ]) assert.ok(worker.includes(token), "configuration de variante manquante : " + token);
+  assert.match(worker, /variantConfig/);
+});
+
+test("les départements autorisés sont exigés et la fonction de commande bloque une livraison hors zone", () => {
+  const worker = site("_worker.js");
+  assert.ok(worker.includes("s.departments.includes") && worker.includes("s.deliveryLimit&&(!s.departments.length"));
+  assert.ok(worker.includes("host.hidden=!s.deliveryLimit"));
+  assert.ok(worker.includes("DEPTS.every"));
+  assert.ok(worker.includes("msg.indexOf") && worker.includes("?4:1"));
+  const migration = repoFile("supabase/migrations/20261220004500_product_delivery_department_guard.sql");
+  assert.match(migration, /pr\.delivery_scope, pr\.delivery_departments/);
+  assert.match(migration, /if not p_pickup and coalesce\(v\.delivery_scope,'all'\) = 'limited'/);
+  assert.match(migration, /dep = any\(coalesce\(v\.delivery_departments, ARRAY\[\]::text\[\]\)\)/);
+  assert.match(migration, /ne peut pas être livré dans le département/);
+  assert.match(migration, /not p_pickup/);
+});
+
+
+test("la classification automatique utilise les catégories actives et choisit un identifiant existant", () => {
+  const worker = site("_worker.js");
+  const edge = repoFile("supabase/functions/valex-ai/index.ts");
+  assert.match(worker, /runAutoProductClassification/);
+  assert.match(worker, /classify_product/);
+  assert.match(worker, /applyAutoProductCategory/);
+  assert.match(edge, /task === "classify_product"/);
+  assert.match(edge, /\.from\("categories"\)/);
+  assert.match(edge, /\.eq\("is_active", true\)/);
+  assert.match(edge, /category_id_guess/);
+  assert.match(edge, /autre-divers/);
+});
+
+test("les boutons de retouche photo et de rédaction IA sont retirés du runtime de publication", () => {
+  const worker = site("_worker.js");
+  const start = worker.indexOf("const runtime = "), quote = worker.indexOf('"', start);
+  const end = worker.indexOf(" + publicCatalogRuntime;", quote);
+  const runtime = JSON.parse(worker.slice(quote, end));
+  assert.doesNotMatch(runtime, /vx-photo-ai|runAIClassify|runAIReview|pDescAI|Atelier photo IA/);
+});
+
+test("le passage après les photos attend la classification automatique", () => {
+  const worker = site("_worker.js");
+  const start = worker.indexOf("const runtime = "), quote = worker.indexOf('"', start);
+  const end = worker.indexOf(" + publicCatalogRuntime;", quote);
+  const runtime = JSON.parse(worker.slice(quote, end));
+  assert.match(runtime, /Classement automatique en cours/);
+  assert.match(runtime, /Ajoutez une photo pour classer ce produit automatiquement/);
+  assert.match(runtime, /state!=="ready"&&state!=="fallback"/);
 });
