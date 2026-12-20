@@ -966,7 +966,8 @@ export async function openThread(ctx, threadId) {
       fileNote.textContent = "";
       await loadNewMessages();
     } catch (error) {
-      if (uploadedPath) await ctx.sb.storage.from("chat-media").remove([uploadedPath]).catch(() => {});
+      // A lost HTTP response may hide a successful commit. Keep the uploaded
+      // object rather than deleting an attachment that a committed message uses.
       fileNote.textContent = "Envoi impossible. Vérifiez votre connexion puis réessayez.";
       ctx.fail(error, "Envoi du message");
     } finally {
