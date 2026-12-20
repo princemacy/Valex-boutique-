@@ -1063,7 +1063,7 @@ test("les contenus publics et les erreurs de paiement ne révèlent pas les dét
   const worker = site("_worker.js");
   assert.doesNotMatch(worker, /Paiement centralisé VAlex \\(Kobara\\)|Kobara confirme avant|via Kobara lorsque|fonds du vendeur restent bloqués|l'argent est gardé jusqu'à la livraison/i);
   const html = site("index.html");
-  assert.match(html, /const PAY_LABEL=\{cash:'Espèces à la livraison',moncash:'MonCash',natcash:'NatCash',online:'MonCash en ligne \\(VAlex\\)'\}/);
+  assert.ok(html.includes("const PAY_LABEL={cash:'Espèces à la livraison',moncash:'MonCash',natcash:'NatCash',online:'MonCash en ligne (VAlex)'};"));
   assert.match(worker, /PAY_LABEL\[o\.payment_method\]/);
   assert.match(worker, /const methods=ONLINE_PAY\?\['moncash','natcash'\]:\[\]/);
   assert.match(worker, /if\(!\['moncash','natcash'\]\.includes\(method\)\)/);
