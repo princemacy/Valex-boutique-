@@ -2754,3 +2754,27 @@ test("les boutiques sans article publié ne sont pas listées dans la découvert
   assert.match(worker, /select=id,published_at,shop_id/);
   assert.match(worker, /shops = \(shops \|\| \[\]\)\.filter\(\(shop\) => shopIdsWithProducts\.has\(shop\.id\)\)/);
 });
+
+
+test("le Worker transforme réellement le formulaire vendeur actuel et conserve les tarifs de lots", () => {
+  const html = site("index.html");
+  const worker = site("_worker.js");
+  const supabase = html.indexOf("supabase.js");
+  const scriptStart = html.indexOf("<script>", supabase);
+  const scriptEnd = html.indexOf("</script>", scriptStart);
+  assert.ok(supabase >= 0 && scriptStart >= 0 && scriptEnd > scriptStart, "script principal trouvé");
+  const inline = html.slice(scriptStart + 8, scriptEnd);
+
+  const start = worker.indexOf("function patchProductPublishingUX(source)");
+  const end = worker.indexOf("function checkoutScriptHandler()", start);
+  assert.ok(start >= 0 && end > start, "transformation du formulaire vendeur trouvée");
+  const implementation = worker.slice(start, end);
+  const transform = new Function("source", implementation + "; return patchProductPublishingUX(source);");
+  const transformed = transform(inline);
+
+  assert.match(transformed, /window\.__VALEX_PRODUCT_PUBLISHING_UX=true;/);
+  assert.match(transformed, /data-vx-variant-photo=/);
+  assert.match(transformed, /data-vx-remove-variant-photo=/);
+  assert.match(transformed, /Prix total pour 3 pièces/);
+  assert.match(transformed, /Prix total pour 12 pièces/);
+});
