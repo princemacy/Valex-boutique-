@@ -220,6 +220,11 @@ export async function renderInbox(ctx) {
 
   await loadData();
   renderRows();
+  const touchPresence = () => {
+    if (!document.hidden) ctx.sb.rpc("chat_touch_presence").catch(() => {});
+  };
+  touchPresence();
+  const presenceTimer = setInterval(touchPresence, 60000);
   searchNode && searchNode.addEventListener("input", renderRows);
   document.querySelectorAll(".vchat2-filters [data-filter]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -252,6 +257,7 @@ export async function renderInbox(ctx) {
     if (stopped) return;
     stopped = true;
     if (deliveryChannel && ctx.sb.removeChannel) ctx.sb.removeChannel(deliveryChannel);
+    clearInterval(presenceTimer);
     window.removeEventListener("hashchange", cleanup);
   };
   window.addEventListener("hashchange", cleanup);
@@ -359,8 +365,7 @@ export async function privacySettings(ctx) {
     who_can_message: "everyone",
     show_in_directory: true,
     show_online: true,
-    show_read_receipts: true,
-    show_typing: true
+    show_read_receipts: true
   }, privacyResult.data || {});
   const blocked = Array.isArray(blocksResult.data) ? blocksResult.data : [];
 
@@ -376,7 +381,6 @@ export async function privacySettings(ctx) {
         '</select><em id="v2WhoHelp">Tout le monde peut vous envoyer un premier message.</em></label>' +
         '<label class="vchat2-setting-row"><span><strong>Afficher mon statut en ligne et ma dernière présence</strong><small>Lorsque cette option est désactivée, vos contacts ne voient plus votre présence ni votre dernière connexion.</small></span><input id="v2ShowOnline" type="checkbox" ' + (value.show_online ? "checked" : "") + '></label>' +
         '<label class="vchat2-setting-row"><span><strong>Accusés de lecture</strong><small>Autoriser les doubles coches bleues. Si vous les désactivez, vous ne verrez pas non plus celles des autres.</small></span><input id="v2ShowReads" type="checkbox" ' + (value.show_read_receipts ? "checked" : "") + '></label>' +
-        '<label class="vchat2-setting-row"><span><strong>Indicateur de saisie</strong><small>Autoriser l\'affichage de « écrit… » dans vos conversations.</small></span><input id="v2ShowTyping" type="checkbox" ' + (value.show_typing ? "checked" : "") + '></label>' +
         '<div class="vchat2-setting-actions"><button class="btn btn--pri btn--wide" id="v2SavePrivacy">Enregistrer les préférences</button><span id="v2PrivacyStatus" role="status"></span></div>' +
       '</div>' +
       '<div class="vchat2-setting-card"><div class="vchat2-block-head"><div><h2>Personnes bloquées</h2><p>Les personnes bloquées ne peuvent plus échanger de messages avec vous.</p></div></div>' +
@@ -411,7 +415,6 @@ export async function privacySettings(ctx) {
       show_in_directory: document.getElementById("v2ShowDirectory").checked,
       show_online: document.getElementById("v2ShowOnline").checked,
       show_read_receipts: document.getElementById("v2ShowReads").checked,
-      show_typing: document.getElementById("v2ShowTyping").checked,
       updated_at: new Date().toISOString()
     };
     try {
@@ -532,6 +535,8 @@ export async function openThread(ctx, threadId) {
   let waitingForReply = false;
   let channel = null;
   let pollTimer = null;
+  let presenceTimer = null;
+  let statusTimer = null;
   let mediaRecorder = null;
   let recordingStream = null;
   let audioChunks = [];
@@ -566,6 +571,30 @@ export async function openThread(ctx, threadId) {
       .eq("thread_id", threadId).neq("sender_id", first.sender_id).limit(1);
     waitingForReply = !(replyResult.data && replyResult.data.length);
     updateComposerState();
+  }
+
+  async function refreshOtherPresence() {
+    if (thread.kind !== "direct" || !other) return;
+    const label = document.getElementById("vchat2PresenceLabel");
+    if (!label) return;
+    const { data, error } = await ctx.sb.rpc("chat_last_seen", { p_user: other.user_id });
+    if (error || !data) {
+      label.textContent = other.username ? "@" + other.username : "Conversation privée";
+      label.classList.remove("is-online");
+      return;
+    }
+    const lastSeen = new Date(data).getTime();
+    if (!Number.isFinite(lastSeen)) return;
+    const age = Math.max(0, Date.now() - lastSeen);
+    if (age <= 90000) {
+      label.textContent = "En ligne";
+      label.classList.add("is-online");
+      return;
+    }
+    label.classList.remove("is-online");
+    if (age < 3600000) label.textContent = "Vu il y a " + Math.max(1, Math.floor(age / 60000)) + " min";
+    else if (age < 86400000) label.textContent = "Vu il y a " + Math.floor(age / 3600000) + " h";
+    else label.textContent = "Vu le " + new Date(lastSeen).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
   }
 
   async function refreshReceipts() {
@@ -727,6 +756,8 @@ export async function openThread(ctx, threadId) {
     stopped = true;
     clearInterval(pollTimer);
     if (channel && ctx.sb.removeChannel) ctx.sb.removeChannel(channel);
+    clearInterval(presenceTimer);
+    clearInterval(statusTimer);
     if (mediaRecorder && mediaRecorder.state === "recording") mediaRecorder.stop();
     if (recordingStream) recordingStream.getTracks().forEach((track) => track.stop());
     document.body.classList.remove("inchat");
@@ -734,10 +765,21 @@ export async function openThread(ctx, threadId) {
     document.removeEventListener("visibilitychange", onVisibility);
   }
   function onVisibility() {
-    if (document.visibilityState === "visible") loadNewMessages();
+    if (document.visibilityState === "visible") {
+      touchPresence();
+      loadNewMessages();
+      refreshOtherPresence();
+    }
   }
 
+  const touchPresence = () => {
+    if (!document.hidden) ctx.sb.rpc("chat_touch_presence").catch(() => {});
+  };
+  touchPresence();
+  presenceTimer = setInterval(touchPresence, 60000);
+  statusTimer = setInterval(refreshOtherPresence, 30000);
   await loadInitial();
+  await refreshOtherPresence();
   try {
     channel = ctx.sb.channel("valex-chat-v2-thread-" + threadId)
       .on("postgres_changes", {
