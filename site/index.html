@@ -5129,7 +5129,7 @@ Object.assign(V,{
       visitorKey=(typeof crypto!=='undefined'&&crypto.randomUUID)?crypto.randomUUID():'v_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2);
       sessionStorage.setItem('valex_feed_visitor',visitorKey);
     }
-    let products=[],posts=[],fol=[],creatorFol=[],algorithmRows=null,recoveryPosts=[],pinnedOwnPost=null;
+    let products=[],posts=[],fol=[],creatorFol=[],algorithmRows=null,recoveryPosts=[],pinnedOpenPost=null;
     try{
       if(algorithmFeed){
         const recoveryQuery=S.user
@@ -5155,13 +5155,13 @@ Object.assign(V,{
         if(postResult.error)throw postResult.error;
         products=catalogRows||[];
         posts=postResult.data||[];
-        if(startId&&S.user&&!rankedIds.includes(startId)){
-          const ownResult=await sb.from('video_posts')
+        if(startId&&!rankedIds.includes(startId)){
+          const directResult=await sb.from('video_posts')
             .select('id,user_id,shop_id,product_id,title,category,caption,author_name,author_avatar_url,storage_path,created_at,moderation_status,moderation_categories,shops!video_posts_shop_id_fkey(name,slug,logo_url)')
-            .eq('id',startId).eq('user_id',S.user.id).eq('moderation_status','published').maybeSingle();
-          if(ownResult.error)throw ownResult.error;
-          pinnedOwnPost=ownResult.data||null;
-          if(pinnedOwnPost)posts.unshift(pinnedOwnPost);
+            .eq('id',startId).eq('moderation_status','published').maybeSingle();
+          if(directResult.error)throw directResult.error;
+          pinnedOpenPost=directResult.data||null;
+          if(pinnedOpenPost)posts.unshift(pinnedOpenPost);
         }
         fol=followRows;creatorFol=creatorRows;recoveryPosts=recoveryResult.data||[];
       }else{
@@ -5171,6 +5171,13 @@ Object.assign(V,{
           myFollows(),
           myCreatorFollows()
         ]);
+        if(startId&&viewMode==='pour'&&!(posts||[]).some(p=>p.id===startId)){
+          const directResult=await sb.from('video_posts')
+            .select('id,user_id,shop_id,product_id,title,category,caption,author_name,author_avatar_url,storage_path,created_at,moderation_status,moderation_categories,shops!video_posts_shop_id_fkey(name,slug,logo_url)')
+            .eq('id',startId).eq('moderation_status','published').maybeSingle();
+          if(directResult.error)throw directResult.error;
+          if(directResult.data)posts.unshift(directResult.data);
+        }
       }
     }catch(err){console.warn('[VAlex] chargement du fil vidéo',err);feedL.innerHTML='<div class="feed__empty"><h3>Chargement impossible</h3><p>Le fil vidéo n’a pas pu être chargé. Vérifiez votre connexion puis réessayez.</p><button class="btn btn--mango" id="feedRetry">Réessayer</button></div>';const retry=$('#feedRetry');if(retry)retry.onclick=()=>this.feed(startId);return;}
     if(location.hash!==routeToken||renderSeq!==V._skSeq)return;
@@ -5207,7 +5214,7 @@ Object.assign(V,{
     const visiblePostsById=new Map(visiblePosts.map(p=>[p.id,p]));
     const postItems=algorithmFeed
       ?[
-        ...(pinnedOwnPost&&publishedPostUrls[pinnedOwnPost.id]?[{...pinnedOwnPost,video_url:publishedPostUrls[pinnedOwnPost.id],feed_type:'post',feed_key:'v:'+pinnedOwnPost.id,feed_pinned:true}]:[]),
+        ...(pinnedOpenPost&&publishedPostUrls[pinnedOpenPost.id]?[{...pinnedOpenPost,video_url:publishedPostUrls[pinnedOpenPost.id],feed_type:'post',feed_key:'v:'+pinnedOpenPost.id,feed_pinned:true}]:[]),
         ...(algorithmRows||[]).map(row=>{
           const p=visiblePostsById.get(row.item_id);
           return p?{...p,video_url:publishedPostUrls[p.id],feed_type:'post',feed_key:'v:'+p.id,
@@ -5220,7 +5227,7 @@ Object.assign(V,{
       :[...productItems,...postItems].sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
     if(tab==='suivis'&&viewMode==='pour'){
       if(!S.user){feedL.innerHTML='<div class="feed__empty"><h3>Vos abonnements</h3><p>Connectez-vous pour retrouver ici les vidéos des boutiques que vous suivez.</p><a class="btn btn--mango" href="#/compte">Se connecter</a></div>';return;}
-      list=list.filter(p=>p.shop_id?fol.includes(p.shop_id):!!(p.user_id&&creatorFol.includes(p.user_id)));
+      list=list.filter(p=>p.id===startId||(p.shop_id?fol.includes(p.shop_id):!!(p.user_id&&creatorFol.includes(p.user_id))));
     }
     if(startId&&viewMode==='pour'){const i=list.findIndex(p=>p.id===startId);if(i>0)list=[list[i],...list.slice(0,i),...list.slice(i+1)];}
     if(!list.length){
