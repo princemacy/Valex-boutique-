@@ -2622,7 +2622,7 @@ test("le panier et les fiches publiques affichent les frais appliqués à l'ache
   const end = worker.indexOf(";\n  for (let i=0;i<appReplacements.length;i++)", start);
   const rows = JSON.parse(worker.slice(start + "const appReplacements = ".length, end));
   assert.ok(rows.some(([from,to]) => from.includes("function totals(){let sub=0,ship=0,n=0") && to.includes("shipFor(on,delivery,departmentForEstimate(g))")));
-  assert.equal(rows.filter(([from,to]) => from.includes("const dText=del?") && to.includes("Dans les autres départements")).length, 3);
+  assert.equal(rows.filter(([from,to]) => from.includes("const dText=del?") && to.includes("Autres départements :")).length, 3);
   assert.ok(rows.some(([from,to]) => from.includes("dfee!=null") && to.includes("shipFor([{products:pr}],dl")));
 });
 
