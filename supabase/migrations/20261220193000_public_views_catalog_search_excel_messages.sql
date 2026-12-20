@@ -52,6 +52,23 @@ BEGIN
     RETURN false;
   END IF;
 
+  -- Keep the same per-item/IP throttling discipline as the existing product
+  -- counter. This prevents anonymous clients from rotating visitor UUIDs to
+  -- inflate public view totals.
+  BEGIN
+    PERFORM private.take_limit(
+      'content_view:' || p_type || ':' || p_id::text,
+      5,
+      interval '10 minutes'
+    );
+  EXCEPTION
+    WHEN raise_exception THEN
+      IF SQLERRM LIKE 'Trop de demandes.%' THEN
+        RETURN false;
+      END IF;
+      RAISE;
+  END;
+
   IF p_type = 'product' THEN
     IF NOT EXISTS (
       SELECT 1 FROM public.catalog_products cp
