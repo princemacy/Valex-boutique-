@@ -965,7 +965,7 @@ export default {
         fallback.headers.set("cache-control","no-store");
         return fallback;
       }
-      const productCount = prods.length === 30 ? "30+ articles" : `${prods.length} article${prods.length === 1 ? "" : "s"}`;
+      const productCount = prods.length === 30 ? "30+ articles" : `${prods.length} article${prods.length <= 1 ? "" : "s"}`;
       const url = `${u.origin}/b/${s.slug}`, image = img("shop-logos", s.logo_url);
       const out = await secure(inject(await page(), { title: `${s.name} — boutique à ${s.city || "Haïti"} | VAlex`, desc: `${s.activity || "Boutique"} · ${productCount} · ${s.city || ""} ${s.department || ""}. Découvrez les articles sur VAlex Boutique.`,
         image, url, hash: `#/boutique/${s.slug}`,
@@ -1054,7 +1054,9 @@ export default {
     if (u.pathname === "/sitemap.xml") {
       let prods = [], shops = [];
       try {
-        [prods, shops] = await Promise.all([rest("catalog_products?is_demo=eq.false&select=id,published_at&limit=5000"), rest("shops?status=eq.approved&is_active=eq.true&is_demo=eq.false&select=slug,created_at&limit=2000")]);
+        [prods, shops] = await Promise.all([rest("catalog_products?is_demo=eq.false&select=id,published_at,shop_id&limit=5000"), rest("shops?status=eq.approved&is_active=eq.true&is_demo=eq.false&select=id,slug,created_at&limit=2000")]);
+        const shopIdsWithProducts = new Set((prods || []).map((p) => p.shop_id).filter(Boolean));
+        shops = (shops || []).filter((shop) => shopIdsWithProducts.has(shop.id));
       } catch (_) { /* un catalogue indisponible ne doit pas casser le plan de site */ }
       const x = [`<url><loc>${esc(u.origin)}/</loc></url>`, `<url><loc>${esc(u.origin)}/faq</loc></url>`, ...shops.map((s) => `<url><loc>${esc(u.origin)}/b/${esc(s.slug)}</loc>${s.created_at ? `<lastmod>${esc(String(s.created_at).slice(0, 10))}</lastmod>` : ""}</url>`), ...prods.map((p) => `<url><loc>${esc(u.origin)}/p/${esc(p.id)}</loc>${p.published_at ? `<lastmod>${esc(String(p.published_at).slice(0, 10))}</lastmod>` : ""}</url>`)];
       return secure(new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${x.join("")}</urlset>`, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } }));
