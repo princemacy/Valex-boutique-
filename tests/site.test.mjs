@@ -2626,3 +2626,18 @@ test("le nouveau service worker precache les assets statiques de Chat V2 sans ca
   const cacheBlock = sw.slice(sw.indexOf("const PRECACHE"), sw.indexOf("];"));
   assert.doesNotMatch(cacheBlock, /chat_messages|chat_threads|supabase\.co|\/rest\/v1/i);
 });
+
+
+test("la recherche de contacts utilise le téléphone sans révéler le numéro privé", () => {
+  const sql = repoFile("supabase/migrations/20261220020000_chat_v2_contacts_privacy_first_contact.sql");
+  const start = sql.indexOf("create or replace function public.chat_search_contacts");
+  const end = sql.indexOf("$function$;", start);
+  assert.ok(start >= 0 && end > start, "RPC de recherche de contacts introuvable");
+  const rpc = sql.slice(start, end);
+  const returns = rpc.slice(rpc.indexOf("returns table"), rpc.indexOf("language sql"));
+  assert.doesNotMatch(returns, /\bphone\b/i);
+  assert.match(rpc, /phone_prefix/i);
+  assert.match(rpc, /char_length\(n\.phone_prefix\) >= 4/i);
+  assert.match(rpc, /show_in_directory/i);
+  assert.match(rpc, /chat_is_blocked_between/i);
+});
