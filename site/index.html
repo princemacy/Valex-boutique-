@@ -5123,18 +5123,52 @@ Object.assign(V,{
     const add=$('#vAdd');if(add)add.onclick=publishVideo;
     $$('[data-ft]').forEach(b=>b.onclick=()=>{sessionStorage.setItem('valex_feed',b.dataset.ft);this.feed();});
     if(viewMode!=='pour'&&!S.user){feedL.innerHTML='<div class="feed__empty"><h3>Connectez-vous</h3><p>Connectez-vous pour retrouver vos vidéos et vos enregistrements.</p><a class="btn btn--mango" href="#/compte">Se connecter</a></div>';return;}
-    let products=[],posts=[],fol=[],creatorFol=[];
+    const algorithmFeed=viewMode==='pour'&&tab==='pour';
+    let visitorKey=sessionStorage.getItem('valex_feed_visitor')||'';
+    if(!visitorKey){
+      visitorKey=(typeof crypto!=='undefined'&&crypto.randomUUID)?crypto.randomUUID():'v_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2);
+      sessionStorage.setItem('valex_feed_visitor',visitorKey);
+    }
+    let products=[],posts=[],fol=[],creatorFol=[],algorithmRows=null,recoveryPosts=[];
     try{
-      [products,posts,fol,creatorFol]=await Promise.all([
-        fetchCatalog({limit:24}),
-        sb.from('video_posts').select('id,user_id,shop_id,product_id,title,category,caption,author_name,author_avatar_url,storage_path,created_at,moderation_status,moderation_categories,shops!video_posts_shop_id_fkey(name,slug,logo_url)').order('created_at',{ascending:false}).limit(24).then(r=>{if(r.error)throw r.error;return r.data||[];}),
-        myFollows(),
-        myCreatorFollows()
-      ]);
+      if(algorithmFeed){
+        const recoveryQuery=S.user
+          ?sb.from('video_posts').select('id,user_id,created_at,moderation_status,moderation_categories')
+            .eq('user_id',S.user.id).in('moderation_status',['pending','quarantined'])
+            .lt('created_at',new Date(Date.now()-5*60*1000).toISOString())
+            .order('created_at',{ascending:true}).limit(5)
+          :Promise.resolve({data:[],error:null});
+        const [catalogRows,rankedResult,followRows,creatorRows,recoveryResult]=await Promise.all([
+          fetchCatalog({limit:24}),
+          sb.rpc('feed_get',{p_limit:24,p_types:['video'],p_visitor:visitorKey}),
+          myFollows(),
+          myCreatorFollows(),
+          recoveryQuery
+        ]);
+        if(rankedResult.error)throw rankedResult.error;
+        if(recoveryResult.error)throw recoveryResult.error;
+        algorithmRows=rankedResult.data||[];
+        const rankedIds=Array.from(new Set(algorithmRows.map(row=>row.item_id).filter(Boolean)));
+        const postResult=rankedIds.length
+          ?await sb.from('video_posts').select('id,user_id,shop_id,product_id,title,category,caption,author_name,author_avatar_url,storage_path,created_at,moderation_status,moderation_categories,shops!video_posts_shop_id_fkey(name,slug,logo_url)').in('id',rankedIds).eq('moderation_status','published')
+          :{data:[],error:null};
+        if(postResult.error)throw postResult.error;
+        products=catalogRows||[];
+        posts=postResult.data||[];
+        fol=followRows;creatorFol=creatorRows;recoveryPosts=recoveryResult.data||[];
+      }else{
+        [products,posts,fol,creatorFol]=await Promise.all([
+          fetchCatalog({limit:24}),
+          sb.from('video_posts').select('id,user_id,shop_id,product_id,title,category,caption,author_name,author_avatar_url,storage_path,created_at,moderation_status,moderation_categories,shops!video_posts_shop_id_fkey(name,slug,logo_url)').order('created_at',{ascending:false}).limit(24).then(r=>{if(r.error)throw r.error;return r.data||[];}),
+          myFollows(),
+          myCreatorFollows()
+        ]);
+      }
     }catch(err){console.warn('[VAlex] chargement du fil vidéo',err);feedL.innerHTML='<div class="feed__empty"><h3>Chargement impossible</h3><p>Le fil vidéo n’a pas pu être chargé. Vérifiez votre connexion puis réessayez.</p><button class="btn btn--mango" id="feedRetry">Réessayer</button></div>';const retry=$('#feedRetry');if(retry)retry.onclick=()=>this.feed(startId);return;}
     if(location.hash!==routeToken||renderSeq!==V._skSeq)return;
     const recoveryCutoff=Date.now()-5*60*1000;
-    const recoverablePosts=(posts||[]).filter(p=>{
+    const recoverySource=algorithmFeed?recoveryPosts:posts;
+    const recoverablePosts=(recoverySource||[]).filter(p=>{
       if(!S.user||p.user_id!==S.user.id||new Date(p.created_at).getTime()>recoveryCutoff)return false;
       return p.moderation_status==='pending'||
         (p.moderation_status==='quarantined'&&Array.isArray(p.moderation_categories)&&p.moderation_categories.includes('technical_review'));
@@ -5162,9 +5196,17 @@ Object.assign(V,{
       return {...p,feed_type:'product',feed_key:'p:'+p.id,social_post_id:linked?.id||null,video_post_owner_id:linked?.user_id||null,video_post_caption:linked?.caption||null};
     });
     const productIds=new Set(productItems.map(p=>p.id));
-    const postItems=visiblePosts.filter(p=>!p.product_id||!productIds.has(p.product_id))
-      .map(p=>({...p,video_url:publishedPostUrls[p.id],feed_type:'post',feed_key:'v:'+p.id}));
-    let list=[...productItems,...postItems].sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
+    const visiblePostsById=new Map(visiblePosts.map(p=>[p.id,p]));
+    const postItems=algorithmFeed
+      ?(algorithmRows||[]).map(row=>{
+        const p=visiblePostsById.get(row.item_id);
+        return p?{...p,video_url:publishedPostUrls[p.id],feed_type:'post',feed_key:'v:'+p.id,
+          feed_algorithm:true,feed_stage:row.stage_no,feed_rank_score:row.rank_score,feed_is_replay:row.is_replay}:null;
+      }).filter(Boolean).filter(p=>!p.product_id||!productIds.has(p.product_id))
+      :visiblePosts.filter(p=>!p.product_id||!productIds.has(p.product_id))
+        .map(p=>({...p,video_url:publishedPostUrls[p.id],feed_type:'post',feed_key:'v:'+p.id}));
+    let list=algorithmFeed?[...postItems,...productItems]
+      :[...productItems,...postItems].sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
     if(tab==='suivis'&&viewMode==='pour'){
       if(!S.user){feedL.innerHTML='<div class="feed__empty"><h3>Vos abonnements</h3><p>Connectez-vous pour retrouver ici les vidéos des boutiques que vous suivez.</p><a class="btn btn--mango" href="#/compte">Se connecter</a></div>';return;}
       list=list.filter(p=>p.shop_id?fol.includes(p.shop_id):!!(p.user_id&&creatorFol.includes(p.user_id)));
@@ -5212,7 +5254,7 @@ Object.assign(V,{
       const caption=isProduct?String(p.description||p.category_label||'').trim():String(p.caption||'').trim();
       const author=(isProduct||(p.shop_id&&shopSlug))?'<a class="feed__shop" href="#/boutique/'+attr(shopSlug||'')+'">':'<div class="feed__shop">';
       const authorEnd=(isProduct||(p.shop_id&&shopSlug))?'</a>':'</div>';
-      return '<section class="feed__item" data-id="'+attr(id)+'" data-kind="'+(isProduct?'product':'post')+'">'+
+      return '<section class="feed__item" data-id="'+attr(id)+'" data-kind="'+(isProduct?'product':'post')+'" data-feed-algo="'+(p.feed_algorithm?'1':'0')+'" data-feed-type="video">'+
         '<video class="feed__vid" src="'+attr(video)+'"'+(thumb?' poster="'+attr(thumb)+'"':'')+' muted loop playsinline preload="none"></video><div class="feed__shade"></div>'+
         '<button class="feed__sound" aria-label="Activer ou couper le son">'+ico('sound',2)+'</button>'+
         '<div class="feed__side">'+
@@ -5232,6 +5274,39 @@ Object.assign(V,{
         '</div></section>';
     }).join('');
     if(V._feedIO){V._feedIO.disconnect();V._feedIO=null;}
+    const recordFeedSignal=(item,signals)=>{
+      if(!algorithmFeed||!item||item.dataset.feedAlgo!=='1'||!item.dataset.id)return;
+      sb.rpc('feed_record',{
+        p_content_type:'video',
+        p_content_id:item.dataset.id,
+        p_signals:signals,
+        p_visitor:visitorKey
+      }).then(({error})=>{if(error)console.warn('[VAlex] signal du fil algorithmique',error);});
+    };
+    const feedWatch=new Map();
+    const flushFeedWatch=(item,video,final)=>{
+      if(!item||item.dataset.feedAlgo!=='1')return;
+      const state=feedWatch.get(item.dataset.id);
+      if(!state||state.lastStart===null||state.settled)return;
+      state.watchMs+=Math.max(0,Date.now()-state.lastStart);
+      state.lastStart=final?null:Date.now();
+      if(Number.isFinite(video.duration)&&video.duration>0)state.durationMs=Math.min(3600000,Math.round(video.duration*1000));
+      recordFeedSignal(item,{watch_ms:Math.min(3600000,Math.floor(state.watchMs)),duration_ms:state.durationMs,final:!!final});
+      if(final){state.settled=true;if(state.timer)clearInterval(state.timer);state.timer=null;}
+    };
+    const startFeedWatch=video=>{
+      const item=video.closest('.feed__item');
+      if(!item||item.dataset.feedAlgo!=='1')return;
+      let state=feedWatch.get(item.dataset.id);
+      if(!state){state={watchMs:0,durationMs:0,lastStart:Date.now(),timer:null,settled:false};feedWatch.set(item.dataset.id,state);}
+      if(state.settled)return;
+      if(state.lastStart===null)state.lastStart=Date.now();
+      if(!state.timer)state.timer=setInterval(()=>flushFeedWatch(item,video,false),5000);
+    };
+    $$('.feed__vid').forEach(v=>{
+      v.addEventListener('play',()=>startFeedWatch(v));
+      v.addEventListener('pause',()=>flushFeedWatch(v.closest('.feed__item'),v,true));
+    });
     const seen=new Set();
     const io=new IntersectionObserver(es=>es.forEach(e=>{
       const v=e.target.querySelector('video');
@@ -5256,7 +5331,10 @@ Object.assign(V,{
       videoTapTimer=setTimeout(()=>{if(v.paused)v.play().catch(()=>{});else v.pause();},280);
     });
     $$('[data-fav]').forEach(b=>b.onclick=()=>toggleFav(b.dataset.fav,b));
-    $$('[data-follow]').forEach(b=>b.onclick=()=>toggleFollow(b.dataset.follow,b));
+    $$('[data-follow]').forEach(b=>b.onclick=async()=>{
+      const followed=await toggleFollow(b.dataset.follow,b);
+      if(followed)recordFeedSignal(b.closest('.feed__item'),{followed:true});
+    });
     $$('[data-creator-follow]').forEach(b=>b.onclick=async()=>{
       if(!S.user){if(await ask({title:'Suivre ce créateur',body:'<p>Connectez-vous pour suivre ce créateur et retrouver ses vidéos dans « Abonnements ».</p>',ok:'Se connecter',cancel:'Plus tard'}))go('#/compte');return;}
       const creatorId=b.dataset.creatorFollow,on=b.dataset.on==='1';
@@ -5267,18 +5345,19 @@ Object.assign(V,{
       b.dataset.on=on?'0':'1';b.classList.toggle('is-on',!on);
       const label=b.querySelector('.lbl');if(label)label.textContent=on?'Suivre':'Abonné';
       creatorFol=on?creatorFol.filter(id=>id!==creatorId):[...creatorFol,creatorId];
+      if(!on)recordFeedSignal(b.closest('.feed__item'),{followed:true});
       toast(on?'Vous ne suivez plus ce créateur.':'Créateur suivi : ses vidéos apparaîtront dans « Abonnements ».');
     });
     $$('[data-post-like]').forEach(b=>b.onclick=async()=>{
       if(!S.user){toast('Connectez-vous pour aimer cette vidéo.');return;}
       const postId=b.dataset.postLike,on=b.classList.contains('is-on');b.disabled=true;
-      try{const res=on?await sb.from('video_post_likes').delete().eq('post_id',postId).eq('user_id',S.user.id):await sb.from('video_post_likes').insert({post_id:postId,user_id:S.user.id});if(res.error)throw res.error;b.classList.toggle('is-on',!on);const n=b.querySelector('span');if(n)n.textContent=String(Math.max(0,Number(n.textContent||0)+(on?-1:1)));}
+      try{const res=on?await sb.from('video_post_likes').delete().eq('post_id',postId).eq('user_id',S.user.id):await sb.from('video_post_likes').insert({post_id:postId,user_id:S.user.id});if(res.error)throw res.error;if(!on)recordFeedSignal(b.closest('.feed__item'),{liked:true});b.classList.toggle('is-on',!on);const n=b.querySelector('span');if(n)n.textContent=String(Math.max(0,Number(n.textContent||0)+(on?-1:1)));}
       catch(err){fail(err,'J’aime vidéo');}finally{b.disabled=false;}
     });
     $$('[data-post-save]').forEach(b=>b.onclick=async()=>{
       if(!S.user){toast('Connectez-vous pour enregistrer cette vidéo.');return;}
       const postId=b.dataset.postSave,on=b.classList.contains('is-on');b.disabled=true;
-      try{const res=on?await sb.from('video_post_saves').delete().eq('post_id',postId).eq('user_id',S.user.id):await sb.from('video_post_saves').insert({post_id:postId,user_id:S.user.id});if(res.error)throw res.error;b.classList.toggle('is-on',!on);toast(on?'Vidéo retirée des éléments enregistrés.':'Vidéo enregistrée.');}
+      try{const res=on?await sb.from('video_post_saves').delete().eq('post_id',postId).eq('user_id',S.user.id):await sb.from('video_post_saves').insert({post_id:postId,user_id:S.user.id});if(res.error)throw res.error;if(!on)recordFeedSignal(b.closest('.feed__item'),{saved:true});b.classList.toggle('is-on',!on);toast(on?'Vidéo retirée des éléments enregistrés.':'Vidéo enregistrée.');}
       catch(err){fail(err,'Enregistrement vidéo');}finally{b.disabled=false;}
     });
     $$('[data-post-comments]').forEach(b=>b.onclick=async()=>{
@@ -5319,11 +5398,12 @@ Object.assign(V,{
         if(!S.user){toast('Connectez-vous pour commenter.');go('#/compte');return;}
         const payload={post_id:postId,user_id:S.user.id,content};if(replyTo)payload.parent_id=replyTo;
         const ins=await sb.from('video_post_comments').insert(payload);if(ins.error){fail(ins.error,'Commentaire');return;}
+        recordFeedSignal(b.closest('.feed__item'),{commented:true});
         const n=b.querySelector('span');if(n)n.textContent=String(Number(n.textContent||0)+1);
         toast(replyTo?'Réponse publiée.':'Commentaire publié.');
       }
     });
-    $$('[data-share]').forEach(b=>b.onclick=()=>{const card=b.closest('.feed__item'),p=list.find(x=>x.id===b.dataset.share&&x.feed_type===(b.dataset.kind==='product'?'product':'post'));if(!p)return;const url=b.dataset.kind==='product'?prodLink(p.id):location.origin+location.pathname+'#/videos/'+encodeURIComponent(p.id);shareLink(p.title+(b.dataset.kind==='product'?' — '+gds(p.min_price_cents!=null?p.min_price_cents:p.base_price_cents):'')+' sur VAlex',url);});
+    $$('[data-share]').forEach(b=>b.onclick=()=>{const card=b.closest('.feed__item'),p=list.find(x=>x.id===b.dataset.share&&x.feed_type===(b.dataset.kind==='product'?'product':'post'));if(!p)return;recordFeedSignal(card,{shared:true});const url=b.dataset.kind==='product'?prodLink(p.id):location.origin+location.pathname+'#/videos/'+encodeURIComponent(p.id);shareLink(p.title+(b.dataset.kind==='product'?' — '+gds(p.min_price_cents!=null?p.min_price_cents:p.base_price_cents):'')+' sur VAlex',url);});
     $$('[data-more]').forEach(b=>b.onclick=()=>{const box=b.closest('.feed__caption');box.classList.toggle('open');b.textContent=box.classList.contains('open')?'voir moins':'voir plus';});
     $$('[data-menu]').forEach(b=>b.onclick=async()=>{
       const p=list.find(x=>x.id===b.dataset.menu&&x.feed_type===b.dataset.menuKind);if(!p)return;
