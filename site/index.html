@@ -6062,7 +6062,7 @@ async function countContentView(type,id){
     const {error}=await sb.rpc('count_content_view',args);
     if(!error)return true;
     if(type==='product'){
-      const fallback=await countContentView('product',id);
+      const fallback=await sb.rpc('count_view',{p:id});
       if(!fallback.error)return true;
     }
     console.warn('[VAlex] comptage de vue',error);return false;
