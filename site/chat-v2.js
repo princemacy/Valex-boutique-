@@ -92,7 +92,7 @@ export async function renderInbox(ctx) {
       '<header class="vchat2-home-head">' +
         '<div><span class="vchat2-eyebrow">VALEX MESSAGES</span><h1>Vos conversations</h1><p>Retrouvez vos échanges et vos demandes de contact.</p></div>' +
         '<div class="vchat2-head-actions">' +
-          '<a class="vchat2-icon-button" href="#/messages/parametres" aria-label="Confidentialité des messages" title="Confidentialité">' + ctx.ico("settings", 2) + '</a>' +
+          '<a class="vchat2-icon-button" href="#/messages/parametres" aria-label="Confidentialité des messages" title="Confidentialité">' + ctx.ico("gear", 2) + '</a>' +
           '<a class="vchat2-add-button" href="#/messages/nouveau">' + ctx.ico("plus", 2) + '<span>Ajouter</span></a>' +
         '</div>' +
       '</header>' +
@@ -106,7 +106,7 @@ export async function renderInbox(ctx) {
       '</nav>' +
       '<div id="vchat2InboxList"><div class="spin"></div></div>' +
       '<a class="vchat2-shop-link" href="#/messages/boutique">Écrire à une boutique</a>' +
-      '<p class="vchat2-private-note">' + ctx.ico("lock", 2) + '<span>Vos conversations sont privées. Seuls les participants autorisés peuvent lire les messages et les pièces jointes.</span></p>' +
+      '<p class="vchat2-private-note">' + ctx.ico("shield", 2) + '<span>Vos conversations sont privées. Seuls les participants autorisés peuvent lire les messages et les pièces jointes.</span></p>' +
     '</section>'
   );
 
@@ -208,7 +208,7 @@ export async function renderInbox(ctx) {
     else listNode.innerHTML = "";
     if (!all.length) {
       listNode.insertAdjacentHTML("beforeend",
-        '<div class="vchat2-empty"><span class="vchat2-empty-icon">' + ctx.ico("message-circle", 2.5) + '</span>' +
+        '<div class="vchat2-empty"><span class="vchat2-empty-icon">' + ctx.ico("dots", 2.5) + '</span>' +
         '<strong>' + (activeFilter === "requests" ? "Aucune demande" : "Aucune conversation") + '</strong>' +
         '<p>' + (activeFilter === "requests" ? "Les nouveaux premiers messages apparaîtront ici." : "Recherchez un membre VAlex ou ajoutez un contact pour commencer.") + '</p>' +
         '<a href="#/messages/nouveau" class="vchat2-empty-action">' + ctx.ico("plus", 2) + ' Ajouter un contact</a></div>'
@@ -269,7 +269,7 @@ export async function addContact(ctx) {
       '<p class="vchat2-hint">Exemple de numéro : <strong>4871234567</strong>. Vous pouvez saisir seulement ses premiers chiffres.</p>' +
       '<div id="vchat2ContactResults" class="vchat2-contact-results"><div class="vchat2-empty"><p>Commencez à saisir au moins deux caractères ou chiffres.</p></div></div>' +
       '<a class="vchat2-shop-link" href="#/messages/boutique">Vous souhaitez écrire à une boutique ?</a>' +
-      '<p class="vchat2-private-note">' + ctx.ico("shield-check", 2) + '<span>La recherche respecte la visibilité du profil, les blocages et les préférences de confidentialité de chaque membre.</span></p>' +
+      '<p class="vchat2-private-note">' + ctx.ico("shield", 2) + '<span>La recherche respecte la visibilité du profil, les blocages et les préférences de confidentialité de chaque membre.</span></p>' +
     '</section>'
   );
 
@@ -383,7 +383,7 @@ export async function privacySettings(ctx) {
           '<button type="button" data-unblock="' + escapeAttr(ctx, row.user_id) + '">Débloquer</button></div>'
         ).join("") + '</div>' : '<p class="vchat2-no-blocks">Vous n'avez bloqué personne.</p>') +
       '</div>' +
-      '<p class="vchat2-private-note">' + ctx.ico("lock", 2) + '<span>VAlex ne lit pas le contenu privé de vos conversations. Les permissions d'accès sont contrôlées par le serveur et la base de données.</span></p>' +
+      '<p class="vchat2-private-note">' + ctx.ico("shield", 2) + '<span>VAlex ne lit pas le contenu privé de vos conversations. Les permissions d'accès sont contrôlées par le serveur et la base de données.</span></p>' +
     '</section>'
   );
 
@@ -493,8 +493,8 @@ export async function openThread(ctx, threadId) {
             (thread.kind === "group" ? members.length + " participants" : thread.kind === "shop" ? "Conversation boutique" : (other && other.username ? '@' + escapeText(ctx, other.username) : "Conversation privée")) +
           '</small></span></div>' +
         '<div class="vchat2-thread-actions">' +
-          (thread.kind === "direct" && other ? '<button type="button" id="vchat2Block" class="vchat2-icon-button" aria-label="Bloquer ce contact" title="Bloquer">' + ctx.ico("ban", 2) + '</button>' : '') +
-          '<a class="vchat2-icon-button" href="#/messages/parametres" aria-label="Confidentialité" title="Confidentialité">' + ctx.ico("settings", 2) + '</a>' +
+          (thread.kind === "direct" && other ? '<button type="button" id="vchat2Block" class="vchat2-icon-button" aria-label="Bloquer ce contact" title="Bloquer">' + ctx.ico("alert", 2) + '</button>' : '') +
+          '<a class="vchat2-icon-button" href="#/messages/parametres" aria-label="Confidentialité" title="Confidentialité">' + ctx.ico("gear", 2) + '</a>' +
         '</div>' +
       '</header>' +
       (isRequest ? '<div class="vchat2-request-note">Demande de contact : répondez au premier message pour accepter cette conversation. Il n’y a pas de relance automatique.</div>' : '') +
@@ -504,10 +504,10 @@ export async function openThread(ctx, threadId) {
       '<div class="vchat2-blocked-note" id="vchat2BlockedNote" ' + (blocked ? '' : 'hidden') + '>Cette conversation est bloquée. Aucun nouveau message ne peut être envoyé.</div>' +
       '<div class="vchat2-composer" id="vchat2Composer">' +
         '<input id="vchat2File" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,audio/webm,audio/ogg,audio/mp4,audio/mpeg,audio/wav,audio/aac" hidden>' +
-        '<button type="button" id="vchat2Attach" aria-label="Joindre une photo ou une vidéo" title="Photo ou vidéo">' + ctx.ico("paperclip", 2) + '</button>' +
-        '<button type="button" id="vchat2Record" aria-label="Enregistrer un message vocal" title="Message vocal">' + ctx.ico("mic", 2) + '</button>' +
+        '<button type="button" id="vchat2Attach" aria-label="Joindre une photo ou une vidéo" title="Photo ou vidéo">' + ctx.ico("image", 2) + '</button>' +
+        '<button type="button" id="vchat2Record" aria-label="Enregistrer un message vocal" title="Message vocal">' + ctx.ico("sound", 2) + '</button>' +
         '<textarea id="vchat2Input" rows="1" maxlength="4000" placeholder="Votre message…"></textarea>' +
-        '<button type="button" id="vchat2Send" aria-label="Envoyer le message">' + ctx.ico("send", 2) + '</button>' +
+        '<button type="button" id="vchat2Send" aria-label="Envoyer le message">' + ctx.ico("share", 2) + '</button>' +
       '</div><div class="vchat2-file-note" id="vchat2FileNote" aria-live="polite"></div>' +
     '</section>'
   );
@@ -631,6 +631,7 @@ export async function openThread(ctx, threadId) {
     if (!fresh.length) return;
     const html = [];
     for (const message of fresh) html.push(await messageMarkup(message));
+    if (!prepend && messages.length === 0) box.innerHTML = "";
     if (prepend) {
       box.insertAdjacentHTML("afterbegin", html.join(""));
       messages = fresh.concat(messages);
@@ -793,7 +794,7 @@ export async function openThread(ctx, threadId) {
         recordedFile = new File([blob], "message-vocal." + extensionFor(mime.split(";")[0], "voice"), { type: mime.split(";")[0] });
         fileInput.value = "";
         fileNote.textContent = blob.size > MAX_ATTACHMENT_BYTES ? "Audio trop volumineux (15 Mo maximum)." : "Message vocal prêt. Appuyez sur envoyer.";
-        button.innerHTML = ctx.ico("mic", 2);
+        button.innerHTML = ctx.ico("sound", 2);
         button.setAttribute("aria-label", "Enregistrer un message vocal");
         mediaRecorder = null;
         recordingStream = null;
