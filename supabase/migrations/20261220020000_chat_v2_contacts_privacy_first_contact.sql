@@ -33,7 +33,7 @@ create index if not exists profiles_chat_valex_number_prefix_idx
 -- The phone itself is never returned by search. Only its normalized prefix is
 -- used to find a public, directory-visible profile.
 create index if not exists profiles_chat_phone_prefix_idx
-  on public.profiles ((regexp_replace(coalesce(phone, ''), '\\D', '', 'g')) text_pattern_ops)
+  on public.profiles ((regexp_replace(coalesce(phone, ''), '\D', '', 'g')) text_pattern_ops)
   where phone is not null;
 
 create index if not exists chat_messages_sender_created_idx
@@ -118,13 +118,13 @@ as $function$
       )
       or (
         char_length(n.phone_prefix) >= 4
-        and regexp_replace(coalesce(p.phone, ''), '\\D', '', 'g') like n.phone_prefix || '%'
+        and regexp_replace(coalesce(p.phone, ''), '\D', '', 'g') like n.phone_prefix || '%'
       )
     )
   order by
     case
       when char_length(n.number_prefix) >= 2 and p.valex_number like n.number_prefix || '%' then 0
-      when char_length(n.phone_prefix) >= 4 and regexp_replace(coalesce(p.phone, ''), '\\D', '', 'g') like n.phone_prefix || '%' then 1
+      when char_length(n.phone_prefix) >= 4 and regexp_replace(coalesce(p.phone, ''), '\D', '', 'g') like n.phone_prefix || '%' then 1
       else 2
     end,
     p.username
@@ -313,6 +313,9 @@ begin
   if v_kind <> 'direct' then
     return new;
   end if;
+
+  -- Serialize the first-contact check so simultaneous sends cannot both pass.
+  perform pg_advisory_xact_lock(hashtextextended(new.thread_id::text, 0));
 
   select sender_id into v_first_sender
   from public.chat_messages
