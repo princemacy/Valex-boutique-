@@ -13,6 +13,9 @@ AS $$
   SELECT NULLIF(current_setting('request.jwt.claim.sub', true), '')::uuid
 $$;
 
+GRANT USAGE ON SCHEMA auth, storage TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION auth.uid() TO anon, authenticated;
+
 CREATE TABLE public.products (
   id uuid PRIMARY KEY,
   status text NOT NULL,
