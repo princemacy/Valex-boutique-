@@ -17,6 +17,7 @@ test("le téléversement vidéo expose une progression réelle, une estimation e
   assert.match(uploader, /resetIdleTimer/);
   assert.match(uploader, /idleTimedOut/);
   assert.match(uploader, /Aucune progression n’a été détectée pendant 3 minutes/);
+  assert.match(uploader, /catch \(error\) \{\s*clearIdleTimer\(\);\s*reject\(error\);/);
   assert.match(html, /window\.VAlexVideoUploadWithProgress/);
   assert.match(uploader, /xhr\.upload\.addEventListener\("progress"/);
   assert.match(uploader, /aria-valuenow/);
