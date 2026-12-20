@@ -9,9 +9,9 @@ CREATE OR REPLACE FUNCTION auth.uid()
 RETURNS uuid
 LANGUAGE sql
 STABLE
-AS $
+AS $auth$
   SELECT NULLIF(current_setting('request.jwt.claim.sub', true), '')::uuid
-$;
+$auth$;
 
 CREATE TABLE private.rpc_limits (
   key text PRIMARY KEY,
@@ -24,7 +24,7 @@ RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path TO 'private','pg_temp'
-AS $
+AS $limit$
 DECLARE
   hdr json := '{}'::json;
   ip text;
@@ -51,7 +51,7 @@ BEGIN
   RETURNING hits INTO n;
   IF n>p_max THEN RAISE EXCEPTION 'Trop de demandes. Réessayez dans quelques minutes.'; END IF;
 END
-$;
+$limit$;
 
 
 GRANT USAGE ON SCHEMA auth, storage TO anon, authenticated;
