@@ -30,6 +30,12 @@ create index if not exists profiles_chat_valex_number_prefix_idx
   on public.profiles (valex_number text_pattern_ops)
   where valex_number is not null;
 
+-- The phone itself is never returned by search. Only its normalized prefix is
+-- used to find a public, directory-visible profile.
+create index if not exists profiles_chat_phone_prefix_idx
+  on public.profiles ((regexp_replace(coalesce(phone, ''), '\\D', '', 'g')) text_pattern_ops)
+  where phone is not null;
+
 create index if not exists chat_messages_sender_created_idx
   on public.chat_messages (sender_id, created_at desc);
 
@@ -74,7 +80,8 @@ as $function$
       case
         when digits like '487%' and length(digits) >= 4 then substr(digits, 4)
         else digits
-      end as number_prefix
+      end as number_prefix,
+      digits as phone_prefix
     from input
   )
   select
@@ -109,11 +116,16 @@ as $function$
         char_length(n.number_prefix) >= 2
         and p.valex_number like n.number_prefix || '%'
       )
+      or (
+        char_length(n.phone_prefix) >= 4
+        and regexp_replace(coalesce(p.phone, ''), '\\D', '', 'g') like n.phone_prefix || '%'
+      )
     )
   order by
     case
       when char_length(n.number_prefix) >= 2 and p.valex_number like n.number_prefix || '%' then 0
-      else 1
+      when char_length(n.phone_prefix) >= 4 and regexp_replace(coalesce(p.phone, ''), '\\D', '', 'g') like n.phone_prefix || '%' then 1
+      else 2
     end,
     p.username
   limit 20;
@@ -236,6 +248,10 @@ begin
     return new;
   end if;
 
+  -- Serialize first-contact checks per direct conversation. Without this
+  -- lock, two concurrent first messages could both observe an empty thread.
+  perform pg_advisory_xact_lock(hashtextextended(new.thread_id::text, 0));
+
   select sender_id into v_first_sender
   from public.chat_messages
   where thread_id = new.thread_id
@@ -264,6 +280,54 @@ drop trigger if exists zz_chat_enforce_first_contact_limit on public.chat_messag
 create trigger zz_chat_enforce_first_contact_limit
 before insert on public.chat_messages
 for each row execute function public.chat_enforce_first_contact_limit();
+
+-- A direct-message request must notify the recipient even while
+-- chat_members.accepted=false. The recipient accepts by replying.
+create or replace function public.chat_push()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $function$
+declare
+  th record;
+  r record;
+  v_title text;
+  v_body text;
+  n int;
+begin
+  if new.is_auto or new.kind = 'system' then return new; end if;
+  select kind, title into th from public.chat_threads where id = new.thread_id;
+  select count(*) into n from public.chat_members where thread_id = new.thread_id and left_at is null;
+  if n > 50 then return new; end if;
+  v_body := case new.kind
+    when 'text' then left(new.body, 140)
+    when 'image' then 'Photo'
+    when 'voice' then 'Message vocal'
+    when 'video' then 'Vidéo'
+    when 'product' then 'Produit partagé'
+    when 'location' then 'Position'
+    else 'Fichier'
+  end;
+  v_title := case when th.kind = 'group' then coalesce(th.title, 'Groupe VAlex') else 'Nouveau message sur VAlex' end;
+  for r in
+    select user_id
+    from public.chat_members
+    where thread_id = new.thread_id
+      and left_at is null
+      and user_id <> new.sender_id
+      and (accepted or th.kind = 'direct')
+      and (muted_until is null or muted_until < now())
+  loop
+    if not public.chat_is_blocked_between(new.sender_id, r.user_id) then
+      perform public.push_to(r.user_id, v_title, v_body, 'speech_balloon');
+    end if;
+  end loop;
+  return new;
+exception when others then
+  return new;
+end
+$function$;
 
 create or replace function public.chat_mark_delivered_until(p_thread uuid, p_message_id bigint)
 returns void
