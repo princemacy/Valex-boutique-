@@ -5373,7 +5373,10 @@ Object.assign(V,{
       if(state.timer)return;
       state.lastTime=video.currentTime;
       state.timer=setInterval(()=>{
-        if(!item.isConnected||video.paused||video.seeking||video.readyState<2||document.visibilityState==='hidden'){
+        if(!item.isConnected){
+          clearInterval(state.timer);state.timer=null;publicVideoWatch.delete(id);return;
+        }
+        if(video.paused||video.seeking||video.readyState<2||document.visibilityState==='hidden'){
           state.lastTime=video.currentTime;return;
         }
         const now=video.currentTime,delta=(now-state.lastTime)*1000;state.lastTime=now;
