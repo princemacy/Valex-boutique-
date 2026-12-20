@@ -2473,7 +2473,7 @@ test("le formulaire vendeur utilise l’assistant VAlex de publication en six é
 test("le Worker relie les outils de publication aux étapes et respecte les droits photo", () => {
   const worker = site("_worker.js");
   assert.match(worker, /productWizardCounter/);
-  assert.ok(worker.includes("step===3?") && worker.includes("step===4?"));
+  assert.ok(worker.includes('const tab=step===3?"var":step===4?"pho"'));
   assert.match(worker, /canManageMedia=!S\.partnerContext\|\|partnerPerms\.has/);
   assert.match(worker, /data-vx-step=/);
   assert.match(worker, /vx-auto-category/);
@@ -2488,7 +2488,7 @@ test("le service worker invalide le shell antérieur à l’assistant de publica
 test("le parcours vendeur conserve un ordre unique et enregistre les variantes avant les images", () => {
   const worker = site("_worker.js");
   const html = site("index.html");
-  assert.match(html, /title:'Produit'.*title:'Détails'.*title:'Photos'.*title:'Variantes'.*title:'Prix'.*title:'Publier'/s);
+  assert.match(html, //title:'Produit'.*title:'Détails'.*title:'Variantes'.*title:'Photos'.*title:'Prix'.*title:'Publier'//s);
   assert.match(worker, /activeWizardStep===0\\?'1':activeWizardStep===1\\?'2':activeWizardStep===4\\?'3'/);
   assert.ok(worker.includes("step===3?") && worker.includes("step===4?"));
   const form = html.slice(html.indexOf("async productForm(id){"), html.indexOf("/* ---------- PARRAINAGE ---------- */"));
