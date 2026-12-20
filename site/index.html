@@ -6657,6 +6657,1010 @@ Object.assign(V,{
         toast(resultMessage);
       }
     };
+  },
+
+  async history(){
+    const routeToken=location.hash;
+    topbar('back',{title:'Vus récemment'});
+    const ids=LS.get('valex_vus',[]);
+    if(!ids.length){this.set('<div class="card"><div class="empty"><div class="empty__ic">'+ico('eye')+'</div><h3>Rien pour l\'instant</h3><p>Les articles que vous ouvrez apparaîtront ici.</p><a class="btn btn--pri" href="#/">Découvrir</a></div></div>');return;}
+    this.set(skeleton(4));
+    const all=await fetchCatalog({limit:300});
+    if(location.hash!==routeToken)return; const by={}; all.forEach(p=>by[p.id]=p);
+    const l=ids.map(i=>by[i]).filter(Boolean);
+    this.set('<div class="sechead" style="margin-top:0"><h2>'+l.length+' article'+(l.length>1?'s':'')+'</h2><button class="more" id="clr">Effacer</button></div>'+grid(l));
+    bindCards(); $('#clr').onclick=()=>{LS.set('valex_vus',[]);this.history();};
+  },
+
+  async follows(){
+    if(!S.user){go('#/compte');return;}
+    topbar('back',{title:'Boutiques suivies'});
+    const {data}=await sb.from('follows').select('shop_id, shops(*)').eq('user_id',S.user.id);
+    const l=(data||[]).map(x=>x.shops).filter(Boolean);
+    this.set(l.length?'<div class="slist">'+l.map(s=>'<a class="srow" href="#/boutique/'+attr(s.slug)+'"><span class="av">'+(shopImg(s.logo_url)?'<img src="'+attr(shopImg(s.logo_url))+'" alt="">':esc((s.name||'B')[0]))+'</span>'+
+      '<span><strong>'+esc(s.name)+'</strong><span class="t-small">'+esc(s.city||'')+'</span></span>'+ico('chev',2)+'</a>').join('')+'</div>':
+      '<div class="card"><div class="empty"><div class="empty__ic">'+ico('shop')+'</div><h3>Aucune boutique suivie</h3><p>Touchez « Suivre » sur la page d\'une boutique pour voir ses nouveautés.</p><a class="btn btn--pri" href="#/boutiques">Voir les boutiques</a></div></div>');
+  },
+
+  /* PANIER (CAHIER §3.6) : sélection, total fixe, partage */
+  async cart(){
+    topbar('back',{title:'Panier'});
+    restoreRest();
+    if(!S.cart.length){
+      this.set('<div class="card enter"><div class="empty"><div class="empty__ic">'+ico('cart')+'</div><h3>Votre panier est vide</h3><p>Ajoutez ce qui vous plaît, sans compte nécessaire pour regarder.</p><a class="btn btn--pri" href="#/">Découvrir</a></div></div>'+
+        '<div class="sechead"><h2>Recommandés pour vous</h2></div><div id="rec">'+skeleton(2)+'</div>');
+      const all=await fetchCatalog({limit:40}); $('#rec').innerHTML=grid(sortList(all.filter(x=>!x.is_demo&&x.total_stock),'pert').slice(0,8)); bindCards(); return;
+    }
+    this.set(skeleton(2,'cart'));
+    const ids=S.cart.map(l=>l.variantId);
+    const {data:vs,error}=await sb.from('product_variants').select('*, products(id,title,status,shop_id, shops(id,name,slug,city), product_images(storage_path,is_primary,position))').in('id',ids);
+    if(error){fail(error,'Panier');return;}
+    const valid=(vs||[]).filter(v=>v.products&&v.products.status==='published');
+    if(valid.length!==S.cart.length){S.cart=S.cart.filter(l=>valid.some(v=>v.id===l.variantId));saveCart();paintTabbar();}
+    if(!S.cart.length){this.cart();return;}
+    const sel=new Set(LS.get('valex_sel',null)||S.cart.map(l=>l.variantId)); [...sel].forEach(x=>{if(!S.cart.some(l=>l.variantId===x))sel.delete(x);});
+    const groups={}; valid.forEach(v=>{const sh=v.products.shops;(groups[sh.id]=groups[sh.id]||{shop:sh,items:[]}).items.push(v);});
+    const {data:dels}=await sb.from('shop_delivery').select('*').in('shop_id',Object.keys(groups));
+    const qty=id=>(S.cart.find(x=>x.variantId===id)||{}).qty||0;
+    const self=this;
+    function totals(){let sub=0,ship=0,n=0;Object.values(groups).forEach(g=>{const on=g.items.filter(v=>sel.has(v.id));
+      on.forEach(v=>{sub+=lineTotal(v,qty(v.id));n+=qty(v.id);}); const d=(dels||[]).find(x=>x.shop_id===g.shop.id);
+      if(on.length&&d&&d.mode==='separate')ship+=d.fee_cents||0;}); return {sub,ship,n};}
+    function paint(){
+      const t=totals(), all=valid.every(v=>sel.has(v.id));
+      self.set('<div class="cartbar enter"><span>'+valid.length+' article'+(valid.length>1?'s':'')+' · '+Object.keys(groups).length+' boutique'+(Object.keys(groups).length>1?'s':'')+'</span>'+
+        '<button class="btn btn--sm" id="shareCart">'+ico('share',2)+'Partager mon panier</button></div>'+
+        Object.values(groups).map(g=>{const gall=g.items.every(v=>sel.has(v.id)); const d=(dels||[]).find(x=>x.shop_id===g.shop.id);
+          return '<div class="card cgroup enter"><div class="card__h"><label class="cbx"><input type="checkbox" data-g="'+attr(g.shop.id)+'"'+(gall?' checked':'')+'><span></span></label>'+
+          '<a href="#/boutique/'+attr(g.shop.slug)+'"><h3>'+esc(g.shop.name)+'</h3></a><span class="t-small" style="margin-left:auto">'+esc(g.shop.city||'')+'</span></div>'+
+          '<div class="card__b" style="display:grid;gap:12px">'+g.items.map(v=>{const im=(v.products.product_images||[]).sort((a,b)=>(b.is_primary-a.is_primary)||(a.position-b.position))[0];
+            const lab=[v.size,v.color].filter(Boolean).join(' · ');
+            return '<div class="citem"><label class="cbx"><input type="checkbox" data-v="'+attr(v.id)+'"'+(sel.has(v.id)?' checked':'')+'><span></span></label>'+
+            '<a class="citem__img" href="#/produit/'+v.products.id+'">'+(im?'<img src="'+attr(prodImg(im.storage_path))+'" alt="">':'')+'</a>'+
+            '<span class="citem__b"><strong>'+esc(v.products.title)+'</strong>'+(lab?'<span class="t-small">'+esc(lab)+'</span>':'')+
+            (v.stock<=2?'<span class="t-small" style="color:var(--pine)">Plus que '+v.stock+'</span>':'')+'<span class="price">'+gds(lineTotal(v,qty(v.id)))+'</span>'+(lotNote(v,qty(v.id))?'<span class="t-small lotok">'+lotNote(v,qty(v.id))+'</span>':(v.lot3_cents&&qty(v.id)<3?'<span class="t-small lothint">3 pour '+gds(v.lot3_cents)+'</span>':''))+'</span>'+
+            '<span class="qty"><button data-m="'+attr(v.id)+'" aria-label="Moins">−</button><span>'+qty(v.id)+'</span><button data-pl="'+attr(v.id)+'" data-max="'+attr(v.stock)+'" aria-label="Plus">+</button></span></div>';}).join('')+'</div>'+
+          '<div class="card__f"><span class="t-small">Livraison : '+(d&&d.fee_cents&&d.mode==='separate'?gds(d.fee_cents):(d&&d.mode==='pickup'?'retrait sur place':'incluse'))+(d&&d.delay_label?' · '+esc(d.delay_label):'')+'</span></div></div>';}).join('')+
+        '<div class="trustbox enter">'+ico('shield',2)+'<span><strong>Achat protégé</strong> Paiement centralisé VAlex avant préparation, code de réception secret, signalement en cas de problème.</span></div>'+
+        '<div class="paybar"><label class="cbx"><input type="checkbox" id="allSel"'+(all?' checked':'')+'><span></span><em>Tout</em></label>'+
+        '<span class="paybar__t"><b>'+gds(t.sub+t.ship)+'</b><span>'+(t.ship?'dont livraison '+gds(t.ship):'livraison incluse')+'</span></span>'+
+        '<button class="btn btn--pri" id="checkout"'+(t.n?'':' disabled')+'>Commander'+(t.n?' ('+t.n+')':'')+'</button></div>');
+      $$('[data-v]').forEach(c=>c.onchange=()=>{c.checked?sel.add(c.dataset.v):sel.delete(c.dataset.v);LS.set('valex_sel',[...sel]);paint();});
+      $$('[data-g]').forEach(c=>c.onchange=()=>{groups[c.dataset.g].items.forEach(v=>c.checked?sel.add(v.id):sel.delete(v.id));LS.set('valex_sel',[...sel]);paint();});
+      $('#allSel').onchange=e=>{valid.forEach(v=>e.target.checked?sel.add(v.id):sel.delete(v.id));LS.set('valex_sel',[...sel]);paint();};
+      $$('[data-pl]').forEach(b=>b.onclick=()=>{const l=S.cart.find(x=>x.variantId===b.dataset.pl);if(l.qty>=Number(b.dataset.max))return toast('Stock maximum atteint.');l.qty++;saveCart();paintTabbar();paint();});
+      $$('[data-m]').forEach(b=>b.onclick=()=>{const l=S.cart.find(x=>x.variantId===b.dataset.m);l.qty--;
+        if(l.qty<=0){S.cart=S.cart.filter(x=>x.variantId!==b.dataset.m);saveCart();paintTabbar();self.cart();return;}saveCart();paintTabbar();paint();});
+      $('#shareCart').onclick=()=>{const code=S.cart.map(l=>l.variantId+':'+l.qty).join(',');
+        shareLink('Mon panier VAlex — tu peux le commander pour moi',SITE()+'#/panier-partage/'+encodeURIComponent(btoa(code)));};
+      $('#checkout').onclick=async ()=>{
+        if(!S.user){ if(await ask({title:'Connectez-vous pour commander',body:'<p>Un compte est nécessaire pour envoyer une commande à un vendeur.</p>',ok:'Créer un compte',cancel:'Plus tard'}))go('#/compte'); return; }
+        const rest=S.cart.filter(l=>!sel.has(l.variantId));
+        if(rest.length){LS.set('valex_cart_rest',rest); S.cart=S.cart.filter(l=>sel.has(l.variantId)); saveCart();}
+        go('#/commander');};
+    }
+    paint();
+  },
+
+  async sharedCart(code){
+    topbar('back',{title:'Panier partagé'});
+    let lines=[]; try{lines=atob(decodeURIComponent(code||'')).split(',').map(x=>{const [v,q]=x.split(':');return {variantId:v,qty:Math.max(1,Number(q)||1)};}).filter(l=>l.variantId);}catch(e){}
+    if(!lines.length){this.set('<div class="card"><div class="empty"><h3>Lien invalide</h3><p>Demandez à la personne de vous renvoyer son panier.</p></div></div>');return;}
+    const {data}=await sb.from('product_variants').select('*, products(id,title,status, product_images(storage_path,is_primary,position))').in('id',lines.map(l=>l.variantId));
+    const ok=(data||[]).filter(v=>v.products&&v.products.status==='published');
+    let tot=0; ok.forEach(v=>tot+=lineTotal(v,lines.find(l=>l.variantId===v.id).qty));
+    this.set('<div class="card enter"><div class="card__b"><h3 class="t-h3">On vous a envoyé un panier</h3><p class="t-small" style="margin-top:6px">Vous pouvez le commander et le payer pour cette personne. À l\'étape suivante, indiquez son adresse de livraison.</p></div></div>'+
+      '<div class="card enter" style="margin-top:12px"><div class="card__b" style="display:grid;gap:10px">'+ok.map(v=>{const im=(v.products.product_images||[])[0];const q=lines.find(l=>l.variantId===v.id).qty;
+        return '<div class="citem"><span class="citem__img">'+(im?'<img src="'+attr(prodImg(im.storage_path))+'" alt="">':'')+'</span><span class="citem__b"><strong>'+esc(v.products.title)+'</strong><span class="t-small">'+esc([v.size,v.color].filter(Boolean).join(' · '))+' × '+q+'</span><span class="price">'+gds(lineTotal(v,q))+'</span></span></div>';}).join('')+'</div>'+
+      '<div class="card__f"><b>Total articles : '+gds(tot)+'</b></div></div>'+
+      '<button class="btn btn--pri btn--wide btn--lg" id="take" style="margin-top:14px">Ajouter à mon panier</button>');
+    $('#take').onclick=()=>{ok.forEach(v=>{const q=lines.find(l=>l.variantId===v.id).qty; const l=S.cart.find(x=>x.variantId===v.id); if(l)l.qty=Math.max(l.qty,q); else S.cart.push({variantId:v.id,qty:Math.min(q,v.stock||q)});});
+      saveCart(); paintTabbar(); go('#/panier');};
+  }
+});
+
+/* panier : articles non sélectionnés mis de côté pendant la commande */
+function restoreRest(){
+  const rest=LS.get('valex_cart_rest',null); if(!rest||!rest.length)return;
+  rest.forEach(r=>{const l=S.cart.find(x=>x.variantId===r.variantId); if(l)l.qty+=r.qty; else S.cart.push(r);});
+  LS.set('valex_cart_rest',[]); saveCart();
+}
+
+
+/* fiche produit : mémoriser l'article vu */
+(function(){const orig=V.product; V.product=async function(id){ if(id)remember(String(id).split('?')[0]); return orig.call(this,String(id||'').split('?')[0]); };})();
+/* après la commande : remettre les articles mis de côté */
+(function(){const orig=V.thanks; V.thanks=function(){ const r=orig.apply(this,arguments); restoreRest(); paintTabbar(); return r; };})();
+
+/* ==========================================================
+   16. PHASE 1b — retours d'Ulyss du 23/10 (CAHIER §3.1 §3.2 §3.4) :
+   grille en quinconce façon Shein, pastilles de couleurs, petites
+   infos qui défilent verticalement, plus de bouton panier sur les
+   cartes, onglets Femmes/Hommes/Enfants/Grande taille avec leurs
+   propres bandeaux, occasions et âges, badge « Vérifié ».
+   ========================================================== */
+Object.assign(I,{
+  verified:'<path d="M12 2l2.4 1.8 3-.2.9 2.9 2.5 1.7-1 2.8 1 2.8-2.5 1.7-.9 2.9-3-.2L12 22l-2.4-1.8-3 .2-.9-2.9L3.2 15.8l1-2.8-1-2.8 2.5-1.7.9-2.9 3 .2z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
+  church:'<path d="M12 2v5M9.5 4.5h5"/><path d="M5 22V12l7-5 7 5v10"/><path d="M10 22v-5a2 2 0 014 0v5"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'
+});
+
+/* palette de couleurs que le vendeur choisit (CAHIER §4.2) */
+const COLORS=[['Noir','#111111'],['Blanc','#FFFCF7'],['Gris','#9CA3AF'],['Beige','#E8D8C3'],['Marron','#7B4A2D'],['Camel','#C19A6B'],
+  ['Rouge','#D62828'],['Bordeaux','#6D1A2B'],['Rose','#F4A6C0'],['Fuchsia','#D6247F'],['Orange','#FF7A1A'],['Jaune','#F5C518'],
+  ['Vert','#2E8B57'],['Kaki','#7C7C4A'],['Bleu','#2563EB'],['Bleu marine','#1E2A4A'],['Bleu ciel','#8EC5F2'],['Violet','#7C3AED'],
+  ['Doré','#C9A227'],['Argenté','#C0C0C0'],['Écru','#F3EBDD'],['Multicolore','conic']];
+const hexOf=n=>{if(!n)return null;const k=String(n).trim().toLowerCase();const f=COLORS.find(([l])=>l.toLowerCase()===k);return f&&f[1]!=='conic'?f[1]:null;};
+const swatch=h=>{h=String(h||'');if(h!=='conic'&&!/^#[0-9a-f]{3,8}$/i.test(h)&&!/^(rgb|hsl)a?\([0-9.,%\s\/]+\)$/i.test(h))h='#ccc';return h==='conic'?'background:conic-gradient(#D62828,#F5C518,#2E8B57,#2563EB,#7C3AED,#D62828)':'background:'+h;};
+/* URL sûre dans une propriété CSS, puis dans un attribut HTML. */
+const cssUrl=u=>'url("'+String(u||'').replace(/["\\\n\r]/g,c=>encodeURIComponent(c))+'")';
+
+const OCCASIONS=[['quotidien','Tous les jours','sun'],['travail','Travail','box'],['eglise','Église','church'],['fete','Fête','spark'],['plage','Plage','sun'],['sport','Sport','trend']];
+const AGES=[['0-3','0-3 ans'],['4-7','4-7 ans'],['8-12','8-12 ans'],['13-16','13-16 ans']];
+Object.assign(AUD,{tous:'Tous',femme:'Femmes',homme:'Hommes',enfant:'Enfants',grande:'Grande taille',chaussures:'Chaussures'});
+const FEMALE_AUDIENCE_CATEGORY_SLUGS=new Set(['mode-hauts-femme','mode-bas-femme','chaussures-femme']);
+const MALE_AUDIENCE_CATEGORY_SLUGS=new Set(['mode-hauts-homme','mode-bas-homme','chaussures-homme']);
+const isChildAudienceProduct=p=>!!p&&(p.audience==='enfant'||p.kid_gender!=null||p.age_group!=null||p.rayon_slug==='bebe');
+const publicAudienceForCatalog=p=>{
+  if(isChildAudienceProduct(p))return 'enfant';
+  if(FEMALE_AUDIENCE_CATEGORY_SLUGS.has(p.category_slug))return 'femme';
+  if(MALE_AUDIENCE_CATEGORY_SLUGS.has(p.category_slug))return 'homme';
+  return p.audience||'';
+};
+const AUD_FILTER={
+  femme:p=>{const audience=publicAudienceForCatalog(p);return audience==='femme'||audience==='mixte';},
+  homme:p=>{const audience=publicAudienceForCatalog(p);return audience==='homme'||audience==='mixte';},
+  enfant:p=>isChildAudienceProduct(p),
+  grande:p=>!!p.plus_size&&!isChildAudienceProduct(p),
+  chaussures:p=>p.rayon_slug==='chaussures'
+};
+const AUD_RAYONS={femme:['mode','chaussures','sacs','beaute'],homme:['mode','chaussures','tech','autre'],enfant:['bebe','mode','chaussures'],grande:['mode'],chaussures:['chaussures']};
+const AUD_IMG={femme:['r_sacs','r_beaute'],homme:['r_chaussures','r_tech'],enfant:['r_bebe'],grande:[],chaussures:['r_chaussures']};
+
+/* prix façon Shein : le chiffre en grand, la monnaie en petit */
+const bigPrice=c=>{const t=gds(c).replace(/\s*GDS$/,'');return '<span class="bp"><b>'+t+'</b><small>GDS</small></span>';};
+
+/* petites infos qui défilent verticalement (une ligne, plusieurs messages) */
+function tickerLines(p){
+  const l=[];
+  if((p.sold_count||0)>0)l.push(p.sold_count+' vendu'+(p.sold_count>1?'s':''));
+  if(p.total_stock>0&&p.total_stock<=3)l.push('Plus que '+p.total_stock+' en stock');
+  if(p.shop_city)l.push('Expédié depuis '+p.shop_city);
+  return l;
+}
+setInterval(()=>{ $$('.tick').forEach(t=>{const n=t.children.length; if(n<2)return; const k=((+t.dataset.k||0)+1)%n; t.dataset.k=k;
+  t.style.transform='translateY(-'+(k*100/n)+'%)';}); },2800);
+
+/* carte produit, version Shein */
+pcard=function(p,i){
+  const cover=prodImg(p.cover_path), price=PX(p), off=OFF(p);
+  const tl=[];
+  if(p.is_demo)tl.push('<span class="tg tg--demo">Exemple</span>');
+  else if(!p.total_stock)tl.push('<span class="tg tg--out">Épuisé</span>');
+  if(p.video_path)tl.push('<span class="tg tg--vid">'+ico('play',2.2)+'Vidéo</span>');
+  const hx=(p.color_hexes||[]).filter(Boolean);
+  const sw=hx.length>1?'<span class="sw">'+hx.slice(0,3).map(h=>'<i style="'+swatch(h)+'"></i>').join('')+(hx.length>3?'<em>'+hx.length+'</em>':'')+'</span>':'';
+  const tk=tickerLines(p);
+  const rank=RANK[p.id]?'<span class="mn mn--rank">N°'+RANK[p.id]+' des ventes · '+esc(p.category_label||'')+ico('chev',2.4)+'</span>':'';
+  return '<div class="pcard" role="link" tabindex="0" data-p="'+attr(p.id)+'" style="animation-delay:'+Math.min(i||0,12)*.03+'s">'+
+    '<span class="pcard__img">'+(cover?'<img src="'+attr(cover)+'" alt="" loading="lazy">':ico('box'))+
+    (tl.length?'<span class="pcard__tags">'+tl.join('')+'</span>':'')+sw+'</span>'+
+    '<span class="pcard__b"><span class="pc-t">'+esc(p.title)+'</span>'+rank+
+    (tk.length?'<span class="tickw"><span class="tick" style="--n:'+tk.length+'">'+tk.map(x=>'<span>'+esc(x)+'</span>').join('')+'</span></span>':'')+
+    '<span class="pc-pr">'+bigPrice(price)+(off>=5?'<span class="offc">−'+off+' %</span>':'')+'</span>'+
+    (off>=5?'<span class="was">'+gds(p.compare_at_cents)+'</span>':'')+
+    '<span class="pc-sh">'+(p.shop_verified?'<span class="vbadge" title="Vérifiée par VAlex">'+ico('verified',2)+'</span>':'')+esc(p.shop_name||'')+'</span>'+
+    (!p.is_demo&&p.total_stock?'<button class="qplus" data-qa="'+attr(p.id)+'" aria-label="Ajouter au panier">'+ico('plus',2.4)+'</button>':'')+
+    '</span></div>';
+};
+/* grille en quinconce : 2 colonnes sur téléphone, jusqu'à 6 sur grand écran ; chaque carte va dans la plus courte */
+function NCOL(w){ w=w||Math.min(window.innerWidth,1440); return w<600?2:w<900?3:w<1180?4:w<1400?5:6; }
+grid=function(l,n){
+  if(!l.length)return '';
+  n=n||NCOL(); const cols=Array.from({length:n},()=>[]), h=Array(n).fill(0);
+  l.forEach((p,i)=>{ const est=100+(RANK[p.id]?16:0)+(tickerLines(p).length?16:0)+(OFF(p)>=5?16:0)+(String(p.title).length>22?18:0);
+    const k=h.indexOf(Math.min(...h)); cols[k].push(pcard(p,i)); h[k]+=est; });
+  return '<div class="mgrid" style="--n:'+n+'">'+cols.map(c=>'<div>'+c.join('')+'</div>').join('')+'</div>';
+};
+/* on redessine si l'écran change de taille (rotation, fenêtre PC) */
+(function(){ let last=NCOL(), t=0; window.addEventListener('resize',()=>{ clearTimeout(t); t=setTimeout(()=>{ const n=NCOL(); if(n!==last){ last=n; if(!document.querySelector('input:focus,textarea:focus'))route(); } },250); }); })();
+bindCards=function(){
+  $$('.pcard').forEach(c=>{c.onclick=e=>{ if(e.target.closest('.qplus'))return; go('#/produit/'+c.dataset.p); }; c.onkeydown=e=>{if(e.key==='Enter'&&!e.target.closest('.qplus'))go('#/produit/'+c.dataset.p);};});
+  $$('.qplus').forEach(b=>b.onclick=e=>{ e.stopPropagation(); quickAdd(b.dataset.qa,b); });
+};
+/* « + » sur la carte : ajoute directement, ou fait choisir taille/couleur sans quitter la page */
+async function quickAdd(pid,btn){
+  const {data}=await sb.from('product_variants').select('*').eq('product_id',pid).order('position');
+  const ok=(data||[]).filter(v=>v.stock>0);
+  const done=()=>{ if(btn){btn.classList.add('done'); setTimeout(()=>btn.classList.remove('done'),900);} };
+  if(!ok.length)return toast('Cet article est épuisé.');
+  if(ok.length===1){ cartAdd(ok[0].id,1); toast('Ajouté au panier.'); return done(); }
+  let pick=null;
+  setTimeout(()=>$$('#qpk button').forEach(x=>x.onclick=()=>{ pick=x.dataset.v; $$('#qpk button').forEach(y=>y.classList.toggle('on',y===x)); }),0);
+  const r=await ask({title:'Choisissez',body:'<div class="qpk" id="qpk">'+ok.map(v=>'<button type="button" data-v="'+attr(v.id)+'">'+(v.color_hex?'<i style="'+swatch(v.color_hex)+'"></i>':'')+'<span>'+esc([v.size,v.color].filter(Boolean).join(' · ')||'Modèle unique')+'</span><b>'+gds(v.price_cents)+'</b></button>').join('')+'</div>',ok:'Ajouter au panier',cancel:'Annuler'});
+  if(!r)return; if(!pick)return toast('Choisissez une taille ou une couleur.');
+  cartAdd(pick,1); toast('Ajouté au panier.'); done();
+}
+
+/* bloc propre à chaque onglet (Femmes, Hommes, Enfants, Grande taille, Chaussures) */
+function audienceBlock(aud,all){
+  const ban='<div id="adHome" hidden></div>';
+  let tiles='';
+  if(aud==='femme'||aud==='homme'||aud==='grande'){
+    /* Une photo differente par tuile, choisie de facon deterministe. Un
+       produit qui porte plusieurs tags ne peut pas monopoliser le bloc. */
+    const usedIds=new Set(), usedPaths=new Set();
+    tiles='<div class="occ hrow">'+OCCASIONS.map(([k,l])=>{
+      const pool=all.filter(p=>AUD_FILTER[aud](p)&&(p.occasions||[]).includes(k)&&p.cover_path&&!p.is_demo)
+        .sort((a,b)=>(b.sold_count||0)-(a.sold_count||0)||(b.views||0)-(a.views||0)||String(a.id).localeCompare(String(b.id)));
+      const c=pool.find(p=>!usedIds.has(p.id)&&!usedPaths.has(p.cover_path));
+      if(c){usedIds.add(c.id);usedPaths.add(c.cover_path);}
+      const img=c?prodImg(c.cover_path):neutralTile(l);
+      return '<a href="#/occasion/'+aud+'/'+k+'" class="occ__t"><span class="occ__i"><img src="'+attr(img)+'" alt="" loading="lazy"></span><span class="occ__l">'+l+'</span></a>';
+    }).join('')+'</div>';
+  }
+  let circles='';
+  if(aud==='enfant'){
+    const age=sessionStorage.getItem('valex_age')||'';
+    const kids=[['fille','0-3','Bébés filles (0-3 ans)'],['fille','4-7','Filles (4-7 ans)'],['fille','8-12','Filles (8-12 ans)'],['fille','13-16','Ados filles (13-16 ans)'],
+                ['garcon','0-3','Bébés garçons (0-3 ans)'],['garcon','4-7','Garçons (4-7 ans)'],['garcon','8-12','Garçons (8-12 ans)'],['garcon','13-16','Ados garçons (13-16 ans)']];
+    const list=age?kids.filter(k=>k[1]===age):kids;
+    circles='<div class="agebox enter"><div class="agetabs" id="ages"><button data-g="" class="'+(age?'':'on')+'">Catégorie</button>'+AGES.map(([k,l])=>'<button data-g="'+attr(k)+'" class="'+(age===k?'on':'')+'">'+l+'</button>').join('')+'</div>'+
+      '<div class="circs4">'+list.map(([g,a,l])=>{const c=all.filter(p=>isChildAudienceProduct(p)&&(p.kid_gender===g||p.kid_gender==='mixte')&&p.age_group===a&&p.cover_path&&!p.is_demo).sort((x,y)=>(y.views||0)-(x.views||0))[0];
+        return '<a class="circ" href="#/enfants/'+g+'/'+a+'"><span class="ci">'+(c?'<img src="'+attr(prodImg(c.cover_path))+'" alt="">':'<img src="'+attr(neutralTile(l))+'" alt="">')+'</span><span>'+l+'</span></a>';}).join('')+'</div></div>';
+  } else {
+    const subs=(AUD_RAYONS[aud]||[]).flatMap(rs=>{const r=catBySlug(rs);return r?subsOf(r.id).map(c=>({c,r})):[];});
+    const cover=(c)=>{const x=all.filter(p=>p.category_slug===c.slug&&AUD_FILTER[aud](p)&&p.cover_path&&!p.is_demo).sort((a,b)=>(b.views||0)-(a.views||0))[0];return x?prodImg(x.cover_path):neutralTile(c.label);};
+    circles='<div class="subgrid enter">'+subs.map(({c,r})=>'<a class="circ" href="#/rayon/'+attr(r.slug)+'/'+c.slug+'"><span class="ci ci--sq"><img src="'+attr(cover(c))+'" alt="" loading="lazy"></span><span>'+esc(c.label)+'</span></a>').join('')+'</div>';
+  }
+  return ban+tiles+circles;
+}
+
+/* ACCUEIL : même fil, en-tête différent selon l'onglet */
+(function(){
+const _home=V.home;
+V.home=async function(){
+  const aud=sessionStorage.getItem('valex_aud')||'tous';
+  if(aud==='tous'){ await _home.call(this); tidyHome(); return; }
+  searchHead();
+  this.set('<div class="audtabs" id="aud">'+Object.entries(AUD).map(([k,l])=>'<button data-a="'+attr(k)+'" class="'+(k===aud?'on':'')+'">'+l+'</button>').join('')+'</div><div id="hbody">'+skeleton(4)+'</div>');
+  $$('#aud button').forEach(b=>b.onclick=()=>{sessionStorage.setItem('valex_aud',b.dataset.a);sessionStorage.removeItem('valex_age');this.home();});
+  const on=$('#aud .on'); if(on)on.scrollIntoView({inline:'center',block:'nearest'});
+  const all=await fetchCatalog({limit:300}); computeRanks(all);
+  const list=all.filter(p=>!p.is_demo&&AUD_FILTER[aud](p));
+  $('#hbody').innerHTML=audienceBlock(aud,all)+'<div class="sechead"><h2>Pour vous</h2></div><div id="feed">'+(list.length?grid(sortList(list,'pert')):
+    '<div class="card"><div class="empty"><div class="empty__ic">'+ico('shop')+'</div><h3>Rien ici pour l\'instant</h3><p>Les boutiques arrivent. Ouvrez la vôtre et soyez la première dans '+esc(AUD[aud].toLowerCase())+'.</p><a class="btn btn--pri" href="#/devenir-vendeur">Ouvrir ma boutique</a></div></div>')+'</div>';
+  bindCards(); bindAd();
+  $$('#ages button').forEach(b=>b.onclick=()=>{sessionStorage.setItem('valex_age',b.dataset.g);this.home();});
+};
+function tidyHome(){ /* accueil « Tous » : le fil s'affiche, puis les publicites */ mountHomeAds(); }
+let adRetryTimer=null;
+function mountHomeAds(){
+  const host=document.getElementById('adHome');
+  if(!host) return;
+  if(window.VAlexAds){ window.VAlexAds.mount(host); return; }
+  if(adRetryTimer) return;
+  let tries=0;
+  adRetryTimer=setInterval(()=>{
+    const h=document.getElementById('adHome');
+    if(!h||++tries>40){ clearInterval(adRetryTimer); adRetryTimer=null; return; }
+    if(window.VAlexAds){ clearInterval(adRetryTimer); adRetryTimer=null; window.VAlexAds.mount(h); }
+  },100);
+}
+function bindAd(){ mountHomeAds(); }
+window.__bindAd=bindAd;
+})();
+
+/* pages filtrées : occasion et âge */
+Object.assign(V,{
+  async occasion(aud,occ){
+    const o=OCCASIONS.find(x=>x[0]===occ)||OCCASIONS[0];
+    topbar('back',{title:o[1]+' · '+(AUD[aud]||'')});
+    this.set('<div id="lst">'+skeleton(4)+'</div>');
+    const all=await fetchCatalog({limit:300}); computeRanks(all);
+    const l=all.filter(p=>!p.is_demo&&(AUD_FILTER[aud]||(()=>true))(p)&&(p.occasions||[]).includes(occ));
+    $('#lst').innerHTML=l.length?grid(sortList(l,'pert')):'<div class="card"><div class="empty"><h3>Bientôt</h3><p>Aucun article marqué « '+esc(o[1])+' » pour l\'instant. Les vendeurs choisissent l\'occasion quand ils publient.</p></div></div>';
+    bindCards();
+  },
+  async kids(g,a){
+    topbar('back',{title:(g==='fille'?'Filles':'Garçons')+' '+a+' ans'});
+    this.set('<div id="lst">'+skeleton(4)+'</div>');
+    const all=await fetchCatalog({limit:300}); computeRanks(all);
+    const l=all.filter(p=>!p.is_demo&&isChildAudienceProduct(p)&&(p.kid_gender===g||p.kid_gender==='mixte')&&p.age_group===a);
+    $('#lst').innerHTML=l.length?grid(sortList(l,'pert')):'<div class="card"><div class="empty"><h3>Bientôt</h3><p>Aucun article pour cet âge pour l\'instant.</p></div></div>';
+    bindCards();
+  }
+});
+
+/* CATÉGORIES : onglets en haut + barre latérale (présentation différente de l'accueil) */
+(function(){
+const _cat=V.categories;
+V.categories=async function(sel){
+  await _cat.call(this,sel);
+  const aud=sessionStorage.getItem('valex_caud')||'tous';
+  const bar=document.createElement('div'); bar.className='audtabs audtabs--cat'; bar.id='caud';
+  bar.innerHTML=[['tous','Tout'],['femme','Femmes'],['grande','Grande taille'],['enfant','Enfants'],['homme','Hommes']].map(([k,l])=>'<button data-a="'+attr(k)+'" class="'+(k===aud?'on':'')+'">'+l+'</button>').join('');
+  const cp=$('.catpage'); if(cp)cp.parentNode.insertBefore(bar,cp);
+  $$('#caud button').forEach(b=>b.onclick=()=>{sessionStorage.setItem('valex_caud',b.dataset.a);
+    const r={femme:'mode',homme:'mode',enfant:'bebe',grande:'mode',tous:'pour'}[b.dataset.a]; sessionStorage.setItem('valex_cat',r); this.categories(r);});
+  const side=$('#cside'); if(side){ const t=side.querySelector('[data-c=pour]'); if(t)t.textContent='Juste pour vous';
+    const n=side.querySelector('[data-c=petits]'); if(n)n.textContent='Petits prix'; }
+};
+})();
+
+/* FICHE PRODUIT : pastilles de couleurs, badge vérifié */
+(function(){
+const _p=V.product;
+V.product=async function(id){
+  await _p.call(this,id);
+  id=String(id||'').split('?')[0];
+  /* pastilles colorées sur les boutons de couleur */
+  $$('#view button, #view .pick').forEach(b=>{const t=(b.textContent||'').trim(); const h=hexOf(t);
+    if(h&&b.children.length===0&&t.length<16){ b.insertAdjacentHTML('afterbegin','<i class="dot" style="'+swatch(h)+'"></i>'); b.classList.add('hasdot'); }});
+};
+})();
+
+/* BOUTIQUE : badge « Vérifiée par VAlex » */
+(function(){
+const _s=V.shopPage;
+V.shopPage=async function(slug){
+  await _s.call(this,slug);
+  const {data:s}=await sb.from('shops').select('id,is_verified,is_demo,name').eq('slug',slug).maybeSingle();
+  if(!s)return;
+  const row=$('#view .shopstats');
+  if(s.is_verified&&row)row.insertAdjacentHTML('afterend','<div class="vline">'+ico('verified',2)+'<span><strong>Vérifiée par VAlex</strong> Identité et téléphone contrôlés.</span></div>');
+};
+})();
+
+/* COMPTE : badge vérifié du client */
+(function(){
+const _a=V.account;
+V.account=async function(){ await _a.call(this); if(S.profile&&S.profile.is_verified){const n=$('.me__n strong'); if(n)n.insertAdjacentHTML('beforeend',' <span class="vbadge">'+ico('verified',2)+'</span>');} };
+})();
+
+/* ==========================================================
+   17. PHASE 1c (24/10) : étoiles réglables, case d'attente avec
+   logo, prix « À partir de ». CAHIER §16.
+   ========================================================== */
+try{ document.documentElement.style.setProperty('--logo','url('+IMG.icone+')'); }catch(e){}
+/* une image apparaît en fondu dès qu'elle est chargée ; avant, la case montre le logo */
+document.addEventListener('load',e=>{const t=e.target; if(t&&t.tagName==='IMG')t.classList.add('ld');},true);
+document.addEventListener('error',e=>{const t=e.target; if(t&&t.tagName==='IMG')t.classList.add('ld','bad');},true);
+
+/* prix : « À partir de » quand les variantes n'ont pas le même prix (décision d'Ulyss du 24/10) */
+(function(){
+  const _pc=pcard;
+  pcard=function(p,i){
+    let h=_pc(p,i);
+    if(p.max_price_cents&&p.min_price_cents&&p.max_price_cents>p.min_price_cents)
+      h=h.replace('<span class="pc-pr">','<span class="pc-pr"><span class="dès">À partir de</span>');
+    return h;
+  };
+})();
+
+/* ==========================================================
+   18. PHASE 1d (24/10) : prix par lot (×3, ×12) et par couleur,
+   photos par couleur chargées au clic, « Je le veux », scanner de
+   code-barres, candidature Livreurs VAlex. CAHIER §16 + décisions.
+   ========================================================== */
+/* même calcul que la fonction SQL line_total : douzaines, puis lots de 3, puis à l'unité */
+function lineTotal(v,q){ let r=q,t=0;
+  if(v&&v.lot12_cents){t+=Math.floor(r/12)*v.lot12_cents; r%=12;}
+  if(v&&v.lot3_cents){t+=Math.floor(r/3)*v.lot3_cents; r%=3;}
+  return t+r*((v&&v.price_cents)||0); }
+window.lineTotal=lineTotal;
+const lotNote=(v,q)=>{const plein=q*v.price_cents, t=lineTotal(v,q); return t<plein?'Prix lot appliqué · −'+gds(plein-t):'';};
+
+/* VALEX_PRODUCT_PUBLISHING_UX */
+/* ---------- FICHE PRODUIT ---------- */
+V.product=async function(id){
+  id=String(id||'').split('?')[0]; if(id)remember(id);
+  const routeToken=location.hash;
+  topbar('back',{title:'Produit'});
+  this.set('<div class="sk" style="aspect-ratio:1;border-radius:12px"></div><div class="sk sk-line" style="width:70%;margin-top:14px;height:22px"></div><div class="sk sk-line" style="width:40%"></div>');
+  const {data:p,error}=await sb.from('products').select('*, shops(*), categories!products_category_id_fkey(*), product_variants(*), product_images(*)').eq('id',id).maybeSingle();
+  if(location.hash!==routeToken)return;
+  if(error||!p){fail(error||new Error('Produit introuvable ou pas encore visible'),'Produit');go('#/');return;}
+  countContentView('product',id);
+  const shop=p.shops||{}, cat=p.categories||{};
+  const variants=(p.product_variants||[]).sort((a,b)=>a.position-b.position);
+  const storedImages=(p.product_images||[]).sort((a,b)=>(b.is_primary-a.is_primary)||(a.position-b.position));
+  const mine=!!(S.shop&&S.shop.id===shop.id);
+  let images=storedImages;
+  if(mine){
+    await hydrateStagedMediaPreviews(storedImages.map(im=>im.storage_path));
+  }else{
+    const {data:publicMedia,error:publicMediaError}=await sb.from('catalog_products').select('image_paths').eq('id',id).maybeSingle();
+    if(location.hash!==routeToken)return;
+    if(publicMediaError||!publicMedia){
+      this.set('<div class="card"><div class="empty"><h3>Article temporairement indisponible</h3><p>La photo de cet article attend sa validation. Réessayez plus tard.</p><a class="btn btn--pri" href="#/">Retour à l’accueil</a></div></div>');
+      return;
+    }
+    const publicPaths=new Set(publicMedia.image_paths||[]);
+    images=storedImages.filter(im=>publicPaths.has(im.storage_path));
+  }
+  const demo=p.is_demo||shop.is_demo;
+  const allOut=!demo&&!variants.some(v=>v.stock>0);
+  let sel=variants.find(v=>v.stock>0)||variants[0]||null, q=1;
+  const [{data:del},{data:pay},fols,favRes,{data:wc},myW]=await Promise.all([
+    sb.from('shop_delivery').select('*').eq('shop_id',shop.id).maybeSingle(),
+    sb.from('shop_payment').select('*').eq('shop_id',shop.id).maybeSingle(),
+    myFollows(),
+    S.user?sb.from('favorites').select('product_id').eq('user_id',S.user.id).eq('product_id',p.id):Promise.resolve({data:[]}),
+    sb.rpc('want_count',{p:p.id}),
+    S.user?sb.from('product_wants').select('product_id').eq('user_id',S.user.id).eq('product_id',p.id):Promise.resolve({data:[]})]);
+  const isFav=!!(favRes.data&&favRes.data.length), isFol=fols.includes(shop.id);
+  let wants=Number(wc)||0, iWant=!!(myW.data&&myW.data.length);
+  const dText=del?({included:'Livraison incluse dans le prix',separate:'Livraison en supplément : '+gds(del.fee_cents),
+    pickup:'Retrait sur place uniquement',zones:'Frais selon la zone, à partir de '+gds(del.fee_cents)})[del.mode]:'À convenir avec le vendeur';
+  const pays=[]; if(pay){ if(pay.cash_on_delivery)pays.push('Espèces à la livraison'); if(pay.moncash)pays.push('MonCash'); if(pay.natcash)pays.push('NatCash'); }
+  const sizes=[...new Set(variants.map(v=>v.size).filter(Boolean))];
+  const colors=[...new Set(variants.map(v=>v.color).filter(Boolean))];
+  const prices=variants.filter(v=>demo||v.stock>0).map(v=>v.price_cents), minP=Math.min(...prices), maxP=Math.max(...prices);
+  /* photos de la couleur choisie seulement : les autres ne se chargent qu'au clic */
+  const mediaFor=()=>{ const c=sel&&sel.color, exact=sel?images.filter(x=>x.variant_id===sel.id):[];
+    const color=images.filter(x=>!x.variant_id&&x.color&&x.color===c);
+    const shared=images.filter(x=>!x.variant_id&&!x.color);
+    const im=exact.length?exact.concat(shared):color.length?color.concat(shared):shared;
+    const m=im.map(x=>({k:'i',src:prodImg(x.storage_path)}));
+    if(p.video_path)m.unshift({k:'v',src:imgUrl('product-videos-public',p.video_path),poster:m[0]&&m[0].src}); return m; };
+  let media=mediaFor(), cur=0;
+  const mainHtml=m=>!m?ico('box'):m.k==='v'?'<video src="'+attr(m.src)+'" poster="'+attr(m.poster||'')+'" controls playsinline preload="metadata"></video>':'<img src="'+attr(m.src)+'" alt="">';
+  const waTxt='Bonjour '+(shop.name||'')+', je suis intéressé par « '+p.title+' » vu sur VAlex Boutique : '+prodLink(p.id);
+  const colorBtn=c=>{const h=hexOf(c), av=demo||variants.some(v=>v.color===c&&v.stock>0), vc=variants.find(v=>v.color===c);
+    return '<button data-color="'+attr(c)+'"'+(sel&&sel.color===c?' class="on hasdot"':' class="hasdot"')+(av?'':' disabled')+'>'+(h?'<i class="dot" style="'+swatch(h)+'"></i>':'')+esc(c)+
+      (minP!==maxP&&vc?'<small>'+gds(vc.price_cents)+'</small>':'')+'</button>';};
+
+  const render=()=>{
+    const stock=sel?sel.stock:0, unit=sel?sel.price_cents:p.base_price_cents;
+    setMeta(p.title+' — '+gds(unit)+' | VAlex',(p.description||('Achetez '+p.title+' sur VAlex Boutique.')).slice(0,155));
+    if(q>Math.max(1,stock))q=Math.max(1,stock);
+    const total=sel?lineTotal(sel,q):unit;
+    const lots=sel&&!allOut?[[1,sel.price_cents,'À l\'unité'],[3,sel.lot3_cents,'Lot de 3'],[12,sel.lot12_cents,'Lot de 12']].filter(x=>x[1]):[];
+    const lotHtml=lots.length>1?'<div class="lots enter"><strong class="t-h3">Prix par quantité</strong><div class="lots__g">'+lots.map(([n,pr,l])=>{
+        const ok=demo||stock>=n, save=n*sel.price_cents-pr;
+        return '<button data-lot="'+attr(n)+'" class="'+(q===n?'on ':'')+(ok?'':'off')+'"'+(ok?'':' disabled')+'><span>'+l+'</span>'+(n>1&&ok&&save>0?'<small class="lotwas">Prix normal '+gds(n*sel.price_cents)+'</small>':'')+'<b>'+gds(pr)+'</b>'+
+          (n>1?(ok?'<em>Vous économisez '+gds(save)+'</em>':'<em>Stock insuffisant dans cette couleur</em>'):'<em>'+gds(pr)+' la pièce</em>')+'</button>';}).join('')+'</div>'+
+        (!demo&&!mine?'<a class="t-small lots__ask" target="_blank" rel="noopener" href="'+waLink(shop.whatsapp||shop.phone,'Bonjour '+(shop.name||'')+', je voudrais un lot personnalisé de « '+p.title+' » (quantité et couleurs à préciser) : '+prodLink(p.id))+'">Besoin d\'un lot personnalisé (couleurs mélangées, autre quantité) ? Écrivez au vendeur</a>':'')+'</div>':'';
+    this.set(
+      (demo?'<div class="demo-note enter">'+ico('alert',2)+'<span><b>Produit d\'exemple.</b> Il montre comment un article apparaît sur VAlex. Il n\'est pas à vendre.</span></div>':'')+
+      '<div class="gal enter'+(allOut?' gal--out':'')+'"><div class="gal__main" id="galMain">'+mainHtml(media[cur])+(allOut?'<span class="outtag">Épuisé</span>':'')+'</div>'+
+      (media.length>1?'<div class="gal__thumbs">'+media.map((m,i)=>'<button class="'+(i===cur?'on':'')+'" data-i="'+attr(i)+'">'+(m.k==='v'?'<span class="thumb-v">'+ico('play',2)+'</span>':'<img src="'+attr(m.src)+'" alt="">')+'</button>').join('')+'</div>':'')+'</div>'+
+      '<h1 class="t-h1 enter" style="margin-top:16px">'+esc(p.title)+'</h1>'+
+      '<p class="enter pprice">'+(q===1&&minP!==maxP&&!sel?'<span class="dès">À partir de</span>':'')+'<span class="price" style="font-size:26px">'+gds(total)+'</span>'+
+        (q>1?'<span class="t-small"> pour '+q+' pièces</span>':'')+(p.compare_at_cents&&q===1?'<span class="was" style="font-size:15px">'+gds(p.compare_at_cents)+'</span>':'')+'</p>'+
+      (q>1&&sel&&lotNote(sel,q)?'<p class="lotnote enter">'+lotNote(sel,q)+'</p>':'')+
+      '<div class="enter" style="display:flex;gap:7px;flex-wrap:wrap;margin-top:10px">'+
+        '<span class="badge badge--draft">'+esc(p.condition)+'</span><span class="badge badge--draft">'+esc(cat.label||'')+'</span>'+
+        (demo?'<span class="badge badge--demo">Exemple</span>':stock>0?'<span class="badge badge--live"><span class="dot"></span>'+stock+' disponible'+(stock>1?'s':'')+'</span>':'<span class="badge badge--out">Épuisé</span>')+
+        '</div>'+
+      (allOut?'<div class="want enter"><button class="btn btn--pri btn--lg btn--wide'+(iWant?' is-on':'')+'" id="wantBtn">'+ico('heart',2)+(iWant?'Vous le voulez':'Je le veux')+'</button>'+
+        '<p class="t-small">'+(wants?'<b>'+wants+' personne'+(wants>1?'s l\'attendent':' l\'attend')+'</b>. ':'')+'Vous serez prévenu dès que le vendeur le remet en stock.</p></div>':'')+
+      (colors.length?'<div class="enter" style="margin-top:16px"><strong class="t-h3">Couleur'+(sel&&sel.color?' : '+esc(sel.color):'')+'</strong><div class="vpick" id="vColor">'+colors.map(colorBtn).join('')+'</div></div>':'')+
+      (sizes.length?'<div class="enter" style="margin-top:14px"><strong class="t-h3">Taille</strong><div class="vpick" id="vSize">'+sizes.map(s=>{
+        const av=demo||variants.some(v=>v.size===s&&v.stock>0&&(!sel||!sel.color||v.color===sel.color));
+        return '<button data-size="'+attr(s)+'"'+(sel&&sel.size===s?' class="on"':'')+(av?'':' disabled')+'>'+esc(s)+'</button>';}).join('')+'</div></div>':'')+
+      lotHtml+
+      (!allOut&&!demo&&!mine?'<div class="qtyrow enter"><strong class="t-h3">Quantité</strong><span class="qty"><button id="qM" aria-label="Moins">−</button><span id="qV">'+q+'</span><button id="qP" aria-label="Plus">+</button></span></div>':'')+
+      (p.description?'<p class="enter" style="margin-top:16px;font-size:14.5px;color:var(--ink-2);line-height:1.65;max-width:62ch;white-space:pre-line">'+esc(p.description)+'</p>':'')+
+      (p.barcode?'<p class="t-small" style="margin-top:6px">Code-barres '+esc(p.barcode)+'</p>':'')+
+      '<div class="actrow enter">'+
+        '<button class="btn btn--sm'+(isFav?' is-on':'')+'" id="favBtn" data-on="'+(isFav?1:0)+'">'+ico('heart')+'Favori</button>'+
+        '<button class="btn btn--sm" id="shareBtn">'+ico('share')+'Partager</button>'+
+        '<button class="btn btn--sm" id="statBtn">'+ico('image')+'Image statut</button>'+
+        (!demo&&(shop.whatsapp||shop.phone)?'<a class="btn btn--sm btn--wa" target="_blank" rel="noopener" href="'+waLink(shop.whatsapp||shop.phone,waTxt)+'">'+ico('wa')+'Question</a>':'')+'</div>'+
+      '<div class="card enter" style="margin-top:14px"><div class="card__h">'+ico('truck')+'<h3>Livraison et paiement</h3></div><div class="card__b"><table class="measure-tab">'+
+        '<tr><td>Livraison</td><td>'+esc(dText)+'</td></tr>'+(del&&del.delay_label?'<tr><td>Délai annoncé</td><td>'+esc(del.delay_label)+'</td></tr>':'')+
+        (del&&del.allows_pickup&&del.mode!=='pickup'?'<tr><td>Retrait sur place</td><td>Possible</td></tr>':'')+(pays.length?'<tr><td>Paiement</td><td>'+esc(pays.join(', '))+'</td></tr>':'')+
+        '</table><p class="t-small" style="margin-top:10px">Une commande annulée avant l\'acceptation ne vous coûte rien.</p></div></div>'+
+      '<div style="margin-top:14px" class="enter"><div class="shopline">'+
+        '<a class="av" href="#/boutique/'+attr(shop.slug||'')+'">'+(shopImg(shop.logo_url)?'<img src="'+attr(shopImg(shop.logo_url))+'" alt="">':esc((shop.name||'B')[0]))+'</a>'+
+        '<a href="#/boutique/'+attr(shop.slug||'')+'" style="flex:1;min-width:0"><strong style="display:block;font-size:14.5px">'+esc(shop.name||'')+(shop.is_verified?' <span class="vbadge">'+ico('verified',2)+'</span>':'')+'</strong>'+
+        '<span class="t-small">'+esc(shop.city||'')+' · voir la boutique</span></a>'+
+        (mine||demo?'':'<button class="btn btn--sm'+(isFol?' is-on':'')+'" id="folBtn" data-on="'+(isFol?1:0)+'"><span class="lbl">'+(isFol?'Abonné':'Suivre')+'</span></button>')+'</div></div>'+
+      '<div class="card enter rate" style="margin-top:14px"><div class="card__b" style="display:flex;align-items:center;gap:12px"><span class="rate__s">'+ico('star',2).repeat(5)+'</span>'+
+        '<span style="flex:1"><strong>Les avis produit sont fermés</strong><span class="t-small" style="display:block">VAlex ne collecte plus de notes sur les articles. Les avis vérifiés sur la boutique restent visibles sur sa page.</span></span></div></div>'+
+      '<p style="margin-top:14px"><button class="btn btn--sm btn--ghost" id="repBtn">'+ico('flag')+'Signaler ce produit</button></p>'+
+      '<div class="buybar"><div class="p"><div class="price" style="font-size:18px">'+gds(total)+'</div>'+
+        '<div class="t-small">'+(demo?'Exemple, pas à vendre':mine?'Votre produit':allOut?'Épuisé pour le moment':(q>1?q+' pièces · ':'')+'Vendu par '+esc(shop.name||''))+'</div></div>'+
+      (mine?'<a class="btn btn--pri" href="#/produits/'+attr(p.id)+'">Modifier</a>':allOut?'<button class="btn btn--pri" id="wantBtn2">'+(iWant?'Vous le voulez':'Je le veux')+'</button>':
+        '<button class="btn" id="addCart"'+(stock>0&&!demo?'':' disabled')+' aria-label="Ajouter au panier">'+ico('cart')+'</button>'+
+        '<button class="btn btn--pri btn--lg" id="buyNow"'+(stock>0&&!demo?'':' disabled')+'>Acheter</button>')+'</div>');
+
+    $$('.gal__thumbs button').forEach(b=>b.onclick=()=>{cur=+b.dataset.i;$('#galMain').innerHTML=mainHtml(media[cur]);$$('.gal__thumbs button').forEach(x=>x.classList.toggle('on',x===b));});
+    $$('#vSize button').forEach(b=>b.onclick=()=>{const nv=variants.find(v=>v.size===b.dataset.size&&(!sel||!sel.color||v.color===sel.color)&&(demo||v.stock>0))||variants.find(v=>v.size===b.dataset.size&&(demo||v.stock>0)); if(nv){sel=nv;media=mediaFor();cur=0;render();}});
+    $$('#vColor button').forEach(b=>b.onclick=()=>{const nv=variants.find(v=>v.color===b.dataset.color&&(!sel||!sel.size||v.size===sel.size)&&(demo||v.stock>0))||variants.find(v=>v.color===b.dataset.color&&(demo||v.stock>0));
+      if(nv){const changed=!sel||sel.color!==nv.color; sel=nv; if(changed){media=mediaFor();cur=0;} render();}});
+    $$('[data-lot]').forEach(b=>b.onclick=()=>{q=+b.dataset.lot;render();});
+    const qm=$('#qM'),qp=$('#qP'); if(qm)qm.onclick=()=>{if(q>1){q--;render();}}; if(qp)qp.onclick=()=>{if(q<stock){q++;render();}else toast('Stock maximum atteint.');};
+    const add=then=>{ if(!sel)return toast('Choisissez une variante.');
+      const line=S.cart.find(x=>x.variantId===sel.id), have=line?line.qty:0;
+      if(have+q>sel.stock){ if(then)go('#/panier'); return toast('Stock maximum atteint.'); }
+      cartAdd(sel.id,q); topbar('back',{title:'Produit'}); if(then)go('#/panier'); else toast(q>1?q+' pièces ajoutées au panier.':'Ajouté au panier.');};
+    const ac=$('#addCart'); if(ac)ac.onclick=()=>add(false);
+    const bn=$('#buyNow'); if(bn)bn.onclick=()=>add(true);
+    const want=async ()=>{ if(!S.user){ if(await ask({title:'Je le veux',body:'<p>Créez un compte gratuit : vous serez prévenu dès que ce produit revient en stock.</p>',ok:'Créer un compte',cancel:'Plus tard'}))go('#/compte'); return; }
+      const {error}=iWant?await sb.from('product_wants').delete().eq('user_id',S.user.id).eq('product_id',p.id):await sb.from('product_wants').insert({user_id:S.user.id,product_id:p.id});
+      if(error)return fail(error,'Je le veux'); iWant=!iWant; wants+=iWant?1:-1; toast(iWant?'C\'est noté : on vous prévient dès qu\'il revient.':'Demande retirée.'); render();};
+    ['#wantBtn','#wantBtn2'].forEach(s=>{const e=$(s); if(e)e.onclick=want;});
+    $('#favBtn').onclick=e=>toggleFav(p.id,e.currentTarget);
+    const fb=$('#folBtn'); if(fb)fb.onclick=e=>toggleFollow(shop.id,e.currentTarget);
+    $('#shareBtn').onclick=()=>shareLink(p.title+' — '+gds(unit)+' sur VAlex',prodLink(p.id));
+    $('#statBtn').onclick=()=>statusImage({img:media.find(m=>m.k==='i')?media.find(m=>m.k==='i').src:null,title:p.title,price:gds(unit),shop:shop.name,url:prodLink(p.id),short:location.host+' · '+(shop.name||'')});
+    $('#repBtn').onclick=()=>reportDialog('product',p.id);
+  };
+  render();
+};
+
+/* ---------- SCANNER DE CODE-BARRES (gratuit) ---------- */
+async function lookupBarcode(code){
+  const bases=[['https://world.openfoodfacts.org','beaute',false],['https://world.openbeautyfacts.org','beaute',true],['https://world.openproductsfacts.org','',false]];
+  for(const [u,ray,beauty] of bases){
+    try{ const r=await fetch(u+'/api/v2/product/'+encodeURIComponent(code)+'.json?fields=product_name,product_name_fr,brands,quantity,categories'); const j=await r.json();
+      if(j&&j.status===1&&j.product){const x=j.product; return {title:(x.product_name_fr||x.product_name||'').trim(),brand:(x.brands||'').split(',')[0].trim(),qty:x.quantity||'',cats:x.categories||'',beauty:beauty,source:u.replace('https://world.','')};}
+    }catch(e){}
+  }
+  try{ const r=await fetch('https://api.upcitemdb.com/prod/trial/lookup?upc='+encodeURIComponent(code)); const j=await r.json();
+    const it=j&&j.items&&j.items[0]; if(it)return {title:it.title||'',brand:it.brand||'',qty:'',cats:it.category||'',source:'upcitemdb.com'}; }catch(e){}
+  return null;
+}
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('Lecteur indisponible hors connexion.'));document.head.appendChild(s);});}
+async function scanBarcode(){
+  return new Promise(async (done)=>{
+    const m=document.createElement('div'); m.className='scanbox';
+    m.innerHTML='<div class="scanbox__in"><video id="scV" playsinline muted></video><span class="scanbox__line"></span>'+
+      '<p>Placez le code-barres dans le cadre</p><div class="scanbox__row"><input id="scM" inputmode="numeric" placeholder="ou tapez les chiffres"><button class="btn btn--pri btn--sm" id="scOk">OK</button></div>'+
+      '<button class="btn btn--sm" id="scX">Fermer</button></div>';
+    document.body.appendChild(m);
+    let stream=null, stop=false, reader=null;
+    const end=v=>{stop=true; try{stream&&stream.getTracks().forEach(t=>t.stop());}catch(e){} try{reader&&reader.reset&&reader.reset();}catch(e){} m.remove(); done(v);};
+    $('#scX').onclick=()=>end(null);
+    $('#scOk').onclick=()=>{const v=$('#scM').value.replace(/\D/g,''); if(v.length>=6)end(v); else toast('Code trop court.');};
+    try{
+      if('BarcodeDetector' in window){
+        stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+        const vd=$('#scV'); vd.srcObject=stream; await vd.play();
+        const det=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e','code_128']});
+        (async function loop(){ if(stop)return; try{const r=await det.detect(vd); if(r&&r[0]){end(r[0].rawValue);return;}}catch(e){} setTimeout(loop,250);})();
+      } else {
+        if(!window.ZXing)await loadScript('https://cdn.jsdelivr.net/npm/@zxing/library@0.20.0/umd/index.min.js');
+        reader=new ZXing.BrowserMultiFormatReader();
+        reader.decodeFromVideoDevice(null,'scV',(res)=>{ if(res&&!stop)end(res.getText()); });
+      }
+    }catch(e){ const p=m.querySelector('p'); if(p)p.textContent='Caméra indisponible ici : tapez les chiffres du code-barres.'; }
+  });
+}
+window.scanBarcode=scanBarcode; window.lookupBarcode=lookupBarcode;
+
+/* ---------- LIVREURS VAlex : bientôt, candidature ouverte ---------- */
+V.couriers=async function(){
+  topbar('back',{title:'Devenir livreur'});
+  let mine=null; if(S.user){const {data}=await sb.from('courier_applications').select('*').eq('user_id',S.user.id).maybeSingle(); mine=data;}
+  const head='<div class="courier-hero enter"><span class="soon">Bientôt disponible</span><h1>Livreurs VAlex</h1>'+
+    '<p>Bientôt, les boutiques pourront appeler un livreur VAlex depuis l\'appli. Inscrivez-vous dès maintenant : les premiers inscrits seront les premiers appelés.</p>'+
+    '<ul><li>'+ico('check',2.4)+'Vous choisissez vos heures et votre zone</li><li>'+ico('check',2.4)+'Paiement à chaque course</li><li>'+ico('check',2.4)+'18 ans minimum, pièce d\'identité obligatoire</li></ul></div>';
+  if(mine){ this.set(head+'<div class="card enter" style="margin-top:14px"><div class="card__b"><h3 class="t-h3">Candidature reçue</h3><p class="t-small" style="margin-top:6px">'+
+    ({pending:'En cours d\'examen. Nous vous contacterons au +509 '+esc(mine.phone)+' quand le réseau ouvrira.',accepted:'Acceptée. Vous serez appelé au lancement du réseau.',rejected:'Pas retenue pour le moment.'}[mine.status])+'</p></div></div>'); return; }
+  if(!S.user){ this.set(head+'<a class="btn btn--pri btn--wide btn--lg" href="#/compte" style="margin-top:14px">Créer un compte pour postuler</a>'); return; }
+  const p=S.profile||{}, max=new Date(Date.now()-18*365.25*864e5).toISOString().slice(0,10);
+  const file=(id,l,h)=>'<div class="field"><label for="'+id+'">'+l+' <span class="req">*</span></label><input type="file" id="'+id+'" accept="image/*"><div class="hint">'+h+'</div></div>';
+  this.set(head+'<div class="card enter" style="margin-top:14px"><div class="card__b">'+
+    '<div class="row2"><div class="field"><label for="cF">Prénom <span class="req">*</span></label><input id="cF" value="'+esc(p.first_name||'')+'"></div><div class="field"><label for="cL">Nom <span class="req">*</span></label><input id="cL" value="'+esc(p.last_name||'')+'"></div></div>'+
+    '<div class="field"><label for="cP">Téléphone <span class="req">*</span></label><div class="tel"><span>+509</span><input id="cP" type="tel" maxlength="8" inputmode="numeric" value="'+esc(p.phone||'')+'"></div></div>'+
+    '<div class="field"><label for="cE">Email</label><input id="cE" type="email" value="'+esc(S.user.email||'')+'"></div>'+
+    '<div class="field"><label for="cB">Date de naissance <span class="req">*</span></label><input id="cB" type="date" max="'+max+'"><div class="hint">Elle n\'est jamais affichée. 18 ans minimum.</div></div>'+
+    '<div class="row2"><div class="field"><label for="cD">Département <span class="req">*</span></label>'+selDept('cD',p.department)+'</div><div class="field"><label for="cC">Ville</label><select id="cC"></select></div></div>'+
+    '<div class="field"><label for="cZ">Zones où vous pouvez livrer</label><input id="cZ" placeholder="Ex. Carénage, Vertières, Petite-Anse"></div>'+
+    '<div class="field"><label for="cA">Disponibilités</label><input id="cA" placeholder="Ex. tous les jours de 8 h à 18 h"></div>'+
+    '<div class="field"><label for="cV">Moyen de transport</label><select id="cV"><option>Moto</option><option>Vélo</option><option>Voiture</option><option>À pied</option></select></div>'+
+    '<label class="check" style="margin-bottom:14px"><input type="checkbox" id="cLic"> <span>J\'ai un permis de conduire valide</span></label>'+
+    file('cPh','Votre photo','Visage bien visible, sans lunettes de soleil.')+file('cId','Pièce d\'identité','Carte d\'identité (NIF/CIN) ou passeport. Gardée privée, vue seulement par VAlex.')+
+    file('cMo','Photo du véhicule','Plaque visible si c\'est une moto ou une voiture.')+
+    '<label class="check"><input type="checkbox" id="cOk"> <span>Je certifie que ces informations sont exactes.</span></label></div>'+
+    '<div class="card__f"><button class="btn btn--pri btn--wide" id="cGo">Envoyer ma candidature</button></div></div>');
+  bindCity('#cD','#cC',p.city); telOnly('#cP');
+  $('#cGo').onclick=async ()=>{
+    const v=s=>($(s)||{}).value||'';
+    if(!v('#cF').trim()||!v('#cL').trim())return toast('Indiquez votre prénom et votre nom.');
+    if(v('#cP').length!==8)return toast('Numéro à 8 chiffres.');
+    if(!v('#cB'))return toast('Indiquez votre date de naissance.');
+    if(v('#cB')>max)return ask({title:'Pas encore possible',body:'<p>Il faut avoir au moins 18 ans pour devenir livreur VAlex.</p>',ok:'Compris',cancel:false});
+    if(!v('#cD'))return toast('Choisissez votre département.');
+    const f=s=>$(s)&&$(s).files&&$(s).files[0];
+    if(!f('#cPh')||!f('#cId')||!f('#cMo'))return toast('Ajoutez les trois photos.');
+    if(!$('#cOk').checked)return toast('Cochez la case de certification.');
+    busy('#cGo',true,'Envoi…');
+    try{
+      const up=async file=>{const b=await shrink(file,1400,.82); const path=S.user.id+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,6)+'.jpg';
+        const {error}=await sb.storage.from('courier-docs').upload(path,b,{contentType:'image/jpeg'}); if(error)throw error; return path;};
+      const [ph,idp,mo]=[await up(f('#cPh')),await up(f('#cId')),await up(f('#cMo'))];
+      const {error}=await sb.from('courier_applications').insert({user_id:S.user.id,first_name:v('#cF').trim(),last_name:v('#cL').trim(),phone:v('#cP'),email:v('#cE')||null,
+        birth_date:v('#cB'),department:v('#cD'),city:v('#cC')||null,zone:v('#cZ')||null,availability:v('#cA')||null,vehicle:v('#cV'),has_license:$('#cLic').checked,photo_path:ph,id_path:idp,vehicle_path:mo});
+      if(error)throw error;
+      toast('Candidature envoyée. Merci !'); V.couriers();
+    }catch(e){ busy('#cGo',false); fail(e,'Candidature'); }
+  };
+};
+
+/* ==========================================================
+   19. PHASE 1e (25/10) : corrections après l'essai d'Ulyss.
+   Clavier, Catégories qui s'adaptent à l'onglet, Petits prix et
+   Nouveautés, produits similaires, notes produit + boutique,
+   Compte (commandes séparées, photo de profil, réglages),
+   publication (tailles × couleurs, appareil photo, photo par
+   couleur), vidéos publiées depuis l'onglet Vidéos, journal admin.
+   ========================================================== */
+
+/* --- clavier : la barre du bas et les barres fixes se cachent pendant la saisie --- */
+document.addEventListener('focusin',e=>{ if(e.target.matches('input:not([type=checkbox]):not([type=radio]):not([type=file]),textarea'))document.body.classList.add('kb'); });
+document.addEventListener('focusout',()=>setTimeout(()=>{ const a=document.activeElement; if(!a||!a.matches('input,textarea'))document.body.classList.remove('kb'); },120));
+
+/* --- journal : une visite par session (le reste est écrit par la base elle-même) --- */
+(function(){ try{ if(sessionStorage.getItem('valex_v'))return; sessionStorage.setItem('valex_v','1');
+  let vid=localStorage.getItem('valex_vid'); if(!vid){vid=Math.random().toString(36).slice(2)+Date.now().toString(36); localStorage.setItem('valex_vid',vid);}
+  setTimeout(()=>{ if(sb)sb.rpc('record_activity',{p_kind:'visit',p_ref:location.hash.slice(0,60),p_visitor:vid}).then(()=>{}); },2500);
+}catch(e){} })();
+
+/* --- tailles : le site reconnaît le type d'article ; le vendeur choisit (CAHIER §4.2) --- */
+const SHOE_SIZES=[]; for(let n=16;n<=50;n++)SHOE_SIZES.push(String(n));
+PROFILES.chaussure.sizes=SHOE_SIZES;
+PROFILES.enfant.sizes=['Naissance','0-3 mois','3-6 mois','6-12 mois','12-18 mois','18-24 mois','2 ans','3 ans','4 ans','5 ans','6 ans','7 ans','8 ans','10 ans','12 ans','14 ans','16 ans'];
+PROFILES.haut.sizes=['XXS','XS','S','M','L','XL','XXL','3XL','4XL','5XL','Taille unique'];
+PROFILES.bas.sizes=['XS','S','M','L','XL','XXL','3XL','28','30','32','34','36','38','40','42','44','46','48'];
+PROFILES.robe.sizes=['XS','S','M','L','XL','XXL','3XL','4XL','34','36','38','40','42','44','46','48'];
+
+/* --- publication : options de variantes repliables, recherchables et compactes --- */
+const MAX_PRODUCT_VARIANTS=500;
+function builderHtml(d,sizes){
+  const saved=d._variantBuilderSelection||{};
+  const have=new Set(Array.isArray(saved.sizes)?saved.sizes:d.vars.map(v=>v.size).filter(Boolean));
+  const cols=new Set(Array.isArray(saved.colors)?saved.colors:d.vars.map(v=>v.color).filter(Boolean));
+  const allSizes=[...new Set([...(sizes||[]),...(d._extraSizes||[]),...d.vars.map(v=>v.size).filter(Boolean)])];
+  const extraColors=[...(d._extraColors||[]),...d.vars.map(v=>v.color).filter(Boolean)];
+  const allColors=[...new Set([...COLORS.map(x=>x[0]),...extraColors])];
+  const renderItems=(kind,values,selected)=>values.map(value=>{
+    const known=kind==='color'?COLORS.find(x=>x[0]===value):null;
+    const swatchHTML=known?'<i style="'+swatch(known[1])+'"></i>':'';
+    return '<label class="vopt__item"><input type="checkbox" data-bvalue="'+kind+'" value="'+attr(value)+'"'+(selected.has(value)?' checked':'')+'>'+swatchHTML+'<span>'+esc(value)+'</span></label>';
+  }).join('');
+  return '<div class="vbuild" id="vxVariantBuilder">'+
+    '<div><strong>Configurer les options du produit</strong><p class="t-small" style="margin:4px 0 0">Ouvrez une liste, recherchez une valeur, puis cochez uniquement ce qui existe réellement dans votre stock. Les listes restent fermées pour garder la page compacte.</p></div>'+
+    '<details class="vopt" data-bgroup="color"><summary><span><b>1. Couleurs</b><small>Choisir une ou plusieurs couleurs</small></span><em data-bcount="color">'+cols.size+' sélectionnée(s)</em></summary>'+
+      '<div class="vopt__body"><input class="vopt__search" type="search" data-bsearch="color" placeholder="Rechercher une couleur…" aria-label="Rechercher une couleur">'+
+      '<div class="vopt__actions"><button type="button" data-bselect-visible="color">Tout sélectionner dans les résultats</button><button type="button" data-bclear="color">Tout désélectionner</button></div>'+
+      '<div class="vopt__list" data-blist="color">'+renderItems('color',allColors,cols)+'</div><p class="vopt__empty" data-bempty="color" hidden>Aucune couleur ne correspond à la recherche.</p>'+
+      '<label class="vopt__bulk-label" for="bBulkColor">Ajouter plusieurs couleurs</label><textarea id="bBulkColor" rows="2" data-bulk="color" placeholder="Une couleur par ligne : Bleu ciel, Lavande, Terracotta…"></textarea><button type="button" class="btn btn--sm vopt__add" data-badd="color">Ajouter les couleurs</button></div></details>'+
+    '<details class="vopt" data-bgroup="size"><summary><span><b>2. Taille, modèle ou capacité</b><small>Choisir une ou plusieurs options</small></span><em data-bcount="size">'+have.size+' sélectionnée(s)</em></summary>'+
+      '<div class="vopt__body"><input class="vopt__search" type="search" data-bsearch="size" placeholder="Rechercher une taille ou un modèle…" aria-label="Rechercher une taille ou un modèle">'+
+      '<div class="vopt__actions"><button type="button" data-bselect-visible="size">Tout sélectionner dans les résultats</button><button type="button" data-bclear="size">Tout désélectionner</button></div>'+
+      '<div class="vopt__list" data-blist="size">'+renderItems('size',allSizes,have)+'</div><p class="vopt__empty" data-bempty="size" hidden>Aucune option ne correspond à la recherche.</p>'+
+      '<label class="vopt__bulk-label" for="bBulkSize">Ajouter plusieurs valeurs</label><textarea id="bBulkSize" rows="2" data-bulk="size" placeholder="Une valeur par ligne : XS, S, M, L…"></textarea><button type="button" class="btn btn--sm vopt__add" data-badd="size">Ajouter les valeurs</button></div></details>'+
+    '<div class="vbuild__preview" id="bVariantPreview" role="status" aria-live="polite">Sélectionnez au moins une couleur ou une taille pour préparer vos variantes.</div>'+
+    '<button type="button" class="btn btn--pri btn--sm" id="bGo" disabled>Créer les combinaisons</button>'+
+    '<p class="t-small" style="margin:0">Chaque combinaison conserve son prix, son stock, ses tarifs par lot et ses photos associées. Maximum : '+MAX_PRODUCT_VARIANTS+' variantes par produit dans ce formulaire.</p></div>';
+}
+function bindBuilder(d,paint,collect){
+  const root=$('#vxVariantBuilder');if(!root)return;
+  const saved=d._variantBuilderSelection||{};
+  const pick={size:new Set(Array.isArray(saved.sizes)?saved.sizes:d.vars.map(v=>v.size).filter(Boolean)),color:new Set(Array.isArray(saved.colors)?saved.colors:d.vars.map(v=>v.color).filter(Boolean))};
+  const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  const saveSelection=()=>{d._variantBuilderSelection={sizes:[...pick.size],colors:[...pick.color]};};
+  const unique=list=>{const seen=new Set();return list.filter(value=>{const key=normalize(value);if(!key||seen.has(key))return false;seen.add(key);return true;});};
+  const update=()=>{
+    saveSelection();
+    ['color','size'].forEach(kind=>{const counter=root.querySelector('[data-bcount="'+kind+'"]');if(counter)counter.textContent=pick[kind].size+' sélectionnée(s)';});
+    const count=(pick.size.size||pick.color.size)?(pick.size.size||1)*(pick.color.size||1):0;
+    const preview=$('#bVariantPreview'),button=$('#bGo');
+    if(preview)preview.textContent=count?count+' combinaison(s) seront créées. '+(count>MAX_PRODUCT_VARIANTS?'Réduisez votre sélection à '+MAX_PRODUCT_VARIANTS+' variantes maximum.':'Les variantes existantes correspondantes conserveront leurs données.'):'Sélectionnez au moins une couleur ou une taille pour préparer vos variantes.';
+    if(button)button.disabled=!count||count>MAX_PRODUCT_VARIANTS;
+  };
+  const filter=kind=>{
+    const search=root.querySelector('[data-bsearch="'+kind+'"]'),needle=normalize(search&&search.value);let visible=0;
+    root.querySelectorAll('[data-bvalue="'+kind+'"]').forEach(input=>{const item=input.closest('.vopt__item'),show=!needle||normalize(input.value).includes(needle);if(item)item.hidden=!show;if(show)visible++;});
+    const empty=root.querySelector('[data-bempty="'+kind+'"]');if(empty)empty.hidden=visible>0;
+  };
+  root.addEventListener('change',event=>{const input=event.target.closest('[data-bvalue]');if(!input)return;const kind=input.dataset.bvalue;if(input.checked)pick[kind].add(input.value);else pick[kind].delete(input.value);update();});
+  root.addEventListener('input',event=>{const search=event.target.closest('[data-bsearch]');if(search)filter(search.dataset.bsearch);});
+  root.addEventListener('click',event=>{
+    const select=event.target.closest('[data-bselect-visible]');
+    if(select){const kind=select.dataset.bselectVisible;root.querySelectorAll('[data-bvalue="'+kind+'"]').forEach(input=>{const item=input.closest('.vopt__item');if(item&&!item.hidden){input.checked=true;pick[kind].add(input.value);}});update();return;}
+    const clear=event.target.closest('[data-bclear]');
+    if(clear){const kind=clear.dataset.bclear;root.querySelectorAll('[data-bvalue="'+kind+'"]').forEach(input=>{input.checked=false;pick[kind].delete(input.value);});update();return;}
+    const add=event.target.closest('[data-badd]');
+    if(add){
+      const kind=add.dataset.badd,field=root.querySelector('[data-bulk="'+kind+'"]'),values=unique((field&&field.value||'').split(/[\n,;]+/).map(value=>value.trim()));
+      if(!values.length){toast('Ajoutez au moins une valeur.');return;}
+      const current=kind==='color'?(d._extraColors||[]):(d._extraSizes||[]),merged=unique(current.concat(values));
+      if(merged.length>MAX_PRODUCT_VARIANTS){toast('Cette liste dépasse la limite de '+MAX_PRODUCT_VARIANTS+' valeurs.');return;}
+      if(kind==='color')d._extraColors=merged;else d._extraSizes=merged;
+      values.forEach(value=>pick[kind].add(value));saveSelection();collect();paint();
+      toast(values.length+' valeur(s) ajoutée(s). Vérifiez la sélection avant de créer les variantes.');
+    }
+  });
+  const create=$('#bGo');
+  if(create)create.onclick=()=>{
+    if(!pick.size.size&&!pick.color.size){toast('Choisissez au moins une couleur ou une taille.');return;}
+    const sizeValues=pick.size.size?[...pick.size]:[''],colorValues=pick.color.size?[...pick.color]:[''],total=sizeValues.length*colorValues.length;
+    if(total>MAX_PRODUCT_VARIANTS){toast('Vous avez sélectionné '+total+' combinaisons. La limite est de '+MAX_PRODUCT_VARIANTS+'.');return;}
+    collect();
+    const previous=d.vars.slice(),next=[];
+    sizeValues.forEach(size=>colorValues.forEach(color=>{
+      const existing=previous.find(variant=>(variant.size||'')===size&&(variant.color||'')===color);
+      next.push(existing||{id:null,size,color,price:d.price||'',lot3:'',lot12:'',stock:0,measures:{},open:false});
+    }));
+    previous.forEach(variant=>{if(variant.id&&!next.includes(variant)&&!d.removedVars.includes(variant.id))d.removedVars.push(variant.id);});
+    d.vars=next;saveSelection();paint();
+    toast(d.vars.length+' combinaison(s) prête(s). Renseignez le stock réel et vérifiez le prix de chaque variante.');
+  };
+  update();filter('color');filter('size');
+}
+window.builderHtml=builderHtml; window.bindBuilder=bindBuilder;
+
+/* --- Petits prix et Nouveautés : des règles claires ---
+   Nouveautés : publié il y a moins de 14 jours, le plus récent d'abord.
+   Petits prix : au moins 20 % moins cher que le prix médian de sa sous-catégorie
+   (il faut au moins 3 articles pour comparer), ou le moins cher d'un même code-barres. */
+function newArrivals(all){ const lim=Date.now()-14*864e5; return all.filter(p=>!p.is_demo&&new Date(p.published_at)>lim).sort((a,b)=>new Date(b.published_at)-new Date(a.published_at)); }
+function lowPrices(all){
+  const by={}; all.filter(p=>!p.is_demo&&p.total_stock).forEach(p=>(by[p.category_slug]=by[p.category_slug]||[]).push(p));
+  const out=[];
+  Object.values(by).forEach(a=>{ if(a.length<3)return; const s=a.map(PX).sort((x,y)=>x-y), med=s[Math.floor(s.length/2)];
+    a.forEach(p=>{ if(PX(p)<=med*0.8)out.push(p); }); });
+  return out.sort((a,b)=>PX(a)-PX(b));
+}
+window.newArrivals=newArrivals; window.lowPrices=lowPrices;
+
+/* --- Catégories : la colonne de gauche change avec l'onglet du haut --- */
+(function(){
+const _cat=V.categories;
+const SIDE={femme:['mode','chaussures','sacs','beaute'],homme:['mode','chaussures','tech','autre'],grande:['mode','chaussures'],enfant:null,tous:null};
+V.categories=async function(sel){
+  await _cat.call(this,sel);
+  const aud=sessionStorage.getItem('valex_caud')||'tous', side=$('#cside'); if(!side)return;
+  const all=await fetchCatalog({limit:300}); computeRanks(all);
+  const fl=AUD_FILTER[aud]||(()=>true);
+  if(aud==='enfant'){
+    const kids=[['fille','0-3','Bébés filles 0-3 ans'],['garcon','0-3','Bébés garçons 0-3 ans'],['fille','4-7','Filles 4-7 ans'],['garcon','4-7','Garçons 4-7 ans'],
+      ['fille','8-12','Filles 8-12 ans'],['garcon','8-12','Garçons 8-12 ans'],['fille','13-16','Ados filles 13-16 ans'],['garcon','13-16','Ados garçons 13-16 ans']];
+    side.innerHTML='<button class="on" data-k="">Juste pour vous</button><button data-k="new">Nouveautés</button><button data-k="petits">Petits prix</button>'+kids.map(([g,a,l])=>'<button data-kg="'+attr(g)+'" data-ka="'+attr(a)+'">'+l+'</button>').join('');
+    const show=list=>{$('#cmain').innerHTML=list.length?grid(list):'<p class="t-small">Rien pour l\'instant dans cette tranche d\'âge.</p>'; bindCards();};
+    const base=all.filter(p=>!p.is_demo&&fl(p));
+    show(sortList(base,'pert'));
+    $$('#cside button').forEach(b=>b.onclick=()=>{ $$('#cside button').forEach(x=>x.classList.toggle('on',x===b));
+      if(b.dataset.kg){ show(base.filter(p=>(p.kid_gender===b.dataset.kg||p.kid_gender==='mixte')&&p.age_group===b.dataset.ka)); }
+      else if(b.dataset.k==='new')show(newArrivals(base)); else if(b.dataset.k==='petits')show(lowPrices(base)); else show(sortList(base,'pert')); });
+    return;
+  }
+  const keep=SIDE[aud];
+  if(keep)$$('#cside button').forEach(b=>{const c=b.dataset.c; if(c&&!['pour','new','petits'].includes(c)&&!keep.includes(c))b.remove();});
+  const cur=sel||sessionStorage.getItem('valex_cat')||'pour';
+  if(cur==='new'||cur==='petits'){
+    const base=all.filter(p=>fl(p)), l=cur==='new'?newArrivals(base):lowPrices(base);
+    $('#cmain').innerHTML='<h3 class="cm-h">'+(cur==='new'?'Nouveautés · publiées il y a moins de 14 jours':'Petits prix · au moins 20 % sous le prix habituel')+'</h3>'+
+      (l.length?grid(l):'<p class="t-small">Rien pour l\'instant.</p>'); bindCards();
+  } else if(aud!=='tous'&&cur!=='pour'){
+    /* les ronds ne montrent que les sous-catégories qui ont des articles pour ce public */
+    $$('#cmain .circ').forEach(c=>{const h=c.getAttribute('href')||''; const sub=h.split('/')[3]; if(sub&&!all.some(p=>p.category_slug===sub&&fl(p)))c.style.display='none';});
+  }
+};
+})();
+
+/* --- fiche produit : produits similaires + de la même boutique --- */
+(function(){
+const _p=V.product;
+V.product=async function(id){
+  await _p.call(this,id);
+  id=String(id||'').split('?')[0];
+  const all=await fetchCatalog({limit:300}); const me=all.find(p=>p.id===id); if(!me||!$('#view'))return;
+  computeRanks(all);
+  const sim=all.filter(p=>p.id!==id&&!p.is_demo&&(p.category_slug===me.category_slug)).concat(all.filter(p=>p.id!==id&&!p.is_demo&&p.category_slug!==me.category_slug&&p.rayon_slug===me.rayon_slug)).slice(0,10);
+  const same=all.filter(p=>p.id!==id&&p.shop_id===me.shop_id&&!p.is_demo).slice(0,10);
+  const bb=$('#view .buybar');
+  const html=(same.length?'<div class="sechead"><h2>De la même boutique</h2><a class="more" href="#/boutique/'+attr(me.shop_slug)+'">Voir tout</a></div><div class="hrow">'+same.map(p=>'<a class="mini" href="#/produit/'+attr(p.id)+'"><span class="mini__img"><img src="'+attr(prodImg(p.cover_path))+'" alt="" loading="lazy"></span><span class="price">'+gds(PX(p))+'</span></a>').join('')+'</div>':'')+
+    (sim.length?'<div class="sechead"><h2>Vous aimerez aussi</h2></div><div class="simgrid">'+grid(sim)+'</div>':'');
+  if(html){ const w=document.createElement('div'); w.innerHTML=html; if(bb)bb.parentNode.insertBefore(w,bb); else $('#view').appendChild(w); bindCards(); }
+};
+})();
+
+/* --- Mes commandes : un onglet par statut, relié aux icônes du Compte --- */
+(function(){
+const _m=V.myOrders;
+V.myOrders=async function(){
+  await _m.call(this);
+  const t=(location.hash.split('?t=')[1]||'tous');
+  const tabs=[['tous','Toutes'],['pending','En attente'],['confirmed','En cours'],['shipped','Expédiées'],['delivered','Livrées'],['cancelled','Annulées']];
+  const h=$('#view h1'); if(!h)return;
+  h.insertAdjacentHTML('afterend','<div class="otabs" id="otb">'+tabs.map(([k,l])=>'<a href="#/mes-commandes?t='+k+'" class="'+(k===t?'on':'')+'">'+l+'</a>').join('')+'</div>');
+  if(t!=='tous'){ const {data}=await sb.from('orders').select('id,status').eq('buyer_id',S.user.id); const keep=new Set((data||[]).filter(o=>o.status===t).map(o=>o.id));
+    let n=0; $$('#view .pitem').forEach(a=>{const id=(a.getAttribute('href')||'').split('/')[2]; const k=keep.has(id); a.style.display=k?'':'none'; if(k)n++;});
+    if(!n){ const pl=$('#view .plist'); (pl||h).insertAdjacentHTML('afterend','<p class="t-small" style="margin-top:14px">Aucune commande dans « '+esc(tabs.find(x=>x[0]===t)[1])+' ».</p>'); } }
+};
+})();
+
+/* --- Réglages (vrais réglages, pas le profil) --- */
+V.prefs=async function(){
+  topbar('back',{title:'Réglages'});
+  const notif=('Notification' in window)?Notification.permission:'unsupported';
+  const row=(h,i,l,sub,id)=>'<'+(h?'a href="'+attr(h)+'"':'button'+(id?' id="'+id+'"':''))+' class="lrow">'+ico(i)+'<span>'+l+(sub?'<em>'+sub+'</em>':'')+'</span>'+ico('chev',2)+'</'+(h?'a':'button')+'>';
+  this.set('<div class="lcard enter">'+row('','alert','Notifications',notif==='granted'?'Activées sur ce téléphone':notif==='denied'?'Bloquées dans le navigateur':'Touchez pour les activer','nfBtn')+
+      row('#/preferences-notifications','bell','Préférences de notifications','Type par type, site et push')+'</div>'+
+    '<div class="lcard enter">'+row('#/aide','help','Aide et service client')+row('/a-propos','help','À propos')+row('/faq','help','FAQ')+row('#/conditions','doc','Conditions')+row('#/confidentialite','lock','Confidentialité')+'</div>'+
+    (S.user?'<div class="lcard enter"><button class="lrow" id="outBtn2">'+ico('out')+'<span>Se déconnecter</span></button></div>':'')+
+    '<p class="t-small" style="text-align:center;margin-top:16px">VAlex Boutique · version 1.0</p>');
+  $('#nfBtn').onclick=async ()=>{ if(notif==='unsupported')return toast('Ce navigateur ne gère pas les notifications.');
+    if(!window.VAlexPush)return toast('Les notifications ne sont pas encore prêtes. Rechargez la page.');
+    try{
+      const st=await window.VAlexPush.state();
+      if(st.plan.action==='disable'){
+        if(await ask({title:'Désactiver les notifications ?',body:'<p>Vous ne recevrez plus les alertes de commande sur cet appareil.</p>',ok:'Désactiver'})){
+          await window.VAlexPush.disable(); toast('Notifications désactivées.'); V.prefs();
+        }
+        return;
+      }
+      if(st.plan.action==='config_missing')return toast('Notifications en attente de configuration.');
+      if(st.plan.action==='blocked')return toast('Autorisez les notifications dans les réglages du navigateur.');
+      await window.VAlexPush.enable();
+      toast('Notifications activées sur cet appareil.'); V.prefs();
+    }catch(e){ toast(e&&e.message?e.message:'Notifications indisponibles.'); }
+  };
+  const o=$('#outBtn2'); if(o)o.onclick=async ()=>{ if(await ask({title:'Se déconnecter ?',body:'<p>Votre panier reste dans ce téléphone.</p>',ok:'Se déconnecter'})){await sb.auth.signOut();await loadSession();go('#/');toast('À bientôt.');}};
+};
+
+/* --- Profil : photo + informations + adresses au même endroit --- */
+(function(){
+const _i=V.accountInfos;
+V.accountInfos=async function(){
+  await _i.call(this);
+  topbar('back',{title:'Mon profil'});
+  const p=S.profile||{}, av=p.avatar_url?avatarImg(p.avatar_url):null;
+  $('#view').insertAdjacentHTML('afterbegin','<div class="avedit enter"><label for="avF" class="me__av big">'+(av?'<img src="'+attr(av)+'" alt="">':esc(((p.first_name||S.user.email||'V')[0]).toUpperCase()))+'<span class="avcam">'+ico('image',2)+'</span></label>'+
+    '<input type="file" id="avF" accept="image/*" class="sr"><span class="t-small">Touchez la photo pour la changer</span></div>');
+  const {data:ad}=await sb.from('addresses').select('*').eq('user_id',S.user.id);
+  $('#view').insertAdjacentHTML('beforeend','<div class="card enter" style="margin-top:14px"><div class="card__h">'+ico('pin')+'<h3>Mes adresses de livraison</h3></div><div class="card__b">'+
+    ((ad||[]).length?(ad||[]).map(a=>'<p style="font-size:14px;margin:0 0 6px"><b>'+esc(a.label||a.full_name||'')+'</b> · '+esc([a.city,a.department].filter(Boolean).join(', '))+(a.landmark?' · '+esc(a.landmark):'')+'</p>').join(''):'<p class="t-small">Aucune adresse pour l\'instant.</p>')+
+    '<a class="btn btn--sm" href="#/adresses" style="margin-top:8px">Gérer mes adresses</a></div></div>');
+  $('#avF').onchange=async e=>{ const f=e.target.files[0]; if(!f)return; try{ const oldAvatar=S.profile&&S.profile.avatar_url; toast('Envoi de la photo…'); const path=await upload('profile-avatars',f,500,.82);
+    const {error}=await sb.from('profiles').update({avatar_url:path}).eq('id',S.user.id); if(error)throw error; if(oldAvatar&&oldAvatar!==path)await releaseMediaByPaths([oldAvatar],'avatar remplace'); await loadSession(); toast('Photo de profil changée.'); V.accountInfos(); }catch(err){fail(err,'Photo');} };
+};
+const _a=V.account;
+V.account=async function(){
+  await _a.call(this);
+  if(!S.user)return;
+  const p=S.profile||{}, av=$('.me__av');
+  if(av){ const a=document.createElement('a'); a.href='#/profil/me'; a.className='me__av'; a.setAttribute('aria-label','Voir mon profil');
+    a.innerHTML=p.avatar_url?'<img src="'+attr(avatarImg(p.avatar_url))+'" alt="">':av.innerHTML; av.replaceWith(a); }
+  const g=$('.me .iconbtn'); if(g){g.setAttribute('href','#/reglages'); g.setAttribute('aria-label','Réglages');}
+  $$('.oicons a').forEach((a,i)=>a.setAttribute('href','#/mes-commandes?t='+['pending','confirmed','shipped','delivered','cancelled'][i]));
+  $$('.lrow').forEach(r=>{ const h=r.getAttribute('href'); if(h==='#/adresses'||h==='#/compte/infos')r.remove(); });
+};
+})();
+
+/* --- Vidéos : on publie depuis l'onglet Vidéos, pas depuis la fiche ; recherche propre aux vidéos --- */
+(function(){
+const _f=V.feed;
+V.feed=async function(startId){
+  const q=(sessionStorage.getItem('valex_fq')||'').toLowerCase();
+  const _fc=fetchCatalog;
+  if(q){ fetchCatalog=async o=>{const l=await _fc(o); return l.filter(p=>(p.title+' '+(p.shop_name||'')+' '+(p.category_label||'')).toLowerCase().includes(q));}; }
+  try{ await _f.call(this,startId); } finally { fetchCatalog=_fc; }
+  const top=$('.feed__top'); if(!top)return;
+  const s=top.querySelector('a[aria-label="Rechercher"]');
+  if(s){ s.removeAttribute('href'); s.onclick=async e=>{e.preventDefault();
+    const ok=await ask({title:'Chercher une vidéo',body:'<div class="field" style="margin:0"><input id="fqI" value="'+esc(q)+'" placeholder="Ex. robe, baskets, Kay Mirlande"></div><p class="t-small" style="margin-top:8px">On cherche dans les titres, les boutiques et les catégories des vidéos.</p>',ok:'Chercher',cancel:q?'Tout voir':'Fermer'});
+    sessionStorage.setItem('valex_fq',ok?((($('#fqI')||{}).value||'').trim()):''); V.feed(); }; }
+  if(q)top.insertAdjacentHTML('afterend','<div class="feedq">Vidéos « '+esc(q)+' » <button id="fqX">×</button></div>'), $('#fqX').onclick=()=>{sessionStorage.removeItem('valex_fq');V.feed();};
+  // Le bouton + est rendu dans l'en-tête du fil et relié à publishVideo().
+};
+})();
+async function r2VideoApi(endpoint,payload,file,kind,id,contentType){
+  const {data,error}=await sb.auth.getSession();
+  const token=data&&data.session&&data.session.access_token;
+  if(error||!token)throw new Error('Votre session a expiré. Reconnectez-vous avant d’envoyer la vidéo.');
+  const headers={Authorization:'Bearer '+token};
+  let body;
+  if(file){
+    headers['Content-Type']=contentType||file.type;
+    headers['X-File-Size']=String(file.size);
+    headers['X-Media-Kind']=kind;
+    headers['X-Media-Id']=id;
+    body=file;
+  }else{
+    headers['Content-Type']='application/json';
+    body=JSON.stringify(payload||{});
+  }
+  const response=await fetch(endpoint,{method:'POST',headers,body});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(result.error||'Le stockage sécurisé ne répond pas correctement ('+response.status+').');
+  return result;
+}
+async function uploadR2Video(file,kind,id,contentType){
+  if(typeof window.VAlexVideoUploadWithProgress==='function')return window.VAlexVideoUploadWithProgress(file,kind,id,{mimeType:contentType||file.type});
+  return r2VideoApi('/api/media/video/upload',null,file,kind,id,contentType);
+}
+async function deleteR2Video(kind,id){
+  const payload=kind==='asset'?{assetId:id}:{postId:id};
+  return r2VideoApi('/api/media/video/delete',payload,null,null,null);
+}
+async function moderateVideoRequestWithRetry(body){
+  const retryCodes=['moderation_temporarily_unavailable','r2_publish_failed','product_video_link_failed'];
+  let lastData=null;
+  for(let attempt=0;attempt<3;attempt++){
+    try{
+      const {data,error}=await sb.functions.invoke('valex-auto-moderate',{body});
+      if(data)lastData=data;
+      if(!error){
+        if(data&&retryCodes.includes(data.code)){
+          if(attempt<2)await new Promise(resolve=>setTimeout(resolve,(attempt+1)*1500));
+          continue;
+        }
+        return data||{status:'quarantined',published:false,code:'moderation_response_empty'};
+      }
+      console.warn('[VAlex] nouvelle tentative de modération automatique',attempt+1,error);
+    }catch(error){
+      console.warn('[VAlex] appel de modération automatique',attempt+1,error);
+    }
+    if(attempt<2)await new Promise(resolve=>setTimeout(resolve,(attempt+1)*1500));
+  }
+  return lastData||{status:'quarantined',published:false,code:'auto_retry_exhausted'};
+}
+async function publishVideo(){
+  if(!S.user){
+    if(await ask({title:'Publier une vidéo',body:'<p>Connectez-vous à votre compte VAlex pour publier une vidéo. Aucune boutique n’est nécessaire.</p>',ok:'Se connecter',cancel:'Plus tard'}))go('#/compte');
+    return;
+  }
+
+  const partnerCanManageVideo=!S.partnerContext||new Set(S.partnerContext.permissions||[]).has('media.manage');
+  const eligibleShop=S.shop&&S.shop.status==='approved'&&S.shop.is_active===true&&S.shop.is_demo!==true&&partnerCanManageVideo?S.shop.id:null;
+  const canPublishProduct=!!eligibleShop;
+  const body=
+    '<div class="va-video-pick-actions">'+
+      '<button class="btn va-video-camera" type="button" id="vpCam">Filmer</button>'+
+      '<button class="btn va-video-gallery" type="button" id="vpGallery">Choisir dans le téléphone</button>'+
+    '</div>'+
+    '<div class="field"><label for="vpType">Type</label><select id="vpType" required>'+
+      (canPublishProduct
+        ? '<option value="product" selected>Vidéo d’un produit à vendre</option><option value="general">Autre vidéo — session, événement ou contenu</option>'
+        : '<option value="general" selected>Autre vidéo — session, événement ou contenu</option><option value="product" disabled>Vidéo d’un produit — boutique approuvée requise</option>')+
+    '</select></div>'+
+    '<div class="field" id="videoProductField"'+(canPublishProduct?'':' hidden')+'>'+
+      '<label for="videoProductSelect">Produit déjà publié</label>'+
+      '<select id="videoProductSelect" disabled required><option value="">Chargement des produits…</option></select>'+
+      '<div class="hint" id="videoProductHint">Sélectionnez le produit exact présenté dans la vidéo. Il ne sera pas remplacé automatiquement par un autre produit.</div>'+
+    '</div>'+
+    '<div class="field"><label for="vpTitle">Titre</label><input id="vpTitle" type="text" maxlength="100" placeholder="Donnez un titre à votre vidéo"></div>'+
+    '<div class="field"><label for="vpCaption">Description et hashtags</label><textarea id="vpCaption" maxlength="1000" placeholder="Présentez votre vidéo et ajoutez vos hashtags…"></textarea><div class="hint">1000 caractères maximum.</div></div>'+
+    '<div class="field"><label for="vpFile">Vidéo</label>'+
+      '<video id="videoPreview" controls playsinline muted preload="metadata" hidden></video>'+
+      '<input type="file" id="vpFile" accept="video/mp4,video/webm,video/quicktime" hidden>'+
+      '<div class="va-video-file-status" id="vpFileName">MP4, WebM ou MOV — 30 Mo maximum. Choisissez une vidéo pour afficher son aperçu avant publication.</div>'+
+    '</div>';
+
+  const publishDialog=ask({title:'Publier une vidéo',body,ok:'Publier',cancel:false,className:'va-video-publish'});
+  let selectedVideoFile=null,previewUrl=null,productsLoaded=!canPublishProduct,productLoadFailed=false;
+  const preview=$('#videoPreview'),videoName=$('#vpFileName'),typeSelect=$('#vpType');
+  const productField=$('#videoProductField'),productSelect=$('#videoProductSelect'),productHint=$('#videoProductHint');
+  const publishButton=$('#mdFoot [data-a="1"]');
+
+  const updatePublishState=()=>{
+    if(!publishButton||!typeSelect)return;
+    const productMode=typeSelect.value==='product';
+    const productReady=!productMode||(productsLoaded&&!productLoadFailed&&!!productSelect&&!!productSelect.value);
+    publishButton.disabled=!selectedVideoFile||!productReady;
+    if(productField)productField.hidden=!productMode;
+  };
+  const setVideoFile=input=>{
+    const file=input&&input.files&&input.files[0];if(!file)return;
+    selectedVideoFile=file;
+    if(previewUrl)URL.revokeObjectURL(previewUrl);
+    previewUrl=URL.createObjectURL(file);
+    if(preview){
+      preview.src=previewUrl;preview.hidden=false;preview.style.display='block';
+      preview.onloadedmetadata=()=>{
+        if(videoName&&selectedVideoFile===file){
+          const duration=Number.isFinite(preview.duration)?' · '+Math.floor(preview.duration)+' s':'';
+          videoName.textContent=file.name+' · '+(file.size/1048576).toFixed(1)+' Mo'+duration;
+        }
+      };
       preview.load();
     }
     if(videoName)videoName.textContent=file.name+' · '+(file.size/1048576).toFixed(1)+' Mo — aperçu prêt';
