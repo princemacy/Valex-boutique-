@@ -12,6 +12,8 @@ test("product and standalone-video views are counted as qualified, daily-dedupli
   assert.match(migration, /PRIMARY KEY \(content_type, content_id, view_day, viewer_hash\)/);
   assert.match(migration, /CREATE OR REPLACE FUNCTION public\.count_content_view/);
   assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.count_content_view/);
+  assert.match(migration, /private\.take_limit/);
+  assert.match(migration, /interval '10 minutes'/);
   assert.match(migration, /FROM public\.catalog_products cp/);
   assert.match(html, /PRODUCT_CARD_VIEW_IO/);
   assert.match(html, /countContentView\('product',id\)/);
