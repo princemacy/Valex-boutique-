@@ -595,7 +595,7 @@ p{margin:0}
 .feed__shop{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14.5px}
 .feed__shop .av{width:32px;height:32px;border-radius:9px;background:var(--pine);display:grid;place-items:center;font-family:var(--ff-d);font-weight:800;overflow:hidden;border:1.5px solid #FFFCF7}
 .feed__shop .av img{width:100%;height:100%;object-fit:cover}
-.feed__kind{display:inline-flex;padding:3px 9px;border:1px solid rgba(255,255,255,.48);border-radius:999px;background:rgba(0,0,0,.28);font-size:11px;font-weight:700;letter-spacing:.02em;color:#FFFCF7}
+.feed__views{display:block;margin-top:3px;font-size:11px;color:rgba(255,255,255,.78)}.msg-document{display:flex;align-items:center;gap:10px;max-width:min(100%,320px);padding:10px;margin-top:8px;border:1px solid var(--line);border-radius:12px;background:var(--sunk);color:var(--ink);text-decoration:none}.msg-document__type{flex:0 0 auto;display:grid;place-items:center;min-width:48px;height:42px;padding:0 6px;border-radius:8px;background:var(--pine);color:#fff;font-size:11px}.msg-document>span{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}.msg-document strong{font-size:12px;overflow-wrap:anywhere}.msg-document small{font-size:11px;color:var(--ink-3)}.msg-document>em{font-size:11px;font-style:normal;color:var(--pine);font-weight:700;flex:0 0 auto}.feed__kind{display:inline-flex;padding:3px 9px;border:1px solid rgba(255,255,255,.48);border-radius:999px;background:rgba(0,0,0,.28);font-size:11px;font-weight:700;letter-spacing:.02em;color:#FFFCF7}
 .feed__shop svg{width:15px;height:15px;color:var(--mango)}
 .feed__follow{font-size:12px;font-weight:700;color:#FFFCF7;border:1.5px solid #FFFCF7;border-radius:999px;padding:4px 12px}
 .feed__follow.is-on{background:rgba(255,255,255,.2);border-color:transparent}
@@ -3774,8 +3774,9 @@ const V={
       return;
     }
     const partnerAddAction = !S.partnerContext || partnerPerms.has('products.create') ? '<a class="btn btn--pri" href="#/produits/nouveau">Ajouter</a>' : '';
+    const partnerExcelAction = !S.partnerContext || partnerPerms.has('products.read') ? '<button type="button" class="btn" id="exportProductsExcel">Exporter Excel</button>' : '';
     this.set('<div class="phead enter"><div class="phead__t"><h1>Produits</h1><p>Chargement…</p></div>'+
-      partnerAddAction+'</div>'+skeleton(3,'sellerProducts'));
+      partnerExcelAction+partnerAddAction+'</div>'+skeleton(3,'sellerProducts'));
     const {data,error}=await sb.from('products')
       .select('*, product_variants(stock,price_cents), product_images(storage_path,is_primary,position), categories!products_category_id_fkey(label)')
       .eq('shop_id',S.shop.id).order('updated_at',{ascending:false});
@@ -3819,10 +3820,22 @@ const V={
       '<h3>Rien à vendre pour l\'instant</h3>'+
       '<p>Photographiez un article sur fond clair, choisissez sa catégorie et ses tailles, publiez. Comptez cinq minutes.</p>'+
       (partnerAddAction?'<a class="btn btn--mango" href="#/produits/nouveau">Créer mon premier produit</a>':'')+'</div></div>'));
-    $$('.pitem').forEach(e=>{
+    $('.pitem').forEach(e=>{
       if(S.partnerContext && !partnerPerms.has('products.update')){e.disabled=true;e.setAttribute('aria-disabled','true');}
       else e.onclick=()=>go('#/produits/'+e.dataset.id);
     });
+    const exportButton=$('#exportProductsExcel');
+    if(exportButton)exportButton.onclick=()=>{
+      const rows=ps.map(p=>{
+        const stock=(p.product_variants||[]).reduce((total,v)=>total+(Number(v.stock)||0),0);
+        return [p.barcode||'',p.title||'',p.categories?.label||'',p.status||'',
+          (Number(p.base_price_cents||0)/100).toFixed(2).replace('.',','),
+          p.compare_at_cents==null?'':(Number(p.compare_at_cents)/100).toFixed(2).replace('.',','),
+          stock,Number(p.views)||0,p.created_at||''];
+      });
+      downloadExcelCsv('valex-produits-'+new Date().toISOString().slice(0,10)+'.csv',
+        ['Code-barres','Produit','Catégorie','Statut','Prix (GDS)','Prix avant réduction (GDS)','Stock','Vues','Créé le'],rows);
+    };
   },
 
   /* ---------- FORMULAIRE PRODUIT ---------- */
@@ -5151,7 +5164,7 @@ Object.assign(V,{
         const rankedProductIds=Array.from(new Set(algorithmRows.filter(row=>row.kind==='product').map(row=>row.item_id).filter(Boolean)));
         const [postResult,productResult]=await Promise.all([
           rankedVideoIds.length
-            ?sb.from('video_posts').select('id,user_id,shop_id,product_id,title,category,caption,author_name,author_avatar_url,storage_path,created_at,moderation_status,moderation_categories,shops!video_posts_shop_id_fkey(name,slug,logo_url)').in('id',rankedVideoIds).eq('moderation_status','published')
+            ?sb.from('video_posts').select('id,views,user_id,shop_id,product_id,title,category,caption,author_name,author_avatar_url,storage_path,created_at,moderation_status,moderation_categories,shops!video_posts_shop_id_fkey(name,slug,logo_url)').in('id',rankedVideoIds).eq('moderation_status','published')
             :Promise.resolve({data:[],error:null}),
           rankedProductIds.length
             ?sb.from('catalog_products').select('*').in('id',rankedProductIds)
@@ -5163,7 +5176,7 @@ Object.assign(V,{
         posts=postResult.data||[];
         if(startId&&!rankedIds.includes(startId)){
           const directResult=await sb.from('video_posts')
-            .select('id,user_id,shop_id,product_id,title,category,caption,author_name,author_avatar_url,storage_path,created_at,moderation_status,moderation_categories,shops!video_posts_shop_id_fkey(name,slug,logo_url)')
+            .select('id,views,user_id,shop_id,product_id,title,category,caption,author_name,author_avatar_url,storage_path,created_at,moderation_status,moderation_categories,shops!video_posts_shop_id_fkey(name,slug,logo_url)')
             .eq('id',startId).eq('moderation_status','published').maybeSingle();
           if(directResult.error)throw directResult.error;
           pinnedOpenPost=directResult.data||null;
@@ -5173,13 +5186,13 @@ Object.assign(V,{
       }else{
         [products,posts,fol,creatorFol]=await Promise.all([
           fetchCatalog({limit:24}),
-          sb.from('video_posts').select('id,user_id,shop_id,product_id,title,category,caption,author_name,author_avatar_url,storage_path,created_at,moderation_status,moderation_categories,shops!video_posts_shop_id_fkey(name,slug,logo_url)').order('created_at',{ascending:false}).limit(24).then(r=>{if(r.error)throw r.error;return r.data||[];}),
+          sb.from('video_posts').select('id,views,user_id,shop_id,product_id,title,category,caption,author_name,author_avatar_url,storage_path,created_at,moderation_status,moderation_categories,shops!video_posts_shop_id_fkey(name,slug,logo_url)').order('created_at',{ascending:false}).limit(24).then(r=>{if(r.error)throw r.error;return r.data||[];}),
           myFollows(),
           myCreatorFollows()
         ]);
         if(startId&&viewMode==='pour'&&!(posts||[]).some(p=>p.id===startId)){
           const directResult=await sb.from('video_posts')
-            .select('id,user_id,shop_id,product_id,title,category,caption,author_name,author_avatar_url,storage_path,created_at,moderation_status,moderation_categories,shops!video_posts_shop_id_fkey(name,slug,logo_url)')
+            .select('id,views,user_id,shop_id,product_id,title,category,caption,author_name,author_avatar_url,storage_path,created_at,moderation_status,moderation_categories,shops!video_posts_shop_id_fkey(name,slug,logo_url)')
             .eq('id',startId).eq('moderation_status','published').maybeSingle();
           if(directResult.error)throw directResult.error;
           if(directResult.data)posts.unshift(directResult.data);
@@ -5302,7 +5315,7 @@ Object.assign(V,{
         (isProduct?'<a class="feed__btn" href="#/produit/'+attr(id)+'"><span>'+ico('cart',2)+'</span><b>Acheter</b></a>':'')+
         '<button class="feed__btn" data-menu="'+attr(id)+'" data-menu-kind="'+(isProduct?'product':'post')+'"><span>'+ico('dots',2)+'</span><b>Options</b></button></div>'+
         '<div class="feed__info">'+author+'<span class="av">'+(shopLogo?'<img src="'+attr(shopImg(shopLogo)||shopLogo)+'" alt="">':esc((shopName||'V')[0]))+'</span>'+esc(shopName)+(isProduct&&p.shop_founder?' '+ico('crown',2):'')+authorEnd+
-        (p.shop_id?'<button class="feed__follow'+(followed?' is-on':'')+'" data-follow="'+attr(p.shop_id)+'" data-on="'+(followed?1:0)+'"><span class="lbl">'+(followed?'Abonné':'Suivre')+'</span></button>':(!isProduct&&p.user_id&&p.user_id!==S.user?.id?'<button class="feed__follow'+(creatorFollowed?' is-on':'')+'" data-creator-follow="'+attr(p.user_id)+'" data-on="'+(creatorFollowed?1:0)+'"><span class="lbl">'+(creatorFollowed?'Abonné':'Suivre')+'</span></button>':''))+(isProduct?'':'<span class="feed__kind">'+esc(p.category||'Publication')+'</span>')+
+        (p.shop_id?'<button class="feed__follow'+(followed?' is-on':'')+'" data-follow="'+attr(p.shop_id)+'" data-on="'+(followed?1:0)+'"><span class="lbl">'+(followed?'Abonné':'Suivre')+'</span></button>':(!isProduct&&p.user_id&&p.user_id!==S.user?.id?'<button class="feed__follow'+(creatorFollowed?' is-on':'')+'" data-creator-follow="'+attr(p.user_id)+'" data-on="'+(creatorFollowed?1:0)+'"><span class="lbl">'+(creatorFollowed?'Abonné':'Suivre')+'</span></button>':''))+(isProduct?'':'<span class="feed__kind">'+esc(p.category||'Publication')+'</span><span class="feed__views">'+(Number(p.views)||0)+' vue'+(Number(p.views)===1?'':'s')+'</span>')+
         '<strong class="feed__title">'+esc(p.title)+'</strong>'+
         (caption?'<div class="feed__caption"><span>'+esc(caption)+'</span>'+(caption.length>70?'<button class="feed__more" data-more>voir plus</button>':'')+'</div>':'')+
         (socialPostId?'<div class="feed__social">'+
@@ -5345,14 +5358,41 @@ Object.assign(V,{
       if(state.lastStart===null)state.lastStart=Date.now();
       if(!state.timer)state.timer=setInterval(()=>flushFeedWatch(item,video,false,true),5000);
     };
-    $$('.feed__vid').forEach(v=>{
-      v.addEventListener('play',()=>startFeedWatch(v));
-      v.addEventListener('pause',()=>flushFeedWatch(v.closest('.feed__item'),v,false,false));
+    const publicVideoWatch=new Map(),publicVideoCounted=new Set();
+    const stopPublicVideoWatch=video=>{
+      const item=video&&video.closest('.feed__item'),id=item&&item.dataset.id,state=id&&publicVideoWatch.get(id);
+      if(state&&state.timer){clearInterval(state.timer);state.timer=null;}
+      if(state)state.lastTime=video.currentTime;
+    };
+    const startPublicVideoWatch=video=>{
+      const item=video&&video.closest('.feed__item');
+      if(!item||item.dataset.kind!=='post'||!item.dataset.id||publicVideoCounted.has(item.dataset.id))return;
+      const id=item.dataset.id;
+      let state=publicVideoWatch.get(id);
+      if(!state){state={watchMs:0,lastTime:video.currentTime,timer:null};publicVideoWatch.set(id,state);}
+      if(state.timer)return;
+      state.lastTime=video.currentTime;
+      state.timer=setInterval(()=>{
+        if(!item.isConnected||video.paused||video.seeking||video.readyState<2||document.visibilityState==='hidden'){
+          state.lastTime=video.currentTime;return;
+        }
+        const now=video.currentTime,delta=(now-state.lastTime)*1000;state.lastTime=now;
+        if(delta>0&&delta<=1200)state.watchMs+=Math.min(delta,800);
+        if(state.watchMs>=2200&&!publicVideoCounted.has(id)){
+          publicVideoCounted.add(id);clearInterval(state.timer);state.timer=null;
+          countContentView('video',id);
+        }
+      },500);
+    };
+    $('.feed__vid').forEach(v=>{
+      v.addEventListener('play',()=>{startFeedWatch(v);startPublicVideoWatch(v);});
+      v.addEventListener('pause',()=>{flushFeedWatch(v.closest('.feed__item'),v,false,false);stopPublicVideoWatch(v);});
+      v.addEventListener('ended',()=>stopPublicVideoWatch(v));
     });
     const seen=new Set();
     const io=new IntersectionObserver(es=>es.forEach(e=>{
       const v=e.target.querySelector('video');
-      if(e.isIntersecting&&e.intersectionRatio>.6){if(v){v.playbackRate=Number(sessionStorage.getItem('valex_video_speed')||1);v.play().catch(()=>{});}const id=e.target.dataset.id;if(!seen.has(id)){seen.add(id);if(e.target.dataset.kind==='product')sb.rpc('count_view',{p:id});}}
+      if(e.isIntersecting&&e.intersectionRatio>.6){if(v){v.playbackRate=Number(sessionStorage.getItem('valex_video_speed')||1);v.play().catch(()=>{});}const id=e.target.dataset.id;if(!seen.has(id)){seen.add(id);if(e.target.dataset.kind==='product')countContentView('product',id);}}
       else if(v){flushFeedWatch(e.target,v,true,false);v.pause();}
     }),{threshold:[0,.6,1]});
     V._feedIO=io;
@@ -5494,7 +5534,7 @@ Object.assign(V,{
       .select('*, shops(*), categories!products_category_id_fkey(*), product_variants(*), product_images(*)')
       .eq('id',id).maybeSingle();
     if(error||!p){fail(error||new Error('Produit introuvable ou pas encore visible'),'Produit');go('#/');return;}
-    sb.rpc('count_view',{p:id});
+    countContentView('product',id);
     const shop=p.shops||{}, cat=p.categories||{};
     const variants=(p.product_variants||[]).sort((a,b)=>a.position-b.position);
     const storedImages=(p.product_images||[]).sort((a,b)=>(b.is_primary-a.is_primary)||(a.position-b.position));
@@ -5995,9 +6035,55 @@ Object.assign(I,{
 const PX=p=>p.min_price_cents!=null?p.min_price_cents:p.base_price_cents;
 const OFF=p=>p.compare_at_cents&&PX(p)&&p.compare_at_cents>PX(p)?Math.round((1-PX(p)/p.compare_at_cents)*100):0;
 const AUD={tous:'Tous',femme:'Femmes',homme:'Hommes',enfant:'Enfants',chaussures:'Chaussures'};
-const SORTS=[['pert','Pertinence'],['recent','Plus récents'],['asc','Prix croissant'],['desc','Prix décroissant'],['ventes','Plus vendus']];
+const SORTS=[
+  ['pert','Plus pertinents'],['recent','Plus récents'],['asc','Prix le plus bas'],
+  ['desc','Prix le plus élevé'],['ventes','Meilleures ventes'],['vues','Plus consultés'],
+  ['notes','Mieux notés'],['deals','Meilleures réductions']
+];
 const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d;}catch(e){return d;}},
           set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}};
+function analyticsVisitorId(){
+  const key='valex_analytics_visitor';
+  const makeId=()=>{
+    if(crypto&&crypto.randomUUID)return crypto.randomUUID();
+    const bytes=new Uint8Array(16);crypto.getRandomValues(bytes);
+    bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;
+    const h=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+    return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);
+  };
+  try{let id=localStorage.getItem(key);if(!id){id=makeId();localStorage.setItem(key,id);}return id;}
+  catch(_){try{let id=sessionStorage.getItem(key);if(!id){id=makeId();sessionStorage.setItem(key,id);}return id;}
+    catch(__){return makeId();}}
+}
+async function countContentView(type,id){
+  if(!id)return false;
+  const args={p_type:type,p_id:id,p_visitor:analyticsVisitorId()};
+  try{
+    const {error}=await sb.rpc('count_content_view',args);
+    if(!error)return true;
+    if(type==='product'){
+      const fallback=await countContentView('product',id);
+      if(!fallback.error)return true;
+    }
+    console.warn('[VAlex] comptage de vue',error);return false;
+  }catch(error){
+    if(type==='product'){
+      try{const fallback=await countContentView('product',id);if(!fallback.error)return true;}catch(_){}
+    }
+    console.warn('[VAlex] comptage de vue',error);return false;
+  }
+}
+function downloadExcelCsv(filename,headers,rows){
+  const cell=value=>{
+    const text=String(value==null?'':value);
+    const safe=typeof value==='string'&&/^\\s*[=+@-]/.test(value)?"'"+text:text;
+    return '"'+safe.replace(/"/g,'""')+'"';
+  };
+  const csv='\\uFEFF'+[headers,...rows].map(row=>row.map(cell).join(';')).join('\\r\\n');
+  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  const a=document.createElement('a');a.href=url;a.download=filename;a.hidden=true;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
 /* Lien de parrainage : ?ref=CODE peut arriver avant le dièse
    (lien court) ou dans le dièse (#/devenir-vendeur?ref=CODE).
    Le code est gardé sur le téléphone et préremplit le formulaire.
@@ -6032,9 +6118,14 @@ function sortList(list,s,q){
   else if(s==='asc')a.sort((x,y)=>PX(x)-PX(y));
   else if(s==='desc')a.sort((x,y)=>PX(y)-PX(x));
   else if(s==='ventes')a.sort((x,y)=>(y.sold_count||0)-(x.sold_count||0));
-  else { const t=(q||'').toLowerCase();
-    const sc=p=>(t&&String(p.title).toLowerCase().includes(t)?1000:0)+(p.sold_count||0)*5+(p.views||0)/10;
-    a.sort((x,y)=>sc(y)-sc(x)); }
+  else if(s==='vues')a.sort((x,y)=>(y.views||0)-(x.views||0));
+  else if(s==='notes')a.sort((x,y)=>(y.rating_avg||0)-(x.rating_avg||0)||(y.rating_count||0)-(x.rating_count||0));
+  else if(s==='deals')a.sort((x,y)=>OFF(y)-OFF(x));
+  else {const t=(q||'').toLowerCase();
+    const score=p=>(t&&String(p.title).toLowerCase()===t?10000:0)
+      +(t&&String(p.title).toLowerCase().includes(t)?5000:0)
+      +(p.sold_count||0)*5+(p.rating_avg||0)*10+(p.views||0)/100;
+    a.sort((x,y)=>score(y)-score(x));}
   return a;
 }
 function remember(p){ const h=LS.get('valex_vus',[]).filter(x=>x!==p); h.unshift(p); LS.set('valex_vus',h.slice(0,40)); }
@@ -6062,14 +6153,48 @@ pcard=function(p,i){
     '<span class="pc-sh">'+(p.shop_founder?'<span class="vf">'+ico('shield',2.2)+'</span>':'')+esc(p.shop_name||'')+(p.shop_city?' · '+esc(p.shop_city):'')+'</span>'+
     '</span></div>';
 };
+const PRODUCT_CARD_VIEWED=new Set();
+const PRODUCT_CARD_VIEW_TIMERS=new WeakMap();
+let PRODUCT_CARD_VIEW_IO=null;
+function observeProductCardViews(){
+  if(!('IntersectionObserver' in window))return;
+  if(!PRODUCT_CARD_VIEW_IO){
+    PRODUCT_CARD_VIEW_IO=new IntersectionObserver(entries=>entries.forEach(entry=>{
+      const card=entry.target,id=card.dataset.p;
+      if(!id||card.dataset.viewCounted==='1'||PRODUCT_CARD_VIEWED.has(id))return;
+      if(entry.isIntersecting&&entry.intersectionRatio>=.55){
+        if(PRODUCT_CARD_VIEW_TIMERS.has(card))return;
+        const timer=setTimeout(async()=>{
+          PRODUCT_CARD_VIEW_TIMERS.delete(card);
+          if(!card.isConnected||document.visibilityState==='hidden')return;
+          const r=card.getBoundingClientRect();
+          const visibleW=Math.max(0,Math.min(r.right,innerWidth)-Math.max(r.left,0));
+          const visibleH=Math.max(0,Math.min(r.bottom,innerHeight)-Math.max(r.top,0));
+          const ratio=r.width&&r.height?(visibleW*visibleH)/(r.width*r.height):0;
+          if(ratio<.55)return;
+          if(await countContentView('product',id)){PRODUCT_CARD_VIEWED.add(id);card.dataset.viewCounted='1';}
+        },1200);
+        PRODUCT_CARD_VIEW_TIMERS.set(card,timer);
+      }else{
+        const timer=PRODUCT_CARD_VIEW_TIMERS.get(card);
+        if(timer){clearTimeout(timer);PRODUCT_CARD_VIEW_TIMERS.delete(card);}
+      }
+    }),{threshold:[0,.55,.75,1]});
+  }
+  $('.pcard[data-p]').forEach(card=>{
+    if(card.dataset.viewObserved==='1')return;
+    card.dataset.viewObserved='1';PRODUCT_CARD_VIEW_IO.observe(card);
+  });
+}
 bindCards=function(){
-  $$('.pcard').forEach(c=>{c.onclick=e=>{ if(e.target.closest('.qadd'))return; go('#/produit/'+c.dataset.p); };
+  $('.pcard').forEach(c=>{c.onclick=e=>{ if(e.target.closest('.qadd'))return; go('#/produit/'+c.dataset.p); };
     c.onkeydown=e=>{if(e.key==='Enter')go('#/produit/'+c.dataset.p);};});
-  $$('.qadd').forEach(b=>b.onclick=async e=>{e.stopPropagation();
+  $('.qadd').forEach(b=>b.onclick=async e=>{e.stopPropagation();
     const {data}=await sb.from('product_variants').select('*').eq('product_id',b.dataset.qa);
     const ok=(data||[]).filter(v=>v.stock>0);
     if(ok.length===1){cartAdd(ok[0].id,1);toast('Ajouté au panier.');b.classList.add('done');setTimeout(()=>b.classList.remove('done'),900);}
     else go('#/produit/'+b.dataset.qa+'?choix');});
+  observeProductCardViews();
 };
 
 /* ---------- barre du bas : 5 onglets fixes (CAHIER §2) ---------- */
@@ -6229,43 +6354,127 @@ Object.assign(V,{
   async _listing(o){
     const routeToken=location.hash,renderSeq=V._skSeq;
     let runSeq=0;
-    const f=Object.assign({sort:o.q?'pert':'pert',min:'',max:'',city:'',promo:false,stock:false,aud:''},LS.get('valex_filters',{}),{sub:o.sub||''});
+    const f=Object.assign({
+      sort:o.q?'pert':'pert',min:'',max:'',city:'',promo:false,stock:false,aud:'',
+      verified:false,video:false,bundle:false,minRating:''
+    },LS.get('valex_filters',{}),{sub:o.sub||''});
     const host=$('#lst');if(!host)return;
-    const paintBar=()=>{const n=['min','max','city','aud'].filter(k=>f[k]).length+(f.promo?1:0)+(f.stock?1:0);
-      $('#lbar').innerHTML='<label class="sortsel">'+ico('trend',2)+'<select id="fSort">'+SORTS.map(([k,l])=>'<option value="'+k+'"'+(k===f.sort?' selected':'')+'>'+l+'</option>').join('')+'</select></label>'+
-        '<button class="chip'+(n?' on':'')+'" id="fBtn">'+ico('filter',2)+'Filtres'+(n?' ('+n+')':'')+'</button>'+
-        (f.promo?'<button class="chip on" data-rm="promo">En promo ×</button>':'')+(f.stock?'<button class="chip on" data-rm="stock">Disponible ×</button>':'');
+    const activeCount=()=>['min','max','city','aud','minRating'].filter(k=>f[k]).length+
+      ['promo','stock','verified','video','bundle'].filter(k=>f[k]).length;
+    const paintBar=()=>{
+      const n=activeCount();
+      $('#lbar').innerHTML='<label class="sortsel">'+ico('trend',2)+'<select id="fSort">'+
+        SORTS.map(([k,l])=>'<option value="'+k+'"'+(k===f.sort?' selected':'')+'>'+l+'</option>').join('')+
+        '</select></label><button class="chip'+(n?' on':'')+'" id="fBtn">'+ico('filter',2)+
+        'Filtres'+(n?' ('+n+')':'')+'</button>'+
+        (f.promo?'<button class="chip on" data-rm="promo">En promo ×</button>':'')+
+        (f.stock?'<button class="chip on" data-rm="stock">Disponible ×</button>':'')+
+        (f.verified?'<button class="chip on" data-rm="verified">Boutiques vérifiées ×</button>':'')+
+        (f.video?'<button class="chip on" data-rm="video">Avec vidéo ×</button>':'')+
+        (f.bundle?'<button class="chip on" data-rm="bundle">Offres par lot ×</button>':'');
       $('#fSort').onchange=e=>{f.sort=e.target.value;save();run();};
       $('#fBtn').onclick=sheet;
-      $$('[data-rm]').forEach(b=>b.onclick=()=>{f[b.dataset.rm]=false;save();run();});};
-    const save=()=>LS.set('valex_filters',{sort:f.sort,min:f.min,max:f.max,city:f.city,promo:f.promo,stock:f.stock,aud:f.aud});
+      $$('[data-rm]').forEach(b=>b.onclick=()=>{f[b.dataset.rm]=false;save();run();});
+    };
+    const save=()=>LS.set('valex_filters',{
+      sort:f.sort,min:f.min,max:f.max,city:f.city,promo:f.promo,stock:f.stock,aud:f.aud,
+      verified:f.verified,video:f.video,bundle:f.bundle,minRating:f.minRating
+    });
     async function run(){
-      const thisRun=++runSeq;
-      paintBar(); host.innerHTML=skeleton(4);
-      let list=await fetchCatalog({rayon:o.rayon,sub:f.sub||undefined,text:o.q||undefined,city:f.city||undefined,inStock:f.stock,limit:200});
+      const thisRun=++runSeq;paintBar();host.innerHTML=skeleton(4);
+      const sortMap={
+        pert:'relevance',recent:'recent',asc:'price_asc',desc:'price_desc',
+        ventes:'best_selling',vues:'most_viewed',notes:'top_rated',deals:'best_discount'
+      };
+      const min=String(f.min||'').trim(),max=String(f.max||'').trim();
+      let list=[],usedServerSearch=false;
+      try{
+        const {data,error}=await sb.rpc('catalog_search',{
+          p_text:o.q||null,p_rayon:o.rayon||null,p_sub:f.sub||null,p_city:f.city||null,
+          p_min_price:min&&Number.isFinite(Number(min))?Math.round(Number(min)*100):null,
+          p_max_price:max&&Number.isFinite(Number(max))?Math.round(Number(max)*100):null,
+          p_audience:f.aud||null,p_promo:!!f.promo,p_stock:!!f.stock,
+          p_verified:!!f.verified,p_video:!!f.video,
+          p_min_rating:f.minRating?Number(f.minRating):null,
+          p_bundle_offer:!!f.bundle,p_sort:sortMap[f.sort]||'relevance',
+          p_limit:200,p_offset:0
+        });
+        if(error)throw error;
+        list=data||[];usedServerSearch=true;
+      }catch(error){
+        console.warn('[VAlex] recherche optimisée indisponible, mode de compatibilité utilisé',error);
+        list=await fetchCatalog({
+          rayon:o.rayon,sub:f.sub||undefined,text:o.q||undefined,
+          city:f.city||undefined,inStock:f.stock,limit:200
+        });
+      }
       if(location.hash!==routeToken||renderSeq!==V._skSeq||thisRun!==runSeq)return;
-      if(f.min)list=list.filter(p=>PX(p)>=Number(f.min)*100);
-      if(f.max)list=list.filter(p=>PX(p)<=Number(f.max)*100);
-      if(f.promo)list=list.filter(p=>OFF(p)>=5);
-      if(f.aud)list=list.filter(p=>p.audience===f.aud||p.audience==='mixte');
+      if(!usedServerSearch){
+        if(min)list=list.filter(p=>PX(p)>=Number(min)*100);
+        if(max)list=list.filter(p=>PX(p)<=Number(max)*100);
+        if(f.promo)list=list.filter(p=>OFF(p)>=5);
+        if(f.aud)list=list.filter(p=>p.audience===f.aud||p.audience==='mixte');
+        if(f.verified)list=list.filter(p=>!!p.shop_verified);
+        if(f.video)list=list.filter(p=>!!p.video_path);
+        if(f.minRating)list=list.filter(p=>(p.rating_count||0)>0&&(p.rating_avg||0)>=Number(f.minRating));
+        if(f.bundle&&list.length){
+          const ids=list.map(p=>p.id);
+          const {data:variants,error}=await sb.from('product_variants')
+            .select('product_id,price_cents,lot3_cents,lot12_cents').in('product_id',ids);
+          if(error)console.warn('[VAlex] filtre des offres par lot',error);
+          else{
+            const eligible=new Set((variants||[]).filter(v=>
+              (v.lot3_cents>0&&v.lot3_cents<v.price_cents*3)||
+              (v.lot12_cents>0&&v.lot12_cents<v.price_cents*12)
+            ).map(v=>v.product_id));
+            list=list.filter(p=>eligible.has(p.id));
+          }
+        }
+        list=sortList(list,f.sort,o.q);
+      }
+      if(location.hash!==routeToken||renderSeq!==V._skSeq||thisRun!==runSeq)return;
       computeRanks(list);
-      list=sortList(list,f.sort,o.q);
       if(o.count)o.count(list.length);
-      host.innerHTML=list.length?grid(list):'<div class="card"><div class="empty"><div class="empty__ic">'+ico('search')+'</div><h3>Rien ne correspond</h3><p>Essayez d\'enlever un filtre ou un mot plus simple.</p></div></div>';
+      host.innerHTML=list.length?grid(list):
+        '<div class="card"><div class="empty"><div class="empty__ic">'+ico('search')+
+        '</div><h3>Rien ne correspond</h3><p>Essayez d\\'enlever un filtre ou un mot plus simple.</p></div></div>';
       bindCards();
     }
     function sheet(){
-      const cities=Object.values(DEPTS).flat().sort();
+      const cities=Array.from(new Set(Object.values(DEPTS).flat())).sort();
       ask({title:'Filtres',ok:'Voir les résultats',cancel:'Tout effacer',body:
-        '<div class="row2"><div class="field"><label for="fMin">Prix min (GDS)</label><input type="number" id="fMin" inputmode="numeric" value="'+esc(f.min)+'"></div>'+
-        '<div class="field"><label for="fMax">Prix max (GDS)</label><input type="number" id="fMax" inputmode="numeric" value="'+esc(f.max)+'"></div></div>'+
-        '<div class="field"><label for="fAud">Pour qui</label><select id="fAud"><option value="">Tout le monde</option><option value="femme"'+(f.aud==='femme'?' selected':'')+'>Femmes</option><option value="homme"'+(f.aud==='homme'?' selected':'')+'>Hommes</option><option value="enfant"'+(f.aud==='enfant'?' selected':'')+'>Enfants</option></select></div>'+
-        '<div class="field"><label for="fCity">Ville du vendeur</label><select id="fCity"><option value="">Toutes</option>'+cities.map(c=>'<option'+(c===f.city?' selected':'')+'>'+c+'</option>').join('')+'</select></div>'+
+        '<div class="row2"><div class="field"><label for="fMin">Prix minimum (GDS)</label>'+
+        '<input type="number" min="0" id="fMin" inputmode="numeric" value="'+esc(f.min)+'"></div>'+
+        '<div class="field"><label for="fMax">Prix maximum (GDS)</label>'+
+        '<input type="number" min="0" id="fMax" inputmode="numeric" value="'+esc(f.max)+'"></div></div>'+
+        '<div class="field"><label for="fAud">Public</label><select id="fAud">'+
+        '<option value="">Tout le monde</option><option value="femme"'+(f.aud==='femme'?' selected':'')+'>Femmes</option>'+
+        '<option value="homme"'+(f.aud==='homme'?' selected':'')+'>Hommes</option>'+
+        '<option value="enfant"'+(f.aud==='enfant'?' selected':'')+'>Enfants</option></select></div>'+
+        '<div class="field"><label for="fCity">Ville du vendeur</label><select id="fCity"><option value="">Toutes les villes</option>'+
+        cities.map(c=>'<option value="'+attr(c)+'"'+(c===f.city?' selected':'')+'>'+esc(c)+'</option>').join('')+
+        '</select></div>'+
+        '<div class="field"><label for="fRating">Note minimale</label><select id="fRating">'+
+        '<option value="">Toutes les notes</option>'+
+        ['3','4','4.5'].map(v=>'<option value="'+v+'"'+(String(f.minRating)===v?' selected':'')+'>'+v+' / 5 et plus</option>').join('')+
+        '</select></div>'+
         '<label class="check"><input type="checkbox" id="fPromo"'+(f.promo?' checked':'')+'> <span>En promotion</span></label>'+
-        '<label class="check" style="margin-top:8px"><input type="checkbox" id="fStock"'+(f.stock?' checked':'')+'> <span>Disponible maintenant</span></label>'}).then(yes=>{
-        if(yes){f.min=$('#fMin').value;f.max=$('#fMax').value;f.aud=$('#fAud').value;f.city=$('#fCity').value;f.promo=$('#fPromo').checked;f.stock=$('#fStock').checked;}
-        else{f.min='';f.max='';f.aud='';f.city='';f.promo=false;f.stock=false;}
-        save();run();});
+        '<label class="check" style="margin-top:8px"><input type="checkbox" id="fStock"'+(f.stock?' checked':'')+'> <span>Disponible maintenant</span></label>'+
+        '<label class="check" style="margin-top:8px"><input type="checkbox" id="fVerified"'+(f.verified?' checked':'')+'> <span>Boutiques vérifiées uniquement</span></label>'+
+        '<label class="check" style="margin-top:8px"><input type="checkbox" id="fVideo"'+(f.video?' checked':'')+'> <span>Produits avec vidéo</span></label>'+
+        '<label class="check" style="margin-top:8px"><input type="checkbox" id="fBundle"'+(f.bundle?' checked':'')+'> <span>Prix réduits par lot de 3 ou 12</span></label>'
+      }).then(yes=>{
+        if(yes){
+          f.min=$('#fMin').value;f.max=$('#fMax').value;f.aud=$('#fAud').value;
+          f.city=$('#fCity').value;f.minRating=$('#fRating').value;
+          f.promo=$('#fPromo').checked;f.stock=$('#fStock').checked;
+          f.verified=$('#fVerified').checked;f.video=$('#fVideo').checked;f.bundle=$('#fBundle').checked;
+        }else{
+          f.min='';f.max='';f.aud='';f.city='';f.minRating='';
+          f.promo=false;f.stock=false;f.verified=false;f.video=false;f.bundle=false;
+        }
+        save();run();
+      });
     }
     o.setSub=s=>{f.sub=s;run();};
     run();
@@ -6809,7 +7018,7 @@ V.product=async function(id){
   const {data:p,error}=await sb.from('products').select('*, shops(*), categories!products_category_id_fkey(*), product_variants(*), product_images(*)').eq('id',id).maybeSingle();
   if(location.hash!==routeToken)return;
   if(error||!p){fail(error||new Error('Produit introuvable ou pas encore visible'),'Produit');go('#/');return;}
-  sb.rpc('count_view',{p:id});
+  countContentView('product',id);
   const shop=p.shops||{}, cat=p.categories||{};
   const variants=(p.product_variants||[]).sort((a,b)=>a.position-b.position);
   const storedImages=(p.product_images||[]).sort((a,b)=>(b.is_primary-a.is_primary)||(a.position-b.position));
@@ -7781,7 +7990,7 @@ V.dash=async function(){
    --------------------------------------------------------- */
 V.stats=async function(){
   const days=+(sessionStorage.getItem('valex_sd')||30);
-  this.set('<div class="phead enter"><div class="phead__t"><h1>Statistiques</h1><p>Ce qui marche dans votre boutique, jour par jour.</p></div></div>'+
+  this.set('<div class="phead enter"><div class="phead__t"><h1>Statistiques</h1><p>Ce qui marche dans votre boutique, jour par jour.</p></div><button type="button" class="btn" id="exportStatsExcel">Exporter Excel</button></div>'+
     '<div class="seg" id="sdays">'+[7,30,90].map(d=>'<button data-d="'+attr(d)+'" class="'+(d===days?'on':'')+'">'+d+' jours</button>').join('')+'</div><div id="sres">'+skeleton(2,'stats')+'</div>');
   $$('#sdays button').forEach(b=>b.onclick=()=>{ if(+b.dataset.d===90&&!isPro(S.shop.pro_until)){toast('Les statistiques sur 90 jours sont réservées aux boutiques Pro déjà activées.');return;} sessionStorage.setItem('valex_sd',b.dataset.d); V.stats(); });
   const {data:st,error}=await sb.rpc('shop_stats',{p_days:days}); if(error)return fail(error,'Statistiques');
@@ -7816,6 +8025,15 @@ V.stats=async function(){
       lock('D\'où viennent vos clients',hbars([{k:'Nord',n:12},{k:'Ouest',n:7},{k:'Artibonite',n:3}]))+lock('Clients fidèles et articles réclamés','<b class="bigk">8</b>');
   }
   $('#sres').innerHTML=h;
+  const exportStatsButton=$('#exportStatsExcel');
+  if(exportStatsButton)exportStatsButton.onclick=()=>{
+    const rows=[
+      ...ser.map(x=>['Jour',x.x,(Number(x.r||0)/100).toFixed(2).replace('.',','),x.o,x.v,'']),
+      ...(s.top||[]).map(x=>['Produit',x.title||'','','',x.views||0,x.sold||0])
+    ];
+    downloadExcelCsv('valex-statistiques-'+days+'-jours-'+new Date().toISOString().slice(0,10)+'.csv',
+      ['Type','Date ou produit','Ventes (GDS)','Commandes','Vues','Articles vendus'],rows);
+  };
   bindChart('rev',ser,x=>x.x+' : <b>'+gds(x.r)+'</b> · '+x.o+' commande'+(x.o>1?'s':''));
   bindChart('vo',ser,x=>x.x+' : <b>'+x.v+'</b> vues · <b>'+x.o+'</b> commande'+(x.o>1?'s':''));
 };
@@ -8375,7 +8593,7 @@ V.chat=async function(cid){
   this.set('<div class="chat"><div class="privnote">'+ico('lock',2)+'<span>Accès réservé aux participants autorisés. Les liens des photos expirent après 10 minutes. Ne payez jamais en dehors d’une commande VAlex.</span></div>'+productCard+
     '<div class="msgs" id="msgs" aria-live="polite"><div class="spin" style="margin:20px auto"></div></div>'+
     '<div class="quick" id="quick">'+(asSeller?['Oui, disponible.','Je vous livre demain.','Quelle taille voulez-vous ?','Merci pour votre commande !']:['Est-ce disponible ?','Quelles tailles avez-vous ?','Vous livrez où ?','Prix pour 3 ?']).map(q=>'<button type="button">'+esc(q)+'</button>').join('')+'</div>'+
-    '<div class="composer"><button type="button" id="mAttach" aria-label="Joindre une photo">'+ico('image',2)+'</button><input id="mFile" type="file" accept="image/*,audio/*" hidden><button type="button" id="mRecord" aria-label="Enregistrer un message vocal" title="Message vocal">'+ico('mic',2)+'</button><textarea id="mIn" rows="1" maxlength="2000" placeholder="Votre message…"></textarea><button type="button" id="mGo" aria-label="Envoyer">'+ico('send',2.2)+'</button></div><div class="chat-file-note" id="mFileNote" aria-live="polite"></div></div>');
+    '<div class="composer"><button type="button" id="mAttach" aria-label="Joindre une photo">'+ico('image',2)+'</button><input id="mFile" type="file" accept="image/*,audio/*,.xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" hidden><button type="button" id="mRecord" aria-label="Enregistrer un message vocal" title="Message vocal">'+ico('mic',2)+'</button><textarea id="mIn" rows="1" maxlength="2000" placeholder="Votre message…"></textarea><button type="button" id="mGo" aria-label="Envoyer">'+ico('send',2.2)+'</button></div><div class="chat-file-note" id="mFileNote" aria-live="polite"></div></div>');
   document.body.classList.add('inchat');
   const d=sessionStorage.getItem('valex_draft_'+cid); if(d){$('#mIn').value=d; sessionStorage.removeItem('valex_draft_'+cid);}
   let last=0, loading=false;
@@ -8390,8 +8608,15 @@ V.chat=async function(cid){
     /^audio\/(webm|ogg|mp4|mpeg|wav|aac)(;|$)/i.test(String(file.type||'')) ||
     /\.(webm|ogg|m4a|mp3|wav|aac)$/i.test(String(file.name||''))
   );
-  const isMessageAttachment=file=>isMessageImage(file)||isMessageAudio(file);
+  const spreadsheetMimeByExt={
+    xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    xls:'application/vnd.ms-excel',csv:'text/csv'
+  };
+  const spreadsheetExt=file=>String(file&&file.name||'').split('.').pop().toLowerCase();
+  const isMessageSpreadsheet=file=>!!file&&!!spreadsheetMimeByExt[spreadsheetExt(file)];
+  const isMessageAttachment=file=>isMessageImage(file)||isMessageAudio(file)||isMessageSpreadsheet(file);
   const audioExtension=mime=>/ogg/i.test(mime)?'ogg':/mp4/i.test(mime)?'m4a':/mpeg/i.test(mime)?'mp3':/wav/i.test(mime)?'wav':/aac/i.test(mime)?'aac':'webm';
+  const safeAttachmentName=file=>String(file&&file.name||'Fichier joint').replace(/[\\/\\x00-\\x1f\\x7f]/g,'_').trim().slice(0,160)||'Fichier joint';
   const paint=async rows=>{
     if(!last)box.innerHTML='';
     if(!rows.length){ if(!last)box.innerHTML='<p class="t-small" style="text-align:center;padding:20px">Écrivez le premier message.</p>'; return; }
@@ -8401,8 +8626,15 @@ V.chat=async function(cid){
         try{
           const {data,error}=await sb.storage.from('message-attachments').createSignedUrl(m.attachment_path,86400);
           if(!error&&data&&data.signedUrl){
-            if(String(m.attachment_mime||'').startsWith('audio/')) image='<audio class="msg-audio" controls preload="metadata" src="'+attr(data.signedUrl)+'"></audio><a class="msg-download" href="'+attr(data.signedUrl+(data.signedUrl.includes('?')?'&':'?')+'download=valex-audio.'+audioExtension(m.attachment_mime))+'">Télécharger l’audio</a>';
-            else image='<button type="button" class="msg-image-open" aria-label="Ouvrir la photo en grand"><img class="msg-attachment" src="'+attr(data.signedUrl)+'" alt="Photo jointe" loading="lazy"></button><a class="msg-download" href="'+attr(data.signedUrl+(data.signedUrl.includes('?')?'&':'?')+'download=valex-photo.jpg')+'">Télécharger la photo</a>';
+            const mime=String(m.attachment_mime||'').toLowerCase();
+            if(mime.startsWith('audio/')) image='<audio class="msg-audio" controls preload="metadata" src="'+attr(data.signedUrl)+'"></audio><a class="msg-download" href="'+attr(data.signedUrl+(data.signedUrl.includes('?')?'&':'?')+'download=valex-audio.'+audioExtension(m.attachment_mime))+'">Télécharger l’audio</a>';
+            else if(mime.includes('spreadsheet')||mime==='application/vnd.ms-excel'||mime==='text/csv'){
+              const filename=safeAttachmentName({name:m.attachment_filename||(mime==='text/csv'?'tableau.csv':mime==='application/vnd.ms-excel'?'tableau.xls':'tableau.xlsx')});
+              const extension=filename.split('.').pop().toUpperCase();
+              const size=Math.max(1,Math.ceil((Number(m.attachment_size_bytes)||0)/1024));
+              const downloadUrl=data.signedUrl+(data.signedUrl.includes('?')?'&':'?')+'download='+encodeURIComponent(filename);
+              image='<a class="msg-document" href="'+attr(downloadUrl)+'" download="'+attr(filename)+'"><b class="msg-document__type">'+esc(extension)+'</b><span><strong>'+esc(filename)+'</strong><small>Document Excel · '+size+' Ko</small></span><em>Télécharger</em></a>';
+            }else image='<button type="button" class="msg-image-open" aria-label="Ouvrir la photo en grand"><img class="msg-attachment" src="'+attr(data.signedUrl)+'" alt="Photo jointe" loading="lazy"></button><a class="msg-download" href="'+attr(data.signedUrl+(data.signedUrl.includes('?')?'&':'?')+'download=valex-photo.jpg')+'">Télécharger la photo</a>';
           }
         }catch(_){}
       }
@@ -8487,11 +8719,12 @@ V.chat=async function(cid){
   fileInput.addEventListener('change',()=>{
     const file=fileInput.files&&fileInput.files[0];
     if(!file){$('#mFileNote').textContent='';return;}
-    if(!isMessageAttachment(file)||file.size>(isMessageAudio(file)?MAX_MESSAGE_IMAGE_UPLOAD:MAX_MESSAGE_IMAGE_INPUT)){
-      fileInput.value='';$('#mFileNote').textContent='Choisissez une photo (20 Mo max.) ou un audio (5 Mo max.).';return;
+    const image=isMessageImage(file),audio=isMessageAudio(file),spreadsheet=isMessageSpreadsheet(file);
+    if(!isMessageAttachment(file)||file.size>(image?MAX_MESSAGE_IMAGE_INPUT:MAX_MESSAGE_IMAGE_UPLOAD)){
+      fileInput.value='';$('#mFileNote').textContent='Choisissez une photo (20 Mo max.), un audio (5 Mo max.) ou un fichier Excel/CSV (5 Mo max.).';return;
     }
     recordedAudioFile=null;
-    $('#mFileNote').textContent=(isMessageAudio(file)?'Audio prêt : ':'Photo prête : ')+file.name+(isMessageImage(file)?' · compression automatique à l’envoi.':'');
+    $('#mFileNote').textContent=(audio?'Audio prêt : ':spreadsheet?'Fichier Excel prêt : ':'Photo prête : ')+file.name+(image?' · compression automatique à l’envoi.':'');
   });
   function uuid(){
     if(window.crypto&&window.crypto.randomUUID)return window.crypto.randomUUID();
@@ -8503,30 +8736,34 @@ V.chat=async function(cid){
   const send=async()=>{
     const text=input.value.trim(),file=(fileInput.files&&fileInput.files[0])||recordedAudioFile;
     if(!text&&!file)return;
-    if(file&&(!isMessageAttachment(file)||file.size>(isMessageAudio(file)?MAX_MESSAGE_IMAGE_UPLOAD:MAX_MESSAGE_IMAGE_INPUT))){
+    if(file&&(!isMessageAttachment(file)||file.size>(isMessageImage(file)?MAX_MESSAGE_IMAGE_INPUT:MAX_MESSAGE_IMAGE_UPLOAD))){
       $('#mFileNote').textContent='Pièce jointe non prise en charge ou trop volumineuse.';return;
     }
     if(/(\d[\s.-]?){8,}|wa\.me|whats ?app|moncash\s*\d/i.test(text)&&!await ask({title:'Prudence',body:'<p>Vous partagez un numéro ou un autre moyen de contact. Les demandes de paiement hors VAlex peuvent vous faire perdre la protection de la commande.</p>',ok:'Envoyer quand même',cancel:'Modifier'}))return;
     sendButton.disabled=true;$('#mAttach').disabled=true;$('#mRecord').disabled=true;
     let path=null,uploadFile=null,uploadMime=null;
     try{
+      let attachmentFilename=null;
       if(file){
-        const audio=isMessageAudio(file);
-        uploadFile=audio?file:await shrink(file,1600);
+        const audio=isMessageAudio(file),spreadsheet=isMessageSpreadsheet(file);
+        uploadFile=(audio||spreadsheet)?file:await shrink(file,1600);
         if(!uploadFile||uploadFile.size>MAX_MESSAGE_IMAGE_UPLOAD)throw new Error('La pièce jointe dépasse 5 Mo après préparation.');
         const originalType=String(file.type||'').toLowerCase().split(';')[0];
         const originalExt=String(file.name||'').split('.').pop().toLowerCase();
         const inferredType=originalType||({jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',heic:'image/heic',heif:'image/heif',webm:'audio/webm',ogg:'audio/ogg',m4a:'audio/mp4',mp3:'audio/mpeg',wav:'audio/wav',aac:'audio/aac'}[originalExt]||'');
-        uploadMime=String(uploadFile.type||inferredType).toLowerCase().split(';')[0];
-        const ext=audio?audioExtension(uploadMime):(uploadMime==='image/jpeg'?'jpg':uploadMime==='image/png'?'png':uploadMime==='image/webp'?'webp':null);
-        if(!ext||(!audio&&!['image/jpeg','image/png','image/webp'].includes(uploadMime)))throw new Error('Format non pris en charge. Utilisez JPG, PNG, WebP ou un audio WebM, OGG ou MP4.');
+        uploadMime=spreadsheet?spreadsheetMimeByExt[originalExt]:String(uploadFile.type||inferredType).toLowerCase().split(';')[0];
+        const ext=spreadsheet?originalExt:(audio?audioExtension(uploadMime):(uploadMime==='image/jpeg'?'jpg':uploadMime==='image/png'?'png':uploadMime==='image/webp'?'webp':null));
+        if(!ext||(!spreadsheet&&!audio&&!['image/jpeg','image/png','image/webp'].includes(uploadMime)))throw new Error('Format non pris en charge. Utilisez JPG, PNG, WebP, audio ou Excel/CSV.');
+        attachmentFilename=safeAttachmentName(file);
         path=S.user.id+'/'+cid+'/'+uuid()+'.'+ext;
         const {error:uploadError}=await sb.storage.from('message-attachments').upload(path,uploadFile,{cacheControl:'3600',contentType:uploadMime,upsert:false});
         if(uploadError)throw uploadError;
       }
+      const messageBody=text||(isMessageSpreadsheet(file)?'Fichier Excel : '+attachmentFilename:'');
       const {error:insertError}=await sb.from('messages').insert({
-        conversation_id:cid,sender_id:S.user.id,body:text,ref_product:c.product_id||null,
-        attachment_path:path,attachment_mime:uploadMime,attachment_size_bytes:uploadFile?uploadFile.size:null
+        conversation_id:cid,sender_id:S.user.id,body:messageBody,ref_product:c.product_id||null,
+        attachment_path:path,attachment_mime:uploadMime,attachment_size_bytes:uploadFile?uploadFile.size:null,
+        attachment_filename:attachmentFilename
       });
       if(insertError)throw insertError;
       input.value='';input.style.height='auto';fileInput.value='';recordedAudioFile=null;$('#mFileNote').textContent='';
