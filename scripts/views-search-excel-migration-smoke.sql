@@ -91,11 +91,11 @@ $$;
 SET ROLE authenticated;
 SELECT
   auth.uid() AS authenticated_user,
-  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/cccccccc-cccc-4ccc-8ccc-cccccccccccc.xlsx'
-    ~* ('^' || auth.uid()::text ||
-    '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](jpg|jpeg|png|webp|webm|ogg|m4a|mp3|wav|aac|xlsx|xls|csv)$')) AS path_matches,
+  split_part('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/cccccccc-cccc-4ccc-8ccc-cccccccccccc.xlsx','/',1)=auth.uid()::text AS owner_matches,
+  split_part('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/cccccccc-cccc-4ccc-8ccc-cccccccccccc.xlsx','/',2) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' AS conversation_path_matches,
+  split_part('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/cccccccc-cccc-4ccc-8ccc-cccccccccccc.xlsx','/',3) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](jpg|jpeg|png|webm|ogg|m4a|mp3|wav|aac|xlsx|xls|csv)$' AS filename_matches,
   public.in_conversation('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb') AS conversation_allowed,
-  'message-attachments' = 'message-attachments' AS bucket_matches;
+  array_length(string_to_array('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/cccccccc-cccc-4ccc-8ccc-cccccccccccc.xlsx','/'),1)=3 AS path_depth_matches;
 INSERT INTO storage.objects(bucket_id,name)
 VALUES (
   'message-attachments',
