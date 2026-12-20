@@ -2578,6 +2578,9 @@ test("la messagerie principale utilise Chat V2 tout en conservant l'ancien parco
   assert.match(html, /target\.indexOf\('v2-'\)===0/);
   assert.match(html, /account-messaging\.css\?v=20261220-chat-v2a/);
   assert.match(module, /chat_inbox/);
+  assert.match(module, /vchat2ShowNotifications/);
+  assert.match(module, /valex_inb/);
+  assert.match(module, /#\\/messages\\?tab=notifications/);
   assert.match(module, /chat_search_contacts/);
   assert.match(module, /can_message/);
   assert.match(module, /chat_start_direct/);
