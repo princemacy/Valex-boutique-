@@ -2583,9 +2583,11 @@ test("la progression de publication reste en haut et devient lisible sur mobile"
 });
 
 
+
 test("les deux tarifs de livraison sont configurables par département et préservés", () => {
   const worker = site("_worker.js");
-  const start = worker.indexOf("const appReplacements = "), end = worker.indexOf(";\\n  for (let i=0;i<appReplacements.length;i++)", start);
+  const start = worker.indexOf("const appReplacements = ");
+  const end = worker.indexOf(";\n  for (let i=0;i<appReplacements.length;i++)", start);
   assert.ok(start >= 0 && end > start);
   const rows = JSON.parse(worker.slice(start + "const appReplacements = ".length, end));
   const delivery = rows.find(([from]) => from.startsWith("  async delivery(){"));
@@ -2598,24 +2600,25 @@ test("les deux tarifs de livraison sont configurables par département et prése
 
 test("le calcul des frais utilise le département réel et le supplément produit", () => {
   const worker = site("_worker.js");
-  const start = worker.indexOf("const appReplacements = "), end = worker.indexOf(";\\n  for (let i=0;i<appReplacements.length;i++)", start);
+  const start = worker.indexOf("const appReplacements = ");
+  const end = worker.indexOf(";\n  for (let i=0;i<appReplacements.length;i++)", start);
   const rows = JSON.parse(worker.slice(start + "const appReplacements = ".length, end));
   const ship = rows.find(([from]) => from.startsWith("function shipFor(items,d,dep)"));
   assert.ok(ship);
   assert.match(ship[1], /d\.dept_fees/);
   assert.match(ship[1], /d\.fee_cents/);
   assert.match(ship[1], /ship_fee_cents/);
-  assert.match(ship[1], /'separate','zones'/);
+  assert.match(ship[1], /separate.*zones/);
 });
 
-test("le panier et la fiche produit affichent les frais appliqués à l'acheteur", () => {
+test("le panier et les fiches publiques affichent les frais appliqués à l'acheteur", () => {
   const worker = site("_worker.js");
-  const start = worker.indexOf("const appReplacements = "), end = worker.indexOf(";\\n  for (let i=0;i<appReplacements.length;i++)", start);
+  const start = worker.indexOf("const appReplacements = ");
+  const end = worker.indexOf(";\n  for (let i=0;i<appReplacements.length;i++)", start);
   const rows = JSON.parse(worker.slice(start + "const appReplacements = ".length, end));
   assert.ok(rows.some(([from,to]) => from.includes("function totals(){let sub=0,ship=0,n=0") && to.includes("shipFor(on,delivery,departmentForEstimate(g))")));
-  assert.ok(rows.some(([from,to]) => from.includes("const dText=del?") && to.includes("Dans les autres départements")));
+  assert.equal(rows.filter(([from,to]) => from.includes("const dText=del?") && to.includes("Dans les autres départements")).length, 3);
   assert.ok(rows.some(([from,to]) => from.includes("dfee!=null") && to.includes("shipFor([{products:pr}],dl")));
-});
 });
 
 test("les paramètres de livraison sont mis à jour avec le cache public v73", () => {
