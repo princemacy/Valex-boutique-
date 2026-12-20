@@ -49,7 +49,10 @@ test("For You video feed uses the staged database ranking algorithm and records 
   for (const fragment of [
     "const algorithmFeed=viewMode==='pour'&&tab==='pour'",
     "sb.rpc('feed_get'",
-    "p_types:['video']",
+    "p_types:['video','product']",
+    "row.kind==='video'",
+    "row.kind==='product'",
+    "p_content_type:item.dataset.feedType||'video'",
     "sb.rpc('feed_record'",
     "feed_algorithm:true",
     "data-feed-algo=",
