@@ -6423,10 +6423,10 @@ Object.assign(V,{
             .select('product_id,price_cents,lot3_cents,lot12_cents').in('product_id',ids);
           if(error)console.warn('[VAlex] filtre des offres par lot',error);
           else{
-            const eligible=new Set((variants||[]).filter(v=>
+            const eligible=new Set((variants||[]).filter(v=>v.stock>0&&(
               (v.lot3_cents>0&&v.lot3_cents<v.price_cents*3)||
               (v.lot12_cents>0&&v.lot12_cents<v.price_cents*12)
-            ).map(v=>v.product_id));
+            )).map(v=>v.product_id));
             list=list.filter(p=>eligible.has(p.id));
           }
         }
