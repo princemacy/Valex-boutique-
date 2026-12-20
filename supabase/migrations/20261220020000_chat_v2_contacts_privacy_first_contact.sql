@@ -19,8 +19,16 @@ create unique index if not exists chat_messages_client_msg_id_uidx
 
 create index if not exists profiles_chat_display_name_prefix_idx
   on public.profiles (
-    lower(btrim(concat_ws(' ', nullif(first_name, ''), nullif(last_name, '')))) text_pattern_ops
+    lower(btrim(coalesce(nullif(first_name, ''), '') || ' ' || coalesce(nullif(last_name, ''), ''))) text_pattern_ops
   );
+
+create index if not exists profiles_chat_first_name_prefix_idx
+  on public.profiles (lower(coalesce(first_name, '')) text_pattern_ops)
+  where first_name is not null;
+
+create index if not exists profiles_chat_last_name_prefix_idx
+  on public.profiles (lower(coalesce(last_name, '')) text_pattern_ops)
+  where last_name is not null;
 
 create index if not exists profiles_chat_username_prefix_idx
   on public.profiles (lower(username) text_pattern_ops)
@@ -33,7 +41,7 @@ create index if not exists profiles_chat_valex_number_prefix_idx
 -- The phone itself is never returned by search. Only its normalized prefix is
 -- used to find a public, directory-visible profile.
 create index if not exists profiles_chat_phone_prefix_idx
-  on public.profiles ((regexp_replace(coalesce(phone, ''), '\D', '', 'g')) text_pattern_ops)
+  on public.profiles ((translate(coalesce(phone, ''), '+-(). ', '')) text_pattern_ops)
   where phone is not null;
 
 create index if not exists chat_messages_sender_created_idx
@@ -109,7 +117,9 @@ as $function$
         char_length(n.term) >= 2
         and (
           lower(coalesce(p.username, '')) like n.term || '%'
-          or lower(btrim(concat_ws(' ', nullif(p.first_name, ''), nullif(p.last_name, '')))) like n.term || '%'
+          or lower(btrim(coalesce(nullif(p.first_name, ''), '') || ' ' || coalesce(nullif(p.last_name, ''), ''))) like n.term || '%'
+          or lower(coalesce(p.first_name, '')) like n.term || '%'
+          or lower(coalesce(p.last_name, '')) like n.term || '%'
         )
       )
       or (
@@ -118,13 +128,13 @@ as $function$
       )
       or (
         char_length(n.phone_prefix) >= 4
-        and regexp_replace(coalesce(p.phone, ''), '\D', '', 'g') like n.phone_prefix || '%'
+        and translate(coalesce(p.phone, ''), '+-(). ', '') like n.phone_prefix || '%'
       )
     )
   order by
     case
       when char_length(n.number_prefix) >= 2 and p.valex_number like n.number_prefix || '%' then 0
-      when char_length(n.phone_prefix) >= 4 and regexp_replace(coalesce(p.phone, ''), '\D', '', 'g') like n.phone_prefix || '%' then 1
+      when char_length(n.phone_prefix) >= 4 and translate(coalesce(p.phone, ''), '+-(). ', '') like n.phone_prefix || '%' then 1
       else 2
     end,
     p.username
