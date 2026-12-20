@@ -89,6 +89,10 @@ export async function renderInbox(ctx) {
   ctx.topbar("back", { title: "Messages et notifications" });
   ctx.render(
     '<section class="vchat2-home">' +
+      '<nav class="vchat2-main-tabs" aria-label="Messages et notifications">' +
+        '<span class="is-active">Messages</span>' +
+        '<button type="button" id="vchat2ShowNotifications">Notifications</button>' +
+      '</nav>' +
       '<header class="vchat2-home-head">' +
         '<div><span class="vchat2-eyebrow">VALEX MESSAGES</span><h1>Vos conversations</h1><p>Retrouvez vos échanges et vos demandes de contact.</p></div>' +
         '<div class="vchat2-head-actions">' +
@@ -220,6 +224,11 @@ export async function renderInbox(ctx) {
 
   await loadData();
   renderRows();
+  const notificationsButton = document.getElementById("vchat2ShowNotifications");
+  notificationsButton && notificationsButton.addEventListener("click", () => {
+    sessionStorage.setItem("valex_inb", "notif");
+    ctx.go("#/messages?tab=notifications");
+  });
   const touchPresence = () => {
     if (!document.hidden) ctx.sb.rpc("chat_touch_presence").catch(() => {});
   };
@@ -272,8 +281,8 @@ export async function addContact(ctx) {
       '<header><span class="vchat2-eyebrow">NOUVELLE DISCUSSION</span><h1>Ajouter un contact</h1>' +
       '<p>Recherchez une personne par son nom, son identifiant ou son numéro VAlex. Les résultats apparaissent pendant votre saisie.</p></header>' +
       '<label class="vchat2-search vchat2-contact-search"><span>' + ctx.ico("search", 2) + '</span><input id="vchat2ContactQuery" type="search" autocomplete="off" spellcheck="false" placeholder="Nom, @identifiant ou numéro VAlex…"></label>' +
-      '<p class="vchat2-hint">Exemple de numéro : <strong>4871234567</strong>. Vous pouvez saisir seulement ses premiers chiffres.</p>' +
-      '<div id="vchat2ContactResults" class="vchat2-contact-results"><div class="vchat2-empty"><p>Commencez à saisir au moins deux caractères ou chiffres.</p></div></div>' +
+      '<p class="vchat2-hint">Pour un nom ou un identifiant : deux caractères suffisent. Pour un téléphone : les quatre premiers chiffres. Pour un numéro VAlex : 487 suivi d’au moins deux chiffres.</p>' +
+      '<div id="vchat2ContactResults" class="vchat2-contact-results"><div class="vchat2-empty"><p>Les résultats arrivent pendant la saisie : deux caractères pour un nom ou identifiant, quatre chiffres pour un téléphone.</p></div></div>' +
       '<a class="vchat2-shop-link" href="#/messages/boutique">Vous souhaitez écrire à une boutique ?</a>' +
       '<p class="vchat2-private-note">' + ctx.ico("shield", 2) + '<span>La recherche respecte la visibilité du profil, les blocages et les préférences de confidentialité de chaque membre.</span></p>' +
     '</section>'
@@ -379,7 +388,7 @@ export async function privacySettings(ctx) {
           '<option value="requests"' + (value.who_can_message === "requests" ? " selected" : "") + '>Demandes de message</option>' +
           '<option value="nobody"' + (value.who_can_message === "nobody" ? " selected" : "") + '>Personne</option>' +
         '</select><em id="v2WhoHelp">Tout le monde peut vous envoyer un premier message.</em></label>' +
-        '<label class="vchat2-setting-row"><span><strong>Afficher mon statut en ligne et ma dernière présence</strong><small>Lorsque cette option est désactivée, vos contacts ne voient plus votre présence ni votre dernière connexion.</small></span><input id="v2ShowOnline" type="checkbox" ' + (value.show_online ? "checked" : "") + '></label>' +
+        '<label class="vchat2-setting-row"><span><strong>Afficher mon statut en ligne et ma dernière présence</strong><small>Lorsque cette option est désactivée, vos contacts ne voient plus votre présence ni votre dernière connexion, et vous ne voyez plus non plus la leur.</small></span><input id="v2ShowOnline" type="checkbox" ' + (value.show_online ? "checked" : "") + '></label>' +
         '<label class="vchat2-setting-row"><span><strong>Accusés de lecture</strong><small>Autoriser les doubles coches bleues. Si vous les désactivez, vous ne verrez pas non plus celles des autres.</small></span><input id="v2ShowReads" type="checkbox" ' + (value.show_read_receipts ? "checked" : "") + '></label>' +
         '<div class="vchat2-setting-actions"><button class="btn btn--pri btn--wide" id="v2SavePrivacy">Enregistrer les préférences</button><span id="v2PrivacyStatus" role="status"></span></div>' +
       '</div>' +
