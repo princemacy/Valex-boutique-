@@ -286,9 +286,9 @@ ON storage.objects
 FOR INSERT TO authenticated
 WITH CHECK (
   bucket_id = 'message-attachments'
-  AND name ~* (
-    '^' || auth.uid()::text ||
-    '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](jpg|jpeg|png|webp|webm|ogg|m4a|mp3|wav|aac|xlsx|xls|csv)$'
-  )
+  AND split_part(name, '/', 1) = auth.uid()::text
+  AND array_length(string_to_array(name, '/'), 1) = 3
+  AND split_part(name, '/', 2) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+  AND split_part(name, '/', 3) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](jpg|jpeg|png|webm|ogg|m4a|mp3|wav|aac|xlsx|xls|csv)$'
   AND public.in_conversation(split_part(name, '/', 2)::uuid)
 );
