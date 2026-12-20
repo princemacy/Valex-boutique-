@@ -2479,6 +2479,7 @@ test("la messagerie principale utilise Chat V2 tout en conservant l'ancien parco
   assert.match(html, /account-messaging\.css\?v=20261220-chat-v2a/);
   assert.match(module, /chat_inbox/);
   assert.match(module, /chat_search_contacts/);
+  assert.match(module, /can_message/);
   assert.match(module, /chat_start_direct/);
   assert.match(module, /chat_thread_members/);
   assert.match(module, /chat-media/);
@@ -2490,6 +2491,9 @@ test("la messagerie principale utilise Chat V2 tout en conservant l'ancien parco
   assert.match(module, /chat_my_blocks/);
   assert.match(module, /show_in_directory/);
   assert.match(module, /show_read_receipts/);
+  assert.match(module, /chat_touch_presence/);
+  assert.match(module, /chat_last_seen/);
+  assert.doesNotMatch(module, /id="v2ShowTyping"/);
   assert.match(module, /mediaRecorder/);
   assert.doesNotMatch(module, /getUserMedia\(\{\s*video/);
   assert.doesNotMatch(module, /sticker|voice.?call|video.?call|story|statut éphémère/i);
