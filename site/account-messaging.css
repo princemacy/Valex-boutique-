@@ -544,3 +544,7 @@ body.inchat .vchat2-thread-head{position:static;flex:0 0 auto}
   .vchat2-image-open img{max-width:73vw;max-height:290px}
   .vchat2-video{width:73vw;max-height:290px}
 }
+
+.vchat2-thread-person small.is-online{color:#16824a;font-weight:800}
+.vchat2-contact-row:disabled{cursor:not-allowed;background:var(--sunk);opacity:.8}
+.vchat2-contact-row:disabled .vchat2-contact-arrow{color:var(--ink-3)}
