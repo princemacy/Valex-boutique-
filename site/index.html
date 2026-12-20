@@ -6068,7 +6068,7 @@ async function countContentView(type,id){
     console.warn('[VAlex] comptage de vue',error);return false;
   }catch(error){
     if(type==='product'){
-      try{const fallback=await countContentView('product',id);if(!fallback.error)return true;}catch(_){}
+      try{const fallback=await sb.rpc('count_view',{p:id});if(!fallback.error)return true;}catch(_){}
     }
     console.warn('[VAlex] comptage de vue',error);return false;
   }
