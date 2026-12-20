@@ -2468,3 +2468,44 @@ test("le service worker invalide le shell antérieur à l’assistant de publica
   const sw = site("sw.js");
   assert.match(sw, /valex-static-v67/);
 });
+
+test("la publication crée les variantes avant les photos et montre une progression claire", () => {
+  const worker = site("_worker.js");
+  assert.match(worker, /Identité du produit.*Description & contenu.*Variantes & stock.*Photos & déclinaisons/s);
+  assert.match(worker, /activeWizardStep===0\?'1':activeWizardStep===1\?'2':activeWizardStep===4\?'3'/);
+  assert.match(worker, /step===3\?"var":step===4\?"pho":step===6\?"review"/);
+  assert.match(worker, /vx-publishing-polish/);
+  assert.match(worker, /productWizardProgress/);
+});
+
+test("les photos produit ont un vrai conteneur image et un sélecteur de variante visible sous la photo", () => {
+  const worker = site("_worker.js");
+  assert.match(worker, /shot__media/);
+  assert.match(worker, /shot__variant-field/);
+  assert.match(worker, /shotvariant/);
+  assert.match(worker, /grid-template-rows:auto auto/);
+  assert.match(worker, /overflow:visible/);
+});
+
+test("les options de variantes changent selon la catégorie et acceptent des valeurs personnalisées", () => {
+  const worker = site("_worker.js");
+  for (const token of [
+    "Pointure (EU)","Taille","Âge / taille","Capacité de stockage",
+    "Configuration (RAM / stockage)","Contenance","Teinte / nuance","Longueur",
+    "Dimensions / format","Édition / format","variantMeta.sizeOptions",
+    "variantMeta.colorOptions","Ajouter ces valeurs"
+  ]) assert.ok(worker.includes(token), "configuration de variante manquante : " + token);
+  assert.match(worker, /variantConfig/);
+});
+
+test("les départements autorisés sont exigés et la fonction de commande bloque une livraison hors zone", () => {
+  const worker = site("_worker.js");
+  assert.match(worker, /s\.departments\.includes\("ALL"\)\)s\.departments=\[\]/);
+  assert.match(worker, /step=msg\.indexOf\("département"\)>=0\?4:1/);
+  const migration = repoFile("supabase/migrations/20261220004500_product_delivery_department_guard.sql");
+  assert.match(migration, /pr\.delivery_scope, pr\.delivery_departments/);
+  assert.match(migration, /if not p_pickup and coalesce\(v\.delivery_scope,'all'\) = 'limited'/);
+  assert.match(migration, /dep = any\(coalesce\(v\.delivery_departments, ARRAY\[\]::text\[\]\)\)/);
+  assert.match(migration, /ne peut pas être livré dans le département/);
+  assert.match(migration, /not p_pickup/);
+});
