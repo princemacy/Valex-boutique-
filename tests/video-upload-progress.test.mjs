@@ -12,7 +12,11 @@ test("le téléversement vidéo expose une progression réelle, une estimation e
   assert.ok(uploader.includes('updateFeedButton(state.percent, "uploading")'));
   assert.ok(uploader.includes("vx-video-upload-button-ring"));
   assert.ok(uploader.includes('updateFeedButton(100, "complete")'));
-  assert.ok(uploader.includes("xhr.timeout = 180000"));
+  assert.ok(uploader.includes("xhr.timeout = 0"));
+  assert.match(uploader, /UPLOAD_IDLE_TIMEOUT_MS = 180000/);
+  assert.match(uploader, /resetIdleTimer/);
+  assert.match(uploader, /idleTimedOut/);
+  assert.match(uploader, /Aucune progression n’a été détectée pendant 3 minutes/);
   assert.match(html, /window\.VAlexVideoUploadWithProgress/);
   assert.match(uploader, /xhr\.upload\.addEventListener\("progress"/);
   assert.match(uploader, /aria-valuenow/);
@@ -44,10 +48,10 @@ test("les notifications système sont facultatives et utilisent le service worke
 test("les nouveaux assets de progression sont versionnés dans le cache PWA", () => {
   const serviceWorker = read("site/sw.js");
   const worker = read("site/_worker.js");
-  assert.match(serviceWorker, /valex-static-v76/);
-  assert.ok(serviceWorker.includes("/video-upload.js?v=20261215-upload-ring1"));
+  assert.match(serviceWorker, /valex-static-v77/);
+  assert.ok(serviceWorker.includes("/video-upload.js?v=20261220-upload-idle1"));
   assert.ok(serviceWorker.includes("/video-upload.css?v=20261215-upload-ring1"));
-  assert.match(worker, /valex-static-v76/);
-  assert.ok(worker.includes("/video-upload.js?v=20261215-upload-ring1"));
+  assert.match(worker, /valex-static-v77/);
+  assert.ok(worker.includes("/video-upload.js?v=20261220-upload-idle1"));
   assert.ok(worker.includes("/video-upload.css?v=20261215-upload-ring1"));
 });
