@@ -923,6 +923,25 @@ test("la migration protège les profils et les photos de conversation", () => {
 });
 
 
+test("les modifications du profil utilisent les signatures Supabase et ne dépendent pas du changement de nom", () => {
+  const html = site("index.html");
+  const calls = [...html.matchAll(/sb[.]rpc[(]['"](set_username|username_available)['"],[{]([^}]*)[}][)]/g)];
+  assert.ok(calls.length >= 5, "Les appels de gestion du nom d'utilisateur doivent être présents.");
+  assert.ok(calls.every((call) => call[2].includes("p_name:")), "Les RPC Supabase attendent le paramètre p_name.");
+  assert.doesNotMatch(html, /sb[.]rpc[(]['"](set_username|username_available)['"],[{]p_username:/);
+  assert.ok(html.includes("available&&available.available===false"));
+  assert.ok(html.includes("data&&data.available===false"));
+  const start = html.indexOf("async accountInfos(){");
+  const end = html.indexOf("async history(){", start);
+  const editor = html.slice(start, end);
+  const profileUpdate = editor.indexOf("sb.from('profiles').update");
+  const usernameUpdate = editor.indexOf("sb.rpc('set_username'");
+  assert.ok(start >= 0 && end > start, "Le formulaire de profil doit être présent.");
+  assert.ok(profileUpdate >= 0 && profileUpdate < usernameUpdate, "Les informations du profil s'enregistrent avant le nom d'utilisateur.");
+  assert.ok(editor.indexOf("profileSaved=true") < usernameUpdate);
+  assert.ok(editor.includes("Informations enregistrées. Le nom d'utilisateur n'a pas été modifié"));
+});
+
 test("la validation des photos de conversation accepte les extensions JPEG, PNG et WebP", () => {
   const migration = repoFile("supabase/migrations/20261205190000_private_message_attachment_path_validation_fix.sql");
   assert.ok(migration.includes("[.](jpg|jpeg|png|webp)$"));
