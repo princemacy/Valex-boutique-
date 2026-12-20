@@ -1,0 +1,67 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+const html = read("site/index.html");
+const migration = read("supabase/migrations/20261220193000_public_views_catalog_search_excel_messages.sql");
+
+test("product and standalone-video views are counted as qualified, daily-deduplicated views", () => {
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS views bigint NOT NULL DEFAULT 0/);
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS private\.content_view_dedup/);
+  assert.match(migration, /PRIMARY KEY \(content_type, content_id, view_day, viewer_hash\)/);
+  assert.match(migration, /CREATE OR REPLACE FUNCTION public\.count_content_view/);
+  assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.count_content_view/);
+  assert.match(migration, /FROM public\.catalog_products cp/);
+  assert.match(html, /PRODUCT_CARD_VIEW_IO/);
+  assert.match(html, /countContentView\('product',id\)/);
+  assert.match(html, /state\.watchMs>=2200/);
+  assert.match(html, /countContentView\('video',id\)/);
+  assert.match(html, /feed__views/);
+  const helperStart = html.indexOf("async function countContentView");
+  const helperEnd = html.indexOf("\nfunction downloadExcelCsv", helperStart);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart);
+  const helper = html.slice(helperStart, helperEnd);
+  assert.match(helper, /sb\.rpc\('count_view',\{p:id\}\)/);
+  assert.doesNotMatch(helper, /countContentView\('product',id\)/);
+});
+
+test("catalog search supports real server-side sorting and useful filters", () => {
+  assert.match(migration, /CREATE OR REPLACE FUNCTION public\.catalog_search/);
+  assert.match(migration, /p_min_price bigint/);
+  assert.match(migration, /p_max_price bigint/);
+  assert.match(migration, /p_bundle_offer boolean/);
+  assert.match(migration, /WHEN p_sort = 'best_selling'/);
+  assert.match(migration, /WHEN p_sort = 'most_viewed'/);
+  assert.match(migration, /WHEN p_sort = 'top_rated'/);
+  assert.match(html, /\['vues','Plus consultés'\]/);
+  assert.match(html, /\['notes','Mieux notés'\]/);
+  assert.match(html, /\['deals','Meilleures réductions'\]/);
+  assert.match(html, /sb\.rpc\('catalog_search'/);
+  for (const filter of ["fVerified", "fVideo", "fBundle", "fRating", "fPromo", "fStock"]) {
+    assert.ok(html.includes(filter), "missing search filter: " + filter);
+  }
+});
+
+test("Excel-compatible exports include inventory and statistics data", () => {
+  assert.match(html, /function downloadExcelCsv/);
+  assert.match(html, /const csv='\\uFEFF'/);
+  assert.match(html, /join\('\\r\\n'\)/);
+  assert.match(html, /exportProductsExcel/);
+  assert.match(html, /exportStatsExcel/);
+  assert.match(html, /Code-barres/);
+  assert.match(html, /Ventes \(GDS\)/);
+});
+
+test("private conversations accept and safely render Excel and CSV attachments", () => {
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS attachment_filename text/);
+  assert.match(migration, /application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet/);
+  assert.match(migration, /application\/vnd\.ms-excel/);
+  assert.match(migration, /message_attachments_upload_sender/);
+  assert.match(html, /accept="image\/\*,audio\/\*,\.xlsx,\.xls,\.csv/);
+  assert.match(html, /spreadsheetMimeByExt/);
+  assert.match(html, /isMessageSpreadsheet/);
+  assert.match(html, /attachment_filename:attachmentFilename/);
+  assert.match(html, /class="msg-document"/);
+  assert.match(html, /Document Excel/);
+});
