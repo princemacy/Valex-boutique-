@@ -923,6 +923,16 @@ test("la migration protège les profils et les photos de conversation", () => {
 });
 
 
+test("les RPC de nom d'utilisateur utilisent les arguments et réponses de la base", () => {
+  const html = site("index.html");
+  const calls = [...html.matchAll(/sb[.]rpc[(]['"](set_username|username_available)['"],[{]([^}]*)[}][)]/g)];
+  assert.equal(calls.length, 5);
+  assert.ok(calls.every((call) => call[2].includes("p_name:")));
+  assert.doesNotMatch(html, /sb[.]rpc[(]['"](set_username|username_available)['"],[{]p_username:/);
+  assert.ok(html.includes("available&&available.available===false"));
+  assert.ok(html.includes("data&&data.available===false"));
+});
+
 test("la validation des photos de conversation accepte les extensions JPEG, PNG et WebP", () => {
   const migration = repoFile("supabase/migrations/20261205190000_private_message_attachment_path_validation_fix.sql");
   assert.ok(migration.includes("[.](jpg|jpeg|png|webp)$"));

@@ -6611,7 +6611,7 @@ Object.assign(V,{
       }
       if(unNew&&unNew!==unNorm(un)){
         if(!canChange){ busy('#pfSave',false); return toast('Le nom d\'utilisateur ne peut changer qu\'une fois tous les 30 jours.'); }
-        const {error:unErr}=await sb.rpc('set_username',{p_username:unNew});
+        const {error:unErr}=await sb.rpc('set_username',{p_name:unNew});
         if(unErr){ busy('#pfSave',false); return rpcMissing(unErr)?toast('Le changement de nom sera disponible après la mise à jour.'):fail(unErr,'Nom d\'utilisateur'); }
       }
       const {error}=await sb.from('profiles').update({first_name:$('#pfF').value.trim(),last_name:$('#pfL').value.trim(),phone:$('#pfP').value,department:$('#pfD').value}).eq('id',S.user.id);
@@ -8192,10 +8192,10 @@ V.account=async function(){
       busy('#googleFinishSave',true,'Enregistrement…');
       try{
         if(p.username!==username){
-          const {data:available,error:availabilityError}=await sb.rpc('username_available',{p_username:username});
+          const {data:available,error:availabilityError}=await sb.rpc('username_available',{p_name:username});
           if(availabilityError&&!rpcMissing(availabilityError))throw availabilityError;
-          if(!availabilityError&&available===false)throw new Error('Ce nom d’utilisateur est déjà pris.');
-          const {error:usernameErrorResult}=await sb.rpc('set_username',{p_username:username});
+          if(!availabilityError&&available&&available.available===false)throw new Error(available.reason||'Ce nom d’utilisateur est déjà pris.');
+          const {error:usernameErrorResult}=await sb.rpc('set_username',{p_name:username});
           if(usernameErrorResult)throw usernameErrorResult;
         }
         const {error:profileError}=await sb.from('profiles').update({first_name:first,last_name:last,age,phone,department}).eq('id',u.id);
@@ -11625,11 +11625,11 @@ const wiz={
         /* Le serveur p60 arbitre la disponibilité. Si la migration n'est
            pas encore appliquée, on ne bloque pas une inscription déjà
            valide localement : le nom sera choisi depuis le compte. */
-        const {data,error}=await sb.rpc('username_available',{p_username:username});
+        const {data,error}=await sb.rpc('username_available',{p_name:username});
         if(error&&!rpcMissing(error))throw error;
-        if(!error&&data===false){
+        if(!error&&data&&data.available===false){
           const f=un.closest('.field'); if(f)f.classList.add('is-bad');
-          return toast('Ce nom d\'utilisateur est déjà pris.');
+          return toast(data.reason||'Ce nom d\'utilisateur est déjà pris.');
         }
         d.firstName=$('#f_fn').value.trim();d.lastName=$('#f_ln').value.trim();d.age=$('#f_age').value.trim();
         d.phone=$('#f_ph').value;d.department=$('#f_dep').value;d.username=username;
@@ -11809,7 +11809,7 @@ const wiz={
            appliquée, l'inscription reste valide et le nom se choisit depuis
            le profil. */
         if(d.user.username){
-          const {error:unErr}=await sb.rpc('set_username',{p_username:d.user.username});
+          const {error:unErr}=await sb.rpc('set_username',{p_name:d.user.username});
           if(unErr&&!rpcMissing(unErr)){
             if(/déjà pris|deja pris/i.test(String(unErr.message||'')))toast('Ce nom vient d\'être pris. Choisissez-en un autre dans Mon profil.');
             else toast(unErr.message||'Le nom d\'utilisateur sera à confirmer dans Mon profil.');
