@@ -6076,10 +6076,10 @@ async function countContentView(type,id){
 function downloadExcelCsv(filename,headers,rows){
   const cell=value=>{
     const text=String(value==null?'':value);
-    const safe=typeof value==='string'&&/^\\s*[=+@-]/.test(value)?"'"+text:text;
+    const safe=typeof value==='string'&&/^\s*[=+@-]/.test(value)?"'"+text:text;
     return '"'+safe.replace(/"/g,'""')+'"';
   };
-  const csv='\\uFEFF'+[headers,...rows].map(row=>row.map(cell).join(';')).join('\\r\\n');
+  const csv='\uFEFF'+[headers,...rows].map(row=>row.map(cell).join(';')).join('\r\n');
   const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
   const a=document.createElement('a');a.href=url;a.download=filename;a.hidden=true;
   document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -8616,7 +8616,7 @@ V.chat=async function(cid){
   const isMessageSpreadsheet=file=>!!file&&!!spreadsheetMimeByExt[spreadsheetExt(file)];
   const isMessageAttachment=file=>isMessageImage(file)||isMessageAudio(file)||isMessageSpreadsheet(file);
   const audioExtension=mime=>/ogg/i.test(mime)?'ogg':/mp4/i.test(mime)?'m4a':/mpeg/i.test(mime)?'mp3':/wav/i.test(mime)?'wav':/aac/i.test(mime)?'aac':'webm';
-  const safeAttachmentName=file=>String(file&&file.name||'Fichier joint').replace(/[\\/\\x00-\\x1f\\x7f]/g,'_').trim().slice(0,160)||'Fichier joint';
+  const safeAttachmentName=file=>String(file&&file.name||'Fichier joint').split(/[\/\\]/).pop().replace(/[\u0000-\u001f\u007f]/g,'_').trim().slice(0,160)||'Fichier joint';
   const paint=async rows=>{
     if(!last)box.innerHTML='';
     if(!rows.length){ if(!last)box.innerHTML='<p class="t-small" style="text-align:center;padding:20px">Écrivez le premier message.</p>'; return; }
