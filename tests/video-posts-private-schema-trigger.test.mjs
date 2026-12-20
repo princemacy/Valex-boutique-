@@ -57,6 +57,8 @@ test("For You video feed uses the staged database ranking algorithm and records 
     "watch_ms:",
     "duration_ms:",
     "final:!!final",
+    "v.addEventListener('pause',()=>flushFeedWatch(v.closest('.feed__item'),v,false,false))",
+    "flushFeedWatch(e.target,v,true,false)",
     "recordFeedSignal(b.closest('.feed__item'),{liked:true})",
     "recordFeedSignal(b.closest('.feed__item'),{saved:true})",
     "recordFeedSignal(b.closest('.feed__item'),{commented:true})",
