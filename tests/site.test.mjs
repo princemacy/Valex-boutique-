@@ -826,7 +826,8 @@ test("les informations de paiement restent vérifiées et le nouvel assistant ne
   for (const jargon of ["webhook", "côté serveur", "America/Port-au-Prince", "registre comptable distinct", "QG", "depuis l'API"]) {
     assert.equal(faq.includes(jargon), false, "terme technique encore présent : " + jargon);
   }
-  assert.match(faq, /Ne transférez jamais d'argent directement au numéro personnel d'un vendeur/);
+  assert.match(faq, /N'effectuez aucun transfert direct au numéro personnel d'un vendeur/);
+  assert.match(faq, /Les frais VALEX documentés sont de 3 % sur une recharge/);
   assert.doesNotMatch(faq, /Kobara/i);
   assert.doesNotMatch(hub, /Kobara|MonCash|Utilisez le paiement direct au vendeur/i);
   assert.match(edge, /faits de configuration en direct/);
@@ -2716,7 +2717,7 @@ test("le Worker transforme réellement le checkout actuel et échoue sans reveni
 
 test("les aperçus de boutiques n'annoncent pas le paiement à la livraison et utilisent le bon type Open Graph", () => {
   const worker = site("_worker.js");
-  assert.match(worker, /jsonld && jsonld\["@type"\] === "Store" \? "website" : "product"/);
+  assert.match(worker, /jsonld && jsonld\["@type"\] === "Product" \? "product" : "website"/);
   assert.doesNotMatch(worker, /paiement à la livraison possible/i);
   assert.match(worker, /productCount = prods\.length === 30/);
   assert.match(worker, /fallback.*no-store/s);
