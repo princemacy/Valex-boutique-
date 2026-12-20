@@ -149,6 +149,9 @@ begin
   if me is null then raise exception 'non connecte'; end if;
   if other = me then raise exception 'impossible de s ecrire a soi-meme'; end if;
   if not exists (select 1 from profiles where id = other) then raise exception 'utilisateur introuvable'; end if;
+  if coalesce((select is_blocked from profiles where id = other), false) then
+    raise exception 'ce profil n est pas disponible';
+  end if;
 
   k := least(me::text, other::text) || ':' || greatest(me::text, other::text);
   select id into t from chat_threads where direct_key = k;
