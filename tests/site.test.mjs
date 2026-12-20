@@ -189,7 +189,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(sw, /valex-static-v(56|57|58|59|60)/);
   assert.doesNotMatch(sw, /valex-static-v4["\']/);
   assert.doesNotMatch(sw, /valex-static-v3["\']/);
-  for (const asset of ["/locale.js", "/account-programs.js", "/account-messaging.css?v=20261211-5", "/chat-viewport.js?v=20261211-2", "/pwa.js?v=20261211-force-update", "/video-upload.js?v=20261215-upload-ring1", "/video-upload.css?v=20261215-upload-ring1", "/moncash.svg", "/natcash.svg"]) {
+  for (const asset of ["/locale.js", "/account-programs.js", "/account-messaging.css?v=20261211-5", "/chat-viewport.js?v=20261211-2", "/pwa.js?v=20261220-install-dismiss1", "/video-upload.js?v=20261220-upload-idle1", "/video-upload.css?v=20261215-upload-ring1", "/moncash.svg", "/natcash.svg"]) {
     assert.ok(sw.includes(asset), `asset PWA attendu : ${asset}`);
   }
   assert.match(sw, /request\.mode === "navigate"/);
@@ -1062,7 +1062,9 @@ test("les contenus publics et les erreurs de paiement ne révèlent pas les dét
 
   const worker = site("_worker.js");
   assert.doesNotMatch(worker, /Paiement centralisé VAlex \\(Kobara\\)|Kobara confirme avant|via Kobara lorsque|fonds du vendeur restent bloqués|l'argent est gardé jusqu'à la livraison/i);
-  assert.match(worker, /online:'Paiement centralisé VAlex'/);
+  const html = site("index.html");
+  assert.match(html, /const PAY_LABEL=\{cash:'Espèces à la livraison',moncash:'MonCash',natcash:'NatCash',online:'MonCash en ligne \\(VAlex\\)'\}/);
+  assert.match(worker, /PAY_LABEL\[o\.payment_method\]/);
   assert.match(worker, /const methods=ONLINE_PAY\?\['moncash','natcash'\]:\[\]/);
   assert.match(worker, /if\(!\['moncash','natcash'\]\.includes\(method\)\)/);
   assert.doesNotMatch(worker, /const methods=ONLINE_PAY\?\['moncash'\]:\[\]/);
