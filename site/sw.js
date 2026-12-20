@@ -8,8 +8,8 @@
 // message, notification privee, KYC) n'entre dans le cache. Aucun contenu de
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
-// Invalidation explicite du cache précédent (v66 : assistant de publication produit en six étapes).
-const CACHE = "valex-static-v67";
+// Invalidation explicite du cache précédent (v67 : préparation du moteur de messagerie Chat V2).
+const CACHE = "valex-static-v68";
 const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
 const PUBLIC_IMAGE_CACHE_LIMIT = 50;
 const PUBLIC_IMAGE_MAX_BYTES = 1000000;
@@ -48,8 +48,9 @@ const PRECACHE = [
   "/loading-animations.js?v=20261210-4",
   "/navigation-haitienne.css?v=20261211-1",
   "/navigation-haitienne.js?v=20261211-1",
-  "/account-messaging.css?v=20261211-5",
+  "/account-messaging.css?v=20261220-chat-v2a",
   "/chat-viewport.js?v=20261211-2",
+  "/chat-v2.js?v=20261220-chat-v2a",
   "/video-upload.js?v=20261215-upload-ring1",
   "/video-upload.css?v=20261215-upload-ring1",
   "/moncash.svg",
