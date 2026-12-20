@@ -5132,7 +5132,7 @@ Object.assign(V,{
       const shopIdsWithProducts=new Set((productRows||[]).filter(p=>p.shop_id).map(p=>p.shop_id+'|'+(p.is_demo?'1':'0')));
       l=candidates.filter(s=>shopIdsWithProducts.has(s.id+'|'+(s.is_demo?'1':'0')));
     }
-    this.set('<h1 class="t-h1 enter">Boutiques approuvées</h1><p class="t-sub enter" style="margin-top:4px">Découvrez les boutiques qui proposent actuellement au moins un article publié.</p>'+
+    this.set('<h1 class="t-h1 enter">Boutiques approuvées</h1><p class="t-sub enter" style="margin-top:4px">Découvrez les boutiques qui proposent actuellement au moins un article publié. Les cas incertains restent privés et sont transmis à l’équipe VAlex.</p>'+
       '<div class="plist" style="margin-top:14px">'+l.map((s,i)=>'<a class="pitem" href="#/boutique/'+attr(s.slug)+'" style="animation-delay:'+Math.min(i,10)*.04+'s">'+
       '<span class="pitem__img">'+(shopImg(s.logo_url)?'<img src="'+attr(shopImg(s.logo_url))+'" alt="">':'<b style="font-family:var(--ff-d);font-size:22px;color:var(--pine)">'+esc((s.name||'B')[0])+'</b>')+'</span>'+
       '<span class="pitem__b"><strong>'+esc(s.name)+'</strong><span class="t-small">'+esc(s.activity||'')+'</span>'+
