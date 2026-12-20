@@ -2488,8 +2488,8 @@ test("le service worker invalide le shell antérieur à l’assistant de publica
 test("le parcours vendeur conserve un ordre unique et enregistre les variantes avant les images", () => {
   const worker = site("_worker.js");
   const html = site("index.html");
-  assert.match(html, //title:'Produit'.*title:'Détails'.*title:'Variantes'.*title:'Photos'.*title:'Prix'.*title:'Publier'//s);
-  assert.match(worker, /activeWizardStep===0\\?'1':activeWizardStep===1\\?'2':activeWizardStep===4\\?'3'/);
+  assert.match(html, /title:'Produit'.*title:'Détails'.*title:'Variantes'.*title:'Photos'.*title:'Prix'.*title:'Publier'/s);
+  assert.ok(worker.includes("activeWizardStep===0?\'1\':activeWizardStep===1?\'2\':activeWizardStep===4?\'3\'"));
   assert.ok(worker.includes("step===3?") && worker.includes("step===4?"));
   const form = html.slice(html.indexOf("async productForm(id){"), html.indexOf("/* ---------- PARRAINAGE ---------- */"));
   assert.ok(form.indexOf("sb.from('product_variants').insert") < form.indexOf("sb.from('product_images').insert"));
