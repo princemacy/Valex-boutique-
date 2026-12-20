@@ -53,7 +53,7 @@ test("For You video feed uses the staged database ranking algorithm and records 
     "sb.rpc('feed_record'",
     "feed_algorithm:true",
     "data-feed-algo=",
-    "pinnedOwnPost&&publishedPostUrls[pinnedOwnPost.id]",
+    "pinnedOpenPost&&publishedPostUrls[pinnedOpenPost.id]",
     "watch_ms:",
     "duration_ms:",
     "final:!!final",
