@@ -140,21 +140,21 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
   BEGIN
     PERFORM public.chat_start_direct('33333333-3333-4333-8333-333333333333');
-    RAISE EXCEPTION 'Un profil qui refuse les nouveaux messages ne doit pas accepter un nouveau fil';
+    RAISE EXCEPTION 'Un profil qui refuse les nouveaux messages ne doit pas accepter un nouveau fil' USING ERRCODE = 'P0002';
   EXCEPTION WHEN SQLSTATE 'P0001' THEN
     NULL;
   END;
 
   BEGIN
     PERFORM public.chat_start_direct('44444444-4444-4444-8444-444444444444');
-    RAISE EXCEPTION 'Un profil caché ne doit pas accepter un nouveau fil';
+    RAISE EXCEPTION 'Un profil caché ne doit pas accepter un nouveau fil' USING ERRCODE = 'P0002';
   EXCEPTION WHEN SQLSTATE 'P0001' THEN
     NULL;
   END;
 
   BEGIN
     PERFORM public.chat_start_direct('55555555-5555-4555-8555-555555555555');
-    RAISE EXCEPTION 'Un profil bloqué ne doit pas accepter un nouveau fil';
+    RAISE EXCEPTION 'Un profil bloqué ne doit pas accepter un nouveau fil' USING ERRCODE = 'P0002';
   EXCEPTION WHEN SQLSTATE 'P0001' THEN
     NULL;
   END;
