@@ -3876,8 +3876,8 @@ const V={
     const wizardSteps=[
       {title:'Produit',copy:'Nom et identité.',tab:'info'},
       {title:'Détails',copy:'Description et contenu.',tab:'info'},
-      {title:'Photos',copy:'VAlex classe automatiquement le produit.',tab:'pho'},
-      {title:'Variantes',copy:'Options et stock.',tab:'var'},
+      {title:'Variantes',copy:'Options, stock et photos de chaque combinaison.',tab:'var'},
+      {title:'Photos',copy:'Ajoutez les photos générales du produit.',tab:'pho'},
       {title:'Prix',copy:'Prix et livraison.',tab:'info'},
       {title:'Publier',copy:'Vérification finale.',tab:'review'}
     ];
@@ -4061,7 +4061,7 @@ const V={
         (d.has_variants?'<button class="btn btn--sm" id="addVar">+ Ajouter une variante</button>':'')+
         (f.length?'<p class="t-small" style="margin-top:12px">Mesurez l\'article posé à plat, sans l\'étirer. C\'est ce que l\'acheteur comparera à un vêtement qu\'il possède déjà.</p>':'');
       },
-      pho:()=>'<p class="t-small" style="margin-bottom:8px">Ajoutez les photos du produit.</p>'+
+      pho:()=>'<p class="t-small" style="margin-bottom:8px">Ajoutez les photos générales du produit. Les photos propres à chaque combinaison se gèrent à l’étape Variantes.</p>'+
         '<div class="btn-row" style="margin-bottom:12px"><label class="btn btn--pri btn--sm" for="pCam">'+ico('image',2)+'Prendre une photo</label><label class="btn btn--sm" for="pPh">Choisir dans la galerie</label></div>'+
         '<div class="shots" id="shots"></div><input type="file" id="pPh" accept="image/*" multiple class="sr"><input type="file" id="pCam" accept="image/*" capture="environment" class="sr">'
     };
@@ -4304,7 +4304,7 @@ const V={
       const missingTitle=!String(d.title).trim(),missingPrice=!(Number(d.price)>0),missingDescription=!String(d.description||'').trim();
       if(missingTitle||missingPrice||missingDescription){showWizardStep(missingTitle?1:missingDescription?2:3);if(missingTitle)req('#pT',v=>v.trim().length>0);if(missingPrice&&activeWizardStep===3)req('#pP',v=>Number(v)>0);return toast('Le nom, le prix et la description en kreyòl sont obligatoires.');}
 
-      if(status==='published'&&!d.imgs.length&&(!S.partnerContext||partnerPerms.has('media.manage'))){showWizardStep(0);return toast('Ajoutez au moins une photo avant de publier.');}
+      if(status==='published'&&!d.imgs.length&&(!S.partnerContext||partnerPerms.has('media.manage'))){showWizardStep(3);return toast('Ajoutez au moins une photo avant de publier.');}
       if(d.sellUnit&&d.sellUnit!=='piece'&&!(Number(d.perPack)>=2)){showWizardStep(3);req('#pN',v=>Number(v)>=2);return toast('Indiquez combien d\'unités contient une '+d.sellUnit+'.');}
       if(d.ship==='shop'){
         const {data:shopDelivery,error:shopDeliveryError}=await sb.from('shop_delivery').select('mode,fee_cents').eq('shop_id',S.shop.id).maybeSingle();
