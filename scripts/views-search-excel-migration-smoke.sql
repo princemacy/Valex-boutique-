@@ -89,6 +89,35 @@ END
 $$;
 
 SET ROLE authenticated;
+SELECT
+  auth.uid() AS authenticated_user,
+  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/cccccccc-cccc-4ccc-8ccc-cccccccccccc.xlsx'
+    ~* ('^' || auth.uid()::text ||
+    '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](jpg|jpeg|png|webp|webm|ogg|m4a|mp3|wav|aac|xlsx|xls|csv)
+VALUES (
+  'message-attachments',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/cccccccc-cccc-4ccc-8ccc-cccccccccccc.xlsx'
+);
+RESET ROLE;
+
+DO $$
+DECLARE allowed text[];
+BEGIN
+  SELECT allowed_mime_types INTO allowed FROM storage.buckets WHERE id='message-attachments';
+  IF NOT (allowed @> ARRAY['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']::text[]) THEN
+    RAISE EXCEPTION 'XLSX MIME type is not allowed by the private bucket';
+  END IF;
+END
+$$;
+
+SELECT
+  (SELECT views FROM public.products WHERE id='11111111-1111-4111-8111-111111111111') AS product_views,
+  (SELECT views FROM public.video_posts WHERE id='44444444-4444-4444-8444-444444444444') AS video_views,
+  (SELECT count(*) FROM public.messages WHERE attachment_filename='commandes.xlsx') AS excel_messages,
+  (SELECT count(*) FROM storage.objects WHERE bucket_id='message-attachments') AS authorized_private_uploads;
+)) AS path_matches,
+  public.in_conversation('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb') AS conversation_allowed,
+  'message-attachments' = 'message-attachments' AS bucket_matches;
 INSERT INTO storage.objects(bucket_id,name)
 VALUES (
   'message-attachments',
