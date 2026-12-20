@@ -3820,7 +3820,7 @@ const V={
       '<h3>Rien à vendre pour l\'instant</h3>'+
       '<p>Photographiez un article sur fond clair, choisissez sa catégorie et ses tailles, publiez. Comptez cinq minutes.</p>'+
       (partnerAddAction?'<a class="btn btn--mango" href="#/produits/nouveau">Créer mon premier produit</a>':'')+'</div></div>'));
-    $('.pitem').forEach(e=>{
+    $$('.pitem').forEach(e=>{
       if(S.partnerContext && !partnerPerms.has('products.update')){e.disabled=true;e.setAttribute('aria-disabled','true');}
       else e.onclick=()=>go('#/produits/'+e.dataset.id);
     });
@@ -5384,7 +5384,7 @@ Object.assign(V,{
         }
       },500);
     };
-    $('.feed__vid').forEach(v=>{
+    $$('.feed__vid').forEach(v=>{
       v.addEventListener('play',()=>{startFeedWatch(v);startPublicVideoWatch(v);});
       v.addEventListener('pause',()=>{flushFeedWatch(v.closest('.feed__item'),v,false,false);stopPublicVideoWatch(v);});
       v.addEventListener('ended',()=>stopPublicVideoWatch(v));
@@ -6181,15 +6181,15 @@ function observeProductCardViews(){
       }
     }),{threshold:[0,.55,.75,1]});
   }
-  $('.pcard[data-p]').forEach(card=>{
+  $$('.pcard[data-p]').forEach(card=>{
     if(card.dataset.viewObserved==='1')return;
     card.dataset.viewObserved='1';PRODUCT_CARD_VIEW_IO.observe(card);
   });
 }
 bindCards=function(){
-  $('.pcard').forEach(c=>{c.onclick=e=>{ if(e.target.closest('.qadd'))return; go('#/produit/'+c.dataset.p); };
+  $$('.pcard').forEach(c=>{c.onclick=e=>{ if(e.target.closest('.qadd'))return; go('#/produit/'+c.dataset.p); };
     c.onkeydown=e=>{if(e.key==='Enter')go('#/produit/'+c.dataset.p);};});
-  $('.qadd').forEach(b=>b.onclick=async e=>{e.stopPropagation();
+  $$('.qadd').forEach(b=>b.onclick=async e=>{e.stopPropagation();
     const {data}=await sb.from('product_variants').select('*').eq('product_id',b.dataset.qa);
     const ok=(data||[]).filter(v=>v.stock>0);
     if(ok.length===1){cartAdd(ok[0].id,1);toast('Ajouté au panier.');b.classList.add('done');setTimeout(()=>b.classList.remove('done'),900);}
