@@ -2580,7 +2580,7 @@ test("la messagerie principale utilise Chat V2 tout en conservant l'ancien parco
   assert.match(module, /chat_inbox/);
   assert.match(module, /vchat2ShowNotifications/);
   assert.match(module, /valex_inb/);
-  assert.match(module, /#\/messages\?tab=notifications/);
+  assert.match(module, /#\/notifications/);
   assert.match(module, /chat_search_contacts/);
   assert.match(module, /can_message/);
   assert.match(module, /chat_start_direct/);
