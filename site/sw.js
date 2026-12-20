@@ -8,7 +8,7 @@
 // message, notification privee, KYC) n'entre dans le cache. Aucun contenu de
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
-// Invalidation explicite du cache précédent (v76 : loader, routes en surcouche).
+// Invalidation explicite du cache précédent (v77 : checkout, upload vidéo et installation PWA).
 const CACHE = "valex-static-v77";
 const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
 const PUBLIC_IMAGE_CACHE_LIMIT = 50;
