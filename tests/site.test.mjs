@@ -6,6 +6,7 @@ import vm from "node:vm";
 
 import {
   AD_SLOT_COUNT,
+  VALEX_HOUSE_ADS,
   buildAdDisplay,
   formatCents,
   normalizeAdRows,
@@ -64,17 +65,52 @@ test("les publicites ne retiennent que les emplacements payants complets", () =>
   assert.equal(display.paid[0].title, "Sac en cuir");
 });
 
-test("aucun bloc publicitaire sans campagne payante reelle", () => {
+test("les promotions VAlex restent distinctes des campagnes boutique payantes", () => {
   assert.deepEqual(normalizeAdRows([]), []);
   assert.deepEqual(normalizeAdRows(null), []);
   const display = buildAdDisplay([]);
+  assert.equal(VALEX_HOUSE_ADS.length, 4);
+  assert.equal(display.house.length, 4);
   assert.equal(display.paid.length, 0);
   assert.equal(display.filled, 0);
-  assert.equal(display.total, 10);
+  assert.equal(display.total, AD_SLOT_COUNT);
+  assert.deepEqual(
+    display.house.map((ad) => ad.id),
+    ["valex-visibilite", "valex-clients", "valex-promotions", "valex-nouveautes"],
+  );
   const html = site("ads.js");
-  assert.doesNotMatch(html, /Annonce de la maison/i);
-  assert.doesNotMatch(html, /emplacements? actifs?/i);
-  assert.doesNotMatch(html, /["'>]PUBLICIT[ÉE][<"']/);
+  assert.match(html, /display\.house/);
+  assert.match(html, /Publicités des boutiques/);
+  assert.match(html, /node\(doc, "strong", "adcard__title", ad\.title\)/);
+});
+
+test("les quatre visuels officiels existent et sont precaches pour le mobile", () => {
+  for (const ad of VALEX_HOUSE_ADS) {
+    const path = ad.imagePath.replace(/^\//, "");
+    assert.ok(repoExists(path), `visuel manquant : ${path}`);
+    const svg = repoFile(path);
+    assert.match(svg, /#FF6A00/);
+    assert.match(svg, /#FFFCF7/);
+    assert.match(svg, /#111111/);
+  }
+  const sw = site("sw.js");
+  assert.match(sw, /valex-static-v81/);
+  assert.match(sw, /20261221-valex-house-ads1/);
+  for (const ad of VALEX_HOUSE_ADS) {
+    assert.ok(sw.includes(ad.imagePath), `visuel absent du cache : ${ad.imagePath}`);
+  }
+});
+
+test("la reservation publicitaire boutique utilise le portefeuille VAlex sans gate Kobara", () => {
+  const html = site("index.html");
+  const start = html.indexOf("async ads(){");
+  const end = html.indexOf("\n  async support(", start);
+  assert.ok(start >= 0 && end > start);
+  const route = html.slice(start, end);
+  assert.match(route, /ad_purchase|createPayment/);
+  assert.match(route, /Payer depuis mon portefeuille/);
+  assert.doesNotMatch(route, /paymentReady|providerResult|onlineResult/);
+  assert.match(route, /Exemples de publicités/);
 });
 
 test("la page complète VAlex Pro acheteur/vendeur est retirée du frontend", () => {
