@@ -1,11 +1,11 @@
 // VAlex - logique pure des publicites.
-// Aucun acces reseau, aucun contenu invente.
+// Aucun acces reseau et aucune campagne de boutique inventee.
 //
 // Regles du contrat public :
-//   - seules les campagnes payantes reellement actives et approuvees sont
-//     affichees, avec le nom reel de la boutique ;
-//   - aucun emplacement VAlex, aucun titre de remplacement, aucune annonce
-//     fabriquee a partir d'un emplacement vide ;
+//   - quatre promotions fixes VAlex sont definies separement des campagnes payantes ;
+//   - seules les campagnes payantes actives et approuvees sont affichees,
+//     avec le nom reel de leur boutique ;
+//   - aucun emplacement payant vide n'est transforme en fausse annonce boutique ;
 //   - le prix affiche est un apercu : le serveur recalcule toujours.
 
 export const AD_SLOT_COUNT = 10;
@@ -150,8 +150,8 @@ export function normalizeAdRows(rows) {
   return Array.from(bySlot.values()).sort((a, b) => a.slotNo - b.slotNo);
 }
 
-// Prepare l'affichage : uniquement les annonces payantes actives.
-// Aucun emplacement vide n'est rendu et aucune annonce n'est inventee.
+// Prepare l'affichage : promotions fixes VAlex et campagnes boutique reelles.
+// Les emplacements payants vides restent vides ; aucune boutique n'est inventee.
 export function buildAdDisplay(rows) {
   const paid = normalizeAdRows(rows);
   return {
