@@ -408,7 +408,7 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
     if(existing.status!=="created")
       return out({error:"Cette recharge est déjà dans un état qui nécessite une vérification."},409,req.headers.get("origin"));
   }else{
-    const feeCents=Math.round(amountCents*500/10000);
+    const feeCents=Math.round(amountCents*300/10000);
     const {data:created,error:insertError}=await db.from("buyer_wallet_topups").insert({
       user_id:userId,amount_cents:amountCents,fee_cents:feeCents,charge_amount_cents:amountCents,
       net_amount_cents:amountCents-feeCents,environment:"live",method,status:"created",
