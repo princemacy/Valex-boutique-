@@ -1,80 +1,75 @@
-# VALEX — Tranzak comme prestataire unique pour les nouvelles transactions
+# VALEX — Kobara pour les nouvelles opérations, Tranzak en pause
 
-Dernière mise à jour : 18 décembre 2026  
+Dernière mise à jour : 20 décembre 2026  
 Projet Supabase : `amigpgmtbyfobbcjlave`
 
-## 1. Décision de paiement
+## 1. Décision en vigueur
 
-Tranzak est le prestataire de paiement unique pour toute nouvelle opération externe dans VALEX. MonCash et NatCash sont les deux réseaux proposés ; les deux utilisent l'intégration Tranzak.
+**Kobara est le prestataire retenu pour les nouvelles opérations de paiement VALEX. Tranzak est en pause.**
 
-Kobara est désactivé pour les nouvelles opérations. Son code et ses références restent présents uniquement pour consulter, rapprocher et terminer les opérations historiques déjà créées avant la bascule. Aucune nouvelle recharge, commande, publicité ou demande de retrait ne doit être envoyée à Kobara.
+- Les nouvelles commandes passent par Kobara.
+- Les nouveaux dépôts du portefeuille acheteur passent par Kobara.
+- Les nouvelles demandes de retrait passent par Kobara, selon la destination permanente enregistrée et l’éligibilité du compte.
+- Les créations de paiement Tranzak sont refusées par la fonction Edge avec une réponse HTTP 410.
+- La fonction Tranzak reste déployée uniquement pour consulter ou rapprocher les opérations historiques déjà créées et recevoir leurs notifications signées. Cette présence technique ne permet pas de créer une nouvelle opération.
 
-## 2. Barème VALEX
+Aucun nouveau parcours ne doit revenir automatiquement vers Tranzak en cas d’erreur Kobara. Si Kobara est indisponible, VALEX affiche une indisponibilité explicite et ne crée aucune session auprès d’un autre prestataire.
 
-| Opération | Frais VALEX | Calcul appliqué |
-|---|---:|---|
-| Dépôt de portefeuille | **3 %** | Le client paie 100 GDS ; VALEX crédite exactement 97 GDS. |
-| Retrait du portefeuille acheteur | **5 %** | Le client choisit le montant net qu'il veut recevoir ; VALEX ajoute 5 % au débit de son portefeuille. |
-| Transfert interne de portefeuille | **3,5 %** | La commission est retenue sur le montant brut envoyé ; le destinataire reçoit le net. |
-| Retrait de commissions vendeur/influenceur | **5 %** | La commission est retirée du montant demandé ; le net est réservé dans le compte de retrait. |
+## 2. Moyens actuellement pris en charge
 
-Le montant minimum d'un retrait est **75 GDS** dans les deux parcours de retrait. Le plafond du retrait du portefeuille acheteur reste à 75 000 GDS.
+| Opération | Moyen | Règle |
+|---|---|---|
+| Nouvelle commande | MonCash via Kobara | Seul moyen entrant activé dans le checkout actuel. |
+| Nouveau dépôt du portefeuille | MonCash via Kobara | Crédit après confirmation effective du paiement. |
+| Retrait du portefeuille acheteur | MonCash ou NatCash, selon la destination permanente enregistrée | La demande passe par Kobara et dépend de l’autorisation effective du décaissement. |
+| Transfert interne | Écriture comptable interne VALEX | Ne déclenche aucun paiement externe. |
 
-Les trois taux du portefeuille sont enregistrés séparément dans `fee_config`. L'ancienne règle générique groupée `valex_wallet_fee` est désactivée afin qu'un dépôt, un transfert et un retrait ne puissent pas hériter accidentellement du même taux.
+**NatCash n'est pas proposé pour les nouvelles commandes ni pour les dépôts entrants** tant que l'intégration Kobara ne le prend pas explicitement en charge et qu'un parcours complet n'a pas été validé. Une destination NatCash déjà enregistrée pour un retrait ne devient pas un moyen de paiement entrant.
 
-## 3. Frais propres au prestataire
+## 3. Frais VALEX à conserver
 
-Les frais facturés par Tranzak sont des coûts de prestataire, distincts des commissions VALEX :
-- Les paiements entrants MonCash/NatCash sont tarifés à 4,5 % dans la grille consultée le 18 décembre 2026.
-- Les décaissements sortants via l'API Payouts sont annoncés autour de 3,5 %, et la réponse d'autorisation doit fournir le montant exact et les frais réels.
+La bascule ne change pas le barème VALEX déjà défini :
 
-Le taux de dépôt VALEX reste 3 % : pour un dépôt de 100 GDS, le portefeuille reçoit 97 GDS. Les frais d'encaissement Tranzak sont supportés séparément par VALEX. Cela crée un coût estimatif de 4,5 GDS sur 100 GDS encaissés contre 3 GDS de frais VALEX ; VALEX absorbe donc environ 1,5 GDS avant les autres coûts. Le montant réellement facturé doit toujours être rapproché des rapports Tranzak, car la grille peut évoluer.
+| Opération | Frais VALEX |
+|---|---:|
+| Dépôt du portefeuille acheteur | 3 % |
+| Transfert interne | 3,5 % |
+| Retrait du portefeuille acheteur | 5 % |
 
-Pour le retrait du portefeuille acheteur, VALEX débite le montant demandé plus 5 % ; le bénéficiaire reçoit le montant demandé. Le coût de décaissement Tranzak est payé séparément par la trésorerie Tranzak, pas déduit une deuxième fois du montant promis au client.
+Le montant, les frais et le crédit net sont affichés avant confirmation. Les frais éventuellement facturés par Kobara sont distincts ; ils doivent être confirmés auprès du prestataire et rapprochés des réponses réelles avant d'être documentés comme taux acquis.
 
-## 4. Routage et composants modifiés
+Le retrait du portefeuille acheteur conserve le minimum de **75 GDS** et le plafond actuel de **75 000 GDS**. La fonction Kobara a été alignée sur le minimum déjà affiché par l'interface VALEX.
 
-- Checkout des commandes : Tranzak uniquement pour toute nouvelle commande ; MonCash et NatCash sont acceptés.
-- Dépôts du portefeuille acheteur : Tranzak uniquement ; crédit net calculé à 97 % du montant de dépôt.
-- Retraits du portefeuille acheteur : Edge Function `valex-tranzak`, avec précontrôle de la trésorerie et autorisation du payout avant tout débit VALEX.
-- Transferts internes : opération comptable interne VALEX, avec frais de 3,5 % ; elle ne déclenche pas de transfert chez Tranzak.
-- Achats de publicité : création et confirmation via `valex-tranzak`.
-- Retraits de commissions vendeur/influenceur : minimum 75 GDS, frais VALEX 5 %, MonCash et NatCash proposés. Le processus reste soumis à validation administrative. La table de demandes ne conserve actuellement que la destination masquée ; ce parcours n'est donc pas encore un décaissement automatique Tranzak.
+## 4. Sécurité du paiement
 
-## 5. Sécurité des retraits du portefeuille acheteur
+1. Une commande ou une recharge n'est marquée payée qu'après vérification du statut auprès de Kobara ou validation d'une notification signée.
+2. Une erreur ou un délai d'attente ne doit jamais entraîner une nouvelle commande ni un second paiement automatique.
+3. Les clés API et secrets de webhook restent dans Supabase Vault ; ils ne doivent apparaître ni dans le navigateur, ni dans le dépôt, ni dans les journaux.
+4. Les URL de paiement doivent utiliser HTTPS et l'hôte officiel autorisé par le code Kobara.
+5. Une demande de retrait doit être autorisée et rapprochée par le serveur avant d'être considérée comme payée.
+6. Aucun paiement ou retrait réel de test n'est exécuté pendant les contrôles techniques.
 
-Le flux `valex-tranzak` :
-1. Vérifie le compte utilisateur, le numéro de retrait permanent, le montant et la demande idempotente.
-2. Vérifie le solde VALEX et le statut de la trésorerie Tranzak.
-3. Vérifie le réseau, les limites et le solde du portefeuille de décaissement.
-4. Appelle `/payouts/authorize` et valide le montant, la devise, le réseau, le destinataire et les frais renvoyés.
-5. Débite le portefeuille VALEX seulement après l'autorisation.
-6. Envoie le jeton d'autorisation à usage unique une seule fois. Si la réponse est ambiguë, le dossier reste en traitement et VALEX recherche la référence ; aucun second POST de paiement n'est envoyé.
-7. Marque le retrait payé uniquement après confirmation du prestataire. Un échec ne déclenche la restitution VALEX qu'après confirmation que Tranzak a effectivement retourné les fonds à son portefeuille.
+## 5. Historique Tranzak et rapprochement
 
-## 6. Blocage actuel de l'API Payouts
+Les anciennes opérations Tranzak ne sont ni supprimées, ni remappées vers Kobara, ni recréées. Leurs références, statuts, événements signés et écritures restent conservés.
 
-Le 18 décembre 2026, l'appel réel de contrôle à `GET /api/treasury/v1/balance` avec la clé Live VALEX a renvoyé HTTP 403 :
-`payouts_not_enabled_for_key`.
+Les anciens paiements Tranzak peuvent être consultés via la fonction historique. Les actions de création de commande, recharge, retrait et publicité sont bloquées. Les notifications signées restent traitées afin qu'une confirmation tardive d'une opération antérieure ne soit pas perdue.
 
-Tranzak a explicitement indiqué que la clé API n'est pas autorisée pour les Payouts et doit être activée dans le tableau de bord marchand, section **Payouts → API keys**. La clé Live fonctionne pour les paiements entrants, mais cette permission de décaissement est séparée.
+La désactivation du prestataire n'annule ni ne rembourse automatiquement ses anciennes transactions.
 
-Conséquence : le code de retrait est déployé et protège le solde VALEX en refusant de débiter le client tant que le précontrôle Payouts échoue. Toutefois, aucun retrait réel via Tranzak ne peut être considéré opérationnel tant que cette permission n'est pas activée et qu'un payout de test autorisé n'a pas été confirmé. Aucun fonds réel n'a été déplacé pendant les vérifications.
+## 6. Configuration cible
 
-## 7. État technique connu
+| Réglage | Valeur cible après déploiement |
+|---|---|
+| `payment_providers.kobara.active` | `true` |
+| `payment_providers.kobara.mode` | `live` |
+| `payment_providers.tranzak.active` | `false` |
+| `app_settings.online_pay` | `on` |
 
-- `payment_providers.kobara` : `active=false`.
-- `payment_providers.tranzak` : `active=true`, `mode='live'`.
-- Fonction Edge `valex-tranzak` : version 14 active.
-- Fonction Edge `valex-kobara` : conservée pour les anciens rapprochements ; les nouvelles créations de recharge/retrait sont bloquées.
-- Les anciennes lignes et les anciens paiements Kobara ne sont pas supprimés : ils restent consultables et peuvent être rapprochés.
-- Les nouvelles opérations sont idempotentes et les statuts ambigus sont conservés en traitement plutôt que relancés aveuglément.
+La clé live Kobara et le secret webhook correspondant doivent être valides dans Supabase Vault. Les valeurs des secrets ne doivent jamais être copiées dans la documentation.
 
-## 8. Vérifications encore requises
+## 7. Validations restantes
 
-1. Activer la permission Payouts sur la clé Live dans le tableau de bord Tranzak.
-2. Refaire le contrôle de solde et vérifier les deux réseaux (MonCash et NatCash), leurs limites et leurs frais réels.
-3. Effectuer un décaissement de test autorisé de faible montant, puis vérifier la réponse API, le webhook signé et les écritures comptables de bout en bout.
-4. Mettre en place le stockage sécurisé du numéro complet et le déclenchement Tranzak après approbation pour les retraits de commissions vendeur/influenceur, avant de qualifier ce parcours d'automatique.
-5. Contrôler périodiquement la marge des dépôts, car les frais de prestataire entrants de 4,5 % dépassent la commission VALEX de 3 %.
+La présence du code ne suffit pas à déclarer un service financier opérationnel. Avant de considérer le retrait comme validé en production, il faut confirmer l'autorisation Kobara, les réponses API, les notifications signées, l'idempotence et les écritures de règlement de bout en bout. Aucun retrait réel n'est lancé dans le cadre de cette bascule.
 
+Aucun historique, solde, relevé ou statut de transaction ne doit être modifié pour changer de prestataire.
