@@ -211,34 +211,21 @@ test("Tranzak wallet support preserves the permanent +487 buyer identity", () =>
   assert.match(wallet, /p\?\.method===\"natcash\"/);
 });
 
-test("Tranzak payout and advertising paths are server-authorized and idempotent", () => {
-  assert.ok(edge.includes('treasuryCall(config.apiKey, "/balance")'));
-  assert.ok(edge.includes('"/payouts/authorize"'));
-  assert.ok(edge.includes('body.action === "buyer_wallet_withdraw_create"'));
-  assert.ok(edge.includes('body.action === "ad_payment_create"'));
-  assert.ok(edge.includes('db.rpc("ad_payment_prepare"'));
-  assert.ok(edge.includes('db.rpc("ad_payment_settle"'));
-  assert.ok(edge.includes('payouts_not_enabled_for_key'));
-  assert.ok(edge.indexOf('treasuryCall(config.apiKey, "/balance")') < edge.indexOf('db.rpc("buyer_wallet_withdraw_create"'));
-  assert.ok(edge.includes('amountCents < 7500'));
-  assert.ok(edge.indexOf('from("wallet_accounts").select("available_cents")') < edge.indexOf('from("buyer_wallets").select("balance_cents")'));
-  assert.ok(edge.includes("Deploy-before-migration compatibility"));
-  assert.ok(edge.includes('const retry = await db.from("wallet_accounts").select("available_cents")'));
-  const walletUi = wallet;
-  assert.ok(walletUi.includes('src="${BN[m][method]}"'));
-  assert.ok(walletUi.includes('aria-pressed="${method===\'natcash\'}"'));
-  assert.ok(walletUi.includes('const response=error.context'));
-  assert.ok(walletUi.includes('payload?.error||payload?.message'));
-  assert.ok(edge.includes('debited: false'));
-
-  assert.ok(edge.includes('savedPhone.length !== 12'));
-  assert.ok(edge.includes('savedPhone.startsWith("+509")'));
-  assert.ok(edge.includes('replace(/[^0-9]/g, "")'));
-  assert.ok(edge.includes('if (!liveSignatureValid)'));
-  assert.ok(!edge.includes("!/^\\\\+509[0-9]{8}$/.test(String(payoutMethod.data.phone ?? \"\"))"));
-
+test("Tranzak cannot create new advertising payments; only legacy ad status remains", async () => {
+  const guard = edge.indexOf('["create", "buyer_wallet_topup_create", "buyer_wallet_withdraw_create", "ad_payment_create"]');
+  const dispatch = edge.indexOf('if (body.action === "ad_payment_status")');
+  assert.ok(guard >= 0 && dispatch > guard);
+  assert.doesNotMatch(edge, /async function adPaymentCreate/);
+  assert.doesNotMatch(edge, /body\.action === "ad_payment_create"\) return/);
+  assert.match(edge, /async function adPaymentStatus/);
+  assert.match(edge, /async function settleFromVerifiedPayment/);
+  assert.match(kobara, /async function adPaymentCreate/);
+  const ads = await readFile(new URL("../site/ads.js", import.meta.url), "utf8");
+  assert.match(ads, /functions\.invoke\("valex-kobara"/);
+  assert.match(ads, /action: "ad_payment_create"/);
+  assert.match(ads, /method: "moncash"/);
+  assert.doesNotMatch(ads, /functions\.invoke\("valex-tranzak"/);
 });
-
 
 test("Tranzak is paused for new payment creation but remains available for legacy status and signed webhooks", () => {
   assert.ok(edge.includes('const action = String(body.action ?? "")'));
