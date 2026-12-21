@@ -26,8 +26,27 @@ test("product and standalone-video views are counted as qualified, daily-dedupli
   const helper = html.slice(helperStart, helperEnd);
   assert.match(helper, /sb\.rpc\('count_view',\{p:id\}\)/);
   assert.doesNotMatch(helper, /countContentView\('product',id\)/);
+  const quickAddStart=html.indexOf("document.querySelectorAll('.qadd').forEach");
+  const quickAddEnd=html.indexOf("observeProductCardViews();",quickAddStart);
+  assert.ok(quickAddStart>=0&&quickAddEnd>quickAddStart);
+  const quickAdd=html.slice(quickAddStart,quickAddEnd);
+  assert.ok(quickAdd.includes("if(productId)countContentView('product',productId);"));
+  assert.ok(quickAdd.indexOf("countContentView('product',productId)")<quickAdd.indexOf("sb.from('product_variants')"));
 });
 
+test("seller statistics ignore stale asynchronous responses after navigation or period changes", () => {
+  const start = html.indexOf("let shopStatsRequestId=0;");
+  const end = html.indexOf("async function forgotPw", start);
+  assert.ok(start >= 0 && end > start, "seller statistics module is present");
+  const stats = html.slice(start, end);
+  assert.ok(stats.includes("let days=Number(sessionStorage.getItem('valex_sd')||30);"));
+  assert.ok(stats.includes("if(![7,30,90].includes(days)||(days===90&&!isPro(S.shop.pro_until)))"));
+  assert.ok(stats.includes("const renderId=++shopStatsRequestId"));
+  assert.ok(stats.includes("const routeToken=location.hash"));
+  assert.ok(stats.includes("if(renderId!==shopStatsRequestId||location.hash!==routeToken)return;"));
+  assert.ok(stats.includes("if(!statsHost||renderId!==shopStatsRequestId||location.hash!==routeToken)return;"));
+  assert.ok(stats.includes("const statsHost=$('#sres');"));
+});
 test("catalog search supports real server-side sorting and useful filters", () => {
   assert.match(migration, /CREATE OR REPLACE FUNCTION public\.catalog_search/);
   assert.match(migration, /p_min_price bigint/);

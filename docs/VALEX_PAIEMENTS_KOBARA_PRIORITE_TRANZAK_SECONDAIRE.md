@@ -1,15 +1,16 @@
-# VALEX — Kobara pour les nouvelles opérations, Tranzak en pause
+# VALEX — Carte VAlex centralisée, Kobara pour les opérations externes, Tranzak en pause
 
 Dernière mise à jour : 20 décembre 2026  
 Projet Supabase : `amigpgmtbyfobbcjlave`
 
 ## 1. Décision en vigueur
 
-**Kobara est le prestataire retenu pour les nouvelles opérations de paiement VALEX. Tranzak est en pause.**
+**La Carte VAlex est le point central des transactions internes. Kobara traite uniquement les opérations externes autorisées (recharges et décaissements). Tranzak est en pause.**
 
-- Les nouvelles commandes passent par Kobara.
-- Les nouveaux dépôts du portefeuille acheteur passent par Kobara.
-- Les nouvelles demandes de retrait passent par Kobara, selon la destination permanente enregistrée et l’éligibilité du compte.
+- Les commandes sont payées depuis le solde disponible de la Carte VAlex via `wallet_checkout` et le registre comptable unifié `wallet_accounts` / `ledger_post` ; aucune session Kobara ou Tranzak n’est créée au moment du checkout.
+- Les recharges du portefeuille acheteur passent par Kobara ; le crédit n’est inscrit qu’après confirmation effective et idempotente.
+- Les transferts internes et les mouvements entre soldes disponibles/bloqués sont des écritures VAlex dans le registre unifié, sans appel à un prestataire externe.
+- Les demandes de retrait peuvent passer par Kobara, selon la destination permanente enregistrée et l’éligibilité du compte.
 - Les créations de paiement Tranzak sont refusées par la fonction Edge avec une réponse HTTP 410.
 - La fonction Tranzak reste déployée uniquement pour consulter ou rapprocher les opérations historiques déjà créées et recevoir leurs notifications signées. Cette présence technique ne permet pas de créer une nouvelle opération.
 
@@ -19,10 +20,10 @@ Aucun nouveau parcours ne doit revenir automatiquement vers Tranzak en cas d’e
 
 | Opération | Moyen | Règle |
 |---|---|---|
-| Nouvelle commande | MonCash via Kobara | Seul moyen entrant activé dans le checkout actuel. |
-| Nouveau dépôt du portefeuille | MonCash via Kobara | Crédit après confirmation effective du paiement. |
-| Retrait du portefeuille acheteur | MonCash ou NatCash, selon la destination permanente enregistrée | La demande passe par Kobara et dépend de l’autorisation effective du décaissement. |
-| Transfert interne | Écriture comptable interne VALEX | Ne déclenche aucun paiement externe. |
+| Nouvelle commande | Carte VAlex | Débit du solde disponible via `wallet_checkout`; les fonds du vendeur sont inscrits en solde bloqué dans le registre unifié. |
+| Nouveau dépôt du portefeuille | MonCash via Kobara | Crédit de la Carte VAlex après confirmation effective du paiement. |
+| Retrait du portefeuille VAlex | MonCash ou NatCash, selon la destination permanente enregistrée | La demande passe par Kobara et dépend de l’autorisation effective du décaissement. |
+| Transfert interne / paiement de commande | Écriture comptable interne VALEX | Débit/crédit dans le registre unifié ; ne déclenche aucun paiement externe. |
 
 **NatCash n'est pas proposé pour les nouvelles commandes ni pour les dépôts entrants** tant que l'intégration Kobara ne le prend pas explicitement en charge et qu'un parcours complet n'a pas été validé. Une destination NatCash déjà enregistrée pour un retrait ne devient pas un moyen de paiement entrant.
 
