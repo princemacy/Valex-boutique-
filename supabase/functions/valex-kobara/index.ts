@@ -1016,7 +1016,7 @@ async function webhook(req:Request) {
     const savedReference=String(attempt.provider_reference??"").trim();
     if(savedReference&&eventReference&&eventReference!==savedReference)
       return out({error:"La référence de paiement ne correspond pas à la campagne."},409);
-    const reference=eventReference||savedReference||null;
+    const reference=eventReference||savedReference||paymentId;
     if(String(data.currency??"HTG").toUpperCase()!=="HTG")
       return out({error:"La devise du paiement publicitaire ne correspond pas à HTG."},409);
     const amount=eventType==="payment.succeeded"?moneyCents(data.amount):Number(attempt.amount_cents);
