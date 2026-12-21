@@ -2199,7 +2199,7 @@ test("la recharge acheteur récupère une session Kobara avec la même clé avan
   assert.ok(edge.includes('idempotencyKey=crypto.randomUUID()'));
   assert.ok(wallet.includes("response.clone().json()"));
   assert.ok(wallet.includes("serverMessage||data?.error||error.message"));
-  assert.ok(page.includes("buyer-wallet.js?v=20261219-two-balances"));
+  assert.ok(page.includes("buyer-wallet.js?v=20261220-kobara-primary1"));
 });
 
 
