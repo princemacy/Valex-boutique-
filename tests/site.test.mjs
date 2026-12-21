@@ -80,8 +80,24 @@ test("les promotions VAlex restent distinctes des campagnes boutique payantes", 
   );
   const html = site("ads.js");
   assert.match(html, /display\.house/);
-  assert.match(html, /Publicités des boutiques/);
-  assert.match(html, /node\(doc, "strong", "adcard__title", ad\.title\)/);
+  assert.match(html, /publicités des boutiques/i);
+  assert.match(html, /adcarousel__track/);
+  assert.match(html, /adcarousel__dots/);
+  assert.match(html, /aria-roledescription/);
+  assert.doesNotMatch(html, /adcard__title|adcard__note/);
+});
+
+test("le carrousel publicitaire affiche une grande photo, un aperçu de la suivante et une pagination synchronisée", () => {
+  const ads = site("ads.js");
+  const css = site("index.html");
+  assert.match(css, /\.adslide\{[^}]*flex:0 0 80%/);
+  assert.match(css, /\.adcarousel__track\{[^}]*gap:5%[^}]*scroll-snap-type:x mandatory/);
+  assert.match(css, /\.adcarousel__dot\[aria-current="true"\]/);
+  assert.match(ads, /track\.addEventListener\("scroll"/);
+  assert.match(ads, /dot\.addEventListener\("click"/);
+  assert.match(ads, /ArrowRight/);
+  assert.doesNotMatch(ads, /setInterval|setTimeout\([^)]*rotate/i);
+  assert.doesNotMatch(ads, /node\(doc, "strong"|adcard__title|adcard__note/);
 });
 
 test("les quatre visuels officiels existent et sont precaches pour le mobile", () => {
@@ -94,8 +110,8 @@ test("les quatre visuels officiels existent et sont precaches pour le mobile", (
     assert.match(svg, /#111111/);
   }
   const sw = site("sw.js");
-  assert.match(sw, /valex-static-v81/);
-  assert.match(sw, /20261221-valex-house-ads1/);
+  assert.match(sw, /valex-static-v82/);
+  assert.match(sw, /20261221-valex-carousel-desktop2/);
   for (const ad of VALEX_HOUSE_ADS) {
     assert.ok(sw.includes(ad.imagePath), `visuel absent du cache : ${ad.imagePath}`);
   }
@@ -217,7 +233,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v81/);
+  assert.match(sw, /valex-static-v82/);
   assert.doesNotMatch(sw, /valex-static-v57/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
@@ -428,12 +444,13 @@ test("le Worker ne crée plus de couche squelette superposée au site", () => {
   assert.doesNotMatch(worker, /document\.body\.appendChild\(overlay\)/);
 });
 
-test("les cartes publicitaires utilisent textContent et le vrai nom de boutique", () => {
+test("les publicités utilisent des images accessibles sans légendes visibles", () => {
   const js = site("ads.js");
-  assert.match(js, /node\(doc, "strong", "adcard__title", ad\.title\)/);
-  assert.match(js, /"de " \+ ad\.shopName/);
-  // Le commentaire d'en-tete mentionne innerHTML : on verifie les affectations
-  // reelles, pas le mot dans la documentation du module.
+  assert.match(js, /element\.textContent = text/);
+  assert.match(js, /card\.setAttribute\("aria-label", label\)/);
+  assert.match(js, /String\(ad\.title/);
+  assert.match(js, /ad\.shopName/);
+  assert.doesNotMatch(js, /adcard__title|adcard__note/);
   assert.doesNotMatch(js, /\.innerHTML\s*=/);
   assert.doesNotMatch(js, /insertAdjacentHTML|outerHTML\s*=/);
 });
@@ -458,9 +475,9 @@ test("le kreyòl reste la langue initiale sans bouton visible de changement de l
   assert.match(locale, /function setLanguage\(value\)/);
   assert.match(locale, /translateRoot\(document\.body\)/);
   assert.match(locale, /language:\s*language/);
-  assert.match(sw, /valex-static-v81/);
+  assert.match(sw, /valex-static-v82/);
   assert.match(sw, /locale\.js\?v=20261219-no-language-toggle1/);
-  assert.match(worker, /valex-static-v81/);
+  assert.match(worker, /valex-static-v82/);
   assert.match(worker, /locale\.js\?v=20261219-no-language-toggle1/);
 });
 
@@ -1331,7 +1348,7 @@ test("les défis influenceurs à paliers sont reliés au Worker, à Supabase et 
   assert.match(challenge, /influencer_campaign_close/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /influencer-challenges\.js\?v=20261211-tiered1/);
-  assert.match(sw, /valex-static-v81/);
+  assert.match(sw, /valex-static-v82/);
   assert.match(wrangler, /binding = "MEDIA_BUCKET"/);
   assert.match(wrangler, /bucket_name = "valexboutique"/);
   assert.doesNotMatch(sw, /valex-static-v23/);
@@ -1966,9 +1983,9 @@ test("la création de boutique explique clairement le conflit de numéro et resp
 
 test("le service worker invalide le cache précédent et précache les animations (cache v81)", () => {
   const worker = site("sw.js");
-  assert.match(worker, /const CACHE = "valex-static-v81"/);
+  assert.match(worker, /const CACHE = "valex-static-v82"/);
   const embedded = site("_worker.js");
-  assert.ok(embedded.includes("valex-static-v81"), "Worker must serve the current PWA cache version");
+  assert.ok(embedded.includes("valex-static-v82"), "Worker must serve the current PWA cache version");
   const embeddedStart = embedded.indexOf("const VALEX_SW_SOURCE=");
   const embeddedEnd = embedded.indexOf(";\n\n/* R2 video pipeline", embeddedStart);
   assert.ok(embeddedStart >= 0 && embeddedEnd > embeddedStart, "Worker embeds its service worker source");
@@ -2150,7 +2167,7 @@ test("les ressources partenaires sont versionnées et le cache PWA est invalidé
   const sw = site("sw.js");
   assert.ok(html.includes("/partner-dashboard.js?v=20261219-session-guard1"));
   assert.ok(html.includes("/partner-dashboard.css?v=20261215-negotiation2"));
-  assert.ok(sw.includes('const CACHE = "valex-static-v81"'));
+  assert.ok(sw.includes('const CACHE = "valex-static-v82"'));
   assert.ok(sw.includes("/partner-dashboard.css?v=20261215-negotiation2"));
 });
 
@@ -2557,7 +2574,7 @@ test("le Worker relie les outils de publication aux étapes et respecte les droi
 
 test("le service worker invalide le shell antérieur à l’assistant de publication", () => {
   const sw = site("sw.js");
-  assert.match(sw, /valex-static-v81/);
+  assert.match(sw, /valex-static-v82/);
 });
 
 test("le parcours vendeur conserve un ordre unique et enregistre les variantes avant les images", () => {
@@ -2652,11 +2669,11 @@ test("les anciens boutons IA du formulaire produit ne sont plus injectés", () =
   assert.ok(rows.some(([from, to]) => from.includes('id="pDescAI"') && to === "''+"));
 });
 
-test("le Service Worker public est invalidé en version 81", () => {
+test("le Service Worker public est invalidé en version 82", () => {
   const worker = site("_worker.js");
   const sw = site("sw.js");
-  assert.match(worker, /valex-static-v81/);
-  assert.match(sw, /valex-static-v81/);
+  assert.match(worker, /valex-static-v82/);
+  assert.match(sw, /valex-static-v82/);
   assert.doesNotMatch(worker, /valex-static-v70/);
   assert.doesNotMatch(sw, /valex-static-v70/);
 });
@@ -2720,8 +2737,8 @@ test("le panier et les fiches publiques affichent les frais appliqués à l'ache
 
 test("les paramètres de livraison sont mis à jour avec le cache public v81", () => {
   const worker = site("_worker.js"), sw = site("sw.js");
-  assert.match(worker, /valex-static-v81/);
-  assert.match(sw, /valex-static-v81/);
+  assert.match(worker, /valex-static-v82/);
+  assert.match(sw, /valex-static-v82/);
   assert.doesNotMatch(worker, /valex-static-v72/);
   assert.doesNotMatch(sw, /valex-static-v72/);
 });
