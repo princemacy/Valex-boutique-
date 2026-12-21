@@ -1108,86 +1108,6 @@ async function settleAdPayment(attempt: Record<string, unknown>, payment: Paymen
   return { status: String(data ?? (paymentStatus === "completed" ? "paid" : "failed")), paid: paymentStatus === "completed" };
 }
 
-async function adPaymentCreate(req: Request, body: Record<string, unknown>, userId: string) {
-  const shopId = String(body.shop_id ?? "");
-  const tier = String(body.tier ?? "");
-  const duration = Number(body.duration_hours);
-  const method = String(body.method ?? "moncash") as Method;
-  const title = String(body.title ?? "").trim();
-  const imagePath = String(body.image_path ?? "").trim();
-  const targetUrl = String(body.target_url ?? "").trim();
-  const key = String(body.idempotency_key ?? "").trim();
-  if (!/^[0-9a-f-]{36}$/i.test(shopId) || !["premium", "standard"].includes(tier) ||
-      ![1, 24, 168, 720, 2160].includes(duration) || !["moncash", "natcash"].includes(method) ||
-      title.length < 3 || imagePath.length < 3 || !/^[A-Za-z0-9_-]{12,120}$/.test(key)) {
-    return out({ error: "Paramètres de publicité ou de paiement invalides." }, 422, req.headers.get("origin"));
-  }
-  const config = await activeConfig();
-  const prepared = await db.rpc("ad_payment_prepare", {
-    p_user: userId,
-    p_shop: shopId,
-    p_tier: tier,
-    p_duration_hours: duration,
-    p_title: title,
-    p_image_path: imagePath,
-    p_target_url: targetUrl || null,
-    p_method: method,
-    p_environment: config.env,
-    p_idempotency_key: key,
-  });
-  if (prepared.error || !prepared.data?.attempt_id) {
-    return out({ error: prepared.error?.message || "Impossible de préparer le paiement publicitaire." }, 422, req.headers.get("origin"));
-  }
-  const attemptId = String(prepared.data.attempt_id);
-  const existing = await db.from("ad_payment_attempts")
-    .select("id,campaign_id,user_id,provider,checkout_method,payment_method,environment,amount_cents,status,idempotency_key,provider_payment_id,provider_reference,checkout_url")
-    .eq("id", attemptId).eq("user_id", userId).maybeSingle();
-  if (existing.error || !existing.data) return out({ error: "Tentative publicitaire introuvable." }, 503, req.headers.get("origin"));
-  const attempt = existing.data;
-  if (attempt.status === "paid") return out({ status: "paid", campaign_id: attempt.campaign_id, reused: true }, 200, req.headers.get("origin"));
-  if (attempt.checkout_url && attempt.provider_payment_id && attempt.status === "pending") {
-    return out({ status: "pending", campaign_id: attempt.campaign_id, checkout_url: attempt.checkout_url, payment_id: attempt.provider_payment_id, reused: true }, 200, req.headers.get("origin"));
-  }
-  const customer = await profileFor(userId);
-  const reference = String(attempt.provider_reference || ("VALEX-AD-" + attempt.id.replace(/-/g, "")));
-  let session: Awaited<ReturnType<typeof createSession>>;
-  try {
-    const raw = await apiCall(config.apiKey, "/payments/reference/" + encodeURIComponent(reference));
-    const payment = unwrapPayment(raw);
-    const id = String(payment.transaction_id ?? "");
-    if (!id) throw new Error("Référence publicitaire existante sans transaction; vérification requise.");
-    const paymentUrl = safePaymentUrl(payment.payment_url);
-    if (cents(payment.amount) !== Number(attempt.amount_cents) || String(payment.reference) !== reference || String(payment.currency) !== "HTG" || !paymentUrl) {
-      throw new Error("La session publicitaire retrouvée ne correspond pas au montant VALEX.");
-    }
-    session = { paymentId: id, sessionId: String(payment.session_id ?? ""), paymentUrl, reference };
-  } catch (lookupError) {
-    const status = Number((lookupError as Error & { status?: number }).status ?? 0);
-    if (status !== 404) return out({ status: "review", campaign_id: attempt.campaign_id, error: "La tentative publicitaire doit être rapprochée avant toute nouvelle création." }, 409, req.headers.get("origin"));
-    session = await createSession(config.apiKey, {
-      amountCents: Number(attempt.amount_cents),
-      method,
-      name: customer.name,
-      email: customer.email,
-      phone: customer.phone,
-      reference,
-      description: "VAlex · publicité boutique",
-      metadata: { valex_ad_attempt_id: attempt.id, valex_ad_campaign_id: attempt.campaign_id, valex_buyer_id: userId, purpose: "advertising" },
-      idempotencyKey: "valex-ad-" + attempt.id,
-      env: config.env,
-    });
-  }
-  const { error: saveError } = await db.from("ad_payment_attempts").update({
-    provider_payment_id: session.paymentId,
-    provider_reference: session.reference,
-    checkout_url: session.paymentUrl,
-    status: "pending",
-    updated_at: new Date().toISOString(),
-  }).eq("id", attempt.id).eq("user_id", userId);
-  if (saveError) return out({ status: "review", campaign_id: attempt.campaign_id, error: "La session existe, mais son suivi reste en cours d’enregistrement. Ne relancez pas le paiement." }, 503, req.headers.get("origin"));
-  return out({ status: "pending", campaign_id: attempt.campaign_id, checkout_url: session.paymentUrl, payment_id: session.paymentId, amount_cents: attempt.amount_cents, reference: session.reference, reused: false }, 200, req.headers.get("origin"));
-}
-
 async function adPaymentStatus(req: Request, body: Record<string, unknown>, userId: string) {
   const key = String(body.idempotency_key ?? "");
   if (!/^[A-Za-z0-9_-]{12,120}$/.test(key)) return out({ error: "Référence publicitaire invalide." }, 400, req.headers.get("origin"));
@@ -1366,7 +1286,6 @@ Deno.serve(async (req: Request) => {
     if (body.action === "buyer_wallet_topup_status") return await topupStatus(req, body, user.id);
     if (body.action === "buyer_wallet_withdraw_create") return await walletWithdrawCreate(req, body, user.id);
     if (body.action === "buyer_wallet_withdraw_status") return await walletWithdrawStatus(req, body, user.id);
-    if (body.action === "ad_payment_create") return await adPaymentCreate(req, body, user.id);
     if (body.action === "ad_payment_status") return await adPaymentStatus(req, body, user.id);
     return out({ error: "Action Tranzak inconnue." }, 400, origin);
   } catch (error) {
