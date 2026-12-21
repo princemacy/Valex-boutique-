@@ -208,6 +208,8 @@ async function checkAuthEmailCooldown(browser) {
   await page.goto(baseUrl + "/#/compte", { waitUntil: "domcontentloaded", timeout: 60000 });
   await page.locator("#liEm").waitFor({ state: "visible", timeout: 10000 });
   await page.locator("#liEm").fill("cooldown-test@example.com");
+  const emailAfterFill = await page.locator("#liEm").inputValue();
+  console.log("AUTH_EMAIL_AFTER_FILL " + JSON.stringify({ value: emailAfterFill, active: await page.evaluate(() => document.activeElement?.id || ""), hash: await page.evaluate(() => location.hash) }));
   await page.waitForFunction(
     () => {
       const button = document.querySelector("#forgot");
@@ -219,6 +221,8 @@ async function checkAuthEmailCooldown(browser) {
     null,
     { timeout: 10000 },
   );
+  const emailBeforeClick = await page.locator("#liEm").inputValue();
+  console.log("AUTH_EMAIL_BEFORE_CLICK " + JSON.stringify({ value: emailBeforeClick, active: await page.evaluate(() => document.activeElement?.id || ""), hash: await page.evaluate(() => location.hash) }));
   await page.evaluate(() => {
     window.__vaRecoveryClickCount = 0;
     window.__vaRecoveryHashEvents = [];
