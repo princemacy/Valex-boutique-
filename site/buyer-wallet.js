@@ -146,8 +146,8 @@ async function call(path,opt){
  }
  const b=JSON.parse(opt.body||"{}");
  if(path==="/topups"){
-   const provider="tranzak";
-    const functionName="valex-tranzak";
+   const provider="kobara";
+    const functionName="valex-kobara";
     const {data,error}=await window.sb.functions.invoke(functionName,{body:{action:"buyer_wallet_topup_create",amount_gds:b.amount,method:b.method,idempotency_key:b.idempotency_key,success_url:walletReturn("success"),cancel_url:walletReturn("cancel")}});
    if(error){
      let serverMessage="";
@@ -174,7 +174,7 @@ async function call(path,opt){
    if(error||!data?.ok)throw new Error(error?.message||"Transfert refusé.");return data;
  }
  if(path==="/withdrawals"){
-   const {data,error}=await window.sb.functions.invoke("valex-tranzak",{body:{action:"buyer_wallet_withdraw_create",amount_gds:b.amount,idempotency_key:b.idempotency_key}});
+   const {data,error}=await window.sb.functions.invoke("valex-kobara",{body:{action:"buyer_wallet_withdraw_create",amount_gds:b.amount,idempotency_key:b.idempotency_key}});
    if(error){
      let serverMessage="";
      try{
@@ -340,16 +340,16 @@ function renderHist(){
   const m=$('more');if(m)m.onclick=()=>{S.n+=10;renderHist()};
 }
 const MN={moncash:'MonCash',natcash:'NatCash'};
-let mode='in',method='moncash',provider='tranzak',tranzakAvailable=false,busy=false;
-async function refreshTranzakAvailability(){
+let mode='in',method='moncash',provider='kobara',kobaraAvailable=false,busy=false;
+async function refreshKobaraAvailability(){
   try{
     const [p,f]=await Promise.all([
-      window.sb.from("payment_providers").select("mode,active").eq("code","tranzak").maybeSingle(),
+      window.sb.from("payment_providers").select("mode,active").eq("code","kobara").maybeSingle(),
       window.sb.from("app_settings").select("value").eq("key","online_pay").maybeSingle()
     ]);
-    tranzakAvailable=!p.error&&!f.error&&p.data?.active===true&&p.data?.mode==="live"&&f.data?.value==="on";
-  }catch(_){tranzakAvailable=false;}
-  return tranzakAvailable;
+    kobaraAvailable=!p.error&&!f.error&&p.data?.active===true&&p.data?.mode==="live"&&f.data?.value==="on";
+  }catch(_){kobaraAvailable=false;}
+  return kobaraAvailable;
 }
 async function openSheet(m){
   if(m==='out'&&!S.payout){setupPayout();return;}
@@ -358,15 +358,15 @@ async function openSheet(m){
   if(m==='in'){
     await load(true);
     if(S.pendingTopup){showPendingTopup(S.pendingTopup);return;}
-    await refreshTranzakAvailability();
   }
-  provider='tranzak';
+  await refreshKobaraAvailability();
+  provider='kobara';
   const isIn=m==='in',min=isIn?S.lim.in:S.lim.out,max=isIn?Number(S.lim.max||1000000):75000;
   $('st').textContent=isIn?'Recharger mon portefeuille':'Retirer de mon portefeuille';
   $('sb').innerHTML=`<img class="bn" id="bn" src="${BN[m][method]}" alt="${isIn?'Recharge':'Retrait'} par ${MN[method]}"><p class="hint" style="margin-top:12px">${isIn?'Solde actuel':'Disponible'} : <b>${fmt(S.bal)} GDS</b></p>
 <div class="fld"><label for="amt">Montant (GDS)</label><input class="inp" id="amt" type="number" inputmode="numeric" min="${min}" max="${isIn?max:''}" step="1" placeholder="Minimum ${fmt(min)}" autocomplete="off"></div>${isIn?'<p class="hint" id="fee-preview">Retenue VALEX : 3 %</p>':'<p class="hint" id="withdraw-fee-preview">Frais VALEX : 5 % ajoutés au montant demandé</p>'}
 <div class="fld"><div class="q">${(isIn?[100,500,1000,5000,10000,1000000]:[75,100,500,1000,5000]).map(v=>`<button type="button" data-v="${v}">${fmt(v)}</button>`).join('')}${isIn?'':'<button type="button" data-v="all">Tout retirer</button>'}</div></div>
-<div class="fld"><div class="lb">Moyen de paiement</div><div class="seg"><button type="button" aria-pressed="${method==='moncash'}" data-m="moncash" ${isIn&&!tranzakAvailable?'disabled':''}>${isIn&&!tranzakAvailable?'MonCash · Indisponible pour le moment':'MonCash'}</button><button type="button" aria-pressed="${method==='natcash'}" data-m="natcash" ${isIn&&!tranzakAvailable?'disabled':''}>${isIn&&!tranzakAvailable?'NatCash · Indisponible pour le moment':'NatCash'}</button></div></div>
+<div class="fld"><div class="lb">Moyen de paiement</div><div class="seg"><button type="button" aria-pressed="${method==='moncash'}" data-m="moncash" ${isIn&&!kobaraAvailable?'disabled':''}>${isIn&&!kobaraAvailable?'MonCash · Indisponible pour le moment':'MonCash'}</button><button type="button" aria-pressed="${method==='natcash'}" data-m="natcash" ${isIn?'hidden':''}>${isIn?'NatCash · Indisponible pour le moment':'NatCash'}</button></div></div>
 ${isIn?'':S.payout?'<div class="fld"><label>Numéro de retrait permanent</label><div class="hint">'+esc(S.payout.phone_masked)+' · '+esc(MN[S.payout.method])+'</div></div>':'<div class="fld"><label>Destination à enregistrer au premier retrait</label><div class="hint">Elle sera conservée pour ce compte.</div></div>'}
 <p class="err" id="err" role="alert"></p>
 <button class="cta" id="go">Continuer</button>
@@ -376,7 +376,7 @@ ${isIn?'':S.payout?'<div class="fld"><label>Numéro de retrait permanent</label>
   $('sb').querySelectorAll('.q button').forEach(b=>b.onclick=()=>{$('amt').value=b.dataset.v==='all'?Math.min(Math.floor(S.bal),75000):b.dataset.v;$('amt').dispatchEvent(new Event('input',{bubbles:true}))});
   $('sb').querySelectorAll('[data-m]').forEach(b=>{
     if(!isIn&&S.payout){b.disabled=true;b.setAttribute('aria-pressed',b.dataset.m===S.payout.method);}
-    b.onclick=()=>{if(b.disabled)return;method=b.dataset.m;provider='tranzak';$('bn').src=BN[mode][method];$('bn').alt=(mode==='in'?'Recharge':'Retrait')+' par '+MN[method];$('sb').querySelectorAll('[data-m]').forEach(x=>x.setAttribute('aria-pressed',x===b));};
+    b.onclick=()=>{if(b.disabled)return;method=b.dataset.m;provider='kobara';$('bn').src=BN[mode][method];$('bn').alt=(mode==='in'?'Recharge':'Retrait')+' par '+MN[method];$('sb').querySelectorAll('[data-m]').forEach(x=>x.setAttribute('aria-pressed',x===b));};
   });
   $('go').onclick=validate;$('cancel').onclick=closeSheet;openOv();setTimeout(()=>$('amt').focus(),50);
 }
@@ -384,8 +384,9 @@ function closeSheet(){stopPendingUi();stopPaymentProgress();$('ov').hidden=true;
 const fail=m=>{$('err').textContent=m};
 function validate(){
   const a=Math.floor(Number($('amt').value)),isIn=mode==='in',min=isIn?S.lim.in:S.lim.out,max=isIn?Number(S.lim.max||1000000):75000,fee=isIn?topupFeeGds(a):Math.round(a*500)/10000,providerFee=0,net=isIn?a-fee:a,charge=isIn?a:a+fee;
-  if(isIn&&!tranzakAvailable)return fail("Le paiement Tranzak est temporairement indisponible. Aucun dépôt n’a été lancé.");
-  provider="tranzak";
+  if(!kobaraAvailable)return fail("Le service de paiement VAlex via Kobara est temporairement indisponible. Aucune opération n’a été lancée.");
+  if(isIn&&method!=="moncash")return fail("Les nouvelles recharges de portefeuille utilisent actuellement MonCash.");
+  provider="kobara";
   if(!a||a<min||a>max)return fail(isIn?'Recharge autorisée : 100 à 1 000 000 GDS.':'Retrait autorisé : 75 à 75 000 GDS.');
   let tel='';
   if(!isIn){

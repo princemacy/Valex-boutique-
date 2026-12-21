@@ -20,6 +20,7 @@ function rememberPendingPayment(shopId, idempotencyKey) {
     localStorage.setItem(AD_PENDING_KEY, JSON.stringify({
       shopId: String(shopId || ""),
       idempotencyKey: String(idempotencyKey || ""),
+      provider: "kobara",
       savedAt: Date.now(),
     }));
   } catch (_) {}
@@ -33,6 +34,17 @@ function pendingPaymentKey(shopId) {
     return value.idempotencyKey;
   } catch (_) {
     return null;
+  }
+}
+
+function pendingPaymentProvider(idempotencyKey) {
+  try {
+    const value = JSON.parse(localStorage.getItem(AD_PENDING_KEY) || "null");
+    if (!value || value.idempotencyKey !== String(idempotencyKey || "")) return "kobara";
+    // Previously saved attempts have no provider marker; keep them status-only via Tranzak.
+    return value.provider === "kobara" ? "kobara" : "tranzak";
+  } catch (_) {
+    return "kobara";
   }
 }
 
@@ -155,9 +167,10 @@ export async function createPayment(input) {
   const idempotencyKey = input?.idempotencyKey || newIdempotencyKey();
   const params = buildPurchaseParams({ ...input, idempotencyKey });
   rememberPendingPayment(params.p_shop, params.p_idempotency_key);
-  const { data, error } = await client().functions.invoke("valex-tranzak", {
+  const { data, error } = await client().functions.invoke("valex-kobara", {
     body: {
       action: "ad_payment_create",
+      method: "moncash",
       shop_id: params.p_shop,
       tier: params.p_tier,
       duration_hours: params.p_duration_hours,
@@ -174,7 +187,9 @@ export async function createPayment(input) {
 
 export async function paymentStatus(idempotencyKey) {
   const key = buildIdempotencyKey(idempotencyKey);
-  const { data, error } = await client().functions.invoke("valex-tranzak", {
+  const provider = pendingPaymentProvider(key);
+  const functionName = provider === "tranzak" ? "valex-tranzak" : "valex-kobara";
+  const { data, error } = await client().functions.invoke(functionName, {
     body: { action: "ad_payment_status", idempotency_key: key },
   });
   if (error) throw new Error(error.message || "statut_paiement_publicite_indisponible");
@@ -192,7 +207,7 @@ export async function purchase(input) {
 
 export { formatCents, validateCampaignInput, buildPurchaseParams, newIdempotencyKey };
 
-const api = { load, mount, render, resolveImages, quote, purchase, createPayment, paymentStatus, pendingPaymentKey, newIdempotencyKey, formatCents, validateCampaignInput, buildPurchaseParams };
+const api = { load, mount, render, resolveImages, quote, purchase, createPayment, paymentStatus, pendingPaymentKey, pendingPaymentProvider, newIdempotencyKey, formatCents, validateCampaignInput, buildPurchaseParams };
 
 if (typeof window !== "undefined") {
   window.VAlexAds = api;

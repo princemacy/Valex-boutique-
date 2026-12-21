@@ -83,19 +83,18 @@ test("Tranzak processing fees remain configurable and reflect the published base
   assert.match(edge, /tranzak_natcash_min_fee_cents/);
 });
 
-test("order checkout exposes payment methods only and routes the gateway internally", () => {
+test("new order checkout uses Kobara only and sends MonCash through the provider route", () => {
   assert.ok(checkout.includes("checkout_place_order_group_v2"));
-  assert.ok(checkout.includes('provider = "tranzak"'));
   assert.ok(checkout.includes('name="va-payment-method"'));
-  assert.ok(!checkout.includes("data-va-provider-selector"));
-  assert.ok(!checkout.includes("<strong>Kobara"));
-  assert.ok(!checkout.includes("<strong>Tranzak"));
-  assert.ok(checkout.includes("provider: provider"));
-  assert.ok(checkout.includes('owned && owned.provider === "tranzak" ? "valex-tranzak" : "valex-kobara"'));
-  assert.ok(checkout.includes("sb.functions.invoke(paymentFunction"));
-  assert.ok(worker.includes("checkout_place_order_group_v2"));
+  const checkoutStart = worker.indexOf("const checkoutHandler=");
+  const checkoutEnd = worker.indexOf("const paymentBlock=", checkoutStart);
+  const handler = worker.slice(checkoutStart, checkoutEnd);
+  assert.ok(handler.includes("kobara"));
+  assert.ok(handler.includes("rpcParams.p_provider") && handler.includes("kobara"));
+  assert.match(handler, /method!=='moncash'/);
+  assert.doesNotMatch(handler, /tranzak/);
+  assert.ok(worker.includes("startKobaraCheckout"));
 });
-
 test("public checkout never names payment providers and shows a timed animated wait state", () => {
   const start=checkout.indexOf("V.checkout = async function");
   const end=checkout.indexOf("V.paymentReturn = async function",start);
@@ -166,13 +165,15 @@ test("timed-out topups can only be credited later by a valid signed success even
   assert.ok(timeoutMigration.includes("public.buyer_wallet_post"));
 });
 
-test("buyer wallet selects and verifies Tranzak topups without browser-side crediting", () => {
-  assert.match(wallet, /valex-tranzak/);
+test("buyer wallet routes new deposits and withdrawals through Kobara and keeps historical Tranzak status reads", () => {
+  assert.match(wallet, /valex-kobara/);
   assert.match(wallet, /buyer_wallet_topup_status/);
   assert.match(wallet, /buyer_wallet_topup_create/);
-  assert.match(wallet, /tranzakAvailable/);
+  assert.match(wallet, /kobaraAvailable/);
+  assert.match(wallet, /valex-tranzak/);
+  assert.match(wallet, /provider===["']tranzak["']/);
+  assert.equal(wallet.includes('functions.invoke("valex-tranzak"'), false);
 });
-
 test("Tranzak uses the website-level webhook secret when environment-specific secrets are absent", () => {
   assert.match(edge, /tranzak_webhook_secret/);
   assert.ok(edge.includes("secrets.tranzak_webhook_secret"));
@@ -210,30 +211,31 @@ test("Tranzak wallet support preserves the permanent +487 buyer identity", () =>
   assert.match(wallet, /p\?\.method===\"natcash\"/);
 });
 
-test("Tranzak payout and advertising paths are server-authorized and idempotent", () => {
-  assert.ok(edge.includes('treasuryCall(config.apiKey, "/balance")'));
-  assert.ok(edge.includes('"/payouts/authorize"'));
-  assert.ok(edge.includes('body.action === "buyer_wallet_withdraw_create"'));
-  assert.ok(edge.includes('body.action === "ad_payment_create"'));
-  assert.ok(edge.includes('db.rpc("ad_payment_prepare"'));
-  assert.ok(edge.includes('db.rpc("ad_payment_settle"'));
-  assert.ok(edge.includes('payouts_not_enabled_for_key'));
-  assert.ok(edge.indexOf('treasuryCall(config.apiKey, "/balance")') < edge.indexOf('db.rpc("buyer_wallet_withdraw_create"'));
-  assert.ok(edge.includes('amountCents < 7500'));
-  assert.ok(edge.indexOf('from("wallet_accounts").select("available_cents")') < edge.indexOf('from("buyer_wallets").select("balance_cents")'));
-  assert.ok(edge.includes("Deploy-before-migration compatibility"));
-  assert.ok(edge.includes('const retry = await db.from("wallet_accounts").select("available_cents")'));
-  const walletUi = wallet;
-  assert.ok(walletUi.includes('src="${BN[m][method]}"'));
-  assert.ok(walletUi.includes('aria-pressed="${method===\'natcash\'}"'));
-  assert.ok(walletUi.includes('const response=error.context'));
-  assert.ok(walletUi.includes('payload?.error||payload?.message'));
-  assert.ok(edge.includes('debited: false'));
+test("Tranzak cannot create new advertising payments; only legacy ad status remains", async () => {
+  const guard = edge.indexOf('["create", "buyer_wallet_topup_create", "buyer_wallet_withdraw_create", "ad_payment_create"]');
+  const dispatch = edge.indexOf('if (body.action === "ad_payment_status")');
+  assert.ok(guard >= 0 && dispatch > guard);
+  assert.doesNotMatch(edge, /async function adPaymentCreate/);
+  assert.doesNotMatch(edge, /body\.action === "ad_payment_create"\) return/);
+  assert.match(edge, /async function adPaymentStatus/);
+  assert.match(edge, /async function settleFromVerifiedPayment/);
+  assert.match(kobara, /async function adPaymentCreate/);
+  const ads = await readFile(new URL("../site/ads.js", import.meta.url), "utf8");
+  assert.match(ads, /functions\.invoke\("valex-kobara"/);
+  assert.match(ads, /action: "ad_payment_create"/);
+  assert.match(ads, /method: "moncash"/);
+  assert.doesNotMatch(ads, /functions\.invoke\("valex-tranzak"/);
+});
 
-  assert.ok(edge.includes('savedPhone.length !== 12'));
-  assert.ok(edge.includes('savedPhone.startsWith("+509")'));
-  assert.ok(edge.includes('replace(/[^0-9]/g, "")'));
-  assert.ok(edge.includes('if (!liveSignatureValid)'));
-  assert.ok(!edge.includes("!/^\\\\+509[0-9]{8}$/.test(String(payoutMethod.data.phone ?? \"\"))"));
-
+test("Tranzak is paused for new payment creation but remains available for legacy status and signed webhooks", () => {
+  assert.ok(edge.includes('const action = String(body.action ?? "")'));
+  assert.match(edge, /buyer_wallet_topup_status/);
+  assert.match(edge, /buyer_wallet_withdraw_status/);
+  assert.match(edge, /ad_payment_create/);
+  assert.match(edge, /ad_payment_status/);
+  assert.match(edge, /Ce prestataire est en pause/);
+  assert.ok(edge.includes("}, 410, origin)"));
+  assert.match(edge, /async function orderStatus/);
+  assert.match(edge, /async function topupStatus/);
+  assert.match(edge, /async function webhook/);
 });
