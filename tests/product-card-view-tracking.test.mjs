@@ -11,6 +11,8 @@ test("les cartes catalogue visibles activent le suivi de vues dans le bindCards 
   const finalBind = html.slice(start, end + 3);
 
   assert.match(html, /function observeProductCardViews\(\)/);
+  assert.match(finalBind, /document\.querySelectorAll\('\.pcard'\)\.forEach/);
+  assert.match(finalBind, /document\.querySelectorAll\('\.qplus'\)\.forEach/);
   assert.match(finalBind, /observeProductCardViews\(\)/);
   assert.match(html, /PRODUCT_CARD_VIEW_IO\.observe\(card\)/);
   assert.match(html, /entry\.intersectionRatio>=\.55/);
