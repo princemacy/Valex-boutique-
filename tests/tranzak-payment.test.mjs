@@ -220,9 +220,7 @@ test("Tranzak cannot create new advertising payments; only legacy ad status rema
   assert.match(edge, /async function settleFromVerifiedPayment/);
   assert.match(kobara, /async function adPaymentCreate/);
   const ads = await readFile(new URL("../site/ads.js", import.meta.url), "utf8");
-  assert.match(ads, /functions\.invoke\("valex-kobara"/);
-  assert.match(ads, /action: "ad_payment_create"/);
-  assert.match(ads, /method: "moncash"/);
+  assert.match(ads, /rpc\("ad_purchase"/);
   assert.doesNotMatch(ads, /functions\.invoke\("valex-tranzak"/);
 });
 

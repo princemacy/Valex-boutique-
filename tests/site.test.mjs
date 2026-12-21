@@ -2826,10 +2826,8 @@ test("les nouvelles campagnes publicitaires passent par Kobara et les anciennes 
   const migration = repoFile("supabase/migrations/20261220230000_kobara_ad_payment_prepare.sql");
   const paused = repoFile("supabase/functions/valex-tranzak/index.ts");
 
-  assert.ok(create.includes('functions.invoke("valex-kobara"'));
-  assert.ok(create.includes('action: "ad_payment_create"'));
-  assert.ok(create.includes('method: "moncash"'));
-  assert.doesNotMatch(create, /valex-tranzak/);
+  assert.ok(create.includes('rpc("ad_purchase"'), "les nouvelles pubs se paient depuis le portefeuille");
+  assert.doesNotMatch(create, /valex-tranzak|valex-kobara/);
   assert.ok(ads.includes('provider: "kobara"'));
   assert.ok(status.includes("pendingPaymentProvider(key)"));
   assert.ok(status.includes('provider === "tranzak" ? "valex-tranzak" : "valex-kobara"'));
