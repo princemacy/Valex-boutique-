@@ -8,8 +8,8 @@
 // message, notification privee, KYC) n'entre dans le cache. Aucun contenu de
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
-// Invalidation explicite du cache précédent (v78 : nouvelles opérations de paiement Kobara).
-const CACHE = "valex-static-v78";
+// Invalidation explicite du cache précédent (v79 : campagnes publicitaires Kobara).
+const CACHE = "valex-static-v79";
 const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
 const PUBLIC_IMAGE_CACHE_LIMIT = 50;
 const PUBLIC_IMAGE_MAX_BYTES = 1000000;
@@ -24,7 +24,7 @@ const PRECACHE = [
   "/icon-512.png",
   "/favicon-32.png",
   "/ads-core.mjs",
-  "/ads.js",
+  "/ads.js?v=20261220-kobara-ads1",
   "/pwa.js?v=20261220-install-dismiss1",
   "/push-core.mjs",
   "/push.js?v=20261214-subscription-recovery1",
