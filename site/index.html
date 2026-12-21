@@ -8041,12 +8041,17 @@ V.dash=async function(){
 /* ---------------------------------------------------------
    7. STATISTIQUES VENDEUR (normal / Pro)
    --------------------------------------------------------- */
+let shopStatsRequestId=0;
 V.stats=async function(){
+  const renderId=++shopStatsRequestId;
+  const routeToken=location.hash;
   const days=+(sessionStorage.getItem('valex_sd')||30);
   this.set('<div class="phead enter"><div class="phead__t"><h1>Statistiques</h1><p>Ce qui marche dans votre boutique, jour par jour.</p></div><button type="button" class="btn" id="exportStatsExcel">Exporter Excel</button></div>'+
     '<div class="seg" id="sdays">'+[7,30,90].map(d=>'<button data-d="'+attr(d)+'" class="'+(d===days?'on':'')+'">'+d+' jours</button>').join('')+'</div><div id="sres">'+skeleton(2,'stats')+'</div>');
   $$('#sdays button').forEach(b=>b.onclick=()=>{ if(+b.dataset.d===90&&!isPro(S.shop.pro_until)){toast('Les statistiques sur 90 jours sont réservées aux boutiques Pro déjà activées.');return;} sessionStorage.setItem('valex_sd',b.dataset.d); V.stats(); });
-  const {data:st,error}=await sb.rpc('shop_stats',{p_days:days}); if(error)return fail(error,'Statistiques');
+  const {data:st,error}=await sb.rpc('shop_stats',{p_days:days});
+  if(renderId!==shopStatsRequestId||location.hash!==routeToken)return;
+  if(error)return fail(error,'Statistiques');
   const s=st||{}, ser=(s.series||[]).map(x=>({x:fday(x.d),r:x.r,o:x.o,v:x.v})), pro=!!s.pro;
   const R=ser.reduce((a,x)=>a+x.r,0), O=ser.reduce((a,x)=>a+x.o,0), Vw=ser.reduce((a,x)=>a+x.v,0), p=s.prev||{};
   const conv=Vw?(O/Vw*100):0;
@@ -8077,7 +8082,9 @@ V.stats=async function(){
     h+='<div class="sechead"><h2>Ce que Pro vous montre en plus</h2></div>'+lock('À quelle heure vos clients commandent',fake)+
       lock('D\'où viennent vos clients',hbars([{k:'Nord',n:12},{k:'Ouest',n:7},{k:'Artibonite',n:3}]))+lock('Clients fidèles et articles réclamés','<b class="bigk">8</b>');
   }
-  $('#sres').innerHTML=h;
+  const statsHost=$('#sres');
+  if(!statsHost||renderId!==shopStatsRequestId||location.hash!==routeToken)return;
+  statsHost.innerHTML=h;
   const exportStatsButton=$('#exportStatsExcel');
   if(exportStatsButton)exportStatsButton.onclick=()=>{
     const rows=[
