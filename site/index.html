@@ -6233,7 +6233,7 @@ function observeProductCardViews(){
 bindCards=function(){
   $$('.pcard').forEach(c=>{c.onclick=e=>{ if(e.target.closest('.qadd'))return; go('#/produit/'+c.dataset.p); };
     c.onkeydown=e=>{if(e.key==='Enter')go('#/produit/'+c.dataset.p);};});
-  $('.qadd').forEach(b=>b.onclick=async e=>{e.stopPropagation();
+  document.querySelectorAll('.qadd').forEach(b=>b.onclick=async e=>{e.stopPropagation();
     const productId=b.dataset.qa;
     // A quick add can complete without opening the product page. Count this
     // deliberate product engagement so a fast purchase cannot leave its views at zero.
