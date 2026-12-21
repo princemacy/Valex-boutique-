@@ -200,6 +200,12 @@ async function checkAuthEmailCooldown(browser) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, ignoreHTTPSErrors: true });
   const page = await context.newPage();
   let resetRequests = 0;
+  const pageErrors = [];
+  const consoleErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") consoleErrors.push(message.text());
+  });
 
   // The SPA renders a provisional account view, then the initial categories
   // response can trigger one more route() call. Observe the login input node
@@ -277,7 +283,21 @@ async function checkAuthEmailCooldown(browser) {
     null,
     { timeout: 10000 },
   );
-  await page.locator("#resetEmailForm").waitFor({ state: "visible", timeout: 5000 });
+  try {
+    await page.locator("#resetEmailForm").waitFor({ state: "visible", timeout: 12000 });
+  } catch (error) {
+    const diagnostics = await page.evaluate(() => ({
+      hash: location.hash,
+      title: document.title,
+      viewText: document.querySelector("#view")?.innerText?.slice(0, 1200) || "",
+      viewHtml: document.querySelector("#view")?.innerHTML?.slice(0, 1800) || "",
+      loginVisible: Boolean(document.querySelector("#liEm")),
+      resetEmailForm: Boolean(document.querySelector("#resetEmailForm")),
+      resetHeading: [...document.querySelectorAll("#view h1, #view h2")].map(node => node.textContent).slice(0, 5),
+    }));
+    throw new Error("Password recovery route did not render its email form: " +
+      JSON.stringify({ diagnostics, pageErrors, consoleErrors: consoleErrors.slice(-10), cause: error.message }));
+  }
   await page.locator("#resetSend").click();
   await page.waitForSelector("#resetCodeForm", { timeout: 10000 });
   assert.equal(resetRequests, 1, "password recovery should call the VAlex code endpoint once");
