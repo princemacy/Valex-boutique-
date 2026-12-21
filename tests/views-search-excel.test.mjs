@@ -26,6 +26,12 @@ test("product and standalone-video views are counted as qualified, daily-dedupli
   const helper = html.slice(helperStart, helperEnd);
   assert.match(helper, /sb\.rpc\('count_view',\{p:id\}\)/);
   assert.doesNotMatch(helper, /countContentView\('product',id\)/);
+  const quickAddStart=html.indexOf("$('.qadd').forEach");
+  const quickAddEnd=html.indexOf("observeProductCardViews();",quickAddStart);
+  assert.ok(quickAddStart>=0&&quickAddEnd>quickAddStart);
+  const quickAdd=html.slice(quickAddStart,quickAddEnd);
+  assert.ok(quickAdd.includes("if(productId)countContentView('product',productId);"));
+  assert.ok(quickAdd.indexOf("countContentView('product',productId)")<quickAdd.indexOf("sb.from('product_variants')"));
 });
 
 test("seller statistics ignore stale asynchronous responses after navigation or period changes", () => {
