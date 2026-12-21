@@ -899,3 +899,33 @@ Cette règle générale remplace toute description antérieure qui attribuerait 
 **Consigne en vigueur :** ne modifier aucun code et ne lancer aucun correctif pendant la phase de recensement. Attendre l'instruction explicite du propriétaire pour la phase de corrections.
 
 **État :** demande inscrite au cahier de bord le 21 décembre 2026. Aucun code ni aucune donnée de production n'a été modifié par cette inscription.
+
+## 2026-12-21 — Deuxième signalement : publication vidéo sans résultat visible et bouton difficile d'accès
+
+**Signalement du propriétaire — publication d'une vidéo :**
+- Le propriétaire a lancé la publication d'une vidéo depuis le site.
+- L'interface lui a indiqué que la vidéo était « publiée » ou que le processus était en cours ; il a également vu un message indiquant que la vidéo était « en cours d'analyse » (libellé exact et ordre des messages à confirmer).
+- Après cette étape, aucune vidéo n'est apparue à l'endroit où il s'attendait à la retrouver.
+- Il n'a reçu aucun résultat final explicite lui indiquant si la publication ou l'analyse avait réussi ou échoué.
+- Le parcours semble donc rester dans un état intermédiaire sans retour clair à l'utilisateur. Il faut distinguer l'accusé de réception de la demande, l'upload terminé, l'analyse/modération, la publication effective et l'affichage de la vidéo.
+
+**Problème d'ergonomie signalé sur le même parcours :**
+- Le bouton « Publier la vidéo » est placé trop bas dans l'écran.
+- Sur son appareil, le propriétaire le voit à peine et ne parvient pas à faire défiler la page suffisamment pour l'atteindre ou le voir correctement.
+- Vérifier la hauteur du conteneur et des panneaux, le comportement de défilement vertical sur mobile, les éléments qui pourraient bloquer le scroll (overflow, hauteur fixe, zones de défilement imbriquées), ainsi que la position du bouton et la zone visible du clavier/mobile.
+
+**Vérifications à effectuer lors de la phase d'audit (sans action sur la vidéo réelle) :**
+1. Reproduire le parcours avec un compte et un fichier vidéo de test, sans republier ni modifier la vidéo réelle du propriétaire.
+2. Suivre chaque étape : sélection du fichier, validation du format/de la taille, upload, réponse du serveur, création de l'enregistrement, stockage média, analyse/modération, passage à l'état publié et chargement dans la liste publique/personnelle.
+3. Contrôler les statuts possibles et leurs transitions : en attente, upload en cours, analyse/modération en cours, publiée, refusée/échouée ; chaque état doit être cohérent entre frontend, backend et stockage.
+4. Vérifier qu'un succès d'upload ou une mise en file d'analyse n'est pas présenté prématurément comme une publication réussie.
+5. Ajouter/contrôler un retour final explicite : vidéo publiée avec succès, publication refusée avec motif compréhensible, ou échec avec possibilité de réessayer sans créer un doublon ni perdre le fichier.
+6. Vérifier les journaux techniques et erreurs d'upload/traitement (notamment réponses HTTP, identifiant média/vidéo, statut de modération et éventuelle erreur de stockage) sans exposer de données personnelles.
+7. Tester l'ergonomie sur petit écran Android : bouton accessible, défilement vertical effectif jusqu'en bas, absence de conteneur qui bloque le scroll et prise en compte de la hauteur disponible.
+
+**Priorité provisoire : élevée — publication de contenu et expérience mobile.** La vidéo absente et l'absence de résultat final sont signalées par le propriétaire, mais la cause technique n'est pas encore confirmée. Le problème de positionnement/défilement du bouton est un défaut d'ergonomie signalé, à reproduire sur l'appareil concerné.
+
+**Consigne en vigueur :** pendant cette phase, consigner et examiner les signalements uniquement. Ne pas corriger le code, ne pas relancer la publication de la vidéo réelle et ne pas modifier/supprimer son enregistrement ou son fichier avant l'instruction explicite du propriétaire.
+
+**État :** deuxième signalement ajouté au cahier de bord le 21 décembre 2026. Aucun code, fichier vidéo, enregistrement de publication, solde ou donnée de production n'a été modifié par cette inscription.
+
