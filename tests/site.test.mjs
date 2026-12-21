@@ -2854,6 +2854,6 @@ test("Kobara advertising attempts use the provider-generated reference and lock 
   assert.doesNotMatch(create, /VALEX-AD-/);
   assert.doesNotMatch(create, /responseReference!==reference/);
   assert.match(create, /status:"review"/);
-  assert.match(webhook, /eventReference\|\|savedReference\|\|null/);
+  assert.match(webhook, /eventReference\|\|savedReference\|\|paymentId/);
   assert.match(webhook, /valex_ad_payment_attempt_id/);
 });
