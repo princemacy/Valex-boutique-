@@ -31,7 +31,7 @@ test("un ajout rapide au panier compte aussi une vue sans ouvrir la fiche produi
 });
 
 test("l'ouverture de la fiche produit conserve son comptage et le serveur déduplique", () => {
-  const productMethodStart = html.indexOf("async product(id){");
+  const productMethodStart = html.lastIndexOf("async product(id){");
   const productMethodEnd = html.indexOf("\n  async shopPage", productMethodStart);
   assert.ok(productMethodStart >= 0 && productMethodEnd > productMethodStart, "méthode principale de fiche produit trouvée");
   const productMethod = html.slice(productMethodStart, productMethodEnd);
