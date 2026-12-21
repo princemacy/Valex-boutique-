@@ -16,17 +16,6 @@ import {
 
 const AD_PENDING_KEY = "valex_ad_payment_pending_v1";
 
-function rememberPendingPayment(shopId, idempotencyKey) {
-  try {
-    localStorage.setItem(AD_PENDING_KEY, JSON.stringify({
-      shopId: String(shopId || ""),
-      idempotencyKey: String(idempotencyKey || ""),
-      provider: "kobara",
-      savedAt: Date.now(),
-    }));
-  } catch (_) {}
-}
-
 function pendingPaymentKey(shopId) {
   try {
     const value = JSON.parse(localStorage.getItem(AD_PENDING_KEY) || "null");
@@ -195,12 +184,10 @@ export function quote(tier, hours) {
 export async function createPayment(input) {
   const idempotencyKey = input?.idempotencyKey || newIdempotencyKey();
   const params = buildPurchaseParams({ ...input, idempotencyKey });
-  rememberPendingPayment(params.p_shop, params.p_idempotency_key);
-  // Paiement depuis le portefeuille VAlex (débit immédiat, solde vérifié côté serveur).
+  // Achat direct depuis le portefeuille VAlex : aucun paiement externe en attente.
   const { data, error } = await client().rpc("ad_purchase", params);
   if (error) throw new Error(error.message || "paiement_publicite_indisponible");
   if (!data) throw new Error("paiement_publicite_indisponible");
-  clearPendingPayment(params.p_idempotency_key);
   return { status: "paid", campaign_id: data, idempotencyKey: params.p_idempotency_key };
 }
 
