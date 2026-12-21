@@ -690,12 +690,12 @@ body{background:#FFFCF7}
 .audtabs button.on{color:var(--ink);border-color:var(--ink)}
 .promise{display:flex;gap:14px;overflow-x:auto;scrollbar-width:none;margin:10px 0 0;padding:9px 10px;background:#FFF4EC;border-radius:10px;font-size:12px;font-weight:600;color:#7A3A00}
 .promise span{display:flex;align-items:center;gap:5px;white-space:nowrap}
-.promise svg{width:15px;height:15px;color:var(--pine)}
+.promise svg{width:15px;height:15px;color:var(--pine)} .promise__track{display:flex;align-items:center;width:max-content;min-width:100%} .promise__group{display:flex;align-items:center;justify-content:space-between;gap:14px;width:max-content;min-width:100%;padding:0 10px;flex:0 0 auto} .promise__group--duplicate{display:none} .promise__group span{white-space:nowrap} @media(min-width:900px){.promise{overflow:hidden;padding:11px 0}.promise__track{width:200%;min-width:200%;animation:promise-marquee 26s linear infinite}.promise__group{width:50%;min-width:50%;flex:0 0 50%;justify-content:space-around;gap:clamp(18px,2.4vw,38px);padding:0 clamp(12px,2vw,28px)}.promise__group--duplicate{display:flex}.promise span{font-size:clamp(13px,1vw,15px);gap:8px}.promise svg{width:18px;height:18px}.promise:hover .promise__track,.promise:focus-within .promise__track{animation-play-state:paused}} @keyframes promise-marquee{to{transform:translateX(-50%)}} @media(prefers-reduced-motion:reduce){.promise__track{animation:none!important;transform:none!important}.promise__group--duplicate{display:none!important}.promise__group{width:100%;min-width:100%;justify-content:space-around;flex-wrap:wrap}}
 /* bandeau publicitaire */
 /* catégories en photos, 2 rangées */
-.catgrid{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);grid-auto-columns:76px;gap:12px 10px;overflow-x:auto;scrollbar-width:none;margin:16px -14px 0;padding:0 14px}
+.catgrid{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);grid-auto-columns:76px;gap:12px 10px;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;scroll-snap-type:x proximity;scroll-padding-inline:14px;margin:16px -14px 0;padding:0 14px}
 .catgrid::-webkit-scrollbar{display:none}
-.catgrid a{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
+.catgrid a{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;min-width:0;scroll-snap-align:start}
 .catgrid .ci,.circ .ci{width:68px;height:68px;border-radius:50%;background:#F4F4F4;overflow:hidden;display:block;position:relative}
 .catgrid .ci img,.circ .ci img{width:100%;height:100%;object-fit:cover}
 .catgrid .cl{font-size:12px;font-weight:500;line-height:1.2;color:var(--ink)}
@@ -1613,8 +1613,8 @@ a.more::after,button.more::after{content:"";position:absolute;inset:-12px -8px}
   .main{padding-left:24px;padding-right:24px}
 }
 @media(min-width:600px){
-  .catgrid{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));overflow:visible;margin:18px 0 0;padding:0}
-  .catgrid .ci{width:80px;height:80px}
+  .catgrid{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:18px 14px;overflow:visible;margin:18px 0 0;padding:0}
+  .catgrid .ci{width:88px;height:88px}.catgrid .cl{max-width:112px;font-size:13px}
 }
 @media(min-width:900px){
   .best__g{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:none}
@@ -1909,7 +1909,7 @@ html,body{min-height:100%;min-height:100dvh}
 .va-checkout-wait__dots i:nth-child(2){animation-delay:.14s}.va-checkout-wait__dots i:nth-child(3){animation-delay:.28s}
 @keyframes va-checkout-bounce{0%,80%,100%{transform:translateY(0);opacity:.4}40%{transform:translateY(-6px);opacity:1}}
 @keyframes va-checkout-copy-in{from{opacity:.35;transform:translateY(3px)}to{opacity:1;transform:none}}
-@media(prefers-reduced-motion:reduce){.va-checkout-wait__dots i,.va-checkout-wait p{animation:none!important}
+@media(prefers-reduced-motion:reduce){.va-checkout-wait__dots i,.va-checkout-wait p{animation:none!important}}
 
 /* VAlex — assistant de publication produit en six étapes */
 .vx-product-wizard{display:grid;gap:14px;min-width:0}
@@ -6326,7 +6326,7 @@ Object.assign(V,{
     const aud=sessionStorage.getItem('valex_aud')||'tous';
     this.set('<h1 class="sr">VAlex Boutique, boutique en ligne en Haïti</h1>'+
       '<div class="audtabs" id="aud">'+Object.entries(AUD).map(([k,l])=>'<button data-a="'+attr(k)+'" class="'+(k===aud?'on':'')+'">'+l+'</button>').join('')+'</div>'+
-      '<div class="promise enter"><span>'+ico('money',2)+'Paiement centralisé VAlex</span><span>'+ico('shield',2)+'Boutiques contrôlées</span><span>'+ico('lock',2)+'Code de réception</span></div>'+
+      '<div class="promise enter" aria-label="Engagements VAlex"><div class="promise__track"><div class="promise__group"><span>'+ico('money',2)+'Paiement centralisé VAlex</span><span>'+ico('shield',2)+'Boutiques contrôlées</span><span>'+ico('lock',2)+'Code de réception</span></div><div class="promise__group promise__group--duplicate" aria-hidden="true"><span>'+ico('money',2)+'Paiement centralisé VAlex</span><span>'+ico('shield',2)+'Boutiques contrôlées</span><span>'+ico('lock',2)+'Code de réception</span></div></div></div>'+
       '<div id="hbody">'+skeleton(4)+'</div>');
     const renderSeq=V._skSeq;
     $$('#aud button').forEach(b=>b.onclick=()=>{sessionStorage.setItem('valex_aud',b.dataset.a);this.home();});
@@ -6337,15 +6337,22 @@ Object.assign(V,{
     if(aud==='chaussures')list=all.filter(p=>p.rayon_slug==='chaussures');
     else if(aud!=='tous')list=all.filter(p=>p.audience===aud||p.audience==='mixte');
     const real=list.filter(p=>!p.is_demo);
-    const top=(slug,label)=>{const c=all.filter(p=>p.rayon_slug===slug&&p.cover_path&&!p.is_demo).sort((a,b)=>(b.views||0)-(a.views||0))[0];
-      return c?prodImg(c.cover_path):neutralTile(label);};
+    const categoryCover=(category,parent,isRoot)=>{const c=all.filter(p=>(isRoot?p.rayon_slug===parent.slug:p.category_slug===category.slug)&&p.cover_path&&!p.is_demo).sort((a,b)=>(b.views||0)-(a.views||0))[0];
+      return c?prodImg(c.cover_path):neutralTile(category.label);};
+    const homeCategories=S.rayons.flatMap(parent=>[
+      {category:parent,parent,isRoot:true},
+      ...subsOf(parent.id).map(category=>({category,parent,isRoot:false}))
+    ]);
     const promo=real.filter(p=>OFF(p)>=5&&p.total_stock).sort((a,b)=>OFF(b)-OFF(a)).slice(0,10);
     const best=real.filter(p=>(p.sold_count||0)>0).sort((a,b)=>b.sold_count-a.sold_count).slice(0,4);
     const vids=real.filter(p=>p.video_path).slice(0,8);
     const shopsMap={}; real.forEach(p=>{const s=shopsMap[p.shop_slug]=shopsMap[p.shop_slug]||{slug:p.shop_slug,name:p.shop_name,logo:p.shop_logo,city:p.shop_city,n:0,sold:0,cover:p.cover_path};s.n++;s.sold+=(p.sold_count||0);});
     const trendShops=Object.values(shopsMap).sort((a,b)=>b.sold-a.sold||b.n-a.n).slice(0,8);
     const ad='<div id="adHome" hidden></div>';
-    const cats='<div class="catgrid enter">'+S.rayons.map(r=>'<a href="#/rayon/'+attr(r.slug)+'"><span class="ci"><img src="'+attr(top(r.slug,r.label))+'" alt="" loading="lazy"></span><span class="cl">'+esc(r.label)+'</span></a>').join('')+'</div>';
+    const cats='<div class="catgrid enter" aria-label="Catégories du catalogue">'+homeCategories.map(({category,parent,isRoot})=>{
+      const href=isRoot?'#/rayon/'+attr(parent.slug):'#/rayon/'+attr(parent.slug)+'/'+attr(category.slug);
+      return '<a class="catgrid__item'+(isRoot?'':' catgrid__item--sub')+'" data-category-level="'+(isRoot?'parent':'sub')+'" href="'+href+'"><span class="ci"><img src="'+attr(categoryCover(category,parent,isRoot))+'" alt="" loading="lazy"></span><span class="cl">'+esc(category.label)+'</span></a>';
+    }).join('')+'</div>';
     const row=(title,ic,items,more)=>items.length?'<div class="sechead"><h2>'+(ic?ico(ic,2.2):'')+title+'</h2>'+(more?'<a class="more" href="'+attr(more)+'">Voir tout</a>':'')+'</div>'+
       '<div class="hrow">'+items.map((p,i)=>'<a class="mini" href="#/produit/'+attr(p.id)+'"><span class="mini__img"><img src="'+attr(prodImg(p.cover_path))+'" alt="" loading="lazy">'+
         (OFF(p)>=5?'<span class="tg tg--off">−'+OFF(p)+' %</span>':'')+'</span><span class="price">'+gds(PX(p))+'</span>'+
