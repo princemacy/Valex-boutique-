@@ -208,11 +208,22 @@ async function checkAuthEmailCooldown(browser) {
   await page.goto(baseUrl + "/#/compte", { waitUntil: "domcontentloaded", timeout: 60000 });
   await page.locator("#liEm").waitFor({ state: "visible", timeout: 10000 });
   await page.locator("#liEm").fill("cooldown-test@example.com");
+  await page.waitForFunction(
+    () => {
+      const button = document.querySelector("#forgot");
+      const wrapper = button?.parentElement;
+      return typeof button?.onclick === "function" &&
+        wrapper &&
+        Number.parseFloat(getComputedStyle(wrapper).opacity) >= 0.99;
+    },
+    null,
+    { timeout: 10000 },
+  );
   await page.locator("#forgot").click();
   await page.waitForFunction(
     () => location.hash === "#/reinitialiser-mot-de-passe",
     null,
-    { timeout: 5000 },
+    { timeout: 10000 },
   );
   await page.locator("#resetEmailForm").waitFor({ state: "visible", timeout: 5000 });
   await page.locator("#resetSend").click();
