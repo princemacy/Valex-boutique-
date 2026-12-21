@@ -527,21 +527,29 @@ async function challengeMedia(request, env, url) {
     const ext = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov" })[type];
     const key = identity.user.id + "/challenges/" + crypto.randomUUID() + "." + ext;
     let actualBytes = 0;
-    const limitedBody = request.body.pipeThrough(new TransformStream({
+    let sizeExceeded = false;
+    // Même correctif que pour les vidéos : R2 exige un flux de longueur connue.
+    const fixedBody = new FixedLengthStream(size);
+    const piping = request.body.pipeThrough(new TransformStream({
       transform(chunk, controller) {
         actualBytes += chunk.byteLength;
-        if (actualBytes > max) throw new Error("MEDIA_SIZE_LIMIT");
+        if (actualBytes > max) {
+          sizeExceeded = true;
+          throw new Error("MEDIA_SIZE_LIMIT");
+        }
         controller.enqueue(chunk);
       }
-    }));
+    })).pipeTo(fixedBody.writable);
+    piping.catch(() => {});
     try {
-      await env.MEDIA_BUCKET.put(key, limitedBody, {
+      await env.MEDIA_BUCKET.put(key, fixedBody.readable, {
         httpMetadata: { contentType: type, cacheControl: "private, no-store" },
         customMetadata: { ownerId: identity.user.id, visibility: "private", scope, uploadedAt: new Date().toISOString() }
       });
+      await piping;
     } catch (error) {
       console.error("[VALEX_MEDIA_UPLOAD]", error && (error.stack || error.message) || String(error));
-      const tooLarge = error && error.message === "MEDIA_SIZE_LIMIT";
+      const tooLarge = sizeExceeded || (error && error.message === "MEDIA_SIZE_LIMIT");
       return new Response(JSON.stringify({ error: tooLarge ? "La preuve dépasse la taille maximale autorisée." : "Échec de l’enregistrement du fichier." }), { status: tooLarge ? 413 : 502, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
     }
     if (actualBytes < 1) return new Response(JSON.stringify({ error: "Fichier vide." }), { status: 400, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
@@ -726,15 +734,24 @@ async function r2VideoHandler(request, env, url) {
     if (await env.MEDIA_BUCKET.head(key)) return r2Json({ error: "video_already_uploaded" }, 409);
     if (!request.body) return r2Json({ error: "video_body_missing" }, 400);
     let actualBytes = 0;
-    const limitedBody = request.body.pipeThrough(new TransformStream({
+    let sizeExceeded = false;
+    // R2 exige une longueur connue : un flux passé par un TransformStream seul la perd
+    // (erreur « readable stream must have a known length » => HTTP 502 r2_upload_failed).
+    // FixedLengthStream redonne cette longueur tout en comptant les octets.
+    const fixedBody = new FixedLengthStream(size);
+    const piping = request.body.pipeThrough(new TransformStream({
       transform(chunk, controller) {
         actualBytes += chunk.byteLength;
-        if (actualBytes > size || actualBytes > 30 * 1024 * 1024) throw new Error("R2_VIDEO_SIZE_LIMIT");
+        if (actualBytes > size || actualBytes > 30 * 1024 * 1024) {
+          sizeExceeded = true;
+          throw new Error("R2_VIDEO_SIZE_LIMIT");
+        }
         controller.enqueue(chunk);
       }
-    }));
+    })).pipeTo(fixedBody.writable);
+    piping.catch(() => {});
     try {
-      await env.MEDIA_BUCKET.put(key, limitedBody, {
+      await env.MEDIA_BUCKET.put(key, fixedBody.readable, {
         httpMetadata: { contentType: type, cacheControl: "private, no-store" },
         customMetadata: {
           ownerId, visibility: "private", scope: kind === "asset" ? "product-video" : "video-post",
@@ -742,10 +759,12 @@ async function r2VideoHandler(request, env, url) {
           uploadedAt: new Date().toISOString()
         }
       });
+      await piping;
     } catch (error) {
       console.error("[VALEX_R2_VIDEO_UPLOAD]", error && (error.stack || error.message) || String(error));
-      const tooLarge = error && error.message === "R2_VIDEO_SIZE_LIMIT";
-      return r2Json({ error: tooLarge ? "video_size_exceeded" : "r2_upload_failed" }, tooLarge ? 413 : 502);
+      if (sizeExceeded || (error && error.message === "R2_VIDEO_SIZE_LIMIT")) return r2Json({ error: "video_size_exceeded" }, 413);
+      if (actualBytes !== size) return r2Json({ error: "video_size_mismatch" }, 400);
+      return r2Json({ error: "r2_upload_failed" }, 502);
     }
     if (actualBytes !== size) {
       await env.MEDIA_BUCKET.delete(key);

@@ -54,3 +54,9 @@ test("the feed uses bounded queries and does not eagerly preload every video",()
   assert.ok(site.includes('preload="none"'));
   assert.ok(site.includes("feed__heart-burst"));
 });
+
+test("R2 uploads keep a known stream length (FixedLengthStream) so put() does not fail with HTTP 502",()=>{
+  const worker=read("site/_worker.js");
+  assert.ok(worker.includes("new FixedLengthStream(size)"));
+  assert.ok(!worker.includes("MEDIA_BUCKET.put(key, limitedBody"));
+});
