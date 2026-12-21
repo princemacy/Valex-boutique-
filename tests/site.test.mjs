@@ -2850,7 +2850,7 @@ test("les nouveaux parcours de paiement restent verrouillés sur Kobara et MonCa
 });
 
 
-test("les nouvelles campagnes publicitaires passent par Kobara et les anciennes gardent seulement leur lecture de statut", () => {
+test("les nouvelles campagnes publicitaires utilisent le portefeuille VAlex; les anciennes gardent seulement leur statut", () => {
   const ads = site("ads.js");
   const createStart = ads.indexOf("export async function createPayment");
   const createEnd = ads.indexOf("export async function paymentStatus", createStart);
@@ -2858,25 +2858,12 @@ test("les nouvelles campagnes publicitaires passent par Kobara et les anciennes 
   const statusStart = createEnd;
   const statusEnd = ads.indexOf("// Alias conservé", statusStart);
   const status = ads.slice(statusStart, statusEnd);
-  const edge = repoFile("supabase/functions/valex-kobara/index.ts");
-  const migration = repoFile("supabase/migrations/20261220230000_kobara_ad_payment_prepare.sql");
-  const paused = repoFile("supabase/functions/valex-tranzak/index.ts");
 
   assert.ok(create.includes('rpc("ad_purchase"'), "les nouvelles pubs se paient depuis le portefeuille");
-  assert.doesNotMatch(create, /valex-tranzak|valex-kobara/);
-  assert.ok(ads.includes('provider: "kobara"'));
+  assert.doesNotMatch(create, /valex-tranzak|valex-kobara|rememberPendingPayment|clearPendingPayment/);
   assert.ok(status.includes("pendingPaymentProvider(key)"));
   assert.ok(status.includes('provider === "tranzak" ? "valex-tranzak" : "valex-kobara"'));
-
-  assert.match(edge, /async function adPaymentCreate/);
-  assert.match(edge, /async function adPaymentStatus/);
-  assert.match(edge, /valex_ad_payment_attempt_id/);
-  assert.match(edge, /ad_payment_settle/);
-  assert.match(edge, /Idempotency-Key.*valex-ad-/);
-  assert.match(migration, /provider.*'kobara'/);
-  assert.match(migration, /checkout_method.*'kobara'/);
-  assert.match(migration, /p_method is distinct from 'moncash'/);
-  assert.match(paused, /ad_payment_create/);
+  assert.match(ads, /function pendingPaymentProvider\(idempotencyKey\)/);
 });
 
 
