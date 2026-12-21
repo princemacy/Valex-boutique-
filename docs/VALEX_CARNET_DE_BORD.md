@@ -851,3 +851,31 @@ Un prestataire externe connecté à VAlex sert exclusivement à effectuer les op
 Cette règle générale remplace toute description antérieure qui attribuerait à un prestataire externe le traitement des commandes, des transferts internes ou des remboursements. Les références techniques ou historiques à un prestataire ne constituent pas une autorisation de réactiver ces fonctions.
 
 **Portée de cette inscription :** cette modification met à jour le cahier de bord GitHub. Elle ne modifie pas à elle seule le code, les paramètres de production, ni les capacités contractuelles ou techniques réelles de Kobara.
+
+
+## 2026-12-21 — Bug signalé : achat d'une publicité d'une heure non lancé
+
+**Signalement du propriétaire :**
+- Le propriétaire a tenté d'acheter une publicité d'une durée d'une heure.
+- Il indique avoir effectué le paiement.
+- Après l'opération, la publicité n'a pas été lancée.
+- Il signale également une anomalie sur le montant en GDS affiché ou débité sur son compte. La formulation exacte de ce second symptôme reste à confirmer avec lui.
+
+**Constat technique initial dans le dépôt (branche main consultée le 21 décembre 2026) :**
+- Le frontend `site/ads.js` appelle le RPC `ad_purchase` pour payer une campagne depuis le portefeuille VAlex.
+- La migration `20261218170000_wallet_only_checkout.sql` crée la campagne, exécute `private.wallet_tx(...)`, passe son statut à `queued`, puis enregistre l'événement `purchased`.
+- Dans cette nouvelle fonction `ad_purchase`, aucun appel à `public.ad_tick()` n'apparaît après la mise en file.
+- À titre de comparaison, l'ancien flux `public.ad_payment_settle` dans `20261215120613_ad_campaign_kobara_payments.sql` appelle explicitement `public.ad_tick()` après avoir placé la campagne en file.
+- Cette différence est une anomalie de code crédible pouvant expliquer qu'une campagne payée ne soit pas affectée à un emplacement et ne démarre pas. Elle constitue une piste fortement étayée, mais la cause de la transaction précise du propriétaire reste à confirmer en consultant sa campagne et ses écritures réelles.
+
+**Priorité : critique — paiement / publicité / portefeuille.**
+
+**Contrôles obligatoires avant correction ou toute nouvelle tentative d'achat :**
+1. Retrouver la campagne concernée et son statut (`pending_payment`, `queued`, `active`, `rejected`, `expired` ou autre).
+2. Vérifier l'événement `purchased`, la durée demandée, `starts_at`, `ends_at`, `slot_no`, `moderation_status` et les événements de campagne.
+3. Rapprocher le débit du portefeuille dans le registre `wallet_accounts` / `ledger_post` avec le montant de la campagne, en vérifiant l'idempotence.
+4. Vérifier si la campagne attend une modération et si le mécanisme `ad_tick` est appelé après paiement et après approbation.
+5. Ne jamais demander au propriétaire de payer une deuxième fois pour tester ou corriger ce cas.
+6. Préserver les écritures existantes ; toute compensation éventuelle doit être faite dans VAlex selon la décision du propriétaire, jamais par un remboursement du prestataire externe.
+
+**État :** bug consigné et piste de code identifiée. Aucune campagne, aucun solde et aucune transaction de production n'ont été modifiés pendant cette inspection.
