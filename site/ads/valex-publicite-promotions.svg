@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" role="img" aria-labelledby="title desc">
+  <title id="title">Faites connaître vos promotions sur VAlex</title>
+  <desc id="desc">Donnez plus de portée à vos offres.</desc>
+  <rect width="1200" height="675" fill="#FFFCF7"/>
+  <path d="M850 0h350v675H900c100-120 62-220-14-302C795 267 760 131 850 0Z" fill="#FF6A00"/>
+  <path d="M0 620c180-72 325-56 480 55H0Z" fill="#FF6A00"/>
+  <text x="76" y="105" font-family="Arial, sans-serif" font-size="57" font-weight="800" letter-spacing="-3" fill="#FF6A00">VAlex</text>
+  <circle cx="273" cy="82" r="7" fill="#111111"/>
+  <text x="76" y="258" font-family="Arial, sans-serif" font-size="62" font-weight="700" letter-spacing="-2" fill="#111111">Faites connaître</text>
+<text x="76" y="336" font-family="Arial, sans-serif" font-size="62" font-weight="700" letter-spacing="-2" fill="#111111">vos promotions</text>
+<text x="76" y="414" font-family="Arial, sans-serif" font-size="62" font-weight="700" letter-spacing="-2" fill="#111111">sur VAlex</text>
+  <text x="80" y="510" font-family="Arial, sans-serif" font-size="27" font-weight="400" fill="#333333">Donnez plus de portée à vos offres.</text>
+  <text x="80" y="586" font-family="Arial, sans-serif" font-size="20" font-weight="700" letter-spacing="1" fill="#FF6A00">VOTRE BOUTIQUE, PLUS VISIBLE SUR VALEX</text>
+  <g transform="translate(705 140)">
+    <ellipse cx="220" cy="426" rx="195" ry="22" fill="#111111" opacity=".13"/>
+    <path d="M87 157 237 91l149 67v228l-149 72-150-72Z" fill="#D8B58C" stroke="#9B7654" stroke-width="4"/>
+    <path d="M87 157 237 229l149-72-149-66Z" fill="#E9C69D"/>
+    <path d="M237 229v228" stroke="#9B7654" stroke-width="4"/>
+    <path d="M87 157v228l150 72V229Z" fill="#DDB98F"/>
+    <path d="M237 229 386 157v228l-149 72Z" fill="#CDA77D"/>
+    <rect x="181" y="262" width="114" height="90" rx="12" fill="#FFFCF7" stroke="#FF6A00" stroke-width="5"/>
+    <text x="238" y="318" text-anchor="middle" font-family="Arial, sans-serif" font-size="28" font-weight="800" fill="#FF6A00">OFFRE</text>
+    <path d="M176 105c0-44 122-44 122 0" fill="none" stroke="#111111" stroke-width="8" stroke-linecap="round"/>
+    <path d="M176 105v28M298 105v28" stroke="#111111" stroke-width="8" stroke-linecap="round"/>
+  </g>
+</svg>
