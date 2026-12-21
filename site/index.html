@@ -6233,8 +6233,12 @@ function observeProductCardViews(){
 bindCards=function(){
   $$('.pcard').forEach(c=>{c.onclick=e=>{ if(e.target.closest('.qadd'))return; go('#/produit/'+c.dataset.p); };
     c.onkeydown=e=>{if(e.key==='Enter')go('#/produit/'+c.dataset.p);};});
-  $$('.qadd').forEach(b=>b.onclick=async e=>{e.stopPropagation();
-    const {data}=await sb.from('product_variants').select('*').eq('product_id',b.dataset.qa);
+  $('.qadd').forEach(b=>b.onclick=async e=>{e.stopPropagation();
+    const productId=b.dataset.qa;
+    // A quick add can complete without opening the product page. Count this
+    // deliberate product engagement so a fast purchase cannot leave its views at zero.
+    if(productId)countContentView('product',productId);
+    const {data}=await sb.from('product_variants').select('*').eq('product_id',productId);
     const ok=(data||[]).filter(v=>v.stock>0);
     if(ok.length===1){cartAdd(ok[0].id,1);toast('Ajouté au panier.');b.classList.add('done');setTimeout(()=>b.classList.remove('done'),900);}
     else go('#/produit/'+b.dataset.qa+'?choix');});
