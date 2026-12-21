@@ -2710,7 +2710,7 @@ test("le Worker transforme réellement le checkout actuel et échoue sans reveni
 
   assert.match(transformed, /checkout_place_order_group/);
   const transformedCheckoutStart = transformed.indexOf("$('#placeIt').onclick=async");
-  const transformedCheckoutEnd = transformed.indexOf("};", transformedCheckoutStart);
+  const transformedCheckoutEnd = transformed.indexOf("\n      };", transformedCheckoutStart);
   const transformedCheckout = transformed.slice(transformedCheckoutStart, transformedCheckoutEnd + 2);
   assert.match(transformedCheckout, /const provider="kobara"/);
   assert.ok(transformedCheckout.includes("rpcParams.p_provider") && transformedCheckout.includes("kobara"));
