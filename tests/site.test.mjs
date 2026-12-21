@@ -443,10 +443,16 @@ test("le compte met en avant le programme Ambassadeur et masque l’ancien accè
 });
 
 
-test("le checkout public utilise le paiement centralisé, pas le vieux endpoint individuel", () => {
+test("le checkout public paie depuis le portefeuille, sans prestataire ni vieux endpoint", () => {
   const html = site("index.html");
-  assert.match(html, /checkout_place_order_group/);
-  assert.match(html, /valex-kobara/);
+  const start = html.indexOf("V.checkout = async function");
+  const end = html.indexOf("V.paymentReturn = async function", start);
+  const ui = html.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(ui, /sb\.rpc\("wallet_checkout"/);
+  assert.match(ui, /my_buyer_wallet/);
+  assert.ok(!/checkout_place_order_group/.test(ui), "plus d'appel à l'ancien checkout par prestataire");
+  assert.ok(!/functions\.invoke\(paymentFunction/.test(ui), "la caisse n'ouvre plus de session externe");
 });
 
 test("les logos de paiement sont locaux et disponibles hors ligne", () => {
@@ -1063,7 +1069,7 @@ test("les contenus publics et les erreurs de paiement ne révèlent pas les dét
   const worker = site("_worker.js");
   assert.doesNotMatch(worker, /Paiement centralisé VAlex \\(Kobara\\)|Kobara confirme avant|via Kobara lorsque|fonds du vendeur restent bloqués|l'argent est gardé jusqu'à la livraison/i);
   const html = site("index.html");
-  assert.ok(html.includes("const PAY_LABEL={cash:'Espèces à la livraison',moncash:'MonCash',natcash:'NatCash',online:'MonCash en ligne (VAlex)'};"));
+  assert.ok(html.includes("const PAY_LABEL={cash:'Espèces à la livraison',moncash:'MonCash',natcash:'NatCash',online:'Portefeuille VAlex'};"));
   assert.match(worker, /PAY_LABEL\[o\.payment_method\]/);
   assert.match(worker, /const methods=ONLINE_PAY\?\['moncash'\]:\[\]/);
   assert.match(worker, /if\(method!=='moncash'\)/);
@@ -1480,7 +1486,6 @@ test("VAlex transmet le moyen choisi au checkout Kobara sans second choix", () =
   assert.match(wallet, /location\.href=d\.payment_url/);
   assert.match(page, /buyer-wallet\.js\?v=20261220-kobara-primary1/);
   assert.match(wallet, /NatCash · Indisponible pour le moment/);
-  assert.ok(site("index.html").includes("Indisponible temporairement."));
 });
 
 

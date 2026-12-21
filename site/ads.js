@@ -167,22 +167,12 @@ export async function createPayment(input) {
   const idempotencyKey = input?.idempotencyKey || newIdempotencyKey();
   const params = buildPurchaseParams({ ...input, idempotencyKey });
   rememberPendingPayment(params.p_shop, params.p_idempotency_key);
-  const { data, error } = await client().functions.invoke("valex-kobara", {
-    body: {
-      action: "ad_payment_create",
-      method: "moncash",
-      shop_id: params.p_shop,
-      tier: params.p_tier,
-      duration_hours: params.p_duration_hours,
-      title: params.p_title,
-      image_path: params.p_image_path,
-      target_url: params.p_target_url,
-      idempotency_key: params.p_idempotency_key,
-    },
-  });
+  // Paiement depuis le portefeuille VAlex (débit immédiat, solde vérifié côté serveur).
+  const { data, error } = await client().rpc("ad_purchase", params);
   if (error) throw new Error(error.message || "paiement_publicite_indisponible");
-  if (!data || data.error) throw new Error(data?.error || "paiement_publicite_indisponible");
-  return { ...data, idempotencyKey: params.p_idempotency_key };
+  if (!data) throw new Error("paiement_publicite_indisponible");
+  clearPendingPayment(params.p_idempotency_key);
+  return { status: "paid", campaign_id: data, idempotencyKey: params.p_idempotency_key };
 }
 
 export async function paymentStatus(idempotencyKey) {

@@ -4772,12 +4772,12 @@ const V={
         toast(adErrorText(err));
         return;
       }
-      const ok=await ask({title:'Continuer vers le paiement sécurisé ?',body:
-        '<p>Montant : <b>'+esc(adFmtCents(clean.priceCents))+'</b>.</p>'+
-        '<p style="margin-top:8px">Vous serez redirigé vers la page de paiement sécurisée VAlex. La campagne ne sera mise en file qu’après confirmation du paiement.</p>',
-        ok:'Continuer',cancel:'Annuler'});
+      const ok=await ask({title:'Payer avec votre portefeuille ?',body:
+        '<p>Montant : <b>'+esc(adFmtCents(clean.priceCents))+'</b>, débité de votre portefeuille VAlex.</p>'+
+        '<p style="margin-top:8px">Votre pub est vérifiée par VAlex avant d’être diffusée. Si elle est refusée, vous êtes remboursé dans votre portefeuille.</p>',
+        ok:'Payer',cancel:'Annuler'});
       if(!ok)return;
-      busy('#adGo',true,'Ouverture du paiement…');
+      busy('#adGo',true,'Paiement en cours…');
       try{
         const result=await A.createPayment({
           shopId:S.shop.id,tier:clean.tier,hours:clean.hours,
@@ -4788,7 +4788,7 @@ const V={
           return;
         }
         busy('#adGo',false);
-        if(result.status==='paid')toast('Paiement déjà confirmé. La campagne est en cours de traitement.');
+        if(result.status==='paid'){toast('Payée. Votre pub est en file de vérification.');V.ads();}
         else if(result.status==='review')toast('Paiement en vérification. Ne relancez pas de paiement.');
         else toast('Statut de réservation : '+String(result.status||'inconnu'));
       }catch(err){
@@ -4962,9 +4962,9 @@ const waNum=n=>{n=String(n||'').replace(/\D/g,''); if(n.length===8)n='509'+n; re
 const waLink=(n,t)=>'https://wa.me/'+waNum(n)+'?text='+encodeURIComponent(t||'');
 const ORDER_LABEL={pending:'En attente du vendeur',confirmed:'Acceptée',shipped:'En route',delivered:'Livrée',cancelled:'Annulée'};
 const ORDER_BADGE={pending:'badge--warn',confirmed:'badge--soon',shipped:'badge--soon',delivered:'badge--live',cancelled:'badge--out'};
-const PAY_LABEL={cash:'Espèces à la livraison',moncash:'MonCash',natcash:'NatCash',online:'MonCash en ligne (VAlex)'};
+const PAY_LABEL={cash:'Espèces à la livraison',moncash:'MonCash',natcash:'NatCash',online:'Portefeuille VAlex'};
 const EVENT_LABEL={pending:'Commande passée',confirm:'Acceptée par le vendeur',ship:'Envoyée',deliver:'Livrée (code vérifié)',
-  received:'Réception confirmée par le client',paid:'Paiement reçu par le vendeur',cancel:'Annulée'};
+  received:'Réception confirmée par le client',paid:'Payée avec le portefeuille VAlex',cancel:'Annulée',expired:'Non acceptée dans les 24 h',refunded:'Remboursée dans votre portefeuille',buyer_cancelled:'Annulée par le client'};
 const fdt=d=>new Date(d).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 const RAYON_IMG=slug=>IMG['r_'+slug]||null;
 /* Vignette neutre propre a un rayon ou une sous-categorie : une initiale sur
@@ -5932,7 +5932,7 @@ Object.assign(V,{
       '<div class="sumline"><span>Articles</span><span>'+gds(o.subtotal_cents)+'</span></div>'+
       '<div class="sumline"><span>Livraison</span><span>'+(o.delivery_mode==='pickup'?'Retrait sur place':gds(o.shipping_cents))+'</span></div>'+
       '<div class="sumline total"><span>Total</span><b>'+gds(o.total_cents)+'</b></div>'+
-      '<p class="t-small">'+PAY_LABEL[o.payment_method]+(o.payment_ref?' · transaction '+esc(o.payment_ref):'')+' · '+({unpaid:'à payer',declared:'paiement déclaré, en vérification',received:'paiement reçu par le vendeur'})[o.payment_status]+'</p></div></div>'+
+      '<p class="t-small">'+PAY_LABEL[o.payment_method]+(o.payment_ref?' · transaction '+esc(o.payment_ref):'')+' · '+({unpaid:'à payer',declared:'paiement déclaré, en vérification',received:'payé, argent gardé par VAlex jusqu’à la réception',paid:'payé',refunded:'remboursé dans votre portefeuille'})[o.payment_status]+'</p></div></div>'+
       (o.delivery_mode==='delivery'?'<div class="card enter" style="margin-top:14px"><div class="card__b"><strong class="t-h3">Livraison</strong><p class="t-small" style="margin-top:6px">'+esc(o.ship_name||'')+' · +509 '+esc(o.ship_phone||'')+'<br>'+esc(o.ship_city||'')+', '+esc(o.ship_department||'')+' — '+esc(o.ship_landmark||'')+'</p></div></div>':'')+
       '<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>Historique</h3></div><div class="card__b"><ul class="tl">'+ev.map(e=>'<li><b>'+esc(EVENT_LABEL[e.status]||e.status)+'</b><span>'+fdt(e.created_at)+(e.note?' · '+esc(e.note):'')+'</span></li>').join('')+'</ul></div></div>'+
       '<div class="btn-row enter" style="margin-top:14px">'+
@@ -12251,14 +12251,8 @@ async function start(){
     if (!S.user) { go("#/compte"); return; }
     if (!S.cart.length) { go("#/panier"); return; }
 
-    const [onlineResult, providerResult] = await Promise.all([
-      sb.from("app_settings").select("value").eq("key", "online_pay").maybeSingle(),
-      sb.from("payment_providers").select("mode,active").eq("code", "kobara").maybeSingle()
-    ]);
-    const liveReady = !onlineResult.error && !providerResult.error &&
-      onlineResult.data && onlineResult.data.value === "on" &&
-      providerResult.data && providerResult.data.active === true &&
-      providerResult.data.mode === "live";
+    const onlineResult = await sb.from("app_settings").select("value").eq("key", "online_pay").maybeSingle();
+    const liveReady = !onlineResult.error && onlineResult.data && onlineResult.data.value === "on";
     if (!liveReady) {
       this.set('<div class="phead enter"><div class="phead__t"><h1>Paiement VAlex indisponible</h1>' +
         '<p class="t-sub">Le checkout réel n’est pas encore ouvert. Votre panier reste enregistré et aucune commande n’a été envoyée.</p></div></div>' +
@@ -12316,9 +12310,7 @@ async function start(){
       };
     });
 
-    let method = "moncash";
-    let provider = "kobara";
-    let tranzakAvailable = false;
+    let walletCents = null;
     let message = "";
     const view = document.getElementById("view");
     const safeCustomerPaymentText = function (value) {
@@ -12329,9 +12321,9 @@ async function start(){
     let checkoutWaitTimer=null,checkoutMessageTimer=null,checkoutWaitStart=0;
     const checkoutWaitCopy=[
       "Vérification de votre commande…",
-      "Préparation de votre demande sécurisée…",
-      "Transmission de la demande au service de paiement VAlex…",
-      "La confirmation peut prendre un peu de temps. Gardez cette page ouverte…"
+      "Réservation des articles…",
+      "Paiement depuis votre portefeuille…",
+      "Encore un instant. Gardez cette page ouverte…"
     ];
     function checkoutElapsed(start){
       let seconds=Math.max(0,Math.floor((Date.now()-start)/1000));
@@ -12354,7 +12346,7 @@ async function start(){
         const message=view&&view.querySelector("#va-checkout-wait-message");
         if(time)time.textContent=checkoutElapsed(checkoutWaitStart);
         const elapsed=(Date.now()-checkoutWaitStart)/1000;
-        if(elapsed>=30&&message)message.textContent="Cette étape prend plus de temps que prévu. Ne relancez pas le paiement : VAlex vérifie la demande.";
+        if(elapsed>=30&&message)message.textContent="Cette étape prend plus de temps que prévu. Ne relancez pas : si votre paiement est passé, il apparaît dans vos commandes.";
       };
       update();
       checkoutWaitTimer=setInterval(update,1000);
@@ -12366,25 +12358,15 @@ async function start(){
       },4200);
     }
     try {
-      const [providerResult, paymentFlag] = await Promise.all([
-        sb.from("payment_providers").select("mode,active").eq("code", "tranzak").maybeSingle(),
-        sb.from("app_settings").select("value").eq("key", "online_pay").maybeSingle()
-      ]);
-      tranzakAvailable = !providerResult.error && !paymentFlag.error &&
-        providerResult.data?.active === true && providerResult.data?.mode === "live" &&
-        paymentFlag.data?.value === "on";
+      const walletResult = await sb.rpc("my_buyer_wallet");
+      if (!walletResult.error && walletResult.data) walletCents = Number(walletResult.data.balance_cents || 0);
     } catch (_) {
-      tranzakAvailable = false;
+      walletCents = null;
     }
 
     const paint = () => {
       const address = currentAddress(addresses, addressId);
       const needsAddress = ids.some(function (id) { return !states[id].pickup; });
-      provider = "tranzak";
-      const methodAvailable = tranzakAvailable;
-      if (!methodAvailable) {
-        message = "Le paiement sécurisé est momentanément indisponible. Votre commande n’a pas encore été envoyée.";
-      }
       const totals = ids.map(function (id) { return moneyTotal(groups[id], states[id], address); });
       const estimate = totals.reduce(function (sum, x) { return sum + x.total; }, 0);
       const addressCard = needsAddress
@@ -12400,19 +12382,21 @@ async function start(){
           '<a class="btn btn--sm" href="#/adresses" style="margin-top:10px">Ajouter une adresse</a></div></section>'
         : "";
 
+      const walletKnown = walletCents !== null;
+      const shortage = walletKnown ? Math.max(0, estimate - walletCents) : 0;
       const paymentCard =
-        '<section class="card enter" style="margin-top:14px"><div class="card__h"><h3>Paiement sécurisé par VAlex</h3></div>' +
-        '<div class="card__b"><p class="t-small">Le paiement est regroupé en une seule session sécurisée VAlex, même si votre panier contient plusieurs boutiques. VAlex confirme la commande uniquement après la confirmation serveur du paiement.</p>' +
-        '<div class="picks" style="margin-top:10px">' +
-        '<label class="pick ' + (method === "moncash" ? "on" : "") + '" ' + (!tranzakAvailable ? 'aria-disabled="true" style="opacity:.55"' : '') + '><input type="radio" name="va-payment-method" value="moncash"' + (method === "moncash" ? " checked" : "") + (tranzakAvailable ? "" : " disabled") + '>' +
-        '<span><strong>MonCash</strong><span>' + (tranzakAvailable ? "Paiement sécurisé via VALEX." : "Indisponible temporairement.") + '</span></span></label>' +
-        '<label class="pick ' + (method === "natcash" ? "on" : "") + '" ' + (!tranzakAvailable ? 'aria-disabled="true" style="opacity:.55"' : '') + '><input type="radio" name="va-payment-method" value="natcash"' + (method === "natcash" ? " checked" : "") + (tranzakAvailable ? "" : " disabled") + '>' +
-        '<span><strong>NatCash</strong><span>' + (tranzakAvailable ? "Paiement sécurisé via VAlex." : "Indisponible temporairement.") + '</span></span></label>' +
-        '</div><p class="t-small" style="margin-top:10px">Ne transférez pas d’argent directement à un vendeur. VAlex ne reconnaît un paiement qu’après sa confirmation par le serveur.</p>' +
+        '<section class="card enter" style="margin-top:14px"><div class="card__h"><h3>Paiement avec votre portefeuille VAlex</h3></div>' +
+        '<div class="card__b"><div class="sumline"><span>Solde disponible</span><b>' + (walletKnown ? gds(walletCents) : "indisponible") + '</b></div>' +
+        (walletKnown ? (shortage > 0
+          ? '<p class="t-small" role="status" style="color:var(--red);margin-top:8px">Il vous manque <b>' + gds(shortage) + '</b>. Rechargez votre portefeuille avec MonCash ou NatCash, puis revenez finir votre commande : votre panier reste enregistré.</p>'
+          : '<div class="sumline"><span>Solde après cette commande</span><b>' + gds(walletCents - estimate) + '</b></div>')
+          : '<p class="t-small" style="margin-top:8px">Nous n’avons pas pu lire votre solde. Réessayez dans un instant.</p>') +
+        '<p class="t-small" style="margin-top:10px">L’argent est gardé en sécurité par VAlex jusqu’à la réception de votre commande. Si la boutique n’accepte pas votre commande dans les 24 heures, ou si elle est annulée avant la livraison, vous êtes remboursé automatiquement dans votre portefeuille.</p>' +
+        '<p class="t-small" style="margin-top:6px">Ne transférez jamais d’argent directement à un vendeur.</p>' +
         '</div></section>';
 
       this.set('<div class="phead enter"><div class="phead__t"><h1>Commander</h1>' +
-        '<p class="t-sub">Un paiement groupé pour toutes les boutiques de votre panier.</p></div></div>' +
+        '<p class="t-sub">Payé depuis votre portefeuille VAlex, pour toutes les boutiques de votre panier.</p></div></div>' +
         addressCard + ids.map(function (id) {
           return renderShopCard(id, groups[id], states[id], address);
         }).join("") + paymentCard +
@@ -12420,25 +12404,17 @@ async function start(){
         '<div class="sumline"><span>Total estimé</span><b>' + gds(estimate) + '</b></div>' +
         '<div class="va-checkout-wait" id="va-checkout-wait" hidden role="status" aria-live="polite">' +
         '<div class="va-checkout-wait__dots" aria-hidden="true"><i></i><i></i><i></i></div>' +
-        '<b>Préparation du paiement sécurisé</b>' +
+        '<b>Paiement en cours</b>' +
         '<p id="va-checkout-wait-message">Vérification de votre commande…</p>' +
         '<small>Temps écoulé : <strong id="va-checkout-wait-time">0 s</strong></small>' +
         '</div>' + 
-        '<p class="t-small" style="margin-top:6px">Le montant définitif est calculé et vérifié par le serveur avant l’ouverture du paiement.</p>' +
+        '<p class="t-small" style="margin-top:6px">Le montant définitif est calculé et vérifié par le serveur au moment du paiement.</p>' +
         (message ? '<p class="t-small" role="status" style="color:var(--red);margin-top:8px">' + esc(message) + '</p>' : "") +
-        '<button class="btn btn--pri btn--wide btn--lg" id="kobara-place"' + (!tranzakAvailable ? ' disabled' : '') + ' style="margin-top:14px">Continuer vers le paiement sécurisé</button>' +
+        '<button class="btn btn--pri btn--wide btn--lg" id="kobara-place"' + (!walletKnown ? ' disabled' : '') + ' style="margin-top:14px">' + (shortage > 0 ? 'Recharger mon portefeuille' : 'Payer avec mon portefeuille') + '</button>' +
         '</div></section>');
 
       $$('input[name="kobara-address"]').forEach(function (input) {
         input.onchange = function () { addressId = input.value; paint(); };
-      });
-      $$('input[name="va-payment-method"]').forEach(function (input) {
-        input.onchange = function () {
-          if (!tranzakAvailable) return;
-          method = input.value;
-          provider = "tranzak";
-          paint();
-        };
       });
       $$('[data-fulfill]').forEach(function (button) {
         button.onclick = function () {
@@ -12468,7 +12444,7 @@ async function start(){
         if (note) note.oninput = function () { states[id].note = note.value; };
       });
       const submit = $("#kobara-place");
-      if (submit) submit.onclick = submitCheckout;
+      if (submit) submit.onclick = shortage > 0 ? function () { go("#/portefeuille"); } : submitCheckout;
     };
 
     const submitCheckout = async () => {
@@ -12497,19 +12473,6 @@ async function start(){
           // Un prix de livraison nul reste possible : le serveur reste l'autorité finale.
         }
       }
-      const rawPhone = String((S.profile || {}).phone || "").replace(/\D/g, "");
-      const phone = rawPhone.length === 11 && rawPhone.startsWith("509") ? rawPhone.slice(3) : rawPhone;
-      if (phone.length !== 8) {
-        message = "Ajoutez un numéro haïtien valide de 8 chiffres dans votre profil avant de payer.";
-        paint();
-        return;
-      }
-      if (!S.user.email) {
-        message = "Votre compte doit posséder une adresse email valide pour payer.";
-        paint();
-        return;
-      }
-
       const ordersPayload = ids.map(function (id) {
         const state = states[id];
         return {
@@ -12525,53 +12488,25 @@ async function start(){
       const button = $("#kobara-place");
       startCheckoutWait();
       try {
-        const key = idempotencyKey(cartSnapshot) + "-" + provider;
-        const rpcName = provider === "tranzak" ? "checkout_place_order_group_v2" : "checkout_place_order_group";
-        const rpcArgs = {
+        const key = idempotencyKey(cartSnapshot) + "-wallet";
+        const { data: paid, error: payError } = await sb.rpc("wallet_checkout", {
           p_orders: ordersPayload,
           p_address: needsAddress ? address.id : null,
-          p_method: method,
           p_idempotency_key: key
-        };
-        if (provider === "tranzak") rpcArgs.p_provider = "tranzak";
-        const { data: groupData, error: groupError } = await sb.rpc(rpcName, rpcArgs);
-        if (groupError) throw groupError;
-        const group = Array.isArray(groupData) ? groupData[0] : groupData;
-        if (!group || !group.checkout_group_id) throw new Error("Le serveur n'a pas retourné le groupe de paiement.");
-
-        const pending = {
-          userId: S.user.id,
-          groupId: group.checkout_group_id,
-          amountCents: Number(group.amount_cents || 0),
-          provider: provider,
-          method: method,
-          orders: group.orders || [],
-          cart: cartSnapshot,
-          createdAt: new Date().toISOString()
-        };
-        writeStorage(PENDING_KEY, pending);
-
-        const paymentFunction = provider === "tranzak" ? "valex-tranzak" : "valex-kobara";
-        const payment = await sb.functions.invoke(paymentFunction, {
-          body: {
-            action: "create",
-            checkout_group_id: group.checkout_group_id,
-            method: method,
-            success_url: PRIMARY_ORIGIN + "/#/paiement-retour/" + encodeURIComponent(group.checkout_group_id),
-            cancel_url: PRIMARY_ORIGIN + "/#/paiement-annule/" + encodeURIComponent(group.checkout_group_id)
-          }
         });
-        if (payment.error) throw payment.error;
-        if (!payment.data || !payment.data.checkout_url) {
-          throw new Error((payment.data && payment.data.error) || "Le service de paiement n'a pas retourné de lien sécurisé.");
-        }
+        if (payError) throw payError;
+        if (!paid || !paid.ok) throw new Error("Le paiement n'a pas été confirmé. Vérifiez vos commandes avant de réessayer.");
         stopCheckoutWait();
-        window.location.assign(payment.data.checkout_url);
+        S.cart = [];
+        saveCart();
+        paintTabbar();
+        removeStorage(IDEM_KEY);
+        removeStorage(PENDING_KEY);
+        toast("Commande payée. Les boutiques ont 24 h pour l’accepter.");
+        go("#/commandes");
       } catch (error) {
         stopCheckoutWait();
-        message = checkoutError(error, "La session de paiement n'a pas pu être créée.")
-          .replace(/\b(?:Kobara|Tranzak)\b/gi, "VAlex")
-          .replace(/\bprestataire\b/gi, "service de paiement");
+        message = checkoutError(error, "Le paiement n'a pas pu être effectué.");
         paint();
       }
     };
