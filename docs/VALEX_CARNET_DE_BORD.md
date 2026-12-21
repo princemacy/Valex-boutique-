@@ -878,4 +878,9 @@ Cette règle générale remplace toute description antérieure qui attribuerait 
 5. Ne jamais demander au propriétaire de payer une deuxième fois pour tester ou corriger ce cas.
 6. Préserver les écritures existantes ; toute compensation éventuelle doit être faite dans VAlex selon la décision du propriétaire, jamais par un remboursement du prestataire externe.
 
+**Précision du propriétaire — 21 décembre 2026 :**
+- La mention « Claude 3 / DeepSeek » était une erreur de transcription et ne doit pas être retenue.
+- Les personnes/outils que le propriétaire voulait désigner pour une analyse ultérieure sont **Claude et ChatGPT (GPT)**.
+- **Consigne actuelle : signaler et consigner les problèmes dans ce cahier uniquement ; ne pas lancer de correction pour le moment.** Attendre une instruction explicite avant toute modification du code ou de la production.
+
 **État :** bug consigné et piste de code identifiée. Aucune campagne, aucun solde et aucune transaction de production n'ont été modifiés pendant cette inspection.
