@@ -8045,7 +8045,8 @@ let shopStatsRequestId=0;
 V.stats=async function(){
   const renderId=++shopStatsRequestId;
   const routeToken=location.hash;
-  const days=+(sessionStorage.getItem('valex_sd')||30);
+  let days=Number(sessionStorage.getItem('valex_sd')||30);
+  if(![7,30,90].includes(days)||(days===90&&!isPro(S.shop.pro_until))){days=30;sessionStorage.setItem('valex_sd','30');}
   this.set('<div class="phead enter"><div class="phead__t"><h1>Statistiques</h1><p>Ce qui marche dans votre boutique, jour par jour.</p></div><button type="button" class="btn" id="exportStatsExcel">Exporter Excel</button></div>'+
     '<div class="seg" id="sdays">'+[7,30,90].map(d=>'<button data-d="'+attr(d)+'" class="'+(d===days?'on':'')+'">'+d+' jours</button>').join('')+'</div><div id="sres">'+skeleton(2,'stats')+'</div>');
   $$('#sdays button').forEach(b=>b.onclick=()=>{ if(+b.dataset.d===90&&!isPro(S.shop.pro_until)){toast('Les statistiques sur 90 jours sont réservées aux boutiques Pro déjà activées.');return;} sessionStorage.setItem('valex_sd',b.dataset.d); V.stats(); });
