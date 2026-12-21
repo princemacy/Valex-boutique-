@@ -2938,7 +2938,7 @@ test("la page Catégories expose toutes les sous-catégories sur ordinateur et r
 
 test("les styles de responsive desktop restent hors de la media query reduced-motion", () => {
   const html = site("index.html");
-  assert.match(html, /@media\\(prefers-reduced-motion:reduce\\)\\{\\.va-checkout-wait__dots i,\\.va-checkout-wait p\\{animation:none!important\\}\\}/);
-  assert.match(html, /@media\\(min-width:1440px\\)\\{\\s*\\.page\\{max-width:1680px!important\\}/);
-  assert.match(html, /@media\\(min-width:1800px\\)\\{\\s*\\.page\\{max-width:1760px!important\\}/);
+  assert.ok(html.includes("@media(prefers-reduced-motion:reduce){.va-checkout-wait__dots i,.va-checkout-wait p{animation:none!important}}"));
+  assert.ok(html.includes("@media(min-width:1440px){\n  .page{max-width:1680px!important}"));
+  assert.ok(html.includes("@media(min-width:1800px){\n  .page{max-width:1760px!important}"));
 });
