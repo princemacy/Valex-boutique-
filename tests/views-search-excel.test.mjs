@@ -33,6 +33,8 @@ test("seller statistics ignore stale asynchronous responses after navigation or 
   const end = html.indexOf("async function forgotPw", start);
   assert.ok(start >= 0 && end > start, "seller statistics module is present");
   const stats = html.slice(start, end);
+  assert.ok(stats.includes("let days=Number(sessionStorage.getItem('valex_sd')||30);"));
+  assert.ok(stats.includes("if(![7,30,90].includes(days)||(days===90&&!isPro(S.shop.pro_until)))"));
   assert.ok(stats.includes("const renderId=++shopStatsRequestId"));
   assert.ok(stats.includes("const routeToken=location.hash"));
   assert.ok(stats.includes("if(renderId!==shopStatsRequestId||location.hash!==routeToken)return;"));
