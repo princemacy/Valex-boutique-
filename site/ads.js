@@ -93,71 +93,131 @@ function node(doc, tag, className, text) {
   return element;
 }
 
-function houseAdCard(doc, ad) {
-  const card = node(doc, "a", "adcard adcard--house");
-  card.href = ad.targetUrl || "/#/publicite";
-  card.setAttribute("aria-label", (ad.label || "Publicité VAlex") + " : " + ad.title);
+function adSlide(doc, ad, index, total) {
+  const hasTarget = Boolean(ad.targetUrl && ad.targetUrl !== "/");
+  const card = node(doc, hasTarget ? "a" : "div", "adslide");
+  if (hasTarget) {
+    card.href = ad.targetUrl;
+    card.setAttribute("rel", "noopener");
+  }
+  const attribution = ad.shopName ? " — " + ad.shopName : "";
+  const label = "Publicité " + (index + 1) + " sur " + total + ": " +
+    String(ad.title || "Publicité VAlex") + attribution;
+  card.setAttribute("aria-label", label);
+  card.setAttribute("data-ad-slide", String(index));
+  if (ad.slotNo != null) card.setAttribute("data-slot", String(ad.slotNo));
+
   const image = doc.createElement("img");
-  image.className = "adcard__img";
+  image.className = "adslide__img";
   image.src = ad.imageUrl || ad.imagePath;
-  image.alt = ad.title;
-  image.loading = "lazy";
+  image.alt = String(ad.title || "Publicité VAlex") + attribution;
   image.decoding = "async";
+  image.loading = index === 0 ? "eager" : "lazy";
+  if ("fetchPriority" in image) image.fetchPriority = index === 0 ? "high" : "auto";
   card.appendChild(image);
   return card;
 }
 
-function adCard(doc, ad) {
-  const isLink = ad.targetUrl && ad.targetUrl !== "/";
-  const card = node(doc, isLink ? "a" : "div", "adcard");
-  if (isLink) {
-    card.href = ad.targetUrl;
-    card.setAttribute("rel", "noopener");
+function scrollToSlide(track, slide, doc) {
+  const trackLeft = track.getBoundingClientRect().left;
+  const slideLeft = slide.getBoundingClientRect().left;
+  const left = Math.max(0, track.scrollLeft + slideLeft - trackLeft);
+  const reduceMotion = Boolean(doc.defaultView?.matchMedia?.(
+    "(prefers-reduced-motion: reduce)"
+  )?.matches);
+  if (typeof track.scrollTo === "function") {
+    track.scrollTo({ left, behavior: reduceMotion ? "auto" : "smooth" });
+  } else {
+    track.scrollLeft = left;
   }
-  card.setAttribute("data-slot", String(ad.slotNo));
-
-  if (ad.imageUrl) {
-    const image = doc.createElement("img");
-    image.className = "adcard__img";
-    image.src = ad.imageUrl;
-    image.alt = "";
-    image.loading = "lazy";
-    card.appendChild(image);
-  }
-  card.appendChild(node(doc, "strong", "adcard__title", ad.title));
-  // Seule attribution autorisee : le nom reel de la boutique.
-  card.appendChild(node(doc, "span", "adcard__note", "de " + ad.shopName));
-  return card;
 }
 
 export function render(display, host, doc = document) {
   host.replaceChildren();
   const house = Array.isArray(display?.house) ? display.house : [];
   const paid = Array.isArray(display?.paid) ? display.paid : [];
-  if (!house.length && !paid.length) {
+  // Une diapositive publicitaire doit toujours présenter une vraie photo.
+  const ads = [...house, ...paid].filter((ad) => ad &&
+    (ad.imageUrl || ad.imagePath));
+  if (!ads.length) {
     host.hidden = true;
     return host;
   }
   host.hidden = false;
 
   const section = node(doc, "section", "adzone");
+  section.setAttribute("role", "region");
   section.setAttribute("aria-label", "Publicités VAlex et publicités des boutiques");
+  section.setAttribute("aria-roledescription", "carrousel");
 
-  if (house.length) {
-    section.appendChild(node(doc, "h2", "adzone__title", "À découvrir sur VAlex"));
-    const row = node(doc, "div", "adrow adrow--house");
-    for (const ad of house) row.appendChild(houseAdCard(doc, ad));
-    section.appendChild(row);
-  }
+  const carousel = node(doc, "div", "adcarousel");
+  const track = node(doc, "div", "adcarousel__track");
+  track.setAttribute("role", "group");
+  track.setAttribute("aria-label", "Photos publicitaires");
+  track.setAttribute("tabindex", "0");
 
-  if (paid.length) {
-    section.appendChild(node(doc, "h2", "adzone__title adzone__title--shops", "Publicités des boutiques"));
-    const row = node(doc, "div", "adrow adrow--paid");
-    for (const ad of paid) row.appendChild(adCard(doc, ad));
-    section.appendChild(row);
-  }
+  const dots = node(doc, "div", "adcarousel__dots");
+  dots.setAttribute("role", "group");
+  dots.setAttribute("aria-label", "Choisir une publicité");
 
+  const slides = ads.map((ad, index) => {
+    const slide = adSlide(doc, ad, index, ads.length);
+    track.appendChild(slide);
+    const dot = node(doc, "button", "adcarousel__dot");
+    dot.type = "button";
+    dot.setAttribute("aria-label", "Afficher la publicité " +
+      (index + 1) + " sur " + ads.length);
+    dot.setAttribute("aria-current", index === 0 ? "true" : "false");
+    dot.addEventListener("click", () => scrollToSlide(track, slide, doc));
+    dots.appendChild(dot);
+    return slide;
+  });
+
+  let activeIndex = 0;
+  const setActive = (index) => {
+    activeIndex = Math.max(0, Math.min(slides.length - 1, index));
+    Array.from(dots.children).forEach((dot, i) => {
+      dot.setAttribute("aria-current", i === activeIndex ? "true" : "false");
+    });
+  };
+  const updateActive = () => {
+    const trackLeft = track.getBoundingClientRect().left;
+    let nearest = 0;
+    let distance = Number.POSITIVE_INFINITY;
+    slides.forEach((slide, index) => {
+      const offset = Math.abs(slide.getBoundingClientRect().left - trackLeft);
+      if (offset < distance) {
+        distance = offset;
+        nearest = index;
+      }
+    });
+    setActive(nearest);
+  };
+
+  let scrollFrame = 0;
+  track.addEventListener("scroll", () => {
+    if (scrollFrame) return;
+    const raf = doc.defaultView?.requestAnimationFrame ||
+      ((callback) => setTimeout(callback, 16));
+    scrollFrame = raf(() => {
+      scrollFrame = 0;
+      updateActive();
+    });
+  }, { passive: true });
+  track.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+    event.preventDefault();
+    const next = Math.max(0, Math.min(slides.length - 1,
+      activeIndex + (event.key === "ArrowRight" ? 1 : -1)));
+    setActive(next);
+    scrollToSlide(track, slides[next], doc);
+  });
+
+  carousel.appendChild(track);
+  carousel.appendChild(dots);
+  section.appendChild(carousel);
   host.appendChild(section);
+  updateActive();
   return host;
 }
 
