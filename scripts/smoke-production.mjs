@@ -200,16 +200,64 @@ async function checkAuthEmailCooldown(browser) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, ignoreHTTPSErrors: true });
   const page = await context.newPage();
   let resetRequests = 0;
+
+  // The SPA renders a provisional account view, then the initial categories
+  // response can trigger one more route() call. Observe the login input node
+  // so the test never types into a view that is about to be replaced.
+  await page.addInitScript(() => {
+    const state = { node: null, changedAt: performance.now(), replacements: 0 };
+    Object.defineProperty(window, "__vaLoginViewState", { value: state });
+    const observer = new MutationObserver(() => {
+      const current = document.querySelector("#liEm");
+      if (current && current !== state.node) {
+        state.node = current;
+        state.changedAt = performance.now();
+        state.replacements += 1;
+      }
+    });
+    observer.observe(document, { childList: true, subtree: true });
+  });
+
+  await page.route("**/rest/v1/categories**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify([{
+        id: "00000000-0000-4000-8000-000000000001",
+        parent_id: null,
+        is_active: true,
+        position: 1,
+        slug: "smoke-test",
+        name: "Smoke test",
+        measure_profile: "none"
+      }])
+    });
+  });
   await page.route("**/functions/v1/valex-password-reset", async (route) => {
     const body = route.request().postDataJSON();
     if (body?.action === "request") resetRequests += 1;
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, message: "If an account exists, a code was sent." }) });
   });
+
+  const categoriesResponse = page.waitForResponse(
+    response => response.url().includes("/rest/v1/categories") && response.request().method() === "GET" && response.ok(),
+    { timeout: 15000 }
+  );
   await page.goto(baseUrl + "/#/compte", { waitUntil: "domcontentloaded", timeout: 60000 });
+  await categoriesResponse;
   await page.locator("#liEm").waitFor({ state: "visible", timeout: 10000 });
+  await page.waitForFunction(
+    () => {
+      const state = window.__vaLoginViewState;
+      const field = document.querySelector("#liEm");
+      return state && field && state.node === field && performance.now() - state.changedAt >= 1000;
+    },
+    null,
+    { timeout: 15000 }
+  );
+
   await page.locator("#liEm").fill("cooldown-test@example.com");
-  const emailAfterFill = await page.locator("#liEm").inputValue();
-  console.log("AUTH_EMAIL_AFTER_FILL " + JSON.stringify({ value: emailAfterFill, active: await page.evaluate(() => document.activeElement?.id || ""), hash: await page.evaluate(() => location.hash) }));
+  assert.equal(await page.locator("#liEm").inputValue(), "cooldown-test@example.com", "login email should persist after startup rendering");
   await page.waitForFunction(
     () => {
       const button = document.querySelector("#forgot");
@@ -221,32 +269,9 @@ async function checkAuthEmailCooldown(browser) {
     null,
     { timeout: 10000 },
   );
-  const emailBeforeClick = await page.locator("#liEm").inputValue();
-  console.log("AUTH_EMAIL_BEFORE_CLICK " + JSON.stringify({ value: emailBeforeClick, active: await page.evaluate(() => document.activeElement?.id || ""), hash: await page.evaluate(() => location.hash) }));
-  await page.evaluate(() => {
-    window.__vaRecoveryClickCount = 0;
-    window.__vaRecoveryHashEvents = [];
-    window.addEventListener("hashchange", () => window.__vaRecoveryHashEvents.push(location.hash));
-    document.querySelector("#forgot")?.addEventListener("click", () => { window.__vaRecoveryClickCount += 1; }, true);
-  });
+  assert.equal(await page.locator("#liEm").inputValue(), "cooldown-test@example.com", "login email should remain after the login intro animation");
+
   await page.locator("#forgot").click();
-  const recoveryDebug = await page.evaluate(() => {
-    const button = document.querySelector("#forgot");
-    const wrapper = button?.parentElement;
-    return {
-      hash: location.hash,
-      clickCount: window.__vaRecoveryClickCount,
-      hashEvents: window.__vaRecoveryHashEvents,
-      handlerType: typeof button?.onclick,
-      handlerSource: String(button?.onclick || "").slice(0, 320),
-      email: document.querySelector("#liEm")?.value || "",
-      stagedEmail: window.VAlexPasswordResetEmail || "",
-      wrapperOpacity: wrapper ? getComputedStyle(wrapper).opacity : null,
-      formVisible: !!document.querySelector("#resetEmailForm"),
-      loginVisible: !!document.querySelector(".vlogin"),
-    };
-  });
-  console.log("AUTH_RECOVERY_DIAGNOSTIC " + JSON.stringify(recoveryDebug));
   await page.waitForFunction(
     () => location.hash === "#/reinitialiser-mot-de-passe",
     null,
@@ -258,7 +283,6 @@ async function checkAuthEmailCooldown(browser) {
   assert.equal(resetRequests, 1, "password recovery should call the VAlex code endpoint once");
   await context.close();
 }
-
 
 async function checkShopCreationValidation(browser) {
   const context = await browser.newContext({
