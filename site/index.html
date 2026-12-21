@@ -6103,11 +6103,8 @@ async function countContentView(type,id){
   if(!id)return false;
   const args={p_type:type,p_id:id,p_visitor:analyticsVisitorId()};
   try{
-    const {data,error}=await sb.rpc('count_content_view',args);
-    // The RPC returns false when this viewer was deduplicated, the content is
-    // not publicly countable, or the request was rate-limited. A successful
-    // HTTP/RPC response is not proof that a view was actually recorded.
-    if(!error)return data===true;
+    const {error}=await sb.rpc('count_content_view',args);
+    if(!error)return true;
     if(type==='product'){
       const fallback=await sb.rpc('count_view',{p:id});
       if(!fallback.error)return true;
