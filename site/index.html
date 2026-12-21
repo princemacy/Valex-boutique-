@@ -1997,6 +1997,59 @@ html,body{min-height:100%;min-height:100dvh}
 @media(max-width:720px){.vx-pub-steps{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}.vx-pub-steps::-webkit-scrollbar{display:none}.vx-pub-step{flex:0 0 146px;min-height:39px}.vx-pub-actions{bottom:7px;padding:9px;border-radius:13px}.vx-pub-actions__group{gap:5px}.vx-pub-actions .btn{padding:9px 10px;font-size:11px}.vx-pub-progress{padding:13px}.vx-pub-review__grid{grid-template-columns:1fr 1fr}}
 @media(max-width:390px){.vx-pub-review__grid{grid-template-columns:1fr}.vx-pub-step{flex-basis:132px}}
 
+
+/* ===== Accueil responsive : mobile, tablette et grands écrans ===== */
+#view,.main,.page,.catpage,.catmain{min-width:0}
+.main{width:100%}
+.page{width:100%;max-width:980px;margin-inline:auto}
+@media(min-width:600px){
+  .page{max-width:1280px!important}
+  .main{padding-inline:clamp(20px,2.4vw,40px)}
+  .promise{flex-wrap:wrap;justify-content:space-between;gap:12px 28px;overflow:visible;padding:12px 20px;font-size:clamp(13px,1.1vw,16px)}
+  .promise span{flex:1 1 180px;justify-content:center;white-space:normal}
+}
+@media(min-width:900px){
+  #topbar{padding-left:clamp(18px,2.6vw,42px);padding-right:clamp(18px,2.6vw,42px)}
+  .audtabs{margin:0;padding:0;justify-content:space-between;gap:clamp(24px,3.5vw,64px)}
+  .audtabs button{font-size:clamp(16px,1.15vw,20px);padding:14px 2px 12px}
+  .promise{align-items:center;gap:14px clamp(28px,4vw,64px);padding:15px clamp(20px,2.4vw,40px);font-size:clamp(14px,1.05vw,17px)}
+  .promise svg{width:clamp(17px,1.35vw,22px);height:clamp(17px,1.35vw,22px)}
+  .adzone{margin-top:clamp(18px,2vw,32px);margin-bottom:clamp(24px,2.6vw,40px)}
+  .catpage{width:100%;grid-template-columns:clamp(180px,16vw,260px) minmax(0,1fr);margin:0;min-height:calc(100vh - 150px);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  .catside{padding:12px 0}
+  .catside button{font-size:clamp(13px,.95vw,16px);padding:14px 16px;border-left-width:4px}
+  .catmain{padding:clamp(20px,2.2vw,34px);min-width:0}
+  .cm-h{font-size:clamp(18px,1.4vw,23px);margin-bottom:18px}
+  .circs{grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:22px 16px}
+  .circs .circ{display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0;text-align:center}
+  .circs .circ .ci{width:clamp(78px,6.5vw,104px);height:clamp(78px,6.5vw,104px)}
+  .circs .circ>span:last-child{max-width:100%;font-size:clamp(13px,.95vw,16px);line-height:1.35;overflow-wrap:anywhere}
+  .subgrid{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:repeat(auto-fill,minmax(116px,1fr));overflow:visible;margin:18px 0 0;padding:18px 0;border-bottom:0}
+  .subgrid .circ .ci{width:clamp(76px,6vw,100px);height:clamp(76px,6vw,100px)}
+  .circs4{grid-template-columns:repeat(auto-fill,minmax(116px,1fr));gap:20px 14px}
+  .circs4 .ci{width:clamp(76px,6vw,100px);height:clamp(76px,6vw,100px)}
+}
+@media(min-width:1440px){
+  .page{max-width:1680px!important}
+  .main{padding-inline:clamp(32px,3vw,56px)}
+  .catpage{grid-template-columns:clamp(220px,17vw,300px) minmax(0,1fr);min-height:calc(100vh - 160px);border-radius:16px}
+  .catside{padding:18px 0}
+  .catside button{font-size:clamp(14px,.95vw,17px);padding:16px 22px}
+  .catmain{padding:clamp(28px,2.5vw,44px)}
+  .cm-h{font-size:clamp(20px,1.5vw,26px);margin-bottom:22px}
+  .circs{grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:28px 22px}
+  .circs .circ .ci{width:clamp(90px,6.8vw,120px);height:clamp(90px,6.8vw,120px)}
+  .circs .circ>span:last-child{font-size:clamp(14px,1vw,17px)}
+}
+@media(min-width:1800px){
+  .page{max-width:1760px!important}
+}
+@media(max-width:599px){
+  .page{width:100%;max-width:100%}
+  .catpage,.catmain{max-width:100%}
+  .promise{max-width:100%}
+}
+
 </style>
 <link rel="stylesheet" href="/valex-pro-public.css?v=20261221-mobile-stack1">
 <link rel="stylesheet" href="/account-messaging.css?v=20261211-5"><link rel="stylesheet" href="/partner-dashboard.css?v=20261215-negotiation2">
@@ -6326,7 +6379,7 @@ Object.assign(V,{
     const aud=sessionStorage.getItem('valex_aud')||'tous';
     this.set('<h1 class="sr">VAlex Boutique, boutique en ligne en Haïti</h1>'+
       '<div class="audtabs" id="aud">'+Object.entries(AUD).map(([k,l])=>'<button data-a="'+attr(k)+'" class="'+(k===aud?'on':'')+'">'+l+'</button>').join('')+'</div>'+
-      '<div class="promise enter"><span>'+ico('money',2)+'Paiement centralisé VAlex</span><span>'+ico('shield',2)+'Boutiques contrôlées</span><span>'+ico('lock',2)+'Code de réception</span></div>'+
+
       '<div id="hbody">'+skeleton(4)+'</div>');
     const renderSeq=V._skSeq;
     $$('#aud button').forEach(b=>b.onclick=()=>{sessionStorage.setItem('valex_aud',b.dataset.a);this.home();});
@@ -6337,15 +6390,13 @@ Object.assign(V,{
     if(aud==='chaussures')list=all.filter(p=>p.rayon_slug==='chaussures');
     else if(aud!=='tous')list=all.filter(p=>p.audience===aud||p.audience==='mixte');
     const real=list.filter(p=>!p.is_demo);
-    const top=(slug,label)=>{const c=all.filter(p=>p.rayon_slug===slug&&p.cover_path&&!p.is_demo).sort((a,b)=>(b.views||0)-(a.views||0))[0];
-      return c?prodImg(c.cover_path):neutralTile(label);};
     const promo=real.filter(p=>OFF(p)>=5&&p.total_stock).sort((a,b)=>OFF(b)-OFF(a)).slice(0,10);
     const best=real.filter(p=>(p.sold_count||0)>0).sort((a,b)=>b.sold_count-a.sold_count).slice(0,4);
     const vids=real.filter(p=>p.video_path).slice(0,8);
     const shopsMap={}; real.forEach(p=>{const s=shopsMap[p.shop_slug]=shopsMap[p.shop_slug]||{slug:p.shop_slug,name:p.shop_name,logo:p.shop_logo,city:p.shop_city,n:0,sold:0,cover:p.cover_path};s.n++;s.sold+=(p.sold_count||0);});
     const trendShops=Object.values(shopsMap).sort((a,b)=>b.sold-a.sold||b.n-a.n).slice(0,8);
     const ad='<div id="adHome" hidden></div>';
-    const cats='<div class="catgrid enter">'+S.rayons.map(r=>'<a href="#/rayon/'+attr(r.slug)+'"><span class="ci"><img src="'+attr(top(r.slug,r.label))+'" alt="" loading="lazy"></span><span class="cl">'+esc(r.label)+'</span></a>').join('')+'</div>';
+    const promise=trustPromiseHtml();
     const row=(title,ic,items,more)=>items.length?'<div class="sechead"><h2>'+(ic?ico(ic,2.2):'')+title+'</h2>'+(more?'<a class="more" href="'+attr(more)+'">Voir tout</a>':'')+'</div>'+
       '<div class="hrow">'+items.map((p,i)=>'<a class="mini" href="#/produit/'+attr(p.id)+'"><span class="mini__img"><img src="'+attr(prodImg(p.cover_path))+'" alt="" loading="lazy">'+
         (OFF(p)>=5?'<span class="tg tg--off">−'+OFF(p)+' %</span>':'')+'</span><span class="price">'+gds(PX(p))+'</span>'+
@@ -6360,7 +6411,7 @@ Object.assign(V,{
       '<div class="hrow">'+vids.map(p=>'<a class="vtile" href="#/videos/'+attr(p.id)+'"><img src="'+attr(prodImg(p.cover_path))+'" alt="" loading="lazy"><span class="vt__p">'+ico('play',2.2)+'</span><span class="vt__pr">'+gds(PX(p))+'</span></a>').join('')+'</div>':'';
     const ft=sessionStorage.getItem('valex_ft')||'pour';
     const hbody=$('#hbody');if(!hbody)return;
-    hbody.innerHTML=ad+cats+row('Promotions','fire',promo)+bestBlock+vidBlock+shopsBlock+
+    hbody.innerHTML=ad+promise+row('Promotions','fire',promo)+bestBlock+vidBlock+shopsBlock+
       '<div class="feedtabs" id="ft"><button data-t="pour" class="'+(ft==='pour'?'on':'')+'">Pour vous</button><button data-t="new" class="'+(ft==='new'?'on':'')+'">'+ico('spark',2)+'Nouveautés</button><button data-t="must" class="'+(ft==='must'?'on':'')+'">'+ico('star',2)+'Incontournables</button></div>'+
       '<div id="feed" class="mgrid" style="--n:'+NCOL()+'">'+'<div></div>'.repeat(NCOL())+'</div><div id="more" class="t-small" style="text-align:center;padding:18px 0"></div>'+
       (!S.user?'<div class="logbar" id="logbar"><span>Connectez-vous et profitez-en davantage</span><a class="btn btn--sm" href="#/compte">Connexion</a><button aria-label="Fermer" id="lbx">'+ico('x',2)+'</button></div>':'')+
@@ -6402,7 +6453,8 @@ Object.assign(V,{
     let h='';
     if(['pour','new','petits'].includes(sel)){
       const subs=S.cats.filter(c=>c.parent_id);
-      const scored=subs.map(c=>({c,n:all.filter(p=>p.category_slug===c.slug&&!p.is_demo).reduce((a,p)=>a+(p.views||0)+(p.sold_count||0)*20,0)})).sort((a,b)=>b.n-a.n).slice(0,12);
+      const maxCategories=window.matchMedia&&window.matchMedia('(min-width: 900px)').matches?subs.length:12;
+      const scored=subs.map(c=>({c,n:all.filter(p=>p.category_slug===c.slug&&!p.is_demo).reduce((a,p)=>a+(p.views||0)+(p.sold_count||0)*20,0)})).sort((a,b)=>b.n-a.n).slice(0,maxCategories);
       if(sel==='pour')h='<h3 class="cm-h">Sélection pour vous</h3><div class="circs">'+scored.map(({c})=>{const r=S.subs[c.parent_id]||{};
         return circ('#/rayon/'+r.slug+'/'+c.slug,coverOf(p=>p.category_slug===c.slug,c.label),c.label,hot(c.slug));}).join('')+'</div>';
       else{ const l=sel==='new'?sortList(all.filter(p=>!p.is_demo),'recent').slice(0,12):sortList(all.filter(p=>!p.is_demo&&p.total_stock),'asc').slice(0,12);
@@ -6908,6 +6960,11 @@ async function quickAdd(pid,btn){
   cartAdd(pick,1); toast('Ajouté au panier.'); done();
 }
 
+/* Le bandeau de confiance s'affiche toujours après le carrousel publicitaire. */
+function trustPromiseHtml(){
+  return '<div class="promise enter"><span>'+ico('money',2)+'Paiement centralisé VAlex</span><span>'+ico('shield',2)+'Boutiques contrôlées</span><span>'+ico('lock',2)+'Code de réception</span></div>';
+}
+
 /* bloc propre à chaque onglet (Femmes, Hommes, Enfants, Grande taille, Chaussures) */
 function audienceBlock(aud,all){
   const ban='<div id="adHome" hidden></div>';
@@ -6939,7 +6996,7 @@ function audienceBlock(aud,all){
     const cover=(c)=>{const x=all.filter(p=>p.category_slug===c.slug&&AUD_FILTER[aud](p)&&p.cover_path&&!p.is_demo).sort((a,b)=>(b.views||0)-(a.views||0))[0];return x?prodImg(x.cover_path):neutralTile(c.label);};
     circles='<div class="subgrid enter">'+subs.map(({c,r})=>'<a class="circ" href="#/rayon/'+attr(r.slug)+'/'+c.slug+'"><span class="ci ci--sq"><img src="'+attr(cover(c))+'" alt="" loading="lazy"></span><span>'+esc(c.label)+'</span></a>').join('')+'</div>';
   }
-  return ban+tiles+circles;
+  return ban+trustPromiseHtml()+tiles+circles;
 }
 
 /* ACCUEIL : même fil, en-tête différent selon l'onglet */
