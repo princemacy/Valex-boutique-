@@ -181,7 +181,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v77/);
+  assert.match(sw, /valex-static-v78/);
   assert.doesNotMatch(sw, /valex-static-v57/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
@@ -422,9 +422,9 @@ test("le kreyòl reste la langue initiale sans bouton visible de changement de l
   assert.match(locale, /function setLanguage\(value\)/);
   assert.match(locale, /translateRoot\(document\.body\)/);
   assert.match(locale, /language:\s*language/);
-  assert.match(sw, /valex-static-v77/);
+  assert.match(sw, /valex-static-v78/);
   assert.match(sw, /locale\.js\?v=20261219-no-language-toggle1/);
-  assert.match(worker, /valex-static-v77/);
+  assert.match(worker, /valex-static-v78/);
   assert.match(worker, /locale\.js\?v=20261219-no-language-toggle1/);
 });
 
@@ -818,7 +818,9 @@ test("les informations de paiement restent vérifiées et le nouvel assistant ne
   const faq = site("faq.html");
   const hub = site("ai-hub.js");
   const edge = repoFile("supabase/functions/valex-ai/index.ts");
-  assert.match(faq, /MonCash et NatCash peuvent être proposés via Tranzak/);
+  assert.match(faq, /MonCash est le moyen proposé pour les nouvelles commandes et les recharges du portefeuille/);
+  assert.match(faq, /Les retraits utilisent le moyen permanent enregistré/);
+  assert.doesNotMatch(faq, /Tranzak/i);
   assert.match(faq, /statut « Payé » apparaît dans votre compte VAlex/);
   assert.match(faq, /gratuites jusqu'au 31 décembre 2026 inclus/);
   assert.ok(faq.includes("https://apropos.valexboutique.store/#gratuite"));
@@ -1037,20 +1039,18 @@ test("les boutiques suivies ne sont pas comptées deux fois", () => {
 });
 
 
-test("les retraits MonCash et NatCash passent par Tranzak avec minimum 75 GDS et idempotence", () => {
+test("les nouveaux retraits du portefeuille passent par Kobara avec le minimum VALEX de 75 GDS", () => {
   const wallet = site("buyer-wallet.js");
-  const payout = repoFile("supabase/functions/valex-tranzak/index.ts");
+  const payout = repoFile("supabase/functions/valex-kobara/index.ts");
   const migration = repoFile("supabase/migrations/20261218022500_valex_tranzak_exclusive_wallet_fee_rules.sql");
   assert.match(wallet, /Retrait autorisé : 75 à 75 000 GDS/);
-  assert.match(wallet, /functions\.invoke\("valex-tranzak"/);
-  assert.match(payout, /TREASURY_API/);
-  assert.match(payout, /\/payouts\/authorize/);
-  assert.match(payout, /buyer_wallet_withdraw_settle/);
-  assert.match(payout, /payouts_not_enabled_for_key/);
+  assert.match(wallet, /valex-kobara/);
+  assert.match(payout, /async function walletWithdrawCreate/);
+  assert.match(payout, /amountCents<7500/);
+  assert.match(payout, /amountCents>7500000/);
   assert.match(migration, /amount_cents>=7500/);
   assert.match(migration, /p_amount_cents<7500/);
 });
-
 test("les contenus publics et les erreurs de paiement ne révèlent pas les détails internes", () => {
   const locale = site("locale.js");
   assert.doesNotMatch(locale, /Kobara/i);
@@ -1289,7 +1289,7 @@ test("les défis influenceurs à paliers sont reliés au Worker, à Supabase et 
   assert.match(challenge, /influencer_campaign_close/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /influencer-challenges\.js\?v=20261211-tiered1/);
-  assert.match(sw, /valex-static-v77/);
+  assert.match(sw, /valex-static-v78/);
   assert.match(wrangler, /binding = "MEDIA_BUCKET"/);
   assert.match(wrangler, /bucket_name = "valexboutique"/);
   assert.doesNotMatch(sw, /valex-static-v23/);
@@ -1438,22 +1438,21 @@ test("le HTML du portefeuille ne rend pas un saut de ligne échappé dans l'en-t
 });
 
 
-test("wallet buyer deposits keep the fixed 3% VALEX fee and Tranzak routing", () => {
+test("wallet buyer deposits keep the fixed 3% VALEX fee and use Kobara for new deposits", () => {
   const wallet = site("buyer-wallet.js");
-  const edge = repoFile("supabase/functions/valex-tranzak/index.ts");
+  const edge = repoFile("supabase/functions/valex-kobara/index.ts");
   assert.ok(wallet.includes("TOPUP_FEE_BPS=300"));
   assert.ok(wallet.includes("Retenue VALEX (3 %)"));
   assert.ok(!wallet.includes("Retenue VAlex (5 %)"));
   assert.ok(wallet.includes("Crédit net"));
-  assert.ok(wallet.includes('const functionName="valex-tranzak"'));
+  assert.ok(wallet.includes('const functionName="valex-kobara"'));
   assert.ok(edge.includes("feeCents = Math.round(amountCents * 300 / 10000)"));
-  assert.match(edge, /charge_amount_cents\s*:\s*amountCents/);
-  assert.match(edge, /net_amount_cents\s*:\s*netCents/);
-  assert.ok(edge.includes("KOBARA") === false);
+  assert.match(edge, /charge_amount_cents\\s*:\\s*amountCents/);
+  assert.match(edge, /net_amount_cents\\s*:\\s*netCents/);
   assert.ok(wallet.includes("Montant du paiement"));
   assert.ok(wallet.includes("Confirmation en attente"));
+  assert.match(wallet, /provider===["']tranzak["']/);
 });
-
 test("VAlex transmet le moyen choisi au checkout Kobara sans second choix", () => {
   const edge = repoFile("supabase/functions/valex-kobara/index.ts");
   const wallet = site("buyer-wallet.js");
@@ -1926,9 +1925,9 @@ test("la création de boutique explique clairement le conflit de numéro et resp
 
 test("le service worker invalide le cache précédent et précache les animations", () => {
   const worker = site("sw.js");
-  assert.match(worker, /const CACHE = "valex-static-v77"/);
+  assert.match(worker, /const CACHE = "valex-static-v78"/);
   const embedded = site("_worker.js");
-  assert.ok(embedded.includes("valex-static-v77"), "Worker must serve the current PWA cache version");
+  assert.ok(embedded.includes("valex-static-v78"), "Worker must serve the current PWA cache version");
   const embeddedStart = embedded.indexOf("const VALEX_SW_SOURCE=");
   const embeddedEnd = embedded.indexOf(";\n\n/* R2 video pipeline", embeddedStart);
   assert.ok(embeddedStart >= 0 && embeddedEnd > embeddedStart, "Worker embeds its service worker source");
@@ -2110,7 +2109,7 @@ test("les ressources partenaires sont versionnées et le cache PWA est invalidé
   const sw = site("sw.js");
   assert.ok(html.includes("/partner-dashboard.js?v=20261219-session-guard1"));
   assert.ok(html.includes("/partner-dashboard.css?v=20261215-negotiation2"));
-  assert.ok(sw.includes('const CACHE = "valex-static-v77"'));
+  assert.ok(sw.includes('const CACHE = "valex-static-v78"'));
   assert.ok(sw.includes("/partner-dashboard.css?v=20261215-negotiation2"));
 });
 
@@ -2517,7 +2516,7 @@ test("le Worker relie les outils de publication aux étapes et respecte les droi
 
 test("le service worker invalide le shell antérieur à l’assistant de publication", () => {
   const sw = site("sw.js");
-  assert.match(sw, /valex-static-v77/);
+  assert.match(sw, /valex-static-v78/);
 });
 
 test("le parcours vendeur conserve un ordre unique et enregistre les variantes avant les images", () => {
@@ -2615,8 +2614,8 @@ test("les anciens boutons IA du formulaire produit ne sont plus injectés", () =
 test("le Service Worker public est invalidé en version 77", () => {
   const worker = site("_worker.js");
   const sw = site("sw.js");
-  assert.match(worker, /valex-static-v77/);
-  assert.match(sw, /valex-static-v77/);
+  assert.match(worker, /valex-static-v78/);
+  assert.match(sw, /valex-static-v78/);
   assert.doesNotMatch(worker, /valex-static-v70/);
   assert.doesNotMatch(sw, /valex-static-v70/);
 });
@@ -2680,8 +2679,8 @@ test("le panier et les fiches publiques affichent les frais appliqués à l'ache
 
 test("les paramètres de livraison sont mis à jour avec le cache public v77", () => {
   const worker = site("_worker.js"), sw = site("sw.js");
-  assert.match(worker, /valex-static-v77/);
-  assert.match(sw, /valex-static-v77/);
+  assert.match(worker, /valex-static-v78/);
+  assert.match(sw, /valex-static-v78/);
   assert.doesNotMatch(worker, /valex-static-v72/);
   assert.doesNotMatch(sw, /valex-static-v72/);
 });
@@ -2710,7 +2709,14 @@ test("le Worker transforme réellement le checkout actuel et échoue sans reveni
   const transformed = transform(inline);
 
   assert.match(transformed, /checkout_place_order_group/);
-  assert.match(transformed, /valex-tranzak/);
+  const checkoutStart = transformed.indexOf("$('#placeIt').onclick=async");
+  const checkoutEnd = transformed.indexOf("};", checkoutStart);
+  const transformedCheckout = transformed.slice(checkoutStart, checkoutEnd + 2);
+  assert.match(transformedCheckout, /const provider="kobara"/);
+  assert.match(transformedCheckout, /rpcParams\\.p_provider="kobara"/);
+  assert.match(transformedCheckout, /method!=='moncash'/);
+  assert.doesNotMatch(transformedCheckout, /tranzak/);
+  assert.match(transformed, /provider==='tranzak'?'valex-tranzak':'valex-kobara'/);
   assert.match(transformed, /!ONLINE_PAY\?' disabled':''/);
   assert.doesNotMatch(transformed, /Envoi direct au numéro/);
   assert.match(worker, /console\.error\('\[VALEX checkout patch\]'/);
@@ -2777,4 +2783,27 @@ test("le Worker transforme réellement le formulaire vendeur actuel et conserve 
   assert.match(transformed, /data-vx-remove-variant-photo=/);
   assert.match(transformed, /Prix total pour 3 pièces/);
   assert.match(transformed, /Prix total pour 12 pièces/);
+});
+
+
+test("les nouveaux parcours de paiement restent verrouillés sur Kobara et MonCash", () => {
+  const worker = site("_worker.js");
+  const wallet = site("buyer-wallet.js");
+  const tranzak = repoFile("supabase/functions/valex-tranzak/index.ts");
+  const kobara = repoFile("supabase/functions/valex-kobara/index.ts");
+  const start = worker.indexOf("const checkoutHandler=");
+  const end = worker.indexOf("const paymentBlock=", start);
+  const handler = worker.slice(start, end);
+  assert.ok(handler.includes("kobara"));
+  assert.match(handler, /p_provider=\\?"kobara/);
+  assert.match(handler, /method!=='moncash'/);
+  assert.doesNotMatch(handler, /tranzak/);
+  assert.match(worker, /const functionName='valex-kobara'/);
+  assert.match(worker, /const methods=ONLINE_PAY\\?\\['moncash'\\]:\\[\\]/);
+  assert.match(wallet, /functions\\.invoke\\(["']valex-kobara/);
+  assert.match(wallet, /kobaraAvailable/);
+  assert.match(kobara, /method!==["']moncash["']/);
+  assert.match(kobara, /amountCents<7500/);
+  assert.match(tranzak, /Ce prestataire est en pause/);
+  assert.match(wallet, /provider===["']tranzak["']/);
 });
