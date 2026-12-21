@@ -845,6 +845,15 @@ body{background:#FFFCF7}
 .adrow{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
 .adrow+.adrow{margin-top:10px}
 .adrow::-webkit-scrollbar{display:none}
+.adzone__title{margin:4px 2px 10px;font-family:var(--ff-d);font-size:14px;font-weight:700;color:var(--ink)}
+.adzone__title--shops{margin-top:16px}
+.adcard--house{width:245px;min-height:0;padding:0;gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card);color:var(--ink);box-shadow:var(--sh-1)}
+.adcard--house .adcard__img{width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:0;margin:0;background:#FFFCF7}
+.ad-preview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.ad-preview{min-width:0;margin:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+.ad-preview img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;background:#FFFCF7}
+.ad-preview figcaption{padding:8px 10px;font-size:12px;color:var(--ink-2)}
+@media(max-width:480px){.ad-preview-grid{grid-template-columns:1fr}}
 .adcard{flex:0 0 auto;width:210px;min-height:92px;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:4px;text-decoration:none;color:#FFFCF7;background:linear-gradient(135deg,#191919,#3a2a1a)}
 .adcard__img{width:100%;height:74px;object-fit:cover;border-radius:6px;margin:2px 0;background:rgba(255,255,255,.12)}
 .adcard__title{font-size:13.5px;line-height:1.25;font-family:var(--ff-d);color:#FFFCF7}
@@ -3019,7 +3028,7 @@ function adErrorText(err){
   if(m.includes('lien_publicite_invalide'))return 'Le lien doit commencer par / et rester dans le site.';
   if(m.includes('image_publicite_requise')||m.includes('image_publicite_invalide'))return 'Ajoutez une image valide (product-images/, shop-logos/ ou https://).';
   if(m.includes('boutique_invalide'))return 'Boutique introuvable.';
-  if(/solde|insuffisant/i.test(m))return 'Votre compte publicitaire n\'a pas assez de fonds.';
+  if(/solde|insuffisant/i.test(m))return 'Votre portefeuille VAlex n\'a pas assez de fonds.';
   if(/ad_purchase|function|schema cache|does not exist|PGRST202/i.test(m))return 'La publicité n\'est pas encore activée sur le serveur. Aucun montant n\'a été débité.';
   return m||'La réservation a échoué.';
 }
@@ -4645,15 +4654,9 @@ const V={
       catch(err){ paymentError=String(err&&err.message||'Statut de paiement non disponible.'); }
     }
 
-    const [providerResult,onlineResult,campaignResult]=await Promise.all([
-      sb.from('payment_providers').select('mode,active').eq('code','kobara').maybeSingle(),
-      sb.from('app_settings').select('value').eq('key','online_pay').maybeSingle(),
-      sb.from('ad_campaigns').select('id,title,tier,duration_hours,price_cents,status,moderation_status,created_at,starts_at,ends_at')
-        .eq('shop_id',S.shop.id).order('created_at',{ascending:false}).limit(20)
-    ]);
-    const paymentReady=!providerResult.error&&!onlineResult.error&&providerResult.data
-      &&providerResult.data.active===true&&providerResult.data.mode==='live'
-      &&onlineResult.data&&onlineResult.data.value==='on';
+    const campaignResult=await sb.from('ad_campaigns')
+      .select('id,title,tier,duration_hours,price_cents,status,moderation_status,created_at,starts_at,ends_at')
+      .eq('shop_id',S.shop.id).order('created_at',{ascending:false}).limit(20);
 
     const campaignStatus={
       pending_payment:'Paiement en attente',queued:'En attente de diffusion',active:'En diffusion',
@@ -4699,14 +4702,22 @@ const V={
             (c.ends_at?' · Fin : '+esc(shortDate(c.ends_at)):'')+'</p>'+
         '</div>').join('')+'</div>'
       :'<p class="t-small">'+(campaignResult.error?'Impossible de charger les campagnes.':'Aucune campagne réservée pour cette boutique.')+'</p>';
+    const promoAds=A&&Array.isArray(A.houseAds)?A.houseAds:[];
+    const promoGallery=promoAds.map(ad=>
+      '<figure class="ad-preview"><img src="'+attr(ad.imagePath)+'" alt="'+attr(ad.title)+'" loading="lazy" decoding="async">'+
+      '<figcaption>'+esc(ad.title)+'</figcaption></figure>'
+    ).join('');
 
     this.set('<div class="phead enter"><div class="phead__t"><h1>Publicités</h1>'+
       '<p>Réservez une campagne pour les emplacements publicitaires visibles sur la page publique VAlex. La diffusion commence après le paiement confirmé, la modération et l’ouverture du créneau.</p></div></div>'+
       notice+
-      '<div class="card enter"><div class="card__h"><h3>Tarifs</h3></div><div class="card__b">'+adPriceTable()+'</div></div>'+
-      '<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>Paiement sécurisé</h3></div><div class="card__b">'+
-        '<p class="t-small">Le paiement est traité par le système sécurisé VAlex. Les moyens disponibles sont ceux affichés au moment du règlement.</p>'+
-        (paymentReady?'':'<p class="t-small" style="color:var(--red);margin-top:8px">Le paiement en ligne VAlex est momentanément indisponible. Aucune somme ne sera débitée.</p>')+
+      '<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>Exemples de publicités</h3></div><div class="card__b">'+
+        '<p class="t-small" style="margin-bottom:12px">Voici quatre visuels de présentation VAlex. Votre boutique peut aussi créer et réserver sa propre campagne.</p>'+
+        '<div class="ad-preview-grid">'+promoGallery+'</div>'+
+      '</div></div>'+
+      '<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>Tarifs</h3></div><div class="card__b">'+adPriceTable()+'</div></div>'+
+      '<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>Paiement par portefeuille VAlex</h3></div><div class="card__b">'+
+        '<p class="t-small">Le montant de la campagne est débité de votre portefeuille VAlex au moment de la réservation. Le prix, le solde et la propriété de la boutique sont vérifiés côté serveur.</p>'+
       '</div></div>'+
       '<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>Créer une campagne</h3></div>'+
         '<div class="card__b stack">'+
@@ -4723,7 +4734,7 @@ const V={
             '<input type="text" id="adUrl" maxlength="300" placeholder="/boutique/ma-boutique"></div>'+
           '<div class="wquote" id="adQuote">Choisissez un niveau et une durée.</div>'+
         '</div>'+
-        '<div class="card__f"><button class="btn btn--pri" id="adGo" '+(paymentReady?'':'disabled')+'>Payer et réserver</button></div></div>'+
+        '<div class="card__f"><button class="btn btn--pri" id="adGo">Payer depuis mon portefeuille et réserver</button></div></div>'+
       '<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>Mes campagnes</h3><button class="btn btn--sm" id="adCampaignReload">Actualiser</button></div>'+
         '<div class="card__b">'+(campaignResult.error?'<p class="t-small">Lecture impossible pour le moment.</p>':campaignList)+'</div></div>'+
       '<div class="card enter" style="margin-top:14px"><div class="card__b"><p class="t-small">Le montant affiché est le prix de la campagne. VAlex ne lance pas la diffusion sur le simple retour du navigateur : seule la confirmation sécurisée du paiement valide la campagne. Chaque campagne passe ensuite en modération. Un refus crédite le montant au portefeuille VAlex du vendeur.</p></div></div>');
@@ -12763,7 +12774,7 @@ start().catch(error=>{
 <script src="/video-upload.js?v=20261221-upload-result2" defer></script>
 <script src="/loading-animations.js?v=20261220-loader1" defer></script>
 <script src="/valex-pro-public.js" defer></script>
-<script type="module" src="/ads.js?v=20261220-kobara-ads1"></script>
+<script type="module" src="/ads.js?v=20261221-valex-house-ads1"></script>
 <script type="module" src="/notifications.js"></script>
 <script type="module" src="/orders.js"></script>
 <script type="module" src="/qg.js"></script>

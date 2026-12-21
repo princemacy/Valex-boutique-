@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" role="img" aria-labelledby="title desc">
+  <title id="title">Donnez plus de visibilité à vos produits sur VAlex</title>
+  <desc id="desc">Faites découvrir vos articles à plus de personnes.</desc>
+  <rect width="1200" height="675" fill="#FFFCF7"/>
+  <path d="M850 0h350v675H900c100-120 62-220-14-302C795 267 760 131 850 0Z" fill="#FF6A00"/>
+  <path d="M0 620c180-72 325-56 480 55H0Z" fill="#FF6A00"/>
+  <text x="76" y="105" font-family="Arial, sans-serif" font-size="57" font-weight="800" letter-spacing="-3" fill="#FF6A00">VAlex</text>
+  <circle cx="273" cy="82" r="7" fill="#111111"/>
+  <text x="76" y="258" font-family="Arial, sans-serif" font-size="62" font-weight="700" letter-spacing="-2" fill="#111111">Donnez plus de</text>
+<text x="76" y="336" font-family="Arial, sans-serif" font-size="62" font-weight="700" letter-spacing="-2" fill="#111111">visibilité à vos</text>
+<text x="76" y="414" font-family="Arial, sans-serif" font-size="62" font-weight="700" letter-spacing="-2" fill="#111111">produits sur VAlex</text>
+  <text x="80" y="510" font-family="Arial, sans-serif" font-size="27" font-weight="400" fill="#333333">Faites découvrir vos articles à plus de personnes.</text>
+  <text x="80" y="586" font-family="Arial, sans-serif" font-size="20" font-weight="700" letter-spacing="1" fill="#FF6A00">VOTRE BOUTIQUE, PLUS VISIBLE SUR VALEX</text>
+  <g transform="translate(675 145)">
+    <rect x="26" y="24" width="438" height="350" rx="25" fill="#111111" opacity=".10"/>
+    <rect x="0" y="0" width="438" height="350" rx="24" fill="#FFFFFF" stroke="#E8E4DE" stroke-width="3"/>
+    <rect x="0" y="0" width="438" height="66" rx="24" fill="#111111"/>
+    <rect x="0" y="43" width="438" height="23" fill="#111111"/>
+    <text x="28" y="42" font-family="Arial, sans-serif" font-size="28" font-weight="700" fill="#FFFCF7">VAlex</text>
+    <rect x="28" y="90" width="382" height="42" rx="10" fill="#F6F4EF"/>
+    <rect x="28" y="154" width="116" height="154" rx="12" fill="#FFF1E6"/>
+    <rect x="161" y="154" width="116" height="154" rx="12" fill="#F4F1EA"/>
+    <rect x="294" y="154" width="116" height="154" rx="12" fill="#FFF1E6"/>
+    <path d="M55 253h63l-8-54H63Z" fill="#FF6A00"/>
+    <path d="M187 240c12-34 50-34 63 0l7 32h-77Z" fill="#D8D3C9"/>
+    <circle cx="352" cy="217" r="28" fill="#111111"/>
+    <circle cx="352" cy="217" r="17" fill="#FFFCF7"/>
+    <rect x="48" y="282" width="76" height="8" rx="4" fill="#111111" opacity=".18"/>
+    <rect x="181" y="282" width="76" height="8" rx="4" fill="#111111" opacity=".18"/>
+    <rect x="314" y="282" width="76" height="8" rx="4" fill="#111111" opacity=".18"/>
+    <rect x="28" y="325" width="160" height="10" rx="5" fill="#FF6A00"/>
+  </g>
+</svg>

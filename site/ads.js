@@ -1,8 +1,8 @@
 // VAlex - affichage publicitaire cote navigateur.
 //
-// Lit uniquement `ad_home()` (p48). Aucune annonce n'est inventee : un
-// emplacement payant vide reste invisible. Le contenu vient de la base et
-// est insere via `textContent`, jamais via `innerHTML`.
+// Combine quatre promotions fixes VAlex avec les campagnes boutique de
+// `ad_home()`. Un emplacement payant vide reste invisible et aucune campagne
+// boutique n'est inventee. Les textes distants sont inseres via textContent.
 
 import {
   adPriceCents,
@@ -11,20 +11,10 @@ import {
   formatCents,
   newIdempotencyKey,
   validateCampaignInput,
+  VALEX_HOUSE_ADS,
 } from "./ads-core.mjs";
 
 const AD_PENDING_KEY = "valex_ad_payment_pending_v1";
-
-function rememberPendingPayment(shopId, idempotencyKey) {
-  try {
-    localStorage.setItem(AD_PENDING_KEY, JSON.stringify({
-      shopId: String(shopId || ""),
-      idempotencyKey: String(idempotencyKey || ""),
-      provider: "kobara",
-      savedAt: Date.now(),
-    }));
-  } catch (_) {}
-}
 
 function pendingPaymentKey(shopId) {
   try {
@@ -91,6 +81,7 @@ export function resolveImages(display) {
       return null;
     }
   };
+  for (const ad of display.house || []) ad.imageUrl = ad.imagePath;
   for (const ad of display.paid) ad.imageUrl = forPath(ad.imagePath);
   return display;
 }
@@ -100,6 +91,20 @@ function node(doc, tag, className, text) {
   if (className) element.className = className;
   if (text != null) element.textContent = text;
   return element;
+}
+
+function houseAdCard(doc, ad) {
+  const card = node(doc, "a", "adcard adcard--house");
+  card.href = ad.targetUrl || "/#/publicite";
+  card.setAttribute("aria-label", (ad.label || "Publicité VAlex") + " : " + ad.title);
+  const image = doc.createElement("img");
+  image.className = "adcard__img";
+  image.src = ad.imageUrl || ad.imagePath;
+  image.alt = ad.title;
+  image.loading = "lazy";
+  image.decoding = "async";
+  card.appendChild(image);
+  return card;
 }
 
 function adCard(doc, ad) {
@@ -127,17 +132,30 @@ function adCard(doc, ad) {
 
 export function render(display, host, doc = document) {
   host.replaceChildren();
-  if (!display || !display.paid || !display.paid.length) {
+  const house = Array.isArray(display?.house) ? display.house : [];
+  const paid = Array.isArray(display?.paid) ? display.paid : [];
+  if (!house.length && !paid.length) {
     host.hidden = true;
     return host;
   }
   host.hidden = false;
 
   const section = node(doc, "section", "adzone");
-  section.setAttribute("aria-label", "Annonces des boutiques");
-  const row = node(doc, "div", "adrow adrow--paid");
-  for (const ad of display.paid) row.appendChild(adCard(doc, ad));
-  section.appendChild(row);
+  section.setAttribute("aria-label", "Publicités VAlex et publicités des boutiques");
+
+  if (house.length) {
+    section.appendChild(node(doc, "h2", "adzone__title", "À découvrir sur VAlex"));
+    const row = node(doc, "div", "adrow adrow--house");
+    for (const ad of house) row.appendChild(houseAdCard(doc, ad));
+    section.appendChild(row);
+  }
+
+  if (paid.length) {
+    section.appendChild(node(doc, "h2", "adzone__title adzone__title--shops", "Publicités des boutiques"));
+    const row = node(doc, "div", "adrow adrow--paid");
+    for (const ad of paid) row.appendChild(adCard(doc, ad));
+    section.appendChild(row);
+  }
 
   host.appendChild(section);
   return host;
@@ -166,12 +184,10 @@ export function quote(tier, hours) {
 export async function createPayment(input) {
   const idempotencyKey = input?.idempotencyKey || newIdempotencyKey();
   const params = buildPurchaseParams({ ...input, idempotencyKey });
-  rememberPendingPayment(params.p_shop, params.p_idempotency_key);
-  // Paiement depuis le portefeuille VAlex (débit immédiat, solde vérifié côté serveur).
+  // Achat direct depuis le portefeuille VAlex : aucun paiement externe en attente.
   const { data, error } = await client().rpc("ad_purchase", params);
   if (error) throw new Error(error.message || "paiement_publicite_indisponible");
   if (!data) throw new Error("paiement_publicite_indisponible");
-  clearPendingPayment(params.p_idempotency_key);
   return { status: "paid", campaign_id: data, idempotencyKey: params.p_idempotency_key };
 }
 
@@ -197,7 +213,7 @@ export async function purchase(input) {
 
 export { formatCents, validateCampaignInput, buildPurchaseParams, newIdempotencyKey };
 
-const api = { load, mount, render, resolveImages, quote, purchase, createPayment, paymentStatus, pendingPaymentKey, pendingPaymentProvider, newIdempotencyKey, formatCents, validateCampaignInput, buildPurchaseParams };
+const api = { load, mount, render, resolveImages, quote, purchase, createPayment, paymentStatus, pendingPaymentKey, pendingPaymentProvider, newIdempotencyKey, formatCents, validateCampaignInput, buildPurchaseParams, houseAds: VALEX_HOUSE_ADS };
 
 if (typeof window !== "undefined") {
   window.VAlexAds = api;
