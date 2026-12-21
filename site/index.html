@@ -6866,11 +6866,16 @@ grid=function(l,n){
 /* on redessine si l'écran change de taille (rotation, fenêtre PC) */
 (function(){ let last=NCOL(), t=0; window.addEventListener('resize',()=>{ clearTimeout(t); t=setTimeout(()=>{ const n=NCOL(); if(n!==last){ last=n; if(!document.querySelector('input:focus,textarea:focus'))route(); } },250); }); })();
 bindCards=function(){
-  $$('.pcard').forEach(c=>{c.onclick=e=>{ if(e.target.closest('.qplus'))return; go('#/produit/'+c.dataset.p); }; c.onkeydown=e=>{if(e.key==='Enter'&&!e.target.closest('.qplus'))go('#/produit/'+c.dataset.p);};});
-  $$('.qplus').forEach(b=>b.onclick=e=>{ e.stopPropagation(); quickAdd(b.dataset.qa,b); });
+  document.querySelectorAll('.pcard').forEach(c=>{c.onclick=e=>{ if(e.target.closest('.qplus'))return; go('#/produit/'+c.dataset.p); }; c.onkeydown=e=>{if(e.key==='Enter'&&!e.target.closest('.qplus'))go('#/produit/'+c.dataset.p);};});
+  document.querySelectorAll('.qplus').forEach(b=>b.onclick=e=>{ e.stopPropagation(); quickAdd(b.dataset.qa,b); });
+  // La version finale des cartes remplace les anciens bindCards : réactiver ici le suivi de visibilité.
+  observeProductCardViews();
 };
 /* « + » sur la carte : ajoute directement, ou fait choisir taille/couleur sans quitter la page */
 async function quickAdd(pid,btn){
+  // Un ajout rapide est une interaction produit réelle, même sans ouverture de la fiche.
+  // Le RPC déduplique avec l'observateur catalogue et la fiche produit.
+  void countContentView('product',pid);
   const {data}=await sb.from('product_variants').select('*').eq('product_id',pid).order('position');
   const ok=(data||[]).filter(v=>v.stock>0);
   const done=()=>{ if(btn){btn.classList.add('done'); setTimeout(()=>btn.classList.remove('done'),900);} };
