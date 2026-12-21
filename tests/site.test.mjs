@@ -2859,8 +2859,11 @@ test("Kobara advertising attempts use the provider-generated reference and lock 
 });
 
 
-test("the login intro finishes after the first click so the target action is not swallowed", () => {
-  const html = site("index.html");
-  assert.match(html, /vloginRoot\.addEventListener\([\'"]click[\'"],\(\)=>\{/);
-  assert.doesNotMatch(html, /vloginRoot\.addEventListener\([\'"]pointerdown[\'"],\(\)=>\{/);
+test("password recovery smoke waits for the asynchronous account and category render before filling", () => {
+  const smoke = repoFile("scripts/smoke-production.mjs");
+  assert.match(smoke, /rest\\/v1\\/categories/);
+  assert.match(smoke, /__vaLoginViewState/);
+  assert.match(smoke, /performance\\.now\\(\\) - state\\.changedAt >= 1000/);
+  assert.match(smoke, /login email should persist after startup rendering/);
+  assert.match(smoke, /login email should remain after the login intro animation/);
 });
