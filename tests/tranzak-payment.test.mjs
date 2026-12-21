@@ -244,6 +244,8 @@ test("Tranzak is paused for new payment creation but remains available for legac
   assert.ok(edge.includes('const action = String(body.action ?? "")'));
   assert.match(edge, /buyer_wallet_topup_status/);
   assert.match(edge, /buyer_wallet_withdraw_status/);
+  assert.match(edge, /ad_payment_create/);
+  assert.match(edge, /ad_payment_status/);
   assert.match(edge, /Ce prestataire est en pause/);
   assert.ok(edge.includes("}, 410, origin)"));
   assert.match(edge, /async function orderStatus/);
