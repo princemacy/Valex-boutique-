@@ -83,24 +83,23 @@ test("Tranzak processing fees remain configurable and reflect the published base
   assert.match(edge, /tranzak_natcash_min_fee_cents/);
 });
 
-test("new order checkout uses Kobara only and sends MonCash through the provider route", () => {
-  assert.ok(checkout.includes("checkout_place_order_group_v2"));
-  assert.ok(checkout.includes('name="va-payment-method"'));
-  const checkoutStart = worker.indexOf("const checkoutHandler=");
-  const checkoutEnd = worker.indexOf("const paymentBlock=", checkoutStart);
-  const handler = worker.slice(checkoutStart, checkoutEnd);
-  assert.ok(handler.includes("kobara"));
-  assert.ok(handler.includes("rpcParams.p_provider") && handler.includes("kobara"));
-  assert.match(handler, /method!=='moncash'/);
-  assert.doesNotMatch(handler, /tranzak/);
-  assert.ok(worker.includes("startKobaraCheckout"));
+test("order checkout pays from the wallet and never opens a provider session", () => {
+  const start = checkout.indexOf("V.checkout = async function");
+  const end = checkout.indexOf("V.paymentReturn = async function", start);
+  const ui = checkout.slice(start, end);
+  assert.ok(ui.includes('sb.rpc("wallet_checkout"'));
+  assert.ok(ui.includes('sb.rpc("my_buyer_wallet")'));
+  assert.ok(!ui.includes("checkout_place_order_group"));
+  assert.ok(!ui.includes("data-va-provider-selector"));
+  assert.ok(!ui.includes('name="va-payment-method"'));
+  assert.ok(ui.includes('go("#/portefeuille")'), "solde insuffisant : renvoie vers la recharge");
+  assert.ok(checkout.includes('owned && owned.provider === "tranzak" ? "valex-tranzak" : "valex-kobara"'), "le retour de paiement garde les anciennes sessions lisibles");
 });
 test("public checkout never names payment providers and shows a timed animated wait state", () => {
   const start=checkout.indexOf("V.checkout = async function");
   const end=checkout.indexOf("V.paymentReturn = async function",start);
   const checkoutUi=checkout.slice(start,end);
   assert.ok(start>=0 && end>start);
-  assert.ok(checkoutUi.includes('name="va-payment-method"'));
   assert.ok(!checkoutUi.includes('data-va-provider-selector'));
   assert.ok(!checkoutUi.includes("<strong>Kobara"));
   assert.ok(!checkoutUi.includes("<strong>Tranzak"));
@@ -108,7 +107,7 @@ test("public checkout never names payment providers and shows a timed animated w
   assert.ok(checkoutUi.includes('id="va-checkout-wait"'));
   assert.ok(checkoutUi.includes("function startCheckoutWait()"));
   assert.ok(checkoutUi.includes("checkoutElapsed(checkoutWaitStart)"));
-  assert.ok(checkoutUi.includes("Ne relancez pas le paiement"));
+  assert.ok(checkoutUi.includes("Ne relancez pas"));
   assert.ok(checkout.includes("va-checkout-bounce"));
 });
 
@@ -221,9 +220,7 @@ test("Tranzak cannot create new advertising payments; only legacy ad status rema
   assert.match(edge, /async function settleFromVerifiedPayment/);
   assert.match(kobara, /async function adPaymentCreate/);
   const ads = await readFile(new URL("../site/ads.js", import.meta.url), "utf8");
-  assert.match(ads, /functions\.invoke\("valex-kobara"/);
-  assert.match(ads, /action: "ad_payment_create"/);
-  assert.match(ads, /method: "moncash"/);
+  assert.match(ads, /rpc\("ad_purchase"/);
   assert.doesNotMatch(ads, /functions\.invoke\("valex-tranzak"/);
 });
 
