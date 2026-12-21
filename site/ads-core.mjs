@@ -11,6 +11,39 @@
 export const AD_SLOT_COUNT = 10;
 export const VALEX_SLOTS = Object.freeze([1, 2]);
 export const PAID_SLOTS = Object.freeze([3, 4, 5, 6, 7, 8, 9, 10]);
+
+// Promotions officielles VAlex : elles sont distinctes des campagnes payantes
+// des boutiques et restent visibles même lorsqu'aucune campagne n'est active.
+export const VALEX_HOUSE_ADS = Object.freeze([
+  Object.freeze({
+    id: "valex-visibilite",
+    title: "Donnez plus de visibilité à vos produits",
+    imagePath: "/ads/valex-publicite-visibilite.svg",
+    targetUrl: "/#/publicite",
+    label: "Publicité VAlex",
+  }),
+  Object.freeze({
+    id: "valex-clients",
+    title: "Attirez plus de clients vers votre boutique",
+    imagePath: "/ads/valex-publicite-clients.svg",
+    targetUrl: "/#/publicite",
+    label: "Publicité VAlex",
+  }),
+  Object.freeze({
+    id: "valex-promotions",
+    title: "Faites connaître vos promotions",
+    imagePath: "/ads/valex-publicite-promotions.svg",
+    targetUrl: "/#/publicite",
+    label: "Publicité VAlex",
+  }),
+  Object.freeze({
+    id: "valex-nouveautes",
+    title: "Mettez vos nouveautés en avant",
+    imagePath: "/ads/valex-publicite-nouveautes.svg",
+    targetUrl: "/#/publicite",
+    label: "Publicité VAlex",
+  }),
+]);
 export const AD_TIERS = Object.freeze(["standard", "premium"]);
 export const AD_DURATIONS = Object.freeze([1, 24, 168, 720, 2160]);
 
@@ -122,6 +155,7 @@ export function normalizeAdRows(rows) {
 export function buildAdDisplay(rows) {
   const paid = normalizeAdRows(rows);
   return {
+    house: VALEX_HOUSE_ADS.map((ad) => ({ ...ad })),
     paid,
     filled: paid.length,
     total: AD_SLOT_COUNT,
