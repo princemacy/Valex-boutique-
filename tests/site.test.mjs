@@ -2857,3 +2857,10 @@ test("Kobara advertising attempts use the provider-generated reference and lock 
   assert.match(webhook, /eventReference\|\|savedReference\|\|paymentId/);
   assert.match(webhook, /valex_ad_payment_attempt_id/);
 });
+
+
+test("the login intro finishes after the first click so the target action is not swallowed", () => {
+  const html = site("index.html");
+  assert.match(html, /vloginRoot\.addEventListener\([\'"]click[\'"],\(\)=>\{/);
+  assert.doesNotMatch(html, /vloginRoot\.addEventListener\([\'"]pointerdown[\'"],\(\)=>\{/);
+});
