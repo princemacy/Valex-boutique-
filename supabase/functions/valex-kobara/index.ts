@@ -503,8 +503,8 @@ async function settleBuyerWalletWithdrawal(
 async function walletWithdrawCreate(req:Request,b:Record<string,unknown>,userId:string) {
   const amountCents=moneyCents(b.amount_gds),key=String(b.idempotency_key??"");
   const origin=req.headers.get("origin");
-  if(amountCents===null||amountCents<50000||amountCents>7500000||key.length<12||key.length>120)
-    return out({error:"Retrait invalide. Montant autorisé : 500 à 75 000 HTG."},422,origin);
+  if(amountCents===null||amountCents<7500||amountCents>7500000||key.length<12||key.length>120)
+    return out({error:"Retrait invalide. Montant autorisé : 75 à 75 000 HTG."},422,origin);
 
   const {data:p,error:pe}=await db.from("buyer_wallet_payout_methods")
     .select("method,phone").eq("user_id",userId).maybeSingle();
