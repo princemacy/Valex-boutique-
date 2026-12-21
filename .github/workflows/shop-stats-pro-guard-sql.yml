@@ -1,0 +1,48 @@
+name: Shop statistics Pro authorization isolated SQL
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/migrations/*shop_stats_server_side_pro_guard.sql"
+      - "tests/sql/shop-stats-pro-guard-*.sql"
+      - "tests/shop-stats-pro-guard.test.mjs"
+      - ".github/workflows/shop-stats-pro-guard-sql.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shop-stats-pro-guard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: valex_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d valex_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Create disposable shop statistics schema
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d valex_test -v ON_ERROR_STOP=1 -f tests/sql/shop-stats-pro-guard-setup.sql
+      - name: Apply server-side Pro authorization migration
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d valex_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261221135000_shop_stats_server_side_pro_guard.sql
+      - name: Verify anon, unauthenticated, non-Pro, Pro and invalid-period cases
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d valex_test -v ON_ERROR_STOP=1 -f tests/sql/shop-stats-pro-guard-test.sql

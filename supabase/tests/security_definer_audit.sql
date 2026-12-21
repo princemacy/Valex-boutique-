@@ -61,6 +61,17 @@ BEGIN
     RAISE EXCEPTION 'Public view counter lost its rate limit';
   END IF;
 
+  -- Seller analytics must enforce its Pro period entitlement in PostgreSQL.
+  IF has_function_privilege('anon', 'public.shop_stats(integer)'::regprocedure, 'EXECUTE')
+     OR NOT has_function_privilege('authenticated', 'public.shop_stats(integer)'::regprocedure, 'EXECUTE') THEN
+    RAISE EXCEPTION 'shop_stats execute permissions are too broad or authenticated access is missing';
+  END IF;
+  IF position('auth.uid() is null' IN lower(pg_get_functiondef('public.shop_stats(integer)'::regprocedure))) = 0
+     OR position('d not in (7, 30, 90)' IN lower(pg_get_functiondef('public.shop_stats(integer)'::regprocedure))) = 0
+     OR position('d = 90 and not coalesce(pro, false)' IN lower(pg_get_functiondef('public.shop_stats(integer)'::regprocedure))) = 0 THEN
+    RAISE EXCEPTION 'shop_stats is missing its server-side authentication, period, or Pro guard';
+  END IF;
+
   -- MFA confirmation must be owner-gated.
   IF position('is_owner()' IN lower(pg_get_functiondef('public.staff_confirm_mfa(uuid)'::regprocedure))) = 0 THEN
     RAISE EXCEPTION 'Staff MFA confirmation is missing owner gate';
