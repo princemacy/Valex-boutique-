@@ -8,8 +8,8 @@
 // message, notification privee, KYC) n'entre dans le cache. Aucun contenu de
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
-// Invalidation explicite du cache précédent (v79 : campagnes publicitaires Kobara).
-const CACHE = "valex-static-v79";
+// Invalidation explicite du cache précédent (v79 : campagnes publicitaires Kobara + messagerie Chat V2).
+const CACHE = "valex-static-v80";
 const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
 const PUBLIC_IMAGE_CACHE_LIMIT = 50;
 const PUBLIC_IMAGE_MAX_BYTES = 1000000;
@@ -48,7 +48,8 @@ const PRECACHE = [
   "/loading-animations.js?v=20261220-loader1",
   "/navigation-haitienne.css?v=20261211-1",
   "/navigation-haitienne.js?v=20261211-1",
-  "/account-messaging.css?v=20261211-5",
+  "/account-messaging.css?v=20261220-chat-v2a",
+  "/chat-v2.js?v=20261220-chat-v2a",
   "/chat-viewport.js?v=20261211-2",
   "/video-upload.js?v=20261220-upload-idle1",
   "/video-upload.css?v=20261215-upload-ring1",

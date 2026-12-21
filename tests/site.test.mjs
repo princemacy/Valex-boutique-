@@ -181,7 +181,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v79/);
+  assert.match(sw, /valex-static-v80/);
   assert.doesNotMatch(sw, /valex-static-v57/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
@@ -189,7 +189,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(sw, /valex-static-v(56|57|58|59|60)/);
   assert.doesNotMatch(sw, /valex-static-v4["\']/);
   assert.doesNotMatch(sw, /valex-static-v3["\']/);
-  for (const asset of ["/locale.js", "/account-programs.js", "/account-messaging.css?v=20261211-5", "/chat-viewport.js?v=20261211-2", "/pwa.js?v=20261220-install-dismiss1", "/video-upload.js?v=20261220-upload-idle1", "/video-upload.css?v=20261215-upload-ring1", "/moncash.svg", "/natcash.svg"]) {
+  for (const asset of ["/locale.js", "/account-programs.js", "/account-messaging.css?v=20261220-chat-v2a", "/chat-v2.js?v=20261220-chat-v2a", "/chat-viewport.js?v=20261211-2", "/pwa.js?v=20261220-install-dismiss1", "/video-upload.js?v=20261220-upload-idle1", "/video-upload.css?v=20261215-upload-ring1", "/moncash.svg", "/natcash.svg"]) {
     assert.ok(sw.includes(asset), `asset PWA attendu : ${asset}`);
   }
   assert.match(sw, /request\.mode === "navigate"/);
@@ -422,9 +422,9 @@ test("le kreyòl reste la langue initiale sans bouton visible de changement de l
   assert.match(locale, /function setLanguage\(value\)/);
   assert.match(locale, /translateRoot\(document\.body\)/);
   assert.match(locale, /language:\s*language/);
-  assert.match(sw, /valex-static-v79/);
+  assert.match(sw, /valex-static-v80/);
   assert.match(sw, /locale\.js\?v=20261219-no-language-toggle1/);
-  assert.match(worker, /valex-static-v79/);
+  assert.match(worker, /valex-static-v80/);
   assert.match(worker, /locale\.js\?v=20261219-no-language-toggle1/);
 });
 
@@ -1289,7 +1289,7 @@ test("les défis influenceurs à paliers sont reliés au Worker, à Supabase et 
   assert.match(challenge, /influencer_campaign_close/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /influencer-challenges\.js\?v=20261211-tiered1/);
-  assert.match(sw, /valex-static-v79/);
+  assert.match(sw, /valex-static-v80/);
   assert.match(wrangler, /binding = "MEDIA_BUCKET"/);
   assert.match(wrangler, /bucket_name = "valexboutique"/);
   assert.doesNotMatch(sw, /valex-static-v23/);
@@ -1925,9 +1925,9 @@ test("la création de boutique explique clairement le conflit de numéro et resp
 
 test("le service worker invalide le cache précédent et précache les animations", () => {
   const worker = site("sw.js");
-  assert.match(worker, /const CACHE = "valex-static-v79"/);
+  assert.match(worker, /const CACHE = "valex-static-v80"/);
   const embedded = site("_worker.js");
-  assert.ok(embedded.includes("valex-static-v79"), "Worker must serve the current PWA cache version");
+  assert.ok(embedded.includes("valex-static-v80"), "Worker must serve the current PWA cache version");
   const embeddedStart = embedded.indexOf("const VALEX_SW_SOURCE=");
   const embeddedEnd = embedded.indexOf(";\n\n/* R2 video pipeline", embeddedStart);
   assert.ok(embeddedStart >= 0 && embeddedEnd > embeddedStart, "Worker embeds its service worker source");
@@ -2109,7 +2109,7 @@ test("les ressources partenaires sont versionnées et le cache PWA est invalidé
   const sw = site("sw.js");
   assert.ok(html.includes("/partner-dashboard.js?v=20261219-session-guard1"));
   assert.ok(html.includes("/partner-dashboard.css?v=20261215-negotiation2"));
-  assert.ok(sw.includes('const CACHE = "valex-static-v79"'));
+  assert.ok(sw.includes('const CACHE = "valex-static-v80"'));
   assert.ok(sw.includes("/partner-dashboard.css?v=20261215-negotiation2"));
 });
 
@@ -2516,7 +2516,7 @@ test("le Worker relie les outils de publication aux étapes et respecte les droi
 
 test("le service worker invalide le shell antérieur à l’assistant de publication", () => {
   const sw = site("sw.js");
-  assert.match(sw, /valex-static-v79/);
+  assert.match(sw, /valex-static-v80/);
 });
 
 test("le parcours vendeur conserve un ordre unique et enregistre les variantes avant les images", () => {
@@ -2611,11 +2611,11 @@ test("les anciens boutons IA du formulaire produit ne sont plus injectés", () =
   assert.ok(rows.some(([from, to]) => from.includes('id="pDescAI"') && to === "''+"));
 });
 
-test("le Service Worker public est invalidé en version 77", () => {
+test("le Service Worker public est invalidé en version 80", () => {
   const worker = site("_worker.js");
   const sw = site("sw.js");
-  assert.match(worker, /valex-static-v79/);
-  assert.match(sw, /valex-static-v79/);
+  assert.match(worker, /valex-static-v80/);
+  assert.match(sw, /valex-static-v80/);
   assert.doesNotMatch(worker, /valex-static-v70/);
   assert.doesNotMatch(sw, /valex-static-v70/);
 });
@@ -2679,8 +2679,8 @@ test("le panier et les fiches publiques affichent les frais appliqués à l'ache
 
 test("les paramètres de livraison sont mis à jour avec le cache public v77", () => {
   const worker = site("_worker.js"), sw = site("sw.js");
-  assert.match(worker, /valex-static-v79/);
-  assert.match(sw, /valex-static-v79/);
+  assert.match(worker, /valex-static-v80/);
+  assert.match(sw, /valex-static-v80/);
   assert.doesNotMatch(worker, /valex-static-v72/);
   assert.doesNotMatch(sw, /valex-static-v72/);
 });
@@ -2866,4 +2866,79 @@ test("password recovery smoke waits for the asynchronous account and category re
   assert.ok(smoke.includes("performance.now() - state.changedAt >= 1000"));
   assert.ok(smoke.includes("login email should persist after startup rendering"));
   assert.ok(smoke.includes("login email should remain after the login intro animation"));
+});
+
+test("la messagerie principale utilise Chat V2 tout en conservant l'ancien parcours boutique", () => {
+  const html = site("index.html");
+  const module = site("chat-v2.js");
+  assert.match(html, /loadVChat2Module/);
+  assert.match(html, /V\.newShopMessage=async function/);
+  assert.match(html, /target\.indexOf\('v2-'\)===0/);
+  assert.match(html, /account-messaging\.css\?v=20261220-chat-v2a/);
+  assert.match(module, /chat_inbox/);
+  assert.match(module, /vchat2ShowNotifications/);
+  assert.match(module, /valex_inb/);
+  assert.match(module, /#\/notifications/);
+  assert.match(module, /chat_search_contacts/);
+  assert.match(module, /can_message/);
+  assert.match(module, /chat_start_direct/);
+  assert.match(module, /chat_last_seen/);
+  assert.match(module, /chat_touch_presence/);
+  assert.match(module, /chat_thread_members/);
+  assert.match(module, /chat-media/);
+  assert.match(module, /client_msg_id/);
+  assert.match(module, /chat_mark_delivered_until/);
+  assert.match(module, /chat_mark_read_until/);
+  assert.match(module, /chat_receipts/);
+  assert.match(module, /privacySettings/);
+  assert.match(module, /chat_my_blocks/);
+  assert.match(module, /show_in_directory/);
+  assert.match(module, /show_read_receipts/);
+  assert.match(module, /chat_touch_presence/);
+  assert.match(module, /chat_last_seen/);
+  assert.doesNotMatch(module, /id="v2ShowTyping"/);
+  assert.match(module, /mediaRecorder/);
+  assert.doesNotMatch(module, /getUserMedia\(\{\s*video/);
+  assert.doesNotMatch(module, /sticker|voice.?call|video.?call|story|statut éphémère/i);
+});
+
+test("la migration Chat V2 ajoute la recherche par numéro, la confidentialité et la règle du premier message", () => {
+  const sql = repoFile("supabase/migrations/20261220020000_chat_v2_contacts_privacy_first_contact.sql");
+  assert.match(sql, /show_in_directory boolean not null default true/i);
+  assert.match(sql, /chat_search_contacts\(q text\)/i);
+  assert.match(sql, /valex_number like n\.number_prefix \|\| '%'/i);
+  assert.match(sql, /client_msg_id uuid/i);
+  assert.match(sql, /chat_messages_client_msg_id_uidx/i);
+  assert.match(sql, /chat_enforce_first_contact_limit/i);
+  assert.match(sql, /pg_advisory_xact_lock/i);
+  assert.match(sql, /create or replace function public\.chat_push/i);
+  assert.match(sql, /accepted or th\.kind = 'direct'/i);
+  assert.match(sql, /chat_mark_delivered_until/i);
+  assert.match(sql, /chat_mark_read_until/i);
+  assert.match(sql, /chat_is_blocked_between/i);
+  assert.doesNotMatch(sql, /drop table|truncate table|delete from public\.chat_messages/i);
+});
+
+test("le nouveau service worker precache les assets statiques de Chat V2 sans cacher les conversations", () => {
+  const sw = site("sw.js");
+  assert.match(sw, /valex-static-v80/);
+  assert.match(sw, /account-messaging\.css\?v=20261220-chat-v2a/);
+  assert.match(sw, /chat-v2\.js\?v=20261220-chat-v2a/);
+  const cacheBlock = sw.slice(sw.indexOf("const PRECACHE"), sw.indexOf("];"));
+  assert.doesNotMatch(cacheBlock, /chat_messages|chat_threads|supabase\.co|\/rest\/v1/i);
+});
+
+
+test("la recherche de contacts utilise le téléphone sans révéler le numéro privé", () => {
+  const sql = repoFile("supabase/migrations/20261220020000_chat_v2_contacts_privacy_first_contact.sql");
+  const start = sql.indexOf("create or replace function public.chat_search_contacts");
+  const end = sql.indexOf("$function$;", start);
+  assert.ok(start >= 0 && end > start, "RPC de recherche de contacts introuvable");
+  const rpc = sql.slice(start, end);
+  const returns = rpc.slice(rpc.indexOf("returns table"), rpc.indexOf("language sql"));
+  assert.doesNotMatch(returns, /\bphone\b/i);
+  assert.match(rpc, /phone_prefix/i);
+  assert.match(rpc, /char_length\(n\.phone_prefix\) >= 4/i);
+  assert.match(rpc, /show_in_directory/i);
+  assert.match(rpc, /chat_is_blocked_between/i);
 });
