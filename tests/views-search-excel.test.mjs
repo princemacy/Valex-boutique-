@@ -28,6 +28,18 @@ test("product and standalone-video views are counted as qualified, daily-dedupli
   assert.doesNotMatch(helper, /countContentView\('product',id\)/);
 });
 
+test("seller statistics ignore stale asynchronous responses after navigation or period changes", () => {
+  const start = html.indexOf("let shopStatsRequestId=0;");
+  const end = html.indexOf("/* ---------------------------------------------------------\\n   9. CONNEXION", start);
+  assert.ok(start >= 0 && end > start, "seller statistics module is present");
+  const stats = html.slice(start, end);
+  assert.match(stats, /const renderId=\\+\\+shopStatsRequestId/);
+  assert.match(stats, /const routeToken=location\\.hash/);
+  assert.match(stats, /if\\(renderId!==shopStatsRequestId\\|\\|location\\.hash!==routeToken\\)return/);
+  assert.match(stats, /if\\(!statsHost\\|\\|renderId!==shopStatsRequestId\\|\\|location\\.hash!==routeToken\\)return/);
+  assert.match(stats, /const statsHost=\\$\\('#sres'\\)/);
+});
+
 test("catalog search supports real server-side sorting and useful filters", () => {
   assert.match(migration, /CREATE OR REPLACE FUNCTION public\.catalog_search/);
   assert.match(migration, /p_min_price bigint/);
