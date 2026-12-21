@@ -25,6 +25,9 @@ test("product and standalone-video views are counted as qualified, daily-dedupli
   assert.ok(helperStart >= 0 && helperEnd > helperStart);
   const helper = html.slice(helperStart, helperEnd);
   assert.match(helper, /sb\.rpc\('count_view',\{p:id\}\)/);
+  assert.match(helper, /const \{data,error\}=await sb\.rpc\('count_content_view',args\)/);
+  assert.match(helper, /if\(!error\)return data===true/);
+  assert.doesNotMatch(helper, /if\(!error\)return true/);
   assert.doesNotMatch(helper, /countContentView\('product',id\)/);
 });
 
