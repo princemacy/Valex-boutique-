@@ -2716,7 +2716,7 @@ test("le Worker transforme réellement le checkout actuel et échoue sans reveni
   assert.ok(transformedCheckout.includes("rpcParams.p_provider") && transformedCheckout.includes("kobara"));
   assert.match(transformedCheckout, /method!=='moncash'/);
   assert.doesNotMatch(transformedCheckout, /tranzak/);
-  assert.match(worker, /provider==='tranzak'?'valex-tranzak':'valex-kobara'/);
+  assert.ok(worker.includes("provider==='tranzak'?'valex-tranzak':'valex-kobara'"));
   assert.match(transformed, /!ONLINE_PAY\?' disabled':''/);
   assert.doesNotMatch(transformed, /Envoi direct au numéro/);
   assert.match(worker, /console\.error\('\[VALEX checkout patch\]'/);
