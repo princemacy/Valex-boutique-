@@ -884,3 +884,18 @@ Cette règle générale remplace toute description antérieure qui attribuerait 
 - **Consigne actuelle : signaler et consigner les problèmes dans ce cahier uniquement ; ne pas lancer de correction pour le moment.** Attendre une instruction explicite avant toute modification du code ou de la production.
 
 **État :** bug consigné et piste de code identifiée. Aucune campagne, aucun solde et aucune transaction de production n'ont été modifiés pendant cette inspection.
+
+## 2026-12-21 — Demande d'ajustement de l'affichage du carrousel publicitaire
+
+**Demande du propriétaire — page d'accueil, zone publicitaire :**
+- Afficher jusqu'à **10 indicateurs** (au lieu des 4 indicateurs actuellement observés).
+- Réduire leur taille : indicateurs petits et discrets, sans occuper excessivement la hauteur de la page.
+- Les répartir horizontalement sur la largeur disponible.
+- Placer les indicateurs **à l'intérieur de la zone de l'image publicitaire**, superposés à l'image, et non dans une rangée séparée au-dessus de celle-ci.
+- L'image publicitaire doit occuper toute la zone visuelle prévue, y compris l'espace dans lequel se trouvent les indicateurs.
+
+**Portée :** consigner cette demande d'interface pour la revue globale ultérieure. Il s'agit d'une modification de présentation, pas d'un bug technique confirmé.
+
+**Consigne en vigueur :** ne modifier aucun code et ne lancer aucun correctif pendant la phase de recensement. Attendre l'instruction explicite du propriétaire pour la phase de corrections.
+
+**État :** demande inscrite au cahier de bord le 21 décembre 2026. Aucun code ni aucune donnée de production n'a été modifié par cette inscription.
