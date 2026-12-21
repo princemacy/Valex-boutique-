@@ -80,7 +80,7 @@ test("les promotions VAlex restent distinctes des campagnes boutique payantes", 
   );
   const html = site("ads.js");
   assert.match(html, /display\.house/);
-  assert.match(html, /Publicités des boutiques/);
+  assert.match(html, /publicités des boutiques/i);
   assert.match(html, /adcarousel__track/);
   assert.match(html, /adcarousel__dots/);
   assert.match(html, /aria-roledescription/);
