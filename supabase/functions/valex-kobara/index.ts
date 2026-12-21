@@ -894,9 +894,16 @@ async function adPaymentCreate(req:Request,b:Record<string,unknown>,userId:strin
     .select("id,status,provider_payment_id,checkout_url").maybeSingle();
   if(saveError||!saved){
     const {data:current,error:readError}=await db.from("ad_payment_attempts")
-      .select("status,provider_payment_id,checkout_url").eq("id",attempt.id).maybeSingle();
-    if(readError||current?.status!=="pending"||current.provider_payment_id!==paymentId||current.checkout_url!==checkout)
+      .select("status,provider_payment_id,checkout_url,paid_at").eq("id",attempt.id).maybeSingle();
+    if(readError||current?.provider_payment_id!==paymentId||
+       !["pending","paid","failed","expired"].includes(String(current?.status)))
       return out({status:"review",campaign_id:attempt.campaign_id,error:"La session Kobara existe mais son suivi n'est pas encore synchronisé. Ne créez pas une nouvelle tentative."},503,origin);
+    return out({
+      status:current.status,campaign_id:attempt.campaign_id,paid:current.status==="paid",
+      checkout_url:current.checkout_url||checkout,payment_id:paymentId,
+      amount_cents:attempt.amount_cents,reference:responseReference,
+      paid_at:current.paid_at,reused:true
+    },200,origin);
   }
   return out({status:"pending",campaign_id:attempt.campaign_id,checkout_url:checkout,payment_id:paymentId,amount_cents:attempt.amount_cents,reference:responseReference,reused:false},200,origin);
 }
