@@ -219,7 +219,30 @@ async function checkAuthEmailCooldown(browser) {
     null,
     { timeout: 10000 },
   );
+  await page.evaluate(() => {
+    window.__vaRecoveryClickCount = 0;
+    window.__vaRecoveryHashEvents = [];
+    window.addEventListener("hashchange", () => window.__vaRecoveryHashEvents.push(location.hash));
+    document.querySelector("#forgot")?.addEventListener("click", () => { window.__vaRecoveryClickCount += 1; }, true);
+  });
   await page.locator("#forgot").click();
+  const recoveryDebug = await page.evaluate(() => {
+    const button = document.querySelector("#forgot");
+    const wrapper = button?.parentElement;
+    return {
+      hash: location.hash,
+      clickCount: window.__vaRecoveryClickCount,
+      hashEvents: window.__vaRecoveryHashEvents,
+      handlerType: typeof button?.onclick,
+      handlerSource: String(button?.onclick || "").slice(0, 320),
+      email: document.querySelector("#liEm")?.value || "",
+      stagedEmail: window.VAlexPasswordResetEmail || "",
+      wrapperOpacity: wrapper ? getComputedStyle(wrapper).opacity : null,
+      formVisible: !!document.querySelector("#resetEmailForm"),
+      loginVisible: !!document.querySelector(".vlogin"),
+    };
+  });
+  console.log("AUTH_RECOVERY_DIAGNOSTIC " + JSON.stringify(recoveryDebug));
   await page.waitForFunction(
     () => location.hash === "#/reinitialiser-mot-de-passe",
     null,
