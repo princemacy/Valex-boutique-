@@ -2861,9 +2861,9 @@ test("Kobara advertising attempts use the provider-generated reference and lock 
 
 test("password recovery smoke waits for the asynchronous account and category render before filling", () => {
   const smoke = repoFile("scripts/smoke-production.mjs");
-  assert.match(smoke, /rest\\/v1\\/categories/);
-  assert.match(smoke, /__vaLoginViewState/);
-  assert.match(smoke, /performance\\.now\\(\\) - state\\.changedAt >= 1000/);
-  assert.match(smoke, /login email should persist after startup rendering/);
-  assert.match(smoke, /login email should remain after the login intro animation/);
+  assert.ok(smoke.includes("**/rest/v1/categories**"));
+  assert.ok(smoke.includes("__vaLoginViewState"));
+  assert.ok(smoke.includes("performance.now() - state.changedAt >= 1000"));
+  assert.ok(smoke.includes("login email should persist after startup rendering"));
+  assert.ok(smoke.includes("login email should remain after the login intro animation"));
 });
