@@ -1207,6 +1207,9 @@ body.ouvert .vlogin #serrure{opacity:0}
 .vlogin__field label{display:block;font-weight:600;font-size:.85rem;color:#171614;margin:0 0 6px}
 .vlogin__field input{width:100%;font:inherit;font-size:1rem;padding:15px 16px;border:1.5px solid #E8E1D4;border-radius:14px;background:#FFFCF7;color:#171614;outline:none;transition:border-color .2s,box-shadow .2s}
 .vlogin__field input:focus{border-color:var(--pine);box-shadow:0 0 0 4px rgba(255,106,0,.12)}
+.vlogin__field .err{display:none;color:#B42318;font-size:.82rem;line-height:1.4;margin-top:6px;font-weight:500}
+.vlogin__field.is-bad input{border-color:#D93025;background:#FDECEA}
+.vlogin__field.is-bad .err{display:block}
 .vlogin__password{position:relative}.vlogin__password input{padding-right:100px}
 .vlogin__lock{position:absolute;right:78px;top:50%;transform:translateY(-50%);width:22px;height:22px;color:#8A5F00;transition:color .2s,transform .25s}
 .vlogin__lock svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -2990,7 +2993,7 @@ function bindCity(ds,cs,cur){const d=$(ds),c=$(cs);
     c.disabled=!d.value;}
   d.addEventListener('change',()=>{cur=null;fill();}); fill();}
 function telOnly(s){const e=$(s);if(e)e.addEventListener('input',()=>{e.value=e.value.replace(/\D/g,'').slice(0,8);});}
-function req(s,t){const e=$(s);if(!e)return true;const f=e.closest('.field');const ok=t(e.value);if(f)f.classList.toggle('is-bad',!ok);return ok;}
+function req(s,t){const e=$(s);if(!e)return true;const f=e.closest('.field,.vlogin__field');const ok=Boolean(t(e.value));if(f)f.classList.toggle('is-bad',!ok);if(ok)e.removeAttribute('aria-invalid');else e.setAttribute('aria-invalid','true');return ok;}
 function countUp(){$$('[data-count],[data-money]').forEach(el=>{
   const m=el.hasAttribute('data-money'),t=Number(m?el.dataset.money:el.dataset.count)||0,d=850,t0=performance.now();
   (function st(x){const k=Math.min(1,(x-t0)/d),e=1-Math.pow(1-k,3),v=Math.round(t*e);
@@ -3504,8 +3507,8 @@ const V={
           <div class="vlogin__form">
             <div class="vlogin__intro"><h1 id="vlogin-title">Bon retour !</h1><p>Connectez-vous à votre compte</p></div>
             <div class="vlogin__fields">
-              <div class="vlogin__field"><label for="liEm">Email</label><input type="email" id="liEm" autocomplete="email" placeholder="vous@exemple.com" required><div class="err">Email invalide.</div></div>
-              <div class="vlogin__field"><label for="liPw">Mot de passe</label><div class="vlogin__password"><input type="password" id="liPw" autocomplete="current-password" placeholder="Votre mot de passe" required><span class="vlogin__lock" id="vlogin-lock" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg></span><button type="button" id="vlogin-eye" aria-label="Afficher le mot de passe">Afficher</button></div><div class="err">Mot de passe requis.</div></div>
+              <div class="vlogin__field"><label for="liEm">Email</label><input type="email" id="liEm" autocomplete="email" aria-describedby="liEmError" placeholder="vous@exemple.com" required><div class="err" id="liEmError" role="alert">Email invalide.</div></div>
+              <div class="vlogin__field"><label for="liPw">Mot de passe</label><div class="vlogin__password"><input type="password" id="liPw" autocomplete="current-password" aria-describedby="liPwError" placeholder="Votre mot de passe" required><span class="vlogin__lock" id="vlogin-lock" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg></span><button type="button" id="vlogin-eye" aria-label="Afficher le mot de passe">Afficher</button></div><div class="err" id="liPwError" role="alert">Mot de passe requis.</div></div>
             </div>
             <div class="vlogin__forgot"><button class="btn btn--ghost btn--sm" id="forgot" type="button">Mot de passe oublié ?</button></div>
             <button class="vlogin__submit" id="liGo" type="button">Se connecter</button>
@@ -3545,15 +3548,27 @@ const V={
           }
         }
       }
-      const vloginPw=$('#liPw'), vloginEye=$('#vlogin-eye');
-      vloginPw.addEventListener('input',()=>$('#vlogin-lock').classList.toggle('is-locked',vloginPw.value.length>0&&vloginPw.type==='password'));
+      const vloginPw=$('#liPw'), vloginEye=$('#vlogin-eye'), vloginEmail=$('#liEm');
+      const validLoginEmail=value=>/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(value||'').trim());
+      vloginPw.addEventListener('input',()=>{
+        $('#vlogin-lock').classList.toggle('is-locked',vloginPw.value.length>0&&vloginPw.type==='password');
+        const field=vloginPw.closest('.vlogin__field');
+        if(field&&field.classList.contains('is-bad'))req('#liPw',value=>String(value||'').length>0);
+      });
+      vloginEmail.addEventListener('input',()=>{
+        const field=vloginEmail.closest('.vlogin__field');
+        if(field&&field.classList.contains('is-bad'))req('#liEm',validLoginEmail);
+      });
       document.body.classList.remove('secret','ouvert');
       vloginEye.onclick=()=>{const hidden=vloginPw.type==='password';vloginPw.type=hidden?'text':'password';vloginEye.textContent=hidden?'Masquer':'Afficher';vloginEye.setAttribute('aria-label',hidden?'Masquer le mot de passe':'Afficher le mot de passe');$('#vlogin-lock').classList.toggle('is-locked',!hidden&&vloginPw.value.length>0);};
       vloginPw.addEventListener('keydown',e=>{if(e.key==='Enter')$('#liGo').click();});
       $('#liEm').addEventListener('keydown',e=>{if(e.key==='Enter')vloginPw.focus();});
       $('#liGo').onclick=async ()=>{
-        const em=$('#liEm').value.trim(), pw=$('#liPw').value;
-        if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)){req('#liEm',()=>false);return;}
+        const emailOk=req('#liEm',validLoginEmail);
+        const passwordOk=req('#liPw',value=>String(value||'').length>0);
+        if(!emailOk){vloginEmail.focus();return;}
+        if(!passwordOk){vloginPw.focus();return;}
+        const em=vloginEmail.value.trim(), pw=vloginPw.value;
         busy('#liGo',true,'Connexion…');
         const {error}=await sb.auth.signInWithPassword({email:em,password:pw});
         busy('#liGo',false);
@@ -3562,7 +3577,7 @@ const V={
         await playVloginSuccess();
         await loadSession();
         document.body.classList.remove('auth-login');
-        go('#/profil/me');
+        go(/^qg\./i.test(location.hostname)?'#/qg':'#/profil/me');
         toast('Bonjour '+((S.profile&&S.profile.first_name)||'')+'.');
       };
       $('#forgot').onclick=()=>{

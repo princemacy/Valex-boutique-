@@ -2910,3 +2910,21 @@ test("password recovery smoke waits for the asynchronous account and category re
   assert.ok(smoke.includes("login email should persist after startup rendering"));
   assert.ok(smoke.includes("login email should remain after the login intro animation"));
 });
+
+
+test("le formulaire de connexion garde ses erreurs masquées, valide les deux champs et revient au QG sur son sous-domaine", () => {
+  const html = site("index.html");
+  assert.match(html, /\.vlogin__field \.err\{display:none/);
+  assert.match(html, /\.vlogin__field\.is-bad \.err\{display:block/);
+  assert.match(html, /aria-describedby="liEmError"/);
+  assert.match(html, /aria-describedby="liPwError"/);
+  assert.match(html, /closest\('\.field,\.vlogin__field'\)/);
+
+  const start = html.indexOf("$('#liGo').onclick=async");
+  const end = html.indexOf("$('#forgot').onclick=", start);
+  assert.ok(start >= 0 && end > start, "gestionnaire de connexion trouvé");
+  const login = html.slice(start, end);
+  assert.match(login, /req\('#liEm',validLoginEmail\)/);
+  assert.match(login, /req\('#liPw',value=>String\(value\|\|''\)\.length>0\)/);
+  assert.ok(login.includes("go(/^qg\\./i.test(location.hostname)?'#/qg':'#/profil/me')"));
+});
