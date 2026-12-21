@@ -826,3 +826,28 @@ Audit de la surface RPC privilégiée Supabase effectué. Rapport détaillé : [
 - Nouveautés : RPC `wallet_checkout` (paiement multi-boutiques, idempotent), `pro_subscribe_wallet`, `pro_renew_wallet`, `pro_expand_wallet`, `credits_buy_wallet`, `ad_purchase` payé par portefeuille, `expire_pending_orders` (remboursement des commandes non acceptées sous 24 h + annulation des commandes jamais payées après 1 h avec remise en stock), remboursements automatiques via `private.queue_kobara_order_refund` (vers le portefeuille quand `orders.paid_from_wallet`). Cron `valex-kobara-refund-dispatch` retiré (401 en boucle).
 - Site : checkout « Payer avec mon portefeuille » (renvoi vers la recharge si solde insuffisant), pubs payées par portefeuille; tests et hash CSP mis à jour. La livraison par relais est refusée pour l'instant (aucun relais en base). Les boutons d'achat Pro/crédits restent désactivés dans l'interface.
 - Vérifications : 14 scénarios SQL sur un PostgreSQL local (achat, double clic, acceptation, livraison, annulation, expiration 24 h, solde insuffisant, commande jamais payée, litige, double libération, conservation de l'argent); `npm run check` et `npm test` verts. Aucun paiement réel, aucun solde réel modifié, aucune donnée de test écrite en production.
+
+
+## 2026-12-21 — Décision D-010 : rôle exclusif des prestataires de paiement
+
+**Décision du propriétaire — règle générale et permanente, applicable à Kobara et à tout prestataire actuel ou futur.**
+
+Un prestataire externe connecté à VAlex sert exclusivement à effectuer les opérations d'entrée et de sortie d'argent du portefeuille VAlex :
+
+1. **Dépôts / recharges :** le prestataire reçoit l'argent externe. VAlex crédite le portefeuille uniquement après confirmation fiable de l'opération.
+2. **Retraits :** le prestataire exécute le décaissement demandé depuis le portefeuille VAlex, après autorisation et contrôles effectués par VAlex.
+
+**Tout le reste relève exclusivement de VAlex :**
+- Paiement des commandes et achats depuis les portefeuilles VAlex.
+- Transferts entre portefeuilles VAlex.
+- Calcul et prélèvement des frais et commissions internes.
+- Gestion des soldes disponibles et bloqués.
+- Registre comptable, historique et rapprochement interne.
+- Gestion des litiges et ajustements financiers.
+- **Remboursements : VAlex les décide et les exécute lui-même à l'intérieur de la plateforme, notamment par crédit du portefeuille concerné.**
+
+**Interdiction absolue : aucun remboursement ne doit être demandé à Kobara ni à un autre prestataire externe. Zéro remboursement par le prestataire, sans exception.** Les remboursements éventuels sont effectués dans le système interne VAlex selon les règles métier applicables.
+
+Cette règle générale remplace toute description antérieure qui attribuerait à un prestataire externe le traitement des commandes, des transferts internes ou des remboursements. Les références techniques ou historiques à un prestataire ne constituent pas une autorisation de réactiver ces fonctions.
+
+**Portée de cette inscription :** cette modification met à jour le cahier de bord GitHub. Elle ne modifie pas à elle seule le code, les paramètres de production, ni les capacités contractuelles ou techniques réelles de Kobara.
