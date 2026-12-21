@@ -2910,3 +2910,27 @@ test("password recovery smoke waits for the asynchronous account and category re
   assert.ok(smoke.includes("login email should persist after startup rendering"));
   assert.ok(smoke.includes("login email should remain after the login intro animation"));
 });
+
+
+test("l'accueil retire les catégories génériques et place le bandeau après les publicités", () => {
+  const html = site("index.html");
+  const start = html.indexOf("async home(){", html.indexOf("function searchHead"));
+  const end = html.indexOf("/* CATÉGORIES", start);
+  assert.ok(start >= 0 && end > start);
+  const home = html.slice(start, end);
+  assert.match(home, /const promise=trustPromiseHtml\(\)/);
+  assert.match(home, /hbody\.innerHTML=ad\+promise\+row/);
+  assert.doesNotMatch(home, /catgrid|const cats=/);
+  const audienceStart = html.indexOf("function audienceBlock(aud,all)");
+  const audienceEnd = html.indexOf("/* ACCUEIL : même fil", audienceStart);
+  assert.ok(audienceStart >= 0 && audienceEnd > audienceStart);
+  assert.match(html.slice(audienceStart, audienceEnd), /return ban\+trustPromiseHtml\(\)\+tiles\+circles/);
+});
+
+test("la page Catégories expose toutes les sous-catégories sur ordinateur et reste responsive", () => {
+  const html = site("index.html");
+  assert.match(html, /const maxCategories=window\.matchMedia&&window\.matchMedia\('\(min-width: 900px\)'\)\.matches\?subs\.length:12/);
+  assert.match(html, /@media\(min-width:900px\)[\s\S]{0,1800}\.circs\{grid-template-columns:repeat\(auto-fill,minmax\(112px,1fr\)\)/);
+  assert.match(html, /@media\(min-width:1440px\)/);
+  assert.match(html, /\.page\{max-width:1760px!important\}/);
+});
