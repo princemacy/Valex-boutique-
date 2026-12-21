@@ -1356,6 +1356,10 @@ Deno.serve(async (req: Request) => {
     if (!user) return out({ error: "Connectez-vous pour continuer." }, 401, origin);
     let body: Record<string, unknown>;
     try { body = asObject(await req.json()); } catch { return out({ error: "Requête JSON invalide." }, 400, origin); }
+    const action = String(body.action ?? "");
+    if (["create", "buyer_wallet_topup_create", "buyer_wallet_withdraw_create", "ad_payment_create"].includes(action)) {
+      return out({ error: "Ce prestataire est en pause. Aucune nouvelle opération ne peut y être créée." }, 410, origin);
+    }
     if (body.action === "create") return await createOrder(req, body, user.id);
     if (body.action === "status") return await orderStatus(req, body, user.id);
     if (body.action === "buyer_wallet_topup_create") return await createWalletTopup(req, body, user.id);
