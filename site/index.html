@@ -3520,7 +3520,7 @@ const V={
             vloginScene.style.transition='transform .8s cubic-bezier(.2,.8,.2,1)';
             const finishIntro=()=>{vloginScene.style.transform='translateY(0)';};
             const introTimer=setTimeout(finishIntro,2900);
-            if(vloginRoot)vloginRoot.addEventListener('pointerdown',()=>{clearTimeout(introTimer);vloginRoot.classList.add('is-skip-animation');finishIntro();vloginRoot.querySelectorAll('*').forEach(el=>el.getAnimations().forEach(a=>{try{a.finish()}catch(_){}}));},{once:true,passive:true});
+            if(vloginRoot)vloginRoot.addEventListener('click',()=>{clearTimeout(introTimer);vloginRoot.classList.add('is-skip-animation');finishIntro();vloginRoot.querySelectorAll('*').forEach(el=>el.getAnimations().forEach(a=>{try{a.finish()}catch(_){}}));},{once:true,passive:true});
           }
         }
       }
