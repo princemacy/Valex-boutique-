@@ -1,8 +1,8 @@
 // VAlex - affichage publicitaire cote navigateur.
 //
-// Lit uniquement `ad_home()` (p48). Aucune annonce n'est inventee : un
-// emplacement payant vide reste invisible. Le contenu vient de la base et
-// est insere via `textContent`, jamais via `innerHTML`.
+// Combine quatre promotions fixes VAlex avec les campagnes boutique de
+// `ad_home()`. Un emplacement payant vide reste invisible et aucune campagne
+// boutique n'est inventee. Les textes distants sont inseres via textContent.
 
 import {
   adPriceCents,
