@@ -35,6 +35,49 @@
     return error;
   }
 
+  function uploadFailureMessage(error) {
+    const status = Number(error && error.status) || 0;
+    const code = String(error && error.code || "")
+      .trim().toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 64);
+    const messages = {
+      r2_not_configured: "Le stockage vidéo de VAlex n’est pas disponible pour le moment.",
+      origin_not_allowed: "Le serveur a refusé cette requête du site. Actualisez la page et réessayez.",
+      session_required: "Votre session VAlex a expiré. Reconnectez-vous puis recommencez.",
+      invalid_video_reference: "La référence de cette publication n’est plus valide. Relancez la publication.",
+      video_record_not_found: "Le serveur n’a pas retrouvé la publication vidéo à compléter. Relancez la publication.",
+      video_owner_or_path_invalid: "Le serveur n’a pas pu valider cette publication. Rechargez la page et recommencez.",
+      unsupported_video_type: "Le format vidéo n’est pas accepté. Utilisez MP4, WebM ou MOV.",
+      video_extension_mismatch: "L’extension du fichier ne correspond pas à son format vidéo.",
+      video_size_invalid: "La taille du fichier vidéo est invalide ou dépasse 30 Mo.",
+      video_size_exceeded: "La vidéo dépasse la limite de 30 Mo.",
+      video_claim_invalid: "La réservation du fichier vidéo n’est plus valide. Relancez la publication.",
+      video_post_not_pending: "Cette publication n’est plus en attente d’envoi. Relancez une nouvelle publication.",
+      video_already_uploaded: "Le serveur indique que cette vidéo a déjà été transmise. Actualisez le fil avant de recommencer.",
+      video_size_mismatch: "Le serveur n’a pas reçu exactement le fichier sélectionné. Réessayez avec le même fichier.",
+      video_body_missing: "Le serveur n’a reçu aucun contenu vidéo.",
+      r2_upload_failed: "Le stockage VAlex n’a pas réussi à enregistrer la vidéo. Le transfert a atteint le serveur, mais l’enregistrement a échoué.",
+      upload_confirmation_invalid: "Le serveur n’a pas confirmé l’enregistrement de la vidéo."
+    };
+    if (code && messages[code]) {
+      return messages[code] + (status ? " (HTTP " + status + ", code " + code + ")." : "");
+    }
+    if (status) {
+      return "Le serveur n’a pas confirmé l’enregistrement de la vidéo (HTTP " + status +
+        (code ? ", code " + code : "") +
+        "). Ce n’est pas nécessairement un problème de connexion Internet. Réessayez ou transmettez ce code à l’assistance.";
+    }
+    if (error && error.name === "NetworkError") {
+      return "La connexion a été interrompue avant la confirmation du serveur. La vidéo n’est pas confirmée comme enregistrée ; vérifiez votre connexion puis réessayez.";
+    }
+    if (error && error.name === "TimeoutError") {
+      return error.message || "Le serveur n’a pas répondu à temps. Réessayez.";
+    }
+    if (error && error.message) {
+      return "Une erreur technique a interrompu l’envoi : " + String(error.message).slice(0, 180);
+    }
+    return "Une erreur technique a interrompu l’envoi. Réessayez.";
+  }
+
   function makeElement(tag, className, text) {
     const element = document.createElement(tag);
     if (className) element.className = className;
@@ -223,9 +266,7 @@
         feedButtonRestoreTimer = setTimeout(restoreFeedButton, 3000);
         state.setStatus(cancelled
           ? "Envoi annulé — nettoyage du fichier temporaire."
-          : error && error.name === "TimeoutError"
-            ? error.message
-            : "Envoi interrompu. Vérifiez la connexion puis réessayez.");
+          : uploadFailureMessage(error));
         clearTimeout(state.removeTimer);
         state.removeTimer = setTimeout(() => host.remove(), 10000);
       }
@@ -328,33 +369,52 @@
         xhr.upload.addEventListener("progress", (event) => {
           resetIdleTimer();
           const loaded = event.lengthComputable ? event.loaded : Math.min(file.size, event.loaded);
-          tracker.setStatus("Téléversement vers notre stockage sécurisé…");
+          tracker.setStatus(loaded >= file.size
+            ? "Transfert terminé. Attente de la confirmation du serveur…"
+            : "Téléversement vers notre stockage sécurisé…");
           tracker.render(loaded, false);
         });
 
-        xhr.upload.addEventListener("load", resetIdleTimer);
+        xhr.upload.addEventListener("load", () => {
+          resetIdleTimer();
+          tracker.setStatus("Transfert terminé. Le serveur confirme l’enregistrement…");
+        });
         xhr.addEventListener("progress", resetIdleTimer);
         xhr.addEventListener("load", () => {
           clearIdleTimer();
           let payload = {};
           try { payload = JSON.parse(xhr.responseText || "{}"); } catch (_) {}
           if (xhr.status < 200 || xhr.status >= 300) {
-            const error = new Error(payload.error || "Le stockage sécurisé ne répond pas correctement (" + xhr.status + ").");
+            const error = new Error("Le serveur a refusé l’envoi.");
             error.status = xhr.status;
+            error.code = typeof payload.error === "string" ? payload.error : "";
             reject(error);
             return;
           }
+          if (!payload || typeof payload.key !== "string" ||
+              Number(payload.size) !== file.size || payload.visibility !== "private") {
+            const error = new Error("Le serveur n’a pas fourni une confirmation valide du stockage.");
+            error.status = xhr.status;
+            error.code = "upload_confirmation_invalid";
+            reject(error);
+            return;
+          }
+          tracker.setStatus("Fichier enregistré. Préparation du contrôle automatique…");
           tracker.render(file.size, true);
           resolve(payload);
         });
 
         xhr.addEventListener("error", () => {
           clearIdleTimer();
-          reject(new Error("Connexion interrompue pendant l’envoi. Vérifiez internet puis réessayez."));
+          const error = new Error("La connexion réseau a été interrompue avant la réponse du serveur.");
+          error.name = "NetworkError";
+          reject(error);
         });
         xhr.addEventListener("timeout", () => {
           clearIdleTimer();
-          reject(new Error("Connexion interrompue pendant l’envoi. Vérifiez internet puis réessayez."));
+          const error = new Error("Le serveur n’a pas confirmé l’enregistrement avant la fin du délai.");
+          error.name = "TimeoutError";
+          reject(error);
         });
         xhr.addEventListener("abort", () => {
           clearIdleTimer();

@@ -414,11 +414,12 @@ p{margin:0}
 .vrow__more{margin-top:9px;font-size:12.5px;font-weight:600;color:var(--pine)}
 .vrow__mes{margin-top:9px;padding-top:9px;border-top:1px dashed var(--line);display:grid;grid-template-columns:1fr 1fr;gap:8px}
 
-@media (min-width:900px){
+@media (min-width:1100px){
   .nav{transform:none}
   .nav__close{display:none}
   .shell.vendor .main{margin-left:var(--nav-w)}
   .shell.vendor .topbar{padding-left:calc(var(--nav-w) + 14px)}
+  .shell.vendor #tabbar{display:none}
 }
 
 .wiz{position:fixed;inset:0;z-index:70;background:var(--app);overflow-y:auto;display:none}
@@ -1978,7 +1979,7 @@ html,body{min-height:100%;min-height:100dvh}
 @media(max-width:390px){.vx-pub-review__grid{grid-template-columns:1fr}.vx-pub-step{flex-basis:132px}}
 
 </style>
-<link rel="stylesheet" href="/valex-pro-public.css">
+<link rel="stylesheet" href="/valex-pro-public.css?v=20261221-mobile-stack1">
 <link rel="stylesheet" href="/account-messaging.css?v=20261211-5"><link rel="stylesheet" href="/partner-dashboard.css?v=20261215-negotiation2">
 <link rel="stylesheet" href="/loading-animations.css?v=20261210-4">
  <link rel="stylesheet" href="/navigation-haitienne.css?v=20261211-1">
@@ -2793,6 +2794,7 @@ function paintNav(){
 }
 
 async function route(){
+  window.__VALEX_ROUTE_RENDER_TOKEN__ = (window.__VALEX_ROUTE_RENDER_TOKEN__ || 0) + 1;
   // Partner pages are rendered by partner-dashboard.js. Do not let the main SPA
   // fall through to V.home(), which was replacing the partner view on navigation.
   if(/^#\/(?:espace-partenaires|invitation-partenaire)(?:[/?]|$)/.test(location.hash)){
@@ -6014,19 +6016,39 @@ Object.assign(V,{
   }
 });
 
+/* Les extensions du tableau de bord ne doivent jamais écrire après un changement de route.
+   Chaque navigation reçoit un jeton; une réponse réseau tardive est ignorée. */
+function isCurrentSellerDashboard(view, shopId, routeToken) {
+  return !!view &&
+    view.isConnected &&
+    document.getElementById('view') === view &&
+    location.hash.split('?')[0] === '#/tableau-de-bord' &&
+    !!S.shop && S.shop.id === shopId &&
+    routeToken === window.__VALEX_ROUTE_RENDER_TOKEN__;
+}
+
 /* L'espace vendeur rappelle l'état de validation et les commandes à traiter. */
 const _dash=V.dash;
 V.dash=async function(){
-  await _dash.call(this);
-  const s=S.shop, v=$('#view'); if(!v)return;
-  const {count}=await sb.from('orders').select('*',{count:'exact',head:true}).eq('shop_id',s.id).eq('status','pending');
+  const view=$('#view'), shop=S.shop, shopId=shop&&shop.id;
+  const routeToken=window.__VALEX_ROUTE_RENDER_TOKEN__;
+  const result=await _dash.call(this);
+  if(!shopId || !isCurrentSellerDashboard(view,shopId,routeToken))return result;
+  const s=shop, v=view;
+  const {count}=await sb.from('orders').select('*',{count:'exact',head:true}).eq('shop_id',shopId).eq('status','pending');
+  if(!isCurrentSellerDashboard(view,shopId,routeToken))return result;
   let h='';
   if(s.status==='pending')h+='<div class="demo-note enter">'+ico('alert',2)+'<span><b>Boutique en cours de vérification.</b> Elle sera visible par les clients dès sa validation (environ 24 h). Ajoutez vos produits dès maintenant : ils apparaîtront automatiquement.</span></div>';
   if(s.status==='rejected')h+='<div class="demo-note enter" style="background:var(--red-soft);color:var(--red)">'+ico('alert',2)+'<span><b>Boutique refusée.</b> '+esc(s.rejected_reason||'')+' Corrigez vos informations et signalez-le depuis votre page boutique.</span></div>';
   if(count)h+='<a class="neworders enter" href="#/commandes">'+ico('cart',2)+'<span><b>'+count+' nouvelle'+(count>1?'s':'')+' commande'+(count>1?'s':'')+'</b> à accepter</span>'+ico('back',2.2)+'</a>';
   if(s.status==='approved')h+='<div class="card enter" style="margin-bottom:14px"><div class="card__b" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:180px"><strong class="t-h3">Faites venir vos clients</strong><span class="t-small" style="display:block">Partagez le lien de votre boutique dans votre statut WhatsApp, votre bio Instagram ou TikTok.</span></span>'+
     '<button class="btn btn--mango btn--sm" id="shareMine">'+ico('share')+'Partager ma boutique</button></div></div>';
-  if(h){ v.insertAdjacentHTML('afterbegin',h); const b=$('#shareMine'); if(b)b.onclick=()=>shareLink(s.name+' sur VAlex Boutique',shopLink(s.slug)); }
+  if(h && isCurrentSellerDashboard(view,shopId,routeToken)){
+    v.insertAdjacentHTML('afterbegin',h);
+    const b=v.querySelector('#shareMine');
+    if(b)b.onclick=()=>shareLink(s.name+' sur VAlex Boutique',shopLink(s.slug));
+  }
+  return result;
 };
 
 
@@ -7992,9 +8014,16 @@ V.orderDetail=async function(id){
 (function(){
 const _d=V.dash;
 V.dash=async function(){
-  await _d.call(this);
-  const v=$('#view'); if(!v||!S.shop)return;
-  const [{data:os},{data:st}]=await Promise.all([sb.from('orders').select('status').eq('shop_id',S.shop.id), sb.rpc('shop_stats',{p_days:7})]);
+  const view=$('#view'), shopId=S.shop&&S.shop.id;
+  const routeToken=window.__VALEX_ROUTE_RENDER_TOKEN__;
+  const r=await _d.call(this);
+  if(!shopId || !isCurrentSellerDashboard(view,shopId,routeToken))return r;
+  const v=view;
+  const [{data:os},{data:st}]=await Promise.all([
+    sb.from('orders').select('status').eq('shop_id',shopId),
+    sb.rpc('shop_stats',{p_days:7})
+  ]);
+  if(!isCurrentSellerDashboard(view,shopId,routeToken))return r;
   const c=k=>(os||[]).filter(o=>o.status===k).length;
   const ser=((st||{}).series||[]).map(x=>({x:fday(x.d),y:x.r,o:x.o,v:x.v}));
   const tot=ser.reduce((a,x)=>a+x.y,0), pro=isPro(S.shop.pro_until);
@@ -8003,7 +8032,9 @@ V.dash=async function(){
     '<a class="card enter minist" href="#/statistiques" style="margin-bottom:14px;display:block"><div class="card__h"><h3>'+ico('chart',2)+' Ventes des 7 derniers jours</h3><span class="more" style="margin-left:auto">Statistiques</span></div>'+
     '<div class="card__b"><b class="bigk">'+gds(tot)+'</b>'+lineChart('dash',ser.map(x=>({x:x.x,y:x.y/100})))+'</div></a>'+
     (pro?'<div class="probadge enter">'+ico('crown',2)+'<span>Boutique <b>Pro</b> jusqu\'au '+new Date(S.shop.pro_until).toLocaleDateString('fr-FR')+'</span></div>':'');
+  if(!isCurrentSellerDashboard(view,shopId,routeToken))return r;
   const first=v.querySelector('.phead'); if(first)first.insertAdjacentHTML('afterend',html); else v.insertAdjacentHTML('afterbegin',html);
+  return r;
 };
 })();
 
@@ -9081,13 +9112,22 @@ function bindAlerts(){
 const _p=V.prefs;
 V.prefs=async function(){ await _p.apply(this,arguments); const v=$('#view'); if(!v)return; v.insertAdjacentHTML('afterbegin',await alertsCard(false)); bindAlerts(); };
 const _d=V.dash;
-V.dash=async function(){ await _d.apply(this,arguments); const v=$('#view'); if(!v)return;
-  const h=await alertsCard(true); const after=v.querySelector('.oicons')?v.querySelector('.oicons').closest('.card'):null;
+V.dash=async function(){
+  const view=$('#view'), shopId=S.shop&&S.shop.id;
+  const routeToken=window.__VALEX_ROUTE_RENDER_TOKEN__;
+  const result=await _d.apply(this,arguments);
+  if(!shopId || !isCurrentSellerDashboard(view,shopId,routeToken))return result;
+  const v=view;
+  const h=await alertsCard(true);
+  if(!isCurrentSellerDashboard(view,shopId,routeToken))return result;
+  const after=v.querySelector('.oicons')?v.querySelector('.oicons').closest('.card'):null;
   if(h){ if(after)after.insertAdjacentHTML('afterend',h); else v.insertAdjacentHTML('afterbegin',h); bindAlerts(); }
   const {data:vr}=await sb.from('verification_requests').select('status').eq('user_id',S.user.id).order('created_at',{ascending:false}).limit(1);
+  if(!isCurrentSellerDashboard(view,shopId,routeToken))return result;
   const st=vr&&vr[0]&&vr[0].status;
   if(!S.shop.is_verified&&st!=='pending'){ const x='<a class="verifcta enter" href="#/verification">'+ico('idcard',2)+'<span><strong>Obtenez le badge « Vérifiée par VAlex »</strong><span>Pièce d\'identité + photo de vous'+(st==='rejected'?' · demande précédente refusée, recommencez':'')+'. Les boutiques vérifiées inspirent confiance.</span></span>'+ico('chev',2)+'</a>';
     const pc=v.querySelector('.procta,.probadge'); if(pc)pc.insertAdjacentHTML('afterend',x); else v.insertAdjacentHTML('beforeend',x); }
+  return result;
 };
 })();
 
@@ -9389,8 +9429,17 @@ V.product=async function(id){ await _p.apply(this,arguments);
   const {data:L}=await sb.rpc('shop_level',{s:pr.shop_id}); const sl=$('#view .shopline'); if(L&&sl&&!sl.querySelector('.lvchip'))(sl.querySelector('strong')||sl).insertAdjacentHTML('afterend',levelChip(L)); };
 /* tableau de bord vendeur : son titre et ce qu'il faut pour monter */
 const _d=V.dash;
-V.dash=async function(){ const r=await _d.apply(this,arguments); if(!S.shop)return r;
-  const {data:L}=await sb.rpc('shop_level',{s:S.shop.id}); const h=$('#view .phead')||$('#view h1'); if(L&&h&&!$('#view .lvcard'))h.insertAdjacentHTML('afterend',levelHTML(L,true)); return r; };
+V.dash=async function(){
+  const view=$('#view'), shopId=S.shop&&S.shop.id;
+  const routeToken=window.__VALEX_ROUTE_RENDER_TOKEN__;
+  const r=await _d.apply(this,arguments);
+  if(!shopId || !isCurrentSellerDashboard(view,shopId,routeToken))return r;
+  const {data:L}=await sb.rpc('shop_level',{s:shopId});
+  if(!isCurrentSellerDashboard(view,shopId,routeToken))return r;
+  const h=view.querySelector('.phead')||view.querySelector('h1');
+  if(L&&h&&!view.querySelector('.lvcard'))h.insertAdjacentHTML('afterend',levelHTML(L,true));
+  return r;
+};
 })();
 
 
@@ -11368,48 +11417,85 @@ V.relay=async function(){
 async function shrink(file,max){ try{ const img=await createImageBitmap(file); const k=Math.min(1,max/Math.max(img.width,img.height)); const c=document.createElement('canvas'); c.width=Math.round(img.width*k); c.height=Math.round(img.height*k); c.getContext('2d').drawImage(img,0,0,c.width,c.height); return await new Promise(r=>c.toBlob(r,'image/jpeg',.8)); }catch(e){ return file; } }
 
 /* ---------- 5. Codes partenaires (tableau de bord vendeur) ---------- */
-(function(){ const _d=V.dash; V.dash=async function(){ const r=await _d.apply(this,arguments); if(!S.shop||$('#pcCard'))return r;
-  const v=$('#view'); if(!v)return r;
-  v.insertAdjacentHTML('beforeend','<div class="card enter" id="pcCard" style="margin-top:14px"><div class="card__h">'+ico('star',2)+'<h3>Codes partenaires</h3></div><div class="card__b" id="pcB"><p class="t-small">Chargement…</p></div></div>');
-  const {data:codes,error}=await sb.rpc('my_partner_codes');
-  const {data:red}=await sb.from('partner_redemptions').select('code,status,new_shop_id');
-  const used=(red||[]).find(x=>x.new_shop_id===S.shop.id);
-  $('#pcB').innerHTML=(error?'<p class="t-small">'+esc(error.message)+'</p>':
-    '<p class="t-small">Donnez un code à un commerçant qui ouvre sa boutique. Le parrainage compte quand il a fait sa <b>première vraie livraison</b>.</p>'+
-    '<div class="pcodes">'+(codes||[]).map(c=>'<span class="pcode'+(c.uses>=c.max_uses?' used':'')+'"><b>'+esc(c.code)+'</b><em>'+(c.kind==='pro'?'Pro · ':'')+(c.uses>=c.max_uses?'utilisé':'libre')+'</em></span>').join('')+'</div>'+
-    '<p class="t-small" style="margin-top:6px">Parrainages : '+(red||[]).filter(x=>x.new_shop_id!==S.shop.id).map(x=>({waiting:'en attente de livraison',earned:'gagné',paid:'payé',refused:'refusé'})[x.status]).join(', ')+((red||[]).filter(x=>x.new_shop_id!==S.shop.id).length?'':'aucun pour l\'instant')+'</p>')+
-    (used?'<p class="t-small" style="margin-top:10px">Vous êtes venu avec le code <b>'+esc(used.code)+'</b>.</p>':'<div class="field" style="margin:12px 0 0"><label for="pcIn">On vous a donné un code ?</label><div style="display:flex;gap:8px"><input id="pcIn" placeholder="VX-XXXXXX" style="text-transform:uppercase"><button class="btn btn--sm btn--pri" id="pcGo">Utiliser</button></div></div>');
-  const g=$('#pcGo'); if(g)g.onclick=async ()=>{ const {data,error}=await sb.rpc('redeem_partner_code',{p_code:$('#pcIn').value}); if(error)return fail(error,'Code'); if(typeof data==='string'&&data.startsWith('ERR:'))return fail({message:data.slice(4)},'Code'); toast('Code enregistré. Merci !'); $('#pcCard').remove(); V.dash(); };
-  return r; }; })();
+(function(){
+  const _d=V.dash;
+  V.dash=async function(){
+    const view=$('#view'), shopId=S.shop&&S.shop.id;
+    const routeToken=window.__VALEX_ROUTE_RENDER_TOKEN__;
+    const r=await _d.apply(this,arguments);
+    if(!shopId || !isCurrentSellerDashboard(view,shopId,routeToken) || view.querySelector('#pcCard'))return r;
 
-/* ---------- 5b. Annonce gratuite (code partenaire) ---------- */
-(function(){ const _d=V.dash; V.dash=async function(){ const r=await _d.apply(this,arguments); if(!S.shop||S.shop.status!=='approved'||$('#adcCard'))return r;
-  const v=$('#view'); if(!v)return r;
-  v.insertAdjacentHTML('beforeend','<div class="card enter" id="adcCard" style="margin-top:14px"><div class="card__h">'+ico('star',2)+'<h3>Annonce gratuite</h3></div><div class="card__b" id="adcB"><p class="t-small">Chargement…</p></div></div>');
-  const {data:credits,error}=await sb.rpc('my_ad_credits');
-  if(error){ $('#adcB').innerHTML='<p class="t-small">'+esc(error.message||'Lecture impossible.')+'</p>'; return r; }
-  const list=credits||[];
-  if(list.length){
-    $('#adcB').innerHTML='<p class="t-small lotok"><b>'+(list.length===1?'Une annonce gratuite est disponible.':list.length+' annonces gratuites sont disponibles.')+'</b></p>'+
-      '<p class="t-small" style="margin-top:6px">Elle sera utilisable dès l\'ouverture de la page publicitaire.</p>';
+    view.insertAdjacentHTML('beforeend','<div class="card enter" id="pcCard" style="margin-top:14px"><div class="card__h">'+ico('star',2)+'<h3>Codes partenaires</h3></div><div class="card__b" id="pcB"><p class="t-small">Chargement…</p></div></div>');
+    const card=view.querySelector('#pcCard');
+    const panel=card&&card.querySelector('#pcB');
+    if(!panel)return r;
+
+    const {data:codes,error}=await sb.rpc('my_partner_codes');
+    if(!isCurrentSellerDashboard(view,shopId,routeToken) || !card.isConnected)return r;
+    const {data:red}=await sb.from('partner_redemptions').select('code,status,new_shop_id');
+    if(!isCurrentSellerDashboard(view,shopId,routeToken) || !card.isConnected)return r;
+    const used=(red||[]).find(x=>x.new_shop_id===shopId);
+    panel.innerHTML=(error?'<p class="t-small">'+esc(error.message)+'</p>':
+      '<p class="t-small">Donnez un code à un commerçant qui ouvre sa boutique. Le parrainage compte quand il a fait sa <b>première vraie livraison</b>.</p>'+
+      '<div class="pcodes">'+(codes||[]).map(c=>'<span class="pcode'+(c.uses>=c.max_uses?' used':'')+'"><b>'+esc(c.code)+'</b><em>'+(c.kind==='pro'?'Pro · ':'')+(c.uses>=c.max_uses?'utilisé':'libre')+'</em></span>').join('')+'</div>'+
+      '<p class="t-small" style="margin-top:6px">Parrainages : '+(red||[]).filter(x=>x.new_shop_id!==shopId).map(x=>({waiting:'en attente de livraison',earned:'gagné',paid:'payé',refused:'refusé'})[x.status]).join(', ')+((red||[]).filter(x=>x.new_shop_id!==shopId).length?'':'aucun pour l\'instant')+'</p>')+
+      (used?'<p class="t-small" style="margin-top:10px">Vous êtes venu avec le code <b>'+esc(used.code)+'</b>.</p>':'<div class="field" style="margin:12px 0 0"><label for="pcIn">On vous a donné un code ?</label><div style="display:flex;gap:8px"><input id="pcIn" placeholder="VX-XXXXXX" style="text-transform:uppercase"><button class="btn btn--sm btn--pri" id="pcGo">Utiliser</button></div></div>');
+
+    const go=panel.querySelector('#pcGo');
+    if(go)go.onclick=async()=>{
+      if(!isCurrentSellerDashboard(view,shopId,routeToken) || !card.isConnected)return;
+      const input=panel.querySelector('#pcIn');
+      const {data,error}=await sb.rpc('redeem_partner_code',{p_code:input?input.value:''});
+      if(!isCurrentSellerDashboard(view,shopId,routeToken) || !card.isConnected)return;
+      if(error)return fail(error,'Code');
+      if(typeof data==='string'&&data.startsWith('ERR:'))return fail({message:data.slice(4)},'Code');
+      toast('Code enregistré. Merci !');
+      card.remove();
+      V.dash();
+    };
     return r;
-  }
-  $('#adcB').innerHTML='<p class="t-small">Un code partenaire donne droit à une annonce gratuite de 1 500 GDS. Le code est sensible à la casse.</p>'+
-    '<div class="field" style="margin:12px 0 0"><label for="adcIn">Code partenaire</label><div style="display:flex;gap:8px"><input id="adcIn" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Votre code"><button class="btn btn--pri" id="adcGo" type="button">Valider</button></div></div>';
-  const g=$('#adcGo'); if(g)g.onclick=async ()=>{
-    const code=(($('#adcIn')||{}).value||'').trim();
-    if(!code)return toast('Entrez un code.');
-    busy('#adcGo',true,'Vérification…');
-    const {data,error}=await sb.rpc('redeem_promo_code',{p_code:code});
-    busy('#adcGo',false);
-    if(error)return fail(error,'Code');
-    if(!data||!data.ok)return fail({message:(data&&data.error)||'Code invalide ou déjà utilisé.'},'Code');
-    $('#adcB').innerHTML='<p class="t-small lotok"><b>Code accepté.</b> '+esc(data.label||'Une annonce gratuite est disponible.')+'</p>'+
-      '<p class="t-small" style="margin-top:6px">Elle sera utilisable dès l\'ouverture de la page publicitaire.</p>';
-    toast('Code accepté.');
   };
-  return r; }; })();
-
+})();
+/* ---------- 5b. Annonce gratuite (code partenaire) ---------- */
+(function(){
+  const _d=V.dash;
+  V.dash=async function(){
+    const view=$('#view'), shopId=S.shop&&S.shop.id, shopStatus=S.shop&&S.shop.status;
+    const routeToken=window.__VALEX_ROUTE_RENDER_TOKEN__;
+    const r=await _d.apply(this,arguments);
+    if(!shopId || shopStatus!=='approved' || !isCurrentSellerDashboard(view,shopId,routeToken) || view.querySelector('#adcCard'))return r;
+    view.insertAdjacentHTML('beforeend','<div class="card enter" id="adcCard" style="margin-top:14px"><div class="card__h">'+ico('star',2)+'<h3>Annonce gratuite</h3></div><div class="card__b" id="adcB"><p class="t-small">Chargement…</p></div></div>');
+    const card=view.querySelector('#adcCard'), panel=card&&card.querySelector('#adcB');
+    if(!panel)return r;
+    const {data:credits,error}=await sb.rpc('my_ad_credits');
+    if(!isCurrentSellerDashboard(view,shopId,routeToken) || !card.isConnected)return r;
+    if(error){ panel.innerHTML='<p class="t-small">'+esc(error.message||'Lecture impossible.')+'</p>'; return r; }
+    const list=credits||[];
+    if(list.length){
+      panel.innerHTML='<p class="t-small lotok"><b>'+(list.length===1?'Une annonce gratuite est disponible.':list.length+' annonces gratuites sont disponibles.')+'</b></p>'+
+        '<p class="t-small" style="margin-top:6px">Elle sera utilisable dès l\'ouverture de la page publicitaire.</p>';
+      return r;
+    }
+    panel.innerHTML='<p class="t-small">Un code partenaire donne droit à une annonce gratuite de 1 500 GDS. Le code est sensible à la casse.</p>'+
+      '<div class="field" style="margin:12px 0 0"><label for="adcIn">Code partenaire</label><div style="display:flex;gap:8px"><input id="adcIn" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Votre code"><button class="btn btn--pri" id="adcGo" type="button">Valider</button></div></div>';
+    const go=panel.querySelector('#adcGo');
+    if(go)go.onclick=async()=>{
+      if(!isCurrentSellerDashboard(view,shopId,routeToken) || !card.isConnected)return;
+      const input=panel.querySelector('#adcIn'), code=(input&&input.value||'').trim();
+      if(!code)return toast('Entrez un code.');
+      busy('#adcGo',true,'Vérification…');
+      const {data,error}=await sb.rpc('redeem_promo_code',{p_code:code});
+      if(!isCurrentSellerDashboard(view,shopId,routeToken) || !card.isConnected)return;
+      busy('#adcGo',false);
+      if(error)return fail(error,'Code');
+      if(!data||!data.ok)return fail({message:(data&&data.error)||'Code invalide ou déjà utilisé.'},'Code');
+      panel.innerHTML='<p class="t-small lotok"><b>Code accepté.</b> '+esc(data.label||'Une annonce gratuite est disponible.')+'</p>'+
+        '<p class="t-small" style="margin-top:6px">Elle sera utilisable dès l\'ouverture de la page publicitaire.</p>';
+      toast('Code accepté.');
+    };
+    return r;
+  };
+})();
 /* ---------- 6. Fiche produit : limite par client + relais « à partir de » ---------- */
 (function(){ const _p=V.product; V.product=async function(id){ await _p.apply(this,arguments);
   const pid=String(id||'').split('?')[0]; const c=$('#view .dchips'); if(!c)return;
@@ -11491,21 +11577,34 @@ function aiPhotoAdvice(){
 new MutationObserver(()=>{ clearTimeout(window.__m1); window.__m1=setTimeout(aiPhotoAdvice,120); }).observe(document.getElementById('view'),{childList:true,subtree:true});
 
 /* ---------- 4. Tableau de bord vendeur : le conseiller de vente ---------- */
-(function(){ const _d=V.dash;
-  V.dash=async function(){ const r=await _d.apply(this,arguments); if(!S.shop||$('#advCard'))return r;
-    const v=$('#view'); if(!v)return r; const ph=v.querySelector('.phead');
+(function(){
+  const _d=V.dash;
+  V.dash=async function(){
+    const view=$('#view'), shopId=S.shop&&S.shop.id;
+    const routeToken=window.__VALEX_ROUTE_RENDER_TOKEN__;
+    const r=await _d.apply(this,arguments);
+    if(!shopId || !isCurrentSellerDashboard(view,shopId,routeToken) || view.querySelector('#advCard'))return r;
+    const ph=view.querySelector('.phead');
     const html='<div class="card enter" id="advCard" style="margin-top:14px"><div class="card__h">'+ico('sparkle',2)+'<h3>Conseiller de vente</h3></div><div class="card__b">'+
       '<p class="t-small">Il lit vos vraies commandes, vos stocks et vos produits, puis vous dit quoi faire. Posez une question ou demandez un point complet.</p>'+
       '<div class="advq" id="advQ">'+['Fais le point sur ma boutique','Pourquoi je ne vends pas ?','Quels produits mettre en avant ?'].map(q=>'<button type="button">'+esc(q)+'</button>').join('')+'</div>'+
       '<div class="field" style="margin:0"><input id="advIn" maxlength="400" placeholder="Votre question (facultatif)"></div>'+
       '<button class="btn btn--pri btn--sm" id="advGo" style="margin-top:10px">Demander au conseiller</button><div class="advout" id="advOut"></div></div></div>';
-    if(ph)ph.insertAdjacentHTML('afterend',html); else v.insertAdjacentHTML('afterbegin',html);
-    $$('#advQ button').forEach(b=>b.onclick=()=>{ $('#advIn').value=b.textContent; $('#advGo').click(); });
-    $('#advGo').onclick=async ()=>{
+    if(ph)ph.insertAdjacentHTML('afterend',html); else view.insertAdjacentHTML('afterbegin',html);
+    const card=view.querySelector('#advCard'), input=card&&card.querySelector('#advIn'), go=card&&card.querySelector('#advGo');
+    if(!card || !input || !go)return r;
+    card.querySelectorAll('#advQ button').forEach(b=>b.onclick=()=>{ input.value=b.textContent; go.click(); });
+    go.onclick=async()=>{
+      if(!isCurrentSellerDashboard(view,shopId,routeToken) || !card.isConnected)return;
       busy('#advGo',true,'Le conseiller lit votre boutique…');
-      const r2=await callAI('seller',{question:$('#advIn').value.trim()}); busy('#advGo',false); if(!r2)return;
-      const f=r2.facts||{}; const row=(l,x)=>'<tr><td>'+l+'</td><td><b>'+x+'</b></td></tr>';
-      $('#advOut').innerHTML='<p>'+esc(r2.answer||'')+'</p>'+
+      const r2=await callAI('seller',{question:input.value.trim()});
+      if(!isCurrentSellerDashboard(view,shopId,routeToken) || !card.isConnected)return;
+      busy('#advGo',false);
+      if(!r2)return;
+      const f=r2.facts||{}, out=card.querySelector('#advOut');
+      if(!out)return;
+      const row=(l,x)=>'<tr><td>'+l+'</td><td><b>'+x+'</b></td></tr>';
+      out.innerHTML='<p>'+esc(r2.answer||'')+'</p>'+
         ((r2.actions||[]).length?'<b>À faire cette semaine :</b><ol>'+r2.actions.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ol>':'')+
         '<table class="measure-tab">'+row('Commandes (30 jours)',f.commandes_30j!=null?f.commandes_30j:'—')+
         row('Argent des commandes livrées (60 jours)',gds(Math.round((f.chiffre_affaires_livre_htg||0)*100)))+
@@ -11513,9 +11612,9 @@ new MutationObserver(()=>{ clearTimeout(window.__m1); window.__m1=setTimeout(aiP
         '</table>'+
         (r2.left!=null?'<p class="t-small" style="margin-top:8px">'+r2.left+' question'+(r2.left>1?'s':'')+' restante'+(r2.left>1?'s':'')+' aujourd\'hui.</p>':'');
     };
-    return r; };
+    return r;
+  };
 })();
-
 /* ---------- 5. Ma boutique : vitrine premium composée par l'IA (Pro) ---------- */
 const VIT_ACC={orange:'#FF6A00',noir:'#111111',vert:'#1E8E5A',bleu:'#1F5F8B',rose:'#D6336C',violet:'#6F42C1'};
 function vitPreview(L){ const ac=VIT_ACC[L.accent]||VIT_ACC.orange;
@@ -12658,7 +12757,7 @@ start().catch(error=>{
 
 })();
 </script>
-<script src="/video-upload.js?v=20261220-upload-idle1" defer></script>
+<script src="/video-upload.js?v=20261221-upload-result2" defer></script>
 <script src="/loading-animations.js?v=20261220-loader1" defer></script>
 <script src="/valex-pro-public.js" defer></script>
 <script type="module" src="/ads.js?v=20261220-kobara-ads1"></script>

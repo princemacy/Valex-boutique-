@@ -7,3 +7,10 @@
 .vpp-price{font-size:34px;font-weight:850;letter-spacing:-.6px;color:var(--vpp-accent);line-height:1.1}.vpp-price small{font-size:15px;color:var(--vpp-text);letter-spacing:0}.vpp-period{font-size:13px;color:var(--vpp-muted);margin:5px 0 13px!important}
 .vpp-spec{list-style:none;padding:0;margin:0 0 15px}.vpp-spec li{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--vpp-line);padding:8px 0;font-size:14px}.vpp-spec b{text-align:right}.vpp-select{margin-top:auto;min-height:46px;border:0;border-radius:11px;background:var(--vpp-accent);color:white;font-weight:750;font-size:15px;padding:10px 14px;cursor:pointer}.vpp-select[aria-pressed=true]{background:#252830}
 .vpp-selected{margin-top:14px;padding:14px;border-radius:12px;background:#f4f4f5;border:1px solid var(--vpp-line);font-size:14px}.vpp-selected[hidden]{display:none}.vpp-warning{margin-top:12px;padding:12px 14px;background:#fff8e8;border:1px solid #f2dfad;border-radius:12px;font-size:13px;color:#65512a}.vpp button:focus-visible{outline:3px solid #252830;outline-offset:3px}
+
+/* Les offres Pro restent lisibles en portrait, y compris lorsque le navigateur Android
+   demande une mise en page de bureau et réduit ensuite le rendu à l'écran. */
+@media(max-width:1000px){
+  .vpp-grid{grid-template-columns:minmax(0,1fr)}
+  .vpp-card{padding:16px}
+}

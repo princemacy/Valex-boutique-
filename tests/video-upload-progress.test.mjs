@@ -30,7 +30,21 @@ test("le téléversement vidéo expose une progression réelle, une estimation e
   assert.ok(css.includes(".feed__add.vx-video-upload-active"));
   assert.ok(css.includes(".vx-video-upload-button-ring"));
   assert.match(html, /video-upload\.css\?v=20261215-upload-ring1/);
-  assert.match(html, /video-upload\.js\?v=20261220-upload-idle1/);
+  assert.match(html, /video-upload\.js\?v=20261221-upload-result2/);
+});
+
+test("les erreurs du serveur vidéo gardent leur vraie cause et la progression attend une confirmation", () => {
+  const uploader = read("site/video-upload.js");
+  assert.match(uploader, /function uploadFailureMessage\(error\)/);
+  assert.match(uploader, /r2_upload_failed/);
+  assert.match(uploader, /video_size_mismatch/);
+  assert.match(uploader, /error\.status = xhr\.status/);
+  assert.match(uploader, /error\.code = typeof payload\.error === "string" \? payload\.error : ""/);
+  assert.match(uploader, /Transfert terminé\. Attente de la confirmation du serveur/);
+  assert.match(uploader, /Transfert terminé\. Le serveur confirme l’enregistrement/);
+  assert.match(uploader, /upload_confirmation_invalid/);
+  assert.match(uploader, /error\.name = "NetworkError"/);
+  assert.doesNotMatch(uploader, /Envoi interrompu\. Vérifiez la connexion puis réessayez/);
 });
 
 test("les notifications système sont facultatives et utilisent le service worker existant", () => {
@@ -49,10 +63,10 @@ test("les notifications système sont facultatives et utilisent le service worke
 test("les nouveaux assets de progression sont versionnés dans le cache PWA", () => {
   const serviceWorker = read("site/sw.js");
   const worker = read("site/_worker.js");
-  assert.match(serviceWorker, /valex-static-v79/);
-  assert.ok(serviceWorker.includes("/video-upload.js?v=20261220-upload-idle1"));
+  assert.match(serviceWorker, /valex-static-v80/);
+  assert.ok(serviceWorker.includes("/video-upload.js?v=20261221-upload-result2"));
   assert.ok(serviceWorker.includes("/video-upload.css?v=20261215-upload-ring1"));
-  assert.match(worker, /valex-static-v79/);
-  assert.ok(worker.includes("/video-upload.js?v=20261220-upload-idle1"));
+  assert.match(worker, /valex-static-v80/);
+  assert.ok(worker.includes("/video-upload.js?v=20261221-upload-result2"));
   assert.ok(worker.includes("/video-upload.css?v=20261215-upload-ring1"));
 });
