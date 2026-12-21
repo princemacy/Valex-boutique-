@@ -444,12 +444,13 @@ test("le Worker ne crée plus de couche squelette superposée au site", () => {
   assert.doesNotMatch(worker, /document\.body\.appendChild\(overlay\)/);
 });
 
-test("les cartes publicitaires utilisent textContent et le vrai nom de boutique", () => {
+test("les publicités utilisent des images accessibles sans légendes visibles", () => {
   const js = site("ads.js");
-  assert.match(js, /node\(doc, "strong", "adcard__title", ad\.title\)/);
-  assert.match(js, /"de " \+ ad\.shopName/);
-  // Le commentaire d'en-tete mentionne innerHTML : on verifie les affectations
-  // reelles, pas le mot dans la documentation du module.
+  assert.match(js, /element\.textContent = text/);
+  assert.match(js, /card\.setAttribute\("aria-label", label\)/);
+  assert.match(js, /String\(ad\.title/);
+  assert.match(js, /ad\.shopName/);
+  assert.doesNotMatch(js, /adcard__title|adcard__note/);
   assert.doesNotMatch(js, /\.innerHTML\s*=/);
   assert.doesNotMatch(js, /insertAdjacentHTML|outerHTML\s*=/);
 });
@@ -2668,7 +2669,7 @@ test("les anciens boutons IA du formulaire produit ne sont plus injectés", () =
   assert.ok(rows.some(([from, to]) => from.includes('id="pDescAI"') && to === "''+"));
 });
 
-test("le Service Worker public est invalidé en version 81", () => {
+test("le Service Worker public est invalidé en version 82", () => {
   const worker = site("_worker.js");
   const sw = site("sw.js");
   assert.match(worker, /valex-static-v82/);
