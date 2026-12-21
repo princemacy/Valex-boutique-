@@ -1937,7 +1937,7 @@ test("le service worker invalide le cache précédent et précache les animation
   assert.ok(embedded.includes("PUBLIC_MEDIA_PATH"), "Worker must serve the approved public media path guard");
   assert.ok(embedded.includes("/partner-dashboard.css?v=20261215-negotiation2"));
   assert.ok(embedded.includes("/partner-dashboard.js?v=20261219-session-guard1"));
-  assert.ok(embedded.includes("/account-messaging.css?v=20261211-5"));
+  assert.ok(embedded.includes("/account-messaging.css?v=20261220-chat-v2a") && embedded.includes("/chat-v2.js?v=20261220-chat-v2a"));
   assert.match(worker, /"\/loading-animations\.css\?v=20261210-4"/);
   assert.match(worker, /"\/loading-animations\.js\?v=20261220-loader1"/);
 });
