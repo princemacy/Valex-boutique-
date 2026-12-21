@@ -1446,7 +1446,7 @@ test("wallet buyer deposits keep the fixed 3% VALEX fee and use Kobara for new d
   assert.ok(!wallet.includes("Retenue VAlex (5 %)"));
   assert.ok(wallet.includes("Crédit net"));
   assert.ok(wallet.includes('const functionName="valex-kobara"'));
-  assert.ok(edge.includes("feeCents = Math.round(amountCents * 300 / 10000)"));
+  assert.match(edge, /const feeCents=Math\.round\(amountCents\*300\/10000\)/);
   assert.ok(edge.includes("charge_amount_cents"));
   assert.ok(edge.includes("net_amount_cents"));
   assert.ok(wallet.includes("Montant du paiement"));
