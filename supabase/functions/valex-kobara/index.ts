@@ -822,15 +822,9 @@ async function adPaymentCreate(req:Request,b:Record<string,unknown>,userId:strin
   if(Date.parse(String(attempt.expires_at))<=Date.now())
     return out({status:"expired",campaign_id:attempt.campaign_id,error:"La tentative publicitaire a expiré. Créez une nouvelle demande."},410,origin);
 
-  const reference=String(attempt.provider_reference||("VALEX-AD-"+attempt.id.replace(/-/g,"")));
-  if(!attempt.provider_reference){
-    const {data:savedRef,error:refError}=await db.from("ad_payment_attempts")
-      .update({provider_reference:reference,updated_at:new Date().toISOString()})
-      .eq("id",attempt.id).eq("provider","kobara").eq("status","created")
-      .select("provider_reference").maybeSingle();
-    if(refError||!savedRef?.provider_reference)
-      return out({status:"review",campaign_id:attempt.campaign_id,error:"La référence du paiement publicitaire n'a pas pu être enregistrée. Aucun paiement n'a été lancé."},503,origin);
-  }
+  // Kobara génère sa référence de paiement. Ne pas inventer une référence marchande
+  // et l'exiger en retour : l'identifiant de tentative VALEX reste la clé d'idempotence.
+  const savedReference=String(attempt.provider_reference??"").trim()||null;
   const [{data:profile},{data:authUser}]=await Promise.all([
     db.from("profiles").select("first_name,last_name,phone").eq("id",userId).maybeSingle(),
     db.auth.admin.getUserById(userId)
@@ -870,6 +864,8 @@ async function adPaymentCreate(req:Request,b:Record<string,unknown>,userId:strin
     raw=await response.json().catch(()=>({}));
   }catch(error){
     console.error("KOBARA_AD_CREATE_NETWORK_UNKNOWN",JSON.stringify({attempt_id:attempt.id,message:error instanceof Error?error.message:"network_error"}));
+    await db.from("ad_payment_attempts").update({status:"review",updated_at:new Date().toISOString()})
+      .eq("id",attempt.id).eq("provider","kobara").eq("status","created");
     return out({status:"review",campaign_id:attempt.campaign_id,error:"La réponse du prestataire de paiement n'a pas pu être confirmée. La tentative est conservée pour rapprochement; ne relancez pas un autre paiement."},503,origin);
   }
   const payment=(raw as any)?.data??(raw as any)?.payment??raw??{};
@@ -878,10 +874,22 @@ async function adPaymentCreate(req:Request,b:Record<string,unknown>,userId:strin
   const responseAmount=payment.amount==null?Number(attempt.amount_cents):moneyCents(payment.amount);
   const responseCurrency=String(payment.currency??"HTG").toUpperCase();
   const responseMethod=String(payment.provider??"moncash").toLowerCase();
-  const responseReference=String(payment.reference??reference);
-  if(!response.ok||!paymentId||!checkout||responseAmount!==Number(attempt.amount_cents)||
-     responseCurrency!=="HTG"||!responseMethod.startsWith("moncash")||responseReference!==reference){
-    console.error("KOBARA_AD_CREATE_INVALID_RESPONSE",JSON.stringify({attempt_id:attempt.id,http_status:response.status,has_payment_id:Boolean(paymentId),has_checkout:Boolean(checkout),amount_match:responseAmount===Number(attempt.amount_cents),currency:responseCurrency,method:responseMethod,reference_match:responseReference===reference}));
+  const responseReference=String(payment.reference??payment.reference_id??"").trim()||savedReference;
+  const invalidResponse=!response.ok||!paymentId||!checkout||
+    responseAmount!==Number(attempt.amount_cents)||responseCurrency!=="HTG"||
+    !responseMethod.startsWith("moncash")||
+    Boolean(savedReference&&responseReference&&savedReference!==responseReference);
+  if(invalidResponse){
+    console.error("KOBARA_AD_CREATE_INVALID_RESPONSE",JSON.stringify({attempt_id:attempt.id,http_status:response.status,has_payment_id:Boolean(paymentId),has_checkout:Boolean(checkout),amount_match:responseAmount===Number(attempt.amount_cents),currency:responseCurrency,method:responseMethod,reference_present:Boolean(responseReference)}));
+    // A provider response may represent a created session even when fields are incomplete.
+    // Keep the attempt locked for manual reconciliation; never trigger another create.
+    await db.from("ad_payment_attempts").update({
+      provider_payment_id:paymentId||null,
+      provider_reference:responseReference,
+      checkout_url:checkout||null,
+      status:"review",
+      updated_at:new Date().toISOString()
+    }).eq("id",attempt.id).eq("provider","kobara").eq("status","created");
     return out({status:"review",campaign_id:attempt.campaign_id,error:"Le prestataire n'a pas confirmé une session publicitaire conforme. La tentative reste en vérification."},502,origin);
   }
   const {data:saved,error:saveError}=await db.from("ad_payment_attempts").update({
@@ -1004,9 +1012,11 @@ async function webhook(req:Request) {
     const rawMethod=String(data.provider??attempt.payment_method??"moncash").toLowerCase();
     if(attempt.payment_method!=="moncash"||!rawMethod.startsWith("moncash"))
       return out({error:"Le moyen de paiement publicitaire ne correspond pas à MonCash."},409);
-    const reference=String(data.reference??attempt.provider_reference??"");
-    if(attempt.provider_reference&&reference!==attempt.provider_reference)
+    const eventReference=String(data.reference??data.reference_id??"").trim();
+    const savedReference=String(attempt.provider_reference??"").trim();
+    if(savedReference&&eventReference&&eventReference!==savedReference)
       return out({error:"La référence de paiement ne correspond pas à la campagne."},409);
+    const reference=eventReference||savedReference||paymentId;
     if(String(data.currency??"HTG").toUpperCase()!=="HTG")
       return out({error:"La devise du paiement publicitaire ne correspond pas à HTG."},409);
     const amount=eventType==="payment.succeeded"?moneyCents(data.amount):Number(attempt.amount_cents);

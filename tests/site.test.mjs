@@ -2839,3 +2839,21 @@ test("les nouvelles campagnes publicitaires passent par Kobara et les anciennes 
   assert.match(migration, /p_method is distinct from 'moncash'/);
   assert.match(paused, /ad_payment_create/);
 });
+
+
+test("Kobara advertising attempts use the provider-generated reference and lock ambiguous responses", () => {
+  const edge = repoFile("supabase/functions/valex-kobara/index.ts");
+  const createStart = edge.indexOf("async function adPaymentCreate");
+  const createEnd = edge.indexOf("async function adPaymentStatus", createStart);
+  const create = edge.slice(createStart, createEnd);
+  const webhookStart = edge.indexOf("async function webhook");
+  const webhookEnd = edge.indexOf("Deno.serve(", webhookStart);
+  const webhook = edge.slice(webhookStart, webhookEnd);
+  assert.match(create, /Idempotency-Key.*valex-ad-/);
+  assert.match(create, /payment\.reference\?\?payment\.reference_id/);
+  assert.doesNotMatch(create, /VALEX-AD-/);
+  assert.doesNotMatch(create, /responseReference!==reference/);
+  assert.match(create, /status:"review"/);
+  assert.match(webhook, /eventReference\|\|savedReference\|\|paymentId/);
+  assert.match(webhook, /valex_ad_payment_attempt_id/);
+});
