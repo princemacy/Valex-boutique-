@@ -162,6 +162,9 @@ begin
   if coalesce((select is_blocked from profiles where id = other), false) then
     raise exception 'ce profil n est pas disponible';
   end if;
+  if chat_is_blocked_between(me, other) then
+    raise exception 'conversation impossible';
+  end if;
 
   k := least(me::text, other::text) || ':' || greatest(me::text, other::text);
   select id into t from chat_threads where direct_key = k;
@@ -173,7 +176,6 @@ begin
     return t;
   end if;
 
-  if chat_is_blocked_between(me, other) then raise exception 'conversation impossible'; end if;
   if coalesce((select show_in_directory from chat_privacy where user_id = other), true) = false then
     raise exception 'ce profil ne peut pas etre trouve dans la recherche de contacts';
   end if;

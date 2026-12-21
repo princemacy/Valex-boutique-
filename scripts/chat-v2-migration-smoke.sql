@@ -158,6 +158,31 @@ BEGIN
   EXCEPTION WHEN SQLSTATE 'P0001' THEN
     NULL;
   END;
+  -- A block must also prevent reopening an already existing direct thread.
+  INSERT INTO public.chat_blocks (blocker_id, blocked_id)
+  VALUES ('22222222-2222-4222-8222-222222222222', '11111111-1111-4111-8111-111111111111');
+  UPDATE public.chat_members
+  SET left_at = now()
+  WHERE thread_id = v_thread
+    AND user_id = '11111111-1111-4111-8111-111111111111';
+
+  BEGIN
+    PERFORM public.chat_start_direct('22222222-2222-4222-8222-222222222222');
+    RAISE EXCEPTION 'Un fil existant doit rester inaccessible lorsqu un participant bloque l autre'
+      USING ERRCODE = 'P0002';
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    NULL;
+  END;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.chat_members
+    WHERE thread_id = v_thread
+      AND user_id = '11111111-1111-4111-8111-111111111111'
+      AND left_at IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'Une tentative de réouverture bloquée ne doit pas réactiver le membre';
+  END IF;
 END
 $requests$;
 
