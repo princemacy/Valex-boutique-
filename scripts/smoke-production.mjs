@@ -205,9 +205,15 @@ async function checkAuthEmailCooldown(browser) {
     if (body?.action === "request") resetRequests += 1;
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, message: "If an account exists, a code was sent." }) });
   });
-  await page.goto(baseUrl + "/#/profil/me", { waitUntil: "domcontentloaded", timeout: 60000 });
+  await page.goto(baseUrl + "/#/compte", { waitUntil: "domcontentloaded", timeout: 60000 });
+  await page.locator("#liEm").waitFor({ state: "visible", timeout: 10000 });
   await page.locator("#liEm").fill("cooldown-test@example.com");
   await page.locator("#forgot").click();
+  await page.waitForFunction(
+    () => location.hash === "#/reinitialiser-mot-de-passe",
+    null,
+    { timeout: 5000 },
+  );
   await page.locator("#resetEmailForm").waitFor({ state: "visible", timeout: 5000 });
   await page.locator("#resetSend").click();
   await page.waitForSelector("#resetCodeForm", { timeout: 10000 });
