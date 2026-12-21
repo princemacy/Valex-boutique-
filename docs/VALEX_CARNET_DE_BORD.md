@@ -928,4 +928,165 @@ Cette règle générale remplace toute description antérieure qui attribuerait 
 **Consigne en vigueur :** pendant cette phase, consigner et examiner les signalements uniquement. Ne pas corriger le code, ne pas relancer la publication de la vidéo réelle et ne pas modifier/supprimer son enregistrement ou son fichier avant l'instruction explicite du propriétaire.
 
 **État :** deuxième signalement ajouté au cahier de bord le 21 décembre 2026. Aucun code, fichier vidéo, enregistrement de publication, solde ou donnée de production n'a été modifié par cette inscription.
+## 2026-12-21 — Nouveau lot de signalements : accueil, chargement et publication de produits
 
+**Consigne explicite du propriétaire — phase de recensement uniquement :** vérifier les signalements, distinguer les constats du code des comportements à reproduire, et consigner les demandes dans ce cahier. **Ne corriger aucun code, ne créer aucune PR corrective, ne fusionner, ne déployer et ne modifier aucune donnée de production pendant cette phase.**
+
+### 1. Accueil — nombre et présentation des catégories sur téléphone et ordinateur
+
+**Signalement / demande du propriétaire :**
+- La zone des catégories située sous la zone des publicités ne présente pas suffisamment de catégories.
+- Le propriétaire souhaite davantage de catégories aussi bien sur ordinateur que sur téléphone.
+- Sur téléphone, les catégories doivent pouvoir être parcourues par glissement horizontal vers la gauche et vers la droite, sans devoir revenir en arrière ni perdre l'accès au reste de la page.
+- Sur ordinateur, la présentation doit occuper davantage la largeur disponible, afficher davantage de catégories à l'écran et mieux remplir l'espace, au lieu de conserver des colonnes étroites comme sur petit écran.
+- La liste doit rester utile et cohérente : lors de la revue du catalogue, examiner les catégories réellement actives et les sous-catégories pertinentes, éviter les doublons et ne pas inventer de catégories sans contenu ou justification.
+
+**Vérification statique de main (lecture seule) :**
+- Dans site/index.html, l'accueil construit le bandeau de catégories à partir de S.rayons et génère un élément .catgrid avec une entrée par rayon chargé.
+- Le style actuel de .catgrid utilise deux rangées, des colonnes automatiques fixes de 76 px et overflow-x:auto. Le style des sous-catégories .subgrid utilise également des colonnes fixes d'environ 78 px et un débordement horizontal.
+- Les règles consultées ne montrent pas de mise en page desktop spécifique pour élargir la grille ou augmenter le nombre de catégories visibles simultanément.
+- Le défilement horizontal est déjà prévu par le CSS de .catgrid. Il reste à vérifier sur les appareils réels que le geste fonctionne bien dans le contexte de la page et que toutes les catégories actives attendues sont effectivement chargées.
+
+**Travail à effectuer lors de la phase de correction :**
+1. Contrôler la liste réelle des rayons et sous-catégories actifs, leur ordre, les doublons, les catégories vides et les éventuelles limites de chargement.
+2. Déterminer les catégories supplémentaires qui ont une véritable utilité pour le catalogue, puis compléter la taxonomie à partir des données et besoins réels.
+3. Conserver une navigation horizontale tactile fluide sur téléphone.
+4. Prévoir sur ordinateur une grille ou une répartition responsive qui exploite réellement la largeur disponible et affiche davantage d'entrées sans étirement disproportionné des images ou des libellés.
+5. Tester les deux formats, les libellés longs, le changement de langue et le chargement des images.
+
+**Qualification :** amélioration d'interface et de couverture du catalogue demandée. Le manque de catégories est signalé par le propriétaire; la quantité exacte de catégories réellement actives devra être vérifiée dans les données au moment de l'audit. Aucune donnée de catalogue n'a été modifiée.
+
+### 2. Accueil — bandeau clair/jaune des avantages au-dessus des publicités
+
+**Signalement / demande du propriétaire :**
+- Le bandeau qui présente notamment « Paiement centralisé VAlex », « Boutiques contrôlées » et « Code de réception » est correctement présenté sur téléphone selon le propriétaire.
+- Sur ordinateur, les textes et avantages restent regroupés vers un bord et ne se répartissent pas suffisamment sur la largeur du bandeau. Le déplacement/ défilement attendu n'est pas visible sur ordinateur.
+- Le propriétaire demande que le bandeau exploite la largeur disponible, que les phrases soient mieux espacées et visuellement réparties, tout en restant dans une seule bande horizontale. Le comportement mobile déjà satisfaisant doit être préservé.
+
+**Vérification statique de main (lecture seule) :**
+- Dans site/index.html, le bandeau est construit avec la classe .promise et contient les trois avantages ci-dessus.
+- Le CSS actuel définit un conteneur flex avec un écart fixe de 14 px, overflow-x:auto et des éléments internes en white-space:nowrap.
+- Les règles examinées ne prévoient pas de disposition particulière pour ordinateur ni de défilement animé/continu de ces avantages.
+- Ce constat correspond à une absence d'adaptation desktop dans les règles consultées; le comportement exact sur le navigateur de production reste à vérifier.
+
+**Travail à effectuer lors de la phase de correction :**
+- Faire utiliser toute la largeur du bandeau sur ordinateur, avec des espacements équilibrés entre les phrases et une bonne lisibilité.
+- Préserver le format sur une seule ligne et le défilement horizontal tactile sur téléphone.
+- Vérifier le comportement sur écran large, petit ordinateur, tablette et téléphone, en français et en créole.
+- Ne pas confondre ce bandeau d'avantages avec le carrousel des publicités situé plus bas.
+
+**Qualification :** amélioration responsive demandée; défaut desktop signalé par le propriétaire et cohérent avec les styles consultés. Aucun style n'a été modifié.
+
+### 3. Navigation entre les pages — ancien contenu encore visible après changement de page
+
+**Signalement du propriétaire :**
+- Lorsqu'il quitte une page pour en ouvrir une autre, le chargement peut sembler incomplet.
+- Exemple observé : depuis l'accueil, il ouvre la page Compte. Le haut de l'interface affiche déjà « Compte », mais une partie importante du contenu de l'accueil demeure visible en dessous.
+- Le propriétaire décrit un mélange entre l'en-tête de la page demandée et le contenu de la page précédente. Il ne connaît pas encore la cause exacte.
+
+**Vérification statique de main (lecture seule) — piste technique étayée :**
+- Le routeur principal dans site/index.html met à jour les éléments de navigation et l'en-tête, puis appelle la vue correspondant à la route.
+- Pour un compte connecté, la fonction V.account() affiche d'abord l'en-tête « Compte », lance ensuite plusieurs lectures de données en parallèle (commandes, favoris, suivis, adresses et informations de boutique), et ne remplace le contenu central avec this.set(...) qu'après la fin de ces requêtes.
+- Pendant que ces requêtes sont en attente, le contenu central de la page précédente peut donc rester dans le DOM alors que le titre et l'en-tête ont déjà changé. Ce mécanisme correspond précisément au symptôme décrit.
+- Dans site/loading-animations.js, le masque global de chargement est déclenché au changement de route. Son observateur surveille les mutations de #view, mais un délai de repli de 4 secondes peut le masquer lorsqu'aucun changement de contenu n'a encore été observé.
+- La logique actuelle repose donc sur un masque global et sur la détection de mutations du DOM; elle ne garantit pas, à elle seule, que l'ancien contenu soit remplacé par une structure de chargement propre à la nouvelle page avant que l'en-tête change.
+- Cette lecture de code identifie une cause plausible et un chemin précis à tester. Le comportement complet doit encore être reproduit dans le navigateur, notamment avec des réponses réseau lentes et rapides.
+
+**Proposition du propriétaire pour le futur système de chargement — à respecter et à évaluer, sans l'implémenter maintenant :**
+1. Dès le clic vers une autre page, préparer immédiatement le squelette correspondant à la page cible, sans laisser apparaître le contenu de l'ancienne page sous le nouvel en-tête.
+2. Afficher par-dessus ce contenu l'animation de chargement VAlex/connexion pendant la transition.
+3. Maintenir cette animation jusqu'à ce que la page cible soit réellement chargée à 100 % et prête à être affichée, et non simplement jusqu'à ce que le titre ou une première partie du DOM ait changé.
+4. Lorsque l'animation se retire, laisser apparaître le squelette de la page cible déjà préparé.
+5. Le squelette doit correspondre avec une très grande précision à la page finale : structure, dimensions, alignements, espaces, cartes, images, titres, boutons, lignes de texte, onglets et détails visuels. Le propriétaire exige que les squelettes ne soient pas des blocs génériques approximatifs.
+6. Le squelette doit conserver son animation/clignotement environ 3 secondes après que la page soit prête, avec une durée maximale de 5 secondes, puis laisser place au contenu réel. Cette temporisation doit être vérifiée pour ne pas bloquer indéfiniment l'accès à la page.
+7. Prévoir un traitement d'erreur explicite : si la page cible ne termine pas son chargement, afficher un état d'erreur ou une possibilité de réessayer plutôt que de laisser l'ancien contenu ou un chargement trompeur.
+
+**Autre constat statique à examiner :**
+- site/loading-animations.js met actuellement en place un masque global translucide avec l'animation du sac VAlex.
+- Dans site/_worker.js, la transformation du script principal remplace des appels de squelettes historiques par un marqueur caché et tente facultativement d'appeler window.__vaSkeletonKit.show(...).
+- Aucune définition de ce kit n'a été trouvée dans les deux fichiers principaux examinés (site/index.html et site/_worker.js). Il faut donc vérifier le HTML réellement servi et les scripts complémentaires afin de déterminer quel squelette apparaît effectivement en production.
+- La fonction skeleton(...) existe dans le code source consulté, mais sa présence dans le fichier ne suffit pas à prouver qu'un squelette détaillé est rendu après transformation par le Worker.
+
+**Vérifications obligatoires lors de l'audit :**
+- Reproduire au minimum accueil → Compte, Compte → Accueil, accueil → une page boutique/vendeur, et plusieurs transitions rapides successives.
+- Tester avec réseau rapide, réseau ralenti, perte momentanée de connexion et réponses serveur en erreur.
+- Relever l'ordre réel des changements d'en-tête, de route, de contenu de #view et de masquage de l'animation.
+- Vérifier qu'une ancienne requête terminée tardivement ne peut pas réécrire le contenu d'une route plus récente.
+- Tester les squelettes page par page et comparer leurs dimensions et leur structure à la page finale.
+
+**Priorité provisoire : élevée — cohérence de navigation et impression de chargement incomplet.** La piste V.account()/Promise.all et le délai de repli de 4 secondes sont identifiés dans le code; la reproduction de bout en bout reste à faire.
+
+### 4. Publication d'un produit — demander l'image comme toute première étape
+
+**Demande du propriétaire :**
+- Lorsqu'un vendeur commence à publier un produit, la première étape doit lui demander de sélectionner ou d'ajouter l'image du produit.
+- L'image doit donc venir avant les étapes de nom, détails, variantes, prix et publication, et non être reléguée à une étape ultérieure.
+
+**Vérification statique de main (lecture seule) :**
+- Le parcours de publication préparé par site/_worker.js déclare actuellement les étapes dans cet ordre : Produit, Détails, Variantes, Photos, Prix, Publier.
+- La sélection des photos générales apparaît donc après les étapes Produit, Détails et Variantes dans le parcours consulté.
+- Le propriétaire demande un changement explicite de cet ordre. Le présent constat ne modifie pas le formulaire.
+
+**Travail à effectuer lors de la phase de correction :**
+1. Revoir le parcours pour faire de la sélection de l'image la première étape.
+2. Vérifier les conséquences de cette image sur la classification automatique, la suggestion de catégorie et la prévisualisation.
+3. Conserver la possibilité de corriger la catégorie et les informations proposées automatiquement.
+4. Vérifier l'édition d'un produit existant, les produits sans image, l'échec d'upload, les formats et tailles acceptés, ainsi que le retour à l'étape précédente.
+5. Contrôler le flux complet vendeur → publication → carte publique → fiche produit acheteur, sans inventer ni publier de produit réel pendant les essais.
+
+**Qualification :** demande d'amélioration du parcours de publication, confirmée par l'ordre actuellement présent dans le code consulté. Aucun produit ni fichier image n'a été modifié.
+
+### 5. Produits numériques — impossibilité signalée de publier des e-books et des formations
+
+**Signalement du propriétaire :**
+- Lorsqu'il essaie de publier un produit numérique, il ne parvient pas à publier des e-books ou des formations.
+- Il souhaite que VAlex innove et permette de proposer ce type de produit, au lieu de limiter le parcours aux produits physiques classiques.
+
+**Vérification statique initiale (lecture seule) :**
+- Dans les éléments examinés — parcours de publication de site/index.html et site/_worker.js, ainsi que supabase/functions/valex-product-api/index.ts — aucun parcours clairement identifiable et dédié à la publication, à la vente et à la livraison d'un e-book ou d'une formation n'a été trouvé.
+- Cette recherche ciblée ne suffit pas à prouver qu'aucun champ ou traitement n'existe ailleurs dans le dépôt. Le blocage concret signalé par le propriétaire doit être reproduit avec des données de test et le schéma complet doit être audité.
+
+**Étude nécessaire lors de la phase de correction :**
+1. Définir clairement les types de produits numériques à prendre en charge, au minimum e-books et formations, sans les mélanger aux produits physiques.
+2. Examiner le formulaire vendeur, les catégories, les champs de produit, les validations, l'API, le stockage et les règles d'accès.
+3. Définir le parcours d'achat côté client et la manière dont l'acheteur autorisé accède au contenu après confirmation du paiement VAlex.
+4. Prévoir la protection des fichiers et contenus achetés contre l'accès public non autorisé, le partage accidentel de liens privés et la livraison à un acheteur non autorisé.
+5. Définir la présentation publique, le prix, les informations du contenu, les mises à jour éventuelles et les modalités de livraison propres à chaque format.
+6. Traiter les formations comme un format qui peut nécessiter plusieurs leçons ou ressources, et pas seulement comme une photo ou un fichier joint à un produit physique.
+7. Vérifier les conséquences sur commandes, historique d'achat, remboursements internes VAlex, support et espace acheteur.
+
+**Priorité provisoire : élevée — capacité commerciale et type de produit manquant.** Le propriétaire signale l'impossibilité d'effectuer ces publications; l'absence d'un parcours numérique dédié est une première observation dans le périmètre de code examiné, à confirmer par audit complet du modèle et du flux.
+
+### 6. Formulaire produit — gel/blocage au choix « 1 pièce » ou « Ensemble »
+
+**Signalement du propriétaire :**
+- Dans le formulaire de publication, à l'étape 2, il choisit entre un produit vendu en une seule pièce et un ensemble composé de plusieurs pièces.
+- À ce moment, l'interface se bloque : il ne peut plus continuer à utiliser le site.
+- Le propriétaire indique que le problème persiste même après avoir redémarré le site et que l'application reste ensuite bloquée.
+- Le parcours est donc considéré comme bloquant pour la création d'un produit.
+
+**Vérification statique de main (lecture seule) :**
+- Le code injecté par site/_worker.js crée les choix radio « 1 pièce » et « Ensemble », puis gère le changement avec un gestionnaire d'événement change délégué sur le formulaire.
+- Lors du changement, ce gestionnaire met à jour l'état de composition, affiche ou masque la liste des pièces et reconstruit les lignes de pièces.
+- Le fichier tests/product-composition-toggle.test.mjs contient deux tests statiques qui vérifient la présence de cette structure et de certains comportements attendus.
+- Ces tests vérifient principalement des motifs de code et la structure du gestionnaire. Ils ne constituent pas une reproduction réelle dans un navigateur et ne démontrent pas que le formulaire fonctionne sans blocage sur Android ou ordinateur.
+- La cause du gel n'est donc pas confirmée par cette lecture statique. Le fait que le code contienne un gestionnaire et des tests statiques n'invalide pas le symptôme rapporté.
+
+**Vérifications obligatoires lors de l'audit :**
+1. Reproduire les deux choix séparément, puis passer plusieurs fois de « 1 pièce » à « Ensemble » et inversement.
+2. Tester l'ajout, la modification et la suppression des lignes de pièces.
+3. Vérifier les erreurs JavaScript, les exceptions, les événements du formulaire, les mutations DOM, les valeurs de l'état et les données conservées lors du changement d'étape.
+4. Vérifier qu'aucun gestionnaire ne remplace ou ne détruit un panneau parent, ne crée des identifiants dupliqués et ne laisse des références DOM invalides.
+5. Vérifier si le blocage reste présent après un retour arrière, une navigation vers une autre page et un rechargement, sans supprimer ni réinitialiser les données réelles du propriétaire.
+6. Tester sur téléphone Android et ordinateur avec un produit brouillon de test, sans publier de produit ni modifier le stock réel.
+7. Ajouter un test navigateur de comportement, pas seulement des assertions de texte source, une fois la cause isolée.
+
+**Priorité provisoire : critique pour le parcours vendeur — formulaire de publication bloqué.** Le symptôme est rapporté par le propriétaire, mais la cause technique doit être reproduite. Ne pas utiliser le compte ou les produits réels pour provoquer volontairement le blocage.
+
+### État général et limites de cette inspection
+
+- Tous les constats techniques ci-dessus proviennent d'une lecture seule de la branche main du dépôt officiel princemacy/Valex-boutique-.
+- Les problèmes décrits par le propriétaire sont consignés comme signalements; les observations de code sont séparées des comportements qui nécessitent une reproduction dans le navigateur.
+- Aucun fichier applicatif, formulaire, catégorie, produit, image, compte, commande, solde, paiement ou donnée de production n'a été modifié.
+- Aucun test de publication réelle, aucun achat, aucun transfert, aucun remboursement, aucune migration et aucun déploiement n'a été lancé.
+- **Consigne maintenue : ne rien corriger pour le moment.** Le présent commit ne met à jour que le cahier central. Attendre une instruction explicite du propriétaire avant de commencer la phase de correction.
