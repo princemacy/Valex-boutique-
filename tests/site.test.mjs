@@ -2882,6 +2882,8 @@ test("la messagerie principale utilise Chat V2 tout en conservant l'ancien parco
   assert.match(module, /chat_search_contacts/);
   assert.match(module, /can_message/);
   assert.match(module, /chat_start_direct/);
+  assert.match(module, /chat_is_blocked_in_thread/);
+  assert.match(module, /blockCheckFailed/);
   assert.match(module, /chat_last_seen/);
   assert.match(module, /chat_touch_presence/);
   assert.match(module, /chat_thread_members/);
@@ -2916,6 +2918,10 @@ test("la migration Chat V2 ajoute la recherche par numéro, la confidentialité 
   assert.match(sql, /chat_mark_delivered_until/i);
   assert.match(sql, /chat_mark_read_until/i);
   assert.match(sql, /chat_is_blocked_between/i);
+  assert.match(sql, /chat_is_blocked_in_thread/i);
+  assert.match(sql, /p_thread uuid[\s\S]*p_other uuid/i);
+  assert.match(sql, /grant execute on function public\.chat_is_blocked_in_thread\(uuid, uuid\) to authenticated/i);
+  assert.match(sql, /errcode = '42501'/i);
   assert.doesNotMatch(sql, /drop table|truncate table|delete from public\.chat_messages/i);
 });
 

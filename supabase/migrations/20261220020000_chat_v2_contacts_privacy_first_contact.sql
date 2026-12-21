@@ -480,4 +480,52 @@ revoke all on function public.chat_mark_read_until(uuid, bigint) from public, an
 grant execute on function public.chat_mark_delivered_until(uuid, bigint) to authenticated, service_role;
 grant execute on function public.chat_mark_read_until(uuid, bigint) to authenticated, service_role;
 
+
+-- The browser may check a block state only inside an existing direct thread.
+-- This deliberately narrow SECURITY DEFINER RPC does not expose the block graph.
+create or replace function public.chat_is_blocked_in_thread(
+  p_thread uuid,
+  p_other uuid
+)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = pg_catalog, public, auth, private, pg_temp
+as $function$
+declare
+  v_me uuid := auth.uid();
+begin
+  if v_me is null or p_other is null or p_other = v_me then
+    raise exception using
+      errcode = '42501',
+      message = 'conversation indisponible';
+  end if;
+
+  if not exists (
+    select 1
+    from public.chat_threads th
+    join public.chat_members mine
+      on mine.thread_id = th.id
+     and mine.user_id = v_me
+     and mine.left_at is null
+    join public.chat_members other_member
+      on other_member.thread_id = th.id
+     and other_member.user_id = p_other
+     and other_member.left_at is null
+    where th.id = p_thread
+      and th.kind = 'direct'
+  ) then
+    raise exception using
+      errcode = '42501',
+      message = 'conversation indisponible';
+  end if;
+
+  return public.chat_is_blocked_between(v_me, p_other);
+end
+$function$;
+
+revoke all on function public.chat_is_blocked_in_thread(uuid, uuid) from public, anon;
+grant execute on function public.chat_is_blocked_in_thread(uuid, uuid) to authenticated;
+
 commit;

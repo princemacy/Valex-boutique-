@@ -161,6 +161,24 @@ BEGIN
   -- A block must also prevent reopening an already existing direct thread.
   INSERT INTO public.chat_blocks (blocker_id, blocked_id)
   VALUES ('22222222-2222-4222-8222-222222222222', '11111111-1111-4111-8111-111111111111');
+
+  IF NOT has_function_privilege('authenticated', 'public.chat_is_blocked_in_thread(uuid,uuid)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Le rôle authenticated doit pouvoir vérifier le blocage dans sa conversation';
+  END IF;
+  IF has_function_privilege('anon', 'public.chat_is_blocked_in_thread(uuid,uuid)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Le rôle anon ne doit pas pouvoir vérifier les blocages';
+  END IF;
+  IF public.chat_is_blocked_in_thread(v_thread, '22222222-2222-4222-8222-222222222222') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Un participant doit pouvoir détecter un blocage dans sa conversation directe';
+  END IF;
+
+  BEGIN
+    PERFORM public.chat_is_blocked_in_thread(v_thread, '33333333-3333-4333-8333-333333333333');
+    RAISE EXCEPTION 'Un participant ne doit pas consulter le statut de blocage d''un compte hors de ce fil'
+      USING ERRCODE = 'P0002';
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    NULL;
+  END;
   UPDATE public.chat_members
   SET left_at = now()
   WHERE thread_id = v_thread

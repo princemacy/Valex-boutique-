@@ -60,4 +60,4 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f scripts/chat-v2-migration-smoke.sql
       - name: Verify Chat V2 RPCs and indexes
         run: |
-          psql -v ON_ERROR_STOP=1 -c "select to_regprocedure('public.chat_search_contacts(text)'), to_regprocedure('public.chat_start_direct(uuid)'), to_regprocedure('public.chat_mark_delivered_until(uuid,bigint)'), to_regprocedure('public.chat_mark_read_until(uuid,bigint)'), to_regclass('public.chat_messages_client_msg_id_uidx'), to_regclass('public.profiles_chat_phone_prefix_idx');"
+          psql -v ON_ERROR_STOP=1 -c "select to_regprocedure('public.chat_search_contacts(text)'), to_regprocedure('public.chat_start_direct(uuid)'), to_regprocedure('public.chat_mark_delivered_until(uuid,bigint)'), to_regprocedure('public.chat_mark_read_until(uuid,bigint)'), to_regprocedure('public.chat_is_blocked_in_thread(uuid,uuid)'), to_regclass('public.chat_messages_client_msg_id_uidx'), to_regclass('public.profiles_chat_phone_prefix_idx');"

@@ -490,9 +490,19 @@ export async function openThread(ctx, threadId) {
   }
 
   let blocked = false;
+  let blockCheckFailed = false;
   if (thread.kind === "direct" && other) {
-    const blockResult = await ctx.sb.rpc("chat_is_blocked_between", { a: user.id, b: other.user_id });
-    blocked = Boolean(blockResult.data);
+    const blockResult = await ctx.sb.rpc("chat_is_blocked_in_thread", {
+      p_thread: threadId,
+      p_other: other.user_id
+    });
+    if (blockResult.error) {
+      // Fail closed if the server cannot verify the relationship's block state.
+      blocked = true;
+      blockCheckFailed = true;
+    } else {
+      blocked = Boolean(blockResult.data);
+    }
   }
   const ownMember = await ctx.sb.from("chat_members").select("accepted")
     .eq("thread_id", threadId).eq("user_id", user.id).maybeSingle();
@@ -562,7 +572,12 @@ export async function openThread(ctx, threadId) {
     if (attach) attach.disabled = locked;
     if (record) record.disabled = locked;
     if (awaitingNode) awaitingNode.hidden = !waitingForReply;
-    if (blockedNode) blockedNode.hidden = !blocked;
+    if (blockedNode) {
+      blockedNode.hidden = !blocked;
+      blockedNode.textContent = blockCheckFailed
+        ? "Impossible de vérifier le statut de blocage. Actualisez la conversation avant d'envoyer un message."
+        : "Cette conversation est bloquée. Aucun nouveau message ne peut être envoyé.";
+    }
     if (composer) composer.classList.toggle("is-disabled", locked);
   }
 
@@ -882,6 +897,7 @@ export async function openThread(ctx, threadId) {
         }, { onConflict: "blocker_id,blocked_id" });
         if (error) throw error;
         blocked = true;
+        blockCheckFailed = false;
         updateComposerState();
         ctx.toast("Contact bloqué.");
       } catch (error) {
