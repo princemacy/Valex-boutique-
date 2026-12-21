@@ -83,7 +83,7 @@ test("new shops trigger immediate AI review and display the under-12-hour target
   const site = read("site/index.html");
   assert.match(site, /valex-shop-review/);
   assert.match(site, /moins de 12 h/);
-  assert.match(site, /les cas incertains restent privés/);
+  assert.match(site, /[Ll]es cas incertains restent privés/);
   assert.match(site, /activation commerciale automatique/);
 });
 

@@ -181,7 +181,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v76/);
+  assert.match(sw, /valex-static-v77/);
   assert.doesNotMatch(sw, /valex-static-v57/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v9/);
@@ -189,7 +189,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(sw, /valex-static-v(56|57|58|59|60)/);
   assert.doesNotMatch(sw, /valex-static-v4["\']/);
   assert.doesNotMatch(sw, /valex-static-v3["\']/);
-  for (const asset of ["/locale.js", "/account-programs.js", "/account-messaging.css?v=20261211-5", "/chat-viewport.js?v=20261211-2", "/pwa.js?v=20261211-force-update", "/video-upload.js?v=20261215-upload-ring1", "/video-upload.css?v=20261215-upload-ring1", "/moncash.svg", "/natcash.svg"]) {
+  for (const asset of ["/locale.js", "/account-programs.js", "/account-messaging.css?v=20261211-5", "/chat-viewport.js?v=20261211-2", "/pwa.js?v=20261220-install-dismiss1", "/video-upload.js?v=20261220-upload-idle1", "/video-upload.css?v=20261215-upload-ring1", "/moncash.svg", "/natcash.svg"]) {
     assert.ok(sw.includes(asset), `asset PWA attendu : ${asset}`);
   }
   assert.match(sw, /request\.mode === "navigate"/);
@@ -422,9 +422,9 @@ test("le kreyòl reste la langue initiale sans bouton visible de changement de l
   assert.match(locale, /function setLanguage\(value\)/);
   assert.match(locale, /translateRoot\(document\.body\)/);
   assert.match(locale, /language:\s*language/);
-  assert.match(sw, /valex-static-v76/);
+  assert.match(sw, /valex-static-v77/);
   assert.match(sw, /locale\.js\?v=20261219-no-language-toggle1/);
-  assert.match(worker, /valex-static-v76/);
+  assert.match(worker, /valex-static-v77/);
   assert.match(worker, /locale\.js\?v=20261219-no-language-toggle1/);
 });
 
@@ -818,8 +818,16 @@ test("les informations de paiement restent vérifiées et le nouvel assistant ne
   const faq = site("faq.html");
   const hub = site("ai-hub.js");
   const edge = repoFile("supabase/functions/valex-ai/index.ts");
-  assert.match(faq, /paiement VAlex via MonCash est activé en production/);
-  assert.match(faq, /Ne transférez jamais d'argent directement au numéro personnel d'un vendeur/);
+  assert.match(faq, /MonCash et NatCash peuvent être proposés via Tranzak/);
+  assert.match(faq, /statut « Payé » apparaît dans votre compte VAlex/);
+  assert.match(faq, /gratuites jusqu'au 31 décembre 2026 inclus/);
+  assert.ok(faq.includes("https://apropos.valexboutique.store/#gratuite"));
+  assert.doesNotMatch(faq, /paiement VAlex via MonCash est activé en production|NatCash n'est pas proposé/);
+  for (const jargon of ["webhook", "côté serveur", "America/Port-au-Prince", "registre comptable distinct", "QG", "depuis l'API"]) {
+    assert.equal(faq.includes(jargon), false, "terme technique encore présent : " + jargon);
+  }
+  assert.match(faq, /N'effectuez aucun transfert direct au numéro personnel d'un vendeur/);
+  assert.match(faq, /Les frais VALEX documentés sont de 3 % sur une recharge/);
   assert.doesNotMatch(faq, /Kobara/i);
   assert.doesNotMatch(hub, /Kobara|MonCash|Utilisez le paiement direct au vendeur/i);
   assert.match(edge, /faits de configuration en direct/);
@@ -1054,7 +1062,9 @@ test("les contenus publics et les erreurs de paiement ne révèlent pas les dét
 
   const worker = site("_worker.js");
   assert.doesNotMatch(worker, /Paiement centralisé VAlex \\(Kobara\\)|Kobara confirme avant|via Kobara lorsque|fonds du vendeur restent bloqués|l'argent est gardé jusqu'à la livraison/i);
-  assert.match(worker, /online:'Paiement centralisé VAlex'/);
+  const html = site("index.html");
+  assert.ok(html.includes("const PAY_LABEL={cash:'Espèces à la livraison',moncash:'MonCash',natcash:'NatCash',online:'MonCash en ligne (VAlex)'};"));
+  assert.match(worker, /PAY_LABEL\[o\.payment_method\]/);
   assert.match(worker, /const methods=ONLINE_PAY\?\['moncash','natcash'\]:\[\]/);
   assert.match(worker, /if\(!\['moncash','natcash'\]\.includes\(method\)\)/);
   assert.doesNotMatch(worker, /const methods=ONLINE_PAY\?\['moncash'\]:\[\]/);
@@ -1279,7 +1289,7 @@ test("les défis influenceurs à paliers sont reliés au Worker, à Supabase et 
   assert.match(challenge, /influencer_campaign_close/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /influencer-challenges\.js\?v=20261211-tiered1/);
-  assert.match(sw, /valex-static-v76/);
+  assert.match(sw, /valex-static-v77/);
   assert.match(wrangler, /binding = "MEDIA_BUCKET"/);
   assert.match(wrangler, /bucket_name = "valexboutique"/);
   assert.doesNotMatch(sw, /valex-static-v23/);
@@ -1916,9 +1926,9 @@ test("la création de boutique explique clairement le conflit de numéro et resp
 
 test("le service worker invalide le cache précédent et précache les animations", () => {
   const worker = site("sw.js");
-  assert.match(worker, /const CACHE = "valex-static-v76"/);
+  assert.match(worker, /const CACHE = "valex-static-v77"/);
   const embedded = site("_worker.js");
-  assert.ok(embedded.includes("valex-static-v76"), "Worker must serve the current PWA cache version");
+  assert.ok(embedded.includes("valex-static-v77"), "Worker must serve the current PWA cache version");
   const embeddedStart = embedded.indexOf("const VALEX_SW_SOURCE=");
   const embeddedEnd = embedded.indexOf(";\n\n/* R2 video pipeline", embeddedStart);
   assert.ok(embeddedStart >= 0 && embeddedEnd > embeddedStart, "Worker embeds its service worker source");
@@ -2100,7 +2110,7 @@ test("les ressources partenaires sont versionnées et le cache PWA est invalidé
   const sw = site("sw.js");
   assert.ok(html.includes("/partner-dashboard.js?v=20261219-session-guard1"));
   assert.ok(html.includes("/partner-dashboard.css?v=20261215-negotiation2"));
-  assert.ok(sw.includes('const CACHE = "valex-static-v76"'));
+  assert.ok(sw.includes('const CACHE = "valex-static-v77"'));
   assert.ok(sw.includes("/partner-dashboard.css?v=20261215-negotiation2"));
 });
 
@@ -2507,7 +2517,7 @@ test("le Worker relie les outils de publication aux étapes et respecte les droi
 
 test("le service worker invalide le shell antérieur à l’assistant de publication", () => {
   const sw = site("sw.js");
-  assert.match(sw, /valex-static-v76/);
+  assert.match(sw, /valex-static-v77/);
 });
 
 test("le parcours vendeur conserve un ordre unique et enregistre les variantes avant les images", () => {
@@ -2602,11 +2612,11 @@ test("les anciens boutons IA du formulaire produit ne sont plus injectés", () =
   assert.ok(rows.some(([from, to]) => from.includes('id="pDescAI"') && to === "''+"));
 });
 
-test("le Service Worker public est invalidé en version 75", () => {
+test("le Service Worker public est invalidé en version 77", () => {
   const worker = site("_worker.js");
   const sw = site("sw.js");
-  assert.match(worker, /valex-static-v76/);
-  assert.match(sw, /valex-static-v76/);
+  assert.match(worker, /valex-static-v77/);
+  assert.match(sw, /valex-static-v77/);
   assert.doesNotMatch(worker, /valex-static-v70/);
   assert.doesNotMatch(sw, /valex-static-v70/);
 });
@@ -2668,10 +2678,103 @@ test("le panier et les fiches publiques affichent les frais appliqués à l'ache
   assert.ok(rows.some(([from,to]) => from.includes("dfee!=null") && to.includes("shipFor([{products:pr}],dl")));
 });
 
-test("les paramètres de livraison sont mis à jour avec le cache public v75", () => {
+test("les paramètres de livraison sont mis à jour avec le cache public v77", () => {
   const worker = site("_worker.js"), sw = site("sw.js");
-  assert.match(worker, /valex-static-v76/);
-  assert.match(sw, /valex-static-v76/);
+  assert.match(worker, /valex-static-v77/);
+  assert.match(sw, /valex-static-v77/);
   assert.doesNotMatch(worker, /valex-static-v72/);
   assert.doesNotMatch(sw, /valex-static-v72/);
+});
+
+
+test("le Worker transforme réellement le checkout actuel et échoue sans revenir au paiement vendeur", () => {
+  const html = site("index.html");
+  const worker = site("_worker.js");
+  const supabase = html.indexOf("supabase.js");
+  const scriptStart = html.indexOf("<script>", supabase);
+  const scriptEnd = html.indexOf("</script>", scriptStart);
+  assert.ok(supabase >= 0 && scriptStart >= 0 && scriptEnd > scriptStart, "script principal trouvé");
+  const inline = html.slice(scriptStart + 8, scriptEnd);
+
+  const checkoutStart = worker.indexOf("const checkoutHandler=");
+  const cleanStart = worker.indexOf("function cleanLegacySkeletonAppSource", checkoutStart);
+  const patchStart = worker.indexOf("function patchMainInlineScript(source){", cleanStart);
+  const productPatchStart = worker.indexOf("function patchProductPublishingUX(source)", patchStart);
+  assert.ok(checkoutStart >= 0 && cleanStart > checkoutStart && patchStart > cleanStart && productPatchStart > patchStart,
+    "fonctions de transformation du checkout présentes");
+
+  const definitions = worker.slice(checkoutStart, cleanStart) +
+    worker.slice(cleanStart, patchStart) +
+    worker.slice(patchStart, productPatchStart);
+  const transform = new Function("source", definitions + "; return patchMainInlineScript(source);");
+  const transformed = transform(inline);
+
+  assert.match(transformed, /checkout_place_order_group/);
+  assert.match(transformed, /valex-tranzak/);
+  assert.match(transformed, /!ONLINE_PAY\?' disabled':''/);
+  assert.doesNotMatch(transformed, /Envoi direct au numéro/);
+  assert.match(worker, /console\.error\('\[VALEX checkout patch\]'/);
+  assert.match(worker, /throw error;\}try\{value=patchProductPublishingUX/);
+});
+
+test("les aperçus de boutiques n'annoncent pas le paiement à la livraison et utilisent le bon type Open Graph", () => {
+  const worker = site("_worker.js");
+  assert.match(worker, /jsonld && jsonld\["@type"\] === "Product" \? "product" : "website"/);
+  assert.doesNotMatch(worker, /paiement à la livraison possible/i);
+  assert.match(worker, /productCount = prods\.length === 30/);
+  assert.match(worker, /fallback.*no-store/s);
+});
+
+test("le bandeau d'installation mémorise le refus pendant quatorze jours", () => {
+  const pwa = site("pwa.js");
+  assert.match(pwa, /localStorage\.getItem\(DISMISS_KEY\)/);
+  assert.match(pwa, /localStorage\.setItem\(DISMISS_KEY, String\(Date\.now\(\)\)\)/);
+  assert.match(pwa, /14 \* 24 \* 60 \* 60 \* 1000/);
+  assert.doesNotMatch(pwa, /sessionStorage\.(?:getItem|setItem)\(DISMISS_KEY/);
+});
+
+
+test("les boutiques sans article publié ne sont pas listées dans la découverte publique", () => {
+  const html = site("index.html");
+  const start = html.indexOf("async shopsList(){");
+  const end = html.indexOf("/* ---------- FIL VIDÉO", start);
+  assert.ok(start >= 0 && end > start, "liste publique des boutiques trouvée");
+  const list = html.slice(start, end);
+  assert.match(list, /from\('catalog_products'\)/);
+  assert.match(list, /select\('shop_id,is_demo'\)/);
+  assert.match(list, /shopIdsWithProducts/);
+  assert.match(list, /au moins un article publié/);
+  assert.doesNotMatch(list, /style="margin-top:4px"Chaque boutique/);
+
+  const home = html.slice(html.indexOf("async home(){"), html.indexOf("async shopsList(){"));
+  assert.match(home, /from\('catalog_products'\)/);
+  assert.match(home, /shopIdsWithProducts/);
+
+  const worker = site("_worker.js");
+  assert.match(worker, /select=id,published_at,shop_id/);
+  assert.match(worker, /shops = \(shops \|\| \[\]\)\.filter\(\(shop\) => shopIdsWithProducts\.has\(shop\.id\)\)/);
+});
+
+
+test("le Worker transforme réellement le formulaire vendeur actuel et conserve les tarifs de lots", () => {
+  const html = site("index.html");
+  const worker = site("_worker.js");
+  const supabase = html.indexOf("supabase.js");
+  const scriptStart = html.indexOf("<script>", supabase);
+  const scriptEnd = html.indexOf("</script>", scriptStart);
+  assert.ok(supabase >= 0 && scriptStart >= 0 && scriptEnd > scriptStart, "script principal trouvé");
+  const inline = html.slice(scriptStart + 8, scriptEnd);
+
+  const start = worker.indexOf("function patchProductPublishingUX(source)");
+  const end = worker.indexOf("function checkoutScriptHandler()", start);
+  assert.ok(start >= 0 && end > start, "transformation du formulaire vendeur trouvée");
+  const implementation = worker.slice(start, end);
+  const transform = new Function("source", implementation + "; return patchProductPublishingUX(source);");
+  const transformed = transform(inline);
+
+  assert.match(transformed, /window\.__VALEX_PRODUCT_PUBLISHING_UX=true;/);
+  assert.match(transformed, /data-vx-variant-photo=/);
+  assert.match(transformed, /data-vx-remove-variant-photo=/);
+  assert.match(transformed, /Prix total pour 3 pièces/);
+  assert.match(transformed, /Prix total pour 12 pièces/);
 });

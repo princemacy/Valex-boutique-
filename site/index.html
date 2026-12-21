@@ -5103,7 +5103,17 @@ Object.assign(V,{
       '<p>Ouvrez la vôtre et soyez parmi les vendeurs fondateurs de VAlex.</p><a class="btn btn--mango" href="#/devenir-vendeur">Ouvrir ma boutique</a></div></div>';
     bindCards();
     const shops=shopsResult.data||[];
-    const sh=shops.filter(s=>!s.is_demo).concat(shops.filter(s=>s.is_demo));
+    let sh=[];
+    if(shops.length){
+      const {data:shopProducts,error:shopProductsError}=await sb.from('catalog_products')
+        .select('shop_id,is_demo').in('shop_id',shops.map(s=>s.id));
+      if(shopProductsError){
+        console.warn('[VAlex] boutiques sans vérification des articles publiés',shopProductsError);
+      }else{
+        const shopIdsWithProducts=new Set((shopProducts||[]).filter(p=>p.shop_id).map(p=>p.shop_id+'|'+(p.is_demo?'1':'0')));
+        sh=shops.filter(s=>shopIdsWithProducts.has(s.id+'|'+(s.is_demo?'1':'0')));
+      }
+    }
     $('#shopsR').innerHTML=sh.length?sh.map(s=>'<a class="shopchip" href="#/boutique/'+attr(s.slug)+'"><span class="av">'+(shopImg(s.logo_url)?'<img src="'+attr(shopImg(s.logo_url))+'" alt="">':esc((s.name||'B')[0]))+'</span>'+
       '<strong>'+esc(s.name)+'</strong><span>'+esc(s.city||'')+'</span>'+(s.is_founder?'<span class="badge badge--demo" style="margin-top:4px">Fondateur</span>':'')+(s.is_demo?'<span class="badge badge--draft" style="margin-top:4px">Exemple</span>':'')+'</a>').join(''):'<p class="t-small">Aucune boutique pour le moment.</p>';
   },
@@ -5111,9 +5121,18 @@ Object.assign(V,{
   async shopsList(){
     topbar('back',{title:'Boutiques'});
     this.set(skeleton(4,'shops'));
-    const {data}=await sb.from('shops').select('id,name,slug,logo_url,city,department,activity,is_founder,is_demo').eq('status','approved').eq('is_active',true).order('approved_at',{ascending:false});
-    const l=data||[];
-    this.set('<h1 class="t-h1 enter">Boutiques approuvées</h1><p class="t-sub enter" style="margin-top:4px"Chaque boutique passe par un contrôle automatique VAlex AI. Les dossiers ordinaires sont décidés en moins de 12 h ; les cas incertains restent privés et sont transmis au QG..</p>'+
+    const {data,error}=await sb.from('shops').select('id,name,slug,logo_url,city,department,activity,is_founder,is_demo').eq('status','approved').eq('is_active',true).order('approved_at',{ascending:false});
+    if(error){fail(error,'Boutiques');return;}
+    const candidates=data||[];
+    let l=[];
+    if(candidates.length){
+      const {data:productRows,error:productError}=await sb.from('catalog_products')
+        .select('shop_id,is_demo').in('shop_id',candidates.map(s=>s.id));
+      if(productError){fail(productError,'Boutiques');return;}
+      const shopIdsWithProducts=new Set((productRows||[]).filter(p=>p.shop_id).map(p=>p.shop_id+'|'+(p.is_demo?'1':'0')));
+      l=candidates.filter(s=>shopIdsWithProducts.has(s.id+'|'+(s.is_demo?'1':'0')));
+    }
+    this.set('<h1 class="t-h1 enter">Boutiques approuvées</h1><p class="t-sub enter" style="margin-top:4px">Découvrez les boutiques qui proposent actuellement au moins un article publié. Les cas incertains restent privés et sont transmis à l’équipe VAlex.</p>'+
       '<div class="plist" style="margin-top:14px">'+l.map((s,i)=>'<a class="pitem" href="#/boutique/'+attr(s.slug)+'" style="animation-delay:'+Math.min(i,10)*.04+'s">'+
       '<span class="pitem__img">'+(shopImg(s.logo_url)?'<img src="'+attr(shopImg(s.logo_url))+'" alt="">':'<b style="font-family:var(--ff-d);font-size:22px;color:var(--pine)">'+esc((s.name||'B')[0])+'</b>')+'</span>'+
       '<span class="pitem__b"><strong>'+esc(s.name)+'</strong><span class="t-small">'+esc(s.activity||'')+'</span>'+
@@ -12704,7 +12723,7 @@ start().catch(error=>{
 
 })();
 </script>
-<script src="/video-upload.js?v=20261215-upload-ring1" defer></script>
+<script src="/video-upload.js?v=20261220-upload-idle1" defer></script>
 <script src="/loading-animations.js?v=20261220-loader1" defer></script>
 <script src="/valex-pro-public.js" defer></script>
 <script type="module" src="/ads.js"></script>
@@ -12728,7 +12747,7 @@ start().catch(error=>{
 <script type="module" src="/agent.js?v=20261210-integrated-ai-hub"></script>
 <script type="module" src="/shop-create-validation.js?v=20261217-shop-errors1"></script>
 
-<script type="module" src="/pwa.js?v=20261211-force-update"></script>
+<script type="module" src="/pwa.js?v=20261220-install-dismiss1"></script>
 <script type="module" src="/push.js?v=20261214-subscription-recovery1"></script>
 <script type="module" src="/va-pro-buyer-dashboard.js"></script>
 <script type="module" src="/firebase-analytics.js"></script>

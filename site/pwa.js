@@ -6,7 +6,8 @@
 // reponse utilisateur, de profil, de commande ou de donnee financiere.
 
 const SW_URL = "/sw.js";
-const DISMISS_KEY = "valex_install_later";
+const DISMISS_KEY = "valex_install_dismissed_at";
+const DISMISS_DURATION_MS = 14 * 24 * 60 * 60 * 1000;
 const SHOW_DELAY_MS = 2200;
 
 let registrationPromise = null;
@@ -49,9 +50,17 @@ export function getRegistration() {
   return registrationPromise;
 }
 
-function dismissedForSession() {
+function dismissedRecently() {
   try {
-    return sessionStorage.getItem(DISMISS_KEY) === "1";
+    const raw = localStorage.getItem(DISMISS_KEY);
+    if (!raw) return false;
+    const dismissedAt = Number(raw);
+    const elapsed = Date.now() - dismissedAt;
+    if (Number.isFinite(dismissedAt) && dismissedAt > 0 && elapsed >= 0 && elapsed < DISMISS_DURATION_MS) {
+      return true;
+    }
+    localStorage.removeItem(DISMISS_KEY);
+    return false;
   } catch (_) {
     return false;
   }
@@ -60,7 +69,7 @@ function dismissedForSession() {
 function dismiss() {
   shown = true;
   try {
-    sessionStorage.setItem(DISMISS_KEY, "1");
+    localStorage.setItem(DISMISS_KEY, String(Date.now()));
   } catch (_) {
     // Session storage indisponible : la banniere reste simplement fermee.
   }
@@ -134,7 +143,7 @@ function buildBanner(kind) {
 }
 
 function showBanner(kind) {
-  if (shown || dismissedForSession() || isStandalone() || !document.body) return;
+  if (shown || dismissedRecently() || isStandalone() || !document.body) return;
   if (document.getElementById("installBar")) return;
   shown = true;
   banner = buildBanner(kind);
@@ -142,7 +151,7 @@ function showBanner(kind) {
 }
 
 function scheduleBanner() {
-  if (isStandalone() || dismissedForSession()) return;
+  if (isStandalone() || dismissedRecently()) return;
   setTimeout(() => {
     if (deferredPrompt) showBanner("prompt");
     else if (isIosSafari()) showBanner("ios");
@@ -209,7 +218,7 @@ export function boot() {
   window.addEventListener("beforeinstallprompt", (event) => {
     event.preventDefault();
     deferredPrompt = event;
-    if (!shown && !dismissedForSession()) {
+    if (!shown && !dismissedRecently()) {
       setTimeout(() => showBanner("prompt"), 600);
     }
   });

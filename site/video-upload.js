@@ -5,6 +5,7 @@
   window.__VALEX_VIDEO_UPLOAD_PROGRESS__ = true;
 
   const MAX_VIDEO_BYTES = 30 * 1024 * 1024;
+  const UPLOAD_IDLE_TIMEOUT_MS = 180000;
   const NOTIFICATION_TAG = "valex-video-upload";
   let activeUpload = null;
 
@@ -222,7 +223,9 @@
         feedButtonRestoreTimer = setTimeout(restoreFeedButton, 3000);
         state.setStatus(cancelled
           ? "Envoi annulé — nettoyage du fichier temporaire."
-          : "Envoi interrompu. Vérifiez la connexion puis réessayez.");
+          : error && error.name === "TimeoutError"
+            ? error.message
+            : "Envoi interrompu. Vérifiez la connexion puis réessayez.");
         clearTimeout(state.removeTimer);
         state.removeTimer = setTimeout(() => host.remove(), 10000);
       }
@@ -297,21 +300,42 @@
       const result = await new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         tracker.xhr = xhr;
+        let idleTimer = null;
+        let idleTimedOut = false;
+        const clearIdleTimer = () => {
+          if (idleTimer !== null) {
+            window.clearTimeout(idleTimer);
+            idleTimer = null;
+          }
+        };
+        const resetIdleTimer = () => {
+          clearIdleTimer();
+          idleTimer = window.setTimeout(() => {
+            idleTimedOut = true;
+            if (xhr.readyState !== XMLHttpRequest.DONE) xhr.abort();
+          }, UPLOAD_IDLE_TIMEOUT_MS);
+        };
+
         xhr.open("POST", "/api/media/video/upload", true);
-        xhr.timeout = 180000;
+        xhr.timeout = 0;
         xhr.setRequestHeader("Authorization", "Bearer " + token);
         xhr.setRequestHeader("Content-Type", contentType);
         xhr.setRequestHeader("X-File-Size", String(file.size));
         xhr.setRequestHeader("X-Media-Kind", kind);
         xhr.setRequestHeader("X-Media-Id", id);
 
+        xhr.upload.addEventListener("loadstart", resetIdleTimer);
         xhr.upload.addEventListener("progress", (event) => {
+          resetIdleTimer();
           const loaded = event.lengthComputable ? event.loaded : Math.min(file.size, event.loaded);
           tracker.setStatus("Téléversement vers notre stockage sécurisé…");
           tracker.render(loaded, false);
         });
 
+        xhr.upload.addEventListener("load", resetIdleTimer);
+        xhr.addEventListener("progress", resetIdleTimer);
         xhr.addEventListener("load", () => {
+          clearIdleTimer();
           let payload = {};
           try { payload = JSON.parse(xhr.responseText || "{}"); } catch (_) {}
           if (xhr.status < 200 || xhr.status >= 300) {
@@ -324,16 +348,34 @@
           resolve(payload);
         });
 
-        xhr.addEventListener("error", () => reject(new Error("Connexion interrompue pendant l’envoi. Vérifiez internet puis réessayez.")));
-        xhr.addEventListener("timeout", () => reject(new Error("Le réseau met trop de temps à répondre. Réessayez avec une connexion plus stable.")));
-        xhr.addEventListener("abort", () => reject(makeAbortError()));
+        xhr.addEventListener("error", () => {
+          clearIdleTimer();
+          reject(new Error("Connexion interrompue pendant l’envoi. Vérifiez internet puis réessayez."));
+        });
+        xhr.addEventListener("timeout", () => {
+          clearIdleTimer();
+          reject(new Error("Connexion interrompue pendant l’envoi. Vérifiez internet puis réessayez."));
+        });
+        xhr.addEventListener("abort", () => {
+          clearIdleTimer();
+          if (idleTimedOut) {
+            const error = new Error("Aucune progression n’a été détectée pendant 3 minutes. Vérifiez la connexion puis réessayez.");
+            error.name = "TimeoutError";
+            reject(error);
+            return;
+          }
+          reject(makeAbortError());
+        });
+        xhr.addEventListener("loadend", clearIdleTimer);
         if (tracker.cancelled) {
           reject(makeAbortError());
           return;
         }
         try {
+          resetIdleTimer();
           xhr.send(file);
         } catch (error) {
+          clearIdleTimer();
           reject(error);
         }
       });

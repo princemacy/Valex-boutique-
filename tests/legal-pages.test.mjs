@@ -10,7 +10,7 @@ test("toutes les pages légales dédiées existent et possèdent un canonical pr
     const html = readFileSync(new URL("infos/" + slug + ".html", root), "utf8");
     assert.match(html, /<!doctype html>/i, slug + " doit être un document HTML");
     assert.match(html, new RegExp("https://" + slug + "\\.valexboutique\\.store/"), slug + " doit avoir son URL canonique");
-    assert.match(html, /Dernière mise à jour : 10 décembre 2026/);
+    assert.match(html, /Dernière mise à jour : (?:10|20) décembre 2026/);
     assert.match(html, /Contacter l’assistance/);
     assert.match(html, /conditions|données|VAlex/i);
   }
