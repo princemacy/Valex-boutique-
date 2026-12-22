@@ -1165,5 +1165,6 @@ PR fusionnées pendant ce suivi : #377 (vidéo), #378 (chargement Compte), #379 
 - `wrangler deploy --dry-run` : réussi; aucune publication exécutée.
 - Smoke Playwright/Chromium du Worker local : réussi sur le trajet compte connecté → « Mes commandes » suspendu → Accueil → libération de la réponse tardive; la page d’accueil reste affichée.
 - Les tests unitaires ajoutés ont échoué sur le commit de test seul avant l’ajout du correctif, puis réussi après correction.
+- Validation navigateur « avant correctif » : le même smoke Playwright sur `main` a échoué avec `pointerEvents: "auto"` au lieu de `"none"` sous requête lente (PR test-only #386, fermée après constat); le smoke a réussi sur la branche corrective.
 
 Aucune migration, donnée de compte/commande, transaction, solde ou paiement réel n’a été modifié. La PR reste non fusionnée et aucun déploiement de production n’a été lancé.
