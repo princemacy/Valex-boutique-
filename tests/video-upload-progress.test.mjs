@@ -11,7 +11,8 @@ test("le téléversement vidéo expose une progression réelle, une estimation e
   assert.match(uploader, /XMLHttpRequest/);
   assert.ok(uploader.includes('updateFeedButton(state.percent, "uploading")'));
   assert.ok(uploader.includes("vx-video-upload-button-ring"));
-  assert.ok(uploader.includes('updateFeedButton(100, "complete")'));
+  assert.ok(uploader.includes('updateFeedButton(100, "pending")'));
+  assert.ok(uploader.includes('mode === "success" ? "complete"'));
   assert.ok(uploader.includes("xhr.timeout = 0"));
   assert.match(uploader, /UPLOAD_IDLE_TIMEOUT_MS = 180000/);
   assert.match(uploader, /resetIdleTimer/);
@@ -29,8 +30,8 @@ test("le téléversement vidéo expose une progression réelle, une estimation e
   assert.match(css, /safe-area-inset-bottom/);
   assert.ok(css.includes(".feed__add.vx-video-upload-active"));
   assert.ok(css.includes(".vx-video-upload-button-ring"));
-  assert.match(html, /video-upload\.css\?v=20261215-upload-ring1/);
-  assert.match(html, /video-upload\.js\?v=20261221-upload-result2/);
+  assert.match(html, /video-upload\.css\?v=20261222-upload-mobile-sticky1/);
+  assert.match(html, /video-upload\.js\?v=20261222-upload-durable1/);
 });
 
 test("les erreurs du serveur vidéo gardent leur vraie cause et la progression attend une confirmation", () => {
@@ -63,10 +64,37 @@ test("les notifications système sont facultatives et utilisent le service worke
 test("les nouveaux assets de progression sont versionnés dans le cache PWA", () => {
   const serviceWorker = read("site/sw.js");
   const worker = read("site/_worker.js");
-  assert.match(serviceWorker, /valex-static-v85/);
-  assert.ok(serviceWorker.includes("/video-upload.js?v=20261221-upload-result2"));
-  assert.ok(serviceWorker.includes("/video-upload.css?v=20261215-upload-ring1"));
-  assert.match(worker, /valex-static-v85/);
-  assert.ok(worker.includes("/video-upload.js?v=20261221-upload-result2"));
-  assert.ok(worker.includes("/video-upload.css?v=20261215-upload-ring1"));
+  assert.match(serviceWorker, /valex-static-v86/);
+  assert.ok(serviceWorker.includes("/video-upload.js?v=20261222-upload-durable1"));
+  assert.ok(serviceWorker.includes("/video-upload.css?v=20261222-upload-mobile-sticky1"));
+  assert.match(worker, /valex-static-v86/);
+  assert.ok(worker.includes("/video-upload.js?v=20261222-upload-durable1"));
+  assert.ok(worker.includes("/video-upload.css?v=20261222-upload-mobile-sticky1"));
+});
+ 
+test("le résultat de modération reste visible jusqu'à une fermeture explicite",()=>{
+ const uploader=read("site/video-upload.js");
+ assert.match(uploader,/window\.VAlexVideoUploadFinish\s*=\s*function/);
+ assert.match(uploader,/finish\(message, mode\)/);
+ assert.match(uploader,/dismissButton\.hidden = false/);
+ assert.match(uploader,/dismissButton\.addEventListener\("click", \(\) => state\.dismiss\(\)\)/);
+ assert.doesNotMatch(uploader,/setTimeout\(\(\) => host\.remove\(\),\s*7000\)/);
+ assert.doesNotMatch(uploader,/setTimeout\(\(\) => host\.remove\(\),\s*10000\)/);
+});
+test("un incident après création vidéo ne supprime ni le post ni le fichier R2",()=>{
+ const html=read("site/index.html");
+ const start=html.indexOf("async function publishVideo()");
+ const end=html.indexOf("/* ==========================================================",start);
+ const publisher=html.slice(start,end);
+ assert.match(publisher,/let postId=null, uploadConfirmed=false/);
+ assert.match(publisher,/window\.VAlexVideoUploadFinish\?\./);
+ assert.match(publisher,/enregistrement conservé/);
+ assert.doesNotMatch(publisher,/deleteR2Video\('post',postId\)/);
+ assert.doesNotMatch(publisher,/from\('video_posts'\)\.delete\(\)/);
+});
+test("le bouton de publication vidéo reste accessible sur petit écran",()=>{
+ const html=read("site/index.html");
+ assert.match(html,/#modal\.va-video-publish \.modal__box \.foot\{position:sticky/);
+ assert.match(html,/safe-area-inset-bottom/);
+ assert.match(html,/#modal\.va-video-publish \.modal__box \.body\{min-height:0/);
 });

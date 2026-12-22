@@ -8,6 +8,7 @@
   const UPLOAD_IDLE_TIMEOUT_MS = 180000;
   const NOTIFICATION_TAG = "valex-video-upload";
   let activeUpload = null;
+  const uploadTrackers = new Map();
 
   function formatBytes(value) {
     const bytes = Math.max(0, Number(value) || 0);
@@ -97,21 +98,23 @@
     const value = Math.max(0, Math.min(100, Math.floor(Number(percent) || 0)));
     const complete = mode === "complete";
     const failed = mode === "error";
-    const label = complete ? "✓" : failed ? "!" : value + "%";
+    const pending = mode === "pending";
+    const label = complete ? "✓" : failed ? "!" : pending ? "…" : value + "%";
     button.innerHTML = '<span class="vx-video-upload-button-ring" role="progressbar" aria-label="Progression du téléversement vidéo" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + value + '" style="--vx-upload-angle:' + (value * 3.6) + 'deg"><span>' + label + '</span></span>';
     button.classList.add("vx-video-upload-active");
     button.classList.toggle("vx-video-upload-button-complete", complete);
     button.classList.toggle("vx-video-upload-button-error", failed);
+    button.classList.toggle("vx-video-upload-button-pending", pending);
     button.disabled = mode === "uploading";
     button.setAttribute("aria-busy", mode === "uploading" ? "true" : "false");
-    button.setAttribute("aria-label", complete ? "Téléversement terminé" : failed ? "Échec du téléversement" : "Téléversement vidéo : " + value + " pour cent");
+    button.setAttribute("aria-label", complete ? "Vidéo publiée" : failed ? "Échec de la publication vidéo" : pending ? "Vidéo conservée en attente" : "Téléversement vidéo : " + value + " pour cent");
   }
 
   function restoreFeedButton() {
     const button = document.getElementById("vAdd");
     if (!button) return;
     if (button.dataset.vxUploadOriginal) button.innerHTML = button.dataset.vxUploadOriginal;
-    button.classList.remove("vx-video-upload-active", "vx-video-upload-button-complete", "vx-video-upload-button-error");
+    button.classList.remove("vx-video-upload-active", "vx-video-upload-button-complete", "vx-video-upload-button-error", "vx-video-upload-button-pending");
     button.disabled = false;
     button.removeAttribute("aria-busy");
     button.setAttribute("aria-label", button.dataset.vxUploadLabel || "Publier une vidéo");
@@ -142,7 +145,11 @@
     collapse.type = "button";
     collapse.setAttribute("aria-label", "Réduire la progression");
     collapse.setAttribute("aria-expanded", "true");
-    header.append(title, collapse);
+    const dismissButton = makeElement("button", "vx-video-upload-iconbtn vx-video-upload-dismiss", "×");
+    dismissButton.type = "button";
+    dismissButton.hidden = true;
+    dismissButton.setAttribute("aria-label", "Fermer le résultat de la publication");
+    header.append(title, collapse, dismissButton);
 
     const filename = makeElement("div", "vx-video-upload-filename", file.name || "Vidéo sélectionnée");
     const track = makeElement("div", "vx-video-upload-track");
@@ -245,30 +252,49 @@
         }).catch(() => {});
       },
       complete() {
-        card.classList.add("is-complete");
+        card.classList.remove("is-error");
+        card.classList.add("is-pending");
         state.render(file.size, true);
-        updateFeedButton(100, "complete");
+        updateFeedButton(100, "pending");
         clearTimeout(feedButtonRestoreTimer);
         feedButtonRestoreTimer = setTimeout(restoreFeedButton, 1800);
-        state.setStatus("Envoi terminé — contrôle automatique de la vidéo…");
+        state.setStatus("Vidéo reçue — contrôle automatique en cours…");
         cancelButton.hidden = true;
         notificationButton.hidden = true;
+        dismissButton.hidden = true;
         clearTimeout(state.removeTimer);
-        state.removeTimer = setTimeout(() => host.remove(), 7000);
+      },
+      finish(message, mode) {
+        clearTimeout(state.removeTimer);
+        card.classList.remove("is-complete", "is-error", "is-pending");
+        card.classList.add(mode === "success" ? "is-complete" : mode === "error" ? "is-error" : "is-pending");
+        state.setStatus(message || "Le statut de la vidéo est disponible dans votre fil.");
+        details.textContent = mode === "success" ? "Publication terminée." :
+          mode === "error" ? "La vidéo n'a pas été publiée." :
+          "La vidéo est conservée privée en attente d'une reprise.";
+        cancelButton.hidden = true;
+        notificationButton.hidden = true;
+        dismissButton.hidden = false;
+        updateFeedButton(state.percent, mode === "success" ? "complete" : mode === "error" ? "error" : "pending");
+        clearTimeout(feedButtonRestoreTimer);
+        feedButtonRestoreTimer = setTimeout(restoreFeedButton, 1800);
+      },
+      dismiss() {
+        clearTimeout(state.removeTimer);
+        if (state.mediaId) uploadTrackers.delete(String(state.mediaId));
+        host.remove();
       },
       fail(error) {
         card.classList.add("is-error");
         cancelButton.hidden = true;
         notificationButton.hidden = true;
+        dismissButton.hidden = false;
         const cancelled = state.cancelled || (error && error.name === "AbortError");
         updateFeedButton(state.percent, "error");
         clearTimeout(feedButtonRestoreTimer);
         feedButtonRestoreTimer = setTimeout(restoreFeedButton, 3000);
-        state.setStatus(cancelled
-          ? "Envoi annulé — nettoyage du fichier temporaire."
-          : uploadFailureMessage(error));
+        state.setStatus(cancelled ? "Envoi annulé — le brouillon reste privé." : uploadFailureMessage(error));
         clearTimeout(state.removeTimer);
-        state.removeTimer = setTimeout(() => host.remove(), 10000);
       }
     };
 
@@ -278,6 +304,7 @@
       collapse.setAttribute("aria-expanded", collapsed ? "false" : "true");
       collapse.setAttribute("aria-label", collapsed ? "Afficher la progression" : "Réduire la progression");
     });
+    dismissButton.addEventListener("click", () => state.dismiss());
 
     cancelButton.addEventListener("click", () => {
       if (state.cancelled) return;
@@ -313,6 +340,13 @@
     return state;
   }
 
+  window.VAlexVideoUploadFinish = function finishVideoUpload(mediaId, message, mode) {
+    const tracker = uploadTrackers.get(String(mediaId || ""));
+    if (!tracker) return false;
+    tracker.finish(message, mode === "success" || mode === "error" ? mode : "pending");
+    return true;
+  };
+
   // Remplace la fonction globale existante sans modifier le flux métier ni le Worker R2.
   window.VAlexVideoUploadWithProgress = async function uploadR2VideoWithProgress(file, kind, id, options) {
     if (activeUpload) throw new Error("Un téléversement vidéo est déjà en cours.");
@@ -323,6 +357,8 @@
     if (!["asset", "post"].includes(kind) || !id) throw new Error("Référence de téléversement vidéo invalide.");
 
     const tracker = createTracker(file);
+    tracker.mediaId = String(id);
+    uploadTrackers.set(String(id), tracker);
     activeUpload = tracker;
     try {
       const supabaseClient = window.sb;

@@ -76,3 +76,15 @@
 .feed__add.vx-video-upload-button-error .vx-video-upload-button-ring{
   background:conic-gradient(#c43b32 var(--vx-upload-angle),#e9e7e2 0);color:#98251f
 }
+
+.vx-video-upload-dismiss{font-size:21px!important;font-weight:500!important}
+.vx-video-upload-card.is-pending .vx-video-upload-ring{background:conic-gradient(#d88a24 360deg,#e9e7e2 0)}
+.vx-video-upload-card.is-pending .vx-video-upload-fill{background:#d88a24}
+.vx-video-upload-button-pending .vx-video-upload-button-ring{background:conic-gradient(#d88a24 360deg,#e9e7e2 0);color:#8c5914}
+@media(max-width:560px){
+  .vx-video-upload-host{bottom:calc(env(safe-area-inset-bottom,0px) + 12px);width:auto}
+  .vx-video-upload-card{grid-template-columns:46px minmax(0,1fr);gap:9px;padding:10px;border-radius:14px}
+  .vx-video-upload-ring{width:46px;height:46px;font-size:12px}
+  .vx-video-upload-header strong{font-size:12px}
+  .vx-video-upload-status{font-size:12px}
+}
