@@ -267,7 +267,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.match(sw, /valex-static-v90/);
   assert.doesNotMatch(sw, /valex-static-v57/);
   assert.doesNotMatch(sw, /valex-static-v23/);
-  assert.doesNotMatch(sw, /valex-static-v9/);
+  assert.doesNotMatch(sw, /valex-static-v89/);
   assert.doesNotMatch(sw, /valex-static-v7["']/);
   assert.doesNotMatch(sw, /valex-static-v(56|57|58|59|60)/);
   assert.doesNotMatch(sw, /valex-static-v4["\']/);
@@ -2037,7 +2037,7 @@ test("la création de boutique explique clairement le conflit de numéro et resp
   assert.match(locale, /Nimewo sa a deja asosye ak yon lòt boutik/);
 });
 
-test("le service worker invalide le cache précédent et précache les animations (cache v81)", () => {
+test("le service worker invalide le cache précédent et précache les animations (cache v90)", () => {
   const worker = site("sw.js");
   assert.match(worker, /const CACHE = "valex-static-v90"/);
   const embedded = site("_worker.js");
@@ -2746,7 +2746,7 @@ test("les anciens boutons IA du formulaire produit ne sont plus injectés", () =
   assert.ok(rows.some(([from, to]) => from.includes('id="pDescAI"') && to === "''+"));
 });
 
-test("le Service Worker public est invalidé en version 82", () => {
+test("le Service Worker public est invalidé en version 90", () => {
   const worker = site("_worker.js");
   const sw = site("sw.js");
   assert.match(worker, /valex-static-v90/);
@@ -2812,7 +2812,7 @@ test("le panier et les fiches publiques affichent les frais appliqués à l'ache
   assert.ok(rows.some(([from,to]) => from.includes("dfee!=null") && to.includes("shipFor([{products:pr}],dl")));
 });
 
-test("les paramètres de livraison sont mis à jour avec le cache public v81", () => {
+test("les paramètres de livraison sont mis à jour avec le cache public v90", () => {
   const worker = site("_worker.js"), sw = site("sw.js");
   assert.match(worker, /valex-static-v90/);
   assert.match(sw, /valex-static-v90/);
