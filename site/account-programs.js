@@ -368,17 +368,24 @@ async function renderAmbassadorSection(page, client, user, application) {
     phone.placeholder = "1234 5678";
     phone.value = normalizeHaitiPhoneDigits(saved.phone || "");
     phone.required = true;
-    phone.maxLength = 16;
+    phone.maxLength = 8;
     phone.minLength = 8;
     phone.pattern = "[0-9]{8}";
     phone.setAttribute("aria-label", "Huit chiffres après le préfixe +509");
     phone.dataset.invalidPaste = "false";
     phone.addEventListener("input", () => {
-      let digits = String(phone.value || "").replace(/\D/g, "");
-      const fullHaitiNumber = digits.length === 11 && digits.startsWith("509");
-      if (fullHaitiNumber) digits = digits.slice(3);
-      phone.dataset.invalidPaste = !fullHaitiNumber && digits.length > 8 ? "true" : "false";
+      const digits = String(phone.value || "").replace(/\D/g, "");
       phone.value = digits.slice(0, 8);
+      phone.dataset.invalidPaste = "false";
+    });
+    phone.addEventListener("paste", event => {
+      const digits = String(event.clipboardData?.getData("text") || "").replace(/\D/g, "");
+      if (digits.length <= 8) return;
+      event.preventDefault();
+      const fullHaitiNumber = digits.length === 11 && digits.startsWith("509");
+      phone.value = fullHaitiNumber ? digits.slice(3) : digits.slice(0, 8);
+      phone.dispatchEvent(new Event("input", { bubbles: true }));
+      if (!fullHaitiNumber) phone.dataset.invalidPaste = "true";
     });
     const emailWrap = add(identityCard.body, make("div", null, "valex-field field"));
     const emailLabel = add(emailWrap, make("label", "Adresse e-mail de réponse"));
