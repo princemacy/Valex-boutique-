@@ -1997,3 +1997,28 @@ html,body{min-height:100%;min-height:100dvh}
 @media(min-width:1024px){.vx-pub-preview-toggle{display:none}}
 @media(max-width:720px){.vx-pub-steps{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}.vx-pub-steps::-webkit-scrollbar{display:none}.vx-pub-step{flex:0 0 146px;min-height:39px}.vx-pub-actions{bottom:7px;padding:9px;border-radius:13px}.vx-pub-actions__group{gap:5px}.vx-pub-actions .btn{padding:9px 10px;font-size:11px}.vx-pub-progress{padding:13px}.vx-pub-review__grid{grid-template-columns:1fr 1fr}}
 @media(max-width:390px){.vx-pub-review__grid{grid-template-columns:1fr}.vx-pub-step{flex-basis:132px}}
+
+
+/* VAlex — formulaire produit simplifié en trois étapes */
+.vx-pub-general-photos{margin:0 0 14px}
+.vx-pub-general-photos>p{margin:0 0 8px!important}
+.vx-pub-pane .field>.hint:not(#profH){display:none!important}
+.vx-pub-pane .moreopt>p.t-small{display:none!important}
+.vx-pub-pane__head p{font-size:12px!important;margin-top:3px!important}
+.vx-variant-photos{display:none!important}
+.vx-variant-photo-manager{border:1px solid var(--line,#E8E8E8);border-radius:14px;padding:12px;margin:14px 0 16px;background:var(--card,#fff)}
+.vx-variant-photo-manager__head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.vx-variant-photo-manager__controls{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.vx-variant-photo-manager__controls select{min-width:0;width:100%;min-height:44px;border:1px solid var(--line,#E8E8E8);border-radius:10px;padding:9px 10px;background:var(--sunk,#F6F6F6);color:var(--ink,#111)}
+.vx-variant-photo-manager__gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:8px;margin-top:12px}
+.vx-variant-photo-manager__gallery .shot{min-width:0}
+.vx-min-order-field{margin-top:12px}
+.vx-min-order-note{margin-top:5px;color:var(--ink-2,#5C6470)}
+.vrow__bulk-prices{margin:10px 0 4px!important}
+.vrow__bulk-prices>summary{font-size:13px;font-weight:700;color:var(--ink-2,#5C6470);padding:8px 0;cursor:pointer}
+.vrow__bulk-prices>.vrow__num{margin-top:8px}
+@media(max-width:420px){
+  .vx-variant-photo-manager__controls{grid-template-columns:minmax(0,1fr)}
+  .vx-variant-photo-manager__controls .btn{width:100%}
+  .vx-pub-pane__head{margin-bottom:10px!important}
+}
