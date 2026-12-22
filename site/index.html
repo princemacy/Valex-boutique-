@@ -3900,6 +3900,7 @@ const V={
 
   /* ---------- FORMULAIRE PRODUIT ---------- */
   async productForm(id){
+    let photoUploadBusy = false;
     const partnerPerms = S.partnerContext ? new Set(S.partnerContext.permissions || []) : null;
     if(S.partnerContext && !(id ? partnerPerms.has('products.update') : partnerPerms.has('products.create'))){
       this.set('<div class="card enter"><div class="card__b"><h2>Autorisation manquante</h2><p>Le propriétaire ne vous a pas accordé le droit nécessaire pour cette opération.</p><a class="btn btn--pri" href="#/espace-partenaires">Retour à l’espace partenaire</a></div></div>');
@@ -4135,7 +4136,8 @@ const V={
         (f.length?'<p class="t-small" style="margin-top:12px">Mesurez l\'article posé à plat, sans l\'étirer. C\'est ce que l\'acheteur comparera à un vêtement qu\'il possède déjà.</p>':'');
       },
       pho:()=>'<p class="t-small" style="margin-bottom:8px">Ajoutez les photos générales du produit. Les photos propres à chaque combinaison se gèrent à l’étape Variantes.</p>'+
-        '<div class="btn-row" style="margin-bottom:12px"><label class="btn btn--pri btn--sm" for="pCam">'+ico('image',2)+'Prendre une photo</label><label class="btn btn--sm" for="pPh">Choisir dans la galerie</label></div>'+
+        '<p class="t-small" style="margin-bottom:8px">Jusqu\'à 8 photos. La première sert de vignette. La vidéo se publie depuis l\'onglet Vidéos.</p>'+
+        '<div class="btn-row" style="margin-bottom:12px"><button class="btn btn--pri btn--sm" type="button" id="takeProductPhoto">'+ico('image',2)+'Prendre une photo</button><button class="btn btn--sm" type="button" id="chooseProductPhotos">Choisir plusieurs photos</button></div>'+
         '<div class="shots" id="shots"></div><input type="file" id="pPh" accept="image/*" multiple class="sr"><input type="file" id="pCam" accept="image/*" capture="environment" class="sr">'
     };
 
@@ -4174,6 +4176,19 @@ const V={
       $('#profH').textContent='Tailles proposées : '+(prof().sizes||SIZES).join(', ')+'.';
     }
 
+    function productPhotoFailureMessage(error){
+      const raw=String((error&&(error.message||error.error_description||error.error))||'');
+      if(/quota quotidien d.?images atteint/i.test(raw))return 'La limite quotidienne de photos de la boutique est atteinte. Réessayez plus tard.';
+      if(/nombre maximal de medias|nombre maximal de médias/i.test(raw))return 'Ce produit a atteint sa limite de photos.';
+      if(/volume maximal de la boutique/i.test(raw))return 'La capacité de stockage de cette boutique est atteinte.';
+      if(/image trop volumineuse|taille de fichier invalide/i.test(raw))return 'Cette photo dépasse la limite de taille autorisée.';
+      if(/type de fichier refuse|n'est pas une image|image illisible|lecture impossible|conversion impossible/i.test(raw))return 'Ce format de photo ne peut pas être lu. Choisissez une image JPEG, PNG ou WebP.';
+      if(/acces refuse|accès refusé|row-level security|permission denied|authentification requise/i.test(raw))return 'Ce compte ne peut pas gérer les photos de cette boutique.';
+      if(/failed to fetch|network|load failed|offline|timeout|networkerror/i.test(raw))return 'La connexion a interrompu l’envoi. Réessayez pour cette photo.';
+      if(/reservation securisee|réservation sécurisée|storage_claim/i.test(raw))return 'Le stockage des photos est momentanément indisponible. Réessayez dans un instant.';
+      return 'Cette photo n’a pas pu être ajoutée. Vérifiez le fichier et votre connexion, puis réessayez.';
+    }
+
     function shots(){
       const b=$('#shots'); if(!b)return;
       d.imgs.forEach(im=>{const key=String(im.variant_id||'');if(key.startsWith('new:')){if(!d.vars[Number(key.slice(4))])im.variant_id=null;}else if(key&&!d.vars.some(v=>v.id===key))im.variant_id=null;});
@@ -4181,7 +4196,7 @@ const V={
         '<button class="x" data-rmi="'+attr(i)+'">×</button>'+(i===0?'<span class="main-tag">Vignette</span>':'')+
         (d.has_variants?'<select class="shotvariant" data-vi="'+attr(i)+'" aria-label="Variante de cette photo"><option value="">Photo générale</option>'+d.vars.map((v,vi)=>{const key=v.id||('new:'+vi),label=[v.size,v.color].filter(Boolean).join(' · ')||('Variante '+(vi+1));return '<option value="'+attr(key)+'"'+(String(im.variant_id||'')===String(key)?' selected':'')+'>'+esc(label)+'</option>';}).join('')+'</select>':'')+'</div>').join('')+
         (d.imgs.length<8?'<button class="shot shot--add" id="addShot"><span style="font-size:20px">+</span>Ajouter</button>':'');
-      const a=$('#addShot'); if(a)a.onclick=()=>$('#pPh').click();
+      const a=$('#addShot'); if(a){a.disabled=photoUploadBusy;a.onclick=()=>{if(photoUploadBusy){toast('Un envoi de photos est déjà en cours.');return;}$('#pPh').click();};}
       b.querySelectorAll('[data-vi]').forEach(x=>x.onchange=()=>{d.imgs[+x.dataset.vi].variant_id=x.value||null;});
       b.querySelectorAll('[data-rmi]').forEach(x=>x.onclick=()=>{
         const im=d.imgs[+x.dataset.rmi];
@@ -4342,16 +4357,63 @@ const V={
       }
       if(tab==='pho'&&canManageProductMedia){
         shots();
-        $('#pPh').onchange=async e=>{
-          const fs=Array.from(e.target.files).slice(0,8-d.imgs.length);
-          for(const f of fs){
-            try{ toast('Envoi…'); const path=await upload('product-images',f,1100,.78,{productId:p?p.id:null});
-              d.imgs.push({id:null,path:path,is_primary:d.imgs.length===0,color:'',variant_id:null}); }
-            catch(err){ fail(err,'Photo'); }
+        const photoInput=$('#pPh'),cameraInput=$('#pCam');
+        const choosePhotos=$('#chooseProductPhotos'),takePhoto=$('#takeProductPhoto');
+        if(photoInput)photoInput.multiple=true;
+        const setPhotoControlsBusy=busy=>{
+          if(choosePhotos)choosePhotos.disabled=busy;
+          if(takePhoto)takePhoto.disabled=busy;
+          const add=$('#addShot');if(add)add.disabled=busy;
+        };
+        const handlePhotoSelection=async event=>{
+          const input=event.currentTarget||event.target;
+          const selectedFiles=Array.from((input&&input.files)||[]);
+          if(input)setTimeout(()=>{input.value='';},0);
+          if(!selectedFiles.length)return;
+          if(photoUploadBusy){toast('Un envoi de photos est déjà en cours.');return;}
+          const remaining=Math.max(0,8-d.imgs.length);
+          if(!remaining){toast('VAlex autorise jusqu’à 8 photos par produit.');return;}
+          const files=selectedFiles.slice(0,remaining);
+          const ignored=selectedFiles.length-files.length;
+          photoUploadBusy=true;
+          setPhotoControlsBusy(true);
+          let added=0;
+          const failures=[];
+          try{
+            for(let i=0;i<files.length;i++){
+              toast('Envoi de la photo '+(i+1)+' sur '+files.length+'…');
+              try{
+                const path=await upload('product-images',files[i],1100,.78,{productId:p?p.id:null});
+                d.imgs.push({id:null,path:path,is_primary:d.imgs.length===0,color:'',variant_id:null});
+                added++;
+                shots();
+                setPhotoControlsBusy(true);
+                score();
+              }catch(error){
+                const message=productPhotoFailureMessage(error);
+                console.warn('[VAlex] Échec du téléversement d’une photo',{
+                  code:String((error&&(error.code||error.statusCode))||'').slice(0,40),
+                  status:Number((error&&(error.status||error.statusCode))||0)||null,
+                  errorName:String((error&&error.name)||'Error').slice(0,40)
+                });
+                failures.push('Photo '+(i+1)+' : '+message);
+              }
+            }
+            if(ignored>0)failures.push(ignored+' photo(s) ignorée(s) : la limite de 8 photos par produit est atteinte.');
+            if(!failures.length)toast(added+' photo'+(added>1?'s':'')+' ajoutée'+(added>1?'s':'')+'.');
+            else if(added>0)toast(added+' photo'+(added>1?'s':'')+' ajoutée'+(added>1?'s':'')+'. '+failures[0]);
+            else toast(failures[0]||'Aucune photo n’a pu être ajoutée. Réessayez.');
+          }finally{
+            photoUploadBusy=false;
+            setPhotoControlsBusy(false);
+            shots();
+            score();
           }
-          e.target.value=''; shots(); score();};
-        $('#pCam').onchange=$('#pPh').onchange;
-        
+        };
+        if(choosePhotos)choosePhotos.onclick=()=>{if(photoUploadBusy){toast('Un envoi de photos est déjà en cours.');return;}if(photoInput)photoInput.click();};
+        if(takePhoto)takePhoto.onclick=()=>{if(photoUploadBusy){toast('Un envoi de photos est déjà en cours.');return;}if(cameraInput)cameraInput.click();};
+        if(photoInput)photoInput.onchange=handlePhotoSelection;
+        if(cameraInput)cameraInput.onchange=handlePhotoSelection;
       }
       score();
     }

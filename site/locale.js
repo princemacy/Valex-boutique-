@@ -265,6 +265,7 @@ Object.assign(FRENCH_TO_HT, {
   "Jusqu'à 8 photos. La première sert de vignette. Fond clair, lumière du jour, l'article seul. La vidéo se publie depuis l'onglet Vidéos.":"Ou ka ajoute jiska 8 foto. Premye a sèvi kòm imaj prensipal. Itilize yon fon klè, limyè lajounen, epi mete pwodwi a poukont li. Videyo a pibliye nan seksyon Videyo.",
   "Prendre une photo":"Pran yon foto",
   "Choisir dans la galerie":"Chwazi nan galri a",
+  "Choisir plusieurs photos":"Chwazi plizyè foto",
   "Cet article existe en plusieurs tailles ou couleurs":"Atik sa a disponib nan plizyè tay oswa koulè",
   "Chaque combinaison taille × couleur a son propre stock et son propre prix. Laissez décoché pour une pièce unique.":"Chak konbinezon tay × koulè gen pwòp estòk ak pri pa li. Kite opsyon an dezaktive pou yon atik inik.",
   "Ajouter une variante":"Ajoute yon varyant",
