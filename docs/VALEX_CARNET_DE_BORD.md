@@ -1198,3 +1198,15 @@ Aucune migration, donnée de compte/commande, transaction, solde ou paiement ré
 - Aucun fichier vidéo réel, compte client, commande, solde, achat ou paiement réel n'a été utilisé.
 
 **Statut de livraison :** PR #387 ouverte, non fusionnée. Aucun déploiement de production n'a été lancé pour ce lot. Validation sur le téléphone du propriétaire à effectuer après la publication.
+
+
+## 2026-12-22 — réconciliation de la migration publicitaire déjà appliquée
+
+- Comparaison de `supabase_migrations.schema_migrations` en production avec le répertoire `supabase/migrations` de `main` : la version `20261221102002`, nommée `fix_ad_payment_queue_seq_and_ad_tick_cron`, était enregistrée comme appliquée dans Supabase mais son fichier SQL manquait dans GitHub.
+- Le SQL exact a été relu dans l'historique Supabase et restauré dans le dépôt sous `supabase/migrations/20261221102002_fix_ad_payment_queue_seq_and_ad_tick_cron.sql`.
+- Cette migration corrige l'ancienne fonction `ad_payment_prepare` afin de ne plus fournir manuellement `queue_seq` (colonne identité ALWAYS), et programme `valex-ad-tick` toutes les cinq minutes.
+- Vérifications de production en lecture seule : le cron existe, est actif et a réussi 288 exécutions sur les dernières 24 heures, sans échec observé; sa dernière exécution contrôlée a réussi. La fonction `private.ad_moderate_legacy` appelle également `public.ad_tick()` après approbation.
+- **Important :** cette restauration est uniquement un rétablissement du fichier historique dans GitHub. La migration a déjà été appliquée en production; elle ne doit pas être rejouée ni réappliquée.
+- Audit des tentatives publicitaires du 21/12, en cohérence avec les notes du suivi déjà consignées : deux appels ont atteint `ad_purchase`, sans création de campagne. Le premier a échoué au contrôle d'équilibre du grand livre (corrigé ensuite par #379 et la migration `20261222075843_ledger_check_balanced_rls_definer`); le second a été refusé avant débit faute de 50 GDS. Le tarif standard d'une heure est de 5 000 centimes (50 GDS), le Premium de 50 000 centimes (500 GDS).
+- État actuel contrôlé : 0 campagne, 0 événement publicitaire et 0 tentative de paiement publicitaire dans la base. Aucune écriture de débit publicitaire n'a été trouvée dans le grand livre. Aucun remboursement ni crédit de compensation n'est à exécuter sur la base de ces deux tentatives.
+- Aucun achat réel, aucune écriture financière, aucune migration de production et aucun changement de fonction en production n'ont été effectués pendant cet audit.
