@@ -10470,7 +10470,7 @@ async function start(){
   }
 
   if(location.hash&&location.hash!=='#/'){
-    await bootDeadline(Promise.all([sessionTask,categoryTask]),6000,'reprise').catch(()=>{});
+    await bootDeadline(Promise.all([sessionTask,categoryTask]),20000,'reprise').catch(()=>{});
   }
   await new Promise(r=>setTimeout(r,Math.max(0,1100-(Date.now()-t0))));
   $('#boot').classList.add('hidden');
