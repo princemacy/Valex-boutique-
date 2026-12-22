@@ -22,3 +22,12 @@ test("les données de composition sont effacées pour un produit vendu à la pi�
   assert.match(worker, /s\.pieces=\[\]/);
   assert.match(worker, /if\(t\.value===.*single.*\)s\.pieces=\[\]/);
 });
+
+test("les métadonnées de catégorie ne relancent pas en boucle l'observateur du formulaire", () => {
+  const worker = read("site/_worker.js");
+  const start = worker.indexOf("const updateCategoryLock=function(tb){");
+  const end = worker.indexOf("const setAutoCategoryStatus=function", start);
+  assert.ok(start >= 0 && end > start, "la mise à jour de la catégorie doit rester repérable");
+  const update = worker.slice(start, end);
+  assert.match(update, /if\(host\.textContent!==categoryText\)host\.textContent=categoryText;/);
+});
