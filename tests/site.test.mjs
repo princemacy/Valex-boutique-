@@ -96,6 +96,10 @@ test("le carrousel publicitaire affiche une grande photo, un aperçu de la suiva
   assert.match(css, /\.adcarousel__dot\[aria-current="true"\]/);
   assert.match(ads, /track\.addEventListener\("scroll"/);
   assert.match(ads, /dot\.addEventListener\("click"/);
+  assert.match(ads, /Math\.min\(slides\.length, 10\)/);
+  assert.match(ads, /dotTargets/);
+  assert.match(css, /\.adcarousel__dots\{[^}]*position:absolute[^}]*width:80%/);
+  assert.match(css, /\.adcarousel__dots\{[^}]*pointer-events:none/);
   assert.match(ads, /ArrowRight/);
   assert.doesNotMatch(ads, /setInterval|setTimeout\([^)]*rotate/i);
   assert.doesNotMatch(ads, /node\(doc, "strong"|adcard__title|adcard__note/);
@@ -111,8 +115,8 @@ test("les quatre visuels officiels existent et sont precaches pour le mobile", (
     assert.match(svg, /#111111/);
   }
   const sw = site("sw.js");
-  assert.match(sw, /valex-static-v82/);
-  assert.match(sw, /20261221-valex-carousel-desktop2/);
+  assert.match(sw, /valex-static-v84/);
+  assert.match(sw, /20261222-overlay10/);
   for (const ad of VALEX_HOUSE_ADS) {
     assert.ok(sw.includes(ad.imagePath), `visuel absent du cache : ${ad.imagePath}`);
   }
@@ -2938,4 +2942,21 @@ test("password recovery smoke waits for the asynchronous account and category re
   assert.ok(smoke.includes("performance.now() - state.changedAt >= 1000"));
   assert.ok(smoke.includes("login email should persist after startup rendering"));
   assert.ok(smoke.includes("login email should remain after the login intro animation"));
+});
+
+
+test("l'accueil expose les sous-catégories actives qui ont des produits publiés",()=>{
+  const html=site("index.html");
+  assert.match(html,/S\.rayons\.flatMap\(parent=>\[/);
+  assert.match(html,/subsOf\(parent\.id\)\.filter\(child=>real\.some\(p=>p\.category_slug===child\.slug\)\)/);
+  assert.match(html,/data-category-level=/);
+  assert.match(html,/scroll-snap-type:x proximity/);
+  assert.match(html,/@media\(min-width:900px\)\{[^}]*\.catgrid/);
+});
+
+test("le bandeau de confiance reste balayable sur mobile et se repartit sur ordinateur",()=>{
+  const html=site("index.html");
+  assert.match(html,/\.promise\{[^}]*overflow-x:auto/);
+  assert.match(html,/@media\(min-width:900px\)\{[^}]*\.promise\{justify-content:space-between/);
+  assert.match(html,/\.promise span\{[^}]*white-space:nowrap/);
 });
