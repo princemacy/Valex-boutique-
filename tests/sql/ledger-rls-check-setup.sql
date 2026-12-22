@@ -121,7 +121,7 @@ BEGIN
   RETURN NEW;
 END
 $check$;
-CREATE TRIGGER ledger_transactions_balanced
+CREATE CONSTRAINT TRIGGER ledger_transactions_balanced
 AFTER INSERT ON public.ledger_transactions
 DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW EXECUTE FUNCTION public.ledger_check_balanced();

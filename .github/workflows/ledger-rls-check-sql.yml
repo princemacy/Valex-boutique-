@@ -40,6 +40,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Prepare disposable RLS ledger schema
+        run: psql -v ON_ERROR_STOP=1 -f tests/sql/ledger-rls-check-setup.sql
       - name: Reproduce the false imbalance before the fix
         run: |
           if psql -v ON_ERROR_STOP=1 -f tests/sql/ledger-rls-check-before-fix.sql; then
