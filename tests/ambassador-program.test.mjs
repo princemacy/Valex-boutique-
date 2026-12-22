@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 const account = read("site/account-programs.js");
+const appCss = read("site/app.css");
 const mailer = read("supabase/functions/valex-influencer-mailer/index.ts");
 const migration = read("sql/2026-12-16-ambassador-program-end-to-end.sql");
 const applicationV2 = read("sql/2026-12-17-ambassador-application-details.sql");
@@ -246,12 +247,12 @@ test("une candidature approuvée ouvre le tableau de bord et ne rend plus le for
 
 
 test("le téléphone Ambassadeur impose un préfixe +509 verrouillé et huit chiffres", () => {
-  assert.match(account, /make\("span", "\\+509", "ambassador-phone-prefix"\)/);
+  assert.match(account, /make\("span", "\+509", "ambassador-phone-prefix"\)/);
   assert.match(account, /function normalizeHaitiPhoneDigits\(/);
   assert.match(account, /phone\.maxLength\s*=\s*16/);
   assert.match(account, /phone\.pattern\s*=\s*"\[0-9\]\{8\}"/);
   assert.match(account, /phone\.addEventListener\("input"/);
-  assert.match(account, /phone:\s*"\\+509"\s*\+\s*phone\.value/);
+  assert.match(account, /phone:\s*"\+509"\s*\+\s*phone\.value/);
   assert.match(ambassadorInputGuardMigration, /ambassador_application_guard/);
 });
 
@@ -262,7 +263,7 @@ test("le brouillon Ambassadeur est restauré et enregistré par utilisateur", ()
   assert.match(account, /localStorage\.getItem\(/);
   assert.match(account, /localStorage\.setItem\(/);
   assert.match(account, /valex-ambassador-draft-v1:/);
-  assert.match(account, /clearAmbassadorDraft\(user\.id\)/);
+  assert.match(account, /clearAmbassadorDraft\(user\?\.id\)/);
   assert.match(account, /Brouillon enregistré sur cet appareil/);
   assert.match(account, /Brouillon restauré/);
 });
@@ -283,12 +284,12 @@ test("les erreurs du formulaire Ambassadeur sont reliées au champ et au résum�
   assert.match(account, /ambassador-form-error-summary/);
   assert.match(account, /scrollIntoView/);
   assert.match(account, /\.focus\(/);
-  assert.match(account, /\.field\.is-bad \.err/);
+  assert.match(appCss, /\.field\.is-bad \.err/);
 });
 
 test("la section Votre objectif contient le choix et le plan concret", () => {
   assert.match(account, /card\(projectCard\.body, "Votre objectif"/);
-  assert.match(account, /field\(objectiveCard\.body,/);
+  assert.match(account, /const goal = field\(\s*objectiveCard\.body,/);
   assert.match(account, /Objectif prioritaire/);
   assert.match(account, /plan concret/);
 });
