@@ -2610,10 +2610,10 @@ test("le service worker invalide le shell antérieur à l’assistant de publica
   assert.match(sw, /valex-static-v84/);
 });
 
-test("le parcours vendeur conserve un ordre unique et enregistre les variantes avant les images", () => {
+test("le parcours vendeur commence par les photos puis respecte l'ordre des étapes", () => {
   const worker = site("_worker.js");
   const html = site("index.html");
-  assert.match(html, /title:'Produit'.*title:'Détails'.*title:'Variantes'.*title:'Photos'.*title:'Prix'.*title:'Publier'/s);
+  assert.match(html, /title:'Photos'.*title:'Produit'.*title:'Détails'.*title:'Variantes'.*title:'Prix'.*title:'Publier'/s);
   assert.ok(worker.includes("activeWizardStep===0?\'1\':activeWizardStep===1?\'2\':activeWizardStep===4?\'3\'"));
   assert.ok(worker.includes("step===3?") && worker.includes("step===4?"));
   const form = html.slice(html.indexOf("async productForm(id){"), html.indexOf("/* ---------- PARRAINAGE ---------- */"));
@@ -2959,4 +2959,17 @@ test("le bandeau de confiance reste balayable sur mobile et se repartit sur ordi
   assert.match(html,/\.promise\{[^}]*overflow-x:auto/);
   assert.ok(html.includes('.promise{justify-content:space-between;gap:24px;overflow:hidden'));
   assert.match(html,/\.promise span\{[^}]*white-space:nowrap/);
+});
+
+
+test("la première étape du nouveau produit affiche les photos avant les champs descriptifs",()=>{
+  const html=site("index.html");
+  const worker=site("_worker.js");
+  assert.match(html,/let tab='pho', activeWizardStep=0/);
+  assert.match(html,/title:'Photos'.*title:'Produit'.*title:'Détails'.*title:'Variantes'.*title:'Prix'.*title:'Publier'/s);
+  assert.match(html,/const pane=activeWizardStep===1\?'1':activeWizardStep===2\?'2':activeWizardStep===4\?'3'/);
+  assert.match(html,/showWizardStep\(missingTitle\?1:missingDescription\?2:4\)/);
+  assert.match(html,/Ajoutez au moins une photo avant de publier/);
+  assert.ok(worker.includes("let tab='pho', activeWizardStep=0"));
+  assert.ok(worker.includes("Commencez par ajouter la photo principale du produit."));
 });
