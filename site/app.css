@@ -2022,3 +2022,5 @@ html,body{min-height:100%;min-height:100dvh}
   .vx-variant-photo-manager__controls .btn{width:100%}
   .vx-pub-pane__head{margin-bottom:10px!important}
 }
+
+.variant-toggle__copy small{display:none!important}
