@@ -70,10 +70,10 @@ test("les notifications système sont facultatives et utilisent le service worke
 test("les nouveaux assets de progression sont versionnés dans le cache PWA", () => {
   const serviceWorker = read("site/sw.js");
   const worker = read("site/_worker.js");
-  assert.match(serviceWorker, /valex-static-v90/);
+  assert.match(serviceWorker, /valex-static-v91/);
   assert.ok(serviceWorker.includes("/video-upload.js?v=20261222-upload-durable1"));
   assert.ok(serviceWorker.includes("/video-upload.css?v=20261222-upload-mobile-sticky1"));
-  assert.match(worker, /valex-static-v90/);
+  assert.match(worker, /valex-static-v91/);
   assert.ok(worker.includes("/video-upload.js?v=20261222-upload-durable1"));
   assert.ok(worker.includes("/video-upload.css?v=20261222-upload-mobile-sticky1"));
 });
@@ -99,8 +99,8 @@ test("un incident après création vidéo ne supprime ni le post ni le fichier R
  assert.doesNotMatch(publisher,/from\('video_posts'\)\.delete\(\)/);
 });
 test("le bouton de publication vidéo reste accessible sur petit écran",()=>{
- const html=read("site/index.html");
- assert.match(html,/#modal\.va-video-publish \.modal__box \.foot\{position:sticky/);
- assert.match(html,/safe-area-inset-bottom/);
- assert.match(html,/#modal\.va-video-publish \.modal__box \.body\{min-height:0/);
+ const css=read("site/app.css");
+ assert.match(css,/#modal\.va-video-publish \.modal__box \.foot\{position:sticky/);
+ assert.match(css,/safe-area-inset-bottom/);
+ assert.match(css,/#modal\.va-video-publish \.modal__box \.body\{min-height:0/);
 });

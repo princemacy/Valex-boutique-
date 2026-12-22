@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 const account = read("site/account-programs.js");
+const appCss = read("site/app.css");
 const mailer = read("supabase/functions/valex-influencer-mailer/index.ts");
 const migration = read("sql/2026-12-16-ambassador-program-end-to-end.sql");
 const applicationV2 = read("sql/2026-12-17-ambassador-application-details.sql");
@@ -15,6 +16,7 @@ const ambassadorReview = read("supabase/functions/valex-ambassador-review/index.
 const ambassadorPolicy = read("supabase/functions/valex-ambassador-review/policy.mjs");
 const applicationRulesMigration = read("sql/2026-12-18-ambassador-application-rules-v2.sql");
 const profileLinkMigration = read("sql/2026-12-19-ambassador-profile-link-validation.sql");
+const ambassadorInputGuardMigration = read("supabase/migrations/20261222055030_ambassador_application_input_guard.sql");
 
 
 test("ambassador applications use the dedicated table and server review RPC", () => {
@@ -84,7 +86,7 @@ test("ambassador application is independent from the legacy influencer and partn
 
 test("ambassador application collects verifiable profile information and a clear objective", () => {
   for (const label of ["Nom et prénom", "Numéro de téléphone", "Plateforme", "Lien direct vers votre profil",
-    "Nombre actuel d’abonnés", "Quel contenu publiez-vous habituellement ?", "Quel plan concret suivrez-vous pour promouvoir les boutiques et leurs produits ?"]) {
+    "Nombre actuel d’abonnés", "Quel contenu publiez-vous habituellement ?", "Expliquez votre objectif et votre plan de promotion"]) {
     assert.ok(account.includes(label), "Champ absent: " + label);
   }
   assert.match(applicationRulesMigration, /email_confirmed_at IS NULL/);
@@ -99,15 +101,15 @@ test("ambassador form has one promotion plan answer instead of duplicated free-t
   assert.doesNotMatch(account, /Quels contenus précis prévoyez-vous de publier pour les boutiques partenaires VAlex/);
   assert.doesNotMatch(account, /Quels produits aimeriez-vous particulièrement mettre en avant/);
   assert.doesNotMatch(account, /productInterests|contentPlan/);
-  assert.ok(account.includes("store_content_plan: goal.value.trim(),"));
-  assert.ok(account.includes("collaboration_goal: goal.value.trim(),"));
+  assert.ok(account.includes("store_content_plan: cleanGoal,"));
+  assert.ok(account.includes("collaboration_goal: cleanGoal,"));
   assert.ok(account.includes("primary_partnership_objective: primaryObjective.value,"));
-  assert.ok(account.includes("normalizeAmbassadorProfileUrl(url.value, platform.value, handle.value)"));
+  assert.ok(account.includes("normalizeAmbassadorProfileUrl(url.value, platform.value, cleanHandle)"));
   assert.match(account, /Les paramètres de partage ajoutés automatiquement/);
-  assert.ok(account.includes("store_content_plan: goal.value.trim(),"));
-  assert.ok(account.includes("collaboration_goal: goal.value.trim(),"));
+  assert.ok(account.includes("store_content_plan: cleanGoal,"));
+  assert.ok(account.includes("collaboration_goal: cleanGoal,"));
   assert.ok(account.includes("primary_partnership_objective: primaryObjective.value,"));
-  assert.ok(account.includes("normalizeAmbassadorProfileUrl(url.value, platform.value, handle.value)"));
+  assert.ok(account.includes("normalizeAmbassadorProfileUrl(url.value, platform.value, cleanHandle)"));
 });
 test("applicant receives the stated review window without mentioning AI review", () => {
   assert.match(account, /en moins de 12 heures/);
@@ -196,8 +198,8 @@ test("only the internal service-role review can request a decision email without
 test("Ambassador application asks about shop categories, planned boutique content and objectives", () => {
   assert.match(account, /Vous pouvez postuler même sans avoir encore trouvé de boutique partenaire/);
   assert.match(account, /Quels types de boutiques aimeriez-vous parrainer/);
-  assert.match(account, /Quel résultat souhaitez-vous privilégier/);
-  assert.match(account, /Quel plan concret suivrez-vous pour promouvoir les boutiques/);
+  assert.match(account, /Votre objectif/);
+  assert.match(account, /Expliquez votre objectif et votre plan de promotion/);
   assert.doesNotMatch(account, /Quels contenus précis prévoyez-vous de publier pour les boutiques partenaires VAlex/);
   assert.doesNotMatch(account, /Quel est votre objectif principal avec ces partenariats/);
   assert.match(account, /Avez-vous déjà identifié une boutique/);
@@ -241,4 +243,56 @@ test("une candidature approuvée ouvre le tableau de bord et ne rend plus le for
   assert.match(account, /isApproved \? "Tableau de bord Ambassadeur"/);
   assert.match(account, /if \(!application \|\| application\.status === "rejected" \|\| needsRulesUpdate\)/);
   assert.match(account, /heading\.textContent = "Tableau de bord Ambassadeur"/);
+});
+
+
+test("le téléphone Ambassadeur impose un préfixe +509 verrouillé et huit chiffres", () => {
+  assert.match(account, /make\("span", "\+509", "ambassador-phone-prefix"\)/);
+  assert.match(account, /function normalizeHaitiPhoneDigits\(/);
+  assert.match(account, /phone\.maxLength\s*=\s*8/);
+  assert.match(account, /phone\.pattern\s*=\s*"\[0-9\]\{8\}"/);
+  assert.match(account, /phone\.addEventListener\("input"/);
+  assert.match(account, /phone\.addEventListener\("paste"/);
+  assert.match(account, /phone:\s*"\+509"\s*\+\s*phone\.value/);
+  assert.match(ambassadorInputGuardMigration, /ambassador_application_guard/);
+});
+
+test("le brouillon Ambassadeur est restauré et enregistré par utilisateur", () => {
+  assert.match(account, /AMBASSADOR_DRAFT_TTL_MS\s*=\s*7\s*\*\s*24\s*\*\s*60\s*\*\s*60\s*\*\s*1000/);
+  assert.match(account, /function loadAmbassadorDraft\(/);
+  assert.match(account, /function saveAmbassadorDraft\(/);
+  assert.match(account, /localStorage\.getItem\(/);
+  assert.match(account, /localStorage\.setItem\(/);
+  assert.match(account, /valex-ambassador-draft-v1:/);
+  assert.match(account, /clearAmbassadorDraft\(user\?\.id\)/);
+  assert.match(account, /Brouillon enregistré sur cet appareil/);
+  assert.match(account, /Brouillon restauré/);
+});
+
+test("la validation de l’objectif compte les caractères utiles après normalisation", () => {
+  assert.match(account, /function normalizeAmbassadorText\(/);
+  assert.match(account, /normalizeField\(goal\)/);
+  assert.match(account, /goal\.minLength\s*=\s*40/);
+  assert.match(account, /Le plan doit contenir au moins 40 caractères utiles/);
+  assert.match(account, /Indiquez un nombre entier d’abonnés/);
+  assert.match(account, /if \(!\/\^\\d\+\$\/\.test\(String\(followers\.value/);
+  assert.match(ambassadorInputGuardMigration, /collaboration_goal/);
+  assert.match(ambassadorInputGuardMigration, /store_content_plan/);
+});
+
+test("les erreurs du formulaire Ambassadeur sont reliées au champ et au résumé rouge", () => {
+  assert.match(account, /form\.noValidate\s*=\s*true/);
+  assert.match(account, /function reportAmbassadorFieldError\(/);
+  assert.match(account, /aria-invalid/);
+  assert.match(account, /ambassador-form-error-summary/);
+  assert.match(account, /scrollIntoView/);
+  assert.match(account, /\.focus\(/);
+  assert.match(appCss, /\.field\.is-bad \.err/);
+});
+
+test("la section Votre objectif contient le choix et le plan concret", () => {
+  assert.match(account, /card\(projectCard\.body, "Votre objectif"/);
+  assert.match(account, /const goal = field\(\s*objectiveCard\.body,/);
+  assert.match(account, /Objectif prioritaire/);
+  assert.match(account, /plan concret/);
 });

@@ -119,6 +119,88 @@ function humanError(error) {
 function formatGds(cents) {
   return (Number(cents || 0) / 100).toLocaleString("fr-HT", { maximumFractionDigits: 2 }) + " GDS";
 }
+
+const AMBASSADOR_DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+function normalizeAmbassadorText(value) {
+  return String(value == null ? "" : value).replace(/[\t\n\r \u00a0\u200b\u202f]+/g, " ").trim();
+}
+function normalizeHaitiPhoneDigits(value) {
+  let digits = String(value == null ? "" : value).replace(/\D/g, "");
+  if (digits.length === 11 && digits.startsWith("509")) digits = digits.slice(3);
+  return digits.slice(0, 8);
+}
+function ambassadorDraftKey(userId) {
+  return "valex-ambassador-draft-v1:" + String(userId || "");
+}
+function loadAmbassadorDraft(userId) {
+  if (!userId) return null;
+  const key = ambassadorDraftKey(userId);
+  try {
+    const stored = localStorage.getItem(key);
+    if (!stored) return null;
+    const draft = JSON.parse(stored);
+    const savedAt = Number(draft && draft.savedAt);
+    if (!draft || draft.version !== 1 || !Number.isFinite(savedAt) ||
+        savedAt > Date.now() + 60000 || Date.now() - savedAt > AMBASSADOR_DRAFT_TTL_MS ||
+        !draft.values || typeof draft.values !== "object" || Array.isArray(draft.values)) {
+      localStorage.removeItem(key);
+      return null;
+    }
+    return draft.values;
+  } catch {
+    return null;
+  }
+}
+function saveAmbassadorDraft(userId, values) {
+  if (!userId) return false;
+  try {
+    localStorage.setItem(ambassadorDraftKey(userId), JSON.stringify({
+      version: 1,
+      savedAt: Date.now(),
+      values
+    }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+function clearAmbassadorDraft(userId) {
+  if (!userId) return;
+  try { localStorage.removeItem(ambassadorDraftKey(userId)); } catch {}
+}
+function reportAmbassadorFieldError(form, input, summary, text) {
+  form.querySelectorAll(".field.is-bad").forEach(wrapper => {
+    wrapper.classList.remove("is-bad");
+    wrapper.querySelectorAll(".err").forEach(error => error.remove());
+  });
+  form.querySelectorAll('[aria-invalid="true"]').forEach(control => control.removeAttribute("aria-invalid"));
+  const wrapper = input && input.closest ? input.closest(".field") : null;
+  if (wrapper && input) {
+    const error = make("p", text, "err");
+    error.id = (input.id || "ambassador-field") + "-error";
+    wrapper.appendChild(error);
+    wrapper.classList.add("is-bad");
+    input.setAttribute("aria-invalid", "true");
+    input.setAttribute("aria-describedby", error.id);
+  }
+  summary.textContent = text;
+  summary.hidden = false;
+  if (input && input.scrollIntoView) input.scrollIntoView({ behavior: "smooth", block: "center" });
+  if (input && input.focus) input.focus({ preventScroll: true });
+}
+function clearAmbassadorFieldError(input, summary) {
+  const wrapper = input && input.closest ? input.closest(".field") : null;
+  if (wrapper) {
+    wrapper.classList.remove("is-bad");
+    wrapper.querySelectorAll(".err").forEach(error => error.remove());
+  }
+  if (input) {
+    input.removeAttribute("aria-invalid");
+    input.removeAttribute("aria-describedby");
+  }
+  summary.hidden = true;
+  summary.textContent = "";
+}
 async function getCurrentUser(client) {
   const auth = client && client.auth;
   if (!auth || typeof auth.getSession !== "function" || typeof auth.getUser !== "function") return null;
@@ -250,8 +332,18 @@ async function renderAmbassadorSection(page, client, user, application) {
   const needsRulesUpdate = application?.status === "pending" &&
     (existingData.partnership_rules_accepted !== true || existingData.partnership_rules_version !== RULES_VERSION);
   if (!application || application.status === "rejected" || needsRulesUpdate) {
-    const saved = existingData;
+    const localDraft = loadAmbassadorDraft(user?.id);
+    const saved = { ...existingData, ...(localDraft || {}) };
     const form = add(section.body, make("form", null, "stack"));
+    form.noValidate = true;
+    const formErrorSummary = add(form, make("div", "", "valex-form-error-summary"));
+    formErrorSummary.id = "ambassador-form-error-summary";
+    formErrorSummary.setAttribute("role", "alert");
+    formErrorSummary.setAttribute("aria-live", "assertive");
+    formErrorSummary.hidden = true;
+    const draftStatus = add(form, make("p",
+      localDraft ? "Brouillon restauré depuis cet appareil." : "Vos changements seront enregistrés automatiquement sur cet appareil pendant 7 jours.",
+      "t-small"));
     if (needsRulesUpdate) {
       message(form, "Les règles de partenariat ont été mises à jour. Votre candidature reste enregistrée, mais vous devez lire et accepter la nouvelle version pour poursuivre son examen.", "warning");
     }
@@ -262,10 +354,39 @@ async function renderAmbassadorSection(page, client, user, application) {
     fullName.required = true;
     fullName.maxLength = 160;
     fullName.autocomplete = "name";
-    const phone = field(identityCard.body, "Numéro de téléphone WhatsApp ou appel", "ambassador-phone", "tel", saved.phone || "", "+509 0000 0000");
+    const phoneWrap = add(identityCard.body, make("div", null, "valex-field field ambassador-phone-field"));
+    const phoneLabel = add(phoneWrap, make("label", "Numéro de téléphone WhatsApp ou appel"));
+    phoneLabel.htmlFor = "ambassador-phone";
+    const phoneControl = add(phoneWrap, make("div", null, "tel ambassador-phone-control"));
+    const phonePrefix = add(phoneControl, make("span", "+509", "ambassador-phone-prefix"));
+    phonePrefix.setAttribute("aria-hidden", "true");
+    const phone = add(phoneControl, make("input"));
+    phone.id = "ambassador-phone";
+    phone.type = "tel";
+    phone.inputMode = "numeric";
+    phone.autocomplete = "tel-national";
+    phone.placeholder = "1234 5678";
+    phone.value = normalizeHaitiPhoneDigits(saved.phone || "");
     phone.required = true;
-    phone.maxLength = 25;
-    phone.autocomplete = "tel";
+    phone.maxLength = 8;
+    phone.minLength = 8;
+    phone.pattern = "[0-9]{8}";
+    phone.setAttribute("aria-label", "Huit chiffres après le préfixe +509");
+    phone.dataset.invalidPaste = "false";
+    phone.addEventListener("input", () => {
+      const digits = String(phone.value || "").replace(/\D/g, "");
+      phone.value = digits.slice(0, 8);
+      phone.dataset.invalidPaste = "false";
+    });
+    phone.addEventListener("paste", event => {
+      const digits = String(event.clipboardData?.getData("text") || "").replace(/\D/g, "");
+      if (digits.length <= 8) return;
+      event.preventDefault();
+      const fullHaitiNumber = digits.length === 11 && digits.startsWith("509");
+      phone.value = fullHaitiNumber ? digits.slice(3) : "";
+      phone.dispatchEvent(new Event("input", { bubbles: true }));
+      if (!fullHaitiNumber) phone.dataset.invalidPaste = "true";
+    });
     const emailWrap = add(identityCard.body, make("div", null, "valex-field field"));
     const emailLabel = add(emailWrap, make("label", "Adresse e-mail de réponse"));
     const email = add(emailWrap, make("input"));
@@ -374,6 +495,7 @@ async function renderAmbassadorSection(page, client, user, application) {
     shopName.maxLength = 160;
 
     const shopCategoryCard = card(projectCard.body, "Quels types de boutiques aimeriez-vous parrainer ?", "Sélectionnez les catégories qui vous correspondent. Ces choix indiquent vos préférences ; ils ne vous associent pas automatiquement à une boutique.");
+    const shopCategoryGroup = add(shopCategoryCard.body, make("div", null, "valex-field field ambassador-choice-group"));
     const shopCategoryOptions = [
       ["mode","Vêtements"],
       ["chaussures","Chaussures"],
@@ -387,7 +509,7 @@ async function renderAmbassadorSection(page, client, user, application) {
     ];
     const shopCategories = {};
     shopCategoryOptions.forEach(([value,label]) => {
-      const row = add(shopCategoryCard.body, make("label", null, "check"));
+      const row = add(shopCategoryGroup, make("label", null, "check"));
       const input = add(row, make("input"));
       input.type = "checkbox";
       input.value = value;
@@ -422,7 +544,7 @@ async function renderAmbassadorSection(page, client, user, application) {
     });
     frequency.value = saved.posting_frequency || "";
 
-    const objectiveCard = card(projectCard.body, "Quel résultat souhaitez-vous privilégier ?", "Choisissez le résultat prioritaire qui guidera votre partenariat avec les boutiques.");
+    const objectiveCard = card(projectCard.body, "Votre objectif", "Définissez le résultat que vous souhaitez obtenir et le plan concret que vous suivrez pour promouvoir les boutiques.");
     const objectiveLabel = add(objectiveCard.body, make("label", "Objectif prioritaire", "field"));
     objectiveLabel.htmlFor = "ambassador-primary-objective";
     const primaryObjective = add(objectiveLabel, make("select"));
@@ -443,8 +565,8 @@ async function renderAmbassadorSection(page, client, user, application) {
     });
     primaryObjective.value = saved.primary_partnership_objective || (Array.isArray(saved.partnership_objectives) ? saved.partnership_objectives[0] || "" : "");
     const goal = field(
-      projectCard.body,
-      "Quel plan concret suivrez-vous pour promouvoir les boutiques et leurs produits ?",
+      objectiveCard.body,
+      "Expliquez votre objectif et votre plan de promotion",
       "ambassador-goal",
       "textarea",
       saved.collaboration_goal || saved.store_content_plan || "",
@@ -452,10 +574,11 @@ async function renderAmbassadorSection(page, client, user, application) {
     );
     goal.required = true;
     goal.maxLength = 1500;
-    goal.minLength = 50;
+    goal.minLength = 40;
 
     const methodsCard = card(form, "4. Les formats que vous êtes prêt(e) à utiliser", "Sélectionnez uniquement les actions que vous êtes réellement en mesure de réaliser.");
     const methods = {};
+    const methodsGroup = add(methodsCard.body, make("div", null, "valex-field field ambassador-choice-group"));
     [
       ["videos","Vidéos de présentation ou de démonstration"],
       ["stories","Stories et publications régulières"],
@@ -464,7 +587,7 @@ async function renderAmbassadorSection(page, client, user, application) {
       ["community","Partage auprès de ma communauté"],
       ["discounts","Partage de codes ou liens promotionnels VAlex"]
     ].forEach(([value,label]) => {
-      const row = add(methodsCard.body, make("label", null, "check"));
+      const row = add(methodsGroup, make("label", null, "check"));
       const input = add(row, make("input"));
       input.type = "checkbox";
       input.value = value;
@@ -493,14 +616,16 @@ async function renderAmbassadorSection(page, client, user, application) {
     rules.forEach((rule,index) => add(rulesCard.body, make("p", (index+1)+". "+rule, "t-small")));
     add(rulesCard.body, make("p", "La commission et les permissions sont définies séparément pour chaque boutique ; l’acceptation de ces règles ne remplace jamais l’accord du vendeur.", "t-small"));
 
-    const truthRow = add(form, make("label", null, "check"));
+    const truthField = add(form, make("div", null, "valex-field field ambassador-check-field"));
+    const truthRow = add(truthField, make("label", null, "check"));
     const truth = add(truthRow, make("input"));
     truth.type = "checkbox";
     truth.checked = saved.truthful_information === true;
     truth.required = true;
     add(truthRow, make("span", "Je certifie que les renseignements fournis sont exacts et que le compte social présenté m’appartient ou que je suis autorisé(e) à le représenter."));
 
-    const termsRow = add(form, make("label", null, "check"));
+    const termsField = add(form, make("div", null, "valex-field field ambassador-check-field"));
+    const termsRow = add(termsField, make("label", null, "check"));
     const termsAccepted = add(termsRow, make("input"));
     termsAccepted.type = "checkbox";
     termsAccepted.checked = saved.partnership_rules_accepted === true && saved.partnership_rules_version === RULES_VERSION;
@@ -514,70 +639,152 @@ async function renderAmbassadorSection(page, client, user, application) {
     add(timing, make("p", "En cas d’acceptation, un second e-mail vous indiquera comment installer l’application Ambassadeur VAlex.", "t-small"));
 
     const status = add(form, make("p", "", "t-small"));
+    const draftValues = () => ({
+      full_name: fullName.value,
+      phone: phone.value,
+      country: country.value,
+      city: city.value,
+      activity_category: category.value,
+      platform: platform.value,
+      handle: handle.value,
+      profile_url: url.value,
+      follower_count: followers.value,
+      content_description: description.value,
+      shop_search_status: shopStatus.value,
+      shop_interest_name: shopName.value,
+      preferred_shop_categories: Object.keys(shopCategories).filter(key => shopCategories[key].checked),
+      posting_frequency: frequency.value,
+      primary_partnership_objective: primaryObjective.value,
+      collaboration_goal: goal.value,
+      store_content_plan: goal.value,
+      promotion_methods: Object.keys(methods).filter(key => methods[key].checked),
+      truthful_information: truth.checked,
+      partnership_rules_accepted: termsAccepted.checked,
+      partnership_rules_version: termsAccepted.checked ? RULES_VERSION : ""
+    });
+    const persistDraft = () => {
+      const stored = saveAmbassadorDraft(user?.id, draftValues());
+      draftStatus.textContent = stored
+        ? "Brouillon enregistré sur cet appareil pendant 7 jours."
+        : "La sauvegarde locale n’est pas disponible sur cet appareil. Gardez cette page ouverte avant d’envoyer.";
+    };
+    form.addEventListener("input", event => {
+      if (event.target && event.target.closest && event.target.closest(".field")) {
+        clearAmbassadorFieldError(event.target, formErrorSummary);
+      }
+      persistDraft();
+    });
+    form.addEventListener("change", event => {
+      if (event.target && event.target.closest && event.target.closest(".field")) {
+        clearAmbassadorFieldError(event.target, formErrorSummary);
+      }
+      persistDraft();
+    });
     const submit = add(form, make("button", application ? "Renvoyer ma candidature" : "Envoyer ma candidature", "btn btn--pri"));
     submit.type = "submit";
     form.addEventListener("submit", async event => {
       event.preventDefault();
+      formErrorSummary.hidden = true;
+      formErrorSummary.textContent = "";
+      const fail = (input, text) => {
+        reportAmbassadorFieldError(form, input, formErrorSummary, text);
+        return false;
+      };
+      const normalizeField = input => {
+        input.value = normalizeAmbassadorText(input.value);
+        return input.value;
+      };
+      const cleanFullName = normalizeField(fullName);
+      const cleanCountry = normalizeField(country);
+      const cleanCity = normalizeField(city);
+      const cleanHandle = normalizeField(handle).replace(/^@/, "");
+      handle.value = cleanHandle;
+      normalizeField(url);
+      normalizeField(shopName);
+      const cleanDescription = normalizeField(description);
+      const cleanGoal = normalizeField(goal);
+
       if (!accountEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(accountEmail)) {
-        status.textContent = "Ajoutez une adresse e-mail valide à votre compte avant de postuler.";
-        return;
+        return fail(email, "Ajoutez une adresse e-mail valide à votre compte avant de postuler.");
       }
-      const selectedMethods = Object.keys(methods).filter(key => methods[key].checked);
-      const selectedShopCategories = Object.keys(shopCategories).filter(key => shopCategories[key].checked);
-      if (!selectedShopCategories.length) {
-        status.textContent = "Choisissez au moins un type de boutique que vous aimeriez parrainer.";
-        return;
+      if (cleanFullName.length < 2 || cleanFullName.length > 160) {
+        return fail(fullName, "Indiquez votre nom complet (au moins 2 caractères utiles).");
       }
-      if (selectedShopCategories.includes("all") && selectedShopCategories.length !== 1) {
-        status.textContent = "Si vous choisissez toutes les catégories, désélectionnez les autres.";
-        return;
+      if (phone.dataset.invalidPaste === "true" || !/^[0-9]{8}$/.test(phone.value)) {
+        return fail(phone, "Entrez exactement 8 chiffres après le préfixe +509.");
       }
-      if (!primaryObjective.value) {
-        status.textContent = "Choisissez votre objectif principal de partenariat.";
-        return;
+      if (cleanCountry.length < 2 || cleanCountry.length > 80) {
+        return fail(country, "Indiquez votre pays de résidence.");
       }
-      if (!selectedMethods.length) {
-        status.textContent = "Sélectionnez au moins un format de promotion que vous pouvez réaliser.";
-        return;
+      if (cleanCity.length < 2 || cleanCity.length > 100) {
+        return fail(city, "Indiquez votre ville ou commune.");
       }
-      if (!termsAccepted.checked) {
-        status.textContent = "Vous devez accepter les Règles de partenariat Ambassadeur VAlex pour envoyer votre candidature.";
-        termsAccepted.focus();
-        return;
+      if (!category.value) return fail(category, "Choisissez votre univers de contenu principal.");
+      if (!platform.value) return fail(platform, "Choisissez votre réseau social principal.");
+      if (!cleanHandle || cleanHandle.length > 100) return fail(handle, "Indiquez l’identifiant de votre compte social.");
+      if (!description.value || cleanDescription.length < 20) {
+        return fail(description, "Décrivez votre activité en au moins 20 caractères utiles.");
+      }
+      if (!/^\d+$/.test(String(followers.value || "").trim())) {
+        return fail(followers, "Indiquez un nombre entier d’abonnés.");
       }
       const followerCount = Number(followers.value);
       if (!Number.isSafeInteger(followerCount) || followerCount < 0 || followerCount > 1000000000) {
-        status.textContent = "Le nombre d’abonnés doit être un nombre entier valide.";
-        followers.focus();
-        return;
+        return fail(followers, "Le nombre d’abonnés doit être un nombre entier valide.");
       }
       let normalizedProfileUrl = "";
       try {
-        normalizedProfileUrl = normalizeAmbassadorProfileUrl(url.value, platform.value, handle.value);
+        normalizedProfileUrl = normalizeAmbassadorProfileUrl(url.value, platform.value, cleanHandle);
         url.value = normalizedProfileUrl;
       } catch (validationError) {
-        status.textContent = validationError.message || "Vérifiez le lien de votre profil.";
-        url.focus();
-        return;
+        return fail(url, validationError.message || "Vérifiez le lien de votre profil.");
       }
+
+      const selectedMethods = Object.keys(methods).filter(key => methods[key].checked);
+      const selectedShopCategories = Object.keys(shopCategories).filter(key => shopCategories[key].checked);
+      if (!shopStatus.value) return fail(shopStatus, "Indiquez si vous avez déjà identifié une boutique.");
+      if (!selectedShopCategories.length) return fail(shopCategories.mode, "Choisissez au moins un type de boutique que vous aimeriez parrainer.");
+      if (selectedShopCategories.includes("all") && selectedShopCategories.length !== 1) {
+        return fail(shopCategories.all, "Si vous choisissez toutes les catégories, désélectionnez les autres.");
+      }
+      if (!frequency.value) return fail(frequency, "Choisissez un rythme de publication réaliste.");
+      if (!primaryObjective.value) return fail(primaryObjective, "Choisissez votre objectif principal de partenariat.");
+      if (!cleanGoal || cleanGoal.length < 40) {
+        return fail(goal, "Le plan doit contenir au moins 40 caractères utiles (les espaces répétés ne comptent pas).");
+      }
+      if (!selectedMethods.length) {
+        return fail(methods.videos, "Sélectionnez au moins un format de promotion que vous pouvez réaliser.");
+      }
+      if (!truth.checked) return fail(truth, "Confirmez l’exactitude des renseignements et votre autorisation sur ce compte.");
+      if (!termsAccepted.checked) {
+        return fail(termsAccepted, "Vous devez accepter les Règles de partenariat Ambassadeur VAlex pour envoyer votre candidature.");
+      }
+      const invalidControl = form.querySelector(":invalid");
+      if (invalidControl) {
+        const messageText = invalidControl.validity.valueMissing
+          ? "Ce champ est obligatoire."
+          : "Vérifiez le format et la longueur de cette information.";
+        return fail(invalidControl, messageText);
+      }
+
       const payload = {
-        full_name: fullName.value.trim(),
-        phone: phone.value.trim(),
-        country: country.value.trim(),
-        city: city.value.trim(),
+        full_name: cleanFullName,
+        phone: "+509" + phone.value,
+        country: cleanCountry,
+        city: cleanCity,
         activity_category: category.value,
         platform: platform.value,
-        handle: handle.value.trim().replace(/^@/, ""),
+        handle: cleanHandle,
         profile_url: normalizedProfileUrl,
         follower_count: followerCount,
-        content_description: description.value.trim(),
-        collaboration_goal: goal.value.trim(),
+        content_description: cleanDescription,
+        collaboration_goal: cleanGoal,
         promotion_methods: selectedMethods,
         shop_search_status: shopStatus.value,
-        shop_interest_name: shopName.value.trim(),
+        shop_interest_name: shopName.value,
         preferred_shop_categories: selectedShopCategories,
         product_interests: "",
-        store_content_plan: goal.value.trim(),
+        store_content_plan: cleanGoal,
         posting_frequency: frequency.value,
         primary_partnership_objective: primaryObjective.value,
         partnership_objectives: [primaryObjective.value],
@@ -590,6 +797,7 @@ async function renderAmbassadorSection(page, client, user, application) {
       try {
         const { data: applicationId, error } = await client.rpc("influencer_ambassador_apply_v2", { p_payload: payload });
         if (error) throw error;
+        clearAmbassadorDraft(user?.id);
         status.textContent = "Candidature envoyée. Surveillez votre boîte e-mail pour recevoir la décision de VAlex.";
         if (typeof applicationId === "string" && /^[0-9a-f-]{36}$/i.test(applicationId)) {
           try {
@@ -602,7 +810,20 @@ async function renderAmbassadorSection(page, client, user, application) {
         }
         await showAmbassador();
       } catch (error) {
-        status.textContent = "Impossible d’envoyer la candidature : " + humanError(error);
+        const raw = String(error && error.message || "");
+        const fieldError = /numéro de téléphone/i.test(raw) ? [phone, raw] :
+          /nom complet/i.test(raw) ? [fullName, raw] :
+          /pays de résidence/i.test(raw) ? [country, raw] :
+          /ville ou commune/i.test(raw) ? [city, raw] :
+          /décrivez votre activité/i.test(raw) ? [description, raw] :
+          /objectif|contenus prévus/i.test(raw) ? [goal, raw] :
+          /lien.*profil|plateforme/i.test(raw) ? [url, raw] : null;
+        if (fieldError) fail(fieldError[0], humanError(error));
+        else {
+          formErrorSummary.textContent = "Impossible d’envoyer la candidature : " + humanError(error);
+          formErrorSummary.hidden = false;
+          status.textContent = "Vérifiez les informations puis réessayez.";
+        }
         submit.disabled = false;
       }
     });
