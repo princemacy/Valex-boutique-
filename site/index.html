@@ -2197,6 +2197,41 @@ const V={
       return 'Cette photo n’a pas pu être ajoutée. Vérifiez le fichier et votre connexion, puis réessayez.';
     }
 
+    async function retireUnlinkedLegacyProductImagesForQuota(){
+      if(!S.user||!S.user.id||!S.shop||!S.shop.id)return 0;
+      const activePaths=new Set(d.imgs.map(im=>String(im&&im.path||'')).filter(Boolean));
+      const staleBefore=new Date(Date.now()-60*60*1000).toISOString();
+      let assets=[];
+      try{
+        const result=await sb.from('media_assets').select('id,storage_path')
+          .eq('shop_id',S.shop.id).eq('uploaded_by',S.user.id)
+          .eq('bucket','product-images').eq('kind','image').eq('status','approved')
+          .is('product_id',null).is('deleted_at',null).lt('created_at',staleBefore).limit(50);
+        if(result.error)throw result.error;
+        assets=Array.isArray(result.data)?result.data:[];
+      }catch(error){
+        console.warn('[VAlex] Vérification des anciennes photos impossible',{code:String(error&&error.code||'').slice(0,40)});
+        return 0;
+      }
+      let retired=0;
+      for(const asset of assets){
+        const path=String(asset&&asset.storage_path||'');
+        if(!asset||!asset.id||!path||activePaths.has(path))continue;
+        try{
+          const refs=await sb.from('product_images').select('id')
+            .in('storage_path',[path,'product-images/'+path]).limit(1);
+          if(refs.error||(refs.data||[]).length)continue;
+          const result=await sb.functions.invoke('valex-media-moderation',{
+            body:{action:'retire',assetId:asset.id,reason:'Ancienne photo non rattachée à un produit; quota libéré lors d’un nouvel envoi'}
+          });
+          if(!result.error&&result.data&&result.data.status==='deleted')retired++;
+        }catch(error){
+          console.warn('[VAlex] Une ancienne photo n’a pas pu être retirée',{code:String(error&&error.code||'').slice(0,40)});
+        }
+      }
+      return retired;
+    }
+
     function shots(){
       const b=$('#shots'); if(!b)return;
       d.imgs.forEach(im=>{const key=String(im.variant_id||'');if(key.startsWith('new:')){if(!d.vars[Number(key.slice(4))])im.variant_id=null;}else if(key&&!d.vars.some(v=>v.id===key))im.variant_id=null;});
@@ -2386,26 +2421,42 @@ const V={
           photoUploadBusy=true;
           setPhotoControlsBusy(true);
           let added=0;
+          let legacyQuotaCleanupTried=false;
           const failures=[];
           try{
             for(let i=0;i<files.length;i++){
               toast('Envoi de la photo '+(i+1)+' sur '+files.length+'…');
+              let path='';
               try{
-                const path=await upload('product-images',files[i],1100,.78,{productId:p?p.id:null});
-                d.imgs.push({id:null,path:path,is_primary:d.imgs.length===0,color:'',variant_id:null});
-                added++;
-                shots();
-                setPhotoControlsBusy(true);
-                score();
+                path=await upload('product-images',files[i],1100,.78,{productId:p?p.id:null});
               }catch(error){
-                const message=productPhotoFailureMessage(error);
-                console.warn('[VAlex] Échec du téléversement d’une photo',{
-                  code:String((error&&(error.code||error.statusCode))||'').slice(0,40),
-                  status:Number((error&&(error.status||error.statusCode))||0)||null,
-                  errorName:String((error&&error.name)||'Error').slice(0,40)
-                });
-                failures.push('Photo '+(i+1)+' : '+message);
+                const rawError=String((error&&(error.message||error.error_description||error.error))||'');
+                if(!legacyQuotaCleanupTried&&/quota quotidien d.?images atteint/i.test(rawError)){
+                  legacyQuotaCleanupTried=true;
+                  toast('Vérification des anciennes photos non rattachées…');
+                  const released=await retireUnlinkedLegacyProductImagesForQuota();
+                  if(released>0){
+                    toast(released+' ancienne(s) photo(s) inutilisée(s) retirée(s). Reprise de l’envoi…');
+                    try{path=await upload('product-images',files[i],1100,.78,{productId:p?p.id:null});}
+                    catch(retryError){error=retryError;}
+                  }
+                }
+                if(!path){
+                  const message=productPhotoFailureMessage(error);
+                  console.warn('[VAlex] Échec du téléversement d’une photo',{
+                    code:String((error&&(error.code||error.statusCode))||'').slice(0,40),
+                    status:Number((error&&(error.status||error.statusCode))||0)||null,
+                    errorName:String((error&&error.name)||'Error').slice(0,40)
+                  });
+                  failures.push('Photo '+(i+1)+' : '+message);
+                  continue;
+                }
               }
+              d.imgs.push({id:null,path:path,is_primary:d.imgs.length===0,color:'',variant_id:null});
+              added++;
+              shots();
+              setPhotoControlsBusy(true);
+              score();
             }
             if(ignored>0)failures.push(ignored+' photo(s) ignorée(s) : la limite de 8 photos par produit est atteinte.');
             if(!failures.length)toast(added+' photo'+(added>1?'s':'')+' ajoutée'+(added>1?'s':'')+'.');
