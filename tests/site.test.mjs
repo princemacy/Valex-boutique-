@@ -3012,24 +3012,25 @@ test("le bandeau de confiance reste balayable sur mobile et se repartit sur ordi
 });
 
 
-test("la première étape du nouveau produit affiche les photos avant les champs descriptifs",()=>{
+test("la première étape regroupe les photos et l'identité, puis le parcours reste en trois étapes",()=>{
   const html=site("index.html");
   const worker=site("_worker.js");
-  assert.match(html,/let tab='pho', activeWizardStep=0/);
-  assert.match(html,/title:'Photos'.*title:'Produit'.*title:'Détails'.*title:'Variantes'.*title:'Prix'.*title:'Publier'/s);
-  assert.match(html,/const pane=activeWizardStep===1\?'1':activeWizardStep===2\?'2':activeWizardStep===4\?'3'/);
-  assert.match(html,/showWizardStep\(missingTitle\?1:missingDescription\?2:4\)/);
+  assert.match(html,/let tab='info', activeWizardStep=0/);
+  assert.match(html,/title:'Produit'.*title:'Variantes'.*title:'Vente'/s);
+  assert.match(html,/const visiblePanes=activeWizardStep===0\?\['1','2'\]:activeWizardStep===2\?\['3'\]/);
+  assert.match(html,/id="vx-pub-general-photos|vx-pub-general-photos/);
+  assert.match(html,/ÉTAPE '\+\(activeWizardStep\+1\)\+' SUR 3/);
   assert.match(html,/Ajoutez au moins une photo avant de publier/);
-  assert.ok(worker.includes("let tab='pho', activeWizardStep=0"));
-  assert.ok(worker.includes("Commencez par ajouter la photo principale du produit."));
+  assert.ok(worker.includes("let tab='info', activeWizardStep=0"));
+  assert.ok(worker.includes("8 photos maximum · la première devient la couverture."));
 });
 
 
-test("les extensions Worker reconnaissent les nouveaux numéros des étapes photo, variantes et livraison",()=>{
+test("les extensions Worker utilisent les indices du parcours à trois étapes",()=>{
  const worker=site("_worker.js");
- assert.match(worker,/step===4.*step===1.*review/);
+ assert.match(worker,/visiblePanes=activeWizardStep===0/);
+ assert.match(worker,/département.*\?2:1/);
  assert.match(worker,/ÉTAPE 1\\\\b/);
- assert.match(worker,/département.*5:3/);
 });
 
 
