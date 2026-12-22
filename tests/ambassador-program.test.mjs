@@ -15,6 +15,7 @@ const ambassadorReview = read("supabase/functions/valex-ambassador-review/index.
 const ambassadorPolicy = read("supabase/functions/valex-ambassador-review/policy.mjs");
 const applicationRulesMigration = read("sql/2026-12-18-ambassador-application-rules-v2.sql");
 const profileLinkMigration = read("sql/2026-12-19-ambassador-profile-link-validation.sql");
+const ambassadorInputGuardMigration = read("supabase/migrations/20261222055030_ambassador_application_input_guard.sql");
 
 
 test("ambassador applications use the dedicated table and server review RPC", () => {
@@ -251,7 +252,7 @@ test("le téléphone Ambassadeur impose un préfixe +509 verrouillé et huit chi
   assert.match(account, /phone\.pattern\s*=\s*"\[0-9\]\{8\}"/);
   assert.match(account, /phone\.addEventListener\("input"/);
   assert.match(account, /phone:\s*"\\+509"\s*\+\s*phone\.value/);
-  assert.match(profileLinkMigration, /ambassador_application_guard/);
+  assert.match(ambassadorInputGuardMigration, /ambassador_application_guard/);
 });
 
 test("le brouillon Ambassadeur est restauré et enregistré par utilisateur", () => {
@@ -271,8 +272,8 @@ test("la validation de l’objectif compte les caractères utiles après normali
   assert.match(account, /normalizeAmbassadorText\(goal\.value\)/);
   assert.match(account, /goal\.minLength\s*=\s*40/);
   assert.match(account, /Le plan doit contenir au moins 40 caractères utiles/);
-  assert.match(profileLinkMigration, /collaboration_goal/);
-  assert.match(profileLinkMigration, /store_content_plan/);
+  assert.match(ambassadorInputGuardMigration, /collaboration_goal/);
+  assert.match(ambassadorInputGuardMigration, /store_content_plan/);
 });
 
 test("les erreurs du formulaire Ambassadeur sont reliées au champ et au résumé rouge", () => {
