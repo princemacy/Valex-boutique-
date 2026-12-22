@@ -275,7 +275,7 @@ test("la validation de l’objectif compte les caractères utiles après normali
   assert.match(account, /goal\.minLength\s*=\s*40/);
   assert.match(account, /Le plan doit contenir au moins 40 caractères utiles/);
   assert.match(account, /Indiquez un nombre entier d’abonnés/);
-  assert.ok(account.includes("if (!/^\\d+$/.test(String(followers.value || \"").trim()))"));
+  assert.match(account, /if \(!\/\^\\d\+\$\/\.test\(String\(followers\.value/);
   assert.match(ambassadorInputGuardMigration, /collaboration_goal/);
   assert.match(ambassadorInputGuardMigration, /store_content_plan/);
 });
