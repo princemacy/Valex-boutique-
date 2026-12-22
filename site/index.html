@@ -3297,9 +3297,25 @@ Object.assign(V,{
       '<a class="iconbtn feed__home" href="#/explorer" aria-label="Rechercher">'+ico('search',2)+'</a></div>'+
       '<div class="feed__list" id="feedL"><div class="feed__item"><div class="spin" style="margin:auto;width:28px;height:28px"></div></div></div></div>');
     const renderSeq=V._skSeq,feedL=$('#feedL');if(!feedL)return;
+    const VIDEO_FEED_LOAD_TIMEOUT_MS=12000;
+    let feedLoadFinished=false,feedLoadTimedOut=false,feedLoadTimer=null;
+    const feedIsCurrent=()=>location.hash===routeToken&&renderSeq===V._skSeq&&feedL.isConnected;
+    const finishFeedLoad=()=>{
+      if(feedLoadFinished)return;
+      feedLoadFinished=true;
+      if(feedLoadTimer!==null)window.clearTimeout(feedLoadTimer);
+    };
+    feedLoadTimer=window.setTimeout(()=>{
+      if(feedLoadFinished)return;
+      if(!feedIsCurrent()){finishFeedLoad();return;}
+      feedLoadTimedOut=true;
+      finishFeedLoad();
+      feedL.innerHTML='<div class="feed__empty"><h3>Chargement bloqué</h3><p>Le fil vidéo n’a pas répondu à temps. Vérifiez votre connexion puis réessayez.</p><button class="btn btn--mango" id="feedRetry">Réessayer</button></div>';
+      const retry=$('#feedRetry');if(retry)retry.onclick=()=>this.feed(startId);
+    },VIDEO_FEED_LOAD_TIMEOUT_MS);
     const add=$('#vAdd');if(add)add.onclick=publishVideo;
     $$('[data-ft]').forEach(b=>b.onclick=()=>{sessionStorage.setItem('valex_feed',b.dataset.ft);this.feed();});
-    if(viewMode!=='pour'&&!S.user){feedL.innerHTML='<div class="feed__empty"><h3>Connectez-vous</h3><p>Connectez-vous pour retrouver vos vidéos et vos enregistrements.</p><a class="btn btn--mango" href="#/compte">Se connecter</a></div>';return;}
+    if(viewMode!=='pour'&&!S.user){finishFeedLoad();feedL.innerHTML='<div class="feed__empty"><h3>Connectez-vous</h3><p>Connectez-vous pour retrouver vos vidéos et vos enregistrements.</p><a class="btn btn--mango" href="#/compte">Se connecter</a></div>';return;}
     const algorithmFeed=viewMode==='pour'&&tab==='pour';
     let visitorKey=sessionStorage.getItem('valex_feed_visitor')||'';
     if(!visitorKey){
@@ -3326,6 +3342,7 @@ Object.assign(V,{
         algorithmRows=rankedResult.data||[];
         const rankedVideoIds=Array.from(new Set(algorithmRows.filter(row=>row.kind==='video').map(row=>row.item_id).filter(Boolean)));
         const rankedProductIds=Array.from(new Set(algorithmRows.filter(row=>row.kind==='product').map(row=>row.item_id).filter(Boolean)));
+        const rankedIds=new Set([...rankedVideoIds,...rankedProductIds]);
         const [postResult,productResult]=await Promise.all([
           rankedVideoIds.length
             ?sb.from('video_posts').select('id,views,user_id,shop_id,product_id,title,category,caption,author_name,author_avatar_url,storage_path,created_at,moderation_status,moderation_categories,shops!video_posts_shop_id_fkey(name,slug,logo_url)').in('id',rankedVideoIds).eq('moderation_status','published')
@@ -3338,7 +3355,7 @@ Object.assign(V,{
         if(productResult.error)throw productResult.error;
         products=productResult.data||[];
         posts=postResult.data||[];
-        if(startId&&!rankedIds.includes(startId)){
+        if(startId&&!rankedIds.has(startId)){
           const directResult=await sb.from('video_posts')
             .select('id,views,user_id,shop_id,product_id,title,category,caption,author_name,author_avatar_url,storage_path,created_at,moderation_status,moderation_categories,shops!video_posts_shop_id_fkey(name,slug,logo_url)')
             .eq('id',startId).eq('moderation_status','published').maybeSingle();
@@ -3362,8 +3379,14 @@ Object.assign(V,{
           if(directResult.data)posts.unshift(directResult.data);
         }
       }
-    }catch(err){console.warn('[VAlex] chargement du fil vidéo',err);feedL.innerHTML='<div class="feed__empty"><h3>Chargement impossible</h3><p>Le fil vidéo n’a pas pu être chargé. Vérifiez votre connexion puis réessayez.</p><button class="btn btn--mango" id="feedRetry">Réessayer</button></div>';const retry=$('#feedRetry');if(retry)retry.onclick=()=>this.feed(startId);return;}
-    if(location.hash!==routeToken||renderSeq!==V._skSeq)return;
+    }catch(err){
+      if(feedLoadTimedOut||!feedIsCurrent())return;
+      finishFeedLoad();
+      console.warn('[VAlex] chargement du fil vidéo',err);
+      feedL.innerHTML='<div class="feed__empty"><h3>Chargement impossible</h3><p>Le fil vidéo n’a pas pu être chargé. Vérifiez votre connexion puis réessayez.</p><button class="btn btn--mango" id="feedRetry">Réessayer</button></div>';
+      const retry=$('#feedRetry');if(retry)retry.onclick=()=>this.feed(startId);return;
+    }
+    if(feedLoadTimedOut||!feedIsCurrent())return;
     const recoveryCutoff=Date.now()-5*60*1000;
     const recoverySource=algorithmFeed?recoveryPosts:posts;
     const recoverablePosts=(recoverySource||[]).filter(p=>{
@@ -3374,9 +3397,10 @@ Object.assign(V,{
     let recoveredPost=false;
     for(const pendingPost of recoverablePosts){
       const result=await moderateVideoRequestWithRetry({postId:pendingPost.id});
+      if(feedLoadTimedOut||!feedIsCurrent())return;
       if(result?.published)recoveredPost=true;
     }
-    if(recoveredPost){this.feed(startId);return;}
+    if(recoveredPost){finishFeedLoad();this.feed(startId);return;}
     posts=(posts||[]).filter(p=>p.moderation_status==='published');
     if(viewMode==='mes-videos'){
       products=S.shop?products.filter(p=>p.shop_id===S.shop.id):[];
@@ -3387,6 +3411,7 @@ Object.assign(V,{
     let publishedPostUrls={};
     const postIds=(posts||[]).slice(0,25).map(p=>p.id);
     if(postIds.length){try{const {data:urlData,error:urlError}=await sb.functions.invoke('valex-public-video-url',{body:{postIds}});if(urlError)throw urlError;publishedPostUrls=(urlData&&urlData.urls)||{};}catch(urlError){console.warn('[VAlex] URLs vidéo publique indisponibles',urlError);}}
+    if(feedLoadTimedOut||!feedIsCurrent())return;
     const visiblePosts=(posts||[]).filter(p=>!!publishedPostUrls[p.id]);
     const linkedPostsByProduct=new Map(visiblePosts.filter(p=>p.product_id).map(p=>[p.product_id,p]));
     const productById=new Map((products||[]).map(p=>[p.id,p]));
@@ -3424,17 +3449,19 @@ Object.assign(V,{
         .concat(postItems.filter(p=>p.feed_pinned))
       :[...productItems,...postItems].sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
     if(tab==='suivis'&&viewMode==='pour'){
-      if(!S.user){feedL.innerHTML='<div class="feed__empty"><h3>Vos abonnements</h3><p>Connectez-vous pour retrouver ici les vidéos des boutiques que vous suivez.</p><a class="btn btn--mango" href="#/compte">Se connecter</a></div>';return;}
+      if(!S.user){finishFeedLoad();feedL.innerHTML='<div class="feed__empty"><h3>Vos abonnements</h3><p>Connectez-vous pour retrouver ici les vidéos des boutiques que vous suivez.</p><a class="btn btn--mango" href="#/compte">Se connecter</a></div>';return;}
       list=list.filter(p=>p.id===startId||(p.shop_id?fol.includes(p.shop_id):!!(p.user_id&&creatorFol.includes(p.user_id))));
     }
     if(startId&&viewMode==='pour'){const i=list.findIndex(p=>p.id===startId);if(i>0)list=[list[i],...list.slice(0,i),...list.slice(i+1)];}
     if(!list.length){
+      if(feedLoadTimedOut||!feedIsCurrent())return;
+      finishFeedLoad();
       feedL.innerHTML='<div class="feed__empty"><h3>Aucune vidéo pour le moment</h3><p>Publiez une vidéo de produit ou une publication libre pour présenter une application, un service, une promotion ou un tutoriel.</p>'+
         (S.user?'<button class="btn btn--mango" id="emptyVideoAdd">Publier une vidéo</button>':'<a class="btn btn--mango" href="#/compte">Se connecter pour publier</a>')+'</div>';
       const eb=$('#emptyVideoAdd');if(eb)eb.onclick=publishVideo;return;
     }
     let favs=[],postLikes=[],postSaves=[],postComments=[];
-    if(S.user){const {data,error}=await sb.from('favorites').select('product_id').eq('user_id',S.user.id);if(error)console.warn('[VAlex] favoris du fil',error);if(location.hash!==routeToken||renderSeq!==V._skSeq)return;favs=(data||[]).map(x=>x.product_id);}
+    if(S.user){const {data,error}=await sb.from('favorites').select('product_id').eq('user_id',S.user.id);if(feedLoadTimedOut||!feedIsCurrent())return;if(error)console.warn('[VAlex] favoris du fil',error);favs=(data||[]).map(x=>x.product_id);}
     const socialIds=[...new Set(list.map(p=>p.social_post_id||(p.feed_type==='post'?p.id:null)).filter(Boolean))];
     if(socialIds.length){
       const [likesRes,savesRes,commentsRes]=await Promise.all([
@@ -3442,7 +3469,7 @@ Object.assign(V,{
         S.user?sb.from('video_post_saves').select('post_id').eq('user_id',S.user.id).in('post_id',socialIds):Promise.resolve({data:[]}),
         sb.from('video_post_comments').select('post_id').in('post_id',socialIds)
       ]);
-      if(location.hash!==routeToken||renderSeq!==V._skSeq)return;
+      if(feedLoadTimedOut||!feedIsCurrent())return;
       if(likesRes.error)console.warn('[VAlex] J’aime vidéo',likesRes.error);else postLikes=likesRes.data||[];
       if(savesRes.error)console.warn('[VAlex] vidéos enregistrées',savesRes.error);else postSaves=savesRes.data||[];
       if(commentsRes.error)console.warn('[VAlex] commentaires vidéo',commentsRes.error);else postComments=commentsRes.data||[];
@@ -3453,10 +3480,14 @@ Object.assign(V,{
         ?favs.includes(p.id)||(p.social_post_id&&savedPosts.has(p.social_post_id))
         :savedPosts.has(p.id));
       if(!list.length){
+        if(feedLoadTimedOut||!feedIsCurrent())return;
+        finishFeedLoad();
         feedL.innerHTML='<div class="feed__empty"><h3>Aucune vidéo enregistrée</h3><p>Les vidéos que vous enregistrez apparaîtront ici.</p><a class="btn btn--mango" href="#/videos">Découvrir les vidéos</a></div>';
         return;
       }
     }
+    if(feedLoadTimedOut||!feedIsCurrent())return;
+    finishFeedLoad();
     feedL.innerHTML=list.map(p=>{
       const isProduct=p.feed_type==='product',id=p.id,video=isProduct?videoUrl(p.video_path):p.video_url;
       const socialPostId=p.social_post_id||(isProduct?null:id);
@@ -5760,12 +5791,29 @@ async function deleteR2Video(kind,id){
   const payload=kind==='asset'?{assetId:id}:{postId:id};
   return r2VideoApi('/api/media/video/delete',payload,null,null,null);
 }
+const VIDEO_MODERATION_TIMEOUT_MS=135000;
 async function moderateVideoRequestWithRetry(body){
   const retryCodes=['moderation_temporarily_unavailable','r2_publish_failed','product_video_link_failed'];
   let lastData=null;
   for(let attempt=0;attempt<3;attempt++){
     try{
-      const {data,error}=await sb.functions.invoke('valex-auto-moderate',{body});
+      let timeoutId=null,invocation;
+      try{
+        invocation=await Promise.race([
+          sb.functions.invoke('valex-auto-moderate',{body}).then(value=>({value})),
+          new Promise(resolve=>{
+            timeoutId=window.setTimeout(()=>resolve({timedOut:true}),VIDEO_MODERATION_TIMEOUT_MS);
+          })
+        ]);
+      }finally{
+        if(timeoutId!==null)window.clearTimeout(timeoutId);
+      }
+      if(invocation?.timedOut){
+        console.warn('[VAlex] contrôle automatique arrivé à sa limite de temps',body&&body.postId||body&&body.assetId||'');
+        return {status:'quarantined',published:false,code:'moderation_request_timeout',
+          reason:'Le contrôle automatique prend plus de temps que prévu. Le média reste privé et sera repris automatiquement.'};
+      }
+      const {data,error}=invocation.value;
       if(data)lastData=data;
       if(!error){
         if(data&&retryCodes.includes(data.code)){
@@ -5974,12 +6022,14 @@ async function publishVideo(){
       finalMode='error'; finalMessage='Le produit choisi n’est plus disponible. Sélectionnez un produit publié et recommencez.';
     }else if(moderation?.status==='rejected'){
       finalMode='error'; finalMessage='La vidéo n’a pas été publiée : elle ne respecte pas les règles de contenu VAlex.';
+    }else if(moderation?.code==='moderation_request_timeout'){
+      finalMessage='La vidéo a bien été reçue. Le contrôle automatique prend plus de temps que prévu ; elle reste privée et sera reprise automatiquement. Ne renvoyez pas le même fichier.';
     }else{
       finalMessage='Vidéo reçue. Elle reste privée pendant la reprise du contrôle automatique.';
     }
     window.VAlexVideoUploadFinish?.(postId,finalMessage,finalMode);
     toast(finalMessage);
-    V.feed(ins.data.id);
+    if(moderation?.status==='published')V.feed(ins.data.id);
   }catch(err){
     if(postId){
       let persistedStatus='';
