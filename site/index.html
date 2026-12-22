@@ -4368,7 +4368,7 @@ const V={
         const handlePhotoSelection=async event=>{
           const input=event.currentTarget||event.target;
           const selectedFiles=Array.from((input&&input.files)||[]);
-          if(input)input.value='';
+          if(input)setTimeout(()=>{input.value='';},0);
           if(!selectedFiles.length)return;
           if(photoUploadBusy){toast('Un envoi de photos est déjà en cours.');return;}
           const remaining=Math.max(0,8-d.imgs.length);
@@ -4394,7 +4394,7 @@ const V={
                 console.warn('[VAlex] Échec du téléversement d’une photo',{
                   code:String((error&&(error.code||error.statusCode))||'').slice(0,40),
                   status:Number((error&&(error.status||error.statusCode))||0)||null,
-                  message:String((error&&(error.message||error.error_description))||'').slice(0,180)
+                  errorName:String((error&&error.name)||'Error').slice(0,40)
                 });
                 failures.push('Photo '+(i+1)+' : '+message);
               }

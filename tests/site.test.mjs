@@ -2647,6 +2647,7 @@ test("la galerie produit accepte plusieurs photos et conserve les téléversemen
   assert.ok(html.includes('id="pPh" accept="image/*" multiple class="sr"'));
   assert.ok(html.includes("photoInput.multiple=true"));
   assert.ok(html.includes("Array.from((input&&input.files)||[])"));
+  assert.ok(html.includes("setTimeout(()=>{input.value='';},0)"), "the file input is cleared after change events bubble to automatic classification");
   assert.ok(html.includes("productPhotoFailureMessage(error)"));
   assert.ok(html.includes("photoUploadBusy"));
   assert.ok(html.includes("d.imgs.push({id:null,path:path"));
