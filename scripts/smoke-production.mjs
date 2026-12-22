@@ -884,8 +884,29 @@ async function checkAmbassadorDraftAndValidation(browser) {
     assert.equal(await page.locator("#ambassador-phone").getAttribute("maxlength"), "8",
       "the editable phone field must be limited to eight digits");
     assert.equal(await page.locator("#ambassador-phone").getAttribute("pattern"), "[0-9]{8}");
+    assert.equal(await page.locator(".ambassador-phone-prefix").evaluate(node => node.tagName), "SPAN",
+      "the country prefix should be a fixed, non-editable label");
     assert.equal(await page.getByText("Votre objectif", { exact: true }).count(), 1,
       "the objective section should be clearly visible");
+
+    await page.locator("#ambassador-full-name").fill("Test Ambassadeur");
+    await page.locator("#ambassador-phone").evaluate((input) => {
+      const transfer = new DataTransfer();
+      transfer.setData("text/plain", "123456789");
+      input.dispatchEvent(new ClipboardEvent("paste", {
+        bubbles: true,
+        cancelable: true,
+        clipboardData: transfer,
+      }));
+    });
+    assert.equal(await page.locator("#ambassador-phone").evaluate(input => input.dataset.invalidPaste), "true",
+      "a pasted number without the +509 prefix must be rejected");
+    await page.locator('form.stack button[type="submit"]').click();
+    await page.locator("#ambassador-form-error-summary").waitFor({ state: "visible", timeout: 5000 });
+    assert.match(await page.locator("#ambassador-form-error-summary").innerText(), /8 chiffres après le préfixe \+509/);
+    assert.equal(await page.locator("#ambassador-phone").evaluate(input => input.closest(".field").classList.contains("is-bad")), true,
+      "an invalid phone must be highlighted in red");
+    assert.equal(applicationSubmissions, 0, "invalid phone data must never reach the application RPC");
 
     // Simulate pasting a full Haitian number: only the eight local digits remain.
     await page.locator("#ambassador-phone").evaluate((input) => {
