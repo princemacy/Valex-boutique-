@@ -489,6 +489,15 @@ async function checkProductCompositionStability(browser) {
     assert.equal(await page.locator('#vx-piece-rows [data-vx-piece="0"]').inputValue(), "Pièce A");
     assert.equal(await page.locator('#vx-piece-rows [data-vx-piece="1"]').inputValue(), "Pièce B");
 
+    await page.evaluate(() => {
+      window.__VALEX_PRODUCT_AUTO_CATEGORY = { category_guess: "Divers" };
+      window.__VALEX_PRODUCT_CLASSIFICATION_STATE = "ready";
+      document.getElementById("productWizardCounter").textContent = "Étape 4 sur 6";
+    });
+    await assertResponsive("mise à jour du classement automatique");
+    assert.equal(await page.locator("#vx-auto-category-status").textContent(), "Catégorie : Divers");
+    assert.equal(await page.locator("#vx-auto-category-badge").textContent(), "OK");
+
     await page.locator("#outsideAction").click();
     assert.equal(await page.evaluate(() => window.__vxOutsideClicks), 1,
       "un clic hors du formulaire doit encore fonctionner");

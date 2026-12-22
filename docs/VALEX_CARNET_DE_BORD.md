@@ -1090,3 +1090,20 @@ Cette règle générale remplace toute description antérieure qui attribuerait 
 - Aucun fichier applicatif, formulaire, catégorie, produit, image, compte, commande, solde, paiement ou donnée de production n'a été modifié.
 - Aucun test de publication réelle, aucun achat, aucun transfert, aucun remboursement, aucune migration et aucun déploiement n'a été lancé.
 - **Consigne maintenue : ne rien corriger pour le moment.** Le présent commit ne met à jour que le cahier central. Attendre une instruction explicite du propriétaire avant de commencer la phase de correction.
+
+## Correction P0 — 22 décembre 2026 : gel de « Nouveau produit »
+
+La demande explicite du propriétaire autorise la correction sur une branche dédiée. La consigne historique de ne pas corriger est donc remplacée pour ce seul P0.
+
+**Cause reproduite :** le MutationObserver posé sur #tb relance ensureEditor() à chaque mutation du formulaire. ensureEditor() appelle bindAutoCategory(), puis updateCategoryLock() réécrivait #vx-category-lock.textContent même lorsque le texte était identique. Cette écriture produisait une nouvelle mutation et pouvait entretenir une boucle sans fin. Sur l’étape Photos, setAutoCategoryStatus() réécrivait aussi systématiquement le libellé et le badge, avec le même risque.
+
+**Vérification des autres pistes :**
+- Dans main au départ, $ renvoie un élément unique et $$ renvoie Array.from(document.querySelectorAll(...)); updateWizardPaneVisibility() utilisait $$. Les erreurs $(...).forEach du 20 décembre ne correspondaient donc pas à l’expression présente dans ce commit.
+- La composition est stockée dans window.__VALEX_PRODUCT_META pendant la session du formulaire. Le runtime injecté ne restaure pas cette composition depuis localStorage.
+- Le gel reproduit est une boucle JavaScript/DOM, et non la preuve d’un voile visuel qui bloque uniquement les clics.
+
+**Correctif :** n’écrire les textes de catégorie et de classement que lorsqu’ils changent réellement. Le test navigateur exécute le runtime réel du Worker dans Chromium avec un formulaire synthétique, alterne « 1 pièce » et « Ensemble », teste l’ajout et la suppression de pièces, vérifie les clics hors du formulaire et couvre le statut de classement automatique. Un garde de diagnostic arrête une boucle après 20 rappels pour que le test échoue proprement au lieu de figer le runner.
+
+**Validation :** le premier commit de la PR #372, sans correctif, a fait échouer le contrôle unitaire ajouté et le test Chromium sur « selecting Ensemble » (MutationObserver repeated 21 times). Le second commit apporte les garde-fous; les résultats définitifs de npm run check, npm test et du workflow Chromium seront consignés après leur exécution.
+
+Aucun produit réel n’a été créé ou publié, aucune donnée vendeur/Supabase n’a été modifiée, et cette PR n’a pas été fusionnée ni déployée.

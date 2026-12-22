@@ -23,11 +23,19 @@ test("les données de composition sont effacées pour un produit vendu à la pi�
   assert.match(worker, /if\(t\.value===.*single.*\)s\.pieces=\[\]/);
 });
 
-test("les métadonnées de catégorie ne relancent pas en boucle l'observateur du formulaire", () => {
+test("les mises à jour de métadonnées restent idempotentes sous l’observateur du formulaire", () => {
   const worker = read("site/_worker.js");
   const start = worker.indexOf("const updateCategoryLock=function(tb){");
   const end = worker.indexOf("const setAutoCategoryStatus=function", start);
   assert.ok(start >= 0 && end > start, "la mise à jour de la catégorie doit rester repérable");
   const update = worker.slice(start, end);
   assert.match(update, /if\(host\.textContent!==categoryText\)host\.textContent=categoryText;/);
+
+  const statusStart = worker.indexOf("const setAutoCategoryStatus=function");
+  const statusEnd = worker.indexOf("const captureProductContext=function", statusStart);
+  assert.ok(statusStart >= 0 && statusEnd > statusStart, "le statut de classement doit rester repérable");
+  const status = worker.slice(statusStart, statusEnd);
+  assert.match(status, /if\(text&&text\.textContent!==statusText\)text\.textContent=statusText;/);
+  assert.match(status, /if\(badge&&badge\.textContent!==badgeText\)badge\.textContent=badgeText;/);
+  assert.match(status, /if\(panel&&panel\.dataset\.state!==nextState\)panel\.dataset\.state=nextState;/);
 });
