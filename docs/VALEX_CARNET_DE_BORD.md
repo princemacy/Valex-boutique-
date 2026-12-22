@@ -1167,4 +1167,34 @@ PR fusionnées pendant ce suivi : #377 (vidéo), #378 (chargement Compte), #379 
 - Les tests unitaires ajoutés ont échoué sur le commit de test seul avant l’ajout du correctif, puis réussi après correction.
 - Validation navigateur « avant correctif » : le même smoke Playwright sur `main` a échoué avec `pointerEvents: "auto"` au lieu de `"none"` sous requête lente (PR test-only #386, fermée après constat); le smoke a réussi sur la branche corrective.
 
-Aucune migration, donnée de compte/commande, transaction, solde ou paiement réel n’a été modifié. La PR reste non fusionnée et aucun déploiement de production n’a été lancé.
+Aucune migration, donnée de compte/commande, transaction, solde ou paiement réel n’a été modifié.
+
+**Livraison :** PR #385 fusionnée dans `main` le 22/12/2026 (commit `5496cf4a6765f015babae1863ebf46f672ae90eb`). Cloudflare Worker `valexboutique` a reçu la version `442597d1-4350-4120-84c8-9df2e432c945` avec 100 % du trafic. La validation sur le téléphone du propriétaire reste à faire.
+
+
+## Correction P1 — 22 décembre 2026 : fil vidéo et retour après publication (PR #387)
+
+**Causes confirmées :**
+- La branche « Pour toi » de `V.feed(startId)` utilisait `rankedIds` sans jamais déclarer cet identifiant. L'ouverture directe d'une vidéo publiée pouvait donc s'arrêter sur une erreur JavaScript.
+- Le fil vidéo attendait plusieurs requêtes Supabase sans délai global. Si l'une d'elles ne répondait jamais, le spinner restait affiché.
+- Le délai générique de rendu de `V.set()` était lui aussi de 15 secondes et remplaçait tout le contenu de la page. Un délai vidéo identique entrait en concurrence avec ce mécanisme.
+- `moderateVideoRequestWithRetry()` pouvait attendre indéfiniment la réponse de l'Edge Function de modération.
+
+**Correctifs :**
+- Construire un `Set` à partir des identifiants vidéo et produit classés, puis utiliser `.has(startId)` avant la recherche directe d'une vidéo.
+- Limiter le chargement du fil à 12 secondes, avant le délai générique de 15 secondes; afficher « Chargement bloqué » et un bouton « Réessayer ».
+- Vérifier la route, le jeton de rendu et la présence du conteneur DOM avant toute écriture tardive, afin qu'une ancienne requête ne remplace ni le message de reprise ni une autre page.
+- Limiter l'appel de modération automatique à 135 secondes. En cas de dépassement, garder le média privé, retourner `moderation_request_timeout`, afficher un message explicite demandant de ne pas renvoyer le même fichier et ne pas relancer immédiatement le même traitement IA en parallèle.
+- N'ouvrir le fil directement après l'envoi que si la modération a confirmé le statut `published`.
+- Recalculer et synchroniser le hash CSP entre `site/index.html`, `site/_headers` et `site/_worker.js`.
+
+**Validation sur la branche dédiée `fix/video-feed-deadlines-20261222` / PR #387 :**
+- Les tests de régression ajoutés en premier ont reproduit les trois défauts; les 460 tests déjà présents passaient sur ce commit de test.
+- `npm run check` : réussi; secrets absents, syntaxe valide et hash CSP synchronisé.
+- `npm test` : 463 réussis, 0 échec.
+- `npm run dry-run` : réussi; aucune publication exécutée.
+- Workflows PostgreSQL isolés : migration smoke, audience produit, vues/recherche/Excel et quota IA réussis. Aucune migration n'a été appliquée à la base de production.
+- Smoke Playwright/Chromium du Worker local : réussi, y compris l'ouverture directe d'une vidéo publiée et l'affichage du bouton de reprise lorsque `feed_get` est volontairement bloqué.
+- Aucun fichier vidéo réel, compte client, commande, solde, achat ou paiement réel n'a été utilisé.
+
+**Statut de livraison :** PR #387 ouverte, non fusionnée. Aucun déploiement de production n'a été lancé pour ce lot. Validation sur le téléphone du propriétaire à effectuer après la publication.
