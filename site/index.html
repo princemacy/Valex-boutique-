@@ -232,6 +232,20 @@ p{margin:0}
 .sk-product-avatar{width:14px;height:14px;border-radius:4px}
 .sk-panel-list,.sk-order-list,.sk-message-list,.sk-shop-list{display:grid;gap:12px}
 .sk-panel{display:flex;flex-direction:column;gap:7px;padding:16px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-m);box-shadow:var(--sh-1)}
+.sk-account{display:grid;gap:12px}
+.sk-account-profile{display:flex;align-items:center;gap:12px;padding:14px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-m)}
+.sk-account-avatar{width:60px;height:60px;border-radius:50%}
+.sk-account-identity{display:flex;flex:1;min-width:0;flex-direction:column;gap:6px}
+.sk-account-profile>.sk-shape:last-child{border-radius:12px}
+.sk-account-counts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sk-account-counts .sk-panel{align-items:center;justify-content:center;min-height:68px}
+.sk-account-quick{display:grid;gap:8px}
+.sk-account-tile{display:flex;flex-direction:row;align-items:center;gap:12px;padding:12px}
+.sk-account-icon{width:38px;height:38px;border-radius:10px}
+.sk-account-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:5px}
+.sk-account-orders .sk-account-order-icons{display:flex;justify-content:space-between;gap:10px}
+.sk-account-order-icons .sk{width:48px;height:48px;border-radius:50%}
+
 .sk-order-card{gap:9px}
 .sk-order-head,.sk-order-foot{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .sk-message-row,.sk-shop-row,.sk-category-row{display:flex;align-items:center;gap:11px;padding:12px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-m)}
@@ -2894,6 +2908,23 @@ function skeleton(n,kind){
   const count=Math.max(1,Math.min(12,Number(n)||6));
   const repeat=(fn)=>Array.from({length:count},(_,i)=>fn(i)).join('');
   const line=(width,height)=>'<span class="sk sk-shape" style="width:'+width+';height:'+height+'"></span>';
+  if(kind==='account'){
+    return '<div class="sk-account" aria-hidden="true">'+
+      '<div class="sk-account-profile"><span class="sk sk-account-avatar"></span>'+
+      '<span class="sk-account-identity">'+line('56%','16px')+line('34%','11px')+'</span>'+line('42px','42px')+'</div>'+
+      '<div class="sk-account-counts">'+
+        '<div class="sk-panel">'+line('30%','20px')+line('58%','10px')+'</div>'+
+        '<div class="sk-panel">'+line('30%','20px')+line('58%','10px')+'</div></div>'+
+      '<div class="sk-account-quick">'+repeat(()=>
+        '<div class="sk-panel sk-account-tile"><span class="sk sk-account-icon"></span>'+
+        '<span class="sk-account-copy">'+line('52%','13px')+line('78%','10px')+'</span>'+line('16px','12px')+'</div>'
+      )+'</div>'+
+      '<div class="sk-panel sk-account-orders">'+line('42%','15px')+
+        '<div class="sk-account-order-icons">'+repeat(()=>'<span class="sk"></span>')+'</div>'+
+        line('48%','12px')+line('88%','10px')+'</div>'+
+      '<div class="sk-panel-list">'+repeat(()=>'<div class="sk-panel">'+line('56%','13px')+line('82%','10px')+'</div>')+'</div>'+
+    '</div>';
+  }
   if(kind==='shop'){
     return '<div class="sk-shop-page" aria-hidden="true">'+
       '<div class="sk sk-shop-banner"></div>'+
@@ -6616,14 +6647,23 @@ Object.assign(V,{
   async account(){
     if(!S.user)return _origAccount.call(V);
     topbar('back',{title:'Compte'});
-    const p=S.profile||{}, nm=((p.first_name||'')+' '+(p.last_name||'')).trim()||S.user.email;
+    const userId=S.user.id, shopId=S.shop?.id||null;
+    const routeToken=window.__VALEX_ROUTE_RENDER_TOKEN__||0;
+    const renderToken=V._accountRenderToken=(V._accountRenderToken||0)+1;
+    this.set(skeleton(4,'account'));
     const [o,fav,fol,adr,shopOrdersResult,shopFollowersResult]=await Promise.all([
-      sb.from('orders').select('id,status').eq('buyer_id',S.user.id),
-      sb.from('favorites').select('product_id').eq('user_id',S.user.id),
-      sb.from('follows').select('shop_id').eq('user_id',S.user.id),
-      sb.from('addresses').select('id').eq('user_id',S.user.id),
-      S.shop?sb.from('orders').select('status').eq('shop_id',S.shop.id):Promise.resolve({data:[],error:null}),
-      S.shop?sb.rpc('follower_count',{s:S.shop.id}):Promise.resolve({data:0,error:null})]);
+      sb.from('orders').select('id,status').eq('buyer_id',userId),
+      sb.from('favorites').select('product_id').eq('user_id',userId),
+      sb.from('follows').select('shop_id').eq('user_id',userId),
+      sb.from('addresses').select('id').eq('user_id',userId),
+      shopId?sb.from('orders').select('status').eq('shop_id',shopId):Promise.resolve({data:[],error:null}),
+      shopId?sb.rpc('follower_count',{s:shopId}):Promise.resolve({data:0,error:null})]);
+    if(location.hash.split('?')[0]!=='#/compte' ||
+       routeToken!==(window.__VALEX_ROUTE_RENDER_TOKEN__||0) ||
+       renderToken!==V._accountRenderToken ||
+       !S.user || S.user.id!==userId ||
+       (S.shop?.id||null)!==shopId) return;
+    const p=S.profile||{}, nm=((p.first_name||'')+' '+(p.last_name||'')).trim()||S.user.email;
     const ords=o.data||[], shopOrders=shopOrdersResult.data||[];
     const cnt=st=>ords.filter(x=>st.includes(x.status)).length;
     const shopCnt=st=>shopOrders.filter(x=>x.status===st).length;
