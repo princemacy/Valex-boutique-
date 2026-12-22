@@ -244,6 +244,11 @@ async function checkNavigationRaceWithSlowNetwork(browser) {
     assert.equal(loaderState.pointerEvents, "none",
       "the loading overlay must not intercept the Accueil tab during a slow request");
 
+    const privacyChoice = page.locator('#va-analytics-consent [data-choice="rejected"]');
+    if (await privacyChoice.count()) {
+      await privacyChoice.click({ timeout: 5000 });
+      await page.locator("#va-analytics-consent").waitFor({ state: "detached", timeout: 5000 });
+    }
     await page.locator('#tabbar a[data-nav-name="accueil"]').click({ timeout: 5000 });
     await page.waitForFunction(() =>
       location.hash === "#/" && Boolean(document.querySelector("#view .trust h1")),
