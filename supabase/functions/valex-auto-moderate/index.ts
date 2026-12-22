@@ -197,7 +197,7 @@ async function evaluate(admin: any, bucket: string, path: string, mime: string, 
       const dimensions = isVideo ? null : await inspectImage(bytes);
       return {
         ...result,
-        orientation: dimensions?.orientation !== "unknown" ? dimensions!.orientation : result.result.orientation,
+        orientation: dimensions && dimensions.orientation !== "unknown" ? dimensions.orientation : result.result.orientation,
         aspectRatio: dimensions?.ratio || result.result.aspect_ratio,
         dimensions,
         provider: "gemini",
