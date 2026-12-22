@@ -1949,19 +1949,16 @@ const V={
       vars: p ? variants.map(v=>({id:v.id,size:v.size||'',color:v.color||'',price:fromCents(v.price_cents),lot3:v.lot3_cents?fromCents(v.lot3_cents):'',lot12:v.lot12_cents?fromCents(v.lot12_cents):'',stock:v.stock,measures:v.measures||{},open:false}))
               : [{id:null,size:'',color:'',price:'',lot3:'',lot12:'',stock:1,measures:{},open:true}],
       imgs: images.map(i=>({id:i.id,path:i.storage_path,is_primary:i.is_primary,color:i.color||'',variant_id:i.variant_id||null})), barcode:p?(p.barcode||''):'',
-      video: p?p.video_path:null, colorLabel:p?(p.color_label||''):'', group:p?(p.group_id||null):null, ship:p?(p.ship_mode||'shop'):'shop', shipFee:p&&p.ship_fee_cents!=null?fromCents(p.ship_fee_cents):'', maxBuyer:p&&p.max_per_buyer?p.max_per_buyer:'', sellUnit:p?(p.sell_unit||'piece'):'piece', perPack:p&&p.units_per_pack?p.units_per_pack:'',
+      video: p?p.video_path:null, colorLabel:p?(p.color_label||''):'', group:p?(p.group_id||null):null, ship:p?(p.ship_mode||'shop'):'shop', shipFee:p&&p.ship_fee_cents!=null?fromCents(p.ship_fee_cents):'', maxBuyer:p&&p.max_per_buyer?p.max_per_buyer:'', minOrderQty:p&&p.minimum_order_quantity?p.minimum_order_quantity:'', sellUnit:p?(p.sell_unit||'piece'):'piece', perPack:p&&p.units_per_pack?p.units_per_pack:'',
       publicChoice:p?(p.audience==='enfant'?(p.kid_gender==='garcon'?'garcon':p.kid_gender==='fille'?'fille':p.age_group==='0-3'?'bebe':'enfant'):(p.audience==='mixte'?'unisexe':(p.audience||''))):'',
       removedVars:[], removedImgs:[], removedPaths:[]
     };
-    let tab='pho', activeWizardStep=0, previewTab='buyer';
+    let tab='info', activeWizardStep=0, previewTab='buyer';
     const canManageProductMedia=!S.partnerContext||partnerPerms.has('media.manage');
     const wizardSteps=[
-      {title:'Photos',copy:'Commencez par ajouter la photo principale du produit.',tab:'pho'},
-      {title:'Produit',copy:'Nom et identité.',tab:'info'},
-      {title:'Détails',copy:'Description et contenu.',tab:'info'},
-      {title:'Variantes',copy:'Options, stock et photos de chaque combinaison.',tab:'var'},
-      {title:'Prix',copy:'Prix et livraison.',tab:'info'},
-      {title:'Publier',copy:'Vérification finale.',tab:'review'}
+      {title:'Produit',copy:'Photos, nom et description.',tab:'info'},
+      {title:'Variantes',copy:'Options, photos et stock.',tab:'var'},
+      {title:'Vente',copy:'Prix, livraison et minimum de pièces.',tab:'info'}
     ];
     const cat=()=>S.subs[d.category_id]||{};
     const prof=()=>profOf(cat());
@@ -2070,7 +2067,7 @@ const V={
         if(d.audience==='enfant'&&$('#pAge')&&d.publicChoice!=='bebe')d.age_group=val('#pAge')||null;
         else if(d.audience!=='enfant')d.age_group=null;
         if($('#pPlus'))d.plus_size=$('#pPlus').checked;
-        d.price=val('#pP'); d.description=val('#pD');
+        d.price=val('#pP'); d.description=val('#pD'); d.minOrderQty=val('#pMinQty');
         { const r=document.querySelector('input[name=shipm]:checked'); if(r)d.ship=r.value; if($('#pShip'))d.shipFee=$('#pShip').value; if($('#pU'))d.sellUnit=$('#pU').value; if($('#pN'))d.perPack=$('#pN').value; }
       } else if(tab==='var'){
         d.has_variants=$('#hv')?$('#hv').checked:d.has_variants;
@@ -2106,7 +2103,7 @@ const V={
     const T={
       info:()=>{
         const r=rayonOf(d.category_id)||S.rayons[0];
-        return '<div class="field"><label for="pT">Nom du produit <span class="req">*</span></label>'+
+        return '<div class="vx-pub-general-photos">'+T.pho()+'</div>'+\n        '<div class="field"><label for="pT">Nom du produit <span class="req">*</span></label>'+
         '<input type="text" id="pT" value="'+esc(d.title)+'" placeholder="Chemise en lin bleu ciel"><div class="err">Donnez un nom clair.</div>'+
         '<div class="hint">Décrivez ce que c\'est, pas ce que vous en pensez.</div></div>'+
         '<div class="field"><label for="pBar">Code-barres <span class="opt">— remplit la fiche tout seul</span></label><div class="barrow"><input id="pBar" inputmode="numeric" value="'+esc(d.barcode||'')+'" placeholder="Scannez ou tapez les chiffres">'+
@@ -2127,6 +2124,7 @@ const V={
         '<div class="row2"><div class="field"><label for="pP">Prix en GDS <span class="req">*</span></label>'+
         '<input type="number" id="pP" min="0" step="25" value="'+esc(d.price)+'" inputmode="decimal" placeholder="2500"><div class="err">Prix supérieur à zéro.</div></div>'+
         '<div class="field"><label>Prix barré</label><div class="hint" style="margin-top:4px">Automatique : il apparaît si vous baissez votre prix, une seule fois, après 7 jours au prix d\'origine.</div></div></div>'+
+        '<div class="field vx-min-order-field"><label for="pMinQty">Minimum de pièces par commande <span class="opt">— facultatif</span></label><input type="number" id="pMinQty" min="1" step="1" inputmode="numeric" value="'+esc(d.minOrderQty||'')+'" placeholder="Aucun minimum"></div>'+
         '<div class="field" style="margin-bottom:0"><label for="pD">Description en créole haïtien <span class="req">*</span></label>'+
         '<textarea id="pD" required placeholder="Dekri materyèl, fòm, itilizasyon ak nenpòt defo pwodwi a…">'+esc(d.description)+'</textarea>'+
         '<div class="btn-row" style="margin-top:7px"><button class="btn btn--sm" type="button" id="pDescAI">'+ico('sparkles',2)+' Rédiger en kreyòl avec l’IA</button></div>'+
@@ -2143,8 +2141,7 @@ const V={
         (d.has_variants?'<button class="btn btn--sm" id="addVar">+ Ajouter une variante</button>':'')+
         (f.length?'<p class="t-small" style="margin-top:12px">Mesurez l\'article posé à plat, sans l\'étirer. C\'est ce que l\'acheteur comparera à un vêtement qu\'il possède déjà.</p>':'');
       },
-      pho:()=>'<p class="t-small" style="margin-bottom:8px">Ajoutez les photos générales du produit. Les photos propres à chaque combinaison se gèrent à l’étape Variantes.</p>'+
-        '<p class="t-small" style="margin-bottom:8px">Jusqu\'à 8 photos. La première sert de vignette. La vidéo se publie depuis l\'onglet Vidéos.</p>'+
+      pho:()=>'<p class="t-small" style="margin-bottom:8px">8 photos maximum · la première devient la couverture.</p>'+
         '<div class="btn-row" style="margin-bottom:12px"><button class="btn btn--pri btn--sm" type="button" id="takeProductPhoto">'+ico('image',2)+'Prendre une photo</button><button class="btn btn--sm" type="button" id="chooseProductPhotos">Choisir plusieurs photos</button></div>'+
         '<div class="shots" id="shots"></div><input type="file" id="pPh" accept="image/*" multiple class="sr"><input type="file" id="pCam" accept="image/*" capture="environment" class="sr">'
     };
@@ -2263,7 +2260,7 @@ const V={
       panes[2].innerHTML=infoPaneHeader(3,'Prix & livraison','Fixez votre prix et vérifiez les conditions de livraison.');
       const has=(node,selector)=>node.matches(selector)||!!node.querySelector(selector);
       nodes.forEach(node=>{
-        if(['#pT','#pBar','#pR','#pS','#pE'].some(selector=>has(node,selector)))panes[0].appendChild(node);
+        if(has(node,'.vx-pub-general-photos')||['#pT','#pBar','#pR','#pS','#pE'].some(selector=>has(node,selector)))panes[0].appendChild(node);
         else if(['#pA','#pOcc','#pAge','#pPlus','#pD','.moreopt'].some(selector=>has(node,selector)))panes[1].appendChild(node);
         else panes[2].appendChild(node);
       });
@@ -2284,8 +2281,8 @@ const V={
       return '<div class="vx-pub-readonly-photos"><h3>Photos du produit</h3>'+gallery+'<p class="t-small">La gestion des photos est réservée au propriétaire de la boutique. Vous pouvez poursuivre les autres étapes sans modifier les médias.</p></div>';
     }
     function updateWizardPaneVisibility(){
-      const pane=activeWizardStep===1?'1':activeWizardStep===2?'2':activeWizardStep===4?'3':'';
-      $$('#tb [data-vx-pub-pane]').forEach(node=>{node.hidden=!pane||node.getAttribute('data-vx-pub-pane')!==pane;});
+      const visiblePanes=activeWizardStep===0?['1','2']:activeWizardStep===2?['3']:[];
+      $$('#tb [data-vx-pub-pane]').forEach(node=>{node.hidden=!visiblePanes.includes(node.getAttribute('data-vx-pub-pane'));});
       moveInjectedWizardSections();
     }
     function renderWizardReview(){
@@ -2332,14 +2329,14 @@ const V={
     }
     function updateWizardUi(){
       const step=wizardSteps[activeWizardStep],counter=$('#productWizardCounter'),title=$('#productWizardTitle'),copy=$('#productWizardCopy'),progress=$('#productWizardProgress');
-      if(counter)counter.textContent='ÉTAPE '+(activeWizardStep+1)+' SUR 6';if(title)title.textContent=step.title;if(copy)copy.textContent=step.copy;
+      if(counter)counter.textContent='ÉTAPE '+(activeWizardStep+1)+' SUR 3';if(title)title.textContent=step.title;if(copy)copy.textContent=step.copy;
       if(progress)progress.style.width=((activeWizardStep+1)/wizardSteps.length*100)+'%';
       const host=$('#productWizardStepper');
       if(host)host.innerHTML=wizardSteps.map((item,index)=>'<button type="button" class="vx-pub-step'+(index===activeWizardStep?' is-current':index<activeWizardStep?' is-done':'')+'" data-vx-step="'+index+'"'+(index>activeWizardStep?' disabled':'')+(index===activeWizardStep?' aria-current="step"':'')+'><span class="vx-pub-step__number">'+(index<activeWizardStep?'✓':index+1)+'</span><span class="vx-pub-step__label">'+esc(item.title)+'</span></button>').join('');
       const prev=$('#productWizardPrev'),next=$('#productWizardNext'),label=$('#productWizardNextLabel'),publish=$('#pub');
-      if(prev)prev.disabled=activeWizardStep===0;if(next)next.hidden=activeWizardStep===5;
-      if(label)label.textContent=activeWizardStep===4?'Vérifier et continuer':'Continuer';
-      if(publish){publish.hidden=activeWizardStep!==5||!!S.partnerContext;if(activeWizardStep===5)publish.textContent=d.status==='published'?'Enregistrer les modifications':'Publier le produit';}
+      if(prev)prev.disabled=activeWizardStep===0;if(next)next.hidden=activeWizardStep===2;
+      if(label)label.textContent='Continuer';
+      if(publish){publish.hidden=activeWizardStep!==2||!!S.partnerContext;if(activeWizardStep===2)publish.textContent=d.status==='published'?'Enregistrer les modifications':'Publier le produit';}
       updateWizardPaneVisibility();
     }
     function showWizardStep(step){
@@ -2351,6 +2348,13 @@ const V={
         tab=target;if(needsPaint)paint();if(tab==='pho'&&!canManageProductMedia)$('#tb').innerHTML=restrictedPhotosMarkup();
       }
       updateWizardUi();score();renderWizardPreview();
+      const scrollTarget=$('#productWizardCounter')||$('#productWizardTitle')||$('#tb');
+      if(scrollTarget&&typeof window.requestAnimationFrame==='function'){
+        window.requestAnimationFrame(()=>{
+          const top=scrollTarget.getBoundingClientRect().top+window.scrollY-14;
+          window.scrollTo({top:Math.max(0,top),behavior:'smooth'});
+        });
+      }
     }
     function paint(){
       const colorOptions=[...new Set([...COLORS.map(([name])=>name),...(d._extraColors||[]),...d.vars.map(v=>v.color).filter(Boolean)])];
@@ -2545,7 +2549,7 @@ const V={
           condition:d.condition, barcode:d.barcode||null, audience:d.audience||null, occasions:d.occasions||[], age_group:d.age_group||null, kid_gender:d.kid_gender||null, plus_size:!!d.plus_size, status:keepDraft?'draft':status, has_variants:d.has_variants,
           base_price_cents:toCents(d.price),
           published_at: keepDraft ? null : (status==='published' ? (p&&p.published_at?p.published_at:now()) : null),
-          video_path: d.video||null, pay_mode: null, cod_ok: false, color_label: d.colorLabel||null, ship_mode: d.ship==='shop'?null:d.ship, ship_fee_cents: d.ship==='fee'?toCents(d.shipFee):null, sell_unit: d.sellUnit||'piece', units_per_pack: d.sellUnit&&d.sellUnit!=='piece'&&Number(d.perPack)>=2?Math.round(Number(d.perPack)):null, max_per_buyer: Number(d.maxBuyer)>=1?Math.round(Number(d.maxBuyer)):null
+          video_path: d.video||null, pay_mode: null, cod_ok: false, color_label: d.colorLabel||null, ship_mode: d.ship==='shop'?null:d.ship, ship_fee_cents: d.ship==='fee'?toCents(d.shipFee):null, sell_unit: d.sellUnit||'piece', units_per_pack: d.sellUnit&&d.sellUnit!=='piece'&&Number(d.perPack)>=2?Math.round(Number(d.perPack)):null, max_per_buyer: Number(d.maxBuyer)>=1?Math.round(Number(d.maxBuyer)):null, minimum_order_quantity: Number(d.minOrderQty)>=1?Math.round(Number(d.minOrderQty)):null
         };
         let pid=id;
         if(id){
