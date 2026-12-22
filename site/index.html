@@ -2120,7 +2120,7 @@ const V={
     const T={
       info:()=>{
         const r=rayonOf(d.category_id)||S.rayons[0];
-        return '<div class="vx-pub-general-photos">'+T.pho()+'</div>'+
+        return '<div class="vx-pub-general-photos">'+(canManageProductMedia?T.pho():restrictedPhotosMarkup())+'</div>'+
         '<div class="field"><label for="pT">Nom du produit <span class="req">*</span></label>'+
         '<input type="text" id="pT" value="'+esc(d.title)+'" placeholder="Chemise en lin bleu ciel"><div class="err">Donnez un nom clair.</div>'+
         '<div class="hint">Décrivez ce que c\'est, pas ce que vous en pensez.</div></div>'+
@@ -2274,9 +2274,9 @@ const V={
       const lists=Array.from(tb.children).filter(node=>node.tagName==='DATALIST');
       const panes=[document.createElement('section'),document.createElement('section'),document.createElement('section')];
       panes.forEach((pane,i)=>{pane.className='vx-pub-pane';pane.setAttribute('data-vx-pub-pane',String(i+1));});
-      panes[0].innerHTML=infoPaneHeader(1,'Identité du produit','Nom, code-barres, catégorie et état de l’article.');
-      panes[1].innerHTML=infoPaneHeader(2,'Description & public','Décrivez exactement ce que vous vendez et à qui il s’adresse.');
-      panes[2].innerHTML=infoPaneHeader(3,'Prix & livraison','Fixez votre prix et vérifiez les conditions de livraison.');
+      panes[0].innerHTML=infoPaneHeader(1,'Produit','Photos et informations essentielles.');
+      panes[1].innerHTML=infoPaneHeader(2,'Description','Les informations utiles aux acheteurs.');
+      panes[2].innerHTML=infoPaneHeader(3,'Vente','Prix, minimum et livraison.');
       const has=(node,selector)=>node.matches(selector)||!!node.querySelector(selector);
       nodes.forEach(node=>{
         if(has(node,'.vx-pub-general-photos')||['#pT','#pBar','#pR','#pS','#pE'].some(selector=>has(node,selector)))panes[0].appendChild(node);
