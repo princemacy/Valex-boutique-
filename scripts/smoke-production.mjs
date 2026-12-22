@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 
 const baseUrl = (process.env.BASE_URL || "https://127.0.0.1:8787").replace(/\/$/, "");
@@ -369,9 +370,147 @@ async function checkShopCreationValidation(browser) {
   await context.close();
 }
 
+
+function readProductPublishingRuntime() {
+  const worker = readFileSync(new URL("../site/_worker.js", import.meta.url), "utf8");
+  const marker = "const runtime = ";
+  const assignment = worker.indexOf(marker);
+  assert.notEqual(assignment, -1, "Worker must keep its product-publishing runtime");
+  const start = worker.indexOf('"', assignment + marker.length);
+  assert.notEqual(start, -1, "product-publishing runtime must be a quoted string");
+  let end = start + 1;
+  let escaped = false;
+  for (; end < worker.length; end += 1) {
+    const char = worker[end];
+    if (escaped) { escaped = false; continue; }
+    if (char === "\\") { escaped = true; continue; }
+    if (char === '"') break;
+  }
+  assert.ok(end < worker.length, "product-publishing runtime string must close");
+  const runtime = JSON.parse(worker.slice(start, end + 1));
+  assert.match(runtime, /window\.__VALEX_PRODUCT_PUBLISHING_UX=true;/);
+  return runtime;
+}
+
+async function checkProductCompositionStability(browser) {
+  const context = await browser.newContext({ viewport: { width: 360, height: 800 } });
+  const page = await context.newPage();
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  try {
+    await page.setContent('<!doctype html><html lang="fr"><head><meta charset="utf-8"></head><body>' +
+      '<div id="tb">' +
+      '<div id="productWizardCounter">Étape 2 sur 6</div>' +
+      '<section data-vx-pub-pane="1"><div class="field"><label for="pT">Produit</label><input id="pT" value="Produit de test"></div>' +
+      '<div class="field"><label for="pD">Description</label><textarea id="pD">Description synthétique</textarea></div></section>' +
+      '<section data-vx-pub-pane="2"></section><section data-vx-pub-pane="3"></section>' +
+      '<button id="pub" type="button">Publier</button><button id="drf" type="button">Brouillon</button>' +
+      '<button id="productWizardNext" type="button">Continuer</button></div>' +
+      '<button id="outsideAction" type="button">Autre écran</button></body></html>');
+    await page.evaluate(() => {
+      window.S = { subs: {}, partnerContext: null };
+      window.V = { productForm: async () => true, product: async () => true };
+      window.COLORS = [["Noir", "#000000"]];
+      window.PROFILES = {};
+      window.sb = {
+        from: () => ({
+          select: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({ data: null, error: null }),
+            }),
+          }),
+        }),
+      };
+      window.toast = () => {};
+      const NativeMutationObserver = window.MutationObserver;
+      window.__vxEditorObserverCallbacks = 0;
+      window.__vxEditorObserverLoopDetected = false;
+      window.MutationObserver = function guardedMutationObserver(callback) {
+        return new NativeMutationObserver((records, observer) => {
+          window.__vxEditorObserverCallbacks += 1;
+          // Bound a runaway microtask loop so the test reports a failure rather
+          // than hanging Chromium in the same way as the real browser freeze.
+          if (window.__vxEditorObserverCallbacks > 20) {
+            window.__vxEditorObserverLoopDetected = true;
+            observer.disconnect();
+            return;
+          }
+          callback(records, observer);
+        });
+      };
+      window.__vxOutsideClicks = 0;
+      document.getElementById("outsideAction").addEventListener("click", () => {
+        window.__vxOutsideClicks += 1;
+      });
+    });
+    await page.addScriptTag({ content: readProductPublishingRuntime() });
+    await page.evaluate(async () => { await window.V.productForm(null); });
+    await page.locator("#vx-composition").waitFor({ state: "attached", timeout: 5000 });
+
+    const multiple = page.locator('input[name="vx-piece-mode"][value="multiple"]');
+    const single = page.locator('input[name="vx-piece-mode"][value="single"]');
+    const assertResponsive = async (label) => {
+      await page.waitForTimeout(30);
+      const state = await page.evaluate(() => ({
+        loopDetected: window.__vxEditorObserverLoopDetected,
+        callbacks: window.__vxEditorObserverCallbacks,
+      }));
+      assert.equal(state.loopDetected, false,
+        label + ": editor MutationObserver repeated " + state.callbacks + " times after one UI change");
+    };
+
+    await multiple.check();
+    await assertResponsive("selecting Ensemble");
+    assert.equal(await page.locator("#vx-piece-rows [data-vx-piece]").count(), 2);
+    assert.equal(await page.locator("#vx-piece-list").isVisible(), true);
+
+    await single.check();
+    await assertResponsive("selecting 1 pièce");
+    assert.equal(await page.locator("#vx-piece-list").isVisible(), false);
+    assert.equal(await page.locator("#vx-piece-rows [data-vx-piece]").count(), 0);
+
+    for (let index = 0; index < 3; index += 1) {
+      await multiple.check();
+      await assertResponsive("retour à Ensemble (" + (index + 1) + ")");
+      await single.check();
+      await assertResponsive("retour à 1 pièce (" + (index + 1) + ")");
+    }
+
+    await multiple.check();
+    await assertResponsive("réouverture de l'ensemble");
+    await page.locator("#vx-composition [data-vx-add-piece]").click();
+    await assertResponsive("ajout d'une pièce");
+    assert.equal(await page.locator("#vx-piece-rows [data-vx-piece]").count(), 3);
+    await page.locator('#vx-piece-rows [data-vx-piece="0"]').fill("Pièce A");
+    await page.locator('#vx-piece-rows [data-vx-piece="1"]').fill("Pièce B");
+    await page.locator('#vx-piece-rows [data-vx-remove="2"]').click();
+    await assertResponsive("suppression d'une pièce");
+    assert.equal(await page.locator("#vx-piece-rows [data-vx-piece]").count(), 2);
+    assert.equal(await page.locator('#vx-piece-rows [data-vx-piece="0"]').inputValue(), "Pièce A");
+    assert.equal(await page.locator('#vx-piece-rows [data-vx-piece="1"]').inputValue(), "Pièce B");
+
+    await page.evaluate(() => {
+      window.__VALEX_PRODUCT_AUTO_CATEGORY = { category_guess: "Divers" };
+      window.__VALEX_PRODUCT_CLASSIFICATION_STATE = "ready";
+      document.getElementById("productWizardCounter").textContent = "Étape 4 sur 6";
+    });
+    await assertResponsive("mise à jour du classement automatique");
+    assert.equal(await page.locator("#vx-auto-category-status").textContent(), "Catégorie : Divers");
+    assert.equal(await page.locator("#vx-auto-category-badge").textContent(), "OK");
+
+    await page.locator("#outsideAction").click();
+    assert.equal(await page.evaluate(() => window.__vxOutsideClicks), 1,
+      "un clic hors du formulaire doit encore fonctionner");
+    assert.deepEqual(pageErrors, [], "composition toggles must not throw uncaught browser errors");
+  } finally {
+    await context.close();
+  }
+}
+
 const browser = await chromium.launch({ headless: true });
 try {
   await waitForAppReady(browser);
+  await checkProductCompositionStability(browser);
   const viewports = [
     { width: 360, height: 800, mobile: true },
     { width: 384, height: 854, mobile: true },
