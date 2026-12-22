@@ -3297,7 +3297,7 @@ Object.assign(V,{
       '<a class="iconbtn feed__home" href="#/explorer" aria-label="Rechercher">'+ico('search',2)+'</a></div>'+
       '<div class="feed__list" id="feedL"><div class="feed__item"><div class="spin" style="margin:auto;width:28px;height:28px"></div></div></div></div>');
     const renderSeq=V._skSeq,feedL=$('#feedL');if(!feedL)return;
-    const VIDEO_FEED_LOAD_TIMEOUT_MS=15000;
+    const VIDEO_FEED_LOAD_TIMEOUT_MS=12000;
     let feedLoadFinished=false,feedLoadTimedOut=false,feedLoadTimer=null;
     const feedIsCurrent=()=>location.hash===routeToken&&renderSeq===V._skSeq&&feedL.isConnected;
     const finishFeedLoad=()=>{
