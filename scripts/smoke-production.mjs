@@ -250,27 +250,27 @@ async function checkNavigationRaceWithSlowNetwork(browser) {
       await page.locator("#va-analytics-consent").waitFor({ state: "detached", timeout: 5000 });
     }
     await page.locator('#tabbar a[data-nav-name="accueil"]').click({ timeout: 5000 });
-    const homeResult = await Promise.race([
-      page.waitForFunction(() =>
+    let homeReady = true;
+    try {
+      await page.waitForFunction(() =>
         location.hash === "#/" && Boolean(document.querySelector("#view .trust h1")),
-      null, { timeout: 15000 }).then(() => ({ ready: true })),
-      sleep(15000).then(async () => ({
-        ready: false,
-        state: await page.evaluate(() => ({
-          hash: location.hash,
-          heading: document.querySelector("#view h1")?.textContent || "",
-          viewText: document.querySelector("#view")?.innerText?.slice(0, 260) || "",
-          loader: (() => {
-            const el = document.getElementById("vaPageLoader");
-            return el ? { hidden: el.hidden, visible: el.classList.contains("is-visible"),
-              pointerEvents: getComputedStyle(el).pointerEvents } : null;
-          })(),
-          consent: Boolean(document.querySelector("#va-analytics-consent")),
-        })),
-      })),
-    ]);
-    assert.equal(homeResult.ready, true,
-      "Accueil did not render after the tab click: " + JSON.stringify(homeResult.state || {}) +
+      null, { timeout: 12000 });
+    } catch (_) {
+      homeReady = false;
+    }
+    const homeState = homeReady ? null : await page.evaluate(() => ({
+      hash: location.hash,
+      heading: document.querySelector("#view h1")?.textContent || "",
+      viewText: document.querySelector("#view")?.innerText?.slice(0, 260) || "",
+      loader: (() => {
+        const el = document.getElementById("vaPageLoader");
+        return el ? { hidden: el.hidden, visible: el.classList.contains("is-visible"),
+          pointerEvents: getComputedStyle(el).pointerEvents } : null;
+      })(),
+      consent: Boolean(document.querySelector("#va-analytics-consent")),
+    }));
+    assert.equal(homeReady, true,
+      "Accueil did not render after the tab click: " + JSON.stringify(homeState || {}) +
       "; pageErrors=" + pageErrors.join(" | ") + "; Supabase requests=" + observedRequests.join(" | "));
 
     releaseOrders();
