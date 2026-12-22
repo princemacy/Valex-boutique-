@@ -2100,7 +2100,7 @@ function unError(v){
   if(v.length<UN_MIN||v.length>UN_MAX)return 'Le nom d\'utilisateur doit contenir entre '+UN_MIN+' et '+UN_MAX+' caractères.';
   if(!UN_RE.test(v))return 'Lettres, chiffres, point ou tiret bas uniquement, sans séparateur au début, à la fin ni en double.';
   if(v.includes('valex'))return 'Ce nom est réservé à VAlex.';
-  if(v.split(/[._]/).some(x=>UN_RESERVED.has(x)))return 'Ce nom est réservé.';
+  if(v.split(/[._]/).some(x=>UN_RESERVED.has(x)&&!(x==='boutique'&&v!=='boutique')))return 'Ce nom est réservé.';
   return '';
 }
 const rpcMissing=e=>!!e&&(e.code==='PGRST202'||/could not find the function|schema cache/i.test(String(e.message||'')));
@@ -8370,7 +8370,6 @@ function showShopAccountGateNotice(){
   ensureShopAccountGateStyles();
   const config={
     login:{title:'Compte VAlex requis',body:'Créez ou connectez-vous à votre compte VAlex avant d’ouvrir une boutique.',action:'Accéder au compte'},
-    google:{title:'Finalisez d’abord votre compte',body:'Avant d’ouvrir votre boutique, terminez la finalisation de votre compte VAlex dans le formulaire ci-dessous.',action:'Finaliser mon compte'},
     profile:{title:'Informations du compte incomplètes',body:'Avant d’ouvrir votre boutique, complétez votre prénom, votre nom, votre téléphone et votre département.',action:'Compléter mes informations'}
   }[state.kind];
   if(!config)return;

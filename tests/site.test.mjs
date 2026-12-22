@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import vm from "node:vm";
+import { usernameError } from "../site/username-core.mjs";
 
 import {
   AD_SLOT_COUNT,
@@ -1001,6 +1002,28 @@ test("les RPC de nom d'utilisateur utilisent les arguments et réponses de la ba
   assert.ok(html.includes("available&&available.available===false"));
   assert.ok(html.includes("data&&data.available===false"));
 });
+
+
+test("le nom boutique est autorisé comme suffixe sans libérer le pseudo réservé exact", () => {
+  assert.equal(usernameError("dave.boutique"), "");
+  assert.equal(usernameError("dave_boutique"), "");
+  assert.equal(usernameError("boutique"), "Ce nom est réservé.");
+  assert.match(usernameError("dave..boutique"), /sans séparateur au début, à la fin ni en double/);
+  const html = site("index.html");
+  assert.ok(html.includes("UN_RESERVED.has(x)&&!(x==='boutique'&&v!=='boutique')"));
+});
+
+test("le formulaire Google unique reste affiché sans le bouton de finalisation en doublon", () => {
+  const html = site("index.html");
+  assert.match(html, /id="googleFinishCard"/);
+  const start = html.indexOf("function showShopAccountGateNotice()");
+  const end = html.indexOf("function refreshShopAccountGateAfterCompletion()", start);
+  assert.ok(start >= 0 && end > start);
+  const gate = html.slice(start, end);
+  assert.doesNotMatch(gate, /Finaliser mon compte/);
+  assert.match(gate, /state\.kind==='profile'/);
+});
+
 
 test("la validation des photos de conversation accepte les extensions JPEG, PNG et WebP", () => {
   const migration = repoFile("supabase/migrations/20261205190000_private_message_attachment_path_validation_fix.sql");
@@ -2413,7 +2436,7 @@ test("l’ouverture d’une boutique pour un compte existant confirme l’âge m
 });
 
 
-test("l'ouverture d'une boutique redirige un compte incomplet et affiche une alerte rouge qui amène au formulaire", () => {
+test("l'ouverture d'une boutique redirige un compte incomplet sans ajouter un second bouton de finalisation Google", () => {
   const html = site("index.html");
   assert.match(html, /function googleAccountNeedsFinish\(user,profile\)/);
   assert.match(html, /function shopAccountCompletionState\(\)/);
@@ -2431,9 +2454,15 @@ test("l'ouverture d'une boutique redirige un compte incomplet et affiche une ale
   assert.match(html, /if\(S\.shop\)return _b\.call\(this\)/);
   assert.match(html, /scrollIntoView\(\{behavior:'smooth',block:'start'\}\)/);
   assert.match(html, /scrollIntoView\(\{behavior:'smooth',block:'center'\}\)/);
-  assert.match(html, /Finalisez d’abord votre compte/);
   assert.match(html, /Créez ou connectez-vous à votre compte VAlex/);
   assert.match(html, /complétez votre prénom, votre nom, votre téléphone et votre département/);
+  assert.match(html, /id="googleFinishCard"/);
+  const gateStart = html.indexOf("function showShopAccountGateNotice()");
+  const gateEnd = html.indexOf("function refreshShopAccountGateAfterCompletion()", gateStart);
+  assert.ok(gateStart >= 0 && gateEnd > gateStart);
+  const gate = html.slice(gateStart, gateEnd);
+  assert.doesNotMatch(gate, /Finalisez d’abord votre compte|Finaliser mon compte/);
+  assert.doesNotMatch(gate, /google:\{title:/);
   assert.match(html, /V\.account=async function\(\)[\s\S]*?showShopAccountGateNotice\(\)/);
   assert.match(html, /V\.accountInfos=async function\(\)[\s\S]*?showShopAccountGateNotice\(\)/);
 });
