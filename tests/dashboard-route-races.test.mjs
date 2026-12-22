@@ -54,3 +54,25 @@ test("le cache PWA est invalidé de façon cohérente après les corrections mob
   assert.match(sw, /const CACHE = "valex-static-v90"/);
   assert.match(worker, /valex-static-v90/);
 });
+
+
+test("Mes commandes ignore une réponse réseau terminée après le départ de la route", () => {
+  const html = read("site/index.html");
+  const start = html.indexOf("async myOrders(){");
+  const end = html.indexOf("async orderDetail(", start);
+  assert.ok(start >= 0 && end > start, "vue acheteur Mes commandes trouvée");
+  const method = html.slice(start, end);
+  assert.match(method, /const routeToken=window\.__VALEX_ROUTE_RENDER_TOKEN__/);
+  assert.match(method, /V\._myOrdersRenderToken/);
+  assert.match(method, /location\.hash\.split\('\?'\)\[0\]==='#\/mes-commandes'/);
+  assert.match(method, /if\(!isCurrent\(\)\)return;/);
+  assert.ok(method.indexOf("if(!isCurrent())return;") < method.indexOf("if(error)"),
+    "une erreur réseau obsolète ne doit pas agir sur la page courante");
+  assert.ok(method.lastIndexOf("if(!isCurrent())return;") < method.lastIndexOf("this.set("),
+    "le rendu final doit vérifier encore le jeton");
+});
+
+test("le masque de navigation ne bloque pas les onglets sous réseau lent", () => {
+  const css = read("site/loading-animations.css");
+  assert.match(css, /\.va-page-loader\.is-visible\s*\{[^}]*pointer-events:\s*none/s);
+});
