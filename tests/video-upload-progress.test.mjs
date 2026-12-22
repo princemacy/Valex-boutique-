@@ -11,7 +11,8 @@ test("le téléversement vidéo expose une progression réelle, une estimation e
   assert.match(uploader, /XMLHttpRequest/);
   assert.ok(uploader.includes('updateFeedButton(state.percent, "uploading")'));
   assert.ok(uploader.includes("vx-video-upload-button-ring"));
-  assert.ok(uploader.includes('updateFeedButton(100, "complete")'));
+  assert.ok(uploader.includes('updateFeedButton(100, "pending")'));
+  assert.ok(uploader.includes('mode === "success" ? "complete"'));
   assert.ok(uploader.includes("xhr.timeout = 0"));
   assert.match(uploader, /UPLOAD_IDLE_TIMEOUT_MS = 180000/);
   assert.match(uploader, /resetIdleTimer/);
