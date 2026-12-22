@@ -1114,3 +1114,23 @@ La demande explicite du propriétaire autorise la correction sur une branche dé
 - Workflows GitHub Verify et VAlex Worker UI smoke tests : réussis. Les quatre workflows de validation associés à la PR, y compris les tests SQL de migrations, sont également terminés avec succès.
 
 Aucun produit réel n’a été créé ou publié, aucune donnée vendeur/Supabase n’a été modifiée, et cette PR n’a pas été fusionnée ni déployée.
+
+
+## Suivi — 22 décembre 2026 : publicité, portefeuille et produits numériques
+
+### Réservations publicitaires
+- Deux tentatives d'achat ont atteint `public.ad_purchase` le 21 décembre; aucune n'a créé de campagne.
+- La première a échoué sur le contrôle différé du grand livre, qui ne voyait pas la contrepartie de compensation à cause de RLS. Le correctif est fusionné (#379) et appliqué en production sous `20261222075843_ledger_check_balanced_rls_definer`.
+- Vérification production : `SECURITY DEFINER`, `search_path` fixé, `row_security=off`, pas d'exécution directe pour `anon` ou `authenticated`; trigger présent.
+- La seconde tentative a été refusée avant débit avec un manque de 50 GDS. Standard 1 h coûte 50 GDS; Premium applique ×10.
+- Aucune campagne n'était enregistrée au contrôle. Le cron `valex-ad-tick` tourne toutes les cinq minutes. Après paiement, la campagne reste en attente de modération et de créneau.
+- `media-staging` est intentionnel : l'image publicitaire reste privée jusqu'à l'approbation par un modérateur AAL2. Ne pas contourner cette étape.
+- L'interface affiche le solde disponible et le manque estimé; le serveur garde le dernier mot avant tout débit.
+
+### E-books et formations
+- `products.product_type` accepte `physical`, `book`, `ebook` et `course`, mais le formulaire et l'API produit ne transmettent pas ce champ; les fiches vérifiées en production sont toutes `physical`.
+- Aucun fichier numérique, droit de téléchargement ou bucket privé dédié n'a été trouvé.
+- `place_order` exige une adresse ou un retrait, calcule la livraison et décrémente le stock des variantes. Aucun accès numérique n'est délivré après paiement.
+- Ne pas exposer les types `ebook`/`course` avant de construire le stockage privé, les droits d'achat, les liens temporaires, la livraison dans le compte et les tests d'annulation/remboursement.
+
+PR fusionnées pendant ce suivi : #377 (vidéo), #378 (chargement Compte), #379 (grand livre), #380 (alignement de migration). Les validations unitaires, Worker/Chromium et PostgreSQL 17 sont passées. Aucun achat publicitaire réel n'a été lancé par les tests.

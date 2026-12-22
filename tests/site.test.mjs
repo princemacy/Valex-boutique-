@@ -132,6 +132,11 @@ test("la reservation publicitaire boutique utilise le portefeuille VAlex sans ga
   assert.match(route, /Payer depuis mon portefeuille/);
   assert.doesNotMatch(route, /paymentReady|providerResult|onlineResult/);
   assert.match(route, /Exemples de publicités/);
+  assert.match(route, /sb\.rpc\('my_wallet'\)/);
+  assert.match(route, /walletAvailableCents/);
+  assert.match(route, /adWalletHint/);
+  assert.match(route, /Le contrôle final est toujours effectué par le serveur/);
+  assert.match(html, /il vous manque/);
 });
 
 test("la page complète VAlex Pro acheteur/vendeur est retirée du frontend", () => {

@@ -8,8 +8,8 @@
 // message, notification privee, KYC) n'entre dans le cache. Aucun contenu de
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
-// Invalidation du shell : squelette du compte et garde des navigations tardives.
-const CACHE = "valex-static-v87";
+// Invalidation du shell : indication de solde dans la réservation publicitaire.
+const CACHE = "valex-static-v88";
 const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
 const PUBLIC_IMAGE_CACHE_LIMIT = 50;
 const PUBLIC_IMAGE_MAX_BYTES = 1000000;
