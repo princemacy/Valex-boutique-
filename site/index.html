@@ -4739,6 +4739,7 @@ Object.assign(V,{
 
   /* COMPTE (CAHIER §3.7) */
   async account(){
+    document.body.classList.toggle('auth-login',!S.user);
     if(!S.user)return _origAccount.call(V);
     topbar('back',{title:'Compte'});
     const userId=S.user.id, shopId=S.shop?.id||null;
