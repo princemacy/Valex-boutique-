@@ -134,7 +134,7 @@ test("les options d’une vidéo de produit ouvrent le vrai formulaire du catalo
 
 test("le fil vidéo impose une limite de chargement et un bouton de reprise", () => {
   const html = read("site/index.html");
-  assert.match(html, /const VIDEO_FEED_LOAD_TIMEOUT_MS\s*=\s*15000/);
+  assert.match(html, /const VIDEO_FEED_LOAD_TIMEOUT_MS\s*=\s*12000/);
   assert.match(html, /Chargement bloqué/);
   assert.match(html, /Le fil vidéo n’a pas répondu à temps/);
   assert.match(html, /feedLoadTimedOut/);
