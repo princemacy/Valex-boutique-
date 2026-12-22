@@ -233,6 +233,8 @@ test("daily photo quota recovery retires only stale, unlinked legacy images befo
     "action:'retire'", "result.data.status==='deleted'",
   ]) assert.ok(helper.includes(token), "missing cleanup guard: " + token);
   assert.match(html, /legacyQuotaCleanupTried/);
-  assert.match(html, /quota quotidien d.?images atteint[\\s\\S]*?retireUnlinkedLegacyProductImagesForQuota\\(\\)/i);
-  assert.match(html, /if\(released>0\)\{[\\s\\S]*?upload\('product-images',files\[i\]/);
+  assert.ok(html.includes("if(!legacyQuotaCleanupTried&&/quota quotidien d.?images atteint/i.test(rawError))"));
+  assert.ok(html.includes("const released=await retireUnlinkedLegacyProductImagesForQuota()"));
+  assert.ok(html.includes("if(released>0){"));
+  assert.ok(html.includes("path=await upload('product-images',files[i],1100,.78,{productId:p?p.id:null});"));
 });
