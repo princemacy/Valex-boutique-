@@ -1022,9 +1022,12 @@ test("le nom boutique est autorisé comme suffixe sans libérer le pseudo réser
   assert.ok(html.includes("UN_RESERVED.has(x)&&!(x==='boutique'&&v!=='boutique')"));
 });
 
-test("le formulaire Google unique reste affiché sans le bouton de finalisation en doublon", () => {
+test("le compte conserve le formulaire Google natif sans formulaire Worker en doublon", () => {
   const html = site("index.html");
+  const worker = site("_worker.js");
   assert.match(html, /id="googleFinishCard"/);
+  assert.match(html, /id="googleFinishSave"/);
+  assert.doesNotMatch(worker, /iv-google-onboard|Finaliser votre inscription/);
   const start = html.indexOf("function showShopAccountGateNotice()");
   const end = html.indexOf("function refreshShopAccountGateAfterCompletion()", start);
   assert.ok(start >= 0 && end > start);

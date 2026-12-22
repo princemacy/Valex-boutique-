@@ -1134,3 +1134,12 @@ Aucun produit réel n’a été créé ou publié, aucune donnée vendeur/Supaba
 - Ne pas exposer les types `ebook`/`course` avant de construire le stockage privé, les droits d'achat, les liens temporaires, la livraison dans le compte et les tests d'annulation/remboursement.
 
 PR fusionnées pendant ce suivi : #377 (vidéo), #378 (chargement Compte), #379 (grand livre), #380 (alignement de migration). Les validations unitaires, Worker/Chromium et PostgreSQL 17 sont passées. Aucun achat publicitaire réel n'a été lancé par les tests.
+
+## Correction — 22 décembre 2026 : formulaire Google en double
+
+- Cause : le Worker affichait un formulaire d'inscription Google supplémentaire (iv-google-onboard) sur la route Compte, alors que la SPA possède déjà le formulaire natif googleFinishCard.
+- Correction : suppression du rendu et du traitement du formulaire Worker. La route Compte laisse maintenant le formulaire natif de site/index.html gérer la finalisation.
+- Conservation : redirections vers les invitations client/vendeur et le consentement partenaire; le rattachement automatique des parrainages pour les profils déjà complets reste en place.
+- Le formulaire natif conserve ses contrôles et son enregistrement : prénom, nom, nom d'utilisateur, âge, téléphone, département, mot de passe, confirmation et acceptation des conditions.
+- Aucun schéma, aucune migration, aucun compte ni aucune donnée Supabase de production n'ont été modifiés.
+- Un test de non-régression vérifie que le formulaire natif reste présent et que le formulaire Worker supprimé ne revient pas.
