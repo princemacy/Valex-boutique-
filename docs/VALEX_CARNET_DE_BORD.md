@@ -1143,3 +1143,27 @@ PR fusionnées pendant ce suivi : #377 (vidéo), #378 (chargement Compte), #379 
 - Le formulaire natif conserve ses contrôles et son enregistrement : prénom, nom, nom d'utilisateur, âge, téléphone, département, mot de passe, confirmation et acceptation des conditions.
 - Aucun schéma, aucune migration, aucun compte ni aucune donnée Supabase de production n'ont été modifiés.
 - Un test de non-régression vérifie que le formulaire natif reste présent et que le formulaire Worker supprimé ne revient pas.
+
+
+## Correction P1 — 22 décembre 2026 : navigation sous réseau lent
+
+**Causes confirmées :**
+- L’override connecté de `V.account()` ne resynchronisait pas la classe `body.auth-login` après la restauration de session. Cette classe masquait `#tabbar`, même lorsque `S.user` était disponible.
+- Le masque `#vaPageLoader.is-visible` utilisait `pointer-events:auto` et pouvait intercepter les clics pendant une requête lente.
+- `V.myOrders()` écrivait dans `#view` après sa requête Supabase sans vérifier si la route, le rendu ou la session étaient toujours les mêmes.
+
+**Correctifs :**
+- Synchroniser `auth-login` à chaque exécution de l’override du compte.
+- Rendre le masque de chargement traversable (`pointer-events:none`) afin de préserver les actions de navigation.
+- Protéger `V.myOrders()` par un jeton de navigation, un jeton de rendu et l’identifiant utilisateur; ignorer les réponses et erreurs devenues obsolètes.
+- Versionner le CSS de chargement, mettre à jour le préchargement PWA et synchroniser l’empreinte CSP entre `_headers` et le Worker.
+
+**Validation sur la branche dédiée `fix/navigation-races-20261222` / PR #385 :**
+- `npm run check` : réussi, CSP et syntaxe valides.
+- `npm test` : 460 réussis, 0 échec.
+- Contrôles TypeScript/Deno des Edge Functions : réussis.
+- `wrangler deploy --dry-run` : réussi; aucune publication exécutée.
+- Smoke Playwright/Chromium du Worker local : réussi sur le trajet compte connecté → « Mes commandes » suspendu → Accueil → libération de la réponse tardive; la page d’accueil reste affichée.
+- Les tests unitaires ajoutés ont échoué sur le commit de test seul avant l’ajout du correctif, puis réussi après correction.
+
+Aucune migration, donnée de compte/commande, transaction, solde ou paiement réel n’a été modifié. La PR reste non fusionnée et aucun déploiement de production n’a été lancé.
