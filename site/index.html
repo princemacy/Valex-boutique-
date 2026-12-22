@@ -4135,7 +4135,8 @@ const V={
         (d.has_variants?'<button class="btn btn--sm" id="addVar">+ Ajouter une variante</button>':'')+
         (f.length?'<p class="t-small" style="margin-top:12px">Mesurez l\'article posé à plat, sans l\'étirer. C\'est ce que l\'acheteur comparera à un vêtement qu\'il possède déjà.</p>':'');
       },
-      pho:()=>'<p class="t-small" style="margin-bottom:8px">Jusqu\'à 8 photos. La première sert de vignette. Fond clair, lumière du jour, l\'article seul. La vidéo se publie depuis l\'onglet Vidéos.</p>'+
+      pho:()=>'<p class="t-small" style="margin-bottom:8px">Ajoutez les photos générales du produit. Les photos propres à chaque combinaison se gèrent à l’étape Variantes.</p>'+
+        '<p class="t-small" style="margin-bottom:8px">Jusqu\'à 8 photos. La première sert de vignette. La vidéo se publie depuis l\'onglet Vidéos.</p>'+
         '<div class="btn-row" style="margin-bottom:12px"><button class="btn btn--pri btn--sm" type="button" id="takeProductPhoto">'+ico('image',2)+'Prendre une photo</button><button class="btn btn--sm" type="button" id="chooseProductPhotos">Choisir plusieurs photos</button></div>'+
         '<div class="shots" id="shots"></div><input type="file" id="pPh" accept="image/*" multiple class="sr"><input type="file" id="pCam" accept="image/*" capture="environment" class="sr">'
     };
