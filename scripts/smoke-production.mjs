@@ -114,7 +114,7 @@ async function checkPartnerRoute(browser) {
   const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 384, height: 854 }, deviceScaleFactor: 3.75, isMobile: true, hasTouch: true });
   const page = await context.newPage();
   const errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("pageerror", (error) => errors.push(error.stack || error.message));
   const response = await page.goto(baseUrl + "/", { waitUntil: "domcontentloaded", timeout: 60000 });
   assert.equal(response?.status(), 200);
   await page.evaluate(() => { location.hash = "#/espace-partenaires"; });
@@ -122,7 +122,7 @@ async function checkPartnerRoute(browser) {
   await page.waitForFunction(() => document.querySelector("#view")?.innerText.includes("Espace partenaire"), null, { timeout: 15000 });
   const route = await page.evaluate(() => location.hash);
   assert.equal(route, "#/espace-partenaires", "partner route should not redirect to the homepage");
-  assert.deepEqual(errors, [], "partner route should not throw uncaught JavaScript errors");
+  assert.deepEqual(errors, [], "partner route should not throw uncaught JavaScript errors. Stack traces: " + errors.join("\n---\n"));
   await context.close();
 }
 
