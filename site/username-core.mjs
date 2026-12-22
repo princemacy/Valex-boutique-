@@ -34,7 +34,7 @@ export function usernameError(value) {
     return "Ce nom est réservé à VAlex.";
   }
   const segments = v.split(/[._]/);
-  if (segments.some((segment) => RESERVED_SET.has(segment))) {
+  if (segments.some((segment) => RESERVED_SET.has(segment) && !(segment === "boutique" && v !== "boutique"))) {
     return "Ce nom est réservé.";
   }
   return "";
