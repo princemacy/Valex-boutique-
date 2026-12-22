@@ -25,7 +25,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=20261222-ambassador-form1">
+<link rel="stylesheet" href="/app.css?v=20261222-product-wizard3">
 <link rel="stylesheet" href="/valex-pro-public.css?v=20261221-mobile-stack1">
 <link rel="stylesheet" href="/account-messaging.css?v=20261211-5"><link rel="stylesheet" href="/partner-dashboard.css?v=20261215-negotiation2">
 <link rel="stylesheet" href="/loading-animations.css?v=20261222-nav-click1">
@@ -2179,11 +2179,11 @@ const V={
         '<input type="number" id="v'+i+'_price" min="0" step="25" value="'+esc(v.price)+'" inputmode="decimal"></div>'+
         '<div class="field"><label for="v'+i+'_stock">Quantité</label>'+
         '<input type="number" id="v'+i+'_stock" min="0" step="1" value="'+esc(v.stock)+'" inputmode="numeric"></div></div>'+
-        '<div class="hint" style="margin:8px 0">Le prix ci-dessus s’applique à une pièce. Vous pouvez aussi proposer un tarif de lot ou de carton, en même temps.</div>'+
+        '<details class="moreopt vrow__bulk-prices"><summary>Tarifs de lots <span class="opt">— facultatif</span></summary>'+
         '<div class="vrow__num"><div class="field"><label for="v'+i+'_lot3">Prix total pour 3 pièces <span class="opt">— facultatif</span></label>'+
         '<input type="number" id="v'+i+'_lot3" min="0" step="25" value="'+esc(v.lot3||'')+'" inputmode="decimal" placeholder="Prix des 3 pièces"><div class="lot-discount-preview" id="v'+i+'_lot3_preview" aria-live="polite"></div></div>'+
         '<div class="field"><label for="v'+i+'_lot12">Prix total pour 12 pièces (carton) <span class="opt">— facultatif</span></label>'+
-        '<input type="number" id="v'+i+'_lot12" min="0" step="25" value="'+esc(v.lot12||'')+'" inputmode="decimal" placeholder="Prix du carton"><div class="lot-discount-preview" id="v'+i+'_lot12_preview" aria-live="polite"></div></div></div>'+
+        '<input type="number" id="v'+i+'_lot12" min="0" step="25" value="'+esc(v.lot12||'')+'" inputmode="decimal" placeholder="Prix du carton"><div class="lot-discount-preview" id="v'+i+'_lot12_preview" aria-live="polite"></div></div></div></details>'+
         (f.length?'<button class="vrow__more" data-mes="'+attr(i)+'">'+(v.open?'Masquer les mesures':'Mesures de cette variante')+'</button>'+
           (v.open?'<div class="vrow__mes">'+f.map(([k,l,u])=>
             '<div class="field"><label for="v'+i+'_m_'+k+'">'+l+' ('+u+')</label>'+
