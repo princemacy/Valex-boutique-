@@ -130,3 +130,26 @@ test("les options d’une vidéo de produit ouvrent le vrai formulaire du catalo
   assert.match(html, /const mediaFor=\(\)=>/);
   assert.match(html, /product-videos-public/);
 });
+
+
+test("le fil vidéo impose une limite de chargement et un bouton de reprise", () => {
+  const html = read("site/index.html");
+  assert.match(html, /const VIDEO_FEED_LOAD_TIMEOUT_MS\s*=\s*15000/);
+  assert.match(html, /Chargement bloqué/);
+  assert.match(html, /Le fil vidéo n’a pas répondu à temps/);
+  assert.match(html, /feedLoadTimedOut/);
+});
+
+test("l’ouverture directe d’une vidéo reconnaît les identifiants classés", () => {
+  const html = read("site/index.html");
+  assert.match(html, /const rankedIds=new Set\(\[\.\.\.rankedVideoIds,\.\.\.rankedProductIds\]\)/);
+  assert.match(html, /!rankedIds\.has\(startId\)/);
+  assert.doesNotMatch(html, /rankedIds\.includes\(startId\)/);
+});
+
+test("un contrôle IA trop long se termine avec un état privé explicite", () => {
+  const html = read("site/index.html");
+  assert.match(html, /const VIDEO_MODERATION_TIMEOUT_MS=135000/);
+  assert.match(html, /moderation_request_timeout/);
+  assert.match(html, /Le contrôle automatique prend plus de temps que prévu/);
+});
