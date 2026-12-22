@@ -47,3 +47,13 @@ test("video posts are automatically checked after upload without human approval 
  assert.match(site,/technical_review/);
  assert.doesNotMatch(site,/visible uniquement après validation humaine/);
 });
+
+test("R2 video posts remain pending until R2 is prepared, then publish in SQL",()=>{
+ const edge=read("../supabase/functions/valex-auto-moderate/index.ts");
+ assert.match(edge,/moderation_status: prepareR2Publication \? "pending" : status/);
+ const prepare=edge.indexOf('await r2VideoAction("publish", "post", post.id, token);');
+ const publish=edge.indexOf('.update({ moderation_status: "published" })',prepare);
+ assert.ok(prepare>=0&&publish>prepare);
+ assert.match(edge,/post_publish_state_failed/);
+ assert.match(edge,/r2_publish_failed/);
+});

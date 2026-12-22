@@ -631,7 +631,7 @@ async function r2LoadVideoRecord(identity, kind, id) {
       "id,shop_id,product_id,uploaded_by,bucket,storage_path,mime,bytes,kind,status,publish_bucket,deleted_at");
   }
   return r2Select(identity, "video_posts", { id: "eq." + id },
-    "id,user_id,storage_path,moderation_status,moderation_categories,title,caption,category");
+    "id,user_id,storage_path,moderation_status,moderation_categories,moderation_provider,moderation_confidence,moderation_version,title,caption,category");
 }
 async function r2CheckObjectOwner(object, row, kind, id) {
   const meta = object && object.customMetadata || {};
@@ -695,6 +695,25 @@ async function r2VideoHandler(request, env, url) {
     if (!object || object.customMetadata?.visibility !== "public" ||
         !["product-video", "video-post"].includes(object.customMetadata?.scope)) {
       return r2Json({ error: "video_not_found" }, 404);
+    }
+    // Un objet R2 préparé ne devient lisible qu'après la publication effective
+    // de sa ligne video_posts. Cela ferme la fenêtre où le fil pouvait afficher
+    // une vidéo avant que le fichier public soit prêt.
+    if (object.customMetadata.scope === "video-post") {
+      const params = new URLSearchParams({
+        select: "id,user_id",
+        storage_path: "eq." + path,
+        moderation_status: "eq.published",
+        limit: "1",
+      });
+      const response = await fetch(SB + "/rest/v1/video_posts?" + params.toString(), {
+        headers: { apikey: KEY, authorization: "Bearer " + KEY, accept: "application/json" },
+      });
+      if (!response.ok) return r2Json({ error: "video_not_found" }, 404);
+      const rows = await response.json().catch(() => []);
+      if (!Array.isArray(rows) || !rows.length || rows[0].user_id !== object.customMetadata.ownerId) {
+        return r2Json({ error: "video_not_found" }, 404);
+      }
     }
     return r2ServeObject(request, object, { public: true, bucket: env.MEDIA_BUCKET, key });
   }
@@ -817,19 +836,94 @@ async function r2VideoHandler(request, env, url) {
     }
 
     if (url.pathname === "/api/media/video/publish") {
-      const valid = kind === "asset"
-        ? row.bucket === "product-videos-public" && row.status === "approved" && row.kind === "video"
-        : row.moderation_status === "published";
-      if (!valid) return r2Json({ error: "video_not_approved" }, 409);
+      if (kind === "asset") {
+        const valid = row.bucket === "product-videos-public" && row.status === "approved" && row.kind === "video";
+        if (!valid) return r2Json({ error: "video_not_approved" }, 409);
+        const existing = await env.MEDIA_BUCKET.get(publicKey);
+        if (existing && existing.customMetadata?.visibility === "public" && await r2CheckObjectOwner(
+          { customMetadata: { ...existing.customMetadata, visibility: "private" } }, row, kind, id
+        )) {
+          try { if (await env.MEDIA_BUCKET.head(stagingKey)) await env.MEDIA_BUCKET.delete(stagingKey); } catch (_) {}
+          return r2Json({ status: "published", idempotent: true, url: "/media/videos/" + row.storage_path });
+        }
+        const object = await env.MEDIA_BUCKET.get(stagingKey);
+        if (!object || !(await r2CheckObjectOwner(object, row, kind, id))) return r2Json({ error: "staged_video_not_found" }, 404);
+        const meta = object.customMetadata || {};
+        await env.MEDIA_BUCKET.put(publicKey, object.body, {
+          httpMetadata: { contentType: object.httpMetadata?.contentType || (String(row.mime || "").toLowerCase() || "video/mp4"),
+            cacheControl: "public, max-age=31536000, immutable" },
+          customMetadata: { ...meta, visibility: "public", publishedAt: new Date().toISOString() }
+        });
+        try { await env.MEDIA_BUCKET.delete(stagingKey); }
+        catch (error) { console.error("[VALEX_R2_VIDEO_STAGE_CLEANUP]", error && (error.message || error) || String(error)); }
+        return r2Json({ status: "published", url: "/media/videos/" + row.storage_path });
+      }
+
+      // Le moteur IA enregistre d'abord sa décision sur une ligne encore privée.
+      // Seul un verdict Gemini à confiance suffisante autorise la préparation R2.
+      const pendingApproved = row.moderation_status === "pending" &&
+        row.moderation_provider === "gemini" &&
+        Number(row.moderation_confidence) >= 0.86 &&
+        Number(row.moderation_version) >= 2;
+      const alreadyPublished = row.moderation_status === "published";
+      if (!pendingApproved && !alreadyPublished) return r2Json({ error: "video_not_approved" }, 409);
+
       const existing = await env.MEDIA_BUCKET.get(publicKey);
-      if (existing && existing.customMetadata?.visibility === "public" && await r2CheckObjectOwner(
-        { customMetadata: { ...existing.customMetadata, visibility: "private" } }, row, kind, id
-      )) return r2Json({ status: "published", idempotent: true, url: "/media/videos/" + row.storage_path });
-      const object = await env.MEDIA_BUCKET.get(stagingKey);
-      if (!object || !(await r2CheckObjectOwner(object, row, kind, id))) return r2Json({ error: "staged_video_not_found" }, 404);
-      const meta = object.customMetadata || {};
-      await env.MEDIA_BUCKET.put(publicKey, object.body, {
-        httpMetadata: { contentType: object.httpMetadata?.contentType || (String(row.mime || "").toLowerCase() || "video/mp4"),
+      if (existing) {
+        const owned = await r2CheckObjectOwner(
+          existing.customMetadata?.visibility === "public"
+            ? { customMetadata: { ...existing.customMetadata, visibility: "private" } }
+            : existing,
+          row, kind, id
+        );
+        if (!owned) return r2Json({ error: "video_owner_mismatch" }, 403);
+      }
+
+      if (pendingApproved) {
+        // Prépare l'objet public avant de rendre la ligne visible. La route
+        // /media/videos vérifie aussi moderation_status='published', donc ce
+        // fichier reste inaccessible tant que la transaction DB n'est pas finie.
+        if (!existing) {
+          const object = await env.MEDIA_BUCKET.get(stagingKey);
+          if (!object || !(await r2CheckObjectOwner(object, row, kind, id))) {
+            return r2Json({ error: "staged_video_not_found" }, 404);
+          }
+          const meta = object.customMetadata || {};
+          await env.MEDIA_BUCKET.put(publicKey, object.body, {
+            httpMetadata: { contentType: object.httpMetadata?.contentType || "video/mp4",
+              cacheControl: "public, max-age=31536000, immutable" },
+            customMetadata: { ...meta, visibility: "public", publishedAt: new Date().toISOString() }
+          });
+        } else if (existing.customMetadata?.visibility !== "public") {
+          const meta = existing.customMetadata || {};
+          await env.MEDIA_BUCKET.put(publicKey, existing.body, {
+            httpMetadata: { contentType: existing.httpMetadata?.contentType || "video/mp4",
+              cacheControl: "public, max-age=31536000, immutable" },
+            customMetadata: { ...meta, visibility: "public", publishedAt: new Date().toISOString() }
+          });
+        }
+        // Ne pas supprimer staging avant la confirmation SQL : il sert de
+        // source de reprise si la mise à jour finale échoue.
+        return r2Json({ status: "prepared", url: "/media/videos/" + row.storage_path });
+      }
+
+      // La ligne SQL est maintenant publiée. Le fichier est déjà prêt et la
+      // route publique peut le servir. On nettoie seulement la copie staging.
+      if (existing && existing.customMetadata?.visibility === "public") {
+        try { if (await env.MEDIA_BUCKET.head(stagingKey)) await env.MEDIA_BUCKET.delete(stagingKey); }
+        catch (error) { console.error("[VALEX_R2_VIDEO_STAGE_CLEANUP]", error && (error.message || error) || String(error)); }
+        return r2Json({ status: "published", idempotent: true, url: "/media/videos/" + row.storage_path });
+      }
+      const source = existing || await env.MEDIA_BUCKET.get(stagingKey);
+      if (!source || !(await r2CheckObjectOwner(
+        source.customMetadata?.visibility === "public"
+          ? { customMetadata: { ...source.customMetadata, visibility: "private" } }
+          : source,
+        row, kind, id
+      ))) return r2Json({ error: "staged_video_not_found" }, 404);
+      const meta = source.customMetadata || {};
+      await env.MEDIA_BUCKET.put(publicKey, source.body, {
+        httpMetadata: { contentType: source.httpMetadata?.contentType || "video/mp4",
           cacheControl: "public, max-age=31536000, immutable" },
         customMetadata: { ...meta, visibility: "public", publishedAt: new Date().toISOString() }
       });
@@ -837,7 +931,6 @@ async function r2VideoHandler(request, env, url) {
       catch (error) { console.error("[VALEX_R2_VIDEO_STAGE_CLEANUP]", error && (error.message || error) || String(error)); }
       return r2Json({ status: "published", url: "/media/videos/" + row.storage_path });
     }
-
     const staging = await env.MEDIA_BUCKET.get(stagingKey);
     const published = await env.MEDIA_BUCKET.get(publicKey);
     const expectedOwner = kind === "asset" ? row.uploaded_by : row.user_id;
