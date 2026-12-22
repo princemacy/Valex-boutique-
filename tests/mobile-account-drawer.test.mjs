@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const site = (name) => readFileSync(new URL(`../site/${name}`, import.meta.url), "utf8");
+const readSite = (name) => readFileSync(new URL(`../site/${name}`, import.meta.url), "utf8");
+const site = (name) => name === "index.html" ? readSite(name) + "\n" + readSite("app.css") : readSite(name);
 
 test("le menu vendeur reste au-dessus de la barre inférieure sur mobile", () => {
   const html = site("index.html");
