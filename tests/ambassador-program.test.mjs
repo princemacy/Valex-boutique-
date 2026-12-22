@@ -86,7 +86,7 @@ test("ambassador application is independent from the legacy influencer and partn
 
 test("ambassador application collects verifiable profile information and a clear objective", () => {
   for (const label of ["Nom et prénom", "Numéro de téléphone", "Plateforme", "Lien direct vers votre profil",
-    "Nombre actuel d’abonnés", "Quel contenu publiez-vous habituellement ?", "Quel plan concret suivrez-vous pour promouvoir les boutiques et leurs produits ?"]) {
+    "Nombre actuel d’abonnés", "Quel contenu publiez-vous habituellement ?", "Expliquez votre objectif et votre plan de promotion"]) {
     assert.ok(account.includes(label), "Champ absent: " + label);
   }
   assert.match(applicationRulesMigration, /email_confirmed_at IS NULL/);
@@ -101,13 +101,13 @@ test("ambassador form has one promotion plan answer instead of duplicated free-t
   assert.doesNotMatch(account, /Quels contenus précis prévoyez-vous de publier pour les boutiques partenaires VAlex/);
   assert.doesNotMatch(account, /Quels produits aimeriez-vous particulièrement mettre en avant/);
   assert.doesNotMatch(account, /productInterests|contentPlan/);
-  assert.ok(account.includes("store_content_plan: goal.value.trim(),"));
-  assert.ok(account.includes("collaboration_goal: goal.value.trim(),"));
+  assert.ok(account.includes("store_content_plan: cleanGoal,"));
+  assert.ok(account.includes("collaboration_goal: cleanGoal,"));
   assert.ok(account.includes("primary_partnership_objective: primaryObjective.value,"));
   assert.ok(account.includes("normalizeAmbassadorProfileUrl(url.value, platform.value, handle.value)"));
   assert.match(account, /Les paramètres de partage ajoutés automatiquement/);
-  assert.ok(account.includes("store_content_plan: goal.value.trim(),"));
-  assert.ok(account.includes("collaboration_goal: goal.value.trim(),"));
+  assert.ok(account.includes("store_content_plan: cleanGoal,"));
+  assert.ok(account.includes("collaboration_goal: cleanGoal,"));
   assert.ok(account.includes("primary_partnership_objective: primaryObjective.value,"));
   assert.ok(account.includes("normalizeAmbassadorProfileUrl(url.value, platform.value, handle.value)"));
 });
@@ -198,8 +198,8 @@ test("only the internal service-role review can request a decision email without
 test("Ambassador application asks about shop categories, planned boutique content and objectives", () => {
   assert.match(account, /Vous pouvez postuler même sans avoir encore trouvé de boutique partenaire/);
   assert.match(account, /Quels types de boutiques aimeriez-vous parrainer/);
-  assert.match(account, /Quel résultat souhaitez-vous privilégier/);
-  assert.match(account, /Quel plan concret suivrez-vous pour promouvoir les boutiques/);
+  assert.match(account, /Votre objectif/);
+  assert.match(account, /Expliquez votre objectif et votre plan de promotion/);
   assert.doesNotMatch(account, /Quels contenus précis prévoyez-vous de publier pour les boutiques partenaires VAlex/);
   assert.doesNotMatch(account, /Quel est votre objectif principal avec ces partenariats/);
   assert.match(account, /Avez-vous déjà identifié une boutique/);
@@ -271,7 +271,7 @@ test("le brouillon Ambassadeur est restauré et enregistré par utilisateur", ()
 
 test("la validation de l’objectif compte les caractères utiles après normalisation", () => {
   assert.match(account, /function normalizeAmbassadorText\(/);
-  assert.match(account, /normalizeAmbassadorText\(goal\.value\)/);
+  assert.match(account, //normalizeField\\\(goal\\\)//);
   assert.match(account, /goal\.minLength\s*=\s*40/);
   assert.match(account, /Le plan doit contenir au moins 40 caractères utiles/);
   assert.match(ambassadorInputGuardMigration, /collaboration_goal/);
