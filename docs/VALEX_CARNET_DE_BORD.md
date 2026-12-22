@@ -1197,7 +1197,7 @@ Aucune migration, donnée de compte/commande, transaction, solde ou paiement ré
 - Smoke Playwright/Chromium du Worker local : réussi, y compris l'ouverture directe d'une vidéo publiée et l'affichage du bouton de reprise lorsque `feed_get` est volontairement bloqué.
 - Aucun fichier vidéo réel, compte client, commande, solde, achat ou paiement réel n'a été utilisé.
 
-**Statut de livraison :** PR #387 ouverte, non fusionnée. Aucun déploiement de production n'a été lancé pour ce lot. Validation sur le téléphone du propriétaire à effectuer après la publication.
+**Statut de livraison :** PR #387 fusionnée dans `main` le 22/12/2026 (commit `37912b48184c408ecf10d954da2b0f17f9e5a7d5`) et déployée sur Cloudflare Worker `valexboutique` (version `3049d5e3-3205-477d-908e-42e5b3a051f9`, 100 % du trafic lors du contrôle). La validation sur le téléphone du propriétaire reste à faire.
 
 
 ## 2026-12-22 — réconciliation de la migration publicitaire déjà appliquée
@@ -1210,3 +1210,31 @@ Aucune migration, donnée de compte/commande, transaction, solde ou paiement ré
 - Audit des tentatives publicitaires du 21/12, en cohérence avec les notes du suivi déjà consignées : deux appels ont atteint `ad_purchase`, sans création de campagne. Le premier a échoué au contrôle d'équilibre du grand livre (corrigé ensuite par #379 et la migration `20261222075843_ledger_check_balanced_rls_definer`); le second a été refusé avant débit faute de 50 GDS. Le tarif standard d'une heure est de 5 000 centimes (50 GDS), le Premium de 50 000 centimes (500 GDS).
 - État actuel contrôlé : 0 campagne, 0 événement publicitaire et 0 tentative de paiement publicitaire dans la base. Aucune écriture de débit publicitaire n'a été trouvée dans le grand livre. Aucun remboursement ni crédit de compensation n'est à exécuter sur la base de ces deux tentatives.
 - Aucun achat réel, aucune écriture financière, aucune migration de production et aucun changement de fonction en production n'ont été effectués pendant cet audit.
+
+
+## Correction P1 — 22 décembre 2026 : formulaire Ambassadeur (PR #389)
+
+**Bugs reproduits depuis la vidéo :**
+- Le numéro de téléphone pouvait être saisi avec une longueur libre; le préfixe pays n'était pas verrouillé.
+- Un retour depuis TikTok ou une actualisation réinitialisait le formulaire.
+- Les espaces répétés permettaient de contourner le minimum utile de caractères.
+- Les erreurs n'étaient pas toujours rattachées au bon champ avec un état rouge visible.
+- La section « Votre objectif » n'était pas suffisamment claire.
+
+**Correctifs apportés sur `fix/ambassador-draft-haiti-phone-20261222` :**
+- Le préfixe `+509` est affiché à part dans un élément non éditable. Le champ accepte exactement huit chiffres; coller un numéro complet haïtien enlève le `509` et conserve les huit chiffres locaux. Un collage non haïtien est rejeté, pas tronqué silencieusement.
+- Le brouillon est sauvegardé automatiquement dans le `localStorage` du navigateur, sous une clé distincte par identifiant utilisateur, avec version et expiration de sept jours. Il restaure aussi le téléphone, le nombre d'abonnés, les catégories et les cases cochées après un rechargement ou un retour vers le navigateur depuis TikTok. Il est effacé après l'enregistrement réussi de la candidature.
+- **Limite connue :** le brouillon est local à cet appareil/navigateur; il n'est pas synchronisé entre appareils et il disparaît si l'utilisateur efface les données du navigateur. Aucun brouillon n'est envoyé au serveur avant l'envoi explicite de la candidature.
+- Les champs texte sont normalisés avant validation (espaces, espaces insécables et caractères invisibles). Le plan de promotion exige 40 caractères utiles : le contrôle serveur existant impose au moins 40 caractères pour `store_content_plan`, et le même texte alimente ce champ ainsi que `collaboration_goal` (minimum serveur de 30).
+- La section est intitulée « Votre objectif » et contient le choix d'objectif et le plan de promotion.
+- Les erreurs ont un message sous le champ concerné, une bordure/fond rouge, un résumé accessible en haut et un focus/scroll automatique. Une validation dédiée des abonnés exige un entier non vide; les valeurs valides ne sont pas rejetées par une expression régulière incorrecte.
+- Les URL des assets Ambassadeur et CSS ont été versionnées. Le cache PWA est passé à `valex-static-v91` dans `site/sw.js` et dans la copie embarquée par `site/_worker.js`, afin de ne pas conserver l'ancien formulaire sur Android.
+
+**Vérifications sur le commit candidat `e9dc6ecf4748fb15612cbc0f3328631e696bf3b4` :**
+- `npm run check` : réussi (secrets, syntaxe et intégrité des assets/CSP).
+- `npm test` : 468 tests réussis, 0 échec.
+- Workflows PostgreSQL isolés (migrations, quota, catalogue, vues/recherche/Excel) : réussis. Aucun SQL n'a été appliqué à la base Supabase de production.
+- Playwright/Chromium avec le Worker réel local : réussi. Le scénario utilise un compte synthétique, intercepte Supabase, colle un numéro `+509`, refuse un collage incorrect, sauvegarde le brouillon, recharge la route et vérifie la restauration du nom, du téléphone, du nombre d'abonnés, du plan et des catégories; il vérifie aussi l'erreur rouge du plan avec espaces répétés. Aucune RPC de candidature réelle n'est envoyée.
+- Aucun compte, candidature, solde, achat, commande ou paiement réel n'a été modifié.
+
+**Statut au moment de cette note :** PR #389 ouverte, prête à fusionner après CI verte sur le commit final qui inclut uniquement la clarification du texte d'état initial du brouillon. Aucun déploiement de production n'a été lancé pour L6. La validation propriétaire sur téléphone reste nécessaire après publication; le brouillon n'est pas synchronisé entre appareils.
