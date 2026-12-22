@@ -2598,7 +2598,7 @@ test("le formulaire vendeur utilise l’assistant VAlex de publication en six é
 test("le Worker relie les outils de publication aux étapes et respecte les droits photo", () => {
   const worker = site("_worker.js");
   assert.match(worker, /productWizardCounter/);
-  assert.ok(worker.includes("step===3?") && worker.includes("step===4?"));
+  assert.ok(worker.includes("step===4?") && worker.includes("step===1?"));
   assert.match(worker, /canManageMedia=!S\.partnerContext\|\|partnerPerms\.has/);
   assert.match(worker, /data-vx-step=/);
   assert.match(worker, /vx-auto-category/);
@@ -2648,7 +2648,7 @@ test("les départements autorisés sont exigés et la fonction de commande bloqu
   assert.ok(worker.includes("s.departments.includes") && worker.includes("s.deliveryLimit&&(!s.departments.length"));
   assert.ok(worker.includes("host.hidden=!s.deliveryLimit"));
   assert.ok(worker.includes("DEPTS.every"));
-  assert.ok(worker.includes("msg.indexOf") && worker.includes("?4:1"));
+  assert.ok(worker.includes("msg.indexOf") && worker.includes("?5:3"));
   const migration = repoFile("supabase/migrations/20261220004500_product_delivery_department_guard.sql");
   assert.match(migration, /pr\.delivery_scope, pr\.delivery_departments/);
   assert.match(migration, /if not p_pickup and coalesce\(v\.delivery_scope,'all'\) = 'limited'/);
