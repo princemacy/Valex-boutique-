@@ -447,8 +447,13 @@ Deno.serve(async (req: Request) => {
       || matchedProduct?.id !== requestedProductId
       || decision.product_match_confidence < 0.93);
   if (productSelectionMismatch) status = "quarantined";
+  const isR2Post = isR2VideoPath(post.storage_path);
+  const prepareR2Publication = status === "published" && isR2Post;
   const postUpdate = admin.from("video_posts").update({
-    moderation_status: status, moderation_provider: evaluated.provider, moderation_model: evaluated.model,
+    // Un post R2 reste pending pendant la préparation du fichier public.
+    // La ligne ne passe à published qu'après confirmation de R2.
+    moderation_status: prepareR2Publication ? "pending" : status,
+    moderation_provider: evaluated.provider, moderation_model: evaluated.model,
     moderation_confidence: decision.confidence, moderation_categories: decision.categories,
     moderation_note: productSelectionMismatch
       ? "La vidéo ne correspond pas avec assez de certitude au produit choisi. Elle reste privée."
@@ -464,20 +469,42 @@ Deno.serve(async (req: Request) => {
     : postUpdate.eq("moderation_status", "pending");
   const { error: updateError } = await guardedUpdate;
   if (updateError) return json({ error: "post_moderation_update_failed" }, 500);
-  if (isR2VideoPath(post.storage_path)) {
-    if (status === "published") {
-      try { await r2VideoAction("publish", "post", post.id, token); }
-      catch (_) {
-        await admin.from("video_posts").update({
-          moderation_status: "quarantined", moderation_categories: ["technical_review"],
-          moderation_note: "Publication R2 non confirmée; la vidéo reste privée et sera réessayée.",
-        }).eq("id", post.id).eq("moderation_status", "published");
-        return json({ status: "quarantined", published: false, code: "r2_publish_failed" }, 202);
-      }
-    } else if (status === "rejected") {
-      try { await r2VideoAction("delete", "post", post.id, token); }
-      catch (_) { console.warn("[VALEX_R2_VIDEO] suppression de la vidéo refusée à reprendre", post.id); }
+
+  if (prepareR2Publication) {
+    try {
+      // Prépare R2 pendant que le post est encore pending. L'URL publique vérifie
+      // également la ligne SQL et ne peut pas servir la vidéo avant sa publication.
+      await r2VideoAction("publish", "post", post.id, token);
+    } catch (error) {
+      await admin.from("video_posts").update({
+        moderation_status: "quarantined", moderation_categories: ["technical_review"],
+        moderation_note: "Préparation du fichier public non confirmée; la vidéo reste privée et sera réessayée.",
+        moderated_by: null, moderated_at: new Date().toISOString(),
+      }).eq("id", post.id).eq("moderation_status", "pending");
+      console.warn("[VALEX_R2_VIDEO_PREPARE]", post.id, String((error as Error).message || error));
+      return json({ status: "quarantined", published: false, code: "r2_publish_failed" }, 202);
     }
+
+    const { data: publishedRow, error: publishStateError } = await admin.from("video_posts")
+      .update({ moderation_status: "published" })
+      .eq("id", post.id).eq("moderation_status", "pending")
+      .select("id").maybeSingle();
+    if (publishStateError) return json({ error: "post_publish_state_failed" }, 500);
+    if (!publishedRow?.id) {
+      const { data: currentPost, error: currentPostError } = await admin.from("video_posts")
+        .select("id,moderation_status").eq("id", post.id).maybeSingle();
+      if (currentPostError || currentPost?.moderation_status !== "published") {
+        return json({ error: "post_publish_state_conflict" }, 409);
+      }
+    }
+
+    // Appel idempotent après publication SQL : il supprime uniquement la copie
+    // staging. En cas d'échec, la vidéo publique reste valide et le nettoyage est repris.
+    try { await r2VideoAction("publish", "post", post.id, token); }
+    catch (error) { console.warn("[VALEX_R2_VIDEO_STAGE_CLEANUP]", post.id, String((error as Error).message || error)); }
+  } else if (isR2Post && status === "rejected") {
+    try { await r2VideoAction("delete", "post", post.id, token); }
+    catch (_) { console.warn("[VALEX_R2_VIDEO] suppression de la vidéo refusée à reprendre", post.id); }
   }
   let linkedProductId: string | null = null;
   let linkedProductTitle: string | null = null;

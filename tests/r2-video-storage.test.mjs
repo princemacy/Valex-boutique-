@@ -60,3 +60,24 @@ test("R2 uploads keep a known stream length (FixedLengthStream) so put() does no
   assert.ok(worker.includes("new FixedLengthStream(size)"));
   assert.ok(!worker.includes("MEDIA_BUCKET.put(key, limitedBody"));
 });
+
+test("R2 video-post URLs are not served until the database row is published",()=>{
+  const worker=read("site/_worker.js");
+  assert.ok(worker.includes('object.customMetadata.scope === "video-post"'));
+  assert.ok(worker.includes('moderation_status: "eq.published"'));
+  assert.ok(worker.includes('rows[0].user_id !== object.customMetadata.ownerId'));
+});
+
+test("standalone R2 posts are prepared while pending and staging is retained until SQL publication",()=>{
+  const edge=read("supabase/functions/valex-auto-moderate/index.ts"),worker=read("site/_worker.js");
+  assert.ok(worker.includes('row.moderation_provider === "gemini"'));
+  assert.ok(worker.includes('Number(row.moderation_confidence) >= 0.86'));
+  assert.ok(worker.includes('Number(row.moderation_version) >= 2'));
+  assert.ok(worker.includes('status: "prepared"'));
+  assert.ok(worker.includes('Ne pas supprimer staging avant la confirmation SQL'));
+  const prepare=edge.indexOf('await r2VideoAction("publish", "post", post.id, token);');
+  const publish=edge.indexOf('.update({ moderation_status: "published" })',prepare);
+  assert.ok(prepare>=0&&publish>prepare,"R2 must be prepared before the row becomes public");
+  assert.ok(edge.indexOf('await r2VideoAction("publish", "post", post.id, token);',prepare+1)>publish,
+    "staging cleanup must run only after the database publication");
+});
