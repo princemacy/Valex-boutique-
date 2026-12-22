@@ -1104,6 +1104,13 @@ La demande explicite du propriétaire autorise la correction sur une branche dé
 
 **Correctif :** n’écrire les textes de catégorie et de classement que lorsqu’ils changent réellement. Le test navigateur exécute le runtime réel du Worker dans Chromium avec un formulaire synthétique, alterne « 1 pièce » et « Ensemble », teste l’ajout et la suppression de pièces, vérifie les clics hors du formulaire et couvre le statut de classement automatique. Un garde de diagnostic arrête une boucle après 20 rappels pour que le test échoue proprement au lieu de figer le runner.
 
-**Validation :** le premier commit de la PR #372, sans correctif, a fait échouer le contrôle unitaire ajouté et le test Chromium sur « selecting Ensemble » (MutationObserver repeated 21 times). Le second commit apporte les garde-fous; les résultats définitifs de npm run check, npm test et du workflow Chromium seront consignés après leur exécution.
+**Validation avant correctif :** le premier commit de la PR #372 a fait échouer le contrôle unitaire ajouté et le test Chromium sur « selecting Ensemble » (MutationObserver repeated 21 times). Cette exécution confirme la régression avant correction.
+
+**Validation finale sur le commit 45bb3ad5c50710d5ad9e48ab482d18f54fca38ba :**
+- npm run check : réussi.
+- npm test : 443 tests réussis, 0 échec.
+- npm run dry-run : réussi (wrangler deploy --dry-run, aucune publication).
+- Smoke test Playwright/Chromium : réussi sur le Worker local, y compris les bascules répétées entre « 1 pièce » et « Ensemble », l’ajout et la suppression de pièces, le statut de classement automatique et les scénarios de navigation déjà couverts.
+- Workflows GitHub Verify et VAlex Worker UI smoke tests : réussis. Les quatre workflows de validation associés à la PR, y compris les tests SQL de migrations, sont également terminés avec succès.
 
 Aucun produit réel n’a été créé ou publié, aucune donnée vendeur/Supabase n’a été modifiée, et cette PR n’a pas été fusionnée ni déployée.
