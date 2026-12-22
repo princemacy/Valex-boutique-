@@ -461,8 +461,8 @@ p{margin:0}
 #modal.va-video-publish .modal__box{width:100%;max-width:700px;max-height:min(94dvh,900px);height:auto;margin:0;border-radius:25px 25px 0 0;display:flex;flex-direction:column;overflow:hidden;animation:vaVideoSheetIn .28s cubic-bezier(.2,.8,.2,1)}
 #modal.va-video-publish .modal__box h3{padding:22px 22px 13px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex:0 0 auto;font-size:24px;font-weight:800;letter-spacing:-.03em;color:var(--ink)}
 .va-video-close{width:42px;height:42px;flex:0 0 42px;border:0;border-radius:50%;background:transparent;color:var(--ink);font-size:34px;line-height:1;display:grid;place-items:center;cursor:pointer}
-#modal.va-video-publish .modal__box .body{padding:8px 22px 22px;overflow-y:auto;overscroll-behavior:contain;flex:1 1 auto;color:var(--ink);font-size:15px}
-#modal.va-video-publish .modal__box .foot{padding:13px 22px calc(14px + env(safe-area-inset-bottom,0px));display:block;flex:0 0 auto;border-top:1px solid var(--line);background:var(--card)}
+#modal.va-video-publish .modal__box .body{min-height:0;padding:8px 22px 22px;overflow-y:auto;overscroll-behavior:contain;flex:1 1 auto;color:var(--ink);font-size:15px}
+#modal.va-video-publish .modal__box .foot{position:sticky;bottom:0;z-index:5;padding:13px 22px max(14px,calc(14px + env(safe-area-inset-bottom,0px)));display:block;flex:0 0 auto;border-top:1px solid var(--line);background:var(--card);box-shadow:0 -8px 22px rgba(0,0,0,.07)}
 #modal.va-video-publish .modal__box .foot button{width:100%;min-height:62px;margin:0;border-radius:15px;font-size:19px;font-weight:800}
 #modal.va-video-publish .modal__box .foot [data-a="0"]{display:none}
 .va-video-pick-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:4px 0 23px}
@@ -2008,7 +2008,7 @@ html,body{min-height:100%;min-height:100dvh}
 <link rel="stylesheet" href="/account-messaging.css?v=20261211-5"><link rel="stylesheet" href="/partner-dashboard.css?v=20261215-negotiation2">
 <link rel="stylesheet" href="/loading-animations.css?v=20261210-4">
  <link rel="stylesheet" href="/navigation-haitienne.css?v=20261211-1">
-<link rel="stylesheet" href="/video-upload.css?v=20261215-upload-ring1">
+<link rel="stylesheet" href="/video-upload.css?v=20261222-upload-mobile-sticky1">
 </head>
 <body>
 
@@ -7802,7 +7802,7 @@ async function publishVideo(){
   if(!extByMime[contentType])return toast('Format vidéo non pris en charge. Utilisez un fichier MP4, WebM ou MOV.');
   const ext=extByMime[contentType];
 
-  let postId=null;
+  let postId=null, uploadConfirmed=false;
   try{
     const {data:vs,error:serviceError}=await sb.rpc('service_state',{p_service:'video_upload'});
     if(serviceError)console.warn('[VAlex] état du service vidéo indisponible',serviceError);
@@ -7825,34 +7825,45 @@ async function publishVideo(){
 
     toast('Téléversement sécurisé en cours…');
     await uploadR2Video(file,'post',postId,contentType);
-
+    uploadConfirmed=true;
     const moderation=await moderateVideoRequestWithRetry({postId});
+    let finalMessage='', finalMode='pending';
     if(moderation?.status==='published'){
-      if(moderation.productTitle){
-        toast('Vidéo publiée et associée au produit « '+moderation.productTitle+' ».');
-      }else if(publicationType==='product'){
-        toast('Vidéo publiée dans le fil. Le produit choisi n’a pas été associé : aucune correspondance assez certaine.');
-      }else{
-        toast('Vidéo publiée dans le fil. Elle reste indépendante des produits.');
-      }
+      finalMode='success';
+      if(moderation.productTitle) finalMessage='Vidéo publiée et associée au produit « '+moderation.productTitle+' ».';
+      else if(publicationType==='product') finalMessage='Vidéo publiée dans le fil. Le produit choisi n’a pas été associé : aucune correspondance assez certaine.';
+      else finalMessage='Vidéo publiée dans le fil. Elle reste indépendante des produits.';
     }else if(moderation?.code==='selected_product_not_confirmed'){
-      toast('La vidéo reste privée : elle ne correspond pas assez clairement au produit choisi. Vérifiez la vidéo et recommencez.');
+      finalMode='error'; finalMessage='La vidéo reste privée : elle ne correspond pas assez clairement au produit choisi. Vérifiez la vidéo et recommencez.';
     }else if(moderation?.code==='selected_product_unavailable'){
-      toast('Le produit choisi n’est plus disponible. Sélectionnez un produit publié et recommencez.');
+      finalMode='error'; finalMessage='Le produit choisi n’est plus disponible. Sélectionnez un produit publié et recommencez.';
     }else if(moderation?.status==='rejected'){
-      toast('La vidéo n’a pas été publiée : elle ne respecte pas les règles de contenu VAlex.');
+      finalMode='error'; finalMessage='La vidéo n’a pas été publiée : elle ne respecte pas les règles de contenu VAlex.';
     }else{
-      toast('La vidéo reste privée. Le contrôle automatique la reprendra après un incident technique ou une vérification supplémentaire.');
+      finalMessage='Vidéo reçue. Elle reste privée pendant la reprise du contrôle automatique.';
     }
+    window.VAlexVideoUploadFinish?.(postId,finalMessage,finalMode);
+    toast(finalMessage);
     V.feed(ins.data.id);
   }catch(err){
     if(postId){
-      try{await deleteR2Video('post',postId);}
-      catch(cleanErr){console.warn('[VAlex] nettoyage R2 vidéo',cleanErr);}
+      let persistedStatus='';
       try{
-        const cleanup=await sb.from('video_posts').delete().eq('id',postId).eq('user_id',S.user.id);
-        if(cleanup.error)console.warn('[VAlex] nettoyage de la publication vidéo',cleanup.error);
-      }catch(cleanErr){console.warn('[VAlex] nettoyage de la publication vidéo',cleanErr);}
+        const {data:existing,error:lookupError}=await sb.from('video_posts')
+          .select('moderation_status').eq('id',postId).eq('user_id',S.user.id).maybeSingle();
+        if(!lookupError&&existing?.moderation_status)persistedStatus=existing.moderation_status;
+      }catch(lookupError){console.warn('[VAlex] état de la vidéo après incident',lookupError);}
+      const alreadyPublished=persistedStatus==='published';
+      const finalMode=alreadyPublished?'success':uploadConfirmed?'pending':'error';
+      const finalMessage=alreadyPublished
+        ? 'La vidéo est publiée. L’actualisation du fil a rencontré un incident ; rechargez l’onglet Vidéos pour la retrouver.'
+        : uploadConfirmed
+          ? 'La vidéo a bien été reçue et reste privée. Le contrôle automatique a rencontré un incident ; sa référence est conservée pour reprise.'
+          : 'La référence de publication est conservée en privé, mais le transfert du fichier n’a pas été confirmé. Aucun post ni fichier n’a été supprimé automatiquement.';
+      window.VAlexVideoUploadFinish?.(postId,finalMessage,finalMode);
+      console.warn('[VAlex] incident après création de publication vidéo; enregistrement conservé',postId,err);
+      toast(finalMessage);
+      return;
     }
     fail(err,'Publication vidéo');
   }
@@ -12807,7 +12818,7 @@ start().catch(error=>{
 
 })();
 </script>
-<script src="/video-upload.js?v=20261221-upload-result2" defer></script>
+<script src="/video-upload.js?v=20261222-upload-durable1" defer></script>
 <script src="/loading-animations.js?v=20261220-loader1" defer></script>
 <script src="/valex-pro-public.js" defer></script>
 <script type="module" src="/ads.js?v=20261222-overlay10"></script>
