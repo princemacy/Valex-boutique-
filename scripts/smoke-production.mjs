@@ -126,6 +126,180 @@ async function checkPartnerRoute(browser) {
   await context.close();
 }
 
+async function checkNavigationRaceWithSlowNetwork(browser) {
+  const context = await browser.newContext({
+    ignoreHTTPSErrors: true,
+    viewport: { width: 384, height: 854 },
+    deviceScaleFactor: 3.75,
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  const user = {
+    id: "a8e0a20e-2e93-4d04-9a0d-4a33d2e90f31",
+    aud: "authenticated",
+    role: "authenticated",
+    email: "navigation-race@valex.invalid",
+    app_metadata: { provider: "email", providers: ["email"] },
+    user_metadata: {},
+    created_at: "2026-01-01T00:00:00.000Z",
+  };
+  let releaseOrders;
+  const ordersGate = new Promise((resolve) => { releaseOrders = resolve; });
+  let markOrdersRequested;
+  const ordersRequested = new Promise((resolve) => { markOrdersRequested = resolve; });
+  const pageErrors = [];
+  const observedRequests = [];
+  page.on("request", (request) => {
+    if (request.url().includes("supabase.co")) observedRequests.push(request.url());
+  });
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+
+  await page.addInitScript(({ user }) => {
+    const encode = (value) => btoa(unescape(encodeURIComponent(JSON.stringify(value))))
+      .replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+    const now = Math.floor(Date.now() / 1000);
+    const accessToken = encode({ alg: "HS256", typ: "JWT" }) + "." +
+      encode({
+        sub: user.id, aud: "authenticated", role: "authenticated",
+        iss: "https://amigpgmtbyfobbcjlave.supabase.co/auth/v1",
+        iat: now, exp: now + 3600, email: user.email,
+        app_metadata: user.app_metadata, user_metadata: user.user_metadata,
+      }) + ".test-signature";
+    localStorage.setItem("sb-amigpgmtbyfobbcjlave-auth-token", JSON.stringify({
+      access_token: accessToken,
+      token_type: "bearer",
+      expires_in: 3600,
+      expires_at: now + 3600,
+      refresh_token: "navigation-race-test-refresh-token",
+      user,
+    }));
+  }, { user });
+
+  await page.route("https://amigpgmtbyfobbcjlave.supabase.co/**", async (route) => {
+    const url = new URL(route.request().url());
+    const json = (body, status = 200) => route.fulfill({
+      status,
+      contentType: "application/json",
+      body: JSON.stringify(body),
+    });
+
+    if (url.pathname === "/rest/v1/orders" &&
+        (url.searchParams.get("select") || "").includes("shops(name,slug,logo_url)")) {
+      markOrdersRequested();
+      await ordersGate;
+      return json([]);
+    }
+    if (url.pathname === "/rest/v1/profiles") {
+      return json({
+        id: user.id, first_name: "Test", last_name: "Navigation",
+        role: "buyer", phone: null, department: null,
+      });
+    }
+    if (url.pathname === "/rest/v1/shops") {
+      return json({
+        code: "PGRST116",
+        details: "The result contains 0 rows",
+        hint: null,
+        message: "JSON object requested, multiple (or no) rows returned",
+      }, 406);
+    }
+    if (url.pathname === "/auth/v1/user") return json(user);
+    if (url.pathname.startsWith("/rest/v1/rpc/")) return json(0);
+    if (url.pathname.startsWith("/rest/v1/")) return json([]);
+    return route.continue();
+  });
+
+  try {
+    const response = await page.goto(baseUrl + "/#/compte", {
+      waitUntil: "domcontentloaded",
+      timeout: 60000,
+    });
+    assert.equal(response?.status(), 200, "SPA should return HTTP 200");
+
+    await page.locator("#view .me").waitFor({ state: "visible", timeout: 20000 });
+    await page.locator('#view a[href="#/mes-commandes"]').click({ timeout: 10000 });
+
+    const requestResult = await Promise.race([
+      ordersRequested.then(() => ({ requested: true })),
+      sleep(15000).then(async () => ({
+        requested: false,
+        state: await page.evaluate(() => ({
+          hash: location.hash,
+          title: document.querySelector("#view")?.innerText?.slice(0, 240) || "",
+          loader: Boolean(document.querySelector("#vaPageLoader.is-visible")),
+        })),
+      })),
+    ]);
+    assert.equal(requestResult.requested, true,
+      "Mes commandes should issue the orders request before leaving; state=" +
+      JSON.stringify(requestResult.state || {}) + "; Supabase requests=" +
+      observedRequests.join(" | "));
+    await page.waitForFunction(() => {
+      const loader = document.getElementById("vaPageLoader");
+      return loader && loader.classList.contains("is-visible");
+    }, null, { timeout: 10000 });
+
+    const loaderState = await page.locator("#vaPageLoader").evaluate((element) => ({
+      pointerEvents: getComputedStyle(element).pointerEvents,
+      visible: !element.hidden,
+    }));
+    assert.equal(loaderState.visible, true, "slow request should keep the page loader visible");
+    assert.equal(loaderState.pointerEvents, "none",
+      "the loading overlay must not intercept the Accueil tab during a slow request");
+
+    const privacyChoice = page.locator('#va-analytics-consent [data-choice="rejected"]');
+    if (await privacyChoice.count()) {
+      await privacyChoice.click({ timeout: 5000 });
+      await page.locator("#va-analytics-consent").waitFor({ state: "detached", timeout: 5000 });
+    }
+    await page.locator('#tabbar a[data-nav-name="accueil"]').click({ timeout: 5000 });
+    let homeReady = true;
+    try {
+      await page.waitForFunction(() =>
+        location.hash === "#/" &&
+        Boolean(document.querySelector("#view .audtabs")) &&
+        Boolean(document.querySelector("#view .promise")),
+      null, { timeout: 12000 });
+    } catch (_) {
+      homeReady = false;
+    }
+    const homeState = homeReady ? null : await page.evaluate(() => ({
+      hash: location.hash,
+      homeTabs: Boolean(document.querySelector("#view .audtabs")),
+      homePromise: Boolean(document.querySelector("#view .promise")),
+      viewText: document.querySelector("#view")?.innerText?.slice(0, 260) || "",
+      loader: (() => {
+        const el = document.getElementById("vaPageLoader");
+        return el ? { hidden: el.hidden, visible: el.classList.contains("is-visible"),
+          pointerEvents: getComputedStyle(el).pointerEvents } : null;
+      })(),
+      consent: Boolean(document.querySelector("#va-analytics-consent")),
+    }));
+    assert.equal(homeReady, true,
+      "Accueil did not render after the tab click: " + JSON.stringify(homeState || {}) +
+      "; pageErrors=" + pageErrors.join(" | ") + "; Supabase requests=" + observedRequests.join(" | "));
+
+    releaseOrders();
+    await page.waitForTimeout(350);
+    const finalView = await page.evaluate(() => ({
+      hash: location.hash,
+      homeTabs: Boolean(document.querySelector("#view .audtabs")),
+      homePromise: Boolean(document.querySelector("#view .promise")),
+      oldPageVisible: Boolean(document.querySelector("#view .plist")),
+    }));
+    assert.equal(finalView.hash, "#/", "Accueil should become the current route");
+    assert.equal(finalView.homeTabs, true, "the homepage audience tabs should remain visible");
+    assert.equal(finalView.homePromise, true, "the homepage trust banner should remain visible");
+    assert.equal(finalView.oldPageVisible, false,
+      "the previous orders list must never cover the homepage");
+    assert.deepEqual(pageErrors, [], "navigation race should not throw browser errors");
+  } finally {
+    releaseOrders();
+    await context.close();
+  }
+}
+
 async function checkSupportHistoryIsolation(browser) {
   const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 384, height: 854 }, isMobile: true, hasTouch: true });
   const page = await context.newPage();
@@ -523,6 +697,7 @@ try {
   }
   await checkBuyerWalletHandshake(browser);
   await checkPartnerRoute(browser);
+  await checkNavigationRaceWithSlowNetwork(browser);
   await checkSupportHistoryIsolation(browser);
   await checkPrivacyConsent(browser);
   await checkAiStudio(browser);
