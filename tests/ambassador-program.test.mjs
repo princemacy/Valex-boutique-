@@ -104,12 +104,12 @@ test("ambassador form has one promotion plan answer instead of duplicated free-t
   assert.ok(account.includes("store_content_plan: cleanGoal,"));
   assert.ok(account.includes("collaboration_goal: cleanGoal,"));
   assert.ok(account.includes("primary_partnership_objective: primaryObjective.value,"));
-  assert.ok(account.includes("normalizeAmbassadorProfileUrl(url.value, platform.value, handle.value)"));
+  assert.ok(account.includes("normalizeAmbassadorProfileUrl(url.value, platform.value, cleanHandle)"));
   assert.match(account, /Les paramètres de partage ajoutés automatiquement/);
   assert.ok(account.includes("store_content_plan: cleanGoal,"));
   assert.ok(account.includes("collaboration_goal: cleanGoal,"));
   assert.ok(account.includes("primary_partnership_objective: primaryObjective.value,"));
-  assert.ok(account.includes("normalizeAmbassadorProfileUrl(url.value, platform.value, handle.value)"));
+  assert.ok(account.includes("normalizeAmbassadorProfileUrl(url.value, platform.value, cleanHandle)"));
 });
 test("applicant receives the stated review window without mentioning AI review", () => {
   assert.match(account, /en moins de 12 heures/);
