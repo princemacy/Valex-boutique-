@@ -1230,11 +1230,21 @@ Aucune migration, donnée de compte/commande, transaction, solde ou paiement ré
 - Les erreurs ont un message sous le champ concerné, une bordure/fond rouge, un résumé accessible en haut et un focus/scroll automatique. Une validation dédiée des abonnés exige un entier non vide; les valeurs valides ne sont pas rejetées par une expression régulière incorrecte.
 - Les URL des assets Ambassadeur et CSS ont été versionnées. Le cache PWA est passé à `valex-static-v91` dans `site/sw.js` et dans la copie embarquée par `site/_worker.js`, afin de ne pas conserver l'ancien formulaire sur Android.
 
-**Vérifications sur le commit candidat `e9dc6ecf4748fb15612cbc0f3328631e696bf3b4` :**
+**Vérifications avant fusion sur le commit `a772270b4d72cb8356f9406e9851ae045f2e538d` :**
 - `npm run check` : réussi (secrets, syntaxe et intégrité des assets/CSP).
-- `npm test` : 468 tests réussis, 0 échec.
-- Workflows PostgreSQL isolés (migrations, quota, catalogue, vues/recherche/Excel) : réussis. Aucun SQL n'a été appliqué à la base Supabase de production.
+- `npm test` : **468 tests réussis, 0 échec**.
+- Workflows PostgreSQL isolés (migrations, quota, catalogue, vues/recherche/Excel) : tous réussis. Aucun SQL n'a été appliqué à la base Supabase de production.
 - Playwright/Chromium avec le Worker réel local : réussi. Le scénario utilise un compte synthétique, intercepte Supabase, colle un numéro `+509`, refuse un collage incorrect, sauvegarde le brouillon, recharge la route et vérifie la restauration du nom, du téléphone, du nombre d'abonnés, du plan et des catégories; il vérifie aussi l'erreur rouge du plan avec espaces répétés. Aucune RPC de candidature réelle n'est envoyée.
-- Aucun compte, candidature, solde, achat, commande ou paiement réel n'a été modifié.
+- Contrôles GitHub sur le commit fusionné : `verify`, `worker-ui-smoke`, `quota-migration`, `migration-smoke`, `product-audience`, `views-search-excel` et `validate` tous réussis.
 
-**Statut au moment de cette note :** PR #389 ouverte, prête à fusionner après CI verte sur le commit final qui inclut uniquement la clarification du texte d'état initial du brouillon. Aucun déploiement de production n'a été lancé pour L6. La validation propriétaire sur téléphone reste nécessaire après publication; le brouillon n'est pas synchronisé entre appareils.
+**Fusion et publication :**
+- PR #389 fusionnée dans `main` le 22/12/2026 à 20:57 UTC, commit de fusion `8329c44a33b150518ec4752d8a0279bda3167a5c`.
+- Cloudflare Workers Builds a exécuté avec succès `npm run check && npm test` pour ce commit; build `8ba2bf65-66e2-451e-abba-fa9b24e9f594`, résultat `success`.
+- Déploiement Cloudflare du Worker `valexboutique` : déploiement `0594905c-e464-445f-959e-48d19f2b7dea`, version `15ea81e0-a0e1-4271-b005-f3f26945798f`, **100 % du trafic**. Le domaine `valexboutique.store` est relié à cette version.
+- Vérification publique : `sw.js` sert `valex-static-v91` et les nouvelles URL d'assets; le JS public `account-programs.js?v=20261222-ambassador-draft1` contient les fonctions de brouillon, le préfixe `+509` non éditable, la limite à 8 chiffres, le collage normalisé et la validation du plan. La feuille `app.css?v=20261222-ambassador-form1` contient les styles d'erreur rouge.
+- Smoke test navigateur sur le domaine public, route `#/programme-ambassadeur` : réussite. La route reste ouverte, le script se charge sans erreur navigateur visible, et un visiteur non connecté reçoit le bloc « Ou dwe konekte » avec le lien vers son compte. Aucun formulaire n'a été soumis et aucune RPC d'écriture n'a été déclenchée.
+
+**Limites et recette propriétaire :**
+- Le brouillon est local au navigateur/appareil et n'est pas synchronisé entre appareils.
+- Le test public a été effectué en visiteur non connecté. La vérification finale sur un compte propriétaire, sur son téléphone Android, reste à faire pour confirmer l'enregistrement local en situation réelle et le retour de TikTok.
+- Aucun compte, candidature, solde, achat, commande ou paiement réel n'a été modifié; aucune migration Supabase de production n'a été exécutée pour L6.
