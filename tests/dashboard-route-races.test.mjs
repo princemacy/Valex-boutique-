@@ -2,7 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+const readRaw = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+const read = (path) => {
+  const content = readRaw(path);
+  return path === "site/index.html"
+    ? content.replace('<link rel="stylesheet" href="/app.css?v=20261222-maincss1">', '<style>' + readRaw("site/app.css") + '</style>')
+    : content;
+};
 
 test("les injections asynchrones du tableau de bord vendeur sont annulées après navigation", () => {
   const html = read("site/index.html");
@@ -45,6 +51,6 @@ test("les offres VAlex Pro sont empilées et lisibles sur les écrans étroits",
 test("le cache PWA est invalidé de façon cohérente après les corrections mobiles", () => {
   const sw = read("site/sw.js");
   const worker = read("site/_worker.js");
-  assert.match(sw, /const CACHE = "valex-static-v89"/);
-  assert.match(worker, /valex-static-v89/);
+  assert.match(sw, /const CACHE = "valex-static-v90"/);
+  assert.match(worker, /valex-static-v90/);
 });
