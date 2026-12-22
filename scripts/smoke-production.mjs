@@ -492,7 +492,7 @@ async function checkProductCompositionStability(browser) {
     await page.evaluate(() => {
       window.__VALEX_PRODUCT_AUTO_CATEGORY = { category_guess: "Divers" };
       window.__VALEX_PRODUCT_CLASSIFICATION_STATE = "ready";
-      document.getElementById("productWizardCounter").textContent = "Étape 4 sur 6";
+      document.getElementById("productWizardCounter").textContent = "Étape 1 sur 6";
     });
     await assertResponsive("mise à jour du classement automatique");
     assert.equal(await page.locator("#vx-auto-category-status").textContent(), "Catégorie : Divers");
