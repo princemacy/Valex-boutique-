@@ -388,7 +388,11 @@ async function checkVideoFeedTimeout(browser) {
   let markFeedRequested;
   const feedRequested = new Promise((resolve) => { markFeedRequested = resolve; });
   const pageErrors = [];
+  const observedFeedRequests = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
+  page.on("request", (request) => {
+    if (request.url().includes("/rest/v1/rpc/feed_get")) observedFeedRequests.push(request.url());
+  });
   await page.route("https://amigpgmtbyfobbcjlave.supabase.co/rest/v1/rpc/feed_get*", async (route) => {
     markFeedRequested();
     await feedGate;
@@ -396,17 +400,34 @@ async function checkVideoFeedTimeout(browser) {
   });
 
   try {
-    const response = await page.goto(baseUrl + "/#/videos", {
+    const response = await page.goto(baseUrl + "/", {
       waitUntil: "domcontentloaded",
       timeout: 60000,
     });
-    assert.equal(response?.status(), 200, "video feed route should return HTTP 200");
+    assert.equal(response?.status(), 200, "homepage should return HTTP 200 before opening the video feed");
+    await page.locator("#view .audtabs").waitFor({ state: "visible", timeout: 20000 });
+    await page.evaluate(() => { location.hash = "#/videos"; });
     const requestStarted = await Promise.race([
       feedRequested.then(() => true),
       sleep(12000).then(() => false),
     ]);
-    assert.equal(requestStarted, true, "the video feed should request its ranked content");
-    await page.locator("#feedRetry").waitFor({ state: "visible", timeout: 20000 });
+    assert.equal(requestStarted, true,
+      "the video feed should request its ranked content; hash=" +
+      await page.evaluate(() => location.hash));
+    try {
+      await page.locator("#feedRetry").waitFor({ state: "visible", timeout: 20000 });
+    } catch (error) {
+      const state = await page.evaluate(() => ({
+        hash: location.hash,
+        feedExists: Boolean(document.querySelector("#feedL")),
+        feedText: document.querySelector("#feedL")?.innerText || "",
+        feedConnected: Boolean(document.querySelector("#feedL")?.isConnected),
+        viewText: document.querySelector("#view")?.innerText?.slice(0, 400) || "",
+      }));
+      throw new Error("Le fil n’a pas affiché son état de reprise après le délai. État: " +
+        JSON.stringify(state) + "; requêtes: " + observedFeedRequests.join(" | ") +
+        "; erreurs: " + pageErrors.join(" | "), { cause: error });
+    }
     const message = await page.locator("#feedL").innerText();
     assert.match(message, /Chargement bloqué/);
     assert.match(message, /Le fil vidéo n’a pas répondu à temps/);
