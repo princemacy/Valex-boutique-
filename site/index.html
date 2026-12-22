@@ -306,6 +306,21 @@ function cartAdd(variantId,qty){
   if(l)l.qty+=qty||1; else S.cart.push({variantId,qty:qty||1});
   saveCart(); paintTabbar();
 }
+function cartAddWithMinimum(variants,variantId,requestedQty,minOrderQuantity){
+  const target=(variants||[]).find(variant=>String(variant.id)===String(variantId));
+  if(!target)return {ok:false,message:'Cette variante n’est plus disponible.'};
+  const variantIds=new Set((variants||[]).map(variant=>String(variant.id)));
+  const alreadyInCart=S.cart.reduce((total,line)=>variantIds.has(String(line.variantId))?total+Math.max(0,Number(line.qty)||0):total,0);
+  const minimum=Math.max(1,Math.round(Number(minOrderQuantity)||1));
+  const quantity=Math.max(1,Math.round(Number(requestedQty)||1),minimum-alreadyInCart);
+  const line=S.cart.find(item=>String(item.variantId)===String(variantId));
+  const lineQty=line?Math.max(0,Number(line.qty)||0):0;
+  if(lineQty+quantity>Math.max(0,Number(target.stock)||0)){
+    return {ok:false,message:minimum>1?'Le stock de cette variante ne permet pas d’atteindre le minimum de '+minimum+' pièces. Choisissez une autre variante.':'Stock maximum atteint.'};
+  }
+  cartAdd(variantId,quantity);
+  return {ok:true,quantity,minimum};
+}
 const isSeller=()=>S.profile&&S.profile.role==='seller';
 
 /* Images : la base ne garde qu'un chemin, l'URL se compose ici. */
@@ -1354,7 +1369,9 @@ const V={
         if(!sel)return toast('Choisissez une variante.');
         const line=S.cart.find(x=>x.variantId===sel.id);
         if(line&&line.qty>=sel.stock)return toast('Stock maximum atteint.');
-        cartAdd(sel.id,1); topbar('back',{title:'Produit'}); toast('Ajouté au panier.');};
+        const result=cartAddWithMinimum(variants,sel.id,1,p.minimum_order_quantity);
+        if(!result.ok)return toast(result.message);
+        topbar('back',{title:'Produit'});toast(result.quantity>1?result.quantity+' pièces ajoutées au panier.':'Ajouté au panier.');};
       $('#favBtn').onclick=async ()=>{
         if(!S.user)return toast('Connectez-vous pour garder vos favoris.');
         const {error}=await sb.from('favorites').upsert({user_id:S.user.id,product_id:p.id});
@@ -3916,6 +3933,7 @@ Object.assign(V,{
         '<h1 class="t-h1 enter" style="margin-top:16px;animation-delay:.05s">'+esc(p.title)+'</h1>'+
         '<p class="enter" style="margin-top:8px;animation-delay:.07s"><span class="price" style="font-size:26px">'+gds(price)+'</span>'+
         (p.compare_at_cents?'<span class="was" style="font-size:15px">'+gds(p.compare_at_cents)+'</span>':'')+'</p>'+
+        (Number(p.minimum_order_quantity)>1?'<p class="t-small enter vx-min-order-note">Commande minimum : <strong>'+Math.round(Number(p.minimum_order_quantity))+'</strong> pièces</p>':'')+
         '<div class="enter" style="display:flex;gap:7px;flex-wrap:wrap;margin-top:10px;animation-delay:.09s">'+
         '<span class="badge badge--draft">'+esc(p.condition)+'</span><span class="badge badge--draft">'+esc(cat.label||'')+'</span>'+
         (demo?'<span class="badge badge--demo">Exemple</span>':stock>0?'<span class="badge badge--live"><span class="dot"></span>'+stock+' disponible'+(stock>1?'s':'')+'</span>':'<span class="badge badge--out">Épuisé</span>')+
@@ -4554,9 +4572,9 @@ bindCards=function(){
     // A quick add can complete without opening the product page. Count this
     // deliberate product engagement so a fast purchase cannot leave its views at zero.
     if(productId)countContentView('product',productId);
-    const {data}=await sb.from('product_variants').select('*').eq('product_id',productId);
+    const {data}=await sb.from('product_variants').select('*, products(minimum_order_quantity)').eq('product_id',productId);
     const ok=(data||[]).filter(v=>v.stock>0);
-    if(ok.length===1){cartAdd(ok[0].id,1);toast('Ajouté au panier.');b.classList.add('done');setTimeout(()=>b.classList.remove('done'),900);}
+    if(ok.length===1){const result=cartAddWithMinimum(ok,ok[0].id,1,ok[0].products&&ok[0].products.minimum_order_quantity);if(!result.ok)return toast(result.message);toast(result.quantity>1?result.quantity+' pièces ajoutées.':'Ajouté au panier.');b.classList.add('done');setTimeout(()=>b.classList.remove('done'),900);}
     else go('#/produit/'+b.dataset.qa+'?choix');});
   observeProductCardViews();
 };
@@ -5213,16 +5231,16 @@ bindCards=function(){
 };
 /* « + » sur la carte : ajoute directement, ou fait choisir taille/couleur sans quitter la page */
 async function quickAdd(pid,btn){
-  const {data}=await sb.from('product_variants').select('*').eq('product_id',pid).order('position');
+  const {data}=await sb.from('product_variants').select('*, products(minimum_order_quantity)').eq('product_id',pid).order('position');
   const ok=(data||[]).filter(v=>v.stock>0);
   const done=()=>{ if(btn){btn.classList.add('done'); setTimeout(()=>btn.classList.remove('done'),900);} };
   if(!ok.length)return toast('Cet article est épuisé.');
-  if(ok.length===1){ cartAdd(ok[0].id,1); toast('Ajouté au panier.'); return done(); }
+  if(ok.length===1){const result=cartAddWithMinimum(ok,ok[0].id,1,ok[0].products&&ok[0].products.minimum_order_quantity);if(!result.ok)return toast(result.message);toast(result.quantity>1?result.quantity+' pièces ajoutées.':'Ajouté au panier.');return done();}
   let pick=null;
   setTimeout(()=>$$('#qpk button').forEach(x=>x.onclick=()=>{ pick=x.dataset.v; $$('#qpk button').forEach(y=>y.classList.toggle('on',y===x)); }),0);
   const r=await ask({title:'Choisissez',body:'<div class="qpk" id="qpk">'+ok.map(v=>'<button type="button" data-v="'+attr(v.id)+'">'+(v.color_hex?'<i style="'+swatch(v.color_hex)+'"></i>':'')+'<span>'+esc([v.size,v.color].filter(Boolean).join(' · ')||'Modèle unique')+'</span><b>'+gds(v.price_cents)+'</b></button>').join('')+'</div>',ok:'Ajouter au panier',cancel:'Annuler'});
   if(!r)return; if(!pick)return toast('Choisissez une taille ou une couleur.');
-  cartAdd(pick,1); toast('Ajouté au panier.'); done();
+  const chosen=ok.find(variant=>String(variant.id)===String(pick)),result=cartAddWithMinimum(ok,pick,1,chosen&&chosen.products&&chosen.products.minimum_order_quantity);if(!result.ok)return toast(result.message);toast(result.quantity>1?result.quantity+' pièces ajoutées.':'Ajouté au panier.');done();
 }
 
 /* bloc propre à chaque onglet (Femmes, Hommes, Enfants, Grande taille, Chaussures) */
@@ -5517,9 +5535,9 @@ V.product=async function(id){
     $$('[data-lot]').forEach(b=>b.onclick=()=>{q=+b.dataset.lot;render();});
     const qm=$('#qM'),qp=$('#qP'); if(qm)qm.onclick=()=>{if(q>1){q--;render();}}; if(qp)qp.onclick=()=>{if(q<stock){q++;render();}else toast('Stock maximum atteint.');};
     const add=then=>{ if(!sel)return toast('Choisissez une variante.');
-      const line=S.cart.find(x=>x.variantId===sel.id), have=line?line.qty:0;
-      if(have+q>sel.stock){ if(then)go('#/panier'); return toast('Stock maximum atteint.'); }
-      cartAdd(sel.id,q); topbar('back',{title:'Produit'}); if(then)go('#/panier'); else toast(q>1?q+' pièces ajoutées au panier.':'Ajouté au panier.');};
+      const result=cartAddWithMinimum(variants,sel.id,q,p.minimum_order_quantity);
+      if(!result.ok){if(then)go('#/panier');return toast(result.message);}
+      topbar('back',{title:'Produit'});if(then)go('#/panier');else toast(result.quantity>q?result.quantity+' pièces ajoutées pour respecter le minimum.':result.quantity>1?result.quantity+' pièces ajoutées au panier.':'Ajouté au panier.');};
     const ac=$('#addCart'); if(ac)ac.onclick=()=>add(false);
     const bn=$('#buyNow'); if(bn)bn.onclick=()=>add(true);
     const want=async ()=>{ if(!S.user){ if(await ask({title:'Je le veux',body:'<p>Créez un compte gratuit : vous serez prévenu dès que ce produit revient en stock.</p>',ok:'Créer un compte',cancel:'Plus tard'}))go('#/compte'); return; }
@@ -6853,14 +6871,12 @@ builderHtml=function(d,sizes){
   let x='';
   if(sz.length>1)x+='<div class="vbuild vprice"><strong>3. Prix par taille <span class="opt">— facultatif</span></strong><p class="t-small">Une grande taille coûte plus cher ? Mettez son prix ici : il s\'applique à toutes ses couleurs. Laissez vide pour garder le prix de base.</p>'+
     '<div class="pgridin">'+sz.map(s=>{const v=d.vars.find(y=>y.size===s); return '<label><span>'+esc(s)+'</span><input type="number" inputmode="decimal" min="0" step="25" data-psz="'+attr(s)+'" value="'+esc(v&&v.price||'')+'" placeholder="'+esc(d.price||'Prix')+'"></label>';}).join('')+'</div></div>';
-  if(co.length>1)x+='<div class="vbuild vprice"><strong>'+(sz.length>1?'4':'3')+'. Une couleur coûte plus cher ? <span class="opt">— facultatif</span></strong>'+
-    '<div class="pgridin">'+co.map(c=>'<label><span>'+esc(c)+'</span><input type="number" inputmode="decimal" step="25" data-pco="'+attr(c)+'" placeholder="+ 0"></label>').join('')+'</div><p class="t-small">Montant ajouté au prix de la taille, ex. + 250 pour le rouge.</p></div>';
   return _h(d,sizes)+x;
 };
 bindBuilder=function(d,paint,collect){
   _b(d,paint,collect);
   $$('[data-psz]').forEach(i=>i.addEventListener('change',()=>{ collect(); d.vars.filter(v=>v.size===i.dataset.psz).forEach(v=>{v.price=i.value||d.price||'';v._base=v.price;}); paint(); toast('Prix '+i.dataset.psz+' appliqué à toutes ses couleurs.'); }));
-  $$('[data-pco]').forEach(i=>i.addEventListener('change',()=>{ collect(); const add=+i.value||0; let miss=0; d.vars.filter(v=>v.color===i.dataset.pco).forEach(v=>{const b=+(v._base||v.price||d.price||0); if(!b){miss++;return;} v._base=b; v.price=String(b+add);}); paint(); toast(miss?'Mettez d\'abord le prix de base (onglet L\'article) ou le prix par taille.':'Prix de la couleur '+i.dataset.pco+' mis à jour.'); }));
+
 };
 })();
 
