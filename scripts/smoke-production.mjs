@@ -184,7 +184,8 @@ async function checkNavigationRaceWithSlowNetwork(browser) {
       body: JSON.stringify(body),
     });
 
-    if (url.pathname === "/rest/v1/orders") {
+    if (url.pathname === "/rest/v1/orders" &&
+        (url.searchParams.get("select") || "").includes("shops(name,slug,logo_url)")) {
       markOrdersRequested();
       await ordersGate;
       return json([]);
@@ -210,11 +211,14 @@ async function checkNavigationRaceWithSlowNetwork(browser) {
   });
 
   try {
-    const response = await page.goto(baseUrl + "/#/mes-commandes", {
+    const response = await page.goto(baseUrl + "/#/compte", {
       waitUntil: "domcontentloaded",
       timeout: 60000,
     });
     assert.equal(response?.status(), 200, "SPA should return HTTP 200");
+
+    await page.locator("#view .me").waitFor({ state: "visible", timeout: 20000 });
+    await page.locator('#view a[href="#/mes-commandes"]').click({ timeout: 10000 });
 
     const requestResult = await Promise.race([
       ordersRequested.then(() => ({ requested: true })),
@@ -253,14 +257,17 @@ async function checkNavigationRaceWithSlowNetwork(browser) {
     let homeReady = true;
     try {
       await page.waitForFunction(() =>
-        location.hash === "#/" && Boolean(document.querySelector("#view .trust h1")),
+        location.hash === "#/" &&
+        Boolean(document.querySelector("#view .audtabs")) &&
+        Boolean(document.querySelector("#view .promise")),
       null, { timeout: 12000 });
     } catch (_) {
       homeReady = false;
     }
     const homeState = homeReady ? null : await page.evaluate(() => ({
       hash: location.hash,
-      heading: document.querySelector("#view h1")?.textContent || "",
+      homeTabs: Boolean(document.querySelector("#view .audtabs")),
+      homePromise: Boolean(document.querySelector("#view .promise")),
       viewText: document.querySelector("#view")?.innerText?.slice(0, 260) || "",
       loader: (() => {
         const el = document.getElementById("vaPageLoader");
@@ -277,12 +284,13 @@ async function checkNavigationRaceWithSlowNetwork(browser) {
     await page.waitForTimeout(350);
     const finalView = await page.evaluate(() => ({
       hash: location.hash,
-      heading: document.querySelector("#view .trust h1")?.textContent || "",
+      homeTabs: Boolean(document.querySelector("#view .audtabs")),
+      homePromise: Boolean(document.querySelector("#view .promise")),
       oldPageVisible: Boolean(document.querySelector("#view .plist")),
     }));
     assert.equal(finalView.hash, "#/", "Accueil should become the current route");
-    assert.equal(finalView.heading, "Achetez sans mauvaise surprise",
-      "a late Mes commandes response must not replace the homepage");
+    assert.equal(finalView.homeTabs, true, "the homepage audience tabs should remain visible");
+    assert.equal(finalView.homePromise, true, "the homepage trust banner should remain visible");
     assert.equal(finalView.oldPageVisible, false,
       "the previous orders list must never cover the homepage");
     assert.deepEqual(pageErrors, [], "navigation race should not throw browser errors");
