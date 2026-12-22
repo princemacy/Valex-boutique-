@@ -84,6 +84,7 @@
   <span id="toastTxt"></span>
 </div>
 
+<script src="/session-restore.js?v=20261222-reprise1"></script>
 <script src="/sentry-monitor.js?v=20261209-privacy"></script>
 <script src="https://js.sentry-cdn.com/376bb1970fa55b72628ca2577580efa0.min.js" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous"></script>
@@ -1953,6 +1954,16 @@ const V={
       publicChoice:p?(p.audience==='enfant'?(p.kid_gender==='garcon'?'garcon':p.kid_gender==='fille'?'fille':p.age_group==='0-3'?'bebe':'enfant'):(p.audience==='mixte'?'unisexe':(p.audience||''))):'',
       removedVars:[], removedImgs:[], removedPaths:[]
     };
+    const draftKey='product:'+((S.user&&S.user.id)||'')+':'+((S.shop&&S.shop.id)||'')+':'+(id||'new');
+    const draftBase=p?String(p.updated_at||''):'';
+    const resume=window.VAlexResume;
+    let draft=resume&&resume.load(draftKey), draftDirty=!!draft, draftDone=false;
+    if(draft&&draft.base!==draftBase){resume.clear(draftKey);draft=null;draftDirty=false;}
+    if(draft){
+      Object.assign(d,draft.d);
+      if(draft.meta)window.__VALEX_PRODUCT_META=draft.meta;
+      await hydrateStagedMediaPreviews(d.imgs.map(im=>im.path));
+    }
     let tab='pho', activeWizardStep=0, previewTab='buyer';
     const canManageProductMedia=!S.partnerContext||partnerPerms.has('media.manage');
     const wizardSteps=[
@@ -2489,6 +2500,23 @@ const V={
     }
     paint();updateWizardUi();renderWizardPreview();
 
+    const saveDraft=()=>{
+      if(!resume||!draftDirty||draftDone||!tbNode||!tbNode.isConnected)return;
+      collect();
+      resume.save(draftKey,{base:draftBase,step:activeWizardStep,d:d,meta:window.__VALEX_PRODUCT_META||null});
+    };
+    const wizardNode=$('.vx-product-wizard');
+    if(wizardNode){
+      const touched=()=>{draftDirty=true;setTimeout(saveDraft,0);};
+      ['input','change','click'].forEach(type=>wizardNode.addEventListener(type,touched));
+      /* Les photos arrivent après l'envoi, sans clic : on relit régulièrement. */
+      const draftTimer=setInterval(()=>{if(!tbNode.isConnected){clearInterval(draftTimer);return;}if(d.imgs.length)draftDirty=true;saveDraft();},1500);
+    }
+    if(draft){
+      if(draft.step>0)showWizardStep(draft.step);
+      resume.notice(()=>{draftDone=true;resume.clear(draftKey);route();});
+    }
+
     async function persist(status){
       if(S.partnerContext) status = p ? p.status : 'draft';
       collect();
@@ -2617,6 +2645,7 @@ const V={
           if(publishError)throw publishError;
           autoPublished=true;
         }
+        draftDone=true; if(resume)resume.clear(draftKey);
         busy(btn,false);
         invalidateCatalogCache();
         toast(autoPublished?'Produit publié automatiquement après contrôle IA.':(keepDraft?(mediaModeration.rejected?'Produit conservé en brouillon : une photo a été refusée par le contrôle IA.':'Produit conservé en brouillon pendant le contrôle automatique IA.'):(status==='published'?'Produit enregistré. Les photos passent par le contrôle automatique IA.':'Brouillon enregistré.')));
@@ -9990,9 +10019,32 @@ const wiz={
         phone:S.profile.phone||'',department:S.profile.department||'',username:S.profile.username||''};
       this.d.shop.department=S.profile.department||'';
     }
+    const draft=window.VAlexResume&&VAlexResume.load('wizard');
+    this.fields={}; let restored=false;
+    if(draft&&draft.role===this.role&&draft.owner===((S.user&&S.user.id)||'')){
+      ['user','shop','acc'].forEach(k=>Object.assign(this.d[k],draft.d[k]));
+      this.fields=draft.fields||{}; this.step=Math.min(draft.step,this.seq().length-1); restored=true;
+    }
     $('#wiz').classList.add('on'); document.body.style.overflow='hidden'; this.render();
+    if(!this.watching&&window.VAlexResume){
+      this.watching=true;
+      ['input','change','click'].forEach(type=>$('#wiz').addEventListener(type,e=>{
+        const f=e.target; 
+        if(type!=='click'&&f.id&&!['password','file'].includes(f.type)&&!['f_tc','f_shop_age_confirm'].includes(f.id))this.fields[f.id]=f.type==='checkbox'?f.checked:f.value;
+        setTimeout(()=>this.saveDraft(),0);
+      }));
+    }
+    if(restored)VAlexResume.notice(()=>{VAlexResume.clear('wizard');this.close();location.reload();});
   },
-  close(){$('#wiz').classList.remove('on');document.body.style.overflow='';},
+  saveDraft(){
+    if(!$('#wiz').classList.contains('on')||(this.seq()[this.step-1]||'fin')==='fin')return;
+    const shop=Object.assign({},this.d.shop,{logoFile:null,logoPreviewUrl:null});
+    VAlexResume.save('wizard',{open:true,role:this.role,owner:(S.user&&S.user.id)||'',step:this.step,fields:this.fields,d:{user:this.d.user,shop:shop,acc:{email:this.d.acc.email,pw:''}}});
+  },
+  close(){
+    const draft=window.VAlexResume&&VAlexResume.load('wizard');
+    if(draft){draft.open=false;VAlexResume.save('wizard',draft);}
+    $('#wiz').classList.remove('on');document.body.style.overflow='';},
   go(n){this.dir=n>this.step?1:-1;this.step=n;this.render();},
   render(){
     const seq=this.seq(), t=seq.length-1;
@@ -10002,6 +10054,12 @@ const wiz={
     const c=$('#wizCard'); c.className='wiz__card '+(this.dir>0?'slide-in-r':'slide-in-l');
     c.innerHTML=this['v_'+name]();
     this['b_'+name]&&this['b_'+name]();
+    if(name==='fin'){ if(window.VAlexResume)VAlexResume.clear('wizard'); }
+    else Object.keys(this.fields||{}).forEach(fid=>{
+      const f=c.querySelector('#'+CSS.escape(fid)); if(!f||['password','file'].includes(f.type))return;
+      if(f.type==='checkbox')f.checked=this.fields[fid];
+      else if(f.value!==this.fields[fid]){f.value=this.fields[fid];f.dispatchEvent(new Event('input'));f.dispatchEvent(new Event('change'));}
+    });
     $('#wizQuit').classList.toggle('hidden',name==='fin');
     $('#wiz').scrollTo({top:0,behavior:'smooth'});
   },
@@ -10411,6 +10469,9 @@ async function start(){
       "<span>Google, la vérification email et le mot de passe oublié restent à configurer.</span>";
   }
 
+  if(location.hash&&location.hash!=='#/'){
+    await bootDeadline(Promise.all([sessionTask,categoryTask]),6000,'reprise').catch(()=>{});
+  }
   await new Promise(r=>setTimeout(r,Math.max(0,1100-(Date.now()-t0))));
   $('#boot').classList.add('hidden');
   $('#shell').classList.remove('hidden');
@@ -10438,6 +10499,8 @@ async function start(){
   sessionTask.then(async()=>{
     await syncGoogleProfile();
     paintTabbar();
+    const pendingWizard=window.VAlexResume&&VAlexResume.load('wizard');
+    if(pendingWizard&&pendingWizard.open&&pendingWizard.owner===((S.user&&S.user.id)||'')&&!S.shop)setTimeout(()=>wiz.open(pendingWizard.role),0);
     if(oauthBadState){
       if(S.user)history.replaceState(null,'',location.pathname+(location.hash||'#/'));
       else{
@@ -10465,10 +10528,14 @@ async function start(){
       return;
     }
     if(['SIGNED_IN','SIGNED_OUT','USER_UPDATED'].includes(ev)){
+      const previousUserId=S.user&&S.user.id;
       setTimeout(()=>{ loadSession().then(async()=>{
         await syncGoogleProfile();
         if(ev==='SIGNED_IN')activatePendingSignupPush();
-        paintTabbar();route();
+        paintTabbar();
+        /* Supabase renvoie SIGNED_IN à chaque retour sur l'onglet. */
+        if(ev==='SIGNED_IN'&&previousUserId&&S.user&&S.user.id===previousUserId)return;
+        route();
       }).catch(e=>console.warn('[VAlex] session auth',e)); },0);
     }
   });
