@@ -314,6 +314,7 @@ async function checkDirectVideoPostOpen(browser) {
   const postId = "7c452bd9-c1e2-4bbf-8bf0-1a15e59e8a21";
   const ownerId = "c4cf16a8-34ed-4f01-8ad9-18c1d8c5a292";
   const pageErrors = [];
+  const observedRequests = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
   const json = (route, body, status = 200) => route.fulfill({
     status,
@@ -322,9 +323,10 @@ async function checkDirectVideoPostOpen(browser) {
   });
   await page.route("https://amigpgmtbyfobbcjlave.supabase.co/**", async (route) => {
     const url = new URL(route.request().url());
+    observedRequests.push(url.pathname + url.search);
     if (url.pathname === "/rest/v1/rpc/feed_get") return json(route, []);
     if (url.pathname === "/rest/v1/video_posts") {
-      return json(route, [{
+      return json(route, {
         id: postId,
         views: 0,
         user_id: ownerId,
@@ -340,7 +342,7 @@ async function checkDirectVideoPostOpen(browser) {
         moderation_status: "published",
         moderation_categories: [],
         shops: null,
-      }]);
+      });
     }
     if (url.pathname === "/functions/v1/valex-public-video-url") {
       return json(route, { urls: { [postId]: "https://media.invalid/video-test.mp4" } });
@@ -356,10 +358,16 @@ async function checkDirectVideoPostOpen(browser) {
       timeout: 60000,
     });
     assert.equal(response?.status(), 200, "direct video route should return HTTP 200");
-    await page.locator('.feed__item[data-id="' + postId + '"] .feed__title')
-      .waitFor({ state: "visible", timeout: 15000 });
-    assert.equal(await page.locator('.feed__item[data-id="' + postId + '"] .feed__title').innerText(),
-      "Vidéo de test publiée");
+    const title = page.locator('.feed__item[data-id="' + postId + '"] .feed__title');
+    try {
+      await title.waitFor({ state: "visible", timeout: 15000 });
+    } catch (error) {
+      const state = await page.locator("#feedL").innerText().catch(() => "feedL absent");
+      throw new Error("La vidéo directe n’est pas affichée. État du fil: " + state +
+        "; requêtes Supabase: " + observedRequests.join(" | ") +
+        "; erreurs navigateur: " + pageErrors.join(" | "), { cause: error });
+    }
+    assert.equal(await title.innerText(), "Vidéo de test publiée");
     assert.deepEqual(pageErrors, [], "opening a published video directly must not throw browser errors");
   } finally {
     await context.close();
