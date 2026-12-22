@@ -122,10 +122,10 @@ function formatGds(cents) {
 
 const AMBASSADOR_DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 function normalizeAmbassadorText(value) {
-  return String(value == null ? "" : value).replace(/[\\s\\u00a0\\u200b\\u202f]+/g, " ").trim();
+  return String(value == null ? "" : value).replace(/[\t\n\r \u00a0\u200b\u202f]+/g, " ").trim();
 }
 function normalizeHaitiPhoneDigits(value) {
-  let digits = String(value == null ? "" : value).replace(/\\D/g, "");
+  let digits = String(value == null ? "" : value).replace(/\D/g, "");
   if (digits.length === 11 && digits.startsWith("509")) digits = digits.slice(3);
   return digits.slice(0, 8);
 }
@@ -374,7 +374,7 @@ async function renderAmbassadorSection(page, client, user, application) {
     phone.setAttribute("aria-label", "Huit chiffres après le préfixe +509");
     phone.dataset.invalidPaste = "false";
     phone.addEventListener("input", () => {
-      let digits = String(phone.value || "").replace(/\\D/g, "");
+      let digits = String(phone.value || "").replace(/\D/g, "");
       const fullHaitiNumber = digits.length === 11 && digits.startsWith("509");
       if (fullHaitiNumber) digits = digits.slice(3);
       phone.dataset.invalidPaste = !fullHaitiNumber && digits.length > 8 ? "true" : "false";
@@ -697,7 +697,7 @@ async function renderAmbassadorSection(page, client, user, application) {
       const cleanDescription = normalizeField(description);
       const cleanGoal = normalizeField(goal);
 
-      if (!accountEmail || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(accountEmail)) {
+      if (!accountEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(accountEmail)) {
         return fail(email, "Ajoutez une adresse e-mail valide à votre compte avant de postuler.");
       }
       if (cleanFullName.length < 2 || cleanFullName.length > 160) {
