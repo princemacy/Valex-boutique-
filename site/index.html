@@ -3072,7 +3072,9 @@ function adErrorText(err){
   if(m.includes('lien_publicite_invalide'))return 'Le lien doit commencer par / et rester dans le site.';
   if(m.includes('image_publicite_requise')||m.includes('image_publicite_invalide'))return 'Ajoutez une image valide (product-images/, shop-logos/ ou https://).';
   if(m.includes('boutique_invalide'))return 'Boutique introuvable.';
-  if(/solde|insuffisant/i.test(m))return 'Votre portefeuille VAlex n\'a pas assez de fonds.';
+  const missing=m.match(/il vous manque\s+([\d\s.,]+)\s*GDS/i);
+  if(missing)return 'Solde insuffisant : il vous manque '+missing[1].replace(/\s+/g,' ').trim()+' GDS. Rechargez ce montant puis réessayez.';
+  if(/solde|insuffisant/i.test(m))return 'Votre portefeuille VAlex n\'a pas assez de fonds. Rechargez-le puis réessayez.';
   if(/ad_purchase|function|schema cache|does not exist|PGRST202/i.test(m))return 'La publicité n\'est pas encore activée sur le serveur. Aucun montant n\'a été débité.';
   return m||'La réservation a échoué.';
 }
@@ -4701,6 +4703,11 @@ const V={
     const campaignResult=await sb.from('ad_campaigns')
       .select('id,title,tier,duration_hours,price_cents,status,moderation_status,created_at,starts_at,ends_at')
       .eq('shop_id',S.shop.id).order('created_at',{ascending:false}).limit(20);
+    let walletAvailableCents=null;
+    try{
+      const {data:wallet,error:walletError}=await sb.rpc('my_wallet');
+      if(!walletError&&wallet&&Number.isFinite(Number(wallet.available_cents)))walletAvailableCents=Number(wallet.available_cents);
+    }catch(_){};
 
     const campaignStatus={
       pending_payment:'Paiement en attente',queued:'En attente de diffusion',active:'En diffusion',
@@ -4761,7 +4768,8 @@ const V={
       '</div></div>'+
       '<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>Tarifs</h3></div><div class="card__b">'+adPriceTable()+'</div></div>'+
       '<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>Paiement par portefeuille VAlex</h3></div><div class="card__b">'+
-        '<p class="t-small">Le montant de la campagne est débité de votre portefeuille VAlex au moment de la réservation. Le prix, le solde et la propriété de la boutique sont vérifiés côté serveur.</p>'+
+        '<p class="t-small">Le montant de la campagne est débité de votre portefeuille VAlex au moment de la réservation. Le serveur reste la référence pour le prix et le solde.</p>'+
+        '<p class="t-small" id="adWalletHint" style="margin-top:8px">'+(walletAvailableCents===null?'Solde disponible momentanément indisponible. Le serveur vérifiera le portefeuille avant tout débit.':'Solde disponible : <b>'+esc(adFmtCents(walletAvailableCents))+'</b>. Choisissez une durée pour vérifier le montant nécessaire.')+'</p>'+
       '</div></div>'+
       '<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>Créer une campagne</h3></div>'+
         '<div class="card__b stack">'+
@@ -4795,6 +4803,13 @@ const V={
         }catch(_){}
         if(!quote.isConnected)return;
         quote.innerHTML='Prix : <b>'+esc(adFmtCents(price))+'</b> '+(fromServer?'(confirmé par le serveur)':'(aperçu local ; le serveur fera foi)')+'.';
+        const walletHint=$('#adWalletHint');
+        if(walletHint&&walletAvailableCents!==null&&Number.isFinite(price)){
+          const missing=Math.max(0,price-walletAvailableCents);
+          walletHint.innerHTML='Solde disponible : <b>'+esc(adFmtCents(walletAvailableCents))+'</b>. '+
+            (missing>0?'Il manque <b>'+esc(adFmtCents(missing))+'</b> pour ce tarif.':'Votre solde couvre ce tarif.')+
+            ' Le contrôle final est toujours effectué par le serveur.';
+        }
       };
       tier.onchange=refreshQuote;dur.onchange=refreshQuote;refreshQuote();
     }
