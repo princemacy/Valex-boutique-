@@ -725,6 +725,9 @@ async function renderAmbassadorSection(page, client, user, application) {
       if (!description.value || cleanDescription.length < 20) {
         return fail(description, "Décrivez votre activité en au moins 20 caractères utiles.");
       }
+      if (!/^\\d+$/.test(String(followers.value || "").trim())) {
+        return fail(followers, "Indiquez un nombre entier d’abonnés.");
+      }
       const followerCount = Number(followers.value);
       if (!Number.isSafeInteger(followerCount) || followerCount < 0 || followerCount > 1000000000) {
         return fail(followers, "Le nombre d’abonnés doit être un nombre entier valide.");
