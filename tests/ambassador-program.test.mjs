@@ -271,7 +271,7 @@ test("le brouillon Ambassadeur est restauré et enregistré par utilisateur", ()
 
 test("la validation de l’objectif compte les caractères utiles après normalisation", () => {
   assert.match(account, /function normalizeAmbassadorText\(/);
-  assert.match(account, //normalizeField\\\(goal\\\)//);
+  assert.match(account, /normalizeField\(goal\)/);
   assert.match(account, /goal\.minLength\s*=\s*40/);
   assert.match(account, /Le plan doit contenir au moins 40 caractères utiles/);
   assert.match(ambassadorInputGuardMigration, /collaboration_goal/);
