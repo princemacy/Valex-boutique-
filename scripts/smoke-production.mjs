@@ -946,6 +946,7 @@ async function checkAmbassadorDraftAndValidation(browser) {
         version: draft.version,
         full_name: draft.values?.full_name,
         phone: draft.values?.phone,
+        follower_count: draft.values?.follower_count,
         goal: draft.values?.collaboration_goal,
         categories: draft.values?.preferred_shop_categories,
       };
@@ -953,6 +954,7 @@ async function checkAmbassadorDraftAndValidation(browser) {
     assert.equal(beforeReload?.version, 1, "form input should save a versioned local draft");
     assert.equal(beforeReload?.full_name, "Test Ambassadeur");
     assert.equal(beforeReload?.phone, "12345678");
+    assert.equal(beforeReload?.follower_count, "1000", "the follower count must be part of the saved draft");
     assert.ok(beforeReload?.categories?.includes("mode"));
 
     // A full refresh simulates returning from the TikTok app after Android suspends Chrome.
@@ -962,6 +964,8 @@ async function checkAmbassadorDraftAndValidation(browser) {
       "the applicant's name should survive returning to the route");
     assert.equal(await page.locator("#ambassador-phone").inputValue(), "12345678",
       "the phone number should survive a full page refresh");
+    assert.equal(await page.locator("#ambassador-followers").inputValue(), "1000",
+      "the follower count should survive a full page refresh");
     assert.equal(await page.locator("#ambassador-goal").inputValue(), "A".repeat(30) + " ".repeat(60),
       "the goal text should be restored exactly before validation");
     assert.equal(await page.locator(".ambassador-choice-group").nth(0).locator('input[value="mode"]').isChecked(), true,
