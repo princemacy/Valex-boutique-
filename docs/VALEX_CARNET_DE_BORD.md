@@ -1248,3 +1248,40 @@ Aucune migration, donnée de compte/commande, transaction, solde ou paiement ré
 - Le brouillon est local au navigateur/appareil et n'est pas synchronisé entre appareils.
 - Le test public a été effectué en visiteur non connecté. La vérification finale sur un compte propriétaire, sur son téléphone Android, reste à faire pour confirmer l'enregistrement local en situation réelle et le retour de TikTok.
 - Aucun compte, candidature, solde, achat, commande ou paiement réel n'a été modifié; aucune migration Supabase de production n'a été exécutée pour L6.
+
+
+## Correction P1 — 22 décembre 2026 : récupération du quota de photos bloqué (PR #390)
+
+**Signalement du propriétaire :** la sélection de plusieurs photos est affichée, mais l’ajout est refusé dès la première photo avec le message indiquant que la limite quotidienne de photos de la boutique est atteinte.
+
+**Diagnostic en lecture seule de la production Supabase :**
+- La politique active autorise 20 images par boutique et par jour; la limite par produit est 10 médias en base (le formulaire conserve la limite d’interface de 8 photos par produit).
+- Le compteur de la journée était à 20/20.
+- Les 20 réservations correspondaient à 20 images approuvées dans l’ancien bucket public `product-images`, envoyées par le propriétaire de la boutique, sans `product_id`.
+- Les 20 fichiers Storage existaient encore, mais aucune référence n’a été trouvée dans `product_images` (chemin brut ou préfixé), les campagnes publicitaires, les logos/bannières des boutiques ou les avatars.
+- Aucun objet n’a été supprimé pendant le diagnostic. Aucun compteur ni paramètre de quota n’a été modifié en production.
+
+**Cause :** les anciennes images publiques non rattachées continuaient de consommer le compteur quotidien même si elles n’étaient plus utilisées. Le correctif multi-sélection précédent (#383) n’avait pas réparé cet état hérité.
+
+**Correctif sur `fix/product-photo-quota-reclaim-20261222` / PR #390 :**
+- La récupération n’est déclenchée qu’après un refus explicite du serveur pour quota quotidien, et au plus une fois par sélection.
+- Elle cherche uniquement les images approuvées de la même boutique, envoyées par le propriétaire courant, dans l’ancien bucket public `product-images`, sans produit lié, non supprimées et âgées de plus d’une heure.
+- Les chemins déjà présents dans le brouillon produit en cours sont exclus. La référence `product_images` est vérifiée avec le chemin brut et le préfixe historique.
+- Le client appelle le service existant `valex-media-moderation` avec l’action `retire`. Le serveur revérifie les références avant de supprimer l’objet Storage puis d’appeler `storage_release` pour libérer le quota et les octets réservés.
+- Le fichier refusé est retenté une seule fois si au moins une ancienne image a été retirée. Si aucune image sûre n’est récupérable, l’erreur de quota reste affichée.
+- Les nouvelles images continuent d’être téléversées dans le bucket privé `media-staging` et restent soumises à la modération.
+- Le plafond de 20 images/jour, le maximum de 8 photos dans le formulaire, le maximum DB de 10 médias par produit et le stockage maximal de 1 Gio ne sont pas augmentés. Aucune migration SQL n’est nécessaire.
+
+**Validation sur le commit corrigé `c0e943de25bbb940cc081e43a69efbfc7b417b54` :**
+- `npm run check` : réussi; secrets absents, syntaxe et hash CSP synchronisés.
+- `npm test` : **469 tests réussis, 0 échec**.
+- `npm run dry-run` : réussi.
+- Workflows PostgreSQL isolés : tests de quota IA, cohérence produit, migrations, vues/recherche/export réussis.
+- Smoke test Playwright/Chromium avec le Worker local : réussi.
+- Cache PWA incrémenté de `valex-static-v91` à `valex-static-v92`; copie embarquée dans `site/_worker.js` synchronisée.
+- Hash CSP recalculé et synchronisé entre `site/_headers` et `site/_worker.js`.
+
+**Portée et recette :**
+- Aucun produit réel, commande, paiement, solde, transaction ou schéma Supabase n’a été modifié par les tests.
+- Le nettoyage se déclenche uniquement lors d’un prochain envoi bloqué par le quota, après publication de cette correction. Le diagnostic n’a pas supprimé les 20 anciens objets.
+- Le smoke test automatisé couvre le Worker et les parcours responsives généraux; il ne remplace pas la recette finale du formulaire photo connecté sur le téléphone Android du propriétaire.
