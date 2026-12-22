@@ -76,3 +76,16 @@ test("le masque de navigation ne bloque pas les onglets sous réseau lent", () =
   const css = read("site/loading-animations.css");
   assert.match(css, /\.va-page-loader\.is-visible\s*\{[^}]*pointer-events:\s*none/s);
 });
+
+
+test("le compte connecté réactive la barre de navigation après restauration de session", () => {
+  const html = read("site/index.html");
+  const overrideStart = html.indexOf("async account()", html.indexOf("const _origAccount=V.account"));
+  const overrideEnd = html.indexOf("async accountInfos()", overrideStart);
+  assert.ok(overrideStart >= 0 && overrideEnd > overrideStart, "override du compte trouvé");
+  const account = html.slice(overrideStart, overrideEnd);
+  const restoreLayout = "document.body.classList.toggle('auth-login',!S.user);";
+  assert.ok(account.includes(restoreLayout));
+  assert.ok(account.indexOf(restoreLayout) < account.indexOf("if(!S.user)return _origAccount.call(V);"),
+    "le mode connexion doit être synchronisé avant le rendu du compte connecté");
+});

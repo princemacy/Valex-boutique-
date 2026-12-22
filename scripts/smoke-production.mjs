@@ -218,6 +218,7 @@ async function checkNavigationRaceWithSlowNetwork(browser) {
     assert.equal(response?.status(), 200, "SPA should return HTTP 200");
 
     await page.locator("#view .me").waitFor({ state: "visible", timeout: 20000 });
+    await page.locator('#tabbar a[data-nav-name="accueil"]').waitFor({ state: "visible", timeout: 5000 });
     await page.locator('#view a[href="#/mes-commandes"]').click({ timeout: 10000 });
 
     const requestResult = await Promise.race([
