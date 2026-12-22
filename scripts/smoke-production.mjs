@@ -819,6 +819,151 @@ async function checkProductCompositionStability(browser) {
   }
 }
 
+
+
+async function checkAmbassadorDraftAndValidation(browser) {
+  const context = await browser.newContext({
+    ignoreHTTPSErrors: true,
+    viewport: { width: 384, height: 854 },
+    deviceScaleFactor: 3.75,
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  const userId = "7b3267af-aaf1-44f1-b3e6-f80bc1acb971";
+  const email = "ambassador-smoke@valex.invalid";
+  const user = {
+    id: userId,
+    aud: "authenticated",
+    role: "authenticated",
+    email,
+    email_confirmed_at: "2026-12-22T12:00:00.000Z",
+    created_at: "2026-12-22T12:00:00.000Z",
+    app_metadata: { provider: "email", providers: ["email"] },
+    user_metadata: {},
+  };
+  const pageErrors = [];
+  let applicationSubmissions = 0;
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await page.addInitScript(({ account, userRecord }) => {
+    localStorage.setItem("sb-amigpgmtbyfobbcjlave-auth-token", JSON.stringify({
+      access_token: "smoke-access-token",
+      refresh_token: "smoke-refresh-token",
+      token_type: "bearer",
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+      user: userRecord,
+    }));
+  }, { account: email, userRecord: user });
+
+  await page.route("https://amigpgmtbyfobbcjlave.supabase.co/**", async (route) => {
+    const url = new URL(route.request().url());
+    const json = (body, status = 200) => route.fulfill({
+      status,
+      contentType: "application/json",
+      body: JSON.stringify(body),
+    });
+    if (url.pathname === "/auth/v1/user") return json(user);
+    if (url.pathname === "/rest/v1/rpc/influencer_ambassador_apply_v2") {
+      applicationSubmissions += 1;
+      return json({ message: "Le test ne doit jamais envoyer la candidature." }, 400);
+    }
+    if (url.pathname.startsWith("/rest/v1/")) return json([]);
+    if (url.pathname.startsWith("/auth/v1/")) return json({});
+    return route.continue();
+  });
+
+  try {
+    const response = await page.goto(baseUrl + "/#/programme-ambassadeur", {
+      waitUntil: "domcontentloaded",
+      timeout: 60000,
+    });
+    assert.equal(response?.status(), 200, "the Ambassador route should return HTTP 200");
+    await page.locator("#ambassador-phone").waitFor({ state: "visible", timeout: 25000 });
+    assert.equal(await page.locator(".ambassador-phone-prefix").innerText(), "+509",
+      "the +509 prefix must be visible outside the editable input");
+    assert.equal(await page.locator("#ambassador-phone").getAttribute("maxlength"), "8",
+      "the editable phone field must be limited to eight digits");
+    assert.equal(await page.locator("#ambassador-phone").getAttribute("pattern"), "[0-9]{8}");
+    assert.equal(await page.getByText("Votre objectif", { exact: true }).count(), 1,
+      "the objective section should be clearly visible");
+
+    // Simulate pasting a full Haitian number: only the eight local digits remain.
+    await page.locator("#ambassador-phone").evaluate((input) => {
+      const transfer = new DataTransfer();
+      transfer.setData("text/plain", "+509 1234 5678");
+      input.dispatchEvent(new ClipboardEvent("paste", {
+        bubbles: true,
+        cancelable: true,
+        clipboardData: transfer,
+      }));
+    });
+    assert.equal(await page.locator("#ambassador-phone").inputValue(), "12345678",
+      "pasting +509 and eight digits should normalize to the eight editable digits");
+
+    await page.locator("#ambassador-full-name").fill("Test Ambassadeur");
+    await page.locator("#ambassador-country").fill("Haïti");
+    await page.locator("#ambassador-city").fill("Cap-Haïtien");
+    await page.locator("#ambassador-category").selectOption("gaming");
+    await page.locator("#ambassador-platform").selectOption("tiktok");
+    await page.locator("#ambassador-handle").fill("valexsmoketest");
+    await page.locator("#ambassador-profile-url").fill("https://www.tiktok.com/@valexsmoketest");
+    await page.locator("#ambassador-followers").fill("1000");
+    await page.locator("#ambassador-content-description").fill("Je publie des vidéos de jeux et de culture populaire.");
+    await page.locator("#ambassador-shop-search-status").selectOption("not_yet");
+    await page.locator(".ambassador-choice-group").nth(0).locator('input[value="mode"]').check();
+    await page.locator("#ambassador-posting-frequency").selectOption("weekly_1_2");
+    await page.locator("#ambassador-primary-objective").selectOption("brand_awareness");
+    await page.locator("#ambassador-goal").fill("A".repeat(30) + " ".repeat(60));
+    await page.locator(".ambassador-choice-group").nth(1).locator('input[value="videos"]').check();
+    await page.locator(".ambassador-check-field").nth(0).locator('input[type="checkbox"]').check();
+    await page.locator(".ambassador-check-field").nth(1).locator('input[type="checkbox"]').check();
+
+    const draftKey = "valex-ambassador-draft-v1:" + userId;
+    const beforeReload = await page.evaluate((key) => {
+      const draft = JSON.parse(localStorage.getItem(key) || "null");
+      return draft && {
+        version: draft.version,
+        full_name: draft.values?.full_name,
+        phone: draft.values?.phone,
+        goal: draft.values?.collaboration_goal,
+        categories: draft.values?.preferred_shop_categories,
+      };
+    }, draftKey);
+    assert.equal(beforeReload?.version, 1, "form input should save a versioned local draft");
+    assert.equal(beforeReload?.full_name, "Test Ambassadeur");
+    assert.equal(beforeReload?.phone, "12345678");
+    assert.ok(beforeReload?.categories?.includes("mode"));
+
+    // A full refresh simulates returning from the TikTok app after Android suspends Chrome.
+    await page.reload({ waitUntil: "domcontentloaded", timeout: 60000 });
+    await page.locator("#ambassador-phone").waitFor({ state: "visible", timeout: 25000 });
+    assert.equal(await page.locator("#ambassador-full-name").inputValue(), "Test Ambassadeur",
+      "the applicant's name should survive returning to the route");
+    assert.equal(await page.locator("#ambassador-phone").inputValue(), "12345678",
+      "the phone number should survive a full page refresh");
+    assert.equal(await page.locator("#ambassador-goal").inputValue(), "A".repeat(30) + " ".repeat(60),
+      "the goal text should be restored exactly before validation");
+    assert.equal(await page.locator(".ambassador-choice-group").nth(0).locator('input[value="mode"]').isChecked(), true,
+      "selected shop categories should survive a full page refresh");
+
+    await page.locator('form.stack button[type="submit"]').click();
+    await page.locator("#ambassador-form-error-summary").waitFor({ state: "visible", timeout: 5000 });
+    assert.match(await page.locator("#ambassador-form-error-summary").innerText(), /40 caractères utiles/);
+    assert.equal(await page.locator("#ambassador-goal").inputValue(), "A".repeat(30),
+      "repeated spaces should be collapsed before the goal length check");
+    assert.equal(await page.locator("#ambassador-goal").evaluate((input) => input.closest(".field").classList.contains("is-bad")), true,
+      "the invalid goal field should be highlighted in red");
+    assert.equal(await page.locator("#ambassador-goal-error").isVisible(), true,
+      "the field-specific red error should appear under the goal");
+    assert.equal(await page.locator("#ambassador-goal").evaluate((input) => document.activeElement === input), true,
+      "the first invalid field should receive focus");
+    assert.equal(applicationSubmissions, 0, "invalid form data must never reach the application RPC");
+    assert.deepEqual(pageErrors, [], "the Ambassador form should not throw browser errors");
+  } finally {
+    await context.close();
+  }
+}
+
 const browser = await chromium.launch({ headless: true });
 try {
   await waitForAppReady(browser);
@@ -843,6 +988,7 @@ try {
   await checkAiStudio(browser);
   await checkAuthEmailCooldown(browser);
   await checkShopCreationValidation(browser);
+  await checkAmbassadorDraftAndValidation(browser);
   console.log("PASS: responsive homepage, buyer-wallet handshake, privacy consent lifecycle, partner route, AI persona routing, and shop creation validation", responsive);
 } finally {
   await browser.close();
