@@ -342,7 +342,7 @@ async function renderAmbassadorSection(page, client, user, application) {
     formErrorSummary.setAttribute("aria-live", "assertive");
     formErrorSummary.hidden = true;
     const draftStatus = add(form, make("p",
-      localDraft ? "Brouillon restauré depuis cet appareil." : "Brouillon enregistré automatiquement sur cet appareil pendant 7 jours.",
+      localDraft ? "Brouillon restauré depuis cet appareil." : "Vos changements seront enregistrés automatiquement sur cet appareil pendant 7 jours.",
       "t-small"));
     if (needsRulesUpdate) {
       message(form, "Les règles de partenariat ont été mises à jour. Votre candidature reste enregistrée, mais vous devez lire et accepter la nouvelle version pour poursuivre son examen.", "warning");
