@@ -51,6 +51,6 @@ jobs:
             echo "PASS: RLS hides the platform clearing line from the old trigger"
           fi
       - name: Apply the ledger validator security migration
-        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261222070000_ledger_check_balanced_rls_definer.sql
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261222075843_ledger_check_balanced_rls_definer.sql
       - name: Verify a balanced purchase succeeds without widening buyer reads
         run: psql -v ON_ERROR_STOP=1 -f tests/sql/ledger-rls-check-after-fix.sql
