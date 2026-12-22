@@ -2615,7 +2615,7 @@ test("le parcours vendeur commence par les photos puis respecte l'ordre des éta
   const html = site("index.html");
   assert.match(html, /title:'Photos'.*title:'Produit'.*title:'Détails'.*title:'Variantes'.*title:'Prix'.*title:'Publier'/s);
   assert.match(worker,/activeWizardStep===1.*activeWizardStep===2.*activeWizardStep===4/);
-  assert.ok(worker.includes("step===3?") && worker.includes("step===4?"));
+  assert.ok(worker.includes("step===4?") && worker.includes("step===1?"));
   const form = html.slice(html.indexOf("async productForm(id){"), html.indexOf("/* ---------- PARRAINAGE ---------- */"));
   assert.ok(form.indexOf("sb.from('product_variants').insert") < form.indexOf("sb.from('product_images').insert"));
   assert.match(worker, /vx-publishing-polish/);
