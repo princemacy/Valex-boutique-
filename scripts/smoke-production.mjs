@@ -117,12 +117,18 @@ async function checkPartnerRoute(browser) {
   page.on("pageerror", (error) => errors.push(error.stack || error.message));
   const response = await page.goto(baseUrl + "/", { waitUntil: "domcontentloaded", timeout: 60000 });
   assert.equal(response?.status(), 200);
+  await page.locator("#view").waitFor({ state: "visible", timeout: 20000 });
+  await page.locator("#tabbar a").first().waitFor({ state: "visible", timeout: 20000 });
+  await page.waitForFunction(() => Boolean(document.querySelector("#view")?.children.length), null, { timeout: 20000 });
+  assert.deepEqual(errors, [], "homepage should finish booting without uncaught JavaScript errors. Stack traces: " + errors.join("\n---\n"));
+  errors.length = 0;
   await page.evaluate(() => { location.hash = "#/espace-partenaires"; });
   await page.waitForFunction(() => location.hash.startsWith("#/espace-partenaires"), null, { timeout: 5000 });
   await page.waitForFunction(() => document.querySelector("#view")?.innerText.includes("Espace partenaire"), null, { timeout: 15000 });
   const route = await page.evaluate(() => location.hash);
   assert.equal(route, "#/espace-partenaires", "partner route should not redirect to the homepage");
-  assert.deepEqual(errors, [], "partner route should not throw uncaught JavaScript errors. Stack traces: " + errors.join("\n---\n"));
+  await page.waitForTimeout(300);
+  assert.deepEqual(errors, [], "partner route should not throw uncaught JavaScript errors after navigation. Stack traces: " + errors.join("\n---\n"));
   await context.close();
 }
 
