@@ -217,3 +217,22 @@ test("staged upload object names use cryptographically strong UUIDs when support
   assert.match(html, /window\.crypto&&window\.crypto\.randomUUID/);
   assert.match(html, /randomUUID\(\)\.replace\(\/-\/g,''\)/);
 });
+
+
+test("daily photo quota recovery retires only stale, unlinked legacy images before retrying one upload", () => {
+  const html = read("../site/index.html");
+  const start = html.indexOf("async function retireUnlinkedLegacyProductImagesForQuota()");
+  const end = html.indexOf("function shots()", start);
+  assert.ok(start >= 0 && end > start, "legacy cleanup helper must be present beside product photo handling");
+  const helper = html.slice(start, end);
+  for (const token of [
+    ".eq('shop_id',S.shop.id)", ".eq('uploaded_by',S.user.id)",
+    ".eq('bucket','product-images')", ".eq('status','approved')",
+    ".is('product_id',null)", ".lt('created_at',staleBefore)",
+    "activePaths.has(path)", "product-images/'+path",
+    "action:'retire'", "result.data.status==='deleted'",
+  ]) assert.ok(helper.includes(token), "missing cleanup guard: " + token);
+  assert.match(html, /legacyQuotaCleanupTried/);
+  assert.match(html, /quota quotidien d.?images atteint[\\s\\S]*?retireUnlinkedLegacyProductImagesForQuota\\(\\)/i);
+  assert.match(html, /if\(released>0\)\{[\\s\\S]*?upload\('product-images',files\[i\]/);
+});
