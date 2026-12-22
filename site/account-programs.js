@@ -383,7 +383,7 @@ async function renderAmbassadorSection(page, client, user, application) {
       if (digits.length <= 8) return;
       event.preventDefault();
       const fullHaitiNumber = digits.length === 11 && digits.startsWith("509");
-      phone.value = fullHaitiNumber ? digits.slice(3) : digits.slice(0, 8);
+      phone.value = fullHaitiNumber ? digits.slice(3) : "";
       phone.dispatchEvent(new Event("input", { bubbles: true }));
       if (!fullHaitiNumber) phone.dataset.invalidPaste = "true";
     });
