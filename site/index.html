@@ -2139,6 +2139,7 @@ const V={
         '<small>Pour un produit proposé en plusieurs tailles, modèles ou couleurs.</small></span></label>'+
         (d.has_variants?builderHtml(d,(prof().sizes||SIZES).concat(d._extraSizes||[])):'')+
         '<div id="vlist">'+d.vars.map((v,i)=>vrow(v,i,f)).join('')+'</div>'+
+        (d.has_variants&&canManageProductMedia?'<section class="vx-variant-photo-manager"><div class="vx-variant-photo-manager__head"><strong>Photos des variantes</strong><span class="t-small">8 photos maximum</span></div><div class="vx-variant-photo-manager__controls"><select id="vxVariantPhotoTarget" aria-label="Choisir une variante">'+d.vars.map((v,i)=>'<option value="'+attr(v.id||('new:'+i))+'">'+esc([v.size,v.color].filter(Boolean).join(' · ')||('Variante '+(i+1)))+'</option>').join('')+'</select><button type="button" class="btn btn--sm" id="vxVariantPhotoChoose">Ajouter des photos</button><input type="file" id="vxVariantPhotoInput" accept="image/*" multiple class="sr"></div><div id="vxVariantPhotoGallery" class="vx-variant-photo-manager__gallery"></div></section>':'')+
         (d.has_variants?'<button class="btn btn--sm" id="addVar">+ Ajouter une variante</button>':'')+
         (f.length?'<p class="t-small" style="margin-top:12px">Mesurez l\'article posé à plat, sans l\'étirer. C\'est ce que l\'acheteur comparera à un vêtement qu\'il possède déjà.</p>':'');
       },
@@ -2357,6 +2358,79 @@ const V={
         });
       }
     }
+    function bindVariantPhotoManager(){
+      const select=$('#vxVariantPhotoTarget'),choose=$('#vxVariantPhotoChoose'),input=$('#vxVariantPhotoInput');
+      if(!select||!choose||!input)return;
+      const keyFor=(variant,index)=>variant.id?String(variant.id):'new:'+index;
+      const validKeys=d.vars.map((variant,index)=>keyFor(variant,index));
+      if(d.variantPhotoTargetKey&&!validKeys.includes(d.variantPhotoTargetKey))d.variantPhotoTargetKey='';
+      if(d.variantPhotoTargetKey)select.value=d.variantPhotoTargetKey;
+      if(!select.value&&validKeys.length)select.value=validKeys[0];
+      d.variantPhotoTargetKey=select.value||'';
+      const gallery=$('#vxVariantPhotoGallery');
+      const renderGallery=()=>{
+        if(!gallery)return;
+        const key=String(select.value||'');
+        const entries=d.imgs.map((im,index)=>({im,index})).filter(entry=>String(entry.im.variant_id||'')===key);
+        gallery.innerHTML=entries.length?entries.map(entry=>'<div class="shot"><div class="shot__media"><img src="'+attr(prodImg(entry.im.path))+'" alt="Photo de variante"></div><button type="button" class="x" data-vx-variant-photo-remove="'+entry.index+'" aria-label="Retirer cette photo">×</button></div>').join(''):'<p class="t-small">Aucune photo pour cette variante.</p>';
+        gallery.querySelectorAll('[data-vx-variant-photo-remove]').forEach(button=>button.onclick=()=>{
+          const index=Number(button.dataset.vxVariantPhotoRemove),im=d.imgs[index];
+          if(!im)return;
+          if(im.id)d.removedImgs.push(im.id);
+          if(im.path)d.removedPaths.push(im.path);
+          d.imgs.splice(index,1);renderGallery();shots();score();
+        });
+      };
+      select.onchange=()=>{d.variantPhotoTargetKey=select.value;renderGallery();};
+      choose.onclick=()=>input.click();
+      input.onchange=async()=>{
+        const files=Array.from(input.files||[]);input.value='';
+        if(!files.length)return;
+        if(photoUploadBusy)return toast('Un envoi de photos est déjà en cours.');
+        const targetKey=String(select.value||'');d.variantPhotoTargetKey=targetKey;
+        collect();
+        const index=d.vars.findIndex((variant,i)=>keyFor(variant,i)===targetKey);
+        const variant=d.vars[index];
+        if(!variant)return toast('Choisissez une variante valide.');
+        const remaining=Math.max(0,8-d.imgs.length);
+        if(!remaining)return toast('Ce produit contient déjà 8 photos.');
+        const selected=files.slice(0,remaining);
+        if(files.length>remaining)toast('VAlex limite un produit à 8 photos.');
+        const locked=Array.from(document.querySelectorAll('#vlist input,#vlist button,#addVar,#bGo,#hv')).map(node=>({node,disabled:node.disabled}));
+        locked.forEach(item=>{item.node.disabled=true;});
+        photoUploadBusy=true;choose.disabled=true;select.disabled=true;input.disabled=true;
+        let added=0,cleanupTried=false;
+        try{
+          for(let i=0;i<selected.length;i++){
+            let path='';
+            try{
+              toast('Envoi de la photo '+(i+1)+' sur '+selected.length+'…');
+              path=await upload('product-images',selected[i],1100,.78,{productId:p?p.id:null});
+            }catch(error){
+              const rawError=String((error&&(error.message||error.error_description||error.error))||'');
+              if(!cleanupTried&&/quota quotidien d.?images atteint/i.test(rawError)){
+                cleanupTried=true;
+                const released=await retireUnlinkedLegacyProductImagesForQuota();
+                if(released>0){
+                  try{path=await upload('product-images',selected[i],1100,.78,{productId:p?p.id:null});}
+                  catch(retryError){error=retryError;}
+                }
+              }
+              if(!path){fail(error,'Photo de variante');continue;}
+            }
+            d.imgs.push({id:null,path,is_primary:d.imgs.length===0,color:variant.color||'',variant_id:targetKey});
+            added++;renderGallery();shots();score();
+          }
+          if(added)toast(added+' photo(s) ajoutée(s) à cette variante.');
+        }finally{
+          photoUploadBusy=false;choose.disabled=false;select.disabled=false;input.disabled=false;
+          locked.forEach(item=>{item.node.disabled=item.disabled;});
+          renderGallery();shots();
+        }
+      };
+      renderGallery();
+    }
+
     function paint(){
       const colorOptions=[...new Set([...COLORS.map(([name])=>name),...(d._extraColors||[]),...d.vars.map(v=>v.color).filter(Boolean)])];
       $('#tb').innerHTML=T[tab]()+'<datalist id="szl">'+(prof().sizes||SIZES).concat(d._extraSizes||[]).map(s=>'<option>'+esc(s)+'</option>').join('')+'</datalist><datalist id="cll">'+colorOptions.map(color=>'<option>'+esc(color)+'</option>').join('')+'</datalist>';
@@ -2401,6 +2475,7 @@ const V={
           d.vars[+b.dataset.mes].open=!d.vars[+b.dataset.mes].open; paint();});
         const refreshLotPreviews=()=>{d.vars.forEach((v,i)=>{const price=toCents(v.price||d.price);[[3,v.lot3,'lot3'],[12,v.lot12,'lot12']].forEach(([n,raw,key])=>{const host=$('#v'+i+'_'+key+'_preview');if(!host)return;const lot=toCents(raw);const regular=price*n;host.innerHTML=price>0&&lot>0&&lot<regular?'<s>Prix normal : '+gds(regular)+'</s><strong>Prix du lot : '+gds(lot)+'</strong><em>−'+Math.round((regular-lot)/regular*100)+'% · économie '+gds(regular-lot)+'</em>':'';});});};
         refreshLotPreviews();
+        bindVariantPhotoManager();
         $$('#vlist input').forEach(e=>e.addEventListener('input',()=>{collect();refreshLotPreviews();score();}));
       }
       if(tab==='pho'&&canManageProductMedia){
@@ -2499,40 +2574,42 @@ const V={
       collect();
       applyExpectedAudience();
       const audienceProblem=audienceValidationError(status);
-      if(audienceProblem){showWizardStep(2);return toast(audienceProblem);}
+      if(audienceProblem){showWizardStep(0);return toast(audienceProblem);}
+      const minOrderValue=String(d.minOrderQty||'').trim();
+      if(minOrderValue!==''&&(!Number.isInteger(Number(minOrderValue))||Number(minOrderValue)<1)){showWizardStep(2);return toast('Le minimum doit être un nombre entier d’au moins 1 pièce.');}
       const missingTitle=!String(d.title).trim(),missingPrice=!(Number(d.price)>0),missingDescription=!String(d.description||'').trim();
-      if(missingTitle||missingPrice||missingDescription){showWizardStep(missingTitle?1:missingDescription?2:4);if(missingTitle)req('#pT',v=>v.trim().length>0);if(missingPrice&&activeWizardStep===4)req('#pP',v=>Number(v)>0);return toast('Le nom, le prix et la description en kreyòl sont obligatoires.');}
+      if(missingTitle||missingPrice||missingDescription){showWizardStep(missingTitle||missingDescription?0:2);if(missingTitle)req('#pT',v=>v.trim().length>0);if(missingPrice&&activeWizardStep===2)req('#pP',v=>Number(v)>0);return toast('Le nom, le prix et la description en kreyòl sont obligatoires.');}
 
       if(status==='published'&&!d.imgs.length&&(!S.partnerContext||partnerPerms.has('media.manage'))){showWizardStep(0);return toast('Ajoutez au moins une photo avant de publier.');}
-      if(d.sellUnit&&d.sellUnit!=='piece'&&!(Number(d.perPack)>=2)){showWizardStep(4);req('#pN',v=>Number(v)>=2);return toast('Indiquez combien d\'unités contient une '+d.sellUnit+'.');}
+      if(d.sellUnit&&d.sellUnit!=='piece'&&!(Number(d.perPack)>=2)){showWizardStep(2);req('#pN',v=>Number(v)>=2);return toast('Indiquez combien d\'unités contient une '+d.sellUnit+'.');}
       if(d.ship==='shop'){
         const {data:shopDelivery,error:shopDeliveryError}=await sb.from('shop_delivery').select('mode,fee_cents').eq('shop_id',S.shop.id).maybeSingle();
         if(shopDeliveryError)throw shopDeliveryError;
         const defaultPrices=(d.has_variants?d.vars.map(v=>Number(v.price||d.price)):[Number(d.price)]).filter(v=>Number.isFinite(v)&&v>0);
         const lowestDefaultPrice=defaultPrices.length?Math.min(...defaultPrices):Number(d.price);
         if(shopDelivery&&shopDelivery.mode==='separate'&&lowestDefaultPrice>0&&Number(shopDelivery.fee_cents||0)>Math.floor(lowestDefaultPrice*0.20)){
-          showWizardStep(4);
+          showWizardStep(2);
           return toast('Les frais habituels de votre boutique dépassent 20 % du prix de cet article. Réduisez-les ou choisissez une autre option.');
         }
       }
       if(d.ship==='fee'){
         const unitPrices=(d.has_variants?d.vars.map(v=>Number(v.price||d.price)):[Number(d.price)]).filter(v=>Number.isFinite(v)&&v>0);
         const minUnitPrice=unitPrices.length?Math.min(...unitPrices):Number(d.price);
-        if(!(Number(d.shipFee)>0)){showWizardStep(4);req('#pShip',v=>Number(v)>0);return toast('Indiquez le montant de la livraison.');}
-        if(minUnitPrice>0&&Number(d.shipFee)>minUnitPrice*0.20){showWizardStep(4);return toast('Les frais de livraison ne peuvent pas dépasser 20 % du prix unitaire le plus bas.');}
+        if(!(Number(d.shipFee)>0)){showWizardStep(2);req('#pShip',v=>Number(v)>0);return toast('Indiquez le montant de la livraison.');}
+        if(minUnitPrice>0&&Number(d.shipFee)>minUnitPrice*0.20){showWizardStep(2);return toast('Les frais de livraison ne peuvent pas dépasser 20 % du prix unitaire le plus bas.');}
       }
       if(d.has_variants){
-        if(!Array.isArray(d.vars)||!d.vars.length){showWizardStep(3);return toast('Ajoutez au moins une variante avant de continuer.');}
-        if(d.vars.length>MAX_PRODUCT_VARIANTS){showWizardStep(3);return toast('Ce produit dépasse la limite de '+MAX_PRODUCT_VARIANTS+' variantes.');}
+        if(!Array.isArray(d.vars)||!d.vars.length){showWizardStep(1);return toast('Ajoutez au moins une variante avant de continuer.');}
+        if(d.vars.length>MAX_PRODUCT_VARIANTS){showWizardStep(1);return toast('Ce produit dépasse la limite de '+MAX_PRODUCT_VARIANTS+' variantes.');}
         const seen=new Set();
         for(const v of d.vars){
           const size=String(v.size||'').trim(),color=String(v.color||'').trim();
-          if(!size&&!color){showWizardStep(3);return toast('Chaque variante doit avoir une couleur ou une taille / un modèle.');}
+          if(!size&&!color){showWizardStep(1);return toast('Chaque variante doit avoir une couleur ou une taille / un modèle.');}
           const price=Number(v.price||d.price),stock=Number(v.stock);
-          if(!Number.isFinite(price)||price<=0){showWizardStep(3);return toast('Chaque variante doit avoir un prix supérieur à zéro.');}
-          if(String(v.stock==null?'':v.stock).trim()===''||!Number.isInteger(stock)||stock<0){showWizardStep(3);return toast('Indiquez un stock entier, égal ou supérieur à zéro, pour chaque variante.');}
+          if(!Number.isFinite(price)||price<=0){showWizardStep(1);return toast('Chaque variante doit avoir un prix supérieur à zéro.');}
+          if(String(v.stock==null?'':v.stock).trim()===''||!Number.isInteger(stock)||stock<0){showWizardStep(1);return toast('Indiquez un stock entier, égal ou supérieur à zéro, pour chaque variante.');}
           const k=size.toLocaleLowerCase()+'|'+color.toLocaleLowerCase();
-          if(seen.has(k)){showWizardStep(3);return toast('Deux variantes ont la même taille et la même couleur.');}
+          if(seen.has(k)){showWizardStep(1);return toast('Deux variantes ont la même taille et la même couleur.');}
           seen.add(k);
         }
       }
