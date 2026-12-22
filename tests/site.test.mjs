@@ -2436,7 +2436,7 @@ test("l’ouverture d’une boutique pour un compte existant confirme l’âge m
 });
 
 
-test("l'ouverture d'une boutique redirige un compte incomplet et affiche une alerte rouge qui amène au formulaire", () => {
+test("l'ouverture d'une boutique redirige un compte incomplet sans ajouter un second bouton de finalisation Google", () => {
   const html = site("index.html");
   assert.match(html, /function googleAccountNeedsFinish\(user,profile\)/);
   assert.match(html, /function shopAccountCompletionState\(\)/);
@@ -2454,9 +2454,15 @@ test("l'ouverture d'une boutique redirige un compte incomplet et affiche une ale
   assert.match(html, /if\(S\.shop\)return _b\.call\(this\)/);
   assert.match(html, /scrollIntoView\(\{behavior:'smooth',block:'start'\}\)/);
   assert.match(html, /scrollIntoView\(\{behavior:'smooth',block:'center'\}\)/);
-  assert.match(html, /Finalisez d’abord votre compte/);
   assert.match(html, /Créez ou connectez-vous à votre compte VAlex/);
   assert.match(html, /complétez votre prénom, votre nom, votre téléphone et votre département/);
+  assert.match(html, /id="googleFinishCard"/);
+  const gateStart = html.indexOf("function showShopAccountGateNotice()");
+  const gateEnd = html.indexOf("function refreshShopAccountGateAfterCompletion()", gateStart);
+  assert.ok(gateStart >= 0 && gateEnd > gateStart);
+  const gate = html.slice(gateStart, gateEnd);
+  assert.doesNotMatch(gate, /Finalisez d’abord votre compte|Finaliser mon compte/);
+  assert.doesNotMatch(gate, /google:\{title:/);
   assert.match(html, /V\.account=async function\(\)[\s\S]*?showShopAccountGateNotice\(\)/);
   assert.match(html, /V\.accountInfos=async function\(\)[\s\S]*?showShopAccountGateNotice\(\)/);
 });
