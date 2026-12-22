@@ -5712,7 +5712,7 @@ function bindBuilder(d,paint,collect){
     ['color','size'].forEach(kind=>{const counter=root.querySelector('[data-bcount="'+kind+'"]');if(counter)counter.textContent=pick[kind].size+' sélectionnée(s)';});
     const count=(pick.size.size||pick.color.size)?(pick.size.size||1)*(pick.color.size||1):0;
     const preview=$('#bVariantPreview'),button=$('#bGo');
-    if(preview)preview.textContent=count?count+' combinaison(s) seront créées. '+(count>MAX_PRODUCT_VARIANTS?'Réduisez votre sélection à '+MAX_PRODUCT_VARIANTS+' variantes maximum.':'Les variantes existantes correspondantes conserveront leurs données.'):'Sélectionnez au moins une couleur ou une taille pour préparer vos variantes.';
+    if(preview)preview.textContent=count?count+' combinaison(s) à créer.'+(count>MAX_PRODUCT_VARIANTS?' Maximum : '+MAX_PRODUCT_VARIANTS+'.':''):'Choisissez vos options.';
     if(button)button.disabled=!count||count>MAX_PRODUCT_VARIANTS;
   };
   const filter=kind=>{
