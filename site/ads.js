@@ -163,21 +163,35 @@ export function render(display, host, doc = document) {
   const slides = ads.map((ad, index) => {
     const slide = adSlide(doc, ad, index, ads.length);
     track.appendChild(slide);
+    return slide;
+  });
+
+  // Dix indicateurs maximum, répartis sur toute la longueur si le flux contient
+  // davantage de campagnes. Chaque point rejoint sa diapositive représentative.
+  const dotCount = Math.min(slides.length, 10);
+  const dotTargets = Array.from({ length: dotCount }, (_, index) =>
+    dotCount <= 1 ? 0 : Math.round(index * (slides.length - 1) / (dotCount - 1))
+  );
+  dotTargets.forEach((slideIndex, index) => {
     const dot = node(doc, "button", "adcarousel__dot");
     dot.type = "button";
     dot.setAttribute("aria-label", "Afficher la publicité " +
-      (index + 1) + " sur " + ads.length);
+      (slideIndex + 1) + " sur " + ads.length);
     dot.setAttribute("aria-current", index === 0 ? "true" : "false");
-    dot.addEventListener("click", () => scrollToSlide(track, slide, doc));
+    dot.addEventListener("click", () => scrollToSlide(track, slides[slideIndex], doc));
     dots.appendChild(dot);
-    return slide;
   });
 
   let activeIndex = 0;
   const setActive = (index) => {
     activeIndex = Math.max(0, Math.min(slides.length - 1, index));
-    Array.from(dots.children).forEach((dot, i) => {
-      dot.setAttribute("aria-current", i === activeIndex ? "true" : "false");
+    let activeDot = 0, activeDistance = Number.POSITIVE_INFINITY;
+    dotTargets.forEach((target, index) => {
+      const distance = Math.abs(target - activeIndex);
+      if (distance < activeDistance) { activeDistance = distance; activeDot = index; }
+    });
+    Array.from(dots.children).forEach((dot, index) => {
+      dot.setAttribute("aria-current", index === activeDot ? "true" : "false");
     });
   };
   const updateActive = () => {

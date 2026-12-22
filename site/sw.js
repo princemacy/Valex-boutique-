@@ -9,7 +9,7 @@
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
 // Invalidation du shell : nouveau carrousel publicitaire responsive VAlex.
-const CACHE = "valex-static-v82";
+const CACHE = "valex-static-v84";
 const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
 const PUBLIC_IMAGE_CACHE_LIMIT = 50;
 const PUBLIC_IMAGE_MAX_BYTES = 1000000;
@@ -24,7 +24,7 @@ const PRECACHE = [
   "/icon-512.png",
   "/favicon-32.png",
   "/ads-core.mjs",
-  "/ads.js?v=20261221-valex-carousel-desktop2",
+  "/ads.js?v=20261222-overlay10",
   "/ads/valex-publicite-visibilite.svg",
   "/ads/valex-publicite-clients.svg",
   "/ads/valex-publicite-promotions.svg",
