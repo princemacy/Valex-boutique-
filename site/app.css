@@ -81,6 +81,7 @@ p{margin:0}
 .ambassador-phone-control input{min-width:0;flex:1}
 .ambassador-choice-group.is-bad,.ambassador-check-field.is-bad{padding:10px;border:1px solid var(--red);border-radius:10px;background:var(--red-soft)}
 .ambassador-choice-group .check+.check{margin-top:8px}
+.ambassador-choice-group>.check,.ambassador-check-field>.check{display:flex;align-items:flex-start;gap:10px}
 
 @keyframes shakeIn{0%,100%{transform:translateX(0)}20%{transform:translateX(-5px)}40%{transform:translateX(4px)}60%{transform:translateX(-3px)}80%{transform:translateX(2px)}}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
