@@ -249,9 +249,10 @@ test("une candidature approuvée ouvre le tableau de bord et ne rend plus le for
 test("le téléphone Ambassadeur impose un préfixe +509 verrouillé et huit chiffres", () => {
   assert.match(account, /make\("span", "\+509", "ambassador-phone-prefix"\)/);
   assert.match(account, /function normalizeHaitiPhoneDigits\(/);
-  assert.match(account, /phone\.maxLength\s*=\s*16/);
+  assert.match(account, /phone\.maxLength\s*=\s*8/);
   assert.match(account, /phone\.pattern\s*=\s*"\[0-9\]\{8\}"/);
   assert.match(account, /phone\.addEventListener\("input"/);
+  assert.match(account, /phone\.addEventListener\("paste"/);
   assert.match(account, /phone:\s*"\+509"\s*\+\s*phone\.value/);
   assert.match(ambassadorInputGuardMigration, /ambassador_application_guard/);
 });
