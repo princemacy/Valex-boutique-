@@ -301,6 +301,114 @@ async function checkNavigationRaceWithSlowNetwork(browser) {
   }
 }
 
+
+async function checkDirectVideoPostOpen(browser) {
+  const context = await browser.newContext({
+    ignoreHTTPSErrors: true,
+    viewport: { width: 384, height: 854 },
+    deviceScaleFactor: 3.75,
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  const postId = "7c452bd9-c1e2-4bbf-8bf0-1a15e59e8a21";
+  const ownerId = "c4cf16a8-34ed-4f01-8ad9-18c1d8c5a292";
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  const json = (route, body, status = 200) => route.fulfill({
+    status,
+    contentType: "application/json",
+    body: JSON.stringify(body),
+  });
+  await page.route("https://amigpgmtbyfobbcjlave.supabase.co/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/rest/v1/rpc/feed_get") return json(route, []);
+    if (url.pathname === "/rest/v1/video_posts") {
+      return json(route, [{
+        id: postId,
+        views: 0,
+        user_id: ownerId,
+        shop_id: null,
+        product_id: null,
+        title: "Vidéo de test publiée",
+        category: "Événement",
+        caption: "Publication de test isolée.",
+        author_name: "Créateur de test",
+        author_avatar_url: null,
+        storage_path: ownerId + "/r2-test.mp4",
+        created_at: "2026-12-22T12:00:00.000Z",
+        moderation_status: "published",
+        moderation_categories: [],
+        shops: null,
+      }]);
+    }
+    if (url.pathname === "/functions/v1/valex-public-video-url") {
+      return json(route, { urls: { [postId]: "https://media.invalid/video-test.mp4" } });
+    }
+    if (url.pathname === "/auth/v1/user") return json(route, { message: "No active session" }, 401);
+    if (url.pathname.startsWith("/rest/v1/")) return json(route, []);
+    return route.continue();
+  });
+
+  try {
+    const response = await page.goto(baseUrl + "/#/videos/" + postId, {
+      waitUntil: "domcontentloaded",
+      timeout: 60000,
+    });
+    assert.equal(response?.status(), 200, "direct video route should return HTTP 200");
+    await page.locator('.feed__item[data-id="' + postId + '"] .feed__title')
+      .waitFor({ state: "visible", timeout: 15000 });
+    assert.equal(await page.locator('.feed__item[data-id="' + postId + '"] .feed__title').innerText(),
+      "Vidéo de test publiée");
+    assert.deepEqual(pageErrors, [], "opening a published video directly must not throw browser errors");
+  } finally {
+    await context.close();
+  }
+}
+
+async function checkVideoFeedTimeout(browser) {
+  const context = await browser.newContext({
+    ignoreHTTPSErrors: true,
+    viewport: { width: 384, height: 854 },
+    deviceScaleFactor: 3.75,
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  let releaseFeed;
+  const feedGate = new Promise((resolve) => { releaseFeed = resolve; });
+  let markFeedRequested;
+  const feedRequested = new Promise((resolve) => { markFeedRequested = resolve; });
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await page.route("https://amigpgmtbyfobbcjlave.supabase.co/rest/v1/rpc/feed_get*", async (route) => {
+    markFeedRequested();
+    await feedGate;
+    await route.abort("timedout");
+  });
+
+  try {
+    const response = await page.goto(baseUrl + "/#/videos", {
+      waitUntil: "domcontentloaded",
+      timeout: 60000,
+    });
+    assert.equal(response?.status(), 200, "video feed route should return HTTP 200");
+    const requestStarted = await Promise.race([
+      feedRequested.then(() => true),
+      sleep(12000).then(() => false),
+    ]);
+    assert.equal(requestStarted, true, "the video feed should request its ranked content");
+    await page.locator("#feedRetry").waitFor({ state: "visible", timeout: 20000 });
+    const message = await page.locator("#feedL").innerText();
+    assert.match(message, /Chargement bloqué/);
+    assert.match(message, /Le fil vidéo n’a pas répondu à temps/);
+    assert.deepEqual(pageErrors, [], "a stalled video feed should show a retry state without browser errors");
+  } finally {
+    releaseFeed();
+    await context.close();
+  }
+}
+
 async function checkSupportHistoryIsolation(browser) {
   const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 384, height: 854 }, isMobile: true, hasTouch: true });
   const page = await context.newPage();
@@ -699,6 +807,8 @@ try {
   await checkBuyerWalletHandshake(browser);
   await checkPartnerRoute(browser);
   await checkNavigationRaceWithSlowNetwork(browser);
+  await checkDirectVideoPostOpen(browser);
+  await checkVideoFeedTimeout(browser);
   await checkSupportHistoryIsolation(browser);
   await checkPrivacyConsent(browser);
   await checkAiStudio(browser);
