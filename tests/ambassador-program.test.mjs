@@ -242,3 +242,52 @@ test("une candidature approuvée ouvre le tableau de bord et ne rend plus le for
   assert.match(account, /if \(!application \|\| application\.status === "rejected" \|\| needsRulesUpdate\)/);
   assert.match(account, /heading\.textContent = "Tableau de bord Ambassadeur"/);
 });
+
+
+test("le téléphone Ambassadeur impose un préfixe +509 verrouillé et huit chiffres", () => {
+  assert.match(account, /make\("span", "\\+509", "ambassador-phone-prefix"\)/);
+  assert.match(account, /function normalizeHaitiPhoneDigits\(/);
+  assert.match(account, /phone\.maxLength\s*=\s*16/);
+  assert.match(account, /phone\.pattern\s*=\s*"\[0-9\]\{8\}"/);
+  assert.match(account, /phone\.addEventListener\("input"/);
+  assert.match(account, /phone:\s*"\\+509"\s*\+\s*phone\.value/);
+  assert.match(profileLinkMigration, /ambassador_application_guard/);
+});
+
+test("le brouillon Ambassadeur est restauré et enregistré par utilisateur", () => {
+  assert.match(account, /AMBASSADOR_DRAFT_TTL_MS\s*=\s*7\s*\*\s*24\s*\*\s*60\s*\*\s*60\s*\*\s*1000/);
+  assert.match(account, /function loadAmbassadorDraft\(/);
+  assert.match(account, /function saveAmbassadorDraft\(/);
+  assert.match(account, /localStorage\.getItem\(/);
+  assert.match(account, /localStorage\.setItem\(/);
+  assert.match(account, /valex-ambassador-draft-v1:/);
+  assert.match(account, /clearAmbassadorDraft\(user\.id\)/);
+  assert.match(account, /Brouillon enregistré sur cet appareil/);
+  assert.match(account, /Brouillon restauré/);
+});
+
+test("la validation de l’objectif compte les caractères utiles après normalisation", () => {
+  assert.match(account, /function normalizeAmbassadorText\(/);
+  assert.match(account, /normalizeAmbassadorText\(goal\.value\)/);
+  assert.match(account, /goal\.minLength\s*=\s*40/);
+  assert.match(account, /Le plan doit contenir au moins 40 caractères utiles/);
+  assert.match(profileLinkMigration, /collaboration_goal/);
+  assert.match(profileLinkMigration, /store_content_plan/);
+});
+
+test("les erreurs du formulaire Ambassadeur sont reliées au champ et au résumé rouge", () => {
+  assert.match(account, /form\.noValidate\s*=\s*true/);
+  assert.match(account, /function reportAmbassadorFieldError\(/);
+  assert.match(account, /aria-invalid/);
+  assert.match(account, /ambassador-form-error-summary/);
+  assert.match(account, /scrollIntoView/);
+  assert.match(account, /\.focus\(/);
+  assert.match(account, /\.field\.is-bad \.err/);
+});
+
+test("la section Votre objectif contient le choix et le plan concret", () => {
+  assert.match(account, /card\(projectCard\.body, "Votre objectif"/);
+  assert.match(account, /field\(objectiveCard\.body,/);
+  assert.match(account, /Objectif prioritaire/);
+  assert.match(account, /plan concret/);
+});
