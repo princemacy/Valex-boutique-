@@ -2007,7 +2007,7 @@ test("les trois animations et le chargement global flouté sont intégrés", () 
   const styles = site("loading-animations.css");
   assert.match(html, /class="va-loading-mark va-loading-mark--draw"/);
   assert.doesNotMatch(html, /va-boot-login|va-boot-trace|va-boot-word/);
-  assert.match(html, /loading-animations\.css\?v=20261210-4/);
+  assert.match(html, /loading-animations\.css\?v=20261222-nav-click1/);
   assert.match(html, /loading-animations\.js\?v=20261220-loader1/);
   assert.match(animation, /function replaceBootSplash\(\)/);
   assert.match(animation, /boot\.replaceChildren\(splash\)/);
@@ -2052,7 +2052,7 @@ test("le service worker invalide le cache précédent et précache les animation
   assert.ok(embedded.includes("/partner-dashboard.css?v=20261215-negotiation2"));
   assert.ok(embedded.includes("/partner-dashboard.js?v=20261219-session-guard1"));
   assert.ok(embedded.includes("/account-messaging.css?v=20261211-5"));
-  assert.match(worker, /"\/loading-animations\.css\?v=20261210-4"/);
+  assert.match(worker, /"\/loading-animations\.css\?v=20261222-nav-click1"/);
   assert.match(worker, /"\/loading-animations\.js\?v=20261220-loader1"/);
 });
 
