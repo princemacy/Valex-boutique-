@@ -7,7 +7,9 @@ const kobara = await readFile(new URL("../supabase/functions/valex-kobara/index.
 const timeoutMigration = await readFile(new URL("../supabase/migrations/20261216102800_buyer_wallet_10_minute_timeout.sql", import.meta.url), "utf8");
 const migration = await readFile(new URL("../supabase/migrations/20261215213219_tranzak_live_integration_20261215.sql", import.meta.url), "utf8");
 const feeConfig = await readFile(new URL("../supabase/migrations/20261215213622_tranzak_fee_configuration.sql", import.meta.url), "utf8");
-const checkout = await readFile(new URL("../site/index.html", import.meta.url), "utf8");
+const checkoutHtml = await readFile(new URL("../site/index.html", import.meta.url), "utf8");
+const checkoutCss = await readFile(new URL("../site/app.css", import.meta.url), "utf8");
+const checkout = checkoutHtml.replace('<link rel="stylesheet" href="/app.css?v=20261222-maincss1">', '<style>' + checkoutCss + '</style>');
 const worker = await readFile(new URL("../site/_worker.js", import.meta.url), "utf8");
 const wallet = await readFile(new URL("../site/buyer-wallet.js", import.meta.url), "utf8");
 

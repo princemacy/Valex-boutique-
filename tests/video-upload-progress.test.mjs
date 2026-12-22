@@ -2,7 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+const readRaw = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+const read = (path) => {
+  const content = readRaw(path);
+  return path === "site/index.html"
+    ? content.replace('<link rel="stylesheet" href="/app.css?v=20261222-maincss1">', '<style>' + readRaw("site/app.css") + '</style>')
+    : content;
+};
 
 test("le téléversement vidéo expose une progression réelle, une estimation et une annulation", () => {
   const uploader = read("site/video-upload.js");
