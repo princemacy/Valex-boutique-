@@ -1,0 +1,56 @@
+name: Ledger RLS balance trigger isolated SQL
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/migrations/*ledger_check_balanced_rls_definer.sql"
+      - "tests/sql/ledger-rls-check-*.sql"
+      - "tests/wallet-ledger-rls.test.mjs"
+      - ".github/workflows/ledger-rls-check-sql.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ledger-rls-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci_only
+          POSTGRES_DB: valex_ledger_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d valex_ledger_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: ci_only
+      PGDATABASE: valex_ledger_ci
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Prepare disposable RLS ledger schema
+        run: psql -v ON_ERROR_STOP=1 -f tests/sql/ledger-rls-check-setup.sql
+      - name: Reproduce the false imbalance before the fix
+        run: |
+          if psql -v ON_ERROR_STOP=1 -f tests/sql/ledger-rls-check-before-fix.sql; then
+            echo "ERROR: the old INVOKER trigger unexpectedly passed"
+            exit 1
+          else
+            echo "PASS: RLS hides the platform clearing line from the old trigger"
+          fi
+      - name: Apply the ledger validator security migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261222070000_ledger_check_balanced_rls_definer.sql
+      - name: Verify a balanced purchase succeeds without widening buyer reads
+        run: psql -v ON_ERROR_STOP=1 -f tests/sql/ledger-rls-check-after-fix.sql
