@@ -122,7 +122,7 @@ button.va-is-loading:disabled{opacity:1}
 .va-page-loader.is-visible{
   opacity:1;
   visibility:visible;
-  pointer-events:auto;
+  pointer-events:none;
 }
 .va-page-loader__mark{
   width:72px;

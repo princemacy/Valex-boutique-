@@ -28,7 +28,7 @@
 <link rel="stylesheet" href="/app.css?v=20261222-maincss1">
 <link rel="stylesheet" href="/valex-pro-public.css?v=20261221-mobile-stack1">
 <link rel="stylesheet" href="/account-messaging.css?v=20261211-5"><link rel="stylesheet" href="/partner-dashboard.css?v=20261215-negotiation2">
-<link rel="stylesheet" href="/loading-animations.css?v=20261210-4">
+<link rel="stylesheet" href="/loading-animations.css?v=20261222-nav-click1">
  <link rel="stylesheet" href="/navigation-haitienne.css?v=20261211-1">
 <link rel="stylesheet" href="/video-upload.css?v=20261222-upload-mobile-sticky1">
 </head>
@@ -4043,10 +4043,19 @@ Object.assign(V,{
   async myOrders(){
     topbar('back',{title:'Mes commandes'});
     if(!S.user){go('#/compte');return;}
+    const userId=S.user.id;
+    const routeToken=window.__VALEX_ROUTE_RENDER_TOKEN__||0;
+    const renderToken=V._myOrdersRenderToken=(V._myOrdersRenderToken||0)+1;
+    const isCurrent=()=>location.hash.split('?')[0]==='#/mes-commandes' &&
+      routeToken===(window.__VALEX_ROUTE_RENDER_TOKEN__||0) &&
+      renderToken===V._myOrdersRenderToken &&
+      S.user?.id===userId;
     this.set(skeleton(3,'orders'));
-    const {data,error}=await sb.from('orders').select('*, shops(name,slug,logo_url), order_items(title,qty,image_path)').eq('buyer_id',S.user.id).order('created_at',{ascending:false});
+    const {data,error}=await sb.from('orders').select('*, shops(name,slug,logo_url), order_items(title,qty,image_path)').eq('buyer_id',userId).order('created_at',{ascending:false});
+    if(!isCurrent())return;
     if(error)return fail(error,'Commandes');
     const l=data||[];
+    if(!isCurrent())return;
     this.set('<h1 class="t-h1 enter">Mes commandes</h1>'+(l.length?'<div class="plist" style="margin-top:14px">'+l.map((o,i)=>{const it=o.order_items||[];
       return '<a class="pitem" href="#/commande/'+attr(o.id)+'" style="animation-delay:'+Math.min(i,10)*.04+'s"><span class="pitem__img">'+(it[0]&&it[0].image_path?'<img src="'+attr(prodImg(it[0].image_path))+'" alt="">':ico('box'))+'</span>'+
       '<span class="pitem__b"><strong>'+esc(o.number)+' · '+esc((o.shops||{}).name||'')+'</strong><span class="t-small">'+it.map(x=>esc(x.title)+' × '+x.qty).join(', ')+'</span>'+

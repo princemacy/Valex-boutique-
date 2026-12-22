@@ -149,6 +149,10 @@ async function checkNavigationRaceWithSlowNetwork(browser) {
   let markOrdersRequested;
   const ordersRequested = new Promise((resolve) => { markOrdersRequested = resolve; });
   const pageErrors = [];
+  const observedRequests = [];
+  page.on("request", (request) => {
+    if (request.url().includes("supabase.co")) observedRequests.push(request.url());
+  });
   page.on("pageerror", (error) => pageErrors.push(error.message));
 
   await page.addInitScript(({ user }) => {
@@ -180,8 +184,7 @@ async function checkNavigationRaceWithSlowNetwork(browser) {
       body: JSON.stringify(body),
     });
 
-    if (url.pathname === "/rest/v1/orders" &&
-        (url.searchParams.get("select") || "").includes("shops(")) {
+    if (url.pathname === "/rest/v1/orders") {
       markOrdersRequested();
       await ordersGate;
       return json([]);
@@ -213,10 +216,21 @@ async function checkNavigationRaceWithSlowNetwork(browser) {
     });
     assert.equal(response?.status(), 200, "SPA should return HTTP 200");
 
-    await Promise.race([
-      ordersRequested,
-      sleep(15000).then(() => { throw new Error("Mes commandes request was not intercepted"); }),
+    const requestResult = await Promise.race([
+      ordersRequested.then(() => ({ requested: true })),
+      sleep(15000).then(async () => ({
+        requested: false,
+        state: await page.evaluate(() => ({
+          hash: location.hash,
+          title: document.querySelector("#view")?.innerText?.slice(0, 240) || "",
+          loader: Boolean(document.querySelector("#vaPageLoader.is-visible")),
+        })),
+      })),
     ]);
+    assert.equal(requestResult.requested, true,
+      "Mes commandes should issue the orders request before leaving; state=" +
+      JSON.stringify(requestResult.state || {}) + "; Supabase requests=" +
+      observedRequests.join(" | "));
     await page.waitForFunction(() => {
       const loader = document.getElementById("vaPageLoader");
       return loader && loader.classList.contains("is-visible");
