@@ -1700,7 +1700,8 @@ test("le fil vidéo ne touche plus le DOM d'une autre route après une navigatio
   assert.ok(a >= 0 && b > a, "méthode du fil vidéo trouvée");
   const feed = html.slice(a, b);
   assert.match(feed, /const routeToken=location\.hash/);
-  assert.match(feed, /if\(location\.hash!==routeToken\|\|renderSeq!==V\._skSeq\)return;/);
+  assert.match(feed, /const feedIsCurrent=\(\)=>location\.hash===routeToken&&renderSeq===V\._skSeq&&feedL\.isConnected/);
+  assert.match(feed, /if\(feedLoadTimedOut\|\|!feedIsCurrent\(\)\)return;/);
   assert.match(feed, /feedL\.innerHTML/);
 });
 
