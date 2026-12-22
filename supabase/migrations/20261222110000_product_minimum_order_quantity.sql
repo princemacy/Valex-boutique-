@@ -137,7 +137,7 @@ begin
   return query select oid, onum;
 end
 $function$
-
+;
 
 CREATE OR REPLACE VIEW public.catalog_products WITH (security_invoker = true) AS
  SELECT p.id,
