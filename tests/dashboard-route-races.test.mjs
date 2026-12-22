@@ -36,9 +36,9 @@ test("les injections asynchrones du tableau de bord vendeur sont annulées aprè
 });
 
 test("le menu vendeur ne double plus la barre mobile en affichant la navigation latérale", () => {
-  const html = read("site/index.html");
-  assert.match(html, /@media \(min-width:1100px\)\{[\s\S]*?\.shell\.vendor #tabbar\{display:none\}/);
-  assert.doesNotMatch(html, /@media \(min-width:900px\)\{\s*\.nav\{transform:none\}/);
+  const css = read("site/app.css");
+  assert.match(css, /@media \(min-width:1100px\)\{[\s\S]*?\.shell\.vendor #tabbar\{display:none\}/);
+  assert.doesNotMatch(css, /@media \(min-width:900px\)\{\s*\.nav\{transform:none\}/);
 });
 
 test("les offres VAlex Pro sont empilées et lisibles sur les écrans étroits", () => {
