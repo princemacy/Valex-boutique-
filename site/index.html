@@ -2103,7 +2103,8 @@ const V={
     const T={
       info:()=>{
         const r=rayonOf(d.category_id)||S.rayons[0];
-        return '<div class="vx-pub-general-photos">'+T.pho()+'</div>'+\n        '<div class="field"><label for="pT">Nom du produit <span class="req">*</span></label>'+
+        return '<div class="vx-pub-general-photos">'+T.pho()+'</div>'+
+        '<div class="field"><label for="pT">Nom du produit <span class="req">*</span></label>'+
         '<input type="text" id="pT" value="'+esc(d.title)+'" placeholder="Chemise en lin bleu ciel"><div class="err">Donnez un nom clair.</div>'+
         '<div class="hint">Décrivez ce que c\'est, pas ce que vous en pensez.</div></div>'+
         '<div class="field"><label for="pBar">Code-barres <span class="opt">— remplit la fiche tout seul</span></label><div class="barrow"><input id="pBar" inputmode="numeric" value="'+esc(d.barcode||'')+'" placeholder="Scannez ou tapez les chiffres">'+
