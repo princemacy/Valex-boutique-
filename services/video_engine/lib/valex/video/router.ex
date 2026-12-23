@@ -2,10 +2,10 @@ defmodule Valex.Video.Router do
   use Plug.Router
   import Plug.Conn
 
-  plug Plug.RequestId
-  plug Plug.Parsers, parsers: [:json], json_decoder: Jason, length: 16_384
-  plug :match
-  plug :dispatch
+  plug(Plug.RequestId)
+  plug(Plug.Parsers, parsers: [:json], json_decoder: Jason, length: 16_384)
+  plug(:match)
+  plug(:dispatch)
 
   get "/healthz" do
     conn
@@ -46,9 +46,15 @@ defmodule Valex.Video.Router do
 
   defp validate_payload(%{"events" => events} = body) when is_list(events) do
     cond do
-      length(events) == 0 -> {:ok, [], nil}
-      length(events) > 20 -> {:error, :too_many_events}
-      not Enum.all?(events, &valid_event?/1) -> {:error, :invalid_events}
+      length(events) == 0 ->
+        {:ok, [], nil}
+
+      length(events) > 20 ->
+        {:error, :too_many_events}
+
+      not Enum.all?(events, &valid_event?/1) ->
+        {:error, :invalid_events}
+
       true ->
         with {:ok, authorization} <- validate_authorization(body["authorization"]) do
           {:ok, Enum.uniq_by(events, & &1["id"]), authorization}
@@ -59,6 +65,7 @@ defmodule Valex.Video.Router do
   defp validate_payload(_), do: {:error, :invalid_events}
 
   defp validate_authorization(nil), do: {:ok, nil}
+
   defp validate_authorization(value) when is_binary(value) do
     if byte_size(value) <= 8_192 and String.starts_with?(value, "Bearer ") do
       {:ok, value}
@@ -68,8 +75,11 @@ defmodule Valex.Video.Router do
   end
   defp validate_authorization(_), do: {:error, :invalid_events}
 
-  defp valid_event?(%{"id" => id, "visitor" => visitor}) when is_binary(id) and is_binary(visitor) do
-    pattern = ~r/\A[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}\z/
+  defp valid_event?(%{"id" => id, "visitor" => visitor})
+       when is_binary(id) and is_binary(visitor) do
+    pattern =
+      ~r/\A[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}\z/
+
     Regex.match?(pattern, id) and Regex.match?(pattern, visitor)
   end
   defp valid_event?(_), do: false

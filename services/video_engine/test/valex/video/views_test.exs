@@ -11,10 +11,12 @@ defmodule Valex.Video.ViewsTest do
   setup do
     Process.register(self(), :video_engine_test_owner)
     Application.put_env(:valex_video_engine, :rpc_adapter, FakeRPC)
+
     on_exit(fn ->
       Application.delete_env(:valex_video_engine, :rpc_adapter)
       Process.unregister(:video_engine_test_owner)
     end)
+
     :ok
   end
 

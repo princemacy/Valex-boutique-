@@ -23,6 +23,7 @@ defmodule Valex.Video.RouterTest do
 
   test "rejects batches larger than twenty events" do
     events = Enum.map(1..21, fn _ -> %{"id" => @event_id, "visitor" => @visitor} end)
+
     conn =
       conn(:post, "/v1/views/batch", Jason.encode!(%{"events" => events}))
       |> put_req_header("content-type", "application/json")
@@ -34,6 +35,7 @@ defmodule Valex.Video.RouterTest do
 
   test "rejects malformed visitor identifiers" do
     body = %{"events" => [%{"id" => @event_id, "visitor" => "not-a-uuid"}]}
+
     conn =
       conn(:post, "/v1/views/batch", Jason.encode!(body))
       |> put_req_header("content-type", "application/json")
