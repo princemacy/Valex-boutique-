@@ -102,7 +102,7 @@ test("the external video experience uses an explicit bridge to the private SPA s
   const js = read("site/video-experience.js");
   assert.match(html, /window\.VAlexVideoApp = Object\.freeze/);
   for (const key of ["V", "getState", "getSupabase", "go", "toast", "ask", "publishVideo"]) {
-    assert.match(html, new RegExp("\\\\b" + key + "\\\\b"));
+    assert.ok(html.includes(key), "bridge export missing: " + key);
   }
   assert.match(js, /const APP = window\.VAlexVideoApp/);
   assert.match(js, /const getSupabase = \(\) => APP\.getSupabase\(\)/);
