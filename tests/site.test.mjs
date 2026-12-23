@@ -3100,3 +3100,63 @@ test("le fil vidéo s'affiche avant la reprise de modération des publications p
   assert.match(helper,/videoPostRecoveryInFlight/);
   assert.match(helper,/moderateVideoRequestWithRetry\\(\\{postId:id\\}\\)/);
 });
+test("le fil vidéo affiche son contenu avant toute reprise IA, quel que soit le mode",()=>{
+  const html=site("index.html");
+  const start=html.indexOf("async feed(startId)");
+  const end=html.indexOf("\n  async ",start+20);
+  assert.ok(start>=0&&end>start);
+  const feed=html.slice(start,end);
+  const recoveryStart=feed.indexOf("const recoverablePosts");
+  const renderAt=feed.indexOf("feedL.innerHTML=list.map");
+  assert.ok(recoveryStart>=0&&renderAt>recoveryStart);
+  assert.doesNotMatch(feed.slice(recoveryStart,renderAt),/await\s+moderateVideoRequestWithRetry\(/);
+  assert.match(feed,/scheduleVideoPostModerationRecovery\(recoverablePosts,feedIsCurrent,/);
+  assert.match(feed,/const recoveryQuery=S\.user/);
+  assert.match(feed,/recoveryPosts=recoveryResult\.data\|\|\[\]/);
+  assert.ok(feed.lastIndexOf("scheduleVideoPostModerationRecovery")>renderAt);
+  const helperStart=html.indexOf("const VIDEO_POST_RECOVERY_COOLDOWN_MS");
+  const helperEnd=html.indexOf("let autoModerationSweepShopId",helperStart);
+  const helper=html.slice(helperStart,helperEnd);
+  assert.match(helper,/requestAnimationFrame/);
+  assert.match(helper,/10\*60\*1000/);
+  assert.match(helper,/videoPostRecoveryInFlight/);
+  assert.match(helper,/sessionStorage\.getItem/);
+  assert.match(helper,/moderateVideoRequestWithRetry\(\{postId:id\}\)/);
+  assert.match(html,/Ouvrez de nouveau l’onglet Vidéos pour relancer le contrôle en arrière-plan/);
+  assert.match(html,/Ouvrez l’onglet Vidéos pour relancer le contrôle en arrière-plan/);
+});
+test("la reprise vidéo en arrière-plan ne double pas une demande et respecte le cooldown de dix minutes",async()=>{
+  const html=site("index.html");
+  const start=html.indexOf("const VIDEO_POST_RECOVERY_COOLDOWN_MS");
+  const end=html.indexOf("let autoModerationSweepShopId",start);
+  assert.ok(start>=0&&end>start);
+  const source=html.slice(start,end)+"\nglobalThis.__scheduleVideoPostModerationRecovery=scheduleVideoPostModerationRecovery;";
+  const frames=[],timers=[],calls=[],storage=new Map();
+  let refreshes=0;
+  const sandbox={
+    S:{user:{id:"owner-a"}},
+    window:{requestAnimationFrame:fn=>frames.push(fn),setTimeout:fn=>{timers.push(fn);return timers.length;}},
+    sessionStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value)},
+    moderateVideoRequestWithRetry:async({postId})=>{calls.push(postId);return {published:true};},
+    console,Date,Number,Set,String,Array
+  };
+  vm.runInNewContext(source,sandbox,{timeout:1000});
+  const posts=[
+    {id:"mine-pending",user_id:"owner-a",moderation_status:"pending"},
+    {id:"mine-technical",user_id:"owner-a",moderation_status:"quarantined",moderation_categories:["technical_review"]},
+    {id:"mine-other-quarantine",user_id:"owner-a",moderation_status:"quarantined",moderation_categories:["policy"]},
+    {id:"other-user",user_id:"owner-b",moderation_status:"pending"}
+  ];
+  sandbox.__scheduleVideoPostModerationRecovery(posts,()=>true,()=>refreshes++);
+  assert.equal(calls.length,0,"la reprise ne démarre pas dans le chemin synchrone du rendu");
+  assert.equal(frames.length,1,"la reprise attend le prochain frame");
+  frames.shift()();
+  assert.equal(timers.length,1,"la reprise démarre ensuite dans une tâche différée");
+  await timers.shift()();
+  assert.deepEqual(calls,["mine-pending","mine-technical"]);
+  assert.equal(refreshes,1,"le fil est actualisé si une vidéo est publiée");
+  sandbox.__scheduleVideoPostModerationRecovery(posts,()=>true,()=>refreshes++);
+  frames.shift()();
+  await timers.shift()();
+  assert.deepEqual(calls,["mine-pending","mine-technical"],"une seconde ouverture dans les dix minutes ne déclenche pas de nouvelle requête Gemini");
+});
