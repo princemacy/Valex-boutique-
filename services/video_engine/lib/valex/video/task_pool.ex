@@ -33,7 +33,7 @@ defmodule Valex.Video.TaskPool do
   end
 
   @impl true
-  def handle_call({:run, [] , _authorization}, _from, state) do
+  def handle_call({:run, [], _authorization}, _from, state) do
     {:reply, %{accepted: 0, counted: 0, counted_ids: [], failed_ids: []}, state}
   end
 
