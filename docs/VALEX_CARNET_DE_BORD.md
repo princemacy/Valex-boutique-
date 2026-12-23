@@ -1384,3 +1384,13 @@ Aucune migration, donnée de compte/commande, transaction, solde ou paiement ré
 - VAlex Worker UI smoke tests : validation réussie et smoke Playwright/Chromium réussi après démarrage du Worker local réel.
 - PR #394 reste en brouillon. Le fait que la migration soit réussie sur PostgreSQL jetable ne vaut pas autorisation de la jouer sur Supabase production.
 - Aucun compte, fil, message, pièce jointe, préférence de confidentialité, solde, commande ou paiement réel n’a été modifié. Aucun merge sur main ni déploiement Cloudflare.
+
+**Revue sécurité complémentaire et validation — commit applicatif ad38cad364c8b9da267128aa1690f1fc8af67891 :**
+- La recherche de contacts échappe explicitement les caractères %, _ et antislash dans les préfixes texte ; ces caractères ne peuvent plus servir de jokers LIKE pour élargir artificiellement les résultats.
+- Le smoke SQL PostgreSQL 17 inclut deux scénarios (%%, __) qui doivent renvoyer zéro résultat en l'absence de profils dont le nom commence littéralement par ces caractères.
+- La fonction trigger-only chat_enforce_first_contact_limit() a un search_path explicite et son exécution est révoquée aux rôles clients ; elle est exécutée uniquement par le trigger existant.
+- Verify : 478/478 tests réussis, 0 échec ; audit CSP/secret, syntaxe et type-check réussis.
+- Chat V2 isolated PostgreSQL : réussi, avec migration et fixture sur PostgreSQL 17 jetable ; scénarios SQL ciblés 3/3.
+- Partner migration isolated SQL : trois jobs réussis ; AI quota isolated PostgreSQL : réussi.
+- VAlex Worker UI smoke tests : validation réussie et smoke Playwright/Chromium réussi sur le Worker local.
+- PR #394 reste en brouillon ; aucun merge, aucun déploiement Cloudflare et aucune application de migration en production.
