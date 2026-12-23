@@ -50,6 +50,7 @@ test("le module garde les envois idempotents et utilise le stockage privé chat-
   assert.match(module, /storage\.from\("chat-media"\)\.createSignedUrl/);
   assert.match(module, /chat_mark_read_until/);
   assert.match(module, /chat_mark_delivered_until/);
+  assert.match(module, /sessionStorage\.setItem\("valex_inb", "notif"\)[\s\S]*?ctx\.go\("#\/messages"\)/);
   assert.match(module, /window\.removeEventListener\("hashchange", cleanup\)/);
 });
 
