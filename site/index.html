@@ -31,6 +31,7 @@
 <link rel="stylesheet" href="/loading-animations.css?v=20261222-nav-click1">
  <link rel="stylesheet" href="/navigation-haitienne.css?v=20261211-1">
 <link rel="stylesheet" href="/video-upload.css?v=20261222-upload-mobile-sticky1">
+<link rel="stylesheet" href="/video-experience.css?v=20261223-video-library1">
 </head>
 <body>
 
@@ -3603,7 +3604,7 @@ Object.assign(V,{
       }else{
         const [productRows,postRows,followRows,creatorRows,recoveryResult]=await Promise.all([
           fetchCatalog({limit:24}),
-          sb.from('video_posts').select('id,views,user_id,shop_id,product_id,title,category,caption,author_name,author_avatar_url,storage_path,created_at,moderation_status,moderation_categories,shops!video_posts_shop_id_fkey(name,slug,logo_url)').order('created_at',{ascending:false}).limit(24).then(r=>{if(r.error)throw r.error;return r.data||[];}),
+          sb.from('video_posts').select('id,views,user_id,shop_id,product_id,title,category,caption,author_name,author_avatar_url,storage_path,created_at,moderation_status,moderation_categories,shops!video_posts_shop_id_fkey(name,slug,logo_url)').eq('moderation_status','published').order('created_at',{ascending:false}).limit(24).then(r=>{if(r.error)throw r.error;return r.data||[];}),
           myFollows(),
           myCreatorFollows(),
           recoveryQuery
@@ -3734,8 +3735,8 @@ Object.assign(V,{
       const author=(isProduct||(p.shop_id&&shopSlug))?'<a class="feed__shop" href="#/boutique/'+attr(shopSlug||'')+'">':'<div class="feed__shop">';
       const authorEnd=(isProduct||(p.shop_id&&shopSlug))?'</a>':'</div>';
       return '<section class="feed__item" data-id="'+attr(id)+'" data-kind="'+(isProduct?'product':'post')+'" data-feed-algo="'+(p.feed_algorithm?'1':'0')+'" data-feed-type="'+(isProduct?'product':'video')+'">'+
-        '<video class="feed__vid" src="'+attr(video)+'"'+(thumb?' poster="'+attr(thumb)+'"':'')+' muted loop playsinline preload="none"></video><div class="feed__shade"></div>'+
-        '<button class="feed__sound" aria-label="Activer ou couper le son">'+ico('sound',2)+'</button>'+
+        '<video class="feed__vid" src="'+attr(video)+'"'+(thumb?' poster="'+attr(thumb)+'"':'')+' muted autoplay loop playsinline preload="none"></video><div class="feed__shade"></div>'+
+        
         '<div class="feed__side">'+
         (isProduct?'<button class="feed__btn'+(favs.includes(id)?' is-on':'')+'" data-fav="'+attr(id)+'" data-on="'+(favs.includes(id)?1:0)+'"><span>'+ico('heart',2)+'</span><b>Favori</b></button>':'')+
         (!isProduct?'<button class="feed__btn" data-share="'+attr(id)+'" data-kind="post"><span>'+ico('share',2)+'</span><b>Partager</b></button>':'<button class="feed__btn" data-share="'+attr(id)+'" data-kind="product"><span>'+ico('share',2)+'</span><b>Partager</b></button>')+
@@ -3810,7 +3811,7 @@ Object.assign(V,{
         if(delta>0&&delta<=1200)state.watchMs+=Math.min(delta,800);
         if(state.watchMs>=2200&&!publicVideoCounted.has(id)){
           publicVideoCounted.add(id);clearInterval(state.timer);state.timer=null;
-          countContentView('video',id);
+          if(window.VAlexVideoViews)window.VAlexVideoViews.record(id,visitorKey,item);else countContentView('video',id);
         }
       },500);
     };
@@ -3829,7 +3830,7 @@ Object.assign(V,{
     $$('.feed__item').forEach(s=>io.observe(s));
     $$('.feed__sound').forEach(b=>b.onclick=()=>{const v=b.closest('.feed__item').querySelector('video');v.muted=!v.muted;b.classList.toggle('is-on',!v.muted);});
     let videoTapTimer=null,lastVideoTap=0,lastVideoTapItem=null;
-    $$$('.feed__vid').forEach(v=>v.onclick=()=>{
+    $$('.feed__vid').forEach(v=>v.onclick=()=>{
       const nowTap=Date.now(),item=v.closest('.feed__item');
       if(item===lastVideoTapItem&&nowTap-lastVideoTap<280){
         clearTimeout(videoTapTimer);
@@ -6085,6 +6086,9 @@ async function moderateVideoRequestWithRetry(body){
   return lastData||{status:'quarantined',published:false,code:'auto_retry_exhausted'};
 }
 async function publishVideo(){
+  const draftToRestore=window.__VALEX_VIDEO_DRAFT_RESTORE__||null;
+  window.__VALEX_VIDEO_DRAFT_RESTORE__=null;
+  let draftSaved=false;
   if(!S.user){
     if(await ask({title:'Publier une vidéo',body:'<p>Connectez-vous à votre compte VAlex pour publier une vidéo. Aucune boutique n’est nécessaire.</p>',ok:'Se connecter',cancel:'Plus tard'}))go('#/compte');
     return;
@@ -6114,9 +6118,10 @@ async function publishVideo(){
       '<video id="videoPreview" controls playsinline muted preload="metadata" hidden></video>'+
       '<input type="file" id="vpFile" accept="video/mp4,video/webm,video/quicktime" hidden>'+
       '<div class="va-video-file-status" id="vpFileName">MP4, WebM ou MOV — 30 Mo maximum. Choisissez une vidéo pour afficher son aperçu avant publication.</div>'+
+      '<button class="btn va-video-draft-save" type="button" id="vpSaveDraft">Enregistrer comme brouillon sur cet appareil</button>'+
     '</div>';
 
-  const publishDialog=ask({title:'Publier une vidéo',body,ok:'Publier',cancel:false,className:'va-video-publish'});
+  const publishDialog=ask({title:'Publier une vidéo',body,ok:'Publier',cancel:'Fermer',className:'va-video-publish'});
   let selectedVideoFile=null,previewUrl=null,productsLoaded=!canPublishProduct,productLoadFailed=false;
   const preview=$('#videoPreview'),videoName=$('#vpFileName'),typeSelect=$('#vpType');
   const productField=$('#videoProductField'),productSelect=$('#videoProductSelect'),productHint=$('#videoProductHint');
@@ -6130,7 +6135,7 @@ async function publishVideo(){
     if(productField)productField.hidden=!productMode;
   };
   const setVideoFile=input=>{
-    const file=input&&input.files&&input.files[0];if(!file)return;
+    const file=(typeof File!=='undefined'&&input instanceof File)?input:(input&&input.files&&input.files[0]);if(!file)return;
     selectedVideoFile=file;
     if(previewUrl)URL.revokeObjectURL(previewUrl);
     previewUrl=URL.createObjectURL(file);
@@ -6145,7 +6150,7 @@ async function publishVideo(){
       preview.load();
     }
     if(videoName)videoName.textContent=file.name+' · '+(file.size/1048576).toFixed(1)+' Mo — aperçu prêt';
-    input.removeAttribute('capture');
+    if(input&&typeof input.removeAttribute==='function')input.removeAttribute('capture');
     updatePublishState();
   };
   const chooseVideo=camera=>{
@@ -6207,8 +6212,49 @@ async function publishVideo(){
       updatePublishState();
     }
   };
-  if(canPublishProduct)loadProducts();
+  if(canPublishProduct)await loadProducts();
+  if(draftToRestore){
+    const titleInput=$('#vpTitle'),captionInput=$('#vpCaption');
+    if(titleInput)titleInput.value=draftToRestore.title||'';
+    if(captionInput)captionInput.value=draftToRestore.caption||'';
+    if(typeSelect){
+      const restoreProduct=draftToRestore.publicationType==='product'&&canPublishProduct&&!productLoadFailed;
+      typeSelect.value=restoreProduct?'product':'general';
+      typeSelect.dispatchEvent(new Event('change'));
+      if(draftToRestore.publicationType==='product'&&!restoreProduct)toast('La vidéo sera reprise en mode général : la boutique ou le produit choisi n’est plus disponible.');
+    }
+    if(draftToRestore.requestedProductId&&productSelect)productSelect.value=draftToRestore.requestedProductId;
+    if(draftToRestore.file)setVideoFile(draftToRestore.file);
+  }
   updatePublishState();
+  const draftSaveButton=$('#vpSaveDraft');
+  if(draftSaveButton)draftSaveButton.onclick=async()=>{
+    if(!selectedVideoFile)return toast('Choisissez d’abord une vidéo à conserver.');
+    if(selectedVideoFile.size<=0||selectedVideoFile.size>30*1024*1024)return toast('Le fichier doit faire entre 1 octet et 30 Mo.');
+    if(!window.VAlexVideoDraftStore)return toast('Le stockage local des brouillons n’est pas disponible sur ce navigateur.');
+    draftSaveButton.disabled=true;
+    try{
+      const draftId=crypto.randomUUID();
+      const draft={
+        id:draftId,userId:S.user.id,title:($('#vpTitle')?.value||'').trim(),
+        caption:($('#vpCaption')?.value||'').trim(),fileName:selectedVideoFile.name||'video',
+        mimeType:selectedVideoFile.type||'application/octet-stream',fileSize:selectedVideoFile.size,
+        publicationType:typeSelect?.value==='product'?'product':'general',
+        requestedProductId:typeSelect?.value==='product'?(productSelect?.value||null):null,
+        shopId:eligibleShop,createdAt:new Date().toISOString(),file:selectedVideoFile
+      };
+      if(draft.publicationType==='product'&&!draft.requestedProductId)return toast('Choisissez le produit exact avant d’enregistrer ce brouillon.');
+      await window.VAlexVideoDraftStore.put(draftId,draft);
+      draftSaved=true;
+      toast('Brouillon enregistré sur cet appareil.');
+      const closeButton=$('#mdFoot [data-a="0"]');
+      if(closeButton)closeButton.click();
+      else $('#modal [data-close]')?.click();
+    }catch(saveError){
+      console.warn('[VAlex] sauvegarde brouillon vidéo',saveError);
+      toast('Le brouillon n’a pas pu être enregistré. Votre fichier original reste intact.');
+    }finally{draftSaveButton.disabled=false;}
+  };
 
   const ok=await publishDialog;
   const publicationType=(typeSelect?.value||'').trim();
@@ -6218,6 +6264,7 @@ async function publishVideo(){
   const file=selectedVideoFile||$('#vpFile')?.files?.[0];
   if(preview){preview.pause();preview.removeAttribute('src');preview.onloadedmetadata=null;preview.load();}
   if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl=null;}
+  if(!ok&&draftSaved)return;
   if(!ok)return;
   if(publicationType!=='product'&&publicationType!=='general')return toast('Choisissez le type de publication.');
   if(publicationType==='product'&&!eligibleShop)return toast('Une boutique approuvée et active est nécessaire pour publier une vidéo de produit.');
@@ -6263,6 +6310,10 @@ async function publishVideo(){
     toast('Téléversement sécurisé en cours…');
     await uploadR2Video(file,'post',postId,contentType);
     uploadConfirmed=true;
+    if(draftToRestore&&draftToRestore.id){
+      await window.VAlexVideoDraftStore?.remove(draftToRestore.id);
+      toast('Brouillon envoyé. Le fichier local a été libéré.');
+    }
     const moderation=await moderateVideoRequestWithRetry({postId});
     let finalMessage='', finalMode='pending';
     if(moderation?.status==='published'){
@@ -11291,6 +11342,16 @@ start().catch(error=>{
   bootFail('VAlex n’a pas pu démarrer',error&&error.message?error.message:'Une erreur a interrompu le chargement. Vérifiez votre connexion puis réessayez.');
 });
 
+window.VAlexVideoApp = Object.freeze({
+  V,
+  getState: () => S,
+  getSupabase: () => sb,
+  go,
+  toast,
+  ask,
+  publishVideo
+});
+
 })();
 </script>
 <script src="/video-upload.js?v=20261222-upload-durable1" defer></script>
@@ -11324,5 +11385,6 @@ start().catch(error=>{
 
  <script src="/navigation-haitienne.js?v=20261211-1" defer></script>
 <script src="/chat-viewport.js?v=20261211-2" defer></script>
+<script src="/video-experience.js?v=20261223-video-library1" defer></script>
 </body>
 </html>
