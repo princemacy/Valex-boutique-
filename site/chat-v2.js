@@ -227,7 +227,7 @@ export async function renderInbox(ctx) {
   const notificationsButton = document.getElementById("vchat2ShowNotifications");
   notificationsButton && notificationsButton.addEventListener("click", () => {
     sessionStorage.setItem("valex_inb", "notif");
-    ctx.go("#/notifications");
+    ctx.go("#/messages");
   });
   const touchPresence = () => {
     if (!document.hidden) ctx.sb.rpc("chat_touch_presence").catch(() => {});
