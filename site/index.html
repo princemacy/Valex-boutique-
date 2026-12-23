@@ -3560,13 +3560,13 @@ Object.assign(V,{
     }
     let products=[],posts=[],fol=[],creatorFol=[],algorithmRows=null,recoveryPosts=[],pinnedOpenPost=null;
     try{
+      const recoveryQuery=S.user
+        ?sb.from('video_posts').select('id,user_id,created_at,moderation_status,moderation_categories')
+          .eq('user_id',S.user.id).in('moderation_status',['pending','quarantined'])
+          .lt('created_at',new Date(Date.now()-5*60*1000).toISOString())
+          .order('created_at',{ascending:true}).limit(5)
+        :Promise.resolve({data:[],error:null});
       if(algorithmFeed){
-        const recoveryQuery=S.user
-          ?sb.from('video_posts').select('id,user_id,created_at,moderation_status,moderation_categories')
-            .eq('user_id',S.user.id).in('moderation_status',['pending','quarantined'])
-            .lt('created_at',new Date(Date.now()-5*60*1000).toISOString())
-            .order('created_at',{ascending:true}).limit(5)
-          :Promise.resolve({data:[],error:null});
         const [rankedResult,followRows,creatorRows,recoveryResult]=await Promise.all([
           sb.rpc('feed_get',{p_limit:24,p_types:['video','product'],p_visitor:visitorKey}),
           myFollows(),
@@ -3601,12 +3601,16 @@ Object.assign(V,{
         }
         fol=followRows;creatorFol=creatorRows;recoveryPosts=recoveryResult.data||[];
       }else{
-        [products,posts,fol,creatorFol]=await Promise.all([
+        const [productRows,postRows,followRows,creatorRows,recoveryResult]=await Promise.all([
           fetchCatalog({limit:24}),
           sb.from('video_posts').select('id,views,user_id,shop_id,product_id,title,category,caption,author_name,author_avatar_url,storage_path,created_at,moderation_status,moderation_categories,shops!video_posts_shop_id_fkey(name,slug,logo_url)').order('created_at',{ascending:false}).limit(24).then(r=>{if(r.error)throw r.error;return r.data||[];}),
           myFollows(),
-          myCreatorFollows()
+          myCreatorFollows(),
+          recoveryQuery
         ]);
+        if(recoveryResult.error)throw recoveryResult.error;
+        products=productRows;posts=postRows;fol=followRows;creatorFol=creatorRows;
+        recoveryPosts=recoveryResult.data||[];
         if(startId&&viewMode==='pour'&&!(posts||[]).some(p=>p.id===startId)){
           const directResult=await sb.from('video_posts')
             .select('id,views,user_id,shop_id,product_id,title,category,caption,author_name,author_avatar_url,storage_path,created_at,moderation_status,moderation_categories,shops!video_posts_shop_id_fkey(name,slug,logo_url)')
@@ -3623,13 +3627,10 @@ Object.assign(V,{
       const retry=$('#feedRetry');if(retry)retry.onclick=()=>this.feed(startId);return;
     }
     if(feedLoadTimedOut||!feedIsCurrent())return;
-    const recoveryCutoff=Date.now()-5*60*1000;
-    const recoverySource=algorithmFeed?recoveryPosts:posts;
-    const recoverablePosts=(recoverySource||[]).filter(p=>{
-      if(!S.user||p.user_id!==S.user.id||new Date(p.created_at).getTime()>recoveryCutoff)return false;
-      return p.moderation_status==='pending'||
-        (p.moderation_status==='quarantined'&&Array.isArray(p.moderation_categories)&&p.moderation_categories.includes('technical_review'));
-    }).slice(0,5);
+    const recoverablePosts=(recoveryPosts||[]).filter(p=>
+      p.moderation_status==='pending'||
+      (p.moderation_status==='quarantined'&&Array.isArray(p.moderation_categories)&&p.moderation_categories.includes('technical_review'))
+    );
     posts=(posts||[]).filter(p=>p.moderation_status==='published');
     if(viewMode==='mes-videos'){
       products=S.shop?products.filter(p=>p.shop_id===S.shop.id):[];
@@ -6276,9 +6277,9 @@ async function publishVideo(){
     }else if(moderation?.status==='rejected'){
       finalMode='error'; finalMessage='La vidéo n’a pas été publiée : elle ne respecte pas les règles de contenu VAlex.';
     }else if(moderation?.code==='moderation_request_timeout'){
-      finalMessage='La vidéo a bien été reçue. Le contrôle automatique prend plus de temps que prévu ; elle reste privée et sera reprise automatiquement. Ne renvoyez pas le même fichier.';
+      finalMessage='La vidéo a bien été reçue et reste privée. Ouvrez de nouveau l’onglet Vidéos pour relancer le contrôle en arrière-plan. Ne renvoyez pas le même fichier.';
     }else{
-      finalMessage='Vidéo reçue. Elle reste privée pendant la reprise du contrôle automatique.';
+      finalMessage='Vidéo reçue. Elle reste privée. Ouvrez l’onglet Vidéos pour relancer le contrôle en arrière-plan ; ne renvoyez pas le même fichier.';
     }
     window.VAlexVideoUploadFinish?.(postId,finalMessage,finalMode);
     toast(finalMessage);
