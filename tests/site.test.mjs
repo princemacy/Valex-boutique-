@@ -2659,7 +2659,7 @@ test("les photos générales et les photos de variantes sont séparées dans deu
   assert.match(html, /function bindVariantPhotoManager\(\)/);
   assert.match(html, /id="vxVariantPhotoTarget"/);
   assert.match(html, /id="vxVariantPhotoInput"/);
-  assert.match(html, /filter\(entry=>!entry\.im\.variant_id\)/);
+  assert.match(worker, /filter\(entry=>!entry\.im\.variant_id\)/);
   assert.match(css, /\.vx-variant-photo-manager__gallery/);
   assert.doesNotMatch(worker, /shotvariant/);
   assert.doesNotMatch(worker, /shot__variant-field/);
