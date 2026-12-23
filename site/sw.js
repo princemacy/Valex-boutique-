@@ -9,7 +9,7 @@
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
 // Invalidation du shell : indication de solde dans la réservation publicitaire.
-const CACHE = "valex-static-v92";
+const CACHE = "valex-static-v93";
 const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
 const PUBLIC_IMAGE_CACHE_LIMIT = 50;
 const PUBLIC_IMAGE_MAX_BYTES = 1000000;
@@ -19,7 +19,7 @@ const OFFLINE_SHELL = "/";
 
 const PRECACHE = [
   "/",
-  "/app.css?v=20261222-ambassador-form1",
+  "/app.css?v=20261222-product-wizard3",
   "/img/b_fond.webp?v=20261222-maincss1",
   "/img/basket.webp?v=20261222-maincss1",
   "/img/r_chaussures.webp?v=20261222-maincss1",
