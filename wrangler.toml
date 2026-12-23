@@ -40,6 +40,4 @@ class_name = "ValexVideoEngine"
 type = "durable-object"
 storage = "sqlite"
 
-[[migrations]]
-tag = "valex-video-engine-v1"
-new_sqlite_classes = ["ValexVideoEngine"]
+# Wrangler manages the exported SQLite Durable Object class through [exports].
