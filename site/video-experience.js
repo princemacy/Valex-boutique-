@@ -181,6 +181,8 @@
     const previousHandler = button.onclick;
     if (typeof previousHandler === "function") {
       button.onclick = async function (event) {
+        event.preventDefault();
+        event.stopPropagation();
         await previousHandler.call(this, event);
         if (this.dataset.on === "1" || this.classList.contains("is-on")) {
           this.classList.add("feed__creator-plus--done");
@@ -315,7 +317,7 @@
     SELECT_ALL("[data-vl-tab]", root || document).forEach((button) => {
       button.addEventListener("click", () => {
         setLibraryTab(button.dataset.vlTab);
-        V.feed("mes-videos");
+        V.feed(button.dataset.vlTab);
       });
     });
 
@@ -463,7 +465,7 @@
   const originalFeed = V.feed;
   V.feed = async function videoExperienceFeed(startId) {
     const mode = typeof startId === "string" ? startId : "";
-    if (["mes-videos", "enregistrees", "aimees", "brouillons"].includes(mode)) {
+    if (["mes-videos", "published", "waiting", "liked", "saved", "drafts", "enregistrees", "aimees", "brouillons"].includes(mode)) {
       return renderLibrary.call(this, mode);
     }
     const result = await originalFeed.call(this, startId);
@@ -478,7 +480,7 @@
       const actions = SELECT("#view .profile-actions");
       if (actions && !SELECT("[data-open-video-library]", actions)) {
         actions.insertAdjacentHTML("afterbegin",
-          '<a class="btn btn--wide" data-open-video-library href="#/videos/mes-videos">Mes vidéos · Brouillons · Enregistrées</a>');
+          '<a class="btn btn--wide" data-open-video-library href="#/videos/published">Mes vidéos · Brouillons · Enregistrées</a>');
       }
     }
     return result;

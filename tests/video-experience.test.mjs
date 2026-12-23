@@ -75,3 +75,16 @@ test("new video assets are linked and included in the new PWA cache", () => {
   assert.match(worker, /valex-static-v95/);
   assert.match(worker, /video-experience\.css\?v=20261223-video-library1/);
 });
+
+test("the profile entry always opens the published-video tab, while other categories keep their own route", () => {
+  const js = read("site/video-experience.js");
+  assert.match(js, /href="#\/videos\/published"/);
+  assert.match(js, /V\.feed\(button\.dataset\.vlTab\)/);
+  assert.match(js, /"published", "waiting", "liked", "saved", "drafts"/);
+});
+
+test("the creator follow badge stays inside the avatar without triggering the profile link", () => {
+  const js = read("site/video-experience.js");
+  assert.match(js, /event\.preventDefault\(\)/);
+  assert.match(js, /event\.stopPropagation\(\)/);
+});
