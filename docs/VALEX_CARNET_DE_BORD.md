@@ -1285,3 +1285,51 @@ Aucune migration, donnée de compte/commande, transaction, solde ou paiement ré
 - Aucun produit réel, commande, paiement, solde, transaction ou schéma Supabase n’a été modifié par les tests.
 - Le nettoyage se déclenche uniquement lors d’un prochain envoi bloqué par le quota, après publication de cette correction. Le diagnostic n’a pas supprimé les 20 anciens objets.
 - Le smoke test automatisé couvre le Worker et les parcours responsives généraux; il ne remplace pas la recette finale du formulaire photo connecté sur le téléphone Android du propriétaire.
+
+
+## Correction P1 — 22 décembre 2026 : formulaire produit en trois étapes, photos par variante et minimum de commande (PR en préparation)
+
+**Demande issue des captures du formulaire vendeur :**
+- Retirer le supplément de prix facultatif par couleur.
+- Corriger l’import des photos associées aux variantes.
+- Ajouter un minimum facultatif de pièces par commande.
+- Réduire les textes et commandes à l’écran, sans supprimer les règles de stock, les prix de variantes ni les tarifs de lots.
+- Passer le parcours de six à trois étapes et corriger le retour de défilement au bas de page après « Continuer ».
+
+**Diagnostic :**
+- La base de production ne contenait pas de colonne `minimum_order_quantity`. `max_per_buyer` est un plafond par acheteur et ne constitue pas un minimum.
+- La sélection de plusieurs photos par produit existait déjà; le point fragile était le parcours de photos propres aux variantes, avec un sélecteur et un import répétés dans chaque carte.
+- Le Worker réécrivait lui aussi l’interface du formulaire; les changements ont donc été synchronisés entre le HTML de base et ses remplacements.
+- Deux commits ajoutés sur `main` par Claude pendant cette tâche conservent la reprise de page et les brouillons locaux. La branche finale a été recréée depuis ce `main` récent pour préserver cette fonction.
+
+**Interface proposée :**
+1. **Produit** — photos générales, nom, catégorie et description.
+2. **Variantes** — options, tailles/modèles, couleurs, prix, stock et photos ciblées.
+3. **Vente** — prix, livraison et minimum facultatif de pièces.
+
+- Le compteur est désormais « Étape 1 sur 3 » dès le premier rendu.
+- « Continuer » fait défiler le conteneur réellement scrollable vers le haut de la nouvelle étape (`#cmain` si nécessaire, sinon la fenêtre).
+- Le bloc « Une couleur coûte plus cher ? » est retiré. Les prix par variante restent disponibles.
+- Les prix de lot/carton sont conservés mais repliés dans « Tarifs de lots — facultatif ».
+- Les explications longues du configurateur sont raccourcies.
+
+**Photos des variantes :**
+- Un seul sélecteur permet de choisir la variante cible et d’importer plusieurs images.
+- La cible est capturée avant les opérations asynchrones; les clés temporaires `new:index` sont conservées jusqu’à la création des variantes, puis converties en vrais identifiants par le mécanisme de persistance existant.
+- La galerie générale n’affiche que les photos sans variante. Les photos de variante restent visibles dans le gestionnaire central.
+- La limite de 8 photos par produit, le mécanisme d’upload, le staging/modération et la récupération contrôlée du quota quotidien sont conservés.
+
+**Minimum de pièces :**
+- Migration `20261222110000_product_minimum_order_quantity.sql` : ajout de `products.minimum_order_quantity`, nullable, avec contrainte `NULL ou entier >= 1`.
+- La vue `catalog_products` expose le champ sans retirer ses colonnes existantes.
+- `place_order` totalise les quantités de toutes les variantes du même produit et refuse une commande insuffisante avant l’insertion de la commande et toute réservation de stock.
+- Le formulaire vendeur enregistre le minimum; les fiches produit l’affichent; les ajouts au panier tiennent compte des quantités déjà présentes dans d’autres variantes; le panier et le checkout avertissent et bloquent si le minimum n’est pas atteint.
+- Les produits dont le champ est `NULL` gardent le comportement actuel.
+
+**Fichiers et validations préparés :**
+- `site/index.html`, `site/_worker.js`, `site/app.css`, `site/sw.js`, `site/_headers`.
+- Cache PWA passé de `valex-static-v92` à `valex-static-v93`; CSS versionné `20261222-product-wizard3`.
+- Service Worker embarqué synchronisé dans le Worker Cloudflare.
+- Hash CSP recalculé et synchronisé entre `site/_headers` et `site/_worker.js`.
+- Simulation des 40 remplacements du Worker sur le HTML courant : toutes les ancres sont trouvées; le rendu simulé contient trois étapes, le gestionnaire photo central, le retrait de l’import par carte et les tarifs de lots repliés.
+- Tests ajoutés/mis à jour pour le parcours, les photos, le minimum SQL, le panier et le cache PWA. La validation CI complète et la publication restent à confirmer avant fusion.
