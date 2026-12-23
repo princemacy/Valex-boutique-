@@ -630,7 +630,7 @@ async function renderAmbassadorSection(page, client, user, application) {
     termsAccepted.type = "checkbox";
     termsAccepted.checked = saved.partnership_rules_accepted === true && saved.partnership_rules_version === RULES_VERSION;
     termsAccepted.required = true;
-    add(termsRow, make("span", "J’ai lu, compris et j’accepte les Règles de partenariat Ambassadeur VAlex, version "+RULES_VERSION+". Je comprends qu’une candidature acceptée ne garantit ni partenariat avec une boutique ni revenu."));
+    add(termsRow, make("span", "J’ai lu, compris et j’accepte les Règles de partenariat Ambassadeur VAlex. Je comprends qu’une candidature acceptée ne garantit ni partenariat avec une boutique ni revenu."));
 
     if (application?.review_note) message(form, "Précision demandée par VAlex : " + application.review_note, "warning");
     const timing = add(form, make("div", null, "valex-status info"));

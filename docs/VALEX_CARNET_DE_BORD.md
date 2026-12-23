@@ -1333,3 +1333,12 @@ Aucune migration, donnée de compte/commande, transaction, solde ou paiement ré
 - Hash CSP recalculé et synchronisé entre `site/_headers` et `site/_worker.js`.
 - Simulation des 40 remplacements du Worker sur le HTML courant : toutes les ancres sont trouvées; le rendu simulé contient trois étapes, le gestionnaire photo central, le retrait de l’import par carte et les tarifs de lots repliés.
 - Tests ajoutés/mis à jour pour le parcours, les photos, le minimum SQL, le panier et le cache PWA. La validation CI complète et la publication restent à confirmer avant fusion.
+
+
+## Complément L6 — 22 décembre 2026 : identifiant technique des règles masqué
+
+- Le libellé public de la case d’acceptation ne montre plus l’identifiant technique `2026-12-18-v2`; il indique simplement l’acceptation des Règles de partenariat Ambassadeur VAlex.
+- La constante interne `RULES_VERSION`, le contrôle de version et l’enregistrement `partnership_rules_version` sont conservés. La preuve de la version acceptée n’est donc pas supprimée.
+- L’examen du texte statique des règles n’a pas révélé de donnée personnelle directement identifiable dans les paragraphes. Aucun contenu métier des règles ni aucune donnée de candidature n’a été modifié.
+- Le test de régression vérifie simultanément l’absence de l’identifiant dans le libellé visible et le maintien de la version dans l’enregistrement de consentement.
+- Correctif isolé proposé dans la PR #393. La fusion et le déploiement ne sont pas considérés comme acquis tant que les contrôles GitHub et la vérification de production ne sont pas terminés.
