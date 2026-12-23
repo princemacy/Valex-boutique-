@@ -53,15 +53,20 @@ test("view batches use the existing Supabase counter through a bounded Elixir se
   const js = read("site/video-experience.js");
   const worker = read("site/_worker.js");
   const elixir = read("services/video_engine/lib/valex/video/views.ex");
+  const pool = read("services/video_engine/lib/valex/video/task_pool.ex");
   const router = read("services/video_engine/lib/valex/video/router.ex");
   assert.match(js, /\/api\/video\/views\/batch/);
   assert.match(js, /fallbackViewCounts/);
   assert.match(worker, /videoViewsBatch/);
   assert.match(worker, /mediaIdentity\(req\)/);
-  assert.match(elixir, /@max_concurrency 8/);
-  assert.match(elixir, /Task\.Supervisor\.async_stream_nolink/);
+  assert.match(elixir, /Valex\.Video\.TaskPool\.run/);
+  assert.match(pool, /@max_concurrency 8/);
+  assert.match(pool, /@max_pending_events 40/);
+  assert.match(pool, /Task\.Supervisor\.async_nolink/);
+  assert.match(pool, /task_timeout/);
   assert.match(elixir, /count_content_view/);
   assert.match(router, /x-valex-video-secret/);
+  assert.match(router, /json_error\(conn, 503, "engine_busy"\)/);
 });
 
 test("new video assets are linked and included in the new PWA cache", () => {

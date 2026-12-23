@@ -1,50 +1,11 @@
 defmodule Valex.Video.Views do
   @moduledoc """
-  Bounded OTP fan-out for video view events.
-  Supabase remains authoritative and owns per-user/per-visitor daily deduplication.
+  Routes video-view batches through the shared bounded OTP task pool.
+  Supabase remains authoritative for visibility, rate limits, and deduplication.
   """
 
-  @max_concurrency 8
-  @timeout_ms 5_000
-
   def process(events, authorization) when is_list(events) do
-    if events == [] do
-      %{accepted: 0, counted: 0, counted_ids: [], failed_ids: []}
-    else
-      adapter = Application.get_env(:valex_video_engine, :rpc_adapter, Valex.Video.SupabaseRPC)
-
-      results =
-        Task.Supervisor.async_stream_nolink(
-          Valex.Video.TaskSupervisor,
-          events,
-          fn event -> adapter.count(event, authorization) end,
-          max_concurrency: min(length(events), @max_concurrency),
-          ordered: true,
-          timeout: @timeout_ms,
-          on_timeout: :kill_task
-        )
-        |> Enum.to_list()
-
-      {counted_ids, failed_ids} =
-        Enum.zip(events, results)
-        |> Enum.reduce({[], []}, fn
-          {event, {:ok, {:ok, true}}}, {counted, failed} ->
-            {[event["id"] | counted], failed}
-
-          {_event, {:ok, {:ok, false}}}, acc ->
-            acc
-
-          {event, _failure}, {counted, failed} ->
-            {counted, [event["id"] | failed]}
-        end)
-
-      %{
-        accepted: length(events),
-        counted: length(counted_ids),
-        counted_ids: Enum.reverse(counted_ids),
-        failed_ids: Enum.reverse(failed_ids)
-      }
-    end
+    Valex.Video.TaskPool.run(events, authorization)
   end
 end
 
