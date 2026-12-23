@@ -95,3 +95,17 @@ test("library tabs have stable shareable routes", () => {
   assert.match(js, /go\("#\/videos\/" \+ button\.dataset\.vlTab\)/);
   assert.match(js, /href="#\/videos\/published"/);
 });
+
+
+test("the external video experience uses an explicit bridge to the private SPA state", () => {
+  const html = read("site/index.html");
+  const js = read("site/video-experience.js");
+  assert.match(html, /window\.VAlexVideoApp = Object\.freeze/);
+  for (const key of ["V", "getState", "getSupabase", "go", "toast", "ask", "publishVideo"]) {
+    assert.match(html, new RegExp("\\\\b" + key + "\\\\b"));
+  }
+  assert.match(js, /const APP = window\.VAlexVideoApp/);
+  assert.match(js, /const getSupabase = \(\) => APP\.getSupabase\(\)/);
+  assert.doesNotMatch(js, /\bsb\b/);
+  assert.match(js, /getSupabase\(\)\.from\("video_posts"\)/);
+});

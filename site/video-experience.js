@@ -1,6 +1,16 @@
 /* VAlex Video Experience: familiar player, local drafts, personal video library. */
 (() => {
   "use strict";
+  const APP = window.VAlexVideoApp;
+  if (!APP) throw new Error("VAlex main application bridge is unavailable");
+  const V = APP.V;
+  const S = APP.getState();
+  const getSupabase = () => APP.getSupabase();
+  const go = (...args) => APP.go(...args);
+  const toast = (...args) => APP.toast(...args);
+  const ask = (...args) => APP.ask(...args);
+  const publishVideo = (...args) => APP.publishVideo(...args);
+
   const IDB_NAME = "valex-video-drafts-v1";
   const IDB_STORE = "files";
   const TAB_KEY = "valex-video-library-tab";
@@ -78,9 +88,9 @@
     });
   }
   async function fallbackViewCounts(events) {
-    if (typeof sb === "undefined" || !sb || typeof sb.rpc !== "function") return;
+    if (typeof getSupabase() === "undefined" || !getSupabase() || typeof getSupabase().rpc !== "function") return;
     await Promise.allSettled(events.map(async (event) => {
-      const { data, error } = await sb.rpc("count_content_view", {
+      const { data, error } = await getSupabase().rpc("count_content_view", {
         p_type: "video", p_id: event.id, p_visitor: event.visitor
       });
       if (!error && data === true) showNewViewCount(event.id);
@@ -94,7 +104,7 @@
     try {
       const headers = { "content-type": "application/json" };
       try {
-        const sessionResult = await sb.auth.getSession();
+        const sessionResult = await getSupabase().auth.getSession();
         const token = sessionResult.data && sessionResult.data.session && sessionResult.data.session.access_token;
         if (token) headers.authorization = "Bearer " + token;
       } catch (_) {}
@@ -323,11 +333,11 @@
 
     const ownerId = S.user.id;
     const [ownResult, likedResult, savedResult] = await Promise.all([
-      sb.from("video_posts").select("id,user_id,title,caption,category,views,created_at,moderation_status,moderation_categories,storage_path")
+      getSupabase().from("video_posts").select("id,user_id,title,caption,category,views,created_at,moderation_status,moderation_categories,storage_path")
         .eq("user_id", ownerId).order("created_at", { ascending: false }).limit(100),
-      sb.from("video_post_likes").select("post_id,created_at")
+      getSupabase().from("video_post_likes").select("post_id,created_at")
         .eq("user_id", ownerId).order("created_at", { ascending: false }).limit(100),
-      sb.from("video_post_saves").select("post_id,created_at")
+      getSupabase().from("video_post_saves").select("post_id,created_at")
         .eq("user_id", ownerId).order("created_at", { ascending: false }).limit(100)
     ]);
     if (location.hash !== routeToken || !content?.isConnected) return;
@@ -357,7 +367,7 @@
       const ids = activeTab === "liked" ? likedIds : savedIds;
       const uniqueIds = Array.from(new Set(ids)).slice(0, 100);
       if (uniqueIds.length) {
-        const result = await sb.from("video_posts")
+        const result = await getSupabase().from("video_posts")
           .select("id,user_id,title,caption,category,views,created_at,moderation_status,moderation_categories,storage_path")
           .in("id", uniqueIds).eq("moderation_status", "published");
         if (result.error) {
@@ -374,7 +384,7 @@
     const publishedRows = rows.filter((row) => row.moderation_status === "published" && row.id);
     let publicUrls = {};
     if (publishedRows.length) {
-      const { data, error } = await sb.functions.invoke("valex-public-video-url", {
+      const { data, error } = await getSupabase().functions.invoke("valex-public-video-url", {
         body: { postIds: publishedRows.slice(0, 100).map((row) => row.id) }
       });
       if (!error && data && data.urls) publicUrls = data.urls;

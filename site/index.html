@@ -11342,6 +11342,16 @@ start().catch(error=>{
   bootFail('VAlex n’a pas pu démarrer',error&&error.message?error.message:'Une erreur a interrompu le chargement. Vérifiez votre connexion puis réessayez.');
 });
 
+window.VAlexVideoApp = Object.freeze({
+  V,
+  getState: () => S,
+  getSupabase: () => sb,
+  go,
+  toast,
+  ask,
+  publishVideo
+});
+
 })();
 </script>
 <script src="/video-upload.js?v=20261222-upload-durable1" defer></script>
