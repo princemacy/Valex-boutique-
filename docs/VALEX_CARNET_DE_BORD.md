@@ -1361,7 +1361,7 @@ Aucune migration, donnée de compte/commande, transaction, solde ou paiement ré
 - La migration additive 20261220020000_chat_v2_contacts_privacy_first_contact.sql ajoute la visibilité dans l'annuaire show_in_directory, l'identifiant de message client client_msg_id et son index idempotent.
 - Elle ajoute la recherche contrôlée de contacts, l'application serveur de la règle du premier message, les curseurs de distribution/lecture et une RPC de vérification de blocage limitée à un fil direct dont l'appelant est membre.
 - La recherche exclut le compte courant, les comptes bloqués et les profils masqués ; le numéro de téléphone sert uniquement à la recherche et n'est pas renvoyé.
-- Le chemin de recherche et de vérification de blocage est fixé explicitement. La création d'un fil direct est sérialisée pour éviter deux créations concurrentes.
+- Le chemin de recherche et de vérification de blocage est fixé explicitement. La création d'un fil direct est sérialisée pour éviter deux créations concurrentes. Les jokers SQL `%`, `_` et `\\` sont échappés dans les recherches par nom/identifiant afin de ne pas élargir l'annuaire ; des tests SQL vérifient que `%%` et `__` ne renvoient pas tous les profils. La fonction trigger-only qui limite le premier message est révoquée aux rôles clients.
 - Les tests PostgreSQL du workflow sont isolés dans PostgreSQL 17 avec un schéma jetable. Aucun test ne crée de conversation ni de message dans le projet de production.
 
 **Synchronisation frontend/PWA :**
