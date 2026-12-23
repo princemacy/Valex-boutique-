@@ -2600,25 +2600,18 @@ test("les réglages ne montrent plus la langue indisponible et le choix des vari
 });
 
 
-test("le formulaire vendeur utilise l’assistant VAlex de publication en six étapes", () => {
+test("le formulaire vendeur utilise l’assistant VAlex de publication en trois étapes", () => {
   const html = site("index.html");
   const start = html.indexOf("async productForm(id){");
   const end = html.indexOf("/* ---------- PARRAINAGE ---------- */", start);
   assert.ok(start >= 0 && end > start);
   const form = html.slice(start, end);
   for (const token of [
-    "Produit",
-    "Détails",
-    "Photos",
-    "Variantes",
-    "Prix",
-    "Publier",
-    'id="productWizardStepper"',
-    'id="productWizardNext"',
-    'id="vxPubPreviewBody"',
-    "function showWizardStep",
-    "function renderWizardReview",
-    "moveInjectedWizardSections"
+    "Produit", "Variantes", "Vente",
+    'id="productWizardStepper"', 'id="productWizardNext"',
+    'id="vxPubPreviewBody"', 'id="pMinQty"',
+    "function showWizardStep", "function renderWizardReview",
+    "function bindVariantPhotoManager", "moveInjectedWizardSections"
   ]) assert.ok(form.includes(token), "élément de l’assistant manquant : " + token);
   assert.match(form, /sb\.from\('products'\)\.insert\(body\)/);
   assert.match(form, /variant_id:variantId/);
@@ -2627,7 +2620,7 @@ test("le formulaire vendeur utilise l’assistant VAlex de publication en six é
   assert.match(form, /#vx-delivery-scope/);
   assert.match(form, /partnerPerms\.has\('media\.manage'\)/);
   assert.doesNotMatch(form, /data-t="info"/);
-  assert.match(form, /publish\\.hidden=activeWizardStep!==5\\|\\|!!S\\.partnerContext/);
+  assert.match(form, /publish\\.hidden=activeWizardStep!==2\\|\\|!!S\\.partnerContext/);
 });
 
 test("le Worker relie les outils de publication aux étapes et respecte les droits photo", () => {
@@ -2645,12 +2638,13 @@ test("le service worker invalide le shell antérieur à l’assistant de publica
   assert.match(sw, /valex-static-v93/);
 });
 
-test("le parcours vendeur commence par les photos puis respecte l'ordre des étapes", () => {
+test("le parcours vendeur présente Produit, Variantes puis Vente", () => {
   const worker = site("_worker.js");
   const html = site("index.html");
-  assert.match(html, /title:'Photos'.*title:'Produit'.*title:'Détails'.*title:'Variantes'.*title:'Prix'.*title:'Publier'/s);
-  assert.match(worker,/activeWizardStep===1.*activeWizardStep===2.*activeWizardStep===4/);
-  assert.ok(worker.includes("step===4?") && worker.includes("step===1?"));
+  assert.match(html, /title:'Produit'.*title:'Variantes'.*title:'Vente'/s);
+  assert.match(html, /Étape 1 sur 3/);
+  assert.match(html, /visiblePanes=activeWizardStep===0/);
+  assert.ok(worker.includes("title:'Vente'") && worker.includes("?2:1"));
   const form = html.slice(html.indexOf("async productForm(id){"), html.indexOf("/* ---------- PARRAINAGE ---------- */"));
   assert.ok(form.indexOf("sb.from('product_variants').insert") < form.indexOf("sb.from('product_images').insert"));
   assert.match(worker, /vx-publishing-polish/);
@@ -2698,7 +2692,7 @@ test("les départements autorisés sont exigés et la fonction de commande bloqu
   assert.ok(worker.includes("s.departments.includes") && worker.includes("s.deliveryLimit&&(!s.departments.length"));
   assert.ok(worker.includes("host.hidden=!s.deliveryLimit"));
   assert.ok(worker.includes("DEPTS.every"));
-  assert.ok(worker.includes("msg.indexOf") && worker.includes("?5:3"));
+  assert.ok(worker.includes("msg.indexOf") && worker.includes("?2:1"));
   const migration = repoFile("supabase/migrations/20261220004500_product_delivery_department_guard.sql");
   assert.match(migration, /pr\.delivery_scope, pr\.delivery_departments/);
   assert.match(migration, /if not p_pickup and coalesce\(v\.delivery_scope,'all'\) = 'limited'/);
@@ -2903,7 +2897,7 @@ test("les boutiques sans article publié ne sont pas listées dans la découvert
 });
 
 
-test("le Worker transforme réellement le formulaire vendeur actuel et conserve les tarifs de lots", () => {
+test("le Worker transforme le formulaire vendeur en trois étapes et conserve les tarifs de lots", () => {
   const html = site("index.html");
   const worker = site("_worker.js");
   const supabase = html.indexOf("supabase.js");
@@ -2911,21 +2905,21 @@ test("le Worker transforme réellement le formulaire vendeur actuel et conserve 
   const scriptEnd = html.indexOf("</script>", scriptStart);
   assert.ok(supabase >= 0 && scriptStart >= 0 && scriptEnd > scriptStart, "script principal trouvé");
   const inline = html.slice(scriptStart + 8, scriptEnd);
-
   const start = worker.indexOf("function patchProductPublishingUX(source)");
   const end = worker.indexOf("function checkoutScriptHandler()", start);
   assert.ok(start >= 0 && end > start, "transformation du formulaire vendeur trouvée");
   const implementation = worker.slice(start, end);
   const transform = new Function("source", implementation + "; return patchProductPublishingUX(source);");
   const transformed = transform(inline);
-
   assert.match(transformed, /window\.__VALEX_PRODUCT_PUBLISHING_UX=true;/);
-  assert.match(transformed, /data-vx-variant-photo=/);
-  assert.match(transformed, /data-vx-remove-variant-photo=/);
+  assert.match(transformed, /title:'Produit'.*title:'Variantes'.*title:'Vente'/s);
+  assert.match(transformed, /id="vxVariantPhotoTarget"/);
+  assert.doesNotMatch(transformed, /data-vx-variant-photo=/);
+  assert.doesNotMatch(transformed, /shotvariant/);
+  assert.match(transformed, /vrow__bulk-prices/);
   assert.match(transformed, /Prix total pour 3 pièces/);
   assert.match(transformed, /Prix total pour 12 pièces/);
 });
-
 
 test("les nouveaux parcours de paiement restent verrouillés sur Kobara et MonCash", () => {
   const worker = site("_worker.js");
