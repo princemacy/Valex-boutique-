@@ -7,6 +7,7 @@ defmodule Valex.Video.Application do
 
     children = [
       {Task.Supervisor, name: Valex.Video.TaskSupervisor},
+      Valex.Video.TaskPool,
       {Bandit, plug: Valex.Video.Router, scheme: :http, port: port}
     ]
 
