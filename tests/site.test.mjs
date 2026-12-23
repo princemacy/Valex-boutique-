@@ -2651,13 +2651,19 @@ test("le parcours vendeur présente Produit, Variantes puis Vente", () => {
   assert.match(worker, /vx-pub-progress__fill/);
 });
 
-test("les photos produit ont un vrai conteneur image et un sélecteur de variante visible sous la photo", () => {
+test("les photos générales et les photos de variantes sont séparées dans deux galeries", () => {
+  const html = site("index.html");
   const worker = site("_worker.js");
+  const css = site("app.css");
   assert.match(worker, /shot__media/);
-  assert.match(worker, /shot__variant-field/);
-  assert.match(worker, /shotvariant/);
-  assert.match(worker, /grid-template-rows:auto auto/);
-  assert.match(worker, /overflow:visible/);
+  assert.match(html, /function bindVariantPhotoManager\(\)/);
+  assert.match(html, /id="vxVariantPhotoTarget"/);
+  assert.match(html, /id="vxVariantPhotoInput"/);
+  assert.match(html, /filter\(entry=>!entry\.im\.variant_id\)/);
+  assert.match(css, /\.vx-variant-photo-manager__gallery/);
+  assert.doesNotMatch(worker, /shotvariant/);
+  assert.doesNotMatch(worker, /shot__variant-field/);
+  assert.doesNotMatch(worker, /data-vx-variant-photo=/);
 });
 
 test("la galerie produit accepte plusieurs photos et conserve les téléversements réussis", () => {
