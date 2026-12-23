@@ -15,12 +15,17 @@ defmodule Valex.Video.Router do
 
   post "/v1/views/batch" do
     with :ok <- authenticate(conn),
-         {:ok, events, authorization} <- validate_payload(conn.body_params),
-         result <- Valex.Video.Views.process(events, authorization) do
-      conn
-      |> put_resp_content_type("application/json")
-      |> put_resp_header("cache-control", "no-store")
-      |> send_resp(200, Jason.encode!(result))
+         {:ok, events, authorization} <- validate_payload(conn.body_params) do
+      case Valex.Video.Views.process(events, authorization) do
+        {:error, :busy} ->
+          json_error(conn, 503, "engine_busy")
+
+        result ->
+          conn
+          |> put_resp_content_type("application/json")
+          |> put_resp_header("cache-control", "no-store")
+          |> send_resp(200, Jason.encode!(result))
+      end
     else
       {:error, :unauthorized} -> json_error(conn, 401, "unauthorized")
       {:error, :invalid_events} -> json_error(conn, 400, "invalid_events")
