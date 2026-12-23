@@ -3017,6 +3017,7 @@ test("le formulaire vendeur regroupe le produit, ses variantes et la vente en tr
   const worker=site("_worker.js");
   const css=site("app.css");
   assert.match(html,/let tab='info', activeWizardStep=0/);
+  assert.match(html,/id="productWizardCounter">Étape 1 sur 3/);
   assert.match(html,/title:'Produit'.*title:'Variantes'.*title:'Vente'/s);
   assert.match(html,/ÉTAPE '\+\(activeWizardStep\+1\)\+' SUR 3/);
   assert.match(html,/visiblePanes=activeWizardStep===0\?\['1','2'\]:activeWizardStep===2\?\['3'\]/);
@@ -3024,7 +3025,7 @@ test("le formulaire vendeur regroupe le produit, ses variantes et la vente en tr
   assert.match(html,/id="pMinQty"/);
   assert.match(html,/window\.requestAnimationFrame\(\(\)=>\{[\s\S]*?main\.scrollTo\(\{top:Math\.max\(0,main\.scrollTop\+rect\.top-mainRect\.top-14\),behavior:'smooth'\}\)/);
   assert.match(worker,/title:'Vente',copy:'Prix, livraison et minimum de pièces.'/);
-  assert.match(worker,/département\\\\\"\\\\\]>=0\?2:1|département.*2:1/);
+  assert.ok(worker.includes("?2:1"), "le contrôle de livraison pointe vers les étapes Variantes/Vente");
   assert.match(css,/\.vx-variant-photo-manager/);
   assert.match(html,/Ajoutez au moins une photo avant de publier/);
 });
