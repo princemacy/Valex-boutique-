@@ -85,6 +85,7 @@ as $function$
   normalized as (
     select
       term,
+      replace(replace(replace(term, E'\\', E'\\\\'), '%', E'\\%'), '_', E'\\_') as term_like,
       case
         when digits like '487%' and length(digits) >= 4 then substr(digits, 4)
         else digits
@@ -116,10 +117,10 @@ as $function$
       (
         char_length(n.term) >= 2
         and (
-          lower(coalesce(p.username, '')) like n.term || '%'
-          or lower(btrim(coalesce(nullif(p.first_name, ''), '') || ' ' || coalesce(nullif(p.last_name, ''), ''))) like n.term || '%'
-          or lower(coalesce(p.first_name, '')) like n.term || '%'
-          or lower(coalesce(p.last_name, '')) like n.term || '%'
+          lower(coalesce(p.username, '')) like n.term_like || '%' escape E'\\'
+          or lower(btrim(coalesce(nullif(p.first_name, ''), '') || ' ' || coalesce(nullif(p.last_name, ''), ''))) like n.term_like || '%' escape E'\\'
+          or lower(coalesce(p.first_name, '')) like n.term_like || '%' escape E'\\'
+          or lower(coalesce(p.last_name, '')) like n.term_like || '%' escape E'\\'
         )
       )
       or (
@@ -297,7 +298,7 @@ $function$;
 create or replace function public.chat_enforce_first_contact_limit()
 returns trigger
 language plpgsql
-set search_path = public
+set search_path = pg_catalog, public, auth, private, pg_temp
 as $function$
 declare
   v_kind text;
@@ -352,6 +353,10 @@ begin
   return new;
 end
 $function$;
+
+-- Trigger-only function: clients must not be able to invoke it as an RPC.
+revoke all on function public.chat_enforce_first_contact_limit() from public, anon, authenticated;
+grant execute on function public.chat_enforce_first_contact_limit() to postgres;
 
 drop trigger if exists zz_chat_enforce_first_contact_limit on public.chat_messages;
 
