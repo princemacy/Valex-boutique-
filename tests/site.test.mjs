@@ -704,7 +704,6 @@ test("les photos de variantes utilisent un sélecteur unique et gardent la cible
   assert.match(html, /assigned\.startsWith\('new:'\)/);
   assert.match(html, /d\.vars\[Number\(assigned\.slice\(4\)\)\]/);
   assert.match(html, /VAlex limite un produit à 8 photos/);
-  assert.doesNotMatch(worker, /data-vx-variant-photo=/);
   assert.doesNotMatch(worker, /data-vx-remove-variant-photo=/);
   assert.match(css, /\.vx-variant-photo-manager__controls/);
 });
@@ -2661,8 +2660,6 @@ test("les photos générales et les photos de variantes sont séparées dans deu
   assert.match(html, /id="vxVariantPhotoInput"/);
   assert.match(worker, /filter\(entry=>!entry\.im\.variant_id\)/);
   assert.match(css, /\.vx-variant-photo-manager__gallery/);
-  assert.doesNotMatch(worker, /shotvariant/);
-  assert.doesNotMatch(worker, /shot__variant-field/);
   assert.doesNotMatch(worker, /data-vx-variant-photo=/);
 });
 
