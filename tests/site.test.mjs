@@ -3100,6 +3100,7 @@ test("le fil vidéo s'affiche avant la reprise de modération des publications p
   assert.match(helper,/videoPostRecoveryInFlight/);
   assert.match(helper,/moderateVideoRequestWithRetry\\(\\{postId:id\\}\\)/);
 });
+
 test("le fil vidéo affiche son contenu avant toute reprise IA, quel que soit le mode",()=>{
   const html=site("index.html");
   const start=html.indexOf("async feed(startId)");
@@ -3109,21 +3110,20 @@ test("le fil vidéo affiche son contenu avant toute reprise IA, quel que soit le
   const recoveryStart=feed.indexOf("const recoverablePosts");
   const renderAt=feed.indexOf("feedL.innerHTML=list.map");
   assert.ok(recoveryStart>=0&&renderAt>recoveryStart);
-  assert.doesNotMatch(feed.slice(recoveryStart,renderAt),/await\s+moderateVideoRequestWithRetry\(/);
-  assert.match(feed,/scheduleVideoPostModerationRecovery\(recoverablePosts,feedIsCurrent,/);
-  assert.match(feed,/const recoveryQuery=S\.user/);
-  assert.match(feed,/recoveryPosts=recoveryResult\.data\|\|\[\]/);
+  assert.ok(!feed.slice(recoveryStart,renderAt).includes("await moderateVideoRequestWithRetry("),
+    "le premier rendu ne doit pas attendre le contrôle IA");
+  assert.ok(feed.includes("scheduleVideoPostModerationRecovery(recoverablePosts,feedIsCurrent,"));
+  assert.ok(feed.includes("const recoveryQuery=S.user"));
+  assert.ok(feed.includes("recoveryPosts=recoveryResult.data||[]"));
   assert.ok(feed.lastIndexOf("scheduleVideoPostModerationRecovery")>renderAt);
   const helperStart=html.indexOf("const VIDEO_POST_RECOVERY_COOLDOWN_MS");
   const helperEnd=html.indexOf("let autoModerationSweepShopId",helperStart);
   const helper=html.slice(helperStart,helperEnd);
-  assert.match(helper,/requestAnimationFrame/);
-  assert.match(helper,/10\*60\*1000/);
-  assert.match(helper,/videoPostRecoveryInFlight/);
-  assert.match(helper,/sessionStorage\.getItem/);
-  assert.match(helper,/moderateVideoRequestWithRetry\(\{postId:id\}\)/);
-  assert.match(html,/Ouvrez de nouveau l’onglet Vidéos pour relancer le contrôle en arrière-plan/);
-  assert.match(html,/Ouvrez l’onglet Vidéos pour relancer le contrôle en arrière-plan/);
+  for(const required of ["requestAnimationFrame","10*60*1000","videoPostRecoveryInFlight","sessionStorage.getItem","moderateVideoRequestWithRetry({postId:id})"]){
+    assert.ok(helper.includes(required),"protection de reprise manquante : "+required);
+  }
+  assert.ok(html.includes("Ouvrez de nouveau l’onglet Vidéos pour relancer le contrôle en arrière-plan"));
+  assert.ok(html.includes("Ouvrez l’onglet Vidéos pour relancer le contrôle en arrière-plan"));
 });
 test("la reprise vidéo en arrière-plan ne double pas une demande et respecte le cooldown de dix minutes",async()=>{
   const html=site("index.html");
