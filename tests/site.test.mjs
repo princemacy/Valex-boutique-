@@ -3070,3 +3070,11 @@ test("le formulaire de connexion valide les deux champs, expose les erreurs et r
   assert.match(login, /req\('#liPw',value=>String\(value\|\|''\)\.length>0\)/);
   assert.ok(login.includes("go(/^qg\\./i.test(location.hostname)?'#/qg':'#/profil/me')"));
 });
+test("l'accueil ne montre que les publications vidéo dont la modération est terminée",()=>{
+  const html=site("index.html");
+  const queryStart=html.indexOf("sb.from('video_posts').select('id,title,category,created_at')");
+  const queryEnd=html.indexOf(".limit(10)",queryStart);
+  assert.ok(queryStart>=0&&queryEnd>queryStart,"requête des vignettes vidéo de l'accueil trouvée");
+  const query=html.slice(queryStart,queryEnd);
+  assert.match(query,/\.eq\('moderation_status','published'\)/);
+});
