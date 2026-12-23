@@ -317,7 +317,7 @@
     SELECT_ALL("[data-vl-tab]", root || document).forEach((button) => {
       button.addEventListener("click", () => {
         setLibraryTab(button.dataset.vlTab);
-        V.feed(button.dataset.vlTab);
+        go("#/videos/" + button.dataset.vlTab);
       });
     });
 

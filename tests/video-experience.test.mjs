@@ -88,3 +88,10 @@ test("the creator follow badge stays inside the avatar without triggering the pr
   assert.match(js, /event\.preventDefault\(\)/);
   assert.match(js, /event\.stopPropagation\(\)/);
 });
+
+
+test("library tabs have stable shareable routes", () => {
+  const js = read("site/video-experience.js");
+  assert.match(js, /go\("#\/videos\/" \+ button\.dataset\.vlTab\)/);
+  assert.match(js, /href="#\/videos\/published"/);
+});
