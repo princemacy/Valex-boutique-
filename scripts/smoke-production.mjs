@@ -1062,7 +1062,7 @@ async function checkChatV2ContactSearch(browser) {
     assert.equal(view.rows[1].disabled, true, "un profil qui refuse les nouveaux messages doit rester non cliquable");
 
     await page.locator('.vchat2-contact-row[data-user-id="22222222-2222-4222-8222-222222222222"]').click();
-    await page.waitForFunction(() => window.__chatV2Smoke.route === "#/messages/v2-44444444-4444-4444-8444-444444444444", { timeout: 5000 });
+    await page.waitForFunction(() => window.__chatV2Smoke.route === "#/messages/v2-44444444-4444-4444-8444-444444444444", null, { timeout: 5000 });
     const finalState = await page.evaluate(() => ({
       lastRpc: window.__chatV2Smoke.queries[window.__chatV2Smoke.queries.length - 1],
       route: window.__chatV2Smoke.route,
