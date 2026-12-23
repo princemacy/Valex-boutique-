@@ -296,3 +296,11 @@ test("la section Votre objectif contient le choix et le plan concret", () => {
   assert.match(account, /Objectif prioritaire/);
   assert.match(account, /plan concret/);
 });
+
+
+test("l’identifiant technique de version des règles reste interne", () => {
+  assert.match(account, /const RULES_VERSION = "2026-12-18-v2"/);
+  assert.match(account, /partnership_rules_version: RULES_VERSION/);
+  assert.match(account, /J’ai lu, compris et j’accepte les Règles de partenariat Ambassadeur VAlex\\. Je comprends/);
+  assert.doesNotMatch(account, /Règles de partenariat Ambassadeur VAlex, version "\\+RULES_VERSION/);
+});
