@@ -45,6 +45,18 @@ BEGIN
   END IF;
 
   SELECT count(*) INTO v_count
+  FROM public.chat_search_contacts('%%');
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'Les jokers SQL ne doivent pas élargir la recherche à tout l''annuaire';
+  END IF;
+
+  SELECT count(*) INTO v_count
+  FROM public.chat_search_contacts('__');
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'Le caractère underscore ne doit pas agir comme un joker de recherche';
+  END IF;
+
+  SELECT count(*) INTO v_count
   FROM public.chat_search_contacts('blocked');
   IF v_count <> 0 THEN
     RAISE EXCEPTION 'Un profil bloqué par son compte doit être introuvable';
