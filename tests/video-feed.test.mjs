@@ -49,12 +49,18 @@ test("une vidéo de produit doit être liée au produit exact choisi avant l’e
   assert.match(edge, /selected_product_unavailable/);
 });
 
-test("AI resume retries only stale pending posts and technical quarantines", () => {
+test("les vidéos personnelles en attente sont reprises après rendu sans bloquer le fil", () => {
   const html = read("site/index.html");
-  assert.match(html, /moderation_status==='pending'/);
-  assert.match(html, /moderation_categories\.includes\('technical_review'\)/);
-  assert.match(html, /recoveryCutoff/);
-  assert.match(html, /posts=\(posts\|\|\[\]\)\.filter\(p=>p\.moderation_status==='published'\)/);
+  assert.ok(html.includes("const recoveryQuery=S.user"));
+  assert.ok(html.includes(".eq('user_id',S.user.id).in('moderation_status',['pending','quarantined'])"));
+  assert.ok(html.includes("moderation_status==='pending'"));
+  assert.ok(html.includes("moderation_categories.includes('technical_review')"));
+  const recoveryStart=html.indexOf("const recoverablePosts");
+  const renderAt=html.indexOf("feedL.innerHTML=list.map",recoveryStart);
+  assert.ok(recoveryStart>=0&&renderAt>recoveryStart);
+  assert.ok(!html.slice(recoveryStart,renderAt).includes("await moderateVideoRequestWithRetry("));
+  assert.ok(html.includes("scheduleVideoPostModerationRecovery(recoverablePosts,feedIsCurrent,"));
+  assert.ok(html.includes("posts=(posts||[]).filter(p=>p.moderation_status==='published')"));
 });
 
 test("AI-selected product videos are surfaced through the existing product video path", () => {
