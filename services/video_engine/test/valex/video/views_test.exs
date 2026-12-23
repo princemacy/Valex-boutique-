@@ -37,22 +37,36 @@ defmodule Valex.Video.ViewsTest do
     :ok
   end
 
-  test "fans a batch out concurrently without exceeding eight supervised tasks" do
-    events =
-      for n <- 1..20 do
-        %{
-          "id" => "00000000-0000-4000-8000-" <> String.pad_leading(Integer.to_string(n), 12, "0"),
-          "visitor" => "10000000-0000-4000-8000-000000000001"
-        }
+  test "bounds concurrent RPCs globally across simultaneous batches" do
+    batches =
+      for batch_number <- 1..2 do
+        Task.async(fn ->
+          events =
+            for event_number <- 1..20 do
+              suffix = batch_number * 100 + event_number
+
+              %{
+                "id" =>
+                  "00000000-0000-4000-8000-" <>
+                    String.pad_leading(Integer.to_string(suffix), 12, "0"),
+                "visitor" => "10000000-0000-4000-8000-000000000001"
+              }
+            end
+
+          Valex.Video.Views.process(events, "Bearer test-user-token")
+        end)
       end
 
-    result = Valex.Video.Views.process(events, "Bearer test-user-token")
-    assert result.accepted == 20
-    assert result.counted == 20
-    assert length(result.counted_ids) == 20
-    assert result.failed_ids == []
+    results = Enum.map(batches, &Task.await(&1, 10_000))
 
-    for _ <- 1..20, do: assert_receive({:view_counted, _id})
+    assert Enum.all?(results, fn result ->
+             result.accepted == 20 and
+               result.counted == 20 and
+               length(result.counted_ids) == 20 and
+               result.failed_ids == []
+           end)
+
+    for _ <- 1..40, do: assert_receive({:view_counted, _id})
 
     {active, peak} = Agent.get(Application.get_env(:valex_video_engine, :test_stats), & &1)
     assert active == 0
