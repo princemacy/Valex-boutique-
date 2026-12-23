@@ -79,7 +79,7 @@ test("new video assets are linked and included in the new PWA cache", () => {
 test("the profile entry always opens the published-video tab, while other categories keep their own route", () => {
   const js = read("site/video-experience.js");
   assert.match(js, /href="#\/videos\/published"/);
-  assert.match(js, /V\.feed\(button\.dataset\.vlTab\)/);
+  assert.match(js, /go\("#\/videos\/" \+ button\.dataset\.vlTab\)/);
   assert.match(js, /"published", "waiting", "liked", "saved", "drafts"/);
 });
 
