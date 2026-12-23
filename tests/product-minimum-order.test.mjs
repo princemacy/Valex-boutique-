@@ -41,6 +41,10 @@ test("le minimum est visible dans le panier, contrôlé avant checkout et additi
   const html = read("site/index.html");
   assert.match(html, /function cartAddWithMinimum\(/);
   assert.match(html, /alreadyInCart/);
+  assert.match(html, /const available=Math.max\(0,Number\(target\.stock\)\|\|0\)-lineQty/);
+  assert.match(html, /const quantity=Math.min\(desired,available\)/);
+  assert.match(html, /const missing=Math.max\(0,minimum-\(alreadyInCart\+quantity\)\)/);
+  assert.match(html, /cartMinimumAddMessage/);
   assert.match(html, /selectedByProduct/);
   assert.match(html, /vx-cart-minimum/);
   assert.match(html, /const minimumMiss=valid\.find/);
