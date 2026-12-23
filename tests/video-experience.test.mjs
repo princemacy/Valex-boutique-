@@ -140,5 +140,6 @@ test("Cloudflare Container uses one sleeping lite instance behind a singleton Du
   assert.match(config, /class_name = "ValexVideoEngine"/);
   assert.match(config, /scheduling_policy = "durable_object"/);
   assert.match(config, /build_context = "\.\/services\/video_engine"/);
-  assert.match(config, /new_sqlite_classes = \["ValexVideoEngine"\]/);
+  assert.match(config, /\[exports\.ValexVideoEngine\][\s\S]*type = "durable-object"[\s\S]*storage = "sqlite"/);
+  assert.doesNotMatch(config, /\[\[migrations\]\]/);
 });
