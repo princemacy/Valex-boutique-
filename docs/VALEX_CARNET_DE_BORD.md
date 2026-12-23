@@ -1375,3 +1375,12 @@ Aucune migration, donnée de compte/commande, transaction, solde ou paiement ré
 - Aucune migration n'a été appliquée, aucun compte, message, fil, pièce jointe ou réglage de confidentialité réel n'a été modifié.
 - La PR de portage doit rester en brouillon tant que la migration de production n'a pas été examinée et autorisée séparément et que l'intégralité des workflows n'est pas verte.
 - Aucun merge sur main, aucun déploiement Cloudflare et aucune validation d'envoi réel ne sont revendiqués dans cette étape.
+
+**Validation CI finale — PR #394, commit 6049f97a457bd7ed56178228fa760fabf86260af :**
+- Verify : réussi, **478 tests réussis, 0 échec** ; audit des dépendances, contrôle des secrets/CSP/syntaxe, type-check des fonctions Edge et dry-run Worker réussis.
+- Chat V2 isolated PostgreSQL : réussi sur PostgreSQL 17 jetable. Parsing SQL, fixture, application de la migration au schéma isolé, scénario de découverte/confidentialité/premier message et vérification des RPC/index réussis. Les scénarios ciblés affichent 3/3.
+- Partner migration isolated SQL : les trois jobs réussis (migration-smoke, product-audience, views-search-excel).
+- AI quota isolated PostgreSQL : réussi.
+- VAlex Worker UI smoke tests : validation réussie et smoke Playwright/Chromium réussi après démarrage du Worker local réel.
+- PR #394 reste en brouillon. Le fait que la migration soit réussie sur PostgreSQL jetable ne vaut pas autorisation de la jouer sur Supabase production.
+- Aucun compte, fil, message, pièce jointe, préférence de confidentialité, solde, commande ou paiement réel n’a été modifié. Aucun merge sur main ni déploiement Cloudflare.
