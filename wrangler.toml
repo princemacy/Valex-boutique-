@@ -21,3 +21,25 @@ not_found_handling = "none"
 [[r2_buckets]]
 binding = "MEDIA_BUCKET"
 bucket_name = "valexboutique"
+
+# Single Elixir video engine instance. The image sleeps after short inactivity.
+# Requires Workers Paid and is intentionally not provisioned by CI.
+[[containers]]
+class_name = "ValexVideoEngine"
+scheduling_policy = "durable_object"
+
+[containers.images.base]
+dockerfile = "./services/video_engine/Dockerfile"
+build_context = "./services/video_engine"
+
+[[durable_objects.bindings]]
+name = "VIDEO_ENGINE_CONTAINER"
+class_name = "ValexVideoEngine"
+
+[exports.ValexVideoEngine]
+type = "durable-object"
+storage = "sqlite"
+
+[[migrations]]
+tag = "valex-video-engine-v1"
+new_sqlite_classes = ["ValexVideoEngine"]
