@@ -3429,7 +3429,7 @@ Object.assign(V,{
       sb.from('shops').select('id,name,slug,logo_url,city,is_founder,is_demo')
         .eq('status','approved').eq('is_active',true)
         .order('approved_at',{ascending:false}).limit(14),
-      sb.from('video_posts').select('id,title,category,created_at').order('created_at',{ascending:false}).limit(10)
+      sb.from('video_posts').select('id,title,category,created_at').eq('moderation_status','published').order('created_at',{ascending:false}).limit(10)
     ]);
     if(location.hash!==routeToken)return;
     const vids=[
