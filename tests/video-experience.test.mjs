@@ -53,6 +53,7 @@ test("view batches use the existing Supabase counter through a bounded Elixir se
   const js = read("site/video-experience.js");
   const worker = read("site/_worker.js");
   const elixir = read("services/video_engine/lib/valex/video/views.ex");
+  const pool = read("services/video_engine/lib/valex/video/task_pool.ex");
   const router = read("services/video_engine/lib/valex/video/router.ex");
   assert.match(js, /\/api\/video\/views\/batch/);
   assert.match(js, /fallbackViewCounts/);
