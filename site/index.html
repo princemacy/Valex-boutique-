@@ -1429,12 +1429,15 @@ const V={
     this.set(skeleton(2,'cart'));
     const ids=S.cart.map(l=>l.variantId);
     const {data:vs,error}=await sb.from('product_variants')
-      .select('*, products(id,title,status,shop_id, shops(id,name,slug,city), product_images(storage_path,is_primary,position))')
+      .select('*, products(id,title,status,shop_id,minimum_order_quantity, shops(id,name,slug,city), product_images(storage_path,is_primary,position))')
       .in('id',ids);
     if(error){fail(error,'Panier');return;}
     /* On retire silencieusement les lignes dont le produit a été
        dépublié ou supprimé entre-temps. */
     const valid=(vs||[]).filter(v=>v.products&&v.products.status==='published');
+    const qtyByProduct=new Map();
+    valid.forEach(v=>qtyByProduct.set(v.products.id,(qtyByProduct.get(v.products.id)||0)+Number((S.cart.find(line=>String(line.variantId)===String(v.id))||{}).qty||0)));
+    const shownMinimums=new Set();
     if(valid.length!==S.cart.length){
       S.cart=S.cart.filter(l=>valid.some(v=>v.id===l.variantId)); saveCart(); paintTabbar();
     }
@@ -1470,9 +1473,11 @@ const V={
           const q=S.cart.find(x=>x.variantId===v.id).qty;
           const im=(v.products.product_images||[]).filter(image=>publicPathsByProduct.get(v.products.id)?.has(image.storage_path)).sort((a,b)=>(b.is_primary-a.is_primary)||(a.position-b.position))[0];
           const label=[v.size,v.color].filter(Boolean).join(' · ');
+          const minOrder=Math.max(0,Number(v.products.minimum_order_quantity)||0),totalProductQty=qtyByProduct.get(v.products.id)||0;
+          const minimumHint=minOrder>0&&totalProductQty<minOrder&&!shownMinimums.has(v.products.id)?(shownMinimums.add(v.products.id),'<span class="t-small vx-cart-minimum">Minimum : '+minOrder+' pièces · encore '+(minOrder-totalProductQty)+'</span>'):'';
           return '<div class="citem"><span class="citem__img">'+(im?'<img src="'+attr(prodImg(im.storage_path))+'" alt="">':'')+'</span>'+
           '<span class="citem__b"><strong>'+esc(v.products.title)+'</strong>'+
-          (label?'<span class="t-small">'+esc(label)+'</span>':'')+
+          (label?'<span class="t-small">'+esc(label)+'</span>':'')+minimumHint+
           '<span class="t-small">'+gds(v.price_cents)+' · stock '+v.stock+'</span></span>'+
           '<span class="qty"><button data-m="'+attr(v.id)+'">−</button><span>'+q+'</span><button data-pl="'+attr(v.id)+'" data-max="'+attr(v.stock)+'">+</button></span></div>';
         }).join('')+'</div>'+
@@ -4118,10 +4123,21 @@ Object.assign(V,{
     if(!S.cart.length){go('#/panier');return;}
     this.set(skeleton(2,'checkout'));
     const {data:vs,error}=await sb.from('product_variants')
-      .select('*, products(id,title,status,shop_id,is_demo,cod_ok,ship_mode,ship_fee_cents, shops(id,name,slug,city,department,phone,whatsapp), product_images(storage_path,is_primary,position))')
+      .select('*, products(id,title,status,shop_id,is_demo,cod_ok,ship_mode,ship_fee_cents,minimum_order_quantity, shops(id,name,slug,city,department,phone,whatsapp), product_images(storage_path,is_primary,position))')
       .in('id',S.cart.map(l=>l.variantId));
     if(error)return fail(error,'Commande');
     const valid=(vs||[]).filter(v=>v.products&&v.products.status==='published'&&!v.products.is_demo);
+    const cartQtyFor=v=>Number((S.cart.find(line=>String(line.variantId)===String(v.id))||{}).qty)||0;
+    const requestedByProduct=new Map();
+    valid.forEach(v=>requestedByProduct.set(v.products.id,(requestedByProduct.get(v.products.id)||0)+cartQtyFor(v)));
+    const minimumMiss=valid.find(v=>Number(v.products.minimum_order_quantity)>0&&(requestedByProduct.get(v.products.id)||0)<Number(v.products.minimum_order_quantity));
+    if(minimumMiss){
+      const minimum=Math.round(Number(minimumMiss.products.minimum_order_quantity));
+      const requested=requestedByProduct.get(minimumMiss.products.id)||0;
+      go('#/panier');
+      toast('« '+minimumMiss.products.title+' » : minimum '+minimum+' pièces. Ajoutez encore '+(minimum-requested)+' pièce(s).');
+      return;
+    }
     const groups={};
     valid.forEach(v=>{const sh=v.products.shops;(groups[sh.id]=groups[sh.id]||{shop:sh,items:[]}).items.push(v);});
     const ids=Object.keys(groups);
@@ -5080,7 +5096,7 @@ Object.assign(V,{
     }
     this.set(skeleton(2,'cart'));
     const ids=S.cart.map(l=>l.variantId);
-    const {data:vs,error}=await sb.from('product_variants').select('*, products(id,title,status,shop_id, shops(id,name,slug,city), product_images(storage_path,is_primary,position))').in('id',ids);
+    const {data:vs,error}=await sb.from('product_variants').select('*, products(id,title,status,shop_id,minimum_order_quantity, shops(id,name,slug,city), product_images(storage_path,is_primary,position))').in('id',ids);
     if(error){fail(error,'Panier');return;}
     const valid=(vs||[]).filter(v=>v.products&&v.products.status==='published');
     if(valid.length!==S.cart.length){S.cart=S.cart.filter(l=>valid.some(v=>v.id===l.variantId));saveCart();paintTabbar();}
