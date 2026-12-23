@@ -3735,7 +3735,7 @@ Object.assign(V,{
       const author=(isProduct||(p.shop_id&&shopSlug))?'<a class="feed__shop" href="#/boutique/'+attr(shopSlug||'')+'">':'<div class="feed__shop">';
       const authorEnd=(isProduct||(p.shop_id&&shopSlug))?'</a>':'</div>';
       return '<section class="feed__item" data-id="'+attr(id)+'" data-kind="'+(isProduct?'product':'post')+'" data-feed-algo="'+(p.feed_algorithm?'1':'0')+'" data-feed-type="'+(isProduct?'product':'video')+'">'+
-        '<video class="feed__vid" src="'+attr(video)+'"'+(thumb?' poster="'+attr(thumb)+'"':'')+' muted autoplay loop playsinline preload="metadata"></video><div class="feed__shade"></div>'+
+        '<video class="feed__vid" src="'+attr(video)+'"'+(thumb?' poster="'+attr(thumb)+'"':'')+' muted autoplay loop playsinline preload="none"></video><div class="feed__shade"></div>'+
         
         '<div class="feed__side">'+
         (isProduct?'<button class="feed__btn'+(favs.includes(id)?' is-on':'')+'" data-fav="'+attr(id)+'" data-on="'+(favs.includes(id)?1:0)+'"><span>'+ico('heart',2)+'</span><b>Favori</b></button>':'')+
@@ -3830,7 +3830,7 @@ Object.assign(V,{
     $$('.feed__item').forEach(s=>io.observe(s));
     $$('.feed__sound').forEach(b=>b.onclick=()=>{const v=b.closest('.feed__item').querySelector('video');v.muted=!v.muted;b.classList.toggle('is-on',!v.muted);});
     let videoTapTimer=null,lastVideoTap=0,lastVideoTapItem=null;
-    $('.feed__vid').forEach(v=>v.onclick=()=>{
+    $$('.feed__vid').forEach(v=>v.onclick=()=>{
       const nowTap=Date.now(),item=v.closest('.feed__item');
       if(item===lastVideoTapItem&&nowTap-lastVideoTap<280){
         clearTimeout(videoTapTimer);
