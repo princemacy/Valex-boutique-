@@ -3078,3 +3078,25 @@ test("l'accueil ne montre que les publications vidéo dont la modération est te
   const query=html.slice(queryStart,queryEnd);
   assert.match(query,/\.eq\('moderation_status','published'\)/);
 });
+test("le fil vidéo s'affiche avant la reprise de modération des publications personnelles",()=>{
+  const html=site("index.html");
+  const start=html.indexOf("async feed(startId)");
+  const end=html.indexOf("\\n  async ",start+20);
+  assert.ok(start>=0&&end>start,"méthode du fil vidéo trouvée");
+  const feed=html.slice(start,end);
+  const recoveryStart=feed.indexOf("const recoverablePosts");
+  const renderAt=feed.indexOf("feedL.innerHTML=list.map");
+  assert.ok(recoveryStart>=0&&renderAt>recoveryStart,"sélection des vidéos en reprise et rendu du fil trouvés");
+  assert.doesNotMatch(feed.slice(recoveryStart,renderAt),/await\\s+moderateVideoRequestWithRetry\\(/,
+    "aucun appel de modération n'est attendu avant le premier rendu");
+  assert.match(feed,/scheduleVideoPostModerationRecovery\\(recoverablePosts,feedIsCurrent,/);
+  assert.ok(feed.lastIndexOf("scheduleVideoPostModerationRecovery")>renderAt,
+    "la reprise de modération est planifiée après le rendu du fil");
+  const helperStart=html.indexOf("function scheduleVideoPostModerationRecovery");
+  const helperEnd=html.indexOf("let autoModerationSweepShopId",helperStart);
+  const helper=html.slice(helperStart,helperEnd);
+  assert.match(helper,/requestAnimationFrame/);
+  assert.match(helper,/VIDEO_POST_RECOVERY_COOLDOWN_MS=10\\*60\\*1000/);
+  assert.match(helper,/videoPostRecoveryInFlight/);
+  assert.match(helper,/moderateVideoRequestWithRetry\\(\\{postId:id\\}\\)/);
+});
