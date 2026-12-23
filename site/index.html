@@ -581,6 +581,43 @@ const subsOf=rid=>S.cats.filter(c=>c.parent_id===rid).sort((a,b)=>a.position-b.p
 const catBySlug=sl=>S.cats.find(c=>c.slug===sl);
 const profOf=cat=>PROFILES[(cat&&cat.measure_profile)||'none']||PROFILES.none;
 
+
+const VIDEO_POST_RECOVERY_COOLDOWN_MS=10*60*1000;
+const videoPostRecoveryInFlight=new Set();
+function scheduleVideoPostModerationRecovery(posts,isCurrent,onPublished){
+  const ownerId=S.user&&S.user.id;
+  if(!ownerId||!Array.isArray(posts)||!posts.length||typeof isCurrent!=='function')return;
+  const candidates=posts.filter(post=>{
+    if(!post||post.user_id!==ownerId||!post.id)return false;
+    return post.moderation_status==='pending'||
+      (post.moderation_status==='quarantined'&&Array.isArray(post.moderation_categories)&&post.moderation_categories.includes('technical_review'));
+  }).slice(0,5);
+  if(!candidates.length)return;
+  // Le premier rendu du fil est prioritaire : la modération reprend au prochain frame.
+  window.requestAnimationFrame(()=>window.setTimeout(async()=>{
+    let recovered=false;
+    for(const post of candidates){
+      if(!isCurrent()||!S.user||S.user.id!==ownerId)break;
+      const id=String(post.id),cooldownKey='valex_video_recovery_at:'+id;
+      if(videoPostRecoveryInFlight.has(id))continue;
+      let lastAttempt=0;
+      try{lastAttempt=Number(sessionStorage.getItem(cooldownKey)||0);}catch(_){}
+      if(Number.isFinite(lastAttempt)&&lastAttempt>0&&Date.now()-lastAttempt<VIDEO_POST_RECOVERY_COOLDOWN_MS)continue;
+      videoPostRecoveryInFlight.add(id);
+      try{sessionStorage.setItem(cooldownKey,String(Date.now()));}catch(_){}
+      try{
+        const result=await moderateVideoRequestWithRetry({postId:id});
+        if(result?.published)recovered=true;
+      }catch(error){
+        console.warn('[VAlex] reprise vidéo en arrière-plan',id,error);
+      }finally{
+        videoPostRecoveryInFlight.delete(id);
+      }
+    }
+    if(recovered&&isCurrent()&&S.user&&S.user.id===ownerId&&typeof onPublished==='function')onPublished();
+  },0));
+}
+
 let autoModerationSweepShopId=null;
 async function moderatePendingShopMedia(shopId){
   if(!shopId||!S.user||autoModerationSweepShopId===shopId)return;
@@ -3523,13 +3560,13 @@ Object.assign(V,{
     }
     let products=[],posts=[],fol=[],creatorFol=[],algorithmRows=null,recoveryPosts=[],pinnedOpenPost=null;
     try{
+      const recoveryQuery=S.user
+        ?sb.from('video_posts').select('id,user_id,created_at,moderation_status,moderation_categories')
+          .eq('user_id',S.user.id).in('moderation_status',['pending','quarantined'])
+          .lt('created_at',new Date(Date.now()-5*60*1000).toISOString())
+          .order('created_at',{ascending:true}).limit(5)
+        :Promise.resolve({data:[],error:null});
       if(algorithmFeed){
-        const recoveryQuery=S.user
-          ?sb.from('video_posts').select('id,user_id,created_at,moderation_status,moderation_categories')
-            .eq('user_id',S.user.id).in('moderation_status',['pending','quarantined'])
-            .lt('created_at',new Date(Date.now()-5*60*1000).toISOString())
-            .order('created_at',{ascending:true}).limit(5)
-          :Promise.resolve({data:[],error:null});
         const [rankedResult,followRows,creatorRows,recoveryResult]=await Promise.all([
           sb.rpc('feed_get',{p_limit:24,p_types:['video','product'],p_visitor:visitorKey}),
           myFollows(),
@@ -3564,12 +3601,16 @@ Object.assign(V,{
         }
         fol=followRows;creatorFol=creatorRows;recoveryPosts=recoveryResult.data||[];
       }else{
-        [products,posts,fol,creatorFol]=await Promise.all([
+        const [productRows,postRows,followRows,creatorRows,recoveryResult]=await Promise.all([
           fetchCatalog({limit:24}),
           sb.from('video_posts').select('id,views,user_id,shop_id,product_id,title,category,caption,author_name,author_avatar_url,storage_path,created_at,moderation_status,moderation_categories,shops!video_posts_shop_id_fkey(name,slug,logo_url)').order('created_at',{ascending:false}).limit(24).then(r=>{if(r.error)throw r.error;return r.data||[];}),
           myFollows(),
-          myCreatorFollows()
+          myCreatorFollows(),
+          recoveryQuery
         ]);
+        if(recoveryResult.error)throw recoveryResult.error;
+        products=productRows;posts=postRows;fol=followRows;creatorFol=creatorRows;
+        recoveryPosts=recoveryResult.data||[];
         if(startId&&viewMode==='pour'&&!(posts||[]).some(p=>p.id===startId)){
           const directResult=await sb.from('video_posts')
             .select('id,views,user_id,shop_id,product_id,title,category,caption,author_name,author_avatar_url,storage_path,created_at,moderation_status,moderation_categories,shops!video_posts_shop_id_fkey(name,slug,logo_url)')
@@ -3586,20 +3627,10 @@ Object.assign(V,{
       const retry=$('#feedRetry');if(retry)retry.onclick=()=>this.feed(startId);return;
     }
     if(feedLoadTimedOut||!feedIsCurrent())return;
-    const recoveryCutoff=Date.now()-5*60*1000;
-    const recoverySource=algorithmFeed?recoveryPosts:posts;
-    const recoverablePosts=(recoverySource||[]).filter(p=>{
-      if(!S.user||p.user_id!==S.user.id||new Date(p.created_at).getTime()>recoveryCutoff)return false;
-      return p.moderation_status==='pending'||
-        (p.moderation_status==='quarantined'&&Array.isArray(p.moderation_categories)&&p.moderation_categories.includes('technical_review'));
-    }).slice(0,5);
-    let recoveredPost=false;
-    for(const pendingPost of recoverablePosts){
-      const result=await moderateVideoRequestWithRetry({postId:pendingPost.id});
-      if(feedLoadTimedOut||!feedIsCurrent())return;
-      if(result?.published)recoveredPost=true;
-    }
-    if(recoveredPost){finishFeedLoad();this.feed(startId);return;}
+    const recoverablePosts=(recoveryPosts||[]).filter(p=>
+      p.moderation_status==='pending'||
+      (p.moderation_status==='quarantined'&&Array.isArray(p.moderation_categories)&&p.moderation_categories.includes('technical_review'))
+    );
     posts=(posts||[]).filter(p=>p.moderation_status==='published');
     if(viewMode==='mes-videos'){
       products=S.shop?products.filter(p=>p.shop_id===S.shop.id):[];
@@ -3657,6 +3688,7 @@ Object.assign(V,{
       finishFeedLoad();
       feedL.innerHTML='<div class="feed__empty"><h3>Aucune vidéo pour le moment</h3><p>Publiez une vidéo de produit ou une publication libre pour présenter une application, un service, une promotion ou un tutoriel.</p>'+
         (S.user?'<button class="btn btn--mango" id="emptyVideoAdd">Publier une vidéo</button>':'<a class="btn btn--mango" href="#/compte">Se connecter pour publier</a>')+'</div>';
+      scheduleVideoPostModerationRecovery(recoverablePosts,feedIsCurrent,()=>this.feed(viewMode==='pour'?undefined:viewMode));
       const eb=$('#emptyVideoAdd');if(eb)eb.onclick=publishVideo;return;
     }
     let favs=[],postLikes=[],postSaves=[],postComments=[];
@@ -3681,7 +3713,8 @@ Object.assign(V,{
       if(!list.length){
         if(feedLoadTimedOut||!feedIsCurrent())return;
         finishFeedLoad();
-        feedL.innerHTML='<div class="feed__empty"><h3>Aucune vidéo enregistrée</h3><p>Les vidéos que vous enregistrez apparaîtront ici.</p><a class="btn btn--mango" href="#/videos">Découvrir les vidéos</a></div>';
+                feedL.innerHTML='<div class="feed__empty"><h3>Aucune vidéo enregistrée</h3><p>Les vidéos que vous enregistrez apparaîtront ici.</p><a class="btn btn--mango" href="#/videos">Découvrir les vidéos</a></div>';
+        scheduleVideoPostModerationRecovery(recoverablePosts,feedIsCurrent,()=>this.feed(viewMode==='pour'?undefined:viewMode));
         return;
       }
     }
@@ -3921,6 +3954,7 @@ Object.assign(V,{
         }catch(error){fail(error,'Suppression vidéo');}
       }
     });
+    scheduleVideoPostModerationRecovery(recoverablePosts,feedIsCurrent,()=>this.feed(viewMode==='pour'?undefined:viewMode));
   },
   /* ---------- FICHE PRODUIT ---------- */
   async product(id){
@@ -6243,9 +6277,9 @@ async function publishVideo(){
     }else if(moderation?.status==='rejected'){
       finalMode='error'; finalMessage='La vidéo n’a pas été publiée : elle ne respecte pas les règles de contenu VAlex.';
     }else if(moderation?.code==='moderation_request_timeout'){
-      finalMessage='La vidéo a bien été reçue. Le contrôle automatique prend plus de temps que prévu ; elle reste privée et sera reprise automatiquement. Ne renvoyez pas le même fichier.';
+      finalMessage='La vidéo a bien été reçue et reste privée. Ouvrez de nouveau l’onglet Vidéos pour relancer le contrôle en arrière-plan. Ne renvoyez pas le même fichier.';
     }else{
-      finalMessage='Vidéo reçue. Elle reste privée pendant la reprise du contrôle automatique.';
+      finalMessage='Vidéo reçue. Elle reste privée. Ouvrez l’onglet Vidéos pour relancer le contrôle en arrière-plan ; ne renvoyez pas le même fichier.';
     }
     window.VAlexVideoUploadFinish?.(postId,finalMessage,finalMode);
     toast(finalMessage);
