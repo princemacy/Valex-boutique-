@@ -1342,3 +1342,36 @@ Aucune migration, donnée de compte/commande, transaction, solde ou paiement ré
 - L’examen du texte statique des règles n’a pas révélé de donnée personnelle directement identifiable dans les paragraphes. Aucun contenu métier des règles ni aucune donnée de candidature n’a été modifié.
 - Le test de régression vérifie simultanément l’absence de l’identifiant dans le libellé visible et le maintien de la version dans l’enregistrement de consentement.
 - Correctif isolé proposé dans la PR #393. La fusion et le déploiement ne sont pas considérés comme acquis tant que les contrôles GitHub et la vérification de production ne sont pas terminés.
+
+## Préparation P1 — 22 décembre 2026 : portage Chat V2 sur la ligne principale
+
+**Décision de portage :**
+- La PR historique #338 reste non fusionnée. Sa branche feature/chat-v2-contacts-inbox est trop éloignée de main (120 commits derrière au contrôle) et contient des versions périmées du formulaire produit, du Worker/PWA et du flux de paiement publicitaire.
+- Les modifications Chat V2 utiles sont reprises sur une branche propre créée depuis main : fix/chat-v2-mainline-port-20261222.
+- Le flux publicitaire actuel par portefeuille, les trois étapes de publication produit, les vidéos et les correctifs récents de navigation ne sont pas remplacés par le contenu de l'ancienne branche.
+
+**Intégration de l'interface :**
+- Ajout du module site/chat-v2.js et des styles .vchat2-* dans site/account-messaging.css.
+- La boîte de réception V2 rassemble les fils Chat V2 et les anciennes conversations acheteur–boutique de conversations.
+- Le routage distingue les nouveaux contacts (#/messages/nouveau), les conversations V2 (#/messages/v2-{id}), les réglages (#/messages/parametres) et l'accès boutique historique (#/messages/boutique).
+- La fonction historique V.chat et son rendu de conversation boutique sont conservés. Si le module V2 ne charge pas, la boîte de réception historique reste le repli.
+- Les pièces jointes utilisent le bucket privé chat-media déjà présent en production. Contrôle en lecture seule : bucket privé, limite 16 Mio, politiques d'upload liées au dossier de l'auteur et à l'appartenance au fil, lecture réservée aux membres.
+
+**Migration SQL préparée, non appliquée :**
+- La migration additive 20261220020000_chat_v2_contacts_privacy_first_contact.sql ajoute la visibilité dans l'annuaire show_in_directory, l'identifiant de message client client_msg_id et son index idempotent.
+- Elle ajoute la recherche contrôlée de contacts, l'application serveur de la règle du premier message, les curseurs de distribution/lecture et une RPC de vérification de blocage limitée à un fil direct dont l'appelant est membre.
+- La recherche exclut le compte courant, les comptes bloqués et les profils masqués ; le numéro de téléphone sert uniquement à la recherche et n'est pas renvoyé.
+- Le chemin de recherche et de vérification de blocage est fixé explicitement. La création d'un fil direct est sérialisée pour éviter deux créations concurrentes.
+- Les tests PostgreSQL du workflow sont isolés dans PostgreSQL 17 avec un schéma jetable. Aucun test ne crée de conversation ni de message dans le projet de production.
+
+**Synchronisation frontend/PWA :**
+- Le Service Worker passe de valex-static-v93 à valex-static-v94 et précache le CSS et le module Chat V2.
+- La copie Service Worker intégrée à site/_worker.js est vérifiée identique à site/sw.js.
+- Le hash CSP du script inline principal est recalculé : sha256-LiPbgS2ffij6AtpMMR1433w7aW4IBxiMT+HsfOhxR/0=, puis synchronisé dans site/_headers et site/_worker.js.
+- Le smoke Chromium est étendu à la recherche de contacts et à l'ouverture d'un fil simulé ; les contrôles du formulaire de composition, de navigation, de vidéos et de portefeuille restent présents. Les tests Chat V2 ciblés couvrent le routage, la migration additive, les règles serveur, l'idempotence, le stockage privé et le cache.
+
+**État et limites avant toute publication :**
+- La migration Chat V2 n'est pas présente dans l'historique de migrations de production. Les colonnes show_in_directory et client_msg_id et les nouvelles RPC sont absentes du projet live au contrôle.
+- Aucune migration n'a été appliquée, aucun compte, message, fil, pièce jointe ou réglage de confidentialité réel n'a été modifié.
+- La PR de portage doit rester en brouillon tant que la migration de production n'a pas été examinée et autorisée séparément et que l'intégralité des workflows n'est pas verte.
+- Aucun merge sur main, aucun déploiement Cloudflare et aucune validation d'envoi réel ne sont revendiqués dans cette étape.
