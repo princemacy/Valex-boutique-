@@ -112,7 +112,7 @@ test("the external video experience uses an explicit bridge to the private SPA s
 
 
 test("saved video rows are readable only by their owner, never by anonymous visitors", () => {
-  const migration = read("supabase/migrations/20261223180000_video_post_saves_private.sql");
+  const migration = read("supabase/migrations/20261223180947_video_post_saves_private.sql");
   assert.match(migration, /CREATE POLICY video_post_saves_read_self[\s\S]*FOR SELECT[\s\S]*TO authenticated[\s\S]*USING \(user_id = \(SELECT auth\.uid\(\)\)\)/i);
   assert.match(migration, /REVOKE SELECT ON public\.video_post_saves FROM anon/i);
   assert.match(migration, /REVOKE SELECT ON public\.video_post_saves FROM PUBLIC/i);
