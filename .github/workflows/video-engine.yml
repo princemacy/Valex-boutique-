@@ -36,3 +36,37 @@ jobs:
         run: mix format --check-formatted
       - name: Run ExUnit tests
         run: mix test
+
+  cloudflare_lite_container:
+    name: Cloudflare lite container smoke (256 MiB)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the Elixir release image
+        run: docker build --pull --tag valex-video-engine:ci services/video_engine
+      - name: Verify startup under Cloudflare lite resource limits
+        shell: bash
+        run: |
+          set -euo pipefail
+          cid="$(docker run -d --memory=256m --memory-swap=256m --cpus=0.0625 -p 127.0.0.1:4000:4000 -e PORT=4000 valex-video-engine:ci)"
+          cleanup() {
+            docker logs "$cid" || true
+            docker stop "$cid" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          for attempt in {1..60}; do
+            state="$(docker inspect -f '{{.State.Status}}' "$cid")"
+            if [ "$state" != "running" ]; then
+              docker logs "$cid"
+              exit 1
+            fi
+            if curl --fail --silent http://127.0.0.1:4000/healthz > /tmp/valex-video-healthz.json; then
+              grep -q '"status":"ok"' /tmp/valex-video-healthz.json
+              docker stats --no-stream "$cid"
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs "$cid"
+          exit 1
