@@ -22,6 +22,12 @@ test("la migration Chat V2 reste additive et protège la découverte des contact
   assert.match(migration, /add column if not exists client_msg_id uuid/i);
   assert.match(migration, /create unique index if not exists chat_messages_client_msg_id_uidx/i);
   assert.match(migration, /create or replace function public\.chat_search_contacts\(q text\)/i);
+  assert.equal((migration.match(/like n\.term_like/g) || []).length, 4);
+  assert.match(migration, /escape E'\\\\'/i);
+  assert.match(migration, /revoke all on function public\.chat_enforce_first_contact_limit\(\) from public, anon, authenticated/i);
+  const smoke = read("scripts/chat-v2-migration-smoke.sql");
+  assert.match(smoke, /chat_search_contacts\('%%'\)/);
+  assert.match(smoke, /chat_search_contacts\('__'\)/);
   assert.match(migration, /and coalesce\(cp\.show_in_directory, true\)/i);
   assert.match(migration, /and not public\.chat_is_blocked_between\(auth\.uid\(\), p\.id\)/i);
   assert.match(migration, /phone itself is never returned/i);
