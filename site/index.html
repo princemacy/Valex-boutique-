@@ -313,14 +313,20 @@ function cartAddWithMinimum(variants,variantId,requestedQty,minOrderQuantity){
   const variantIds=new Set((variants||[]).map(variant=>String(variant.id)));
   const alreadyInCart=S.cart.reduce((total,line)=>variantIds.has(String(line.variantId))?total+Math.max(0,Number(line.qty)||0):total,0);
   const minimum=Math.max(1,Math.round(Number(minOrderQuantity)||1));
-  const quantity=Math.max(1,Math.round(Number(requestedQty)||1),minimum-alreadyInCart);
+  const desired=Math.max(1,Math.round(Number(requestedQty)||1),minimum-alreadyInCart);
   const line=S.cart.find(item=>String(item.variantId)===String(variantId));
   const lineQty=line?Math.max(0,Number(line.qty)||0):0;
-  if(lineQty+quantity>Math.max(0,Number(target.stock)||0)){
-    return {ok:false,message:minimum>1?'Le stock de cette variante ne permet pas d’atteindre le minimum de '+minimum+' pièces. Choisissez une autre variante.':'Stock maximum atteint.'};
-  }
+  const available=Math.max(0,Number(target.stock)||0)-lineQty;
+  if(available<=0)return {ok:false,message:'Stock maximum atteint.'};
+  const quantity=Math.min(desired,available);
   cartAdd(variantId,quantity);
-  return {ok:true,quantity,minimum};
+  const missing=Math.max(0,minimum-(alreadyInCart+quantity));
+  return {ok:true,quantity,minimum,missing,limited:quantity<desired};
+}
+function cartMinimumAddMessage(result,requestedQty){
+  if(result.missing>0)return result.quantity+' pièce(s) ajoutée(s). Il en manque encore '+result.missing+' pour atteindre le minimum.';
+  if(result.limited)return result.quantity+' pièce(s) ajoutée(s) : stock disponible limité.';
+  return result.quantity>requestedQty?result.quantity+' pièces ajoutées pour respecter le minimum.':result.quantity>1?result.quantity+' pièces ajoutées au panier.':'Ajouté au panier.';
 }
 const isSeller=()=>S.profile&&S.profile.role==='seller';
 
@@ -1372,7 +1378,7 @@ const V={
         if(line&&line.qty>=sel.stock)return toast('Stock maximum atteint.');
         const result=cartAddWithMinimum(variants,sel.id,1,p.minimum_order_quantity);
         if(!result.ok)return toast(result.message);
-        topbar('back',{title:'Produit'});toast(result.quantity>1?result.quantity+' pièces ajoutées au panier.':'Ajouté au panier.');};
+        topbar('back',{title:'Produit'});toast(cartMinimumAddMessage(result,1));};
       $('#favBtn').onclick=async ()=>{
         if(!S.user)return toast('Connectez-vous pour garder vos favoris.');
         const {error}=await sb.from('favorites').upsert({user_id:S.user.id,product_id:p.id});
@@ -4616,7 +4622,7 @@ bindCards=function(){
     if(productId)countContentView('product',productId);
     const {data}=await sb.from('product_variants').select('*, products(minimum_order_quantity)').eq('product_id',productId);
     const ok=(data||[]).filter(v=>v.stock>0);
-    if(ok.length===1){const result=cartAddWithMinimum(ok,ok[0].id,1,ok[0].products&&ok[0].products.minimum_order_quantity);if(!result.ok)return toast(result.message);toast(result.quantity>1?result.quantity+' pièces ajoutées.':'Ajouté au panier.');b.classList.add('done');setTimeout(()=>b.classList.remove('done'),900);}
+    if(ok.length===1){const result=cartAddWithMinimum(ok,ok[0].id,1,ok[0].products&&ok[0].products.minimum_order_quantity);if(!result.ok)return toast(result.message);toast(cartMinimumAddMessage(result,1));b.classList.add('done');setTimeout(()=>b.classList.remove('done'),900);}
     else go('#/produit/'+b.dataset.qa+'?choix');});
   observeProductCardViews();
 };
@@ -5286,12 +5292,12 @@ async function quickAdd(pid,btn){
   const ok=(data||[]).filter(v=>v.stock>0);
   const done=()=>{ if(btn){btn.classList.add('done'); setTimeout(()=>btn.classList.remove('done'),900);} };
   if(!ok.length)return toast('Cet article est épuisé.');
-  if(ok.length===1){const result=cartAddWithMinimum(ok,ok[0].id,1,ok[0].products&&ok[0].products.minimum_order_quantity);if(!result.ok)return toast(result.message);toast(result.quantity>1?result.quantity+' pièces ajoutées.':'Ajouté au panier.');return done();}
+  if(ok.length===1){const result=cartAddWithMinimum(ok,ok[0].id,1,ok[0].products&&ok[0].products.minimum_order_quantity);if(!result.ok)return toast(result.message);toast(cartMinimumAddMessage(result,1));return done();}
   let pick=null;
   setTimeout(()=>$$('#qpk button').forEach(x=>x.onclick=()=>{ pick=x.dataset.v; $$('#qpk button').forEach(y=>y.classList.toggle('on',y===x)); }),0);
   const r=await ask({title:'Choisissez',body:'<div class="qpk" id="qpk">'+ok.map(v=>'<button type="button" data-v="'+attr(v.id)+'">'+(v.color_hex?'<i style="'+swatch(v.color_hex)+'"></i>':'')+'<span>'+esc([v.size,v.color].filter(Boolean).join(' · ')||'Modèle unique')+'</span><b>'+gds(v.price_cents)+'</b></button>').join('')+'</div>',ok:'Ajouter au panier',cancel:'Annuler'});
   if(!r)return; if(!pick)return toast('Choisissez une taille ou une couleur.');
-  const chosen=ok.find(variant=>String(variant.id)===String(pick)),result=cartAddWithMinimum(ok,pick,1,chosen&&chosen.products&&chosen.products.minimum_order_quantity);if(!result.ok)return toast(result.message);toast(result.quantity>1?result.quantity+' pièces ajoutées.':'Ajouté au panier.');done();
+  const chosen=ok.find(variant=>String(variant.id)===String(pick)),result=cartAddWithMinimum(ok,pick,1,chosen&&chosen.products&&chosen.products.minimum_order_quantity);if(!result.ok)return toast(result.message);toast(cartMinimumAddMessage(result,1));done();
 }
 
 /* bloc propre à chaque onglet (Femmes, Hommes, Enfants, Grande taille, Chaussures) */
@@ -5588,7 +5594,7 @@ V.product=async function(id){
     const add=then=>{ if(!sel)return toast('Choisissez une variante.');
       const result=cartAddWithMinimum(variants,sel.id,q,p.minimum_order_quantity);
       if(!result.ok){if(then)go('#/panier');return toast(result.message);}
-      topbar('back',{title:'Produit'});if(then)go('#/panier');else toast(result.quantity>q?result.quantity+' pièces ajoutées pour respecter le minimum.':result.quantity>1?result.quantity+' pièces ajoutées au panier.':'Ajouté au panier.');};
+      topbar('back',{title:'Produit'});if(then)go('#/panier');else toast(cartMinimumAddMessage(result,q));};
     const ac=$('#addCart'); if(ac)ac.onclick=()=>add(false);
     const bn=$('#buyNow'); if(bn)bn.onclick=()=>add(true);
     const want=async ()=>{ if(!S.user){ if(await ask({title:'Je le veux',body:'<p>Créez un compte gratuit : vous serez prévenu dès que ce produit revient en stock.</p>',ok:'Créer un compte',cancel:'Plus tard'}))go('#/compte'); return; }
