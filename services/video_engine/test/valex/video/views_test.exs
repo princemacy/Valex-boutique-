@@ -13,10 +13,10 @@ defmodule Valex.Video.ViewsTest do
 
       try do
         Process.sleep(40)
-        if is_pid(owner), do: send(owner, {:view_counted, id})
         {:ok, true}
       after
         Agent.update(stats, fn {active, peak} -> {max(0, active - 1), peak} end)
+        if is_pid(owner), do: send(owner, {:view_counted, id})
       end
     end
   end
