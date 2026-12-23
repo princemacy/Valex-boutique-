@@ -2,7 +2,7 @@ name: Video engine (Elixir)
 
 on:
   push:
-    branches: ["feat/video-experience-elixir-20261223"]
+    branches: ["main", "fix/video-engine-global-concurrency-main-20261223"]
     paths:
       - "services/video_engine/**"
       - ".github/workflows/video-engine.yml"
