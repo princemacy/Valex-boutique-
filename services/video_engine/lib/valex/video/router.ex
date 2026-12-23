@@ -73,6 +73,7 @@ defmodule Valex.Video.Router do
       {:error, :invalid_events}
     end
   end
+
   defp validate_authorization(_), do: {:error, :invalid_events}
 
   defp valid_event?(%{"id" => id, "visitor" => visitor})
@@ -82,6 +83,7 @@ defmodule Valex.Video.Router do
 
     Regex.match?(pattern, id) and Regex.match?(pattern, visitor)
   end
+
   defp valid_event?(_), do: false
 
   defp json_error(conn, status, code) do
