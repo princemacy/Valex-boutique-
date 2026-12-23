@@ -7,6 +7,7 @@ on:
       - "services/video_engine/**"
       - ".github/workflows/video-engine.yml"
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: ["main"]
     paths:
       - "services/video_engine/**"
