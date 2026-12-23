@@ -1,0 +1,340 @@
+/* VAlex : publication d'un NOUVEAU produit en 2 étapes.
+   La modification d'un produit existant garde l'ancien formulaire.
+   Ordre d'enregistrement : brouillon, photos, variantes, puis publication en dernier :
+   une coupure ne laisse jamais un produit incomplet en ligne. */
+(function () {
+  "use strict";
+  var WORDS = { "sacs-bijoux": "montre mont bague chaine bijou bracelet collier", "mode-robes": "rob jipon jupe", "chaussures-baskets": "tenis soulye", "chaussures-femme": "soulye talon", "chaussures-homme": "soulye mocassin", "chaussures-sandales": "sapat", "tech-telephones": "telefon iphone samsung", "mode-hauts-homme": "chemiz mayo maillot polo", "mode-hauts-femme": "blouz", "mode-bas-homme": "pantalon jean bout", "mode-bas-femme": "pantalon jean", "sacs-main": "sak", "sacs-dos": "sak lekol", "beaute-cheveux": "cheve meche perik", "beaute-parfums": "pafen", "autre-livres": "liv kaye", "tech-audio": "ekoute airpods", "sacs-lunettes": "linet kasket sentiwon", "bebe-jouets": "jwet", "bebe-soins": "kouch bibwon" };
+  var MORE_COLORS = [["Gris clair", "#CCCCCC"], ["Anthracite", "#383838"], ["Corail", "#FF7F6E"], ["Moutarde", "#C9A23A"], ["Vert clair", "#8BC34A"], ["Olive", "#808000"], ["Menthe", "#98E0C0"], ["Turquoise", "#26C6DA"], ["Bleu roi", "#2346C8"], ["Lilas", "#C8A2D8"], ["Crème", "#FFF3D6"], ["Ivoire", "#FFFBE8"], ["Or rose", "#D8A39D"]];
+  var DEPS = ["Artibonite", "Centre", "Grand'Anse", "Nippes", "Nord", "Nord-Est", "Nord-Ouest", "Ouest", "Sud", "Sud-Est"];
+  var CONDITIONS = ["Neuf avec étiquette", "Neuf sans étiquette", "Comme neuf", "Très bon état", "Bon état", "Usé"];
+  var UNITS = [["piece", "à la pièce"], ["paire", "à la paire"], ["paquet", "au paquet"], ["douzaine", "à la douzaine"], ["carton", "au carton"], ["caisse", "à la caisse"], ["sac", "au sac"], ["lot", "au lot"]];
+  var AUDIENCES = [["femme", "Femme"], ["homme", "Homme"], ["mixte", "Unisexe"], ["enfant", "Enfant"]];
+
+  function norm(s) { return String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, " "); }
+  function near(a, b) {
+    if (a.length < 4 || Math.abs(a.length - b.length) > 1) return false;
+    var i = 0, j = 0, e = 0;
+    while (i < a.length && j < b.length) {
+      if (a[i] === b[j]) { i++; j++; continue; }
+      if (++e > 1) return false;
+      if (a.length > b.length) i++; else if (a.length < b.length) j++; else { i++; j++; }
+    }
+    return e + (a.length - i) + (b.length - j) <= 1;
+  }
+  function match(q, text) {
+    var words = norm(text).split(/\s+/);
+    return norm(q).split(/\s+/).filter(Boolean).every(function (x) {
+      return words.some(function (y) { return y.indexOf(x) === 0 || near(x, y.slice(0, x.length)) || near(x, y); });
+    });
+  }
+
+  function blank() {
+    return { pid: null, title: "", category_id: "", audience: "", age_group: "", kid_gender: "", plus_size: false, condition: "Neuf sans étiquette", description: "", barcode: "",
+      price: "", stock: "", min: "1", colors: [], sizes: [], v: {}, lot3: "", lot12: "", unit: "piece", per: "", set: false, pieces: "", deps: [], max: "", occasions: [], imgs: [] };
+  }
+
+  async function view(ctx) {
+    var S = ctx.S, sb = ctx.sb;
+    var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); };
+    var partner = !!S.partnerContext;
+    var canMedia = !partner || ctx.partnerPerms.has("media.manage");
+    var key = "product2:" + ((S.user && S.user.id) || "") + ":" + ((S.shop && S.shop.id) || "");
+    var resume = window.VAlexResume;
+    var d = blank(), step = 1, uploading = false, saving = false, done = false;
+    var saved = resume && resume.load(key);
+    if (saved && saved.d) { Object.assign(d, saved.d); step = saved.step || 1; await ctx.hydrate(d.imgs.map(function (i) { return i.path; })); }
+
+    var cats = [];
+    S.rayons.forEach(function (r) { ctx.subsOf(r.id).forEach(function (c) { cats.push({ id: c.id, slug: c.slug, label: c.label, profile: c.measure_profile, root: r.slug, rootLabel: r.label }); }); });
+    var palette = ctx.colors.map(function (c) { return [c[0], c[1]]; });
+    MORE_COLORS.forEach(function (c) { if (!palette.some(function (x) { return x[0] === c[0]; })) palette.push(c); });
+    var hex = function (n) { var f = palette.find(function (c) { return norm(c[0]) === norm(n); }); return f && f[1] !== "conic" ? f[1] : null; };
+    var dot = function (n) { var h = hex(n); return h ? '<span class="p2-dot" style="background:' + h + '"></span>' : ""; };
+    var cat = function () { return cats.find(function (c) { return c.id === d.category_id; }) || null; };
+    var needsAudience = function () { var c = cat(); return !!c && (c.root === "mode" || c.root === "chaussures"); };
+    var forcedAudience = function () { var c = cat(); if (!c) return ""; if (ctx.female.has(c.slug)) return "femme"; if (ctx.male.has(c.slug)) return "homme"; return c.root === "bebe" ? "enfant" : ""; };
+
+    ctx.set('<div id="p2" class="p2">' +
+      '<style>.p2{max-width:640px;margin:0 auto}.p2 [hidden]{display:none!important}.p2 h1{font-size:20px;margin:0 0 6px}.p2 h2{font-size:15px;margin:20px 0 8px}' +
+      '.p2 label{display:block;font-weight:600;font-size:14px;margin:14px 0 5px}.p2 input:not([type=checkbox]):not([type=file]),.p2 select,.p2 textarea{width:100%;font:inherit;font-size:16px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink)}' +
+      '.p2 textarea{min-height:90px}.p2-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.p2-row>*{min-width:0}.p2 .hint{font-weight:400;color:var(--ink-3);font-size:13px}' +
+      '.p2-photos{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.p2-ph{position:relative;aspect-ratio:1;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;padding:0}.p2-ph img{width:100%;height:100%;object-fit:cover;display:block}' +
+      '.p2-ph b{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.65);color:#fff;font-size:11px;text-align:center}.p2-ph .x{position:absolute;top:3px;right:3px;width:26px;height:26px;border-radius:50%;border:0;background:#fff}.p2-ph.sel{border:3px solid #ff6a00}' +
+      '.p2-add{display:flex;align-items:center;justify-content:center;border:2px dashed #ffc79e;color:#ff6a00;font-size:28px}.p2-sug{border:1px solid var(--line);border-radius:12px;background:#fff;margin-top:4px;max-height:232px;overflow:auto}' +
+      '.p2-sug button{display:block;width:100%;text-align:left;padding:11px 12px;border:0;border-bottom:1px solid var(--line);background:none;font:inherit;color:var(--ink)}.p2-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}' +
+      '.p2-chip{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:99px;padding:7px 12px;font:inherit;font-size:14px}.p2-chip.on{background:#111;border-color:#111;color:#fff}' +
+      '.p2-dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;border:1px solid #0002}.p2-card,.p2 details{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px;background:#fff}.p2 summary{font-weight:600;cursor:pointer}' +
+      '.p2 .bad{border-color:#c62828!important}.p2-err{color:#c62828;font-weight:600;margin:14px 0 0}.p2-actions{display:flex;gap:8px;margin:18px 0 8px}.p2-actions .btn{flex:1;justify-content:center;padding-left:6px;padding-right:6px}.p2 .check{display:flex;gap:8px;align-items:center;font-weight:400}</style>' +
+      '<h1>Nouveau produit · <span id="p2-n"></span></h1><a href="#/produits" class="hint">Retour aux produits</a>' +
+      '<section id="p2-s1">' +
+        (canMedia ? '<h2>Photos <span class="hint">8 maximum, la première est la couverture</span></h2><div class="p2-photos" id="p2-photos"></div><input type="file" id="p2-file" accept="image/*" multiple hidden>' : '') +
+        '<label for="p2-title">Nom du produit</label><input id="p2-title" data-k="title" maxlength="100">' +
+        '<label for="p2-cat">Catégorie</label><input id="p2-cat" placeholder="Écrivez : mont, soulye, rob…" autocomplete="off"><div id="p2-catSug" class="p2-sug" hidden></div>' +
+        '<div id="p2-aud"><label>Pour qui ?</label><div class="p2-chips" id="p2-audChips"></div><div id="p2-kid"><div class="p2-row"><div><label for="p2-age">Âge</label><select id="p2-age" data-k="age_group"><option value="">Choisir</option>' + ctx.ages.map(function (a) { return '<option value="' + a[0] + '">' + a[1] + '</option>'; }).join("") + '</select></div>' +
+          '<div><label for="p2-kg">Fille ou garçon</label><select id="p2-kg" data-k="kid_gender"><option value="">Choisir</option><option value="mixte">Les deux</option><option value="fille">Fille</option><option value="garcon">Garçon</option></select></div></div></div>' +
+          '<label class="check"><input type="checkbox" data-k="plus_size"> Grande taille</label></div>' +
+        '<label for="p2-cond">État</label><select id="p2-cond" data-k="condition">' + CONDITIONS.map(function (c) { return "<option>" + c + "</option>"; }).join("") + '</select>' +
+        '<label for="p2-desc">Description en créole haïtien</label><textarea id="p2-desc" data-k="description" maxlength="2000"></textarea>' +
+        '<button type="button" class="p2-chip" id="p2-ai">✦ Rédiger en kreyòl avec l’IA</button>' +
+      '</section><section id="p2-s2">' +
+        '<label for="p2-price">Prix d’une pièce (GDS)</label><input id="p2-price" data-k="price" type="number" inputmode="decimal" min="0">' +
+        '<div class="p2-row"><div id="p2-stockBox"><label for="p2-stock">Stock</label><input id="p2-stock" data-k="stock" type="number" inputmode="numeric" min="0"></div><div><label for="p2-min">Minimum par commande</label><input id="p2-min" data-k="min" type="number" inputmode="numeric" min="1"></div></div><p class="hint" id="p2-minHint"></p>' +
+        '<label for="p2-col">Couleurs <span class="hint">facultatif</span></label><input id="p2-col" placeholder="Chercher une couleur" autocomplete="off"><div id="p2-colSug" class="p2-sug" hidden></div><div class="p2-chips" id="p2-colChips"></div>' +
+        '<label for="p2-siz">Tailles ou modèles <span class="hint">facultatif</span></label><input id="p2-siz" placeholder="Chercher ou ajouter" autocomplete="off"><div id="p2-sizSug" class="p2-sug" hidden></div><div class="p2-chips" id="p2-sizChips"></div>' +
+        '<div id="p2-colorPhotos"></div><div id="p2-vars"></div>' +
+        '<details id="p2-lots"><summary>Prix par lot (3 ou 12 pièces)</summary><div class="p2-row"><div><label for="p2-l3">Prix pour 3</label><input id="p2-l3" data-k="lot3" type="number" min="0" inputmode="numeric"></div><div><label for="p2-l12">Prix pour 12</label><input id="p2-l12" data-k="lot12" type="number" min="0" inputmode="numeric"></div></div></details>' +
+        '<details><summary>Plus d’options</summary><div class="p2-row"><div><label for="p2-unit">Vendu</label><select id="p2-unit" data-k="unit">' + UNITS.map(function (u) { return '<option value="' + u[0] + '">' + u[1] + '</option>'; }).join("") + '</select></div><div id="p2-perBox"><label for="p2-per">Unités dedans</label><input id="p2-per" data-k="per" type="number" min="2" inputmode="numeric"></div></div>' +
+          '<label class="check"><input type="checkbox" data-k="set"> C’est un ensemble de plusieurs pièces</label><input id="p2-pieces" data-k="pieces" placeholder="Pièces incluses : chemise, pantalon">' +
+          '<label>Départements où vous vendez</label><div class="p2-chips" id="p2-deps"></div>' +
+          '<label for="p2-max">Maximum par client et par jour</label><input id="p2-max" data-k="max" type="number" min="1" inputmode="numeric" placeholder="Pas de limite">' +
+          '<label>Occasions</label><div class="p2-chips" id="p2-occ"></div>' +
+          '<label for="p2-bar">Code-barres</label><input id="p2-bar" data-k="barcode" inputmode="numeric"><button type="button" class="p2-chip" id="p2-scan">Scanner</button></details>' +
+      '</section>' +
+      '<p class="p2-err" id="p2-err" role="alert" hidden></p>' +
+      '<div class="p2-actions"><button type="button" class="btn" id="p2-back">Retour</button><button type="button" class="btn" id="p2-draft">Brouillon</button><button type="button" class="btn" id="p2-view">Aperçu</button><button type="button" class="btn btn--pri" id="p2-next"></button></div>' +
+      '<div id="p2-preview" class="p2-card" hidden></div></div>');
+
+    var root = document.getElementById("p2");
+    var $ = function (s) { return root.querySelector(s); };
+    var persistLocal = function () { if (resume && !done && root.isConnected) resume.save(key, { d: d, step: step }); };
+
+    function combos() {
+      if (!d.colors.length && !d.sizes.length) return [];
+      var colors = d.colors.length ? d.colors : [""], sizes = d.sizes.length ? d.sizes : [""], out = [];
+      colors.forEach(function (c) { sizes.forEach(function (s) { out.push({ k: c + "|" + s, color: c, size: s }); }); });
+      return out;
+    }
+    function vd(k) { return d.v[k] || (d.v[k] = { stock: "", price: "", lot3: "", lot12: "" }); }
+    function total() { var c = combos(); return c.length ? c.reduce(function (a, x) { return a + (+vd(x.k).stock || 0); }, 0) : +d.stock || 0; }
+    function autoPhoto() { var first = d.imgs[0]; if (first && d.colors[0] && !first.color && !d.imgs.some(function (i) { return i.color === d.colors[0]; })) first.color = d.colors[0]; }
+    function chips(id, list, selected, attr) {
+      $(id).innerHTML = list.map(function (x) { var on = selected.indexOf(x[0]) >= 0; return '<button type="button" class="p2-chip' + (on ? " on" : "") + '" aria-pressed="' + on + '" data-' + attr + '="' + esc(x[0]) + '">' + esc(x[1]) + "</button>"; }).join("");
+    }
+    function photos() {
+      if (!canMedia) return;
+      $("#p2-photos").innerHTML = d.imgs.map(function (im, i) { return '<div class="p2-ph"><img src="' + esc(ctx.img(im.path)) + '" alt="Photo ' + (i + 1) + '">' + (i ? "" : "<b>Couverture</b>") + '<button type="button" class="x" data-rm="' + i + '" aria-label="Retirer">×</button></div>'; }).join("") +
+        (d.imgs.length < 8 ? '<button type="button" class="p2-ph p2-add" id="p2-add" aria-label="Ajouter des photos"' + (uploading ? " disabled" : "") + ">+</button>" : "");
+    }
+    function field(k, f, label, ph) { return "<div><label>" + label + '</label><input type="number" min="0" inputmode="numeric" data-v="' + esc(k) + '" data-f="' + f + '" value="' + esc(vd(k)[f]) + '" placeholder="' + esc(ph || "") + '"></div>'; }
+    function variants() {
+      var list = combos();
+      $("#p2-colorPhotos").innerHTML = d.colors.length && d.imgs.length ? '<h2>Photos par couleur <span class="hint">touchez les photos déjà ajoutées</span></h2>' + d.colors.map(function (c) {
+        return '<div class="p2-card"><b>' + dot(c) + esc(c) + '</b><div class="p2-photos">' + d.imgs.map(function (im, i) { return '<button type="button" class="p2-ph' + (im.color === c ? " sel" : "") + '" aria-pressed="' + (im.color === c) + '" data-color="' + esc(c) + '" data-i="' + i + '"><img src="' + esc(ctx.img(im.path)) + '" alt="Photo ' + (i + 1) + '"></button>'; }).join("") + "</div></div>";
+      }).join("") : "";
+      $("#p2-vars").innerHTML = list.length ? "<h2>Stock par variante</h2>" + list.map(function (x) {
+        return '<div class="p2-card"><b>' + dot(x.color) + esc([x.color, x.size].filter(Boolean).join(" · ")) + '</b><div class="p2-row">' + field(x.k, "stock", "Stock") + field(x.k, "price", "Prix différent", d.price || "Même prix") + '</div><details><summary>Prix par lot</summary><div class="p2-row">' + field(x.k, "lot3", "Prix pour 3") + field(x.k, "lot12", "Prix pour 12") + '</div></details></div>';
+      }).join("") : "";
+      $("#p2-stockBox").hidden = !!list.length; $("#p2-lots").hidden = !!list.length;
+    }
+    function light() {
+      $("#p2-aud").hidden = !needsAudience() && d.audience !== "enfant";
+      $("#p2-kid").hidden = d.audience !== "enfant";
+      $("#p2-perBox").hidden = d.unit === "piece" || d.unit === "paire";
+      $("#p2-pieces").hidden = !d.set;
+      var m = +d.min || 1, c = combos().length;
+      $("#p2-minHint").textContent = (m > 1 ? "Sur la fiche : « Minimum " + m + " pièces ». " : "") + (c ? "Stock total : " + total() + "." + (m > 1 ? " L’acheteur peut mélanger les couleurs et les tailles." : "") : "");
+    }
+    function render() {
+      $("#p2-s1").hidden = step !== 1; $("#p2-s2").hidden = step !== 2; $("#p2-back").hidden = step === 1; $("#p2-err").hidden = true; $("#p2-preview").hidden = true;
+      $("#p2-n").textContent = step + "/2";
+      $("#p2-next").textContent = step === 1 ? "Continuer" : partner ? "Enregistrer" : "Publier";
+      $("#p2-draft").hidden = partner && step === 2;
+      photos();
+      root.querySelectorAll("[data-k]").forEach(function (e) { var v = d[e.dataset.k]; if (e.type === "checkbox") e.checked = !!v; else e.value = v == null ? "" : v; });
+      $("#p2-cat").value = cat() ? cat().label : ""; $("#p2-catSug").hidden = true;
+      chips("#p2-audChips", AUDIENCES, [d.audience], "aud");
+      chips("#p2-deps", [["ALL", "Tous"]].concat(DEPS.map(function (x) { return [x, x]; })), d.deps.length ? d.deps : ["ALL"], "dep");
+      chips("#p2-occ", ctx.occasions.map(function (o) { return [o[0], o[1]]; }), d.occasions, "occ");
+      [["#p2-colChips", "colors"], ["#p2-sizChips", "sizes"]].forEach(function (p) { $(p[0]).innerHTML = d[p[1]].map(function (x) { return '<button type="button" class="p2-chip on" data-un="' + p[1] + '" data-val="' + esc(x) + '">' + (p[1] === "colors" ? dot(x) : "") + esc(x) + " ×</button>"; }).join(""); });
+      variants(); light(); persistLocal();
+    }
+    function sizeList() { var c = cat(), own = c ? ctx.profileSizes(c.profile) : ctx.sizes; return c && c.root === "tech" ? ["32 Go", "64 Go", "128 Go", "256 Go", "Taille unique"] : own; }
+    function suggest(input, box, k, list) {
+      var q = input.value.trim();
+      var r = list.filter(function (x) { return d[k].indexOf(x) < 0 && (!q || match(q, x) || norm(x).indexOf(norm(q)) === 0); });
+      var exact = list.concat(d[k]).some(function (x) { return norm(x) === norm(q); });
+      box.innerHTML = r.map(function (x) { return '<button type="button" data-pick="' + k + '" data-val="' + esc(x) + '">' + (k === "colors" ? dot(x) : "") + esc(x) + "</button>"; }).join("") +
+        (q && !exact ? '<button type="button" data-pick="' + k + '" data-val="' + esc(q.slice(0, 40)) + '">+ Ajouter « ' + esc(q.slice(0, 40)) + " »</button>" : "");
+      box.hidden = !box.innerHTML;
+    }
+    $("#p2-col").onfocus = $("#p2-col").oninput = function () { suggest($("#p2-col"), $("#p2-colSug"), "colors", palette.map(function (c) { return c[0]; })); };
+    $("#p2-siz").onfocus = $("#p2-siz").oninput = function () { suggest($("#p2-siz"), $("#p2-sizSug"), "sizes", sizeList()); };
+    $("#p2-cat").oninput = function () {
+      var q = $("#p2-cat").value, box = $("#p2-catSug"); d.category_id = "";
+      var r = cats.filter(function (c) { return match(q, c.label + " " + c.rootLabel + " " + (WORDS[c.slug] || "")); }).slice(0, 8);
+      if (!r.length) r = cats.filter(function (c) { return c.slug === "autre-divers"; });
+      box.innerHTML = r.map(function (c) { return '<button type="button" data-cat="' + esc(c.id) + '">' + esc(c.label) + ' <span class="hint">' + esc(c.rootLabel) + "</span></button>"; }).join("");
+      box.hidden = !q; persistLocal();
+    };
+    function chooseCategory(id) {
+      d.category_id = id;
+      d.audience = forcedAudience() || (needsAudience() ? d.audience : "");
+      if (d.audience !== "enfant") { d.age_group = ""; d.kid_gender = ""; }
+      if (!needsAudience() && d.audience !== "enfant") d.plus_size = false;
+      render();
+    }
+
+    root.addEventListener("input", function (e) {
+      var x = e.target; x.classList.remove("bad");
+      if (x.dataset.k) d[x.dataset.k] = x.type === "checkbox" ? x.checked : x.value;
+      else if (x.dataset.v) vd(x.dataset.v)[x.dataset.f] = x.value;
+      else return;
+      light(); persistLocal();
+    });
+    function flip(a, x) { return a.indexOf(x) >= 0 ? a.filter(function (y) { return y !== x; }) : a.concat([x]); }
+    root.addEventListener("click", function (e) {
+      var b = e.target.closest("button");
+      if (!e.target.closest(".p2-sug,#p2-cat,#p2-col,#p2-siz")) root.querySelectorAll(".p2-sug").forEach(function (s) { s.hidden = true; });
+      if (!b) return;
+      var a = b.dataset;
+      if (b.id === "p2-add") $("#p2-file").click();
+      else if (a.rm !== undefined) { var gone = d.imgs.splice(+a.rm, 1)[0]; if (gone) ctx.release([gone.path], "photo retiree"); render(); }
+      else if (a.cat) chooseCategory(a.cat);
+      else if (a.pick) { if (d[a.pick].indexOf(a.val) < 0) d[a.pick].push(a.val); $("#p2-col").value = ""; $("#p2-siz").value = ""; root.querySelectorAll(".p2-sug").forEach(function (s) { s.hidden = true; }); autoPhoto(); render(); }
+      else if (a.un) { d[a.un] = d[a.un].filter(function (x) { return x !== a.val; }); if (a.un === "colors") d.imgs.forEach(function (i) { if (i.color === a.val) i.color = ""; }); render(); }
+      else if (a.color) { var im = d.imgs[+a.i]; im.color = im.color === a.color ? "" : a.color; render(); }
+      else if (a.aud) { var forced = forcedAudience(); d.audience = forced || a.aud; if (d.audience !== "enfant") { d.age_group = ""; d.kid_gender = ""; } render(); if (forced && forced !== a.aud) ctx.toast("Cette catégorie impose ce public."); }
+      else if (a.dep) { d.deps = a.dep === "ALL" ? [] : flip(d.deps, a.dep); if (d.deps.length === DEPS.length) d.deps = []; render(); }
+      else if (a.occ) { d.occasions = flip(d.occasions, a.occ); render(); }
+    });
+
+    if (canMedia) $("#p2-file").onchange = async function (e) {
+      var files = Array.from(e.target.files || []); e.target.value = "";
+      if (!files.length || uploading) return;
+      if (files.length > 8 - d.imgs.length) ctx.toast("8 photos maximum : les suivantes sont ignorées.");
+      uploading = true; photos();
+      try {
+        var list = files.slice(0, 8 - d.imgs.length);
+        for (var i = 0; i < list.length; i++) {
+          ctx.toast("Envoi de la photo " + (i + 1) + " sur " + list.length + "…");
+          try { d.imgs.push({ path: await ctx.upload("product-images", list[i], 1100, 0.78, { productId: d.pid }), color: "" }); autoPhoto(); photos(); persistLocal(); }
+          catch (err) { ctx.fail(err, "Photo " + (i + 1)); }
+        }
+      } finally { uploading = false; if (root.isConnected) render(); }
+    };
+    $("#p2-ai").onclick = async function () {
+      if (!d.title.trim()) return ctx.toast("Ajoutez d’abord le nom du produit.");
+      var b = $("#p2-ai"); b.disabled = true;
+      try {
+        var out = await ctx.callAI("describe", { title: d.title, category: (cat() || {}).label || "", details: d.description || "", language: "ht" });
+        if (out && out.description) { d.description = String(out.description).trim(); render(); ctx.toast("Description proposée. Relisez-la avant de publier."); }
+      } finally { b.disabled = false; }
+    };
+    $("#p2-scan").onclick = async function () { var c = await ctx.scan(); if (c) { d.barcode = c; render(); } };
+
+    function error(n, sel, msg) {
+      step = n; render();
+      var box = $("#p2-err"); box.textContent = msg; box.hidden = false;
+      var el = sel && $(sel);
+      if (el) { for (var p = el.closest("details"); p; p = p.parentElement.closest("details")) p.open = true; el.classList.add("bad"); el.scrollIntoView({ block: "center" }); }
+      else box.scrollIntoView({ block: "center" });
+      ctx.toast(msg); return false;
+    }
+    var vsel = function (k, f) { return '[data-v="' + CSS.escape(k) + '"][data-f="' + f + '"]'; };
+    function check1(publishing) {
+      if (publishing && canMedia && !d.imgs.length) return error(1, null, "Ajoutez au moins une photo.");
+      if (d.title.trim().length < 2) return error(1, "#p2-title", "Écrivez le nom du produit.");
+      if (!cat()) return error(1, "#p2-cat", "Choisissez une catégorie dans la liste.");
+      if (publishing && needsAudience() && !d.audience) return error(1, null, "Choisissez « Pour qui ? ».");
+      if (!d.description.trim()) return error(1, "#p2-desc", "Ajoutez la description en créole.");
+      return true;
+    }
+    function check2() {
+      var whole = function (v) { return v !== "" && Number.isInteger(+v) && +v >= 0; };
+      if (!(+d.price > 0)) return error(2, "#p2-price", "Indiquez le prix.");
+      var list = combos(), min = +d.min;
+      if (!Number.isInteger(min) || min < 1) return error(2, "#p2-min", "Le minimum est d’au moins 1 pièce.");
+      if (!list.length && !whole(d.stock)) return error(2, "#p2-stock", "Indiquez le stock.");
+      if (list.length > ctx.maxVariants) return error(2, "#p2-col", "Ce produit dépasse la limite de " + ctx.maxVariants + " variantes.");
+      for (var i = 0; i < list.length; i++) if (!whole(vd(list[i].k).stock)) return error(2, vsel(list[i].k, "stock"), "Indiquez le stock de chaque variante (0 si épuisé).");
+      if (min > total()) return error(2, "#p2-min", "Le minimum (" + min + ") dépasse le stock (" + total() + ").");
+      if (d.max && (!(+d.max >= 1) || min > +d.max)) return error(2, "#p2-max", "Le maximum par client doit être au moins égal au minimum (" + min + ").");
+      var rows = list.length ? list.map(function (x) { var v = vd(x.k); return { v: v, price: +v.price || +d.price, sel: function (f) { return vsel(x.k, f); } }; }) : [{ v: d, price: +d.price, sel: function (f) { return f === "lot3" ? "#p2-l3" : "#p2-l12"; } }];
+      for (var r = 0; r < rows.length; r++) {
+        if (!(rows[r].price > 0)) return error(2, "#p2-price", "Chaque variante doit avoir un prix supérieur à zéro.");
+        for (var j = 0; j < 2; j++) {
+          var f = j ? "lot12" : "lot3", n = j ? 12 : 3, lot = rows[r].v[f];
+          if (lot && !(+lot > 0 && +lot < rows[r].price * n)) return error(2, rows[r].sel(f), "Le lot de " + n + " doit coûter moins que " + rows[r].price * n + " GDS.");
+        }
+      }
+      if (d.unit !== "piece" && d.unit !== "paire" && !(+d.per >= 2)) return error(2, "#p2-per", "Indiquez combien d’unités il y a dedans.");
+      if (d.set && d.pieces.split(",").filter(function (x) { return x.trim(); }).length < 2) return error(2, "#p2-pieces", "Un ensemble contient au moins deux pièces, séparées par une virgule.");
+      return true;
+    }
+
+    function variantRows(pid) {
+      var list = combos();
+      if (!list.length) list = [{ k: null, color: "", size: "" }];
+      return list.map(function (x, i) {
+        var v = x.k ? vd(x.k) : { stock: d.stock, price: "", lot3: d.lot3, lot12: d.lot12 };
+        return { product_id: pid, size: x.size || null, color: x.color || null, color_hex: x.color ? hex(x.color) : null, price_cents: ctx.toCents(v.price || d.price), stock: Number(v.stock) || 0,
+          lot3_cents: v.lot3 ? ctx.toCents(v.lot3) : null, lot12_cents: v.lot12 ? ctx.toCents(v.lot12) : null, measures: {}, is_default: i === 0, position: i };
+      });
+    }
+    var must = function (r) { if (r.error) throw r.error; return r.data; };
+
+    async function save(publish) {
+      if (saving) return;
+      if (uploading) return ctx.toast("Attendez la fin de l’envoi des photos.");
+      if (!check1(publish) || !check2()) return;
+      saving = true; ctx.busy("#p2-next", true, "Enregistrement…"); $("#p2-draft").disabled = true;
+      try {
+        if (publish) {
+          /* La base refuse de publier si les frais habituels dépassent 20 % du prix : le dire avant. */
+          var ship = must(await sb.from("shop_delivery").select("mode,fee_cents").eq("shop_id", S.shop.id).maybeSingle());
+          var lowest = Math.min.apply(null, variantRows("x").map(function (v) { return v.price_cents; }));
+          if (ship && ship.mode === "separate" && Number(ship.fee_cents || 0) > Math.floor(lowest * 0.2)) throw new Error("Vos frais de livraison dépassent 20 % du prix de cet article. Baissez-les dans Livraison, puis publiez.");
+        }
+        var body = { shop_id: S.shop.id, category_id: d.category_id, declared_category_id: d.category_id, title: d.title.trim(), description: d.description.trim(), condition: d.condition, barcode: d.barcode || null,
+          audience: d.audience || null, occasions: d.occasions, age_group: d.age_group || null, kid_gender: d.kid_gender || null, plus_size: !!d.plus_size, status: "draft", published_at: null,
+          has_variants: combos().length > 0, base_price_cents: ctx.toCents(d.price), pay_mode: null, cod_ok: false, ship_mode: null, ship_fee_cents: null,
+          sell_unit: d.unit, units_per_pack: d.unit === "piece" ? null : d.unit === "paire" ? 2 : Math.round(+d.per), max_per_buyer: +d.max >= 1 ? Math.round(+d.max) : null, minimum_order_quantity: Math.round(+d.min),
+          piece_mode: d.set ? "multiple" : "single", included_pieces: d.set ? d.pieces.split(",").map(function (x) { return x.trim(); }).filter(Boolean) : [],
+          delivery_scope: d.deps.length ? "limited" : "all", delivery_departments: d.deps };
+        /* Un nouvel essai réutilise le même brouillon : pas de doublon. */
+        if (d.pid) {
+          var current = must(await sb.from("products").select("status").eq("id", d.pid).maybeSingle());
+          /* La publication avait réussi mais la réponse s'était perdue : ne pas créer un second produit. */
+          if (current && current.status !== "draft") { done = true; if (resume) resume.clear(key); ctx.invalidate(); ctx.toast("Ce produit est déjà enregistré."); ctx.go("#/produits"); return; }
+          if (current) must(await sb.from("products").update(body).eq("id", d.pid).eq("status", "draft")); else d.pid = null;
+        }
+        if (!d.pid) { d.pid = must(await sb.from("products").insert(body).select("id").single()).id; persistLocal(); }
+        var media = await ctx.attach(d.imgs.map(function (i) { return i.path; }), d.pid);
+        var old = must(await sb.from("product_variants").select("id").eq("product_id", d.pid)) || [];
+        must(await sb.from("product_variants").insert(variantRows(d.pid)));
+        if (old.length) must(await sb.from("product_variants").delete().in("id", old.map(function (v) { return v.id; })));
+        must(await sb.from("product_images").delete().eq("product_id", d.pid));
+        if (d.imgs.length) must(await sb.from("product_images").insert(d.imgs.map(function (im, i) { return { product_id: d.pid, storage_path: im.path, position: i, is_primary: i === 0, color: im.color || null, variant_id: null }; })));
+        var waiting = (media.pending || 0) > 0, refused = (media.rejected || 0) > 0;
+        if (publish && !waiting && !refused) must(await sb.from("products").update({ status: "published", published_at: new Date().toISOString() }).eq("id", d.pid).eq("status", "draft"));
+        done = true; if (resume) resume.clear(key);
+        ctx.invalidate();
+        ctx.toast(!publish ? "Brouillon enregistré." : refused ? "Gardé en brouillon : une photo a été refusée." : waiting ? "Gardé en brouillon : photos en vérification." : "Produit publié.");
+        ctx.go("#/produits");
+      } catch (err) {
+        ctx.busy("#p2-next", false); $("#p2-draft").disabled = false;
+        render(); var box = $("#p2-err"); box.textContent = "Rien n’est publié. Votre saisie est gardée."; box.hidden = false;
+        ctx.fail(err, "Enregistrement"); persistLocal();
+      } finally { saving = false; }
+    }
+
+    $("#p2-next").onclick = function () { if (step === 1) { if (check1(true)) { step = 2; render(); root.scrollIntoView(); } return; } save(!partner); };
+    $("#p2-back").onclick = function () { step = 1; render(); };
+    $("#p2-draft").onclick = function () {
+      persistLocal();
+      if (d.title.trim().length >= 2 && cat() && d.description.trim() && +d.price > 0 && (combos().length || d.stock !== "")) return save(false);
+      ctx.toast("Brouillon gardé sur ce téléphone.");
+    };
+    $("#p2-view").onclick = function () {
+      var box = $("#p2-preview"), prices = combos().map(function (x) { return +vd(x.k).price || +d.price; }), p = prices.length ? Math.min.apply(null, prices) : +d.price;
+      box.innerHTML = (d.imgs[0] ? '<img src="' + esc(ctx.img(d.imgs[0].path)) + '" alt="" style="width:100%;border-radius:12px">' : "") + "<h2>" + esc(d.title || "Sans nom") + "</h2><b>" + (p ? p + " GDS" : "Prix à définir") + "</b>" + (+d.min > 1 ? "<p><b>Minimum " + +d.min + " pièces</b></p>" : "") + "<p>" + esc(d.colors.concat(d.sizes).join(" · ")) + "</p><p>" + esc(d.description) + "</p>";
+      box.hidden = false; box.scrollIntoView({ block: "nearest" });
+    };
+
+    render();
+    if (saved && saved.d && resume) resume.notice(function () { done = true; resume.clear(key); ctx.route(); });
+  }
+
+  window.VAlexPublish2 = view;
+})();

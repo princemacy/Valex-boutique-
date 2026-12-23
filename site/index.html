@@ -86,6 +86,7 @@
 </div>
 
 <script src="/session-restore.js?v=20261222-reprise1"></script>
+<script src="/publication-2-etapes.js?v=20261223-1"></script>
 <script src="/sentry-monitor.js?v=20261209-privacy"></script>
 <script src="https://js.sentry-cdn.com/376bb1970fa55b72628ca2577580efa0.min.js" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous"></script>
@@ -2007,6 +2008,10 @@ const V={
       };
       return;
     }
+    /* Nouveau produit : publication en 2 étapes (publication-2-etapes.js). */
+    if(!id&&window.VAlexPublish2)return window.VAlexPublish2({S,sb,toast,fail,go,busy,upload,callAI,toCents,subsOf,partnerPerms,
+      img:prodImg,scan:scanBarcode,hydrate:hydrateStagedMediaPreviews,attach:attachStagedProductMedia,release:releaseMediaByPaths,invalidate:invalidateCatalogCache,
+      set:html=>this.set(html),route:()=>route(),colors:COLORS,sizes:SIZES,profileSizes:p=>profOf({measure_profile:p}).sizes,ages:AGES,occasions:OCCASIONS,maxVariants:MAX_PRODUCT_VARIANTS,female:FEMALE_AUDIENCE_CATEGORY_SLUGS,male:MALE_AUDIENCE_CATEGORY_SLUGS});
     let p=null, variants=[], images=[];
     if(id){
       const {data,error}=await sb.from('products')
