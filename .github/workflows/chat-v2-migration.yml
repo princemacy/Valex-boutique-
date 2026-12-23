@@ -1,0 +1,63 @@
+name: Chat V2 isolated PostgreSQL
+
+on:
+  push:
+    branches:
+      - fix/chat-v2-mainline-port-20261222
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  chat-v2-migration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci_only
+          POSTGRES_DB: valex_chat_v2_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d valex_chat_v2_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: ci_only
+      PGDATABASE: valex_chat_v2_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PostgreSQL migration parser
+        run: python -m pip install --disable-pip-version-check pglast
+      - name: Parse Chat V2 PostgreSQL migration
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from pglast import parse_sql
+
+          path = Path("supabase/migrations/20261220020000_chat_v2_contacts_privacy_first_contact.sql")
+          parse_sql(path.read_text(encoding="utf-8"))
+          print("Chat V2 migration parsed successfully.")
+          PY
+      - name: Create minimal existing-VAlex Chat V2 schema fixture
+        run: psql -v ON_ERROR_STOP=1 -f scripts/chat-v2-migration-fixture.sql
+      - name: Apply Chat V2 migration to disposable PostgreSQL
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261220020000_chat_v2_contacts_privacy_first_contact.sql
+      - name: Exercise contact discovery, privacy, first-contact rules and push requests
+        run: psql -v ON_ERROR_STOP=1 -f scripts/chat-v2-migration-smoke.sql
+      - name: Verify Chat V2 RPCs and indexes
+        run: |
+          psql -v ON_ERROR_STOP=1 -c "select to_regprocedure('public.chat_search_contacts(text)'), to_regprocedure('public.chat_start_direct(uuid)'), to_regprocedure('public.chat_mark_delivered_until(uuid,bigint)'), to_regprocedure('public.chat_mark_read_until(uuid,bigint)'), to_regprocedure('public.chat_is_blocked_in_thread(uuid,uuid)'), to_regclass('public.chat_messages_client_msg_id_uidx'), to_regclass('public.profiles_chat_phone_prefix_idx');"

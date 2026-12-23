@@ -27,7 +27,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=20261222-product-wizard3">
 <link rel="stylesheet" href="/valex-pro-public.css?v=20261221-mobile-stack1">
-<link rel="stylesheet" href="/account-messaging.css?v=20261211-5"><link rel="stylesheet" href="/partner-dashboard.css?v=20261215-negotiation2">
+<link rel="stylesheet" href="/account-messaging.css?v=20261222-chat-v2a"><link rel="stylesheet" href="/partner-dashboard.css?v=20261215-negotiation2">
 <link rel="stylesheet" href="/loading-animations.css?v=20261222-nav-click1">
  <link rel="stylesheet" href="/navigation-haitienne.css?v=20261211-1">
 <link rel="stylesheet" href="/video-upload.css?v=20261222-upload-mobile-sticky1">
@@ -7014,6 +7014,32 @@ async function notifModule(){
   return window.VAlexNotifications||null;
 }
 
+/* Chat V2 — le nouveau moteur cohabite avec le fil historique boutique. */
+let VChat2ModulePromise=null;
+function loadVChat2Module(){
+  if(!VChat2ModulePromise) VChat2ModulePromise=import('/chat-v2.js?v=20261222-chat-v2a');
+  return VChat2ModulePromise;
+}
+function VChat2Context(){
+  return {
+    sb, S, V, topbar, go, toast, fail, esc, attr, ico, fdt,
+    avatarImg, shopImg, shrink, ask,
+    render:(markup)=>V.set(markup)
+  };
+}
+V.chatV2AddContact=async function(){
+  const M=await loadVChat2Module();
+  return M.addContact(VChat2Context());
+};
+V.chatV2=async function(threadId){
+  const M=await loadVChat2Module();
+  return M.openThread(VChat2Context(),threadId);
+};
+V.chatV2Privacy=async function(){
+  const M=await loadVChat2Module();
+  return M.privacySettings(VChat2Context());
+};
+
 V.newMessage=async function(){
   topbar('back',{title:'Nouvelle conversation'});
   this.set('<div class="newchat"><p class="t-small">Choisissez une boutique approuvée pour ouvrir une conversation privée.</p><div class="field"><label for="newShopSearch">Rechercher une boutique</label><input id="newShopSearch" type="search" autocomplete="off" placeholder="Nom, ville ou département…"></div><div id="newShopResults"><div class="spin"></div></div></div>');
@@ -7084,6 +7110,30 @@ V.inbox=async function(id){
     $('#ires').innerHTML=ev.length?'<div class="nlist">'+ev.map(e=>'<a href="'+attr(e.h)+'" class="'+(e.hot?'nhot':'')+'">'+ico(e.i,2)+'<span>'+e.x+'<em>'+fdt(e.t)+'</em></span></a>').join('')+'</div>':
       '<div class="card"><div class="empty"><div class="empty__ic">'+ico('bell')+'</div><h3>Rien de nouveau</h3><p>Le suivi de vos commandes apparaît ici.</p></div></div>';
   }
+};
+
+/* Chat V2 : seuls les fils v2-* utilisent le nouveau modèle. Les conversations
+   historiques boutique et les notifications gardent leur chemin existant. */
+const _valexLegacyInbox=V.inbox;
+V.inbox=async function(id){
+  if(!S.user)return _valexLegacyInbox.call(this,id);
+  if(id){
+    const target=String(id).split('?')[0];
+    if(target==='nouveau'||target==='ajouter')return V.chatV2AddContact();
+    if(target==='boutique')return V.newMessage();
+    if(target==='parametres')return V.chatV2Privacy();
+    if(target.indexOf('v2-')===0)return V.chatV2(target.slice(3));
+  }
+  const tab=sessionStorage.getItem('valex_inb')||'msg';
+  if(!id&&tab==='msg'){
+    try{
+      const M=await loadVChat2Module();
+      return await M.renderInbox(VChat2Context());
+    }catch(error){
+      console.warn('[VAlex Chat V2] module indisponible, retour au fil historique',error);
+    }
+  }
+  return _valexLegacyInbox.call(this,id);
 };
 
 V.chat=async function(cid){
