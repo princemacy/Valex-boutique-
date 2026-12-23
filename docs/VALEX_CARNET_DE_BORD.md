@@ -1342,3 +1342,12 @@ Aucune migration, donnée de compte/commande, transaction, solde ou paiement ré
 - L’examen du texte statique des règles n’a pas révélé de donnée personnelle directement identifiable dans les paragraphes. Aucun contenu métier des règles ni aucune donnée de candidature n’a été modifié.
 - Le test de régression vérifie simultanément l’absence de l’identifiant dans le libellé visible et le maintien de la version dans l’enregistrement de consentement.
 - Correctif isolé proposé dans la PR #393. La fusion et le déploiement ne sont pas considérés comme acquis tant que les contrôles GitHub et la vérification de production ne sont pas terminés.
+
+## 2026-12-23 — Correctif P1 préparé : connexion au QG et validation du formulaire
+
+- Audit de la PR historique #368 : elle avait un seul commit fonctionnel, mais sa base était 104 commits derrière \`main\`; elle n'a pas été fusionnée directement.
+- Le code actuel envoyait toujours un utilisateur vers \`#/profil/me\` après une connexion réussie, même sur le sous-domaine \`qg.valexboutique.store\`. Le mot de passe vide n'était pas contrôlé avant l'appel Auth et les styles d'erreur du formulaire ne ciblaient pas les conteneurs \`.vlogin__field\`.
+- Portage sur la ligne \`main\` : validation email/mot de passe avant authentification, erreurs visibles et reliées par \`aria-describedby\`, correction en direct à la saisie, retour vers \`#/qg\` lorsque l'hôte commence par \`qg.\`, profil standard sur le site public.
+- CSS renommé en \`20261223-qg-login1\`; cache PWA incrémenté de \`valex-static-v93\` à \`valex-static-v94\`; Service Worker embarqué synchronisé dans \`site/_worker.js\`; hash CSP recalculé pour le script inline.
+- Aucun accès privilégié n'est accordé par le frontend : la route \`#/qg\` garde ses contrôles d'autorisation côté serveur. Aucun secret, compte, paramètre Supabase, solde ou donnée financière n'est changé.
+- Validation attendue : tests statiques et workflows isolés/Chromium. La connexion réelle sur le sous-domaine QG avec un compte administrateur autorisé reste une recette propriétaire séparée; aucun compte réel ne sera utilisé dans la CI.
