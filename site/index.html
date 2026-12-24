@@ -5040,6 +5040,12 @@ Object.assign(V,{
         list=data||[];usedServerSearch=true;
       }catch(error){
         console.warn('[VAlex] recherche optimisée indisponible, mode de compatibilité utilisé',error);
+        if(f.delivery24||f.delivery48||f.freeDelivery){
+          if(location.hash===routeToken&&renderSeq===V._skSeq&&thisRun===runSeq&&(!o.shouldRender||o.shouldRender())){
+            host.innerHTML='<div class="card"><div class="empty"><h3>Filtres de livraison momentanément indisponibles</h3><p>La recherche sécurisée des délais de livraison est indisponible. Réessayez dans un instant.</p></div></div>';
+          }
+          return;
+        }
         list=await fetchCatalog({
           rayon:o.rayon,sub:f.sub||undefined,text:o.q||undefined,
           city:f.city||undefined,inStock:f.stock,limit:200
@@ -5070,7 +5076,7 @@ Object.assign(V,{
         }
         list=sortList(list,f.sort,o.q);
       }
-      if(location.hash!==routeToken||renderSeq!==V._skSeq||thisRun!==runSeq)return;
+      if(location.hash!==routeToken||renderSeq!==V._skSeq||thisRun!==runSeq||(o.shouldRender&&!o.shouldRender()))return;
       computeRanks(list);
       if(o.count)o.count(list.length);
       host.innerHTML=list.length?grid(list):
