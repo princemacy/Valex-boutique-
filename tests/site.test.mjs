@@ -2844,7 +2844,7 @@ test("le panier et les fiches publiques affichent les frais appliqués à l'ache
   assert.ok(rows.some(([from,to]) => from.includes("dfee!=null") && to.includes("shipFor([{products:pr}],dl")));
 });
 
-test("les paramètres de livraison sont mis à jour avec le cache public v90", () => {
+test("les paramètres de livraison sont mis à jour avec le cache public v97", () => {
   const worker = site("_worker.js"), sw = site("sw.js");
   assert.match(worker, /valex-static-v97/);
   assert.match(sw, /valex-static-v97/);
