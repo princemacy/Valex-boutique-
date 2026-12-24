@@ -37,6 +37,54 @@ defmodule Valex.Video.ViewsTest do
     :ok
   end
 
+  defmodule BlockingRPC do
+    def count(%{"id" => id}, _authorization) do
+      owner = Application.get_env(:valex_video_engine, :test_owner)
+      send(owner, {:blocking_rpc_started, self(), id})
+
+      receive do
+        :release -> {:ok, true}
+      end
+    end
+  end
+
+  test "scheduled task timeouts release the active slot and reply to their batch" do
+    Application.put_env(:valex_video_engine, :rpc_adapter, BlockingRPC)
+    Application.put_env(:valex_video_engine, :task_timeout_ms, 25)
+    event_id = "20000000-0000-4000-8000-000000000099"
+
+    event = %{
+      "id" => event_id,
+      "visitor" => "10000000-0000-4000-8000-000000000001"
+    }
+
+    caller =
+      Task.async(fn ->
+        Valex.Video.Views.process([event], "Bearer test-user-token")
+      end)
+
+    rpc_pid =
+      receive do
+        {:blocking_rpc_started, pid, ^event_id} -> pid
+      after
+        1_000 -> flunk("the fake RPC did not start")
+      end
+
+    try do
+      result = Task.await(caller, 1_000)
+
+      assert result.accepted == 1
+      assert result.counted == 0
+      assert result.failed_ids == [event_id]
+      refute Process.alive?(rpc_pid)
+      assert map_size(:sys.get_state(Valex.Video.TaskPool).active) == 0
+    after
+      if Process.alive?(rpc_pid), do: Process.exit(rpc_pid, :kill)
+      Task.shutdown(caller, :brutal_kill)
+      Application.delete_env(:valex_video_engine, :task_timeout_ms)
+    end
+  end
+
   test "bounds concurrent RPCs globally across simultaneous batches" do
     batches =
       for batch_number <- 1..2 do

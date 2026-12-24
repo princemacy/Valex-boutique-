@@ -72,7 +72,25 @@ defmodule Valex.Video.TaskPool do
   end
 
   @impl true
-  def handle_info({ref, result}, state) do
+  def handle_info({:task_timeout, ref}, state) do
+    case Map.pop(state.active, ref) do
+      {nil, _active} ->
+        {:noreply, state}
+
+      {%{task: task, batch_ref: batch_ref, event: event}, active} ->
+        Process.exit(task.pid, :kill)
+        Process.demonitor(ref, [:flush])
+
+        next_state =
+          %{state | active: active}
+          |> finish_event(batch_ref, event, {:error, :timeout})
+          |> dispatch()
+
+        {:noreply, next_state}
+    end
+  end
+
+  def handle_info({ref, result}, state) when is_reference(ref) do
     case Map.pop(state.active, ref) do
       {nil, _active} ->
         {:noreply, state}
@@ -107,24 +125,6 @@ defmodule Valex.Video.TaskPool do
     end
   end
 
-  def handle_info({:task_timeout, ref}, state) do
-    case Map.pop(state.active, ref) do
-      {nil, _active} ->
-        {:noreply, state}
-
-      {%{task: task, batch_ref: batch_ref, event: event}, active} ->
-        Process.exit(task.pid, :kill)
-        Process.demonitor(ref, [:flush])
-
-        next_state =
-          %{state | active: active}
-          |> finish_event(batch_ref, event, {:error, :timeout})
-          |> dispatch()
-
-        {:noreply, next_state}
-    end
-  end
-
   defp dispatch(state) do
     cond do
       map_size(state.active) >= @max_concurrency ->
@@ -145,7 +145,8 @@ defmodule Valex.Video.TaskPool do
             adapter.count(event, authorization)
           end)
 
-        timer = Process.send_after(self(), {:task_timeout, task.ref}, @task_timeout_ms)
+        timeout_ms = Application.get_env(:valex_video_engine, :task_timeout_ms, @task_timeout_ms)
+        timer = Process.send_after(self(), {:task_timeout, task.ref}, timeout_ms)
 
         active_entry = %{
           task: task,
