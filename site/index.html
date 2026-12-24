@@ -936,6 +936,13 @@ const BOOT_PUBLIC_ROUTES = new Set([
 
 async function route(){
   window.__VALEX_ROUTE_RENDER_TOKEN__ = (window.__VALEX_ROUTE_RENDER_TOKEN__ || 0) + 1;
+  const requiresBootSession = /^#\/(?:espace-partenaires|invitation-partenaire|defis-influenceur)(?:[/?]|$)/.test(location.hash);
+  if(requiresBootSession&&!SESSION_READY){
+    $('#shell').classList.remove('vendor','feedmode','partner-vendor');
+    $('#nav').classList.add('hidden');
+    $('#view').innerHTML='<div class="card" style="max-width:620px;margin:18px auto"><div class="card__b"><p class="t-sub">Vérification de votre session…</p></div></div>';
+    return;
+  }
   // Partner pages are rendered by partner-dashboard.js. Do not let the main SPA
   // fall through to V.home(), which was replacing the partner view on navigation.
   if(/^#\/(?:espace-partenaires|invitation-partenaire)(?:[/?]|$)/.test(location.hash)){
