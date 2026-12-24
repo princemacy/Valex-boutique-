@@ -562,3 +562,107 @@ body.inchat .vchat2-thread-head{position:static;flex:0 0 auto}
 
 /* Clavier ouvert : on retire la marge basse, sinon un vide apparaît au-dessus du clavier. */
 body.inchat .composer:focus-within{padding-bottom:8px}
+
+/* Chat V2 — layout mobile fiable au-dessus du clavier Android/iOS. */
+body.inchat .main{
+  height:0;
+  min-height:0;
+  flex:1 1 0;
+  padding:0!important;
+  overflow:hidden;
+}
+body.inchat #view{
+  height:0;
+  min-height:0;
+  flex:1 1 0;
+  padding:0!important;
+  overflow:hidden;
+}
+body.inchat .vchat2-thread{
+  width:100%;
+  height:0;
+  min-height:0;
+  flex:1 1 0;
+  overflow:hidden;
+}
+body.inchat .vchat2-thread-head{
+  flex:0 0 auto;
+}
+body.inchat .vchat2-message-list{
+  height:0;
+  min-height:0;
+  flex:1 1 0;
+  overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+}
+body.inchat .vchat2-composer{
+  position:relative;
+  inset:auto;
+  z-index:3;
+  flex:0 0 auto;
+  padding-bottom:calc(8px + env(safe-area-inset-bottom,0px));
+  box-shadow:0 -4px 14px rgba(0,0,0,.035);
+}
+body.inchat .vchat2-file-note{
+  flex:0 0 auto;
+}
+body.inchat .vchat2-composer .vchat2-send{
+  display:grid;
+  flex:0 0 44px;
+  width:44px;
+  height:44px;
+  min-width:44px;
+  min-height:44px;
+  place-items:center;
+  border:1px solid var(--pine);
+  border-radius:50%;
+  background:var(--pine);
+  color:#fff;
+  box-shadow:0 3px 9px rgba(0,0,0,.12);
+  touch-action:manipulation;
+}
+body.inchat .vchat2-composer .vchat2-send-icon{
+  display:block;
+  width:21px;
+  height:21px;
+}
+body.inchat .vchat2-composer .vchat2-send:disabled{
+  opacity:.48;
+  box-shadow:none;
+}
+body.inchat .vchat2-composer button:focus-visible{
+  outline:2px solid var(--pine);
+  outline-offset:3px;
+}
+.vchat2-load-error{
+  display:flex;
+  min-height:100%;
+  align-items:center;
+  justify-content:center;
+  flex-direction:column;
+  gap:9px;
+  padding:24px 18px;
+  color:var(--ink-2);
+  text-align:center;
+}
+.vchat2-load-error strong{color:var(--ink);font-size:14px}
+.vchat2-load-error p{max-width:34ch;margin:0;color:var(--ink-3);font-size:12px;line-height:1.5}
+.vchat2-load-error button{
+  min-height:40px;
+  margin-top:5px;
+  padding:0 16px;
+  border:1px solid var(--pine);
+  border-radius:12px;
+  background:var(--pine);
+  color:#fff;
+  font:inherit;
+  font-size:13px;
+  font-weight:800;
+}
+@media(max-width:480px){
+  body.inchat .vchat2-thread-head{padding:9px 10px}
+  body.inchat .vchat2-composer{gap:6px;padding:7px 8px calc(7px + env(safe-area-inset-bottom,0px))}
+  body.inchat .vchat2-composer button{flex-basis:38px;width:38px;height:38px}
+  body.inchat .vchat2-composer .vchat2-send{flex-basis:42px;width:42px;height:42px;min-width:42px;min-height:42px}
+  body.inchat .vchat2-composer textarea{min-height:42px;max-height:104px;padding:10px 12px}
+}
