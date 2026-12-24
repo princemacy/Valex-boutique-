@@ -110,6 +110,138 @@ async function checkBuyerWalletHandshake(browser) {
   await context.close();
 }
 
+async function checkDeepLinkBootDoesNotWaitForSession(browser) {
+  const context = await browser.newContext({
+    ignoreHTTPSErrors: true,
+    viewport: { width: 384, height: 854 },
+    deviceScaleFactor: 3.75,
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  const user = {
+    id: "e4f4d49d-bfa9-4ea6-84d0-3d0c66fd75c8",
+    aud: "authenticated",
+    role: "authenticated",
+    email: "deep-link-boot@valex.invalid",
+    app_metadata: { provider: "email", providers: ["email"] },
+    user_metadata: {},
+    created_at: "2026-01-01T00:00:00.000Z",
+  };
+  let releaseSession;
+  const sessionGate = new Promise((resolve) => { releaseSession = resolve; });
+  let markSessionReads;
+  const sessionReadsStarted = new Promise((resolve) => { markSessionReads = resolve; });
+  let sessionReadCount = 0;
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.stack || error.message));
+
+  await page.addInitScript(({ user }) => {
+    const encode = (value) => btoa(unescape(encodeURIComponent(JSON.stringify(value))))
+      .replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+    const now = Math.floor(Date.now() / 1000);
+    const accessToken = encode({ alg: "HS256", typ: "JWT" }) + "." +
+      encode({
+        sub: user.id, aud: "authenticated", role: "authenticated",
+        iss: "https://amigpgmtbyfobbcjlave.supabase.co/auth/v1",
+        iat: now, exp: now + 3600, email: user.email,
+        app_metadata: user.app_metadata, user_metadata: user.user_metadata,
+      }) + ".test-signature";
+    localStorage.setItem("sb-amigpgmtbyfobbcjlave-auth-token", JSON.stringify({
+      access_token: accessToken,
+      token_type: "bearer",
+      expires_in: 3600,
+      expires_at: now + 3600,
+      refresh_token: "deep-link-boot-test-refresh-token",
+      user,
+    }));
+  }, { user });
+
+  await page.route("https://amigpgmtbyfobbcjlave.supabase.co/**", async (route) => {
+    const url = new URL(route.request().url());
+    const json = (body, status = 200) => route.fulfill({
+      status,
+      contentType: "application/json",
+      body: JSON.stringify(body),
+    });
+
+    if (url.pathname === "/rest/v1/profiles" || url.pathname === "/rest/v1/shops") {
+      sessionReadCount++;
+      if (sessionReadCount === 2) markSessionReads();
+      await sessionGate;
+      if (url.pathname === "/rest/v1/profiles") {
+        return json({
+          id: user.id, first_name: "Test", last_name: "Deep Link",
+          role: "buyer", phone: null, department: null,
+        });
+      }
+      return json({
+        code: "PGRST116",
+        details: "The result contains 0 rows",
+        hint: null,
+        message: "JSON object requested, multiple (or no) rows returned",
+      }, 406);
+    }
+    if (url.pathname === "/auth/v1/user") return json(user);
+    if (url.pathname === "/rest/v1/categories") {
+      return json([{ id: "boot-category", name: "Test", slug: "test",
+        parent_id: null, position: 0, is_active: true }]);
+    }
+    if (url.pathname.startsWith("/rest/v1/rpc/")) return json(0);
+    if (url.pathname.startsWith("/rest/v1/")) return json([]);
+    return route.continue();
+  });
+
+  try {
+    const response = await page.goto(baseUrl + "/#/tableau-de-bord", {
+      waitUntil: "domcontentloaded",
+      timeout: 60000,
+    });
+    assert.equal(response?.status(), 200, "deep seller route should return HTTP 200");
+
+    const sessionStarted = await Promise.race([
+      sessionReadsStarted.then(() => true),
+      sleep(8000).then(() => false),
+    ]);
+    assert.equal(sessionStarted, true,
+      "initial session/profile reads should start before checking the boot overlay");
+
+    await page.waitForFunction(() =>
+      document.querySelector("#boot")?.classList.contains("hidden") &&
+      !document.querySelector("#shell")?.classList.contains("hidden"),
+    null, { timeout: 5000 });
+    await page.waitForFunction(() =>
+      document.querySelector("#view")?.innerText.includes("Vérification de votre session…"),
+    null, { timeout: 5000 });
+
+    const bootState = await page.evaluate(() => ({
+      bootHidden: document.querySelector("#boot")?.classList.contains("hidden"),
+      shellVisible: !document.querySelector("#shell")?.classList.contains("hidden"),
+      pendingPrivateRoute: document.querySelector("#view")?.innerText.includes("Vérification de votre session…"),
+      hash: location.hash,
+    }));
+    assert.equal(bootState.bootHidden, true,
+      "the full-screen boot overlay must disappear while profile/session requests are slow");
+    assert.equal(bootState.shellVisible, true,
+      "the public application shell must become visible before session reads finish");
+    assert.equal(bootState.pendingPrivateRoute, true,
+      "a private route must wait instead of rendering before the session is ready");
+    assert.equal(bootState.hash, "#/tableau-de-bord",
+      "the requested deep link must be preserved while session reads are pending");
+
+    releaseSession();
+    await page.waitForFunction(() => location.hash === "#/devenir-vendeur", null, { timeout: 15000 });
+    await page.waitForFunction(() =>
+      !document.querySelector("#view")?.innerText.includes("Vérification de votre session…"),
+    null, { timeout: 5000 });
+    assert.deepEqual(errors, [],
+      "deep-link startup should not throw browser errors after session recovery: " + errors.join("\\n---\\n"));
+  } finally {
+    releaseSession();
+    await context.close();
+  }
+}
+
 async function checkPartnerRoute(browser) {
   const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 384, height: 854 }, deviceScaleFactor: 3.75, isMobile: true, hasTouch: true });
   const page = await context.newPage();
@@ -1403,6 +1535,7 @@ try {
   await checkBuyerWalletHandshake(browser);
   await checkPublicDocumentation(browser);
   await checkSellerEntry(browser);
+  await checkDeepLinkBootDoesNotWaitForSession(browser);
   await checkPartnerRoute(browser);
   await checkNavigationRaceWithSlowNetwork(browser);
   await checkDirectVideoPostOpen(browser);
