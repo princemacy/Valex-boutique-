@@ -1410,8 +1410,12 @@ Deno.serve(async (req) => {
         "Pour vêtements et chaussures, identifie le produit et son public à partir d'indices fiables. Ne confonds jamais un article enfant porté par un adulte avec un article adulte.",
         "Ne déduis pas garçon/fille d'une couleur ou d'une pose. Si le public n'est pas fiable, utilise unknown.",
         "N'invente pas de marque, matière, âge, taille ou composition. Ne rédige pas de description et ne pose pas de question.",
+        "Génère aussi 6 à 14 search_tags variés et utiles : expressions exactes, synonymes français, créole haïtien et anglais courant, variantes de nom de modèle et abréviations reconnues.",
+        "Les search_tags doivent venir du titre, des détails du vendeur, de la photo et de la catégorie. N'ajoute jamais une marque, caractéristique, matière ou compatibilité qui n'est pas clairement établie.",
+        "La catégorie choisie par le vendeur est un signal de recherche à conserver ; ne cherche pas à remplacer son choix.",
+        "Les tags sont des expressions sans caractère #. Évite de répéter les mots génériques « produit », « article » ou « vêtement ».",
         "Si plusieurs sous-catégories sont possibles, choisis celle qui décrit le mieux l'objet lui-même.",
-        "Réponds uniquement en JSON : {\"category_id_guess\":\"UUID exact\",\"category_guess\":\"libellé exact\",\"category_confidence\":\"high|medium|low\",\"audience_guess\":\"femme|homme|garcon|fille|bebe|unisexe|unknown\",\"kid_gender_guess\":\"garcon|fille|mixte|null\",\"classification_reason\":\"raison courte\"}.",
+        "Réponds uniquement en JSON : {\"category_id_guess\":\"UUID exact\",\"category_guess\":\"libellé exact\",\"category_confidence\":\"high|medium|low\",\"audience_guess\":\"femme|homme|garcon|fille|bebe|unisexe|unknown\",\"kid_gender_guess\":\"garcon|fille|mixte|null\",\"classification_reason\":\"raison courte\",\"search_tags\":[\"terme exact\",\"synonyme réel\"]}.",
         "Sous-catégories actives VAlex (ID | rayon > sous-catégorie) :\n" + taxonomy
       ].join("\n");
 
@@ -1421,6 +1425,7 @@ Deno.serve(async (req) => {
           role: "user",
           content: "Nom du produit : " + title +
             "\nDétails du vendeur : " + (details || "(aucun)") +
+            "\nCatégorie choisie par le vendeur : " + [body.selected_category_parent_label, body.selected_category_label].filter(Boolean).join(" > ") +
             "\nFaits visibles sur la photo : " + visualFacts +
             (similarProducts ? "\nProduits similaires du catalogue VAlex :\n" + similarProducts : "")
         }
@@ -1452,6 +1457,16 @@ Deno.serve(async (req) => {
       const confidenceValues = ["high", "medium", "low"];
       const audienceValues = ["femme", "homme", "garcon", "fille", "bebe", "unisexe", "unknown"];
       const kidValues = ["garcon", "fille", "mixte"];
+      const normalizeSearchTag = (value: unknown) => String(value ?? "")
+        .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+        .replace(/#/g, "").replace(/[^a-z0-9 -]/g, " ").replace(/\s+/g, " ").trim().slice(0, 48);
+      const titleTokens = title.split(/[^a-z0-9à-ÿ]+/i).filter((token: string) => token.length >= 3);
+      const rawTags = Array.isArray(guess.search_tags) ? guess.search_tags : [];
+      const searchTags = Array.from(new Set([
+        ...rawTags, body.selected_category_label, body.selected_category_parent_label, title, ...titleTokens
+      ].map(normalizeSearchTag).filter((tag: string) =>
+        tag.length >= 2 && !["produit", "article", "objet", "nouveau", "new"].includes(tag)
+      ))).slice(0, 20);
       out = {
         category_id_guess: String(selected.id),
         category_guess: String(selected.label || "").slice(0, 120),
@@ -1460,6 +1475,7 @@ Deno.serve(async (req) => {
         audience_guess: audienceValues.includes(guess.audience_guess) ? guess.audience_guess : "unknown",
         kid_gender_guess: kidValues.includes(guess.kid_gender_guess) ? guess.kid_gender_guess : null,
         classification_reason: String(guess.classification_reason || "").slice(0, 240),
+        search_tags: searchTags,
         fallback_used: fallbackUsed,
         provider: response.provider
       };

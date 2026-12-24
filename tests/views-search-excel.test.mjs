@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 const html = read("site/index.html");
 const migration = read("supabase/migrations/20261220193000_public_views_catalog_search_excel_messages.sql");
+const migrationV2 = read("supabase/migrations/20261224180000_catalog_search_tags_and_categories.sql");
 
 test("product and standalone-video views are counted as qualified, daily-deduplicated views", () => {
   assert.match(migration, /ADD COLUMN IF NOT EXISTS views bigint NOT NULL DEFAULT 0/);
@@ -58,7 +59,7 @@ test("catalog search supports real server-side sorting and useful filters", () =
   assert.match(html, /\['vues','Plus consultés'\]/);
   assert.match(html, /\['notes','Mieux notés'\]/);
   assert.match(html, /\['deals','Meilleures réductions'\]/);
-  assert.match(html, /sb\.rpc\('catalog_search'/);
+  assert.match(html, /sb\.rpc\('catalog_search_v2'/);
   for (const filter of ["fVerified", "fVideo", "fBundle", "fRating", "fPromo", "fStock"]) {
     assert.ok(html.includes(filter), "missing search filter: " + filter);
   }
@@ -85,4 +86,39 @@ test("private conversations accept and safely render Excel and CSV attachments",
   assert.match(html, /attachment_filename:attachmentFilename/);
   assert.match(html, /class="msg-document"/);
   assert.match(html, /Document Excel/);
+});
+
+test("catalog v2 supports prefix search, AI tags, delivery filters and expanded categories", () => {
+  assert.ok(migrationV2.includes("ADD COLUMN IF NOT EXISTS search_tags text[]"));
+  assert.match(migrationV2, /products_search_tags_gin_idx/);
+  assert.ok(migrationV2.includes("CREATE OR REPLACE FUNCTION public.catalog_search_v2"));
+  assert.match(migrationV2, /SECURITY INVOKER/);
+  assert.match(migrationV2, /p_delivery_24h boolean/);
+  assert.match(migrationV2, /p_delivery_48h boolean/);
+  assert.match(migrationV2, /p_free_delivery boolean/);
+  assert.match(migrationV2, /p_badged boolean/);
+  assert.match(migrationV2, /mode-manteaux-vestes/);
+  assert.match(migrationV2, /alimentation-boissons/);
+  assert.match(migrationV2, /auto-pieces/);
+  assert.match(migrationV2, /sport-fitness/);
+  assert.ok(migrationV2.includes("char_length(btrim(p_text)) = 1"));
+  assert.ok(html.includes("max-height:min(62vh,420px)"));
+  assert.ok(html.includes("max-height:min(68vh,560px)"));
+  assert.match(html, /data-sort=/);
+  assert.match(html, /p_delivery_24h/);
+  assert.match(html, /p_free_delivery/);
+  assert.equal((html.match(/q\.addEventListener\('focus'/g) || []).length, 2);
+  assert.match(html, /function categoryMatches\(term\)/);
+  assert.match(html, /searchTimer=setTimeout/);
+  assert.ok(html.includes("max-height:330px"));
+  const publish = read("site/publication-2-etapes.js");
+  assert.match(publish, /search_tags: searchTags/);
+  const ai = read("supabase/functions/valex-ai/index.ts");
+  const sw = read("site/sw.js");
+  assert.ok(publish.includes('ctx.callAI("classify_product"'));
+  assert.match(publish, /search_tags: searchTags/);
+  assert.match(publish, /selected_category_label/);
+  assert.match(ai, /search_tags/);
+  assert.match(ai, /N'ajoute jamais une marque/);
+  assert.match(sw, /valex-static-v100/);
 });

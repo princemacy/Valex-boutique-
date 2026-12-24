@@ -86,7 +86,7 @@
 </div>
 
 <script src="/session-restore.js?v=20261222-reprise1"></script>
-<script src="/publication-2-etapes.js?v=20261223-2"></script>
+<script src="/publication-2-etapes.js?v=20261224-searchtags1"></script>
 <script src="/sentry-monitor.js?v=20261209-privacy"></script>
 <script src="https://js.sentry-cdn.com/376bb1970fa55b72628ca2577580efa0.min.js" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous"></script>
@@ -1268,7 +1268,9 @@ const V={
       S.rayons.map(r=>'<a class="chip" href="#/rayon/'+attr(r.slug)+'">'+ico(RAYON_ICON[r.slug]||'dots')+esc(r.label)+'</a>').join('')+'</div>'+
       '<div class="sechead"><h2>Derniers articles</h2><a class="more" href="#/explorer">Tout voir</a></div>'+
       '<div id="res">'+skeleton(6)+'</div>');
-    const q=$('#q'); q.addEventListener('keydown',e=>{if(e.key==='Enter'&&q.value.trim())go('#/recherche/'+encodeURIComponent(q.value.trim()));});
+    const q=$('#q');
+    q.addEventListener('focus',()=>{if(!location.hash.startsWith('#/recherche/'))go('#/recherche/');});
+    q.addEventListener('keydown',e=>{if(e.key==='Enter'&&q.value.trim())go('#/recherche/'+encodeURIComponent(q.value.trim()));});
     const list=await fetchCatalog({limit:12});
     if(location.hash!==routeToken)return;
     const res=$('#res');if(!res)return;
@@ -1289,7 +1291,9 @@ const V={
       S.rayons.map(r=>'<a class="rayon" href="#/rayon/'+attr(r.slug)+'"><span class="ic">'+ico(RAYON_ICON[r.slug]||'dots')+'</span>'+
       '<span><strong>'+esc(r.label)+'</strong><span>'+subsOf(r.id).length+' sous-rayons</span></span></a>').join('')+'</div>'+
       '<div class="sechead"><h2>Tous les articles</h2></div><div id="res">'+skeleton(6)+'</div>');
-    const q=$('#q'); q.addEventListener('keydown',e=>{if(e.key==='Enter'&&q.value.trim())go('#/recherche/'+encodeURIComponent(q.value.trim()));});
+    const q=$('#q');
+    q.addEventListener('focus',()=>{if(!location.hash.startsWith('#/recherche/'))go('#/recherche/');});
+    q.addEventListener('keydown',e=>{if(e.key==='Enter'&&q.value.trim())go('#/recherche/'+encodeURIComponent(q.value.trim()));});
     const list=await fetchCatalog({limit:60});
     if(location.hash!==routeToken)return;
     const res=$('#res');if(!res)return;
@@ -4643,9 +4647,11 @@ const PX=p=>p.min_price_cents!=null?p.min_price_cents:p.base_price_cents;
 const OFF=p=>p.compare_at_cents&&PX(p)&&p.compare_at_cents>PX(p)?Math.round((1-PX(p)/p.compare_at_cents)*100):0;
 const AUD={tous:'Tous',femme:'Femmes',homme:'Hommes',enfant:'Enfants',chaussures:'Chaussures'};
 const SORTS=[
-  ['pert','Plus pertinents'],['recent','Plus récents'],['asc','Prix le plus bas'],
-  ['desc','Prix le plus élevé'],['ventes','Meilleures ventes'],['vues','Plus consultés'],
-  ['notes','Mieux notés'],['deals','Meilleures réductions']
+  ['pert','Plus pertinents'],['recent','Plus récents'],['oldest','Plus anciens'],
+  ['asc','Moins cher'],['desc','Plus cher'],['ventes','Plus vendu'],
+  ['vues','Plus consultés'],['notes','Mieux notés'],['avis','Plus d’avis'],
+  ['deals','Meilleures réductions'],['couleurs','Plus de choix'],
+  ['stock','Plus de stock'],['boutique','Boutiques récentes'],['az','Nom : A à Z'],['za','Nom : Z à A']
 ];
 const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d;}catch(e){return d;}},
           set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}};
@@ -4985,65 +4991,74 @@ Object.assign(V,{
     let runSeq=0;
     const f=Object.assign({
       sort:o.q?'pert':'pert',min:'',max:'',city:'',promo:false,stock:false,aud:'',
-      verified:false,video:false,bundle:false,minRating:''
+      verified:false,badged:false,video:false,bundle:false,minRating:'',delivery24:false,delivery48:false,freeDelivery:false
     },LS.get('valex_filters',{}),{sub:o.sub||''});
     const host=$('#lst');if(!host)return;
     const activeCount=()=>['min','max','city','aud','minRating'].filter(k=>f[k]).length+
-      ['promo','stock','verified','video','bundle'].filter(k=>f[k]).length;
+      ['promo','stock','verified','badged','video','bundle','delivery24','delivery48','freeDelivery'].filter(k=>f[k]).length;
     const paintBar=()=>{
-      const n=activeCount();
-      $('#lbar').innerHTML='<label class="sortsel">'+ico('trend',2)+'<select id="fSort">'+
-        SORTS.map(([k,l])=>'<option value="'+k+'"'+(k===f.sort?' selected':'')+'>'+l+'</option>').join('')+
-        '</select></label><button class="chip'+(n?' on':'')+'" id="fBtn">'+ico('filter',2)+
-        'Filtres'+(n?' ('+n+')':'')+'</button>'+
+      const n=activeCount(),selectedSort=(SORTS.find(x=>x[0]===f.sort)||SORTS[0])[1];
+      $('#lbar').innerHTML='<details class="sortsel" style="position:relative;display:inline-block;z-index:20">'+
+        '<summary style="cursor:pointer;list-style:none;padding:9px 11px;border:1px solid var(--line);border-radius:999px;background:var(--surface,#fff);color:var(--ink);font-weight:600">'+
+        ico('trend',2)+esc(selectedSort)+' '+ico('chev',2)+'</summary>'+
+        '<div style="position:absolute;left:0;top:calc(100% + 6px);z-index:80;min-width:218px;max-height:min(62vh,420px);overflow-y:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:12px;background:#fff;box-shadow:0 12px 32px rgba(0,0,0,.16)">'+
+        SORTS.map(([k,l])=>'<button type="button" data-sort="'+attr(k)+'" aria-pressed="'+(k===f.sort)+'" style="display:block;width:100%;text-align:left;padding:11px 13px;border:0;border-bottom:1px solid var(--line);background:'+(k===f.sort?'#f3f3f3':'#fff')+';font:inherit;color:#222">'+(k===f.sort?'✓ ':'')+esc(l)+'</button>').join('')+'</div></details>'+
+        '<button class="chip'+(n?' on':'')+'" id="fBtn">'+ico('filter',2)+'Filtres'+(n?' ('+n+')':'')+'</button>'+
         (f.promo?'<button class="chip on" data-rm="promo">En promo ×</button>':'')+
         (f.stock?'<button class="chip on" data-rm="stock">Disponible ×</button>':'')+
-        (f.verified?'<button class="chip on" data-rm="verified">Boutiques vérifiées ×</button>':'')+
+        (f.verified?'<button class="chip on" data-rm="verified">Boutique vérifiée ×</button>':'')+
+        (f.badged?'<button class="chip on" data-rm="badged">Boutique avec badge ×</button>':'')+
+        (f.delivery24?'<button class="chip on" data-rm="delivery24">Sous 24 h ×</button>':'')+
+        (f.delivery48?'<button class="chip on" data-rm="delivery48">Sous 48 h ×</button>':'')+
+        (f.freeDelivery?'<button class="chip on" data-rm="freeDelivery">Livraison gratuite ×</button>':'')+
         (f.video?'<button class="chip on" data-rm="video">Avec vidéo ×</button>':'')+
         (f.bundle?'<button class="chip on" data-rm="bundle">Offres par lot ×</button>':'');
-      $('#fSort').onchange=e=>{f.sort=e.target.value;save();run();};
+      $$('#lbar [data-sort]').forEach(b=>b.onclick=()=>{f.sort=b.dataset.sort;save();run();});
       $('#fBtn').onclick=sheet;
-      $$('[data-rm]').forEach(b=>b.onclick=()=>{f[b.dataset.rm]=false;save();run();});
+      $$('#lbar [data-rm]').forEach(b=>b.onclick=()=>{f[b.dataset.rm]=false;save();run();});
     };
     const save=()=>LS.set('valex_filters',{
       sort:f.sort,min:f.min,max:f.max,city:f.city,promo:f.promo,stock:f.stock,aud:f.aud,
-      verified:f.verified,video:f.video,bundle:f.bundle,minRating:f.minRating
+      verified:f.verified,badged:f.badged,video:f.video,bundle:f.bundle,minRating:f.minRating,
+      delivery24:f.delivery24,delivery48:f.delivery48,freeDelivery:f.freeDelivery
     });
     async function run(){
       const thisRun=++runSeq;paintBar();host.innerHTML=skeleton(4);
-      const sortMap={
-        pert:'relevance',recent:'recent',asc:'price_asc',desc:'price_desc',
-        ventes:'best_selling',vues:'most_viewed',notes:'top_rated',deals:'best_discount'
-      };
+      const sortMap={pert:'relevance',recent:'recent',oldest:'oldest',asc:'price_asc',desc:'price_desc',ventes:'best_selling',vues:'most_viewed',notes:'top_rated',avis:'most_reviewed',deals:'best_discount',couleurs:'more_colors',stock:'most_stocked',boutique:'newest_shop',az:'title_az',za:'title_za'};
       const min=String(f.min||'').trim(),max=String(f.max||'').trim();
       let list=[],usedServerSearch=false;
       try{
-        const {data,error}=await sb.rpc('catalog_search',{
+        const {data,error}=await sb.rpc('catalog_search_v2',{
           p_text:o.q||null,p_rayon:o.rayon||null,p_sub:f.sub||null,p_city:f.city||null,
           p_min_price:min&&Number.isFinite(Number(min))?Math.round(Number(min)*100):null,
           p_max_price:max&&Number.isFinite(Number(max))?Math.round(Number(max)*100):null,
-          p_audience:f.aud||null,p_promo:!!f.promo,p_stock:!!f.stock,
-          p_verified:!!f.verified,p_video:!!f.video,
-          p_min_rating:f.minRating?Number(f.minRating):null,
-          p_bundle_offer:!!f.bundle,p_sort:sortMap[f.sort]||'relevance',
-          p_limit:200,p_offset:0
+          p_audience:f.aud||null,p_promo:!!f.promo,p_stock:!!f.stock,p_verified:!!f.verified,p_video:!!f.video,
+          p_min_rating:f.minRating?Number(f.minRating):null,p_bundle_offer:!!f.bundle,p_sort:sortMap[f.sort]||'relevance',
+          p_limit:200,p_offset:0,p_delivery_24h:!!f.delivery24,p_delivery_48h:!!f.delivery48,p_free_delivery:!!f.freeDelivery,p_badged:!!f.badged
         });
         if(error)throw error;
         list=data||[];usedServerSearch=true;
       }catch(error){
         console.warn('[VAlex] recherche optimisée indisponible, mode de compatibilité utilisé',error);
+        if(f.delivery24||f.delivery48||f.freeDelivery){
+          if(location.hash===routeToken&&renderSeq===V._skSeq&&thisRun===runSeq&&(!o.shouldRender||o.shouldRender())){
+            host.innerHTML='<div class="card"><div class="empty"><h3>Filtres de livraison momentanément indisponibles</h3><p>La recherche sécurisée des délais de livraison est indisponible. Réessayez dans un instant.</p></div></div>';
+          }
+          return;
+        }
         list=await fetchCatalog({
           rayon:o.rayon,sub:f.sub||undefined,text:o.q||undefined,
           city:f.city||undefined,inStock:f.stock,limit:200
         });
       }
-      if(location.hash!==routeToken||renderSeq!==V._skSeq||thisRun!==runSeq)return;
+      if(location.hash!==routeToken||renderSeq!==V._skSeq||thisRun!==runSeq||(o.shouldRender&&!o.shouldRender()))return;
       if(!usedServerSearch){
         if(min)list=list.filter(p=>PX(p)>=Number(min)*100);
         if(max)list=list.filter(p=>PX(p)<=Number(max)*100);
         if(f.promo)list=list.filter(p=>OFF(p)>=5);
         if(f.aud)list=list.filter(p=>p.audience===f.aud||p.audience==='mixte');
         if(f.verified)list=list.filter(p=>!!p.shop_verified);
+        if(f.badged)list=list.filter(p=>!!p.shop_verified||!!p.shop_founder);
         if(f.video)list=list.filter(p=>!!p.video_path);
         if(f.minRating)list=list.filter(p=>(p.rating_count||0)>0&&(p.rating_avg||0)>=Number(f.minRating));
         if(f.bundle&&list.length){
@@ -5061,7 +5076,7 @@ Object.assign(V,{
         }
         list=sortList(list,f.sort,o.q);
       }
-      if(location.hash!==routeToken||renderSeq!==V._skSeq||thisRun!==runSeq)return;
+      if(location.hash!==routeToken||renderSeq!==V._skSeq||thisRun!==runSeq||(o.shouldRender&&!o.shouldRender()))return;
       computeRanks(list);
       if(o.count)o.count(list.length);
       host.innerHTML=list.length?grid(list):
@@ -5072,40 +5087,42 @@ Object.assign(V,{
     function sheet(){
       const cities=Array.from(new Set(Object.values(DEPTS).flat())).sort();
       ask({title:'Filtres',ok:'Voir les résultats',cancel:'Tout effacer',body:
-        '<div class="row2"><div class="field"><label for="fMin">Prix minimum (GDS)</label>'+
-        '<input type="number" min="0" id="fMin" inputmode="numeric" value="'+esc(f.min)+'"></div>'+
-        '<div class="field"><label for="fMax">Prix maximum (GDS)</label>'+
-        '<input type="number" min="0" id="fMax" inputmode="numeric" value="'+esc(f.max)+'"></div></div>'+
-        '<div class="field"><label for="fAud">Public</label><select id="fAud">'+
-        '<option value="">Tout le monde</option><option value="femme"'+(f.aud==='femme'?' selected':'')+'>Femmes</option>'+
-        '<option value="homme"'+(f.aud==='homme'?' selected':'')+'>Hommes</option>'+
+        '<div style="max-height:min(68vh,560px);overflow-y:auto;overscroll-behavior:contain;padding:2px 5px 8px 0">'+
+        '<div class="row2"><div class="field"><label for="fMin">Prix minimum (GDS)</label><input type="number" min="0" id="fMin" inputmode="numeric" value="'+esc(f.min)+'"></div>'+
+        '<div class="field"><label for="fMax">Prix maximum (GDS)</label><input type="number" min="0" id="fMax" inputmode="numeric" value="'+esc(f.max)+'"></div></div>'+
+        '<div class="field"><label for="fAud">Public</label><select id="fAud"><option value="">Tout le monde</option>'+
+        '<option value="femme"'+(f.aud==='femme'?' selected':'')+'>Femmes</option><option value="homme"'+(f.aud==='homme'?' selected':'')+'>Hommes</option>'+
         '<option value="enfant"'+(f.aud==='enfant'?' selected':'')+'>Enfants</option></select></div>'+
         '<div class="field"><label for="fCity">Ville du vendeur</label><select id="fCity"><option value="">Toutes les villes</option>'+
-        cities.map(c=>'<option value="'+attr(c)+'"'+(c===f.city?' selected':'')+'>'+esc(c)+'</option>').join('')+
-        '</select></div>'+
-        '<div class="field"><label for="fRating">Note minimale</label><select id="fRating">'+
-        '<option value="">Toutes les notes</option>'+
-        ['3','4','4.5'].map(v=>'<option value="'+v+'"'+(String(f.minRating)===v?' selected':'')+'>'+v+' / 5 et plus</option>').join('')+
-        '</select></div>'+
+        cities.map(c=>'<option value="'+attr(c)+'"'+(c===f.city?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select></div>'+
+        '<div class="field"><label for="fRating">Note minimale</label><select id="fRating"><option value="">Toutes les notes</option>'+
+        ['3','4','4.5'].map(v=>'<option value="'+v+'"'+(String(f.minRating)===v?' selected':'')+'>'+v+' / 5 et plus</option>').join('')+'</select></div>'+
+        '<div class="sechead"><h3>Livraison et boutiques</h3></div>'+
+        '<label class="check"><input type="checkbox" id="fDelivery24"'+(f.delivery24?' checked':'')+'> <span>Livraison en moins de 24 heures</span></label>'+
+        '<label class="check" style="margin-top:8px"><input type="checkbox" id="fDelivery48"'+(f.delivery48?' checked':'')+'> <span>Livraison en moins de deux jours</span></label>'+
+        '<label class="check" style="margin-top:8px"><input type="checkbox" id="fFreeDelivery"'+(f.freeDelivery?' checked':'')+'> <span>Livraison gratuite</span></label>'+
+        '<label class="check" style="margin-top:8px"><input type="checkbox" id="fVerified"'+(f.verified?' checked':'')+'> <span>Boutique vérifiée</span></label>'+
+        '<label class="check" style="margin-top:8px"><input type="checkbox" id="fBadged"'+(f.badged?' checked':'')+'> <span>Boutique avec badge</span></label>'+
+        '<div class="sechead"><h3>Produits</h3></div>'+
         '<label class="check"><input type="checkbox" id="fPromo"'+(f.promo?' checked':'')+'> <span>En promotion</span></label>'+
         '<label class="check" style="margin-top:8px"><input type="checkbox" id="fStock"'+(f.stock?' checked':'')+'> <span>Disponible maintenant</span></label>'+
-        '<label class="check" style="margin-top:8px"><input type="checkbox" id="fVerified"'+(f.verified?' checked':'')+'> <span>Boutiques vérifiées uniquement</span></label>'+
-        '<label class="check" style="margin-top:8px"><input type="checkbox" id="fVideo"'+(f.video?' checked':'')+'> <span>Produits avec vidéo</span></label>'+
-        '<label class="check" style="margin-top:8px"><input type="checkbox" id="fBundle"'+(f.bundle?' checked':'')+'> <span>Prix réduits par lot de 3 ou 12</span></label>'
+        '<label class="check" style="margin-top:8px"><input type="checkbox" id="fVideo"'+(f.video?' checked':'')+'> <span>Avec vidéo</span></label>'+
+        '<label class="check" style="margin-top:8px"><input type="checkbox" id="fBundle"'+(f.bundle?' checked':'')+'> <span>Offres par lot de 3 ou 12</span></label></div>'
       }).then(yes=>{
         if(yes){
-          f.min=$('#fMin').value;f.max=$('#fMax').value;f.aud=$('#fAud').value;
-          f.city=$('#fCity').value;f.minRating=$('#fRating').value;
-          f.promo=$('#fPromo').checked;f.stock=$('#fStock').checked;
-          f.verified=$('#fVerified').checked;f.video=$('#fVideo').checked;f.bundle=$('#fBundle').checked;
+          f.min=$('#fMin').value;f.max=$('#fMax').value;f.aud=$('#fAud').value;f.city=$('#fCity').value;f.minRating=$('#fRating').value;
+          f.promo=$('#fPromo').checked;f.stock=$('#fStock').checked;f.verified=$('#fVerified').checked;f.badged=$('#fBadged').checked;
+          f.delivery24=$('#fDelivery24').checked;f.delivery48=$('#fDelivery48').checked;f.freeDelivery=$('#fFreeDelivery').checked;
+          f.video=$('#fVideo').checked;f.bundle=$('#fBundle').checked;
         }else{
-          f.min='';f.max='';f.aud='';f.city='';f.minRating='';
-          f.promo=false;f.stock=false;f.verified=false;f.video=false;f.bundle=false;
+          f.min='';f.max='';f.aud='';f.city='';f.minRating='';f.promo=false;f.stock=false;f.verified=false;f.badged=false;
+          f.delivery24=false;f.delivery48=false;f.freeDelivery=false;f.video=false;f.bundle=false;
         }
         save();run();
       });
     }
     o.setSub=s=>{f.sub=s;run();};
+    o.setQuery=q=>{o.q=String(q||'').trim();run();};
     run();
   },
 
@@ -5128,33 +5145,53 @@ Object.assign(V,{
 
   async search(q){
     topbar('back',{title:'Recherche'});
-    const hist=LS.get('valex_recherches',[]);
-    this.set('<div class="search enter">'+ico('search',2)+'<input type="search" id="q" value="'+esc(q||'')+'" placeholder="Robe, baskets, téléphone…" enterkeyhint="search" autocomplete="off"></div>'+
-      '<div id="sugg"></div>'+
-      (q?'<div class="segtabs" id="stab"><button class="on" data-t="p">Produits</button><button data-t="b">Boutiques</button></div><div class="lbar" id="lbar"></div><div id="lst"></div>':
-        (hist.length?'<div class="sechead"><h2>Recherches récentes</h2><button class="more" id="clr">Effacer</button></div><div class="rail" style="flex-wrap:wrap">'+hist.map(h=>'<a class="chip" href="#/recherche/'+attr(encodeURIComponent(h))+'">'+ico('clock',2)+esc(h)+'</a>').join('')+'</div>':'')+
-        '<div class="sechead"><h2>Rayons</h2></div><div class="rail" style="flex-wrap:wrap">'+S.cats.filter(c=>c.parent_id).slice(0,14).map(c=>'<a class="chip" href="#/rayon/'+attr((S.subs[c.parent_id]||{}).slug)+'/'+attr(c.slug)+'">'+esc(c.label)+'</a>').join('')+'</div>'));
-    const i=$('#q'); if(!q)setTimeout(()=>i.focus(),50);
-    i.addEventListener('keydown',e=>{if(e.key==='Enter'&&i.value.trim()){const t=i.value.trim();
-      LS.set('valex_recherches',[t].concat(hist.filter(h=>h!==t)).slice(0,10)); go('#/recherche/'+encodeURIComponent(t));}});
-    i.addEventListener('input',()=>{const t=i.value.trim().toLowerCase(); const s=$('#sugg');
-      if(t.length<2){s.innerHTML='';return;}
-      const m=S.cats.filter(c=>c.parent_id&&c.label.toLowerCase().includes(t)).slice(0,5);
-      s.innerHTML=m.length?'<div class="sugg">'+m.map(c=>'<a href="#/rayon/'+attr((S.subs[c.parent_id]||{}).slug)+'/'+attr(c.slug)+'">'+ico('search',2)+esc(c.label)+'<span>'+esc((S.subs[c.parent_id]||{}).label||'')+'</span></a>').join('')+'</div>':'';});
+    const hist=LS.get('valex_recherches',[]),initial=String(q||''),roots=S.rayons||[],leaves=(S.cats||[]).filter(c=>c.parent_id);
+    const recentHtml=hist.length?'<div class="sechead"><h2>Recherches récentes</h2><button class="more" id="clr">Effacer</button></div>'+
+      '<div class="rail" style="flex-wrap:wrap">'+hist.map(h=>'<a class="chip" href="#/recherche/'+attr(encodeURIComponent(h))+'">'+ico('clock',2)+esc(h)+'</a>').join('')+'</div>':'';
+    this.set('<div class="search enter">'+ico('search',2)+'<input type="search" id="q" value="'+esc(initial)+'" placeholder="Robe, baskets, Air Force One…" enterkeyhint="search" autocomplete="off"></div>'+
+      '<div id="sugg"></div><div id="searchStart"'+(initial?' hidden':'')+'>'+recentHtml+
+      '<div class="sechead"><h2>Catégories</h2></div><div class="rail" style="flex-wrap:nowrap;overflow-x:auto;padding-bottom:8px">'+roots.map(r=>'<a class="chip" href="#/rayon/'+attr(r.slug)+'">'+ico(RAYON_ICON[r.slug]||'dots')+esc(r.label)+'</a>').join('')+'</div>'+
+      '<div class="sechead"><h2>Toutes les sous-catégories</h2></div><div style="max-height:330px;overflow-y:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:12px;padding:8px">'+
+      leaves.map(c=>{const parent=S.subs[c.parent_id]||{};return '<a class="srow" style="min-height:40px" href="#/rayon/'+attr(parent.slug||'')+'/'+attr(c.slug)+'"><span><strong>'+esc(c.label)+'</strong><span class="t-small">'+esc(parent.label||'')+'</span></span>'+ico('chev',2)+'</a>';}).join('')+'</div></div>'+
+      '<div class="segtabs" id="stab"'+(initial?'':' hidden')+'><button class="on" data-t="p">Produits</button><button data-t="b">Boutiques</button></div>'+
+      '<div class="lbar" id="lbar"'+(initial?'':' hidden')+'></div><div id="lst"'+(initial?'':' hidden')+'></div>');
+    const input=$('#q'),suggest=$('#sugg'),start=$('#searchStart'),tabs=$('#stab'),bar=$('#lbar'),results=$('#lst');
+    let listingOptions=null,activeTab='p',searchTimer=0,shopSeq=0;
+    const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+    function categoryMatches(term){
+      const needle=normalize(term);if(!needle)return [];
+      return (S.cats||[]).filter(c=>{const parent=c.parent_id?S.subs[c.parent_id]:null;return [c.label,c.slug,parent&&parent.label].some(v=>normalize(v).includes(needle));})
+        .sort((a,b)=>{const score=c=>{const label=normalize(c.label),parent=c.parent_id?normalize((S.subs[c.parent_id]||{}).label):'';return label.startsWith(needle)?0:parent.startsWith(needle)?1:2;};return score(a)-score(b)||String(a.label).localeCompare(String(b.label),'fr');}).slice(0,8);
+    }
+    function renderSuggestions(term){
+      const matches=categoryMatches(term);
+      suggest.innerHTML=matches.length?'<div class="sugg" style="max-height:260px;overflow-y:auto;overscroll-behavior:contain">'+matches.map(c=>{const parent=c.parent_id?S.subs[c.parent_id]:null,href=parent?'#/rayon/'+attr(parent.slug)+'/'+attr(c.slug):'#/rayon/'+attr(c.slug);return '<a href="'+href+'">'+ico('search',2)+esc(c.label)+'<span>'+esc(parent?parent.label:'Catégorie')+'</span></a>';}).join('')+'</div>':'';
+    }
+    async function showShops(term){
+      const token=++shopSeq;results.innerHTML=skeleton(2,'shops');
+      const {data,error}=await sb.from('shops').select('*').eq('status','approved').ilike('name','%'+term+'%');
+      if(token!==shopSeq||activeTab!=='b'||!input.value.trim())return;
+      const list=(data||[]).filter(s=>String(s.name||'').toLowerCase().includes(term.toLowerCase())||String(s.activity||'').toLowerCase().includes(term.toLowerCase()));
+      results.innerHTML=list.length?'<div class="slist">'+list.map(s=>'<a class="srow" href="#/boutique/'+attr(s.slug)+'"><span class="av">'+(shopImg(s.logo_url)?'<img src="'+attr(shopImg(s.logo_url))+'" alt="">':esc((s.name||'B')[0]))+'</span><span><strong>'+esc(s.name)+'</strong><span class="t-small">'+esc(s.activity||'')+' · '+esc(s.city||'')+'</span></span>'+ico('chev',2)+'</a>').join('')+'</div>':'<p class="t-small" style="padding:12px 0">Aucune boutique ne porte ce nom.</p>';
+      if(error)console.warn('[VAlex] recherche boutiques',error);
+    }
+    function showProducts(term){
+      if(!listingOptions){listingOptions={q:term,shouldRender:()=>activeTab==='p'&&!!input.value.trim()};V._listing(listingOptions);}
+      else listingOptions.setQuery(term);
+    }
+    if(!initial)setTimeout(()=>input.focus(),50);
+    input.addEventListener('keydown',e=>{if(e.key==='Enter'&&input.value.trim()){const term=input.value.trim();LS.set('valex_recherches',[term].concat(hist.filter(h=>h!==term)).slice(0,10));go('#/recherche/'+encodeURIComponent(term));}});
+    input.addEventListener('input',()=>{
+      const term=input.value.trim();if(!term){clearTimeout(searchTimer);shopSeq++;suggest.innerHTML='';start.hidden=false;tabs.hidden=true;bar.hidden=true;results.hidden=true;return;}
+      start.hidden=true;tabs.hidden=false;bar.hidden=activeTab!=='p';results.hidden=false;renderSuggestions(term);clearTimeout(searchTimer);
+      searchTimer=setTimeout(()=>{if(activeTab==='p')showProducts(term);else showShops(term);},110);
+    });
+    $$('#stab button').forEach(b=>b.onclick=()=>{activeTab=b.dataset.t;$$('#stab button').forEach(z=>z.classList.toggle('on',z===b));const term=input.value.trim();
+      if(activeTab==='p'){bar.hidden=false;if(term)showProducts(term);}else{shopSeq++;bar.hidden=true;if(term)showShops(term);}});
     if($('#clr'))$('#clr').onclick=()=>{LS.set('valex_recherches',[]);this.search('');};
-    if(!q)return;
-    await this._listing({q:q});
-    $$('#stab button').forEach(b=>b.onclick=async ()=>{$$('#stab button').forEach(x=>x.classList.toggle('on',x===b));
-      if(b.dataset.t==='p'){$('#lbar').style.display='';this._listing({q:q});return;}
-      $('#lbar').style.display='none'; $('#lst').innerHTML=skeleton(2,'shops');
-      const {data}=await sb.from('shops').select('*').eq('status','approved').ilike('name','%'+q+'%');
-      const l=(data||[]).filter(s=>!q||String(s.name).toLowerCase().includes(q.toLowerCase())||String(s.activity||'').toLowerCase().includes(q.toLowerCase()));
-      $('#lst').innerHTML=l.length?'<div class="slist">'+l.map(s=>'<a class="srow" href="#/boutique/'+attr(s.slug)+'"><span class="av">'+(shopImg(s.logo_url)?'<img src="'+attr(shopImg(s.logo_url))+'" alt="">':esc((s.name||'B')[0]))+'</span>'+
-        '<span><strong>'+esc(s.name)+'</strong><span class="t-small">'+esc(s.activity||'')+' · '+esc(s.city||'')+'</span></span>'+ico('chev',2)+'</a>').join('')+'</div>':
-        '<p class="t-small" style="padding:12px 0">Aucune boutique ne porte ce nom.</p>';});
+    if(initial){tabs.hidden=false;bar.hidden=false;results.hidden=false;showProducts(initial);renderSuggestions(initial);}
   },
 
-  /* COMPTE (CAHIER §3.7) */
   async account(){
     document.body.classList.toggle('auth-login',!S.user);
     if(!S.user)return _origAccount.call(V);

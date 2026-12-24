@@ -42,6 +42,7 @@
     var key = "product2:" + ((S.user && S.user.id) || "") + ":" + ((S.shop && S.shop.id) || "");
     var resume = window.VAlexResume;
     var d = blank(), step = 1, uploading = false, saving = false, done = false;
+    var classificationFile = null, classificationPath = null;
     var saved = resume && resume.load(key);
     if (saved && saved.d) { Object.assign(d, saved.d); step = saved.step || 1; await ctx.hydrate(d.imgs.map(function (i) { return i.path; })); }
 
@@ -54,6 +55,62 @@
     var cat = function () { return cats.find(function (c) { return c.id === d.category_id; }) || null; };
     var needsAudience = function () { var c = cat(); return !!c && (c.root === "mode" || c.root === "chaussures"); };
     var forcedAudience = function () { var c = cat(); if (!c) return ""; if (ctx.female.has(c.slug)) return "femme"; if (ctx.male.has(c.slug)) return "homme"; return c.root === "bebe" ? "enfant" : ""; };
+
+    function normalizeSearchTag(value) {
+      return String(value == null ? "" : value).normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase().replace(/#/g, "").replace(/[^a-z0-9 -]/g, " ")
+        .replace(/\s+/g, " ").trim().slice(0, 48);
+    }
+    function imageForAI(file) {
+      return new Promise(function (resolve, reject) {
+        var reader = new FileReader();
+        reader.onerror = function () { reject(reader.error || new Error("Lecture de la photo impossible.")); };
+        reader.onload = function () {
+          var image = new Image();
+          image.onerror = function () { reject(new Error("La photo ne peut pas être analysée.")); };
+          image.onload = function () {
+            try {
+              var width = image.naturalWidth || image.width, height = image.naturalHeight || image.height;
+              var scale = Math.min(1, 900 / Math.max(width, height));
+              var canvas = document.createElement("canvas");
+              canvas.width = Math.max(1, Math.round(width * scale));
+              canvas.height = Math.max(1, Math.round(height * scale));
+              canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+              resolve(canvas.toDataURL("image/jpeg", 0.78));
+            } catch (err) { reject(err); }
+          };
+          image.src = String(reader.result || "");
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+    async function buildSearchTags() {
+      var selected = cat() || {}, parent = selected.parent_id ? (S.subs[selected.parent_id] || {}) : {}, generated = [];
+      if (classificationFile && d.imgs.length && classificationPath === d.imgs[0].path) {
+        try {
+          var image = await imageForAI(classificationFile);
+          var result = await ctx.callAI("classify_product", {
+            title: d.title.trim(), details: d.description.trim(), image: image, language: "fr",
+            selected_category_id: d.category_id, selected_category_label: selected.label || "",
+            selected_category_parent_label: parent.label || ""
+          });
+          if (result && result.error) throw new Error(String(result.error));
+          if (result && Array.isArray(result.search_tags)) generated = result.search_tags;
+        } catch (err) {
+          console.warn("[VAlex] génération des mots-clés IA", err);
+          ctx.toast("L’IA n’a pas pu proposer les mots-clés. Le nom et la catégorie seront indexés.");
+        }
+      }
+      var titleWords = d.title.split(/[^a-z0-9à-ÿ]+/i).filter(function (word) { return word.length >= 3; });
+      var seeds = [d.title, selected.label || "", parent.label || ""].concat(titleWords);
+      var tags = [], seen = new Set();
+      generated.concat(seeds).forEach(function (value) {
+        var tag = normalizeSearchTag(value);
+        if (tag.length < 2 || seen.has(tag) || ["produit", "article", "objet", "nouveau", "new"].indexOf(tag) >= 0) return;
+        seen.add(tag); tags.push(tag);
+      });
+      return tags.slice(0, 20);
+    }
 
     ctx.set('<div id="p2" class="p2">' +
       '<style>.p2{max-width:640px;margin:0 auto}.p2 [hidden]{display:none!important}.p2 h1{font-size:20px;margin:0 0 6px}.p2 h2{font-size:15px;margin:20px 0 8px}' +
@@ -229,8 +286,11 @@
         var list = files.slice(0, 8 - d.imgs.length);
         for (var i = 0; i < list.length; i++) {
           ctx.toast("Envoi de la photo " + (i + 1) + " sur " + list.length + "…");
-          try { d.imgs.push({ path: await ctx.upload("product-images", list[i], 1100, 0.78, { productId: d.pid }), color: "" }); autoPhoto(); photos(); persistLocal(); }
-          catch (err) { ctx.fail(err, "Photo " + (i + 1)); }
+          try {
+            var uploadedPath = await ctx.upload("product-images", list[i], 1100, 0.78, { productId: d.pid });
+            if (!d.imgs.length && !classificationFile) { classificationFile = list[i]; classificationPath = uploadedPath; }
+            d.imgs.push({ path: uploadedPath, color: "" }); autoPhoto(); photos(); persistLocal();
+          } catch (err) { ctx.fail(err, "Photo " + (i + 1)); }
         }
       } finally { uploading = false; if (root.isConnected) render(); }
     };
@@ -307,7 +367,8 @@
           var lowest = Math.min.apply(null, variantRows("x").map(function (v) { return v.price_cents; }));
           if (ship && ship.mode === "separate" && Number(ship.fee_cents || 0) > Math.floor(lowest * 0.2)) throw new Error("Vos frais de livraison dépassent 20 % du prix de cet article. Baissez-les dans Livraison, puis publiez.");
         }
-        var body = { shop_id: S.shop.id, category_id: d.category_id, declared_category_id: d.category_id, title: d.title.trim(), description: d.description.trim(), condition: d.condition, barcode: d.barcode || null,
+        var searchTags = publish ? await buildSearchTags() : [];
+        var body = { shop_id: S.shop.id, category_id: d.category_id, declared_category_id: d.category_id, title: d.title.trim(), description: d.description.trim(), search_tags: searchTags, condition: d.condition, barcode: d.barcode || null,
           audience: d.audience || null, occasions: d.occasions, age_group: d.age_group || null, kid_gender: d.kid_gender || null, plus_size: !!d.plus_size, status: "draft", published_at: null,
           has_variants: combos().length > 0, base_price_cents: ctx.toCents(shownPrice()), pay_mode: null, cod_ok: false, ship_mode: null, ship_fee_cents: null,
           sell_unit: d.unit, units_per_pack: d.unit === "piece" ? null : d.unit === "paire" ? 2 : Math.round(+d.per), max_per_buyer: +d.max >= 1 ? Math.round(+d.max) : null, minimum_order_quantity: Math.round(+d.min),
