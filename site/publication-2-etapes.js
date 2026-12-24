@@ -65,7 +65,7 @@
       '.p2-sug button{display:block;width:100%;text-align:left;padding:11px 12px;border:0;border-bottom:1px solid var(--line);background:none;font:inherit;color:var(--ink)}.p2-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}' +
       '.p2-chip{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:99px;padding:7px 12px;font:inherit;font-size:14px}.p2-chip.on{background:#111;border-color:#111;color:#fff}' +
       '.p2-dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;border:1px solid #0002}.p2-card,.p2 details{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px;background:#fff}.p2 summary{font-weight:600;cursor:pointer}' +
-      '.p2 .bad{border-color:#c62828!important}.p2-err{color:#c62828;font-weight:600;margin:14px 0 0}.p2-actions{display:flex;gap:8px;margin:18px 0 8px}.p2-actions .btn{flex:1;justify-content:center;padding-left:6px;padding-right:6px}.p2 .check{display:flex;gap:8px;align-items:center;font-weight:400}</style>' +
+      '.p2 #p2-price:disabled{background:#ececec;color:#9a9a9a;-webkit-text-fill-color:#9a9a9a}.p2 .p2-off{color:var(--ink-3)}.p2 .bad{border-color:#c62828!important}.p2-err{color:#c62828;font-weight:600;margin:14px 0 0}.p2-actions{display:flex;gap:8px;margin:18px 0 8px}.p2-actions .btn{flex:1;justify-content:center;padding-left:6px;padding-right:6px}.p2 .check{display:flex;gap:8px;align-items:center;font-weight:400}</style>' +
       '<h1>Nouveau produit · <span id="p2-n"></span></h1><a href="#/produits" class="hint">Retour aux produits</a>' +
       '<section id="p2-s1">' +
         (canMedia ? '<h2>Photos <span class="hint">8 maximum, la première est la couverture</span></h2><div class="p2-photos" id="p2-photos"></div><input type="file" id="p2-file" accept="image/*" multiple hidden>' : '') +
@@ -79,6 +79,7 @@
         '<button type="button" class="p2-chip" id="p2-ai">✦ Rédiger en kreyòl avec l’IA</button>' +
       '</section><section id="p2-s2">' +
         '<label for="p2-price">Prix d’une pièce (GDS)</label><input id="p2-price" data-k="price" type="number" inputmode="decimal" min="0">' +
+        '<p class="hint" id="p2-priceHint" hidden>Ce prix n’est plus utilisé : mettez le prix sur chaque variante, plus bas.</p>' +
         '<div class="p2-row"><div id="p2-stockBox"><label for="p2-stock">Stock</label><input id="p2-stock" data-k="stock" type="number" inputmode="numeric" min="0"></div><div><label for="p2-min">Minimum par commande</label><input id="p2-min" data-k="min" type="number" inputmode="numeric" min="1"></div></div><p class="hint" id="p2-minHint"></p>' +
         '<label for="p2-col">Couleurs <span class="hint">facultatif</span></label><input id="p2-col" placeholder="Chercher une couleur" autocomplete="off"><div id="p2-colSug" class="p2-sug" hidden></div><div class="p2-chips" id="p2-colChips"></div>' +
         '<label for="p2-siz">Tailles ou modèles <span class="hint">facultatif</span></label><input id="p2-siz" placeholder="Chercher ou ajouter" autocomplete="off"><div id="p2-sizSug" class="p2-sug" hidden></div><div class="p2-chips" id="p2-sizChips"></div>' +
@@ -119,14 +120,21 @@
     function field(k, f, label, ph) { return "<div><label>" + label + '</label><input type="number" min="0" inputmode="numeric" data-v="' + esc(k) + '" data-f="' + f + '" value="' + esc(vd(k)[f]) + '" placeholder="' + esc(ph || "") + '"></div>'; }
     function variants() {
       var list = combos();
+      /* Le prix déjà tapé en haut est repris sur chaque variante : le vendeur ne le retape pas. */
+      if (+d.price > 0) list.forEach(function (x) { if (vd(x.k).price === "") vd(x.k).price = d.price; });
+      $("#p2-price").disabled = !!list.length;
+      $("#p2-priceHint").hidden = !list.length;
+      root.querySelector('label[for="p2-price"]').classList.toggle("p2-off", !!list.length);
       $("#p2-colorPhotos").innerHTML = d.colors.length && d.imgs.length ? '<h2>Photos par couleur <span class="hint">touchez les photos déjà ajoutées</span></h2>' + d.colors.map(function (c) {
         return '<div class="p2-card"><b>' + dot(c) + esc(c) + '</b><div class="p2-photos">' + d.imgs.map(function (im, i) { return '<button type="button" class="p2-ph' + (im.color === c ? " sel" : "") + '" aria-pressed="' + (im.color === c) + '" data-color="' + esc(c) + '" data-i="' + i + '"><img src="' + esc(ctx.img(im.path)) + '" alt="Photo ' + (i + 1) + '"></button>'; }).join("") + "</div></div>";
       }).join("") : "";
-      $("#p2-vars").innerHTML = list.length ? "<h2>Stock par variante</h2>" + list.map(function (x) {
-        return '<div class="p2-card"><b>' + dot(x.color) + esc([x.color, x.size].filter(Boolean).join(" · ")) + '</b><div class="p2-row">' + field(x.k, "stock", "Stock") + field(x.k, "price", "Prix différent", d.price || "Même prix") + '</div><details><summary>Prix par lot</summary><div class="p2-row">' + field(x.k, "lot3", "Prix pour 3") + field(x.k, "lot12", "Prix pour 12") + '</div></details></div>';
+      $("#p2-vars").innerHTML = list.length ? "<h2>Prix et stock par variante</h2>" + list.map(function (x) {
+        return '<div class="p2-card"><b>' + dot(x.color) + esc([x.color, x.size].filter(Boolean).join(" · ")) + '</b><div class="p2-row">' + field(x.k, "price", "Prix (GDS)") + field(x.k, "stock", "Stock") + '</div><details><summary>Prix par lot</summary><div class="p2-row">' + field(x.k, "lot3", "Prix pour 3") + field(x.k, "lot12", "Prix pour 12") + '</div></details></div>';
       }).join("") : "";
       $("#p2-stockBox").hidden = !!list.length; $("#p2-lots").hidden = !!list.length;
     }
+    /* Prix affiché : le prix unique, ou le plus élevé des variantes. */
+    function shownPrice() { var c = combos(); return c.length ? Math.max.apply(null, c.map(function (x) { return +vd(x.k).price || 0; })) : +d.price || 0; }
     function light() {
       $("#p2-aud").hidden = !needsAudience() && d.audience !== "enfant";
       $("#p2-kid").hidden = d.audience !== "enfant";
@@ -181,6 +189,19 @@
       else if (x.dataset.v) vd(x.dataset.v)[x.dataset.f] = x.value;
       else return;
       light(); persistLocal();
+    });
+    /* Un prix saisi sur une variante complète les autres tailles de la même couleur encore vides. */
+    root.addEventListener("change", function (e) {
+      var x = e.target;
+      if (!x.dataset.v || x.dataset.f !== "price" || !(+x.value > 0)) return;
+      var color = x.dataset.v.split("|")[0];
+      if (!color) return;
+      combos().forEach(function (o) {
+        if (o.color !== color || vd(o.k).price !== "") return;
+        vd(o.k).price = x.value;
+        var el = root.querySelector(vsel(o.k, "price")); if (el) el.value = x.value;
+      });
+      persistLocal();
     });
     function flip(a, x) { return a.indexOf(x) >= 0 ? a.filter(function (y) { return y !== x; }) : a.concat([x]); }
     root.addEventListener("click", function (e) {
@@ -242,17 +263,17 @@
     }
     function check2() {
       var whole = function (v) { return v !== "" && Number.isInteger(+v) && +v >= 0; };
-      if (!(+d.price > 0)) return error(2, "#p2-price", "Indiquez le prix.");
       var list = combos(), min = +d.min;
+      if (!list.length && !(+d.price > 0)) return error(2, "#p2-price", "Indiquez le prix.");
       if (!Number.isInteger(min) || min < 1) return error(2, "#p2-min", "Le minimum est d’au moins 1 pièce.");
       if (!list.length && !whole(d.stock)) return error(2, "#p2-stock", "Indiquez le stock.");
       if (list.length > ctx.maxVariants) return error(2, "#p2-col", "Ce produit dépasse la limite de " + ctx.maxVariants + " variantes.");
       for (var i = 0; i < list.length; i++) if (!whole(vd(list[i].k).stock)) return error(2, vsel(list[i].k, "stock"), "Indiquez le stock de chaque variante (0 si épuisé).");
       if (min > total()) return error(2, "#p2-min", "Le minimum (" + min + ") dépasse le stock (" + total() + ").");
       if (d.max && (!(+d.max >= 1) || min > +d.max)) return error(2, "#p2-max", "Le maximum par client doit être au moins égal au minimum (" + min + ").");
-      var rows = list.length ? list.map(function (x) { var v = vd(x.k); return { v: v, price: +v.price || +d.price, sel: function (f) { return vsel(x.k, f); } }; }) : [{ v: d, price: +d.price, sel: function (f) { return f === "lot3" ? "#p2-l3" : "#p2-l12"; } }];
+      var rows = list.length ? list.map(function (x) { var v = vd(x.k); return { v: v, price: +v.price, sel: function (f) { return vsel(x.k, f); } }; }) : [{ v: d, price: +d.price, sel: function (f) { return f === "lot3" ? "#p2-l3" : "#p2-l12"; } }];
       for (var r = 0; r < rows.length; r++) {
-        if (!(rows[r].price > 0)) return error(2, "#p2-price", "Chaque variante doit avoir un prix supérieur à zéro.");
+        if (!(rows[r].price > 0)) return error(2, list.length ? vsel(list[r].k, "price") : "#p2-price", "Indiquez le prix de chaque variante.");
         for (var j = 0; j < 2; j++) {
           var f = j ? "lot12" : "lot3", n = j ? 12 : 3, lot = rows[r].v[f];
           if (lot && !(+lot > 0 && +lot < rows[r].price * n)) return error(2, rows[r].sel(f), "Le lot de " + n + " doit coûter moins que " + rows[r].price * n + " GDS.");
@@ -267,8 +288,8 @@
       var list = combos();
       if (!list.length) list = [{ k: null, color: "", size: "" }];
       return list.map(function (x, i) {
-        var v = x.k ? vd(x.k) : { stock: d.stock, price: "", lot3: d.lot3, lot12: d.lot12 };
-        return { product_id: pid, size: x.size || null, color: x.color || null, color_hex: x.color ? hex(x.color) : null, price_cents: ctx.toCents(v.price || d.price), stock: Number(v.stock) || 0,
+        var v = x.k ? vd(x.k) : { stock: d.stock, price: d.price, lot3: d.lot3, lot12: d.lot12 };
+        return { product_id: pid, size: x.size || null, color: x.color || null, color_hex: x.color ? hex(x.color) : null, price_cents: ctx.toCents(v.price), stock: Number(v.stock) || 0,
           lot3_cents: v.lot3 ? ctx.toCents(v.lot3) : null, lot12_cents: v.lot12 ? ctx.toCents(v.lot12) : null, measures: {}, is_default: i === 0, position: i };
       });
     }
@@ -288,7 +309,7 @@
         }
         var body = { shop_id: S.shop.id, category_id: d.category_id, declared_category_id: d.category_id, title: d.title.trim(), description: d.description.trim(), condition: d.condition, barcode: d.barcode || null,
           audience: d.audience || null, occasions: d.occasions, age_group: d.age_group || null, kid_gender: d.kid_gender || null, plus_size: !!d.plus_size, status: "draft", published_at: null,
-          has_variants: combos().length > 0, base_price_cents: ctx.toCents(d.price), pay_mode: null, cod_ok: false, ship_mode: null, ship_fee_cents: null,
+          has_variants: combos().length > 0, base_price_cents: ctx.toCents(shownPrice()), pay_mode: null, cod_ok: false, ship_mode: null, ship_fee_cents: null,
           sell_unit: d.unit, units_per_pack: d.unit === "piece" ? null : d.unit === "paire" ? 2 : Math.round(+d.per), max_per_buyer: +d.max >= 1 ? Math.round(+d.max) : null, minimum_order_quantity: Math.round(+d.min),
           piece_mode: d.set ? "multiple" : "single", included_pieces: d.set ? d.pieces.split(",").map(function (x) { return x.trim(); }).filter(Boolean) : [],
           delivery_scope: d.deps.length ? "limited" : "all", delivery_departments: d.deps };
@@ -323,11 +344,11 @@
     $("#p2-back").onclick = function () { step = 1; render(); };
     $("#p2-draft").onclick = function () {
       persistLocal();
-      if (d.title.trim().length >= 2 && cat() && d.description.trim() && +d.price > 0 && (combos().length || d.stock !== "")) return save(false);
+      if (d.title.trim().length >= 2 && cat() && d.description.trim() && (combos().length ? combos().every(function (x) { return +vd(x.k).price > 0; }) : +d.price > 0 && d.stock !== "")) return save(false);
       ctx.toast("Brouillon gardé sur ce téléphone.");
     };
     $("#p2-view").onclick = function () {
-      var box = $("#p2-preview"), prices = combos().map(function (x) { return +vd(x.k).price || +d.price; }), p = prices.length ? Math.min.apply(null, prices) : +d.price;
+      var box = $("#p2-preview"), p = shownPrice();
       box.innerHTML = (d.imgs[0] ? '<img src="' + esc(ctx.img(d.imgs[0].path)) + '" alt="" style="width:100%;border-radius:12px">' : "") + "<h2>" + esc(d.title || "Sans nom") + "</h2><b>" + (p ? p + " GDS" : "Prix à définir") + "</b>" + (+d.min > 1 ? "<p><b>Minimum " + +d.min + " pièces</b></p>" : "") + "<p>" + esc(d.colors.concat(d.sizes).join(" · ")) + "</p><p>" + esc(d.description) + "</p>";
       box.hidden = false; box.scrollIntoView({ block: "nearest" });
     };

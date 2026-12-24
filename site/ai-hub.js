@@ -78,6 +78,7 @@ const CSS = `
 .vahub-new{width:100%;display:flex;align-items:center;gap:8px;padding:10px;border:0;border-radius:10px;background:#FFF7E5;color:#7C5A13;font-weight:800;margin-bottom:7px}
 .vahub-new svg{width:17px;height:17px}
 .vahub-date{font-size:10px;color:#8A909C;margin-top:2px}
+@media(max-width:599px),(max-height:599px) and (pointer:coarse){#agentShell{grid-template-rows:100%;place-items:stretch;padding:0}#agentShell .agent__panel{width:100%;height:100%;max-height:100%;border-radius:0}#agentShell .vahub-head{padding-top:calc(10px + env(safe-area-inset-top,0px))}#agentShell .vahub-composer textarea{font-size:16px}}
 @media(max-width:599px){.vahub-head{grid-template-columns:42px minmax(0,1fr) 38px 34px}.vahub-pop{left:9px;right:9px;top:58px}.vahub-message{max-width:92%}}
 `;
 
@@ -807,10 +808,25 @@ function mountVAlexAIHub() {
     renderSettings();
   }
 
+  /* Sur téléphone, le clavier recouvre le bas de l'écran : la fenêtre du chat suit la zone visible
+     pour que la saisie et le bouton Envoyer restent au-dessus du clavier. */
+  const phone = window.matchMedia("(max-width:599px),(max-height:599px) and (pointer:coarse)");
+  const fitToKeyboard = () => {
+    const view = window.visualViewport;
+    const follow = Boolean(state.open && view && phone.matches);
+    shell.style.top = follow ? view.offsetTop + "px" : "";
+    shell.style.height = follow ? view.height + "px" : "";
+    shell.style.bottom = follow ? "auto" : "";
+    if (follow) $("vahub-log").scrollTop = $("vahub-log").scrollHeight;
+  };
+  window.visualViewport?.addEventListener("resize", fitToKeyboard);
+  window.visualViewport?.addEventListener("scroll", fitToKeyboard);
+
   async function openPanel() {
     shell.hidden = false;
     state.open = true;
     document.body.classList.add("agentopen");
+    fitToKeyboard();
     try {
       await signedInUser();
       await loadHistory();
@@ -840,6 +856,7 @@ function mountVAlexAIHub() {
     state.open = false;
     shell.hidden = true;
     document.body.classList.remove("agentopen");
+    fitToKeyboard();
     closePops();
     clearPhoto();
   }
