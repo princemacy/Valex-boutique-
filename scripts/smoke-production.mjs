@@ -1142,8 +1142,8 @@ async function checkChatV2ShopThreadCompatibility(browser) {
             return { data: null, error: { code: "PGRST204", message: "Could not find the 'client_msg_id' column in the schema cache" } };
           }
           let rows = q.filters.thread_id === threadId ? messages.slice() : [];
-          if (q.gt) rows = rows.filter((row) => Number(row[q.gt.key]) > Number(q.gt.value));
-          if (q.lt) rows = rows.filter((row) => Number(row[q.lt.key]) < Number(q.lt.value));
+          if (q.gtFilter) rows = rows.filter((row) => Number(row[q.gtFilter.key]) > Number(q.gtFilter.value));
+          if (q.ltFilter) rows = rows.filter((row) => Number(row[q.ltFilter.key]) < Number(q.ltFilter.value));
           if (q.ordering) rows.sort((a, b) => q.ordering.ascending ? Number(a.id) - Number(b.id) : Number(b.id) - Number(a.id));
           if (Number.isFinite(q.limitValue)) rows = rows.slice(0, q.limitValue);
           state.queries.push({ table: q.table, selection: q.selection, filters: q.filters, ordering: q.ordering, limitValue: q.limitValue, count: rows.length, ids: rows.map((row) => row.id), fixture: state.fixture });
@@ -1153,12 +1153,12 @@ async function checkChatV2ShopThreadCompatibility(browser) {
       }
 
       function makeQuery(table) {
-        const q = { table, mode: "select", selection: "*", filters: {}, ordering: null, gt: null, lt: null, limitValue: Infinity, row: null };
+        const q = { table, mode: "select", selection: "*", filters: {}, ordering: null, gtFilter: null, ltFilter: null, limitValue: Infinity, row: null };
         q.select = (selection) => { q.selection = selection; return q; };
         q.eq = (key, value) => { q.filters[key] = value; return q; };
         q.neq = (key, value) => { q.filters[key] = { neq: value }; return q; };
-        q.gt = (key, value) => { q.gt = { key, value }; return q; };
-        q.lt = (key, value) => { q.lt = { key, value }; return q; };
+        q.gt = (key, value) => { q.gtFilter = { key, value }; return q; };
+        q.lt = (key, value) => { q.ltFilter = { key, value }; return q; };
         q.order = (key, options) => { q.ordering = { key, ascending: !!(options && options.ascending) }; return q; };
         q.limit = (value) => { q.limitValue = value; return q; };
         q.insert = (row) => { q.mode = "insert"; q.row = row; return q; };
