@@ -3237,24 +3237,25 @@ test("la documentation publique est découvrable par les moteurs et les assistan
 
 test("les actions de commande acceptent un bouton DOM et le rappel de profil est partagé avec la sauvegarde", () => {
   const html = site("index.html");
-  assert.match(html, /const b=sel&&typeof sel==='object'&&sel\\.nodeType===1\\?sel:\\$\\(sel\\)/);
-  assert.match(html, /window\\.refreshShopAccountGateAfterCompletion=refreshShopAccountGateAfterCompletion/);
+  assert.ok(html.includes("const b=sel&&typeof sel==='object'&&sel.nodeType===1?sel:$(sel)"));
+  assert.ok(html.includes("window.refreshShopAccountGateAfterCompletion=refreshShopAccountGateAfterCompletion"));
 });
 
 test("les conversations historiques affichent une reprise plutôt qu'un spinner permanent", () => {
   const html = site("index.html");
   const css = site("account-messaging.css");
-  assert.match(html, /data-chat-retry/);
-  assert.match(html, /abortSignal\\(controller\\.signal\\)/);
-  assert.match(css, /\\.chat-load-error/);
+  assert.ok(html.includes("data-chat-retry"));
+  assert.ok(html.includes(".abortSignal(controller.signal)"));
+  assert.ok(css.includes(".chat-load-error"));
 });
 
-test("le chargement initial de Chat V2 se termine par un écran de reprise en cas d'échec", () => {
+test("la boîte de réception et le chargement initial de Chat V2 permettent une reprise", () => {
   const module = site("chat-v2.js");
   const css = site("account-messaging.css");
-  assert.match(module, /data-vchat2-retry/);
-  assert.match(module, /abortSignal\\(controller\\.signal\\)/);
-  assert.match(module, /initialLoadAttempt/);
-  assert.match(css, /\\.vchat2-load-error/);
-  assert.match(css, /body\\.inchat #view>\\.vchat2-thread/);
+  assert.ok(module.includes("data-vchat2-inbox-retry"));
+  assert.ok(module.includes("data-vchat2-retry"));
+  assert.ok(module.includes("initialLoadAttempt"));
+  assert.ok(module.includes(".abortSignal(signal)"));
+  assert.ok(css.includes(".vchat2-load-error"));
+  assert.ok(css.includes("body.inchat #view>.vchat2-thread"));
 });
