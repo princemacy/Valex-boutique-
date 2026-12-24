@@ -7076,7 +7076,7 @@ V.accountInfos=async function(){
 
 const _b=V.becomeSeller;
 V.becomeSeller=function(){
-  if(S.shop)return _b.call(this);
+  if(!S.user||S.shop)return _b.call(this);
   const state=shopAccountCompletionState();
   if(state){
     saveShopAccountGate(state);
