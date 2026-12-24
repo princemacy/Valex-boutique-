@@ -6,7 +6,7 @@ const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf
 
 test("Chat V2 est raccordé sans écraser les conversations boutique historiques", () => {
   const html = read("site/index.html");
-  assert.match(html, /import\('\/chat-v2\.js\?v=20261222-chat-v2a'\)/);
+  assert.match(html, /import\('\/chat-v2\.js\?v=20261224-chat-v2b'\)/);
   assert.match(html, /const _valexLegacyInbox=V\.inbox;/);
   assert.match(html, /target==='nouveau'\|\|target==='ajouter'\)return V\.chatV2AddContact\(\)/);
   assert.match(html, /target==='boutique'\)return V\.newMessage\(\)/);
@@ -65,6 +65,32 @@ test("les règles du premier message, les blocages et les accusés sont appliqu�
   assert.match(migration, /pg_catalog, public, auth, private, pg_temp/i);
 });
 
+test("les erreurs de présence ne peuvent plus interrompre le chargement initial ou le composeur", () => {
+  const module = read("site/chat-v2.js");
+  assert.match(module, /function fireAndForget\(operation, label\)/);
+  assert.match(module, /fireAndForget\(\(\) => ctx\.sb\.rpc\("chat_touch_presence"\)/);
+  assert.doesNotMatch(module, /ctx\.sb\.rpc\("chat_touch_presence"\)\.catch/);
+  assert.match(module, /let initialLoading = false/);
+  assert.match(module, /Promise\.race\([\s\S]{0,260}Le serveur met trop de temps à charger les messages/);
+  assert.match(module, /vchat2RetryLoad/);
+  assert.match(module, /vchat2-load-error/);
+  assert.match(module, /vchat2RetryLoad/);
+  assert.match(module, /vchat2-send-icon/);
+  assert.doesNotMatch(module, /id="vchat2Send"[^\n]*ctx\.ico\("share"/);
+});
+
+test("le composeur mobile reste dans le visual viewport, au-dessus du clavier", () => {
+  const css = read("site/account-messaging.css");
+  const viewport = read("site/chat-viewport.js");
+  assert.match(css, /body\.inchat \.main\{[\s\S]{0,160}height:0;[\s\S]{0,100}padding:0!important/);
+  assert.match(css, /body\.inchat #view\{[\s\S]{0,160}height:0/);
+  assert.match(css, /body\.inchat \.vchat2-message-list\{[\s\S]{0,160}height:0/);
+  assert.match(css, /body\.inchat \.vchat2-composer \.vchat2-send/);
+  assert.match(viewport, /visualViewport/);
+  assert.match(viewport, /--va-chat-height/);
+  assert.match(viewport, /va-chat-keyboard-open/);
+});
+
 test("le module garde les envois idempotents et utilise le stockage privé chat-media", () => {
   const module = read("site/chat-v2.js");
   assert.match(module, /client_msg_id/);
@@ -87,13 +113,14 @@ test("le module garde les envois idempotents et utilise le stockage privé chat-
 
 test("la PWA précache les fichiers Chat V2 avec un cache invalidé et synchronisé au Worker", () => {
   const sw = read("site/sw.js");
+  const html = read("site/index.html");
   const worker = read("site/_worker.js");
-  assert.match(sw, /valex-static-v96/);
-  assert.match(sw, /account-messaging\.css\?v=20261222-chat-v2a/);
-  assert.match(sw, /chat-v2\.js\?v=20261222-chat-v2a/);
-  assert.match(worker, /valex-static-v96/);
-  assert.match(worker, /account-messaging\.css\?v=20261222-chat-v2a/);
-  assert.match(worker, /chat-v2\.js\?v=20261222-chat-v2a/);
+  assert.match(sw, /valex-static-v97/);
+  assert.match(sw, /account-messaging\.css\?v=20261224-chat-v2b/);
+  assert.match(sw, /chat-v2\.js\?v=20261224-chat-v2b/);
+  assert.match(worker, /valex-static-v97/);
+  assert.match(worker, /account-messaging\.css\?v=20261224-chat-v2b/);
+  assert.match(worker, /chat-v2\.js\?v=20261224-chat-v2b/);
 });
 
 
