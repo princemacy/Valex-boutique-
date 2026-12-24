@@ -7,6 +7,8 @@ const expectedMarkers = [
   "sentry-monitor.js?v=20261209-privacy",
   "account-wallet.js?v=20261219-two-balances",
   "shop-create-validation.js?v=20261217-shop-errors1",
+  "valex-pro-public.js?v=20261224-wallet-checkout1",
+  "valex-pro-public.css?v=20261224-wallet-checkout1",
 ];
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -65,6 +67,159 @@ async function checkResponsiveHome(browser, viewport, mobile = false) {
 
   await context.close();
   return metrics;
+}
+
+
+async function checkValexProWalletFlow(browser) {
+  const context = await browser.newContext({
+    ignoreHTTPSErrors: true,
+    viewport: { width: 384, height: 854 },
+    deviceScaleFactor: 3.75,
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  const user = {
+    id: "a8e0a20e-2e93-4d04-9a0d-4a33d2e90f31",
+    aud: "authenticated",
+    role: "authenticated",
+    email: "pro-wallet-smoke@valex.invalid",
+    app_metadata: { provider: "email", providers: ["email"] },
+    user_metadata: {},
+    created_at: "2026-01-01T00:00:00.000Z",
+  };
+  const checkoutCalls = [];
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+
+  await page.addInitScript(({ user }) => {
+    const encode = (value) => btoa(unescape(encodeURIComponent(JSON.stringify(value))))
+      .replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+    const now = Math.floor(Date.now() / 1000);
+    const accessToken = encode({ alg: "HS256", typ: "JWT" }) + "." +
+      encode({
+        sub: user.id, aud: "authenticated", role: "authenticated",
+        iss: "https://amigpgmtbyfobbcjlave.supabase.co/auth/v1",
+        iat: now, exp: now + 3600, email: user.email,
+        app_metadata: user.app_metadata, user_metadata: user.user_metadata,
+      }) + ".test-signature";
+    localStorage.setItem("sb-amigpgmtbyfobbcjlave-auth-token", JSON.stringify({
+      access_token: accessToken,
+      token_type: "bearer",
+      expires_in: 3600,
+      expires_at: now + 3600,
+      refresh_token: "pro-wallet-smoke-refresh-token",
+      user,
+    }));
+    window.__proWalletReady = false;
+    window.addEventListener("message", (event) => {
+      if (event.origin === location.origin && event.data?.type === "VALEX_WALLET_READY") {
+        window.__proWalletReady = true;
+      }
+    });
+  }, { user });
+
+  await page.route("**/buyer-wallet.html**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "text/html",
+      body: '<!doctype html><html><body><p>Portefeuille simulé pour le smoke test.</p>' +
+        '<button id="close-wallet" type="button">Fermer</button>' +
+        '<script>window.addEventListener("load",function(){parent.postMessage({type:"VALEX_WALLET_READY"},location.origin);});' +
+        'document.getElementById("close-wallet").onclick=function(){parent.postMessage({type:"VALEX_WALLET_CLOSE"},location.origin);};</script>' +
+        '</body></html>',
+    });
+  });
+
+  const json = (route, body, status = 200) => route.fulfill({
+    status,
+    contentType: "application/json",
+    body: JSON.stringify(body),
+  });
+  await page.route("https://amigpgmtbyfobbcjlave.supabase.co/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/auth/v1/user") return json(route, user);
+    if (url.pathname === "/rest/v1/profiles") {
+      return json(route, {
+        id: user.id, first_name: "Test", last_name: "Pro",
+        role: "buyer", phone: null, department: null,
+      });
+    }
+    if (url.pathname === "/rest/v1/shops") {
+      return json(route, {
+        code: "PGRST116",
+        details: "The result contains 0 rows",
+        hint: null,
+        message: "JSON object requested, multiple (or no) rows returned",
+      }, 406);
+    }
+    if (url.pathname === "/rest/v1/pro_plans") {
+      return json(route, [
+        { code: "seller_personal", side: "seller", shared: false, price_gds: 2500, base_capacity: 1, max_capacity: 1, days: 30, inc_chat: 450, inc_photo: 0, quota_visual: 0, quota_voice_min: 0, active: true },
+        { code: "seller_shared", side: "seller", shared: true, price_gds: 10000, base_capacity: 5, max_capacity: 50, days: 30, inc_chat: 900, inc_photo: 0, quota_visual: 0, quota_voice_min: 0, active: true },
+        { code: "buyer_personal", side: "buyer", shared: false, price_gds: 1500, base_capacity: 1, max_capacity: 1, days: 30, inc_chat: 500, inc_photo: 0, quota_visual: 0, quota_voice_min: 0, active: true },
+        { code: "buyer_shared", side: "buyer", shared: true, price_gds: 3000, base_capacity: 3, max_capacity: 50, days: 30, inc_chat: 900, inc_photo: 0, quota_visual: 0, quota_voice_min: 0, active: true },
+      ]);
+    }
+    if (url.pathname === "/rest/v1/rpc/pro_subscribe_wallet") {
+      const body = route.request().postDataJSON();
+      checkoutCalls.push(body);
+      if (checkoutCalls.length === 1) {
+        return json(route, {
+          code: "P0001",
+          message: "Solde insuffisant : il vous manque 2 500 GDS. Rechargez votre portefeuille.",
+          details: null,
+          hint: null,
+        }, 400);
+      }
+      return json(route, {
+        ok: true,
+        subscription_id: "11111111-1111-4111-8111-111111111111",
+        expires_at: "2027-01-23T00:00:00.000Z",
+      });
+    }
+    if (url.pathname.startsWith("/rest/v1/rpc/")) return json(route, null);
+    if (url.pathname.startsWith("/rest/v1/")) return json(route, []);
+    return route.continue();
+  });
+
+  try {
+    const response = await page.goto(baseUrl + "/", { waitUntil: "domcontentloaded", timeout: 60000 });
+    assert.equal(response?.status(), 200, "SPA should return HTTP 200 for the VAlex Pro smoke test");
+    await page.waitForFunction(() => Boolean(window.VAlexBuyerWallet && window.VAlexVideoApp), null, { timeout: 20000 });
+    await page.evaluate(() => { location.hash = "#/abonnement"; });
+    await page.locator('#vpp-shop-grid [data-vpp-offer="seller_personal"]').waitFor({ state: "visible", timeout: 20000 });
+
+    await page.locator('[data-vpp-offer="seller_personal"]').click();
+    await page.locator("#vpp-pay").waitFor({ state: "visible", timeout: 5000 });
+    assert.equal(checkoutCalls.length, 0,
+      "choisir une offre ne doit jamais déclencher le débit du portefeuille");
+    assert.equal(await page.locator('[data-vpp-offer="seller_personal"]').getAttribute("aria-pressed"), "true");
+
+    await page.locator("#vpp-pay").click();
+    await page.waitForFunction(() => document.querySelector("#vpp-feedback")?.textContent.includes("Solde insuffisant"), null, { timeout: 10000 });
+    assert.equal(checkoutCalls.length, 1, "un clic de paiement doit appeler la RPC de souscription une seule fois");
+    assert.equal(checkoutCalls[0]?.p_plan, "seller_personal",
+      "le navigateur transmet uniquement le code du plan, jamais un montant ou des frais");
+    await page.locator("#vpp-wallet").click();
+    await page.locator("#valex-buyer-wallet-overlay iframe").waitFor({ state: "attached", timeout: 5000 });
+    await page.waitForFunction(() => window.__proWalletReady === true, null, { timeout: 5000 });
+    await page.frameLocator("#valex-buyer-wallet-overlay iframe").locator("#close-wallet").click();
+    await page.waitForFunction(() => !document.querySelector("#valex-buyer-wallet-overlay"), null, { timeout: 5000 });
+    assert.equal(await page.evaluate(() => location.hash), "#/abonnement",
+      "l'ouverture puis la fermeture du portefeuille doit préserver la page VAlex Pro");
+    assert.equal(await page.locator('[data-vpp-offer="seller_personal"]').getAttribute("aria-pressed"), "true",
+      "l'offre choisie doit rester sélectionnée après le retour du portefeuille");
+
+    await page.locator("#vpp-pay").click();
+    await page.locator("#vpp-return").waitFor({ state: "visible", timeout: 10000 });
+    assert.equal(checkoutCalls.length, 2, "la nouvelle tentative après recharge simulée doit appeler la RPC");
+    assert.equal(checkoutCalls[1]?.p_plan, "seller_personal");
+    assert.match(await page.locator("#vpp-selected").innerText(), /Abonnement VAlex Pro activé/);
+    assert.deepEqual(pageErrors, [], "VAlex Pro ne doit pas produire d'erreur JavaScript non interceptée");
+  } finally {
+    await context.close();
+  }
 }
 
 async function checkBuyerWalletHandshake(browser) {
@@ -1265,6 +1420,7 @@ try {
   for (const item of viewports) {
     responsive.push(await checkResponsiveHome(browser, { width: item.width, height: item.height }, item.mobile));
   }
+  await checkValexProWalletFlow(browser);
   await checkBuyerWalletHandshake(browser);
   await checkPartnerRoute(browser);
   await checkNavigationRaceWithSlowNetwork(browser);
