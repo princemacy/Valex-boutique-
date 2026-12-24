@@ -101,13 +101,13 @@ test("catalog v2 supports prefix search, AI tags, delivery filters and expanded 
   assert.match(migrationV2, /alimentation-boissons/);
   assert.match(migrationV2, /auto-pieces/);
   assert.match(migrationV2, /sport-fitness/);
-  assert.ok(html.includes("char_length(btrim(p_text)) = 1"));
+  assert.ok(migrationV2.includes("char_length(btrim(p_text)) = 1"));
   assert.ok(html.includes("max-height:min(62vh,420px)"));
   assert.ok(html.includes("max-height:min(68vh,560px)"));
   assert.match(html, /data-sort=/);
   assert.match(html, /p_delivery_24h/);
   assert.match(html, /p_free_delivery/);
-  assert.match(html, /search_tags: searchTags/);
+  assert.match(publish, /search_tags: searchTags/);
   const publish = read("site/publication-2-etapes.js");
   const ai = read("supabase/functions/valex-ai/index.ts");
   const sw = read("site/sw.js");
