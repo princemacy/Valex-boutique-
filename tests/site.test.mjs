@@ -3219,7 +3219,8 @@ test("la documentation publique est découvrable par les moteurs et les assistan
   }
   assert.ok(worker.includes('u.pathname === "/llms.txt" || u.pathname === "/llms-full.txt"'));
   assert.ok(worker.includes('u.pathname === "/documentation" || u.pathname === "/documentation/"'));
-  assert.ok(worker.includes('new URL("/documentation.html", u)'));
+  assert.ok(worker.includes('new Request("https://assets.local/documentation/index.html"'));
+  assert.ok(worker.includes('new Request("https://assets.local/documentation.html"'));
   assert.ok(worker.includes('if (u.pathname === "/robots.txt")'));
   assert.ok(worker.includes('if (u.pathname === "/sitemap.xml")'));
   assert.ok(worker.includes("/documentation/</loc>"));
@@ -3247,6 +3248,11 @@ test("la documentation publique est découvrable par les moteurs et les assistan
 });
 
 
+test("l’entrée vendeur publique ne redirige pas un visiteur déconnecté vers le tableau de bord", () => {
+  const html = site("index.html");
+  assert.ok(html.includes("if(S.user&&S.shop)"));
+  assert.ok(html.includes("if(S.user)wiz.open"));
+});
 test("les actions de commande acceptent un bouton DOM et le rappel de profil est partagé avec la sauvegarde", () => {
   const html = site("index.html");
   assert.ok(html.includes("const b=sel&&typeof sel==='object'&&sel.nodeType===1?sel:$(sel)"));
