@@ -1413,7 +1413,7 @@ Deno.serve(async (req) => {
         "Génère aussi 6 à 14 search_tags variés et utiles : expressions exactes, synonymes français, créole haïtien et anglais courant, variantes de nom de modèle et abréviations reconnues.",
         "Les search_tags doivent venir du titre, des détails du vendeur, de la photo et de la catégorie. N'ajoute jamais une marque, caractéristique, matière ou compatibilité qui n'est pas clairement établie.",
         "La catégorie choisie par le vendeur est un signal de recherche à conserver ; ne cherche pas à remplacer son choix.",
-        "Les tags sont des expressions sans caractère #. Évite de répéter les mots génériques « produit », « article » ou « vêtement ».
+        "Les tags sont des expressions sans caractère #. Évite de répéter les mots génériques « produit », « article » ou « vêtement ».",
         "Si plusieurs sous-catégories sont possibles, choisis celle qui décrit le mieux l'objet lui-même.",
         "Réponds uniquement en JSON : {\"category_id_guess\":\"UUID exact\",\"category_guess\":\"libellé exact\",\"category_confidence\":\"high|medium|low\",\"audience_guess\":\"femme|homme|garcon|fille|bebe|unisexe|unknown\",\"kid_gender_guess\":\"garcon|fille|mixte|null\",\"classification_reason\":\"raison courte\",\"search_tags\":[\"terme exact\",\"synonyme réel\"]}.",
         "Sous-catégories actives VAlex (ID | rayon > sous-catégorie) :\n" + taxonomy
