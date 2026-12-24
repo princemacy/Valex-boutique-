@@ -60,7 +60,9 @@ test("la migration protège les invitations et ne conserve que l’empreinte du 
 test("les tests PostgreSQL couvrent usage unique, expiration, blocages et droits RPC", () => {
   const smoke = read("scripts/chat-invite-migration-smoke.sql");
   const workflow = read(".github/workflows/chat-v2-migration.yml");
-  assert.match(smoke, /déjà utilisée/i);
+  assert.match(smoke, /déjà accepté/i);
+  const migration = read("supabase/migrations/20261224193000_chat_shareable_invitations.sql");
+  assert.match(migration, /Cette invitation a déjà été utilisée/i);
   assert.match(smoke, /expiré/i);
   assert.match(smoke, /blocage existant/i);
   assert.match(smoke, /has_table_privilege/);
