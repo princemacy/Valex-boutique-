@@ -134,7 +134,13 @@ async function checkDeepLinkBootDoesNotWaitForSession(browser) {
   const sessionReadsStarted = new Promise((resolve) => { markSessionReads = resolve; });
   let sessionReadCount = 0;
   const errors = [];
+  const observedSupabaseRequests = [];
   page.on("pageerror", (error) => errors.push(error.stack || error.message));
+  page.on("request", (request) => {
+    if (request.url().includes("amigpgmtbyfobbcjlave.supabase.co")) {
+      observedSupabaseRequests.push({ method: request.method(), url: request.url() });
+    }
+  });
 
   await page.addInitScript(({ user }) => {
     const encode = (value) => btoa(unescape(encodeURIComponent(JSON.stringify(value))))
@@ -158,14 +164,37 @@ async function checkDeepLinkBootDoesNotWaitForSession(browser) {
   }, { user });
 
   await page.route("https://amigpgmtbyfobbcjlave.supabase.co/**", async (route) => {
-    const url = new URL(route.request().url());
+    const request = route.request();
+    const url = new URL(request.url());
+    const origin = request.headers().origin || "https://127.0.0.1:8787";
     const json = (body, status = 200) => route.fulfill({
       status,
+      headers: {
+        "access-control-allow-origin": origin,
+        "access-control-allow-credentials": "true",
+        "vary": "Origin",
+      },
       contentType: "application/json",
       body: JSON.stringify(body),
     });
 
-    if (url.pathname === "/rest/v1/profiles" || url.pathname === "/rest/v1/shops") {
+    if (request.method() === "OPTIONS") {
+      return route.fulfill({
+        status: 204,
+        headers: {
+          "access-control-allow-origin": origin,
+          "access-control-allow-credentials": "true",
+          "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
+          "access-control-allow-headers": request.headers()["access-control-request-headers"] ||
+            "apikey, authorization, content-type, x-client-info, prefer",
+          "access-control-max-age": "600",
+          "vary": "Origin",
+        },
+      });
+    }
+
+    if (request.method() === "GET" &&
+        (url.pathname === "/rest/v1/profiles" || url.pathname === "/rest/v1/shops")) {
       sessionReadCount++;
       if (sessionReadCount === 2) markSessionReads();
       await sessionGate;
@@ -245,8 +274,8 @@ async function checkDeepLinkBootDoesNotWaitForSession(browser) {
         sessionPending: document.querySelector("#view")?.innerText.includes("Vérification de votre session…"),
       }));
       throw new Error("La session a été libérée mais le routeur n’a pas quitté son état d’attente : " +
-        JSON.stringify(state) + "; erreurs navigateur=" + errors.join("\\n---\\n") +
-        ". " + error.message);
+        JSON.stringify(state) + "; requêtes Supabase=" + JSON.stringify(observedSupabaseRequests) +
+        "; erreurs navigateur=" + errors.join("\\n---\\n") + ". " + error.message);
     }
     assert.deepEqual(errors, [],
       "deep-link startup should not throw browser errors after session recovery: " + errors.join("\n---\n"));
