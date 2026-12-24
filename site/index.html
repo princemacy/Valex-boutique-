@@ -4857,7 +4857,8 @@ Object.assign(V,{
     if(aud==='chaussures')list=all.filter(p=>p.rayon_slug==='chaussures');
     else if(aud!=='tous')list=all.filter(p=>p.audience===aud||p.audience==='mixte');
     const real=list.filter(p=>!p.is_demo);
-    const top=(slug,label)=>{const c=all.filter(p=>p.rayon_slug===slug&&p.cover_path&&!p.is_demo).sort((a,b)=>(b.views||0)-(a.views||0))[0];
+    const top=(slug,label,used)=>{const c=all.filter(p=>p.rayon_slug===slug&&p.cover_path&&!p.is_demo&&!used.has(p.cover_path)).sort((a,b)=>(b.views||0)-(a.views||0))[0];
+      if(c)used.add(c.cover_path);
       return c?prodImg(c.cover_path):neutralTile(label);};
     const promo=real.filter(p=>OFF(p)>=5&&p.total_stock).sort((a,b)=>OFF(b)-OFF(a)).slice(0,10);
     const best=real.filter(p=>(p.sold_count||0)>0).sort((a,b)=>b.sold_count-a.sold_count).slice(0,4);
@@ -4870,11 +4871,16 @@ Object.assign(V,{
       ...subsOf(parent.id).filter(child=>real.some(p=>p.category_slug===child.slug))
         .map(child=>({parent,child}))
     ]);
+    /* Une photo ne sert qu'à une catégorie : les sous-catégories d'abord, le rayon prend une autre. */
+    const childCovers={};
+    categoryItems.forEach(({child})=>{ if(!child)return;
+      const p=real.filter(x=>x.category_slug===child.slug&&x.cover_path).sort((a,b)=>(b.views||0)-(a.views||0))[0];
+      if(p)childCovers[child.slug]=p; });
+    const usedCovers=new Set(Object.values(childCovers).map(p=>p.cover_path));
     const cats='<div class="catgrid enter">'+categoryItems.map(({parent,child})=>{
       const label=child?child.label:parent.label;
-      const product=child?real.filter(p=>p.category_slug===child.slug&&p.cover_path)
-        .sort((a,b)=>(b.views||0)-(a.views||0))[0]:null;
-      const image=child?(product?prodImg(product.cover_path):neutralTile(label)):top(parent.slug,parent.label);
+      const product=child?childCovers[child.slug]:null;
+      const image=child?(product?prodImg(product.cover_path):neutralTile(label)):top(parent.slug,parent.label,usedCovers);
       const href=child?'#/rayon/'+attr(parent.slug)+'/'+attr(child.slug):'#/rayon/'+attr(parent.slug);
       return '<a data-category-level="'+(child?'sub':'main')+'" href="'+href+'"><span class="ci"><img src="'+attr(image)+'" alt="" loading="lazy"></span><span class="cl">'+esc(label)+'</span></a>';
     }).join('')+'</div>';
