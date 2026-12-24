@@ -66,6 +66,12 @@ function mimeFor(file, kind) {
   };
   return map[ext] || "";
 }
+function withAbortSignal(query, signal) {
+  return query && typeof query.abortSignal === "function"
+    ? query.abortSignal(signal)
+    : query;
+}
+
 function extensionFor(mime, kind) {
   const map = {
     "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp",
@@ -124,10 +130,12 @@ export async function renderInbox(ctx) {
   let inboxController = null;
   let inboxRequest = 0;
   async function loadData(signal, requestId) {
-    const [v2Result, legacyResult] = await Promise.all([
-      ctx.sb.rpc("chat_inbox").abortSignal(signal),
-      ctx.sb.from("conversations").select("*").order("last_at", { ascending: false }).limit(100).abortSignal(signal)
-    ]);
+    const inboxRequest = withAbortSignal(ctx.sb.rpc("chat_inbox"), signal);
+    const legacyRequest = withAbortSignal(
+      ctx.sb.from("conversations").select("*").order("last_at", { ascending: false }).limit(100),
+      signal
+    );
+    const [v2Result, legacyResult] = await Promise.all([inboxRequest, legacyRequest]);
     if (signal.aborted || requestId !== inboxRequest) return;
     threads = Array.isArray(v2Result.data) ? v2Result.data : [];
     legacy = Array.isArray(legacyResult.data) ? legacyResult.data : [];
@@ -135,7 +143,8 @@ export async function renderInbox(ctx) {
     const shopIds = Array.from(new Set(legacy.map((row) => row.shop_id).filter(Boolean)));
     let shopMap = {};
     if (shopIds.length) {
-      const shopResult = await ctx.sb.from("shops").select("id,name,logo_url").in("id", shopIds).abortSignal(signal);
+      const shopQuery = ctx.sb.from("shops").select("id,name,logo_url").in("id", shopIds);
+      const shopResult = await withAbortSignal(shopQuery, signal);
       if (signal.aborted || requestId !== inboxRequest) return;
       if (shopResult.error) throw shopResult.error;
       shopMap = Object.fromEntries((shopResult.data || []).map((shop) => [shop.id, shop]));
@@ -803,9 +812,10 @@ export async function openThread(ctx, threadId) {
     });
 
     const readMessages = async () => {
-      const result = await ctx.sb.from("chat_messages").select("*")
+      const messageQuery = ctx.sb.from("chat_messages").select("*")
         .eq("thread_id", threadId).order("id", { ascending: false })
-        .limit(MESSAGE_PAGE_SIZE).abortSignal(controller.signal);
+        .limit(MESSAGE_PAGE_SIZE);
+      const result = await withAbortSignal(messageQuery, controller.signal);
       if (result.error) throw result.error;
       if (attempt !== initialLoadAttempt || stopped || !box.isConnected) return;
 
