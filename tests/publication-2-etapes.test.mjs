@@ -29,3 +29,9 @@ test("le chat IA suit la zone visible quand le clavier du téléphone s'ouvre", 
   const hub = readFileSync(new URL("../site/ai-hub.js", import.meta.url), "utf8");
   assert.match(hub, /visualViewport\?\.addEventListener\("resize", fitToKeyboard\)/);
 });
+
+test("la barre du bas ne recouvre pas la saisie du chat IA", () => {
+  const hub = readFileSync(new URL("../site/ai-hub.js", import.meta.url), "utf8");
+  assert.ok(hub.includes("body.agentopen #tabbar{display:none!important}"));
+  assert.ok(hub.includes("#agentShell{z-index:1500}"));
+});
