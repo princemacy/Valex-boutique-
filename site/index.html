@@ -25,7 +25,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=20261223-qg-login1">
+<link rel="stylesheet" href="/app.css?v=20261224-contextual-toast1">
 <link rel="stylesheet" href="/valex-pro-public.css?v=20261221-mobile-stack1">
 <link rel="stylesheet" href="/account-messaging.css?v=20261222-chat-v2a"><link rel="stylesheet" href="/partner-dashboard.css?v=20261215-negotiation2">
 <link rel="stylesheet" href="/loading-animations.css?v=20261222-nav-click1">
@@ -80,8 +80,8 @@
   </div>
 </div>
 
-<div class="toast" id="toast">
-  <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+<div class="toast toast--info" id="toast" role="status" aria-live="polite" aria-atomic="true">
+  <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>
   <span id="toastTxt"></span>
 </div>
 
@@ -157,7 +157,32 @@ async function showAuthCooldown(seconds,title='Veuillez patienter'){
   tick();const timer=setInterval(()=>{if(!tick())clearInterval(timer);},250);
   await dialog;clearInterval(timer);
 }
-function toast(m){$('#toastTxt').textContent=m;const t=$('#toast');t.classList.add('on');clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('on'),3400);}
+function toastKind(message,requested){
+  if(requested==='error'||requested==='success'||requested==='info')return requested;
+  const text=String(message||'').trim().toLocaleLowerCase('fr');
+  if(/payée\. votre pub est en file de vérification/.test(text))return 'info';
+  if(/félicitations|ajouté au panier|ajouté à vos favoris|message envoyé|demande envoyée|informations mises à jour|mise à jour\.|enregistré|enregistrée|créé\.|créée\.|publié\.|publiée\.|copié\.|copiée\.|activé\.|activée\.|confirmé\.|confirmée\.|à bientôt|bienvenue|merci, votre avis|connexion rétablie|photo de profil changée|boutique suivie|créateur suivi|réception confirmée|adresse ajoutée|adresse retirée|produit supprimé|statut actualisé/.test(text))return 'success';
+  if(/erreur|impossible|indisponible|introuvable|invalide|refus|déjà pris|déjà utilisé|déjà reçu|pas pu|pas encore|ne peut|ne peuvent|ne doit|ne doivent|n'est pas|n’est pas|n'est plus|n’est plus|n'a pas|n’a pas|aucun\b|aucune\b|insuffisant|stock maximum atteint|est vide|épuisé|épuisée|non pris en charge|pas disponible|corrigez|choisissez|sélectionnez|ajoutez|indiquez|saisissez|entrez|connectez-vous|écrivez|devez|dois|autorisez|activez|vérifiez impossible|réessayez|réessayer|au moins|doit|doivent|obligatoire|nécessaire|limite|maximum|minimum|hors ligne|connexion difficile|position refusée|reste privée|non autorisé|bloqué|expiré|expirée|too many|denied|forbidden|unauthorized|failed to fetch|échoué|échec/.test(text))return 'error';
+  return 'info';
+}
+function toast(m,kind){
+  const message=String(m==null?'':m),type=toastKind(message,kind);
+  const t=$('#toast'),icon=t&&t.querySelector('.ic');
+  if(!t)return;
+  $('#toastTxt').textContent=message;
+  t.classList.remove('toast--error','toast--success','toast--info');
+  t.classList.add('toast--'+type);
+  t.setAttribute('role',type==='error'?'alert':'status');
+  t.setAttribute('aria-live',type==='error'?'assertive':'polite');
+  if(icon)icon.innerHTML=type==='error'
+    ?'<path d="M12 3l9 17H3L12 3z"/><path d="M12 9v4m0 3h.01"/>'
+    :type==='success'
+      ?'<path d="M20 6L9 17l-5-5"/>'
+      :'<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>';
+  t.classList.add('on');
+  clearTimeout(toast._t);
+  toast._t=setTimeout(()=>t.classList.remove('on'),type==='error'?5200:3600);
+}
 function ask(o){return new Promise(res=>{
   const m=$('#modal'),title=$('#mdTitle');
   if(o.className){
@@ -213,7 +238,7 @@ function fail(err,ctx){
   else if(/row-level security|permission denied/i.test(raw))msg='Cette action n\'est pas autorisée pour ce compte.';
   let displayMsg=msg;
   try{if(window.VAlexLocale&&typeof window.VAlexLocale.translate==='function')displayMsg=window.VAlexLocale.translate(msg)||msg;}catch(_){}
-  toast(displayMsg+' Code '+id+'.');
+  toast(displayMsg+' Code '+id+'.','error');
   return null;
 }
 
