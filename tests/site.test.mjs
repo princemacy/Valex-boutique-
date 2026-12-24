@@ -3249,9 +3249,10 @@ test("la documentation publique est découvrable par les moteurs et les assistan
 });
 
 
-test("l’entrée vendeur publique ne redirige pas un visiteur déconnecté vers le tableau de bord", () => {
+test("l’entrée vendeur publique reste accessible aux visiteurs déconnectés", () => {
   const html = site("index.html");
   assert.ok(html.includes("if(S.user&&S.shop)"));
+  assert.ok(html.includes("if(!S.user||S.shop)return _b.call(this);"));
   assert.ok(html.includes("if(S.user)wiz.open"));
 });
 test("un brouillon vendeur reprend la boutique après confirmation du même email", () => {
