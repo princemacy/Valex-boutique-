@@ -140,3 +140,15 @@ Les nouvelles vidéos ne sont plus téléversées dans Supabase Storage. Le buck
 Supabase conserve les données métier (auteur, boutique, produit, quotas, état de modération, commentaires, favoris et relations). Les vidéos anciennes qui résident encore dans Supabase restent lisibles ; les nouveaux chemins **r2-UUID.extension** sont servis depuis R2.
 
 L’envoi direct au bucket R2 n’est pas exposé au navigateur. Le navigateur envoie le fichier au Worker authentifié ; le Worker vérifie la session et la ligne métier avant d’écrire dans le préfixe privé. La publication est possible uniquement après que la fonction de modération a marqué le média comme approuvé ou publié. Le bucket ne possède pas de domaine public R2 : les lectures publiques passent par le Worker, qui vérifie les métadonnées de visibilité.
+
+
+## Documentation publique et découverte par les IA
+
+Le site publie une documentation publique séparée des notes techniques internes :
+
+- `/documentation/` : index humain des pages officielles ;
+- `/llms.txt` : index synthétique pour les moteurs et assistants ;
+- `/llms-full.txt` : documentation détaillée en texte brut ;
+- `/robots.txt` et `/sitemap.xml` : règles et inventaire des contenus publics du domaine principal.
+
+Les pages documentaires dédiées aux sous-domaines (`apropos`, `aide`, `achats`, `vendeurs`, `conditions`, `confidentialite`, `cookies`, `securite`) exposent elles aussi leurs propres `robots.txt` et `sitemap.xml`. Ne pas publier le carnet de bord technique, les secrets, les informations clients ou les procédures internes dans les documents IA publics.

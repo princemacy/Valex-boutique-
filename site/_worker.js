@@ -1036,8 +1036,14 @@ export default {
     };
     const legalAssetPath = legalHostPages[u.hostname.toLowerCase()];
     if (legalAssetPath) {
-      if (req.method !== "GET" && req.method !== "HEAD") {
-        return new Response("Method not allowed", { status: 405, headers: { "allow": "GET, HEAD" } });
+      if (req.method !== "GET" && req.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { "allow": "GET, HEAD" } });
+      if (u.pathname === "/robots.txt") {
+        const robots = ["# VAlex Boutique — sous-domaine documentaire public.", "User-agent: *", "Allow: /", "Sitemap: " + u.origin + "/sitemap.xml"].join("\n") + "\n";
+        return secure(new Response(req.method === "HEAD" ? null : robots, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600", "x-content-type-options": "nosniff" } }));
+      }
+      if (u.pathname === "/sitemap.xml") {
+        const xml = '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>' + esc(u.origin) + '/</loc></url></urlset>';
+        return secure(new Response(req.method === "HEAD" ? null : xml, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600", "x-content-type-options": "nosniff" } }));
       }
       const legalAssetRequestPath = u.pathname === "/" || u.pathname === "" ? legalAssetPath : u.pathname;
       const legalStaticAssets = new Set(["/infos/legal.css"]);
@@ -1212,36 +1218,60 @@ export default {
         headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300", "x-robots-tag": "noindex" }
       }));
     }
-    if (u.pathname === "/llms.txt") {
-      const body = [
-        "# VAlex Boutique",
-        "> Place de marché en ligne destinée aux acheteurs et vendeurs en Haïti.",
-        "",
-        "## Pages publiques",
-        "- Accueil : " + u.origin + "/",
-        "- À propos : " + u.origin + "/a-propos",
-        "- FAQ : " + u.origin + "/faq",
-        "- Catalogue et boutiques publiques : " + u.origin + "/sitemap.xml",
-        "",
-        "## Adresses des contenus publics",
-        "- Produit publié : /p/{identifiant-produit}",
-        "- Boutique approuvée : /b/{slug-boutique}",
-        "",
-        "## Consignes de consultation",
-        "- Consulter uniquement les pages publiques accessibles sans compte.",
-        "- Ne pas tenter de consulter les espaces privés, les comptes, les commandes ou les données personnelles.",
-        "- Le sitemap XML constitue la référence pour les boutiques et produits actuellement publiés."
-      ].join("\n") + "\n";
-      return secure(new Response(body, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } }));
+    if (u.pathname === "/llms.txt" || u.pathname === "/llms-full.txt") {
+      if (req.method !== "GET" && req.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { "allow": "GET, HEAD" } });
+      const asset = await env.ASSETS.fetch(new Request(new URL(u.pathname, u), { method: req.method, redirect: "manual" }));
+      if (!asset.ok) return secure(errorPage(404, u.origin));
+      const headers = new Headers(asset.headers);
+      headers.set("content-type", "text/plain; charset=utf-8");
+      headers.set("cache-control", "public, max-age=300, s-maxage=900");
+      headers.set("x-content-type-options", "nosniff");
+      return secure(new Response(req.method === "HEAD" ? null : asset.body, { status: asset.status, headers }));
     }
-    if (u.pathname === "/sitemap.xml") {
+    if (u.pathname === "/documentation" || u.pathname === "/documentation/") {
+      if (req.method !== "GET" && req.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { "allow": "GET, HEAD" } });
+      const asset = await env.ASSETS.fetch(new Request(new URL("/documentation/index.html", u), { method: req.method, redirect: "manual" }));
+      if (!asset.ok) return secure(errorPage(404, u.origin));
+      const headers = new Headers(asset.headers);
+      headers.set("content-type", "text/html; charset=utf-8");
+      headers.set("cache-control", "public, max-age=300, s-maxage=900");
+      return secure(new Response(req.method === "HEAD" ? null : asset.body, { status: asset.status, headers }));
+    }
+    if (u.pathname === "/robots.txt") {
+      const privateRules = ["Allow: /", "Disallow: /qg", "Disallow: /rest", "Disallow: /auth", "Disallow: /functions"];
+      const robots = [
+        "# VAlex Boutique — exploration des contenus publics uniquement.",
+        "# Les assistants et moteurs peuvent lire les pages publiques ; les zones privées restent exclues.",
+        "User-agent: Googlebot",
+        "User-agent: Google-Extended",
+        "User-agent: OAI-SearchBot",
+        "User-agent: ChatGPT-User",
+        "User-agent: GPTBot",
+        "User-agent: ClaudeBot",
+        "User-agent: Claude-SearchBot",
+        "User-agent: Claude-User",
+        "User-agent: PerplexityBot",
+        "User-agent: Perplexity-User",
+        "User-agent: KimiBot",
+        "User-agent: Kimi-SearchBot",
+        "User-agent: Kimi-User",
+        ...privateRules,
+        "",
+        "User-agent: *",
+        ...privateRules,
+        "",
+        "Sitemap: " + u.origin + "/sitemap.xml"
+      ].join("\n") + "\n";
+      return secure(new Response(req.method === "HEAD" ? null : robots, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600", "x-content-type-options": "nosniff" } }));
+    }
+        if (u.pathname === "/sitemap.xml") {
       let prods = [], shops = [];
       try {
         [prods, shops] = await Promise.all([rest("catalog_products?is_demo=eq.false&select=id,published_at,shop_id&limit=5000"), rest("shops?status=eq.approved&is_active=eq.true&is_demo=eq.false&select=id,slug,created_at&limit=2000")]);
         const shopIdsWithProducts = new Set((prods || []).map((p) => p.shop_id).filter(Boolean));
         shops = (shops || []).filter((shop) => shopIdsWithProducts.has(shop.id));
       } catch (_) { /* un catalogue indisponible ne doit pas casser le plan de site */ }
-      const x = [`<url><loc>${esc(u.origin)}/</loc></url>`, `<url><loc>${esc(u.origin)}/faq</loc></url>`, ...shops.map((s) => `<url><loc>${esc(u.origin)}/b/${esc(s.slug)}</loc>${s.created_at ? `<lastmod>${esc(String(s.created_at).slice(0, 10))}</lastmod>` : ""}</url>`), ...prods.map((p) => `<url><loc>${esc(u.origin)}/p/${esc(p.id)}</loc>${p.published_at ? `<lastmod>${esc(String(p.published_at).slice(0, 10))}</lastmod>` : ""}</url>`)];
+      const x = [`<url><loc>${esc(u.origin)}/</loc></url>`, `<url><loc>${esc(u.origin)}/faq</loc></url>`, `<url><loc>${esc(u.origin)}/documentation/</loc></url>`, ...shops.map((s) => `<url><loc>${esc(u.origin)}/b/${esc(s.slug)}</loc>${s.created_at ? `<lastmod>${esc(String(s.created_at).slice(0, 10))}</lastmod>` : ""}</url>`), ...prods.map((p) => `<url><loc>${esc(u.origin)}/p/${esc(p.id)}</loc>${p.published_at ? `<lastmod>${esc(String(p.published_at).slice(0, 10))}</lastmod>` : ""}</url>`)];
       return secure(new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${x.join("")}</urlset>`, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } }));
     }
     if (u.pathname === "/robots.txt") {

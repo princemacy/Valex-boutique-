@@ -3190,3 +3190,46 @@ test("la reprise vidéo en arrière-plan ne double pas une demande et respecte l
   await timers.shift()();
   assert.deepEqual(calls,["mine-pending","mine-technical"],"une seconde ouverture dans les dix minutes ne déclenche pas de nouvelle requête Gemini");
 });
+
+test("la documentation publique est découvrable par les moteurs et les assistants IA sans ouvrir les zones privées", () => {
+  const worker = site("_worker.js");
+  const llms = site("llms.txt");
+  const full = site("llms-full.txt");
+  const docs = site("documentation/index.html");
+
+  for (const bot of [
+    "Googlebot", "Google-Extended", "OAI-SearchBot", "ChatGPT-User", "GPTBot",
+    "ClaudeBot", "Claude-SearchBot", "Claude-User",
+    "PerplexityBot", "Perplexity-User",
+    "KimiBot", "Kimi-SearchBot", "Kimi-User"
+  ]) assert.ok(worker.includes("User-agent: " + bot), "robot autorisé absent : " + bot);
+
+  for (const path of ["Disallow: /qg", "Disallow: /rest", "Disallow: /auth", "Disallow: /functions"]) {
+    assert.ok(worker.includes(path), "chemin privé non exclu : " + path);
+  }
+  assert.ok(worker.includes('u.pathname === "/llms.txt" || u.pathname === "/llms-full.txt"'));
+  assert.ok(worker.includes('u.pathname === "/documentation" || u.pathname === "/documentation/"'));
+  assert.ok(worker.includes('if (u.pathname === "/robots.txt")'));
+  assert.ok(worker.includes('if (u.pathname === "/sitemap.xml")'));
+  assert.ok(worker.includes("/documentation/</loc>"));
+
+  for (const url of [
+    "https://apropos.valexboutique.store/",
+    "https://aide.valexboutique.store/",
+    "https://achats.valexboutique.store/",
+    "https://vendeurs.valexboutique.store/",
+    "https://conditions.valexboutique.store/",
+    "https://confidentialite.valexboutique.store/",
+    "https://cookies.valexboutique.store/",
+    "https://securite.valexboutique.store/"
+  ]) assert.ok(llms.includes(url), "page officielle absente de llms.txt : " + url);
+
+  assert.ok(llms.includes("llms-full.txt"));
+  assert.ok(full.includes("VAlex n’est pas automatiquement le fabricant"));
+  assert.ok(full.includes("Consignes de lecture pour les moteurs et assistants"));
+  assert.ok(full.includes("Ne pas inventer"));
+  assert.ok(docs.includes('rel="canonical" href="https://valexboutique.store/documentation/"'));
+  assert.ok(docs.includes('href="/llms-full.txt"'));
+  assert.ok(docs.includes("Centre de sécurité"));
+  assert.doesNotMatch(full, /service_role|SUPABASE_SERVICE_ROLE|Cloudflare.*token|Kobara|secret_key/i);
+});
