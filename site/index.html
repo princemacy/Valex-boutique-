@@ -664,43 +664,61 @@ async function moderatePendingShopMedia(shopId){
   finally{if(autoModerationSweepShopId===shopId)autoModerationSweepShopId=null;}
 }
 
+let sessionRevision=0;
 let sessionInFlight=null;
+function invalidateSessionHydration(){
+  sessionRevision+=1;
+  sessionInFlight=null;
+  return sessionRevision;
+}
 async function loadSession(){
-  if(sessionInFlight)return sessionInFlight;
-  sessionInFlight=(async()=>{
+  const revision=sessionRevision;
+  if(sessionInFlight&&sessionInFlight.revision===revision)return sessionInFlight.promise;
+  const entry={revision,promise:null};
+  entry.promise=(async()=>{
     const {data,error}=await sb.auth.getSession();
     if(error)throw error;
-    S.user=data&&data.session?data.session.user:null;
-    S.profile=null; S.shop=null; S.partnerContext=null;
-    if(!S.user)return;
+    if(revision!==sessionRevision)return;
+    const user=data&&data.session?data.session.user:null;
+    if(!user){
+      S.user=null; S.profile=null; S.shop=null; S.partnerContext=null;
+      return;
+    }
+    const userId=user.id;
+    S.user=user; S.profile=null; S.shop=null; S.partnerContext=null;
     const [profileResult,shopResult]=await Promise.all([
-      sb.from('profiles').select('*').eq('id',S.user.id).maybeSingle(),
-      sb.from('shops').select('*').eq('owner_id',S.user.id).maybeSingle()
+      sb.from('profiles').select('*').eq('id',userId).maybeSingle(),
+      sb.from('shops').select('*').eq('owner_id',userId).maybeSingle()
     ]);
+    if(revision!==sessionRevision)return;
     if(profileResult.error)console.warn('[VAlex] profil indisponible',profileResult.error);
     if(shopResult.error)console.warn('[VAlex] boutique indisponible',shopResult.error);
     S.profile=profileResult.data||null;
     S.shop=shopResult.data||null;
     if(S.shop){
-      void moderatePendingShopMedia(S.shop.id);
+      const shopId=S.shop.id;
       await hydrateStagedMediaPreviews([S.shop.logo_url,S.shop.banner_url]);
+      if(revision!==sessionRevision)return;
+      if(S.shop&&S.shop.id===shopId)void moderatePendingShopMedia(S.shop.id);
     }
-    const partnerShopId = sessionStorage.getItem('valex_partner_shop_id');
+    const partnerShopId=sessionStorage.getItem('valex_partner_shop_id');
     if(partnerShopId){
       const {data:ctx,error:ctxError}=await sb.rpc('seller_partner_shop_context',{p_shop_id:partnerShopId});
+      if(revision!==sessionRevision)return;
       if(!ctxError&&ctx&&ctx.shop){
         S.partnerContext={shop_id:partnerShopId,agreement_id:ctx.agreement_id,permissions:Array.isArray(ctx.permissions)?ctx.permissions:[],originalShop:S.shop};
         S.shop=ctx.shop;
         await hydrateStagedMediaPreviews([S.shop.logo_url,S.shop.banner_url]);
+        if(revision!==sessionRevision)return;
       }else{
         sessionStorage.removeItem('valex_partner_shop_id');
       }
     }
   })();
-  try{return await sessionInFlight;}
-  finally{sessionInFlight=null;}
+  sessionInFlight=entry;
+  try{return await entry.promise;}
+  finally{if(sessionInFlight===entry)sessionInFlight=null;}
 }
-
 
 /* Contexte temporaire d’une boutique partenaire : l’identité propriétaire reste inchangée. */
 window.VAlexPartnerBridge = {
@@ -734,7 +752,7 @@ window.VAlexPartnerBridge = {
 /* Google fournit déjà les éléments d'identité. On ne les redemande pas
    et on ne remplace jamais les informations déjà modifiées par l'utilisateur. */
 async function syncGoogleProfile(){
-  const u=S.user, p=S.profile||{};
+  const u=S.user, p=S.profile||{}, userId=u&&u.id, revision=sessionRevision;
   if(!u||!((u.app_metadata&&u.app_metadata.provider==='google')||
     (Array.isArray(u.identities)&&u.identities.some(x=>x&&x.provider==='google'))))return;
   const m=u.user_metadata||{}, full=String(m.full_name||m.name||'').trim().split(/\s+/).filter(Boolean);
@@ -743,7 +761,8 @@ async function syncGoogleProfile(){
   if(!p.last_name&&(m.family_name||full.length>1))patch.last_name=m.family_name||full.slice(1).join(' ');
   if(!p.avatar_url&&(m.avatar_url||m.picture))patch.avatar_url=m.avatar_url||m.picture;
   if(!Object.keys(patch).length)return;
-  const {error}=await sb.from('profiles').update(patch).eq('id',u.id);
+  const {error}=await sb.from('profiles').update(patch).eq('id',userId);
+  if(revision!==sessionRevision||!S.user||S.user.id!==userId)return;
   if(error)console.warn('[VAlex] synchronisation du profil Google',error);
   else S.profile={...p,...patch};
 }
@@ -1279,6 +1298,7 @@ const V={
      sous-rayon : ne pas les réinitialiser est ce qui distingue
      un vrai catalogue d'une simple grille. */
   async rayon(slug){
+    const routeToken=location.hash;
     const r=catBySlug(slug)||S.rayons[0];
     if(!r){go('#/explorer');return;}
     topbar('back',{title:r.label});
@@ -1296,13 +1316,20 @@ const V={
       '<label class="check" style="margin-top:11px"><input type="checkbox" id="fStock"> <span>Uniquement les articles disponibles</span></label>'+
       '</div></div><div id="res" style="margin-top:14px">'+skeleton(6)+'</div>');
 
+    // Capturer le conteneur de cette instance : aucune réponse tardive ne doit écrire dans une autre page.
+    const resultNode=$('#res');
+    let paintToken=0;
     async function paint(){
-      $('#res').innerHTML=skeleton(4);
+      const currentPaint=++paintToken;
+      if(location.hash!==routeToken||!resultNode?.isConnected)return;
+      resultNode.innerHTML=skeleton(4);
       let list=await fetchCatalog({rayon:r.slug,sub:f.sub||undefined,city:f.city||undefined,inStock:f.inStock,limit:60});
+      // Ignorer une réponse d'une ancienne route ou d'un filtre remplacé.
+      if(location.hash!==routeToken||!resultNode.isConnected||currentPaint!==paintToken)return;
       const px=p=>p.min_price_cents!=null?p.min_price_cents:p.base_price_cents;
       if(f.sort==='asc')list.sort((a,b)=>px(a)-px(b));
       if(f.sort==='desc')list.sort((a,b)=>px(b)-px(a));
-      $('#res').innerHTML=list.length?grid(list):'<p class="t-small">Rien ne correspond à ces filtres.</p>';
+      resultNode.innerHTML=list.length?grid(list):'<p class="t-small">Rien ne correspond à ces filtres.</p>';
       bindCards();
     }
     $$('.chip[data-s]').forEach(c=>c.onclick=()=>{f.sub=c.dataset.s;
@@ -10937,7 +10964,7 @@ async function start(){
   /* Ne jamais attendre une requête Supabase dans onAuthStateChange :
      cela peut bloquer le client Auth au retour des liens email.
      Le retour de récupération ouvre une vraie page avec validation du formulaire. */
-  sb.auth.onAuthStateChange((ev)=>{
+  sb.auth.onAuthStateChange((ev,session)=>{
     if(ev==='PASSWORD_RECOVERY'){
       try{sessionStorage.setItem('valex-password-recovery','1');}catch(_){}
       setTimeout(()=>{ history.replaceState(null,'',location.pathname+'#/securite-compte'); route(); },0);
@@ -10945,14 +10972,24 @@ async function start(){
     }
     if(['SIGNED_IN','SIGNED_OUT','USER_UPDATED'].includes(ev)){
       const previousUserId=S.user&&S.user.id;
-      setTimeout(()=>{ loadSession().then(async()=>{
-        await syncGoogleProfile();
-        if(ev==='SIGNED_IN')activatePendingSignupPush();
-        paintTabbar();
-        /* Supabase renvoie SIGNED_IN à chaque retour sur l'onglet. */
-        if(ev==='SIGNED_IN'&&previousUserId&&S.user&&S.user.id===previousUserId)return;
-        route();
-      }).catch(e=>console.warn('[VAlex] session auth',e)); },0);
+      const nextUserId=session&&session.user?session.user.id:null;
+      const authRevision=invalidateSessionHydration();
+      if(ev==='SIGNED_OUT'||(nextUserId&&previousUserId!==nextUserId)){
+        S.user=null; S.profile=null; S.shop=null; S.partnerContext=null;
+        sessionStorage.removeItem('valex_partner_shop_id');
+      }
+      setTimeout(()=>{ if(authRevision!==sessionRevision)return;
+        loadSession().then(async()=>{
+          if(authRevision!==sessionRevision)return;
+          await syncGoogleProfile();
+          if(authRevision!==sessionRevision)return;
+          if(ev==='SIGNED_IN')activatePendingSignupPush();
+          paintTabbar();
+          /* Supabase renvoie SIGNED_IN à chaque retour sur l'onglet. */
+          if(ev==='SIGNED_IN'&&previousUserId&&S.user&&S.user.id===previousUserId)return;
+          route();
+        }).catch(e=>console.warn('[VAlex] session auth',e));
+      },0);
     }
   });
   window.addEventListener('hashchange',()=>{ if($('#wiz').classList.contains('on'))wiz.close(); route(); });
