@@ -938,6 +938,8 @@ test("les informations de paiement restent vérifiées et le nouvel assistant ne
   }
   assert.match(faq, /N'effectuez aucun transfert direct au numéro personnel d'un vendeur/);
   assert.match(faq, /Les frais VALEX documentés sont de 3 % sur une recharge/);
+  assert.doesNotMatch(faq, /service\.\./);
+  assert.doesNotMatch(faq, /Ne transférez pas d/);
   assert.doesNotMatch(faq, /Kobara/i);
   assert.doesNotMatch(hub, /Kobara|MonCash|Utilisez le paiement direct au vendeur/i);
   assert.match(edge, /faits de configuration en direct/);
@@ -952,6 +954,10 @@ test("les pages publiques n'annoncent plus le paiement à la livraison", () => {
   assert.doesNotMatch(manifest, /paiement à la livraison/i);
   assert.match(html, /Paiement centralisé VAlex/);
   assert.doesNotMatch(html, /paiement à la livraison/i);
+  assert.doesNotMatch(html, /Commandez et payez à la livraison/);
+  assert.match(html, /Boutique approuvée/);
+  assert.doesNotMatch(html, /Boutique validée/);
+  assert.match(html, /modalités de paiement et de livraison affichées avant de commander/);
   assert.match(about, /https:\/\/apropos\.valexboutique\.store\//);
   assert.doesNotMatch(about, /paiement à la livraison/i);
 });
@@ -1454,6 +1460,7 @@ test("les nouveaux comptes demandent une confirmation Auth et proposent le renvo
   assert.match(html, /sb\.auth\.resend\(\{type:'signup'/);
   assert.match(html, /Renvoyer la confirmation/);
   assert.match(html, /Cela ne garantit pas la livraison/);
+  assert.match(html, /un lien de confirmation sera envoyé à cette adresse/);
 });
 
 test("la gestion du mot de passe passe par Supabase Auth et exige une réauthentification", () => {
@@ -3196,6 +3203,7 @@ test("la documentation publique est découvrable par les moteurs et les assistan
   const llms = site("llms.txt");
   const full = site("llms-full.txt");
   const docs = site("documentation/index.html");
+  const docsRoot = site("documentation.html");
 
   for (const bot of [
     "Googlebot", "Google-Extended", "OAI-SearchBot", "ChatGPT-User", "GPTBot",
@@ -3209,6 +3217,7 @@ test("la documentation publique est découvrable par les moteurs et les assistan
   }
   assert.ok(worker.includes('u.pathname === "/llms.txt" || u.pathname === "/llms-full.txt"'));
   assert.ok(worker.includes('u.pathname === "/documentation" || u.pathname === "/documentation/"'));
+  assert.ok(worker.includes('new URL("/documentation.html", u)'));
   assert.ok(worker.includes('if (u.pathname === "/robots.txt")'));
   assert.ok(worker.includes('if (u.pathname === "/sitemap.xml")'));
   assert.ok(worker.includes("/documentation/</loc>"));
@@ -3229,6 +3238,7 @@ test("la documentation publique est découvrable par les moteurs et les assistan
   assert.ok(full.includes("Consignes de lecture pour les moteurs et assistants"));
   assert.ok(full.includes("Ne pas inventer"));
   assert.ok(docs.includes('rel="canonical" href="https://valexboutique.store/documentation/"'));
+  assert.ok(docsRoot.includes('rel="canonical" href="https://valexboutique.store/documentation/"'));
   assert.ok(docs.includes('href="/llms-full.txt"'));
   assert.ok(docs.includes("Centre de sécurité"));
   assert.doesNotMatch(full, /service_role|SUPABASE_SERVICE_ROLE|Cloudflare.*token|Kobara|secret_key/i);
