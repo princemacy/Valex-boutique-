@@ -1841,7 +1841,7 @@ const V={
 
   becomeSeller(){
     topbar('back',{title:'Vendre sur VAlex'});
-    if(S.shop){go('#/tableau-de-bord');return;}
+    if(S.user&&S.shop){go('#/tableau-de-bord');return;}
     this.set('<div class="trust enter"><h1>Ouvrez votre boutique</h1>'+
       '<p>Vos articles, votre page, vos conditions de livraison. Aucune commission sur vos ventes.</p>'+
       '<div class="trust__pts"><span class="trust__pt" style="animation-delay:.1s">'+ico('money',2)+'Zéro commission</span>'+
@@ -7076,7 +7076,7 @@ V.accountInfos=async function(){
 
 const _b=V.becomeSeller;
 V.becomeSeller=function(){
-  if(S.shop)return _b.call(this);
+  if(!S.user||S.shop)return _b.call(this);
   const state=shopAccountCompletionState();
   if(state){
     saveShopAccountGate(state);
@@ -10587,7 +10587,7 @@ const wiz={
       s.name=$('#f_sn').value.trim();s.activity=$('#f_ac').value.trim();s.description=$('#f_ds').value.trim();
       s.department=$('#f_sd').value;s.city=$('#f_sc').value;s.phone=$('#f_sp').value;
       s.ref=($('#f_ref').value||'').trim().toUpperCase();
-      if(this.role==='shop-only')this.finish(); else this.go(this.step+1);};},
+      if(this.role==='shop-only'||(this.role==='seller'&&S.user))this.finish(); else this.go(this.step+1);};},
 
   v_compte(){return `
     <div class="wiz__head"><h2>Sécurisez votre compte</h2>
@@ -10916,6 +10916,17 @@ async function start(){
     await syncGoogleProfile();
     paintTabbar();
     const pendingWizard=window.VAlexResume&&VAlexResume.load('wizard');
+    const confirmedSellerEmail=String(S.user&&S.user.email||'').trim().toLowerCase();
+    const draftSellerEmail=String(pendingWizard&&pendingWizard.d&&pendingWizard.d.acc&&pendingWizard.d.acc.email||'').trim().toLowerCase();
+    const resumeSellerAfterConfirmation=authFlow==='confirm'&&!!S.user&&!S.shop&&pendingWizard&&pendingWizard.open&&pendingWizard.role==='seller'&&!pendingWizard.owner&&!!confirmedSellerEmail&&draftSellerEmail===confirmedSellerEmail;
+    if(resumeSellerAfterConfirmation){
+      try{
+        pendingWizard.owner=S.user.id;
+        pendingWizard.step=2;
+        if(pendingWizard.d&&pendingWizard.d.acc)pendingWizard.d.acc.pw='';
+        VAlexResume.save('wizard',pendingWizard);
+      }catch(error){console.warn('[VAlex] reprise de la boutique après confirmation',error);}
+    }
     if(pendingWizard&&pendingWizard.open&&pendingWizard.owner===((S.user&&S.user.id)||'')&&!S.shop)setTimeout(()=>wiz.open(pendingWizard.role),0);
     if(oauthBadState){
       if(S.user)history.replaceState(null,'',location.pathname+(location.hash||'#/'));

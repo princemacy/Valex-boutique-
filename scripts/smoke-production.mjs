@@ -1249,6 +1249,65 @@ async function checkChatV2ShopThreadCompatibility(browser) {
   }
 }
 
+async function checkPublicDocumentation(browser) {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 384, height: 854 }, isMobile: true, hasTouch: true });
+  const page = await context.newPage();
+  const response = await page.goto(baseUrl + "/documentation/", { waitUntil: "domcontentloaded", timeout: 30000 });
+  assert.equal(response?.status(), 200, "documentation route should return HTTP 200");
+  await page.locator("h1").waitFor({ state: "visible", timeout: 5000 });
+  assert.match(await page.locator("h1").innerText(), /Documentation VAlex Boutique/i);
+  await context.close();
+}
+
+async function checkSellerEntry(browser) {
+  const context = await browser.newContext({
+    ignoreHTTPSErrors: true,
+    viewport: { width: 384, height: 854 },
+    deviceScaleFactor: 3.75,
+    isMobile: true,
+    hasTouch: true,
+  });
+  await context.addInitScript(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    window.supabase = { createClient: () => {
+      const result = { data: [], error: null };
+      const query = () => {
+        const q = { select() { return q; }, eq() { return q; }, neq() { return q; },
+          is() { return q; }, in() { return q; }, order() { return Promise.resolve(result); },
+          limit() { return Promise.resolve(result); }, maybeSingle() { return Promise.resolve({ data: null, error: null }); },
+          single() { return Promise.resolve({ data: null, error: null }); },
+          then(resolve, reject) { return Promise.resolve(result).then(resolve, reject); }
+        }; return q;
+      };
+      return { auth: { getSession: async () => ({ data: { session: null }, error: null }),
+        onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) },
+        from: () => query(), rpc: async () => ({ data: null, error: null }),
+        functions: { invoke: async () => ({ data: null, error: null }) } };
+    } };
+  });
+  const page = await context.newPage();
+  await page.route("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js*", (route) => route.abort());
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const response = await page.goto(baseUrl + "/", { waitUntil: "domcontentloaded", timeout: 60000 });
+  assert.equal(response?.status(), 200, "seller entry should return HTTP 200");
+  await page.locator("#shell:not(.hidden)").waitFor({ state: "visible", timeout: 30000 });
+  await page.evaluate(() => { location.hash = "#/devenir-vendeur"; });
+  try {
+    await page.waitForFunction(() => location.hash === "#/devenir-vendeur" && document.querySelector("#view")?.textContent.includes("Ouvrez votre boutique"), null, { timeout: 20000 });
+  } catch (error) {
+    const state = await page.evaluate(() => ({ hash: location.hash, view: document.querySelector("#view")?.innerText || document.querySelector("#view")?.textContent || "", boot: document.querySelector("#boot")?.className || "", shell: document.querySelector("#shell")?.className || "" }));
+    throw new Error("Seller route did not render. Browser state: " + JSON.stringify(state) + ". " + error.message);
+  }
+  await page.locator("#startSeller").click();
+  await page.locator("#wiz").waitFor({ state: "visible", timeout: 5000 });
+  await page.locator("#f_fn").waitFor({ state: "visible", timeout: 5000 });
+  assert.match(await page.locator("#wizCount").innerText(), /Étape 1 sur 3/);
+  assert.match(await page.locator("#wizCard").innerText(), /Ces informations restent privées/);
+  assert.deepEqual(errors, [], "seller signup entry should not throw JavaScript errors");
+  await context.close();
+}
 const browser = await chromium.launch({ headless: true });
 try {
   await waitForAppReady(browser);
@@ -1266,6 +1325,8 @@ try {
     responsive.push(await checkResponsiveHome(browser, { width: item.width, height: item.height }, item.mobile));
   }
   await checkBuyerWalletHandshake(browser);
+  await checkPublicDocumentation(browser);
+  await checkSellerEntry(browser);
   await checkPartnerRoute(browser);
   await checkNavigationRaceWithSlowNetwork(browser);
   await checkDirectVideoPostOpen(browser);

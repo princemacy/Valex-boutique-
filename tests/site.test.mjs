@@ -2512,7 +2512,7 @@ test("l'ouverture d'une boutique redirige un compte incomplet sans ajouter un se
   assert.match(html, /field\.removeAttribute\(\x27aria-invalid\x27\)/);
   assert.match(html, /refreshShopAccountGateAfterCompletion\(\)/);
   assert.match(html, /if\(shopAccountCompletionState\(\)\)return false/);
-  assert.match(html, /if\(S\.shop\)return _b\.call\(this\)/);
+  assert.match(html, /if\(!S\.user\|\|S\.shop\)return _b\.call\(this\)/);
   assert.match(html, /scrollIntoView\(\{behavior:'smooth',block:'start'\}\)/);
   assert.match(html, /scrollIntoView\(\{behavior:'smooth',block:'center'\}\)/);
   assert.match(html, /Créez ou connectez-vous à votre compte VAlex/);
@@ -2540,7 +2540,7 @@ test("le contrôle de finalisation avant boutique ne traite pas l'adresse ni l'�
 test("le gestionnaire du formulaire boutique définit son propre état de parcours avant le clic", () => {
   const html = site("index.html");
   assert.match(html, /b_boutique\(\)\{const s=this\.d\.shop,first=this\.role==='shop-only';[\s\S]*?\$\('#nx'\)\.onclick=\(\)=>\{let ok=true;[\s\S]*?if\(first&&this\.d\.user\.ageNeedsConfirm\)/);
-  assert.match(html, /if\(this\.role==='shop-only'\)this\.finish\(\);\s*else this\.go\(this\.step\+1\)/);
+  assert.match(html, /if\(this\.role==='shop-only'\|\|\(this\.role==='seller'&&S\.user\)\)this\.finish\(\);\s*else this\.go\(this\.step\+1\)/);
 });
 
 
@@ -3219,6 +3219,8 @@ test("la documentation publique est découvrable par les moteurs et les assistan
   }
   assert.ok(worker.includes('u.pathname === "/llms.txt" || u.pathname === "/llms-full.txt"'));
   assert.ok(worker.includes('u.pathname === "/documentation" || u.pathname === "/documentation/"'));
+  assert.ok(worker.includes('new URL("/documentation/", u)'));
+  assert.ok(worker.includes('new URL("/documentation/index.html", u)'));
   assert.ok(worker.includes('new URL("/documentation.html", u)'));
   assert.ok(worker.includes('if (u.pathname === "/robots.txt")'));
   assert.ok(worker.includes('if (u.pathname === "/sitemap.xml")'));
@@ -3247,6 +3249,21 @@ test("la documentation publique est découvrable par les moteurs et les assistan
 });
 
 
+test("l’entrée vendeur publique reste accessible aux visiteurs déconnectés", () => {
+  const html = site("index.html");
+  assert.ok(html.includes("if(S.user&&S.shop)"));
+  assert.ok(html.includes("if(!S.user||S.shop)return _b.call(this);"));
+  assert.ok(html.includes("if(S.user)wiz.open"));
+});
+test("un brouillon vendeur reprend la boutique après confirmation du même email", () => {
+  const html = site("index.html");
+  assert.match(html, /authFlow==='confirm'&&!!S\.user&&!S\.shop/);
+  assert.match(html, /pendingWizard\.role==='seller'/);
+  assert.match(html, /draftSellerEmail===confirmedSellerEmail/);
+  assert.match(html, /pendingWizard\.owner=S\.user\.id/);
+  assert.match(html, /pendingWizard\.step=2/);
+  assert.match(html, /this\.role==='seller'&&S\.user/);
+});
 test("les actions de commande acceptent un bouton DOM et le rappel de profil est partagé avec la sauvegarde", () => {
   const html = site("index.html");
   assert.ok(html.includes("const b=sel&&typeof sel==='object'&&sel.nodeType===1?sel:$(sel)"));
