@@ -3219,9 +3219,9 @@ test("la documentation publique est découvrable par les moteurs et les assistan
   }
   assert.ok(worker.includes('u.pathname === "/llms.txt" || u.pathname === "/llms-full.txt"'));
   assert.ok(worker.includes('u.pathname === "/documentation" || u.pathname === "/documentation/"'));
-  assert.ok(worker.includes('new Request("https://assets.local/documentation/"'));
-  assert.ok(worker.includes('new Request("https://assets.local/documentation/index.html"'));
-  assert.ok(worker.includes('new Request("https://assets.local/documentation.html"'));
+  assert.ok(worker.includes('new URL("/documentation/", u)'));
+  assert.ok(worker.includes('new URL("/documentation/index.html", u)'));
+  assert.ok(worker.includes('new URL("/documentation.html", u)'));
   assert.ok(worker.includes('if (u.pathname === "/robots.txt")'));
   assert.ok(worker.includes('if (u.pathname === "/sitemap.xml")'));
   assert.ok(worker.includes("/documentation/</loc>"));
