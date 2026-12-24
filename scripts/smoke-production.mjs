@@ -138,7 +138,7 @@ async function checkDeepLinkBootDoesNotWaitForSession(browser) {
 
   await page.addInitScript(({ user }) => {
     const encode = (value) => btoa(unescape(encodeURIComponent(JSON.stringify(value))))
-      .replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+      .replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
     const now = Math.floor(Date.now() / 1000);
     const accessToken = encode({ alg: "HS256", typ: "JWT" }) + "." +
       encode({
@@ -235,7 +235,7 @@ async function checkDeepLinkBootDoesNotWaitForSession(browser) {
       !document.querySelector("#view")?.innerText.includes("Vérification de votre session…"),
     null, { timeout: 5000 });
     assert.deepEqual(errors, [],
-      "deep-link startup should not throw browser errors after session recovery: " + errors.join("\\n---\\n"));
+      "deep-link startup should not throw browser errors after session recovery: " + errors.join("\n---\n"));
   } finally {
     releaseSession();
     await context.close();
