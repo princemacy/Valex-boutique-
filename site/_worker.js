@@ -1230,7 +1230,8 @@ export default {
     }
     if (u.pathname === "/documentation" || u.pathname === "/documentation/") {
       if (req.method !== "GET" && req.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { "allow": "GET, HEAD" } });
-      const asset = await env.ASSETS.fetch(new Request(new URL("/documentation/index.html", u), { method: req.method, redirect: "manual" }));
+      let asset = await env.ASSETS.fetch(new Request(new URL("/documentation/index.html", u), { method: req.method, redirect: "manual" }));
+      if (!asset.ok) asset = await env.ASSETS.fetch(new Request(new URL("/documentation.html", u), { method: req.method, redirect: "manual" }));
       if (!asset.ok) return secure(errorPage(404, u.origin));
       const headers = new Headers(asset.headers);
       headers.set("content-type", "text/html; charset=utf-8");
