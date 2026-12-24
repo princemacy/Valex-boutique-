@@ -71,10 +71,10 @@ BEGIN
     WHERE id='22222222-2222-4222-8222-222222222222'
   ) THEN RAISE EXCEPTION 'free delivery filter returned a charged delivery'; END IF;
 
-  IF EXISTS (
+  IF NOT EXISTS (
     SELECT 1 FROM public.catalog_search_v2(p_delivery_48h=>true)
     WHERE id='22222222-2222-4222-8222-222222222222'
-  ) THEN RAISE EXCEPTION '48-hour delivery filter returned a 24-hour/charged product incorrectly'; END IF;
+  ) THEN RAISE EXCEPTION '48-hour delivery filter did not include a 24-hour delivery'; END IF;
 
   SELECT count(*) INTO category_count
   FROM public.categories
