@@ -554,3 +554,6 @@ body.inchat .vchat2-thread-head{position:static;flex:0 0 auto}
 .vchat2-main-tabs .is-active{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.07)}
 .vchat2-main-tabs button{cursor:pointer}
 .vchat2-main-tabs button:active{background:var(--card)}
+
+/* Clavier ouvert : on retire la marge basse, sinon un vide apparaît au-dessus du clavier. */
+body.inchat .composer:focus-within{padding-bottom:8px}
