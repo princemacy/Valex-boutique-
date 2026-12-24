@@ -75,7 +75,7 @@ test("la PWA précache les fichiers Chat V2 avec un cache invalidé et synchroni
 
 test("les identifiants retournés par open_conversation et seller_open_conversation ouvrent Chat V2", () => {
   const html = read("site/index.html");
-  const routes = html.match(/go\('#\\/messages\\/v2-'\\+cid\);/g) || [];
-  assert.equal(routes.length, 4, "les quatre parcours vendeur/acheteur doivent ouvrir les identifiants chat_threads dans Chat V2");
+  const routeCount = html.split("go('#/messages/v2-'+cid);").length - 1;
+  assert.equal(routeCount, 4, "les quatre parcours vendeur/acheteur doivent ouvrir les identifiants chat_threads dans Chat V2");
   assert.match(html, /if\(error\|\|!c\)\{[\s\S]{0,220}V\.chatV2\(cid\)/);
 });
