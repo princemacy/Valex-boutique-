@@ -3253,6 +3253,15 @@ test("l’entrée vendeur publique ne redirige pas un visiteur déconnecté vers
   assert.ok(html.includes("if(S.user&&S.shop)"));
   assert.ok(html.includes("if(S.user)wiz.open"));
 });
+test("un brouillon vendeur reprend la boutique après confirmation du même email", () => {
+  const html = site("index.html");
+  assert.match(html, /authFlow==='confirm'&&!!S\.user&&!S\.shop/);
+  assert.match(html, /pendingWizard\.role==='seller'/);
+  assert.match(html, /draftSellerEmail===confirmedSellerEmail/);
+  assert.match(html, /pendingWizard\.owner=S\.user\.id/);
+  assert.match(html, /pendingWizard\.step=2/);
+  assert.match(html, /this\.role==='seller'&&S\.user/);
+});
 test("les actions de commande acceptent un bouton DOM et le rappel de profil est partagé avec la sauvegarde", () => {
   const html = site("index.html");
   assert.ok(html.includes("const b=sel&&typeof sel==='object'&&sel.nodeType===1?sel:$(sel)"));
