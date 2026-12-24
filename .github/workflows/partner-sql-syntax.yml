@@ -213,3 +213,18 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261220193000_public_views_catalog_search_excel_messages.sql
       - name: Exercise view deduplication, catalog sorting and private Excel upload
         run: psql -v ON_ERROR_STOP=1 -f scripts/views-search-excel-migration-smoke.sql
+      - name: Parse the AI-tagged catalogue search migration
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from pglast import parse_sql
+          path = Path("supabase/migrations/20261224180000_catalog_search_tags_and_categories.sql")
+          parse_sql(path.read_text(encoding="utf-8"))
+          print("AI-tagged catalogue search migration parsed successfully.")
+          PY
+      - name: Extend isolated catalogue fixture for catalogue v2
+        run: psql -v ON_ERROR_STOP=1 -f scripts/catalog-search-v2-migration-fixture.sql
+      - name: Apply AI-tagged catalogue search migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261224180000_catalog_search_tags_and_categories.sql
+      - name: Exercise AI tags, one-character prefix search, delivery filters, categories and sorting
+        run: psql -v ON_ERROR_STOP=1 -f scripts/catalog-search-v2-migration-smoke.sql
