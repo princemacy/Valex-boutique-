@@ -395,7 +395,7 @@ async function checkVideoFeedTimeout(browser) {
   const feedRequested = new Promise((resolve) => { markFeedRequested = resolve; });
   const pageErrors = [];
   const observedFeedRequests = [];
-  page.on("pageerror", (error) => pageErrors.push(error.message));
+  page.on("pageerror", (error) => pageErrors.push(error.stack || error.message));
   page.on("request", (request) => {
     if (request.url().includes("/rest/v1/rpc/feed_get")) observedFeedRequests.push(request.url());
   });
@@ -995,10 +995,108 @@ async function checkAmbassadorDraftAndValidation(browser) {
   }
 }
 
+function readChatV2Module() {
+  return readFileSync(new URL("../site/chat-v2.js", import.meta.url), "utf8");
+}
+
+async function checkChatV2ContactSearch(browser) {
+  const context = await browser.newContext({ viewport: { width: 360, height: 800 } });
+  const page = await context.newPage();
+  try {
+    await page.setContent('<!doctype html><html lang="fr"><head><meta charset="utf-8"></head><body></body></html>');
+    await page.evaluate(async (moduleSource) => {
+      window.__chatV2Smoke = { queries: [], route: "", errors: [], stored: [] };
+      Object.defineProperty(window, "sessionStorage", {
+        configurable: true,
+        value: { setItem: (key, value) => window.__chatV2Smoke.stored.push([key, value]) }
+      });
+      const moduleUrl = URL.createObjectURL(new Blob([moduleSource], { type: "text/javascript" }));
+      const M = await import(moduleUrl);
+      URL.revokeObjectURL(moduleUrl);
+      const ctx = {
+        S: { user: { id: "11111111-1111-4111-8111-111111111111" }, shop: null },
+        sb: {
+          rpc: async (name, args) => {
+            window.__chatV2Smoke.queries.push({ name, args });
+            if (name === "chat_search_contacts") {
+              if (args && args.q === "Sl") await new Promise((resolve) => setTimeout(resolve, 450));
+              return {
+              data: [
+                { id: "22222222-2222-4222-8222-222222222222", username: "maya", display_name: "Maya Pierre", avatar_url: null, is_verified: true, account_number: "4871234567", can_message: true },
+                { id: "33333333-3333-4333-8333-333333333333", username: "marc", display_name: "Marc Joseph", avatar_url: null, is_verified: false, account_number: "4877654321", can_message: false }
+              ],
+              error: null
+              };
+            }
+            if (name === "chat_start_direct") return { data: "44444444-4444-4444-8444-444444444444", error: null };
+            return { data: null, error: { message: "Unexpected RPC: " + name } };
+          }
+        },
+        topbar: () => {},
+        go: (route) => { window.__chatV2Smoke.route = route; },
+        toast: () => {},
+        fail: (error) => { window.__chatV2Smoke.errors.push(String(error)); },
+        esc: (value) => String(value).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])),
+        attr: (value) => String(value).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])),
+        ico: () => "",
+        fdt: () => "",
+        avatarImg: (value) => value,
+        shopImg: (value) => value,
+        shrink: async (file) => file,
+        ask: async () => true,
+        render: (markup) => { document.body.innerHTML = markup; }
+      };
+      await M.addContact(ctx);
+    }, readChatV2Module());
+
+
+    await page.locator("#vchat2ContactQuery").fill("Sl");
+    await page.waitForFunction(
+      () => window.__chatV2Smoke.queries.some((entry) => entry.args && entry.args.q === "Sl"),
+      null,
+      { timeout: 5000 }
+    );
+    await page.locator("#vchat2ContactQuery").fill("");
+    await page.waitForTimeout(550);
+    assert.equal(await page.locator(".vchat2-contact-row").count(), 0, "une ancienne recherche ne doit pas réafficher des résultats après effacement");
+    assert.match(await page.locator("#vchat2ContactResults").innerText(), /Continuez/);
+
+    await page.locator("#vchat2ContactQuery").fill("Ma");
+    await page.locator(".vchat2-contact-row").first().waitFor({ state: "visible", timeout: 5000 });
+    const view = await page.evaluate(() => ({
+      query: window.__chatV2Smoke.queries.find((entry) => entry.args && entry.args.q === "Ma"),
+      rows: Array.from(document.querySelectorAll(".vchat2-contact-row")).map((row) => ({
+        text: row.innerText,
+        disabled: row.disabled
+      }))
+    }));
+    assert.equal(view.query.name, "chat_search_contacts");
+    assert.equal(view.query.args.q, "Ma");
+    assert.equal(view.rows.length, 2);
+    assert.equal(view.rows[1].disabled, true, "un profil qui refuse les nouveaux messages doit rester non cliquable");
+
+    await page.locator('.vchat2-contact-row[data-user-id="22222222-2222-4222-8222-222222222222"]').click();
+    await page.waitForFunction(() => window.__chatV2Smoke.route === "#/messages/v2-44444444-4444-4444-8444-444444444444", null, { timeout: 5000 });
+    const finalState = await page.evaluate(() => ({
+      lastRpc: window.__chatV2Smoke.queries[window.__chatV2Smoke.queries.length - 1],
+      route: window.__chatV2Smoke.route,
+      stored: window.__chatV2Smoke.stored,
+      errors: window.__chatV2Smoke.errors
+    }));
+    assert.equal(finalState.lastRpc.name, "chat_start_direct");
+    assert.equal(finalState.lastRpc.args.other, "22222222-2222-4222-8222-222222222222");
+    assert.deepEqual(finalState.stored, [["valex_inb", "msg"]]);
+    assert.deepEqual(finalState.errors, []);
+  } finally {
+    await context.close();
+  }
+}
+
 const browser = await chromium.launch({ headless: true });
 try {
   await waitForAppReady(browser);
   await checkProductCompositionStability(browser);
+  await checkChatV2ContactSearch(browser);
   const viewports = [
     { width: 360, height: 800, mobile: true },
     { width: 384, height: 854, mobile: true },
