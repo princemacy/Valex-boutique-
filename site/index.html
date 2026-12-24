@@ -27,7 +27,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=20261224-publisite-feedback1">
 <link rel="stylesheet" href="/valex-pro-public.css?v=20261221-mobile-stack1">
-<link rel="stylesheet" href="/account-messaging.css?v=20261224-clavier"><link rel="stylesheet" href="/partner-dashboard.css?v=20261215-negotiation2">
+<link rel="stylesheet" href="/account-messaging.css?v=20261224-chatlayout2"><link rel="stylesheet" href="/partner-dashboard.css?v=20261215-negotiation2">
 <link rel="stylesheet" href="/loading-animations.css?v=20261222-nav-click1">
  <link rel="stylesheet" href="/navigation-haitienne.css?v=20261211-1">
 <link rel="stylesheet" href="/video-upload.css?v=20261222-upload-mobile-sticky1">
@@ -209,7 +209,7 @@ document.addEventListener('pointerdown',e=>{
   b.appendChild(i); setTimeout(()=>i.remove(),620);
 });
 function busy(sel,on,label){
-  const b=$(sel); if(!b)return;
+  const b=sel&&typeof sel==='object'&&sel.nodeType===1?sel:$(sel); if(!b)return;
   if(on){ b.dataset.old=b.innerHTML; b.disabled=true; b.innerHTML='<span class="spin"></span>'+(label||'…'); }
   else { b.disabled=false; if(b.dataset.old)b.innerHTML=b.dataset.old; }
 }
@@ -7062,6 +7062,7 @@ function refreshShopAccountGateAfterCompletion(){
   if(banner)banner.remove();
   return true;
 }
+window.refreshShopAccountGateAfterCompletion=refreshShopAccountGateAfterCompletion;
 const _shopGateAccount=V.account;
 V.account=async function(){
   await _shopGateAccount.call(this);
@@ -7232,7 +7233,7 @@ async function notifModule(){
 /* Chat V2 — le nouveau moteur cohabite avec le fil historique boutique. */
 let VChat2ModulePromise=null;
 function loadVChat2Module(){
-  if(!VChat2ModulePromise) VChat2ModulePromise=import('/chat-v2.js?v=20261222-chat-v2a');
+  if(!VChat2ModulePromise) VChat2ModulePromise=import('/chat-v2.js?v=20261224-chat-v2b');
   return VChat2ModulePromise;
 }
 function VChat2Context(){
@@ -7370,7 +7371,7 @@ V.chat=async function(cid){
     '<div class="composer"><button type="button" id="mAttach" aria-label="Joindre une photo">'+ico('image',2)+'</button><input id="mFile" type="file" accept="image/*,audio/*,.xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" hidden><button type="button" id="mRecord" aria-label="Enregistrer un message vocal" title="Message vocal">'+ico('mic',2)+'</button><textarea id="mIn" rows="1" maxlength="2000" placeholder="Votre message…"></textarea><button type="button" id="mGo" aria-label="Envoyer">'+ico('send',2.2)+'</button></div><div class="chat-file-note" id="mFileNote" aria-live="polite"></div></div>');
   document.body.classList.add('inchat');
   const d=sessionStorage.getItem('valex_draft_'+cid); if(d){$('#mIn').value=d; sessionStorage.removeItem('valex_draft_'+cid);}
-  let last=0, loading=false;
+  let last=0, loading=false, hasLoadedSuccessfully=false;
   const box=$('#msgs'), input=$('#mIn'), fileInput=$('#mFile'), sendButton=$('#mGo');
   const MAX_MESSAGE_IMAGE_INPUT=20*1024*1024, MAX_MESSAGE_IMAGE_UPLOAD=5*1024*1024;
   let recordedAudioFile=null, mediaRecorder=null, audioChunks=[];
@@ -7424,13 +7425,33 @@ V.chat=async function(cid){
   const load=async()=>{
     if(loading||!box.isConnected)return;
     loading=true;
+    const controller=new AbortController();
+    const timeout=window.setTimeout(()=>controller.abort(),12000);
     try{
-      const {data,error}=await sb.from('messages').select('*').eq('conversation_id',cid).gt('id',last).order('id',{ascending:true}).limit(1000);
+      const {data,error}=await sb.from('messages').select('*').eq('conversation_id',cid).gt('id',last).order('id',{ascending:true}).limit(1000).abortSignal(controller.signal);
       if(error)throw error;
       await paint(data||[]);
-      sb.rpc('mark_read',{p_conv:cid}).then(()=>{});
-    }catch(e){ console.error('[VAlex] chargement des messages',e); }
-    finally{loading=false;}
+      hasLoadedSuccessfully=true;
+      delete box.dataset.loadErrorShown;
+      delete box.dataset.loadErrorToastShown;
+      Promise.resolve(sb.rpc('mark_read',{p_conv:cid})).catch(error=>console.warn('[VAlex] confirmation de lecture',error));
+    }catch(e){
+      console.error('[VAlex] chargement des messages',e);
+      if(!box.isConnected)return;
+      if(!hasLoadedSuccessfully){
+        box.innerHTML='<div class="chat-load-error" role="alert"><strong>Impossible de charger les messages.</strong><span>Vérifiez votre connexion ou réessayez.</span><button type="button" data-chat-retry>Réessayer</button></div>';
+        box.dataset.loadErrorShown='1';
+        const retry=box.querySelector('[data-chat-retry]');
+        if(retry)retry.addEventListener('click',()=>{box.innerHTML='<div class="spin" style="margin:20px auto"></div>';load();});
+        if(!box.dataset.loadErrorToastShown){
+          box.dataset.loadErrorToastShown='1';
+          fail(e,'Chargement des messages');
+        }
+      }
+    }finally{
+      window.clearTimeout(timeout);
+      loading=false;
+    }
   };
   // chat-viewport.js is the single owner of Android visualViewport sizing.
   await load();

@@ -66,6 +66,12 @@ function mimeFor(file, kind) {
   };
   return map[ext] || "";
 }
+function withAbortSignal(query, signal) {
+  return query && typeof query.abortSignal === "function"
+    ? query.abortSignal(signal)
+    : query;
+}
+
 function extensionFor(mime, kind) {
   const map = {
     "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp",
@@ -94,7 +100,7 @@ export async function renderInbox(ctx) {
         '<button type="button" id="vchat2ShowNotifications">Notifications</button>' +
       '</nav>' +
       '<header class="vchat2-home-head">' +
-        '<div><span class="vchat2-eyebrow">VALEX MESSAGES</span><h1>Vos conversations</h1><p>Retrouvez vos échanges et vos demandes de contact.</p></div>' +
+        '<div><span class="vchat2-eyebrow">VALEX MESSAGES</span><h1>Vos conversations</h1><p>Retrouvez vos échanges avec les acheteurs, les vendeurs et les boutiques VAlex.</p></div>' +
         '<div class="vchat2-head-actions">' +
           '<a class="vchat2-icon-button" href="#/messages/parametres" aria-label="Confidentialité des messages" title="Confidentialité">' + ctx.ico("gear", 2) + '</a>' +
           '<a class="vchat2-add-button" href="#/messages/nouveau">' + ctx.ico("plus", 2) + '<span>Ajouter</span></a>' +
@@ -121,18 +127,26 @@ export async function renderInbox(ctx) {
   const listNode = document.getElementById("vchat2InboxList");
   const searchNode = document.getElementById("vchat2InboxSearch");
 
-  async function loadData() {
-    const [v2Result, legacyResult] = await Promise.all([
-      ctx.sb.rpc("chat_inbox"),
-      ctx.sb.from("conversations").select("*").order("last_at", { ascending: false }).limit(100)
-    ]);
+  let inboxController = null;
+  let inboxRequest = 0;
+  async function loadData(signal, requestId) {
+    const inboxRequest = withAbortSignal(ctx.sb.rpc("chat_inbox"), signal);
+    const legacyRequest = withAbortSignal(
+      ctx.sb.from("conversations").select("*").order("last_at", { ascending: false }).limit(100),
+      signal
+    );
+    const [v2Result, legacyResult] = await Promise.all([inboxRequest, legacyRequest]);
+    if (signal.aborted || requestId !== inboxRequest) return;
     threads = Array.isArray(v2Result.data) ? v2Result.data : [];
     legacy = Array.isArray(legacyResult.data) ? legacyResult.data : [];
     failed = v2Result.error ? "Le nouveau service de messagerie n'est pas encore disponible. Les conversations existantes restent accessibles." : "";
     const shopIds = Array.from(new Set(legacy.map((row) => row.shop_id).filter(Boolean)));
     let shopMap = {};
     if (shopIds.length) {
-      const shopResult = await ctx.sb.from("shops").select("id,name,logo_url").in("id", shopIds);
+      const shopQuery = ctx.sb.from("shops").select("id,name,logo_url").in("id", shopIds);
+      const shopResult = await withAbortSignal(shopQuery, signal);
+      if (signal.aborted || requestId !== inboxRequest) return;
+      if (shopResult.error) throw shopResult.error;
       shopMap = Object.fromEntries((shopResult.data || []).map((shop) => [shop.id, shop]));
     }
 
@@ -214,7 +228,7 @@ export async function renderInbox(ctx) {
       listNode.insertAdjacentHTML("beforeend",
         '<div class="vchat2-empty"><span class="vchat2-empty-icon">' + ctx.ico("dots", 2.5) + '</span>' +
         '<strong>' + (activeFilter === "requests" ? "Aucune demande" : "Aucune conversation") + '</strong>' +
-        '<p>' + (activeFilter === "requests" ? "Les nouveaux premiers messages apparaîtront ici." : "Recherchez un membre VAlex ou ajoutez un contact pour commencer.") + '</p>' +
+        '<p>' + (activeFilter === "requests" ? "Les nouveaux premiers messages apparaîtront ici." : "Recherchez un acheteur ou un vendeur VAlex, ou ouvrez une boutique pour commencer.") + '</p>' +
         '<a href="#/messages/nouveau" class="vchat2-empty-action">' + ctx.ico("plus", 2) + ' Ajouter un contact</a></div>'
       );
       return;
@@ -222,8 +236,35 @@ export async function renderInbox(ctx) {
     listNode.insertAdjacentHTML("beforeend", '<div class="vchat2-list">' + all.map(rowHtml).join("") + '</div>');
   }
 
-  await loadData();
-  renderRows();
+  async function refreshInbox() {
+    const requestId = ++inboxRequest;
+    if (inboxController) inboxController.abort();
+    const controller = new AbortController();
+    inboxController = controller;
+    listNode.innerHTML = '<div class="spin"></div>';
+    let timeoutId = 0;
+    const deadline = new Promise((_, reject) => {
+      timeoutId = window.setTimeout(() => {
+        controller.abort();
+        reject(new Error("Le chargement des conversations a dépassé 12 secondes."));
+      }, 12000);
+    });
+    try {
+      await Promise.race([loadData(controller.signal, requestId), deadline]);
+      if (requestId !== inboxRequest || !listNode.isConnected) return;
+      renderRows();
+    } catch (error) {
+      if (requestId !== inboxRequest || !listNode.isConnected) return;
+      listNode.innerHTML = '<div class="vchat2-load-error" role="alert"><strong>Impossible de charger vos conversations.</strong><span>Vérifiez votre connexion ou réessayez.</span><button type="button" data-vchat2-inbox-retry>Réessayer</button></div>';
+      const retry = listNode.querySelector("[data-vchat2-inbox-retry]");
+      if (retry) retry.addEventListener("click", () => refreshInbox());
+      ctx.fail(error, "Chargement des conversations");
+    } finally {
+      window.clearTimeout(timeoutId);
+      if (inboxController === controller) inboxController = null;
+    }
+  }
+  await refreshInbox();
   const notificationsButton = document.getElementById("vchat2ShowNotifications");
   notificationsButton && notificationsButton.addEventListener("click", () => {
     sessionStorage.setItem("valex_inb", "notif");
@@ -564,6 +605,8 @@ export async function openThread(ctx, threadId) {
   let receipts = [];
   let clientMessageIdSupported = null;
   let messageCursorRpcsAvailable = true;
+  let initialLoadAttempt = 0;
+  let initialLoadController = null;
 
   async function supportsClientMessageId() {
     if (clientMessageIdSupported !== null) return clientMessageIdSupported;
@@ -718,7 +761,7 @@ export async function openThread(ctx, threadId) {
     }
     applyReceiptMarks();
     if (!prepend) box.scrollTop = box.scrollHeight;
-    await refreshFirstContactState();
+    void refreshFirstContactState().catch((error) => console.warn("[VAlex chat v2] état du premier contact", error));
   }
 
   async function markVisibleMessages() {
@@ -755,25 +798,57 @@ export async function openThread(ctx, threadId) {
   }
 
   async function loadInitial() {
-    const result = await ctx.sb.from("chat_messages").select("*")
-      .eq("thread_id", threadId).order("id", { ascending: false }).limit(MESSAGE_PAGE_SIZE);
-    if (result.error) throw result.error;
-    const rows = (result.data || []).slice().reverse();
-    box.innerHTML = "";
-    messages = [];
-    lastId = 0;
-    firstId = 0;
-    if (!rows.length) {
-      box.innerHTML = '<div class="vchat2-no-messages"><strong>Commencez la conversation</strong><span>Votre message est privé et visible uniquement par les participants autorisés.</span></div>';
-    } else {
-      await appendMessages(rows);
-      firstId = Number(rows[0].id);
-      lastId = Number(rows[rows.length - 1].id);
-      document.getElementById("vchat2OlderRow").hidden = rows.length < MESSAGE_PAGE_SIZE;
-      await markVisibleMessages();
+    const attempt = ++initialLoadAttempt;
+    if (initialLoadController) initialLoadController.abort();
+    const controller = new AbortController();
+    initialLoadController = controller;
+    let timeoutId = 0;
+
+    const deadline = new Promise((_, reject) => {
+      timeoutId = window.setTimeout(() => {
+        controller.abort();
+        reject(new Error("Le chargement des messages a dépassé 12 secondes."));
+      }, 12000);
+    });
+
+    const readMessages = async () => {
+      const messageQuery = ctx.sb.from("chat_messages").select("*")
+        .eq("thread_id", threadId).order("id", { ascending: false })
+        .limit(MESSAGE_PAGE_SIZE);
+      const result = await withAbortSignal(messageQuery, controller.signal);
+      if (result.error) throw result.error;
+      if (attempt !== initialLoadAttempt || stopped || !box.isConnected) return;
+
+      const rows = (result.data || []).slice().reverse();
+      box.innerHTML = "";
+      messages = [];
+      lastId = 0;
+      firstId = 0;
+      if (!rows.length) {
+        box.innerHTML = '<div class="vchat2-no-messages"><strong>Commencez la conversation</strong><span>Votre message est privé et visible uniquement par les participants autorisés.</span></div>';
+      } else {
+        await appendMessages(rows);
+        firstId = Number(rows[0].id);
+        lastId = Number(rows[rows.length - 1].id);
+        document.getElementById("vchat2OlderRow").hidden = rows.length < MESSAGE_PAGE_SIZE;
+        void markVisibleMessages();
+      }
+      void refreshFirstContactState().catch((error) => console.warn("[VAlex chat v2] état du premier contact", error));
+      void refreshReceipts().catch((error) => console.warn("[VAlex chat v2] accusés", error));
+    };
+
+    try {
+      await Promise.race([readMessages(), deadline]);
+    } catch (error) {
+      if (attempt !== initialLoadAttempt || stopped || !box.isConnected) return;
+      box.innerHTML = '<div class="vchat2-load-error" role="alert"><strong>Impossible de charger les messages.</strong><span>Vérifiez votre connexion ou réessayez.</span><button type="button" data-vchat2-retry>Réessayer</button></div>';
+      const retry = box.querySelector("[data-vchat2-retry]");
+      if (retry) retry.addEventListener("click", () => loadInitial());
+      ctx.fail(error, "Chargement des messages");
+    } finally {
+      window.clearTimeout(timeoutId);
+      if (initialLoadController === controller) initialLoadController = null;
     }
-    await refreshFirstContactState();
-    await refreshReceipts();
   }
 
   async function loadNewMessages() {
@@ -844,7 +919,7 @@ export async function openThread(ctx, threadId) {
   presenceTimer = setInterval(touchPresence, 60000);
   statusTimer = setInterval(refreshOtherPresence, 30000);
   await loadInitial();
-  await refreshOtherPresence();
+  void refreshOtherPresence().catch((error) => console.warn("[VAlex chat v2] présence", error));
   try {
     channel = ctx.sb.channel("valex-chat-v2-thread-" + threadId)
       .on("postgres_changes", {

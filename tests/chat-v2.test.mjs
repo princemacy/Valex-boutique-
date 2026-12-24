@@ -6,7 +6,7 @@ const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf
 
 test("Chat V2 est raccordé sans écraser les conversations boutique historiques", () => {
   const html = read("site/index.html");
-  assert.match(html, /import\('\/chat-v2\.js\?v=20261222-chat-v2a'\)/);
+  assert.match(html, /import\('\/chat-v2\.js\?v=20261224-chat-v2b'\)/);
   assert.match(html, /const _valexLegacyInbox=V\.inbox;/);
   assert.match(html, /target==='nouveau'\|\|target==='ajouter'\)return V\.chatV2AddContact\(\)/);
   assert.match(html, /target==='boutique'\)return V\.newMessage\(\)/);
@@ -88,12 +88,12 @@ test("le module garde les envois idempotents et utilise le stockage privé chat-
 test("la PWA précache les fichiers Chat V2 avec un cache invalidé et synchronisé au Worker", () => {
   const sw = read("site/sw.js");
   const worker = read("site/_worker.js");
-  assert.match(sw, /valex-static-v96/);
-  assert.match(sw, /account-messaging\.css\?v=20261224-clavier/);
-  assert.match(sw, /chat-v2\.js\?v=20261222-chat-v2a/);
-  assert.match(worker, /valex-static-v96/);
-  assert.match(worker, /account-messaging\.css\?v=20261224-clavier/);
-  assert.match(worker, /chat-v2\.js\?v=20261222-chat-v2a/);
+  assert.match(sw, /valex-static-v97/);
+  assert.match(sw, /account-messaging\.css\?v=20261224-chatlayout2/);
+  assert.match(sw, /chat-v2\.js\?v=20261224-chat-v2b/);
+  assert.match(worker, /valex-static-v97/);
+  assert.match(worker, /account-messaging\.css\?v=20261224-chatlayout2/);
+  assert.match(worker, /chat-v2\.js\?v=20261224-chat-v2b/);
 });
 
 
@@ -102,4 +102,13 @@ test("les identifiants retournés par open_conversation et seller_open_conversat
   const routeCount = html.split("go('#/messages/v2-'+cid);").length - 1;
   assert.equal(routeCount, 4, "les quatre parcours vendeur/acheteur doivent ouvrir les identifiants chat_threads dans Chat V2");
   assert.match(html, /if\(error\|\|!c\)\{[\s\S]{0,360}V\.chatV2\(cid\)/);
+});
+
+
+test("les délais de chargement utilisent abortSignal lorsqu'il est disponible sans dépendre de cette méthode dans les clients simulés", () => {
+  const module = read("site/chat-v2.js");
+  assert.ok(module.includes("function withAbortSignal(query, signal)"));
+  assert.ok(module.includes('typeof query.abortSignal === "function"'));
+  assert.ok(module.includes("withAbortSignal(messageQuery, controller.signal)"));
+  assert.ok(module.includes('withAbortSignal(ctx.sb.rpc("chat_inbox"), signal)'));
 });
