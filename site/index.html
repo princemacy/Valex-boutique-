@@ -1848,7 +1848,7 @@ const V={
       '<span class="trust__pt" style="animation-delay:.18s">'+ico('crown',2)+'Gratuit jusqu\'au 31 décembre 2026</span></div></div>'+
       '<div class="card enter" style="margin-top:16px"><div class="card__b stack">'+
       '<div><h3 class="t-h3">Comment ça marche</h3><p class="t-small" style="margin-top:6px">Vous créez votre compte, vous décrivez votre boutique, puis vous ajoutez vos produits avec leurs tailles. Nous vérifions chaque boutique (environ 24 h) : c\'est ce qui rassure les acheteurs. Vos produits apparaissent dès la validation.</p></div>'+
-      '<div><h3 class="t-h3">Ce que vous gérez vous-même</h3><p class="t-small" style="margin-top:6px">La livraison et l\'encaissement. Les commandes arrivent dans votre espace et sur WhatsApp ; le client vous paie directement, en espèces, MonCash ou NatCash.</p></div><div><h3 class="t-h3">Vendeurs fondateurs</h3><p class="t-small" style="margin-top:6px">Les 20 premières boutiques validées reçoivent le badge « Vendeur fondateur », visible sur leur page et leurs produits.</p></div>'+
+      '<div><h3 class="t-h3">Ce que vous gérez vous-même</h3><p class="t-small" style="margin-top:6px">La préparation et la livraison des commandes. Les commandes confirmées sont suivies dans votre espace vendeur. Le client règle via le paiement centralisé VAlex, avec le moyen affiché au checkout ; n\'acceptez pas de transfert direct pour une commande VAlex.</p></div><div><h3 class="t-h3">Vendeurs fondateurs</h3><p class="t-small" style="margin-top:6px">Les 20 premières boutiques validées reçoivent le badge « Vendeur fondateur », visible sur leur page et leurs produits.</p></div>'+
       '<div><h3 class="t-h3">Besoin de photos ?</h3><p class="t-small" style="margin-top:6px">L\'agence ViralX propose photos, logo et publicité aux vendeurs de la marketplace. C\'est un service séparé.</p></div></div>'+
       '<div class="card__f"><button class="btn btn--mango btn--lg" id="startSeller">Commencer</button></div></div>');
     $('#startSeller').onclick=()=>{
@@ -4237,7 +4237,7 @@ Object.assign(V,{
         '<div class="field"><label for="rvC">Commentaire <span class="opt">— facultatif</span></label><textarea id="rvC" maxlength="1000" placeholder="Ce qui s\'est bien passé, ce qui pourrait être amélioré."></textarea><div class="hint">1000 caractères maximum.</div></div>'+
         '<button class="btn btn--pri" id="rvSend">Publier mon avis</button></div></div>';
     }
-    setMeta(s.name+' — boutique à '+(s.city||'Haïti')+' | VAlex',((s.activity||'Boutique')+' sur VAlex Boutique. Commandez et payez à la livraison.').slice(0,155));
+    setMeta(s.name+' — boutique à '+(s.city||'Haïti')+' | VAlex',((s.activity||'Boutique')+' sur VAlex Boutique. Consultez les articles et les modalités de paiement et de livraison affichées avant de commander.').slice(0,155));
     this.set((mine&&s.status!=='approved'?'<div class="demo-note enter">'+ico('alert',2)+'<span><b>'+(s.status==='rejected'?'Boutique refusée':'En attente de validation')+'.</b> '+(s.status==='rejected'?esc(s.rejected_reason||'Contactez-nous pour en savoir plus.'):'Les clients ne voient pas encore cette page. La vérification prend environ 24 h.')+'</span></div>':'')+
       (s.is_demo?'<div class="demo-note enter">'+ico('alert',2)+'<span><b>Boutique d\'exemple.</b> Elle montre à quoi ressemble une page boutique. Rien n\'y est à vendre.</span></div>':'')+
       '<div class="card enter" style="overflow:hidden">'+
@@ -4252,7 +4252,7 @@ Object.assign(V,{
       '<div class="shopstats"><span><b>'+(fc||0)+'</b>abonnés</span><span><b>'+(sales||0)+'</b>ventes livrées</span></div>'+
       '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:11px">'+
       '<span class="badge badge--live">'+ico('pin',2)+esc(s.city||'')+', '+esc(s.department||'')+'</span>'+
-      (s.status==='approved'&&!s.is_demo?'<span class="badge badge--live">'+ico('shield',2)+'Boutique validée</span>':'')+
+      (s.status==='approved'&&!s.is_demo?'<span class="badge badge--live">'+ico('shield',2)+'Boutique approuvée</span>':'')+
       (s.is_founder?'<span class="badge badge--demo">'+ico('crown',2)+'Vendeur fondateur</span>':'')+'</div>'+
       (s.description?'<p style="margin-top:14px;font-size:14px;color:var(--ink-2);line-height:1.65;max-width:62ch;white-space:pre-line">'+esc(s.description)+'</p>':'')+
       (!s.is_demo&&(s.whatsapp||s.phone)&&!mine?'<a class="btn btn--wa btn--sm" style="margin-top:12px" target="_blank" rel="noopener" href="'+waLink(s.whatsapp||s.phone,'Bonjour '+s.name+', je vous ai trouvé sur VAlex Boutique.')+'">'+ico('wa')+'Écrire sur WhatsApp</a>':'')+
@@ -10591,7 +10591,7 @@ const wiz={
 
   v_compte(){return `
     <div class="wiz__head"><h2>Sécurisez votre compte</h2>
-      <p>Cet email vous servira à vous connecter et à récupérer votre compte si vous changez de téléphone.</p></div>
+      <p>Cet email vous servira à vous connecter et à récupérer votre compte si vous changez de téléphone.</p><p class="hint" style="margin-top:8px">Après l’inscription, un lien de confirmation sera envoyé à cette adresse. Ouvrez ce lien pour activer votre compte. Pensez aussi à vérifier vos courriers indésirables.</p></div>
     <div class="field"><label for="f_em">Email <span class="req">*</span></label>
       <input type="email" id="f_em" value="${attr(this.d.acc.email)}" autocomplete="email"><div class="err" id="emE">Cet email n'est pas valide.</div></div>
     <div class="field"><label for="f_pw">Mot de passe <span class="req">*</span></label>
