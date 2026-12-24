@@ -132,11 +132,13 @@ test("la PWA précache les fichiers Chat V2 avec un cache invalidé et synchroni
   const sw = read("site/sw.js");
   const worker = read("site/_worker.js");
   assert.match(sw, /valex-static-v99/);
-  assert.match(sw, /account-messaging\.css\?v=20261224-chatlayout2/);
+  assert.match(sw, /account-messaging\.css\?v=20261224-chat-v2c/);
   assert.match(sw, /chat-v2\.js\?v=20261224-chat-v2c/);
+  assert.match(sw, /chat-viewport\.js\?v=20261224-chat-keyboard2/);
   assert.match(worker, /valex-static-v99/);
-  assert.match(worker, /account-messaging\.css\?v=20261224-chatlayout2/);
+  assert.match(worker, /account-messaging\.css\?v=20261224-chat-v2c/);
   assert.match(worker, /chat-v2\.js\?v=20261224-chat-v2c/);
+  assert.match(worker, /chat-viewport\.js\?v=20261224-chat-keyboard2/);
 });
 
 
