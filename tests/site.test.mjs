@@ -103,26 +103,20 @@ test("les promotions VAlex restent distinctes des campagnes boutique payantes", 
   const html = site("ads.js");
   assert.match(html, /display\.house/);
   assert.match(html, /publicités des boutiques/i);
-  assert.match(html, /adcarousel__track/);
-  assert.match(html, /adcarousel__dots/);
+  assert.match(html, /adrotor/);
+  assert.doesNotMatch(html, /adcarousel__dot/);
   assert.match(html, /aria-roledescription/);
   assert.doesNotMatch(html, /adcard__title|adcard__note/);
 });
 
-test("le carrousel publicitaire affiche une grande photo, un aperçu de la suivante et une pagination synchronisée", () => {
+test("la publicité d'accueil montre une seule image pleine largeur qui défile seule, sans points", () => {
   const ads = site("ads.js");
-  const css = site("index.html");
-  assert.match(css, /\.adslide\{[^}]*flex:0 0 80%/);
-  assert.match(css, /\.adcarousel__track\{[^}]*gap:5%[^}]*scroll-snap-type:x mandatory/);
-  assert.match(css, /\.adcarousel__dot\[aria-current="true"\]/);
-  assert.match(ads, /track\.addEventListener\("scroll"/);
-  assert.match(ads, /dot\.addEventListener\("click"/);
-  assert.match(ads, /Math\.min\(slides\.length, 10\)/);
-  assert.match(ads, /dotTargets/);
-  assert.match(css, /\.adcarousel__dots\{[^}]*position:absolute[^}]*width:80%/);
-  assert.match(css, /\.adcarousel__dots\{[^}]*pointer-events:none/);
+  assert.match(ads, /const AD_DELAY = 3000/);
+  assert.match(ads, /\.adrotor>\.adslide\{grid-area:1\/1;width:100%/);
+  assert.match(ads, /prefers-reduced-motion/);
   assert.match(ads, /ArrowRight/);
-  assert.doesNotMatch(ads, /setInterval|setTimeout\([^)]*rotate/i);
+  assert.match(ads, /"h2", "", "Catégories"/);
+  assert.doesNotMatch(ads, /adcarousel__dot/);
   assert.doesNotMatch(ads, /node\(doc, "strong"|adcard__title|adcard__note/);
 });
 
@@ -137,7 +131,7 @@ test("les quatre visuels officiels existent et sont precaches pour le mobile", (
   }
   const sw = site("sw.js");
   assert.match(sw, /valex-static-v96/);
-  assert.match(sw, /20261222-overlay10/);
+  assert.match(sw, /20261224-rotor/);
   for (const ad of VALEX_HOUSE_ADS) {
     assert.ok(sw.includes(ad.imagePath), `visuel absent du cache : ${ad.imagePath}`);
   }
@@ -272,7 +266,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(sw, /valex-static-v(56|57|58|59|60)/);
   assert.doesNotMatch(sw, /valex-static-v4["\']/);
   assert.doesNotMatch(sw, /valex-static-v3["\']/);
-  for (const asset of ["/locale.js", "/account-programs.js", "/account-messaging.css?v=20261222-chat-v2a", "/chat-v2.js?v=20261222-chat-v2a", "/chat-viewport.js?v=20261211-2", "/pwa.js?v=20261220-install-dismiss1", "/video-upload.js?v=20261222-upload-durable1", "/video-upload.css?v=20261222-upload-mobile-sticky1", "/moncash.svg", "/natcash.svg"]) {
+  for (const asset of ["/locale.js", "/account-programs.js", "/account-messaging.css?v=20261224-clavier", "/chat-v2.js?v=20261222-chat-v2a", "/chat-viewport.js?v=20261224-clavier", "/pwa.js?v=20261220-install-dismiss1", "/video-upload.js?v=20261222-upload-durable1", "/video-upload.css?v=20261222-upload-mobile-sticky1", "/moncash.svg", "/natcash.svg"]) {
     assert.ok(sw.includes(asset), `asset PWA attendu : ${asset}`);
   }
   assert.match(sw, /request\.mode === "navigate"/);
@@ -998,7 +992,7 @@ test("la messagerie propose une nouvelle conversation et des photos", () => {
   assert.ok(css.includes("--va-chat-height"));
   assert.ok(css.includes("position:fixed;top:var(--va-chat-offset-top"));
   assert.ok(css.includes("border:0!important;outline:0!important;box-shadow:none!important"));
-  assert.ok(html.includes('src="/chat-viewport.js?v=20261211-2"'));
+  assert.ok(html.includes('src="/chat-viewport.js?v=20261224-clavier"'));
   assert.ok(css.includes("body.inchat #tabbar"));
 });
 
@@ -2076,7 +2070,7 @@ test("le service worker invalide le cache précédent et précache les animation
   assert.ok(embedded.includes("PUBLIC_MEDIA_PATH"), "Worker must serve the approved public media path guard");
   assert.ok(embedded.includes("/partner-dashboard.css?v=20261215-negotiation2"));
   assert.ok(embedded.includes("/partner-dashboard.js?v=20261219-session-guard1"));
-  assert.ok(embedded.includes("/account-messaging.css?v=20261222-chat-v2a"));
+  assert.ok(embedded.includes("/account-messaging.css?v=20261224-clavier"));
   assert.match(worker, /"\/loading-animations\.css\?v=20261222-nav-click1"/);
   assert.match(worker, /"\/loading-animations\.js\?v=20261220-loader1"/);
 });

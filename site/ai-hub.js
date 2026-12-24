@@ -78,6 +78,9 @@ const CSS = `
 .vahub-new{width:100%;display:flex;align-items:center;gap:8px;padding:10px;border:0;border-radius:10px;background:#FFF7E5;color:#7C5A13;font-weight:800;margin-bottom:7px}
 .vahub-new svg{width:17px;height:17px}
 .vahub-date{font-size:10px;color:#8A909C;margin-top:2px}
+/* Clavier ouvert : la marge réservée en bas de l'écran (barre système) devient un vide, on la retire. */
+.vahub-composer:focus-within{padding-bottom:9px}
+@media(pointer:coarse){#agentShell .agent__panel{max-height:100%}#agentShell:focus-within{padding-bottom:0}}
 /* La barre du bas (z-index 1300 ajouté au service) recouvrait la zone d’écriture. */
 #agentShell{z-index:1500}
 body.agentopen #tabbar{display:none!important}
@@ -813,7 +816,7 @@ function mountVAlexAIHub() {
 
   /* Sur téléphone, le clavier recouvre le bas de l'écran : la fenêtre du chat suit la zone visible
      pour que la saisie et le bouton Envoyer restent au-dessus du clavier. */
-  const phone = window.matchMedia("(max-width:599px),(max-height:599px) and (pointer:coarse)");
+  const phone = window.matchMedia("(max-width:599px),(pointer:coarse)");
   const fitToKeyboard = () => {
     const view = window.visualViewport;
     const follow = Boolean(state.open && view && phone.matches);
@@ -824,6 +827,10 @@ function mountVAlexAIHub() {
   };
   window.visualViewport?.addEventListener("resize", fitToKeyboard);
   window.visualViewport?.addEventListener("scroll", fitToKeyboard);
+  /* Certains téléphones donnent la hauteur finale après l'animation du clavier : on recalcule. */
+  const refit = () => [100, 350, 700].forEach(delay => setTimeout(fitToKeyboard, delay));
+  shell.addEventListener("focusin", refit);
+  shell.addEventListener("focusout", refit);
 
   async function openPanel() {
     shell.hidden = false;

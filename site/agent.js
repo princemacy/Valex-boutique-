@@ -1,1 +1,1 @@
-import "./ai-hub.js?v=20261223-chat-barre";
+import "./ai-hub.js?v=20261224-clavier";

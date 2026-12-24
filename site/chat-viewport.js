@@ -43,6 +43,10 @@
     if (document.body.classList.contains("inchat")) start();
     else stop();
   });
+  /* Certains téléphones donnent la hauteur finale après l'animation du clavier : on recalcule. */
+  const refit = () => [100, 350, 700].forEach(delay => setTimeout(sync, delay));
+  document.addEventListener("focusin", refit);
+  document.addEventListener("focusout", refit);
   const ready = () => {
     watch.observe(document.body, { attributes: true, attributeFilter: ["class"] });
     start();
