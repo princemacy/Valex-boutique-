@@ -17,3 +17,15 @@ test("la publication ne demande ni frais ni paiement et ne publie qu'en dernier"
   assert.match(js, /status: "draft", published_at: null/);
   assert.ok(js.indexOf('from("product_images").insert') < js.indexOf('update({ status: "published"'));
 });
+
+test("avec des variantes, le prix du haut est grisé et chaque variante porte son prix", () => {
+  const form = readFileSync(new URL("../site/publication-2-etapes.js", import.meta.url), "utf8");
+  assert.ok(form.includes('$("#p2-price").disabled = !!list.length'));
+  assert.ok(form.includes("base_price_cents: ctx.toCents(shownPrice())"));
+  assert.ok(form.includes("price_cents: ctx.toCents(v.price)"));
+});
+
+test("le chat IA suit la zone visible quand le clavier du téléphone s'ouvre", () => {
+  const hub = readFileSync(new URL("../site/ai-hub.js", import.meta.url), "utf8");
+  assert.match(hub, /visualViewport\?\.addEventListener\("resize", fitToKeyboard\)/);
+});
