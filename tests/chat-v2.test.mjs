@@ -67,22 +67,23 @@ test("les règles du premier message, les blocages et les accusés sont appliqu�
 
 test("la boîte de réception Chat V2 ne rebascule pas vers l'ancien écran et charge ses données", () => {
   const module = read("site/chat-v2.js");
-  assert.equal(
-    (module.match(/Promise\\.resolve\\(ctx\\.sb\\.rpc\\("chat_touch_presence"\\)\\)\\.catch/g) || []).length,
-    2,
-    "les deux contrôles de présence doivent gérer le thenable Supabase via Promise.resolve"
-  );
-  assert.doesNotMatch(module, /ctx\\.sb\\.rpc\\("chat_touch_presence"\\)\\.catch/);
+  const presenceCall = 'Promise.resolve(ctx.sb.rpc("chat_touch_presence")).catch(() => {})';
+  assert.equal(module.split(presenceCall).length - 1, 2,
+    "les deux contrôles de présence doivent gérer le thenable Supabase via Promise.resolve");
+  assert.ok(!module.includes('ctx.sb.rpc("chat_touch_presence").catch'));
+
   const start = module.indexOf("async function loadData(signal, requestId)");
   const end = module.indexOf("function getRows()", start);
   assert.ok(start >= 0 && end > start, "chargement de la boîte de réception trouvé");
   const loader = module.slice(start, end);
-  assert.match(loader, /const inboxQuery = withAbortSignal\\(ctx\\.sb\\.rpc\\("chat_inbox"\\), signal\\)/);
-  assert.match(loader, /Promise\\.all\\(\\[inboxQuery, legacyRequest\\]\\)/);
-  assert.match(loader, /requestId !== inboxRequest/);
-  assert.doesNotMatch(loader, /const inboxRequest/);
-  assert.doesNotMatch(module, /await loadData\\(\\);/);
-  assert.match(module, /await refreshInbox\\(\\);/);
+  assert.ok(loader.includes('const inboxQuery = withAbortSignal(ctx.sb.rpc("chat_inbox"), signal);'));
+  assert.ok(loader.includes("await Promise.all([inboxQuery, legacyRequest])"));
+  assert.ok(loader.includes("requestId !== inboxRequest"));
+  assert.ok(!loader.includes("const inboxRequest"));
+
+  assert.ok(!module.includes("await loadData();"),
+    "les actualisations temps réel doivent passer par refreshInbox avec un signal et un identifiant");
+  assert.ok(module.includes("await refreshInbox();"));
 });
 
 test("le module garde les envois idempotents et utilise le stockage privé chat-media", () => {
