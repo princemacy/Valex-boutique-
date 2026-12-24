@@ -1398,3 +1398,32 @@ Cette note remplace les limites d'activation indiquées dans la note de portage 
 - **Vérifications après migration :** colonnes `chat_privacy.show_in_directory` (défaut true) et `chat_messages.client_msg_id` présentes; RPC `chat_search_contacts`, `chat_start_direct`, accusés de lecture/livraison et vérification de blocage présents; permissions vérifiées : recherche et RPC réservées au rôle `authenticated`, pas à `anon`; trigger de limitation du premier message présent. Les politiques RLS membres/messages restent restreintes aux membres du fil et le paramètre de confidentialité reste propre à chaque utilisateur.
 - **Non effectué sur données réelles :** aucun compte, message, conversation, commande, paiement ou solde n'a été créé ou modifié pour tester la communication en production. Le scénario vendeur-vendeur a été exécuté dans PostgreSQL isolé; la base de production a été contrôlée après migration en lecture de schéma, fonctions, permissions, triggers et historique.
 - **Validation finale restante :** vérifier sur deux comptes vendeur réels, sur téléphone, que « Ajouter un contact » trouve l'autre vendeur et que chacun peut répondre. Cette validation propriétaire n'est pas simulée ni déclarée terminée.
+
+## Incident messagerie mobile Chat V2 — 24 décembre 2026 (captures VX-7FHO)
+
+### Symptômes observés
+Les captures du propriétaire montrent : le composeur est séparé du clavier Android, le panneau des messages reste sur un spinner, et la tentative d'envoi déclenche le toast générique `VX-7FHO`.
+
+### Cause racine identifiée
+- Dans `site/chat-v2.js`, les fonctions `renderInbox()` et `openThread()` appelaient `ctx.sb.rpc("chat_touch_presence").catch(...)`.
+- Les requêtes RPC Supabase/PostgREST sont thenables, mais le builder retourné n'expose pas nécessairement `.catch()`. L'appel direct peut donc déclencher une exception synchrone avant que `openThread()` n'atteigne `loadInitial()` et avant que les gestionnaires du composeur soient installés.
+- Les journaux Edge de la session Android montrent que le fil, ses membres et la boutique ont répondu HTTP 200. Après ces appels, aucune requête `chat_messages` n'est partie. Ce séquencement est cohérent avec l'exception côté navigateur et explique le spinner éternel ainsi que le bouton inactif. `VX-7FHO` est un identifiant d'erreur d'interface généré par `fail()`, pas un code SQL Supabase.
+- Le positionnement du fil dépendait du visual viewport Android, mais la chaîne flex du shell conservait des tailles/min-hauteurs héritées et le padding global de `.main`, ce qui rendait le placement du composeur instable lors de l'ouverture du clavier.
+- Le bouton `vchat2Send` utilisait l'icône `share` (trois nœuds reliés) au lieu d'une icône d'envoi.
+
+### Correctifs préparés dans la branche `fix/chat-v2-thread-runtime-mobile-layout-20261224`
+- Remplacement des appels `.catch()` appliqués directement aux RPC Supabase par un helper `fireAndForget()` qui normalise les thenables avec `Promise.resolve(...).then(...)`. Les erreurs sont journalisées sans arrêter l'ouverture du fil.
+- Protection de la présence et des accusés de réception contre les erreurs asynchrones.
+- `loadInitial()` dispose d'un délai maximal de 12 secondes et d'un état d'erreur compréhensible avec un bouton « Réessayer » ; le spinner ne doit plus rester indéfiniment si la requête échoue.
+- La chaîne flex du fil, de `#shell` à `.vchat2-message-list`, utilise des conteneurs à hauteur contrainte et `min-height:0`. Le composeur devient un élément fixe de la colonne flex et reste au bas du visual viewport.
+- `chat-viewport.js` suit les événements resize/scroll/focus du `visualViewport`, met à jour la hauteur visible et marque l'ouverture du clavier.
+- Remplacement de l'icône partager par une icône vectorielle d'envoi en forme d'avion en papier.
+- Cache statique PWA incrémenté à `valex-static-v97` et chemins versionnés `chat-v2.js?v=20261224-chat-v2b`, `account-messaging.css?v=20261224-chat-v2b`, `chat-viewport.js?v=20261224-chat-keyboard1`.
+
+### Tests ajoutés
+- Le smoke PostgreSQL/UI du fil boutique simule volontairement une RPC de présence thenable sans méthode `.catch()`. Il vérifie que le fil s'ouvre, qu'un message existant apparaît, que le brouillon est restauré, et que l'envoi fonctionne.
+- Test Chromium du layout mobile : réduit le `visualViewport` (simulation de l'ouverture du clavier), vérifie que le bas du composeur reste aligné sur le bas du viewport visible et que la zone des messages se réduit.
+- Tests unitaires : absence d'appel dangereux `.catch()` sur `chat_touch_presence`, délai/état de reprise du chargement, icône d'envoi, règles CSS du viewport et synchronisation du cache PWA.
+
+### État au moment de cette note
+Correctifs en préparation sur une branche dédiée. Aucun déploiement de cette nouvelle correction mobile n'a encore été effectué. La base Supabase et les conversations réelles n'ont pas été modifiées par ce correctif. La publication sera considérée terminée uniquement après CI verte, fusion, déploiement du Worker et vérification des assets publics. La validation sur un vrai téléphone avec clavier Android restera à confirmer après publication.
