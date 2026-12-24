@@ -47,6 +47,7 @@ test("une route profonde ne bloque pas l’écran initial et attend la session s
   assert.match(html, /finally\{sessionInFlight=null;SESSION_READY=true;\}/);
   assert.match(html, /const BOOT_PUBLIC_ROUTES = new Set\(/);
   assert.match(html, /needsSession&&!SESSION_READY/);
+  assert.match(html, /requiresBootSession&&!SESSION_READY/);
   assert.ok(html.includes("Vérification de votre session…"));
 });
 
