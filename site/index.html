@@ -699,7 +699,7 @@ async function loadSession(){
       const shopId=S.shop.id;
       await hydrateStagedMediaPreviews([S.shop.logo_url,S.shop.banner_url]);
       if(revision!==sessionRevision)return;
-      void moderatePendingShopMedia(shopId);
+      if(S.shop&&S.shop.id===shopId)void moderatePendingShopMedia(S.shop.id);
     }
     const partnerShopId=sessionStorage.getItem('valex_partner_shop_id');
     if(partnerShopId){
