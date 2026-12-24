@@ -2540,7 +2540,7 @@ test("le contrôle de finalisation avant boutique ne traite pas l'adresse ni l'�
 test("le gestionnaire du formulaire boutique définit son propre état de parcours avant le clic", () => {
   const html = site("index.html");
   assert.match(html, /b_boutique\(\)\{const s=this\.d\.shop,first=this\.role==='shop-only';[\s\S]*?\$\('#nx'\)\.onclick=\(\)=>\{let ok=true;[\s\S]*?if\(first&&this\.d\.user\.ageNeedsConfirm\)/);
-  assert.match(html, /if\(this\.role==='shop-only'\)this\.finish\(\);\s*else this\.go\(this\.step\+1\)/);
+  assert.match(html, /if\(this\.role==='shop-only'\|\|\(this\.role==='seller'&&S\.user\)\)this\.finish\(\);\s*else this\.go\(this\.step\+1\)/);
 });
 
 
