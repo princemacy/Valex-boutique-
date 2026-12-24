@@ -111,7 +111,7 @@ test("les promotions VAlex restent distinctes des campagnes boutique payantes", 
 
 test("la publicité d'accueil montre une seule image pleine largeur qui défile seule, sans points", () => {
   const ads = site("ads.js");
-  assert.match(ads, /const AD_DELAY = 3000/);
+  assert.match(ads, /const AD_DELAY = 6000/);
   assert.match(ads, /\.adrotor>\.adslide\{grid-area:1\/1;width:100%/);
   assert.match(ads, /prefers-reduced-motion/);
   assert.match(ads, /ArrowRight/);

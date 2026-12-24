@@ -119,7 +119,7 @@ function adSlide(doc, ad, index, total) {
   return card;
 }
 
-const AD_DELAY = 3000;
+const AD_DELAY = 6000;
 
 const AD_CSS = `
 .adzone{margin:12px 0 0}
