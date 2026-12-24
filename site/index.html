@@ -107,6 +107,7 @@ const SB_KEY = 'sb_publishable_OVLKYU3-9c-t_3UwY92UzQ_kxd1Z63Q';
 let sb = null;
 let NET_OK = false;
 let APP_READY = false;
+let SESSION_READY = false;
 /* Passe à true une fois Google et la confirmation par email
    configurés côté Supabase, après la mise en ligne du fichier. */
 const ADVANCED_AUTH_READY = true;
@@ -698,7 +699,7 @@ async function loadSession(){
     }
   })();
   try{return await sessionInFlight;}
-  finally{sessionInFlight=null;}
+  finally{sessionInFlight=null;SESSION_READY=true;}
 }
 
 
@@ -926,8 +927,22 @@ function paintNav(){
       await sb.auth.signOut(); await loadSession(); closeNav(); go('#/'); toast('À bientôt.');}};
 }
 
+const BOOT_PUBLIC_ROUTES = new Set([
+  "", "explorer", "categories", "panier-partage", "rayon", "recherche",
+  "produit", "boutique", "panier", "compte", "reinitialiser-mot-de-passe",
+  "profil", "devenir-vendeur", "occasion", "abonnement", "videos", "boutiques",
+  "conditions", "confidentialite", "aide", "legal"
+]);
+
 async function route(){
   window.__VALEX_ROUTE_RENDER_TOKEN__ = (window.__VALEX_ROUTE_RENDER_TOKEN__ || 0) + 1;
+  const requiresBootSession = /^#\/(?:espace-partenaires|invitation-partenaire|defis-influenceur)(?:[/?]|$)/.test(location.hash);
+  if(requiresBootSession&&!SESSION_READY){
+    $('#shell').classList.remove('vendor','feedmode','partner-vendor');
+    $('#nav').classList.add('hidden');
+    $('#view').innerHTML='<div class="card" style="max-width:620px;margin:18px auto"><div class="card__b"><p class="t-sub">Vérification de votre session…</p></div></div>';
+    return;
+  }
   // Partner pages are rendered by partner-dashboard.js. Do not let the main SPA
   // fall through to V.home(), which was replacing the partner view on navigation.
   if(/^#\/(?:espace-partenaires|invitation-partenaire)(?:[/?]|$)/.test(location.hash)){
@@ -952,6 +967,13 @@ async function route(){
   const [seg0,a0]=h.split('/'); const seg=seg0.split('?')[0], a=a0;
   pageMeta(h.split('?')[0]);
   const vendor=VENDOR.includes(seg);
+  const needsSession = vendor || !BOOT_PUBLIC_ROUTES.has(seg) || (seg==='profil' && a==='me');
+  if(needsSession&&!SESSION_READY){
+    $('#shell').classList.remove('vendor','feedmode','partner-vendor');
+    $('#nav').classList.add('hidden');
+    $('#view').innerHTML='<div class="card" style="max-width:620px;margin:18px auto"><div class="card__b"><p class="t-sub">Vérification de votre session…</p></div></div>';
+    return;
+  }
   if(S.partnerContext && seg!=='produits'){ go('#/espace-partenaires'); return; }
   $('#shell').classList.toggle('vendor',vendor);
   $('#shell').classList.toggle('partner-vendor',!!S.partnerContext);
@@ -10885,9 +10907,7 @@ async function start(){
       "<span>Google, la vérification email et le mot de passe oublié restent à configurer.</span>";
   }
 
-  if(location.hash&&location.hash!=='#/'){
-    await bootDeadline(Promise.all([sessionTask,categoryTask]),20000,'reprise').catch(()=>{});
-  }
+  // Le shell ne doit jamais attendre le catalogue ou une session lente pour s'afficher.
   await new Promise(r=>setTimeout(r,Math.max(0,1100-(Date.now()-t0))));
   $('#boot').classList.add('hidden');
   $('#shell').classList.remove('hidden');
@@ -10943,6 +10963,7 @@ async function start(){
   }).catch(error=>{
     console.warn('[VAlex] session indisponible au démarrage',error);
     showStartupError('session-error','La session n’a pas pu être chargée. Vous pouvez réessayer depuis Mon compte.');
+    if(APP_READY)route();
   });
 
   /* Ne jamais attendre une requête Supabase dans onAuthStateChange :
@@ -11560,7 +11581,7 @@ window.VAlexVideoApp = Object.freeze({
 </script>
 <script src="/video-upload.js?v=20261222-upload-durable1" defer></script>
 <script src="/loading-animations.js?v=20261220-loader1" defer></script>
-<script src="/valex-pro-public.js" defer></script>
+<script src="/valex-pro-public.js?v=20261224-remove-boot-diag1" defer></script>
 <script type="module" src="/ads.js?v=20261224-rotor"></script>
 <script type="module" src="/notifications.js"></script>
 <script type="module" src="/orders.js"></script>

@@ -38,6 +38,28 @@ test("la page principale charge ses styles et images depuis des assets statiques
   assert.ok(headers.includes("/img/*"));
   assert.ok(headers.includes("max-age=604800"));
 });
+test("le diagnostic temporaire de démarrage est retiré et le module VAlex Pro est versionné", () => {
+  const html = site("index.html");
+  const pro = site("valex-pro-public.js");
+  assert.ok(html.includes('<script src="/valex-pro-public.js?v=20261224-remove-boot-diag1" defer></script>'));
+  assert.doesNotMatch(html, /<script src="\/valex-pro-public\.js" defer><\/script>/);
+  assert.doesNotMatch(pro, /va-diag|Toujours sur le logo après 8 s|Supabase joignable : HTTP|service workers :/);
+  assert.doesNotMatch(pro, /Diagnostic temporaire de démarrage/);
+});
+
+test("une route profonde ne bloque pas l’écran initial et attend la session seulement pour une page privée", () => {
+  const html = readSite("index.html");
+  const start = html.slice(html.indexOf("async function start(){"), html.indexOf("start().catch"));
+  assert.ok(!start.includes("bootDeadline(Promise.all([sessionTask,categoryTask]),20000,'reprise')"),
+    "le démarrage ne doit pas attendre simultanément la session et le catalogue");
+  assert.match(html, /let SESSION_READY = false;/);
+  assert.match(html, /finally\{sessionInFlight=null;SESSION_READY=true;\}/);
+  assert.match(html, /const BOOT_PUBLIC_ROUTES = new Set\(/);
+  assert.match(html, /needsSession&&!SESSION_READY/);
+  assert.match(html, /requiresBootSession&&!SESSION_READY/);
+  assert.ok(html.includes("Vérification de votre session…"));
+});
+
 test("le formateur public n'affiche que des GDS", () => {
   assert.equal(formatCents(0), "0,00 GDS");
   assert.equal(formatCents(1500), "15,00 GDS");
@@ -634,7 +656,7 @@ test("VAlex Pro est une route publique et ne passe plus par le contrôle vendeur
   assert.doesNotMatch(html, /V\.plan\s*\(/);
 
   const catalog = site("valex-pro-public.js");
-  assert.match(html, /src="\/valex-pro-public\.js" defer/);
+  assert.match(html, /src="\/valex-pro-public\.js\?v=20261224-remove-boot-diag1" defer/);
   assert.match(catalog, /location\.hash\.split\("\?"\)\[0\]!=="#\/abonnement"/);
   assert.match(catalog, /Sélectionner une offre ne déclenche aucun paiement/);
 });
