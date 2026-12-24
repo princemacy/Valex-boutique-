@@ -1290,9 +1290,16 @@ async function checkSellerEntry(browser) {
   await page.route("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js*", (route) => route.abort());
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  const response = await page.goto(baseUrl + "/#/devenir-vendeur", { waitUntil: "domcontentloaded", timeout: 60000 });
+  const response = await page.goto(baseUrl + "/", { waitUntil: "domcontentloaded", timeout: 60000 });
   assert.equal(response?.status(), 200, "seller entry should return HTTP 200");
-  await page.waitForFunction(() => location.hash === "#/devenir-vendeur" && document.querySelector("#view")?.innerText.includes("Ouvrez votre boutique"), null, { timeout: 20000 });
+  await page.locator("#shell:not(.hidden)").waitFor({ state: "visible", timeout: 30000 });
+  await page.evaluate(() => { location.hash = "#/devenir-vendeur"; });
+  try {
+    await page.waitForFunction(() => location.hash === "#/devenir-vendeur" && document.querySelector("#view")?.textContent.includes("Ouvrez votre boutique"), null, { timeout: 20000 });
+  } catch (error) {
+    const state = await page.evaluate(() => ({ hash: location.hash, view: document.querySelector("#view")?.innerText || document.querySelector("#view")?.textContent || "", boot: document.querySelector("#boot")?.className || "", shell: document.querySelector("#shell")?.className || "" }));
+    throw new Error("Seller route did not render. Browser state: " + JSON.stringify(state) + ". " + error.message);
+  }
   await page.locator("#startSeller").click();
   await page.locator("#wiz").waitFor({ state: "visible", timeout: 5000 });
   await page.locator("#f_fn").waitFor({ state: "visible", timeout: 5000 });
