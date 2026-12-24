@@ -1092,11 +1092,160 @@ async function checkChatV2ContactSearch(browser) {
   }
 }
 
+
+async function checkChatV2ShopThreadCompatibility(browser) {
+  const context = await browser.newContext({ viewport: { width: 360, height: 800 } });
+  const page = await context.newPage();
+  const userId = "11111111-1111-4111-8111-111111111111";
+  const threadId = "22222222-2222-4222-8222-222222222222";
+  try {
+    await page.setContent('<!doctype html><html lang="fr"><head><meta charset="utf-8"></head><body></body></html>');
+    await page.evaluate(async ({ moduleSource, userId, threadId }) => {
+      const state = { inserted: [], rpcCalls: [], errors: [], removed: false };
+      window.__chatV2ShopSmoke = state;
+      const values = new Map([["valex_draft_" + threadId, "Bonjour Boutique"]]);
+      Object.defineProperty(window, "sessionStorage", {
+        configurable: true,
+        value: {
+          getItem: (key) => values.has(key) ? values.get(key) : null,
+          setItem: (key, value) => values.set(key, String(value)),
+          removeItem: (key) => values.delete(key)
+        }
+      });
+
+      const messages = [{
+        id: 1, thread_id: threadId, sender_id: "33333333-3333-4333-8333-333333333333",
+        kind: "text", body: "Bonjour, comment puis-je vous aider ?", created_at: new Date().toISOString(),
+        deleted_at: null, is_auto: false, attachment_path: null
+      }];
+
+      async function resolveQuery(q) {
+        if (q.mode === "insert") {
+          const row = { id: 2, created_at: new Date().toISOString(), ...q.row };
+          state.inserted.push(row);
+          messages.push(row);
+          return { data: row, error: null };
+        }
+        if (q.table === "chat_threads") {
+          return { data: { id: threadId, kind: "shop", title: null, avatar_path: null, shop_id: "44444444-4444-4444-8444-444444444444" }, error: null };
+        }
+        if (q.table === "shops") {
+          return { data: { name: "Boutique Test", logo_url: null }, error: null };
+        }
+        if (q.table === "chat_members") {
+          return { data: { accepted: true }, error: null };
+        }
+        if (q.table === "chat_messages") {
+          if (q.selection === "client_msg_id") {
+            return { data: null, error: { code: "PGRST204", message: "Could not find the 'client_msg_id' column in the schema cache" } };
+          }
+          let rows = messages.slice();
+          for (const [key, value] of Object.entries(q.filters)) rows = rows.filter((row) => row[key] === value);
+          if (q.gt) rows = rows.filter((row) => Number(row[q.gt.key]) > Number(q.gt.value));
+          if (q.lt) rows = rows.filter((row) => Number(row[q.lt.key]) < Number(q.lt.value));
+          if (q.ordering) rows.sort((a, b) => q.ordering.ascending ? Number(a.id) - Number(b.id) : Number(b.id) - Number(a.id));
+          if (Number.isFinite(q.limitValue)) rows = rows.slice(0, q.limitValue);
+          return { data: rows, error: null };
+        }
+        return { data: [], error: null };
+      }
+
+      function makeQuery(table) {
+        const q = { table, mode: "select", selection: "*", filters: {}, ordering: null, gt: null, lt: null, limitValue: Infinity, row: null };
+        q.select = (selection) => { q.selection = selection; return q; };
+        q.eq = (key, value) => { q.filters[key] = value; return q; };
+        q.neq = (key, value) => { q.filters[key] = { neq: value }; return q; };
+        q.gt = (key, value) => { q.gt = { key, value }; return q; };
+        q.lt = (key, value) => { q.lt = { key, value }; return q; };
+        q.order = (key, options) => { q.ordering = { key, ascending: !!(options && options.ascending) }; return q; };
+        q.limit = (value) => { q.limitValue = value; return q; };
+        q.insert = (row) => { q.mode = "insert"; q.row = row; return q; };
+        q.maybeSingle = async () => resolveQuery(q);
+        q.single = async () => resolveQuery(q);
+        q.then = (resolve, reject) => Promise.resolve(resolveQuery(q)).then(resolve, reject);
+        return q;
+      }
+
+      const sb = {
+        from: (table) => makeQuery(table),
+        rpc: async (name, args) => {
+          state.rpcCalls.push({ name, args });
+          if (name === "chat_thread_members") {
+            return { data: [
+              { user_id: userId, role: "member", display_name: "Acheteur Test", username: "acheteur" },
+              { user_id: "33333333-3333-4333-8333-333333333333", role: "owner", display_name: "Boutique Test", username: "boutique" }
+            ], error: null };
+          }
+          if (name === "chat_receipts") return { data: [], error: null };
+          if (name === "chat_touch_presence") return { data: null, error: null };
+          if (name === "chat_mark_delivered_until" || name === "chat_mark_read_until") {
+            return { data: null, error: { code: "PGRST202", message: "Function not found in the schema cache" } };
+          }
+          return { data: null, error: { message: "Unexpected RPC: " + name } };
+        },
+        channel: () => ({
+          on() { return this; },
+          subscribe() { return this; }
+        }),
+        removeChannel: () => { state.removed = true; }
+      };
+
+      const moduleUrl = URL.createObjectURL(new Blob([moduleSource], { type: "text/javascript" }));
+      const M = await import(moduleUrl);
+      URL.revokeObjectURL(moduleUrl);
+      const ctx = {
+        S: { user: { id: userId }, shop: null },
+        sb,
+        topbar: () => {},
+        go: (route) => { state.route = route; },
+        toast: () => {},
+        fail: (error) => { state.errors.push(String(error)); },
+        esc: (value) => String(value).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])),
+        attr: (value) => String(value).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])),
+        ico: () => "",
+        fdt: () => "",
+        avatarImg: (value) => value,
+        shopImg: (value) => value,
+        shrink: async (file) => file,
+        ask: async () => true,
+        render: (markup) => { document.body.innerHTML = markup; }
+      };
+      await M.openThread(ctx, threadId);
+    }, { moduleSource: readChatV2Module(), userId, threadId });
+
+    await page.locator("#vchat2Input").waitFor({ state: "visible", timeout: 5000 });
+    assert.equal(await page.locator("#vchat2Input").inputValue(), "Bonjour Boutique",
+      "un brouillon créé par l'ancien parcours doit être restauré dans le fil boutique V2");
+    assert.equal(await page.locator(".vchat2-message").count(), 1,
+      "les messages existants du fil boutique doivent être lisibles sans les RPC de curseur de la migration complémentaire");
+
+    await page.locator("#vchat2Send").click();
+    await page.waitForFunction(() => window.__chatV2ShopSmoke.inserted.length === 1, null, { timeout: 5000 });
+    const state = await page.evaluate(() => ({
+      inserted: window.__chatV2ShopSmoke.inserted[0],
+      errors: window.__chatV2ShopSmoke.errors,
+      markerCalls: window.__chatV2ShopSmoke.rpcCalls.filter((item) => item.name === "chat_mark_read_until" || item.name === "chat_mark_delivered_until").length
+    }));
+    assert.equal(state.inserted.body, "Bonjour Boutique");
+    assert.equal(state.inserted.sender_id, userId);
+    assert.equal(Object.prototype.hasOwnProperty.call(state.inserted, "client_msg_id"), false,
+      "l'insertion doit rester compatible avec le schéma live sans client_msg_id");
+    assert.equal(state.markerCalls, 2, "les RPC optionnelles de curseur sont détectées comme absentes sans bloquer le fil");
+    assert.deepEqual(state.errors, []);
+    assert.equal(await page.locator("#vchat2Input").inputValue(), "",
+      "le composeur est vidé après l'envoi réussi");
+    await page.evaluate(() => window.dispatchEvent(new HashChangeEvent("hashchange")));
+  } finally {
+    await context.close();
+  }
+}
+
 const browser = await chromium.launch({ headless: true });
 try {
   await waitForAppReady(browser);
   await checkProductCompositionStability(browser);
   await checkChatV2ContactSearch(browser);
+  await checkChatV2ShopThreadCompatibility(browser);
   const viewports = [
     { width: 360, height: 800, mobile: true },
     { width: 384, height: 854, mobile: true },
