@@ -134,7 +134,7 @@ test("les tarifs Publisite se replient et le nom du fichier choisi reste visible
   assert.ok(handlerStart >= 0 && handlerEnd > handlerStart);
   const handler = html.slice(handlerStart, handlerEnd);
   assert.match(handler, /fileName\.textContent[\s\S]*?file\.name/);
-  assert.match(handler, /imageInput\.oninput[\s\S]*?fileName\.textContent/);
+  assert.match(handler, /imageInput\.oninput[\s\S]*?resetFileName\(\)/);
 });
 
 test("le carrousel publicitaire affiche une grande photo, un aperçu de la suivante et une pagination synchronisée", () => {
