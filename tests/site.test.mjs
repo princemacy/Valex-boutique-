@@ -634,7 +634,7 @@ test("VAlex Pro est une route publique et ne passe plus par le contrôle vendeur
   assert.doesNotMatch(html, /V\.plan\s*\(/);
 
   const catalog = site("valex-pro-public.js");
-  assert.match(html, /src="\/valex-pro-public\.js" defer/);
+  assert.match(html, /src="\/valex-pro-public\.js\?v=20261224-wallet-checkout1" defer/);
   assert.match(catalog, /location\.hash\.split\("\?"\)\[0\]!=="#\/abonnement"/);
   assert.match(catalog, /Sélectionner une offre ne déclenche aucun paiement/);
 });

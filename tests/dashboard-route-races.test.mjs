@@ -45,7 +45,7 @@ test("les offres VAlex Pro sont empilées et lisibles sur les écrans étroits",
   const css = read("site/valex-pro-public.css");
   const html = read("site/index.html");
   assert.match(css, /@media\(max-width:1000px\)\{[\s\S]*?\.vpp-grid\{grid-template-columns:minmax\(0,1fr\)\}/);
-  assert.match(html, /valex-pro-public\.css\?v=20261221-mobile-stack1/);
+  assert.match(html, /valex-pro-public\.css\?v=20261224-wallet-checkout1/);
 });
 
 test("le cache PWA est invalidé de façon cohérente après les corrections mobiles", () => {

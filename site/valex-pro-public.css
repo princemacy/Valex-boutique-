@@ -14,3 +14,22 @@
   .vpp-grid{grid-template-columns:minmax(0,1fr)}
   .vpp-card{padding:16px}
 }
+
+/* Paiement et états de l'abonnement Pro. */
+.vpp-load-status{margin:14px 0;padding:13px 15px;border:1px solid var(--vpp-line);border-radius:12px;background:#f8f8f9;color:var(--vpp-muted);font-size:14px}
+.vpp-load-status button{display:block;margin-top:10px;min-height:42px;padding:8px 14px;border:1px solid var(--vpp-line);border-radius:10px;background:#fff;color:var(--vpp-text);font-weight:700}
+.vpp-selected-actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:12px}
+.vpp-selected-actions button,.vpp-success button,.vpp-selected>button{min-height:46px;padding:10px 15px;border:0;border-radius:11px;font:700 14px/1.3 system-ui,sans-serif;cursor:pointer}
+.vpp-selected-actions .vpp-pay,.vpp-success button{background:var(--vpp-accent);color:#fff}
+.vpp-selected-actions .vpp-wallet{background:#252830;color:#fff}
+.vpp-selected-actions .vpp-login,.vpp-selected>button{background:#fff;color:var(--vpp-text);border:1px solid var(--vpp-line)}
+.vpp-selected-actions button:disabled{opacity:.6;cursor:wait}
+.vpp-feedback{margin-top:10px!important;color:#9b2c20;font-size:13px;line-height:1.45}
+.vpp-success{display:grid;gap:10px}
+.vpp-success strong{color:#176b3a}
+.vpp-success p{color:var(--vpp-muted)}
+.vpp-empty{padding:14px;color:var(--vpp-muted);font-size:14px}
+@media(max-width:480px){
+  .vpp-selected-actions{flex-direction:column}
+  .vpp-selected-actions button{width:100%}
+}
