@@ -38,6 +38,18 @@ test("la page principale charge ses styles et images depuis des assets statiques
   assert.ok(headers.includes("/img/*"));
   assert.ok(headers.includes("max-age=604800"));
 });
+test("une route profonde ne bloque pas l’écran initial et attend la session seulement pour une page privée", () => {
+  const html = readSite("index.html");
+  const start = html.slice(html.indexOf("async function start(){"), html.indexOf("start().catch"));
+  assert.ok(!start.includes("bootDeadline(Promise.all([sessionTask,categoryTask]),20000,'reprise')"),
+    "le démarrage ne doit pas attendre simultanément la session et le catalogue");
+  assert.match(html, /let SESSION_READY = false;/);
+  assert.match(html, /finally\{sessionInFlight=null;SESSION_READY=true;\}/);
+  assert.match(html, /const BOOT_PUBLIC_ROUTES = new Set\(/);
+  assert.match(html, /needsSession&&!SESSION_READY/);
+  assert.ok(html.includes("Vérification de votre session…"));
+});
+
 test("le formateur public n'affiche que des GDS", () => {
   assert.equal(formatCents(0), "0,00 GDS");
   assert.equal(formatCents(1500), "15,00 GDS");
