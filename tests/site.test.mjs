@@ -38,6 +38,15 @@ test("la page principale charge ses styles et images depuis des assets statiques
   assert.ok(headers.includes("/img/*"));
   assert.ok(headers.includes("max-age=604800"));
 });
+test("le diagnostic temporaire de démarrage est retiré et le module VAlex Pro est versionné", () => {
+  const html = site("index.html");
+  const pro = site("valex-pro-public.js");
+  assert.ok(html.includes('<script src="/valex-pro-public.js?v=20261224-remove-boot-diag1" defer></script>'));
+  assert.doesNotMatch(html, /<script src="\/valex-pro-public\.js" defer><\/script>/);
+  assert.doesNotMatch(pro, /va-diag|Toujours sur le logo après 8 s|Supabase joignable : HTTP|service workers :/);
+  assert.doesNotMatch(pro, /Diagnostic temporaire de démarrage/);
+});
+
 test("une route profonde ne bloque pas l’écran initial et attend la session seulement pour une page privée", () => {
   const html = readSite("index.html");
   const start = html.slice(html.indexOf("async function start(){"), html.indexOf("start().catch"));
