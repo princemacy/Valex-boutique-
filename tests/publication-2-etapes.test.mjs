@@ -35,3 +35,9 @@ test("la barre du bas ne recouvre pas la saisie du chat IA", () => {
   assert.ok(hub.includes("body.agentopen #tabbar{display:none!important}"));
   assert.ok(hub.includes("#agentShell{z-index:1500}"));
 });
+
+test("sur l'accueil, une même photo ne sert qu'à une seule catégorie", () => {
+  const html = readFileSync(new URL("../site/index.html", import.meta.url), "utf8");
+  assert.ok(html.includes("top(parent.slug,parent.label,usedCovers)"));
+  assert.ok(html.includes("&&!used.has(p.cover_path)"));
+});
