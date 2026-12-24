@@ -1118,6 +1118,7 @@ async function checkChatV2ShopThreadCompatibility(browser) {
         kind: "text", body: "Bonjour, comment puis-je vous aider ?", created_at: new Date().toISOString(),
         deleted_at: null, is_auto: false, attachment_path: null
       }];
+      state.fixture = { expectedThreadId: threadId, messageThreadIds: messages.map((row) => row.thread_id), fixtureCount: messages.length };
 
       async function resolveQuery(q) {
         if (q.mode === "insert") {
@@ -1140,13 +1141,12 @@ async function checkChatV2ShopThreadCompatibility(browser) {
             state.queries.push({ table: q.table, selection: q.selection, filters: q.filters, limitValue: q.limitValue });
             return { data: null, error: { code: "PGRST204", message: "Could not find the 'client_msg_id' column in the schema cache" } };
           }
-          let rows = messages.slice();
-          for (const [key, value] of Object.entries(q.filters)) rows = rows.filter((row) => row[key] === value);
+          let rows = q.filters.thread_id === threadId ? messages.slice() : [];
           if (q.gt) rows = rows.filter((row) => Number(row[q.gt.key]) > Number(q.gt.value));
           if (q.lt) rows = rows.filter((row) => Number(row[q.lt.key]) < Number(q.lt.value));
           if (q.ordering) rows.sort((a, b) => q.ordering.ascending ? Number(a.id) - Number(b.id) : Number(b.id) - Number(a.id));
           if (Number.isFinite(q.limitValue)) rows = rows.slice(0, q.limitValue);
-          state.queries.push({ table: q.table, selection: q.selection, filters: q.filters, ordering: q.ordering, limitValue: q.limitValue, count: rows.length, ids: rows.map((row) => row.id) });
+          state.queries.push({ table: q.table, selection: q.selection, filters: q.filters, ordering: q.ordering, limitValue: q.limitValue, count: rows.length, ids: rows.map((row) => row.id), fixture: state.fixture });
           return { data: rows, error: null };
         }
         return { data: [], error: null };
@@ -1222,7 +1222,8 @@ async function checkChatV2ShopThreadCompatibility(browser) {
     const initialDebug = await page.evaluate(() => ({
       queries: window.__chatV2ShopSmoke.queries,
       markup: document.getElementById("vchat2Messages") && document.getElementById("vchat2Messages").innerHTML,
-      rpcCalls: window.__chatV2ShopSmoke.rpcCalls
+      rpcCalls: window.__chatV2ShopSmoke.rpcCalls,
+      fixture: window.__chatV2ShopSmoke.fixture
     }));
     assert.equal(initialMessageCount, 1,
       "les messages existants du fil boutique doivent être lisibles sans les RPC de curseur de la migration complémentaire: " + JSON.stringify(initialDebug));
