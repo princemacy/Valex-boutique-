@@ -262,7 +262,7 @@ async function checkDeepLinkBootDoesNotWaitForSession(browser) {
     try {
       await page.waitForFunction(() => {
         const pending = document.querySelector("#view")?.innerText.includes("Vérification de votre session…");
-        const allowedRoutes = ["#/devenir-vendeur", "#/compte", "#/tableau-de-bord"];
+        const allowedRoutes = ["#/devenir-vendeur", "#/compte", "#/compte/infos", "#/tableau-de-bord"];
         return !pending && allowedRoutes.includes(location.hash);
       }, null, { timeout: 15000 });
     } catch (error) {
