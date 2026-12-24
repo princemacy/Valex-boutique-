@@ -485,9 +485,13 @@ p{margin:0}
 }
 @media(prefers-reduced-motion:reduce){#modal.va-video-publish .modal__box{animation:none}}
 
-.toast{position:fixed;left:50%;bottom:calc(var(--tab-h) + 16px + env(safe-area-inset-bottom,0px));z-index:100;transform:translate(-50%,190%);background:var(--ink);color:#FFFCF7;padding:11px 17px;border-radius:12px;font-size:14px;font-weight:500;box-shadow:var(--sh-3);max-width:calc(100vw - 32px);display:flex;align-items:center;gap:9px;transition:transform .48s var(--ease-back)}
+.toast{position:fixed;left:50%;bottom:calc(var(--tab-h) + 16px + env(safe-area-inset-bottom,0px));z-index:100;transform:translate(-50%,190%);background:#FFFCF7;color:var(--ink);border:1px solid #E7DED3;padding:11px 16px;border-radius:12px;font-size:13.5px;font-weight:650;line-height:1.45;box-shadow:var(--sh-3);max-width:min(440px,calc(100vw - 32px));display:flex;align-items:center;gap:9px;transition:transform .32s ease,background .18s,border-color .18s,color .18s}
 .toast.on{transform:translate(-50%,0)}
-.toast .ic{width:17px;height:17px;flex:0 0 auto;color:var(--mango)}
+.toast .ic{width:18px;height:18px;flex:0 0 auto;color:currentColor}
+.toast--error{background:#FFF1EF;color:#8A201A;border-color:#F1C4BF}
+.toast--success{background:#EDF8F1;color:#17613B;border-color:#B9E1C8}
+.toast--info{background:#FFFCF7;color:var(--ink);border-color:#E7DED3}
+@media(prefers-reduced-motion:reduce){.toast{transition:none!important}}
 
 /* --- PWA : banniere d'installation et etat hors ligne --- */
 .installbar{position:fixed;left:10px;right:10px;bottom:calc(var(--tab-h) + 10px + env(safe-area-inset-bottom,0px));z-index:96;display:flex;align-items:center;gap:10px;background:#FFFCF7;border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh-3);padding:10px 12px;max-width:440px;margin:0 auto}

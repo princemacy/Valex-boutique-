@@ -23,7 +23,7 @@ test("la page principale charge ses styles et images depuis des assets statiques
   const css = readSite("app.css");
   const sw = readSite("sw.js");
   const headers = readSite("_headers");
-  assert.ok(html.includes('href="/app.css?v=20261223-qg-login1"'));
+  assert.ok(html.includes('href="/app.css?v=20261224-contextual-toast1"'));
   assert.ok(!html.includes("<style>"));
   assert.ok(!html.includes("data:image/webp;base64,"));
   for (const key of ["b_fond", "basket", "r_chaussures", "r_sacs", "r_tech", "r_beaute", "r_maison", "r_bebe", "r_autre"]) {
@@ -31,7 +31,7 @@ test("la page principale charge ses styles et images depuis des assets statiques
   }
   assert.ok(css.includes("--pine:#FF6A00"));
   assert.ok(css.includes(".feed__list:has(>.feed__empty)"));
-  assert.ok(sw.includes('"/app.css?v=20261223-qg-login1"'));
+  assert.ok(sw.includes('"/app.css?v=20261224-contextual-toast1"'));
   assert.ok(sw.includes("valex-static-v96"));
   assert.ok(headers.includes("/app.css"));
   assert.ok(headers.includes("max-age=86400"));
@@ -486,14 +486,34 @@ test("les publicités utilisent des images accessibles sans légendes visibles",
   assert.doesNotMatch(js, /insertAdjacentHTML|outerHTML\s*=/);
 });
 
-test("les erreurs utilisateur sont neutres et les logs masques", () => {
+test("les erreurs utilisateur sont masquées puis affichées dans une alerte rouge", () => {
   const html = site("index.html");
   assert.match(html, /const id='VX-'/);
   assert.match(html, /\[masque\]/);
-  assert.match(html, /toast\(displayMsg\+' Code '\+id\+'\.'\)/);
+  assert.match(html, /toast\(displayMsg\+' Code '\+id\+'\.',\s*'error'\)/);
   assert.doesNotMatch(html, /toast\(raw\)/);
 });
 
+
+test("les erreurs du site et du portefeuille utilisent des alertes rouges contextuelles", () => {
+  const html = site("index.html");
+  const css = site("app.css");
+  const walletHtml = site("buyer-wallet.html");
+  const walletJs = site("buyer-wallet.js");
+
+  assert.match(html, /role="status" aria-live="polite" aria-atomic="true"/);
+  assert.match(html, /function toastKind\(message,requested\)/);
+  assert.match(html, /toast\(displayMsg\+' Code '\+id\+'\.',\s*'error'\)/);
+  assert.match(css, /\.toast--error\{[^}]*background:#FFF1EF/s);
+  assert.match(css, /\.toast--success\{[^}]*background:#EDF8F1/s);
+  assert.doesNotMatch(css, /\.toast\{[^}]*background:var\(--ink\)/s);
+  assert.match(walletHtml, /toast--info/);
+  assert.match(walletHtml, /aria-live="polite" aria-atomic="true"/);
+  assert.match(walletHtml, /\.toast\.toast--error\{[^}]*background:#FFF1EF/s);
+  assert.match(walletJs, /function toastKind\(message,requested\)/);
+  assert.match(walletJs, /e\.setAttribute\('role',type==='error'\?'alert':'status'\)/);
+  assert.match(walletJs, /e\.classList\.add\('toast--'\+type\)/);
+});
 
 test("le kreyòl reste la langue initiale sans bouton visible de changement de langue", () => {
   const html = site("index.html");
@@ -1597,7 +1617,7 @@ test("VAlex transmet le moyen choisi au checkout Kobara sans second choix", () =
   assert.ok(natcashButton.includes("NatCash"), "NatCash reste disponible comme destination de retrait enregistrée");
   assert.match(natcashButton, /hidden/);
   assert.match(wallet, /location\.href=d\.payment_url/);
-  assert.match(page, /buyer-wallet\.js\?v=20261220-kobara-primary1/);
+  assert.match(page, /buyer-wallet\.js\?v=20261224-contextual-toast1/);
   assert.match(wallet, /NatCash · Indisponible pour le moment/);
 });
 
@@ -2318,7 +2338,7 @@ test("la recharge acheteur récupère une session Kobara avec la même clé avan
   assert.ok(edge.includes('idempotencyKey=crypto.randomUUID()'));
   assert.ok(wallet.includes("response.clone().json()"));
   assert.ok(wallet.includes("serverMessage||data?.error||error.message"));
-  assert.ok(page.includes("buyer-wallet.js?v=20261220-kobara-primary1"));
+  assert.ok(page.includes("buyer-wallet.js?v=20261224-contextual-toast1"));
 });
 
 
