@@ -49,8 +49,9 @@ BEGIN
     RAISE EXCEPTION 'Un jeton mal formé ne doit pas révéler de profil';
   END IF;
 
-  -- Bob accepts. Both memberships must be active, and a retry by Bob is idempotent.
-  PERFORM set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222222', false);
+  -- Nina accepts. Both memberships must be active, and a retry by Nina is idempotent.
+  -- This explicit invitation is allowed even though Nina disabled unsolicited first messages.
+  PERFORM set_config('request.jwt.claim.sub', '33333333-3333-4333-8333-333333333333', false);
   v_thread := public.chat_invite_accept(v_token);
   v_retry := public.chat_invite_accept(v_token);
   IF v_thread IS NULL OR v_retry IS DISTINCT FROM v_thread THEN
@@ -61,7 +62,7 @@ BEGIN
   WHERE thread_id = v_thread
     AND user_id IN (
       '11111111-1111-4111-8111-111111111111',
-      '22222222-2222-4222-8222-222222222222'
+      '33333333-3333-4333-8333-333333333333'
     )
     AND accepted = true
     AND left_at IS NULL;
@@ -69,8 +70,8 @@ BEGIN
     RAISE EXCEPTION 'Les deux participants doivent être membres actifs et acceptés';
   END IF;
 
-  -- A different account cannot reuse Bob's invitation.
-  PERFORM set_config('request.jwt.claim.sub', '33333333-3333-4333-8333-333333333333', false);
+  -- A different, unblocked account cannot reuse Nina's invitation.
+  PERFORM set_config('request.jwt.claim.sub', '66666666-6666-4666-8666-666666666666', false);
   v_rejected := false;
   BEGIN
     PERFORM public.chat_invite_accept(v_token);
@@ -88,7 +89,7 @@ BEGIN
   UPDATE public.chat_invites
   SET expires_at = now() - interval '1 minute'
   WHERE token_hash = extensions.digest(convert_to(v_second_token, 'UTF8'), 'sha256');
-  PERFORM set_config('request.jwt.claim.sub', '33333333-3333-4333-8333-333333333333', false);
+  PERFORM set_config('request.jwt.claim.sub', '44444444-4444-4444-8444-444444444444', false);
   v_rejected := false;
   BEGIN
     PERFORM public.chat_invite_accept(v_second_token);
