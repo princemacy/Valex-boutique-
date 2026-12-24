@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: feature/valex-auth-email-alignment-20261207
+          ref: main
       - uses: actions/setup-node@v4
         with:
           node-version: 22
