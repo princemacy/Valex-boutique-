@@ -131,10 +131,10 @@ test("le module garde les envois idempotents et utilise le stockage privé chat-
 test("la PWA précache les fichiers Chat V2 avec un cache invalidé et synchronisé au Worker", () => {
   const sw = read("site/sw.js");
   const worker = read("site/_worker.js");
-  assert.match(sw, /valex-static-v98/);
+  assert.match(sw, /valex-static-v99/);
   assert.match(sw, /account-messaging\.css\?v=20261224-chatlayout2/);
   assert.match(sw, /chat-v2\.js\?v=20261224-chat-v2b/);
-  assert.match(worker, /valex-static-v98/);
+  assert.match(worker, /valex-static-v99/);
   assert.match(worker, /account-messaging\.css\?v=20261224-chatlayout2/);
   assert.match(worker, /chat-v2\.js\?v=20261224-chat-v2b/);
 });
