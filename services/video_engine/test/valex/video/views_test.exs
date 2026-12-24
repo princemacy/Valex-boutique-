@@ -37,7 +37,6 @@ defmodule Valex.Video.ViewsTest do
     :ok
   end
 
-
   defmodule BlockingRPC do
     def count(%{"id" => id}, _authorization) do
       owner = Application.get_env(:valex_video_engine, :test_owner)
@@ -52,14 +51,16 @@ defmodule Valex.Video.ViewsTest do
   test "a task timeout releases the active slot and replies to its batch" do
     Application.put_env(:valex_video_engine, :rpc_adapter, BlockingRPC)
     event_id = "20000000-0000-4000-8000-000000000099"
+
     event = %{
       "id" => event_id,
       "visitor" => "10000000-0000-4000-8000-000000000001"
     }
 
-    caller = Task.async(fn ->
-      Valex.Video.Views.process([event], "Bearer test-user-token")
-    end)
+    caller =
+      Task.async(fn ->
+        Valex.Video.Views.process([event], "Bearer test-user-token")
+      end)
 
     rpc_pid =
       try do
