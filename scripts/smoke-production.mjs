@@ -1101,7 +1101,7 @@ async function checkChatV2ShopThreadCompatibility(browser) {
   try {
     await page.setContent('<!doctype html><html lang="fr"><head><meta charset="utf-8"></head><body></body></html>');
     await page.evaluate(async ({ moduleSource, userId, threadId }) => {
-      const state = { inserted: [], rpcCalls: [], errors: [], removed: false };
+      const state = { inserted: [], rpcCalls: [], errors: [], queries: [], removed: false };
       window.__chatV2ShopSmoke = state;
       const values = new Map([["valex_draft_" + threadId, "Bonjour Boutique"]]);
       Object.defineProperty(window, "sessionStorage", {
@@ -1137,6 +1137,7 @@ async function checkChatV2ShopThreadCompatibility(browser) {
         }
         if (q.table === "chat_messages") {
           if (q.selection === "client_msg_id") {
+            state.queries.push({ table: q.table, selection: q.selection, filters: q.filters, limitValue: q.limitValue });
             return { data: null, error: { code: "PGRST204", message: "Could not find the 'client_msg_id' column in the schema cache" } };
           }
           let rows = messages.slice();
@@ -1145,6 +1146,7 @@ async function checkChatV2ShopThreadCompatibility(browser) {
           if (q.lt) rows = rows.filter((row) => Number(row[q.lt.key]) < Number(q.lt.value));
           if (q.ordering) rows.sort((a, b) => q.ordering.ascending ? Number(a.id) - Number(b.id) : Number(b.id) - Number(a.id));
           if (Number.isFinite(q.limitValue)) rows = rows.slice(0, q.limitValue);
+          state.queries.push({ table: q.table, selection: q.selection, filters: q.filters, ordering: q.ordering, limitValue: q.limitValue, count: rows.length, ids: rows.map((row) => row.id) });
           return { data: rows, error: null };
         }
         return { data: [], error: null };
@@ -1216,8 +1218,14 @@ async function checkChatV2ShopThreadCompatibility(browser) {
     await page.locator("#vchat2Input").waitFor({ state: "visible", timeout: 5000 });
     assert.equal(await page.locator("#vchat2Input").inputValue(), "Bonjour Boutique",
       "un brouillon créé par l'ancien parcours doit être restauré dans le fil boutique V2");
-    assert.equal(await page.locator(".vchat2-message").count(), 1,
-      "les messages existants du fil boutique doivent être lisibles sans les RPC de curseur de la migration complémentaire");
+    const initialMessageCount = await page.locator(".vchat2-message").count();
+    const initialDebug = await page.evaluate(() => ({
+      queries: window.__chatV2ShopSmoke.queries,
+      markup: document.getElementById("vchat2Messages") && document.getElementById("vchat2Messages").innerHTML,
+      rpcCalls: window.__chatV2ShopSmoke.rpcCalls
+    }));
+    assert.equal(initialMessageCount, 1,
+      "les messages existants du fil boutique doivent être lisibles sans les RPC de curseur de la migration complémentaire: " + JSON.stringify(initialDebug));
 
     await page.locator("#vchat2Send").click();
     await page.waitForFunction(() => window.__chatV2ShopSmoke.inserted.length === 1, null, { timeout: 5000 });
