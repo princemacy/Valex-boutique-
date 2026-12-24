@@ -65,6 +65,26 @@ test("les règles du premier message, les blocages et les accusés sont appliqu�
   assert.match(migration, /pg_catalog, public, auth, private, pg_temp/i);
 });
 
+test("la boîte de réception Chat V2 ne rebascule pas vers l'ancien écran et charge ses données", () => {
+  const module = read("site/chat-v2.js");
+  assert.equal(
+    (module.match(/Promise\\.resolve\\(ctx\\.sb\\.rpc\\("chat_touch_presence"\\)\\)\\.catch/g) || []).length,
+    2,
+    "les deux contrôles de présence doivent gérer le thenable Supabase via Promise.resolve"
+  );
+  assert.doesNotMatch(module, /ctx\\.sb\\.rpc\\("chat_touch_presence"\\)\\.catch/);
+  const start = module.indexOf("async function loadData(signal, requestId)");
+  const end = module.indexOf("function getRows()", start);
+  assert.ok(start >= 0 && end > start, "chargement de la boîte de réception trouvé");
+  const loader = module.slice(start, end);
+  assert.match(loader, /const inboxQuery = withAbortSignal\\(ctx\\.sb\\.rpc\\("chat_inbox"\\), signal\\)/);
+  assert.match(loader, /Promise\\.all\\(\\[inboxQuery, legacyRequest\\]\\)/);
+  assert.match(loader, /requestId !== inboxRequest/);
+  assert.doesNotMatch(loader, /const inboxRequest/);
+  assert.doesNotMatch(module, /await loadData\\(\\);/);
+  assert.match(module, /await refreshInbox\\(\\);/);
+});
+
 test("le module garde les envois idempotents et utilise le stockage privé chat-media", () => {
   const module = read("site/chat-v2.js");
   assert.match(module, /client_msg_id/);
@@ -88,10 +108,10 @@ test("le module garde les envois idempotents et utilise le stockage privé chat-
 test("la PWA précache les fichiers Chat V2 avec un cache invalidé et synchronisé au Worker", () => {
   const sw = read("site/sw.js");
   const worker = read("site/_worker.js");
-  assert.match(sw, /valex-static-v97/);
+  assert.match(sw, /valex-static-v98/);
   assert.match(sw, /account-messaging\.css\?v=20261224-chatlayout2/);
   assert.match(sw, /chat-v2\.js\?v=20261224-chat-v2b/);
-  assert.match(worker, /valex-static-v97/);
+  assert.match(worker, /valex-static-v98/);
   assert.match(worker, /account-messaging\.css\?v=20261224-chatlayout2/);
   assert.match(worker, /chat-v2\.js\?v=20261224-chat-v2b/);
 });
