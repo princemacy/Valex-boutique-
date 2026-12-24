@@ -373,7 +373,7 @@ export async function addContact(ctx) {
           || profile.username
           || "Un membre VAlex";
         const message = "Bonjour ! " + inviterName +
-          " vous invite à discuter avec cette personne sur VAlex. Ouvrez ce lien, créez votre compte ou connectez-vous, puis acceptez l’invitation : " +
+          " vous invite à discuter sur VAlex. Ouvrez ce lien, créez votre compte ou connectez-vous, puis acceptez l’invitation : " +
           inviteUrl;
         const whatsappUrl = "https://wa.me/?text=" + encodeURIComponent(message);
 
