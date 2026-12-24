@@ -562,6 +562,25 @@ export async function openThread(ctx, threadId) {
   let recordedFile = null;
   let stopped = false;
   let receipts = [];
+  let clientMessageIdSupported = null;
+  let messageCursorRpcsAvailable = true;
+
+  async function supportsClientMessageId() {
+    if (clientMessageIdSupported !== null) return clientMessageIdSupported;
+    const probe = await ctx.sb.from("chat_messages").select("client_msg_id").limit(0);
+    if (!probe.error) {
+      clientMessageIdSupported = true;
+      return true;
+    }
+    const message = String(probe.error.message || "");
+    const code = String(probe.error.code || "");
+    if (code === "42703" || code === "PGRST204" || (/client_msg_id/i.test(message) && /(column|schema cache|does not exist|not found)/i.test(message))) {
+      clientMessageIdSupported = false;
+      console.info("[VAlex chat v2] client_msg_id absent; compatibilité avec le schéma de messagerie actuel activée.");
+      return false;
+    }
+    throw probe.error;
+  }
 
   function updateComposerState() {
     const locked = blocked || waitingForReply;
@@ -703,14 +722,36 @@ export async function openThread(ctx, threadId) {
   }
 
   async function markVisibleMessages() {
-    if (!messages.length || document.visibilityState === "hidden") return;
+    if (!messages.length || document.visibilityState === "hidden" || !messageCursorRpcsAvailable) return;
     const visibleId = Number(messages[messages.length - 1].id);
     if (!visibleId) return;
-    await Promise.all([
-      ctx.sb.rpc("chat_mark_delivered_until", { p_thread: threadId, p_message_id: visibleId }),
-      ctx.sb.rpc("chat_mark_read_until", { p_thread: threadId, p_message_id: visibleId })
-    ]);
-    await refreshReceipts();
+    try {
+      const results = await Promise.all([
+        ctx.sb.rpc("chat_mark_delivered_until", { p_thread: threadId, p_message_id: visibleId }),
+        ctx.sb.rpc("chat_mark_read_until", { p_thread: threadId, p_message_id: visibleId })
+      ]);
+      const missingRpc = results.some((result) => {
+        if (!result || !result.error) return false;
+        const code = String(result.error.code || "");
+        const message = String(result.error.message || "");
+        return code === "PGRST202" || code === "42883" ||
+          (/(chat_mark_delivered_until|chat_mark_read_until)/i.test(message) &&
+           /(function|rpc|schema cache|does not exist|not found)/i.test(message));
+      });
+      if (missingRpc) {
+        // The optional receipts migration may not be applied yet. Keep the thread readable.
+        messageCursorRpcsAvailable = false;
+        console.info("[VAlex chat v2] RPC de lecture/livraison absentes; le fil reste lisible.");
+        return;
+      }
+      if (results.some((result) => result && result.error)) {
+        console.warn("[VAlex chat v2] accusés de lecture/livraison indisponibles", results.filter((result) => result && result.error));
+        return;
+      }
+      await refreshReceipts();
+    } catch (error) {
+      console.warn("[VAlex chat v2] accusés de lecture/livraison", error);
+    }
   }
 
   async function loadInitial() {
@@ -940,7 +981,14 @@ export async function openThread(ctx, threadId) {
       return;
     }
 
-    const clientMessageId = getClientMessageId(text, file);
+    let clientMessageId = null;
+    try {
+      if (await supportsClientMessageId()) clientMessageId = getClientMessageId(text, file);
+    } catch (error) {
+      fileNote.textContent = "Impossible de vérifier la compatibilité de l'envoi. Réessayez dans un instant.";
+      ctx.fail(error, "Envoi du message");
+      return;
+    }
     const fingerprint = [text, file && file.name || "", file && file.size || 0, file && file.lastModified || 0].join("|");
     let uploadedPath = null;
     sendButton.disabled = true;
@@ -969,7 +1017,6 @@ export async function openThread(ctx, threadId) {
       const row = {
         thread_id: threadId,
         sender_id: user.id,
-        client_msg_id: clientMessageId,
         kind,
         body: text,
         attachment_bucket: file ? "chat-media" : null,
@@ -977,8 +1024,10 @@ export async function openThread(ctx, threadId) {
         attachment_mime: attachmentMime,
         attachment_size_bytes: file ? uploadFile.size : null
       };
+      if (clientMessageId) row.client_msg_id = clientMessageId;
       const inserted = await ctx.sb.from("chat_messages").insert(row).select("*").single();
       if (inserted.error) {
+        if (!clientMessageId) throw inserted.error;
         // A timeout may occur after the database has committed. Resolve the
         // same client_msg_id before asking the user to send anything again.
         const duplicate = await ctx.sb.from("chat_messages").select("*")
@@ -990,7 +1039,7 @@ export async function openThread(ctx, threadId) {
         }
       }
 
-      sessionStorage.removeItem(pendingKey);
+      if (clientMessageId) sessionStorage.removeItem(pendingKey);
       input.value = "";
       input.style.height = "auto";
       fileInput.value = "";
@@ -1000,7 +1049,9 @@ export async function openThread(ctx, threadId) {
     } catch (error) {
       // A lost HTTP response may hide a successful commit. Keep the uploaded
       // object rather than deleting an attachment that a committed message uses.
-      fileNote.textContent = "Envoi impossible. Vérifiez votre connexion puis réessayez.";
+      fileNote.textContent = clientMessageId
+        ? "Envoi impossible. Vérifiez votre connexion puis réessayez."
+        : "Envoi non confirmé. Vérifiez d'abord si le message apparaît dans la conversation avant de le renvoyer.";
       ctx.fail(error, "Envoi du message");
     } finally {
       const locked = blocked || waitingForReply;
