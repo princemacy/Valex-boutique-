@@ -51,6 +51,7 @@ test("les règles du premier message, les blocages et les accusés sont appliqu�
 test("le module garde les envois idempotents et utilise le stockage privé chat-media", () => {
   const module = read("site/chat-v2.js");
   assert.match(module, /client_msg_id/);
+  assert.match(module, /const legacyDraftKey = "valex_draft_" \+ threadId/);
   assert.match(module, /async function search\(currentRequest\)/);
   assert.match(module, /valex_chat_v2_pending_/);
   assert.match(module, /storage\.from\("chat-media"\)\.upload/);

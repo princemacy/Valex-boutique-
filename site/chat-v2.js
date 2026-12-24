@@ -823,6 +823,13 @@ export async function openThread(ctx, threadId) {
     input.style.height = "auto";
     input.style.height = Math.min(112, input.scrollHeight) + "px";
   });
+  const legacyDraftKey = "valex_draft_" + threadId;
+  const legacyDraft = sessionStorage.getItem(legacyDraftKey);
+  if (legacyDraft) {
+    input.value = legacyDraft;
+    sessionStorage.removeItem(legacyDraftKey);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
   input.addEventListener("focus", () => setTimeout(() => { box.scrollTop = box.scrollHeight; }, 100));
   document.getElementById("vchat2Attach").addEventListener("click", () => fileInput.click());
   fileInput.addEventListener("change", () => {

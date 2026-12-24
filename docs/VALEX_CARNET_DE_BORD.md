@@ -1380,4 +1380,4 @@ Aucune migration, donnée de compte/commande, transaction, solde ou paiement ré
 - **Aucune migration supplémentaire requise pour cette correction de routage :** les RPC et les tables Chat V2 sont déjà présentes en production. La migration complémentaire de la PR #404 reste non appliquée et sert aux fonctions V2 complémentaires.
 - **Test de régression :** test ajouté pour les quatre parcours vendeur/acheteur et le fallback des anciens liens. Il doit échouer sur le code non corrigé puis réussir après le correctif.
 - Aucun message réel, conversation réelle, compte, fichier, solde ou paiement n'a été créé ou modifié. Les contrôles de Supabase ont été en lecture seule.
-- État : portage Chat V2 recalé sur le main post-#406; correction du routage en cours, sans fusion ni déploiement.
+- État : le code du portage comprend désormais les quatre redirections vers Chat V2, le fallback sécurisé des anciens liens et la restauration des brouillons; le test de régression doit passer en CI avant fusion. Aucun déploiement ni migration de production.

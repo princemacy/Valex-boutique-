@@ -6526,7 +6526,7 @@ V.orders=async function(){
     (['pending','confirmed'].includes(o.status)?'<button class="btn btn--sm btn--danger" data-oa="cancel" data-o="'+attr(o.id)+'">Refuser</button>':'')+
     '</div></div>';}).join('')
     :'<div class="card"><div class="empty"><div class="empty__ic">'+ico('cart')+'</div><h3>Rien ici</h3><p>'+(t==='pending'?'Les nouvelles commandes arrivent ici. Vous serez prévenu par la cloche.':'Aucune commande dans cet onglet.')+'</p></div></div>';
-  $$('[data-chato]').forEach(b=>b.onclick=async ()=>{ const {data:cid,error}=await sb.rpc('seller_open_conversation',{p_order:b.dataset.chato}); if(error)return fail(error,'Message'); go('#/messages/'+cid); });
+  $$('[data-chato]').forEach(b=>b.onclick=async ()=>{ const {data:cid,error}=await sb.rpc('seller_open_conversation',{p_order:b.dataset.chato}); if(error)return fail(error,'Message'); go('#/messages/v2-'+cid); });
   $$('[data-oa]').forEach(b=>b.onclick=async ()=>{
     const a=b.dataset.oa; let code=null, note=null;
     if(a==='deliver'){
@@ -7104,7 +7104,7 @@ async function startChat(draft){
     if(!shop)return toast('Ouvrez la page de la boutique pour lui écrire.');
     const {data:cid,error}=await sb.rpc('open_conversation',{p_shop:shop,p_product:product,p_order:order}); if(error)throw error;
     if(draft)sessionStorage.setItem('valex_draft_'+cid,draft);
-    go('#/messages/'+cid);
+    go('#/messages/v2-'+cid);
   }catch(e){ fail(e,'Message'); }
 }
 
@@ -7160,7 +7160,7 @@ V.newMessage=async function(){
         const {data:cid,error:openError}=await sb.rpc('open_conversation',{p_shop:shop.id,p_product:null,p_order:null});
         if(openError)throw openError;
         sessionStorage.setItem('valex_inb','msg');
-        go('#/messages/'+cid);
+        go('#/messages/v2-'+cid);
       }catch(e){ b.disabled=false; fail(e,'Nouvelle conversation'); }
     }));
   };
@@ -7240,7 +7240,11 @@ V.inbox=async function(id){
 
 V.chat=async function(cid){
   const {data:c,error}=await sb.from('conversations').select('*').eq('id',cid).maybeSingle();
-  if(error||!c){ topbar('back',{title:'Conversation'}); this.set('<div class="card"><div class="empty"><h3>Conversation introuvable</h3><p>Elle est privée : seuls ses deux participants peuvent l’ouvrir.</p></div></div>'); return; }
+  if(error||!c){
+    // Les RPC open_conversation et seller_open_conversation retournent des IDs chat_threads.
+    // Les anciens liens /messages/<uuid> peuvent donc pointer vers un fil V2.
+    if(/^[0-9a-f-]{36}$/i.test(String(cid||'')) && typeof V.chatV2==='function') return V.chatV2(cid);
+    topbar('back',{title:'Conversation'}); this.set('<div class="card"><div class="empty"><h3>Conversation introuvable</h3><p>Elle est privée : seuls ses deux participants peuvent l’ouvrir.</p></div></div>'); return; }
   const asSeller=Boolean(S.shop&&c.shop_id===S.shop.id);
   const {data:s}=await sb.from('shops').select('name,slug,logo_url').eq('id',c.shop_id).maybeSingle();
   const name=asSeller?(c.buyer_name||'Client'):((s||{}).name||'Boutique');
@@ -8215,7 +8219,7 @@ V.orders=async function(){
     (o.st==='pending'?'<button class="btn btn--sm btn--danger" data-oa="cancel" data-o="'+attr(o.id)+'">Annuler</button>':'')+
     '</div></div>';}).join('')
     :'<div class="card"><div class="empty"><div class="empty__ic">'+ico('cart')+'</div><h3>Rien ici</h3><p>'+(t==='pending'?'Les nouvelles commandes arrivent ici. Vous serez prévenu par la cloche.':'Aucune commande dans cet onglet.')+'</p></div></div>';
-  $$('[data-chato]').forEach(b=>b.onclick=async ()=>{ const {data:cid,error}=await sb.rpc('seller_open_conversation',{p_order:b.dataset.chato}); if(error)return fail(error,'Message'); go('#/messages/'+cid); });
+  $$('[data-chato]').forEach(b=>b.onclick=async ()=>{ const {data:cid,error}=await sb.rpc('seller_open_conversation',{p_order:b.dataset.chato}); if(error)return fail(error,'Message'); go('#/messages/v2-'+cid); });
   $$('[data-oa]').forEach(b=>b.onclick=async ()=>{
     const a=b.dataset.oa; let code=null, note=null;
     if(a==='deliver'){ if(!await ask({title:'Code de réception',body:'<p>Demandez au client son code à 6 chiffres, une fois l\'article remis.</p><div class="field" style="margin:10px 0 0"><input type="text" id="dC" inputmode="numeric" maxlength="6" placeholder="000000" style="font-size:22px;letter-spacing:6px;text-align:center"></div>',ok:'Valider'}))return; code=($('#dC')||{}).value; }
