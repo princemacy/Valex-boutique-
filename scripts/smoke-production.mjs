@@ -1308,12 +1308,88 @@ async function checkSellerEntry(browser) {
   assert.deepEqual(errors, [], "seller signup entry should not throw JavaScript errors");
   await context.close();
 }
+async function checkChatV2MobileComposerLayout(browser) {
+  const context = await browser.newContext({ viewport: { width: 360, height: 800 } });
+  const page = await context.newPage();
+  try {
+    const css = readFileSync(new URL("../site/account-messaging.css", import.meta.url), "utf8");
+    const viewportSource = readFileSync(new URL("../site/chat-viewport.js", import.meta.url), "utf8");
+    await page.setContent(`<!doctype html><html lang="fr"><head><meta charset="utf-8">
+      <style>
+        html,body{margin:0;width:100%;height:100%;overflow:hidden}
+        #shell{position:fixed;inset:0;display:flex;flex-direction:column;overflow:hidden}
+        #topbar{height:58px;flex:0 0 58px}
+        .main{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden;padding:0}
+        #view{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+        .vchat2-thread-head{height:64px}
+        .vchat2-message-list{background:#eee}
+        .vchat2-composer textarea{height:42px}
+      </style>
+      <style>${css}</style></head><body class="inchat">
+      <div id="shell"><header id="topbar"></header><main class="main"><div id="view">
+        <section class="vchat2-thread">
+          <header class="vchat2-thread-head">Discussion</header>
+          <div class="vchat2-message-list" id="vchat2Messages"></div>
+          <div class="vchat2-composer" id="vchat2Composer">
+            <button type="button">Photo</button><textarea id="vchat2Input"></textarea>
+            <button type="button" id="vchat2Send" class="vchat2-send"><svg class="vchat2-send-icon" viewBox="0 0 24 24"></svg></button>
+          </div>
+        </section>
+      </div></main></div></body></html>`);
+    await page.evaluate(() => {
+      const listeners = new Map();
+      const vv = {
+        height: 800,
+        offsetTop: 0,
+        addEventListener(name, fn) {
+          if (!listeners.has(name)) listeners.set(name, new Set());
+          listeners.get(name).add(fn);
+        },
+        removeEventListener(name, fn) { listeners.get(name)?.delete(fn); },
+        dispatch(name) { (listeners.get(name) || []).forEach((fn) => fn()); }
+      };
+      Object.defineProperty(window, "visualViewport", { configurable: true, value: vv });
+      window.__testViewport = vv;
+    });
+    await page.addScriptTag({ content: viewportSource });
+    await page.waitForFunction(() => getComputedStyle(document.getElementById("shell")).height === "800px");
+    const before = await page.evaluate(() => {
+      const shell = document.getElementById("shell").getBoundingClientRect();
+      const list = document.getElementById("vchat2Messages").getBoundingClientRect();
+      const composer = document.getElementById("vchat2Composer").getBoundingClientRect();
+      return { shellBottom: shell.bottom, listHeight: list.height, composerBottom: composer.bottom };
+    });
+    assert.ok(Math.abs(before.composerBottom - before.shellBottom) <= 1,
+      "le composeur doit rester collé au bas du viewport visible avant ouverture du clavier");
+
+    await page.evaluate(() => {
+      window.__testViewport.height = 430;
+      window.__testViewport.dispatch("resize");
+    });
+    await page.waitForFunction(() => getComputedStyle(document.getElementById("shell")).height === "430px");
+    const after = await page.evaluate(() => {
+      const shell = document.getElementById("shell").getBoundingClientRect();
+      const list = document.getElementById("vchat2Messages").getBoundingClientRect();
+      const composer = document.getElementById("vchat2Composer").getBoundingClientRect();
+      return { shellBottom: shell.bottom, listHeight: list.height, composerBottom: composer.bottom };
+    });
+    assert.ok(Math.abs(after.composerBottom - after.shellBottom) <= 1,
+      "le composeur doit rester juste au-dessus du clavier quand visualViewport rétrécit");
+    assert.ok(after.listHeight < before.listHeight,
+      "la zone des messages doit se réduire pour laisser la place au clavier et au composeur");
+  } finally {
+    await context.close();
+  }
+}
+
+
 const browser = await chromium.launch({ headless: true });
 try {
   await waitForAppReady(browser);
   await checkProductCompositionStability(browser);
   await checkChatV2ContactSearch(browser);
   await checkChatV2ShopThreadCompatibility(browser);
+  await checkChatV2MobileComposerLayout(browser);
   const viewports = [
     { width: 360, height: 800, mobile: true },
     { width: 384, height: 854, mobile: true },
