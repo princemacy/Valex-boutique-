@@ -3164,15 +3164,15 @@ test("les tarifs Publisite deviennent des accordéons accessibles et le fichier 
   const css = site("app.css");
   const sw = site("sw.js");
 
-  assert.match(html, /publisite-enhancements\\.js\\?v=20261224-publisite1/);
-  assert.match(enhancement, /function enhancePriceTables\\(\\)/);
-  assert.match(enhancement, /details\\.className = "card ad-rate-item"/);
-  assert.match(enhancement, /summary\\.className = "card__h"/);
-  assert.match(enhancement, /status\\.setAttribute\\("aria-live", "polite"\\)/);
-  assert.match(enhancement, /status\\.textContent = "Fichier sélectionné : " \\+ file\\.name/);
-  assert.match(enhancement, /Page VAlex de destination/);
-  assert.match(css, /\\.ad-rate-list\\{display:grid/);
-  assert.match(css, /\\.ad-rate-item\\[open\\]>summary::after/);
-  assert.match(sw, /valex-static-v97/);
-  assert.match(sw, /publisite-enhancements\\.js\\?v=20261224-publisite1/);
+  assert.ok(html.includes("publisite-enhancements.js?v=20261224-publisite1"));
+  assert.ok(enhancement.includes("function enhancePriceTables()"));
+  assert.ok(enhancement.includes('details.className = "card ad-rate-item"'));
+  assert.ok(enhancement.includes('summary.className = "card__h"'));
+  assert.ok(enhancement.includes('status.setAttribute("aria-live", "polite")'));
+  assert.ok(enhancement.includes('status.textContent = "Fichier sélectionné : " + file.name'));
+  assert.ok(enhancement.includes("Page VAlex de destination"));
+  assert.ok(css.includes(".ad-rate-list{display:grid"));
+  assert.ok(css.includes(".ad-rate-item[open]>summary::after"));
+  assert.ok(sw.includes("valex-static-v97"));
+  assert.ok(sw.includes("publisite-enhancements.js?v=20261224-publisite1"));
 });
