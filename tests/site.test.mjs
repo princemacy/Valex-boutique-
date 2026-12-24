@@ -495,6 +495,27 @@ test("les erreurs utilisateur sont neutres et les logs masques", () => {
 });
 
 
+test("les erreurs du site et du portefeuille utilisent des alertes rouges contextuelles", () => {
+  const html = site("index.html");
+  const css = site("app.css");
+  const walletHtml = site("buyer-wallet.html");
+  const walletJs = site("buyer-wallet.js");
+
+  assert.match(html, /role="status" aria-live="polite" aria-atomic="true"/);
+  assert.match(html, /function toastKind\\(message,requested\\)/);
+  assert.match(html, /toast\\(displayMsg\\+' Code '\\+id\\+'\\.','error'\\)/);
+  assert.match(css, /\\.toast--error\\{[^}]*background:#FFF1EF/s);
+  assert.match(css, /\\.toast--success\\{[^}]*background:#EDF8F1/s);
+  assert.doesNotMatch(css, /\\.toast\\{[^}]*background:var\\(--ink\\)/s);
+
+  assert.match(walletHtml, /toast--info/);
+  assert.match(walletHtml, /aria-live="polite" aria-atomic="true"/);
+  assert.match(walletHtml, /\\.toast\\.toast--error\\{[^}]*background:#FFF1EF/s);
+  assert.match(walletJs, /function toastKind\\(message,requested\\)/);
+  assert.match(walletJs, /e\\.setAttribute\\('role',type==='error'\\?'alert':'status'\\)/);
+  assert.match(walletJs, /e\\.classList\\.add\\('toast--'\\+type\\)/);
+});
+
 test("le kreyòl reste la langue initiale sans bouton visible de changement de langue", () => {
   const html = site("index.html");
   const locale = site("locale.js");
