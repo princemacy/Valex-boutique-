@@ -107,6 +107,10 @@ test("catalog v2 supports prefix search, AI tags, delivery filters and expanded 
   assert.match(html, /data-sort=/);
   assert.match(html, /p_delivery_24h/);
   assert.match(html, /p_free_delivery/);
+  assert.equal((html.match(/q\.addEventListener\('focus'/g) || []).length, 2);
+  assert.match(html, /function categoryMatches\(term\)/);
+  assert.match(html, /searchTimer=setTimeout/);
+  assert.ok(html.includes("max-height:330px"));
   const publish = read("site/publication-2-etapes.js");
   assert.match(publish, /search_tags: searchTags/);
   const ai = read("supabase/functions/valex-ai/index.ts");
