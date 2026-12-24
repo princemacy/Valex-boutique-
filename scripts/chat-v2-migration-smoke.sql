@@ -156,6 +156,9 @@ DECLARE
   v_rejected boolean := false;
   v_message_id bigint;
 BEGIN
+  -- The previous seller-to-seller scenario intentionally ended as Seller Beta.
+  -- Restore the expected identity explicitly so the tests remain independent.
+  PERFORM set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
   v_thread := public.chat_start_direct('22222222-2222-4222-8222-222222222222');
 
   SELECT accepted INTO v_recipient_accepted
