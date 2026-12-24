@@ -440,6 +440,29 @@ body.inchat .msg-download{display:inline-block;margin:3px 0 4px;color:var(--pine
 .vchat2-private-note{display:flex;align-items:flex-start;gap:8px;margin:14px 2px 0;color:var(--ink-3);font-size:11.5px;line-height:1.5}
 .vchat2-private-note svg{width:16px;height:16px;flex:0 0 16px;color:var(--pine-3)}
 .vchat2-shop-link{display:inline-flex;margin:12px 2px 0;color:var(--pine-3);font-size:12px;font-weight:750;text-decoration:underline;text-underline-offset:3px}
+.vchat2-invite-trigger{padding:0;border:0;background:transparent;font:inherit;cursor:pointer}
+.vchat2-invite-trigger:disabled{opacity:.55;cursor:wait}
+.vchat2-invite-feedback{margin:12px 0 0}
+.vchat2-invite-feedback:empty{display:none}
+.vchat2-invite-card{display:flex;flex-direction:column;gap:10px;padding:17px;border:1px solid var(--line);border-radius:17px;background:var(--card);color:var(--ink)}
+.vchat2-invite-card>strong,.vchat2-invite-card h1{margin:0;color:var(--ink);font-family:var(--ff-d);font-size:19px;font-weight:850;letter-spacing:-.025em;line-height:1.2}
+.vchat2-invite-card p{margin:0;color:var(--ink-3);font-size:12.5px;line-height:1.55}
+.vchat2-invite-actions{display:flex;flex-wrap:wrap;gap:9px}
+.vchat2-invite-whatsapp,.vchat2-invite-copy,.vchat2-invite-accept{min-height:43px;display:inline-flex;align-items:center;justify-content:center;padding:0 15px;border:1px solid var(--pine);border-radius:12px;background:var(--pine);color:#fff;font:inherit;font-size:13px;font-weight:800;text-decoration:none;cursor:pointer}
+.vchat2-invite-copy,.vchat2-invite-secondary{border-color:var(--line);background:var(--sunk);color:var(--ink)}
+.vchat2-invite-url{width:100%;min-width:0;padding:10px 11px;border:1px solid var(--line);border-radius:10px;background:var(--sunk);color:var(--ink);font:inherit;font-size:11px}
+.vchat2-invite-status{color:var(--ink-3);font-size:11.5px;line-height:1.45}
+.vchat2-invite-page{width:min(100%,560px);margin:0 auto;padding:26px 0 44px}
+.vchat2-invite-person{align-items:center;margin-top:12px;padding:24px;text-align:center}
+.vchat2-invite-person .vchat2-avatar{width:66px;height:66px;font-size:23px}
+.vchat2-invite-person>div{display:flex;flex-direction:column;gap:4px;align-items:center}
+.vchat2-invite-person h1{font-size:22px}
+.vchat2-invite-person>div p{color:var(--pine-3);font-weight:700}
+.vchat2-invite-person>p{max-width:42ch}
+.vchat2-invite-accept{width:100%;margin-top:4px}
+.vchat2-invite-accept:disabled{opacity:.6;cursor:wait}
+.vchat2-invite-footnote{margin:13px 5px;color:var(--ink-3);font-size:11px;line-height:1.5;text-align:center}
+.vchat2-invite-secondary{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:11px;color:var(--ink);text-decoration:none;font-size:12px;font-weight:700}
 .vchat2-empty{display:flex;align-items:center;flex-direction:column;gap:7px;padding:28px 18px;border:1px dashed var(--line);border-radius:16px;background:var(--card);text-align:center;color:var(--ink-3)}
 .vchat2-empty strong{color:var(--ink);font-size:15px}
 .vchat2-empty p{max-width:42ch;margin:0;font-size:12px;line-height:1.55}
