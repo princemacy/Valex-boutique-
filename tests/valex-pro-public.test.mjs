@@ -60,6 +60,6 @@ test("les états du paiement Pro restent lisibles sur mobile", () => {
 });
 
 test("les assets Pro utilisent une version distincte pour invalider le cache PWA", () => {
-  assert.match(html, /valex-pro-public\\.js\\?v=20261224-wallet-checkout1/);
-  assert.match(html, /valex-pro-public\\.css\\?v=20261224-wallet-checkout1/);
+  assert.ok(html.includes("valex-pro-public.js?v=20261224-wallet-checkout1"));
+  assert.ok(html.includes("valex-pro-public.css?v=20261224-wallet-checkout1"));
 });
