@@ -954,6 +954,8 @@ test("les pages publiques n'annoncent plus le paiement à la livraison", () => {
   assert.doesNotMatch(manifest, /paiement à la livraison/i);
   assert.match(html, /Paiement centralisé VAlex/);
   assert.doesNotMatch(html, /paiement à la livraison/i);
+  assert.doesNotMatch(html, /le client vous paie directement/);
+  assert.match(html, /paiement centralisé VAlex, avec le moyen affiché au checkout/);
   assert.doesNotMatch(html, /Commandez et payez à la livraison/);
   assert.match(html, /Boutique approuvée/);
   assert.doesNotMatch(html, /Boutique validée/);
