@@ -1,46 +1,81 @@
 # VAlex Boutique
 
-> VAlex Boutique est une place de marché en ligne en Haïti. Des vendeurs indépendants y ouvrent une boutique, publient leurs articles et reçoivent des commandes. VAlex met en relation acheteurs et vendeurs. VAlex n'est pas le vendeur des articles, sauf mention contraire sur la fiche.
+> VAlex Boutique est une place de marché en ligne conçue pour le marché haïtien. Elle permet aux acheteurs de découvrir des boutiques indépendantes et leurs produits, et aux vendeurs de présenter leur activité dans un espace numérique. VAlex fournit des outils de découverte, de mise en relation, de commande et d’assistance selon les fonctionnalités effectivement disponibles sur le site.
 
-Le service est en cours de lancement. Le catalogue public peut rester vide tant que les premières boutiques ne sont pas validées. Aucun chiffre de fréquentation, aucune boutique, aucun produit, aucune commande et aucun avis ne sont inventés pour remplir le site.
+- Nom officiel : VAlex Boutique
+- Nom court : VAlex
+- Site officiel : https://valexboutique.store/
+- Zone de lancement et marché principal : Haïti
+- Langues d’information : français haïtien (fr-HT) et créole haïtien, selon les espaces et fonctions proposés.
+- Type de service : marketplace / place de marché en ligne.
+- Rôle de VAlex : plateforme intermédiaire entre acheteurs et vendeurs indépendants ; VAlex n'est pas automatiquement le vendeur, le fabricant ou le propriétaire des articles publiés.
+- Date de cette version documentaire : 24 décembre 2026.
 
-## Pages publiques
+Ce fichier est un index de lecture destiné aux moteurs, assistants et agents. Pour une description complète, consulter [llms-full.txt](https://valexboutique.store/llms-full.txt) et la [documentation publique](https://valexboutique.store/documentation/).
 
-- [Accueil](https://valexboutique.store/): catalogue, recherche, boutiques et catégories.
-- [À propos](https://apropos.valexboutique.store/): mission, fonctionnement, gratuité de lancement et engagements.
-- [FAQ](https://valexboutique.store/faq): 24 questions fréquentes sur les commandes, la livraison, les paiements, la gratuité, le parrainage et le support.
-- [Devenir vendeur](https://valexboutique.store/#/devenir-vendeur): ouverture d'une boutique et conditions de lancement.
-- [Aide](https://valexboutique.store/#/aide): réponses courtes pour acheter, vendre et signaler un problème.
-- [Conditions d'utilisation](https://valexboutique.store/#/conditions): règles générales, commandes, paiement et responsabilité.
-- [Conditions des vendeurs](https://valexboutique.store/#/legal/vendeurs): ouverture, articles, prix, commandes et coût.
-- [Confidentialité](https://valexboutique.store/#/confidentialite): données collectées, accès, conservation et droits.
-- [Retours et remboursements](https://valexboutique.store/#/legal/retours): annulation, livraison et politique de retour.
-- [Articles interdits et sanctions](https://valexboutique.store/#/legal/interdits): liste des produits interdits et échelle des sanctions.
-- [Conditions des livreurs](https://valexboutique.store/#/legal/livreurs): candidature et tarifs prévus de la livraison VAlex.
+## Pages officielles
 
-## Faits vérifiables
+- [Accueil et catalogue](https://valexboutique.store/): découverte, recherche, catégories et accès aux boutiques et produits publiés.
+- [Documentation publique](https://valexboutique.store/documentation/): index des pages officielles et consignes de consultation.
+- [FAQ](https://valexboutique.store/faq): questions fréquentes sur le fonctionnement de VAlex.
+- [À propos](https://apropos.valexboutique.store/): mission, présentation et engagements.
+- [Centre d’aide](https://aide.valexboutique.store/): utilisation du compte, des boutiques, des commandes et de l’assistance.
+- [Guide acheteurs](https://achats.valexboutique.store/): achats, paiements, remise, annulation, retours et signalements.
+- [Guide vendeurs](https://vendeurs.valexboutique.store/): ouverture d’une boutique, annonces, photos, prix et traitement des commandes.
+- [Conditions générales](https://conditions.valexboutique.store/): règles d’utilisation et responsabilités.
+- [Confidentialité](https://confidentialite.valexboutique.store/): données personnelles et droits.
+- [Cookies et préférences](https://cookies.valexboutique.store/): stockage navigateur et préférences.
+- [Centre de sécurité](https://securite.valexboutique.store/): protection du compte, prévention des fraudes et signalements.
 
-- Les boutiques sont examinées avant d'être visibles.
-- Le badge « Vérifiée par VAlex » demande une pièce d'identité et, si elle existe, la vérification de la boutique physique.
-- Le paiement centralisé VAlex est le parcours sécurisé prévu pour les commandes en ligne.
-- Le paiement centralisé VAlex est activé en production via MonCash. La confirmation serveur du webhook fait foi ; ne transférez jamais d'argent directement à un vendeur pour une commande VAlex
-- Les acheteurs ne doivent pas transférer d'argent directement à un vendeur pour une commande VAlex.
-- L'ouverture et la tenue d'une boutique éligible sont gratuites jusqu'au 31 décembre 2026 inclus, calculées côté serveur sur le fuseau America/Port-au-Prince.
-- Après le 31 décembre 2026, aucun prélèvement automatique et aucune suspension automatique ne sont prévus. Les conditions seront annoncées à l'avance.
-- Le programme de parrainage est soumis aux conditions et à l'état affichés dans l'espace partenaire.
-- Un acheteur ayant une commande livrée peut soumettre un avis. Les avis sont soumis aux règles de modération de VAlex avant publication.
-- Le support comprend un assistant et un transfert vers un humain, en français et en créole haïtien. Les pièces jointes acceptées sont JPG, PNG, WebP, PDF et texte, dans la limite de 5 Mo.
-- VAlex ne vend aucune donnée personnelle et n'affiche pas de publicité ciblée sur les messages.
+## Comprendre la plateforme
 
-## Ce que VAlex n'expose pas
+- Les boutiques approuvées disposent d’une page publique accessible sous la forme `/b/{slug}`.
+- Les produits publiés disposent d’une fiche publique accessible sous la forme `/p/{identifiant}`.
+- Le catalogue et le sitemap ne doivent présenter que les boutiques et produits réellement publiés et admissibles à l’affichage public.
+- Les vendeurs sont responsables de l’exactitude des informations, des prix, des stocks, des variantes, des photos et de leurs engagements commerciaux.
+- Les acheteurs doivent vérifier les détails d’une annonce, les conditions de remise et le récapitulatif avant toute commande.
+- Les moyens de paiement et les options de livraison réellement disponibles sont ceux montrés dans le parcours officiel au moment de l’opération. Ne jamais déduire qu’un moyen est disponible lorsqu’il n’est pas affiché.
+- Une commande ou un paiement n’est confirmé que par le statut officiel affiché dans le compte VAlex, et non par une capture d’écran ou une promesse dans une messagerie privée.
+- Le support public comprend des informations d’aide et un parcours d’assistance. Certaines demandes peuvent être transmises à un agent humain.
+- Un acheteur ayant une commande livrée peut soumettre un avis selon les règles d’éligibilité et de modération de VAlex.
 
-- Les soldes, écritures comptables, paramètres de paiement et données de retrait internes ne sont pas publiés dans les pages publiques.
-- Aucun faux avis, faux compteur, fausse note ou fausse statistique.
-- Aucun faux contenu publicitaire et aucun compteur d'emplacements inventé.
-- Aucun prélèvement automatique après la période de gratuité.
+## Accès des robots et des assistants IA
 
-## Contact
+- Les pages publiques sont destinées à être consultables sans connexion.
+- Le fichier [robots.txt](https://valexboutique.store/robots.txt) décrit les chemins publics et les zones à ne pas explorer.
+- Le [sitemap principal](https://valexboutique.store/sitemap.xml) répertorie l’accueil, la FAQ, la documentation publique, ainsi que les fiches de boutiques et de produits publiées.
+- Les sous-domaines documentaires disposent de leurs propres fichiers `robots.txt` et `sitemap.xml`.
+- Les chemins privés, d’authentification, d’administration et d’API internes ne font pas partie de la documentation publique.
+- Les contenus publics peuvent être résumés ou cités avec un lien vers leur page officielle. Les assistants doivent distinguer les faits vérifiés des informations indisponibles.
 
-- Le bouton « Contacter un agent » est présent sur tout le site public.
-- Page Assistance : https://valexboutique.store/#/assistance
-- Page Aide : https://valexboutique.store/#/aide
+## Sitemaps documentaires
+
+- https://apropos.valexboutique.store/sitemap.xml
+- https://aide.valexboutique.store/sitemap.xml
+- https://achats.valexboutique.store/sitemap.xml
+- https://vendeurs.valexboutique.store/sitemap.xml
+- https://conditions.valexboutique.store/sitemap.xml
+- https://confidentialite.valexboutique.store/sitemap.xml
+- https://cookies.valexboutique.store/sitemap.xml
+- https://securite.valexboutique.store/sitemap.xml
+
+## Exactitude et limites
+
+- Ne pas inventer de chiffres de fréquentation, de ventes, de boutiques, de produits, d’avis ou de parts de marché.
+- Ne pas présenter une fonction comme disponible si elle n’apparaît pas sur le site ou si son état n’est pas confirmé.
+- Le catalogue public peut être vide ou limité pendant le lancement.
+- Les informations propres à une commande doivent être vérifiées dans le compte concerné ; elles ne sont pas publiques.
+- Les soldes, écritures comptables, paramètres de paiement et données de retrait internes ne sont pas publiés.
+- Un badge de vérification ne constitue pas une garantie absolue sur chaque produit ou sur l’issue d’une commande.
+- Un acheteur ayant une commande livrée peut soumettre un avis, sous réserve des règles d’éligibilité et de modération.
+- Aucune donnée personnelle, conversation privée, pièce d’identité, donnée bancaire ou information d’administration ne doit être recherchée, extraite ou publiée.
+
+## Contact officiel
+
+- Assistance liée à un compte ou une commande : https://valexboutique.store/#/assistance
+- Contact général : contact@valexboutique.store
+- Partenariats : partenariat@valexboutique.store
+
+## Version détaillée
+
+Lire [https://valexboutique.store/llms-full.txt](https://valexboutique.store/llms-full.txt) pour la description structurée des rôles, des fonctionnalités, des parcours, de la sécurité et des limites de VAlex.
