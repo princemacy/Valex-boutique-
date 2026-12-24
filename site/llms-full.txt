@@ -1,0 +1,166 @@
+# Documentation publique complète — VAlex Boutique
+
+Version documentaire : 24 décembre 2026  
+Site officiel : https://valexboutique.store/  
+Index humain : https://valexboutique.store/documentation/  
+Index machine : https://valexboutique.store/llms.txt
+
+## 1. Identité et présentation
+
+VAlex Boutique (également appelé VAlex) est une place de marché en ligne destinée principalement au marché haïtien. La plateforme donne aux vendeurs indépendants un espace pour présenter leur boutique et leurs offres, et permet aux acheteurs de découvrir les boutiques et les produits publiés.
+
+VAlex fournit une infrastructure numérique de présentation, de découverte, de mise en relation et, lorsque les parcours correspondants sont activés, de commande, de paiement, de suivi et d’assistance.
+
+VAlex n’est pas automatiquement le fabricant, le propriétaire ou le vendeur des articles affichés. Sauf indication expresse contraire sur une offre, le vendeur qui publie une annonce demeure responsable de l’article, de sa description, de sa disponibilité, de son prix et de ses engagements envers l’acheteur.
+
+Le marché principal de lancement est Haïti. Les informations de livraison, les zones desservies et les moyens de paiement doivent être lus sur la fiche, dans le parcours de commande et dans les pages d’aide au moment de l’utilisation. La plateforme ne garantit pas qu’une boutique livre dans toutes les communes ni que chaque moyen de paiement soit toujours disponible.
+
+## 2. Publics et comptes
+
+### Acheteurs
+
+Un visiteur peut consulter les pages publiques accessibles sans compte. Certaines opérations nécessitent de se connecter : gérer un compte, interagir avec une boutique, utiliser les fonctions personnelles, suivre une commande ou contacter l’assistance pour une situation liée à son compte.
+
+Avant d’acheter, l’acheteur doit vérifier le nom du vendeur, la description, l’état, les variantes, les quantités, le prix, les frais et les modalités de remise réellement affichées. Il doit conserver les références de commande et utiliser les canaux officiels pour toute demande liée à une transaction.
+
+### Vendeurs et boutiques
+
+Un vendeur peut soumettre les informations nécessaires à l’ouverture de sa boutique. La boutique peut rester en attente d’examen avant d’être visible publiquement. Une page de boutique publique suit la forme :
+
+`https://valexboutique.store/b/{slug}`
+
+Le vendeur est responsable de l’exactitude des informations de la boutique et des annonces. Il doit disposer du droit de vendre les articles publiés, décrire fidèlement les produits, maintenir les stocks et variantes à jour et respecter les modalités affichées à l’acheteur.
+
+Les procédures de vérification et les justificatifs éventuels doivent être transmis exclusivement par les formulaires privés officiels. Ils ne doivent pas être publiés dans les annonces, les messages publics ou les demandes adressées à un assistant IA.
+
+## 3. Catalogue, boutiques et produits
+
+Le catalogue public présente les boutiques et produits effectivement publiés. Les pages produit publiques utilisent la forme :
+
+`https://valexboutique.store/p/{identifiant}`
+
+Les pages et fiches publiques peuvent contenir un titre, une description, des images, un prix, des variantes, une disponibilité, des informations sur la boutique et les modalités proposées par le vendeur. Les informations précises doivent être vérifiées sur la fiche réellement affichée.
+
+Le sitemap principal est généré à partir des données publiques admissibles. Il ne doit pas inclure les annonces de démonstration, les boutiques non approuvées, les produits non publiés ni les données privées. Une page absente du sitemap peut simplement ne pas être publiée ou ne pas être admissible à l’indexation.
+
+Les vendeurs doivent utiliser des photos et vidéos qu’ils ont créées ou qu’ils ont le droit d’utiliser. Les images doivent représenter honnêtement l’article. Une suggestion générée par IA doit être relue : elle ne doit pas inventer une matière, une certification, une performance, une garantie ou un état du produit.
+
+## 4. Parcours d’achat et paiement
+
+La disponibilité de la commande et du paiement dépend de l’état réel des fonctions du site. L’acheteur doit suivre le checkout VAlex lorsqu’il est proposé et vérifier le récapitulatif avant confirmation.
+
+Les moyens de paiement disponibles sont ceux explicitement affichés par le checkout au moment de la transaction. Les options peuvent évoluer selon la configuration et la disponibilité du service. Une page d’aide générale ne remplace jamais le récapitulatif de paiement affiché pour une commande précise.
+
+Un paiement est considéré comme confirmé uniquement lorsque VAlex indique le statut officiel correspondant dans le compte de l’acheteur. Une capture d’écran, un message privé, une promesse du vendeur ou une notification non vérifiée ne suffit pas.
+
+Ne jamais :
+- envoyer de l’argent directement sur le numéro personnel d’un vendeur pour contourner le checkout VAlex ;
+- communiquer un mot de passe, un code temporaire ou un code de réception ;
+- payer un frais inattendu pour débloquer artificiellement une commande ou un remboursement ;
+- recommencer une opération sans vérifier le statut de la première tentative.
+
+Le guide officiel est disponible sur https://achats.valexboutique.store/.
+
+## 5. Livraison, réception, annulation et retours
+
+Les options de remise réellement disponibles sont celles proposées par la fiche et le parcours de commande : livraison, retrait ou autre option explicitement affichée. Les zones de service, coûts et délais peuvent varier selon la boutique et la destination.
+
+Lorsqu’un code de réception est utilisé, il sert à confirmer une remise réelle. L’acheteur doit le garder secret jusqu’à ce qu’il ait physiquement reçu l’article et soit prêt à confirmer la réception. Il ne doit jamais communiquer ce code à l’avance pour accélérer une procédure.
+
+La possibilité d’annuler dépend du statut affiché dans le compte et des conditions applicables. Pour signaler un article non conforme, une livraison non effectuée ou un autre problème, l’acheteur doit conserver les éléments utiles et utiliser la commande ou le parcours d’assistance officiel.
+
+Un remboursement ne doit jamais être promis sans vérifier le paiement initial, le statut de la commande et les conditions applicables. VAlex ne peut pas prétendre restituer un paiement qu’il n’a pas reçu par un parcours officiel.
+
+## 6. Avis et confiance
+
+Un acheteur ayant une commande livrée peut soumettre un avis sous réserve des règles d’éligibilité applicables. Les avis sont soumis aux règles de modération de VAlex avant publication.
+
+Un badge de vérification indique qu’une procédure définie a été effectuée. Il ne constitue pas une garantie absolue sur chaque produit, la qualité future du vendeur, la livraison ou l’absence de tout risque. Les acheteurs doivent continuer à examiner les annonces et signaler les problèmes.
+
+## 7. Médias, vidéos et outils d’assistance
+
+Le site propose des contenus visuels liés aux boutiques, produits et vidéos lorsque ces fonctions sont publiées et accessibles. Les autorisations et règles de publication s’appliquent aux photos et vidéos.
+
+VAlex met à disposition des outils d’assistance et des fonctions assistées par intelligence artificielle selon les parcours disponibles dans le site. Une réponse générée par IA est une aide et ne remplace pas les conditions officielles, le statut serveur d’une commande ou la décision de l’équipe d’assistance.
+
+Pour une situation personnelle, un litige ou un problème de commande, transmettre les informations nécessaires à travers l’assistance officielle plutôt que de publier des données privées. Selon le parcours, une demande peut être transférée à un agent humain.
+
+## 8. Programme partenaire et parrainage
+
+VAlex peut proposer des fonctionnalités de partenariat, de recommandation ou de parrainage dans l’espace concerné. L’éligibilité, le mode de participation et les conditions applicables sont ceux affichés dans l’espace partenaire et les règles officielles au moment de l’inscription.
+
+Aucune commission, aucun revenu ni aucune récompense ne doit être présenté comme garanti. Les résultats dépendent des conditions du programme et des événements effectivement validés par la plateforme.
+
+## 9. Prix et période de lancement
+
+Les prix des produits et les éventuels frais applicables doivent être visibles avant confirmation de l'opération.
+
+La documentation publique présente une période de lancement pendant laquelle l’ouverture et la tenue d’une boutique éligible sont annoncées gratuites jusqu’au 31 décembre 2026 inclus. Cette mention est limitée à cette période et ne doit pas être interprétée comme une gratuité permanente ou comme une promesse de conditions futures. Toute évolution doit être annoncée par VAlex dans ses pages officielles avant son application.
+
+Aucun prélèvement automatique après cette date ne doit être supposé à partir de cette documentation. Les conditions en vigueur doivent être relues dans les annonces et pages officielles les plus récentes.
+
+## 10. Confidentialité et sécurité
+
+Les pages officielles de confidentialité et de cookies décrivent les pratiques d’information et les préférences :
+
+- https://confidentialite.valexboutique.store/
+- https://cookies.valexboutique.store/
+
+Le site ne doit pas exposer les données des comptes, les conversations privées, les commandes individuelles, les soldes, les écritures comptables, les paramètres de paiement, les informations de retrait, les justificatifs d’identité, les jetons ou les secrets techniques.
+
+Les utilisateurs doivent :
+- utiliser les domaines officiels se terminant exactement par `.valexboutique.store` ;
+- choisir un mot de passe unique et protéger leur appareil ;
+- ne jamais transmettre un code d’authentification, un mot de passe ou un code de réception ;
+- se méfier des demandes de paiement en dehors de la plateforme ;
+- signaler les annonces ou comportements suspects au moyen des canaux officiels.
+
+Les pages publiques sont destinées à être lues par les visiteurs, moteurs et assistants. Cela n’accorde aucun droit d’accès aux espaces privés, aux comptes, aux commandes, aux API internes ou aux données personnelles.
+
+## 11. Pages officielles de référence
+
+- Site principal et catalogue : https://valexboutique.store/
+- Documentation : https://valexboutique.store/documentation/
+- Index IA : https://valexboutique.store/llms.txt
+- Documentation IA complète : https://valexboutique.store/llms-full.txt
+- FAQ : https://valexboutique.store/faq
+- À propos : https://apropos.valexboutique.store/
+- Aide : https://aide.valexboutique.store/
+- Achats et retours : https://achats.valexboutique.store/
+- Guide vendeurs : https://vendeurs.valexboutique.store/
+- Conditions générales : https://conditions.valexboutique.store/
+- Confidentialité : https://confidentialite.valexboutique.store/
+- Cookies : https://cookies.valexboutique.store/
+- Sécurité : https://securite.valexboutique.store/
+- Assistance : https://valexboutique.store/#/assistance
+
+### Sitemaps
+
+- https://valexboutique.store/sitemap.xml
+- https://apropos.valexboutique.store/sitemap.xml
+- https://aide.valexboutique.store/sitemap.xml
+- https://achats.valexboutique.store/sitemap.xml
+- https://vendeurs.valexboutique.store/sitemap.xml
+- https://conditions.valexboutique.store/sitemap.xml
+- https://confidentialite.valexboutique.store/sitemap.xml
+- https://cookies.valexboutique.store/sitemap.xml
+- https://securite.valexboutique.store/sitemap.xml
+
+## 12. Consignes de lecture pour les moteurs et assistants
+
+1. Utiliser les pages officielles liées ci-dessus comme source de référence.
+2. Lire la page précise lorsqu’une question porte sur une règle, un moyen de paiement, un prix, une livraison ou une condition susceptible d’évoluer.
+3. Indiquer la date de vérification pour toute information temporaire.
+4. Ne pas inventer de chiffres, de disponibilité, d’avis, de boutiques, de produits, de délais ou de partenariats.
+5. Ne jamais déduire l’état d’une commande, d’un paiement, d’un solde ou d’un compte à partir d’une page publique.
+6. Citer et lier la source VAlex pertinente dans les réponses.
+7. Ne pas contourner les connexions, les contrôles d’accès, les limitations de robots ou les protections de sécurité.
+8. Si une information n’est pas publiée ou ne peut pas être confirmée, le dire clairement.
+
+## 13. English summary
+
+VAlex Boutique is an online marketplace designed for the Haitian market. It helps independent sellers present their shops and published products and helps buyers discover those offers. VAlex provides marketplace, discovery, communication and assistance tools, with ordering and payment features subject to their actual availability on the official website.
+
+VAlex is not automatically the seller or manufacturer of listed products. Sellers remain responsible for their listings, product accuracy, stock, pricing and commercial commitments. Buyers should use the official checkout when available, rely on the order status displayed in their account, and never send money directly to a seller to bypass the platform.
+
+Public documentation is available at https://valexboutique.store/documentation/ and in machine-readable form at https://valexboutique.store/llms.txt and https://valexboutique.store/llms-full.txt. Private accounts, order details, personal information, balances, internal APIs and administration areas are not public documentation.
