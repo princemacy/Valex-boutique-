@@ -130,12 +130,12 @@ export async function renderInbox(ctx) {
   let inboxController = null;
   let inboxRequest = 0;
   async function loadData(signal, requestId) {
-    const inboxRequest = withAbortSignal(ctx.sb.rpc("chat_inbox"), signal);
+    const inboxQuery = withAbortSignal(ctx.sb.rpc("chat_inbox"), signal);
     const legacyRequest = withAbortSignal(
       ctx.sb.from("conversations").select("*").order("last_at", { ascending: false }).limit(100),
       signal
     );
-    const [v2Result, legacyResult] = await Promise.all([inboxRequest, legacyRequest]);
+    const [v2Result, legacyResult] = await Promise.all([inboxQuery, legacyRequest]);
     if (signal.aborted || requestId !== inboxRequest) return;
     threads = Array.isArray(v2Result.data) ? v2Result.data : [];
     legacy = Array.isArray(legacyResult.data) ? legacyResult.data : [];
@@ -271,7 +271,7 @@ export async function renderInbox(ctx) {
     ctx.go("#/messages");
   });
   const touchPresence = () => {
-    if (!document.hidden) ctx.sb.rpc("chat_touch_presence").catch(() => {});
+    if (!document.hidden) Promise.resolve(ctx.sb.rpc("chat_touch_presence")).catch(() => {});
   };
   touchPresence();
   const presenceTimer = setInterval(touchPresence, 60000);
@@ -296,8 +296,7 @@ export async function renderInbox(ctx) {
             p_message_id: message.id
           });
         } catch (_) {}
-        await loadData();
-        renderRows();
+        await refreshInbox();
       })
       .subscribe();
   } catch (_) {}
@@ -913,7 +912,7 @@ export async function openThread(ctx, threadId) {
   }
 
   const touchPresence = () => {
-    if (!document.hidden) ctx.sb.rpc("chat_touch_presence").catch(() => {});
+    if (!document.hidden) Promise.resolve(ctx.sb.rpc("chat_touch_presence")).catch(() => {});
   };
   touchPresence();
   presenceTimer = setInterval(touchPresence, 60000);
