@@ -3227,7 +3227,7 @@ test("la documentation publique est découvrable par les moteurs et les assistan
   assert.ok(llms.includes("llms-full.txt"));
   assert.ok(full.includes("VAlex n’est pas automatiquement le fabricant"));
   assert.ok(full.includes("Consignes de lecture pour les moteurs et assistants"));
-  assert.ok(full.includes("Do not invent"));
+  assert.ok(full.includes("Ne pas inventer"));
   assert.ok(docs.includes('rel="canonical" href="https://valexboutique.store/documentation/"'));
   assert.ok(docs.includes('href="/llms-full.txt"'));
   assert.ok(docs.includes("Centre de sécurité"));
