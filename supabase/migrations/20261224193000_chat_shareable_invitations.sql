@@ -65,6 +65,9 @@ begin
     raise exception using errcode = '42501', message = 'Ce compte ne peut pas créer d’invitation.';
   end if;
 
+  -- Serialize invitation creation so concurrent taps cannot bypass the daily limit.
+  perform pg_advisory_xact_lock(hashtextextended('chat_invite_create:' || v_inviter::text, 0));
+
   if (
     select count(*)
     from public.chat_invites i
@@ -142,7 +145,6 @@ as $function$
 declare
   v_invitee uuid := auth.uid();
   v_invite public.chat_invites%rowtype;
-  v_inviter_blocked boolean;
   v_direct_key text;
   v_thread uuid;
 begin
@@ -170,7 +172,7 @@ begin
 
   if not exists (
     select 1 from public.profiles p
-    where p.id = v_inviter and not coalesce(p.is_blocked, false)
+    where p.id = v_invite.inviter_id and not coalesce(p.is_blocked, false)
   ) or not exists (
     select 1 from public.profiles p
     where p.id = v_invitee and not coalesce(p.is_blocked, false)
