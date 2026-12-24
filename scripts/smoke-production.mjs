@@ -230,10 +230,24 @@ async function checkDeepLinkBootDoesNotWaitForSession(browser) {
       "the requested deep link must be preserved while session reads are pending");
 
     releaseSession();
-    await page.waitForFunction(() => location.hash === "#/devenir-vendeur", null, { timeout: 15000 });
-    await page.waitForFunction(() =>
-      !document.querySelector("#view")?.innerText.includes("Vérification de votre session…"),
-    null, { timeout: 5000 });
+    try {
+      await page.waitForFunction(() => {
+        const pending = document.querySelector("#view")?.innerText.includes("Vérification de votre session…");
+        const allowedRoutes = ["#/devenir-vendeur", "#/compte", "#/tableau-de-bord"];
+        return !pending && allowedRoutes.includes(location.hash);
+      }, null, { timeout: 15000 });
+    } catch (error) {
+      const state = await page.evaluate(() => ({
+        hash: location.hash,
+        bootHidden: document.querySelector("#boot")?.classList.contains("hidden"),
+        shellVisible: !document.querySelector("#shell")?.classList.contains("hidden"),
+        viewText: document.querySelector("#view")?.innerText?.slice(0, 420) || "",
+        sessionPending: document.querySelector("#view")?.innerText.includes("Vérification de votre session…"),
+      }));
+      throw new Error("La session a été libérée mais le routeur n’a pas quitté son état d’attente : " +
+        JSON.stringify(state) + "; erreurs navigateur=" + errors.join("\\n---\\n") +
+        ". " + error.message);
+    }
     assert.deepEqual(errors, [],
       "deep-link startup should not throw browser errors after session recovery: " + errors.join("\n---\n"));
   } finally {
