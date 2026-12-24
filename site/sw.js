@@ -34,7 +34,7 @@ const PRECACHE = [
   "/icon-512.png",
   "/favicon-32.png",
   "/ads-core.mjs",
-  "/ads.js?v=20261222-overlay10",
+  "/ads.js?v=20261224-rotor",
   "/ads/valex-publicite-visibilite.svg",
   "/ads/valex-publicite-clients.svg",
   "/ads/valex-publicite-promotions.svg",
