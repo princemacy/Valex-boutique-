@@ -89,9 +89,9 @@ test("private conversations accept and safely render Excel and CSV attachments",
 });
 
 test("catalog v2 supports prefix search, AI tags, delivery filters and expanded categories", () => {
-  assert.match(migrationV2, /ADD COLUMN IF NOT EXISTS search_tags text\\[\\]/);
+  assert.ok(migrationV2.includes("ADD COLUMN IF NOT EXISTS search_tags text[]"));
   assert.match(migrationV2, /products_search_tags_gin_idx/);
-  assert.match(migrationV2, /CREATE OR REPLACE FUNCTION public\\.catalog_search_v2/);
+  assert.ok(migrationV2.includes("CREATE OR REPLACE FUNCTION public.catalog_search_v2"));
   assert.match(migrationV2, /SECURITY INVOKER/);
   assert.match(migrationV2, /p_delivery_24h boolean/);
   assert.match(migrationV2, /p_delivery_48h boolean/);
@@ -101,9 +101,9 @@ test("catalog v2 supports prefix search, AI tags, delivery filters and expanded 
   assert.match(migrationV2, /alimentation-boissons/);
   assert.match(migrationV2, /auto-pieces/);
   assert.match(migrationV2, /sport-fitness/);
-  assert.match(html, /char_length\\(btrim\\(p_text\\)\\) = 1/);
-  assert.match(html, /max-height:min\\(62vh,420px\\)/);
-  assert.match(html, /max-height:min\\(68vh,560px\\)/);
+  assert.ok(html.includes("char_length(btrim(p_text)) = 1"));
+  assert.ok(html.includes("max-height:min(62vh,420px)"));
+  assert.ok(html.includes("max-height:min(68vh,560px)"));
   assert.match(html, /data-sort=/);
   assert.match(html, /p_delivery_24h/);
   assert.match(html, /p_free_delivery/);
@@ -111,7 +111,7 @@ test("catalog v2 supports prefix search, AI tags, delivery filters and expanded 
   const publish = read("site/publication-2-etapes.js");
   const ai = read("supabase/functions/valex-ai/index.ts");
   const sw = read("site/sw.js");
-  assert.match(publish, /ctx\\.callAI\\("classify_product"/);
+  assert.ok(publish.includes('ctx.callAI("classify_product"'));
   assert.match(publish, /search_tags: searchTags/);
   assert.match(publish, /selected_category_label/);
   assert.match(ai, /search_tags/);
