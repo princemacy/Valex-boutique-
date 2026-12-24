@@ -1279,6 +1279,7 @@ const V={
      sous-rayon : ne pas les réinitialiser est ce qui distingue
      un vrai catalogue d'une simple grille. */
   async rayon(slug){
+    const routeToken=location.hash;
     const r=catBySlug(slug)||S.rayons[0];
     if(!r){go('#/explorer');return;}
     topbar('back',{title:r.label});
@@ -1296,13 +1297,20 @@ const V={
       '<label class="check" style="margin-top:11px"><input type="checkbox" id="fStock"> <span>Uniquement les articles disponibles</span></label>'+
       '</div></div><div id="res" style="margin-top:14px">'+skeleton(6)+'</div>');
 
+    // Capturer le conteneur de cette instance : aucune réponse tardive ne doit écrire dans une autre page.
+    const resultNode=$('#res');
+    let paintToken=0;
     async function paint(){
-      $('#res').innerHTML=skeleton(4);
+      const currentPaint=++paintToken;
+      if(location.hash!==routeToken||!resultNode?.isConnected)return;
+      resultNode.innerHTML=skeleton(4);
       let list=await fetchCatalog({rayon:r.slug,sub:f.sub||undefined,city:f.city||undefined,inStock:f.inStock,limit:60});
+      // Ignorer une réponse d'une ancienne route ou d'un filtre remplacé.
+      if(location.hash!==routeToken||!resultNode.isConnected||currentPaint!==paintToken)return;
       const px=p=>p.min_price_cents!=null?p.min_price_cents:p.base_price_cents;
       if(f.sort==='asc')list.sort((a,b)=>px(a)-px(b));
       if(f.sort==='desc')list.sort((a,b)=>px(b)-px(a));
-      $('#res').innerHTML=list.length?grid(list):'<p class="t-small">Rien ne correspond à ces filtres.</p>';
+      resultNode.innerHTML=list.length?grid(list):'<p class="t-small">Rien ne correspond à ces filtres.</p>';
       bindCards();
     }
     $$('.chip[data-s]').forEach(c=>c.onclick=()=>{f.sub=c.dataset.s;
