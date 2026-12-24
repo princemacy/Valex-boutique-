@@ -107,8 +107,8 @@ test("les identifiants retournés par open_conversation et seller_open_conversat
 
 test("les délais de chargement utilisent abortSignal lorsqu'il est disponible sans dépendre de cette méthode dans les clients simulés", () => {
   const module = read("site/chat-v2.js");
-  assert.match(module, /function withAbortSignal\\(query, signal\\)/);
-  assert.match(module, /typeof query\\.abortSignal === "function"/);
-  assert.match(module, /withAbortSignal\\(messageQuery, controller\\.signal\\)/);
-  assert.match(module, /withAbortSignal\\(ctx\\.sb\\.rpc\\("chat_inbox"\\), signal\\)/);
+  assert.ok(module.includes("function withAbortSignal(query, signal)"));
+  assert.ok(module.includes('typeof query.abortSignal === "function"'));
+  assert.ok(module.includes("withAbortSignal(messageQuery, controller.signal)"));
+  assert.ok(module.includes('withAbortSignal(ctx.sb.rpc("chat_inbox"), signal)'));
 });
