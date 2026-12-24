@@ -85,14 +85,14 @@
       });
     }
     async function buildSearchTags() {
-      var selected = cat() || {}, generated = [];
+      var selected = cat() || {}, parent = selected.parent_id ? (S.subs[selected.parent_id] || {}) : {}, generated = [];
       if (classificationFile && d.imgs.length && classificationPath === d.imgs[0].path) {
         try {
           var image = await imageForAI(classificationFile);
           var result = await ctx.callAI("classify_product", {
             title: d.title.trim(), details: d.description.trim(), image: image, language: "fr",
             selected_category_id: d.category_id, selected_category_label: selected.label || "",
-            selected_category_parent_label: selected.rootLabel || ""
+            selected_category_parent_label: parent.label || ""
           });
           if (result && result.error) throw new Error(String(result.error));
           if (result && Array.isArray(result.search_tags)) generated = result.search_tags;
@@ -102,7 +102,7 @@
         }
       }
       var titleWords = d.title.split(/[^a-z0-9à-ÿ]+/i).filter(function (word) { return word.length >= 3; });
-      var seeds = [d.title, selected.label || "", selected.rootLabel || ""].concat(titleWords);
+      var seeds = [d.title, selected.label || "", parent.label || ""].concat(titleWords);
       var tags = [], seen = new Set();
       generated.concat(seeds).forEach(function (value) {
         var tag = normalizeSearchTag(value);
