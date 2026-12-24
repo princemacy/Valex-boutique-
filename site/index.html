@@ -1292,7 +1292,7 @@ const V={
       '<span><strong>'+esc(r.label)+'</strong><span>'+subsOf(r.id).length+' sous-rayons</span></span></a>').join('')+'</div>'+
       '<div class="sechead"><h2>Tous les articles</h2></div><div id="res">'+skeleton(6)+'</div>');
     const q=$('#q');
-    q.addEventListener('input',()=>{const term=q.value.trim();if(term)go('#/recherche/'+encodeURIComponent(term));});
+    q.addEventListener('focus',()=>{if(!location.hash.startsWith('#/recherche/'))go('#/recherche/');});
     q.addEventListener('keydown',e=>{if(e.key==='Enter'&&q.value.trim())go('#/recherche/'+encodeURIComponent(q.value.trim()));});
     const list=await fetchCatalog({limit:60});
     if(location.hash!==routeToken)return;
