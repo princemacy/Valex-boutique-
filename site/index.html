@@ -27,7 +27,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=20261223-qg-login1">
 <link rel="stylesheet" href="/valex-pro-public.css?v=20261221-mobile-stack1">
-<link rel="stylesheet" href="/account-messaging.css?v=20261211-5"><link rel="stylesheet" href="/partner-dashboard.css?v=20261215-negotiation2">
+<link rel="stylesheet" href="/account-messaging.css?v=20261222-chat-v2a"><link rel="stylesheet" href="/partner-dashboard.css?v=20261215-negotiation2">
 <link rel="stylesheet" href="/loading-animations.css?v=20261222-nav-click1">
  <link rel="stylesheet" href="/navigation-haitienne.css?v=20261211-1">
 <link rel="stylesheet" href="/video-upload.css?v=20261222-upload-mobile-sticky1">
@@ -6526,7 +6526,7 @@ V.orders=async function(){
     (['pending','confirmed'].includes(o.status)?'<button class="btn btn--sm btn--danger" data-oa="cancel" data-o="'+attr(o.id)+'">Refuser</button>':'')+
     '</div></div>';}).join('')
     :'<div class="card"><div class="empty"><div class="empty__ic">'+ico('cart')+'</div><h3>Rien ici</h3><p>'+(t==='pending'?'Les nouvelles commandes arrivent ici. Vous serez prévenu par la cloche.':'Aucune commande dans cet onglet.')+'</p></div></div>';
-  $$('[data-chato]').forEach(b=>b.onclick=async ()=>{ const {data:cid,error}=await sb.rpc('seller_open_conversation',{p_order:b.dataset.chato}); if(error)return fail(error,'Message'); go('#/messages/'+cid); });
+  $$('[data-chato]').forEach(b=>b.onclick=async ()=>{ const {data:cid,error}=await sb.rpc('seller_open_conversation',{p_order:b.dataset.chato}); if(error)return fail(error,'Message'); go('#/messages/v2-'+cid); });
   $$('[data-oa]').forEach(b=>b.onclick=async ()=>{
     const a=b.dataset.oa; let code=null, note=null;
     if(a==='deliver'){
@@ -7104,7 +7104,7 @@ async function startChat(draft){
     if(!shop)return toast('Ouvrez la page de la boutique pour lui écrire.');
     const {data:cid,error}=await sb.rpc('open_conversation',{p_shop:shop,p_product:product,p_order:order}); if(error)throw error;
     if(draft)sessionStorage.setItem('valex_draft_'+cid,draft);
-    go('#/messages/'+cid);
+    go('#/messages/v2-'+cid);
   }catch(e){ fail(e,'Message'); }
 }
 
@@ -7115,6 +7115,32 @@ async function notifModule(){
   }
   return window.VAlexNotifications||null;
 }
+
+/* Chat V2 — le nouveau moteur cohabite avec le fil historique boutique. */
+let VChat2ModulePromise=null;
+function loadVChat2Module(){
+  if(!VChat2ModulePromise) VChat2ModulePromise=import('/chat-v2.js?v=20261222-chat-v2a');
+  return VChat2ModulePromise;
+}
+function VChat2Context(){
+  return {
+    sb, S, V, topbar, go, toast, fail, esc, attr, ico, fdt,
+    avatarImg, shopImg, shrink, ask,
+    render:(markup)=>V.set(markup)
+  };
+}
+V.chatV2AddContact=async function(){
+  const M=await loadVChat2Module();
+  return M.addContact(VChat2Context());
+};
+V.chatV2=async function(threadId){
+  const M=await loadVChat2Module();
+  return M.openThread(VChat2Context(),threadId);
+};
+V.chatV2Privacy=async function(){
+  const M=await loadVChat2Module();
+  return M.privacySettings(VChat2Context());
+};
 
 V.newMessage=async function(){
   topbar('back',{title:'Nouvelle conversation'});
@@ -7134,7 +7160,7 @@ V.newMessage=async function(){
         const {data:cid,error:openError}=await sb.rpc('open_conversation',{p_shop:shop.id,p_product:null,p_order:null});
         if(openError)throw openError;
         sessionStorage.setItem('valex_inb','msg');
-        go('#/messages/'+cid);
+        go('#/messages/v2-'+cid);
       }catch(e){ b.disabled=false; fail(e,'Nouvelle conversation'); }
     }));
   };
@@ -7188,9 +7214,37 @@ V.inbox=async function(id){
   }
 };
 
+/* Chat V2 : seuls les fils v2-* utilisent le nouveau modèle. Les conversations
+   historiques boutique et les notifications gardent leur chemin existant. */
+const _valexLegacyInbox=V.inbox;
+V.inbox=async function(id){
+  if(!S.user)return _valexLegacyInbox.call(this,id);
+  if(id){
+    const target=String(id).split('?')[0];
+    if(target==='nouveau'||target==='ajouter')return V.chatV2AddContact();
+    if(target==='boutique')return V.newMessage();
+    if(target==='parametres')return V.chatV2Privacy();
+    if(target.indexOf('v2-')===0)return V.chatV2(target.slice(3));
+  }
+  const tab=sessionStorage.getItem('valex_inb')||'msg';
+  if(!id&&tab==='msg'){
+    try{
+      const M=await loadVChat2Module();
+      return await M.renderInbox(VChat2Context());
+    }catch(error){
+      console.warn('[VAlex Chat V2] module indisponible, retour au fil historique',error);
+    }
+  }
+  return _valexLegacyInbox.call(this,id);
+};
+
 V.chat=async function(cid){
   const {data:c,error}=await sb.from('conversations').select('*').eq('id',cid).maybeSingle();
-  if(error||!c){ topbar('back',{title:'Conversation'}); this.set('<div class="card"><div class="empty"><h3>Conversation introuvable</h3><p>Elle est privée : seuls ses deux participants peuvent l’ouvrir.</p></div></div>'); return; }
+  if(error||!c){
+    // Les RPC open_conversation et seller_open_conversation retournent des IDs chat_threads.
+    // Les anciens liens /messages/<uuid> peuvent donc pointer vers un fil V2.
+    if(/^[0-9a-f-]{36}$/i.test(String(cid||'')) && typeof V.chatV2==='function') return V.chatV2(cid);
+    topbar('back',{title:'Conversation'}); this.set('<div class="card"><div class="empty"><h3>Conversation introuvable</h3><p>Elle est privée : seuls ses deux participants peuvent l’ouvrir.</p></div></div>'); return; }
   const asSeller=Boolean(S.shop&&c.shop_id===S.shop.id);
   const {data:s}=await sb.from('shops').select('name,slug,logo_url').eq('id',c.shop_id).maybeSingle();
   const name=asSeller?(c.buyer_name||'Client'):((s||{}).name||'Boutique');
@@ -8165,7 +8219,7 @@ V.orders=async function(){
     (o.st==='pending'?'<button class="btn btn--sm btn--danger" data-oa="cancel" data-o="'+attr(o.id)+'">Annuler</button>':'')+
     '</div></div>';}).join('')
     :'<div class="card"><div class="empty"><div class="empty__ic">'+ico('cart')+'</div><h3>Rien ici</h3><p>'+(t==='pending'?'Les nouvelles commandes arrivent ici. Vous serez prévenu par la cloche.':'Aucune commande dans cet onglet.')+'</p></div></div>';
-  $$('[data-chato]').forEach(b=>b.onclick=async ()=>{ const {data:cid,error}=await sb.rpc('seller_open_conversation',{p_order:b.dataset.chato}); if(error)return fail(error,'Message'); go('#/messages/'+cid); });
+  $$('[data-chato]').forEach(b=>b.onclick=async ()=>{ const {data:cid,error}=await sb.rpc('seller_open_conversation',{p_order:b.dataset.chato}); if(error)return fail(error,'Message'); go('#/messages/v2-'+cid); });
   $$('[data-oa]').forEach(b=>b.onclick=async ()=>{
     const a=b.dataset.oa; let code=null, note=null;
     if(a==='deliver'){ if(!await ask({title:'Code de réception',body:'<p>Demandez au client son code à 6 chiffres, une fois l\'article remis.</p><div class="field" style="margin:10px 0 0"><input type="text" id="dC" inputmode="numeric" maxlength="6" placeholder="000000" style="font-size:22px;letter-spacing:6px;text-align:center"></div>',ok:'Valider'}))return; code=($('#dC')||{}).value; }
