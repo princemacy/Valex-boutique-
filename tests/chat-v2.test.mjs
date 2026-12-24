@@ -19,7 +19,7 @@ test("Chat V2 est raccordé sans écraser les conversations boutique historiques
 test("deux comptes vendeurs propriétaires de boutiques peuvent se trouver et échanger dans les deux sens", () => {
   const fixture = read("scripts/chat-v2-migration-fixture.sql");
   const smoke = read("scripts/chat-v2-migration-smoke.sql");
-  const migration = read("supabase/migrations/20261220020000_chat_v2_contacts_privacy_first.sql");
+  const migration = read("supabase/migrations/20261224041108_chat_v2_contacts_privacy_first.sql");
   assert.match(fixture, /CREATE TABLE public\.shops/);
   assert.match(smoke, /DO \$seller_seller\$/);
   assert.match(smoke, /chat_search_contacts\('sellerbeta'\)/);
@@ -34,7 +34,7 @@ test("deux comptes vendeurs propriétaires de boutiques peuvent se trouver et é
 });
 
 test("la migration Chat V2 reste additive et protège la découverte des contacts", () => {
-  const migration = read("supabase/migrations/20261220020000_chat_v2_contacts_privacy_first.sql");
+  const migration = read("supabase/migrations/20261224041108_chat_v2_contacts_privacy_first.sql");
   assert.match(migration, /add column if not exists show_in_directory boolean not null default true/i);
   assert.match(migration, /add column if not exists client_msg_id uuid/i);
   assert.match(migration, /create unique index if not exists chat_messages_client_msg_id_uidx/i);
@@ -55,7 +55,7 @@ test("la migration Chat V2 reste additive et protège la découverte des contact
 });
 
 test("les règles du premier message, les blocages et les accusés sont appliqués côté serveur", () => {
-  const migration = read("supabase/migrations/20261220020000_chat_v2_contacts_privacy_first.sql");
+  const migration = read("supabase/migrations/20261224041108_chat_v2_contacts_privacy_first.sql");
   assert.match(migration, /create or replace function public\.chat_enforce_first_contact_limit\(\)/i);
   assert.match(migration, /create trigger zz_chat_enforce_first_contact_limit/i);
   assert.match(migration, /create or replace function public\.chat_mark_delivered_until/i);

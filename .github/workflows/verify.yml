@@ -42,7 +42,7 @@ jobs:
           BRANCH_REF="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
           git fetch --no-tags origin "$BRANCH_REF"
           mkdir -p "$GITHUB_WORKSPACE/supabase/migrations"
-          git show "FETCH_HEAD:supabase/migrations/20261220020000_chat_v2_contacts_privacy_first.sql" > "$GITHUB_WORKSPACE/supabase/migrations/20261220020000_chat_v2_contacts_privacy_first.sql"
+          git show "FETCH_HEAD:supabase/migrations/20261224041108_chat_v2_contacts_privacy_first.sql" > "$GITHUB_WORKSPACE/supabase/migrations/20261224041108_chat_v2_contacts_privacy_first.sql"
 
       - name: Installer Node.js
         uses: actions/setup-node@v4

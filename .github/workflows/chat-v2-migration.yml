@@ -42,7 +42,7 @@ jobs:
           BRANCH_REF="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
           git fetch --no-tags origin "$BRANCH_REF"
           mkdir -p "$GITHUB_WORKSPACE/supabase/migrations" "$GITHUB_WORKSPACE/scripts"
-          git show "FETCH_HEAD:supabase/migrations/20261220020000_chat_v2_contacts_privacy_first.sql" > "$GITHUB_WORKSPACE/supabase/migrations/20261220020000_chat_v2_contacts_privacy_first.sql"
+          git show "FETCH_HEAD:supabase/migrations/20261224041108_chat_v2_contacts_privacy_first.sql" > "$GITHUB_WORKSPACE/supabase/migrations/20261224041108_chat_v2_contacts_privacy_first.sql"
           git show "FETCH_HEAD:scripts/chat-v2-migration-fixture.sql" > "$GITHUB_WORKSPACE/scripts/chat-v2-migration-fixture.sql"
           git show "FETCH_HEAD:scripts/chat-v2-migration-smoke.sql" > "$GITHUB_WORKSPACE/scripts/chat-v2-migration-smoke.sql"
       - uses: actions/setup-python@v5
@@ -57,7 +57,7 @@ jobs:
           from pglast import parse_sql
 
           import os
-          path = Path(os.environ["GITHUB_WORKSPACE"]) / "supabase/migrations/20261220020000_chat_v2_contacts_privacy_first.sql"
+          path = Path(os.environ["GITHUB_WORKSPACE"]) / "supabase/migrations/20261224041108_chat_v2_contacts_privacy_first.sql"
           if not path.is_file():
               raise SystemExit(f"Migration introuvable dans GITHUB_WORKSPACE: {path}")
           parse_sql(path.read_text(encoding="utf-8"))
@@ -66,7 +66,7 @@ jobs:
       - name: Create minimal existing-VAlex Chat V2 schema fixture
         run: psql -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/scripts/chat-v2-migration-fixture.sql"
       - name: Apply Chat V2 migration to disposable PostgreSQL
-        run: psql -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/supabase/migrations/20261220020000_chat_v2_contacts_privacy_first.sql"
+        run: psql -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/supabase/migrations/20261224041108_chat_v2_contacts_privacy_first.sql"
       - name: Exercise contact discovery, privacy, first-contact rules and push requests
         run: psql -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/scripts/chat-v2-migration-smoke.sql"
       - name: Verify Chat V2 RPCs and indexes
