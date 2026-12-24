@@ -89,3 +89,34 @@ Vérifications après déploiement :
 - Une vidéo produit suit la même séquence après **storage_claim** et reste rattachée à **media_assets** et **products.video_path**.
 - Une vidéo en attente est lisible dans le QG uniquement via une requête authentifiée ; une URL publique directe ne doit pas fonctionner.
 - La lecture publique doit répondre aux requêtes **Range** avec **206 Partial Content** et **Content-Range**.
+
+
+## Indexation publique et assistants IA
+
+La documentation publique est publiée aux adresses suivantes :
+
+- `https://valexboutique.store/documentation/` : index humain des pages officielles.
+- `https://valexboutique.store/llms.txt` : index synthétique destiné aux assistants.
+- `https://valexboutique.store/llms-full.txt` : documentation détaillée destinée aux systèmes capables de lire du texte brut.
+- `https://valexboutique.store/robots.txt` : règles d'exploration du domaine principal.
+- Chaque sous-domaine documentaire possède son propre `/robots.txt` et `/sitemap.xml`.
+
+Le Worker autorise les agents publics de recherche et de consultation documentés par OpenAI, Anthropic, Perplexity et Kimi, ainsi que Googlebot et Google-Extended. Les règles interdisent toujours les chemins privés connus (`/qg`, `/rest`, `/auth`, `/functions`). Le groupe générique autorise les autres robots qui respectent `robots.txt`. Les sous-domaines documentaires ne servent que leur page publique et leurs assets autorisés.
+
+### Soumettre les sitemaps dans Google Search Console
+
+La propriété de domaine `sc-domain:valexboutique.store` doit recevoir les sitemaps publics suivants. Soumettre chaque URL individuellement dans Search Console si elle n'est pas déjà enregistrée :
+
+1. `https://valexboutique.store/sitemap.xml`
+2. `https://apropos.valexboutique.store/sitemap.xml`
+3. `https://aide.valexboutique.store/sitemap.xml`
+4. `https://achats.valexboutique.store/sitemap.xml`
+5. `https://vendeurs.valexboutique.store/sitemap.xml`
+6. `https://conditions.valexboutique.store/sitemap.xml`
+7. `https://confidentialite.valexboutique.store/sitemap.xml`
+8. `https://cookies.valexboutique.store/sitemap.xml`
+9. `https://securite.valexboutique.store/sitemap.xml`
+
+Après publication, vérifier les URL importantes par inspection d'URL dans Search Console. Un sitemap accepté ne signifie pas que toutes ses URL seront indexées immédiatement. Google garde le contrôle de l'exploration, de la sélection canonique et de l'indexation.
+
+La soumission effective d'un sitemap et la demande d'exploration se font dans Search Console. Ne jamais déclarer une URL indexée sur la seule base de son ajout au sitemap.
