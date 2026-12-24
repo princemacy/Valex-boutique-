@@ -119,6 +119,8 @@ test("les tarifs Publisite se replient et le nom du fichier choisi reste visible
   assert.doesNotMatch(prices, /<table class="measure-tab"/);
   assert.match(prices, /Standard/);
   assert.match(prices, /Premium/);
+  assert.match(html, /\.ad-rate-list\{display:grid/);
+  assert.match(html, /\.ad-rate-item\[open\]>summary::after/);
 
   const formStart = html.indexOf('id="adTitle"');
   const formEnd = html.indexOf('id="adQuote"', formStart);
