@@ -99,8 +99,12 @@ h2.s{font-size:15px;font-weight:700}
 .sum{margin-top:16px;border:1px solid var(--line);border-radius:14px;padding:4px 14px}
 .sum div{display:flex;justify-content:space-between;padding:10px 0;font-size:14px;border-bottom:1px solid #F0F0F0}
 .sum div:last-child{border:0;font-weight:800}
-.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:30;max-width:90%;padding:12px 18px;border-radius:12px;background:var(--ink);color:#fff;font-size:13.5px;font-weight:600;text-align:center}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:30;max-width:min(440px,90%);padding:11px 16px;border:1px solid #E7DED3;border-radius:12px;background:#FFFCF7;color:var(--ink);font-size:13.5px;font-weight:650;line-height:1.45;text-align:center;box-shadow:0 8px 24px rgba(20,20,20,.10)}
+.toast.toast--error{background:#FFF1EF;border-color:#F1C4BF;color:#8A201A}
+.toast.toast--success{background:#EDF8F1;border-color:#B9E1C8;color:#17613B}
+.toast.toast--info{background:#FFFCF7;border-color:#E7DED3;color:var(--ink)}
 .toast[hidden]{display:none}
+@media(prefers-reduced-motion:reduce){.toast{transition:none!important}}
 
 /* Mise en page adaptative : un seul écran mobile, deux zones sur grand écran. */
 main>div:first-child,#alert,#card,.acts,#hist,.note{min-width:0}
@@ -223,7 +227,7 @@ button.tx{width:100%;background:none;border:0;text-align:left;font:inherit;color
   <div class="note"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Le solde disponible peut être dépensé ou retiré. Le solde bloqué correspond aux fonds réservés, notamment aux retraits en cours et aux revenus de vente en attente. Une vente confirmée est libérée au disponible ; un retrait payé est décaissé, tandis qu’un retrait refusé ou annulé est restitué. Ne partagez jamais vos codes MonCash ou NatCash.</span></div>
 </main>
 <div class="ov" id="ov" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="st"><div class="grab"></div><h2 id="st"></h2><div id="sb"></div></div></div>
-<div class="toast" id="toast" role="status" hidden></div>
-<script src="/buyer-wallet.js?v=20261220-kobara-primary1"></script>
+<div class="toast toast--info" id="toast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
+<script src="/buyer-wallet.js?v=20261224-contextual-toast1"></script>
 </body>
 </html>
