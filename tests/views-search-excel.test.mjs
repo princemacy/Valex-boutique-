@@ -107,8 +107,8 @@ test("catalog v2 supports prefix search, AI tags, delivery filters and expanded 
   assert.match(html, /data-sort=/);
   assert.match(html, /p_delivery_24h/);
   assert.match(html, /p_free_delivery/);
-  assert.match(publish, /search_tags: searchTags/);
   const publish = read("site/publication-2-etapes.js");
+  assert.match(publish, /search_tags: searchTags/);
   const ai = read("supabase/functions/valex-ai/index.ts");
   const sw = read("site/sw.js");
   assert.ok(publish.includes('ctx.callAI("classify_product"'));
