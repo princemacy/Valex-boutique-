@@ -74,10 +74,10 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/scripts/chat-v2-migration-fixture.sql"
       - name: Apply Chat V2 migration to disposable PostgreSQL
         run: psql -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/supabase/migrations/20261224041108_chat_v2_contacts_privacy_first.sql"
-      - name: Apply shareable invitation migration to disposable PostgreSQL
-        run: psql -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/supabase/migrations/20261224193000_chat_shareable_invitations.sql"
       - name: Exercise contact discovery, privacy, first-contact rules and push requests
         run: psql -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/scripts/chat-v2-migration-smoke.sql"
+      - name: Apply shareable invitation migration to disposable PostgreSQL
+        run: psql -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/supabase/migrations/20261224193000_chat_shareable_invitations.sql"
       - name: Exercise invitation creation, preview, single-use acceptance and privacy
         run: psql -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/scripts/chat-invite-migration-smoke.sql"
       - name: Verify Chat V2 RPCs and indexes
