@@ -1249,6 +1249,39 @@ async function checkChatV2ShopThreadCompatibility(browser) {
   }
 }
 
+async function checkPublicDocumentation(browser) {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 384, height: 854 }, isMobile: true, hasTouch: true });
+  const page = await context.newPage();
+  const response = await page.goto(baseUrl + "/documentation/", { waitUntil: "domcontentloaded", timeout: 30000 });
+  assert.equal(response?.status(), 200, "documentation route should return HTTP 200");
+  await page.locator("h1").waitFor({ state: "visible", timeout: 5000 });
+  assert.match(await page.locator("h1").innerText(), /Documentation VAlex Boutique/i);
+  await context.close();
+}
+
+async function checkSellerEntry(browser) {
+  const context = await browser.newContext({
+    ignoreHTTPSErrors: true,
+    viewport: { width: 384, height: 854 },
+    deviceScaleFactor: 3.75,
+    isMobile: true,
+    hasTouch: true,
+  });
+  await context.addInitScript(() => { localStorage.clear(); sessionStorage.clear(); });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const response = await page.goto(baseUrl + "/#/devenir-vendeur", { waitUntil: "domcontentloaded", timeout: 60000 });
+  assert.equal(response?.status(), 200, "seller entry should return HTTP 200");
+  await page.waitForFunction(() => location.hash === "#/devenir-vendeur" && document.querySelector("#view")?.innerText.includes("Ouvrez votre boutique"), null, { timeout: 20000 });
+  await page.locator("#startSeller").click();
+  await page.locator("#wiz").waitFor({ state: "visible", timeout: 5000 });
+  await page.locator("#f_fn").waitFor({ state: "visible", timeout: 5000 });
+  assert.match(await page.locator("#wizCount").innerText(), /Étape 1 sur 3/);
+  assert.match(await page.locator("#wizCard").innerText(), /Ces informations restent privées/);
+  assert.deepEqual(errors, [], "seller signup entry should not throw JavaScript errors");
+  await context.close();
+}
 const browser = await chromium.launch({ headless: true });
 try {
   await waitForAppReady(browser);
@@ -1266,6 +1299,8 @@ try {
     responsive.push(await checkResponsiveHome(browser, { width: item.width, height: item.height }, item.mobile));
   }
   await checkBuyerWalletHandshake(browser);
+  await checkPublicDocumentation(browser);
+  await checkSellerEntry(browser);
   await checkPartnerRoute(browser);
   await checkNavigationRaceWithSlowNetwork(browser);
   await checkDirectVideoPostOpen(browser);
