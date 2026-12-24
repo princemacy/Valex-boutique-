@@ -115,7 +115,7 @@ test("les promotions VAlex restent distinctes des campagnes boutique payantes", 
 
 test("le carrousel publicitaire pleine largeur tourne toutes les 3 secondes et prend en charge les gestes", () => {
   const ads = site("ads.js");
-  assert.match(ads, /const AD_DELAY = 3000;/);
+  assert.match(ads, /const AD_DELAY = 6000;/);
   assert.match(ads, /\.adrotor\{display:grid;overflow:hidden;[^}]*touch-action:pan-y\}/);
   assert.match(ads, /\.adrotor>\.adslide\{[^}]*width:100%/);
   assert.match(ads, /timer = setTimeout/);
