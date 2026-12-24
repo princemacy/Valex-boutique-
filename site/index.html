@@ -25,7 +25,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=20261224-contextual-toast1">
+<link rel="stylesheet" href="/app.css?v=20261224-publisite-feedback1">
 <link rel="stylesheet" href="/valex-pro-public.css?v=20261221-mobile-stack1">
 <link rel="stylesheet" href="/account-messaging.css?v=20261222-chat-v2a"><link rel="stylesheet" href="/partner-dashboard.css?v=20261215-negotiation2">
 <link rel="stylesheet" href="/loading-animations.css?v=20261222-nav-click1">
@@ -1151,9 +1151,19 @@ function adQuoteLocal(tier,hours){
 }
 function adPriceTable(){
   const q=(t,h)=>window.VAlexAds&&window.VAlexAds.quote?window.VAlexAds.quote(t,h):adQuoteLocal(t,h);
-  return '<table class="measure-tab"><tr><td>Durée</td><td>Standard</td><td>Premium</td></tr>'+
-    AD_RATES.map(([h,l])=>'<tr><td>'+esc(l)+'</td><td>'+esc(adFmtCents(q('standard',h)))+'</td><td>'+esc(adFmtCents(q('premium',h)))+'</td></tr>').join('')+'</table>'+
-    '<p class="t-small" style="margin-top:10px">Prix indicatifs sur le barème du serveur. Le montant final est confirmé avant le débit.</p>';
+  return '<div class="ad-price-accordion" aria-label="Tarifs des campagnes publicitaires">'+
+    AD_RATES.map(([h,l],i)=>{
+      const standard=esc(adFmtCents(q('standard',h)));
+      const premium=esc(adFmtCents(q('premium',h)));
+      return '<details class="ad-rate"'+(i===0?' open':'')+'>'+
+        '<summary><span class="ad-rate__duration">'+esc(l)+'</span>'+
+        '<span class="ad-rate__starting">À partir de '+standard+'</span></summary>'+
+        '<div class="ad-rate__prices">'+
+          '<div class="ad-rate__price"><span>Standard</span><strong>'+standard+'</strong></div>'+
+          '<div class="ad-rate__price"><span>Premium</span><strong>'+premium+'</strong></div>'+
+        '</div></details>';
+    }).join('')+'</div>'+
+    '<p class="t-small ad-price-note">Prix indicatifs sur le barème du serveur. Le montant final est confirmé avant le débit.</p>';
 }
 function adDurationOptions(){
   return AD_RATES.map(([h,l])=>'<option value="'+attr(h)+'">'+esc(l)+'</option>').join('');
@@ -3116,11 +3126,20 @@ const V={
           '<div class="field"><label for="adTitle">Titre <span class="req">*</span></label>'+
             '<input type="text" id="adTitle" maxlength="120" placeholder="Ex. Grande vente de rentrée"></div>'+
           '<div class="field"><label for="adFile">Image <span class="req">*</span></label>'+
-            '<input type="file" id="adFile" accept="image/*">'+
+            '<input type="file" id="adFile" accept="image/*" aria-describedby="adFileName adFileHint">'+
+            '<div class="ad-file-choice" id="adFileChoice">'+
+              '<div class="ad-file-choice__meta">'+
+                '<span class="ad-file-choice__name" id="adFileName" aria-live="polite">Aucun fichier sélectionné</span>'+
+                '<p class="hint" id="adFileHint">Le nom du fichier et son aperçu apparaîtront ici après sélection.</p>'+
+              '</div>'+
+              '<img id="adFilePreview" class="ad-file-preview" alt="Aperçu de l’image de campagne" hidden>'+
+              '<button type="button" class="btn btn--sm" id="adFileClear" hidden>Retirer l’image</button>'+
+            '</div>'+
             '<input type="text" id="adImg" style="margin-top:8px" placeholder="ou product-images/… , shop-logos/… , https://…">'+
-            '<div class="hint">Une image est obligatoire. Formats carrés ou paysage.</div></div>'+
+            '<div class="hint">Une image est obligatoire. Formats carrés ou paysage. Vous pouvez aussi utiliser un chemin déjà hébergé ou une URL HTTPS.</div></div>'+
           '<div class="field"><label for="adUrl">Lien interne <span class="opt">(optionnel)</span></label>'+
-            '<input type="text" id="adUrl" maxlength="300" placeholder="/boutique/ma-boutique"></div>'+
+            '<input type="text" id="adUrl" maxlength="300" placeholder="/boutique/ma-boutique" aria-describedby="adUrlHint">'+
+            '<p class="hint" id="adUrlHint">Saisissez un chemin du site VAlex qui commence par <code>/</code>. Exemple : <code>/boutique/ma-boutique</code>. N’ajoutez pas l’adresse complète d’un site externe.</p></div>'+
           '<div class="wquote" id="adQuote">Choisissez un niveau et une durée.</div>'+
         '</div>'+
         '<div class="card__f"><button class="btn btn--pri" id="adGo">Payer depuis mon portefeuille et réserver</button></div></div>'+
@@ -3152,8 +3171,71 @@ const V={
     }
 
     const fileInput=$('#adFile'),imageInput=$('#adImg');
-    if(fileInput)fileInput.onchange=()=>{const file=fileInput.files&&fileInput.files[0];if(file)imageInput.value='';};
-    if(imageInput)imageInput.oninput=()=>{if(imageInput.value.trim()&&fileInput)fileInput.value='';};
+    const fileName=$('#adFileName'),filePreview=$('#adFilePreview'),fileClear=$('#adFileClear');
+    let previewObjectUrl=null;
+    const clearFilePreview=()=>{
+      if(previewObjectUrl&&typeof URL.revokeObjectURL==='function'){
+        URL.revokeObjectURL(previewObjectUrl);
+        previewObjectUrl=null;
+      }
+      if(filePreview){
+        filePreview.removeAttribute('src');
+        filePreview.hidden=true;
+        filePreview.onload=null;
+        filePreview.onerror=null;
+      }
+      if(fileName)fileName.textContent='Aucun fichier sélectionné';
+      if(fileClear)fileClear.hidden=true;
+    };
+    if(fileInput)fileInput.onchange=()=>{
+      const file=fileInput.files&&fileInput.files[0];
+      clearFilePreview();
+      if(!file)return;
+      if(file.type&&!file.type.startsWith('image/')){
+        fileInput.value='';
+        toast('Choisissez un fichier image.','error');
+        return;
+      }
+      if(imageInput)imageInput.value='';
+      const size=file.size>=1048576
+        ?(file.size/1048576).toFixed(1)+' Mo'
+        :Math.max(1,Math.round(file.size/1024))+' Ko';
+      if(fileName)fileName.textContent=file.name+' · '+size;
+      if(fileClear)fileClear.hidden=false;
+      if(filePreview&&typeof URL.createObjectURL==='function'){
+        try{
+          previewObjectUrl=URL.createObjectURL(file);
+          const currentUrl=previewObjectUrl;
+          filePreview.onload=()=>{
+            if(previewObjectUrl===currentUrl){
+              URL.revokeObjectURL(currentUrl);
+              previewObjectUrl=null;
+            }
+          };
+          filePreview.onerror=()=>{
+            if(previewObjectUrl===currentUrl){
+              URL.revokeObjectURL(currentUrl);
+              previewObjectUrl=null;
+            }
+            filePreview.hidden=true;
+          };
+          filePreview.src=currentUrl;
+          filePreview.hidden=false;
+        }catch(_){
+          filePreview.hidden=true;
+        }
+      }
+    };
+    if(imageInput)imageInput.oninput=()=>{
+      if(imageInput.value.trim()&&fileInput){
+        fileInput.value='';
+        clearFilePreview();
+      }
+    };
+    if(fileClear)fileClear.onclick=()=>{
+      if(fileInput)fileInput.value='';
+      clearFilePreview();
+    };
 
     const refreshButton=$('#adRefresh');
     if(refreshButton)refreshButton.onclick=async()=>{

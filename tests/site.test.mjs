@@ -23,7 +23,7 @@ test("la page principale charge ses styles et images depuis des assets statiques
   const css = readSite("app.css");
   const sw = readSite("sw.js");
   const headers = readSite("_headers");
-  assert.ok(html.includes('href="/app.css?v=20261224-contextual-toast1"'));
+  assert.ok(html.includes('href="/app.css?v=20261224-publisite-feedback1"'));
   assert.ok(!html.includes("<style>"));
   assert.ok(!html.includes("data:image/webp;base64,"));
   for (const key of ["b_fond", "basket", "r_chaussures", "r_sacs", "r_tech", "r_beaute", "r_maison", "r_bebe", "r_autre"]) {
@@ -31,7 +31,7 @@ test("la page principale charge ses styles et images depuis des assets statiques
   }
   assert.ok(css.includes("--pine:#FF6A00"));
   assert.ok(css.includes(".feed__list:has(>.feed__empty)"));
-  assert.ok(sw.includes('"/app.css?v=20261224-contextual-toast1"'));
+  assert.ok(sw.includes('"/app.css?v=20261224-publisite-feedback1"'));
   assert.ok(sw.includes("valex-static-v96"));
   assert.ok(headers.includes("/app.css"));
   assert.ok(headers.includes("max-age=86400"));
@@ -2967,6 +2967,45 @@ test("les nouveaux parcours de paiement restent verrouillés sur Kobara et MonCa
 });
 
 
+test("les tarifs Publisite sont présentés dans des accordéons accessibles", () => {
+  const html = site("index.html");
+  const css = site("app.css");
+  const start = html.indexOf("function adPriceTable()");
+  const end = html.indexOf("function adDurationOptions()", start);
+  const priceTable = html.slice(start, end);
+
+  assert.ok(start >= 0 && end > start);
+  assert.match(priceTable, /<div class="ad-price-accordion"/);
+  assert.match(priceTable, /<details class="ad-rate"/);
+  assert.match(priceTable, /<summary/);
+  assert.match(priceTable, /AD_RATES\.map/);
+  assert.match(priceTable, /Standard/);
+  assert.match(priceTable, /Premium/);
+  assert.match(css, /\.ad-price-accordion\{/);
+  assert.match(css, /\.ad-rate>summary\{/);
+  assert.match(css, /\.ad-rate\[open\]/);
+});
+
+test("Publisite affiche le nom du fichier choisi, un aperçu et l'aide du lien interne", () => {
+  const html = site("index.html");
+  const css = site("app.css");
+  const start = html.indexOf("async ads(){");
+  const end = html.indexOf("\n  async support(", start);
+  const route = html.slice(start, end);
+
+  assert.ok(start >= 0 && end > start);
+  assert.match(route, /id="adFileName"/);
+  assert.match(route, /id="adFilePreview"/);
+  assert.match(route, /id="adFileClear"/);
+  assert.match(route, /file\.name/);
+  assert.match(route, /URL\.createObjectURL/);
+  assert.match(route, /URL\.revokeObjectURL/);
+  assert.match(route, /Saisissez un chemin du site VAlex/);
+  assert.match(route, /chemin du site VAlex/);
+  assert.match(route, /\/boutique\/ma-boutique/);
+  assert.match(css, /\.ad-file-preview\{/);
+  assert.match(css, /\.ad-file-choice\{/);
+});
 test("les nouvelles campagnes publicitaires utilisent le portefeuille VAlex; les anciennes gardent seulement leur statut", () => {
   const ads = site("ads.js");
   const createStart = ads.indexOf("export async function createPayment");

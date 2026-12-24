@@ -19,7 +19,7 @@ const OFFLINE_SHELL = "/";
 
 const PRECACHE = [
   "/",
-  "/app.css?v=20261224-contextual-toast1",
+  "/app.css?v=20261224-publisite-feedback1",
   "/img/b_fond.webp?v=20261222-maincss1",
   "/img/basket.webp?v=20261222-maincss1",
   "/img/r_chaussures.webp?v=20261222-maincss1",
