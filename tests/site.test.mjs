@@ -23,7 +23,7 @@ test("la page principale charge ses styles et images depuis des assets statiques
   const css = readSite("app.css");
   const sw = readSite("sw.js");
   const headers = readSite("_headers");
-  assert.ok(html.includes('href="/app.css?v=20261224-contextual-toast1"'));
+  assert.ok(html.includes('href="/app.css?v=20261224-publisite-feedback1"'));
   assert.ok(!html.includes("<style>"));
   assert.ok(!html.includes("data:image/webp;base64,"));
   for (const key of ["b_fond", "basket", "r_chaussures", "r_sacs", "r_tech", "r_beaute", "r_maison", "r_bebe", "r_autre"]) {
@@ -31,7 +31,7 @@ test("la page principale charge ses styles et images depuis des assets statiques
   }
   assert.ok(css.includes("--pine:#FF6A00"));
   assert.ok(css.includes(".feed__list:has(>.feed__empty)"));
-  assert.ok(sw.includes('"/app.css?v=20261224-contextual-toast1"'));
+  assert.ok(sw.includes('"/app.css?v=20261224-publisite-feedback1"'));
   assert.ok(sw.includes("valex-static-v96"));
   assert.ok(headers.includes("/app.css"));
   assert.ok(headers.includes("max-age=86400"));
@@ -3000,7 +3000,7 @@ test("Publisite affiche le nom du fichier choisi, un aperçu et l'aide du lien i
   assert.match(route, /file\.name/);
   assert.match(route, /URL\.createObjectURL/);
   assert.match(route, /URL\.revokeObjectURL/);
-  assert.match(route, /Commencez par/);
+  assert.match(route, /Saisissez un chemin du site VAlex/);
   assert.match(route, /chemin du site VAlex/);
   assert.match(route, /\/boutique\/ma-boutique/);
   assert.match(css, /\.ad-file-preview\{/);
