@@ -45,6 +45,8 @@ jobs:
           git show "FETCH_HEAD:supabase/migrations/20261224041108_chat_v2_contacts_privacy_first.sql" > "$GITHUB_WORKSPACE/supabase/migrations/20261224041108_chat_v2_contacts_privacy_first.sql"
           git show "FETCH_HEAD:scripts/chat-v2-migration-fixture.sql" > "$GITHUB_WORKSPACE/scripts/chat-v2-migration-fixture.sql"
           git show "FETCH_HEAD:scripts/chat-v2-migration-smoke.sql" > "$GITHUB_WORKSPACE/scripts/chat-v2-migration-smoke.sql"
+          git show "FETCH_HEAD:supabase/migrations/20261224193000_chat_shareable_invitations.sql" > "$GITHUB_WORKSPACE/supabase/migrations/20261224193000_chat_shareable_invitations.sql"
+          git show "FETCH_HEAD:scripts/chat-invite-migration-smoke.sql" > "$GITHUB_WORKSPACE/scripts/chat-invite-migration-smoke.sql"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -57,18 +59,27 @@ jobs:
           from pglast import parse_sql
 
           import os
-          path = Path(os.environ["GITHUB_WORKSPACE"]) / "supabase/migrations/20261224041108_chat_v2_contacts_privacy_first.sql"
-          if not path.is_file():
-              raise SystemExit(f"Migration introuvable dans GITHUB_WORKSPACE: {path}")
-          parse_sql(path.read_text(encoding="utf-8"))
-          print("Chat V2 migration parsed successfully.")
+          root = Path(os.environ["GITHUB_WORKSPACE"])
+          paths = [
+              root / "supabase/migrations/20261224041108_chat_v2_contacts_privacy_first.sql",
+              root / "supabase/migrations/20261224193000_chat_shareable_invitations.sql",
+          ]
+          for path in paths:
+              if not path.is_file():
+                  raise SystemExit(f"Migration introuvable dans GITHUB_WORKSPACE: {path}")
+              parse_sql(path.read_text(encoding="utf-8"))
+              print(f"Migration parsed successfully: {path.name}")
           PY
       - name: Create minimal existing-VAlex Chat V2 schema fixture
         run: psql -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/scripts/chat-v2-migration-fixture.sql"
       - name: Apply Chat V2 migration to disposable PostgreSQL
         run: psql -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/supabase/migrations/20261224041108_chat_v2_contacts_privacy_first.sql"
+      - name: Apply shareable invitation migration to disposable PostgreSQL
+        run: psql -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/supabase/migrations/20261224193000_chat_shareable_invitations.sql"
       - name: Exercise contact discovery, privacy, first-contact rules and push requests
         run: psql -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/scripts/chat-v2-migration-smoke.sql"
+      - name: Exercise invitation creation, preview, single-use acceptance and privacy
+        run: psql -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/scripts/chat-invite-migration-smoke.sql"
       - name: Verify Chat V2 RPCs and indexes
         run: |
-          psql -v ON_ERROR_STOP=1 -c "select to_regprocedure('public.chat_search_contacts(text)'), to_regprocedure('public.chat_start_direct(uuid)'), to_regprocedure('public.chat_mark_delivered_until(uuid,bigint)'), to_regprocedure('public.chat_mark_read_until(uuid,bigint)'), to_regprocedure('public.chat_is_blocked_in_thread(uuid,uuid)'), to_regclass('public.chat_messages_client_msg_id_uidx'), to_regclass('public.profiles_chat_phone_prefix_idx');"
+          psql -v ON_ERROR_STOP=1 -c "select to_regprocedure('public.chat_search_contacts(text)'), to_regprocedure('public.chat_start_direct(uuid)'), to_regprocedure('public.chat_mark_delivered_until(uuid,bigint)'), to_regprocedure('public.chat_mark_read_until(uuid,bigint)'), to_regprocedure('public.chat_is_blocked_in_thread(uuid,uuid)'), to_regclass('public.chat_messages_client_msg_id_uidx'), to_regclass('public.profiles_chat_phone_prefix_idx'), to_regprocedure('public.chat_invite_create()'), to_regprocedure('public.chat_invite_preview(text)'), to_regprocedure('public.chat_invite_accept(text)'), to_regclass('public.chat_invites');"
