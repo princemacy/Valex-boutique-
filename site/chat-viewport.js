@@ -47,6 +47,11 @@
   const refit = () => [100, 350, 700].forEach(delay => setTimeout(sync, delay));
   document.addEventListener("focusin", refit);
   document.addEventListener("focusout", refit);
+  /* À chaque changement de page, on sort du mode conversation (en phase de capture, donc avant
+     le rendu) : la nouvelle vue le réactive elle-même si c'est une conversation. */
+  window.addEventListener("hashchange", () => {
+    if (document.body) document.body.classList.remove("inchat");
+  }, true);
   const ready = () => {
     watch.observe(document.body, { attributes: true, attributeFilter: ["class"] });
     start();
