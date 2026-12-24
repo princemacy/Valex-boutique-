@@ -1617,7 +1617,7 @@ test("VAlex transmet le moyen choisi au checkout Kobara sans second choix", () =
   assert.ok(natcashButton.includes("NatCash"), "NatCash reste disponible comme destination de retrait enregistrée");
   assert.match(natcashButton, /hidden/);
   assert.match(wallet, /location\.href=d\.payment_url/);
-  assert.match(page, /buyer-wallet\.js\?v=20261220-kobara-primary1/);
+  assert.match(page, /buyer-wallet\.js\?v=20261224-contextual-toast1/);
   assert.match(wallet, /NatCash · Indisponible pour le moment/);
 });
 
