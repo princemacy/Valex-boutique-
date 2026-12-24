@@ -109,6 +109,32 @@ test("les promotions VAlex restent distinctes des campagnes boutique payantes", 
   assert.doesNotMatch(html, /adcard__title|adcard__note/);
 });
 
+test("les tarifs Publisite se replient et le nom du fichier choisi reste visible", () => {
+  const html = site("index.html");
+  const pricesStart = html.indexOf("function adPriceTable()");
+  const pricesEnd = html.indexOf("function adDurationOptions()", pricesStart);
+  assert.ok(pricesStart >= 0 && pricesEnd > pricesStart);
+  const prices = html.slice(pricesStart, pricesEnd);
+  assert.match(prices, /<details class="card ad-rate-item"/);
+  assert.doesNotMatch(prices, /<table class="measure-tab"/);
+  assert.match(prices, /Standard/);
+  assert.match(prices, /Premium/);
+
+  const formStart = html.indexOf('id="adTitle"');
+  const formEnd = html.indexOf('id="adQuote"', formStart);
+  assert.ok(formStart >= 0 && formEnd > formStart);
+  const form = html.slice(formStart, formEnd);
+  assert.match(form, /id="adFileName"[^>]*aria-live="polite"/);
+  assert.match(form, /Page VAlex de destination/);
+
+  const handlerStart = html.indexOf("const fileInput=$('#adFile')");
+  const handlerEnd = html.indexOf("const refreshButton", handlerStart);
+  assert.ok(handlerStart >= 0 && handlerEnd > handlerStart);
+  const handler = html.slice(handlerStart, handlerEnd);
+  assert.match(handler, /fileName\.textContent[\s\S]*?file\.name/);
+  assert.match(handler, /imageInput\.oninput[\s\S]*?fileName\.textContent/);
+});
+
 test("le carrousel publicitaire affiche une grande photo, un aperçu de la suivante et une pagination synchronisée", () => {
   const ads = site("ads.js");
   const css = site("index.html");
