@@ -48,8 +48,9 @@ defmodule Valex.Video.ViewsTest do
     end
   end
 
-  test "a task timeout releases the active slot and replies to its batch" do
+  test "scheduled task timeouts release the active slot and reply to their batch" do
     Application.put_env(:valex_video_engine, :rpc_adapter, BlockingRPC)
+    Application.put_env(:valex_video_engine, :task_timeout_ms, 25)
     event_id = "20000000-0000-4000-8000-000000000099"
 
     event = %{
@@ -63,25 +64,25 @@ defmodule Valex.Video.ViewsTest do
       end)
 
     rpc_pid =
-      try do
-        assert_receive {:blocking_rpc_started, pid, ^event_id}, 1_000
-        state = :sys.get_state(Valex.Video.TaskPool)
-        [ref] = Map.keys(state.active)
-
-        send(Valex.Video.TaskPool, {:task_timeout, ref})
-        result = Task.await(caller, 1_000)
-
-        assert result.accepted == 1
-        assert result.counted == 0
-        assert result.failed_ids == [event_id]
-        refute Process.alive?(pid)
-        assert map_size(:sys.get_state(Valex.Video.TaskPool).active) == 0
-        pid
+      receive do
+        {:blocking_rpc_started, pid, ^event_id} -> pid
       after
-        Task.shutdown(caller, :brutal_kill)
+        1_000 -> flunk("the fake RPC did not start")
       end
 
-    if is_pid(rpc_pid) and Process.alive?(rpc_pid), do: Process.exit(rpc_pid, :kill)
+    try do
+      result = Task.await(caller, 1_000)
+
+      assert result.accepted == 1
+      assert result.counted == 0
+      assert result.failed_ids == [event_id]
+      refute Process.alive?(rpc_pid)
+      assert map_size(:sys.get_state(Valex.Video.TaskPool).active) == 0
+    after
+      if Process.alive?(rpc_pid), do: Process.exit(rpc_pid, :kill)
+      Task.shutdown(caller, :brutal_kill)
+      Application.delete_env(:valex_video_engine, :task_timeout_ms)
+    end
   end
 
   test "bounds concurrent RPCs globally across simultaneous batches" do
