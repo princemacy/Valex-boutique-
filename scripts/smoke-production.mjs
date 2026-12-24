@@ -1267,12 +1267,10 @@ async function checkSellerEntry(browser) {
     isMobile: true,
     hasTouch: true,
   });
-  await context.addInitScript(() => { localStorage.clear(); sessionStorage.clear(); });
-  const page = await context.newPage();
-  await page.route("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js*", (route) => route.fulfill({
-    status: 200,
-    contentType: "application/javascript",
-    body: `window.supabase = { createClient: () => {
+  await context.addInitScript(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    window.supabase = { createClient: () => {
       const result = { data: [], error: null };
       const query = () => {
         const q = { select() { return q; }, eq() { return q; }, neq() { return q; },
@@ -1286,8 +1284,10 @@ async function checkSellerEntry(browser) {
         onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) },
         from: () => query(), rpc: async () => ({ data: null, error: null }),
         functions: { invoke: async () => ({ data: null, error: null }) } };
-    } };`
-  }));
+    } };
+  });
+  const page = await context.newPage();
+  await page.route("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js*", (route) => route.abort());
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const response = await page.goto(baseUrl + "/#/devenir-vendeur", { waitUntil: "domcontentloaded", timeout: 60000 });
