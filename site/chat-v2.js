@@ -121,18 +121,23 @@ export async function renderInbox(ctx) {
   const listNode = document.getElementById("vchat2InboxList");
   const searchNode = document.getElementById("vchat2InboxSearch");
 
-  async function loadData() {
+  let inboxController = null;
+  let inboxRequest = 0;
+  async function loadData(signal, requestId) {
     const [v2Result, legacyResult] = await Promise.all([
-      ctx.sb.rpc("chat_inbox"),
-      ctx.sb.from("conversations").select("*").order("last_at", { ascending: false }).limit(100)
+      ctx.sb.rpc("chat_inbox").abortSignal(signal),
+      ctx.sb.from("conversations").select("*").order("last_at", { ascending: false }).limit(100).abortSignal(signal)
     ]);
+    if (signal.aborted || requestId !== inboxRequest) return;
     threads = Array.isArray(v2Result.data) ? v2Result.data : [];
     legacy = Array.isArray(legacyResult.data) ? legacyResult.data : [];
     failed = v2Result.error ? "Le nouveau service de messagerie n'est pas encore disponible. Les conversations existantes restent accessibles." : "";
     const shopIds = Array.from(new Set(legacy.map((row) => row.shop_id).filter(Boolean)));
     let shopMap = {};
     if (shopIds.length) {
-      const shopResult = await ctx.sb.from("shops").select("id,name,logo_url").in("id", shopIds);
+      const shopResult = await ctx.sb.from("shops").select("id,name,logo_url").in("id", shopIds).abortSignal(signal);
+      if (signal.aborted || requestId !== inboxRequest) return;
+      if (shopResult.error) throw shopResult.error;
       shopMap = Object.fromEntries((shopResult.data || []).map((shop) => [shop.id, shop]));
     }
 
@@ -222,8 +227,35 @@ export async function renderInbox(ctx) {
     listNode.insertAdjacentHTML("beforeend", '<div class="vchat2-list">' + all.map(rowHtml).join("") + '</div>');
   }
 
-  await loadData();
-  renderRows();
+  async function refreshInbox() {
+    const requestId = ++inboxRequest;
+    if (inboxController) inboxController.abort();
+    const controller = new AbortController();
+    inboxController = controller;
+    listNode.innerHTML = '<div class="spin"></div>';
+    let timeoutId = 0;
+    const deadline = new Promise((_, reject) => {
+      timeoutId = window.setTimeout(() => {
+        controller.abort();
+        reject(new Error("Le chargement des conversations a dépassé 12 secondes."));
+      }, 12000);
+    });
+    try {
+      await Promise.race([loadData(controller.signal, requestId), deadline]);
+      if (requestId !== inboxRequest || !listNode.isConnected) return;
+      renderRows();
+    } catch (error) {
+      if (requestId !== inboxRequest || !listNode.isConnected) return;
+      listNode.innerHTML = '<div class="vchat2-load-error" role="alert"><strong>Impossible de charger vos conversations.</strong><span>Vérifiez votre connexion ou réessayez.</span><button type="button" data-vchat2-inbox-retry>Réessayer</button></div>';
+      const retry = listNode.querySelector("[data-vchat2-inbox-retry]");
+      if (retry) retry.addEventListener("click", () => refreshInbox());
+      ctx.fail(error, "Chargement des conversations");
+    } finally {
+      window.clearTimeout(timeoutId);
+      if (inboxController === controller) inboxController = null;
+    }
+  }
+  await refreshInbox();
   const notificationsButton = document.getElementById("vchat2ShowNotifications");
   notificationsButton && notificationsButton.addEventListener("click", () => {
     sessionStorage.setItem("valex_inb", "notif");
