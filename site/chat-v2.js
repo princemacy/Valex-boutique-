@@ -42,6 +42,20 @@ function uuid() {
   return hex.slice(0, 8) + "-" + hex.slice(8, 12) + "-" + hex.slice(12, 16) + "-" +
     hex.slice(16, 20) + "-" + hex.slice(20);
 }
+function fireAndForget(operation, label) {
+  try {
+    const request = operation();
+    Promise.resolve(request).then(
+      (result) => {
+        if (result && result.error) console.warn("[VAlex chat v2] " + label, result.error);
+      },
+      (error) => console.warn("[VAlex chat v2] " + label, error)
+    );
+  } catch (error) {
+    console.warn("[VAlex chat v2] " + label, error);
+  }
+}
+
 function messageKind(file) {
   if (!file) return null;
   const mime = String(file.type || "").toLowerCase().split(";")[0];
@@ -271,7 +285,7 @@ export async function renderInbox(ctx) {
     ctx.go("#/messages");
   });
   const touchPresence = () => {
-    if (!document.hidden) Promise.resolve(ctx.sb.rpc("chat_touch_presence")).catch(() => {});
+    if (!document.hidden) fireAndForget(() => ctx.sb.rpc("chat_touch_presence"), "mise à jour de présence");
   };
   touchPresence();
   const presenceTimer = setInterval(touchPresence, 60000);
@@ -572,7 +586,9 @@ export async function openThread(ctx, threadId) {
         '<button type="button" id="vchat2Attach" aria-label="Joindre une photo ou une vidéo" title="Photo ou vidéo">' + ctx.ico("image", 2) + '</button>' +
         '<button type="button" id="vchat2Record" aria-label="Enregistrer un message vocal" title="Message vocal">' + ctx.ico("sound", 2) + '</button>' +
         '<textarea id="vchat2Input" rows="1" maxlength="4000" placeholder="Votre message…"></textarea>' +
-        '<button type="button" id="vchat2Send" aria-label="Envoyer le message">' + ctx.ico("share", 2) + '</button>' +
+        '<button type="button" id="vchat2Send" class="vchat2-send" aria-label="Envoyer le message" title="Envoyer">' +
+          '<svg class="vchat2-send-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4 20-7Z"/></svg>' +
+        '</button>' +
       '</div><div class="vchat2-file-note" id="vchat2FileNote" aria-live="polite"></div>' +
     '</section>'
   );
@@ -662,7 +678,16 @@ export async function openThread(ctx, threadId) {
     if (thread.kind !== "direct" || !other) return;
     const label = document.getElementById("vchat2PresenceLabel");
     if (!label) return;
-    const { data, error } = await ctx.sb.rpc("chat_last_seen", { p_user: other.user_id });
+    let result;
+    try {
+      result = await ctx.sb.rpc("chat_last_seen", { p_user: other.user_id });
+    } catch (error) {
+      console.warn("[VAlex chat v2] présence indisponible", error);
+      label.textContent = other.username ? "@" + other.username : "Conversation privée";
+      label.classList.remove("is-online");
+      return;
+    }
+    const { data, error } = result || {};
     if (error || !data) {
       label.textContent = other.username ? "@" + other.username : "Conversation privée";
       label.classList.remove("is-online");
@@ -683,8 +708,13 @@ export async function openThread(ctx, threadId) {
   }
 
   async function refreshReceipts() {
-    const result = await ctx.sb.rpc("chat_receipts", { p_thread: threadId });
-    if (!result.error) receipts = Array.isArray(result.data) ? result.data : [];
+    try {
+      const result = await ctx.sb.rpc("chat_receipts", { p_thread: threadId });
+      if (!result.error) receipts = Array.isArray(result.data) ? result.data : [];
+      else console.warn("[VAlex chat v2] accusés de réception indisponibles", result.error);
+    } catch (error) {
+      console.warn("[VAlex chat v2] accusés de réception", error);
+    }
     applyReceiptMarks();
   }
 
@@ -912,7 +942,7 @@ export async function openThread(ctx, threadId) {
   }
 
   const touchPresence = () => {
-    if (!document.hidden) Promise.resolve(ctx.sb.rpc("chat_touch_presence")).catch(() => {});
+    if (!document.hidden) fireAndForget(() => ctx.sb.rpc("chat_touch_presence"), "mise à jour de présence");
   };
   touchPresence();
   presenceTimer = setInterval(touchPresence, 60000);
@@ -1108,7 +1138,7 @@ export async function openThread(ctx, threadId) {
           .eq("thread_id", threadId).eq("sender_id", user.id).eq("client_msg_id", clientMessageId).maybeSingle();
         if (duplicate.error || !duplicate.data) throw inserted.error;
         if (uploadedPath && duplicate.data.attachment_path !== uploadedPath) {
-          await ctx.sb.storage.from("chat-media").remove([uploadedPath]).catch(() => {});
+          fireAndForget(() => ctx.sb.storage.from("chat-media").remove([uploadedPath]), "nettoyage de pièce jointe en double");
           uploadedPath = null;
         }
       }
