@@ -1100,7 +1100,11 @@ async function checkChatV2ShopThreadCompatibility(browser) {
   const threadId = "22222222-2222-4222-8222-222222222222";
   try {
     await page.setContent('<!doctype html><html lang="fr"><head><meta charset="utf-8"></head><body></body></html>');
-    await page.evaluate(async ({ moduleSource, userId, threadId }) => {
+    const messagingCss = readFileSync(new URL("../site/account-messaging.css", import.meta.url), "utf8");
+    await page.evaluate(async ({ moduleSource, messagingCss, userId, threadId }) => {
+      const style = document.createElement("style");
+      style.textContent = messagingCss;
+      document.head.appendChild(style);
       const state = { inserted: [], rpcCalls: [], errors: [], queries: [], removed: false, touchPresenceCalls: 0 };
       window.__chatV2ShopSmoke = state;
       const values = new Map([["valex_draft_" + threadId, "Bonjour Boutique"]]);
@@ -1220,7 +1224,7 @@ async function checkChatV2ShopThreadCompatibility(browser) {
         render: (markup) => { document.body.innerHTML = markup; }
       };
       await M.openThread(ctx, threadId);
-    }, { moduleSource: readChatV2Module(), userId, threadId });
+    }, { moduleSource: readChatV2Module(), messagingCss, userId, threadId });
 
     await page.locator("#vchat2Input").waitFor({ state: "visible", timeout: 5000 });
     assert.equal(await page.locator("#vchat2Input").inputValue(), "Bonjour Boutique",
@@ -1235,7 +1239,11 @@ async function checkChatV2ShopThreadCompatibility(browser) {
     assert.equal(initialMessageCount, 1,
       "les messages existants du fil boutique doivent être lisibles sans les RPC de curseur de la migration complémentaire: " + JSON.stringify(initialDebug));
 
+    await page.locator("#vchat2Send").waitFor({ state: "visible", timeout: 3000 });
     await page.locator(".vchat2-send-icon").waitFor({ state: "visible", timeout: 3000 });
+    const sendIconBox = await page.locator(".vchat2-send-icon").boundingBox();
+    assert.ok(sendIconBox && sendIconBox.width >= 18 && sendIconBox.height >= 18,
+      "l'icône envoyer doit être réellement visible et disposer d'une surface tactile");
     assert.ok(await page.locator("#vchat2Send").isEnabled(), "le bouton d'envoi doit être réellement actif après l'ouverture du fil");
     await page.locator("#vchat2Send").click();
     await page.waitForFunction(() => window.__chatV2ShopSmoke.inserted.length === 1, null, { timeout: 5000 });

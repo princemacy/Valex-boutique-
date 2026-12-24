@@ -73,7 +73,8 @@ test("les erreurs de présence ne peuvent plus interrompre le chargement initial
   assert.match(module, /let initialLoading = false/);
   assert.match(module, /Promise\.race\([\s\S]{0,260}Le serveur met trop de temps à charger les messages/);
   assert.match(module, /vchat2RetryLoad/);
-  assert.match(module, /Les messages n'ont pas pu être chargés/);
+  assert.match(module, /vchat2-load-error/);
+  assert.match(module, /vchat2RetryLoad/);
   assert.match(module, /vchat2-send-icon/);
   assert.doesNotMatch(module, /id="vchat2Send"[^\n]*ctx\.ico\("share"/);
 });
