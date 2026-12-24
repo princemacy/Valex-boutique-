@@ -67,9 +67,9 @@ test("les règles du premier message, les blocages et les accusés sont appliqu�
 
 test("la boîte de réception Chat V2 ne rebascule pas vers l'ancien écran et charge ses données", () => {
   const module = read("site/chat-v2.js");
-  const presenceCall = 'Promise.resolve(ctx.sb.rpc("chat_touch_presence")).catch(() => {})';
+  const presenceCall = 'fireAndForget(() => ctx.sb.rpc("chat_touch_presence"), "mise à jour de présence")';
   assert.equal(module.split(presenceCall).length - 1, 2,
-    "les deux contrôles de présence doivent gérer le thenable Supabase via Promise.resolve");
+    "les deux contrôles de présence doivent protéger aussi les exceptions synchrones");
   assert.ok(!module.includes('ctx.sb.rpc("chat_touch_presence").catch'));
 
   const start = module.indexOf("async function loadData(signal, requestId)");
@@ -86,6 +86,28 @@ test("la boîte de réception Chat V2 ne rebascule pas vers l'ancien écran et c
   assert.ok(module.includes("await refreshInbox();"));
 });
 
+test("les erreurs de présence et d’accusés ne bloquent pas le fil ni le composeur", () => {
+  const module = read("site/chat-v2.js");
+  assert.match(module, /function fireAndForget\(operation, label\)/);
+  assert.match(module, /try \{[\s\S]{0,220}await ctx\.sb\.rpc\("chat_last_seen"/);
+  assert.match(module, /async function refreshReceipts\(\)[\s\S]{0,700}catch/);
+  assert.match(module, /vchat2-send-icon/);
+  assert.doesNotMatch(module, /id="vchat2Send"[^\n]*ctx\.ico\("share"/);
+  assert.match(module, /withAbortSignal\(messageQuery, controller\.signal\)/);
+  assert.match(module, /Le chargement des messages a dépassé 12 secondes/);
+});
+
+test("le composeur mobile reste dans le visual viewport, au-dessus du clavier", () => {
+  const css = read("site/account-messaging.css");
+  const viewport = read("site/chat-viewport.js");
+  assert.match(css, /body\.inchat \.main\{[\s\S]{0,160}height:0;[\s\S]{0,100}padding:0!important/);
+  assert.match(css, /body\.inchat #view\{[\s\S]{0,160}height:0/);
+  assert.match(css, /body\.inchat \.vchat2-message-list\{[\s\S]{0,160}height:0/);
+  assert.match(css, /body\.inchat \.vchat2-composer \.vchat2-send/);
+  assert.match(viewport, /visualViewport/);
+  assert.match(viewport, /--va-chat-height/);
+  assert.match(viewport, /va-chat-keyboard-open/);
+});
 test("le module garde les envois idempotents et utilise le stockage privé chat-media", () => {
   const module = read("site/chat-v2.js");
   assert.match(module, /client_msg_id/);
