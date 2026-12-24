@@ -200,6 +200,26 @@ p{margin:0}
 .measure-tab tr:last-child td{border-bottom:0}
 .measure-tab td:first-child{color:var(--ink-3)}
 .measure-tab td:last-child{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.ad-price-accordion{display:grid;gap:8px}
+.ad-rate{border:1px solid var(--line);border-radius:var(--r-s);background:var(--card);overflow:hidden}
+.ad-rate>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;cursor:pointer;list-style:none;font-size:14px;font-weight:700}
+.ad-rate>summary::-webkit-details-marker{display:none}
+.ad-rate>summary::after{content:'+';flex:0 0 auto;color:var(--ink-3);font-size:19px;line-height:1}
+.ad-rate[open]>summary::after{content:'−'}
+.ad-rate__starting{color:var(--ink-3);font-size:12.5px;font-weight:600;text-align:right}
+.ad-rate__prices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:0 12px 12px}
+.ad-rate__price{display:grid;gap:5px;min-width:0;padding:10px;border:1px solid var(--line-2);border-radius:var(--r-s);background:var(--sunk)}
+.ad-rate__price span{font-size:12px;color:var(--ink-3);font-weight:600}
+.ad-rate__price strong{font-size:14px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.ad-price-note{margin-top:10px}
+.ad-file-choice{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:9px;padding:10px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--card)}
+.ad-file-choice__meta{flex:1;min-width:0}
+.ad-file-choice__name{display:block;font-size:13px;font-weight:700;overflow-wrap:anywhere;color:var(--ink-2)}
+.ad-file-preview{width:76px;height:76px;flex:0 0 auto;object-fit:cover;border:1px solid var(--line);border-radius:var(--r-s);background:var(--sunk)}
+.ad-file-preview[hidden]{display:none!important}
+.ad-file-choice [hidden]{display:none!important}
+.ad-file-choice .btn{flex:0 0 auto}
+@media(max-width:380px){.ad-rate__prices{grid-template-columns:1fr}.ad-file-preview{width:64px;height:64px}}
 
 /* Placeholders structurels : chaque forme reprend les dimensions du bloc final. */
 .sk{display:block;background:linear-gradient(100deg,var(--line-2) 25%,#F8F8F8 50%,var(--line-2) 75%);background-size:220% 100%;animation:shimmer 1.25s infinite;border-radius:var(--r-s);flex:none}
