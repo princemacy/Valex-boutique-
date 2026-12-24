@@ -7,7 +7,15 @@ VALUES
   ('22222222-2222-4222-8222-222222222222', 'Bob', 'Requests', 'bob', false, '487', '220002', '+50922222222', false),
   ('33333333-3333-4333-8333-333333333333', 'Nina', 'Private', 'nina', false, '487', '330003', '+50941234567', false),
   ('44444444-4444-4444-8444-444444444444', 'Hidden', 'Member', 'hidden', false, '487', '440004', '+50944444444', false),
-  ('55555555-5555-4555-8555-555555555555', 'Blocked', 'Member', 'blocked', false, '487', '550005', '+50955555555', true);
+  ('55555555-5555-4555-8555-555555555555', 'Blocked', 'Member', 'blocked', false, '487', '550005', '+50955555555', true),
+  ('66666666-6666-4666-8666-666666666666', 'Seller', 'Alpha', 'selleralpha', false, '487', '660006', '+50966666666', false),
+  ('77777777-7777-4777-8777-777777777777', 'Seller', 'Beta', 'sellerbeta', false, '487', '770007', '+50977777777', false);
+
+-- Both participants own a distinct VAlex shop: this must not prevent direct messaging.
+INSERT INTO public.shops (id, owner_id, name)
+VALUES
+  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '66666666-6666-4666-8666-666666666666', 'Boutique Seller Alpha'),
+  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', '77777777-7777-4777-8777-777777777777', 'Boutique Seller Beta');
 
 INSERT INTO public.chat_privacy(user_id, who_can_message, show_in_directory)
 VALUES
@@ -63,6 +71,83 @@ BEGIN
   END IF;
 END
 $search$;
+
+DO $seller_seller$
+DECLARE
+  v_thread uuid;
+  v_count integer;
+BEGIN
+  IF (
+    SELECT count(*) FROM public.shops
+    WHERE owner_id IN (
+      '66666666-6666-4666-8666-666666666666',
+      '77777777-7777-4777-8777-777777777777'
+    ) AND is_active
+  ) <> 2 THEN
+    RAISE EXCEPTION 'Le fixture doit représenter deux comptes vendeurs possédant chacun leur boutique';
+  END IF;
+
+  PERFORM set_config('request.jwt.claim.sub', '66666666-6666-4666-8666-666666666666', false);
+
+  SELECT count(*) INTO v_count
+  FROM public.chat_search_contacts('sellerbeta')
+  WHERE id = '77777777-7777-4777-8777-777777777777';
+  IF v_count <> 1 THEN
+    RAISE EXCEPTION 'Un vendeur doit pouvoir trouver un autre vendeur dans la recherche de contacts';
+  END IF;
+
+  v_thread := public.chat_start_direct('77777777-7777-4777-8777-777777777777');
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.chat_threads
+    WHERE id = v_thread AND kind = 'direct'
+  ) THEN
+    RAISE EXCEPTION 'Deux propriétaires de boutiques doivent pouvoir ouvrir un fil direct';
+  END IF;
+
+  SELECT count(*) INTO v_count
+  FROM public.chat_members
+  WHERE thread_id = v_thread
+    AND user_id IN (
+      '66666666-6666-4666-8666-666666666666',
+      '77777777-7777-4777-8777-777777777777'
+    )
+    AND left_at IS NULL;
+  IF v_count <> 2 THEN
+    RAISE EXCEPTION 'Les deux comptes vendeurs doivent être membres du même fil';
+  END IF;
+
+  INSERT INTO public.chat_messages(thread_id, sender_id, kind, body, client_msg_id)
+  VALUES (
+    v_thread,
+    '66666666-6666-4666-8666-666666666666',
+    'text',
+    'Bonjour, vendeur Beta.',
+    'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+  );
+
+  PERFORM set_config('request.jwt.claim.sub', '77777777-7777-4777-8777-777777777777', false);
+  INSERT INTO public.chat_messages(thread_id, sender_id, kind, body, client_msg_id)
+  VALUES (
+    v_thread,
+    '77777777-7777-4777-8777-777777777777',
+    'text',
+    'Bonjour, vendeur Alpha.',
+    'ffffffff-ffff-4fff-8fff-ffffffffffff'
+  );
+
+  SELECT count(*) INTO v_count
+  FROM public.chat_messages
+  WHERE thread_id = v_thread
+    AND sender_id IN (
+      '66666666-6666-4666-8666-666666666666',
+      '77777777-7777-4777-8777-777777777777'
+    );
+  IF v_count <> 2 THEN
+    RAISE EXCEPTION 'Les messages doivent être autorisés dans les deux sens entre deux vendeurs';
+  END IF;
+END
+$seller_seller$;
 
 DO $requests$
 DECLARE

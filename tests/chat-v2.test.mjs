@@ -16,6 +16,23 @@ test("Chat V2 est raccordé sans écraser les conversations boutique historiques
   assert.match(html, /V\.chat=async function\(cid\)/);
 });
 
+test("deux comptes vendeurs propriétaires de boutiques peuvent se trouver et échanger dans les deux sens", () => {
+  const fixture = read("scripts/chat-v2-migration-fixture.sql");
+  const smoke = read("scripts/chat-v2-migration-smoke.sql");
+  const migration = read("supabase/migrations/20261220020000_chat_v2_contacts_privacy_first.sql");
+  assert.match(fixture, /CREATE TABLE public\.shops/);
+  assert.match(smoke, /DO \$seller_seller\$/);
+  assert.match(smoke, /chat_search_contacts\('sellerbeta'\)/);
+  assert.match(smoke, /chat_start_direct\('77777777-7777-4777-8777-777777777777'\)/);
+  assert.match(smoke, /Les messages doivent être autorisés dans les deux sens entre deux vendeurs/);
+  const start = migration.indexOf("create or replace function public.chat_start_direct(other uuid)");
+  const finish = migration.indexOf("$function$;", start);
+  assert.ok(start >= 0 && finish > start, "chat_start_direct doit être défini dans la migration");
+  const directFunction = migration.slice(start, finish);
+  assert.doesNotMatch(directFunction, /profiles\s+where[^;]*role\s*=/i,
+    "l'ouverture d'un fil direct ne doit pas distinguer les comptes selon leur rôle");
+});
+
 test("la migration Chat V2 reste additive et protège la découverte des contacts", () => {
   const migration = read("supabase/migrations/20261220020000_chat_v2_contacts_privacy_first.sql");
   assert.match(migration, /add column if not exists show_in_directory boolean not null default true/i);

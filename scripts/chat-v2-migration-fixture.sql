@@ -35,6 +35,14 @@ CREATE TABLE public.profiles (
   phone text
 );
 
+-- Two independent shop owners are used by the seller-to-seller regression test.
+CREATE TABLE public.shops (
+  id uuid PRIMARY KEY,
+  owner_id uuid NOT NULL REFERENCES public.profiles(id),
+  name text NOT NULL,
+  is_active boolean NOT NULL DEFAULT true
+);
+
 CREATE TABLE public.chat_privacy (
   user_id uuid PRIMARY KEY DEFAULT auth.uid(),
   who_can_message text NOT NULL DEFAULT 'everyone',
