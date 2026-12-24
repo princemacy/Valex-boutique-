@@ -9,7 +9,7 @@ const migration = await readFile(new URL("../supabase/migrations/20261215213219_
 const feeConfig = await readFile(new URL("../supabase/migrations/20261215213622_tranzak_fee_configuration.sql", import.meta.url), "utf8");
 const checkoutHtml = await readFile(new URL("../site/index.html", import.meta.url), "utf8");
 const checkoutCss = await readFile(new URL("../site/app.css", import.meta.url), "utf8");
-const checkout = checkoutHtml.replace('<link rel="stylesheet" href="/app.css?v=20261224-contextual-toast1">', '<style>' + checkoutCss + '</style>');
+const checkout = checkoutHtml.replace('<link rel="stylesheet" href="/app.css?v=20261224-publisite-feedback1">', '<style>' + checkoutCss + '</style>');
 const worker = await readFile(new URL("../site/_worker.js", import.meta.url), "utf8");
 const wallet = await readFile(new URL("../site/buyer-wallet.js", import.meta.url), "utf8");
 
