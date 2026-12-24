@@ -1099,7 +1099,7 @@ async function checkChatV2ShopThreadCompatibility(browser) {
   const userId = "11111111-1111-4111-8111-111111111111";
   const threadId = "22222222-2222-4222-8222-222222222222";
   try {
-    await page.setContent('<!doctype html><html lang="fr"><head><meta charset="utf-8"></head><body></body></html>');
+    await page.setContent('<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>html,body{margin:0;width:100%;height:100%;overflow:hidden}#shell{position:fixed;inset:0;display:flex;flex-direction:column;overflow:hidden}#topbar{height:58px;flex:0 0 58px}.main{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden;padding:0}#view{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}#nav,#scrim,#netbar,#tabbar{display:none!important}</style></head><body><div class="shell" id="shell"><div id="netbar"></div><header id="topbar"></header><nav id="nav"></nav><div id="scrim"></div><main class="main"><div class="page" id="view"></div></main></div><nav id="tabbar"></nav></body></html>');
     const messagingCss = readFileSync(new URL("../site/account-messaging.css", import.meta.url), "utf8");
     await page.evaluate(async ({ moduleSource, messagingCss, userId, threadId }) => {
       const style = document.createElement("style");
@@ -1221,7 +1221,7 @@ async function checkChatV2ShopThreadCompatibility(browser) {
         shopImg: (value) => value,
         shrink: async (file) => file,
         ask: async () => true,
-        render: (markup) => { document.body.innerHTML = markup; }
+        render: (markup) => { document.getElementById("view").innerHTML = markup; }
       };
       await M.openThread(ctx, threadId);
     }, { moduleSource: readChatV2Module(), messagingCss, userId, threadId });
