@@ -1841,7 +1841,7 @@ const V={
 
   becomeSeller(){
     topbar('back',{title:'Vendre sur VAlex'});
-    if(S.shop){go('#/tableau-de-bord');return;}
+    if(S.user&&S.shop){go('#/tableau-de-bord');return;}
     this.set('<div class="trust enter"><h1>Ouvrez votre boutique</h1>'+
       '<p>Vos articles, votre page, vos conditions de livraison. Aucune commission sur vos ventes.</p>'+
       '<div class="trust__pts"><span class="trust__pt" style="animation-delay:.1s">'+ico('money',2)+'Zéro commission</span>'+
