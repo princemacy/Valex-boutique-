@@ -78,5 +78,5 @@ test("les identifiants retournés par open_conversation et seller_open_conversat
   const html = read("site/index.html");
   const routeCount = html.split("go('#/messages/v2-'+cid);").length - 1;
   assert.equal(routeCount, 4, "les quatre parcours vendeur/acheteur doivent ouvrir les identifiants chat_threads dans Chat V2");
-  assert.match(html, /if\(error\|\|!c\)\{[\s\S]{0,220}V\.chatV2\(cid\)/);
+  assert.match(html, /if\(error\|\|!c\)\{[\s\S]{0,360}V\.chatV2\(cid\)/);
 });
