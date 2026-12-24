@@ -288,7 +288,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(sw, /valex-static-v(56|57|58|59|60)/);
   assert.doesNotMatch(sw, /valex-static-v4["\']/);
   assert.doesNotMatch(sw, /valex-static-v3["\']/);
-  for (const asset of ["/locale.js", "/account-programs.js", "/account-messaging.css?v=20261224-chat-v2c", "/chat-v2.js?v=20261224-chat-v2c", "/chat-viewport.js?v=20261224-chat-keyboard2", "/pwa.js?v=20261220-install-dismiss1", "/video-upload.js?v=20261222-upload-durable1", "/video-upload.css?v=20261222-upload-mobile-sticky1", "/moncash.svg", "/natcash.svg"]) {
+  for (const asset of ["/locale.js", "/account-programs.js", "/account-messaging.css?v=20261224-chat-invite1", "/chat-v2.js?v=20261224-chat-invite1", "/chat-viewport.js?v=20261224-chat-keyboard2", "/pwa.js?v=20261220-install-dismiss1", "/video-upload.js?v=20261222-upload-durable1", "/video-upload.css?v=20261222-upload-mobile-sticky1", "/moncash.svg", "/natcash.svg"]) {
     assert.ok(sw.includes(asset), `asset PWA attendu : ${asset}`);
   }
   assert.match(sw, /request\.mode === "navigate"/);
@@ -2101,7 +2101,7 @@ test("le service worker invalide le cache précédent et précache les animation
   assert.ok(embedded.includes("PUBLIC_MEDIA_PATH"), "Worker must serve the approved public media path guard");
   assert.ok(embedded.includes("/partner-dashboard.css?v=20261215-negotiation2"));
   assert.ok(embedded.includes("/partner-dashboard.js?v=20261219-session-guard1"));
-  assert.ok(embedded.includes("/account-messaging.css?v=20261224-chat-v2c"));
+  assert.ok(embedded.includes("/account-messaging.css?v=20261224-chat-invite1"));
   assert.match(worker, /"\/loading-animations\.css\?v=20261222-nav-click1"/);
   assert.match(worker, /"\/loading-animations\.js\?v=20261220-loader1"/);
 });
