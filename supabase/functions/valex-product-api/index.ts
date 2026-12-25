@@ -139,6 +139,14 @@ async function updateProduct(key:any,productId:string,payload:any){
   error.code==="42501"?"product_update_forbidden":"product_update_failed",error.code==="42501"?403:400);
  return{status:200,body:data};
 }
+async function updateVariant(key:any,productId:string,variantId:string,payload:any){
+ if(!/^[0-9a-f-]{36}$/i.test(productId)||!/^[0-9a-f-]{36}$/i.test(variantId))return apiError("Identifiant de produit ou de variante invalide.","invalid_variant_id");
+ if(!jsonPayload(payload)||!Object.keys(payload).length)return apiError("Ajoutez au moins un champ à modifier.","empty_variant_update");
+ const{data,error}=await admin.rpc("valex_product_api_variant_update",{p_api_key_id:key.id,p_product_id:productId,p_variant_id:variantId,p_payload:payload});
+ if(error)return apiError(String(error.message||"Modification de la variante refusée").slice(0,220),
+  error.code==="42501"?"product_update_forbidden":"variant_update_failed",error.code==="42501"?403:400);
+ return{status:200,body:data};
+}
 async function deleteProduct(key:any,productId:string){
  if(!/^[0-9a-f-]{36}$/i.test(productId))return apiError("Identifiant de produit invalide.","invalid_product_id");
  const{data,error}=await admin.rpc("valex_product_api_product_delete",{p_api_key_id:key.id,p_product_id:productId});
@@ -242,6 +250,18 @@ function availableTools(k:any){
    product_type:{type:"string"},color_label:{type:["string","null"]},search_tags:{type:"array",items:{type:"string"}}
   },required:["product_id"],additionalProperties:false}
  });
+ if(k.scopes.includes("products:update"))tools.push({
+  name:"valex_product_variant_update",title:"Modifier une variante produit",
+  description:"Modifie la taille, la couleur, le prix, le stock, les mesures ou les prix par lot d’une variante dans une boutique où le compte détient products.update.",
+  annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false},
+  inputSchema:{type:"object",properties:{
+   product_id:{type:"string",format:"uuid"},variant_id:{type:"string",format:"uuid"},
+   size:{type:["string","null"]},color:{type:["string","null"]},price_cents:{type:"integer",minimum:1},
+   stock:{type:"integer",minimum:0,maximum:1000000},measures:{type:"object"},
+   color_hex:{type:["string","null"],pattern:"^#[0-9A-Fa-f]{6}$"},
+   lot3_cents:{type:["integer","null"],minimum:1},lot12_cents:{type:["integer","null"],minimum:1}
+  },required:["product_id","variant_id"],additionalProperties:false}
+ });
  if(k.scopes.includes("products:delete"))tools.push({
   name:"valex_product_delete",title:"Supprimer un produit",
   description:"Supprime une fiche dans une boutique où le compte détient products.delete. Cette action est définitive et peut supprimer les avis associés.",
@@ -279,6 +299,9 @@ async function runMcpTool(name:string,args:any,k:any){
  }else if(name==="valex_product_update"&&k.scopes.includes("products:update")){
   const payload={...args};delete payload.product_id;
   found=await updateProduct(k,String(args.product_id||""),payload);await log(k,null,"mcp:valex_product_update",found.status);
+ }else if(name==="valex_product_variant_update"&&k.scopes.includes("products:update")){
+  const payload={...args};delete payload.product_id;delete payload.variant_id;
+  found=await updateVariant(k,String(args.product_id||""),String(args.variant_id||""),payload);await log(k,null,"mcp:valex_product_variant_update",found.status);
  }else if(name==="valex_product_delete"&&k.scopes.includes("products:delete")){
   found=await deleteProduct(k,String(args.product_id||""));await log(k,null,"mcp:valex_product_delete",found.status);
  }else if(name==="valex_product_add_image"&&(k.scopes.includes("media:upload")||k.scopes.includes("mcp:products:write"))){
@@ -396,6 +419,15 @@ Deno.serve(async(r:Request)=>{const o=r.headers.get("origin"),u=new URL(r.url),p
  let body:any=null;try{body=JSON.parse(new TextDecoder().decode(bodyBytes));}catch(_){return fail("JSON invalide.",400,"invalid_json",o);}
  const idem=r.headers.get("idempotency-key")||"";
  const f=await createProduct(a.key,body,idem);await log(a.key,null,"rest:product_create",f.status);return out(f.body,f.status,o);
+}
+const variantMatch=p.match(/^\/v1\/products\/([0-9a-f-]{36})\/variants\/([0-9a-f-]{36})$/i);
+if(variantMatch&&r.method==="PATCH"){
+ const a=await keyAuth(r,"products:update",o);if(a.response)return a.response;
+ const contentType=(r.headers.get("content-type")||"").split(";")[0].trim().toLowerCase();
+ if(contentType!=="application/json")return fail("Utilisez Content-Type: application/json.",415,"unsupported_content_type",o);
+ const bodyBytes=await readBounded(r,16384);if(!bodyBytes)return fail("Corps JSON absent ou trop volumineux (16 Ko maximum).",413,"request_body_too_large",o);
+ let body:any=null;try{body=JSON.parse(new TextDecoder().decode(bodyBytes));}catch(_){return fail("JSON invalide.",400,"invalid_json",o);}
+ const f=await updateVariant(a.key,variantMatch[1],variantMatch[2],body);await log(a.key,null,"rest:variant_update",f.status);return out(f.body,f.status,o);
 }
 const updateMatch=p.match(/^\/v1\/products\/([0-9a-f-]{36})$/i);
 if(updateMatch&&r.method==="PATCH"){
