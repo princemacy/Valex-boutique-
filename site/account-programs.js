@@ -331,7 +331,7 @@ async function renderAmbassadorSection(page, client, user, application) {
     const apiLink = routeLink(
       "#/espace-partenaires/api",
       "Configurer mes accès API et MCP",
-      "Connecter une IA autorisée pour préparer des fiches produit dans les boutiques qui vous ont donné accès.",
+      "Connecter un outil autorisé pour préparer des fiches produit dans les boutiques qui vous ont donné accès.",
       "⌘"
     );
     apiLink.id = "valex-ambassador-api-link";
