@@ -50,6 +50,9 @@ DECLARE
   v_can_publish boolean := false;
   v_scopes text[] := coalesce(p_scopes, ARRAY[]::text[]);
 BEGIN
+  IF p_owner_id IS NOT NULL AND EXISTS (
+    SELECT 1 FROM public.profiles WHERE id=p_owner_id AND is_blocked=true
+  ) THEN RAISE EXCEPTION 'Compte bloqué.' USING ERRCODE='42501'; END IF;
   IF p_owner_id IS NULL
     OR char_length(trim(p_label)) NOT BETWEEN 2 AND 64
     OR p_key_prefix IS NULL
@@ -328,12 +331,19 @@ BEGIN
   ) THEN RAISE EXCEPTION 'Autorisation de téléversement absente.' USING ERRCODE='42501'; END IF;
 
   v_owner:=k.owner_id;
+  IF EXISTS (SELECT 1 FROM public.profiles WHERE id=v_owner AND is_blocked=true) THEN
+    RAISE EXCEPTION 'Compte bloqué.' USING ERRCODE='42501';
+  END IF;
   PERFORM set_config('request.jwt.claim.sub',v_owner::text,true);
   PERFORM set_config('request.jwt.claim.role','authenticated',true);
   PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',v_owner,'role','authenticated')::text,true);
 
   SELECT * INTO p FROM public.products WHERE id=p_product_id;
   IF p.id IS NULL THEN RAISE EXCEPTION 'Produit introuvable.'; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.shops s WHERE s.id=p.shop_id
+      AND s.status::text='approved' AND s.is_active=true AND s.is_demo=false
+  ) THEN RAISE EXCEPTION 'Boutique inactive ou non approuvée.' USING ERRCODE='42501'; END IF;
   IF NOT (public.owns_shop(p.shop_id) OR private.influencer_shop_has_permission(p.shop_id,'products.create')) THEN
     RAISE EXCEPTION 'Création de produits non autorisée dans cette boutique.' USING ERRCODE='42501';
   END IF;
@@ -376,10 +386,18 @@ BEGIN
   ) THEN RAISE EXCEPTION 'Autorisation de téléversement absente.' USING ERRCODE='42501'; END IF;
 
   v_owner:=k.owner_id;
+  IF EXISTS (SELECT 1 FROM public.profiles WHERE id=v_owner AND is_blocked=true) THEN
+    RAISE EXCEPTION 'Compte bloqué.' USING ERRCODE='42501';
+  END IF;
   PERFORM set_config('request.jwt.claim.sub',v_owner::text,true);
   PERFORM set_config('request.jwt.claim.role','authenticated',true);
   PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',v_owner,'role','authenticated')::text,true);
 
+  IF NOT EXISTS (
+    SELECT 1 FROM public.products p JOIN public.shops s ON s.id=p.shop_id
+    WHERE p.id=p_product_id AND p.status::text='draft'
+      AND s.status::text='approved' AND s.is_active=true AND s.is_demo=false
+  ) THEN RAISE EXCEPTION 'Brouillon ou boutique indisponible.' USING ERRCODE='42501'; END IF;
   v_attached := public.storage_attach_product(p_asset_id,p_product_id);
   PERFORM public.storage_set_publish_bucket(p_asset_id,'product-images');
   RETURN v_attached;
@@ -408,12 +426,16 @@ BEGIN
     OR 'mcp:products:write'=ANY(k.scopes)
   ) THEN RETURN false; END IF;
 
+  IF EXISTS (SELECT 1 FROM public.profiles WHERE id=k.owner_id AND is_blocked=true) THEN RETURN false; END IF;
   SELECT * INTO a FROM public.media_assets WHERE id=p_asset_id;
   IF a.id IS NULL OR a.uploaded_by<>k.owner_id OR a.deleted_at IS NOT NULL
     OR a.kind<>'image' OR a.bucket<>'media-staging' OR a.status NOT IN ('pending','quarantined')
   THEN RETURN false; END IF;
   SELECT * INTO p FROM public.products WHERE id=a.product_id AND shop_id=a.shop_id;
-  IF p.id IS NULL OR p.status::text<>'draft' THEN RETURN false; END IF;
+  IF p.id IS NULL OR p.status::text<>'draft' OR NOT EXISTS (
+    SELECT 1 FROM public.shops s WHERE s.id=p.shop_id
+      AND s.status::text='approved' AND s.is_active=true AND s.is_demo=false
+  ) THEN RETURN false; END IF;
 
   v_owner:=k.owner_id;
   PERFORM set_config('request.jwt.claim.sub',v_owner::text,true);
@@ -458,6 +480,13 @@ BEGIN
   IF p.id IS NULL OR NOT public.owns_shop(p.shop_id) THEN
     RAISE EXCEPTION 'Seul le propriétaire de la boutique peut publier ce produit.' USING ERRCODE='42501';
   END IF;
+  IF EXISTS (SELECT 1 FROM public.profiles WHERE id=v_owner AND is_blocked=true) THEN
+    RAISE EXCEPTION 'Compte bloqué.' USING ERRCODE='42501';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.shops s WHERE s.id=p.shop_id
+      AND s.status::text='approved' AND s.is_active=true AND s.is_demo=false
+  ) THEN RAISE EXCEPTION 'Boutique inactive ou non approuvée.' USING ERRCODE='42501'; END IF;
   IF p.status::text<>'draft' THEN RAISE EXCEPTION 'Le produit doit être en brouillon.'; END IF;
   IF NOT EXISTS (
     SELECT 1
@@ -518,6 +547,27 @@ BEGIN
 END;
 $api_media_release$;
 
+CREATE OR REPLACE FUNCTION public.valex_product_api_key_lookup(p_key_hash text)
+RETURNS jsonb
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, private
+AS $
+  SELECT jsonb_build_object(
+    'id',k.id,'owner_id',k.owner_id,'key_prefix',k.key_prefix,
+    'scopes',k.scopes,'rate_limit_per_minute',k.rate_limit_per_minute,
+    'expires_at',k.expires_at,'revoked_at',k.revoked_at
+  )
+  FROM private.product_api_keys k
+  WHERE k.key_hash=p_key_hash AND k.revoked_at IS NULL
+    AND (k.expires_at IS NULL OR k.expires_at>now())
+    AND EXISTS (
+      SELECT 1 FROM public.profiles p
+      WHERE p.id=k.owner_id AND p.is_blocked=false
+    )
+  LIMIT 1
+$;
+
 REVOKE ALL ON FUNCTION public.valex_product_api_product_create(uuid,uuid,text,jsonb) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.valex_product_api_media_claim(uuid,uuid,text,text,bigint,text,integer,integer) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.valex_product_api_media_attach(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated;
@@ -525,6 +575,8 @@ REVOKE ALL ON FUNCTION public.valex_product_api_media_authorize(uuid,uuid) FROM 
 REVOKE ALL ON FUNCTION public.valex_product_api_media_release(uuid,uuid,text) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.valex_product_api_product_publish(uuid,uuid) FROM PUBLIC,anon,authenticated;
 
+REVOKE ALL ON FUNCTION public.valex_product_api_key_lookup(text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.valex_product_api_key_lookup(text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.valex_product_api_product_create(uuid,uuid,text,jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.valex_product_api_media_claim(uuid,uuid,text,text,bigint,text,integer,integer) TO service_role;
 GRANT EXECUTE ON FUNCTION public.valex_product_api_media_attach(uuid,uuid,uuid) TO service_role;
