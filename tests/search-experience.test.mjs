@@ -26,14 +26,15 @@ test("les catégories restent accessibles sans masquer les résultats", () => {
   assert.match(css, /\.search-subcategories>summary/);
 });
 
-test("les modes produits et vidéos sont séparés de la recherche boutique compacte", () => {
-  assert.match(search, /data-t="p"/);
-  assert.match(search, /data-t="v"/);
-  assert.doesNotMatch(search, /data-t="b"/);
-  assert.match(search, /id="shopMode" class="search-shop-mode"/);
-  assert.match(search, /aria-label="Rechercher une boutique"/);
-  assert.match(css, /\.search-shop-mode\.is-active/);
-  assert.match(css, /\.search-tabs button\.on/);
+test("les quatre modes de recherche sont de petits onglets placés sous le champ", () => {
+  for (const [mode,label] of [["p","Produits"],["b","Boutiques"],["v","Vidéos"],["c","Catégories"]]) {
+    assert.match(search, new RegExp('data-t="'+mode+'"'));
+    assert.match(search, new RegExp('>'+label+'</button>'));
+  }
+  assert.ok(search.indexOf('class="search--market') < search.indexOf('class="segtabs search-tabs"'));
+  assert.doesNotMatch(search, /id="shopMode"/);
+  assert.match(css, /\.search-tabs\{display:flex;align-items:stretch;gap:20px/);
+  assert.match(css, /\.search-tabs button\.on\{border-bottom-color:var\(--ink\)/);
 });
 
 test("la recherche de boutiques ne propose que des boutiques approuvées et actives ayant un catalogue public", () => {
@@ -58,6 +59,22 @@ test("les résultats vidéo sont annulés lorsqu'une autre recherche ou un autre
   assert.match(search, /token!==videoSeq/);
   assert.match(search, /activeTab!=='v'/);
   assert.match(search, /location\.hash!==routeToken/);
+});
+
+test("le mode catégories affiche des cartes illustrées depuis le catalogue réel", () => {
+  assert.match(search, /data-t="c"/);
+  assert.match(search, /async function showCategories\(term\)/);
+  assert.match(search, /fetchCatalog\(\{limit:200\}\)/);
+  assert.match(search, /search-category-grid/);
+  assert.match(search, /search-category-card__media/);
+  assert.match(css, /\.search-category-grid\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+});
+
+test("la rangée de modes reste visible sans saisir de texte et reste compacte sur mobile", () => {
+  assert.match(search, /tabs\.hidden=false/);
+  assert.match(search, /<nav class="segtabs search-tabs" id="stab"/);
+  assert.match(css, /\.search-tabs button\{position:relative;display:block;flex:0 0 auto/);
+  assert.match(css, /@media\(max-width:380px\)\{\s*\.search-tabs\{gap:17px\}/);
 });
 
 test("les images des cartes de produits et de vidéos gardent une taille régulière sur mobile", () => {
