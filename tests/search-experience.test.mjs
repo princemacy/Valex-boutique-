@@ -104,18 +104,18 @@ test("la recherche conserve une grille produit régulière sans recharger les an
 test("toucher la barre de recherche ne déclenche pas à lui seul une navigation", () => {
   const home=html.slice(html.indexOf("async home(){"),html.indexOf("async explore(){"));
   const explore=html.slice(html.indexOf("async explore(){"),html.indexOf("async rayon(slug){"));
-  assert.doesNotMatch(home+explore, /addEventListener\('focus',[\\s\\S]{0,140}go\('#\/recherche/);
+  assert.doesNotMatch(home+explore, /addEventListener\('focus',[\s\S]{0,140}go\('#\/recherche/);
   assert.doesNotMatch(search, /input\.focus\(\)/);
-  assert.match(html, /searchHead\(\)[\\s\\S]*?sbarInput[\\s\\S]*?event\.key==='Enter'/);
-}); 
+  assert.match(html, /searchHead\(\)[\s\S]*?sbarInput[\s\S]*?event\.key==='Enter'/);
+});
 
 test("la page catégories réutilise le catalogue et ne recharge pas au changement de rayon", () => {
   const start=html.indexOf("async categories(sel){");
   const end=html.indexOf("/* LISTE AVEC TRI ET FILTRES",start);
   const categoryView=html.slice(start,end);
-  assert.match(categoryView, /categoryViewCacheReady\\(\\)/);
-  assert.match(categoryView, /warmCategoryCatalog\\(\\)/);
-  assert.match(categoryView, /renderSelection\\(button\\.dataset\\.c\\)/);
-  assert.doesNotMatch(categoryView, /this\\.categories\\(button\\.dataset\\.c\\)/);
-  assert.match(html, /warmCategoryCatalog\\(\\)\\.catch\\(error=>console\\.warn/);
+  assert.match(categoryView, /categoryViewCacheReady\(\)/);
+  assert.match(categoryView, /warmCategoryCatalog\(\)/);
+  assert.match(categoryView, /renderSelection\(button\.dataset\.c\)/);
+  assert.doesNotMatch(categoryView, /this\.categories\(button\.dataset\.c\)/);
+  assert.match(html, /warmCategoryCatalog\(\)\.catch\(error=>console\.warn/);
 });
