@@ -25,7 +25,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=20261225-search-discovery1">
+<link rel="stylesheet" href="/app.css?v=20261225-search-tabs1">
 <link rel="stylesheet" href="/valex-pro-public.css?v=20261221-mobile-stack1">
 <link rel="stylesheet" href="/account-messaging.css?v=20261224-chat-invite1"><link rel="stylesheet" href="/partner-dashboard.css?v=20261225-breathing1">
 <link rel="stylesheet" href="/loading-animations.css?v=20261222-nav-click1">
@@ -5148,26 +5148,25 @@ Object.assign(V,{
       '<details class="search-subcategories"><summary>Voir toutes les sous-catégories</summary><div class="search-subcategory-list">'+
       leaves.map(c=>{const parent=S.subs[c.parent_id]||{};return '<a class="srow srow--category" href="#/rayon/'+attr(parent.slug||'')+'/'+attr(c.slug)+'"><span><strong>'+esc(c.label)+'</strong><span class="t-small">'+esc(parent.label||'')+'</span></span>'+ico('chev',2)+'</a>';}).join('')+
       '</div></details>';
-    const shopStartHtml='<div class="search-start-note"><strong>Rechercher une boutique</strong><span>Saisissez le nom de la boutique pour retrouver sa page et ses articles.</span></div>';
-    const videoStartHtml='<div class="search-start-note"><strong>Rechercher une vidéo</strong><span>Trouvez des démonstrations, des présentations de produits et des publications VAlex.</span></div>';
-    const storeIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 4.7 4h14.6l1.7 6.5"/><path d="M4 10v10h16V10"/><path d="M9 20v-6h6v6"/><path d="M3 10a2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 3 0"/></svg>';
+    const shopStartHtml='<div class="search-start-note"><strong>Rechercher une boutique</strong><span>Saisissez le nom d’une boutique pour retrouver sa page et ses articles.</span></div>';
+    const videoStartHtml='<div class="search-start-note"><strong>Rechercher une vidéo</strong><span>Retrouvez les démonstrations, présentations et vidéos publiées sur VAlex.</span></div>';
     let activeTab=initial?(sessionStorage.getItem('valex_search_mode')||'p'):'p';
-    if(!['p','v','b'].includes(activeTab))activeTab='p';
-    let lastContentTab=activeTab==='v'?'v':'p';
+    if(!['p','b','v','c'].includes(activeTab))activeTab='p';
     this.set(
       '<div class="search search--market enter">'+ico('search',2)+
-      '<input type="search" id="q" value="'+esc(initial)+'" placeholder="Robe, baskets, Air Force One…" enterkeyhint="search" autocomplete="off" aria-label="Rechercher sur VAlex">'+
-      '<button type="button" id="shopMode" class="search-shop-mode" aria-label="Rechercher une boutique" title="Boutiques" aria-pressed="'+(activeTab==='b'?'true':'false')+'">'+storeIcon+'</button></div>'+
-      '<div id="searchStart"'+(initial?' hidden':'')+'>'+(activeTab==='b'?shopStartHtml:activeTab==='v'?videoStartHtml:categoryStartHtml)+'</div>'+
-      '<div class="segtabs search-tabs" id="stab"'+(initial&&activeTab!=='b'?'':' hidden')+'>'+
+      '<input type="search" id="q" value="'+esc(initial)+'" placeholder="Robe, baskets, Air Force One…" enterkeyhint="search" autocomplete="off" aria-label="Rechercher sur VAlex"></div>'+
+      '<nav class="segtabs search-tabs" id="stab" aria-label="Types de résultats">'+
       '<button type="button" class="'+(activeTab==='p'?'on':'')+'" data-t="p" aria-pressed="'+(activeTab==='p'?'true':'false')+'">Produits</button>'+
-      '<button type="button" class="'+(activeTab==='v'?'on':'')+'" data-t="v" aria-pressed="'+(activeTab==='v'?'true':'false')+'">Vidéos</button></div>'+
+      '<button type="button" class="'+(activeTab==='b'?'on':'')+'" data-t="b" aria-pressed="'+(activeTab==='b'?'true':'false')+'">Boutiques</button>'+
+      '<button type="button" class="'+(activeTab==='v'?'on':'')+'" data-t="v" aria-pressed="'+(activeTab==='v'?'true':'false')+'">Vidéos</button>'+
+      '<button type="button" class="'+(activeTab==='c'?'on':'')+'" data-t="c" aria-pressed="'+(activeTab==='c'?'true':'false')+'">Catégories</button></nav>'+
+      '<div id="searchStart"'+(initial||activeTab==='c'?' hidden':'')+'>'+(activeTab==='b'?shopStartHtml:activeTab==='v'?videoStartHtml:categoryStartHtml)+'</div>'+
       '<div class="lbar" id="lbar"'+(initial&&activeTab==='p'?'':' hidden')+'></div>'+
-      '<div id="lst"'+(initial?'':' hidden')+'></div>'+
+      '<div id="lst"'+(initial||activeTab==='c'?'':' hidden')+'></div>'+
       '<div id="sugg" class="search-suggestions"'+(initial&&activeTab==='p'?'':' hidden')+'></div>'
     );
-    const input=$('#q'),startPanel=$('#searchStart'),tabs=$('#stab'),bar=$('#lbar'),results=$('#lst'),suggest=$('#sugg'),shopMode=$('#shopMode');
-    let listingOptions=null,searchTimer=0,shopSeq=0,videoSeq=0;
+    const input=$('#q'),startPanel=$('#searchStart'),tabs=$('#stab'),bar=$('#lbar'),results=$('#lst'),suggest=$('#sugg');
+    let listingOptions=null,searchTimer=0,shopSeq=0,videoSeq=0,categorySeq=0;
     const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
     const filterTerm=value=>(String(value||'').normalize('NFKC').match(/[\p{L}\p{N}]+/gu)||[]).slice(0,12).join('%').slice(0,72);
     function categoryMatches(term){
@@ -5190,31 +5189,28 @@ Object.assign(V,{
     }
     function updateSearchUi(){
       const term=input.value.trim(),hasTerm=!!term;
-      tabs.hidden=!hasTerm||activeTab==='b';
+      tabs.hidden=false;
       bar.hidden=!hasTerm||activeTab!=='p';
-      results.hidden=!hasTerm;
+      results.hidden=!hasTerm&&activeTab!=='c';
       suggest.hidden=!hasTerm||activeTab!=='p';
-      startPanel.hidden=hasTerm;
-      shopMode.classList.toggle('is-active',activeTab==='b');
-      shopMode.setAttribute('aria-pressed',activeTab==='b'?'true':'false');
-      shopMode.title=activeTab==='b'?'Recherche boutiques active':'Rechercher une boutique';
-      input.placeholder=activeTab==='b'?'Nom de boutique…':activeTab==='v'?'Titre, sujet ou créateur…':'Robe, baskets, Air Force One…';
+      startPanel.hidden=hasTerm||activeTab==='c';
+      input.placeholder=activeTab==='b'?'Nom de boutique…':activeTab==='v'?'Produit, sujet ou créateur…':activeTab==='c'?'Nom d’une catégorie…':'Robe, baskets, Air Force One…';
       $$('#stab button').forEach(button=>{
         const on=button.dataset.t===activeTab;
         button.classList.toggle('on',on);
         button.setAttribute('aria-pressed',on?'true':'false');
       });
-      if(!hasTerm)renderStart();
+      if(!hasTerm&&activeTab!=='c')renderStart();
     }
     function showProducts(term){
-      shopSeq++;videoSeq++;
+      shopSeq++;videoSeq++;categorySeq++;
       if(!listingOptions){
         listingOptions={q:term,shouldRender:()=>activeTab==='p'&&!!input.value.trim()};
         V._listing(listingOptions);
       }else listingOptions.setQuery(term);
     }
     async function showShops(term){
-      const token=++shopSeq;videoSeq++;
+      const token=++shopSeq;videoSeq++;categorySeq++;
       const needle=filterTerm(term);
       if(!needle){results.innerHTML='<p class="t-small">Saisissez le nom d’une boutique.</p>';return;}
       results.innerHTML=skeleton(4,'shops');
@@ -5251,8 +5247,41 @@ Object.assign(V,{
         (shop.is_founder?' · Vendeur fondateur':'')+'</span></span>'+ico('chev',2)+'</a>'
       ).join('')+'</div>':'<div class="search-no-results"><strong>Aucune boutique trouvée</strong><span>Essayez le nom exact ou un autre mot.</span></div>';
     }
+    async function showCategories(term){
+      const token=++categorySeq;shopSeq++;videoSeq++;
+      const needle=normalize(term);
+      const records=[
+        ...roots.map(r=>({id:r.id,slug:r.slug,label:r.label,parentLabel:'',href:'#/rayon/'+r.slug,root:true})),
+        ...leaves.map(c=>{const parent=S.subs[c.parent_id]||{};return {id:c.id,slug:c.slug,label:c.label,parentLabel:parent.label||'',parentSlug:parent.slug||'',href:'#/rayon/'+attr(parent.slug||'')+'/'+attr(c.slug),root:false};})
+      ];
+      let matches=needle?records.filter(c=>[c.label,c.slug,c.parentLabel].some(value=>normalize(value).includes(needle))):records.slice(0,18);
+      matches.sort((a,b)=>{
+        if(!needle)return (a.root===b.root?0:a.root?-1:1)||a.label.localeCompare(b.label,'fr');
+        const score=c=>normalize(c.label).startsWith(needle)?0:normalize(c.label).includes(needle)?1:normalize(c.parentLabel).startsWith(needle)?2:3;
+        return score(a)-score(b)||a.label.localeCompare(b.label,'fr');
+      });
+      matches=matches.slice(0,30);
+      if(!matches.length){
+        results.innerHTML='<div class="search-no-results"><strong>Aucune catégorie trouvée</strong><span>Essayez un autre mot ou choisissez Produits pour élargir la recherche.</span></div>';
+        return;
+      }
+      results.innerHTML=skeleton(6,'categories');
+      let catalog=[];
+      try{catalog=await fetchCatalog({limit:200});}
+      catch(error){console.warn('[VAlex] photos des catégories',error);}
+      if(token!==categorySeq||location.hash!==routeToken||activeTab!=='c')return;
+      const real=(catalog||[]).filter(product=>!product.is_demo&&product.cover_path);
+      results.innerHTML='<div class="search-category-grid">'+matches.map(category=>{
+        const pool=real.filter(product=>category.root?product.rayon_slug===category.slug:product.category_slug===category.slug);
+        pool.sort((a,b)=>(b.views||0)-(a.views||0)||(b.sold_count||0)-(a.sold_count||0));
+        const product=pool[0];
+        const image=product?prodImg(product.cover_path):neutralTile(category.label);
+        return '<a class="search-category-card" href="'+attr(category.href)+'"><span class="search-category-card__media"><img src="'+attr(image)+'" alt="" loading="lazy"></span>'+
+          '<span class="search-category-card__copy"><strong>'+esc(category.label)+'</strong><small>'+(category.parentLabel?esc(category.parentLabel):'Rayon principal')+'</small></span></a>';
+      }).join('')+'</div>';
+    }
     async function showVideos(term){
-      const token=++videoSeq;shopSeq++;
+      const token=++videoSeq;shopSeq++;categorySeq++;
       const needle=filterTerm(term);
       if(!needle){results.innerHTML='<p class="t-small">Saisissez un mot pour rechercher une vidéo.</p>';return;}
       results.innerHTML=skeleton(4);
@@ -5324,22 +5353,22 @@ Object.assign(V,{
       searchTimer=setTimeout(()=>{
         if(location.hash!==routeToken)return;
         if(activeTab==='p')showProducts(term);
+        else if(activeTab==='b')showShops(term);
         else if(activeTab==='v')showVideos(term);
-        else showShops(term);
+        else showCategories(term);
       },immediate?0:180);
     }
     function setMode(next){
-      if(next==='b'){
-        if(activeTab!=='b')lastContentTab=activeTab;
-        activeTab='b';
-      }else{
-        activeTab=next;
-        lastContentTab=next;
-      }
+      activeTab=next;
       sessionStorage.setItem('valex_search_mode',activeTab);
       updateSearchUi();
       const term=input.value.trim();
       if(term){renderSuggestions(term);scheduleSearch(true);}
+      else{
+        clearTimeout(searchTimer);
+        results.innerHTML='';
+        if(activeTab==='c')showCategories('');
+      }
     }
     if(!initial)input.focus();
     input.addEventListener('keydown',event=>{
@@ -5354,22 +5383,23 @@ Object.assign(V,{
     input.addEventListener('input',()=>{
       const term=input.value.trim();
       updateSearchUi();
-      shopSeq++;videoSeq++;
-      if(!term){clearTimeout(searchTimer);suggest.innerHTML='';return;}
+      shopSeq++;videoSeq++;categorySeq++;
+      if(!term){
+        clearTimeout(searchTimer);suggest.innerHTML='';
+        if(activeTab==='c')showCategories('');
+        else results.innerHTML='';
+        return;
+      }
       renderSuggestions(term);
       scheduleSearch(false);
     });
-    shopMode.onclick=()=>{
-      setMode(activeTab==='b'?lastContentTab:'b');
-      input.focus();
-    };
     $$('#stab button').forEach(button=>button.onclick=()=>setMode(button.dataset.t));
     if($('#clr'))$('#clr').onclick=()=>{LS.set('valex_recherches',[]);this.search('');};
     updateSearchUi();
     if(initial){
       renderSuggestions(initial);
       scheduleSearch(true);
-    }
+    }else if(activeTab==='c')showCategories('');
   },
 
   async account(){
