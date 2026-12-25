@@ -360,7 +360,7 @@ export async function renderInbox(ctx) {
       .subscribe();
   } catch (_) {}
 
-nettoyage historique}
+}
 
 export async function addContact(ctx) {
   const user = ctx.S && ctx.S.user;
