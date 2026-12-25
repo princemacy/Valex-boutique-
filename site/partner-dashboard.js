@@ -285,8 +285,72 @@
   }
   function tabsFor(mode) {
     return mode === "seller"
-      ? [["overview","Vue d’ensemble"],["invite", "Inviter un partenaire"],["invitations","Invitations"],["requests","Demandes reçues"],["directory","Annuaire"],["history","Historique"],["collaborations","Collaborations"],["shops","Boutiques"],["commissions","Commissions"],["rules","Règles & accès"],["api","IA & API"]]
-      : [["overview","Vue d’ensemble"],["directory","Annuaire des boutiques"],["requests","Mes demandes"],["received","Invitations reçues"],["history","Historique"],["shops","Mes boutiques"],["contracts","Mes contrats"],["rights","Mes droits"],["catalogue","Catalogue"],["statistics","Statistiques"],["orders","Commandes"],["content","Contenu boutique"],["api","IA & API"],["commissions","Commissions"]];
+      ? [["overview","Vue d’ensemble"],["invite", "Inviter un partenaire"],["invitations","Invitations"],["requests","Demandes reçues"],["directory","Annuaire"],["history","Historique"],["collaborations","Collaborations"],["shops","Boutiques"],["commissions","Commissions"],["rules","Règles & accès"],["api","Connexions IA"]]
+      : [["overview","Vue d’ensemble"],["directory","Annuaire des boutiques"],["requests","Mes demandes"],["received","Invitations reçues"],["history","Historique"],["shops","Mes boutiques"],["contracts","Mes contrats"],["rights","Mes droits"],["catalogue","Catalogue"],["statistics","Statistiques"],["orders","Commandes"],["content","Contenu boutique"],["api","Connexions IA"],["commissions","Commissions"]];
+  }
+  function navGroupsFor(mode) {
+    const byKey = new Map(tabsFor(mode));
+    const definitions = mode === "seller"
+      ? [
+          { key: "general", label: "Général", tabs: ["overview"] },
+          { key: "shops", label: "Boutiques", tabs: ["directory", "shops"] },
+          { key: "collaborations", label: "Collaborations", tabs: ["invite", "invitations", "requests", "collaborations", "history"] },
+          { key: "activity", label: "Suivi", tabs: ["commissions"] },
+          { key: "tools", label: "Outils", tabs: ["rules", "api"] }
+        ]
+      : [
+          { key: "general", label: "Général", tabs: ["overview"] },
+          { key: "shops", label: "Boutiques", tabs: ["directory", "shops", "catalogue", "content"] },
+          { key: "collaborations", label: "Collaborations", tabs: ["requests", "received", "contracts", "rights", "history"] },
+          { key: "activity", label: "Suivi", tabs: ["orders", "statistics", "commissions"] },
+          { key: "tools", label: "Outils", tabs: ["api"] }
+        ];
+    return definitions.map(group => ({
+      key: group.key,
+      label: group.label,
+      items: group.tabs.map(key => byKey.get(key)).filter(Boolean)
+    })).filter(group => group.items.length);
+  }
+  function dashboardTabButton(key, label, variant) {
+    const active = S.tab === key;
+    const cls = variant === "desktop" ? "partner-side-nav__item" : "partner-drawer__item";
+    const b = button("", cls + (active ? " is-active" : ""), () => {
+      if (variant === "drawer") setDashboardDrawer(false);
+      S.expanded = null;
+      const base = S.mode === "seller" ? OWNER_ROUTE : PARTNER_ROUTE;
+      location.hash = key === "overview" ? base : base + "/" + key;
+    });
+    add(b, el("span", label, variant === "desktop" ? "partner-side-nav__label" : "partner-drawer__label"));
+    if (active) add(b, el("span", "•", variant === "desktop" ? "partner-side-nav__active" : "partner-drawer__active-dot"));
+    b.setAttribute("aria-current", active ? "page" : "false");
+    return b;
+  }
+  function renderGroupedNavigation(nav, mode, variant) {
+    const isDrawer = variant === "drawer";
+    navGroupsFor(mode).forEach(group => {
+      const section = add(nav, el("section", null, isDrawer ? "partner-drawer__group" : "partner-side-nav__group"));
+      if (isDrawer) {
+        const heading = button("", "partner-drawer__group-toggle", () => {
+          const expanded = heading.getAttribute("aria-expanded") === "true";
+          body.hidden = expanded;
+          heading.setAttribute("aria-expanded", expanded ? "false" : "true");
+          marker.textContent = expanded ? "+" : "−";
+        });
+        add(heading, el("span", group.label, "partner-drawer__group-label"));
+        const containsActive = group.items.some(([key]) => key === S.tab);
+        const marker = add(heading, el("span", containsActive ? "−" : "+", "partner-drawer__group-marker"));
+        const body = add(section, el("div", null, "partner-drawer__group-items"));
+        body.id = "partner-dashboard-group-" + group.key;
+        body.hidden = !containsActive;
+        heading.setAttribute("aria-expanded", containsActive ? "true" : "false");
+        heading.setAttribute("aria-controls", body.id);
+        group.items.forEach(([key, label]) => add(body, dashboardTabButton(key, label, "drawer")));
+        section.insertBefore(heading, body);
+      } else {
+        add(section, el("h3", group.label, "partner-side-nav__heading"));
+        group.items.forEach(([key, label]) => add(section, dashboardTabButton(key, label, "desktop")));
+      }
+    });
   }
   function renderNav(page, modes) {
     const modeRow = add(page, el("div", null, "partner-toolbar"));
@@ -297,42 +361,39 @@
       () => { S.tab = "overview"; location.hash = S.mode === "seller" ? PARTNER_ROUTE : OWNER_ROUTE; }
     ));
     const shell = add(page, el("div", null, "partner-shell"));
+    const desktopNav = add(shell, el("aside", null, "partner-desktop-nav"));
+    add(desktopNav, el("p", "VOTRE ESPACE", "partner-desktop-nav__eyebrow"));
+    add(desktopNav, el("strong", S.mode === "seller" ? "Gestion de la boutique" : "Espace partenaire", "partner-desktop-nav__title"));
+    const desktopList = add(desktopNav, el("nav", null, "partner-side-nav"));
+    desktopList.setAttribute("aria-label", "Navigation de votre espace");
+    renderGroupedNavigation(desktopList, S.mode, "desktop");
     const content = add(shell, el("main", null, "partner-content"));
     const layer = add(page, el("div", null, "partner-drawer-layer"));
     layer.setAttribute("aria-hidden", "true");
-    const backdrop = add(layer, button("Fermer le tableau de bord", "partner-drawer-backdrop", () => setDashboardDrawer(false)));
-    backdrop.setAttribute("aria-label", "Fermer le tableau de bord");
+    const backdrop = add(layer, button("Fermer le menu", "partner-drawer-backdrop", () => setDashboardDrawer(false)));
+    backdrop.setAttribute("aria-label", "Fermer le menu");
     const panel = add(layer, el("aside", null, "partner-drawer"));
     panel.id = "partner-dashboard-drawer";
     panel.setAttribute("role", "dialog");
     panel.setAttribute("aria-modal", "true");
-    panel.setAttribute("aria-label", "Tableau de bord partenaire");
+    panel.setAttribute("aria-label", "Navigation de votre espace");
     const head = add(panel, el("div", null, "partner-drawer__head"));
     const brand = add(head, el("div", null, "partner-drawer__brand"));
     add(brand, el("span", "VALEX", "partner-drawer__wordmark"));
-    add(brand, el("span", "TABLEAU DE BORD", "partner-drawer__eyebrow"));
+    add(brand, el("span", "ESPACE PARTENAIRE", "partner-drawer__eyebrow"));
     add(head, button("×", "partner-drawer__close", () => setDashboardDrawer(false)));
-    const context = add(panel, el("p", S.mode === "seller" ? "Gestion de vos boutiques et de vos partenaires." : "Accédez à vos collaborations et à vos outils autorisés.", "partner-drawer__context"));
+    add(panel, el("p", S.mode === "seller" ? "Gérez vos boutiques et vos collaborations au même endroit." : "Retrouvez vos boutiques, vos contrats et vos accès autorisés.", "partner-drawer__context"));
     const trigger = $(".partner-menu-trigger", document.getElementById("topbar") || document);
-    if (trigger) trigger.hidden = false;
+    if (trigger) {
+      trigger.hidden = false;
+      trigger.setAttribute("aria-controls", panel.id);
+    }
     const nav = add(panel, el("nav", null, "partner-drawer__nav"));
-    nav.setAttribute("aria-label", "Rubriques du tableau de bord");
-    tabsFor(S.mode).forEach(([key, label], index) => {
-      const b = button("", "partner-drawer__item" + (S.tab === key ? " is-active" : ""), () => {
-        setDashboardDrawer(false);
-        S.expanded = null;
-        const base = S.mode === "seller" ? OWNER_ROUTE : PARTNER_ROUTE;
-        location.hash = key === "overview" ? base : base + "/" + key;
-      });
-      add(b, el("span", String(index + 1).padStart(2, "0"), "partner-drawer__index"));
-      add(b, el("span", label, "partner-drawer__label"));
-      if (S.tab === key) add(b, el("span", "●", "partner-drawer__active-dot"));
-      b.setAttribute("aria-current", S.tab === key ? "page" : "false");
-      add(nav, b);
-    });
+    nav.setAttribute("aria-label", "Rubriques de votre espace");
+    renderGroupedNavigation(nav, S.mode, "drawer");
     const footer = add(panel, el("div", null, "partner-drawer__footer"));
-    add(footer, el("p", "Retour vers votre espace VAlex principal", "partner-drawer__hint"));
-    add(footer, button("←  Retour à VAlex", "partner-drawer__back", () => {
+    add(footer, el("p", "Retour vers votre compte principal", "partner-drawer__hint"));
+    add(footer, button("←  Retour au compte principal", "partner-drawer__back", () => {
       setDashboardDrawer(false);
       location.hash = "#/compte";
     }));
@@ -978,12 +1039,24 @@
     });
   }
   async function renderApiAccess(host, client) {
-    const body = card(host, "VAlex Product Intelligence", "Un identifiant permanent pour chaque produit, et des accès IA contrôlés par votre compte.");
-    const API = "https://amigpgmtbyfobbcjlave.supabase.co/functions/v1/valex-product-api";
+    const body = card(host, "Connecter un assistant IA", "Autorisez un outil à retrouver vos produits ou à préparer des fiches pour les boutiques auxquelles vous avez accès.");
+    const API = "/api/product";
     const endpoints = add(body, el("div", null, "partner-api-endpoints"));
-    add(endpoints, el("p", "API REST : " + API + "/v1/products/{code} · création : POST /v1/products · photos : POST /v1/products/{id}/images", "partner-muted"));
-    add(endpoints, el("p", "Serveur MCP : " + API + "/mcp · recherche, création de brouillons et ajout de photos.", "partner-muted"));
-    add(endpoints, el("p", "Clés privées, révocables, cinq clés actives maximum et 60 requêtes/minute par clé. Les photos sont contrôlées; les partenaires créent des brouillons que le propriétaire publie.", "partner-muted"));
+    add(endpoints, el("p", "Les adresses de connexion sont disponibles par copie. Aucun identifiant d’infrastructure ni adresse interne n’est affiché ici.", "partner-muted"));
+    const endpointActions = add(endpoints, el("div", null, "partner-api-endpoint-actions"));
+    add(endpointActions, button("Copier l’adresse de consultation", async () => {
+      try {
+        await navigator.clipboard.writeText(window.location.origin + API + "/v1/products/{code}");
+        status(endpoints, "Adresse de consultation copiée.", "success");
+      } catch (_) { status(endpoints, "Copie indisponible dans ce navigateur.", "warning"); }
+    }));
+    add(endpointActions, button("Copier l’adresse pour assistant IA", async () => {
+      try {
+        await navigator.clipboard.writeText(window.location.origin + API + "/mcp");
+        status(endpoints, "Adresse de connexion copiée.", "success");
+      } catch (_) { status(endpoints, "Copie indisponible dans ce navigateur.", "warning"); }
+    }));
+    add(endpoints, el("p", "Chaque connexion utilise une clé privée révocable. Les photos envoyées sont contrôlées. Les collaborateurs peuvent préparer des brouillons ; le propriétaire garde la décision de publication.", "partner-muted"));
     async function request(path, method = "GET", payload) {
       const sr = await client.auth.getSession(), session = sr && sr.data && sr.data.session;
       if (!session || !session.access_token) throw new Error("Votre session a expiré. Reconnectez-vous.");
@@ -1028,23 +1101,19 @@
         });
       }
     } catch (e) { status(products, "Impossible de charger vos codes : " + safeError(e), "error"); }
-    const shopAccess = card(body, "Boutiques accessibles", "Ces identifiants sont nécessaires dans les appels REST ou dans l’outil MCP de création. Les droits du propriétaire sont revérifiés à chaque opération.");
+    const shopAccess = card(body, "Boutiques autorisées", "Les accès sont vérifiés à chaque opération. Seules les boutiques qui vous ont accordé les droits nécessaires sont proposées.");
     if (shops.length) {
       shops.forEach(shop => {
         const item = add(shopAccess, el("article", null, "partner-record"));
         const top = add(item, el("div", null, "partner-record__top"));
         const info = add(top, el("div", null, "partner-record__identity"));
         add(info, el("strong", shop.name || "Boutique VAlex"));
-        add(info, el("p", "Identifiant boutique : " + shop.id, "partner-muted"));
-        add(top, button("Copier l’identifiant", "btn--quiet", async () => {
-          try { await navigator.clipboard.writeText(String(shop.id)); status(shopAccess, "Identifiant de boutique copié.", "success"); }
-          catch (_) { status(shopAccess, "Copie indisponible. Sélectionnez l’identifiant affiché.", "warning"); }
-        }));
+        add(info, el("p", "Boutique autorisée pour cette connexion.", "partner-muted"));
       });
     } else {
       empty(shopAccess, "Aucune boutique accessible", "L’accès API de création s’active uniquement après accord du propriétaire.");
     }
-    const keysCard = card(body, "Clés d’accès IA", "Créez une clé par intégration et révoquez-la dès que nécessaire.");
+    const keysCard = card(body, "Clés de connexion", "Créez une clé distincte pour chaque outil. Vous pouvez la révoquer à tout moment.");
     const form = add(keysCard, el("div", null, "partner-api-key-form")), label = add(form, el("input"));
     label.type = "text"; label.maxLength = 64; label.placeholder = "Nom de la clé (ex. clé personnelle)"; label.setAttribute("aria-label", "Nom de la clé API");
     const expiry = add(form, el("select"));
@@ -1052,9 +1121,9 @@
     const scopes = add(form, el("div", null, "partner-api-scopes"));
     const restLabel = add(scopes, el("label", "Lecture des produits publics (REST)")), rest = add(restLabel, el("input")); rest.type = "checkbox"; rest.checked = true;
     const ownedLabel = add(scopes, el("label", "Accès à mes brouillons et photos privées (mes boutiques uniquement)")), owned = add(ownedLabel, el("input")); owned.type = "checkbox"; owned.checked = false;
-    const mcpLabel = add(scopes, el("label", "Connexion MCP pour les IA compatibles")), mcp = add(mcpLabel, el("input")); mcp.type = "checkbox"; mcp.checked = true;
-    const writeLabel = add(scopes, el("label", "Autoriser l’IA à créer des brouillons et à envoyer des photos contrôlées")), write = add(writeLabel, el("input")); write.type = "checkbox"; write.checked = false;
-    const publishLabel = add(scopes, el("label", "Autoriser la publication depuis mes propres boutiques (propriétaire uniquement)")), publish = add(publishLabel, el("input")); publish.type = "checkbox"; publish.checked = false;
+    const mcpLabel = add(scopes, el("label", "Autoriser la connexion d’un assistant compatible")), mcp = add(mcpLabel, el("input")); mcp.type = "checkbox"; mcp.checked = true;
+    const writeLabel = add(scopes, el("label", "Autoriser l’assistant à préparer des fiches et à envoyer des photos pour contrôle")), write = add(writeLabel, el("input")); write.type = "checkbox"; write.checked = false;
+    const publishLabel = add(scopes, el("label", "Autoriser la publication dans mes boutiques (propriétaire uniquement)")), publish = add(publishLabel, el("input")); publish.type = "checkbox"; publish.checked = false;
     const feedback = add(keysCard, el("p", "", "partner-form-feedback")), list = add(keysCard, el("div", null, "partner-api-key-list"));
     async function loadKeys() {
       list.replaceChildren();
@@ -1064,10 +1133,23 @@
         rows.forEach(k => {
           const item = add(list, el("article", null, "partner-record")), top = add(item, el("div", null, "partner-record__top"));
           const info = add(top, el("div", null, "partner-record__identity"));
-          add(info, el("strong", k.label)); add(info, el("p", k.key_prefix + "… · " + (k.revoked_at ? "Révoquée" : k.expires_at && new Date(k.expires_at) < new Date() ? "Expirée" : "Active"), "partner-muted"));
-          add(info, el("p", "Autorisations : " + (k.scopes || []).join(", "), "partner-muted"));
+          const expired = Boolean(k.expires_at && new Date(k.expires_at) < new Date());
+          const keyStatus = k.revoked_at ? "Révoquée" : expired ? "Expirée" : "Active";
+          const scopeNames = {
+            "products:read:public": "Lire les produits publics",
+            "products:read:owned": "Consulter les produits de mes boutiques",
+            "mcp:products:read": "Rechercher un produit avec un assistant",
+            "products:create": "Préparer des fiches produit",
+            "media:upload": "Ajouter des photos pour contrôle",
+            "mcp:products:write": "Préparer des fiches avec un assistant",
+            "products:publish": "Publier les produits de mes boutiques"
+          };
+          add(info, el("strong", k.label));
+          add(info, el("p", keyStatus + (k.expires_at ? " · Expire le " + date(k.expires_at) : " · Sans date d’expiration"), "partner-muted"));
+          const readableScopes = (k.scopes || []).map(scope => scopeNames[scope] || "Accès complémentaire").filter((value, index, all) => all.indexOf(value) === index);
+          add(info, el("p", "Autorisations : " + readableScopes.join(" · "), "partner-muted"));
           add(info, el("p", "Dernière utilisation : " + (k.last_used_at ? date(k.last_used_at) : "Jamais"), "partner-muted"));
-          if (!k.revoked_at && (!k.expires_at || new Date(k.expires_at) > new Date())) add(top, button("Révoquer", "btn--quiet", async () => {
+          if (!k.revoked_at && !expired) add(top, button("Révoquer", "btn--quiet", async () => {
             if (!confirm("Révoquer cette clé ? Les connexions qui l’utilisent cesseront immédiatement de fonctionner.")) return;
             try { await request("/v1/keys/" + encodeURIComponent(k.id), "DELETE"); status(keysCard, "Clé révoquée.", "success"); await loadKeys(); }
             catch (e) { status(keysCard, safeError(e), "error"); }

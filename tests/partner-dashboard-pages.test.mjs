@@ -56,3 +56,32 @@ test("le tableau de bord partenaire traite proprement une WebView sans session",
   assert.match(dashboard, /auth session missing\|session missing/i);
   assert.match(dashboard, /Connectez-vous à votre compte VAlex/);
 });
+
+ 
+test("le tableau de bord regroupe les rubriques sans casser les routes métier", () => {
+  assert.match(dashboard, /function navGroupsFor\(mode\)/);
+  for (const heading of ["Général", "Boutiques", "Collaborations", "Suivi", "Outils"]) {
+    assert.ok(dashboard.includes('label: "' + heading + '"'), "groupe absent : " + heading);
+  }
+  assert.match(dashboard, /aria-expanded/);
+  assert.match(dashboard, /partner-desktop-nav/);
+  const start = dashboard.indexOf("function renderNav(");
+  const end = dashboard.indexOf("\n  let renderCurrent", start);
+  assert.ok(start >= 0 && end > start);
+  assert.doesNotMatch(dashboard.slice(start, end), /index \+ 1/);
+});
+
+test("la page de connexion ne montre plus les détails internes", () => {
+  const start = dashboard.indexOf("async function renderApiAccess(");
+  const end = dashboard.indexOf("\n  async function refreshData()", start);
+  assert.ok(start >= 0 && end > start);
+  const apiView = dashboard.slice(start, end);
+  assert.match(apiView, /const API = "\/api\/product"/);
+  assert.doesNotMatch(apiView, /supabase\.co|amigpgmtbyfobbcjlave/i);
+  assert.doesNotMatch(apiView, /Identifiant boutique\s*:/);
+  assert.doesNotMatch(apiView, /key_prefix/);
+  assert.doesNotMatch(apiView, /k\.scopes \|\| \[\]\)\.join/);
+  assert.match(apiView, /Copier l’adresse de consultation/);
+  assert.match(apiView, /Copier l’adresse pour assistant IA/);
+  assert.match(apiView, /scopeNames\[scope\]/);
+});

@@ -91,17 +91,17 @@ test("MCP supports stateless 2026-07-28 discovery, mandatory metadata headers an
   assert.match(docs, /server\\?\/discover|server\/discover/);
 });
 
-test("approved ambassadors see API/MCP access and their delegated shop identifiers", () => {
+test("les ambassadeurs autorisés accèdent aux connexions sans exposer les identifiants de boutique", () => {
   assert.match(ambassador, /valex-ambassador-api-link/);
   assert.match(ambassador, /#\/espace-partenaires\/api/);
   assert.match(dashboard, /from\("influencer_shop_access"\)/);
   assert.match(dashboard, /x\.permissions\.includes\("products\.create"\)/);
   assert.match(dashboard, /x\.permissions\.includes\("media\.manage"\)/);
-  assert.match(dashboard, /Identifiant boutique : /);
+  assert.doesNotMatch(dashboard, /Identifiant boutique\s*:/);
 });
 
 test("partner dashboard includes API and MCP key management", () => {
-  assert.match(dashboard, /\["api","IA & API"\]/);
+  assert.match(dashboard, /\["api","Connexions IA"\]/);
   assert.match(dashboard, /const writeLabel/);
   assert.match(dashboard, /const publishLabel/);
   assert.match(dashboard, /selected\.push\("products:create","media:upload","mcp:products:write"\)/);

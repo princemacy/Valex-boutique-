@@ -3127,19 +3127,11 @@ const V={
             (c.ends_at?' · Fin : '+esc(shortDate(c.ends_at)):'')+'</p>'+
         '</div>').join('')+'</div>'
       :'<p class="t-small">'+(campaignResult.error?'Impossible de charger les campagnes.':'Aucune campagne réservée pour cette boutique.')+'</p>';
-    const promoAds=A&&Array.isArray(A.houseAds)?A.houseAds:[];
-    const promoGallery=promoAds.map(ad=>
-      '<figure class="ad-preview"><img src="'+attr(ad.imagePath)+'" alt="'+attr(ad.title)+'" loading="lazy" decoding="async">'+
-      '<figcaption>'+esc(ad.title)+'</figcaption></figure>'
-    ).join('');
+
 
     this.set('<div class="phead enter"><div class="phead__t"><h1>Publicités</h1>'+
       '<p>Réservez une campagne pour les emplacements publicitaires visibles sur la page publique VAlex. La diffusion commence après le paiement confirmé, la modération et l’ouverture du créneau.</p></div></div>'+
       notice+
-      '<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>Exemples de publicités</h3></div><div class="card__b">'+
-        '<p class="t-small" style="margin-bottom:12px">Voici quatre visuels de présentation VAlex. Votre boutique peut aussi créer et réserver sa propre campagne.</p>'+
-        '<div class="ad-preview-grid">'+promoGallery+'</div>'+
-      '</div></div>'+
       '<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>Tarifs</h3></div><div class="card__b">'+adPriceTable()+'</div></div>'+
       '<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>Paiement par portefeuille VAlex</h3></div><div class="card__b">'+
         '<p class="t-small">Le montant de la campagne est débité de votre portefeuille VAlex au moment de la réservation. Le serveur reste la référence pour le prix et le solde.</p>'+
