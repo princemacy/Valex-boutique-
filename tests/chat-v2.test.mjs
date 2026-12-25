@@ -86,6 +86,41 @@ test("la boîte de réception Chat V2 ne rebascule pas vers l'ancien écran et c
   assert.ok(module.includes("await refreshInbox();"));
 });
 
+test("l’onglet Notifications fonctionne sans nouvelle navigation et reste accessible pendant le chargement", () => {
+  const module = read("site/chat-v2.js");
+  const button = module.indexOf('const notificationsButton = document.getElementById("vchat2ShowNotifications")');
+  const firstLoad = module.indexOf("await refreshInbox();", button);
+  assert.ok(button >= 0 && firstLoad > button,
+    "l'écouteur Notifications doit être installé avant la première requête");
+  const handler = module.slice(button, firstLoad);
+  assert.ok(handler.includes('sessionStorage.setItem("valex_inb", "notif")'));
+  assert.ok(handler.includes("cleanup()"));
+  assert.ok(handler.includes("ctx.V.inbox()"));
+  assert.ok(!handler.includes('ctx.go("#/messages")'),
+    "l'URL déjà active ne doit pas être réaffectée comme mécanisme de navigation");
+  assert.ok(module.includes('window.addEventListener("hashchange", cleanup)'));
+  assert.ok(module.includes('window.removeEventListener("hashchange", cleanup)'));
+  assert.ok(module.includes("inboxController.abort()"));
+});
+
+test("les conversations boutique historiques sont normalisées et les erreurs de lecture partielle sont visibles", () => {
+  const module = read("site/chat-v2.js");
+  const start = module.indexOf("async function loadData(signal, requestId)");
+  const end = module.indexOf("function getRows()", start);
+  assert.ok(start >= 0 && end > start);
+  const loader = module.slice(start, end);
+  assert.ok(loader.includes("if (legacyResult.error) warnings.push("));
+  assert.ok(loader.includes("if (shopResult.error) warnings.push("));
+  assert.ok(loader.includes("const legacyRows = !legacyResult.error"));
+  assert.ok(loader.includes("legacy = oldRows;"));
+  assert.ok(loader.includes('failed = warnings.join(" ")'));
+  assert.ok(!loader.includes("legacy = Array.isArray(legacyResult.data)"));
+  const rowsStart = module.indexOf("function getRows()");
+  const rowsEnd = module.indexOf("function rowHtml(", rowsStart);
+  assert.ok(rowsStart >= 0 && rowsEnd > rowsStart);
+  assert.ok(module.slice(rowsStart, rowsEnd).includes("return v2Rows.concat(legacy)"));
+});
+
 test("les erreurs de présence et d’accusés ne bloquent pas le fil ni le composeur", () => {
   const module = read("site/chat-v2.js");
   assert.match(module, /function fireAndForget\(operation, label\)/);
@@ -124,18 +159,20 @@ test("le module garde les envois idempotents et utilise le stockage privé chat-
   assert.match(module, /const bucket = message\.attachment_bucket \|\| "chat-media";[\s\S]*?storage\.from\(bucket\)\.createSignedUrl/);
   assert.match(module, /chat_mark_read_until/);
   assert.match(module, /chat_mark_delivered_until/);
-  assert.match(module, /sessionStorage\.setItem\("valex_inb", "notif"\)[\s\S]*?ctx\.go\("#\/messages"\)/);
+  assert.ok(module.includes('sessionStorage.setItem("valex_inb", "notif")'));
+  assert.ok(module.includes("ctx.V.inbox()"));
+  assert.ok(module.includes("ctx.V.inbox()"));
   assert.match(module, /window\.removeEventListener\("hashchange", cleanup\)/);
 });
 
 test("la PWA précache les fichiers Chat V2 avec un cache invalidé et synchronisé au Worker", () => {
   const sw = read("site/sw.js");
   const worker = read("site/_worker.js");
-  assert.match(sw, /valex-static-v100/);
+  assert.match(sw, /valex-static-v101/);
   assert.match(sw, /account-messaging\.css\?v=20261224-chat-invite1/);
   assert.match(sw, /chat-v2\.js\?v=20261224-chat-invite1/);
   assert.match(sw, /chat-viewport\.js\?v=20261224-chat-keyboard2/);
-  assert.match(worker, /valex-static-v100/);
+  assert.match(worker, /valex-static-v101/);
   assert.match(worker, /account-messaging\.css\?v=20261224-chat-invite1/);
   assert.match(worker, /chat-v2\.js\?v=20261224-chat-invite1/);
   assert.match(worker, /chat-viewport\.js\?v=20261224-chat-keyboard2/);
