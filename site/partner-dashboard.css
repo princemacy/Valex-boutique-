@@ -477,3 +477,212 @@
   .partner-shop{row-gap:9px}
   .partner-invite{row-gap:10px}
 }
+
+
+/* Harmonisation des écrans secondaires : annuaire, droits, négociation et connexions. */
+.partner-page .partner-card{padding:0}
+.partner-page .partner-card__head{padding:22px 22px 0;margin-bottom:17px}
+.partner-page .partner-card__body{padding:0 22px 22px}
+.partner-rights-grid{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:13px;
+}
+.partner-right-card{
+  display:grid;
+  align-content:start;
+  gap:10px;
+  min-width:0;
+  padding:17px;
+  border:1px solid #EFE4DB;
+  border-radius:15px;
+  background:#FFFCF8;
+}
+.partner-right-card strong{font-size:13px;line-height:1.5}
+.partner-invite__timeline{display:grid;gap:12px;margin-top:16px}
+.partner-invite__stage{
+  display:grid;
+  grid-template-columns:34px minmax(0,1fr);
+  align-items:start;
+  gap:12px;
+  min-width:0;
+  padding:15px;
+  border:1px solid #EFE4DB;
+  border-radius:14px;
+  background:#FFFFFF;
+}
+.partner-invite__stage-number{
+  width:32px;height:32px;
+  display:grid;place-items:center;
+  border-radius:10px;
+  background:#FFF0E6;color:#A74608;
+  font-size:12px;font-weight:850;
+}
+.partner-api-endpoints,.partner-api-key-reveal{
+  margin:14px 0;
+  padding:18px;
+  border:1px solid #EFE4DB;
+  border-radius:16px;
+  background:#FFFCF8;
+  color:#342D27;
+}
+.partner-api-key-form{gap:13px;margin:16px 0}
+.partner-api-key-form input[type=text],
+.partner-api-key-form select,
+.partner-api-key-form textarea{
+  box-sizing:border-box;
+  width:100%;
+  min-height:48px;
+  padding:12px 14px;
+  border:1px solid #E2D7CE;
+  border-radius:12px;
+  background:#FFFFFF;
+  color:#211E1B;
+  font:inherit;
+  font-size:14px;
+}
+.partner-api-key-form textarea{min-height:110px}
+.partner-api-scopes{gap:11px}
+.partner-api-scopes label{
+  align-items:flex-start;
+  padding:12px 14px;
+  border:1px solid #EFE4DB;
+  border-radius:12px;
+  background:#FFFFFF;
+  color:#514A43;
+  line-height:1.5;
+}
+.partner-api-scopes input{
+  flex:0 0 18px;
+  margin-top:1px;
+  accent-color:#FF6A00;
+}
+.partner-api-key-list{gap:13px;margin-top:16px}
+.partner-api-key-reveal{
+  gap:12px;
+  background:#FFFAF6;
+  border-color:#F0D8C8;
+}
+.partner-api-key-reveal code{
+  padding:14px;
+  border-radius:12px;
+  background:#211E1B;
+  color:#FFFFFF;
+  font-size:12px;
+  line-height:1.6;
+  overflow-wrap:anywhere;
+}
+.partner-api-endpoint-actions{gap:10px;margin:14px 0 8px}
+.partner-api-endpoint-actions .btn{
+  min-height:42px;
+  padding:11px 14px;
+  border:1px solid #EED8CA;
+  background:#FFF8F3;
+  color:#833A0A;
+}
+.partner-api-endpoint-actions .btn:hover{background:#FFF0E6;border-color:#F2C6A7}
+.partner-directory-visibility{
+  gap:14px;
+  padding:15px;
+  border-color:#EFE4DB;
+  border-radius:15px;
+  background:#FFFCF8;
+}
+.partner-directory-controls{gap:12px;margin:16px 0}
+.partner-directory-controls input{
+  min-height:48px;
+  padding:12px 14px;
+  border-color:#E2D7CE;
+  border-radius:12px;
+  background:#FFFFFF;
+}
+.partner-directory-results{gap:14px}
+.partner-directory-card,.partner-directory-history{
+  gap:12px;
+  padding:17px;
+  border-color:#EFE4DB;
+  border-radius:16px;
+  background:#FFFFFF;
+}
+.partner-directory-card__heading img{width:52px;height:52px}
+.partner-directory-hash{
+  padding:12px 14px;
+  border:1px solid #EFE4DB;
+  border-radius:12px;
+  background:#FFFAF6;
+  color:#514A43;
+}
+.partner-rate-form,.partner-counter-form{
+  gap:13px;
+  margin-top:15px;
+  padding:16px;
+  border:1px solid #EFE4DB;
+  border-radius:15px;
+  background:#FFFCF8;
+}
+.partner-rate-form>label,.partner-counter-form>label{gap:8px;line-height:1.5}
+.partner-rate-form input[type=number],
+.partner-counter-form input[type=number],
+.partner-counter-form textarea{
+  min-height:48px;
+  padding:12px 14px;
+  border-color:#E2D7CE;
+  border-radius:12px;
+  background:#FFFFFF;
+}
+.partner-counter-form textarea{min-height:110px}
+.partner-terms-check{
+  align-items:flex-start;
+  gap:11px;
+  padding:12px 14px;
+  border:1px solid #EFE4DB;
+  border-radius:12px;
+  background:#FFFFFF;
+  line-height:1.55;
+}
+.partner-terms-summary{
+  padding:16px;
+  border-color:#EFE4DB;
+  border-radius:14px;
+  background:#FFFAF6;
+  line-height:1.65;
+}
+.partner-terms-list{gap:9px;line-height:1.65}
+.partner-negotiation-history ol{gap:10px;padding-left:0}
+.partner-negotiation-history li{
+  padding:12px 14px;
+  border:1px solid #EFE4DB;
+  border-radius:12px;
+  background:#FFFFFF;
+}
+.partner-negotiation-history li strong,.partner-negotiation-history li span{
+  line-height:1.55;
+}
+.partner-permission-editor{
+  margin-top:16px;
+  padding:17px;
+  border:1px solid #EFE4DB;
+  border-radius:15px;
+  background:#FFFCF8;
+}
+.partner-forbidden{padding:11px 0;font-size:12px;line-height:1.6}
+.partner-email-error{
+  padding:12px 14px;
+  border:1px solid #F0D2CE;
+  border-radius:12px;
+  background:#FFF3F1;
+  color:#8A201A;
+  line-height:1.55;
+}
+@media(max-width:600px){
+  .partner-page .partner-card__head{padding:18px 17px 0;margin-bottom:14px}
+  .partner-page .partner-card__body{padding:0 17px 17px}
+  .partner-rights-grid{grid-template-columns:1fr;gap:10px}
+  .partner-right-card{padding:15px}
+  .partner-invite__stage{grid-template-columns:30px minmax(0,1fr);gap:10px;padding:13px}
+  .partner-invite__stage-number{width:29px;height:29px}
+  .partner-api-endpoints,.partner-api-key-reveal{padding:15px}
+  .partner-directory-card,.partner-directory-history{padding:15px}
+  .partner-rate-form,.partner-counter-form{padding:14px}
+  .partner-permission-editor{padding:14px}
+}
