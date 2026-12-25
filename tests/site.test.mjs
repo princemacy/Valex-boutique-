@@ -3154,6 +3154,14 @@ test("le formulaire de connexion valide les deux champs, expose les erreurs et r
   assert.match(login, /req\('#liPw',value=>String\(value\|\|''\)\.length>0\)/);
   assert.ok(login.includes("go(/^qg\\./i.test(location.hostname)?'#/qg':'#/profil/me')"));
 });
+test("les déconnexions ordinaires ne révoquent pas les autres appareils", () => {
+  const html = site("index.html");
+  const localLogouts = [...html.matchAll(/sb\\.auth\\.signOut\\(\\{\\s*scope:\\s*'local'\\s*\\}\\)/g)];
+  const globalLogouts = [...html.matchAll(/sb\\.auth\\.signOut\\(\\{\\s*scope:\\s*'global'\\s*\\}\\)/g)];
+  assert.equal(localLogouts.length, 4, "les quatre boutons de déconnexion doivent fermer uniquement la session locale");
+  assert.equal(globalLogouts.length, 1, "la réinitialisation du mot de passe doit conserver la révocation globale");
+  assert.doesNotMatch(html, /sb\\.auth\\.signOut\\(\\)/, "aucune déconnexion ne doit dépendre de la portée globale implicite");
+});
 test("l'accueil ne montre que les publications vidéo dont la modération est terminée",()=>{
   const html=site("index.html");
   const queryStart=html.indexOf("sb.from('video_posts').select('id,title,category,created_at')");
