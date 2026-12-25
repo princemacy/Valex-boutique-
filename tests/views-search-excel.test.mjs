@@ -120,5 +120,5 @@ test("catalog v2 supports prefix search, AI tags, delivery filters and expanded 
   assert.match(publish, /selected_category_label/);
   assert.match(ai, /search_tags/);
   assert.match(ai, /N'ajoute jamais une marque/);
-  assert.match(sw, /valex-static-v103/);
+  assert.match(sw, /valex-static-v104/);
 });
