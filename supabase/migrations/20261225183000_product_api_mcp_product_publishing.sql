@@ -429,7 +429,11 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.profiles WHERE id=k.owner_id AND is_blocked=true) THEN RETURN false; END IF;
   SELECT * INTO a FROM public.media_assets WHERE id=p_asset_id;
   IF a.id IS NULL OR a.uploaded_by<>k.owner_id OR a.deleted_at IS NOT NULL
-    OR a.kind<>'image' OR a.bucket<>'media-staging' OR a.status NOT IN ('pending','quarantined')
+    OR a.kind<>'image'
+    OR NOT (
+      (a.bucket='media-staging' AND a.status IN ('pending','quarantined'))
+      OR (a.bucket='product-images' AND a.status='approved')
+    )
   THEN RETURN false; END IF;
   SELECT * INTO p FROM public.products WHERE id=a.product_id AND shop_id=a.shop_id;
   IF p.id IS NULL OR p.status::text<>'draft' OR NOT EXISTS (
