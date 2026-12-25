@@ -66,6 +66,7 @@ test("le mode catégories affiche des cartes illustrées depuis le catalogue ré
   assert.match(search, /async function showCategories\(term\)/);
   assert.match(search, /fetchCatalog\(\{limit:200\}\)/);
   assert.match(search, /search-category-grid/);
+  assert.match(search, /categoryCatalogPromise=fetchCatalog/);
   assert.match(search, /search-category-card__media/);
   assert.match(css, /\.search-category-grid\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
 });
