@@ -199,7 +199,7 @@ BEGIN
     RAISE EXCEPTION 'Champ produit non autorisé.' USING ERRCODE='22023';
   END IF;
 
-  v_hash := md5(p_payload::text);
+  v_hash := md5(p_shop_id::text || ':' || p_payload::text);
   PERFORM pg_advisory_xact_lock(hashtext(k.id::text || ':' || p_idempotency_key));
   SELECT * INTO v_cached FROM private.product_api_idempotency
   WHERE api_key_id = k.id AND idempotency_key = p_idempotency_key
