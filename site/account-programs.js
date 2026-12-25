@@ -327,6 +327,16 @@ async function renderAmbassadorSection(page, client, user, application) {
       ? "Votre accès Ambassadeur est actif. Retrouvez ici vos résultats, vos invitations et vos boutiques autorisées."
       : "Présentez votre profil, les boutiques que vous souhaitez promouvoir et le contenu concret que vous comptez créer. Vous pouvez postuler même sans avoir encore trouvé de boutique partenaire."
   );
+  if (isApproved) {
+    const apiLink = routeLink(
+      "#/espace-partenaires/api",
+      "Configurer mes accès API et MCP",
+      "Connecter une IA autorisée pour préparer des fiches produit dans les boutiques qui vous ont donné accès.",
+      "⌘"
+    );
+    apiLink.id = "valex-ambassador-api-link";
+    add(section.body, apiLink);
+  }
   const existingData = application?.application_data && typeof application.application_data === "object"
     ? application.application_data : {};
   const needsRulesUpdate = application?.status === "pending" &&
