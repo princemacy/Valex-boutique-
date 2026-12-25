@@ -107,7 +107,7 @@ test("catalog v2 supports prefix search, AI tags, delivery filters and expanded 
   assert.match(html, /data-sort=/);
   assert.match(html, /p_delivery_24h/);
   assert.match(html, /p_free_delivery/);
-  assert.equal((html.match(/q\.addEventListener\('focus'/g) || []).length, 2);
+  assert.equal((html.match(/q\.addEventListener\('focus'/g) || []).length, 0);
   assert.match(html, /function categoryMatches\(term\)/);
   assert.match(html, /searchTimer=setTimeout/);
   assert.ok(html.includes('<details class="search-subcategories">'));
@@ -121,5 +121,5 @@ test("catalog v2 supports prefix search, AI tags, delivery filters and expanded 
   assert.match(publish, /selected_category_label/);
   assert.match(ai, /search_tags/);
   assert.match(ai, /N'ajoute jamais une marque/);
-  assert.match(sw, /valex-static-v104/);
+  assert.match(sw, /valex-static-v106/);
 });

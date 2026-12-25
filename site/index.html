@@ -25,7 +25,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=20261225-search-discovery1">
+<link rel="stylesheet" href="/app.css?v=20261225-search-tabs2">
 <link rel="stylesheet" href="/valex-pro-public.css?v=20261221-mobile-stack1">
 <link rel="stylesheet" href="/account-messaging.css?v=20261224-chat-invite1"><link rel="stylesheet" href="/partner-dashboard.css?v=20261225-breathing1">
 <link rel="stylesheet" href="/loading-animations.css?v=20261222-nav-click1">
@@ -751,7 +751,28 @@ async function syncGoogleProfile(){
 
 const CATALOG_CACHE=new Map(), CATALOG_INFLIGHT=new Map();
 const CATALOG_CACHE_TTL=20000;
-function invalidateCatalogCache(){CATALOG_CACHE.clear();}
+const CATEGORY_VIEW_CACHE_TTL=180000;
+let CATEGORY_VIEW_CACHE=null,CATEGORY_VIEW_CACHE_AT=0,CATEGORY_VIEW_INFLIGHT=null;
+function categoryViewCacheReady(){
+  return Array.isArray(CATEGORY_VIEW_CACHE)&&Date.now()-CATEGORY_VIEW_CACHE_AT<CATEGORY_VIEW_CACHE_TTL;
+}
+function warmCategoryCatalog(){
+  if(categoryViewCacheReady())return Promise.resolve(CATEGORY_VIEW_CACHE.slice());
+  if(CATEGORY_VIEW_INFLIGHT)return CATEGORY_VIEW_INFLIGHT.then(rows=>rows.slice());
+  CATEGORY_VIEW_INFLIGHT=fetchCatalog({limit:200}).then(rows=>{
+    CATEGORY_VIEW_CACHE=Array.isArray(rows)?rows:[];
+    CATEGORY_VIEW_CACHE_AT=Date.now();
+    return CATEGORY_VIEW_CACHE;
+  }).catch(error=>{
+    CATEGORY_VIEW_CACHE=null;CATEGORY_VIEW_CACHE_AT=0;
+    throw error;
+  }).finally(()=>{CATEGORY_VIEW_INFLIGHT=null;});
+  return CATEGORY_VIEW_INFLIGHT.then(rows=>rows.slice());
+}
+function invalidateCatalogCache(){
+  CATALOG_CACHE.clear();
+  CATEGORY_VIEW_CACHE=null;CATEGORY_VIEW_CACHE_AT=0;CATEGORY_VIEW_INFLIGHT=null;
+}
 async function fetchCatalog(opts){
   opts=opts||{};
   const query={
@@ -1256,6 +1277,7 @@ const V={
 
   async home(){
     const routeToken=location.hash;
+    warmCategoryCatalog().catch(error=>console.warn('[VAlex] préchargement des catégories',error));
     topbar('public');
     this.set('<div class="trust enter"><h1>Achetez sans mauvaise surprise</h1>'+
       '<p>Chaque vêtement est mesuré au centimètre par son vendeur. Vous comparez avec ce que vous portez déjà avant de commander.</p>'+
@@ -1270,7 +1292,6 @@ const V={
       '<div class="sechead"><h2>Derniers articles</h2><a class="more" href="#/explorer">Tout voir</a></div>'+
       '<div id="res">'+skeleton(6)+'</div>');
     const q=$('#q');
-    q.addEventListener('focus',()=>{if(!location.hash.startsWith('#/recherche/'))go('#/recherche/');});
     q.addEventListener('keydown',e=>{if(e.key==='Enter'&&q.value.trim())go('#/recherche/'+encodeURIComponent(q.value.trim()));});
     const list=await fetchCatalog({limit:12});
     if(location.hash!==routeToken)return;
@@ -1285,6 +1306,7 @@ const V={
 
   async explore(){
     const routeToken=location.hash;
+    warmCategoryCatalog().catch(error=>console.warn('[VAlex] préchargement des catégories',error));
     topbar('public');
     this.set('<div class="search enter">'+ico('search',2)+'<input type="search" id="q" placeholder="Que cherchez-vous ?" enterkeyhint="search"></div>'+
       '<div class="sechead"><h2>Rayons</h2></div>'+
@@ -1293,7 +1315,6 @@ const V={
       '<span><strong>'+esc(r.label)+'</strong><span>'+subsOf(r.id).length+' sous-rayons</span></span></a>').join('')+'</div>'+
       '<div class="sechead"><h2>Tous les articles</h2></div><div id="res">'+skeleton(6)+'</div>');
     const q=$('#q');
-    q.addEventListener('focus',()=>{if(!location.hash.startsWith('#/recherche/'))go('#/recherche/');});
     q.addEventListener('keydown',e=>{if(e.key==='Enter'&&q.value.trim())go('#/recherche/'+encodeURIComponent(q.value.trim()));});
     const list=await fetchCatalog({limit:60});
     if(location.hash!==routeToken)return;
@@ -4849,12 +4870,12 @@ function searchHead(){
   const pos=c=>((S.subs[c.parent_id]||{}).position||0)*100+(c.position||0);
   const words=S.cats.filter(c=>c.parent_id&&!/^(divers|autre)/i.test(c.label)).sort((a,b)=>pos(a)-pos(b)).map(c=>c.label.split(/ et | /)[0]).filter((w,i,a)=>a.indexOf(w)===i).slice(0,10);
   $('#topbar').innerHTML='<a href="#/" aria-label="Accueil" class="tb-logo"><img class="tb-logo__img" src="'+attr(IMG.icone)+'" alt="VAlex"></a>'+
-    '<button class="sbar" id="sbar"><span>'+ico('search',2)+'</span><span class="sbar__ph" id="sph">'+esc(words[0]||'Rechercher')+'</span></button>'+
+    '<label class="sbar sbar--input" for="sbarInput"><input type="search" id="sbarInput" placeholder="'+attr(words[0]||'Rechercher')+'" autocomplete="off" enterkeyhint="search" aria-label="Rechercher sur VAlex"><span class="sbar__icon">'+ico('search',2)+'</span></label>'+
     '<a class="iconbtn" href="#/favoris" aria-label="Favoris">'+ico('heart')+'</a>';
-  $('#sbar').onclick=()=>go('#/recherche');
-  clearInterval(searchHead._t); let k=0;
-  if(words.length>1)searchHead._t=setInterval(()=>{const e=$('#sph'); if(!e){clearInterval(searchHead._t);return;}
-    k=(k+1)%words.length; e.classList.add('out'); setTimeout(()=>{e.textContent=words[k]; e.classList.remove('out');},220);},2600);
+  const input=$('#sbarInput');
+  if(input)input.addEventListener('keydown',event=>{
+    if(event.key==='Enter'&&input.value.trim())go('#/recherche/'+encodeURIComponent(input.value.trim()));
+  });
 }
 
 /* ---------- vues ---------- */
@@ -4945,37 +4966,64 @@ Object.assign(V,{
     const routeToken=location.hash;
     searchHead();
     sel=sel||sessionStorage.getItem('valex_cat')||'pour';
+    const cached=categoryViewCacheReady();
     this.set('<div class="catpage"><nav class="catside" id="cside">'+
       '<button data-c="pour" class="'+(sel==='pour'?'on':'')+'">Pour vous</button><button data-c="new" class="'+(sel==='new'?'on':'')+'">Nouveautés</button><button data-c="petits" class="'+(sel==='petits'?'on':'')+'">Petits prix</button>'+
       S.rayons.map(r=>'<button data-c="'+attr(r.slug)+'" class="'+(sel===r.slug?'on':'')+'">'+esc(r.label)+'</button>').join('')+'</nav>'+
-      '<div class="catmain" id="cmain">'+skeleton(2,'categories')+'</div></div>');
+      '<div class="catmain" id="cmain">'+(cached?'':skeleton(2,'categories'))+'</div></div>');
     const renderSeq=V._skSeq;
-    $$('#cside button').forEach(b=>b.onclick=()=>{sessionStorage.setItem('valex_cat',b.dataset.c);this.categories(b.dataset.c);});
-    const all=await fetchCatalog({limit:300});
+    let all=[];
+    try{
+      all=cached?CATEGORY_VIEW_CACHE.slice():await warmCategoryCatalog();
+    }catch(error){
+      if(location.hash!==routeToken||renderSeq!==V._skSeq)return;
+      console.warn('[VAlex] chargement du catalogue catégories',error);
+      const main=$('#cmain');
+      if(main)main.innerHTML='<div class="search-no-results"><strong>Les catégories sont momentanément indisponibles</strong><span>Vérifiez votre connexion puis réessayez.</span></div>';
+      return;
+    }
     if(location.hash!==routeToken||renderSeq!==V._skSeq)return;
     computeRanks(all);
     const coverOf=(fn,label)=>{const c=all.filter(fn).filter(p=>p.cover_path&&!p.is_demo).sort((a,b)=>(b.views||0)-(a.views||0))[0];return c?prodImg(c.cover_path):neutralTile(label);};
-    const hot=slug=>{const n=all.filter(p=>p.category_slug===slug&&!p.is_demo); const s=n.reduce((a,p)=>a+(p.sold_count||0),0);
-      return s>=10?'<span class="hot">'+ico('fire',2.2)+'</span>':(n.length>=3?'<span class="hot hot--t">'+ico('trend',2.2)+'</span>':'');};
+    const hot=slug=>{const n=all.filter(p=>p.category_slug===slug&&!p.is_demo);const sold=n.reduce((a,p)=>a+(p.sold_count||0),0);
+      return sold>=10?'<span class="hot">'+ico('fire',2.2)+'</span>':(n.length>=3?'<span class="hot hot--t">'+ico('trend',2.2)+'</span>':'');};
     const circ=(href,img,label,badge)=>'<a class="circ" href="'+attr(href)+'"><span class="ci">'+(img?'<img src="'+attr(img)+'" alt="" loading="lazy">':'')+(badge||'')+'</span><span>'+esc(label)+'</span></a>';
-    let h='';
-    if(['pour','new','petits'].includes(sel)){
-      const subs=S.cats.filter(c=>c.parent_id);
-      const scored=subs.map(c=>({c,n:all.filter(p=>p.category_slug===c.slug&&!p.is_demo).reduce((a,p)=>a+(p.views||0)+(p.sold_count||0)*20,0)})).sort((a,b)=>b.n-a.n).slice(0,12);
-      if(sel==='pour')h='<h3 class="cm-h">Sélection pour vous</h3><div class="circs">'+scored.map(({c})=>{const r=S.subs[c.parent_id]||{};
-        return circ('#/rayon/'+r.slug+'/'+c.slug,coverOf(p=>p.category_slug===c.slug,c.label),c.label,hot(c.slug));}).join('')+'</div>';
-      else{ const l=sel==='new'?sortList(all.filter(p=>!p.is_demo),'recent').slice(0,12):sortList(all.filter(p=>!p.is_demo&&p.total_stock),'asc').slice(0,12);
-        h='<h3 class="cm-h">'+(sel==='new'?'Nouveautés':'Petits prix')+'</h3>'+(l.length?grid(l):'<p class="t-small">Rien pour l\'instant.</p>'); }
-    } else {
-      const r=catBySlug(sel);
-      h='<h3 class="cm-h">'+esc(r?r.label:'')+'</h3><div class="circs">'+circ('#/rayon/'+sel,'', 'Voir tout','<span class="all">'+ico('grid',1.8)+'</span>')+
-        subsOf(r.id).map(c=>circ('#/rayon/'+sel+'/'+c.slug,coverOf(p=>p.category_slug===c.slug,c.label),c.label,hot(c.slug))).join('')+'</div>';
-    }
-    const sh={}; all.filter(p=>!p.is_demo&&(['pour','new','petits'].includes(sel)||p.rayon_slug===sel)).forEach(p=>{const s=sh[p.shop_slug]=sh[p.shop_slug]||{slug:p.shop_slug,name:p.shop_name,cover:p.cover_path,n:0};s.n++;});
-    const ts=Object.values(sh).sort((a,b)=>b.n-a.n).slice(0,6);
-    if(ts.length)h+='<h3 class="cm-h" style="margin-top:20px">Boutiques tendance</h3><div class="circs">'+ts.map(s=>circ('#/boutique/'+s.slug,prodImg(s.cover),s.name)).join('')+'</div>';
-    const catMain=$('#cmain');if(!catMain)return;
-    catMain.innerHTML=h; bindCards();
+    const renderSelection=selected=>{
+      sessionStorage.setItem('valex_cat',selected);
+      $$('#cside button').forEach(button=>button.classList.toggle('on',button.dataset.c===selected));
+      let html='';
+      if(['pour','new','petits'].includes(selected)){
+        const subs=S.cats.filter(c=>c.parent_id);
+        const scored=subs.map(c=>({c,n:all.filter(p=>p.category_slug===c.slug&&!p.is_demo).reduce((a,p)=>a+(p.views||0)+(p.sold_count||0)*20,0)})).sort((a,b)=>b.n-a.n).slice(0,12);
+        if(selected==='pour'){
+          html='<h3 class="cm-h">Sélection pour vous</h3><div class="circs">'+scored.map(({c})=>{
+            const rayon=S.subs[c.parent_id]||{};
+            return circ('#/rayon/'+rayon.slug+'/'+c.slug,coverOf(p=>p.category_slug===c.slug,c.label),c.label,hot(c.slug));
+          }).join('')+'</div>';
+        }else{
+          const products=selected==='new'?sortList(all.filter(p=>!p.is_demo),'recent').slice(0,12):sortList(all.filter(p=>!p.is_demo&&p.total_stock),'asc').slice(0,12);
+          html='<h3 class="cm-h">'+(selected==='new'?'Nouveautés':'Petits prix')+'</h3>'+(products.length?grid(products):'<p class="t-small">Rien pour l’instant.</p>');
+        }
+      }else{
+        const rayon=catBySlug(selected);
+        if(!rayon){html='<p class="t-small">Ce rayon n’est plus disponible.</p>';}
+        else{
+          html='<h3 class="cm-h">'+esc(rayon.label)+'</h3><div class="circs">'+circ('#/rayon/'+selected,'','Voir tout','<span class="all">'+ico('grid',1.8)+'</span>')+
+            subsOf(rayon.id).map(category=>circ('#/rayon/'+selected+'/'+category.slug,coverOf(p=>p.category_slug===category.slug,category.label),category.label,hot(category.slug))).join('')+'</div>';
+        }
+      }
+      const shops={};
+      all.filter(p=>!p.is_demo&&(['pour','new','petits'].includes(selected)||p.rayon_slug===selected)).forEach(product=>{
+        const shop=shops[product.shop_slug]=shops[product.shop_slug]||{slug:product.shop_slug,name:product.shop_name,cover:product.cover_path,count:0};
+        shop.count++;
+      });
+      const trending=Object.values(shops).sort((a,b)=>b.count-a.count).slice(0,6);
+      if(trending.length)html+='<h3 class="cm-h" style="margin-top:20px">Boutiques tendance</h3><div class="circs">'+trending.map(shop=>circ('#/boutique/'+shop.slug,prodImg(shop.cover),shop.name)).join('')+'</div>';
+      const main=$('#cmain');if(main)main.innerHTML=html;
+      bindCards();
+    };
+    $$('#cside button').forEach(button=>button.onclick=()=>renderSelection(button.dataset.c));
+    renderSelection(sel);
   },
 
   /* LISTE AVEC TRI ET FILTRES, partagée par rayon et recherche (CAHIER §3.3) */
@@ -5016,7 +5064,17 @@ Object.assign(V,{
       delivery24:f.delivery24,delivery48:f.delivery48,freeDelivery:f.freeDelivery
     });
     async function run(){
-      const thisRun=++runSeq;paintBar();host.innerHTML=skeleton(4);
+      const thisRun=++runSeq;paintBar();
+      const preserve=!!(o.keepPrevious&&host.dataset.catalogReady==='1'&&host.innerHTML.trim());
+      if(preserve){
+        host.setAttribute('aria-busy','true');
+        host.classList.add('is-refreshing');
+      }else{
+        host.removeAttribute('aria-busy');
+        host.classList.remove('is-refreshing');
+        host.dataset.catalogReady='';
+        host.innerHTML=skeleton(4);
+      }
       const sortMap={pert:'relevance',recent:'recent',oldest:'oldest',asc:'price_asc',desc:'price_desc',ventes:'best_selling',vues:'most_viewed',notes:'top_rated',avis:'most_reviewed',deals:'best_discount',couleurs:'more_colors',stock:'most_stocked',boutique:'newest_shop',az:'title_az',za:'title_za'};
       const min=String(f.min||'').trim(),max=String(f.max||'').trim();
       let list=[],usedServerSearch=false;
@@ -5035,6 +5093,7 @@ Object.assign(V,{
         console.warn('[VAlex] recherche optimisée indisponible, mode de compatibilité utilisé',error);
         if(f.delivery24||f.delivery48||f.freeDelivery){
           if(location.hash===routeToken&&renderSeq===V._skSeq&&thisRun===runSeq&&(!o.shouldRender||o.shouldRender())){
+            host.removeAttribute('aria-busy');host.classList.remove('is-refreshing');host.dataset.catalogReady='';
             host.innerHTML='<div class="card"><div class="empty"><h3>Filtres de livraison momentanément indisponibles</h3><p>La recherche sécurisée des délais de livraison est indisponible. Réessayez dans un instant.</p></div></div>';
           }
           return;
@@ -5072,7 +5131,8 @@ Object.assign(V,{
       if(location.hash!==routeToken||renderSeq!==V._skSeq||thisRun!==runSeq||(o.shouldRender&&!o.shouldRender()))return;
       computeRanks(list);
       if(o.count)o.count(list.length);
-      host.innerHTML=list.length?grid(list):
+      host.removeAttribute('aria-busy');host.classList.remove('is-refreshing');host.dataset.catalogReady='1';
+      host.innerHTML=list.length?(o.renderGrid?o.renderGrid(list):grid(list)):
         '<div class="card"><div class="empty"><div class="empty__ic">'+ico('search')+
         '</div><h3>Rien ne correspond</h3><p>Essayez d\'enlever un filtre ou un mot plus simple.</p></div></div>';
       bindCards();
@@ -5148,26 +5208,25 @@ Object.assign(V,{
       '<details class="search-subcategories"><summary>Voir toutes les sous-catégories</summary><div class="search-subcategory-list">'+
       leaves.map(c=>{const parent=S.subs[c.parent_id]||{};return '<a class="srow srow--category" href="#/rayon/'+attr(parent.slug||'')+'/'+attr(c.slug)+'"><span><strong>'+esc(c.label)+'</strong><span class="t-small">'+esc(parent.label||'')+'</span></span>'+ico('chev',2)+'</a>';}).join('')+
       '</div></details>';
-    const shopStartHtml='<div class="search-start-note"><strong>Rechercher une boutique</strong><span>Saisissez le nom de la boutique pour retrouver sa page et ses articles.</span></div>';
-    const videoStartHtml='<div class="search-start-note"><strong>Rechercher une vidéo</strong><span>Trouvez des démonstrations, des présentations de produits et des publications VAlex.</span></div>';
-    const storeIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 4.7 4h14.6l1.7 6.5"/><path d="M4 10v10h16V10"/><path d="M9 20v-6h6v6"/><path d="M3 10a2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 3 0"/></svg>';
+    const shopStartHtml='<div class="search-start-note"><strong>Rechercher une boutique</strong><span>Saisissez le nom d’une boutique pour retrouver sa page et ses articles.</span></div>';
+    const videoStartHtml='<div class="search-start-note"><strong>Rechercher une vidéo</strong><span>Retrouvez les démonstrations, présentations et vidéos publiées sur VAlex.</span></div>';
     let activeTab=initial?(sessionStorage.getItem('valex_search_mode')||'p'):'p';
-    if(!['p','v','b'].includes(activeTab))activeTab='p';
-    let lastContentTab=activeTab==='v'?'v':'p';
+    if(!['p','b','v','c'].includes(activeTab))activeTab='p';
     this.set(
       '<div class="search search--market enter">'+ico('search',2)+
-      '<input type="search" id="q" value="'+esc(initial)+'" placeholder="Robe, baskets, Air Force One…" enterkeyhint="search" autocomplete="off" aria-label="Rechercher sur VAlex">'+
-      '<button type="button" id="shopMode" class="search-shop-mode" aria-label="Rechercher une boutique" title="Boutiques" aria-pressed="'+(activeTab==='b'?'true':'false')+'">'+storeIcon+'</button></div>'+
-      '<div id="searchStart"'+(initial?' hidden':'')+'>'+(activeTab==='b'?shopStartHtml:activeTab==='v'?videoStartHtml:categoryStartHtml)+'</div>'+
-      '<div class="segtabs search-tabs" id="stab"'+(initial&&activeTab!=='b'?'':' hidden')+'>'+
+      '<input type="search" id="q" value="'+esc(initial)+'" placeholder="Robe, baskets, Air Force One…" enterkeyhint="search" autocomplete="off" aria-label="Rechercher sur VAlex"></div>'+
+      '<nav class="segtabs search-tabs" id="stab" aria-label="Types de résultats">'+
       '<button type="button" class="'+(activeTab==='p'?'on':'')+'" data-t="p" aria-pressed="'+(activeTab==='p'?'true':'false')+'">Produits</button>'+
-      '<button type="button" class="'+(activeTab==='v'?'on':'')+'" data-t="v" aria-pressed="'+(activeTab==='v'?'true':'false')+'">Vidéos</button></div>'+
+      '<button type="button" class="'+(activeTab==='b'?'on':'')+'" data-t="b" aria-pressed="'+(activeTab==='b'?'true':'false')+'">Boutiques</button>'+
+      '<button type="button" class="'+(activeTab==='v'?'on':'')+'" data-t="v" aria-pressed="'+(activeTab==='v'?'true':'false')+'">Vidéos</button>'+
+      '<button type="button" class="'+(activeTab==='c'?'on':'')+'" data-t="c" aria-pressed="'+(activeTab==='c'?'true':'false')+'">Catégories</button></nav>'+
+      '<div id="searchStart"'+(initial||activeTab==='c'?' hidden':'')+'>'+(activeTab==='b'?shopStartHtml:activeTab==='v'?videoStartHtml:categoryStartHtml)+'</div>'+
       '<div class="lbar" id="lbar"'+(initial&&activeTab==='p'?'':' hidden')+'></div>'+
-      '<div id="lst"'+(initial?'':' hidden')+'></div>'+
+      '<div id="lst"'+(initial||activeTab==='c'?'':' hidden')+'></div>'+
       '<div id="sugg" class="search-suggestions"'+(initial&&activeTab==='p'?'':' hidden')+'></div>'
     );
-    const input=$('#q'),startPanel=$('#searchStart'),tabs=$('#stab'),bar=$('#lbar'),results=$('#lst'),suggest=$('#sugg'),shopMode=$('#shopMode');
-    let listingOptions=null,searchTimer=0,shopSeq=0,videoSeq=0;
+    const input=$('#q'),startPanel=$('#searchStart'),tabs=$('#stab'),bar=$('#lbar'),results=$('#lst'),suggest=$('#sugg');
+    let listingOptions=null,searchTimer=0,shopSeq=0,videoSeq=0,categorySeq=0,categoryCatalogPromise=warmCategoryCatalog();
     const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
     const filterTerm=value=>(String(value||'').normalize('NFKC').match(/[\p{L}\p{N}]+/gu)||[]).slice(0,12).join('%').slice(0,72);
     function categoryMatches(term){
@@ -5190,31 +5249,29 @@ Object.assign(V,{
     }
     function updateSearchUi(){
       const term=input.value.trim(),hasTerm=!!term;
-      tabs.hidden=!hasTerm||activeTab==='b';
+      tabs.hidden=false;
       bar.hidden=!hasTerm||activeTab!=='p';
-      results.hidden=!hasTerm;
+      results.hidden=!hasTerm&&activeTab!=='c';
       suggest.hidden=!hasTerm||activeTab!=='p';
-      startPanel.hidden=hasTerm;
-      shopMode.classList.toggle('is-active',activeTab==='b');
-      shopMode.setAttribute('aria-pressed',activeTab==='b'?'true':'false');
-      shopMode.title=activeTab==='b'?'Recherche boutiques active':'Rechercher une boutique';
-      input.placeholder=activeTab==='b'?'Nom de boutique…':activeTab==='v'?'Titre, sujet ou créateur…':'Robe, baskets, Air Force One…';
+      startPanel.hidden=hasTerm||activeTab==='c';
+      input.placeholder=activeTab==='b'?'Nom de boutique…':activeTab==='v'?'Produit, sujet ou créateur…':activeTab==='c'?'Nom d’une catégorie…':'Robe, baskets, Air Force One…';
       $$('#stab button').forEach(button=>{
         const on=button.dataset.t===activeTab;
         button.classList.toggle('on',on);
         button.setAttribute('aria-pressed',on?'true':'false');
       });
-      if(!hasTerm)renderStart();
+      if(!hasTerm&&activeTab!=='c')renderStart();
     }
     function showProducts(term){
-      shopSeq++;videoSeq++;
+      shopSeq++;videoSeq++;categorySeq++;
       if(!listingOptions){
-        listingOptions={q:term,shouldRender:()=>activeTab==='p'&&!!input.value.trim()};
+        listingOptions={q:term,shouldRender:()=>activeTab==='p'&&!!input.value.trim(),keepPrevious:true,renderGrid:list=>'<div class="search-product-grid">'+list.map((product,index)=>pcard(product,index)).join('')+'</div>'};
         V._listing(listingOptions);
       }else listingOptions.setQuery(term);
     }
     async function showShops(term){
-      const token=++shopSeq;videoSeq++;
+      const token=++shopSeq;videoSeq++;categorySeq++;
+      results.dataset.catalogReady='';results.removeAttribute('aria-busy');results.classList.remove('is-refreshing');
       const needle=filterTerm(term);
       if(!needle){results.innerHTML='<p class="t-small">Saisissez le nom d’une boutique.</p>';return;}
       results.innerHTML=skeleton(4,'shops');
@@ -5251,8 +5308,50 @@ Object.assign(V,{
         (shop.is_founder?' · Vendeur fondateur':'')+'</span></span>'+ico('chev',2)+'</a>'
       ).join('')+'</div>':'<div class="search-no-results"><strong>Aucune boutique trouvée</strong><span>Essayez le nom exact ou un autre mot.</span></div>';
     }
+    async function showCategories(term){
+      const token=++categorySeq;shopSeq++;videoSeq++;
+      results.dataset.catalogReady='';results.removeAttribute('aria-busy');results.classList.remove('is-refreshing');
+      const needle=normalize(term);
+      const records=[
+        ...roots.map(r=>({id:r.id,slug:r.slug,label:r.label,parentLabel:'',href:'#/rayon/'+r.slug,root:true})),
+        ...leaves.map(c=>{const parent=S.subs[c.parent_id]||{};return {id:c.id,slug:c.slug,label:c.label,parentLabel:parent.label||'',parentSlug:parent.slug||'',href:'#/rayon/'+attr(parent.slug||'')+'/'+attr(c.slug),root:false};})
+      ];
+      let matches=needle?records.filter(c=>[c.label,c.slug,c.parentLabel].some(value=>normalize(value).includes(needle))):records.slice(0,18);
+      matches.sort((a,b)=>{
+        if(!needle)return (a.root===b.root?0:a.root?-1:1)||a.label.localeCompare(b.label,'fr');
+        const score=c=>normalize(c.label).startsWith(needle)?0:normalize(c.label).includes(needle)?1:normalize(c.parentLabel).startsWith(needle)?2:3;
+        return score(a)-score(b)||a.label.localeCompare(b.label,'fr');
+      });
+      matches=matches.slice(0,30);
+      if(!matches.length){
+        results.innerHTML='<div class="search-no-results"><strong>Aucune catégorie trouvée</strong><span>Essayez un autre mot ou choisissez Produits pour élargir la recherche.</span></div>';
+        return;
+      }
+      let catalog=[];
+      try{
+        if(categoryViewCacheReady())catalog=CATEGORY_VIEW_CACHE.slice();
+        else{
+          results.innerHTML=skeleton(6,'categories');
+          categoryCatalogPromise=warmCategoryCatalog();
+          catalog=await categoryCatalogPromise;
+        }
+      }catch(error){
+        console.warn('[VAlex] photos des catégories',error);
+      }
+      if(token!==categorySeq||location.hash!==routeToken||activeTab!=='c')return;
+      const real=(catalog||[]).filter(product=>!product.is_demo&&product.cover_path);
+      results.innerHTML='<div class="search-category-grid">'+matches.map(category=>{
+        const pool=real.filter(product=>category.root?product.rayon_slug===category.slug:product.category_slug===category.slug);
+        pool.sort((a,b)=>(b.views||0)-(a.views||0)||(b.sold_count||0)-(a.sold_count||0));
+        const product=pool[0];
+        const image=product?prodImg(product.cover_path):neutralTile(category.label);
+        return '<a class="search-category-card" href="'+attr(category.href)+'"><span class="search-category-card__media"><img src="'+attr(image)+'" alt="" loading="lazy"></span>'+
+          '<span class="search-category-card__copy"><strong>'+esc(category.label)+'</strong><small>'+(category.parentLabel?esc(category.parentLabel):'Rayon principal')+'</small></span></a>';
+      }).join('')+'</div>';
+    }
     async function showVideos(term){
-      const token=++videoSeq;shopSeq++;
+      const token=++videoSeq;shopSeq++;categorySeq++;
+      results.dataset.catalogReady='';results.removeAttribute('aria-busy');results.classList.remove('is-refreshing');
       const needle=filterTerm(term);
       if(!needle){results.innerHTML='<p class="t-small">Saisissez un mot pour rechercher une vidéo.</p>';return;}
       results.innerHTML=skeleton(4);
@@ -5324,24 +5423,23 @@ Object.assign(V,{
       searchTimer=setTimeout(()=>{
         if(location.hash!==routeToken)return;
         if(activeTab==='p')showProducts(term);
+        else if(activeTab==='b')showShops(term);
         else if(activeTab==='v')showVideos(term);
-        else showShops(term);
+        else showCategories(term);
       },immediate?0:180);
     }
     function setMode(next){
-      if(next==='b'){
-        if(activeTab!=='b')lastContentTab=activeTab;
-        activeTab='b';
-      }else{
-        activeTab=next;
-        lastContentTab=next;
-      }
+      activeTab=next;
       sessionStorage.setItem('valex_search_mode',activeTab);
       updateSearchUi();
       const term=input.value.trim();
       if(term){renderSuggestions(term);scheduleSearch(true);}
+      else{
+        clearTimeout(searchTimer);
+        results.innerHTML='';
+        if(activeTab==='c')showCategories('');
+      }
     }
-    if(!initial)input.focus();
     input.addEventListener('keydown',event=>{
       if(event.key==='Enter'&&input.value.trim()){
         const term=input.value.trim();
@@ -5354,22 +5452,23 @@ Object.assign(V,{
     input.addEventListener('input',()=>{
       const term=input.value.trim();
       updateSearchUi();
-      shopSeq++;videoSeq++;
-      if(!term){clearTimeout(searchTimer);suggest.innerHTML='';return;}
+      shopSeq++;videoSeq++;categorySeq++;
+      if(!term){
+        clearTimeout(searchTimer);suggest.innerHTML='';
+        if(activeTab==='c')showCategories('');
+        else{results.innerHTML='';results.dataset.catalogReady='';results.removeAttribute('aria-busy');results.classList.remove('is-refreshing');}
+        return;
+      }
       renderSuggestions(term);
       scheduleSearch(false);
     });
-    shopMode.onclick=()=>{
-      setMode(activeTab==='b'?lastContentTab:'b');
-      input.focus();
-    };
     $$('#stab button').forEach(button=>button.onclick=()=>setMode(button.dataset.t));
     if($('#clr'))$('#clr').onclick=()=>{LS.set('valex_recherches',[]);this.search('');};
     updateSearchUi();
     if(initial){
       renderSuggestions(initial);
       scheduleSearch(true);
-    }
+    }else if(activeTab==='c')showCategories('');
   },
 
   async account(){

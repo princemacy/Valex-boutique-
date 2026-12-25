@@ -26,14 +26,15 @@ test("les catégories restent accessibles sans masquer les résultats", () => {
   assert.match(css, /\.search-subcategories>summary/);
 });
 
-test("les modes produits et vidéos sont séparés de la recherche boutique compacte", () => {
-  assert.match(search, /data-t="p"/);
-  assert.match(search, /data-t="v"/);
-  assert.doesNotMatch(search, /data-t="b"/);
-  assert.match(search, /id="shopMode" class="search-shop-mode"/);
-  assert.match(search, /aria-label="Rechercher une boutique"/);
-  assert.match(css, /\.search-shop-mode\.is-active/);
-  assert.match(css, /\.search-tabs button\.on/);
+test("les quatre modes de recherche sont de petits onglets placés sous le champ", () => {
+  for (const [mode,label] of [["p","Produits"],["b","Boutiques"],["v","Vidéos"],["c","Catégories"]]) {
+    assert.match(search, new RegExp('data-t="'+mode+'"'));
+    assert.match(search, new RegExp('>'+label+'</button>'));
+  }
+  assert.ok(search.indexOf('class="search--market') < search.indexOf('class="segtabs search-tabs"'));
+  assert.doesNotMatch(search, /id="shopMode"/);
+  assert.match(css, /\.search-tabs\{display:flex;align-items:stretch;gap:20px/);
+  assert.match(css, /\.search-tabs button\.on\{border-bottom-color:var\(--ink\)/);
 });
 
 test("la recherche de boutiques ne propose que des boutiques approuvées et actives ayant un catalogue public", () => {
@@ -60,13 +61,61 @@ test("les résultats vidéo sont annulés lorsqu'une autre recherche ou un autre
   assert.match(search, /location\.hash!==routeToken/);
 });
 
+test("le mode catégories affiche des cartes illustrées depuis le catalogue réel", () => {
+  assert.match(search, /data-t="c"/);
+  assert.match(search, /async function showCategories\(term\)/);
+  assert.match(search, /categoryCatalogPromise=warmCategoryCatalog\(\)/);
+  assert.match(search, /categoryViewCacheReady\(\)/);
+  assert.match(search, /search-category-grid/);
+  assert.match(html, /function warmCategoryCatalog\(\)/);
+  assert.match(search, /search-category-card__media/);
+  assert.match(css, /\.search-category-grid\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+});
+
+test("la rangée de modes reste visible sans saisir de texte et reste compacte sur mobile", () => {
+  assert.match(search, /tabs\.hidden=false/);
+  assert.match(search, /<nav class="segtabs search-tabs" id="stab"/);
+  assert.match(css, /\.search-tabs button\{position:relative;display:block;flex:0 0 auto/);
+  assert.match(css, /@media\(max-width:380px\)\{\s*\.search-tabs\{gap:17px\}/);
+});
+
 test("les images des cartes de produits et de vidéos gardent une taille régulière sur mobile", () => {
   assert.match(css, /\.pgrid \.pcard__img\{width:100%;aspect-ratio:3\/4;min-height:0\}/);
   assert.match(css, /\.mgrid \.pcard__img\{aspect-ratio:3\/4;min-height:0;overflow:hidden\}/);
   assert.match(css, /\.search-video-card__media\{[^}]*aspect-ratio:3\/4/);
 });
 
-test("le tri des catégories ne coupe pas son menu dans la barre horizontale", () => {
-  assert.match(css, /#lbar \.sortsel\{height:38px\}/);
-  assert.match(css, /#lbar:has\(\.sortsel\[open\]\)\{overflow-x:clip;overflow-y:visible;position:relative;z-index:40\}/);
+test("le tri et les filtres restent entièrement visibles sans chevaucher les résultats", () => {
+  assert.match(css, /#lbar\.lbar\{[^}]*flex-wrap:wrap[^}]*overflow:visible!important/);
+  assert.match(css, /#lbar details\.sortsel\[open\]\{z-index:100!important\}/);
+  assert.match(css, /#lbar details\.sortsel>summary\{[^}]*min-height:42px/);
+  assert.match(css, /#lst\{position:relative;z-index:0;clear:both/);
+});
+
+test("la recherche conserve une grille produit régulière sans recharger les anciennes cartes", () => {
+  assert.match(search, /keepPrevious:true/);
+  assert.match(search, /renderGrid:list=>'<div class="search-product-grid">/);
+  assert.match(html, /o\.keepPrevious&&host\.dataset\.catalogReady==='1'/);
+  assert.match(html, /o\.renderGrid\?o\.renderGrid\(list\):grid\(list\)/);
+  assert.match(css, /\.search-product-grid\{[\s\S]*?grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+  assert.match(css, /\.search-product-grid \.pcard__img\{[\s\S]*?aspect-ratio:4\/5/);
+});
+
+test("toucher la barre de recherche ne déclenche pas à lui seul une navigation", () => {
+  const home=html.slice(html.indexOf("async home(){"),html.indexOf("async explore(){"));
+  const explore=html.slice(html.indexOf("async explore(){"),html.indexOf("async rayon(slug){"));
+  assert.doesNotMatch(home+explore, /addEventListener\('focus',[\s\S]{0,140}go\('#\/recherche/);
+  assert.doesNotMatch(search, /input\.focus\(\)/);
+  assert.match(html, /searchHead\(\)[\s\S]*?sbarInput[\s\S]*?event\.key==='Enter'/);
+});
+
+test("la page catégories réutilise le catalogue et ne recharge pas au changement de rayon", () => {
+  const start=html.indexOf("async categories(sel){");
+  const end=html.indexOf("/* LISTE AVEC TRI ET FILTRES",start);
+  const categoryView=html.slice(start,end);
+  assert.match(categoryView, /categoryViewCacheReady\(\)/);
+  assert.match(categoryView, /warmCategoryCatalog\(\)/);
+  assert.match(categoryView, /renderSelection\(button\.dataset\.c\)/);
+  assert.doesNotMatch(categoryView, /this\.categories\(button\.dataset\.c\)/);
+  assert.match(html, /warmCategoryCatalog\(\)\.catch\(error=>console\.warn/);
 });
