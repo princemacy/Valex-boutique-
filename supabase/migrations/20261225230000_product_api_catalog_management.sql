@@ -505,8 +505,11 @@ BEGIN
 
   SELECT * INTO p FROM public.products WHERE id=p_product_id FOR UPDATE;
   IF p.id IS NULL OR p.is_demo THEN RAISE EXCEPTION 'Produit introuvable.' USING ERRCODE='42501'; END IF;
-  IF NOT (public.owns_shop(p.shop_id) OR private.influencer_shop_has_permission(p.shop_id,'media.manage')) THEN
-    RAISE EXCEPTION 'Gestion des photos non autorisée dans cette boutique.' USING ERRCODE='42501';
+  IF NOT (public.owns_shop(p.shop_id) OR (
+    private.influencer_shop_has_permission(p.shop_id,'products.update')
+    AND private.influencer_shop_has_permission(p.shop_id,'media.manage')
+  )) THEN
+    RAISE EXCEPTION 'La modification du produit et la gestion des photos ne sont pas autorisées dans cette boutique.' USING ERRCODE='42501';
   END IF;
   SELECT * INTO pi FROM public.product_images WHERE id=p_image_id AND product_id=p.id FOR UPDATE;
   IF pi.id IS NULL THEN RAISE EXCEPTION 'Photo introuvable.' USING ERRCODE='P0002'; END IF;
