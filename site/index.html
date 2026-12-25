@@ -751,7 +751,27 @@ async function syncGoogleProfile(){
 
 const CATALOG_CACHE=new Map(), CATALOG_INFLIGHT=new Map();
 const CATALOG_CACHE_TTL=20000;
-function invalidateCatalogCache(){CATALOG_CACHE.clear();}
+let CATEGORY_VIEW_CACHE=null,CATEGORY_VIEW_CACHE_AT=0,CATEGORY_VIEW_INFLIGHT=null;
+function categoryViewCacheReady(){
+  return Array.isArray(CATEGORY_VIEW_CACHE)&&Date.now()-CATEGORY_VIEW_CACHE_AT<CATALOG_CACHE_TTL;
+}
+function warmCategoryCatalog(){
+  if(categoryViewCacheReady())return Promise.resolve(CATEGORY_VIEW_CACHE.slice());
+  if(CATEGORY_VIEW_INFLIGHT)return CATEGORY_VIEW_INFLIGHT.then(rows=>rows.slice());
+  CATEGORY_VIEW_INFLIGHT=fetchCatalog({limit:200}).then(rows=>{
+    CATEGORY_VIEW_CACHE=Array.isArray(rows)?rows:[];
+    CATEGORY_VIEW_CACHE_AT=Date.now();
+    return CATEGORY_VIEW_CACHE;
+  }).catch(error=>{
+    CATEGORY_VIEW_CACHE=null;CATEGORY_VIEW_CACHE_AT=0;
+    throw error;
+  }).finally(()=>{CATEGORY_VIEW_INFLIGHT=null;});
+  return CATEGORY_VIEW_INFLIGHT.then(rows=>rows.slice());
+}
+function invalidateCatalogCache(){
+  CATALOG_CACHE.clear();
+  CATEGORY_VIEW_CACHE=null;CATEGORY_VIEW_CACHE_AT=0;CATEGORY_VIEW_INFLIGHT=null;
+}
 async function fetchCatalog(opts){
   opts=opts||{};
   const query={
@@ -1256,6 +1276,7 @@ const V={
 
   async home(){
     const routeToken=location.hash;
+    warmCategoryCatalog().catch(error=>console.warn('[VAlex] préchargement des catégories',error));
     topbar('public');
     this.set('<div class="trust enter"><h1>Achetez sans mauvaise surprise</h1>'+
       '<p>Chaque vêtement est mesuré au centimètre par son vendeur. Vous comparez avec ce que vous portez déjà avant de commander.</p>'+
@@ -1270,7 +1291,6 @@ const V={
       '<div class="sechead"><h2>Derniers articles</h2><a class="more" href="#/explorer">Tout voir</a></div>'+
       '<div id="res">'+skeleton(6)+'</div>');
     const q=$('#q');
-    q.addEventListener('focus',()=>{if(!location.hash.startsWith('#/recherche/'))go('#/recherche/');});
     q.addEventListener('keydown',e=>{if(e.key==='Enter'&&q.value.trim())go('#/recherche/'+encodeURIComponent(q.value.trim()));});
     const list=await fetchCatalog({limit:12});
     if(location.hash!==routeToken)return;
@@ -1285,6 +1305,7 @@ const V={
 
   async explore(){
     const routeToken=location.hash;
+    warmCategoryCatalog().catch(error=>console.warn('[VAlex] préchargement des catégories',error));
     topbar('public');
     this.set('<div class="search enter">'+ico('search',2)+'<input type="search" id="q" placeholder="Que cherchez-vous ?" enterkeyhint="search"></div>'+
       '<div class="sechead"><h2>Rayons</h2></div>'+
@@ -1293,7 +1314,6 @@ const V={
       '<span><strong>'+esc(r.label)+'</strong><span>'+subsOf(r.id).length+' sous-rayons</span></span></a>').join('')+'</div>'+
       '<div class="sechead"><h2>Tous les articles</h2></div><div id="res">'+skeleton(6)+'</div>');
     const q=$('#q');
-    q.addEventListener('focus',()=>{if(!location.hash.startsWith('#/recherche/'))go('#/recherche/');});
     q.addEventListener('keydown',e=>{if(e.key==='Enter'&&q.value.trim())go('#/recherche/'+encodeURIComponent(q.value.trim()));});
     const list=await fetchCatalog({limit:60});
     if(location.hash!==routeToken)return;
