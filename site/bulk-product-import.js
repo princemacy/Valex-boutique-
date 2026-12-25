@@ -15,7 +15,15 @@
   const hash = () => String(location.hash || "");
   const isBulkRoute = () => hash().split("?")[0] === "#/produits" && new URLSearchParams(hash().split("?")[1] || "").get("bulk") === "1";
   const isProductsRoute = () => hash().split("?")[0] === "#/produits" && !isBulkRoute();
-  const waitForClient = async () => {\n    for (let attempt = 0; attempt < 60; attempt++) {\n      const client = DB();\n      if (client?.auth?.getUser) return client;\n      await new Promise((resolve) => setTimeout(resolve, 100));\n    }\n    return null;\n  };\n  const uuid = () => {
+  const waitForClient = async () => {
+    for (let attempt = 0; attempt < 60; attempt++) {
+      const client = DB();
+      if (client?.auth?.getUser) return client;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return null;
+  };
+  const uuid = () => {
     if (window.crypto?.randomUUID) return window.crypto.randomUUID().replace(/-/g, "");
     const bytes = new Uint8Array(16); window.crypto.getRandomValues(bytes);
     return Array.from(bytes, (x) => x.toString(16).padStart(2, "0")).join("");
@@ -168,7 +176,8 @@
       if (attachError) throw attachError;
       const { error: targetError } = await db.rpc("storage_set_publish_bucket", { p_asset: claimId, p_bucket: "product-images" });
       if (targetError) throw targetError;
-      moderationStarted = true;\n      const { data: moderation, error: moderationError } = await db.functions.invoke("valex-auto-moderate", { body: { assetId: claimId } });
+      moderationStarted = true;
+      const { data: moderation, error: moderationError } = await db.functions.invoke("valex-auto-moderate", { body: { assetId: claimId } });
       if (moderationError) throw moderationError;
       if (moderation?.status !== "published" || moderation?.published !== true) {
         return { approved: false, assetId: claimId, path, status: moderation?.status || "quarantined",
