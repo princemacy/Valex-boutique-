@@ -29,6 +29,14 @@ curl -H "x-valex-api-key: vax_live_YOUR_KEY" \\
   "https://valexboutique.store/api/product/v1/products/1234567890"
 ```
 
+## List authorized shops
+
+`GET /v1/shops`
+
+Requires a product read or management scope. Returns only shops owned by the key holder or shops where a current seller/Ambassador agreement grants one of the matching product permissions. Each result contains a `shop_id` for authenticated API/MCP calls, the public shop name/slug and the capabilities available to this key in that shop. Personal contact details, account identifiers, payments and wallets are excluded.
+
+The MCP tool `valex_shop_list` provides the same information without parameters. Use the returned `shop_id` with product-listing and product-creation tools; the API rechecks the live shop permissions on each action.
+
 ## List products in an authorized shop
 
 `GET /v1/shops/{shop_id}/products`
@@ -183,6 +191,7 @@ The header protocol version must match the version in `params._meta`. Discovery 
 Tools are exposed only when the API key has the matching scope:
 
 - `valex_product_lookup`: look up public, owned or explicitly delegated products.
+- `valex_shop_list`: list only the shops accessible to the key and the operations actually available in each shop.
 - `valex_product_list`: list products in an authorized shop with status filtering, search and pagination.
 - `valex_product_create`: create a draft in a shop where the key holder currently has `products.create`.
 - `valex_product_update`: update allowlisted product fields where the key holder currently has `products.update`.
