@@ -311,6 +311,24 @@ Deno.serve(async (req: Request) => {
       review_note: decision.reason, reviewed_by: null, reviewed_at: new Date().toISOString(),
     };
     if (common.moderation_decision === "approved") {
+      // A delegated API key may be revoked while AI moderation is running.
+      // Re-check the live key and shop permissions immediately before a product
+      // image leaves private staging and becomes publicly addressable.
+      if (internalApiCall && !isVideo) {
+        const { data: stillAuthorized, error: permissionError } = await admin.rpc("valex_product_api_media_authorize", {
+          p_api_key_id: internalApiKeyId,
+          p_asset_id: asset.id,
+        });
+        if (permissionError || stillAuthorized !== true) {
+          await admin.from("media_assets").update({
+            ...common,
+            status: "quarantined",
+            moderation_decision: "quarantined",
+            review_note: "L’autorisation du déposant a été retirée avant la publication. La photo reste privée.",
+          }).eq("id", asset.id).eq("bucket", "media-staging").in("status", ["pending", "quarantined"]);
+          return json({ status: "quarantined", published: false, code: "api_media_permission_revoked" }, 403);
+        }
+      }
       const destination = asset.publish_bucket || (isVideo ? "product-videos-public" : (asset.product_id ? "product-images" : "shop-logos"));
       const valid = isVideo ? destination === "product-videos-public" : ["product-images", "shop-logos"].includes(destination);
       if (!valid) return json({ error: "publish_destination_invalid" }, 409);
