@@ -2086,3 +2086,7 @@ html,body{min-height:100%;min-height:100dvh}
   .search-tabs button{min-width:78px;padding:7px 11px}
   .search-video-grid{gap:11px 8px}
 }
+
+/* Barre de tri des rayons : le résumé et son menu ne doivent pas être coupés par le défilement horizontal. */
+#lbar .sortsel{height:38px}
+#lbar:has(.sortsel[open]){overflow-x:clip;overflow-y:visible;position:relative;z-index:40}
