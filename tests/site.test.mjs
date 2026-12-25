@@ -3323,3 +3323,13 @@ test("la boîte de réception et le chargement initial de Chat V2 permettent une
   assert.ok(css.includes(".vchat2-load-error"));
   assert.ok(css.includes("body.inchat #view>.vchat2-thread"));
 });
+
+test("les styles obsolètes de l’ancien carrousel publicitaire et de l’ancien menu partenaire ont disparu", () => {
+  const appStyles = site("app.css");
+  const partnerStyles = site("partner-dashboard.css");
+  const ads = site("ads.js");
+  assert.doesNotMatch(appStyles, /\\.adcarousel|\\.adcard/);
+  assert.doesNotMatch(partnerStyles, /\\.partner-nav(?:__item)?\\b/);
+  assert.match(ads, /adrotor/);
+  assert.doesNotMatch(ads, /adcarousel|adcard/);
+});

@@ -13,7 +13,6 @@
 .partner-mode-switch{display:inline-flex;gap:4px;padding:4px;border:1px solid var(--partner-line);border-radius:999px;background:var(--partner-paper)}
 .partner-mode-switch .btn{border:0;border-radius:999px;padding:8px 13px;font-size:12px;color:var(--partner-muted);background:transparent}
 .partner-mode-switch .btn.is-selected{background:#24231f;color:#fff;box-shadow:0 2px 8px #00000012}
-.partner-shell{display:grid;grid-template-columns:218px minmax(0,1fr);gap:18px;align-items:start}
 .partner-content{min-width:0;display:grid;gap:14px}
 .partner-view-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:2px 2px 4px}
 .partner-view-heading h2{font:750 20px/1.2 var(--ff-d,inherit);letter-spacing:-.02em;margin:0}
@@ -96,8 +95,6 @@
 .partner-page .btn:disabled{opacity:.55;cursor:wait}
 @media(max-width:900px){
  .partner-shell{grid-template-columns:1fr;gap:12px}
- .partner-nav{position:static;display:flex;gap:6px;overflow-x:auto;padding:7px;border-radius:12px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
- .partner-nav__item{flex:0 0 auto;width:auto;white-space:nowrap;min-height:38px;padding:9px 12px}
  .partner-statgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:560px){
@@ -121,7 +118,6 @@
  .partner-commission{grid-template-columns:1fr}
  .partner-commission__amount{justify-items:start;text-align:left}
 }
-@media(prefers-reduced-motion:reduce){.partner-nav__item{transition:none}}
 
 /* VAlex — espace partenaires : panneau de navigation coulissant à droite. */
 .partner-page{
@@ -159,7 +155,6 @@
 }
 .partner-top-dashboard__head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
 
-.partner-top-dashboard__copy p{margin:0;color:#77716B;font-size:12px;line-height:1.5}
 .partner-dashboard-updated{flex:0 0 auto;color:#8A8179;font-size:10px;white-space:nowrap;padding:7px 10px;border-radius:999px;background:#F7F1EB}
 .partner-page .partner-statgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .partner-page .partner-stat{
