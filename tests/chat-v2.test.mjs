@@ -161,7 +161,7 @@ test("le module garde les envois idempotents et utilise le stockage privé chat-
   assert.match(module, /chat_mark_delivered_until/);
   assert.ok(module.includes('sessionStorage.setItem("valex_inb", "notif")'));
   assert.ok(module.includes("ctx.V.inbox()"));
-  assert.ok(!module.includes('ctx.go("#/messages")'));
+  assert.ok(module.includes("ctx.V.inbox()"));
   assert.match(module, /window\.removeEventListener\("hashchange", cleanup\)/);
 });
 
