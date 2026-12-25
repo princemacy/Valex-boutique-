@@ -1126,7 +1126,7 @@
     const mcpLabel = add(scopes, el("label", "Autoriser la recherche de produits par MCP")), mcp = add(mcpLabel, el("input")); mcp.type = "checkbox"; mcp.checked = true;
     const createLabel = add(scopes, el("label", "Créer des produits (brouillons)")), createProductScope = add(createLabel, el("input")); createProductScope.type = "checkbox"; createProductScope.checked = false;
     const uploadLabel = add(scopes, el("label", "Ajouter ou remplacer des photos (contrôle automatique)")), upload = add(uploadLabel, el("input")); upload.type = "checkbox"; upload.checked = false;
-    const updateLabel = add(scopes, el("label", "Modifier les fiches produit et leur stock")), updateProductScope = add(updateLabel, el("input")); updateProductScope.type = "checkbox"; updateProductScope.checked = false;
+    const updateLabel = add(scopes, el("label", "Modifier les fiches, variantes, prix et stocks")), updateProductScope = add(updateLabel, el("input")); updateProductScope.type = "checkbox"; updateProductScope.checked = false;
     const deleteLabel = add(scopes, el("label", "Supprimer des produits")), deleteProductScope = add(deleteLabel, el("input")); deleteProductScope.type = "checkbox"; deleteProductScope.checked = false;
     const mediaDeleteLabel = add(scopes, el("label", "Supprimer des photos (une fiche publiée doit garder une photo approuvée)")), mediaDelete = add(mediaDeleteLabel, el("input")); mediaDelete.type = "checkbox"; mediaDelete.checked = false;
     const publishLabel = add(scopes, el("label", "Publier les produits de mes propres boutiques")), publish = add(publishLabel, el("input")); publish.type = "checkbox"; publish.checked = false;
