@@ -45,7 +45,7 @@ jobs:
           git show "FETCH_HEAD:supabase/migrations/20261224041108_chat_v2_contacts_privacy_first.sql" > "$GITHUB_WORKSPACE/supabase/migrations/20261224041108_chat_v2_contacts_privacy_first.sql"
           git show "FETCH_HEAD:scripts/chat-v2-migration-fixture.sql" > "$GITHUB_WORKSPACE/scripts/chat-v2-migration-fixture.sql"
           git show "FETCH_HEAD:scripts/chat-v2-migration-smoke.sql" > "$GITHUB_WORKSPACE/scripts/chat-v2-migration-smoke.sql"
-          git show "FETCH_HEAD:supabase/migrations/20261224193000_chat_shareable_invitations.sql" > "$GITHUB_WORKSPACE/supabase/migrations/20261224193000_chat_shareable_invitations.sql"
+          git show "FETCH_HEAD:supabase/migrations/20261225014000_chat_shareable_invitations.sql" > "$GITHUB_WORKSPACE/supabase/migrations/20261225014000_chat_shareable_invitations.sql"
           git show "FETCH_HEAD:scripts/chat-invite-migration-smoke.sql" > "$GITHUB_WORKSPACE/scripts/chat-invite-migration-smoke.sql"
       - uses: actions/setup-python@v5
         with:
@@ -62,7 +62,7 @@ jobs:
           root = Path(os.environ["GITHUB_WORKSPACE"])
           paths = [
               root / "supabase/migrations/20261224041108_chat_v2_contacts_privacy_first.sql",
-              root / "supabase/migrations/20261224193000_chat_shareable_invitations.sql",
+              root / "supabase/migrations/20261225014000_chat_shareable_invitations.sql",
           ]
           for path in paths:
               if not path.is_file():
@@ -77,7 +77,7 @@ jobs:
       - name: Exercise contact discovery, privacy, first-contact rules and push requests
         run: psql -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/scripts/chat-v2-migration-smoke.sql"
       - name: Apply shareable invitation migration to disposable PostgreSQL
-        run: psql -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/supabase/migrations/20261224193000_chat_shareable_invitations.sql"
+        run: psql -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/supabase/migrations/20261225014000_chat_shareable_invitations.sql"
       - name: Exercise invitation creation, preview, single-use acceptance and privacy
         run: psql -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/scripts/chat-invite-migration-smoke.sql"
       - name: Verify Chat V2 RPCs and indexes
