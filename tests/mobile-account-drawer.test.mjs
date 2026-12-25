@@ -20,7 +20,7 @@ test("le menu vendeur reste au-dessus de la barre inférieure sur mobile", () =>
   );
 });
 
-test("le menu conserve son défilement tactile indépendant", () => {
+test("les menus conservent leur défilement tactile indépendant sur mobile", () => {
   const css = site("partner-dashboard.css");
   assert.match(css, /\.nav,\s*\.partner-drawer\s*\{[^}]*overflow-y:\s*auto/s);
   assert.match(css, /\.nav,\s*\.partner-drawer\s*\{[^}]*height:\s*100vh;\s*height:\s*100dvh/s);

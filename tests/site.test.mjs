@@ -2342,7 +2342,9 @@ test("le tableau de bord partenaire s'ouvre en panneau coulissant depuis la droi
   assert.ok(dashboard.includes("partner-drawer__back"));
   assert.ok(dashboard.includes("aria-expanded"));
   assert.ok(styles.includes(".partner-drawer-layer.is-open .partner-drawer{transform:translateX(0)}"));
-  assert.ok(styles.includes("right:0"));
+  assert.ok(styles.includes("right:10px"));
+  assert.ok(styles.includes(".partner-desktop-nav"));
+  assert.ok(styles.includes("grid-template-columns:236px minmax(0,1fr)"));
 });
 
 test("les indicateurs et le parcours partenaire proviennent des données réelles du compte", () => {
