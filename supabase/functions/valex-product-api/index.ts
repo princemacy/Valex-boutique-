@@ -323,7 +323,7 @@ async function mcp(r:Request,k:any,o:string|null){
  }
  return out(error(b.id,-32601,"Method not found"),200,o);
 }
-Deno.serve(async(r:Request)=>{const o=r.headers.get("origin");if(r.method==="OPTIONS")return new Response(null,{status:204,headers:cors(o)});const u=new URL(r.url),parts=u.pathname.split("/").filter(Boolean),marker=parts.lastIndexOf("valex-product-api"),p=marker>=0?"/"+parts.slice(marker+1).join("/"):(u.pathname||"/");if((p==="/health"||p==="/")&&r.method==="GET")return out({service:"valex-product-intelligence",status:"ok",version:"1.0.0"},200,o);if(p==="/v1/keys"||p.startsWith("/v1/keys/"))return await keys(r,p,o);if(p==="/v1/products"&&r.method==="POST"){
+Deno.serve(async(r:Request)=>{const o=r.headers.get("origin"),u=new URL(r.url),parts=u.pathname.split("/").filter(Boolean),marker=parts.lastIndexOf("valex-product-api"),p=marker>=0?"/"+parts.slice(marker+1).join("/"):(u.pathname||"/");if(p==="/mcp"&&o&&!/^https:\/\/(www\.)?valexboutique\.store$/i.test(o))return out({error:{message:"Origin non autorisée.",code:"origin_not_allowed"}},403,o);if(r.method==="OPTIONS")return new Response(null,{status:204,headers:cors(o)});if((p==="/health"||p==="/")&&r.method==="GET")return out({service:"valex-product-intelligence",status:"ok",version:"1.0.0"},200,o);if(p==="/v1/keys"||p.startsWith("/v1/keys/"))return await keys(r,p,o);if(p==="/v1/products"&&r.method==="POST"){
  const a=await keyAuth(r,["products:create","mcp:products:write"],o);if(a.response)return a.response;
  const contentType=(r.headers.get("content-type")||"").split(";")[0].trim().toLowerCase();
  if(contentType!=="application/json")return fail("Utilisez Content-Type: application/json.",415,"unsupported_content_type",o);
@@ -351,7 +351,6 @@ if(publishMatch&&r.method==="POST"){
 }
 if(p.startsWith("/v1/products/")&&r.method==="GET"){const a=await keyAuth(r,["products:read:public","products:read:owned"],o);if(a.response)return a.response;const code=p.split("/")[3]||"",f=await lookup(code,a.key);await log(a.key,/^\\d{10}$/.test(code)?code:null,"rest:product_lookup",f.status);return out(f.body,f.status,o)}
 if(p==="/mcp"&&r.method==="POST"){
- if(o&&!/^https:\/\/(www\.)?valexboutique\.store$/i.test(o))return fail("Origin non autorisée.",403,"origin_not_allowed",o);
  const a=await keyAuth(r,["mcp:products:read","mcp:products:write"],o);if(a.response)return a.response;
  return await mcp(r,{...a.key,raw_key:r.headers.get("x-valex-api-key")||bearer(r)},o)
 }
