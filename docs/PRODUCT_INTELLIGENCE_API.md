@@ -4,7 +4,7 @@ Every VAlex product receives a permanent numeric identifier of exactly ten digit
 
 ## API base
 
-`https://amigpgmtbyfobbcjlave.supabase.co/functions/v1/valex-product-api`
+`https://valexboutique.store/api/product`
 
 ## Authentication and key safety
 
@@ -22,7 +22,7 @@ Example:
 
 ```bash
 curl -H "x-valex-api-key: vax_live_YOUR_KEY" \\
-  "https://amigpgmtbyfobbcjlave.supabase.co/functions/v1/valex-product-api/v1/products/1234567890"
+  "https://valexboutique.store/api/product/v1/products/1234567890"
 ```
 
 ## Create a product draft
@@ -52,7 +52,7 @@ curl -X POST \\
     "piece_mode": "single",
     "delivery_scope": "all"
   }' \\
-  "https://amigpgmtbyfobbcjlave.supabase.co/functions/v1/valex-product-api/v1/products"
+  "https://valexboutique.store/api/product/v1/products"
 ```
 
 The amount is in minor units: `125000` means `1,250.00 GDS`. The response contains `product_id`, `product_code` and `status: draft`.
@@ -74,7 +74,7 @@ curl -X POST \\
   -H "x-valex-api-key: vax_live_YOUR_KEY" \\
   -H "Content-Type: image/jpeg" \\
   --data-binary @photo.jpg \\
-  "https://amigpgmtbyfobbcjlave.supabase.co/functions/v1/valex-product-api/v1/products/PRODUCT_UUID/images"
+  "https://valexboutique.store/api/product/v1/products/PRODUCT_UUID/images"
 ```
 
 ## Publish a product
@@ -91,7 +91,7 @@ Endpoint: `POST /mcp`
 
 URL for MCP clients that support remote HTTP servers:
 
-`https://amigpgmtbyfobbcjlave.supabase.co/functions/v1/valex-product-api/mcp`
+`https://valexboutique.store/api/product/mcp`
 
 Header d'authentification :
 

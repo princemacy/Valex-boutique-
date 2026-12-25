@@ -1018,6 +1018,12 @@ async function videoViewsBatch(req, env) {
 export default {
   async fetch(req, env) {
     const u = new URL(req.url);
+    if (u.pathname === "/api/product" || u.pathname.startsWith("/api/product/")) {
+      const suffix = u.pathname.slice("/api/product".length);
+      const upstream = new URL("/functions/v1/valex-product-api" + suffix, SB);
+      upstream.search = u.search;
+      return fetch(new Request(upstream.toString(), req));
+    }
     if (u.pathname === "/api/video/views/batch") return videoViewsBatch(req, env);
     if (u.pathname.startsWith("/api/media/video/") || u.pathname.startsWith("/media/videos/")) return r2VideoHandler(req, env, u);
     if (u.pathname === "/influencer-challenges.js") return secure(new Response(VALEX_INFLUENCER_CHALLENGES_SOURCE,{headers:{"content-type":"text/javascript; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}}));
