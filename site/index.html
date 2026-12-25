@@ -5063,7 +5063,17 @@ Object.assign(V,{
       delivery24:f.delivery24,delivery48:f.delivery48,freeDelivery:f.freeDelivery
     });
     async function run(){
-      const thisRun=++runSeq;paintBar();host.innerHTML=skeleton(4);
+      const thisRun=++runSeq;paintBar();
+      const preserve=!!(o.keepPrevious&&host.dataset.catalogReady==='1'&&host.innerHTML.trim());
+      if(preserve){
+        host.setAttribute('aria-busy','true');
+        host.classList.add('is-refreshing');
+      }else{
+        host.removeAttribute('aria-busy');
+        host.classList.remove('is-refreshing');
+        host.dataset.catalogReady='';
+        host.innerHTML=skeleton(4);
+      }
       const sortMap={pert:'relevance',recent:'recent',oldest:'oldest',asc:'price_asc',desc:'price_desc',ventes:'best_selling',vues:'most_viewed',notes:'top_rated',avis:'most_reviewed',deals:'best_discount',couleurs:'more_colors',stock:'most_stocked',boutique:'newest_shop',az:'title_az',za:'title_za'};
       const min=String(f.min||'').trim(),max=String(f.max||'').trim();
       let list=[],usedServerSearch=false;
@@ -5082,6 +5092,7 @@ Object.assign(V,{
         console.warn('[VAlex] recherche optimisée indisponible, mode de compatibilité utilisé',error);
         if(f.delivery24||f.delivery48||f.freeDelivery){
           if(location.hash===routeToken&&renderSeq===V._skSeq&&thisRun===runSeq&&(!o.shouldRender||o.shouldRender())){
+            host.removeAttribute('aria-busy');host.classList.remove('is-refreshing');host.dataset.catalogReady='';
             host.innerHTML='<div class="card"><div class="empty"><h3>Filtres de livraison momentanément indisponibles</h3><p>La recherche sécurisée des délais de livraison est indisponible. Réessayez dans un instant.</p></div></div>';
           }
           return;
@@ -5119,7 +5130,8 @@ Object.assign(V,{
       if(location.hash!==routeToken||renderSeq!==V._skSeq||thisRun!==runSeq||(o.shouldRender&&!o.shouldRender()))return;
       computeRanks(list);
       if(o.count)o.count(list.length);
-      host.innerHTML=list.length?grid(list):
+      host.removeAttribute('aria-busy');host.classList.remove('is-refreshing');host.dataset.catalogReady='1';
+      host.innerHTML=list.length?(o.renderGrid?o.renderGrid(list):grid(list)):
         '<div class="card"><div class="empty"><div class="empty__ic">'+ico('search')+
         '</div><h3>Rien ne correspond</h3><p>Essayez d\'enlever un filtre ou un mot plus simple.</p></div></div>';
       bindCards();
