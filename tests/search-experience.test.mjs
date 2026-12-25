@@ -95,19 +95,19 @@ test("le tri et les filtres restent entièrement visibles sans chevaucher les r�
 test("la recherche conserve une grille produit régulière sans recharger les anciennes cartes", () => {
   assert.match(search, /keepPrevious:true/);
   assert.match(search, /renderGrid:list=>'<div class="search-product-grid">/);
-  assert.match(html, /o\\.keepPrevious&&host\\.dataset\\.catalogReady==='1'/);
-  assert.match(html, /o\\.renderGrid\\?o\\.renderGrid\\(list\\):grid\\(list\\)/);
-  assert.match(css, /\\.search-product-grid\\{[\\s\\S]*?grid-template-columns:repeat\\(2,minmax\\(0,1fr\\)\\)/);
-  assert.match(css, /\\.search-product-grid \\.pcard__img\\{[\\s\\S]*?aspect-ratio:4\\/5/);
+  assert.match(html, /o\.keepPrevious&&host\.dataset\.catalogReady==='1'/);
+  assert.match(html, /o\.renderGrid\?o\.renderGrid\(list\):grid\(list\)/);
+  assert.match(css, /\.search-product-grid\{[\s\S]*?grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+  assert.match(css, /\.search-product-grid \.pcard__img\{[\s\S]*?aspect-ratio:4\/5/);
 });
 
 test("toucher la barre de recherche ne déclenche pas à lui seul une navigation", () => {
   const home=html.slice(html.indexOf("async home(){"),html.indexOf("async explore(){"));
   const explore=html.slice(html.indexOf("async explore(){"),html.indexOf("async rayon(slug){"));
-  assert.doesNotMatch(home+explore, /addEventListener\\('focus',[\\s\\S]{0,140}go\\('#\\/recherche/);
-  assert.doesNotMatch(search, /input\\.focus\\(\\)/);
-  assert.match(html, /searchHead\\(\\)[\\s\\S]*?sbarInput[\\s\\S]*?event\\.key==='Enter'/);
-});
+  assert.doesNotMatch(home+explore, /addEventListener\('focus',[\\s\\S]{0,140}go\('#\/recherche/);
+  assert.doesNotMatch(search, /input\.focus\(\)/);
+  assert.match(html, /searchHead\(\)[\\s\\S]*?sbarInput[\\s\\S]*?event\.key==='Enter'/);
+}); 
 
 test("la page catégories réutilise le catalogue et ne recharge pas au changement de rayon", () => {
   const start=html.indexOf("async categories(sel){");
