@@ -168,7 +168,9 @@ test("la reservation publicitaire boutique utilise le portefeuille VAlex sans ga
   assert.match(route, /ad_purchase|createPayment/);
   assert.match(route, /Payer depuis mon portefeuille/);
   assert.doesNotMatch(route, /paymentReady|providerResult|onlineResult/);
-  assert.match(route, /Exemples de publicités/);
+  assert.doesNotMatch(route, /Exemples de publicités|ad-preview-grid|promoGallery|promoAds|A\.houseAds/);
+  assert.match(route, /Tarifs/);
+  assert.match(route, /Mes campagnes/);
   assert.match(route, /sb\.rpc\('my_wallet'\)/);
   assert.match(route, /walletAvailableCents/);
   assert.match(route, /adWalletHint/);
