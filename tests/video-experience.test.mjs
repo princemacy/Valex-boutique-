@@ -75,9 +75,9 @@ test("new video assets are linked and included in the new PWA cache", () => {
   const worker = read("site/_worker.js");
   assert.match(html, /video-experience\.js\?v=20261223-video-library1/);
   assert.match(html, /video-experience\.css\?v=20261223-video-library1/);
-  assert.match(sw, /valex-static-v102/);
+  assert.match(sw, /valex-static-v103/);
   assert.match(sw, /video-experience\.js\?v=20261223-video-library1/);
-  assert.match(worker, /valex-static-v102/);
+  assert.match(worker, /valex-static-v103/);
   assert.match(worker, /video-experience\.css\?v=20261223-video-library1/);
 });
 
