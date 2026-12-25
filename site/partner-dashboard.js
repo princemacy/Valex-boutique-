@@ -997,10 +997,18 @@
       const shopsResult = await client.from("shops").select("id,name").eq("owner_id", S.user.id);
       if (shopsResult.error) throw shopsResult.error;
       const ownShops = shopsResult.data || [];
-      const partnerShops = (S.data?.partnerShops || []).map(x => ({ id: x.id, name: x.name }));
-      const byId = new Map([...ownShops, ...partnerShops].map(x => [x.id, x]));
+      const agreementShops = (S.data?.partnerShops || []).map(x => ({ id: x.id, name: x.name }));
+      const accessResult = await client.from("influencer_shop_access")
+        .select("shop_id,permissions,shops(id,name)")
+        .eq("influencer_id", S.user.id).eq("status", "active");
+      if (accessResult.error) throw accessResult.error;
+      const ambassadorShops = (accessResult.data || [])
+        .filter(x => Array.isArray(x.permissions) && x.permissions.includes("products.create") && x.permissions.includes("media.manage"))
+        .map(x => Array.isArray(x.shops) ? x.shops[0] : x.shops)
+        .filter(x => x && x.id);
+      const byId = new Map([...ownShops, ...agreementShops, ...ambassadorShops].map(x => [x.id, x]));
       const shops = [...byId.values()];
-      if (!shops.length) empty(products, "Aucune boutique accessible", "Une boutique qui vous appartient ou un propriétaire qui vous a accordé les droits de lecture et de création est nécessaire.");
+      if (!shops.length) empty(products, "Aucune boutique accessible", "Une boutique qui vous appartient ou un propriétaire qui vous a accordé les droits de lecture, de création et de gestion des photos est nécessaire.");
       else {
         const ids = shops.map(x => x.id), names = Object.fromEntries(shops.map(x => [x.id, x.name]));
         const result = await client.from("products").select("id,public_code,title,status,shop_id,created_at").in("shop_id", ids).order("created_at", { ascending: false }).limit(200);
@@ -1019,6 +1027,22 @@
         });
       }
     } catch (e) { status(products, "Impossible de charger vos codes : " + safeError(e), "error"); }
+    const shopAccess = card(body, "Boutiques accessibles", "Ces identifiants sont nécessaires dans les appels REST ou dans l’outil MCP de création. Les droits du propriétaire sont revérifiés à chaque opération.");
+    if (shops.length) {
+      shops.forEach(shop => {
+        const item = add(shopAccess, el("article", null, "partner-record"));
+        const top = add(item, el("div", null, "partner-record__top"));
+        const info = add(top, el("div", null, "partner-record__identity"));
+        add(info, el("strong", shop.name || "Boutique VAlex"));
+        add(info, el("p", "Identifiant boutique : " + shop.id, "partner-muted"));
+        add(top, button("Copier l’identifiant", "btn--quiet", async () => {
+          try { await navigator.clipboard.writeText(String(shop.id)); status(shopAccess, "Identifiant de boutique copié.", "success"); }
+          catch (_) { status(shopAccess, "Copie indisponible. Sélectionnez l’identifiant affiché.", "warning"); }
+        }));
+      });
+    } else {
+      empty(shopAccess, "Aucune boutique accessible", "L’accès API de création s’active uniquement après accord du propriétaire.");
+    }
     const keysCard = card(body, "Clés d’accès IA", "Créez une clé par intégration et révoquez-la dès que nécessaire.");
     const form = add(keysCard, el("div", null, "partner-api-key-form")), label = add(form, el("input"));
     label.type = "text"; label.maxLength = 64; label.placeholder = "Nom de la clé (ex. clé personnelle)"; label.setAttribute("aria-label", "Nom de la clé API");
