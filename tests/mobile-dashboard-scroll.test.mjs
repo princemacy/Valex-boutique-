@@ -16,3 +16,24 @@ test("seller and partner navigation panels remain independently scrollable on mo
   assert.match(drawerScrollRule, /overscroll-behavior-y:\s*contain/);
   assert.match(drawerScrollRule, /-webkit-overflow-scrolling:\s*touch/);
 });
+
+
+test("le tiroir partenaire conserve ses libellés et sa largeur sur mobile", () => {
+  const css = readSite("partner-dashboard.css");
+  const drawer = css.slice(css.indexOf("/* VAlex — espace partenaire : correction du tiroir mobile"));
+  assert.match(drawer, /\.partner-drawer__nav,[\s\S]*?grid-template-columns:minmax\(0,1fr\)/);
+  assert.match(drawer, /\.partner-drawer__item\{[\s\S]*?display:grid;[\s\S]*?grid-template-columns:minmax\(0,1fr\) auto/);
+  assert.match(drawer, /\.partner-drawer__label\{[\s\S]*?display:block;[\s\S]*?word-break:normal;[\s\S]*?overflow-wrap:break-word/);
+  assert.match(drawer, /width:min\(380px,calc\(100vw - 36px\)\)/);
+});
+
+test("toutes les vues internes partenaires utilisent un espacement plus aéré", () => {
+  const css = readSite("partner-dashboard.css");
+  const refresh = css.slice(css.indexOf("/* VAlex — espace partenaire : correction du tiroir mobile"));
+  for (const selector of [".partner-view", ".partner-card", ".partner-record-list", ".partner-form", ".partner-permission-grid", ".partner-empty"]) {
+    assert.ok(refresh.includes(selector), "style commun manquant : " + selector);
+  }
+  assert.match(refresh, /\.partner-view\{gap:20px\}/);
+  assert.match(refresh, /\.partner-card\{[\s\S]*?border-radius:18px/);
+  assert.match(refresh, /@media\(max-width:600px\)/);
+});
