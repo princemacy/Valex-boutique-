@@ -81,7 +81,7 @@ test("REST and MCP expose draft creation, photo moderation and owner-only public
   assert.match(api, /valex_product_update/);
   assert.match(api, /valex_product_variant_update/);
   assert.match(api, /valex_product_delete/);
-  assert.match(api, /const variantMatch=p\\.match/);
+  assert.match(api, /const variantMatch=p\.match/);
   assert.match(api, /valex_product_remove_image/);
   assert.match(api, /products:read:delegated/);
   assert.match(api, /const updateMatch=p\.match/);
@@ -140,7 +140,7 @@ test("product update is field-allowlisted and keeps publication and ownership fi
 
 test("product and photo deletion require separate scopes and preserve the last approved public image", () => {
   assert.match(catalogMigration, /valex_product_api_variant_update/);
-  assert.match(catalogMigration, /public\\.product_variants/);
+  assert.match(catalogMigration, /public\.product_variants/);
   assert.match(catalogMigration, /valex_product_api_product_delete/);
   assert.match(catalogMigration, /valex_product_api_media_delete/);
   assert.match(catalogMigration, /'products:delete'=ANY\(k\.scopes\)/);
