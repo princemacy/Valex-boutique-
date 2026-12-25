@@ -8,6 +8,7 @@ const migration = read("supabase/migrations/20261225183000_product_api_mcp_produ
 const api = read("supabase/functions/valex-product-api/index.ts");
 const moderator = read("supabase/functions/valex-auto-moderate/index.ts");
 const dashboard = read("site/partner-dashboard.js");
+const ambassador = read("site/account-programs.js");
 const docs = read("docs/PRODUCT_INTELLIGENCE_API.md");
 
 test("product API keys are scoped, hashed, revocable and idempotent", () => {
@@ -59,6 +60,15 @@ test("REST and MCP expose draft creation, photo moderation and owner-only public
   assert.match(api, /valex_product_publish/);
   assert.match(api, /mcp:products:write/);
   assert.match(api, /products:publish/);
+});
+
+test("approved ambassadors see API/MCP access and their delegated shop identifiers", () => {
+  assert.match(ambassador, /valex-ambassador-api-link/);
+  assert.match(ambassador, /#\/espace-partenaires\/api/);
+  assert.match(dashboard, /from\("influencer_shop_access"\)/);
+  assert.match(dashboard, /x\.permissions\.includes\("products\.create"\)/);
+  assert.match(dashboard, /x\.permissions\.includes\("media\.manage"\)/);
+  assert.match(dashboard, /Identifiant boutique : /);
 });
 
 test("partner dashboard includes API and MCP key management", () => {
