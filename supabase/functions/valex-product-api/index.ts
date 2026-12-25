@@ -235,7 +235,7 @@ function availableTools(k:any){
   annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},
   inputSchema:{type:"object",properties:{product_code:{type:"string",pattern:"^[0-9]{10}$"}},required:["product_code"],additionalProperties:false}
  });
- if(k.scopes.some((x:string)=>["products:read:public","products:read:owned","products:read:delegated","mcp:products:read"].includes(x)))tools.push({
+ if(k.scopes.some((x:string)=>["products:read:delegated","mcp:products:read"].includes(x)))tools.push({
   name:"valex_product_list",title:"Lister les produits d’une boutique",
   description:"Liste les produits de la boutique autorisée, avec identifiants, codes, statuts, prix, stocks et variantes. La lecture des brouillons dépend des droits du propriétaire ou de la délégation active.",
   annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},
@@ -310,7 +310,7 @@ function availableTools(k:any){
 }
 async function runMcpTool(name:string,args:any,k:any){
  let found:any=null;
- if(name==="valex_product_list"&&k.scopes.some((x:string)=>["products:read:public","products:read:owned","products:read:delegated","mcp:products:read"].includes(x))){
+ if(name==="valex_product_list"&&k.scopes.some((x:string)=>["products:read:delegated","mcp:products:read"].includes(x))){
   found=await listProducts(k,String(args.shop_id||""),args.status??null,String(args.query||""),Number(args.limit??20),Number(args.offset??0));
   await log(k,null,"mcp:valex_product_list",found.status);
  }else if(name==="valex_product_lookup"&&(k.scopes.includes("mcp:products:read")||k.scopes.includes("products:read:delegated"))){
