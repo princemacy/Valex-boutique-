@@ -218,7 +218,7 @@ BEGIN
       ('products:delete'=ANY(k.scopes) AND (p.is_owner OR p.can_delete)) AS can_delete,
       ((('media:upload'=ANY(k.scopes) AND ('products:create'=ANY(k.scopes) OR 'products:update'=ANY(k.scopes)))
         OR 'mcp:products:write'=ANY(k.scopes))
-        AND (p.is_owner OR p.can_media_manage)) AS can_upload_media,
+        AND (p.is_owner OR (p.can_media_manage AND (p.can_create OR p.can_update)))) AS can_upload_media,
       ('media:delete'=ANY(k.scopes) AND (p.is_owner OR (p.can_update AND p.can_media_manage))) AS can_delete_media,
       ('products:publish'=ANY(k.scopes) AND p.is_owner) AS can_publish,
       to_jsonb(array_remove(ARRAY[
