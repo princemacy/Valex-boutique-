@@ -241,7 +241,10 @@ Deno.serve(async (req: Request) => {
   if (internalApiCall) {
     const rawApiKey = req.headers.get("x-valex-api-key") || "";
     if (!/^vax_live_[A-Za-z0-9_-]{40,60}$/.test(rawApiKey)) return json({ error: "invalid_api_key" }, 401);
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rawApiKey));
+    const rawBytes = new TextEncoder().encode(rawApiKey);
+    const digestBytes = new Uint8Array(rawBytes.byteLength);
+    digestBytes.set(rawBytes);
+    const digest = await crypto.subtle.digest("SHA-256", digestBytes.buffer);
     const keyHash = [...new Uint8Array(digest)].map(x => x.toString(16).padStart(2, "0")).join("");
     const { data: apiKey, error: keyError } = await admin.rpc("valex_product_api_key_lookup", { p_key_hash: keyHash });
     const scopes = Array.isArray(apiKey?.scopes) ? apiKey.scopes : [];
