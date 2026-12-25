@@ -153,10 +153,9 @@ async function deleteProduct(key:any,productId:string){
  if(error)return apiError(String(error.message||"Suppression refusée").slice(0,220),
   error.code==="42501"?"product_delete_forbidden":"product_delete_failed",error.code==="42501"?403:409);
  let cleanupPending=false;
- const paths=(Array.isArray(data?.media)?data.media:[]).filter((x:any)=>x&&x.bucket==="product-images"&&typeof x.path==="string").map((x:any)=>x.path);
- if(paths.length){
-  const{error:removeError}=await admin.storage.from("product-images").remove(paths);
-  cleanupPending=Boolean(removeError);
+ for(const bucket of ["product-images","media-staging"]){
+  const paths=(Array.isArray(data?.media)?data.media:[]).filter((x:any)=>x&&x.bucket===bucket&&typeof x.path==="string").map((x:any)=>x.path);
+  if(paths.length){const{error:removeError}=await admin.storage.from(bucket).remove(paths);if(removeError)cleanupPending=true;}
  }
  return{status:200,body:{...data,media:undefined,media_cleanup_pending:cleanupPending}};
 }
