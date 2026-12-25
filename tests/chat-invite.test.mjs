@@ -67,7 +67,7 @@ test("les tests PostgreSQL couvrent usage unique, expiration, blocages et droits
   assert.match(smoke, /blocage existant/i);
   assert.match(smoke, /has_table_privilege/);
   assert.match(smoke, /chat_invite_preview/);
-  assert.match(workflow, /20261224193000_chat_shareable_invitations\.sql/);
+  assert.match(workflow, /20261225014000_chat_shareable_invitations\.sql/);
   assert.match(workflow, /chat-invite-migration-smoke\.sql/);
   assert.match(workflow, /Apply shareable invitation migration/);
 });
