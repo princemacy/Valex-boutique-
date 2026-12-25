@@ -137,7 +137,7 @@ async function lookup(code:string,key:any){
  if(error)return{status:503,body:{error:{code:"catalog_unavailable",message:"Le catalogue VAlex est momentanément indisponible."}}};
  if(!p)return{status:404,body:{error:{code:"product_not_found",message:"Aucun produit accessible ne correspond à ce code."}}};
  const ownedScope=Array.isArray(key?.scopes)&&key.scopes.includes("products:read:owned");
- const publicScope=Array.isArray(key?.scopes)&&key.scopes.includes("products:read:public");
+ const publicScope=Array.isArray(key?.scopes)&&(key.scopes.includes("products:read:public")||key.scopes.includes("mcp:products:read"));
  const shopResult=await admin.from("shops").select("id,owner_id,name,slug,activity,description,city,department,logo_url,is_verified,status,is_active").eq("id",p.shop_id).maybeSingle();
  if(shopResult.error||!shopResult.data)return{status:404,body:{error:{code:"product_not_found",message:"Ce produit n’est pas actuellement accessible."}}};
  const shop=shopResult.data,isOwner=shop.owner_id===key?.owner_id,isPublished=p.status==="published";
