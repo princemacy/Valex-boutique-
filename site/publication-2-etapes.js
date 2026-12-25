@@ -34,6 +34,29 @@
       price: "", stock: "", min: "1", colors: [], sizes: [], v: {}, lot3: "", lot12: "", unit: "piece", per: "", set: false, pieces: "", deps: [], max: "", occasions: [], imgs: [] };
   }
 
+
+  // Même détection que public.ht_language_guess en base de données.
+  // Elle bloque le français/l'anglais avant toute écriture de publication.
+  function guessDescriptionLanguage(text) {
+    var tokens = String(text == null ? "" : text).toLowerCase().split(/[^a-zà-ÿœæ]+/);
+    var htWords = ["yon","nan","pou","ak","ki","mwen","nou","yo","pa","te","ap","tou","avèk","gen","ye","anpil","tankou","kote","lè","konsa","epi","oswa","nenpòt","chak","bèl","fè","fèt","pi","plis","menm","sèlman","toujou","kounye","apre","avan","anba","anlè","pran","kapab","dwe","vle","konnen","wè","jwenn","itilize","bezwen","paske","pwodwi","atik","pri","kalite","gwo","piti","nouvo","koulè","nwa","blan","wouj","vèt","jòn","twal","isit","li","lan"];
+    var frWords = ["le","les","un","une","des","du","et","est","sont","pour","avec","dans","sur","qui","que","cette","ces","aux","il","elle","ils","elles","pas","très","plus","comme","mais","son","ses","votre","vos","notre","nos","être","avoir","par","où","ainsi","idéal","idéale","convient","possède","possèdent","offre","pratique","qualité","manches","coupe","couleur","confortable","matière","disponible","disponibles"];
+    var enWords = ["the","and","with","for","are","this","that","your","you","from","has","have","can","will","these","those","of","is","to"];
+    var n = 0, ht = 0, fr = 0, en = 0;
+    tokens.forEach(function (word) {
+      if (!word) return;
+      n++;
+      if (htWords.indexOf(word) >= 0) ht++;
+      if (frWords.indexOf(word) >= 0) fr++;
+      if (enWords.indexOf(word) >= 0) en++;
+    });
+    if (n < 8) return "unknown";
+    if (ht >= 3 && ht >= fr) return "ht";
+    if (fr >= 4 && fr >= 2 * ht) return "fr";
+    if (en >= 4 && en >= 2 * ht && en >= fr) return "en";
+    return "unknown";
+  }
+
   async function view(ctx) {
     var S = ctx.S, sb = ctx.sb;
     var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); };
@@ -122,7 +145,7 @@
       '.p2-sug button{display:block;width:100%;text-align:left;padding:11px 12px;border:0;border-bottom:1px solid var(--line);background:none;font:inherit;color:var(--ink)}.p2-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}' +
       '.p2-chip{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:99px;padding:7px 12px;font:inherit;font-size:14px}.p2-chip.on{background:#111;border-color:#111;color:#fff}' +
       '.p2-dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;border:1px solid #0002}.p2-card,.p2 details{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px;background:#fff}.p2 summary{font-weight:600;cursor:pointer}' +
-      '.p2 #p2-price:disabled{background:#ececec;color:#9a9a9a;-webkit-text-fill-color:#9a9a9a}.p2 .p2-off{color:var(--ink-3)}.p2 .bad{border-color:#c62828!important}.p2-err{color:#c62828;font-weight:600;margin:14px 0 0}.p2-actions{display:flex;gap:8px;margin:18px 0 8px}.p2-actions .btn{flex:1;justify-content:center;padding-left:6px;padding-right:6px}.p2 .check{display:flex;gap:8px;align-items:center;font-weight:400}</style>' +
+      '.p2 #p2-price:disabled{background:#ececec;color:#9a9a9a;-webkit-text-fill-color:#9a9a9a}.p2 .p2-off{color:var(--ink-3)}.p2 .bad{border-color:#c62828!important}.p2-err{color:#c62828;font-weight:600;margin:14px 0 0}.p2-actions{display:flex;gap:8px;margin:18px 0 8px;align-items:stretch}.p2-actions .btn{flex:.9;min-width:0;justify-content:center;padding:12px 8px;white-space:normal;line-height:1.2}.p2-actions #p2-draft{flex:1}.p2-actions #p2-next{flex:1.55;min-height:54px;font-weight:700}.p2-ai-needed{border-color:#c62828!important;background:#fff5f5!important;color:#b42318!important;box-shadow:0 0 0 2px #c6282822}.p2 .check{display:flex;gap:8px;align-items:center;font-weight:400}</style>' +
       '<h1>Nouveau produit · <span id="p2-n"></span></h1><a href="#/produits" class="hint">Retour aux produits</a>' +
       '<section id="p2-s1">' +
         (canMedia ? '<h2>Photos <span class="hint">8 maximum, la première est la couverture</span></h2><div class="p2-photos" id="p2-photos"></div><input type="file" id="p2-file" accept="image/*" multiple hidden>' : '') +
@@ -150,8 +173,7 @@
           '<label for="p2-bar">Code-barres</label><input id="p2-bar" data-k="barcode" inputmode="numeric"><button type="button" class="p2-chip" id="p2-scan">Scanner</button></details>' +
       '</section>' +
       '<p class="p2-err" id="p2-err" role="alert" hidden></p>' +
-      '<div class="p2-actions"><button type="button" class="btn" id="p2-back">Retour</button><button type="button" class="btn" id="p2-draft">Brouillon</button><button type="button" class="btn" id="p2-view">Aperçu</button><button type="button" class="btn btn--pri" id="p2-next"></button></div>' +
-      '<div id="p2-preview" class="p2-card" hidden></div></div>');
+      '<div class="p2-actions"><button type="button" class="btn" id="p2-back">Retour</button><button type="button" class="btn" id="p2-draft">Brouillon</button><button type="button" class="btn btn--pri" id="p2-next"></button></div></div>');
 
     var root = document.getElementById("p2");
     var $ = function (s) { return root.querySelector(s); };
@@ -201,7 +223,7 @@
       $("#p2-minHint").textContent = (m > 1 ? "Sur la fiche : « Minimum " + m + " pièces ». " : "") + (c ? "Stock total : " + total() + "." + (m > 1 ? " L’acheteur peut mélanger les couleurs et les tailles." : "") : "");
     }
     function render() {
-      $("#p2-s1").hidden = step !== 1; $("#p2-s2").hidden = step !== 2; $("#p2-back").hidden = step === 1; $("#p2-err").hidden = true; $("#p2-preview").hidden = true;
+      $("#p2-s1").hidden = step !== 1; $("#p2-s2").hidden = step !== 2; $("#p2-back").hidden = step === 1; $("#p2-err").hidden = true;
       $("#p2-n").textContent = step + "/2";
       $("#p2-next").textContent = step === 1 ? "Continuer" : partner ? "Enregistrer" : "Publier";
       $("#p2-draft").hidden = partner && step === 2;
@@ -241,7 +263,7 @@
     }
 
     root.addEventListener("input", function (e) {
-      var x = e.target; x.classList.remove("bad");
+      var x = e.target; x.classList.remove("bad"); $("#p2-ai").classList.remove("p2-ai-needed");
       if (x.dataset.k) d[x.dataset.k] = x.type === "checkbox" ? x.checked : x.value;
       else if (x.dataset.v) vd(x.dataset.v)[x.dataset.f] = x.value;
       else return;
@@ -299,11 +321,34 @@
       var b = $("#p2-ai"); b.disabled = true;
       try {
         var out = await ctx.callAI("describe", { title: d.title, category: (cat() || {}).label || "", details: d.description || "", language: "ht" });
-        if (out && out.description) { d.description = String(out.description).trim(); render(); ctx.toast("Description proposée. Relisez-la avant de publier."); }
+        if (out && out.error) throw new Error(String(out.error));
+        if (out && out.description) {
+          var proposed = String(out.description).trim();
+          if (guessDescriptionLanguage(proposed) === "fr" || guessDescriptionLanguage(proposed) === "en") {
+            ctx.toast("La proposition n’est pas encore en kreyòl. Réessayez.");
+          } else {
+            d.description = proposed; render(); ctx.toast("Description en kreyòl proposée. Relisez-la avant de publier.");
+          }
+        } else ctx.toast("L’IA n’a pas fourni de description. Réessayez.");
+      } catch (err) {
+        ctx.fail(err, "Description en kreyòl");
       } finally { b.disabled = false; }
     };
     $("#p2-scan").onclick = async function () { var c = await ctx.scan(); if (c) { d.barcode = c; render(); } };
 
+    var CREOLE_REQUIRED_MESSAGE = "La description doit être en kreyòl ayisyen, pas en français ou en anglais. Appuyez sur « Rédiger en kreyòl avec l’IA », relisez le texte proposé, puis publiez. Deskripsyon an dwe an kreyòl ayisyen.";
+    function checkDescriptionLanguage() {
+      var language = guessDescriptionLanguage(d.description);
+      if (language === "fr" || language === "en") {
+        $("#p2-ai").classList.add("p2-ai-needed");
+        return error(1, "#p2-desc", CREOLE_REQUIRED_MESSAGE);
+      }
+      return true;
+    }
+    function isCreoleGuardError(err) {
+      var message = [err && err.message, err && err.details, err && err.hint].filter(Boolean).join(" ");
+      return /description_not_creole|La description du produit doit être écrite en kreyòl ayisyen/i.test(message);
+    }
     function error(n, sel, msg) {
       step = n; render();
       var box = $("#p2-err"); box.textContent = msg; box.hidden = false;
@@ -359,6 +404,7 @@
       if (saving) return;
       if (uploading) return ctx.toast("Attendez la fin de l’envoi des photos.");
       if (!check1(publish) || !check2()) return;
+      if (publish && !checkDescriptionLanguage()) return;
       saving = true; ctx.busy("#p2-next", true, "Enregistrement…"); $("#p2-draft").disabled = true;
       try {
         if (publish) {
@@ -396,8 +442,14 @@
         ctx.go("#/produits");
       } catch (err) {
         ctx.busy("#p2-next", false); $("#p2-draft").disabled = false;
-        render(); var box = $("#p2-err"); box.textContent = "Rien n’est publié. Votre saisie est gardée."; box.hidden = false;
-        ctx.fail(err, "Enregistrement"); persistLocal();
+        if (isCreoleGuardError(err)) {
+          $("#p2-ai").classList.add("p2-ai-needed");
+          error(1, "#p2-desc", CREOLE_REQUIRED_MESSAGE);
+        } else {
+          render(); var box = $("#p2-err"); box.textContent = "Rien n’est publié. Votre saisie est gardée."; box.hidden = false;
+          ctx.fail(err, "Enregistrement");
+        }
+        persistLocal();
       } finally { saving = false; }
     }
 
@@ -408,12 +460,6 @@
       if (d.title.trim().length >= 2 && cat() && d.description.trim() && (combos().length ? combos().every(function (x) { return +vd(x.k).price > 0; }) : +d.price > 0 && d.stock !== "")) return save(false);
       ctx.toast("Brouillon gardé sur ce téléphone.");
     };
-    $("#p2-view").onclick = function () {
-      var box = $("#p2-preview"), p = shownPrice();
-      box.innerHTML = (d.imgs[0] ? '<img src="' + esc(ctx.img(d.imgs[0].path)) + '" alt="" style="width:100%;border-radius:12px">' : "") + "<h2>" + esc(d.title || "Sans nom") + "</h2><b>" + (p ? p + " GDS" : "Prix à définir") + "</b>" + (+d.min > 1 ? "<p><b>Minimum " + +d.min + " pièces</b></p>" : "") + "<p>" + esc(d.colors.concat(d.sizes).join(" · ")) + "</p><p>" + esc(d.description) + "</p>";
-      box.hidden = false; box.scrollIntoView({ block: "nearest" });
-    };
-
     render();
     if (saved && saved.d && resume) resume.notice(function () { done = true; resume.clear(key); ctx.route(); });
   }
