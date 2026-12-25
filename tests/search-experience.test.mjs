@@ -65,3 +65,8 @@ test("les images des cartes de produits et de vidéos gardent une taille réguli
   assert.match(css, /\.mgrid \.pcard__img\{aspect-ratio:3\/4;min-height:0;overflow:hidden\}/);
   assert.match(css, /\.search-video-card__media\{[^}]*aspect-ratio:3\/4/);
 });
+
+test("le tri des catégories ne coupe pas son menu dans la barre horizontale", () => {
+  assert.match(css, /#lbar \.sortsel\{height:38px\}/);
+  assert.match(css, /#lbar:has\(\.sortsel\[open\]\)\{overflow-x:clip;overflow-y:visible;position:relative;z-index:40\}/);
+});
