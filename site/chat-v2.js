@@ -337,7 +337,8 @@ export async function addContact(ctx) {
       '<label class="vchat2-search vchat2-contact-search"><span>' + ctx.ico("search", 2) + '</span><input id="vchat2ContactQuery" type="search" autocomplete="off" spellcheck="false" placeholder="Nom, @identifiant ou numéro VAlex…"></label>' +
       '<p class="vchat2-hint">Pour un nom ou un identifiant : deux caractères suffisent. Pour un téléphone : les quatre premiers chiffres. Pour un numéro VAlex : 487 suivi d’au moins deux chiffres.</p>' +
       '<div id="vchat2ContactResults" class="vchat2-contact-results"><div class="vchat2-empty"><p>Les résultats arrivent pendant la saisie : deux caractères pour un nom ou identifiant, quatre chiffres pour un téléphone.</p></div></div>' +
-      '<a class="vchat2-shop-link" href="#/messages/boutique">Vous souhaitez écrire à une boutique ?</a>' +
+      '<button type="button" id="vchat2InvitePerson" class="vchat2-shop-link vchat2-invite-trigger">Inviter une personne</button>' +
+      '<div id="vchat2InviteFeedback" class="vchat2-invite-feedback" aria-live="polite"></div>' +
       '<p class="vchat2-private-note">' + ctx.ico("shield", 2) + '<span>La recherche respecte la visibilité du profil, les blocages et les préférences de confidentialité de chaque membre.</span></p>' +
     '</section>'
   );
@@ -346,6 +347,85 @@ export async function addContact(ctx) {
   const results = document.getElementById("vchat2ContactResults");
   let timer = null;
   let requestNumber = 0;
+
+
+  const inviteButton = document.getElementById("vchat2InvitePerson");
+  const inviteFeedback = document.getElementById("vchat2InviteFeedback");
+  if (inviteButton && inviteFeedback) {
+    inviteButton.addEventListener("click", async () => {
+      if (inviteButton.disabled) return;
+      inviteButton.disabled = true;
+      let whatsappWindow = null;
+      try {
+        // Open synchronously from the tap so mobile browsers do not block the WhatsApp tab.
+        try { whatsappWindow = window.open("about:blank", "_blank"); } catch (_) {}
+        const { data, error } = await ctx.sb.rpc("chat_invite_create");
+        if (error) throw error;
+        const payload = Array.isArray(data) ? data[0] : data;
+        const token = typeof payload === "string" ? payload : payload && payload.token;
+        if (typeof token !== "string" || !/^[0-9a-f]{64}$/i.test(token)) {
+          throw new Error("Le service n’a pas retourné un lien d’invitation valide.");
+        }
+
+        const inviteUrl = new URL("/#/invitation/" + encodeURIComponent(token), window.location.origin).href;
+        const profile = ctx.S && ctx.S.profile || {};
+        const inviterName = [profile.first_name, profile.last_name].filter(Boolean).join(" ").trim()
+          || profile.username
+          || "Un membre VAlex";
+        const message = "Bonjour ! " + inviterName +
+          " vous invite à discuter sur VAlex. Ouvrez ce lien, créez votre compte ou connectez-vous, puis acceptez l’invitation : " +
+          inviteUrl;
+        const whatsappUrl = "https://wa.me/?text=" + encodeURIComponent(message);
+
+        inviteFeedback.innerHTML =
+          '<div class="vchat2-invite-card">' +
+            '<strong>Votre invitation est prête</strong>' +
+            '<p>Le lien reste valable sept jours et ne peut être accepté que par un seul compte.</p>' +
+            '<div class="vchat2-invite-actions">' +
+              '<a class="vchat2-invite-whatsapp" href="' + escapeAttr(ctx, whatsappUrl) + '" target="_blank" rel="noopener noreferrer">Ouvrir WhatsApp</a>' +
+              '<button type="button" class="vchat2-invite-copy" id="vchat2CopyInvite">Copier le lien</button>' +
+            '</div>' +
+            '<input class="vchat2-invite-url" id="vchat2InviteUrl" type="text" readonly aria-label="Lien d’invitation" value="' + escapeAttr(ctx, inviteUrl) + '">' +
+            '<span class="vchat2-invite-status" id="vchat2InviteStatus" role="status">Choisissez un contact dans WhatsApp, puis appuyez sur Envoyer.</span>' +
+          '</div>';
+
+        const copyButton = document.getElementById("vchat2CopyInvite");
+        const inviteUrlInput = document.getElementById("vchat2InviteUrl");
+        const status = document.getElementById("vchat2InviteStatus");
+        if (copyButton && inviteUrlInput && status) {
+          copyButton.addEventListener("click", async () => {
+            try {
+              if (navigator.clipboard && window.isSecureContext) {
+                await navigator.clipboard.writeText(inviteUrl);
+              } else {
+                inviteUrlInput.focus();
+                inviteUrlInput.select();
+                if (!document.execCommand("copy")) throw new Error("Copie indisponible");
+              }
+              status.textContent = "Lien copié. Vous pouvez le coller dans WhatsApp ou ailleurs.";
+            } catch (_) {
+              inviteUrlInput.focus();
+              inviteUrlInput.select();
+              status.textContent = "Sélectionnez le lien ci-dessus et copiez-le.";
+            }
+          });
+        }
+
+        if (whatsappWindow && !whatsappWindow.closed) {
+          try { whatsappWindow.opener = null; whatsappWindow.location.href = whatsappUrl; }
+          catch (_) { try { whatsappWindow.close(); } catch (_) {} }
+        }
+      } catch (error) {
+        if (whatsappWindow && !whatsappWindow.closed) {
+          try { whatsappWindow.close(); } catch (_) {}
+        }
+        inviteFeedback.textContent = "Impossible de créer le lien pour le moment. Réessayez.";
+        ctx.fail(error, "Créer une invitation");
+      } finally {
+        inviteButton.disabled = false;
+      }
+    });
+  }
 
   async function search(currentRequest) {
     const raw = String(input.value || "").trim();
@@ -407,6 +487,116 @@ export async function addContact(ctx) {
   });
   input.addEventListener("keydown", (event) => {
     if (event.key === "Escape") ctx.go("#/messages");
+  });
+}
+
+
+const PENDING_CHAT_INVITE_KEY = "valex_chat_invite_pending_v1";
+
+export async function acceptPendingInvitation(ctx, token) {
+  const inviteToken = String(token || "");
+  if (!ctx.S || !ctx.S.user) throw new Error("Connectez-vous pour accepter cette invitation.");
+  if (!/^[0-9a-f]{64}$/i.test(inviteToken)) throw new Error("Ce lien d’invitation est invalide.");
+  const { data, error } = await ctx.sb.rpc("chat_invite_accept", { p_token: inviteToken });
+  if (error) throw error;
+  const threadId = typeof data === "string" ? data :
+    Array.isArray(data) ? data[0] :
+    data && (data.thread_id || data.chat_invite_accept);
+  if (typeof threadId !== "string" || !/^[0-9a-f-]{36}$/i.test(threadId)) {
+    throw new Error("La conversation n’a pas pu être ouverte.");
+  }
+  try {
+    if (window.localStorage.getItem(PENDING_CHAT_INVITE_KEY) === inviteToken) {
+      window.localStorage.removeItem(PENDING_CHAT_INVITE_KEY);
+    }
+  } catch (_) {}
+  return threadId;
+}
+
+export async function renderInvitation(ctx, token) {
+  const inviteToken = String(token || "");
+  ctx.topbar("back", { title: "Invitation VAlex" });
+  ctx.render('<section class="vchat2-invite-page"><div class="spin"></div></section>');
+
+  if (!/^[0-9a-f]{64}$/i.test(inviteToken)) {
+    ctx.render(
+      '<section class="vchat2-invite-page"><div class="vchat2-invite-card">' +
+        '<h1>Invitation indisponible</h1><p>Ce lien ne semble pas valide. Demandez à la personne qui vous l’a envoyé de créer une nouvelle invitation.</p>' +
+        '<a class="vchat2-invite-secondary" href="#/">Retour à VAlex</a>' +
+      '</div></section>'
+    );
+    return;
+  }
+
+  let preview = null;
+  try {
+    const { data, error } = await ctx.sb.rpc("chat_invite_preview", { p_token: inviteToken });
+    if (error) throw error;
+    preview = Array.isArray(data) ? data[0] : data;
+  } catch (error) {
+    console.warn("[VAlex Chat V2] aperçu d’invitation indisponible", error);
+  }
+
+  if (!preview || typeof preview.display_name !== "string") {
+    ctx.render(
+      '<section class="vchat2-invite-page"><div class="vchat2-invite-card">' +
+        '<h1>Invitation expirée ou déjà utilisée</h1><p>Ce lien n’est plus disponible. Demandez à la personne qui vous l’a envoyé de partager une nouvelle invitation.</p>' +
+        '<a class="vchat2-invite-secondary" href="#/">Retour à VAlex</a>' +
+      '</div></section>'
+    );
+    return;
+  }
+
+  const displayName = preview.display_name || "Un membre VAlex";
+  const signedIn = Boolean(ctx.S && ctx.S.user);
+  ctx.render(
+    '<section class="vchat2-invite-page">' +
+      '<span class="vchat2-eyebrow">VOUS AVEZ ÉTÉ INVITÉ</span>' +
+      '<div class="vchat2-invite-card vchat2-invite-person">' +
+        avatar(ctx, preview.avatar_url, displayName) +
+        '<div><h1>' + escapeText(ctx, displayName) + ' vous invite à discuter sur VAlex</h1>' +
+        (preview.username ? '<p>@' + escapeText(ctx, preview.username) + '</p>' : '') +
+        '</div>' +
+        '<p>Acceptez cette invitation pour ouvrir une conversation privée. ' +
+          (signedIn ? "Votre compte VAlex sera utilisé." : "Vous pourrez créer un compte ou vous connecter avant d’ouvrir la conversation.") +
+        '</p>' +
+        '<button type="button" id="vchat2AcceptInvite" class="vchat2-invite-accept">' +
+          (signedIn ? "Accepter et discuter" : "Créer un compte ou se connecter") +
+        '</button>' +
+        '<span class="vchat2-invite-status" id="vchat2AcceptInviteStatus" role="status"></span>' +
+      '</div>' +
+      '<p class="vchat2-invite-footnote">Pour votre sécurité, ce lien expire après sept jours et ne peut être accepté qu’une seule fois.</p>' +
+    '</section>'
+  );
+
+  const acceptButton = document.getElementById("vchat2AcceptInvite");
+  const status = document.getElementById("vchat2AcceptInviteStatus");
+  if (!acceptButton) return;
+  acceptButton.addEventListener("click", async () => {
+    if (acceptButton.disabled) return;
+    if (!ctx.S || !ctx.S.user) {
+      try {
+        window.localStorage.setItem(PENDING_CHAT_INVITE_KEY, inviteToken);
+      } catch (_) {
+        if (status) status.textContent = "Le navigateur ne peut pas conserver l’invitation. Autorisez le stockage puis réessayez.";
+        return;
+      }
+      ctx.go("#/compte");
+      return;
+    }
+
+    acceptButton.disabled = true;
+    if (status) status.textContent = "Ouverture de votre conversation…";
+    try {
+      window.localStorage.setItem(PENDING_CHAT_INVITE_KEY, inviteToken);
+      const threadId = await acceptPendingInvitation(ctx, inviteToken);
+      sessionStorage.setItem("valex_inb", "msg");
+      ctx.go("#/messages/v2-" + threadId);
+    } catch (error) {
+      acceptButton.disabled = false;
+      if (status) status.textContent = "Cette invitation n’a pas pu être acceptée. Vérifiez le lien et réessayez.";
+      ctx.fail(error, "Accepter l’invitation");
+    }
   });
 }
 

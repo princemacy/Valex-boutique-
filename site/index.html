@@ -27,7 +27,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=20261224-publisite-feedback1">
 <link rel="stylesheet" href="/valex-pro-public.css?v=20261221-mobile-stack1">
-<link rel="stylesheet" href="/account-messaging.css?v=20261224-chat-v2c"><link rel="stylesheet" href="/partner-dashboard.css?v=20261215-negotiation2">
+<link rel="stylesheet" href="/account-messaging.css?v=20261224-chat-invite1"><link rel="stylesheet" href="/partner-dashboard.css?v=20261215-negotiation2">
 <link rel="stylesheet" href="/loading-animations.css?v=20261222-nav-click1">
  <link rel="stylesheet" href="/navigation-haitienne.css?v=20261211-1">
 <link rel="stylesheet" href="/video-upload.css?v=20261222-upload-mobile-sticky1">
@@ -930,13 +930,13 @@ function paintNav(){
 const BOOT_PUBLIC_ROUTES = new Set([
   "", "explorer", "categories", "panier-partage", "rayon", "recherche",
   "produit", "boutique", "panier", "compte", "reinitialiser-mot-de-passe",
-  "profil", "devenir-vendeur", "occasion", "abonnement", "videos", "boutiques",
+  "profil", "invitation", "devenir-vendeur", "occasion", "abonnement", "videos", "boutiques",
   "conditions", "confidentialite", "aide", "legal"
 ]);
 
 async function route(){
   window.__VALEX_ROUTE_RENDER_TOKEN__ = (window.__VALEX_ROUTE_RENDER_TOKEN__ || 0) + 1;
-  const requiresBootSession = /^#\/(?:espace-partenaires|invitation-partenaire|defis-influenceur)(?:[/?]|$)/.test(location.hash);
+  const requiresBootSession = /^#\/(?:espace-partenaires|invitation-partenaire|invitation|defis-influenceur)(?:[/?]|$)/.test(location.hash);
   if(requiresBootSession&&!SESSION_READY){
     $('#shell').classList.remove('vendor','feedmode','partner-vendor');
     $('#nav').classList.add('hidden');
@@ -1007,11 +1007,12 @@ async function route(){
     'conditions':()=>redirectLegalRoute('conditions'), 'confidentialite':()=>redirectLegalRoute('confidentialite'), 'aide':()=>redirectLegalRoute('aide'), 'legal':()=>redirectLegalRoute(a||'conditions'),
     'assistance':()=>V.support(a),
     'qg':V.qg, 'finances':V.finances, 'remboursements':V.refunds, 'mes-remboursements':V.myRefunds, 'moderation':V.moderation, 'assistance-equipe':V.supportStaff, 'publicites-equipe':V.adModeration, 'litiges':V.disputes, 'notifications':()=>{sessionStorage.setItem('valex_inb','notif');return V.inbox();}, 'preferences-notifications':V.notifications,
-    'messages':()=>{sessionStorage.setItem('valex_inb','msg');return V.inbox(a);}, 'statistiques':()=>V.stats(), 'pro':()=>go('#/compte'), 'assistant':()=>V.assistant(), 'verification':()=>V.verification(), 'payer':()=>V.payFor(a), 'relais':()=>V.relay()
+    'messages':()=>{sessionStorage.setItem('valex_inb','msg');return V.inbox(a);}, 'invitation':()=>V.chatV2Invitation(a), 'statistiques':()=>V.stats(), 'pro':()=>go('#/compte'), 'assistant':()=>V.assistant(), 'verification':()=>V.verification(), 'payer':()=>V.payFor(a), 'relais':()=>V.relay()
   };
   $('#shell').classList.toggle('feedmode',seg==='videos');
   try{ await (R[seg]||R['']).call(V); }catch(err){ fail(err,'Affichage'); }
-  if(S.partnerContext) $('#tabbar').classList.add('hidden');
+  if(seg==='invitation') $('#tabbar').classList.add('hidden');
+  else if(S.partnerContext) $('#tabbar').classList.add('hidden');
   else { $('#tabbar').classList.remove('hidden'); paintTabbar(); }
   $$('#nav a.item').forEach(x=>x.classList.toggle('on',x.getAttribute('href')===location.hash));
   window.scrollTo(0,0);
@@ -7292,7 +7293,7 @@ async function notifModule(){
 /* Chat V2 — le nouveau moteur cohabite avec le fil historique boutique. */
 let VChat2ModulePromise=null;
 function loadVChat2Module(){
-  if(!VChat2ModulePromise) VChat2ModulePromise=import('/chat-v2.js?v=20261224-chat-v2c');
+  if(!VChat2ModulePromise) VChat2ModulePromise=import('/chat-v2.js?v=20261224-chat-invite1');
   return VChat2ModulePromise;
 }
 function VChat2Context(){
@@ -7314,6 +7315,35 @@ V.chatV2Privacy=async function(){
   const M=await loadVChat2Module();
   return M.privacySettings(VChat2Context());
 };
+V.chatV2Invitation=async function(token){
+  const M=await loadVChat2Module();
+  return M.renderInvitation(VChat2Context(),token);
+};
+
+let pendingChatInviteResumeInFlight=false;
+let pendingChatInviteResumeAttemptedToken="";
+async function resumePendingChatInvitation(){
+  let token="";
+  try{ token=localStorage.getItem("valex_chat_invite_pending_v1")||""; }catch(_){}
+  if(!S.user||!token||pendingChatInviteResumeInFlight||pendingChatInviteResumeAttemptedToken===token)return false;
+  pendingChatInviteResumeInFlight=true;
+  pendingChatInviteResumeAttemptedToken=token;
+  try{
+    const M=await loadVChat2Module();
+    const threadId=await M.acceptPendingInvitation(VChat2Context(),token);
+    sessionStorage.setItem("valex_inb","msg");
+    go("#/messages/v2-"+threadId);
+    toast("Invitation acceptée. Votre conversation est prête.");
+    return true;
+  }catch(error){
+    console.warn("[VAlex Chat V2] reprise de l’invitation",error);
+    toast("L’invitation n’a pas pu être acceptée. Rouvrez le lien partagé pour réessayer.");
+    return false;
+  }finally{
+    pendingChatInviteResumeInFlight=false;
+  }
+}
+
 
 V.newMessage=async function(){
   topbar('back',{title:'Nouvelle conversation'});
@@ -10996,6 +11026,7 @@ async function start(){
       history.replaceState(null,'',location.pathname+'#/compte');
       toast(S.user?'Adresse e-mail confirmée. Votre compte VAlex est prêt.':'Le lien de confirmation a été traité. Connectez-vous pour continuer.');
     }
+    if(await resumePendingChatInvitation())return;
     if(APP_READY)route();
   }).catch(error=>{
     console.warn('[VAlex] session indisponible au démarrage',error);
@@ -11018,6 +11049,7 @@ async function start(){
         await syncGoogleProfile();
         if(ev==='SIGNED_IN')activatePendingSignupPush();
         paintTabbar();
+        if(await resumePendingChatInvitation())return;
         /* Supabase renvoie SIGNED_IN à chaque retour sur l'onglet. */
         if(ev==='SIGNED_IN'&&previousUserId&&S.user&&S.user.id===previousUserId)return;
         route();
