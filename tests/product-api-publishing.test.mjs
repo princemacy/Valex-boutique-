@@ -10,6 +10,11 @@ const moderator = read("supabase/functions/valex-auto-moderate/index.ts");
 const dashboard = read("site/partner-dashboard.js");
 const ambassador = read("site/account-programs.js");
 const docs = read("docs/PRODUCT_INTELLIGENCE_API.md");
+const migrationParser = read("scripts/parse_partner_migration.py");
+
+test("the new API/MCP migration is included in PostgreSQL parser validation", () => {
+  assert.match(migrationParser, /20261225183000_product_api_mcp_product_publishing\.sql/);
+});
 
 test("product API keys are scoped, hashed, revocable and idempotent", () => {
   assert.match(migration, /product_api_keys_scopes_check/);
