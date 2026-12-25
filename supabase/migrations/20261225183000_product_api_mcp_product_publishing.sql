@@ -491,7 +491,7 @@ RETURNS uuid
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, public, private
-AS $
+AS $api_media_release$
 DECLARE
   k private.product_api_keys;
   a public.media_assets;
@@ -516,7 +516,7 @@ BEGIN
 
   RETURN public.storage_release(p_asset_id,left(coalesce(p_reason,'Retrait via API VAlex.'),300),'deleted');
 END;
-$;
+$api_media_release$;
 
 REVOKE ALL ON FUNCTION public.valex_product_api_product_create(uuid,uuid,text,jsonb) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.valex_product_api_media_claim(uuid,uuid,text,text,bigint,text,integer,integer) FROM PUBLIC,anon,authenticated;
