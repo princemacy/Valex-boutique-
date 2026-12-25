@@ -107,7 +107,11 @@ async function addProductImage(key:any,productId:string,bytes:Uint8Array,mime:st
    message:"La photo n’est pas approuvée. Le produit reste en brouillon."}};
  }
  const{data:existing,error:existingError}=await admin.from("product_images").select("position").eq("product_id",productId).order("position",{ascending:false}).limit(1);
- if(existingError)return apiError("Photo contrôlée, mais l’enregistrement de sa position a échoué. Contactez l’assistance.","product_image_index_failed",503);
+ if(existingError){
+  await admin.storage.from("product-images").remove([path]);
+  await admin.rpc("valex_product_api_media_release",{p_api_key_id:key.id,p_asset_id:assetId,p_reason:"Lecture de la galerie impossible après modération."});
+  return apiError("Photo contrôlée, mais l’enregistrement de sa position a échoué. Contactez l’assistance.","product_image_index_failed",503);
+ }
  const position=(existing?.[0]?.position??-1)+1;
  const{error:imageError}=await admin.from("product_images").insert({
   product_id:productId,storage_path:path,position,is_primary:position===0,color:null,variant_id:null
