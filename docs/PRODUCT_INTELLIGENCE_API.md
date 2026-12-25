@@ -4,36 +4,40 @@ Every VAlex product receives a permanent numeric identifier of exactly ten digit
 
 ## API base
 
-`https://valexboutique.store/api/product`
+\`https://valexboutique.store/api/product\`
 
 ## Authentication and key safety
 
-Send the private key in the `x-valex-api-key` header. Keys are displayed only once, stored as SHA-256 hashes, revocable, optionally expiring, limited to five active keys per account and rate-limited to 60 requests per minute. Never put an API key in browser code, a mobile app, a public repository, a prompt, a screenshot or an ordinary chat.
+Send the private key in the \`x-valex-api-key\` header. Keys are displayed only once, stored as SHA-256 hashes, revocable, optionally expiring, limited to five active keys per account and rate-limited to 60 requests per minute. Never put an API key in browser code, a mobile app, a public repository, a prompt, a screenshot or an ordinary chat.
 
-Each integration should have its own key. Revoke a key immediately when its use is no longer required.
+Use one key per integration and grant only the operations that integration needs. The same key can be used with REST and remote MCP; the selected scopes apply to both interfaces. A key scope is only one layer of authorization: VAlex also checks the current owner, partner or Ambassador permissions for the exact shop on every write. A revoked shop permission blocks the next operation even if the key itself remains active.
 
 ## Read products
 
-`GET /v1/products/{10-digit-code}`
+\`GET /v1/products/{10-digit-code}\`
 
-A key with `products:read:public` can read only published, non-demo products in approved and active shops, with approved images. A key with `products:read:owned` can also read unpublished products and pending photos in shops owned by the key's account. Private photo URLs are signed and expire after five minutes.
+- \`products:read:public\`: published products in approved public shops.
+- \`products:read:owned\`: drafts and pending photos in shops owned by the key holder.
+- \`products:read:delegated\`: products in shops where the key holder currently has the live \`products.read\` permission.
+
+Private photo URLs are signed and expire after five minutes.
 
 Example:
 
-```bash
+\`\`\`bash
 curl -H "x-valex-api-key: vax_live_YOUR_KEY" \\
   "https://valexboutique.store/api/product/v1/products/1234567890"
-```
+\`\`\`
 
 ## Create a product draft
 
-`POST /v1/products`
+\`POST /v1/products\`
 
-Requires `products:create` or `mcp:products:write`. The `Idempotency-Key` header is required so a retry cannot silently create a duplicate.
+Requires \`products:create\` or the legacy \`mcp:products:write\` scope. The \`Idempotency-Key\` header is required so a retry cannot silently create a duplicate.
 
 Example:
 
-```bash
+\`\`\`bash
 curl -X POST \\
   -H "x-valex-api-key: vax_live_YOUR_KEY" \\
   -H "Idempotency-Key: import-20261225-product-001" \\
@@ -53,95 +57,136 @@ curl -X POST \\
     "delivery_scope": "all"
   }' \\
   "https://valexboutique.store/api/product/v1/products"
-```
+\`\`\`
 
-The amount is in minor units: `125000` means `1,250.00 GDS`. The response contains `product_id`, `product_code` and `status: draft`.
+The amount is in minor units: \`125000\` means \`1,250.00 GDS\`. The response contains \`product_id\`, \`product_code\` and \`status: draft\`. Unknown fields are rejected.
 
-Allowed optional fields include `audience`, `occasions`, `age_group`, `kid_gender`, `plus_size`, `barcode`, `units_per_pack`, `max_per_buyer`, `included_pieces`, `delivery_departments`, `color_label` and `search_tags`. Unknown fields are rejected.
+## Modify a product
 
-## Add a product photo
+\`PATCH /v1/products/{product_id}\`
 
-`POST /v1/products/{product_id}/images`
+Requires \`products:update\`. Only product fields are editable: title, description, category, condition, price, comparison price, stock, audience, occasions, age group, barcode, sale unit, pack size, minimum/maximum quantities, piece mode, included pieces, delivery scope/departments, product type, color label and search tags.
 
-Requires `products:create` and `media:upload`, or `mcp:products:write`. Send the image bytes as the request body and set `Content-Type` to `image/jpeg`, `image/png` or `image/webp`. Each image is limited to 3 MB.
-
-The backend creates a private media record, uploads to the private staging bucket, attaches it to the product, and runs the VAlex automatic media moderation. The image is added to the product gallery only after approval. A quarantined or rejected photo is never made public, and the product remains a draft.
+The endpoint never changes the product owner, shop, public code, status, publication timestamp, payment settings or shop financial data. Existing VAlex database validations still apply, including the language and publishing guards. When a product has variants, the API refuses a top-level price/stock edit rather than changing only one variant and leaving the others inconsistent; edit individual variants through the corresponding VAlex workflow.
 
 Example:
 
-```bash
+\`\`\`bash
+curl -X PATCH \\
+  -H "x-valex-api-key: vax_live_YOUR_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"title":"Nouvo tit","base_price_cents":145000,"stock":12}' \\
+  "https://valexboutique.store/api/product/v1/products/PRODUCT_UUID"
+\`\`\`
+
+## Delete a product
+
+\`DELETE /v1/products/{product_id}\`
+
+Requires \`products:delete\`. This is a permanent, destructive operation. It removes the product and its product-image records; related items such as favorites or product reviews follow the existing VAlex database foreign-key behavior. Order history keeps its order line, with the product reference detached where the database is configured to preserve it.
+
+The API returns whether image-object cleanup completed. Do not run this operation unless the user has explicitly confirmed which product should be deleted.
+
+## Add or replace a product photo
+
+\`POST /v1/products/{product_id}/images\`
+
+Requires \`media:upload\` plus \`products:create\` for a new draft, or \`products:update\` for an existing editable product. The key holder must also have the current \`media.manage\` permission for a delegated shop. The legacy \`mcp:products:write\` scope remains accepted for backward compatibility.
+
+Send the image bytes as the request body and set \`Content-Type\` to \`image/jpeg\`, \`image/png\` or \`image/webp\`. Each image is limited to 3 MB. The image is stored privately and passed through VAlex automatic media moderation. It becomes public only after approval.
+
+Example:
+
+\`\`\`bash
 curl -X POST \\
   -H "x-valex-api-key: vax_live_YOUR_KEY" \\
   -H "Content-Type: image/jpeg" \\
   --data-binary @photo.jpg \\
   "https://valexboutique.store/api/product/v1/products/PRODUCT_UUID/images"
-```
+\`\`\`
+
+## Delete one product photo
+
+\`DELETE /v1/products/{product_id}/images/{image_id}\`
+
+Requires \`media:delete\` and \`products:update\`, plus the live \`media.manage\` permission for a delegated shop. VAlex refuses to remove the final approved image of a published product. The image object is removed from storage after its product-image reference is removed.
 
 ## Publish a product
 
-`POST /v1/products/{product_id}/publish`
+\`POST /v1/products/{product_id}/publish\`
 
-Requires `products:publish`. This scope can be issued only to an account that owns a VAlex shop. The owner publication operation still passes through the existing database guards: the shop must be configured and approved, the description must meet VAlex's language rule, at least one photo must be approved, and shipping/price constraints must pass.
-
-An ambassador or partner can create a draft only in a shop where a live seller permission grants both product creation and media management. Delegated users cannot grant themselves rights, access payments or wallet information, or publish on behalf of the owner. The shop owner retains the final publication decision.
+Requires \`products:publish\`. This scope can be issued only to an account that owns a VAlex shop. Delegated partners and Ambassadors can prepare and edit products only within the live shop permissions granted by the owner; they cannot publish on the owner's behalf. Publication still passes through VAlex database guards: the shop must be configured, active and approved, the description must meet VAlex's language rule, at least one photo must be approved, and shipping/price constraints must pass.
 
 ## Remote MCP
 
-Endpoint: `POST /mcp`
+Endpoint: \`POST /mcp\`
 
 URL for MCP clients that support remote HTTP servers:
 
-`https://valexboutique.store/api/product/mcp`
+\`https://valexboutique.store/api/product/mcp\`
 
-Header d'authentification :
+Authentication header:
 
-`x-valex-api-key: vax_live_YOUR_KEY`
+\`x-valex-api-key: vax_live_YOUR_KEY\`
 
-### Protocole actuel
+### Protocol
 
-Le serveur prend en charge MCP `2026-07-28`, sans session persistante ni échange préalable `initialize`. Le client appelle `server/discover`, puis envoie chaque requête dans un POST indépendant.
+The server supports MCP \`2026-07-28\`, stateless HTTP requests without a persistent session or prior \`initialize\` exchange. Clients call \`server/discover\`, then send each request in an independent POST.
 
-Chaque requête moderne doit comporter :
+Each modern request must include:
 
-- `Accept: application/json, text/event-stream`
-- `MCP-Protocol-Version: 2026-07-28`
-- `Mcp-Method: server/discover`, `tools/list` ou `tools/call`
-- `Mcp-Name: nom_de_l_outil` pour `tools/call`
-- Dans `params._meta`, `io.modelcontextprotocol/protocolVersion` et `io.modelcontextprotocol/clientCapabilities`.
+- \`Accept: application/json, text/event-stream\`
+- \`MCP-Protocol-Version: 2026-07-28\`
+- \`Mcp-Method: server/discover\`, \`tools/list\` or \`tools/call\`
+- \`Mcp-Name: tool_name\` for \`tools/call\`
+- In \`params._meta\`, \`io.modelcontextprotocol/protocolVersion\` and \`io.modelcontextprotocol/clientCapabilities\`.
 
-La version dans l'en-tête doit correspondre à celle de `params._meta`. Les réponses modernes incluent `resultType`. Les résultats de découverte et de liste d'outils sont privés à la clé et ont un délai de cache nul, car les autorisations changent selon le compte. Le serveur conserve aussi la compatibilité avec les clients utilisant le protocole historique `2025-03-26` et l'échange `initialize`.
+The header protocol version must match the version in \`params._meta\`. Discovery and tool-list results are private to the key and use zero cache time because permissions can change by account. The server also remains compatible with historical protocol \`2025-03-26\` and its \`initialize\` exchange.
 
-Tools are shown according to the key's scopes:
+### Available MCP tools
 
-- `valex_product_lookup` — find a public product by its ten-digit code (`mcp:products:read`).
-- `valex_product_create` — create a product draft in an authorized shop (`mcp:products:write`).
-- `valex_product_add_image` — submit a base64 JPEG/PNG/WebP photo, maximum 3 MB, for moderation (`mcp:products:write`).
-- `valex_product_publish` — publish only when the key also has `products:publish`; this is limited to shops owned by the key holder.
+Tools are exposed only when the API key has the matching scope:
 
-For `valex_product_create`, pass `idempotency_key` (8–128 characters) with the product details. For `valex_product_add_image`, pass `product_id`, `mime_type`, and `image_base64`.
+- \`valex_product_lookup\`: look up public, owned or explicitly delegated products.
+- \`valex_product_create\`: create a draft in a shop where the key holder currently has \`products.create\`.
+- \`valex_product_update\`: update allowlisted product fields where the key holder currently has \`products.update\`.
+- \`valex_product_delete\`: delete a product where the key holder currently has \`products.delete\`. This is destructive.
+- \`valex_product_add_image\`: upload a JPEG/PNG/WebP image for automatic moderation.
+- \`valex_product_remove_image\`: remove an approved product photo, while preserving at least one approved photo on a published product.
+- \`valex_product_publish\`: publish a valid draft only when the key holder owns the shop and has \`products:publish\`.
 
-## Permissions and lifecycle
+For \`valex_product_create\`, pass \`idempotency_key\` (8–128 characters) with the product details. For \`valex_product_update\`, pass \`product_id\` and one or more allowlisted fields. For \`valex_product_add_image\`, pass \`product_id\`, \`mime_type\` and \`image_base64\`. For \`valex_product_remove_image\`, pass \`product_id\` and \`image_id\`.
 
-- `products:read:public`: published products in approved public shops.
-- `products:read:owned`: drafts and pending media in the key holder's own shops.
-- `mcp:products:read`: MCP product lookup.
-- `products:create`: create drafts in shops owned by the key holder or shops where an active agreement grants `products.create`.
-- `media:upload`: upload photos where the account has the live `media.manage` permission.
-- `mcp:products:write`: MCP product draft creation and moderated photo upload.
-- `products:publish`: owner-only publication through VAlex's database validations.
+## Permission scopes
 
-Live permissions are checked at write time. Revoking a seller agreement or a delegated access immediately blocks subsequent API/MCP operations. Keys do not grant access to another seller's customer data, orders, wallet, payment details, credentials or private account data.
+| Scope | Capability |
+|---|---|
+| \`products:read:public\` | Read published products in public approved shops |
+| \`products:read:owned\` | Read drafts and pending photos in the key holder's own shops |
+| \`products:read:delegated\` | Read products in shops where the live \`products.read\` right is granted |
+| \`mcp:products:read\` | Use product lookup through MCP |
+| \`products:create\` | Create product drafts where \`products.create\` is currently granted |
+| \`products:update\` | Modify allowlisted product fields where \`products.update\` is currently granted |
+| \`products:delete\` | Delete products where \`products.delete\` is currently granted |
+| \`media:upload\` | Add photos where the account has current \`media.manage\` permission |
+| \`media:delete\` | Delete photos where the account has current \`media.manage\` permission |
+| \`mcp:products:write\` | Legacy MCP create/photo-write scope, retained for existing keys |
+| \`products:publish\` | Owner-only product publication through VAlex database validations |
+
+Live shop permissions are checked at write time. Revoking a seller agreement or an Ambassador delegation blocks subsequent API/MCP operations. The API key never grants a partner more rights than the live shop agreement.
+
+Keys do not grant access to another seller's wallet, payments, withdrawals, bank details, private customer information, account credentials, ownership transfer or security settings. Those capabilities are deliberately outside the product integration API.
 
 ## Key management
 
 Key management requires a valid VAlex user access token:
 
-- `GET /v1/keys`
-- `POST /v1/keys` body: `{"label":"My AI","scopes":["products:read:public","mcp:products:read"],"expires_in_days":90}`
-- `DELETE /v1/keys/{key-id}`
+- \`GET /v1/keys\`
+- \`POST /v1/keys\` body: \`{"label":"My AI","scopes":["products:read:public","mcp:products:read","products:update"],"expires_in_days":90}\`
+- \`DELETE /v1/keys/{key-id}\`
 
 The maximum lifetime is 365 days. A null or omitted expiry creates a non-expiring key. Use a separate key for each integration.
 
 ## Errors
 
-Common error codes include `invalid_api_key`, `insufficient_scope`, `rate_limit_exceeded`, `invalid_product_code`, `product_not_found`, `product_create_forbidden`, `media_upload_failed`, `product_publish_forbidden` and `catalog_unavailable`.
+Common error codes include \`invalid_api_key\`, \`insufficient_scope\`, \`rate_limit_exceeded\`, \`invalid_product_code\`, \`product_not_found\`, \`product_create_forbidden\`, \`product_update_forbidden\`, \`product_delete_forbidden\`, \`media_upload_failed\`, \`media_delete_forbidden\`, \`product_publish_forbidden\` and \`catalog_unavailable\`.
