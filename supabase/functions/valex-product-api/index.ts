@@ -131,6 +131,18 @@ async function publishProduct(key:any,productId:string){
   error.code==="42501"?"product_publish_forbidden":"product_publish_failed",error.code==="42501"?403:409);
  return{status:200,body:data};
 }
+async function listProducts(key:any,shopId:string,status:string|null,query:string,limit:number,offset:number){
+ if(!/^[0-9a-f-]{36}$/i.test(shopId))return apiError("Identifiant de boutique invalide.","invalid_shop_id");
+ if(status!==null&&!["all","draft","published","suspended"].includes(status))return apiError("Filtre de statut invalide.","invalid_product_status");
+ if(!Number.isInteger(limit)||limit<1||limit>100||!Number.isInteger(offset)||offset<0||offset>100000)return apiError("Pagination invalide (limite 1–100, décalage 0–100000).","invalid_pagination");
+ if(query.length>120)return apiError("La recherche est limitée à 120 caractères.","invalid_query");
+ const{data,error}=await admin.rpc("valex_product_api_product_list",{
+  p_api_key_id:key.id,p_shop_id:shopId,p_status:status,p_query:query||null,p_limit:limit,p_offset:offset
+ });
+ if(error)return apiError(String(error.message||"Lecture du catalogue refusée").slice(0,220),
+  error.code==="42501"?"product_list_forbidden":"product_list_failed",error.code==="42501"?403:400);
+ return{status:200,body:data};
+}
 async function updateProduct(key:any,productId:string,payload:any){
  if(!/^[0-9a-f-]{36}$/i.test(productId))return apiError("Identifiant de produit invalide.","invalid_product_id");
  if(!jsonPayload(payload)||!Object.keys(payload).length)return apiError("Ajoutez au moins un champ à modifier.","empty_product_update");
@@ -223,6 +235,15 @@ function availableTools(k:any){
   annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},
   inputSchema:{type:"object",properties:{product_code:{type:"string",pattern:"^[0-9]{10}$"}},required:["product_code"],additionalProperties:false}
  });
+ if(k.scopes.some((x:string)=>["products:read:public","products:read:owned","products:read:delegated","mcp:products:read"].includes(x)))tools.push({
+  name:"valex_product_list",title:"Lister les produits d’une boutique",
+  description:"Liste les produits de la boutique autorisée, avec identifiants, codes, statuts, prix, stocks et variantes. La lecture des brouillons dépend des droits du propriétaire ou de la délégation active.",
+  annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},
+  inputSchema:{type:"object",properties:{
+   shop_id:{type:"string",format:"uuid"},status:{type:"string",enum:["all","draft","published","suspended"]},
+   query:{type:"string",maxLength:120},limit:{type:"integer",minimum:1,maximum:100},offset:{type:"integer",minimum:0,maximum:100000}
+  },required:["shop_id"],additionalProperties:false}
+ });
  if(k.scopes.includes("products:create")||k.scopes.includes("mcp:products:write"))tools.push({
   name:"valex_product_create",title:"Créer un brouillon produit",
   description:"Crée un brouillon dans une boutique où le compte de la clé détient products.create. Une clé ne publie pas automatiquement.",
@@ -289,7 +310,10 @@ function availableTools(k:any){
 }
 async function runMcpTool(name:string,args:any,k:any){
  let found:any=null;
- if(name==="valex_product_lookup"&&(k.scopes.includes("mcp:products:read")||k.scopes.includes("products:read:delegated"))){
+ if(name==="valex_product_list"&&k.scopes.some((x:string)=>["products:read:public","products:read:owned","products:read:delegated","mcp:products:read"].includes(x))){
+  found=await listProducts(k,String(args.shop_id||""),args.status??null,String(args.query||""),Number(args.limit??20),Number(args.offset??0));
+  await log(k,null,"mcp:valex_product_list",found.status);
+ }else if(name==="valex_product_lookup"&&(k.scopes.includes("mcp:products:read")||k.scopes.includes("products:read:delegated"))){
   const code=String(args.product_code||"");found=await lookup(code,k);
   await log(k,/^\d{10}$/.test(code)?code:null,"mcp:valex_product_lookup",found.status);
  }else if(name==="valex_product_create"&&(k.scopes.includes("products:create")||k.scopes.includes("mcp:products:write"))){
@@ -418,6 +442,14 @@ Deno.serve(async(r:Request)=>{const o=r.headers.get("origin"),u=new URL(r.url),p
  let body:any=null;try{body=JSON.parse(new TextDecoder().decode(bodyBytes));}catch(_){return fail("JSON invalide.",400,"invalid_json",o);}
  const idem=r.headers.get("idempotency-key")||"";
  const f=await createProduct(a.key,body,idem);await log(a.key,null,"rest:product_create",f.status);return out(f.body,f.status,o);
+}
+const shopProductsMatch=p.match(/^\/v1\/shops\/([0-9a-f-]{36})\/products$/i);
+if(shopProductsMatch&&r.method==="GET"){
+ const a=await keyAuth(r,["products:read:public","products:read:owned","products:read:delegated","mcp:products:read"],o);if(a.response)return a.response;
+ const limitRaw=u.searchParams.get("limit"),offsetRaw=u.searchParams.get("offset");
+ const limit=limitRaw===null?20:Number(limitRaw),offset=offsetRaw===null?0:Number(offsetRaw);
+ const f=await listProducts(a.key,shopProductsMatch[1],u.searchParams.get("status"),u.searchParams.get("q")||"",limit,offset);
+ await log(a.key,null,"rest:product_list",f.status);return out(f.body,f.status,o);
 }
 const variantMatch=p.match(/^\/v1\/products\/([0-9a-f-]{36})\/variants\/([0-9a-f-]{36})$/i);
 if(variantMatch&&r.method==="PATCH"){
