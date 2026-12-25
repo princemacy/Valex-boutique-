@@ -331,3 +331,14 @@
 .partner-negotiation-history li strong,.partner-negotiation-history li span{display:block}
 .partner-mode-switch{margin-left:auto}
 @media(max-width:640px){.partner-rate-form,.partner-counter-form{padding:10px}.partner-mode-switch{margin-left:0}}
+
+.partner-side-nav__item:focus-visible,
+.partner-drawer__group-toggle:focus-visible,
+.partner-drawer__item:focus-visible,
+.partner-drawer__close:focus-visible,
+.partner-drawer__back:focus-visible{
+  outline:3px solid rgba(255,106,0,.28);outline-offset:2px
+}
+@media(prefers-reduced-motion:reduce){
+  .partner-side-nav__item,.partner-drawer__group-toggle,.partner-drawer__item{transition:none}
+}

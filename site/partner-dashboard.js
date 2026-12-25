@@ -315,7 +315,7 @@
     const active = S.tab === key;
     const cls = variant === "desktop" ? "partner-side-nav__item" : "partner-drawer__item";
     const b = button("", cls + (active ? " is-active" : ""), () => {
-      setDashboardDrawer(false);
+      if (variant === "drawer") setDashboardDrawer(false);
       S.expanded = null;
       const base = S.mode === "seller" ? OWNER_ROUTE : PARTNER_ROUTE;
       location.hash = key === "overview" ? base : base + "/" + key;
@@ -337,10 +337,10 @@
           marker.textContent = expanded ? "+" : "−";
         });
         add(heading, el("span", group.label, "partner-drawer__group-label"));
-        const marker = add(heading, el("span", "−", "partner-drawer__group-marker"));
+        const containsActive = group.items.some(([key]) => key === S.tab);
+        const marker = add(heading, el("span", containsActive ? "−" : "+", "partner-drawer__group-marker"));
         const body = add(section, el("div", null, "partner-drawer__group-items"));
         body.id = "partner-dashboard-group-" + group.key;
-        const containsActive = group.items.some(([key]) => key === S.tab);
         body.hidden = !containsActive;
         heading.setAttribute("aria-expanded", containsActive ? "true" : "false");
         heading.setAttribute("aria-controls", body.id);
