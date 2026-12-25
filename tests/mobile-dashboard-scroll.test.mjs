@@ -12,7 +12,7 @@ test("seller and partner navigation panels remain independently scrollable on mo
   assert.match(accountNav, /overscroll-behavior-y:\s*contain/);
   assert.match(accountNav, /-webkit-overflow-scrolling:\s*touch/);
   assert.match(partnerDrawer, /overflow-y:\s*auto/);
-  assert.match(partnerDrawer, /height:\s*calc\(100vh\s*-\s*20px\);\s*height:\s*calc\(100dvh\s*-\s*20px\)/);
+  assert.match(css, /\.partner-drawer\s*\{[^}]*height:\s*calc\(100vh\s*-\s*20px\);\s*height:\s*calc\(100dvh\s*-\s*20px\)/s);
   assert.match(partnerDrawer, /overscroll-behavior:\s*contain/);
   assert.match(partnerDrawer, /-webkit-overflow-scrolling:\s*touch/);
   assert.match(css, /\.nav\s*>\s*\*,\s*\.partner-drawer\s*>\s*\*\s*\{[^}]*flex:\s*0\s+0\s+auto/s);
