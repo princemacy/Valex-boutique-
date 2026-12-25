@@ -5169,7 +5169,7 @@ Object.assign(V,{
     const input=$('#q'),startPanel=$('#searchStart'),tabs=$('#stab'),bar=$('#lbar'),results=$('#lst'),suggest=$('#sugg'),shopMode=$('#shopMode');
     let listingOptions=null,searchTimer=0,shopSeq=0,videoSeq=0;
     const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
-    const filterTerm=value=>String(value||'').normalize('NFKC').replace(/[^\p{L}\p{N}\s#@-]/gu,' ').replace(/\s+/g,' ').trim().slice(0,72);
+    const filterTerm=value=>(String(value||'').normalize('NFKC').match(/[\p{L}\p{N}]+/gu)||[]).slice(0,12).join('%').slice(0,72);
     function categoryMatches(term){
       const needle=normalize(term);if(!needle)return [];
       return (S.cats||[]).filter(c=>{const parent=c.parent_id?S.subs[c.parent_id]:null;return [c.label,c.slug,parent&&parent.label].some(v=>normalize(v).includes(needle));})
@@ -5303,7 +5303,7 @@ Object.assign(V,{
       ].sort((a,b)=>new Date(b.date||0)-new Date(a.date||0));
       if(token!==videoSeq||location.hash!==routeToken||activeTab!=='v')return;
       results.innerHTML=cards.length?'<div class="search-video-grid">'+cards.map(card=>
-        '<button type="button" class="search-video-card" data-video-search="'+attr(card.id)+'" data-video-kind="'+card.kind+'">'+
+        '<button type="button" class="search-video-card" data-video-search="'+attr(card.id)+'" data-video-kind="'+card.kind+'" data-video-title="'+attr(card.title)+'">'+
         '<span class="search-video-card__media">'+
         (card.poster?'<img src="'+attr(card.poster)+'" alt="" loading="lazy">':'<span class="search-video-card__placeholder">'+ico('video',2)+'</span>')+
         '<span class="search-video-card__play">'+ico('play',2)+'</span><span class="search-video-card__tag">Vidéo</span></span>'+
@@ -5314,7 +5314,7 @@ Object.assign(V,{
       $$('[data-video-search]').forEach(button=>button.onclick=()=>{
         const id=button.dataset.videoSearch;
         if(button.dataset.videoKind==='product')go('#/produit/'+id);
-        else{sessionStorage.setItem('valex_fq',needle);go('#/videos/'+id);}
+        else{sessionStorage.setItem('valex_fq',button.dataset.videoTitle||input.value.trim());go('#/videos/'+id);}
       });
     }
     function scheduleSearch(immediate){
@@ -5347,8 +5347,7 @@ Object.assign(V,{
         const term=input.value.trim();
         LS.set('valex_recherches',[term].concat(hist.filter(item=>item!==term)).slice(0,10));
         sessionStorage.setItem('valex_search_mode',activeTab);
-        if(activeTab==='v')sessionStorage.setItem('valex_fq',filterTerm(term));
-        else sessionStorage.removeItem('valex_fq');
+        sessionStorage.removeItem('valex_fq');
         go('#/recherche/'+encodeURIComponent(term));
       }
     });
