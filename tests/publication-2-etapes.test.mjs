@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 
 const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
 
@@ -16,6 +17,35 @@ test("la publication ne demande ni frais ni paiement et ne publie qu'en dernier"
   assert.match(js, /minimum_order_quantity: Math\.round\(\+d\.min\)/);
   assert.match(js, /status: "draft", published_at: null/);
   assert.ok(js.indexOf('from("product_images").insert') < js.indexOf('update({ status: "published"'));
+});
+
+test("la langue de publication est vérifiée avant l'enregistrement selon la règle de la base", () => {
+  const js = read("site/publication-2-etapes.js");
+  const start = js.indexOf("function guessDescriptionLanguage(");
+  const end = js.indexOf("\n\n  async function view", start);
+  assert.ok(start >= 0 && end > start, "le détecteur de langue doit rester testable");
+  const detect = runInNewContext(js.slice(start, end) + "; guessDescriptionLanguage", {});
+  const french = "Apportez une touche d'élégance et de luminosité à votre garde-robe avec ce magnifique chemisier jaune moutarde pour femme. Sa coupe cintrée met délicatement la silhouette en valeur, tandis que son col classique, sa fermeture boutonnée sur le devant et ses manches longues avec poignets boutonnés lui donnent une finition soignée. Son design raffiné convient aussi bien aux tenues professionnelles qu'aux sorties et aux occasions élégantes.";
+  const creole = "Mwen renmen chemiz sa a paske li bèl anpil. Li gen koulè jòn ak bouton devan, epi li bon pou chak jou.";
+  assert.equal(detect(french), "fr");
+  assert.equal(detect(creole), "ht");
+  assert.ok(js.includes("if (publish && !checkDescriptionLanguage()) return;"));
+  assert.ok(js.includes("description_not_creole"));
+  assert.ok(js.includes("Appuyez sur « Rédiger en kreyòl avec l’IA »"));
+});
+
+test("le bouton Aperçu est supprimé et Publier dispose de plus de largeur", () => {
+  const js = read("site/publication-2-etapes.js");
+  assert.doesNotMatch(js, /p2-view|p2-preview|Aperçu/);
+  assert.ok(js.includes(".p2-actions #p2-next{flex:1.55"));
+  assert.ok(js.includes('id="p2-next"'));
+});
+
+test("la nouvelle version du formulaire est chargée par la page et le service worker", () => {
+  const html = read("site/index.html");
+  const worker = read("site/sw.js");
+  assert.ok(html.includes("/publication-2-etapes.js?v=20261225-creole-publish1"));
+  assert.ok(worker.includes("/publication-2-etapes.js?v=20261225-creole-publish1"));
 });
 
 test("avec des variantes, le prix du haut est grisé et chaque variante porte son prix", () => {

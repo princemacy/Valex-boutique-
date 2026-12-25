@@ -19,7 +19,7 @@ const OFFLINE_SHELL = "/";
 
 const PRECACHE = [
   "/",
-  "/publication-2-etapes.js?v=20261224-searchtags1",
+  "/publication-2-etapes.js?v=20261225-creole-publish1",
   "/bulk-product-import.js?v=20261225-bulk1",
   "/app.css?v=20261224-publisite-feedback1",
   "/img/b_fond.webp?v=20261222-maincss1",
