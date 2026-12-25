@@ -309,6 +309,114 @@ BEGIN
 END;
 $$;
 
+
+CREATE OR REPLACE FUNCTION public.valex_product_api_variant_update(
+  p_api_key_id uuid,
+  p_product_id uuid,
+  p_variant_id uuid,
+  p_payload jsonb
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, private
+AS $$
+DECLARE
+  k private.product_api_keys;
+  p public.products;
+  v public.product_variants;
+  v_allowed text[] := ARRAY[
+    'size','color','price_cents','stock','measures','color_hex',
+    'lot3_cents','lot12_cents'
+  ]::text[];
+BEGIN
+  SELECT * INTO k FROM private.product_api_keys
+  WHERE id=p_api_key_id AND revoked_at IS NULL
+    AND (expires_at IS NULL OR expires_at>now())
+  FOR UPDATE;
+  IF k.id IS NULL OR NOT ('products:update'=ANY(k.scopes)) THEN
+    RAISE EXCEPTION 'Autorisation de modification absente.' USING ERRCODE='42501';
+  END IF;
+  IF p_payload IS NULL OR jsonb_typeof(p_payload)<>'object'
+    OR p_payload='{}'::jsonb
+    OR EXISTS (
+      SELECT 1 FROM jsonb_object_keys(p_payload) AS x(key)
+      WHERE NOT (x.key=ANY(v_allowed))
+    )
+  THEN RAISE EXCEPTION 'Champs de variante invalides.' USING ERRCODE='22023'; END IF;
+
+  PERFORM set_config('request.jwt.claim.sub',k.owner_id::text,true);
+  PERFORM set_config('request.jwt.claim.role','authenticated',true);
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',k.owner_id,'role','authenticated')::text,true);
+
+  SELECT * INTO p FROM public.products WHERE id=p_product_id FOR UPDATE;
+  IF p.id IS NULL OR p.is_demo OR NOT p.has_variants THEN
+    RAISE EXCEPTION 'Produit avec variantes introuvable.' USING ERRCODE='42501';
+  END IF;
+  IF NOT (public.owns_shop(p.shop_id) OR private.influencer_shop_has_permission(p.shop_id,'products.update')) THEN
+    RAISE EXCEPTION 'Modification non autorisée dans cette boutique.' USING ERRCODE='42501';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.shops s WHERE s.id=p.shop_id
+      AND s.status::text='approved' AND s.is_active=true AND s.is_demo=false
+  ) THEN RAISE EXCEPTION 'Boutique inactive ou non approuvée.' USING ERRCODE='42501'; END IF;
+  IF EXISTS (SELECT 1 FROM public.profiles WHERE id=k.owner_id AND is_blocked=true) THEN
+    RAISE EXCEPTION 'Compte bloqué.' USING ERRCODE='42501';
+  END IF;
+
+  SELECT * INTO v FROM public.product_variants
+  WHERE id=p_variant_id AND product_id=p.id FOR UPDATE;
+  IF v.id IS NULL THEN RAISE EXCEPTION 'Variante introuvable.' USING ERRCODE='P0002'; END IF;
+
+  IF p_payload ? 'price_cents' AND coalesce(nullif(p_payload->>'price_cents','')::bigint,0)<=0 THEN
+    RAISE EXCEPTION 'Le prix de la variante doit être positif.' USING ERRCODE='22023';
+  END IF;
+  IF p_payload ? 'stock' AND (coalesce(nullif(p_payload->>'stock','')::integer,-1)<0
+    OR (p_payload->>'stock')::integer>1000000) THEN
+    RAISE EXCEPTION 'Stock de variante invalide.' USING ERRCODE='22023';
+  END IF;
+  IF p_payload ? 'measures' AND jsonb_typeof(p_payload->'measures')<>'object' THEN
+    RAISE EXCEPTION 'Les mesures doivent être un objet JSON.' USING ERRCODE='22023';
+  END IF;
+  IF p_payload ? 'color_hex' AND p_payload->>'color_hex' IS NOT NULL
+    AND (p_payload->>'color_hex') !~ '^#[0-9A-Fa-f]{6}$' THEN
+    RAISE EXCEPTION 'Code couleur invalide.' USING ERRCODE='22023';
+  END IF;
+  IF p_payload ? 'lot3_cents' AND p_payload->>'lot3_cents' IS NOT NULL
+    AND (p_payload->>'lot3_cents')::bigint<=0 THEN
+    RAISE EXCEPTION 'Prix lot 3 invalide.' USING ERRCODE='22023';
+  END IF;
+  IF p_payload ? 'lot12_cents' AND p_payload->>'lot12_cents' IS NOT NULL
+    AND (p_payload->>'lot12_cents')::bigint<=0 THEN
+    RAISE EXCEPTION 'Prix lot 12 invalide.' USING ERRCODE='22023';
+  END IF;
+
+  UPDATE public.product_variants SET
+    size=CASE WHEN p_payload ? 'size' THEN nullif(btrim(p_payload->>'size'),'') ELSE size END,
+    color=CASE WHEN p_payload ? 'color' THEN nullif(btrim(p_payload->>'color'),'') ELSE color END,
+    price_cents=CASE WHEN p_payload ? 'price_cents' THEN (p_payload->>'price_cents')::bigint ELSE price_cents END,
+    stock=CASE WHEN p_payload ? 'stock' THEN (p_payload->>'stock')::integer ELSE stock END,
+    measures=CASE WHEN p_payload ? 'measures' THEN p_payload->'measures' ELSE measures END,
+    color_hex=CASE WHEN p_payload ? 'color_hex' THEN nullif(p_payload->>'color_hex','') ELSE color_hex END,
+    lot3_cents=CASE WHEN p_payload ? 'lot3_cents' THEN nullif(p_payload->>'lot3_cents','')::bigint ELSE lot3_cents END,
+    lot12_cents=CASE WHEN p_payload ? 'lot12_cents' THEN nullif(p_payload->>'lot12_cents','')::bigint ELSE lot12_cents END
+  WHERE id=v.id;
+
+  IF v.is_default AND p_payload ? 'price_cents' THEN
+    UPDATE public.products SET base_price_cents=(p_payload->>'price_cents')::bigint,updated_at=now()
+    WHERE id=p.id;
+  END IF;
+
+  SELECT * INTO v FROM public.product_variants WHERE id=v.id;
+  RETURN jsonb_build_object(
+    'object','valex.product_variant','product_id',p.id,'variant_id',v.id,
+    'size',v.size,'color',v.color,'price_cents',v.price_cents,'stock',v.stock,
+    'measures',v.measures,'color_hex',v.color_hex,'lot3_cents',v.lot3_cents,
+    'lot12_cents',v.lot12_cents,'updated',ARRAY(SELECT jsonb_object_keys(p_payload))
+  );
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION public.valex_product_api_product_delete(
   p_api_key_id uuid,
   p_product_id uuid
@@ -642,6 +750,7 @@ $$;
 
 REVOKE ALL ON FUNCTION public.valex_product_api_product_read_authorize(uuid,uuid) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.valex_product_api_product_update(uuid,uuid,jsonb) FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.valex_product_api_variant_update(uuid,uuid,uuid,jsonb) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.valex_product_api_product_delete(uuid,uuid) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.valex_product_api_media_delete(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.valex_product_api_media_claim(uuid,uuid,text,text,bigint,text,integer,integer) FROM PUBLIC,anon,authenticated;
@@ -652,6 +761,7 @@ REVOKE ALL ON FUNCTION public.valex_product_api_key_create(uuid,text,text,text,t
 
 GRANT EXECUTE ON FUNCTION public.valex_product_api_product_read_authorize(uuid,uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.valex_product_api_product_update(uuid,uuid,jsonb) TO service_role;
+GRANT EXECUTE ON FUNCTION public.valex_product_api_variant_update(uuid,uuid,uuid,jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.valex_product_api_product_delete(uuid,uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.valex_product_api_media_delete(uuid,uuid,uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.valex_product_api_media_claim(uuid,uuid,text,text,bigint,text,integer,integer) TO service_role;
