@@ -171,7 +171,7 @@ async function keys(r:Request,path:string,o:string|null){const u=await user(r);i
 const result=(id:unknown,r:unknown)=>({jsonrpc:"2.0",id,result:r}),error=(id:unknown,c:number,m:string,data?:unknown)=>({jsonrpc:"2.0",id,error:{code:c,message:m,...(data===undefined?{}:{data})}});
 const MCP_VERSIONS=[MCP_CURRENT,MCP_LEGACY];
 const SERVER_INFO={name:"valex-product-publishing",version:"2.1.0"};
-const MCP_INSTRUCTIONS="VAlex : consultez les produits, préparez des brouillons dans les boutiques qui vous ont autorisé, ajoutez des photos contrôlées et demandez la publication. Les brouillons créés par un ambassadeur ou un partenaire restent à publier par le propriétaire. Ne publiez jamais une fiche sans vérifier les détails, la description et les images.";
+const MCP_INSTRUCTIONS="VAlex : consultez les produits, préparez des brouillons dans les boutiques qui vous ont autorisé, ajoutez des photos contrôlées et demandez la publication. Les descriptions de produits doivent être rédigées en kreyòl ayisyen. Les brouillons créés par un ambassadeur ou un partenaire restent à publier par le propriétaire. Ne publiez jamais une fiche sans vérifier les détails, la description et les images.";
 function availableTools(k:any){
  const tools:any[]=[];
  if(k.scopes.includes("mcp:products:read"))tools.push({
@@ -182,7 +182,7 @@ function availableTools(k:any){
   inputSchema:{type:"object",properties:{product_code:{type:"string",pattern:"^[0-9]{10}$"}},required:["product_code"],additionalProperties:false}
  });
  if(k.scopes.includes("mcp:products:write"))tools.push(
-  {name:"valex_product_create",title:"Créer un brouillon produit",description:"Crée un brouillon dans une boutique où le compte de la clé détient products.create. Ajoutez une photo approuvée avant de demander au propriétaire de publier. Ne publie jamais automatiquement.",annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false},inputSchema:{type:"object",properties:{
+  {name:"valex_product_create",title:"Créer un brouillon produit",description:"Crée un brouillon dans une boutique où le compte de la clé détient products.create. Rédigez la description en kreyòl ayisyen. Ajoutez une photo approuvée avant de demander au propriétaire de publier. Ne publie jamais automatiquement.",annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false},inputSchema:{type:"object",properties:{
    shop_id:{type:"string",format:"uuid"},title:{type:"string",minLength:2,maxLength:160},description:{type:"string",minLength:2,maxLength:3000},
    category_id:{type:"string",format:"uuid"},base_price_cents:{type:"integer",minimum:1},stock:{type:"integer",minimum:0},
    condition:{type:"string"},audience:{type:"string",enum:["femme","homme","enfant","mixte"]},product_type:{type:"string",enum:["physical","book","ebook","course"]},
