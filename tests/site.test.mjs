@@ -23,7 +23,7 @@ test("la page principale charge ses styles et images depuis des assets statiques
   const css = readSite("app.css");
   const sw = readSite("sw.js");
   const headers = readSite("_headers");
-  assert.ok(html.includes('href="/app.css?v=20261225-search-discovery1"'));
+  assert.ok(html.includes('href="/app.css?v=20261225-search-tabs1"'));
   assert.ok(!html.includes("<style>"));
   assert.ok(!html.includes("data:image/webp;base64,"));
   for (const key of ["b_fond", "basket", "r_chaussures", "r_sacs", "r_tech", "r_beaute", "r_maison", "r_bebe", "r_autre"]) {
