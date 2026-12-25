@@ -924,7 +924,7 @@ function paintNav(){
   $('#navX').onclick=closeNav;
   $('#navOut').onclick=async e=>{e.preventDefault();
     if(await ask({title:'Se déconnecter ?',body:'<p>Votre panier reste dans ce téléphone.</p>',ok:'Se déconnecter'})){
-      await sb.auth.signOut(); await loadSession(); closeNav(); go('#/'); toast('À bientôt.');}};
+      await sb.auth.signOut({ scope: 'local' }); await loadSession(); closeNav(); go('#/'); toast('À bientôt.');}};
 }
 
 const BOOT_PUBLIC_ROUTES = new Set([
@@ -1649,7 +1649,7 @@ const V={
         const resend=$('#resetResend');if(resend)resend.onclick=async()=>{if(cooldown>0)return;resend.disabled=true;try{await requestCode();status('Un nouveau code a été demandé. Le code précédent ne fonctionne plus.');startCooldown();}catch(err){status(err.message||'Impossible de renvoyer le code.',true);resend.disabled=false;}};
         const change=$('#resetChangeEmail');if(change)change.onclick=()=>{stage='email';draw('');};
       }else if(stage==='password'){
-        const form=$('#resetPasswordForm');if(form)form.onsubmit=async ev=>{ev.preventDefault();const pw=$('#resetNewPassword').value,confirm=$('#resetConfirmPassword').value,btn=$('#resetSave');if(pw.length<12){status('Le mot de passe doit contenir au moins 12 caractères.',true);return;}if(pw!==confirm){status('Les deux mots de passe ne correspondent pas.',true);return;}btn.disabled=true;btn.textContent='Enregistrement…';try{const {data,error}=await sb.functions.invoke('valex-password-reset',{body:{action:'set-password',reset_token:resetToken,password:pw}});if(error||!data?.ok)throw new Error(data?.error||'Impossible de modifier le mot de passe.');resetToken='';stage='success';draw('Votre mot de passe a été réinitialisé avec succès.');try{await sb.auth.signOut();}catch(_){}S.user=null;S.profile=null;S.shop=null;}catch(err){btn.disabled=false;btn.textContent='Enregistrer le nouveau mot de passe';status(err.message||'Échec de la réinitialisation.',true);}};
+        const form=$('#resetPasswordForm');if(form)form.onsubmit=async ev=>{ev.preventDefault();const pw=$('#resetNewPassword').value,confirm=$('#resetConfirmPassword').value,btn=$('#resetSave');if(pw.length<12){status('Le mot de passe doit contenir au moins 12 caractères.',true);return;}if(pw!==confirm){status('Les deux mots de passe ne correspondent pas.',true);return;}btn.disabled=true;btn.textContent='Enregistrement…';try{const {data,error}=await sb.functions.invoke('valex-password-reset',{body:{action:'set-password',reset_token:resetToken,password:pw}});if(error||!data?.ok)throw new Error(data?.error||'Impossible de modifier le mot de passe.');resetToken='';stage='success';draw('Votre mot de passe a été réinitialisé avec succès.');try{await sb.auth.signOut({ scope: 'global' });}catch(_){}S.user=null;S.profile=null;S.shop=null;}catch(err){btn.disabled=false;btn.textContent='Enregistrer le nouveau mot de passe';status(err.message||'Échec de la réinitialisation.',true);}};
       }else{const back=$('#resetBackLogin');if(back)back.onclick=()=>go('#/compte');}
       function startCooldown(){stopTimer();cooldown=60;const paint=()=>{const b=$('#resetResend'),n=$('#resetCooldown');if(b){b.disabled=cooldown>0;b.textContent=cooldown>0?'Renvoyer un code ('+cooldown+' s)':'Renvoyer un code';}if(n)n.textContent=cooldown>0?'Vous pourrez demander un autre code dans '+cooldown+' secondes.':'Vous pouvez demander un nouveau code.';};paint();timer=setInterval(()=>{cooldown=Math.max(0,cooldown-1);paint();if(cooldown===0)stopTimer();},1000);}
     };
@@ -1800,7 +1800,7 @@ const V={
     };
     $('#outBtn').onclick=async ()=>{
       if(await ask({title:'Se déconnecter ?',body:'<p>Votre panier reste dans ce téléphone.</p>',ok:'Se déconnecter'})){
-        await sb.auth.signOut(); await loadSession(); go('#/'); toast('À bientôt.');}};
+        await sb.auth.signOut({ scope: 'local' }); await loadSession(); go('#/'); toast('À bientôt.');}};
   },
 
   async favorites(){
@@ -5252,7 +5252,7 @@ Object.assign(V,{
         '<button class="lrow" id="outBtn">'+ico('out')+'<span>Se déconnecter</span></button></div>'+
       '');
     $('#outBtn').onclick=async ()=>{ if(await ask({title:'Se déconnecter ?',body:'<p>Votre panier reste dans ce téléphone.</p>',ok:'Se déconnecter'})){
-      await sb.auth.signOut(); await loadSession(); go('#/'); toast('À bientôt.');}};
+      await sb.auth.signOut({ scope: 'local' }); await loadSession(); go('#/'); toast('À bientôt.');}};
     /* Les recommandations restent sur l'accueil pour ne pas retarder l'ouverture du compte. */
   },
 
@@ -6146,7 +6146,7 @@ V.prefs=async function(){
       toast('Notifications activées sur cet appareil.'); V.prefs();
     }catch(e){ toast(e&&e.message?e.message:'Notifications indisponibles.'); }
   };
-  const o=$('#outBtn2'); if(o)o.onclick=async ()=>{ if(await ask({title:'Se déconnecter ?',body:'<p>Votre panier reste dans ce téléphone.</p>',ok:'Se déconnecter'})){await sb.auth.signOut();await loadSession();go('#/');toast('À bientôt.');}};
+  const o=$('#outBtn2'); if(o)o.onclick=async ()=>{ if(await ask({title:'Se déconnecter ?',body:'<p>Votre panier reste dans ce téléphone.</p>',ok:'Se déconnecter'})){await sb.auth.signOut({ scope: 'local' });await loadSession();go('#/');toast('À bientôt.');}};
 };
 
 /* --- Profil : photo + informations + adresses au même endroit --- */
