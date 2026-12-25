@@ -51,3 +51,15 @@ test("la feuille de style partenaire est bien versionnée dans les trois points 
   assert.ok(worker.includes("valex-static-v103"));
   assert.doesNotMatch(sw, /valex-static-v102|partner-dashboard\.css\?v=20261215-negotiation2/);
 });
+
+
+test("les écrans secondaires gardent la même hiérarchie visuelle", () => {
+  const css = readSite("partner-dashboard.css");
+  const refresh = css.slice(css.indexOf("/* Harmonisation des écrans secondaires"));
+  for (const selector of [".partner-right-card", ".partner-api-key-form", ".partner-directory-card", ".partner-rate-form", ".partner-terms-summary", ".partner-negotiation-history li"]) {
+    assert.ok(refresh.includes(selector), "composant secondaire absent : " + selector);
+  }
+  assert.match(refresh, /\.partner-page \.partner-card__body\{padding:0 22px 22px\}/);
+  assert.match(refresh, /\.partner-rights-grid\{[\s\S]*?grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+  assert.match(refresh, /@media\(max-width:600px\)[\s\S]*?\.partner-rights-grid\{grid-template-columns:1fr/);
+});
