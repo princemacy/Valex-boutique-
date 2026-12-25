@@ -22,7 +22,7 @@ test("la publication ne demande ni frais ni paiement et ne publie qu'en dernier"
 test("la langue de publication est vérifiée avant l'enregistrement selon la règle de la base", () => {
   const js = read("site/publication-2-etapes.js");
   const start = js.indexOf("function guessDescriptionLanguage(");
-  const end = js.indexOf("\n\n  async function view", start);
+  const end = js.indexOf("\n\n  function createPublicationQueueModel", start);
   assert.ok(start >= 0 && end > start, "le détecteur de langue doit rester testable");
   const detect = runInNewContext(js.slice(start, end) + "; guessDescriptionLanguage", {});
   const french = "Apportez une touche d'élégance et de luminosité à votre garde-robe avec ce magnifique chemisier jaune moutarde pour femme. Sa coupe cintrée met délicatement la silhouette en valeur, tandis que son col classique, sa fermeture boutonnée sur le devant et ses manches longues avec poignets boutonnés lui donnent une finition soignée. Son design raffiné convient aussi bien aux tenues professionnelles qu'aux sorties et aux occasions élégantes.";
@@ -44,8 +44,8 @@ test("le bouton Aperçu est supprimé et Publier dispose de plus de largeur", ()
 test("la nouvelle version du formulaire est chargée par la page et le service worker", () => {
   const html = read("site/index.html");
   const worker = read("site/sw.js");
-  assert.ok(html.includes("/publication-2-etapes.js?v=20261225-creole-publish1"));
-  assert.ok(worker.includes("/publication-2-etapes.js?v=20261225-creole-publish1"));
+  assert.ok(html.includes("/publication-2-etapes.js?v=20261225-background-publish1"));
+  assert.ok(worker.includes("/publication-2-etapes.js?v=20261225-background-publish1"));
 });
 
 test("la publication se détache du formulaire, suit ses étapes et autorise plusieurs produits", async () => {
