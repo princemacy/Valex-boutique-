@@ -1,9 +1,9 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 const SUPABASE_URL=Deno.env.get("SUPABASE_URL")!, SERVICE=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, ANON=Deno.env.get("SUPABASE_ANON_KEY")||Deno.env.get("SUPABASE_PUBLISHABLE_KEY")||"";
-const admin=createClient(SUPABASE_URL,SERVICE,{auth:{persistSession:false}}), SCOPES=["products:read:public","products:read:owned","mcp:products:read","products:create","media:upload","mcp:products:write","products:publish"], MCP="2025-03-26";
+const admin=createClient(SUPABASE_URL,SERVICE,{auth:{persistSession:false}}), SCOPES=["products:read:public","products:read:owned","mcp:products:read","products:create","media:upload","mcp:products:write","products:publish"], MCP_LEGACY="2025-03-26", MCP_CURRENT="2026-07-28";
 const MAX_PRODUCT_IMAGE_BYTES=3*1024*1024;
 const IMAGE_TYPES:Record<string,string>={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"};
-function cors(o:string|null){return{"Access-Control-Allow-Origin":o&&/^https:\/\/(www\.)?valexboutique\.store$/.test(o)?o:"https://valexboutique.store","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-valex-api-key, mcp-protocol-version, idempotency-key","Access-Control-Allow-Methods":"GET, POST, DELETE, OPTIONS","Access-Control-Expose-Headers":"Mcp-Session-Id, WWW-Authenticate","Vary":"Origin"}}
+function cors(o:string|null){return{"Access-Control-Allow-Origin":o&&/^https:\/\/(www\.)?valexboutique\.store$/.test(o)?o:"https://valexboutique.store","Access-Control-Allow-Headers":"authorization, apikey, content-type, accept, x-valex-api-key, mcp-protocol-version, mcp-method, mcp-name, idempotency-key","Access-Control-Allow-Methods":"GET, POST, DELETE, OPTIONS","Access-Control-Expose-Headers":"Mcp-Session-Id, WWW-Authenticate","Vary":"Origin"}}
 function out(d:unknown,s=200,o:string|null=null,h:Record<string,string>={}){return new Response(JSON.stringify(d),{status:s,headers:{...cors(o),...h,"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}})}
 function fail(m:string,s:number,c:string,o:string|null){return out({error:{message:m,code:c}},s,o)}
 function bearer(r:Request){return(r.headers.get("authorization")||"").match(/^Bearer\s+(.+)$/i)?.[1]||""}
@@ -168,72 +168,157 @@ async function keys(r:Request,path:string,o:string|null){const u=await user(r);i
  if(r.method==="POST"&&!id){const b:any=await r.json().catch(()=>({})),label=String(b.label||"").trim(),rawScopes:unknown[]=Array.isArray(b.scopes)?b.scopes:["products:read:public","mcp:products:read"];if(rawScopes.some(x=>typeof x!=="string"))return fail("Autorisations non valides.",400,"invalid_scopes",o);const scopes=[...new Set(rawScopes as string[])];if(label.length<2||label.length>64)return fail("Le nom doit contenir de 2 à 64 caractères.",400,"invalid_label",o);if(!scopes.length||scopes.some(x=>!SCOPES.includes(x))||!scopes.some(x=>x==="products:read:public"||x==="products:read:owned"))return fail("Autorisations non valides.",400,"invalid_scopes",o);let exp=null;if(b.expires_in_days!==undefined&&b.expires_in_days!==null){const n=Number(b.expires_in_days);if(!Number.isInteger(n)||n<1||n>365)return fail("La durée doit être de 1 à 365 jours.",400,"invalid_expiry",o);exp=new Date(Date.now()+n*86400000).toISOString()}const raw="vax_live_"+b64(crypto.getRandomValues(new Uint8Array(32)));const{data,error}=await admin.rpc("valex_product_api_key_create",{p_owner_id:u.id,p_label:label,p_key_prefix:raw.slice(0,18),p_key_hash:await hash(raw),p_scopes:scopes,p_expires_at:exp});if(error){if(error.code==="23514")return fail("Limite de cinq clés actives atteinte.",409,"active_key_limit",o);if(error.code==="42501")return fail("Une boutique VAlex doit être associée au compte.",403,"shop_required",o);return fail("Création de clé impossible.",503,"key_creation_failed",o)}return out({key:raw,warning:"Copiez cette clé maintenant : elle ne sera plus affichée.",metadata:data},201,o)}
  if(r.method==="DELETE"&&id){const{data,error}=await admin.rpc("valex_product_api_key_revoke",{p_owner_id:u.id,p_key_id:id});if(error)return fail("Révocation impossible.",503,"key_revocation_failed",o);return data?out({revoked:true,id},200,o):fail("Clé introuvable ou déjà révoquée.",404,"key_not_found",o)}
  return fail("Méthode non autorisée.",405,"method_not_allowed",o)}
-const result=(id:unknown,r:unknown)=>({jsonrpc:"2.0",id,result:r}),error=(id:unknown,c:number,m:string)=>({jsonrpc:"2.0",id,error:{code:c,message:m}});
+const result=(id:unknown,r:unknown)=>({jsonrpc:"2.0",id,result:r}),error=(id:unknown,c:number,m:string,data?:unknown)=>({jsonrpc:"2.0",id,error:{code:c,message:m,...(data===undefined?{}:{data})}});
+const MCP_VERSIONS=[MCP_CURRENT,MCP_LEGACY];
+const SERVER_INFO={name:"valex-product-publishing",version:"2.1.0"};
+const MCP_INSTRUCTIONS="VAlex : consultez les produits, préparez des brouillons dans les boutiques qui vous ont autorisé, ajoutez des photos contrôlées et demandez la publication. Les brouillons créés par un ambassadeur ou un partenaire restent à publier par le propriétaire. Ne publiez jamais une fiche sans vérifier les détails, la description et les images.";
+function availableTools(k:any){
+ const tools:any[]=[];
+ if(k.scopes.includes("mcp:products:read"))tools.push({
+  name:"valex_product_lookup",
+  title:"Rechercher un produit VAlex",
+  description:"Retrouve un produit VAlex par son code de dix chiffres, ses images approuvées et le contexte public de sa boutique.",
+  annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},
+  inputSchema:{type:"object",properties:{product_code:{type:"string",pattern:"^[0-9]{10}$"}},required:["product_code"],additionalProperties:false}
+ });
+ if(k.scopes.includes("mcp:products:write"))tools.push(
+  {name:"valex_product_create",title:"Créer un brouillon produit",description:"Crée un brouillon dans une boutique où le compte de la clé détient products.create. Ajoutez une photo approuvée avant de demander au propriétaire de publier. Ne publie jamais automatiquement.",annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false},inputSchema:{type:"object",properties:{
+   shop_id:{type:"string",format:"uuid"},title:{type:"string",minLength:2,maxLength:160},description:{type:"string",minLength:2,maxLength:3000},
+   category_id:{type:"string",format:"uuid"},base_price_cents:{type:"integer",minimum:1},stock:{type:"integer",minimum:0},
+   condition:{type:"string"},audience:{type:"string",enum:["femme","homme","enfant","mixte"]},product_type:{type:"string",enum:["physical","book","ebook","course"]},
+   sell_unit:{type:"string"},minimum_order_quantity:{type:"integer",minimum:1},idempotency_key:{type:"string",minLength:8,maxLength:128}
+  },required:["shop_id","title","description","category_id","base_price_cents","idempotency_key"],additionalProperties:false}},
+  {name:"valex_product_add_image",title:"Ajouter une photo contrôlée",description:"Envoie une seule image produit en base64. JPEG, PNG ou WebP; 3 Mo maximum. La photo passe par la modération VAlex et reste privée si elle n'est pas approuvée.",annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:false},inputSchema:{type:"object",properties:{
+   product_id:{type:"string",format:"uuid"},mime_type:{type:"string",enum:["image/jpeg","image/png","image/webp"]},
+   image_base64:{type:"string",minLength:32,maxLength:4194304}
+  },required:["product_id","mime_type","image_base64"],additionalProperties:false}}
+ );
+ if(k.scopes.includes("mcp:products:write")&&k.scopes.includes("products:publish"))tools.push({
+  name:"valex_product_publish",title:"Demander la publication propriétaire",description:"Publie un brouillon uniquement si la clé appartient au propriétaire de la boutique et si les validations VAlex ainsi qu'au moins une photo approuvée sont présentes.",
+  annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false},
+  inputSchema:{type:"object",properties:{product_id:{type:"string",format:"uuid"}},required:["product_id"],additionalProperties:false}
+ });
+ return tools;
+}
+function modernMcpError(id:unknown,code:number,message:string,data?:unknown){return out(error(id,code,message,data),400,null)}
 async function mcp(r:Request,k:any,o:string|null){
  const requestBytes=await readBounded(r,4300000);
  let b:any=null;
  try{if(requestBytes)b=JSON.parse(new TextDecoder().decode(requestBytes));}catch(_){b=null;}
  if(!b||b.jsonrpc!=="2.0"||typeof b.method!=="string")return out(error(b?.id??null,-32600,"Invalid Request"),400,o);
+ const protocolHeader=r.headers.get("mcp-protocol-version")||"";
+ const modern=protocolHeader===MCP_CURRENT;
+ const modernRequested=modern||b.method==="server/discover"||Boolean(b.params?._meta?.["io.modelcontextprotocol/protocolVersion"]);
+ if(modernRequested){
+  const bodyMeta=b.params?._meta;
+  const bodyVersion=bodyMeta?.["io.modelcontextprotocol/protocolVersion"];
+  const headerMethod=r.headers.get("mcp-method")||"";
+  const headerName=r.headers.get("mcp-name")||"";
+  const accept=(r.headers.get("accept")||"").toLowerCase();
+  if(!protocolHeader||!headerMethod||(b.method==="tools/call"&&!headerName)){
+   return modernMcpError(b.id??null,-32020,"Missing required MCP HTTP headers.");
+  }
+  if(protocolHeader!==bodyVersion||headerMethod!==b.method||(b.method==="tools/call"&&headerName!==String(b.params?.name||""))){
+   return modernMcpError(b.id??null,-32020,"MCP HTTP headers do not match the request body.");
+  }
+  if(!accept.includes("application/json")||!accept.includes("text/event-stream")){
+   return modernMcpError(b.id??null,-32020,"Accept must include application/json and text/event-stream.");
+  }
+  if(!MCP_VERSIONS.includes(protocolHeader)){
+   return modernMcpError(b.id??null,-32022,"Unsupported MCP protocol version.",{supportedVersions:MCP_VERSIONS});
+  }
+  if(!bodyMeta||typeof bodyMeta["io.modelcontextprotocol/clientCapabilities"]!=="object"||
+     bodyMeta["io.modelcontextprotocol/clientCapabilities"]===null||
+     Array.isArray(bodyMeta["io.modelcontextprotocol/clientCapabilities"])){
+   return modernMcpError(b.id??null,-32602,"Request _meta must include clientCapabilities.");
+  }
+  if(!modern){
+   // Older clients use an initialize handshake. Do not mix legacy methods with a
+   // version-2026 stateless request unless that older protocol was negotiated.
+   if(protocolHeader!==MCP_LEGACY)return modernMcpError(b.id??null,-32022,"Unsupported MCP protocol version.",{supportedVersions:MCP_VERSIONS});
+  }
+ }
+ const isNotification=typeof b.id==="undefined";
+ if(isNotification){
+  if(String(b.method).startsWith("notifications/"))return new Response(null,{status:202,headers:cors(o)});
+  return new Response(null,{status:202,headers:cors(o)});
+ }
+ if(modern){
+  if(b.method==="server/discover"){
+   return out(result(b.id,{
+    resultType:"complete",
+    supportedVersions:MCP_VERSIONS,
+    capabilities:{tools:{}},
+    _meta:{"io.modelcontextprotocol/serverInfo":SERVER_INFO},
+    instructions:MCP_INSTRUCTIONS,
+    ttlMs:0,
+    cacheScope:"private"
+   }),200,o);
+  }
+  if(b.method==="tools/list"){
+   return out(result(b.id,{
+    resultType:"complete",
+    tools:availableTools(k),
+    ttlMs:0,
+    cacheScope:"private"
+   }),200,o);
+  }
+  if(b.method==="tools/call"){
+   const name=b.params?.name,args=b.params?.arguments||{};
+   if(!jsonPayload(args))return out(error(b.id,-32602,"Invalid params: arguments must be an object."),400,o);
+   let found:any=null;
+   if(name==="valex_product_lookup"&&k.scopes.includes("mcp:products:read")){
+    const code=String(args.product_code||"");found=await lookup(code,k);
+    await log(k,/^\d{10}$/.test(code)?code:null,"mcp:valex_product_lookup",found.status);
+   }else if(name==="valex_product_create"&&k.scopes.includes("mcp:products:write")){
+    const idem=String(args.idempotency_key||""),payload={...args};delete payload.idempotency_key;
+    found=await createProduct(k,payload,idem);
+    await log(k,null,"mcp:valex_product_create",found.status);
+   }else if(name==="valex_product_add_image"&&k.scopes.includes("mcp:products:write")){
+    const mime=String(args.mime_type||""),encoded=String(args.image_base64||"").replace(/^data:image\/(?:jpeg|png|webp);base64,/i,"").replace(/\s/g,"");
+    if(!IMAGE_TYPES[mime]||!/^[A-Za-z0-9+/]*={0,2}$/.test(encoded)||encoded.length>4194304||encoded.length%4!==0){
+     found=apiError("Image base64 ou type MIME invalide.","invalid_image_payload");
+    }else{
+     try{const binary=atob(encoded),bytes=Uint8Array.from(binary,c=>c.charCodeAt(0));found=await addProductImage(k,String(args.product_id||""),bytes,mime);}
+     catch(_){found=apiError("Décodage de la photo impossible.","invalid_image_payload");}
+    }
+    await log(k,null,"mcp:valex_product_add_image",found.status);
+   }else if(name==="valex_product_publish"&&k.scopes.includes("mcp:products:write")&&k.scopes.includes("products:publish")){
+    found=await publishProduct(k,String(args.product_id||""));
+    await log(k,null,"mcp:valex_product_publish",found.status);
+   }else{
+    return out(error(b.id,-32602,"Unknown tool or insufficient scope."),400,o);
+   }
+   return out(result(b.id,{resultType:"complete",content:[{type:"text",text:JSON.stringify(found.body)}],structuredContent:found.body,isError:found.status>=400}),200,o);
+  }
+  if(b.method==="ping")return out(result(b.id,{resultType:"complete"}),200,o);
+  return out(error(b.id,-32601,"Method not found"),404,o);
+ }
+ // Backwards-compatible 2025-03-26 endpoint and handshake.
  if(b.method.startsWith("notifications/"))return new Response(null,{status:202,headers:cors(o)});
  if(b.method==="initialize")return out(result(b.id,{
-  protocolVersion:MCP,capabilities:{tools:{}},
-  serverInfo:{name:"valex-product-publishing",version:"2.0.0"},
-  instructions:"VAlex: recherchez des produits, créez des brouillons, ajoutez des photos (JPEG/PNG/WebP, 3 Mo maximum) et demandez la publication. Les fiches d'ambassadeur restent en brouillon jusqu'à l'approbation du propriétaire; les clés du propriétaire peuvent publier si le scope products:publish est accordé."
- }),200,o,{"MCP-Protocol-Version":MCP});
+  protocolVersion:MCP_LEGACY,capabilities:{tools:{}},serverInfo:SERVER_INFO,instructions:MCP_INSTRUCTIONS
+ }),200,o,{"MCP-Protocol-Version":MCP_LEGACY});
  if(b.method==="ping")return out(result(b.id,{}),200,o);
- if(b.method==="tools/list"){
-  const tools:any[]=[];
-  if(k.scopes.includes("mcp:products:read"))tools.push({
-   name:"valex_product_lookup",
-   description:"Retrouve un produit VAlex par son code de dix chiffres, ses images approuvées et le contexte public de sa boutique.",
-   inputSchema:{type:"object",properties:{product_code:{type:"string",pattern:"^[0-9]{10}$"}},required:["product_code"],additionalProperties:false}
-  });
-  if(k.scopes.includes("mcp:products:write"))tools.push(
-   {name:"valex_product_create",description:"Crée un brouillon produit dans une boutique où le compte de la clé détient products.create. Ajoutez ensuite au moins une photo approuvée. Ne publie jamais automatiquement.",inputSchema:{type:"object",properties:{
-    shop_id:{type:"string",format:"uuid"},title:{type:"string",minLength:2,maxLength:160},description:{type:"string",minLength:2,maxLength:3000},
-    category_id:{type:"string",format:"uuid"},base_price_cents:{type:"integer",minimum:1},stock:{type:"integer",minimum:0},
-    condition:{type:"string"},audience:{type:"string",enum:["femme","homme","enfant","mixte"]},product_type:{type:"string",enum:["physical","book","ebook","course"]},
-    sell_unit:{type:"string"},minimum_order_quantity:{type:"integer",minimum:1},idempotency_key:{type:"string",minLength:8,maxLength:128}
-   },required:["shop_id","title","description","category_id","base_price_cents","idempotency_key"],additionalProperties:false}},
-   {name:"valex_product_add_image",description:"Envoie une seule image produit en base64. JPEG, PNG ou WebP; 3 Mo maximum. L'image passe par la modération VAlex et reste privée si elle n'est pas approuvée.",inputSchema:{type:"object",properties:{
-    product_id:{type:"string",format:"uuid"},mime_type:{type:"string",enum:["image/jpeg","image/png","image/webp"]},
-    image_base64:{type:"string",minLength:32,maxLength:4194304}
-   },required:["product_id","mime_type","image_base64"],additionalProperties:false}}
-  );
-  if(k.scopes.includes("mcp:products:write")&&k.scopes.includes("products:publish"))tools.push({
-   name:"valex_product_publish",description:"Publie un brouillon uniquement si la clé appartient au propriétaire de la boutique et si toutes les validations VAlex ainsi qu'au moins une photo approuvée sont présentes.",
-   inputSchema:{type:"object",properties:{product_id:{type:"string",format:"uuid"}},required:["product_id"],additionalProperties:false}
-  });
-  return out(result(b.id,{tools}),200,o);
- }
+ if(b.method==="tools/list")return out(result(b.id,{tools:availableTools(k)}),200,o);
  if(b.method==="tools/call"){
   const name=b.params?.name,args=b.params?.arguments||{};
+  if(!jsonPayload(args))return out(error(b.id,-32602,"Invalid params: arguments must be an object."),200,o);
   let found:any=null;
   if(name==="valex_product_lookup"&&k.scopes.includes("mcp:products:read")){
    const code=String(args.product_code||"");found=await lookup(code,k);
    await log(k,/^\d{10}$/.test(code)?code:null,"mcp:valex_product_lookup",found.status);
   }else if(name==="valex_product_create"&&k.scopes.includes("mcp:products:write")){
-   const idem=String(args.idempotency_key||"");
-   const payload={...args};delete payload.idempotency_key;
-   found=await createProduct(k,payload,idem);
-   await log(k,null,"mcp:valex_product_create",found.status);
+   const idem=String(args.idempotency_key||""),payload={...args};delete payload.idempotency_key;
+   found=await createProduct(k,payload,idem);await log(k,null,"mcp:valex_product_create",found.status);
   }else if(name==="valex_product_add_image"&&k.scopes.includes("mcp:products:write")){
    const mime=String(args.mime_type||""),encoded=String(args.image_base64||"").replace(/^data:image\/(?:jpeg|png|webp);base64,/i,"").replace(/\s/g,"");
-   if(!IMAGE_TYPES[mime]||!/^[A-Za-z0-9+/]*={0,2}$/.test(encoded)||encoded.length>4194304||encoded.length%4!==0){
-    found=apiError("Image base64 ou type MIME invalide.","invalid_image_payload");
-   }else{
-    try{
-     const binary=atob(encoded),bytes=Uint8Array.from(binary,c=>c.charCodeAt(0));
-     found=await addProductImage(k,String(args.product_id||""),bytes,mime);
-    }catch(_){found=apiError("Décodage de la photo impossible.","invalid_image_payload");}
-   }
+   if(!IMAGE_TYPES[mime]||!/^[A-Za-z0-9+/]*={0,2}$/.test(encoded)||encoded.length>4194304||encoded.length%4!==0){found=apiError("Image base64 ou type MIME invalide.","invalid_image_payload");}
+   else{try{const binary=atob(encoded),bytes=Uint8Array.from(binary,c=>c.charCodeAt(0));found=await addProductImage(k,String(args.product_id||""),bytes,mime);}catch(_){found=apiError("Décodage de la photo impossible.","invalid_image_payload");}}
    await log(k,null,"mcp:valex_product_add_image",found.status);
   }else if(name==="valex_product_publish"&&k.scopes.includes("mcp:products:write")&&k.scopes.includes("products:publish")){
-   found=await publishProduct(k,String(args.product_id||""));
-   await log(k,null,"mcp:valex_product_publish",found.status);
-  }else{
-   return out(error(b.id,-32601,"Tool not found or not authorized"),200,o);
-  }
+   found=await publishProduct(k,String(args.product_id||""));await log(k,null,"mcp:valex_product_publish",found.status);
+  }else{return out(error(b.id,-32601,"Tool not found or not authorized"),200,o);}
   return out(result(b.id,{content:[{type:"text",text:JSON.stringify(found.body)}],structuredContent:found.body,isError:found.status>=400}),200,o);
  }
  return out(error(b.id,-32601,"Method not found"),200,o);
