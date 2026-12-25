@@ -142,6 +142,104 @@ $$;
 
 
 
+
+CREATE OR REPLACE FUNCTION public.valex_product_api_shop_list(
+  p_api_key_id uuid
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, private
+AS $$
+DECLARE
+  k private.product_api_keys;
+  v_data jsonb := '[]'::jsonb;
+BEGIN
+  SELECT * INTO k FROM private.product_api_keys
+  WHERE id=p_api_key_id AND revoked_at IS NULL
+    AND (expires_at IS NULL OR expires_at>now());
+  IF k.id IS NULL OR NOT (k.scopes && ARRAY[
+    'products:read:public','products:read:owned','products:read:delegated',
+    'mcp:products:read','products:create','products:update','products:delete',
+    'media:upload','media:delete','mcp:products:write','products:publish'
+  ]::text[]) THEN
+    RAISE EXCEPTION 'Autorisation de consultation des boutiques absente.' USING ERRCODE='42501';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.profiles WHERE id=k.owner_id AND is_blocked=true) THEN
+    RAISE EXCEPTION 'Compte bloqué.' USING ERRCODE='42501';
+  END IF;
+
+  PERFORM set_config('request.jwt.claim.sub',k.owner_id::text,true);
+  PERFORM set_config('request.jwt.claim.role','authenticated',true);
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',k.owner_id,'role','authenticated')::text,true);
+
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+    'shop_id',s.id,
+    'name',s.name,
+    'slug',s.slug,
+    'activity',s.activity,
+    'city',s.city,
+    'department',s.department,
+    'status',s.status::text,
+    'is_active',s.is_active,
+    'permissions',caps.permissions,
+    'capabilities',jsonb_build_object(
+      'read_public',caps.can_read_public,
+      'read_owned',caps.can_read_owned,
+      'read_delegated',caps.can_read_delegated,
+      'create',caps.can_create,
+      'update',caps.can_update,
+      'delete',caps.can_delete,
+      'upload_media',caps.can_upload_media,
+      'delete_media',caps.can_delete_media,
+      'publish',caps.can_publish
+    )
+  ) ORDER BY s.created_at DESC), '[]'::jsonb)
+  INTO v_data
+  FROM public.shops s
+  CROSS JOIN LATERAL (
+    SELECT
+      public.owns_shop(s.id) AS is_owner,
+      private.influencer_shop_has_permission(s.id,'products.read') AS can_read,
+      private.influencer_shop_has_permission(s.id,'products.create') AS can_create,
+      private.influencer_shop_has_permission(s.id,'products.update') AS can_update,
+      private.influencer_shop_has_permission(s.id,'products.delete') AS can_delete,
+      private.influencer_shop_has_permission(s.id,'media.manage') AS can_media_manage
+  ) p
+  CROSS JOIN LATERAL (
+    SELECT
+      (p.is_owner AND 'products:read:owned'=ANY(k.scopes)) AS can_read_owned,
+      (p.is_owner AND ('products:read:public'=ANY(k.scopes) OR 'mcp:products:read'=ANY(k.scopes))
+        AND s.status::text='approved' AND s.is_active=true) AS can_read_public,
+      ('products:read:delegated'=ANY(k.scopes) AND p.can_read) AS can_read_delegated,
+      ((('products:create'=ANY(k.scopes) OR 'mcp:products:write'=ANY(k.scopes))
+        AND (p.is_owner OR p.can_create))) AS can_create,
+      ('products:update'=ANY(k.scopes) AND (p.is_owner OR p.can_update)) AS can_update,
+      ('products:delete'=ANY(k.scopes) AND (p.is_owner OR p.can_delete)) AS can_delete,
+      ((('media:upload'=ANY(k.scopes) AND ('products:create'=ANY(k.scopes) OR 'products:update'=ANY(k.scopes)))
+        OR 'mcp:products:write'=ANY(k.scopes))
+        AND (p.is_owner OR p.can_media_manage)) AS can_upload_media,
+      ('media:delete'=ANY(k.scopes) AND (p.is_owner OR (p.can_update AND p.can_media_manage))) AS can_delete_media,
+      ('products:publish'=ANY(k.scopes) AND p.is_owner) AS can_publish,
+      to_jsonb(array_remove(ARRAY[
+        CASE WHEN p.is_owner OR p.can_read THEN 'products.read' END,
+        CASE WHEN p.is_owner OR p.can_create THEN 'products.create' END,
+        CASE WHEN p.is_owner OR p.can_update THEN 'products.update' END,
+        CASE WHEN p.is_owner OR p.can_delete THEN 'products.delete' END,
+        CASE WHEN p.is_owner OR p.can_media_manage THEN 'media.manage' END
+      ]::text[],NULL)) AS permissions
+  ) caps
+  WHERE s.is_demo=false
+    AND (
+      caps.can_read_owned OR caps.can_read_public OR caps.can_read_delegated
+      OR caps.can_create OR caps.can_update OR caps.can_delete
+      OR caps.can_upload_media OR caps.can_delete_media OR caps.can_publish
+    );
+
+  RETURN jsonb_build_object('object','list','data',v_data);
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION public.valex_product_api_product_list(
   p_api_key_id uuid,
   p_shop_id uuid,
@@ -857,6 +955,7 @@ BEGIN
 END;
 $$;
 
+REVOKE ALL ON FUNCTION public.valex_product_api_shop_list(uuid) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.valex_product_api_product_list(uuid,uuid,text,text,integer,integer) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.valex_product_api_product_read_authorize(uuid,uuid) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.valex_product_api_product_update(uuid,uuid,jsonb) FROM PUBLIC,anon,authenticated;
@@ -869,6 +968,7 @@ REVOKE ALL ON FUNCTION public.valex_product_api_media_authorize(uuid,uuid) FROM 
 REVOKE ALL ON FUNCTION public.valex_product_api_media_release(uuid,uuid,text) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.valex_product_api_key_create(uuid,text,text,text,text[],timestamptz) FROM PUBLIC,anon,authenticated;
 
+GRANT EXECUTE ON FUNCTION public.valex_product_api_shop_list(uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.valex_product_api_product_list(uuid,uuid,text,text,integer,integer) TO service_role;
 GRANT EXECUTE ON FUNCTION public.valex_product_api_product_read_authorize(uuid,uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.valex_product_api_product_update(uuid,uuid,jsonb) TO service_role;
