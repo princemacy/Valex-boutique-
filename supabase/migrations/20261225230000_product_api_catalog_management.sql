@@ -198,7 +198,13 @@ BEGIN
   IF NOT (v_owner OR v_delegated OR v_public) THEN
     RAISE EXCEPTION 'Cette clé ne peut pas lire le catalogue de cette boutique.' USING ERRCODE='42501';
   END IF;
-  v_all := v_owner OR v_delegated;
+  v_all := v_owner OR (
+    v_delegated AND (
+      ('products:create'=ANY(k.scopes) AND private.influencer_shop_has_permission(p_shop_id,'products.create'))
+      OR ('products:update'=ANY(k.scopes) AND private.influencer_shop_has_permission(p_shop_id,'products.update'))
+      OR ('products:delete'=ANY(k.scopes) AND private.influencer_shop_has_permission(p_shop_id,'products.delete'))
+    )
+  );
 
   SELECT count(*) INTO v_total
   FROM public.products p
