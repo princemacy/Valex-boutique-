@@ -2253,7 +2253,8 @@ test("le portail partenaire ne duplique pas la messagerie et sépare la gestion 
   assert.ok(dashboard.includes("Renvoyer l’e-mail") || dashboard.includes("Réessayer l’envoi"));
   assert.ok(dashboard.includes("seller_partner_invitation_cancel"));
   assert.ok(dashboard.includes("seller_partner_invite_create"));
-  assert.doesNotMatch(programs, /#\/espace-partenaires/);
+  assert.match(programs, /#\/espace-partenaires\/api/);
+  assert.doesNotMatch(programs, /#\/espace-partenaires(?!\/api)/);
 });
 
 
