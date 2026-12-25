@@ -22,7 +22,7 @@ test("la publication ne demande ni frais ni paiement et ne publie qu'en dernier"
 test("la langue de publication est vérifiée avant l'enregistrement selon la règle de la base", () => {
   const js = read("site/publication-2-etapes.js");
   const start = js.indexOf("function guessDescriptionLanguage(");
-  const end = js.indexOf("\n\n  async function view", start);
+  const end = js.indexOf("\n\n  function createPublicationQueueModel", start);
   assert.ok(start >= 0 && end > start, "le détecteur de langue doit rester testable");
   const detect = runInNewContext(js.slice(start, end) + "; guessDescriptionLanguage", {});
   const french = "Apportez une touche d'élégance et de luminosité à votre garde-robe avec ce magnifique chemisier jaune moutarde pour femme. Sa coupe cintrée met délicatement la silhouette en valeur, tandis que son col classique, sa fermeture boutonnée sur le devant et ses manches longues avec poignets boutonnés lui donnent une finition soignée. Son design raffiné convient aussi bien aux tenues professionnelles qu'aux sorties et aux occasions élégantes.";
@@ -44,8 +44,72 @@ test("le bouton Aperçu est supprimé et Publier dispose de plus de largeur", ()
 test("la nouvelle version du formulaire est chargée par la page et le service worker", () => {
   const html = read("site/index.html");
   const worker = read("site/sw.js");
-  assert.ok(html.includes("/publication-2-etapes.js?v=20261225-creole-publish1"));
-  assert.ok(worker.includes("/publication-2-etapes.js?v=20261225-creole-publish1"));
+  assert.ok(html.includes("/publication-2-etapes.js?v=20261225-background-publish1"));
+  assert.ok(worker.includes("/publication-2-etapes.js?v=20261225-background-publish1"));
+});
+
+test("la publication se détache du formulaire, suit ses étapes et autorise plusieurs produits", async () => {
+  const js = read("site/publication-2-etapes.js");
+  const start = js.indexOf("function createPublicationQueueModel(");
+  const end = js.indexOf(String.fromCharCode(10) + String.fromCharCode(10) + "  function createPublicationQueueUI", start);
+  assert.ok(start >= 0 && end > start, "le modèle de file de publication doit exister");
+  const delayed = [];
+  const createModel = runInNewContext(js.slice(start, end) + "; createPublicationQueueModel", {});
+  const model = createModel(() => {}, (fn) => delayed.push(fn));
+  const job = model.add("Chemise jaune");
+  const second = model.add("Pantalon noir");
+  assert.equal(job.status, "running");
+  assert.equal(job.progress, 4);
+  assert.equal(model.list().length, 2, "deux publications doivent pouvoir avancer ensemble");
+  model.update(job, 58, "Rattachement des photos");
+  model.update(job, 36, "Préparation");
+  assert.equal(job.progress, 58, "la progression ne doit jamais reculer");
+  assert.equal(job.phase, "Préparation");
+  let retries = 0;
+  model.setRetry(job, () => { retries++; });
+  model.fail(job, "Publication interrompue");
+  assert.equal(job.status, "failed");
+  assert.equal(model.retry(job), true);
+  await Promise.resolve();
+  assert.equal(retries, 1);
+  assert.equal(job.status, "running");
+  model.complete(job, "La publication de « Chemise jaune » est terminée.");
+  assert.equal(job.progress, 100);
+  assert.equal(job.status, "done");
+  assert.match(job.message, /Chemise jaune/);
+  assert.equal(second.status, "running");
+  assert.equal(delayed.length, 1);
+});
+
+test("une publication lancée libère le formulaire sans attendre la fin des écritures", () => {
+  const js = read("site/publication-2-etapes.js");
+  assert.ok(js.includes("var work = runSave(true, task);"));
+  assert.ok(js.includes('ctx.go("#/produits");'));
+  assert.ok(js.includes("publicationQueue.complete(task"));
+  assert.ok(js.includes("data-pq-retry="));
+  assert.ok(js.includes('progress(94, "Mise en ligne du produit")'));
+});
+
+test("le suivi des publications est indépendant du formulaire et respecte la réduction des animations", () => {
+  const js = read("site/publication-2-etapes.js");
+  assert.ok(js.includes('host.id = "vx-publish-queue"'));
+  assert.ok(js.includes('aria-live", "polite"'));
+  assert.ok(js.includes("prefers-reduced-motion:reduce"));
+  assert.ok(js.includes("Publication en cours"));
+});
+
+test("la nouvelle version du formulaire et du cache PWA est synchronisée", () => {
+  const html = read("site/index.html");
+  const worker = read("site/sw.js");
+  const embedded = read("site/_worker.js");
+  assert.ok(html.includes("/publication-2-etapes.js?v=20261225-background-publish1"));
+  assert.ok(worker.includes("/publication-2-etapes.js?v=20261225-background-publish1"));
+  assert.match(worker, /valex-static-v104/);
+  const start = embedded.indexOf("const VALEX_SW_SOURCE=");
+  const end = embedded.indexOf(";" + String.fromCharCode(10) + String.fromCharCode(10) + "/* R2 video pipeline", start);
+  assert.ok(start >= 0 && end > start);
+  const source = embedded.slice(start + "const VALEX_SW_SOURCE=".length, end);
+  assert.equal(JSON.parse(source), worker);
 });
 
 test("avec des variantes, le prix du haut est grisé et chaque variante porte son prix", () => {

@@ -57,6 +57,147 @@
     return "unknown";
   }
 
+
+  function createPublicationQueueModel(onChange, scheduleLater) {
+    var jobs = [], sequence = 0;
+    var emit = function () { if (typeof onChange === "function") onChange(jobs.slice()); };
+    var defer = typeof scheduleLater === "function" ? scheduleLater : function (fn, delay) { return setTimeout(fn, delay); };
+    var api = {
+      add: function (title) {
+        var job = { id: "vx-pub-" + (++sequence), title: String(title || "Produit").slice(0, 100), status: "running", progress: 4, phase: "Préparation de la publication", message: "", retryFn: null };
+        jobs.push(job); emit(); return job;
+      },
+      update: function (job, progress, phase) {
+        if (!job || job.status !== "running") return;
+        job.progress = Math.max(job.progress || 0, Math.min(97, Math.max(4, Number(progress) || 4)));
+        if (phase) job.phase = String(phase);
+        emit();
+      },
+      setRetry: function (job, callback) { if (job) job.retryFn = typeof callback === "function" ? callback : null; },
+      complete: function (job, message) {
+        if (!job) return;
+        job.status = "done"; job.progress = 100; job.phase = "Terminée";
+        job.message = String(message || "La publication de « " + job.title + " » est terminée.");
+        emit(); defer(function () { api.dismiss(job); }, 9000);
+      },
+      review: function (job, message) {
+        if (!job) return;
+        job.status = "review"; job.progress = 100; job.phase = "À vérifier";
+        job.message = String(message || "Produit enregistré, en attente de vérification.");
+        emit(); defer(function () { api.dismiss(job); }, 14000);
+      },
+      fail: function (job, message) {
+        if (!job) return;
+        job.status = "failed"; job.phase = "Publication interrompue";
+        job.message = String(message || "La publication a été interrompue. Réessayez.");
+        emit();
+      },
+      retry: function (job) {
+        if (!job || job.status !== "failed" || typeof job.retryFn !== "function") return false;
+        job.status = "running"; job.progress = 4; job.phase = "Nouvelle tentative"; job.message = "";
+        emit();
+        try {
+          Promise.resolve(job.retryFn()).catch(function (err) {
+            api.fail(job, err && err.message ? err.message : "La nouvelle tentative a échoué.");
+          });
+        } catch (err) {
+          api.fail(job, err && err.message ? err.message : "La nouvelle tentative a échoué.");
+        }
+        return true;
+      },
+      dismiss: function (job) {
+        var index = jobs.indexOf(job);
+        if (index < 0) return;
+        jobs.splice(index, 1); emit();
+      },
+      find: function (id) { return jobs.find(function (job) { return job.id === id; }) || null; },
+      list: function () { return jobs.slice(); }
+    };
+    return api;
+  }
+
+  function createPublicationQueueUI() {
+    var host = null, model = null;
+    function escapeText(value) {
+      return String(value == null ? "" : value).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; });
+    }
+    function ensureHost() {
+      if (host && host.isConnected) return host;
+      if (!document.body) return null;
+      if (!document.getElementById("vx-publish-queue-style")) {
+        var style = document.createElement("style");
+        style.id = "vx-publish-queue-style";
+        style.textContent = [
+          "#vx-publish-queue{position:fixed;z-index:7000;right:12px;bottom:calc(86px + env(safe-area-inset-bottom,0px));width:min(352px,calc(100vw - 24px));max-height:38vh;overflow:auto;pointer-events:auto;color:#171717;font-family:inherit}",
+          "#vx-publish-queue[hidden]{display:none!important}",
+          ".vx-pq-shell{border:1px solid rgba(20,20,20,.12);border-radius:15px;background:#fffdf9;box-shadow:0 8px 30px rgba(0,0,0,.16);padding:10px}",
+          ".vx-pq-heading{font-size:12px;font-weight:800;letter-spacing:.03em;color:#5a514a;margin:0 0 7px}",
+          ".vx-pq-item{display:flex;align-items:center;gap:10px;padding:9px 2px;border-top:1px solid #eee9e2}",
+          ".vx-pq-item:first-child{border-top:0}",
+          ".vx-pq-copy{flex:1;min-width:0}",
+          ".vx-pq-title{display:block;font-size:13px;font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+          ".vx-pq-status{display:block;margin-top:3px;font-size:11px;line-height:1.35;color:#716b65;overflow-wrap:anywhere}",
+          ".vx-pq-meter{width:43px;flex:0 0 43px;display:flex;flex-direction:column;align-items:center;gap:3px}",
+          ".vx-pq-percent{font-size:11px;font-weight:800;font-variant-numeric:tabular-nums;color:#b45309;line-height:1}",
+          ".vx-pq-wheel{width:23px;height:23px;border-radius:50%;border:3px solid #f4dfcf;border-top-color:#f36b08;animation:vx-pq-spin .75s linear infinite}",
+          ".vx-pq-check,.vx-pq-alert{width:23px;height:23px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:900;background:#e9f7ed;color:#19713a}",
+          ".vx-pq-alert{background:#fff1e8;color:#b45309}",
+          ".vx-pq-track{height:3px;border-radius:99px;background:#eee8e1;margin-top:7px;overflow:hidden}",
+          ".vx-pq-track>i{display:block;height:100%;background:#f36b08;border-radius:inherit;transition:width .22s ease}",
+          ".vx-pq-actions{display:flex;gap:6px;margin-top:6px}",
+          ".vx-pq-action{border:0;border-radius:7px;padding:5px 8px;background:#fff0e4;color:#9a4100;font:inherit;font-size:11px;font-weight:700}",
+          ".vx-pq-action--quiet{background:transparent;color:#716b65}",
+          "@keyframes vx-pq-spin{to{transform:rotate(360deg)}}",
+          "@media(min-width:700px){#vx-publish-queue{right:20px;bottom:20px}}",
+          "@media(prefers-reduced-motion:reduce){.vx-pq-wheel{animation:none}.vx-pq-track>i{transition:none}}"
+        ].join("");
+        document.head.appendChild(style);
+      }
+      host = document.createElement("aside");
+      host.id = "vx-publish-queue";
+      host.setAttribute("aria-label", "État des publications de produits");
+      host.setAttribute("aria-live", "polite");
+      host.hidden = true;
+      host.addEventListener("click", function (event) {
+        var retry = event.target.closest("[data-pq-retry]");
+        if (retry && model) { model.retry(model.find(retry.getAttribute("data-pq-retry"))); return; }
+        var dismiss = event.target.closest("[data-pq-dismiss]");
+        if (dismiss && model) model.dismiss(model.find(dismiss.getAttribute("data-pq-dismiss")));
+      });
+      document.body.appendChild(host);
+      return host;
+    }
+    function render(jobs) {
+      var panel = ensureHost();
+      if (!panel) return;
+      if (!jobs.length) { panel.hidden = true; panel.innerHTML = ""; return; }
+      panel.hidden = false;
+      panel.innerHTML = '<div class="vx-pq-shell"><div class="vx-pq-heading">PUBLICATIONS</div>' +
+        jobs.slice(-4).map(function (job) {
+          var active = job.status === "running";
+          var indicator = active ? '<span class="vx-pq-wheel" aria-hidden="true"></span>' :
+            job.status === "done" ? '<span class="vx-pq-check" aria-hidden="true">✓</span>' :
+            '<span class="vx-pq-alert" aria-hidden="true">!</span>';
+          var controls = job.status === "failed" ?
+            '<div class="vx-pq-actions"><button type="button" class="vx-pq-action" data-pq-retry="' + escapeText(job.id) + '">Réessayer</button><button type="button" class="vx-pq-action vx-pq-action--quiet" data-pq-dismiss="' + escapeText(job.id) + '">Fermer</button></div>' :
+            job.status !== "running" ?
+            '<div class="vx-pq-actions"><button type="button" class="vx-pq-action vx-pq-action--quiet" data-pq-dismiss="' + escapeText(job.id) + '">Fermer</button></div>' : "";
+          var message = active ? "Publication en cours · " + (job.phase || "Préparation") : (job.message || job.phase || "");
+          return '<div class="vx-pq-item"><div class="vx-pq-copy"><span class="vx-pq-title">' + escapeText(job.title) + '</span><span class="vx-pq-status">' + escapeText(message) + '</span>' +
+            '<div class="vx-pq-track" aria-hidden="true"><i style="width:' + Math.max(0, Math.min(100, Number(job.progress) || 0)) + '%"></i></div>' + controls +
+            '</div><div class="vx-pq-meter"><span class="vx-pq-percent">' + Math.round(Number(job.progress) || 0) + '%</span>' + indicator + '</div></div>';
+        }).join("") + '</div>';
+    }
+    model = createPublicationQueueModel(render);
+    return model;
+  }
+
+  var publicationQueue = window.VAlexPublishingQueue;
+  if (!publicationQueue || typeof publicationQueue.add !== "function") {
+    publicationQueue = createPublicationQueueUI();
+    window.VAlexPublishingQueue = publicationQueue;
+  }
+
   async function view(ctx) {
     var S = ctx.S, sb = ctx.sb;
     var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); };
@@ -107,7 +248,7 @@
         reader.readAsDataURL(file);
       });
     }
-    async function buildSearchTags() {
+    async function buildSearchTags(task) {
       var selected = cat() || {}, parent = selected.parent_id ? (S.subs[selected.parent_id] || {}) : {}, generated = [];
       if (classificationFile && d.imgs.length && classificationPath === d.imgs[0].path) {
         try {
@@ -121,7 +262,7 @@
           if (result && Array.isArray(result.search_tags)) generated = result.search_tags;
         } catch (err) {
           console.warn("[VAlex] génération des mots-clés IA", err);
-          ctx.toast("L’IA n’a pas pu proposer les mots-clés. Le nom et la catégorie seront indexés.");
+          if (!task) ctx.toast("L’IA n’a pas pu proposer les mots-clés. Le nom et la catégorie seront indexés.");
         }
       }
       var titleWords = d.title.split(/[^a-z0-9à-ÿ]+/i).filter(function (word) { return word.length >= 3; });
@@ -400,57 +541,102 @@
     }
     var must = function (r) { if (r.error) throw r.error; return r.data; };
 
-    async function save(publish) {
+    async function runSave(publish, task) {
       if (saving) return;
-      if (uploading) return ctx.toast("Attendez la fin de l’envoi des photos.");
-      if (!check1(publish) || !check2()) return;
-      if (publish && !checkDescriptionLanguage()) return;
-      saving = true; ctx.busy("#p2-next", true, "Enregistrement…"); $("#p2-draft").disabled = true;
+      saving = true;
+      var productTitle = d.title.trim();
+      var progress = function (percent, phase) { if (task) publicationQueue.update(task, percent, phase); };
+      if (!task) { ctx.busy("#p2-next", true, "Enregistrement…"); $("#p2-draft").disabled = true; }
       try {
         if (publish) {
-          /* La base refuse de publier si les frais habituels dépassent 20 % du prix : le dire avant. */
+          progress(10, "Vérification des paramètres de livraison");
           var ship = must(await sb.from("shop_delivery").select("mode,fee_cents").eq("shop_id", S.shop.id).maybeSingle());
           var lowest = Math.min.apply(null, variantRows("x").map(function (v) { return v.price_cents; }));
           if (ship && ship.mode === "separate" && Number(ship.fee_cents || 0) > Math.floor(lowest * 0.2)) throw new Error("Vos frais de livraison dépassent 20 % du prix de cet article. Baissez-les dans Livraison, puis publiez.");
         }
-        var searchTags = publish ? await buildSearchTags() : [];
-        var body = { shop_id: S.shop.id, category_id: d.category_id, declared_category_id: d.category_id, title: d.title.trim(), description: d.description.trim(), search_tags: searchTags, condition: d.condition, barcode: d.barcode || null,
+        progress(22, "Préparation de la fiche produit");
+        var searchTags = publish ? await buildSearchTags(task) : [];
+        var body = { shop_id: S.shop.id, category_id: d.category_id, declared_category_id: d.category_id, title: productTitle, description: d.description.trim(), search_tags: searchTags, condition: d.condition, barcode: d.barcode || null,
           audience: d.audience || null, occasions: d.occasions, age_group: d.age_group || null, kid_gender: d.kid_gender || null, plus_size: !!d.plus_size, status: "draft", published_at: null,
           has_variants: combos().length > 0, base_price_cents: ctx.toCents(shownPrice()), pay_mode: null, cod_ok: false, ship_mode: null, ship_fee_cents: null,
           sell_unit: d.unit, units_per_pack: d.unit === "piece" ? null : d.unit === "paire" ? 2 : Math.round(+d.per), max_per_buyer: +d.max >= 1 ? Math.round(+d.max) : null, minimum_order_quantity: Math.round(+d.min),
           piece_mode: d.set ? "multiple" : "single", included_pieces: d.set ? d.pieces.split(",").map(function (x) { return x.trim(); }).filter(Boolean) : [],
           delivery_scope: d.deps.length ? "limited" : "all", delivery_departments: d.deps };
-        /* Un nouvel essai réutilise le même brouillon : pas de doublon. */
         if (d.pid) {
+          progress(32, "Vérification du brouillon existant");
           var current = must(await sb.from("products").select("status").eq("id", d.pid).maybeSingle());
-          /* La publication avait réussi mais la réponse s'était perdue : ne pas créer un second produit. */
-          if (current && current.status !== "draft") { done = true; if (resume) resume.clear(key); ctx.invalidate(); ctx.toast("Ce produit est déjà enregistré."); ctx.go("#/produits"); return; }
+          if (current && current.status !== "draft") {
+            done = true; ctx.invalidate();
+            if (task) publicationQueue.complete(task, "La publication de « " + productTitle + " » est déjà terminée.");
+            else { if (resume) resume.clear(key); ctx.toast("Ce produit est déjà enregistré."); ctx.go("#/produits"); }
+            return;
+          }
           if (current) must(await sb.from("products").update(body).eq("id", d.pid).eq("status", "draft")); else d.pid = null;
         }
-        if (!d.pid) { d.pid = must(await sb.from("products").insert(body).select("id").single()).id; persistLocal(); }
+        if (!d.pid) { d.pid = must(await sb.from("products").insert(body).select("id").single()).id; if (!task) persistLocal(); }
+        progress(43, "Produit enregistré, préparation des médias");
+        progress(55, "Rattachement des photos");
         var media = await ctx.attach(d.imgs.map(function (i) { return i.path; }), d.pid);
+        progress(68, "Enregistrement des variantes");
         var old = must(await sb.from("product_variants").select("id").eq("product_id", d.pid)) || [];
         must(await sb.from("product_variants").insert(variantRows(d.pid)));
         if (old.length) must(await sb.from("product_variants").delete().in("id", old.map(function (v) { return v.id; })));
+        progress(80, "Enregistrement des photos du produit");
         must(await sb.from("product_images").delete().eq("product_id", d.pid));
         if (d.imgs.length) must(await sb.from("product_images").insert(d.imgs.map(function (im, i) { return { product_id: d.pid, storage_path: im.path, position: i, is_primary: i === 0, color: im.color || null, variant_id: null }; })));
         var waiting = (media.pending || 0) > 0, refused = (media.rejected || 0) > 0;
-        if (publish && !waiting && !refused) must(await sb.from("products").update({ status: "published", published_at: new Date().toISOString() }).eq("id", d.pid).eq("status", "draft"));
-        done = true; if (resume) resume.clear(key);
-        ctx.invalidate();
-        ctx.toast(!publish ? "Brouillon enregistré." : refused ? "Gardé en brouillon : une photo a été refusée." : waiting ? "Gardé en brouillon : photos en vérification." : "Produit publié.");
-        ctx.go("#/produits");
-      } catch (err) {
-        ctx.busy("#p2-next", false); $("#p2-draft").disabled = false;
-        if (isCreoleGuardError(err)) {
-          $("#p2-ai").classList.add("p2-ai-needed");
-          error(1, "#p2-desc", CREOLE_REQUIRED_MESSAGE);
-        } else {
-          render(); var box = $("#p2-err"); box.textContent = "Rien n’est publié. Votre saisie est gardée."; box.hidden = false;
-          ctx.fail(err, "Enregistrement");
+        if (publish && !waiting && !refused) {
+          progress(94, "Mise en ligne du produit");
+          must(await sb.from("products").update({ status: "published", published_at: new Date().toISOString() }).eq("id", d.pid).eq("status", "draft"));
         }
-        persistLocal();
-      } finally { saving = false; }
+        done = true;
+        if (!task && resume) resume.clear(key);
+        ctx.invalidate();
+        if (task) {
+          if (refused) publicationQueue.review(task, "« " + productTitle + " » est enregistré en brouillon : une photo a été refusée.");
+          else if (waiting) publicationQueue.review(task, "« " + productTitle + " » est enregistré en brouillon : ses photos sont encore en vérification.");
+          else publicationQueue.complete(task, "La publication de « " + productTitle + " » est terminée.");
+        } else {
+          ctx.toast(!publish ? "Brouillon enregistré." : refused ? "Gardé en brouillon : une photo a été refusée." : waiting ? "Gardé en brouillon : photos en vérification." : "Produit publié.");
+          ctx.go("#/produits");
+        }
+      } catch (err) {
+        if (task) {
+          var reason = isCreoleGuardError(err) ? CREOLE_REQUIRED_MESSAGE :
+            (err && err.message ? String(err.message) : "Une erreur est survenue. Vous pouvez réessayer.");
+          publicationQueue.fail(task, "Publication de « " + productTitle + " » interrompue. " + reason);
+        } else {
+          ctx.busy("#p2-next", false); $("#p2-draft").disabled = false;
+          if (isCreoleGuardError(err)) {
+            $("#p2-ai").classList.add("p2-ai-needed");
+            error(1, "#p2-desc", CREOLE_REQUIRED_MESSAGE);
+          } else {
+            render(); var box = $("#p2-err"); box.textContent = "Rien n’est publié. Votre saisie est gardée."; box.hidden = false;
+            ctx.fail(err, "Enregistrement");
+          }
+          persistLocal();
+        }
+      } finally {
+        saving = false;
+      }
+    }
+
+    function save(publish) {
+      if (saving) return;
+      if (uploading) return ctx.toast("Attendez la fin de l’envoi des photos.");
+      if (!check1(publish) || !check2()) return;
+      if (publish && !checkDescriptionLanguage()) return;
+      if (!publish) return runSave(false, null);
+
+      var task = publicationQueue.add(d.title.trim());
+      publicationQueue.setRetry(task, function () { return runSave(true, task); });
+      if (resume) resume.clear(key);
+      var next = $("#p2-next");
+      next.disabled = true;
+      next.textContent = "Publication en cours…";
+      var work = runSave(true, task);
+      ctx.go("#/produits");
+      return work;
     }
 
     $("#p2-next").onclick = function () { if (step === 1) { if (check1(true)) { step = 2; render(); root.scrollIntoView(); } return; } save(!partner); };
