@@ -143,6 +143,48 @@ export async function renderInbox(ctx) {
 
   let inboxController = null;
   let inboxRequest = 0;
+  let deliveryChannel = null;
+  let presenceTimer = null;
+  let stopped = false;
+
+  const cleanup = () => {
+    if (stopped) return;
+    stopped = true;
+    inboxRequest += 1;
+    if (inboxController) {
+      inboxController.abort();
+      inboxController = null;
+    }
+    if (deliveryChannel && ctx.sb.removeChannel) {
+      const channel = deliveryChannel;
+      deliveryChannel = null;
+      fireAndForget(() => ctx.sb.removeChannel(channel), "fermeture du canal de messagerie");
+    }
+    if (presenceTimer !== null) {
+      clearInterval(presenceTimer);
+      presenceTimer = null;
+    }
+    window.removeEventListener("hashchange", cleanup);
+  };
+  window.addEventListener("hashchange", cleanup);
+
+  // Ne pas dépendre d'une nouvelle navigation : #/messages est déjà l'URL active.
+  // L'écouteur est posé avant le premier chargement réseau pour rester immédiatement accessible.
+  const notificationsButton = document.getElementById("vchat2ShowNotifications");
+  if (notificationsButton) notificationsButton.addEventListener("click", () => {
+    sessionStorage.setItem("valex_inb", "notif");
+    cleanup();
+    try {
+      if (ctx.V && typeof ctx.V.inbox === "function") {
+        Promise.resolve(ctx.V.inbox()).catch((error) => ctx.fail(error, "Notifications"));
+      } else {
+        ctx.go("#/notifications");
+      }
+    } catch (error) {
+      ctx.fail(error, "Notifications");
+    }
+  });
+
   async function loadData(signal, requestId) {
     const inboxQuery = withAbortSignal(ctx.sb.rpc("chat_inbox"), signal);
     const legacyRequest = withAbortSignal(
@@ -151,20 +193,23 @@ export async function renderInbox(ctx) {
     );
     const [v2Result, legacyResult] = await Promise.all([inboxQuery, legacyRequest]);
     if (signal.aborted || requestId !== inboxRequest) return;
-    threads = Array.isArray(v2Result.data) ? v2Result.data : [];
-    legacy = Array.isArray(legacyResult.data) ? legacyResult.data : [];
-    failed = v2Result.error ? "Le nouveau service de messagerie n'est pas encore disponible. Les conversations existantes restent accessibles." : "";
-    const shopIds = Array.from(new Set(legacy.map((row) => row.shop_id).filter(Boolean)));
+
+    const warnings = [];
+    if (v2Result.error) warnings.push("Le nouveau service de messagerie est momentanément indisponible.");
+    if (legacyResult.error) warnings.push("Les anciennes conversations avec les boutiques n'ont pas pu être chargées.");
+    threads = !v2Result.error && Array.isArray(v2Result.data) ? v2Result.data : [];
+    const legacyRows = !legacyResult.error && Array.isArray(legacyResult.data) ? legacyResult.data : [];
+    const shopIds = Array.from(new Set(legacyRows.map((row) => row.shop_id).filter(Boolean)));
     let shopMap = {};
     if (shopIds.length) {
       const shopQuery = ctx.sb.from("shops").select("id,name,logo_url").in("id", shopIds);
       const shopResult = await withAbortSignal(shopQuery, signal);
       if (signal.aborted || requestId !== inboxRequest) return;
-      if (shopResult.error) throw shopResult.error;
-      shopMap = Object.fromEntries((shopResult.data || []).map((shop) => [shop.id, shop]));
+      if (shopResult.error) warnings.push("Les noms de certaines boutiques ne sont pas disponibles.");
+      else shopMap = Object.fromEntries((shopResult.data || []).map((shop) => [shop.id, shop]));
     }
 
-    const oldRows = legacy.map((row) => {
+    const oldRows = legacyRows.map((row) => {
       const asSeller = Boolean(ctx.S.shop && row.shop_id === ctx.S.shop.id);
       const shop = shopMap[row.shop_id] || {};
       const name = asSeller ? (row.buyer_name || "Client") : (shop.name || "Boutique");
@@ -182,6 +227,9 @@ export async function renderInbox(ctx) {
         asSeller
       };
     });
+    // Les fils historiques doivent utiliser le même modèle que les lignes Chat V2.
+    legacy = oldRows;
+    failed = warnings.join(" ");
     return oldRows;
   }
 
@@ -251,6 +299,7 @@ export async function renderInbox(ctx) {
   }
 
   async function refreshInbox() {
+    if (stopped || !listNode || !listNode.isConnected) return;
     const requestId = ++inboxRequest;
     if (inboxController) inboxController.abort();
     const controller = new AbortController();
@@ -279,16 +328,13 @@ export async function renderInbox(ctx) {
     }
   }
   await refreshInbox();
-  const notificationsButton = document.getElementById("vchat2ShowNotifications");
-  notificationsButton && notificationsButton.addEventListener("click", () => {
-    sessionStorage.setItem("valex_inb", "notif");
-    ctx.go("#/messages");
-  });
+  if (stopped || !listNode || !listNode.isConnected) return;
+
   const touchPresence = () => {
     if (!document.hidden) fireAndForget(() => ctx.sb.rpc("chat_touch_presence"), "mise à jour de présence");
   };
   touchPresence();
-  const presenceTimer = setInterval(touchPresence, 60000);
+  presenceTimer = setInterval(touchPresence, 60000);
   searchNode && searchNode.addEventListener("input", renderRows);
   document.querySelectorAll(".vchat2-filters [data-filter]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -298,7 +344,6 @@ export async function renderInbox(ctx) {
     });
   });
 
-  let deliveryChannel = null;
   try {
     deliveryChannel = ctx.sb.channel("valex-chat-v2-inbox-" + user.id)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages" }, async (event) => {
@@ -315,16 +360,7 @@ export async function renderInbox(ctx) {
       .subscribe();
   } catch (_) {}
 
-  let stopped = false;
-  const cleanup = () => {
-    if (stopped) return;
-    stopped = true;
-    if (deliveryChannel && ctx.sb.removeChannel) ctx.sb.removeChannel(deliveryChannel);
-    clearInterval(presenceTimer);
-    window.removeEventListener("hashchange", cleanup);
-  };
-  window.addEventListener("hashchange", cleanup);
-}
+nettoyage historique}
 
 export async function addContact(ctx) {
   const user = ctx.S && ctx.S.user;
