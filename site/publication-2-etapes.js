@@ -420,3 +420,13 @@
 
   window.VAlexPublish2 = view;
 })();
+
+/* Charge l'importateur vendeur en plus du formulaire unitaire. */
+(function loadBulkProductImport() {
+  if (document.querySelector('script[data-valex-bulk-import]')) return;
+  var script = document.createElement("script");
+  script.src = "/bulk-product-import.js?v=20261225-bulk1";
+  script.async = true;
+  script.dataset.valexBulkImport = "1";
+  document.head.appendChild(script);
+})();
