@@ -37,3 +37,17 @@ test("toutes les vues internes partenaires utilisent un espacement plus aéré",
   assert.match(refresh, /\.partner-card\{[\s\S]*?border-radius:18px/);
   assert.match(refresh, /@media\(max-width:600px\)/);
 });
+
+
+test("la feuille de style partenaire est bien versionnée dans les trois points de service", () => {
+  const html = readSite("index.html");
+  const worker = readSite("_worker.js");
+  const sw = readSite("sw.js");
+  const asset = "/partner-dashboard.css?v=20261225-breathing1";
+  assert.ok(html.includes(asset), "le HTML doit charger la nouvelle feuille de style");
+  assert.ok(sw.includes(asset), "le service worker doit précacher la nouvelle feuille de style");
+  assert.ok(worker.includes(asset), "le Worker doit embarquer la même version du service worker");
+  assert.ok(sw.includes("valex-static-v103"));
+  assert.ok(worker.includes("valex-static-v103"));
+  assert.doesNotMatch(sw, /valex-static-v102|partner-dashboard\.css\?v=20261215-negotiation2/);
+});
