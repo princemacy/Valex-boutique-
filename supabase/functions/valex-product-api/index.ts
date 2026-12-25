@@ -159,7 +159,9 @@ async function keys(r:Request,path:string,o:string|null){const u=await user(r);i
  return fail("Méthode non autorisée.",405,"method_not_allowed",o)}
 const result=(id:unknown,r:unknown)=>({jsonrpc:"2.0",id,result:r}),error=(id:unknown,c:number,m:string)=>({jsonrpc:"2.0",id,error:{code:c,message:m}});
 async function mcp(r:Request,k:any,o:string|null){
- const b=await r.json().catch(()=>null);
+ const requestBytes=await readBounded(r,4300000);
+ let b:any=null;
+ try{if(requestBytes)b=JSON.parse(new TextDecoder().decode(requestBytes));}catch(_){b=null;}
  if(!b||b.jsonrpc!=="2.0"||typeof b.method!=="string")return out(error(b?.id??null,-32600,"Invalid Request"),400,o);
  if(b.method.startsWith("notifications/"))return new Response(null,{status:202,headers:cors(o)});
  if(b.method==="initialize")return out(result(b.id,{
@@ -227,7 +229,12 @@ async function mcp(r:Request,k:any,o:string|null){
 }
 Deno.serve(async(r:Request)=>{const o=r.headers.get("origin");if(r.method==="OPTIONS")return new Response(null,{status:204,headers:cors(o)});const u=new URL(r.url),parts=u.pathname.split("/").filter(Boolean),marker=parts.lastIndexOf("valex-product-api"),p=marker>=0?"/"+parts.slice(marker+1).join("/"):(u.pathname||"/");if((p==="/health"||p==="/")&&r.method==="GET")return out({service:"valex-product-intelligence",status:"ok",version:"1.0.0"},200,o);if(p==="/v1/keys"||p.startsWith("/v1/keys/"))return await keys(r,p,o);if(p==="/v1/products"&&r.method==="POST"){
  const a=await keyAuth(r,["products:create","mcp:products:write"],o);if(a.response)return a.response;
- const body=await r.json().catch(()=>null),idem=r.headers.get("idempotency-key")||"";
+ const contentType=(r.headers.get("content-type")||"").split(";")[0].trim().toLowerCase();
+ if(contentType!=="application/json")return fail("Utilisez Content-Type: application/json.",415,"unsupported_content_type",o);
+ const bodyBytes=await readBounded(r,32768);
+ if(!bodyBytes)return fail("Corps JSON absent ou trop volumineux (32 Ko maximum).",413,"request_body_too_large",o);
+ let body:any=null;try{body=JSON.parse(new TextDecoder().decode(bodyBytes));}catch(_){return fail("JSON invalide.",400,"invalid_json",o);}
+ const idem=r.headers.get("idempotency-key")||"";
  const f=await createProduct(a.key,body,idem);await log(a.key,null,"rest:product_create",f.status);return out(f.body,f.status,o);
 }
 const imageMatch=p.match(/^\/v1\/products\/([0-9a-f-]{36})\/images$/i);
