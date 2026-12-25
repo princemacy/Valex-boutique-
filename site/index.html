@@ -5166,7 +5166,7 @@ Object.assign(V,{
       '<div id="sugg" class="search-suggestions"'+(initial&&activeTab==='p'?'':' hidden')+'></div>'
     );
     const input=$('#q'),startPanel=$('#searchStart'),tabs=$('#stab'),bar=$('#lbar'),results=$('#lst'),suggest=$('#sugg');
-    let listingOptions=null,searchTimer=0,shopSeq=0,videoSeq=0,categorySeq=0;
+    let listingOptions=null,searchTimer=0,shopSeq=0,videoSeq=0,categorySeq=0;,categoryCatalogPromise=null
     const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
     const filterTerm=value=>(String(value||'').normalize('NFKC').match(/[\p{L}\p{N}]+/gu)||[]).slice(0,12).join('%').slice(0,72);
     function categoryMatches(term){
@@ -5267,8 +5267,13 @@ Object.assign(V,{
       }
       results.innerHTML=skeleton(6,'categories');
       let catalog=[];
-      try{catalog=await fetchCatalog({limit:200});}
-      catch(error){console.warn('[VAlex] photos des catégories',error);}
+      try{
+        if(!categoryCatalogPromise)categoryCatalogPromise=fetchCatalog({limit:200});
+        catalog=await categoryCatalogPromise;
+      }catch(error){
+        categoryCatalogPromise=null;
+        console.warn('[VAlex] photos des catégories',error);
+      }
       if(token!==categorySeq||location.hash!==routeToken||activeTab!=='c')return;
       const real=(catalog||[]).filter(product=>!product.is_demo&&product.cover_path);
       results.innerHTML='<div class="search-category-grid">'+matches.map(category=>{
