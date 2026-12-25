@@ -47,8 +47,10 @@ test("la recherche vidéo limite les publications au statut publié et utilise l
   assert.match(search, /p_video:true/);
   assert.match(search, /from\('video_posts'\)[\s\S]*?eq\('moderation_status','published'\)/);
   assert.match(search, /valex-public-video-url/);
-  assert.match(search, /data-video-search/);\n  assert.match(search, /data-video-title=/);
-  assert.match(search, /sessionStorage\.setItem\('valex_fq',button\.dataset\.videoTitle\|\|input\.value\.trim\(\)\)/);\n  assert.match(search, /go\('#\/videos\/'\+id\)/);
+  assert.match(search, /data-video-search/);
+  assert.match(search, /data-video-title=/);
+  assert.match(search, /sessionStorage\.setItem\('valex_fq',button\.dataset\.videoTitle\|\|input\.value\.trim\(\)\)/);
+  assert.match(search, /go\('#\/videos\/'\+id\)/);
 });
 
 test("les résultats vidéo sont annulés lorsqu'une autre recherche ou un autre mode devient actif", () => {
