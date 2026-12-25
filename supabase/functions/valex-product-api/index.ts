@@ -200,7 +200,7 @@ function availableTools(k:any){
  });
  return tools;
 }
-function modernMcpError(id:unknown,code:number,message:string,data?:unknown){return out(error(id,code,message,data),400,null)}
+function modernMcpError(id:unknown,code:number,message:string,data?:unknown,o:string|null=null){return out(error(id,code,message,data),400,o)}
 async function mcp(r:Request,k:any,o:string|null){
  const requestBytes=await readBounded(r,4300000);
  let b:any=null;
@@ -208,34 +208,33 @@ async function mcp(r:Request,k:any,o:string|null){
  if(!b||b.jsonrpc!=="2.0"||typeof b.method!=="string")return out(error(b?.id??null,-32600,"Invalid Request"),400,o);
  const protocolHeader=r.headers.get("mcp-protocol-version")||"";
  const modern=protocolHeader===MCP_CURRENT;
- const modernRequested=modern||b.method==="server/discover"||Boolean(b.params?._meta?.["io.modelcontextprotocol/protocolVersion"]);
+ const bodyMeta=b.params?._meta;
+ const bodyVersion=bodyMeta?.["io.modelcontextprotocol/protocolVersion"];
+ const headerMethod=r.headers.get("mcp-method")||"";
+ const headerName=r.headers.get("mcp-name")||"";
+ const accept=(r.headers.get("accept")||"").toLowerCase();
+ const notification=typeof b.id==="undefined";
+ const modernRequested=modern||b.method==="server/discover"||bodyVersion===MCP_CURRENT;
+ if(protocolHeader&&!MCP_VERSIONS.includes(protocolHeader)){
+  return modernMcpError(b.id??null,-32022,"Unsupported MCP protocol version.",{supportedVersions:MCP_VERSIONS},o);
+ }
  if(modernRequested){
-  const bodyMeta=b.params?._meta;
-  const bodyVersion=bodyMeta?.["io.modelcontextprotocol/protocolVersion"];
-  const headerMethod=r.headers.get("mcp-method")||"";
-  const headerName=r.headers.get("mcp-name")||"";
-  const accept=(r.headers.get("accept")||"").toLowerCase();
   if(!protocolHeader||!headerMethod||(b.method==="tools/call"&&!headerName)){
-   return modernMcpError(b.id??null,-32020,"Missing required MCP HTTP headers.");
+   return modernMcpError(b.id??null,-32020,"Missing required MCP HTTP headers.",undefined,o);
   }
-  if(protocolHeader!==bodyVersion||headerMethod!==b.method||(b.method==="tools/call"&&headerName!==String(b.params?.name||""))){
-   return modernMcpError(b.id??null,-32020,"MCP HTTP headers do not match the request body.");
+  if(headerMethod!==b.method||(b.method==="tools/call"&&headerName!==String(b.params?.name||""))){
+   return modernMcpError(b.id??null,-32020,"MCP HTTP headers do not match the request body.",undefined,o);
+  }
+  if(protocolHeader!==MCP_CURRENT||(!notification&&protocolHeader!==bodyVersion)){
+   return modernMcpError(b.id??null,-32020,"MCP protocol version header does not match request metadata.",undefined,o);
   }
   if(!accept.includes("application/json")||!accept.includes("text/event-stream")){
-   return modernMcpError(b.id??null,-32020,"Accept must include application/json and text/event-stream.");
+   return modernMcpError(b.id??null,-32020,"Accept must include application/json and text/event-stream.",undefined,o);
   }
-  if(!MCP_VERSIONS.includes(protocolHeader)){
-   return modernMcpError(b.id??null,-32022,"Unsupported MCP protocol version.",{supportedVersions:MCP_VERSIONS});
-  }
-  if(!bodyMeta||typeof bodyMeta["io.modelcontextprotocol/clientCapabilities"]!=="object"||
+  if(!notification&&(!bodyMeta||typeof bodyMeta["io.modelcontextprotocol/clientCapabilities"]!=="object"||
      bodyMeta["io.modelcontextprotocol/clientCapabilities"]===null||
-     Array.isArray(bodyMeta["io.modelcontextprotocol/clientCapabilities"])){
-   return modernMcpError(b.id??null,-32602,"Request _meta must include clientCapabilities.");
-  }
-  if(!modern){
-   // Older clients use an initialize handshake. Do not mix legacy methods with a
-   // version-2026 stateless request unless that older protocol was negotiated.
-   if(protocolHeader!==MCP_LEGACY)return modernMcpError(b.id??null,-32022,"Unsupported MCP protocol version.",{supportedVersions:MCP_VERSIONS});
+     Array.isArray(bodyMeta["io.modelcontextprotocol/clientCapabilities"]))){
+   return modernMcpError(b.id??null,-32602,"Request _meta must include clientCapabilities.",undefined,o);
   }
  }
  const isNotification=typeof b.id==="undefined";
@@ -350,5 +349,9 @@ if(publishMatch&&r.method==="POST"){
  const f=await publishProduct(a.key,publishMatch[1]);await log(a.key,null,"rest:product_publish",f.status);return out(f.body,f.status,o);
 }
 if(p.startsWith("/v1/products/")&&r.method==="GET"){const a=await keyAuth(r,["products:read:public","products:read:owned"],o);if(a.response)return a.response;const code=p.split("/")[3]||"",f=await lookup(code,a.key);await log(a.key,/^\\d{10}$/.test(code)?code:null,"rest:product_lookup",f.status);return out(f.body,f.status,o)}
-if(p==="/mcp"&&r.method==="POST"){const a=await keyAuth(r,["mcp:products:read","mcp:products:write"],o);if(a.response)return a.response;const result=await mcp(r,{...a.key,raw_key:r.headers.get("x-valex-api-key")||bearer(r)},o);return result}
+if(p==="/mcp"&&r.method==="POST"){
+ if(o&&!/^https:\/\/(www\.)?valexboutique\.store$/i.test(o))return fail("Origin non autorisée.",403,"origin_not_allowed",o);
+ const a=await keyAuth(r,["mcp:products:read","mcp:products:write"],o);if(a.response)return a.response;
+ return await mcp(r,{...a.key,raw_key:r.headers.get("x-valex-api-key")||bearer(r)},o)
+}
 return fail("Route introuvable.",404,"not_found",o)});
