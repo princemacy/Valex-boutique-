@@ -3156,11 +3156,11 @@ test("le formulaire de connexion valide les deux champs, expose les erreurs et r
 });
 test("les déconnexions ordinaires ne révoquent pas les autres appareils", () => {
   const html = site("index.html");
-  const localLogouts = [...html.matchAll(/sb\\.auth\\.signOut\\(\\{\\s*scope:\\s*'local'\\s*\\}\\)/g)];
-  const globalLogouts = [...html.matchAll(/sb\\.auth\\.signOut\\(\\{\\s*scope:\\s*'global'\\s*\\}\\)/g)];
-  assert.equal(localLogouts.length, 4, "les quatre boutons de déconnexion doivent fermer uniquement la session locale");
-  assert.equal(globalLogouts.length, 1, "la réinitialisation du mot de passe doit conserver la révocation globale");
-  assert.doesNotMatch(html, /sb\\.auth\\.signOut\\(\\)/, "aucune déconnexion ne doit dépendre de la portée globale implicite");
+  const localLogouts = html.split("sb.auth.signOut({ scope: 'local' })").length - 1;
+  const globalLogouts = html.split("sb.auth.signOut({ scope: 'global' })").length - 1;
+  assert.equal(localLogouts, 4, "les quatre boutons de déconnexion doivent fermer uniquement la session locale");
+  assert.equal(globalLogouts, 1, "la réinitialisation du mot de passe doit conserver la révocation globale");
+  assert.equal(html.includes("sb.auth.signOut()"), false, "aucune déconnexion ne doit dépendre de la portée globale implicite");
 });
 test("l'accueil ne montre que les publications vidéo dont la modération est terminée",()=>{
   const html=site("index.html");
