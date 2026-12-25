@@ -8,6 +8,7 @@ ALTER TABLE private.product_api_keys
     scopes <@ ARRAY[
       'products:read:public',
       'products:read:owned',
+      'products:read:delegated',
       'mcp:products:read',
       'products:create',
       'products:update',
