@@ -102,13 +102,13 @@ Requires `products:delete`. This is a permanent, destructive operation. It remov
 
 The API returns whether image-object cleanup completed. Do not run this operation unless the user has explicitly confirmed which product should be deleted.
 
-## Add or replace a product photo
+## Add a product photo
 
 `POST /v1/products/{product_id}/images`
 
 Requires `media:upload` plus `products:create` for a new draft, or `products:update` for an existing editable product. The key holder must also have the current `media.manage` permission for a delegated shop. The legacy `mcp:products:write` scope remains accepted for backward compatibility.
 
-Send the image bytes as the request body and set `Content-Type` to `image/jpeg`, `image/png` or `image/webp`. Each image is limited to 3 MB. The image is stored privately and passed through VAlex automatic media moderation. It becomes public only after approval.
+Send the image bytes as the request body and set `Content-Type` to `image/jpeg`, `image/png` or `image/webp`. Each image is limited to 3 MB. The image is added to the product gallery, stored privately and passed through VAlex automatic media moderation. It becomes public only after approval. To replace an old photo, add the approved new photo first, then remove the old photo using the separate media-delete permission.
 
 Example:
 
