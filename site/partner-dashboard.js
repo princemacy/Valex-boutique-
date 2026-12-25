@@ -993,6 +993,7 @@
       return data;
     }
     const products = card(body, "Codes de vos produits", "Copiez le code à dix chiffres pour demander à une IA de retrouver un produit.");
+    let shops = [];
     try {
       const shopsResult = await client.from("shops").select("id,name").eq("owner_id", S.user.id);
       if (shopsResult.error) throw shopsResult.error;
@@ -1007,7 +1008,7 @@
         .map(x => Array.isArray(x.shops) ? x.shops[0] : x.shops)
         .filter(x => x && x.id);
       const byId = new Map([...ownShops, ...agreementShops, ...ambassadorShops].map(x => [x.id, x]));
-      const shops = [...byId.values()];
+      shops = [...byId.values()];
       if (!shops.length) empty(products, "Aucune boutique accessible", "Une boutique qui vous appartient ou un propriétaire qui vous a accordé les droits de lecture, de création et de gestion des photos est nécessaire.");
       else {
         const ids = shops.map(x => x.id), names = Object.fromEntries(shops.map(x => [x.id, x.name]));
