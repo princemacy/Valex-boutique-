@@ -110,7 +110,8 @@ test("catalog v2 supports prefix search, AI tags, delivery filters and expanded 
   assert.equal((html.match(/q\.addEventListener\('focus'/g) || []).length, 2);
   assert.match(html, /function categoryMatches\(term\)/);
   assert.match(html, /searchTimer=setTimeout/);
-  assert.ok(html.includes("max-height:330px"));
+  assert.ok(html.includes('<details class="search-subcategories">'));
+  assert.ok(html.includes('<div class="search-subcategory-list">'));
   const publish = read("site/publication-2-etapes.js");
   assert.match(publish, /search_tags: searchTags/);
   const ai = read("supabase/functions/valex-ai/index.ts");
