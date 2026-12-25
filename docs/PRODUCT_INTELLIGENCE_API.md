@@ -33,7 +33,7 @@ curl -H "x-valex-api-key: vax_live_YOUR_KEY" \\
 
 `GET /v1/shops`
 
-Requires a product read or management scope. Returns only shops owned by the key holder or shops where a current seller/Ambassador agreement grants one of the matching product permissions. Each result contains a `shop_id` for authenticated API/MCP calls, the public shop name/slug and the capabilities available to this key in that shop. Personal contact details, account identifiers, payments and wallets are excluded.
+Requires a product read or management scope. Returns only shops owned by the key holder or shops where a current seller/Ambassador agreement grants one of the matching product permissions. Each result contains a `shop_id` for authenticated API/MCP calls, the public shop name/slug, the live shop permissions and the effective capabilities available to this key in that shop. `shop_permissions` reports the current seller grants; `capabilities` reports the operations this key can actually perform. Personal contact details, account identifiers, payments and wallets are excluded.
 
 The MCP tool `valex_shop_list` provides the same information without parameters. Use the returned `shop_id` with product-listing and product-creation tools; the API rechecks the live shop permissions on each action.
 
