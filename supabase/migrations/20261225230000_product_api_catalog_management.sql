@@ -50,12 +50,12 @@ BEGIN
     OR char_length(p_key_hash) <> 64
     OR coalesce(cardinality(v_scopes), 0) = 0
     OR NOT (v_scopes <@ ARRAY[
-      'products:read:public','products:read:owned','mcp:products:read',
+      'products:read:public','products:read:owned','products:read:delegated','mcp:products:read',
       'products:create','products:update','products:delete',
       'media:upload','media:delete','mcp:products:write','products:publish'
     ]::text[])
     OR NOT (v_scopes && ARRAY[
-      'products:read:public','products:read:owned','mcp:products:read',
+      'products:read:public','products:read:owned','products:read:delegated','mcp:products:read',
       'products:create','products:update','products:delete',
       'media:upload','media:delete','mcp:products:write','products:publish'
     ]::text[])
@@ -136,6 +136,30 @@ BEGIN
     'scopes',v_row.scopes,'rate_limit_per_minute',v_row.rate_limit_per_minute,
     'created_at',v_row.created_at,'expires_at',v_row.expires_at
   );
+END;
+$$;
+
+
+CREATE OR REPLACE FUNCTION public.valex_product_api_product_read_authorize(
+  p_api_key_id uuid,
+  p_shop_id uuid
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, private
+AS $$
+DECLARE
+  k private.product_api_keys;
+BEGIN
+  SELECT * INTO k FROM private.product_api_keys
+  WHERE id=p_api_key_id AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now());
+  IF k.id IS NULL OR NOT ('products:read:delegated'=ANY(k.scopes)) THEN RETURN false; END IF;
+  IF EXISTS (SELECT 1 FROM public.profiles WHERE id=k.owner_id AND is_blocked=true) THEN RETURN false; END IF;
+  PERFORM set_config('request.jwt.claim.sub',k.owner_id::text,true);
+  PERFORM set_config('request.jwt.claim.role','authenticated',true);
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',k.owner_id,'role','authenticated')::text,true);
+  RETURN public.owns_shop(p_shop_id) OR private.influencer_shop_has_permission(p_shop_id,'products.read');
 END;
 $$;
 
@@ -441,6 +465,7 @@ DECLARE
   v_owner uuid;
   v_scope_ok boolean;
   v_shop_ok boolean;
+  v_asset uuid;
 BEGIN
   SELECT * INTO k FROM private.product_api_keys
   WHERE id=p_api_key_id AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now());
@@ -614,6 +639,7 @@ BEGIN
 END;
 $$;
 
+REVOKE ALL ON FUNCTION public.valex_product_api_product_read_authorize(uuid,uuid) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.valex_product_api_product_update(uuid,uuid,jsonb) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.valex_product_api_product_delete(uuid,uuid) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.valex_product_api_media_delete(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated;
@@ -623,6 +649,7 @@ REVOKE ALL ON FUNCTION public.valex_product_api_media_authorize(uuid,uuid) FROM 
 REVOKE ALL ON FUNCTION public.valex_product_api_media_release(uuid,uuid,text) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.valex_product_api_key_create(uuid,text,text,text,text[],timestamptz) FROM PUBLIC,anon,authenticated;
 
+GRANT EXECUTE ON FUNCTION public.valex_product_api_product_read_authorize(uuid,uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.valex_product_api_product_update(uuid,uuid,jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.valex_product_api_product_delete(uuid,uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.valex_product_api_media_delete(uuid,uuid,uuid) TO service_role;
