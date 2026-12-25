@@ -14,11 +14,26 @@ async function keyAuth(r:Request,scope:string|string[],o:string|null){const raw=
 async function log(k:any,c:string|null,e:string,s:number){try{await admin.rpc("valex_product_api_log",{p_api_key_id:k.id,p_owner_id:k.owner_id,p_product_code:c,p_endpoint:e,p_http_status:s})}catch(_){}}
 async function shaBytes(bytes:Uint8Array){const d=await crypto.subtle.digest("SHA-256",bytes);return[...new Uint8Array(d)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 function jsonPayload(value:unknown){return value!==null&&typeof value==="object"&&!Array.isArray(value)}
+async function readBounded(r:Request,limit:number):Promise<Uint8Array|null>{
+ const reader=r.body?.getReader();if(!reader)return null;
+ const chunks:Uint8Array[]=[];let total=0;
+ try{
+  while(true){
+   const part=await reader.read();if(part.done)break;
+   const chunk=part.value as Uint8Array;total+=chunk.byteLength;
+   if(total>limit){await reader.cancel();return null;}
+   chunks.push(chunk);
+  }
+ }catch(_){return null;}
+ const output=new Uint8Array(total);let offset=0;
+ for(const chunk of chunks){output.set(chunk,offset);offset+=chunk.byteLength;}
+ return output;
+}
 function apiError(message:string,code:string,status=400){return{status,body:{error:{message,code}}}}
 async function createProduct(key:any,payload:any,idempotencyKey:string){
  if(!jsonPayload(payload))return apiError("Le corps doit être un objet JSON.","invalid_product_payload");
  if(!/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey||""))return apiError("Ajoutez un en-tête Idempotency-Key unique (8 à 128 caractères).","idempotency_key_required");
- const allowed=["title","description","category_id","base_price_cents","stock","condition","audience","occasions","age_group","kid_gender","plus_size","barcode","sell_unit","units_per_pack","minimum_order_quantity","max_per_buyer","piece_mode","included_pieces","delivery_scope","delivery_departments","product_type","color_label","search_tags"];
+ const allowed=["shop_id","title","description","category_id","base_price_cents","stock","condition","audience","occasions","age_group","kid_gender","plus_size","barcode","sell_unit","units_per_pack","minimum_order_quantity","max_per_buyer","piece_mode","included_pieces","delivery_scope","delivery_departments","product_type","color_label","search_tags"];
  if(Object.keys(payload).some(x=>!allowed.includes(x)))return apiError("Un ou plusieurs champs ne sont pas autorisés.","invalid_product_fields");
  const title=String(payload.title||"").trim(),description=String(payload.description||"").trim();
  const price=Number(payload.base_price_cents),stock=payload.stock===undefined?1:Number(payload.stock);
@@ -220,7 +235,10 @@ if(imageMatch&&r.method==="POST"){
  const a=await keyAuth(r,["products:create","mcp:products:write"],o);if(a.response)return a.response;
  const mime=(r.headers.get("content-type")||"").split(";")[0].trim().toLowerCase();
  if(!IMAGE_TYPES[mime])return fail("Format photo refusé. Utilisez JPEG, PNG ou WebP.",415,"unsupported_image_type",o);
- const bytes=new Uint8Array(await r.arrayBuffer());
+ const contentLength=Number(r.headers.get("content-length")||0);
+ if(contentLength>MAX_PRODUCT_IMAGE_BYTES)return fail("La photo doit peser au maximum 3 Mo.",413,"image_size_invalid",o);
+ const bytes=await readBounded(r,MAX_PRODUCT_IMAGE_BYTES);
+ if(!bytes)return fail("Photo vide ou supérieure à 3 Mo.",413,"image_size_invalid",o);
  const f=await addProductImage({...a.key,raw_key:r.headers.get("x-valex-api-key")||bearer(r)},imageMatch[1],bytes,mime);await log(a.key,null,"rest:product_add_image",f.status);return out(f.body,f.status,o);
 }
 const publishMatch=p.match(/^\/v1\/products\/([0-9a-f-]{36})\/publish$/i);
