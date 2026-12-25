@@ -13,6 +13,12 @@ async function user(r:Request){const t=bearer(r);if(!ANON||!t||t.startsWith("vax
 async function keyAuth(r:Request,scope:string|string[],o:string|null){const raw=r.headers.get("x-valex-api-key")||bearer(r);if(!/^vax_live_[A-Za-z0-9_-]{40,60}$/.test(raw))return{response:fail("Clé API absente ou invalide.",401,"invalid_api_key",o)};const{data:k,error}=await admin.rpc("valex_product_api_key_lookup",{p_key_hash:await hash(raw)});if(error||!k)return{response:fail("Clé API absente ou invalide.",401,"invalid_api_key",o)};const required=Array.isArray(scope)?scope:[scope];if(!Array.isArray(k.scopes)||!required.some(x=>k.scopes.includes(x)))return{response:fail("Autorisation insuffisante.",403,"insufficient_scope",o)};const{data:ok,error:e}=await admin.rpc("valex_product_api_consume_rate_limit",{p_api_key_id:k.id,p_limit:k.rate_limit_per_minute});if(e||ok!==true)return{response:fail("Limite de requêtes atteinte. Réessayez dans une minute.",429,"rate_limit_exceeded",o)};await admin.rpc("valex_product_api_key_touch",{p_key_id:k.id});return{key:k}}
 async function log(k:any,c:string|null,e:string,s:number){try{await admin.rpc("valex_product_api_log",{p_api_key_id:k.id,p_owner_id:k.owner_id,p_product_code:c,p_endpoint:e,p_http_status:s})}catch(_){}}
 async function shaBytes(bytes:Uint8Array){const copy=new Uint8Array(bytes.byteLength);copy.set(bytes);const d=await crypto.subtle.digest("SHA-256",copy.buffer);return[...new Uint8Array(d)].map(x=>x.toString(16).padStart(2,"0")).join("")}
+function validImageSignature(bytes:Uint8Array,mime:string){
+ if(mime==="image/jpeg")return bytes.length>=3&&bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff;
+ if(mime==="image/png")return bytes.length>=8&&[0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a].every((x,i)=>bytes[i]===x);
+ if(mime==="image/webp")return bytes.length>=12&&String.fromCharCode(...bytes.subarray(0,4))==="RIFF"&&String.fromCharCode(...bytes.subarray(8,12))==="WEBP";
+ return false;
+}
 function jsonPayload(value:unknown){return value!==null&&typeof value==="object"&&!Array.isArray(value)}
 async function readBounded(r:Request,limit:number):Promise<Uint8Array|null>{
  const reader=r.body?.getReader();if(!reader)return null;
@@ -59,6 +65,7 @@ async function addProductImage(key:any,productId:string,bytes:Uint8Array,mime:st
  const ext=IMAGE_TYPES[mime];
  if(!ext)return apiError("Format photo refusé. Utilisez JPEG, PNG ou WebP.","unsupported_image_type");
  if(!bytes.length||bytes.length>MAX_PRODUCT_IMAGE_BYTES)return apiError("La photo doit peser au maximum 3 Mo.","image_size_invalid",413);
+ if(!validImageSignature(bytes,mime))return apiError("Le contenu du fichier ne correspond pas à son format déclaré.","image_signature_mismatch");
  const path=key.owner_id+"/"+crypto.randomUUID()+"."+ext;
  const{data:assetId,error:claimError}=await admin.rpc("valex_product_api_media_claim",{
   p_api_key_id:key.id,p_product_id:productId,p_path:path,p_mime:mime,
