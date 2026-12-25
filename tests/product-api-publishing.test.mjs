@@ -25,7 +25,7 @@ test("product API keys are scoped, hashed, revocable and idempotent", () => {
 test("draft creation re-checks live shop permissions and never inserts a public product", () => {
   assert.match(migration, /private\.influencer_shop_has_permission\(p_shop_id,'products\.create'\)/);
   assert.match(migration, /VALUES \([\s\S]*'draft'/);
-  assert.match(migration, /status,'draft'/);
+  assert.match(migration, /'status','draft'/);
   assert.match(migration, /owner_approval_required/);
   assert.match(migration, /SET status='published'/);
   assert.match(migration, /NOT public\.owns_shop\(p\.shop_id\)/);
