@@ -24,6 +24,7 @@ test("product API keys are scoped, hashed, revocable and idempotent", () => {
   assert.match(migration, /'products:publish'/);
   assert.match(migration, /private\.product_api_idempotency/);
   assert.match(migration, /p_idempotency_key/);
+  assert.match(migration, /md5\(p_shop_id::text \|\| ':' \|\| p_payload::text\)/);
   assert.match(migration, /REVOKE ALL ON FUNCTION public\.valex_product_api_product_create/);
   assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.valex_product_api_product_create[\s\S]*TO service_role/);
 });
