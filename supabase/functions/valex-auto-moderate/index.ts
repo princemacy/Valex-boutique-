@@ -5,7 +5,7 @@ import { Image as ImageScript } from "npm:imagescript@4.0.1";
 const ORIGIN = "https://valexboutique.store";
 const cors = {
   "Access-Control-Allow-Origin": ORIGIN,
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-valex-api-key",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Vary": "Origin",
 };
@@ -235,8 +235,26 @@ Deno.serve(async (req: Request) => {
   const token = authHeader.replace(/^Bearer\s+/i, "");
   if (!token) return json({ error: "unauthorized" }, 401);
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data: authData, error: authError } = await admin.auth.getUser(token);
-  if (authError || !authData.user) return json({ error: "invalid_session" }, 401);
+  const internalApiCall = token === serviceKey;
+  let authData: any = null;
+  let internalApiKeyId: string | null = null;
+  if (internalApiCall) {
+    const rawApiKey = req.headers.get("x-valex-api-key") || "";
+    if (!/^vax_live_[A-Za-z0-9_-]{40,60}$/.test(rawApiKey)) return json({ error: "invalid_api_key" }, 401);
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rawApiKey));
+    const keyHash = [...new Uint8Array(digest)].map(x => x.toString(16).padStart(2, "0")).join("");
+    const { data: apiKey, error: keyError } = await admin.rpc("valex_product_api_key_lookup", { p_key_hash: keyHash });
+    const scopes = Array.isArray(apiKey?.scopes) ? apiKey.scopes : [];
+    if (keyError || !apiKey || !(scopes.includes("media:upload") || scopes.includes("mcp:products:write"))) {
+      return json({ error: "invalid_api_key_or_scope" }, 403);
+    }
+    internalApiKeyId = String(apiKey.id);
+    authData = { user: { id: apiKey.owner_id } };
+  } else {
+    const { data, error: authError } = await admin.auth.getUser(token);
+    if (authError || !data.user) return json({ error: "invalid_session" }, 401);
+    authData = data;
+  }
   let body: any;
   try { body = await req.json(); } catch { return json({ error: "invalid_json" }, 400); }
   const assetId = typeof body?.assetId === "string" ? body.assetId : null;
@@ -246,9 +264,17 @@ Deno.serve(async (req: Request) => {
   if (assetId) {
     const { data: asset, error } = await admin.from("media_assets").select("*").eq("id", assetId).maybeSingle();
     if (error || !asset) return json({ error: "media_not_found" }, 404);
-    const { data: shopOwner } = await admin.from("shops").select("owner_id").eq("id", asset.shop_id).maybeSingle();
-    if (asset.uploaded_by !== authData.user.id && shopOwner?.owner_id !== authData.user.id) {
-      return json({ error: "media_owner_only" }, 403);
+    if (internalApiCall) {
+      const { data: authorized, error: authorizationError } = await admin.rpc("valex_product_api_media_authorize", {
+        p_api_key_id: internalApiKeyId,
+        p_asset_id: asset.id,
+      });
+      if (authorizationError || authorized !== true) return json({ error: "api_media_permission_revoked" }, 403);
+    } else {
+      const { data: shopOwner } = await admin.from("shops").select("owner_id").eq("id", asset.shop_id).maybeSingle();
+      if (asset.uploaded_by !== authData.user.id && shopOwner?.owner_id !== authData.user.id) {
+        return json({ error: "media_owner_only" }, 403);
+      }
     }
     if (!["pending", "quarantined"].includes(asset.status) || asset.deleted_at) return json({ error: "media_not_pending" }, 409);
     if (!["media-staging", "video-staging"].includes(asset.bucket)) return json({ error: "media_not_private_staging" }, 409);
@@ -339,6 +365,7 @@ Deno.serve(async (req: Request) => {
     return json({ status, published: false, orientation, aspectRatio: ratio, confidence: decision.confidence, reason: decision.reason });
   }
 
+  if (internalApiCall) return json({ error: "api_key_cannot_moderate_video_posts" }, 403);
   const { data: post, error: postError } = await admin.from("video_posts").select("*").eq("id", postId).maybeSingle();
   if (postError || !post) return json({ error: "post_not_found" }, 404);
   if (post.user_id !== authData.user.id) return json({ error: "post_owner_only" }, 403);
