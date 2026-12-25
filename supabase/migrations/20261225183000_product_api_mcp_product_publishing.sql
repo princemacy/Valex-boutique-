@@ -552,7 +552,7 @@ RETURNS jsonb
 LANGUAGE sql
 SECURITY DEFINER
 SET search_path = pg_catalog, public, private
-AS $
+AS $api_key_lookup$
   SELECT jsonb_build_object(
     'id',k.id,'owner_id',k.owner_id,'key_prefix',k.key_prefix,
     'scopes',k.scopes,'rate_limit_per_minute',k.rate_limit_per_minute,
@@ -566,7 +566,7 @@ AS $
       WHERE p.id=k.owner_id AND p.is_blocked=false
     )
   LIMIT 1
-$;
+$api_key_lookup$;
 
 REVOKE ALL ON FUNCTION public.valex_product_api_product_create(uuid,uuid,text,jsonb) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.valex_product_api_media_claim(uuid,uuid,text,text,bigint,text,integer,integer) FROM PUBLIC,anon,authenticated;
