@@ -62,6 +62,23 @@ test("REST and MCP expose draft creation, photo moderation and owner-only public
   assert.match(api, /products:publish/);
 });
 
+test("MCP supports stateless 2026-07-28 discovery, mandatory metadata headers and legacy compatibility", () => {
+  assert.match(api, /MCP_CURRENT="2026-07-28"/);
+  assert.match(api, /MCP_LEGACY="2025-03-26"/);
+  assert.match(api, /server\/discover/);
+  assert.match(api, /mcp-method/);
+  assert.match(api, /mcp-name/);
+  assert.match(api, /io\.modelcontextprotocol\/protocolVersion/);
+  assert.match(api, /io\.modelcontextprotocol\/clientCapabilities/);
+  assert.match(api, /-32020/);
+  assert.match(api, /-32022/);
+  assert.match(api, /resultType:"complete"/);
+  assert.match(api, /cacheScope:"private"/);
+  assert.match(api, /protocolVersion:MCP_LEGACY/);
+  assert.match(docs, /2026-07-28/);
+  assert.match(docs, /server\\?\/discover|server\/discover/);
+});
+
 test("approved ambassadors see API/MCP access and their delegated shop identifiers", () => {
   assert.match(ambassador, /valex-ambassador-api-link/);
   assert.match(ambassador, /#\/espace-partenaires\/api/);
