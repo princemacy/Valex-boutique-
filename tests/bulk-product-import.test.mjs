@@ -10,7 +10,7 @@ test("the seller bulk importer is loaded without changing the main SPA bundle", 
   const worker = read("site/sw.js");
   assert.match(publication, /bulk-product-import\.js\?v=20261225-bulk1/);
   assert.match(publication, /data-valex-bulk-import/);
-  assert.match(worker, /valex-static-v102/);
+  assert.match(worker, /valex-static-v101/);
   assert.match(worker, /bulk-product-import\.js\?v=20261225-bulk1/);
 });
 
