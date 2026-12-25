@@ -19,6 +19,35 @@ test("la publication ne demande ni frais ni paiement et ne publie qu'en dernier"
   assert.ok(js.indexOf('from("product_images").insert') < js.indexOf('update({ status: "published"'));
 });
 
+test("la langue de publication est vérifiée avant l'enregistrement selon la règle de la base", () => {
+  const js = read("site/publication-2-etapes.js");
+  const start = js.indexOf("function guessDescriptionLanguage(");
+  const end = js.indexOf("\\n\\n  async function view", start);
+  assert.ok(start >= 0 && end > start, "le détecteur de langue doit rester testable");
+  const detect = runInNewContext(js.slice(start, end) + "; guessDescriptionLanguage", {});
+  const french = "Apportez une touche d'élégance et de luminosité à votre garde-robe avec ce magnifique chemisier jaune moutarde pour femme. Sa coupe cintrée met délicatement la silhouette en valeur, tandis que son col classique, sa fermeture boutonnée sur le devant et ses manches longues avec poignets boutonnés lui donnent une finition soignée. Son design raffiné convient aussi bien aux tenues professionnelles qu'aux sorties et aux occasions élégantes.";
+  const creole = "Mwen renmen chemiz sa a paske li bèl anpil. Li gen koulè jòn ak bouton devan, epi li bon pou chak jou.";
+  assert.equal(detect(french), "fr");
+  assert.equal(detect(creole), "ht");
+  assert.match(js, /publish && !checkDescriptionLanguage\\(\\)/);
+  assert.match(js, /description_not_creole/);
+  assert.match(js, /Appuyez sur « Rédiger en kreyòl avec l’IA »/);
+});
+
+test("le bouton Aperçu est supprimé et Publier dispose de plus de largeur", () => {
+  const js = read("site/publication-2-etapes.js");
+  assert.doesNotMatch(js, /p2-view|p2-preview|Aperçu/);
+  assert.match(js, /\\.p2-actions #p2-next\\{flex:1\\.55/);
+  assert.match(js, /id="p2-next"/);
+});
+
+test("la nouvelle version du formulaire est chargée par la page et le service worker", () => {
+  const html = read("site/index.html");
+  const worker = read("site/sw.js");
+  assert.match(html, /publication-2-etapes\\.js\\?v=20261225-creole-publish1/);
+  assert.match(worker, /publication-2-etapes\\.js\\?v=20261225-creole-publish1/);
+});
+
 test("avec des variantes, le prix du haut est grisé et chaque variante porte son prix", () => {
   const form = readFileSync(new URL("../site/publication-2-etapes.js", import.meta.url), "utf8");
   assert.ok(form.includes('$("#p2-price").disabled = !!list.length'));
