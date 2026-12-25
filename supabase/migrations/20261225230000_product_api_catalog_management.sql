@@ -179,7 +179,7 @@ BEGIN
   IF p_limit IS NULL OR p_limit<1 OR p_limit>100 OR p_offset IS NULL OR p_offset<0 OR p_offset>100000 THEN
     RAISE EXCEPTION 'Pagination invalide.' USING ERRCODE='22023';
   END IF;
-  IF p_status IS NOT NULL AND p_status NOT IN ('all','draft','published','pending','rejected','archived') THEN
+  IF p_status IS NOT NULL AND p_status NOT IN ('all','draft','published','suspended') THEN
     RAISE EXCEPTION 'Filtre de statut invalide.' USING ERRCODE='22023';
   END IF;
 
@@ -212,7 +212,8 @@ BEGIN
   FROM (
     SELECT p.id AS product_id,p.public_code AS product_code,p.title,p.description,
       p.category_id,p.condition,p.status::text AS status,p.base_price_cents,
-      p.compare_at_cents,p.has_variants,p.product_type,p.sell_unit,p.stock,
+      p.compare_at_cents,p.has_variants,p.product_type,p.sell_unit,
+      coalesce((SELECT sum(vs.stock) FROM public.product_variants vs WHERE vs.product_id=p.id),0) AS stock,
       p.minimum_order_quantity,p.created_at,p.updated_at,
       coalesce((
         SELECT jsonb_agg(jsonb_build_object(
