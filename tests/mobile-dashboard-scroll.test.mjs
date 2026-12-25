@@ -45,8 +45,8 @@ test("la feuille de style partenaire est bien versionnée dans les trois points 
   assert.ok(html.includes(asset), "le HTML doit charger la nouvelle feuille de style");
   assert.ok(sw.includes(asset), "le service worker doit précacher la nouvelle feuille de style");
   assert.ok(worker.includes(asset), "le Worker doit embarquer la même version du service worker");
-  assert.ok(sw.includes("valex-static-v103"));
-  assert.ok(worker.includes("valex-static-v103"));
+  assert.ok(sw.includes("valex-static-v104"));
+  assert.ok(worker.includes("valex-static-v104"));
   assert.doesNotMatch(sw, /valex-static-v102|partner-dashboard\.css\?v=20261215-negotiation2/);
 });
 
