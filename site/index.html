@@ -5166,7 +5166,7 @@ Object.assign(V,{
       '<div id="sugg" class="search-suggestions"'+(initial&&activeTab==='p'?'':' hidden')+'></div>'
     );
     const input=$('#q'),startPanel=$('#searchStart'),tabs=$('#stab'),bar=$('#lbar'),results=$('#lst'),suggest=$('#sugg');
-    let listingOptions=null,searchTimer=0,shopSeq=0,videoSeq=0,categorySeq=0;,categoryCatalogPromise=null
+    let listingOptions=null,searchTimer=0,shopSeq=0,videoSeq=0,categorySeq=0,categoryCatalogPromise=null;
     const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
     const filterTerm=value=>(String(value||'').normalize('NFKC').match(/[\p{L}\p{N}]+/gu)||[]).slice(0,12).join('%').slice(0,72);
     function categoryMatches(term){
