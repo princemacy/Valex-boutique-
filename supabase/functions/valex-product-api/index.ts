@@ -131,6 +131,12 @@ async function publishProduct(key:any,productId:string){
   error.code==="42501"?"product_publish_forbidden":"product_publish_failed",error.code==="42501"?403:409);
  return{status:200,body:data};
 }
+async function listShops(key:any){
+ const{data,error}=await admin.rpc("valex_product_api_shop_list",{p_api_key_id:key.id});
+ if(error)return apiError(String(error.message||"Lecture des boutiques refusée").slice(0,220),
+  error.code==="42501"?"shop_list_forbidden":"shop_list_failed",error.code==="42501"?403:400);
+ return{status:200,body:data};
+}
 async function listProducts(key:any,shopId:string,status:string|null,query:string,limit:number,offset:number){
  if(!/^[0-9a-f-]{36}$/i.test(shopId))return apiError("Identifiant de boutique invalide.","invalid_shop_id");
  if(status!==null&&!["all","draft","published","suspended"].includes(status))return apiError("Filtre de statut invalide.","invalid_product_status");
@@ -235,6 +241,12 @@ function availableTools(k:any){
   annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},
   inputSchema:{type:"object",properties:{product_code:{type:"string",pattern:"^[0-9]{10}$"}},required:["product_code"],additionalProperties:false}
  });
+ if(k.scopes.some((x:string)=>["mcp:products:read","products:read:delegated","mcp:products:write","products:create","products:update","products:delete","media:upload","media:delete","products:publish"].includes(x)))tools.push({
+  name:"valex_shop_list",title:"Lister mes boutiques autorisées",
+  description:"Retourne uniquement les boutiques accessibles à cette clé, avec leur identifiant destiné aux appels API/MCP et les capacités réellement accordées dans chaque boutique. Les coordonnées personnelles et les données financières ne sont jamais incluses.",
+  annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},
+  inputSchema:{type:"object",properties:{},additionalProperties:false}
+ });
  if(k.scopes.some((x:string)=>["products:read:delegated","mcp:products:read"].includes(x)))tools.push({
   name:"valex_product_list",title:"Lister les produits d’une boutique",
   description:"Liste les produits de la boutique autorisée, avec identifiants, codes, statuts, prix, stocks et variantes. La lecture des brouillons dépend des droits du propriétaire ou de la délégation active.",
@@ -310,7 +322,9 @@ function availableTools(k:any){
 }
 async function runMcpTool(name:string,args:any,k:any){
  let found:any=null;
- if(name==="valex_product_list"&&k.scopes.some((x:string)=>["products:read:delegated","mcp:products:read"].includes(x))){
+ if(name==="valex_shop_list"&&k.scopes.some((x:string)=>["mcp:products:read","products:read:delegated","mcp:products:write","products:create","products:update","products:delete","media:upload","media:delete","products:publish"].includes(x))){
+  found=await listShops(k);await log(k,null,"mcp:valex_shop_list",found.status);
+ }else if(name==="valex_product_list"&&k.scopes.some((x:string)=>["products:read:delegated","mcp:products:read"].includes(x))){
   found=await listProducts(k,String(args.shop_id||""),args.status??null,String(args.query||""),Number(args.limit??20),Number(args.offset??0));
   await log(k,null,"mcp:valex_product_list",found.status);
  }else if(name==="valex_product_lookup"&&(k.scopes.includes("mcp:products:read")||k.scopes.includes("products:read:delegated"))){
@@ -442,6 +456,10 @@ Deno.serve(async(r:Request)=>{const o=r.headers.get("origin"),u=new URL(r.url),p
  let body:any=null;try{body=JSON.parse(new TextDecoder().decode(bodyBytes));}catch(_){return fail("JSON invalide.",400,"invalid_json",o);}
  const idem=r.headers.get("idempotency-key")||"";
  const f=await createProduct(a.key,body,idem);await log(a.key,null,"rest:product_create",f.status);return out(f.body,f.status,o);
+}
+if(p==="/v1/shops"&&r.method==="GET"){
+ const a=await keyAuth(r,["products:read:public","products:read:owned","products:read:delegated","mcp:products:read","products:create","products:update","products:delete","media:upload","media:delete","mcp:products:write","products:publish"],o);if(a.response)return a.response;
+ const f=await listShops(a.key);await log(a.key,null,"rest:shop_list",f.status);return out(f.body,f.status,o);
 }
 const shopProductsMatch=p.match(/^\/v1\/shops\/([0-9a-f-]{36})\/products$/i);
 if(shopProductsMatch&&r.method==="GET"){
