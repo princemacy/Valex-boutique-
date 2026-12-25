@@ -286,7 +286,7 @@
   function tabsFor(mode) {
     return mode === "seller"
       ? [["overview","Vue d’ensemble"],["invite", "Inviter un partenaire"],["invitations","Invitations"],["requests","Demandes reçues"],["directory","Annuaire"],["history","Historique"],["collaborations","Collaborations"],["shops","Boutiques"],["commissions","Commissions"],["rules","Règles & accès"],["api","IA & API"]]
-      : [["overview","Vue d’ensemble"],["directory","Annuaire des boutiques"],["requests","Mes demandes"],["received","Invitations reçues"],["history","Historique"],["shops","Mes boutiques"],["contracts","Mes contrats"],["rights","Mes droits"],["catalogue","Catalogue"],["statistics","Statistiques"],["orders","Commandes"],["content","Contenu boutique"],["commissions","Commissions"]];
+      : [["overview","Vue d’ensemble"],["directory","Annuaire des boutiques"],["requests","Mes demandes"],["received","Invitations reçues"],["history","Historique"],["shops","Mes boutiques"],["contracts","Mes contrats"],["rights","Mes droits"],["catalogue","Catalogue"],["statistics","Statistiques"],["orders","Commandes"],["content","Contenu boutique"],["api","IA & API"],["commissions","Commissions"]];
   }
   function renderNav(page, modes) {
     const modeRow = add(page, el("div", null, "partner-toolbar"));
@@ -981,9 +981,9 @@
     const body = card(host, "VAlex Product Intelligence", "Un identifiant permanent pour chaque produit, et des accès IA contrôlés par votre compte.");
     const API = "https://amigpgmtbyfobbcjlave.supabase.co/functions/v1/valex-product-api";
     const endpoints = add(body, el("div", null, "partner-api-endpoints"));
-    add(endpoints, el("p", "API REST : " + API + "/v1/products/{code}", "partner-muted"));
-    add(endpoints, el("p", "Serveur MCP : " + API + "/mcp", "partner-muted"));
-    add(endpoints, el("p", "Clés privées, révocables, cinq clés actives maximum et 60 requêtes/minute par clé.", "partner-muted"));
+    add(endpoints, el("p", "API REST : " + API + "/v1/products/{code} · création : POST /v1/products · photos : POST /v1/products/{id}/images", "partner-muted"));
+    add(endpoints, el("p", "Serveur MCP : " + API + "/mcp · recherche, création de brouillons et ajout de photos.", "partner-muted"));
+    add(endpoints, el("p", "Clés privées, révocables, cinq clés actives maximum et 60 requêtes/minute par clé. Les photos sont contrôlées; les partenaires créent des brouillons que le propriétaire publie.", "partner-muted"));
     async function request(path, method = "GET", payload) {
       const sr = await client.auth.getSession(), session = sr && sr.data && sr.data.session;
       if (!session || !session.access_token) throw new Error("Votre session a expiré. Reconnectez-vous.");
@@ -993,11 +993,23 @@
       return data;
     }
     const products = card(body, "Codes de vos produits", "Copiez le code à dix chiffres pour demander à une IA de retrouver un produit.");
+    let shops = [];
     try {
       const shopsResult = await client.from("shops").select("id,name").eq("owner_id", S.user.id);
       if (shopsResult.error) throw shopsResult.error;
-      const shops = shopsResult.data || [];
-      if (!shops.length) empty(products, "Aucune boutique associée", "Créez ou activez une boutique pour obtenir les codes de ses produits.");
+      const ownShops = shopsResult.data || [];
+      const agreementShops = (S.data?.partnerShops || []).map(x => ({ id: x.id, name: x.name }));
+      const accessResult = await client.from("influencer_shop_access")
+        .select("shop_id,permissions,shops(id,name)")
+        .eq("influencer_id", S.user.id).eq("status", "active");
+      if (accessResult.error) throw accessResult.error;
+      const ambassadorShops = (accessResult.data || [])
+        .filter(x => Array.isArray(x.permissions) && x.permissions.includes("products.create") && x.permissions.includes("media.manage"))
+        .map(x => Array.isArray(x.shops) ? x.shops[0] : x.shops)
+        .filter(x => x && x.id);
+      const byId = new Map([...ownShops, ...agreementShops, ...ambassadorShops].map(x => [x.id, x]));
+      shops = [...byId.values()];
+      if (!shops.length) empty(products, "Aucune boutique accessible", "Une boutique qui vous appartient ou un propriétaire qui vous a accordé les droits de lecture, de création et de gestion des photos est nécessaire.");
       else {
         const ids = shops.map(x => x.id), names = Object.fromEntries(shops.map(x => [x.id, x.name]));
         const result = await client.from("products").select("id,public_code,title,status,shop_id,created_at").in("shop_id", ids).order("created_at", { ascending: false }).limit(200);
@@ -1016,6 +1028,22 @@
         });
       }
     } catch (e) { status(products, "Impossible de charger vos codes : " + safeError(e), "error"); }
+    const shopAccess = card(body, "Boutiques accessibles", "Ces identifiants sont nécessaires dans les appels REST ou dans l’outil MCP de création. Les droits du propriétaire sont revérifiés à chaque opération.");
+    if (shops.length) {
+      shops.forEach(shop => {
+        const item = add(shopAccess, el("article", null, "partner-record"));
+        const top = add(item, el("div", null, "partner-record__top"));
+        const info = add(top, el("div", null, "partner-record__identity"));
+        add(info, el("strong", shop.name || "Boutique VAlex"));
+        add(info, el("p", "Identifiant boutique : " + shop.id, "partner-muted"));
+        add(top, button("Copier l’identifiant", "btn--quiet", async () => {
+          try { await navigator.clipboard.writeText(String(shop.id)); status(shopAccess, "Identifiant de boutique copié.", "success"); }
+          catch (_) { status(shopAccess, "Copie indisponible. Sélectionnez l’identifiant affiché.", "warning"); }
+        }));
+      });
+    } else {
+      empty(shopAccess, "Aucune boutique accessible", "L’accès API de création s’active uniquement après accord du propriétaire.");
+    }
     const keysCard = card(body, "Clés d’accès IA", "Créez une clé par intégration et révoquez-la dès que nécessaire.");
     const form = add(keysCard, el("div", null, "partner-api-key-form")), label = add(form, el("input"));
     label.type = "text"; label.maxLength = 64; label.placeholder = "Nom de la clé (ex. clé personnelle)"; label.setAttribute("aria-label", "Nom de la clé API");
@@ -1025,6 +1053,8 @@
     const restLabel = add(scopes, el("label", "Lecture des produits publics (REST)")), rest = add(restLabel, el("input")); rest.type = "checkbox"; rest.checked = true;
     const ownedLabel = add(scopes, el("label", "Accès à mes brouillons et photos privées (mes boutiques uniquement)")), owned = add(ownedLabel, el("input")); owned.type = "checkbox"; owned.checked = false;
     const mcpLabel = add(scopes, el("label", "Connexion MCP pour les IA compatibles")), mcp = add(mcpLabel, el("input")); mcp.type = "checkbox"; mcp.checked = true;
+    const writeLabel = add(scopes, el("label", "Autoriser l’IA à créer des brouillons et à envoyer des photos contrôlées")), write = add(writeLabel, el("input")); write.type = "checkbox"; write.checked = false;
+    const publishLabel = add(scopes, el("label", "Autoriser la publication depuis mes propres boutiques (propriétaire uniquement)")), publish = add(publishLabel, el("input")); publish.type = "checkbox"; publish.checked = false;
     const feedback = add(keysCard, el("p", "", "partner-form-feedback")), list = add(keysCard, el("div", null, "partner-api-key-list"));
     async function loadKeys() {
       list.replaceChildren();
@@ -1049,7 +1079,10 @@
       create.disabled = true; feedback.textContent = "Création sécurisée de la clé…";
       try {
         const selected = []; if (rest.checked) selected.push("products:read:public"); if (owned.checked) selected.push("products:read:owned"); if (mcp.checked) selected.push("mcp:products:read");
+        if (write.checked) selected.push("products:create","media:upload","mcp:products:write");
+        if (publish.checked) selected.push("products:publish");
         if (!selected.length) throw new Error("Sélectionnez au moins une autorisation.");
+        if (publish.checked && !write.checked) throw new Error("La publication nécessite aussi l’autorisation de créer les fiches et leurs photos.");
         const result = await request("/v1/keys", "POST", { label: label.value, scopes: selected, expires_in_days: Number(expiry.value) || null });
         const reveal = add(keysCard, el("div", null, "partner-api-key-reveal"));
         add(reveal, el("strong", "Votre clé privée — affichée une seule fois")); add(reveal, el("code", result.key));
@@ -1485,7 +1518,7 @@
         else if (S.tab === "history") renderPartnerHistory(view, S.data);
         else if (S.tab === "apk") renderPartnerApk(view).catch(e => status(view, "APK indisponible : " + safeError(e), "error"));
         else if (S.tab === "rules" && S.mode === "seller") renderRules(view);
-        else if (S.tab === "api" && S.mode === "seller") renderApiAccess(view, client).catch(e => status(view, "Espace IA & API indisponible : " + safeError(e), "error"));
+        else if (S.tab === "api") renderApiAccess(view, client).catch(e => status(view, "Espace IA & API indisponible : " + safeError(e), "error"));
         else renderOverview(view, S.data);
         if (window.VAlexLocale) window.VAlexLocale.refresh();
       };

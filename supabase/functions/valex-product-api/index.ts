@@ -1,22 +1,143 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 const SUPABASE_URL=Deno.env.get("SUPABASE_URL")!, SERVICE=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, ANON=Deno.env.get("SUPABASE_ANON_KEY")||Deno.env.get("SUPABASE_PUBLISHABLE_KEY")||"";
-const admin=createClient(SUPABASE_URL,SERVICE,{auth:{persistSession:false}}), SCOPES=["products:read:public","products:read:owned","mcp:products:read"], MCP="2025-03-26";
-function cors(o:string|null){return{"Access-Control-Allow-Origin":o&&/^https:\/\/(www\.)?valexboutique\.store$/.test(o)?o:"https://valexboutique.store","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-valex-api-key, mcp-protocol-version","Access-Control-Allow-Methods":"GET, POST, DELETE, OPTIONS","Access-Control-Expose-Headers":"Mcp-Session-Id, WWW-Authenticate","Vary":"Origin"}}
+const admin=createClient(SUPABASE_URL,SERVICE,{auth:{persistSession:false}}), SCOPES=["products:read:public","products:read:owned","mcp:products:read","products:create","media:upload","mcp:products:write","products:publish"], MCP_LEGACY="2025-03-26", MCP_CURRENT="2026-07-28";
+const MAX_PRODUCT_IMAGE_BYTES=3*1024*1024;
+const IMAGE_TYPES:Record<string,string>={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"};
+function cors(o:string|null){return{"Access-Control-Allow-Origin":o&&/^https:\/\/(www\.)?valexboutique\.store$/.test(o)?o:"https://valexboutique.store","Access-Control-Allow-Headers":"authorization, apikey, content-type, accept, x-valex-api-key, mcp-protocol-version, mcp-method, mcp-name, idempotency-key","Access-Control-Allow-Methods":"GET, POST, DELETE, OPTIONS","Access-Control-Expose-Headers":"Mcp-Session-Id, WWW-Authenticate","Vary":"Origin"}}
 function out(d:unknown,s=200,o:string|null=null,h:Record<string,string>={}){return new Response(JSON.stringify(d),{status:s,headers:{...cors(o),...h,"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}})}
 function fail(m:string,s:number,c:string,o:string|null){return out({error:{message:m,code:c}},s,o)}
 function bearer(r:Request){return(r.headers.get("authorization")||"").match(/^Bearer\s+(.+)$/i)?.[1]||""}
 function b64(b:Uint8Array){let s="";for(const x of b)s+=String.fromCharCode(x);return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"")}
-async function hash(v:string){const d=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(v));return[...new Uint8Array(d)].map(x=>x.toString(16).padStart(2,"0")).join("")}
+async function hash(v:string){const encoded=new TextEncoder().encode(v),copy=new Uint8Array(encoded.byteLength);copy.set(encoded);const d=await crypto.subtle.digest("SHA-256",copy.buffer);return[...new Uint8Array(d)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 async function user(r:Request){const t=bearer(r);if(!ANON||!t||t.startsWith("vax_live_"))return null;const c=createClient(SUPABASE_URL,ANON,{auth:{persistSession:false,autoRefreshToken:false},global:{headers:{Authorization:"Bearer "+t}}});const{data,error}=await c.auth.getUser(t);return error?null:data.user||null}
 async function keyAuth(r:Request,scope:string|string[],o:string|null){const raw=r.headers.get("x-valex-api-key")||bearer(r);if(!/^vax_live_[A-Za-z0-9_-]{40,60}$/.test(raw))return{response:fail("Clé API absente ou invalide.",401,"invalid_api_key",o)};const{data:k,error}=await admin.rpc("valex_product_api_key_lookup",{p_key_hash:await hash(raw)});if(error||!k)return{response:fail("Clé API absente ou invalide.",401,"invalid_api_key",o)};const required=Array.isArray(scope)?scope:[scope];if(!Array.isArray(k.scopes)||!required.some(x=>k.scopes.includes(x)))return{response:fail("Autorisation insuffisante.",403,"insufficient_scope",o)};const{data:ok,error:e}=await admin.rpc("valex_product_api_consume_rate_limit",{p_api_key_id:k.id,p_limit:k.rate_limit_per_minute});if(e||ok!==true)return{response:fail("Limite de requêtes atteinte. Réessayez dans une minute.",429,"rate_limit_exceeded",o)};await admin.rpc("valex_product_api_key_touch",{p_key_id:k.id});return{key:k}}
 async function log(k:any,c:string|null,e:string,s:number){try{await admin.rpc("valex_product_api_log",{p_api_key_id:k.id,p_owner_id:k.owner_id,p_product_code:c,p_endpoint:e,p_http_status:s})}catch(_){}}
+async function shaBytes(bytes:Uint8Array){const copy=new Uint8Array(bytes.byteLength);copy.set(bytes);const d=await crypto.subtle.digest("SHA-256",copy.buffer);return[...new Uint8Array(d)].map(x=>x.toString(16).padStart(2,"0")).join("")}
+function validImageSignature(bytes:Uint8Array,mime:string){
+ if(mime==="image/jpeg")return bytes.length>=3&&bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff;
+ if(mime==="image/png")return bytes.length>=8&&[0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a].every((x,i)=>bytes[i]===x);
+ if(mime==="image/webp")return bytes.length>=12&&String.fromCharCode(...bytes.subarray(0,4))==="RIFF"&&String.fromCharCode(...bytes.subarray(8,12))==="WEBP";
+ return false;
+}
+function jsonPayload(value:unknown){return value!==null&&typeof value==="object"&&!Array.isArray(value)}
+async function readBounded(r:Request,limit:number):Promise<Uint8Array|null>{
+ const reader=r.body?.getReader();if(!reader)return null;
+ const chunks:Uint8Array[]=[];let total=0;
+ try{
+  while(true){
+   const part=await reader.read();if(part.done)break;
+   const chunk=part.value as Uint8Array;total+=chunk.byteLength;
+   if(total>limit){await reader.cancel();return null;}
+   chunks.push(chunk);
+  }
+ }catch(_){return null;}
+ const output=new Uint8Array(total);let offset=0;
+ for(const chunk of chunks){output.set(chunk,offset);offset+=chunk.byteLength;}
+ return output;
+}
+function apiError(message:string,code:string,status=400){return{status,body:{error:{message,code}}}}
+async function createProduct(key:any,payload:any,idempotencyKey:string){
+ if(!jsonPayload(payload))return apiError("Le corps doit être un objet JSON.","invalid_product_payload");
+ if(!/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey||""))return apiError("Ajoutez un en-tête Idempotency-Key unique (8 à 128 caractères).","idempotency_key_required");
+ const allowed=["shop_id","title","description","category_id","base_price_cents","stock","condition","audience","occasions","age_group","kid_gender","plus_size","barcode","sell_unit","units_per_pack","minimum_order_quantity","max_per_buyer","piece_mode","included_pieces","delivery_scope","delivery_departments","product_type","color_label","search_tags"];
+ if(Object.keys(payload).some(x=>!allowed.includes(x)))return apiError("Un ou plusieurs champs ne sont pas autorisés.","invalid_product_fields");
+ const title=String(payload.title||"").trim(),description=String(payload.description||"").trim();
+ const price=Number(payload.base_price_cents),stock=payload.stock===undefined?1:Number(payload.stock);
+ if(title.length<2||title.length>160||description.length<2||description.length>3000||
+   !/^[0-9a-f-]{36}$/i.test(String(payload.category_id||""))||
+   !Number.isSafeInteger(price)||price<=0||!Number.isSafeInteger(stock)||stock<0||stock>1000000){
+  return apiError("Titre, description, catégorie, prix ou stock invalide.","invalid_product_payload");
+ }
+ const shopId=String(payload.shop_id||"");
+ if(!/^[0-9a-f-]{36}$/i.test(shopId))return apiError("shop_id est requis et doit désigner une boutique VAlex.","invalid_shop_id");
+ const clean={...payload,title,description,base_price_cents:price,stock};
+ delete clean.shop_id;
+ const{data,error}=await admin.rpc("valex_product_api_product_create",{
+  p_api_key_id:key.id,p_shop_id:shopId,
+  p_idempotency_key:idempotencyKey,p_payload:clean
+ });
+ if(error)return apiError(/autorisé|autorisation|boutique|permission|bloqué/i.test(error.message||"")?"Cette clé ou ce compte n’est pas autorisé à créer un produit dans cette boutique.":"La création du brouillon a échoué : "+String(error.message||"erreur serveur").slice(0,180),
+  error.code==="42501"?"product_create_forbidden":"product_create_failed",error.code==="42501"?403:400);
+ return{status:201,body:data};
+}
+async function addProductImage(key:any,productId:string,bytes:Uint8Array,mime:string){
+ if(!/^[0-9a-f-]{36}$/i.test(productId))return apiError("Identifiant de produit invalide.","invalid_product_id");
+ const ext=IMAGE_TYPES[mime];
+ if(!ext)return apiError("Format photo refusé. Utilisez JPEG, PNG ou WebP.","unsupported_image_type");
+ if(!bytes.length||bytes.length>MAX_PRODUCT_IMAGE_BYTES)return apiError("La photo doit peser au maximum 3 Mo.","image_size_invalid",413);
+ if(!validImageSignature(bytes,mime))return apiError("Le contenu du fichier ne correspond pas à son format déclaré.","image_signature_mismatch");
+ const path=key.owner_id+"/"+crypto.randomUUID()+"."+ext;
+ const{data:assetId,error:claimError}=await admin.rpc("valex_product_api_media_claim",{
+  p_api_key_id:key.id,p_product_id:productId,p_path:path,p_mime:mime,
+  p_bytes:bytes.length,p_sha256:await shaBytes(bytes),p_width:null,p_height:null
+ });
+ if(claimError||!assetId)return apiError("Réservation de la photo refusée : "+String(claimError?.message||"média indisponible").slice(0,160),
+  "media_claim_failed",claimError?.code==="42501"?403:400);
+ const{error:uploadError}=await admin.storage.from("media-staging").upload(path,bytes,{
+  contentType:mime,cacheControl:"31536000",upsert:false
+ });
+ if(uploadError){
+  await admin.rpc("valex_product_api_media_release",{p_api_key_id:key.id,p_asset_id:assetId,p_reason:"Échec du téléversement API."});
+  return apiError("Le téléversement de la photo a échoué.","media_upload_failed",503);
+ }
+ const{error:attachError}=await admin.rpc("valex_product_api_media_attach",{
+  p_api_key_id:key.id,p_asset_id:assetId,p_product_id:productId
+ });
+ if(attachError){
+  await admin.storage.from("media-staging").remove([path]);
+  await admin.rpc("valex_product_api_media_release",{p_api_key_id:key.id,p_asset_id:assetId,p_reason:"Échec du rattachement au produit."});
+  return apiError("Impossible de rattacher la photo à ce produit.","media_attach_failed",403);
+ }
+ let moderation:any=null;
+ try{
+  const response=await fetch(SUPABASE_URL+"/functions/v1/valex-auto-moderate",{
+   method:"POST",
+   headers:{"Authorization":"Bearer "+SERVICE,"apikey":SERVICE,"Content-Type":"application/json","x-valex-api-key":key.raw_key},
+   body:JSON.stringify({assetId})
+  });
+  moderation=await response.json().catch(()=>null);
+  if(!response.ok)throw new Error("moderation_http_"+response.status);
+ }catch(_){
+  return{status:202,body:{object:"valex.product_image",asset_id:assetId,status:"quarantined",published:false,
+   message:"La photo a été reçue. Le contrôle automatique est temporairement indisponible; le produit reste en brouillon."}};
+ }
+ if(moderation?.published!==true||moderation?.status!=="published"){
+  return{status:202,body:{object:"valex.product_image",asset_id:assetId,status:moderation?.status||"quarantined",
+   published:false,reason:String(moderation?.reason||moderation?.code||"Contrôle en attente").slice(0,240),
+   message:"La photo n’est pas approuvée. Le produit reste en brouillon."}};
+ }
+ const{data:existing,error:existingError}=await admin.from("product_images").select("position").eq("product_id",productId).order("position",{ascending:false}).limit(1);
+ if(existingError){
+  await admin.storage.from("product-images").remove([path]);
+  await admin.rpc("valex_product_api_media_release",{p_api_key_id:key.id,p_asset_id:assetId,p_reason:"Lecture de la galerie impossible après modération."});
+  return apiError("Photo contrôlée, mais l’enregistrement de sa position a échoué. Contactez l’assistance.","product_image_index_failed",503);
+ }
+ const position=(existing?.[0]?.position??-1)+1;
+ const{error:imageError}=await admin.from("product_images").insert({
+  product_id:productId,storage_path:path,position,is_primary:position===0,color:null,variant_id:null
+ });
+ if(imageError){
+  await admin.storage.from("product-images").remove([path]);
+  await admin.rpc("valex_product_api_media_release",{p_api_key_id:key.id,p_asset_id:assetId,p_reason:"Enregistrement de la photo approuvée impossible."});
+  return apiError("La photo a été contrôlée mais n’a pas pu être associée à la fiche.","product_image_save_failed",503);
+ }
+ return{status:201,body:{object:"valex.product_image",asset_id:assetId,status:"approved",published:true,
+  image_url:admin.storage.from("product-images").getPublicUrl(path).data.publicUrl,position}};
+}
+async function publishProduct(key:any,productId:string){
+ if(!/^[0-9a-f-]{36}$/i.test(productId))return apiError("Identifiant de produit invalide.","invalid_product_id");
+ const{data,error}=await admin.rpc("valex_product_api_product_publish",{p_api_key_id:key.id,p_product_id:productId});
+ if(error)return apiError(String(error.message||"Publication refusée").slice(0,220),
+  error.code==="42501"?"product_publish_forbidden":"product_publish_failed",error.code==="42501"?403:409);
+ return{status:200,body:data};
+}
 async function lookup(code:string,key:any){
  if(!/^\d{10}$/.test(code))return{status:400,body:{error:{code:"invalid_product_code",message:"Le code produit doit contenir exactement dix chiffres."}}};
  const{data:p,error}=await admin.from("products").select("id,public_code,shop_id,category_id,title,description,condition,status,base_price_cents,compare_at_cents,has_variants,audience,occasions,age_group,kid_gender,plus_size,color_label,sell_unit,units_per_pack,max_per_buyer,published_at").eq("public_code",code).eq("is_demo",false).maybeSingle();
  if(error)return{status:503,body:{error:{code:"catalog_unavailable",message:"Le catalogue VAlex est momentanément indisponible."}}};
  if(!p)return{status:404,body:{error:{code:"product_not_found",message:"Aucun produit accessible ne correspond à ce code."}}};
  const ownedScope=Array.isArray(key?.scopes)&&key.scopes.includes("products:read:owned");
- const publicScope=Array.isArray(key?.scopes)&&key.scopes.includes("products:read:public");
+ const publicScope=Array.isArray(key?.scopes)&&(key.scopes.includes("products:read:public")||key.scopes.includes("mcp:products:read"));
  const shopResult=await admin.from("shops").select("id,owner_id,name,slug,activity,description,city,department,logo_url,is_verified,status,is_active").eq("id",p.shop_id).maybeSingle();
  if(shopResult.error||!shopResult.data)return{status:404,body:{error:{code:"product_not_found",message:"Ce produit n’est pas actuellement accessible."}}};
  const shop=shopResult.data,isOwner=shop.owner_id===key?.owner_id,isPublished=p.status==="published";
@@ -44,9 +165,193 @@ async function lookup(code:string,key:any){
 }
 async function keys(r:Request,path:string,o:string|null){const u=await user(r);if(!u)return fail("Connectez-vous à VAlex pour gérer vos clés API.",401,"authentication_required",o);const id=path.match(/^\/v1\/keys\/([0-9a-f-]{36})$/i)?.[1];
  if(r.method==="GET"&&!id){const{data,error}=await admin.rpc("valex_product_api_key_list",{p_owner_id:u.id});return error?fail("Liste des clés indisponible.",503,"key_list_unavailable",o):out({keys:data||[]},200,o)}
- if(r.method==="POST"&&!id){const b=await r.json().catch(()=>({})),label=String(b.label||"").trim(),scopes=Array.isArray(b.scopes)?[...new Set(b.scopes)]:SCOPES;if(label.length<2||label.length>64)return fail("Le nom doit contenir de 2 à 64 caractères.",400,"invalid_label",o);if(!scopes.length||scopes.some((x:string)=>!SCOPES.includes(x))||!scopes.some((x:string)=>x==="products:read:public"||x==="products:read:owned"))return fail("Autorisations non valides.",400,"invalid_scopes",o);let exp=null;if(b.expires_in_days!==undefined&&b.expires_in_days!==null){const n=Number(b.expires_in_days);if(!Number.isInteger(n)||n<1||n>365)return fail("La durée doit être de 1 à 365 jours.",400,"invalid_expiry",o);exp=new Date(Date.now()+n*86400000).toISOString()}const raw="vax_live_"+b64(crypto.getRandomValues(new Uint8Array(32)));const{data,error}=await admin.rpc("valex_product_api_key_create",{p_owner_id:u.id,p_label:label,p_key_prefix:raw.slice(0,18),p_key_hash:await hash(raw),p_scopes:scopes,p_expires_at:exp});if(error){if(error.code==="23514")return fail("Limite de cinq clés actives atteinte.",409,"active_key_limit",o);if(error.code==="42501")return fail("Une boutique VAlex doit être associée au compte.",403,"shop_required",o);return fail("Création de clé impossible.",503,"key_creation_failed",o)}return out({key:raw,warning:"Copiez cette clé maintenant : elle ne sera plus affichée.",metadata:data},201,o)}
+ if(r.method==="POST"&&!id){const b:any=await r.json().catch(()=>({})),label=String(b.label||"").trim(),rawScopes:unknown[]=Array.isArray(b.scopes)?b.scopes:["products:read:public","mcp:products:read"];if(rawScopes.some(x=>typeof x!=="string"))return fail("Autorisations non valides.",400,"invalid_scopes",o);const scopes=[...new Set(rawScopes as string[])];if(label.length<2||label.length>64)return fail("Le nom doit contenir de 2 à 64 caractères.",400,"invalid_label",o);if(!scopes.length||scopes.some(x=>!SCOPES.includes(x))||!scopes.some(x=>["products:read:public","products:read:owned","mcp:products:read","products:create","mcp:products:write"].includes(x)))return fail("Autorisations non valides.",400,"invalid_scopes",o);let exp=null;if(b.expires_in_days!==undefined&&b.expires_in_days!==null){const n=Number(b.expires_in_days);if(!Number.isInteger(n)||n<1||n>365)return fail("La durée doit être de 1 à 365 jours.",400,"invalid_expiry",o);exp=new Date(Date.now()+n*86400000).toISOString()}const raw="vax_live_"+b64(crypto.getRandomValues(new Uint8Array(32)));const{data,error}=await admin.rpc("valex_product_api_key_create",{p_owner_id:u.id,p_label:label,p_key_prefix:raw.slice(0,18),p_key_hash:await hash(raw),p_scopes:scopes,p_expires_at:exp});if(error){if(error.code==="23514")return fail("Limite de cinq clés actives atteinte.",409,"active_key_limit",o);if(error.code==="42501")return fail("Une boutique VAlex doit être associée au compte.",403,"shop_required",o);return fail("Création de clé impossible.",503,"key_creation_failed",o)}return out({key:raw,warning:"Copiez cette clé maintenant : elle ne sera plus affichée.",metadata:data},201,o)}
  if(r.method==="DELETE"&&id){const{data,error}=await admin.rpc("valex_product_api_key_revoke",{p_owner_id:u.id,p_key_id:id});if(error)return fail("Révocation impossible.",503,"key_revocation_failed",o);return data?out({revoked:true,id},200,o):fail("Clé introuvable ou déjà révoquée.",404,"key_not_found",o)}
  return fail("Méthode non autorisée.",405,"method_not_allowed",o)}
-const result=(id:unknown,r:unknown)=>({jsonrpc:"2.0",id,result:r}),error=(id:unknown,c:number,m:string)=>({jsonrpc:"2.0",id,error:{code:c,message:m}});
-async function mcp(r:Request,k:any,o:string|null){const b=await r.json().catch(()=>null);if(!b||b.jsonrpc!=="2.0"||typeof b.method!=="string")return out(error(b?.id??null,-32600,"Invalid Request"),400,o);if(b.method.startsWith("notifications/"))return new Response(null,{status:202,headers:cors(o)});if(b.method==="initialize")return out(result(b.id,{protocolVersion:MCP,capabilities:{tools:{}},serverInfo:{name:"valex-product-intelligence",version:"1.0.0"},instructions:"Retrouvez les produits publiés VAlex par code numérique de dix chiffres. Seules les données publiques sont exposées."}),200,o,{"MCP-Protocol-Version":MCP});if(b.method==="ping")return out(result(b.id,{}),200,o);if(b.method==="tools/list")return out(result(b.id,{tools:k.scopes.includes("mcp:products:read")?[{name:"valex_product_lookup",description:"Retrouve un produit publié VAlex par son code de dix chiffres, ses images approuvées et le contexte public de sa boutique.",inputSchema:{type:"object",properties:{product_code:{type:"string",pattern:"^[0-9]{10}$"}},required:["product_code"],additionalProperties:false}}]:[]}),200,o);if(b.method==="tools/call"){if(b.params?.name!=="valex_product_lookup"||!k.scopes.includes("mcp:products:read"))return out(error(b.id,-32601,"Tool not found or not authorized"),200,o);const code=String(b.params?.arguments?.product_code||""),found=await lookup(code,k);await log(k,/^\d{10}$/.test(code)?code:null,"mcp:valex_product_lookup",found.status);return out(result(b.id,{content:[{type:"text",text:JSON.stringify(found.body)}],structuredContent:found.body,isError:found.status>=400}),200,o)}return out(error(b.id,-32601,"Method not found"),200,o)}
-Deno.serve(async(r:Request)=>{const o=r.headers.get("origin");if(r.method==="OPTIONS")return new Response(null,{status:204,headers:cors(o)});const u=new URL(r.url),parts=u.pathname.split("/").filter(Boolean),marker=parts.lastIndexOf("valex-product-api"),p=marker>=0?"/"+parts.slice(marker+1).join("/"):(u.pathname||"/");if((p==="/health"||p==="/")&&r.method==="GET")return out({service:"valex-product-intelligence",status:"ok",version:"1.0.0"},200,o);if(p==="/v1/keys"||p.startsWith("/v1/keys/"))return await keys(r,p,o);if(p.startsWith("/v1/products/")){if(r.method!=="GET")return fail("Utilisez GET.",405,"method_not_allowed",o);const a=await keyAuth(r,["products:read:public","products:read:owned"],o);if(a.response)return a.response;const code=p.split("/")[3]||"",f=await lookup(code,a.key);await log(a.key,/^\d{10}$/.test(code)?code:null,"rest:product_lookup",f.status);return out(f.body,f.status,o)}if(p==="/mcp"&&r.method==="POST"){const a=await keyAuth(r,"mcp:products:read",o);if(a.response)return a.response;return await mcp(r,a.key,o)}return fail("Route introuvable.",404,"not_found",o)});
+const result=(id:unknown,r:unknown)=>({jsonrpc:"2.0",id,result:r}),error=(id:unknown,c:number,m:string,data?:unknown)=>({jsonrpc:"2.0",id,error:{code:c,message:m,...(data===undefined?{}:{data})}});
+const MCP_VERSIONS=[MCP_CURRENT,MCP_LEGACY];
+const SERVER_INFO={name:"valex-product-publishing",version:"2.1.0"};
+const MCP_INSTRUCTIONS="VAlex : consultez les produits, préparez des brouillons dans les boutiques qui vous ont autorisé, ajoutez des photos contrôlées et demandez la publication. Les descriptions de produits doivent être rédigées en kreyòl ayisyen. Les brouillons créés par un ambassadeur ou un partenaire restent à publier par le propriétaire. Ne publiez jamais une fiche sans vérifier les détails, la description et les images.";
+function availableTools(k:any){
+ const tools:any[]=[];
+ if(k.scopes.includes("mcp:products:read"))tools.push({
+  name:"valex_product_lookup",
+  title:"Rechercher un produit VAlex",
+  description:"Retrouve un produit VAlex par son code de dix chiffres, ses images approuvées et le contexte public de sa boutique.",
+  annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},
+  inputSchema:{type:"object",properties:{product_code:{type:"string",pattern:"^[0-9]{10}$"}},required:["product_code"],additionalProperties:false}
+ });
+ if(k.scopes.includes("mcp:products:write"))tools.push(
+  {name:"valex_product_create",title:"Créer un brouillon produit",description:"Crée un brouillon dans une boutique où le compte de la clé détient products.create. Rédigez la description en kreyòl ayisyen. Ajoutez une photo approuvée avant de demander au propriétaire de publier. Ne publie jamais automatiquement.",annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false},inputSchema:{type:"object",properties:{
+   shop_id:{type:"string",format:"uuid"},title:{type:"string",minLength:2,maxLength:160},description:{type:"string",minLength:2,maxLength:3000},
+   category_id:{type:"string",format:"uuid"},base_price_cents:{type:"integer",minimum:1},stock:{type:"integer",minimum:0},
+   condition:{type:"string"},audience:{type:"string",enum:["femme","homme","enfant","mixte"]},product_type:{type:"string",enum:["physical","book","ebook","course"]},
+   sell_unit:{type:"string"},minimum_order_quantity:{type:"integer",minimum:1},idempotency_key:{type:"string",minLength:8,maxLength:128}
+  },required:["shop_id","title","description","category_id","base_price_cents","idempotency_key"],additionalProperties:false}},
+  {name:"valex_product_add_image",title:"Ajouter une photo contrôlée",description:"Envoie une seule image produit en base64. JPEG, PNG ou WebP; 3 Mo maximum. La photo passe par la modération VAlex et reste privée si elle n'est pas approuvée.",annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:false},inputSchema:{type:"object",properties:{
+   product_id:{type:"string",format:"uuid"},mime_type:{type:"string",enum:["image/jpeg","image/png","image/webp"]},
+   image_base64:{type:"string",minLength:32,maxLength:4194304}
+  },required:["product_id","mime_type","image_base64"],additionalProperties:false}}
+ );
+ if(k.scopes.includes("mcp:products:write")&&k.scopes.includes("products:publish"))tools.push({
+  name:"valex_product_publish",title:"Demander la publication propriétaire",description:"Publie un brouillon uniquement si la clé appartient au propriétaire de la boutique et si les validations VAlex ainsi qu'au moins une photo approuvée sont présentes.",
+  annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false},
+  inputSchema:{type:"object",properties:{product_id:{type:"string",format:"uuid"}},required:["product_id"],additionalProperties:false}
+ });
+ return tools;
+}
+function modernMcpError(id:unknown,code:number,message:string,data?:unknown,o:string|null=null){return out(error(id,code,message,data),400,o)}
+async function mcp(r:Request,k:any,o:string|null){
+ const requestBytes=await readBounded(r,4300000);
+ let b:any=null;
+ try{if(requestBytes)b=JSON.parse(new TextDecoder().decode(requestBytes));}catch(_){b=null;}
+ if(!b||b.jsonrpc!=="2.0"||typeof b.method!=="string")return out(error(b?.id??null,-32600,"Invalid Request"),400,o);
+ const protocolHeader=r.headers.get("mcp-protocol-version")||"";
+ const modern=protocolHeader===MCP_CURRENT;
+ const bodyMeta=b.params?._meta;
+ const bodyVersion=bodyMeta?.["io.modelcontextprotocol/protocolVersion"];
+ const headerMethod=r.headers.get("mcp-method")||"";
+ const headerName=r.headers.get("mcp-name")||"";
+ const accept=(r.headers.get("accept")||"").toLowerCase();
+ const notification=typeof b.id==="undefined";
+ const modernRequested=modern||b.method==="server/discover"||bodyVersion===MCP_CURRENT;
+ if(protocolHeader&&!MCP_VERSIONS.includes(protocolHeader)){
+  return modernMcpError(b.id??null,-32022,"Unsupported MCP protocol version.",{supportedVersions:MCP_VERSIONS},o);
+ }
+ if(modernRequested){
+  if(!protocolHeader||!headerMethod||(b.method==="tools/call"&&!headerName)){
+   return modernMcpError(b.id??null,-32020,"Missing required MCP HTTP headers.",undefined,o);
+  }
+  if(headerMethod!==b.method||(b.method==="tools/call"&&headerName!==String(b.params?.name||""))){
+   return modernMcpError(b.id??null,-32020,"MCP HTTP headers do not match the request body.",undefined,o);
+  }
+  if(protocolHeader!==MCP_CURRENT||(!notification&&protocolHeader!==bodyVersion)){
+   return modernMcpError(b.id??null,-32020,"MCP protocol version header does not match request metadata.",undefined,o);
+  }
+  if(!accept.includes("application/json")||!accept.includes("text/event-stream")){
+   return modernMcpError(b.id??null,-32020,"Accept must include application/json and text/event-stream.",undefined,o);
+  }
+  if(!notification&&(!bodyMeta||typeof bodyMeta["io.modelcontextprotocol/clientCapabilities"]!=="object"||
+     bodyMeta["io.modelcontextprotocol/clientCapabilities"]===null||
+     Array.isArray(bodyMeta["io.modelcontextprotocol/clientCapabilities"]))){
+   return modernMcpError(b.id??null,-32602,"Request _meta must include clientCapabilities.",undefined,o);
+  }
+ }
+ const isNotification=typeof b.id==="undefined";
+ if(isNotification){
+  if(String(b.method).startsWith("notifications/"))return new Response(null,{status:202,headers:cors(o)});
+  return new Response(null,{status:202,headers:cors(o)});
+ }
+ if(modern){
+  if(b.method==="server/discover"){
+   return out(result(b.id,{
+    resultType:"complete",
+    supportedVersions:MCP_VERSIONS,
+    capabilities:{tools:{}},
+    _meta:{"io.modelcontextprotocol/serverInfo":SERVER_INFO},
+    instructions:MCP_INSTRUCTIONS,
+    ttlMs:0,
+    cacheScope:"private"
+   }),200,o);
+  }
+  if(b.method==="tools/list"){
+   return out(result(b.id,{
+    resultType:"complete",
+    _meta:{"io.modelcontextprotocol/serverInfo":SERVER_INFO},
+    tools:availableTools(k),
+    ttlMs:0,
+    cacheScope:"private"
+   }),200,o);
+  }
+  if(b.method==="tools/call"){
+   const name=b.params?.name,args=b.params?.arguments||{};
+   if(!jsonPayload(args))return out(error(b.id,-32602,"Invalid params: arguments must be an object."),400,o);
+   let found:any=null;
+   if(name==="valex_product_lookup"&&k.scopes.includes("mcp:products:read")){
+    const code=String(args.product_code||"");found=await lookup(code,k);
+    await log(k,/^\d{10}$/.test(code)?code:null,"mcp:valex_product_lookup",found.status);
+   }else if(name==="valex_product_create"&&k.scopes.includes("mcp:products:write")){
+    const idem=String(args.idempotency_key||""),payload={...args};delete payload.idempotency_key;
+    found=await createProduct(k,payload,idem);
+    await log(k,null,"mcp:valex_product_create",found.status);
+   }else if(name==="valex_product_add_image"&&k.scopes.includes("mcp:products:write")){
+    const mime=String(args.mime_type||""),encoded=String(args.image_base64||"").replace(/^data:image\/(?:jpeg|png|webp);base64,/i,"").replace(/\s/g,"");
+    if(!IMAGE_TYPES[mime]||!/^[A-Za-z0-9+/]*={0,2}$/.test(encoded)||encoded.length>4194304||encoded.length%4!==0){
+     found=apiError("Image base64 ou type MIME invalide.","invalid_image_payload");
+    }else{
+     try{const binary=atob(encoded),bytes=Uint8Array.from(binary,c=>c.charCodeAt(0));found=await addProductImage(k,String(args.product_id||""),bytes,mime);}
+     catch(_){found=apiError("Décodage de la photo impossible.","invalid_image_payload");}
+    }
+    await log(k,null,"mcp:valex_product_add_image",found.status);
+   }else if(name==="valex_product_publish"&&k.scopes.includes("mcp:products:write")&&k.scopes.includes("products:publish")){
+    found=await publishProduct(k,String(args.product_id||""));
+    await log(k,null,"mcp:valex_product_publish",found.status);
+   }else{
+    return out(error(b.id,-32602,"Unknown tool or insufficient scope."),400,o);
+   }
+   return out(result(b.id,{resultType:"complete",_meta:{"io.modelcontextprotocol/serverInfo":SERVER_INFO},content:[{type:"text",text:JSON.stringify(found.body)}],structuredContent:found.body,isError:found.status>=400}),200,o);
+  }
+  if(b.method==="ping")return out(result(b.id,{resultType:"complete",_meta:{"io.modelcontextprotocol/serverInfo":SERVER_INFO}}),200,o);
+  return out(error(b.id,-32601,"Method not found"),404,o);
+ }
+ // Backwards-compatible 2025-03-26 endpoint and handshake.
+ if(b.method.startsWith("notifications/"))return new Response(null,{status:202,headers:cors(o)});
+ if(b.method==="initialize")return out(result(b.id,{
+  protocolVersion:MCP_LEGACY,capabilities:{tools:{}},serverInfo:SERVER_INFO,instructions:MCP_INSTRUCTIONS
+ }),200,o,{"MCP-Protocol-Version":MCP_LEGACY});
+ if(b.method==="ping")return out(result(b.id,{}),200,o);
+ if(b.method==="tools/list")return out(result(b.id,{tools:availableTools(k)}),200,o);
+ if(b.method==="tools/call"){
+  const name=b.params?.name,args=b.params?.arguments||{};
+  if(!jsonPayload(args))return out(error(b.id,-32602,"Invalid params: arguments must be an object."),200,o);
+  let found:any=null;
+  if(name==="valex_product_lookup"&&k.scopes.includes("mcp:products:read")){
+   const code=String(args.product_code||"");found=await lookup(code,k);
+   await log(k,/^\d{10}$/.test(code)?code:null,"mcp:valex_product_lookup",found.status);
+  }else if(name==="valex_product_create"&&k.scopes.includes("mcp:products:write")){
+   const idem=String(args.idempotency_key||""),payload={...args};delete payload.idempotency_key;
+   found=await createProduct(k,payload,idem);await log(k,null,"mcp:valex_product_create",found.status);
+  }else if(name==="valex_product_add_image"&&k.scopes.includes("mcp:products:write")){
+   const mime=String(args.mime_type||""),encoded=String(args.image_base64||"").replace(/^data:image\/(?:jpeg|png|webp);base64,/i,"").replace(/\s/g,"");
+   if(!IMAGE_TYPES[mime]||!/^[A-Za-z0-9+/]*={0,2}$/.test(encoded)||encoded.length>4194304||encoded.length%4!==0){found=apiError("Image base64 ou type MIME invalide.","invalid_image_payload");}
+   else{try{const binary=atob(encoded),bytes=Uint8Array.from(binary,c=>c.charCodeAt(0));found=await addProductImage(k,String(args.product_id||""),bytes,mime);}catch(_){found=apiError("Décodage de la photo impossible.","invalid_image_payload");}}
+   await log(k,null,"mcp:valex_product_add_image",found.status);
+  }else if(name==="valex_product_publish"&&k.scopes.includes("mcp:products:write")&&k.scopes.includes("products:publish")){
+   found=await publishProduct(k,String(args.product_id||""));await log(k,null,"mcp:valex_product_publish",found.status);
+  }else{return out(error(b.id,-32601,"Tool not found or not authorized"),200,o);}
+  return out(result(b.id,{content:[{type:"text",text:JSON.stringify(found.body)}],structuredContent:found.body,isError:found.status>=400}),200,o);
+ }
+ return out(error(b.id,-32601,"Method not found"),200,o);
+}
+Deno.serve(async(r:Request)=>{const o=r.headers.get("origin"),u=new URL(r.url),parts=u.pathname.split("/").filter(Boolean),marker=parts.lastIndexOf("valex-product-api"),p=marker>=0?"/"+parts.slice(marker+1).join("/"):(u.pathname||"/");if(p==="/mcp"&&o&&!/^https:\/\/(www\.)?valexboutique\.store$/i.test(o))return out({error:{message:"Origin non autorisée.",code:"origin_not_allowed"}},403,o);if(r.method==="OPTIONS")return new Response(null,{status:204,headers:cors(o)});if((p==="/health"||p==="/")&&r.method==="GET")return out({service:"valex-product-intelligence",status:"ok",version:"1.0.0"},200,o);if(p==="/v1/keys"||p.startsWith("/v1/keys/"))return await keys(r,p,o);if(p==="/v1/products"&&r.method==="POST"){
+ const a=await keyAuth(r,["products:create","mcp:products:write"],o);if(a.response)return a.response;
+ const contentType=(r.headers.get("content-type")||"").split(";")[0].trim().toLowerCase();
+ if(contentType!=="application/json")return fail("Utilisez Content-Type: application/json.",415,"unsupported_content_type",o);
+ const bodyBytes=await readBounded(r,32768);
+ if(!bodyBytes)return fail("Corps JSON absent ou trop volumineux (32 Ko maximum).",413,"request_body_too_large",o);
+ let body:any=null;try{body=JSON.parse(new TextDecoder().decode(bodyBytes));}catch(_){return fail("JSON invalide.",400,"invalid_json",o);}
+ const idem=r.headers.get("idempotency-key")||"";
+ const f=await createProduct(a.key,body,idem);await log(a.key,null,"rest:product_create",f.status);return out(f.body,f.status,o);
+}
+const imageMatch=p.match(/^\/v1\/products\/([0-9a-f-]{36})\/images$/i);
+if(imageMatch&&r.method==="POST"){
+ const a=await keyAuth(r,["products:create","mcp:products:write"],o);if(a.response)return a.response;
+ const mime=(r.headers.get("content-type")||"").split(";")[0].trim().toLowerCase();
+ if(!IMAGE_TYPES[mime])return fail("Format photo refusé. Utilisez JPEG, PNG ou WebP.",415,"unsupported_image_type",o);
+ const contentLength=Number(r.headers.get("content-length")||0);
+ if(contentLength>MAX_PRODUCT_IMAGE_BYTES)return fail("La photo doit peser au maximum 3 Mo.",413,"image_size_invalid",o);
+ const bytes=await readBounded(r,MAX_PRODUCT_IMAGE_BYTES);
+ if(!bytes)return fail("Photo vide ou supérieure à 3 Mo.",413,"image_size_invalid",o);
+ const f=await addProductImage({...a.key,raw_key:r.headers.get("x-valex-api-key")||bearer(r)},imageMatch[1],bytes,mime);await log(a.key,null,"rest:product_add_image",f.status);return out(f.body,f.status,o);
+}
+const publishMatch=p.match(/^\/v1\/products\/([0-9a-f-]{36})\/publish$/i);
+if(publishMatch&&r.method==="POST"){
+ const a=await keyAuth(r,"products:publish",o);if(a.response)return a.response;
+ const f=await publishProduct(a.key,publishMatch[1]);await log(a.key,null,"rest:product_publish",f.status);return out(f.body,f.status,o);
+}
+if(p.startsWith("/v1/products/")&&r.method==="GET"){const a=await keyAuth(r,["products:read:public","products:read:owned"],o);if(a.response)return a.response;const code=p.split("/")[3]||"",f=await lookup(code,a.key);await log(a.key,/^\\d{10}$/.test(code)?code:null,"rest:product_lookup",f.status);return out(f.body,f.status,o)}
+if(p==="/mcp"&&r.method==="POST"){
+ const a=await keyAuth(r,["mcp:products:read","mcp:products:write"],o);if(a.response)return a.response;
+ return await mcp(r,{...a.key,raw_key:r.headers.get("x-valex-api-key")||bearer(r)},o)
+}
+return fail("Route introuvable.",404,"not_found",o)});

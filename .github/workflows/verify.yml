@@ -67,6 +67,9 @@ jobs:
       - name: Vérifier les types de la fonction IA Supabase
         run: deno check --no-lock --node-modules-dir=auto supabase/functions/valex-ai/index.ts
 
+      - name: Vérifier les types de l’API REST et du serveur MCP VAlex
+        run: deno check --no-lock --node-modules-dir=auto supabase/functions/valex-product-api/index.ts
+
       - name: Vérifier les types du paiement Tranzak
         run: deno check --no-lock --node-modules-dir=auto supabase/functions/valex-tranzak/index.ts
 
