@@ -93,9 +93,23 @@ URL for MCP clients that support remote HTTP servers:
 
 \`https://amigpgmtbyfobbcjlave.supabase.co/functions/v1/valex-product-api/mcp\`
 
-Header:
+Header d'authentification :
 
 \`x-valex-api-key: vax_live_YOUR_KEY\`
+
+### Protocole actuel
+
+Le serveur prend en charge MCP \`2026-07-28\`, sans session persistante ni échange préalable \`initialize\`. Le client appelle \`server/discover\`, puis envoie chaque requête dans un POST indépendant.
+
+Chaque requête moderne doit comporter :
+
+- \`Accept: application/json, text/event-stream\`
+- \`MCP-Protocol-Version: 2026-07-28\`
+- \`Mcp-Method: server/discover\`, \`tools/list\` ou \`tools/call\`
+- \`Mcp-Name: nom_de_l_outil\` pour \`tools/call\`
+- Dans \`params._meta\`, \`io.modelcontextprotocol/protocolVersion\` et \`io.modelcontextprotocol/clientCapabilities\`.
+
+La version dans l'en-tête doit correspondre à celle de \`params._meta\`. Les réponses modernes incluent \`resultType\`. Les résultats de découverte et de liste d'outils sont privés à la clé et ont un délai de cache nul, car les autorisations changent selon le compte. Le serveur conserve aussi la compatibilité avec les clients utilisant le protocole historique \`2025-03-26\` et l'échange \`initialize\`.
 
 Tools are shown according to the key's scopes:
 
