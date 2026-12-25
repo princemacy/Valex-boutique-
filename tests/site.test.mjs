@@ -31,7 +31,7 @@ test("la page principale charge ses styles et images depuis des assets statiques
   }
   assert.ok(css.includes("--pine:#FF6A00"));
   assert.ok(css.includes(".feed__list:has(>.feed__empty)"));
-  assert.ok(sw.includes('"/app.css?v=20261224-publisite-feedback1"'));
+  assert.ok(sw.includes('"/app.css?v=20261225-search-tabs1"'));
   assert.ok(sw.includes("valex-static-v105"));
   assert.ok(headers.includes("/app.css"));
   assert.ok(headers.includes("max-age=86400"));
