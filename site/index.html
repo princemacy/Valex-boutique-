@@ -751,9 +751,10 @@ async function syncGoogleProfile(){
 
 const CATALOG_CACHE=new Map(), CATALOG_INFLIGHT=new Map();
 const CATALOG_CACHE_TTL=20000;
+const CATEGORY_VIEW_CACHE_TTL=180000;
 let CATEGORY_VIEW_CACHE=null,CATEGORY_VIEW_CACHE_AT=0,CATEGORY_VIEW_INFLIGHT=null;
 function categoryViewCacheReady(){
-  return Array.isArray(CATEGORY_VIEW_CACHE)&&Date.now()-CATEGORY_VIEW_CACHE_AT<CATALOG_CACHE_TTL;
+  return Array.isArray(CATEGORY_VIEW_CACHE)&&Date.now()-CATEGORY_VIEW_CACHE_AT<CATEGORY_VIEW_CACHE_TTL;
 }
 function warmCategoryCatalog(){
   if(categoryViewCacheReady())return Promise.resolve(CATEGORY_VIEW_CACHE.slice());
