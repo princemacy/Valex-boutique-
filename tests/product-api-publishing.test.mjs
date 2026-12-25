@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 const root = new URL("../", import.meta.url);
 const read = path => readFileSync(new URL(path, root), "utf8");
 const migration = read("supabase/migrations/20261225183000_product_api_mcp_product_publishing.sql");
+const catalogMigration = read("supabase/migrations/20261225230000_product_api_catalog_management.sql");
 const api = read("supabase/functions/valex-product-api/index.ts");
 const moderator = read("supabase/functions/valex-auto-moderate/index.ts");
 const dashboard = read("site/partner-dashboard.js");
@@ -14,6 +15,7 @@ const migrationParser = read("scripts/parse_partner_migration.py");
 
 test("the new API/MCP migration is included in PostgreSQL parser validation", () => {
   assert.match(migrationParser, /20261225183000_product_api_mcp_product_publishing\.sql/);
+  assert.match(migrationParser, /20261225230000_product_api_catalog_management\.sql/);
 });
 
 test("product API keys are scoped, hashed, revocable and idempotent", () => {
@@ -27,6 +29,11 @@ test("product API keys are scoped, hashed, revocable and idempotent", () => {
   assert.match(migration, /md5\(p_shop_id::text \|\| ':' \|\| p_payload::text\)/);
   assert.match(migration, /REVOKE ALL ON FUNCTION public\.valex_product_api_product_create/);
   assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.valex_product_api_product_create[\s\S]*TO service_role/);
+  assert.match(catalogMigration, /products:read:delegated/);
+  assert.match(catalogMigration, /products:update/);
+  assert.match(catalogMigration, /products:delete/);
+  assert.match(catalogMigration, /media:delete/);
+  assert.match(catalogMigration, /valex_product_api_key_create/);
 });
 
 test("draft creation re-checks live shop permissions and never inserts a public product", () => {
@@ -70,8 +77,13 @@ test("REST and MCP expose draft creation, photo moderation and owner-only public
   assert.match(api, /valex_product_publish/);
   assert.match(api, /mcp:products:write/);
   assert.match(api, /products:publish/);
-  assert.match(api, /"mcp:products:write"\]\.includes\(x\)/);
   assert.match(api, /key\.scopes\.includes\("mcp:products:read"\)/);
+  assert.match(api, /valex_product_update/);
+  assert.match(api, /valex_product_delete/);
+  assert.match(api, /valex_product_remove_image/);
+  assert.match(api, /products:read:delegated/);
+  assert.match(api, /const updateMatch=p\.match/);
+  assert.match(api, /const imageDeleteMatch=p\.match/);
 });
 
 test("MCP supports stateless 2026-07-28 discovery, mandatory metadata headers and legacy compatibility", () => {
@@ -95,17 +107,46 @@ test("les ambassadeurs autorisés accèdent aux connexions sans exposer les iden
   assert.match(ambassador, /valex-ambassador-api-link/);
   assert.match(ambassador, /#\/espace-partenaires\/api/);
   assert.match(dashboard, /from\("influencer_shop_access"\)/);
-  assert.match(dashboard, /x\.permissions\.includes\("products\.create"\)/);
-  assert.match(dashboard, /x\.permissions\.includes\("media\.manage"\)/);
+  assert.match(dashboard, /x\.permissions\.some\(p => \["products\.read","products\.create","products\.update","products\.delete","media\.manage"\]\.includes\(p\)\)/);
   assert.doesNotMatch(dashboard, /Identifiant boutique\s*:/);
 });
 
 test("partner dashboard includes API and MCP key management", () => {
   assert.match(dashboard, /\["api","Connexions IA"\]/);
-  assert.match(dashboard, /const writeLabel/);
-  assert.match(dashboard, /const publishLabel/);
-  assert.match(dashboard, /selected\.push\("products:create","media:upload","mcp:products:write"\)/);
+  assert.match(dashboard, /const updateLabel/);
+  assert.match(dashboard, /const deleteLabel/);
+  assert.match(dashboard, /const mediaDeleteLabel/);
+  assert.match(dashboard, /selected\.push\("products:update"\)/);
+  assert.match(dashboard, /selected\.push\("products:delete"\)/);
+  assert.match(dashboard, /selected\.push\("media:delete"\)/);
   assert.match(dashboard, /S\.tab === "api"/);
   assert.match(docs, /valex_product_create/);
   assert.match(docs, /valex_product_add_image/);
+  assert.match(docs, /valex_product_update/);
+  assert.match(docs, /valex_product_delete/);
+  assert.match(docs, /valex_product_remove_image/);
+});
+
+
+test("product update is field-allowlisted and keeps publication and ownership fields protected", () => {
+  assert.match(catalogMigration, /valex_product_api_product_update/);
+  assert.match(catalogMigration, /v_allowed text\[\]/);
+  assert.match(catalogMigration, /private\.influencer_shop_has_permission\(p\.shop_id,'products\.update'\)/);
+  assert.match(api, /PATCH/);
+});
+
+test("product and photo deletion require separate scopes and preserve the last approved public image", () => {
+  assert.match(catalogMigration, /valex_product_api_product_delete/);
+  assert.match(catalogMigration, /valex_product_api_media_delete/);
+  assert.match(catalogMigration, /'products:delete'=ANY\(k\.scopes\)/);
+  assert.match(catalogMigration, /'media:delete'=ANY\(k\.scopes\)/);
+  assert.match(catalogMigration, /Ajoutez et faites approuver une autre photo avant de supprimer la dernière image/);
+  assert.match(api, /valex_product_delete/);
+  assert.match(api, /valex_product_remove_image/);
+});
+
+test("delegated product reads are rechecked against live shop permissions", () => {
+  assert.match(catalogMigration, /valex_product_api_product_read_authorize/);
+  assert.match(catalogMigration, /private\.influencer_shop_has_permission\(p_shop_id,'products\.read'\)/);
+  assert.match(api, /valex_product_api_product_read_authorize/);
 });
