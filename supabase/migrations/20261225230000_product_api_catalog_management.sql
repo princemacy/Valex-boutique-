@@ -141,6 +141,105 @@ END;
 $$;
 
 
+
+CREATE OR REPLACE FUNCTION public.valex_product_api_product_list(
+  p_api_key_id uuid,
+  p_shop_id uuid,
+  p_status text DEFAULT NULL,
+  p_query text DEFAULT NULL,
+  p_limit integer DEFAULT 20,
+  p_offset integer DEFAULT 0
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, private
+AS $$
+DECLARE
+  k private.product_api_keys;
+  v_owner boolean := false;
+  v_delegated boolean := false;
+  v_public boolean := false;
+  v_all boolean := false;
+  v_total bigint := 0;
+  v_items jsonb := '[]'::jsonb;
+  v_query text := nullif(btrim(coalesce(p_query,'')),'');
+BEGIN
+  SELECT * INTO k FROM private.product_api_keys
+  WHERE id=p_api_key_id AND revoked_at IS NULL
+    AND (expires_at IS NULL OR expires_at>now());
+  IF k.id IS NULL OR NOT (k.scopes && ARRAY[
+    'products:read:public','products:read:owned','products:read:delegated','mcp:products:read'
+  ]::text[]) THEN
+    RAISE EXCEPTION 'Autorisation de lecture du catalogue absente.' USING ERRCODE='42501';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.profiles WHERE id=k.owner_id AND is_blocked=true) THEN
+    RAISE EXCEPTION 'Compte bloqué.' USING ERRCODE='42501';
+  END IF;
+  IF p_limit IS NULL OR p_limit<1 OR p_limit>100 OR p_offset IS NULL OR p_offset<0 OR p_offset>100000 THEN
+    RAISE EXCEPTION 'Pagination invalide.' USING ERRCODE='22023';
+  END IF;
+  IF p_status IS NOT NULL AND p_status NOT IN ('all','draft','published','pending','rejected','archived') THEN
+    RAISE EXCEPTION 'Filtre de statut invalide.' USING ERRCODE='22023';
+  END IF;
+
+  PERFORM set_config('request.jwt.claim.sub',k.owner_id::text,true);
+  PERFORM set_config('request.jwt.claim.role','authenticated',true);
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',k.owner_id,'role','authenticated')::text,true);
+
+  v_owner := 'products:read:owned'=ANY(k.scopes) AND public.owns_shop(p_shop_id);
+  v_delegated := 'products:read:delegated'=ANY(k.scopes)
+    AND private.influencer_shop_has_permission(p_shop_id,'products.read');
+  v_public := ('products:read:public'=ANY(k.scopes) OR 'mcp:products:read'=ANY(k.scopes))
+    AND EXISTS (
+      SELECT 1 FROM public.shops s WHERE s.id=p_shop_id
+        AND s.status::text='approved' AND s.is_active=true AND s.is_demo=false
+    );
+  IF NOT (v_owner OR v_delegated OR v_public) THEN
+    RAISE EXCEPTION 'Cette clé ne peut pas lire le catalogue de cette boutique.' USING ERRCODE='42501';
+  END IF;
+  v_all := v_owner OR v_delegated;
+
+  SELECT count(*) INTO v_total
+  FROM public.products p
+  WHERE p.shop_id=p_shop_id AND p.is_demo=false
+    AND (v_all OR p.status::text='published')
+    AND (p_status IS NULL OR p_status='all' OR p.status::text=p_status)
+    AND (v_query IS NULL OR p.title ILIKE '%'||v_query||'%' OR coalesce(p.public_code,'') ILIKE '%'||v_query||'%');
+
+  SELECT coalesce(jsonb_agg(row_to_json(x)::jsonb ORDER BY x.created_at DESC), '[]'::jsonb)
+  INTO v_items
+  FROM (
+    SELECT p.id AS product_id,p.public_code AS product_code,p.title,p.description,
+      p.category_id,p.condition,p.status::text AS status,p.base_price_cents,
+      p.compare_at_cents,p.has_variants,p.product_type,p.sell_unit,p.stock,
+      p.minimum_order_quantity,p.created_at,p.updated_at,
+      coalesce((
+        SELECT jsonb_agg(jsonb_build_object(
+          'variant_id',v.id,'size',v.size,'color',v.color,
+          'price_cents',v.price_cents,'stock',v.stock,'measures',v.measures,
+          'is_default',v.is_default,'position',v.position,'color_hex',v.color_hex,
+          'lot3_cents',v.lot3_cents,'lot12_cents',v.lot12_cents
+        ) ORDER BY v.position,v.id)
+        FROM public.product_variants v WHERE v.product_id=p.id
+      ),'[]'::jsonb) AS variants
+    FROM public.products p
+    WHERE p.shop_id=p_shop_id AND p.is_demo=false
+      AND (v_all OR p.status::text='published')
+      AND (p_status IS NULL OR p_status='all' OR p.status::text=p_status)
+      AND (v_query IS NULL OR p.title ILIKE '%'||v_query||'%' OR coalesce(p.public_code,'') ILIKE '%'||v_query||'%')
+    ORDER BY p.created_at DESC,p.id
+    LIMIT p_limit OFFSET p_offset
+  ) x;
+
+  RETURN jsonb_build_object(
+    'object','list','data',v_items,
+    'pagination',jsonb_build_object('limit',p_limit,'offset',p_offset,'total_count',v_total,
+      'has_more',(p_offset+p_limit)<v_total)
+  );
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION public.valex_product_api_product_read_authorize(
   p_api_key_id uuid,
   p_shop_id uuid
@@ -751,6 +850,7 @@ BEGIN
 END;
 $$;
 
+REVOKE ALL ON FUNCTION public.valex_product_api_product_list(uuid,uuid,text,text,integer,integer) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.valex_product_api_product_read_authorize(uuid,uuid) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.valex_product_api_product_update(uuid,uuid,jsonb) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.valex_product_api_variant_update(uuid,uuid,uuid,jsonb) FROM PUBLIC,anon,authenticated;
@@ -762,6 +862,7 @@ REVOKE ALL ON FUNCTION public.valex_product_api_media_authorize(uuid,uuid) FROM 
 REVOKE ALL ON FUNCTION public.valex_product_api_media_release(uuid,uuid,text) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.valex_product_api_key_create(uuid,text,text,text,text[],timestamptz) FROM PUBLIC,anon,authenticated;
 
+GRANT EXECUTE ON FUNCTION public.valex_product_api_product_list(uuid,uuid,text,text,integer,integer) TO service_role;
 GRANT EXECUTE ON FUNCTION public.valex_product_api_product_read_authorize(uuid,uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.valex_product_api_product_update(uuid,uuid,jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.valex_product_api_variant_update(uuid,uuid,uuid,jsonb) TO service_role;
