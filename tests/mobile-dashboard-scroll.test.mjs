@@ -19,7 +19,6 @@ test("seller and partner navigation panels remain independently scrollable on mo
 
 
 test("le tiroir partenaire conserve ses libellés et sa largeur sur mobile", () => {
-  const css = css;
   const drawer = css.slice(css.indexOf("/* VAlex — espace partenaire : correction du tiroir mobile"));
   assert.match(drawer, /\.partner-drawer__nav,[\s\S]*?grid-template-columns:minmax\(0,1fr\)/);
   assert.match(drawer, /\.partner-drawer__item\{[\s\S]*?display:grid;[\s\S]*?grid-template-columns:minmax\(0,1fr\) auto/);
@@ -28,7 +27,6 @@ test("le tiroir partenaire conserve ses libellés et sa largeur sur mobile", () 
 });
 
 test("toutes les vues internes partenaires utilisent un espacement plus aéré", () => {
-  const css = css;
   const refresh = css.slice(css.indexOf("/* VAlex — espace partenaire : correction du tiroir mobile"));
   for (const selector of [".partner-view", ".partner-card", ".partner-record-list", ".partner-form", ".partner-permission-grid", ".partner-empty"]) {
     assert.ok(refresh.includes(selector), "style commun manquant : " + selector);
@@ -49,12 +47,11 @@ test("la feuille de style partenaire est bien versionnée dans les trois points 
   assert.ok(worker.includes(asset), "le Worker doit embarquer la même version du service worker");
   assert.ok(sw.includes("valex-static-v103"));
   assert.ok(worker.includes("valex-static-v103"));
-  assert.doesNotMatch(sw, /valex-static-v103|partner-dashboard\.css\?v=20261225-breathing1/);
+  assert.doesNotMatch(sw, /valex-static-v102|partner-dashboard\.css\?v=20261215-negotiation2/);
 });
 
 
 test("les écrans secondaires gardent la même hiérarchie visuelle", () => {
-  const css = css;
   const refresh = css.slice(css.indexOf("/* Harmonisation des écrans secondaires"));
   for (const selector of [".partner-right-card", ".partner-api-key-form", ".partner-directory-card", ".partner-rate-form", ".partner-terms-summary", ".partner-negotiation-history li"]) {
     assert.ok(refresh.includes(selector), "composant secondaire absent : " + selector);
