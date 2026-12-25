@@ -61,6 +61,7 @@ test("REST and MCP expose draft creation, photo moderation and owner-only public
   assert.match(api, /mcp:products:write/);
   assert.match(api, /products:publish/);
   assert.match(api, /"mcp:products:write"\]\.includes\(x\)/);
+  assert.match(api, /key\.scopes\.includes\("mcp:products:read"\)/);
 });
 
 test("MCP supports stateless 2026-07-28 discovery, mandatory metadata headers and legacy compatibility", () => {
