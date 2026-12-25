@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 const SUPABASE_URL=Deno.env.get("SUPABASE_URL")!, SERVICE=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, ANON=Deno.env.get("SUPABASE_ANON_KEY")||Deno.env.get("SUPABASE_PUBLISHABLE_KEY")||"";
-const admin=createClient(SUPABASE_URL,SERVICE,{auth:{persistSession:false}}), SCOPES=["products:read:public","products:read:owned","mcp:products:read","products:create","products:update","products:delete","media:upload","media:delete","mcp:products:write","products:publish"], MCP_LEGACY="2025-03-26", MCP_CURRENT="2026-07-28";
+const admin=createClient(SUPABASE_URL,SERVICE,{auth:{persistSession:false}}), SCOPES=["products:read:public","products:read:owned","products:read:delegated","mcp:products:read","products:create","products:update","products:delete","media:upload","media:delete","mcp:products:write","products:publish"], MCP_LEGACY="2025-03-26", MCP_CURRENT="2026-07-28";
 const MAX_PRODUCT_IMAGE_BYTES=3*1024*1024;
 const IMAGE_TYPES:Record<string,string>={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"};
 function cors(o:string|null){return{"Access-Control-Allow-Origin":o&&/^https:\/\/(www\.)?valexboutique\.store$/.test(o)?o:"https://valexboutique.store","Access-Control-Allow-Headers":"authorization, apikey, content-type, accept, x-valex-api-key, mcp-protocol-version, mcp-method, mcp-name, idempotency-key","Access-Control-Allow-Methods":"GET, POST, DELETE, OPTIONS","Access-Control-Expose-Headers":"Mcp-Session-Id, WWW-Authenticate","Vary":"Origin"}}
@@ -170,13 +170,16 @@ async function lookup(code:string,key:any){
  if(error)return{status:503,body:{error:{code:"catalog_unavailable",message:"Le catalogue VAlex est momentanément indisponible."}}};
  if(!p)return{status:404,body:{error:{code:"product_not_found",message:"Aucun produit accessible ne correspond à ce code."}}};
  const ownedScope=Array.isArray(key?.scopes)&&key.scopes.includes("products:read:owned");
+ const delegatedScope=Array.isArray(key?.scopes)&&key.scopes.includes("products:read:delegated");
  const publicScope=Array.isArray(key?.scopes)&&(key.scopes.includes("products:read:public")||key.scopes.includes("mcp:products:read"));
  const shopResult=await admin.from("shops").select("id,owner_id,name,slug,activity,description,city,department,logo_url,is_verified,status,is_active").eq("id",p.shop_id).maybeSingle();
  if(shopResult.error||!shopResult.data)return{status:404,body:{error:{code:"product_not_found",message:"Ce produit n’est pas actuellement accessible."}}};
  const shop=shopResult.data,isOwner=shop.owner_id===key?.owner_id,isPublished=p.status==="published";
  const publicAccess=isPublished&&publicScope&&shop.status==="approved"&&shop.is_active===true;
  const ownerAccess=ownedScope&&isOwner;
- if(!publicAccess&&!ownerAccess)return{status:404,body:{error:{code:"product_not_found",message:"Aucun produit public ou autorisé ne correspond à ce code."}}};
+ let delegatedAccess=false;
+ if(delegatedScope){const authorized=await admin.rpc("valex_product_api_product_read_authorize",{p_api_key_id:key.id,p_shop_id:p.shop_id});delegatedAccess=!authorized.error&&authorized.data===true;}
+ if(!publicAccess&&!ownerAccess&&!delegatedAccess)return{status:404,body:{error:{code:"product_not_found",message:"Aucun produit public ou autorisé ne correspond à ce code."}}};
  const[cat,publicMedia,privateMedia,variants]=await Promise.all([
   admin.from("categories").select("id,label,slug").eq("id",p.category_id).maybeSingle(),
   admin.from("media_assets").select("storage_path,width,height,created_at").eq("product_id",p.id).eq("bucket","product-images").eq("kind","image").eq("status","approved").is("deleted_at",null).order("created_at",{ascending:true}).limit(12),
@@ -207,7 +210,7 @@ const SERVER_INFO={name:"valex-product-publishing",version:"2.2.0"};
 const MCP_INSTRUCTIONS="VAlex : l’assistant peut consulter, créer, modifier et supprimer des fiches, gérer les photos et publier selon les autorisations de la clé. Chaque opération reste limitée aux boutiques et aux droits réellement accordés au compte. Les descriptions de produits doivent être rédigées en kreyòl ayisyen. Une publication est réservée au propriétaire de la boutique et passe par les validations VAlex. Ne supprimez un produit qu’après confirmation explicite de l’utilisateur.";
 function availableTools(k:any){
  const tools:any[]=[];
- if(k.scopes.includes("mcp:products:read"))tools.push({
+ if(k.scopes.includes("mcp:products:read")||k.scopes.includes("products:read:delegated"))tools.push({
   name:"valex_product_lookup",title:"Rechercher un produit VAlex",
   description:"Retrouve un produit VAlex par son code de dix chiffres et retourne les informations auxquelles cette clé peut accéder.",
   annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},
@@ -267,7 +270,7 @@ function availableTools(k:any){
 }
 async function runMcpTool(name:string,args:any,k:any){
  let found:any=null;
- if(name==="valex_product_lookup"&&k.scopes.includes("mcp:products:read")){
+ if(name==="valex_product_lookup"&&(k.scopes.includes("mcp:products:read")||k.scopes.includes("products:read:delegated"))){
   const code=String(args.product_code||"");found=await lookup(code,k);
   await log(k,/^\d{10}$/.test(code)?code:null,"mcp:valex_product_lookup",found.status);
  }else if(name==="valex_product_create"&&(k.scopes.includes("products:create")||k.scopes.includes("mcp:products:write"))){
@@ -428,9 +431,9 @@ if(publishMatch&&r.method==="POST"){
  const a=await keyAuth(r,"products:publish",o);if(a.response)return a.response;
  const f=await publishProduct(a.key,publishMatch[1]);await log(a.key,null,"rest:product_publish",f.status);return out(f.body,f.status,o);
 }
-if(p.startsWith("/v1/products/")&&r.method==="GET"){const a=await keyAuth(r,["products:read:public","products:read:owned"],o);if(a.response)return a.response;const code=p.split("/")[3]||"",f=await lookup(code,a.key);await log(a.key,/^\d{10}$/.test(code)?code:null,"rest:product_lookup",f.status);return out(f.body,f.status,o)}
+if(p.startsWith("/v1/products/")&&r.method==="GET"){const a=await keyAuth(r,["products:read:public","products:read:owned","products:read:delegated"],o);if(a.response)return a.response;const code=p.split("/")[3]||"",f=await lookup(code,a.key);await log(a.key,/^\d{10}$/.test(code)?code:null,"rest:product_lookup",f.status);return out(f.body,f.status,o)}
 if(p==="/mcp"&&r.method==="POST"){
- const a=await keyAuth(r,["mcp:products:read","mcp:products:write","products:create","products:update","products:delete","media:upload","media:delete","products:publish"],o);if(a.response)return a.response;
+ const a=await keyAuth(r,["mcp:products:read","products:read:delegated","mcp:products:write","products:create","products:update","products:delete","media:upload","media:delete","products:publish"],o);if(a.response)return a.response;
  return await mcp(r,{...a.key,raw_key:r.headers.get("x-valex-api-key")||bearer(r)},o)
 }
 return fail("Route introuvable.",404,"not_found",o)});
