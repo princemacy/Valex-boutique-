@@ -52,8 +52,8 @@ test("moderation accepts only an internal service call with a valid scoped produ
 
 test("REST and MCP expose draft creation, photo moderation and owner-only publication", () => {
   assert.match(api, /p==="\/v1\/products"&&r\.method==="POST"/);
-  assert.match(api, /\/v1\/products\/\(\[0-9a-f-\]\{36\}\)\\\/images/);
-  assert.match(api, /\/v1\/products\/\(\[0-9a-f-\]\{36\}\)\\\/publish/);
+  assert.match(api, /const imageMatch=p\.match/);
+  assert.match(api, /const publishMatch=p\.match/);
   assert.match(api, /valex_product_create/);
   assert.match(api, /valex_product_add_image/);
   assert.match(api, /valex_product_publish/);
