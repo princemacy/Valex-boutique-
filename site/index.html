@@ -5151,7 +5151,7 @@ Object.assign(V,{
     const shopStartHtml='<div class="search-start-note"><strong>Rechercher une boutique</strong><span>Saisissez le nom de la boutique pour retrouver sa page et ses articles.</span></div>';
     const videoStartHtml='<div class="search-start-note"><strong>Rechercher une vidéo</strong><span>Trouvez des démonstrations, des présentations de produits et des publications VAlex.</span></div>';
     const storeIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 4.7 4h14.6l1.7 6.5"/><path d="M4 10v10h16V10"/><path d="M9 20v-6h6v6"/><path d="M3 10a2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 3 0"/></svg>';
-    let activeTab=sessionStorage.getItem('valex_search_mode')||'p';
+    let activeTab=initial?(sessionStorage.getItem('valex_search_mode')||'p'):'p';
     if(!['p','v','b'].includes(activeTab))activeTab='p';
     let lastContentTab=activeTab==='v'?'v':'p';
     this.set(
