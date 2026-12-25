@@ -1056,7 +1056,7 @@
         status(endpoints, "Adresse de connexion copiée.", "success");
       } catch (_) { status(endpoints, "Copie indisponible dans ce navigateur.", "warning"); }
     }));
-    add(endpoints, el("p", "Chaque connexion utilise une clé privée révocable. Les photos envoyées sont contrôlées. Les collaborateurs peuvent préparer des brouillons ; le propriétaire garde la décision de publication.", "partner-muted"));
+    add(endpoints, el("p", "Une même clé fonctionne en API REST et en MCP. Elle peut lire, créer, modifier, supprimer, publier et gérer les photos selon les cases sélectionnées. Chaque opération reste aussi soumise aux droits que le propriétaire a accordés sur la boutique.", "partner-muted"));
     async function request(path, method = "GET", payload) {
       const sr = await client.auth.getSession(), session = sr && sr.data && sr.data.session;
       if (!session || !session.access_token) throw new Error("Votre session a expiré. Reconnectez-vous.");
@@ -1071,18 +1071,19 @@
       const shopsResult = await client.from("shops").select("id,name").eq("owner_id", S.user.id);
       if (shopsResult.error) throw shopsResult.error;
       const ownShops = shopsResult.data || [];
-      const agreementShops = (S.data?.partnerShops || []).map(x => ({ id: x.id, name: x.name }));
+      const activePartnerAgreements = (S.data?.agreements || []).filter(x => x.partner_id === S.user.id && x.status === "active" && Array.isArray(x.permissions) && x.permissions.some(p => ["products.read","products.create","products.update","products.delete","media.manage"].includes(p)));
+      const agreementShops = activePartnerAgreements.map(a => (S.data?.partnerShops || []).find(x => x.id === a.shop_id)).filter(Boolean).map(x => ({ id: x.id, name: x.name }));
       const accessResult = await client.from("influencer_shop_access")
         .select("shop_id,permissions,shops(id,name)")
         .eq("influencer_id", S.user.id).eq("status", "active");
       if (accessResult.error) throw accessResult.error;
       const ambassadorShops = (accessResult.data || [])
-        .filter(x => Array.isArray(x.permissions) && x.permissions.includes("products.create") && x.permissions.includes("media.manage"))
+        .filter(x => Array.isArray(x.permissions) && x.permissions.some(p => ["products.read","products.create","products.update","products.delete","media.manage"].includes(p)))
         .map(x => Array.isArray(x.shops) ? x.shops[0] : x.shops)
         .filter(x => x && x.id);
       const byId = new Map([...ownShops, ...agreementShops, ...ambassadorShops].map(x => [x.id, x]));
       shops = [...byId.values()];
-      if (!shops.length) empty(products, "Aucune boutique accessible", "Une boutique qui vous appartient ou un propriétaire qui vous a accordé les droits de lecture, de création et de gestion des photos est nécessaire.");
+      if (!shops.length) empty(products, "Aucune boutique accessible", "Une boutique qui vous appartient ou un propriétaire qui vous a accordé au moins un droit de lecture ou de gestion du catalogue est nécessaire.");
       else {
         const ids = shops.map(x => x.id), names = Object.fromEntries(shops.map(x => [x.id, x.name]));
         const result = await client.from("products").select("id,public_code,title,status,shop_id,created_at").in("shop_id", ids).order("created_at", { ascending: false }).limit(200);
@@ -1119,11 +1120,17 @@
     const expiry = add(form, el("select"));
     [["90","90 jours"],["30","30 jours"],["180","180 jours"],["365","1 an"],["0","Sans expiration"]].forEach(([v,t]) => { const op = el("option", t); op.value = v; expiry.appendChild(op); }); expiry.value = "90";
     const scopes = add(form, el("div", null, "partner-api-scopes"));
-    const restLabel = add(scopes, el("label", "Lecture des produits publics (REST)")), rest = add(restLabel, el("input")); rest.type = "checkbox"; rest.checked = true;
-    const ownedLabel = add(scopes, el("label", "Accès à mes brouillons et photos privées (mes boutiques uniquement)")), owned = add(ownedLabel, el("input")); owned.type = "checkbox"; owned.checked = false;
-    const mcpLabel = add(scopes, el("label", "Autoriser la connexion d’un assistant compatible")), mcp = add(mcpLabel, el("input")); mcp.type = "checkbox"; mcp.checked = true;
-    const writeLabel = add(scopes, el("label", "Autoriser l’assistant à préparer des fiches et à envoyer des photos pour contrôle")), write = add(writeLabel, el("input")); write.type = "checkbox"; write.checked = false;
-    const publishLabel = add(scopes, el("label", "Autoriser la publication dans mes boutiques (propriétaire uniquement)")), publish = add(publishLabel, el("input")); publish.type = "checkbox"; publish.checked = false;
+    const restLabel = add(scopes, el("label", "Lire les produits publics")), rest = add(restLabel, el("input")); rest.type = "checkbox"; rest.checked = true;
+    const ownedLabel = add(scopes, el("label", "Lire mes brouillons et photos privées (mes boutiques)")), owned = add(ownedLabel, el("input")); owned.type = "checkbox"; owned.checked = false;
+    const delegatedLabel = add(scopes, el("label", "Lire les produits des boutiques qui m’ont donné ce droit")), delegated = add(delegatedLabel, el("input")); delegated.type = "checkbox"; delegated.checked = false;
+    const mcpLabel = add(scopes, el("label", "Autoriser la recherche de produits par MCP")), mcp = add(mcpLabel, el("input")); mcp.type = "checkbox"; mcp.checked = true;
+    const createLabel = add(scopes, el("label", "Créer des produits (brouillons)")), createProductScope = add(createLabel, el("input")); createProductScope.type = "checkbox"; createProductScope.checked = false;
+    const uploadLabel = add(scopes, el("label", "Ajouter ou remplacer des photos (contrôle automatique)")), upload = add(uploadLabel, el("input")); upload.type = "checkbox"; upload.checked = false;
+    const updateLabel = add(scopes, el("label", "Modifier les fiches produit et leur stock")), updateProductScope = add(updateLabel, el("input")); updateProductScope.type = "checkbox"; updateProductScope.checked = false;
+    const deleteLabel = add(scopes, el("label", "Supprimer des produits")), deleteProductScope = add(deleteLabel, el("input")); deleteProductScope.type = "checkbox"; deleteProductScope.checked = false;
+    const mediaDeleteLabel = add(scopes, el("label", "Supprimer des photos (une fiche publiée doit garder une photo approuvée)")), mediaDelete = add(mediaDeleteLabel, el("input")); mediaDelete.type = "checkbox"; mediaDelete.checked = false;
+    const publishLabel = add(scopes, el("label", "Publier les produits de mes propres boutiques")), publish = add(publishLabel, el("input")); publish.type = "checkbox"; publish.checked = false;
+    add(scopes, el("p", "Les droits de suppression et de publication sont sensibles. Les autorisations du vendeur ou du propriétaire restent vérifiées à chaque action.", "partner-muted"));
     const feedback = add(keysCard, el("p", "", "partner-form-feedback")), list = add(keysCard, el("div", null, "partner-api-key-list"));
     async function loadKeys() {
       list.replaceChildren();
@@ -1137,11 +1144,15 @@
           const keyStatus = k.revoked_at ? "Révoquée" : expired ? "Expirée" : "Active";
           const scopeNames = {
             "products:read:public": "Lire les produits publics",
-            "products:read:owned": "Consulter les produits de mes boutiques",
-            "mcp:products:read": "Rechercher un produit avec un assistant",
-            "products:create": "Préparer des fiches produit",
+            "products:read:owned": "Lire mes brouillons et photos privées",
+            "products:read:delegated": "Lire les produits des boutiques autorisées",
+            "mcp:products:read": "Rechercher un produit avec MCP",
+            "products:create": "Créer des fiches produit",
             "media:upload": "Ajouter des photos pour contrôle",
-            "mcp:products:write": "Préparer des fiches avec un assistant",
+            "products:update": "Modifier les fiches produit",
+            "products:delete": "Supprimer des produits",
+            "media:delete": "Supprimer des photos",
+            "mcp:products:write": "Ancienne autorisation MCP de création",
             "products:publish": "Publier les produits de mes boutiques"
           };
           add(info, el("strong", k.label));
@@ -1160,11 +1171,16 @@
     const create = button("Créer une clé API", "btn--primary", async () => {
       create.disabled = true; feedback.textContent = "Création sécurisée de la clé…";
       try {
-        const selected = []; if (rest.checked) selected.push("products:read:public"); if (owned.checked) selected.push("products:read:owned"); if (mcp.checked) selected.push("mcp:products:read");
-        if (write.checked) selected.push("products:create","media:upload","mcp:products:write");
+        const selected = []; if (rest.checked) selected.push("products:read:public"); if (owned.checked) selected.push("products:read:owned"); if (delegated.checked) selected.push("products:read:delegated"); if (mcp.checked) selected.push("mcp:products:read");
+        if (createProductScope.checked) selected.push("products:create");
+        if (upload.checked) selected.push("media:upload");
+        if (updateProductScope.checked) selected.push("products:update");
+        if (deleteProductScope.checked) selected.push("products:delete");
+        if (mediaDelete.checked) selected.push("media:delete");
         if (publish.checked) selected.push("products:publish");
         if (!selected.length) throw new Error("Sélectionnez au moins une autorisation.");
-        if (publish.checked && !write.checked) throw new Error("La publication nécessite aussi l’autorisation de créer les fiches et leurs photos.");
+        if (upload.checked && !createProductScope.checked && !updateProductScope.checked) throw new Error("L’ajout de photos nécessite aussi le droit de créer ou de modifier les produits.");
+        if (mediaDelete.checked && !updateProductScope.checked) throw new Error("La suppression de photos nécessite aussi le droit de modifier les produits.");
         const result = await request("/v1/keys", "POST", { label: label.value, scopes: selected, expires_in_days: Number(expiry.value) || null });
         const reveal = add(keysCard, el("div", null, "partner-api-key-reveal"));
         add(reveal, el("strong", "Votre clé privée — affichée une seule fois")); add(reveal, el("code", result.key));
