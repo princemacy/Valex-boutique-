@@ -30,6 +30,8 @@ test("product API keys are scoped, hashed, revocable and idempotent", () => {
   assert.match(migration, /REVOKE ALL ON FUNCTION public\.valex_product_api_product_create/);
   assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.valex_product_api_product_create[\s\S]*TO service_role/);
   assert.match(catalogMigration, /products:read:delegated/);
+  assert.match(catalogMigration, /valex_product_api_product_list/);
+  assert.match(catalogMigration, /pagination/);
   assert.match(catalogMigration, /products:update/);
   assert.match(catalogMigration, /products:delete/);
   assert.match(catalogMigration, /media:delete/);
@@ -78,12 +80,14 @@ test("REST and MCP expose draft creation, photo moderation and owner-only public
   assert.match(api, /mcp:products:write/);
   assert.match(api, /products:publish/);
   assert.match(api, /key\.scopes\.includes\("mcp:products:read"\)/);
+  assert.match(api, /valex_product_list/);
   assert.match(api, /valex_product_update/);
   assert.match(api, /valex_product_variant_update/);
   assert.match(api, /valex_product_delete/);
   assert.match(api, /const variantMatch=p\.match/);
   assert.match(api, /valex_product_remove_image/);
   assert.match(api, /products:read:delegated/);
+  assert.match(api, /const shopProductsMatch=p\.match/);
   assert.match(api, /const updateMatch=p\.match/);
   assert.match(api, /const imageDeleteMatch=p\.match/);
 });
@@ -126,6 +130,8 @@ test("partner dashboard includes API and MCP key management", () => {
   assert.match(docs, /valex_product_add_image/);
   assert.match(docs, /valex_product_update/);
   assert.match(docs, /valex_product_variant_update/);
+  assert.match(docs, /valex_product_list/);
+  assert.match(docs, /\/v1\/shops\/\{shop_id\}\/products/);
   assert.match(docs, /valex_product_delete/);
   assert.match(docs, /valex_product_remove_image/);
 });
@@ -154,4 +160,13 @@ test("delegated product reads are rechecked against live shop permissions", () =
   assert.match(catalogMigration, /valex_product_api_product_read_authorize/);
   assert.match(catalogMigration, /private\.influencer_shop_has_permission\(p_shop_id,'products\.read'\)/);
   assert.match(api, /valex_product_api_product_read_authorize/);
+});
+
+
+test("product listing is paginated and respects public, owned and delegated read permissions", () => {
+  assert.match(catalogMigration, /valex_product_api_product_list/);
+  assert.match(catalogMigration, /v_all := v_owner OR/);
+  assert.match(catalogMigration, /p.status::text='published'/);
+  assert.match(api, /name:"valex_product_list"/);
+  assert.match(api, /\\/v1\\/shops\\/\\(/);
 });
