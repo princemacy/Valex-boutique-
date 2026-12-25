@@ -2208,9 +2208,10 @@ test("les boutiques partenaires publiques doivent être approuvées et actives",
 
 test("le design partenaires dispose d’une navigation responsive dédiée", () => {
   const styles = site("partner-dashboard.css");
-  for (const selector of [".partner-shell", ".partner-nav", ".partner-statgrid", ".partner-permission-grid"]) {
+  for (const selector of [".partner-shell", ".partner-desktop-nav", ".partner-side-nav", ".partner-drawer", ".partner-statgrid", ".partner-permission-grid"]) {
     assert.ok(styles.includes(selector), "style manquant : " + selector);
   }
+  assert.doesNotMatch(styles, /\.partner-nav(?:__item)?\b/);
   assert.ok(styles.includes("@media(max-width:900px)"));
   assert.ok(styles.includes("@media(max-width:560px)"));
 });
@@ -3328,8 +3329,8 @@ test("les styles obsolètes de l’ancien carrousel publicitaire et de l’ancie
   const appStyles = site("app.css");
   const partnerStyles = site("partner-dashboard.css");
   const ads = site("ads.js");
-  assert.doesNotMatch(appStyles, /\\.adcarousel|\\.adcard/);
-  assert.doesNotMatch(partnerStyles, /\\.partner-nav(?:__item)?\\b/);
+  assert.doesNotMatch(appStyles, /\.adcarousel|\.adcard/);
+  assert.doesNotMatch(partnerStyles, /\.partner-nav(?:__item)?\b/);
   assert.match(ads, /adrotor/);
   assert.doesNotMatch(ads, /adcarousel|adcard/);
 });
