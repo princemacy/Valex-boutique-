@@ -4869,12 +4869,12 @@ function searchHead(){
   const pos=c=>((S.subs[c.parent_id]||{}).position||0)*100+(c.position||0);
   const words=S.cats.filter(c=>c.parent_id&&!/^(divers|autre)/i.test(c.label)).sort((a,b)=>pos(a)-pos(b)).map(c=>c.label.split(/ et | /)[0]).filter((w,i,a)=>a.indexOf(w)===i).slice(0,10);
   $('#topbar').innerHTML='<a href="#/" aria-label="Accueil" class="tb-logo"><img class="tb-logo__img" src="'+attr(IMG.icone)+'" alt="VAlex"></a>'+
-    '<button class="sbar" id="sbar"><span>'+ico('search',2)+'</span><span class="sbar__ph" id="sph">'+esc(words[0]||'Rechercher')+'</span></button>'+
+    '<label class="sbar sbar--input" for="sbarInput"><input type="search" id="sbarInput" placeholder="'+attr(words[0]||'Rechercher')+'" autocomplete="off" enterkeyhint="search" aria-label="Rechercher sur VAlex"><span class="sbar__icon">'+ico('search',2)+'</span></label>'+
     '<a class="iconbtn" href="#/favoris" aria-label="Favoris">'+ico('heart')+'</a>';
-  $('#sbar').onclick=()=>go('#/recherche');
-  clearInterval(searchHead._t); let k=0;
-  if(words.length>1)searchHead._t=setInterval(()=>{const e=$('#sph'); if(!e){clearInterval(searchHead._t);return;}
-    k=(k+1)%words.length; e.classList.add('out'); setTimeout(()=>{e.textContent=words[k]; e.classList.remove('out');},220);},2600);
+  const input=$('#sbarInput');
+  if(input)input.addEventListener('keydown',event=>{
+    if(event.key==='Enter'&&input.value.trim())go('#/recherche/'+encodeURIComponent(input.value.trim()));
+  });
 }
 
 /* ---------- vues ---------- */
@@ -4965,37 +4965,64 @@ Object.assign(V,{
     const routeToken=location.hash;
     searchHead();
     sel=sel||sessionStorage.getItem('valex_cat')||'pour';
+    const cached=categoryViewCacheReady();
     this.set('<div class="catpage"><nav class="catside" id="cside">'+
       '<button data-c="pour" class="'+(sel==='pour'?'on':'')+'">Pour vous</button><button data-c="new" class="'+(sel==='new'?'on':'')+'">Nouveautés</button><button data-c="petits" class="'+(sel==='petits'?'on':'')+'">Petits prix</button>'+
       S.rayons.map(r=>'<button data-c="'+attr(r.slug)+'" class="'+(sel===r.slug?'on':'')+'">'+esc(r.label)+'</button>').join('')+'</nav>'+
-      '<div class="catmain" id="cmain">'+skeleton(2,'categories')+'</div></div>');
+      '<div class="catmain" id="cmain">'+(cached?'':skeleton(2,'categories'))+'</div></div>');
     const renderSeq=V._skSeq;
-    $$('#cside button').forEach(b=>b.onclick=()=>{sessionStorage.setItem('valex_cat',b.dataset.c);this.categories(b.dataset.c);});
-    const all=await fetchCatalog({limit:300});
+    let all=[];
+    try{
+      all=cached?CATEGORY_VIEW_CACHE.slice():await warmCategoryCatalog();
+    }catch(error){
+      if(location.hash!==routeToken||renderSeq!==V._skSeq)return;
+      console.warn('[VAlex] chargement du catalogue catégories',error);
+      const main=$('#cmain');
+      if(main)main.innerHTML='<div class="search-no-results"><strong>Les catégories sont momentanément indisponibles</strong><span>Vérifiez votre connexion puis réessayez.</span></div>';
+      return;
+    }
     if(location.hash!==routeToken||renderSeq!==V._skSeq)return;
     computeRanks(all);
     const coverOf=(fn,label)=>{const c=all.filter(fn).filter(p=>p.cover_path&&!p.is_demo).sort((a,b)=>(b.views||0)-(a.views||0))[0];return c?prodImg(c.cover_path):neutralTile(label);};
-    const hot=slug=>{const n=all.filter(p=>p.category_slug===slug&&!p.is_demo); const s=n.reduce((a,p)=>a+(p.sold_count||0),0);
-      return s>=10?'<span class="hot">'+ico('fire',2.2)+'</span>':(n.length>=3?'<span class="hot hot--t">'+ico('trend',2.2)+'</span>':'');};
+    const hot=slug=>{const n=all.filter(p=>p.category_slug===slug&&!p.is_demo);const sold=n.reduce((a,p)=>a+(p.sold_count||0),0);
+      return sold>=10?'<span class="hot">'+ico('fire',2.2)+'</span>':(n.length>=3?'<span class="hot hot--t">'+ico('trend',2.2)+'</span>':'');};
     const circ=(href,img,label,badge)=>'<a class="circ" href="'+attr(href)+'"><span class="ci">'+(img?'<img src="'+attr(img)+'" alt="" loading="lazy">':'')+(badge||'')+'</span><span>'+esc(label)+'</span></a>';
-    let h='';
-    if(['pour','new','petits'].includes(sel)){
-      const subs=S.cats.filter(c=>c.parent_id);
-      const scored=subs.map(c=>({c,n:all.filter(p=>p.category_slug===c.slug&&!p.is_demo).reduce((a,p)=>a+(p.views||0)+(p.sold_count||0)*20,0)})).sort((a,b)=>b.n-a.n).slice(0,12);
-      if(sel==='pour')h='<h3 class="cm-h">Sélection pour vous</h3><div class="circs">'+scored.map(({c})=>{const r=S.subs[c.parent_id]||{};
-        return circ('#/rayon/'+r.slug+'/'+c.slug,coverOf(p=>p.category_slug===c.slug,c.label),c.label,hot(c.slug));}).join('')+'</div>';
-      else{ const l=sel==='new'?sortList(all.filter(p=>!p.is_demo),'recent').slice(0,12):sortList(all.filter(p=>!p.is_demo&&p.total_stock),'asc').slice(0,12);
-        h='<h3 class="cm-h">'+(sel==='new'?'Nouveautés':'Petits prix')+'</h3>'+(l.length?grid(l):'<p class="t-small">Rien pour l\'instant.</p>'); }
-    } else {
-      const r=catBySlug(sel);
-      h='<h3 class="cm-h">'+esc(r?r.label:'')+'</h3><div class="circs">'+circ('#/rayon/'+sel,'', 'Voir tout','<span class="all">'+ico('grid',1.8)+'</span>')+
-        subsOf(r.id).map(c=>circ('#/rayon/'+sel+'/'+c.slug,coverOf(p=>p.category_slug===c.slug,c.label),c.label,hot(c.slug))).join('')+'</div>';
-    }
-    const sh={}; all.filter(p=>!p.is_demo&&(['pour','new','petits'].includes(sel)||p.rayon_slug===sel)).forEach(p=>{const s=sh[p.shop_slug]=sh[p.shop_slug]||{slug:p.shop_slug,name:p.shop_name,cover:p.cover_path,n:0};s.n++;});
-    const ts=Object.values(sh).sort((a,b)=>b.n-a.n).slice(0,6);
-    if(ts.length)h+='<h3 class="cm-h" style="margin-top:20px">Boutiques tendance</h3><div class="circs">'+ts.map(s=>circ('#/boutique/'+s.slug,prodImg(s.cover),s.name)).join('')+'</div>';
-    const catMain=$('#cmain');if(!catMain)return;
-    catMain.innerHTML=h; bindCards();
+    const renderSelection=selected=>{
+      sessionStorage.setItem('valex_cat',selected);
+      $$('#cside button').forEach(button=>button.classList.toggle('on',button.dataset.c===selected));
+      let html='';
+      if(['pour','new','petits'].includes(selected)){
+        const subs=S.cats.filter(c=>c.parent_id);
+        const scored=subs.map(c=>({c,n:all.filter(p=>p.category_slug===c.slug&&!p.is_demo).reduce((a,p)=>a+(p.views||0)+(p.sold_count||0)*20,0)})).sort((a,b)=>b.n-a.n).slice(0,12);
+        if(selected==='pour'){
+          html='<h3 class="cm-h">Sélection pour vous</h3><div class="circs">'+scored.map(({c})=>{
+            const rayon=S.subs[c.parent_id]||{};
+            return circ('#/rayon/'+rayon.slug+'/'+c.slug,coverOf(p=>p.category_slug===c.slug,c.label),c.label,hot(c.slug));
+          }).join('')+'</div>';
+        }else{
+          const products=selected==='new'?sortList(all.filter(p=>!p.is_demo),'recent').slice(0,12):sortList(all.filter(p=>!p.is_demo&&p.total_stock),'asc').slice(0,12);
+          html='<h3 class="cm-h">'+(selected==='new'?'Nouveautés':'Petits prix')+'</h3>'+(products.length?grid(products):'<p class="t-small">Rien pour l’instant.</p>');
+        }
+      }else{
+        const rayon=catBySlug(selected);
+        if(!rayon){html='<p class="t-small">Ce rayon n’est plus disponible.</p>';}
+        else{
+          html='<h3 class="cm-h">'+esc(rayon.label)+'</h3><div class="circs">'+circ('#/rayon/'+selected,'','Voir tout','<span class="all">'+ico('grid',1.8)+'</span>')+
+            subsOf(rayon.id).map(category=>circ('#/rayon/'+selected+'/'+category.slug,coverOf(p=>p.category_slug===category.slug,category.label),category.label,hot(category.slug))).join('')+'</div>';
+        }
+      }
+      const shops={};
+      all.filter(p=>!p.is_demo&&(['pour','new','petits'].includes(selected)||p.rayon_slug===selected)).forEach(product=>{
+        const shop=shops[product.shop_slug]=shops[product.shop_slug]||{slug:product.shop_slug,name:product.shop_name,cover:product.cover_path,count:0};
+        shop.count++;
+      });
+      const trending=Object.values(shops).sort((a,b)=>b.count-a.count).slice(0,6);
+      if(trending.length)html+='<h3 class="cm-h" style="margin-top:20px">Boutiques tendance</h3><div class="circs">'+trending.map(shop=>circ('#/boutique/'+shop.slug,prodImg(shop.cover),shop.name)).join('')+'</div>';
+      const main=$('#cmain');if(main)main.innerHTML=html;
+      bindCards();
+    };
+    $$('#cside button').forEach(button=>button.onclick=()=>renderSelection(button.dataset.c));
+    renderSelection(sel);
   },
 
   /* LISTE AVEC TRI ET FILTRES, partagée par rayon et recherche (CAHIER §3.3) */
