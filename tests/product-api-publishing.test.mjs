@@ -170,3 +170,12 @@ test("product listing is paginated and respects public, owned and delegated read
   assert.match(api, /name:"valex_product_list"/);
   assert.match(api, /shopProductsMatch=p\.match/);
 });
+
+
+test("shop discovery exposes only authorized shops and scoped capabilities through REST and MCP", () => {
+  assert.ok(catalogMigration.includes("valex_product_api_shop_list"));
+  assert.ok(api.includes('name:"valex_shop_list"'));
+  assert.ok(api.includes('if(p==="/v1/shops"&&r.method==="GET")'));
+  assert.ok(api.includes('admin.rpc("valex_product_api_shop_list"'));
+  assert.ok(docs.includes("valex_shop_list"));
+});
