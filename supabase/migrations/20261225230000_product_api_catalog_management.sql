@@ -182,7 +182,7 @@ BEGIN
     'department',s.department,
     'status',s.status::text,
     'is_active',s.is_active,
-    'permissions',caps.permissions,
+    'shop_permissions',caps.permissions,
     'capabilities',jsonb_build_object(
       'read_public',caps.can_read_public,
       'read_owned',caps.can_read_owned,
