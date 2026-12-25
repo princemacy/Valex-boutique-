@@ -168,5 +168,5 @@ test("product listing is paginated and respects public, owned and delegated read
   assert.match(catalogMigration, /v_all := v_owner OR/);
   assert.match(catalogMigration, /p.status::text='published'/);
   assert.match(api, /name:"valex_product_list"/);
-  assert.match(api, /\/v1\/shops\/\(/);
+  assert.match(api, /shopProductsMatch=p\.match/);
 });
