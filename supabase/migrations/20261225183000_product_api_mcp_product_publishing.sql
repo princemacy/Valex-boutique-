@@ -482,14 +482,52 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION public.valex_product_api_media_release(
+  p_api_key_id uuid,
+  p_asset_id uuid,
+  p_reason text DEFAULT NULL
+)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, private
+AS $
+DECLARE
+  k private.product_api_keys;
+  a public.media_assets;
+  v_owner uuid;
+BEGIN
+  SELECT * INTO k FROM private.product_api_keys
+  WHERE id=p_api_key_id AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now());
+  IF k.id IS NULL OR NOT (
+    ('products:create'=ANY(k.scopes) AND 'media:upload'=ANY(k.scopes))
+    OR 'mcp:products:write'=ANY(k.scopes)
+  ) THEN RAISE EXCEPTION 'Clé ou permission invalide.' USING ERRCODE='42501'; END IF;
+
+  SELECT * INTO a FROM public.media_assets WHERE id=p_asset_id FOR UPDATE;
+  IF a.id IS NULL OR a.uploaded_by<>k.owner_id THEN
+    RAISE EXCEPTION 'Média introuvable ou non autorisé.' USING ERRCODE='42501';
+  END IF;
+
+  v_owner:=k.owner_id;
+  PERFORM set_config('request.jwt.claim.sub',v_owner::text,true);
+  PERFORM set_config('request.jwt.claim.role','authenticated',true);
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',v_owner,'role','authenticated')::text,true);
+
+  RETURN public.storage_release(p_asset_id,left(coalesce(p_reason,'Retrait via API VAlex.'),300),'deleted');
+END;
+$;
+
 REVOKE ALL ON FUNCTION public.valex_product_api_product_create(uuid,uuid,text,jsonb) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.valex_product_api_media_claim(uuid,uuid,text,text,bigint,text,integer,integer) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.valex_product_api_media_attach(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.valex_product_api_media_authorize(uuid,uuid) FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.valex_product_api_media_release(uuid,uuid,text) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.valex_product_api_product_publish(uuid,uuid) FROM PUBLIC,anon,authenticated;
 
 GRANT EXECUTE ON FUNCTION public.valex_product_api_product_create(uuid,uuid,text,jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.valex_product_api_media_claim(uuid,uuid,text,text,bigint,text,integer,integer) TO service_role;
 GRANT EXECUTE ON FUNCTION public.valex_product_api_media_attach(uuid,uuid,uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.valex_product_api_media_authorize(uuid,uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.valex_product_api_media_release(uuid,uuid,text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.valex_product_api_product_publish(uuid,uuid) TO service_role;
