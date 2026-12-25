@@ -257,6 +257,7 @@ async function mcp(r:Request,k:any,o:string|null){
   if(b.method==="tools/list"){
    return out(result(b.id,{
     resultType:"complete",
+    _meta:{"io.modelcontextprotocol/serverInfo":SERVER_INFO},
     tools:availableTools(k),
     ttlMs:0,
     cacheScope:"private"
@@ -288,9 +289,9 @@ async function mcp(r:Request,k:any,o:string|null){
    }else{
     return out(error(b.id,-32602,"Unknown tool or insufficient scope."),400,o);
    }
-   return out(result(b.id,{resultType:"complete",content:[{type:"text",text:JSON.stringify(found.body)}],structuredContent:found.body,isError:found.status>=400}),200,o);
+   return out(result(b.id,{resultType:"complete",_meta:{"io.modelcontextprotocol/serverInfo":SERVER_INFO},content:[{type:"text",text:JSON.stringify(found.body)}],structuredContent:found.body,isError:found.status>=400}),200,o);
   }
-  if(b.method==="ping")return out(result(b.id,{resultType:"complete"}),200,o);
+  if(b.method==="ping")return out(result(b.id,{resultType:"complete",_meta:{"io.modelcontextprotocol/serverInfo":SERVER_INFO}}),200,o);
   return out(error(b.id,-32601,"Method not found"),404,o);
  }
  // Backwards-compatible 2025-03-26 endpoint and handshake.
