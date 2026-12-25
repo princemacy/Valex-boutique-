@@ -29,6 +29,26 @@ curl -H "x-valex-api-key: vax_live_YOUR_KEY" \\
   "https://valexboutique.store/api/product/v1/products/1234567890"
 ```
 
+## List products in an authorized shop
+
+`GET /v1/shops/{shop_id}/products`
+
+Requires one of `products:read:public`, `products:read:owned` or `products:read:delegated`. Optional query parameters:
+
+- `status`: `all`, `draft`, `published` or `suspended`.
+- `q`: search title or ten-digit product code (maximum 120 characters).
+- `limit`: 1–100, default 20.
+- `offset`: 0–100000, default 0.
+
+A public-read key sees only published products in approved, active shops. An owner key with `products:read:owned` can list its shop's drafts as well. A delegated key needs the live `products.read` permission; it sees the published catalog by default and can see records needed for create/update/delete work only when the corresponding key scope and live shop permission are also present. The response includes product IDs, codes, status, price, stock, variants and pagination totals.
+
+Example:
+
+```bash
+curl -H "x-valex-api-key: vax_live_YOUR_KEY" \
+  "https://valexboutique.store/api/product/v1/shops/SHOP_UUID/products?status=all&limit=20&offset=0"
+```
+
 ## Create a product draft
 
 `POST /v1/products`
@@ -163,6 +183,7 @@ The header protocol version must match the version in `params._meta`. Discovery 
 Tools are exposed only when the API key has the matching scope:
 
 - `valex_product_lookup`: look up public, owned or explicitly delegated products.
+- `valex_product_list`: list products in an authorized shop with status filtering, search and pagination.
 - `valex_product_create`: create a draft in a shop where the key holder currently has `products.create`.
 - `valex_product_update`: update allowlisted product fields where the key holder currently has `products.update`.
 - `valex_product_variant_update`: update an individual variant's price, stock, color, size and measures with `products.update`.
@@ -171,7 +192,7 @@ Tools are exposed only when the API key has the matching scope:
 - `valex_product_remove_image`: remove an approved product photo, while preserving at least one approved photo on a published product.
 - `valex_product_publish`: publish a valid draft only when the key holder owns the shop and has `products:publish`.
 
-For `valex_product_create`, pass `idempotency_key` (8–128 characters) with the product details. For `valex_product_update`, pass `product_id` and one or more allowlisted fields. For `valex_product_variant_update`, pass `product_id`, `variant_id` and one or more variant fields. For `valex_product_add_image`, pass `product_id`, `mime_type` and `image_base64`. For `valex_product_remove_image`, pass `product_id` and `image_id`.
+For `valex_product_list`, pass `shop_id` and optionally `status`, `query`, `limit` and `offset`. For `valex_product_create`, pass `idempotency_key` (8–128 characters) with the product details. For `valex_product_update`, pass `product_id` and one or more allowlisted fields. For `valex_product_variant_update`, pass `product_id`, `variant_id` and one or more variant fields. For `valex_product_add_image`, pass `product_id`, `mime_type` and `image_base64`. For `valex_product_remove_image`, pass `product_id` and `image_id`.
 
 ## Permission scopes
 
@@ -179,7 +200,7 @@ For `valex_product_create`, pass `idempotency_key` (8–128 characters) with the
 |---|---|
 | `products:read:public` | Read published products in public approved shops |
 | `products:read:owned` | Read drafts and pending photos in the key holder's own shops |
-| `products:read:delegated` | Read products in shops where the live `products.read` right is granted |
+| `products:read:delegated` | Read published catalog in shops where the live `products.read` right is granted; draft visibility also requires matching create/update/delete rights |
 | `mcp:products:read` | Use product lookup through MCP |
 | `products:create` | Create product drafts where `products.create` is currently granted |
 | `products:update` | Modify allowlisted product fields where `products.update` is currently granted |
