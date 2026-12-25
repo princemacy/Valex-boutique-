@@ -453,8 +453,8 @@ BEGIN
   FOR m IN
     SELECT id,shop_id,bucket,storage_path,bytes,kind,created_at
     FROM public.media_assets
-    WHERE product_id=p.id AND bucket='product-images'
-      AND deleted_at IS NULL AND status NOT IN ('deleted','rejected')
+    WHERE product_id=p.id AND bucket IN ('product-images','media-staging')
+      AND kind='image' AND deleted_at IS NULL AND status NOT IN ('deleted','rejected')
     FOR UPDATE
   LOOP
     v_media := v_media || jsonb_build_array(jsonb_build_object(
