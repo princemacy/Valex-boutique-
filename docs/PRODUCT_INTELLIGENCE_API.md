@@ -176,7 +176,7 @@ For Claude and any other MCP client that supports OAuth 2.1 with PKCE, connect w
 - Supabase OAuth discovery: `https://amigpgmtbyfobbcjlave.supabase.co/.well-known/oauth-authorization-server/auth/v1`
 - VAlex authorization UI: `https://valexboutique.store/oauth/consent`
 
-The API advertises `email` and `offline_access`, but does not request the `openid` scope. VAlex validates access tokens with Supabase Auth and verifies the issuer, authenticated role, user subject and OAuth client ID. Supabase manages PKCE, authorization codes, token issuance and refresh-token rotation.
+The MCP resource advertises only the Supabase-supported `email` scope and does not request `openid`, so no OIDC ID token is required. Supabase issues access and refresh tokens for the authorization-code flow; refresh-token exchange is handled by the OAuth client. VAlex validates access tokens with Supabase Auth and verifies the issuer, authenticated role, user subject and OAuth client ID.
 
 ### Supabase project setup (required once)
 
