@@ -3392,6 +3392,7 @@ test("OAuth consent page is served securely and protected-resource metadata is r
   assert.equal(consentKey, mainKey, "OAuth page must use the exact same Supabase publishable key");
   assert.match(worker, /\.well-known\/oauth-protected-resource/);
   assert.match(worker, /oauth-consent\.html/);
+  assert.match(worker, /const secured = await secure\(page\)/);
   assert.match(worker, /Cache-Control", "no-store, private, max-age=0"/);
   assert.match(consent, /name="referrer" content="no-referrer"/);
   assert.match(consent, /name="robots" content="noindex,nofollow"/);
