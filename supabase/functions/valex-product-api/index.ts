@@ -26,7 +26,7 @@ function jwtClaims(token:string){
 }
 function oauthChallenge(extra:Record<string,string>={}){
  return {
-  "WWW-Authenticate":'Bearer resource_metadata="'+MCP_RESOURCE_METADATA+'", scope="email offline_access"'+(extra.error?', error="'+extra.error+'"':"")
+  "WWW-Authenticate":'Bearer resource_metadata="'+MCP_RESOURCE_METADATA+'", scope="email"'+(extra.error?', error="'+extra.error+'"':"")
  };
 }
 async function oauthKeyAuth(r:Request,o:string|null){
@@ -592,7 +592,7 @@ if((p==="/.well-known/oauth-protected-resource"||p==="/.well-known/oauth-protect
  return out({
   resource:MCP_RESOURCE,
   authorization_servers:[OAUTH_ISSUER],
-  scopes_supported:["email","offline_access"],
+  scopes_supported:["email"],
   bearer_methods_supported:["header"]
  },200,o,{"Access-Control-Allow-Origin":"*"});
 }
