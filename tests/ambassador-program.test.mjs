@@ -356,10 +356,10 @@ test("VAlex Gestion des accès est une PWA installable distincte, avec un seul p
   assert.match(accessInstallScript, /appinstalled/);
   assert.match(accessStartPage, /gestion-acces\.webmanifest/);
   assert.match(accessStartScript, /#\/programme-ambassadeur\?access=manage/);
-  assert.match(serviceWorker, /valex-static-v109/);
+  assert.match(serviceWorker, /valex-static-v110/);
   assert.match(serviceWorker, /gestion-acces-install\.html/);
   assert.match(serviceWorker, /gestion-acces\.webmanifest/);
-  assert.match(publicWorker, /valex-static-v109/);
+  assert.match(publicWorker, /valex-static-v110/);
   assert.match(publicWorker, /gestion-acces-install\.html/);
   assert.match(publicWorker, /account-programs\.js\?v=20261226-access-manager1/);
   assert.match(account, /gestion-acces-install\.html/);
