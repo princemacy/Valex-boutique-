@@ -28,7 +28,7 @@ test("sitemap includes image extension entries and populated category URLs", () 
   assert.match(worker, /xmlns:image="http:\/\/www\.google\.com\/schemas\/sitemap-image\/1\.1"/);
   assert.match(worker, /<image:image><image:loc>/);
   assert.match(worker, /\/categorie\//);
-  assert.match(worker, /imageNodes\(p\.image_paths/);
+  assert.match(worker, /imageNodes\(Array\.isArray\(p\.image_paths/);
 });
 
 test("the SEO HTML is present in the initial application viewport, not only noscript", () => {
