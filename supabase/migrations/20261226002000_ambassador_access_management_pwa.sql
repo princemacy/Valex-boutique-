@@ -1,5 +1,96 @@
 -- Owner-only access management read model for approved Ambassador shop access.
 -- The owner can change only permissions the Ambassador originally requested.
+-- Owner-only adjustment. A missing or mismatched original request never expands access.
+CREATE OR REPLACE FUNCTION public.influencer_shop_access_adjust(
+  p_access_id uuid,
+  p_access_level text,
+  p_permissions text[],
+  p_note text DEFAULT NULL
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, private, pg_temp
+AS $function$
+DECLARE
+  v_user uuid := (SELECT auth.uid());
+  v_access public.influencer_shop_access%rowtype;
+  v_request public.influencer_shop_access_requests%rowtype;
+BEGIN
+  IF v_user IS NULL THEN
+    RAISE EXCEPTION 'Connectez-vous à VAlex.';
+  END IF;
+
+  SELECT * INTO v_access
+  FROM public.influencer_shop_access
+  WHERE id = p_access_id
+    AND seller_id = v_user
+    AND status = 'active'
+  FOR UPDATE;
+
+  IF v_access.id IS NULL
+     OR NOT EXISTS (
+       SELECT 1 FROM public.shops
+       WHERE id = v_access.shop_id AND owner_id = v_user
+     ) THEN
+    RAISE EXCEPTION 'Accès actif introuvable pour cette boutique.';
+  END IF;
+
+  SELECT * INTO v_request
+  FROM public.influencer_shop_access_requests
+  WHERE id = v_access.access_request_id;
+
+  IF v_request.id IS NULL
+     OR v_request.seller_id <> v_user
+     OR v_request.shop_id <> v_access.shop_id
+     OR v_request.influencer_id <> v_access.influencer_id
+     OR v_request.status <> 'approved' THEN
+    RAISE EXCEPTION 'La demande initiale est introuvable. Demandez au partenaire de soumettre une nouvelle demande.';
+  END IF;
+
+  IF p_access_level NOT IN ('publisher','manager','extended')
+     OR p_permissions IS NULL
+     OR NOT ('products.read' = ANY(p_permissions))
+     OR NOT (p_permissions <@ ARRAY[
+       'products.read','products.create','products.update','products.delete',
+       'media.manage','metrics.views','orders.read','orders.customer_name',
+       'shop.content.update'
+     ]::text[])
+     OR NOT (p_permissions <@ v_request.requested_permissions)
+     OR (p_access_level = 'publisher'
+         AND ('orders.read' = ANY(p_permissions) OR 'shop.content.update' = ANY(p_permissions)))
+     OR (p_access_level = 'manager' AND 'shop.content.update' = ANY(p_permissions))
+     OR ('orders.customer_name' = ANY(p_permissions)
+         AND NOT ('orders.read' = ANY(p_permissions))) THEN
+    RAISE EXCEPTION 'Les droits doivent rester dans les limites initialement demandées et du niveau choisi.';
+  END IF;
+
+  UPDATE public.influencer_shop_access
+  SET access_level = p_access_level,
+      permissions = p_permissions
+  WHERE id = v_access.id;
+
+  INSERT INTO public.admin_logs(admin_id,action,target_type,target_id,details)
+  VALUES (
+    v_user,
+    'influencer_access_adjust',
+    'shop',
+    v_access.shop_id::text,
+    jsonb_build_object(
+      'access_id',v_access.id,
+      'level',p_access_level,
+      'permissions',p_permissions,
+      'note',nullif(left(trim(coalesce(p_note,'')),500),'')
+    )
+  );
+
+  RETURN true;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.influencer_shop_access_adjust(uuid,text,text[],text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.influencer_shop_access_adjust(uuid,text,text[],text) TO authenticated;
+
 CREATE OR REPLACE FUNCTION public.influencer_seller_access_management_list(p_shop_id uuid)
 RETURNS TABLE(
   access_id uuid,
