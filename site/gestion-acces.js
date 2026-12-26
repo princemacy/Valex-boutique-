@@ -1,7 +1,7 @@
 (() => {
   "use strict";
-  const target = "/#/gestion-acces";
+  const target = "/#/programme-ambassadeur?access=manage";
   if (location.hash !== target.slice(1)) {
-    location.replace(target);
+    location.replace("/#/programme-ambassadeur?access=manage");
   }
 })();
