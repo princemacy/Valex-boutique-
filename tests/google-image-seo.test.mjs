@@ -77,3 +77,7 @@ test("product structured data declares the real condition from the public catalo
   assert.match(worker, /itemCondition:/);
   assert.match(worker, /schema\.org\/NewCondition/);
 });
+
+test("all server-rendered public catalog pages allow large image previews", () => {
+  assert.match(worker, /name="robots" content="index,follow,max-image-preview:large"/);
+});
