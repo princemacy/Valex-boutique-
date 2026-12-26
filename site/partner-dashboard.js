@@ -1055,7 +1055,7 @@
     add(oauthDetails, el("p", "Dans votre assistant compatible : ajoutez cette adresse comme connecteur MCP. L’assistant doit détecter OAuth, puis VAlex vous demandera de vous connecter et de choisir vos autorisations. Aucune clé API ne doit être collée.", "partner-muted"));
     add(oauthDetails, el("p", "Chaque connexion utilise le compte de la personne qui s’identifie. Les droits des boutiques et les accords partenaires sont vérifiés côté serveur. Les données clients et financières ne sont pas accessibles.", "partner-muted"));
     const endpoints = add(body, el("div", null, "partner-api-endpoints"));
-    add(endpoints, el("p", "Les clés API ci-dessous restent disponibles pour les outils qui ne prennent pas en charge OAuth. Elles sont une méthode de compatibilité avancée, pas le parcours recommandé.", "partner-muted"));
+    add(endpoints, el("p", "Les clés API ci-dessous restent disponibles pour les outils qui ne prennent pas en charge OAuth. Elles sont une méthode de compatibilité avancée, pas le parcours recommandé. Pour ces outils, envoyez la clé privée dans l’en-tête HTTP Authorization: Bearer.", "partner-muted"));
     async function request(path, method = "GET", payload) {
       const sr = await client.auth.getSession(), session = sr && sr.data && sr.data.session;
       if (!session || !session.access_token) throw new Error("Votre session a expiré. Reconnectez-vous.");
