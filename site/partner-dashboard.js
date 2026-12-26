@@ -1044,18 +1044,18 @@
     const MCP_ORIGIN = "https://valexboutique.store";
     const oauthMcpUrl = MCP_ORIGIN + API + "/mcp";
     const personalMcpUrl = keyId => MCP_ORIGIN + API + "/mcp/" + encodeURIComponent(String(keyId || ""));
-    const oauthCard = card(body, "Connexion OAuth — recommandée", "Connectez Claude et les autres clients MCP compatibles sans copier de clé API.");
+    const oauthCard = card(body, "Connexion OAuth — recommandée", "Connectez un assistant compatible OAuth et MCP sans copier de clé API.");
     const oauthDetails = add(oauthCard, el("div", null, "partner-api-endpoints"));
     add(oauthDetails, el("p", "Adresse du serveur MCP VAlex", "partner-muted"));
     add(oauthDetails, el("code", oauthMcpUrl, "partner-api-url"));
     add(oauthDetails, button("Copier l’adresse MCP OAuth", "btn--primary", async () => {
-      try { await navigator.clipboard.writeText(oauthMcpUrl); status(oauthCard, "Adresse MCP copiée. Dans Claude, choisissez OAuth lorsque l’option apparaît.", "success"); }
+      try { await navigator.clipboard.writeText(oauthMcpUrl); status(oauthCard, "Adresse MCP copiée. Choisissez OAuth lorsque votre assistant le propose.", "success"); }
       catch (_) { status(oauthCard, "Copie indisponible. Sélectionnez l’adresse affichée.", "warning"); }
     }));
-    add(oauthDetails, el("p", "Dans Claude : ajoutez cette adresse comme connecteur Web personnalisé. Claude doit détecter OAuth, puis VAlex vous demandera de vous connecter et de choisir vos autorisations. Aucune clé API ne doit être collée.", "partner-muted"));
+    add(oauthDetails, el("p", "Dans votre assistant compatible : ajoutez cette adresse comme connecteur MCP. L’assistant doit détecter OAuth, puis VAlex vous demandera de vous connecter et de choisir vos autorisations. Aucune clé API ne doit être collée.", "partner-muted"));
     add(oauthDetails, el("p", "Chaque connexion utilise le compte de la personne qui s’identifie. Les droits des boutiques et les accords partenaires sont vérifiés côté serveur. Les données clients et financières ne sont pas accessibles.", "partner-muted"));
     const endpoints = add(body, el("div", null, "partner-api-endpoints"));
-    add(endpoints, el("p", "Les clés API ci-dessous restent disponibles pour les outils qui ne prennent pas en charge OAuth. Elles sont une méthode de compatibilité avancée, pas le parcours recommandé pour Claude.", "partner-muted"));
+    add(endpoints, el("p", "Les clés API ci-dessous restent disponibles pour les outils qui ne prennent pas en charge OAuth. Elles sont une méthode de compatibilité avancée, pas le parcours recommandé.", "partner-muted"));
     async function request(path, method = "GET", payload) {
       const sr = await client.auth.getSession(), session = sr && sr.data && sr.data.session;
       if (!session || !session.access_token) throw new Error("Votre session a expiré. Reconnectez-vous.");
