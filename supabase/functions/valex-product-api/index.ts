@@ -26,7 +26,7 @@ function jwtClaims(token:string){
 }
 function oauthChallenge(extra:Record<string,string>={}){
  return {
-  "WWW-Authenticate":'Bearer resource_metadata="'+MCP_RESOURCE_METADATA+'", scope="email"'+(extra.error?', error="'+extra.error+'"':"")
+  "WWW-Authenticate":'Bearer resource_metadata="'+MCP_RESOURCE_METADATA+'", scope="email offline_access"'+(extra.error?', error="'+extra.error+'"':"")
  };
 }
 async function oauthKeyAuth(r:Request,o:string|null){
@@ -67,14 +67,16 @@ async function oauthConnectionActivate(r:Request,o:string|null){
  if(authorizationId.length<12||authorizationId.length>256)return fail("Demande d’autorisation OAuth invalide.",400,"invalid_authorization_id",o);
  if(body?.allow_create!==undefined&&typeof body.allow_create!=="boolean")return fail("Choix de création invalide.",400,"invalid_permission_choice",o);
  if(body?.allow_publish!==undefined&&typeof body.allow_publish!=="boolean")return fail("Choix de publication invalide.",400,"invalid_permission_choice",o);
+ if(allowPublish&&!allowCreate)return fail("Pour autoriser la publication, autorisez aussi la création des brouillons.",400,"publication_requires_creation_scope",o);
  const raw="vax_live_"+b64(crypto.getRandomValues(new Uint8Array(32)));
  const{data,error}=await admin.rpc("valex_product_api_oauth_connection_activate",{
   p_owner_id:account.id,p_authorization_id:authorizationId,p_key_hash:await hash(raw),
   p_allow_create:allowCreate,p_allow_publish:allowPublish
  });
  if(error){
-  const status=error.code==="42501"?403:error.code==="22023"?400:503;
-  return fail(status===403?"L’autorisation doit être approuvée depuis votre compte VAlex et concerner le serveur MCP VAlex.": "Impossible d’activer cette connexion OAuth. Réessayez depuis la page de consentement.",status,"oauth_connection_activation_failed",o);
+  const status=error.code==="42501"?403:error.code==="22023"?400:error.code==="23514"?409:503;
+  const message=status===403?"L’autorisation doit être approuvée depuis votre compte VAlex et concerner le serveur MCP VAlex.":status===400?"La sélection des autorisations est invalide.":status===409?"Cinq connexions ou clés actives sont déjà associées à votre compte. Révoquez-en une avant d’en ajouter une autre.":"Impossible d’activer cette connexion OAuth. Réessayez depuis la page de consentement.";
+  return fail(message,status,status===409?"active_connection_limit_reached":"oauth_connection_activation_failed",o);
  }
  return out({connected:true,connection:data},200,o);
 }
@@ -590,7 +592,7 @@ if((p==="/.well-known/oauth-protected-resource"||p==="/.well-known/oauth-protect
  return out({
   resource:MCP_RESOURCE,
   authorization_servers:[OAUTH_ISSUER],
-  scopes_supported:["email"],
+  scopes_supported:["email","offline_access"],
   bearer_methods_supported:["header"]
  },200,o,{"Access-Control-Allow-Origin":"*"});
 }
