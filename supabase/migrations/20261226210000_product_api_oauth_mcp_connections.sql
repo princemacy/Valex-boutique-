@@ -294,28 +294,34 @@ SECURITY DEFINER
 SET search_path = pg_catalog, private, auth
 AS $function$
   SELECT jsonb_build_object(
-    'connected',true,
+    'connected',k.id IS NOT NULL,
     'connection_id',k.id,
     'client_id',c.id,
     'client_name',coalesce(c.client_name,k.oauth_client_name,'Assistant IA'),
-    'scopes',k.scopes
+    'redirect_uri',a.redirect_uri,
+    'scope',a.scope,
+    'scopes',coalesce(k.scopes,ARRAY[]::text[])
   )
   FROM auth.oauth_authorizations a
-  JOIN auth.oauth_clients c ON c.id=a.client_id AND c.deleted_at IS NULL
-  JOIN auth.oauth_consents consent
-    ON consent.client_id=c.id AND consent.user_id=a.user_id AND consent.revoked_at IS NULL
-  JOIN private.product_api_keys k
+  JOIN auth.oauth_clients c
+    ON c.id=a.client_id AND c.deleted_at IS NULL
+  LEFT JOIN auth.oauth_consents consent
+    ON consent.client_id=c.id
+   AND consent.user_id=a.user_id
+   AND consent.revoked_at IS NULL
+  LEFT JOIN private.product_api_keys k
     ON k.owner_id=a.user_id
    AND k.oauth_client_id=c.id
    AND k.auth_type='oauth'
    AND k.revoked_at IS NULL
    AND (k.expires_at IS NULL OR k.expires_at>now())
+   AND consent.client_id IS NOT NULL
   WHERE a.authorization_id=p_authorization_id
     AND a.user_id=p_owner_id
     AND a.status='approved'
     AND a.resource='https://valexboutique.store/api/product/mcp'
     AND a.expires_at>now()
-  ORDER BY k.created_at DESC
+  ORDER BY k.created_at DESC NULLS LAST
   LIMIT 1;
 $function$;
 
