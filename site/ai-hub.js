@@ -973,6 +973,11 @@ function mountVAlexAIHub() {
       setStatus("Joignez une photo pour utiliser " + assistant.name + ".", true);
       return;
     }
+    if (assistant.photo && state.photoData && !state.allowPhotoRetouch) {
+      await startImageDiscovery(value);
+      return;
+    }
+    if (assistant.photo && state.allowPhotoRetouch) state.allowPhotoRetouch = false;
     state.busy = true;
     $("vahub-send").disabled = true;
     setStatus("Envoi sécurisé…");
@@ -1240,14 +1245,10 @@ function mountVAlexAIHub() {
     try {
       state.photoData = await prepareImage(file);
       state.photoFile = file;
-      const preview = $("vahub-photo-preview");
-      preview.hidden = false;
-      preview.textContent = "Photo prête : " + file.name + " ";
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.textContent = "Retirer";
-      remove.addEventListener("click", clearPhoto);
-      preview.appendChild(remove);
+      state.discoveryResult = null;
+      $("vahub-discovery").hidden = true;
+      $("vahub-discovery").textContent = "";
+      renderPhotoControls();
       setComposerAvailability(state.authenticated);
       setStatus("");
     } catch (error) {
