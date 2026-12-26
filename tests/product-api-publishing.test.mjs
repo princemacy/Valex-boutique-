@@ -263,7 +263,7 @@ test("OAuth consent page authenticates an existing VAlex user and never displays
 });
 
 test("OAuth dashboard route recommends the root MCP URL instead of a per-key API secret", () => {
-  assert.match(dashboard, /const oauthMcpUrl = MCP_ORIGIN \+ API \+ "\/mcp"/);
+  assert.match(dashboard, /const oauthMcpUrl = MCP_ORIGIN \+ "\/api\/product\/mcp"/);
   assert.match(dashboard, /Connexion OAuth — recommandée/);
   assert.match(dashboard, /sans copier de clé API/);
   assert.match(dashboard, /Clés API — compatibilité avancée/);
