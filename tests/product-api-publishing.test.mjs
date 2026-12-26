@@ -249,6 +249,8 @@ test("OAuth migration is included in PostgreSQL parser validation", () => {
 
   assert.ok(oauthClaudeAliasMigration.includes("mapped_consent.revoked_at IS NULL"));
   assert.ok(oauthClaudeAliasMigration.includes("mapped.redirect_uris=requested.redirect_uris"));
+  assert.ok(oauthClaudeAliasMigration.includes("requested_consent.scopes IS NOT NULL"));
+  assert.ok(oauthClaudeAliasMigration.includes("mapped_consent.scopes IS NOT NULL"));
   assert.ok(oauthClaudeAliasMigration.includes("k.revoked_at IS NULL"));
 
 
