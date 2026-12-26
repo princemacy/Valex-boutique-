@@ -3,8 +3,8 @@
 
 const rootView = () => document.getElementById("view");
 const db = () => window.sb || null;
-const ambassadorRoute = () => { const hash = String(location.hash || ""); return hash.startsWith("#/programme-ambassadeur") || hash.startsWith("#/gestion-acces"); };
-const accessManagementRoute = () => String(location.hash || "").startsWith("#/gestion-acces");
+const ambassadorRoute = () => String(location.hash || "").startsWith("#/programme-ambassadeur");
+const accessManagementRoute = () => new URLSearchParams(String(location.hash || "").split("?")[1] || "").get("access") === "manage";
 
 function make(tag, text, className) {
   const element = document.createElement(tag);
@@ -1536,7 +1536,7 @@ async function showSellerInvitation() {
         : "Invitation acceptée et boutique associée. Aucun accès n’est actif avant votre accord explicite sur les autorisations.", "success");
       const accessActions = add(linkedCard.body, make("div", null, "valex-actions"));
       const manageAccess = add(accessActions, make("a", "Gérer les autorisations", "btn btn--pri"));
-      manageAccess.href = "#/gestion-acces";
+      manageAccess.href = "#/programme-ambassadeur?access=manage";
       const installAccess = add(accessActions, make("a", "Installer l’application", "btn"));
       installAccess.href = "/gestion-acces-install.html";
       add(linkedCard.body, make("p", "L’application de gestion peut être installée une seule fois sur cet appareil. Vous retrouverez ensuite les autorisations de vos partenaires depuis son icône.", "t-small"));
