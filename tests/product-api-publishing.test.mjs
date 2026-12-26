@@ -179,3 +179,18 @@ test("shop discovery exposes only authorized shops and scoped capabilities throu
   assert.ok(api.includes('admin.rpc("valex_product_api_shop_list"'));
   assert.ok(docs.includes("valex_shop_list"));
 });
+
+test("each remote MCP connection is personal to one API key and the shared endpoint is disabled", () => {
+  assert.match(api, /const personalMcpMatch=p\.match\(\/\^\\\/mcp\\\/\(\[0-9a-f-\]\{36\}\)\$\/i\)/);
+  assert.match(api, /personal_connection_mismatch/);
+  assert.match(api, /personal_connection_required/);
+  assert.match(api, /a\.key\.id\)\.toLowerCase\(\)!==personalMcpMatch\[1\]\.toLowerCase\(\)/);
+  assert.match(api, /keyAuth\(r,\[\"mcp:products:read\"/);
+  assert.match(dashboard, /personalMcpUrl\(k\.id\)/);
+  assert.match(dashboard, /personalMcpUrl\(result\.metadata && result\.metadata\.id\)/);
+  assert.match(dashboard, /Authorization: Bearer/);
+  assert.doesNotMatch(dashboard, /API \+ \"\/mcp\"/);
+  assert.match(docs, /\/mcp\/\{key_id\}/);
+  assert.match(docs, /Authorization: Bearer vax_live_YOUR_KEY/);
+  assert.match(docs, /Each person must sign in to their own VAlex account/);
+});
