@@ -1623,22 +1623,27 @@ async function showAmbassador() {
     message(page, "Le service de compte n’est pas encore prêt. Rechargez la page.", "error");
     return;
   }
-  const loading = add(page, make("div", "Chargement du programme…", "card card__b t-small"));
+  const loading = add(page, make("div", accessOnly ? "Chargement de vos autorisations…" : "Chargement du programme…", "card card__b t-small"));
   try {
     const user = await getCurrentUser(client);
     if (!user) {
       loading.remove();
-      const login = card(page, "Connexion requise", "Connectez-vous à votre compte VAlex pour accéder à votre espace Ambassadeur.");
+      const login = card(page, "Connexion requise", accessOnly
+        ? "Connectez-vous à votre compte VAlex pour gérer les autorisations de vos boutiques."
+        : "Connectez-vous à votre compte VAlex pour accéder à votre espace Ambassadeur.");
       login.body.appendChild(routeLink("#/compte", "Ouvrir mon compte VAlex", "Connexion et création de compte"));
       return;
     }
-    const result = await client.from("influencer_ambassador_applications")
-      .select("id,tiktok_handle,profile_url,application_data,status,review_note,reviewed_at,approval_email_status,approval_email_sent_at,created_at")
-      .eq("user_id", user.id).maybeSingle();
-    if (result.error) throw result.error;
+    let application = null;
+    if (!accessOnly) {
+      const result = await client.from("influencer_ambassador_applications")
+        .select("id,tiktok_handle,profile_url,application_data,status,review_note,reviewed_at,approval_email_status,approval_email_sent_at,created_at")
+        .eq("user_id", user.id).maybeSingle();
+      if (result.error) throw result.error;
+      application = result.data || null;
+    }
     loading.remove();
 
-    const application = result.data || null;
     if (application?.status === "approved") {
       backHeader("Tableau de bord Ambassadeur");
       const heading = hero.querySelector("h1");
