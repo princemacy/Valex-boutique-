@@ -3358,13 +3358,13 @@ test("la fiche produit unifie paiement, livraison, retour et action de commande"
     "Aucun frais de livraison supplémentaire enregistré (0 GDS)",
     "Tarif selon le département · calculé avec l’adresse choisie",
     "const pickupAllowed=!delivery||delivery.mode===",
-    "setRow(table,\"Retrait sur place\",\"Possible\")",
+    "setRow(table,\"Retrait sur place\",tr(\"Possible\",\"Posib\"))",
     "livrezon",
     "peman",
     "vin pran sou plas",
     "Option express locale possible",
     "Les retours après livraison suivent la politique de retour affichée ci-dessus",
-    'buyButton.textContent="Commander"',
+    'buyButton.textContent=tr("Commander","Kòmande")',
     'placement.insertAdjacentElement("afterend",buyBar)'
   ]) {
     assert.ok(runtime.includes(required), "règle manquante dans la fiche produit : " + required);
