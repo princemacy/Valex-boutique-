@@ -246,7 +246,7 @@ CREATE OR REPLACE FUNCTION public.valex_product_api_oauth_key_lookup(
 RETURNS jsonb
 LANGUAGE sql
 SECURITY DEFINER
-SET search_path = pg_catalog, private
+SET search_path = pg_catalog, private, auth
 AS $function$
   SELECT jsonb_build_object(
     'id',k.id,
@@ -258,6 +258,12 @@ AS $function$
     'oauth_client_name',k.oauth_client_name
   )
   FROM private.product_api_keys k
+  JOIN auth.oauth_clients c
+    ON c.id=k.oauth_client_id AND c.deleted_at IS NULL
+  JOIN auth.oauth_consents consent
+    ON consent.client_id=c.id
+   AND consent.user_id=k.owner_id
+   AND consent.revoked_at IS NULL
   WHERE k.owner_id=p_owner_id
     AND k.oauth_client_id=p_client_id
     AND k.auth_type='oauth'
