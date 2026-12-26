@@ -2281,6 +2281,27 @@ html,body{min-height:100%;min-height:100dvh}
   font-size:14px;
 }
 .sbar--input>input::placeholder{color:var(--ink-3);opacity:1}
+/* Le champ reste dans la barre d'origine : aucune seconde bordure native. */
+.sbar--input>#sbarInput{
+  -webkit-appearance:none!important;
+  appearance:none!important;
+  border:0!important;
+  border-radius:0!important;
+  box-shadow:none!important;
+  outline:0!important;
+  background:transparent!important;
+  padding:0!important;
+  margin:0!important;
+}
+.sbar--input>#sbarInput:focus{
+  border:0!important;
+  box-shadow:none!important;
+  outline:0!important;
+  background:transparent!important;
+}
+.sbar--input>#sbarInput::-webkit-search-cancel-button{
+  -webkit-appearance:none;
+}
 @media(max-width:380px){
   .search-product-grid{gap:14px 8px}
   .search-product-grid .pcard__b{padding:7px 7px 10px}
