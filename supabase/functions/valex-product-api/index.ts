@@ -10,7 +10,7 @@ function bearer(r:Request){return(r.headers.get("authorization")||"").match(/^Be
 function b64(b:Uint8Array){let s="";for(const x of b)s+=String.fromCharCode(x);return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"")}
 async function hash(v:string){const encoded=new TextEncoder().encode(v),copy=new Uint8Array(encoded.byteLength);copy.set(encoded);const d=await crypto.subtle.digest("SHA-256",copy.buffer);return[...new Uint8Array(d)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 async function user(r:Request){const t=bearer(r);if(!ANON||!t||t.startsWith("vax_live_"))return null;const c=createClient(SUPABASE_URL,ANON,{auth:{persistSession:false,autoRefreshToken:false},global:{headers:{Authorization:"Bearer "+t}}});const{data,error}=await c.auth.getUser(t);return error?null:data.user||null}
-async function keyAuth(r:Request,scope:string|string[],o:string|null){const raw=r.headers.get("x-valex-api-key")||bearer(r);if(!/^vax_live_[A-Za-z0-9_-]{40,60}$/.test(raw))return{response:out({error:{message:"Clé API absente ou invalide.",code:"invalid_api_key"}},401,o,{"WWW-Authenticate":'Bearer realm="VAlex MCP", error="invalid_token"'})};const{data:k,error}=await admin.rpc("valex_product_api_key_lookup",{p_key_hash:await hash(raw)});if(error||!k)return{response:out({error:{message:"Clé API absente ou invalide.",code:"invalid_api_key"}},401,o,{"WWW-Authenticate":'Bearer realm="VAlex MCP", error="invalid_token"'})};const required=Array.isArray(scope)?scope:[scope];if(!Array.isArray(k.scopes)||!required.some(x=>k.scopes.includes(x)))return{response:out({error:{message:"Autorisation insuffisante.",code:"insufficient_scope"}},403,o,{"WWW-Authenticate":'Bearer realm="VAlex MCP", error="insufficient_scope"'})};const{data:ok,error:e}=await admin.rpc("valex_product_api_consume_rate_limit",{p_api_key_id:k.id,p_limit:k.rate_limit_per_minute});if(e||ok!==true)return{response:fail("Limite de requêtes atteinte. Réessayez dans une minute.",429,"rate_limit_exceeded",o)};await admin.rpc("valex_product_api_key_touch",{p_key_id:k.id});return{key:k}}
+async function keyAuth(r:Request,scope:string|string[],o:string|null){const legacy=r.headers.get("x-valex-api-key")||"",token=bearer(r);if(legacy&&token&&legacy!==token)return{response:fail("Deux clés API différentes ont été fournies. Utilisez une seule clé par requête.",400,"conflicting_api_keys",o)};const raw=token||legacy;if(!/^vax_live_[A-Za-z0-9_-]{40,60}$/.test(raw))return{response:out({error:{message:"Clé API absente ou invalide.",code:"invalid_api_key"}},401,o,{"WWW-Authenticate":'Bearer realm="VAlex MCP", error="invalid_token"'})};const{data:k,error}=await admin.rpc("valex_product_api_key_lookup",{p_key_hash:await hash(raw)});if(error||!k)return{response:out({error:{message:"Clé API absente ou invalide.",code:"invalid_api_key"}},401,o,{"WWW-Authenticate":'Bearer realm="VAlex MCP", error="invalid_token"'})};const required=Array.isArray(scope)?scope:[scope];if(!Array.isArray(k.scopes)||!required.some(x=>k.scopes.includes(x)))return{response:out({error:{message:"Autorisation insuffisante.",code:"insufficient_scope"}},403,o,{"WWW-Authenticate":'Bearer realm="VAlex MCP", error="insufficient_scope"'})};const{data:ok,error:e}=await admin.rpc("valex_product_api_consume_rate_limit",{p_api_key_id:k.id,p_limit:k.rate_limit_per_minute});if(e||ok!==true)return{response:fail("Limite de requêtes atteinte. Réessayez dans une minute.",429,"rate_limit_exceeded",o)};await admin.rpc("valex_product_api_key_touch",{p_key_id:k.id});return{key:k}}
 async function log(k:any,c:string|null,e:string,s:number){try{await admin.rpc("valex_product_api_log",{p_api_key_id:k.id,p_owner_id:k.owner_id,p_product_code:c,p_endpoint:e,p_http_status:s})}catch(_){}}
 async function shaBytes(bytes:Uint8Array){const copy=new Uint8Array(bytes.byteLength);copy.set(bytes);const d=await crypto.subtle.digest("SHA-256",copy.buffer);return[...new Uint8Array(d)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 function validImageSignature(bytes:Uint8Array,mime:string){
@@ -523,13 +523,16 @@ if(personalMcpMatch&&r.method==="POST"){
  const a=await keyAuth(r,["mcp:products:read","products:read:delegated","mcp:products:write","products:create","products:update","products:delete","media:upload","media:delete","products:publish"],o);if(a.response)return a.response;
  if(String(a.key.id).toLowerCase()!==personalMcpMatch[1].toLowerCase())
   return fail("Cette adresse MCP appartient à une autre clé de connexion.",403,"personal_connection_mismatch",o);
- return await mcp(r,{...a.key,raw_key:r.headers.get("x-valex-api-key")||bearer(r)},o)
+ return await mcp(r,{...a.key,raw_key:bearer(r)||r.headers.get("x-valex-api-key")||""},o)
 }
+const isMcpEndpoint=p==="/mcp"||/^\/mcp\/[0-9a-f-]{36}$/i.test(p);
+if(isMcpEndpoint&&r.method==="GET")return new Response(null,{status:405,headers:{...cors(o),"Allow":"POST, OPTIONS"}});
+if(isMcpEndpoint&&r.method!=="POST"&&r.method!=="OPTIONS")return new Response(null,{status:405,headers:{...cors(o),"Allow":"POST, OPTIONS"}});
 if(p==="/mcp"&&r.method==="POST"){
- // Backward-compatible shared endpoint: the bearer key itself identifies one VAlex account/key.
- // The URL is not a credential; requests without a valid per-user key are rejected before MCP parsing.
+ // Backward-compatible endpoint: the valid per-user key determines the only account context.
+ // No unauthenticated access, account selector, or shared credential is accepted.
  const a=await keyAuth(r,["mcp:products:read","products:read:delegated","mcp:products:write","products:create","products:update","products:delete","media:upload","media:delete","products:publish"],o);
  if(a.response)return a.response;
- return await mcp(r,{...a.key,raw_key:r.headers.get("x-valex-api-key")||bearer(r)},o);
+ return await mcp(r,{...a.key,raw_key:bearer(r)||r.headers.get("x-valex-api-key")||""},o);
  }
 return fail("Route introuvable.",404,"not_found",o)});
