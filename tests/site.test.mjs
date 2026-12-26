@@ -3335,6 +3335,14 @@ test("les styles obsolètes de l’ancien carrousel publicitaire et de l’ancie
   assert.doesNotMatch(ads, /adcarousel|adcard/);
 });
 
+test("la fiche produit utilise la version du dictionnaire créole et invalide le cache PWA", () => {
+  const html = site("index.html");
+  const sw = site("sw.js");
+  assert.match(html, /locale\\.js\\?v=20261226-product-creole1/);
+  assert.match(sw, /valex-static-v109/);
+  assert.match(sw, /locale\\.js\\?v=20261226-product-creole1/);
+});
+
 test("la fiche produit unifie paiement, livraison, retour et action de commande", () => {
   const worker = site("_worker.js");
   const literal = worker.match(/const productDetailConsistencyRuntime = ("(?:\\.|[^"])*");/);
