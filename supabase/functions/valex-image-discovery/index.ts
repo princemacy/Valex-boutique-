@@ -673,6 +673,42 @@ async function createIllustrationPreview(userId: string, imageId: number) {
   };
 }
 
+async function createOriginalEnhancedPreview(userId: string, imageValue: string) {
+  const binary = atob(imageValue);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+  if (!bytes.byteLength || bytes.byteLength > MAX_BYTES) {
+    throw new RequestError("La photo originale dépasse la limite de préparation.", 413, "original_too_large");
+  }
+  let sourceImage;
+  try { sourceImage = await Image.decode(bytes, { maxPixels: 25000000 }); }
+  catch (_) { throw new RequestError("La photo originale est illisible.", 422, "original_decode_failed"); }
+  const scale = Math.min(1, 1600 / Math.max(sourceImage.width, sourceImage.height));
+  if (scale < 1) sourceImage.resize({
+    width: Math.max(1, Math.round(sourceImage.width * scale)),
+    height: Math.max(1, Math.round(sourceImage.height * scale)),
+  });
+  sourceImage.brightness(1.025).contrast(1.015).sharpen({ amount: 0.1, radius: 1 });
+  const output = await sourceImage.encodePNG();
+  if (output.byteLength > 5 * 1024 * 1024) throw new RequestError("L’aperçu amélioré est trop volumineux.", 413, "original_preview_too_large");
+  const path = userId + "/" + crypto.randomUUID() + ".png";
+  const storage = admin.storage.from("ai-private-media");
+  const saved = await storage.upload(path, output, { contentType: "image/png", upsert: false });
+  if (saved.error) throw new Error("L’aperçu privé n’a pas pu être enregistré.");
+  const signed = await storage.createSignedUrl(path, 3600);
+  if (signed.error || !signed.data?.signedUrl) {
+    await storage.remove([path]);
+    throw new Error("L’aperçu privé n’a pas pu être ouvert.");
+  }
+  return {
+    preview_url: signed.data.signedUrl,
+    expires_in: 3600,
+    source: "seller_original",
+    method: "ImageScript deterministic brightness, contrast and sharpening",
+    note: "Aperçu amélioré par code, sans génération d’image. Votre photo originale n’a pas été remplacée ; vous pouvez comparer les deux versions.",
+  };
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors(req) });
   if (req.method !== "POST") return respond(req, { error: "Méthode non autorisée." }, 405);
@@ -686,11 +722,14 @@ Deno.serve(async (req: Request) => {
     const body = await req.json().catch(() => null);
     if (!body || typeof body !== "object") return respond(req, { error: "Requête invalide." }, 400);
     const action = cleanText(body.action, 40);
-    if (!["analyze", "confirm", "enhance"].includes(action)) return respond(req, { error: "Action inconnue." }, 400);
+    if (!["analyze", "confirm", "enhance", "enhance_original"].includes(action)) return respond(req, { error: "Action inconnue." }, 400);
     const shop = await resolveShop(user.id);
 
     if (action === "enhance") {
       return respond(req, await createIllustrationPreview(user.id, Number(body.image_id)));
+    }
+    if (action === "enhance_original") {
+      return respond(req, await createOriginalEnhancedPreview(user.id, cleanImage(body.image)));
     }
 
     const image = cleanImage(body.image);
