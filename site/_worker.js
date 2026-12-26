@@ -1,3 +1,4 @@
+import { DurableObject } from "cloudflare:workers";
 // Publication du shell et du cache PWA v3 : 2026-12-04T12:48Z
 // nettoyage-2026-12-03 : doublons, menu compte, squelettes, logo (voir scripts/nettoyage-site.mjs)
 // VAlex — Cloudflare Pages (mode avancé). Rend chaque produit et chaque boutique lisible par Google
@@ -959,7 +960,7 @@ async function videoViewsBatch(req, env) {
   if (origin && origin !== "https://valexboutique.store") return json({ error: "origin_not_allowed" }, 403);
   const declaredLength = Number(req.headers.get("content-length") || 0);
   if (declaredLength > 16_384) return json({ error: "payload_too_large" }, 413);
-  if (!env.VIDEO_ENGINE_URL || !env.VIDEO_ENGINE_SECRET) {
+  if ((!env.VIDEO_ENGINE_CONTAINER && !env.VIDEO_ENGINE_URL) || !env.VIDEO_ENGINE_SECRET) {
     return json({ error: "video_engine_unconfigured", fallback: true }, 503);
   }
 
@@ -986,19 +987,37 @@ async function videoViewsBatch(req, env) {
   if (!valid) return json({ error: "invalid_event" }, 400);
 
   try {
-    const endpoint = new URL("/v1/views/batch", env.VIDEO_ENGINE_URL);
-    if (endpoint.protocol !== "https:") return json({ error: "engine_https_required" }, 503);
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-valex-video-secret": env.VIDEO_ENGINE_SECRET
-      },
-      body: JSON.stringify({
-        events,
-        authorization: identity ? identity.authorization : null
-      })
+    const payload = JSON.stringify({
+      events,
+      authorization: identity ? identity.authorization : null
     });
+    let response;
+    if (env.VIDEO_ENGINE_CONTAINER) {
+      // One named DO keeps the Container singleton and its Elixir TaskPool shared.
+      const target = new URL("/v1/views/batch", req.url);
+      response = await env.VIDEO_ENGINE_CONTAINER.getByName("video-engine-singleton").fetch(
+        new Request(target, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-valex-video-secret": env.VIDEO_ENGINE_SECRET
+          },
+          body: payload
+        })
+      );
+    } else {
+      // Retain the optional external-runtime path for controlled migration/rollback.
+      const endpoint = new URL("/v1/views/batch", env.VIDEO_ENGINE_URL);
+      if (endpoint.protocol !== "https:") return json({ error: "engine_https_required" }, 503);
+      response = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-valex-video-secret": env.VIDEO_ENGINE_SECRET
+        },
+        body: payload
+      });
+    }
     const responseBody = await response.text();
     if (responseBody.length > 16_384) return json({ error: "engine_response_too_large" }, 502);
     return new Response(responseBody, {
@@ -1012,6 +1031,61 @@ async function videoViewsBatch(req, env) {
   } catch (error) {
     console.error("[VALEX_VIDEO_ENGINE_PROXY]", error && (error.message || error) || String(error));
     return json({ error: "video_engine_unavailable", fallback: true }, 503);
+  }
+}
+
+export class ValexVideoEngine extends DurableObject {
+  starting;
+
+  async fetch(request) {
+    // Coalesce cold starts for concurrent batch requests to this singleton DO.
+    this.starting ??= this.startAndWaitForPort().finally(() => {
+      this.starting = undefined;
+    });
+    await this.starting;
+
+    const url = new URL(request.url);
+    url.protocol = "http:";
+    url.host = "container";
+    const forwarded = new Request(url, request);
+    forwarded.headers.delete("host");
+    return this.ctx.container.getTcpPort(4000).fetch(forwarded);
+  }
+
+  async startAndWaitForPort() {
+    const container = this.ctx.container;
+    if (!container.running) {
+      container.start({
+        image: container.images.base,
+        instance: "lite",
+        enableInternet: true,
+        env: {
+          PORT: "4000",
+          VIDEO_ENGINE_SECRET: this.env.VIDEO_ENGINE_SECRET,
+          SUPABASE_URL: SB,
+          SUPABASE_ANON_KEY: KEY
+        }
+      });
+    }
+
+    // Short inactivity timeout lets the service scale to zero between video bursts.
+    await container.setInactivityTimeout(120_000);
+    const port = container.getTcpPort(4000);
+    let lastError;
+    for (let attempt = 0; attempt < 40; attempt++) {
+      try {
+        const response = await port.fetch("http://container/healthz", {
+          signal: AbortSignal.timeout(500)
+        });
+        await response.body?.cancel();
+        if (response.ok) return;
+        throw new Error("Elixir health check returned " + response.status);
+      } catch (error) {
+        lastError = error;
+        await scheduler.wait(200);
+      }
+    }
+    throw new Error("Elixir Container did not become ready on port 4000", { cause: lastError });
   }
 }
 
