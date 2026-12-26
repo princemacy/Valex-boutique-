@@ -216,6 +216,10 @@ test("OAuth migration is included in PostgreSQL parser validation", () => {
   assert.match(oauthMigration, /'products\.read'=ANY\(a\.permissions\)/);
   assert.match(oauthMigration, /p_allow_publish AND NOT v_owner_shop/);
   assert.match(oauthMigration, /p_allow_publish AND NOT p_allow_create/);
+  assert.match(oauthMigration, /UPDATE auth\.oauth_consents/);
+  assert.match(oauthMigration, /valex_product_api_key_revoke/);
+  assert.match(oauthMigration, /'redirect_uri',a\.redirect_uri/);
+  assert.match(oauthMigration, /'client_name',coalesce\(c\.client_name/);
 });
 
 test("VAlex OAuth is the primary MCP authentication flow, with API keys retained only as fallback", () => {
@@ -248,6 +252,7 @@ test("OAuth consent page authenticates an existing VAlex user and never displays
   assert.match(consentScript, /denyAuthorization/);
   assert.match(consentScript, /signInWithPassword/);
   assert.match(consentScript, /authorization_id/);
+  assert.match(consentScript, /Adresse de retour demandée/);
   assert.match(consentScript, /allow_create/);
   assert.match(consentScript, /allow_publish/);
   assert.match(consentScript, /redirectToAssistant/);
