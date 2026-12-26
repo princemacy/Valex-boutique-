@@ -92,9 +92,9 @@ test("REST and MCP expose draft creation, photo moderation and owner-only public
   assert.match(api, /const imageDeleteMatch=p\.match/);
 });
 
-test("MCP supports stateless 2026-07-28 discovery, mandatory metadata headers and legacy compatibility", () => {
+test("MCP supports current stateless protocol plus legacy Streamable HTTP versions", () => {
   assert.match(api, /MCP_CURRENT="2026-07-28"/);
-  assert.match(api, /MCP_LEGACY="2025-03-26"/);
+  assert.match(api, /MCP_LEGACY_VERSIONS=\["2025-03-26","2025-06-18","2025-11-25"\]/);
   assert.match(api, /server\/discover/);
   assert.match(api, /mcp-method/);
   assert.match(api, /mcp-name/);
@@ -104,9 +104,9 @@ test("MCP supports stateless 2026-07-28 discovery, mandatory metadata headers an
   assert.match(api, /-32022/);
   assert.match(api, /resultType:"complete"/);
   assert.match(api, /cacheScope:"private"/);
-  assert.match(api, /protocolVersion:MCP_LEGACY/);
+  assert.match(api, /protocolVersion:negotiated/);
   assert.match(docs, /2026-07-28/);
-  assert.match(docs, /server\\?\/discover|server\/discover/);
+  assert.match(docs, /2025-11-25/);
 });
 
 test("les ambassadeurs autorisés accèdent aux connexions sans exposer les identifiants de boutique", () => {
@@ -180,13 +180,14 @@ test("shop discovery exposes only authorized shops and scoped capabilities throu
   assert.ok(docs.includes("valex_shop_list"));
 });
 
-test("each remote MCP connection is personal to one API key and the shared endpoint is disabled", () => {
+test("MCP personal URLs and bearer-authenticated compatibility endpoint remain account-isolated", () => {
   assert.ok(api.includes("const personalMcpMatch=p.match(/^\\/mcp\\/([0-9a-f-]{36})$/i);"));
   assert.ok(api.includes("String(a.key.id).toLowerCase()!==personalMcpMatch[1].toLowerCase()"));
   assert.match(api, /personal_connection_mismatch/);
-  assert.match(api, /personal_connection_required/);
-  assert.ok(api.includes("return fail(\"Les adresses MCP partagées sont désactivées. Créez une connexion personnelle dans votre compte VAlex.\",410,\"personal_connection_required\",o)"));
+  assert.match(api, /if\(p===\"\\/mcp\"&&r\.method===\"POST\"\)\{/);
   assert.match(api, /keyAuth\(r,\[\"mcp:products:read\"/);
+  assert.match(api, /WWW-Authenticate/);
+  assert.doesNotMatch(api, /personal_connection_required/);
   assert.match(dashboard, /personalMcpUrl\(k\.id\)/);
   assert.match(dashboard, /personalMcpUrl\(result\.metadata && result\.metadata\.id\)/);
   assert.match(dashboard, /Authorization: Bearer/);
@@ -194,6 +195,7 @@ test("each remote MCP connection is personal to one API key and the shared endpo
   assert.match(docs, /\/mcp\/\{key_id\}/);
   assert.match(docs, /Authorization: Bearer vax_live_YOUR_KEY/);
   assert.match(docs, /Each person must sign in to their own VAlex account/);
+  assert.match(docs, /compatibility endpoint/);
 });
 
 test("product integrations exclude private account, customer and finance fields", () => {
