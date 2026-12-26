@@ -1346,7 +1346,7 @@ export default {
           rest("shops?status=eq.approved&is_active=eq.true&is_demo=eq.false&select=id,slug,created_at&order=created_at.desc&limit=2000")
         ]);
         const shopIdsWithProducts = new Set((prods || []).map(p => p.shop_id).filter(Boolean));
-        shops = (shops || []).filter(shop => shopIdsWithProducts.has(shop.id));
+        shops = (shops || []).filter((shop) => shopIdsWithProducts.has(shop.id));
       } catch (error) {
         console.error("[VALEX_SITEMAP_CATALOG]", error && (error.stack || error.message) || String(error));
       }
@@ -1370,7 +1370,7 @@ export default {
       const x = [
         "<url><loc>" + esc(u.origin + "/") + "</loc>" + imageNodes(homeImagePaths) + "</url>",
         "<url><loc>" + esc(u.origin + "/faq") + "</loc></url>",
-        "<url><loc>" + esc(u.origin + "/documentation/") + "</loc></url>",
+        "<url><loc>" + esc(u.origin) + "/documentation/</loc></url>",
         ...shopUrls, ...categoryUrls, ...productUrls
       ];
       return secure(new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' + x.join("") + "</urlset>", { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } }));
