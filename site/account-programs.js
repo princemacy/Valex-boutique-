@@ -4,6 +4,7 @@
 const rootView = () => document.getElementById("view");
 const db = () => window.sb || null;
 const ambassadorRoute = () => String(location.hash || "").startsWith("#/programme-ambassadeur");
+const accessManagementRoute = () => new URLSearchParams(String(location.hash || "").split("?")[1] || "").get("access") === "manage";
 
 function make(tag, text, className) {
   const element = document.createElement(tag);
@@ -1062,7 +1063,7 @@ async function renderAmbassadorSection(page, client, user, application) {
       (shop.commission_ends_at ? " · Fin : " + new Date(shop.commission_ends_at).toLocaleDateString("fr-FR") : "")));
   });
 }
-async function renderSellerAmbassadorControls(page, client, user) {
+async function renderSellerAmbassadorControls(page, client, user, options = {}) {
   const shopsResult = await client.from("shops")
     .select("id,name")
     .eq("owner_id", user.id)
@@ -1070,7 +1071,27 @@ async function renderSellerAmbassadorControls(page, client, user) {
     .limit(30);
   if (shopsResult.error) throw shopsResult.error;
   const shops = shopsResult.data || [];
-  if (!shops.length) return;
+
+  if (!options.accessOnly) {
+    const installCard = card(
+      page,
+      "Application VAlex — Gestion des accès",
+      "Retrouvez vos autorisations depuis une application installée sur votre téléphone. L’installation se fait une seule fois."
+    );
+    if (window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone === true) {
+      add(installCard.body, make("p", "L’application est ouverte en mode installé sur cet appareil.", "t-small"));
+    } else {
+      const installLink = add(installCard.body, make("a", "Installer l’application", "btn btn--pri"));
+      installLink.href = "/gestion-acces-install.html";
+    }
+  }
+
+  if (!shops.length) {
+    const emptyCard = card(page, "Mes boutiques", "Les boutiques que vous possédez apparaîtront ici.");
+    add(emptyCard.body, make("p", "Aucune boutique disponible pour gérer des autorisations.", "t-small"));
+    add(emptyCard.body, routeLink("#/devenir-vendeur", "Créer ma boutique", "Vous pourrez ensuite gérer les demandes de partenaires."));
+    return;
+  }
 
   const pendingResult = await client.rpc("influencer_seller_pending_requests");
   if (pendingResult.error) throw pendingResult.error;
@@ -1142,10 +1163,7 @@ async function renderSellerAmbassadorControls(page, client, user) {
     commissionRate.step = "0.01";
     commissionRate.required = true;
     commissionRate.inputMode = "decimal";
-    const rateHint = add(body, make("p",
-      "Saisissez librement votre taux : 2,00 ; 5,00 ; 10,00 ; 17,00 ; 20,00 ; 25,00 ou toute autre valeur au centième dans cette plage.",
-      "t-small"
-    ));
+    add(body, make("p", "Saisissez librement votre taux au centième entre 2,00 % et 25,00 %.", "t-small"));
     const note = field(body, "Note facultative", "ambassador-decision-note-" + request.request_id, "text", "", "Précision pour le partenaire");
     const feedback = add(body, make("p", "", "t-small"));
     const actions = add(body, make("div", null, "valex-actions"));
@@ -1218,10 +1236,33 @@ async function renderSellerAmbassadorControls(page, client, user) {
     reject.addEventListener("click", () => decide(false));
   });
 
+  const permissionLabels = Object.fromEntries([
+    ["products.read","Voir les produits"],
+    ["products.create","Créer des produits"],
+    ["products.update","Modifier des produits"],
+    ["products.delete","Supprimer des produits"],
+    ["media.manage","Gérer les photos"],
+    ["metrics.views","Voir les statistiques"],
+    ["orders.read","Voir les commandes sans montants"],
+    ["orders.customer_name","Voir le nom du client"],
+    ["shop.content.update","Modifier le contenu public"]
+  ]);
+  const permissionChoices = Object.entries(permissionLabels);
+  const levelLabels = {
+    publisher: "Publication de produits",
+    manager: "Gestion de la boutique",
+    extended: "Gestion étendue"
+  };
+  const statusLabels = { active: "Actif", suspended: "Suspendu", revoked: "Révoqué", expired: "Expiré" };
+
   for (const shop of shops) {
-    const accessResult = await client.rpc("influencer_seller_access_list", { p_shop_id: shop.id });
+    const accessResult = await client.rpc("influencer_seller_access_management_list", { p_shop_id: shop.id });
     if (accessResult.error) throw accessResult.error;
-    const accessCard = card(page, "Accès de " + (shop.name || "ma boutique"), "Les accès peuvent être révoqués à tout moment. Les attributions comptables déjà enregistrées restent traitées séparément.");
+    const accessCard = card(
+      page,
+      "Autorisations — " + (shop.name || "ma boutique"),
+      "Seul le propriétaire décide des accès. Vous pouvez ajuster les droits autorisés ou révoquer un accès à tout moment. Les commissions déjà acquises et leur historique restent distincts."
+    );
     const rows = accessResult.data || [];
     if (!rows.length) {
       add(accessCard.body, make("p", "Aucun accès délégué pour cette boutique.", "t-small"));
@@ -1231,31 +1272,157 @@ async function renderSellerAmbassadorControls(page, client, user) {
       const item = add(accessCard.body, make("article", null, "card"));
       const body = add(item, make("div", null, "card__b"));
       add(body, make("strong", access.influencer_public_name || "Partenaire VAlex"));
-      add(body, make("p", "Niveau : " + access.access_level + " · État : " + access.access_status, "t-small"));
-      add(body, make("p", (access.permissions || []).join(" · ") || "Aucun droit", "t-small"));
+      add(body, make("p", "Niveau : " + (levelLabels[access.access_level] || "Non défini") + " · État : " + (statusLabels[access.access_status] || access.access_status || "Indisponible"), "t-small"));
+      const currentPermissions = Array.isArray(access.permissions) ? access.permissions : [];
+      add(body, make("p", currentPermissions.length
+        ? "Droits actifs : " + currentPermissions.map(key => permissionLabels[key] || "Autorisation").join(" · ")
+        : "Aucun droit actif.", "t-small"));
+      if (access.influencer_bio) add(body, make("p", access.influencer_bio, "t-small"));
+      (access.social_accounts || []).forEach(profile => {
+        addProfileLink(body, profile.profile_url, String(profile.platform || "Réseau") + " · " + String(profile.handle || ""));
+      });
       if (access.commission_rate_bps != null) {
         add(body, make("p", "Commission : " + (Number(access.commission_rate_bps) / 100).toLocaleString("fr-FR") + "%" +
           (access.commission_ends_at ? " · Fin : " + new Date(access.commission_ends_at).toLocaleDateString("fr-FR") : ""), "t-small"));
       }
-      if (access.access_status === "active") {
-        const revoke = add(body, make("button", "Révoquer cet accès", "btn btn--danger"));
-        revoke.type = "button";
-        revoke.addEventListener("click", async () => {
-          if (!window.confirm("Révoquer immédiatement les accès de ce partenaire ?")) return;
-          revoke.disabled = true;
-          try {
-            const { error } = await client.rpc("influencer_shop_access_revoke", {
-              p_access_id: access.access_id,
-              p_note: "Révoqué par le propriétaire"
-            });
-            if (error) throw error;
-            await showAmbassador();
-          } catch (error) {
-            message(body, "Révocation impossible : " + humanError(error), "error");
-            revoke.disabled = false;
+      if (access.access_status !== "active") return;
+
+      const requestedPermissions = Array.isArray(access.requested_permissions) ? access.requested_permissions : [];
+      const editActions = add(body, make("div", null, "valex-actions"));
+      const edit = add(editActions, make("button", "Modifier les autorisations", "btn"));
+      edit.type = "button";
+      edit.disabled = requestedPermissions.length === 0;
+      if (!requestedPermissions.length) {
+        add(body, make("p", "La demande initiale de ce partenariat n’est plus disponible. Vous pouvez toujours révoquer l’accès ; les nouveaux droits nécessitent une nouvelle demande.", "t-small"));
+      }
+      const revoke = add(editActions, make("button", "Révoquer l’accès", "btn btn--danger"));
+      revoke.type = "button";
+
+      const editor = add(body, make("section", null, "seller-access-editor stack"));
+      editor.hidden = true;
+      add(editor, make("p",
+        "Activez ou retirez uniquement les autorisations demandées à l’origine. Pour ajouter un droit qui n’a pas été demandé, le partenaire devra soumettre une nouvelle demande. La consultation des produits reste obligatoire.",
+        "t-small"
+      ));
+      const levelWrap = add(editor, make("div", null, "valex-field field"));
+      const levelLabel = add(levelWrap, make("label", "Niveau d’accès"));
+      levelLabel.htmlFor = "seller-access-level-" + access.access_id;
+      const level = add(levelWrap, make("select"));
+      level.id = levelLabel.htmlFor;
+      for (const [value,label] of Object.entries(levelLabels)) {
+        const option = add(level, make("option", label));
+        option.value = value;
+      }
+      level.value = access.access_level || "publisher";
+
+      const checks = {};
+      const permissionBox = add(editor, make("div", null, "stack"));
+      permissionChoices.forEach(([key,label]) => {
+        const row = add(permissionBox, make("label", null, "check"));
+        const input = add(row, make("input"));
+        input.type = "checkbox";
+        input.value = key;
+        input.checked = currentPermissions.includes(key);
+        input.disabled = !requestedPermissions.includes(key);
+        checks[key] = input;
+        add(row, make("span", label));
+      });
+      const note = field(editor, "Motif de la modification (facultatif)", "seller-access-note-" + access.access_id, "text", "", "Ex. : autoriser la préparation des commandes");
+      const feedback = add(editor, make("p", "", "t-small"));
+      const editorActions = add(editor, make("div", null, "valex-actions"));
+      const save = add(editorActions, make("button", "Enregistrer les autorisations", "btn btn--pri"));
+      save.type = "button";
+      const cancel = add(editorActions, make("button", "Annuler", "btn"));
+      cancel.type = "button";
+
+      function syncPermissionAvailability() {
+        const restricted = level.value === "publisher"
+          ? ["orders.read","orders.customer_name","shop.content.update"]
+          : level.value === "manager"
+            ? ["shop.content.update"]
+            : [];
+        restricted.forEach(key => {
+          if (checks[key]) {
+            checks[key].checked = false;
+            checks[key].disabled = true;
           }
         });
+        permissionChoices.forEach(([key]) => {
+          if (!restricted.includes(key)) checks[key].disabled = !requestedPermissions.includes(key);
+        });
       }
+      level.addEventListener("change", syncPermissionAvailability);
+      syncPermissionAvailability();
+
+      edit.addEventListener("click", () => {
+        editor.hidden = !editor.hidden;
+        if (!editor.hidden) {
+          if (!requestedPermissions.length) {
+            feedback.textContent = "La demande initiale n’est pas disponible pour cet ancien accès. Pour ajouter des droits, demandez une nouvelle demande au partenaire.";
+          }
+          editor.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+      });
+      cancel.addEventListener("click", () => {
+        editor.hidden = true;
+        feedback.textContent = "";
+      });
+      save.addEventListener("click", async () => {
+        const chosen = permissionChoices.filter(([key]) => checks[key]?.checked).map(([key]) => key);
+        if (!chosen.includes("products.read")) {
+          feedback.textContent = "La consultation des produits est obligatoire.";
+          return;
+        }
+        if (chosen.some(key => !requestedPermissions.includes(key))) {
+          feedback.textContent = "Un droit sélectionné n’a pas été demandé initialement.";
+          return;
+        }
+        if (level.value === "publisher" && chosen.some(key => ["orders.read","orders.customer_name","shop.content.update"].includes(key))) {
+          feedback.textContent = "Le niveau Publication ne permet pas l’accès aux commandes ou la modification du contenu public.";
+          return;
+        }
+        if (level.value === "manager" && chosen.includes("shop.content.update")) {
+          feedback.textContent = "Le niveau Gestion ne permet pas de modifier le contenu public.";
+          return;
+        }
+        if (chosen.includes("orders.customer_name") && !chosen.includes("orders.read")) {
+          feedback.textContent = "L’affichage du nom du client nécessite aussi la consultation des commandes.";
+          return;
+        }
+        save.disabled = true;
+        feedback.textContent = "Enregistrement et application des nouveaux droits…";
+        try {
+          const result = await client.rpc("influencer_shop_access_adjust", {
+            p_access_id: access.access_id,
+            p_access_level: level.value,
+            p_permissions: chosen,
+            p_note: note.value.trim() || null
+          });
+          if (result.error) throw result.error;
+          if (result.data !== true) throw new Error("Le serveur n’a pas confirmé la modification.");
+          await showAmbassador();
+        } catch (error) {
+          feedback.textContent = "Modification impossible : " + humanError(error);
+        } finally {
+          save.disabled = false;
+        }
+      });
+
+      revoke.addEventListener("click", async () => {
+        if (!window.confirm("Révoquer immédiatement les autorisations de ce partenaire ? Il perdra l’accès à cette boutique. Les commissions déjà acquises et leur historique seront conservés.")) return;
+        revoke.disabled = true;
+        try {
+          const { error } = await client.rpc("influencer_shop_access_revoke", {
+            p_access_id: access.access_id,
+            p_note: "Révoqué par le propriétaire"
+          });
+          if (error) throw error;
+          await showAmbassador();
+        } catch (error) {
+          message(body, "Révocation impossible : " + humanError(error), "error");
+          revoke.disabled = false;
+        }
+      });
     });
   }
 }
@@ -1365,9 +1532,14 @@ async function showSellerInvitation() {
       const linkedCard = card(page, "Boutique associée", "L’association ne donne aucun accès de gestion. Le partenaire devra demander des autorisations que vous pourrez accepter, réduire ou refuser.");
       add(linkedCard.body, make("strong", shopName));
       message(linkedCard.body, invitation.status === "authorized"
-        ? "Vous avez déjà pris une décision sur les autorisations. Vous gardez le droit de les révoquer depuis votre espace Ambassadeur."
-        : "Invitation acceptée et boutique associée. Vous recevrez une demande distincte avant tout accès.", "success");
-      linkedCard.body.appendChild(routeLink("#/programme-ambassadeur", "Ouvrir la page Ambassadeur", "Gérer les demandes d’accès à vos boutiques"));
+        ? "Vous avez déjà pris une décision sur les autorisations. Vous pouvez les modifier ou les révoquer depuis votre espace de gestion."
+        : "Invitation acceptée et boutique associée. Aucun accès n’est actif avant votre accord explicite sur les autorisations.", "success");
+      const accessActions = add(linkedCard.body, make("div", null, "valex-actions"));
+      const manageAccess = add(accessActions, make("a", "Gérer les autorisations", "btn btn--pri"));
+      manageAccess.href = "#/programme-ambassadeur?access=manage";
+      const installAccess = add(accessActions, make("a", "Installer l’application", "btn"));
+      installAccess.href = "/gestion-acces-install.html";
+      add(linkedCard.body, make("p", "L’application de gestion peut être installée une seule fois sur cet appareil. Vous retrouverez ensuite les autorisations de vos partenaires depuis son icône.", "t-small"));
       return;
     }
 
@@ -1436,40 +1608,46 @@ async function showAmbassador() {
   const client = db();
   const host = rootView();
   if (!host) return;
-  backHeader("Programme Ambassadeur");
+  const accessOnly = accessManagementRoute();
+  backHeader(accessOnly ? "Gestion des accès" : "Programme Ambassadeur");
   setCompteActive();
   host.replaceChildren();
-  const page = add(host, make("div", null, "valex-program-page valex-ambassador-page"));
+  const page = add(host, make("div", null, accessOnly ? "valex-program-page valex-access-management-page" : "valex-program-page valex-ambassador-page"));
   const hero = add(page, make("div", null, "phead enter"));
   const logo = add(hero, make("img"));
-  logo.src = "/ambassador-icon.svg";
-  logo.alt = "Logo Ambassadeur VAlex";
+  logo.src = accessOnly ? "/icon-192.png" : "/ambassador-icon.svg";
+  logo.alt = accessOnly ? "Logo VAlex" : "Logo Ambassadeur VAlex";
   logo.width = 54;
   logo.height = 54;
   logo.style.cssText = "width:54px;height:54px;object-fit:contain;border-radius:14px;flex:0 0 auto";
   const headerText = add(hero, make("div", null, "phead__t"));
-  add(headerText, make("h1", "Programme Ambassadeur"));
-  add(headerText, make("p", "Une candidature claire, un examen individuel et un espace réservé aux ambassadeurs approuvés.", "t-sub"));
+  add(headerText, make("h1", accessOnly ? "Gestion des accès" : "Programme Ambassadeur"));
+  add(headerText, make("p", accessOnly ? "Gérez les autorisations accordées aux partenaires de vos boutiques. Modifiez leurs droits ou révoquez leur accès." : "Une candidature claire, un examen individuel et un espace réservé aux ambassadeurs approuvés.", "t-sub"));
   if (!client) {
     message(page, "Le service de compte n’est pas encore prêt. Rechargez la page.", "error");
     return;
   }
-  const loading = add(page, make("div", "Chargement du programme…", "card card__b t-small"));
+  const loading = add(page, make("div", accessOnly ? "Chargement de vos autorisations…" : "Chargement du programme…", "card card__b t-small"));
   try {
     const user = await getCurrentUser(client);
     if (!user) {
       loading.remove();
-      const login = card(page, "Connexion requise", "Connectez-vous à votre compte VAlex pour accéder à votre espace Ambassadeur.");
+      const login = card(page, "Connexion requise", accessOnly
+        ? "Connectez-vous à votre compte VAlex pour gérer les autorisations de vos boutiques."
+        : "Connectez-vous à votre compte VAlex pour accéder à votre espace Ambassadeur.");
       login.body.appendChild(routeLink("#/compte", "Ouvrir mon compte VAlex", "Connexion et création de compte"));
       return;
     }
-    const result = await client.from("influencer_ambassador_applications")
-      .select("id,tiktok_handle,profile_url,application_data,status,review_note,reviewed_at,approval_email_status,approval_email_sent_at,created_at")
-      .eq("user_id", user.id).maybeSingle();
-    if (result.error) throw result.error;
+    let application = null;
+    if (!accessOnly) {
+      const result = await client.from("influencer_ambassador_applications")
+        .select("id,tiktok_handle,profile_url,application_data,status,review_note,reviewed_at,approval_email_status,approval_email_sent_at,created_at")
+        .eq("user_id", user.id).maybeSingle();
+      if (result.error) throw result.error;
+      application = result.data || null;
+    }
     loading.remove();
 
-    const application = result.data || null;
     if (application?.status === "approved") {
       backHeader("Tableau de bord Ambassadeur");
       const heading = hero.querySelector("h1");
@@ -1477,8 +1655,8 @@ async function showAmbassador() {
       const subtitle = hero.querySelector(".t-sub");
       if (subtitle) subtitle.textContent = "Votre accès est approuvé. Gérez votre activité et vos collaborations VAlex.";
     }
-    await renderAmbassadorSection(page, client, user, application);
-    await renderSellerAmbassadorControls(page, client, user);
+    if (!accessOnly) await renderAmbassadorSection(page, client, user, application);
+    await renderSellerAmbassadorControls(page, client, user, { accessOnly });
     if (window.VAlexLocale) window.VAlexLocale.refresh();
   } catch (error) {
     loading.remove();
@@ -1577,13 +1755,14 @@ function routeChanged() {
     return;
   }
   if (ambassadorRoute()) {
+    const pageSelector = accessManagementRoute() ? ".valex-access-management-page" : ".valex-ambassador-page";
     window.setTimeout(() => {
       const host = rootView();
-      if (host && !host.querySelector(".valex-ambassador-page")) showAmbassador();
+      if (host && !host.querySelector(pageSelector)) showAmbassador();
     }, 400);
     window.setTimeout(() => {
       const host = rootView();
-      if (host && !host.querySelector(".valex-program-page")) showAmbassador();
+      if (host && !host.querySelector(pageSelector)) showAmbassador();
     }, 1200);
     return;
   }
