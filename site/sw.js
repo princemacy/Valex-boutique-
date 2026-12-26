@@ -9,7 +9,7 @@
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
 // Invalidation du shell : indication de solde dans la réservation publicitaire.
-const CACHE = "valex-static-v106";
+const CACHE = "valex-static-v107";
 const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
 const PUBLIC_IMAGE_CACHE_LIMIT = 50;
 const PUBLIC_IMAGE_MAX_BYTES = 1000000;
@@ -56,6 +56,11 @@ const PRECACHE = [
   "/ambassador-icon.svg",
   "/ambassador.webmanifest",
   "/ambassadeur-install.html",
+  "/gestion-acces-install.html",
+  "/gestion-acces.html",
+  "/gestion-acces.webmanifest",
+  "/gestion-acces-install.js?v=20261226-access-manager1",
+  "/gestion-acces.js?v=20261226-access-manager1",
   "/influencer-challenges.js?v=20261211-tiered1",
   "/account-security.js",
   "/partner-dashboard.js?v=20261219-session-guard1",
