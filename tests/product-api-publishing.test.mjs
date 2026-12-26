@@ -16,9 +16,10 @@ const ambassador = read("site/account-programs.js");
 const docs = read("docs/PRODUCT_INTELLIGENCE_API.md");
 const migrationParser = read("scripts/parse_partner_migration.py");
 
-test("the new API/MCP migration is included in PostgreSQL parser validation", () => {
+test("API, catalog and OAuth migrations are included in PostgreSQL parser validation", () => {
   assert.match(migrationParser, /20261225183000_product_api_mcp_product_publishing\.sql/);
   assert.match(migrationParser, /20261225230000_product_api_catalog_management\.sql/);
+  assert.match(migrationParser, /20261226210000_product_api_oauth_mcp_connections\.sql/);
 });
 
 test("product API keys are scoped, hashed, revocable and idempotent", () => {
@@ -212,13 +213,17 @@ test("OAuth migration is included in PostgreSQL parser validation", () => {
   assert.match(oauthMigration, /auth\.oauth_authorizations/);
   assert.match(oauthMigration, /auth\.oauth_consents/);
   assert.match(oauthMigration, /REVOKE ALL ON FUNCTION public\.valex_product_api_oauth_key_lookup/);
+  assert.match(oauthMigration, /'products\.read'=ANY\(a\.permissions\)/);
+  assert.match(oauthMigration, /p_allow_publish AND NOT v_owner_shop/);
+  assert.match(oauthMigration, /p_allow_publish AND NOT p_allow_create/);
 });
 
 test("VAlex OAuth is the primary MCP authentication flow, with API keys retained only as fallback", () => {
   assert.match(api, /MCP_RESOURCE="https:\/\/valexboutique\.store\/api\/product\/mcp"/);
   assert.match(api, /MCP_RESOURCE_METADATA/);
   assert.match(api, /oauthChallenge/);
-  assert.match(api, /scope="email"/);
+  assert.match(api, /scope="email offline_access"/);
+  assert.match(api, /scopes_supported:\["email","offline_access"\]/);
   assert.match(api, /authorization_servers:\[OAUTH_ISSUER\]/);
   assert.match(api, /oauthKeyAuth\(r,o\)/);
   assert.match(api, /valex_product_api_oauth_key_lookup/);
@@ -228,7 +233,7 @@ test("VAlex OAuth is the primary MCP authentication flow, with API keys retained
   assert.match(api, /claims\.client_id/);
   assert.match(api, /claims\.sub\|\|claims\.user_id/);
   assert.match(api, /GET.*oauth-protected-resource|oauth-protected-resource/);
-  assert.match(api, /if\(p==="\\/mcp"&&r\.method==="POST"\)\{/);
+  assert.ok(api.includes('if(p==="/mcp"&&r.method==="POST"){'));
 });
 
 test("OAuth consent page authenticates an existing VAlex user and never displays an API secret", () => {
