@@ -81,7 +81,11 @@ test("la page de connexion ne montre plus les détails internes", () => {
   assert.doesNotMatch(apiView, /Identifiant boutique\s*:/);
   assert.doesNotMatch(apiView, /key_prefix/);
   assert.doesNotMatch(apiView, /k\.scopes \|\| \[\]\)\.join/);
-  assert.match(apiView, /Copier l’adresse de consultation/);
-  assert.match(apiView, /Copier l’adresse pour assistant IA/);
+  assert.match(apiView, /const MCP_ORIGIN = "https:\/\/valexboutique\.store"/);
+  assert.match(apiView, /personalMcpUrl = keyId => MCP_ORIGIN \+ API \+ "\/mcp\/" \+ encodeURIComponent/);
+  assert.match(apiView, /personalMcpUrl\(k\.id\)/);
+  assert.match(apiView, /personalMcpUrl\(result\.metadata && result\.metadata\.id\)/);
+  assert.match(apiView, /Authorization: Bearer/);
+  assert.doesNotMatch(apiView, /API \+ "\/mcp"/);
   assert.match(apiView, /scopeNames\[scope\]/);
 });
