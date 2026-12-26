@@ -216,6 +216,8 @@ test("OAuth migration is included in PostgreSQL parser validation", () => {
   assert.match(oauthMigration, /'products\.read'=ANY\(a\.permissions\)/);
   assert.match(oauthMigration, /p_allow_publish AND NOT v_owner_shop/);
   assert.match(oauthMigration, /p_allow_publish AND NOT p_allow_create/);
+  assert.match(oauthMigration, /regexp_split_to_array\(btrim\(v_auth\.scope\)/);
+  assert.match(api, /if\(o&&o!==\"https:\/\/valexboutique\.store\"\)return fail/);
   assert.match(oauthMigration, /UPDATE auth\.oauth_consents/);
   assert.match(oauthMigration, /valex_product_api_key_revoke/);
   assert.match(oauthMigration, /'redirect_uri',a\.redirect_uri/);
