@@ -222,8 +222,8 @@ test("VAlex OAuth is the primary MCP authentication flow, with API keys retained
   assert.match(api, /MCP_RESOURCE="https:\/\/valexboutique\.store\/api\/product\/mcp"/);
   assert.match(api, /MCP_RESOURCE_METADATA/);
   assert.match(api, /oauthChallenge/);
-  assert.match(api, /scope="email offline_access"/);
-  assert.match(api, /scopes_supported:\["email","offline_access"\]/);
+  assert.match(api, /scope="email"/);
+  assert.match(api, /scopes_supported:\["email"\]/);
   assert.match(api, /authorization_servers:\[OAUTH_ISSUER\]/);
   assert.match(api, /oauthKeyAuth\(r,o\)/);
   assert.match(api, /valex_product_api_oauth_key_lookup/);
