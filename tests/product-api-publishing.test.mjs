@@ -201,8 +201,8 @@ test("MCP personal URLs and bearer-authenticated compatibility endpoint remain a
   assert.doesNotMatch(dashboard, /API \+ \"\/mcp\"/);
   assert.match(docs, /\/mcp\/\{key_id\}/);
   assert.match(docs, /Authorization: Bearer vax_live_YOUR_KEY/);
-  assert.match(docs, /Each person must sign in to their own VAlex account/);
-  assert.match(docs, /compatibility endpoint/);
+  assert.match(docs, /every member must click/);
+  assert.match(docs, /Compatibility API-key fallback/);
 });
 
 test("OAuth migration is included in PostgreSQL parser validation", () => {
