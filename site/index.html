@@ -25,7 +25,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=20261225-search-tabs2">
+<link rel="stylesheet" href="/app.css?v=20261225-search-tabs3">
 <link rel="stylesheet" href="/valex-pro-public.css?v=20261221-mobile-stack1">
 <link rel="stylesheet" href="/account-messaging.css?v=20261224-chat-invite1"><link rel="stylesheet" href="/partner-dashboard.css?v=20261225-breathing1">
 <link rel="stylesheet" href="/loading-animations.css?v=20261222-nav-click1">
@@ -4904,12 +4904,12 @@ function searchHead(){
   const pos=c=>((S.subs[c.parent_id]||{}).position||0)*100+(c.position||0);
   const words=S.cats.filter(c=>c.parent_id&&!/^(divers|autre)/i.test(c.label)).sort((a,b)=>pos(a)-pos(b)).map(c=>c.label.split(/ et | /)[0]).filter((w,i,a)=>a.indexOf(w)===i).slice(0,10);
   $('#topbar').innerHTML='<a href="#/" aria-label="Accueil" class="tb-logo"><img class="tb-logo__img" src="'+attr(IMG.icone)+'" alt="VAlex"></a>'+
-    '<label class="sbar sbar--input" for="sbarInput"><input type="search" id="sbarInput" placeholder="'+attr(words[0]||'Rechercher')+'" autocomplete="off" enterkeyhint="search" aria-label="Rechercher sur VAlex"><span class="sbar__icon">'+ico('search',2)+'</span></label>'+
+    '<button class="sbar" id="sbar"><span>'+ico('search',2)+'</span><span class="sbar__ph" id="sph">'+esc(words[0]||'Rechercher')+'</span></button>'+
     '<a class="iconbtn" href="#/favoris" aria-label="Favoris">'+ico('heart')+'</a>';
-  const input=$('#sbarInput');
-  if(input)input.addEventListener('keydown',event=>{
-    if(event.key==='Enter'&&input.value.trim())go('#/recherche/'+encodeURIComponent(input.value.trim()));
-  });
+  $('#sbar').onclick=()=>go('#/recherche');
+  clearInterval(searchHead._t); let k=0;
+  if(words.length>1)searchHead._t=setInterval(()=>{const e=$('#sph'); if(!e){clearInterval(searchHead._t);return;}
+    k=(k+1)%words.length; e.classList.add('out'); setTimeout(()=>{e.textContent=words[k]; e.classList.remove('out');},220);},2600);
 }
 
 /* ---------- vues ---------- */
