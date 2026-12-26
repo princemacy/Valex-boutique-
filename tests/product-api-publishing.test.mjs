@@ -67,6 +67,11 @@ test("moderation accepts only an internal service call with a valid scoped produ
   assert.match(moderator, /const internalApiCall = token === serviceKey/);
   assert.match(moderator, /valex_product_api_key_lookup/);
   assert.match(moderator, /valex_product_api_media_authorize/);
+  assert.match(moderator, /x-valex-api-key-id/);
+  assert.match(moderator, /conflicting_api_credentials/);
+  assert.match(moderator, /invalid_api_key_id/);
+  assert.match(api, /moderationHeaders\["x-valex-api-key-id"\]=String\(key\.id\)/);
+  assert.match(api, /if\(typeof key\.raw_key==="string"&&key\.raw_key\)/);
   const recheck = moderator.indexOf("valex_product_api_media_authorize", moderator.indexOf("const decision = evaluated.result"));
   const promote = moderator.indexOf("admin.storage.from(asset.bucket).move", recheck);
   assert.ok(recheck >= 0 && promote > recheck, "delegated permission must be rechecked before public media promotion");

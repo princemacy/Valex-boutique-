@@ -160,9 +160,16 @@ async function addProductImage(key:any,productId:string,bytes:Uint8Array,mime:st
  }
  let moderation:any=null;
  try{
+  const moderationHeaders:Record<string,string>={
+   "Authorization":"Bearer "+SERVICE,
+   "apikey":SERVICE,
+   "Content-Type":"application/json"
+  };
+  if(typeof key.raw_key==="string"&&key.raw_key)moderationHeaders["x-valex-api-key"]=key.raw_key;
+  else moderationHeaders["x-valex-api-key-id"]=String(key.id);
   const response=await fetch(SUPABASE_URL+"/functions/v1/valex-auto-moderate",{
    method:"POST",
-   headers:{"Authorization":"Bearer "+SERVICE,"apikey":SERVICE,"Content-Type":"application/json","x-valex-api-key":key.raw_key},
+   headers:moderationHeaders,
    body:JSON.stringify({assetId})
   });
   moderation=await response.json().catch(()=>null);
