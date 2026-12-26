@@ -10,7 +10,7 @@ function bearer(r:Request){return(r.headers.get("authorization")||"").match(/^Be
 function b64(b:Uint8Array){let s="";for(const x of b)s+=String.fromCharCode(x);return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"")}
 async function hash(v:string){const encoded=new TextEncoder().encode(v),copy=new Uint8Array(encoded.byteLength);copy.set(encoded);const d=await crypto.subtle.digest("SHA-256",copy.buffer);return[...new Uint8Array(d)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 async function user(r:Request){const t=bearer(r);if(!ANON||!t||t.startsWith("vax_live_"))return null;const c=createClient(SUPABASE_URL,ANON,{auth:{persistSession:false,autoRefreshToken:false},global:{headers:{Authorization:"Bearer "+t}}});const{data,error}=await c.auth.getUser(t);return error?null:data.user||null}
-async function keyAuth(r:Request,scope:string|string[],o:string|null){const raw=r.headers.get("x-valex-api-key")||bearer(r);if(!/^vax_live_[A-Za-z0-9_-]{40,60}$/.test(raw))return{response:fail("Clé API absente ou invalide.",401,"invalid_api_key",o)};const{data:k,error}=await admin.rpc("valex_product_api_key_lookup",{p_key_hash:await hash(raw)});if(error||!k)return{response:fail("Clé API absente ou invalide.",401,"invalid_api_key",o)};const required=Array.isArray(scope)?scope:[scope];if(!Array.isArray(k.scopes)||!required.some(x=>k.scopes.includes(x)))return{response:fail("Autorisation insuffisante.",403,"insufficient_scope",o)};const{data:ok,error:e}=await admin.rpc("valex_product_api_consume_rate_limit",{p_api_key_id:k.id,p_limit:k.rate_limit_per_minute});if(e||ok!==true)return{response:fail("Limite de requêtes atteinte. Réessayez dans une minute.",429,"rate_limit_exceeded",o)};await admin.rpc("valex_product_api_key_touch",{p_key_id:k.id});return{key:k}}
+async function keyAuth(r:Request,scope:string|string[],o:string|null){const raw=r.headers.get("x-valex-api-key")||bearer(r);if(!/^vax_live_[A-Za-z0-9_-]{40,60}$/.test(raw))return{response:out({error:{message:"Clé API absente ou invalide.",code:"invalid_api_key"}},401,o,{"WWW-Authenticate":'Bearer realm="VAlex MCP", error="invalid_token"'})};const{data:k,error}=await admin.rpc("valex_product_api_key_lookup",{p_key_hash:await hash(raw)});if(error||!k)return{response:out({error:{message:"Clé API absente ou invalide.",code:"invalid_api_key"}},401,o,{"WWW-Authenticate":'Bearer realm="VAlex MCP", error="invalid_token"'})};const required=Array.isArray(scope)?scope:[scope];if(!Array.isArray(k.scopes)||!required.some(x=>k.scopes.includes(x)))return{response:out({error:{message:"Autorisation insuffisante.",code:"insufficient_scope"}},403,o,{"WWW-Authenticate":'Bearer realm="VAlex MCP", error="insufficient_scope"'})};const{data:ok,error:e}=await admin.rpc("valex_product_api_consume_rate_limit",{p_api_key_id:k.id,p_limit:k.rate_limit_per_minute});if(e||ok!==true)return{response:fail("Limite de requêtes atteinte. Réessayez dans une minute.",429,"rate_limit_exceeded",o)};await admin.rpc("valex_product_api_key_touch",{p_key_id:k.id});return{key:k}}
 async function log(k:any,c:string|null,e:string,s:number){try{await admin.rpc("valex_product_api_log",{p_api_key_id:k.id,p_owner_id:k.owner_id,p_product_code:c,p_endpoint:e,p_http_status:s})}catch(_){}}
 async function shaBytes(bytes:Uint8Array){const copy=new Uint8Array(bytes.byteLength);copy.set(bytes);const d=await crypto.subtle.digest("SHA-256",copy.buffer);return[...new Uint8Array(d)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 function validImageSignature(bytes:Uint8Array,mime:string){
@@ -230,7 +230,8 @@ async function keys(r:Request,path:string,o:string|null){const u=await user(r);i
  if(r.method==="DELETE"&&id){const{data,error}=await admin.rpc("valex_product_api_key_revoke",{p_owner_id:u.id,p_key_id:id});if(error)return fail("Révocation impossible.",503,"key_revocation_failed",o);return data?out({revoked:true,id},200,o):fail("Clé introuvable ou déjà révoquée.",404,"key_not_found",o)}
  return fail("Méthode non autorisée.",405,"method_not_allowed",o)}
 const result=(id:unknown,r:unknown)=>({jsonrpc:"2.0",id,result:r}),error=(id:unknown,c:number,m:string,data?:unknown)=>({jsonrpc:"2.0",id,error:{code:c,message:m,...(data===undefined?{}:{data})}});
-const MCP_VERSIONS=[MCP_CURRENT,MCP_LEGACY];
+const MCP_LEGACY_VERSIONS=["2025-03-26","2025-06-18","2025-11-25"];
+const MCP_VERSIONS=[MCP_CURRENT,...MCP_LEGACY_VERSIONS];
 const SERVER_INFO={name:"valex-product-publishing",version:"2.2.0"};
 const MCP_INSTRUCTIONS="VAlex : l’assistant peut consulter, créer, modifier et supprimer des fiches, gérer les photos et publier selon les autorisations de la clé. Chaque opération reste limitée aux boutiques et aux droits réellement accordés au compte. Les descriptions de produits doivent être rédigées en kreyòl ayisyen. Une publication est réservée au propriétaire de la boutique et passe par les validations VAlex. Ne supprimez un produit qu’après confirmation explicite de l’utilisateur.";
 function availableTools(k:any){
@@ -433,9 +434,13 @@ async function mcp(r:Request,k:any,o:string|null){
  }
  // Backwards-compatible 2025-03-26 endpoint and handshake.
  if(b.method.startsWith("notifications/"))return new Response(null,{status:202,headers:cors(o)});
- if(b.method==="initialize")return out(result(b.id,{
-  protocolVersion:MCP_LEGACY,capabilities:{tools:{}},serverInfo:SERVER_INFO,instructions:MCP_INSTRUCTIONS
- }),200,o,{"MCP-Protocol-Version":MCP_LEGACY});
+ if(b.method==="initialize"){
+  const requested=typeof b.params?.protocolVersion==="string"?b.params.protocolVersion:MCP_LEGACY;
+  const negotiated=MCP_LEGACY_VERSIONS.includes(requested)?requested:MCP_LEGACY;
+  return out(result(b.id,{
+   protocolVersion:negotiated,capabilities:{tools:{}},serverInfo:SERVER_INFO,instructions:MCP_INSTRUCTIONS
+  }),200,o,{"MCP-Protocol-Version":negotiated});
+ }
  if(b.method==="ping")return out(result(b.id,{}),200,o);
  if(b.method==="tools/list")return out(result(b.id,{tools:availableTools(k)}),200,o);
  if(b.method==="tools/call"){
@@ -447,7 +452,7 @@ async function mcp(r:Request,k:any,o:string|null){
  }
  return out(error(b.id,-32601,"Method not found"),200,o);
 }
-Deno.serve(async(r:Request)=>{const o=r.headers.get("origin"),u=new URL(r.url),parts=u.pathname.split("/").filter(Boolean),marker=parts.lastIndexOf("valex-product-api"),p=marker>=0?"/"+parts.slice(marker+1).join("/"):(u.pathname||"/");if(p==="/mcp"&&o&&!/^https:\/\/(www\.)?valexboutique\.store$/i.test(o))return out({error:{message:"Origin non autorisée.",code:"origin_not_allowed"}},403,o);if(r.method==="OPTIONS")return new Response(null,{status:204,headers:cors(o)});if((p==="/health"||p==="/")&&r.method==="GET")return out({service:"valex-product-intelligence",status:"ok",version:"1.0.0"},200,o);if(p==="/v1/keys"||p.startsWith("/v1/keys/"))return await keys(r,p,o);if(p==="/v1/products"&&r.method==="POST"){
+Deno.serve(async(r:Request)=>{const o=r.headers.get("origin"),u=new URL(r.url),parts=u.pathname.split("/").filter(Boolean),marker=parts.lastIndexOf("valex-product-api"),p=marker>=0?"/"+parts.slice(marker+1).join("/"):(u.pathname||"/");if((p==="/mcp"||/^\/mcp\/[0-9a-f-]{36}$/i.test(p))&&o&&!/^https:\/\/(www\.)?valexboutique\.store$/i.test(o))return out({error:{message:"Origin non autorisée.",code:"origin_not_allowed"}},403,o);if(r.method==="OPTIONS")return new Response(null,{status:204,headers:cors(o)});if((p==="/health"||p==="/")&&r.method==="GET")return out({service:"valex-product-intelligence",status:"ok",version:"1.0.0"},200,o);if(p==="/v1/keys"||p.startsWith("/v1/keys/"))return await keys(r,p,o);if(p==="/v1/products"&&r.method==="POST"){
  const a=await keyAuth(r,["products:create","mcp:products:write"],o);if(a.response)return a.response;
  const contentType=(r.headers.get("content-type")||"").split(";")[0].trim().toLowerCase();
  if(contentType!=="application/json")return fail("Utilisez Content-Type: application/json.",415,"unsupported_content_type",o);
@@ -520,6 +525,11 @@ if(personalMcpMatch&&r.method==="POST"){
   return fail("Cette adresse MCP appartient à une autre clé de connexion.",403,"personal_connection_mismatch",o);
  return await mcp(r,{...a.key,raw_key:r.headers.get("x-valex-api-key")||bearer(r)},o)
 }
-if(p==="/mcp"&&r.method==="POST")
- return fail("Les adresses MCP partagées sont désactivées. Créez une connexion personnelle dans votre compte VAlex.",410,"personal_connection_required",o);
+if(p==="/mcp"&&r.method==="POST"){
+ // Backward-compatible shared endpoint: the bearer key itself identifies one VAlex account/key.
+ // The URL is not a credential; requests without a valid per-user key are rejected before MCP parsing.
+ const a=await keyAuth(r,["mcp:products:read","products:read:delegated","mcp:products:write","products:create","products:update","products:delete","media:upload","media:delete","products:publish"],o);
+ if(a.response)return a.response;
+ return await mcp(r,{...a.key,raw_key:r.headers.get("x-valex-api-key")||bearer(r)},o);
+ }
 return fail("Route introuvable.",404,"not_found",o)});
