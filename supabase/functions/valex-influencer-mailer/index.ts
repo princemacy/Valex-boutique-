@@ -85,6 +85,7 @@ async function sendEmail(
   const replyTo = (secrets.valex_email ?? "").trim();
   if (!key.startsWith("xkeysib-") || !validEmail(sender)) throw new Error("Configuration Brevo invalide.");
   const safeSubject = safeText(subject, 120) || "Message VAlex";
+  const recipientName = safeText(toName, 100);
   const body = paragraphs.map((p) =>
     '<p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#283548">' + esc(p) + "</p>"
   ).join("");
@@ -97,7 +98,7 @@ async function sendEmail(
     '<div style="font-size:21px;font-weight:700">VAlex Boutique</div>',
     '<div style="margin-top:5px;font-size:12px;color:#e3e9f2">Programme de collaboration</div></header>',
     '<main style="padding:28px 26px">',
-    '<p style="margin:0 0 14px;color:#5a6573;font-size:14px">Bonjour ' + esc(toName || "sur VAlex") + ',</p>',
+    '<p style="margin:0 0 14px;color:#5a6573;font-size:14px">' + (recipientName ? "Bonjour " + esc(recipientName) + "," : "Bonjour,") + '</p>',
     '<h1 style="margin:0 0 18px;font-size:22px;line-height:1.3;color:#132a4a">' + esc(heading) + "</h1>",
     body,
     '<a href="' + esc(ctaUrl) + '" style="display:inline-block;margin:8px 0 6px;padding:13px 19px;border-radius:9px;background:#c9a227;color:#132a4a;text-decoration:none;font-weight:700">' + esc(ctaLabel) + "</a>",
@@ -107,13 +108,15 @@ async function sendEmail(
   ].join("");
   const textContent = [
     "VAlex Boutique — " + safeSubject, "",
-    "Bonjour " + (toName || "sur VAlex") + ",", "", heading, "",
+    (recipientName ? "Bonjour " + recipientName + "," : "Bonjour,"), "", heading, "",
     ...paragraphs, "", ctaLabel + " : " + ctaUrl, "",
     "Message de service VAlex. Ne partagez pas les liens de validation.",
   ].join("\n");
+  const recipient: Record<string, string> = { email: to };
+  if (recipientName) recipient.name = recipientName;
   const payload: Record<string, unknown> = {
     sender: { name: "VAlex Boutique", email: sender },
-    to: [{ email: to, name: toName || "Utilisateur VAlex" }],
+    to: [recipient],
     subject: safeSubject, htmlContent, textContent,
     tags: ["valex-influencer", tag],
   };
@@ -319,7 +322,7 @@ async function handle(req: Request) {
       const inviteUrl = SITE_URL + "/#/invitation-partenaire?token=" + encodeURIComponent(token);
       let messageId = "";
       try {
-        messageId = await sendEmail(secrets, invitation.invited_email, "Partenaire VAlex",
+        messageId = await sendEmail(secrets, invitation.invited_email, "",
           "Invitation à un partenariat VAlex Boutique", "Vous êtes invité à devenir partenaire",
           [
             sellerName + " vous invite à collaborer sur la boutique « " + safeText(shop?.name, 120) + " ».",
@@ -430,7 +433,7 @@ async function handle(req: Request) {
       try {
         const link = SITE_URL + "/#/invitation-client?token=" + encodeURIComponent(invitation.token);
         await sendEmail(
-          secrets, invitation.email, "Client VAlex",
+          secrets, invitation.email, "",
           "Vous êtes invité à découvrir VAlex Boutique",
           "Une personne vous invite sur VAlex",
           [
@@ -466,7 +469,7 @@ async function handle(req: Request) {
       try {
         const link = SITE_URL + "/#/invitation-vendeur?token=" + encodeURIComponent(invitation.token);
         const messageId = await sendEmail(
-          secrets, invitation.email, "Vendeur",
+          secrets, invitation.email, "",
           "Vous êtes invité à rejoindre VAlex Boutique",
           "Une personne souhaite vous accompagner sur VAlex",
           [
@@ -532,7 +535,7 @@ async function handle(req: Request) {
       const link = SITE_URL + "/#/consentement-influenceur?request=" + encodeURIComponent(requestId);
       try {
         await sendEmail(
-          secrets, sellerEmail, "Vendeur VAlex",
+          secrets, sellerEmail, "",
           "Demande d’accès à votre boutique VAlex",
           "Un influenceur demande votre autorisation",
           [
