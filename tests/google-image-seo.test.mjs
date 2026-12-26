@@ -24,6 +24,10 @@ test("shops expose their published products with real image elements and context
   assert.match(worker, /alt="\$\{esc\(p\.title\)\} — \$\{esc\(s\.name\)\}"/);
 });
 
+test("empty approved public shops stay accessible but are not indexed", () => {
+  assert.match(worker, /if \(prods\.length === 0\) out\.headers\.set\("X-Robots-Tag", "noindex, follow"\)/);
+});
+
 test("sitemap includes image extension entries and populated category URLs", () => {
   assert.match(worker, /xmlns:image="http:\/\/www\.google\.com\/schemas\/sitemap-image\/1\.1"/);
   assert.match(worker, /<image:image><image:loc>/);
