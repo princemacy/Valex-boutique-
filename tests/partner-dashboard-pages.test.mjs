@@ -95,7 +95,7 @@ test("la page de connexion ne montre plus les détails internes", () => {
 
 test("le tableau de bord recommande la connexion OAuth MCP personnelle", () => {
   assert.match(dashboard, /Connexion OAuth — recommandée/);
-  assert.match(dashboard, /const oauthMcpUrl = MCP_ORIGIN \+ API \+ "\/mcp"/);
+  assert.match(dashboard, /const oauthMcpUrl = MCP_ORIGIN \+ "\/api\/product\/mcp"/);
   assert.match(dashboard, /sans copier de clé API/);
   assert.match(dashboard, /Clés API — compatibilité avancée/);
   assert.match(dashboard, /k\.auth_type === "oauth"/);
