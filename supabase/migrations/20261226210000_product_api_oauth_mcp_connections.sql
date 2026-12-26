@@ -108,7 +108,7 @@ BEGIN
     JOIN public.shops s ON s.id=a.shop_id
     WHERE a.influencer_id=p_owner_id
       AND a.status='active'
-      AND a.permissions && ARRAY['products.read','products.create','products.update','products.delete','media.manage']::text[]
+      AND 'products.read'=ANY(a.permissions)
       AND s.is_demo=false
       AND private.influencer_program_user_is_approved(p_owner_id)
   ) OR EXISTS (
@@ -120,7 +120,7 @@ BEGIN
       AND a.accepted_terms=true
       AND a.starts_at<=now()
       AND a.ends_at>now()
-      AND a.permissions && ARRAY['products.read','products.create','products.update','products.delete','media.manage']::text[]
+      AND 'products.read'=ANY(a.permissions)
       AND s.is_demo=false
   ) INTO v_can_read_delegated;
 
