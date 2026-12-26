@@ -3334,3 +3334,16 @@ test("les styles obsolètes de l’ancien carrousel publicitaire et de l’ancie
   assert.match(ads, /adrotor/);
   assert.doesNotMatch(ads, /adcarousel|adcard/);
 });
+
+test("la fiche produit unifie paiement, livraison, retour et action de commande", () => {
+  const worker = site("_worker.js");
+  assert.match(worker, /__VALEX_PRODUCT_DETAIL_COHERENCE_RUNTIME/);
+  assert.match(worker, /Paiement centralisé VAlex · MonCash/);
+  assert.match(worker, /Paiement sécurisé VAlex temporairement indisponible/);
+  assert.match(worker, /MonCash via VAlex \(paiement sécurisé\)/);
+  assert.match(worker, /Aucun supplément de livraison \(0 GDS\)/);
+  assert.match(worker, /Option express locale possible/);
+  assert.match(worker, /Les retours après livraison suivent la politique de retour affichée ci-dessus/);
+  assert.match(worker, /buyButton\.textContent="Commander"/);
+  assert.match(worker, /buyBar= root\.querySelector/ .source || /buyBar=root\.querySelector/);
+});
