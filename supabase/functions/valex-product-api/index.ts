@@ -63,10 +63,14 @@ async function oauthConnectionActivate(r:Request,o:string|null){
  if(!account)return fail("Connectez-vous à VAlex pour autoriser l’assistant.",401,"authentication_required",o);
  const body:any=await r.json().catch(()=>null);
  const authorizationId=typeof body?.authorization_id==="string"?body.authorization_id.trim():"";
+ const allowCreate=body?.allow_create===true,allowPublish=body?.allow_publish===true;
  if(authorizationId.length<12||authorizationId.length>256)return fail("Demande d’autorisation OAuth invalide.",400,"invalid_authorization_id",o);
+ if(body?.allow_create!==undefined&&typeof body.allow_create!=="boolean")return fail("Choix de création invalide.",400,"invalid_permission_choice",o);
+ if(body?.allow_publish!==undefined&&typeof body.allow_publish!=="boolean")return fail("Choix de publication invalide.",400,"invalid_permission_choice",o);
  const raw="vax_live_"+b64(crypto.getRandomValues(new Uint8Array(32)));
  const{data,error}=await admin.rpc("valex_product_api_oauth_connection_activate",{
-  p_owner_id:account.id,p_authorization_id:authorizationId,p_key_hash:await hash(raw)
+  p_owner_id:account.id,p_authorization_id:authorizationId,p_key_hash:await hash(raw),
+  p_allow_create:allowCreate,p_allow_publish:allowPublish
  });
  if(error){
   const status=error.code==="42501"?403:error.code==="22023"?400:503;
@@ -516,7 +520,7 @@ async function mcp(r:Request,k:any,o:string|null){
  }
  return out(error(b.id,-32601,"Method not found"),200,o);
 }
-Deno.serve(async(r:Request)=>{const o=r.headers.get("origin"),u=new URL(r.url),parts=u.pathname.split("/").filter(Boolean),marker=parts.lastIndexOf("valex-product-api"),p=marker>=0?"/"+parts.slice(marker+1).join("/"):(u.pathname||"/");if((p==="/mcp"||/^\/mcp\/[0-9a-f-]{36}$/i.test(p))&&o&&!/^https:\/\/(www\.)?valexboutique\.store$/i.test(o))return out({error:{message:"Origin non autorisée.",code:"origin_not_allowed"}},403,o);if(r.method==="OPTIONS")return new Response(null,{status:204,headers:cors(o)});if((p==="/health"||p==="/")&&r.method==="GET")return out({service:"valex-product-intelligence",status:"ok",version:"1.0.0"},200,o);if(p==="/v1/keys"||p.startsWith("/v1/keys/"))return await keys(r,p,o);if(p==="/v1/products"&&r.method==="POST"){
+Deno.serve(async(r:Request)=>{const o=r.headers.get("origin"),u=new URL(r.url),parts=u.pathname.split("/").filter(Boolean),marker=parts.lastIndexOf("valex-product-api"),p=marker>=0?"/"+parts.slice(marker+1).join("/"):(u.pathname||"/");if(((p==="/mcp"||/^\/mcp\/[0-9a-f-]{36}$/i.test(p))||p.startsWith("/oauth/connection/"))&&o&&!/^https:\/\/(www\.)?valexboutique\.store$/i.test(o))return out({error:{message:"Origin non autorisée.",code:"origin_not_allowed"}},403,o);if(r.method==="OPTIONS")return new Response(null,{status:204,headers:cors(o)});if((p==="/health"||p==="/")&&r.method==="GET")return out({service:"valex-product-intelligence",status:"ok",version:"1.0.0"},200,o);if(p==="/v1/keys"||p.startsWith("/v1/keys/"))return await keys(r,p,o);if(p==="/v1/products"&&r.method==="POST"){
  const a=await keyAuth(r,["products:create","mcp:products:write"],o);if(a.response)return a.response;
  const contentType=(r.headers.get("content-type")||"").split(";")[0].trim().toLowerCase();
  if(contentType!=="application/json")return fail("Utilisez Content-Type: application/json.",415,"unsupported_content_type",o);
@@ -589,6 +593,16 @@ if((p==="/.well-known/oauth-protected-resource"||p==="/.well-known/oauth-protect
   scopes_supported:["openid"],
   bearer_methods_supported:["header"]
  },200,o,{"Access-Control-Allow-Origin":"*"});
+}
+if(p==="/oauth/connection/status"&&r.method==="GET"){
+ if(o!=="https://valexboutique.store")return fail("Origine non autorisée.",403,"origin_not_allowed",o);
+ const account=await user(r);
+ if(!account)return fail("Connectez-vous à VAlex pour vérifier cette connexion.",401,"authentication_required",o);
+ const authorizationId=u.searchParams.get("authorization_id")||"";
+ if(authorizationId.length<12||authorizationId.length>256)return fail("Demande d’autorisation OAuth invalide.",400,"invalid_authorization_id",o);
+ const{data,error}=await admin.rpc("valex_product_api_oauth_connection_status",{p_owner_id:account.id,p_authorization_id:authorizationId});
+ if(error)return fail("Statut de connexion indisponible.",503,"oauth_status_unavailable",o);
+ return out({connected:Boolean(data?.connected),connection:data||null},200,o);
 }
 if(p==="/oauth/connection/activate"&&r.method==="POST"){
  if(o!=="https://valexboutique.store")return fail("Origine non autorisée.",403,"origin_not_allowed",o);
