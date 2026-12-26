@@ -7,6 +7,7 @@ const read = path => readFileSync(new URL(path, root), "utf8");
 const migration = read("supabase/migrations/20261225183000_product_api_mcp_product_publishing.sql");
 const catalogMigration = read("supabase/migrations/20261225230000_product_api_catalog_management.sql");
 const oauthMigration = read("supabase/migrations/20261226210000_product_api_oauth_mcp_connections.sql");
+const oauthDcrMigration = read("supabase/migrations/20261226213000_product_api_oauth_dcr_compatibility.sql");
 const consentPage = read("site/oauth-consent.html");
 const consentScript = read("site/oauth-consent.js");
 const api = read("supabase/functions/valex-product-api/index.ts");
@@ -20,6 +21,7 @@ test("API, catalog and OAuth migrations are included in PostgreSQL parser valida
   assert.match(migrationParser, /20261225183000_product_api_mcp_product_publishing\.sql/);
   assert.match(migrationParser, /20261225230000_product_api_catalog_management\.sql/);
   assert.match(migrationParser, /20261226210000_product_api_oauth_mcp_connections\.sql/);
+  assert.match(migrationParser, /20261226213000_product_api_oauth_dcr_compatibility\.sql/);
 });
 
 test("product API keys are scoped, hashed, revocable and idempotent", () => {
@@ -227,6 +229,13 @@ test("OAuth migration is included in PostgreSQL parser validation", () => {
   assert.match(oauthMigration, /valex_product_api_key_revoke/);
   assert.match(oauthMigration, /'redirect_uri',a\.redirect_uri/);
   assert.match(oauthMigration, /'client_name',coalesce\(c\.client_name/);
+  assert.ok(oauthDcrMigration.includes("ARRAY['email','offline_access']"));
+  assert.ok(oauthDcrMigration.includes("c.client_type='public'"));
+  assert.ok(oauthDcrMigration.includes("c.client_type='confidential'"));
+  assert.ok(oauthDcrMigration.includes("client_secret_post','client_secret_basic"));
+  assert.ok(oauthDcrMigration.includes("c.client_secret_hash IS NOT NULL"));
+  assert.ok(oauthDcrMigration.includes("offline_access is accepted only for OAuth token refresh"));
+
 });
 
 test("VAlex OAuth is the primary MCP authentication flow, with API keys retained only as fallback", () => {
