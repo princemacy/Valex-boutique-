@@ -3344,7 +3344,7 @@ test("la fiche produit unifie paiement, livraison, retour et action de commande"
     "Paiement centralisé VAlex",
     "delivery_departments,is_demo",
     'buyButton.textContent=tr("Exemple","Egzanp")',
-    'buyButton.textContent="Commander"',
+    'buyButton.textContent=tr("Commander","Kòmande")',
     "new MutationObserver(function()",
     "window.addEventListener(\"valex:language-change\",onLanguageChange)",
     "MonCash atravè VAlex (peman sekirize)",
