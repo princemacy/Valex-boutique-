@@ -80,6 +80,14 @@ BEGIN
     RAISE EXCEPTION 'Autorisation OAuth absente, expirée ou non approuvée.' USING ERRCODE='42501';
   END IF;
 
+  -- Supabase email is the only identity scope advertised by the MCP resource.
+  -- Never create a VAlex mapping from a client asking for extra profile/phone data.
+  IF v_auth.scope IS NULL
+    OR NOT (regexp_split_to_array(btrim(v_auth.scope), '\s+') <@ ARRAY['email']::text[])
+  THEN
+    RAISE EXCEPTION 'Le client OAuth demande un scope d’identité non autorisé.' USING ERRCODE='42501';
+  END IF;
+
   SELECT * INTO v_client
   FROM auth.oauth_clients c
   WHERE c.id=v_auth.client_id
