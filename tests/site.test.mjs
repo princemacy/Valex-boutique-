@@ -3343,7 +3343,10 @@ test("la fiche produit unifie paiement, livraison, retour et action de commande"
   for (const required of [
     "Paiement centralisé VAlex",
     "delivery_departments,is_demo",
-    "if(buyButton&&!product.is_demo)",
+    'buyButton.textContent="Exemple"',
+    'buyButton.textContent="Commander"',
+    "new MutationObserver(function()",
+    "lastRenderMarker",
     "Checkout central indisponible",
     "Zones de livraison non précisées",
     "État du paiement VAlex à vérifier",
