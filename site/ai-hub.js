@@ -142,6 +142,7 @@ function mountVAlexAIHub() {
       <section class="vahub-pop" id="vahub-settings-pop" hidden aria-label="Paramètres et crédits"></section>
       <div class="vahub-log" id="vahub-log" role="log" aria-live="polite" aria-relevant="additions"></div>
       <div class="vahub-photo-preview" id="vahub-photo-preview" hidden></div>
+      <section class="vahub-discovery" id="vahub-discovery" hidden aria-live="polite"></section>
       <div class="vahub-status" id="vahub-status" role="status"></div>
       <form class="vahub-composer" id="vahub-form" autocomplete="off">
         <textarea id="vahub-input" rows="1" maxlength="2000" placeholder="Écrivez votre message…" aria-label="Votre message"></textarea>
