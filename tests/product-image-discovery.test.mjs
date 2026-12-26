@@ -110,7 +110,7 @@ const migration = readFileSync(new URL("../supabase/migrations/20261226170000_pr
 const luma = readFileSync(new URL("../site/ai-hub.js", import.meta.url), "utf8");
 
 test("real discovery endpoint covers all actions and keeps provider keys server-side", () => {
-  for (const action of ['"analyze"', '"confirm"', '"enhance"']) assert.ok(edge.includes(action));
+  for (const action of ['"analyze"', '"confirm"', '"enhance"', '"enhance_original"']) assert.ok(edge.includes(action));
   assert.match(edge, /admin\.rpc\("vault_get"/);
   assert.match(edge, /https:\/\/pixabay\.com\/api\//);
   assert.match(edge, /https:\/\/google\.serper\.dev\/images/);
@@ -140,16 +140,19 @@ test("image search data is private, cached and rate-limited", () => {
   assert.match(edge, /24 \* 60 \* 60 \* 1000/);
 });
 
-test("Luma searches first and only invokes the original retoucher after an explicit choice", () => {
-  const searchGate = luma.indexOf("if (assistant.photo && state.photoData && !state.allowPhotoRetouch)");
-  const originalRetouchGate = luma.indexOf("if (assistant.photo && state.allowPhotoRetouch)");
+test("Luma searches first and original retouch uses deterministic ImageScript rather than generation", () => {
+  const searchGate = luma.indexOf("if (assistant.photo && state.photoData)");
+  const discoveryCall = luma.indexOf('functions.invoke("valex-image-discovery"');
   const legacyEditor = luma.indexOf("client().functions.invoke(AI_ENDPOINT, { body })");
   assert.ok(searchGate >= 0);
-  assert.ok(originalRetouchGate > searchGate);
-  assert.ok(legacyEditor > originalRetouchGate);
+  assert.ok(discoveryCall > searchGate);
+  assert.ok(legacyEditor > discoveryCall);
   assert.match(luma, /Identifier et rechercher/);
-  assert.match(luma, /Retoucher l’original/);
-  assert.match(luma, /google_serper|google_images|Ouvrir la source|Droits non vérifiés/i);
+  assert.match(luma, /Améliorer l’original par code/);
+  assert.match(luma, /enhance_original/);
+  assert.match(edge, /ImageScript|from "npm:imagescript/);
+  assert.match(edge, /PHOTO D’ILLUSTRATION/);
+  assert.match(luma, /Ouvrir la source/);
 });
 
 test("Google results are never treated as licensed or silently imported", () => {
@@ -163,6 +166,7 @@ test("Google results are never treated as licensed or silently imported", () => 
 
 test("shared providers are rate-limited independently of each seller's daily quota", () => {
   assert.match(migration, /product_image_provider_usage/);
+  assert.match(migration, /reserve_product_image_provider_request/);
   assert.match(migration, /reserve_product_image_provider_request/);
   assert.match(edge, /p_provider: "pixabay", p_limit: 80/);
   assert.match(edge, /p_provider: "google_images", p_limit: 30/);
