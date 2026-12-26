@@ -82,7 +82,8 @@ test("shop association can finish after timely invitation acceptance and is idem
 
 test("ambassador and seller invitation routes use page-specific render guards", () => {
   assert.match(account, /valex-program-page valex-ambassador-page/);
-  assert.match(account, /const pageSelector = accessManagementRoute\(\) \? "\.valex-access-management-page" : "\.valex-ambassador-page"/);\n  assert.match(account, /!host\.querySelector\(pageSelector\)/);
+  assert.match(account, /const pageSelector = accessManagementRoute\(\) \? "\.valex-access-management-page" : "\.valex-ambassador-page"/);
+  assert.match(account, /!host\.querySelector\(pageSelector\)/);
   assert.match(account, /!host\.querySelector\("\.valex-seller-invitation-page"\)/);
 });
 
