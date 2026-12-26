@@ -3337,13 +3337,15 @@ test("les styles obsolètes de l’ancien carrousel publicitaire et de l’ancie
 
 test("la fiche produit unifie paiement, livraison, retour et action de commande", () => {
   const worker = site("_worker.js");
-  assert.match(worker, /__VALEX_PRODUCT_DETAIL_COHERENCE_RUNTIME/);
-  assert.match(worker, /Paiement centralisé VAlex · MonCash/);
-  assert.match(worker, /Paiement sécurisé VAlex temporairement indisponible/);
-  assert.match(worker, /MonCash via VAlex \(paiement sécurisé\)/);
-  assert.match(worker, /Aucun supplément de livraison \(0 GDS\)/);
-  assert.match(worker, /Option express locale possible/);
-  assert.match(worker, /Les retours après livraison suivent la politique de retour affichée ci-dessus/);
-  assert.match(worker, /buyButton\.textContent="Commander"/);
-  assert.match(worker, /placement\.insertAdjacentElement\("afterend",buyBar\)/);
+  const literal = worker.match(/const productDetailConsistencyRuntime = ("(?:\\\\.|[^"])*");/);
+  assert.ok(literal, "runtime de cohérence public présent");
+  const runtime = JSON.parse(literal[1]);
+  assert.match(runtime, /Paiement centralisé VAlex · MonCash/);
+  assert.match(runtime, /État du paiement VAlex à vérifier/);
+  assert.match(runtime, /MonCash via VAlex \\(paiement sécurisé\\)/);
+  assert.match(runtime, /Aucun supplément de livraison \\(0 GDS\\)/);
+  assert.match(runtime, /Option express locale possible/);
+  assert.match(runtime, /Les retours après livraison suivent la politique de retour affichée ci-dessus/);
+  assert.match(runtime, /buyButton\\.textContent="Commander"/);
+  assert.match(runtime, /placement\\.insertAdjacentElement\\("afterend",buyBar\\)/);
 });
