@@ -188,6 +188,8 @@ The server validates the API key, then verifies that the key's database ID exact
 
 Do not share one connector key between people. Each person must sign in to their own VAlex account and create their own key and personal URL. For a second AI tool, create a second key so it can be revoked independently.
 
+**Claude Team / Enterprise warning:** Anthropic configures custom connectors at organization level on these plans. A fixed API key attached to an organization connector is shared by everyone who uses that connector. Do not register a personal VAlex key in a connector that other members can access. This API-key setup is intended for an individual Claude connector. For a Team/Enterprise organization, use it only when the organization can enforce per-person connector access; otherwise use a per-user OAuth integration before enabling the connector for the team.
+
 ### Protocol
 
 The server supports MCP `2026-07-28`, stateless HTTP requests without a persistent session or prior `initialize` exchange. Clients call `server/discover`, then send each request in an independent POST.
