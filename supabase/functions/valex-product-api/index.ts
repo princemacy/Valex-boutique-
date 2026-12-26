@@ -597,7 +597,7 @@ if((p==="/.well-known/oauth-protected-resource"||p==="/.well-known/oauth-protect
  },200,o,{"Access-Control-Allow-Origin":"*"});
 }
 if(p==="/oauth/connection/status"&&r.method==="GET"){
- if(o!=="https://valexboutique.store")return fail("Origine non autorisée.",403,"origin_not_allowed",o);
+ if(o&&o!=="https://valexboutique.store")return fail("Origine non autorisée.",403,"origin_not_allowed",o);
  const account=await user(r);
  if(!account)return fail("Connectez-vous à VAlex pour vérifier cette connexion.",401,"authentication_required",o);
  const authorizationId=u.searchParams.get("authorization_id")||"";
@@ -607,7 +607,7 @@ if(p==="/oauth/connection/status"&&r.method==="GET"){
  return out({connected:Boolean(data?.connected),connection:data||null},200,o);
 }
 if(p==="/oauth/connection/activate"&&r.method==="POST"){
- if(o!=="https://valexboutique.store")return fail("Origine non autorisée.",403,"origin_not_allowed",o);
+ if(o&&o!=="https://valexboutique.store")return fail("Origine non autorisée.",403,"origin_not_allowed",o);
  return await oauthConnectionActivate(r,o);
 }
 const personalMcpMatch=p.match(/^\/mcp\/([0-9a-f-]{36})$/i);
