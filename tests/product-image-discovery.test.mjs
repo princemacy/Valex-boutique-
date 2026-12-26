@@ -141,12 +141,14 @@ test("image search data is private, cached and rate-limited", () => {
 });
 
 test("Luma searches first and original retouch uses deterministic ImageScript rather than generation", () => {
-  const searchGate = luma.indexOf("if (assistant.photo && state.photoData)");
-  const discoveryCall = luma.indexOf('functions.invoke("valex-image-discovery"');
-  const legacyEditor = luma.indexOf("client().functions.invoke(AI_ENDPOINT, { body })");
-  assert.ok(searchGate >= 0);
-  assert.ok(discoveryCall > searchGate);
-  assert.ok(legacyEditor > discoveryCall);
+  const sendStart = luma.indexOf("async function sendMessage(text)");
+  const searchGate = luma.indexOf("if (assistant.photo && state.photoData)", sendStart);
+  const searchCall = luma.indexOf("await startImageDiscovery(value);", sendStart);
+  const legacyEditor = luma.indexOf("client().functions.invoke(AI_ENDPOINT, { body })", sendStart);
+  assert.ok(sendStart >= 0);
+  assert.ok(searchGate > sendStart);
+  assert.ok(searchCall > searchGate);
+  assert.ok(legacyEditor > searchCall);
   assert.match(luma, /Identifier et rechercher/);
   assert.match(luma, /Améliorer l’original par code/);
   assert.match(luma, /enhance_original/);
