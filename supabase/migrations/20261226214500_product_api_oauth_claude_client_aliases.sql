@@ -214,6 +214,10 @@ BEGIN
   JOIN auth.oauth_clients mapped
     ON mapped.id=k.oauth_client_id
    AND mapped.deleted_at IS NULL
+  JOIN auth.oauth_consents mapped_consent
+    ON mapped_consent.client_id=mapped.id
+   AND mapped_consent.user_id=k.owner_id
+   AND mapped_consent.revoked_at IS NULL
   WHERE k.owner_id=p_owner_id
     AND k.auth_type='oauth'
     AND k.revoked_at IS NULL
