@@ -3345,5 +3345,5 @@ test("la fiche produit unifie paiement, livraison, retour et action de commande"
   assert.match(worker, /Option express locale possible/);
   assert.match(worker, /Les retours après livraison suivent la politique de retour affichée ci-dessus/);
   assert.match(worker, /buyButton\.textContent="Commander"/);
-  assert.match(worker, /buyBar= root\.querySelector/ .source || /buyBar=root\.querySelector/);
+  assert.match(worker, /placement\.insertAdjacentElement\("afterend",buyBar\)/);
 });
