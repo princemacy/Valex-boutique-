@@ -28,6 +28,7 @@ test("the avatar cleanup endpoint is owner-scoped and refuses to delete referenc
 
 test("profile changes refresh cached video-post author avatars through an owner-context trigger", () => {
   const migration = read("supabase/migrations/20261225235900_sync_profile_avatar_to_video_posts.sql");
+  assert.match(migration, /UPDATE public\.video_posts AS v[\s\S]*FROM public\.profiles AS p[\s\S]*p\.id = v\.user_id/);
   assert.match(migration, /AFTER UPDATE OF avatar_url ON public\.profiles/);
   assert.match(migration, /SET author_avatar_url = NEW\.avatar_url/);
   assert.match(migration, /SECURITY INVOKER/);

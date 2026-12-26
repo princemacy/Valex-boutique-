@@ -1,5 +1,12 @@
 -- Keep cached author avatars in the video feed aligned with the canonical profile.
 -- The profile table remains the source of truth; this trigger never rewrites media paths.
+-- Repair existing author-avatar snapshots as well as future profile changes.
+UPDATE public.video_posts AS v
+   SET author_avatar_url = p.avatar_url
+  FROM public.profiles AS p
+ WHERE p.id = v.user_id
+   AND v.author_avatar_url IS DISTINCT FROM p.avatar_url;
+
 CREATE OR REPLACE FUNCTION public.sync_video_post_author_avatar_after_profile_change()
 RETURNS trigger
 LANGUAGE plpgsql
