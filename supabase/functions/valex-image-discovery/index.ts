@@ -285,15 +285,18 @@ async function saveVote(userId: string, shopId: string | null, conceptId: string
   if (inserted.error && inserted.error.code !== "23505") throw new Error("La réponse n’a pas pu être enregistrée.");
   const votes = await loadVotes(conceptId);
   const summary = summarizeVotes(votes);
-  await admin.from("product_image_concepts").update({
-    canonical_term: summary.canonical_term || selected,
-    canonical_normalized: normalizeProductTerm(summary.canonical_term || selected),
+  const conceptUpdate: Record<string, unknown> = {
     aliases: summary.aliases,
     status: summary.verified ? "verified" : "provisional",
     votes_count: summary.total_votes,
     shops_count: summary.distinct_shops,
     updated_at: new Date().toISOString(),
-  }).eq("id", conceptId);
+  };
+  if (summary.verified && summary.canonical_term) {
+    conceptUpdate.canonical_term = summary.canonical_term;
+    conceptUpdate.canonical_normalized = normalizeProductTerm(summary.canonical_term);
+  }
+  await admin.from("product_image_concepts").update(conceptUpdate).eq("id", conceptId);
   return { already_answered: false, selected_term: selected, summary };
 }
 
