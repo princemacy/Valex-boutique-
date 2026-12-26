@@ -3253,6 +3253,13 @@ test("la documentation publique est découvrable par les moteurs et les assistan
   for (const path of ["Disallow: /qg", "Disallow: /rest", "Disallow: /auth", "Disallow: /functions"]) {
     assert.ok(worker.includes(path), "chemin privé non exclu : " + path);
   }
+
+  const sitemapHostsMatch = worker.match(/const publicSitemapHosts = \[([\\s\\S]*?)\];\\s*const robots = \[/);
+  assert.ok(sitemapHostsMatch, "les sitemaps des sous-domaines ne sont pas annoncés depuis le robots.txt principal");
+  const declaredSitemapHosts = Array.from(sitemapHostsMatch[1].matchAll(/"([a-z]+)"/g), match => match[1]).sort();
+  assert.deepEqual(declaredSitemapHosts, ["achats", "aide", "apropos", "conditions", "confidentialite", "cookies", "securite", "vendeurs"].sort());
+  assert.ok(worker.includes('...publicSitemapHosts.map(host => "Sitemap: https://" + host + ".valexboutique.store/sitemap.xml")'));
+
   assert.ok(worker.includes('u.pathname === "/llms.txt" || u.pathname === "/llms-full.txt"'));
   assert.ok(worker.includes('u.pathname === "/documentation" || u.pathname === "/documentation/"'));
   assert.ok(worker.includes('new URL("/documentation/", u)'));
