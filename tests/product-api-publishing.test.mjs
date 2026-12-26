@@ -195,3 +195,20 @@ test("each remote MCP connection is personal to one API key and the shared endpo
   assert.match(docs, /Authorization: Bearer vax_live_YOUR_KEY/);
   assert.match(docs, /Each person must sign in to their own VAlex account/);
 });
+
+test("product integrations exclude private account, customer and finance fields", () => {
+  const shopListStart = catalogMigration.indexOf("CREATE OR REPLACE FUNCTION public.valex_product_api_shop_list");
+  const shopListEnd = catalogMigration.indexOf("$function$;", shopListStart);
+  assert.ok(shopListStart >= 0 && shopListEnd > shopListStart);
+  const shopList = catalogMigration.slice(shopListStart, shopListEnd);
+  assert.match(shopList, /'shop_id',s\.id/);
+  assert.doesNotMatch(shopList, /'owner_id'|'email'|'phone'|'address'|'wallet'|'bank'|'payment'|'customer/i);
+
+  const lookupStart = api.indexOf("async function lookup(");
+  const lookupEnd = api.indexOf("\\nasync function keys(", lookupStart);
+  assert.ok(lookupStart >= 0 && lookupEnd > lookupStart);
+  const lookup = api.slice(lookupStart, lookupEnd);
+  assert.match(lookup, /shop:\{name:shop\.name,slug:shop\.slug/);
+  assert.doesNotMatch(lookup, /shop:\{[^}]*owner_id/);
+  assert.doesNotMatch(lookup, /customer|wallet|bank_account|withdrawal|buyer_email|buyer_phone/i);
+});
