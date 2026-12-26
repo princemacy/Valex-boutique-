@@ -175,7 +175,7 @@ For Claude and any other MCP client that supports OAuth 2.1 with PKCE, connect w
 - Authorization-server issuer and OAuth discovery URL: read dynamically from the protected-resource metadata and the OAuth discovery document; do not hard-code an internal service hostname.
 - VAlex authorization UI: `https://valexboutique.store/oauth/consent`
 
-The MCP resource advertises only the Supabase-supported `email` scope and does not request `openid`, so no OIDC ID token is required. Supabase issues access and refresh tokens for the authorization-code flow; refresh-token exchange is handled by the OAuth client. VAlex validates access tokens with Supabase Auth and verifies the issuer, authenticated role, user subject and OAuth client ID.
+The MCP resource advertises `email` as its only identity/data scope and does not request `openid`, so no OIDC ID token is required. Claude may also request `offline_access` for OAuth refresh-token lifecycle; VAlex accepts that scope without granting additional user data. Supabase issues access and refresh tokens for the authorization-code flow; refresh-token exchange is handled by the OAuth client. VAlex validates access tokens with Supabase Auth and verifies the issuer, authenticated role, user subject and OAuth client ID.
 
 ### Supabase project setup (required once)
 
@@ -183,7 +183,7 @@ The OAuth Server setting is a Supabase Auth project setting, not a SQL migration
 
 1. Open **Authentication → OAuth Server** and enable **OAuth 2.1 Server**.
 2. Set **Authorization Path** to `/oauth/consent`.
-3. Enable **Dynamic Client Registration** so Claude can register its public OAuth client automatically. The user must still approve every connection on the VAlex consent page.
+3. Enable **Dynamic Client Registration** so Claude can register its OAuth client automatically. Claude registers as a confidential client using `client_secret_post`; Supabase validates the client secret at its token endpoint. VAlex accepts that supported confidential-client method as well as public clients using `none`, without reading or storing Claude's client secret. The user must still approve every connection on the VAlex consent page.
 4. Under **Authentication → URL Configuration**, confirm the **Site URL** is `https://valexboutique.store`.
 
 Supabase documents the OAuth Server toggle, authorization path, discovery endpoints and dynamic registration setting. Dynamic registration is needed for Claude's automatic-registration option; without it, a client must be registered separately and the connector must be configured with that client ID.
