@@ -376,12 +376,12 @@ function inject(res, { title, desc, image, url, jsonld, body, hash }) {
 async function homeMeta(res, origin) {
   const originUrl=String(origin||"").replace(/\/+$/,"");
   const base=esc(originUrl);
-  const title="VAlex Boutique — Acheter et vendre en Haïti";
-  const desc="Découvrez des boutiques et des produits en Haïti sur VAlex Boutique. Parcourez le catalogue, comparez les offres et commandez en ligne auprès des vendeurs."; 
+  const title="VAlex Boutique — Boutique en ligne en Haïti | Mode, chaussures et accessoires";
+  const desc="Achetez en ligne en Haïti sur VAlex Boutique : robes pour femme, vêtements, chaussures, montres et accessoires proposés par des boutiques haïtiennes."; 
   let publicProducts = [], publicShops = [];
   try {
     const [productRows, shopRows] = await Promise.all([
-      rest("catalog_products?is_demo=eq.false&select=id,title,min_price_cents,shop_name&order=published_at.desc&limit=6"),
+      rest("catalog_products?is_demo=eq.false&select=id,title,description,min_price_cents,cover_path,image_paths,shop_name,shop_slug,shop_city,category_label,category_slug&order=published_at.desc&limit=12"),
       rest("shops?status=eq.approved&is_active=eq.true&is_demo=eq.false&select=slug,name,activity,city,created_at&order=created_at.desc&limit=6")
     ]);
     publicProducts = Array.isArray(productRows) ? productRows : [];
@@ -395,9 +395,12 @@ async function homeMeta(res, origin) {
     (publicProducts.length ? '<h2>Produits publiés</h2><ul>' + publicProducts.map(p => '<li><a href="/p/' + esc(p.id) + '">' + esc(p.title) + '</a> — ' + gds(p.min_price_cents) + (p.shop_name ? ' · ' + esc(p.shop_name) : '') + '</li>').join("") + '</ul>' : '<p>Les produits apparaîtront ici après publication par les boutiques approuvées.</p>') +
     '<nav aria-label="Pages utiles"><ul><li><a href="/a-propos">À propos de VAlex</a></li><li><a href="/faq">Questions fréquentes</a></li><li><a href="/sitemap.xml">Toutes les pages publiques publiées</a></li></ul></nav>' +
     '<p>Activez JavaScript pour utiliser toutes les fonctionnalités interactives de VAlex.</p></main></noscript>';
-  const graph={"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":originUrl+"/#organization","name":"VAlex Boutique","url":originUrl+"/","description":desc},{"@type":"WebSite","@id":originUrl+"/#website","name":"VAlex Boutique","url":originUrl+"/","inLanguage":["fr-HT","ht"],"publisher":{"@id":originUrl+"/#organization"}}]};
+  const graph={"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":originUrl+"/#organization","name":"VAlex Boutique","alternateName":["VAlex","VAlex Boutique Haiti"],"url":originUrl+"/","description":desc},{"@type":"WebSite","@id":originUrl+"/#website","name":"VAlex Boutique","alternateName":"VAlex","url":originUrl+"/","inLanguage":["fr-HT","ht"],"publisher":{"@id":originUrl+"/#organization"}}]};
   const ld=JSON.stringify(graph).replace(/</g,"\\u003c");
-  const head="<title>"+esc(title)+"</title><meta name=\"description\" content=\""+esc(desc)+"\"><meta name=\"robots\" content=\"index,follow,max-image-preview:large\"><link rel=\"canonical\" href=\""+base+"/\"><meta property=\"og:type\" content=\"website\"><meta property=\"og:site_name\" content=\"VAlex Boutique\"><meta property=\"og:title\" content=\""+esc(title)+"\"><meta property=\"og:description\" content=\""+esc(desc)+"\"><meta property=\"og:url\" content=\""+base+"/\"><meta property=\"og:image\" content=\""+base+"/og-image.png\"><meta name=\"twitter:card\" content=\"summary_large_image\"><meta name=\"twitter:title\" content=\""+esc(title)+"\"><meta name=\"twitter:description\" content=\""+esc(desc)+"\"><meta name=\"twitter:image\" content=\""+base+"/og-image.png\"><script type=\"application/ld+json\">"+ld+"</script>" + "<meta name=\"google-site-verification\" content=\"gF_Np6VrK_iLoYVXB6S2GX4o-tJsW4oSjaMJTNggAuI\">";
+  const homeCatalog = '<section aria-label="Catalogue VAlex Boutique"><h1>VAlex Boutique — boutique en ligne en Haïti</h1><p>Découvrez des vêtements, robes pour femme, chaussures, montres et accessoires proposés par des boutiques en Haïti.</p><div>' + publicProducts.map(p => { const paths = Array.isArray(p.image_paths) ? p.image_paths : []; const photo = img("product-images", paths[0] || p.cover_path); return '<article><a href="/p/' + esc(p.id) + '">' + (photo ? '<img src="' + esc(photo) + '" alt="' + esc(p.title) + (p.category_label ? " — " + esc(p.category_label) : "") + '" width="320" loading="lazy" decoding="async">' : "") + '<h2>' + esc(p.title) + '</h2></a><p>' + gds(p.min_price_cents) + (p.shop_name ? " · " + esc(p.shop_name) : "") + (p.shop_city ? " — " + esc(p.shop_city) : "") + '</p><p>' + esc((p.description || "").slice(0, 150)) + '</p>' + (p.category_slug ? '<a href="/categorie/' + esc(p.category_slug) + '">' + esc(p.category_label || "Voir la catégorie") + '</a>' : "") + '</article>'; }).join("") + '</div></section>';
+  const featuredImages=[...new Set(publicProducts.flatMap(p => { const paths=Array.isArray(p.image_paths)?p.image_paths:[]; const photo=img("product-images",paths[0]||p.cover_path); return photo?[photo]:[]; }))].slice(0,12);
+  const imageMeta=featuredImages.map(photo => '<meta property="og:image" content="' + esc(photo) + '">').join("");
+  const head="<title>"+esc(title)+"</title><meta name=\"description\" content=\""+esc(desc)+"\"><meta name=\"robots\" content=\"index,follow,max-image-preview:large\"><link rel=\"canonical\" href=\""+base+"/\"><meta property=\"og:type\" content=\"website\"><meta property=\"og:site_name\" content=\"VAlex Boutique\"><meta property=\"og:title\" content=\""+esc(title)+"\"><meta property=\"og:description\" content=\""+esc(desc)+"\"><meta property=\"og:url\" content=\""+base+"/\"><meta property=\"og:image\" content=\""+base+"/og-image.png\">"+imageMeta+"<meta name=\"twitter:card\" content=\"summary_large_image\"><meta name=\"twitter:title\" content=\""+esc(title)+"\"><meta name=\"twitter:description\" content=\""+esc(desc)+"\"><meta name=\"twitter:image\" content=\""+base+"/og-image.png\"><script type=\"application/ld+json\">"+ld+"</script>" + "<meta name=\"google-site-verification\" content=\"gF_Np6VrK_iLoYVXB6S2GX4o-tJsW4oSjaMJTNggAuI\">";;
   return new HTMLRewriter()
     .on('img.brand__ic', { element(e) { e.setAttribute("src", BRAND_MARK); e.setAttribute("class", "brand__ic"); e.setAttribute("alt", ""); e.setAttribute("loading", "eager"); e.setAttribute("decoding", "async"); e.removeAttribute("data-src"); e.removeAttribute("data-lazy-src"); } })
     .on('#boot .splash svg path', { element(e) { e.setAttribute("fill", "#111111"); } })
@@ -415,6 +418,7 @@ async function homeMeta(res, origin) {
     .on('meta[name="theme-color"]', { element(e) { e.setAttribute("content", "#FFFFFF"); } })
 
     .on("head", { element(e) { e.append(head + BRAND_CSS + UI_CSS + LAUNCH_CSS + VALEX_FINAL_CSS + '<script defer src="/va-brand.js"></script><script defer src="/va-enhancements.js"></script><script defer src="/legal-redirect.js"></script><script type="module" src="/influencer-program.js?v=20261206-safe"></script>' + VALEX_FEATURE_MODULES, { html: true }); } })
+    .on("#view", { element(e) { e.setInnerContent(homeCatalog, { html: true }); } })
     .on("body", { element(e) { e.prepend(BRAND_CSS + fallback, { html: true }); } })
     .transform(res);
 }
