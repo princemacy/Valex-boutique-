@@ -8,6 +8,7 @@ const migration = read("supabase/migrations/20261225183000_product_api_mcp_produ
 const catalogMigration = read("supabase/migrations/20261225230000_product_api_catalog_management.sql");
 const oauthMigration = read("supabase/migrations/20261226210000_product_api_oauth_mcp_connections.sql");
 const oauthDcrMigration = read("supabase/migrations/20261226213000_product_api_oauth_dcr_compatibility.sql");
+const oauthClaudeAliasMigration = read("supabase/migrations/20261226214500_product_api_oauth_claude_client_aliases.sql");
 const consentPage = read("site/oauth-consent.html");
 const consentScript = read("site/oauth-consent.js");
 const api = read("supabase/functions/valex-product-api/index.ts");
@@ -235,6 +236,39 @@ test("OAuth migration is included in PostgreSQL parser validation", () => {
   assert.ok(oauthDcrMigration.includes("client_secret_post','client_secret_basic"));
   assert.ok(oauthDcrMigration.includes("c.client_secret_hash IS NOT NULL"));
   assert.ok(oauthDcrMigration.includes("offline_access is accepted only for OAuth token refresh"));
+  assert.ok(oauthClaudeAliasMigration.includes("CREATE OR REPLACE FUNCTION public.valex_product_api_oauth_key_lookup"));
+  assert.ok(oauthClaudeAliasMigration.includes("requested.client_name='Claude'"));
+  assert.ok(oauthClaudeAliasMigration.includes("requested.registration_type='dynamic'"));
+  assert.ok(oauthClaudeAliasMigration.includes("requested.client_type='confidential'"));
+  assert.ok(oauthClaudeAliasMigration.includes("requested.token_endpoint_auth_method='client_secret_post'"));
+  assert.ok(oauthClaudeAliasMigration.includes("requested.redirect_uris='https://claude.ai/api/mcp/auth_callback'"));
+  assert.ok(oauthClaudeAliasMigration.includes("requested_consent.revoked_at IS NULL"));
+  assert.ok(oauthClaudeAliasMigration.includes("requested_consent.scopes IS NOT NULL"));
+  assert.ok(oauthClaudeAliasMigration.includes("mapped_consent.scopes IS NOT NULL"));
+  assert.ok(oauthClaudeAliasMigration.includes("ARRAY['email','offline_access']::text[]"));
+
+  assert.ok(oauthClaudeAliasMigration.includes("mapped_consent.revoked_at IS NULL"));
+  assert.ok(oauthClaudeAliasMigration.includes("mapped.redirect_uris=requested.redirect_uris"));
+  assert.ok(oauthClaudeAliasMigration.includes("requested_consent.scopes IS NOT NULL"));
+  assert.ok(oauthClaudeAliasMigration.includes("mapped_consent.scopes IS NOT NULL"));
+  assert.ok(oauthClaudeAliasMigration.includes("k.revoked_at IS NULL"));
+  assert.ok(oauthClaudeAliasMigration.includes("p_owner_id::text || ':oauth:claude'"));
+  assert.ok(oauthClaudeAliasMigration.includes("ORDER BY (k.oauth_client_id=v_client.id) DESC,k.created_at DESC"));
+  assert.ok(oauthClaudeAliasMigration.includes("oauth_client_id=v_client.id,"));
+  assert.ok(oauthClaudeAliasMigration.includes("duplicate_client.redirect_uris='https://claude.ai/api/mcp/auth_callback'"));
+  assert.ok(oauthClaudeAliasMigration.includes("SET revoked_at=now()"));
+  assert.ok(oauthClaudeAliasMigration.includes("mapped_consent.user_id=k.owner_id"));
+
+
+
+
+
+
+
+
+
+
+
 
 });
 
