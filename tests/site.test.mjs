@@ -3337,15 +3337,19 @@ test("les styles obsolètes de l’ancien carrousel publicitaire et de l’ancie
 
 test("la fiche produit unifie paiement, livraison, retour et action de commande", () => {
   const worker = site("_worker.js");
-  const literal = worker.match(/const productDetailConsistencyRuntime = ("(?:\\\\.|[^"])*");/);
+  const literal = worker.match(/const productDetailConsistencyRuntime = ("(?:\\.|[^"])*");/);
   assert.ok(literal, "runtime de cohérence public présent");
   const runtime = JSON.parse(literal[1]);
-  assert.match(runtime, /Paiement centralisé VAlex · MonCash/);
-  assert.match(runtime, /État du paiement VAlex à vérifier/);
-  assert.match(runtime, /MonCash via VAlex \\(paiement sécurisé\\)/);
-  assert.match(runtime, /Aucun supplément de livraison \\(0 GDS\\)/);
-  assert.match(runtime, /Option express locale possible/);
-  assert.match(runtime, /Les retours après livraison suivent la politique de retour affichée ci-dessus/);
-  assert.match(runtime, /buyButton\\.textContent="Commander"/);
-  assert.match(runtime, /placement\\.insertAdjacentElement\\("afterend",buyBar\\)/);
+  for (const required of [
+    "Paiement centralisé VAlex · MonCash",
+    "État du paiement VAlex à vérifier",
+    "MonCash via VAlex (paiement sécurisé)",
+    "Aucun supplément de livraison (0 GDS)",
+    "Option express locale possible",
+    "Les retours après livraison suivent la politique de retour affichée ci-dessus",
+    'buyButton.textContent="Commander"',
+    'placement.insertAdjacentElement("afterend",buyBar)'
+  ]) {
+    assert.ok(runtime.includes(required), "règle manquante dans la fiche produit : " + required);
+  }
 });
