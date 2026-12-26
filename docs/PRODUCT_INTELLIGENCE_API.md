@@ -172,8 +172,7 @@ For Claude and any other MCP client that supports OAuth 2.1 with PKCE, connect w
 
 - MCP resource: `https://valexboutique.store/api/product/mcp`
 - Protected-resource metadata: `https://valexboutique.store/.well-known/oauth-protected-resource/api/product/mcp`
-- Supabase authorization-server issuer: `https://amigpgmtbyfobbcjlave.supabase.co/auth/v1`
-- Supabase OAuth discovery: `https://amigpgmtbyfobbcjlave.supabase.co/.well-known/oauth-authorization-server/auth/v1`
+- Authorization-server issuer and OAuth discovery URL: read dynamically from the protected-resource metadata and the OAuth discovery document; do not hard-code an internal service hostname.
 - VAlex authorization UI: `https://valexboutique.store/oauth/consent`
 
 The MCP resource advertises only the Supabase-supported `email` scope and does not request `openid`, so no OIDC ID token is required. Supabase issues access and refresh tokens for the authorization-code flow; refresh-token exchange is handled by the OAuth client. VAlex validates access tokens with Supabase Auth and verifies the issuer, authenticated role, user subject and OAuth client ID.
@@ -187,7 +186,7 @@ The OAuth Server setting is a Supabase Auth project setting, not a SQL migration
 3. Enable **Dynamic Client Registration** so Claude can register its public OAuth client automatically. The user must still approve every connection on the VAlex consent page.
 4. Under **Authentication → URL Configuration**, confirm the **Site URL** is `https://valexboutique.store`.
 
-Supabase documents the OAuth Server toggle, authorization path, discovery endpoints and dynamic registration setting. Dynamic registration is needed for Claude's automatic-registration option; without it, a client must be registered separately and the connector must be configured with that client ID. <https://supabase.com/docs/guides/auth/oauth-server/getting-started>
+Supabase documents the OAuth Server toggle, authorization path, discovery endpoints and dynamic registration setting. Dynamic registration is needed for Claude's automatic-registration option; without it, a client must be registered separately and the connector must be configured with that client ID.
 
 ### Connect Claude
 
@@ -219,6 +218,10 @@ The consent page separates permissions:
 - Customer personal data, private orders, wallet, payments, withdrawals and bank data are not exposed through these MCP tools.
 
 The server verifies the Supabase access token and the active OAuth client/consent mapping for every MCP request. It applies the existing per-connection rate limit, rechecks live shop permissions in the product functions, and rejects expired or revoked connections. Revoke the connection from **Espace partenaires → Connexions IA**. VAlex revokes both its internal permission mapping and the matching Supabase OAuth consent, so refresh-token use cannot restore access. Disconnecting in Claude also removes the connector from that Claude account.
+
+### MCP transport and protocol versions
+
+The VAlex endpoint uses remote Streamable HTTP over HTTPS. It supports protocol revisions `2026-07-28`, `2025-11-25`, `2025-06-18` and `2025-03-26`. Requests are sent as HTTP POST to the MCP URL; clients negotiate the protocol revision using the standard initialization flow or the version metadata required by the current stateless revision. OAuth and API-key credentials are sent in the HTTP `Authorization` header, never in the URL.
 
 ### Compatibility API-key fallback
 
