@@ -198,7 +198,7 @@ test("each remote MCP connection is personal to one API key and the shared endpo
 
 test("product integrations exclude private account, customer and finance fields", () => {
   const shopListStart = catalogMigration.indexOf("CREATE OR REPLACE FUNCTION public.valex_product_api_shop_list");
-  const shopListEnd = catalogMigration.indexOf("$function$;", shopListStart);
+  const shopListEnd = catalogMigration.indexOf("$;", shopListStart);
   assert.ok(shopListStart >= 0 && shopListEnd > shopListStart);
   const shopList = catalogMigration.slice(shopListStart, shopListEnd);
   assert.match(shopList, /'shop_id',s\.id/);
