@@ -26,7 +26,7 @@ function jwtClaims(token:string){
 }
 function oauthChallenge(extra:Record<string,string>={}){
  return {
-  "WWW-Authenticate":'Bearer resource_metadata="'+MCP_RESOURCE_METADATA+'", scope="openid"'+(extra.error?', error="'+extra.error+'"':"")
+  "WWW-Authenticate":'Bearer resource_metadata="'+MCP_RESOURCE_METADATA+'", scope="email"'+(extra.error?', error="'+extra.error+'"':"")
  };
 }
 async function oauthKeyAuth(r:Request,o:string|null){
@@ -39,14 +39,14 @@ async function oauthKeyAuth(r:Request,o:string|null){
  const audOk=aud==="authenticated"||(Array.isArray(aud)&&aud.includes("authenticated"));
  const now=Math.floor(Date.now()/1000);
  if(!claims||claims.iss!==issuer||!audOk||claims.role!=="authenticated"||
-    typeof claims.sub!=="string"||typeof claims.client_id!=="string"||
+    typeof (claims.sub||claims.user_id)!=="string"||typeof claims.client_id!=="string"||
     !/^[0-9a-f-]{36}$/i.test(claims.client_id)||
     !Number.isInteger(claims.exp)||claims.exp<=now||
     (claims.nbf!==undefined&&(!Number.isInteger(claims.nbf)||claims.nbf>now))){
   return{response:out({error:{message:"Jeton OAuth VAlex invalide ou expiré.",code:"invalid_oauth_token"}},401,o,oauthChallenge({error:"invalid_token"}))};
  }
  const account=await user(r);
- if(!account||account.id!==claims.sub){
+ if(!account||account.id!==(claims.sub||claims.user_id)){
   return{response:out({error:{message:"La session OAuth ne correspond pas au compte VAlex.",code:"oauth_subject_mismatch"}},401,o,oauthChallenge({error:"invalid_token"}))};
  }
  const{data:k,error}=await admin.rpc("valex_product_api_oauth_key_lookup",{p_owner_id:account.id,p_client_id:claims.client_id});
@@ -590,7 +590,7 @@ if((p==="/.well-known/oauth-protected-resource"||p==="/.well-known/oauth-protect
  return out({
   resource:MCP_RESOURCE,
   authorization_servers:[OAUTH_ISSUER],
-  scopes_supported:["openid"],
+  scopes_supported:["email"],
   bearer_methods_supported:["header"]
  },200,o,{"Access-Control-Allow-Origin":"*"});
 }
