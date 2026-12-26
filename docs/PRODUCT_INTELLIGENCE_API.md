@@ -160,142 +160,86 @@ Requires `media:delete` and `products:update`, plus the live `media.manage` perm
 
 Requires `products:publish`. This scope can be issued only to an account that owns a VAlex shop. Delegated partners and Ambassadors can prepare and edit products only within the live shop permissions granted by the owner; they cannot publish on the owner's behalf. Publication still passes through VAlex database guards: the shop must be configured, active and approved, the description must meet VAlex's language rule, at least one photo must be approved, and shipping/price constraints must pass.
 
-## Remote MCP — API-key authentication for compatible AI clients
+## Remote MCP — OAuth 2.1 (recommended)
 
-VAlex exposes a remote MCP server over HTTPS using the standard Streamable HTTP transport. It is designed to work with AI applications and agent runtimes that support remote MCP and can send a custom Bearer/API-key credential. The model itself does not connect directly: the AI application or agent runtime must implement MCP.
+VAlex exposes one stable remote MCP endpoint:
 
-### Personal endpoint (recommended)
+`https://valexboutique.store/api/product/mcp`
 
-Every API key has its own MCP URL. The URL contains the public UUID of that key record (metadata.id returned when the key is created); the UUID is an identifier, not a password.
+For Claude and any other MCP client that supports OAuth 2.1 with PKCE, connect with this URL and choose **OAuth**. Do not paste a VAlex API key into the connector. The client discovers VAlex's protected-resource metadata, discovers the Supabase authorization server, and starts an authorization-code flow with PKCE.
 
-https://valexboutique.store/api/product/mcp/{key_id}
+### OAuth discovery
 
-Every request must send the matching private key:
+- MCP resource: `https://valexboutique.store/api/product/mcp`
+- Protected-resource metadata: `https://valexboutique.store/.well-known/oauth-protected-resource/api/product/mcp`
+- Authorization-server issuer and OAuth discovery URL: read dynamically from the protected-resource metadata and the OAuth discovery document; do not hard-code an internal service hostname.
+- VAlex authorization UI: `https://valexboutique.store/oauth/consent`
 
-Authorization: Bearer vax_live_YOUR_KEY
+The MCP resource advertises only the Supabase-supported `email` scope and does not request `openid`, so no OIDC ID token is required. Supabase issues access and refresh tokens for the authorization-code flow; refresh-token exchange is handled by the OAuth client. VAlex validates access tokens with Supabase Auth and verifies the issuer, authenticated role, user subject and OAuth client ID.
 
-VAlex validates the SHA-256 hash of the key, checks that the key is active and unexpired, applies its rate limit and scopes, and verifies that the key ID in the URL matches the authenticated key. A valid key used with another key's personal URL is rejected. The URL alone grants no access.
+### Supabase project setup (required once)
 
-### Backward-compatible endpoint
+The OAuth Server setting is a Supabase Auth project setting, not a SQL migration. In the Supabase Dashboard for project **VAlex**:
 
-For clients that already have the older base URL saved, VAlex also accepts:
+1. Open **Authentication → OAuth Server** and enable **OAuth 2.1 Server**.
+2. Set **Authorization Path** to `/oauth/consent`.
+3. Enable **Dynamic Client Registration** so Claude can register its public OAuth client automatically. The user must still approve every connection on the VAlex consent page.
+4. Under **Authentication → URL Configuration**, confirm the **Site URL** is `https://valexboutique.store`.
 
-https://valexboutique.store/api/product/mcp
-
-This compatibility endpoint is **not anonymous** and does not share an account credential. It derives the identity and permissions exclusively from the valid per-user Bearer key supplied with each request. It applies the same key validation, scopes, rate limit, revocation and live shop-permission checks as the personal endpoint. The personal URL remains the recommended option because the address itself identifies the intended key.
-
-For MCP, use Authorization: Bearer. The older x-valex-api-key header remains supported for REST and clients that cannot send a Bearer header, but Bearer is the preferred cross-client format. Never put a key in a URL, query string, tool argument, prompt, browser code, screenshot or public repository.
-
-### Supported MCP protocol versions and transport
-
-The server supports the stateless MCP Streamable HTTP protocol revision 2026-07-28 and backward-compatible Streamable HTTP handshakes for 2025-11-25, 2025-06-18 and 2025-03-26.
-
-- Requests use HTTPS POST to the MCP endpoint.
-- The client sends Authorization: Bearer …, Content-Type: application/json and Accept: application/json, text/event-stream.
-- For 2026-07-28, requests carry the protocol version and client capabilities in params._meta, and the transport's Mcp-Method / Mcp-Name headers are validated against the JSON-RPC body.
-- Older clients negotiate through the standard initialize request. The negotiated version is returned in the response.
-- Requests are not cached. Tool lists and results are scoped to the authenticated key.
-- All tool operations require the same valid key.
-
-A missing or invalid key receives HTTP 401 with a Bearer WWW-Authenticate challenge. A key without the required scope receives HTTP 403. Each key has independent revocation and expiry.
+Supabase documents the OAuth Server toggle, authorization path, discovery endpoints and dynamic registration setting. Dynamic registration is needed for Claude's automatic-registration option; without it, a client must be registered separately and the connector must be configured with that client ID.
 
 ### Connect Claude
 
-1. In VAlex, sign in to the account that owns the shop (or the partner account that has the required current shop permissions). Open Espace partenaires → Connexions IA.
-2. Create or select a key dedicated to Claude. Copy the personal MCP URL and private key. VAlex displays the raw key only once; if it is lost, revoke that key and create a replacement.
-3. In Claude, open Settings → Connectors → + Add → Add custom connector.
-4. Paste the personal MCP URL. Choose API key authentication and send it as Authorization: Bearer. Paste only the raw vax_live_… key; Claude adds the Bearer prefix.
-5. Save the connector and enable it for the conversation. Do not put a personal key in an organization-wide connector used by other Team/Enterprise members.
+For an individual Claude account:
 
-Claude documents remote MCP connectors and manual API-key authentication. On Team/Enterprise, a fixed credential configured for an organization connector is shared by everyone who uses that connector. A personal VAlex key must therefore remain in an individual connector unless per-user OAuth is implemented and separately authorized.
+1. Open **Settings → Connectors**.
+2. Select **+ Add → Add custom connector**.
+3. Paste exactly: `https://valexboutique.store/api/product/mcp`
+4. Continue. When Claude detects OAuth, select **OAuth → Automatic registration (DCR)**.
+5. Add the connector.
+6. Select **Connect**. Claude should redirect to VAlex.
+7. Sign in using your own VAlex account. Review the application name and the requested access, then choose whether to authorize draft creation/photos and, separately, publication in your own shops.
+8. Approve or refuse. After approval, VAlex redirects Claude back to complete the OAuth flow.
 
-### Use with OpenAI models through the Responses API
+Claude's current connector instructions explicitly support OAuth with Claude's OAuth client (CIMD), automatic registration (DCR), or a separately registered client; the VAlex setup is designed for **Automatic registration (DCR)**. Claude's callback URL is managed through DCR, so the normal setup does not require you to create a client ID or paste a client secret. <https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp>
 
-The OpenAI Responses API supports remote MCP servers and an authorization value on the MCP tool. VAlex accepts that value as its Bearer API key. Store the VAlex key in an environment variable or secret manager and pass the raw key (without the word Bearer) in the authorization field:
+For a Team or Enterprise workspace, the organization owner can add the connector once, but every member must click **Connect** and authorize their own VAlex account. Do not configure a personal VAlex API key as a fixed organization-wide credential.
 
-```javascript
-import OpenAI from "openai";
+### Permissions and revocation
 
-const client = new OpenAI();
-const valexKey = process.env.VALEX_MCP_API_KEY;
-if (!valexKey) throw new Error("VALEX_MCP_API_KEY is required");
+Each OAuth client/user pair maps to a separate VAlex authorization record. The raw internal key value is generated only in memory; VAlex stores only its SHA-256 hash in the existing private key table. It is never returned to Claude, rendered in the dashboard or exposed to the user.
 
-const response = await client.responses.create({
-  model: process.env.OPENAI_MODEL,
-  tools: [{
-    type: "mcp",
-    server_label: "valex",
-    server_url: process.env.VALEX_MCP_URL,
-    authorization: valexKey,
-    require_approval: "always"
-  }],
-  input: "Use VAlex tools to inspect my authorized shops."
-});
+The consent page separates permissions:
 
-console.log(response.output_text);
-```
+- Product/shop read is restricted to public data and shops the user owns or is actively authorized to access. Delegated product read requires the live `products.read` permission.
+- Draft creation and photo upload are optional and require the user's explicit consent and the account's existing shop permissions.
+- Publishing is a separate opt-in and is restricted to shops owned by the authenticated user. Publishing requires draft-creation permission.
+- Product update and deletion remain disabled for OAuth connections.
+- Customer personal data, private orders, wallet, payments, withdrawals and bank data are not exposed through these MCP tools.
 
-The value in authorization must be supplied on each Responses API request; OpenAI documents that it is not retained in the response object. Keep tool approvals enabled for write operations.
+The server verifies the Supabase access token and the active OAuth client/consent mapping for every MCP request. It applies the existing per-connection rate limit, rechecks live shop permissions in the product functions, and rejects expired or revoked connections. Revoke the connection from **Espace partenaires → Connexions IA**. VAlex revokes both its internal permission mapping and the matching Supabase OAuth consent, so refresh-token use cannot restore access. Disconnecting in Claude also removes the connector from that Claude account.
 
-**ChatGPT app limitation:** OpenAI's current custom-MCP app setup documents OAuth, no authentication, or OAuth-or-no-auth modes; it does not document a manual static API-key field like Claude's. Therefore this Bearer-key method works with the OpenAI API when your application supplies authorization, but it should not be represented as a guaranteed one-click static-key setup inside every ChatGPT UI/workspace. A separate OAuth authorization flow would be needed for clients that only allow OAuth.
+### MCP transport and protocol versions
 
-### Gemini CLI
+The VAlex endpoint uses remote Streamable HTTP over HTTPS. It supports protocol revisions `2026-07-28`, `2025-11-25`, `2025-06-18` and `2025-03-26`. Requests are sent as HTTP POST to the MCP URL; clients negotiate the protocol revision using the standard initialization flow or the version metadata required by the current stateless revision. OAuth and API-key credentials are sent in the HTTP `Authorization` header, never in the URL.
 
-Gemini CLI supports remote Streamable HTTP endpoints and custom HTTP headers. Add this to your personal Gemini CLI settings file (not a shared project file):
+### Compatibility API-key fallback
 
-```json
-{
-  "mcpServers": {
-    "valex": {
-      "httpUrl": "https://valexboutique.store/api/product/mcp/YOUR_KEY_ID",
-      "headers": {
-        "Authorization": "Bearer vax_live_YOUR_PRIVATE_KEY"
-      },
-      "trust": false
-    }
-  }
-}
-```
+The older per-key endpoint remains available only for MCP clients that cannot perform OAuth:
 
-Replace both placeholders with the values displayed by VAlex. Keep the file private and do not commit it. Leave `trust` false so Gemini CLI retains its normal tool confirmation behavior.
+`https://valexboutique.store/api/product/mcp/{key_id}`
 
-### VS Code with GitHub Copilot
+It requires that key's matching private credential on every request:
 
-The current Copilot harness uses the portable `mcpServers` format. For a personal configuration, use `~/.copilot/mcp-config.json` (or `$COPILOT_HOME/mcp-config.json` when set), not the shared workspace file. Configure the VAlex key as an environment variable on the machine or remote host running the client, then reference it:
+`Authorization: Bearer vax_live_YOUR_KEY`
 
-```json
-{
-  "mcpServers": {
-    "valex": {
-      "type": "http",
-      "url": "https://valexboutique.store/api/product/mcp/YOUR_KEY_ID",
-      "headers": {
-        "Authorization": "Bearer ${VALEX_MCP_API_KEY}"
-      },
-      "tools": ["*"]
-    }
-  }
-}
-```
+The former base path `https://valexboutique.store/api/product/mcp` also accepts a valid per-user API key for backward compatibility. The URL is not a credential; requests without a valid key or OAuth access token receive HTTP 401 with a standard Bearer challenge. Key-based connections are independently hashed, rate-limited, scoped and revocable. Never place an API key in a URL, query parameter, prompt, screenshot, browser source or public repository.
 
-The `VALEX_MCP_API_KEY` variable must contain only the raw `vax_live_…` key. Do not put the literal key in `.mcp.json`, a repository, or a file shared with a team. In remote sessions, define the variable on the remote host/container where Copilot connects. The native Copilot configuration does not automatically read VS Code SecretStorage or prompt for a static API-key value.
+### Other AI clients and model providers
 
-### Other MCP clients and local model runtimes
+The MCP server is model-independent. It works with an AI application or agent runtime that supports remote MCP over Streamable HTTP and OAuth 2.1 with PKCE (or, for compatibility, custom Bearer headers). The model itself does not connect to VAlex; the host application or runtime performs OAuth and forwards the access token.
 
-For Cursor, IDE agents, desktop agents, local model gateways and other clients, use these connection values where the client supports remote MCP / Streamable HTTP and custom HTTP headers:
-
-- Transport: Streamable HTTP
-- Server URL: the personal URL shown in VAlex (or the compatibility endpoint for older saved configs)
-- Header: Authorization
-- Value: Bearer vax_live_YOUR_KEY
-
-Some clients expose this as an Authorization header field; others provide a dedicated Bearer/API-key setting. Do not paste the key in a public project config or commit it to source control. Use that client's private secret store or environment-variable facility. If a client supports only local stdio MCP and not remote HTTP MCP, it cannot connect directly to this hosted endpoint without a trusted local bridge.
-
-MCP is an open protocol, not a universal feature available in every model or application. VAlex is compatible with clients that implement the supported Streamable HTTP versions and can forward the Bearer credential. A model family or chat interface that does not expose remote MCP or custom authorization cannot be made compatible merely by changing the server URL.
-
-### Account separation and organization safety
-
-Use one key for each VAlex user and each AI integration. Each person must sign in to their own VAlex account and create their own key and URL. Do not copy one user's key to another person's connector. For Claude Team/Enterprise, a static API key saved in a shared organization connector is shared by its users and must not contain an individual's VAlex access. For any other shared AI workspace, apply the same principle: use per-user secrets or OAuth with individual authorization.
+An API-based model runtime may use the same OAuth discovery and token-exchange flow if its SDK supports remote MCP and OAuth. A runtime that supports only a static API-key header can use the compatibility API-key endpoint. A model interface that exposes neither remote MCP nor OAuth/custom headers cannot be connected by URL alone.
 
 ### Available MCP tools
 

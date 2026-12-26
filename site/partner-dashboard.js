@@ -1042,10 +1042,20 @@
     const body = card(host, "Connecter un assistant IA", "Autorisez un outil à retrouver vos produits ou à préparer des fiches pour les boutiques auxquelles vous avez accès.");
     const API = "/api/product";
     const MCP_ORIGIN = "https://valexboutique.store";
+    const oauthMcpUrl = MCP_ORIGIN + "/api/product/mcp";
     const personalMcpUrl = keyId => MCP_ORIGIN + API + "/mcp/" + encodeURIComponent(String(keyId || ""));
+    const oauthCard = card(body, "Connexion OAuth — recommandée", "Connectez un assistant compatible OAuth et MCP sans copier de clé API.");
+    const oauthDetails = add(oauthCard, el("div", null, "partner-api-endpoints"));
+    add(oauthDetails, el("p", "Adresse du serveur MCP VAlex", "partner-muted"));
+    add(oauthDetails, el("code", oauthMcpUrl, "partner-api-url"));
+    add(oauthDetails, button("Copier l’adresse MCP OAuth", "btn--primary", async () => {
+      try { await navigator.clipboard.writeText(oauthMcpUrl); status(oauthCard, "Adresse MCP copiée. Choisissez OAuth lorsque votre assistant le propose.", "success"); }
+      catch (_) { status(oauthCard, "Copie indisponible. Sélectionnez l’adresse affichée.", "warning"); }
+    }));
+    add(oauthDetails, el("p", "Dans votre assistant compatible : ajoutez cette adresse comme connecteur MCP. L’assistant doit détecter OAuth, puis VAlex vous demandera de vous connecter et de choisir vos autorisations. Aucune clé API ne doit être collée.", "partner-muted"));
+    add(oauthDetails, el("p", "Chaque connexion utilise le compte de la personne qui s’identifie. Les droits des boutiques et les accords partenaires sont vérifiés côté serveur. Les données clients et financières ne sont pas accessibles.", "partner-muted"));
     const endpoints = add(body, el("div", null, "partner-api-endpoints"));
-    add(endpoints, el("p", "Chaque clé possède sa propre adresse MCP. L’adresse et la clé doivent correspondre : un lien seul ne donne aucun accès. Chaque requête exige la clé privée dans l’en-tête Authorization: Bearer.", "partner-muted"));
-    add(endpoints, el("p", "Une connexion est liée au compte VAlex qui l’a créée. Elle ne peut pas utiliser les clés d’un autre compte. Les droits de la boutique sont revérifiés à chaque opération.", "partner-muted"));
+    add(endpoints, el("p", "Les clés API ci-dessous restent disponibles pour les outils qui ne prennent pas en charge OAuth. Elles sont une méthode de compatibilité avancée, pas le parcours recommandé. Pour ces outils, envoyez la clé privée dans l’en-tête HTTP Authorization: Bearer.", "partner-muted"));
     async function request(path, method = "GET", payload) {
       const sr = await client.auth.getSession(), session = sr && sr.data && sr.data.session;
       if (!session || !session.access_token) throw new Error("Votre session a expiré. Reconnectez-vous.");
@@ -1103,7 +1113,7 @@
     } else {
       empty(shopAccess, "Aucune boutique accessible", "L’accès API de création s’active uniquement après accord du propriétaire.");
     }
-    const keysCard = card(body, "Clés de connexion", "Créez une clé distincte pour chaque outil. Vous pouvez la révoquer à tout moment.");
+    const keysCard = card(body, "Clés API — compatibilité avancée", "Utilisez cette méthode uniquement pour un outil qui ne prend pas en charge OAuth. Chaque clé reste personnelle et révocable.");
     const form = add(keysCard, el("div", null, "partner-api-key-form")), label = add(form, el("input"));
     label.type = "text"; label.maxLength = 64; label.placeholder = "Nom de la clé (ex. clé personnelle)"; label.setAttribute("aria-label", "Nom de la clé API");
     const expiry = add(form, el("select"));
@@ -1144,18 +1154,22 @@
             "mcp:products:write": "Ancienne autorisation MCP de création",
             "products:publish": "Publier les produits de mes boutiques"
           };
-          add(info, el("strong", k.label));
-          add(info, el("p", keyStatus + (k.expires_at ? " · Expire le " + date(k.expires_at) : " · Sans date d’expiration"), "partner-muted"));
+          const connectionType = k.auth_type === "oauth" ? "Connexion OAuth" : "Clé API";
+          add(info, el("strong", k.oauth_client_name && k.auth_type === "oauth" ? k.oauth_client_name : k.label));
+          add(info, el("p", connectionType + " · " + keyStatus + (k.expires_at ? " · Expire le " + date(k.expires_at) : " · Sans date d’expiration"), "partner-muted"));
           const readableScopes = (k.scopes || []).map(scope => scopeNames[scope] || "Accès complémentaire").filter((value, index, all) => all.indexOf(value) === index);
           add(info, el("p", "Autorisations : " + readableScopes.join(" · "), "partner-muted"));
           add(info, el("p", "Dernière utilisation : " + (k.last_used_at ? date(k.last_used_at) : "Jamais"), "partner-muted"));
-          if (!k.revoked_at && !expired) {
+          if (!k.revoked_at && !expired && k.auth_type !== "oauth") {
             const personalUrl = personalMcpUrl(k.id);
-            add(info, el("p", "Adresse MCP personnelle : " + personalUrl, "partner-muted"));
+            add(info, el("p", "Adresse MCP par clé API : " + personalUrl, "partner-muted"));
             add(top, button("Copier le lien MCP", "btn--quiet", async () => {
               try { await navigator.clipboard.writeText(personalUrl); status(keysCard, "Lien MCP personnel copié.", "success"); }
               catch (_) { status(keysCard, "Copie indisponible. Sélectionnez le lien affiché.", "warning"); }
             }));
+          }
+          if (!k.revoked_at && !expired && k.auth_type === "oauth") {
+            add(info, el("p", "Connexion liée à votre compte VAlex et à cet assistant. Vous pouvez la révoquer ici.", "partner-muted"));
           }
           if (!k.revoked_at && !expired) add(top, button("Révoquer", "btn--quiet", async () => {
             if (!confirm("Révoquer cette clé ? Les connexions qui l’utilisent cesseront immédiatement de fonctionner.")) return;

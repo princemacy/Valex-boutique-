@@ -1019,6 +1019,27 @@ async function videoViewsBatch(req, env) {
 export default {
   async fetch(req, env) {
     const u = new URL(req.url);
+    if (u.pathname === "/.well-known/oauth-protected-resource" ||
+        u.pathname === "/.well-known/oauth-protected-resource/api/product/mcp") {
+      const upstream = new URL("/functions/v1/valex-product-api" + u.pathname, SB);
+      upstream.search = u.search;
+      return fetch(new Request(upstream.toString(), req));
+    }
+    if (u.pathname === "/oauth/consent") {
+      if (req.method !== "GET" && req.method !== "HEAD") {
+        return secure(new Response("Method not allowed", { status: 405, headers: { "allow": "GET, HEAD" } }));
+      }
+      const assetUrl = new URL("/oauth-consent.html", u);
+      const page = await env.ASSETS.fetch(new Request(assetUrl.toString(), req));
+      if (page.status === 404) return secure(new Response("Page d’autorisation indisponible.", { status: 503 }));
+      const secured = await secure(page);
+      const headers = new Headers(secured.headers);
+      headers.set("Cache-Control", "no-store, private, max-age=0");
+      headers.set("Pragma", "no-cache");
+      headers.set("Referrer-Policy", "no-referrer");
+      headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+      return new Response(secured.body, { status: secured.status, statusText: secured.statusText, headers });
+    }
     if (u.pathname === "/api/product" || u.pathname.startsWith("/api/product/")) {
       const suffix = u.pathname.slice("/api/product".length);
       const upstream = new URL("/functions/v1/valex-product-api" + suffix, SB);

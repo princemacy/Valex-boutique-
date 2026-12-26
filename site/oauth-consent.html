@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#121212">
+<title>Autoriser un assistant IA · VAlex</title>
+<style>
+:root{color-scheme:light;--ink:#1d1d1b;--muted:#686861;--line:#e7e4dc;--paper:#f7f5ef;--card:#fff;--gold:#a67e34;--gold-dark:#78591e;--danger:#a13030;--ok:#236a46}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh;display:grid;place-items:center;padding:24px}
+main{width:min(100%,560px)}
+.brand{display:flex;align-items:center;gap:12px;margin:0 auto 18px;max-width:500px}
+.brand-mark{width:42px;height:42px;border:1px solid #d9c8a4;border-radius:12px;background:#171717;color:#f4e9cf;display:grid;place-items:center;font-weight:800;font-size:22px}
+.brand-copy strong{display:block;letter-spacing:.02em}.brand-copy span{font-size:12px;color:var(--muted)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:clamp(22px,5vw,34px);box-shadow:0 12px 40px rgba(29,29,27,.06)}
+h1{font-size:clamp(22px,4vw,28px);line-height:1.18;margin:0 0 8px}
+.lead{color:var(--muted);line-height:1.55;margin:0 0 22px}
+.hidden{display:none!important}
+.field{margin:15px 0}
+label{display:block;font-size:14px;font-weight:650;margin-bottom:7px}
+input[type=email],input[type=password]{width:100%;min-height:48px;border:1px solid #d8d5cd;border-radius:12px;background:#fff;padding:12px 14px;font:inherit;color:var(--ink)}
+input:focus-visible,button:focus-visible{outline:3px solid rgba(166,126,52,.32);outline-offset:2px}
+button{font:inherit;cursor:pointer}
+.btn{width:100%;min-height:48px;padding:12px 16px;border:1px solid var(--line);border-radius:12px;font-weight:700;margin-top:10px}
+.btn-primary{background:#181818;color:#fff;border-color:#181818}
+.btn-secondary{background:#fff;color:var(--ink)}
+.btn-danger{background:#fff;color:var(--danger);border-color:#ead8d8}
+.btn:disabled{opacity:.55;cursor:wait}
+.status{margin-top:14px;padding:12px 14px;border-radius:12px;background:#f6f4ee;color:var(--muted);font-size:13px;line-height:1.5}
+.status.error{background:#fff2f1;color:var(--danger)}
+.status.success{background:#eff8f1;color:var(--ok)}
+.account{background:#f7f5ef;border:1px solid var(--line);padding:12px 14px;border-radius:12px;margin:16px 0}
+.account strong{display:block}.account span{font-size:13px;color:var(--muted)}
+.client{border:1px solid var(--line);border-radius:14px;padding:15px;margin:16px 0}
+.client small{display:block;color:var(--muted);font-size:12px;margin-bottom:5px}
+.client strong{overflow-wrap:anywhere}
+.permissions{border-top:1px solid var(--line);margin-top:20px;padding-top:18px}
+.permission{display:flex;gap:12px;align-items:flex-start;padding:12px 0}
+.permission input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--gold);flex:0 0 auto}
+.permission strong{display:block;font-size:14px}
+.permission span{display:block;color:var(--muted);font-size:13px;line-height:1.45;margin-top:3px}
+.notice{padding:13px 14px;background:#f7f5ef;border-radius:12px;color:#555349;font-size:13px;line-height:1.55;margin-top:16px}
+.foot{font-size:12px;line-height:1.5;color:var(--muted);text-align:center;margin:16px 12px}
+a{color:var(--gold-dark)}
+hr{border:0;border-top:1px solid var(--line);margin:18px 0}
+@media(max-width:440px){body{padding:14px}.panel{border-radius:18px;padding:22px}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous" defer></script>
+<script src="/oauth-consent.js" defer></script>
+</head>
+<body>
+<main>
+  <header class="brand">
+    <div class="brand-mark" aria-hidden="true">V</div>
+    <div class="brand-copy"><strong>VAlex Boutique</strong><span>Autorisation sécurisée des assistants</span></div>
+  </header>
+
+  <section id="loading" class="panel" aria-live="polite">
+    <h1>Vérification de la demande</h1>
+    <p class="lead">VAlex vérifie la connexion et l’identité de l’assistant.</p>
+    <div class="status">Ne fermez pas cette page pendant la vérification.</div>
+  </section>
+
+  <section id="login" class="panel hidden">
+    <h1>Connectez-vous à VAlex</h1>
+    <p class="lead">Connectez-vous à votre compte VAlex. Votre mot de passe est envoyé uniquement au service d’authentification VAlex.</p>
+    <form id="login-form" autocomplete="on">
+      <div class="field"><label for="email">Adresse e-mail</label><input id="email" name="email" type="email" autocomplete="username" maxlength="254" required></div>
+      <div class="field"><label for="password">Mot de passe</label><input id="password" name="password" type="password" autocomplete="current-password" maxlength="128" required></div>
+      <button id="login-submit" class="btn btn-primary" type="submit">Se connecter</button>
+    </form>
+    <button id="google-login" class="btn btn-secondary" type="button">Continuer avec Google</button>
+    <div id="login-status" class="status hidden" role="status" aria-live="polite"></div>
+    <p class="foot">Utilisez le même compte que celui qui possède la boutique ou les droits partenaire concernés.</p>
+  </section>
+
+  <section id="consent" class="panel hidden">
+    <h1>Autoriser un assistant IA</h1>
+    <p class="lead">Vérifiez l’application qui demande l’accès et choisissez précisément ce qu’elle pourra faire avec votre compte VAlex.</p>
+    <div class="account"><strong id="account-email">Compte VAlex</strong><span>Vous autorisez l’accès pour ce compte uniquement.</span><button id="switch-account" class="btn btn-secondary" type="button">Changer de compte</button></div>
+    <div class="client">
+      <small>Application qui demande l’accès</small>
+      <strong id="client-name">Assistant IA</strong>
+      <div id="client-redirect" class="status hidden"></div>
+      <div id="client-scope" class="status">Demande d’accès au service VAlex MCP.</div>
+      <div class="notice">Le nom et l’adresse de retour sont déclarés par l’application et ne sont pas certifiés par VAlex. N’autorisez l’accès que si vous avez lancé cette connexion depuis l’assistant attendu.</div>
+    </div>
+    <div class="permissions">
+      <strong>Autorisations VAlex</strong>
+      <label class="permission">
+        <input id="allow-read" type="checkbox" checked disabled>
+        <span><strong>Consulter les boutiques et les produits accessibles</strong><span>Lecture limitée aux boutiques que votre compte possède ou auxquelles vous avez déjà accès.</span></span>
+      </label>
+      <label class="permission">
+        <input id="allow-create" type="checkbox" checked>
+        <span><strong>Créer des brouillons et ajouter des photos</strong><span>Seulement si votre compte dispose déjà de ces droits. Les photos restent soumises aux contrôles VAlex.</span></span>
+      </label>
+      <label class="permission">
+        <input id="allow-publish" type="checkbox">
+        <span><strong>Autoriser la publication dans mes propres boutiques</strong><span>Option distincte. Réservée au propriétaire de la boutique. Elle ne permet pas de publier dans les boutiques d’un partenaire.</span></span>
+      </label>
+    </div>
+    <div class="notice">VAlex n’accorde pas par cette connexion l’accès aux clients, commandes privées, paiements, portefeuille, retraits ou données bancaires. La modification et la suppression de produits restent désactivées pour cette connexion OAuth.</div>
+    <button id="approve" class="btn btn-primary" type="button">Autoriser cet assistant</button>
+    <button id="deny" class="btn btn-danger" type="button">Refuser l’accès</button>
+    <div id="consent-status" class="status hidden" role="status" aria-live="polite"></div>
+  </section>
+
+  <section id="error" class="panel hidden" aria-live="assertive">
+    <h1>Connexion non terminée</h1>
+    <p id="error-text" class="lead">La demande d’autorisation n’a pas pu être validée.</p>
+    <button id="retry" class="btn btn-primary" type="button">Réessayer</button>
+    <a href="https://valexboutique.store" class="btn btn-secondary" style="display:block;text-align:center;text-decoration:none">Retour à VAlex</a>
+  </section>
+
+  <p class="foot">Cette autorisation peut être révoquée à tout moment dans <b>Espace partenaires → Connexions IA</b>.</p>
+</main>
+</body>
+</html>
