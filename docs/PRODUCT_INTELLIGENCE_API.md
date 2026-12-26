@@ -239,6 +239,46 @@ The value in authorization must be supplied on each Responses API request; OpenA
 
 **ChatGPT app limitation:** OpenAI's current custom-MCP app setup documents OAuth, no authentication, or OAuth-or-no-auth modes; it does not document a manual static API-key field like Claude's. Therefore this Bearer-key method works with the OpenAI API when your application supplies authorization, but it should not be represented as a guaranteed one-click static-key setup inside every ChatGPT UI/workspace. A separate OAuth authorization flow would be needed for clients that only allow OAuth.
 
+### Gemini CLI
+
+Gemini CLI supports remote Streamable HTTP endpoints and custom HTTP headers. Add this to your personal Gemini CLI settings file (not a shared project file):
+
+```json
+{
+  "mcpServers": {
+    "valex": {
+      "httpUrl": "https://valexboutique.store/api/product/mcp/YOUR_KEY_ID",
+      "headers": {
+        "Authorization": "Bearer vax_live_YOUR_PRIVATE_KEY"
+      },
+      "trust": false
+    }
+  }
+}
+```
+
+Replace both placeholders with the values displayed by VAlex. Keep the file private and do not commit it. Leave `trust` false so Gemini CLI retains its normal tool confirmation behavior.
+
+### VS Code with GitHub Copilot
+
+VS Code's remote HTTP MCP configuration accepts custom headers and environment-variable references. In a personal MCP configuration file, use:
+
+```json
+{
+  "servers": {
+    "valex": {
+      "type": "http",
+      "url": "https://valexboutique.store/api/product/mcp/YOUR_KEY_ID",
+      "headers": {
+        "Authorization": "Bearer ${VALEX_MCP_API_KEY}"
+      }
+    }
+  }
+}
+```
+
+Set `VALEX_MCP_API_KEY` in the environment of the machine or container that runs the MCP client. Use the personal MCP URL from VAlex. Do not put a literal key in a repository file. VS Code's Copilot harness and the editor-managed MCP configuration have different credential-forwarding behavior; follow the documentation for the exact host/runtime you use.
+
 ### Other MCP clients and local model runtimes
 
 For Cursor, IDE agents, desktop agents, local model gateways and other clients, use these connection values where the client supports remote MCP / Streamable HTTP and custom HTTP headers:
