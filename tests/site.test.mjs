@@ -3342,6 +3342,8 @@ test("la fiche produit unifie paiement, livraison, retour et action de commande"
   const runtime = JSON.parse(literal[1]);
   for (const required of [
     "Paiement centralisé VAlex",
+    "delivery_departments,is_demo",
+    "if(buyButton&&!product.is_demo)",
     "Checkout central indisponible",
     "Zones de livraison non précisées",
     "État du paiement VAlex à vérifier",
