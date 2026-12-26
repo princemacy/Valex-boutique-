@@ -3,7 +3,8 @@
 
 const rootView = () => document.getElementById("view");
 const db = () => window.sb || null;
-const ambassadorRoute = () => String(location.hash || "").startsWith("#/programme-ambassadeur");
+const ambassadorRoute = () => { const hash = String(location.hash || ""); return hash.startsWith("#/programme-ambassadeur") || hash.startsWith("#/gestion-acces"); };
+const accessManagementRoute = () => String(location.hash || "").startsWith("#/gestion-acces");
 
 function make(tag, text, className) {
   const element = document.createElement(tag);
@@ -1527,9 +1528,14 @@ async function showSellerInvitation() {
       const linkedCard = card(page, "Boutique associée", "L’association ne donne aucun accès de gestion. Le partenaire devra demander des autorisations que vous pourrez accepter, réduire ou refuser.");
       add(linkedCard.body, make("strong", shopName));
       message(linkedCard.body, invitation.status === "authorized"
-        ? "Vous avez déjà pris une décision sur les autorisations. Vous gardez le droit de les révoquer depuis votre espace Ambassadeur."
-        : "Invitation acceptée et boutique associée. Vous recevrez une demande distincte avant tout accès.", "success");
-      linkedCard.body.appendChild(routeLink("#/programme-ambassadeur", "Ouvrir la page Ambassadeur", "Gérer les demandes d’accès à vos boutiques"));
+        ? "Vous avez déjà pris une décision sur les autorisations. Vous pouvez les modifier ou les révoquer depuis votre espace de gestion."
+        : "Invitation acceptée et boutique associée. Aucun accès n’est actif avant votre accord explicite sur les autorisations.", "success");
+      const accessActions = add(linkedCard.body, make("div", null, "valex-actions"));
+      const manageAccess = add(accessActions, make("a", "Gérer les autorisations", "btn btn--pri"));
+      manageAccess.href = "#/gestion-acces";
+      const installAccess = add(accessActions, make("a", "Installer l’application", "btn"));
+      installAccess.href = "/gestion-acces-install.html";
+      add(linkedCard.body, make("p", "L’application de gestion peut être installée une seule fois sur cet appareil. Vous retrouverez ensuite les autorisations de vos partenaires depuis son icône.", "t-small"));
       return;
     }
 
@@ -1598,20 +1604,21 @@ async function showAmbassador() {
   const client = db();
   const host = rootView();
   if (!host) return;
-  backHeader("Programme Ambassadeur");
+  const accessOnly = accessManagementRoute();
+  backHeader(accessOnly ? "Gestion des accès" : "Programme Ambassadeur");
   setCompteActive();
   host.replaceChildren();
-  const page = add(host, make("div", null, "valex-program-page valex-ambassador-page"));
+  const page = add(host, make("div", null, accessOnly ? "valex-program-page valex-access-management-page" : "valex-program-page valex-ambassador-page"));
   const hero = add(page, make("div", null, "phead enter"));
   const logo = add(hero, make("img"));
-  logo.src = "/ambassador-icon.svg";
-  logo.alt = "Logo Ambassadeur VAlex";
+  logo.src = accessOnly ? "/icon-192.png" : "/ambassador-icon.svg";
+  logo.alt = accessOnly ? "Logo VAlex" : "Logo Ambassadeur VAlex";
   logo.width = 54;
   logo.height = 54;
   logo.style.cssText = "width:54px;height:54px;object-fit:contain;border-radius:14px;flex:0 0 auto";
   const headerText = add(hero, make("div", null, "phead__t"));
-  add(headerText, make("h1", "Programme Ambassadeur"));
-  add(headerText, make("p", "Une candidature claire, un examen individuel et un espace réservé aux ambassadeurs approuvés.", "t-sub"));
+  add(headerText, make("h1", accessOnly ? "Gestion des accès" : "Programme Ambassadeur"));
+  add(headerText, make("p", accessOnly ? "Gérez les autorisations accordées aux partenaires de vos boutiques. Modifiez leurs droits ou révoquez leur accès." : "Une candidature claire, un examen individuel et un espace réservé aux ambassadeurs approuvés.", "t-sub"));
   if (!client) {
     message(page, "Le service de compte n’est pas encore prêt. Rechargez la page.", "error");
     return;
@@ -1639,8 +1646,8 @@ async function showAmbassador() {
       const subtitle = hero.querySelector(".t-sub");
       if (subtitle) subtitle.textContent = "Votre accès est approuvé. Gérez votre activité et vos collaborations VAlex.";
     }
-    await renderAmbassadorSection(page, client, user, application);
-    await renderSellerAmbassadorControls(page, client, user);
+    if (!accessOnly) await renderAmbassadorSection(page, client, user, application);
+    await renderSellerAmbassadorControls(page, client, user, { accessOnly });
     if (window.VAlexLocale) window.VAlexLocale.refresh();
   } catch (error) {
     loading.remove();
@@ -1739,13 +1746,14 @@ function routeChanged() {
     return;
   }
   if (ambassadorRoute()) {
+    const pageSelector = accessManagementRoute() ? ".valex-access-management-page" : ".valex-ambassador-page";
     window.setTimeout(() => {
       const host = rootView();
-      if (host && !host.querySelector(".valex-ambassador-page")) showAmbassador();
+      if (host && !host.querySelector(pageSelector)) showAmbassador();
     }, 400);
     window.setTimeout(() => {
       const host = rootView();
-      if (host && !host.querySelector(".valex-program-page")) showAmbassador();
+      if (host && !host.querySelector(pageSelector)) showAmbassador();
     }, 1200);
     return;
   }
