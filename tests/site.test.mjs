@@ -3391,7 +3391,9 @@ test("OAuth consent page is served securely and protected-resource metadata is r
   assert.ok(mainKey, "VAlex site must define its Supabase publishable key");
   assert.equal(consentKey, mainKey, "OAuth page must use the exact same Supabase publishable key");
   assert.match(worker, /\.well-known\/oauth-protected-resource/);
-  assert.match(worker, /oauth-consent\.html/);
+  assert.match(worker, /const assetUrl = new URL\("\/oauth-consent", u\)/);
+  assert.match(worker, /assetUrl\.search = u\.search;/);
+  assert.doesNotMatch(worker, /new URL\("\/oauth-consent\.html", u\)/);
   assert.match(worker, /const secured = await secure\(page\)/);
   assert.match(worker, /Cache-Control", "no-store, private, max-age=0"/);
   assert.match(consent, /name="referrer" content="no-referrer"/);
@@ -3405,4 +3407,15 @@ test("OAuth consent page is served securely and protected-resource metadata is r
   assert.match(script, /denyAuthorization/);
   assert.match(script, /credentials: "omit"/);
   assert.doesNotMatch(script, /console\.log\([^)]*access_token|console\.log\([^)]*refresh_token/);
+});
+
+
+test("la route OAuth conserve authorization_id et les paramètres de retour lors du service de la page de consentement", () => {
+  const requestUrl = new URL("https://valexboutique.store/oauth/consent?authorization_id=auth-request-123456789&client_id=claude-client&state=state-abc");
+  const assetUrl = new URL("/oauth-consent", requestUrl);
+  assetUrl.search = requestUrl.search;
+  assert.equal(assetUrl.pathname, "/oauth-consent");
+  assert.equal(assetUrl.searchParams.get("authorization_id"), "auth-request-123456789");
+  assert.equal(assetUrl.searchParams.get("client_id"), "claude-client");
+  assert.equal(assetUrl.searchParams.get("state"), "state-abc");
 });

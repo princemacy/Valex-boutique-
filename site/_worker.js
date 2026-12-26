@@ -1029,7 +1029,8 @@ export default {
       if (req.method !== "GET" && req.method !== "HEAD") {
         return secure(new Response("Method not allowed", { status: 405, headers: { "allow": "GET, HEAD" } }));
       }
-      const assetUrl = new URL("/oauth-consent.html", u);
+      const assetUrl = new URL("/oauth-consent", u);
+      assetUrl.search = u.search;
       const page = await env.ASSETS.fetch(new Request(assetUrl.toString(), req));
       if (page.status === 404) return secure(new Response("Page d’autorisation indisponible.", { status: 503 }));
       const secured = await secure(page);
