@@ -119,3 +119,11 @@ test("la page catégories réutilise le catalogue et ne recharge pas au changeme
   assert.doesNotMatch(categoryView, /this\.categories\(button\.dataset\.c\)/);
   assert.match(html, /warmCategoryCatalog\(\)\.catch\(error=>console\.warn/);
 });
+
+test("la barre de recherche conserve son unique contour arrondi, sans boîte native à l'intérieur", () => {
+  assert.match(css, /\.sbar--input>#sbarInput\{[\s\S]*?-webkit-appearance:none!important/);
+  assert.match(css, /\.sbar--input>#sbarInput\{[\s\S]*?border:0!important/);
+  assert.match(css, /\.sbar--input>#sbarInput\{[\s\S]*?box-shadow:none!important/);
+  assert.match(css, /\.sbar--input>#sbarInput\{[\s\S]*?background:transparent!important/);
+  assert.match(css, /\.sbar\{[^}]*border:2px solid var\(--ink\)[^}]*border-radius:999px/);
+});
