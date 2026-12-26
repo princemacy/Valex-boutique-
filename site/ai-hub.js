@@ -70,6 +70,23 @@ const CSS = `
 .vahub-photo[hidden]{display:none!important}
 .vahub-photo-preview{display:flex;align-items:center;gap:8px;padding:0 12px 8px;background:#FFFCF7;font-size:11px;color:#777}
 .vahub-photo-preview button{border:0;background:none;color:#B42318;font-weight:700}
+.vahub-discovery{width:100%;display:flex;flex-direction:column;gap:10px;padding:10px 12px 12px;background:#FFFCF7;border-top:1px solid #eee8dc;max-height:48dvh;overflow:auto}
+.vahub-discovery[hidden]{display:none!important}
+.vahub-discovery-title{font-size:13px;font-weight:800;color:#17223B}
+.vahub-discovery-copy{font-size:12px;line-height:1.45;color:#667085}
+.vahub-discovery-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.vahub-discovery input{min-width:0;flex:1 1 160px;padding:10px;border:1px solid #dedbd4;border-radius:9px;background:#fff;color:#17223B;font:inherit;font-size:13px}
+.vahub-discovery button{border:1px solid #ddd6c8;border-radius:9px;padding:9px 11px;background:#fff;color:#17223B;font-size:12px;font-weight:800}
+.vahub-discovery button.primary{background:#151515;color:#fff;border-color:#151515}
+.vahub-discovery-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.vahub-discovery-card{min-width:0;border:1px solid #e8e3d9;border-radius:11px;background:#fff;padding:8px;display:flex;flex-direction:column;gap:6px}
+.vahub-discovery-card img{width:100%;height:112px;object-fit:contain;background:#f8f7f4;border-radius:7px}
+.vahub-discovery-card strong{font-size:11px;color:#17223B;line-height:1.35}
+.vahub-discovery-card small{font-size:10px;color:#667085;line-height:1.4}
+.vahub-discovery-card button{width:100%;font-size:10px;padding:7px}
+.vahub-discovery-match{font-size:10px;font-weight:800;color:#805d17}
+.vahub-discovery-note{border-left:3px solid #c7a450;padding:7px 9px;background:#fff8e7;color:#65532d;font-size:11px;line-height:1.45}
+@media(max-width:360px){.vahub-discovery-grid{grid-template-columns:1fr}.vahub-discovery-card img{height:145px}}
 .vahub-setting-line{display:flex;justify-content:space-between;gap:12px;padding:10px 8px;border-bottom:1px solid #F0F0EF;font-size:13px;color:#293246}
 .vahub-setting-line strong{color:#111}
 .vahub-pack{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 8px;border:1px solid #E9E7E2;border-radius:12px;margin:7px 0}
@@ -125,6 +142,7 @@ function mountVAlexAIHub() {
       <section class="vahub-pop" id="vahub-settings-pop" hidden aria-label="Paramètres et crédits"></section>
       <div class="vahub-log" id="vahub-log" role="log" aria-live="polite" aria-relevant="additions"></div>
       <div class="vahub-photo-preview" id="vahub-photo-preview" hidden></div>
+      <section class="vahub-discovery" id="vahub-discovery" hidden aria-live="polite"></section>
       <div class="vahub-status" id="vahub-status" role="status"></div>
       <form class="vahub-composer" id="vahub-form" autocomplete="off">
         <textarea id="vahub-input" rows="1" maxlength="2000" placeholder="Écrivez votre message…" aria-label="Votre message"></textarea>
@@ -153,6 +171,8 @@ function mountVAlexAIHub() {
     photoData: null,
     ticketId: null,
     authenticated: false,
+    discoveryBusy: false,
+    discoveryResult: null,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -622,10 +642,353 @@ function mountVAlexAIHub() {
   function clearPhoto() {
     state.photoFile = null;
     state.photoData = null;
+    state.discoveryResult = null;
     const preview = $("vahub-photo-preview");
     preview.hidden = true;
     preview.textContent = "";
+    const discovery = $("vahub-discovery");
+    discovery.hidden = true;
+    discovery.textContent = "";
     $("vahub-file").value = "";
+  }
+
+  function appendDiscoveryButton(parent, label, primary, onClick) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    if (primary) button.className = "primary";
+    button.addEventListener("click", onClick);
+    parent.appendChild(button);
+    return button;
+  }
+
+  function renderPhotoControls() {
+    const preview = $("vahub-photo-preview");
+    preview.textContent = "";
+    preview.hidden = false;
+    const original = document.createElement("img");
+    original.className = "vahub-image";
+    original.src = state.photoData;
+    original.alt = "Photo originale du vendeur";
+    original.loading = "lazy";
+    preview.appendChild(original);
+    const label = document.createElement("span");
+    label.textContent = "Photo originale conservée : " + String(state.photoFile?.name || "image jointe").slice(0, 90);
+    preview.appendChild(label);
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "Retirer";
+    remove.addEventListener("click", clearPhoto);
+    preview.appendChild(remove);
+    if (selectedAssistant().photo) {
+      appendDiscoveryButton(preview, "Identifier et rechercher", true, () => startImageDiscovery($("vahub-input").value));
+    }
+  }
+
+  async function callImageDiscovery(body) {
+    const { data, error } = await client().functions.invoke("valex-image-discovery", { body });
+    if (error) {
+      let message = error.message || "La recherche d’images est momentanément indisponible.";
+      try {
+        const response = error.context;
+        if (response && typeof response.json === "function") {
+          const payload = await response.json();
+          if (payload?.error) message = payload.error;
+        }
+      } catch (_) {}
+      throw new Error(message);
+    }
+    if (data?.error) throw new Error(data.error);
+    return data;
+  }
+
+  function discoveryImageData() {
+    if (!state.photoData) throw new Error("Joignez une photo avant de lancer la recherche.");
+    return state.photoData.replace(/^data:image\/jpeg;base64,/i, "");
+  }
+
+  function renderDiscoveryConfirmation(data, description) {
+    const panel = $("vahub-discovery");
+    panel.textContent = "";
+    panel.hidden = false;
+    const title = document.createElement("div");
+    title.className = "vahub-discovery-title";
+    title.textContent = "Vérifions le nom du produit";
+    const copy = document.createElement("div");
+    copy.className = "vahub-discovery-copy";
+    copy.textContent = "VAlex a reconnu : " + String(data.product?.product_type || "un produit") + ". Est-ce bien ce nom ? Cette question ne sera pas reposée pour ce produit sur votre compte.";
+    const input = document.createElement("input");
+    input.type = "text";
+    input.maxLength = 120;
+    input.value = String(data.suggested_term || "");
+    input.setAttribute("aria-label", "Nom du produit");
+    input.placeholder = "Nom du produit en créole ou français";
+    const aliases = document.createElement("input");
+    aliases.type = "text";
+    aliases.maxLength = 300;
+    aliases.placeholder = "Autres noms (séparés par des virgules)";
+    aliases.setAttribute("aria-label", "Autres noms du produit");
+    const row = document.createElement("div");
+    row.className = "vahub-discovery-row";
+    const buttons = document.createElement("div");
+    buttons.className = "vahub-discovery-row";
+    appendDiscoveryButton(buttons, "Confirmer et rechercher", true, () => {
+      confirmImageNaming(data.concept_id, input.value, aliases.value, description);
+    });
+    appendDiscoveryButton(buttons, "Ce n’est pas ce produit", false, () => {
+      const replacement = $("vahub-input");
+      replacement.value = "La photo ne montre pas " + input.value + ". Identifie l’objet à nouveau en tenant compte de cette correction.";
+      setStatus("Ajoutez une précision dans le champ de message, puis relancez la recherche.");
+      replacement.focus();
+    });
+    if (Array.isArray(data.known_aliases) && data.known_aliases.length) {
+      const known = document.createElement("div");
+      known.className = "vahub-discovery-copy";
+      known.textContent = "Noms déjà proposés : " + data.known_aliases.join(", ");
+      panel.append(title, copy, known, input, aliases, row, buttons);
+    } else {
+      panel.append(title, copy, input, aliases, row, buttons);
+    }
+  }
+
+  function safeHttpsUrl(value) {
+    try {
+      const url = new URL(String(value || ""));
+      return url.protocol === "https:" ? url.href : "";
+    } catch (_) { return ""; }
+  }
+
+  async function prepareDiscoveryIllustration(imageId, card) {
+    const button = card.querySelector("button[data-prepare]");
+    if (button) { button.disabled = true; button.textContent = "Préparation…"; }
+    try {
+      const result = await callImageDiscovery({ action: "enhance", image_id: imageId });
+      const image = document.createElement("img");
+      image.src = result.preview_url;
+      image.alt = "Aperçu d’illustration VAlex";
+      image.loading = "lazy";
+      card.insertBefore(image, card.querySelector("strong"));
+      const note = document.createElement("small");
+      note.textContent = result.note || "Aperçu d’illustration privé.";
+      card.appendChild(note);
+      if (button) button.textContent = "Aperçu prêt";
+    } catch (error) {
+      if (button) { button.disabled = false; button.textContent = "Réessayer"; }
+      setStatus(error.message || "Impossible de préparer cet aperçu.", true);
+    }
+  }
+
+  async function enhanceOriginalPhoto(parent) {
+    if (!state.photoData || state.discoveryBusy) return;
+    state.discoveryBusy = true;
+    const panel = $("vahub-discovery");
+    panel.hidden = false;
+    setStatus("Amélioration technique de la photo originale, sans génération IA…");
+    try {
+      const result = await callImageDiscovery({
+        action: "enhance_original",
+        image: discoveryImageData(),
+      });
+      const card = document.createElement("article");
+      card.className = "vahub-discovery-card";
+      const heading = document.createElement("strong");
+      heading.textContent = "Aperçu amélioré par code";
+      const image = document.createElement("img");
+      image.src = result.preview_url;
+      image.alt = "Aperçu de la photo originale améliorée";
+      image.loading = "lazy";
+      image.referrerPolicy = "no-referrer";
+      const note = document.createElement("small");
+      note.textContent = result.note || "L’original reste intact.";
+      card.append(heading, image, note);
+      panel.appendChild(card);
+      setStatus("Aperçu prêt. La photo originale reste conservée.");
+    } catch (error) {
+      setStatus(error.message || "L’amélioration technique n’a pas abouti.", true);
+    } finally {
+      state.discoveryBusy = false;
+    }
+  }
+
+  function renderDiscoveryResults(data) {
+    const panel = $("vahub-discovery");
+    panel.textContent = "";
+    panel.hidden = false;
+    state.discoveryResult = data;
+    const title = document.createElement("div");
+    title.className = "vahub-discovery-title";
+    title.textContent = "Résultats de recherche";
+    const summary = document.createElement("div");
+    summary.className = "vahub-discovery-copy";
+    summary.textContent = "Produit identifié : " + String(data.product?.canonical_name || "Produit") +
+      (data.product?.brand ? " · " + data.product.brand : "") +
+      (data.product?.model ? " · " + data.product.model : "");
+    const providers = document.createElement("div");
+    providers.className = "vahub-discovery-copy";
+    const providerState = data.providers || {};
+    providers.textContent = "Pixabay : " + String(providerState.pixabay || "inconnu") +
+      " · Google Images : " + String(providerState.google_images || "non utilisé") +
+      (data.cache_hit ? " · Résultats en cache" : "");
+    const queries = document.createElement("div");
+    queries.className = "vahub-discovery-copy";
+    queries.textContent = "Mots-clés : " + (Array.isArray(data.queries) ? data.queries.join(" · ") : "");
+    panel.append(title, summary, providers, queries);
+
+    const rights = document.createElement("div");
+    rights.className = "vahub-discovery-note";
+    rights.textContent = String(data.rights_notice || "Vérifiez les droits et l’identité avant toute publication.");
+    panel.appendChild(rights);
+
+    if (Array.isArray(data.catalog_matches) && data.catalog_matches.length) {
+      const duplicateTitle = document.createElement("div");
+      duplicateTitle.className = "vahub-discovery-title";
+      duplicateTitle.textContent = "Produits ressemblants déjà présents sur VAlex";
+      panel.appendChild(duplicateTitle);
+      data.catalog_matches.forEach((match) => {
+        const item = document.createElement("div");
+        item.className = "vahub-discovery-copy";
+        item.textContent = match.title + " · " + match.category + " · " + match.shop_name + (match.city ? " · " + match.city : "");
+        panel.appendChild(item);
+      });
+    }
+
+    const images = Array.isArray(data.images) ? data.images : [];
+    if (!images.length) {
+      const empty = document.createElement("div");
+      empty.className = "vahub-discovery-copy";
+      empty.textContent = "Aucune image exploitable n’a été trouvée. La photo originale n’a pas été modifiée.";
+      panel.appendChild(empty);
+    } else {
+      const heading = document.createElement("div");
+      heading.className = "vahub-discovery-title";
+      heading.textContent = "Images candidates · " + images.length;
+      panel.appendChild(heading);
+      const grid = document.createElement("div");
+      grid.className = "vahub-discovery-grid";
+      images.slice(0, 12).forEach((item) => {
+        const card = document.createElement("article");
+        card.className = "vahub-discovery-card";
+        const src = safeHttpsUrl(item.preview_url || item.thumbnail_url);
+        if (src) {
+          const img = document.createElement("img");
+          img.src = src;
+          img.alt = "Image candidate depuis " + String(item.provider || "une source externe");
+          img.loading = "lazy";
+          img.referrerPolicy = "no-referrer";
+          card.appendChild(img);
+        }
+        const name = document.createElement("strong");
+        name.textContent = String(item.title || "Image sans titre").slice(0, 100);
+        const match = document.createElement("span");
+        match.className = "vahub-discovery-match";
+        const labels = {
+          same_product_candidate: "Même modèle probable · à vérifier",
+          similar_product: "Produit similaire",
+          illustration_only: "Illustration seulement",
+          metadata_only: "Correspondance textuelle seulement",
+          unverified_reference: "Référence Google · non vérifiée",
+        };
+        match.textContent = labels[item.match_level] || "Résultat à examiner";
+        const meta = document.createElement("small");
+        meta.textContent = String(item.provider || "Source") + " · " + String(item.creator || "Auteur inconnu") +
+          " · " + String(item.license || "Licence inconnue");
+        card.append(name, match, meta);
+        if (item.provider === "pixabay" && Number.isSafeInteger(Number(item.image_id))) {
+          const prepare = document.createElement("button");
+          prepare.type = "button";
+          prepare.dataset.prepare = "1";
+          prepare.textContent = "Préparer un aperçu";
+          prepare.addEventListener("click", () => prepareDiscoveryIllustration(Number(item.image_id), card));
+          card.appendChild(prepare);
+        }
+        const sourceUrl = safeHttpsUrl(item.page_url);
+        if (sourceUrl) {
+          const link = document.createElement("a");
+          link.href = sourceUrl;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.textContent = "Ouvrir la source";
+          link.style.fontSize = "10px";
+          link.style.color = "#7A5B21";
+          card.appendChild(link);
+        }
+        grid.appendChild(card);
+      });
+      panel.appendChild(grid);
+    }
+
+    const footer = document.createElement("div");
+    footer.className = "vahub-discovery-copy";
+    footer.textContent = "Ces images restent des propositions. VAlex ne les ajoute pas automatiquement à votre fiche produit et ne remplace jamais votre photo originale.";
+    panel.appendChild(footer);
+    appendDiscoveryButton(panel, "Améliorer l’original par code", false, () => enhanceOriginalPhoto(panel));
+  }
+
+  async function confirmImageNaming(conceptId, selectedTerm, otherNames, description) {
+    if (state.discoveryBusy) return;
+    if (!String(selectedTerm || "").trim()) {
+      setStatus("Confirmez le nom du produit avant de lancer la recherche.", true);
+      return;
+    }
+    state.discoveryBusy = true;
+    state.busy = true;
+    setComposerAvailability(state.authenticated);
+    setStatus("Enregistrement du nom et recherche des images…");
+    try {
+      const result = await callImageDiscovery({
+        action: "confirm",
+        image: discoveryImageData(),
+        description: String(description || "").slice(0, 500),
+        concept_id: conceptId,
+        selected_term: String(selectedTerm).slice(0, 120),
+        other_names: String(otherNames || "").slice(0, 300),
+      });
+      renderDiscoveryResults(result);
+      setStatus("Recherche terminée. Vérifiez chaque correspondance et chaque licence.");
+    } catch (error) {
+      setStatus(error.message || "Impossible d’enregistrer le nom du produit.", true);
+    } finally {
+      state.discoveryBusy = false;
+      state.busy = false;
+      setComposerAvailability(state.authenticated);
+    }
+  }
+
+  async function startImageDiscovery(description) {
+    if (state.discoveryBusy) return;
+    if (!state.photoData) {
+      setStatus("Joignez une photo avant de lancer la recherche.", true);
+      return;
+    }
+    state.discoveryBusy = true;
+    state.busy = true;
+    setComposerAvailability(state.authenticated);
+    const panel = $("vahub-discovery");
+    panel.hidden = false;
+    panel.textContent = "Analyse visuelle du produit, reconnaissance de ses noms et recherche dans Pixabay…";
+    setStatus("VAlex identifie le produit avant toute retouche…");
+    try {
+      const result = await callImageDiscovery({
+        action: "analyze",
+        image: discoveryImageData(),
+        description: String(description || "").slice(0, 500),
+      });
+      if (result.status === "needs_confirmation") {
+        renderDiscoveryConfirmation(result, description);
+        setStatus("Confirmez le nom du produit une seule fois pour votre compte.");
+      } else {
+        renderDiscoveryResults(result);
+        setStatus("Recherche terminée. La photo originale est intacte.");
+      }
+    } catch (error) {
+      panel.textContent = "";
+      panel.hidden = true;
+      setStatus(error.message || "La recherche d’images a échoué.", true);
+    } finally {
+      state.discoveryBusy = false;
+      state.busy = false;
+      setComposerAvailability(state.authenticated);
+    }
   }
 
   async function sendMessage(text) {
@@ -639,6 +1002,10 @@ function mountVAlexAIHub() {
     }
     if (assistant.photo && !state.photoData) {
       setStatus("Joignez une photo pour utiliser " + assistant.name + ".", true);
+      return;
+    }
+    if (assistant.photo && state.photoData) {
+      await startImageDiscovery(value);
       return;
     }
     state.busy = true;
@@ -908,14 +1275,10 @@ function mountVAlexAIHub() {
     try {
       state.photoData = await prepareImage(file);
       state.photoFile = file;
-      const preview = $("vahub-photo-preview");
-      preview.hidden = false;
-      preview.textContent = "Photo prête : " + file.name + " ";
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.textContent = "Retirer";
-      remove.addEventListener("click", clearPhoto);
-      preview.appendChild(remove);
+      state.discoveryResult = null;
+      $("vahub-discovery").hidden = true;
+      $("vahub-discovery").textContent = "";
+      renderPhotoControls();
       setComposerAvailability(state.authenticated);
       setStatus("");
     } catch (error) {
