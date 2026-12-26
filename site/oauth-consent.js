@@ -26,7 +26,7 @@
     const parsed = new URL(url);
     const secure = parsed.protocol === "https:";
     const loopback = parsed.protocol === "http:" &&
-      (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1" || parsed.hostname === "[::1]");
+      (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1" || parsed.hostname === "::1" || parsed.hostname === "[::1]");
     if (!secure && !loopback) throw new Error("L’adresse de retour doit utiliser HTTPS ou une adresse locale de bouclage OAuth.");
     if (parsed.username || parsed.password) throw new Error("Adresse de retour invalide.");
     return parsed.toString();
@@ -150,6 +150,19 @@
     });
     await refreshAuthorization();
   };
+
+  byId("allow-create")?.addEventListener("change", () => {
+    if (!byId("allow-create").checked && byId("allow-publish").checked) {
+      byId("allow-publish").checked = false;
+      setStatus("consent-status", "La publication a été désactivée, car elle nécessite aussi le droit de créer des brouillons.", "success");
+    }
+  });
+  byId("allow-publish")?.addEventListener("change", () => {
+    if (byId("allow-publish").checked && !byId("allow-create").checked) {
+      byId("allow-create").checked = true;
+      setStatus("consent-status", "La création de brouillons est également activée, car elle est nécessaire à la publication.", "success");
+    }
+  });
 
   byId("login-form")?.addEventListener("submit", async (event) => {
     event.preventDefault();
