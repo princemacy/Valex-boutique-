@@ -261,23 +261,24 @@ Replace both placeholders with the values displayed by VAlex. Keep the file priv
 
 ### VS Code with GitHub Copilot
 
-VS Code's remote HTTP MCP configuration accepts custom headers and environment-variable references. In a personal MCP configuration file, use:
+The current Copilot harness uses the portable `mcpServers` format. For a personal configuration, use `~/.copilot/mcp-config.json` (or `$COPILOT_HOME/mcp-config.json` when set), not the shared workspace file. Configure the VAlex key as an environment variable on the machine or remote host running the client, then reference it:
 
 ```json
 {
-  "servers": {
+  "mcpServers": {
     "valex": {
       "type": "http",
       "url": "https://valexboutique.store/api/product/mcp/YOUR_KEY_ID",
       "headers": {
         "Authorization": "Bearer ${VALEX_MCP_API_KEY}"
-      }
+      },
+      "tools": ["*"]
     }
   }
 }
 ```
 
-Set `VALEX_MCP_API_KEY` in the environment of the machine or container that runs the MCP client. Use the personal MCP URL from VAlex. Do not put a literal key in a repository file. VS Code's Copilot harness and the editor-managed MCP configuration have different credential-forwarding behavior; follow the documentation for the exact host/runtime you use.
+The `VALEX_MCP_API_KEY` variable must contain only the raw `vax_live_…` key. Do not put the literal key in `.mcp.json`, a repository, or a file shared with a team. In remote sessions, define the variable on the remote host/container where Copilot connects. The native Copilot configuration does not automatically read VS Code SecretStorage or prompt for a static API-key value.
 
 ### Other MCP clients and local model runtimes
 
