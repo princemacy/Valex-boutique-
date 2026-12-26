@@ -18,7 +18,7 @@ migrations = [
     Path("sql/2026-12-17-ambassador-seller-selected-commission-2-25.sql"),
     Path("sql/2026-12-18-ambassador-ai-review.sql"),
     Path("sql/2026-12-18-ambassador-application-rules-v2.sql"),
-    Path("supabase/migrations/20261226002000_ambassador_access_management_pwa.sql"),
+    Path("supabase/migrations/20261226003000_ambassador_access_management_pwa.sql"),
     Path("supabase/migrations/20261225183000_product_api_mcp_product_publishing.sql"),
     Path("supabase/migrations/20261225230000_product_api_catalog_management.sql"),
 ]

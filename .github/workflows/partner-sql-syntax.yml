@@ -110,7 +110,7 @@ jobs:
       - name: Apply seller-selected Ambassador commission range migration
         run: psql -v ON_ERROR_STOP=1 -f sql/2026-12-17-ambassador-seller-selected-commission-2-25.sql
       - name: Apply the owner-only access management read model
-        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261226002000_ambassador_access_management_pwa.sql
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261226003000_ambassador_access_management_pwa.sql
       - name: Apply private Ambassador AI review migration
         run: psql -v ON_ERROR_STOP=1 -f sql/2026-12-18-ambassador-ai-review.sql
       - name: Apply versioned Ambassador partnership application rules migration
