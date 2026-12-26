@@ -432,6 +432,74 @@ BEGIN
   END IF;
   v_primary_access_id := v_access_id;
 
+  -- The owner can see the original request ceiling, increase within it, and reduce it again.
+  PERFORM set_config('request.jwt.claim.sub',v_seller::text,true);
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.influencer_seller_access_management_list(v_shop)
+    WHERE access_id=v_primary_access_id
+      AND permissions=ARRAY['products.read']::text[]
+      AND requested_permissions @> ARRAY['products.read','products.create']::text[]
+      AND access_status='active'
+  ) THEN
+    RAISE EXCEPTION 'La liste de gestion ne renvoie pas les droits initiaux demandés.';
+  END IF;
+
+  IF NOT public.influencer_shop_access_adjust(
+    v_primary_access_id,'publisher',
+    ARRAY['products.read','products.create']::text[],
+    'Augmentation des droits autorisés en test CI'
+  ) THEN
+    RAISE EXCEPTION 'L’augmentation des droits autorisés a échoué.';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.influencer_shop_access
+    WHERE id=v_primary_access_id
+      AND permissions=ARRAY['products.read','products.create']::text[]
+  ) THEN
+    RAISE EXCEPTION 'Les nouveaux droits demandés n’ont pas été enregistrés.';
+  END IF;
+
+  IF NOT public.influencer_shop_access_adjust(
+    v_primary_access_id,'publisher',
+    ARRAY['products.read']::text[],
+    'Réduction des droits en test CI'
+  ) THEN
+    RAISE EXCEPTION 'La réduction des droits n’a pas été enregistrée.';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.influencer_shop_access
+    WHERE id=v_primary_access_id
+      AND permissions=ARRAY['products.read']::text[]
+  ) THEN
+    RAISE EXCEPTION 'La réduction des droits n’a pas été appliquée.';
+  END IF;
+
+  BEGIN
+    PERFORM public.influencer_shop_access_adjust(
+      v_primary_access_id,'publisher',
+      ARRAY['products.read','products.delete']::text[],
+      'Un droit non demandé ne doit pas être accepté'
+    );
+    RAISE EXCEPTION 'Un droit non demandé a été accepté.';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM = 'Un droit non demandé a été accepté.' THEN RAISE; END IF;
+  END;
+  IF EXISTS (
+    SELECT 1 FROM public.influencer_shop_access
+    WHERE id=v_primary_access_id
+      AND permissions @> ARRAY['products.delete']::text[]
+  ) THEN
+    RAISE EXCEPTION 'Un droit non demandé est resté actif.';
+  END IF;
+
+  PERFORM set_config('request.jwt.claim.sub',v_ambassador::text,true);
+  BEGIN
+    PERFORM * FROM public.influencer_seller_access_management_list(v_shop);
+    RAISE EXCEPTION 'Un partenaire a consulté la gestion privée du propriétaire.';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM = 'Un partenaire a consulté la gestion privée du propriétaire.' THEN RAISE; END IF;
+  END;
   PERFORM set_config('request.jwt.claim.sub',v_ambassador::text,true);
   IF NOT private.influencer_shop_has_permission(v_shop,'products.read') THEN
     RAISE EXCEPTION 'Le droit approuvé n’est pas reconnu par le moteur de permission.';
