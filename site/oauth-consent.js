@@ -24,7 +24,11 @@
   const safeRedirect = (url) => {
     if (typeof url !== "string" || !url) throw new Error("L’autorisation n’a pas fourni d’adresse de retour valide.");
     const parsed = new URL(url);
-    if (parsed.protocol !== "https:") throw new Error("L’adresse de retour n’utilise pas HTTPS.");
+    const secure = parsed.protocol === "https:";
+    const loopback = parsed.protocol === "http:" &&
+      (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1" || parsed.hostname === "[::1]");
+    if (!secure && !loopback) throw new Error("L’adresse de retour doit utiliser HTTPS ou une adresse locale de bouclage OAuth.");
+    if (parsed.username || parsed.password) throw new Error("Adresse de retour invalide.");
     return parsed.toString();
   };
   const showError = (message) => {
@@ -212,6 +216,8 @@
         const { data, error } = await client.auth.oauth.approveAuthorization(authorizationId);
         if (error) throw error;
         redirectUrl = data?.redirect_url || "";
+        previousRedirectUrl = redirectUrl;
+        authorizationDetails = null;
       }
       await activate();
       setStatus("consent-status", "Connexion autorisée. Retour vers l’assistant…", "success");
