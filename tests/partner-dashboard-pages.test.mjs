@@ -86,6 +86,8 @@ test("la page de connexion ne montre plus les détails internes", () => {
   assert.match(apiView, /personalMcpUrl\(k\.id\)/);
   assert.match(apiView, /personalMcpUrl\(result\.metadata && result\.metadata\.id\)/);
   assert.match(apiView, /Authorization: Bearer/);
+  assert.match(apiView, /owned\.checked = S\.mode === "seller"/);
+  assert.match(apiView, /publish\.checked = false/);
   assert.doesNotMatch(apiView, /API \+ "\/mcp"/);
   assert.match(apiView, /scopeNames\[scope\]/);
 });
