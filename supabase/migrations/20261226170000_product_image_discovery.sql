@@ -27,7 +27,7 @@ create table if not exists public.product_image_term_votes (
   id uuid primary key default gen_random_uuid(),
   concept_id uuid not null references public.product_image_concepts(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,
-  shop_id uuid not null references public.shops(id) on delete cascade,
+  shop_id uuid references public.shops(id) on delete set null,
   selected_term text not null check (char_length(btrim(selected_term)) between 2 and 120),
   normalized_term text not null check (char_length(normalized_term) between 2 and 120),
   other_names text[] not null default '{}',
