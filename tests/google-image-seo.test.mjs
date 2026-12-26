@@ -34,3 +34,11 @@ test("sitemap includes image extension entries and populated category URLs", () 
 test("the SEO HTML is present in the initial application viewport, not only noscript", () => {
   assert.match(worker, /\.on\("#view", \{ element\(e\) \{ if \(body\) e\.setInnerContent\(body, \{ html: true \}\); \} \}\)/);
 });
+
+test("homepage publishes a real featured-product gallery and brand aliases", () => {
+  assert.match(worker, /const homeCatalog =/);
+  assert.match(worker, /e\.setInnerContent\(homeCatalog, \{ html: true \}\)/);
+  assert.match(worker, /robes pour femme, vêtements, chaussures, montres et accessoires/);
+  assert.match(worker, /alternateName:\["VAlex","VAlex Boutique Haiti"\]/);
+  assert.match(worker, /const imageMeta=featuredImages\.map/);
+});
