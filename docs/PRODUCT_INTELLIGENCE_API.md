@@ -160,17 +160,33 @@ Requires `media:delete` and `products:update`, plus the live `media.manage` perm
 
 Requires `products:publish`. This scope can be issued only to an account that owns a VAlex shop. Delegated partners and Ambassadors can prepare and edit products only within the live shop permissions granted by the owner; they cannot publish on the owner's behalf. Publication still passes through VAlex database guards: the shop must be configured, active and approved, the description must meet VAlex's language rule, at least one photo must be approved, and shipping/price constraints must pass.
 
-## Remote MCP
+## Remote MCP — personal connection required
 
-Endpoint: `POST /mcp`
+Each API key has its own MCP URL. The URL contains the key record's public UUID (`metadata.id` returned when the key is created); the UUID is an identifier, not a password.
 
-URL for MCP clients that support remote HTTP servers:
+Personal endpoint:
 
-`https://valexboutique.store/api/product/mcp`
+`POST /mcp/{key_id}`
 
-Authentication header:
+The dashboard shows the exact URL for each active key:
 
-`x-valex-api-key: vax_live_YOUR_KEY`
+`https://valexboutique.store/api/product/mcp/{key_id}`
+
+Authentication is mandatory on every request:
+
+`Authorization: Bearer vax_live_YOUR_KEY`
+
+The server validates the API key, then verifies that the key's database ID exactly matches `{key_id}` in the URL. A valid key used with another key's URL is rejected. The URL alone grants no access. The old shared endpoint `POST /mcp` returns `410 personal_connection_required` and cannot be used as a shared connector. Each API key is bound to the VAlex account that created it, has independent scopes, expiry, rate limiting and revocation, and cannot act with another user's credentials.
+
+### Connect Claude
+
+1. In VAlex, sign in to the account that owns the shop (or the partner account that has been granted the required live shop permissions). Open **Espace partenaires → Connexions IA**.
+2. Create a separate key for this Claude connection. Keep the key private; VAlex reveals it only once. Copy the personal MCP URL shown beside that key.
+3. In Claude, open **Settings → Connectors → Add custom connector** and paste that personal URL.
+4. Choose **API key** authentication. Send it as **Authorization: Bearer** and paste the VAlex key. Claude stores the credential for that connector and sends it in the request header; never put the key in the URL, a prompt, a public repository or a screenshot.
+5. Give Claude only the product permissions it needs. Keep delete and publish permissions disabled unless that account owner deliberately needs them. For publication, the key must belong to the shop owner and VAlex still checks all product, image-moderation, shop and publishing rules.
+
+Do not share one connector key between people. Each person must sign in to their own VAlex account and create their own key and personal URL. For a second AI tool, create a second key so it can be revoked independently.
 
 ### Protocol
 
