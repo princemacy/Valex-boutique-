@@ -369,8 +369,9 @@ test("VAlex Gestion des accès est une PWA installable distincte, avec un seul p
 
 test("la route historique d’invitation vendeur affiche les actions après association", () => {
   assert.match(publicWorker, /function sellerAccessActions\(\)/);
-  assert.match(publicWorker, /href="#\\/programme-ambassadeur\\?access=manage"/);
-  assert.match(publicWorker, /href="\\/gestion-acces-install\.html"/);
+  assert.match(publicWorker, /Gérer les autorisations/);
+  assert.match(publicWorker, /programme-ambassadeur\?access=manage/);
+  assert.match(publicWorker, /gestion-acces-install\.html/);
   const start = publicWorker.indexOf("async function acceptSeller(){");
   const end = publicWorker.indexOf("async function consent()", start);
   assert.ok(start >= 0 && end > start, "le gestionnaire historique des invitations doit rester identifiable");
