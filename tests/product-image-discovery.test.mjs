@@ -102,3 +102,60 @@ test("consensus cannot be declared from many accounts in one shop", () => {
 
   assert.equal(evaluateTermConsensus(observations).verified, false);
 });
+
+
+import { readFileSync } from "node:fs";
+const edge = readFileSync(new URL("../supabase/functions/valex-image-discovery/index.ts", import.meta.url), "utf8");
+const migration = readFileSync(new URL("../supabase/migrations/20261226170000_product_image_discovery.sql", import.meta.url), "utf8");
+const luma = readFileSync(new URL("../site/ai-hub.js", import.meta.url), "utf8");
+
+test("real discovery endpoint covers all actions and keeps provider keys server-side", () => {
+  for (const action of ['"analyze"', '"confirm"', '"enhance"']) assert.ok(edge.includes(action));
+  assert.match(edge, /admin\.rpc\("vault_get"/);
+  assert.match(edge, /https:\/\/pixabay\.com\/api\//);
+  assert.match(edge, /https:\/\/google\.serper\.dev\/images/);
+  assert.match(edge, /rights_state: "unknown_rights"/);
+  assert.match(edge, /daily_search_limit/);
+  assert.match(edge, /createIllustrationPreview/);
+  assert.doesNotMatch(edge, /FLUX|sellerPhotoEdit|three_variants|new_scene/);
+});
+
+test("seller naming is unique per account and consensus requires independent shops", () => {
+  assert.match(migration, /unique \(concept_id, user_id\)/i);
+  assert.match(edge, /total >= 5 && winningShops >= 3 && share >= 0\.7/);
+  assert.match(edge, /already_answered/);
+  assert.match(edge, /status: summary\.verified \? "verified" : "provisional"/);
+});
+
+test("image search data is private, cached and rate-limited", () => {
+  for (const table of [
+    "product_image_concepts",
+    "product_image_term_votes",
+    "product_image_search_cache",
+    "product_image_discovery_usage",
+  ]) assert.ok(migration.includes(table));
+  assert.match(migration, /enable row level security/i);
+  assert.match(migration, /grant all on public\.product_image_search_cache to service_role/i);
+  assert.match(migration, /reserve_product_image_discovery/);
+  assert.match(edge, /24 \* 60 \* 60 \* 1000/);
+});
+
+test("Luma searches first and only invokes the original retoucher after an explicit choice", () => {
+  const searchGate = luma.indexOf("if (assistant.photo && state.photoData && !state.allowPhotoRetouch)");
+  const originalRetouchGate = luma.indexOf("if (assistant.photo && state.allowPhotoRetouch)");
+  const legacyEditor = luma.indexOf("client().functions.invoke(AI_ENDPOINT, { body })");
+  assert.ok(searchGate >= 0);
+  assert.ok(originalRetouchGate > searchGate);
+  assert.ok(legacyEditor > originalRetouchGate);
+  assert.match(luma, /Identifier et rechercher/);
+  assert.match(luma, /Retoucher l’original/);
+  assert.match(luma, /google_serper|google_images|Ouvrir la source|Droits non vérifiés/i);
+});
+
+test("Google results are never treated as licensed or silently imported", () => {
+  assert.match(edge, /license: "Non vérifiée"/);
+  assert.match(edge, /rights_state: "unknown_rights"/);
+  assert.match(edge, /Pixabay Content License/);
+  assert.match(edge, /PHOTO D’ILLUSTRATION/);
+  assert.doesNotMatch(edge, /admin\.from\("product_images"\)\.insert/);
+});
