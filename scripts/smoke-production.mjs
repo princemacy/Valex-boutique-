@@ -1131,7 +1131,7 @@ async function checkProductDetailConsistencyRuntime(browser) {
         delivery: rowValue("Livrezon"),
         payment: rowValue("Peman"),
         pickup: rowValue("Vin pran sou plas"),
-        delay: rowValue("Délai annoncé"),
+        delay: rowValue("Delè anonse"),
         oldStatusButtons: root.querySelectorAll(".actrow #statBtn").length,
         whatsappStatusButtons: root.querySelectorAll("#stBtn").length,
         fakeReviewStars: root.querySelectorAll(".rate__s").length,
@@ -1148,7 +1148,7 @@ async function checkProductDetailConsistencyRuntime(browser) {
       "la fiche doit indiquer le paiement centralisé");
     assert.ok(initial.chips.some((text) => text.includes("Pa gen frè livrezon anplis (0 GDS)")),
       "le badge doit afficher le même tarif que le tableau");
-    assert.ok(initial.chips.some((text) => text.includes("Pas de retour")),
+    assert.ok(initial.chips.some((text) => text.includes("Pa gen retou")),
       "la politique de retour doit être affichée");
     assert.equal(initial.delivery, "Pa gen frè livrezon anplis (0 GDS)",
       "le tableau ne doit pas annoncer un supplément à zéro");
@@ -1171,7 +1171,7 @@ async function checkProductDetailConsistencyRuntime(browser) {
       const button = root.querySelector("#buyNow");
       const bar = root.querySelector(".buybar");
       const quantity = root.querySelector(".qtyrow");
-      return button?.textContent.trim() === "Commander" &&
+      return button?.textContent.trim() === "Kòmande" &&
         bar?.previousElementSibling === quantity &&
         root.querySelectorAll(".dchips").length === 1 &&
         root.querySelectorAll(".rate__s").length === 0;
@@ -1209,7 +1209,7 @@ async function checkProductDetailConsistencyRuntime(browser) {
     });
     await page.waitForFunction(() => {
       const button = document.querySelector("#view #buyNow");
-      return button?.textContent.trim() === "Exemple" && button.disabled;
+      return button?.textContent.trim() === "Egzanp" && button.disabled;
     }, null, { timeout: 5000 });
 
     await page.evaluate(() => {
