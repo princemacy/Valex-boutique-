@@ -563,3 +563,160 @@ async function searchProduct(userId: string, image: string, product: any, concep
   };
 }
 
+async function createIllustrationPreview(userId: string, imageId: number) {
+  const keys = await secrets();
+  if (!Number.isSafeInteger(imageId) || imageId <= 0) throw new RequestError("Identifiant Pixabay invalide.", 400, "invalid_image_id");
+  const lookup = new URL("https://pixabay.com/api/");
+  lookup.searchParams.set("key", keys.pixabay || "");
+  lookup.searchParams.set("id", String(imageId));
+  lookup.searchParams.set("image_type", "photo");
+  const response = await fetch(lookup, { signal: AbortSignal.timeout(15000) });
+  const payload = await response.json().catch(() => ({}));
+  const hit = payload.hits && payload.hits[0];
+  if (!response.ok || !hit || !hit.largeImageURL) throw new RequestError("Cette image Pixabay n’est plus disponible.", 404, "image_missing");
+  let source: URL;
+  try { source = new URL(hit.largeImageURL); } catch (_) { throw new RequestError("URL source invalide.", 422, "source_invalid"); }
+  if (source.protocol !== "https:" || !["pixabay.com", "cdn.pixabay.com"].includes(source.hostname)) {
+    throw new RequestError("Domaine source non autorisé.", 422, "source_blocked");
+  }
+  const download = await fetch(source, { signal: AbortSignal.timeout(18000) });
+  if (!download.ok || !download.body) throw new RequestError("Le téléchargement temporaire de l’image a échoué.", 502, "download_failed");
+  const finalUrl = new URL(download.url);
+  if (finalUrl.protocol !== "https:" || !["pixabay.com", "cdn.pixabay.com"].includes(finalUrl.hostname)) {
+    throw new RequestError("Redirection vers un domaine non autorisé.", 422, "redirect_blocked");
+  }
+  const mime = (download.headers.get("content-type") || "").split(";")[0].toLowerCase();
+  if (!["image/jpeg", "image/png", "image/webp"].includes(mime)) throw new RequestError("Format d’image non pris en charge.", 415, "bad_mime");
+  const reader = download.body.getReader(), chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      total += part.value.byteLength;
+      if (total > MAX_BYTES) { await reader.cancel(); throw new RequestError("L’image dépasse la limite de préparation.", 413, "image_too_large"); }
+      chunks.push(part.value);
+    }
+  } finally { try { reader.releaseLock(); } catch (_) {} }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const part of chunks) { bytes.set(part, offset); offset += part.byteLength; }
+  let sourceImage;
+  try { sourceImage = await Image.decode(bytes, { maxPixels: 25000000 }); }
+  catch (_) { throw new RequestError("Pixabay a renvoyé une image illisible.", 422, "decode_failed"); }
+  const scale = Math.min(1, 1600 / Math.max(sourceImage.width, sourceImage.height));
+  if (scale < 1) sourceImage.resize({
+    width: Math.max(1, Math.round(sourceImage.width * scale)),
+    height: Math.max(1, Math.round(sourceImage.height * scale)),
+  });
+  sourceImage.brightness(1.035).contrast(1.025).sharpen({ amount: 0.12, radius: 1 });
+  const width = sourceImage.width, height = sourceImage.height, band = Math.max(44, Math.round(width * 0.05));
+  const canvas = new Image(width, height + band);
+  canvas.fill(0xfffcf7ff);
+  canvas.composite(sourceImage, { x: 0, y: 0 });
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + band + '">' +
+    '<rect width="100%" height="100%" fill="#151515"/><rect width="5" height="100%" fill="#d6ad52"/>' +
+    '<text x="24" y="' + Math.round(band * 0.67) + '" fill="#fff" font-size="' + Math.max(14, Math.round(band * 0.34)) + '" font-family="sans-serif" font-weight="700">PHOTO D’ILLUSTRATION • VALEX</text></svg>';
+  canvas.composite(await Image.renderSVG(svg), { x: 0, y: height });
+  const output = await canvas.encodePNG();
+  if (output.byteLength > 5 * 1024 * 1024) throw new RequestError("Aperçu préparé trop volumineux.", 413, "preview_too_large");
+  const path = userId + "/" + crypto.randomUUID() + ".png";
+  const storage = admin.storage.from("ai-private-media");
+  const saved = await storage.upload(path, output, { contentType: "image/png", upsert: false });
+  if (saved.error) throw new Error("Enregistrement privé impossible.");
+  const signed = await storage.createSignedUrl(path, 3600);
+  if (signed.error || !signed.data?.signedUrl) {
+    await storage.remove([path]);
+    throw new Error("Aperçu privé indisponible.");
+  }
+  return {
+    preview_url: signed.data.signedUrl,
+    expires_in: 3600,
+    source: {
+      provider: "Pixabay", image_id: imageId,
+      creator: cleanText(hit.user, 100), page_url: cleanText(hit.pageURL, 1000),
+      license: "Pixabay Content License",
+    },
+    note: "Aperçu d’illustration optimisé et étiqueté. Une retouche de lumière ne prouve pas que l’image montre le modèle exact vendu.",
+  };
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors(req) });
+  if (req.method !== "POST") return respond(req, { error: "Méthode non autorisée." }, 405);
+  try {
+    const match = (req.headers.get("authorization") || "").match(/^Bearer\s+(.+)$/i);
+    const token = match && match[1] ? match[1].trim() : "";
+    if (!token) return respond(req, { error: "Connectez-vous à VAlex." }, 401);
+    const auth = await admin.auth.getUser(token);
+    if (auth.error || !auth.data.user) return respond(req, { error: "Session VAlex invalide." }, 401);
+    const user = auth.data.user;
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") return respond(req, { error: "Requête invalide." }, 400);
+    const action = cleanText(body.action, 40);
+    if (!["analyze", "confirm", "enhance"].includes(action)) return respond(req, { error: "Action inconnue." }, 400);
+    const shop = await resolveShop(user.id);
+    if (!shop) return respond(req, { error: "Une boutique active ou une autorisation de gestion des photos est nécessaire." }, 403);
+
+    if (action === "enhance") {
+      return respond(req, await createIllustrationPreview(user.id, Number(body.image_id)));
+    }
+
+    const image = cleanImage(body.image);
+    const productDescription = cleanText(body.description, 500);
+    const keys = await secrets();
+    const visionKey = keys.gemini || keys.gemini_old;
+    if (!visionKey) throw new RequestError("Le moteur de reconnaissance visuelle n’est pas configuré.", 503, "vision_not_configured");
+    const product = await identifyProduct(image, productDescription, visionKey);
+    const concept = await findConcept(product);
+    const votes = await loadVotes(concept.id);
+    const ownVote = await admin.from("product_image_term_votes").select("selected_term,other_names")
+      .eq("concept_id", concept.id).eq("user_id", user.id).maybeSingle();
+    const summary = summarizeVotes(votes);
+
+    if (action === "analyze" && !ownVote.data && !summary.verified) {
+      const suggestion = summary.canonical_term || concept.canonical_term || product.canonical_name;
+      return respond(req, {
+        status: "needs_confirmation",
+        concept_id: concept.id,
+        product,
+        suggested_term: suggestion,
+        known_aliases: summary.aliases,
+        consensus: summary,
+        question: "Est-ce bien « " + suggestion + " » ? Quels autres noms utilisez-vous pour ce produit ?",
+      });
+    }
+
+    if (action === "confirm") {
+      if (cleanText(body.concept_id, 80) !== concept.id) {
+        throw new RequestError("La confirmation ne correspond pas à cette photo. Relancez l’analyse.", 409, "concept_mismatch");
+      }
+      const chosen = cleanText(body.selected_term || product.canonical_name, 120);
+      if (chosen.length < 2) throw new RequestError("Indiquez le nom utilisé pour ce produit.", 400, "term_required");
+      const names = unique(String(body.other_names || "").split(/[,;\n\r]+/)
+        .filter((item) => normalizeProductTerm(item) !== normalizeProductTerm(chosen)), 8);
+      const saved = await saveVote(user.id, shop.id, concept.id, chosen, names);
+      const refreshed = await admin.from("product_image_concepts")
+        .select("id,concept_key,product_type,brand,model,canonical_term,aliases,status")
+        .eq("id", concept.id).single();
+      if (refreshed.error || !refreshed.data) throw new Error("Le dictionnaire n’a pas pu être actualisé.");
+      const results = await searchProduct(user.id, image, product, refreshed.data);
+      return respond(req, {
+        status: "results",
+        confirmation_saved: !saved.already_answered,
+        already_answered: saved.already_answered,
+        consensus: saved.summary,
+        ...results,
+      });
+    }
+
+    const results = await searchProduct(user.id, image, product, concept);
+    return respond(req, { status: "results", ...results });
+  } catch (error) {
+    if (error instanceof RequestError) return respond(req, { error: error.message, code: error.code }, error.status);
+    return respond(req, {
+      error: cleanText((error as Error).message || "Recherche indisponible.", 240),
+      code: "image_discovery_unavailable",
+    }, 503);
+  }
+});
