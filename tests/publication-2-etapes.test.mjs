@@ -104,7 +104,7 @@ test("la nouvelle version du formulaire et du cache PWA est synchronisée", () =
   const embedded = read("site/_worker.js");
   assert.ok(html.includes("/publication-2-etapes.js?v=20261225-background-publish1"));
   assert.ok(worker.includes("/publication-2-etapes.js?v=20261225-background-publish1"));
-  assert.match(worker, /valex-static-v108/);
+  assert.match(worker, /valex-static-v109/);
   const start = embedded.indexOf("const VALEX_SW_SOURCE=");
   const end = embedded.indexOf(";" + String.fromCharCode(10) + String.fromCharCode(10) + "/* R2 video pipeline", start);
   assert.ok(start >= 0 && end > start);
