@@ -181,10 +181,11 @@ test("shop discovery exposes only authorized shops and scoped capabilities throu
 });
 
 test("each remote MCP connection is personal to one API key and the shared endpoint is disabled", () => {
-  assert.match(api, /const personalMcpMatch=p\.match\(\/\^\\\/mcp\\\/\(\[0-9a-f-\]\{36\}\)\$\/i\)/);
+  assert.ok(api.includes("const personalMcpMatch=p.match(/^\\/mcp\\/([0-9a-f-]{36})$/i);"));
+  assert.ok(api.includes("String(a.key.id).toLowerCase()!==personalMcpMatch[1].toLowerCase()"));
   assert.match(api, /personal_connection_mismatch/);
   assert.match(api, /personal_connection_required/);
-  assert.match(api, /a\.key\.id\)\.toLowerCase\(\)!==personalMcpMatch\[1\]\.toLowerCase\(\)/);
+  assert.ok(api.includes("return fail(\"Les adresses MCP partagées sont désactivées. Créez une connexion personnelle dans votre compte VAlex.\",410,\"personal_connection_required\",o)"));
   assert.match(api, /keyAuth\(r,\[\"mcp:products:read\"/);
   assert.match(dashboard, /personalMcpUrl\(k\.id\)/);
   assert.match(dashboard, /personalMcpUrl\(result\.metadata && result\.metadata\.id\)/);
