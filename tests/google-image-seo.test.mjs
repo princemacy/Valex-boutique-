@@ -81,3 +81,11 @@ test("product structured data declares the real condition from the public catalo
 test("all server-rendered public catalog pages allow large image previews", () => {
   assert.match(worker, /name="robots" content="index,follow,max-image-preview:large"/);
 });
+
+const sellerForm = readFileSync(new URL("../site/publication-2-etapes.js", import.meta.url), "utf8");
+
+test("seller publication encourages descriptive titles and useful product photo galleries", () => {
+  assert.match(sellerForm, /4 à 6 photos nettes/);
+  assert.match(sellerForm, /type de produit, marque si elle est authentique, couleur ou modèle/);
+  assert.match(sellerForm, /d\.imgs\.length < 8/);
+});
