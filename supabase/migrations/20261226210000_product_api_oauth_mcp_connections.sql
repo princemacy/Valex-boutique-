@@ -319,6 +319,53 @@ AS $function$
   LIMIT 1;
 $function$;
 
+-- Revoking an OAuth connection in VAlex must also revoke the Supabase
+-- OAuth grant so refresh-token exchange cannot silently re-authorize it.
+CREATE OR REPLACE FUNCTION public.valex_product_api_key_revoke(
+  p_owner_id uuid,
+  p_key_id uuid
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, private
+AS $function$
+DECLARE
+  v_count integer;
+  v_client_id uuid;
+BEGIN
+  SELECT k.oauth_client_id
+    INTO v_client_id
+  FROM private.product_api_keys k
+  WHERE k.id=p_key_id
+    AND k.owner_id=p_owner_id
+    AND k.revoked_at IS NULL
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RETURN false;
+  END IF;
+
+  UPDATE private.product_api_keys
+  SET revoked_at=now()
+  WHERE id=p_key_id
+    AND owner_id=p_owner_id
+    AND revoked_at IS NULL;
+
+  GET DIAGNOSTICS v_count=ROW_COUNT;
+
+  IF v_count=1 AND v_client_id IS NOT NULL THEN
+    UPDATE auth.oauth_consents
+    SET revoked_at=coalesce(revoked_at,now())
+    WHERE client_id=v_client_id
+      AND user_id=p_owner_id
+      AND revoked_at IS NULL;
+  END IF;
+
+  RETURN v_count=1;
+END;
+$function$;
+
 CREATE OR REPLACE FUNCTION public.valex_product_api_key_list(p_owner_id uuid)
 RETURNS jsonb
 LANGUAGE sql
@@ -341,6 +388,9 @@ AS $function$
   FROM private.product_api_keys k
   WHERE k.owner_id=p_owner_id;
 $function$;
+
+REVOKE ALL ON FUNCTION public.valex_product_api_key_revoke(uuid,uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.valex_product_api_key_revoke(uuid,uuid) TO service_role;
 
 REVOKE ALL ON FUNCTION public.valex_product_api_oauth_connection_activate(uuid,text,text,boolean,boolean) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.valex_product_api_oauth_key_lookup(uuid,uuid) FROM PUBLIC, anon, authenticated;
