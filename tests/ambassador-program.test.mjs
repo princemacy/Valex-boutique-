@@ -322,7 +322,7 @@ test("le propriétaire peut augmenter et réduire les droits déjà accordés da
   assert.match(account, /Modifier les autorisations/);
   assert.match(account, /requestedPermissions/);
   assert.match(account, /#/);
-  assert.match(accessManagementMigration, /requested\.requested_permissions/);
+  assert.match(accessManagementMigration, /CREATE OR REPLACE FUNCTION public\\.influencer_shop_access_adjust/);\n  assert.match(accessManagementMigration, /requested\\.requested_permissions/);
   assert.match(accessManagementMigration, /owner_id = \(SELECT auth\.uid\(\)\)/i);
   assert.match(accessManagementMigration, /REVOKE ALL ON FUNCTION public\.influencer_seller_access_management_list\(uuid\) FROM PUBLIC, anon/i);
   assert.match(accessManagementMigration, /GRANT EXECUTE ON FUNCTION public\.influencer_seller_access_management_list\(uuid\) TO authenticated/i);
@@ -363,7 +363,7 @@ test("l’écran après association permet d’ouvrir et d’installer le gestio
   assert.match(account, /Aucun accès n’est actif avant votre accord explicite/);
   assert.match(account, /manageAccess\.href = "#\/gestion-acces"/);
   assert.match(account, /installAccess\.href = "\/gestion-acces-install\.html"/);
-  assert.match(account, /className/);
+  assert.match(account, /valex-access-management-page/);\n  assert.match(account, /if \\(!accessOnly\\) \\{\\s*const result = await client\\.from\\("influencer_ambassador_applications"\\)/);
 });
 
 test("les invitations inconnues saluent le destinataire sans lui attribuer un faux rôle", () => {
