@@ -106,7 +106,11 @@ test("toucher la barre de recherche ne déclenche pas à lui seul une navigation
   const explore=html.slice(html.indexOf("async explore(){"),html.indexOf("async rayon(slug){"));
   assert.doesNotMatch(home+explore, /addEventListener\('focus',[\s\S]{0,140}go\('#\/recherche/);
   assert.doesNotMatch(search, /input\.focus\(\)/);
-  assert.match(html, /searchHead\(\)[\s\S]*?sbarInput[\s\S]*?event\.key==='Enter'/);
+  const headerSearch=html.slice(html.indexOf("function searchHead(){"),html.indexOf("\n}",html.indexOf("function searchHead(){")));
+  assert.match(headerSearch, /<button class="sbar" id="sbar">/);
+  assert.match(headerSearch, /\$\('#sbar'\)\.onclick=\(\)=>go\('#\/recherche'\)/);
+  assert.doesNotMatch(headerSearch, /<label class="sbar sbar--input"|sbarInput/);
+  assert.doesNotMatch(css, /\.sbar--input/);
 });
 
 test("la page catégories réutilise le catalogue et ne recharge pas au changement de rayon", () => {
