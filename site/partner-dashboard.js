@@ -1042,7 +1042,7 @@
     const body = card(host, "Connecter un assistant IA", "Autorisez un outil à retrouver vos produits ou à préparer des fiches pour les boutiques auxquelles vous avez accès.");
     const API = "/api/product";
     const MCP_ORIGIN = "https://valexboutique.store";
-    const oauthMcpUrl = MCP_ORIGIN + API + "/mcp";
+    const oauthMcpUrl = MCP_ORIGIN + "/api/product/mcp";
     const personalMcpUrl = keyId => MCP_ORIGIN + API + "/mcp/" + encodeURIComponent(String(keyId || ""));
     const oauthCard = card(body, "Connexion OAuth — recommandée", "Connectez un assistant compatible OAuth et MCP sans copier de clé API.");
     const oauthDetails = add(oauthCard, el("div", null, "partner-api-endpoints"));
