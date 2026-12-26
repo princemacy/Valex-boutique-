@@ -302,7 +302,11 @@ test("OAuth consent page authenticates an existing VAlex user and never displays
   assert.match(consentScript, /denyAuthorization/);
   assert.match(consentScript, /signInWithPassword/);
   assert.match(consentScript, /authorization_id/);
-  assert.match(consentScript, /Adresse de retour demandée/);
+  assert.match(consentScript, /maskAccountEmail/);
+  assert.match(consentScript, /describeIdentityScopes/);
+  assert.match(consentScript, /client-domain/);
+  assert.match(consentPage, /Vérifier l’adresse de retour/);
+  assert.doesNotMatch(consentScript, /requestedScope.*join\(", "\)/);
   assert.match(consentScript, /allow_create/);
   assert.match(consentScript, /allow_publish/);
   assert.match(consentScript, /redirectToAssistant/);

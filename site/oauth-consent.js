@@ -46,24 +46,61 @@
     if (error) return null;
     return data?.user || null;
   };
+  const maskAccountEmail = (email) => {
+    if (typeof email !== "string" || !email.includes("@")) return "Compte VAlex connecté";
+    const [local, domain] = email.split("@");
+    const visible = local.length < 3
+      ? (local[0] || "") + "•••"
+      : local[0] + "•••" + local.slice(-1);
+    return "Compte : " + visible + "@" + domain;
+  };
+
+  const describeIdentityScopes = (scopeString) => {
+    const scopes = String(scopeString || "").split(/\s+/).filter(Boolean);
+    const details = [];
+    if (scopes.includes("email")) details.push("l’adresse e-mail associée à ce compte est transmise à l’application");
+    if (scopes.includes("offline_access")) details.push("la connexion peut être maintenue jusqu’à sa révocation");
+    const known = new Set(["email", "offline_access"]);
+    const extra = scopes.filter((scope) => !known.has(scope));
+    if (extra.length) details.push("des informations de compte supplémentaires sont demandées");
+    if (!details.length) return "Vérifiez que vous avez lancé cette demande depuis l’application attendue.";
+    return details.join(" ; ") + ". Les droits sur vos boutiques sont listés séparément ci-dessous.";
+  };
+
   const showConsentDetails = (details, alreadyApproved = false) => {
     const name = details?.client?.name || details?.client_name || "Assistant IA";
     byId("client-name").textContent = name;
+
     const redirect = details?.redirect_uri;
     const redirectNode = byId("client-redirect");
+    const redirectDetails = byId("redirect-details");
+    const domainNode = byId("client-domain");
     if (redirect) {
-      redirectNode.textContent = "Adresse de retour demandée : " + redirect;
-      redirectNode.classList.remove("hidden");
+      try {
+        const parsed = new URL(redirect);
+        const domain = parsed.hostname.replace(/^www\./i, "");
+        domainNode.textContent = domain;
+        domainNode.classList.remove("hidden");
+        redirectNode.textContent = parsed.toString();
+        redirectDetails.classList.remove("hidden");
+      } catch {
+        domainNode.textContent = "Destination à vérifier";
+        domainNode.classList.remove("hidden");
+        redirectNode.textContent = "";
+        redirectDetails.classList.add("hidden");
+      }
     } else {
-      redirectNode.classList.add("hidden");
+      domainNode.textContent = "";
+      domainNode.classList.add("hidden");
       redirectNode.textContent = "";
+      redirectDetails.classList.add("hidden");
     }
+
     const requestedScope = typeof details?.scope === "string" ? details.scope :
       (typeof details?.requested_scope === "string" ? details.requested_scope : "");
-    const scope = requestedScope.split(/\s+/).filter(Boolean);
     byId("client-scope").textContent = alreadyApproved
-      ? "L’identité de cet assistant a déjà été autorisée par Supabase. VAlex vous demande maintenant de confirmer les droits sur vos boutiques."
-      : "Demande d’identité : " + (scope.length ? scope.join(", ") : "openid") + ". Les permissions VAlex ci-dessous sont contrôlées séparément.";
+      ? "La connexion d’identité a déjà été autorisée. Vérifiez les accès VAlex ci-dessous."
+      : describeIdentityScopes(requestedScope);
     show("consent");
   };
   const connectionStatus = async () => {
@@ -119,7 +156,7 @@
       show("login");
       return;
     }
-    byId("account-email").textContent = user.email || "Compte VAlex connecté";
+    byId("account-email").textContent = maskAccountEmail(user.email);
     const { data, error } = await client.auth.oauth.getAuthorizationDetails(authorizationId);
     if (error || !data) throw new Error(error?.message || "Cette demande d’autorisation est invalide ou expirée.");
     if (Object.prototype.hasOwnProperty.call(data, "authorization_id")) {
