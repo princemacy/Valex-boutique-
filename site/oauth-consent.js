@@ -2,7 +2,7 @@
   "use strict";
 
   const SUPABASE_URL = "https://amigpgmtbyfobbcjlave.supabase.co";
-  const SUPABASE_PUBLIC_KEY = "sb_publishable_OVLKYU3-9c_t_3UwY92UzQ_kxd1Z63Q";
+  const SUPABASE_PUBLIC_KEY = "sb_publishable_OVLKYU3-9c-t_3UwY92UzQ_kxd1Z63Q";
   const API = "/api/product/oauth/connection";
   const params = new URLSearchParams(window.location.search);
   const authorizationId = params.get("authorization_id") || "";
