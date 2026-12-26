@@ -59,6 +59,7 @@ BEGIN
     OR p_key_hash !~ '^[a-f0-9]{64}$'
     OR p_allow_create IS NULL
     OR p_allow_publish IS NULL
+    OR (p_allow_publish AND NOT p_allow_create)
   THEN
     RAISE EXCEPTION 'Paramètres de connexion OAuth invalides.' USING ERRCODE='22023';
   END IF;
