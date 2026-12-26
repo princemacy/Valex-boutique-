@@ -616,6 +616,7 @@ if(personalMcpMatch&&r.method==="POST"){
  return await mcp(r,{...a.key,raw_key:bearer(r)||r.headers.get("x-valex-api-key")||""},o)
 }
 const isMcpEndpoint=p==="/mcp"||/^\/mcp\/[0-9a-f-]{36}$/i.test(p);
+if(p==="/mcp"&&(r.method==="GET"||r.method==="HEAD"))return out({error:{message:"Une autorisation OAuth ou une clé API personnelle est requise.",code:"oauth_authorization_required"}},401,o,oauthChallenge());
 if(isMcpEndpoint&&r.method==="GET")return new Response(null,{status:405,headers:{...cors(o),"Allow":"POST, OPTIONS"}});
 if(isMcpEndpoint&&r.method!=="POST"&&r.method!=="OPTIONS")return new Response(null,{status:405,headers:{...cors(o),"Allow":"POST, OPTIONS"}});
 if(p==="/mcp"&&r.method==="POST"){
