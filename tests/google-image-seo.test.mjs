@@ -5,7 +5,7 @@ import test from "node:test";
 const worker = readFileSync(new URL("../site/_worker.js", import.meta.url), "utf8");
 
 test("public product pages expose every approved catalogue image in crawlable HTML", () => {
-  assert.match(worker, /select=id,title,description,min_price_cents,cover_path,image_paths/);
+  assert.match(worker, /select=id,title,description,condition,min_price_cents,cover_path,image_paths/);
   assert.match(worker, /const imageUrls = \[\.\.\.new Set\(\(Array\.isArray\(p\.image_paths\)/);
   assert.match(worker, /<figure><img src=/);
   assert.match(worker, /alt=.*vue/);
