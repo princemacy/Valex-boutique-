@@ -1004,7 +1004,7 @@ async function checkProductCompositionStability(browser) {
 
 async function checkProductDetailConsistencyRuntime(browser) {
   const workerSource = readFileSync(new URL("../site/_worker.js", import.meta.url), "utf8");
-  const runtimeMatch = workerSource.match(/const productDetailConsistencyRuntime = ("(?:\\\\.|[^"])*");/);
+  const runtimeMatch = workerSource.match(/const productDetailConsistencyRuntime = ("(?:\\.|[^"])*");/);
   assert.ok(runtimeMatch, "le runtime de cohérence produit doit être présent dans le Worker");
   const runtime = JSON.parse(runtimeMatch[1]);
 
