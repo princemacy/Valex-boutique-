@@ -205,7 +205,7 @@ test("product integrations exclude private account, customer and finance fields"
   assert.doesNotMatch(shopList, /'owner_id'|'email'|'phone'|'address'|'wallet'|'bank'|'payment'|'customer/i);
 
   const lookupStart = api.indexOf("async function lookup(");
-  const lookupEnd = api.indexOf("\\nasync function keys(", lookupStart);
+  const lookupEnd = api.indexOf("\nasync function keys(", lookupStart);
   assert.ok(lookupStart >= 0 && lookupEnd > lookupStart);
   const lookup = api.slice(lookupStart, lookupEnd);
   assert.match(lookup, /shop:\{name:shop\.name,slug:shop\.slug/);
