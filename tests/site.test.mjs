@@ -3379,3 +3379,22 @@ test("la fiche produit unifie paiement, livraison, retour et action de commande"
     assert.ok(runtime.includes(required), "règle manquante dans la fiche produit : " + required);
   }
 });
+
+
+test("OAuth consent page is served securely and protected-resource metadata is routed to Supabase", () => {
+  const worker = readSite("_worker.js");
+  const consent = readSite("oauth-consent.html");
+  const script = readSite("oauth-consent.js");
+  assert.match(worker, /\.well-known\/oauth-protected-resource/);
+  assert.match(worker, /oauth-consent\.html/);
+  assert.match(worker, /Cache-Control", "no-store, private, max-age=0"/);
+  assert.match(consent, /name="referrer" content="no-referrer"/);
+  assert.match(consent, /name="robots" content="noindex,nofollow"/);
+  assert.match(consent, /@supabase\/supabase-js@2\.119\.0/);
+  assert.match(consent, /integrity="sha384-/);
+  assert.match(script, /getAuthorizationDetails/);
+  assert.match(script, /approveAuthorization/);
+  assert.match(script, /denyAuthorization/);
+  assert.match(script, /credentials: "omit"/);
+  assert.doesNotMatch(script, /console\.log\([^)]*access_token|console\.log\([^)]*refresh_token/);
+});
