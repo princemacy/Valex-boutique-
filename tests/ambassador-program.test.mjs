@@ -321,8 +321,11 @@ test("le propriétaire peut augmenter et réduire les droits déjà accordés da
   assert.match(account, /influencer_shop_access_revoke/);
   assert.match(account, /Modifier les autorisations/);
   assert.match(account, /requestedPermissions/);
-  assert.match(account, /#/);
-  assert.match(accessManagementMigration, /CREATE OR REPLACE FUNCTION public\\.influencer_shop_access_adjust/);\n  assert.match(accessManagementMigration, /requested\\.requested_permissions/);
+  assert.match(account, /edit\.disabled = requestedPermissions\.length === 0/);
+  assert.match(accessManagementMigration, /CREATE OR REPLACE FUNCTION public\.influencer_shop_access_adjust/);
+  assert.match(accessManagementMigration, /requested\.requested_permissions/);
+  assert.match(accessManagementMigration, /v_request\.seller_id <> v_user/);
+  assert.match(accessManagementMigration, /v_request\.status <> 'approved'/);
   assert.match(accessManagementMigration, /owner_id = \(SELECT auth\.uid\(\)\)/i);
   assert.match(accessManagementMigration, /REVOKE ALL ON FUNCTION public\.influencer_seller_access_management_list\(uuid\) FROM PUBLIC, anon/i);
   assert.match(accessManagementMigration, /GRANT EXECUTE ON FUNCTION public\.influencer_seller_access_management_list\(uuid\) TO authenticated/i);
@@ -335,6 +338,7 @@ test("la migration et le smoke test protègent la frontière des droits d'origin
   assert.match(smoke, /droit non demandé a été accepté/);
   assert.match(smoke, /influencer_seller_access_management_list/);
   assert.match(smoke, /La réduction des droits n’a pas été enregistrée/);
+  assert.match(smoke, /Un partenaire a consulté la gestion privée du propriétaire/);
 });
 
 test("VAlex Gestion des accès est une PWA installable distincte, avec un seul point d’entrée", () => {
@@ -346,24 +350,28 @@ test("VAlex Gestion des accès est une PWA installable distincte, avec un seul p
   assert.equal(accessManifest.display, "standalone");
   assert.match(accessInstallPage, /gestion-acces\.webmanifest/);
   assert.match(accessInstallPage, /gestion-acces-install\.js/);
+  assert.match(accessInstallPage, /name="robots" content="noindex,nofollow"/);
   assert.match(accessInstallScript, /beforeinstallprompt/);
   assert.match(accessInstallScript, /appinstalled/);
   assert.match(accessStartPage, /gestion-acces\.webmanifest/);
-  assert.match(accessStartScript, /#\/gestion-acces/);
+  assert.match(accessStartScript, /#\/programme-ambassadeur\?access=manage/);
   assert.match(serviceWorker, /valex-static-v107/);
   assert.match(serviceWorker, /gestion-acces-install\.html/);
   assert.match(serviceWorker, /gestion-acces\.webmanifest/);
   assert.match(publicWorker, /valex-static-v107/);
   assert.match(publicWorker, /gestion-acces-install\.html/);
+  assert.match(publicWorker, /account-programs\.js\?v=20261226-access-manager1/);
   assert.match(account, /gestion-acces-install\.html/);
-  assert.match(account, /#\/gestion-acces/);
+  assert.match(account, /accessManagementRoute/);
+  assert.match(account, /access=manage/);
 });
 
-test("l’écran après association permet d’ouvrir et d’installer le gestionnaire sans ouvrir de droits", () => {
+test("l’écran après association ouvre le gestionnaire sans accorder de droits", () => {
   assert.match(account, /Aucun accès n’est actif avant votre accord explicite/);
-  assert.match(account, /manageAccess\.href = "#\/gestion-acces"/);
+  assert.match(account, /manageAccess\.href = "#\/programme-ambassadeur\?access=manage"/);
   assert.match(account, /installAccess\.href = "\/gestion-acces-install\.html"/);
-  assert.match(account, /valex-access-management-page/);\n  assert.match(account, /if \\(!accessOnly\\) \\{\\s*const result = await client\\.from\\("influencer_ambassador_applications"\\)/);
+  assert.match(account, /valex-access-management-page/);
+  assert.match(account, /if \(!accessOnly\) \{\s*const result = await client\.from\("influencer_ambassador_applications"\)/);
 });
 
 test("les invitations inconnues saluent le destinataire sans lui attribuer un faux rôle", () => {
