@@ -42,3 +42,12 @@ test("homepage publishes a real featured-product gallery and brand aliases", () 
   assert.match(worker, /"alternateName":\["VAlex","VAlex Boutique Haiti"\]/);
   assert.match(worker, /const imageMeta=featuredImages\.map/);
 });
+
+test("public product images use the VAlex host and a bucket-allowlisted proxy", () => {
+  assert.match(worker, /const img = \(bucket, p, origin = ""\)/);
+  assert.match(worker, /\/media\/public\//);
+  assert.match(worker, /u\.pathname\.startsWith\("\/media\/public\/"\)/);
+  assert.match(worker, /new Set\(\["product-images", "shop-logos"\]\)/);
+  assert.match(worker, /\/storage\/v1\/object\/public\/\W*\+ bucket/);
+  assert.match(worker, /image\/jpeg.*image\/png.*image\/webp/s);
+});
