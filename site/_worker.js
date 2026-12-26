@@ -369,6 +369,7 @@ function inject(res, { title, desc, image, url, jsonld, body, hash }) {
     .on('meta[name="theme-color"]', { element(e) { e.setAttribute("content", "#FFFFFF"); } })
 
     .on("head", { element(e) { e.append(head + BRAND_CSS + UI_CSS + LAUNCH_CSS + VALEX_FINAL_CSS + '<script defer src="/va-brand.js"></script><script defer src="/va-enhancements.js"></script><script defer src="/legal-redirect.js"></script><script type="module" src="/influencer-program.js?v=20261206-safe"></script>' + VALEX_FEATURE_MODULES, { html: true }); } })
+    .on("#view", { element(e) { if (body) e.setInnerContent(body, { html: true }); } })
     .on("body", { element(e) { e.prepend(`<noscript><main style="font-family:sans-serif;padding:16px">${body}</main></noscript>`, { html: true }); } })
     .transform(res);
 }
@@ -1144,7 +1145,7 @@ export default {
     const page = async () => stripLegacySkeletonStyles(await env.ASSETS.fetch(new Request(new URL("/", u), req)));
     let m;
     if ((m = u.pathname.match(/^\/p\/([0-9a-f-]{36})\/?$/))) {
-      const found = await restOne(`catalog_products?id=eq.${m[1]}&is_demo=eq.false&select=id,title,description,min_price_cents,cover_path,shop_name,shop_slug,shop_city,total_stock,category_label`);
+      const found = await restOne(`catalog_products?id=eq.${m[1]}&is_demo=eq.false&select=id,title,description,min_price_cents,cover_path,image_paths,shop_name,shop_slug,shop_city,total_stock,category_label,category_slug,rayon_slug,audience`);
       if (!found.ok) {
         const id=m[1], url=`${u.origin}/p/${id}`, title="Produit — VAlex Boutique";
         const fallback=await secure(inject(await page(),{title,desc:"Les détails de ce produit sont momentanément indisponibles. Le lien reste valide.",url,hash:`#/produit/${id}`,jsonld:{"@context":"https://schema.org","@type":"WebPage",name:title,url},body:"<h1>Produit momentanément indisponible</h1><p>Actualisez la page pour réessayer.</p>"}));
@@ -1153,13 +1154,21 @@ export default {
       }
       const p = found.item;
       if (!p) return secure(errorPage(404, u.origin));
-      const image = img("product-images", p.cover_path), url = `${u.origin}/p/${p.id}`;
-      const desc = `${gds(p.min_price_cents)} · ${p.shop_name}${p.shop_city ? " à " + p.shop_city : ""}. ${(p.description || "").slice(0, 140)}`;
-      const jsonld = { "@context": "https://schema.org", "@type": "Product", name: p.title, description: p.description || p.title, image: image ? [image] : undefined, category: p.category_label,
-        brand: { "@type": "Brand", name: p.shop_name },
+      const imageUrls = [...new Set((Array.isArray(p.image_paths) ? p.image_paths : []).map(path => img("product-images", path)).filter(Boolean))];
+      const image = imageUrls[0] || img("product-images", p.cover_path);
+      if (image && !imageUrls.includes(image)) imageUrls.unshift(image);
+      const url = u.origin + "/p/" + p.id;
+      const categoryUrl = p.category_slug ? u.origin + "/categorie/" + p.category_slug : null;
+      const desc = (p.title + " — " + (p.category_label || "Produit") + " disponible sur VAlex Boutique en Haïti. " + p.shop_name + (p.shop_city ? " à " + p.shop_city : "") + ". " + (p.description || "")).slice(0, 300);
+      const productImagesHtml = imageUrls.map((src, index) =>
+        '<figure><img src="' + esc(src) + '" alt="' + esc(p.title) + (index ? " — vue " + (index + 1) : "") + '" title="' + esc(p.title) + '" width="640" loading="' + (index < 2 ? "eager" : "lazy") + '" decoding="async"><figcaption>' + esc(p.title) + (index ? " — autre vue " + (index + 1) : "") + '</figcaption></figure>'
+      ).join("");
+      const jsonld = { "@context": "https://schema.org", "@type": "Product", name: p.title, description: p.description || p.title, image: imageUrls.length ? imageUrls : undefined, category: p.category_label, mainEntityOfPage: { "@type": "WebPage", "@id": url },
         offers: { "@type": "Offer", url, priceCurrency: "HTG", price: Math.round((p.min_price_cents || 0) / 100), availability: (p.total_stock || 0) > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock", seller: { "@type": "Organization", name: p.shop_name } } };
-      const out = await secure(inject(await page(), { title: `${p.title} — ${gds(p.min_price_cents)} | VAlex`, desc, image, url, jsonld, hash: `#/produit/${p.id}`,
-        body: `<h1>${esc(p.title)}</h1><p><b>${gds(p.min_price_cents)}</b> — ${esc(p.shop_name)}, ${esc(p.shop_city || "")}</p>${image ? `<img src="${esc(image)}" alt="${esc(p.title)}" width="320">` : ""}<p>${esc(p.description || "")}</p><p><a href="/b/${esc(p.shop_slug)}">Voir la boutique ${esc(p.shop_name)}</a></p>` }));
+      const pageTitle = p.title + " — " + gds(p.min_price_cents) + " | VAlex Boutique";
+      const categoryLink = categoryUrl ? '<p><a href="/categorie/' + esc(p.category_slug) + '">' + esc(p.category_label || "Voir la catégorie") + '</a></p>' : "";
+      const pageBody = '<article><nav aria-label="Fil d’Ariane"><a href="/">Accueil VAlex</a>' + (categoryUrl ? ' › <a href="/categorie/' + esc(p.category_slug) + '">' + esc(p.category_label || "Catégorie") + '</a>' : "") + '</nav><h1>' + esc(p.title) + '</h1><p><b>' + gds(p.min_price_cents) + '</b> — ' + esc(p.shop_name) + ', ' + esc(p.shop_city || "Haïti") + '</p>' + categoryLink + '<p>' + esc(p.description || "") + '</p><section aria-label="Photos du produit">' + productImagesHtml + '</section><p><a href="/b/' + esc(p.shop_slug) + '">Voir la boutique ' + esc(p.shop_name) + '</a></p></article>';
+      const out = await secure(inject(await page(), { title: pageTitle, desc, image, url, jsonld, hash: "#/produit/" + p.id, body: pageBody }));
       out.headers.set("cache-control", "public, max-age=300");
       return out;
     }
@@ -1175,7 +1184,7 @@ export default {
       if (!s) return secure(errorPage(404, u.origin));
       let prods;
       try {
-        prods = await rest(`catalog_products?shop_id=eq.${s.id}&is_demo=eq.false&select=id,title,min_price_cents&order=published_at.desc&limit=30`);
+        prods = await rest(`catalog_products?shop_id=eq.${s.id}&is_demo=eq.false&select=id,title,description,min_price_cents,cover_path,image_paths,category_label,category_slug&order=published_at.desc&limit=30`);
       } catch (error) {
         console.error("[VALEX_PUBLIC_SHOP_PRODUCTS]", error && (error.stack || error.message) || String(error));
         const slug=m[1], url=`${u.origin}/b/${slug}`, title="Boutique — VAlex Boutique";
@@ -1188,7 +1197,37 @@ export default {
       const out = await secure(inject(await page(), { title: `${s.name} — boutique à ${s.city || "Haïti"} | VAlex`, desc: `${s.activity || "Boutique"} · ${productCount} · ${s.city || ""} ${s.department || ""}. Découvrez les articles sur VAlex Boutique.`,
         image, url, hash: `#/boutique/${s.slug}`,
         jsonld: { "@context": "https://schema.org", "@type": "Store", name: s.name, url, image, address: { "@type": "PostalAddress", addressLocality: s.city, addressRegion: s.department, addressCountry: "HT" } },
-        body: `<h1>${esc(s.name)}</h1><p>${esc(s.activity || "")}</p><ul>${prods.map((p) => `<li><a href="/p/${p.id}">${esc(p.title)}</a> — ${gds(p.min_price_cents)}</li>`).join("")}</ul>` }));
+        body: `<article><h1>${esc(s.name)}</h1><p>${esc(s.activity || "Boutique en ligne en Haïti")}</p><p>Découvrez les produits disponibles chez ${esc(s.name)} sur VAlex Boutique. ${esc(s.city || "Haïti")}, ${esc(s.department || "")}.</p><section aria-label="Produits de la boutique">${prods.map((p) => { const paths = Array.isArray(p.image_paths) ? p.image_paths : []; const photo = img("product-images", paths[0] || p.cover_path); return `<article><a href="/p/${esc(p.id)}">${photo ? `<img src="${esc(photo)}" alt="${esc(p.title)} — ${esc(s.name)}" width="320" loading="lazy" decoding="async">` : ""}<h2>${esc(p.title)}</h2></a><p>${gds(p.min_price_cents)} · ${esc(p.category_label || "")}</p><p>${esc((p.description || "").slice(0, 180))}</p></article>`; }).join("")}</section></article>` }));
+      out.headers.set("cache-control", "public, max-age=300");
+      return out;
+    }
+    if ((m = u.pathname.match(/^\/categorie\/([a-z0-9-]{2,80})\/?$/))) {
+      const slug = m[1];
+      let products;
+      try {
+        products = await rest("catalog_products?category_slug=eq." + slug + "&is_demo=eq.false&select=id,title,description,min_price_cents,cover_path,image_paths,shop_name,shop_slug,shop_city,total_stock,category_label,category_slug,rayon_slug,rayon_label,audience,published_at&order=published_at.desc&limit=60");
+      } catch (error) {
+        console.error("[VALEX_PUBLIC_CATEGORY]", error && (error.stack || error.message) || String(error));
+        return secure(errorPage(503, u.origin));
+      }
+      if (!products.length) return secure(errorPage(404, u.origin));
+      const categoryLabel = products[0].category_label || "Produits";
+      const audiences = [...new Set(products.map(p => p.audience).filter(Boolean))];
+      const audienceLabel = audiences.length === 1 ? ({ femme: " pour femme", homme: " pour homme", enfant: " pour enfant", mixte: " pour toute la famille" }[audiences[0]] || "") : "";
+      const url = u.origin + "/categorie/" + slug;
+      const title = categoryLabel + audienceLabel + " en Haïti | VAlex Boutique";
+      const desc = "Découvrez " + categoryLabel.toLowerCase() + audienceLabel + " disponibles en Haïti sur VAlex Boutique. Consultez les photos, les prix en gourdes et les boutiques vendeuses.";
+      const imageUrls = [...new Set(products.flatMap(p => (Array.isArray(p.image_paths) ? p.image_paths : []).map(path => img("product-images", path)).filter(Boolean)))];
+      const image = imageUrls[0] || img("product-images", products[0].cover_path);
+      const listingHtml = products.map(p => {
+        const paths = Array.isArray(p.image_paths) ? p.image_paths : [];
+        const photo = img("product-images", paths[0] || p.cover_path);
+        return '<article><a href="/p/' + esc(p.id) + '">' + (photo ? '<img src="' + esc(photo) + '" alt="' + esc(p.title) + esc(audienceLabel) + '" width="320" loading="lazy" decoding="async">' : "") + '<h2>' + esc(p.title) + '</h2></a><p>' + gds(p.min_price_cents) + ' · ' + esc(p.shop_name || "") + (p.shop_city ? ' — ' + esc(p.shop_city) : "") + '</p><p>' + esc((p.description || "").slice(0, 180)) + '</p></article>';
+      }).join("");
+      const itemList = products.map((p, index) => ({ "@type": "ListItem", position: index + 1, url: u.origin + "/p/" + p.id, name: p.title }));
+      const jsonld = { "@context": "https://schema.org", "@type": "CollectionPage", name: title, description: desc, url, image: image || undefined, mainEntity: { "@type": "ItemList", numberOfItems: products.length, itemListElement: itemList } };
+      const body = '<article><nav aria-label="Fil d’Ariane"><a href="/">Accueil VAlex</a> › <a href="/rayon/' + esc(products[0].rayon_slug || "mode") + '">' + esc(products[0].rayon_label || "Catalogue") + '</a></nav><h1>' + esc(categoryLabel + audienceLabel + " en Haïti") + '</h1><p>' + esc(desc) + '</p><section aria-label="Produits ' + esc(categoryLabel) + '">' + listingHtml + '</section></article>';
+      const out = await secure(inject(await page(), { title, desc, image, url, jsonld, hash: "#/rayon/" + (products[0].rayon_slug || "mode") + "/" + slug, body }));
       out.headers.set("cache-control", "public, max-age=300");
       return out;
     }
@@ -1295,15 +1334,42 @@ export default {
       ].join("\n") + "\n";
       return secure(new Response(req.method === "HEAD" ? null : robots, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600", "x-content-type-options": "nosniff" } }));
     }
-        if (u.pathname === "/sitemap.xml") {
+    if (u.pathname === "/sitemap.xml") {
       let prods = [], shops = [];
       try {
-        [prods, shops] = await Promise.all([rest("catalog_products?is_demo=eq.false&select=id,published_at,shop_id&limit=5000"), rest("shops?status=eq.approved&is_active=eq.true&is_demo=eq.false&select=id,slug,created_at&limit=2000")]);
-        const shopIdsWithProducts = new Set((prods || []).map((p) => p.shop_id).filter(Boolean));
-        shops = (shops || []).filter((shop) => shopIdsWithProducts.has(shop.id));
-      } catch (_) { /* un catalogue indisponible ne doit pas casser le plan de site */ }
-      const x = [`<url><loc>${esc(u.origin)}/</loc></url>`, `<url><loc>${esc(u.origin)}/faq</loc></url>`, `<url><loc>${esc(u.origin)}/documentation/</loc></url>`, ...shops.map((s) => `<url><loc>${esc(u.origin)}/b/${esc(s.slug)}</loc>${s.created_at ? `<lastmod>${esc(String(s.created_at).slice(0, 10))}</lastmod>` : ""}</url>`), ...prods.map((p) => `<url><loc>${esc(u.origin)}/p/${esc(p.id)}</loc>${p.published_at ? `<lastmod>${esc(String(p.published_at).slice(0, 10))}</lastmod>` : ""}</url>`)];
-      return secure(new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${x.join("")}</urlset>`, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } }));
+        [prods, shops] = await Promise.all([
+          rest("catalog_products?is_demo=eq.false&select=id,published_at,shop_id,image_paths,cover_path,category_slug,category_label,rayon_slug,audience&order=published_at.desc&limit=5000"),
+          rest("shops?status=eq.approved&is_active=eq.true&is_demo=eq.false&select=id,slug,created_at&order=created_at.desc&limit=2000")
+        ]);
+        const shopIdsWithProducts = new Set((prods || []).map(p => p.shop_id).filter(Boolean));
+        shops = (shops || []).filter(shop => shopIdsWithProducts.has(shop.id));
+      } catch (error) {
+        console.error("[VALEX_SITEMAP_CATALOG]", error && (error.stack || error.message) || String(error));
+      }
+      const imageNodes = paths => [...new Set((Array.isArray(paths) ? paths : []).map(path => img("product-images", path)).filter(Boolean))]
+        .map(src => "<image:image><image:loc>" + esc(src) + "</image:loc></image:image>").join("");
+      const productUrls = (prods || []).map(p => "<url><loc>" + esc(u.origin + "/p/" + p.id) + "</loc>" +
+        (p.published_at ? "<lastmod>" + esc(String(p.published_at).slice(0, 10)) + "</lastmod>" : "") +
+        imageNodes(Array.isArray(p.image_paths) && p.image_paths.length ? p.image_paths : (p.cover_path ? [p.cover_path] : [])) + "</url>");
+      const shopUrls = shops.map(shop => "<url><loc>" + esc(u.origin + "/b/" + shop.slug) + "</loc>" +
+        (shop.created_at ? "<lastmod>" + esc(String(shop.created_at).slice(0, 10)) + "</lastmod>" : "") + "</url>");
+      const categoryMap = new Map();
+      for (const p of (prods || [])) if (p.category_slug && !categoryMap.has(p.category_slug)) categoryMap.set(p.category_slug, p);
+      const categoryUrls = [...categoryMap.entries()].map(([slug, first]) => {
+        const categoryProducts = (prods || []).filter(p => p.category_slug === slug);
+        const paths = categoryProducts.flatMap(p => Array.isArray(p.image_paths) ? p.image_paths : (p.cover_path ? [p.cover_path] : []));
+        return "<url><loc>" + esc(u.origin + "/categorie/" + slug) + "</loc>" +
+          (first.published_at ? "<lastmod>" + esc(String(first.published_at).slice(0, 10)) + "</lastmod>" : "") +
+          imageNodes(paths) + "</url>";
+      });
+      const homeImagePaths = (prods || []).slice(0, 8).map(p => Array.isArray(p.image_paths) && p.image_paths[0] ? p.image_paths[0] : p.cover_path).filter(Boolean);
+      const x = [
+        "<url><loc>" + esc(u.origin + "/") + "</loc>" + imageNodes(homeImagePaths) + "</url>",
+        "<url><loc>" + esc(u.origin + "/faq") + "</loc></url>",
+        "<url><loc>" + esc(u.origin + "/documentation/") + "</loc></url>",
+        ...shopUrls, ...categoryUrls, ...productUrls
+      ];
+      return secure(new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' + x.join("") + "</urlset>", { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } }));
     }
     if (u.pathname === "/robots.txt") {
       const body = [
