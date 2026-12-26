@@ -1041,22 +1041,11 @@
   async function renderApiAccess(host, client) {
     const body = card(host, "Connecter un assistant IA", "Autorisez un outil à retrouver vos produits ou à préparer des fiches pour les boutiques auxquelles vous avez accès.");
     const API = "/api/product";
+    const MCP_ORIGIN = "https://valexboutique.store";
+    const personalMcpUrl = keyId => MCP_ORIGIN + API + "/mcp/" + encodeURIComponent(String(keyId || ""));
     const endpoints = add(body, el("div", null, "partner-api-endpoints"));
-    add(endpoints, el("p", "Les adresses de connexion sont disponibles par copie. Aucun identifiant d’infrastructure ni adresse interne n’est affiché ici.", "partner-muted"));
-    const endpointActions = add(endpoints, el("div", null, "partner-api-endpoint-actions"));
-    add(endpointActions, button("Copier l’adresse de consultation", async () => {
-      try {
-        await navigator.clipboard.writeText(window.location.origin + API + "/v1/products/{code}");
-        status(endpoints, "Adresse de consultation copiée.", "success");
-      } catch (_) { status(endpoints, "Copie indisponible dans ce navigateur.", "warning"); }
-    }));
-    add(endpointActions, button("Copier l’adresse pour assistant IA", async () => {
-      try {
-        await navigator.clipboard.writeText(window.location.origin + API + "/mcp");
-        status(endpoints, "Adresse de connexion copiée.", "success");
-      } catch (_) { status(endpoints, "Copie indisponible dans ce navigateur.", "warning"); }
-    }));
-    add(endpoints, el("p", "Une même clé fonctionne en API REST et en MCP. Elle peut lire, créer, modifier, supprimer, publier et gérer les photos selon les cases sélectionnées. Chaque opération reste aussi soumise aux droits que le propriétaire a accordés sur la boutique.", "partner-muted"));
+    add(endpoints, el("p", "Chaque clé possède sa propre adresse MCP. L’adresse et la clé doivent correspondre : un lien seul ne donne aucun accès. Chaque requête exige la clé privée dans l’en-tête Authorization: Bearer.", "partner-muted"));
+    add(endpoints, el("p", "Une connexion est liée au compte VAlex qui l’a créée. Elle ne peut pas utiliser les clés d’un autre compte. Les droits de la boutique sont revérifiés à chaque opération.", "partner-muted"));
     async function request(path, method = "GET", payload) {
       const sr = await client.auth.getSession(), session = sr && sr.data && sr.data.session;
       if (!session || !session.access_token) throw new Error("Votre session a expiré. Reconnectez-vous.");
@@ -1121,11 +1110,11 @@
     [["90","90 jours"],["30","30 jours"],["180","180 jours"],["365","1 an"],["0","Sans expiration"]].forEach(([v,t]) => { const op = el("option", t); op.value = v; expiry.appendChild(op); }); expiry.value = "90";
     const scopes = add(form, el("div", null, "partner-api-scopes"));
     const restLabel = add(scopes, el("label", "Lire les produits publics")), rest = add(restLabel, el("input")); rest.type = "checkbox"; rest.checked = true;
-    const ownedLabel = add(scopes, el("label", "Lire mes brouillons et photos privées (mes boutiques)")), owned = add(ownedLabel, el("input")); owned.type = "checkbox"; owned.checked = false;
+    const ownedLabel = add(scopes, el("label", "Lire mes brouillons et photos privées (mes boutiques)")), owned = add(ownedLabel, el("input")); owned.type = "checkbox"; owned.checked = S.mode === "seller";
     const delegatedLabel = add(scopes, el("label", "Lire les produits des boutiques qui m’ont donné ce droit")), delegated = add(delegatedLabel, el("input")); delegated.type = "checkbox"; delegated.checked = false;
     const mcpLabel = add(scopes, el("label", "Autoriser la recherche de produits par MCP")), mcp = add(mcpLabel, el("input")); mcp.type = "checkbox"; mcp.checked = true;
-    const createLabel = add(scopes, el("label", "Créer des produits (brouillons)")), createProductScope = add(createLabel, el("input")); createProductScope.type = "checkbox"; createProductScope.checked = false;
-    const uploadLabel = add(scopes, el("label", "Ajouter des photos (contrôle automatique)")), upload = add(uploadLabel, el("input")); upload.type = "checkbox"; upload.checked = false;
+    const createLabel = add(scopes, el("label", "Créer des produits (brouillons)")), createProductScope = add(createLabel, el("input")); createProductScope.type = "checkbox"; createProductScope.checked = true;
+    const uploadLabel = add(scopes, el("label", "Ajouter des photos (contrôle automatique)")), upload = add(uploadLabel, el("input")); upload.type = "checkbox"; upload.checked = true;
     const updateLabel = add(scopes, el("label", "Modifier les fiches, variantes, prix et stocks")), updateProductScope = add(updateLabel, el("input")); updateProductScope.type = "checkbox"; updateProductScope.checked = false;
     const deleteLabel = add(scopes, el("label", "Supprimer des produits")), deleteProductScope = add(deleteLabel, el("input")); deleteProductScope.type = "checkbox"; deleteProductScope.checked = false;
     const mediaDeleteLabel = add(scopes, el("label", "Supprimer des photos (une fiche publiée doit garder une photo approuvée)")), mediaDelete = add(mediaDeleteLabel, el("input")); mediaDelete.type = "checkbox"; mediaDelete.checked = false;
@@ -1160,6 +1149,14 @@
           const readableScopes = (k.scopes || []).map(scope => scopeNames[scope] || "Accès complémentaire").filter((value, index, all) => all.indexOf(value) === index);
           add(info, el("p", "Autorisations : " + readableScopes.join(" · "), "partner-muted"));
           add(info, el("p", "Dernière utilisation : " + (k.last_used_at ? date(k.last_used_at) : "Jamais"), "partner-muted"));
+          if (!k.revoked_at && !expired) {
+            const personalUrl = personalMcpUrl(k.id);
+            add(info, el("p", "Adresse MCP personnelle : " + personalUrl, "partner-muted"));
+            add(top, button("Copier le lien MCP", "btn--quiet", async () => {
+              try { await navigator.clipboard.writeText(personalUrl); status(keysCard, "Lien MCP personnel copié.", "success"); }
+              catch (_) { status(keysCard, "Copie indisponible. Sélectionnez le lien affiché.", "warning"); }
+            }));
+          }
           if (!k.revoked_at && !expired) add(top, button("Révoquer", "btn--quiet", async () => {
             if (!confirm("Révoquer cette clé ? Les connexions qui l’utilisent cesseront immédiatement de fonctionner.")) return;
             try { await request("/v1/keys/" + encodeURIComponent(k.id), "DELETE"); status(keysCard, "Clé révoquée.", "success"); await loadKeys(); }
@@ -1171,6 +1168,7 @@
     const create = button("Créer une clé API", "btn--primary", async () => {
       create.disabled = true; feedback.textContent = "Création sécurisée de la clé…";
       try {
+        if (label.value.trim().length < 2) throw new Error("Donnez un nom de 2 à 64 caractères à cette connexion.");
         const selected = []; if (rest.checked) selected.push("products:read:public"); if (owned.checked) selected.push("products:read:owned"); if (delegated.checked) selected.push("products:read:delegated"); if (mcp.checked) selected.push("mcp:products:read");
         if (createProductScope.checked) selected.push("products:create");
         if (upload.checked) selected.push("media:upload");
@@ -1184,6 +1182,13 @@
         const result = await request("/v1/keys", "POST", { label: label.value, scopes: selected, expires_in_days: Number(expiry.value) || null });
         const reveal = add(keysCard, el("div", null, "partner-api-key-reveal"));
         add(reveal, el("strong", "Votre clé privée — affichée une seule fois")); add(reveal, el("code", result.key));
+        const personalUrl = personalMcpUrl(result.metadata && result.metadata.id);
+        add(reveal, el("strong", "Votre adresse MCP personnelle"));
+        add(reveal, el("code", personalUrl));
+        add(reveal, button("Copier le lien MCP", "btn--quiet", async () => {
+          try { await navigator.clipboard.writeText(personalUrl); feedback.textContent = "Lien MCP personnel copié."; }
+          catch (_) { feedback.textContent = "Copie impossible. Sélectionnez le lien affiché."; }
+        }));
         add(reveal, button("Copier la clé", "btn--primary", async () => {
           try { await navigator.clipboard.writeText(result.key); feedback.textContent = "Clé copiée. Conservez-la dans un gestionnaire de mots de passe."; }
           catch (_) { feedback.textContent = "Copie impossible. Sélectionnez manuellement la clé affichée."; }

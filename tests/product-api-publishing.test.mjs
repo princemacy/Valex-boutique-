@@ -179,3 +179,36 @@ test("shop discovery exposes only authorized shops and scoped capabilities throu
   assert.ok(api.includes('admin.rpc("valex_product_api_shop_list"'));
   assert.ok(docs.includes("valex_shop_list"));
 });
+
+test("each remote MCP connection is personal to one API key and the shared endpoint is disabled", () => {
+  assert.ok(api.includes("const personalMcpMatch=p.match(/^\\/mcp\\/([0-9a-f-]{36})$/i);"));
+  assert.ok(api.includes("String(a.key.id).toLowerCase()!==personalMcpMatch[1].toLowerCase()"));
+  assert.match(api, /personal_connection_mismatch/);
+  assert.match(api, /personal_connection_required/);
+  assert.ok(api.includes("return fail(\"Les adresses MCP partagées sont désactivées. Créez une connexion personnelle dans votre compte VAlex.\",410,\"personal_connection_required\",o)"));
+  assert.match(api, /keyAuth\(r,\[\"mcp:products:read\"/);
+  assert.match(dashboard, /personalMcpUrl\(k\.id\)/);
+  assert.match(dashboard, /personalMcpUrl\(result\.metadata && result\.metadata\.id\)/);
+  assert.match(dashboard, /Authorization: Bearer/);
+  assert.doesNotMatch(dashboard, /API \+ \"\/mcp\"/);
+  assert.match(docs, /\/mcp\/\{key_id\}/);
+  assert.match(docs, /Authorization: Bearer vax_live_YOUR_KEY/);
+  assert.match(docs, /Each person must sign in to their own VAlex account/);
+});
+
+test("product integrations exclude private account, customer and finance fields", () => {
+  const shopListStart = catalogMigration.indexOf("CREATE OR REPLACE FUNCTION public.valex_product_api_shop_list");
+  const shopListEnd = catalogMigration.indexOf("$;", shopListStart);
+  assert.ok(shopListStart >= 0 && shopListEnd > shopListStart);
+  const shopList = catalogMigration.slice(shopListStart, shopListEnd);
+  assert.match(shopList, /'shop_id',s\.id/);
+  assert.doesNotMatch(shopList, /'owner_id'|'email'|'phone'|'address'|'wallet'|'bank'|'payment'|'customer/i);
+
+  const lookupStart = api.indexOf("async function lookup(");
+  const lookupEnd = api.indexOf("\nasync function keys(", lookupStart);
+  assert.ok(lookupStart >= 0 && lookupEnd > lookupStart);
+  const lookup = api.slice(lookupStart, lookupEnd);
+  assert.match(lookup, /shop:\{name:shop\.name,slug:shop\.slug/);
+  assert.doesNotMatch(lookup, /shop:\{[^}]*owner_id/);
+  assert.doesNotMatch(lookup, /customer|wallet|bank_account|withdrawal|buyer_email|buyer_phone/i);
+});
