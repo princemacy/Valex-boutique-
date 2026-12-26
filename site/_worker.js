@@ -1032,7 +1032,13 @@ export default {
       const assetUrl = new URL("/oauth-consent.html", u);
       const page = await env.ASSETS.fetch(new Request(assetUrl.toString(), req));
       if (page.status === 404) return secure(new Response("Page d’autorisation indisponible.", { status: 503 }));
-      return secure(page);
+      const secured = secure(page);
+      const headers = new Headers(secured.headers);
+      headers.set("Cache-Control", "no-store, private, max-age=0");
+      headers.set("Pragma", "no-cache");
+      headers.set("Referrer-Policy", "no-referrer");
+      headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+      return new Response(secured.body, { status: secured.status, statusText: secured.statusText, headers });
     }
     if (u.pathname === "/api/product" || u.pathname.startsWith("/api/product/")) {
       const suffix = u.pathname.slice("/api/product".length);
