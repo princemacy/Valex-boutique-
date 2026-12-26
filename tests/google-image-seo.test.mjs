@@ -39,6 +39,6 @@ test("homepage publishes a real featured-product gallery and brand aliases", () 
   assert.match(worker, /const homeCatalog =/);
   assert.match(worker, /e\.setInnerContent\(homeCatalog, \{ html: true \}\)/);
   assert.match(worker, /robes pour femme, vêtements, chaussures, montres et accessoires/);
-  assert.match(worker, /alternateName:\["VAlex","VAlex Boutique Haiti"\]/);
+  assert.match(worker, /"alternateName":\["VAlex","VAlex Boutique Haiti"\]/);
   assert.match(worker, /const imageMeta=featuredImages\.map/);
 });
