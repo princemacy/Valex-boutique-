@@ -303,7 +303,7 @@ const result=(id:unknown,r:unknown)=>({jsonrpc:"2.0",id,result:r}),error=(id:unk
 const MCP_LEGACY_VERSIONS=["2025-03-26","2025-06-18","2025-11-25"];
 const MCP_VERSIONS=[MCP_CURRENT,...MCP_LEGACY_VERSIONS];
 const SERVER_INFO={name:"valex-product-publishing",version:"2.2.0"};
-const MCP_INSTRUCTIONS="VAlex : l’assistant peut consulter, créer, modifier et supprimer des fiches, gérer les photos et publier selon les autorisations de la clé. Chaque opération reste limitée aux boutiques et aux droits réellement accordés au compte. Les descriptions de produits doivent être rédigées en kreyòl ayisyen. Une publication est réservée au propriétaire de la boutique et passe par les validations VAlex. Ne supprimez un produit qu’après confirmation explicite de l’utilisateur.";
+const MCP_INSTRUCTIONS="VAlex : les outils disponibles sont déterminés par les autorisations actives de cette connexion et par les droits actuels du compte dans chaque boutique. L’assistant ne doit jamais présumer qu'une action est permise si l'outil correspondant n'est pas exposé ou si le serveur la refuse. Les descriptions de produits doivent être rédigées en kreyòl ayisyen. La publication est une autorisation distincte réservée au propriétaire de la boutique et reste soumise aux validations VAlex. Ne modifiez, ne supprimez et ne publiez jamais un produit sans confirmation explicite de l’utilisateur.";
 function availableTools(k:any){
  const tools:any[]=[];
  if(k.scopes.includes("mcp:products:read")||k.scopes.includes("products:read:delegated"))tools.push({
