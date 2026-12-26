@@ -3341,7 +3341,9 @@ test("la fiche produit unifie paiement, livraison, retour et action de commande"
   assert.ok(literal, "runtime de cohérence public présent");
   const runtime = JSON.parse(literal[1]);
   for (const required of [
-    "Paiement centralisé VAlex · MonCash",
+    "Paiement centralisé VAlex",
+    "Checkout central indisponible",
+    "Zones de livraison non précisées",
     "État du paiement VAlex à vérifier",
     "MonCash via VAlex (paiement sécurisé)",
     "Aucun supplément de livraison (0 GDS)",
