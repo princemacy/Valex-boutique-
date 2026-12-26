@@ -758,6 +758,16 @@ function mountVAlexAIHub() {
     } catch (_) { return ""; }
   }
 
+  function safeGoogleThumbnailUrl(value) {
+    try {
+      const url = new URL(String(value || ""));
+      const host = url.hostname.toLowerCase();
+      const allowed = host === "gstatic.com" || host.endsWith(".gstatic.com") ||
+        host === "googleusercontent.com" || host.endsWith(".googleusercontent.com");
+      return url.protocol === "https:" && allowed ? url.href : "";
+    } catch (_) { return ""; }
+  }
+
   async function prepareDiscoveryIllustration(imageId, card) {
     const button = card.querySelector("button[data-prepare]");
     if (button) { button.disabled = true; button.textContent = "Préparation…"; }
@@ -868,7 +878,9 @@ function mountVAlexAIHub() {
       images.slice(0, 12).forEach((item) => {
         const card = document.createElement("article");
         card.className = "vahub-discovery-card";
-        const src = safeHttpsUrl(item.preview_url || item.thumbnail_url);
+        const src = item.provider === "google_images"
+          ? safeGoogleThumbnailUrl(item.preview_url || item.thumbnail_url)
+          : safeHttpsUrl(item.preview_url || item.thumbnail_url);
         if (src) {
           const img = document.createElement("img");
           img.src = src;
