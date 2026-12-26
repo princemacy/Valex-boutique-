@@ -682,7 +682,6 @@ function mountVAlexAIHub() {
     preview.appendChild(remove);
     if (selectedAssistant().photo) {
       appendDiscoveryButton(preview, "Identifier et rechercher", true, () => startImageDiscovery($("vahub-input").value));
-      appendDiscoveryButton(preview, "Améliorer l’original par code", false, () => enhanceOriginalPhoto(preview));
     }
   }
 
@@ -875,6 +874,7 @@ function mountVAlexAIHub() {
           img.src = src;
           img.alt = "Image candidate depuis " + String(item.provider || "une source externe");
           img.loading = "lazy";
+          img.referrerPolicy = "no-referrer";
           card.appendChild(img);
         }
         const name = document.createElement("strong");
