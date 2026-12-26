@@ -1032,7 +1032,7 @@ export default {
       const assetUrl = new URL("/oauth-consent.html", u);
       const page = await env.ASSETS.fetch(new Request(assetUrl.toString(), req));
       if (page.status === 404) return secure(new Response("Page d’autorisation indisponible.", { status: 503 }));
-      const secured = secure(page);
+      const secured = await secure(page);
       const headers = new Headers(secured.headers);
       headers.set("Cache-Control", "no-store, private, max-age=0");
       headers.set("Pragma", "no-cache");
