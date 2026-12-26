@@ -1132,6 +1132,7 @@ async function checkProductDetailConsistencyRuntime(browser) {
         payment: rowValue("Peman"),
         pickup: rowValue("Vin pran sou plas"),
         delay: rowValue("Delè anonse"),
+        delayRowCount: rows.filter((row) => ["Delè anonse", "Délai annoncé"].includes(row.cells[0]?.textContent.trim())).length,
         oldStatusButtons: root.querySelectorAll(".actrow #statBtn").length,
         whatsappStatusButtons: root.querySelectorAll("#stBtn").length,
         fakeReviewStars: root.querySelectorAll(".rate__s").length,
@@ -1156,6 +1157,7 @@ async function checkProductDetailConsistencyRuntime(browser) {
       "les paiements personnels du vendeur ne doivent pas être présentés comme paiement VAlex");
     assert.equal(initial.pickup, "Posib", "le retrait activé doit rester visible");
     assert.equal(initial.delay, "2 à 3 jours", "le délai configuré doit être conservé");
+    assert.equal(initial.delayRowCount, 1, "le délai ne doit apparaître qu'une seule fois");
     assert.equal(initial.oldStatusButtons, 0, "le bouton de statut ne doit pas être dupliqué");
     assert.equal(initial.whatsappStatusButtons, 1);
     assert.equal(initial.fakeReviewStars, 0, "les étoiles doivent disparaître lorsque les avis produit sont fermés");
@@ -1190,7 +1192,8 @@ async function checkProductDetailConsistencyRuntime(browser) {
       const root = document.getElementById("view");
       return root.querySelector("#buyNow")?.textContent.trim() === "Commander" &&
         root.querySelector(".measure-tab tr:first-child td:nth-child(2)")?.textContent.trim() === "Aucun supplément de livraison (0 GDS)" &&
-        root.querySelector(".measure-tab tr:nth-child(4) td:nth-child(2)")?.textContent.trim() === "MonCash via VAlex (paiement sécurisé)";
+        root.querySelector(".measure-tab tr:nth-child(4) td:nth-child(2)")?.textContent.trim() === "MonCash via VAlex (paiement sécurisé)" &&
+        Array.from(root.querySelectorAll(".measure-tab tr")).filter((row) => row.cells[0]?.textContent.trim() === "Délai annoncé").length === 1;
     }, null, { timeout: 5000 });
     await page.evaluate(() => {
       window.__language = "ht";
@@ -1198,7 +1201,8 @@ async function checkProductDetailConsistencyRuntime(browser) {
     });
     await page.waitForFunction(() =>
       document.querySelector("#view #buyNow")?.textContent.trim() === "Kòmande" &&
-      document.querySelector("#view .measure-tab tr:first-child td:nth-child(2)")?.textContent.trim() === "Pa gen frè livrezon anplis (0 GDS)"
+      document.querySelector("#view .measure-tab tr:first-child td:nth-child(2)")?.textContent.trim() === "Pa gen frè livrezon anplis (0 GDS)" &&
+      Array.from(document.querySelectorAll("#view .measure-tab tr")).filter((row) => row.cells[0]?.textContent.trim() === "Delè anonse").length === 1
     , null, { timeout: 5000 });
 
     // Un article d'exemple ne doit jamais être présenté comme commandable.
