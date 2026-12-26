@@ -98,12 +98,12 @@ async function models(key: string) {
     });
     const payload = await response.json().catch(() => ({}));
     if (response.ok) {
-      const ids = (payload.models || [])
+      const ids: string[] = (payload.models || [])
         .filter((model: any) => (model.supportedGenerationMethods || []).includes("generateContent"))
         .map((model: any) => String(model.name || "").replace(/^models\//, ""))
         .filter((id: string) => /flash/i.test(id) && !/audio|tts|live|embed|thinking|image-generation/i.test(id));
-      const preferred = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
-      modelCache = [...preferred.filter((id) => ids.includes(id)), ...ids.filter((id) => !preferred.includes(id))].slice(0, 3);
+      const preferred: string[] = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
+      modelCache = [...preferred.filter((id: string) => ids.includes(id)), ...ids.filter((id: string) => !preferred.includes(id))].slice(0, 3);
     }
   } catch (_) { /* fallback below */ }
   if (!modelCache.length) modelCache = ["gemini-2.5-flash", "gemini-2.0-flash"];
