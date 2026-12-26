@@ -1361,6 +1361,10 @@ export default {
     }
     if (u.pathname === "/robots.txt") {
       const privateRules = ["Allow: /", "Disallow: /qg", "Disallow: /rest", "Disallow: /auth", "Disallow: /functions"];
+      const publicSitemapHosts = [
+        "apropos", "aide", "achats", "vendeurs",
+        "conditions", "confidentialite", "cookies", "securite"
+      ];
       const robots = [
         "# VAlex Boutique — exploration des contenus publics uniquement.",
         "# Les assistants et moteurs peuvent lire les pages publiques ; les zones privées restent exclues.",
@@ -1382,7 +1386,8 @@ export default {
         "User-agent: *",
         ...privateRules,
         "",
-        "Sitemap: " + u.origin + "/sitemap.xml"
+        "Sitemap: " + u.origin + "/sitemap.xml",
+        ...publicSitemapHosts.map(host => "Sitemap: https://" + host + ".valexboutique.store/sitemap.xml")
       ].join("\n") + "\n";
       return secure(new Response(req.method === "HEAD" ? null : robots, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600", "x-content-type-options": "nosniff" } }));
     }
