@@ -133,3 +133,151 @@ async function vision(key: string, parts: unknown[], jsonMode = true) {
   throw new Error(last);
 }
 
+async function identifyProduct(image: string, description: string, key: string) {
+  const mime = image.startsWith("iVBORw0KGgo") ? "image/png" : "image/jpeg";
+  const prompt = [
+    "Tu es le moteur de reconnaissance des produits d’une marketplace haïtienne.",
+    "Identifie l’objet principal réellement vendu, quel que soit son rayon : vêtements, chaussures, alimentation, agriculture, pièces détachées, outils, électronique, téléphonie, maison, artisanat, beauté non réglementée, fournitures, jouets, objets rares ou produits locaux.",
+    "Le créole haïtien peut avoir plusieurs appellations. Propose des noms naturels en créole haïtien, français et anglais courant.",
+    "N’invente jamais une marque, un modèle, une matière, une taille, une fonction, une compatibilité ni une certification. Les champs incertains doivent être null et signalés.",
+    "Ignore les personnes, mannequins, décorations et accessoires qui ne sont pas vendus.",
+    "Si plusieurs objets apparaissent, indique l’objet principal seulement si tu peux le déterminer. Sinon utilise confidence low.",
+    "Réponds uniquement en JSON : {product_type,canonical_name,brand,model,visible_features,uncertain_fields,confidence,search_terms:{ht:[],fr:[],en:[]}}.",
+    "Description facultative du vendeur (indice, pas preuve) : " + (description || "aucune"),
+  ].join(" ");
+  const answer = await vision(key, [
+    { text: prompt },
+    { inline_data: { mime_type: mime, data: image } },
+  ]);
+  const parsed = parseJson(answer);
+  const productType = cleanText(parsed?.product_type, 100);
+  const canonical = cleanText(parsed?.canonical_name, 120);
+  if (!productType || !canonical) {
+    throw new RequestError("Je n’arrive pas encore à identifier cet objet avec suffisamment de certitude. Ajoutez son nom ou une photo plus nette.", 422, "product_not_identified");
+  }
+  const terms = parsed.search_terms || {};
+  return {
+    product_type: productType,
+    canonical_name: canonical,
+    brand: cleanText(parsed.brand, 80) || null,
+    model: cleanText(parsed.model, 100) || null,
+    visible_features: unique(Array.isArray(parsed.visible_features) ? parsed.visible_features : [], 10),
+    uncertain_fields: unique(Array.isArray(parsed.uncertain_fields) ? parsed.uncertain_fields : [], 8),
+    confidence: ["high", "medium", "low"].includes(String(parsed.confidence)) ? parsed.confidence : "low",
+    search_terms: {
+      ht: unique(Array.isArray(terms.ht) ? terms.ht : [], 8),
+      fr: unique(Array.isArray(terms.fr) ? terms.fr : [], 8),
+      en: unique(Array.isArray(terms.en) ? terms.en : [], 8),
+    },
+  };
+}
+
+async function resolveShop(userId: string) {
+  const owned = await admin.from("shops").select("id,name,owner_id,is_demo")
+    .eq("owner_id", userId).eq("is_demo", false).limit(1).maybeSingle();
+  if (owned.data) return owned.data;
+  const [influencer, partner] = await Promise.all([
+    admin.from("influencer_shop_access").select("shop_id,permissions").eq("influencer_id", userId).eq("status", "active").limit(20),
+    admin.from("seller_partner_agreements").select("shop_id,permissions,accepted_terms,starts_at,ends_at")
+      .eq("partner_id", userId).eq("status", "active").eq("accepted_terms", true).limit(20),
+  ]);
+  const now = Date.now();
+  const iShop = (influencer.data || []).find((row: any) =>
+    Array.isArray(row.permissions) && row.permissions.includes("media.manage") && row.permissions.includes("products.read"))?.shop_id;
+  const pShop = (partner.data || []).find((row: any) =>
+    Array.isArray(row.permissions) && row.permissions.includes("media.manage") && row.permissions.includes("products.read") &&
+    new Date(row.starts_at).getTime() <= now && new Date(row.ends_at).getTime() > now)?.shop_id;
+  const shopId = iShop || pShop;
+  if (!shopId) return null;
+  const result = await admin.from("shops").select("id,name,owner_id,is_demo").eq("id", shopId).eq("is_demo", false).maybeSingle();
+  return result.data || null;
+}
+
+async function findConcept(product: any) {
+  const identity = [product.product_type, product.brand || "", product.model || "", product.canonical_name]
+    .map(normalizeProductTerm).join("|");
+  const conceptKey = await sha(identity);
+  const columns = "id,concept_key,product_type,brand,model,canonical_term,aliases,status,votes_count,shops_count";
+  const existing = await admin.from("product_image_concepts").select(columns).eq("concept_key", conceptKey).maybeSingle();
+  if (existing.error) throw new Error("Le dictionnaire des noms est indisponible.");
+  if (existing.data) return existing.data;
+  const inserted = await admin.from("product_image_concepts").insert({
+    concept_key: conceptKey,
+    product_type: product.product_type,
+    brand: product.brand,
+    model: product.model,
+    canonical_term: product.canonical_name,
+    canonical_normalized: normalizeProductTerm(product.canonical_name),
+    status: "provisional",
+    visual_confidence: product.confidence,
+  }).select(columns).single();
+  if (!inserted.error && inserted.data) return inserted.data;
+  const raced = await admin.from("product_image_concepts").select(columns).eq("concept_key", conceptKey).maybeSingle();
+  if (raced.data) return raced.data;
+  throw new Error("Impossible d’enregistrer ce nouveau produit dans le dictionnaire.");
+}
+
+async function loadVotes(conceptId: string) {
+  const result = await admin.from("product_image_term_votes")
+    .select("user_id,shop_id,selected_term,other_names")
+    .eq("concept_id", conceptId).limit(500);
+  if (result.error) throw new Error("Impossible de lire les noms confirmés.");
+  return result.data || [];
+}
+function summarizeVotes(votes: any[]) {
+  const byUser = new Map<string, any>();
+  for (const vote of votes) if (vote.user_id && !byUser.has(vote.user_id)) byUser.set(vote.user_id, vote);
+  const rows = [...byUser.values()];
+  const groups = new Map<string, any>();
+  for (const vote of rows) {
+    const label = cleanText(vote.selected_term, 120);
+    const normalized = normalizeProductTerm(label);
+    if (!normalized) continue;
+    const item = groups.get(normalized) || { label, count: 0, shops: new Set<string>() };
+    item.count += 1;
+    item.shops.add(vote.shop_id);
+    groups.set(normalized, item);
+  }
+  const ranked = [...groups.entries()].sort((a, b) => b[1].count - a[1].count);
+  const winner = ranked[0]?.[1] || null;
+  const total = rows.length;
+  const share = total && winner ? winner.count / total : 0;
+  const winningShops = winner ? winner.shops.size : 0;
+  const verified = Boolean(winner && total >= 5 && winningShops >= 3 && share >= 0.7);
+  return {
+    verified,
+    canonical_term: verified ? winner.label : null,
+    total_votes: total,
+    distinct_shops: new Set(rows.map((row) => row.shop_id)).size,
+    winning_votes: winner ? winner.count : 0,
+    winning_shops: winningShops,
+    winning_share: Number(share.toFixed(4)),
+    aliases: unique(rows.flatMap((row) => [row.selected_term, ...(Array.isArray(row.other_names) ? row.other_names : [])]), 40),
+  };
+}
+
+async function saveVote(userId: string, shopId: string, conceptId: string, selected: string, otherNames: string[]) {
+  const existing = await admin.from("product_image_term_votes").select("selected_term,other_names")
+    .eq("concept_id", conceptId).eq("user_id", userId).maybeSingle();
+  if (existing.data) {
+    return { already_answered: true, selected_term: existing.data.selected_term, summary: summarizeVotes(await loadVotes(conceptId)) };
+  }
+  const inserted = await admin.from("product_image_term_votes").insert({
+    concept_id: conceptId, user_id: userId, shop_id: shopId,
+    selected_term: selected, normalized_term: normalizeProductTerm(selected), other_names: otherNames,
+  });
+  if (inserted.error && inserted.error.code !== "23505") throw new Error("La réponse n’a pas pu être enregistrée.");
+  const votes = await loadVotes(conceptId);
+  const summary = summarizeVotes(votes);
+  await admin.from("product_image_concepts").update({
+    canonical_term: summary.canonical_term || selected,
+    canonical_normalized: normalizeProductTerm(summary.canonical_term || selected),
+    aliases: summary.aliases,
+    status: summary.verified ? "verified" : "provisional",
+    votes_count: summary.total_votes,
+    shops_count: summary.distinct_shops,
+    updated_at: new Date().toISOString(),
+  }).eq("id", conceptId);
+  return { already_answered: false, selected_term: selected, summary };
+}
+
