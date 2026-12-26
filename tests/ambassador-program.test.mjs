@@ -82,14 +82,14 @@ test("shop association can finish after timely invitation acceptance and is idem
 
 test("ambassador and seller invitation routes use page-specific render guards", () => {
   assert.match(account, /valex-program-page valex-ambassador-page/);
-  assert.match(account, /!host\.querySelector\("\.valex-ambassador-page"\)/);
+  assert.match(account, /const pageSelector = accessManagementRoute\(\) \? "\.valex-access-management-page" : "\.valex-ambassador-page"/);\n  assert.match(account, /!host\.querySelector\(pageSelector\)/);
   assert.match(account, /!host\.querySelector\("\.valex-seller-invitation-page"\)/);
 });
 
 test("ambassador application is independent from the legacy influencer and partnership screen", () => {
   assert.doesNotMatch(account, /Partenariats & influence/);
   assert.doesNotMatch(account, /Programmes Influenceur & Ambassadeur/);
-  assert.match(account, /make\("h1", "Programme Ambassadeur"\)/);
+  assert.match(account, /make\("h1", accessOnly \? "Gestion des accès" : "Programme Ambassadeur"\)/);
   assert.match(account, /influencer_ambassador_apply_v2/);
 });
 
