@@ -281,3 +281,102 @@ async function saveVote(userId: string, shopId: string, conceptId: string, selec
   return { already_answered: false, selected_term: selected, summary };
 }
 
+async function loadCache(cacheKey: string) {
+  const result = await admin.from("product_image_search_cache")
+    .select("response,expires_at").eq("cache_key", cacheKey).maybeSingle();
+  if (!result.data || new Date(result.data.expires_at).getTime() <= Date.now()) return null;
+  return result.data.response;
+}
+async function saveCache(cacheKey: string, provider: string, response: unknown) {
+  await admin.from("product_image_search_cache").upsert({
+    cache_key: cacheKey,
+    provider,
+    response,
+    expires_at: new Date(Date.now() + CACHE_MS).toISOString(),
+  }, { onConflict: "cache_key" });
+}
+
+function queryLanguage(query: string) {
+  const normalized = normalizeProductTerm(query);
+  if (/\b(phone|shirt|shoe|sneaker|bag|watch|laptop|charger|battery|headphones|camera|chair|table|toy|bottle|makeup|tool|drill|speaker|tablet)\b/i.test(normalized)) return "en";
+  // Pixabay does not accept ht; Haitian Creole queries are retained with fr as lang.
+  return "fr";
+}
+async function searchPixabay(key: string, query: string) {
+  const url = new URL("https://pixabay.com/api/");
+  url.searchParams.set("key", key);
+  url.searchParams.set("q", query.slice(0, 100));
+  url.searchParams.set("lang", queryLanguage(query));
+  url.searchParams.set("image_type", "photo");
+  url.searchParams.set("orientation", "all");
+  url.searchParams.set("safesearch", "true");
+  url.searchParams.set("per_page", "30");
+  url.searchParams.set("order", "popular");
+  const response = await fetch(url, { signal: AbortSignal.timeout(18000) });
+  if (response.status === 429) return [];
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error("Pixabay HTTP " + response.status);
+  return (Array.isArray(payload.hits) ? payload.hits : []).map((hit: any) => ({
+    provider: "pixabay",
+    image_id: Number(hit.id) || null,
+    title: cleanText(hit.tags || query, 180),
+    tags: unique(String(hit.tags || "").split(","), 20),
+    creator: cleanText(hit.user, 100),
+    preview_url: cleanText(hit.webformatURL || hit.previewURL, 1000),
+    thumbnail_url: cleanText(hit.previewURL, 1000),
+    page_url: cleanText(hit.pageURL, 1000),
+    image_url: cleanText(hit.largeImageURL || hit.webformatURL, 1000),
+    width: Number(hit.imageWidth) || null,
+    height: Number(hit.imageHeight) || null,
+    license: "Pixabay Content License",
+    rights_state: "pixabay_license_review_required",
+  }));
+}
+async function searchGoogleImages(key: string, query: string) {
+  const response = await fetch("https://google.serper.dev/images", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-API-KEY": key },
+    body: JSON.stringify({ q: query.slice(0, 180), gl: "ht", hl: "fr", num: 20 }),
+    signal: AbortSignal.timeout(18000),
+  });
+  if (!response.ok) throw new Error("Google Images HTTP " + response.status);
+  const payload = await response.json().catch(() => ({}));
+  return (Array.isArray(payload.images) ? payload.images : []).map((item: any) => ({
+    provider: "google_images",
+    title: cleanText(item.title || item.source, 180),
+    creator: cleanText(item.source || item.domain, 100),
+    preview_url: cleanText(item.thumbnailUrl || item.imageUrl, 1000),
+    thumbnail_url: cleanText(item.thumbnailUrl || "", 1000),
+    page_url: cleanText(item.link || "", 1000),
+    image_url: cleanText(item.imageUrl || "", 1000),
+    width: Number(item.imageWidth) || null,
+    height: Number(item.imageHeight) || null,
+    license: "Non vérifiée",
+    rights_state: "unknown_rights",
+    match_level: "unverified_reference",
+  }));
+}
+
+async function catalogueMatches(product: any) {
+  const values = unique([product.brand, product.model, product.canonical_name, product.product_type], 6);
+  const words = unique(values.flatMap((value) => normalizeProductTerm(value).split(" ").filter((word) => word.length >= 3)), 6);
+  if (!words.length) return [];
+  const filter = words.map((word) => "title.ilike.%" + word.replace(/[%,()]/g, "") + "%").join(",");
+  const result = await admin.from("catalog_products")
+    .select("id,title,category_label,shop_name,shop_city,shop_department,shop_verified")
+    .eq("is_demo", false).or(filter).limit(40);
+  if (result.error) return [];
+  return (result.data || []).map((item: any) => {
+    const title = normalizeProductTerm(item.title || "");
+    const hits = words.filter((word) => title.includes(word)).length;
+    return { item, score: Math.round(100 * hits / words.length) };
+  }).filter((row) => row.score >= 25)
+    .sort((a, b) => b.score - a.score).slice(0, 5)
+    .map(({ item, score }) => ({
+      id: item.id, title: cleanText(item.title, 140), category: cleanText(item.category_label, 100),
+      shop_name: cleanText(item.shop_name, 100), city: cleanText(item.shop_city, 80),
+      department: cleanText(item.shop_department, 80), shop_verified: item.shop_verified === true,
+      match_score: score,
+    }));
+}
+
