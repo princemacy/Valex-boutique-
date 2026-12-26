@@ -521,5 +521,5 @@ if(personalMcpMatch&&r.method==="POST"){
  return await mcp(r,{...a.key,raw_key:r.headers.get("x-valex-api-key")||bearer(r)},o)
 }
 if(p==="/mcp"&&r.method==="POST")
- return fail("Les adresses MCP partagées sont désactivées. Créez une connexion personnelle dans votre compte VAlex.","410","personal_connection_required",o);
+ return fail("Les adresses MCP partagées sont désactivées. Créez une connexion personnelle dans votre compte VAlex.",410,"personal_connection_required",o);
 return fail("Route introuvable.",404,"not_found",o)});
