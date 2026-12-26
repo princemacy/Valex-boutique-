@@ -1002,6 +1002,206 @@ async function checkProductCompositionStability(browser) {
 
 
 
+async function checkProductDetailConsistencyRuntime(browser) {
+  const workerSource = readFileSync(new URL("../site/_worker.js", import.meta.url), "utf8");
+  const runtimeMatch = workerSource.match(/const productDetailConsistencyRuntime = ("(?:\\.|[^"])*");/);
+  assert.ok(runtimeMatch, "le runtime de cohérence produit doit être présent dans le Worker");
+  const runtime = JSON.parse(runtimeMatch[1]);
+
+  const context = await browser.newContext({
+    viewport: { width: 360, height: 800 },
+    deviceScaleFactor: 3.75,
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.stack || error.message));
+
+  const markup = [
+    '<h1 class="t-h1">Chemiz de test</h1>',
+    '<div class="dchips"><span>Livraison incluse · frais du vendeur</span></div>',
+    '<button id="stBtn">Image pour mon statut WhatsApp</button>',
+    '<div class="qtyrow" id="quantity"><strong>Quantité</strong><span>1</span></div>',
+    '<p class="pprice">2390 GDS</p>',
+    '<p class="description">Description du produit</p>',
+    '<div class="actrow"><button id="statBtn">Image statut</button><button id="shareBtn">Partager</button></div>',
+    '<div class="card"><div class="card__h"><h3>Livraison et paiement</h3></div>',
+    '<div class="card__b"><table class="measure-tab">',
+    '<tr><td>Livrezon</td><td>Livraison en supplément : 0 GDS</td></tr>',
+    '<tr><td>Délai annoncé</td><td>2 à 3 jours</td></tr>',
+    '<tr><td>Vin pran sou plas</td><td>Possible</td></tr>',
+    '<tr><td>Peman</td><td>Lajan kach lè yo livre</td></tr>',
+    '</table><p class="t-small">Une commande annulée avant l’acceptation ne vous coûte rien.</p></div></div>',
+    '<div class="card rate"><span class="rate__s">★★★★★</span><strong>Les avis produit sont fermés</strong></div>',
+    '<button id="repBtn">Signaler ce produit</button>',
+    '<div class="buybar"><button id="addCart" __CART_DISABLED__>Panier</button>',
+    '<button id="buyNow" __BUY_DISABLED__>Acheter</button></div>'
+  ].join("");
+
+  try {
+    await page.setContent('<!doctype html><html lang="fr"><head><meta charset="utf-8"></head><body><main id="view"></main></body></html>');
+    await page.evaluate((fixture) => {
+      window.__fixtureMarkup = fixture;
+      window.__isDemo = false;
+      window.__buyClicks = 0;
+      window.ONLINE_PAY = false;
+      window.S = { profile: { department: "Nord" } };
+      window.gds = (amount) => String(amount) + " GDS";
+      window.shipFor = () => 0;
+      window.__renderFixture = () => {
+        const root = document.getElementById("view");
+        root.innerHTML = window.__fixtureMarkup
+          .replace("__BUY_DISABLED__", window.__isDemo ? "disabled" : "")
+          .replace("__CART_DISABLED__", window.__isDemo ? "disabled" : "");
+        const button = root.querySelector("#buyNow");
+        if (button) button.addEventListener("click", () => { window.__buyClicks += 1; });
+      };
+      window.V = {
+        product: async () => {
+          window.__renderFixture();
+          return { rendered: true };
+        }
+      };
+      const records = {
+        products: {
+          data: {
+            id: "test-product",
+            shop_id: "test-shop",
+            ship_mode: null,
+            ship_fee_cents: 0,
+            delivery_scope: "all",
+            delivery_departments: [],
+            is_demo: false
+          }, error: null
+        },
+        app_settings: { data: { value: "on" }, error: null },
+        shops: {
+          data: { id: "test-shop", city: "Cap-Haïtien", department: "Nord", return_policy: "none" },
+          error: null
+        },
+        shop_delivery: {
+          data: {
+            mode: "separate",
+            fee_cents: 0,
+            dept_fees: {},
+            fees_may_vary: false,
+            allows_pickup: true,
+            delay_label: "2 à 3 jours",
+            express_city: true,
+            terminal_ok: true
+          }, error: null
+        }
+      };
+      window.sb = {
+        from(table) {
+          const query = {
+            select() { return query; },
+            eq() { return query; },
+            maybeSingle: async () => {
+              if (table === "products") {
+                return { ...records.products, data: { ...records.products.data, is_demo: window.__isDemo } };
+              }
+              return records[table] || { data: null, error: null };
+            }
+          };
+          return query;
+        }
+      };
+      window.location.hash = "#/produit/test-product";
+    }, markup);
+
+    await page.addScriptTag({ content: runtime });
+    await page.evaluate(async () => { await window.V.product("test-product"); });
+
+    const readState = async () => page.evaluate(() => {
+      const root = document.getElementById("view");
+      const rows = Array.from(root.querySelectorAll(".measure-tab tr"));
+      const rowValue = (label) => rows.find((row) =>
+        row.cells[0]?.textContent.trim() === label
+      )?.cells[1]?.textContent.trim() || null;
+      const chips = Array.from(root.querySelectorAll(".dchips span")).map((node) => node.textContent.trim());
+      const buyBar = root.querySelector(".buybar");
+      const quantity = root.querySelector(".qtyrow");
+      return {
+        chips,
+        chipCount: root.querySelectorAll(".dchips").length,
+        delivery: rowValue("Livrezon"),
+        payment: rowValue("Peman"),
+        pickup: rowValue("Vin pran sou plas"),
+        delay: rowValue("Délai annoncé"),
+        oldStatusButtons: root.querySelectorAll(".actrow #statBtn").length,
+        whatsappStatusButtons: root.querySelectorAll("#stBtn").length,
+        fakeReviewStars: root.querySelectorAll(".rate__s").length,
+        buttonText: root.querySelector("#buyNow")?.textContent.trim() || null,
+        buttonDisabled: root.querySelector("#buyNow")?.disabled ?? null,
+        buyBarAfterQuantity: Boolean(buyBar && quantity && buyBar.previousElementSibling === quantity),
+        notice: root.querySelector("#vx-product-order-notice")?.textContent || null
+      };
+    });
+
+    const initial = await readState();
+    assert.equal(initial.chipCount, 1, "une seule rangée de conditions doit rester");
+    assert.ok(initial.chips.some((text) => text.includes("Paiement centralisé VAlex")),
+      "la fiche doit indiquer le paiement centralisé");
+    assert.ok(initial.chips.some((text) => text.includes("Aucun supplément de livraison (0 GDS)")),
+      "le badge doit afficher le même tarif que le tableau");
+    assert.ok(initial.chips.some((text) => text.includes("Pas de retour")),
+      "la politique de retour doit être affichée");
+    assert.equal(initial.delivery, "Aucun supplément de livraison (0 GDS)",
+      "le tableau ne doit pas annoncer un supplément à zéro");
+    assert.equal(initial.payment, "MonCash via VAlex (paiement sécurisé)",
+      "les paiements personnels du vendeur ne doivent pas être présentés comme paiement VAlex");
+    assert.equal(initial.pickup, "Possible", "le retrait activé doit rester visible");
+    assert.equal(initial.delay, "2 à 3 jours", "le délai configuré doit être conservé");
+    assert.equal(initial.oldStatusButtons, 0, "le bouton de statut ne doit pas être dupliqué");
+    assert.equal(initial.whatsappStatusButtons, 1);
+    assert.equal(initial.fakeReviewStars, 0, "les étoiles doivent disparaître lorsque les avis produit sont fermés");
+    assert.equal(initial.buttonText, "Commander", "l’action principale doit être nommée Commander");
+    assert.equal(initial.buttonDisabled, false);
+    assert.equal(initial.buyBarAfterQuantity, true, "Commander doit se trouver juste après la quantité");
+    assert.equal(initial.notice, null);
+
+    // Simule le re-rendu exécuté par les sélecteurs de taille, couleur et quantité.
+    await page.evaluate(() => window.__renderFixture());
+    await page.waitForFunction(() => {
+      const root = document.getElementById("view");
+      const button = root.querySelector("#buyNow");
+      const bar = root.querySelector(".buybar");
+      const quantity = root.querySelector(".qtyrow");
+      return button?.textContent.trim() === "Commander" &&
+        bar?.previousElementSibling === quantity &&
+        root.querySelectorAll(".dchips").length === 1 &&
+        root.querySelectorAll(".rate__s").length === 0;
+    }, null, { timeout: 5000 });
+
+    await page.locator("#buyNow").click();
+    assert.equal(await page.evaluate(() => window.__buyClicks), 1,
+      "le déplacement du bouton ne doit pas supprimer son action existante");
+
+    // Un article d'exemple ne doit jamais être présenté comme commandable.
+    await page.evaluate(async () => {
+      window.__isDemo = true;
+      window.location.hash = "#/produit/demo";
+      await window.V.product("test-product");
+    });
+    await page.waitForFunction(() => {
+      const button = document.querySelector("#view #buyNow");
+      return button?.textContent.trim() === "Exemple" && button.disabled;
+    }, null, { timeout: 5000 });
+
+    await page.evaluate(() => {
+      window.location.hash = "#/";
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    await page.waitForFunction(() => window.__VALEX_PRODUCT_DETAIL_OBSERVER === null, null, { timeout: 5000 });
+    assert.deepEqual(pageErrors, [], "la fiche produit corrigée ne doit pas provoquer d'erreur navigateur");
+  } finally {
+    await context.close();
+  }
+}
+
+
 async function checkAmbassadorDraftAndValidation(browser) {
   const context = await browser.newContext({
     ignoreHTTPSErrors: true,
@@ -1562,6 +1762,7 @@ const browser = await chromium.launch({ headless: true });
 try {
   await waitForAppReady(browser);
   await checkProductCompositionStability(browser);
+  await checkProductDetailConsistencyRuntime(browser);
   await checkChatV2ContactSearch(browser);
   await checkChatV2ShopThreadCompatibility(browser);
   await checkChatV2MobileComposerLayout(browser);

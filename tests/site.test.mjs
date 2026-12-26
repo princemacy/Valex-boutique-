@@ -3334,3 +3334,35 @@ test("les styles obsolètes de l’ancien carrousel publicitaire et de l’ancie
   assert.match(ads, /adrotor/);
   assert.doesNotMatch(ads, /adcarousel|adcard/);
 });
+
+test("la fiche produit unifie paiement, livraison, retour et action de commande", () => {
+  const worker = site("_worker.js");
+  const literal = worker.match(/const productDetailConsistencyRuntime = ("(?:\\.|[^"])*");/);
+  assert.ok(literal, "runtime de cohérence public présent");
+  const runtime = JSON.parse(literal[1]);
+  for (const required of [
+    "Paiement centralisé VAlex",
+    "delivery_departments,is_demo",
+    'buyButton.textContent="Exemple"',
+    'buyButton.textContent="Commander"',
+    "new MutationObserver(function()",
+    "lastRenderMarker",
+    "Checkout central indisponible",
+    "Zones de livraison non précisées",
+    "État du paiement VAlex à vérifier",
+    "MonCash via VAlex (paiement sécurisé)",
+    "Aucun frais de livraison supplémentaire enregistré (0 GDS)",
+    "Tarif selon le département · calculé avec l’adresse choisie",
+    "const pickupAllowed=!delivery||delivery.mode===",
+    "setRow(table,\"Retrait sur place\",\"Possible\")",
+    "livrezon",
+    "peman",
+    "vin pran sou plas",
+    "Option express locale possible",
+    "Les retours après livraison suivent la politique de retour affichée ci-dessus",
+    'buyButton.textContent="Commander"',
+    'placement.insertAdjacentElement("afterend",buyBar)'
+  ]) {
+    assert.ok(runtime.includes(required), "règle manquante dans la fiche produit : " + required);
+  }
+});
