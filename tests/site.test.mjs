@@ -3397,7 +3397,7 @@ test("OAuth consent page is served securely and protected-resource metadata is r
   assert.match(consent, /name="referrer" content="no-referrer"/);
   assert.match(consent, /name="robots" content="noindex,nofollow"/);
   assert.match(consent, /nom et l’adresse de retour sont déclarés/);
-  assert.match(consent, /@supabase\\/supabase-js@2\\.121\\.0/);
+  assert.ok(consent.includes("@supabase/supabase-js@2.121.0"));
   assert.match(consent, /crossorigin="anonymous"/);
   assert.doesNotMatch(consent, /integrity="sha384-/);
   assert.match(script, /getAuthorizationDetails/);
