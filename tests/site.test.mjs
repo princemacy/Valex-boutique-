@@ -3358,6 +3358,7 @@ test("la fiche produit unifie paiement, livraison, retour et action de commande"
     "MonCash atravè VAlex (peman sekirize)",
     "Pa gen frè livrezon anplis (0 GDS)",
     "function deliveryTextFor(info,product,buyerDepartment,departmentConfigMissing,departmentAllowed,pickupAllowed)",
+    "\"delai annonce\":[\"délai annoncé\",\"dele anonse\",\"delè anonse\"]",
     "lastRenderMarker",
     "Checkout central indisponible",
     "Zones de livraison non précisées",
