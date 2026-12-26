@@ -12,6 +12,15 @@ const commissionMigration = read("sql/2026-12-17-ambassador-seller-selected-comm
 const installPage = read("site/ambassadeur-install.html");
 const ambassadorAndroidWorkflow = read(".github/workflows/build-ambassador-android.yml");
 const installManifest = JSON.parse(read("site/ambassador.webmanifest"));
+const accessManagementMigration = read("supabase/migrations/20261226002000_ambassador_access_management_pwa.sql");
+const accessInstallPage = read("site/gestion-acces-install.html");
+const accessInstallScript = read("site/gestion-acces-install.js");
+const accessStartPage = read("site/gestion-acces.html");
+const accessStartScript = read("site/gestion-acces.js");
+const accessManifest = JSON.parse(read("site/gestion-acces.webmanifest"));
+const serviceWorker = read("site/sw.js");
+const publicWorker = read("site/_worker.js");
+
 const ambassadorReview = read("supabase/functions/valex-ambassador-review/index.ts");
 const ambassadorPolicy = read("supabase/functions/valex-ambassador-review/policy.mjs");
 const applicationRulesMigration = read("sql/2026-12-18-ambassador-application-rules-v2.sql");
@@ -303,4 +312,75 @@ test("l’identifiant technique de version des règles reste interne", () => {
   assert.match(account, /partnership_rules_version: RULES_VERSION/);
   assert.ok(account.includes('add(termsRow, make("span", "J’ai lu, compris et j’accepte les Règles de partenariat Ambassadeur VAlex. Je comprends qu’une candidature acceptée ne garantit ni partenariat avec une boutique ni revenu."));'));
   assert.doesNotMatch(account, /Règles de partenariat Ambassadeur VAlex, version/);
+});
+
+
+test("le propriétaire peut augmenter et réduire les droits déjà accordés dans la limite demandée", () => {
+  assert.match(account, /influencer_seller_access_management_list/);
+  assert.match(account, /influencer_shop_access_adjust/);
+  assert.match(account, /influencer_shop_access_revoke/);
+  assert.match(account, /Modifier les autorisations/);
+  assert.match(account, /requestedPermissions/);
+  assert.match(account, /edit\.disabled = requestedPermissions\.length === 0/);
+  assert.match(accessManagementMigration, /CREATE OR REPLACE FUNCTION public\.influencer_shop_access_adjust/);
+  assert.match(accessManagementMigration, /requested\.requested_permissions/);
+  assert.match(accessManagementMigration, /v_request\.seller_id <> v_user/);
+  assert.match(accessManagementMigration, /v_request\.status <> 'approved'/);
+  assert.match(accessManagementMigration, /owner_id = \(SELECT auth\.uid\(\)\)/i);
+  assert.match(accessManagementMigration, /REVOKE ALL ON FUNCTION public\.influencer_seller_access_management_list\(uuid\) FROM PUBLIC, anon/i);
+  assert.match(accessManagementMigration, /GRANT EXECUTE ON FUNCTION public\.influencer_seller_access_management_list\(uuid\) TO authenticated/i);
+});
+
+test("la migration et le smoke test protègent la frontière des droits d'origine", () => {
+  const smoke = read("scripts/ambassador-migration-smoke.sql");
+  assert.match(accessManagementMigration, /influencer_shop_access_requests requested/);
+  assert.match(smoke, /influencer_shop_access_adjust/);
+  assert.match(smoke, /droit non demandé a été accepté/);
+  assert.match(smoke, /influencer_seller_access_management_list/);
+  assert.match(smoke, /La réduction des droits n’a pas été enregistrée/);
+  assert.match(smoke, /Un partenaire a consulté la gestion privée du propriétaire/);
+});
+
+test("VAlex Gestion des accès est une PWA installable distincte, avec un seul point d’entrée", () => {
+  assert.equal(accessManifest.name, "VAlex — Gestion des accès");
+  assert.equal(accessManifest.short_name, "VAlex Accès");
+  assert.equal(accessManifest.id, "/gestion-acces-app");
+  assert.equal(accessManifest.start_url, "/gestion-acces.html");
+  assert.equal(accessManifest.scope, "/");
+  assert.equal(accessManifest.display, "standalone");
+  assert.match(accessInstallPage, /gestion-acces\.webmanifest/);
+  assert.match(accessInstallPage, /gestion-acces-install\.js/);
+  assert.match(accessInstallPage, /name="robots" content="noindex,nofollow"/);
+  assert.match(accessInstallScript, /beforeinstallprompt/);
+  assert.match(accessInstallScript, /appinstalled/);
+  assert.match(accessStartPage, /gestion-acces\.webmanifest/);
+  assert.match(accessStartScript, /#\/programme-ambassadeur\?access=manage/);
+  assert.match(serviceWorker, /valex-static-v109/);
+  assert.match(serviceWorker, /gestion-acces-install\.html/);
+  assert.match(serviceWorker, /gestion-acces\.webmanifest/);
+  assert.match(publicWorker, /valex-static-v109/);
+  assert.match(publicWorker, /gestion-acces-install\.html/);
+  assert.match(publicWorker, /account-programs\.js\?v=20261226-access-manager1/);
+  assert.match(account, /gestion-acces-install\.html/);
+  assert.match(account, /accessManagementRoute/);
+  assert.match(account, /access=manage/);
+});
+
+test("l’écran après association ouvre le gestionnaire sans accorder de droits", () => {
+  assert.match(account, /Aucun accès n’est actif avant votre accord explicite/);
+  assert.match(account, /manageAccess\.href = "#\/programme-ambassadeur\?access=manage"/);
+  assert.match(account, /installAccess\.href = "\/gestion-acces-install\.html"/);
+  assert.match(account, /valex-access-management-page/);
+  assert.match(account, /if \(!accessOnly\) \{\s*const result = await client\.from\("influencer_ambassador_applications"\)/);
+});
+
+test("les invitations inconnues saluent le destinataire sans lui attribuer un faux rôle", () => {
+  assert.match(mailer, /recipientName \? "Bonjour " \+ esc\(recipientName\) \+ "," : "Bonjour,"/);
+  assert.match(mailer, /const recipient: Record<string, string> = \{ email: to \}/);
+  assert.match(mailer, /to: \[recipient\]/);
+  const inviteSellerStart = mailer.indexOf('if (action === "invite_seller")');
+  const inviteSellerEnd = mailer.indexOf('if (action === "request_access")', inviteSellerStart);
+  const inviteSeller = mailer.slice(inviteSellerStart, inviteSellerEnd);
+  assert.match(inviteSeller, /sendEmail\(\s*secrets,\s*invitation\.email,\s*""/);
+  assert.doesNotMatch(inviteSeller, /invitation\.email,\s*"Vendeur"/);
 });
