@@ -1,6 +1,16 @@
 -- Additional existing-VAlex objects needed by the ambassador integration migration.
 -- Synthetic CI fixture only; never run this against a live database.
 
+CREATE TABLE IF NOT EXISTS public.admin_logs (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  admin_id uuid,
+  action text NOT NULL,
+  target_type text NOT NULL,
+  target_id text,
+  details jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS role text NOT NULL DEFAULT 'buyer',
   ADD COLUMN IF NOT EXISTS is_blocked boolean NOT NULL DEFAULT false;
