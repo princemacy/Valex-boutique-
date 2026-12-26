@@ -114,6 +114,13 @@ async function vision(key: string, parts: unknown[], jsonMode = true) {
   let last = "Gemini n’a pas renvoyé de réponse exploitable.";
   for (const model of await models(key)) {
     try {
+      const gate = await admin.rpc("reserve_product_image_provider_request", {
+        p_provider: "gemini_vision", p_limit: 40, p_window_seconds: 60,
+      });
+      if (gate.error || gate.data !== true) {
+        last = "La limite globale du moteur visuel est temporairement atteinte.";
+        break;
+      }
       const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": key },
@@ -529,8 +536,16 @@ async function searchProduct(userId: string, image: string, product: any, concep
     }
     const found: any[] = [];
     for (const query of queries.slice(0, 3)) {
-      try { found.push(...await searchPixabay(keys.pixabay, query)); }
-      catch (_) { providers.pixabay = "temporary_error"; }
+      try {
+        const gate = await admin.rpc("reserve_product_image_provider_request", {
+          p_provider: "pixabay", p_limit: 80, p_window_seconds: 60,
+        });
+        if (gate.error || gate.data !== true) {
+          providers.pixabay = "rate_limited";
+          break;
+        }
+        found.push(...await searchPixabay(keys.pixabay, query));
+      } catch (_) { providers.pixabay = "temporary_error"; }
       if (found.length >= 12) break;
     }
     const uniquePixabay = [...new Map(found.filter((item) => item.image_id).map((item) => [item.image_id, item])).values()].slice(0, 16);
@@ -551,9 +566,16 @@ async function searchProduct(userId: string, image: string, product: any, concep
     let google: any[] = [];
     if (useGoogle && keys.serper && queries.length) {
       try {
-        const exact = product.brand && product.model ? product.brand + " " + product.model : "";
-        google = await searchGoogleImages(keys.serper, exact || queries[0]);
-        providers.google_images = google.length ? "fallback_used" : "no_results";
+        const gate = await admin.rpc("reserve_product_image_provider_request", {
+          p_provider: "google_images", p_limit: 30, p_window_seconds: 60,
+        });
+        if (gate.error || gate.data !== true) {
+          providers.google_images = "rate_limited";
+        } else {
+          const exact = product.brand && product.model ? product.brand + " " + product.model : "";
+          google = await searchGoogleImages(keys.serper, exact || queries[0]);
+          providers.google_images = google.length ? "fallback_used" : "no_results";
+        }
       } catch (_) { providers.google_images = "temporary_error"; }
     }
     images = ranked.concat(google).slice(0, 24);
