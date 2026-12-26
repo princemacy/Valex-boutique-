@@ -513,8 +513,13 @@ if(publishMatch&&r.method==="POST"){
  const f=await publishProduct(a.key,publishMatch[1]);await log(a.key,null,"rest:product_publish",f.status);return out(f.body,f.status,o);
 }
 if(p.startsWith("/v1/products/")&&r.method==="GET"){const a=await keyAuth(r,["products:read:public","products:read:owned","products:read:delegated"],o);if(a.response)return a.response;const code=p.split("/")[3]||"",f=await lookup(code,a.key);await log(a.key,/^\d{10}$/.test(code)?code:null,"rest:product_lookup",f.status);return out(f.body,f.status,o)}
-if(p==="/mcp"&&r.method==="POST"){
+const personalMcpMatch=p.match(/^\/mcp\/([0-9a-f-]{36})$/i);
+if(personalMcpMatch&&r.method==="POST"){
  const a=await keyAuth(r,["mcp:products:read","products:read:delegated","mcp:products:write","products:create","products:update","products:delete","media:upload","media:delete","products:publish"],o);if(a.response)return a.response;
+ if(String(a.key.id).toLowerCase()!==personalMcpMatch[1].toLowerCase())
+  return fail("Cette adresse MCP appartient à une autre clé de connexion.","403","personal_connection_mismatch",o);
  return await mcp(r,{...a.key,raw_key:r.headers.get("x-valex-api-key")||bearer(r)},o)
 }
+if(p==="/mcp"&&r.method==="POST")
+ return fail("Les adresses MCP partagées sont désactivées. Créez une connexion personnelle dans votre compte VAlex.","410","personal_connection_required",o);
 return fail("Route introuvable.",404,"not_found",o)});
