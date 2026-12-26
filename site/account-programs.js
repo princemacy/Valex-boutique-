@@ -1062,7 +1062,7 @@ async function renderAmbassadorSection(page, client, user, application) {
       (shop.commission_ends_at ? " · Fin : " + new Date(shop.commission_ends_at).toLocaleDateString("fr-FR") : "")));
   });
 }
-async function renderSellerAmbassadorControls(page, client, user) {
+async function renderSellerAmbassadorControls(page, client, user, options = {}) {
   const shopsResult = await client.from("shops")
     .select("id,name")
     .eq("owner_id", user.id)
@@ -1070,7 +1070,27 @@ async function renderSellerAmbassadorControls(page, client, user) {
     .limit(30);
   if (shopsResult.error) throw shopsResult.error;
   const shops = shopsResult.data || [];
-  if (!shops.length) return;
+
+  if (!options.accessOnly) {
+    const installCard = card(
+      page,
+      "Application VAlex — Gestion des accès",
+      "Retrouvez vos autorisations depuis une application installée sur votre téléphone. L’installation se fait une seule fois."
+    );
+    if (window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone === true) {
+      add(installCard.body, make("p", "L’application est ouverte en mode installé sur cet appareil.", "t-small"));
+    } else {
+      const installLink = add(installCard.body, make("a", "Installer l’application", "btn btn--pri"));
+      installLink.href = "/gestion-acces-install.html";
+    }
+  }
+
+  if (!shops.length) {
+    const emptyCard = card(page, "Mes boutiques", "Les boutiques que vous possédez apparaîtront ici.");
+    add(emptyCard.body, make("p", "Aucune boutique disponible pour gérer des autorisations.", "t-small"));
+    add(emptyCard.body, routeLink("#/devenir-vendeur", "Créer ma boutique", "Vous pourrez ensuite gérer les demandes de partenaires."));
+    return;
+  }
 
   const pendingResult = await client.rpc("influencer_seller_pending_requests");
   if (pendingResult.error) throw pendingResult.error;
@@ -1142,10 +1162,7 @@ async function renderSellerAmbassadorControls(page, client, user) {
     commissionRate.step = "0.01";
     commissionRate.required = true;
     commissionRate.inputMode = "decimal";
-    const rateHint = add(body, make("p",
-      "Saisissez librement votre taux : 2,00 ; 5,00 ; 10,00 ; 17,00 ; 20,00 ; 25,00 ou toute autre valeur au centième dans cette plage.",
-      "t-small"
-    ));
+    add(body, make("p", "Saisissez librement votre taux au centième entre 2,00 % et 25,00 %.", "t-small"));
     const note = field(body, "Note facultative", "ambassador-decision-note-" + request.request_id, "text", "", "Précision pour le partenaire");
     const feedback = add(body, make("p", "", "t-small"));
     const actions = add(body, make("div", null, "valex-actions"));
@@ -1218,10 +1235,33 @@ async function renderSellerAmbassadorControls(page, client, user) {
     reject.addEventListener("click", () => decide(false));
   });
 
+  const permissionLabels = Object.fromEntries([
+    ["products.read","Voir les produits"],
+    ["products.create","Créer des produits"],
+    ["products.update","Modifier des produits"],
+    ["products.delete","Supprimer des produits"],
+    ["media.manage","Gérer les photos"],
+    ["metrics.views","Voir les statistiques"],
+    ["orders.read","Voir les commandes sans montants"],
+    ["orders.customer_name","Voir le nom du client"],
+    ["shop.content.update","Modifier le contenu public"]
+  ]);
+  const permissionChoices = Object.entries(permissionLabels);
+  const levelLabels = {
+    publisher: "Publication de produits",
+    manager: "Gestion de la boutique",
+    extended: "Gestion étendue"
+  };
+  const statusLabels = { active: "Actif", suspended: "Suspendu", revoked: "Révoqué", expired: "Expiré" };
+
   for (const shop of shops) {
-    const accessResult = await client.rpc("influencer_seller_access_list", { p_shop_id: shop.id });
+    const accessResult = await client.rpc("influencer_seller_access_management_list", { p_shop_id: shop.id });
     if (accessResult.error) throw accessResult.error;
-    const accessCard = card(page, "Accès de " + (shop.name || "ma boutique"), "Les accès peuvent être révoqués à tout moment. Les attributions comptables déjà enregistrées restent traitées séparément.");
+    const accessCard = card(
+      page,
+      "Autorisations — " + (shop.name || "ma boutique"),
+      "Seul le propriétaire décide des accès. Vous pouvez ajuster les droits autorisés ou révoquer un accès à tout moment. Les commissions déjà acquises et leur historique restent distincts."
+    );
     const rows = accessResult.data || [];
     if (!rows.length) {
       add(accessCard.body, make("p", "Aucun accès délégué pour cette boutique.", "t-small"));
@@ -1231,31 +1271,153 @@ async function renderSellerAmbassadorControls(page, client, user) {
       const item = add(accessCard.body, make("article", null, "card"));
       const body = add(item, make("div", null, "card__b"));
       add(body, make("strong", access.influencer_public_name || "Partenaire VAlex"));
-      add(body, make("p", "Niveau : " + access.access_level + " · État : " + access.access_status, "t-small"));
-      add(body, make("p", (access.permissions || []).join(" · ") || "Aucun droit", "t-small"));
+      add(body, make("p", "Niveau : " + (levelLabels[access.access_level] || "Non défini") + " · État : " + (statusLabels[access.access_status] || access.access_status || "Indisponible"), "t-small"));
+      const currentPermissions = Array.isArray(access.permissions) ? access.permissions : [];
+      add(body, make("p", currentPermissions.length
+        ? "Droits actifs : " + currentPermissions.map(key => permissionLabels[key] || "Autorisation").join(" · ")
+        : "Aucun droit actif.", "t-small"));
+      if (access.influencer_bio) add(body, make("p", access.influencer_bio, "t-small"));
+      (access.social_accounts || []).forEach(profile => {
+        addProfileLink(body, profile.profile_url, String(profile.platform || "Réseau") + " · " + String(profile.handle || ""));
+      });
       if (access.commission_rate_bps != null) {
         add(body, make("p", "Commission : " + (Number(access.commission_rate_bps) / 100).toLocaleString("fr-FR") + "%" +
           (access.commission_ends_at ? " · Fin : " + new Date(access.commission_ends_at).toLocaleDateString("fr-FR") : ""), "t-small"));
       }
-      if (access.access_status === "active") {
-        const revoke = add(body, make("button", "Révoquer cet accès", "btn btn--danger"));
-        revoke.type = "button";
-        revoke.addEventListener("click", async () => {
-          if (!window.confirm("Révoquer immédiatement les accès de ce partenaire ?")) return;
-          revoke.disabled = true;
-          try {
-            const { error } = await client.rpc("influencer_shop_access_revoke", {
-              p_access_id: access.access_id,
-              p_note: "Révoqué par le propriétaire"
-            });
-            if (error) throw error;
-            await showAmbassador();
-          } catch (error) {
-            message(body, "Révocation impossible : " + humanError(error), "error");
-            revoke.disabled = false;
+      if (access.access_status !== "active") return;
+
+      const requestedPermissions = Array.isArray(access.requested_permissions) ? access.requested_permissions : [];
+      const editActions = add(body, make("div", null, "valex-actions"));
+      const edit = add(editActions, make("button", "Modifier les autorisations", "btn"));
+      edit.type = "button";
+      const revoke = add(editActions, make("button", "Révoquer l’accès", "btn btn--danger"));
+      revoke.type = "button";
+
+      const editor = add(body, make("section", null, "seller-access-editor stack"));
+      editor.hidden = true;
+      add(editor, make("p",
+        "Activez ou retirez uniquement les autorisations demandées à l’origine. Pour ajouter un droit qui n’a pas été demandé, le partenaire devra soumettre une nouvelle demande. La consultation des produits reste obligatoire.",
+        "t-small"
+      ));
+      const levelWrap = add(editor, make("div", null, "valex-field field"));
+      const levelLabel = add(levelWrap, make("label", "Niveau d’accès"));
+      levelLabel.htmlFor = "seller-access-level-" + access.access_id;
+      const level = add(levelWrap, make("select"));
+      level.id = levelLabel.htmlFor;
+      for (const [value,label] of Object.entries(levelLabels)) {
+        const option = add(level, make("option", label));
+        option.value = value;
+      }
+      level.value = access.access_level || "publisher";
+
+      const checks = {};
+      const permissionBox = add(editor, make("div", null, "stack"));
+      permissionChoices.forEach(([key,label]) => {
+        const row = add(permissionBox, make("label", null, "check"));
+        const input = add(row, make("input"));
+        input.type = "checkbox";
+        input.value = key;
+        input.checked = currentPermissions.includes(key);
+        input.disabled = !requestedPermissions.includes(key);
+        checks[key] = input;
+        add(row, make("span", label));
+      });
+      const note = field(editor, "Motif de la modification (facultatif)", "seller-access-note-" + access.access_id, "text", "", "Ex. : autoriser la préparation des commandes");
+      const feedback = add(editor, make("p", "", "t-small"));
+      const editorActions = add(editor, make("div", null, "valex-actions"));
+      const save = add(editorActions, make("button", "Enregistrer les autorisations", "btn btn--pri"));
+      save.type = "button";
+      const cancel = add(editorActions, make("button", "Annuler", "btn"));
+      cancel.type = "button";
+
+      function syncPermissionAvailability() {
+        const restricted = level.value === "publisher"
+          ? ["orders.read","orders.customer_name","shop.content.update"]
+          : level.value === "manager"
+            ? ["shop.content.update"]
+            : [];
+        restricted.forEach(key => {
+          if (checks[key]) {
+            checks[key].checked = false;
+            checks[key].disabled = true;
           }
         });
+        permissionChoices.forEach(([key]) => {
+          if (!restricted.includes(key)) checks[key].disabled = !requestedPermissions.includes(key);
+        });
       }
+      level.addEventListener("change", syncPermissionAvailability);
+      syncPermissionAvailability();
+
+      edit.addEventListener("click", () => {
+        editor.hidden = !editor.hidden;
+        if (!editor.hidden) {
+          if (!requestedPermissions.length) {
+            feedback.textContent = "La demande initiale n’est pas disponible pour cet ancien accès. Pour ajouter des droits, demandez une nouvelle demande au partenaire.";
+          }
+          editor.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+      });
+      cancel.addEventListener("click", () => {
+        editor.hidden = true;
+        feedback.textContent = "";
+      });
+      save.addEventListener("click", async () => {
+        const chosen = permissionChoices.filter(([key]) => checks[key]?.checked).map(([key]) => key);
+        if (!chosen.includes("products.read")) {
+          feedback.textContent = "La consultation des produits est obligatoire.";
+          return;
+        }
+        if (chosen.some(key => !requestedPermissions.includes(key))) {
+          feedback.textContent = "Un droit sélectionné n’a pas été demandé initialement.";
+          return;
+        }
+        if (level.value === "publisher" && chosen.some(key => ["orders.read","orders.customer_name","shop.content.update"].includes(key))) {
+          feedback.textContent = "Le niveau Publication ne permet pas l’accès aux commandes ou la modification du contenu public.";
+          return;
+        }
+        if (level.value === "manager" && chosen.includes("shop.content.update")) {
+          feedback.textContent = "Le niveau Gestion ne permet pas de modifier le contenu public.";
+          return;
+        }
+        if (chosen.includes("orders.customer_name") && !chosen.includes("orders.read")) {
+          feedback.textContent = "L’affichage du nom du client nécessite aussi la consultation des commandes.";
+          return;
+        }
+        save.disabled = true;
+        feedback.textContent = "Enregistrement et application des nouveaux droits…";
+        try {
+          const result = await client.rpc("influencer_shop_access_adjust", {
+            p_access_id: access.access_id,
+            p_access_level: level.value,
+            p_permissions: chosen,
+            p_note: note.value.trim() || null
+          });
+          if (result.error) throw result.error;
+          if (result.data !== true) throw new Error("Le serveur n’a pas confirmé la modification.");
+          await showAmbassador();
+        } catch (error) {
+          feedback.textContent = "Modification impossible : " + humanError(error);
+        } finally {
+          save.disabled = false;
+        }
+      });
+
+      revoke.addEventListener("click", async () => {
+        if (!window.confirm("Révoquer immédiatement les autorisations de ce partenaire ? Il perdra l’accès à cette boutique. Les commissions déjà acquises et leur historique seront conservés.")) return;
+        revoke.disabled = true;
+        try {
+          const { error } = await client.rpc("influencer_shop_access_revoke", {
+            p_access_id: access.access_id,
+            p_note: "Révoqué par le propriétaire"
+          });
+          if (error) throw error;
+          await showAmbassador();
+        } catch (error) {
+          message(body, "Révocation impossible : " + humanError(error), "error");
+          revoke.disabled = false;
+        }
+      });
     });
   }
 }
