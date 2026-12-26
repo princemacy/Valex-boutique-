@@ -665,33 +665,29 @@ Deno.serve(async (req: Request) => {
     const image = cleanImage(body.image);
     const productDescription = cleanText(body.description, 500);
     const keys = await secrets();
-    const visionKey = keys.gemini || keys.gemini_old;
-    if (!visionKey) throw new RequestError("Le moteur de reconnaissance visuelle n’est pas configuré.", 503, "vision_not_configured");
-    const product = await identifyProduct(image, productDescription, visionKey);
-    const concept = await findConcept(product);
-    const votes = await loadVotes(concept.id);
-    const ownVote = await admin.from("product_image_term_votes").select("selected_term,other_names")
-      .eq("concept_id", concept.id).eq("user_id", user.id).maybeSingle();
-    const summary = summarizeVotes(votes);
-
-    if (action === "analyze" && !ownVote.data && !summary.verified) {
-      const suggestion = summary.canonical_term || concept.canonical_term || product.canonical_name;
-      return respond(req, {
-        status: "needs_confirmation",
-        concept_id: concept.id,
-        product,
-        suggested_term: suggestion,
-        known_aliases: summary.aliases,
-        consensus: summary,
-        question: "Est-ce bien « " + suggestion + " » ? Quels autres noms utilisez-vous pour ce produit ?",
-      });
-    }
 
     if (action === "confirm") {
-      if (cleanText(body.concept_id, 80) !== concept.id) {
-        throw new RequestError("La confirmation ne correspond pas à cette photo. Relancez l’analyse.", 409, "concept_mismatch");
-      }
-      const chosen = cleanText(body.selected_term || product.canonical_name, 120);
+      const conceptId = cleanText(body.concept_id, 80);
+      const found = await admin.from("product_image_concepts")
+        .select("id,concept_key,product_type,brand,model,canonical_term,aliases,status,visual_confidence")
+        .eq("id", conceptId).maybeSingle();
+      if (found.error || !found.data) throw new RequestError("Ce produit n’est plus disponible dans le dictionnaire.", 404, "concept_not_found");
+      const concept = found.data;
+      const product = {
+        product_type: concept.product_type,
+        canonical_name: concept.canonical_term,
+        brand: concept.brand,
+        model: concept.model,
+        visible_features: [],
+        uncertain_fields: [],
+        confidence: concept.visual_confidence,
+        search_terms: {
+          ht: [concept.canonical_term],
+          fr: [concept.canonical_term],
+          en: [],
+        },
+      };
+      const chosen = cleanText(body.selected_term || concept.canonical_term, 120);
       if (chosen.length < 2) throw new RequestError("Indiquez le nom utilisé pour ce produit.", 400, "term_required");
       const names = unique(String(body.other_names || "").split(/[,;\n\r]+/)
         .filter((item) => normalizeProductTerm(item) !== normalizeProductTerm(chosen)), 8);
@@ -707,6 +703,28 @@ Deno.serve(async (req: Request) => {
         already_answered: saved.already_answered,
         consensus: saved.summary,
         ...results,
+      });
+    }
+
+    const visionKey = keys.gemini || keys.gemini_old;
+    if (!visionKey) throw new RequestError("Le moteur de reconnaissance visuelle n’est pas configuré.", 503, "vision_not_configured");
+    const product = await identifyProduct(image, productDescription, visionKey);
+    const concept = await findConcept(product);
+    const votes = await loadVotes(concept.id);
+    const ownVote = await admin.from("product_image_term_votes").select("selected_term,other_names")
+      .eq("concept_id", concept.id).eq("user_id", user.id).maybeSingle();
+    const summary = summarizeVotes(votes);
+
+    if (!ownVote.data && !summary.verified) {
+      const suggestion = summary.canonical_term || concept.canonical_term || product.canonical_name;
+      return respond(req, {
+        status: "needs_confirmation",
+        concept_id: concept.id,
+        product,
+        suggested_term: suggestion,
+        known_aliases: summary.aliases,
+        consensus: summary,
+        question: "Est-ce bien « " + suggestion + " » ? Quels autres noms utilisez-vous pour ce produit ?",
       });
     }
 
