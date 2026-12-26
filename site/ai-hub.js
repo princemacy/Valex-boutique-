@@ -70,6 +70,23 @@ const CSS = `
 .vahub-photo[hidden]{display:none!important}
 .vahub-photo-preview{display:flex;align-items:center;gap:8px;padding:0 12px 8px;background:#FFFCF7;font-size:11px;color:#777}
 .vahub-photo-preview button{border:0;background:none;color:#B42318;font-weight:700}
+.vahub-discovery{width:100%;display:flex;flex-direction:column;gap:10px;padding:10px 12px 12px;background:#FFFCF7;border-top:1px solid #eee8dc;max-height:48dvh;overflow:auto}
+.vahub-discovery[hidden]{display:none!important}
+.vahub-discovery-title{font-size:13px;font-weight:800;color:#17223B}
+.vahub-discovery-copy{font-size:12px;line-height:1.45;color:#667085}
+.vahub-discovery-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.vahub-discovery input{min-width:0;flex:1 1 160px;padding:10px;border:1px solid #dedbd4;border-radius:9px;background:#fff;color:#17223B;font:inherit;font-size:13px}
+.vahub-discovery button{border:1px solid #ddd6c8;border-radius:9px;padding:9px 11px;background:#fff;color:#17223B;font-size:12px;font-weight:800}
+.vahub-discovery button.primary{background:#151515;color:#fff;border-color:#151515}
+.vahub-discovery-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.vahub-discovery-card{min-width:0;border:1px solid #e8e3d9;border-radius:11px;background:#fff;padding:8px;display:flex;flex-direction:column;gap:6px}
+.vahub-discovery-card img{width:100%;height:112px;object-fit:contain;background:#f8f7f4;border-radius:7px}
+.vahub-discovery-card strong{font-size:11px;color:#17223B;line-height:1.35}
+.vahub-discovery-card small{font-size:10px;color:#667085;line-height:1.4}
+.vahub-discovery-card button{width:100%;font-size:10px;padding:7px}
+.vahub-discovery-match{font-size:10px;font-weight:800;color:#805d17}
+.vahub-discovery-note{border-left:3px solid #c7a450;padding:7px 9px;background:#fff8e7;color:#65532d;font-size:11px;line-height:1.45}
+@media(max-width:360px){.vahub-discovery-grid{grid-template-columns:1fr}.vahub-discovery-card img{height:145px}}
 .vahub-setting-line{display:flex;justify-content:space-between;gap:12px;padding:10px 8px;border-bottom:1px solid #F0F0EF;font-size:13px;color:#293246}
 .vahub-setting-line strong{color:#111}
 .vahub-pack{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 8px;border:1px solid #E9E7E2;border-radius:12px;margin:7px 0}
@@ -153,6 +170,9 @@ function mountVAlexAIHub() {
     photoData: null,
     ticketId: null,
     authenticated: false,
+    discoveryBusy: false,
+    discoveryResult: null,
+    allowPhotoRetouch: false,
   };
 
   const $ = (id) => document.getElementById(id);
