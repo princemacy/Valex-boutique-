@@ -13,7 +13,7 @@ test("CSP autorise les miniatures Pixabay sans ouvrir les images HTTPS arbitrair
     assert.match(source, /https:\/\/cdn\.pixabay\.com/);
     assert.match(source, /img-src[^;]*https:\/\/\*\.gstatic\.com/);
     assert.match(source, /img-src[^;]*https:\/\/\*\.googleusercontent\.com/);
-    assert.doesNotMatch(source, /img-src[^;]*\\shttps:(?:\\s|;)/);
+    assert.doesNotMatch(source, /img-src[^;]*\shttps:(?:\s|;)/);
   }
 });
 
