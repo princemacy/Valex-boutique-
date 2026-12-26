@@ -1,0 +1,26 @@
+{
+  "name": "VAlex — Gestion des accès",
+  "short_name": "VAlex Accès",
+  "id": "/gestion-acces-app",
+  "start_url": "/gestion-acces.html",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFFCF7",
+  "theme_color": "#FF6A00",
+  "description": "Gérez les autorisations de vos partenaires VAlex, depuis une application installée une seule fois.",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
