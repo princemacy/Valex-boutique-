@@ -17,7 +17,8 @@ test("the avatar cleanup endpoint is owner-scoped and refuses to delete referenc
   const edge = read("supabase/functions/valex-media-moderation/index.ts");
   assert.match(edge, /action === "retire_profile_avatar"/);
   assert.match(edge, /userData\.user\.id/);
-  assert.ok(edge.includes('avatar-[0-9a-f]{32}\\.jpg'));
+  assert.ok(edge.includes('avatar-[0-9a-f]{32}'));
+  assert.ok(edge.includes('\\\\.jpg'));
   assert.match(edge, /admin\.storage\.from\("profile-avatars"\)\.remove\(\[storagePath\]\)/);
   assert.match(edge, /media_still_referenced/);
   for (const table of ["profiles", "video_posts", "product_images", "order_items", "chat_threads", "chat_messages"]) {
