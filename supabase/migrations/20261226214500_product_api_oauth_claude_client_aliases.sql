@@ -27,6 +27,9 @@ AS $function$
     ON requested_consent.client_id=requested.id
    AND requested_consent.user_id=p_owner_id
    AND requested_consent.revoked_at IS NULL
+   AND requested_consent.scopes IS NOT NULL
+   AND 'email'=ANY(regexp_split_to_array(btrim(requested_consent.scopes),'[[:space:]]+'))
+   AND regexp_split_to_array(btrim(requested_consent.scopes),'[[:space:]]+') <@ ARRAY['email','offline_access']::text[]
   JOIN private.product_api_keys k
     ON k.owner_id=p_owner_id
    AND k.auth_type='oauth'
@@ -39,6 +42,9 @@ AS $function$
     ON mapped_consent.client_id=mapped.id
    AND mapped_consent.user_id=k.owner_id
    AND mapped_consent.revoked_at IS NULL
+   AND mapped_consent.scopes IS NOT NULL
+   AND 'email'=ANY(regexp_split_to_array(btrim(mapped_consent.scopes),'[[:space:]]+'))
+   AND regexp_split_to_array(btrim(mapped_consent.scopes),'[[:space:]]+') <@ ARRAY['email','offline_access']::text[]
   WHERE requested.id=p_client_id
     AND requested.deleted_at IS NULL
     AND requested.client_name='Claude'
