@@ -3383,8 +3383,13 @@ test("la fiche produit unifie paiement, livraison, retour et action de commande"
 
 test("OAuth consent page is served securely and protected-resource metadata is routed to Supabase", () => {
   const worker = readSite("_worker.js");
+  const main = readSite("index.html");
   const consent = readSite("oauth-consent.html");
   const script = readSite("oauth-consent.js");
+  const mainKey = main.match(/sb_publishable_[A-Za-z0-9_-]+/)?.[0];
+  const consentKey = script.match(/sb_publishable_[A-Za-z0-9_-]+/)?.[0];
+  assert.ok(mainKey, "VAlex site must define its Supabase publishable key");
+  assert.equal(consentKey, mainKey, "OAuth page must use the exact same Supabase publishable key");
   assert.match(worker, /\.well-known\/oauth-protected-resource/);
   assert.match(worker, /oauth-consent\.html/);
   assert.match(worker, /Cache-Control", "no-store, private, max-age=0"/);
