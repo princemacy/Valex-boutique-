@@ -464,30 +464,62 @@ async function releaseMediaByPaths(paths,reason){
   const shopId=(S.shop&&S.shop.id)||null;
   if(!shopId||!list.length)return 0;
   try{
-    const adPaths=[...new Set(list.flatMap(p=>[p,'product-images/'+p]))];
-    const [products,logos,banners,avatars,ads]=await Promise.all([
-      sb.from('product_images').select('storage_path').in('storage_path',list),
-      sb.from('shops').select('logo_url').in('logo_url',list),
-      sb.from('shops').select('banner_url').in('banner_url',list),
-      sb.from('profiles').select('avatar_url').in('avatar_url',list),
-      sb.from('ad_campaigns').select('image_path').in('image_path',adPaths)
+    const aliasesFor=p=>[p,'product-images/'+p,'shop-logos/'+p,'product-videos-public/'+p,'video-staging/'+p,'media-staging/'+p,'profile-avatars/'+p];
+    const aliases=[...new Set(list.flatMap(aliasesFor))];
+    const [
+      productImages,productVideos,videoPosts,videoAvatars,logos,banners,avatars,ads,
+      orderImages,campaignMedia,adSlots,chatAvatars,chatAttachments,statusMedia,
+      legacyAttachments,supportAttachments
+    ]=await Promise.all([
+      sb.from('product_images').select('storage_path').in('storage_path',aliases),
+      sb.from('products').select('video_path').in('video_path',aliases),
+      sb.from('video_posts').select('storage_path').in('storage_path',aliases),
+      sb.from('video_posts').select('author_avatar_url').in('author_avatar_url',aliases),
+      sb.from('shops').select('logo_url').in('logo_url',aliases),
+      sb.from('shops').select('banner_url').in('banner_url',aliases),
+      sb.from('profiles').select('avatar_url').in('avatar_url',aliases),
+      sb.from('ad_campaigns').select('image_path').in('image_path',aliases),
+      sb.from('order_items').select('image_path').in('image_path',aliases),
+      sb.from('ad_campaign_media').select('storage_path').in('storage_path',aliases),
+      sb.from('ad_slots').select('valex_image_path').in('valex_image_path',aliases),
+      sb.from('chat_threads').select('avatar_path').in('avatar_path',aliases),
+      sb.from('chat_messages').select('attachment_path').in('attachment_path',aliases),
+      sb.from('chat_statuses').select('media_path').in('media_path',aliases),
+      sb.from('messages').select('attachment_path').in('attachment_path',aliases),
+      sb.from('support_messages').select('attachment_path').in('attachment_path',aliases)
     ]);
-    if(products.error||logos.error||banners.error||avatars.error||ads.error)return 0;
-    const stillUsed=new Set([
-      ...(products.data||[]).map(r=>r.storage_path),
+    const checks=[productImages,productVideos,videoPosts,videoAvatars,logos,banners,avatars,ads,orderImages,campaignMedia,adSlots,chatAvatars,chatAttachments,statusMedia,legacyAttachments,supportAttachments];
+    if(checks.some(r=>r.error))return 0;
+    const referenced=new Set([
+      ...(productImages.data||[]).map(r=>r.storage_path),
+      ...(productVideos.data||[]).map(r=>r.video_path),
+      ...(videoPosts.data||[]).map(r=>r.storage_path),
+      ...(videoAvatars.data||[]).map(r=>r.author_avatar_url),
       ...(logos.data||[]).map(r=>r.logo_url),
       ...(banners.data||[]).map(r=>r.banner_url),
       ...(avatars.data||[]).map(r=>r.avatar_url),
-      ...(ads.data||[]).map(r=>r.image_path)
+      ...(ads.data||[]).map(r=>r.image_path),
+      ...(orderImages.data||[]).map(r=>r.image_path),
+      ...(campaignMedia.data||[]).map(r=>r.storage_path),
+      ...(adSlots.data||[]).map(r=>r.valex_image_path),
+      ...(chatAvatars.data||[]).map(r=>r.avatar_path),
+      ...(chatAttachments.data||[]).map(r=>r.attachment_path),
+      ...(statusMedia.data||[]).map(r=>r.media_path),
+      ...(legacyAttachments.data||[]).map(r=>r.attachment_path),
+      ...(supportAttachments.data||[]).map(r=>r.attachment_path)
     ].filter(Boolean));
-    const free=list.filter(p=>!stillUsed.has(p)&&!stillUsed.has('product-images/'+p));
+    const free=list.filter(p=>!aliasesFor(p).some(alias=>referenced.has(alias)));
     if(!free.length)return 0;
-    const {data:assets,error:aerr}=await sb.from('media_assets').select('id,storage_path,status,bucket').in('storage_path',free).eq('shop_id',shopId);
+    const {data:assets,error:aerr}=await sb.from('media_assets')
+      .select('id,storage_path,status,bucket').in('storage_path',free)
+      .eq('shop_id',shopId).is('deleted_at',null);
     if(aerr)return 0;
     let done=0;
     for(const a of assets||[]){
-      if(!a||!a.id||!['media-staging','product-images','shop-logos'].includes(a.bucket))continue;
-      const {data:retired,error:retireError}=await sb.functions.invoke('valex-media-moderation',{body:{action:'retire',assetId:a.id,reason:reason||'media retire'}});
+      if(!a||!a.id||!['media-staging','video-staging','product-images','shop-logos','product-videos-public'].includes(a.bucket))continue;
+      const {data:retired,error:retireError}=await sb.functions.invoke('valex-media-moderation',{
+        body:{action:'retire',assetId:a.id,reason:reason||'media retire'}
+      });
       if(!retireError&&retired&&retired.status==='deleted')done++;
     }
     return done;
@@ -2820,6 +2852,7 @@ const V={
           published_at: keepDraft ? null : (status==='published' ? (p&&p.published_at?p.published_at:now()) : null),
           video_path: d.video||null, pay_mode: null, cod_ok: false, color_label: d.colorLabel||null, ship_mode: d.ship==='shop'?null:d.ship, ship_fee_cents: d.ship==='fee'?toCents(d.shipFee):null, sell_unit: d.sellUnit||'piece', units_per_pack: d.sellUnit&&d.sellUnit!=='piece'&&Number(d.perPack)>=2?Math.round(Number(d.perPack)):null, max_per_buyer: Number(d.maxBuyer)>=1?Math.round(Number(d.maxBuyer)):null, minimum_order_quantity: Number(d.minOrderQty)>=1?Math.round(Number(d.minOrderQty)):null
         };
+        const oldVideoPath=p&&p.video_path||null;
         let pid=id;
         if(id){
           const {error}=await sb.from('products').update(body).eq('id',id);
@@ -2884,6 +2917,7 @@ const V={
           if(im.id){ const {error}=await sb.from('product_images').update({position:i,is_primary:i===0,color:im.color||null,variant_id:variantId}).eq('id',im.id); if(error)throw error; }
           else { const {error}=await sb.from('product_images').insert({product_id:pid,storage_path:im.path,position:i,is_primary:i===0,color:im.color||null,variant_id:variantId}); if(error)throw error; }
         }
+        if(oldVideoPath&&oldVideoPath!==(d.video||null))await releaseMediaByPaths([oldVideoPath],'video produit remplacée ou retirée');
         let autoPublished=false;
         if(keepDraft&&mediaModeration.pending===0&&mediaModeration.rejected===0&&mediaModeration.approved>0){
           const {error:publishError}=await sb.from('products').update({status:'published',published_at:now()}).eq('id',pid).eq('status','draft');
@@ -2901,7 +2935,7 @@ const V={
     $('#drf').onclick=()=>persist('draft');
     const del=$('#del'); if(del)del.onclick=async ()=>{
       if(!await ask({title:'Supprimer ce produit ?',body:'<p>« '+esc(p.title)+' » sera retiré définitivement.</p>',ok:'Supprimer',danger:true}))return;
-      const paths=(images||[]).map(i=>i.storage_path).filter(Boolean);
+      const paths=[...(images||[]).map(i=>i.storage_path),p&&p.video_path].filter(Boolean);
       const {error}=await sb.from('products').delete().eq('id',id);
       if(error)return fail(error,'Suppression');
       invalidateCatalogCache();
@@ -6440,8 +6474,7 @@ V.accountInfos=async function(){
   $('#view').insertAdjacentHTML('beforeend','<div class="card enter" style="margin-top:14px"><div class="card__h">'+ico('pin')+'<h3>Mes adresses de livraison</h3></div><div class="card__b">'+
     ((ad||[]).length?(ad||[]).map(a=>'<p style="font-size:14px;margin:0 0 6px"><b>'+esc(a.label||a.full_name||'')+'</b> · '+esc([a.city,a.department].filter(Boolean).join(', '))+(a.landmark?' · '+esc(a.landmark):'')+'</p>').join(''):'<p class="t-small">Aucune adresse pour l\'instant.</p>')+
     '<a class="btn btn--sm" href="#/adresses" style="margin-top:8px">Gérer mes adresses</a></div></div>');
-  $('#avF').onchange=async e=>{ const f=e.target.files[0]; if(!f)return; try{ const oldAvatar=S.profile&&S.profile.avatar_url; toast('Envoi de la photo…'); const path=await upload('profile-avatars',f,500,.82);
-    const {error}=await sb.from('profiles').update({avatar_url:path}).eq('id',S.user.id); if(error)throw error; if(oldAvatar&&oldAvatar!==path)await releaseMediaByPaths([oldAvatar],'avatar remplace'); await loadSession(); toast('Photo de profil changée.'); V.accountInfos(); }catch(err){fail(err,'Photo');} };
+  // Le gestionnaire unique et sécurisé est installé dans le module d’aperçu plus bas.
 };
 const _a=V.account;
 V.account=async function(){
@@ -6898,14 +6931,57 @@ const _i=V.accountInfos;
 V.accountInfos=async function(){
   await _i.call(this);
   const f=$('#avF'); if(!f)return;
-  f.onchange=async e=>{ const file=e.target.files[0]; if(!file)return;
-    const lab=$('.avedit .me__av'); const local=URL.createObjectURL(file);
+  f.onchange=async e=>{
+    const file=e.target.files&&e.target.files[0]; if(!file)return;
+    const userId=S.user&&S.user.id;
+    if(!userId)return toast('Reconnectez-vous pour changer votre photo.');
+    const oldAvatar=S.profile&&S.profile.avatar_url||null;
+    const lab=$('.avedit .me__av');
+    const local=URL.createObjectURL(file);
+    let uploadedPath=null,avatarSaved=false;
     if(lab)lab.innerHTML='<img src="'+attr(local)+'" alt=""><span class="avcam">'+ico('camera',2)+'</span>';
-    try{ const oldAvatar=S.profile&&S.profile.avatar_url; toast('Envoi de la photo…'); const path=await upload('profile-avatars',file,500,.82);
-      const {error}=await sb.from('profiles').update({avatar_url:path}).eq('id',S.user.id); if(error)throw error;
-      if(oldAvatar&&oldAvatar!==path)await releaseMediaByPaths([oldAvatar],'avatar remplace');
-      await loadSession(); toast('Photo de profil changée.');
-    }catch(err){ fail(err,'Photo'); } };
+    try{
+      toast('Envoi de la photo…');
+      uploadedPath=await upload('profile-avatars',file,500,.82);
+      const {data:updatedProfile,error:updateError}=await sb.from('profiles')
+        .update({avatar_url:uploadedPath}).eq('id',userId)
+        .select('id,avatar_url').maybeSingle();
+      if(updateError)throw updateError;
+      if(!updatedProfile||updatedProfile.id!==userId||updatedProfile.avatar_url!==uploadedPath){
+        throw new Error('La photo n’a pas été enregistrée dans votre profil. Aucune modification n’a été confirmée.');
+      }
+      avatarSaved=true;
+      S.profile={...(S.profile||{}),avatar_url:uploadedPath};
+      try{ await loadSession(); }
+      catch(refreshError){ S.profile={...(S.profile||{}),avatar_url:uploadedPath}; console.warn('[VAlex] actualisation du profil après changement de photo',refreshError); }
+      let oldAvatarRemoved=!oldAvatar||oldAvatar===uploadedPath;
+      if(oldAvatar&&!oldAvatarRemoved){
+        const ownedOldPath=new RegExp('^'+userId+'/avatar-[a-f0-9]{32}\\.jpg$','i').test(oldAvatar);
+        if(ownedOldPath){
+          const {data:retired,error:retireError}=await sb.functions.invoke('valex-media-moderation',{
+            body:{action:'retire_profile_avatar',storagePath:oldAvatar,reason:'avatar remplacé'}
+          });
+          oldAvatarRemoved=!retireError&&retired&&retired.status==='deleted';
+          if(!oldAvatarRemoved)console.warn('[VAlex] ancienne photo conservée car sa suppression sûre n’a pas été confirmée',retireError||retired);
+        }
+      }
+      toast(oldAvatarRemoved?'Photo de profil changée.':'Photo de profil changée. L’ancienne photo est conservée car elle est encore référencée ou son origine ne permet pas une suppression sûre.');
+      try{ await V.accountInfos(); }
+      catch(refreshViewError){ console.warn('[VAlex] photo enregistrée, affichage à actualiser',refreshViewError); }
+    }catch(err){
+      if(uploadedPath&&!avatarSaved){
+        try{ await sb.functions.invoke('valex-media-moderation',{body:{action:'retire_profile_avatar',storagePath:uploadedPath,reason:'échec de mise à jour du profil'}}); }
+        catch(cleanupError){ console.warn('[VAlex] nettoyage de la nouvelle photo après échec',cleanupError); }
+      }
+      if(avatarSaved){
+        console.warn('[VAlex] profil modifié, mais une actualisation de l’écran a échoué',err);
+        toast('Photo enregistrée. Actualisez la page pour voir le changement partout.');
+      }else fail(err,'Photo');
+    }finally{
+      URL.revokeObjectURL(local);
+      f.value='';
+    }
+  };
   const t=$('.avedit .t-small'); if(t)t.textContent='Votre photo personnelle. La photo de votre boutique se change dans « Ma boutique ».';
 };
 })();

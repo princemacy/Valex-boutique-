@@ -61,6 +61,43 @@ Deno.serve(async (req: Request) => {
     return json({ signedUrl: data.signedUrl, expiresIn: 300 });
   }
 
+  if (action === "retire_profile_avatar") {
+    const storagePath = String(body?.storagePath || "");
+    const userId = userData.user.id;
+    const expectedPath = new RegExp("^" + userId + "/avatar-[0-9a-f]{32}\\.jpg$", "i");
+    if (!expectedPath.test(storagePath)) return json({ error: "profile_avatar_path_invalid" }, 403);
+
+    const referencePaths = [storagePath, "profile-avatars/" + storagePath];
+    const references = await Promise.all([
+      admin.from("profiles").select("id").in("avatar_url", referencePaths).limit(1),
+      admin.from("video_posts").select("id").in("author_avatar_url", referencePaths).limit(1),
+      admin.from("shops").select("id").in("logo_url", referencePaths).limit(1),
+      admin.from("shops").select("id").in("banner_url", referencePaths).limit(1),
+      admin.from("product_images").select("id").in("storage_path", referencePaths).limit(1),
+      admin.from("products").select("id").in("video_path", referencePaths).limit(1),
+      admin.from("video_posts").select("id").in("storage_path", referencePaths).limit(1),
+      admin.from("order_items").select("id").in("image_path", referencePaths).limit(1),
+      admin.from("ad_campaigns").select("id").in("image_path", referencePaths).limit(1),
+      admin.from("ad_campaign_media").select("id").in("storage_path", referencePaths).limit(1),
+      admin.from("ad_slots").select("slot_no").in("valex_image_path", referencePaths).limit(1),
+      admin.from("chat_threads").select("id").in("avatar_path", referencePaths).limit(1),
+      admin.from("chat_messages").select("id").in("attachment_path", referencePaths).limit(1),
+      admin.from("chat_statuses").select("id").in("media_path", referencePaths).limit(1),
+      admin.from("messages").select("id").in("attachment_path", referencePaths).limit(1),
+      admin.from("support_messages").select("id").in("attachment_path", referencePaths).limit(1),
+      admin.from("media_assets").select("id").in("storage_path", referencePaths).limit(1),
+    ]);
+    const refError = references.find((result) => result.error)?.error;
+    if (refError) return json({ error: "reference_check_failed", detail: refError.message }, 500);
+    if (references.some((result) => (result.data || []).length > 0)) {
+      return json({ error: "media_still_referenced" }, 409);
+    }
+
+    const { error: deleteError } = await admin.storage.from("profile-avatars").remove([storagePath]);
+    if (deleteError) return json({ error: "media_delete_failed", detail: deleteError.message }, 500);
+    return json({ status: "deleted" });
+  }
+
   if (action === "retire") {
     const assetId = String(body?.assetId || "");
     const reason = String(body?.reason || "Média retiré par le vendeur").slice(0, 300);
@@ -75,15 +112,37 @@ Deno.serve(async (req: Request) => {
       return json({ error: "aal2_required" }, 403);
     }
 
-    const adPaths = [visible.storage_path, "product-images/" + visible.storage_path];
-    const [productRefs, logoRefs, bannerRefs, profileRefs, adRefs] = await Promise.all([
-      admin.from("product_images").select("id").eq("storage_path", visible.storage_path).limit(1),
-      admin.from("shops").select("id").eq("logo_url", visible.storage_path).limit(1),
-      admin.from("shops").select("id").eq("banner_url", visible.storage_path).limit(1),
-      admin.from("profiles").select("id").eq("avatar_url", visible.storage_path).limit(1),
-      admin.from("ad_campaigns").select("id").in("image_path", adPaths).limit(1),
+    const referencePaths = [...new Set([
+      visible.storage_path,
+      "product-images/" + visible.storage_path,
+      "shop-logos/" + visible.storage_path,
+      "product-videos-public/" + visible.storage_path,
+      "video-staging/" + visible.storage_path,
+      "media-staging/" + visible.storage_path,
+      "profile-avatars/" + visible.storage_path,
+    ])];
+    let productVideoRefsQuery = admin.from("products").select("id").in("video_path", referencePaths);
+    if (visible.kind === "video" && visible.product_id) {
+      productVideoRefsQuery = productVideoRefsQuery.neq("id", visible.product_id);
+    }
+    const refQueries = await Promise.all([
+      admin.from("product_images").select("id").in("storage_path", referencePaths).limit(1),
+      admin.from("shops").select("id").in("logo_url", referencePaths).limit(1),
+      admin.from("shops").select("id").in("banner_url", referencePaths).limit(1),
+      admin.from("profiles").select("id").in("avatar_url", referencePaths).limit(1),
+      admin.from("ad_campaigns").select("id").in("image_path", referencePaths).limit(1),
+      admin.from("ad_campaign_media").select("id").in("storage_path", referencePaths).limit(1),
+      admin.from("ad_slots").select("slot_no").in("valex_image_path", referencePaths).limit(1),
+      productVideoRefsQuery.limit(1),
+      admin.from("video_posts").select("id").in("storage_path", referencePaths).limit(1),
+      admin.from("video_posts").select("id").in("author_avatar_url", referencePaths).limit(1),
+      admin.from("order_items").select("id").in("image_path", referencePaths).limit(1),
+      admin.from("chat_threads").select("id").in("avatar_path", referencePaths).limit(1),
+      admin.from("chat_messages").select("id").in("attachment_path", referencePaths).limit(1),
+      admin.from("chat_statuses").select("id").in("media_path", referencePaths).limit(1),
+      admin.from("messages").select("id").in("attachment_path", referencePaths).limit(1),
+      admin.from("support_messages").select("id").in("attachment_path", referencePaths).limit(1),
     ]);
-    const refQueries = [productRefs, logoRefs, bannerRefs, profileRefs, adRefs];
     const refError = refQueries.find((result) => result.error)?.error;
     if (refError) return json({ error: "reference_check_failed", detail: refError.message }, 500);
     if (refQueries.some((result) => (result.data || []).length > 0)) {
