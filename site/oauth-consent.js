@@ -47,20 +47,20 @@
     return data?.user || null;
   };
   const showConsentDetails = (details, alreadyApproved = false) => {
-    const name = details?.client?.name || "Assistant IA";
+    const name = details?.client?.name || details?.client_name || "Assistant IA";
     byId("client-name").textContent = name;
     const redirect = details?.redirect_uri;
     const redirectNode = byId("client-redirect");
     if (redirect) {
-      let display = redirect;
-      try { display = new URL(redirect).origin; } catch (_) {}
-      redirectNode.textContent = "L’assistant recevra le résultat sur : " + display;
+      redirectNode.textContent = "Adresse de retour demandée : " + redirect;
       redirectNode.classList.remove("hidden");
     } else {
       redirectNode.classList.add("hidden");
       redirectNode.textContent = "";
     }
-    const scope = typeof details?.scope === "string" ? details.scope.split(/\s+/).filter(Boolean) : [];
+    const requestedScope = typeof details?.scope === "string" ? details.scope :
+      (typeof details?.requested_scope === "string" ? details.requested_scope : "");
+    const scope = requestedScope.split(/\s+/).filter(Boolean);
     byId("client-scope").textContent = alreadyApproved
       ? "L’identité de cet assistant a déjà été autorisée par Supabase. VAlex vous demande maintenant de confirmer les droits sur vos boutiques."
       : "Demande d’identité : " + (scope.length ? scope.join(", ") : "openid") + ". Les permissions VAlex ci-dessous sont contrôlées séparément.";
@@ -135,8 +135,8 @@
       redirectToAssistant(previousRedirectUrl);
       return;
     }
-    authorizationDetails = null;
-    showConsentDetails(null, true);
+    authorizationDetails = status?.connection || null;
+    showConsentDetails(authorizationDetails, true);
   };
 
   const start = async () => {
