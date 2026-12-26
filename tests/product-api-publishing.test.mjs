@@ -187,6 +187,9 @@ test("MCP personal URLs and bearer-authenticated compatibility endpoint remain a
   assert.match(api, /if\(p===\"\\/mcp\"&&r\.method===\"POST\"\)\{/);
   assert.match(api, /keyAuth\(r,\[\"mcp:products:read\"/);
   assert.match(api, /WWW-Authenticate/);
+  assert.match(api, /conflicting_api_keys/);
+  assert.match(api, /isMcpEndpoint&&r\.method===\"GET\"/);
+  assert.match(api, /\"Allow\":\"POST, OPTIONS\"/);
   assert.doesNotMatch(api, /personal_connection_required/);
   assert.match(dashboard, /personalMcpUrl\(k\.id\)/);
   assert.match(dashboard, /personalMcpUrl\(result\.metadata && result\.metadata\.id\)/);
