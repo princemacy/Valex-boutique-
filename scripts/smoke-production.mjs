@@ -1029,7 +1029,7 @@ async function checkProductDetailConsistencyRuntime(browser) {
     '<div class="card"><div class="card__h"><h3>Livraison et paiement</h3></div>',
     '<div class="card__b"><table class="measure-tab">',
     '<tr><td>Livrezon</td><td>Livraison en supplément : 0 GDS</td></tr>',
-    '<tr><td>Délai annoncé</td><td>2 à 3 jours</td></tr>',
+    '<tr><td>Delè anonse</td><td>2 à 3 jours</td></tr>',
     '<tr><td>Vin pran sou plas</td><td>Possible</td></tr>',
     '<tr><td>Peman</td><td>Lajan kach lè yo livre</td></tr>',
     '</table><p class="t-small">Une commande annulée avant l’acceptation ne vous coûte rien.</p></div></div>',
@@ -1045,6 +1045,8 @@ async function checkProductDetailConsistencyRuntime(browser) {
       window.__fixtureMarkup = fixture;
       window.__isDemo = false;
       window.__buyClicks = 0;
+      window.__language = "ht";
+      window.VAlexLocale = { getLanguage: () => window.__language };
       window.ONLINE_PAY = false;
       window.S = { profile: { department: "Nord" } };
       window.gds = (amount) => String(amount) + " GDS";
@@ -1129,7 +1131,8 @@ async function checkProductDetailConsistencyRuntime(browser) {
         delivery: rowValue("Livrezon"),
         payment: rowValue("Peman"),
         pickup: rowValue("Vin pran sou plas"),
-        delay: rowValue("Délai annoncé"),
+        delay: rowValue("Delè anonse"),
+        delayRowCount: rows.filter((row) => ["Delè anonse", "Délai annoncé"].includes(row.cells[0]?.textContent.trim())).length,
         oldStatusButtons: root.querySelectorAll(".actrow #statBtn").length,
         whatsappStatusButtons: root.querySelectorAll("#stBtn").length,
         fakeReviewStars: root.querySelectorAll(".rate__s").length,
@@ -1142,22 +1145,23 @@ async function checkProductDetailConsistencyRuntime(browser) {
 
     const initial = await readState();
     assert.equal(initial.chipCount, 1, "une seule rangée de conditions doit rester");
-    assert.ok(initial.chips.some((text) => text.includes("Paiement centralisé VAlex")),
+    assert.ok(initial.chips.some((text) => text.includes("Peman santralize VAlex")),
       "la fiche doit indiquer le paiement centralisé");
-    assert.ok(initial.chips.some((text) => text.includes("Aucun supplément de livraison (0 GDS)")),
+    assert.ok(initial.chips.some((text) => text.includes("Pa gen frè livrezon anplis (0 GDS)")),
       "le badge doit afficher le même tarif que le tableau");
-    assert.ok(initial.chips.some((text) => text.includes("Pas de retour")),
+    assert.ok(initial.chips.some((text) => text.includes("Pa gen retou")),
       "la politique de retour doit être affichée");
-    assert.equal(initial.delivery, "Aucun supplément de livraison (0 GDS)",
+    assert.equal(initial.delivery, "Pa gen frè livrezon anplis (0 GDS)",
       "le tableau ne doit pas annoncer un supplément à zéro");
-    assert.equal(initial.payment, "MonCash via VAlex (paiement sécurisé)",
+    assert.equal(initial.payment, "MonCash atravè VAlex (peman sekirize)",
       "les paiements personnels du vendeur ne doivent pas être présentés comme paiement VAlex");
-    assert.equal(initial.pickup, "Possible", "le retrait activé doit rester visible");
+    assert.equal(initial.pickup, "Posib", "le retrait activé doit rester visible");
     assert.equal(initial.delay, "2 à 3 jours", "le délai configuré doit être conservé");
+    assert.equal(initial.delayRowCount, 1, "le délai ne doit apparaître qu'une seule fois");
     assert.equal(initial.oldStatusButtons, 0, "le bouton de statut ne doit pas être dupliqué");
     assert.equal(initial.whatsappStatusButtons, 1);
     assert.equal(initial.fakeReviewStars, 0, "les étoiles doivent disparaître lorsque les avis produit sont fermés");
-    assert.equal(initial.buttonText, "Commander", "l’action principale doit être nommée Commander");
+    assert.equal(initial.buttonText, "Kòmande", "l’action principale doit être nommée Commander");
     assert.equal(initial.buttonDisabled, false);
     assert.equal(initial.buyBarAfterQuantity, true, "Commander doit se trouver juste après la quantité");
     assert.equal(initial.notice, null);
@@ -1169,7 +1173,7 @@ async function checkProductDetailConsistencyRuntime(browser) {
       const button = root.querySelector("#buyNow");
       const bar = root.querySelector(".buybar");
       const quantity = root.querySelector(".qtyrow");
-      return button?.textContent.trim() === "Commander" &&
+      return button?.textContent.trim() === "Kòmande" &&
         bar?.previousElementSibling === quantity &&
         root.querySelectorAll(".dchips").length === 1 &&
         root.querySelectorAll(".rate__s").length === 0;
@@ -1179,6 +1183,28 @@ async function checkProductDetailConsistencyRuntime(browser) {
     assert.equal(await page.evaluate(() => window.__buyClicks), 1,
       "le déplacement du bouton ne doit pas supprimer son action existante");
 
+    // Le même produit doit rester correctement traduit après un changement de langue.
+    await page.evaluate(() => {
+      window.__language = "fr";
+      window.dispatchEvent(new CustomEvent("valex:language-change", { detail: { language: "fr" } }));
+    });
+    await page.waitForFunction(() => {
+      const root = document.getElementById("view");
+      return root.querySelector("#buyNow")?.textContent.trim() === "Commander" &&
+        root.querySelector(".measure-tab tr:first-child td:nth-child(2)")?.textContent.trim() === "Aucun supplément de livraison (0 GDS)" &&
+        root.querySelector(".measure-tab tr:nth-child(4) td:nth-child(2)")?.textContent.trim() === "MonCash via VAlex (paiement sécurisé)" &&
+        Array.from(root.querySelectorAll(".measure-tab tr")).filter((row) => row.cells[0]?.textContent.trim() === "Délai annoncé").length === 1;
+    }, null, { timeout: 5000 });
+    await page.evaluate(() => {
+      window.__language = "ht";
+      window.dispatchEvent(new CustomEvent("valex:language-change", { detail: { language: "ht" } }));
+    });
+    await page.waitForFunction(() =>
+      document.querySelector("#view #buyNow")?.textContent.trim() === "Kòmande" &&
+      document.querySelector("#view .measure-tab tr:first-child td:nth-child(2)")?.textContent.trim() === "Pa gen frè livrezon anplis (0 GDS)" &&
+      Array.from(document.querySelectorAll("#view .measure-tab tr")).filter((row) => row.cells[0]?.textContent.trim() === "Delè anonse").length === 1
+    , null, { timeout: 5000 });
+
     // Un article d'exemple ne doit jamais être présenté comme commandable.
     await page.evaluate(async () => {
       window.__isDemo = true;
@@ -1187,7 +1213,7 @@ async function checkProductDetailConsistencyRuntime(browser) {
     });
     await page.waitForFunction(() => {
       const button = document.querySelector("#view #buyNow");
-      return button?.textContent.trim() === "Exemple" && button.disabled;
+      return button?.textContent.trim() === "Egzanp" && button.disabled;
     }, null, { timeout: 5000 });
 
     await page.evaluate(() => {

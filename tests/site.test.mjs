@@ -32,7 +32,7 @@ test("la page principale charge ses styles et images depuis des assets statiques
   assert.ok(css.includes("--pine:#FF6A00"));
   assert.ok(css.includes(".feed__list:has(>.feed__empty)"));
   assert.ok(sw.includes('"/app.css?v=20261225-search-tabs3"'));
-  assert.ok(sw.includes("valex-static-v108"));
+  assert.ok(sw.includes("valex-static-v109"));
   assert.ok(headers.includes("/app.css"));
   assert.ok(headers.includes("max-age=86400"));
   assert.ok(headers.includes("/img/*"));
@@ -152,7 +152,7 @@ test("les quatre visuels officiels existent et sont precaches pour le mobile", (
     assert.match(svg, /#111111/);
   }
   const sw = site("sw.js");
-  assert.match(sw, /valex-static-v108/);
+  assert.match(sw, /valex-static-v109/);
   assert.match(sw, /20261224-rotor/);
   for (const ad of VALEX_HOUSE_ADS) {
     assert.ok(sw.includes(ad.imagePath), `visuel absent du cache : ${ad.imagePath}`);
@@ -282,7 +282,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v108/);
+  assert.match(sw, /valex-static-v109/);
   assert.doesNotMatch(sw, /valex-static-v57/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v89/);
@@ -538,16 +538,16 @@ test("le kreyòl reste la langue initiale sans bouton visible de changement de l
   const locale = site("locale.js");
   const sw = site("sw.js");
   const worker = site("_worker.js");
-  assert.match(html, /src=["']\/locale\.js\?v=20261219-no-language-toggle1["']/);
+  assert.match(html, /src=["']\/locale\.js\?v=20261226-product-creole1["']/);
   assert.match(locale, /let language = "ht"/);
   assert.doesNotMatch(locale, /valex-language-toggle|valex-lang-toggle|ensureLanguageControl|updateLanguageControl/);
   assert.match(locale, /function setLanguage\(value\)/);
   assert.match(locale, /translateRoot\(document\.body\)/);
   assert.match(locale, /language:\s*language/);
-  assert.match(sw, /valex-static-v108/);
-  assert.match(sw, /locale\.js\?v=20261219-no-language-toggle1/);
-  assert.match(worker, /valex-static-v108/);
-  assert.match(worker, /locale\.js\?v=20261219-no-language-toggle1/);
+  assert.match(sw, /valex-static-v109/);
+  assert.match(sw, /locale\.js\?v=20261226-product-creole1/);
+  assert.match(worker, /valex-static-v109/);
+  assert.match(worker, /locale\.js\?v=20261226-product-creole1/);
 });
 
 test("le compte met en avant le programme Ambassadeur et masque l’ancien accès partenariats", () => {
@@ -1454,7 +1454,7 @@ test("les défis influenceurs à paliers sont reliés au Worker, à Supabase et 
   assert.match(challenge, /influencer_campaign_close/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /influencer-challenges\.js\?v=20261211-tiered1/);
-  assert.match(sw, /valex-static-v108/);
+  assert.match(sw, /valex-static-v109/);
   assert.match(wrangler, /binding = "MEDIA_BUCKET"/);
   assert.match(wrangler, /bucket_name = "valexboutique"/);
   assert.doesNotMatch(sw, /valex-static-v23/);
@@ -2091,9 +2091,9 @@ test("la création de boutique explique clairement le conflit de numéro et resp
 
 test("le service worker invalide le cache précédent et précache les animations (cache v90)", () => {
   const worker = site("sw.js");
-  assert.match(worker, /const CACHE = "valex-static-v108"/);
+  assert.match(worker, /const CACHE = "valex-static-v109"/);
   const embedded = site("_worker.js");
-  assert.ok(embedded.includes("valex-static-v108"), "Worker must serve the current PWA cache version");
+  assert.ok(embedded.includes("valex-static-v109"), "Worker must serve the current PWA cache version");
   const embeddedStart = embedded.indexOf("const VALEX_SW_SOURCE=");
   const embeddedEnd = embedded.indexOf(";\n\n/* R2 video pipeline", embeddedStart);
   assert.ok(embeddedStart >= 0 && embeddedEnd > embeddedStart, "Worker embeds its service worker source");
@@ -2277,7 +2277,7 @@ test("les ressources partenaires sont versionnées et le cache PWA est invalidé
   const sw = site("sw.js");
   assert.ok(html.includes("/partner-dashboard.js?v=20261219-session-guard1"));
   assert.ok(html.includes("/partner-dashboard.css?v=20261225-breathing1"));
-  assert.ok(sw.includes('const CACHE = "valex-static-v108"'));
+  assert.ok(sw.includes('const CACHE = "valex-static-v109"'));
   assert.ok(sw.includes("/partner-dashboard.css?v=20261225-breathing1"));
 });
 
@@ -2685,7 +2685,7 @@ test("le Worker relie les outils de publication aux étapes et respecte les droi
 
 test("le service worker invalide le shell antérieur à l’assistant de publication", () => {
   const sw = site("sw.js");
-  assert.match(sw, /valex-static-v108/);
+  assert.match(sw, /valex-static-v109/);
 });
 
 test("le parcours vendeur présente Produit, Variantes puis Vente", () => {
@@ -2803,8 +2803,8 @@ test("les anciens boutons IA du formulaire produit ne sont plus injectés", () =
 test("le Service Worker public est invalidé en version 90", () => {
   const worker = site("_worker.js");
   const sw = site("sw.js");
-  assert.match(worker, /valex-static-v108/);
-  assert.match(sw, /valex-static-v108/);
+  assert.match(worker, /valex-static-v109/);
+  assert.match(sw, /valex-static-v109/);
   assert.doesNotMatch(worker, /valex-static-v70/);
   assert.doesNotMatch(sw, /valex-static-v70/);
 });
@@ -2868,8 +2868,8 @@ test("le panier et les fiches publiques affichent les frais appliqués à l'ache
 
 test("les paramètres de livraison sont mis à jour avec le cache public v90", () => {
   const worker = site("_worker.js"), sw = site("sw.js");
-  assert.match(worker, /valex-static-v108/);
-  assert.match(sw, /valex-static-v108/);
+  assert.match(worker, /valex-static-v109/);
+  assert.match(sw, /valex-static-v109/);
   assert.doesNotMatch(worker, /valex-static-v72/);
   assert.doesNotMatch(sw, /valex-static-v72/);
 });
@@ -3335,6 +3335,14 @@ test("les styles obsolètes de l’ancien carrousel publicitaire et de l’ancie
   assert.doesNotMatch(ads, /adcarousel|adcard/);
 });
 
+test("la fiche produit utilise la version du dictionnaire créole et invalide le cache PWA", () => {
+  const html = site("index.html");
+  const sw = site("sw.js");
+  assert.match(html, /locale\.js\?v=20261226-product-creole1/);
+  assert.match(sw, /valex-static-v109/);
+  assert.match(sw, /locale\.js\?v=20261226-product-creole1/);
+});
+
 test("la fiche produit unifie paiement, livraison, retour et action de commande", () => {
   const worker = site("_worker.js");
   const literal = worker.match(/const productDetailConsistencyRuntime = ("(?:\\.|[^"])*");/);
@@ -3343,9 +3351,14 @@ test("la fiche produit unifie paiement, livraison, retour et action de commande"
   for (const required of [
     "Paiement centralisé VAlex",
     "delivery_departments,is_demo",
-    'buyButton.textContent="Exemple"',
-    'buyButton.textContent="Commander"',
+    'buyButton.textContent=tr("Exemple","Egzanp")',
+    'buyButton.textContent=tr("Commander","Kòmande")',
     "new MutationObserver(function()",
+    "window.addEventListener(\"valex:language-change\",onLanguageChange)",
+    "MonCash atravè VAlex (peman sekirize)",
+    "Pa gen frè livrezon anplis (0 GDS)",
+    "function deliveryTextFor(info,product,buyerDepartment,departmentConfigMissing,departmentAllowed,pickupAllowed)",
+    "\"delai annonce\":[\"délai annoncé\",\"dele anonse\",\"delè anonse\"]",
     "lastRenderMarker",
     "Checkout central indisponible",
     "Zones de livraison non précisées",
@@ -3354,13 +3367,13 @@ test("la fiche produit unifie paiement, livraison, retour et action de commande"
     "Aucun frais de livraison supplémentaire enregistré (0 GDS)",
     "Tarif selon le département · calculé avec l’adresse choisie",
     "const pickupAllowed=!delivery||delivery.mode===",
-    "setRow(table,\"Retrait sur place\",\"Possible\")",
+    "setRow(table,\"Retrait sur place\",tr(\"Possible\",\"Posib\"))",
     "livrezon",
     "peman",
     "vin pran sou plas",
     "Option express locale possible",
     "Les retours après livraison suivent la politique de retour affichée ci-dessus",
-    'buyButton.textContent="Commander"',
+    'buyButton.textContent=tr("Commander","Kòmande")',
     'placement.insertAdjacentElement("afterend",buyBar)'
   ]) {
     assert.ok(runtime.includes(required), "règle manquante dans la fiche produit : " + required);
