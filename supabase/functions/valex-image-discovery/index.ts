@@ -614,8 +614,8 @@ async function createIllustrationPreview(userId: string, imageId: number) {
   if (source.protocol !== "https:" || !["pixabay.com", "cdn.pixabay.com"].includes(source.hostname)) {
     throw new RequestError("Domaine source non autorisé.", 422, "source_blocked");
   }
-  const download = await fetch(source, { signal: AbortSignal.timeout(18000) });
-  if (!download.ok || !download.body) throw new RequestError("Le téléchargement temporaire de l’image a échoué.", 502, "download_failed");
+  const download = await fetch(source, { redirect: "manual", signal: AbortSignal.timeout(18000) });
+  if (download.status !== 200 || !download.body) throw new RequestError("Le téléchargement temporaire de l’image a échoué ou la source a redirigé.", 502, "download_failed");
   const finalUrl = new URL(download.url);
   if (finalUrl.protocol !== "https:" || !["pixabay.com", "cdn.pixabay.com"].includes(finalUrl.hostname)) {
     throw new RequestError("Redirection vers un domaine non autorisé.", 422, "redirect_blocked");
