@@ -55,3 +55,25 @@ test("public product images use the VAlex host and a bucket-allowlisted proxy", 
   assert.match(worker, /\/storage\/v1\/object\/public\/\W*\+ bucket/);
   assert.match(worker, /image\/jpeg.*image\/png.*image\/webp/s);
 });
+
+test("product URLs use descriptive slugs while preserving their stable UUID and legacy redirects", () => {
+  assert.match(worker, /const seoSlug = value =>/);
+  assert.match(worker, /const productPath = product => "\/p\/" \+ seoSlug\(product\.title\) \+ "-" \+ product\.id/);
+  assert.match(worker, /u\.pathname\.match\(\/\^\\\/p\\\//);
+  assert.match(worker, /Response\.redirect\(url \+ u\.search, 301\)/);
+  assert.match(worker, /u\.origin \+ productPath\(p\)/);
+});
+
+test("public product rayons have server-rendered landing pages and appear in the sitemap", () => {
+  assert.match(worker, /u\.pathname\.match\(\/\^\\\/rayon\\\//);
+  assert.match(worker, /catalog_products\?rayon_slug=eq\./);
+  assert.match(worker, /const rayonUrls = \[\.\.\.rayonMap\.entries\(\)\]/);
+  assert.match(worker, /\.\.\.rayonUrls/);
+  assert.match(worker, /Catégories du rayon/);
+});
+
+test("product structured data declares the real condition from the public catalogue", () => {
+  assert.match(worker, /condition,min_price_cents/);
+  assert.match(worker, /itemCondition:/);
+  assert.match(worker, /schema\.org\/NewCondition/);
+});
