@@ -1110,7 +1110,7 @@
     [["90","90 jours"],["30","30 jours"],["180","180 jours"],["365","1 an"],["0","Sans expiration"]].forEach(([v,t]) => { const op = el("option", t); op.value = v; expiry.appendChild(op); }); expiry.value = "90";
     const scopes = add(form, el("div", null, "partner-api-scopes"));
     const restLabel = add(scopes, el("label", "Lire les produits publics")), rest = add(restLabel, el("input")); rest.type = "checkbox"; rest.checked = true;
-    const ownedLabel = add(scopes, el("label", "Lire mes brouillons et photos privées (mes boutiques)")), owned = add(ownedLabel, el("input")); owned.type = "checkbox"; owned.checked = false;
+    const ownedLabel = add(scopes, el("label", "Lire mes brouillons et photos privées (mes boutiques)")), owned = add(ownedLabel, el("input")); owned.type = "checkbox"; owned.checked = S.mode === "seller";
     const delegatedLabel = add(scopes, el("label", "Lire les produits des boutiques qui m’ont donné ce droit")), delegated = add(delegatedLabel, el("input")); delegated.type = "checkbox"; delegated.checked = false;
     const mcpLabel = add(scopes, el("label", "Autoriser la recherche de produits par MCP")), mcp = add(mcpLabel, el("input")); mcp.type = "checkbox"; mcp.checked = true;
     const createLabel = add(scopes, el("label", "Créer des produits (brouillons)")), createProductScope = add(createLabel, el("input")); createProductScope.type = "checkbox"; createProductScope.checked = true;
@@ -1118,7 +1118,7 @@
     const updateLabel = add(scopes, el("label", "Modifier les fiches, variantes, prix et stocks")), updateProductScope = add(updateLabel, el("input")); updateProductScope.type = "checkbox"; updateProductScope.checked = false;
     const deleteLabel = add(scopes, el("label", "Supprimer des produits")), deleteProductScope = add(deleteLabel, el("input")); deleteProductScope.type = "checkbox"; deleteProductScope.checked = false;
     const mediaDeleteLabel = add(scopes, el("label", "Supprimer des photos (une fiche publiée doit garder une photo approuvée)")), mediaDelete = add(mediaDeleteLabel, el("input")); mediaDelete.type = "checkbox"; mediaDelete.checked = false;
-    const publishLabel = add(scopes, el("label", "Publier les produits de mes propres boutiques")), publish = add(publishLabel, el("input")); publish.type = "checkbox"; publish.checked = false;
+    const publishLabel = add(scopes, el("label", "Publier les produits de mes propres boutiques")), publish = add(publishLabel, el("input")); publish.type = "checkbox"; publish.checked = S.mode === "seller";
     add(scopes, el("p", "Les droits de suppression et de publication sont sensibles. Les autorisations du vendeur ou du propriétaire restent vérifiées à chaque action.", "partner-muted"));
     const feedback = add(keysCard, el("p", "", "partner-form-feedback")), list = add(keysCard, el("div", null, "partner-api-key-list"));
     async function loadKeys() {
