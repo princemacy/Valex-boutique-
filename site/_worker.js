@@ -35,7 +35,7 @@ const img = (bucket, p, origin = "") => {
   const segments = String(p).split("/");
   if (segments.some(part => !part || part === "." || part === "..")) return null;
   const path = segments.map(part => encodeURIComponent(part)).join("/");
-  return String(origin || "").replace(/\\/+$/, "") + "/media/public/" + bucket + "/" + path;
+  return String(origin || "").replace(/\/+$/, "") + "/media/public/" + bucket + "/" + path;
 };
 // Les prix sont stockes en centimes. L'affichage public est en GDS, la monnaie
 // decidee par le proprietaire. Les valeurs stockees ne sont jamais converties.
