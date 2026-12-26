@@ -22,6 +22,7 @@ migrations = [
     Path("supabase/migrations/20261225183000_product_api_mcp_product_publishing.sql"),
     Path("supabase/migrations/20261225230000_product_api_catalog_management.sql"),
     Path("supabase/migrations/20261226210000_product_api_oauth_mcp_connections.sql"),
+    Path("supabase/migrations/20261226213000_product_api_oauth_dcr_compatibility.sql"),
 ]
 for migration in migrations:
     statements = parse_sql(migration.read_text(encoding="utf-8"))
