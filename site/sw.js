@@ -48,7 +48,7 @@ const PRECACHE = [
   "/notification-prefs-core.mjs?v=20261219-email-preferences1",
   "/push-core.mjs?v=20261219-email-preferences1",
   "/locale.js?v=20261219-no-language-toggle1",
-  "/account-programs.js?v=20261222-ambassador-draft1",
+  "/account-programs.js?v=20261226-access-manager1",
   "/ambassador-192.svg",
   "/ambassador-512.svg",
   "/ambassador-192.png",
