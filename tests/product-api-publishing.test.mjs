@@ -236,14 +236,25 @@ test("OAuth migration is included in PostgreSQL parser validation", () => {
   assert.ok(oauthDcrMigration.includes("client_secret_post','client_secret_basic"));
   assert.ok(oauthDcrMigration.includes("c.client_secret_hash IS NOT NULL"));
   assert.ok(oauthDcrMigration.includes("offline_access is accepted only for OAuth token refresh"));
-  assert.ok(oauthClaudeAliasMigration.includes("https://claude.ai/api/mcp/auth_callback"));
-  assert.ok(oauthClaudeAliasMigration.includes("c.registration_type='dynamic'"));
-  assert.ok(oauthClaudeAliasMigration.includes("c.client_type='confidential'"));
-  assert.ok(oauthClaudeAliasMigration.includes("c.token_endpoint_auth_method='client_secret_post'"));
-  assert.ok(oauthClaudeAliasMigration.includes("consent.revoked_at IS NULL"));
-  assert.ok(oauthClaudeAliasMigration.includes("v_scopes"));
-  assert.ok(oauthClaudeAliasMigration.includes("IF v_active>=5 THEN"));
-  assert.ok(oauthClaudeAliasMigration.includes("extensions.digest(extensions.gen_random_bytes(32),'sha256')"));
+  assert.ok(oauthClaudeAliasMigration.includes("CREATE OR REPLACE FUNCTION public.valex_product_api_oauth_key_lookup"));
+  assert.ok(oauthClaudeAliasMigration.includes("requested.client_name='Claude'"));
+  assert.ok(oauthClaudeAliasMigration.includes("requested.registration_type='dynamic'"));
+  assert.ok(oauthClaudeAliasMigration.includes("requested.client_type='confidential'"));
+  assert.ok(oauthClaudeAliasMigration.includes("requested.token_endpoint_auth_method='client_secret_post'"));
+  assert.ok(oauthClaudeAliasMigration.includes("requested.redirect_uris='https://claude.ai/api/mcp/auth_callback'"));
+  assert.ok(oauthClaudeAliasMigration.includes("requested_consent.revoked_at IS NULL"));
+  assert.ok(oauthClaudeAliasMigration.includes("mapped_consent.revoked_at IS NULL"));
+  assert.ok(oauthClaudeAliasMigration.includes("mapped.redirect_uris=requested.redirect_uris"));
+  assert.ok(oauthClaudeAliasMigration.includes("k.revoked_at IS NULL"));
+
+
+
+
+
+
+
+
+
 
 
 });
