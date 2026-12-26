@@ -380,3 +380,186 @@ async function catalogueMatches(product: any) {
     }));
 }
 
+async function fetchPixabayThumb(urlValue: string) {
+  let url: URL;
+  try { url = new URL(urlValue); } catch { return null; }
+  if (url.protocol !== "https:" || !["pixabay.com", "cdn.pixabay.com"].includes(url.hostname)) return null;
+  const response = await fetch(url, { signal: AbortSignal.timeout(12000) });
+  if (!response.ok || !response.body) return null;
+  const finalUrl = new URL(response.url);
+  if (finalUrl.protocol !== "https:" || !["pixabay.com", "cdn.pixabay.com"].includes(finalUrl.hostname)) return null;
+  const mime = (response.headers.get("content-type") || "").split(";")[0].toLowerCase();
+  if (!["image/jpeg", "image/png", "image/webp"].includes(mime)) return null;
+  const declared = Number(response.headers.get("content-length") || 0);
+  if (declared > 350000) return null;
+  const reader = response.body.getReader(), chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      total += part.value.byteLength;
+      if (total > 350000) { await reader.cancel(); return null; }
+      chunks.push(part.value);
+    }
+  } finally { try { reader.releaseLock(); } catch (_) {} }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const part of chunks) { bytes.set(part, offset); offset += part.byteLength; }
+  return { mime, data: encode64(bytes) };
+}
+
+async function visuallyRankPixabay(original: string, candidates: any[], keys: Record<string, string>) {
+  const key = keys.gemini || keys.gemini_old;
+  if (!key || !candidates.length) return candidates.map((item) => ({
+    ...item, visual_score: null, match_level: "metadata_only",
+    match_reason: "Comparaison visuelle non disponible.",
+  }));
+  const originalMime = original.startsWith("iVBORw0KGgo") ? "image/png" : "image/jpeg";
+  const parts: any[] = [{
+    text: [
+      "La première image est la photo originale du vendeur. Les suivantes sont des images candidates Pixabay.",
+      "Compare chaque candidate à la photo source, quel que soit le type de produit. Le même type d’objet ne suffit pas à déclarer le même produit.",
+      "same_product exige des indices visuels distinctifs du même modèle ou de la même référence ; similar_product signifie même famille ou modèle proche ; unrelated signifie autre produit.",
+      "Ne présume jamais que deux vues représentent le même SKU. Ne suppose pas qu'une image stock est une photo officielle de fabricant.",
+      "Réponds uniquement en JSON : {candidates:[{index,match,score,reason}]} où match est same_product, similar_product ou unrelated et score est un entier 0 à 100.",
+    ].join(" "),
+  }, { inline_data: { mime_type: originalMime, data: original } }];
+  const usable: number[] = [];
+  for (let index = 0; index < Math.min(candidates.length, 4); index++) {
+    const thumb = await fetchPixabayThumb(candidates[index].preview_url || candidates[index].thumbnail_url);
+    if (!thumb) continue;
+    usable.push(index);
+    parts.push({ text: "Candidate " + index });
+    parts.push({ inline_data: { mime_type: thumb.mime, data: thumb.data } });
+  }
+  if (!usable.length) return candidates.map((item) => ({
+    ...item, visual_score: null, match_level: "metadata_only",
+    match_reason: "La comparaison visuelle de la miniature n’a pas pu être effectuée.",
+  }));
+  try {
+    const parsed = parseJson(await vision(key, parts));
+    const scoreByIndex = new Map<number, any>();
+    for (const row of Array.isArray(parsed?.candidates) ? parsed.candidates : []) {
+      const index = Number(row.index);
+      if (!Number.isInteger(index) || !usable.includes(index)) continue;
+      scoreByIndex.set(index, {
+        match: ["same_product", "similar_product", "unrelated"].includes(row.match) ? row.match : "similar_product",
+        score: Math.max(0, Math.min(100, Number(row.score) || 0)),
+        reason: cleanText(row.reason, 180),
+      });
+    }
+    return candidates.map((item, index) => {
+      const evaluation = scoreByIndex.get(index);
+      if (!evaluation) return {
+        ...item, visual_score: null, match_level: "metadata_only",
+        match_reason: "La correspondance visuelle n’a pas pu être confirmée.",
+      };
+      const metadata = Number(item.metadata_score) || 0;
+      const combined = Math.round(evaluation.score * 0.75 + metadata * 0.25);
+      const level = evaluation.match === "same_product" && combined >= 78
+        ? "same_product_candidate"
+        : evaluation.match === "similar_product" && combined >= 38
+          ? "similar_product"
+          : "illustration_only";
+      return {
+        ...item,
+        visual_score: evaluation.score,
+        match_score: combined,
+        match_level: level,
+        match_reason: evaluation.reason || "Comparaison visuelle effectuée.",
+      };
+    });
+  } catch (_) {
+    return candidates.map((item) => ({
+      ...item, visual_score: null, match_level: "metadata_only",
+      match_reason: "La recherche textuelle fonctionne, mais le contrôle visuel est momentanément indisponible.",
+    }));
+  }
+}
+
+async function searchProduct(userId: string, image: string, product: any, concept: any) {
+  const keys = await secrets();
+  if (!keys.pixabay) throw new RequestError("La clé Pixabay n’est pas disponible dans le coffre VAlex.", 503, "pixabay_not_configured");
+  const votes = await loadVotes(concept.id);
+  const ownVote = await admin.from("product_image_term_votes").select("selected_term,other_names")
+    .eq("concept_id", concept.id).eq("user_id", userId).maybeSingle();
+  const summary = summarizeVotes(votes);
+  const voterAliases = unique(votes.flatMap((row: any) => [
+    row.selected_term, ...(Array.isArray(row.other_names) ? row.other_names : []),
+  ]), 30);
+  const canonical = summary.canonical_term || (ownVote.data && ownVote.data.selected_term) || concept.canonical_term || product.canonical_name;
+  const allowedAliases = summary.verified ? voterAliases : (ownVote.data ? unique([ownVote.data.selected_term, ...(ownVote.data.other_names || [])], 10) : []);
+  const terms = unique([
+    ...(product.search_terms.ht || []), ...(product.search_terms.fr || []), ...(product.search_terms.en || []),
+    ...(Array.isArray(concept.aliases) ? concept.aliases : []), ...allowedAliases,
+  ], 24);
+  const queries = buildProductImageQueries({
+    brand: product.brand || concept.brand,
+    model: product.model || concept.model,
+    canonicalName: canonical,
+    verifiedAliases: summary.verified ? allowedAliases : [],
+    aliases: allowedAliases,
+    searchTerms: terms,
+  }, 4);
+  const cacheKey = await sha("image-search-v1|" + concept.concept_key + "|" + normalizeProductTerm(canonical) + "|" + queries.map(normalizeProductTerm).join("|"));
+  const cached = await loadCache(cacheKey);
+  let images: any[] = [];
+  let providers: Record<string, string> = { pixabay: "not_checked", google_images: "not_needed" };
+  let cacheHit = false;
+
+  if (cached && Array.isArray(cached.images)) {
+    images = cached.images;
+    providers = cached.providers || providers;
+    cacheHit = true;
+  } else {
+    const reserved = await admin.rpc("reserve_product_image_discovery", { p_user_id: userId, p_limit: MAX_DAILY });
+    if (reserved.error || reserved.data !== true) {
+      throw new RequestError("Vous avez atteint la limite quotidienne de recherches d’images. Réessayez demain.", 429, "daily_limit");
+    }
+    const found: any[] = [];
+    for (const query of queries.slice(0, 3)) {
+      try { found.push(...await searchPixabay(keys.pixabay, query)); }
+      catch (_) { providers.pixabay = "temporary_error"; }
+      if (found.length >= 12) break;
+    }
+    const uniquePixabay = [...new Map(found.filter((item) => item.image_id).map((item) => [item.image_id, item])).values()].slice(0, 16);
+    let ranked = uniquePixabay.map((item) => ({
+      ...item,
+      metadata_score: scoreImageCandidate({ title: item.title, tags: item.tags }, {
+        brand: product.brand || concept.brand, model: product.model || concept.model,
+        canonicalName: canonical, searchTerms: terms,
+      }).score,
+      match_level: "metadata_only",
+    })).sort((a, b) => b.metadata_score - a.metadata_score);
+    if (ranked.length) {
+      providers.pixabay = "ok";
+      ranked = await visuallyRankPixabay(image, ranked, keys);
+    } else if (providers.pixabay !== "temporary_error") providers.pixabay = "no_results";
+
+    const useGoogle = ranked.length < 5 || !ranked.some((item) => item.match_level === "same_product_candidate");
+    let google: any[] = [];
+    if (useGoogle && keys.serper && queries.length) {
+      try {
+        const exact = product.brand && product.model ? product.brand + " " + product.model : "";
+        google = await searchGoogleImages(keys.serper, exact || queries[0]);
+        providers.google_images = google.length ? "fallback_used" : "no_results";
+      } catch (_) { providers.google_images = "temporary_error"; }
+    }
+    images = ranked.concat(google).slice(0, 24);
+    await saveCache(cacheKey, "pixabay", { images, providers, queries, cached_at: new Date().toISOString() });
+  }
+
+  return {
+    product: { ...product, canonical_name: canonical, naming_consensus: summary, known_aliases: voterAliases },
+    queries,
+    providers,
+    cache_hit: cacheHit,
+    result_count: images.length,
+    images: images.slice(0, 24),
+    catalog_matches: await catalogueMatches(product),
+    rights_notice: "Pixabay : vérifiez la licence et les droits de tiers, notamment les marques/logos reconnaissables et la redistribution comme fichier autonome. Google Images : droits non vérifiés, référence uniquement.",
+    daily_search_limit: MAX_DAILY,
+  };
+}
+
