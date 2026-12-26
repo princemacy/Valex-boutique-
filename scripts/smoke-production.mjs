@@ -1650,6 +1650,85 @@ async function checkChatV2ShopThreadCompatibility(browser) {
   }
 }
 
+async function checkOAuthConsentCompact(browser) {
+  const context = await browser.newContext({
+    ignoreHTTPSErrors: true,
+    viewport: { width: 384, height: 854 },
+    deviceScaleFactor: 3.75,
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.stack || error.message));
+
+  await page.route("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js*", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/javascript",
+    body: `window.supabase = {
+      createClient: () => ({
+        auth: {
+          getUser: async () => ({ data: { user: { email: "ulyssdodo@gmail.com" } }, error: null }),
+          getSession: async () => ({ data: { session: { access_token: "consent-ui-test-token" } }, error: null }),
+          oauth: {
+            getAuthorizationDetails: async (id) => ({
+              data: {
+                authorization_id: id,
+                client: { name: "Claude" },
+                redirect_uri: "https://claude.ai/api/mcp/auth_callback",
+                scope: "email offline_access"
+              },
+              error: null
+            })
+          }
+        }
+      })
+    };`
+  }));
+
+  try {
+    const response = await page.goto(
+      baseUrl + "/oauth/consent?authorization_id=consent-ui-test-request-123456",
+      { waitUntil: "domcontentloaded", timeout: 30000 }
+    );
+    assert.equal(response?.status(), 200, "OAuth consent route should return HTTP 200");
+    await page.locator("#consent:not(.hidden)").waitFor({ state: "visible", timeout: 10000 });
+
+    const state = await page.evaluate(() => ({
+      title: document.querySelector("#consent h1")?.textContent?.trim(),
+      app: document.querySelector("#client-name")?.textContent?.trim(),
+      domain: document.querySelector("#client-domain")?.textContent?.trim(),
+      account: document.querySelector("#account-email")?.textContent?.trim(),
+      identitySummary: document.querySelector("#client-scope")?.textContent?.trim(),
+      rawScopesVisible: document.body.innerText.includes("email offline_access"),
+      detailsOpen: document.querySelector("#redirect-details")?.open,
+      fullRedirectVisible: (() => {
+        const node = document.querySelector("#client-redirect");
+        return !!node && getComputedStyle(node).display !== "none" &&
+          !!node.getClientRects().length;
+      })(),
+      cardHeight: document.querySelector(".request-card")?.getBoundingClientRect().height || 0,
+      scrollWidth: document.documentElement.scrollWidth,
+      viewportWidth: window.innerWidth,
+    }));
+
+    assert.equal(state.title, "Autoriser l’accès à VAlex");
+    assert.equal(state.app, "Claude");
+    assert.equal(state.domain, "claude.ai", "redirect root domain must remain visible");
+    assert.equal(state.account, "Compte : u•••o@gmail.com", "account email must be masked");
+    assert.match(state.identitySummary, /adresse e-mail/i);
+    assert.match(state.identitySummary, /maintenue jusqu’à sa révocation/i);
+    assert.equal(state.rawScopesVisible, false, "technical OAuth scope identifiers must not be shown");
+    assert.equal(state.detailsOpen, false, "full redirect URI must stay collapsed by default");
+    assert.equal(state.fullRedirectVisible, false, "full redirect URI must not be visible on first render");
+    assert.ok(state.cardHeight < 190, "request identity must fit in one compact card");
+    assert.ok(state.scrollWidth <= state.viewportWidth + 2, "consent page must not overflow horizontally on mobile");
+    assert.deepEqual(errors, [], "OAuth consent page should not throw browser errors: " + errors.join("\\n---\\n"));
+  } finally {
+    await context.close();
+  }
+}
+
 async function checkPublicDocumentation(browser) {
   const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 384, height: 854 }, isMobile: true, hasTouch: true });
   const page = await context.newPage();
@@ -1803,6 +1882,7 @@ try {
     responsive.push(await checkResponsiveHome(browser, { width: item.width, height: item.height }, item.mobile));
   }
   await checkBuyerWalletHandshake(browser);
+  await checkOAuthConsentCompact(browser);
   await checkPublicDocumentation(browser);
   await checkSellerEntry(browser);
   await checkDeepLinkBootDoesNotWaitForSession(browser);
