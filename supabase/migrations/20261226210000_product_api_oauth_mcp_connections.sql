@@ -195,27 +195,33 @@ BEGIN
 
   PERFORM pg_advisory_xact_lock(hashtextextended(p_owner_id::text || ':' || v_client.id::text,0));
 
+  v_label := left('OAuth - ' || coalesce(v_client.client_name,'Assistant IA'),64);
+  v_prefix := 'oauth_' || left(replace(v_client.id::text,'-',''),8);
+
+  -- Reuse an expired-but-not-revoked mapping. The partial unique index is
+  -- intentionally based on revoked_at, so an expired mapping must be refreshed
+  -- in place instead of inserting a second row for the same user/client pair.
   SELECT * INTO v_existing
   FROM private.product_api_keys k
   WHERE k.owner_id=p_owner_id
     AND k.auth_type='oauth'
     AND k.oauth_client_id=v_client.id
     AND k.revoked_at IS NULL
-    AND (k.expires_at IS NULL OR k.expires_at>now())
   ORDER BY k.created_at DESC
   LIMIT 1
   FOR UPDATE;
 
   IF v_existing.id IS NOT NULL THEN
     UPDATE private.product_api_keys
-    SET scopes=v_scopes,
+    SET key_hash=p_key_hash,
+        key_prefix=v_prefix,
+        scopes=v_scopes,
+        expires_at=NULL,
         oauth_client_name=left(coalesce(v_client.client_name,'Assistant IA'),120),
-        label=left('OAuth - ' || coalesce(v_client.client_name,'Assistant IA'),64)
+        label=v_label
     WHERE id=v_existing.id
     RETURNING * INTO v_row;
   ELSE
-    v_label := left('OAuth - ' || coalesce(v_client.client_name,'Assistant IA'),64);
-    v_prefix := 'oauth_' || left(replace(v_client.id::text,'-',''),8);
     v_created := public.valex_product_api_key_create(
       p_owner_id,
       v_label,
