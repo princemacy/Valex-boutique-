@@ -159,3 +159,23 @@ test("Google results are never treated as licensed or silently imported", () => 
   assert.match(edge, /PHOTO D’ILLUSTRATION/);
   assert.doesNotMatch(edge, /admin\.from\("product_images"\)\.insert/);
 });
+
+
+test("shared providers are rate-limited independently of each seller's daily quota", () => {
+  assert.match(migration, /product_image_provider_usage/);
+  assert.match(migration, /reserve_product_image_provider_request/);
+  assert.match(edge, /p_provider: "pixabay", p_limit: 80/);
+  assert.match(edge, /p_provider: "google_images", p_limit: 30/);
+  assert.match(edge, /p_provider: "gemini_vision", p_limit: 40/);
+});
+
+test("visual ranking cache is tied to the exact uploaded source image", () => {
+  assert.match(edge, /const imageFingerprint = await sha\(image\)/);
+  assert.match(edge, /image-search-v1.*imageFingerprint/);
+});
+
+test("Luma discovery remains available to a new account without a shop", () => {
+  assert.match(edge, /const shop = await resolveShop\(user\.id\)/);
+  assert.doesNotMatch(edge, /if \(!shop\) return respond\(req/);
+  assert.match(migration, /shop_id uuid references public\.shops\(id\) on delete set null/);
+});
