@@ -173,7 +173,6 @@ function mountVAlexAIHub() {
     authenticated: false,
     discoveryBusy: false,
     discoveryResult: null,
-    allowPhotoRetouch: false,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -667,8 +666,14 @@ function mountVAlexAIHub() {
     const preview = $("vahub-photo-preview");
     preview.textContent = "";
     preview.hidden = false;
+    const original = document.createElement("img");
+    original.className = "vahub-image";
+    original.src = state.photoData;
+    original.alt = "Photo originale du vendeur";
+    original.loading = "lazy";
+    preview.appendChild(original);
     const label = document.createElement("span");
-    label.textContent = "Photo prête : " + String(state.photoFile?.name || "image jointe").slice(0, 90);
+    label.textContent = "Photo originale conservée : " + String(state.photoFile?.name || "image jointe").slice(0, 90);
     preview.appendChild(label);
     const remove = document.createElement("button");
     remove.type = "button";
@@ -677,10 +682,7 @@ function mountVAlexAIHub() {
     preview.appendChild(remove);
     if (selectedAssistant().photo) {
       appendDiscoveryButton(preview, "Identifier et rechercher", true, () => startImageDiscovery($("vahub-input").value));
-      appendDiscoveryButton(preview, "Retoucher l’original", false, () => {
-        state.allowPhotoRetouch = true;
-        sendMessage($("vahub-input").value || "Améliore fidèlement la photo originale.");
-      });
+      appendDiscoveryButton(preview, "Améliorer l’original par code", false, () => enhanceOriginalPhoto(preview));
     }
   }
 
@@ -774,6 +776,38 @@ function mountVAlexAIHub() {
     } catch (error) {
       if (button) { button.disabled = false; button.textContent = "Réessayer"; }
       setStatus(error.message || "Impossible de préparer cet aperçu.", true);
+    }
+  }
+
+  async function enhanceOriginalPhoto(parent) {
+    if (!state.photoData || state.discoveryBusy) return;
+    state.discoveryBusy = true;
+    const panel = $("vahub-discovery");
+    panel.hidden = false;
+    setStatus("Amélioration technique de la photo originale, sans génération IA…");
+    try {
+      const result = await callImageDiscovery({
+        action: "enhance_original",
+        image: discoveryImageData(),
+      });
+      const card = document.createElement("article");
+      card.className = "vahub-discovery-card";
+      const heading = document.createElement("strong");
+      heading.textContent = "Aperçu amélioré par code";
+      const image = document.createElement("img");
+      image.src = result.preview_url;
+      image.alt = "Aperçu de la photo originale améliorée";
+      image.loading = "lazy";
+      image.referrerPolicy = "no-referrer";
+      const note = document.createElement("small");
+      note.textContent = result.note || "L’original reste intact.";
+      card.append(heading, image, note);
+      panel.appendChild(card);
+      setStatus("Aperçu prêt. La photo originale reste conservée.");
+    } catch (error) {
+      setStatus(error.message || "L’amélioration technique n’a pas abouti.", true);
+    } finally {
+      state.discoveryBusy = false;
     }
   }
 
@@ -887,10 +921,7 @@ function mountVAlexAIHub() {
     footer.className = "vahub-discovery-copy";
     footer.textContent = "Ces images restent des propositions. VAlex ne les ajoute pas automatiquement à votre fiche produit et ne remplace jamais votre photo originale.";
     panel.appendChild(footer);
-    appendDiscoveryButton(panel, "Retoucher la photo originale", false, () => {
-      state.allowPhotoRetouch = true;
-      sendMessage("Améliore fidèlement la photo originale du produit. Préserve ses couleurs, sa forme et toutes ses caractéristiques.");
-    });
+    appendDiscoveryButton(panel, "Améliorer l’original par code", false, () => enhanceOriginalPhoto(panel));
   }
 
   async function confirmImageNaming(conceptId, selectedTerm, otherNames, description) {
@@ -973,11 +1004,10 @@ function mountVAlexAIHub() {
       setStatus("Joignez une photo pour utiliser " + assistant.name + ".", true);
       return;
     }
-    if (assistant.photo && state.photoData && !state.allowPhotoRetouch) {
+    if (assistant.photo && state.photoData) {
       await startImageDiscovery(value);
       return;
     }
-    if (assistant.photo && state.allowPhotoRetouch) state.allowPhotoRetouch = false;
     state.busy = true;
     $("vahub-send").disabled = true;
     setStatus("Envoi sécurisé…");
