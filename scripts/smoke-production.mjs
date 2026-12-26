@@ -1702,11 +1702,7 @@ async function checkOAuthConsentCompact(browser) {
       identitySummary: document.querySelector("#client-scope")?.textContent?.trim(),
       rawScopesVisible: document.body.innerText.includes("email offline_access"),
       detailsOpen: document.querySelector("#redirect-details")?.open,
-      fullRedirectVisible: (() => {
-        const node = document.querySelector("#client-redirect");
-        return !!node && getComputedStyle(node).display !== "none" &&
-          !!node.getClientRects().length;
-      })(),
+      fullRedirectVisible: document.body.innerText.includes("https://claude.ai/api/mcp/auth_callback"),
       cardHeight: document.querySelector(".request-card")?.getBoundingClientRect().height || 0,
       scrollWidth: document.documentElement.scrollWidth,
       viewportWidth: window.innerWidth,
