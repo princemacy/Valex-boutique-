@@ -252,6 +252,13 @@ test("OAuth migration is included in PostgreSQL parser validation", () => {
   assert.ok(oauthClaudeAliasMigration.includes("requested_consent.scopes IS NOT NULL"));
   assert.ok(oauthClaudeAliasMigration.includes("mapped_consent.scopes IS NOT NULL"));
   assert.ok(oauthClaudeAliasMigration.includes("k.revoked_at IS NULL"));
+  assert.ok(oauthClaudeAliasMigration.includes("p_owner_id::text || ':oauth:claude'"));
+  assert.ok(oauthClaudeAliasMigration.includes("ORDER BY (k.oauth_client_id=v_client.id) DESC,k.created_at DESC"));
+  assert.ok(oauthClaudeAliasMigration.includes("SET oauth_client_id=v_client.id"));
+  assert.ok(oauthClaudeAliasMigration.includes("duplicate_client.redirect_uris='https://claude.ai/api/mcp/auth_callback'"));
+  assert.ok(oauthClaudeAliasMigration.includes("SET revoked_at=now()"));
+  assert.ok(oauthClaudeAliasMigration.includes("mapped_consent.user_id=k.owner_id"));
+
 
 
 
