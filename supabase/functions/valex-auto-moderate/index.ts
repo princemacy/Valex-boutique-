@@ -5,7 +5,7 @@ import { Image as ImageScript } from "npm:imagescript@4.0.1";
 const ORIGIN = "https://valexboutique.store";
 const cors = {
   "Access-Control-Allow-Origin": ORIGIN,
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-valex-api-key",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-valex-api-key, x-valex-api-key-id",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Vary": "Origin",
 };
@@ -240,19 +240,31 @@ Deno.serve(async (req: Request) => {
   let internalApiKeyId: string | null = null;
   if (internalApiCall) {
     const rawApiKey = req.headers.get("x-valex-api-key") || "";
-    if (!/^vax_live_[A-Za-z0-9_-]{40,60}$/.test(rawApiKey)) return json({ error: "invalid_api_key" }, 401);
-    const rawBytes = new TextEncoder().encode(rawApiKey);
-    const digestBytes = new Uint8Array(rawBytes.byteLength);
-    digestBytes.set(rawBytes);
-    const digest = await crypto.subtle.digest("SHA-256", digestBytes.buffer);
-    const keyHash = [...new Uint8Array(digest)].map(x => x.toString(16).padStart(2, "0")).join("");
-    const { data: apiKey, error: keyError } = await admin.rpc("valex_product_api_key_lookup", { p_key_hash: keyHash });
-    const scopes = Array.isArray(apiKey?.scopes) ? apiKey.scopes : [];
-    if (keyError || !apiKey || !(scopes.includes("media:upload") || scopes.includes("mcp:products:write"))) {
-      return json({ error: "invalid_api_key_or_scope" }, 403);
+    const connectionId = req.headers.get("x-valex-api-key-id") || "";
+    if (rawApiKey && connectionId) return json({ error: "conflicting_api_credentials" }, 400);
+
+    if (connectionId) {
+      // OAuth callers never receive the internal API secret. Accept the opaque
+      // connection ID only on this service-role-authenticated internal route;
+      // the media authorization RPC below verifies its live scope, owner,
+      // asset and shop rights before moderation and again before publication.
+      if (!/^[0-9a-f-]{36}$/i.test(connectionId)) return json({ error: "invalid_api_key_id" }, 401);
+      internalApiKeyId = connectionId;
+    } else {
+      if (!/^vax_live_[A-Za-z0-9_-]{40,60}$/.test(rawApiKey)) return json({ error: "invalid_api_key" }, 401);
+      const rawBytes = new TextEncoder().encode(rawApiKey);
+      const digestBytes = new Uint8Array(rawBytes.byteLength);
+      digestBytes.set(rawBytes);
+      const digest = await crypto.subtle.digest("SHA-256", digestBytes.buffer);
+      const keyHash = [...new Uint8Array(digest)].map(x => x.toString(16).padStart(2, "0")).join("");
+      const { data: apiKey, error: keyError } = await admin.rpc("valex_product_api_key_lookup", { p_key_hash: keyHash });
+      const scopes = Array.isArray(apiKey?.scopes) ? apiKey.scopes : [];
+      if (keyError || !apiKey || !(scopes.includes("media:upload") || scopes.includes("mcp:products:write"))) {
+        return json({ error: "invalid_api_key_or_scope" }, 403);
+      }
+      internalApiKeyId = String(apiKey.id);
+      authData = { user: { id: apiKey.owner_id } };
     }
-    internalApiKeyId = String(apiKey.id);
-    authData = { user: { id: apiKey.owner_id } };
   } else {
     const { data, error: authError } = await admin.auth.getUser(token);
     if (authError || !data.user) return json({ error: "invalid_session" }, 401);
