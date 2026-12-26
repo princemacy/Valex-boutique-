@@ -1250,6 +1250,7 @@ export default {
         image, url, hash: `#/boutique/${s.slug}`,
         jsonld: { "@context": "https://schema.org", "@type": "Store", name: s.name, url, image, address: { "@type": "PostalAddress", addressLocality: s.city, addressRegion: s.department, addressCountry: "HT" } },
         body: `<article><h1>${esc(s.name)}</h1><p>${esc(s.activity || "Boutique en ligne en Haïti")}</p><p>Découvrez les produits disponibles chez ${esc(s.name)} sur VAlex Boutique. ${esc(s.city || "Haïti")}, ${esc(s.department || "")}.</p><section aria-label="Produits de la boutique">${prods.map((p) => { const paths = Array.isArray(p.image_paths) ? p.image_paths : []; const photo = img("product-images", paths[0] || p.cover_path, u.origin); return `<article><a href="/p/${esc(p.id)}">${photo ? `<img src="${esc(photo)}" alt="${esc(p.title)} — ${esc(s.name)}" width="320" loading="lazy" decoding="async">` : ""}<h2>${esc(p.title)}</h2></a><p>${gds(p.min_price_cents)} · ${esc(p.category_label || "")}</p><p>${esc((p.description || "").slice(0, 180))}</p></article>`; }).join("")}</section></article>` }));
+      if (prods.length === 0) out.headers.set("X-Robots-Tag", "noindex, follow");
       out.headers.set("cache-control", "public, max-age=300");
       return out;
     }
