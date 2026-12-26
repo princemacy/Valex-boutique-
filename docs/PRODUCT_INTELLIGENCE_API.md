@@ -218,7 +218,7 @@ The consent page separates permissions:
 - Product update and deletion remain disabled for OAuth connections.
 - Customer personal data, private orders, wallet, payments, withdrawals and bank data are not exposed through these MCP tools.
 
-The server verifies the Supabase access token and the active OAuth client/consent mapping for every MCP request. It applies the existing per-connection rate limit, rechecks live shop permissions in the product functions, and rejects expired or revoked connections. Revoke the connection from **Espace partenaires → Connexions IA**. Revoking that VAlex mapping blocks the token from accessing VAlex even if Claude still retains a refresh token; disconnecting in Claude also removes the connector from that Claude account.
+The server verifies the Supabase access token and the active OAuth client/consent mapping for every MCP request. It applies the existing per-connection rate limit, rechecks live shop permissions in the product functions, and rejects expired or revoked connections. Revoke the connection from **Espace partenaires → Connexions IA**. VAlex revokes both its internal permission mapping and the matching Supabase OAuth consent, so refresh-token use cannot restore access. Disconnecting in Claude also removes the connector from that Claude account.
 
 ### Compatibility API-key fallback
 
