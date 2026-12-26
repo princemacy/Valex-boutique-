@@ -6,6 +6,9 @@ const root = new URL("../", import.meta.url);
 const read = path => readFileSync(new URL(path, root), "utf8");
 const migration = read("supabase/migrations/20261225183000_product_api_mcp_product_publishing.sql");
 const catalogMigration = read("supabase/migrations/20261225230000_product_api_catalog_management.sql");
+const oauthMigration = read("supabase/migrations/20261226210000_product_api_oauth_mcp_connections.sql");
+const consentPage = read("site/oauth-consent.html");
+const consentScript = read("site/oauth-consent.js");
 const api = read("supabase/functions/valex-product-api/index.ts");
 const moderator = read("supabase/functions/valex-auto-moderate/index.ts");
 const dashboard = read("site/partner-dashboard.js");
@@ -199,6 +202,60 @@ test("MCP personal URLs and bearer-authenticated compatibility endpoint remain a
   assert.match(docs, /Authorization: Bearer vax_live_YOUR_KEY/);
   assert.match(docs, /Each person must sign in to their own VAlex account/);
   assert.match(docs, /compatibility endpoint/);
+});
+
+test("OAuth migration is included in PostgreSQL parser validation", () => {
+  assert.match(migrationParser, /20261226210000_product_api_oauth_mcp_connections\.sql/);
+  assert.match(oauthMigration, /CREATE OR REPLACE FUNCTION public\.valex_product_api_oauth_connection_activate/);
+  assert.match(oauthMigration, /p_allow_create boolean/);
+  assert.match(oauthMigration, /p_allow_publish boolean/);
+  assert.match(oauthMigration, /auth\.oauth_authorizations/);
+  assert.match(oauthMigration, /auth\.oauth_consents/);
+  assert.match(oauthMigration, /REVOKE ALL ON FUNCTION public\.valex_product_api_oauth_key_lookup/);
+});
+
+test("VAlex OAuth is the primary MCP authentication flow, with API keys retained only as fallback", () => {
+  assert.match(api, /MCP_RESOURCE="https:\/\/valexboutique\.store\/api\/product\/mcp"/);
+  assert.match(api, /MCP_RESOURCE_METADATA/);
+  assert.match(api, /oauthChallenge/);
+  assert.match(api, /scope="email"/);
+  assert.match(api, /authorization_servers:\[OAUTH_ISSUER\]/);
+  assert.match(api, /oauthKeyAuth\(r,o\)/);
+  assert.match(api, /valex_product_api_oauth_key_lookup/);
+  assert.match(api, /valex_product_api_oauth_connection_activate/);
+  assert.match(api, /valex_product_api_oauth_connection_status/);
+  assert.match(api, /oauth_authorization_required/);
+  assert.match(api, /claims\.client_id/);
+  assert.match(api, /claims\.sub\|\|claims\.user_id/);
+  assert.match(api, /GET.*oauth-protected-resource|oauth-protected-resource/);
+  assert.match(api, /if\(p==="\\/mcp"&&r\.method==="POST"\)\{/);
+});
+
+test("OAuth consent page authenticates an existing VAlex user and never displays an API secret", () => {
+  assert.match(consentPage, /name="referrer" content="no-referrer"/);
+  assert.match(consentPage, /robots" content="noindex,nofollow"/);
+  assert.match(consentPage, /allow-create/);
+  assert.match(consentPage, /allow-publish/);
+  assert.match(consentPage, /Autoriser cet assistant/);
+  assert.match(consentPage, /Refuser l’accès/);
+  assert.match(consentScript, /getAuthorizationDetails/);
+  assert.match(consentScript, /approveAuthorization/);
+  assert.match(consentScript, /denyAuthorization/);
+  assert.match(consentScript, /signInWithPassword/);
+  assert.match(consentScript, /authorization_id/);
+  assert.match(consentScript, /allow_create/);
+  assert.match(consentScript, /allow_publish/);
+  assert.match(consentScript, /redirectToAssistant/);
+  assert.doesNotMatch(consentScript, /console\.log\([^)]*access_token|console\.log\([^)]*refresh_token|innerHTML/);
+  assert.doesNotMatch(consentPage, /vax_live_[A-Za-z0-9_-]{40,}/);
+});
+
+test("OAuth dashboard route recommends the root MCP URL instead of a per-key API secret", () => {
+  assert.match(dashboard, /const oauthMcpUrl = MCP_ORIGIN \+ API \+ "\/mcp"/);
+  assert.match(dashboard, /Connexion OAuth — recommandée/);
+  assert.match(dashboard, /sans copier de clé API/);
+  assert.match(dashboard, /Clés API — compatibilité avancée/);
+  assert.match(dashboard, /k\.auth_type === "oauth"/);
 });
 
 test("product integrations exclude private account, customer and finance fields", () => {
