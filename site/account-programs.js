@@ -1291,6 +1291,10 @@ async function renderSellerAmbassadorControls(page, client, user, options = {}) 
       const editActions = add(body, make("div", null, "valex-actions"));
       const edit = add(editActions, make("button", "Modifier les autorisations", "btn"));
       edit.type = "button";
+      edit.disabled = requestedPermissions.length === 0;
+      if (!requestedPermissions.length) {
+        add(body, make("p", "La demande initiale de ce partenariat n’est plus disponible. Vous pouvez toujours révoquer l’accès ; les nouveaux droits nécessitent une nouvelle demande.", "t-small"));
+      }
       const revoke = add(editActions, make("button", "Révoquer l’accès", "btn btn--danger"));
       revoke.type = "button";
 
