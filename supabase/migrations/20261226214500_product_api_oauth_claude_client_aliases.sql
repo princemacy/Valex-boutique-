@@ -218,6 +218,9 @@ BEGIN
     ON mapped_consent.client_id=mapped.id
    AND mapped_consent.user_id=k.owner_id
    AND mapped_consent.revoked_at IS NULL
+   AND mapped_consent.scopes IS NOT NULL
+   AND 'email'=ANY(regexp_split_to_array(btrim(mapped_consent.scopes),'[[:space:]]+'))
+   AND regexp_split_to_array(btrim(mapped_consent.scopes),'[[:space:]]+') <@ ARRAY['email','offline_access']::text[]
   WHERE k.owner_id=p_owner_id
     AND k.auth_type='oauth'
     AND k.revoked_at IS NULL
