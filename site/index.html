@@ -1224,7 +1224,7 @@ function warmProductFromTarget(event){
 document.addEventListener('pointerover',warmProductFromTarget,{passive:true});
 document.addEventListener('focusin',warmProductFromTarget);
 document.addEventListener('touchstart',warmProductFromTarget,{passive:true});
-function mountProgressiveProducts(host,initialRows,query,routeToken,transformRows,fetchPage){
+function mountProgressiveProducts(host,initialRows,query,routeToken,transformRows,fetchPage,renderBatch){
   if(!host)return;
   if(host.__vaCatalogObserver)host.__vaCatalogObserver.disconnect();
   const PAGE_SIZE=12,token=(host.__vaCatalogToken||0)+1;
@@ -1232,11 +1232,25 @@ function mountProgressiveProducts(host,initialRows,query,routeToken,transformRow
   const valid=()=>host.isConnected&&host.__vaCatalogToken===token&&location.hash===routeToken;
   const sortRows=rows=>transformRows?transformRows(rows.slice()):rows.slice();
   let offset=initialRows.length,prefetched=[],pending=null,finished=initialRows.length<PAGE_SIZE,busy=false;
-  host.innerHTML='<div class="pgrid" data-va-catalog-grid></div><div class="va-catalog-more" data-va-catalog-more aria-live="polite"></div>';
-  const gridNode=host.querySelector('[data-va-catalog-grid]'),moreNode=host.querySelector('[data-va-catalog-more]');
+  host.innerHTML='<div data-va-catalog-results></div><div class="va-catalog-more" data-va-catalog-more aria-live="polite"></div>';
+  const resultsNode=host.querySelector('[data-va-catalog-results]'),moreNode=host.querySelector('[data-va-catalog-more]');
+  if(!renderBatch)resultsNode.innerHTML='<div class="pgrid" data-va-catalog-grid></div>';
+  const gridNode=host.querySelector('[data-va-catalog-grid]');
   const appendRows=rows=>{
     if(!rows.length||!valid())return;
-    gridNode.insertAdjacentHTML('beforeend',rows.map((product,index)=>pcard(product,index)).join(''));
+    const sorted=sortRows(rows);
+    if(renderBatch){
+      const fragment=document.createElement('div');
+      fragment.innerHTML=renderBatch(sorted);
+      const incoming=fragment.firstElementChild,current=resultsNode.firstElementChild;
+      if(incoming&&current&&incoming.tagName===current.tagName&&incoming.className===current.className){
+        while(incoming.firstChild)current.appendChild(incoming.firstChild);
+      }else{
+        while(fragment.firstChild)resultsNode.appendChild(fragment.firstChild);
+      }
+    }else{
+      gridNode.insertAdjacentHTML('beforeend',sorted.map((product,index)=>pcard(product,index)).join(''));
+    }
     bindCards();
   };
   appendRows(sortRows(initialRows));
@@ -5413,12 +5427,10 @@ Object.assign(V,{
       computeRanks(list);
       if(o.count)o.count(list.length);
       host.removeAttribute('aria-busy');host.classList.remove('is-refreshing');host.dataset.catalogReady='1';
-      if(list.length&&!o.renderGrid)mountProgressiveProducts(host,list,{},routeToken,undefined,nextPageLoader);
+      if(list.length)mountProgressiveProducts(host,list,{},routeToken,undefined,nextPageLoader,o.renderGrid);
       else{
-        host.innerHTML=list.length?o.renderGrid(list):
-          '<div class="card"><div class="empty"><div class="empty__ic">'+ico('search')+
+        host.innerHTML='<div class="card"><div class="empty"><div class="empty__ic">'+ico('search')+
           '</div><h3>Rien ne correspond</h3><p>Essayez d\'enlever un filtre ou un mot plus simple.</p></div></div>';
-        bindCards();
       }
     }
     function sheet(){
