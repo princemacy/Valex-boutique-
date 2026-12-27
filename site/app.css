@@ -2088,10 +2088,6 @@ html,body{min-height:100%;min-height:100dvh}
   .search-video-grid{gap:11px 8px}
 }
 
-/* Barre de tri des rayons : le résumé et son menu ne doivent pas être coupés par le défilement horizontal. */
-#lbar .sortsel{height:38px}
-#lbar:has(.sortsel[open]){overflow-x:clip;overflow-y:visible;position:relative;z-index:40}
-
 /* Recherche VAlex — sélecteur compact de types de résultats, inspiré des onglets TikTok. */
 .search-tabs{display:flex;align-items:stretch;gap:20px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;margin:5px -14px 12px;padding:0 14px;border-bottom:1px solid var(--line);white-space:nowrap}
 .search-tabs::-webkit-scrollbar{display:none}
@@ -2196,48 +2192,25 @@ html,body{min-height:100%;min-height:100dvh}
   min-width:0;
   min-height:42px;
   overflow:visible!important;
-  margin:13px 0 15px;
+  margin:12px 0 14px;
   padding:0;
-  position:relative;
-  z-index:30;
 }
-#lbar details.sortsel{
-  display:block!important;
-  flex:0 0 auto;
-  height:auto!important;
-  min-height:42px;
-  overflow:visible!important;
-  margin:0;
-  padding:0!important;
-  border:0!important;
-  border-radius:0;
-  position:relative;
-  z-index:20;
-}
-#lbar details.sortsel[open]{z-index:100!important}
-#lbar details.sortsel>summary{
-  display:flex!important;
+#lbar #fBtn{
+  display:inline-flex;
   align-items:center;
   justify-content:center;
-  gap:7px;
+  gap:8px;
   min-height:42px;
-  box-sizing:border-box;
-  padding:0 13px!important;
+  padding:0 14px;
   border:1px solid var(--line);
-  border-radius:999px!important;
-  background:var(--card,#FFFCF7)!important;
-  color:var(--ink)!important;
+  border-radius:999px;
+  background:var(--card,#FFFCF7);
+  color:var(--ink);
   font-size:13px;
   font-weight:650;
   line-height:1.2;
-  white-space:nowrap;
 }
-#lbar details.sortsel>summary svg{width:15px;height:15px;flex:0 0 auto}
-#lbar details.sortsel>div{
-  min-width:min(218px,calc(100vw - 48px));
-  max-width:calc(100vw - 48px);
-  z-index:120!important;
-}
+#lbar #fBtn svg{width:16px;height:16px;flex:0 0 auto}
 #lbar>.chip{
   display:inline-flex;
   flex:0 0 auto;
