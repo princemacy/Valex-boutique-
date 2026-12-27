@@ -6704,6 +6704,11 @@ V.product=async function(id){
   computeRanks(relatedRows);
   const sim=relatedRows.slice(0,10);
   const same=sameRows.filter(p=>p.id!==id&&!p.is_demo).slice(0,10);
+  const bb=$('#view .buybar');
+  const html=(same.length?'<div class="sechead"><h2>De la même boutique</h2><a class="more" href="#/boutique/'+attr(me.shop_slug)+'">Voir tout</a></div><div class="hrow">'+same.map(p=>'<a class="mini" href="#/produit/'+attr(p.id)+'"><span class="mini__img"><img src="'+attr(prodImg(p.cover_path))+'" alt="" loading="lazy"></span><span class="price">'+gds(PX(p))+'</span></a>').join('')+'</div>':'')+
+    (sim.length?'<div class="sechead"><h2>Vous aimerez aussi</h2></div><div class="simgrid">'+grid(sim)+'</div>':'');
+  if(html){ const w=document.createElement('div'); w.innerHTML=html; if(bb)bb.parentNode.insertBefore(w,bb); else $('#view').appendChild(w); bindCards(); }
+};
 })();
 
 /* --- Mes commandes : un onglet par statut, relié aux icônes du Compte --- */
