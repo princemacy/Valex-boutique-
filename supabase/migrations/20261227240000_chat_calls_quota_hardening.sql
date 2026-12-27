@@ -9,7 +9,7 @@ create table if not exists public.call_provider_events (
   provider_id text not null references public.call_provider_settings(provider_id),
   event_type text not null check (event_type in (
     'selected','call_started','participant_joined','provider_failed',
-    'provider_switched','provider_chain_exhausted'
+    'provider_switched','provider_chain_exhausted','call_stale_cleaned'
   )),
   reason_code text check (reason_code is null or reason_code ~ '^[a-z0-9_]{1,80}$'),
   created_at timestamptz not null default now()
@@ -297,7 +297,8 @@ begin
     'totals',jsonb_build_object(
       'switches',coalesce((select count(*) from public.call_provider_events where event_type='provider_switched' and created_at >= date_trunc('month',now())),0),
       'provider_failures',coalesce((select count(*) from public.call_provider_events where event_type='provider_failed' and created_at >= date_trunc('month',now())),0),
-      'calls_started',coalesce((select count(*) from public.call_provider_events where event_type='call_started' and created_at >= date_trunc('month',now())),0)
+      'calls_started',coalesce((select count(*) from public.call_provider_events where event_type='call_started' and created_at >= date_trunc('month',now())),0),
+      'stale_calls_closed',coalesce((select count(*) from public.call_provider_events where event_type='call_stale_cleaned' and created_at >= date_trunc('month',now())),0)
     ),
     'providers',coalesce((
       select jsonb_agg(jsonb_build_object(
