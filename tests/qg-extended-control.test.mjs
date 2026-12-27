@@ -69,3 +69,14 @@ test("QG ambassador agreement acceptance proof is admin-only", () => {
   assert.match(ambassadorTerms, /REVOKE ALL ON FUNCTION public\.admin_qg_ambassador_terms_list\(integer\) FROM PUBLIC, anon/i);
   assert.match(ambassadorTerms, /GRANT EXECUTE ON FUNCTION public\.admin_qg_ambassador_terms_list\(integer\) TO authenticated/i);
 });
+
+const orderRatings = readFileSync(new URL("../supabase/migrations/20261227053220_qg_order_acceptance_reviews.sql", import.meta.url), "utf8");
+
+test("QG order acceptance ratings are visible only through the admin AAL2 RPC", () => {
+  assert.match(orderRatings, /public\.is_admin\(\) IS NOT TRUE/);
+  assert.match(orderRatings, /private\.order_acceptance_reviews/);
+  assert.match(orderRatings, /rating/);
+  assert.match(orderRatings, /comment/);
+  assert.match(orderRatings, /REVOKE ALL ON FUNCTION public\.admin_qg_order_acceptance_reviews\(integer\) FROM PUBLIC, anon/i);
+  assert.match(orderRatings, /GRANT EXECUTE ON FUNCTION public\.admin_qg_order_acceptance_reviews\(integer\) TO authenticated/i);
+});
