@@ -107,9 +107,26 @@ Deno.serve(async (req: Request) => {
     return json({ error: "video_too_large" }, 413);
   }
 
-  const bytes = new Uint8Array(await upstream.arrayBuffer());
-  if (!bytes.length || bytes.byteLength > MAX_VIDEO_BYTES) {
-    return json({ error: "video_size_invalid" }, 413);
+  const reader = upstream.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    totalBytes += value.byteLength;
+    if (totalBytes > MAX_VIDEO_BYTES) {
+      await reader.cancel();
+      return json({ error: "video_too_large" }, 413);
+    }
+    chunks.push(value);
+  }
+  if (!totalBytes) return json({ error: "video_size_invalid" }, 413);
+
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
   }
 
   const extension = post.storage_path.split(".").pop()?.toLowerCase();
