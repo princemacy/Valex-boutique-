@@ -4428,12 +4428,12 @@ Object.assign(V,{
   },
   /* ---------- FICHE PRODUIT ---------- */
   async product(id){
-    const routeToken=location.hash;
+    const routeToken=location.hash,skeletonStartedAt=performance.now();
     topbar('back',{title:'Produit'});
-    this.set('<div class="sk" style="aspect-ratio:1;border-radius:12px"></div><div class="sk sk-line" style="width:70%;margin-top:14px;height:22px"></div><div class="sk sk-line" style="width:40%"></div>');
-    const {data:p,error}=await sb.from('products')
-      .select('*, shops(*), categories!products_category_id_fkey(*), product_variants(*), product_images(*)')
-      .eq('id',id).maybeSingle();
+    this.set(skeleton(1,'product'));
+    const productRequest=PRODUCT_PREFETCH_CACHE.get(String(id))||prefetchProduct(id);
+    const {data:p,error}=await productRequest;
+    if(location.hash!==routeToken)return;
     if(error||!p){fail(error||new Error('Produit introuvable ou pas encore visible'),'Produit');go('#/');return;}
     countContentView('product',id);
     const shop=p.shops||{}, cat=p.categories||{};
@@ -4445,6 +4445,7 @@ Object.assign(V,{
     let images=storedImages;
     if(mine){
       await hydrateStagedMediaPreviews(storedImages.map(im=>im.storage_path));
+      if(location.hash!==routeToken)return;
     }else{
       const {data:publicMedia,error:publicMediaError}=await sb.from('catalog_products').select('image_paths').eq('id',id).maybeSingle();
       if(location.hash!==routeToken)return;
@@ -4461,6 +4462,9 @@ Object.assign(V,{
       sb.from('shop_payment').select('*').eq('shop_id',shop.id).maybeSingle(),
       myFollows(),
       S.user?sb.from('favorites').select('product_id').eq('user_id',S.user.id).eq('product_id',p.id):Promise.resolve({data:[]})]);
+    if(location.hash!==routeToken)return;
+    await ensureSkeletonMinimum(skeletonStartedAt);
+    if(location.hash!==routeToken)return;
     const isFav=!!(favRes.data&&favRes.data.length), isFol=fols.includes(shop.id);
     const dText=del?({included:'Livraison incluse dans le prix',separate:'Livraison en supplément : '+gds(del.fee_cents),
       pickup:'Retrait sur place uniquement',zones:'Frais selon la zone, à partir de '+gds(del.fee_cents)})[del.mode]:'À convenir avec le vendeur';
