@@ -3448,11 +3448,12 @@ test("les squelettes de page conservent leur hauteur et restent visibles au moin
   assert.ok(html.includes("function ensureSkeletonMinimum(startedAt)"));
   assert.ok(html.includes("skeleton(4,'account')"));
   assert.ok(html.includes("skeleton(1,'product')"));
+  assert.ok(html.includes("skeleton(4,'home')"));
   assert.ok(html.includes("sk-home"));
   assert.ok(html.includes("sk-product-detail"));
   assert.ok(css.includes("@keyframes shimmer"));
   assert.ok(css.includes("@keyframes skeletonPulse"));
-  assert.ok(css.includes(".sk-shop-banner{width:100%;height:96px"));
+  assert.ok(css.includes(".sk-shop-banner{width:100%;height:104px"));
   assert.ok(css.includes("prefers-reduced-motion:reduce"));
 });
 
@@ -3471,7 +3472,7 @@ test("les produits sont préchargés et ajoutés par lots avant la fin de la lis
 test("la route conserve le scroll pendant les mises à jour de la page courante", () => {
   const html = site("index.html");
   const start = html.indexOf("async function route(){");
-  const end = html.indexOf("/* ==========================================================\\n   8. FRAGMENTS", start);
+  const end = html.indexOf("/* ==========================================================\n   8. FRAGMENTS", start);
   const route = html.slice(start, end);
   assert.ok(start >= 0 && end > start);
   assert.ok(route.includes("__VALEX_LAST_ROUTE_HASH__"));
@@ -3517,7 +3518,7 @@ test("le HTML, le Worker et le Service Worker servent les mêmes versions de cha
   assert.ok(worker.includes("loading-animations.css?v=20261226-skeleton-flow1"));
   assert.ok(worker.includes("loading-animations.js?v=20261226-skeleton-flow1"));
   const start = worker.indexOf("const VALEX_SW_SOURCE=");
-  const end = worker.indexOf(";\\n\\n/* R2 video pipeline", start);
+  const end = worker.indexOf(";\n\n/* R2 video pipeline", start);
   assert.ok(start >= 0 && end > start);
   assert.equal(JSON.parse(worker.slice(start + "const VALEX_SW_SOURCE=".length, end)), sw);
   const show = animation.slice(animation.indexOf("function showPageLoader()"), animation.indexOf("function isOverlayRoute(hash)"));
