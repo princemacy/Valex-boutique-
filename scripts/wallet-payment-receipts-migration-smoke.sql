@@ -332,8 +332,12 @@ BEGIN
     RAISE EXCEPTION 'The receipt totals or distribution are incorrect: %', v_details->'summary';
   END IF;
 
-  v_first_order := v_details->'orders'->0;
-  v_second_order := v_details->'orders'->1;
+  SELECT e.value INTO v_first_order
+  FROM jsonb_array_elements(v_details->'orders') AS e(value)
+  WHERE e.value->>'shop_id' = v_shop_valex::text;
+  SELECT e.value INTO v_second_order
+  FROM jsonb_array_elements(v_details->'orders') AS e(value)
+  WHERE e.value->>'shop_id' = v_shop_seller::text;
   IF (v_first_order->>'seller_blocked_cents')::bigint <> 9000
      OR (v_first_order->>'platform_fee_cents')::bigint <> 3000
      OR (v_second_order->>'seller_blocked_cents')::bigint <> 12000
