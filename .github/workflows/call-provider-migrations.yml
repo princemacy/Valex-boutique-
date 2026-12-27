@@ -1,0 +1,92 @@
+name: Chat calls provider failover isolated checks
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "site/calls.js"
+      - "site/chat-v2.js"
+      - "site/index.html"
+      - "site/sw.js"
+      - "site/_worker.js"
+      - "site/_headers"
+      - "supabase/functions/valex-calls/**"
+      - "supabase/migrations/*chat_calls*"
+      - "scripts/call-provider-migration-*.sql"
+      - "tests/call-provider-policy.test.mjs"
+      - "tests/calls-ui.test.mjs"
+      - ".github/workflows/call-provider-migrations.yml"
+  push:
+    branches:
+      - feature/chat-call-provider-failover-20261227
+
+permissions:
+  contents: read
+
+jobs:
+  call-provider:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci_only
+          POSTGRES_DB: valex_calls_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d valex_calls_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: ci_only
+      PGDATABASE: valex_calls_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check browser and backend JavaScript syntax
+        run: |
+          node --check site/calls.js
+          node --check site/chat-v2.js
+          node --check supabase/functions/valex-calls/core/policy.mjs
+      - name: Test provider quota policy and calling UI integration
+        run: node --test tests/call-provider-policy.test.mjs tests/calls-ui.test.mjs tests/site.test.mjs tests/chat-v2.test.mjs
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check the Edge Function and pinned provider SDKs
+        run: deno check supabase/functions/valex-calls/index.ts
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PostgreSQL migration parser
+        run: python -m pip install --disable-pip-version-check pglast
+      - name: Parse both call-provider migrations
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from pglast import parse_sql
+          paths = [
+              Path("supabase/migrations/20261227235000_chat_calls_provider_failover.sql"),
+              Path("supabase/migrations/20261227240000_chat_calls_quota_hardening.sql"),
+          ]
+          for path in paths:
+              parse_sql(path.read_text(encoding="utf-8"))
+              print(f"Parsed: {path}")
+          PY
+      - name: Create disposable VAlex schema fixture
+        run: psql -v ON_ERROR_STOP=1 -f scripts/call-provider-migration-fixture.sql
+      - name: Apply provider routing and quota schema to disposable PostgreSQL 17
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227235000_chat_calls_provider_failover.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227240000_chat_calls_quota_hardening.sql
+      - name: Verify RLS, service-only metering, QG spend guard and automatic quota threshold
+        run: psql -v ON_ERROR_STOP=1 -f scripts/call-provider-migration-smoke.sql
