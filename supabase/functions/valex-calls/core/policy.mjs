@@ -1,0 +1,112 @@
+export const PROVIDERS = Object.freeze([
+  "cloudflare_realtimekit",
+  "livekit",
+  "agora",
+  "daily",
+]);
+
+export const PROVIDER_SECRET_KEYS = Object.freeze({
+  cloudflare_realtimekit: [
+    "cloudflare_realtime_api_token",
+    "cloudflare_realtime_account_id",
+    "cloudflare_realtime_app_id",
+  ],
+  livekit: [
+    "livekit_server_url",
+    "livekit_api_key",
+    "livekit_api_secret",
+  ],
+  agora: [
+    "agora_app_id",
+    "agora_app_certificate",
+  ],
+  daily: [
+    "daily_api_key",
+  ],
+});
+
+export const INITIAL_CALL_RESERVE_PARTICIPANT_SECONDS = 1800;
+
+export function quotaForProvider(setting, usage = {}, callType = "audio") {
+  if (!setting || !["audio", "video"].includes(callType)) {
+    return { used: 0, limit: 0, available: 0, mode: "invalid" };
+  }
+
+  const mode = String(setting.quota_mode || "");
+  let used = 0;
+  let free = 0;
+
+  if (mode === "separate_media") {
+    used = Number(callType === "audio"
+      ? usage.audio_participant_seconds
+      : usage.video_participant_seconds) || 0;
+    free = Number(callType === "audio"
+      ? setting.free_audio_participant_seconds
+      : setting.free_video_participant_seconds) || 0;
+  } else if (mode === "combined_media") {
+    used = Number(usage.combined_participant_seconds) || 0;
+    free = Number(setting.free_combined_participant_seconds) || 0;
+  }
+
+  const safetyPercent = Math.max(70, Math.min(90, Number(setting.safety_percent) || 85));
+  const limit = Math.floor(free * safetyPercent / 100);
+  return {
+    mode,
+    used: Math.max(0, Math.floor(used)),
+    limit: Math.max(0, limit),
+    available: Math.max(0, limit - Math.max(0, Math.floor(used))),
+  };
+}
+
+export function providerCredentialsReady(providerId, secrets = {}) {
+  const required = PROVIDER_SECRET_KEYS[providerId];
+  if (!required || providerId === "daily") return false;
+  return required.every((key) => typeof secrets[key] === "string" && secrets[key].trim().length > 0);
+}
+
+export function selectProviderChain({
+  settings = [],
+  usageByProvider = {},
+  secrets = {},
+  callType = "audio",
+  afterPriority = 0,
+  reserveParticipantSeconds = INITIAL_CALL_RESERVE_PARTICIPANT_SECONDS,
+} = {}) {
+  if (!["audio", "video"].includes(callType)) return [];
+
+  return settings
+    .filter((setting) => setting && setting.enabled === true)
+    .filter((setting) => Number(setting.priority) > Number(afterPriority || 0))
+    .filter((setting) => setting.provider_id !== "daily")
+    .filter((setting) => setting.paid_calls_enabled !== true)
+    .filter((setting) => Number(setting.monthly_spend_cap_usd || 0) === 0)
+    .filter((setting) => providerCredentialsReady(setting.provider_id, secrets))
+    .map((setting) => {
+      const quota = quotaForProvider(
+        setting,
+        usageByProvider[setting.provider_id] || {},
+        callType,
+      );
+      return { setting, quota };
+    })
+    .filter(({ quota }) => quota.limit > 0 && quota.available >= reserveParticipantSeconds)
+    .sort((a, b) => Number(a.setting.priority) - Number(b.setting.priority))
+    .map(({ setting, quota }) => ({
+      provider_id: setting.provider_id,
+      priority: Number(setting.priority),
+      quota,
+    }));
+}
+
+export function validCallType(value) {
+  return value === "audio" || value === "video";
+}
+
+export function safeProviderError(error) {
+  const status = Number(error?.status || error?.statusCode || 0);
+  const text = String(error?.message || error || "").toLowerCase();
+  if (status === 429 || /rate.?limit|quota|credit|exceed/.test(text)) return "provider_capacity_exhausted";
+  if (status >= 500 || /timeout|timed out|network|fetch failed|temporar/.test(text)) return "provider_unavailable";
+  if (status === 401 || status === 403 || /unauthor|forbidden|credential|token/.test(text)) return "provider_credentials_rejected";
+  return "provider_request_failed";
+}
