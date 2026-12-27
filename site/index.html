@@ -1335,6 +1335,27 @@ function mountCachedProgressiveProducts(host,rows,routeToken,transformRows){
   };
   mountProgressiveProducts(host,first,{},routeToken,null,fetchPage,null,sorted.length<=12);
 }
+function mountFilteredCatalogProducts(host,firstRows,routeToken,query,filterRows,sortRows){
+  if(!host)return;
+  const SOURCE_PAGE_SIZE=60;
+  const applyFilter=rows=>filterRows?filterRows(rows.slice()):rows.slice();
+  const applySort=rows=>sortRows?sortRows(rows.slice()):rows.slice();
+  const firstMatches=applySort(applyFilter(firstRows));
+  const first=firstMatches.slice(0,12),buffer=firstMatches.slice(12);
+  let rawOffset=firstRows.length,sourceDone=firstRows.length<SOURCE_PAGE_SIZE;
+  const fetchPage=async(_offset,limit)=>{
+    const output=buffer.splice(0,limit);
+    while(output.length<limit&&!sourceDone){
+      const next=await fetchCatalog(Object.assign({},query,{limit:SOURCE_PAGE_SIZE,offset:rawOffset}));
+      rawOffset+=next.length;
+      if(next.length<SOURCE_PAGE_SIZE)sourceDone=true;
+      buffer.push(...applySort(applyFilter(next)));
+      output.push(...buffer.splice(0,limit-output.length));
+    }
+    return {rows:output,nextOffset:rawOffset,done:sourceDone&&!buffer.length};
+  };
+  mountProgressiveProducts(host,first,{},routeToken,null,fetchPage,null,sourceDone&&!buffer.length);
+}
 function pcard(p,i){
   const cover=prodImg(p.cover_path);
   const price=p.min_price_cents!=null?p.min_price_cents:p.base_price_cents;
