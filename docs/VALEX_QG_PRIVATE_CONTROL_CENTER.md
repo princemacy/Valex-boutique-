@@ -2,7 +2,7 @@
 
 Dernière mise à jour : 27 décembre 2026.
 
-Le QG privé reste un Worker Cloudflare distinct du site public : `valex-qg`, servi sur `https://qg.valexboutique.store/` et protégé par Cloudflare Access. Supabase Auth vérifie l’identité, le rôle administrateur et le niveau AAL2. Le code du Worker est versionné dans le dépôt privé `princemacy/Valex-boutique`, sous `workers/qg-private/index.js`.
+Le QG privé reste un Worker Cloudflare distinct du site public : `valex-qg`, servi sur `https://qg.valexboutique.store/` et protégé par Cloudflare Access. Supabase Auth vérifie l’identité, le rôle administrateur et le niveau AAL2. Le code du Worker est versionné dans le dépôt privé `princemacy/Valex-boutique`, sous `qg/worker.js`.
 
 ## Modules synchronisés
 
@@ -24,11 +24,11 @@ La rubrique Partenaires intègre aussi les demandes, contre-propositions, renouv
 - Les payloads bruts des webhooks ne sont pas affichés.
 - Les décisions de signalement et de vidéo utilisent des RPC dédiées, limitées aux états autorisés et inscrites dans `admin_logs`.
 - L’annulation d’un clic sponsorisé peut affecter le ledger ; elle nécessite une raison et une confirmation dans le QG.
-- Les inventaires média ne publient ni ne suppriment de fichiers. Les aperçus privés vidéo restent à raccorder au flux de signature média approprié.
+- Les inventaires média ne publient ni ne suppriment de fichiers. Les aperçus privés vidéo passent par `valex-qg-video-preview` : JWT Supabase vérifié, `is_admin()`/AAL2, contrôle du propriétaire R2, états vidéo autorisés, limite 30 Mo et retour des octets en `private, no-store`. Aucun lien signé n’est exposé.
 - Les réglages de sponsorisation, du flux, des routes et des relais sont en lecture seule dans cette première synchronisation.
 
 ## Déploiement et vérifications
 
-Le Worker privé a été mis à jour par upload de module Cloudflare ; le déploiement du 27 décembre 2026 est confirmé à 100 % sur le domaine personnalisé. Les migrations Supabase sont versionnées avec leurs identifiants distants. Le workflow privé `QG Worker checks` vérifie la syntaxe du module, du JavaScript HTML embarqué et la présence des routes/RPC attendues.
+Le Worker privé est mis à jour par upload de module Cloudflare ; le déploiement du 27 décembre 2026 est confirmé à 100 % sur le domaine personnalisé. La fonction Edge `valex-qg-video-preview` est active avec `verify_jwt=true` et son propre contrôle `is_admin()`. Les migrations Supabase sont versionnées avec leurs identifiants distants. Le workflow privé `QG Worker checks` vérifie la syntaxe du module, du JavaScript HTML embarqué et la présence des routes/RPC attendues.
 
 Une recette visuelle dans le navigateur administrateur reste nécessaire pour confirmer les parcours interactifs sur un compte réel avec Cloudflare Access et MFA.
