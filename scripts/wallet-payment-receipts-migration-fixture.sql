@@ -475,14 +475,18 @@ $function$;
 -- Synthetic pre-migration history: one already-paid wallet checkout.
 INSERT INTO auth.users(id, email) VALUES
   ('00000000-0000-0000-0000-000000000001', 'buyer@example.test'),
-  ('00000000-0000-0000-0000-000000000002', 'seller@example.test');
+  ('00000000-0000-0000-0000-000000000002', 'seller@example.test'),
+  ('00000000-0000-0000-0000-000000000003', 'seller-two@example.test');
 
 INSERT INTO public.profiles(id, first_name, last_name, phone, is_blocked) VALUES
   ('00000000-0000-0000-0000-000000000001', 'Acheteur', 'Test', '50930000001', false),
-  ('00000000-0000-0000-0000-000000000002', 'Vendeur', 'Test', '50930000002', false);
+  ('00000000-0000-0000-0000-000000000002', 'Vendeur', 'Test', '50930000002', false),
+  ('00000000-0000-0000-0000-000000000003', 'Deuxième', 'Vendeur', '50930000003', false);
 
 INSERT INTO public.shops(id, owner_id, name)
-VALUES ('00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000002', 'Boutique fictive');
+VALUES
+  ('00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000002', 'Boutique VAlex CI'),
+  ('00000000-0000-0000-0000-000000000012', '00000000-0000-0000-0000-000000000003', 'Boutique vendeur CI');
 
 INSERT INTO public.orders(
   id, buyer_id, shop_id, number, created_at, status, payment_status,
@@ -549,7 +553,7 @@ VALUES
   ('00000000-0000-0000-0000-000000000071','00000000-0000-0000-0000-000000000001',NULL,'HTG',53500,0,false),
   ('00000000-0000-0000-0000-000000000072','00000000-0000-0000-0000-000000000002',NULL,'HTG',0,0,false),
   ('00000000-0000-0000-0000-000000000073',NULL,'valex_revenue','HTG',0,0,false),
-  ('00000000-0000-0000-0000-000000000074','00000000-0000-0000-0000-000000000004',NULL,'HTG',0,0,false);
+  ('00000000-0000-0000-0000-000000000074','00000000-0000-0000-0000-000000000003',NULL,'HTG',0,0,false);
 
 INSERT INTO public.ledger_transactions(id,idempotency_key,kind,amount_cents,order_id,memo)
 VALUES
