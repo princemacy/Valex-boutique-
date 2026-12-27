@@ -2074,7 +2074,7 @@ test("les trois animations et le chargement global flouté sont intégrés", () 
   assert.match(animation, /function disconnectPageLoaderObserver\(\)/);
   assert.match(animation, /disconnectPageLoaderObserver\(\)/);
   const pageLoader = animation.slice(animation.indexOf("function showPageLoader()"), animation.indexOf("function isOverlayRoute(hash)"));
-  assert.match(pageLoader, /setTimeout\(\(\)=>hidePageLoader\(token\), 520\)/);
+  assert.match(pageLoader, /window\.setTimeout\(\(\)=>hidePageLoader\(token\), 520\)/);
   assert.doesNotMatch(pageLoader, /new MutationObserver/);
   assert.match(animation, /function isOverlayRoute\(hash\)/);
   assert.match(animation, /route === "assistant" \|\| route === "portefeuille"/);
