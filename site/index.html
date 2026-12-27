@@ -6714,7 +6714,7 @@ const SIDE={femme:['mode','chaussures','sacs','beaute'],homme:['mode','chaussure
 V.categories=async function(sel){
   await _cat.call(this,sel);
   const aud=sessionStorage.getItem('valex_caud')||'tous', side=$('#cside'); if(!side)return;
-  const all=await fetchCatalog({limit:300}); computeRanks(all);
+  const all=await fetchCatalog({limit:60,offset:0}); computeRanks(all);
   const fl=AUD_FILTER[aud]||(()=>true);
   if(aud==='enfant'){
     const kids=[['fille','0-3','Bébés filles 0-3 ans'],['garcon','0-3','Bébés garçons 0-3 ans'],['fille','4-7','Filles 4-7 ans'],['garcon','4-7','Garçons 4-7 ans'],
