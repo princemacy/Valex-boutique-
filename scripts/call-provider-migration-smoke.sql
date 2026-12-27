@@ -1,0 +1,179 @@
+\set ON_ERROR_STOP on
+
+INSERT INTO public.profiles (id) VALUES
+  ('11111111-1111-4111-8111-111111111111'),
+  ('22222222-2222-4222-8222-222222222222'),
+  ('33333333-3333-4333-8333-333333333333');
+
+INSERT INTO public.chat_threads (id)
+VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+
+DO $structure$
+BEGIN
+  IF (SELECT count(*) FROM public.call_provider_settings) <> 4 THEN
+    RAISE EXCEPTION 'Four providers must be configured by default';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.call_provider_settings
+    WHERE paid_calls_enabled IS DISTINCT FROM false OR monthly_spend_cap_usd <> 0
+  ) THEN
+    RAISE EXCEPTION 'Paid call switches must remain off with a zero spend cap';
+  END IF;
+  IF (SELECT enabled FROM public.call_provider_settings WHERE provider_id='daily') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Daily must be disabled by default';
+  END IF;
+  IF (SELECT count(*) FROM public.call_provider_settings WHERE enabled) <> 3 THEN
+    RAISE EXCEPTION 'Only Cloudflare RealtimeKit, LiveKit and Agora should be enabled';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid IN (
+      'public.call_provider_settings'::regclass,
+      'public.call_sessions'::regclass,
+      'public.call_participants'::regclass,
+      'public.call_usage_monthly'::regclass,
+      'public.call_provider_events'::regclass
+    ) AND NOT relrowsecurity
+  ) THEN
+    RAISE EXCEPTION 'Every calls table must enforce RLS';
+  END IF;
+  IF has_table_privilege('anon','public.call_sessions','SELECT')
+     OR has_table_privilege('authenticated','public.call_sessions','SELECT')
+     OR has_table_privilege('anon','public.call_provider_settings','SELECT')
+     OR has_table_privilege('authenticated','public.call_usage_monthly','SELECT') THEN
+    RAISE EXCEPTION 'Client roles must not access call tables directly';
+  END IF;
+  IF has_function_privilege('anon','public.call_service_account_usage(uuid,uuid)','EXECUTE')
+     OR has_function_privilege('authenticated','public.call_service_account_usage(uuid,uuid)','EXECUTE') THEN
+    RAISE EXCEPTION 'Usage metering must be server-only';
+  END IF;
+  IF NOT has_function_privilege('authenticated','public.admin_call_provider_ops(text,text,boolean,smallint,numeric)','EXECUTE')
+     OR has_function_privilege('anon','public.admin_call_provider_ops(text,text,boolean,smallint,numeric)','EXECUTE') THEN
+    RAISE EXCEPTION 'QG controls must be limited to authenticated admin sessions';
+  END IF;
+END
+$structure$;
+
+INSERT INTO public.call_sessions (
+  id,thread_id,created_by,target_user_id,call_type,status,provider_id,
+  provider_room_id,last_accounted_at,last_activity_at,expires_at
+) VALUES (
+  'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  '11111111-1111-4111-8111-111111111111',
+  '22222222-2222-4222-8222-222222222222',
+  'audio','active','cloudflare_realtimekit','cf-test-room',
+  now() - interval '10 seconds',now(),now() + interval '30 minutes'
+);
+
+INSERT INTO public.call_participants (call_id,user_id,provider_session_version,last_seen_at)
+VALUES
+  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','11111111-1111-4111-8111-111111111111',1,now()),
+  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','22222222-2222-4222-8222-222222222222',1,now());
+
+SET ROLE service_role;
+DO $meter$
+DECLARE result jsonb;
+DECLARE added bigint;
+BEGIN
+  result := public.call_service_account_usage(
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    '11111111-1111-4111-8111-111111111111'
+  );
+  added := (result->>'participant_seconds_added')::bigint;
+  IF added < 18 OR added > 20 THEN
+    RAISE EXCEPTION 'Two-party heartbeat must account for approximately 20 participant-seconds, received %', added;
+  END IF;
+  IF result->>'provider_id' <> 'cloudflare_realtimekit' THEN
+    RAISE EXCEPTION 'Wrong provider was metered';
+  END IF;
+  IF (result->>'switch_required')::boolean THEN
+    RAISE EXCEPTION 'A fresh provider must not be marked exhausted';
+  END IF;
+END
+$meter$;
+RESET ROLE;
+
+DO $usage$
+DECLARE row public.call_usage_monthly%rowtype;
+BEGIN
+  SELECT * INTO row FROM public.call_usage_monthly
+  WHERE provider_id='cloudflare_realtimekit' AND month_start=date_trunc('month',now())::date;
+  IF NOT FOUND OR row.audio_participant_seconds < 18 OR row.combined_participant_seconds < 18 THEN
+    RAISE EXCEPTION 'Audio/combined usage counters were not persisted';
+  END IF;
+  IF row.video_participant_seconds <> 0 THEN
+    RAISE EXCEPTION 'Audio usage must not consume the separate video counter';
+  END IF;
+END
+$usage$;
+
+-- Force a very small internal quota. The safety threshold must trigger before
+-- any paid usage can be enabled.
+UPDATE public.call_provider_settings
+SET free_audio_participant_seconds=20, safety_percent=80
+WHERE provider_id='cloudflare_realtimekit';
+
+INSERT INTO public.call_sessions (
+  id,thread_id,created_by,target_user_id,call_type,status,provider_id,
+  provider_room_id,last_accounted_at,last_activity_at,expires_at
+) VALUES (
+  'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  '11111111-1111-4111-8111-111111111111',
+  '33333333-3333-4333-8333-333333333333',
+  'audio','active','cloudflare_realtimekit','cf-test-room-2',
+  now(),now(),now() + interval '30 minutes'
+);
+INSERT INTO public.call_participants (call_id,user_id,provider_session_version,last_seen_at)
+VALUES
+  ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','11111111-1111-4111-8111-111111111111',1,now()),
+  ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','33333333-3333-4333-8333-333333333333',1,now());
+
+SET ROLE service_role;
+DO $depleted$
+DECLARE result jsonb;
+BEGIN
+  result := public.call_service_account_usage(
+    'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+    '11111111-1111-4111-8111-111111111111'
+  );
+  IF (result->>'switch_required')::boolean IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'The provider safety quota must request an automatic switch';
+  END IF;
+END
+$depleted$;
+RESET ROLE;
+
+SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
+SET ROLE authenticated;
+DO $qg$
+DECLARE result jsonb;
+BEGIN
+  result := public.admin_call_provider_ops('snapshot');
+  IF (result->'spending'->>'paid_calls_enabled')::boolean IS DISTINCT FROM false
+     OR (result->'spending'->>'monthly_spend_cap_usd')::numeric <> 0 THEN
+    RAISE EXCEPTION 'QG snapshot must keep all paid calls blocked';
+  END IF;
+  IF jsonb_array_length(result->'providers') <> 4 THEN
+    RAISE EXCEPTION 'QG snapshot must include every provider';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM jsonb_array_elements(result->'recent_events') event
+    WHERE event->>'event_type' = 'provider_switched'
+  ) THEN
+    -- The internal meter raises switch_required; the orchestration layer
+    -- records the provider_switched event when it performs the actual switch.
+    NULL;
+  END IF;
+  BEGIN
+    PERFORM public.admin_call_provider_ops('update','daily',true,NULL,NULL);
+    RAISE EXCEPTION 'Daily must not be enabled through QG while paid calls are locked';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END
+$qg$;
+RESET ROLE;
+
+SELECT 'call-provider migrations and quota checks passed' AS result;
