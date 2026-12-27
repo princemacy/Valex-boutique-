@@ -393,14 +393,14 @@ async function aiHealth(userClient: any) {
     id: "bria_background", name: "Bria · suppression de fond", family: "Vision · Détourage",
     configured: Boolean(secrets.cloudflare_token_3 || secrets.cloudflare_token),
     credential_slots: 0, in_router: false, status: "via_cloudflare_workers_ai",
-    live_checked: false, http_status: null, model_count: null, calls_30d: 0, failures_30d: 0,
+    live_checked: false, http_status: null, model_count: null, calls_30d: null, failures_30d: null,
     last_used: null, quota: null,
   });
   providers.push({
     id: "flux_image", name: "FLUX.2 Klein 4B", family: "Génération d’images",
     configured: Boolean(secrets.cloudflare_token_3 || secrets.cloudflare_token),
     credential_slots: 0, in_router: false, status: "via_cloudflare_workers_ai",
-    live_checked: false, http_status: null, model_count: null, calls_30d: 0, failures_30d: 0,
+    live_checked: false, http_status: null, model_count: null, calls_30d: null, failures_30d: null,
     last_used: null, quota: null,
   });
 
