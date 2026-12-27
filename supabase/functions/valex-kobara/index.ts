@@ -1068,14 +1068,69 @@ async function webhook(req:Request) {
   if(!paymentId)return out({error:"Identifiant de paiement absent."},400);
   const walletTopupId=String(data?.metadata?.valex_buyer_wallet_topup_id??"");
   if(/^[0-9a-f-]{36}$/i.test(walletTopupId)) {
-    const {data:t,error:te}=await db.from("buyer_wallet_topups").select("id,user_id,environment,method,amount_cents,charge_amount_cents,status,provider_payment_id").eq("id",walletTopupId).maybeSingle();
+    const {data:t,error:te}=await db.from("buyer_wallet_topups")
+      .select("id,user_id,environment,method,amount_cents,charge_amount_cents,status,provider_payment_id,provider_reference")
+      .eq("id",walletTopupId).maybeSingle();
     if(te||!t)return out({error:"Recharge acheteur correspondante introuvable."},404);
-    if(t.environment!==env||(t.provider_payment_id&&t.provider_payment_id!==paymentId))return out({error:"Le paiement ne correspond pas à la recharge."},409);
-    const rawProvider=String(data.provider??t.method),method:Method|null=rawProvider.startsWith("moncash")?"moncash":rawProvider.startsWith("natcash")?"natcash":null;
-    if(!method||method!==t.method)return out({error:"Moyen de paiement non concordant."},409);
-    const amount=eventType==="payment.succeeded"?moneyCents(data.amount):Number(t.charge_amount_cents??t.amount_cents);
-    if(amount===null||amount!==Number(t.charge_amount_cents??t.amount_cents))return out({error:"Le montant confirmé ne correspond pas au total de la recharge."},409);
-    const {data:settlement,error:se}=await db.rpc("buyer_wallet_topup_settle",{p_topup_id:t.id,p_environment:env,p_event_id:paymentId,p_event_type:eventType,p_payment_id:paymentId,p_reference:data.reference?String(data.reference):null,p_method:method,p_amount_cents:amount,p_provider:"kobara"});
+    if(t.environment!==env||(t.provider_payment_id&&t.provider_payment_id!==paymentId))
+      return out({error:"Le paiement ne correspond pas à la recharge."},409);
+
+    const rawProvider=String(data.provider??t.method).toLowerCase();
+    if(t.method==="card"){
+      if(rawProvider!=="card")
+        return out({error:"Le moyen de paiement carte ne correspond pas à la recharge."},409);
+      const quote=data?.metadata?.original_quote;
+      const quoteCurrency=String(quote?.currency??"").toUpperCase();
+      const originalQuoteCents=quoteCurrency==="HTG"?moneyCents(quote?.amount):null;
+      const currency=String(data.currency??"").toUpperCase();
+      const amountMinor=eventType==="payment.succeeded"?moneyCents(data.amount):Number(t.charge_amount_cents);
+      const feeMinor=eventType==="payment.succeeded"?moneyCents(data.fee_amount):0;
+      const netMinor=eventType==="payment.succeeded"?moneyCents(data.net_amount):amountMinor;
+      const rateObject=data.exchange_rate??data?.metadata?.exchange_rate??null;
+      const rateCurrency=String(rateObject?.processing_currency??currency).toUpperCase();
+      const rateOriginalCurrency=String(rateObject?.original_currency??quoteCurrency).toUpperCase();
+      const rate=rateObject&&Number.isFinite(Number(rateObject.htg_per_usd))
+        ?Number(rateObject.htg_per_usd):null;
+      if(eventType==="payment.succeeded"&&(
+        quoteCurrency!=="HTG"||originalQuoteCents!==Number(t.charge_amount_cents)||
+        !["HTG","USD"].includes(currency)||rateCurrency!==currency||
+        rateOriginalCurrency!=="HTG"
+      ))return out({error:"Le devis HTG initial ou la devise du règlement carte ne correspond pas à la recharge."},409);
+      const {data:settlement,error:se}=await db.rpc("buyer_wallet_topup_settle_card",{
+        p_topup_id:t.id,p_environment:env,p_event_id:paymentId,p_event_type:eventType,
+        p_payment_id:paymentId,p_reference:data.reference?String(data.reference):null,
+        p_currency:currency||"HTG",p_amount_minor:amountMinor,
+        p_fee_minor:feeMinor,p_net_minor:netMinor,
+        p_original_quote_cents:originalQuoteCents,
+        p_exchange_rate_htg_per_usd:rate
+      });
+      if(se)return out({error:"Webhook carte vérifié, mais la recharge reste en attente de réconciliation."},500);
+      return out({received:true,settlement},200);
+    }
+
+    const method:Method|null=rawProvider.startsWith("moncash")?"moncash":
+      rawProvider.startsWith("natcash")?"natcash":null;
+    if(!method||method!==t.method)
+      return out({error:"Moyen de paiement non concordant."},409);
+    if(String(data.currency??"HTG").toUpperCase()!=="HTG")
+      return out({error:"Un paiement local MonCash/NatCash doit être réglé en HTG."},409);
+    const amount=eventType==="payment.succeeded"?moneyCents(data.amount):Number(t.charge_amount_cents);
+    if(amount===null||amount!==Number(t.charge_amount_cents))
+      return out({error:"Le montant confirmé ne correspond pas au total de la recharge."},409);
+    const fee=eventType==="payment.succeeded"?moneyCents(data.fee_amount):0;
+    const net=eventType==="payment.succeeded"?moneyCents(data.net_amount):amount;
+    const feeValue=fee??(net!==null?amount-net:0);
+    const netValue=net??(feeValue!==null?amount-feeValue:null);
+    if(feeValue<0||feeValue>amount||netValue===null||feeValue+netValue!==amount)
+      return out({error:"Les frais et le montant net de la recharge sont incohérents."},409);
+    const {data:settlement,error:se}=await db.rpc("buyer_wallet_topup_settle_with_receipt",{
+      p_topup_id:t.id,p_environment:env,p_event_id:paymentId,p_event_type:eventType,
+      p_payment_id:paymentId,p_reference:data.reference?String(data.reference):null,
+      p_method:method,p_amount_cents:amount,p_provider:"kobara",
+      p_provider_currency:"HTG",p_provider_amount_minor:amount,
+      p_provider_fee_minor:feeValue,p_provider_net_minor:netValue,
+      p_exchange_rate_htg_per_usd:null
+    });
     if(se)return out({error:"Webhook vérifié, mais recharge en attente de réconciliation."},500);
     return out({received:true,settlement},200);
   }
