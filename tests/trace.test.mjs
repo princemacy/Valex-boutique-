@@ -19,3 +19,10 @@ test("aucun e-mail ni téléphone dans la recherche", () => {
   assert.equal(buildTrace(req, { search: "+509 4846 5079" }).search, null);
   assert.equal(buildTrace(req, { search: "iphone 13" }).search, "iphone 13");
 });
+test("détails techniques nettoyés", () => {
+  const req = { headers: new Headers({ "user-agent": A }) };
+  const t = buildTrace(req, { event: "error", detail: "échec a@b.com 50948465079 /x?token=abc", duration_ms: 9e9, event2: 1 });
+  assert.equal(t.detail, "échec [email] [num] /x");
+  assert.equal(t.duration_ms, 1800000);
+  assert.equal(buildTrace(req, { event: "drop table" }).event, "page");
+});
