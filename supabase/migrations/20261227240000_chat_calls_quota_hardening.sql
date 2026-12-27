@@ -193,6 +193,9 @@ set search_path = pg_catalog, public, auth, pg_temp
 as $function$
 declare
   v_row public.call_provider_settings%rowtype;
+  v_current_priority smallint;
+  v_conflicting_provider text;
+  v_temporary_priority smallint;
 begin
   if public.is_admin() is not true then
     raise exception 'Accès réservé au QG avec double vérification AAL2.'
@@ -213,6 +216,42 @@ begin
     if p_safety_percent is not null and (p_safety_percent < 70 or p_safety_percent > 90) then
       raise exception 'Le seuil de sécurité doit rester entre 70 et 90 pour cent.'
         using errcode = '22023';
+    end if;
+
+    if p_priority is not null then
+      select priority into v_current_priority
+      from public.call_provider_settings
+      where provider_id = p_provider_id;
+      if NOT FOUND then raise exception 'Fournisseur introuvable.' using errcode = 'P0002'; end if;
+
+      if p_priority <> v_current_priority then
+        select provider_id into v_conflicting_provider
+        from public.call_provider_settings
+        where priority = p_priority and provider_id <> p_provider_id;
+
+        if v_conflicting_provider is not null then
+          select n::smallint into v_temporary_priority
+          from generate_series(1,10) as n
+          where not exists (
+            select 1 from public.call_provider_settings s where s.priority = n
+          )
+          order by n
+          limit 1;
+          if v_temporary_priority is null then
+            raise exception 'Aucune priorité temporaire disponible.' using errcode = '22023';
+          end if;
+
+          -- The UNIQUE(priority) constraint is immediate. Move the selected
+          -- provider to a free slot, swap the conflicting provider, then set
+          -- the selected provider to its requested priority.
+          update public.call_provider_settings
+          set priority = v_temporary_priority, updated_at = now()
+          where provider_id = p_provider_id;
+          update public.call_provider_settings
+          set priority = v_current_priority, updated_at = now()
+          where provider_id = v_conflicting_provider;
+        end if;
+      end if;
     end if;
 
     update public.call_provider_settings
