@@ -3535,3 +3535,43 @@ test("la route OAuth conserve authorization_id et les paramètres de retour lors
   assert.equal(assetUrl.searchParams.get("client_id"), "claude-client");
   assert.equal(assetUrl.searchParams.get("state"), "state-abc");
 });
+
+test("la fiche produit active utilise le préchargement, son squelette détaillé et la durée minimale", () => {
+  const html = site("index.html");
+  const marker = html.indexOf("/* VALEX_PRODUCT_PUBLISHING_UX */");
+  const start = html.indexOf("V.product=async function(id){", marker);
+  const end = html.indexOf("\\n};", start);
+  const product = html.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.ok(product.includes("this.set(skeleton(1,'product'))"));
+  assert.ok(product.includes("PRODUCT_PREFETCH_CACHE.get(String(id))||prefetchProduct(id)"));
+  assert.ok(product.includes("await ensureSkeletonMinimum(skeletonStartedAt)"));
+  assert.ok(product.lastIndexOf("await ensureSkeletonMinimum(skeletonStartedAt)") < product.lastIndexOf("render();"));
+});
+
+test("le profil affiché après connexion garde un squelette dimensionné pendant son chargement", () => {
+  const html = site("index.html");
+  assert.ok(html.includes("if(kind==='profile')"));
+  const start = html.indexOf("V.profile=async function(id){");
+  const end = html.indexOf("\\n};", start);
+  const profile = html.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.ok(profile.includes("this.set(skeleton(1,'profile'))"));
+  assert.ok(profile.includes("await ensureSkeletonMinimum(skeletonStartedAt)"));
+  assert.ok(profile.includes("if(location.hash!==routeToken)return"));
+});
+
+test("l’animation de connexion est déclenchée après la restauration de la session", () => {
+  const html = site("index.html");
+  const start = html.indexOf("$('#liGo').onclick=async");
+  const end = html.indexOf("$('#forgot').onclick=", start);
+  const emailLogin = html.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.ok(emailLogin.indexOf("await loadSession()") >= 0);
+  assert.ok(emailLogin.indexOf("await loadSession()") < emailLogin.indexOf("await playVloginSuccess()"));
+  const googleStart = html.indexOf("async function gisSignIn(");
+  const googleEnd = html.indexOf("\\nasync function mountGis", googleStart);
+  const googleLogin = html.slice(googleStart, googleEnd);
+  assert.ok(googleStart >= 0 && googleEnd > googleStart);
+  assert.ok(googleLogin.indexOf("await loadSession()") < googleLogin.indexOf("await playVloginSuccess()"));
+});
