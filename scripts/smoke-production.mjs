@@ -419,15 +419,15 @@ async function checkNavigationRaceWithSlowNetwork(browser) {
       "Mes commandes should issue the orders request before leaving; state=" +
       JSON.stringify(requestResult.state || {}) + "; Supabase requests=" +
       observedRequests.join(" | "));
+    await page.locator("#view .sk-order-list").waitFor({ state: "attached", timeout: 10000 });
     await page.waitForFunction(() => {
       const loader = document.getElementById("vaPageLoader");
-      const skeleton = document.querySelector("#view .sk");
-      return Boolean(skeleton) && (!loader || !loader.classList.contains("is-visible"));
-    }, null, { timeout: 10000 });
+      return !loader || !loader.classList.contains("is-visible");
+    }, null, { timeout: 5000 });
 
     const loadingState = await page.evaluate(() => ({
       pageLoaderVisible: Boolean(document.getElementById("vaPageLoader")?.classList.contains("is-visible")),
-      pageSkeletonVisible: Boolean(document.querySelector("#view .sk")),
+      pageSkeletonVisible: Boolean(document.querySelector("#view .sk-order-list")),
     }));
     assert.equal(loadingState.pageLoaderVisible, false,
       "the short navigation animation should hand over to the page skeleton");
