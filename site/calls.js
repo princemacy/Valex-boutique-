@@ -6,7 +6,7 @@ const SDK = {
   realtimekit: "https://cdn.jsdelivr.net/npm/@cloudflare/realtimekit@2.2.0/dist/browser.js",
   realtimekitUi: "https://cdn.jsdelivr.net/npm/@cloudflare/realtimekit-ui@2.0.3/loader/index.es2017.js",
   livekit: "https://cdn.jsdelivr.net/npm/livekit-client@2.26.3/dist/livekit-client.umd.min.js",
-  agora: "https://download.agora.io/sdk/release/AgoraRTC_N-4.24.8.js",
+  agora: "https://download.agora.io/sdk/release/AgoraRTC_N-4.24.10.js",
 };
 
 let app = null;
