@@ -133,10 +133,10 @@ begin
   end if;
 
   select
-    coalesce(audio_participant_seconds,0),
-    coalesce(video_participant_seconds,0),
-    coalesce(combined_participant_seconds,0),
-    coalesce(depleted_at is not null,false)
+    coalesce(max(audio_participant_seconds),0),
+    coalesce(max(video_participant_seconds),0),
+    coalesce(max(combined_participant_seconds),0),
+    coalesce(bool_or(depleted_at is not null),false)
   into v_audio,v_video,v_combined,v_depleted
   from public.call_usage_monthly
   where provider_id = v_call.provider_id and month_start = v_month;
