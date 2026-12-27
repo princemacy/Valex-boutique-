@@ -12550,9 +12550,14 @@ async function start(){
         if (error) throw error;
         const status = String(data && data.status || "pending");
         if (status === "paid" || (data && data.paid === true)) {
+          const receiptId = String(data && data.receipt_id || "");
           clearPaidCart();
           checking = false;
-          render("paid", "Paiement confirmé par VAlex. Le traitement de la commande se poursuit jusqu'à sa réception.");
+          if (/^[0-9a-f-]{36}$/i.test(receiptId)) {
+            go("#/paiement-recu/" + receiptId);
+            return;
+          }
+          render("paid", "Paiement confirmé par VAlex. Le reçu détaillé sera disponible depuis le suivi de votre commande.");
           return;
         }
         if (status === "failed" || status === "expired") {
