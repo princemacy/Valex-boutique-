@@ -11206,6 +11206,17 @@ const wiz={
         toast('Un code de confirmation a été envoyé. Saisissez-le sur la page de connexion.');
         return;
       }
+      if(d.user.username){
+        const wantedUsername=String(d.user.username||'').trim();
+        const currentUsername=String(S.profile&&S.profile.username||'').trim();
+        if(wantedUsername&&currentUsername.toLowerCase()!==wantedUsername.toLowerCase()){
+          const {error:unErr}=await sb.rpc('set_username',{p_name:wantedUsername});
+          if(unErr&&!rpcMissing(unErr)){
+            if(/déjà pris|deja pris/i.test(String(unErr.message||'')))toast('Ce nom vient d\'être pris. Choisissez-en un autre dans Mon profil.');
+            else toast(unErr.message||'Le nom d\'utilisateur sera à confirmer dans Mon profil.');
+          }
+        }
+      }
       if(role==='seller'||this.role==='shop-only'){
         const age=Number(d.user.age);
         if(!Number.isInteger(age)||age<18||age>120)throw new Error('Vous devez confirmer un âge compris entre 18 et 120 ans.');
