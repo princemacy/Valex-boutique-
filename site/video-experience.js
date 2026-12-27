@@ -492,14 +492,16 @@
     if (/^(https?:|data:|blob:)/i.test(value)) return value;
     const isProfileAvatar = /(?:^|\/)avatar-[a-f0-9]{32}\.jpg$/i.test(value) || /^profile-avatars\//i.test(value);
     const bucket = isProfileAvatar ? "profile-avatars" : "shop-logos";
-    return getSupabase().storage.from(bucket).getPublicUrl(value).data.publicUrl || "";
+    const storagePath = value.replace(new RegExp("^" + bucket + "/"), "");
+    return getSupabase().storage.from(bucket).getPublicUrl(storagePath).data.publicUrl || "";
   }
 
   function profileProductImageUrl(path) {
     const value = toText(path).trim();
     if (!value) return "";
     if (/^(https?:|data:|blob:)/i.test(value)) return value;
-    return getSupabase().storage.from("product-images").getPublicUrl(value).data.publicUrl || "";
+    const storagePath = value.replace(/^product-images\//, "");
+    return getSupabase().storage.from("product-images").getPublicUrl(storagePath).data.publicUrl || "";
   }
 
   function profileCount(value) {
@@ -653,6 +655,7 @@
       setStatus("");
       if (moreNode) moreNode.hidden = false;
       disconnectObserver();
+      SELECT(".profile-experience__private-tabs", root)?.remove();
       if (activeTab === "private") {
         const filters = '<div class="profile-experience__private-tabs">' +
           '<button type="button" data-private-filter="liked" class="' + (privateFilter === "liked" ? "is-active" : "") + '">Vidéos aimées</button>' +
@@ -740,11 +743,12 @@
         offset += consumed;
         hasMore = consumed === PROFILE_PAGE_SIZE;
         setStatus("");
-        if (start === 0 && rows.length === 0) {
+        if (start === 0 && grid.children.length === 0 && consumed === 0) {
           const emptyText = activeTab === "products" ? "Aucun produit publié pour le moment." :
             activeTab === "videos" ? "Aucune vidéo publiée pour le moment." :
-              privateFilter === "liked" ? "Vous n’avez aimé aucune vidéo." : "Vous n’avez enregistré aucune vidéo.";
+              privateFilter === "liked" ? "Vous n’avez aimé aucune vidéo publiée." : "Vous n’avez enregistré aucune vidéo publiée.";
           setStatus(emptyText);
+          hasMore = false;
         } else if (consumed === 0) {
           hasMore = false;
         }
