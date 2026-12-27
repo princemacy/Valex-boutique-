@@ -86,6 +86,11 @@ BEGIN
      OR has_table_privilege('service_role', 'private.wallet_payment_receipts', 'SELECT') THEN
     RAISE EXCEPTION 'A client/service role has direct access to private receipt rows.';
   END IF;
+  IF has_sequence_privilege('anon', 'private.valex_wallet_payment_receipt_seq', 'USAGE')
+     OR has_sequence_privilege('authenticated', 'private.valex_wallet_payment_receipt_seq', 'USAGE')
+     OR has_sequence_privilege('service_role', 'private.valex_wallet_payment_receipt_seq', 'USAGE') THEN
+    RAISE EXCEPTION 'A client/service role has direct access to the private receipt sequence.';
+  END IF;
   IF has_function_privilege('anon', 'public.wallet_payment_receipt_get(uuid)', 'EXECUTE')
      OR NOT has_function_privilege('authenticated', 'public.wallet_payment_receipt_get(uuid)', 'EXECUTE')
      OR has_function_privilege('anon', 'public.wallet_checkout(jsonb,uuid,text)', 'EXECUTE')
