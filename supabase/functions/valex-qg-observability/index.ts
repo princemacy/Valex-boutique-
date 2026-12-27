@@ -78,7 +78,7 @@ async function loadSecrets() {
     "cloudflare_account_2", "cloudflare_token_2_id", "cloudflare_token_3", "cloudflare_token_3_id",
     "siliconflow", "zai", "opencode", "opencode_api_key", "tavily", "serper", "exa",
     "firecrawl", "firecrawl_2", "jina", "assemblyai", "deepgram", "deepgram_2", "elevenlabs",
-    "pixabay", "unsplash", "pollinations", "chutes", "cohere", "hf",
+    "pixabay", "unsplash", "pollinations", "chutes", "cohere", "hf", "ocrspace", "geoapify",
   ];
   const { data, error } = await admin.rpc("vault_get", { p_names: names });
   if (error) throw new Error("vault_read_failed");
@@ -284,6 +284,8 @@ async function aiHealth(userClient: any) {
     { id: "chutes", label: "Chutes", family: "Texte · LLM", key_names: ["chutes"], route: false, read_only_check: false },
     { id: "cohere", label: "Cohere", family: "Texte · Embeddings", key_names: ["cohere"], route: false, read_only_check: false },
     { id: "hf", label: "Hugging Face", family: "Modèles · Inférence", key_names: ["hf"], route: false, read_only_check: false },
+    { id: "ocrspace", label: "OCR.Space", family: "OCR · Extraction de texte", key_names: ["ocrspace"], route: false, read_only_check: false },
+    { id: "geoapify", label: "Geoapify", family: "Géocodage · Cartographie", key_names: ["geoapify"], route: false, read_only_check: false },
   ];
 
   const providers = await Promise.all(defs.map(async (def) => {
