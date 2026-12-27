@@ -100,12 +100,12 @@ test("le tri reste accessible dans le bouton unique Trier et filtrer", () => {
   assert.doesNotMatch(paintBar,/details class="sortsel"|data-sort/);
   assert.match(filterSheet,/title:'Trier et filtrer'/);
   assert.match(filterSheet,/id="fSort"/);
-  assert.match(filterSheet,/SORTS\\.map/);
-  assert.match(filterSheet,/f\\.sort=\\$\\('#fSort'\\)\\.value/);
-  assert.match(filterSheet,/f\\.sort='pert'/);
+  assert.match(filterSheet,/SORTS\.map/);
+  assert.match(filterSheet,/f\.sort=\$\('#fSort'\)\.value/);
+  assert.match(filterSheet,/f\.sort='pert'/);
   assert.match(css,/#lbar #fBtn/);
-  assert.match(css,/#lbar\\.lbar\\{[^}]*flex-wrap:wrap[^}]*overflow:visible!important/);
-  assert.match(css,/#lst\\{position:relative;z-index:0;clear:both/);
+  assert.match(css,/#lbar\.lbar\{[^}]*flex-wrap:wrap[^}]*overflow:visible!important/);
+  assert.match(css,/#lst\{position:relative;z-index:0;clear:both/);
 });
 
 test("la recherche conserve une grille produit régulière sans recharger les anciennes cartes", () => {
