@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const extended = readFileSync(new URL("../supabase/migrations/20261227043858_qg_extended_control_center_20261227.sql", import.meta.url), "utf8");
 const moderation = readFileSync(new URL("../supabase/migrations/20261227044042_qg_moderation_actions_20261227.sql", import.meta.url), "utf8");
+const ambassadorTerms = readFileSync(new URL("../supabase/migrations/20261227045038_qg_ambassador_terms_audit_20261227.sql", import.meta.url), "utf8");
 
 test("QG extended snapshot is limited to an administrator with the server-side MFA gate", () => {
   assert.match(extended, /public\.is_admin\(\) IS NOT TRUE/);
@@ -32,8 +33,6 @@ test("QG extended snapshot covers current private administration domains", () =>
     "product_image_concepts",
     "media_assets",
     "private.shop_ai_review_jobs",
-    "admin_qg_ambassador_terms_list",
-    "private.influencer_ambassador_terms_acceptances",
     "route_prices",
     "relays",
     "credit_holds",
@@ -55,4 +54,13 @@ test("QG report and video decisions are admin-only, constrained and audited", ()
   assert.match(moderation, /public\.record_admin_log/);
   assert.match(moderation, /REVOKE ALL ON FUNCTION public\.admin_qg_chat_report_decide/);
   assert.match(moderation, /REVOKE ALL ON FUNCTION public\.admin_qg_video_decide/);
+});
+
+test("QG ambassador agreement acceptance proof is admin-only", () => {
+  assert.match(ambassadorTerms, /public\.is_admin\(\) IS NOT TRUE/);
+  assert.match(ambassadorTerms, /private\.influencer_ambassador_terms_acceptances/);
+  assert.match(ambassadorTerms, /terms_version/);
+  assert.match(ambassadorTerms, /accepted_at/);
+  assert.match(ambassadorTerms, /REVOKE ALL ON FUNCTION public\.admin_qg_ambassador_terms_list\(integer\) FROM PUBLIC, anon/i);
+  assert.match(ambassadorTerms, /GRANT EXECUTE ON FUNCTION public\.admin_qg_ambassador_terms_list\(integer\) TO authenticated/i);
 });
