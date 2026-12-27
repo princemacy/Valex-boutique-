@@ -32,6 +32,8 @@ test("QG extended snapshot covers current private administration domains", () =>
     "product_image_concepts",
     "media_assets",
     "private.shop_ai_review_jobs",
+    "admin_qg_ambassador_terms_list",
+    "private.influencer_ambassador_terms_acceptances",
     "route_prices",
     "relays",
     "credit_holds",
