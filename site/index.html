@@ -1087,10 +1087,21 @@ function skeleton(n,kind){
   const repeat=(fn)=>Array.from({length:count},(_,i)=>fn(i)).join('');
   const line=(width,height)=>'<span class="sk sk-shape" style="width:'+width+';height:'+height+'"></span>';
   if(kind==='home'){
+    const tile='<div class="sk-home-category"><span class="sk sk-home-category-image"></span><span class="sk sk-home-category-line"></span></div>';
+    const mini='<div class="sk-home-mini"><span class="sk sk-home-mini-image"></span><span class="sk sk-home-mini-line"></span><span class="sk sk-home-mini-line short"></span></div>';
+    const best='<div class="sk-home-best-card"><span class="sk sk-home-best-image"></span><span class="sk sk-home-mini-line"></span></div>';
+    const section=(width)=>'<div class="sk-home-section-title">'+line(width,'18px')+'</div>';
     return '<div class="sk-home" aria-hidden="true">'+
-      '<div class="sk-home-categories">'+Array.from({length:6},()=>'<div class="sk-home-category"><span class="sk sk-home-category-image"></span><span class="sk sk-home-category-line"></span></div>').join('')+'</div>'+
-      '<div class="sk-home-rail">'+Array.from({length:3},()=>'<div class="sk-home-mini"><span class="sk sk-home-mini-image"></span><span class="sk sk-home-mini-line"></span></div>').join('')+'</div>'+
-      '<div class="sechead"><span class="sk sk-shape" style="width:44%;height:18px"></span></div>'+skeleton(4,'products')+
+      '<div class="sk-home-categories">'+Array.from({length:8},()=>tile).join('')+'</div>'+
+      section('38%')+
+      '<div class="sk-home-rail">'+Array.from({length:4},()=>mini).join('')+'</div>'+
+      '<div class="sk-home-best">'+Array.from({length:4},()=>best).join('')+'</div>'+
+      section('46%')+
+      '<div class="sk-home-rail">'+Array.from({length:4},()=>mini).join('')+'</div>'+
+      section('42%')+
+      '<div class="sk-home-rail">'+Array.from({length:4},()=>mini).join('')+'</div>'+
+      '<div class="sk-home-tabs"><span class="sk sk-home-tab active"></span><span class="sk sk-home-tab"></span><span class="sk sk-home-tab"></span></div>'+
+      '<div class="sk-home-feed">'+skeleton(6,'products')+'</div>'+
     '</div>';
   }
   if(kind==='product'){
