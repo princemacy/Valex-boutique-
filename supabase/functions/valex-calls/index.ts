@@ -398,6 +398,11 @@ async function switchProvider(call: any, reason: string) {
       }
       await admin.from("call_participants").update({ left_at: iso() })
         .eq("call_id", call.id).lt("provider_session_version", expectedVersion + 1);
+      await deactivateRoom({
+        provider_id: call.provider_id,
+        room_id: call.provider_room_id,
+        room_url: call.provider_room_url,
+      }, secrets);
       await event(call.id, candidate.provider_id, "provider_switched", reasonCode);
       return { switched: true, call: await snapshot(updated) };
     } catch (error) {
