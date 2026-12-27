@@ -56,8 +56,8 @@ begin
     case when v_full then left(p->>'source',100) end,
     case when v_full then left(p->>'campaign',120) end,
     v_event, case when v_tech then left(p->>'detail',120) end,
-    case when v_full then least((p->>'duration_ms')::int,1800000) end,
-    case when v_full then least((p->>'scroll')::int,100) end,
+    case when v_full and p->>'duration_ms' is not null then least((p->>'duration_ms')::int,1800000) end,
+    case when v_full and p->>'scroll' is not null then least((p->>'scroll')::int,100) end,
     case when v_full then left(p->>'screen',12) end, case when v_full then left(p->>'lang',12) end,
     case when v_full then left(p->>'net',8) end, case when v_full then left(p->>'mode',12) end,
     case when v_full then (p->>'returning')::boolean end);
