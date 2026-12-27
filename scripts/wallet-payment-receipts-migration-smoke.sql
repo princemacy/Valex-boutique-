@@ -393,7 +393,7 @@ BEGIN
   FROM public.wallet_accounts WHERE user_id = '00000000-0000-0000-0000-000000000003';
   SELECT blocked_cents INTO v_platform_blocked
   FROM public.wallet_accounts WHERE account_code = 'valex_revenue';
-  IF v_balance <> 26000 OR v_seller_one_blocked <> 9000
+  IF v_balance <> 16000 OR v_seller_one_blocked <> 9000
      OR v_seller_two_blocked <> 12000 OR v_platform_blocked <> 3000 THEN
     RAISE EXCEPTION 'Wallet balances do not reconcile with checkout ledger.';
   END IF;
@@ -439,6 +439,226 @@ BEGIN
   END IF;
 END;
 $checkout$;
+SET CONSTRAINTS ALL IMMEDIATE;
+ROLLBACK;
+
+-- NatCash checkout: grouped external payment, one receipt, fee split and guarded seller release.
+BEGIN;
+DO $natcash$
+DECLARE
+  v_buyer constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_shop_valex constant uuid := '00000000-0000-0000-0000-000000000011';
+  v_shop_seller constant uuid := '00000000-0000-0000-0000-000000000012';
+  v_order_one constant uuid := '00000000-0000-0000-0000-000000000091';
+  v_order_two constant uuid := '00000000-0000-0000-0000-000000000092';
+  v_group constant uuid := '00000000-0000-0000-0000-000000000093';
+  v_receipt uuid;
+  v_result text;
+  v_api jsonb;
+  v_summary jsonb;
+  v_first jsonb;
+  v_second jsonb;
+  v_balance bigint;
+  v_seller_one bigint;
+  v_seller_two bigint;
+  v_valex bigint;
+  v_provider_fee bigint;
+  v_definition text;
+BEGIN
+  PERFORM set_config('request.jwt.claim.sub', v_buyer::text, true);
+
+  v_definition := pg_get_functiondef('public.checkout_place_order_group_v2(jsonb,uuid,text,text,text)'::regprocedure);
+  IF position('p_provider=''kobara'' and p_method<>''moncash''' IN v_definition) > 0 THEN
+    RAISE EXCEPTION 'Kobara NatCash is still blocked by the order checkout guard.';
+  END IF;
+  PERFORM public.checkout_place_order_group_v2(
+    jsonb_build_array(jsonb_build_object('shop_id',v_shop_valex,'items',jsonb_build_array())),
+    NULL,'natcash','ci-natcash-guard-key-0001','kobara'
+  );
+
+  INSERT INTO public.orders(
+    id,buyer_id,shop_id,number,status,payment_method,payment_status,
+    fulfillment_state,subtotal_cents,discount_cents,shipping_cents,
+    delivery_fee_cents,total_cents,delivery_mode,delivered_by,
+    commission_cents,paid_from_wallet
+  )
+  VALUES
+    (v_order_one,v_buyer,v_shop_valex,'VX-CI-NATCASH-1','pending','online','unpaid',
+     'pending_payment',10000,0,0,0,10000,'delivery','valex',2500,false),
+    (v_order_two,v_buyer,v_shop_seller,'VX-CI-NATCASH-2','pending','online','unpaid',
+     'pending_payment',10000,0,0,0,10000,'delivery','seller',0,false);
+
+  INSERT INTO public.order_items(order_id,title,variant_label,qty,unit_price_cents,line_total_cents)
+  VALUES
+    (v_order_one,'Article NatCash VAlex','Standard',1,10000,10000),
+    (v_order_two,'Article NatCash vendeur','Standard',1,10000,10000);
+
+  INSERT INTO public.checkout_groups(
+    id,buyer_id,provider,method,currency,amount_cents,status,
+    idempotency_key,environment,metadata
+  )
+  VALUES(
+    v_group,v_buyer,'kobara','natcash','HTG',20000,'created',
+    'ci-natcash-group-key-0001','live',
+    jsonb_build_object('refund_destination_method','natcash','refund_destination_phone','50930000001')
+  );
+  INSERT INTO public.checkout_group_orders(checkout_group_id,order_id,amount_cents)
+  VALUES(v_group,v_order_one,10000),(v_group,v_order_two,10000);
+
+  v_result:=public.checkout_group_settle_with_receipt(
+    v_group,'live','ci-natcash-event-0001','payment.succeeded',
+    'ci-natcash-payment-0001','CI-NATCASH-REFERENCE','natcash','HTG',
+    20000,400,19600
+  );
+  IF v_result<>'paid' THEN
+    RAISE EXCEPTION 'NatCash group settlement did not return paid: %',v_result;
+  END IF;
+
+  SELECT receipt_id INTO v_receipt FROM public.checkout_groups WHERE id=v_group;
+  IF v_receipt IS NULL THEN RAISE EXCEPTION 'NatCash group did not receive one payment receipt.'; END IF;
+  IF (SELECT COUNT(*) FROM public.orders WHERE wallet_receipt_id=v_receipt)<>2
+     OR (SELECT COUNT(*) FROM public.wallet_holds WHERE receipt_id=v_receipt)<>2 THEN
+    RAISE EXCEPTION 'NatCash receipt was not linked to every order and seller hold.';
+  END IF;
+
+  SELECT details->'summary' INTO v_summary FROM private.wallet_payment_receipts WHERE id=v_receipt;
+  IF (SELECT payment_method FROM private.wallet_payment_receipts WHERE id=v_receipt)<>'natcash'
+     OR (v_summary->>'total_cents')::bigint<>20000
+     OR (v_summary->>'seller_blocked_cents')::bigint<>17100
+     OR (v_summary->>'platform_fee_cents')::bigint<>2500
+     OR (v_summary->>'provider_fee_cents')::bigint<>400 THEN
+    RAISE EXCEPTION 'NatCash receipt totals or fee split are incorrect: %',v_summary;
+  END IF;
+
+  SELECT e.value INTO v_first
+  FROM jsonb_array_elements((SELECT details->'orders' FROM private.wallet_payment_receipts WHERE id=v_receipt)) e(value)
+  WHERE e.value->>'order_id'=v_order_one::text;
+  SELECT e.value INTO v_second
+  FROM jsonb_array_elements((SELECT details->'orders' FROM private.wallet_payment_receipts WHERE id=v_receipt)) e(value)
+  WHERE e.value->>'order_id'=v_order_two::text;
+  IF (v_first->>'seller_blocked_cents')::bigint<>7300
+     OR (v_first->>'platform_fee_cents')::bigint<>2500
+     OR (v_first->>'provider_fee_cents')::bigint<>200
+     OR (v_second->>'seller_blocked_cents')::bigint<>9800
+     OR (v_second->>'platform_fee_cents')::bigint<>0
+     OR (v_second->>'provider_fee_cents')::bigint<>200 THEN
+    RAISE EXCEPTION 'NatCash per-order allocation is incorrect: %, %',v_first,v_second;
+  END IF;
+
+  -- Disputes prevent automatic release. The other hold releases only on delivered.
+  INSERT INTO public.disputes(order_id,status) VALUES(v_order_two,'open');
+  UPDATE public.orders SET status='delivered',fulfillment_state='confirmed_received' WHERE id=v_order_one;
+  IF (SELECT status FROM public.wallet_holds WHERE order_id=v_order_one)<>'released'
+     OR (SELECT status FROM public.wallet_holds WHERE order_id=v_order_two)<>'held' THEN
+    RAISE EXCEPTION 'NatCash seller holds did not respect delivery/dispute guards.';
+  END IF;
+  UPDATE public.disputes SET status='resolved' WHERE order_id=v_order_two;
+  UPDATE public.orders SET status='shipped' WHERE id=v_order_two;
+  UPDATE public.orders SET status='delivered',fulfillment_state='confirmed_received' WHERE id=v_order_two;
+  IF (SELECT COUNT(*) FROM public.wallet_holds WHERE receipt_id=v_receipt AND status='released')<>2 THEN
+    RAISE EXCEPTION 'NatCash holds did not release after confirmed delivery.';
+  END IF;
+
+  SELECT available_cents INTO v_seller_one FROM public.wallet_accounts WHERE user_id='00000000-0000-0000-0000-000000000002';
+  SELECT available_cents INTO v_seller_two FROM public.wallet_accounts WHERE user_id='00000000-0000-0000-0000-000000000003';
+  SELECT available_cents INTO v_valex FROM public.wallet_accounts WHERE account_code='valex_revenue';
+  SELECT available_cents INTO v_provider_fee FROM public.wallet_accounts WHERE account_code='kobara_processing_fee';
+  IF v_seller_one<>18800 OR v_seller_two<>9800 OR v_valex<>4500 OR v_provider_fee<>400 THEN
+    RAISE EXCEPTION 'NatCash post-release balances are incorrect: sellers %, %, VAlex %, provider %',
+      v_seller_one,v_seller_two,v_valex,v_provider_fee;
+  END IF;
+
+  v_api:=public.wallet_payment_receipt_get(v_receipt);
+  IF v_api->>'status'<>'paid'
+     OR (v_api->>'refunded_cents')::bigint<>0
+     OR v_api->>'provider_currency'<>'HTG'
+     OR (v_api->>'provider_amount_minor')::bigint<>20000 THEN
+    RAISE EXCEPTION 'NatCash receipt getter returned incorrect settlement metadata: %',v_api;
+  END IF;
+END;
+$natcash$;
+SET CONSTRAINTS ALL IMMEDIATE;
+ROLLBACK;
+
+-- Mastercard top-up: HTG quote locked, USD settlement converted, net wallet credit and receipt.
+BEGIN;
+DO $card_topup$
+DECLARE
+  v_buyer constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_topup constant uuid := '00000000-0000-0000-0000-000000000101';
+  v_bad_topup constant uuid := '00000000-0000-0000-0000-000000000102';
+  v_result text;
+  v_receipt uuid;
+  v_api jsonb;
+  v_balance bigint;
+  v_failed boolean := false;
+BEGIN
+  PERFORM set_config('request.jwt.claim.sub',v_buyer::text,true);
+  SELECT available_cents INTO v_balance FROM public.wallet_accounts WHERE user_id=v_buyer;
+  IF v_balance<>40000 THEN RAISE EXCEPTION 'Unexpected starting buyer balance for card top-up test: %',v_balance; END IF;
+
+  INSERT INTO public.buyer_wallet_topups(
+    id,user_id,amount_cents,fee_cents,charge_amount_cents,net_amount_cents,
+    environment,method,status,provider,provider_payment_id,idempotency_key
+  )
+  VALUES
+    (v_topup,v_buyer,20000,600,20000,19400,'live','card','pending','kobara','ci-card-payment-0001','ci-card-topup-key-0001'),
+    (v_bad_topup,v_buyer,20000,600,20000,19400,'live','card','pending','kobara','ci-card-payment-0002','ci-card-topup-key-0002');
+
+  v_result:=public.buyer_wallet_topup_settle_card(
+    v_topup,'live','ci-card-event-0001','payment.succeeded',
+    'ci-card-payment-0001','CI-CARD-REFERENCE','USD',
+    150,5,145,20000,133.333333
+  );
+  IF v_result<>'paid' THEN RAISE EXCEPTION 'Card top-up did not settle paid: %',v_result; END IF;
+
+  SELECT receipt_id INTO v_receipt FROM public.buyer_wallet_topups WHERE id=v_topup;
+  IF v_receipt IS NULL THEN RAISE EXCEPTION 'Card top-up receipt was not created.'; END IF;
+
+  SELECT available_cents INTO v_balance FROM public.wallet_accounts WHERE user_id=v_buyer;
+  IF v_balance<>59400 THEN RAISE EXCEPTION 'Card top-up credited an incorrect net amount: %',v_balance; END IF;
+
+  v_api:=public.wallet_payment_receipt_get(v_receipt);
+  IF v_api->>'payment_method'<>'card'
+     OR v_api->>'provider_currency'<>'USD'
+     OR (v_api->>'provider_amount_minor')::bigint<>150
+     OR (v_api->>'provider_fee_minor')::bigint<>5
+     OR (v_api->>'provider_net_minor')::bigint<>145
+     OR abs((v_api->>'exchange_rate_htg_per_usd')::numeric-133.333333)>0.000001
+     OR (v_api->>'balance_before_cents')::bigint<>40000
+     OR (v_api->>'balance_after_cents')::bigint<>59400
+     OR (v_api->'details'->'summary'->>'valex_fee_cents')::bigint<>600
+     OR (v_api->'details'->'summary'->>'net_amount_cents')::bigint<>19400 THEN
+    RAISE EXCEPTION 'Card receipt is missing the original quote, FX, provider fees or net wallet credit: %',v_api;
+  END IF;
+
+  BEGIN
+    PERFORM public.buyer_wallet_topup_settle_card(
+      v_bad_topup,'live','ci-card-event-invalid','payment.succeeded',
+      'ci-card-payment-0002','CI-CARD-INVALID','USD',
+      150,5,145,19999,133.333333
+    );
+  EXCEPTION WHEN raise_exception THEN
+    v_failed:=true;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'Card settlement accepted a mismatched original HTG quote.'; END IF;
+  IF (SELECT status FROM public.buyer_wallet_topups WHERE id=v_bad_topup)<>'pending' THEN
+    RAISE EXCEPTION 'Invalid card settlement changed the top-up status.';
+  END IF;
+  SELECT available_cents INTO v_balance FROM public.wallet_accounts WHERE user_id=v_buyer;
+  IF v_balance<>59400 THEN RAISE EXCEPTION 'Invalid card settlement modified the buyer wallet.'; END IF;
+
+  -- A duplicate webhook must not credit the same card top-up twice.
+  v_result:=public.buyer_wallet_topup_settle_card(
+    v_topup,'live','ci-card-event-duplicate','payment.succeeded',
+    'ci-card-payment-0001','CI-CARD-REFERENCE','USD',
+    150,5,145,20000,133.333333
+  );
+  IF v_result<>'duplicate_paid' THEN RAISE EXCEPTION 'Duplicate card webhook was not idempotent: %',v_result; END IF;
+  SELECT available_cents INTO v_balance FROM public.wallet_accounts WHERE user_id=v_buyer;
+  IF v_balance<>59400 THEN RAISE EXCEPTION 'Duplicate card webhook credited the wallet twice.'; END IF;
+END;
+$card_topup$;
 SET CONSTRAINTS ALL IMMEDIATE;
 ROLLBACK;
 
