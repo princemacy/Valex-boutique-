@@ -31,6 +31,9 @@ test("only pending, published, or technical-review quarantined videos can be pre
 test("preview bytes are bounded, private, non-cacheable, and never returned as a public signed URL", () => {
   assert.match(source, /30 \* 1024 \* 1024/);
   assert.match(source, /video_too_large/);
+  assert.match(source, /upstream\.body\.getReader\(\)/);
+  assert.match(source, /reader\.cancel\(\)/);
+  assert.doesNotMatch(source, /upstream\.arrayBuffer\(\)/);
   assert.match(source, /Cache-Control.*private, no-store/);
   assert.match(source, /Content-Disposition.*inline/);
   assert.doesNotMatch(source, /createSignedUrl/);
