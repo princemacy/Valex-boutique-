@@ -179,6 +179,226 @@ CREATE TABLE public.app_settings (
 
 INSERT INTO public.app_settings(key, value) VALUES ('online_pay', 'on');
 
+CREATE TABLE public.checkout_groups (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  buyer_id uuid NOT NULL REFERENCES public.profiles(id),
+  provider text NOT NULL DEFAULT 'kobara',
+  method text NOT NULL CHECK (method IN ('moncash','natcash')),
+  currency text NOT NULL DEFAULT 'HTG',
+  amount_cents bigint NOT NULL,
+  status text NOT NULL DEFAULT 'created',
+  idempotency_key text NOT NULL,
+  provider_payment_id text,
+  provider_reference text,
+  provider_fee_cents bigint,
+  provider_net_cents bigint,
+  expires_at timestamptz NOT NULL DEFAULT (now()+interval '20 minutes'),
+  metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  paid_at timestamptz,
+  environment text NOT NULL DEFAULT 'live'
+);
+CREATE TABLE public.checkout_group_orders (
+  checkout_group_id uuid NOT NULL REFERENCES public.checkout_groups(id),
+  order_id uuid NOT NULL REFERENCES public.orders(id),
+  amount_cents bigint NOT NULL,
+  PRIMARY KEY(checkout_group_id,order_id),
+  UNIQUE(order_id)
+);
+CREATE TABLE public.buyer_wallet_topups (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES auth.users(id),
+  amount_cents bigint NOT NULL CHECK(amount_cents>=10000 AND amount_cents<=100000000),
+  fee_cents bigint NOT NULL DEFAULT 0,
+  charge_amount_cents bigint NOT NULL,
+  net_amount_cents bigint NOT NULL,
+  environment text NOT NULL CHECK(environment IN ('live','test')),
+  method text NOT NULL CHECK(method IN ('moncash','natcash')),
+  status text NOT NULL DEFAULT 'created',
+  provider text NOT NULL DEFAULT 'kobara',
+  provider_payment_id text,
+  provider_reference text,
+  provider_event_id text,
+  checkout_url text,
+  provider_session_id text,
+  provider_fee_cents bigint,
+  idempotency_key text,
+  expires_at timestamptz NOT NULL DEFAULT (now()+interval '20 minutes'),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  paid_at timestamptz
+);
+CREATE TABLE public.disputes (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id uuid NOT NULL REFERENCES public.orders(id),
+  status text NOT NULL
+);
+
+CREATE OR REPLACE FUNCTION private.orders_wallet_release_trg()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $function$
+BEGIN
+  RETURN NULL;
+END
+$function$;
+
+CREATE OR REPLACE FUNCTION public.checkout_group_create_v2(
+  p_order_ids uuid[], p_method text, p_idempotency_key text, p_provider text
+)
+RETURNS TABLE(checkout_group_id uuid,amount_cents bigint,status text,expires_at timestamptz)
+LANGUAGE plpgsql
+AS $function$
+BEGIN
+  if p_method not in ('moncash','natcash') or (p_provider='kobara' and p_method<>'moncash') then raise exception 'Moyen de paiement indisponible pour ce prestataire.'; end if;
+  RETURN QUERY SELECT gen_random_uuid(),10000::bigint,'created'::text,now()+interval '20 minutes';
+END
+$function$;
+
+CREATE OR REPLACE FUNCTION public.checkout_place_order_group_v2(
+  p_orders jsonb,p_address uuid,p_method text,p_idempotency_key text,p_provider text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+AS $function$
+BEGIN
+  if p_provider not in ('kobara','tranzak') then raise exception 'Prestataire de paiement invalide.'; end if;
+  if p_method not in ('moncash','natcash') or (p_provider='kobara' and p_method<>'moncash') then raise exception 'Moyen de paiement indisponible pour ce prestataire.'; end if;
+  RETURN jsonb_build_object('ok',true,'method',p_method);
+END
+$function$;
+
+CREATE OR REPLACE FUNCTION public.checkout_group_settle(
+  p_checkout_group_id uuid,p_environment text,p_event_id text,p_event_type text,
+  p_payment_id text,p_provider_reference text,p_method text,p_currency text,
+  p_amount_cents bigint,p_fee_cents bigint,p_net_cents bigint
+)
+RETURNS text
+LANGUAGE plpgsql
+AS $function$
+DECLARE
+  g public.checkout_groups%rowtype;
+  r record;
+  v_commission bigint;
+  v_provider_fee bigint;
+  v_seller_net bigint;
+  v_seller uuid;
+  v_seller_account uuid;
+  v_valex uuid;
+  v_clearing uuid;
+  v_kobara_fee uuid;
+  v_lines jsonb;
+BEGIN
+  SELECT * INTO g FROM public.checkout_groups WHERE id=p_checkout_group_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Groupe fictif absent.'; END IF;
+  IF p_event_type<>'payment.succeeded' THEN RETURN 'ignored'; END IF;
+  IF g.status='paid' THEN RETURN 'already_paid'; END IF;
+  IF p_method<>'natcash' OR p_currency<>'HTG' OR p_amount_cents<>g.amount_cents
+     OR p_fee_cents+p_net_cents<>p_amount_cents THEN RAISE EXCEPTION 'Paiement groupe fixture invalide.'; END IF;
+  v_valex:=public.platform_account('valex_revenue');
+  v_clearing:=public.platform_account('valex_clearing');
+  v_kobara_fee:=public.platform_account('kobara_processing_fee');
+  FOR r IN
+    SELECT o.*,s.owner_id
+    FROM public.checkout_group_orders c
+    JOIN public.orders o ON o.id=c.order_id
+    JOIN public.shops s ON s.id=o.shop_id
+    WHERE c.checkout_group_id=g.id
+    ORDER BY o.id
+  LOOP
+    v_commission:=COALESCE(r.commission_cents,0);
+    v_provider_fee:=round(p_fee_cents::numeric*r.total_cents/g.amount_cents)::bigint;
+    v_seller_net:=r.total_cents-v_commission-v_provider_fee;
+    v_seller_account:=public.wallet_account_for(r.owner_id);
+    v_lines:=jsonb_build_array(
+      jsonb_build_object('account_id',v_clearing,'bucket','available','amount_cents',-r.total_cents),
+      jsonb_build_object('account_id',v_seller_account,'bucket','blocked','amount_cents',v_seller_net),
+      jsonb_build_object('account_id',v_valex,'bucket','available','amount_cents',v_commission),
+      jsonb_build_object('account_id',v_kobara_fee,'bucket','available','amount_cents',v_provider_fee)
+    );
+    SELECT COALESCE(jsonb_agg(e.value),'[]'::jsonb) INTO v_lines
+    FROM jsonb_array_elements(v_lines) e WHERE (e.value->>'amount_cents')::bigint<>0;
+    PERFORM public.ledger_post('sale:kobara:'||r.id::text,'sale',r.total_cents,v_lines,
+      r.id,NULL,'NatCash order settlement fixture',NULL);
+    INSERT INTO public.wallet_holds(order_id,user_id,amount_cents,status)
+    VALUES(r.id,r.owner_id,v_seller_net,'held');
+    UPDATE public.orders
+    SET payment_status='received',status='confirmed',fulfillment_state='paid',
+        payment_ref='Kobara NatCash fixture',paid_from_wallet=false
+    WHERE id=r.id;
+  END LOOP;
+  UPDATE public.checkout_groups SET status='paid',provider_payment_id=p_payment_id,
+    provider_reference=p_provider_reference,provider_fee_cents=p_fee_cents,
+    provider_net_cents=p_net_cents,paid_at=now(),updated_at=now()
+  WHERE id=g.id;
+  RETURN 'paid';
+END
+$function$;
+
+CREATE OR REPLACE FUNCTION public.wallet_release_order(p_order uuid,p_memo text DEFAULT NULL)
+RETURNS uuid
+LANGUAGE plpgsql
+AS $function$
+DECLARE
+  h public.wallet_holds%rowtype;
+  v_tx uuid;
+  v_account uuid;
+BEGIN
+  SELECT * INTO h FROM public.wallet_holds WHERE order_id=p_order FOR UPDATE;
+  IF NOT FOUND OR h.status<>'held' THEN RETURN NULL; END IF;
+  v_account:=public.wallet_account_for(h.user_id);
+  v_tx:=public.ledger_post('sale-release:'||p_order::text,'settlement',h.amount_cents,
+    jsonb_build_array(
+      jsonb_build_object('account_id',v_account,'bucket','blocked','amount_cents',-h.amount_cents),
+      jsonb_build_object('account_id',v_account,'bucket','available','amount_cents',h.amount_cents)
+    ),p_order,NULL,COALESCE(p_memo,'Réception confirmée'),NULL);
+  UPDATE public.wallet_holds SET status='released',released_at=now() WHERE id=h.id;
+  RETURN v_tx;
+END
+$function$;
+
+CREATE OR REPLACE FUNCTION public.buyer_wallet_post(
+  p_user uuid,p_key text,p_type text,p_amount_cents bigint,p_purpose text,
+  p_reference_id text DEFAULT NULL,p_provider text DEFAULT NULL,
+  p_provider_event_id text DEFAULT NULL,p_memo text DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+AS $function$
+DECLARE
+  v_account uuid;
+  v_clearing uuid;
+  v_balance bigint;
+  v_tx uuid;
+BEGIN
+  v_account:=public.wallet_account_for(p_user);
+  v_clearing:=public.platform_account('valex_clearing');
+  v_tx:=public.ledger_post('buyer-wallet-post:'||p_key,'deposit',p_amount_cents,
+    jsonb_build_array(
+      jsonb_build_object('account_id',v_clearing,'bucket','available','amount_cents',-p_amount_cents),
+      jsonb_build_object('account_id',v_account,'bucket','available','amount_cents',p_amount_cents)
+    ),NULL,NULL,p_memo,p_user);
+  SELECT available_cents INTO v_balance FROM public.wallet_accounts WHERE id=v_account;
+  INSERT INTO public.buyer_wallet_transactions(
+    user_id,idempotency_key,transaction_type,amount_cents,balance_after_cents,
+    status,purpose,reference_id,provider,provider_event_id,memo
+  ) VALUES(p_user,p_key,p_type,p_amount_cents,v_balance,'posted',p_purpose,p_reference_id,
+    p_provider,p_provider_event_id,p_memo);
+  RETURN jsonb_build_object('ok',true,'balance_cents',v_balance,'ledger_transaction_id',v_tx);
+END
+$function$;
+
+CREATE OR REPLACE FUNCTION public.buyer_wallet_topup_settle(
+  p_topup_id uuid,p_environment text,p_event_id text,p_event_type text,
+  p_payment_id text,p_reference text,p_method text,p_amount_cents bigint,
+  p_provider text DEFAULT 'kobara'
+)
+RETURNS text
+LANGUAGE sql
+AS $function$
+  SELECT 'paid'::text;
+$function$;
+
 CREATE OR REPLACE FUNCTION private.take_limit(text, integer, interval)
 RETURNS void
 LANGUAGE plpgsql
