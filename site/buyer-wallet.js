@@ -120,7 +120,7 @@ async function call(path,opt){
        st:x.status==="posted"?"success":x.status==="failed"?"failed":"pending",
        ts:x.created_at,ref:valexRef(x.reference_id),memo:publicPaymentMessage(x.memo||""),
        fee:p?Number(p.fee_cents||0)/100:0,
-       charge:p?Number(p.charge_amount_cents||p.amount_cents||0)/100,
+       charge:p?Number(p.charge_amount_cents||p.amount_cents||0)/100:0,
        receiptId:p?.receipt_id||null,
        topupId:p?.id||null
      };
