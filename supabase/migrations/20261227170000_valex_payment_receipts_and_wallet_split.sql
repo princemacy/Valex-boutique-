@@ -1062,8 +1062,8 @@ DECLARE
   v_sig text;
   v_signature regprocedure;
   v_definition text;
-  v_old text := 'if p_method not in (''moncash'',''natcash'') or (p_provider=''kobara'' and p_method<>''moncash'') then raise exception ''Moyen de paiement indisponible pour ce prestataire.''; end if;';
-  v_new text := 'if p_method not in (''moncash'',''natcash'') then raise exception ''Moyen de paiement indisponible pour ce prestataire.''; end if;';
+  v_updated text;
+  v_guard text := 'p_method not in (''moncash'',''natcash'') or (p_provider=''kobara'' and p_method<>''moncash'')';
   v_signatures text[] := ARRAY[
     'public.checkout_group_create_v2(uuid[],text,text,text)',
     'public.checkout_place_order_group_v2(jsonb,uuid,text,text,text)'
@@ -1072,16 +1072,24 @@ BEGIN
   FOREACH v_sig IN ARRAY v_signatures LOOP
     v_signature := to_regprocedure(v_sig);
     IF v_signature IS NULL THEN
-      CONTINUE;
+      RAISE EXCEPTION 'Fonction de paiement groupé absente : %.',v_sig;
     END IF;
     v_definition := pg_get_functiondef(v_signature);
-    IF position(v_old IN v_definition) = 0 THEN
-      IF position('p_provider=''kobara'' and p_method<>''moncash''' IN v_definition) > 0 THEN
-        RAISE EXCEPTION 'Le garde NatCash de % ne correspond pas au code attendu.', v_signature;
-      END IF;
-      CONTINUE;
+    v_updated := regexp_replace(
+      v_definition,
+      'p_method[[:space:]]+not[[:space:]]+in[[:space:]]*\\(''moncash''[[:space:]]*,[[:space:]]*''natcash''\\)[[:space:]]+or[[:space:]]+\\([[:space:]]*p_provider[[:space:]]*=[[:space:]]*''kobara''[[:space:]]+and[[:space:]]+p_method[[:space:]]*<>[[:space:]]*''moncash''[[:space:]]*\\)',
+      'p_method not in (''moncash'',''natcash'')',
+      'g'
+    );
+    IF v_updated=v_definition AND position(v_guard IN v_definition)>0 THEN
+      RAISE EXCEPTION 'Impossible de mettre à jour le blocage NatCash dans %.',v_signature;
     END IF;
-    EXECUTE replace(v_definition, v_old, v_new);
+    IF v_updated=v_definition AND position('p_provider=''kobara'' and p_method<>''moncash''' IN v_definition)>0 THEN
+      RAISE EXCEPTION 'Le garde NatCash de % n’a pas été reconnu.',v_signature;
+    END IF;
+    IF v_updated<>v_definition THEN
+      EXECUTE v_updated;
+    END IF;
   END LOOP;
 END
 $natcash_checkout_guards$;
