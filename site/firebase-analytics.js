@@ -26,9 +26,76 @@
     const raw = (location.hash || '#/').replace(/^#\/?/, '').split(/[/?]/)[0].toLowerCase();
     return routeLabels[raw] || 'other';
   }
+  let lastRecordedRoute = '';
+  let pendingVisitRetry = false;
+  function sessionVisitorId() {
+    try {
+      const key = 'valex.analytics.session.v1';
+      let value = sessionStorage.getItem(key);
+      if (!value) {
+        const random = window.crypto && typeof window.crypto.randomUUID === 'function'
+          ? window.crypto.randomUUID()
+          : Math.random().toString(36).slice(2) + Date.now().toString(36);
+        value = 's_' + random;
+        sessionStorage.setItem(key, value);
+      }
+      return value.slice(0, 64);
+    } catch (_) { return null; }
+  }
+  function cleanCampaignValue(value) {
+    const text = String(value || '').trim();
+    if (!text || text.length > 120 || /@|(?:\\+?\\d[\\d .()-]{7,}\\d)/.test(text)) return null;
+    return text.replace(/[\\u0000-\\u001f\\u007f]/g, '').slice(0, 120) || null;
+  }
+  function visitAttribution() {
+    const params = new URLSearchParams(location.search || '');
+    let referrerHost = null;
+    try {
+      if (document.referrer) {
+        const host = new URL(document.referrer).hostname.toLowerCase();
+        if (host && host !== location.hostname.toLowerCase()) referrerHost = host.slice(0, 120);
+      }
+    } catch (_) {}
+    const utm = {
+      utm_source: cleanCampaignValue(params.get('utm_source')),
+      utm_medium: cleanCampaignValue(params.get('utm_medium')),
+      utm_campaign: cleanCampaignValue(params.get('utm_campaign')),
+      utm_content: cleanCampaignValue(params.get('utm_content')),
+      utm_term: cleanCampaignValue(params.get('utm_term'))
+    };
+    return {
+      source: utm.utm_source || referrerHost || 'direct',
+      referrer_host: referrerHost,
+      ...utm
+    };
+  }
+  function recordFirstPartyVisit() {
+    if (readChoice() !== 'accepted') return;
+    const route = routeName();
+    if (route === lastRecordedRoute) return;
+    const client = window.sb;
+    if (!client || typeof client.rpc !== 'function') {
+      if (!pendingVisitRetry) {
+        pendingVisitRetry = true;
+        setTimeout(() => { pendingVisitRetry = false; recordFirstPartyVisit(); }, 400);
+      }
+      return;
+    }
+    const visitor = sessionVisitorId();
+    if (!visitor) return;
+    lastRecordedRoute = route;
+    client.rpc('record_activity_attributed', {
+      p_kind: 'visit',
+      p_ref: route,
+      p_visitor: visitor,
+      p_attribution: visitAttribution()
+    }).then(() => {}).catch(() => {});
+  }
   function pageEvent() {
     if (!analytics || !logEvent) return;
-    logEvent(analytics, 'screen_view', { screen_name: routeName(), page_title: 'VAlex Boutique' });
+    const route = routeName();
+    logEvent(analytics, 'screen_view', { screen_name: route, page_title: 'VAlex Boutique' });
+    recordFirstPartyVisit();
   }
   async function startCollection() {
     if (initPromise) return initPromise;
