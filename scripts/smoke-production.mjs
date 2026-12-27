@@ -329,6 +329,7 @@ async function checkNavigationRaceWithSlowNetwork(browser) {
   const ordersGate = new Promise((resolve) => { releaseOrders = resolve; });
   let markOrdersRequested;
   const ordersRequested = new Promise((resolve) => { markOrdersRequested = resolve; });
+  let holdOrders = false;
   const pageErrors = [];
   const observedRequests = [];
   page.on("request", (request) => {
@@ -369,8 +370,10 @@ async function checkNavigationRaceWithSlowNetwork(browser) {
 
     if (url.pathname === "/rest/v1/orders" &&
         (url.searchParams.get("select") || "").includes("shops(name,slug,logo_url)")) {
-      markOrdersRequested();
-      await ordersGate;
+      if (holdOrders) {
+        markOrdersRequested();
+        await ordersGate;
+      }
       return json([]);
     }
     if (url.pathname === "/rest/v1/profiles") {
@@ -402,6 +405,7 @@ async function checkNavigationRaceWithSlowNetwork(browser) {
 
     await page.locator("#view .me").waitFor({ state: "visible", timeout: 20000 });
     await page.locator('#tabbar a[data-nav-name="accueil"]').waitFor({ state: "visible", timeout: 5000 });
+    holdOrders = true;
     await page.locator('#view a[href="#/mes-commandes"]').click({ timeout: 10000 });
 
     const requestResult = await Promise.race([
