@@ -7,7 +7,7 @@ import { PROVIDER_SECRET_KEYS, selectProviderChain, safeProviderError, validCall
 const PROJECT_URL = Deno.env.get("SUPABASE_URL") || "";
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const PUBLIC = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY") || "";
-const ORIGINS = new Set(["https://valexboutique.store", "https://www.valexboutique.store"]);
+const ORIGINS = new Set(["https://valexboutique.store", "https://www.valexboutique.store", "https://qg.valexboutique.store"]);
 const cors = (origin: string | null) => ({
   "Access-Control-Allow-Origin": origin && ORIGINS.has(origin) ? origin : "https://valexboutique.store",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -251,7 +251,7 @@ async function cleanupStaleThreadCalls(threadId: string) {
         room_id: call.provider_room_id,
         room_url: call.provider_room_url,
       }, secrets);
-      await event(call.id, call.provider_id, "provider_failed", "call_session_stale");
+      await event(call.id, call.provider_id, "call_stale_cleaned", "call_session_stale");
     }
     if (closed) {
       await admin.from("call_participants")
