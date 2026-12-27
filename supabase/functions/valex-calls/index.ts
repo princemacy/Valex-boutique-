@@ -387,7 +387,7 @@ async function switchProvider(call: any, reason: string) {
         provider_session_version: expectedVersion + 1,
         switch_count: Number(call.switch_count || 0) + 1,
         switch_reason: reasonCode, last_error_code: null,
-        status: "switching", last_accounted_at: iso(), last_activity_at: iso(),
+        status: call.status === "ringing" ? "ringing" : "switching", last_accounted_at: iso(), last_activity_at: iso(),
       }).eq("id", call.id).eq("provider_session_version", expectedVersion)
         .eq("provider_id", call.provider_id)
         .in("status", ["ringing", "accepted", "active", "switching"])
