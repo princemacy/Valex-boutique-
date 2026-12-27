@@ -261,7 +261,7 @@ async function aiHealth(userClient: any) {
     { id: "zai", label: "Z.ai", family: "Texte · LLM", key_names: ["zai"], route: true, endpoint: "https://api.z.ai/api/paas/v4/models" },
     { id: "opencode", label: "OpenCode Zen", family: "Texte · LLM", key_names: ["opencode", "opencode_api_key"], route: true, endpoint: "https://opencode.ai/console/api/v1/models" },
     { id: "tavily", label: "Tavily", family: "Recherche web", key_names: ["tavily"], route: true, read_only_check: false },
-    { id: "serper", label: "Serper", family: "Recherche web", key_names: ["serper"], route: true, read_only_check: false },
+    { id: "serper", label: "Serper · Google Images", family: "Recherche web · Recherche d’images", key_names: ["serper"], route: true, read_only_check: false },
     { id: "exa", label: "Exa", family: "Recherche web", key_names: ["exa"], route: true, read_only_check: false },
     { id: "firecrawl", label: "Firecrawl", family: "Recherche · Extraction web", key_names: ["firecrawl", "firecrawl_2"], route: true, read_only_check: false },
     { id: "jina", label: "Jina AI", family: "Recherche · Extraction", key_names: ["jina"], route: true, read_only_check: false },
@@ -270,7 +270,6 @@ async function aiHealth(userClient: any) {
     { id: "elevenlabs", label: "ElevenLabs", family: "Audio · Voix générée", key_names: ["elevenlabs"], route: false, read_only_check: false },
     { id: "pixabay", label: "Pixabay", family: "Catalogue de médias · Images", key_names: ["pixabay"], route: true, read_only_check: false },
     { id: "unsplash", label: "Unsplash", family: "Catalogue de médias · Images", key_names: ["unsplash"], route: false, read_only_check: false },
-    { id: "google_images", label: "Google Images", family: "Recherche d’images · Fallback", key_names: [], route: true, read_only_check: false },
     { id: "pollinations", label: "Pollinations", family: "Génération de médias", key_names: ["pollinations"], route: false, read_only_check: false },
     { id: "chutes", label: "Chutes", family: "Texte · LLM", key_names: ["chutes"], route: false, read_only_check: false },
     { id: "cohere", label: "Cohere", family: "Texte · Embeddings", key_names: ["cohere"], route: false, read_only_check: false },
@@ -355,12 +354,14 @@ async function aiHealth(userClient: any) {
     }
 
     const use = usage.get(def.id) || { calls: 0, failures: 0, last_used: null };
+    const usageTracked = !["pixabay", "serper"].includes(def.id);
     return {
       id: def.id, name: def.label, family: def.family, configured,
       credential_slots: secretNames.length, extra_credential_slots: extraSecretNames.length,
       in_router: def.route, status: check.status, live_checked: check.checked, http_status: check.http_status,
-      model_count: check.model_count, models: check.models || [], calls_30d: use.calls,
-      failures_30d: use.failures, last_used: use.last_used, quota,
+      model_count: check.model_count, models: check.models || [],
+      calls_30d: usageTracked ? use.calls : null, failures_30d: usageTracked ? use.failures : null,
+      last_used: usageTracked ? use.last_used : null, quota,
     };
   }));
 
