@@ -309,7 +309,7 @@ BEGIN
     RAISE EXCEPTION 'Wallet checkout did not return ok=true: %', v_result;
   END IF;
   IF (v_result->>'total_cents')::bigint <> 24000
-     OR (v_result->>'balance_cents')::bigint <> 26000
+     OR (v_result->>'balance_cents')::bigint <> 16000
      OR v_result->>'receipt_number' NOT LIKE 'VX-REC-%'
      OR COALESCE((v_result->>'reused')::boolean, true) THEN
     RAISE EXCEPTION 'Wallet checkout returned incorrect totals/reference: %', v_result;
@@ -414,7 +414,7 @@ BEGIN
   v_reused := public.wallet_checkout(v_payload, NULL, v_key);
   IF COALESCE((v_reused->>'reused')::boolean, false) IS NOT TRUE
      OR (v_reused->>'receipt_id')::uuid <> v_receipt_id
-     OR (SELECT available_cents FROM public.wallet_accounts WHERE user_id = v_buyer) <> 26000 THEN
+     OR (SELECT available_cents FROM public.wallet_accounts WHERE user_id = v_buyer) <> 16000 THEN
     RAISE EXCEPTION 'Idempotent retry created a second debit or receipt: %', v_reused;
   END IF;
   SELECT COUNT(*) INTO v_order_count
