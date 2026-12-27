@@ -21,7 +21,7 @@ begin
     from public.product_image_provider_usage where provider = 'gemini_vision';
   return jsonb_build_object(
     'day', v_day,
-    'bria_calls', v_bria,
+    'bria_calls', coalesce(v_bria,0),
     'gemini_vision', coalesce(v_visual,'{}'::jsonb)
   );
 end;
