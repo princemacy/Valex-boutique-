@@ -6,7 +6,7 @@ const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf
 
 test("Chat V2 est raccordé sans écraser les conversations boutique historiques", () => {
   const html = read("site/index.html");
-  assert.match(html, /import\('\/chat-v2\.js\?v=20261224-chat-invite1'\)/);
+  assert.match(html, /import\('\/chat-v2\.js\?v=20261227-message-actions1'\)/);
   assert.match(html, /const _valexLegacyInbox=V\.inbox;/);
   assert.match(html, /target==='nouveau'\|\|target==='ajouter'\)return V\.chatV2AddContact\(\)/);
   assert.match(html, /target==='boutique'\)return V\.newMessage\(\)/);
@@ -168,13 +168,13 @@ test("le module garde les envois idempotents et utilise le stockage privé chat-
 test("la PWA précache les fichiers Chat V2 avec un cache invalidé et synchronisé au Worker", () => {
   const sw = read("site/sw.js");
   const worker = read("site/_worker.js");
-  assert.match(sw, /valex-static-v112/);
-  assert.match(sw, /account-messaging\.css\?v=20261224-chat-invite1/);
-  assert.match(sw, /chat-v2\.js\?v=20261224-chat-invite1/);
+  assert.match(sw, /valex-static-v113/);
+  assert.match(sw, /account-messaging\.css\?v=20261227-message-actions1/);
+  assert.match(sw, /chat-v2\.js\?v=20261227-message-actions1/);
   assert.match(sw, /chat-viewport\.js\?v=20261224-chat-keyboard2/);
-  assert.match(worker, /valex-static-v112/);
-  assert.match(worker, /account-messaging\.css\?v=20261224-chat-invite1/);
-  assert.match(worker, /chat-v2\.js\?v=20261224-chat-invite1/);
+  assert.match(worker, /valex-static-v113/);
+  assert.match(worker, /account-messaging\.css\?v=20261227-message-actions1/);
+  assert.match(worker, /chat-v2\.js\?v=20261227-message-actions1/);
   assert.match(worker, /chat-viewport\.js\?v=20261224-chat-keyboard2/);
 });
 
@@ -193,4 +193,29 @@ test("les délais de chargement utilisent abortSignal lorsqu'il est disponible s
   assert.ok(module.includes('typeof query.abortSignal === "function"'));
   assert.ok(module.includes("withAbortSignal(messageQuery, controller.signal)"));
   assert.ok(module.includes('withAbortSignal(ctx.sb.rpc("chat_inbox"), signal)'));
+});
+
+
+test("Chat V2 prend en charge les réponses, les actions de message et le masquage personnel", () => {
+  const module = read("site/chat-v2.js");
+  const css = read("site/account-messaging.css");
+  assert.match(module, /id="vchat2ReplyComposer"/);
+  assert.match(module, /row\.reply_to = Number\(replyTarget\.id\)/);
+  assert.match(module, /data-vchat2-reply-jump/);
+  assert.match(module, /scrollIntoView\(\{ behavior: "smooth", block: "center" \}\)/);
+  assert.match(module, /vchat2-message-highlight/);
+  assert.match(module, /pointerdown/);
+  assert.match(module, /contextmenu/);
+  assert.match(module, /dx >= 64/);
+  assert.match(module, /chat_reactions/);
+  assert.match(module, /chat_pin_message/);
+  assert.match(module, /chat_hidden_messages/);
+  assert.match(module, /navigator\.clipboard\.writeText/);
+  assert.match(module, /Transférer/);
+  assert.match(module, /storage\.from\(bucket\)\.download/);
+  assert.match(module, /forwarded: true/);
+  assert.match(css, /\.vchat2-reply-quote/);
+  assert.match(css, /\.vchat2-message-menu/);
+  assert.match(css, /\.vchat2-forward-overlay/);
+  assert.match(css, /@keyframes vchat2-message-flash/);
 });
