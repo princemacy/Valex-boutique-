@@ -3433,24 +3433,24 @@ test("OAuth consent page is served securely and protected-resource metadata is r
 test("le routeur conserve la position de scroll lors des rerendus de la même route", () => {
   const html = site("index.html");
   const start = html.indexOf("async function route(){");
-  const end = html.indexOf("/* ==========================================================\\n   8. FRAGMENTS", start);
+  const end = html.indexOf("/* ==========================================================\n   8. FRAGMENTS", start);
   const route = html.slice(start, end);
   assert.ok(start >= 0 && end > start);
   assert.match(route, /__VALEX_LAST_ROUTE_HASH__/);
-  assert.match(route, /if\\(window\\.__VALEX_LAST_ROUTE_HASH__!==routeHash\\)/);
-  assert.equal((route.match(/window\\.scrollTo\\(0,0\\)/g) || []).length, 1);
-  assert.match(html, /\\.range\\(query\\.offset,query\\.offset\\+query\\.limit-1\\)/);
+  assert.match(route, /if\(window\.__VALEX_LAST_ROUTE_HASH__!==routeHash\)/);
+  assert.equal((route.match(/window\.scrollTo\(0,0\)/g) || []).length, 1);
+  assert.match(html, /\.range\(query\.offset,query\.offset\+query\.limit-1\)/);
 });
 
 test("la pagination du catalogue précharge les lots avant la zone visible", () => {
   const html = site("index.html");
-  assert.match(html, /function mountProgressiveProducts\\(/);
+  assert.match(html, /function mountProgressiveProducts\(/);
   assert.match(html, /const PAGE_SIZE=12/);
   assert.match(html, /rootMargin:'720px 0px'/);
-  assert.match(html, /fetchCatalog\\(request\\)/);
+  assert.match(html, /fetchCatalog\(request\)/);
   assert.match(html, /data-va-catalog-retry/);
-  assert.match(html, /function prefetchProduct\\(/);
-  assert.match(html, /document\\.addEventListener\\('pointerover',warmProductFromTarget/);
+  assert.match(html, /function prefetchProduct\(/);
+  assert.match(html, /document\.addEventListener\('pointerover',warmProductFromTarget/);
 });
 
 test("le Worker transmet les vrais squelettes au navigateur sans les remplacer par un marqueur", () => {
@@ -3461,7 +3461,7 @@ test("le Worker transmet les vrais squelettes au navigateur sans les remplacer p
   const cleaner = worker.slice(start, end);
   assert.match(cleaner, /return source;/);
   assert.doesNotMatch(cleaner, /vaLoadingMarker|data-va-content-loading/);
-  assert.match(worker, /source = cleanLegacySkeletonAppSource\\(source\\)/);
+  assert.match(worker, /source = cleanLegacySkeletonAppSource\(source\)/);
 });
 
 test("le shell PWA embarque les mêmes versions d'animation et le nouveau cache", () => {
@@ -3469,20 +3469,19 @@ test("le shell PWA embarque les mêmes versions d'animation et le nouveau cache"
   const sw = site("sw.js");
   const worker = site("_worker.js");
   const animation = site("loading-animations.js");
-  assert.match(html, /loading-animations\\.css\\?v=20261226-skeleton-flow1/);
-  assert.match(html, /loading-animations\\.js\\?v=20261226-skeleton-flow1/);
+  assert.match(html, /loading-animations\.css\?v=20261226-skeleton-flow1/);
+  assert.match(html, /loading-animations\.js\?v=20261226-skeleton-flow1/);
   assert.match(sw, /const CACHE = "valex-static-v111"/);
-  assert.match(sw, /loading-animations\\.css\\?v=20261226-skeleton-flow1/);
-  assert.match(sw, /loading-animations\\.js\\?v=20261226-skeleton-flow1/);
+  assert.match(sw, /loading-animations\.css\?v=20261226-skeleton-flow1/);
+  assert.match(sw, /loading-animations\.js\?v=20261226-skeleton-flow1/);
   assert.match(worker, /valex-static-v111/);
-  assert.match(worker, /loading-animations\\.css\\?v=20261226-skeleton-flow1/);
-  assert.match(worker, /loading-animations\\.js\\?v=20261226-skeleton-flow1/);
+  assert.match(worker, /loading-animations\.css\?v=20261226-skeleton-flow1/);
+  assert.match(worker, /loading-animations\.js\?v=20261226-skeleton-flow1/);
   const show = animation.slice(animation.indexOf("function showPageLoader()"), animation.indexOf("function isOverlayRoute(hash)"));
-  assert.match(show, /hidePageLoader\\(token\\), 520/);
-  assert.match(show, /hidePageLoader\\(token\\), 5000/);
+  assert.match(show, /hidePageLoader\(token\), 520/);
+  assert.match(show, /hidePageLoader\(token\), 5000/);
   assert.doesNotMatch(show, /new MutationObserver/);
 });
-
 
 test("la route OAuth conserve authorization_id et les paramètres de retour lors du service de la page de consentement", () => {
   const requestUrl = new URL("https://valexboutique.store/oauth/consent?authorization_id=auth-request-123456789&client_id=claude-client&state=state-abc");
