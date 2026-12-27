@@ -1474,7 +1474,7 @@ const V={
   },
 
   async home(){
-    const routeToken=location.hash;
+    const routeToken=location.hash,skeletonStartedAt=performance.now();
     warmCategoryCatalog().catch(error=>console.warn('[VAlex] préchargement des catégories',error));
     topbar('public');
     this.set('<div class="trust enter"><h1>Achetez sans mauvaise surprise</h1>'+
@@ -1491,19 +1491,20 @@ const V={
       '<div id="res">'+skeleton(6)+'</div>');
     const q=$('#q');
     q.addEventListener('keydown',e=>{if(e.key==='Enter'&&q.value.trim())go('#/recherche/'+encodeURIComponent(q.value.trim()));});
-    const list=await fetchCatalog({limit:12});
+    const list=await fetchCatalog({limit:12,offset:0});
+    if(location.hash!==routeToken)return;
+    await ensureSkeletonMinimum(skeletonStartedAt);
     if(location.hash!==routeToken)return;
     const res=$('#res');if(!res)return;
-    res.innerHTML=list.length?grid(list):
-      '<div class="card"><div class="empty"><div class="empty__ic">'+ico('shop')+'</div>'+
+    if(list.length)mountProgressiveProducts(res,list,{limit:12,offset:0},routeToken);
+    else res.innerHTML='<div class="card"><div class="empty"><div class="empty__ic">'+ico('shop')+'</div>'+
       '<h3>La marketplace est encore vide</h3>'+
-      '<p>Aucun produit n\'a encore été publié. Ouvrez votre boutique et soyez le premier à vendre sur VAlex.</p>'+
+      '<p>Aucun produit n\\'a encore été publié. Ouvrez votre boutique et soyez le premier à vendre sur VAlex.</p>'+
       '<a class="btn btn--mango" href="#/devenir-vendeur">Ouvrir ma boutique</a></div></div>';
-    bindCards();
   },
 
   async explore(){
-    const routeToken=location.hash;
+    const routeToken=location.hash,skeletonStartedAt=performance.now();
     warmCategoryCatalog().catch(error=>console.warn('[VAlex] préchargement des catégories',error));
     topbar('public');
     this.set('<div class="search enter">'+ico('search',2)+'<input type="search" id="q" placeholder="Que cherchez-vous ?" enterkeyhint="search"></div>'+
@@ -1514,11 +1515,13 @@ const V={
       '<div class="sechead"><h2>Tous les articles</h2></div><div id="res">'+skeleton(6)+'</div>');
     const q=$('#q');
     q.addEventListener('keydown',e=>{if(e.key==='Enter'&&q.value.trim())go('#/recherche/'+encodeURIComponent(q.value.trim()));});
-    const list=await fetchCatalog({limit:60});
+    const list=await fetchCatalog({limit:12,offset:0});
+    if(location.hash!==routeToken)return;
+    await ensureSkeletonMinimum(skeletonStartedAt);
     if(location.hash!==routeToken)return;
     const res=$('#res');if(!res)return;
-    res.innerHTML=list.length?grid(list):'<p class="t-small">Aucun article publié pour l\'instant.</p>';
-    bindCards();
+    if(list.length)mountProgressiveProducts(res,list,{limit:12,offset:0},routeToken);
+    else res.innerHTML='<p class="t-small">Aucun article publié pour l\\'instant.</p>';
   },
 
   /* Rayon avec filtres. Les filtres survivent au changement de
