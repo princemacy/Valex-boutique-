@@ -360,7 +360,7 @@ BEGIN
      OR NOT EXISTS (
        SELECT 1 FROM public.orders o
        WHERE o.wallet_receipt_id = v_receipt_id
-         AND o.payment_ref = 'VAlex ' || v_result->>'receipt_number'
+         AND o.payment_ref = 'VAlex ' || (v_result->>'receipt_number')
          AND o.paid_from_wallet
          AND o.payment_status = 'received'
      ) THEN
