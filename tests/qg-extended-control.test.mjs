@@ -1,0 +1,56 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const extended = readFileSync(new URL("../supabase/migrations/20261227043858_qg_extended_control_center_20261227.sql", import.meta.url), "utf8");
+const moderation = readFileSync(new URL("../supabase/migrations/20261227044042_qg_moderation_actions_20261227.sql", import.meta.url), "utf8");
+
+test("QG extended snapshot is limited to an administrator with the server-side MFA gate", () => {
+  assert.match(extended, /public\.is_admin\(\) IS NOT TRUE/);
+  assert.match(extended, /SECURITY DEFINER/);
+  assert.match(extended, /REVOKE ALL ON FUNCTION public\.admin_qg_extended_ops\(integer\) FROM PUBLIC, anon/i);
+  assert.match(extended, /GRANT EXECUTE ON FUNCTION public\.admin_qg_extended_ops\(integer\) TO authenticated/i);
+});
+
+test("QG extended snapshot covers current private administration domains", () => {
+  for (const token of [
+    "private.seller_partner_requests",
+    "seller_partner_renewal_requests",
+    "seller_partner_suspensions",
+    "private.seller_partner_negotiation_events",
+    "sponsored_campaigns",
+    "sponsored_impressions",
+    "feed_config",
+    "feed_boosts",
+    "chat_reports",
+    "video_posts",
+    "payment_intents",
+    "payment_events",
+    "refunds",
+    "notification_outbox",
+    "private.product_api_keys",
+    "product_image_concepts",
+    "media_assets",
+    "private.shop_ai_review_jobs",
+    "route_prices",
+    "relays",
+    "credit_holds",
+  ]) assert.ok(extended.includes(token), "missing QG data domain: " + token);
+});
+
+test("QG API integration inventory never returns private key hashes or secrets", () => {
+  const integrationSection = extended.slice(extended.indexOf("'integrations'"), extended.indexOf("'media'"));
+  assert.match(integrationSection, /k\.key_prefix/);
+  assert.match(integrationSection, /k\.scopes/);
+  assert.doesNotMatch(integrationSection, /k\.key_hash|k\.secret|k\.token/);
+});
+
+test("QG report and video decisions are admin-only, constrained and audited", () => {
+  assert.match(moderation, /public\.is_admin\(\) IS NOT TRUE/);
+  assert.match(moderation, /p_status NOT IN \('reviewed','dismissed'\)/);
+  assert.match(moderation, /p_status NOT IN \('published','rejected','quarantined'\)/);
+  assert.match(moderation, /Una justification est obligatoire/);
+  assert.match(moderation, /public\.record_admin_log/);
+  assert.match(moderation, /REVOKE ALL ON FUNCTION public\.admin_qg_chat_report_decide/);
+  assert.match(moderation, /REVOKE ALL ON FUNCTION public\.admin_qg_video_decide/);
+});
