@@ -1077,7 +1077,7 @@ BEGIN
     v_definition := pg_get_functiondef(v_signature);
     v_updated := regexp_replace(
       v_definition,
-      'p_method[[:space:]]+not[[:space:]]+in[[:space:]]*\(''moncash''[[:space:]]*,[[:space:]]*''natcash''\\)[[:space:]]+or[[:space:]]+\([[:space:]]*p_provider[[:space:]]*=[[:space:]]*''kobara''[[:space:]]+and[[:space:]]+p_method[[:space:]]*<>[[:space:]]*''moncash''[[:space:]]*\\)',
+      'p_method[[:space:]]+not[[:space:]]+in[[:space:]]*\(''moncash''[[:space:]]*,[[:space:]]*''natcash''\)[[:space:]]+or[[:space:]]+\([[:space:]]*p_provider[[:space:]]*=[[:space:]]*''kobara''[[:space:]]+and[[:space:]]+p_method[[:space:]]*<>[[:space:]]*''moncash''[[:space:]]*\)',
       'p_method not in (''moncash'',''natcash'')',
       'g'
     );
