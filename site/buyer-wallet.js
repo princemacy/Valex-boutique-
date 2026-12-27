@@ -65,7 +65,7 @@ async function call(path,opt){
    let [w,t,top,wd,payout,identity]=await Promise.all([
      window.sb.rpc("my_buyer_wallet"),
      window.sb.from("buyer_wallet_transactions").select("id,transaction_type,amount_cents,status,purpose,reference_id,provider,memo,created_at").order("created_at",{ascending:false}).limit(80),
-     window.sb.from("buyer_wallet_topups").select("id,amount_cents,fee_cents,charge_amount_cents,net_amount_cents,status,method,provider,provider_payment_id,created_at,paid_at,expires_at").eq("user_id",userRes.data.user.id).order("created_at",{ascending:false}).limit(30),
+     window.sb.from("buyer_wallet_topups").select("id,amount_cents,fee_cents,charge_amount_cents,net_amount_cents,status,method,provider,provider_payment_id,provider_currency,provider_amount_minor,provider_fee_minor,provider_net_minor,exchange_rate_htg_per_usd,receipt_id,created_at,paid_at,expires_at").eq("user_id",userRes.data.user.id).order("created_at",{ascending:false}).limit(30),
      window.sb.from("buyer_wallet_withdrawals").select("id,amount_cents,fee_cents,status,method,created_at,paid_at,provider_status").eq("user_id",userRes.data.user.id).order("created_at",{ascending:false}).limit(30),
      window.sb.rpc("buyer_wallet_payout_get"),
      window.sb.rpc("my_buyer_wallet_identity")
@@ -100,11 +100,11 @@ async function call(path,opt){
      .sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
    const latestPending=activeTopups[0]||null;
    const latestAgeMs=latestPending?Math.max(0,Date.now()-new Date(latestPending.created_at).getTime()):0;
-   const timedOutUnconfirmed=Boolean(latestPending&&latestAgeMs>=10*60*1000&&["created","pending","review"].includes(String(latestPending.status)));
+   const timedOutUnconfirmed=Boolean(latestPending&&latestPending.method!=="card"&&latestAgeMs>=10*60*1000&&["created","pending","review"].includes(String(latestPending.status)));
    const pendingTopup=latestPending?{
      id:String(latestPending.id),
      amount:Number(latestPending.charge_amount_cents||latestPending.amount_cents||0)/100,
-     method:latestPending.method==="natcash"?"NatCash":"MonCash",
+     method:latestPending.method==="natcash"?"NatCash":latestPending.method==="card"?"Carte bancaire":"MonCash",
      status:timedOutUnconfirmed?"timeout":String(latestPending.status),
      created_at:latestPending.created_at,
      expires_at:latestPending.expires_at,
@@ -116,7 +116,7 @@ async function call(path,opt){
      return {
        type:({topup:"in",refund:"in",transfer_received:"transfer_in",transfer_sent:"transfer_out",purchase:"buy",adjustment:"buy"})[x.transaction_type]||"buy",
        amt:Number(x.amount_cents||0)/100,
-       method:p?.method==="natcash"?"NatCash":p?.method==="moncash"?"MonCash":String(x.provider||"").toLowerCase().includes("natcash")?"NatCash":String(x.provider||"").toLowerCase().includes("moncash")?"MonCash":"",
+       method:p?.method==="natcash"?"NatCash":p?.method==="card"?"Carte bancaire":p?.method==="moncash"?"MonCash":String(x.provider||"").toLowerCase().includes("natcash")?"NatCash":String(x.provider||"").toLowerCase().includes("moncash")?"MonCash":"",
        st:x.status==="posted"?"success":x.status==="failed"?"failed":"pending",
        ts:x.created_at,ref:valexRef(x.reference_id),memo:publicPaymentMessage(x.memo||""),
        fee:p?Number(p.fee_cents||0)/100:0,
@@ -126,7 +126,7 @@ async function call(path,opt){
    (top.data||[]).filter(x=>x.status!=="paid").forEach(x=>tx.push({
      type:"in",
      amt:Number(x.net_amount_cents??(Number(x.amount_cents||0)-Number(x.fee_cents||0)))/100,
-     method:x.method==="natcash"?"NatCash":"MonCash",
+     method:x.method==="natcash"?"NatCash":x.method==="card"?"Carte bancaire":"MonCash",
      st:["failed","expired"].includes(x.status)?"ko":x.status==="review"?"review":"wait",
      ts:x.created_at,ref:valexRef(x.id),
      memo:["failed","expired"].includes(x.status)?"Recharge · Échec — paiement non confirmé":x.status==="review"?"Recharge · vérification nécessaire":x.status==="created"?"Recharge · préparation":"Recharge · confirmation en attente",
@@ -147,8 +147,8 @@ async function call(path,opt){
  const b=JSON.parse(opt.body||"{}");
  if(path==="/topups"){
    const provider="kobara";
-    const functionName="valex-kobara";
-    const {data,error}=await window.sb.functions.invoke(functionName,{body:{action:"buyer_wallet_topup_create",amount_gds:b.amount,method:b.method,idempotency_key:b.idempotency_key,success_url:walletReturn("success"),cancel_url:walletReturn("cancel")}});
+   const functionName="valex-kobara";
+   const {data,error}=await window.sb.functions.invoke(functionName,{body:{action:"buyer_wallet_topup_create",amount_gds:b.amount,method:b.method,idempotency_key:b.idempotency_key,success_url:walletReturn("success"),cancel_url:walletReturn("cancel")}});
    if(error){
      let serverMessage="";
      try{
@@ -159,6 +159,9 @@ async function call(path,opt){
        }
      }catch(_){}
      throw new Error(serverMessage||data?.error||error.message||"Création du paiement impossible.");
+   }
+   if(data?.session_id&&data?.client_token){
+     return {topup_id:data.topup_id,session_id:data.session_id,client_token:data.client_token,payment_id:data.payment_id,status:data.status};
    }
    if(!data?.checkout_url)throw new Error(data?.error||"Le système de paiement n’a pas fourni de session utilisable.");
    return {payment_url:data.checkout_url,reference:data.topup_id,status:data.status};
@@ -339,16 +342,18 @@ function renderHist(){
   $('txs').querySelectorAll('.tx').forEach(b=>b.onclick=()=>detail(S.view[Number(b.dataset.i)]));
   const m=$('more');if(m)m.onclick=()=>{S.n+=10;renderHist()};
 }
-const MN={moncash:'MonCash',natcash:'NatCash'};
-let mode='in',method='moncash',provider='kobara',kobaraAvailable=false,busy=false;
+const MN={moncash:'MonCash',natcash:'NatCash',card:'Carte bancaire'};
+let mode='in',method='moncash',provider='kobara',kobaraAvailable=false,kobaraCardAvailable=false,busy=false;
 async function refreshKobaraAvailability(){
   try{
-    const [p,f]=await Promise.all([
+    const [p,f,card]=await Promise.all([
       window.sb.from("payment_providers").select("mode,active").eq("code","kobara").maybeSingle(),
-      window.sb.from("app_settings").select("value").eq("key","online_pay").maybeSingle()
+      window.sb.from("app_settings").select("value").eq("key","online_pay").maybeSingle(),
+      window.sb.from("app_settings").select("value").eq("key","kobara_card_enabled").maybeSingle()
     ]);
     kobaraAvailable=!p.error&&!f.error&&p.data?.active===true&&p.data?.mode==="live"&&f.data?.value==="on";
-  }catch(_){kobaraAvailable=false;}
+    kobaraCardAvailable=kobaraAvailable&&!card.error&&card.data?.value==="on";
+  }catch(_){kobaraAvailable=false;kobaraCardAvailable=false;}
   return kobaraAvailable;
 }
 async function openSheet(m){
