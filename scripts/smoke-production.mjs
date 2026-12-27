@@ -421,16 +421,18 @@ async function checkNavigationRaceWithSlowNetwork(browser) {
       observedRequests.join(" | "));
     await page.waitForFunction(() => {
       const loader = document.getElementById("vaPageLoader");
-      return loader && loader.classList.contains("is-visible");
+      const skeleton = document.querySelector("#view .sk");
+      return Boolean(skeleton) && (!loader || !loader.classList.contains("is-visible"));
     }, null, { timeout: 10000 });
 
-    const loaderState = await page.locator("#vaPageLoader").evaluate((element) => ({
-      pointerEvents: getComputedStyle(element).pointerEvents,
-      visible: !element.hidden,
+    const loadingState = await page.evaluate(() => ({
+      pageLoaderVisible: Boolean(document.getElementById("vaPageLoader")?.classList.contains("is-visible")),
+      pageSkeletonVisible: Boolean(document.querySelector("#view .sk")),
     }));
-    assert.equal(loaderState.visible, true, "slow request should keep the page loader visible");
-    assert.equal(loaderState.pointerEvents, "none",
-      "the loading overlay must not intercept the Accueil tab during a slow request");
+    assert.equal(loadingState.pageLoaderVisible, false,
+      "the short navigation animation should hand over to the page skeleton");
+    assert.equal(loadingState.pageSkeletonVisible, true,
+      "the orders skeleton should remain while the slow orders request is pending");
 
     const privacyChoice = page.locator('#va-analytics-consent [data-choice="rejected"]');
     if (await privacyChoice.count()) {
