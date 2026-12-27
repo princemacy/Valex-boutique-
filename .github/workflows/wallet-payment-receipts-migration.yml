@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - feat/valex-payment-receipts-ledger
   pull_request:
     branches:
       - main
