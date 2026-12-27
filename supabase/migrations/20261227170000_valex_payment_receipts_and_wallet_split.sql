@@ -1453,6 +1453,7 @@ DECLARE
   v_refunded_cents bigint := 0;
   v_order_count integer := 0;
   v_order_refunded_count integer := 0;
+  v_order_refunded_cents bigint := 0;
   v_status text;
 BEGIN
   IF me IS NULL THEN
@@ -1470,8 +1471,12 @@ BEGIN
 
   SELECT COUNT(*),COUNT(*) FILTER (WHERE o.payment_status='refunded'),
          COALESCE(SUM(o.total_cents) FILTER (WHERE o.payment_status='refunded'),0)
-    INTO v_order_count,v_order_refunded_count,v_refunded_cents
+    INTO v_order_count,v_order_refunded_count,v_order_refunded_cents
   FROM public.orders o WHERE o.wallet_receipt_id=r.id;
+
+  IF r.payment_method IN ('natcash','moncash') THEN
+    v_refunded_cents := v_order_refunded_cents;
+  END IF;
 
   IF r.payment_method='valex_wallet' THEN
     v_status := CASE
