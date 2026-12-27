@@ -1059,6 +1059,7 @@ REVOKE ALL ON FUNCTION private.wallet_refund_order(uuid, text) FROM service_role
 -- uniquement pour Kobara, sans changer les autres fournisseurs.
 DO $natcash_checkout_guards$
 DECLARE
+  v_sig text;
   v_signature regprocedure;
   v_definition text;
   v_old text := 'if p_method not in (''moncash'',''natcash'') or (p_provider=''kobara'' and p_method<>''moncash'') then raise exception ''Moyen de paiement indisponible pour ce prestataire.''; end if;';
@@ -1068,8 +1069,8 @@ DECLARE
     'public.checkout_place_order_group_v2(jsonb,uuid,text,text,text)'
   ];
 BEGIN
-  FOREACH v_signature::text IN ARRAY v_signatures LOOP
-    v_signature := to_regprocedure(v_signature::text);
+  FOREACH v_sig IN ARRAY v_signatures LOOP
+    v_signature := to_regprocedure(v_sig);
     IF v_signature IS NULL THEN
       CONTINUE;
     END IF;
@@ -1233,9 +1234,14 @@ BEGIN
     t.provider_net_minor,
     t.exchange_rate_htg_per_usd
   )
-  ON CONFLICT (buyer_id,idempotency_key) DO UPDATE
-    SET updated_at = now()
+  ON CONFLICT (buyer_id,idempotency_key) DO NOTHING
   RETURNING id INTO v_receipt_id;
+
+  IF v_receipt_id IS NULL THEN
+    SELECT id INTO v_receipt_id
+    FROM private.wallet_payment_receipts
+    WHERE buyer_id=t.user_id AND idempotency_key='wallet-topup:' || t.id::text;
+  END IF;
 
   UPDATE public.buyer_wallet_topups
   SET receipt_id = v_receipt_id
