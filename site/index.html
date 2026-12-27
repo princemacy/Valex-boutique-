@@ -5460,7 +5460,7 @@ Object.assign(V,{
     const activeCount=()=>['min','max','city','aud','minRating'].filter(k=>f[k]).length+
       ['promo','stock','verified','badged','video','bundle','delivery24','delivery48','freeDelivery'].filter(k=>f[k]).length;
     const paintBar=()=>{
-      const n=activeCount(),selectedSort=(SORTS.find(x=>x[0]===f.sort)||SORTS[0])[1];
+      const n=activeCount();
       $('#lbar').innerHTML='<button class="chip'+(n?' on':'')+'" id="fBtn">'+ico('filter',2)+'Trier et filtrer'+(n?' ('+n+')':'')+'</button>'+
         (f.promo?'<button class="chip on" data-rm="promo">En promo ×</button>':'')+
         (f.stock?'<button class="chip on" data-rm="stock">Disponible ×</button>':'')+
