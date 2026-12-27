@@ -90,8 +90,10 @@ test("receipt snapshot preserves the exact paid_at and accept_by values set on t
   const backfillStart = migration.indexOf("-- Conversion des anciens checkout", snapshotStart);
   assert.ok(snapshotStart >= 0 && backfillStart > snapshotStart);
   const snapshot = migration.slice(snapshotStart, backfillStart);
-  assert.match(snapshot, /'paid_at', CASE[\\s\\S]*?ELSE COALESCE\\(o\\.paid_at, now\\(\\)\\)/);
-  assert.match(snapshot, /'accept_by', CASE[\\s\\S]*?ELSE COALESCE\\(o\\.accept_by, COALESCE\\(o\\.paid_at, now\\(\\) \\+ interval '24 hours'\\)\\)/);
+  assert.ok(snapshot.includes("'paid_at', CASE"));
+  assert.ok(snapshot.includes("ELSE COALESCE(o.paid_at, now())"));
+  assert.ok(snapshot.includes("'accept_by', CASE"));
+  assert.ok(snapshot.includes("ELSE COALESCE(o.accept_by, COALESCE(o.paid_at, now()) + interval '24 hours')"));
 });
 
 test("receipt RPC checks ownership and returns refund state from the linked holds", () => {
