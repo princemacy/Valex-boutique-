@@ -30,7 +30,8 @@ begin
 
   select jsonb_build_object(
     'requests', coalesce(sum(requests),0),
-    'active_users', count(*) filter(where requests > 0)
+    'active_users', count(*) filter(where requests > 0),
+    'max_user_requests', coalesce(max(requests),0)
   )
   into v_discovery
   from public.product_image_discovery_usage
