@@ -1,7 +1,7 @@
 // Rapport IA du suivi. La base vérifie elle-même que l'appelant est un administrateur (MFA).
 // L'IA ne reçoit que des totaux : ni noms, ni adresses IP, ni identifiants, ni recherches.
 import { createClient } from "npm:@supabase/supabase-js@2";
-const CORS = { "Access-Control-Allow-Origin": "https://valexboutique.store", "Access-Control-Allow-Headers": "authorization, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+const CORS = { "Access-Control-Allow-Origin": "https://qg.valexboutique.store", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const J = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, "Content-Type": "application/json" } });
 const PROVIDERS = [
   ["zai", "https://api.z.ai/api/paas/v4/chat/completions", "glm-5.4-flash"],
