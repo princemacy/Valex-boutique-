@@ -1863,9 +1863,13 @@ test("La mesure d’audience reste désactivée sans consentement et ne journali
   const analytics = site("firebase-analytics.js");
   const worker = site("_worker.js");
   const headers = site("_headers");
-  assert.match(html, /<script type="module" src="\/firebase-analytics\.js"><\/script>/);
+  assert.match(html, /<script type="module" src="\/firebase-analytics\.js(?:\?v=[^"]+)?"><\/script>/);
   assert.match(analytics, /valex\.analytics\.consent\.v1/);
-  assert.match(analytics, /if \(readChoice\(\) === 'accepted'\) startCollection\(\)/);
+  assert.match(analytics, /if \(readChoice\(\) === 'accepted'\)\s*\{\s*recordFirstPartyVisit\(\);\s*startCollection\(\);\s*\}/);
+  assert.match(analytics, /if \(readChoice\(\) !== 'accepted'\) return;/);
+  assert.match(analytics, /sessionStorage\.setItem\(key, value\)/);
+  assert.match(analytics, /record_activity_attributed/);
+  assert.doesNotMatch(analytics, /localStorage\.(?:getItem|setItem)\(['"]valex_vid/);
   assert.doesNotMatch(analytics, /id\s*=\s*['"]va-analytics-settings|#va-analytics-settings/);
   assert.match(analytics, /data-va-analytics-settings/);
   assert.match(analytics, /syncPrivacyPreferencesEntry/);
