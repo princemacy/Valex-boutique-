@@ -355,6 +355,8 @@ async function checkNavigationRaceWithSlowNetwork(browser) {
       refresh_token: "navigation-race-test-refresh-token",
       user,
     }));
+    // Keep this navigation-race test focused on route loading, not first-login location onboarding.
+    localStorage.setItem("valex_loc_asked", "1");
   }, { user });
 
   await page.route("https://amigpgmtbyfobbcjlave.supabase.co/**", async (route) => {
