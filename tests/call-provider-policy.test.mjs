@@ -103,6 +103,14 @@ test("fallback only considers a provider after the failed provider priority", ()
   assert.deepEqual(chain.map((item) => item.provider_id), ["livekit", "agora"]);
 });
 
+test("LiveKit video capacity is bounded by its downstream data allowance", () => {
+  const video = quotaForProvider(settings[1], { combined_participant_seconds: 1000, downstream_bytes: 40 * 1024 ** 3 }, "video");
+  assert.equal(video.participant_seconds_available, 254000);
+  assert.ok(video.downstream_available_participant_seconds < video.participant_seconds_available);
+  assert.equal(video.available, video.downstream_available_participant_seconds);
+  assert.equal(video.estimated_downstream_bytes_per_participant_second, 312500);
+});
+
 test("provider is skipped when remaining free quota cannot reserve the safety slice", () => {
   const chain = selectProviderChain({
     settings,
