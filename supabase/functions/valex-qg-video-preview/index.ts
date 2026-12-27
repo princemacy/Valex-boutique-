@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const QG_ORIGIN = "https://qg.valexboutique.store";
+const MAIN_ORIGIN = "https://valexboutique.store";
 const MAX_VIDEO_BYTES = 30 * 1024 * 1024;
 const cors = {
   "Access-Control-Allow-Origin": QG_ORIGIN,
@@ -73,7 +74,7 @@ Deno.serve(async (req: Request) => {
     return json({ error: "unsupported_video_storage" }, 409);
   }
 
-  const upstream = await fetch(QG_ORIGIN.replace("qg.", "") + "/api/media/video/download", {
+  const upstream = await fetch(MAIN_ORIGIN + "/api/media/video/download", {
     method: "POST",
     headers: {
       Authorization: "Bearer " + token,
