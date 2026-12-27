@@ -809,6 +809,7 @@ async function fetchCatalog(opts){
   opts=opts||{};
   const query={
     limit:Math.max(1,Math.min(200,Math.floor(Number(opts.limit)||60))),
+    offset:Math.max(0,Math.floor(Number(opts.offset)||0)),
     rayon:opts.rayon||null,sub:opts.sub||null,shop:opts.shop||null,
     text:opts.text||null,city:opts.city||null,inStock:!!opts.inStock,
     maxPrice:opts.maxPrice||null
@@ -819,7 +820,8 @@ async function fetchCatalog(opts){
   const pending=CATALOG_INFLIGHT.get(key);
   if(pending){const result=await pending;return result.rows.slice();}
   const request=(async()=>{
-    let q=sb.from('catalog_products').select('*').order('published_at',{ascending:false,nullsFirst:false}).limit(query.limit);
+    let q=sb.from('catalog_products').select('*').order('published_at',{ascending:false,nullsFirst:false})
+      .range(query.offset,query.offset+query.limit-1);
     if(query.rayon)q=q.eq('rayon_slug',query.rayon);
     if(query.sub)q=q.eq('category_slug',query.sub);
     if(query.shop)q=q.eq('shop_slug',query.shop);
@@ -988,6 +990,11 @@ const BOOT_PUBLIC_ROUTES = new Set([
 ]);
 
 async function route(){
+  const routeHash=location.hash||"#/";
+  if(window.__VALEX_LAST_ROUTE_HASH__!==routeHash){
+    window.__VALEX_LAST_ROUTE_HASH__=routeHash;
+    window.scrollTo(0,0);
+  }
   window.__VALEX_ROUTE_RENDER_TOKEN__ = (window.__VALEX_ROUTE_RENDER_TOKEN__ || 0) + 1;
   const requiresBootSession = /^#\/(?:espace-partenaires|invitation-partenaire|invitation|defis-influenceur)(?:[/?]|$)/.test(location.hash);
   if(requiresBootSession&&!SESSION_READY){
@@ -1068,7 +1075,6 @@ async function route(){
   else if(S.partnerContext) $('#tabbar').classList.add('hidden');
   else { $('#tabbar').classList.remove('hidden'); paintTabbar(); }
   $$('#nav a.item').forEach(x=>x.classList.toggle('on',x.getAttribute('href')===location.hash));
-  window.scrollTo(0,0);
 }
 
 /* ==========================================================
@@ -1168,6 +1174,112 @@ function skeleton(n,kind){
     '<div class="pcard__b"><div class="sk-product-title">'+line('92%','10px')+line('67%','10px')+'</div>'+
     line('38%','16px')+'<div class="pcard__shop"><span class="sk sk-product-avatar"></span>'+line('58%','10px')+'</div></div></div>')+
     '</div>';
+}
+const VALEX_SKELETON_MIN_MS=3200;
+async function ensureSkeletonMinimum(startedAt){
+  const remaining=VALEX_SKELETON_MIN_MS-(performance.now()-startedAt);
+  if(remaining>0)await new Promise(resolve=>setTimeout(resolve,remaining));
+}
+const PRODUCT_DETAIL_SELECT='*, shops(*), categories!products_category_id_fkey(*), product_variants(*), product_images(*)';
+const PRODUCT_PREFETCH_CACHE=new Map();
+function prefetchProduct(id){
+  const key=String(id||'').trim();
+  if(!key||!sb)return Promise.resolve(null);
+  if(PRODUCT_PREFETCH_CACHE.has(key))return PRODUCT_PREFETCH_CACHE.get(key);
+  const request=sb.from('products').select(PRODUCT_DETAIL_SELECT).eq('id',key).maybeSingle()
+    .then(result=>{if(result.error||!result.data)PRODUCT_PREFETCH_CACHE.delete(key);return result;})
+    .catch(error=>{PRODUCT_PREFETCH_CACHE.delete(key);throw error;});
+  PRODUCT_PREFETCH_CACHE.set(key,request);
+  while(PRODUCT_PREFETCH_CACHE.size>20)PRODUCT_PREFETCH_CACHE.delete(PRODUCT_PREFETCH_CACHE.keys().next().value);
+  return request;
+}
+function warmProductFromTarget(event){
+  const target=event.target;
+  const card=target&&target.closest&&target.closest('.pcard[data-p],a[href^="#/produit/"]');
+  if(!card)return;
+  const match=(card.getAttribute('href')||'').match(/^#\/produit\/([^/?]+)/);
+  const id=card.dataset.p||(match?decodeURIComponent(match[1]):'');
+  if(id)prefetchProduct(id).catch(()=>{});
+}
+document.addEventListener('pointerover',warmProductFromTarget,{passive:true});
+document.addEventListener('focusin',warmProductFromTarget);
+document.addEventListener('touchstart',warmProductFromTarget,{passive:true});
+function mountProgressiveProducts(host,initialRows,query,routeToken,transformRows){
+  if(!host)return;
+  if(host.__vaCatalogObserver)host.__vaCatalogObserver.disconnect();
+  const PAGE_SIZE=12,token=(host.__vaCatalogToken||0)+1;
+  host.__vaCatalogToken=token;
+  const valid=()=>host.isConnected&&host.__vaCatalogToken===token&&location.hash===routeToken;
+  const sortRows=rows=>transformRows?transformRows(rows.slice()):rows.slice();
+  let offset=initialRows.length,prefetched=[],pending=null,finished=initialRows.length<PAGE_SIZE,busy=false;
+  host.innerHTML='<div class="pgrid" data-va-catalog-grid></div><div class="va-catalog-more" data-va-catalog-more aria-live="polite"></div>';
+  const gridNode=host.querySelector('[data-va-catalog-grid]'),moreNode=host.querySelector('[data-va-catalog-more]');
+  const appendRows=rows=>{
+    if(!rows.length||!valid())return;
+    gridNode.insertAdjacentHTML('beforeend',rows.map((product,index)=>pcard(product,index)).join(''));
+    bindCards();
+  };
+  appendRows(sortRows(initialRows));
+  const renderMore=()=>{
+    if(!valid())return;
+    if(finished&&!prefetched.length){moreNode.innerHTML='<span class="va-catalog-end">Vous avez tout vu.</span>';return;}
+    if(!('IntersectionObserver' in window)){
+      moreNode.innerHTML='<button type="button" class="btn btn--sm" data-va-catalog-next>Charger plus d’articles</button>';
+      const button=moreNode.querySelector('[data-va-catalog-next]');
+      if(button)button.onclick=loadNext;
+      return;
+    }
+    moreNode.innerHTML=skeleton(2);
+  };
+  const prefetch=()=>{
+    if(finished||prefetched.length)return Promise.resolve(prefetched);
+    if(pending)return pending;
+    const request=Object.assign({},query,{limit:PAGE_SIZE,offset});
+    pending=fetchCatalog(request).then(rows=>{
+      if(!valid())return [];
+      offset+=rows.length;
+      if(rows.length<PAGE_SIZE)finished=true;
+      prefetched=sortRows(rows);
+      return prefetched;
+    }).catch(error=>{
+      console.warn('[VAlex] préchargement des produits',error);
+      if(valid()){
+        moreNode.innerHTML='<button type="button" class="btn btn--sm" data-va-catalog-retry>Réessayer</button>';
+        const button=moreNode.querySelector('[data-va-catalog-retry]');
+        if(button)button.onclick=()=>{prefetch().then(loadNext).catch(()=>{});};
+      }
+      throw error;
+    }).finally(()=>{pending=null;});
+    return pending;
+  };
+  async function loadNext(){
+    if(busy||!valid())return;
+    busy=true;
+    moreNode.innerHTML=skeleton(2);
+    try{
+      if(!prefetched.length&&!finished)await prefetch();
+      if(!valid())return;
+      const batch=prefetched.splice(0,PAGE_SIZE);
+      appendRows(batch);
+      renderMore();
+      if(!finished&&!prefetched.length)prefetch().then(renderMore).catch(()=>{});
+    }catch(error){
+      if(valid()&&!moreNode.querySelector('[data-va-catalog-retry]')){
+        moreNode.innerHTML='<button type="button" class="btn btn--sm" data-va-catalog-retry>Réessayer</button>';
+        const button=moreNode.querySelector('[data-va-catalog-retry]');
+        if(button)button.onclick=()=>{prefetch().then(loadNext).catch(()=>{});};
+      }
+    }finally{busy=false;}
+  }
+  renderMore();
+  if(!finished)prefetch().then(renderMore).catch(()=>{});
+  if('IntersectionObserver' in window){
+    const observer=new IntersectionObserver(entries=>{
+      if(entries.some(entry=>entry.isIntersecting))loadNext();
+    },{rootMargin:'720px 0px'});
+    host.__vaCatalogObserver=observer;
+    observer.observe(moreNode);
+  }
 }
 function pcard(p,i){
   const cover=prodImg(p.cover_path);
