@@ -1,7 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { AccessToken, LiveKitAPI } from "npm:livekit-server-sdk@2.21.0";
-import { RtcTokenBuilder, Role } from "npm:agora-token@2.0.7";
+import { RtcTokenBuilder, RtcRole } from "npm:agora-token@2.0.7";
 import { PROVIDER_SECRET_KEYS, selectProviderChain, safeProviderError, validCallType } from "./core/policy.mjs";
 
 const PROJECT_URL = Deno.env.get("SUPABASE_URL") || "";
@@ -318,7 +318,7 @@ async function makeJoinCredentials(call: any, actor: Actor, secrets: Record<stri
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(actor.userId));
     const uid = new DataView(digest).getUint32(0, false) || 1;
     const token = RtcTokenBuilder.buildTokenWithUid(
-      secrets.agora_app_id, secrets.agora_app_certificate, call.provider_room_id, uid, Role.PUBLISHER, 3600, 3600,
+      secrets.agora_app_id, secrets.agora_app_certificate, call.provider_room_id, uid, RtcRole.PUBLISHER, 3600, 3600,
     );
     if (typeof token !== "string" || !token.startsWith("006")) throw new Error("agora_token_generation_failed");
     return { provider_id: call.provider_id, app_id: secrets.agora_app_id, channel: call.provider_room_id, uid, token };
