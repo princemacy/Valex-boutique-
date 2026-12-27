@@ -9142,13 +9142,53 @@ function paintLoc(){ $$('.locbtn span').forEach(s=>s.textContent=locLabel()); }
   return a.map((p,i)=>[p,i]).sort((x,y)=>(rk(y[0])-rk(x[0]))||(x[1]-y[1])).map(x=>x[0]); }; })();
 /* « Près de vous » sur les cartes de ma ville */
 (function(){ const _pc=pcard; pcard=function(p,i){ let h=_pc(p,i); if(LOC&&LOC.city&&lnorm(p.shop_city)===lnorm(LOC.city))h=h.replace('<span class="pc-sh">','<span class="nearme">'+ico('pin',2)+'Près de vous</span><span class="pc-sh">'); return h; }; })();
-/* demandé à l'inscription / première connexion, une seule fois */
-(function(){ const _ls=loadSession; loadSession=async function(){ const r=await _ls.apply(this,arguments);
-  try{ if(S.user&&!(LOC&&LOC.src==='gps')&&!localStorage.getItem('valex_loc_asked'))setTimeout(()=>{ try{ if(localStorage.getItem('valex_loc_asked'))return; }catch(e){} if(!$('#modal.on'))locPrompt(); },1800); }catch(e){}
-  if(S.user&&!LOC&&S.profile&&(S.profile.city||S.profile.department)){ LOC={dep:S.profile.department||null,city:S.profile.city||null,src:'profil'}; paintLoc(); }
-  return r; }; })();
-/* filet de sécurité : quelle que soit la façon dont la session s'ouvre, on demande une fois */
-setInterval(()=>{ try{ if(!S.user||localStorage.getItem('valex_loc_asked')||(LOC&&LOC.src==='gps'))return; if(document.querySelector('#modal.on'))return; locPrompt(); }catch(e){} },3000);
+/* La demande de localisation est reportée à l'accueil pour ne jamais bloquer
+   une page ouverte ou une navigation en cours. Une position déjà enregistrée
+   dans le profil évite toute nouvelle demande. */
+let locPromptLastActivity=Date.now();
+['pointerdown','touchstart','keydown','scroll'].forEach(type=>{
+  window.addEventListener(type,()=>{locPromptLastActivity=Date.now();},{passive:true,capture:true});
+});
+function shouldAskLocationPrompt(){
+  try{
+    if(!S.user||localStorage.getItem('valex_loc_asked'))return false;
+    if(LOC&&(LOC.src==='gps'||LOC.city||LOC.dep))return false;
+    if(S.profile&&(S.profile.city||S.profile.department)){
+      LOC={dep:S.profile.department||null,city:S.profile.city||null,src:'profil'};
+      paintLoc();
+      return false;
+    }
+    const hash=String(location.hash||'#/').trim();
+    if(hash!=='#/'&&hash!=='#')return false;
+    if(document.visibilityState!=='visible')return false;
+    if(Date.now()-locPromptLastActivity<5000)return false;
+    const shell=$('#shell'),boot=$('#boot'),loader=$('#vaPageLoader');
+    if(shell&&shell.classList.contains('hidden'))return false;
+    if(boot&&!boot.classList.contains('hidden'))return false;
+    if(loader&&loader.classList.contains('is-visible'))return false;
+    if(document.querySelector('#modal.on, #wiz.on'))return false;
+    return true;
+  }catch(e){return false;}
+}
+/* demandé à l'inscription / première connexion, mais jamais au milieu d'une page */
+(function(){
+  const _ls=loadSession;
+  loadSession=async function(){
+    const r=await _ls.apply(this,arguments);
+    try{
+      if(S.user&&!LOC&&S.profile&&(S.profile.city||S.profile.department)){
+        LOC={dep:S.profile.department||null,city:S.profile.city||null,src:'profil'};
+        paintLoc();
+      }
+      if(S.user&&!localStorage.getItem('valex_loc_asked')){
+        setTimeout(()=>{if(shouldAskLocationPrompt())locPrompt();},1800);
+      }
+    }catch(e){}
+    return r;
+  };
+})();
+/* filet de sécurité : la demande ne s'ouvre que sur l'accueil, après inactivité */
+setInterval(()=>{if(shouldAskLocationPrompt())locPrompt();},3000);
 
 
 /* Ma boutique : position GPS (obligatoire) */
