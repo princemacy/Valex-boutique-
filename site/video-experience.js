@@ -636,7 +636,7 @@
     const statusNode = SELECT("#profileStatus", root);
     const moreNode = SELECT("#profileMore", root);
     const moreButton = SELECT("#profileLoadMore", root);
-    const sb = getSupabase();
+    const profileClient = getSupabase();
 
     const isCurrent = () => location.hash === routeToken && root.isConnected;
     const disconnectObserver = () => {
@@ -679,7 +679,7 @@
         let consumed = 0;
         if (activeTab === "products") {
           if (profile.shop_id) {
-            const result = await sb.from("products")
+            const result = await profileClient.from("products")
               .select("id,title,base_price_cents,created_at,product_images(storage_path,position,is_primary)")
               .eq("shop_id", profile.shop_id)
               .eq("status", "published")
@@ -692,7 +692,7 @@
           }
           consumed = rows.length;
         } else if (activeTab === "videos") {
-          const result = await sb.from("video_posts")
+          const result = await profileClient.from("video_posts")
             .select("id,title,views,created_at,storage_path")
             .eq("user_id", profile.id)
             .eq("moderation_status", "published")
@@ -705,7 +705,7 @@
         } else {
           if (!isOwnProfile || !user) throw new Error("Cette liste est privée.");
           const table = privateFilter === "liked" ? "video_post_likes" : "video_post_saves";
-          const relation = await sb.from(table).select("post_id,created_at")
+          const relation = await profileClient.from(table).select("post_id,created_at")
             .eq("user_id", user.id)
             .order("created_at", { ascending: false })
             .range(start, start + PROFILE_PAGE_SIZE - 1);
@@ -713,7 +713,7 @@
           consumed = (relation.data || []).length;
           const ids = (relation.data || []).map((row) => row.post_id);
           if (ids.length) {
-            const posts = await sb.from("video_posts")
+            const posts = await profileClient.from("video_posts")
               .select("id,title,views,created_at,storage_path")
               .in("id", ids)
               .eq("moderation_status", "published");
@@ -806,11 +806,11 @@
         button.disabled = true;
         try {
           const operation = profile.is_following
-            ? sb.from("video_creator_follows").delete().eq("follower_id", user.id).eq("creator_id", profile.id)
-            : sb.from("video_creator_follows").insert({ follower_id: user.id, creator_id: profile.id });
+            ? profileClient.from("video_creator_follows").delete().eq("follower_id", user.id).eq("creator_id", profile.id)
+            : profileClient.from("video_creator_follows").insert({ follower_id: user.id, creator_id: profile.id });
           const update = await operation;
           if (update.error) throw update.error;
-          const refreshed = await sb.rpc("profile_summary", { p_identifier: String(profile.id) });
+          const refreshed = await profileClient.rpc("profile_summary", { p_identifier: String(profile.id) });
           if (refreshed.error) throw refreshed.error;
           const next = Array.isArray(refreshed.data) ? refreshed.data[0] : refreshed.data;
           profile.is_following = Boolean(next && next.is_following);
@@ -831,7 +831,7 @@
         if (!S.user) { go("#/compte"); return; }
         button.disabled = true;
         try {
-          const result = await sb.rpc("chat_start_direct", { other: profile.id });
+          const result = await profileClient.rpc("chat_start_direct", { other: profile.id });
           if (result.error) throw result.error;
           const threadId = typeof result.data === "string" ? result.data :
             Array.isArray(result.data) ? result.data[0] : result.data && result.data.thread_id;
