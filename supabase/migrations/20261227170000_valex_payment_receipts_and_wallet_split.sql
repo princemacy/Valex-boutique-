@@ -6,6 +6,7 @@
 BEGIN;
 
 CREATE SEQUENCE IF NOT EXISTS private.valex_wallet_payment_receipt_seq;
+REVOKE ALL ON SEQUENCE private.valex_wallet_payment_receipt_seq FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE TABLE IF NOT EXISTS private.wallet_payment_receipts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
