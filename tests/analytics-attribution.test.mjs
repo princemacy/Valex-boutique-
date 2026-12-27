@@ -32,12 +32,13 @@ test("only allow-listed source and UTM attribution fields are persisted", () => 
 });
 
 test("server-side attribution rejects arbitrary routes and persistent visitor identifiers", () => {
-  assert.match(hardeningMigration, /p_ref is null or p_ref !~ '\^\[a-z0-9_-\]/);
-  assert.match(hardeningMigration, /p_visitor is null or p_visitor !~ '\^s_/);
-  assert.match(hardeningMigration, /v_raw !~ '\[@:\/?#\]'/);
-  assert.match(hardeningMigration, /v_raw !~ '\^\[\+0-9 \(\)\.-\]\{8,\}\$/);
-  assert.match(hardeningMigration, /revoke all on function public\.record_activity_attributed/);
-  assert.match(hardeningMigration, /grant execute .* to anon, authenticated/i);
+  assert.ok(hardeningMigration.includes("p_ref is null or p_ref !~ '^[a-z0-9_-]{1,60}$'"));
+  assert.ok(hardeningMigration.includes("p_visitor is null or p_visitor !~ '^s_[A-Za-z0-9-]{1,62}$'"));
+  assert.ok(hardeningMigration.includes("v_raw !~ '[@:/?#]'"));
+  assert.ok(hardeningMigration.includes("v_raw !~ '^[+0-9 ().-]{8,}$'"));
+  assert.ok(hardeningMigration.includes("v_raw !~ '[0-9]{8,}'"));
+  assert.ok(hardeningMigration.includes("revoke all on function public.record_activity_attributed"));
+  assert.ok(hardeningMigration.includes("grant execute on function public.record_activity_attributed(text,text,text,jsonb) to anon, authenticated"));
 });
 
 test("traffic aggregation is admin-only and returns grouped attribution, not raw visitor rows", () => {
