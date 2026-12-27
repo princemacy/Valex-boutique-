@@ -515,6 +515,15 @@ Deno.serve(async (req: Request) => {
       return json({ call: await snapshot(data) }, 200, origin);
     }
 
+    if (action === "failover") {
+      assertMember(call, actor.userId);
+      if (!["ringing", "accepted", "active", "switching"].includes(call.status)) {
+        return json({ error: "call_not_joinable" }, 409, origin);
+      }
+      const switched = await switchProvider(call, "provider_failure");
+      return json({ switch: switched }, switched.switched ? 200 : 503, origin);
+    }
+
     if (action === "join") {
       try {
         return json({ credentials: await joinCall(await getCall(call.id), actor) }, 200, origin);
