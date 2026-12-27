@@ -64,7 +64,7 @@ Deno.serve(async (req: Request) => {
 
   const { data: post, error: postError } = await admin
     .from("video_posts")
-    .select("id,user_id,storage_path,moderation_status")
+    .select("id,user_id,storage_path,moderation_status,moderation_categories")
     .eq("id", postId)
     .maybeSingle();
 
@@ -74,7 +74,17 @@ Deno.serve(async (req: Request) => {
     return json({ error: "unsupported_video_storage" }, 409);
   }
 
-  const upstream = await fetch(MAIN_ORIGIN + "/api/media/video/download", {
+  const isTechnicalReview = Array.isArray(post.moderation_categories) &&
+    post.moderation_categories.includes("technical_review");
+  const privatePendingPreview = post.moderation_status === "pending" ||
+    (post.moderation_status === "quarantined" && isTechnicalReview);
+  const publishedPreview = post.moderation_status === "published";
+  if (!privatePendingPreview && !publishedPreview) return json({ error: "video_not_previewable" }, 409);
+
+  const upstreamUrl = privatePendingPreview
+    ? MAIN_ORIGIN + "/api/media/video/download"
+    : MAIN_ORIGIN + "/media/videos/" + post.storage_path.split("/").map(encodeURIComponent).join("/");
+  const upstream = await fetch(upstreamUrl, privatePendingPreview ? {
     method: "POST",
     headers: {
       Authorization: "Bearer " + token,
@@ -82,10 +92,13 @@ Deno.serve(async (req: Request) => {
     },
     body: JSON.stringify({ postId }),
     signal: AbortSignal.timeout(45000),
+  } : {
+    method: "GET",
+    signal: AbortSignal.timeout(45000),
   });
 
   if (!upstream.ok || !upstream.body) {
-    return json({ error: "private_video_preview_unavailable" }, upstream.status === 403 ? 403 : 502);
+    return json({ error: privatePendingPreview ? "private_video_preview_unavailable" : "published_video_preview_unavailable" }, upstream.status === 403 ? 403 : 502);
   }
 
   const declaredLength = Number(upstream.headers.get("content-length") || 0);
@@ -99,10 +112,10 @@ Deno.serve(async (req: Request) => {
     return json({ error: "video_size_invalid" }, 413);
   }
 
-  const contentType = upstream.headers.get("content-type") || "video/mp4";
-  if (!contentType.toLowerCase().startsWith("video/") && contentType !== "application/octet-stream") {
-    return json({ error: "invalid_video_content_type" }, 415);
-  }
+  const extension = post.storage_path.split(".").pop()?.toLowerCase();
+  const fallbackType = extension === "webm" ? "video/webm" : extension === "mov" ? "video/quicktime" : "video/mp4";
+  const upstreamType = upstream.headers.get("content-type") || "";
+  const contentType = upstreamType.toLowerCase().startsWith("video/") ? upstreamType : fallbackType;
 
   return new Response(bytes, {
     status: 200,
