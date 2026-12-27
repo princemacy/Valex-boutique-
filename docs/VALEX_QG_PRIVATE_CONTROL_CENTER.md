@@ -32,3 +32,8 @@ La rubrique Partenaires intègre aussi les demandes, contre-propositions, renouv
 Le Worker privé est mis à jour par upload de module Cloudflare ; le déploiement du 27 décembre 2026 est confirmé à 100 % sur le domaine personnalisé. La fonction Edge `valex-qg-video-preview` est active avec `verify_jwt=true` et son propre contrôle `is_admin()`. Les migrations Supabase sont versionnées avec leurs identifiants distants. Le workflow privé `QG Worker checks` vérifie la syntaxe du module, du JavaScript HTML embarqué et la présence des routes/RPC attendues.
 
 Une recette visuelle dans le navigateur administrateur reste nécessaire pour confirmer les parcours interactifs sur un compte réel avec Cloudflare Access et MFA.
+
+
+## Évaluations de réception des commandes
+
+La section Commandes affiche aussi les évaluations de réception enregistrées après la livraison confirmée. La RPC dédiée retourne la note, le commentaire, la référence de commande, la boutique et l'auteur, après contrôle administrateur AAL2. La table privée n'est jamais interrogée directement depuis le navigateur.
