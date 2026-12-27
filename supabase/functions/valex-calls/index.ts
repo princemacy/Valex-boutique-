@@ -1,0 +1,570 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { AccessToken, LiveKitAPI } from "npm:livekit-server-sdk@2.21.0";
+import { RtcTokenBuilder, Role } from "npm:agora-token@2.0.7";
+import { PROVIDER_SECRET_KEYS, selectProviderChain, safeProviderError, validCallType } from "./core/policy.mjs";
+
+const URL = Deno.env.get("SUPABASE_URL") || "";
+const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+const PUBLIC = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY") || "";
+const ORIGINS = new Set(["https://valexboutique.store", "https://www.valexboutique.store"]);
+const cors = (origin: string | null) => ({
+  "Access-Control-Allow-Origin": origin && ORIGINS.has(origin) ? origin : "https://valexboutique.store",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Vary": "Origin",
+});
+const json = (data: unknown, status = 200, origin: string | null = null) =>
+  new Response(JSON.stringify(data), { status, headers: { ...cors(origin), "Content-Type": "application/json", "Cache-Control": "no-store" } });
+const admin = createClient(URL, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
+const iso = () => new Date().toISOString();
+const uuid = () => crypto.randomUUID();
+const safeText = (v: unknown, n = 100) => String(v ?? "").trim().slice(0, n);
+const validUuid = (v: unknown): v is string => typeof v === "string" &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
+
+type Actor = { userId: string; displayName: string; userClient: ReturnType<typeof createClient> };
+type ProviderRoom = { provider_id: string; room_id: string; room_url: string | null };
+
+async function authenticate(req: Request): Promise<Actor> {
+  const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
+  if (!token || !URL || !SERVICE || !PUBLIC) throw Object.assign(new Error("unauthorized"), { httpStatus: 401 });
+  const { data, error } = await admin.auth.getUser(token);
+  if (error || !data?.user) throw Object.assign(new Error("invalid_session"), { httpStatus: 401 });
+  const userClient = createClient(URL, PUBLIC, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: { Authorization: "Bearer " + token } },
+  });
+  const { data: profile, error: profileError } = await admin.from("profiles")
+    .select("first_name,last_name,username,is_blocked").eq("id", data.user.id).maybeSingle();
+  if (profileError || !profile || profile.is_blocked) throw Object.assign(new Error("account_unavailable"), { httpStatus: 403 });
+  const displayName = safeText([profile.first_name, profile.last_name].filter(Boolean).join(" ") || profile.username || "Membre VAlex");
+  return { userId: data.user.id, displayName, userClient };
+}
+
+async function loadSecrets() {
+  const names = Object.values(PROVIDER_SECRET_KEYS).flat();
+  const { data, error } = await admin.rpc("vault_get", { p_names: names });
+  if (error || !data || typeof data !== "object") throw new Error("provider_secret_store_unavailable");
+  return data as Record<string, string>;
+}
+
+async function loadProviderState() {
+  const month = new Date();
+  const monthStart = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth(), 1)).toISOString().slice(0, 10);
+  const [{ data: settings, error: settingsError }, { data: usage, error: usageError }] = await Promise.all([
+    admin.from("call_provider_settings").select("*").order("priority", { ascending: true }),
+    admin.from("call_usage_monthly").select("*").eq("month_start", monthStart),
+  ]);
+  if (settingsError || usageError) throw new Error("provider_state_read_failed");
+  const usageByProvider: Record<string, any> = {};
+  for (const row of usage || []) usageByProvider[row.provider_id] = row;
+  return { settings: settings || [], usageByProvider };
+}
+
+async function getChain(type: "audio" | "video", afterPriority = 0) {
+  const [state, secrets] = await Promise.all([loadProviderState(), loadSecrets()]);
+  return { secrets, state, chain: selectProviderChain({ ...state, secrets, callType: type, afterPriority }) };
+}
+
+function liveKitHost(value: string) {
+  const u = new URLConstructor(value);
+  if (u.protocol === "wss:") u.protocol = "https:";
+  if (u.protocol === "ws:") u.protocol = "http:";
+  if (!["https:", "http:"].includes(u.protocol)) throw new Error("livekit_host_invalid");
+  return u.origin;
+}
+function liveKitWsUrl(value: string) {
+  const u = new URLConstructor(value);
+  if (u.protocol === "https:") u.protocol = "wss:";
+  if (u.protocol === "http:") u.protocol = "ws:";
+  if (!["wss:", "ws:"].includes(u.protocol)) throw new Error("livekit_host_invalid");
+  return u.toString().replace(/\/$/, "");
+}
+const URLConstructor = URL;
+
+async function makeRoom(provider: string, secrets: Record<string, string>, roomKey = uuid()): Promise<ProviderRoom> {
+  if (provider === "cloudflare_realtimekit") {
+    const account = encodeURIComponent(secrets.cloudflare_realtime_account_id);
+    const app = encodeURIComponent(secrets.cloudflare_realtime_app_id);
+    const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + account + "/realtime/kit/" + app + "/meetings", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + secrets.cloudflare_realtime_api_token, "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "VAlex audio/video call" }),
+      signal: AbortSignal.timeout(12000),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || payload?.success !== true || !payload?.data?.id) {
+      throw Object.assign(new Error("cloudflare_meeting_create_failed"), { status: response.status });
+    }
+    return { provider_id: provider, room_id: String(payload.data.id), room_url: null };
+  }
+
+  if (provider === "livekit") {
+    const api = new LiveKitAPI({
+      host: liveKitHost(secrets.livekit_server_url),
+      apiKey: secrets.livekit_api_key,
+      secret: secrets.livekit_api_secret,
+    });
+    const name = "va-" + roomKey.replace(/-/g, "");
+    await api.room.createRoom({ name, emptyTimeout: 90, maxParticipants: 2 });
+    return { provider_id: provider, room_id: name, room_url: liveKitWsUrl(secrets.livekit_server_url) };
+  }
+
+  if (provider === "agora") {
+    return { provider_id: provider, room_id: "va-" + roomKey.replace(/-/g, ""), room_url: null };
+  }
+  throw new Error("provider_not_supported");
+}
+
+async function deactivateRoom(room: ProviderRoom, secrets: Record<string, string>) {
+  try {
+    if (room.provider_id === "cloudflare_realtimekit") {
+      await fetch("https://api.cloudflare.com/client/v4/accounts/" +
+        encodeURIComponent(secrets.cloudflare_realtime_account_id) + "/realtime/kit/" +
+        encodeURIComponent(secrets.cloudflare_realtime_app_id) + "/meetings/" +
+        encodeURIComponent(room.room_id), {
+          method: "PATCH",
+          headers: { Authorization: "Bearer " + secrets.cloudflare_realtime_api_token, "Content-Type": "application/json" },
+          body: JSON.stringify({ status: "INACTIVE" }),
+          signal: AbortSignal.timeout(8000),
+        });
+    } else if (room.provider_id === "livekit") {
+      const api = new LiveKitAPI({
+        host: liveKitHost(secrets.livekit_server_url),
+        apiKey: secrets.livekit_api_key,
+        secret: secrets.livekit_api_secret,
+      });
+      await api.room.deleteRoom(room.room_id);
+    }
+  } catch (_) { /* best-effort cleanup only */ }
+}
+
+async function event(callId: string | null, provider: string, kind: string, reason: string | null = null) {
+  try {
+    await admin.from("call_provider_events").insert({
+      call_id: callId, provider_id: provider, event_type: kind, reason_code: reason,
+    });
+  } catch (_) { /* telemetry never interrupts a call */ }
+}
+
+async function directPeer(threadId: string, actorId: string) {
+  const { data: thread, error: threadError } = await admin.from("chat_threads")
+    .select("id,kind").eq("id", threadId).maybeSingle();
+  if (threadError || !thread || thread.kind !== "direct") {
+    throw Object.assign(new Error("direct_conversation_required"), { httpStatus: 403 });
+  }
+  const { data: members, error } = await admin.from("chat_members")
+    .select("user_id,accepted,left_at").eq("thread_id", threadId);
+  if (error || !Array.isArray(members)) throw new Error("conversation_members_unavailable");
+  const active = members.filter((m) => m.left_at == null);
+  if (active.length !== 2 || !active.every((m) => m.accepted === true)) {
+    throw Object.assign(new Error("conversation_not_accepted"), { httpStatus: 403 });
+  }
+  const other = active.find((m) => m.user_id !== actorId);
+  if (!active.some((m) => m.user_id === actorId) || !other) {
+    throw Object.assign(new Error("conversation_access_denied"), { httpStatus: 403 });
+  }
+  const [{ data: a }, { data: b }, { data: otherProfile }] = await Promise.all([
+    admin.from("chat_blocks").select("blocker_id").eq("blocker_id", actorId).eq("blocked_id", other.user_id).maybeSingle(),
+    admin.from("chat_blocks").select("blocker_id").eq("blocker_id", other.user_id).eq("blocked_id", actorId).maybeSingle(),
+    admin.from("profiles").select("is_blocked").eq("id", other.user_id).maybeSingle(),
+  ]);
+  if (a || b || !otherProfile || otherProfile.is_blocked) {
+    throw Object.assign(new Error("calls_not_allowed_for_this_contact"), { httpStatus: 403 });
+  }
+  return other.user_id;
+}
+
+async function getCall(id: string) {
+  const { data, error } = await admin.from("call_sessions").select("*").eq("id", id).maybeSingle();
+  if (error || !data) throw Object.assign(new Error("call_not_found"), { httpStatus: 404 });
+  return data;
+}
+function assertMember(call: any, userId: string) {
+  if (call.created_by !== userId && call.target_user_id !== userId) {
+    throw Object.assign(new Error("call_access_denied"), { httpStatus: 403 });
+  }
+}
+
+async function snapshot(call: any) {
+  const ids = [call.created_by, call.target_user_id];
+  const [{ data: profiles }, { data: participants }] = await Promise.all([
+    admin.from("profiles").select("id,first_name,last_name,username,avatar_url").in("id", ids),
+    admin.from("call_participants").select("user_id,left_at,last_seen_at,provider_session_version").eq("call_id", call.id),
+  ]);
+  const byId = new Map((profiles || []).map((p: any) => [p.id, p]));
+  const show = (id: string) => {
+    const p: any = byId.get(id);
+    return p ? {
+      display_name: safeText([p.first_name, p.last_name].filter(Boolean).join(" ") || p.username || "Membre VAlex"),
+      avatar_url: p.avatar_url || null,
+    } : null;
+  };
+  return {
+    id: call.id, thread_id: call.thread_id, call_type: call.call_type, status: call.status,
+    provider_id: call.provider_id, provider_session_version: call.provider_session_version,
+    switch_count: call.switch_count, switch_reason: call.switch_reason, last_error_code: call.last_error_code,
+    created_by: call.created_by, target_user_id: call.target_user_id,
+    caller: show(call.created_by), target: show(call.target_user_id),
+    participants: (participants || []).map((p: any) => ({
+      user_id: p.user_id, connected: p.left_at == null && p.last_seen_at != null,
+      provider_session_version: p.provider_session_version,
+    })),
+    created_at: call.created_at, accepted_at: call.accepted_at, started_at: call.started_at,
+    ended_at: call.ended_at, expires_at: call.expires_at,
+  };
+}
+
+async function startCall(actor: Actor, body: any) {
+  const threadId = body?.thread_id;
+  const type = body?.call_type;
+  if (!validUuid(threadId) || !validCallType(type)) {
+    throw Object.assign(new Error("invalid_call_request"), { httpStatus: 400 });
+  }
+  const targetId = await directPeer(threadId, actor.userId);
+  const { chain, secrets } = await getChain(type);
+  if (!chain.length) throw Object.assign(new Error("no_free_provider_available"), { httpStatus: 503 });
+
+  let room: ProviderRoom | null = null;
+  let failedReason = "no_provider_accepted_request";
+  for (const provider of chain) {
+    try {
+      room = await makeRoom(provider.provider_id, secrets);
+      await event(null, provider.provider_id, "selected");
+      break;
+    } catch (error) {
+      failedReason = safeProviderError(error);
+      await event(null, provider.provider_id, "provider_failed", failedReason);
+    }
+  }
+  if (!room) throw Object.assign(new Error("providers_unavailable"), { httpStatus: 503 });
+
+  const { data: call, error } = await admin.from("call_sessions").insert({
+    thread_id: threadId, created_by: actor.userId, target_user_id: targetId,
+    call_type: type, status: "ringing", provider_id: room.provider_id,
+    provider_room_id: room.room_id, provider_room_url: room.room_url,
+    expires_at: new Date(Date.now() + 60000).toISOString(), last_activity_at: iso(),
+  }).select("*").single();
+
+  if (error || !call) {
+    await deactivateRoom(room, secrets);
+    if (error?.code === "23505") throw Object.assign(new Error("call_already_in_progress"), { httpStatus: 409 });
+    throw new Error("call_create_failed");
+  }
+  await event(call.id, room.provider_id, "call_started");
+  return await snapshot(call);
+}
+
+async function makeJoinCredentials(call: any, actor: Actor, secrets: Record<string, string>) {
+  const expires = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+
+  if (call.provider_id === "cloudflare_realtimekit") {
+    const account = encodeURIComponent(secrets.cloudflare_realtime_account_id);
+    const app = encodeURIComponent(secrets.cloudflare_realtime_app_id);
+    const old = await admin.from("call_participants").select("provider_participant_id")
+      .eq("call_id", call.id).eq("user_id", actor.userId)
+      .eq("provider_session_version", call.provider_session_version).maybeSingle();
+
+    let participantId = old.data?.provider_participant_id || null;
+    let token = "";
+    if (participantId) {
+      const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + account +
+        "/realtime/kit/" + app + "/meetings/" + encodeURIComponent(call.provider_room_id) +
+        "/participants/" + encodeURIComponent(participantId) + "/token", {
+          method: "POST",
+          headers: { Authorization: "Bearer " + secrets.cloudflare_realtime_api_token, "Content-Type": "application/json" },
+          body: JSON.stringify({ expires_on: expires }),
+          signal: AbortSignal.timeout(10000),
+        });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result?.success !== true || !result?.data?.token) {
+        throw Object.assign(new Error("cloudflare_participant_refresh_failed"), { status: response.status });
+      }
+      token = String(result.data.token);
+    } else {
+      const customId = call.id.replace(/-/g, "") + "-" + actor.userId.replace(/-/g, "").slice(0, 12) + "-" + call.provider_session_version;
+      const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + account +
+        "/realtime/kit/" + app + "/meetings/" + encodeURIComponent(call.provider_room_id) + "/participants", {
+          method: "POST",
+          headers: { Authorization: "Bearer " + secrets.cloudflare_realtime_api_token, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: actor.displayName, custom_participant_id: customId, preset_name: "group_call_host",
+            token: { expires_on: expires },
+          }),
+          signal: AbortSignal.timeout(10000),
+        });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result?.success !== true || !result?.data?.id || !result?.data?.token) {
+        throw Object.assign(new Error("cloudflare_participant_create_failed"), { status: response.status });
+      }
+      participantId = String(result.data.id);
+      token = String(result.data.token);
+    }
+    return { provider_id: call.provider_id, meeting_id: call.provider_room_id, participant_id: participantId, auth_token: token };
+  }
+
+  if (call.provider_id === "livekit") {
+    const access = new AccessToken(secrets.livekit_api_key, secrets.livekit_api_secret, {
+      identity: actor.userId, name: actor.displayName, ttl: "1h",
+    });
+    access.addGrant({ roomJoin: true, room: call.provider_room_id, canPublish: true, canSubscribe: true });
+    return {
+      provider_id: call.provider_id, server_url: call.provider_room_url,
+      room_name: call.provider_room_id, token: await access.toJwt(),
+    };
+  }
+
+  if (call.provider_id === "agora") {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(actor.userId));
+    const uid = new DataView(digest).getUint32(0, false) || 1;
+    const token = RtcTokenBuilder.buildTokenWithUid(
+      secrets.agora_app_id, secrets.agora_app_certificate, call.provider_room_id, uid, Role.PUBLISHER, 3600, 3600,
+    );
+    if (typeof token !== "string" || !token.startsWith("006")) throw new Error("agora_token_generation_failed");
+    return { provider_id: call.provider_id, app_id: secrets.agora_app_id, channel: call.provider_room_id, uid, token };
+  }
+  throw new Error("provider_not_supported");
+}
+
+async function markJoined(call: any, userId: string, participantId: string | null) {
+  const { error } = await admin.from("call_participants").upsert({
+    call_id: call.id, user_id: userId, provider_participant_id: participantId,
+    provider_session_version: call.provider_session_version,
+    connected_at: iso(), last_seen_at: iso(), left_at: null,
+  }, { onConflict: "call_id,user_id" });
+  if (error) throw new Error("call_participant_update_failed");
+
+  const { data: joined, error: joinedError } = await admin.from("call_participants")
+    .select("user_id").eq("call_id", call.id)
+    .eq("provider_session_version", call.provider_session_version).is("left_at", null);
+  if (joinedError) throw new Error("call_participant_state_failed");
+  if ((joined || []).length >= 2 && ["accepted", "switching"].includes(call.status)) {
+    const { error: activeError } = await admin.from("call_sessions").update({
+      status: "active", started_at: call.started_at || iso(),
+      last_accounted_at: iso(), last_activity_at: iso(),
+    }).eq("id", call.id).eq("provider_session_version", call.provider_session_version);
+    if (activeError) throw new Error("call_activation_failed");
+  }
+}
+
+async function joinCall(call: any, actor: Actor) {
+  assertMember(call, actor.userId);
+  if (call.status === "ringing" && call.created_by !== actor.userId) {
+    throw Object.assign(new Error("accept_call_before_joining"), { httpStatus: 409 });
+  }
+  if (!["ringing", "accepted", "switching", "active"].includes(call.status)) {
+    throw Object.assign(new Error("call_not_joinable"), { httpStatus: 409 });
+  }
+  const otherId = call.created_by === actor.userId ? call.target_user_id : call.created_by;
+  const [{ data: member }, { data: blockedA }, { data: blockedB }] = await Promise.all([
+    admin.from("chat_members").select("accepted,left_at").eq("thread_id", call.thread_id).eq("user_id", actor.userId).maybeSingle(),
+    admin.from("chat_blocks").select("blocker_id").eq("blocker_id", actor.userId).eq("blocked_id", otherId).maybeSingle(),
+    admin.from("chat_blocks").select("blocker_id").eq("blocker_id", otherId).eq("blocked_id", actor.userId).maybeSingle(),
+  ]);
+  if (!member || member.left_at != null || member.accepted !== true || blockedA || blockedB) {
+    throw Object.assign(new Error("call_access_revoked"), { httpStatus: 403 });
+  }
+  const secrets = await loadSecrets();
+  const credentials = await makeJoinCredentials(call, actor, secrets);
+  await markJoined(call, actor.userId, call.provider_id === "cloudflare_realtimekit" ? credentials.participant_id : null);
+  await event(call.id, call.provider_id, "participant_joined");
+  return { call_id: call.id, ...credentials, provider_session_version: call.provider_session_version };
+}
+
+async function switchProvider(call: any, reason: string) {
+  const state = await loadProviderState();
+  const currentPriority = Number(state.settings.find((row: any) => row.provider_id === call.provider_id)?.priority || 0);
+  const { secrets, chain } = await getChain(call.call_type, currentPriority);
+  const expectedVersion = Number(call.provider_session_version);
+  const reasonCode = reason === "quota" ? "quota_safety_threshold_reached" : "provider_connection_failed";
+
+  for (const candidate of chain) {
+    let room: ProviderRoom | null = null;
+    try {
+      room = await makeRoom(candidate.provider_id, secrets, call.id + "-" + (expectedVersion + 1));
+      const { data: updated, error } = await admin.from("call_sessions").update({
+        provider_id: room.provider_id, provider_room_id: room.room_id, provider_room_url: room.room_url,
+        provider_session_version: expectedVersion + 1,
+        switch_count: Number(call.switch_count || 0) + 1,
+        switch_reason: reasonCode, last_error_code: null,
+        status: "switching", last_accounted_at: iso(), last_activity_at: iso(),
+      }).eq("id", call.id).eq("provider_session_version", expectedVersion)
+        .eq("provider_id", call.provider_id)
+        .in("status", ["ringing", "accepted", "active", "switching"])
+        .select("*").maybeSingle();
+      if (error || !updated) {
+        await deactivateRoom(room, secrets);
+        return { switched: false, call: await snapshot(await getCall(call.id)), reason: "switch_already_handled" };
+      }
+      await admin.from("call_participants").update({ left_at: iso() })
+        .eq("call_id", call.id).lt("provider_session_version", expectedVersion + 1);
+      await event(call.id, candidate.provider_id, "provider_switched", reasonCode);
+      return { switched: true, call: await snapshot(updated) };
+    } catch (error) {
+      if (room) await deactivateRoom(room, secrets);
+      await event(call.id, candidate.provider_id, "provider_failed", safeProviderError(error));
+    }
+  }
+
+  const { data: failed } = await admin.from("call_sessions").update({
+    status: "failed", last_error_code: "no_free_fallback_provider",
+    switch_reason: reasonCode, ended_at: iso(), last_activity_at: iso(),
+  }).eq("id", call.id).eq("provider_session_version", expectedVersion)
+    .in("status", ["ringing", "accepted", "active", "switching"]).select("*").maybeSingle();
+  await event(call.id, call.provider_id, "provider_chain_exhausted", "no_free_fallback_provider");
+  return { switched: false, call: await snapshot(failed || await getCall(call.id)), reason: "no_free_fallback_provider" };
+}
+
+async function incoming(userId: string) {
+  const { data: expired } = await admin.from("call_sessions").update({
+    status: "missed", ended_at: iso(),
+  }).eq("target_user_id", userId).eq("status", "ringing").lte("expires_at", iso()).select("id");
+  const { data, error } = await admin.from("call_sessions").select("*")
+    .eq("target_user_id", userId).eq("status", "ringing").gt("expires_at", iso())
+    .order("created_at", { ascending: false }).limit(5);
+  if (error) throw new Error("incoming_calls_unavailable");
+  const calls = [];
+  for (const call of data || []) calls.push(await snapshot(call));
+  return { calls, expired_count: (expired || []).length };
+}
+
+async function mine(userId: string) {
+  const { data, error } = await admin.from("call_sessions").select("*")
+    .or("created_by.eq." + userId + ",target_user_id.eq." + userId)
+    .in("status", ["ringing", "accepted", "active", "switching"])
+    .order("created_at", { ascending: false }).limit(5);
+  if (error) throw new Error("active_calls_unavailable");
+  const calls = [];
+  for (const call of data || []) calls.push(await snapshot(call));
+  return { calls };
+}
+
+async function qgSnapshot(actor: Actor) {
+  const [{ data: isAdmin }, { data: aal }] = await Promise.all([
+    actor.userClient.rpc("is_admin"), actor.userClient.rpc("current_aal"),
+  ]);
+  if (isAdmin !== true || aal !== "aal2") throw Object.assign(new Error("admin_aal2_required"), { httpStatus: 403 });
+  const [{ data, error }, secrets] = await Promise.all([
+    actor.userClient.rpc("admin_call_provider_ops", { p_action: "snapshot" }),
+    loadSecrets(),
+  ]);
+  if (error || !data) throw new Error("qg_call_snapshot_unavailable");
+  return {
+    ...data,
+    providers: (data.providers || []).map((row: any) => ({
+      ...row,
+      credentials_ready: (PROVIDER_SECRET_KEYS[row.provider_id] || []).every((key) =>
+        typeof secrets[key] === "string" && secrets[key].trim().length > 0
+      ),
+      paid_calls_enabled: false,
+      monthly_spend_cap_usd: 0,
+    })),
+  };
+}
+
+Deno.serve(async (req: Request) => {
+  const origin = req.headers.get("origin");
+  if (req.method === "OPTIONS") {
+    if (origin && !ORIGINS.has(origin)) return json({ error: "origin_not_allowed" }, 403, origin);
+    return new Response(null, { status: 204, headers: cors(origin) });
+  }
+  if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405, origin);
+  if (origin && !ORIGINS.has(origin)) return json({ error: "origin_not_allowed" }, 403, origin);
+
+  try {
+    const actor = await authenticate(req);
+    const body = await req.json().catch(() => ({}));
+    const action = safeText(body?.action, 32);
+
+    if (action === "start") return json({ call: await startCall(actor, body) }, 201, origin);
+    if (action === "incoming") return json(await incoming(actor.userId), 200, origin);
+    if (action === "mine") return json(await mine(actor.userId), 200, origin);
+    if (action === "qg_snapshot") return json(await qgSnapshot(actor), 200, origin);
+
+    if (!validUuid(body?.call_id)) return json({ error: "invalid_call_id" }, 400, origin);
+    const call = await getCall(body.call_id);
+
+    if (action === "state") {
+      assertMember(call, actor.userId);
+      return json({ call: await snapshot(call) }, 200, origin);
+    }
+
+    if (action === "accept") {
+      if (call.target_user_id !== actor.userId || call.status !== "ringing" || Date.parse(call.expires_at) <= Date.now()) {
+        return json({ error: "call_not_available" }, 409, origin);
+      }
+      const { data, error } = await admin.from("call_sessions").update({
+        status: "accepted", accepted_at: iso(),
+        expires_at: new Date(Date.now() + 5 * 60000).toISOString(), last_activity_at: iso(),
+      }).eq("id", call.id).eq("status", "ringing").select("*").maybeSingle();
+      if (error || !data) return json({ error: "call_accept_failed" }, 409, origin);
+      return json({ call: await snapshot(data) }, 200, origin);
+    }
+
+    if (action === "decline") {
+      if (call.target_user_id !== actor.userId || call.status !== "ringing") return json({ error: "call_not_available" }, 409, origin);
+      const { data, error } = await admin.from("call_sessions").update({
+        status: "declined", ended_at: iso(), last_activity_at: iso(),
+      }).eq("id", call.id).eq("status", "ringing").select("*").maybeSingle();
+      if (error || !data) return json({ error: "call_decline_failed" }, 409, origin);
+      return json({ call: await snapshot(data) }, 200, origin);
+    }
+
+    if (action === "join") {
+      try {
+        return json({ credentials: await joinCall(await getCall(call.id), actor) }, 200, origin);
+      } catch (providerError) {
+        const reason = safeProviderError(providerError);
+        if (["provider_credentials_rejected", "provider_unavailable", "provider_capacity_exhausted"].includes(reason)) {
+          const switched = await switchProvider(await getCall(call.id), "provider_failure");
+          return json({ switch: switched, retry_after_switch: switched.switched }, switched.switched ? 202 : 503, origin);
+        }
+        throw providerError;
+      }
+    }
+
+    if (action === "heartbeat") {
+      assertMember(call, actor.userId);
+      const { data, error } = await admin.rpc("call_service_account_usage", {
+        p_call_id: call.id, p_actor_id: actor.userId,
+      });
+      if (error) throw new Error("call_usage_accounting_failed");
+      if (data?.switch_required) {
+        const switched = await switchProvider(await getCall(call.id), "quota");
+        return json({ heartbeat: data, switch: switched }, 200, origin);
+      }
+      return json({ heartbeat: data }, 200, origin);
+    }
+
+    if (action === "end" || action === "leave") {
+      assertMember(call, actor.userId);
+      const { data, error } = await admin.from("call_sessions").update({
+        status: "ended", ended_at: iso(), last_activity_at: iso(),
+      }).eq("id", call.id).in("status", ["ringing", "accepted", "active", "switching"])
+        .select("*").maybeSingle();
+      await admin.from("call_participants").update({ left_at: iso() }).eq("call_id", call.id);
+      if (error) throw new Error("call_end_failed");
+      const secrets = await loadSecrets().catch(() => ({} as Record<string, string>));
+      if (call.provider_id && call.provider_room_id) {
+        await deactivateRoom({
+          provider_id: call.provider_id, room_id: call.provider_room_id, room_url: call.provider_room_url,
+        }, secrets);
+      }
+      return json({ call: await snapshot(data || await getCall(call.id)) }, 200, origin);
+    }
+
+    return json({ error: "unknown_action" }, 400, origin);
+  } catch (error) {
+    const status = Number((error as any)?.httpStatus || 500);
+    const code = safeText((error as Error)?.message || "call_service_error", 100);
+    const known = new Set([
+      "unauthorized", "invalid_session", "account_unavailable", "direct_conversation_required",
+      "conversation_not_accepted", "conversation_access_denied", "calls_not_allowed_for_this_contact",
+      "invalid_call_request", "no_free_provider_available", "providers_unavailable",
+      "call_already_in_progress", "call_not_found", "call_access_denied", "call_not_joinable",
+      "accept_call_before_joining", "call_access_revoked", "admin_aal2_required",
+    ]);
+    return json({ error: known.has(code) ? code : "call_service_error" }, status, origin);
+  }
+});
