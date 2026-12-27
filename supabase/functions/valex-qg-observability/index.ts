@@ -393,7 +393,7 @@ async function aiHealth(userClient: any) {
     configured: Boolean(secrets.cloudflare_token_3 || secrets.cloudflare_token),
     credential_slots: 0, extra_credential_slots: 0, in_router: false,
     status: "via_cloudflare_workers_ai", quota_status: "not_exposed",
-    live_checked: false, http_status: null, model_count: null, models: [],
+    free_model_quota_status: "not_exposed", live_checked: false, http_status: null, model_count: null, models: [],
     calls_30d: null, failures_30d: null, last_used: null, quota: null,
   });
   providers.push({
@@ -401,7 +401,7 @@ async function aiHealth(userClient: any) {
     configured: Boolean(secrets.cloudflare_token_3 || secrets.cloudflare_token),
     credential_slots: 0, extra_credential_slots: 0, in_router: false,
     status: "via_cloudflare_workers_ai", quota_status: "not_exposed",
-    live_checked: false, http_status: null, model_count: null, models: [],
+    free_model_quota_status: "not_exposed", live_checked: false, http_status: null, model_count: null, models: [],
     calls_30d: null, failures_30d: null, last_used: null, quota: null,
   });
 
