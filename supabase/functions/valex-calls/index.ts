@@ -4,7 +4,7 @@ import { AccessToken, LiveKitAPI } from "npm:livekit-server-sdk@2.21.0";
 import { RtcTokenBuilder, Role } from "npm:agora-token@2.0.7";
 import { PROVIDER_SECRET_KEYS, selectProviderChain, safeProviderError, validCallType } from "./core/policy.mjs";
 
-const URL = Deno.env.get("SUPABASE_URL") || "";
+const PROJECT_URL = Deno.env.get("SUPABASE_URL") || "";
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const PUBLIC = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY") || "";
 const ORIGINS = new Set(["https://valexboutique.store", "https://www.valexboutique.store"]);
@@ -16,7 +16,7 @@ const cors = (origin: string | null) => ({
 });
 const json = (data: unknown, status = 200, origin: string | null = null) =>
   new Response(JSON.stringify(data), { status, headers: { ...cors(origin), "Content-Type": "application/json", "Cache-Control": "no-store" } });
-const admin = createClient(URL, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
+const admin = createClient(PROJECT_URL, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
 const iso = () => new Date().toISOString();
 const uuid = () => crypto.randomUUID();
 const safeText = (v: unknown, n = 100) => String(v ?? "").trim().slice(0, n);
@@ -28,10 +28,10 @@ type ProviderRoom = { provider_id: string; room_id: string; room_url: string | n
 
 async function authenticate(req: Request): Promise<Actor> {
   const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
-  if (!token || !URL || !SERVICE || !PUBLIC) throw Object.assign(new Error("unauthorized"), { httpStatus: 401 });
+  if (!token || !PROJECT_URL || !SERVICE || !PUBLIC) throw Object.assign(new Error("unauthorized"), { httpStatus: 401 });
   const { data, error } = await admin.auth.getUser(token);
   if (error || !data?.user) throw Object.assign(new Error("invalid_session"), { httpStatus: 401 });
-  const userClient = createClient(URL, PUBLIC, {
+  const userClient = createClient(PROJECT_URL, PUBLIC, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { headers: { Authorization: "Bearer " + token } },
   });
@@ -68,7 +68,7 @@ async function getChain(type: "audio" | "video", afterPriority = 0) {
 }
 
 function liveKitHost(value: string) {
-  const u = new URLConstructor(value);
+  const u = new URL(value);
   if (u.protocol === "wss:") u.protocol = "https:";
   if (u.protocol === "ws:") u.protocol = "http:";
   if (!["https:", "http:"].includes(u.protocol)) throw new Error("livekit_host_invalid");
@@ -81,7 +81,6 @@ function liveKitWsUrl(value: string) {
   if (!["wss:", "ws:"].includes(u.protocol)) throw new Error("livekit_host_invalid");
   return u.toString().replace(/\/$/, "");
 }
-const URLConstructor = URL;
 
 async function makeRoom(provider: string, secrets: Record<string, string>, roomKey = uuid()): Promise<ProviderRoom> {
   if (provider === "cloudflare_realtimekit") {
