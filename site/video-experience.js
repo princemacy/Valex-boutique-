@@ -556,8 +556,9 @@
   }
 
   V.profile = async function videoExperienceProfile(id) {
-    const result = await originalProfile.call(this, id);
     const routeToken = location.hash;
+    const result = await originalProfile.call(this, id);
+    if (location.hash !== routeToken) return result;
     const state = APP.getState();
     const user = state && state.user;
     const identifier = (!id || id === "me") && user ? user.id : String(id || "");
