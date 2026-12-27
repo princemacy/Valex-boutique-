@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 const extended = readFileSync(new URL("../supabase/migrations/20261227043858_qg_extended_control_center_20261227.sql", import.meta.url), "utf8");
 const moderation = readFileSync(new URL("../supabase/migrations/20261227044042_qg_moderation_actions_20261227.sql", import.meta.url), "utf8");
 const ambassadorTerms = readFileSync(new URL("../supabase/migrations/20261227045038_qg_ambassador_terms_audit_20261227.sql", import.meta.url), "utf8");
+const videoGuard = readFileSync(new URL("../supabase/migrations/20261227051630_qg_video_publication_requires_r2.sql", import.meta.url), "utf8");
 
 test("QG extended snapshot is limited to an administrator with the server-side MFA gate", () => {
   assert.match(extended, /public\.is_admin\(\) IS NOT TRUE/);
@@ -49,8 +50,12 @@ test("QG API integration inventory never returns private key hashes or secrets",
 test("QG report and video decisions are admin-only, constrained and audited", () => {
   assert.match(moderation, /public\.is_admin\(\) IS NOT TRUE/);
   assert.match(moderation, /p_status NOT IN \('reviewed','dismissed'\)/);
-  assert.match(moderation, /p_status NOT IN \('published','rejected','quarantined'\)/);
-  assert.match(moderation, /Une justification est obligatoire/);
+  assert.match(videoGuard, /p_status NOT IN \('rejected','quarantined'\)/);
+  assert.match(videoGuard, /publication directe interdite/);
+  assert.match(videoGuard, /moderation_categories @> jsonb_build_array\('technical_review'\)/);
+  assert.match(videoGuard, /'publicly_published',false/);
+  assert.doesNotMatch(videoGuard, /p_status\s*=\s*'published'/);
+  assert.match(videoGuard, /Une justification de trois caractères minimum est obligatoire/);
   assert.match(moderation, /public\.record_admin_log/);
   assert.match(moderation, /REVOKE ALL ON FUNCTION public\.admin_qg_chat_report_decide/);
   assert.match(moderation, /REVOKE ALL ON FUNCTION public\.admin_qg_video_decide/);
