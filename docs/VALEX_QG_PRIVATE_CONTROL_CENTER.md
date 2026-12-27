@@ -37,3 +37,22 @@ Une recette visuelle dans le navigateur administrateur reste nécessaire pour co
 ## Évaluations de réception des commandes
 
 La section Commandes affiche aussi les évaluations de réception enregistrées après la livraison confirmée. La RPC dédiée retourne la note, le commentaire, la référence de commande, la boutique et l'auteur, après contrôle administrateur AAL2. La table privée n'est jamais interrogée directement depuis le navigateur.
+
+
+## Visiteurs, trafic et provenance
+
+La rubrique « Visiteurs & trafic » combine Cloudflare Analytics et les événements first-party VAlex. Cloudflare fournit les requêtes entrantes, les visites estimées, le volume transféré, les pays, catégories d'appareils, navigateurs, systèmes et pages HTTP. `requestSource=eyeball` ne signifie pas « humains uniquement » : certains robots et crawlers peuvent être inclus. Les visites Cloudflare ne sont pas des personnes uniques.
+
+Les sources, domaines référents et campagnes/canaux UTM VAlex proviennent d'une collecte facultative, activée uniquement après acceptation du consentement analytics. L'identifiant de session est temporaire (`sessionStorage`) et effacé lors de la révocation. Aucun IP, user-agent ou URL complète n'est persisté dans les événements d'attribution. Les anciens événements ne peuvent pas être enrichis rétroactivement avec des référents ou des UTM manquants.
+
+La fonction `admin_qg_activity_traffic` agrège les données côté SQL sous contrôle AAL2 ; elle ne retourne pas les lignes brutes au navigateur.
+
+## Fournisseurs IA et quotas
+
+La fonction Edge `valex-qg-observability` fournit les vues de trafic et de santé IA. Elle vérifie l'origine QG, le JWT, le rôle administrateur et AAL2 ; les secrets sont lus côté serveur depuis Vault et ne sont jamais transmis au navigateur.
+
+Le tableau IA distingue les familles et les catégories de services, les clés actives/auxiliaires, les fournisseurs réellement testés, les modèles visibles, l'utilisation consignées dans `ai_log`, les échecs, la dernière utilisation et les quotas. L'absence de journal d'utilisation est signalée comme « non journalisé » ; un quota externe non disponible par API est « non exposé », jamais inventé.
+
+Les limites internes mesurées par VAlex sont : Gemini Vision 40/minute, Pixabay 80/minute, Serper/Google Images 30/minute, découverte d'images 12/utilisateur/jour, et compteur quotidien partagé Bria/FLUX avec des plafonds d'action distincts. Les quotas internes ne sont pas des crédits des fournisseurs.
+
+Pour OpenRouter, le QG sépare le plafond de dépense de la clé, le budget effectif et le quota des modèles gratuits. `GET /api/v1/key` retourne l'usage et les plafonds de la clé, pas le solde total du compte ; le solde global exige une clé de gestion et `GET /api/v1/credits`. Voir la documentation officielle [OpenRouter — limites et crédits](https://openrouter.ai/docs/api_reference/limits).
