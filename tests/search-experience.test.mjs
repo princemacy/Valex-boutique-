@@ -85,11 +85,27 @@ test("les images des cartes de produits et de vidéos gardent une taille réguli
   assert.match(css, /\.search-video-card__media\{[^}]*aspect-ratio:3\/4/);
 });
 
-test("le tri et les filtres restent entièrement visibles sans chevaucher les résultats", () => {
-  assert.match(css, /#lbar\.lbar\{[^}]*flex-wrap:wrap[^}]*overflow:visible!important/);
-  assert.match(css, /#lbar details\.sortsel\[open\]\{z-index:100!important\}/);
-  assert.match(css, /#lbar details\.sortsel>summary\{[^}]*min-height:42px/);
-  assert.match(css, /#lst\{position:relative;z-index:0;clear:both/);
+test("le tri reste accessible dans le bouton unique Trier et filtrer", () => {
+  const listingStart=html.indexOf("async _listing(o){");
+  const listingEnd=html.indexOf("\n  async rayon(slug){",listingStart);
+  assert.ok(listingStart>=0&&listingEnd>listingStart);
+  const listing=html.slice(listingStart,listingEnd);
+  const barStart=listing.indexOf("const paintBar=()=>");
+  const sheetStart=listing.indexOf("function sheet(){");
+  const sheetEnd=listing.indexOf("o.setSub=s=>",sheetStart);
+  const paintBar=listing.slice(barStart,sheetStart);
+  const filterSheet=listing.slice(sheetStart,sheetEnd);
+  assert.match(paintBar,/id="fBtn"/);
+  assert.match(paintBar,/Trier et filtrer/);
+  assert.doesNotMatch(paintBar,/details class="sortsel"|data-sort/);
+  assert.match(filterSheet,/title:'Trier et filtrer'/);
+  assert.match(filterSheet,/id="fSort"/);
+  assert.match(filterSheet,/SORTS\.map/);
+  assert.match(filterSheet,/f\.sort=\$\('#fSort'\)\.value/);
+  assert.match(filterSheet,/f\.sort='pert'/);
+  assert.match(css,/#lbar #fBtn/);
+  assert.match(css,/#lbar\.lbar\{[^}]*flex-wrap:wrap[^}]*overflow:visible!important/);
+  assert.match(css,/#lst\{position:relative;z-index:0;clear:both/);
 });
 
 test("la recherche conserve une grille produit régulière sans recharger les anciennes cartes", () => {

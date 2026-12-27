@@ -5460,13 +5460,8 @@ Object.assign(V,{
     const activeCount=()=>['min','max','city','aud','minRating'].filter(k=>f[k]).length+
       ['promo','stock','verified','badged','video','bundle','delivery24','delivery48','freeDelivery'].filter(k=>f[k]).length;
     const paintBar=()=>{
-      const n=activeCount(),selectedSort=(SORTS.find(x=>x[0]===f.sort)||SORTS[0])[1];
-      $('#lbar').innerHTML='<details class="sortsel" style="position:relative;display:inline-block;z-index:20">'+
-        '<summary style="cursor:pointer;list-style:none;padding:9px 11px;border:1px solid var(--line);border-radius:999px;background:var(--surface,#fff);color:var(--ink);font-weight:600">'+
-        ico('trend',2)+esc(selectedSort)+' '+ico('chev',2)+'</summary>'+
-        '<div style="position:absolute;left:0;top:calc(100% + 6px);z-index:80;min-width:218px;max-height:min(62vh,420px);overflow-y:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:12px;background:#fff;box-shadow:0 12px 32px rgba(0,0,0,.16)">'+
-        SORTS.map(([k,l])=>'<button type="button" data-sort="'+attr(k)+'" aria-pressed="'+(k===f.sort)+'" style="display:block;width:100%;text-align:left;padding:11px 13px;border:0;border-bottom:1px solid var(--line);background:'+(k===f.sort?'#f3f3f3':'#fff')+';font:inherit;color:#222">'+(k===f.sort?'✓ ':'')+esc(l)+'</button>').join('')+'</div></details>'+
-        '<button class="chip'+(n?' on':'')+'" id="fBtn">'+ico('filter',2)+'Filtres'+(n?' ('+n+')':'')+'</button>'+
+      const n=activeCount();
+      $('#lbar').innerHTML='<button class="chip'+(n?' on':'')+'" id="fBtn">'+ico('filter',2)+'Trier et filtrer'+(n?' ('+n+')':'')+'</button>'+
         (f.promo?'<button class="chip on" data-rm="promo">En promo ×</button>':'')+
         (f.stock?'<button class="chip on" data-rm="stock">Disponible ×</button>':'')+
         (f.verified?'<button class="chip on" data-rm="verified">Boutique vérifiée ×</button>':'')+
@@ -5476,7 +5471,6 @@ Object.assign(V,{
         (f.freeDelivery?'<button class="chip on" data-rm="freeDelivery">Livraison gratuite ×</button>':'')+
         (f.video?'<button class="chip on" data-rm="video">Avec vidéo ×</button>':'')+
         (f.bundle?'<button class="chip on" data-rm="bundle">Offres par lot ×</button>':'');
-      $$('#lbar [data-sort]').forEach(b=>b.onclick=()=>{f.sort=b.dataset.sort;save();run();});
       $('#fBtn').onclick=sheet;
       $$('#lbar [data-rm]').forEach(b=>b.onclick=()=>{f[b.dataset.rm]=false;save();run();});
     };
@@ -5578,8 +5572,11 @@ Object.assign(V,{
     }
     function sheet(){
       const cities=Array.from(new Set(Object.values(DEPTS).flat())).sort();
-      ask({title:'Filtres',ok:'Voir les résultats',cancel:'Tout effacer',body:
+      ask({title:'Trier et filtrer',ok:'Voir les résultats',cancel:'Tout effacer',body:
         '<div style="max-height:min(68vh,560px);overflow-y:auto;overscroll-behavior:contain;padding:2px 5px 8px 0">'+
+        '<div class="field"><label for="fSort">Trier par</label><select id="fSort">'+
+        SORTS.map(([k,l])=>'<option value="'+attr(k)+'"'+(k===f.sort?' selected':'')+'>'+esc(l)+'</option>').join('')+
+        '</select></div>'+
         '<div class="row2"><div class="field"><label for="fMin">Prix minimum (GDS)</label><input type="number" min="0" id="fMin" inputmode="numeric" value="'+esc(f.min)+'"></div>'+
         '<div class="field"><label for="fMax">Prix maximum (GDS)</label><input type="number" min="0" id="fMax" inputmode="numeric" value="'+esc(f.max)+'"></div></div>'+
         '<div class="field"><label for="fAud">Public</label><select id="fAud"><option value="">Tout le monde</option>'+
@@ -5602,12 +5599,12 @@ Object.assign(V,{
         '<label class="check" style="margin-top:8px"><input type="checkbox" id="fBundle"'+(f.bundle?' checked':'')+'> <span>Offres par lot de 3 ou 12</span></label></div>'
       }).then(yes=>{
         if(yes){
-          f.min=$('#fMin').value;f.max=$('#fMax').value;f.aud=$('#fAud').value;f.city=$('#fCity').value;f.minRating=$('#fRating').value;
+          f.sort=$('#fSort').value;f.min=$('#fMin').value;f.max=$('#fMax').value;f.aud=$('#fAud').value;f.city=$('#fCity').value;f.minRating=$('#fRating').value;
           f.promo=$('#fPromo').checked;f.stock=$('#fStock').checked;f.verified=$('#fVerified').checked;f.badged=$('#fBadged').checked;
           f.delivery24=$('#fDelivery24').checked;f.delivery48=$('#fDelivery48').checked;f.freeDelivery=$('#fFreeDelivery').checked;
           f.video=$('#fVideo').checked;f.bundle=$('#fBundle').checked;
         }else{
-          f.min='';f.max='';f.aud='';f.city='';f.minRating='';f.promo=false;f.stock=false;f.verified=false;f.badged=false;
+          f.sort='pert';f.min='';f.max='';f.aud='';f.city='';f.minRating='';f.promo=false;f.stock=false;f.verified=false;f.badged=false;
           f.delivery24=false;f.delivery48=false;f.freeDelivery=false;f.video=false;f.bundle=false;
         }
         save();run();
