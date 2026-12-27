@@ -95,10 +95,10 @@
     }).then(() => {}).catch(() => {});
   }
   function pageEvent() {
+    recordFirstPartyVisit();
     if (!analytics || !logEvent) return;
     const route = routeName();
     logEvent(analytics, 'screen_view', { screen_name: route, page_title: 'VAlex Boutique' });
-    recordFirstPartyVisit();
   }
   async function startCollection() {
     if (initPromise) return initPromise;
@@ -120,7 +120,6 @@
         }});
         setAnalyticsCollectionEnabled(analytics, true);
         pageEvent();
-        window.addEventListener('hashchange', pageEvent);
       } catch (err) {
         initPromise = null;
         console.warn('[VAlex Analytics] initialisation différée/indisponible', err && err.message ? err.message : '');
@@ -131,6 +130,10 @@
   function applyChoice(value) {
     const accepted = value === 'accepted';
     saveChoice(accepted ? 'accepted' : 'rejected');
+    if (!accepted) {
+      lastRecordedRoute = '';
+      try { sessionStorage.removeItem('valex.analytics.session.v1'); } catch (_) {}
+    }
     if (analytics && setAnalyticsCollectionEnabled && setConsent) {
       setConsent(accepted ? GRANTED : DENIED);
       setAnalyticsCollectionEnabled(analytics, accepted);
@@ -185,6 +188,7 @@
     view.appendChild(box);
   }
 
+  window.addEventListener('hashchange', pageEvent);
   window.VAlexAnalytics = {
     openSettings: () => renderBanner(true),
     setConsent: (accepted) => applyChoice(accepted ? 'accepted' : 'rejected'),
