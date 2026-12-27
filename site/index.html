@@ -5385,7 +5385,7 @@ Object.assign(V,{
           return;
         }
         const firstRows=await fetchCatalog(Object.assign({},fallbackQuery,{limit:12,offset:0}));
-        list=await filterFallbackRows(firstRows);
+        list=firstRows;
         nextPageLoader=async(offset,limit)=>{
           const raw=await fetchCatalog(Object.assign({},fallbackQuery,{limit,offset}));
           return {rows:await filterFallbackRows(raw),nextOffset:offset+raw.length,done:raw.length<limit};
