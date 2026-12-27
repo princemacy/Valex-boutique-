@@ -1224,14 +1224,14 @@ function warmProductFromTarget(event){
 document.addEventListener('pointerover',warmProductFromTarget,{passive:true});
 document.addEventListener('focusin',warmProductFromTarget);
 document.addEventListener('touchstart',warmProductFromTarget,{passive:true});
-function mountProgressiveProducts(host,initialRows,query,routeToken,transformRows,fetchPage,renderBatch){
+function mountProgressiveProducts(host,initialRows,query,routeToken,transformRows,fetchPage,renderBatch,initialDone){
   if(!host)return;
   if(host.__vaCatalogObserver)host.__vaCatalogObserver.disconnect();
   const PAGE_SIZE=12,token=(host.__vaCatalogToken||0)+1;
   host.__vaCatalogToken=token;
   const valid=()=>host.isConnected&&host.__vaCatalogToken===token&&location.hash===routeToken;
   const sortRows=rows=>transformRows?transformRows(rows.slice()):rows.slice();
-  let offset=initialRows.length,prefetched=[],pending=null,finished=initialRows.length<PAGE_SIZE,busy=false;
+  let offset=initialRows.length,prefetched=[],pending=null,finished=initialDone===true||(!fetchPage&&initialRows.length<PAGE_SIZE),busy=false;
   host.innerHTML='<div data-va-catalog-results></div><div class="va-catalog-more" data-va-catalog-more aria-live="polite"></div>';
   const resultsNode=host.querySelector('[data-va-catalog-results]'),moreNode=host.querySelector('[data-va-catalog-more]');
   if(!renderBatch)resultsNode.innerHTML='<div class="pgrid" data-va-catalog-grid></div>';
@@ -1333,7 +1333,7 @@ function mountCachedProgressiveProducts(host,rows,routeToken,transformRows){
     loaded+=page.length;
     return {rows:page,nextOffset:loaded,done:remaining.length===0};
   };
-  mountProgressiveProducts(host,first,{},routeToken,null,fetchPage);
+  mountProgressiveProducts(host,first,{},routeToken,null,fetchPage,null,sorted.length<=12);
 }
 function pcard(p,i){
   const cover=prodImg(p.cover_path);
