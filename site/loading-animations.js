@@ -130,37 +130,9 @@
     requestAnimationFrame(() => {
       if (token === pageLoaderToken) loader.classList.add("is-visible");
     });
-    // A broken third-party section must never leave the overlay stuck forever.
-    pageLoaderFailsafe = window.setTimeout(() => hidePageLoader(token), 12000);
-    const view = document.getElementById("view");
-    disconnectPageLoaderObserver();
-    if (view) {
-      let sawViewChange = false;
-      pageLoaderObserver = new MutationObserver((records) => {
-        if (token !== pageLoaderToken || !view.children.length) return;
-        if (records.some(record => record.type === "childList")) sawViewChange = true;
-        if (!sawViewChange) return;
-        const pending = view.querySelector(".sk, .spin, [aria-busy='true']");
-        if (pending) {
-          window.clearTimeout(pageLoaderTimer);
-          return;
-        }
-        window.clearTimeout(pageLoaderTimer);
-        pageLoaderTimer = window.setTimeout(() => hidePageLoader(token), 220);
-      });
-      pageLoaderObserver.observe(view, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: ["class", "aria-busy", "hidden"]
-      });
-      // External section modules can render outside #view; retain a bounded fallback.
-      pageLoaderTimer = window.setTimeout(() => {
-        if (token === pageLoaderToken && !sawViewChange) hidePageLoader(token);
-      }, 4000);
-    } else {
-      pageLoaderTimer = window.setTimeout(() => hidePageLoader(token), 500);
-    }
+    // The branded transition is brief; the page-specific skeleton owns the rest of the load.
+    pageLoaderTimer = window.setTimeout(() => hidePageLoader(token), 520);
+    pageLoaderFailsafe = window.setTimeout(() => hidePageLoader(token), 5000);
     return token;
   }
 
