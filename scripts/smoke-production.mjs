@@ -419,20 +419,23 @@ async function checkNavigationRaceWithSlowNetwork(browser) {
       "Mes commandes should issue the orders request before leaving; state=" +
       JSON.stringify(requestResult.state || {}) + "; Supabase requests=" +
       observedRequests.join(" | "));
-    await page.locator("#view .sk-order-list").waitFor({ state: "attached", timeout: 10000 });
+    await page.locator("#view .sk-order-list").waitFor({ state: "attached", timeout: 6000 });
     await page.waitForFunction(() => {
       const loader = document.getElementById("vaPageLoader");
       return !loader || !loader.classList.contains("is-visible");
-    }, null, { timeout: 5000 });
+    }, null, { timeout: 3000 });
 
     const loadingState = await page.evaluate(() => ({
+      hash: location.hash,
       pageLoaderVisible: Boolean(document.getElementById("vaPageLoader")?.classList.contains("is-visible")),
       pageSkeletonVisible: Boolean(document.querySelector("#view .sk-order-list")),
+      viewText: document.querySelector("#view")?.innerText?.slice(0, 220) || "",
+      modalVisible: Boolean(document.querySelector("#modal.on")),
     }));
     assert.equal(loadingState.pageLoaderVisible, false,
-      "the short navigation animation should hand over to the page skeleton");
+      "the short navigation animation should hand over to the page skeleton: " + JSON.stringify(loadingState));
     assert.equal(loadingState.pageSkeletonVisible, true,
-      "the orders skeleton should remain while the slow orders request is pending");
+      "the orders skeleton should remain while the slow orders request is pending: " + JSON.stringify(loadingState));
 
     const privacyChoice = page.locator('#va-analytics-consent [data-choice="rejected"]');
     if (await privacyChoice.count()) {
