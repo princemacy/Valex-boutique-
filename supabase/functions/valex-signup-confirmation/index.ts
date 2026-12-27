@@ -186,7 +186,7 @@ Deno.serve(async (req: Request) => {
 
   const action = typeof body.action === "string" ? body.action : "";
 
-  if (action === "issue") {
+  if (action === "signup" || action === "resend") {
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
     const password = typeof body.password === "string" ? body.password : "";
     if (!validEmail(email) || password.length < 8 || password.length > 128) {
@@ -206,15 +206,17 @@ Deno.serve(async (req: Request) => {
         }, 429);
       }
 
-      const userMetadata = metadataFrom(body.user_metadata, email);
-      // Admin creation deliberately leaves the email unconfirmed. The only
-      // activation path is the one-time code delivered by Brevo below.
-      await db.auth.admin.createUser({
-        email,
-        password,
-        email_confirm: false,
-        user_metadata: userMetadata,
-      });
+      if (action === "signup") {
+        const userMetadata = metadataFrom(body.user_metadata, email);
+        // Admin creation deliberately leaves the email unconfirmed. The only
+        // activation path is the one-time code delivered by Brevo below.
+        await db.auth.admin.createUser({
+          email,
+          password,
+          email_confirm: false,
+          user_metadata: userMetadata,
+        });
+      }
 
       const code = randomCode();
       const { data: rows, error: storeError } = await db.rpc(
