@@ -97,17 +97,24 @@ begin
     if v_delta > 0 then
       insert into public.call_usage_monthly (
         provider_id, month_start, audio_participant_seconds,
-        video_participant_seconds, combined_participant_seconds
+        video_participant_seconds, combined_participant_seconds,
+        downstream_bytes
       ) values (
         v_call.provider_id, v_month,
         case when v_call.call_type = 'audio' then v_delta else 0 end,
         case when v_call.call_type = 'video' then v_delta else 0 end,
-        v_delta
+        v_delta,
+        case
+          when v_call.provider_id = 'livekit' and v_call.call_type = 'video' then v_delta * 312500
+          when v_call.provider_id = 'livekit' and v_call.call_type = 'audio' then v_delta * 8000
+          else 0
+        end
       )
       on conflict (provider_id,month_start) do update set
         audio_participant_seconds = public.call_usage_monthly.audio_participant_seconds + excluded.audio_participant_seconds,
         video_participant_seconds = public.call_usage_monthly.video_participant_seconds + excluded.video_participant_seconds,
         combined_participant_seconds = public.call_usage_monthly.combined_participant_seconds + excluded.combined_participant_seconds,
+        downstream_bytes = public.call_usage_monthly.downstream_bytes + excluded.downstream_bytes,
         updated_at = v_now;
     end if;
   end if;
@@ -154,7 +161,17 @@ begin
     v_limit := floor(v_setting.free_combined_participant_seconds * v_setting.safety_percent / 100);
   end if;
 
-  if v_limit <= 0 or v_used >= v_limit then
+  if v_setting.free_downstream_bytes > 0
+     and v_depleted is not true then
+    v_depleted := v_depleted or (
+      coalesce((
+        select downstream_bytes from public.call_usage_monthly
+        where provider_id = v_call.provider_id and month_start = v_month
+      ),0) >= floor(v_setting.free_downstream_bytes * v_setting.safety_percent / 100)
+    );
+  end if;
+
+  if v_limit <= 0 or v_used >= v_limit or v_depleted then
     v_depleted := true;
     update public.call_usage_monthly
     set depleted_at = coalesce(depleted_at,v_now), updated_at = v_now
