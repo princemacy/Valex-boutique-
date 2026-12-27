@@ -12,9 +12,9 @@
   const GRANTED = { analytics_storage: 'granted', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' };
   const routeLabels = {
     '': 'home', accueil: 'home', catalogue: 'catalogue', recherche: 'search',
-    boutique: 'shop', produit: 'product', compte: 'account', panier: 'cart',
-    commandes: 'orders', portefeuille: 'wallet', abonnement: 'subscription',
-    partenaire: 'partner', assistant: 'assistant', favoris: 'favorites'
+    boutique: 'shop', boutiques: 'shop', b: 'shop', produit: 'product', produits: 'product', p: 'product',
+    compte: 'account', panier: 'cart', commandes: 'orders', portefeuille: 'wallet', abonnement: 'subscription',
+    partenaire: 'partner', assistant: 'assistant', favoris: 'favorites', videos: 'video', decouvrir: 'discover'
   };
   function readChoice() {
     try { return localStorage.getItem(CONSENT_KEY); } catch (_) { return null; }
@@ -28,6 +28,7 @@
   }
   let lastRecordedRoute = '';
   let pendingVisitRetry = false;
+  let visitClientRetryCount = 0;
   function sessionVisitorId() {
     try {
       const key = 'valex.analytics.session.v1';
@@ -75,12 +76,14 @@
     if (route === lastRecordedRoute) return;
     const client = window.sb;
     if (!client || typeof client.rpc !== 'function') {
-      if (!pendingVisitRetry) {
+      if (!pendingVisitRetry && visitClientRetryCount < 10) {
         pendingVisitRetry = true;
+        visitClientRetryCount++;
         setTimeout(() => { pendingVisitRetry = false; recordFirstPartyVisit(); }, 400);
       }
       return;
     }
+    visitClientRetryCount = 0;
     const visitor = sessionVisitorId();
     if (!visitor) return;
     lastRecordedRoute = route;
