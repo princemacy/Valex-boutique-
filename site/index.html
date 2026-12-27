@@ -1702,7 +1702,7 @@ const V={
         const resend=$('#resetResend');if(resend)resend.onclick=async()=>{if(cooldown>0)return;resend.disabled=true;try{await requestCode();status('Un nouveau code a été demandé. Le code précédent ne fonctionne plus.');startCooldown();}catch(err){status(err.message||'Impossible de renvoyer le code.',true);resend.disabled=false;}};
         const change=$('#resetChangeEmail');if(change)change.onclick=()=>{stage='email';draw('');};
       }else if(stage==='password'){
-        const form=$('#resetPasswordForm');if(form)form.onsubmit=async ev=>{ev.preventDefault();const pw=$('#resetNewPassword').value,confirm=$('#resetConfirmPassword').value,btn=$('#resetSave');if(pw.length<12){status('Le mot de passe doit contenir au moins 12 caractères.',true);return;}if(pw!==confirm){status('Les deux mots de passe ne correspondent pas.',true);return;}btn.disabled=true;btn.textContent='Enregistrement…';try{const {data,error}=await sb.functions.invoke('valex-password-reset',{body:{action:'set-password',reset_token:resetToken,password:pw}});if(error||!data?.ok)throw new Error(data?.error||'Impossible de modifier le mot de passe.');resetToken='';stage='success';draw('Votre mot de passe a été réinitialisé avec succès.');try{await sb.auth.signOut({ scope: 'global' });}catch(_){}S.user=null;S.profile=null;S.shop=null;}catch(err){btn.disabled=false;btn.textContent='Enregistrer le nouveau mot de passe';status(err.message||'Échec de la réinitialisation.',true);}};
+        const form=$('#resetPasswordForm');if(form)form.onsubmit=async ev=>{ev.preventDefault();const pw=$('#resetNewPassword').value,confirm=$('#resetConfirmPassword').value,btn=$('#resetSave');if(pw.length<12){status('Le mot de passe doit contenir au moins 12 caractères.',true);return;}if(pw!==confirm){status('Les deux mots de passe ne correspondent pas.',true);return;}btn.disabled=true;btn.textContent='Enregistrement…';try{const {data,error}=await sb.functions.invoke('valex-password-reset',{body:{action:'set-password',reset_token:resetToken,password:pw}});if(error||!data?.ok)throw new Error(data?.error||'Impossible de modifier le mot de passe.');resetToken='';try{const {error:logoutError}=await sb.auth.signOut({ scope: 'global' });if(logoutError)await sb.auth.signOut({ scope: 'local' });}catch(_){try{await sb.auth.signOut({ scope: 'local' });}catch(__){}}S.user=null;S.profile=null;S.shop=null;await loadSession().catch(()=>{});go('#/compte');toast('Mot de passe modifié. Connectez-vous avec votre nouveau mot de passe.');}catch(err){btn.disabled=false;btn.textContent='Enregistrer le nouveau mot de passe';status(err.message||'Échec de la réinitialisation.',true);}};
       }else{const back=$('#resetBackLogin');if(back)back.onclick=()=>go('#/compte');}
       function startCooldown(){stopTimer();cooldown=60;const paint=()=>{const b=$('#resetResend'),n=$('#resetCooldown');if(b){b.disabled=cooldown>0;b.textContent=cooldown>0?'Renvoyer un code ('+cooldown+' s)':'Renvoyer un code';}if(n)n.textContent=cooldown>0?'Vous pourrez demander un autre code dans '+cooldown+' secondes.':'Vous pouvez demander un nouveau code.';};paint();timer=setInterval(()=>{cooldown=Math.max(0,cooldown-1);paint();if(cooldown===0)stopTimer();},1000);}
     };
@@ -1738,7 +1738,13 @@ const V={
               <div class="vlogin__field"><label for="liPw">Mot de passe</label><div class="vlogin__password"><input type="password" id="liPw" autocomplete="current-password" aria-describedby="liPwError" placeholder="Votre mot de passe" required><span class="vlogin__lock" id="vlogin-lock" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg></span><button type="button" id="vlogin-eye" aria-label="Afficher le mot de passe">Afficher</button></div><div class="err" id="liPwError" role="alert">Mot de passe requis.</div></div>
             </div>
             <div class="vlogin__forgot"><button class="btn btn--ghost btn--sm" id="forgot" type="button">Mot de passe oublié ?</button></div>
-            <button class="vlogin__submit" id="liGo" type="button">Se connecter</button>
+                        <button class="vlogin__submit" id="liGo" type="button">Se connecter</button>
+            <div id="liConfirmBox" hidden style="margin-top:14px;padding:14px;border:1px solid #e5e1d8;border-radius:12px;background:#faf9f6">
+              <p id="liConfirmNotice" role="status" aria-live="polite" style="margin:0 0 12px;font-size:13px;line-height:1.55;color:#27734a">Saisissez le code de confirmation reçu par e-mail.</p>
+              <div class="vlogin__field"><label for="liConfirmCode">Code de confirmation</label><input type="text" id="liConfirmCode" inputmode="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="6" minlength="6" placeholder="A7K29M" style="text-transform:uppercase;letter-spacing:.24em;font-weight:800;text-align:center"></div>
+              <button class="vlogin__submit" id="liConfirmVerify" type="button">Confirmer mon adresse</button>
+              <button class="btn btn--ghost btn--wide" id="liConfirmResend" type="button" style="margin-top:8px">Renvoyer le code</button>
+            </div>
             <p class="vlogin__signup">Pas encore de compte ? <button class="vlogin__create" id="newAcc" type="button">Créer un compte</button></p>
             <div class="vlogin__google-area">
               <div class="vlogin__separator"><span>Ou continuer avec</span></div>
@@ -1777,6 +1783,25 @@ const V={
       }
       const vloginPw=$('#liPw'), vloginEye=$('#vlogin-eye'), vloginEmail=$('#liEm');
       const validLoginEmail=value=>/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(value||'').trim());
+      const confirmBox=$('#liConfirmBox'),confirmNotice=$('#liConfirmNotice'),confirmCode=$('#liConfirmCode');
+      const showConfirmBox=(message,isError=false)=>{
+        confirmBox.hidden=false;
+        confirmNotice.textContent=message;
+        confirmNotice.style.color=isError?'#b42318':'#27734a';
+      };
+      const resendSignupCode=async(email,password)=>{
+        const {data,error}=await sb.functions.invoke('valex-signup-confirmation',{
+          body:{action:'resend',email,password}
+        });
+        if(error)throw new Error('Le renvoi du code est temporairement indisponible. Réessayez.');
+        if(!data||!data.ok)throw new Error(data?.error||'Impossible de renvoyer le code.');
+        return data;
+      };
+      const pendingSignupEmail=(()=>{try{return sessionStorage.getItem('valex_pending_signup_email')||'';}catch(_){return '';}})();
+      if(validLoginEmail(pendingSignupEmail)){
+        vloginEmail.value=pendingSignupEmail;
+        showConfirmBox('Un code de confirmation a été envoyé à cette adresse. Saisissez-le ci-dessous.');
+      }
       vloginPw.addEventListener('input',()=>{
         $('#vlogin-lock').classList.toggle('is-locked',vloginPw.value.length>0&&vloginPw.type==='password');
         const field=vloginPw.closest('.vlogin__field');
@@ -1790,6 +1815,42 @@ const V={
       vloginEye.onclick=()=>{const hidden=vloginPw.type==='password';vloginPw.type=hidden?'text':'password';vloginEye.textContent=hidden?'Masquer':'Afficher';vloginEye.setAttribute('aria-label',hidden?'Masquer le mot de passe':'Afficher le mot de passe');$('#vlogin-lock').classList.toggle('is-locked',!hidden&&vloginPw.value.length>0);};
       vloginPw.addEventListener('keydown',e=>{if(e.key==='Enter')$('#liGo').click();});
       $('#liEm').addEventListener('keydown',e=>{if(e.key==='Enter')vloginPw.focus();});
+      $('#liConfirmResend').onclick=async()=>{
+        const email=vloginEmail.value.trim().toLowerCase(),password=vloginPw.value;
+        if(!validLoginEmail(email)){showConfirmBox('Saisissez une adresse e-mail valide.',true);vloginEmail.focus();return;}
+        if(!password){showConfirmBox('Saisissez votre mot de passe pour demander un nouveau code.',true);vloginPw.focus();return;}
+        const button=$('#liConfirmResend');button.disabled=true;button.textContent='Envoi…';
+        try{
+          await resendSignupCode(email,password);
+          try{sessionStorage.setItem('valex_pending_signup_email',email);}catch(_){}
+          showConfirmBox('Un nouveau code a été envoyé. Vérifiez votre boîte de réception et vos courriers indésirables.');
+        }catch(err){showConfirmBox(err.message||'Impossible de renvoyer le code.',true);}
+        finally{button.disabled=false;button.textContent='Renvoyer le code';}
+      };
+      $('#liConfirmVerify').onclick=async()=>{
+        const email=vloginEmail.value.trim().toLowerCase(),code=confirmCode.value.trim().toUpperCase();
+        if(!validLoginEmail(email)){showConfirmBox('Saisissez une adresse e-mail valide.',true);vloginEmail.focus();return;}
+        if(!/^[A-Z0-9]{6}$/.test(code)){showConfirmBox('Saisissez les six caractères du code.',true);confirmCode.focus();return;}
+        const button=$('#liConfirmVerify');button.disabled=true;button.textContent='Vérification…';
+        try{
+          const {data,error}=await sb.functions.invoke('valex-signup-confirmation',{
+            body:{action:'verify',email,code}
+          });
+          if(error||!data?.ok||typeof data.user_id!=='string')throw new Error(data?.error||'Code incorrect ou expiré.');
+          const draft=window.VAlexResume&&VAlexResume.load('wizard');
+          if(draft&&draft.open&&!draft.owner&&String(draft.d?.acc?.email||'').trim().toLowerCase()===email){
+            draft.owner=data.user_id;
+            draft.step=2;
+            if(draft.d&&draft.d.acc)draft.d.acc.pw='';
+            VAlexResume.save('wizard',draft);
+          }
+          try{sessionStorage.removeItem('valex_pending_signup_email');}catch(_){}
+          confirmCode.value='';
+          confirmBox.hidden=true;
+          toast('Adresse e-mail confirmée. Connectez-vous avec votre mot de passe.');
+        }catch(err){showConfirmBox(err.message||'La confirmation a échoué.',true);}
+        finally{button.disabled=false;button.textContent='Confirmer mon adresse';}
+      };
       $('#liGo').onclick=async ()=>{
         const emailOk=req('#liEm',validLoginEmail);
         const passwordOk=req('#liPw',value=>String(value||'').length>0);
@@ -1799,7 +1860,14 @@ const V={
         busy('#liGo',true,'Connexion…');
         const {error}=await sb.auth.signInWithPassword({email:em,password:pw});
         busy('#liGo',false);
-        if(error)return fail(error,'Connexion');
+        if(error){
+          if(error.code==='email_not_confirmed'||/email_not_confirmed|email not confirmed/i.test(String(error.message||''))){
+            showConfirmBox('Votre adresse e-mail n’est pas encore confirmée. Saisissez le code reçu ou demandez un renvoi après une minute.');
+            return;
+          }
+          return fail(error,'Connexion');
+        }
+        try{sessionStorage.removeItem('valex_pending_signup_email');}catch(_){}
         document.body.classList.add('ouvert');
         await playVloginSuccess();
         await loadSession();
@@ -11034,7 +11102,7 @@ const wiz={
 
   v_compte(){return `
     <div class="wiz__head"><h2>Sécurisez votre compte</h2>
-      <p>Cet email vous servira à vous connecter et à récupérer votre compte si vous changez de téléphone.</p><p class="hint" style="margin-top:8px">Après l’inscription, un lien de confirmation sera envoyé à cette adresse. Ouvrez ce lien pour activer votre compte. Pensez aussi à vérifier vos courriers indésirables.</p></div>
+      <p>Cet email vous servira à vous connecter et à récupérer votre compte si vous changez de téléphone.</p><p class="hint" style="margin-top:8px">Après l’inscription, un code de confirmation sera envoyé à cette adresse. Vous le saisirez depuis la page de connexion pour activer votre compte.</p></div>
     <div class="field"><label for="f_em">Email <span class="req">*</span></label>
       <input type="email" id="f_em" value="${attr(this.d.acc.email)}" autocomplete="email"><div class="err" id="emE">Cet email n'est pas valide.</div></div>
     <div class="field"><label for="f_pw">Mot de passe <span class="req">*</span></label>
@@ -11097,58 +11165,46 @@ const wiz={
     busy('#nx',true,'Création…');
     try{
       if(!S.user){
-        const {data,error}=await sb.auth.signUp({email:d.acc.email,password:d.acc.pw,
-          options:{emailRedirectTo:location.origin+location.pathname+'?auth=confirm',data:{role:role,first_name:d.user.firstName,last_name:d.user.lastName,
-            phone:d.user.phone,department:d.user.department,username:d.user.username||null}}});
-        if(error)throw error;
-        if(!data||!data.user)throw new Error("Le service de compte n'a pas retourné les informations nécessaires.");
-        if(!data.session){
-          // Anti-spam côté interface : Le service d’authentification impose un délai minimal entre les emails de confirmation.
-          try{localStorage.setItem('valex_auth_mail_'+d.acc.email.toLowerCase(),String(Date.now()));}catch{}
-          busy('#nx',false);
-          const resend=await ask({title:'Confirmation par email requise',
-            body:"<p>Le compte est enregistré, mais la connexion reste bloquée jusqu'à la confirmation de l'adresse <b>"+esc(d.acc.email)+"</b>.</p><p style=\"margin-top:9px\">Si aucun message n'arrive, vérifiez les spams puis demandez un nouvel envoi. L'envoi dépend aussi du service email configuré par VAlex.</p>",
-            ok:'Renvoyer la confirmation',cancel:'Pas maintenant'});
-          if(resend){
-            const resendKey='valex_auth_mail_'+d.acc.email.toLowerCase();
-            const waitSeconds=authMailCooldown(resendKey);
-            if(waitSeconds>0){
-              busy('#nx',false);
-              await showAuthCooldown(waitSeconds,'Patientez avant le renvoi');
-              return;
-            }
-            busy('#nx',true,'Renvoi…');
-            try{
-              const {error:resendError}=await sb.auth.resend({type:'signup',email:d.acc.email,options:{emailRedirectTo:location.origin+location.pathname+'?auth=confirm'}});
-              if(resendError)throw resendError;
-              busy('#nx',false);
-              await ask({title:'Demande de renvoi effectuée',
-                body:"<p>La demande de renvoi a été acceptée pour <b>"+esc(d.acc.email)+"</b>. Cela ne garantit pas la livraison : vérifiez la boîte de réception et les spams.</p>",
-                ok:'Compris',cancel:false});
-            }catch(resendErr){
-              busy('#nx',false);
-              fail(resendErr,'Renvoi de confirmation');
+        const email=String(d.acc.email||'').trim().toLowerCase();
+        const {data,error}=await sb.functions.invoke('valex-signup-confirmation',{
+          body:{
+            action:'signup',
+            email,
+            password:d.acc.pw,
+            user_metadata:{
+              role:role,
+              first_name:d.user.firstName,
+              last_name:d.user.lastName,
+              phone:d.user.phone,
+              department:d.user.department,
+              username:d.user.username||null
             }
           }
-          return;
-        }
-        await loadSession();
-        // L'abonnement est lié au compte dès que la session devient disponible.
-        activatePendingSignupPush();
+        });
+        if(error)throw new Error('Le service de confirmation e-mail est indisponible. Réessayez.');
+        if(!data||!data.ok)throw new Error(data?.error||'Impossible de créer le compte et d’envoyer le code de confirmation.');
 
-        /* p60 : le nom d'utilisateur est posé par la RPC, jamais par une
-           écriture directe du navigateur. Si la migration n'est pas encore
-           appliquée, l'inscription reste valide et le nom se choisit depuis
-           le profil. */
-        if(d.user.username){
-          const {error:unErr}=await sb.rpc('set_username',{p_name:d.user.username});
-          if(unErr&&!rpcMissing(unErr)){
-            if(/déjà pris|deja pris/i.test(String(unErr.message||'')))toast('Ce nom vient d\'être pris. Choisissez-en un autre dans Mon profil.');
-            else toast(unErr.message||'Le nom d\'utilisateur sera à confirmer dans Mon profil.');
-          }
+        try{sessionStorage.setItem('valex_pending_signup_email',email);}catch(_){}
+        const pendingDraft=window.VAlexResume&&VAlexResume.load('wizard');
+        this.close();
+        if(window.VAlexResume){
+          const resume=pendingDraft||{};
+          resume.open=true;
+          resume.role=this.role;
+          resume.owner='';
+          resume.step=2;
+          resume.fields=this.fields||resume.fields||{};
+          resume.d={
+            user:d.user,
+            shop:Object.assign({},d.shop,{logoFile:null,logoPreviewUrl:null}),
+            acc:{email:email,pw:''}
+          };
+          VAlexResume.save('wizard',resume);
         }
-        await loadSession();
-
+        busy('#nx',false);
+        go('#/compte');
+        toast('Un code de confirmation a été envoyé. Saisissez-le sur la page de connexion.');
+        return;
       }
       if(role==='seller'||this.role==='shop-only'){
         const age=Number(d.user.age);
@@ -11163,7 +11219,7 @@ const wiz={
         }
         await loadSession();
         const savedAge=Number(S.profile&&S.profile.age);
-        if(!Number.isInteger(savedAge)||savedAge<18||savedAge!==age){
+        if(!Number.isInteger(savedAge)||!S.profile||savedAge!==age){
           throw new Error('L’âge de votre compte n’a pas pu être enregistré. Réessayez avant de créer la boutique.');
         }
       }
@@ -11180,9 +11236,6 @@ const wiz={
         this.refError=(shopRes&&shopRes.referral_error)||'';
         this.refOk=!!(shopRes&&shopRes.referral_attached);
         try{LS.set('valex_ref','');}catch(_){}
-        /* Le rôle 'buyer' d'un acheteur qui ouvre une boutique
-           doit suivre. Le verrou SQL n'autorise pas ce passage
-           depuis le navigateur : on le signalera à l'admin. */
         await loadSession();
         if(d.shop.logoFile&&S.shop&&S.shop.id){
           try{
