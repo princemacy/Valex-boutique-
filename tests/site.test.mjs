@@ -3540,7 +3540,7 @@ test("la fiche produit active utilise le préchargement, son squelette détaill�
   const html = site("index.html");
   const marker = html.indexOf("/* VALEX_PRODUCT_PUBLISHING_UX */");
   const start = html.indexOf("V.product=async function(id){", marker);
-  const end = html.indexOf("\\n};", start);
+  const end = html.indexOf("\n};", start);
   const product = html.slice(start, end);
   assert.ok(start >= 0 && end > start);
   assert.ok(product.includes("this.set(skeleton(1,'product'))"));
@@ -3553,7 +3553,7 @@ test("le profil affiché après connexion garde un squelette dimensionné pendan
   const html = site("index.html");
   assert.ok(html.includes("if(kind==='profile')"));
   const start = html.indexOf("V.profile=async function(id){");
-  const end = html.indexOf("\\n};", start);
+  const end = html.indexOf("\n};", start);
   const profile = html.slice(start, end);
   assert.ok(start >= 0 && end > start);
   assert.ok(profile.includes("this.set(skeleton(1,'profile'))"));
@@ -3570,7 +3570,7 @@ test("l’animation de connexion est déclenchée après la restauration de la s
   assert.ok(emailLogin.indexOf("await loadSession()") >= 0);
   assert.ok(emailLogin.indexOf("await loadSession()") < emailLogin.indexOf("await playVloginSuccess()"));
   const googleStart = html.indexOf("async function gisSignIn(");
-  const googleEnd = html.indexOf("\\nasync function mountGis", googleStart);
+  const googleEnd = html.indexOf("\nasync function mountGis", googleStart);
   const googleLogin = html.slice(googleStart, googleEnd);
   assert.ok(googleStart >= 0 && googleEnd > googleStart);
   assert.ok(googleLogin.indexOf("await loadSession()") < googleLogin.indexOf("await playVloginSuccess()"));
