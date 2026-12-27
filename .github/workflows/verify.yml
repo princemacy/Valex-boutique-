@@ -67,6 +67,9 @@ jobs:
       - name: Vérifier les types de l’aperçu vidéo privé du QG
         run: deno check --no-lock --node-modules-dir=auto supabase/functions/valex-qg-video-preview/index.ts
 
+      - name: Vérifier les types de l’observabilité QG (trafic et fournisseurs IA)
+        run: deno check --no-lock --node-modules-dir=auto supabase/functions/valex-qg-observability/index.ts
+
       - name: Vérifier les types de la fonction IA Supabase
         run: deno check --no-lock --node-modules-dir=auto supabase/functions/valex-ai/index.ts
 
