@@ -13,8 +13,8 @@ const serviceWorker = await readFile(new URL("../site/sw.js", import.meta.url), 
 test("payment receipt is a private, server-owned immutable purchase snapshot", () => {
   assert.match(migration, /CREATE TABLE IF NOT EXISTS private\.wallet_payment_receipts/);
   assert.match(migration, /ALTER TABLE private\.wallet_payment_receipts ENABLE ROW LEVEL SECURITY/);
-  assert.match(migration, /REVOKE ALL ON TABLE private\\.wallet_payment_receipts FROM PUBLIC, anon, authenticated/);
-  assert.match(migration, /REVOKE ALL ON TABLE private\\.wallet_payment_receipts FROM service_role/);
+  assert.match(migration, /REVOKE ALL ON TABLE private\.wallet_payment_receipts FROM PUBLIC, anon, authenticated/);
+  assert.match(migration, /REVOKE ALL ON TABLE private\.wallet_payment_receipts FROM service_role/);
   assert.match(migration, /UNIQUE \(buyer_id, idempotency_key\)/);
   assert.match(migration, /receipt_number text NOT NULL UNIQUE/);
   assert.match(migration, /details jsonb NOT NULL/);
