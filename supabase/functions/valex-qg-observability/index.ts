@@ -20,6 +20,15 @@ const json = (body: unknown, status = 200) =>
 function safeText(value: unknown, max = 120): string {
   return String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 }
+function getModelList(payload: any): string[] {
+  const items = payload?.data ?? payload?.models ?? payload?.result ??
+    payload?.providers?.opencode?.models ?? payload?.providers?.["opencode-zen"]?.models;
+  if (Array.isArray(items)) return items.map((item: any) => safeText(
+    typeof item === "string" ? item : (item?.id || item?.name || item?.model), 100,
+  )).filter(Boolean).slice(0, 5);
+  if (items && typeof items === "object") return Object.keys(items).slice(0, 5).map((name) => safeText(name, 100));
+  return [];
+}
 function countModels(payload: any): number | null {
   const items = payload?.data ?? payload?.models ?? payload?.result ??
     payload?.providers?.opencode?.models ?? payload?.providers?.["opencode-zen"]?.models;
@@ -50,7 +59,7 @@ async function testList(
     try {
       const { response, payload } = await fetchJson(url, headerForKey(key));
       httpStatus = response.status;
-      if (response.ok) return { status: "connected", model_count: countModels(payload), http_status: response.status, checked: true };
+      if (response.ok) return { status: "connected", model_count: countModels(payload), models: getModelList(payload), http_status: response.status, checked: true };
       lastStatus = providerStatus(response.status);
       if (response.status !== 401 && response.status !== 403) break;
     } catch (_) {
@@ -64,7 +73,7 @@ function keyList(secrets: Record<string, string>, names: string[]): string[] {
 }
 async function loadSecrets() {
   const names = [
-    "gemini", "gemini_old", "groq", "groq_2", "groq_3", "mistral", "mistral_2", "mistral_3",
+    "gemini", "gemini_old", "google_2", "groq", "groq_2", "groq_3", "groq_api_key", "mistral", "mistral_2", "mistral_3",
     "openrouter", "nvidia", "sambanova", "cloudflare_account", "cloudflare_token",
     "cloudflare_account_2", "cloudflare_token_2_id", "cloudflare_token_3", "cloudflare_token_3_id",
     "siliconflow", "zai", "opencode", "opencode_api_key", "tavily", "serper", "exa",
@@ -209,7 +218,7 @@ async function traffic(daysValue: unknown) {
 }
 
 type ProviderDef = {
-  id: string; label: string; family: string; key_names: string[];
+  id: string; label: string; family: string; key_names: string[]; extra_key_names?: string[];
   route: boolean; endpoint?: string; header?: string; quota_endpoint?: boolean; read_only_check?: boolean;
 };
 
@@ -241,10 +250,10 @@ async function aiHealth(userClient: any) {
   }
 
   const defs: ProviderDef[] = [
-    { id: "gemini", label: "Google Gemini", family: "Texte · Vision", key_names: ["gemini", "gemini_old"], route: true, endpoint: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", header: "google" },
-    { id: "groq", label: "Groq", family: "Texte · LLM", key_names: ["groq", "groq_2", "groq_3"], route: true, endpoint: "https://api.groq.com/openai/v1/models" },
+    { id: "gemini", label: "Google Gemini", family: "Texte · Vision", key_names: ["gemini", "gemini_old"], extra_key_names: ["google_2"], route: true, endpoint: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", header: "google" },
+    { id: "groq", label: "Groq", family: "Texte · LLM", key_names: ["groq", "groq_2", "groq_3"], extra_key_names: ["groq_api_key"], route: true, endpoint: "https://api.groq.com/openai/v1/models" },
     { id: "mistral", label: "Mistral", family: "Texte · LLM", key_names: ["mistral", "mistral_2", "mistral_3"], route: true, endpoint: "https://api.mistral.ai/v1/models" },
-    { id: "openrouter", label: "OpenRouter", family: "Texte · LLM multi-modèles", key_names: ["openrouter"], route: true, endpoint: "https://openrouter.ai/api/v1/key", quota_endpoint: true },
+    { id: "openrouter", label: "OpenRouter", family: "Texte · LLM multi-modèles", key_names: ["openrouter"], route: true, endpoint: "https://openrouter.ai/api/v1/models", quota_endpoint: true },
     { id: "nvidia", label: "NVIDIA NIM", family: "Texte · LLM", key_names: ["nvidia"], route: true, endpoint: "https://integrate.api.nvidia.com/v1/models" },
     { id: "sambanova", label: "SambaNova", family: "Texte · LLM", key_names: ["sambanova"], route: true, endpoint: "https://api.sambanova.ai/v1/models" },
     { id: "cloudflare", label: "Cloudflare Workers AI", family: "Texte · Vision · Génération d’images", key_names: ["cloudflare_token_3", "cloudflare_token"], route: true },
@@ -259,8 +268,9 @@ async function aiHealth(userClient: any) {
     { id: "assemblyai", label: "AssemblyAI", family: "Audio · Transcription", key_names: ["assemblyai"], route: false, read_only_check: false },
     { id: "deepgram", label: "Deepgram", family: "Audio · Transcription", key_names: ["deepgram", "deepgram_2"], route: false, read_only_check: false },
     { id: "elevenlabs", label: "ElevenLabs", family: "Audio · Voix générée", key_names: ["elevenlabs"], route: false, read_only_check: false },
-    { id: "pixabay", label: "Pixabay", family: "Catalogue de médias · Images", key_names: ["pixabay"], route: false, read_only_check: false },
+    { id: "pixabay", label: "Pixabay", family: "Catalogue de médias · Images", key_names: ["pixabay"], route: true, read_only_check: false },
     { id: "unsplash", label: "Unsplash", family: "Catalogue de médias · Images", key_names: ["unsplash"], route: false, read_only_check: false },
+    { id: "google_images", label: "Google Images", family: "Recherche d’images · Fallback", key_names: [], route: true, read_only_check: false },
     { id: "pollinations", label: "Pollinations", family: "Génération de médias", key_names: ["pollinations"], route: false, read_only_check: false },
     { id: "chutes", label: "Chutes", family: "Texte · LLM", key_names: ["chutes"], route: false, read_only_check: false },
     { id: "cohere", label: "Cohere", family: "Texte · Embeddings", key_names: ["cohere"], route: false, read_only_check: false },
@@ -269,9 +279,10 @@ async function aiHealth(userClient: any) {
 
   const providers = await Promise.all(defs.map(async (def) => {
     let secretNames = def.key_names.filter((name) => typeof secrets[name] === "string" && secrets[name].length > 10);
+    const extraSecretNames = (def.extra_key_names || []).filter((name) => typeof secrets[name] === "string" && secrets[name].length > 10);
     if (def.id === "cloudflare" && secrets.cloudflare_token_3) secretNames = ["cloudflare_token_3"];
     if (def.id === "opencode" && !secretNames.length && Deno.env.get("OPENCODE_API_KEY")) secretNames = ["OPENCODE_API_KEY"];
-    const configured = secretNames.length > 0;
+    const configured = secretNames.length > 0 || extraSecretNames.length > 0;
     let check: any = { status: configured ? "configured_not_tested" : "missing_key", model_count: null, http_status: null, checked: false };
     let quota: any = null;
 
@@ -301,7 +312,6 @@ async function aiHealth(userClient: any) {
           def.header === "google"
             ? { "x-goog-api-key": key, Accept: "application/json" }
             : { Authorization: "Bearer " + key, Accept: "application/json" });
-        if (def.id === "openrouter") check.model_count = null;
         if (def.quota_endpoint && check.status === "connected") {
           try {
             const key = secrets.openrouter;
@@ -309,21 +319,30 @@ async function aiHealth(userClient: any) {
             if (response.ok && payload?.data) {
               const d = payload.data;
               quota = {
-                source: "OpenRouter /api/v1/key",
+                source: "OpenRouter GET /api/v1/key",
                 usage_usd: Number(d.usage || 0),
                 usage_daily_usd: Number(d.usage_daily || 0),
+                usage_weekly_usd: Number(d.usage_weekly || 0),
                 usage_monthly_usd: Number(d.usage_monthly || 0),
                 limit_usd: d.limit === null ? null : Number(d.limit),
                 remaining_usd: d.limit_remaining === null ? null : Number(d.limit_remaining),
                 limit_reset: d.limit_reset || null,
-                free_model_daily: d.free_model_daily_requests || null,
+                free_model_daily_requests: d.free_model_daily_requests || null,
                 budgets: Array.isArray(d.budgets) ? d.budgets.slice(0, 8).map((b: any) => ({
                   scope: safeText(b.scope, 80),
                   limit_usd: Number(b.limit_usd || 0),
                   spend_usd: Number(b.spend_usd || 0),
                   remaining_usd: Number(b.remaining_usd || 0),
+                  reset_interval: b.reset_interval || null,
                   resets_at: b.resets_at || null,
                 })) : [],
+                effective_budget: d.effective_budget ? {
+                  scope: safeText(d.effective_budget.scope, 80),
+                  limit_usd: Number(d.effective_budget.limit_usd || 0),
+                  spend_usd: Number(d.effective_budget.spend_usd || 0),
+                  remaining_usd: Number(d.effective_budget.remaining_usd || 0),
+                  resets_at: d.effective_budget.resets_at || null,
+                } : null,
               };
             } else {
               quota = { status: providerStatus(response.status), source: "OpenRouter /api/v1/key" };
@@ -338,19 +357,34 @@ async function aiHealth(userClient: any) {
     const use = usage.get(def.id) || { calls: 0, failures: 0, last_used: null };
     return {
       id: def.id, name: def.label, family: def.family, configured,
-      credential_slots: secretNames.length, in_router: def.route,
-      status: check.status, live_checked: check.checked, http_status: check.http_status,
-      model_count: check.model_count, calls_30d: use.calls, failures_30d: use.failures,
-      last_used: use.last_used, quota,
+      credential_slots: secretNames.length, extra_credential_slots: extraSecretNames.length,
+      in_router: def.route, status: check.status, live_checked: check.checked, http_status: check.http_status,
+      model_count: check.model_count, models: check.models || [], calls_30d: use.calls,
+      failures_30d: use.failures, last_used: use.last_used, quota,
     };
   }));
 
   const { data: internalQuota, error: quotaError } = await userClient.rpc("admin_qg_internal_quota_state");
   if (quotaError) throw new Error("internal_quota_read_failed");
   const briaCalls = Number(internalQuota?.bria_calls || 0);
-  const visual = internalQuota?.gemini_vision || {};
-  const visualAge = visual.window_started_at ? Date.now() - new Date(visual.window_started_at).getTime() : Number.POSITIVE_INFINITY;
-  const geminiVisionUsed = visual && visualAge < 60000 ? Number(visual.requests || 0) : 0;
+  const providerWindows = internalQuota?.provider_windows || {};
+  const rateDefinitions = [
+    { id: "gemini_vision", name: "Gemini Vision", family: "Vision", limit: 40, window_seconds: 60 },
+    { id: "pixabay", name: "Pixabay", family: "Images", limit: 80, window_seconds: 60 },
+    { id: "google_images", name: "Google Images", family: "Recherche d’images", limit: 30, window_seconds: 60 },
+  ];
+  const rateWindows = rateDefinitions.map((definition) => {
+    const current = providerWindows[definition.id] || {};
+    const age = current.window_started_at ? Date.now() - new Date(current.window_started_at).getTime() : Number.POSITIVE_INFINITY;
+    const used = age < definition.window_seconds * 1000 ? Number(current.requests || 0) : 0;
+    return {
+      name: definition.name, family: definition.family, used, limit: definition.limit,
+      remaining: Math.max(0, definition.limit - used), window_seconds: definition.window_seconds,
+      reset_at: age < definition.window_seconds * 1000 && current.window_started_at
+        ? new Date(new Date(current.window_started_at).getTime() + definition.window_seconds * 1000).toISOString() : null,
+    };
+  });
+  const discoveryDaily = internalQuota?.image_discovery_daily || { requests: 0, active_users: 0 };
 
   // Specific model pipelines that share provider credentials are explicit here,
   // so a model family is not mistaken for a separate paid API key.
@@ -375,12 +409,11 @@ async function aiHealth(userClient: any) {
     providers,
     internal_quotas: {
       daily: [
-        { name: "Détourage Bria", family: "Image", used: briaCalls, limit: 25, remaining: Math.max(0, 25 - briaCalls), reset: "Minuit · heure d’Haïti" },
-        { name: "Génération photo Flux.2 Klein", family: "Image", used: briaCalls, limit: 20, remaining: Math.max(0, 20 - briaCalls), reset: "Minuit · heure d’Haïti", note: "Compteur quotidien partagé ; le plafond dépend de l’action." },
+        { name: "Détourage Bria", family: "Image", used: briaCalls, limit: 25, remaining: Math.max(0, 25 - briaCalls), reset: "Minuit · heure d’Haïti", note: "Compteur quotidien partagé avec FLUX.2 Klein ; plafond appliqué selon l’action." },
+        { name: "Génération FLUX.2 Klein", family: "Image", used: briaCalls, limit: 20, remaining: Math.max(0, 20 - briaCalls), reset: "Minuit · heure d’Haïti", note: "Même compteur quotidien partagé avec Bria ; plafond appliqué selon l’action." },
+        { name: "Recherche d’images catalogue", family: "Recherche visuelle", used: Number(discoveryDaily.requests || 0), limit: 12, remaining: null, reset: "Minuit · heure d’Haïti", note: "12 recherches maximum par utilisateur et par jour · utilisateurs actifs aujourd’hui : " + Number(discoveryDaily.active_users || 0) + "." },
       ],
-      rate_windows: [
-        { name: "Gemini Vision · identification produit", family: "Vision", used: geminiVisionUsed, limit: 40, remaining: Math.max(0, 40 - geminiVisionUsed), window_seconds: 60, reset_at: visual && visualAge < 60000 ? new Date(new Date(visual.window_started_at).getTime() + 60000).toISOString() : null },
-      ],
+      rate_windows: rateWindows,
     },
     quota_note: "Un fournisseur peut avoir une clé configurée sans exposer son quota restant via une API de lecture. Dans ce cas le quota reste « non communiqué » et n’est jamais inventé.",
   };
