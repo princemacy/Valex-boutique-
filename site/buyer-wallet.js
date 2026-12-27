@@ -371,7 +371,7 @@ async function openSheet(m){
   $('sb').innerHTML=`<img class="bn" id="bn" src="${BN[m][method]}" alt="${isIn?'Recharge':'Retrait'} par ${MN[method]}"><p class="hint" style="margin-top:12px">${isIn?'Solde actuel':'Disponible'} : <b>${fmt(S.bal)} GDS</b></p>
 <div class="fld"><label for="amt">Montant (GDS)</label><input class="inp" id="amt" type="number" inputmode="numeric" min="${min}" max="${isIn?max:''}" step="1" placeholder="Minimum ${fmt(min)}" autocomplete="off"></div>${isIn?'<p class="hint" id="fee-preview">Retenue VALEX : 3 %</p>':'<p class="hint" id="withdraw-fee-preview">Frais VALEX : 5 % ajoutés au montant demandé</p>'}
 <div class="fld"><div class="q">${(isIn?[100,500,1000,5000,10000,1000000]:[75,100,500,1000,5000]).map(v=>`<button type="button" data-v="${v}">${fmt(v)}</button>`).join('')}${isIn?'':'<button type="button" data-v="all">Tout retirer</button>'}</div></div>
-<div class="fld"><div class="lb">Moyen de paiement</div><div class="seg"><button type="button" aria-pressed="${method==='moncash'}" data-m="moncash" ${isIn&&!kobaraAvailable?'disabled':''}>${isIn&&!kobaraAvailable?'MonCash · Indisponible pour le moment':'MonCash'}</button><button type="button" aria-pressed="${method==='natcash'}" data-m="natcash" ${isIn?'hidden':''}>${isIn?'NatCash · Indisponible pour le moment':'NatCash'}</button></div></div>
+<div class="fld"><div class="lb">Moyen de paiement</div><div class="seg"><button type="button" aria-pressed="${method==='moncash'}" data-m="moncash" ${isIn&&!kobaraAvailable?'disabled':''}>${isIn&&!kobaraAvailable?'MonCash · Indisponible pour le moment':'MonCash'}</button><button type="button" aria-pressed="${method==='natcash'}" data-m="natcash" ${isIn?'hidden':''}>NatCash</button><button type="button" aria-pressed="${method==='card'}" data-m="card" ${isIn?'':'hidden'} ${isIn&&!kobaraCardAvailable?'disabled':''}>${isIn&&!kobaraCardAvailable?'Carte bancaire · activation requise':'Carte bancaire'}</button></div></div>
 ${isIn?'':S.payout?'<div class="fld"><label>Numéro de retrait permanent</label><div class="hint">'+esc(S.payout.phone_masked)+' · '+esc(MN[S.payout.method])+'</div></div>':'<div class="fld"><label>Destination à enregistrer au premier retrait</label><div class="hint">Elle sera conservée pour ce compte.</div></div>'}
 <p class="err" id="err" role="alert"></p>
 <button class="cta" id="go">Continuer</button>
@@ -381,7 +381,7 @@ ${isIn?'':S.payout?'<div class="fld"><label>Numéro de retrait permanent</label>
   $('sb').querySelectorAll('.q button').forEach(b=>b.onclick=()=>{$('amt').value=b.dataset.v==='all'?Math.min(Math.floor(S.bal),75000):b.dataset.v;$('amt').dispatchEvent(new Event('input',{bubbles:true}))});
   $('sb').querySelectorAll('[data-m]').forEach(b=>{
     if(!isIn&&S.payout){b.disabled=true;b.setAttribute('aria-pressed',b.dataset.m===S.payout.method);}
-    b.onclick=()=>{if(b.disabled)return;method=b.dataset.m;provider='kobara';$('bn').src=BN[mode][method];$('bn').alt=(mode==='in'?'Recharge':'Retrait')+' par '+MN[method];$('sb').querySelectorAll('[data-m]').forEach(x=>x.setAttribute('aria-pressed',x===b));};
+    b.onclick=()=>{if(b.disabled)return;method=b.dataset.m;provider='kobara';const logo=BN[mode]&&BN[mode][method];const image=$('bn');if(image){if(logo){image.hidden=false;image.src=logo;image.alt=(mode==='in'?'Recharge':'Retrait')+' par '+MN[method];}else{image.hidden=true;image.alt='';}}$('sb').querySelectorAll('[data-m]').forEach(x=>x.setAttribute('aria-pressed',x===b));};
   });
   $('go').onclick=validate;$('cancel').onclick=closeSheet;openOv();setTimeout(()=>$('amt').focus(),50);
 }
@@ -390,7 +390,8 @@ const fail=m=>{$('err').textContent=m};
 function validate(){
   const a=Math.floor(Number($('amt').value)),isIn=mode==='in',min=isIn?S.lim.in:S.lim.out,max=isIn?Number(S.lim.max||1000000):75000,fee=isIn?topupFeeGds(a):Math.round(a*500)/10000,providerFee=0,net=isIn?a-fee:a,charge=isIn?a:a+fee;
   if(!kobaraAvailable)return fail("Le service de paiement VAlex via Kobara est temporairement indisponible. Aucune opération n’a été lancée.");
-  if(isIn&&method!=="moncash")return fail("Les nouvelles recharges de portefeuille utilisent actuellement MonCash.");
+  if(isIn&&method==="card"&&!kobaraCardAvailable)return fail("Le paiement par carte n’est pas encore activé sur le compte marchand. Aucune tentative de débit n’a été créée.");
+  if(isIn&&method!=="moncash"&&method!=="card")return fail("Choisissez MonCash ou une carte bancaire activée pour recharger votre portefeuille.");
   provider="kobara";
   if(!a||a<min||a>max)return fail(isIn?'Recharge autorisée : 100 à 1 000 000 GDS.':'Retrait autorisé : 75 à 75 000 GDS.');
   let tel='';
