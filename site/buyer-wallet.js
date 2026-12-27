@@ -120,7 +120,8 @@ async function call(path,opt){
        st:x.status==="posted"?"success":x.status==="failed"?"failed":"pending",
        ts:x.created_at,ref:valexRef(x.reference_id),memo:publicPaymentMessage(x.memo||""),
        fee:p?Number(p.fee_cents||0)/100:0,
-       charge:p?Number(p.charge_amount_cents||p.amount_cents||0)/100:0
+       charge:p?Number(p.charge_amount_cents||p.amount_cents||0)/100,
+       receiptId:p?.receipt_id||null:0
      };
    });
    (top.data||[]).filter(x=>x.status!=="paid").forEach(x=>tx.push({
@@ -131,7 +132,8 @@ async function call(path,opt){
      ts:x.created_at,ref:valexRef(x.id),
      memo:["failed","expired"].includes(x.status)?"Recharge · Échec — paiement non confirmé":x.status==="review"?"Recharge · vérification nécessaire":x.status==="created"?"Recharge · préparation":"Recharge · confirmation en attente",
      fee:Number(x.fee_cents||0)/100,
-     charge:Number(x.charge_amount_cents||x.amount_cents||0)/100
+     charge:Number(x.charge_amount_cents||x.amount_cents||0)/100,
+     receiptId:x.receipt_id||null
    }));
    (wd.data||[]).forEach(x=>tx.push({
      type:"out",amt:Number(x.amount_cents||0)/100,method:x.method==="natcash"?"NatCash":"MonCash",
@@ -532,9 +534,15 @@ function detail(x){
   const msg={ok:'Cette opération a été confirmée.',wait:'La confirmation n’a pas encore été reçue. Aucun crédit n’est ajouté au solde.',review:'Cette demande nécessite une vérification. Ne lancez pas une seconde recharge avant sa résolution.',ko:'Cette opération n’a pas abouti.'}[x.st];
   const elapsed=['wait','review'].includes(x.st)&&x.ts?'<div><span>Temps écoulé</span><span>'+elapsedLabel(x.ts)+'</span></div>':'';
   $('st').textContent=LBL[x.type];
-  $('sb').innerHTML=`${BN[x.type]&&BN[x.type][k]?`<img class="bn" src="${BN[x.type][k]}" alt="${LBL[x.type]} par ${x.method}">`:''}<div class="sum"><div><span>${x.type==='in'?'Crédit portefeuille':x.type==='transfer_in'?'Transfert reçu':x.type==='transfer_out'?'Montant envoyé':'Montant'}</span><span>${['in','transfer_in'].includes(x.type)?'+':'−'}${fmt(x.amt)} GDS</span></div>${x.type==='in'&&x.fee?`<div><span>Retenue VALEX</span><span>${fmtMoney(x.fee)} GDS</span></div><div><span>Montant du paiement</span><span>${fmtMoney(x.charge||x.amt+x.fee)} GDS</span></div>`:''}<div><span>Statut</span><span>${sl}</span></div>${x.method?`<div><span>Moyen</span><span>${x.method}</span></div>`:''}<div><span>Date</span><span>${ds}</span></div>${elapsed}${x.ref?`<div><span>Référence VAlex</span><span>${esc(x.ref)}</span></div>`:''}</div>${x.type==='transfer_out'?`<div class="sum"><div><span>Commission VAlex (5 %)</span><span>${fmtMoney(x.amt*0.05)} GDS</span></div><div><span>Transfert interne</span><span>Sans frais de passerelle de paiement</span></div></div>`:''}<p class="hint" style="margin-top:12px">${msg}</p>${x.ref?'<button class="cta" id="cp" style="margin-top:14px">Copier la référence VAlex</button>':''}<button class="ghost" id="cancel">Fermer</button>`;
+  $('sb').innerHTML=`${BN[x.type]&&BN[x.type][k]?`<img class="bn" src="${BN[x.type][k]}" alt="${LBL[x.type]} par ${x.method}">`:''}<div class="sum"><div><span>${x.type==='in'?'Crédit portefeuille':x.type==='transfer_in'?'Transfert reçu':x.type==='transfer_out'?'Montant envoyé':'Montant'}</span><span>${['in','transfer_in'].includes(x.type)?'+':'−'}${fmt(x.amt)} GDS</span></div>${x.type==='in'&&x.fee?`<div><span>Retenue VALEX</span><span>${fmtMoney(x.fee)} GDS</span></div><div><span>Montant du paiement</span><span>${fmtMoney(x.charge||x.amt+x.fee)} GDS</span></div>`:''}<div><span>Statut</span><span>${sl}</span></div>${x.method?`<div><span>Moyen</span><span>${x.method}</span></div>`:''}<div><span>Date</span><span>${ds}</span></div>${elapsed}${x.ref?`<div><span>Référence VAlex</span><span>${esc(x.ref)}</span></div>`:''}</div>${x.type==='transfer_out'?`<div class="sum"><div><span>Commission VAlex (5 %)</span><span>${fmtMoney(x.amt*0.05)} GDS</span></div><div><span>Transfert interne</span><span>Sans frais de passerelle de paiement</span></div></div>`:''}<p class="hint" style="margin-top:12px">${msg}</p>${x.ref?'<button class="cta" id="cp" style="margin-top:14px">Copier la référence VAlex</button>':''}${x.receiptId&&/^[0-9a-f-]{36}$/i.test(x.receiptId)?'<button class="cta" id="open-receipt" style="margin-top:10px">Voir le reçu détaillé</button>':''}<button class="ghost" id="cancel">Fermer</button>`;
   $('cancel').onclick=closeSheet;
   const c=$('cp');if(c)c.onclick=()=>{navigator.clipboard?navigator.clipboard.writeText(x.ref).then(()=>toast('Référence VAlex copiée.'),()=>toast('Copie impossible.')):toast('Copie impossible.')};
+  const receipt=$('open-receipt');
+  if(receipt)receipt.onclick=()=>{
+    const route="#/paiement-recu/"+encodeURIComponent(x.receiptId);
+    if(embedded)window.top.location.hash=route;
+    else location.hash=route;
+  };
   openOv();
 }
 function toastKind(message,requested){
