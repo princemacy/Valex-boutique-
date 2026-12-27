@@ -3,6 +3,7 @@
 // VAlex — Cloudflare Pages (mode avancé). Rend chaque produit et chaque boutique lisible par Google
 // et par WhatsApp/Facebook (photo + prix dans l'aperçu), puis ouvre le site normal.
 // Aucune clé secrète ici : seulement la clé publique (publishable), déjà présente dans le site.
+import { handleTrace } from "../server/trace.mjs";
 const SB = "https://amigpgmtbyfobbcjlave.supabase.co";
 const FIREBASE_WEB_CONFIG = Object.freeze({
   authDomain: "valex-57ae7.firebaseapp.com",
@@ -994,8 +995,10 @@ async function videoViewsBatch(req, env) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const u = new URL(req.url);
+    const traced = ctx && handleTrace(req, env, ctx, SB, KEY);
+    if (traced) return traced;
     if (u.pathname === "/.well-known/oauth-protected-resource" ||
         u.pathname === "/.well-known/oauth-protected-resource/api/product/mcp") {
       const upstream = new URL("/functions/v1/valex-product-api" + u.pathname, SB);
