@@ -152,7 +152,7 @@ test("les quatre visuels officiels existent et sont precaches pour le mobile", (
     assert.match(svg, /#111111/);
   }
   const sw = site("sw.js");
-  assert.match(sw, /valex-static-v110/);
+  assert.match(sw, /valex-static-v111/);
   assert.match(sw, /20261224-rotor/);
   for (const ad of VALEX_HOUSE_ADS) {
     assert.ok(sw.includes(ad.imagePath), `visuel absent du cache : ${ad.imagePath}`);
@@ -1479,20 +1479,33 @@ test("les e-mails Auth VAlex ont les variables Supabase réelles et restent hors
   assert.match(readme, /ne sont jamais stockés/);
 });
 
-test("les nouveaux comptes demandent une confirmation Auth et proposent le renvoi", () => {
+test("les inscriptions utilisent la confirmation Brevo et exigent le code avant connexion", () => {
   const html = site("index.html");
-  assert.match(html, /sb\.auth\.signUp\(\{email:d\.acc\.email/);
-  assert.match(html, /emailRedirectTo:location\.origin\+location\.pathname\+'\?auth=confirm'/);
-  assert.match(html, /sb\.auth\.resend\(\{type:'signup'/);
-  assert.match(html, /Renvoyer la confirmation/);
-  assert.match(html, /Cela ne garantit pas la livraison/);
-  assert.match(html, /un lien de confirmation sera envoyé à cette adresse/);
+  const edge = repoFile("supabase/functions/valex-signup-confirmation/index.ts");
+  const migration = repoFile("supabase/migrations/20261226221500_auth_signup_email_confirmation.sql");
+  assert.match(html, /functions\.invoke\('valex-signup-confirmation'/);
+  assert.match(html, /action:'signup'/);
+  assert.match(html, /action:'resend'/);
+  assert.match(html, /action:'verify'/);
+  assert.match(html, /id="liConfirmBox"/);
+  assert.match(html, /id="liConfirmVerify"/);
+  assert.match(edge, /auth\.admin\.createUser/);
+  assert.match(edge, /email_confirm:\s*false/);
+  assert.match(edge, /vault_get/);
+  assert.match(edge, /signup-confirmation/);
+  assert.match(edge, /messageId/);
+  assert.match(migration, /valex_signup_confirmation_reserve/);
+  assert.match(migration, /valex_signup_confirmation_store/);
+  assert.match(migration, /valex_signup_confirmation_verify/);
+  assert.doesNotMatch(edge, /xkeysib-[A-Za-z0-9_-]{20,}/);
 });
 
-test("la gestion du mot de passe passe par Supabase Auth et exige une réauthentification", () => {
+test("la gestion du mot de passe revient à la connexion après une réinitialisation réussie", () => {
+  const html = site("index.html");
   const security = site("account-security.js");
   const worker = site("_worker.js");
   const programs = site("account-programs.js");
+  assert.match(html, /go\('#\/compte'\);toast\('Mot de passe modifié/);
   assert.match(security, /auth\.signInWithPassword/);
   assert.match(security, /auth\.updateUser\(\{password:/);
   assert.match(security, /reinitialiser-mot-de-passe/);
