@@ -101,6 +101,7 @@ function renderOrder(order) {
     '<div class="va-receipt-note"><strong>Répartition comptable</strong><br>' +
     'Montant vendeur conservé en solde bloqué : <strong>' + money(order.seller_blocked_cents) + "</strong><br>" +
     'Part VAlex conservée en solde bloqué : <strong>' + money(order.platform_fee_cents) + "</strong><br>" +
+    (Number(order.provider_fee_cents) > 0 ? 'Frais de paiement répartis sur cette commande : <strong>' + money(order.provider_fee_cents) + "</strong><br>" : "") +
     "<small>La part VAlex est comprise dans le total payé ; elle n’est pas ajoutée une seconde fois au débit acheteur.</small></div>" +
     (order.delivery_mode ? deliveryInfo : "") +
     "</div></section>";
@@ -142,53 +143,112 @@ async function render(receiptId) {
     const summary = details.summary || {};
     const buyer = details.buyer || {};
     const orders = Array.isArray(details.orders) ? details.orders : [];
+    const topup = details.transaction_type === "wallet_topup" || (details.topup && orders.length === 0);
+    const isWalletPurchase = data.payment_method === "valex_wallet";
+    const isExternalOrderPayment = ["natcash", "moncash"].includes(data.payment_method) && orders.length > 0;
+    const providerCurrency = String(data.provider_currency || summary.provider_currency || "HTG").toUpperCase();
+    const providerMoney = (minor, currency) => {
+      const value = Number(minor);
+      if (!Number.isFinite(value)) return "—";
+      return new Intl.NumberFormat("fr-FR", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      }).format(value / 100) + " " + currency;
+    };
+    const methodLabel = ({
+      valex_wallet: "Carte VAlex",
+      natcash: "NatCash",
+      moncash: "MonCash",
+      card: "Carte bancaire",
+    })[data.payment_method] || "Paiement enregistré";
     const status = statusInfo(data.status);
     const historicalNote = details.historical_snapshot
       ? '<div class="va-receipt-note">Ce reçu a été reconstitué à partir des écritures historiques enregistrées par VAlex. Certaines informations de solde antérieures peuvent ne pas être disponibles.</div>'
       : "";
     const refundedNote = Number(data.refunded_cents) > 0
-      ? '<div class="va-receipt-note"><strong>Montant remboursé :</strong> ' + money(data.refunded_cents) + '. Le remboursement a été crédité sur votre Carte VAlex.</div>'
+      ? '<div class="va-receipt-note"><strong>Montant remboursé :</strong> ' + money(data.refunded_cents) +
+        (isWalletPurchase
+          ? '. Le remboursement a été crédité sur votre Carte VAlex.'
+          : '. La restitution suit le circuit du moyen de paiement initial et son rapprochement.') +
+        "</div>"
       : "";
+
+    let paymentDetails = "";
+    if (topup) {
+      const gross = Number(summary.charge_amount_cents ?? data.total_cents);
+      const valexFee = Number(summary.valex_fee_cents ?? summary.fee_cents ?? 0);
+      const net = Number(summary.net_amount_cents ?? 0);
+      const providerAmount = data.provider_amount_minor ?? details.topup?.provider_amount_minor;
+      const providerFee = data.provider_fee_minor ?? details.topup?.provider_fee_minor;
+      const providerNet = data.provider_net_minor ?? details.topup?.provider_net_minor;
+      const rate = Number(data.exchange_rate_htg_per_usd ?? details.topup?.exchange_rate_htg_per_usd);
+      paymentDetails =
+        '<section class="va-receipt-card"><div class="va-receipt-card-head"><h2>Détail du rechargement</h2><strong>' + money(gross) + "</strong></div>" +
+        '<div class="va-receipt-card-body">' +
+        '<div class="va-receipt-line"><span>Montant payé pour le rechargement</span><strong>' + money(gross) + "</strong></div>" +
+        '<div class="va-receipt-line"><span>Retenue VAlex (3 %)</span><strong>− ' + money(valexFee) + "</strong></div>" +
+        '<div class="va-receipt-line total"><span>Crédit net ajouté au portefeuille</span><strong>' + money(net) + "</strong></div>" +
+        '<div class="va-receipt-note"><strong>Frais de traitement du prestataire</strong><br>' +
+        (providerAmount == null ? "Montant de règlement non communiqué" : "Montant traité : " + providerMoney(providerAmount, providerCurrency)) + "<br>" +
+        (providerFee == null ? "Frais du prestataire : non communiqués" : "Frais du prestataire : " + providerMoney(providerFee, providerCurrency)) + "<br>" +
+        (providerNet == null ? "Montant net prestataire : non communiqué" : "Net du prestataire : " + providerMoney(providerNet, providerCurrency)) +
+        (Number.isFinite(rate) && rate > 0 ? "<br>Taux appliqué : 1 USD = " + new Intl.NumberFormat("fr-FR",{maximumFractionDigits:4}).format(rate) + " HTG" : "") +
+        "</div>" +
+        '<div class="va-receipt-note">Le crédit VAlex est calculé en gourdes selon le devis confirmé. Les frais de traitement du prestataire et la retenue VAlex sont deux éléments distincts.</div>' +
+        "</div></section>";
+    } else {
+      paymentDetails =
+        '<section class="va-receipt-card"><div class="va-receipt-card-head"><h2>Totaux et répartition</h2></div>' +
+        '<div class="va-receipt-card-body">' +
+        '<div class="va-receipt-line"><span>Sous-total des articles</span><strong>' + money(summary.subtotal_cents) + "</strong></div>" +
+        (Number(summary.discount_cents) > 0 ? '<div class="va-receipt-line"><span>Remises</span><strong>− ' + money(summary.discount_cents) + "</strong></div>" : "") +
+        '<div class="va-receipt-line"><span>Livraison</span><strong>' + money(summary.shipping_cents) + "</strong></div>" +
+        (Number(summary.platform_fee_cents) > 0 ? '<div class="va-receipt-line"><span>Part VAlex (incluse dans le total)</span><strong>' + money(summary.platform_fee_cents) + "</strong></div>" : "") +
+        (Number(summary.provider_fee_cents) > 0 ? '<div class="va-receipt-line"><span>Frais du paiement externe (inclus dans le règlement)</span><strong>' + money(summary.provider_fee_cents) + "</strong></div>" : "") +
+        '<div class="va-receipt-line total"><span>Total payé</span><strong>' + money(data.total_cents) + "</strong></div>" +
+        (isWalletPurchase
+          ? '<div class="va-receipt-note">Les montants destinés aux vendeurs et la part VAlex sont conservés en solde bloqué jusqu’à la confirmation de réception. La commission VAlex est déjà incluse dans le total des commandes et n’est pas facturée une deuxième fois à l’acheteur.</div>'
+          : isExternalOrderPayment
+            ? '<div class="va-receipt-note">Le paiement a été confirmé par ' + esc(methodLabel) + '. Les montants vendeurs restent bloqués jusqu’à la confirmation de réception. Les frais du prestataire et la part VAlex sont détaillés sans être ajoutés une seconde fois au montant payé.</div>'
+            : "") +
+        "</div></section>";
+    }
 
     host.innerHTML =
       '<main class="va-receipt" id="va-payment-receipt">' +
-      '<header class="va-receipt-hero"><div class="va-receipt-mark" aria-hidden="true">' + (data.status === "refunded" ? "↶" : "✓") + '</div>' +
-      '<h1>Reçu de paiement</h1><p class="va-receipt-ref">Référence <strong>' + esc(data.receipt_number) + '</strong></p>' +
-      '<span class="va-receipt-status ' + status[1] + '">' + esc(status[0]) + '</span>' +
+      '<header class="va-receipt-hero"><div class="va-receipt-mark" aria-hidden="true">' + (data.status === "refunded" ? "↶" : "✓") + "</div>" +
+      '<h1>Reçu de paiement</h1><p class="va-receipt-ref">Référence <strong>' + esc(data.receipt_number) + "</strong></p>" +
+      '<span class="va-receipt-status ' + status[1] + '">' + esc(status[0]) + "</span>" +
       '<p class="va-receipt-ref" style="margin-top:9px">' + dateLabel(data.created_at) + "</p></header>" +
 
       '<section class="va-receipt-card"><div class="va-receipt-card-head"><h2>Récapitulatif du paiement</h2>' +
-      '<span class="va-receipt-ref">' + orders.length + ' commande' + (orders.length > 1 ? "s" : "") + "</span></div>" +
-      '<div class="va-receipt-card-body"><div class="va-receipt-field"><small>Total débité sur votre Carte VAlex</small>' +
+      '<span class="va-receipt-ref">' + (topup ? "Recharge du portefeuille" : orders.length + " commande" + (orders.length > 1 ? "s" : "")) + "</span></div>" +
+      '<div class="va-receipt-card-body"><div class="va-receipt-field"><small>' +
+      (topup ? "Montant total du rechargement" : isWalletPurchase ? "Total débité sur votre Carte VAlex" : "Total payé via " + esc(methodLabel)) +
+      "</small>" +
       '<div class="va-receipt-total">' + money(data.total_cents) + "</div></div>" +
       '<div class="va-receipt-grid" style="margin-top:15px">' +
-      '<div class="va-receipt-field"><small>Moyen de paiement</small><strong>Carte VAlex</strong></div>' +
+      '<div class="va-receipt-field"><small>Moyen de paiement</small><strong>' + esc(methodLabel) + "</strong></div>" +
       '<div class="va-receipt-field"><small>Référence interne</small><strong>' + esc(data.receipt_number) + "</strong></div>" +
-      '<div class="va-receipt-field"><small>Solde avant paiement</small><strong>' + (data.balance_before_cents == null ? "Non disponible" : money(data.balance_before_cents)) + "</strong></div>" +
-      '<div class="va-receipt-field"><small>Solde après paiement</small><strong>' + (data.balance_after_cents == null ? "Non disponible" : money(data.balance_after_cents)) + "</strong></div></div>" +
-      refundedNote + historicalNote + "</div></section>" +
+      (data.balance_before_cents == null ? "" : '<div class="va-receipt-field"><small>Solde avant opération</small><strong>' + money(data.balance_before_cents) + "</strong></div>") +
+      (data.balance_after_cents == null ? "" : '<div class="va-receipt-field"><small>Solde après opération</small><strong>' + money(data.balance_after_cents) + "</strong></div>") +
+      "</div>" + refundedNote + historicalNote + "</div></section>" +
 
-      '<section class="va-receipt-card"><div class="va-receipt-card-head"><h2>Informations de l’acheteur</h2></div>' +
+      '<section class="va-receipt-card"><div class="va-receipt-card-head"><h2>Informations du titulaire</h2></div>' +
       '<div class="va-receipt-card-body va-receipt-grid">' +
       '<div class="va-receipt-field"><small>Nom</small><strong>' + esc(buyer.name || "Client VAlex") + "</strong></div>" +
       '<div class="va-receipt-field"><small>Téléphone</small><strong>' + esc(buyer.phone || "Non renseigné") + "</strong></div></div></section>" +
 
-      '<div style="margin:18px 2px 9px"><h2 style="font-size:17px">Détail des commandes</h2>' +
-      '<p class="va-receipt-ref">Chaque boutique dispose de son propre numéro de commande.</p></div>' +
-      orders.map(renderOrder).join("") +
-
-      '<section class="va-receipt-card"><div class="va-receipt-card-head"><h2>Totaux et répartition</h2></div>' +
-      '<div class="va-receipt-card-body">' +
-      '<div class="va-receipt-line"><span>Sous-total des articles</span><strong>' + money(summary.subtotal_cents) + "</strong></div>" +
-      (Number(summary.discount_cents) > 0 ? '<div class="va-receipt-line"><span>Remises</span><strong>− ' + money(summary.discount_cents) + "</strong></div>" : "") +
-      '<div class="va-receipt-line"><span>Livraison</span><strong>' + money(summary.shipping_cents) + "</strong></div>" +
-      '<div class="va-receipt-line total"><span>Total débité</span><strong>' + money(data.total_cents) + "</strong></div>" +
-      '<div class="va-receipt-note">Les montants destinés aux vendeurs et la part VAlex sont conservés en solde bloqué jusqu’à la confirmation de réception. La commission VAlex est déjà incluse dans le total des commandes et n’est pas facturée une deuxième fois à l’acheteur.</div>' +
-      "</div></section>" +
+      (topup ? "" :
+        '<div style="margin:18px 2px 9px"><h2 style="font-size:17px">Détail des commandes</h2>' +
+        '<p class="va-receipt-ref">Chaque boutique dispose de son propre numéro de commande.</p></div>' +
+        orders.map(renderOrder).join("")) +
+      paymentDetails +
 
       '<div class="va-receipt-actions"><button class="btn btn--pri" id="va-receipt-print" type="button">Imprimer / Enregistrer en PDF</button>' +
       '<button class="btn btn--ghost" id="va-receipt-copy" type="button">Copier la référence</button>' +
-      '<a class="btn btn--ghost" href="#/mes-commandes">Retour aux commandes</a></div>' +
+      (topup ? '<a class="btn btn--ghost" href="#/portefeuille">Retour au portefeuille</a>' : '<a class="btn btn--ghost" href="#/mes-commandes">Retour aux commandes</a>') +
+      "</div>" +
       '<p class="va-receipt-ref" style="text-align:center;margin-top:14px">Conservez cette référence pour toute demande auprès de l’assistance VAlex.</p>' +
       "</main>";
 
@@ -209,7 +269,6 @@ async function render(receiptId) {
     host.innerHTML = '<div class="card"><div class="va-receipt-empty"><h2>Impossible de charger le reçu</h2><p>Réessayez depuis la liste de vos commandes. Le statut du paiement reste conservé sur le serveur VAlex.</p><a class="btn btn--pri" href="#/mes-commandes">Voir mes commandes</a></div></div>';
   }
 }
-
 
 const PENDING_RECEIPT_KEY = "valex_pending_wallet_receipt";
 
