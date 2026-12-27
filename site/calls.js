@@ -18,6 +18,7 @@ let overlay = null;
 let providerSession = null;
 let providerVersion = 0;
 let incomingTimer = null;
+let authListenerAttached = false;
 let stateTimer = null;
 let heartbeatTimer = null;
 let isJoining = false;
@@ -80,6 +81,10 @@ function appContext() {
 async function waitForSupabase() {
   for (let i = 0; i < 60; i += 1) {
     const context = appContext();
+    if (context.sb) {
+      sb = context.sb;
+      attachAuthListener();
+    }
     if (context.sb && context.userId) return context;
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
@@ -560,8 +565,14 @@ async function pollIncoming() {
 
 async function start({ threadId, targetId, targetName, callType = "audio", sb: client } = {}) {
   if (activeCall) throw new Error("Un appel est déjà actif.");
-  sb = client || appContext().sb;
-  if (!sb || !userId) await waitForSupabase();
+  const current = appContext();
+  sb = client || current.sb;
+  if (!sb || !userId) {
+    const ready = await waitForSupabase();
+    sb = client || ready.sb || sb;
+    userId = ready.userId || userId;
+  }
+  if (!sb || !userId) throw new Error("Connectez-vous à VAlex pour passer un appel.");
   const response = await api("start", { thread_id: threadId, call_type: callType });
   activeCall = response.call;
   isMuted = false;
@@ -572,25 +583,42 @@ async function start({ threadId, targetId, targetName, callType = "audio", sb: c
   return activeCall;
 }
 
+function startIncomingPolling() {
+  if (!userId || !sb) return;
+  if (!incomingTimer) incomingTimer = setInterval(() => { void pollIncoming(); }, CALL_POLL_MS);
+  void pollIncoming();
+}
+
+function attachAuthListener() {
+  const context = appContext();
+  if (!context.sb || authListenerAttached || !context.sb.auth?.onAuthStateChange) return;
+  authListenerAttached = true;
+  context.sb.auth.onAuthStateChange((_event, session) => {
+    userId = session?.user?.id || null;
+    if (userId) {
+      startIncomingPolling();
+    } else {
+      if (incomingTimer) clearInterval(incomingTimer);
+      incomingTimer = null;
+      clearCallTimers();
+      void leaveProvider();
+      activeCall = null;
+      incomingCallId = null;
+      closeOverlay();
+    }
+  });
+}
+
 async function initialize() {
   style();
+  const first = appContext();
+  if (first.sb) sb = first.sb;
+  attachAuthListener();
   const context = await waitForSupabase();
-  sb = context.sb;
+  sb = context.sb || sb;
   userId = context.userId;
-  if (!sb || !userId) return;
-  if (!incomingTimer) incomingTimer = setInterval(() => { void pollIncoming(); }, CALL_POLL_MS);
-  if (sb.auth?.onAuthStateChange) {
-    sb.auth.onAuthStateChange((_event, session) => {
-      userId = session?.user?.id || null;
-      if (!userId) {
-        clearCallTimers();
-        void leaveProvider();
-        activeCall = null;
-        closeOverlay();
-      }
-    });
-  }
-  void pollIncoming();
+  attachAuthListener();
+  if (userId) startIncomingPolling();
 }
 
 window.VAlexCalls = Object.freeze({ start, end: endCurrentCall, initialize });
