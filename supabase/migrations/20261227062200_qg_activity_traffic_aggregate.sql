@@ -44,7 +44,14 @@ begin
           and nullif(meta->>'utm_medium','') is not null
         group by 1 order by 2 desc limit 20) x),'[]'::jsonb),
     'pages', coalesce((select jsonb_agg(jsonb_build_object('name',name,'count',n) order by n desc)
-      from (select coalesce(nullif(ref,''),'—') name,count(*) n
+      from (select
+        case
+          when ref like '#error%' then 'auth_error'
+          when ref like '#/%' then coalesce(nullif(split_part(split_part(substr(ref,3), '/',1),'?',1),''),'home')
+          when ref like '#%' then 'other'
+          else coalesce(nullif(left(ref,60),''),'unknown')
+        end as name,
+        count(*) n
         from public.activity_log where kind='visit' and created_at >= p_since and created_at < p_until
         group by 1 order by 2 desc limit 20) x),'[]'::jsonb),
     'attribution_note',
