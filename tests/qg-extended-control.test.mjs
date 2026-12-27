@@ -49,7 +49,7 @@ test("QG report and video decisions are admin-only, constrained and audited", ()
   assert.match(moderation, /public\.is_admin\(\) IS NOT TRUE/);
   assert.match(moderation, /p_status NOT IN \('reviewed','dismissed'\)/);
   assert.match(moderation, /p_status NOT IN \('published','rejected','quarantined'\)/);
-  assert.match(moderation, /Una justification est obligatoire/);
+  assert.match(moderation, /Une justification est obligatoire/);
   assert.match(moderation, /public\.record_admin_log/);
   assert.match(moderation, /REVOKE ALL ON FUNCTION public\.admin_qg_chat_report_decide/);
   assert.match(moderation, /REVOKE ALL ON FUNCTION public\.admin_qg_video_decide/);
