@@ -5227,7 +5227,7 @@ Object.assign(V,{
     this.set('<h1 class="sr">VAlex Boutique, boutique en ligne en Haïti</h1>'+
       '<div class="audtabs" id="aud">'+Object.entries(AUD).map(([k,l])=>'<button data-a="'+attr(k)+'" class="'+(k===aud?'on':'')+'">'+l+'</button>').join('')+'</div>'+
       '<div class="promise enter"><span>'+ico('money',2)+'Paiement centralisé VAlex</span><span>'+ico('shield',2)+'Boutiques contrôlées</span><span>'+ico('lock',2)+'Code de réception</span></div>'+
-      '<div id="hbody">'+skeleton(4)+'</div>');
+      '<div id="hbody">'+skeleton(4,'home')+'</div>');
     const renderSeq=V._skSeq;
     $$('#aud button').forEach(b=>b.onclick=()=>{sessionStorage.setItem('valex_aud',b.dataset.a);this.home();});
     let all=await fetchCatalog({limit:60,offset:0});
