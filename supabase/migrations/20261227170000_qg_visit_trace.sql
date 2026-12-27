@@ -67,8 +67,8 @@ begin
       (array_agg(user_id) filter (where user_id is not null))[1] user_id,
       max(city) city, max(country) country, max(device_brand) brand, max(device_model) model,
       (array_agg(source order by created_at) filter (where source is not null))[1] source,
-      case when bool_or(route='order_done') then 5 when bool_or(route='payment') then 4
-           when bool_or(route in ('cart','checkout')) then 3 when bool_or(route='product') then 2 else 1 end step
+      case when bool_or(route='order_done') then 5 when bool_or(route in ('checkout','payment')) then 4
+           when bool_or(route='cart') then 3 when bool_or(route='product') then 2 else 1 end step
     from t where actor='human' and visitor_id is not null group by visitor_id)
   select jsonb_build_object(
     'online', (select count(distinct visitor_id) from private.visit_trace
