@@ -260,6 +260,60 @@ function showPendingTopup(pending){
     else{closeSheet();openSheet('in');}
   };
 }
+let activeKobaraCardInstance=null;
+function loadKobaraSdk(){
+  if(window.Kobara&&typeof window.Kobara.initialize==="function")return Promise.resolve(window.Kobara);
+  return new Promise((resolve,reject)=>{
+    const existing=document.querySelector('script[data-kobara-sdk="1"]');
+    if(existing){
+      existing.addEventListener("load",()=>window.Kobara?resolve(window.Kobara):reject(new Error("Le service carte n’a pas pu être chargé.")),{once:true});
+      existing.addEventListener("error",()=>reject(new Error("Le service carte n’a pas pu être chargé.")),{once:true});
+      return;
+    }
+    const script=document.createElement("script");
+    script.src="https://kobara.app/v1/kobara.js";
+    script.async=true;
+    script.dataset.kobaraSdk="1";
+    script.onload=()=>window.Kobara?resolve(window.Kobara):reject(new Error("Le service carte n’a pas pu être initialisé."));
+    script.onerror=()=>reject(new Error("Le service de paiement sécurisé est indisponible."));
+    document.head.appendChild(script);
+  });
+}
+async function openKobaraCardModal(session){
+  const SDK=await loadKobaraSdk();
+  const instance=SDK.initialize({sessionId:String(session.session_id),clientToken:String(session.client_token)});
+  activeKobaraCardInstance=instance;
+  let refreshed=false;
+  const refreshFromServer=async()=>{
+    if(refreshed)return;
+    refreshed=true;
+    busy=false;
+    await load(true);
+    if(S.pendingTopup)showPendingTopup(S.pendingTopup);
+    else{closeSheet();toast("Recharge confirmée. Votre portefeuille a été actualisé.");}
+  };
+  if(typeof instance.on==="function"){
+    instance.on("payment.processing",()=>{
+      const node=$("err");
+      if(node)node.textContent="Autorisation reçue. VAlex attend la confirmation définitive avant de créditer le portefeuille.";
+    });
+    instance.on("payment.succeeded",()=>{refreshFromServer().catch(()=>load(true));});
+    instance.on("payment.failed",()=>{
+      const node=$("err");
+      if(node)node.textContent="Le paiement n’a pas été confirmé. Vérifiez son statut avant toute nouvelle tentative.";
+      load(true).catch(()=>{});
+    });
+    instance.on("checkout.error",()=>{
+      const node=$("err");
+      if(node)node.textContent="Le service de paiement sécurisé a rencontré un problème. Vérifiez le statut de cette recharge.";
+      load(true).catch(()=>{});
+    });
+    instance.on("modal.closed",()=>{
+      if(!refreshed)refreshFromServer().catch(()=>load(true));
+    });
+  }
+  await instance.payments.start({method:"card"});
+}
 function showPaymentProgress(){
   stopPaymentProgress();
   const phrases=[
@@ -400,7 +454,8 @@ function validate(){
     if(a+fee>S.bal)return fail('Solde insuffisant : '+fmt(S.bal)+' GDS disponibles.');
   }
   $('st').textContent='Confirmer l’opération';
-  $('sb').innerHTML=`<img class="bn" src="${BN[mode][method]}" alt="${isIn?'Recharge':'Retrait'} par ${MN[method]}"><div class="sum">
+  const methodMark=BN[mode]&&BN[mode][method]?'<img class="bn" src="'+BN[mode][method]+'" alt="'+(isIn?'Recharge':'Retrait')+' par '+MN[method]+'">':'<p class="hint">Paiement sécurisé · '+MN[method]+'</p>';
+  $('sb').innerHTML=`${methodMark}<div class="sum">
 <div><span>Opération</span><span>${isIn?'Recharge':'Retrait'}</span></div>
 <div><span>Moyen</span><span>${MN[method]}</span></div>
 <div><span>${isIn?'Montant de la recharge':'Montant brut du retrait'}</span><span>${fmt(a)} GDS</span></div>
@@ -418,6 +473,14 @@ async function submit(a,tel,key){
   try{
     if(mode==='in'){
       const d=await call('/topups',{method:'POST',body:JSON.stringify({amount:a,method:method,provider:provider,idempotency_key:key})});
+      if(d.session_id&&d.client_token){
+        stopPaymentProgress();
+        $('st').textContent='Paiement sécurisé par carte';
+        $('sb').innerHTML='<div class="wallet-wait" role="status" aria-live="polite"><h3>Ouverture de la fenêtre sécurisée</h3><p>Les données de carte sont saisies uniquement dans la fenêtre du prestataire. Ne fermez pas cette page avant le retour du statut.</p></div><p class="err" id="err" role="alert"></p><button class="ghost" id="cancel">Fermer</button>';
+        $('cancel').onclick=closeSheet;
+        await openKobaraCardModal(d);
+        return;
+      }
       if(!d.payment_url)throw new Error('Le paiement n’a pas pu être initialisé. Actualisez le portefeuille avant de réessayer.');
       stopPaymentProgress();b.textContent='Ouverture de la page sécurisée…';
       if(embedded)window.top.location.assign(d.payment_url);else location.href=d.payment_url;
