@@ -96,7 +96,8 @@ test("la recherche conserve une grille produit régulière sans recharger les an
   assert.match(search, /keepPrevious:true/);
   assert.match(search, /renderGrid:list=>'<div class="search-product-grid">/);
   assert.match(html, /o\.keepPrevious&&host\.dataset\.catalogReady==='1'/);
-  assert.match(html, /o\.renderGrid\?o\.renderGrid\(list\):grid\(list\)/);
+  assert.match(html, /mountProgressiveProducts\(host,list,\{\},routeToken,undefined,nextPageLoader,o\.renderGrid\)/);
+  assert.match(html, /fragment\.innerHTML=renderBatch\(sorted\)/);
   assert.match(css, /\.search-product-grid\{[\s\S]*?grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(css, /\.search-product-grid \.pcard__img\{[\s\S]*?aspect-ratio:4\/5/);
 });
