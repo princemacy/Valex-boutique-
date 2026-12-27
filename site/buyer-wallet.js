@@ -122,7 +122,7 @@ async function call(path,opt){
        fee:p?Number(p.fee_cents||0)/100:0,
        charge:p?Number(p.charge_amount_cents||p.amount_cents||0)/100,
        receiptId:p?.receipt_id||null,
-       topupId:p?.id||null:0
+       topupId:p?.id||null
      };
    });
    (top.data||[]).filter(x=>x.status!=="paid").forEach(x=>tx.push({
