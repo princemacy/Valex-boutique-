@@ -332,26 +332,31 @@ async function aiHealth(userClient: any) {
 
     const use = usage.get(def.id) || { calls: 0, failures: 0, last_used: null };
     const usageTracked = !["pixabay", "serper"].includes(def.id);
-    const limits: { remaining: number; limit: number }[] = [];
+    const spendLimits: { remaining: number; limit: number }[] = [];
     if (quota?.remaining_usd != null && quota?.limit_usd != null && Number(quota.limit_usd) > 0) {
-      limits.push({ remaining: Number(quota.remaining_usd), limit: Number(quota.limit_usd) });
+      spendLimits.push({ remaining: Number(quota.remaining_usd), limit: Number(quota.limit_usd) });
     }
     if (quota?.effective_budget?.remaining_usd != null && Number(quota.effective_budget.limit_usd) > 0) {
-      limits.push({ remaining: Number(quota.effective_budget.remaining_usd), limit: Number(quota.effective_budget.limit_usd) });
+      spendLimits.push({ remaining: Number(quota.effective_budget.remaining_usd), limit: Number(quota.effective_budget.limit_usd) });
     }
-    const freeDaily = quota?.free_model_daily_requests;
-    if (freeDaily?.remaining != null && Number(freeDaily.limit) > 0) {
-      limits.push({ remaining: Number(freeDaily.remaining), limit: Number(freeDaily.limit) });
-    }
-    const quotaStatus = limits.some((item) => item.remaining <= 0)
+    const quotaStatus = spendLimits.some((item) => item.remaining <= 0)
       ? "exhausted"
-      : limits.some((item) => item.remaining / item.limit <= 0.1)
+      : spendLimits.some((item) => item.remaining / item.limit <= 0.1)
         ? "low"
-        : limits.length ? "available" : "not_exposed";
+        : spendLimits.length ? "available" : "not_exposed";
+    const freeDaily = quota?.free_model_daily_requests;
+    const freeModelQuotaStatus = freeDaily?.remaining == null || Number(freeDaily.limit) <= 0
+      ? "not_exposed"
+      : Number(freeDaily.remaining) <= 0
+        ? "exhausted"
+        : Number(freeDaily.remaining) / Number(freeDaily.limit) <= 0.1
+          ? "low"
+          : "available";
     return {
       id: def.id, name: def.label, family: def.family, configured,
       credential_slots: secretNames.length, extra_credential_slots: extraSecretNames.length,
       in_router: def.route, status: check.status, quota_status: quotaStatus,
+      free_model_quota_status: freeModelQuotaStatus,
       live_checked: check.checked, http_status: check.http_status,
       model_count: check.model_count, models: check.models || [],
       calls_30d: usageTracked ? use.calls : null, failures_30d: usageTracked ? use.failures : null,
