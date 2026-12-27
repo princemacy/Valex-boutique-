@@ -59,12 +59,13 @@ export function quotaForProvider(setting, usage = {}, callType = "audio") {
   // This is an internal reserve, not a claim about provider-reported usage.
   const downstreamFree = Math.max(0, Number(setting.free_downstream_bytes) || 0);
   const downstreamUsed = Math.max(0, Math.floor(Number(usage.downstream_bytes) || 0));
+  const alreadyMarkedDepleted = Boolean(usage.depleted_at);
   const downstreamLimit = Math.floor(downstreamFree * safetyPercent / 100);
   const estimatedBytesPerParticipantSecond = callType === "video" ? 312500 : 8000;
   const downstreamAvailableParticipantSeconds = downstreamFree > 0
     ? Math.max(0, Math.floor(Math.max(0, downstreamLimit - downstreamUsed) / estimatedBytesPerParticipantSecond))
     : Number.POSITIVE_INFINITY;
-  const available = Math.min(participantSecondsAvailable, downstreamAvailableParticipantSeconds);
+  const available = alreadyMarkedDepleted ? 0 : Math.min(participantSecondsAvailable, downstreamAvailableParticipantSeconds);
 
   return {
     mode,
@@ -74,6 +75,7 @@ export function quotaForProvider(setting, usage = {}, callType = "audio") {
     participant_seconds_available: participantSecondsAvailable,
     estimated_downstream_bytes_per_participant_second: estimatedBytesPerParticipantSecond,
     used_downstream_bytes: downstreamUsed,
+    already_marked_depleted: alreadyMarkedDepleted,
     downstream_safety_limit_bytes: downstreamFree > 0 ? downstreamLimit : null,
     downstream_available_participant_seconds: Number.isFinite(downstreamAvailableParticipantSeconds)
       ? downstreamAvailableParticipantSeconds
