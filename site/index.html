@@ -1531,7 +1531,7 @@ const V={
     if(list.length)mountProgressiveProducts(res,list,{limit:12,offset:0},routeToken);
     else res.innerHTML='<div class="card"><div class="empty"><div class="empty__ic">'+ico('shop')+'</div>'+
       '<h3>La marketplace est encore vide</h3>'+
-      '<p>Aucun produit n\\'a encore été publié. Ouvrez votre boutique et soyez le premier à vendre sur VAlex.</p>'+
+      '<p>Aucun produit n\'a encore été publié. Ouvrez votre boutique et soyez le premier à vendre sur VAlex.</p>'+
       '<a class="btn btn--mango" href="#/devenir-vendeur">Ouvrir ma boutique</a></div></div>';
   },
 
@@ -1553,7 +1553,7 @@ const V={
     if(location.hash!==routeToken)return;
     const res=$('#res');if(!res)return;
     if(list.length)mountProgressiveProducts(res,list,{limit:12,offset:0},routeToken);
-    else res.innerHTML='<p class="t-small">Aucun article publié pour l\\'instant.</p>';
+    else res.innerHTML='<p class="t-small">Aucun article publié pour l\'instant.</p>';
   },
 
   /* Rayon avec filtres. Les filtres survivent au changement de
