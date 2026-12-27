@@ -159,6 +159,8 @@ CREATE TABLE public.buyer_wallet_transactions (
   status text NOT NULL,
   purpose text NOT NULL,
   reference_id text,
+  provider text,
+  provider_event_id text,
   memo text,
   created_at timestamptz NOT NULL DEFAULT now()
 );
