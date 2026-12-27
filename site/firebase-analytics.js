@@ -45,8 +45,8 @@
   }
   function cleanCampaignValue(value) {
     const text = String(value || '').trim();
-    if (!text || text.length > 120 || /@|(?:\\+?\\d[\\d .()-]{7,}\\d)/.test(text)) return null;
-    return text.replace(/[\\u0000-\\u001f\\u007f]/g, '').slice(0, 120) || null;
+    if (!text || text.length > 120 || /@|(?:\+?\d[\d .()-]{7,}\d)/.test(text)) return null;
+    return text.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 120) || null;
   }
   function visitAttribution() {
     const params = new URLSearchParams(location.search || '');
