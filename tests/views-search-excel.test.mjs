@@ -102,9 +102,11 @@ test("catalog v2 supports prefix search, AI tags, delivery filters and expanded 
   assert.match(migrationV2, /auto-pieces/);
   assert.match(migrationV2, /sport-fitness/);
   assert.ok(migrationV2.includes("char_length(btrim(p_text)) = 1"));
-  assert.ok(html.includes("max-height:min(62vh,420px)"));
   assert.ok(html.includes("max-height:min(68vh,560px)"));
-  assert.match(html, /data-sort=/);
+  assert.ok(html.includes('id="fSort"'));
+  assert.ok(html.includes("SORTS.map(([k,l])"));
+  assert.ok(html.includes("Trier et filtrer"));
+  assert.ok(html.includes("f.sort=$('#fSort').value"));
   assert.match(html, /p_delivery_24h/);
   assert.match(html, /p_free_delivery/);
   assert.equal((html.match(/q\.addEventListener\('focus'/g) || []).length, 0);
