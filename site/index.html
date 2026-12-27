@@ -812,7 +812,8 @@ async function fetchCatalog(opts){
     offset:Math.max(0,Math.floor(Number(opts.offset)||0)),
     rayon:opts.rayon||null,sub:opts.sub||null,shop:opts.shop||null,
     text:opts.text||null,city:opts.city||null,inStock:!!opts.inStock,
-    maxPrice:opts.maxPrice||null
+    maxPrice:opts.maxPrice||null,
+    ids:Array.isArray(opts.ids)?opts.ids.map(String).filter(Boolean).slice(0,100):[]
   };
   const key=JSON.stringify(query),now=Date.now();
   const cached=CATALOG_CACHE.get(key);
@@ -829,6 +830,7 @@ async function fetchCatalog(opts){
     if(query.city)q=q.eq('shop_city',query.city);
     if(query.inStock)q=q.gt('total_stock',0);
     if(query.maxPrice)q=q.lte('min_price_cents',query.maxPrice);
+    if(query.ids.length)q=q.in('id',query.ids);
     const {data,error}=await q;
     if(error){fail(error,'Catalogue');return {rows:[],cacheable:false};}
     return {rows:data||[],cacheable:true};
@@ -1306,6 +1308,18 @@ function mountProgressiveProducts(host,initialRows,query,routeToken,transformRow
     host.__vaCatalogObserver=observer;
     observer.observe(moreNode);
   }
+}
+function mountCachedProgressiveProducts(host,rows,routeToken,transformRows){
+  if(!host)return;
+  const sorted=transformRows?transformRows(rows.slice()):rows.slice();
+  const first=sorted.slice(0,12),remaining=sorted.slice(12);
+  let loaded=first.length;
+  const fetchPage=async(_offset,limit)=>{
+    const page=remaining.splice(0,limit);
+    loaded+=page.length;
+    return {rows:page,nextOffset:loaded,done:remaining.length===0};
+  };
+  mountProgressiveProducts(host,first,{},routeToken,null,fetchPage);
 }
 function pcard(p,i){
   const cover=prodImg(p.cover_path);
@@ -6120,15 +6134,23 @@ const _home=V.home;
 V.home=async function(){
   const aud=sessionStorage.getItem('valex_aud')||'tous';
   if(aud==='tous'){ await _home.call(this); tidyHome(); return; }
+  const routeToken=location.hash,skeletonStartedAt=performance.now();
   searchHead();
-  this.set('<div class="audtabs" id="aud">'+Object.entries(AUD).map(([k,l])=>'<button data-a="'+attr(k)+'" class="'+(k===aud?'on':'')+'">'+l+'</button>').join('')+'</div><div id="hbody">'+skeleton(4)+'</div>');
+  this.set('<div class="audtabs" id="aud">'+Object.entries(AUD).map(([k,l])=>'<button data-a="'+attr(k)+'" class="'+(k===aud?'on':'')+'">'+l+'</button>').join('')+'</div><div id="hbody">'+skeleton(4,'home')+'</div>');
   $$('#aud button').forEach(b=>b.onclick=()=>{sessionStorage.setItem('valex_aud',b.dataset.a);sessionStorage.removeItem('valex_age');this.home();});
   const on=$('#aud .on'); if(on)on.scrollIntoView({inline:'center',block:'nearest'});
-  const all=await fetchCatalog({limit:300}); computeRanks(all);
+  const all=await fetchCatalog({limit:200});
+  if(location.hash!==routeToken)return;
+  await ensureSkeletonMinimum(skeletonStartedAt);
+  if(location.hash!==routeToken)return;
+  computeRanks(all);
   const list=all.filter(p=>!p.is_demo&&AUD_FILTER[aud](p));
-  $('#hbody').innerHTML=audienceBlock(aud,all)+'<div class="sechead"><h2>Pour vous</h2></div><div id="feed">'+(list.length?grid(sortList(list,'pert')):
+  const sorted=sortList(list,'pert');
+  $('#hbody').innerHTML=audienceBlock(aud,all)+'<div class="sechead"><h2>Pour vous</h2></div><div id="feed">'+
+    (sorted.length?'<div id="audienceFeed"></div>':
     '<div class="card"><div class="empty"><div class="empty__ic">'+ico('shop')+'</div><h3>Rien ici pour l\'instant</h3><p>Les boutiques arrivent. Ouvrez la vôtre et soyez la première dans '+esc(AUD[aud].toLowerCase())+'.</p><a class="btn btn--pri" href="#/devenir-vendeur">Ouvrir ma boutique</a></div></div>')+'</div>';
-  bindCards(); bindAd();
+  if(sorted.length)mountCachedProgressiveProducts($('#audienceFeed'),sorted,routeToken);
+  bindAd();
   $$('#ages button').forEach(b=>b.onclick=()=>{sessionStorage.setItem('valex_age',b.dataset.g);this.home();});
 };
 function tidyHome(){ /* accueil « Tous » : le fil s'affiche, puis les publicites */ mountHomeAds(); }
@@ -6153,20 +6175,30 @@ window.__bindAd=bindAd;
 Object.assign(V,{
   async occasion(aud,occ){
     const o=OCCASIONS.find(x=>x[0]===occ)||OCCASIONS[0];
+    const routeToken=location.hash,skeletonStartedAt=performance.now();
     topbar('back',{title:o[1]+' · '+(AUD[aud]||'')});
     this.set('<div id="lst">'+skeleton(4)+'</div>');
-    const all=await fetchCatalog({limit:300}); computeRanks(all);
+    const all=await fetchCatalog({limit:200});
+    if(location.hash!==routeToken)return;
+    await ensureSkeletonMinimum(skeletonStartedAt);
+    if(location.hash!==routeToken)return;
+    computeRanks(all);
     const l=all.filter(p=>!p.is_demo&&(AUD_FILTER[aud]||(()=>true))(p)&&(p.occasions||[]).includes(occ));
-    $('#lst').innerHTML=l.length?grid(sortList(l,'pert')):'<div class="card"><div class="empty"><h3>Bientôt</h3><p>Aucun article marqué « '+esc(o[1])+' » pour l\'instant. Les vendeurs choisissent l\'occasion quand ils publient.</p></div></div>';
-    bindCards();
+    $('#lst').innerHTML=l.length?'<div id="occasionProducts"></div>':'<div class="card"><div class="empty"><h3>Bientôt</h3><p>Aucun article marqué « '+esc(o[1])+' » pour l\'instant. Les vendeurs choisissent l\'occasion quand ils publient.</p></div></div>';
+    if(l.length)mountCachedProgressiveProducts($('#occasionProducts'),sortList(l,'pert'),routeToken);
   },
   async kids(g,a){
+    const routeToken=location.hash,skeletonStartedAt=performance.now();
     topbar('back',{title:(g==='fille'?'Filles':'Garçons')+' '+a+' ans'});
     this.set('<div id="lst">'+skeleton(4)+'</div>');
-    const all=await fetchCatalog({limit:300}); computeRanks(all);
+    const all=await fetchCatalog({limit:200});
+    if(location.hash!==routeToken)return;
+    await ensureSkeletonMinimum(skeletonStartedAt);
+    if(location.hash!==routeToken)return;
+    computeRanks(all);
     const l=all.filter(p=>!p.is_demo&&isChildAudienceProduct(p)&&(p.kid_gender===g||p.kid_gender==='mixte')&&p.age_group===a);
-    $('#lst').innerHTML=l.length?grid(sortList(l,'pert')):'<div class="card"><div class="empty"><h3>Bientôt</h3><p>Aucun article pour cet âge pour l\'instant.</p></div></div>';
-    bindCards();
+    $('#lst').innerHTML=l.length?'<div id="kidsProducts"></div>':'<div class="card"><div class="empty"><h3>Bientôt</h3><p>Aucun article pour cet âge pour l\'instant.</p></div></div>';
+    if(l.length)mountCachedProgressiveProducts($('#kidsProducts'),sortList(l,'pert'),routeToken);
   }
 });
 
