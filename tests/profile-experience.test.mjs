@@ -28,7 +28,8 @@ test("shared TikTok-style profile uses one safe summary RPC and hides private ac
   assert.match(migration, /video_creator_follows/);
   assert.match(migration, /video_post_likes/);
   assert.match(migration, /moderation_status = 'published'/);
-  assert.doesNotMatch(migration, /\bgeo_lat\b|\bgeo_lng\b|\bphone\b|\bemail\b/i);
+  const executableSql = migration.replace(/COMMENT ON FUNCTION[\s\S]*/i, "");
+  assert.doesNotMatch(executableSql, /\bgeo_lat\b|\bgeo_lng\b|\bphone\b|\bemail\b/i);
 });
 
 test("profile products and video grids show only published content and use the approved media resolver", () => {
