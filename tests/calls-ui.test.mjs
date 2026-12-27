@@ -1,0 +1,54 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+const calls = read("../site/calls.js");
+const chat = read("../site/chat-v2.js");
+const index = read("../site/index.html");
+const sw = read("../site/sw.js");
+const headers = read("../site/_headers");
+const worker = read("../site/_worker.js");
+const edge = read("../supabase/functions/valex-calls/index.ts");
+
+test("les appels apparaissent uniquement dans une conversation directe acceptée et non bloquée", () => {
+  assert.match(chat, /thread\.kind === "direct" && other && !blocked && !blockCheckFailed && !isRequest/);
+  assert.match(chat, /activeMembers\.length === 2 && activeMembers\.every\(\(member\) => member\.accepted === true\)/);
+  assert.match(chat, /id="vchat2AudioCall"/);
+  assert.match(chat, /id="vchat2VideoCall"/);
+  assert.match(chat, /window\.VAlexCalls\.start/);
+});
+
+test("le site charge les appels et le service worker met en cache uniquement le module public", () => {
+  assert.ok(index.includes('<script type="module" src="/calls.js?v=20261227-call-chain1"></script>'));
+  assert.match(sw, /valex-static-v115/);
+  assert.ok(sw.includes('"/calls.js?v=20261227-call-chain1"'));
+  const precache = sw.slice(sw.indexOf("const PRECACHE"), sw.indexOf("];", sw.indexOf("const PRECACHE")) + 2);
+  assert.doesNotMatch(precache, /supabase|functions\/v1|call_sessions|auth_token/i);
+  assert.ok(worker.includes("const VALEX_SW_SOURCE="));
+});
+
+test("le navigateur peut demander microphone et caméra sous la CSP autorisée", () => {
+  assert.match(headers, /camera=\(self\), microphone=\(self\)/);
+  assert.match(worker, /camera=\(self\), microphone=\(self\)/);
+  assert.match(headers, /download\.agora\.io/);
+  assert.match(headers, /wss:\/\/\*\.livekit\.cloud/);
+  assert.match(headers, /wss:\/\/\*\.realtime\.cloudflare\.com/);
+});
+
+test("le client ne contient aucune clé fournisseur et passe par l'Edge Function", () => {
+  assert.match(calls, /functions\.invoke\(FUNCTION_NAME/);
+  assert.match(calls, /const FUNCTION_NAME = "valex-calls"/);
+  assert.doesNotMatch(calls, /cloudflare_realtime_api_token|livekit_api_secret|agora_app_certificate/);
+  assert.match(edge, /vault_get/);
+  assert.match(edge, /qg_snapshot/);
+});
+
+test("l’échec d’un fournisseur demande un basculement serveur puis libère l’ancien média", () => {
+  assert.match(calls, /api\("failover"/);
+  assert.match(calls, /await leaveProvider\(\)/);
+  assert.match(calls, /CALL_POLL_MS = 3500/);
+  assert.match(edge, /provider_session_version/);
+  assert.match(edge, /provider_switched/);
+  assert.match(edge, /deactivateRoom/);
+});
