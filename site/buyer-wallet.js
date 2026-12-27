@@ -206,7 +206,7 @@ function norm(d){
     const raw=String(x.type??x.transaction_type??'').toLowerCase();
     const type=['in','topup','recharge'].includes(raw)?'in':['out','withdrawal','withdraw'].includes(raw)?'out':'buy';
     const status=String(x.st??x.status??'pending').toLowerCase();
-    return {type,amt:Number(x.amt??x.amount??x.amount_gds??0)||0,method:String(x.method||'').toLowerCase()==='natcash'?'NatCash':String(x.method||'').toLowerCase()==='moncash'?'MonCash':'',st:['ok','wait','ko','review'].includes(status)?status:STAT[status]||'wait',ts:x.ts||x.created_at,ref:x.ref||x.reference||'',memo:x.memo||'',fee:Number(x.fee||0),charge:Number(x.charge||0)};
+    return {type,amt:Number(x.amt??x.amount??x.amount_gds??0)||0,method:String(x.method||'').toLowerCase()==='natcash'?'NatCash':String(x.method||'').toLowerCase()==='card'?'Carte bancaire':String(x.method||'').toLowerCase()==='moncash'?'MonCash':'',st:['ok','wait','ko','review'].includes(status)?status:STAT[status]||'wait',ts:x.ts||x.created_at,ref:x.ref||x.reference||'',memo:x.memo||'',fee:Number(x.fee||0),charge:Number(x.charge||0),receiptId:x.receiptId||x.receipt_id||null,topupId:x.topupId||x.topup_id||null};
   });
 }
 async function load(quiet){
@@ -285,33 +285,53 @@ async function openKobaraCardModal(session){
   const SDK=await loadKobaraSdk();
   const instance=SDK.initialize({sessionId:String(session.session_id),clientToken:String(session.client_token)});
   activeKobaraCardInstance=instance;
-  let refreshed=false;
-  const refreshFromServer=async()=>{
-    if(refreshed)return;
-    refreshed=true;
+  let checking=false;
+  const refreshFromServer=async(reason)=>{
+    if(checking)return;
+    checking=true;
     busy=false;
     await load(true);
-    if(S.pendingTopup)showPendingTopup(S.pendingTopup);
-    else{closeSheet();toast("Recharge confirmée. Votre portefeuille a été actualisé.");}
+    checking=false;
+    const settled=S.tx.find(x=>String(x.topupId||"")===String(session.topup_id||"")&&x.st==="ok"&&x.receiptId);
+    if(settled){
+      closeSheet();
+      toast("Recharge confirmée. Votre portefeuille a été actualisé.");
+      return;
+    }
+    if(S.pendingTopup){
+      showPendingTopup(S.pendingTopup);
+      const node=$("sb");
+      if(node){
+        const note=document.createElement("p");
+        note.className="hint";
+        note.textContent=reason==="closed"
+          ?"La fenêtre est fermée. Le paiement n’est pas considéré comme réussi tant que VAlex n’a pas reçu la confirmation serveur."
+          :"Le signal du navigateur a été reçu. VAlex attend encore la confirmation serveur avant de créditer le portefeuille.";
+        node.appendChild(note);
+      }
+      return;
+    }
+    closeSheet();
+    toast("La fenêtre carte est fermée. Aucune réussite n’est supposée : vérifiez le statut dans l’historique du portefeuille.","info");
   };
   if(typeof instance.on==="function"){
     instance.on("payment.processing",()=>{
       const node=$("err");
-      if(node)node.textContent="Autorisation reçue. VAlex attend la confirmation définitive avant de créditer le portefeuille.";
+      if(node)node.textContent="Autorisation reçue. VAlex attend la confirmation définitive du serveur avant de créditer le portefeuille.";
     });
-    instance.on("payment.succeeded",()=>{refreshFromServer().catch(()=>load(true));});
+    instance.on("payment.succeeded",()=>{refreshFromServer("success").catch(()=>load(true));});
     instance.on("payment.failed",()=>{
       const node=$("err");
       if(node)node.textContent="Le paiement n’a pas été confirmé. Vérifiez son statut avant toute nouvelle tentative.";
-      load(true).catch(()=>{});
+      refreshFromServer("failed").catch(()=>load(true));
     });
     instance.on("checkout.error",()=>{
       const node=$("err");
       if(node)node.textContent="Le service de paiement sécurisé a rencontré un problème. Vérifiez le statut de cette recharge.";
-      load(true).catch(()=>{});
+      refreshFromServer("error").catch(()=>load(true));
     });
     instance.on("modal.closed",()=>{
-      if(!refreshed)refreshFromServer().catch(()=>load(true));
+      refreshFromServer("closed").catch(()=>load(true));
     });
   }
   await instance.payments.start({method:"card"});
