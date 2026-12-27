@@ -87,8 +87,14 @@ AS $function$
         'fulfillment_state', CASE WHEN p_legacy THEN o.fulfillment_state ELSE 'paid' END,
         'payment_status', CASE WHEN p_legacy THEN o.payment_status ELSE 'received' END,
         'seller_decision', CASE WHEN p_legacy THEN o.seller_decision ELSE 'pending' END,
-        'paid_at', CASE WHEN p_legacy THEN o.paid_at ELSE now() END,
-        'accept_by', CASE WHEN p_legacy THEN o.accept_by ELSE now() + interval '24 hours' END,
+        'paid_at', CASE
+          WHEN p_legacy THEN o.paid_at
+          ELSE COALESCE(o.paid_at, now())
+        END,
+        'accept_by', CASE
+          WHEN p_legacy THEN o.accept_by
+          ELSE COALESCE(o.accept_by, COALESCE(o.paid_at, now()) + interval '24 hours')
+        END,
         'subtotal_cents', o.subtotal_cents,
         'discount_cents', COALESCE(o.discount_cents, 0),
         'shipping_cents', COALESCE(o.shipping_cents, 0),
