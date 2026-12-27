@@ -30,6 +30,19 @@ CREATE TABLE IF NOT EXISTS private.wallet_payment_receipts (
   UNIQUE (buyer_id, idempotency_key)
 );
 
+ALTER TABLE private.wallet_payment_receipts
+  DROP CONSTRAINT IF EXISTS wallet_payment_receipts_payment_method_check,
+  ADD CONSTRAINT wallet_payment_receipts_payment_method_check
+    CHECK (payment_method IN ('valex_wallet','natcash','moncash','card')),
+  ADD COLUMN IF NOT EXISTS provider text,
+  ADD COLUMN IF NOT EXISTS provider_payment_id text,
+  ADD COLUMN IF NOT EXISTS provider_reference text,
+  ADD COLUMN IF NOT EXISTS provider_currency text,
+  ADD COLUMN IF NOT EXISTS provider_amount_minor bigint,
+  ADD COLUMN IF NOT EXISTS provider_fee_minor bigint,
+  ADD COLUMN IF NOT EXISTS provider_net_minor bigint,
+  ADD COLUMN IF NOT EXISTS exchange_rate_htg_per_usd numeric(18,8);
+
 ALTER TABLE private.wallet_payment_receipts ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE private.wallet_payment_receipts FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON TABLE private.wallet_payment_receipts FROM service_role;
@@ -48,6 +61,32 @@ ALTER TABLE public.wallet_holds
 
 ALTER TABLE public.wallet_checkouts
   ADD COLUMN IF NOT EXISTS receipt_id uuid REFERENCES private.wallet_payment_receipts(id) ON DELETE RESTRICT;
+
+ALTER TABLE public.checkout_groups
+  ADD COLUMN IF NOT EXISTS receipt_id uuid REFERENCES private.wallet_payment_receipts(id) ON DELETE RESTRICT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS checkout_groups_receipt_id_unique
+  ON public.checkout_groups(receipt_id)
+  WHERE receipt_id IS NOT NULL;
+
+ALTER TABLE public.buyer_wallet_topups
+  DROP CONSTRAINT IF EXISTS buyer_wallet_topups_method_check,
+  ADD CONSTRAINT buyer_wallet_topups_method_check
+    CHECK (method IN ('moncash','natcash','card')),
+  ADD COLUMN IF NOT EXISTS receipt_id uuid REFERENCES private.wallet_payment_receipts(id) ON DELETE RESTRICT,
+  ADD COLUMN IF NOT EXISTS provider_currency text,
+  ADD COLUMN IF NOT EXISTS provider_amount_minor bigint,
+  ADD COLUMN IF NOT EXISTS provider_net_minor bigint,
+  ADD COLUMN IF NOT EXISTS provider_fee_minor bigint,
+  ADD COLUMN IF NOT EXISTS exchange_rate_htg_per_usd numeric(18,8);
+
+INSERT INTO public.app_settings(key,value)
+VALUES ('kobara_card_enabled','off')
+ON CONFLICT (key) DO NOTHING;
+
+CREATE INDEX IF NOT EXISTS buyer_wallet_topups_receipt_id_idx
+  ON public.buyer_wallet_topups(receipt_id)
+  WHERE receipt_id IS NOT NULL;
 
 CREATE UNIQUE INDEX IF NOT EXISTS wallet_checkouts_receipt_id_unique
   ON public.wallet_checkouts(receipt_id)
@@ -1013,5 +1052,642 @@ REVOKE ALL ON FUNCTION private.wallet_release_hold(uuid, text) FROM service_role
 
 REVOKE ALL ON FUNCTION private.wallet_refund_order(uuid, text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION private.wallet_refund_order(uuid, text) FROM service_role;
+
+
+
+-- NatCash reste un paiement externe : le checkout groupé le permet désormais
+-- uniquement pour Kobara, sans changer les autres fournisseurs.
+DO $natcash_checkout_guards$
+DECLARE
+  v_signature regprocedure;
+  v_definition text;
+  v_old text := 'if p_method not in (''moncash'',''natcash'') or (p_provider=''kobara'' and p_method<>''moncash'') then raise exception ''Moyen de paiement indisponible pour ce prestataire.''; end if;';
+  v_new text := 'if p_method not in (''moncash'',''natcash'') then raise exception ''Moyen de paiement indisponible pour ce prestataire.''; end if;';
+  v_signatures text[] := ARRAY[
+    'public.checkout_group_create_v2(uuid[],text,text,text)',
+    'public.checkout_place_order_group_v2(jsonb,uuid,text,text,text)'
+  ];
+BEGIN
+  FOREACH v_signature::text IN ARRAY v_signatures LOOP
+    v_signature := to_regprocedure(v_signature::text);
+    IF v_signature IS NULL THEN
+      CONTINUE;
+    END IF;
+    v_definition := pg_get_functiondef(v_signature);
+    IF position(v_old IN v_definition) = 0 THEN
+      IF position('p_provider=''kobara'' and p_method<>''moncash''' IN v_definition) > 0 THEN
+        RAISE EXCEPTION 'Le garde NatCash de % ne correspond pas au code attendu.', v_signature;
+      END IF;
+      CONTINUE;
+    END IF;
+    EXECUTE replace(v_definition, v_old, v_new);
+  END LOOP;
+END
+$natcash_checkout_guards$;
+
+-- La réception confirmée libère aussi les retenues des commandes NatCash
+-- (elles ne passent pas par le portefeuille acheteur).
+DO $external_release_trigger$
+BEGIN
+  IF to_regprocedure('private.orders_wallet_release_trg()') IS NOT NULL THEN
+    EXECUTE $function$
+      CREATE OR REPLACE FUNCTION private.orders_wallet_release_trg()
+      RETURNS trigger
+      LANGUAGE plpgsql
+      SECURITY DEFINER
+      SET search_path TO 'public', 'private', 'pg_temp'
+      AS $body$
+      BEGIN
+        IF NEW.status::text = 'delivered'
+           AND OLD.status::text IS DISTINCT FROM 'delivered'
+           AND NOT EXISTS (
+             SELECT 1 FROM public.disputes d
+             WHERE d.order_id = NEW.id AND d.status IN ('open','under_review')
+           ) THEN
+          IF NEW.paid_from_wallet THEN
+            PERFORM private.wallet_release_hold(NEW.id, 'Réception confirmée');
+          ELSIF EXISTS (
+            SELECT 1 FROM public.wallet_holds h
+            WHERE h.order_id = NEW.id AND h.status = 'held'
+          ) THEN
+            PERFORM public.wallet_release_order(NEW.id, 'Réception confirmée');
+          END IF;
+        END IF;
+        RETURN NULL;
+      END
+      $body$;
+    $function$;
+  END IF;
+END
+$external_release_trigger$;
+
+-- Crée une fiche unique pour une recharge après écriture effective au portefeuille.
+CREATE OR REPLACE FUNCTION private.wallet_topup_receipt_create(p_topup_id uuid)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public', 'private', 'pg_temp'
+AS $function$
+DECLARE
+  t public.buyer_wallet_topups%rowtype;
+  p public.profiles%rowtype;
+  v_balance_after bigint;
+  v_balance_before bigint;
+  v_ledger_id uuid;
+  v_receipt_id uuid;
+  v_label text;
+  v_details jsonb;
+BEGIN
+  SELECT * INTO t
+  FROM public.buyer_wallet_topups
+  WHERE id = p_topup_id
+  FOR UPDATE;
+
+  IF NOT FOUND OR t.status <> 'paid' THEN
+    RETURN NULL;
+  END IF;
+  IF t.receipt_id IS NOT NULL THEN
+    RETURN t.receipt_id;
+  END IF;
+
+  SELECT * INTO p FROM public.profiles WHERE id = t.user_id;
+  SELECT available_cents INTO v_balance_after
+  FROM public.wallet_accounts
+  WHERE user_id = t.user_id;
+  IF v_balance_after IS NULL THEN
+    RAISE EXCEPTION 'Portefeuille acheteur introuvable pour le reçu.';
+  END IF;
+
+  v_balance_before := v_balance_after - t.net_amount_cents;
+  IF v_balance_before < 0 THEN
+    RAISE EXCEPTION 'Le solde antérieur du reçu ne peut pas être négatif.';
+  END IF;
+
+  SELECT id INTO v_ledger_id
+  FROM public.ledger_transactions
+  WHERE idempotency_key = 'buyer-wallet-post:kobara-topup:' || t.id::text;
+
+  v_label := CASE t.method
+    WHEN 'card' THEN 'Carte bancaire · Mastercard'
+    WHEN 'natcash' THEN 'NatCash'
+    ELSE 'MonCash'
+  END;
+
+  v_details := jsonb_build_object(
+    'buyer', jsonb_build_object(
+      'name', NULLIF(trim(concat_ws(' ',p.first_name,p.last_name)),''),
+      'phone', p.phone
+    ),
+    'payment_channel', v_label,
+    'transaction_type', 'wallet_topup',
+    'summary', jsonb_build_object(
+      'amount_cents', t.amount_cents,
+      'valex_fee_cents', t.fee_cents,
+      'charge_amount_cents', t.charge_amount_cents,
+      'net_amount_cents', t.net_amount_cents,
+      'provider_fee_minor', t.provider_fee_minor,
+      'provider_currency', COALESCE(t.provider_currency,'HTG'),
+      'total_cents', t.charge_amount_cents
+    ),
+    'topup', jsonb_build_object(
+      'topup_id', t.id,
+      'amount_cents', t.amount_cents,
+      'valex_fee_cents', t.fee_cents,
+      'charge_amount_cents', t.charge_amount_cents,
+      'net_amount_cents', t.net_amount_cents,
+      'provider', t.provider,
+      'provider_payment_id', t.provider_payment_id,
+      'provider_reference', t.provider_reference,
+      'provider_currency', COALESCE(t.provider_currency,'HTG'),
+      'provider_amount_minor', t.provider_amount_minor,
+      'provider_fee_minor', t.provider_fee_minor,
+      'provider_net_minor', t.provider_net_minor,
+      'exchange_rate_htg_per_usd', t.exchange_rate_htg_per_usd
+    )
+  );
+
+  INSERT INTO private.wallet_payment_receipts(
+    buyer_id,idempotency_key,cart_hash,currency,payment_method,status,total_cents,
+    balance_before_cents,balance_after_cents,details,ledger_transaction_ids,
+    provider,provider_payment_id,provider_reference,provider_currency,
+    provider_amount_minor,provider_fee_minor,provider_net_minor,exchange_rate_htg_per_usd
+  )
+  VALUES (
+    t.user_id,
+    'wallet-topup:' || t.id::text,
+    md5(t.id::text || ':' || t.user_id::text),
+    'HTG',
+    t.method,
+    'paid',
+    t.charge_amount_cents,
+    v_balance_before,
+    v_balance_after,
+    v_details,
+    CASE WHEN v_ledger_id IS NULL THEN '{}'::uuid[] ELSE ARRAY[v_ledger_id] END,
+    COALESCE(t.provider,'kobara'),
+    t.provider_payment_id,
+    t.provider_reference,
+    COALESCE(t.provider_currency,'HTG'),
+    t.provider_amount_minor,
+    t.provider_fee_minor,
+    t.provider_net_minor,
+    t.exchange_rate_htg_per_usd
+  )
+  ON CONFLICT (buyer_id,idempotency_key) DO UPDATE
+    SET updated_at = now()
+  RETURNING id INTO v_receipt_id;
+
+  UPDATE public.buyer_wallet_topups
+  SET receipt_id = v_receipt_id
+  WHERE id = t.id AND receipt_id IS NULL;
+
+  RETURN COALESCE((SELECT receipt_id FROM public.buyer_wallet_topups WHERE id=t.id),v_receipt_id);
+END
+$function$;
+
+REVOKE ALL ON FUNCTION private.wallet_topup_receipt_create(uuid)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+-- L'événement Kobara est traité par la fonction historique puis une fiche
+-- comptable immuable est attachée à la recharge.
+CREATE OR REPLACE FUNCTION public.buyer_wallet_topup_settle_with_receipt(
+  p_topup_id uuid,
+  p_environment text,
+  p_event_id text,
+  p_event_type text,
+  p_payment_id text,
+  p_reference text,
+  p_method text,
+  p_amount_cents bigint,
+  p_provider text DEFAULT 'kobara',
+  p_provider_currency text DEFAULT 'HTG',
+  p_provider_amount_minor bigint DEFAULT NULL,
+  p_provider_fee_minor bigint DEFAULT NULL,
+  p_provider_net_minor bigint DEFAULT NULL,
+  p_exchange_rate_htg_per_usd numeric DEFAULT NULL
+)
+RETURNS text
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public', 'private', 'pg_temp'
+AS $function$
+DECLARE
+  v_result text;
+BEGIN
+  v_result := public.buyer_wallet_topup_settle(
+    p_topup_id,p_environment,p_event_id,p_event_type,p_payment_id,
+    p_reference,p_method,p_amount_cents,p_provider
+  );
+
+  IF p_event_type = 'payment.succeeded' THEN
+    UPDATE public.buyer_wallet_topups
+    SET provider_currency = upper(p_provider_currency),
+        provider_amount_minor = p_provider_amount_minor,
+        provider_fee_minor = p_provider_fee_minor,
+        provider_net_minor = p_provider_net_minor,
+        exchange_rate_htg_per_usd = p_exchange_rate_htg_per_usd
+    WHERE id = p_topup_id AND status = 'paid';
+
+    PERFORM private.wallet_topup_receipt_create(p_topup_id);
+  END IF;
+  RETURN v_result;
+END
+$function$;
+
+REVOKE ALL ON FUNCTION public.buyer_wallet_topup_settle_with_receipt(
+  uuid,text,text,text,text,text,text,bigint,text,text,bigint,bigint,bigint,numeric
+) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.buyer_wallet_topup_settle_with_receipt(
+  uuid,text,text,text,text,text,text,bigint,text,text,bigint,bigint,bigint,numeric
+) TO service_role;
+
+-- Règlement carte : la devise du processeur peut être USD, mais le portefeuille
+-- est toujours crédité du net HTG enregistré lors de la création de la recharge.
+CREATE OR REPLACE FUNCTION public.buyer_wallet_topup_settle_card(
+  p_topup_id uuid,
+  p_environment text,
+  p_event_id text,
+  p_event_type text,
+  p_payment_id text,
+  p_reference text,
+  p_currency text,
+  p_amount_minor bigint,
+  p_fee_minor bigint,
+  p_net_minor bigint,
+  p_original_quote_cents bigint,
+  p_exchange_rate_htg_per_usd numeric
+)
+RETURNS text
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public', 'private', 'pg_temp'
+AS $function$
+DECLARE
+  t public.buyer_wallet_topups%rowtype;
+  v_status text;
+BEGIN
+  IF p_event_id IS NULL OR length(trim(p_event_id)) < 4 THEN
+    RAISE EXCEPTION 'Événement de paiement carte invalide.';
+  END IF;
+
+  SELECT * INTO t
+  FROM public.buyer_wallet_topups
+  WHERE id=p_topup_id
+  FOR UPDATE;
+
+  IF NOT FOUND OR t.method <> 'card' OR t.provider <> 'kobara'
+     OR t.environment <> p_environment
+     OR (t.provider_payment_id IS NOT NULL AND t.provider_payment_id <> p_payment_id) THEN
+    RAISE EXCEPTION 'Le paiement carte ne correspond pas à la recharge.';
+  END IF;
+
+  IF t.status='paid' THEN
+    RETURN 'duplicate_paid';
+  END IF;
+  IF t.status='failed' AND t.provider_event_id IS NULL
+     AND t.provider_payment_id IS NOT NULL AND p_event_type='payment.succeeded' THEN
+    NULL;
+  ELSIF t.status NOT IN ('created','pending','review') THEN
+    RETURN t.status;
+  END IF;
+
+  IF p_event_type='payment.failed' THEN
+    UPDATE public.buyer_wallet_topups SET status='failed',provider_event_id=p_event_id
+    WHERE id=t.id;
+    RETURN 'failed';
+  END IF;
+  IF p_event_type='payment.expired' THEN
+    UPDATE public.buyer_wallet_topups SET status='expired',provider_event_id=p_event_id
+    WHERE id=t.id;
+    RETURN 'expired';
+  END IF;
+  IF p_event_type <> 'payment.succeeded' THEN
+    RETURN 'ignored';
+  END IF;
+
+  IF p_original_quote_cents IS NULL OR p_original_quote_cents <> t.charge_amount_cents THEN
+    RAISE EXCEPTION 'Le devis HTG initial ne correspond pas à la recharge.';
+  END IF;
+  IF upper(p_currency)='USD' THEN
+    IF p_exchange_rate_htg_per_usd IS NULL
+       OR p_exchange_rate_htg_per_usd <= 0
+       OR p_exchange_rate_htg_per_usd > 1000 THEN
+      RAISE EXCEPTION 'Le taux USD/HTG du paiement carte est invalide.';
+    END IF;
+    IF p_amount_minor IS NULL OR p_amount_minor <= 0
+       OR abs(round(p_amount_minor::numeric*p_exchange_rate_htg_per_usd)-t.charge_amount_cents) > 1 THEN
+      RAISE EXCEPTION 'Le montant USD confirmé ne correspond pas au devis HTG verrouillé.';
+    END IF;
+  ELSIF upper(p_currency)='HTG' THEN
+    IF p_amount_minor IS NULL OR p_amount_minor <> t.charge_amount_cents THEN
+      RAISE EXCEPTION 'Le montant HTG confirmé ne correspond pas au devis initial.';
+    END IF;
+    IF p_exchange_rate_htg_per_usd IS NOT NULL THEN
+      RAISE EXCEPTION 'Un taux de conversion ne doit pas être fourni pour un règlement HTG.';
+    END IF;
+  ELSE
+    RAISE EXCEPTION 'Devise de règlement carte non prise en charge.';
+  END IF;
+
+  IF p_fee_minor IS NULL OR p_net_minor IS NULL
+     OR p_fee_minor < 0 OR p_net_minor < 0
+     OR p_fee_minor + p_net_minor <> p_amount_minor THEN
+    RAISE EXCEPTION 'Frais et net du règlement carte incohérents.';
+  END IF;
+
+  PERFORM public.buyer_wallet_post(
+    t.user_id,
+    'kobara-topup:' || t.id::text,
+    'topup',
+    t.net_amount_cents,
+    'wallet_funding',
+    t.id::text,
+    'kobara',
+    p_event_id,
+    'Recharge carte confirmée ; net crédité en HTG après frais VAlex'
+  );
+
+  UPDATE public.buyer_wallet_topups
+  SET status='paid',
+      provider_event_id=p_event_id,
+      provider_reference=COALESCE(provider_reference,p_reference),
+      provider_currency=upper(p_currency),
+      provider_amount_minor=p_amount_minor,
+      provider_fee_minor=p_fee_minor,
+      provider_net_minor=p_net_minor,
+      exchange_rate_htg_per_usd=p_exchange_rate_htg_per_usd,
+      paid_at=now()
+  WHERE id=t.id;
+
+  PERFORM private.wallet_topup_receipt_create(t.id);
+  RETURN 'paid';
+END
+$function$;
+
+REVOKE ALL ON FUNCTION public.buyer_wallet_topup_settle_card(
+  uuid,text,text,text,text,text,text,bigint,bigint,bigint,bigint,numeric
+) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.buyer_wallet_topup_settle_card(
+  uuid,text,text,text,text,text,text,bigint,bigint,bigint,bigint,numeric
+) TO service_role;
+
+-- Le remboursement NatCash/MonCash externe est reflété dans la fiche groupée.
+CREATE OR REPLACE FUNCTION public.wallet_payment_receipt_get(p_receipt_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path TO 'public', 'private', 'pg_temp'
+AS $function$
+DECLARE
+  me uuid := auth.uid();
+  r private.wallet_payment_receipts%rowtype;
+  v_hold_count integer := 0;
+  v_refunded_count integer := 0;
+  v_refunded_cents bigint := 0;
+  v_order_count integer := 0;
+  v_order_refunded_count integer := 0;
+  v_status text;
+BEGIN
+  IF me IS NULL THEN
+    RAISE EXCEPTION 'Connectez-vous pour consulter ce reçu.';
+  END IF;
+  SELECT * INTO r FROM private.wallet_payment_receipts WHERE id=p_receipt_id;
+  IF NOT FOUND OR r.buyer_id<>me THEN RAISE EXCEPTION 'Reçu introuvable.'; END IF;
+
+  SELECT COUNT(*),
+         COUNT(*) FILTER (WHERE h.status='refunded'),
+         COALESCE(SUM(COALESCE(h.buyer_paid_cents,h.amount_cents))
+           FILTER (WHERE h.status='refunded'),0)
+    INTO v_hold_count,v_refunded_count,v_refunded_cents
+  FROM public.wallet_holds h WHERE h.receipt_id=r.id;
+
+  SELECT COUNT(*),COUNT(*) FILTER (WHERE o.payment_status='refunded'),
+         COALESCE(SUM(o.total_cents) FILTER (WHERE o.payment_status='refunded'),0)
+    INTO v_order_count,v_order_refunded_count,v_refunded_cents
+  FROM public.orders o WHERE o.wallet_receipt_id=r.id;
+
+  IF r.payment_method='valex_wallet' THEN
+    v_status := CASE
+      WHEN v_hold_count>0 AND v_refunded_count=v_hold_count THEN 'refunded'
+      WHEN v_refunded_count>0 THEN 'partially_refunded'
+      ELSE r.status END;
+  ELSIF r.payment_method IN ('natcash','moncash') AND v_order_count>0 THEN
+    v_status := CASE
+      WHEN v_order_refunded_count=v_order_count THEN 'refunded'
+      WHEN v_order_refunded_count>0 THEN 'partially_refunded'
+      ELSE r.status END;
+  ELSE
+    v_status := r.status;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'receipt_id',r.id,'receipt_number',r.receipt_number,'currency',r.currency,
+    'payment_method',r.payment_method,'status',v_status,'total_cents',r.total_cents,
+    'refunded_cents',v_refunded_cents,'balance_before_cents',r.balance_before_cents,
+    'balance_after_cents',r.balance_after_cents,'details',r.details,
+    'provider',r.provider,'provider_payment_id',r.provider_payment_id,
+    'provider_reference',r.provider_reference,'provider_currency',r.provider_currency,
+    'provider_amount_minor',r.provider_amount_minor,'provider_fee_minor',r.provider_fee_minor,
+    'provider_net_minor',r.provider_net_minor,
+    'exchange_rate_htg_per_usd',r.exchange_rate_htg_per_usd,
+    'ledger_transaction_count',COALESCE(array_length(r.ledger_transaction_ids,1),0),
+    'created_at',r.created_at
+  );
+END
+$function$;
+
+REVOKE ALL ON FUNCTION public.wallet_payment_receipt_get(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.wallet_payment_receipt_get(uuid) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.wallet_payment_receipt_group_get(p_checkout_group_id uuid)
+RETURNS uuid
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path TO 'public','private','pg_temp'
+AS $function$
+DECLARE
+  me uuid:=auth.uid();
+  v_receipt uuid;
+BEGIN
+  IF me IS NULL THEN RAISE EXCEPTION 'Connectez-vous pour consulter ce reçu.'; END IF;
+  SELECT receipt_id INTO v_receipt
+  FROM public.checkout_groups
+  WHERE id=p_checkout_group_id AND buyer_id=me AND status='paid';
+  IF v_receipt IS NULL THEN RAISE EXCEPTION 'Reçu introuvable.'; END IF;
+  RETURN v_receipt;
+END
+$function$;
+
+REVOKE ALL ON FUNCTION public.wallet_payment_receipt_group_get(uuid) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.wallet_payment_receipt_group_get(uuid) TO authenticated;
+
+-- Confirmation de NatCash : le règlement historique écrit les fonds en solde
+-- bloqué ; ce wrapper ajoute une fiche unique au même commit.
+CREATE OR REPLACE FUNCTION public.checkout_group_settle_with_receipt(
+  p_checkout_group_id uuid,
+  p_environment text,
+  p_event_id text,
+  p_event_type text,
+  p_payment_id text,
+  p_provider_reference text,
+  p_method text,
+  p_currency text,
+  p_amount_cents bigint,
+  p_fee_cents bigint,
+  p_net_cents bigint
+)
+RETURNS text
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public','private','pg_temp'
+AS $function$
+DECLARE
+  g public.checkout_groups%rowtype;
+  v_result text;
+  v_order_ids uuid[];
+  v_snapshot jsonb;
+  v_details jsonb;
+  v_buyer_name text;
+  v_buyer_phone text;
+  v_subtotal bigint;
+  v_discount bigint;
+  v_shipping bigint;
+  v_valex_fee bigint;
+  v_provider_fee bigint;
+  v_seller_blocked bigint;
+  v_receipt_id uuid;
+  v_receipt_number text;
+  v_ledger_ids uuid[];
+BEGIN
+  SELECT * INTO g FROM public.checkout_groups
+  WHERE id=p_checkout_group_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Groupe de paiement introuvable.'; END IF;
+
+  v_result:=public.checkout_group_settle(
+    p_checkout_group_id,p_environment,p_event_id,p_event_type,p_payment_id,
+    p_provider_reference,p_method,p_currency,p_amount_cents,p_fee_cents,p_net_cents
+  );
+
+  SELECT * INTO g FROM public.checkout_groups WHERE id=p_checkout_group_id FOR UPDATE;
+  IF g.status<>'paid' OR g.method<>'natcash' OR g.provider<>'kobara' THEN
+    RETURN v_result;
+  END IF;
+  IF g.receipt_id IS NOT NULL THEN RETURN v_result; END IF;
+
+  SELECT array_agg(c.order_id ORDER BY o.created_at,o.id)
+  INTO v_order_ids
+  FROM public.checkout_group_orders c
+  JOIN public.orders o ON o.id=c.order_id
+  WHERE c.checkout_group_id=g.id;
+  IF COALESCE(array_length(v_order_ids,1),0)=0 THEN
+    RAISE EXCEPTION 'Aucune commande associée au paiement NatCash.';
+  END IF;
+
+  v_snapshot:=private.wallet_receipt_orders(v_order_ids,false);
+
+  SELECT
+    COALESCE(SUM((e.value->>'subtotal_cents')::bigint),0),
+    COALESCE(SUM((e.value->>'discount_cents')::bigint),0),
+    COALESCE(SUM((e.value->>'shipping_cents')::bigint),0),
+    COALESCE(SUM(COALESCE(o.commission_cents,0)),0),
+    COALESCE(SUM(o.total_cents-h.amount_cents-COALESCE(o.commission_cents,0)),0),
+    COALESCE(SUM(h.amount_cents),0)
+  INTO v_subtotal,v_discount,v_shipping,v_valex_fee,v_provider_fee,v_seller_blocked
+  FROM jsonb_array_elements(v_snapshot) e
+  JOIN public.orders o ON o.id=(e.value->>'order_id')::uuid
+  JOIN public.wallet_holds h ON h.order_id=o.id;
+
+  IF v_seller_blocked+v_valex_fee+v_provider_fee<>g.amount_cents THEN
+    RAISE EXCEPTION 'Répartition du reçu NatCash incohérente avec le paiement.';
+  END IF;
+
+  SELECT NULLIF(trim(concat_ws(' ',p.first_name,p.last_name)),''),
+         p.phone
+  INTO v_buyer_name,v_buyer_phone
+  FROM public.profiles p WHERE p.id=g.buyer_id;
+
+  SELECT COALESCE(array_agg(lt.id),'{}'::uuid[])
+  INTO v_ledger_ids
+  FROM public.ledger_transactions lt
+  WHERE lt.idempotency_key = ANY(
+    ARRAY(SELECT 'sale:kobara:'||x::text FROM unnest(v_order_ids) x)
+  );
+
+  v_receipt_id:=gen_random_uuid();
+  v_details:=jsonb_build_object(
+    'buyer',jsonb_build_object('name',v_buyer_name,'phone',v_buyer_phone),
+    'payment_channel','NatCash',
+    'historical_snapshot',false,
+    'summary',jsonb_build_object(
+      'orders_count',jsonb_array_length(v_snapshot),
+      'subtotal_cents',v_subtotal,'discount_cents',v_discount,
+      'shipping_cents',v_shipping,'total_cents',g.amount_cents,
+      'platform_fee_cents',v_valex_fee,'provider_fee_cents',v_provider_fee,
+      'seller_blocked_cents',v_seller_blocked
+    ),
+    'orders',v_snapshot,
+    'provider_settlement',jsonb_build_object(
+      'provider','kobara','method','natcash','payment_id',p_payment_id,
+      'reference',p_provider_reference,'currency',p_currency,
+      'amount_cents',p_amount_cents,'fee_cents',p_fee_cents,'net_cents',p_net_cents
+    )
+  );
+
+  -- Remplace les montants vendeur et les frais par boutique avec les montants
+  -- réellement inscrits dans les retenues après règlement Kobara.
+  SELECT COALESCE(jsonb_agg(
+    e.value || jsonb_build_object(
+      'seller_blocked_cents',h.amount_cents,
+      'platform_fee_cents',COALESCE(o.commission_cents,0),
+      'provider_fee_cents',o.total_cents-h.amount_cents-COALESCE(o.commission_cents,0)
+    ) ORDER BY o.created_at,o.id
+  ),'[]'::jsonb)
+  INTO v_snapshot
+  FROM jsonb_array_elements(v_snapshot) e
+  JOIN public.orders o ON o.id=(e.value->>'order_id')::uuid
+  JOIN public.wallet_holds h ON h.order_id=o.id;
+
+  v_details:=jsonb_set(v_details,'{orders}',v_snapshot,true);
+
+  INSERT INTO private.wallet_payment_receipts(
+    id,buyer_id,idempotency_key,cart_hash,currency,payment_method,status,total_cents,
+    details,ledger_transaction_ids,provider,provider_payment_id,provider_reference,
+    provider_currency,provider_amount_minor,provider_fee_minor,provider_net_minor
+  )
+  VALUES(
+    v_receipt_id,g.buyer_id,'kobara-natcash-group:'||g.id::text,
+    md5(g.id::text||':'||g.buyer_id::text),'HTG','natcash','paid',g.amount_cents,
+    v_details,v_ledger_ids,'kobara',g.provider_payment_id,COALESCE(g.provider_reference,p_provider_reference),
+    'HTG',p_amount_cents,p_fee_cents,p_net_cents
+  )
+  RETURNING receipt_number INTO v_receipt_number;
+
+  UPDATE public.checkout_groups SET receipt_id=v_receipt_id WHERE id=g.id;
+  UPDATE public.orders SET wallet_receipt_id=v_receipt_id
+  WHERE id=ANY(v_order_ids);
+  UPDATE public.wallet_holds h
+  SET receipt_id=v_receipt_id,
+      buyer_paid_cents=h.amount_cents+COALESCE(h.platform_fee_cents,o.commission_cents,0)
+        +(o.total_cents-h.amount_cents-COALESCE(o.commission_cents,0)),
+      platform_fee_cents=COALESCE(o.commission_cents,0),
+      ledger_transaction_id=lt.id
+  FROM public.orders o
+  LEFT JOIN public.ledger_transactions lt
+    ON lt.idempotency_key='sale:kobara:'||o.id::text
+  WHERE h.order_id=o.id AND o.id=ANY(v_order_ids);
+
+  RETURN v_result;
+END
+$function$;
+
+REVOKE ALL ON FUNCTION public.checkout_group_settle_with_receipt(
+  uuid,text,text,text,text,text,text,text,bigint,bigint,bigint
+) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.checkout_group_settle_with_receipt(
+  uuid,text,text,text,text,text,text,text,bigint,bigint,bigint
+) TO service_role;
+
 
 COMMIT;
