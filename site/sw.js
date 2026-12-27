@@ -74,8 +74,8 @@ const PRECACHE = [
   "/chat-viewport.js?v=20261224-chat-keyboard2",
   "/video-upload.js?v=20261222-upload-durable1",
   "/video-upload.css?v=20261222-upload-mobile-sticky1",
-  "/video-experience.js?v=20261227-profile-screen1",
-  "/video-experience.css?v=20261227-profile-screen1",
+  "/video-experience.js?v=20261227-social-screen1",
+  "/video-experience.css?v=20261227-social-screen1",
   "/moncash.svg",
   "/natcash.svg",
 ];
