@@ -44,6 +44,7 @@ const statusLabel = (status) => ({
 function style() {
   if (document.getElementById("valex-call-style")) return;
   const css = [
+    ".vchat2-call-button svg{width:17px;height:17px;display:block}.vchat2-call-button{color:#b89451;border-color:rgba(184,148,81,.35)}.vchat2-call-button:disabled{opacity:.45;cursor:wait}",
     ".valex-call-layer{position:fixed;inset:0;z-index:2147483000;background:#09090d;color:#f7f1e6;display:flex;align-items:center;justify-content:center;padding:env(safe-area-inset-top) 14px env(safe-area-inset-bottom);font-family:inherit}",
     ".valex-call-panel{width:min(100%,720px);height:min(92dvh,900px);background:#111117;border:1px solid rgba(202,165,93,.28);border-radius:24px;box-shadow:0 24px 90px #000a;display:flex;flex-direction:column;overflow:hidden}",
     ".valex-call-top{display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-bottom:1px solid #ffffff16;gap:12px}",
@@ -572,6 +573,7 @@ async function start({ threadId, targetId, targetName, callType = "audio", sb: c
 }
 
 async function initialize() {
+  style();
   const context = await waitForSupabase();
   sb = context.sb;
   userId = context.userId;
