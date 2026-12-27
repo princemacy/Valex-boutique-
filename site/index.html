@@ -1839,10 +1839,14 @@ const V={
           if(error||!data?.ok||typeof data.user_id!=='string')throw new Error(data?.error||'Code incorrect ou expiré.');
           const draft=window.VAlexResume&&VAlexResume.load('wizard');
           if(draft&&draft.open&&!draft.owner&&String(draft.d?.acc?.email||'').trim().toLowerCase()===email){
-            draft.owner=data.user_id;
-            draft.step=draft.role==='buyer'?3:2;
-            if(draft.d&&draft.d.acc)draft.d.acc.pw='';
-            VAlexResume.save('wizard',draft);
+            if(draft.role==='buyer'){
+              VAlexResume.clear('wizard');
+            }else{
+              draft.owner=data.user_id;
+              draft.step=2;
+              if(draft.d&&draft.d.acc)draft.d.acc.pw='';
+              VAlexResume.save('wizard',draft);
+            }
           }
           try{sessionStorage.removeItem('valex_pending_signup_email');}catch(_){}
           confirmCode.value='';
@@ -11472,6 +11476,12 @@ async function start(){
         if(ev==='SIGNED_IN')activatePendingSignupPush();
         paintTabbar();
         if(await resumePendingChatInvitation())return;
+        const pendingWizard=window.VAlexResume&&VAlexResume.load('wizard');
+        if(ev==='SIGNED_IN'&&pendingWizard&&pendingWizard.open&&pendingWizard.role==='seller'&&
+           pendingWizard.owner===((S.user&&S.user.id)||'')&&!S.shop){
+          setTimeout(()=>wiz.open(pendingWizard.role),0);
+          return;
+        }
         /* Supabase renvoie SIGNED_IN à chaque retour sur l'onglet. */
         if(ev==='SIGNED_IN'&&previousUserId&&S.user&&S.user.id===previousUserId)return;
         route();

@@ -1494,6 +1494,9 @@ test("les inscriptions utilisent la confirmation Brevo et exigent le code avant 
   assert.match(edge, /vault_get/);
   assert.match(edge, /signup-confirmation/);
   assert.match(edge, /messageId/);
+  assert.match(html, /if\(draft\.role==='buyer'\)\{\s*VAlexResume\.clear\('wizard'\)/);
+  assert.match(html, /pendingWizard\.role==='seller'/);
+  assert.match(html, /pendingWizard\.owner===\(\(S\.user&&S\.user\.id\)\|\|''\)/);
   assert.match(migration, /valex_signup_confirmation_reserve/);
   assert.match(migration, /valex_signup_confirmation_store/);
   assert.match(migration, /valex_signup_confirmation_verify/);
