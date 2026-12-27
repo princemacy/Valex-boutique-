@@ -5217,7 +5217,7 @@ const _origAccount=V.account;
 Object.assign(V,{
   /* ACCUEIL (CAHIER §3.1) */
   async home(){
-    const routeToken=location.hash;
+    const routeToken=location.hash,skeletonStartedAt=performance.now();
     searchHead();
     const aud=sessionStorage.getItem('valex_aud')||'tous';
     this.set('<h1 class="sr">VAlex Boutique, boutique en ligne en Haïti</h1>'+
@@ -5226,7 +5226,9 @@ Object.assign(V,{
       '<div id="hbody">'+skeleton(4)+'</div>');
     const renderSeq=V._skSeq;
     $$('#aud button').forEach(b=>b.onclick=()=>{sessionStorage.setItem('valex_aud',b.dataset.a);this.home();});
-    let all=await fetchCatalog({limit:200});
+    let all=await fetchCatalog({limit:60,offset:0});
+    if(location.hash!==routeToken||renderSeq!==V._skSeq)return;
+    await ensureSkeletonMinimum(skeletonStartedAt);
     if(location.hash!==routeToken||renderSeq!==V._skSeq)return;
     computeRanks(all);
     let list=all;
@@ -5281,18 +5283,77 @@ Object.assign(V,{
       '<p class="t-small" style="text-align:center;margin-top:22px"><a href="/a-propos">À propos</a> · <a href="/faq">FAQ</a> · <a href="#/conditions">Conditions</a> · <a href="#/confidentialite">Confidentialité</a> · <a href="#/aide">Aide</a></p>';
     if($('#lbx'))$('#lbx').onclick=()=>$('#logbar').remove();
     const feeds={pour:sortList(list,'pert'),new:sortList(list,'recent'),must:sortList(list.filter(p=>!p.is_demo),'ventes')};
-    let shown=0; const cur=feeds[ft]||feeds.pour; const hh=Array(NCOL()).fill(0);
-    const page=()=>{const next=cur.slice(shown,shown+12); if(!next.length){$('#more').textContent=cur.length?'Vous avez tout vu.':'';return;}
+    let shown=0,cur=feeds[ft]||feeds.pour;
+    let nextOffset=all.length,nextPagePromise=null,exhausted=all.length<60,loadBusy=false;
+    const hh=Array(NCOL()).fill(0),moreNode=$('#more');
+    const page=()=>{
+      const next=cur.slice(shown,shown+12);
+      if(!next.length){if(moreNode)moreNode.textContent=exhausted?'Vous avez tout vu.':'Chargement…';return;}
       const cols=$$('#feed>div');
-      next.forEach((p,i)=>{const est=100+(RANK[p.id]?16:0)+(tickerLines(p).length?16:0)+(OFF(p)>=5?16:0)+(String(p.title).length>22?18:0);
-        const k=hh.indexOf(Math.min(...hh)); cols[k].insertAdjacentHTML('beforeend',pcard(p,i)); hh[k]+=est;});
-      shown+=next.length; bindCards();
-      $('#more').textContent=shown<cur.length?'Chargement…':'Vous avez tout vu.';};
-    if(!cur.length)$('#feed').outerHTML='<div class="card"><div class="empty"><div class="empty__ic">'+ico('shop')+'</div><h3>Aucun article ici pour l\'instant</h3>'+
+      next.forEach((p,i)=>{
+        const est=100+(RANK[p.id]?16:0)+(tickerLines(p).length?16:0)+(OFF(p)>=5?16:0)+(String(p.title).length>22?18:0);
+        const k=hh.indexOf(Math.min(...hh));
+        if(cols[k])cols[k].insertAdjacentHTML('beforeend',pcard(p,i));
+        hh[k]+=est;
+      });
+      shown+=next.length;
+      bindCards();
+      if(moreNode)moreNode.innerHTML=(shown<cur.length||!exhausted)?skeleton(2):'';
+    };
+    async function prefetchNextFeed(){
+      if(exhausted)return [];
+      if(nextPagePromise)return nextPagePromise;
+      if(moreNode)moreNode.innerHTML=skeleton(2);
+      const offset=nextOffset;
+      nextPagePromise=fetchCatalog({limit:60,offset}).then(rows=>{
+        if(location.hash!==routeToken||renderSeq!==V._skSeq)return [];
+        nextOffset+=rows.length;
+        if(rows.length<60)exhausted=true;
+        const existing=new Set(all.map(product=>product.id));
+        const fresh=rows.filter(product=>!existing.has(product.id));
+        if(!fresh.length)return [];
+        all=all.concat(fresh);
+        computeRanks(all);
+        let eligible=fresh;
+        if(aud==='chaussures')eligible=eligible.filter(p=>p.rayon_slug==='chaussures');
+        else if(aud!=='tous')eligible=eligible.filter(p=>p.audience===aud||p.audience==='mixte');
+        const nextFeed=ft==='new'?sortList(eligible,'recent'):ft==='must'?sortList(eligible.filter(p=>!p.is_demo),'ventes'):sortList(eligible,'pert');
+        cur=cur.concat(nextFeed);
+        return nextFeed;
+      }).catch(error=>{
+        console.warn('[VAlex] préchargement du fil',error);
+        if(moreNode&&location.hash===routeToken){
+          moreNode.innerHTML='<button type="button" class="btn btn--sm" id="retryFeed">Réessayer le chargement</button>';
+          const retry=$('#retryFeed');if(retry)retry.onclick=()=>prefetchNextFeed().then(loadMore).catch(()=>{});
+        }
+        throw error;
+      }).finally(()=>{nextPagePromise=null;});
+      return nextPagePromise;
+    }
+    async function loadMore(){
+      if(loadBusy||location.hash!==routeToken||renderSeq!==V._skSeq)return;
+      loadBusy=true;
+      try{
+        if(shown<cur.length)page();
+        if(shown>=cur.length-12&&!exhausted){
+          try{await prefetchNextFeed();}catch(error){}
+          if(location.hash===routeToken&&renderSeq===V._skSeq&&shown<cur.length)page();
+        }
+        if(moreNode&&shown>=cur.length&&exhausted)moreNode.textContent=cur.length?'Vous avez tout vu.':'';
+      }finally{loadBusy=false;}
+    }
+    if(!cur.length&&!exhausted)prefetchNextFeed().then(()=>{
+      if(location.hash===routeToken&&renderSeq===V._skSeq&&cur.length)page();
+    }).catch(()=>{});
+    if(!cur.length&&exhausted)$('#feed').outerHTML='<div class="card"><div class="empty"><div class="empty__ic">'+ico('shop')+'</div><h3>Aucun article ici pour l\'instant</h3>'+
       '<p>Les premières boutiques arrivent. Ouvrez la vôtre et soyez le premier à vendre dans ce rayon.</p><a class="btn btn--pri" href="#/devenir-vendeur">Ouvrir ma boutique</a></div></div>';
     else page();
     $$('#ft button').forEach(b=>b.onclick=()=>{sessionStorage.setItem('valex_ft',b.dataset.t);this.home();});
-    if('IntersectionObserver' in window&&cur.length){const io=new IntersectionObserver(es=>{if(es[0].isIntersecting){page(); if(shown>=cur.length)io.disconnect();}},{rootMargin:'300px'}); io.observe($('#more'));}
+    if(!exhausted)prefetchNextFeed().catch(()=>{});
+    if('IntersectionObserver' in window&&cur.length){
+      const io=new IntersectionObserver(es=>{if(es.some(entry=>entry.isIntersecting))loadMore();},{rootMargin:'720px 0px'});
+      if(moreNode)io.observe(moreNode);
+    }else if(moreNode)moreNode.onclick=loadMore;
   },
 
   /* CATÉGORIES (CAHIER §3.4) */
