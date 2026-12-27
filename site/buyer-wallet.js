@@ -121,7 +121,8 @@ async function call(path,opt){
        ts:x.created_at,ref:valexRef(x.reference_id),memo:publicPaymentMessage(x.memo||""),
        fee:p?Number(p.fee_cents||0)/100:0,
        charge:p?Number(p.charge_amount_cents||p.amount_cents||0)/100,
-       receiptId:p?.receipt_id||null:0
+       receiptId:p?.receipt_id||null,
+       topupId:p?.id||null:0
      };
    });
    (top.data||[]).filter(x=>x.status!=="paid").forEach(x=>tx.push({
@@ -133,7 +134,8 @@ async function call(path,opt){
      memo:["failed","expired"].includes(x.status)?"Recharge · Échec — paiement non confirmé":x.status==="review"?"Recharge · vérification nécessaire":x.status==="created"?"Recharge · préparation":"Recharge · confirmation en attente",
      fee:Number(x.fee_cents||0)/100,
      charge:Number(x.charge_amount_cents||x.amount_cents||0)/100,
-     receiptId:x.receipt_id||null
+     receiptId:x.receipt_id||null,
+     topupId:x.id||null
    }));
    (wd.data||[]).forEach(x=>tx.push({
      type:"out",amt:Number(x.amount_cents||0)/100,method:x.method==="natcash"?"NatCash":"MonCash",
