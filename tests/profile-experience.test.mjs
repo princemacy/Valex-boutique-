@@ -1,3 +1,9 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+
 
 test("shared TikTok-style profile uses one safe summary RPC and hides private activity from visitors", () => {
   const js = read("site/video-experience.js");
