@@ -382,6 +382,7 @@ async function joinCurrentProvider() {
         activeCall = switched.switch.call;
         providerVersion = Number(activeCall.provider_session_version);
         await leaveProvider();
+        isJoining = false;
         await joinCurrentProvider();
       } else {
         updateStatus("Appel indisponible", "Aucun fournisseur gratuit ne peut reprendre cet appel.");
