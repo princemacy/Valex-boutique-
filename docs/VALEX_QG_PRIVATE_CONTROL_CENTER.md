@@ -56,3 +56,22 @@ Le tableau IA distingue les familles et les catégories de services, les clés a
 Les limites internes mesurées par VAlex sont : Gemini Vision 40/minute, Pixabay 80/minute, Serper/Google Images 30/minute, découverte d'images 12/utilisateur/jour, et compteur quotidien partagé Bria/FLUX avec des plafonds d'action distincts. Les quotas internes ne sont pas des crédits des fournisseurs.
 
 Pour OpenRouter, le QG sépare le plafond de dépense de la clé, le budget effectif et le quota des modèles gratuits. `GET /api/v1/key` retourne l'usage et les plafonds de la clé, pas le solde total du compte ; le solde global exige une clé de gestion et `GET /api/v1/credits`. Voir la documentation officielle [OpenRouter — limites et crédits](https://openrouter.ai/docs/api_reference/limits).
+
+
+## Visiteurs, trafic et provenance
+
+La rubrique « Visiteurs & trafic » combine Cloudflare Analytics et les événements first-party VAlex. Cloudflare fournit les requêtes entrantes, les visites estimées, le volume transféré, les pays, catégories d'appareils, navigateurs, systèmes et pages HTTP. `requestSource=eyeball` ne signifie pas « humains uniquement » : certains robots et crawlers peuvent être inclus. Ces visites ne sont pas des personnes uniques.
+
+Les sources, domaines référents et campagnes/canaux UTM VAlex proviennent d'une collecte facultative, activée après acceptation du consentement analytics. L'identifiant de session est temporaire (`sessionStorage`) et est effacé lors de la révocation. Les URL complètes, IP et user-agents ne sont pas stockés dans les événements. Les anciennes visites ne peuvent pas être enrichies rétroactivement avec des référents ou des UTM qui n'avaient pas été collectés.
+
+La RPC `admin_qg_activity_traffic` agrège les données côté SQL sous contrôle AAL2 et ne retourne pas de lignes brutes au navigateur. Le rate limit utilise le header IP de confiance Cloudflare pour calculer une clé hachée de limitation ; l'IP brute n'est pas enregistrée dans `activity_log`.
+
+## Fournisseurs IA et quotas
+
+La fonction Edge `valex-qg-observability` fournit les vues de trafic et de santé IA. Elle vérifie l'origine QG, le JWT, le rôle administrateur et MFA AAL2 ; les secrets sont lus côté serveur depuis Vault et ne sont jamais renvoyés au navigateur.
+
+Le tableau IA distingue les familles de services, clés actives/auxiliaires, fournisseurs testés, modèles visibles, usage consigné dans `ai_log`, échecs, dernière utilisation et quotas. Un usage non présent dans `ai_log` s'affiche comme « non journalisé » ; un quota que l'API du fournisseur ne publie pas s'affiche comme « non exposé ».
+
+Limites internes suivies : Gemini Vision 40/minute, Pixabay 80/minute, Serper/Google Images 30/minute, découverte d'images 12/utilisateur/jour, et compteur journalier partagé Bria/FLUX avec plafonds d'action distincts. Ces limites internes ne sont pas les crédits des fournisseurs.
+
+Pour OpenRouter, le QG sépare le plafond de dépense de la clé, le budget effectif et le quota gratuit journalier. L'épuisement du quota des modèles gratuits ne signifie pas que les appels payants sont tous bloqués. `GET /api/v1/key` retourne l'usage et les plafonds de la clé, pas le solde total du compte ; ce dernier exige une clé de gestion et `GET /api/v1/credits`. Référence : [OpenRouter — limites et crédits](https://openrouter.ai/docs/api_reference/limits).
