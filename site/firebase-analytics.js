@@ -133,6 +133,8 @@
     if (!accepted) {
       lastRecordedRoute = '';
       try { sessionStorage.removeItem('valex.analytics.session.v1'); } catch (_) {}
+    } else {
+      recordFirstPartyVisit();
     }
     if (analytics && setAnalyticsCollectionEnabled && setConsent) {
       setConsent(accepted ? GRANTED : DENIED);
@@ -196,5 +198,8 @@
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', installUI, { once: true });
   else installUI();
-  if (readChoice() === 'accepted') startCollection();
+  if (readChoice() === 'accepted') {
+    recordFirstPartyVisit();
+    startCollection();
+  }
 })();
