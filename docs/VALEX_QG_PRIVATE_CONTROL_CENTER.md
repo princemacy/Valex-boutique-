@@ -75,3 +75,10 @@ Le tableau IA distingue les familles de services, clés actives/auxiliaires, fou
 Limites internes suivies : Gemini Vision 40/minute, Pixabay 80/minute, Serper/Google Images 30/minute, découverte d'images 12/utilisateur/jour, et compteur journalier partagé Bria/FLUX avec plafonds d'action distincts. Ces limites internes ne sont pas les crédits des fournisseurs.
 
 Pour OpenRouter, le QG sépare le plafond de dépense de la clé, le budget effectif et le quota gratuit journalier. L'épuisement du quota des modèles gratuits ne signifie pas que les appels payants sont tous bloqués. `GET /api/v1/key` retourne l'usage et les plafonds de la clé, pas le solde total du compte ; ce dernier exige une clé de gestion et `GET /api/v1/credits`. Référence : [OpenRouter — limites et crédits](https://openrouter.ai/docs/api_reference/limits).
+
+
+## Autorisations Analytics et solde global OpenRouter
+
+Les jetons Cloudflare actuellement présents dans Vault ne possèdent pas le droit `com.cloudflare.api.account.zone.analytics.read` sur la zone de VAlex. La fonction Edge renvoie donc le suivi first-party normalement et marque les métriques Cloudflare comme indisponibles (au lieu de retourner de faux zéros). Pour réactiver les statistiques Cloudflare, ajouter un jeton dédié limité à la zone `valexboutique.store`, permission `Zone Analytics:Read`, dans Vault sous `cloudflare_analytics_read_token`. Ne pas réutiliser automatiquement un jeton Workers AI ni élargir ses permissions.
+
+Le solde global OpenRouter est facultatif et distinct du plafond par clé. `GET /api/v1/key` fonctionne avec la clé d'inférence et affiche le plafond/usage de cette clé ; pour le crédit global, une clé de gestion séparée doit être stockée dans Vault sous `openrouter_credits_management_key`. Sans cette clé, le QG affiche explicitement « clé de gestion non configurée » et continue d'afficher les autres quotas vérifiables.
