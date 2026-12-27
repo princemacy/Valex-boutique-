@@ -1859,6 +1859,215 @@ async function checkChatV2MobileComposerLayout(browser) {
 }
 
 
+async function checkWalletCheckoutOpensItsReceipt(browser) {
+  const context = await browser.newContext({
+    ignoreHTTPSErrors: true,
+    viewport: { width: 384, height: 854 },
+    deviceScaleFactor: 3.75,
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  const user = {
+    id: "b7c36b50-76ec-4c95-9d15-4e2a1a720001",
+    aud: "authenticated",
+    role: "authenticated",
+    email: "payment-receipt@valex.invalid",
+    app_metadata: { provider: "email", providers: ["email"] },
+    user_metadata: {},
+    created_at: "2026-12-27T00:00:00.000Z",
+  };
+  const receiptId = "b7c36b50-76ec-4c95-9d15-4e2a1a720099";
+  const errors = [];
+  const observed = { checkoutCalls: 0, receiptCalls: 0, receiptId: null };
+  page.on("pageerror", (error) => errors.push(error.stack || error.message));
+
+  await page.addInitScript(({ user }) => {
+    const encode = (value) => btoa(unescape(encodeURIComponent(JSON.stringify(value))))
+      .replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+    const now = Math.floor(Date.now() / 1000);
+    const accessToken = encode({ alg: "HS256", typ: "JWT" }) + "." +
+      encode({
+        sub: user.id, aud: "authenticated", role: "authenticated",
+        iss: "https://amigpgmtbyfobbcjlave.supabase.co/auth/v1",
+        iat: now, exp: now + 3600, email: user.email,
+        app_metadata: user.app_metadata, user_metadata: user.user_metadata,
+      }) + ".test-signature";
+    localStorage.setItem("sb-amigpgmtbyfobbcjlave-auth-token", JSON.stringify({
+      access_token: accessToken,
+      token_type: "bearer",
+      expires_in: 3600,
+      expires_at: now + 3600,
+      refresh_token: "payment-receipt-test-refresh-token",
+      user,
+    }));
+  }, { user });
+
+  await page.route("https://amigpgmtbyfobbcjlave.supabase.co/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const origin = request.headers().origin || "https://127.0.0.1:8787";
+    const cors = {
+      "access-control-allow-origin": origin,
+      "access-control-allow-credentials": "true",
+      "vary": "Origin",
+    };
+    const json = (body, status = 200) => route.fulfill({
+      status, headers: cors, contentType: "application/json", body: JSON.stringify(body),
+    });
+
+    if (request.method() === "OPTIONS") {
+      return route.fulfill({
+        status: 204,
+        headers: {
+          ...cors,
+          "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
+          "access-control-allow-headers": request.headers()["access-control-request-headers"] ||
+            "apikey, authorization, content-type, x-client-info, prefer",
+          "access-control-max-age": "600",
+        },
+      });
+    }
+    if (url.pathname === "/auth/v1/user") return json(user);
+    if (url.pathname === "/rest/v1/profiles") {
+      return json({
+        id: user.id, first_name: "Acheteur", last_name: "Test",
+        role: "buyer", phone: "30000000", department: "Nord",
+      });
+    }
+    if (url.pathname === "/rest/v1/shops") {
+      return json({
+        code: "PGRST116", details: "The result contains 0 rows",
+        hint: null, message: "JSON object requested, multiple (or no) rows returned",
+      }, 406);
+    }
+    if (url.pathname === "/rest/v1/rpc/wallet_checkout") {
+      observed.checkoutCalls++;
+      return json({
+        ok: true,
+        orders: [{
+          order_id: "b7c36b50-76ec-4c95-9d15-4e2a1a720088",
+          order_number: "VX-CI-RECEIPT",
+          total_cents: 12000,
+        }],
+        total_cents: 12000,
+        balance_cents: 18000,
+        receipt_id: receiptId,
+        receipt_number: "VX-REC-20261227-00000042",
+        reused: false,
+      });
+    }
+    if (url.pathname === "/rest/v1/rpc/wallet_payment_receipt_get") {
+      observed.receiptCalls++;
+      try {
+        observed.receiptId = JSON.parse(request.postData() || "{}").p_receipt_id || null;
+      } catch (_) {}
+      return json({
+        receipt_id: receiptId,
+        receipt_number: "VX-REC-20261227-00000042",
+        currency: "HTG",
+        payment_method: "valex_wallet",
+        status: "paid",
+        total_cents: 12000,
+        refunded_cents: 0,
+        balance_before_cents: 30000,
+        balance_after_cents: 18000,
+        details: {
+          buyer: { name: "Acheteur Test", phone: "30000000" },
+          summary: { subtotal_cents: 10000, discount_cents: 0, shipping_cents: 2000 },
+          orders: [{
+            order_number: "VX-CI-RECEIPT",
+            shop_name: "Boutique Test",
+            total_cents: 12000,
+            items: [{
+              title: "Article de test",
+              variant_label: "Noir · M",
+              quantity: 1,
+              unit_price_cents: 10000,
+              line_total_cents: 10000,
+            }],
+            subtotal_cents: 10000,
+            discount_cents: 0,
+            shipping_cents: 2000,
+            delivery_mode: "delivery",
+            delivery: {
+              recipient: "Acheteur Test",
+              phone: "30000000",
+              city: "Cap-Haïtien",
+              department: "Nord",
+              landmark: "Rue de test",
+            },
+            seller_blocked_cents: 9000,
+            platform_fee_cents: 3000,
+          }],
+        },
+        ledger_transaction_count: 1,
+        created_at: "2026-12-27T13:00:00-05:00",
+      });
+    }
+    if (url.pathname === "/rest/v1/categories") {
+      return json([{ id: "receipt-category", name: "Test", slug: "test",
+        parent_id: null, position: 0, is_active: true }]);
+    }
+    if (url.pathname.startsWith("/rest/v1/rpc/")) return json(0);
+    if (url.pathname.startsWith("/rest/v1/")) return json([]);
+    return route.continue();
+  });
+
+  try {
+    const response = await page.goto(baseUrl + "/", {
+      waitUntil: "domcontentloaded",
+      timeout: 60000,
+    });
+    assert.equal(response?.status(), 200, "checkout receipt test should start from HTTP 200");
+    await page.waitForFunction(() =>
+      Boolean(window.sb && window.sb.rpc && window.sb.rpc.__valexReceiptWrapped),
+    null, { timeout: 20000 });
+
+    const checkout = await page.evaluate(async () => {
+      const result = await window.sb.rpc("wallet_checkout", {
+        p_orders: [],
+        p_address: null,
+        p_idempotency_key: "ci-wallet-checkout-receipt-0001",
+      });
+      return { data: result.data, error: result.error?.message || null };
+    });
+    assert.equal(checkout.error, null, "the mocked wallet checkout should succeed");
+    assert.equal(checkout.data?.receipt_id, receiptId, "the checkout should return the server receipt id");
+
+    const pendingReceipt = await page.evaluate(() =>
+      sessionStorage.getItem("valex_pending_wallet_receipt"),
+    );
+    assert.equal(pendingReceipt, receiptId,
+      "the checkout RPC wrapper must capture the receipt id before navigation");
+
+    await page.evaluate(() => { location.hash = "#/commandes"; });
+    await page.waitForFunction(() =>
+      location.hash === "#/paiement-recu/b7c36b50-76ec-4c95-9d15-4e2a1a720099",
+    null, { timeout: 12000 });
+    await page.locator("#va-payment-receipt").waitFor({ state: "visible", timeout: 20000 });
+
+    const receipt = await page.evaluate(() => ({
+      heading: document.querySelector("#va-payment-receipt h1")?.textContent?.trim(),
+      body: document.querySelector("#va-payment-receipt")?.innerText || "",
+      homepageFallback: document.querySelector("#view")?.innerText.includes("Achetez sans mauvaise surprise"),
+    }));
+    assert.equal(receipt.heading, "Reçu de paiement",
+      "the main SPA router must not replace the receipt with its homepage fallback");
+    assert.ok(receipt.body.includes("VX-REC-20261227-00000042"), "receipt reference should be visible");
+    assert.ok(receipt.body.includes("Carte VAlex"), "receipt payment method should be visible");
+    assert.ok(receipt.body.includes("Article de test"), "item details should be visible");
+    assert.ok(receipt.body.includes("Acheteur Test"), "buyer identity should be visible");
+    assert.equal(receipt.homepageFallback, false, "checkout navigation must not fall back to the homepage");
+    assert.equal(observed.checkoutCalls, 1, "wallet checkout should be called once");
+    assert.equal(observed.receiptCalls, 1, "the receipt should be fetched once through its secure RPC");
+    assert.equal(observed.receiptId, receiptId, "the receipt getter must receive the exact checkout receipt id");
+    assert.deepEqual(errors, [], "checkout-to-receipt navigation should not throw browser errors: " + errors.join("\n---\n"));
+  } finally {
+    await context.close();
+  }
+}
+
 const browser = await chromium.launch({ headless: true });
 try {
   await waitForAppReady(browser);
@@ -1878,6 +2087,7 @@ try {
     responsive.push(await checkResponsiveHome(browser, { width: item.width, height: item.height }, item.mobile));
   }
   await checkBuyerWalletHandshake(browser);
+  await checkWalletCheckoutOpensItsReceipt(browser);
   await checkOAuthConsentCompact(browser);
   await checkPublicDocumentation(browser);
   await checkSellerEntry(browser);
