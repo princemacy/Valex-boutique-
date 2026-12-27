@@ -91,7 +91,7 @@ async function call(path,opt){
      const refreshed=await Promise.all([
        window.sb.rpc("my_buyer_wallet"),
        window.sb.from("buyer_wallet_transactions").select("id,transaction_type,amount_cents,status,purpose,reference_id,provider,memo,created_at").order("created_at",{ascending:false}).limit(80),
-       window.sb.from("buyer_wallet_topups").select("id,amount_cents,fee_cents,charge_amount_cents,net_amount_cents,status,method,provider,provider_payment_id,created_at,paid_at,expires_at").eq("user_id",userRes.data.user.id).order("created_at",{ascending:false}).limit(30)
+       window.sb.from("buyer_wallet_topups").select("id,amount_cents,fee_cents,charge_amount_cents,net_amount_cents,status,method,provider,provider_payment_id,provider_currency,provider_amount_minor,provider_fee_minor,provider_net_minor,exchange_rate_htg_per_usd,receipt_id,created_at,paid_at,expires_at").eq("user_id",userRes.data.user.id).order("created_at",{ascending:false}).limit(30)
      ]);
      if(!refreshed[0].error&&!refreshed[1].error&&!refreshed[2].error){w=refreshed[0];t=refreshed[1];top=refreshed[2];}
    }
@@ -292,8 +292,11 @@ async function openKobaraCardModal(session){
     if(checking)return;
     checking=true;
     busy=false;
-    await load(true);
-    checking=false;
+    try{
+      await load(true);
+    }finally{
+      checking=false;
+    }
     const settled=S.tx.find(x=>String(x.topupId||"")===String(session.topup_id||"")&&x.st==="ok"&&x.receiptId);
     if(settled){
       closeSheet();
@@ -316,6 +319,11 @@ async function openKobaraCardModal(session){
     closeSheet();
     toast("La fenêtre carte est fermée. Aucune réussite n’est supposée : vérifiez le statut dans l’historique du portefeuille.","info");
   };
+  const methods=await instance.paymentMethods.list();
+  const cardMethod=Array.isArray(methods)?methods.find(method=>method&&method.id==="card"):null;
+  if(!cardMethod||!Array.isArray(cardMethod.options)||!cardMethod.options.includes("card")){
+    throw new Error("Kobara n’a pas encore autorisé le paiement Mastercard pour ce compte. La tentative reste en attente ; aucun autre paiement ne sera créé.");
+  }
   if(typeof instance.on==="function"){
     instance.on("payment.processing",()=>{
       const node=$("err");
@@ -336,7 +344,7 @@ async function openKobaraCardModal(session){
       refreshFromServer("closed").catch(()=>load(true));
     });
   }
-  await instance.payments.start({method:"card"});
+  await instance.payments.start({method:cardMethod.id});
 }
 function showPaymentProgress(){
   stopPaymentProgress();
