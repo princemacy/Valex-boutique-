@@ -600,6 +600,19 @@ BEGIN
   SET status = 'refunded', released_at = now()
   WHERE id = h.id;
 
+  IF h.receipt_id IS NOT NULL THEN
+    UPDATE private.wallet_payment_receipts r
+    SET status = CASE
+      WHEN NOT EXISTS (
+        SELECT 1 FROM public.wallet_holds remaining
+        WHERE remaining.receipt_id = h.receipt_id
+          AND remaining.status <> 'refunded'
+      ) THEN 'refunded'
+      ELSE 'partially_refunded'
+    END
+    WHERE r.id = h.receipt_id;
+  END IF;
+
   UPDATE public.orders
   SET payment_status = 'refunded',
       fulfillment_state = 'refunded',

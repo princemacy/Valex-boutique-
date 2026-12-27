@@ -65,6 +65,7 @@ test("a pre-release refund returns the full amount actually debited to the buyer
   assert.match(refund, /'bucket', 'blocked', 'amount_cents', -v_platform_fee/);
   assert.match(refund, /'order-refund:' \|\| p_order::text/);
   assert.match(refund, /status = 'refunded'/);
+  assert.match(refund, /UPDATE private\.wallet_payment_receipts r[\s\S]*?'partially_refunded'[\s\S]*?'refunded'/);
 });
 
 test("multi-shop checkout returns one receipt reference and preserves a 24-hour seller acceptance deadline", () => {
