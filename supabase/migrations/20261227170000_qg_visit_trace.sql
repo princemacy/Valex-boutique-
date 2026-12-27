@@ -9,7 +9,7 @@ create table if not exists private.visit_trace (
   actor text not null default 'human' check (actor in ('human','search_bot','ai','preview','bot','suspect')),
   actor_name text, source text, campaign text,
   event text not null default 'page' check (event in ('page','leave','click','dead','rage','error','api_error','notfound')),
-  detail text, duration_ms int, scroll int, screen text, lang text, net text, mode text, returning boolean
+  detail text, duration_ms int, scroll int, screen text, lang text, net text, mode text, is_returning boolean
 );
 create index if not exists visit_trace_time on private.visit_trace(created_at desc);
 create index if not exists visit_trace_visitor on private.visit_trace(visitor_id, created_at);
@@ -38,7 +38,7 @@ begin
   v_tech := v_full or v_event in ('error','api_error','notfound');
   insert into private.visit_trace(visitor_id,user_id,consent,route,item,search,ip,country,region,city,
     device_brand,device_model,os,browser,actor,actor_name,source,campaign,
-    event,detail,duration_ms,scroll,screen,lang,net,mode,returning)
+    event,detail,duration_ms,scroll,screen,lang,net,mode,is_returning)
   values (
     case when v_full then left(p->>'visitor',64) end,
     case when v_consent then auth.uid() end, v_consent,
@@ -84,7 +84,7 @@ begin
       (array_agg(user_id) filter (where user_id is not null))[1] user_id,
       max(city) city, max(region) region, max(country) country, max(device_brand) brand, max(device_model) model,
       max(os) os, max(browser) browser, max(screen) screen, max(lang) lang, max(net) net, max(mode) mode,
-      bool_or(returning) returning,
+      bool_or(is_returning) as "returning",
       (array_agg(source order by created_at) filter (where source is not null))[1] source,
       max(campaign) campaign,
       (array_agg(route order by created_at) filter (where event='page'))[1] landing,
