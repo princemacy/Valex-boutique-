@@ -808,7 +808,7 @@ export async function openThread(ctx, threadId) {
       '<div class="vchat2-awaiting" id="vchat2Awaiting" hidden>Votre premier message a été envoyé. Attendez une réponse avant de pouvoir en envoyer un autre.</div>' +
       '<div class="vchat2-blocked-note" id="vchat2BlockedNote" ' + (blocked ? '' : 'hidden') + '>Cette conversation est bloquée. Aucun nouveau message ne peut être envoyé.</div>' +
       '<div class="vchat2-reply-composer" id="vchat2ReplyComposer" hidden><div><small>Réponse à <strong id="vchat2ReplyAuthor"></strong></small><p id="vchat2ReplyExcerpt"></p></div><button type="button" id="vchat2ReplyCancel" aria-label="Annuler la réponse" title="Annuler">×</button></div>' +
-      '<div class="vchat2-composer" id="vchat2Composer">'
+      '<div class="vchat2-composer" id="vchat2Composer">' +
         '<input id="vchat2File" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,audio/webm,audio/ogg,audio/mp4,audio/mpeg,audio/wav,audio/aac" hidden>' +
         '<button type="button" id="vchat2Attach" aria-label="Joindre une photo ou une vidéo" title="Photo ou vidéo">' + ctx.ico("image", 2) + '</button>' +
         '<button type="button" id="vchat2Record" aria-label="Enregistrer un message vocal" title="Message vocal">' + ctx.ico("sound", 2) + '</button>' +
