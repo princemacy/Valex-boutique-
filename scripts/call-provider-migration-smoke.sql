@@ -150,6 +150,54 @@ END
 $depleted$;
 RESET ROLE;
 
+-- Check LiveKit's separate downstream data reserve with a video call.
+UPDATE public.call_sessions
+SET status='ended', ended_at=now()
+WHERE id='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+
+UPDATE public.call_provider_settings
+SET free_combined_participant_seconds=100000,
+    free_downstream_bytes=1000000,
+    safety_percent=80
+WHERE provider_id='livekit';
+
+INSERT INTO public.call_sessions (
+  id,thread_id,created_by,target_user_id,call_type,status,provider_id,
+  provider_room_id,last_accounted_at,last_activity_at,expires_at
+) VALUES (
+  'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  '11111111-1111-4111-8111-111111111111',
+  '22222222-2222-4222-8222-222222222222',
+  'video','active','livekit','lk-test-room',
+  now() - interval '2 seconds',now(),now() + interval '30 minutes'
+);
+INSERT INTO public.call_participants (call_id,user_id,provider_session_version,last_seen_at)
+VALUES
+  ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','11111111-1111-4111-8111-111111111111',1,now()),
+  ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','22222222-2222-4222-8222-222222222222',1,now());
+
+SET ROLE service_role;
+DO $livekit_meter$
+DECLARE result jsonb;
+DECLARE bytes bigint;
+BEGIN
+  result := public.call_service_account_usage(
+    'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+    '11111111-1111-4111-8111-111111111111'
+  );
+  SELECT downstream_bytes INTO bytes FROM public.call_usage_monthly
+  WHERE provider_id='livekit' AND month_start=date_trunc('month',now())::date;
+  IF bytes IS NULL OR bytes < 800000 THEN
+    RAISE EXCEPTION 'LiveKit video downstream estimate was not accounted: %', bytes;
+  END IF;
+  IF (result->>'switch_required')::boolean IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'LiveKit downstream safety cap must request failover';
+  END IF;
+END
+$livekit_meter$;
+RESET ROLE;
+
 SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
 SET ROLE authenticated;
 DO $qg$
