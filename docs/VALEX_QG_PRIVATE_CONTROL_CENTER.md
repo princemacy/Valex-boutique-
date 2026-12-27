@@ -22,7 +22,7 @@ La rubrique Partenaires intègre aussi les demandes, contre-propositions, renouv
 - Les nouvelles données administratives transitent par `admin_qg_extended_ops`, contrôlée côté SQL par `is_admin()` (rôle admin/owner, AAL2 et session non révoquée).
 - Les clés API sont limitées à leurs métadonnées : préfixe, libellé, scopes, état et dernière utilisation. Les hashes et secrets ne sont jamais renvoyés.
 - Les payloads bruts des webhooks ne sont pas affichés.
-- Les décisions de signalement et de vidéo utilisent des RPC dédiées, limitées aux états autorisés et inscrites dans `admin_logs`.
+- Les décisions de signalement et de vidéo utilisent des RPC dédiées, limitées aux états autorisés et inscrites dans `admin_logs`. Le QG peut placer une vidéo en revue technique privée ou la refuser ; il ne peut pas la passer directement à `published`. La publication reste réservée au pipeline R2/IA qui prépare effectivement l’objet public.
 - L’annulation d’un clic sponsorisé peut affecter le ledger ; elle nécessite une raison et une confirmation dans le QG.
 - Les inventaires média ne publient ni ne suppriment de fichiers. Les aperçus privés vidéo passent par `valex-qg-video-preview` : JWT Supabase vérifié, `is_admin()`/AAL2, contrôle du propriétaire R2, états vidéo autorisés, limite 30 Mo et retour des octets en `private, no-store`. Aucun lien signé n’est exposé.
 - Les réglages de sponsorisation, du flux, des routes et des relais sont en lecture seule dans cette première synchronisation.
