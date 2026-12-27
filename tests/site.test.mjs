@@ -32,7 +32,7 @@ test("la page principale charge ses styles et images depuis des assets statiques
   assert.ok(css.includes("--pine:#FF6A00"));
   assert.ok(css.includes(".feed__list:has(>.feed__empty)"));
   assert.ok(sw.includes('"/app.css?v=20261225-search-tabs3"'));
-  assert.ok(sw.includes("valex-static-v110"));
+  assert.ok(sw.includes("valex-static-v111"));
   assert.ok(headers.includes("/app.css"));
   assert.ok(headers.includes("max-age=86400"));
   assert.ok(headers.includes("/img/*"));
@@ -152,7 +152,7 @@ test("les quatre visuels officiels existent et sont precaches pour le mobile", (
     assert.match(svg, /#111111/);
   }
   const sw = site("sw.js");
-  assert.match(sw, /valex-static-v110/);
+  assert.match(sw, /valex-static-v111/);
   assert.match(sw, /20261224-rotor/);
   for (const ad of VALEX_HOUSE_ADS) {
     assert.ok(sw.includes(ad.imagePath), `visuel absent du cache : ${ad.imagePath}`);
@@ -282,7 +282,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v110/);
+  assert.match(sw, /valex-static-v111/);
   assert.doesNotMatch(sw, /valex-static-v57/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v89/);
@@ -474,6 +474,14 @@ test("les squelettes reprennent la structure des cartes et des vues réelles", (
   assert.match(html, /sk-thread-bubble/);
   assert.match(html, /sk-category-grid/);
   assert.match(html, /sk-stats-grid/);
+  assert.match(html, /sk-home-categories/);
+  assert.match(html, /sk-product-detail/);
+  assert.match(html, /skeleton\(4,'home'\)/);
+  assert.match(html, /skeleton\(1,'product'\)/);
+  assert.match(html, /ensureSkeletonMinimum\(skeletonStartedAt\)/);
+  assert.match(html, /VALEX_SKELETON_MIN_MS=3200/);
+  assert.match(html, /mountProgressiveProducts\(/);
+  assert.match(html, /prefetchProduct\(/);
   assert.match(html, /skeleton\(4,'shop'\)/);
   assert.match(html, /skeleton\(2,'checkout'\)/);
   assert.match(html, /skeleton\(2,'cart'\)/);
@@ -544,9 +552,9 @@ test("le kreyòl reste la langue initiale sans bouton visible de changement de l
   assert.match(locale, /function setLanguage\(value\)/);
   assert.match(locale, /translateRoot\(document\.body\)/);
   assert.match(locale, /language:\s*language/);
-  assert.match(sw, /valex-static-v110/);
+  assert.match(sw, /valex-static-v111/);
   assert.match(sw, /locale\.js\?v=20261226-product-creole1/);
-  assert.match(worker, /valex-static-v110/);
+  assert.match(worker, /valex-static-v111/);
   assert.match(worker, /locale\.js\?v=20261226-product-creole1/);
 });
 
@@ -1454,7 +1462,7 @@ test("les défis influenceurs à paliers sont reliés au Worker, à Supabase et 
   assert.match(challenge, /influencer_campaign_close/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /influencer-challenges\.js\?v=20261211-tiered1/);
-  assert.match(sw, /valex-static-v110/);
+  assert.match(sw, /valex-static-v111/);
   assert.match(wrangler, /binding = "MEDIA_BUCKET"/);
   assert.match(wrangler, /bucket_name = "valexboutique"/);
   assert.doesNotMatch(sw, /valex-static-v23/);
@@ -2059,13 +2067,15 @@ test("les trois animations et le chargement global flouté sont intégrés", () 
   const styles = site("loading-animations.css");
   assert.match(html, /class="va-loading-mark va-loading-mark--draw"/);
   assert.doesNotMatch(html, /va-boot-login|va-boot-trace|va-boot-word/);
-  assert.match(html, /loading-animations\.css\?v=20261222-nav-click1/);
-  assert.match(html, /loading-animations\.js\?v=20261220-loader1/);
+  assert.match(html, /loading-animations\.css\?v=20261226-skeleton-flow1/);
+  assert.match(html, /loading-animations\.js\?v=20261226-skeleton-flow1/);
   assert.match(animation, /function replaceBootSplash\(\)/);
   assert.match(animation, /boot\.replaceChildren\(splash\)/);
   assert.match(animation, /function disconnectPageLoaderObserver\(\)/);
   assert.match(animation, /disconnectPageLoaderObserver\(\)/);
-  assert.match(animation, /attributeFilter: \["class", "aria-busy", "hidden"\]/);
+  const pageLoader = animation.slice(animation.indexOf("function showPageLoader()"), animation.indexOf("function isOverlayRoute(hash)"));
+  assert.match(pageLoader, /setTimeout\(\(\)=>hidePageLoader\(token\), 520\)/);
+  assert.doesNotMatch(pageLoader, /new MutationObserver/);
   assert.match(animation, /function isOverlayRoute\(hash\)/);
   assert.match(animation, /route === "assistant" \|\| route === "portefeuille"/);
   assert.match(animation, /window\.addEventListener\("hashchange", handleHashChange, true\)/);
@@ -2091,9 +2101,9 @@ test("la création de boutique explique clairement le conflit de numéro et resp
 
 test("le service worker invalide le cache précédent et précache les animations (cache v90)", () => {
   const worker = site("sw.js");
-  assert.match(worker, /const CACHE = "valex-static-v110"/);
+  assert.match(worker, /const CACHE = "valex-static-v111"/);
   const embedded = site("_worker.js");
-  assert.ok(embedded.includes("valex-static-v110"), "Worker must serve the current PWA cache version");
+  assert.ok(embedded.includes("valex-static-v111"), "Worker must serve the current PWA cache version");
   const embeddedStart = embedded.indexOf("const VALEX_SW_SOURCE=");
   const embeddedEnd = embedded.indexOf(";\n\n/* R2 video pipeline", embeddedStart);
   assert.ok(embeddedStart >= 0 && embeddedEnd > embeddedStart, "Worker embeds its service worker source");
@@ -2104,8 +2114,8 @@ test("le service worker invalide le cache précédent et précache les animation
   assert.ok(embedded.includes("/partner-dashboard.css?v=20261225-breathing1"));
   assert.ok(embedded.includes("/partner-dashboard.js?v=20261219-session-guard1"));
   assert.ok(embedded.includes("/account-messaging.css?v=20261224-chat-invite1"));
-  assert.match(worker, /"\/loading-animations\.css\?v=20261222-nav-click1"/);
-  assert.match(worker, /"\/loading-animations\.js\?v=20261220-loader1"/);
+  assert.match(worker, /"\/loading-animations\.css\?v=20261226-skeleton-flow1"/);
+  assert.match(worker, /"\/loading-animations\.js\?v=20261226-skeleton-flow1"/);
 });
 
 test("la route IA ouvre le panneau et conserve le composeur visible avec pièces jointes", () => {
@@ -2277,7 +2287,7 @@ test("les ressources partenaires sont versionnées et le cache PWA est invalidé
   const sw = site("sw.js");
   assert.ok(html.includes("/partner-dashboard.js?v=20261219-session-guard1"));
   assert.ok(html.includes("/partner-dashboard.css?v=20261225-breathing1"));
-  assert.ok(sw.includes('const CACHE = "valex-static-v110"'));
+  assert.ok(sw.includes('const CACHE = "valex-static-v111"'));
   assert.ok(sw.includes("/partner-dashboard.css?v=20261225-breathing1"));
 });
 
@@ -2685,7 +2695,7 @@ test("le Worker relie les outils de publication aux étapes et respecte les droi
 
 test("le service worker invalide le shell antérieur à l’assistant de publication", () => {
   const sw = site("sw.js");
-  assert.match(sw, /valex-static-v110/);
+  assert.match(sw, /valex-static-v111/);
 });
 
 test("le parcours vendeur présente Produit, Variantes puis Vente", () => {
@@ -2803,8 +2813,8 @@ test("les anciens boutons IA du formulaire produit ne sont plus injectés", () =
 test("le Service Worker public est invalidé en version 90", () => {
   const worker = site("_worker.js");
   const sw = site("sw.js");
-  assert.match(worker, /valex-static-v110/);
-  assert.match(sw, /valex-static-v110/);
+  assert.match(worker, /valex-static-v111/);
+  assert.match(sw, /valex-static-v111/);
   assert.doesNotMatch(worker, /valex-static-v70/);
   assert.doesNotMatch(sw, /valex-static-v70/);
 });
@@ -2868,8 +2878,8 @@ test("le panier et les fiches publiques affichent les frais appliqués à l'ache
 
 test("les paramètres de livraison sont mis à jour avec le cache public v90", () => {
   const worker = site("_worker.js"), sw = site("sw.js");
-  assert.match(worker, /valex-static-v110/);
-  assert.match(sw, /valex-static-v110/);
+  assert.match(worker, /valex-static-v111/);
+  assert.match(sw, /valex-static-v111/);
   assert.doesNotMatch(worker, /valex-static-v72/);
   assert.doesNotMatch(sw, /valex-static-v72/);
 });
@@ -3345,7 +3355,7 @@ test("la fiche produit utilise la version du dictionnaire créole et invalide le
   const html = site("index.html");
   const sw = site("sw.js");
   assert.match(html, /locale\.js\?v=20261226-product-creole1/);
-  assert.match(sw, /valex-static-v110/);
+  assert.match(sw, /valex-static-v111/);
   assert.match(sw, /locale\.js\?v=20261226-product-creole1/);
 });
 
@@ -3417,6 +3427,60 @@ test("OAuth consent page is served securely and protected-resource metadata is r
   assert.match(script, /denyAuthorization/);
   assert.match(script, /credentials: "omit"/);
   assert.doesNotMatch(script, /console\.log\([^)]*access_token|console\.log\([^)]*refresh_token/);
+});
+
+
+test("le routeur conserve la position de scroll lors des rerendus de la même route", () => {
+  const html = site("index.html");
+  const start = html.indexOf("async function route(){");
+  const end = html.indexOf("/* ==========================================================\\n   8. FRAGMENTS", start);
+  const route = html.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(route, /__VALEX_LAST_ROUTE_HASH__/);
+  assert.match(route, /if\\(window\\.__VALEX_LAST_ROUTE_HASH__!==routeHash\\)/);
+  assert.equal((route.match(/window\\.scrollTo\\(0,0\\)/g) || []).length, 1);
+  assert.match(html, /\\.range\\(query\\.offset,query\\.offset\\+query\\.limit-1\\)/);
+});
+
+test("la pagination du catalogue précharge les lots avant la zone visible", () => {
+  const html = site("index.html");
+  assert.match(html, /function mountProgressiveProducts\\(/);
+  assert.match(html, /const PAGE_SIZE=12/);
+  assert.match(html, /rootMargin:'720px 0px'/);
+  assert.match(html, /fetchCatalog\\(request\\)/);
+  assert.match(html, /data-va-catalog-retry/);
+  assert.match(html, /function prefetchProduct\\(/);
+  assert.match(html, /document\\.addEventListener\\('pointerover',warmProductFromTarget/);
+});
+
+test("le Worker transmet les vrais squelettes au navigateur sans les remplacer par un marqueur", () => {
+  const worker = site("_worker.js");
+  const start = worker.indexOf("function cleanLegacySkeletonAppSource(source)");
+  const end = worker.indexOf("function patchMainInlineScript(source){", start);
+  assert.ok(start >= 0 && end > start);
+  const cleaner = worker.slice(start, end);
+  assert.match(cleaner, /return source;/);
+  assert.doesNotMatch(cleaner, /vaLoadingMarker|data-va-content-loading/);
+  assert.match(worker, /source = cleanLegacySkeletonAppSource\\(source\\)/);
+});
+
+test("le shell PWA embarque les mêmes versions d'animation et le nouveau cache", () => {
+  const html = site("index.html");
+  const sw = site("sw.js");
+  const worker = site("_worker.js");
+  const animation = site("loading-animations.js");
+  assert.match(html, /loading-animations\\.css\\?v=20261226-skeleton-flow1/);
+  assert.match(html, /loading-animations\\.js\\?v=20261226-skeleton-flow1/);
+  assert.match(sw, /const CACHE = "valex-static-v111"/);
+  assert.match(sw, /loading-animations\\.css\\?v=20261226-skeleton-flow1/);
+  assert.match(sw, /loading-animations\\.js\\?v=20261226-skeleton-flow1/);
+  assert.match(worker, /valex-static-v111/);
+  assert.match(worker, /loading-animations\\.css\\?v=20261226-skeleton-flow1/);
+  assert.match(worker, /loading-animations\\.js\\?v=20261226-skeleton-flow1/);
+  const show = animation.slice(animation.indexOf("function showPageLoader()"), animation.indexOf("function isOverlayRoute(hash)"));
+  assert.match(show, /hidePageLoader\\(token\\), 520/);
+  assert.match(show, /hidePageLoader\\(token\\), 5000/);
+  assert.doesNotMatch(show, /new MutationObserver/);
 });
 
 
