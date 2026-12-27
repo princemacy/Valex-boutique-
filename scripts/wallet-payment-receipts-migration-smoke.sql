@@ -267,6 +267,177 @@ BEGIN
 END;
 $ledger$;
 
+-- Exercise the actual new wallet_checkout RPC with two synthetic shops.
+-- The surrounding transaction is rolled back after deferred ledger checks run.
+BEGIN;
+DO $checkout$
+DECLARE
+  v_buyer constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_shop_valex constant uuid := '00000000-0000-0000-0000-000000000011';
+  v_shop_seller constant uuid := '00000000-0000-0000-0000-000000000012';
+  v_key constant text := 'ci-wallet-checkout-key-0001';
+  v_payload jsonb := jsonb_build_array(
+    jsonb_build_object(
+      'shop_id', '00000000-0000-0000-0000-000000000011',
+      'items', jsonb_build_array(jsonb_build_object('variant_id', 'variant-valex-1', 'qty', 1))
+    ),
+    jsonb_build_object(
+      'shop_id', '00000000-0000-0000-0000-000000000012',
+      'items', jsonb_build_array(jsonb_build_object('variant_id', 'variant-seller-1', 'qty', 1))
+    )
+  );
+  v_mismatched_payload jsonb;
+  v_result jsonb;
+  v_reused jsonb;
+  v_receipt_id uuid;
+  v_api jsonb;
+  v_details jsonb;
+  v_first_order jsonb;
+  v_second_order jsonb;
+  v_balance bigint;
+  v_seller_one_blocked bigint;
+  v_seller_two_blocked bigint;
+  v_platform_blocked bigint;
+  v_failed boolean := false;
+  v_message text;
+  v_order_count integer;
+BEGIN
+  PERFORM set_config('request.jwt.claim.sub', v_buyer::text, true);
+
+  v_result := public.wallet_checkout(v_payload, NULL, v_key);
+  IF COALESCE((v_result->>'ok')::boolean, false) IS NOT TRUE THEN
+    RAISE EXCEPTION 'Wallet checkout did not return ok=true: %', v_result;
+  END IF;
+  IF (v_result->>'total_cents')::bigint <> 24000
+     OR (v_result->>'balance_cents')::bigint <> 26000
+     OR v_result->>'receipt_number' NOT LIKE 'VX-REC-%'
+     OR COALESCE((v_result->>'reused')::boolean, true) THEN
+    RAISE EXCEPTION 'Wallet checkout returned incorrect totals/reference: %', v_result;
+  END IF;
+
+  v_receipt_id := (v_result->>'receipt_id')::uuid;
+  SELECT details INTO v_details
+  FROM private.wallet_payment_receipts
+  WHERE id = v_receipt_id AND buyer_id = v_buyer;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'The multi-shop wallet checkout did not persist its receipt.';
+  END IF;
+
+  IF jsonb_array_length(v_details->'orders') <> 2
+     OR (v_details->'summary'->>'subtotal_cents')::bigint <> 20000
+     OR (v_details->'summary'->>'shipping_cents')::bigint <> 4000
+     OR (v_details->'summary'->>'total_cents')::bigint <> 24000
+     OR (v_details->'summary'->>'seller_blocked_cents')::bigint <> 21000
+     OR (v_details->'summary'->>'platform_fee_cents')::bigint <> 3000 THEN
+    RAISE EXCEPTION 'The receipt totals or distribution are incorrect: %', v_details->'summary';
+  END IF;
+
+  v_first_order := v_details->'orders'->0;
+  v_second_order := v_details->'orders'->1;
+  IF (v_first_order->>'seller_blocked_cents')::bigint <> 9000
+     OR (v_first_order->>'platform_fee_cents')::bigint <> 3000
+     OR (v_second_order->>'seller_blocked_cents')::bigint <> 12000
+     OR (v_second_order->>'platform_fee_cents')::bigint <> 0 THEN
+    RAISE EXCEPTION 'Seller/VAlex split per shop is incorrect: %', v_details->'orders';
+  END IF;
+
+  IF (v_first_order->>'accept_by')::timestamptz IS NULL
+     OR (v_first_order->>'accept_by')::timestamptz
+        <> (v_first_order->>'paid_at')::timestamptz + interval '24 hours'
+     OR v_first_order->>'seller_decision' <> 'pending'
+     OR (v_second_order->>'accept_by')::timestamptz IS NULL
+     OR (v_second_order->>'accept_by')::timestamptz
+        <> (v_second_order->>'paid_at')::timestamptz + interval '24 hours' THEN
+    RAISE EXCEPTION 'Exact paid_at/accept_by acceptance window was not preserved.';
+  END IF;
+
+  IF (v_result->'orders'->0->>'receipt_id')::uuid <> v_receipt_id
+     OR v_result->'orders'->1->>'receipt_number' <> v_result->>'receipt_number'
+     OR NOT EXISTS (
+       SELECT 1 FROM public.orders o
+       WHERE o.wallet_receipt_id = v_receipt_id
+         AND o.payment_ref = 'VAlex ' || v_result->>'receipt_number'
+         AND o.paid_from_wallet
+         AND o.payment_status = 'received'
+     ) THEN
+    RAISE EXCEPTION 'The generated orders are not linked to the same payment receipt.';
+  END IF;
+
+  IF (SELECT COUNT(*) FROM public.wallet_holds WHERE receipt_id = v_receipt_id) <> 2
+     OR NOT EXISTS (
+       SELECT 1 FROM public.wallet_holds
+       WHERE receipt_id = v_receipt_id
+         AND user_id = '00000000-0000-0000-0000-000000000002'
+         AND amount_cents = 9000 AND buyer_paid_cents = 12000
+         AND platform_fee_cents = 3000 AND status = 'held'
+     )
+     OR NOT EXISTS (
+       SELECT 1 FROM public.wallet_holds
+       WHERE receipt_id = v_receipt_id
+         AND user_id = '00000000-0000-0000-0000-000000000003'
+         AND amount_cents = 12000 AND buyer_paid_cents = 12000
+         AND platform_fee_cents = 0 AND status = 'held'
+     ) THEN
+    RAISE EXCEPTION 'Wallet holds do not match the multi-shop receipt.';
+  END IF;
+
+  SELECT available_cents INTO v_balance
+  FROM public.wallet_accounts WHERE user_id = v_buyer;
+  SELECT blocked_cents INTO v_seller_one_blocked
+  FROM public.wallet_accounts WHERE user_id = '00000000-0000-0000-0000-000000000002';
+  SELECT blocked_cents INTO v_seller_two_blocked
+  FROM public.wallet_accounts WHERE user_id = '00000000-0000-0000-0000-000000000003';
+  SELECT blocked_cents INTO v_platform_blocked
+  FROM public.wallet_accounts WHERE account_code = 'valex_revenue';
+  IF v_balance <> 26000 OR v_seller_one_blocked <> 9000
+     OR v_seller_two_blocked <> 12000 OR v_platform_blocked <> 3000 THEN
+    RAISE EXCEPTION 'Wallet balances do not reconcile with checkout ledger.';
+  END IF;
+
+  IF (SELECT array_length(ledger_transaction_ids, 1)
+      FROM private.wallet_payment_receipts WHERE id = v_receipt_id) <> 2 THEN
+    RAISE EXCEPTION 'Receipt does not retain both checkout ledger transaction IDs.';
+  END IF;
+
+  v_api := public.wallet_payment_receipt_get(v_receipt_id);
+  IF v_api->>'status' <> 'paid'
+     OR (v_api->>'total_cents')::bigint <> 24000
+     OR v_api->>'receipt_number' <> v_result->>'receipt_number' THEN
+    RAISE EXCEPTION 'Buyer receipt RPC did not return the checkout receipt: %', v_api;
+  END IF;
+
+  -- Retrying the exact same checkout must reuse the same receipt and debit once.
+  v_reused := public.wallet_checkout(v_payload, NULL, v_key);
+  IF COALESCE((v_reused->>'reused')::boolean, false) IS NOT TRUE
+     OR (v_reused->>'receipt_id')::uuid <> v_receipt_id
+     OR (SELECT available_cents FROM public.wallet_accounts WHERE user_id = v_buyer) <> 26000 THEN
+    RAISE EXCEPTION 'Idempotent retry created a second debit or receipt: %', v_reused;
+  END IF;
+  SELECT COUNT(*) INTO v_order_count
+  FROM public.wallet_checkouts WHERE buyer_id = v_buyer AND idempotency_key = v_key;
+  IF v_order_count <> 1 THEN
+    RAISE EXCEPTION 'Idempotency created duplicate wallet_checkout records.';
+  END IF;
+
+  v_mismatched_payload := jsonb_build_array(v_payload->0);
+  BEGIN
+    PERFORM public.wallet_checkout(v_mismatched_payload, NULL, v_key);
+  EXCEPTION WHEN raise_exception THEN
+    GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT;
+    IF v_message = 'Cette clé a déjà été utilisée pour un autre panier.' THEN
+      v_failed := true;
+    ELSE
+      RAISE;
+    END IF;
+  END;
+  IF NOT v_failed THEN
+    RAISE EXCEPTION 'Reusing one idempotency key for a different cart was not rejected.';
+  END IF;
+END;
+$checkout$;
+SET CONSTRAINTS ALL IMMEDIATE;
+ROLLBACK;
+
 -- A different authenticated identity must not be able to read the receipt.
 DO $ownership$
 DECLARE
