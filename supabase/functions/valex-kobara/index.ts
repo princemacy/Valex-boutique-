@@ -254,6 +254,14 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
       .in("status",["created","pending","review"]).order("created_at",{ascending:false}).limit(1).maybeSingle();
     if(activeError)return out({error:"Impossible de vérifier une recharge déjà en cours."},503,req.headers.get("origin"));
     if(active){
+      if(method==="card"&&active.status==="review"){
+        return out({topup_id:active.id,status:"review",
+          error:"Cette recharge carte est encore en vérification. VAlex empêche toute nouvelle tentative pour éviter un double débit."},409,req.headers.get("origin"));
+      }
+      if(method==="card"&&active.status==="pending"&&!active.provider_payment_id){
+        return out({topup_id:active.id,status:"pending",
+          error:"La tentative carte existe mais sa référence serveur n’est pas encore confirmée. Aucun nouveau paiement ne sera créé."},409,req.headers.get("origin"));
+      }
       if(active.status==="pending"&&active.checkout_url&&method!=="card"){
         if(moncashSessionExpired(active.checkout_url)||(active.expires_at&&Date.parse(active.expires_at)<=Date.now())){
           // Le lien MonCash précédent a expiré : bloquer sa réutilisation et fermer la tentative avant tout nouveau checkout.
@@ -828,7 +836,7 @@ async function walletTopupStatus(req:Request,b:Record<string,unknown>,userId:str
   let topup=data;
   const createdAt=Date.parse(String(topup.created_at??""));
   const timedOut=Number.isFinite(createdAt)&&Date.now()-createdAt>=10*60*1000;
-  if(["created","pending","review"].includes(String(topup.status))&&
+  if(topup.method!=="card"&&["created","pending","review"].includes(String(topup.status))&&
      !topup.paid_at&&!topup.provider_event_id&&timedOut){
     const {data:closed,error:closeError}=await db.from("buyer_wallet_topups")
       .update({status:"failed"})
