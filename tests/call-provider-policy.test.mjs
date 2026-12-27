@@ -1,0 +1,132 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  quotaForProvider,
+  providerCredentialsReady,
+  selectProviderChain,
+  safeProviderError,
+  validCallType,
+} from "../supabase/functions/valex-calls/core/policy.mjs";
+
+const settings = [
+  {
+    provider_id: "cloudflare_realtimekit",
+    priority: 1,
+    enabled: true,
+    quota_mode: "separate_media",
+    free_audio_participant_seconds: 600000,
+    free_video_participant_seconds: 600000,
+    free_combined_participant_seconds: 0,
+    safety_percent: 85,
+    paid_calls_enabled: false,
+    monthly_spend_cap_usd: 0,
+  },
+  {
+    provider_id: "livekit",
+    priority: 2,
+    enabled: true,
+    quota_mode: "combined_media",
+    free_combined_participant_seconds: 300000,
+    safety_percent: 85,
+    paid_calls_enabled: false,
+    monthly_spend_cap_usd: 0,
+  },
+  {
+    provider_id: "agora",
+    priority: 3,
+    enabled: true,
+    quota_mode: "combined_media",
+    free_combined_participant_seconds: 600000,
+    safety_percent: 85,
+    paid_calls_enabled: false,
+    monthly_spend_cap_usd: 0,
+  },
+  {
+    provider_id: "daily",
+    priority: 4,
+    enabled: false,
+    quota_mode: "separate_media",
+    free_audio_participant_seconds: 600000,
+    free_video_participant_seconds: 600000,
+    safety_percent: 85,
+    paid_calls_enabled: false,
+    monthly_spend_cap_usd: 0,
+  },
+];
+const secrets = {
+  cloudflare_realtime_api_token: "cf-token",
+  cloudflare_realtime_account_id: "account",
+  cloudflare_realtime_app_id: "app",
+  livekit_server_url: "wss://example.livekit.cloud",
+  livekit_api_key: "lk-key",
+  livekit_api_secret: "lk-secret",
+  agora_app_id: "agora-app",
+  agora_app_certificate: "agora-cert",
+};
+
+test("Cloudflare RealtimeKit has separate audio and video counters", () => {
+  const setting = settings[0];
+  const audio = quotaForProvider(setting, { audio_participant_seconds: 60000, video_participant_seconds: 200000 }, "audio");
+  const video = quotaForProvider(setting, { audio_participant_seconds: 60000, video_participant_seconds: 200000 }, "video");
+  assert.equal(audio.used, 60000);
+  assert.equal(video.used, 200000);
+  assert.equal(audio.limit, 510000);
+  assert.equal(video.limit, 510000);
+});
+
+test("LiveKit and Agora use a combined participant-minute pool", () => {
+  const livekit = quotaForProvider(settings[1], { combined_participant_seconds: 150000 }, "video");
+  assert.equal(livekit.used, 150000);
+  assert.equal(livekit.limit, 255000);
+  assert.equal(livekit.available, 105000);
+});
+
+test("provider chain is ordered and requires all credentials", () => {
+  const chain = selectProviderChain({ settings, secrets, callType: "audio" });
+  assert.deepEqual(chain.map((item) => item.provider_id), [
+    "cloudflare_realtimekit", "livekit", "agora",
+  ]);
+});
+
+test("Daily is never selected and paid calls are never selected by default", () => {
+  const withDaily = settings.map((item) => ({ ...item, enabled: true }));
+  withDaily[2] = { ...withDaily[2], paid_calls_enabled: true };
+  assert.deepEqual(
+    selectProviderChain({ settings: withDaily, secrets: { ...secrets, daily_api_key: "key" } })
+      .map((item) => item.provider_id),
+    ["cloudflare_realtimekit", "livekit"],
+  );
+});
+
+test("fallback only considers a provider after the failed provider priority", () => {
+  const chain = selectProviderChain({ settings, secrets, callType: "audio", afterPriority: 1 });
+  assert.deepEqual(chain.map((item) => item.provider_id), ["livekit", "agora"]);
+});
+
+test("provider is skipped when remaining free quota cannot reserve the safety slice", () => {
+  const chain = selectProviderChain({
+    settings,
+    secrets,
+    usageByProvider: {
+      cloudflare_realtimekit: { audio_participant_seconds: 509000 },
+      livekit: { combined_participant_seconds: 254000 },
+      agora: { combined_participant_seconds: 1000 },
+    },
+    callType: "audio",
+  });
+  assert.deepEqual(chain.map((item) => item.provider_id), ["agora"]);
+});
+
+test("missing credentials fail closed", () => {
+  assert.equal(providerCredentialsReady("cloudflare_realtimekit", {}), false);
+  assert.deepEqual(selectProviderChain({ settings, secrets: {} }), []);
+});
+
+test("invalid call types and provider errors are normalized", () => {
+  assert.equal(validCallType("video"), true);
+  assert.equal(validCallType("screen"), false);
+  assert.equal(safeProviderError({ status: 429 }), "provider_capacity_exhausted");
+  assert.equal(safeProviderError({ status: 503 }), "provider_unavailable");
+  assert.equal(safeProviderError({ status: 401 }), "provider_credentials_rejected");
+  assert.equal(safeProviderError({ message: "unexpected internal value" }), "provider_request_failed");
+});
