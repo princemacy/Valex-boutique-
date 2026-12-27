@@ -12167,6 +12167,7 @@ async function start(){
     });
 
     let walletCents = null;
+    let checkoutMethod = "wallet";
     let message = "";
     const view = document.getElementById("view");
     const safeCustomerPaymentText = function (value) {
@@ -12240,14 +12241,23 @@ async function start(){
 
       const walletKnown = walletCents !== null;
       const shortage = walletKnown ? Math.max(0, estimate - walletCents) : 0;
+      const paymentDisabled = checkoutMethod === "wallet" && !walletKnown;
       const paymentCard =
-        '<section class="card enter" style="margin-top:14px"><div class="card__h"><h3>Paiement avec votre portefeuille VAlex</h3></div>' +
-        '<div class="card__b"><div class="sumline"><span>Solde disponible</span><b>' + (walletKnown ? gds(walletCents) : "indisponible") + '</b></div>' +
-        (walletKnown ? (shortage > 0
-          ? '<p class="t-small" role="status" style="color:var(--red);margin-top:8px">Il vous manque <b>' + gds(shortage) + '</b>. Rechargez votre portefeuille avec MonCash ou NatCash, puis revenez finir votre commande : votre panier reste enregistré.</p>'
-          : '<div class="sumline"><span>Solde après cette commande</span><b>' + gds(walletCents - estimate) + '</b></div>')
-          : '<p class="t-small" style="margin-top:8px">Nous n’avons pas pu lire votre solde. Réessayez dans un instant.</p>') +
-        '<p class="t-small" style="margin-top:10px">L’argent est gardé en sécurité par VAlex jusqu’à la réception de votre commande. Si la boutique n’accepte pas votre commande dans les 24 heures, ou si elle est annulée avant la livraison, vous êtes remboursé automatiquement dans votre portefeuille.</p>' +
+        '<section class="card enter" style="margin-top:14px"><div class="card__h"><h3>Choisissez un moyen de paiement</h3></div>' +
+        '<div class="card__b"><div class="picks">' +
+        '<label class="pick ' + (checkoutMethod === "wallet" ? "on" : "") + '">' +
+        '<input type="radio" name="valex-checkout-method" value="wallet"' + (checkoutMethod === "wallet" ? " checked" : "") + '>' +
+        '<span><strong>Carte VAlex</strong><span>Votre portefeuille VAlex · solde ' + (walletKnown ? gds(walletCents) : "indisponible") + '</span></span></label>' +
+        '<label class="pick ' + (checkoutMethod === "natcash" ? "on" : "") + '">' +
+        '<input type="radio" name="valex-checkout-method" value="natcash"' + (checkoutMethod === "natcash" ? " checked" : "") + '>' +
+        '<span><strong>NatCash</strong><span>Paiement direct sécurisé, sans recharger le portefeuille.</span></span></label>' +
+        '</div>' +
+        (checkoutMethod === "wallet" && walletKnown ? (shortage > 0
+          ? '<p class="t-small" role="status" style="color:var(--red);margin-top:8px">Il vous manque <b>' + gds(shortage) + '</b>. Rechargez avec MonCash, ou choisissez NatCash pour payer directement.</p>'
+          : '<div class="sumline" style="margin-top:10px"><span>Solde après cette commande</span><b>' + gds(walletCents - estimate) + '</b></div>')
+          : checkoutMethod === "wallet" ? '<p class="t-small" style="margin-top:8px">Nous n’avons pas pu lire votre solde. Réessayez ou choisissez NatCash.</p>'
+          : '<p class="t-small" style="margin-top:8px">Vous serez redirigé vers le paiement NatCash. La commande ne sera confirmée qu’après validation du paiement par VAlex.</p>') +
+        '<p class="t-small" style="margin-top:10px">Avec la Carte VAlex, les fonds restent bloqués jusqu’à la confirmation de réception. Avec NatCash, les fonds vendeur restent bloqués jusqu’à la confirmation de réception. Si la boutique n’accepte pas dans les 24 heures, ou si la commande est annulée avant livraison, le remboursement suit le moyen de paiement initial.</p>' +
         '<p class="t-small" style="margin-top:6px">Ne transférez jamais d’argent directement à un vendeur.</p>' +
         '</div></section>';
 
@@ -12266,7 +12276,7 @@ async function start(){
         '</div>' + 
         '<p class="t-small" style="margin-top:6px">Le montant définitif est calculé et vérifié par le serveur au moment du paiement.</p>' +
         (message ? '<p class="t-small" role="status" style="color:var(--red);margin-top:8px">' + esc(message) + '</p>' : "") +
-        '<button class="btn btn--pri btn--wide btn--lg" id="kobara-place"' + (!walletKnown ? ' disabled' : '') + ' style="margin-top:14px">' + (shortage > 0 ? 'Recharger mon portefeuille' : 'Payer avec mon portefeuille') + '</button>' +
+        '<button class="btn btn--pri btn--wide btn--lg" id="kobara-place"' + (paymentDisabled ? ' disabled' : '') + ' style="margin-top:14px">' + (checkoutMethod === "natcash" ? 'Payer avec NatCash' : shortage > 0 ? 'Recharger mon portefeuille' : 'Payer avec ma Carte VAlex') + '</button>' +
         '</div></section>');
 
       $$('input[name="kobara-address"]').forEach(function (input) {
@@ -12299,8 +12309,17 @@ async function start(){
         const note = $("#kobara-note-" + id);
         if (note) note.oninput = function () { states[id].note = note.value; };
       });
+      $('input[name="valex-checkout-method"]').forEach(function (input) {
+        input.onchange = function () {
+          checkoutMethod = input.value === "natcash" ? "natcash" : "wallet";
+          message = "";
+          paint();
+        };
+      });
       const submit = $("#kobara-place");
-      if (submit) submit.onclick = shortage > 0 ? function () { go("#/portefeuille"); } : submitCheckout;
+      if (submit) submit.onclick = checkoutMethod === "wallet" && shortage > 0
+        ? function () { go("#/portefeuille"); }
+        : submitCheckout;
     };
 
     const submitCheckout = async () => {
@@ -12344,6 +12363,61 @@ async function start(){
       const button = $("#kobara-place");
       startCheckoutWait();
       try {
+        if (checkoutMethod === "natcash") {
+          const key = idempotencyKey(cartSnapshot) + "-natcash";
+          const { data: group, error: groupError } = await sb.rpc("checkout_place_order_group_v2", {
+            p_orders: ordersPayload,
+            p_address: needsAddress ? address.id : null,
+            p_method: "natcash",
+            p_idempotency_key: key,
+            p_provider: "kobara"
+          });
+          if (groupError) throw groupError;
+          const groupId = String(group && group.checkout_group_id || "");
+          if (!/^[0-9a-f-]{36}$/i.test(groupId)) throw new Error("Le groupe de paiement NatCash n’a pas pu être préparé.");
+          writeStorage(PENDING_KEY, {
+            userId: S.user.id,
+            groupId: groupId,
+            provider: "kobara",
+            method: "natcash",
+            amountCents: Number(group.amount_cents || 0),
+            createdAt: new Date().toISOString(),
+            orders: Array.isArray(group.orders) ? group.orders : [],
+            cart: cartSnapshot
+          });
+          const successUrl = PRIMARY_ORIGIN + "/#/paiement-retour/" + encodeURIComponent(groupId);
+          const cancelUrl = PRIMARY_ORIGIN + "/#/paiement-annule/" + encodeURIComponent(groupId);
+          const { data: created, error: createError } = await sb.functions.invoke("valex-kobara", {
+            body: {
+              action: "create",
+              checkout_group_id: groupId,
+              method: "natcash",
+              success_url: successUrl,
+              cancel_url: cancelUrl
+            }
+          });
+          if (createError) {
+            let serverMessage = "";
+            try {
+              const response = createError.context;
+              if (response && typeof response.clone === "function") {
+                const payload = await response.clone().json();
+                serverMessage = String(payload?.error || payload?.message || "");
+              }
+            } catch (_) {}
+            throw new Error(serverMessage || created?.error || createError.message || "La session NatCash n’a pas pu être préparée.");
+          }
+          let checkoutUrl = "";
+          try {
+            const url = new URL(String(created?.checkout_url || ""));
+            if (url.protocol === "https:" && url.hostname === "pay.kobara.app") checkoutUrl = url.toString();
+          } catch (_) {}
+          if (!checkoutUrl) throw new Error(created?.error || "Le service de paiement n’a pas fourni une adresse sécurisée.");
+          stopCheckoutWait();
+          window.location.assign(checkoutUrl);
+          return;
+        }
+
         const key = idempotencyKey(cartSnapshot) + "-wallet";
         const { data: paid, error: payError } = await sb.rpc("wallet_checkout", {
           p_orders: ordersPayload,
