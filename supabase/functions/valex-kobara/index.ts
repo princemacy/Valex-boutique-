@@ -245,7 +245,7 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
   if(method==="card"){
     const {data:cardFlag,error:cardFlagError}=await db.from("app_settings").select("value").eq("key","kobara_card_enabled").maybeSingle();
     if(cardFlagError||cardFlag?.value!=="on")
-      return out({error:"Les paiements par carte ne sont pas encore activés sur le compte marchand Kobara. Aucune tentative de débit n’a été créée."},409,req.headers.get("origin"));
+      return out({error:"Les paiements par carte ne sont pas encore activés pour ce compte marchand. Aucune tentative de débit n’a été créée."},409,req.headers.get("origin"));
   }
   {
     const {data:active,error:activeError}=await db.from("buyer_wallet_topups")
@@ -532,7 +532,7 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
     const clientToken=String(session.client_token??"");
     if(!sessionResponse.ok||!sessionId||!clientToken||String(session.payment_id??paymentId)!==paymentId){
       console.error("KOBARA_CARD_SESSION_INVALID",JSON.stringify({topup_id:topup.id,http_status:sessionResponse.status,has_session_id:Boolean(sessionId),has_client_token:Boolean(clientToken)}));
-      return out({topup_id:topup.id,status:"pending",error:"Kobara n’a pas retourné une session carte complète. La recharge reste protégée contre un double paiement."},502,req.headers.get("origin"));
+      return out({topup_id:topup.id,status:"pending",error:"Le service de paiement n’a pas retourné une session carte complète. La recharge reste protégée contre un double paiement."},502,req.headers.get("origin"));
     }
     const {error:sessionSave}=await db.from("buyer_wallet_topups")
       .update({provider_session_id:sessionId})
