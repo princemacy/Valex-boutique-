@@ -23,6 +23,8 @@ test("shared TikTok-style profile uses one safe summary RPC and hides private ac
   assert.match(js, /IntersectionObserver/);
   assert.match(js, /\.range\(start, start \+ PROFILE_PAGE_SIZE - 1\)/);
   assert.match(migration, /SECURITY DEFINER/i);
+  assert.match(migration, /SELECT p\.id, p\.username, p\.first_name, p\.last_name, p\.avatar_url, p\.is_verified/i);
+  assert.doesNotMatch(migration, /profiles%ROWTYPE|SELECT p\.\*/i);
   assert.match(migration, /REVOKE ALL ON FUNCTION public\.profile_summary\(text\) FROM PUBLIC/i);
   assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.profile_summary\(text\) TO anon, authenticated/i);
   assert.match(migration, /video_creator_follows/);
