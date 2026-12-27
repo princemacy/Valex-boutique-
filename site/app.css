@@ -2262,6 +2262,7 @@ html,body{min-height:100%;min-height:100dvh}
 
 
 /* Réserver les dimensions avant l'arrivée des images évite les sauts de mise en page (CLS). */
+/* Skeleton min-height reserves space before image and text hydration to limit CLS. */
 /* Squelettes de page : les dimensions réservent la place avant les vraies données. */
 .sk-home{display:grid;gap:15px}
 .sk-home-categories{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
