@@ -6245,27 +6245,27 @@ Object.assign(V,{
     const routeToken=location.hash,skeletonStartedAt=performance.now();
     topbar('back',{title:o[1]+' · '+(AUD[aud]||'')});
     this.set('<div id="lst">'+skeleton(4)+'</div>');
-    const all=await fetchCatalog({limit:200});
+    const all=await fetchCatalog({limit:60,offset:0});
     if(location.hash!==routeToken)return;
     await ensureSkeletonMinimum(skeletonStartedAt);
     if(location.hash!==routeToken)return;
     computeRanks(all);
     const l=all.filter(p=>!p.is_demo&&(AUD_FILTER[aud]||(()=>true))(p)&&(p.occasions||[]).includes(occ));
     $('#lst').innerHTML=l.length?'<div id="occasionProducts"></div>':'<div class="card"><div class="empty"><h3>Bientôt</h3><p>Aucun article marqué « '+esc(o[1])+' » pour l\'instant. Les vendeurs choisissent l\'occasion quand ils publient.</p></div></div>';
-    if(l.length)mountCachedProgressiveProducts($('#occasionProducts'),sortList(l,'pert'),routeToken);
+    if(l.length)mountFilteredCatalogProducts($('#occasionProducts'),all,routeToken,{limit:60,offset:0},rows=>rows.filter(p=>!p.is_demo&&(AUD_FILTER[aud]||(()=>true))(p)&&(p.occasions||[]).includes(occ)),rows=>sortList(rows,'pert'));
   },
   async kids(g,a){
     const routeToken=location.hash,skeletonStartedAt=performance.now();
     topbar('back',{title:(g==='fille'?'Filles':'Garçons')+' '+a+' ans'});
     this.set('<div id="lst">'+skeleton(4)+'</div>');
-    const all=await fetchCatalog({limit:200});
+    const all=await fetchCatalog({limit:60,offset:0});
     if(location.hash!==routeToken)return;
     await ensureSkeletonMinimum(skeletonStartedAt);
     if(location.hash!==routeToken)return;
     computeRanks(all);
     const l=all.filter(p=>!p.is_demo&&isChildAudienceProduct(p)&&(p.kid_gender===g||p.kid_gender==='mixte')&&p.age_group===a);
     $('#lst').innerHTML=l.length?'<div id="kidsProducts"></div>':'<div class="card"><div class="empty"><h3>Bientôt</h3><p>Aucun article pour cet âge pour l\'instant.</p></div></div>';
-    if(l.length)mountCachedProgressiveProducts($('#kidsProducts'),sortList(l,'pert'),routeToken);
+    if(l.length)mountFilteredCatalogProducts($('#kidsProducts'),all,routeToken,{limit:60,offset:0},rows=>rows.filter(p=>!p.is_demo&&isChildAudienceProduct(p)&&(p.kid_gender===g||p.kid_gender==='mixte')&&p.age_group===a),rows=>sortList(rows,'pert'));
   }
 });
 
