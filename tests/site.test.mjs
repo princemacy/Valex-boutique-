@@ -573,7 +573,9 @@ test("le checkout public paie depuis le portefeuille, sans prestataire ni vieux 
   assert.ok(start >= 0 && end > start);
   assert.match(ui, /sb\.rpc\("wallet_checkout"/);
   assert.match(ui, /my_buyer_wallet/);
-  assert.ok(!/checkout_place_order_group/.test(ui), "plus d'appel à l'ancien checkout par prestataire");
+  assert.match(ui, /checkout_place_order_group_v2/);
+   assert.match(ui, /p_method: "natcash"/);
+   assert.doesNotMatch(ui, /functions\.invoke\(paymentFunction/);
   assert.ok(!/functions\.invoke\(paymentFunction/.test(ui), "la caisse n'ouvre plus de session externe");
 });
 
@@ -1658,7 +1660,8 @@ test("VAlex transmet le moyen choisi au checkout Kobara sans second choix", () =
   assert.match(edge, /method!=="moncash"/);
    assert.match(edge, /checkout_group_settle_with_receipt/);
    assert.match(edge, /buyer_wallet_topup_settle_card/);
-   assert.match(edge, /provider:"card"/);
+   assert.match(edge, /type TopupMethod = Method \| "card"/);
+    assert.match(edge, /provider:method/);
    assert.match(edge, /payment_methods:\["card"\]/);
   const natcashButton = wallet.slice(wallet.indexOf('data-m="natcash"'), wallet.indexOf('data-m="natcash"') + 140);
   assert.ok(natcashButton.includes("NatCash"), "NatCash reste disponible comme destination de retrait enregistrée");
@@ -2408,7 +2411,7 @@ test("la recharge acheteur récupère une session Kobara avec la même clé avan
   assert.ok(edge.includes('idempotencyKey=crypto.randomUUID()'));
   assert.ok(wallet.includes("response.clone().json()"));
   assert.ok(wallet.includes("serverMessage||data?.error||error.message"));
-  assert.ok(page.includes("buyer-wallet.js?v=20261224-contextual-toast1"));
+  assert.ok(page.includes("buyer-wallet.js?v=20261227-card-topup1"));
 });
 
 
