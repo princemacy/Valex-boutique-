@@ -169,6 +169,8 @@ async function traffic(daysValue: unknown) {
   const sessionIds = new Set<string>();
   const sources = new Map<string, number>();
   const referrers = new Map<string, number>();
+  const campaigns = new Map<string, number>();
+  const mediums = new Map<string, number>();
   const sitePages = new Map<string, number>();
   for (const item of activityRows || []) {
     if (item.visitor_id) sessionIds.add(String(item.visitor_id));
@@ -178,6 +180,14 @@ async function traffic(daysValue: unknown) {
     if (meta.referrer_host) {
       const referrer = safeText(meta.referrer_host, 140);
       referrers.set(referrer, (referrers.get(referrer) || 0) + 1);
+    }
+    if (meta.utm_campaign) {
+      const campaign = safeText(meta.utm_campaign, 120);
+      campaigns.set(campaign, (campaigns.get(campaign) || 0) + 1);
+    }
+    if (meta.utm_medium) {
+      const medium = safeText(meta.utm_medium, 100);
+      mediums.set(medium, (mediums.get(medium) || 0) + 1);
     }
     const path = safeText(item.ref || "—", 140);
     sitePages.set(path, (sitePages.get(path) || 0) + 1);
@@ -211,6 +221,8 @@ async function traffic(daysValue: unknown) {
       session_ids: sessionIds.size,
       sources: sorted(sources),
       referrers: sorted(referrers),
+      campaigns: sorted(campaigns),
+      mediums: sorted(mediums),
       pages: sorted(sitePages),
       attribution_note: "Les anciennes visites n’incluent pas de provenance externe. Les sources et référents apparaîtront au fur et à mesure de la collecte facultative avec consentement.",
     },
@@ -282,10 +294,14 @@ async function aiHealth(userClient: any) {
     if (def.id === "cloudflare" && secrets.cloudflare_token_3) secretNames = ["cloudflare_token_3"];
     if (def.id === "opencode" && !secretNames.length && Deno.env.get("OPENCODE_API_KEY")) secretNames = ["OPENCODE_API_KEY"];
     const configured = secretNames.length > 0 || extraSecretNames.length > 0;
-    let check: any = { status: configured ? "configured_not_tested" : "missing_key", model_count: null, http_status: null, checked: false };
+    const activeConfigured = secretNames.length > 0;
+    let check: any = {
+      status: activeConfigured ? "configured_not_tested" : (extraSecretNames.length ? "auxiliary_key_not_used_in_router" : "missing_key"),
+      model_count: null, http_status: null, checked: false
+    };
     let quota: any = null;
 
-    if (configured && def.read_only_check !== false) {
+    if (activeConfigured && def.read_only_check !== false) {
       if (def.id === "cloudflare") {
         const token = secrets.cloudflare_token_3 || secrets.cloudflare_token;
         const accountId = secrets.cloudflare_token_3_id || secrets.cloudflare_account_2 || secrets.cloudflare_account;
@@ -385,7 +401,7 @@ async function aiHealth(userClient: any) {
         ? new Date(new Date(current.window_started_at).getTime() + definition.window_seconds * 1000).toISOString() : null,
     };
   });
-  const discoveryDaily = internalQuota?.image_discovery_daily || { requests: 0, active_users: 0 };
+  const discoveryDaily = internalQuota?.image_discovery_daily || { requests: 0, active_users: 0, max_user_requests: 0 };
 
   // Specific model pipelines that share provider credentials are explicit here,
   // so a model family is not mistaken for a separate paid API key.
@@ -412,7 +428,7 @@ async function aiHealth(userClient: any) {
       daily: [
         { name: "Détourage Bria", family: "Image", used: briaCalls, limit: 25, remaining: Math.max(0, 25 - briaCalls), reset: "Minuit · heure d’Haïti", note: "Compteur quotidien partagé avec FLUX.2 Klein ; plafond appliqué selon l’action." },
         { name: "Génération FLUX.2 Klein", family: "Image", used: briaCalls, limit: 20, remaining: Math.max(0, 20 - briaCalls), reset: "Minuit · heure d’Haïti", note: "Même compteur quotidien partagé avec Bria ; plafond appliqué selon l’action." },
-        { name: "Recherche d’images catalogue", family: "Recherche visuelle", used: Number(discoveryDaily.requests || 0), limit: 12, remaining: null, reset: "Minuit · heure d’Haïti", note: "12 recherches maximum par utilisateur et par jour · utilisateurs actifs aujourd’hui : " + Number(discoveryDaily.active_users || 0) + "." },
+        { name: "Recherche d’images catalogue", family: "Recherche visuelle", used: Number(discoveryDaily.max_user_requests || 0), limit: 12, remaining: Math.max(0,12-Number(discoveryDaily.max_user_requests || 0)), reset: "Minuit · heure d’Haïti", note: "Usage total : " + Number(discoveryDaily.requests || 0) + " recherches pour " + Number(discoveryDaily.active_users || 0) + " utilisateurs actifs aujourd’hui ; le restant affiché concerne l’utilisateur le plus sollicité." },
       ],
       rate_windows: rateWindows,
     },
