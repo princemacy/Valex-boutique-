@@ -85,6 +85,15 @@ test("multi-shop checkout returns one receipt reference and preserves a 24-hour 
   assert.match(checkout, /balance_after_cents/);
 });
 
+test("receipt snapshot preserves the exact paid_at and accept_by values set on the order", () => {
+  const snapshotStart = migration.indexOf("CREATE OR REPLACE FUNCTION private.wallet_receipt_orders");
+  const backfillStart = migration.indexOf("-- Conversion des anciens checkout", snapshotStart);
+  assert.ok(snapshotStart >= 0 && backfillStart > snapshotStart);
+  const snapshot = migration.slice(snapshotStart, backfillStart);
+  assert.match(snapshot, /'paid_at', CASE[\\s\\S]*?ELSE COALESCE\\(o\\.paid_at, now\\(\\)\\)/);
+  assert.match(snapshot, /'accept_by', CASE[\\s\\S]*?ELSE COALESCE\\(o\\.accept_by, COALESCE\\(o\\.paid_at, now\\(\\) \\+ interval '24 hours'\\)\\)/);
+});
+
 test("receipt RPC checks ownership and returns refund state from the linked holds", () => {
   const start = migration.indexOf("CREATE OR REPLACE FUNCTION public.wallet_payment_receipt_get");
   assert.ok(start >= 0);
