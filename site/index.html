@@ -5868,7 +5868,7 @@ Object.assign(V,{
     const ids=LS.get('valex_vus',[]);
     if(!ids.length){this.set('<div class="card"><div class="empty"><div class="empty__ic">'+ico('eye')+'</div><h3>Rien pour l\'instant</h3><p>Les articles que vous ouvrez apparaîtront ici.</p><a class="btn btn--pri" href="#/">Découvrir</a></div></div>');return;}
     this.set(skeleton(4));
-    const all=await fetchCatalog({limit:300});
+    const all=await fetchCatalog({ids:ids.slice(0,50),limit:Math.max(1,Math.min(50,ids.length))});
     if(location.hash!==routeToken)return; const by={}; all.forEach(p=>by[p.id]=p);
     const l=ids.map(i=>by[i]).filter(Boolean);
     this.set('<div class="sechead" style="margin-top:0"><h2>'+l.length+' article'+(l.length>1?'s':'')+'</h2><button class="more" id="clr">Effacer</button></div>'+grid(l));
@@ -6653,7 +6653,12 @@ V.categories=async function(sel){
     const kids=[['fille','0-3','Bébés filles 0-3 ans'],['garcon','0-3','Bébés garçons 0-3 ans'],['fille','4-7','Filles 4-7 ans'],['garcon','4-7','Garçons 4-7 ans'],
       ['fille','8-12','Filles 8-12 ans'],['garcon','8-12','Garçons 8-12 ans'],['fille','13-16','Ados filles 13-16 ans'],['garcon','13-16','Ados garçons 13-16 ans']];
     side.innerHTML='<button class="on" data-k="">Juste pour vous</button><button data-k="new">Nouveautés</button><button data-k="petits">Petits prix</button>'+kids.map(([g,a,l])=>'<button data-kg="'+attr(g)+'" data-ka="'+attr(a)+'">'+l+'</button>').join('');
-    const show=list=>{$('#cmain').innerHTML=list.length?grid(list):'<p class="t-small">Rien pour l\'instant dans cette tranche d\'âge.</p>'; bindCards();};
+    const show=list=>{
+      const host=$('#cmain');if(!host)return;
+      if(!list.length){host.innerHTML='<p class="t-small">Rien pour l\'instant dans cette tranche d\'âge.</p>';return;}
+      host.innerHTML='<div id="categoryAudienceProducts"></div>';
+      mountCachedProgressiveProducts($('#categoryAudienceProducts'),list,location.hash);
+    };
     const base=all.filter(p=>!p.is_demo&&fl(p));
     show(sortList(base,'pert'));
     $$('#cside button').forEach(b=>b.onclick=()=>{ $$('#cside button').forEach(x=>x.classList.toggle('on',x===b));
@@ -6667,7 +6672,8 @@ V.categories=async function(sel){
   if(cur==='new'||cur==='petits'){
     const base=all.filter(p=>fl(p)), l=cur==='new'?newArrivals(base):lowPrices(base);
     $('#cmain').innerHTML='<h3 class="cm-h">'+(cur==='new'?'Nouveautés · publiées il y a moins de 14 jours':'Petits prix · au moins 20 % sous le prix habituel')+'</h3>'+
-      (l.length?grid(l):'<p class="t-small">Rien pour l\'instant.</p>'); bindCards();
+      (l.length?'<div id="categoryFeaturedProducts"></div>':'<p class="t-small">Rien pour l\'instant.</p>');
+    if(l.length)mountCachedProgressiveProducts($('#categoryFeaturedProducts'),l,location.hash);
   } else if(aud!=='tous'&&cur!=='pour'){
     /* les ronds ne montrent que les sous-catégories qui ont des articles pour ce public */
     $$('#cmain .circ').forEach(c=>{const h=c.getAttribute('href')||''; const sub=h.split('/')[3]; if(sub&&!all.some(p=>p.category_slug===sub&&fl(p)))c.style.display='none';});
@@ -6681,15 +6687,23 @@ const _p=V.product;
 V.product=async function(id){
   await _p.call(this,id);
   id=String(id||'').split('?')[0];
-  const all=await fetchCatalog({limit:300}); const me=all.find(p=>p.id===id); if(!me||!$('#view'))return;
-  computeRanks(all);
-  const sim=all.filter(p=>p.id!==id&&!p.is_demo&&(p.category_slug===me.category_slug)).concat(all.filter(p=>p.id!==id&&!p.is_demo&&p.category_slug!==me.category_slug&&p.rayon_slug===me.rayon_slug)).slice(0,10);
-  const same=all.filter(p=>p.id!==id&&p.shop_id===me.shop_id&&!p.is_demo).slice(0,10);
-  const bb=$('#view .buybar');
-  const html=(same.length?'<div class="sechead"><h2>De la même boutique</h2><a class="more" href="#/boutique/'+attr(me.shop_slug)+'">Voir tout</a></div><div class="hrow">'+same.map(p=>'<a class="mini" href="#/produit/'+attr(p.id)+'"><span class="mini__img"><img src="'+attr(prodImg(p.cover_path))+'" alt="" loading="lazy"></span><span class="price">'+gds(PX(p))+'</span></a>').join('')+'</div>':'')+
-    (sim.length?'<div class="sechead"><h2>Vous aimerez aussi</h2></div><div class="simgrid">'+grid(sim)+'</div>':'');
-  if(html){ const w=document.createElement('div'); w.innerHTML=html; if(bb)bb.parentNode.insertBefore(w,bb); else $('#view').appendChild(w); bindCards(); }
-};
+  const routeToken=location.hash;
+  const {data:me,error:catalogError}=await sb.from('catalog_products').select('*').eq('id',id).maybeSingle();
+  if(catalogError||!me||!$('#view'))return;
+  const [sameRows,categoryRows,rayonRows]=await Promise.all([
+    me.shop_slug?fetchCatalog({shop:me.shop_slug,limit:12,offset:0}):Promise.resolve([]),
+    me.category_slug?fetchCatalog({sub:me.category_slug,limit:12,offset:0}):Promise.resolve([]),
+    me.rayon_slug?fetchCatalog({rayon:me.rayon_slug,limit:12,offset:0}):Promise.resolve([])
+  ]);
+  if(location.hash!==routeToken||!$('#view'))return;
+  const seen=new Set();
+  const relatedRows=[...categoryRows,...rayonRows].filter(p=>{
+    if(p.id===id||p.is_demo||seen.has(p.id))return false;
+    seen.add(p.id);return true;
+  });
+  computeRanks(relatedRows);
+  const sim=relatedRows.slice(0,10);
+  const same=sameRows.filter(p=>p.id!==id&&!p.is_demo).slice(0,10);
 })();
 
 /* --- Mes commandes : un onglet par statut, relié aux icônes du Compte --- */
@@ -8684,7 +8698,8 @@ async function statusImage(p,shop){
 }
 async function shareStatus(pid){
   toast('Préparation de l\'image…');
-  const l=await fetchCatalog({limit:200}); const p=l.find(x=>x.id===pid); if(!p)return toast('Article introuvable.');
+  const {data:p,error}=await sb.from('catalog_products').select('*').eq('id',pid).maybeSingle();
+  if(error||!p)return toast('Article introuvable.');
   const blob=await statusImage(p,p.shop_name); if(!blob)return toast('Image impossible.');
   const f=new File([blob],'valex-'+pid.slice(0,6)+'.jpg',{type:'image/jpeg'});
   if(navigator.canShare&&navigator.canShare({files:[f]})){ try{ await navigator.share({files:[f],text:p.title+' — '+gds(p.min_price_cents||p.base_price_cents)+' sur VAlex : '+prodLink(p.id)}); return; }catch(e){ if(e&&e.name==='AbortError')return; } }
