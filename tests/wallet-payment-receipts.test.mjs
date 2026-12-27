@@ -122,7 +122,7 @@ test("existing order module loads the receipt feature without rewriting the main
 
 test("main SPA router reserves the payment receipt route and avoids the checkout fallback", () => {
   assert.match(appShell, /sessionStorage\.getItem\("valex_pending_wallet_receipt"\)\) return/);
-  assert.match(appShell, /#\/paiement-recu\/[0-9a-f-]\{36\}/);
+  assert.ok(appShell.includes('/^#\\/paiement-recu\\/[0-9a-f-]{36}$/i.test(routePath)'));
   assert.match(appShell, /if \(routePath === "#\/commandes"\)/);
 });
 
