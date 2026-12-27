@@ -147,7 +147,7 @@ async function traffic(daysValue: unknown) {
       ...(includeVisits ? { visits: Number(item?.sum?.visits || 0) } : {}),
     }));
   const pages = mapRows(zone.pages, "clientRequestPath", true)
-    .filter((item) => item.visits > 0 && item.name.startsWith("/"))
+    .filter((item) => Number(item.visits || 0) > 0 && item.name.startsWith("/"))
     .slice(0, 20);
   const { data: activityRows, error: activityError } = await admin
     .from("activity_log")
@@ -297,10 +297,11 @@ async function aiHealth(userClient: any) {
       } else {
         const keys = keyList(secrets, def.key_names);
         if (def.id === "opencode" && !keys.length && Deno.env.get("OPENCODE_API_KEY")) keys.push(Deno.env.get("OPENCODE_API_KEY")!);
-        check = await testList(keys, def.endpoint!, (key) =>
+        check = await testList(keys, def.endpoint!, (key): Record<string, string> =>
           def.header === "google"
             ? { "x-goog-api-key": key, Accept: "application/json" }
             : { Authorization: "Bearer " + key, Accept: "application/json" });
+        if (def.id === "openrouter") check.model_count = null;
         if (def.quota_endpoint && check.status === "connected") {
           try {
             const key = secrets.openrouter;
