@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 const analytics = readFileSync(new URL("../site/firebase-analytics.js", import.meta.url), "utf8");
 const writeMigration = readFileSync(new URL("../supabase/migrations/20261227061500_activity_attribution_consent.sql", import.meta.url), "utf8");
 const aggregateMigration = readFileSync(new URL("../supabase/migrations/20261227062200_qg_activity_traffic_aggregate.sql", import.meta.url), "utf8");
+const hardeningMigration = readFileSync(new URL("../supabase/migrations/20261227070800_harden_visit_attribution_inputs.sql", import.meta.url), "utf8");
 
 test("first-party visit attribution is gated by explicit analytics consent", () => {
   assert.match(analytics, /if \(readChoice\(\) !== 'accepted'\) return;/);
@@ -28,6 +29,15 @@ test("only allow-listed source and UTM attribution fields are persisted", () => 
   assert.match(writeMigration, /private\.take_limit\('activity',60\)/);
   assert.match(writeMigration, /grant execute .* to anon, authenticated/i);
   assert.match(writeMigration, /insert into public\.activity_log\(kind,user_id,visitor_id,ref,meta\)/i);
+});
+
+test("server-side attribution rejects arbitrary routes and persistent visitor identifiers", () => {
+  assert.match(hardeningMigration, /p_ref is null or p_ref !~ '\^\[a-z0-9_-\]/);
+  assert.match(hardeningMigration, /p_visitor is null or p_visitor !~ '\^s_/);
+  assert.match(hardeningMigration, /v_raw !~ '\[@:\/?#\]'/);
+  assert.match(hardeningMigration, /v_raw !~ '\^\[\+0-9 \(\)\.-\]\{8,\}\$/);
+  assert.match(hardeningMigration, /revoke all on function public\.record_activity_attributed/);
+  assert.match(hardeningMigration, /grant execute .* to anon, authenticated/i);
 });
 
 test("traffic aggregation is admin-only and returns grouped attribution, not raw visitor rows", () => {
