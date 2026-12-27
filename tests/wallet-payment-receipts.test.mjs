@@ -9,6 +9,7 @@ const migration = await readFile(
 const receiptUi = await readFile(new URL("../site/payment-receipt.js", import.meta.url), "utf8");
 const ordersModule = await readFile(new URL("../site/orders.js", import.meta.url), "utf8");
 const serviceWorker = await readFile(new URL("../site/sw.js", import.meta.url), "utf8");
+const appShell = await readFile(new URL("../site/index.html", import.meta.url), "utf8");
 
 test("payment receipt is a private, server-owned immutable purchase snapshot", () => {
   assert.match(migration, /CREATE TABLE IF NOT EXISTS private\.wallet_payment_receipts/);
@@ -117,6 +118,12 @@ test("existing order module loads the receipt feature without rewriting the main
   assert.match(receiptUi, /location\.hash = "#\/paiement-recu\//);
   assert.match(receiptUi, /wallet_receipt_id/);
   assert.match(receiptUi, /refreshBuyerOrderStates/);
+});
+
+test("main SPA router reserves the payment receipt route and avoids the checkout fallback", () => {
+  assert.match(appShell, /sessionStorage\.getItem\("valex_pending_wallet_receipt"\)\) return/);
+  assert.match(appShell, /#\/paiement-recu\/[0-9a-f-]\{36\}/);
+  assert.match(appShell, /if \(routePath === "#\/commandes"\)/);
 });
 
 test("receipt UI is sourced from the ownership-checked RPC and supports printable PDF", () => {
