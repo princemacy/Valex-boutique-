@@ -50,11 +50,34 @@ export function quotaForProvider(setting, usage = {}, callType = "audio") {
 
   const safetyPercent = Math.max(70, Math.min(90, Number(setting.safety_percent) || 85));
   const limit = Math.floor(free * safetyPercent / 100);
+  const usedSeconds = Math.max(0, Math.floor(used));
+  const participantSecondsAvailable = Math.max(0, limit - usedSeconds);
+
+  // LiveKit's Build allowance has both participant-minute and downstream
+  // data caps. VAlex estimates downstream at a deliberately conservative
+  // fixed ceiling per participant-second: 2.5 Mbps for video, 64 Kbps audio.
+  // This is an internal reserve, not a claim about provider-reported usage.
+  const downstreamFree = Math.max(0, Number(setting.free_downstream_bytes) || 0);
+  const downstreamUsed = Math.max(0, Math.floor(Number(usage.downstream_bytes) || 0));
+  const downstreamLimit = Math.floor(downstreamFree * safetyPercent / 100);
+  const estimatedBytesPerParticipantSecond = callType === "video" ? 312500 : 8000;
+  const downstreamAvailableParticipantSeconds = downstreamFree > 0
+    ? Math.max(0, Math.floor(Math.max(0, downstreamLimit - downstreamUsed) / estimatedBytesPerParticipantSecond))
+    : Number.POSITIVE_INFINITY;
+  const available = Math.min(participantSecondsAvailable, downstreamAvailableParticipantSeconds);
+
   return {
     mode,
-    used: Math.max(0, Math.floor(used)),
+    used: usedSeconds,
     limit: Math.max(0, limit),
-    available: Math.max(0, limit - Math.max(0, Math.floor(used))),
+    available: Math.max(0, available),
+    participant_seconds_available: participantSecondsAvailable,
+    estimated_downstream_bytes_per_participant_second: estimatedBytesPerParticipantSecond,
+    used_downstream_bytes: downstreamUsed,
+    downstream_safety_limit_bytes: downstreamFree > 0 ? downstreamLimit : null,
+    downstream_available_participant_seconds: Number.isFinite(downstreamAvailableParticipantSeconds)
+      ? downstreamAvailableParticipantSeconds
+      : null,
   };
 }
 
