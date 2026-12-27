@@ -353,8 +353,10 @@ async function joinCurrentProvider() {
     if (response.switch?.switched) {
       activeCall = response.switch.call;
       providerVersion = Number(activeCall.provider_session_version);
-      await pollState(true);
-      return;
+      await leaveProvider();
+      isJoining = false;
+      updateStatus("Basculement automatique", "Connexion au fournisseur de secours.");
+      return await joinCurrentProvider();
     }
     const credentials = response.credentials;
     if (!credentials) throw new Error("Jeton d’appel indisponible.");
@@ -474,7 +476,7 @@ async function toggleMute() {
       await providerSession.microphone?.setMuted(isMuted);
     } else if (providerSession.provider === "cloudflare_realtimekit") {
       isMuted = !isMuted;
-      await providerSession.meeting.self.setAudioEnabled(!isMuted);
+      if (isMuted) await providerSession.meeting.self.disableAudio(); else await providerSession.meeting.self.enableAudio();
     }
     const button = document.getElementById("valexCallMute");
     if (button) {
@@ -497,7 +499,7 @@ async function toggleCamera() {
       await providerSession.camera?.setEnabled(!isCameraOff);
     } else if (providerSession.provider === "cloudflare_realtimekit") {
       isCameraOff = !isCameraOff;
-      await providerSession.meeting.self.setVideoEnabled(!isCameraOff);
+      if (isCameraOff) await providerSession.meeting.self.disableVideo(); else await providerSession.meeting.self.enableVideo();
     }
     const button = document.getElementById("valexCallCamera");
     if (button) {
