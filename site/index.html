@@ -4696,6 +4696,7 @@ Object.assign(V,{
     const userId=S.user.id;
     const routeToken=window.__VALEX_ROUTE_RENDER_TOKEN__||0;
     const renderToken=V._myOrdersRenderToken=(V._myOrdersRenderToken||0)+1;
+    const skeletonStartedAt=performance.now();
     const isCurrent=()=>location.hash.split('?')[0]==='#/mes-commandes' &&
       routeToken===(window.__VALEX_ROUTE_RENDER_TOKEN__||0) &&
       renderToken===V._myOrdersRenderToken &&
@@ -4705,6 +4706,7 @@ Object.assign(V,{
     if(!isCurrent())return;
     if(error)return fail(error,'Commandes');
     const l=data||[];
+    await ensureSkeletonMinimum(skeletonStartedAt);
     if(!isCurrent())return;
     this.set('<h1 class="t-h1 enter">Mes commandes</h1>'+(l.length?'<div class="plist" style="margin-top:14px">'+l.map((o,i)=>{const it=o.order_items||[];
       return '<a class="pitem" href="#/commande/'+attr(o.id)+'" style="animation-delay:'+Math.min(i,10)*.04+'s"><span class="pitem__img">'+(it[0]&&it[0].image_path?'<img src="'+attr(prodImg(it[0].image_path))+'" alt="">':ico('box'))+'</span>'+
