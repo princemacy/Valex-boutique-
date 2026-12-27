@@ -4534,18 +4534,23 @@ Object.assign(V,{
 
   /* ---------- PAGE BOUTIQUE ---------- */
   async shopPage(slug){
+    const routeToken=location.hash,skeletonStartedAt=performance.now();
     topbar('back',{title:'Boutique'});
     this.set(skeleton(4,'shop'));
     const {data:s}=await sb.from('shops').select('*').eq('slug',slug).maybeSingle();
     if(!s){toast('Boutique introuvable ou pas encore validée.');go('#/');return;}
     const mine=S.shop&&S.shop.id===s.id;
+    const mapOwnerProducts=async(offset,limit)=>{
+      const {data,error}=await sb.from('products').select('*, product_variants(stock,price_cents), product_images(storage_path,is_primary,position)')
+        .eq('shop_id',s.id).eq('status','published').order('created_at',{ascending:false}).range(offset,offset+limit-1);
+      if(error)throw error;
+      await hydrateStagedMediaPreviews((data||[]).flatMap(p=>(p.product_images||[]).map(im=>im.storage_path)));
+      return (data||[]).map(p=>({id:p.id,title:p.title,base_price_cents:p.base_price_cents,compare_at_cents:p.compare_at_cents,
+        min_price_cents:Math.min(...(p.product_variants||[]).map(v=>v.price_cents)),total_stock:(p.product_variants||[]).reduce((t,v)=>t+v.stock,0),
+        cover_path:((p.product_images||[]).sort((a,b)=>(b.is_primary-a.is_primary)||(a.position-b.position))[0]||{}).storage_path,shop_name:s.name,shop_logo:s.logo_url,is_demo:p.is_demo}));
+    };
     const [list,{data:fc},{data:sales},fols]=await Promise.all([
-      mine?(async()=>{const {data}=await sb.from('products').select('*, product_variants(stock,price_cents), product_images(storage_path,is_primary,position)').eq('shop_id',s.id).eq('status','published');
-        await hydrateStagedMediaPreviews((data||[]).flatMap(p=>(p.product_images||[]).map(im=>im.storage_path)));
-        return (data||[]).map(p=>({id:p.id,title:p.title,base_price_cents:p.base_price_cents,compare_at_cents:p.compare_at_cents,
-          min_price_cents:Math.min(...(p.product_variants||[]).map(v=>v.price_cents)),total_stock:(p.product_variants||[]).reduce((t,v)=>t+v.stock,0),
-          cover_path:((p.product_images||[]).sort((a,b)=>(b.is_primary-a.is_primary)||(a.position-b.position))[0]||{}).storage_path,shop_name:s.name,shop_logo:s.logo_url,is_demo:p.is_demo}));})()
-        :fetchCatalog({shop:slug,limit:60}),
+      mine?mapOwnerProducts(0,12):fetchCatalog({shop:slug,limit:12,offset:0}),
       sb.rpc('follower_count',{s:s.id}), sb.rpc('shop_sales',{s:s.id}), myFollows()]);
     const isFol=fols.includes(s.id);
     const logo=shopImg(s.logo_url);
@@ -4574,6 +4579,9 @@ Object.assign(V,{
         '<button class="btn btn--pri" id="rvSend">Publier mon avis</button></div></div>';
     }
     setMeta(s.name+' — boutique à '+(s.city||'Haïti')+' | VAlex',((s.activity||'Boutique')+' sur VAlex Boutique. Consultez les articles et les modalités de paiement et de livraison affichées avant de commander.').slice(0,155));
+    if(location.hash!==routeToken)return;
+    await ensureSkeletonMinimum(skeletonStartedAt);
+    if(location.hash!==routeToken)return;
     this.set((mine&&s.status!=='approved'?'<div class="demo-note enter">'+ico('alert',2)+'<span><b>'+(s.status==='rejected'?'Boutique refusée':'En attente de validation')+'.</b> '+(s.status==='rejected'?esc(s.rejected_reason||'Contactez-nous pour en savoir plus.'):'Les clients ne voient pas encore cette page. La vérification prend environ 24 h.')+'</span></div>':'')+
       (s.is_demo?'<div class="demo-note enter">'+ico('alert',2)+'<span><b>Boutique d\'exemple.</b> Elle montre à quoi ressemble une page boutique. Rien n\'y est à vendre.</span></div>':'')+
       '<div class="card enter" style="overflow:hidden">'+
@@ -4595,8 +4603,15 @@ Object.assign(V,{
       (!mine?'<button class="btn btn--sm btn--ghost" id="repShop" style="margin-top:12px">'+ico('flag')+'Signaler</button>':'')+
       '</div></div>'+
       reviewHtml+reviewForm+
-      '<div class="sechead"><h2>'+(list.length?list.length+' article'+(list.length>1?'s':''):'Aucun article')+'</h2>'+(mine?'<a class="more" href="#/produits/nouveau">Ajouter</a>':'')+'</div>'+
-      (list.length?grid(list):'<p class="t-small">Cette boutique n\'a rien publié pour l\'instant.</p>'));
+      '<div class="sechead"><h2>'+(list.length?'Articles':'Aucun article')+'</h2>'+(mine?'<a class="more" href="#/produits/nouveau">Ajouter</a>':'')+'</div>'+
+      (list.length?'<div id="shopProducts"></div>':'<p class="t-small">Cette boutique n\'a rien publié pour l\'instant.</p>'));
+    if(list.length){
+      const ownerNextPage=mine?async(offset,limit)=>{
+        const rows=await mapOwnerProducts(offset,limit);
+        return {rows,nextOffset:offset+rows.length,done:rows.length<limit};
+      }:null;
+      mountProgressiveProducts($('#shopProducts'),list,{shop:slug,limit:12,offset:0},routeToken,undefined,ownerNextPage,null,list.length<12);
+    }
     bindCards();
     const f=$('#folS'); if(f)f.onclick=e=>toggleFollow(s.id,e.currentTarget);
     $('#shareS').onclick=()=>shareLink(s.name+' sur VAlex Boutique',shopLink(s.slug));
