@@ -62,6 +62,7 @@ function installStyles() {
     ".va-receipt-actions .btn{flex:1 1 150px}",
     ".va-receipt-empty{padding:24px;text-align:center}",
     "@media(max-width:420px){.va-receipt-grid{grid-template-columns:1fr 1fr}.va-receipt-hero{padding:18px 12px}.va-receipt-card-body{padding:12px}}",
+    "body.va-receipt-mode #topbar .sbar{display:none!important}body.va-receipt-mode #topbar .tb-search{display:none!important}",
     "@media print{body *{visibility:hidden!important}#va-payment-receipt,#va-payment-receipt *{visibility:visible!important}#va-payment-receipt{position:absolute!important;left:0!important;top:0!important;width:100%!important;max-width:none!important;padding:0!important;color:#111!important}#va-payment-receipt .va-receipt-actions{display:none!important}#va-payment-receipt .va-receipt-card,#va-payment-receipt .va-receipt-hero{break-inside:avoid;background:#fff!important;border-color:#ddd!important}}",
   ].join("\n");
   document.head.appendChild(style);
@@ -107,6 +108,7 @@ function renderOrder(order) {
 
 async function render(receiptId) {
   installStyles();
+  document.body.classList.add("va-receipt-mode");
   const host = document.getElementById("view");
   const routeToken = location.hash;
   if (!host) return;
@@ -206,6 +208,167 @@ async function render(receiptId) {
     if (location.hash !== routeToken) return;
     host.innerHTML = '<div class="card"><div class="va-receipt-empty"><h2>Impossible de charger le reçu</h2><p>Réessayez depuis la liste de vos commandes. Le statut du paiement reste conservé sur le serveur VAlex.</p><a class="btn btn--pri" href="#/mes-commandes">Voir mes commandes</a></div></div>';
   }
+}
+
+
+const PENDING_RECEIPT_KEY = "valex_pending_wallet_receipt";
+
+const ORDER_STATE_VIEW = Object.freeze({
+  pending_payment: ["En attente de paiement", "badge--soon"],
+  paid: ["Payée · à accepter", "badge--warn"],
+  accepted_by_seller: ["Acceptée", "badge--live"],
+  preparing: ["En préparation", "badge--soon"],
+  ready_for_pickup: ["Prête pour retrait", "badge--live"],
+  in_transit: ["En route", "badge--live"],
+  delivered_pending_confirmation: ["Remise à confirmer", "badge--warn"],
+  confirmed_received: ["Réception confirmée", "badge--live"],
+  dispute_open: ["Litige ouvert", "badge--warn"],
+  refund_pending: ["Remboursement en attente", "badge--warn"],
+  refunded: ["Remboursée", "badge--live"],
+  cancelled: ["Annulée", "badge--out"],
+  expired: ["Expirée", "badge--out"],
+});
+
+function captureWalletCheckoutReceipt() {
+  const sb = window.sb;
+  if (!sb || typeof sb.rpc !== "function" || sb.rpc.__valexReceiptWrapped) return;
+  const originalRpc = sb.rpc.bind(sb);
+  const wrappedRpc = function (functionName, ...args) {
+    const result = originalRpc(functionName, ...args);
+    if (functionName !== "wallet_checkout" || !result || typeof result.then !== "function") return result;
+    return result.then((response) => {
+      const receiptId = response && !response.error && response.data && response.data.receipt_id;
+      if (receiptId && /^[0-9a-f-]{36}$/i.test(String(receiptId))) {
+        try { sessionStorage.setItem(PENDING_RECEIPT_KEY, String(receiptId)); } catch (_) {}
+      }
+      return response;
+    });
+  };
+  Object.defineProperty(wrappedRpc, "__valexReceiptWrapped", { value: true });
+  try { sb.rpc = wrappedRpc; } catch (_) {}
+}
+
+function currentHash() {
+  return String(window.location.hash || "").split("?")[0];
+}
+
+function hashFromUrl(value) {
+  try { return new URL(value, window.location.href).hash.split("?")[0]; }
+  catch (_) { return currentHash(); }
+}
+
+async function redirectAfterWalletCheckout(event) {
+  const eventHash = event && event.newURL ? hashFromUrl(event.newURL) : currentHash();
+  if (eventHash !== "#/commandes") return false;
+  let receiptId = "";
+  try { receiptId = sessionStorage.getItem(PENDING_RECEIPT_KEY) || ""; } catch (_) {}
+  if (!/^[0-9a-f-]{36}$/i.test(receiptId)) return false;
+  try { sessionStorage.removeItem(PENDING_RECEIPT_KEY); } catch (_) {}
+  window.location.hash = "#/paiement-recu/" + encodeURIComponent(receiptId);
+  return true;
+}
+
+async function attachReceiptToOrder(orderId) {
+  if (!window.sb || !/^[0-9a-f-]{36}$/i.test(orderId)) return;
+  const route = "#/commande/" + orderId;
+  const view = document.getElementById("view");
+  if (!view) return;
+
+  for (let attempt = 0; attempt < 45; attempt++) {
+    if (currentHash() !== route) return;
+    const actions = view.querySelector(".btn-row");
+    if (actions) {
+      if (actions.querySelector(".va-order-receipt")) return;
+      try {
+        const { data, error } = await window.sb.from("orders")
+          .select("wallet_receipt_id,buyer_id")
+          .eq("id", orderId)
+          .maybeSingle();
+        if (currentHash() !== route || error || !data || !data.wallet_receipt_id) return;
+        const link = document.createElement("a");
+        link.className = "btn btn--ghost btn--sm va-order-receipt";
+        link.href = "#/paiement-recu/" + encodeURIComponent(data.wallet_receipt_id);
+        link.textContent = "Voir le reçu de paiement";
+        actions.insertBefore(link, actions.firstChild);
+      } catch (_) {}
+      return;
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, 120));
+  }
+}
+
+async function refreshBuyerOrderStates() {
+  if (currentHash() !== "#/mes-commandes" || !window.sb) return;
+  const view = document.getElementById("view");
+  if (!view) return;
+  let userId = null;
+  try {
+    const { data, error } = await window.sb.auth.getUser();
+    if (error || !data || !data.user) return;
+    userId = data.user.id;
+  } catch (_) { return; }
+
+  for (let attempt = 0; attempt < 35; attempt++) {
+    if (currentHash() !== "#/mes-commandes") return;
+    const cards = [...view.querySelectorAll('a.pitem[href^="#/commande/"]')];
+    if (cards.length) {
+      const ids = cards.map((card) => card.getAttribute("href").slice("#/commande/".length))
+        .filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+      if (!ids.length) return;
+      try {
+        const { data, error } = await window.sb.from("orders")
+          .select("id,fulfillment_state")
+          .eq("buyer_id", userId)
+          .in("id", ids);
+        if (error || currentHash() !== "#/mes-commandes") return;
+        const states = new Map((data || []).map((row) => [row.id, row.fulfillment_state]));
+        for (const card of cards) {
+          const id = card.getAttribute("href").slice("#/commande/".length);
+          const state = states.get(id);
+          const info = ORDER_STATE_VIEW[state];
+          const badge = card.querySelector(".pitem__meta .badge");
+          if (badge && info) {
+            badge.className = "badge " + info[1];
+            badge.textContent = info[0];
+          }
+        }
+      } catch (_) {}
+      return;
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, 120));
+  }
+}
+
+async function handleReceiptRoute(event) {
+  const eventHash = event && event.newURL ? hashFromUrl(event.newURL) : currentHash();
+  if (await redirectAfterWalletCheckout(event)) return;
+
+  const route = currentHash();
+  const receiptMatch = route.match(/^#\/paiement-recu\/([0-9a-f-]{36})$/i);
+  if (receiptMatch) {
+    await render(receiptMatch[1]);
+    return;
+  }
+
+  document.body.classList.remove("va-receipt-mode");
+  const orderMatch = route.match(/^#\/commande\/([0-9a-f-]{36})$/i);
+  if (orderMatch) {
+    await attachReceiptToOrder(orderMatch[1]);
+    return;
+  }
+  if (route === "#/mes-commandes") {
+    await refreshBuyerOrderStates();
+    return;
+  }
+}
+
+captureWalletCheckoutReceipt();
+window.addEventListener("DOMContentLoaded", captureWalletCheckoutReceipt, { once: true });
+window.addEventListener("hashchange", handleReceiptRoute);
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", () => handleReceiptRoute(), { once: true });
+} else {
+  Promise.resolve().then(() => handleReceiptRoute());
 }
 
 window.VAlexPaymentReceipt = Object.freeze({ render });

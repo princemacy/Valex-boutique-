@@ -7,7 +7,7 @@ const migration = await readFile(
   "utf8",
 );
 const receiptUi = await readFile(new URL("../site/payment-receipt.js", import.meta.url), "utf8");
-const checkoutHtml = await readFile(new URL("../site/index.html", import.meta.url), "utf8");
+const ordersModule = await readFile(new URL("../site/orders.js", import.meta.url), "utf8");
 const serviceWorker = await readFile(new URL("../site/sw.js", import.meta.url), "utf8");
 
 test("payment receipt is a private, server-owned immutable purchase snapshot", () => {
@@ -96,11 +96,14 @@ test("receipt RPC checks ownership and returns refund state from the linked hold
   assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.wallet_payment_receipt_get\(uuid\) TO authenticated/);
 });
 
-test("successful wallet checkout opens the detailed receipt and order detail can reopen it", () => {
-  assert.match(checkoutHtml, /src="\/payment-receipt\.js\?v=20261227-receipt1"/);
-  assert.match(checkoutHtml, /'paiement-recu':async/);
-  assert.match(checkoutHtml, /paid\.receipt_id[\s\S]*?#\/paiement-recu\//);
-  assert.match(checkoutHtml, /o\.wallet_receipt_id[\s\S]*?Voir le reçu de paiement/);
+test("existing order module loads the receipt feature without rewriting the main HTML shell", () => {
+  assert.match(ordersModule, /import "\.\/payment-receipt\.js";/);
+  assert.match(receiptUi, /PENDING_RECEIPT_KEY/);
+  assert.match(receiptUi, /captureWalletCheckoutReceipt/);
+  assert.match(receiptUi, /wallet_checkout/);
+  assert.match(receiptUi, /location\.hash = "#\/paiement-recu\//);
+  assert.match(receiptUi, /wallet_receipt_id/);
+  assert.match(receiptUi, /refreshBuyerOrderStates/);
 });
 
 test("receipt UI is sourced from the ownership-checked RPC and supports printable PDF", () => {
