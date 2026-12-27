@@ -11166,6 +11166,28 @@ const wiz={
     try{
       if(!S.user){
         const email=String(d.acc.email||'').trim().toLowerCase();
+        const goToEmailLogin=(notice)=>{
+          try{sessionStorage.setItem('valex_pending_signup_email',email);}catch(_){}
+          const pendingDraft=window.VAlexResume&&VAlexResume.load('wizard');
+          this.close();
+          if(window.VAlexResume){
+            const resume=pendingDraft||{};
+            resume.open=true;
+            resume.role=this.role;
+            resume.owner='';
+            resume.step=2;
+            resume.fields=this.fields||resume.fields||{};
+            resume.d={
+              user:d.user,
+              shop:Object.assign({},d.shop,{logoFile:null,logoPreviewUrl:null}),
+              acc:{email:email,pw:''}
+            };
+            VAlexResume.save('wizard',resume);
+          }
+          busy('#nx',false);
+          go('#/compte');
+          toast(notice);
+        };
         const {data,error}=await sb.functions.invoke('valex-signup-confirmation',{
           body:{
             action:'signup',
@@ -11181,29 +11203,11 @@ const wiz={
             }
           }
         });
-        if(error)throw new Error('Le service de confirmation e-mail est indisponible. Réessayez.');
-        if(!data||!data.ok)throw new Error(data?.error||'Impossible de créer le compte et d’envoyer le code de confirmation.');
-
-        try{sessionStorage.setItem('valex_pending_signup_email',email);}catch(_){}
-        const pendingDraft=window.VAlexResume&&VAlexResume.load('wizard');
-        this.close();
-        if(window.VAlexResume){
-          const resume=pendingDraft||{};
-          resume.open=true;
-          resume.role=this.role;
-          resume.owner='';
-          resume.step=2;
-          resume.fields=this.fields||resume.fields||{};
-          resume.d={
-            user:d.user,
-            shop:Object.assign({},d.shop,{logoFile:null,logoPreviewUrl:null}),
-            acc:{email:email,pw:''}
-          };
-          VAlexResume.save('wizard',resume);
+        if(error||!data||!data.ok){
+          goToEmailLogin(data?.error||'Le service e-mail n’a pas confirmé l’envoi. Vous pouvez demander un renvoi depuis la connexion.');
+          return;
         }
-        busy('#nx',false);
-        go('#/compte');
-        toast('Un code de confirmation a été envoyé. Saisissez-le sur la page de connexion.');
+        goToEmailLogin('Un code de confirmation a été envoyé. Saisissez-le sur la page de connexion.');
         return;
       }
       if(d.user.username){
