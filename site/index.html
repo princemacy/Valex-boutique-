@@ -6206,7 +6206,7 @@ V.home=async function(){
   this.set('<div class="audtabs" id="aud">'+Object.entries(AUD).map(([k,l])=>'<button data-a="'+attr(k)+'" class="'+(k===aud?'on':'')+'">'+l+'</button>').join('')+'</div><div id="hbody">'+skeleton(4,'home')+'</div>');
   $$('#aud button').forEach(b=>b.onclick=()=>{sessionStorage.setItem('valex_aud',b.dataset.a);sessionStorage.removeItem('valex_age');this.home();});
   const on=$('#aud .on'); if(on)on.scrollIntoView({inline:'center',block:'nearest'});
-  const all=await fetchCatalog({limit:200});
+  const all=await fetchCatalog({limit:60,offset:0});
   if(location.hash!==routeToken)return;
   await ensureSkeletonMinimum(skeletonStartedAt);
   if(location.hash!==routeToken)return;
@@ -6216,7 +6216,7 @@ V.home=async function(){
   $('#hbody').innerHTML=audienceBlock(aud,all)+'<div class="sechead"><h2>Pour vous</h2></div><div id="feed">'+
     (sorted.length?'<div id="audienceFeed"></div>':
     '<div class="card"><div class="empty"><div class="empty__ic">'+ico('shop')+'</div><h3>Rien ici pour l\'instant</h3><p>Les boutiques arrivent. Ouvrez la vôtre et soyez la première dans '+esc(AUD[aud].toLowerCase())+'.</p><a class="btn btn--pri" href="#/devenir-vendeur">Ouvrir ma boutique</a></div></div>')+'</div>';
-  if(sorted.length)mountCachedProgressiveProducts($('#audienceFeed'),sorted,routeToken);
+  if(sorted.length)mountFilteredCatalogProducts($('#audienceFeed'),all,routeToken,{limit:60,offset:0},rows=>rows.filter(p=>!p.is_demo&&AUD_FILTER[aud](p)),rows=>sortList(rows,'pert'));
   bindAd();
   $$('#ages button').forEach(b=>b.onclick=()=>{sessionStorage.setItem('valex_age',b.dataset.g);this.home();});
 };
