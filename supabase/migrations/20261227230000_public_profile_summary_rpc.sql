@@ -7,7 +7,7 @@ SECURITY DEFINER
 SET search_path TO 'pg_catalog', 'public', 'auth', 'private', 'pg_temp'
 AS $function$
 DECLARE
-  v_profile public.profiles%ROWTYPE;
+  v_profile record;
   v_shop_id uuid;
   v_shop_name text;
   v_shop_slug text;
@@ -24,7 +24,8 @@ BEGIN
   END IF;
 
   IF trim(p_identifier) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
-    SELECT p.* INTO v_profile
+    SELECT p.id, p.username, p.first_name, p.last_name, p.avatar_url, p.is_verified
+      INTO v_profile
     FROM public.profiles p
     WHERE p.id = trim(p_identifier)::uuid
       AND NOT COALESCE(p.is_blocked, false);
@@ -32,7 +33,8 @@ BEGIN
     IF length(trim(p_identifier)) > 24 THEN
       RETURN NULL;
     END IF;
-    SELECT p.* INTO v_profile
+    SELECT p.id, p.username, p.first_name, p.last_name, p.avatar_url, p.is_verified
+      INTO v_profile
     FROM public.profiles p
     WHERE lower(p.username) = lower(trim(p_identifier))
       AND NOT COALESCE(p.is_blocked, false);
