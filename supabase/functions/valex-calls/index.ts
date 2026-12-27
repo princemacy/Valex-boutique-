@@ -215,6 +215,53 @@ async function snapshot(call: any) {
   };
 }
 
+async function cleanupStaleThreadCalls(threadId: string) {
+  const now = Date.now();
+  const nowText = new Date(now).toISOString();
+  const staleBefore = new Date(now - 3 * 60 * 1000).toISOString();
+  const { data: rows, error } = await admin.from("call_sessions")
+    .select("*")
+    .eq("thread_id", threadId)
+    .in("status", ["ringing", "accepted", "active", "switching"]);
+  if (error) throw new Error("stale_call_lookup_failed");
+
+  const secrets = await loadSecrets();
+  for (const call of rows || []) {
+    const expired = Date.parse(call.expires_at) <= now;
+    const stale = Date.parse(call.last_activity_at) <= Date.parse(staleBefore);
+    if (!expired && !stale) continue;
+
+    const finalStatus = call.status === "ringing" && expired ? "missed" : "ended";
+    const { data: closed, error: closeError } = await admin.from("call_sessions")
+      .update({
+        status: finalStatus,
+        last_error_code: stale ? "call_session_stale" : null,
+        ended_at: nowText,
+        last_activity_at: nowText,
+      })
+      .eq("id", call.id)
+      .in("status", ["ringing", "accepted", "active", "switching"])
+      .select("*")
+      .maybeSingle();
+    if (closeError) throw new Error("stale_call_cleanup_failed");
+
+    if (closed && call.provider_id && call.provider_room_id) {
+      await deactivateRoom({
+        provider_id: call.provider_id,
+        room_id: call.provider_room_id,
+        room_url: call.provider_room_url,
+      }, secrets);
+      await event(call.id, call.provider_id, "provider_failed", "call_session_stale");
+    }
+    if (closed) {
+      await admin.from("call_participants")
+        .update({ left_at: nowText })
+        .eq("call_id", call.id)
+        .is("left_at", null);
+    }
+  }
+}
+
 async function startCall(actor: Actor, body: any) {
   const threadId = body?.thread_id;
   const type = body?.call_type;
@@ -222,6 +269,10 @@ async function startCall(actor: Actor, body: any) {
     throw Object.assign(new Error("invalid_call_request"), { httpStatus: 400 });
   }
   const targetId = await directPeer(threadId, actor.userId);
+  // Release an expired ringing call or a call with no server heartbeat before
+  // creating another room. This prevents a stale row from blocking this chat
+  // forever through the unique one-open-call-per-thread index.
+  await cleanupStaleThreadCalls(threadId);
   const { chain, secrets } = await getChain(type);
   if (!chain.length) throw Object.assign(new Error("no_free_provider_available"), { httpStatus: 503 });
 
