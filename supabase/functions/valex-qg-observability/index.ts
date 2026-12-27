@@ -74,7 +74,7 @@ function keyList(secrets: Record<string, string>, names: string[]): string[] {
 async function loadSecrets() {
   const names = [
     "gemini", "gemini_old", "google_2", "groq", "groq_2", "groq_3", "groq_api_key", "mistral", "mistral_2", "mistral_3",
-    "openrouter", "nvidia", "sambanova", "cloudflare_account", "cloudflare_token", "cloudflare_analytics_read_token",
+    "openrouter", "openrouter_credits_management_key", "nvidia", "sambanova", "cloudflare_account", "cloudflare_token", "cloudflare_analytics_read_token",
     "cloudflare_account_2", "cloudflare_token_2_id", "cloudflare_token_3", "cloudflare_token_3_id",
     "siliconflow", "zai", "opencode", "opencode_api_key", "tavily", "serper", "exa",
     "firecrawl", "firecrawl_2", "jina", "assemblyai", "deepgram", "deepgram_2", "elevenlabs",
@@ -359,6 +359,43 @@ async function aiHealth(userClient: any) {
               };
             } else {
               quota = { status: providerStatus(response.status), source: "OpenRouter /api/v1/key" };
+            }
+            // Account-wide credits require a separate Management API key;
+            // a standard inference key must never be treated as an account balance credential.
+            const managementKey = secrets.openrouter_credits_management_key;
+            if (!managementKey) {
+              quota = { ...quota, account_credits: { status: "management_key_missing" } };
+            } else {
+              try {
+                const { response: creditsResponse, payload: creditsPayload } = await fetchJson(
+                  "https://openrouter.ai/api/v1/credits",
+                  { Authorization: "Bearer " + managementKey, Accept: "application/json" },
+                );
+                if (creditsResponse.ok && creditsPayload?.data) {
+                  const totalCredits = Number(creditsPayload.data.total_credits || 0);
+                  const totalUsage = Number(creditsPayload.data.total_usage || 0);
+                  quota = {
+                    ...quota,
+                    account_credits: {
+                      status: "available",
+                      total_credits_usd: totalCredits,
+                      total_usage_usd: totalUsage,
+                      remaining_usd: Math.max(0, totalCredits - totalUsage),
+                      source: "OpenRouter GET /api/v1/credits",
+                    },
+                  };
+                } else {
+                  quota = {
+                    ...quota,
+                    account_credits: {
+                      status: providerStatus(creditsResponse.status),
+                      source: "OpenRouter GET /api/v1/credits",
+                    },
+                  };
+                }
+              } catch (_) {
+                quota = { ...quota, account_credits: { status: "unavailable", source: "OpenRouter GET /api/v1/credits" } };
+              }
             }
           } catch (_) {
             quota = { status: "unavailable", source: "OpenRouter /api/v1/key" };
