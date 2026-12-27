@@ -210,12 +210,18 @@ Deno.serve(async (req: Request) => {
         const userMetadata = metadataFrom(body.user_metadata, email);
         // Admin creation deliberately leaves the email unconfirmed. The only
         // activation path is the one-time code delivered by Brevo below.
-        await db.auth.admin.createUser({
+        const { error: createError } = await db.auth.admin.createUser({
           email,
           password,
           email_confirm: false,
           user_metadata: userMetadata,
         });
+        // A repeated request is allowed only when the private SQL routine
+        // below can verify the same password against an existing unconfirmed
+        // user. This makes retries safe after a temporary Brevo delivery error.
+        if (createError) {
+          console.warn("valex-signup-confirmation-create-retry", createError.code || "create_failed");
+        }
       }
 
       const code = randomCode();
@@ -229,7 +235,7 @@ Deno.serve(async (req: Request) => {
       if (!row?.recipient_email || !row?.user_id) {
         return json({
           ok: false,
-          error: "Cette adresse ne peut pas être confirmée. Vérifiez vos informations ou connectez-vous à votre compte.",
+          error: "Impossible de confirmer cette adresse avec ces informations. Vérifiez l’e-mail et le mot de passe, puis réessayez.",
         }, 400);
       }
 
