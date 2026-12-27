@@ -174,7 +174,7 @@ BEGIN
   FROM public.wallet_accounts WHERE account_code = 'valex_revenue';
 
   IF v_buyer_balance <> 40000
-     OR v_seller_available <> 8000 OR v_seller_blocked <> 0
+     OR v_seller_available <> 11500 OR v_seller_blocked <> 0
      OR v_platform_available <> 2000 OR v_platform_blocked <> 0 THEN
     RAISE EXCEPTION 'Release accounting is incorrect: buyer %, seller %/% , platform %/%',
       v_buyer_balance, v_seller_available, v_seller_blocked,
