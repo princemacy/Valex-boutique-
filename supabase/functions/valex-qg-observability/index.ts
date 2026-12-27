@@ -119,7 +119,7 @@ const TRAFFIC_QUERY = [
   "}",
 ].join("\n");
 
-async function traffic(daysValue: unknown) {
+async function traffic(daysValue: unknown, userClient: any) {
   const days = Math.max(1, Math.min(30, Math.floor(Number(daysValue) || 30)));
   const secrets = await loadSecrets();
   const token = secrets.cloudflare_token_3 || secrets.cloudflare_token;
@@ -158,44 +158,11 @@ async function traffic(daysValue: unknown) {
   const pages = mapRows(zone.pages, "clientRequestPath", true)
     .filter((item) => Number(item.visits || 0) > 0 && item.name.startsWith("/"))
     .slice(0, 20);
-  const { data: activityRows, error: activityError } = await admin
-    .from("activity_log")
-    .select("visitor_id,ref,meta,created_at")
-    .eq("kind", "visit")
-    .gte("created_at", since.toISOString())
-    .lt("created_at", until.toISOString())
-    .limit(10000);
+  const { data: firstParty, error: activityError } = await userClient.rpc("admin_qg_activity_traffic", {
+    p_since: since.toISOString(),
+    p_until: until.toISOString(),
+  });
   if (activityError) throw new Error("activity_telemetry_read_failed");
-  const sessionIds = new Set<string>();
-  const sources = new Map<string, number>();
-  const referrers = new Map<string, number>();
-  const campaigns = new Map<string, number>();
-  const mediums = new Map<string, number>();
-  const sitePages = new Map<string, number>();
-  for (const item of activityRows || []) {
-    if (item.visitor_id) sessionIds.add(String(item.visitor_id));
-    const meta = item.meta && typeof item.meta === "object" ? item.meta as Record<string, unknown> : {};
-    const source = safeText(meta.source || "Non collectée", 100);
-    sources.set(source, (sources.get(source) || 0) + 1);
-    if (meta.referrer_host) {
-      const referrer = safeText(meta.referrer_host, 140);
-      referrers.set(referrer, (referrers.get(referrer) || 0) + 1);
-    }
-    if (meta.utm_campaign) {
-      const campaign = safeText(meta.utm_campaign, 120);
-      campaigns.set(campaign, (campaigns.get(campaign) || 0) + 1);
-    }
-    if (meta.utm_medium) {
-      const medium = safeText(meta.utm_medium, 100);
-      mediums.set(medium, (mediums.get(medium) || 0) + 1);
-    }
-    const path = safeText(item.ref || "—", 140);
-    sitePages.set(path, (sitePages.get(path) || 0) + 1);
-  }
-  const sorted = (map: Map<string, number>) => [...map.entries()]
-    .map(([name, count]) => ({ name, count }))
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 20);
   return {
     generated_at: new Date().toISOString(),
     days,
@@ -216,15 +183,9 @@ async function traffic(daysValue: unknown) {
         visits: Number(item?.sum?.visits || 0),
       })),
     },
-    first_party: {
-      recorded_events: (activityRows || []).length,
-      session_ids: sessionIds.size,
-      sources: sorted(sources),
-      referrers: sorted(referrers),
-      campaigns: sorted(campaigns),
-      mediums: sorted(mediums),
-      pages: sorted(sitePages),
-      attribution_note: "Les anciennes visites n’incluent pas de provenance externe. Les sources et référents apparaîtront au fur et à mesure de la collecte facultative avec consentement.",
+    first_party: firstParty || {
+      recorded_events: 0, session_ids: 0, sources: [], referrers: [], campaigns: [], mediums: [], pages: [],
+      attribution_note: "Aucune donnée first-party disponible pour cette période.",
     },
   };
 }
@@ -444,7 +405,7 @@ Deno.serve(async (request: Request) => {
     if (auth.error) return auth.error;
     const body = await request.json().catch(() => ({}));
     const scope = safeText(body?.scope, 30);
-    if (scope === "traffic") return json(await traffic(body?.days));
+    if (scope === "traffic") return json(await traffic(body?.days, auth.userClient));
     if (scope === "ai") return json(await aiHealth(auth.userClient));
     return json({ error: "Section inconnue." }, 400);
   } catch (error) {
