@@ -59,6 +59,8 @@ test("view batches use the existing Supabase counter through a bounded Elixir se
   assert.match(js, /fallbackViewCounts/);
   assert.match(worker, /videoViewsBatch/);
   assert.match(worker, /mediaIdentity\(req\)/);
+  assert.match(worker, /VIDEO_ENGINE_CONTAINER\.getByName\("video-engine-singleton"\)/);
+  assert.match(worker, /video_engine_unconfigured/);
   assert.match(elixir, /Valex\.Video\.TaskPool\.run/);
   assert.match(pool, /@max_concurrency 8/);
   assert.match(pool, /@max_pending_events 40/);
@@ -122,4 +124,22 @@ test("saved video rows are readable only by their owner, never by anonymous visi
   assert.match(migration, /REVOKE SELECT ON public\.video_post_saves FROM anon/i);
   assert.match(migration, /REVOKE SELECT ON public\.video_post_saves FROM PUBLIC/i);
   assert.doesNotMatch(migration, /TO anon[\s\S]*USING/i);
+});
+
+
+test("Cloudflare Container uses one sleeping lite instance behind a singleton Durable Object", () => {
+  const worker = read("site/_worker.js");
+  const config = read("wrangler.toml");
+  assert.match(worker, /import \{ DurableObject \} from "cloudflare:workers"/);
+  assert.match(worker, /export class ValexVideoEngine extends DurableObject/);
+  assert.match(worker, /instance: "lite"/);
+  assert.match(worker, /enableInternet: true/);
+  assert.match(worker, /setInactivityTimeout\(120_000\)/);
+  assert.match(worker, /getTcpPort\(4000\)/);
+  assert.match(worker, /SUPABASE_ANON_KEY: KEY/);
+  assert.match(config, /class_name = "ValexVideoEngine"/);
+  assert.match(config, /scheduling_policy = "durable_object"/);
+  assert.match(config, /build_context = "\.\/services\/video_engine"/);
+  assert.match(config, /\[exports\.ValexVideoEngine\][\s\S]*type = "durable-object"[\s\S]*storage = "sqlite"/);
+  assert.doesNotMatch(config, /\[\[migrations\]\]/);
 });
