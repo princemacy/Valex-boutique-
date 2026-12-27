@@ -108,6 +108,11 @@ BEGIN
 END
 $usage$;
 
+-- Finish the first call before opening a second one in the same thread.
+UPDATE public.call_sessions
+SET status='ended', ended_at=now()
+WHERE id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
 -- Force a very small internal quota. The safety threshold must trigger before
 -- any paid usage can be enabled.
 UPDATE public.call_provider_settings
