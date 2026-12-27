@@ -74,7 +74,7 @@ function keyList(secrets: Record<string, string>, names: string[]): string[] {
 async function loadSecrets() {
   const names = [
     "gemini", "gemini_old", "google_2", "groq", "groq_2", "groq_3", "groq_api_key", "mistral", "mistral_2", "mistral_3",
-    "openrouter", "nvidia", "sambanova", "cloudflare_account", "cloudflare_token",
+    "openrouter", "nvidia", "sambanova", "cloudflare_account", "cloudflare_token", "cloudflare_analytics_read_token",
     "cloudflare_account_2", "cloudflare_token_2_id", "cloudflare_token_3", "cloudflare_token_3_id",
     "siliconflow", "zai", "opencode", "opencode_api_key", "tavily", "serper", "exa",
     "firecrawl", "firecrawl_2", "jina", "assemblyai", "deepgram", "deepgram_2", "elevenlabs",
@@ -121,54 +121,76 @@ const TRAFFIC_QUERY = [
 
 async function traffic(daysValue: unknown, userClient: any) {
   const days = Math.max(1, Math.min(30, Math.floor(Number(daysValue) || 30)));
-  const secrets = await loadSecrets();
-  const token = secrets.cloudflare_token_3 || secrets.cloudflare_token;
-  const accountId = secrets.cloudflare_token_3_id || secrets.cloudflare_account_2 || secrets.cloudflare_account;
-  if (!token || !accountId) throw new Error("cloudflare_credentials_missing");
   const until = new Date();
   until.setUTCHours(0, 0, 0, 0);
   until.setUTCDate(until.getUTCDate() + 1);
   const since = new Date(until.getTime() - days * 86400000);
-  const filter = {
-    datetime_geq: since.toISOString(),
-    datetime_lt: until.toISOString(),
-    requestSource: "eyeball",
-    clientRequestHttpHost: "valexboutique.store",
-  };
-  const response = await fetch("https://api.cloudflare.com/client/v4/graphql", {
-    method: "POST",
-    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ query: TRAFFIC_QUERY, variables: { zoneTag: "ce5b0e54f1451c64d5b7dcd8760fde68", filter } }),
-    signal: AbortSignal.timeout(15000),
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok || payload?.errors?.length) {
-    const message = safeText(payload?.errors?.[0]?.message || ("Cloudflare HTTP " + response.status), 200);
-    throw new Error("cloudflare_analytics_failed:" + message);
-  }
-  const zone = payload?.data?.viewer?.zones?.[0];
-  if (!zone) throw new Error("cloudflare_analytics_empty");
-  const summary = zone.summary?.[0] || {};
-  const mapRows = (items: any[], dimension: string, includeVisits = false) =>
-    (items || []).map((item: any) => ({
-      name: safeText(item?.dimensions?.[dimension] || "Inconnu", 160),
-      requests: Number(item?.count || 0),
-      ...(includeVisits ? { visits: Number(item?.sum?.visits || 0) } : {}),
-    }));
-  const pages = mapRows(zone.pages, "clientRequestPath", true)
-    .filter((item) => Number(item.visits || 0) > 0 && item.name.startsWith("/"))
-    .slice(0, 20);
+
+  // First-party analytics is independent of Cloudflare's Analytics API token.
+  // Always retrieve it, even when Cloudflare zone.analytics.read is missing.
   const { data: firstParty, error: activityError } = await userClient.rpc("admin_qg_activity_traffic", {
     p_since: since.toISOString(),
     p_until: until.toISOString(),
   });
   if (activityError) throw new Error("activity_telemetry_read_failed");
-  return {
-    generated_at: new Date().toISOString(),
-    days,
-    since: since.toISOString(),
-    until: until.toISOString(),
-    cloudflare: {
+
+  let cloudflare: any = {
+    status: "unavailable",
+    error: "cloudflare_analytics_credentials_missing",
+    requests: null,
+    visits: null,
+    response_bytes: null,
+    countries: [],
+    devices: [],
+    pages: [],
+    browsers: [],
+    systems: [],
+    daily: [],
+    required_permission: "Zone Analytics Read",
+  };
+
+  try {
+    const secrets = await loadSecrets();
+    const token = secrets.cloudflare_analytics_read_token || secrets.cloudflare_token_3 || secrets.cloudflare_token;
+    const accountId = secrets.cloudflare_token_3_id || secrets.cloudflare_account_2 || secrets.cloudflare_account;
+    if (!token || !accountId) throw new Error("cloudflare_analytics_credentials_missing");
+
+    const filter = {
+      datetime_geq: since.toISOString(),
+      datetime_lt: until.toISOString(),
+      requestSource: "eyeball",
+      clientRequestHttpHost: "valexboutique.store",
+    };
+    const response = await fetch("https://api.cloudflare.com/client/v4/graphql", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ query: TRAFFIC_QUERY, variables: { zoneTag: "ce5b0e54f1451c64d5b7dcd8760fde68", filter } }),
+      signal: AbortSignal.timeout(15000),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || payload?.errors?.length) {
+      const message = safeText(payload?.errors?.[0]?.message || ("Cloudflare HTTP " + response.status), 200);
+      if (/zone\.analytics\.read|does not have permission/i.test(message)) {
+        throw new Error("cloudflare_analytics_permission_missing");
+      }
+      throw new Error("cloudflare_analytics_failed:" + message);
+    }
+    const zone = payload?.data?.viewer?.zones?.[0];
+    if (!zone) throw new Error("cloudflare_analytics_empty");
+    const summary = zone.summary?.[0] || {};
+    const mapRows = (items: any[], dimension: string, includeVisits = false) =>
+      (items || []).map((item: any) => ({
+        name: safeText(item?.dimensions?.[dimension] || "Inconnu", 160),
+        requests: Number(item?.count || 0),
+        ...(includeVisits ? { visits: Number(item?.sum?.visits || 0) } : {}),
+      }));
+    const pages = mapRows(zone.pages, "clientRequestPath", true)
+      .filter((item) => Number(item.visits || 0) > 0 && item.name.startsWith("/"))
+      .slice(0, 20);
+    cloudflare = {
+      status: "connected",
+      error: null,
+      required_permission: "Zone Analytics Read",
       requests: Number(summary.count || 0),
       visits: Number(summary.sum?.visits || 0),
       response_bytes: Number(summary.sum?.edgeResponseBytes || 0),
@@ -182,7 +204,22 @@ async function traffic(daysValue: unknown, userClient: any) {
         requests: Number(item?.count || 0),
         visits: Number(item?.sum?.visits || 0),
       })),
-    },
+    };
+  } catch (error) {
+    const message = safeText((error as Error)?.message || error, 220);
+    cloudflare = {
+      ...cloudflare,
+      status: message === "cloudflare_analytics_permission_missing" ? "permission_missing" : "unavailable",
+      error: message,
+    };
+  }
+
+  return {
+    generated_at: new Date().toISOString(),
+    days,
+    since: since.toISOString(),
+    until: until.toISOString(),
+    cloudflare,
     first_party: firstParty || {
       recorded_events: 0, session_ids: 0, sources: [], referrers: [], campaigns: [], mediums: [], pages: [],
       attribution_note: "Aucune donnée first-party disponible pour cette période.",
