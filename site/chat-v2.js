@@ -807,7 +807,8 @@ export async function openThread(ctx, threadId) {
       '<div class="vchat2-older-row" id="vchat2OlderRow" hidden><button type="button" id="vchat2LoadOlder">Charger les messages précédents</button></div>' +
       '<div class="vchat2-awaiting" id="vchat2Awaiting" hidden>Votre premier message a été envoyé. Attendez une réponse avant de pouvoir en envoyer un autre.</div>' +
       '<div class="vchat2-blocked-note" id="vchat2BlockedNote" ' + (blocked ? '' : 'hidden') + '>Cette conversation est bloquée. Aucun nouveau message ne peut être envoyé.</div>' +
-      '<div class="vchat2-composer" id="vchat2Composer">' +
+      '<div class="vchat2-reply-composer" id="vchat2ReplyComposer" hidden><div><small>Réponse à <strong id="vchat2ReplyAuthor"></strong></small><p id="vchat2ReplyExcerpt"></p></div><button type="button" id="vchat2ReplyCancel" aria-label="Annuler la réponse" title="Annuler">×</button></div>' +
+      '<div class="vchat2-composer" id="vchat2Composer">'
         '<input id="vchat2File" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,audio/webm,audio/ogg,audio/mp4,audio/mpeg,audio/wav,audio/aac" hidden>' +
         '<button type="button" id="vchat2Attach" aria-label="Joindre une photo ou une vidéo" title="Photo ou vidéo">' + ctx.ico("image", 2) + '</button>' +
         '<button type="button" id="vchat2Record" aria-label="Enregistrer un message vocal" title="Message vocal">' + ctx.ico("sound", 2) + '</button>' +
@@ -816,6 +817,8 @@ export async function openThread(ctx, threadId) {
           '<svg class="vchat2-send-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4 20-7Z"/></svg>' +
         '</button>' +
       '</div><div class="vchat2-file-note" id="vchat2FileNote" aria-live="polite"></div>' +
+      '<div class="vchat2-message-menu" id="vchat2MessageMenu" role="menu" aria-label="Actions du message" hidden></div>' +
+      '<div class="vchat2-forward-overlay" id="vchat2ForwardOverlay" hidden><section class="vchat2-forward-dialog" role="dialog" aria-modal="true" aria-labelledby="vchat2ForwardTitle"><header><strong id="vchat2ForwardTitle">Transférer le message</strong><button type="button" data-vchat2-forward-close aria-label="Fermer">×</button></header><div id="vchat2ForwardThreads" class="vchat2-forward-threads"><div class="spin"></div></div></section></div>' +
     '</section>'
   );
 
@@ -828,6 +831,13 @@ export async function openThread(ctx, threadId) {
   const blockedNode = document.getElementById("vchat2BlockedNote");
   const composer = document.getElementById("vchat2Composer");
   const fileNote = document.getElementById("vchat2FileNote");
+  const replyComposerNode = document.getElementById("vchat2ReplyComposer");
+  const replyAuthorNode = document.getElementById("vchat2ReplyAuthor");
+  const replyExcerptNode = document.getElementById("vchat2ReplyExcerpt");
+  const replyCancelButton = document.getElementById("vchat2ReplyCancel");
+  const messageMenuNode = document.getElementById("vchat2MessageMenu");
+  const forwardOverlayNode = document.getElementById("vchat2ForwardOverlay");
+  const forwardThreadsNode = document.getElementById("vchat2ForwardThreads");
 
   let messages = [];
   let lastId = 0;
@@ -848,6 +858,17 @@ export async function openThread(ctx, threadId) {
   let messageCursorRpcsAvailable = true;
   let initialLoadAttempt = 0;
   let initialLoadController = null;
+  let replyTarget = null;
+  let reactionMap = new Map();
+  let pinnedMessageIds = new Set();
+  let hiddenMessageIds = new Set();
+  let checkedHiddenMessageIds = new Set();
+  let replyPreviewMap = new Map();
+  let activeMenuMessage = null;
+  let activeForwardMessage = null;
+  let pointerGesture = null;
+  let longPressTimer = null;
+  let suppressClickUntil = 0;
 
   async function supportsClientMessageId() {
     if (clientMessageIdSupported !== null) return clientMessageIdSupported;
@@ -961,6 +982,559 @@ export async function openThread(ctx, threadId) {
     });
   }
 
+
+  function messagePreviewText(message) {
+    if (!message) return "Message cité";
+    if (message.hidden) return "Ce message est masqué pour vous.";
+    if (message.unavailable) return "Ce message n'est plus disponible.";
+    if (message.deleted_at) return "Message supprimé";
+    const body = String(message.body || "").trim();
+    if (body) return body.length > 120 ? body.slice(0, 117) + "…" : body;
+    if (message.kind === "image") return "Photo";
+    if (message.kind === "video") return "Vidéo";
+    if (message.kind === "voice") return "Message vocal";
+    return "Message";
+  }
+
+  function messageAuthorLabel(message) {
+    if (!message) return "Membre";
+    if (message.sender_id === user.id) return "Vous";
+    const member = members.find((item) => item.user_id === message.sender_id);
+    if (!member) return "Membre";
+    return member.display_name || (member.username ? "@" + member.username : "Membre");
+  }
+
+  async function loadHiddenMessageIds(ids) {
+    const candidates = Array.from(new Set((ids || []).map(String)))
+      .filter((id) => /^[0-9]+$/.test(id) && !checkedHiddenMessageIds.has(id));
+    if (!candidates.length) return hiddenMessageIds;
+    const result = await ctx.sb.from("chat_hidden_messages").select("message_id")
+      .eq("user_id", user.id).in("message_id", candidates);
+    if (result.error) throw result.error;
+    candidates.forEach((id) => checkedHiddenMessageIds.add(id));
+    (result.data || []).forEach((row) => hiddenMessageIds.add(String(row.message_id)));
+    return hiddenMessageIds;
+  }
+
+  async function ensureReplyPreviews(rows) {
+    const ids = Array.from(new Set((rows || []).map((message) => message.reply_to)
+      .filter((id) => id !== null && id !== undefined).map(String)))
+      .filter((id) => !replyPreviewMap.has(id));
+    if (!ids.length) return;
+    try {
+      await loadHiddenMessageIds(ids);
+      ids.filter((id) => hiddenMessageIds.has(id))
+        .forEach((id) => replyPreviewMap.set(id, { id, hidden: true }));
+      const visibleIds = ids.filter((id) => !hiddenMessageIds.has(id));
+      if (!visibleIds.length) return;
+      const result = await ctx.sb.from("chat_messages")
+        .select("id,thread_id,sender_id,kind,body,deleted_at,created_at")
+        .eq("thread_id", threadId).in("id", visibleIds);
+      if (result.error) throw result.error;
+      (result.data || []).forEach((message) => replyPreviewMap.set(String(message.id), message));
+      visibleIds.forEach((id) => {
+        if (!replyPreviewMap.has(id)) replyPreviewMap.set(id, { id, unavailable: true });
+      });
+    } catch (error) {
+      console.warn("[VAlex chat v2] aperçu de réponse indisponible", error);
+      ids.forEach((id) => {
+        if (!replyPreviewMap.has(id)) replyPreviewMap.set(id, { id, unavailable: true });
+      });
+    }
+  }
+
+  function replyQuoteMarkup(message) {
+    if (message.reply_to === null || message.reply_to === undefined) return "";
+    const id = String(message.reply_to);
+    const target = replyPreviewMap.get(id);
+    const author = target && !target.hidden && !target.unavailable
+      ? messageAuthorLabel(target)
+      : (target && target.hidden ? "Message masqué" : "Message cité");
+    return '<button type="button" class="vchat2-reply-quote" data-vchat2-reply-jump="' +
+      escapeAttr(ctx, id) + '" aria-label="Afficher le message cité"><strong>' +
+      escapeText(ctx, author) + '</strong><span>' + escapeText(ctx, messagePreviewText(target)) +
+      '</span></button>';
+  }
+
+  function setReplyTarget(message) {
+    if (!message || message.deleted_at || hiddenMessageIds.has(String(message.id))) {
+      ctx.toast("Ce message ne peut pas être cité.");
+      return;
+    }
+    replyTarget = message;
+    if (replyAuthorNode) replyAuthorNode.textContent = messageAuthorLabel(message);
+    if (replyExcerptNode) replyExcerptNode.textContent = messagePreviewText(message);
+    if (replyComposerNode) replyComposerNode.hidden = false;
+    closeMessageMenu();
+    try { input.focus({ preventScroll: true }); } catch (_) { input.focus(); }
+  }
+
+  function clearReplyTarget() {
+    replyTarget = null;
+    if (replyComposerNode) replyComposerNode.hidden = true;
+    if (replyAuthorNode) replyAuthorNode.textContent = "";
+    if (replyExcerptNode) replyExcerptNode.textContent = "";
+  }
+
+  function applyMessageDecorations() {
+    if (!box) return;
+    box.querySelectorAll(".vchat2-message").forEach((article) => {
+      const id = String(article.dataset.messageId || "");
+      const reactionsNode = article.querySelector("[data-vchat2-reactions]");
+      if (reactionsNode) {
+        const groups = new Map();
+        (reactionMap.get(id) || []).forEach((row) => {
+          const emoji = String(row.emoji || "");
+          if (!emoji) return;
+          if (!groups.has(emoji)) groups.set(emoji, []);
+          groups.get(emoji).push(row);
+        });
+        reactionsNode.innerHTML = Array.from(groups.entries()).map(([emoji, rows]) => {
+          const active = rows.some((row) => row.user_id === user.id);
+          return '<button type="button" class="vchat2-reaction' + (active ? ' is-active' : '') +
+            '" data-vchat2-reaction="1" data-message-id="' + escapeAttr(ctx, id) +
+            '" data-emoji="' + escapeAttr(ctx, emoji) + '" aria-pressed="' + (active ? "true" : "false") +
+            '" aria-label="' + rows.length + ' réaction(s) ' + escapeAttr(ctx, emoji) + '">' +
+            '<span>' + escapeText(ctx, emoji) + '</span><small>' + rows.length + '</small></button>';
+        }).join("");
+      }
+      const footer = article.querySelector("footer");
+      if (footer) {
+        let mark = footer.querySelector(".vchat2-pin-mark");
+        if (pinnedMessageIds.has(id) && !mark) {
+          footer.insertAdjacentHTML("beforeend", '<span class="vchat2-pin-mark">Épinglé</span>');
+        } else if (!pinnedMessageIds.has(id) && mark) {
+          mark.remove();
+        }
+      }
+    });
+  }
+
+  async function refreshPinnedMessages() {
+    try {
+      const result = await ctx.sb.from("chat_pinned_messages").select("message_id")
+        .eq("thread_id", threadId);
+      if (result.error) throw result.error;
+      pinnedMessageIds = new Set((result.data || []).map((row) => String(row.message_id)));
+      applyMessageDecorations();
+    } catch (error) {
+      console.warn("[VAlex chat v2] messages épinglés indisponibles", error);
+    }
+  }
+
+  async function refreshReactions() {
+    const ids = Array.from(new Set(messages.map((message) => String(message.id))));
+    if (!ids.length) {
+      reactionMap = new Map();
+      applyMessageDecorations();
+      return;
+    }
+    try {
+      const result = await ctx.sb.from("chat_reactions").select("message_id,user_id,emoji").in("message_id", ids);
+      if (result.error) throw result.error;
+      const next = new Map();
+      (result.data || []).forEach((row) => {
+        const id = String(row.message_id);
+        if (!next.has(id)) next.set(id, []);
+        next.get(id).push(row);
+      });
+      reactionMap = next;
+      applyMessageDecorations();
+    } catch (error) {
+      console.warn("[VAlex chat v2] réactions indisponibles", error);
+    }
+  }
+
+  async function jumpToMessage(messageId) {
+    const id = String(messageId || "");
+    if (!/^[0-9]+$/.test(id)) return;
+    let targetNode = box.querySelector('article.vchat2-message[data-message-id="' + id + '"]');
+    if (!targetNode) {
+      try {
+        await loadHiddenMessageIds([id]);
+        if (hiddenMessageIds.has(id)) {
+          ctx.toast("Ce message est masqué pour vous.");
+          return;
+        }
+        const result = await ctx.sb.from("chat_messages").select("*")
+          .eq("thread_id", threadId).eq("id", id).maybeSingle();
+        if (result.error || !result.data) throw result.error || new Error("Message introuvable.");
+        const message = result.data;
+        await ensureReplyPreviews([message]);
+        const html = await messageMarkup(message);
+        const next = Array.from(box.querySelectorAll("article.vchat2-message"))
+          .find((node) => Number(node.dataset.messageId) > Number(id));
+        if (next) next.insertAdjacentHTML("beforebegin", html);
+        else box.insertAdjacentHTML("beforeend", html);
+        messages = messages.concat(message).sort((a, b) => Number(a.id) - Number(b.id));
+        firstId = firstId ? Math.min(firstId, Number(id)) : Number(id);
+        await refreshReactions();
+        targetNode = box.querySelector('article.vchat2-message[data-message-id="' + id + '"]');
+      } catch (error) {
+        ctx.fail(error, "Ouverture du message cité");
+        return;
+      }
+    }
+    if (!targetNode) return;
+    targetNode.scrollIntoView({ behavior: "smooth", block: "center" });
+    targetNode.classList.remove("vchat2-message-highlight");
+    void targetNode.offsetWidth;
+    targetNode.classList.add("vchat2-message-highlight");
+    window.setTimeout(() => targetNode && targetNode.classList.remove("vchat2-message-highlight"), 1000);
+  }
+
+  async function toggleMessageReaction(message, emoji) {
+    if (!message || message.deleted_at || !emoji) return;
+    try {
+      const existing = await ctx.sb.from("chat_reactions").select("emoji")
+        .eq("message_id", message.id).eq("user_id", user.id).eq("emoji", emoji).maybeSingle();
+      if (existing.error) throw existing.error;
+      if (existing.data) {
+        const removed = await ctx.sb.from("chat_reactions").delete()
+          .eq("message_id", message.id).eq("user_id", user.id).eq("emoji", emoji);
+        if (removed.error) throw removed.error;
+      } else {
+        const added = await ctx.sb.from("chat_reactions").insert({
+          message_id: message.id, user_id: user.id, emoji
+        });
+        if (added.error) throw added.error;
+      }
+      await refreshReactions();
+    } catch (error) {
+      ctx.fail(error, "Réaction au message");
+    }
+  }
+
+  async function toggleMessagePin(message) {
+    if (!message || message.deleted_at) return;
+    const shouldPin = !pinnedMessageIds.has(String(message.id));
+    try {
+      const result = await ctx.sb.rpc("chat_pin_message", {
+        p_id: Number(message.id), p_pin: shouldPin
+      });
+      if (result.error) throw result.error;
+      await refreshPinnedMessages();
+      ctx.toast(shouldPin ? "Message épinglé." : "Message désépinglé.");
+    } catch (error) {
+      ctx.fail(error, "Épinglage du message");
+    }
+  }
+
+  async function hideMessageForMe(message) {
+    if (!message) return;
+    if (!await ctx.ask({
+      title: "Supprimer ce message pour vous ?",
+      body: "<p>Le message sera masqué uniquement dans votre compte. Les autres participants le conserveront.</p>",
+      ok: "Supprimer pour moi", cancel: "Annuler"
+    })) return;
+    try {
+      const result = await ctx.sb.from("chat_hidden_messages").upsert({
+        message_id: Number(message.id), user_id: user.id
+      }, { onConflict: "message_id,user_id" });
+      if (result.error) throw result.error;
+      const id = String(message.id);
+      hiddenMessageIds.add(id);
+      checkedHiddenMessageIds.add(id);
+      replyPreviewMap.set(id, { id, hidden: true });
+      if (replyTarget && String(replyTarget.id) === id) clearReplyTarget();
+      messages = messages.filter((item) => String(item.id) !== id);
+      const article = box.querySelector('article.vchat2-message[data-message-id="' + id + '"]');
+      if (article) article.remove();
+      box.querySelectorAll('[data-vchat2-reply-jump="' + id + '"]').forEach((node) => {
+        node.innerHTML = '<strong>Message masqué</strong><span>Ce message est masqué pour vous.</span>';
+        node.removeAttribute("data-vchat2-reply-jump");
+      });
+      closeMessageMenu();
+      ctx.toast("Message masqué dans votre compte.");
+    } catch (error) {
+      ctx.fail(error, "Suppression pour vous");
+    }
+  }
+
+  async function copyMessage(message) {
+    if (!message) return;
+    const text = String(message.body || "").trim() ||
+      (message.kind === "image" ? "Photo" : message.kind === "video" ? "Vidéo" :
+        message.kind === "voice" ? "Message vocal" : "");
+    if (!text) {
+      ctx.toast("Ce message ne contient aucun texte à copier.");
+      return;
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const temporary = document.createElement("textarea");
+        temporary.value = text;
+        temporary.setAttribute("readonly", "");
+        temporary.style.position = "fixed";
+        temporary.style.opacity = "0";
+        document.body.appendChild(temporary);
+        temporary.select();
+        document.execCommand("copy");
+        temporary.remove();
+      }
+      ctx.toast("Message copié.");
+    } catch (error) {
+      ctx.fail(error, "Copie du message");
+    }
+    closeMessageMenu();
+  }
+
+  async function forwardMessage(message, destinationThreadId) {
+    if (!message || message.deleted_at || !destinationThreadId || destinationThreadId === threadId) return;
+    let uploadedPath = null;
+    const bucket = message.attachment_bucket || "chat-media";
+    try {
+      let attachmentMime = message.attachment_mime || null;
+      let attachmentSize = message.attachment_size_bytes || null;
+      if (message.attachment_path) {
+        const downloaded = await ctx.sb.storage.from(bucket).download(message.attachment_path);
+        if (downloaded.error || !downloaded.data) throw downloaded.error || new Error("Pièce jointe introuvable.");
+        const blob = downloaded.data;
+        if (blob.size > MAX_ATTACHMENT_BYTES) throw new Error("Cette pièce jointe dépasse la limite de 15 Mo.");
+        attachmentMime = (attachmentMime || blob.type || "").split(";")[0].trim();
+        const extension = extensionFor(attachmentMime, message.kind);
+        uploadedPath = user.id + "/" + destinationThreadId + "/" + uuid() + "." + extension;
+        const upload = await ctx.sb.storage.from(bucket).upload(uploadedPath, blob, {
+          cacheControl: "3600", contentType: attachmentMime, upsert: false
+        });
+        if (upload.error) throw upload.error;
+        attachmentSize = blob.size;
+      }
+      const row = {
+        thread_id: destinationThreadId, sender_id: user.id,
+        kind: message.kind || "text", body: String(message.body || ""),
+        forwarded: true,
+        attachment_bucket: message.attachment_path ? bucket : null,
+        attachment_path: uploadedPath,
+        attachment_mime: message.attachment_path ? attachmentMime : null,
+        attachment_size_bytes: message.attachment_path ? attachmentSize : null,
+        duration_ms: message.duration_ms || null,
+        client_msg_id: uuid()
+      };
+      const inserted = await ctx.sb.from("chat_messages").insert(row).select("id").single();
+      if (inserted.error) throw inserted.error;
+      if (forwardOverlayNode) forwardOverlayNode.hidden = true;
+      activeForwardMessage = null;
+      ctx.toast("Message transféré.");
+    } catch (error) {
+      if (uploadedPath) {
+        try { await ctx.sb.storage.from(bucket).remove([uploadedPath]); } catch (_) {}
+      }
+      ctx.fail(error, "Transfert du message");
+    }
+  }
+
+  async function openForwardDialog(message) {
+    if (!message || message.deleted_at || !forwardOverlayNode || !forwardThreadsNode) return;
+    activeForwardMessage = message;
+    forwardOverlayNode.hidden = false;
+    forwardThreadsNode.innerHTML = '<div class="spin"></div>';
+    try {
+      const result = await ctx.sb.rpc("chat_inbox");
+      if (result.error) throw result.error;
+      const rows = (result.data || []).filter((row) =>
+        row.thread_id && row.thread_id !== threadId && row.accepted !== false
+      );
+      if (!rows.length) {
+        forwardThreadsNode.innerHTML = '<p class="vchat2-forward-empty">Aucune autre conversation disponible pour le transfert.</p>';
+        return;
+      }
+      forwardThreadsNode.innerHTML = rows.map((row) => {
+        const label = row.title || (row.kind === "group" ? "Groupe VAlex" :
+          row.kind === "shop" ? "Boutique VAlex" : "Membre VAlex");
+        return '<button type="button" class="vchat2-forward-row" data-vchat2-forward-thread="' +
+          escapeAttr(ctx, row.thread_id) + '"><span>' + escapeText(ctx, label) +
+          '</span><small>' + escapeText(ctx, row.kind === "group" ? "Groupe" :
+            row.kind === "shop" ? "Boutique" : "Conversation privée") + '</small></button>';
+      }).join("");
+    } catch (error) {
+      forwardThreadsNode.innerHTML = '<p class="vchat2-forward-empty">Impossible de charger les conversations. Réessayez.</p>';
+      ctx.fail(error, "Liste des conversations");
+    }
+  }
+
+  function openMessageMenu(message, x, y) {
+    if (!messageMenuNode || !message) return;
+    activeMenuMessage = message;
+    const deleted = Boolean(message.deleted_at);
+    const pinned = pinnedMessageIds.has(String(message.id));
+    const actions = [];
+    if (!deleted) {
+      actions.push('<button type="button" role="menuitem" data-vchat2-action="reply">Répondre</button>');
+      actions.push('<button type="button" role="menuitem" data-vchat2-action="react">Réagir</button>');
+    }
+    if (String(message.body || "").trim() || message.attachment_path) {
+      actions.push('<button type="button" role="menuitem" data-vchat2-action="copy">Copier</button>');
+    }
+    if (!deleted) actions.push('<button type="button" role="menuitem" data-vchat2-action="forward">Transférer</button>');
+    if (!deleted) actions.push('<button type="button" role="menuitem" data-vchat2-action="pin">' +
+      (pinned ? "Désépingler" : "Épingler") + '</button>');
+    actions.push('<button type="button" role="menuitem" class="is-danger" data-vchat2-action="hide">Supprimer pour moi</button>');
+    messageMenuNode.innerHTML = actions.join("");
+    messageMenuNode.hidden = false;
+    const left = Math.max(8, Math.min(Number(x) || 12, window.innerWidth - 248));
+    const top = Math.max(8, Math.min(Number(y) || 12, window.innerHeight - 320));
+    messageMenuNode.style.left = left + "px";
+    messageMenuNode.style.top = top + "px";
+  }
+
+  function closeMessageMenu() {
+    if (messageMenuNode) messageMenuNode.hidden = true;
+    activeMenuMessage = null;
+  }
+
+  async function onMessageMenuClick(event) {
+    const emojiButton = event.target.closest("[data-vchat2-emoji]");
+    if (emojiButton && activeMenuMessage) {
+      const emoji = emojiButton.dataset.vchat2Emoji;
+      const message = activeMenuMessage;
+      closeMessageMenu();
+      await toggleMessageReaction(message, emoji);
+      return;
+    }
+    const actionButton = event.target.closest("[data-vchat2-action]");
+    if (!actionButton || !activeMenuMessage) return;
+    const message = activeMenuMessage;
+    const action = actionButton.dataset.vchat2Action;
+    if (action === "react") {
+      messageMenuNode.innerHTML = '<div class="vchat2-reaction-picker"><button type="button" data-vchat2-action="back">‹</button>' +
+        ["👍","❤️","😂","😮","😢","🙏"].map((emoji) =>
+          '<button type="button" data-vchat2-emoji="' + escapeAttr(ctx, emoji) + '" aria-label="Réagir ' +
+          escapeAttr(ctx, emoji) + '">' + escapeText(ctx, emoji) + '</button>'
+        ).join("") + '</div>';
+      return;
+    }
+    if (action === "back") {
+      openMessageMenu(message, 12, 12);
+      return;
+    }
+    if (action === "reply") {
+      setReplyTarget(message);
+      return;
+    }
+    if (action === "copy") {
+      await copyMessage(message);
+      return;
+    }
+    if (action === "forward") {
+      closeMessageMenu();
+      await openForwardDialog(message);
+      return;
+    }
+    if (action === "pin") {
+      closeMessageMenu();
+      await toggleMessagePin(message);
+      return;
+    }
+    if (action === "hide") await hideMessageForMe(message);
+  }
+
+  async function onForwardOverlayClick(event) {
+    if (event.target === forwardOverlayNode || event.target.closest("[data-vchat2-forward-close]")) {
+      forwardOverlayNode.hidden = true;
+      activeForwardMessage = null;
+      return;
+    }
+    const row = event.target.closest("[data-vchat2-forward-thread]");
+    if (!row || !activeForwardMessage) return;
+    row.disabled = true;
+    await forwardMessage(activeForwardMessage, row.dataset.vchat2ForwardThread);
+  }
+
+  function onMessageBoxClick(event) {
+    if (Date.now() < suppressClickUntil) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    const quote = event.target.closest("[data-vchat2-reply-jump]");
+    if (quote) {
+      event.preventDefault();
+      void jumpToMessage(quote.dataset.vchat2ReplyJump);
+      return;
+    }
+    const reaction = event.target.closest("[data-vchat2-reaction]");
+    if (reaction) {
+      const message = messages.find((item) => String(item.id) === String(reaction.dataset.messageId));
+      if (message) void toggleMessageReaction(message, reaction.dataset.emoji);
+    }
+  }
+
+  function onMessagePointerDown(event) {
+    if (event.pointerType !== "touch" && event.pointerType !== "pen") return;
+    if (event.target.closest("button,a,video,audio")) return;
+    const article = event.target.closest(".vchat2-message");
+    if (!article) return;
+    const message = messages.find((item) => String(item.id) === String(article.dataset.messageId));
+    if (!message) return;
+    pointerGesture = { message, x: event.clientX, y: event.clientY, moved: false, longPressed: false };
+    if (longPressTimer) window.clearTimeout(longPressTimer);
+    const gesture = pointerGesture;
+    longPressTimer = window.setTimeout(() => {
+      if (pointerGesture !== gesture || gesture.moved) return;
+      gesture.longPressed = true;
+      suppressClickUntil = Date.now() + 700;
+      openMessageMenu(message, gesture.x, gesture.y);
+    }, 550);
+  }
+
+  function onMessagePointerMove(event) {
+    if (!pointerGesture) return;
+    const dx = event.clientX - pointerGesture.x;
+    const dy = event.clientY - pointerGesture.y;
+    if (!pointerGesture.moved && Math.hypot(dx, dy) > 12) {
+      pointerGesture.moved = true;
+      if (longPressTimer) window.clearTimeout(longPressTimer);
+      longPressTimer = null;
+    }
+  }
+
+  function onMessagePointerUp(event) {
+    if (!pointerGesture) return;
+    const gesture = pointerGesture;
+    if (longPressTimer) window.clearTimeout(longPressTimer);
+    longPressTimer = null;
+    pointerGesture = null;
+    if (gesture.longPressed) return;
+    const dx = event.clientX - gesture.x;
+    const dy = event.clientY - gesture.y;
+    if (dx >= 64 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      suppressClickUntil = Date.now() + 350;
+      setReplyTarget(gesture.message);
+    }
+  }
+
+  function onMessagePointerCancel() {
+    if (longPressTimer) window.clearTimeout(longPressTimer);
+    longPressTimer = null;
+    pointerGesture = null;
+  }
+
+  function onMessageContextMenu(event) {
+    const article = event.target.closest(".vchat2-message");
+    if (!article) return;
+    event.preventDefault();
+    const message = messages.find((item) => String(item.id) === String(article.dataset.messageId));
+    if (message) openMessageMenu(message, event.clientX, event.clientY);
+  }
+
+  function onDocumentPointerDown(event) {
+    if (messageMenuNode && !messageMenuNode.hidden && !messageMenuNode.contains(event.target)) {
+      closeMessageMenu();
+    }
+  }
+
+  function onMessageMenuKeydown(event) {
+    if (event.key !== "Escape") return;
+    closeMessageMenu();
+    if (forwardOverlayNode && !forwardOverlayNode.hidden) {
+      forwardOverlayNode.hidden = true;
+      activeForwardMessage = null;
+    }
+  }
+
   async function attachmentMarkup(message) {
     if (!message.attachment_path) return "";
     try {
@@ -989,19 +1563,27 @@ export async function openThread(ctx, threadId) {
     const attachment = message.deleted_at ? "" : await attachmentMarkup(message);
     const content = escapeText(ctx, body).replace(/\n/g, "<br>");
     const date = formatClock(message.created_at);
+    const quote = replyQuoteMarkup(message);
+    const forwarded = message.forwarded ? '<small class="vchat2-forwarded-label">Transféré</small>' : "";
+    const pinMark = pinnedMessageIds.has(String(message.id)) ? '<span class="vchat2-pin-mark">Épinglé</span>' : "";
     return '<article class="vchat2-message ' + (mine ? "mine" : "theirs") + '" data-message-id="' + escapeAttr(ctx, message.id) + '">' +
       (message.is_auto ? '<small class="vchat2-auto-label">Réponse automatique</small>' : '') +
-      '<div class="vchat2-bubble">' + (content ? '<div class="vchat2-body">' + content + '</div>' : '') + attachment + '</div>' +
-      '<footer><time>' + escapeText(ctx, date) + '</time>' +
+      forwarded +
+      '<div class="vchat2-bubble">' + quote + (content ? '<div class="vchat2-body">' + content + '</div>' : '') + attachment + '</div>' +
+      '<div class="vchat2-reactions" data-vchat2-reactions="' + escapeAttr(ctx, message.id) + '"></div>' +
+      '<footer><time>' + escapeText(ctx, date) + '</time>' + pinMark +
       (mine ? '<span class="vchat2-status sent" data-vchat2-status="' + escapeAttr(ctx, message.id) + '" aria-label="Envoyé">✓</span>' : '') +
       '</footer></article>';
   }
 
   async function appendMessages(rows, prepend = false) {
     if (!Array.isArray(rows) || !rows.length) return;
+    await loadHiddenMessageIds(rows.map((message) => message.id));
+    const visibleRows = rows.filter((message) => !hiddenMessageIds.has(String(message.id)));
     const known = new Set(messages.map((message) => String(message.id)));
-    const fresh = rows.filter((message) => !known.has(String(message.id)));
+    const fresh = visibleRows.filter((message) => !known.has(String(message.id)));
     if (!fresh.length) return;
+    await ensureReplyPreviews(fresh);
     const html = [];
     for (const message of fresh) html.push(await messageMarkup(message));
     if (!prepend && messages.length === 0) box.innerHTML = "";
@@ -1015,6 +1597,8 @@ export async function openThread(ctx, threadId) {
       lastId = Math.max(lastId, ...fresh.map((message) => Number(message.id)));
     }
     applyReceiptMarks();
+    applyMessageDecorations();
+    await refreshReactions();
     if (!prepend) box.scrollTop = box.scrollHeight;
     void refreshFirstContactState().catch((error) => console.warn("[VAlex chat v2] état du premier contact", error));
   }
@@ -1067,6 +1651,7 @@ export async function openThread(ctx, threadId) {
     });
 
     const readMessages = async () => {
+      await refreshPinnedMessages();
       const messageQuery = ctx.sb.from("chat_messages").select("*")
         .eq("thread_id", threadId).order("id", { ascending: false })
         .limit(MESSAGE_PAGE_SIZE);
@@ -1074,19 +1659,23 @@ export async function openThread(ctx, threadId) {
       if (result.error) throw result.error;
       if (attempt !== initialLoadAttempt || stopped || !box.isConnected) return;
 
-      const rows = (result.data || []).slice().reverse();
+      const rawRows = (result.data || []).slice().reverse();
       box.innerHTML = "";
       messages = [];
       lastId = 0;
       firstId = 0;
-      if (!rows.length) {
+      if (!rawRows.length) {
         box.innerHTML = '<div class="vchat2-no-messages"><strong>Commencez la conversation</strong><span>Votre message est privé et visible uniquement par les participants autorisés.</span></div>';
       } else {
-        await appendMessages(rows);
-        firstId = Number(rows[0].id);
-        lastId = Number(rows[rows.length - 1].id);
-        document.getElementById("vchat2OlderRow").hidden = rows.length < MESSAGE_PAGE_SIZE;
-        void markVisibleMessages();
+        await appendMessages(rawRows);
+        firstId = Number(rawRows[0].id);
+        lastId = Number(rawRows[rawRows.length - 1].id);
+        document.getElementById("vchat2OlderRow").hidden = rawRows.length < MESSAGE_PAGE_SIZE;
+        if (!messages.length) {
+          box.innerHTML = '<div class="vchat2-no-messages"><strong>Aucun message visible</strong><span>Les messages que vous avez masqués ne sont pas affichés ici.</span></div>';
+        } else {
+          void markVisibleMessages();
+        }
       }
       void refreshFirstContactState().catch((error) => console.warn("[VAlex chat v2] état du premier contact", error));
       void refreshReceipts().catch((error) => console.warn("[VAlex chat v2] accusés", error));
@@ -1114,8 +1703,10 @@ export async function openThread(ctx, threadId) {
         .eq("thread_id", threadId).gt("id", lastId).order("id", { ascending: true }).limit(100);
       if (result.error) throw result.error;
       if (result.data && result.data.length) {
-        await appendMessages(result.data);
-        await markVisibleMessages();
+        const rawRows = result.data;
+        await appendMessages(rawRows);
+        lastId = Math.max(lastId, ...rawRows.map((message) => Number(message.id)));
+        if (messages.length) await markVisibleMessages();
       } else {
         await refreshReceipts();
       }
@@ -1135,10 +1726,11 @@ export async function openThread(ctx, threadId) {
       const result = await ctx.sb.from("chat_messages").select("*")
         .eq("thread_id", threadId).lt("id", firstId).order("id", { ascending: false }).limit(MESSAGE_PAGE_SIZE);
       if (result.error) throw result.error;
-      const rows = (result.data || []).slice().reverse();
-      await appendMessages(rows, true);
+      const rawRows = (result.data || []).slice().reverse();
+      await appendMessages(rawRows, true);
+      if (rawRows.length) firstId = Math.min(firstId || Number(rawRows[0].id), Number(rawRows[0].id));
       box.scrollTop = box.scrollHeight - oldHeight;
-      document.getElementById("vchat2OlderRow").hidden = rows.length < MESSAGE_PAGE_SIZE;
+      document.getElementById("vchat2OlderRow").hidden = rawRows.length < MESSAGE_PAGE_SIZE;
     } catch (error) {
       ctx.fail(error, "Historique des messages");
     } finally {
@@ -1156,8 +1748,14 @@ export async function openThread(ctx, threadId) {
     if (mediaRecorder && mediaRecorder.state === "recording") mediaRecorder.stop();
     if (recordingStream) recordingStream.getTracks().forEach((track) => track.stop());
     document.body.classList.remove("inchat");
+    if (longPressTimer) window.clearTimeout(longPressTimer);
+    longPressTimer = null;
+    closeMessageMenu();
+    if (forwardOverlayNode) forwardOverlayNode.hidden = true;
     window.removeEventListener("hashchange", stop);
     document.removeEventListener("visibilitychange", onVisibility);
+    document.removeEventListener("pointerdown", onDocumentPointerDown);
+    document.removeEventListener("keydown", onMessageMenuKeydown);
   }
   function onVisibility() {
     if (document.visibilityState === "visible") {
@@ -1187,6 +1785,17 @@ export async function openThread(ctx, threadId) {
   }, 10000);
   window.addEventListener("hashchange", stop);
   document.addEventListener("visibilitychange", onVisibility);
+  document.addEventListener("pointerdown", onDocumentPointerDown);
+  document.addEventListener("keydown", onMessageMenuKeydown);
+  box.addEventListener("click", onMessageBoxClick);
+  box.addEventListener("pointerdown", onMessagePointerDown);
+  box.addEventListener("pointermove", onMessagePointerMove);
+  box.addEventListener("pointerup", onMessagePointerUp);
+  box.addEventListener("pointercancel", onMessagePointerCancel);
+  box.addEventListener("contextmenu", onMessageContextMenu);
+  if (messageMenuNode) messageMenuNode.addEventListener("click", onMessageMenuClick);
+  if (forwardOverlayNode) forwardOverlayNode.addEventListener("click", onForwardOverlayClick);
+  if (replyCancelButton) replyCancelButton.addEventListener("click", clearReplyTarget);
 
   const olderButton = document.getElementById("vchat2LoadOlder");
   olderButton && olderButton.addEventListener("click", loadOlderMessages);
@@ -1354,6 +1963,7 @@ export async function openThread(ctx, threadId) {
         attachment_mime: attachmentMime,
         attachment_size_bytes: file ? uploadFile.size : null
       };
+      if (replyTarget && !hiddenMessageIds.has(String(replyTarget.id))) row.reply_to = Number(replyTarget.id);
       if (clientMessageId) row.client_msg_id = clientMessageId;
       const inserted = await ctx.sb.from("chat_messages").insert(row).select("*").single();
       if (inserted.error) {
@@ -1375,6 +1985,7 @@ export async function openThread(ctx, threadId) {
       fileInput.value = "";
       recordedFile = null;
       fileNote.textContent = "";
+      clearReplyTarget();
       await loadNewMessages();
     } catch (error) {
       // A lost HTTP response may hide a successful commit. Keep the uploaded
