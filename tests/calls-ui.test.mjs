@@ -78,6 +78,14 @@ test("media joins and active-call heartbeats fail closed when conversation acces
   assert.ok(edge.includes("const permittedPeer = await directPeer(call.thread_id, actor.userId)"));
   assert.ok(edge.includes("await closeRevokedCall(call)"));
   assert.ok(edge.includes('last_error_code: "call_access_revoked"'));
+  const switchStart = edge.indexOf("async function switchProvider(call: any, reason: string)");
+  const incomingStart = edge.indexOf("async function incoming(userId: string)", switchStart);
+  const switchBlock = edge.slice(switchStart, incomingStart);
+  assert.ok(switchStart >= 0 && incomingStart > switchStart);
+  assert.ok(switchBlock.includes("directPeer(call.thread_id, call.created_by)"));
+  assert.ok(switchBlock.includes("await closeRevokedCall(call)"));
+  assert.ok(switchBlock.includes('new Error("call_access_revoked")'));
+  assert.ok(edge.includes("Re-read the preset before each new routing decision"));
   assert.ok(edge.includes('"conversation_members_unavailable"'));
   assert.ok(edge.includes('"conversation_access_check_failed"'));
   assert.ok(calls.includes('"conversation_members_unavailable"'));
