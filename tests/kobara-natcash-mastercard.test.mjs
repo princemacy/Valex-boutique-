@@ -124,6 +124,22 @@ test("NatCash and card top-ups are rendered as detailed payment receipts", () =>
   assert.match(receipt, /exchange_rate_htg_per_usd/);
 });
 
+test("Kobara wallet top-ups reconcile confirmed states at the three-minute deadline", () => {
+  const statusStart=edge.indexOf("async function walletTopupStatus");
+  const statusEnd=edge.indexOf("async function adPaymentCreate",statusStart);
+  const status=edge.slice(statusStart,statusEnd);
+  assert.match(edge,/const WALLET_TOPUP_TIMEOUT_MS = 3 \* 60 \* 1000/);
+  assert.match(edge,/expires_at:new Date\(Date\.now\(\)\+WALLET_TOPUP_TIMEOUT_MS\)/);
+  assert.match(status,/Date\.now\(\)-createdAt>=WALLET_TOPUP_TIMEOUT_MS/);
+  assert.match(status,/\/payments\/\"\+encodeURIComponent\(String\(initial\.provider_payment_id\)\)/);
+  assert.match(status,/paymentStatus===\"succeeded\"\?\"payment\.succeeded\"/);
+  assert.match(status,/paymentStatus===\"failed\"\?\"payment\.failed\"/);
+  assert.match(status,/paymentStatus===\"expired\"\?\"payment\.expired\"/);
+  assert.match(status,/buyer_wallet_topup_settle_with_receipt/);
+  assert.match(status,/display_status:timedOutForDisplay\?\"failed\":latest\.status/);
+  assert.match(status,/timeout_seconds:180/);
+});
+
 test("uncertain wallet top-ups remain recoverable until a signed provider event", () => {
   assert.ok(wallet.includes('.filter(x=>["created","pending","review"].includes(String(x.status)))'),
     "only active attempts block a new recharge");
