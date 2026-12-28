@@ -1767,7 +1767,7 @@ begin
     select new_group,o.id,o.total_cents from public.orders o where o.id=any(p_order_ids);
   return query select g.id,g.amount_cents,g.status,g.expires_at from public.checkout_groups g where g.id=new_group;
 end;
-$function$
+$function$;
 CREATE OR REPLACE FUNCTION public.checkout_place_order_group_v2(p_orders jsonb, p_address uuid, p_method text, p_idempotency_key text, p_provider text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -2003,6 +2003,6 @@ begin
     'reused',false
   );
 end;
-$function$
+$function$;
 
 COMMIT;
