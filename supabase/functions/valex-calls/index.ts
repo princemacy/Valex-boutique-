@@ -155,7 +155,9 @@ async function directPeer(threadId: string, actorId: string) {
   }
   const { data: members, error } = await admin.from("chat_members")
     .select("user_id,accepted,left_at").eq("thread_id", threadId);
-  if (error || !Array.isArray(members)) throw new Error("conversation_members_unavailable");
+  if (error || !Array.isArray(members)) {
+    throw Object.assign(new Error("conversation_members_unavailable"), { httpStatus: 503 });
+  }
   const active = members.filter((m) => m.left_at == null);
   if (active.length !== 2 || !active.every((m) => m.accepted === true)) {
     throw Object.assign(new Error("conversation_not_accepted"), { httpStatus: 403 });
@@ -174,7 +176,7 @@ async function directPeer(threadId: string, actorId: string) {
     admin.from("profiles").select("is_blocked").eq("id", other.user_id).maybeSingle(),
   ]);
   if (actorBlockError || peerBlockError || profileError) {
-    throw new Error("conversation_access_check_failed");
+    throw Object.assign(new Error("conversation_access_check_failed"), { httpStatus: 503 });
   }
   if (blockedByActor || blockedByPeer || !otherProfile || otherProfile.is_blocked) {
     throw Object.assign(new Error("calls_not_allowed_for_this_contact"), { httpStatus: 403 });
@@ -580,7 +582,9 @@ async function incoming(userId: string) {
   const { data: expiredRows, error: expiredError } = await admin.from("call_sessions").select("*")
     .eq("target_user_id", userId).eq("status", "ringing").lte("expires_at", now);
   if (expiredError) throw new Error("incoming_calls_unavailable");
-  const secrets = (expiredRows || []).length ? await loadSecrets() : {};
+  const secrets = (expiredRows || []).length
+    ? await loadSecrets().catch(() => ({} as Record<string, string>))
+    : {};
   let expiredCount = 0;
   for (const call of expiredRows || []) {
     const { data: closed, error: closeError } = await admin.from("call_sessions").update({
@@ -812,6 +816,7 @@ Deno.serve(async (req: Request) => {
     const known = new Set([
       "unauthorized", "invalid_session", "account_unavailable", "direct_conversation_required",
       "conversation_not_accepted", "conversation_access_denied", "calls_not_allowed_for_this_contact",
+      "conversation_members_unavailable", "conversation_access_check_failed", "incoming_call_access_check_failed",
       "invalid_call_request", "no_free_provider_available", "providers_unavailable",
       "call_already_in_progress", "call_not_found", "call_access_denied", "call_not_joinable",
       "accept_call_before_joining", "call_access_revoked", "admin_aal2_required",
