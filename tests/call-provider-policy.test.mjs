@@ -171,7 +171,11 @@ test("Daily is never selected and paid calls are never selected by default", () 
   const withDaily = settings.map((item) => ({ ...item, enabled: true }));
   withDaily[2] = { ...withDaily[2], paid_calls_enabled: true };
   assert.deepEqual(
-    selectProviderChain({ settings: withDaily, secrets: { ...secrets, daily_api_key: "key" } })
+    selectProviderChain({
+      settings: withDaily,
+      secrets: { ...secrets, daily_api_key: "key" },
+      cloudflareAudioPresetVerified: true,
+    })
       .map((item) => item.provider_id),
     ["cloudflare_realtimekit", "livekit"],
   );
