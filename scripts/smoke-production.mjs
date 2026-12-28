@@ -779,8 +779,11 @@ async function checkVideoLibraryUploadRecovery(browser) {
     await choose.waitFor({ state: "visible", timeout: 10000 });
     assert.equal(moderationCount, 0, "moderation must not run while the R2 object is missing");
     await choose.click();
-    const fileInput = page.locator('input[type="file"]').last();
-    await fileInput.setInputFiles({ name: "video-recovery.mp4", mimeType: "video/mp4", buffer: Buffer.from("synthetic-mp4-recovery-payload") });
+    const [fileChooser] = await Promise.all([
+      page.waitForEvent("filechooser", { timeout: 10000 }),
+      choose.click(),
+    ]);
+    await fileChooser.setFiles({ name: "video-recovery.mp4", mimeType: "video/mp4", buffer: Buffer.from("synthetic-mp4-recovery-payload") });
     const uploaded = await Promise.race([uploadDone.then(() => true), sleep(15000).then(() => false)]);
     if (!uploaded) {
       const recoveryState = await page.evaluate((id) => ({
