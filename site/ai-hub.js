@@ -780,6 +780,7 @@ function mountVAlexAIHub() {
     fresh.className = "vahub-new";
     fresh.innerHTML = ICONS.plus + "<span>Nouvelle conversation</span>";
     fresh.addEventListener("click", () => {
+      if (state.voice) void stopVoiceCapture(true);
       state.current = null;
       state.messages = [];
       state.ephemeralMessages = [];
@@ -812,7 +813,10 @@ function mountVAlexAIHub() {
       copy.append(name, date);
       button.append(copy);
       button.addEventListener("click", async () => {
-        if (state.busy) return;
+        if (state.busy || state.voice || state.voiceBusy) {
+          setStatus("Terminez la dictée vocale avant de changer de conversation.", true);
+          return;
+        }
         try {
           const { data, error } = await client().from("ai_conversation_messages")
             .select("id,role,content,metadata,created_at")
