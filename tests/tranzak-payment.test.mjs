@@ -160,7 +160,14 @@ test("all buyer wallet top-ups use a three-minute visible timeout and preserve u
   assert.ok(wallet.includes("La tentative reste verrouillée jusqu’à la vérification du prestataire"));
   assert.ok(edge.includes("Date.now() - createdAt >= 3 * 60 * 1000"));
   assert.ok(edge.includes("expires_at: new Date(Date.now() + 3 * 60 * 1000).toISOString()"));
-  assert.ok(edge.includes("if (!topup.provider_payment_id) return topup"));
+  const statusStart=edge.indexOf("async function topupStatus(");
+  const statusEnd=edge.indexOf("const TREASURY_API",statusStart);
+  const status=edge.slice(statusStart,statusEnd);
+  assert.ok(status.includes("paymentById(cfg.apiKey, String(topup.provider_payment_id))"));
+  assert.ok(status.includes('display_status:timedOutForDisplay ? "failed" : latest.status'));
+  assert.ok(status.includes("stays pending/review internally"));
+  assert.ok(status.includes("Ne relancez pas une deuxième recharge."));
+  assert.doesNotMatch(status,/update\\(\\{\\s*status:\\s*"failed"\\s*\\}\\)/);
   assert.ok(kobara.includes("const WALLET_TOPUP_TIMEOUT_MS = 3 * 60 * 1000"));
   assert.ok(kobara.includes("display_status:timedOutForDisplay?\"failed\":latest.status"));
   assert.ok(kobara.includes("timeout_seconds:180"));
