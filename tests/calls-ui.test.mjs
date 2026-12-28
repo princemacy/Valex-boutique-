@@ -61,8 +61,14 @@ test("incoming calls are revalidated against current membership and mutual block
 });
 
 test("accepting an incoming call rechecks the accepted direct conversation and both block directions", () => {
-  assert.match(edge, /if \(action === "accept"\)[\s\S]*?const allowedPeer = await directPeer\(call\.thread_id, actor\.userId\)/);
-  assert.match(edge, /if \(allowedPeer !== call\.created_by\)/);
+  const acceptStart = edge.indexOf('if (action === "accept")');
+  const declineStart = edge.indexOf('if (action === "decline")', acceptStart);
+  const acceptBlock = edge.slice(acceptStart, declineStart);
+  assert.ok(acceptStart >= 0 && declineStart > acceptStart);
+  assert.ok(acceptBlock.includes("allowedPeer = await directPeer(call.thread_id, actor.userId)"));
+  assert.ok(acceptBlock.includes("await closeRevokedCall(call)"));
+  assert.ok(acceptBlock.includes('return json({ error: "call_access_revoked" }, 403, origin)'));
+  assert.ok(acceptBlock.includes('.gt("expires_at", iso())'));
 });
 
 test("media joins and active-call heartbeats fail closed when conversation access is revoked", () => {
