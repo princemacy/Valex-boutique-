@@ -6,6 +6,7 @@ import {
   selectProviderChain,
   safeProviderError,
   validCallType,
+  isCloudflareAudioRoomPreset,
 } from "../supabase/functions/valex-calls/core/policy.mjs";
 
 const settings = [
@@ -76,6 +77,26 @@ test("Cloudflare RealtimeKit has separate audio and video counters", () => {
   assert.equal(video.limit, 510000);
 });
 
+test("Cloudflare audio-only routing verifies the preset's actual RealtimeKit view type", () => {
+  const presets = [{ id: "voice-id", name: "valex_voice_only" }];
+  assert.equal(isCloudflareAudioRoomPreset("valex_voice_only", presets, {
+    id: "voice-id",
+    name: "valex_voice_only",
+    config: { view_type: "AUDIO_ROOM" },
+  }), true);
+  assert.equal(isCloudflareAudioRoomPreset("valex_voice_only", presets, {
+    id: "voice-id",
+    name: "valex_voice_only",
+    config: { view_type: "GROUP_CALL" },
+  }), false);
+  assert.equal(isCloudflareAudioRoomPreset("valex_voice_only", presets, {
+    id: "voice-id",
+    name: "another-preset",
+    config: { view_type: "AUDIO_ROOM" },
+  }), false);
+  assert.equal(isCloudflareAudioRoomPreset("valex_voice_only", [], {}), false);
+});
+
 test("Cloudflare audio quota exhaustion does not block its separate video pool", () => {
   const setting = settings[0];
   const usage = {
@@ -138,7 +159,9 @@ test("LiveKit and Agora use a combined participant-minute pool", () => {
 });
 
 test("provider chain is ordered and requires all credentials", () => {
-  const chain = selectProviderChain({ settings, secrets, callType: "audio" });
+  const chain = selectProviderChain({
+    settings, secrets, callType: "audio", cloudflareAudioPresetVerified: true,
+  });
   assert.deepEqual(chain.map((item) => item.provider_id), [
     "cloudflare_realtimekit", "livekit", "agora",
   ]);
@@ -155,7 +178,9 @@ test("Daily is never selected and paid calls are never selected by default", () 
 });
 
 test("fallback only considers a provider after the failed provider priority", () => {
-  const chain = selectProviderChain({ settings, secrets, callType: "audio", afterPriority: 1 });
+  const chain = selectProviderChain({
+    settings, secrets, callType: "audio", afterPriority: 1, cloudflareAudioPresetVerified: true,
+  });
   assert.deepEqual(chain.map((item) => item.provider_id), ["livekit", "agora"]);
 });
 
@@ -177,6 +202,7 @@ test("provider is skipped when remaining free quota cannot reserve the safety sl
       agora: { combined_participant_seconds: 1000 },
     },
     callType: "audio",
+    cloudflareAudioPresetVerified: true,
   });
   assert.deepEqual(chain.map((item) => item.provider_id), ["agora"]);
 });
