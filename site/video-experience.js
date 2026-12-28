@@ -593,6 +593,13 @@
     return result;
   };
 
+  const initialLibraryRoute = location.hash.match(/^#\/videos\/(published|waiting|liked|saved|drafts|mes-videos|enregistrees|aimees|brouillons)(?:[/?]|$)/);
+  if (initialLibraryRoute && window.__VALEX_LAST_ROUTE_HASH__ === location.hash && !SELECT("#videoLibraryRoot")) {
+    Promise.resolve(V.feed(initialLibraryRoute[1])).catch((error) => {
+      console.warn("[VAlex] reprise de la route de bibliothèque vidéo au démarrage", error);
+    });
+  }
+
   const originalProfile = V.profile;
   const PROFILE_PAGE_SIZE = 20;
 
