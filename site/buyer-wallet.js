@@ -233,7 +233,7 @@ function celebrate(i){
   c.appendChild(b);setTimeout(()=>b.remove(),1400);
   toast('Félicitations ! Votre portefeuille passe au palier '+T[i].n+'.');
 }
-function schedule(){clearTimeout(timer);if((S.pendingTopup||S.tx.some(x=>x.st==='wait'))&&!document.hidden)timer=setTimeout(()=>load(true),15000)}
+function schedule(){clearTimeout(timer);const needsPendingPoll=Boolean(S.pendingTopup&&S.pendingTopup.status!=="timeout");if((needsPendingPoll||S.tx.some(x=>x.st==='wait'))&&!document.hidden)timer=setTimeout(()=>load(true),15000)}
 function stopPendingUi(){clearInterval(pendingElapsedTimer);clearInterval(pendingMessageTimer);pendingElapsedTimer=null;pendingMessageTimer=null;}
 function stopPaymentProgress(){clearInterval(paymentWaitTimer);clearInterval(paymentMessageTimer);paymentWaitTimer=null;paymentMessageTimer=null;}
 function showPendingTopup(pending){
@@ -268,6 +268,7 @@ function showPendingTopup(pending){
     const age=Number.isFinite(stamp)?Math.max(0,Date.now()-stamp):0;
     if(!timeoutRefreshStarted&&!timedOut&&age>=WALLET_TOPUP_TIMEOUT_MS){
       timeoutRefreshStarted=true;
+      showPendingTopup({...pending,status:"timeout"});
       load(true).then(()=>{
         if(S.pendingTopup)showPendingTopup(S.pendingTopup);
         else{closeSheet();toast("La recharge a été clôturée. Consultez l’historique du portefeuille.");}
