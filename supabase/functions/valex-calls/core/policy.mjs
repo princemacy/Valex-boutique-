@@ -127,6 +127,20 @@ export function providerCredentialsReady(providerId, secrets = {}, callType = "a
  *   reserveParticipantSeconds?: number
  * }} [options]
  */
+export function isCloudflareAudioRoomPreset(presetName, presets = [], presetDetails = {}) {
+  if (typeof presetName !== "string" || !presetName.trim() || !Array.isArray(presets)) return false;
+  const matchingPreset = presets.find((preset) =>
+    preset && preset.name === presetName && typeof preset.id === "string" && preset.id.length > 0
+  );
+  return Boolean(
+    matchingPreset &&
+    presetDetails &&
+    presetDetails.id === matchingPreset.id &&
+    presetDetails.name === presetName &&
+    presetDetails.config?.view_type === "AUDIO_ROOM"
+  );
+}
+
 export function selectProviderChain({
   settings = [],
   usageByProvider = {},
@@ -134,12 +148,18 @@ export function selectProviderChain({
   callType = "audio",
   afterPriority = 0,
   reserveParticipantSeconds = INITIAL_CALL_RESERVE_PARTICIPANT_SECONDS,
+  cloudflareAudioPresetVerified = false,
 } = {}) {
   if (!["audio", "video"].includes(callType)) return [];
 
   return settings
     .filter((setting) => setting && setting.enabled === true)
     .filter((setting) => Number(setting.priority) > Number(afterPriority || 0))
+    .filter((setting) =>
+      setting.provider_id !== "cloudflare_realtimekit" ||
+      callType !== "audio" ||
+      cloudflareAudioPresetVerified === true
+    )
     .filter((setting) => setting.provider_id !== "daily")
     .filter((setting) => setting.paid_calls_enabled !== true)
     .filter((setting) => Number(setting.monthly_spend_cap_usd || 0) === 0)
