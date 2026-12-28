@@ -787,6 +787,18 @@ export async function openThread(ctx, threadId) {
   const ownMember = await ctx.sb.from("chat_members").select("accepted")
     .eq("thread_id", threadId).eq("user_id", user.id).maybeSingle();
   const isRequest = thread.kind === "direct" && ownMember.data && ownMember.data.accepted === false;
+  let callAvailable = false;
+  if (thread.kind === "direct" && other && !blocked && !blockCheckFailed && !isRequest) {
+    // Show call controls only when both direct-chat members have accepted.
+    // The Edge Function repeats this check on every operation.
+    const callMembers = await ctx.sb.from("chat_members")
+      .select("user_id,accepted,left_at")
+      .eq("thread_id", threadId);
+    if (!callMembers.error && Array.isArray(callMembers.data)) {
+      const activeMembers = callMembers.data.filter((member) => member.left_at == null);
+      callAvailable = activeMembers.length === 2 && activeMembers.every((member) => member.accepted === true);
+    }
+  }
 
   ctx.topbar("back", { title: "Messages" });
   document.body.classList.add("inchat");
@@ -798,6 +810,8 @@ export async function openThread(ctx, threadId) {
             (thread.kind === "group" ? members.length + " participants" : thread.kind === "shop" ? "Conversation boutique" : (other && other.username ? '@' + escapeText(ctx, other.username) : "Conversation privée")) +
           '</small></span></div>' +
         '<div class="vchat2-thread-actions">' +
+          (callAvailable ? '<button type="button" id="vchat2AudioCall" class="vchat2-icon-button vchat2-call-button" aria-label="Appel audio" title="Appel audio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2A19.8 19.8 0 0 1 11.19 18a19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.09 3.18 2 2 0 0 1 4.08 1h3a2 2 0 0 1 2 1.72c.12.96.35 1.9.68 2.8a2 2 0 0 1-.45 2.11L8.04 8.9a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.9.33 1.84.56 2.8.68A2 2 0 0 1 22 16.92Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' : '') +
+          (callAvailable ? '<button type="button" id="vchat2VideoCall" class="vchat2-icon-button vchat2-call-button" aria-label="Appel vidéo" title="Appel vidéo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m16 10 5-3v10l-5-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg></button>' : '') +
           (thread.kind === "direct" && other ? '<button type="button" id="vchat2Block" class="vchat2-icon-button" aria-label="Bloquer ce contact" title="Bloquer">' + ctx.ico("alert", 2) + '</button>' : '') +
           '<a class="vchat2-icon-button" href="#/messages/parametres" aria-label="Confidentialité" title="Confidentialité">' + ctx.ico("gear", 2) + '</a>' +
         '</div>' +
@@ -827,6 +841,8 @@ export async function openThread(ctx, threadId) {
   const fileInput = document.getElementById("vchat2File");
   const sendButton = document.getElementById("vchat2Send");
   const blockButton = document.getElementById("vchat2Block");
+  const audioCallButton = document.getElementById("vchat2AudioCall");
+  const videoCallButton = document.getElementById("vchat2VideoCall");
   const awaitingNode = document.getElementById("vchat2Awaiting");
   const blockedNode = document.getElementById("vchat2BlockedNote");
   const composer = document.getElementById("vchat2Composer");
@@ -1466,7 +1482,7 @@ export async function openThread(ctx, threadId) {
     if (event.pointerType !== "touch" && event.pointerType !== "pen") return;
     if (event.target.closest("button,a,video,audio")) return;
     const article = event.target.closest(".vchat2-message");
-    if (!article) return;
+    if (!article || article.classList.contains("system")) return;
     const message = messages.find((item) => String(item.id) === String(article.dataset.messageId));
     if (!message) return;
     pointerGesture = { message, x: event.clientX, y: event.clientY, moved: false, longPressed: false };
@@ -1514,7 +1530,7 @@ export async function openThread(ctx, threadId) {
 
   function onMessageContextMenu(event) {
     const article = event.target.closest(".vchat2-message");
-    if (!article) return;
+    if (!article || article.classList.contains("system")) return;
     event.preventDefault();
     const message = messages.find((item) => String(item.id) === String(article.dataset.messageId));
     if (message) openMessageMenu(message, event.clientX, event.clientY);
@@ -1563,6 +1579,11 @@ export async function openThread(ctx, threadId) {
     const attachment = message.deleted_at ? "" : await attachmentMarkup(message);
     const content = escapeText(ctx, body).replace(/\n/g, "<br>");
     const date = formatClock(message.created_at);
+    if (message.kind === "system") {
+      return '<article class="vchat2-message system" data-message-id="' + escapeAttr(ctx, message.id) + '">' +
+        '<div class="vchat2-system-event">' + content + '</div>' +
+        '<footer><time>' + escapeText(ctx, date) + '</time></footer></article>';
+    }
     const quote = replyQuoteMarkup(message);
     const forwarded = message.forwarded ? '<small class="vchat2-forwarded-label">Transféré</small>' : "";
     const pinMark = pinnedMessageIds.has(String(message.id)) ? '<span class="vchat2-pin-mark">Épinglé</span>' : "";
@@ -1867,6 +1888,30 @@ export async function openThread(ctx, threadId) {
       recordingStream = null;
     }
   });
+
+  async function startThreadCall(callType, button) {
+    if (!button || !other || blocked || blockCheckFailed || isRequest) return;
+    button.disabled = true;
+    try {
+      if (!window.VAlexCalls) await import("/calls.js?v=20261228-call-controls2");
+      if (!window.VAlexCalls || typeof window.VAlexCalls.start !== "function") {
+        throw new Error("Le service d’appel VAlex n’est pas disponible.");
+      }
+      await window.VAlexCalls.start({
+        threadId,
+        targetId: other.user_id,
+        targetName: title,
+        callType,
+        sb: ctx.sb
+      });
+    } catch (error) {
+      ctx.fail(error, callType === "video" ? "Appel vidéo" : "Appel audio");
+    } finally {
+      button.disabled = false;
+    }
+  }
+  if (audioCallButton) audioCallButton.addEventListener("click", () => startThreadCall("audio", audioCallButton));
+  if (videoCallButton) videoCallButton.addEventListener("click", () => startThreadCall("video", videoCallButton));
 
   if (blockButton && other) {
     blockButton.addEventListener("click", async () => {
