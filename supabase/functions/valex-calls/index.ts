@@ -182,6 +182,36 @@ async function directPeer(threadId: string, actorId: string) {
   return other.user_id;
 }
 
+async function closeRevokedCall(call: any) {
+  const closedAt = iso();
+  const { data: closed, error: closeError } = await admin.from("call_sessions").update({
+    status: "ended",
+    last_error_code: "call_access_revoked",
+    ended_at: closedAt,
+    last_activity_at: closedAt,
+  }).eq("id", call.id)
+    .in("status", ["ringing", "accepted", "active", "switching"])
+    .select("*").maybeSingle();
+  if (closeError) throw new Error("incoming_call_revocation_failed");
+
+  if (closed) {
+    const { error: participantError } = await admin.from("call_participants").update({ left_at: closedAt })
+      .eq("call_id", call.id).is("left_at", null);
+    if (participantError) throw new Error("call_participant_revocation_failed");
+    if (call.provider_id && call.provider_room_id) {
+      const secrets = await loadSecrets().catch(() => ({} as Record<string, string>));
+      await deactivateRoom({
+        provider_id: call.provider_id,
+        room_id: call.provider_room_id,
+        room_url: call.provider_room_url,
+      }, secrets);
+      await event(call.id, call.provider_id, "call_stale_cleaned", "call_access_revoked");
+    }
+    return closed;
+  }
+  return await getCall(call.id);
+}
+
 async function getCall(id: string) {
   const { data, error } = await admin.from("call_sessions").select("*").eq("id", id).maybeSingle();
   if (error || !data) throw Object.assign(new Error("call_not_found"), { httpStatus: 404 });
@@ -425,12 +455,8 @@ async function joinCall(call: any, actor: Actor) {
     throw Object.assign(new Error("call_not_joinable"), { httpStatus: 409 });
   }
   const otherId = call.created_by === actor.userId ? call.target_user_id : call.created_by;
-  const [{ data: member }, { data: blockedA }, { data: blockedB }] = await Promise.all([
-    admin.from("chat_members").select("accepted,left_at").eq("thread_id", call.thread_id).eq("user_id", actor.userId).maybeSingle(),
-    admin.from("chat_blocks").select("blocker_id").eq("blocker_id", actor.userId).eq("blocked_id", otherId).maybeSingle(),
-    admin.from("chat_blocks").select("blocker_id").eq("blocker_id", otherId).eq("blocked_id", actor.userId).maybeSingle(),
-  ]);
-  if (!member || member.left_at != null || member.accepted !== true || blockedA || blockedB) {
+  const allowedPeer = await directPeer(call.thread_id, actor.userId);
+  if (allowedPeer !== otherId) {
     throw Object.assign(new Error("call_access_revoked"), { httpStatus: 403 });
   }
   const secrets = await loadSecrets();
@@ -592,26 +618,7 @@ async function incoming(userId: string) {
     }
 
     if (!permitted) {
-      const revokedAt = iso();
-      const { data: closed, error: closeError } = await admin.from("call_sessions").update({
-        status: "ended",
-        last_error_code: "call_access_revoked",
-        ended_at: revokedAt,
-        last_activity_at: revokedAt,
-      }).eq("id", call.id).eq("status", "ringing").select("*").maybeSingle();
-      if (closeError) throw new Error("incoming_call_revocation_failed");
-      if (closed) {
-        await admin.from("call_participants").update({ left_at: revokedAt })
-          .eq("call_id", call.id).is("left_at", null);
-        if (call.provider_id && call.provider_room_id) {
-          await deactivateRoom({
-            provider_id: call.provider_id,
-            room_id: call.provider_room_id,
-            room_url: call.provider_room_url,
-          }, secrets);
-          await event(call.id, call.provider_id, "call_stale_cleaned", "call_access_revoked");
-        }
-      }
+      await closeRevokedCall(call);
       continue;
     }
     calls.push(await snapshot(call));
@@ -687,14 +694,22 @@ Deno.serve(async (req: Request) => {
       if (call.target_user_id !== actor.userId || call.status !== "ringing" || Date.parse(call.expires_at) <= Date.now()) {
         return json({ error: "call_not_available" }, 409, origin);
       }
-      const allowedPeer = await directPeer(call.thread_id, actor.userId);
+      let allowedPeer: string;
+      try {
+        allowedPeer = await directPeer(call.thread_id, actor.userId);
+      } catch (accessError) {
+        if (Number((accessError as any)?.httpStatus || 0) !== 403) throw accessError;
+        await closeRevokedCall(call);
+        return json({ error: "call_access_revoked" }, 403, origin);
+      }
       if (allowedPeer !== call.created_by) {
+        await closeRevokedCall(call);
         return json({ error: "call_access_revoked" }, 403, origin);
       }
       const { data, error } = await admin.from("call_sessions").update({
         status: "accepted", accepted_at: iso(),
         expires_at: new Date(Date.now() + 5 * 60000).toISOString(), last_activity_at: iso(),
-      }).eq("id", call.id).eq("status", "ringing").select("*").maybeSingle();
+      }).eq("id", call.id).eq("status", "ringing").gt("expires_at", iso()).select("*").maybeSingle();
       if (error || !data) return json({ error: "call_accept_failed" }, 409, origin);
       return json({ call: await snapshot(data) }, 200, origin);
     }
@@ -746,6 +761,15 @@ Deno.serve(async (req: Request) => {
 
     if (action === "heartbeat") {
       assertMember(call, actor.userId);
+      const expectedPeer = call.created_by === actor.userId ? call.target_user_id : call.created_by;
+      try {
+        const permittedPeer = await directPeer(call.thread_id, actor.userId);
+        if (permittedPeer !== expectedPeer) throw Object.assign(new Error("call_access_revoked"), { httpStatus: 403 });
+      } catch (accessError) {
+        if (Number((accessError as any)?.httpStatus || 0) !== 403) throw accessError;
+        await closeRevokedCall(call);
+        return json({ error: "call_access_revoked" }, 403, origin);
+      }
       const { data, error } = await admin.rpc("call_service_account_usage", {
         p_call_id: call.id, p_actor_id: actor.userId,
       });
