@@ -123,3 +123,43 @@ test("saved video rows are readable only by their owner, never by anonymous visi
   assert.match(migration, /REVOKE SELECT ON public\.video_post_saves FROM PUBLIC/i);
   assert.doesNotMatch(migration, /TO anon[\s\S]*USING/i);
 });
+
+
+test("la bibliothèque vidéo limite les requêtes à l’onglet actif et résiste aux délais", () => {
+  const js = read("site/video-experience.js");
+  assert.match(js, /VIDEO_LIBRARY_LOAD_TIMEOUT_MS = 12000/);
+  assert.match(js, /activeTab === "published" \|\| activeTab === "waiting"/);
+  assert.match(js, /activeTab === "liked"/);
+  assert.match(js, /activeTab === "saved"/);
+  assert.match(js, /withLibraryDeadline\(getSupabase\(\)\.from\("video_posts"\)/);
+  assert.match(js, /V\.feed\(activeTab\)/);
+  assert.match(js, /\["pending", "quarantined", "rejected"\]/);
+});
+
+test("la reprise vidéo vérifie le stockage privé et réutilise la même publication", () => {
+  const html = read("site/index.html");
+  const worker = read("site/_worker.js");
+  const uploader = read("site/video-upload.js");
+  const js = read("site/video-experience.js");
+  assert.match(worker, /\/api\/media\/video\/status/);
+  assert.match(worker, /r2CheckObjectOwner\(object, row, "post", mediaId\)/);
+  assert.match(worker, /MEDIA_BUCKET\.head\(key\)/);
+  assert.match(worker, /retryTechnical/);
+  assert.match(uploader, /persistPostRecoveryDraft/);
+  assert.match(uploader, /serverPostId: String\(id\)/);
+  assert.match(uploader, /VAlexVideoUploadStatus/);
+  assert.match(uploader, /VAlexVideoDraftStore\.remove\(String\(id\)\)/);
+  assert.match(js, /retryVideoPost/);
+  assert.match(js, /Choisir le fichier original/);
+  assert.match(html, /video-experience\.js\?v=20261228-video-upload-recovery1/);
+});
+
+test("les notes de modération sont échappées et la reprise est limitée au contrôle technique", () => {
+  const js = read("site/video-experience.js");
+  const css = read("site/video-experience.css");
+  assert.match(js, /technicalReview/);
+  assert.match(js, /escapeHtml\(note\)/);
+  assert.match(js, /data-vl-retry/);
+  assert.match(css, /\.video-library__retry/);
+  assert.match(css, /\.video-library__note/);
+});
