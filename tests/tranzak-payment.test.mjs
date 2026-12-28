@@ -147,6 +147,8 @@ test("buyer wallet explains the three-minute timeout and continues polling provi
   assert.ok(wallet.includes("Échec — délai de 3 minutes dépassé"));
   assert.ok(wallet.includes("Aucune confirmation de paiement n’a été reçue dans les 3 minutes."));
   assert.ok(wallet.includes("if(!timeoutRefreshStarted&&!timedOut&&age>=WALLET_TOPUP_TIMEOUT_MS)"));
+  assert.ok(wallet.includes('showPendingTopup({...pending,status:"timeout"})'));
+  assert.ok(wallet.includes('S.pendingTopup&&S.pendingTopup.status!=="timeout"'));
   assert.ok(wallet.includes("if(refreshButton)refreshButton.onclick"));
 });
 
