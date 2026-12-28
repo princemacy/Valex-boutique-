@@ -17,7 +17,7 @@ Secret facultatif pour la vidéo :
 Secret requis spécifiquement pour router les appels audio vers le tarif Audio-Only :
 - `cloudflare_realtime_audio_preset_name`
 
-Le nom contenu dans `cloudflare_realtime_audio_preset_name` doit désigner un preset RealtimeKit de type **Voice / AUDIO_ROOM**. Un preset vidéo de type GROUP_CALL, même si sa caméra est désactivée dans le navigateur, n'est pas interchangeable avec un preset Audio-Only pour la facturation. Si le preset Voice n'est pas configuré, VAlex **ignore Cloudflare RealtimeKit pour l'audio** et continue la chaîne avec LiveKit, puis Agora.
+Le nom contenu dans `cloudflare_realtime_audio_preset_name` doit désigner un preset RealtimeKit de type **Voice / AUDIO_ROOM**. VAlex vérifie maintenant ce type côté serveur en recherchant le preset par son nom, puis en lisant son `config.view_type`. Le jeton Cloudflare doit donc autoriser la lecture des presets (permission `Realtime Read`, `Realtime Admin` ou `Realtime`). Un preset vidéo de type GROUP_CALL, même si sa caméra est désactivée dans le navigateur, n'est pas interchangeable avec un preset Audio-Only pour la facturation. En cas de preset absent, de mauvais type ou de vérification impossible, VAlex **ignore Cloudflare RealtimeKit pour l'audio** et continue la chaîne avec LiveKit, puis Agora.
 
 Pour la vidéo, le service utilise `cloudflare_realtime_video_preset_name` s'il est configuré, sinon le preset `group_call_host`.
 
