@@ -261,7 +261,19 @@ function showPendingTopup(pending){
   $('st').textContent=timedOut?"Recharge échouée":"Recharge à vérifier";
   $('sb').innerHTML='<div class="wallet-wait'+(timedOut?' wallet-wait--failed':'')+'" role="status" aria-live="polite"><div class="wallet-wait__icon" aria-hidden="true"><span></span><span></span><span></span></div><h3>'+esc(status)+'</h3><p>Une recharge précédente de <b>'+fmtMoney(pending.amount)+' GDS</b> '+(timedOut?'n’a pas été confirmée dans le délai de 3 minutes.':'attend encore la confirmation de la passerelle.')+'</p><div class="wallet-wait__time">Temps écoulé : <b id="pending-elapsed">'+elapsedLabel(pending.created_at)+'</b></div><p class="wallet-wait__message" id="pending-message">'+phrases[0]+'</p><p class="hint">'+(timedOut?'Aucun crédit ne sera ajouté sans confirmation valide. La tentative reste verrouillée jusqu’à la vérification du prestataire afin d’éviter un double paiement.':'La recharge ne sera créditée qu’après confirmation serveur. VAlex ne créera pas une nouvelle tentative pour reprendre celle-ci.')+'</p></div>'+actions+'<button class="ghost" id="cancel">Fermer</button>';
   openOv();
-  const tick=()=>{const el=$('pending-elapsed');if(el)el.textContent=elapsedLabel(pending.created_at);};
+  let timeoutRefreshStarted=false;
+  const tick=()=>{
+    const el=$('pending-elapsed');if(el)el.textContent=elapsedLabel(pending.created_at);
+    const stamp=Date.parse(pending.created_at||"");
+    const age=Number.isFinite(stamp)?Math.max(0,Date.now()-stamp):0;
+    if(!timeoutRefreshStarted&&!timedOut&&age>=WALLET_TOPUP_TIMEOUT_MS){
+      timeoutRefreshStarted=true;
+      load(true).then(()=>{
+        if(S.pendingTopup)showPendingTopup(S.pendingTopup);
+        else{closeSheet();toast("La recharge a été clôturée. Consultez l’historique du portefeuille.");}
+      });
+    }
+  };
   tick();pendingElapsedTimer=setInterval(tick,1000);
   pendingMessageTimer=setInterval(()=>{index=(index+1)%phrases.length;const el=$('pending-message');if(el)el.textContent=phrases[index];},4200);
   $('cancel').onclick=closeSheet;
