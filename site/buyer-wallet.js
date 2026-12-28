@@ -33,6 +33,7 @@ const valexRef=value=>{
  const raw=String(value||"");
  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw)?"VA-"+raw.replace(/-/g,"").slice(0,8).toUpperCase():"";
 };
+const WALLET_TOPUP_TIMEOUT_MS=3*60*1000;
 const elapsedLabel=value=>{
  const stamp=typeof value==="number"?value:Date.parse(value||"");
  if(!Number.isFinite(stamp))return "durée indisponible";
@@ -100,7 +101,7 @@ async function call(path,opt){
      .sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
    const latestPending=activeTopups[0]||null;
    const latestAgeMs=latestPending?Math.max(0,Date.now()-new Date(latestPending.created_at).getTime()):0;
-   const timedOutUnconfirmed=Boolean(latestPending&&latestPending.provider==="tranzak"&&latestPending.method!=="card"&&latestAgeMs>=10*60*1000&&["created","pending","review"].includes(String(latestPending.status)));
+   const timedOutUnconfirmed=Boolean(latestPending&&latestAgeMs>=WALLET_TOPUP_TIMEOUT_MS&&["created","pending","review"].includes(String(latestPending.status)));
    const pendingTopup=latestPending?{
      id:String(latestPending.id),
      amount:Number(latestPending.amount_cents||0)/100,
@@ -126,18 +127,22 @@ async function call(path,opt){
        topupId:p?.id||null
      };
    });
-   (top.data||[]).filter(x=>x.status!=="paid").forEach(x=>tx.push({
+   (top.data||[]).filter(x=>x.status!=="paid").forEach(x=>{
+     const topupAgeMs=Math.max(0,Date.now()-new Date(x.created_at||0).getTime());
+     const timedOut=topupAgeMs>=WALLET_TOPUP_TIMEOUT_MS&&["created","pending","review"].includes(String(x.status));
+     tx.push({
      type:"in",
      amt:Number(x.net_amount_cents??(Number(x.amount_cents||0)-Number(x.fee_cents||0)))/100,
      method:x.method==="natcash"?"NatCash":x.method==="card"?"Carte bancaire":"MonCash",
-     st:["failed","expired"].includes(x.status)?"ko":x.status==="review"?"review":"wait",
+     st:timedOut||["failed","expired"].includes(x.status)?"ko":x.status==="review"?"review":"wait",
      ts:x.created_at,ref:valexRef(x.id),
-     memo:["failed","expired"].includes(x.status)?"Recharge · Échec — paiement non confirmé":x.status==="review"?"Recharge · vérification nécessaire":x.status==="created"?"Recharge · préparation":"Recharge · confirmation en attente",
+     memo:timedOut?"Recharge · Échec — délai de 3 minutes dépassé":["failed","expired"].includes(x.status)?"Recharge · Échec — paiement non confirmé":x.status==="review"?"Recharge · vérification nécessaire":x.status==="created"?"Recharge · préparation":"Recharge · confirmation en attente",
      fee:Number(x.fee_cents||0)/100,
      charge:Number(x.charge_amount_cents||x.amount_cents||0)/100,
      receiptId:x.receipt_id||null,
      topupId:x.id||null
-   }));
+   });
+   });
    (wd.data||[]).forEach(x=>tx.push({
      type:"out",amt:Number(x.amount_cents||0)/100,method:x.method==="natcash"?"NatCash":"MonCash",
      st:x.status==="paid"?"success":x.status==="rejected"||x.status==="cancelled"?"failed":"pending",
@@ -228,17 +233,17 @@ function celebrate(i){
   c.appendChild(b);setTimeout(()=>b.remove(),1400);
   toast('Félicitations ! Votre portefeuille passe au palier '+T[i].n+'.');
 }
-function schedule(){clearTimeout(timer);if((S.pendingTopup||S.tx.some(x=>x.st==='wait'))&&!document.hidden)timer=setTimeout(()=>load(true),15000)}
+function schedule(){clearTimeout(timer);const needsPendingPoll=Boolean(S.pendingTopup&&S.pendingTopup.status!=="timeout");if((needsPendingPoll||S.tx.some(x=>x.st==='wait'))&&!document.hidden)timer=setTimeout(()=>load(true),15000)}
 function stopPendingUi(){clearInterval(pendingElapsedTimer);clearInterval(pendingMessageTimer);pendingElapsedTimer=null;pendingMessageTimer=null;}
 function stopPaymentProgress(){clearInterval(paymentWaitTimer);clearInterval(paymentMessageTimer);paymentWaitTimer=null;paymentMessageTimer=null;}
 function showPendingTopup(pending){
   stopPendingUi();
-  const timedOut=pending.status==="timeout"&&pending.provider==="tranzak";
-  const status=timedOut?"Échec — paiement non confirmé":pending.status==="review"?"Vérification nécessaire":pending.status==="created"?"Préparation en cours":"Confirmation en attente";
+  const timedOut=pending.status==="timeout";
+  const status=timedOut?"Échec — délai de 3 minutes dépassé":pending.status==="review"?"Vérification nécessaire":pending.status==="created"?"Préparation en cours":"Confirmation en attente";
   const phrases=timedOut?[
-    "Aucune confirmation de paiement n’a été reçue dans les 10 minutes.",
+    "Aucune confirmation de paiement n’a été reçue dans les 3 minutes.",
     "Aucun crédit n’a été ajouté à votre portefeuille.",
-    "La tentative Tranzak reste visible dans votre historique."
+    "La tentative reste visible dans votre historique pour rapprochement."
   ]:pending.status==="review"?[
     "Cette tentative nécessite une vérification par VAlex.",
     "Aucun crédit ne sera ajouté sans confirmation validée.",
@@ -248,15 +253,28 @@ function showPendingTopup(pending){
     "Aucun crédit n’est ajouté sans confirmation validée.",
     "Vous pouvez actualiser le statut sans relancer le paiement."
   ];
-  const canResume=pending.provider==="kobara"&&["moncash","natcash"].includes(String(pending.methodCode||""));
+  const canResume=!timedOut&&pending.provider==="kobara"&&["moncash","natcash"].includes(String(pending.methodCode||""));
   const actions='<div class="wallet-pending-actions"><button class="cta" id="pending-refresh">Vérifier le statut</button>'+
     (canResume?'<button class="cta" id="pending-resume">Reprendre la session existante</button>':'')+'</div>'+
     '<p class="err" id="pending-feedback" role="status" aria-live="polite"></p>';
   let index=0;
   $('st').textContent=timedOut?"Recharge échouée":"Recharge à vérifier";
-  $('sb').innerHTML='<div class="wallet-wait'+(timedOut?' wallet-wait--failed':'')+'" role="status" aria-live="polite"><div class="wallet-wait__icon" aria-hidden="true"><span></span><span></span><span></span></div><h3>'+esc(status)+'</h3><p>Une recharge précédente de <b>'+fmtMoney(pending.amount)+' GDS</b> '+(timedOut?'n’a pas été confirmée dans le délai de 10 minutes.':'attend encore la confirmation de la passerelle.')+'</p><div class="wallet-wait__time">Temps écoulé : <b id="pending-elapsed">'+elapsedLabel(pending.created_at)+'</b></div><p class="wallet-wait__message" id="pending-message">'+phrases[0]+'</p><p class="hint">'+(timedOut?'Aucun crédit ne sera ajouté sans confirmation du prestataire.':'La recharge ne sera créditée qu’après confirmation serveur. VAlex ne créera pas une nouvelle tentative pour reprendre celle-ci.')+'</p></div>'+actions+'<button class="ghost" id="cancel">Fermer</button>';
+  $('sb').innerHTML='<div class="wallet-wait'+(timedOut?' wallet-wait--failed':'')+'" role="status" aria-live="polite"><div class="wallet-wait__icon" aria-hidden="true"><span></span><span></span><span></span></div><h3>'+esc(status)+'</h3><p>Une recharge précédente de <b>'+fmtMoney(pending.amount)+' GDS</b> '+(timedOut?'n’a pas été confirmée dans le délai de 3 minutes.':'attend encore la confirmation de la passerelle.')+'</p><div class="wallet-wait__time">Temps écoulé : <b id="pending-elapsed">'+elapsedLabel(pending.created_at)+'</b></div><p class="wallet-wait__message" id="pending-message">'+phrases[0]+'</p><p class="hint">'+(timedOut?'Aucun crédit ne sera ajouté sans confirmation valide. La tentative reste verrouillée jusqu’à la vérification du prestataire afin d’éviter un double paiement.':'La recharge ne sera créditée qu’après confirmation serveur. VAlex ne créera pas une nouvelle tentative pour reprendre celle-ci.')+'</p></div>'+actions+'<button class="ghost" id="cancel">Fermer</button>';
   openOv();
-  const tick=()=>{const el=$('pending-elapsed');if(el)el.textContent=elapsedLabel(pending.created_at);};
+  let timeoutRefreshStarted=false;
+  const tick=()=>{
+    const el=$('pending-elapsed');if(el)el.textContent=elapsedLabel(pending.created_at);
+    const stamp=Date.parse(pending.created_at||"");
+    const age=Number.isFinite(stamp)?Math.max(0,Date.now()-stamp):0;
+    if(!timeoutRefreshStarted&&!timedOut&&age>=WALLET_TOPUP_TIMEOUT_MS){
+      timeoutRefreshStarted=true;
+      showPendingTopup({...pending,status:"timeout"});
+      load(true).then(()=>{
+        if(S.pendingTopup)showPendingTopup(S.pendingTopup);
+        else{closeSheet();toast("La recharge a été clôturée. Consultez l’historique du portefeuille.");}
+      });
+    }
+  };
   tick();pendingElapsedTimer=setInterval(tick,1000);
   pendingMessageTimer=setInterval(()=>{index=(index+1)%phrases.length;const el=$('pending-message');if(el)el.textContent=phrases[index];},4200);
   $('cancel').onclick=closeSheet;
