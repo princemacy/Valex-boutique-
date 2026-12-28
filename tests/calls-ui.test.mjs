@@ -19,6 +19,7 @@ const roomCleanupMigration = read("../supabase/migrations/20261228113119_call_ro
 const callEventTypesMigration = read("../supabase/migrations/20261228113708_call_event_types_hardening.sql");
 const idleCallExpiryMigration = read("../supabase/migrations/20261228114109_expire_idle_call_sessions.sql");
 const callPushPriorityMigration = read("../supabase/migrations/20261228115411_prioritize_call_notifications.sql");
+const callSummaryIdempotencyMigration = read("../supabase/migrations/20261228115938_call_system_message_idempotency.sql");
 const roomCleanupEdge = read("../supabase/functions/valex-call-cleanup/index.ts");
 const roomCleanupDeno = read("../supabase/functions/valex-call-cleanup/deno.json");
 
@@ -304,4 +305,14 @@ test("la file push donne la priorité aux appels entrants et aux alertes call_* 
   assert.match(callPushPriorityMigration, /attempts < 5/);
   assert.match(callPushPriorityMigration, /GRANT EXECUTE ON FUNCTION public\.push_due\(integer\)[\s\S]*TO service_role/i);
   assert.match(callPushPriorityMigration, /REVOKE ALL ON FUNCTION public\.push_due\(integer\)[\s\S]*FROM PUBLIC, anon, authenticated/i);
+});
+
+test("le balayage SQL et le navigateur partagent exactement le même UUID SHA-256 pour un résumé d'appel", () => {
+  assert.match(callSummaryIdempotencyMigration, /extensions\.digest\([\s\S]*'sha256'/);
+  assert.match(callSummaryIdempotencyMigration, /convert_to\('valex-call-system:' \|\| v_closed\.id::text, 'UTF8'\)/);
+  assert.match(callSummaryIdempotencyMigration, /substr\(v_hash, 1, 8\)[\s\S]*substr\(v_hash, 9, 4\)[\s\S]*'-5'[\s\S]*'-8'/);
+  assert.match(callSummaryIdempotencyMigration, /ON CONFLICT \(thread_id, sender_id, client_msg_id\)/);
+  assert.match(callSummaryIdempotencyMigration, /DO NOTHING/);
+  assert.match(calls, /crypto\.subtle\.digest\([\s\S]*"SHA-256"/);
+  assert.match(edge, /async function callMessageId/);
 });
