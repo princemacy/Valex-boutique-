@@ -230,21 +230,24 @@ BEGIN
   -- respected without a transient duplicate.
   PERFORM public.admin_call_provider_ops('update','livekit',NULL,1::smallint,NULL);
   result := public.admin_call_provider_ops('snapshot');
-  IF (
-    SELECT priority FROM public.call_provider_settings WHERE provider_id='livekit'
-  ) <> 1 THEN
+  IF NOT EXISTS (
+    SELECT 1 FROM jsonb_array_elements(result->'providers') provider
+    WHERE provider->>'provider_id'='livekit'
+      AND (provider->>'priority')::integer=1
+  ) THEN
     RAISE EXCEPTION 'LiveKit did not take the requested first priority';
   END IF;
-  IF (
-    SELECT priority FROM public.call_provider_settings WHERE provider_id='cloudflare_realtimekit'
-  ) <> 2 THEN
+  IF NOT EXISTS (
+    SELECT 1 FROM jsonb_array_elements(result->'providers') provider
+    WHERE provider->>'provider_id'='cloudflare_realtimekit'
+      AND (provider->>'priority')::integer=2
+  ) THEN
     RAISE EXCEPTION 'The previous first provider was not moved to priority 2';
   END IF;
   IF (
-    SELECT count(*) FROM (
-      SELECT priority FROM public.call_provider_settings GROUP BY priority HAVING count(*) > 1
-    ) duplicates
-  ) <> 0 THEN
+    SELECT count(DISTINCT (provider->>'priority')::integer)
+    FROM jsonb_array_elements(result->'providers') provider
+  ) <> 4 THEN
     RAISE EXCEPTION 'Provider priorities must remain unique after a swap';
   END IF;
 END
