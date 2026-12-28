@@ -72,7 +72,9 @@ export function quotaForProvider(setting, usage = {}, callType = "audio") {
   const mediaDepleted = mode === "separate_media"
     ? Boolean(callType === "audio" ? usage.audio_depleted_at : usage.video_depleted_at)
     : false;
-  const alreadyMarkedDepleted = Boolean(usage.depleted_at) || mediaDepleted;
+  const alreadyMarkedDepleted = mode === "separate_media"
+    ? mediaDepleted || (downstreamFree > 0 && Boolean(usage.depleted_at))
+    : Boolean(usage.depleted_at);
   const downstreamLimit = Math.floor(downstreamFree * safetyPercent / 100);
   const estimatedBytesPerParticipantSecond = callType === "video" ? 312500 : 8000;
   const downstreamAvailableParticipantSeconds = downstreamFree > 0
