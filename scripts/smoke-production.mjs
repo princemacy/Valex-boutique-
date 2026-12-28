@@ -635,6 +635,7 @@ async function checkVideoLibraryUploadRecovery(browser) {
     app_metadata: { provider: "email", providers: ["email"] }, user_metadata: {}, created_at: "2026-01-01T00:00:00.000Z",
   };
   let r2Uploaded = false;
+  let uploadedSize = 0;
   let uploadCount = 0;
   let uploadPostId = null;
   let statusCount = 0;
@@ -650,7 +651,7 @@ async function checkVideoLibraryUploadRecovery(browser) {
   page.on("pageerror", (error) => errors.push(error.stack || error.message));
   await page.addInitScript(({ user }) => {
     const encode = (value) => btoa(unescape(encodeURIComponent(JSON.stringify(value))))
-      .replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+      .replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
     const now = Math.floor(Date.now() / 1000);
     const accessToken = encode({ alg: "HS256", typ: "JWT" }) + "." + encode({
       sub: user.id, aud: "authenticated", role: "authenticated",
@@ -717,7 +718,7 @@ async function checkVideoLibraryUploadRecovery(browser) {
     statusCount++;
     if (!route.request().headers().authorization) unauthorizedStatusCount++;
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
-      uploaded: r2Uploaded, size: r2Uploaded ? 22 : 0, contentType: "video/mp4",
+      uploaded: r2Uploaded, size: uploadedSize, contentType: "video/mp4",
     }) });
   });
   await page.route("**/api/media/video/upload", async (route) => {
@@ -729,6 +730,7 @@ async function checkVideoLibraryUploadRecovery(browser) {
     assert.equal(headers["x-media-kind"], "post", "recovery must reuse a video post upload");
     assert.equal(uploadPostId, postId, "recovery must reuse the original post id");
     assert.ok(bytes.length > 0, "the original file bytes must be sent to R2");
+    uploadedSize = bytes.length;
     r2Uploaded = true;
     markUpload();
     return route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({
