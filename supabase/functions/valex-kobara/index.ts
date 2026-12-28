@@ -12,6 +12,7 @@ type Env = "test" | "live";
 type Method = "moncash" | "natcash";
 type TopupMethod = Method | "card";
 const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };
+const WALLET_TOPUP_TIMEOUT_MS = 3 * 60 * 1000;
 
 function out(body: unknown, status=200, origin?: string|null) {
   const h = new Headers(headers);
@@ -499,8 +500,9 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
     const {data:created,error:insertError}=await db.from("buyer_wallet_topups").insert({
       user_id:userId,amount_cents:amountCents,fee_cents:feeCents,charge_amount_cents:amountCents,
       net_amount_cents:amountCents-feeCents,environment:"live",provider:"kobara",method,status:"created",
-      idempotency_key:idempotencyKey
-    }).select("id,amount_cents,fee_cents,charge_amount_cents,net_amount_cents,environment,provider,method,status,provider_payment_id,provider_reference,provider_session_id,checkout_url,idempotency_key").single();
+      idempotency_key:idempotencyKey,
+      expires_at:new Date(Date.now()+WALLET_TOPUP_TIMEOUT_MS).toISOString()
+    }).select("id,amount_cents,fee_cents,charge_amount_cents,net_amount_cents,environment,provider,method,status,provider_payment_id,provider_reference,provider_session_id,checkout_url,idempotency_key,expires_at").single();
     if(insertError||!created){
       if(insertError?.code==="23505"){
         const {data:race}=await db.from("buyer_wallet_topups")
@@ -910,15 +912,90 @@ async function walletWithdrawCreate(req:Request,b:Record<string,unknown>,userId:
 async function walletTopupStatus(req:Request,b:Record<string,unknown>,userId:string) {
   const id=String(b.topup_id??"");
   if(!/^[0-9a-f-]{36}$/i.test(id))return out({error:"Référence de recharge invalide."},400,req.headers.get("origin"));
-  const {data,error}=await db.from("buyer_wallet_topups")
+  const {data:initial,error}=await db.from("buyer_wallet_topups")
+    .select("id,user_id,environment,provider,amount_cents,charge_amount_cents,status,expires_at,created_at,paid_at,provider_event_id,receipt_id,method,provider_payment_id,provider_reference,checkout_url")
+    .eq("id",id).eq("user_id",userId).eq("provider","kobara").maybeSingle();
+  if(error||!initial)return out({error:"Recharge introuvable."},404,req.headers.get("origin"));
+
+  const createdAt=Date.parse(String(initial.created_at??""));
+  const timedOut=Number.isFinite(createdAt)&&Date.now()-createdAt>=WALLET_TOPUP_TIMEOUT_MS;
+  if(timedOut&&["created","pending","review"].includes(String(initial.status))&&initial.provider_payment_id&&!initial.paid_at&&!initial.provider_event_id){
+    try{
+      const c=await config("live");
+      const response=await fetch(c.base+"/payments/"+encodeURIComponent(String(initial.provider_payment_id)),{
+        method:"GET",
+        headers:{Authorization:"Bearer "+c.api,Accept:"application/json"},
+        signal:AbortSignal.timeout(10000)
+      });
+      if(response.ok){
+        const raw=await response.json().catch(()=>({}));
+        const payment=raw?.data&&typeof raw.data==="object"?raw.data:raw;
+        const amountCents=moneyCents(payment?.amount);
+        const metadata=payment?.metadata??{};
+        const paymentMethod=String(payment?.payment_method??payment?.provider??"").toLowerCase();
+        const matches=String(payment?.id??"")===String(initial.provider_payment_id)
+          &&String(payment?.currency??"").toUpperCase()==="HTG"
+          &&String(payment?.environment??"").toLowerCase()==="live"
+          &&amountCents===Number(initial.charge_amount_cents)
+          &&String(metadata?.valex_buyer_wallet_topup_id??"")===String(initial.id)
+          &&(!paymentMethod||paymentMethod.startsWith(String(initial.method)));
+        if(matches){
+          const paymentStatus=String(payment?.status??"").toLowerCase();
+          const eventType=paymentStatus==="succeeded"?"payment.succeeded":
+            paymentStatus==="failed"?"payment.failed":
+            paymentStatus==="expired"?"payment.expired":"";
+          if(eventType){
+            const providerFee=moneyCents(payment?.fee_amount);
+            const providerNet=moneyCents(payment?.net_amount);
+            const {error:settleError}=await db.rpc("buyer_wallet_topup_settle_with_receipt",{
+              p_topup_id:initial.id,
+              p_environment:"live",
+              p_event_id:"kobara-status-read:"+String(initial.provider_payment_id)+":"+paymentStatus,
+              p_event_type:eventType,
+              p_payment_id:String(initial.provider_payment_id),
+              p_reference:String(payment?.reference??payment?.kobara_reference??initial.provider_reference??""),
+              p_method:String(initial.method),
+              p_amount_cents:amountCents,
+              p_provider:"kobara",
+              p_provider_currency:"HTG",
+              p_provider_amount_minor:amountCents,
+              p_provider_fee_minor:providerFee,
+              p_provider_net_minor:providerNet
+            });
+            if(settleError){
+              console.error("KOBARA_WALLET_TOPUP_STATUS_SETTLEMENT_FAILED",JSON.stringify({topup_id:initial.id,status:paymentStatus}));
+            }
+          }else if(paymentStatus==="pending"||paymentStatus==="refunded"){
+            console.info("KOBARA_WALLET_TOPUP_TIMEOUT_PROVIDER_UNRESOLVED",JSON.stringify({topup_id:initial.id,provider_status:paymentStatus}));
+          }else{
+            console.warn("KOBARA_WALLET_TOPUP_STATUS_UNKNOWN",JSON.stringify({topup_id:initial.id,provider_status:paymentStatus||null}));
+          }
+        }else{
+          console.warn("KOBARA_WALLET_TOPUP_STATUS_MISMATCH",JSON.stringify({
+            topup_id:initial.id,
+            has_id:Boolean(payment?.id),
+            amount_match:amountCents===Number(initial.charge_amount_cents),
+            currency:payment?.currency??null,
+            environment:payment?.environment??null,
+            metadata_match:String(metadata?.valex_buyer_wallet_topup_id??"")===String(initial.id)
+          }));
+        }
+      }else{
+        console.warn("KOBARA_WALLET_TOPUP_STATUS_READ_REJECTED",JSON.stringify({topup_id:initial.id,http_status:response.status}));
+      }
+    }catch(error){
+      console.warn("KOBARA_WALLET_TOPUP_STATUS_READ_UNAVAILABLE",JSON.stringify({topup_id:initial.id,message:error instanceof Error?error.message:"provider_status_unavailable"}));
+    }
+  }
+
+  const {data:latest,error:latestError}=await db.from("buyer_wallet_topups")
     .select("id,amount_cents,status,expires_at,created_at,paid_at,provider_event_id,receipt_id,method,provider_payment_id,provider_reference,checkout_url")
     .eq("id",id).eq("user_id",userId).maybeSingle();
-  if(error||!data)return out({error:"Recharge introuvable."},404,req.headers.get("origin"));
-
-  // A local timer is not proof of payment failure or expiry. Pending/review attempts
-  // stay open until a verified provider webhook records payment.failed/expired/succeeded.
+  if(latestError||!latest)return out({error:"Impossible de relire le statut de la recharge."},503,req.headers.get("origin"));
   const {data:wallet}=await db.rpc("my_buyer_wallet");
-  return out({...data,paid:data.status==="paid",wallet},200,req.headers.get("origin"));
+  const stillActive=["created","pending","review"].includes(String(latest.status));
+  const timedOutForDisplay=stillActive&&Number.isFinite(createdAt)&&Date.now()-createdAt>=WALLET_TOPUP_TIMEOUT_MS;
+  return out({...latest,paid:latest.status==="paid",display_status:timedOutForDisplay?"failed":latest.status,timeout_seconds:180,wallet},200,req.headers.get("origin"));
 }
 
 async function adPaymentCreate(req:Request,b:Record<string,unknown>,userId:string) {
