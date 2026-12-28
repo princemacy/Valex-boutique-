@@ -146,7 +146,22 @@ async function loadProviderState() {
 
 async function getChain(type: "audio" | "video", afterPriority = 0) {
   const [state, secrets] = await Promise.all([loadProviderState(), loadSecrets()]);
-  return { secrets, state, chain: selectProviderChain({ ...state, secrets, callType: type, afterPriority }) };
+  const cloudflareCandidate = state.settings.some((row: any) =>
+    row.provider_id === "cloudflare_realtimekit" &&
+    row.enabled === true &&
+    Number(row.priority) > Number(afterPriority || 0)
+  );
+  const audioPreset = type === "audio" && cloudflareCandidate
+    ? await cloudflareAudioPresetStatus(secrets)
+    : null;
+  const chain = selectProviderChain({
+    ...state,
+    secrets,
+    callType: type,
+    afterPriority,
+    cloudflareAudioPresetVerified: type !== "audio" || audioPreset?.valid === true,
+  });
+  return { secrets, state, chain, audioPreset };
 }
 
 function liveKitHost(value: string) {
@@ -734,18 +749,26 @@ async function qgSnapshot(actor: Actor) {
   ]);
   if (error || !rpcData) throw new Error("qg_call_snapshot_unavailable");
   const data: any = rpcData;
+  const audioPreset = await cloudflareAudioPresetStatus(secrets);
   return {
     ...data,
-    providers: (data.providers || []).map((row: any) => ({
-      ...row,
-      credentials_ready_audio: providerCredentialsReady(row.provider_id, secrets, "audio"),
-      credentials_ready_video: providerCredentialsReady(row.provider_id, secrets, "video"),
-      credentials_ready: providerCredentialsReady(row.provider_id, secrets, "video") ||
-        providerCredentialsReady(row.provider_id, secrets, "audio"),
-      audio_preset_required: row.provider_id === "cloudflare_realtimekit",
-      paid_calls_enabled: false,
-      monthly_spend_cap_usd: 0,
-    })),
+    providers: (data.providers || []).map((row: any) => {
+      const audioCredentials = providerCredentialsReady(row.provider_id, secrets, "audio");
+      const audioReady = row.provider_id === "cloudflare_realtimekit"
+        ? audioCredentials && audioPreset.valid
+        : audioCredentials;
+      return {
+        ...row,
+        credentials_ready_audio: audioReady,
+        credentials_ready_video: providerCredentialsReady(row.provider_id, secrets, "video"),
+        credentials_ready: providerCredentialsReady(row.provider_id, secrets, "video") || audioReady,
+        audio_preset_required: row.provider_id === "cloudflare_realtimekit",
+        audio_preset_status: row.provider_id === "cloudflare_realtimekit" ? audioPreset.status : "not_applicable",
+        audio_preset_view_type: row.provider_id === "cloudflare_realtimekit" ? audioPreset.view_type : null,
+        paid_calls_enabled: false,
+        monthly_spend_cap_usd: 0,
+      };
+    }),
   };
 }
 
