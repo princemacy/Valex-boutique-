@@ -17,44 +17,6 @@
   const VIDEO_LIBRARY_LOAD_TIMEOUT_MS = 12000;
   const VIDEO_MANUAL_RETRY_TIMEOUT_MS = 135000;
   const videoManualRetryInFlight = new Set();
-  function installVideoModerationStorageGuard() {
-    const client = getSupabase();
-    const functionsClient = client && client.functions;
-    if (!functionsClient || typeof functionsClient.invoke !== "function") return false;
-    if (functionsClient.__valexVideoR2GuardInstalled === true) return true;
-    const originalInvoke = functionsClient.invoke.bind(functionsClient);
-    const guardedInvoke = async function (functionName, options) {
-      const postId = functionName === "valex-auto-moderate" && options && options.body && options.body.postId;
-      if (!postId) return originalInvoke(functionName, options);
-      const id = String(postId);
-      const cooldownKey = "valex_video_recovery_at:" + id;
-      const clearRecoveryCooldown = () => { try { sessionStorage.removeItem(cooldownKey); } catch (_) {} };
-      try {
-        if (typeof window.VAlexVideoUploadStatus !== "function") throw new Error("R2 upload status helper is unavailable");
-        const uploadState = await window.VAlexVideoUploadStatus(id);
-        if (!uploadState || uploadState.uploaded !== true) {
-          clearRecoveryCooldown();
-          return { data: { status: "quarantined", published: false, code: "video_upload_not_confirmed", reason: "Le fichier vidéo n’est pas encore confirmé dans le stockage privé. La modération n’a pas été lancée." }, error: null };
-        }
-      } catch (error) {
-        clearRecoveryCooldown();
-        console.warn("[VAlex] modération bloquée : confirmation R2 indisponible", id, error);
-        return { data: { status: "quarantined", published: false, code: "video_upload_status_unavailable", reason: "Le stockage privé n’a pas pu confirmer le fichier. La vidéo reste privée et la modération n’a pas été lancée." }, error: null };
-      }
-      return originalInvoke(functionName, options);
-    };
-    try {
-      Object.defineProperty(functionsClient, "invoke", { value: guardedInvoke, configurable: true, writable: true });
-      Object.defineProperty(functionsClient, "__valexVideoR2GuardInstalled", { value: true, configurable: false });
-      return functionsClient.invoke === guardedInvoke;
-    } catch (error) {
-      console.error("[VAlex] impossible d’installer le verrou de stockage vidéo", error);
-      return false;
-    }
-  }
-  const videoModerationStorageGuardInstalled = installVideoModerationStorageGuard();
-  if (!videoModerationStorageGuardInstalled) console.error("[VAlex] verrou de stockage vidéo inactif : les contrôles automatiques doivent rester bloqués.");
-
   function withLibraryDeadline(promise) {
     let timeoutId = null;
     const timeout = new Promise((_, reject) => { timeoutId = window.setTimeout(() => { const error = new Error("La bibliothèque vidéo met trop de temps à répondre."); error.code = "library_timeout"; reject(error); }, VIDEO_LIBRARY_LOAD_TIMEOUT_MS); });
