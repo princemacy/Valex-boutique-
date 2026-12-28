@@ -328,12 +328,19 @@ begin
     for update of m
   loop
     if v_message.sender_id = v_user then
-      if v_message.sender_device_id is null then
+      if v_message.sender_device_id is null or not exists (
+        select 1
+        from private.chat_devices existing_sender_device
+        where existing_sender_device.user_id = v_user
+          and existing_sender_device.device_id = v_message.sender_device_id
+          and existing_sender_device.revoked_at is null
+          and existing_sender_device.last_seen_at >= now() - interval '90 days'
+      ) then
         update public.chat_messages
         set sender_device_id = p_device_id
         where id = v_message.id
-          and sender_device_id is null;
-        v_message.sender_device_id := p_device_id;
+          and sender_id = v_user
+        returning sender_device_id into v_message.sender_device_id;
       end if;
 
       if v_message.sender_device_id = p_device_id then
