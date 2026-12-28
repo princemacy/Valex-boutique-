@@ -53,6 +53,14 @@ BEGIN
      OR has_function_privilege('authenticated','public.call_service_account_usage(uuid,uuid)','EXECUTE') THEN
     RAISE EXCEPTION 'Usage metering must be server-only';
   END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid='public.call_provider_events'::regclass
+      AND conname='call_provider_events_event_type_check'
+      AND pg_get_constraintdef(oid) LIKE '%call_push_dispatch_failed%'
+  ) THEN
+    RAISE EXCEPTION 'Call notification diagnostic event types are missing';
+  END IF;
   IF NOT has_function_privilege('authenticated','public.admin_call_provider_ops(text,text,boolean,smallint,numeric)','EXECUTE')
      OR has_function_privilege('anon','public.admin_call_provider_ops(text,text,boolean,smallint,numeric)','EXECUTE') THEN
     RAISE EXCEPTION 'QG controls must be limited to authenticated admin sessions';
