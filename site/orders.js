@@ -6,7 +6,8 @@
 //
 // Aucune liberation ni aucun remboursement n'est declenche ici : ces decisions
 // restent serveur et humaines.
-import "./payment-receipt.js";
+import "./payment-receipt.js?v=20261227-receipt2";
+import "./checkout-payment-method.js";
 import {
   FULFILLMENT_LABELS,
   FULFILLMENT_STATES,

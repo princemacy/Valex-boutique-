@@ -85,17 +85,19 @@ test("Tranzak processing fees remain configurable and reflect the published base
   assert.match(edge, /tranzak_natcash_min_fee_cents/);
 });
 
-test("order checkout pays from the wallet and never opens a provider session", () => {
+test("order checkout supports VAlex wallet and direct NatCash through Kobara", () => {
   const start = checkout.indexOf("V.checkout = async function");
   const end = checkout.indexOf("V.paymentReturn = async function", start);
   const ui = checkout.slice(start, end);
   assert.ok(ui.includes('sb.rpc("wallet_checkout"'));
   assert.ok(ui.includes('sb.rpc("my_buyer_wallet")'));
-  assert.ok(!ui.includes("checkout_place_order_group"));
-  assert.ok(!ui.includes("data-va-provider-selector"));
-  assert.ok(!ui.includes('name="va-payment-method"'));
-  assert.ok(ui.includes('go("#/portefeuille")'), "solde insuffisant : renvoie vers la recharge");
-  assert.ok(checkout.includes('owned && owned.provider === "tranzak" ? "valex-tranzak" : "valex-kobara"'), "le retour de paiement garde les anciennes sessions lisibles");
+  assert.ok(ui.includes('name="valex-checkout-method" value="wallet"'));
+  assert.ok(ui.includes('name="valex-checkout-method" value="natcash"'));
+  assert.ok(ui.includes('sb.rpc("checkout_place_order_group_v2"'));
+  assert.ok(ui.includes('p_method: "natcash"'));
+  assert.ok(ui.includes('p_provider: "kobara"'));
+  assert.ok(ui.includes('go("#/portefeuille")'), "solde insuffisant : renvoie vers le portefeuille");
+  assert.ok(checkout.includes('owned && owned.provider === "tranzak" ? "valex-tranzak" : "valex-kobara"'), "les anciennes sessions restent lisibles");
 });
 test("public checkout never names payment providers and shows a timed animated wait state", () => {
   const start=checkout.indexOf("V.checkout = async function");

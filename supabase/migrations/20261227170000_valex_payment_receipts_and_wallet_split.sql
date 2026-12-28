@@ -1177,7 +1177,7 @@ BEGIN
   WHERE idempotency_key = 'buyer-wallet-post:kobara-topup:' || t.id::text;
 
   v_label := CASE t.method
-    WHEN 'card' THEN 'Carte bancaire · Mastercard'
+    WHEN 'card' THEN 'Carte bancaire via Kobara'
     WHEN 'natcash' THEN 'NatCash'
     ELSE 'MonCash'
   END;
@@ -1610,16 +1610,18 @@ BEGIN
     COALESCE(SUM((e.value->>'subtotal_cents')::bigint),0),
     COALESCE(SUM((e.value->>'discount_cents')::bigint),0),
     COALESCE(SUM((e.value->>'shipping_cents')::bigint),0),
-    COALESCE(SUM(COALESCE(o.commission_cents,0)),0),
-    COALESCE(SUM(o.total_cents-h.amount_cents-COALESCE(o.commission_cents,0)),0),
+    COALESCE(SUM(CASE WHEN o.delivered_by='valex' THEN COALESCE(o.commission_cents,0) ELSE 0 END),0),
+    COALESCE(SUM(o.total_cents-h.amount_cents-
+      CASE WHEN o.delivered_by='valex' THEN COALESCE(o.commission_cents,0) ELSE 0 END),0),
     COALESCE(SUM(h.amount_cents),0)
   INTO v_subtotal,v_discount,v_shipping,v_valex_fee,v_provider_fee,v_seller_blocked
   FROM jsonb_array_elements(v_snapshot) e
   JOIN public.orders o ON o.id=(e.value->>'order_id')::uuid
   JOIN public.wallet_holds h ON h.order_id=o.id;
 
-  IF v_seller_blocked+v_valex_fee+v_provider_fee<>g.amount_cents THEN
-    RAISE EXCEPTION 'Répartition du reçu NatCash incohérente avec le paiement.';
+  IF v_seller_blocked+v_valex_fee+v_provider_fee<>g.amount_cents
+     OR v_provider_fee<>p_fee_cents THEN
+    RAISE EXCEPTION 'Répartition du reçu NatCash incohérente avec le paiement ou les frais Kobara confirmés.';
   END IF;
 
   SELECT NULLIF(trim(concat_ws(' ',p.first_name,p.last_name)),''),
@@ -1659,8 +1661,9 @@ BEGIN
   SELECT COALESCE(jsonb_agg(
     e.value || jsonb_build_object(
       'seller_blocked_cents',h.amount_cents,
-      'platform_fee_cents',COALESCE(o.commission_cents,0),
-      'provider_fee_cents',o.total_cents-h.amount_cents-COALESCE(o.commission_cents,0)
+      'platform_fee_cents',CASE WHEN o.delivered_by='valex' THEN COALESCE(o.commission_cents,0) ELSE 0 END,
+      'provider_fee_cents',o.total_cents-h.amount_cents-
+        CASE WHEN o.delivered_by='valex' THEN COALESCE(o.commission_cents,0) ELSE 0 END
     ) ORDER BY o.created_at,o.id
   ),'[]'::jsonb)
   INTO v_snapshot
@@ -1688,9 +1691,11 @@ BEGIN
   WHERE id=ANY(v_order_ids);
   UPDATE public.wallet_holds h
   SET receipt_id=v_receipt_id,
-      buyer_paid_cents=h.amount_cents+COALESCE(h.platform_fee_cents,o.commission_cents,0)
-        +(o.total_cents-h.amount_cents-COALESCE(o.commission_cents,0)),
-      platform_fee_cents=COALESCE(o.commission_cents,0),
+      buyer_paid_cents=h.amount_cents+
+        CASE WHEN o.delivered_by='valex' THEN COALESCE(o.commission_cents,0) ELSE 0 END+
+        (o.total_cents-h.amount_cents-
+          CASE WHEN o.delivered_by='valex' THEN COALESCE(o.commission_cents,0) ELSE 0 END),
+      platform_fee_cents=CASE WHEN o.delivered_by='valex' THEN COALESCE(o.commission_cents,0) ELSE 0 END,
       ledger_transaction_id=lt.id
   FROM public.orders o
   LEFT JOIN public.ledger_transactions lt

@@ -686,3 +686,62 @@ END;
 $ownership$;
 
 SELECT 'wallet payment receipt migration smoke tests passed' AS result;
+
+
+DO $natcash_card_paths$
+DECLARE
+  v_create text;
+  v_place text;
+  v_receipt text;
+  v_topup text;
+  v_card_setting text;
+BEGIN
+  SELECT pg_get_functiondef('public.checkout_group_create_v2(uuid[],text,text,text)'::regprocedure)
+    INTO v_create;
+  SELECT pg_get_functiondef('public.checkout_place_order_group_v2(jsonb,uuid,text,text,text)'::regprocedure)
+    INTO v_place;
+
+  IF position('p_provider=''kobara'' and p_method<>''moncash''' IN v_create) > 0
+     OR position('p_provider=''kobara'' and p_method<>''moncash''' IN v_place) > 0 THEN
+    RAISE EXCEPTION 'NatCash is still blocked for Kobara in a checkout creation function.';
+  END IF;
+
+  IF position('p_method not in (''moncash'',''natcash'')' IN v_create) = 0
+     OR position('p_method not in (''moncash'',''natcash'')' IN v_place) = 0 THEN
+    RAISE EXCEPTION 'Checkout creation no longer validates the local payment methods.';
+  END IF;
+
+  IF to_regprocedure('public.checkout_group_settle_with_receipt(uuid,text,text,text,text,text,text,text,bigint,bigint,bigint)') IS NULL
+     OR to_regprocedure('public.wallet_payment_receipt_group_get(uuid)') IS NULL
+     OR to_regprocedure('public.buyer_wallet_topup_settle_card(uuid,text,text,text,text,text,text,bigint,bigint,bigint,bigint,numeric)') IS NULL THEN
+    RAISE EXCEPTION 'NatCash or card receipt settlement functions are missing.';
+  END IF;
+
+  SELECT pg_get_functiondef('public.wallet_payment_receipt_get(uuid)'::regprocedure)
+    INTO v_receipt;
+  SELECT pg_get_functiondef('public.buyer_wallet_topup_settle_card(uuid,text,text,text,text,text,text,bigint,bigint,bigint,bigint,numeric)'::regprocedure)
+    INTO v_topup;
+
+  IF position('r.buyer_id <> me' IN v_receipt) = 0
+     OR position('p_original_quote_cents' IN v_topup) = 0
+     OR position('p_exchange_rate_htg_per_usd' IN v_topup) = 0 THEN
+    RAISE EXCEPTION 'Receipt ownership or card settlement quote checks are missing.';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid='public.buyer_wallet_topups'::regclass
+      AND conname='buyer_wallet_topups_method_check'
+      AND pg_get_constraintdef(oid) LIKE '%card%'
+  ) THEN
+    RAISE EXCEPTION 'The card top-up method is not allowed by the table constraint.';
+  END IF;
+
+  SELECT value INTO v_card_setting
+  FROM public.app_settings
+  WHERE key='kobara_card_enabled';
+  IF COALESCE(v_card_setting,'off') <> 'off' THEN
+    RAISE EXCEPTION 'Kobara card top-ups must remain disabled until merchant activation.';
+  END IF;
+END;
+$natcash_card_paths$;

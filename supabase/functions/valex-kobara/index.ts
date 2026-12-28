@@ -67,7 +67,7 @@ function moncashSessionExpired(checkoutUrl:unknown, nowMs=Date.now()): boolean {
   } catch { return true; }
 }
 function paymentRedirectUrl(payment:any): string {
-  // Kobara's MonCash response uses payment_url. Prefer it, then accept documented aliases.
+  // Kobara can return payment_url (NatCash) or checkout_url (MonCash). Use the exact hosted URL returned.
   const candidates=[payment?.payment_url,payment?.checkout_url,payment?.url,payment?.paymentUrl];
   for(const candidate of candidates)
     if(typeof candidate==="string"&&validKobaraCheckoutUrl(candidate))return candidate;
@@ -213,10 +213,10 @@ async function create(req:Request,b:Record<string,unknown>,userId:string) {
   });
   const raw=await result.json().catch(()=>({}));
   const payment=(raw as any)?.data??{};
-  const checkout=typeof payment.checkout_url==="string"?payment.checkout_url:"";
-  let validCheckout=false;
-  try { const u=new URL(checkout); validCheckout=u.protocol==="https:"&&["pay.kobara.app"].includes(u.hostname); } catch {}
-  if(!result.ok||!payment.id||!validCheckout)
+  // NatCash renvoie payment_url ; les autres alias sont acceptés uniquement
+  // s'ils passent la même liste blanche HTTPS stricte.
+  const checkout=paymentRedirectUrl(payment);
+  if(!result.ok||!payment.id||!checkout)
     return out({error:"Le service de paiement n’a pas pu créer la session. Réessayez ou contactez l’assistance.",provider_status:result.status},502,req.headers.get("origin"));
   const {error:saveError}=await db.from("checkout_groups").update({
     provider_payment_id:String(payment.id),provider_reference:payment.reference?String(payment.reference):null,
@@ -235,13 +235,17 @@ async function status(req:Request,b:Record<string,unknown>,userId:string) {
 
 async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:string) {
   const amountCents=moneyCents(b.amount_gds);
-  const method=String(b.method??"moncash") as TopupMethod;
+  // Les nouvelles recharges VAlex passent par la carte bancaire uniquement.
+  // Les anciennes recharges MonCash/NatCash restent réglables par leurs webhooks.
+  const method=String(b.method??"card") as TopupMethod;
   // Compatibilité temporaire : l’ancienne interface ne transmettait pas encore de clé.
   // Une même recharge utilisateur/montant/moyen réutilise la même clé pendant 30 minutes.
   const requestedKey=String(b.idempotency_key??"").trim();
   let idempotencyKey=requestedKey||("legacy-"+userId+"-"+String(amountCents??0)+"-"+method+"-"+String(Math.floor(Date.now()/1800000)));
-  if(amountCents===null||amountCents<10000||amountCents>100000000||!["moncash","natcash","card"].includes(method))
+  if(amountCents===null||amountCents<10000||amountCents>100000000)
     return out({error:"Recharge invalide. Montant autorisé : 100 à 1 000 000 HTG."},422,req.headers.get("origin"));
+  if(method!=="card")
+    return out({error:"Les nouvelles recharges de la Carte VAlex se font par carte bancaire via le formulaire sécurisé Kobara (Mastercard lorsque ce réseau est activé sur le compte)."},400,req.headers.get("origin"));
   if(method==="card"){
     const {data:cardFlag,error:cardFlagError}=await db.from("app_settings").select("value").eq("key","kobara_card_enabled").maybeSingle();
     if(cardFlagError||cardFlag?.value!=="on")
