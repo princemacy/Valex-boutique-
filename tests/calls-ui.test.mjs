@@ -10,6 +10,9 @@ const sw = read("../site/sw.js");
 const headers = read("../site/_headers");
 const worker = read("../site/_worker.js");
 const edge = read("../supabase/functions/valex-calls/index.ts");
+const callsSchema = read("../supabase/migrations/20261228062818_chat_calls_provider_failover_20261227.sql");
+const callsQuota = read("../supabase/migrations/20261228062822_chat_calls_quota_hardening_20261227.sql");
+const notificationRealtime = read("../supabase/migrations/20261228062825_call_notification_realtime_20261227.sql");
 
 test("les appels apparaissent uniquement dans une conversation directe acceptée et non bloquée", () => {
   assert.match(chat, /thread\.kind === "direct" && other && !blocked && !blockCheckFailed && !isRequest/);
@@ -165,3 +168,35 @@ test("les résumés système ont un style dédié, et restent hors des menus de 
   assert.match(css, /\.vchat2-message\.system/);
   assert.match(css, /\.vchat2-system-event/);
 });
+
+test("les migrations d’appels gardent RLS et accès service_role uniquement, sans activer les dépenses", () => {
+  for (const table of [
+    "call_provider_settings",
+    "call_sessions",
+    "call_participants",
+    "call_usage_monthly",
+  ]) {
+    assert.match(callsSchema, new RegExp("ALTER TABLE public\\." + table + " ENABLE ROW LEVEL SECURITY", "i"));
+  }
+  assert.match(callsSchema, /REVOKE ALL ON TABLE public\.call_provider_settings, public\.call_sessions/);
+  assert.match(callsSchema, /GRANT ALL ON TABLE public\.call_provider_settings, public\.call_sessions,[\s\S]*?TO service_role/);
+  assert.match(callsSchema, /paid_calls_enabled boolean not null default false/i);
+  assert.match(callsSchema, /monthly_spend_cap_usd numeric\(12,2\) not null default 0/i);
+  assert.match(callsSchema, /'cloudflare_realtimekit'[\s\S]*false, 0/);
+  assert.match(callsSchema, /'livekit'[\s\S]*false, 0/);
+  assert.match(callsSchema, /'agora'[\s\S]*false, 0/);
+  assert.match(callsSchema, /'daily'[\s\S]*false, 0/);
+  assert.match(callsQuota, /ALTER TABLE public\.call_provider_events ENABLE ROW LEVEL SECURITY/);
+  assert.match(callsQuota, /REVOKE ALL ON TABLE public\.call_provider_events FROM public, anon, authenticated/i);
+  assert.match(callsQuota, /GRANT ALL ON TABLE public\.call_provider_events TO service_role/i);
+  assert.match(callsQuota, /call_sessions_single_active_participant/);
+  assert.doesNotMatch(callsSchema + callsQuota, /GRANT (?:SELECT|INSERT|UPDATE|DELETE|ALL)[^;]* TO (?:anon|authenticated)/i);
+});
+
+test("la migration Realtime publie les notifications uniquement après vérification et sans toucher à leur RLS", () => {
+  assert.match(notificationRealtime, /IF EXISTS \(SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime'\)/);
+  assert.match(notificationRealtime, /NOT EXISTS \([\s\S]*tablename = 'notifications'/);
+  assert.match(notificationRealtime, /ALTER PUBLICATION supabase_realtime ADD TABLE public\.notifications/i);
+  assert.doesNotMatch(notificationRealtime, /DISABLE ROW LEVEL SECURITY|DROP POLICY|CREATE POLICY|GRANT .*notifications/i);
+});
+
