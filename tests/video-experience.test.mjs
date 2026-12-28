@@ -73,10 +73,10 @@ test("new video assets are linked and included in the new PWA cache", () => {
   const html = read("site/index.html");
   const sw = read("site/sw.js");
   const worker = read("site/_worker.js");
-  assert.match(html, /video-experience\.js\?v=20261228-video-r2-guard2/);
+  assert.match(html, /video-experience\.js\?v=20261228-video-route-race3/);
   assert.match(html, /video-experience\.css\?v=20261228-video-library-recovery1/);
   assert.match(sw, /valex-static-v115/);
-  assert.match(sw, /video-experience\.js\?v=20261228-video-r2-guard2/);
+  assert.match(sw, /video-experience\.js\?v=20261228-video-route-race3/);
   assert.match(worker, /valex-static-v115/);
   assert.match(worker, /video-experience\.css\?v=20261228-video-library-recovery1/);
 });
@@ -151,7 +151,7 @@ test("la reprise vidéo vérifie le stockage privé et réutilise la même publi
   assert.match(uploader, /VAlexVideoDraftStore\.remove\(String\(id\)\)/);
   assert.match(js, /retryVideoPost/);
   assert.match(js, /Choisir le fichier original/);
-  assert.match(html, /video-experience\.js\?v=20261228-video-r2-guard2/);
+  assert.match(html, /video-experience\.js\?v=20261228-video-route-race3/);
 });
 
 test("les notes de modération sont échappées et la reprise est limitée au contrôle technique", () => {
@@ -174,4 +174,13 @@ test("la modération des publications vérifie R2 avant l’appel à la fonction
   assert.ok(failClosed > statusCheck && invoke > failClosed, "the Edge Function must run only after the R2 check");
   assert.match(html, /sessionStorage\.removeItem\("valex_video_recovery_at:"\+postId\)/);
   assert.doesNotMatch(read("site/video-experience.js"), /installVideoModerationStorageGuard/);
+});
+
+
+test("un chargement direct de #/videos/waiting après le routeur remonte la bibliothèque vidéo", () => {
+  const js = read("site/video-experience.js");
+  assert.match(js, /initialLibraryRoute = location\.hash\.match/);
+  assert.match(js, /window\.__VALEX_LAST_ROUTE_HASH__ === location\.hash/);
+  assert.match(js, /!SELECT\("#videoLibraryRoot"\)/);
+  assert.match(js, /V\.feed\(initialLibraryRoute\[1\]\)/);
 });
