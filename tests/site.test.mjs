@@ -1645,7 +1645,7 @@ test("VAlex uses NatCash for orders and secure card checkout for wallet top-ups"
   const wallet = site("buyer-wallet.js");
   const page = site("buyer-wallet.html");
   const orderCreateStart = edge.indexOf("async function create(req:Request");
-  const orderCreateEnd = edge.indexOf("async function status(req:Request)", orderCreateStart);
+  const orderCreateEnd = edge.indexOf("async function status(req:Request", orderCreateStart);
   const orderCreate = edge.slice(orderCreateStart, orderCreateEnd);
   assert.ok(orderCreateStart >= 0 && orderCreateEnd > orderCreateStart);
   assert.match(orderCreate, /!\["moncash","natcash"\]\.includes\(method\)/);
