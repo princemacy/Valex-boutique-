@@ -201,7 +201,7 @@ function mountVAlexAIHub() {
       input.placeholder = "Écrivez votre message…";
     }
     if (photo) photo.disabled = false;
-    if (mic) mic.disabled = !state.authenticated || state.busy || (state.voiceBusy && !state.voice) || Boolean(selectedAssistant()?.photo);
+    if (mic) mic.disabled = !state.authenticated || state.busy || state.voiceBusy || Boolean(selectedAssistant()?.photo);
     if (send) send.disabled = state.busy || !(input?.value.trim() || state.photoData);
   };
   const selectedAssistant = () => ASSISTANTS.find((a) => a.id === state.selected) || ASSISTANTS[0];
@@ -409,7 +409,7 @@ function mountVAlexAIHub() {
     button.setAttribute("aria-label", active ? "Terminer la dictée vocale" : "Démarrer la dictée vocale");
     button.title = active
       ? "Terminer la dictée"
-      : "Dictée française · 1 crédit réservé par tranche de 60 secondes";
+      : "VAlex Pro : quota vocal inclus si disponible. Sinon 1 crédit par dictée de 60 secondes. Réponse IA au tarif habituel.";
     button.innerHTML = active ? ICONS.micStop : ICONS.mic;
   }
 
@@ -714,7 +714,9 @@ function mountVAlexAIHub() {
       state.voiceBusy = false;
       setVoiceButtonActive(true);
       setComposerAvailability(state.authenticated);
-      setStatus("Parlez maintenant en français. Une seconde de silence termine la dictée.");
+      setStatus(data.pro_quota_reserved
+        ? "Quota vocal VAlex Pro réservé. Parlez maintenant en français (60 secondes maximum)."
+        : "1 crédit vocal réservé. La réponse IA reste facturée au tarif habituel. Parlez en français (60 secondes maximum).");
     } catch (error) {
       if (voice) {
         voice.cancelled = true;
@@ -780,6 +782,7 @@ function mountVAlexAIHub() {
     fresh.addEventListener("click", () => {
       state.current = null;
       state.messages = [];
+      state.ephemeralMessages = [];
       state.ticketId = null;
       clearPhoto();
       closePops();
@@ -819,6 +822,7 @@ function mountVAlexAIHub() {
           if (error) throw error;
           state.current = conversation;
           state.messages = data || [];
+          state.ephemeralMessages = [];
           applyConversationAssistant(conversation);
           await enableAssistantSwitching(conversation);
           clearPhoto();
@@ -1351,6 +1355,10 @@ function mountVAlexAIHub() {
 
   async function sendMessage(text) {
     if (state.busy) return;
+    if (state.voice || state.voiceBusy) {
+      setStatus("Terminez ou annulez la dictée avant d’envoyer un autre message.", true);
+      return;
+    }
     const value = String(text || "").trim();
     const assistant = selectedAssistant();
     if (!value && !state.photoData) return;
