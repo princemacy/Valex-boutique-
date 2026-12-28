@@ -27,6 +27,9 @@ CREATE TABLE IF NOT EXISTS public.ai_voice_sessions (
 CREATE INDEX IF NOT EXISTS ai_voice_sessions_user_status_expiry_idx
   ON public.ai_voice_sessions (user_id, status, expires_at);
 
+CREATE INDEX IF NOT EXISTS ai_voice_sessions_created_at_idx
+  ON public.ai_voice_sessions (created_at);
+
 CREATE UNIQUE INDEX IF NOT EXISTS ai_voice_sessions_one_open_per_user_idx
   ON public.ai_voice_sessions (user_id)
   WHERE status IN ('reserved', 'active');
@@ -202,6 +205,11 @@ BEGIN
   END IF;
 
   PERFORM pg_advisory_xact_lock(hashtextextended(p_user::text || ':voice', 0));
+
+  -- Keep only 30 days of session metadata. Audio and full transcripts are never stored.
+  DELETE FROM public.ai_voice_sessions
+   WHERE created_at < now() - interval '30 days'
+     AND status IN ('completed', 'failed', 'expired');
 
   -- Release abandoned holds before allowing a new session.
   FOR stale IN
