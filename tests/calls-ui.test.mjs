@@ -17,6 +17,7 @@ const callReadRealtime = read("../supabase/migrations/20261228063655_call_sessio
 const callMissedSweep = read("../supabase/migrations/20261228064500_call_missed_sweep.sql");
 const roomCleanupMigration = read("../supabase/migrations/20261228065000_call_room_cleanup_dispatch.sql");
 const callEventTypesMigration = read("../supabase/migrations/20261228065500_call_event_types_hardening.sql");
+const idleCallExpiryMigration = read("../supabase/migrations/20261228070000_expire_idle_call_sessions.sql");
 const roomCleanupEdge = read("../supabase/functions/valex-call-cleanup/index.ts");
 const roomCleanupDeno = read("../supabase/functions/valex-call-cleanup/deno.json");
 
@@ -279,4 +280,16 @@ test("la télémétrie accepte les diagnostics de messages système et de notifi
   assert.match(callEventTypesMigration, /DROP CONSTRAINT IF EXISTS call_provider_events_event_type_check/);
   assert.match(callEventTypesMigration, /ADD CONSTRAINT call_provider_events_event_type_check/);
   assert.doesNotMatch(callEventTypesMigration, /GRANT .*call_provider_events|DISABLE ROW LEVEL SECURITY/);
+});
+
+test("les appels acceptés et actifs expirent après leur bail et sont comptabilisés avant fermeture", () => {
+  assert.match(idleCallExpiryMigration, /status IN \('accepted','active','switching'\)[\s\S]*expires_at <= v_now/i);
+  assert.match(idleCallExpiryMigration, /public\.call_service_account_usage\(v_call\.id, v_call\.created_by\)/);
+  assert.match(idleCallExpiryMigration, /status = 'ended'[\s\S]*call_session_expired/);
+  assert.match(idleCallExpiryMigration, /UPDATE public\.call_participants[\s\S]*left_at = v_now/);
+  assert.match(idleCallExpiryMigration, /INSERT INTO public\.chat_messages/);
+  assert.match(idleCallExpiryMigration, /UPDATE public\.chat_threads[\s\S]*last_message_id = v_message_id/);
+  assert.match(idleCallExpiryMigration, /call_stale_cleaned'[\s\S]*call_session_expired/);
+  assert.match(idleCallExpiryMigration, /FOR UPDATE SKIP LOCKED/);
+  assert.match(idleCallExpiryMigration, /CONTINUE;[\s\S]*concurrent heartbeat renewed the lease/i);
 });
