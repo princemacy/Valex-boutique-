@@ -371,6 +371,23 @@ async function joinCurrentProvider() {
     else if (credentials.provider_id === "agora") await joinAgora(credentials, activeCall);
     else throw new Error("Fournisseur d’appel inconnu.");
     providerVersion = Number(credentials.provider_session_version || activeCall.provider_session_version);
+
+    // Confirm only after the provider SDK has successfully joined the media
+    // room. Token issuance alone must not start participant-minute accounting.
+    const joined = await api("joined", {
+      call_id: activeCall.id,
+      provider_session_version: providerVersion,
+      provider_participant_id: credentials.participant_id || null,
+    });
+    if (joined.stale_session) {
+      await leaveProvider();
+      activeCall = joined.call;
+      providerVersion = Number(activeCall.provider_session_version);
+      isJoining = false;
+      updateStatus("Basculement automatique", "Un fournisseur a changé pendant la connexion.");
+      return await joinCurrentProvider();
+    }
+    if (joined.call) activeCall = joined.call;
     updateStatus("Appel connecté", "Votre appel est en cours. Terminez-le pour fermer la session.");
     renderControls("active");
   } catch (error) {
@@ -538,6 +555,7 @@ async function acceptIncoming() {
 async function declineIncoming() {
   if (!activeCall) return;
   const id = activeCall.id;
+  clearCallTimers();
   try { await api("decline", { call_id: id }); } catch (_) {}
   activeCall = null;
   incomingCallId = null;
@@ -551,6 +569,9 @@ async function showIncoming(call) {
   isMuted = false;
   isCameraOff = false;
   showOverlay(call, "incoming");
+  // Keep the incoming overlay synchronized if the caller ends or switches
+  // provider before the recipient accepts.
+  startCallTimers();
 }
 
 async function pollIncoming() {
