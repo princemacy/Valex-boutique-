@@ -410,7 +410,7 @@ RESET ROLE;
 -- An expired incoming call must be finalized even when the callee browser is offline.
 INSERT INTO public.chat_threads (id,last_at)
 VALUES
-  ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', now() - interval '5 minutes'),
+  ('77777777-7777-4777-8777-777777777777', now() - interval '5 minutes'),
   ('66666666-6666-4666-8666-666666666666', now() - interval '10 minutes');
 
 INSERT INTO public.call_sessions (
@@ -419,7 +419,7 @@ INSERT INTO public.call_sessions (
 ) VALUES
   (
     'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
-    'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+    '77777777-7777-4777-8777-777777777777',
     '11111111-1111-4111-8111-111111111111',
     '22222222-2222-4222-8222-222222222222',
     'video','ringing',NULL,now() - interval '1 second',now() - interval '61 seconds',
@@ -465,14 +465,14 @@ BEGIN
   END IF;
 
   SELECT * INTO message_row FROM public.chat_messages
-   WHERE thread_id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+   WHERE thread_id='77777777-7777-4777-8777-777777777777'
      AND kind='system';
   IF NOT FOUND OR message_row.body <> 'Appel vidéo manqué' OR NOT message_row.is_auto THEN
     RAISE EXCEPTION 'Missed video call system event was not written';
   END IF;
 
   SELECT * INTO thread_row FROM public.chat_threads
-   WHERE id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+   WHERE id='77777777-7777-4777-8777-777777777777';
   IF thread_row.last_message_id <> message_row.id
      OR thread_row.last_text <> 'Appel vidéo manqué'
      OR thread_row.last_at < message_row.created_at THEN
