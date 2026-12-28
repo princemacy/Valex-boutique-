@@ -7,7 +7,7 @@ const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf
 
 test("shared TikTok-style profile uses one safe summary RPC and hides private activity from visitors", () => {
   const js = read("site/video-experience.js");
-  const migration = read("supabase/migrations/20261227230000_public_profile_summary_rpc.sql");
+  const migration = read("supabase/migrations/20261228035436_public_profile_summary_rpc.sql");
   assert.match(js, /const PROFILE_PAGE_SIZE = 20/);
   assert.match(js, /rpc\("profile_summary", \{ p_identifier: identifier \}\)/);
   assert.match(js, /profile-experience__verified/);
