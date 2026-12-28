@@ -15,7 +15,7 @@ const FIREBASE_WEB_CONFIG = Object.freeze({
 });
 const KEY = "sb_publishable_OVLKYU3-9c-t_3UwY92UzQ_kxd1Z63Q";
 
-const CSP = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' https://js.sentry-cdn.com 'sha256-geLOZNK/zk2IjSBEgcohgXIqrHHg4A4zqSWvTTcXufY=' https://cdn.jsdelivr.net https://kobara.app https://accounts.google.com https://static.cloudflareinsights.com https://www.gstatic.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://amigpgmtbyfobbcjlave.supabase.co https://lh3.googleusercontent.com https://pixabay.com https://cdn.pixabay.com https://*.gstatic.com https://*.googleusercontent.com https://*.aig.cloudflare.com https://*.bria.ai; connect-src 'self' https://o4512573527621632.ingest.us.sentry.io https://*.aig.cloudflare.com https://*.bria.ai https://accounts.google.com https://amigpgmtbyfobbcjlave.supabase.co wss://amigpgmtbyfobbcjlave.supabase.co https://api.kobara.app https://kobara.app https://api.upcitemdb.com https://world.openfoodfacts.org https://world.openbeautyfacts.org https://world.openproductsfacts.org https://nominatim.openstreetmap.org https://overpass-api.de https://firebaseinstallations.googleapis.com https://firebaselogging.googleapis.com https://www.google-analytics.com https://region1.google-analytics.com https://analytics.google.com; media-src 'self' blob: https://amigpgmtbyfobbcjlave.supabase.co; worker-src 'self' blob:; manifest-src 'self'; frame-src 'self' https://accounts.google.com https://kobara.app; upgrade-insecure-requests";
+const CSP = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' https://js.sentry-cdn.com 'sha256-gzYX791K2eQKosMkz+s1nBYHqMD39pBScSinE/Jo3Fg=' https://cdn.jsdelivr.net https://kobara.app https://accounts.google.com https://static.cloudflareinsights.com https://www.gstatic.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://amigpgmtbyfobbcjlave.supabase.co https://lh3.googleusercontent.com https://pixabay.com https://cdn.pixabay.com https://*.gstatic.com https://*.googleusercontent.com https://*.aig.cloudflare.com https://*.bria.ai; connect-src 'self' https://o4512573527621632.ingest.us.sentry.io https://*.aig.cloudflare.com https://*.bria.ai https://accounts.google.com https://amigpgmtbyfobbcjlave.supabase.co wss://amigpgmtbyfobbcjlave.supabase.co https://api.kobara.app https://kobara.app https://api.upcitemdb.com https://world.openfoodfacts.org https://world.openbeautyfacts.org https://world.openproductsfacts.org https://nominatim.openstreetmap.org https://overpass-api.de https://firebaseinstallations.googleapis.com https://firebaselogging.googleapis.com https://www.google-analytics.com https://region1.google-analytics.com https://analytics.google.com; media-src 'self' blob: https://amigpgmtbyfobbcjlave.supabase.co; worker-src 'self' blob:; manifest-src 'self'; frame-src 'self' https://accounts.google.com https://kobara.app; upgrade-insecure-requests";
 const SEC = {
   "content-security-policy": CSP,
   "strict-transport-security": "max-age=31536000; includeSubDomains",
@@ -140,6 +140,9 @@ function cleanLegacySkeletonAppSource(source) {
 }
 function patchMainInlineScript(source){
   if(!source.includes('async checkout()')||!source.includes('let ONLINE_PAY=false'))return source;
+  const hasNativeCheckout = source.includes('let checkoutMethod = "natcash";') &&
+    source.includes('V.checkout = async function ()') &&
+    source.includes('name="valex-checkout-method" value="natcash"');
   source = cleanLegacySkeletonAppSource(source);
   const iconData='data:image/png;base64,';
   const iconAt=source.indexOf(iconData);
@@ -188,6 +191,7 @@ function patchMainInlineScript(source){
   all("const pays=[]; if(pay){ if(pay.cash_on_delivery)pays.push('Espèces à la livraison'); if(pay.moncash)pays.push('MonCash'); if(pay.bank_transfer)pays.push('Virement'); }","const pays=ONLINE_PAY?['MonCash via VAlex']:['Paiement sécurisé VAlex temporairement indisponible'];","product-payment");
 
 
+  if (!hasNativeCheckout) {
   once("async checkout(){\n    topbar('back',{title:'Commander'});","async checkout(){\n    await refreshOnlinePay();\n    topbar('back',{title:'Commander'});","refresh-checkout");
   once("const methods=[]; if(!noCod.length)methods.push('cash'); else { if(p.moncash&&p.moncash_number)methods.push('moncash'); if(p.natcash&&p.natcash_number)methods.push('natcash'); }\n      if(typeof ONLINE_PAY!=='undefined'&&ONLINE_PAY)methods.push('online');","const methods=ONLINE_PAY?['natcash']:[];","central-methods");
   once("const M=s.relay?['moncash','natcash'].filter(m=>s.p[m]&&s.p[m+'_number']).concat(s.methods.includes('online')?['online']:[]):s.methods;","const M=s.methods;","relay-methods");
@@ -208,6 +212,8 @@ function patchMainInlineScript(source){
   if(hi<0||ti<0)throw new Error('missing:checkout-handler');add(hi,ti+"\n      };".length,checkoutHandler,'group-handler');
   const q1=source.indexOf('/* ---------- 2. Paiement en ligne sécurisé VAlex ---------- */'),q2=q1<0?-1:source.indexOf('/* ---------- 3. Image pour le statut WhatsApp ---------- */',q1);
   if(q1<0||q2<0)throw new Error('missing:legacy-payment-block');add(q1,q2,paymentBlock,'kobara-block');
+  }
+
   once("      '<div class=\"search enter\" style=\"margin-top:14px;animation-delay:.1s\">'+ico('search',2)+\n","      '<a class=\"home-ad\" id=\"homeAd\" href=\"#\" hidden aria-label=\"Découvrir\"><img id=\"homeAdImg\" alt=\"\" decoding=\"async\"></a>'+\n      '<div class=\"search enter\" style=\"margin-top:14px;animation-delay:.1s\">'+ico('search',2)+\n","home-ad-slot");
   once("      '<div class=\"sechead\"><h2>Derniers articles</h2><a class=\"more\" href=\"#/explorer\">Tout voir</a></div>'+\n","      '<a class=\"home-ad-link\" href=\"#/publicite\">Découvrir les options publicitaires</a>'+\n      '<div class=\"sechead\"><h2>Derniers articles</h2><a class=\"more\" href=\"#/explorer\">Tout voir</a></div>'+\n","home-ad-entry");
   once("    const q=$('#q'); q.addEventListener('keydown',e=>{if(e.key==='Enter'&&q.value.trim())go('#/recherche/'+encodeURIComponent(q.value.trim()));});\n    const list=await fetchCatalog({limit:12});","    const q=$('#q'); q.addEventListener('keydown',e=>{if(e.key==='Enter'&&q.value.trim())go('#/recherche/'+encodeURIComponent(q.value.trim()));});\n    const homeAd=$('#homeAd');\n    if(homeAd){\n      sb.rpc('ad_home').then(({data,error})=>{\n        if(error||!Array.isArray(data))return;\n        const ad=data.find(row=>row&&row.kind==='paid'&&Number(row.slot_no)>=3&&Number(row.slot_no)<=10&&row.image_path);if(!ad)return;\n        const src=prodImg(ad.image_path);if(!src)return;\n        const image=document.createElement('img');image.alt='';image.decoding='async';image.fetchPriority='high';\n        image.addEventListener('load',()=>{homeAd.hidden=false;},{once:true});\n        image.addEventListener('error',()=>homeAd.remove(),{once:true});\n        image.src=src;homeAd.replaceChildren(image);\n        const target=String(ad.target_url||'').trim();\n        if(target){try{const u=new URL(target,location.origin);if(u.origin===location.origin)homeAd.href=u.href;else homeAd.removeAttribute('href');}catch(_){homeAd.removeAttribute('href');}}\n        else homeAd.removeAttribute('href');\n      }).catch(()=>{});\n    }\n    const list=await fetchCatalog({limit:12});","home-ad-loader");
@@ -250,7 +256,7 @@ function patchMainInlineScript(source){
   if(source.includes("'<img src=\"'+attr(m.src)+'\" alt=\"\">'")) all("'<img src=\"'+attr(m.src)+'\" alt=\"\">'", "'<img src=\"'+attr(m.src)+'\" alt=\"'+attr(p.title||'Image du produit')+'\">'", "descriptive-product-detail-alt");
   edits.sort((x,y)=>x.start-y.start);for(let i=1;i<edits.length;i++)if(edits[i].start<edits[i-1].end)throw new Error('overlap:'+edits[i-1].label+':'+edits[i].label);
   let output='',cursor=0;for(const e of edits){output+=source.slice(cursor,e.start)+e.value;cursor=e.end;}output+=source.slice(cursor);
-  if(output.includes("sb.rpc('place_order'")||output.includes('valex-pay'))throw new Error('legacy-path-remains');
+  if(!hasNativeCheckout&&(output.includes("sb.rpc('place_order'")||output.includes('valex-pay')))throw new Error('legacy-path-remains');
   if(output.includes('transferts directs au vendeur'))throw new Error('old-payment-copy-remains');
   return output;
  }
@@ -279,7 +285,12 @@ function patchProductPublishingUX(source) {
       if(!source.includes(pair[0]))throw new Error("publishing-ui-profile-hint-not-found");
       source=source.split(pair[0]).join(pair[1]);
     } else {
-      if(!source.includes(pair[0]))throw new Error("publishing-ui-source-anchor-not-found:"+i);
+      if(!source.includes(pair[0])){
+        // The newer delivery screen already owns this flow; do not let this
+        // optional legacy enhancement abort all seller-form improvements.
+        if(i===27)continue;
+        throw new Error("publishing-ui-source-anchor-not-found:"+i);
+      }
       source=source.replace(pair[0],()=>pair[1]);
     }
   }

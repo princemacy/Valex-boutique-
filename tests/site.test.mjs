@@ -1235,8 +1235,8 @@ test("les contenus publics et les erreurs de paiement ne révèlent pas les dét
   const html = site("index.html");
   assert.ok(html.includes("const PAY_LABEL={cash:'Espèces à la livraison',moncash:'MonCash',natcash:'NatCash',online:'Portefeuille VAlex'};"));
   assert.match(worker, /PAY_LABEL\[o\.payment_method\]/);
-  assert.match(worker, /const methods=ONLINE_PAY\?\['moncash'\]:\[\]/);
-  assert.match(worker, /if\(method!=='moncash'\)/);
+  assert.match(worker, /const methods=ONLINE_PAY\?\['natcash'\]:\[\]/);
+  assert.match(worker, /if\(method!=='natcash'\)/);
   assert.doesNotMatch(worker, /const methods=ONLINE_PAY\?\['moncash','natcash'\]:\[\]/);
   assert.ok(worker.includes("startKobaraCheckout"));
   assert.ok(worker.includes("valex-kobara"));
@@ -1644,8 +1644,8 @@ test("VAlex uses NatCash for orders and secure card checkout for wallet top-ups"
   const edge = repoFile("supabase/functions/valex-kobara/index.ts");
   const wallet = site("buyer-wallet.js");
   const page = site("buyer-wallet.html");
-  const orderCreateStart = edge.indexOf("async function create(req: Request)");
-  const orderCreateEnd = edge.indexOf("async function status(req: Request)", orderCreateStart);
+  const orderCreateStart = edge.indexOf("async function create(req:Request");
+  const orderCreateEnd = edge.indexOf("async function status(req:Request)", orderCreateStart);
   const orderCreate = edge.slice(orderCreateStart, orderCreateEnd);
   assert.ok(orderCreateStart >= 0 && orderCreateEnd > orderCreateStart);
   assert.match(orderCreate, /!\["moncash","natcash"\]\.includes\(method\)/);
@@ -2113,7 +2113,7 @@ test("les paramètres de livraison sont mis à jour avec le cache public v90", (
 });
 
 
-test("le Worker transforme réellement le checkout actuel et échoue sans revenir au paiement vendeur", () => {
+test("le Worker préserve le checkout NatCash natif sans réécrire l'ancien parcours vendeur", () => {
   const html = site("index.html");
   const worker = site("_worker.js");
   const supabase = html.indexOf("supabase.js");
@@ -2135,17 +2135,23 @@ test("le Worker transforme réellement le checkout actuel et échoue sans reveni
   const transform = new Function("source", definitions + "; return patchMainInlineScript(source);");
   const transformed = transform(inline);
 
-  assert.match(transformed, /checkout_place_order_group/);
-  const transformedCheckoutStart = transformed.indexOf("$('#placeIt').onclick=async");
-  const transformedCheckoutEnd = transformed.indexOf("\n      };", transformedCheckoutStart);
-  const transformedCheckout = transformed.slice(transformedCheckoutStart, transformedCheckoutEnd + 2);
-  assert.match(transformedCheckout, /const provider="kobara"/);
-  assert.ok(transformedCheckout.includes("rpcParams.p_provider") && transformedCheckout.includes("kobara"));
-  assert.match(transformedCheckout, /method!=='moncash'/);
-  assert.doesNotMatch(transformedCheckout, /tranzak/);
+  assert.match(transformed, /let checkoutMethod = "natcash";/);
+  assert.match(transformed, /name="valex-checkout-method" value="natcash"/);
+  const nativeCheckoutStart = transformed.indexOf("V.checkout = async function ()");
+  const nativeCheckoutEnd = transformed.indexOf("V.paymentReturn = async function", nativeCheckoutStart);
+  assert.ok(nativeCheckoutStart >= 0 && nativeCheckoutEnd > nativeCheckoutStart);
+  const nativeCheckout = transformed.slice(nativeCheckoutStart, nativeCheckoutEnd);
+  assert.match(nativeCheckout, /checkout_place_order_group_v2/);
+  assert.match(nativeCheckout, /p_method: "natcash"/);
+  assert.match(nativeCheckout, /p_provider: "kobara"/);
+  assert.match(nativeCheckout, /sb\.functions\.invoke\("valex-kobara"/);
+  assert.doesNotMatch(nativeCheckout, /p_method: "moncash"/);
+  assert.doesNotMatch(nativeCheckout, /sb\.rpc\(['"]place_order['"]/);
+  assert.doesNotMatch(nativeCheckout, /valex-pay/);
+  assert.match(worker, /const methods=ONLINE_PAY\?\['natcash'\]:\[\]/);
+  assert.match(worker, /method!=='natcash'/);
   assert.ok(worker.includes("provider==='tranzak'?'valex-tranzak':'valex-kobara'"));
-  assert.match(transformed, /!ONLINE_PAY\?' disabled':''/);
-  assert.doesNotMatch(transformed, /Envoi direct au numéro/);
+  assert.doesNotMatch(nativeCheckout, /Envoi direct au numéro/);
   assert.match(worker, /console\.error\('\[VALEX checkout patch\]'/);
   assert.match(worker, /throw error;\}try\{value=patchProductPublishingUX/);
 });
