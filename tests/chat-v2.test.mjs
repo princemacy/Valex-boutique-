@@ -6,7 +6,7 @@ const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf
 
 test("Chat V2 est raccordé sans écraser les conversations boutique historiques", () => {
   const html = read("site/index.html");
-  assert.match(html, /import\('\/chat-v2\.js\?v=20261227-message-actions1'\)/);
+  assert.match(html, /import\('\/chat-v2\.js\?v=20261228-local-first1'\)/);
   assert.match(html, /const _valexLegacyInbox=V\.inbox;/);
   assert.match(html, /target==='nouveau'\|\|target==='ajouter'\)return V\.chatV2AddContact\(\)/);
   assert.match(html, /target==='boutique'\)return V\.newMessage\(\)/);
@@ -151,14 +151,18 @@ test("le module garde les envois idempotents et utilise le stockage privé chat-
   assert.match(module, /PGRST204/);
   assert.match(module, /if \(clientMessageId\) row\.client_msg_id = clientMessageId/);
   assert.match(module, /if \(!clientMessageId\) throw inserted\.error/);
-  assert.match(module, /let messageCursorRpcsAvailable = true/);
-  assert.match(module, /if \(missingRpc\)[\s\S]{0,280}messageCursorRpcsAvailable = false/);
+  assert.match(module, /let localReadConfirmationAvailable = true/);
+  assert.match(module, /if \(code === "PGRST202" \|\| code === "42883"/);
   assert.match(module, /async function search\(currentRequest\)/);
   assert.match(module, /valex_chat_v2_pending_/);
   assert.match(module, /storage\.from\("chat-media"\)\.upload/);
   assert.match(module, /const bucket = message\.attachment_bucket \|\| "chat-media";[\s\S]*?storage\.from\(bucket\)\.createSignedUrl/);
-  assert.match(module, /chat_mark_read_until/);
-  assert.match(module, /chat_mark_delivered_until/);
+  assert.match(module, /chat_confirm_local_read/);
+  assert.match(module, /persistRowsLocally/);
+  assert.match(module, /loadCachedMessages/);
+  assert.match(module, /localMediaUrl/);
+  assert.match(module, /navigator\.storage\.persist/);
+  assert.match(module, /createObjectURL/);
   assert.ok(module.includes('sessionStorage.setItem("valex_inb", "notif")'));
   assert.ok(module.includes("ctx.V.inbox()"));
   assert.ok(module.includes("ctx.V.inbox()"));
@@ -168,13 +172,13 @@ test("le module garde les envois idempotents et utilise le stockage privé chat-
 test("la PWA précache les fichiers Chat V2 avec un cache invalidé et synchronisé au Worker", () => {
   const sw = read("site/sw.js");
   const worker = read("site/_worker.js");
-  assert.match(sw, /valex-static-v117/);
+  assert.match(sw, /valex-static-v118/);
   assert.match(sw, /account-messaging\.css\?v=20261227-message-actions1/);
-  assert.match(sw, /chat-v2\.js\?v=20261227-message-actions1/);
+  assert.match(sw, /chat-v2\.js\?v=20261228-local-first1/);
   assert.match(sw, /chat-viewport\.js\?v=20261224-chat-keyboard2/);
-  assert.match(worker, /valex-static-v117/);
+  assert.match(worker, /valex-static-v118/);
   assert.match(worker, /account-messaging\.css\?v=20261227-message-actions1/);
-  assert.match(worker, /chat-v2\.js\?v=20261227-message-actions1/);
+  assert.match(worker, /chat-v2\.js\?v=20261228-local-first1/);
   assert.match(worker, /chat-viewport\.js\?v=20261224-chat-keyboard2/);
 });
 
@@ -218,4 +222,73 @@ test("Chat V2 prend en charge les réponses, les actions de message et le masqua
   assert.match(css, /\.vchat2-message-menu/);
   assert.match(css, /\.vchat2-forward-overlay/);
   assert.match(css, /@keyframes vchat2-message-flash/);
+});
+
+
+test("Chat V2 n'accuse lecture qu'après l'enregistrement local du contenu et des médias visibles", () => {
+  const module = read("site/chat-v2.js");
+  const start = module.indexOf("async function appendMessages(rows, prepend = false)");
+  const end = module.indexOf("async function markVisibleMessages()", start);
+  assert.ok(start >= 0 && end > start);
+  const append = module.slice(start, end);
+  assert.ok(append.indexOf("await persistRowsLocally(fresh)") < append.indexOf("await markVisibleMessages()"));
+  const reader = module.slice(end, module.indexOf("function onMessageListScroll()", end));
+  assert.match(reader, /getBoundingClientRect/);
+  assert.match(reader, /localSavedMessageIds\.has/);
+  assert.match(module, /rpc\("chat_confirm_local_read"/);
+  assert.match(module, /indexedDB\.open\("valex-chat-local-v1"/);
+  assert.match(module, /storage\.from\(bucket\)\.download\(message\.attachment_path\)/);
+  assert.match(module, /objectStore\("media"\)\.put/);
+  assert.match(module, /URL\.revokeObjectURL/);
+});
+
+test("l'historique local conserve les messages et pièces jointes après leur purge serveur", () => {
+  const module = read("site/chat-v2.js");
+  const initialStart = module.indexOf("const serverRows = (result.data || []).slice().reverse()", module.indexOf("async function loadInitial()"));
+  assert.ok(initialStart >= 0);
+  const initial = module.slice(initialStart, initialStart + 1000);
+  assert.match(initial, /loadCachedMessages\(null, MESSAGE_PAGE_SIZE\)/);
+  assert.match(initial, /mergedRows/);
+  const olderStart = module.indexOf("const serverRows = (result.data || []).slice().reverse()", module.indexOf("async function loadOlderMessages()"));
+  assert.ok(olderStart >= 0);
+  assert.match(module.slice(olderStart, olderStart + 1000), /loadCachedMessages\(firstId, MESSAGE_PAGE_SIZE\)/);
+  assert.match(module, /async function localMediaUrl\(messageId\)[\s\S]*?getLocalMediaBlob\(messageId\)/);
+});
+
+test("la migration planifie 60 minutes après confirmation locale de tous les destinataires", () => {
+  const migration = read("supabase/migrations/20261228145651_chat_local_first_read_retention_60m.sql");
+  assert.match(migration, /chat_message_local_saves/);
+  assert.match(migration, /chat_confirm_local_read/);
+  assert.match(migration, /confirmed_count = recipient_count/);
+  assert.match(migration, /final_read_at \+ interval '60 minutes'/);
+  assert.match(migration, /for update skip locked/i);
+  assert.match(migration, /chat_retention_finalize/);
+  assert.match(migration, /chat_retention_release/);
+  assert.match(migration, /cron\.schedule/);
+  assert.match(migration, /vault\.create_secret/);
+  assert.match(migration, /last_text = 'Nouveau message'/);
+  assert.doesNotMatch(migration, /left\(new\.body,\s*1[24]0\)/i);
+});
+
+test("la notification de messagerie ne contient plus de texte ou aperçu du message", () => {
+  const migration = read("supabase/migrations/20261228145651_chat_local_first_read_retention_60m.sql");
+  const pushStart = migration.indexOf("create or replace function public.chat_push()");
+  const pushEnd = migration.indexOf("$function$;", pushStart);
+  const push = migration.slice(pushStart, pushEnd);
+  assert.ok(pushStart >= 0 && pushEnd > pushStart);
+  assert.match(push, /Nouveau message sur VAlex/);
+  assert.match(push, /Ouvrez VAlex pour le consulter/);
+  assert.doesNotMatch(push, /new\.body|attachment_path|attachment_mime|latitude|longitude/i);
+});
+
+test("la fonction planifiée supprime d'abord les médias puis la ligne de message avec une clé privée", () => {
+  const edge = read("supabase/functions/chat-retention-cleanup/index.ts");
+  const removeAt = edge.indexOf(".storage.from(bucket).remove([path])");
+  const finalizeAt = edge.indexOf('admin.rpc("chat_retention_finalize"');
+  assert.ok(removeAt >= 0 && finalizeAt > removeAt);
+  assert.match(edge, /vault_get/);
+  assert.match(edge, /chat_retention_claim_due/);
+  assert.match(edge, /chat_retention_release/);
+  assert.match(edge, /Cache-Control/);
+  assert.match(read("supabase/config.toml"), /\[functions\.chat-retention-cleanup\][\s\S]*verify_jwt = false/);
 });

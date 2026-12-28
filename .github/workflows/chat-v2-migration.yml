@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/chat-v2-mainline-port-20261223
+      - fix/chat-local-first-read-retention-60m
   pull_request:
     branches:
       - main
@@ -47,6 +48,9 @@ jobs:
           git show "FETCH_HEAD:scripts/chat-v2-migration-smoke.sql" > "$GITHUB_WORKSPACE/scripts/chat-v2-migration-smoke.sql"
           git show "FETCH_HEAD:supabase/migrations/20261225014243_chat_shareable_invitations.sql" > "$GITHUB_WORKSPACE/supabase/migrations/20261225014243_chat_shareable_invitations.sql"
           git show "FETCH_HEAD:scripts/chat-invite-migration-smoke.sql" > "$GITHUB_WORKSPACE/scripts/chat-invite-migration-smoke.sql"
+          git show "FETCH_HEAD:supabase/migrations/20261228145651_chat_local_first_read_retention_60m.sql" > "$GITHUB_WORKSPACE/supabase/migrations/20261228145651_chat_local_first_read_retention_60m.sql"
+          git show "FETCH_HEAD:scripts/chat-retention-migration-stubs.sql" > "$GITHUB_WORKSPACE/scripts/chat-retention-migration-stubs.sql"
+          git show "FETCH_HEAD:scripts/chat-retention-migration-smoke.sql" > "$GITHUB_WORKSPACE/scripts/chat-retention-migration-smoke.sql"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -63,6 +67,7 @@ jobs:
           paths = [
               root / "supabase/migrations/20261224041108_chat_v2_contacts_privacy_first.sql",
               root / "supabase/migrations/20261225014243_chat_shareable_invitations.sql",
+              root / "supabase/migrations/20261228145651_chat_local_first_read_retention_60m.sql",
           ]
           for path in paths:
               if not path.is_file():
@@ -80,6 +85,12 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/supabase/migrations/20261225014243_chat_shareable_invitations.sql"
       - name: Exercise invitation creation, preview, single-use acceptance and privacy
         run: psql -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/scripts/chat-invite-migration-smoke.sql"
+      - name: Create isolated Vault and scheduled-worker stubs
+        run: psql -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/scripts/chat-retention-migration-stubs.sql"
+      - name: Apply local-first retention migration to disposable PostgreSQL
+        run: psql -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/supabase/migrations/20261228145651_chat_local_first_read_retention_60m.sql"
+      - name: Exercise local save receipts, group read gates, privacy and physical purge
+        run: psql -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/scripts/chat-retention-migration-smoke.sql"
       - name: Verify Chat V2 RPCs and indexes
         run: |
-          psql -v ON_ERROR_STOP=1 -c "select to_regprocedure('public.chat_search_contacts(text)'), to_regprocedure('public.chat_start_direct(uuid)'), to_regprocedure('public.chat_mark_delivered_until(uuid,bigint)'), to_regprocedure('public.chat_mark_read_until(uuid,bigint)'), to_regprocedure('public.chat_is_blocked_in_thread(uuid,uuid)'), to_regclass('public.chat_messages_client_msg_id_uidx'), to_regclass('public.profiles_chat_phone_prefix_idx'), to_regprocedure('public.chat_invite_create()'), to_regprocedure('public.chat_invite_preview(text)'), to_regprocedure('public.chat_invite_accept(text)'), to_regclass('public.chat_invites');"
+          psql -v ON_ERROR_STOP=1 -c "select to_regprocedure('public.chat_search_contacts(text)'), to_regprocedure('public.chat_start_direct(uuid)'), to_regprocedure('public.chat_mark_delivered_until(uuid,bigint)'), to_regprocedure('public.chat_mark_read_until(uuid,bigint)'), to_regprocedure('public.chat_confirm_local_read(uuid,bigint[])'), to_regprocedure('public.chat_retention_claim_due(integer)'), to_regprocedure('public.chat_retention_finalize(bigint,uuid)'), to_regprocedure('public.chat_retention_release(bigint,uuid)'), to_regprocedure('public.chat_is_blocked_in_thread(uuid,uuid)'), to_regclass('public.chat_messages_client_msg_id_uidx'), to_regclass('public.chat_message_local_saves'), to_regclass('public.profiles_chat_phone_prefix_idx'), to_regprocedure('public.chat_invite_create()'), to_regprocedure('public.chat_invite_preview(text)'), to_regprocedure('public.chat_invite_accept(text)'), to_regclass('public.chat_invites');"

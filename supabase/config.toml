@@ -1,0 +1,4 @@
+project_id = "amigpgmtbyfobbcjlave"
+
+[functions.chat-retention-cleanup]
+verify_jwt = false
