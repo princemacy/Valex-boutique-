@@ -276,7 +276,9 @@ function showPendingTopup(pending){
       const d=await call("/topups",{method:"POST",body:JSON.stringify({
         amount:pending.amount,method:pending.methodCode,provider:"kobara",
         idempotency_key:"vtxresume-"+String(pending.id).replace(/-/g,""),
-        topup_id:pending.id
+        topup_id:pending.id,
+        success_url:walletReturn("success"),
+        cancel_url:walletReturn("cancel")
       })});
       if(d.payment_url){
         stopPendingUi();busy=false;
