@@ -449,6 +449,36 @@ async function writeCallSystemMessage(call: any, status: string, endedAt = iso()
   }
 }
 
+function triggerImmediateCallPush(callId: string) {
+  const task = (async () => {
+    try {
+      const { data: secrets, error: secretError } = await admin.rpc("vault_get", {
+        p_names: ["push_dispatch_key"],
+      });
+      if (secretError || !secrets?.push_dispatch_key) {
+        await event(callId, null, "call_push_dispatch_unavailable", "push_dispatch_key_missing");
+        return;
+      }
+
+      const { data, error } = await admin.functions.invoke("valex-push", {
+        body: { limit: 100 },
+        headers: { "x-valex-push-key": String(secrets.push_dispatch_key) },
+      });
+      if (error || data?.ok !== true) {
+        await event(callId, null, "call_push_dispatch_failed", safeText(error?.message || data?.error || "push_dispatch_failed", 100));
+      }
+    } catch (error) {
+      await event(callId, null, "call_push_dispatch_failed", safeText(error, 100));
+    }
+  })();
+
+  const runtime = globalThis as typeof globalThis & {
+    EdgeRuntime?: { waitUntil?: (promise: Promise<unknown>) => void };
+  };
+  if (runtime.EdgeRuntime?.waitUntil) runtime.EdgeRuntime.waitUntil(task);
+  else void task;
+}
+
 async function notifyCallUser(
   userId: string,
   call: any,
@@ -476,6 +506,8 @@ async function notifyCallUser(
       await event(call.id, call.provider_id, "call_notification_failed", safeText(error.message, 100));
       return false;
     }
+    // Do not wait two minutes for the scheduled dispatcher: ring time is 60 seconds.
+    triggerImmediateCallPush(call.id);
     return true;
   } catch (error) {
     await event(call.id, call.provider_id, "call_notification_failed", safeText(error, 100));
