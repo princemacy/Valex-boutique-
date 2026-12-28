@@ -8,6 +8,7 @@ const walletHtml = await readFile(new URL("../site/buyer-wallet.html", import.me
 const checkoutHelper = await readFile(new URL("../site/checkout-payment-method.js", import.meta.url), "utf8");
 const orders = await readFile(new URL("../site/orders.js", import.meta.url), "utf8");
 const migration = await readFile(new URL("../supabase/migrations/20261228055959_valex_payment_receipts_and_wallet_split.sql", import.meta.url), "utf8");
+const checkoutGrant = await readFile(new URL("../supabase/migrations/20261228061000_valex_natcash_checkout_authenticated_grant.sql", import.meta.url), "utf8");
 const receipt = await readFile(new URL("../site/payment-receipt.js", import.meta.url), "utf8");
 const sw = await readFile(new URL("../site/sw.js", import.meta.url), "utf8");
 const worker = await readFile(new URL("../site/_worker.js", import.meta.url), "utf8");
@@ -82,6 +83,13 @@ test("signed card settlement verifies quote, currency, exchange rate, processor 
   assert.match(fn, /t\.net_amount_cents/);
   assert.match(fn, /private\.wallet_topup_receipt_create\(t\.id\)/);
   assert.match(fn, /RETURN 'duplicate_paid'/);
+});
+
+test("NatCash checkout RPC is executable by signed-in buyers but never anonymous users", () => {
+  assert.match(checkoutGrant, /REVOKE ALL ON FUNCTION public\.checkout_place_order_group_v2\(jsonb,uuid,text,text,text\)/);
+  assert.match(checkoutGrant, /FROM PUBLIC, anon, authenticated/);
+  assert.match(checkoutGrant, /GRANT EXECUTE ON FUNCTION public\.checkout_place_order_group_v2\(jsonb,uuid,text,text,text\)/);
+  assert.match(checkoutGrant, /TO authenticated, service_role/);
 });
 
 test("NatCash group checkout receives its own buyer-owned receipt after signed settlement", () => {

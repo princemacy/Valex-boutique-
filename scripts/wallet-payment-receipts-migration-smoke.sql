@@ -722,6 +722,15 @@ BEGIN
     RAISE EXCEPTION 'Checkout methods must allow Kobara NatCash while preserving Tranzak MonCash only.';
   END IF;
 
+  IF NOT has_function_privilege('authenticated',
+       'public.checkout_place_order_group_v2(jsonb,uuid,text,text,text)'::regprocedure,'EXECUTE')
+     OR has_function_privilege('anon',
+       'public.checkout_place_order_group_v2(jsonb,uuid,text,text,text)'::regprocedure,'EXECUTE')
+     OR NOT has_function_privilege('service_role',
+       'public.checkout_place_order_group_v2(jsonb,uuid,text,text,text)'::regprocedure,'EXECUTE') THEN
+    RAISE EXCEPTION 'Order checkout RPC must be executable by authenticated buyers and service_role, but not anon.';
+  END IF;
+
   IF to_regprocedure('public.checkout_group_settle_with_receipt(uuid,text,text,text,text,text,text,text,bigint,bigint,bigint)') IS NULL
      OR to_regprocedure('public.wallet_payment_receipt_group_get(uuid)') IS NULL
      OR to_regprocedure('public.buyer_wallet_topup_settle_card(uuid,text,text,text,text,text,text,bigint,bigint,bigint,bigint,numeric)') IS NULL THEN
