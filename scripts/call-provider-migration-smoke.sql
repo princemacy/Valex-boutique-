@@ -428,7 +428,7 @@ INSERT INTO public.call_sessions (
   (
     '99999999-9999-4999-8999-999999999999',
     '66666666-6666-4666-8666-666666666666',
-    '11111111-1111-4111-8111-111111111111',
+    '33333333-3333-4333-8333-333333333333',
     '22222222-2222-4222-8222-222222222222',
     'audio','active','livekit',now() - interval '1 second',now() - interval '90 seconds',
     now() - interval '2 minutes',now() - interval '90 seconds','lk-expired-active-room'
@@ -436,7 +436,7 @@ INSERT INTO public.call_sessions (
 
 INSERT INTO public.call_participants (call_id,user_id,provider_session_version,last_seen_at)
 VALUES
-  ('99999999-9999-4999-8999-999999999999','11111111-1111-4111-8111-111111111111',1,now() - interval '90 seconds'),
+  ('99999999-9999-4999-8999-999999999999','33333333-3333-4333-8333-333333333333',1,now() - interval '90 seconds'),
   ('99999999-9999-4999-8999-999999999999','22222222-2222-4222-8222-222222222222',1,now() - interval '90 seconds');
 
 SET ROLE service_role;
