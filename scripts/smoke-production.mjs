@@ -1587,7 +1587,8 @@ async function checkChatV2ShopThreadCompatibility(browser) {
           }
           if (name === "chat_receipts") return { data: [], error: null };
           if (name === "chat_touch_presence") return { data: null, error: null };
-          if (name === "chat_mark_delivered_until" || name === "chat_mark_read_until") {
+          if (name === "chat_confirm_local_read" ||
+              name === "chat_mark_delivered_until" || name === "chat_mark_read_until") {
             return { data: null, error: { code: "PGRST202", message: "Function not found in the schema cache" } };
           }
           return { data: null, error: { message: "Unexpected RPC: " + name } };
@@ -1640,13 +1641,13 @@ async function checkChatV2ShopThreadCompatibility(browser) {
     const state = await page.evaluate(() => ({
       inserted: window.__chatV2ShopSmoke.inserted[0],
       errors: window.__chatV2ShopSmoke.errors,
-      markerCalls: window.__chatV2ShopSmoke.rpcCalls.filter((item) => item.name === "chat_mark_read_until" || item.name === "chat_mark_delivered_until").length
+      localReadRpcCalls: window.__chatV2ShopSmoke.rpcCalls.filter((item) => item.name === "chat_confirm_local_read").length
     }));
     assert.equal(state.inserted.body, "Bonjour Boutique");
     assert.equal(state.inserted.sender_id, userId);
     assert.equal(Object.prototype.hasOwnProperty.call(state.inserted, "client_msg_id"), false,
       "l'insertion doit rester compatible avec le schéma live sans client_msg_id");
-    assert.equal(state.markerCalls, 2, "les RPC optionnelles de curseur sont détectées comme absentes sans bloquer le fil");
+    assert.ok(state.localReadRpcCalls >= 1, "l'absence du RPC de confirmation locale doit être détectée sans bloquer le fil");
     assert.deepEqual(state.errors, []);
     assert.equal(await page.locator("#vchat2Input").inputValue(), "",
       "le composeur est vidé après l'envoi réussi");
