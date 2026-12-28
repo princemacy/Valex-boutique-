@@ -73,7 +73,21 @@ function paymentRedirectUrl(payment:any): string {
     if(typeof candidate==="string"&&validKobaraCheckoutUrl(candidate))return candidate;
   return "";
 }
-function paymentResponseDetails(raw:any) {
+function validNatcashPaymentUrl(v:unknown):boolean {
+  if(typeof v!=="string"||v.length>2048)return false;
+  try {
+    const u=new URL(v);
+    if(u.protocol!=="https:"||u.username||u.password||u.port)return false;
+    const host=u.hostname.toLowerCase();
+    // NatCash redirect URLs come from Kobara's authenticated API and may use
+    // NatCash's hosted gateway rather than a Kobara hostname.
+    if(!host||host==="localhost"||host.endsWith(".localhost")||host.endsWith(".local")||host.endsWith(".internal"))return false;
+    if(host.includes(":")||host.startsWith("[")||/^(?:\d{1,3}\.){3}\d{1,3}$/.test(host))return false;
+    if(!host.includes(".")||host.endsWith("."))return false;
+    return true;
+  } catch { return false; }
+}
+function paymentResponseDetails(raw:any,provider?:string) {
   // Kobara responses may wrap the payment object in data, payment, result or payload.
   // Extract only identifiers and the exact hosted URL; never manufacture a checkout URL.
   const containers:any[]=[];
@@ -99,9 +113,11 @@ function paymentResponseDetails(raw:any) {
   for(const item of containers){
     for(const key of ["payment_url","checkout_url","paymentUrl","checkoutUrl","url"]){
       const value=item[key];
-      if(typeof value==="string"&&validKobaraCheckoutUrl(value)){
-        checkoutUrl=value;break;
-      }
+      const valid=typeof value==="string"&&(
+        (provider==="natcash"&&key==="payment_url"&&validNatcashPaymentUrl(value))
+        ||validKobaraCheckoutUrl(value)
+      );
+      if(valid){checkoutUrl=value;break;}
     }
     if(checkoutUrl)break;
   }
@@ -363,7 +379,7 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
           console.error("KOBARA_WALLET_TOPUP_REPLAY_NETWORK_UNKNOWN",JSON.stringify({topup_id:active.id,message:error instanceof Error?error.message:"network_error"}));
           return out({topup_id:active.id,status:"review",error:"La vérification sécurisée de la recharge est temporairement indisponible. Aucun nouveau paiement n’a été créé."},503,req.headers.get("origin"));
         }
-        const replayDetails=paymentResponseDetails(replayRaw);
+        const replayDetails=paymentResponseDetails(replayRaw,method);
         const replayPaymentId=replayDetails.id;
         const replayCheckout=replayDetails.checkoutUrl;
         const replayValid=Boolean(replayCheckout);
@@ -534,7 +550,7 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
       return out({topup_id:topup.id,status:"review",error:"Le résultat de la demande de paiement n’a pas pu être confirmé. Ne relancez pas la recharge avant vérification."},503,req.headers.get("origin"));
     }
 
-    const paymentDetails=paymentResponseDetails(raw);
+    const paymentDetails=paymentResponseDetails(raw,method);
     paymentId=paymentDetails.id;
     paymentReference=paymentDetails.reference;
     checkout=paymentDetails.checkoutUrl;

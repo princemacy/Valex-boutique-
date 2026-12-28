@@ -44,8 +44,15 @@ test("new wallet top-ups route MonCash and NatCash through Kobara while keeping 
   assert.match(create, /if\(method==="card"\)/);
   assert.match(create, /kobara_card_enabled/);
   assert.match(create, /provider:method/);
-  assert.match(create, /paymentResponseDetails\(raw\)/);
+  assert.match(create, /paymentResponseDetails\(raw,method\)/);
   assert.match(create, /PAYMENT_METHOD_NOT_ENABLED/);
+  assert.match(edge, /function validNatcashPaymentUrl/);
+  assert.match(edge, /provider==="natcash"&&key==="payment_url"&&validNatcashPaymentUrl\(value\)/);
+  assert.match(edge, /u\.protocol!==\"https:\"\|\|u\.username\|\|u\.password\|\|u\.port/);
+  assert.ok(edge.includes('/^(?:\\d{1,3}\\.){3}\\d{1,3}$/'));
+  assert.match(edge, /paymentResponseDetails\(replayRaw,method\)/);
+  assert.match(edge, /customer:\{name:replayName,email:replayAuth\.user\.email,phone:replayPhone\}/);
+  assert.match(wallet, /topup_id:pending\.id,[\s\S]*success_url:walletReturn\(\"success\"\),[\s\S]*cancel_url:walletReturn\(\"cancel\"\)/);
   assert.match(edge, /buyer_wallet_topup_settle_with_receipt/);
   assert.match(edge, /buyer_wallet_topup_settle_card/);
   assert.match(edge, /rawProvider\.startsWith\("moncash"\)/);
@@ -61,7 +68,7 @@ test("buyer wallet shows MonCash and NatCash for top-ups and marks other methods
   assert.match(wallet, /<span>PayPal<\/span><small>Bientôt<\/small>/);
   assert.match(wallet, /<span>Google Pay<\/span><small>Bientôt<\/small>/);
   assert.match(wallet, /wallet-payment-option--soon" disabled aria-disabled="true"/);
-  assert.match(walletHtml, /buyer-wallet\.js\?v=20261228-natcash-session-recovery1/);
+  assert.match(walletHtml, /buyer-wallet\.js\?v=20261228-natcash-external-redirect2/);
 });
 
 test("card wallet top-ups remain disabled until Kobara merchant authorization exists", () => {
@@ -128,13 +135,13 @@ test("uncertain wallet top-ups remain recoverable until a signed provider event"
   assert.doesNotMatch(status,/Date\.now\(\).*10\*60\*1000/);
   assert.match(status,/Pending\/review attempts[\s\S]*verified provider webhook/);
   assert.match(edge,/customer:\{name:replayName,email:replayAuth\.user\.email,phone:replayPhone\}/);
-  assert.match(edge,/paymentResponseDetails\(raw\)/);
-  assert.match(edge,/paymentResponseDetails\(replayRaw\)/);
+  assert.match(edge,/paymentResponseDetails\(raw,method\)/);
+  assert.match(edge,/paymentResponseDetails\(replayRaw,method\)/);
   assert.match(edge,/provider_payment_id:paymentId/);
   assert.match(wallet,/id="pending-resume"/);
   assert.match(wallet,/topup_id:b\.topup_id/);
   assert.match(wallet,/topup_id:pending\.id/);
-  assert.match(walletHtml,/buyer-wallet\.js\?v=20261228-natcash-session-recovery1/);
+  assert.match(walletHtml,/buyer-wallet\.js\?v=20261228-natcash-external-redirect2/);
 });
 test("receipt and checkout modules are in the new PWA and Cloudflare Worker cache", () => {
   assert.match(sw, /valex-static-v117/);
