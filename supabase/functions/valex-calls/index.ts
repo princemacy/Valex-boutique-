@@ -30,12 +30,6 @@ type CloudflareAudioPresetStatus = {
   status: "valid" | "missing" | "credentials_missing" | "not_found" | "wrong_type" | "permission_denied" | "lookup_failed";
   view_type: string | null;
 };
-let cloudflareAudioPresetCache: {
-  cache_key: string;
-  expires_at: number;
-  result: CloudflareAudioPresetStatus;
-} | null = null;
-
 async function cloudflareAudioPresetStatus(secrets: Record<string, string>): Promise<CloudflareAudioPresetStatus> {
   const presetName = safeText(secrets.cloudflare_realtime_audio_preset_name, 120);
   if (!presetName) return { valid: false, status: "missing", view_type: null };
@@ -47,13 +41,9 @@ async function cloudflareAudioPresetStatus(secrets: Record<string, string>): Pro
     return { valid: false, status: "credentials_missing", view_type: null };
   }
 
-  const cacheKey = [accountId, appId, presetName].join("|");
-  if (cloudflareAudioPresetCache &&
-      cloudflareAudioPresetCache.cache_key === cacheKey &&
-      cloudflareAudioPresetCache.expires_at > Date.now()) {
-    return cloudflareAudioPresetCache.result;
-  }
-
+  // Re-read the preset before each new routing decision. A stale cached
+  // AUDIO_ROOM result could otherwise keep charging audio as voice after a
+  // preset has been changed back to GROUP_CALL.
   const headers = { Authorization: "Bearer " + token };
   const base = "https://api.cloudflare.com/client/v4/accounts/" +
     encodeURIComponent(accountId) + "/realtime/kit/" + encodeURIComponent(appId) + "/presets";
@@ -100,11 +90,6 @@ async function cloudflareAudioPresetStatus(secrets: Record<string, string>): Pro
     result = { valid: false, status: "lookup_failed", view_type: null };
   }
 
-  cloudflareAudioPresetCache = {
-    cache_key: cacheKey,
-    expires_at: Date.now() + 60000,
-    result,
-  };
   return result;
 }
 
@@ -608,6 +593,17 @@ async function confirmCallParticipantJoined(call: any, actor: Actor, body: any) 
 }
 
 async function switchProvider(call: any, reason: string) {
+  try {
+    const permittedPeer = await directPeer(call.thread_id, call.created_by);
+    if (permittedPeer !== call.target_user_id) {
+      throw Object.assign(new Error("call_access_revoked"), { httpStatus: 403 });
+    }
+  } catch (accessError) {
+    if (Number((accessError as any)?.httpStatus || 0) !== 403) throw accessError;
+    await closeRevokedCall(call);
+    throw Object.assign(new Error("call_access_revoked"), { httpStatus: 403 });
+  }
+
   if (call.status === "active") {
     const { error: meterError } = await admin.rpc("call_service_account_usage", {
       p_call_id: call.id,
