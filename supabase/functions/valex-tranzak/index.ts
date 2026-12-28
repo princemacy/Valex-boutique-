@@ -534,7 +534,7 @@ async function createWalletTopup(req: Request, body: Record<string, unknown>, us
       idempotency_key: idempotencyKey,
       provider: "tranzak",
       provider_reference: "VALEX-WALLET-" + referenceId.replace(/-/g, ""),
-      expires_at: new Date(Date.now() + 20 * 60 * 1000).toISOString(),
+      expires_at: new Date(Date.now() + 3 * 60 * 1000).toISOString(),
     }).select("id,user_id,provider,environment,method,status,provider_payment_id,provider_reference,checkout_url,provider_session_id,amount_cents,fee_cents,charge_amount_cents,net_amount_cents,idempotency_key,expires_at").single();
     if (error || !data) return out({ error: "Impossible d’enregistrer la recharge dans VAlex." }, 503, req.headers.get("origin"));
     topup = data;
@@ -609,8 +609,12 @@ async function topupStatus(req: Request, body: Record<string, unknown>, userId: 
   if (error || !topup) return out({ error: "Recharge introuvable." }, 404, req.headers.get("origin"));
 
   const createdAt = Date.parse(String(topup.created_at ?? ""));
-  const timedOut = Number.isFinite(createdAt) && Date.now() - createdAt >= 10 * 60 * 1000;
+  const timedOut = Number.isFinite(createdAt) && Date.now() - createdAt >= 3 * 60 * 1000;
   const closeAsUnconfirmed = async () => {
+    // Without a provider payment ID, VAlex cannot verify whether the gateway
+    // created a payment. Preserve the internal review lock; the UI still shows
+    // a three-minute timeout failure and prevents a duplicate request.
+    if (!topup.provider_payment_id) return topup;
     const { data: closed, error: closeError } = await db.from("buyer_wallet_topups")
       .update({ status: "failed" })
       .eq("id", id).eq("user_id", userId)
@@ -638,7 +642,7 @@ async function topupStatus(req: Request, body: Record<string, unknown>, userId: 
     const { data: wallet } = await db.rpc("my_buyer_wallet");
     return out({ ...result, paid: false, wallet,
       message: result.status === "failed"
-        ? "Échec — paiement non confirmé dans les 10 minutes."
+        ? "Échec — paiement non confirmé dans les 3 minutes."
         : "La session n’est pas encore enregistrée. Ne relancez pas le paiement."
     }, 200, req.headers.get("origin"));
   }
@@ -651,14 +655,14 @@ async function topupStatus(req: Request, body: Record<string, unknown>, userId: 
     if (!timedOut || topup.paid_at || topup.provider_event_id) throw error;
     const result = await closeAsUnconfirmed();
     const { data: wallet } = await db.rpc("my_buyer_wallet");
-    return out({ ...result, paid: false, wallet, message: "Échec — aucune confirmation reçue dans les 10 minutes." }, 200, req.headers.get("origin"));
+    return out({ ...result, paid: false, wallet, message: "Échec — aucune confirmation reçue dans les 3 minutes." }, 200, req.headers.get("origin"));
   }
 
   const settled = await settleWalletTopup(topup, payment);
   if (settled.status === "pending" && timedOut && !topup.paid_at && !topup.provider_event_id) {
     const result = await closeAsUnconfirmed();
     const { data: wallet } = await db.rpc("my_buyer_wallet");
-    return out({ ...result, paid: false, wallet, message: "Échec — aucune confirmation reçue dans les 10 minutes." }, 200, req.headers.get("origin"));
+    return out({ ...result, paid: false, wallet, message: "Échec — aucune confirmation reçue dans les 3 minutes." }, 200, req.headers.get("origin"));
   }
 
   const { data: latest } = await db.from("buyer_wallet_topups")
