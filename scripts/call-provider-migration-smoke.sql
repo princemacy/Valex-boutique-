@@ -51,6 +51,11 @@ BEGIN
      OR has_function_privilege('anon','public.admin_call_provider_ops(text,text,boolean,smallint,numeric)','EXECUTE') THEN
     RAISE EXCEPTION 'QG controls must be limited to authenticated admin sessions';
   END IF;
+  IF has_function_privilege('anon','private.call_expire_missed()','EXECUTE')
+     OR has_function_privilege('authenticated','private.call_expire_missed()','EXECUTE')
+     OR NOT has_function_privilege('service_role','private.call_expire_missed()','EXECUTE') THEN
+    RAISE EXCEPTION 'Missed-call expiry must be callable only by the server';
+  END IF;
 END
 $structure$;
 
@@ -370,6 +375,71 @@ BEGIN
   END IF;
 END
 $qg$;
+
+-- An expired incoming call must be finalized even when the callee browser is offline.
+INSERT INTO public.chat_threads (id,last_at)
+VALUES ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', now() - interval '5 minutes');
+
+INSERT INTO public.call_sessions (
+  id,thread_id,created_by,target_user_id,call_type,status,provider_id,expires_at,last_activity_at
+) VALUES (
+  'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+  'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+  '11111111-1111-4111-8111-111111111111',
+  '22222222-2222-4222-8222-222222222222',
+  'video','ringing',NULL,now() - interval '1 second',now() - interval '61 seconds'
+);
+
+SET ROLE service_role;
+DO $missed_call$
+DECLARE
+  expired integer;
+  call_row public.call_sessions%rowtype;
+  thread_row public.chat_threads%rowtype;
+  message_row public.chat_messages%rowtype;
+BEGIN
+  expired := private.call_expire_missed();
+  IF expired <> 1 THEN
+    RAISE EXCEPTION 'Expected one expired incoming call, received %', expired;
+  END IF;
+
+  SELECT * INTO call_row FROM public.call_sessions
+   WHERE id='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+  IF call_row.status <> 'missed' OR call_row.ended_at IS NULL THEN
+    RAISE EXCEPTION 'Expired call was not finalized as missed';
+  END IF;
+
+  SELECT * INTO message_row FROM public.chat_messages
+   WHERE thread_id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+     AND kind='system';
+  IF NOT FOUND OR message_row.body <> 'Appel vidéo manqué' OR NOT message_row.is_auto THEN
+    RAISE EXCEPTION 'Missed video call system event was not written';
+  END IF;
+
+  SELECT * INTO thread_row FROM public.chat_threads
+   WHERE id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+  IF thread_row.last_message_id <> message_row.id
+     OR thread_row.last_text <> 'Appel vidéo manqué'
+     OR thread_row.last_at < message_row.created_at THEN
+    RAISE EXCEPTION 'Conversation preview was not updated with the missed-call event';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.notifications
+    WHERE user_id='11111111-1111-4111-8111-111111111111'
+      AND kind='call_missed'
+      AND dedupe_key='call:dddddddd-dddd-4ddd-8ddd-dddddddddddd:call_missed:11111111-1111-4111-8111-111111111111'
+  ) THEN
+    RAISE EXCEPTION 'Caller was not notified of the missed call';
+  END IF;
+
+  IF private.call_expire_missed() <> 0 THEN
+    RAISE EXCEPTION 'The expiry sweep must be idempotent';
+  END IF;
+END
+$missed_call$;
+RESET ROLE;
+
 RESET ROLE;
 
 SELECT 'call-provider migrations and quota checks passed' AS result;
