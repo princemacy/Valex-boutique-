@@ -885,8 +885,39 @@ async function start({ threadId, targetId, targetName, callType = "audio", sb: c
   return activeCall;
 }
 
+function removeCallNotificationSubscription() {
+  if (callNotificationChannel && sb?.removeChannel) {
+    void sb.removeChannel(callNotificationChannel);
+  }
+  callNotificationChannel = null;
+  callNotificationChannelUserId = null;
+}
+
+function attachCallNotificationSubscription() {
+  if (!userId || !sb?.channel) return;
+  if (callNotificationChannel && callNotificationChannelUserId === userId) return;
+  removeCallNotificationSubscription();
+
+  const subscribedUserId = userId;
+  callNotificationChannelUserId = subscribedUserId;
+  callNotificationChannel = sb.channel("valex-call-notifications-" + subscribedUserId)
+    .on("postgres_changes", {
+      event: "INSERT",
+      schema: "public",
+      table: "notifications",
+      filter: "user_id=eq." + subscribedUserId,
+    }, (payload) => {
+      // RLS limits this stream to the signed-in recipient's own notifications.
+      if (payload?.new?.kind === "call_incoming") void pollIncoming();
+    })
+    .subscribe((status) => {
+      if (status === "SUBSCRIBED") void pollIncoming();
+    });
+}
+
 function startIncomingPolling() {
   if (!userId || !sb) return;
+  attachCallNotificationSubscription();
   if (!incomingTimer) incomingTimer = setInterval(() => { void pollIncoming(); }, CALL_POLL_MS);
   void pollIncoming();
 }
@@ -902,6 +933,7 @@ function attachAuthListener() {
     } else {
       if (incomingTimer) clearInterval(incomingTimer);
       incomingTimer = null;
+      removeCallNotificationSubscription();
       clearCallTimers();
       void leaveProvider();
       activeCall = null;
