@@ -3,27 +3,55 @@ begin;
 -- Chat V2 local-first retention: a message is purgeable only after every
 -- recipient active when it was sent has locally saved and read it.
 alter table public.chat_messages
+  add column if not exists sender_device_id uuid,
   add column if not exists read_confirmed_at timestamptz,
   add column if not exists purge_after timestamptz,
   add column if not exists purge_claimed_at timestamptz,
   add column if not exists purge_claim_token uuid,
   add column if not exists purge_attempts integer not null default 0;
 
+alter table public.push_subscriptions
+  add column if not exists device_id uuid;
+
 create index if not exists chat_messages_retention_due_idx
   on public.chat_messages (purge_after, purge_claimed_at)
   where purge_after is not null;
 
-create table if not exists public.chat_message_local_saves (
-  message_id bigint not null references public.chat_messages(id) on delete cascade,
+create table if not exists private.chat_devices (
   user_id uuid not null,
-  saved_at timestamptz not null default now(),
-  read_at timestamptz,
-  primary key (message_id, user_id)
+  device_id uuid not null,
+  created_at timestamptz not null default now(),
+  last_seen_at timestamptz not null default now(),
+  revoked_at timestamptz,
+  primary key (user_id, device_id)
 );
 
-alter table public.chat_message_local_saves enable row level security;
-revoke all on table public.chat_message_local_saves from public, anon, authenticated;
-grant all on table public.chat_message_local_saves to service_role;
+create index if not exists chat_devices_active_idx
+  on private.chat_devices (user_id, last_seen_at desc)
+  where revoked_at is null;
+
+alter table private.chat_devices enable row level security;
+revoke all on table private.chat_devices from public, anon, authenticated;
+grant all on table private.chat_devices to service_role;
+
+create table if not exists private.chat_message_device_receipts (
+  message_id bigint not null references public.chat_messages(id) on delete cascade,
+  user_id uuid not null,
+  device_id uuid not null,
+  device_role text not null check (device_role in ('sender','recipient')),
+  saved_at timestamptz,
+  read_at timestamptz,
+  primary key (message_id, user_id, device_id),
+  foreign key (user_id, device_id)
+    references private.chat_devices(user_id, device_id) on delete cascade
+);
+
+create index if not exists chat_message_device_receipts_waiting_idx
+  on private.chat_message_device_receipts (message_id, device_role, user_id, device_id);
+
+alter table private.chat_message_device_receipts enable row level security;
+revoke all on table private.chat_message_device_receipts from public, anon, authenticated;
+grant all on table private.chat_message_device_receipts to service_role;
 
 -- Never retain message excerpts in the conversation inbox preview.
 update public.chat_threads
@@ -47,6 +75,37 @@ begin
       last_text = 'Nouveau message',
       last_at = new.created_at
   where id = new.thread_id;
+
+  -- Capture every known, recently active recipient installation at send time.
+  -- Newly registered installations are added later by chat_register_device().
+  if new.kind <> 'system' then
+    insert into private.chat_message_device_receipts
+      (message_id, user_id, device_id, device_role)
+    select new.id, cm.user_id, d.device_id, 'recipient'
+    from public.chat_members cm
+    join private.chat_devices d
+      on d.user_id = cm.user_id
+     and d.revoked_at is null
+     and d.last_seen_at >= now() - interval '90 days'
+    where cm.thread_id = new.thread_id
+      and cm.user_id <> new.sender_id
+      and cm.left_at is null
+      and cm.joined_at <= new.created_at
+    on conflict (message_id, user_id, device_id) do nothing;
+
+    if not coalesce(new.is_auto, false) and new.sender_device_id is not null
+       and exists (
+         select 1 from private.chat_devices d
+         where d.user_id = new.sender_id
+           and d.device_id = new.sender_device_id
+           and d.revoked_at is null
+       ) then
+      insert into private.chat_message_device_receipts
+        (message_id, user_id, device_id, device_role)
+      values (new.id, new.sender_id, new.sender_device_id, 'sender')
+      on conflict (message_id, user_id, device_id) do nothing;
+    end if;
+  end if;
 
   if new.is_auto then
     return new;
@@ -148,18 +207,57 @@ begin
   with eligible as (
     select
       m.id,
-      max(s.read_at) as final_read_at,
-      count(cm.user_id) as recipient_count,
-      count(s.user_id) filter (where s.read_at is not null) as confirmed_count
+      max(r.read_at) filter (
+        where r.device_role = 'recipient'
+          and recipient_member.user_id is not null
+          and active_device.device_id is not null
+      ) as final_read_at,
+      (
+        select count(*)
+        from public.chat_members cm
+        where cm.thread_id = m.thread_id
+          and cm.user_id <> m.sender_id
+          and cm.left_at is null
+          and cm.joined_at <= m.created_at
+      ) as recipient_user_count,
+      count(distinct r.user_id) filter (
+        where r.device_role = 'recipient'
+          and recipient_member.user_id is not null
+          and active_device.device_id is not null
+      ) as targeted_user_count,
+      count(r.device_id) filter (
+        where r.device_role = 'recipient'
+          and recipient_member.user_id is not null
+          and active_device.device_id is not null
+      ) as recipient_device_count,
+      count(r.device_id) filter (
+        where r.device_role = 'recipient'
+          and recipient_member.user_id is not null
+          and active_device.device_id is not null
+          and r.saved_at is not null
+          and r.read_at is not null
+      ) as confirmed_device_count,
+      count(r.device_id) filter (
+        where r.device_role = 'sender'
+          and r.user_id = m.sender_id
+          and active_device.device_id is not null
+          and r.saved_at is not null
+      ) as sender_saved_device_count,
+      coalesce(m.is_auto, false) as is_auto
     from public.chat_messages m
-    join public.chat_members cm
-      on cm.thread_id = m.thread_id
-     and cm.user_id <> m.sender_id
-     and (cm.left_at is null or cm.left_at > m.created_at)
-     and cm.joined_at <= m.created_at
-    left join public.chat_message_local_saves s
-      on s.message_id = m.id
-     and s.user_id = cm.user_id
+    left join private.chat_message_device_receipts r
+      on r.message_id = m.id
+    left join public.chat_members recipient_member
+      on recipient_member.thread_id = m.thread_id
+     and recipient_member.user_id = r.user_id
+     and recipient_member.user_id <> m.sender_id
+     and recipient_member.left_at is null
+     and recipient_member.joined_at <= m.created_at
+    left join private.chat_devices active_device
+      on active_device.user_id = r.user_id
+     and active_device.device_id = r.device_id
+     and active_device.revoked_at is null
+     and active_device.last_seen_at >= now() - interval '90 days'
     where m.thread_id = p_thread
       and m.id = any(coalesce(p_message_ids, array[]::bigint[]))
       and m.purge_after is null
@@ -169,17 +267,12 @@ begin
   due as (
     select id, final_read_at
     from eligible
-    where recipient_count > 0
-      and confirmed_count = recipient_count
+    where recipient_user_count > 0
+      and targeted_user_count = recipient_user_count
+      and recipient_device_count > 0
+      and confirmed_device_count = recipient_device_count
       and final_read_at is not null
-      and exists (
-        select 1
-        from public.chat_message_local_saves sender_save
-        join public.chat_messages sender_message on sender_message.id = sender_save.message_id
-        where sender_save.message_id = eligible.id
-          and sender_save.user_id = sender_message.sender_id
-          and sender_save.saved_at is not null
-      )
+      and (is_auto or sender_saved_device_count > 0)
   )
   update public.chat_messages m
   set read_confirmed_at = due.final_read_at,
@@ -196,9 +289,86 @@ $function$;
 revoke all on function private.chat_schedule_message_retention(uuid, bigint[]) from public, anon, authenticated;
 grant execute on function private.chat_schedule_message_retention(uuid, bigint[]) to postgres;
 
+create or replace function public.chat_register_device(
+  p_thread uuid,
+  p_device_id uuid
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = pg_catalog, public, auth, private, pg_temp
+as $function$
+declare
+  v_user uuid := auth.uid();
+  v_message record;
+  v_rows integer;
+begin
+  if v_user is null or p_device_id is null or not public.is_chat_member(p_thread) then
+    raise exception 'conversation ou appareil indisponible';
+  end if;
+
+  insert into private.chat_devices(user_id, device_id, last_seen_at, revoked_at)
+  values (v_user, p_device_id, now(), null)
+  on conflict (user_id, device_id) do update
+    set last_seen_at = now(),
+        revoked_at = null;
+
+  for v_message in
+    select m.id, m.sender_id, m.sender_device_id
+    from public.chat_messages m
+    join public.chat_members cm
+      on cm.thread_id = m.thread_id
+     and cm.user_id = v_user
+     and cm.left_at is null
+     and cm.joined_at <= m.created_at
+    where m.thread_id = p_thread
+      and m.kind <> 'system'
+      and (m.purge_after is null or m.purge_after > now())
+    order by m.id
+    for update of m
+  loop
+    if v_message.sender_id = v_user then
+      if v_message.sender_device_id is null then
+        update public.chat_messages
+        set sender_device_id = p_device_id
+        where id = v_message.id
+          and sender_device_id is null;
+        v_message.sender_device_id := p_device_id;
+      end if;
+
+      if v_message.sender_device_id = p_device_id then
+        insert into private.chat_message_device_receipts
+          (message_id, user_id, device_id, device_role)
+        values (v_message.id, v_user, p_device_id, 'sender')
+        on conflict (message_id, user_id, device_id) do nothing;
+      end if;
+    else
+      insert into private.chat_message_device_receipts
+        (message_id, user_id, device_id, device_role)
+      values (v_message.id, v_user, p_device_id, 'recipient')
+      on conflict (message_id, user_id, device_id) do nothing;
+
+      get diagnostics v_rows = row_count;
+      if v_rows > 0 then
+        update public.chat_messages
+        set read_confirmed_at = null,
+            purge_after = null,
+            purge_claimed_at = null,
+            purge_claim_token = null
+        where id = v_message.id
+          and purge_after > now();
+      end if;
+    end if;
+  end loop;
+
+  return true;
+end
+$function$;
+
 create or replace function public.chat_confirm_local_read(
   p_thread uuid,
-  p_message_ids bigint[]
+  p_message_ids bigint[],
+  p_device_id uuid
 )
 returns integer
 language plpgsql
@@ -214,7 +384,7 @@ declare
   v_first_unread bigint;
   v_read_through bigint;
 begin
-  if v_user is null or not public.is_chat_member(p_thread) then
+  if v_user is null or p_device_id is null or not public.is_chat_member(p_thread) then
     raise exception 'conversation indisponible';
   end if;
 
@@ -225,16 +395,29 @@ begin
     raise exception 'trop de messages dans la confirmation locale';
   end if;
 
-  insert into public.chat_message_local_saves (message_id, user_id, saved_at, read_at)
-  select m.id, v_user, now(),
-         case when m.sender_id <> v_user then now() else null end
+  update private.chat_devices
+  set last_seen_at = now()
+  where user_id = v_user
+    and device_id = p_device_id
+    and revoked_at is null;
+
+  if not found then
+    raise exception 'appareil non enregistré';
+  end if;
+
+  update private.chat_message_device_receipts r
+  set saved_at = coalesce(r.saved_at, now()),
+      read_at = case
+        when r.device_role = 'recipient' then coalesce(r.read_at, now())
+        else null
+      end
   from public.chat_messages m
-  where m.thread_id = p_thread
-    and m.id = any(p_message_ids)
-    and m.kind <> 'system'
-  on conflict (message_id, user_id) do update
-    set saved_at = least(public.chat_message_local_saves.saved_at, excluded.saved_at),
-        read_at = coalesce(public.chat_message_local_saves.read_at, excluded.read_at);
+  where r.message_id = m.id
+    and r.message_id = any(p_message_ids)
+    and r.user_id = v_user
+    and r.device_id = p_device_id
+    and m.thread_id = p_thread
+    and m.kind <> 'system';
 
   get diagnostics v_saved = row_count;
 
@@ -257,9 +440,8 @@ begin
       and user_id = v_user
       and left_at is null;
 
-    -- Find the earliest incoming message still unread, then advance only
-    -- to the last row before it. A previously read later message can therefore
-    -- be counted once the user eventually reads the older gap.
+    -- The account-wide read cursor advances only across incoming messages
+    -- read on at least one registered device. Retention is still per device.
     select min(m.id) into v_first_unread
     from public.chat_messages m
     where m.thread_id = p_thread
@@ -268,10 +450,11 @@ begin
       and m.kind <> 'system'
       and not exists (
         select 1
-        from public.chat_message_local_saves local_save
-        where local_save.message_id = m.id
-          and local_save.user_id = v_user
-          and local_save.read_at is not null
+        from private.chat_message_device_receipts r
+        where r.message_id = m.id
+          and r.user_id = v_user
+          and r.device_role = 'recipient'
+          and r.read_at is not null
       );
 
     select max(m.id) into v_read_through
@@ -294,8 +477,10 @@ begin
 end
 $function$;
 
-revoke all on function public.chat_confirm_local_read(uuid, bigint[]) from public, anon;
-grant execute on function public.chat_confirm_local_read(uuid, bigint[]) to authenticated;
+revoke all on function public.chat_register_device(uuid, uuid) from public, anon;
+grant execute on function public.chat_register_device(uuid, uuid) to authenticated;
+revoke all on function public.chat_confirm_local_read(uuid, bigint[], uuid) from public, anon;
+grant execute on function public.chat_confirm_local_read(uuid, bigint[], uuid) to authenticated;
 
 create or replace function public.chat_retention_claim_due(p_limit integer default 100)
 returns table (
@@ -455,5 +640,90 @@ select cron.schedule(
     ) as request_id;
   $cron$
 );
+
+
+drop function if exists public.push_subscribe(text, text, text, text);
+
+create or replace function public.push_subscribe(
+  p_endpoint text,
+  p_p256dh text,
+  p_auth text,
+  p_user_agent text default null,
+  p_device_id uuid default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = pg_catalog, public, extensions, private, pg_temp
+as $function$
+declare
+  me uuid := auth.uid();
+  v_endpoint text;
+  v_hash text;
+  v_id uuid;
+  v_active int;
+begin
+  if me is null then raise exception 'Connectez-vous.'; end if;
+  v_endpoint := trim(coalesce(p_endpoint, ''));
+  if length(v_endpoint) < 20 or length(v_endpoint) > 2000
+     or v_endpoint !~ '^https://[^[:space:]]+$' then
+    raise exception 'Adresse push invalide.';
+  end if;
+  if p_p256dh is null or length(trim(p_p256dh)) < 20
+     or length(trim(p_p256dh)) > 200 then
+    raise exception 'Cle push invalide.';
+  end if;
+  if p_auth is null or length(trim(p_auth)) < 8
+     or length(trim(p_auth)) > 200 then
+    raise exception 'Secret push invalide.';
+  end if;
+  if p_user_agent is not null and length(p_user_agent) > 300 then
+    raise exception 'Navigateur non reconnu.';
+  end if;
+
+  if p_device_id is not null then
+    insert into private.chat_devices(user_id, device_id, last_seen_at, revoked_at)
+    values (me, p_device_id, now(), null)
+    on conflict (user_id, device_id) do update
+      set last_seen_at = now(),
+          revoked_at = null;
+  end if;
+
+  v_hash := encode(extensions.digest(v_endpoint, 'sha256'), 'hex');
+
+  select count(*) into v_active
+  from public.push_subscriptions
+  where user_id = me and status = 'active' and endpoint_hash <> v_hash;
+  if v_active >= 10 then
+    raise exception 'Trop d''abonnements push actifs.';
+  end if;
+
+  insert into public.push_subscriptions(
+    user_id, endpoint, endpoint_hash, p256dh, auth, user_agent, device_id
+  ) values (
+    me, v_endpoint, v_hash, trim(p_p256dh), trim(p_auth),
+    nullif(trim(p_user_agent), ''), p_device_id
+  )
+  on conflict (endpoint_hash) do update
+  set p256dh = excluded.p256dh,
+      auth = excluded.auth,
+      user_agent = excluded.user_agent,
+      device_id = coalesce(excluded.device_id, public.push_subscriptions.device_id),
+      status = 'active',
+      revoked_at = null,
+      failure_count = 0,
+      last_seen_at = now()
+  where public.push_subscriptions.user_id = excluded.user_id
+  returning id into v_id;
+
+  if v_id is null then
+    raise exception 'Abonnement deja lie a un autre compte.';
+  end if;
+  return v_id;
+end
+$function$;
+
+revoke all on function public.push_subscribe(text, text, text, text, uuid) from public, anon;
+grant execute on function public.push_subscribe(text, text, text, text, uuid) to authenticated;
 
 commit;
