@@ -25,6 +25,11 @@ export const PROVIDER_SECRET_KEYS = Object.freeze({
   ],
 });
 
+export const OPTIONAL_PROVIDER_SECRET_KEYS = Object.freeze([
+  "cloudflare_realtime_audio_preset_name",
+  "cloudflare_realtime_video_preset_name",
+]);
+
 export const INITIAL_CALL_RESERVE_PARTICIPANT_SECONDS = 1800;
 
 export function quotaForProvider(setting, usage = {}, callType = "audio") {
@@ -83,10 +88,18 @@ export function quotaForProvider(setting, usage = {}, callType = "audio") {
   };
 }
 
-export function providerCredentialsReady(providerId, secrets = {}) {
+export function providerCredentialsReady(providerId, secrets = {}, callType = "audio") {
   const required = PROVIDER_SECRET_KEYS[providerId];
   if (!required || providerId === "daily") return false;
-  return required.every((key) => typeof secrets[key] === "string" && secrets[key].trim().length > 0);
+  if (!required.every((key) => typeof secrets[key] === "string" && secrets[key].trim().length > 0)) return false;
+  // RealtimeKit bills Audio-Only participants only when they join with a
+  // custom Preset whose meeting type is Voice. Never assume that muting or
+  // disabling the camera changes the billing class of a GROUP_CALL preset.
+  if (providerId === "cloudflare_realtimekit" && callType === "audio") {
+    return typeof secrets.cloudflare_realtime_audio_preset_name === "string" &&
+      secrets.cloudflare_realtime_audio_preset_name.trim().length > 0;
+  }
+  return true;
 }
 
 export function selectProviderChain({
@@ -105,7 +118,7 @@ export function selectProviderChain({
     .filter((setting) => setting.provider_id !== "daily")
     .filter((setting) => setting.paid_calls_enabled !== true)
     .filter((setting) => Number(setting.monthly_spend_cap_usd || 0) === 0)
-    .filter((setting) => providerCredentialsReady(setting.provider_id, secrets))
+    .filter((setting) => providerCredentialsReady(setting.provider_id, secrets, callType))
     .map((setting) => {
       const quota = quotaForProvider(
         setting,
