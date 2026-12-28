@@ -67,6 +67,10 @@ revoke all on table public.call_provider_events from public, anon, authenticated
 grant all on table public.call_provider_events to service_role;
 grant usage, select on sequence public.call_provider_events_id_seq to service_role;
 
+alter table public.call_usage_monthly
+  add column if not exists audio_depleted_at timestamptz,
+  add column if not exists video_depleted_at timestamptz;
+
 create or replace function public.call_service_account_usage(
   p_call_id uuid,
   p_actor_id uuid
@@ -89,6 +93,9 @@ declare
   v_limit bigint := 0;
   v_used bigint := 0;
   v_depleted boolean := false;
+  v_global_depleted boolean := false;
+  v_audio_depleted boolean := false;
+  v_video_depleted boolean := false;
 begin
   if p_call_id is null or p_actor_id is null then
     raise exception 'call_actor_required' using errcode = '22023';
@@ -188,8 +195,10 @@ begin
     coalesce(max(audio_participant_seconds),0),
     coalesce(max(video_participant_seconds),0),
     coalesce(max(combined_participant_seconds),0),
-    coalesce(bool_or(depleted_at is not null),false)
-  into v_audio,v_video,v_combined,v_depleted
+    coalesce(bool_or(depleted_at is not null),false),
+    coalesce(bool_or(audio_depleted_at is not null),false),
+    coalesce(bool_or(video_depleted_at is not null),false)
+  into v_audio,v_video,v_combined,v_global_depleted,v_audio_depleted,v_video_depleted
   from public.call_usage_monthly
   where provider_id = v_call.provider_id and month_start = v_month;
 
@@ -197,30 +206,53 @@ begin
     if v_call.call_type = 'audio' then
       v_used := v_audio;
       v_limit := floor(v_setting.free_audio_participant_seconds * v_setting.safety_percent / 100);
+      v_depleted := v_audio_depleted;
     else
       v_used := v_video;
       v_limit := floor(v_setting.free_video_participant_seconds * v_setting.safety_percent / 100);
+      v_depleted := v_video_depleted;
+    end if;
+    -- A provider-wide depletion marker is reserved for shared limits such as
+    -- downstream data. It must not couple separate audio/video minute pools.
+    if v_setting.free_downstream_bytes > 0 then
+      v_depleted := v_depleted or v_global_depleted;
     end if;
   else
     v_used := v_combined;
     v_limit := floor(v_setting.free_combined_participant_seconds * v_setting.safety_percent / 100);
+    v_depleted := v_global_depleted;
   end if;
 
-  if v_setting.free_downstream_bytes > 0
-     and v_depleted is not true then
-    v_depleted := v_depleted or (
+  if v_setting.free_downstream_bytes > 0 then
+    v_global_depleted := v_global_depleted or (
       coalesce((
         select downstream_bytes from public.call_usage_monthly
         where provider_id = v_call.provider_id and month_start = v_month
       ),0) >= floor(v_setting.free_downstream_bytes * v_setting.safety_percent / 100)
     );
+    if v_global_depleted then
+      update public.call_usage_monthly
+      set depleted_at = coalesce(depleted_at,v_now), updated_at = v_now
+      where provider_id = v_call.provider_id and month_start = v_month;
+      v_depleted := true;
+    end if;
   end if;
 
-  if v_limit <= 0 or v_used >= v_limit or v_depleted then
+  if v_limit <= 0 or v_used >= v_limit then
     v_depleted := true;
-    update public.call_usage_monthly
-    set depleted_at = coalesce(depleted_at,v_now), updated_at = v_now
-    where provider_id = v_call.provider_id and month_start = v_month;
+    if v_setting.quota_mode = 'separate_media' and v_call.call_type = 'audio' then
+      update public.call_usage_monthly
+      set audio_depleted_at = coalesce(audio_depleted_at,v_now), updated_at = v_now
+      where provider_id = v_call.provider_id and month_start = v_month;
+    elsif v_setting.quota_mode = 'separate_media' and v_call.call_type = 'video' then
+      update public.call_usage_monthly
+      set video_depleted_at = coalesce(video_depleted_at,v_now), updated_at = v_now
+      where provider_id = v_call.provider_id and month_start = v_month;
+    else
+      update public.call_usage_monthly
+      set depleted_at = coalesce(depleted_at,v_now), updated_at = v_now
+      where provider_id = v_call.provider_id and month_start = v_month;
+    end if;
   end if;
 
   return jsonb_build_object(
@@ -259,6 +291,11 @@ declare
   v_conflicting_provider text;
   v_temporary_priority smallint;
 begin
+  if coalesce(auth.jwt() ->> 'aal', '') <> 'aal2' then
+    raise exception 'Une session MFA AAL2 est obligatoire pour gérer les fournisseurs d''appels.'
+      using errcode = '42501';
+  end if;
+
   if public.is_admin() is not true then
     raise exception 'Accès réservé au QG avec double vérification AAL2.'
       using errcode = '42501';
@@ -360,7 +397,13 @@ begin
         'used_video_participant_seconds',coalesce(u.video_participant_seconds,0),
         'used_combined_participant_seconds',coalesce(u.combined_participant_seconds,0),
         'used_downstream_bytes',coalesce(u.downstream_bytes,0),
-        'quota_depleted',coalesce(u.depleted_at is not null,false),
+        'audio_quota_depleted',coalesce(u.audio_depleted_at is not null,false),
+        'video_quota_depleted',coalesce(u.video_depleted_at is not null,false),
+        'quota_depleted',(
+          coalesce(u.depleted_at is not null,false)
+          or coalesce(u.audio_depleted_at is not null,false)
+          or coalesce(u.video_depleted_at is not null,false)
+        ),
         'depleted_at',u.depleted_at,
         'provider_failures',(
           select count(*) from public.call_provider_events e
