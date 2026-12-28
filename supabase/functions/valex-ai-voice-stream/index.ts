@@ -211,6 +211,30 @@ Deno.serve(async (req) => {
           err: success ? null : String(reason || "voice_no_transcript").slice(0, 80),
         });
       } catch (_) {}
+      try {
+        const outcome = await admin
+          .from("ai_voice_sessions")
+          .select("status,charged_credits,quota_used")
+          .eq("id", session.id)
+          .maybeSingle();
+        await admin.from("ai_guard_events").insert({
+          user_id: session.user_id,
+          assistant_mode: session.assistant_mode,
+          task: "voice_transcription",
+          event_code: success ? "voice_session_completed" : "voice_session_failed",
+          severity: success ? "info" : "low",
+          provider: "deepgram",
+          request_id: session.id,
+          detail: success ? "Transcription vocale terminée." : "Session vocale interrompue ou échouée.",
+          metadata: {
+            duration_ms: usedMs,
+            audio_bytes: audioBytes,
+            status: outcome.data?.status || (success ? "completed" : "failed"),
+            charged_credits: outcome.data?.charged_credits || 0,
+            quota_used: outcome.data?.quota_used === true,
+          },
+        });
+      } catch (_) {}
       resolveLifetime();
     })();
     return finishPromise;
