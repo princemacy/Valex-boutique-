@@ -14,6 +14,7 @@ const callsSchema = read("../supabase/migrations/20261228062818_chat_calls_provi
 const callsQuota = read("../supabase/migrations/20261228062822_chat_calls_quota_hardening_20261227.sql");
 const notificationRealtime = read("../supabase/migrations/20261228062825_call_notification_realtime_20261227.sql");
 const callReadRealtime = read("../supabase/migrations/20261228063655_call_sessions_participant_read_realtime.sql");
+const callMissedSweep = read("../supabase/migrations/20261228064500_call_missed_sweep.sql");
 
 test("les appels apparaissent uniquement dans une conversation directe acceptée et non bloquée", () => {
   assert.match(chat, /thread\.kind === "direct" && other && !blocked && !blockCheckFailed && !isRequest/);
@@ -215,3 +216,15 @@ test("la migration Realtime publie les notifications uniquement après vérifica
   assert.doesNotMatch(notificationRealtime, /DISABLE ROW LEVEL SECURITY|DROP POLICY|CREATE POLICY|GRANT .*notifications/i);
 });
 
+
+test("les appels sans réponse sont finalisés côté serveur après expiration, même hors ligne", () => {
+  assert.match(callMissedSweep, /UPDATE public\.call_sessions[\s\S]*status = 'missed'[\s\S]*WHERE status = 'ringing'[\s\S]*expires_at <= v_now/i);
+  assert.match(callMissedSweep, /INSERT INTO public\.chat_messages/);
+  assert.match(callMissedSweep, /kind, body, is_auto, client_msg_id, created_at/);
+  assert.match(callMissedSweep, /UPDATE public\.chat_threads[\s\S]*last_message_id = v_message_id[\s\S]*last_text = v_body[\s\S]*last_at = v_now/);
+  assert.match(callMissedSweep, /public\.notify_user\([\s\S]*'call_missed'/);
+  assert.match(callMissedSweep, /REVOKE ALL ON FUNCTION private\.call_expire_missed\(\)[\s\S]*FROM PUBLIC, anon, authenticated/i);
+  assert.match(callMissedSweep, /GRANT EXECUTE ON FUNCTION private\.call_expire_missed\(\)[\s\S]*TO service_role/i);
+  assert.match(callMissedSweep, /cron\.schedule\(\$1, \$2, \$3\)/);
+  assert.match(callMissedSweep, /'\* \* \* \* \*'/);
+});
