@@ -37,7 +37,7 @@ test("le téléversement vidéo expose une progression réelle, une estimation e
   assert.ok(css.includes(".feed__add.vx-video-upload-active"));
   assert.ok(css.includes(".vx-video-upload-button-ring"));
   assert.match(html, /video-upload\.css\?v=20261222-upload-mobile-sticky1/);
-  assert.match(html, /video-upload\.js\?v=20261222-upload-durable1/);
+  assert.match(html, /video-upload\.js\?v=20261228-upload-recovery1/);
 });
 
 test("les erreurs du serveur vidéo gardent leur vraie cause et la progression attend une confirmation", () => {
