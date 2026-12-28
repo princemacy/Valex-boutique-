@@ -73,6 +73,44 @@ function paymentRedirectUrl(payment:any): string {
     if(typeof candidate==="string"&&validKobaraCheckoutUrl(candidate))return candidate;
   return "";
 }
+function paymentResponseDetails(raw:any) {
+  // Kobara responses may wrap the payment object in data, payment, result or payload.
+  // Extract only identifiers and the exact hosted URL; never manufacture a checkout URL.
+  const containers:any[]=[];
+  const queue:any[]=[raw];
+  const seen=new Set<object>();
+  while(queue.length&&containers.length<32){
+    const value=queue.shift();
+    if(!value||typeof value!=="object"||Array.isArray(value)||seen.has(value))continue;
+    seen.add(value);containers.push(value);
+    for(const key of ["data","payment","result","payload","checkout","session","links"]){
+      const nested=value[key];
+      if(nested&&typeof nested==="object"&&!Array.isArray(nested))queue.push(nested);
+    }
+  }
+  const pick=(keys:string[])=>{
+    for(const item of containers)for(const key of keys){
+      const value=item[key];
+      if(typeof value==="string"&&value.trim())return value.trim();
+    }
+    return "";
+  };
+  let checkoutUrl="";
+  for(const item of containers){
+    for(const key of ["payment_url","checkout_url","paymentUrl","checkoutUrl","url"]){
+      const value=item[key];
+      if(typeof value==="string"&&validKobaraCheckoutUrl(value)){
+        checkoutUrl=value;break;
+      }
+    }
+    if(checkoutUrl)break;
+  }
+  return {
+    id:pick(["payment_id","paymentId","id"]),
+    reference:pick(["reference","provider_reference","providerReference","reference_id"]),
+    checkoutUrl
+  };
+}
 function equal(a:string,b:string) {
   if(a.length!==b.length)return false;
   let d=0; for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);
@@ -252,11 +290,24 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
       return out({error:"Les paiements par carte ne sont pas encore activés pour ce compte marchand. Aucune tentative de débit n’a été créée."},409,req.headers.get("origin"));
   }
   {
-    const {data:active,error:activeError}=await db.from("buyer_wallet_topups")
-      .select("id,idempotency_key,status,checkout_url,expires_at,provider_payment_id,provider_reference,provider_session_id,amount_cents,fee_cents,charge_amount_cents,net_amount_cents")
-      .eq("user_id",userId).eq("amount_cents",amountCents).eq("method",method)
-      .in("status",["created","pending","review"]).order("created_at",{ascending:false}).limit(1).maybeSingle();
+    const recoveryTopupId=String(b.topup_id??"").trim();
+    if(recoveryTopupId&&!/^[0-9a-f-]{36}$/i.test(recoveryTopupId))
+      return out({error:"Référence de recharge invalide."},400,req.headers.get("origin"));
+    const activeColumns="id,user_id,provider,idempotency_key,status,checkout_url,expires_at,provider_payment_id,provider_reference,provider_session_id,amount_cents,fee_cents,charge_amount_cents,net_amount_cents,method";
+    const activeLookup=recoveryTopupId
+      ? await db.from("buyer_wallet_topups").select(activeColumns).eq("id",recoveryTopupId).eq("user_id",userId).maybeSingle()
+      : await db.from("buyer_wallet_topups").select(activeColumns).eq("user_id",userId)
+          .in("status",["created","pending","review"]).order("created_at",{ascending:false}).limit(1).maybeSingle();
+    const active=activeLookup.data;
+    const activeError=activeLookup.error;
     if(activeError)return out({error:"Impossible de vérifier une recharge déjà en cours."},503,req.headers.get("origin"));
+    if(recoveryTopupId&&!active)return out({error:"Cette recharge n’existe pas ou ne vous appartient pas."},404,req.headers.get("origin"));
+    if(recoveryTopupId&&active?.status==="paid")
+      return out({topup_id:active.id,status:"paid",reused:true},200,req.headers.get("origin"));
+    if(recoveryTopupId&&active&&!["created","pending","review"].includes(String(active.status)))
+      return out({topup_id:active.id,status:active.status,error:"Cette tentative est déjà clôturée. Consultez son statut dans l’historique avant d’en créer une autre."},409,req.headers.get("origin"));
+    if(active&&(Number(active.amount_cents)!==amountCents||active.method!==method||active.provider!=="kobara"))
+      return out({topup_id:active.id,status:active.status,error:"Une autre recharge est encore en cours. Terminez ou vérifiez cette tentative avant d’en lancer une nouvelle."},409,req.headers.get("origin"));
     if(active){
       if(method==="card"&&active.status==="review"){
         return out({topup_id:active.id,status:"review",
@@ -267,24 +318,12 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
           error:"La tentative carte existe mais sa référence serveur n’est pas encore confirmée. Aucun nouveau paiement ne sera créé."},409,req.headers.get("origin"));
       }
       if(active.status==="pending"&&active.checkout_url&&method!=="card"){
-        if(moncashSessionExpired(active.checkout_url)||(active.expires_at&&Date.parse(active.expires_at)<=Date.now())){
-          // Le lien MonCash précédent a expiré : bloquer sa réutilisation et fermer la tentative avant tout nouveau checkout.
-          console.info("KOBARA_WALLET_TOPUP_EXPIRED_CHECKOUT_BLOCKED",JSON.stringify({topup_id:active.id,payment_id:active.provider_payment_id}));
-          const {data:closed,error:closeError}=await db.from("buyer_wallet_topups")
-            .update({status:"expired"}).eq("id",active.id).eq("status","pending")
-            .select("id,status").maybeSingle();
-          if(closeError)return out({topup_id:active.id,status:"pending",
-            error:"La session MonCash a expiré, mais VAlex n’a pas pu clôturer proprement cette tentative. Réessayez dans quelques instants."},503,req.headers.get("origin"));
-          if(!closed){
-            const {data:latest,error:latestError}=await db.from("buyer_wallet_topups")
-              .select("status").eq("id",active.id).maybeSingle();
-            if(latestError||latest?.status==="paid"||latest?.status==="pending"||latest?.status==="review")
-              return out({topup_id:active.id,status:latest?.status??"review",
-                error:"Le statut de la tentative précédente vient de changer. Actualisez le portefeuille avant de continuer."},409,req.headers.get("origin"));
-          }
-          console.info("KOBARA_WALLET_TOPUP_EXPIRED_SESSION_CLOSED",JSON.stringify({topup_id:active.id,payment_id:active.provider_payment_id}));
-          idempotencyKey=crypto.randomUUID();
-          console.info("KOBARA_WALLET_TOPUP_EXPIRED_IDEMPOTENCY_ROTATED",JSON.stringify({topup_id:active.id}));
+        if(method==="moncash"&&moncashSessionExpired(active.checkout_url)){
+          // A local URL expiry is not proof that the provider has closed the payment.
+          // Keep the attempt protected until Kobara returns a signed terminal event.
+          console.warn("KOBARA_WALLET_TOPUP_EXPIRED_CHECKOUT_REQUIRES_PROVIDER_STATUS",JSON.stringify({topup_id:active.id,payment_id:active.provider_payment_id}));
+          return out({topup_id:active.id,status:"review",reused:true,
+            error:"Le lien de paiement a expiré. Le statut doit être confirmé par le prestataire avant toute nouvelle recharge."},409,req.headers.get("origin"));
         }else{
           return out({topup_id:active.id,checkout_url:active.checkout_url,payment_id:active.provider_payment_id,
             amount_cents:active.amount_cents,fee_cents:active.fee_cents,charge_amount_cents:active.charge_amount_cents,
@@ -293,8 +332,8 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
       }
       if(active.status==="review"||(active.status==="pending"&&!active.checkout_url&&method!=="card")){
         // Safe recovery: replay the exact first request with the SAME Kobara idempotency key.
-        // The first production attempt used the 509-prefixed phone. A replay can only recover
-        // that same payment; it cannot create a second charge under Kobara's idempotency contract.
+        // The original request sends the local eight-digit phone from the profile.
+        // Replays must preserve the exact same phone format and body for this idempotency key.
         const replaySuccess=returnUrl(b.success_url),replayCancel=returnUrl(b.cancel_url);
         if(!replaySuccess||!replayCancel)return out({error:"Adresse de retour non autorisée."},400,req.headers.get("origin"));
         const [{data:replayProfile},{data:replayAuth}]=await Promise.all([
@@ -315,7 +354,7 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
           },body:JSON.stringify({
             amount:Number((Number(active.charge_amount_cents)/100).toFixed(2)),currency:"HTG",provider:method,
             description:"VAlex · recharge portefeuille acheteur",
-            customer:{name:replayName,email:replayAuth.user.email,phone:"509"+replayPhone},
+            customer:{name:replayName,email:replayAuth.user.email,phone:replayPhone},
             metadata:{valex_buyer_wallet_topup_id:active.id,valex_buyer_id:userId,purpose:"buyer_wallet_funding",preferred_method:method},
             success_url:replaySuccess,cancel_url:replayCancel
           })});
@@ -324,18 +363,18 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
           console.error("KOBARA_WALLET_TOPUP_REPLAY_NETWORK_UNKNOWN",JSON.stringify({topup_id:active.id,message:error instanceof Error?error.message:"network_error"}));
           return out({topup_id:active.id,status:"review",error:"La vérification sécurisée de la recharge est temporairement indisponible. Aucun nouveau paiement n’a été créé."},503,req.headers.get("origin"));
         }
-        const replayPayment=(replayRaw as any)?.data??(replayRaw as any)?.payment??replayRaw??{};
-        const replayPaymentId=replayPayment.id??replayPayment.payment_id;
-        const replayCheckout=paymentRedirectUrl(replayPayment);
+        const replayDetails=paymentResponseDetails(replayRaw);
+        const replayPaymentId=replayDetails.id;
+        const replayCheckout=replayDetails.checkoutUrl;
         const replayValid=Boolean(replayCheckout);
-        if(replayResponse.ok&&replayPaymentId&&replayValid&&moncashSessionExpired(replayCheckout)){
+        if(replayResponse.ok&&replayPaymentId&&replayValid&&method==="moncash"&&moncashSessionExpired(replayCheckout)){
           console.warn("KOBARA_WALLET_TOPUP_REPLAY_EXPIRED_CHECKOUT_BLOCKED",JSON.stringify({topup_id:active.id,payment_id:String(replayPaymentId)}));
           return out({topup_id:active.id,status:"review",reused:true,
             error:"Le prestataire a renvoyé une ancienne session MonCash expirée. Le statut du paiement doit être vérifié avant toute nouvelle tentative."},409,req.headers.get("origin"));
         }
         if(replayResponse.ok&&replayPaymentId&&replayValid){
           const {data:reconciled,error:reconcileSave}=await db.from("buyer_wallet_topups").update({
-            provider_payment_id:String(replayPaymentId),provider_reference:replayPayment.reference?String(replayPayment.reference):null,
+            provider_payment_id:String(replayPaymentId),provider_reference:replayDetails.reference||null,
             checkout_url:replayCheckout,status:"pending"
           }).eq("id",active.id).eq("status",active.status)
             .select("id,status,provider_payment_id,checkout_url").maybeSingle();
@@ -364,6 +403,19 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
             amount_cents:active.amount_cents,fee_cents:active.fee_cents,charge_amount_cents:active.charge_amount_cents,
             net_amount_cents:active.net_amount_cents,status:"pending",reused:true},200,req.headers.get("origin"));
         }
+        if(replayResponse.ok&&replayPaymentId&&!replayValid){
+          const {error:saveReplayIdError}=await db.from("buyer_wallet_topups").update({
+            provider_payment_id:String(replayPaymentId),
+            provider_reference:replayDetails.reference||null,
+            status:"review"
+          }).eq("id",active.id).eq("status",active.status);
+          if(saveReplayIdError){
+            console.error("KOBARA_WALLET_TOPUP_REPLAY_ID_SAVE_FAILED",JSON.stringify({topup_id:active.id,code:saveReplayIdError.code??null}));
+            return out({topup_id:active.id,status:"review",error:"Le prestataire a retrouvé le paiement, mais VAlex n’a pas pu enregistrer sa référence. Ne relancez pas cette recharge."},503,req.headers.get("origin"));
+          }
+          return out({topup_id:active.id,status:"review",reused:true,
+            error:"La référence du paiement a été retrouvée, mais aucun lien valide n’a été renvoyé. Le statut reste protégé et doit être confirmé par le prestataire."},502,req.headers.get("origin"));
+        }
         const replayError=(replayRaw as any)?.error;
         const replayErrorCode=String(replayError?.code??(replayRaw as any)?.code??"");
         const replayErrorMessage=String(replayError?.message??(replayRaw as any)?.message??"").slice(0,180);
@@ -371,12 +423,11 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
           topup_id:active.id,http_status:replayResponse.status,error_code:replayErrorCode,
           error_message:replayErrorMessage,has_payment_id:Boolean(replayPaymentId),has_checkout_url:Boolean(replayCheckout)
         }));
-        // Only a definitive validation rejection proves that the original request did not
-        // create a usable payment. Then close it and start one fresh attempt with local phone format.
+        // Never rotate the idempotency key while a provider response is uncertain.
+        // Only Kobara's signed failed/expired event may close this attempt.
         if(!replayResponse.ok&&(replayResponse.status===400||replayResponse.status===422)){
-          const {error:closeError}=await db.from("buyer_wallet_topups").update({status:"failed"}).eq("id",active.id).eq("status",active.status);
-          if(closeError)return out({topup_id:active.id,status:"review",error:"La tentative précédente n’a pas pu être clôturée proprement. Aucun nouveau paiement n’a été créé."},503,req.headers.get("origin"));
-          idempotencyKey=crypto.randomUUID();
+          return out({topup_id:active.id,status:"review",
+            error:"Le prestataire a refusé la récupération de la tentative précédente. VAlex la conserve en vérification ; aucune nouvelle recharge n’a été créée."},502,req.headers.get("origin"));
         }else{
           return out({topup_id:active.id,status:"review",error:"La recharge précédente reste en vérification. Le système a empêché toute création de paiement en double."},
             replayResponse.status===409?409:503,req.headers.get("origin"));
@@ -483,10 +534,10 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
       return out({topup_id:topup.id,status:"review",error:"Le résultat de la demande de paiement n’a pas pu être confirmé. Ne relancez pas la recharge avant vérification."},503,req.headers.get("origin"));
     }
 
-    const payment=(raw as any)?.data??(raw as any)?.payment??raw??{};
-    paymentId=String(payment.id??payment.payment_id??"");
-    paymentReference=String(payment.reference??"");
-    checkout=paymentRedirectUrl(payment);
+    const paymentDetails=paymentResponseDetails(raw);
+    paymentId=paymentDetails.id;
+    paymentReference=paymentDetails.reference;
+    checkout=paymentDetails.checkoutUrl;
     if(!response.ok){
       const providerError=(raw as any)?.error;
       const errorCode=String(providerError?.code??(raw as any)?.code??"");
@@ -505,8 +556,15 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
     }
     if(!paymentId||(method!=="card"&&!checkout)){
       console.error("KOBARA_WALLET_TOPUP_INVALID_RESPONSE",JSON.stringify({topup_id:topup.id,method,has_payment_id:Boolean(paymentId),has_checkout_url:Boolean(checkout)}));
-      await db.from("buyer_wallet_topups").update({status:"review"}).eq("id",topup.id).eq("status","created");
-      return out({topup_id:topup.id,status:"review",error:"La passerelle n’a pas fourni une référence de paiement et une session valides. La tentative est protégée contre un doublon."},502,req.headers.get("origin"));
+      const incompleteSave:Record<string,unknown>={status:"review"};
+      if(paymentId)incompleteSave.provider_payment_id=paymentId;
+      if(paymentReference)incompleteSave.provider_reference=paymentReference;
+      const {error:incompleteSaveError}=await db.from("buyer_wallet_topups").update(incompleteSave)
+        .eq("id",topup.id).eq("status","created");
+      if(incompleteSaveError){
+        console.error("KOBARA_WALLET_TOPUP_INCOMPLETE_RESPONSE_SAVE_FAILED",JSON.stringify({topup_id:topup.id,code:incompleteSaveError.code??null}));
+      }
+      return out({topup_id:topup.id,status:"review",error:"La passerelle n’a pas fourni un lien de paiement valide. La référence reçue est conservée lorsqu’elle existe ; la tentative reste protégée contre un doublon."},502,req.headers.get("origin"));
     }
     const {data:saved,error:save}=await db.from("buyer_wallet_topups").update({
       provider_payment_id:paymentId,provider_reference:paymentReference||null,
@@ -837,33 +895,14 @@ async function walletTopupStatus(req:Request,b:Record<string,unknown>,userId:str
   const id=String(b.topup_id??"");
   if(!/^[0-9a-f-]{36}$/i.test(id))return out({error:"Référence de recharge invalide."},400,req.headers.get("origin"));
   const {data,error}=await db.from("buyer_wallet_topups")
-    .select("id,amount_cents,status,expires_at,created_at,paid_at,provider_event_id,receipt_id,method")
+    .select("id,amount_cents,status,expires_at,created_at,paid_at,provider_event_id,receipt_id,method,provider_payment_id,provider_reference,checkout_url")
     .eq("id",id).eq("user_id",userId).maybeSingle();
   if(error||!data)return out({error:"Recharge introuvable."},404,req.headers.get("origin"));
 
-  let topup=data;
-  const createdAt=Date.parse(String(topup.created_at??""));
-  const timedOut=Number.isFinite(createdAt)&&Date.now()-createdAt>=10*60*1000;
-  if(topup.method!=="card"&&["created","pending","review"].includes(String(topup.status))&&
-     !topup.paid_at&&!topup.provider_event_id&&timedOut){
-    const {data:closed,error:closeError}=await db.from("buyer_wallet_topups")
-      .update({status:"failed"})
-      .eq("id",id).eq("user_id",userId)
-      .in("status",["created","pending","review"])
-      .is("paid_at",null).is("provider_event_id",null)
-      .select("id,status").maybeSingle();
-    if(closeError)return out({error:"Le délai de confirmation est dépassé, mais le statut n’a pas pu être enregistré. Actualisez le portefeuille."},503,req.headers.get("origin"));
-    if(closed)topup={...topup,...closed};
-    else{
-      const {data:latest,error:latestError}=await db.from("buyer_wallet_topups")
-        .select("id,amount_cents,status,expires_at,created_at,paid_at,provider_event_id")
-        .eq("id",id).eq("user_id",userId).maybeSingle();
-      if(latestError||!latest)return out({error:"Impossible de confirmer le statut de la recharge."},503,req.headers.get("origin"));
-      topup=latest;
-    }
-  }
+  // A local timer is not proof of payment failure or expiry. Pending/review attempts
+  // stay open until a verified provider webhook records payment.failed/expired/succeeded.
   const {data:wallet}=await db.rpc("my_buyer_wallet");
-  return out({...topup,paid:topup.status==="paid",wallet},200,req.headers.get("origin"));
+  return out({...data,paid:data.status==="paid",wallet},200,req.headers.get("origin"));
 }
 
 async function adPaymentCreate(req:Request,b:Record<string,unknown>,userId:string) {

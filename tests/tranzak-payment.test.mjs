@@ -143,23 +143,22 @@ test("buyer wallet explains pending payments with elapsed time and animated wait
   assert.ok(wallet.includes("Traitement en cours"));
   assert.ok(wallet.includes("Une recharge précédente"));
   assert.ok(wallet.includes("activeTopups"));
-  assert.ok(wallet.includes('const timedOut=pending.status==="timeout"'));
+  assert.ok(wallet.includes('const timedOut=pending.status==="timeout"&&pending.provider==="tranzak"'));
   assert.ok(wallet.includes("Échec — paiement non confirmé"));
   assert.ok(wallet.includes("10 minutes"));
   assert.ok(wallet.includes("if(refreshButton)refreshButton.onclick"));
 });
 
-test("buyer wallet stores timed-out topups as failed after 10 minutes", () => {
-  assert.ok(wallet.includes("latestAgeMs>=10*60*1000"));
+test("only Tranzak topups use the existing local timeout display; Kobara waits for provider confirmation", () => {
+  assert.ok(wallet.includes('latestPending.provider==="tranzak"&&latestPending.method!=="card"&&latestAgeMs>=10*60*1000'));
   assert.ok(wallet.includes('status:timedOutUnconfirmed?"timeout":String(latestPending.status)'));
   assert.ok(wallet.includes('st:["failed","expired"].includes(x.status)?"ko"'));
   assert.ok(wallet.includes('memo:["failed","expired"].includes(x.status)?"Recharge · Échec — paiement non confirmé"'));
-  assert.ok(kobara.includes("Date.now()-createdAt>=10*60*1000"));
-  assert.ok(kobara.includes('.update({status:"failed"})'));
   assert.ok(edge.includes("Date.now() - createdAt >= 10 * 60 * 1000"));
   assert.ok(edge.includes("closeAsUnconfirmed"));
+  assert.doesNotMatch(kobara,/Date\.now\(\)-createdAt>=10\*60\*1000/);
+  assert.doesNotMatch(kobara,/\.update\(\{status:"failed"\}\)[\s\S]{0,180}timedOut/);
 });
-
 test("timed-out topups can only be credited later by a valid signed success event", () => {
   assert.ok(timeoutMigration.includes("t.status = 'failed'"));
   assert.ok(timeoutMigration.includes("t.provider_event_id IS NULL"));
