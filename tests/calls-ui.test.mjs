@@ -291,5 +291,5 @@ test("les appels acceptés et actifs expirent après leur bail et sont comptabil
   assert.match(idleCallExpiryMigration, /UPDATE public\.chat_threads[\s\S]*last_message_id = v_message_id/);
   assert.match(idleCallExpiryMigration, /call_stale_cleaned'[\s\S]*call_session_expired/);
   assert.match(idleCallExpiryMigration, /FOR UPDATE SKIP LOCKED/);
-  assert.match(idleCallExpiryMigration, /CONTINUE;[\s\S]*concurrent heartbeat renewed the lease/i);
+  assert.match(idleCallExpiryMigration, /concurrent heartbeat renewed the lease[\s\S]*CONTINUE;/i);
 });
