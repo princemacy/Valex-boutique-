@@ -267,6 +267,10 @@ Deno.serve(async (req) => {
     if (typeof event.data === "string") {
       let command: Record<string, unknown> = {};
       try { command = JSON.parse(event.data); } catch (_) {}
+      if (command.type === "cancel") {
+        void finish("user_cancelled", false, 0);
+        return;
+      }
       if (command.type === "stop") {
         try {
           if (upstream.readyState === DeepgramSocket.OPEN) {
