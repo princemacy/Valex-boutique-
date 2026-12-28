@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
+<script src="/trace.js?v=2"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>VAlex Boutique | Boutique en ligne en Haïti</title>
@@ -27,11 +28,11 @@
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=20261227-catalog-sort-filter1">
 <link rel="stylesheet" href="/valex-pro-public.css?v=20261221-mobile-stack1">
-<link rel="stylesheet" href="/account-messaging.css?v=20261224-chat-invite1"><link rel="stylesheet" href="/partner-dashboard.css?v=20261225-breathing1">
+<link rel="stylesheet" href="/account-messaging.css?v=20261227-message-actions1"><link rel="stylesheet" href="/partner-dashboard.css?v=20261225-breathing1">
 <link rel="stylesheet" href="/loading-animations.css?v=20261226-skeleton-flow1">
  <link rel="stylesheet" href="/navigation-haitienne.css?v=20261211-1">
 <link rel="stylesheet" href="/video-upload.css?v=20261222-upload-mobile-sticky1">
-<link rel="stylesheet" href="/video-experience.css?v=20261223-video-library1">
+<link rel="stylesheet" href="/video-experience.css?v=20261227-social-screen1">
 </head>
 <body>
 
@@ -8113,7 +8114,7 @@ async function notifModule(){
 /* Chat V2 — le nouveau moteur cohabite avec le fil historique boutique. */
 let VChat2ModulePromise=null;
 function loadVChat2Module(){
-  if(!VChat2ModulePromise) VChat2ModulePromise=import('/chat-v2.js?v=20261224-chat-invite1');
+  if(!VChat2ModulePromise) VChat2ModulePromise=import('/chat-v2.js?v=20261227-message-actions1');
   return VChat2ModulePromise;
 }
 function VChat2Context(){
@@ -12630,10 +12631,10 @@ window.VAlexVideoApp = Object.freeze({
 <script type="module" src="/pwa.js?v=20261220-install-dismiss1"></script>
 <script type="module" src="/push.js?v=20261214-subscription-recovery1"></script>
 <script type="module" src="/va-pro-buyer-dashboard.js"></script>
-<script type="module" src="/firebase-analytics.js?v=20261227-attribution3"></script>
+<script type="module" src="/firebase-analytics.js?v=20261227-suivi1"></script>
 
  <script src="/navigation-haitienne.js?v=20261211-1" defer></script>
 <script src="/chat-viewport.js?v=20261224-chat-keyboard2" defer></script>
-<script src="/video-experience.js?v=20261223-video-library1" defer></script>
+<script src="/video-experience.js?v=20261227-social-screen1" defer></script>
 </body>
 </html>

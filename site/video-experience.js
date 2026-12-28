@@ -484,15 +484,377 @@
   };
 
   const originalProfile = V.profile;
+  const PROFILE_PAGE_SIZE = 20;
+
+  function profileAvatarUrl(path) {
+    const value = toText(path).trim();
+    if (!value) return "";
+    if (/^(https?:|data:|blob:)/i.test(value)) return value;
+    const isProfileAvatar = /(?:^|\/)avatar-[a-f0-9]{32}\.jpg$/i.test(value) || /^profile-avatars\//i.test(value);
+    const bucket = isProfileAvatar ? "profile-avatars" : "shop-logos";
+    const storagePath = value.replace(new RegExp("^" + bucket + "/"), "");
+    return getSupabase().storage.from(bucket).getPublicUrl(storagePath).data.publicUrl || "";
+  }
+
+  function profileProductImageUrl(path) {
+    const value = toText(path).trim();
+    if (!value) return "";
+    if (/^(https?:|data:|blob:)/i.test(value)) return value;
+    const storagePath = value.replace(/^product-images\//, "");
+    return getSupabase().storage.from("product-images").getPublicUrl(storagePath).data.publicUrl || "";
+  }
+
+  function profileCount(value) {
+    return Number(value || 0).toLocaleString("fr-FR");
+  }
+
+  function profilePrice(cents) {
+    const amount = Math.round(Number(cents || 0) / 100);
+    return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(amount) + " GDS";
+  }
+
+  function profileProductCard(product) {
+    const imageRows = Array.isArray(product.product_images) ? product.product_images.slice() : [];
+    imageRows.sort((a, b) => Number(Boolean(b.is_primary)) - Number(Boolean(a.is_primary)) ||
+      Number(a.position || 0) - Number(b.position || 0));
+    const imageUrl = imageRows.length ? profileProductImageUrl(imageRows[0].storage_path) : "";
+    return '<a class="profile-content-card profile-product-card" href="#/produit/' + encodeURIComponent(product.id) + '">' +
+      (imageUrl ? '<img src="' + escapeHtml(imageUrl) + '" alt="' + escapeHtml(product.title || "Produit") + '" loading="lazy">' :
+        '<span class="profile-product-placeholder">VAlex</span>') +
+      '<span class="profile-content-card__meta"><strong>' + escapeHtml(product.title || "Produit") + '</strong>' +
+      '<small>' + escapeHtml(profilePrice(product.base_price_cents)) + '</small></span></a>';
+  }
+
+  async function profileVideoUrlMap(rows) {
+    const postIds = (rows || []).map((row) => String(row.id)).filter(Boolean);
+    if (!postIds.length) return {};
+    try {
+      const result = await getSupabase().functions.invoke("valex-public-video-url", {
+        body: { postIds: postIds.slice(0, PROFILE_PAGE_SIZE) }
+      });
+      if (result.error) throw result.error;
+      return result.data && result.data.urls && typeof result.data.urls === "object" ? result.data.urls : {};
+    } catch (error) {
+      console.warn("[VAlex profile] public video URLs unavailable", error);
+      return {};
+    }
+  }
+
+  async function profileVideoCards(rows) {
+    const urls = await profileVideoUrlMap(rows);
+    return (rows || []).map((row) => {
+      const url = urls[row.id] || "";
+      const preview = url
+        ? '<video class="profile-video-thumb" src="' + escapeHtml(url) + '" muted playsinline preload="metadata"></video>'
+        : '<span class="profile-video-placeholder"><span>▶</span></span>';
+      return '<a class="profile-content-card profile-video-card" href="#/videos/' + encodeURIComponent(row.id) + '">' +
+        preview +
+        '<span class="profile-video-title">' + escapeHtml(row.title || "Vidéo VAlex") + '</span>' +
+        '<span class="profile-video-views">▶ ' + escapeHtml(profileCount(row.views)) + ' vue' + (Number(row.views || 0) > 1 ? 's' : '') + '</span>' +
+        '</a>';
+    }).join("");
+  }
+
   V.profile = async function videoExperienceProfile(id) {
+    const routeToken = location.hash;
     const result = await originalProfile.call(this, id);
-    if (!id || id === "me") {
-      const actions = SELECT("#view .profile-actions");
-      if (actions && !SELECT("[data-open-video-library]", actions)) {
-        actions.insertAdjacentHTML("afterbegin",
-          '<a class="btn btn--wide" data-open-video-library href="#/videos/published">Mes vidéos · Brouillons · Enregistrées</a>');
+    if (location.hash !== routeToken) return result;
+    const state = APP.getState();
+    const user = state && state.user;
+    const identifier = (!id || id === "me") && user ? user.id : String(id || "");
+    if (!identifier || location.hash !== routeToken) return result;
+
+    let summaryResult;
+    try {
+      summaryResult = await getSupabase().rpc("profile_summary", { p_identifier: identifier });
+      if (summaryResult.error) throw summaryResult.error;
+    } catch (error) {
+      console.warn("[VAlex profile] profile summary unavailable", error);
+      toast("Les statistiques du profil sont momentanément indisponibles.");
+      return result;
+    }
+    if (location.hash !== routeToken) return result;
+    const profile = Array.isArray(summaryResult.data) ? summaryResult.data[0] : summaryResult.data;
+    const root = SELECT("#view");
+    if (!root) return result;
+    if (!profile || !profile.id) {
+      root.innerHTML = '<div class="card"><div class="empty"><h3>Profil introuvable</h3><p>Ce profil n’est pas disponible.</p></div></div>';
+      return result;
+    }
+
+    const isOwnProfile = Boolean(user && String(user.id) === String(profile.id));
+    const avatarUrl = profileAvatarUrl(profile.avatar_url);
+    const avatar = avatarUrl
+      ? '<img src="' + escapeHtml(avatarUrl) + '" alt="Photo de profil">'
+      : '<span>' + escapeHtml((profile.display_name || profile.username || "V").trim().charAt(0).toUpperCase()) + '</span>';
+    const verifiedBadge = profile.is_verified
+      ? '<span class="profile-experience__verified" aria-label="Compte vérifié" title="Compte vérifié">✓</span>' : "";
+    const shopLink = profile.has_shop && profile.shop_slug
+      ? '<a class="profile-experience__shop" href="#/boutique/' + encodeURIComponent(profile.shop_slug) + '">Voir la boutique ' + escapeHtml(profile.shop_name || "") + ' →</a>' : "";
+    const actions = isOwnProfile
+      ? '<div class="profile-experience__actions">' +
+        '<a class="btn btn--pri btn--wide" href="#/compte/infos">Modifier mon profil</a>' +
+        (state.shop ? '<a class="btn btn--wide" href="#/tableau-de-bord">Ouvrir mon espace vendeur</a>' : '') +
+        '<a class="btn btn--wide" href="#/videos/published">Mes vidéos · Brouillons · Enregistrées</a>' +
+        '<a class="btn btn--wide" href="#/messages">Mes conversations</a>' +
+        '<a class="btn btn--wide" href="#/compte">Paramètres du compte</a>' +
+        '</div>'
+      : '<div class="profile-experience__actions">' +
+        '<button class="btn btn--pri" type="button" id="profileFollowButton">' +
+        (profile.is_following ? 'Abonné' : 'Suivre') + '</button>' +
+        '<button class="btn" type="button" id="profileMessageButton">Message</button>' +
+        '</div>';
+
+    root.innerHTML = '<section class="profile-experience">' +
+      '<header class="profile-experience__hero"><div class="profile-experience__avatar">' + avatar + '</div>' +
+      '<div class="profile-experience__identity"><h1>' + escapeHtml(profile.display_name || profile.username || "Membre VAlex") +
+      verifiedBadge + '</h1><p>@' + escapeHtml(profile.username || "membre") + '</p>' +
+      '<small>' + (profile.has_shop ? 'Boutique VAlex' : 'Membre VAlex') + '</small></div></header>' +
+      '<div class="profile-experience__stats">' +
+      '<div><strong id="profileFollowers">' + escapeHtml(profileCount(profile.follower_count)) + '</strong><span>Abonnés</span></div>' +
+      '<div><strong>' + escapeHtml(profileCount(profile.following_count)) + '</strong><span>Abonnements</span></div>' +
+      '<div><strong>' + escapeHtml(profileCount(profile.total_likes)) + '</strong><span>J’aime</span></div>' +
+      '</div>' + shopLink + actions +
+      '<nav class="profile-experience__tabs" role="tablist" aria-label="Contenu du profil">' +
+      '<button type="button" role="tab" aria-selected="true" class="is-active" data-profile-tab="products">Produits</button>' +
+      '<button type="button" role="tab" aria-selected="false" data-profile-tab="videos">Vidéos</button>' +
+      (isOwnProfile ? '<button type="button" role="tab" aria-selected="false" data-profile-tab="private">Aimés ou enregistrés</button>' : '') +
+      '</nav>' +
+      '<section class="profile-experience__panel" id="profilePanel">' +
+      '<div class="profile-experience__grid profile-experience__grid--products" id="profileGrid"></div>' +
+      '<div class="profile-experience__status" id="profileStatus" aria-live="polite"></div>' +
+      '<div class="profile-experience__more" id="profileMore"><button class="btn" type="button" id="profileLoadMore">Charger plus</button></div>' +
+      '</section></section>';
+
+    let activeTab = "products";
+    let privateFilter = "liked";
+    let offset = 0;
+    let loading = false;
+    let hasMore = true;
+    let generation = 0;
+    let observer = null;
+    const grid = SELECT("#profileGrid", root);
+    const statusNode = SELECT("#profileStatus", root);
+    const moreNode = SELECT("#profileMore", root);
+    const moreButton = SELECT("#profileLoadMore", root);
+    const profileClient = getSupabase();
+
+    const isCurrent = () => location.hash === routeToken && root.isConnected;
+    const disconnectObserver = () => {
+      if (observer) observer.disconnect();
+      observer = null;
+    };
+    const setStatus = (message) => {
+      if (statusNode) statusNode.textContent = message || "";
+    };
+    const resetPanel = () => {
+      generation += 1;
+      offset = 0;
+      loading = false;
+      hasMore = true;
+      grid.innerHTML = "";
+      setStatus("");
+      if (moreNode) moreNode.hidden = false;
+      disconnectObserver();
+      SELECT(".profile-experience__private-tabs", root)?.remove();
+      if (activeTab === "private") {
+        const filters = '<div class="profile-experience__private-tabs">' +
+          '<button type="button" data-private-filter="liked" class="' + (privateFilter === "liked" ? "is-active" : "") + '">Vidéos aimées</button>' +
+          '<button type="button" data-private-filter="saved" class="' + (privateFilter === "saved" ? "is-active" : "") + '">Vidéos enregistrées</button></div>';
+        grid.insertAdjacentHTML("beforebegin", filters);
+      } else {
+        SELECT(".profile-experience__private-tabs", root)?.remove();
+      }
+      void loadMore();
+    };
+
+    async function loadMore() {
+      if (loading || !hasMore || !isCurrent()) return;
+      loading = true;
+      const requestGeneration = generation;
+      const start = offset;
+      setStatus(start === 0 ? "Chargement…" : "Chargement de la suite…");
+      if (moreButton) moreButton.disabled = true;
+      try {
+        let rows = [];
+        let consumed = 0;
+        if (activeTab === "products") {
+          if (profile.shop_id) {
+            const result = await profileClient.from("products")
+              .select("id,title,base_price_cents,created_at,product_images(storage_path,position,is_primary)")
+              .eq("shop_id", profile.shop_id)
+              .eq("status", "published")
+              .eq("is_demo", false)
+              .order("created_at", { ascending: false })
+              .order("id", { ascending: false })
+              .range(start, start + PROFILE_PAGE_SIZE - 1);
+            if (result.error) throw result.error;
+            rows = result.data || [];
+          }
+          consumed = rows.length;
+        } else if (activeTab === "videos") {
+          const result = await profileClient.from("video_posts")
+            .select("id,title,views,created_at,storage_path")
+            .eq("user_id", profile.id)
+            .eq("moderation_status", "published")
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
+            .range(start, start + PROFILE_PAGE_SIZE - 1);
+          if (result.error) throw result.error;
+          rows = result.data || [];
+          consumed = rows.length;
+        } else {
+          if (!isOwnProfile || !user) throw new Error("Cette liste est privée.");
+          const table = privateFilter === "liked" ? "video_post_likes" : "video_post_saves";
+          const relation = await profileClient.from(table).select("post_id,created_at")
+            .eq("user_id", user.id)
+            .order("created_at", { ascending: false })
+            .range(start, start + PROFILE_PAGE_SIZE - 1);
+          if (relation.error) throw relation.error;
+          consumed = (relation.data || []).length;
+          const ids = (relation.data || []).map((row) => row.post_id);
+          if (ids.length) {
+            const posts = await profileClient.from("video_posts")
+              .select("id,title,views,created_at,storage_path")
+              .in("id", ids)
+              .eq("moderation_status", "published");
+            if (posts.error) throw posts.error;
+            const byId = new Map((posts.data || []).map((row) => [String(row.id), row]));
+            rows = ids.map((postId) => byId.get(String(postId))).filter(Boolean);
+          }
+        }
+
+        if (!isCurrent() || requestGeneration !== generation) return;
+        if (activeTab === "products") {
+          const html = rows.map(profileProductCard).join("");
+          if (html) grid.insertAdjacentHTML("beforeend", html);
+        } else {
+          const html = await profileVideoCards(rows);
+          if (!isCurrent() || requestGeneration !== generation) return;
+          if (html) grid.insertAdjacentHTML("beforeend", html);
+          SELECT_ALL(".profile-video-thumb", grid).slice(-PROFILE_PAGE_SIZE).forEach((video) => {
+            video.addEventListener("loadedmetadata", () => {
+              if (Number.isFinite(video.duration) && video.duration > 0) {
+                try { video.currentTime = Math.min(0.35, video.duration / 20); } catch (_) {}
+              }
+            }, { once: true });
+          });
+        }
+
+        offset += consumed;
+        hasMore = consumed === PROFILE_PAGE_SIZE;
+        setStatus("");
+        if (start === 0 && grid.children.length === 0 && consumed === 0) {
+          const emptyText = activeTab === "products" ? "Aucun produit publié pour le moment." :
+            activeTab === "videos" ? "Aucune vidéo publiée pour le moment." :
+              privateFilter === "liked" ? "Vous n’avez aimé aucune vidéo publiée." : "Vous n’avez enregistré aucune vidéo publiée.";
+          setStatus(emptyText);
+          hasMore = false;
+        } else if (consumed === 0) {
+          hasMore = false;
+        }
+        if (!hasMore && moreNode) moreNode.hidden = true;
+        if (hasMore) connectObserver();
+      } catch (error) {
+        if (!isCurrent() || requestGeneration !== generation) return;
+        console.warn("[VAlex profile] loading profile content", error);
+        setStatus("Impossible de charger le contenu. Vérifiez votre connexion puis réessayez.");
+        if (moreNode) moreNode.hidden = false;
+      } finally {
+        if (requestGeneration === generation) {
+          loading = false;
+          if (moreButton) moreButton.disabled = false;
+        }
       }
     }
+
+    function connectObserver() {
+      disconnectObserver();
+      if (!("IntersectionObserver" in window) || !moreNode || moreNode.hidden) return;
+      observer = new IntersectionObserver((entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) void loadMore();
+      }, { root: null, rootMargin: "280px 0px" });
+      observer.observe(moreNode);
+    }
+
+    SELECT_ALL("[data-profile-tab]", root).forEach((button) => {
+      button.addEventListener("click", () => {
+        activeTab = button.dataset.profileTab;
+        SELECT_ALL("[data-profile-tab]", root).forEach((tab) => {
+          const selected = tab === button;
+          tab.classList.toggle("is-active", selected);
+          tab.setAttribute("aria-selected", selected ? "true" : "false");
+        });
+        privateFilter = "liked";
+        resetPanel();
+      });
+    });
+    SELECT("#profileLoadMore", root)?.addEventListener("click", () => void loadMore());
+    root.addEventListener("click", (event) => {
+      const filter = event.target.closest("[data-private-filter]");
+      if (!filter || activeTab !== "private") return;
+      privateFilter = filter.dataset.privateFilter;
+      SELECT_ALL("[data-private-filter]", root).forEach((button) => {
+        button.classList.toggle("is-active", button === filter);
+      });
+      resetPanel();
+    });
+
+    if (!isOwnProfile) {
+      SELECT("#profileFollowButton", root)?.addEventListener("click", async (event) => {
+        const button = event.currentTarget;
+        if (!S.user) { go("#/compte"); return; }
+        button.disabled = true;
+        try {
+          const operation = profile.is_following
+            ? profileClient.from("video_creator_follows").delete().eq("follower_id", user.id).eq("creator_id", profile.id)
+            : profileClient.from("video_creator_follows").insert({ follower_id: user.id, creator_id: profile.id });
+          const update = await operation;
+          if (update.error) throw update.error;
+          const refreshed = await profileClient.rpc("profile_summary", { p_identifier: String(profile.id) });
+          if (refreshed.error) throw refreshed.error;
+          const next = Array.isArray(refreshed.data) ? refreshed.data[0] : refreshed.data;
+          profile.is_following = Boolean(next && next.is_following);
+          profile.follower_count = Number(next && next.follower_count || 0);
+          const followers = SELECT("#profileFollowers", root);
+          if (followers) followers.textContent = profileCount(profile.follower_count);
+          button.textContent = profile.is_following ? "Abonné" : "Suivre";
+          toast(profile.is_following ? "Vous suivez maintenant ce profil." : "Vous ne suivez plus ce profil.");
+        } catch (error) {
+          console.warn("[VAlex profile] follow action", error);
+          toast("Impossible de modifier cet abonnement. Réessayez.");
+        } finally {
+          button.disabled = false;
+        }
+      });
+      SELECT("#profileMessageButton", root)?.addEventListener("click", async (event) => {
+        const button = event.currentTarget;
+        if (!S.user) { go("#/compte"); return; }
+        button.disabled = true;
+        try {
+          const result = await profileClient.rpc("chat_start_direct", { other: profile.id });
+          if (result.error) throw result.error;
+          const threadId = typeof result.data === "string" ? result.data :
+            Array.isArray(result.data) ? result.data[0] : result.data && result.data.thread_id;
+          if (!threadId) throw new Error("Conversation indisponible.");
+          try { sessionStorage.setItem("valex_inb", "msg"); } catch (_) {}
+          go("#/messages/v2-" + threadId);
+        } catch (error) {
+          console.warn("[VAlex profile] start chat", error);
+          toast("Cette personne ne peut pas recevoir de nouveau message pour le moment.");
+        } finally {
+          button.disabled = false;
+        }
+      });
+    }
+
+    resetPanel();
+    const stopProfileObserver = () => {
+      if (location.hash === routeToken) return;
+      disconnectObserver();
+      window.removeEventListener("hashchange", stopProfileObserver);
+    };
+    window.addEventListener("hashchange", stopProfileObserver);
     return result;
   };
 

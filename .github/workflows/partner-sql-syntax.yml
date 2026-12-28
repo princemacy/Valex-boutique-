@@ -231,6 +231,60 @@ jobs:
       - name: Exercise AI tags, one-character prefix search, delivery filters, categories and sorting
         run: psql -v ON_ERROR_STOP=1 -f scripts/catalog-search-v2-migration-smoke.sql
 
+
+  profile-summary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci_only
+          POSTGRES_DB: valex_profile_summary_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d valex_profile_summary_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: ci_only
+      PGDATABASE: valex_profile_summary_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check public profile front-end syntax
+        run: node --check site/video-experience.js
+      - name: Run profile, video and chat regression tests
+        run: node --test tests/profile-experience.test.mjs tests/video-experience.test.mjs tests/chat-v2.test.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PostgreSQL migration parser
+        run: python -m pip install --disable-pip-version-check pglast
+      - name: Parse public profile summary migration
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from pglast import parse_sql
+          path = Path("supabase/migrations/20261228035436_public_profile_summary_rpc.sql")
+          parse_sql(path.read_text(encoding="utf-8"))
+          print("Public profile summary migration parsed successfully.")
+          PY
+      - name: Create isolated profile schema fixture
+        run: psql -v ON_ERROR_STOP=1 -f scripts/profile-summary-migration-fixture.sql
+      - name: Apply public profile summary migration to disposable PostgreSQL
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261228035436_public_profile_summary_rpc.sql
+      - name: Exercise public counters, owner-only follow state and privacy protections
+        run: psql -v ON_ERROR_STOP=1 -f scripts/profile-summary-migration-smoke.sql
+
+
   wallet-payment-receipts:
     runs-on: ubuntu-latest
     timeout-minutes: 8
@@ -276,4 +330,3 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227170000_valex_payment_receipts_and_wallet_split.sql
       - name: Exercise historical backfill, private access, ledger split, release and refunds
         run: psql -v ON_ERROR_STOP=1 -f scripts/wallet-payment-receipts-migration-smoke.sql
-

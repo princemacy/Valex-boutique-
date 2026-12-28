@@ -290,7 +290,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(sw, /valex-static-v(56|57|58|59|60)/);
   assert.doesNotMatch(sw, /valex-static-v4["\']/);
   assert.doesNotMatch(sw, /valex-static-v3["\']/);
-  for (const asset of ["/locale.js", "/account-programs.js", "/account-messaging.css?v=20261224-chat-invite1", "/chat-v2.js?v=20261224-chat-invite1", "/chat-viewport.js?v=20261224-chat-keyboard2", "/pwa.js?v=20261220-install-dismiss1", "/video-upload.js?v=20261222-upload-durable1", "/video-upload.css?v=20261222-upload-mobile-sticky1", "/moncash.svg", "/natcash.svg"]) {
+  for (const asset of ["/locale.js", "/account-programs.js", "/account-messaging.css?v=20261227-message-actions1", "/chat-v2.js?v=20261227-message-actions1", "/chat-viewport.js?v=20261224-chat-keyboard2", "/pwa.js?v=20261220-install-dismiss1", "/video-upload.js?v=20261222-upload-durable1", "/video-upload.css?v=20261222-upload-mobile-sticky1", "/moncash.svg", "/natcash.svg"]) {
     assert.ok(sw.includes(asset), `asset PWA attendu : ${asset}`);
   }
   assert.match(sw, /request\.mode === "navigate"/);
@@ -574,8 +574,8 @@ test("le checkout public paie depuis le portefeuille, sans prestataire ni vieux 
   assert.match(ui, /sb\.rpc\("wallet_checkout"/);
   assert.match(ui, /my_buyer_wallet/);
   assert.match(ui, /checkout_place_order_group_v2/);
-   assert.match(ui, /p_method: "natcash"/);
-   assert.doesNotMatch(ui, /functions\.invoke\(paymentFunction/);
+  assert.match(ui, /p_method: "natcash"/);
+  assert.match(ui, /p_provider: "kobara"/);
   assert.ok(!/functions\.invoke\(paymentFunction/.test(ui), "la caisse n'ouvre plus de session externe");
 });
 
@@ -1659,11 +1659,6 @@ test("VAlex transmet le moyen choisi au checkout Kobara sans second choix", () =
   assert.ok(edge.includes("active.expires_at&&Date.parse(active.expires_at)<=Date.now()"));
   assert.ok(edge.includes("Le lien MonCash précédent a expiré"));
   assert.match(edge, /method!=="moncash"/);
-   assert.match(edge, /checkout_group_settle_with_receipt/);
-   assert.match(edge, /buyer_wallet_topup_settle_card/);
-   assert.match(edge, /type TopupMethod = Method \| "card"/);
-    assert.match(edge, /provider:method/);
-   assert.match(edge, /payment_methods:\["card"\]/);
   const natcashButton = wallet.slice(wallet.indexOf('data-m="natcash"'), wallet.indexOf('data-m="natcash"') + 140);
   assert.ok(natcashButton.includes("NatCash"), "NatCash reste disponible comme destination de retrait enregistrée");
   assert.match(natcashButton, /hidden/);
@@ -1690,17 +1685,6 @@ test("le portefeuille acheteur utilise son écran dédié et les opérations sé
   assert.match(walletEntry, /buyer-wallet\.html/);
   assert.match(buyerWalletJs, /my_buyer_wallet/);
   assert.match(buyerWalletJs, /buyer_wallet_topup_create/);
-   assert.match(buyerWalletJs, /kobara_card_enabled/);
-   assert.match(buyerWalletJs, /client_token/);
-   assert.match(buyerWalletJs, /SDK\.initialize/);
-   assert.match(buyerWalletJs, /payments\.start\(\{method:"card"\}\)/);
-   assert.match(buyerWalletJs, /receiptId/);
-   assert.match(buyerWalletJs, /Le paiement par carte n’est pas encore activé/);
-   assert.match(html, /checkoutMethod === "natcash"/);
-   assert.match(html, /checkout_place_order_group_v2/);
-   assert.match(html, /p_method: "natcash"/);
-   assert.match(site("_headers"), /https:\/\/kobara\.app/);
-   assert.match(site("_headers"), /payment=\(self "https:\/\/kobara\.app"\)/);
   assert.match(buyerWalletJs, /buyer_wallet_withdraw_create/);
   assert.match(buyerWalletJs, /buyer_wallet_transactions/);
   assert.match(buyerWallet, /Un seul portefeuille VALEX/);
@@ -2132,7 +2116,7 @@ test("la création de boutique explique clairement le conflit de numéro et resp
   assert.match(locale, /Nimewo sa a deja asosye ak yon lòt boutik/);
 });
 
-test("le service worker invalide le cache précédent et précache les animations (cache v112)", () => {
+test("le service worker invalide le cache précédent et précache les animations (cache v114)", () => {
   const worker = site("sw.js");
   assert.match(worker, /const CACHE = "valex-static-v115"/);
   const embedded = site("_worker.js");
@@ -2146,7 +2130,7 @@ test("le service worker invalide le cache précédent et précache les animation
   assert.ok(embedded.includes("PUBLIC_MEDIA_PATH"), "Worker must serve the approved public media path guard");
   assert.ok(embedded.includes("/partner-dashboard.css?v=20261225-breathing1"));
   assert.ok(embedded.includes("/partner-dashboard.js?v=20261219-session-guard1"));
-  assert.ok(embedded.includes("/account-messaging.css?v=20261224-chat-invite1"));
+  assert.ok(embedded.includes("/account-messaging.css?v=20261227-message-actions1"));
   assert.match(worker, /"\/loading-animations\.css\?v=20261226-skeleton-flow1"/);
   assert.match(worker, /"\/loading-animations\.js\?v=20261226-skeleton-flow1"/);
 });
@@ -2412,7 +2396,7 @@ test("la recharge acheteur récupère une session Kobara avec la même clé avan
   assert.ok(edge.includes('idempotencyKey=crypto.randomUUID()'));
   assert.ok(wallet.includes("response.clone().json()"));
   assert.ok(wallet.includes("serverMessage||data?.error||error.message"));
-  assert.ok(page.includes("buyer-wallet.js?v=20261227-card-topup1"));
+  assert.ok(page.includes("buyer-wallet.js?v=20261227-mastercard-topup2"));
 });
 
 

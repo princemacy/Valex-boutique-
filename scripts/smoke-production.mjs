@@ -1531,6 +1531,11 @@ async function checkChatV2ShopThreadCompatibility(browser) {
         if (q.table === "chat_threads") {
           return { data: { id: threadId, kind: "shop", title: null, avatar_path: null, shop_id: "44444444-4444-4444-8444-444444444444" }, error: null };
         }
+        if (q.table === "chat_hidden_messages") {
+          const hiddenIds = q.filters.message_id && q.filters.message_id.in
+            ? q.filters.message_id.in : [];
+          return { data: [], error: null };
+        }
         if (q.table === "shops") {
           return { data: { name: "Boutique Test", logo_url: null }, error: null };
         }
@@ -1558,6 +1563,7 @@ async function checkChatV2ShopThreadCompatibility(browser) {
         q.select = (selection) => { q.selection = selection; return q; };
         q.eq = (key, value) => { q.filters[key] = value; return q; };
         q.neq = (key, value) => { q.filters[key] = { neq: value }; return q; };
+        q.in = (key, values) => { q.filters[key] = { in: Array.isArray(values) ? values.slice() : [] }; return q; };
         q.gt = (key, value) => { q.gtFilter = { key, value }; return q; };
         q.lt = (key, value) => { q.ltFilter = { key, value }; return q; };
         q.order = (key, options) => { q.ordering = { key, ascending: !!(options && options.ascending) }; return q; };
