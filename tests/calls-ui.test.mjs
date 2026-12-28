@@ -18,6 +18,7 @@ const callMissedSweep = read("../supabase/migrations/20261228064408_call_missed_
 const roomCleanupMigration = read("../supabase/migrations/20261228113119_call_room_cleanup_dispatch.sql");
 const callEventTypesMigration = read("../supabase/migrations/20261228113708_call_event_types_hardening.sql");
 const idleCallExpiryMigration = read("../supabase/migrations/20261228114109_expire_idle_call_sessions.sql");
+const callPushPriorityMigration = read("../supabase/migrations/20261228115000_prioritize_call_notifications.sql");
 const roomCleanupEdge = read("../supabase/functions/valex-call-cleanup/index.ts");
 const roomCleanupDeno = read("../supabase/functions/valex-call-cleanup/deno.json");
 
@@ -292,4 +293,15 @@ test("les appels acceptés et actifs expirent après leur bail et sont comptabil
   assert.match(idleCallExpiryMigration, /call_stale_cleaned'[\s\S]*call_session_expired/);
   assert.match(idleCallExpiryMigration, /FOR UPDATE SKIP LOCKED/);
   assert.match(idleCallExpiryMigration, /concurrent heartbeat renewed the lease[\s\S]*CONTINUE;/i);
+});
+
+test("la file push donne la priorité aux appels entrants et aux alertes call_* avant les notifications ordinaires", () => {
+  assert.match(callPushPriorityMigration, /CREATE OR REPLACE FUNCTION public\.push_due/);
+  assert.match(callPushPriorityMigration, /n\.kind LIKE 'call\\_%'[\s\S]*?THEN 0 ELSE 1 END/);
+  assert.match(callPushPriorityMigration, /n2\.kind LIKE 'call\\_%'[\s\S]*?THEN 0 ELSE 1 END/);
+  assert.match(callPushPriorityMigration, /n2\.created_at END DESC NULLS LAST/);
+  assert.match(callPushPriorityMigration, /FOR UPDATE OF d SKIP LOCKED/);
+  assert.match(callPushPriorityMigration, /attempts < 5/);
+  assert.match(callPushPriorityMigration, /GRANT EXECUTE ON FUNCTION public\.push_due\(integer\)[\s\S]*TO service_role/i);
+  assert.match(callPushPriorityMigration, /REVOKE ALL ON FUNCTION public\.push_due\(integer\)[\s\S]*FROM PUBLIC, anon, authenticated/i);
 });
