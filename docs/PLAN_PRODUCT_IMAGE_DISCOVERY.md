@@ -1,8 +1,12 @@
 # VAlex — Recherche intelligente d’images produits
 
-État : fondation en cours sur une branche isolée. Aucune publication en production.
-Branche : feat/product-image-discovery
-Dépôt source : princemacy/Valex-boutique-
+État au 28 décembre 2026 :
+- Déjà en production : reconnaissance d’image dans Luma et Luma Pro, recherche Pixabay en première source, Google Images via Serper en recours, comparaison visuelle, cache, quotas et garde-fous de droits.
+- Branche de travail : `feat/product-image-search-new-product-20261228`.
+- Extension en cours de validation : recherche par nom / marque / modèle depuis le formulaire « Nouveau produit », ajout d’Openverse comme source de consultation, et composition Pixabay intégrant obligatoirement une photo réelle du vendeur.
+- Pas de mise en production de cette extension avant validation CI et revue du diff.
+Dépôt source : princemacy/Valex-boutique-.
+
 
 ## 1. Objectif
 
@@ -14,16 +18,27 @@ La photo originale du vendeur reste intacte. Toute image trouvée constitue une 
 
 1. Reconnaissance avant recherche. Décrire le type d’objet, la marque et le modèle uniquement lorsqu’ils sont lisibles ou suffisamment établis, les caractéristiques visibles et le niveau d’incertitude. Une marque ou un modèle incertain reste inconnu, jamais inventé.
 2. Noms haïtiens et variantes. Construire les mots-clés en créole haïtien, français et anglais. Conserver la graphie originale des réponses, leur langue et leurs variantes normalisées. Le moteur ne doit pas traiter des noms proches comme des synonymes sans validation.
-3. Pixabay en première source. Utiliser l’API officielle côté serveur. Afficher clairement la source Pixabay. Les résultats ne sont pas hotlinkés durablement : une image sélectionnée doit être téléchargée et stockée dans VAlex après contrôle des droits.
+3. Pixabay en première source. Utiliser l’API officielle côté serveur. Afficher clairement la source Pixabay. Dans le parcours de publication, une illustration Pixabay n’est pas ajoutée comme photo autonome : VAlex la compose avec une photo réelle du vendeur, un crédit visible et une mention signalant qu’elle peut différer du modèle vendu. La composition passe ensuite par le circuit média normal.
 4. Ne pas confondre similarité et identité. Les images Pixabay peuvent montrer des modèles, couleurs ou marques différents. Chaque image est évaluée séparément. Une collection de résultats ne doit jamais être présentée comme les différents angles d’un même SKU sans vérification visuelle et validation du vendeur.
 5. Google en deuxième recours, avec garde-fous. Une recherche d’images Google peut découvrir des références, mais un résultat Google Images n’est pas une licence d’utilisation. Aucun téléchargement/import automatique sans droits commerciaux établis. Ne pas bâtir l’intégration sur l’API Custom Search JSON, qui n’accepte plus de nouveaux clients et arrive à échéance pour les clients existants.
-6. Openverse comme source complémentaire. Conserver la licence, sa version, l’auteur, la page d’origine et l’attribution. Préférer CC0/domaine public et CC BY. Exclure CC BY-NC pour l’usage commercial. Ne pas modifier les œuvres ND. Les licences SA exigent de respecter leur partage à l’identique et leur attribution.
+6. Openverse comme source complémentaire. Afficher la licence, sa version, l’auteur, la page d’origine et l’attribution comme métadonnées à vérifier sur la source. La recherche filtre les licences annoncées comme compatibles avec un usage commercial et la modification, mais n’autorise pas l’import automatique : les résultats restent des références tant que la licence et les droits de tiers n’ont pas été contrôlés. Ne pas modifier les œuvres ND. Les licences SA exigent de respecter leur partage à l’identique et leur attribution.
 7. Validation et apprentissage. Pour un concept encore inconnu, demander une seule fois au vendeur : « Est-ce bien un(e) [nom proposé] ? Quels autres noms utilisez-vous ? ». Enregistrer la réponse et ne pas reposer la question au même compte pour le même concept, sauf si une correction est demandée.
 8. Consensus contrôlé. Seuil initial proposé : au moins 5 vendeurs distincts, répartis sur au moins 3 boutiques distinctes, avec au moins 70 % des réponses en faveur du même terme. Un compte ne vote qu’une fois par concept. Avant ce seuil, les alias restent provisoires. Le dictionnaire est versionné et corrigible par l’administration ; un vote majoritaire ne modifie pas silencieusement un terme déjà vérifié.
 9. Retouche non générative. Créer une copie avec des opérations déterministes et réversibles : exposition, luminosité, contraste modéré, balance des blancs prudente, netteté légère, rotation et cadrage. Préserver les couleurs, logos, étiquettes, formes, coutures et défauts réels. Toute retouche peut être annulée. La suppression de fond nécessite une segmentation fiable et ne doit pas être présentée comme une simple correction de lumière.
 10. Catalogue VAlex avant import. Chercher les produits déjà publiés ou en brouillon à partir du titre, de la marque, du modèle, de la catégorie, du code-barres, des tags et, ultérieurement, d’une empreinte visuelle. Afficher les doublons potentiels ; ne jamais fusionner ni supprimer automatiquement.
 11. Réutilisation du circuit média existant. Toute image choisie passe par les mécanismes déjà établis de quotas, media_assets, stockage privé, media-staging, modération et publication. Aucun accès direct au bucket public ni circuit d’upload parallèle.
 12. Aucune dépense surprise. Les fournisseurs payants et les API à crédits sont désactivés par défaut. La présence d’une clé dans le coffre ne vaut pas autorisation de dépense. Définir une limite de coût et un quota avant d’activer une source payante.
+
+## 2 bis. Extension du formulaire « Nouveau produit » (validation en cours)
+
+Le formulaire de publication en deux étapes propose une recherche textuelle depuis le nom du produit, avec marque et modèle facultatifs :
+1. Pixabay est interrogé en premier.
+2. Openverse enrichit la recherche ; sa miniature, sa page source et ses métadonnées de licence sont affichées, mais aucune image Openverse n’est importée automatiquement.
+3. Google Images via Serper reste un recours de découverte si les premières sources ne donnent pas assez de résultats. Ses images sont des références uniquement.
+4. Seules les propositions Pixabay peuvent être préparées pour ajout, sous forme d’une composition avec une photo réelle du vendeur, un crédit visible et un avertissement explicite. Le vendeur confirme qu’il a vérifié l’absence de logos, marques et personnes identifiables.
+5. La composition passe par `ctx.upload("product-images", ...)`, puis le stockage privé, la quarantaine et la modération existants. Elle ne peut jamais remplacer la photo réelle de couverture.
+
+La recherche textuelle réutilise le cache de 24 heures et le quota quotidien existants. Openverse partage le plafond d’appels Pixabay dans le registre actuel des fournisseurs ; aucune nouvelle migration de quota n’est requise pour cette extension.
 
 ## 3. Parcours vendeur
 

@@ -44,8 +44,8 @@ test("le bouton Aperçu est supprimé et Publier dispose de plus de largeur", ()
 test("la nouvelle version du formulaire est chargée par la page et le service worker", () => {
   const html = read("site/index.html");
   const worker = read("site/sw.js");
-  assert.ok(html.includes("/publication-2-etapes.js?v=20261225-background-publish1"));
-  assert.ok(worker.includes("/publication-2-etapes.js?v=20261225-background-publish1"));
+  assert.ok(html.includes("/publication-2-etapes.js?v=20261228-image-search1"));
+  assert.ok(worker.includes("/publication-2-etapes.js?v=20261228-image-search1"));
 });
 
 test("la publication se détache du formulaire, suit ses étapes et autorise plusieurs produits", async () => {
@@ -102,8 +102,8 @@ test("la nouvelle version du formulaire et du cache PWA est synchronisée", () =
   const html = read("site/index.html");
   const worker = read("site/sw.js");
   const embedded = read("site/_worker.js");
-  assert.ok(html.includes("/publication-2-etapes.js?v=20261225-background-publish1"));
-  assert.ok(worker.includes("/publication-2-etapes.js?v=20261225-background-publish1"));
+  assert.ok(html.includes("/publication-2-etapes.js?v=20261228-image-search1"));
+  assert.ok(worker.includes("/publication-2-etapes.js?v=20261228-image-search1"));
   assert.match(worker, /valex-static-v117/);
   const start = embedded.indexOf("const VALEX_SW_SOURCE=");
   const end = embedded.indexOf(";" + String.fromCharCode(10) + String.fromCharCode(10) + "/* R2 video pipeline", start);
@@ -134,4 +134,34 @@ test("sur l'accueil, une même photo ne sert qu'à une seule catégorie", () => 
   const html = readFileSync(new URL("../site/index.html", import.meta.url), "utf8");
   assert.ok(html.includes("top(parent.slug,parent.label,usedCovers)"));
   assert.ok(html.includes("&&!used.has(p.cover_path)"));
+});
+
+
+test("le formulaire de nouveau produit recherche sur plusieurs sources sans importer les résultats Google", () => {
+  const js = read("site/publication-2-etapes.js");
+  const edge = read("supabase/functions/valex-image-discovery/index.ts");
+  assert.match(js, /action: "search_text"/);
+  assert.match(js, /action: "prepare_pixabay_illustration"/);
+  assert.match(js, /provider === "openverse"/);
+  assert.match(js, /provider === "google_images"/);
+  assert.match(edge, /searchOpenverseImages/);
+  assert.match(edge, /searchProductByText/);
+  assert.match(edge, /rights_state: "unknown_rights"/);
+  assert.match(edge, /rights_state: "license_metadata_unverified"/);
+  assert.match(js, /item\.provider === "pixabay" && item\.can_prepare_illustration === true/);
+});
+
+test("une illustration Pixabay ne peut jamais remplacer la photo réelle de couverture", () => {
+  const js = read("site/publication-2-etapes.js");
+  const edge = read("supabase/functions/valex-image-discovery/index.ts");
+  assert.match(js, /function hasSellerPhoto\(\)/);
+  assert.match(js, /!hasSellerPhoto\(\)/);
+  assert.match(js, /sourceKind: "pixabay_illustration"/);
+  assert.match(js, /sourceKind !== "pixabay_illustration"/);
+  assert.match(js, /ctx\.upload\("product-images"/);
+  assert.match(js, /d\.imgs = d\.imgs\.slice\(\)\.sort/);
+  assert.match(js, /function imageForComposite/);
+  assert.match(edge, /PHOTO RÉELLE DU VENDEUR/);
+  assert.match(edge, /ILLUSTRATION EXTERNE/);
+  assert.match(edge, /body\.seller_confirmed === true/);
 });
