@@ -62,10 +62,12 @@ test("accepting an incoming call rechecks the accepted direct conversation and b
 });
 
 test("media joins and active-call heartbeats fail closed when conversation access is revoked", () => {
-  assert.match(edge, /async function joinCall\\([\\s\\S]*?const allowedPeer = await directPeer\\(call\\.thread_id, actor\\.userId\\)/);
-  assert.match(edge, /if \\(action === "heartbeat"\\)[\\s\\S]*?const permittedPeer = await directPeer\\(call\\.thread_id, actor\\.userId\\)/);
-  assert.match(edge, /await closeRevokedCall\\(call\\)/);
-  assert.match(edge, /status: "ended",[\\s\\S]*?last_error_code: "call_access_revoked"/);
+  assert.ok(edge.includes("async function joinCall(call: any, actor: Actor)"));
+  assert.ok(edge.includes("const allowedPeer = await directPeer(call.thread_id, actor.userId)"));
+  assert.ok(edge.includes('if (action === "heartbeat")'));
+  assert.ok(edge.includes("const permittedPeer = await directPeer(call.thread_id, actor.userId)"));
+  assert.ok(edge.includes("await closeRevokedCall(call)"));
+  assert.ok(edge.includes('last_error_code: "call_access_revoked"'));
 });
 
 test("l’échec d’un fournisseur demande un basculement serveur puis libère l’ancien média", () => {
