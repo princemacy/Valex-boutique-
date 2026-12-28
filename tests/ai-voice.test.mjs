@@ -25,7 +25,7 @@ test("les sessions vocales sont privées et ne stockent ni audio ni transcriptio
   assert.match(stream, /event_code: success \? "voice_session_completed" : "voice_session_failed"/);
   assert.match(stream, /duration_ms: usedMs/);
   assert.match(stream, /charged_credits: outcome\.data\?\.charged_credits/);
-  assert.match(migration, /created_at < now\\(\\) - interval '30 days'/);
+  assert.match(migration, /created_at < now\(\) - interval '30 days'/);
   assert.doesNotMatch(stream.slice(stream.indexOf('from("ai_log")'), stream.indexOf('from("ai_log")') + 500), /transcript\s*[:=]|audio_(?:blob|url)\s*[:=]/i);
 });
 
