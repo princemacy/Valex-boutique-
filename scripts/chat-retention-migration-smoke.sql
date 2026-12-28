@@ -66,8 +66,19 @@ BEGIN
 
   SELECT purge_after INTO v_due
   FROM public.chat_messages WHERE id = v_newer_message;
+  IF v_due IS NOT NULL THEN
+    RAISE EXCEPTION 'La lecture des destinataires ne suffit pas : la copie locale de l’expéditeur doit aussi être confirmée.';
+  END IF;
+
+  -- The sender has a local copy as well. This acknowledgement records storage,
+  -- not a recipient read, so it must not change the 60-minute read timestamp.
+  PERFORM set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
+  PERFORM public.chat_confirm_local_read(v_thread, ARRAY[v_older_message, v_newer_message]::bigint[]);
+
+  SELECT purge_after INTO v_due
+  FROM public.chat_messages WHERE id = v_newer_message;
   IF v_due IS NULL THEN
-    RAISE EXCEPTION 'Le délai du message récent doit démarrer après sa lecture par tous.';
+    RAISE EXCEPTION 'Le délai du message récent doit démarrer après les lectures et la copie locale de l’expéditeur.';
   END IF;
   IF (SELECT purge_after FROM public.chat_messages WHERE id = v_older_message) IS NOT NULL THEN
     RAISE EXCEPTION 'Un message ancien non lu doit rester sur le serveur.';
@@ -91,6 +102,16 @@ BEGIN
   IF (SELECT last_read_message_id FROM public.chat_members
       WHERE thread_id = v_thread AND user_id = '33333333-3333-4333-8333-333333333333') <> v_newer_message THEN
     RAISE EXCEPTION 'Le curseur de Nina doit avancer après lecture de son message ancien.';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.chat_message_local_saves
+    WHERE message_id = v_older_message
+      AND user_id = '11111111-1111-4111-8111-111111111111'
+      AND saved_at IS NOT NULL
+      AND read_at IS NULL
+  ) THEN
+    RAISE EXCEPTION 'La copie locale de l’expéditeur doit être conservée sans la compter comme une lecture destinataire.';
   END IF;
 
   IF NOT EXISTS (
