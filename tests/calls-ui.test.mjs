@@ -42,11 +42,16 @@ test("le client ne contient aucune clé fournisseur et passe par l'Edge Function
   assert.doesNotMatch(calls, /cloudflare_realtime_api_token|livekit_api_secret|agora_app_certificate/);
   assert.match(edge, /vault_get/);
   assert.match(edge, /qg_snapshot/);
+  assert.match(edge, /cloudflare_realtime_audio_preset_name/);
+  assert.match(edge, /credentials_ready_audio/);
+  assert.match(edge, /providerFailure/);
   assert.match(edge, /https:\/\/qg\.valexboutique\.store/);
 });
 
 test("l’échec d’un fournisseur demande un basculement serveur puis libère l’ancien média", () => {
   assert.match(calls, /api\("failover"/);
+  assert.match(calls, /api\("joined"/);
+  assert.match(calls, /call_access_revoked/);
   assert.match(calls, /await leaveProvider\(\)/);
   assert.match(calls, /CALL_POLL_MS = 3500/);
   assert.match(edge, /provider_session_version/);
