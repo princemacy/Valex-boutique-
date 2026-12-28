@@ -32,6 +32,11 @@ export const OPTIONAL_PROVIDER_SECRET_KEYS = Object.freeze([
 
 export const INITIAL_CALL_RESERVE_PARTICIPANT_SECONDS = 1800;
 
+/**
+ * @param {Record<string, any>} setting
+ * @param {Record<string, any>} [usage]
+ * @param {"audio" | "video"} [callType]
+ */
 export function quotaForProvider(setting, usage = {}, callType = "audio") {
   if (!setting || !["audio", "video"].includes(callType)) {
     return { used: 0, limit: 0, available: 0, mode: "invalid" };
@@ -88,6 +93,11 @@ export function quotaForProvider(setting, usage = {}, callType = "audio") {
   };
 }
 
+/**
+ * @param {string} providerId
+ * @param {Record<string, string>} [secrets]
+ * @param {"audio" | "video"} [callType]
+ */
 export function providerCredentialsReady(providerId, secrets = {}, callType = "audio") {
   const required = PROVIDER_SECRET_KEYS[providerId];
   if (!required || providerId === "daily") return false;
@@ -102,6 +112,16 @@ export function providerCredentialsReady(providerId, secrets = {}, callType = "a
   return true;
 }
 
+/**
+ * @param {{
+ *   settings?: Record<string, any>[],
+ *   usageByProvider?: Record<string, Record<string, any>>,
+ *   secrets?: Record<string, string>,
+ *   callType?: "audio" | "video",
+ *   afterPriority?: number,
+ *   reserveParticipantSeconds?: number
+ * }} [options]
+ */
 export function selectProviderChain({
   settings = [],
   usageByProvider = {},
