@@ -48,6 +48,19 @@ test("le client ne contient aucune clé fournisseur et passe par l'Edge Function
   assert.match(edge, /https:\/\/qg\.valexboutique\.store/);
 });
 
+test("incoming calls are revalidated against current membership and mutual blocks", () => {
+  assert.match(edge, /async function directPeer\(threadId: string, actorId: string\)/);
+  assert.match(edge, /actorBlockError \|\| peerBlockError \|\| profileError/);
+  assert.match(edge, /const peerId = await directPeer\(call\.thread_id, userId\)/);
+  assert.match(edge, /incoming_call_access_check_failed/);
+  assert.match(edge, /call_access_revoked/);
+});
+
+test("accepting an incoming call rechecks the accepted direct conversation and both block directions", () => {
+  assert.match(edge, /if \(action === "accept"\)[\s\S]*?const allowedPeer = await directPeer\(call\.thread_id, actor\.userId\)/);
+  assert.match(edge, /if \(allowedPeer !== call\.created_by\)/);
+});
+
 test("l’échec d’un fournisseur demande un basculement serveur puis libère l’ancien média", () => {
   assert.match(calls, /api\("failover"/);
   assert.match(calls, /api\("joined"/);
