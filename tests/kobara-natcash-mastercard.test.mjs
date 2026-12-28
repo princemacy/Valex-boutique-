@@ -44,7 +44,7 @@ test("new wallet top-ups route MonCash and NatCash through Kobara while keeping 
   assert.match(create, /if\(method==="card"\)/);
   assert.match(create, /kobara_card_enabled/);
   assert.match(create, /provider:method/);
-  assert.match(create, /paymentRedirectUrl\(payment\)/);
+  assert.match(create, /paymentResponseDetails\(raw\)/);
   assert.match(create, /PAYMENT_METHOD_NOT_ENABLED/);
   assert.match(edge, /buyer_wallet_topup_settle_with_receipt/);
   assert.match(edge, /buyer_wallet_topup_settle_card/);
@@ -61,7 +61,7 @@ test("buyer wallet shows MonCash and NatCash for top-ups and marks other methods
   assert.match(wallet, /<span>PayPal<\/span><small>Bientôt<\/small>/);
   assert.match(wallet, /<span>Google Pay<\/span><small>Bientôt<\/small>/);
   assert.match(wallet, /wallet-payment-option--soon" disabled aria-disabled="true"/);
-  assert.match(walletHtml, /buyer-wallet\.js\?v=20261228-local-wallet-options1/);
+  assert.match(walletHtml, /buyer-wallet\.js\?v=20261228-natcash-session-recovery1/);
 });
 
 test("card wallet top-ups remain disabled until Kobara merchant authorization exists", () => {
