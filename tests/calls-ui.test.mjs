@@ -14,10 +14,10 @@ const callsSchema = read("../supabase/migrations/20261228062818_chat_calls_provi
 const callsQuota = read("../supabase/migrations/20261228062822_chat_calls_quota_hardening_20261227.sql");
 const notificationRealtime = read("../supabase/migrations/20261228062825_call_notification_realtime_20261227.sql");
 const callReadRealtime = read("../supabase/migrations/20261228063655_call_sessions_participant_read_realtime.sql");
-const callMissedSweep = read("../supabase/migrations/20261228064500_call_missed_sweep.sql");
-const roomCleanupMigration = read("../supabase/migrations/20261228065000_call_room_cleanup_dispatch.sql");
-const callEventTypesMigration = read("../supabase/migrations/20261228065500_call_event_types_hardening.sql");
-const idleCallExpiryMigration = read("../supabase/migrations/20261228070000_expire_idle_call_sessions.sql");
+const callMissedSweep = read("../supabase/migrations/20261228064408_call_missed_sweep.sql");
+const roomCleanupMigration = read("../supabase/migrations/20261228113119_call_room_cleanup_dispatch.sql");
+const callEventTypesMigration = read("../supabase/migrations/20261228113708_call_event_types_hardening.sql");
+const idleCallExpiryMigration = read("../supabase/migrations/20261228114109_expire_idle_call_sessions.sql");
 const roomCleanupEdge = read("../supabase/functions/valex-call-cleanup/index.ts");
 const roomCleanupDeno = read("../supabase/functions/valex-call-cleanup/deno.json");
 
