@@ -21,6 +21,14 @@ AS $function$
   SELECT NULLIF(current_setting('request.jwt.claim.sub', true), '')::uuid
 $function$;
 
+CREATE OR REPLACE FUNCTION auth.jwt()
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+AS $function$
+  SELECT COALESCE(NULLIF(current_setting('request.jwt.claims', true), ''), '{}')::jsonb
+$function$;
+
 -- The production function performs role, AAL2 and revocation checks. The
 -- isolated fixture substitutes a deterministic administrator predicate.
 CREATE OR REPLACE FUNCTION public.is_admin()
