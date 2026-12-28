@@ -452,7 +452,8 @@ async function confirmCallParticipantJoined(call: any, actor: Actor, body: any) 
   if (expectedVersion !== Number(call.provider_session_version)) {
     return { stale_session: true, call: await snapshot(call) };
   }
-  if (!["accepted", "switching", "active"].includes(call.status)) {
+  const callerJoiningBeforeAnswer = call.status === "ringing" && call.created_by === actor.userId;
+  if (!callerJoiningBeforeAnswer && !["accepted", "switching", "active"].includes(call.status)) {
     throw Object.assign(new Error("call_not_joinable"), { httpStatus: 409 });
   }
 
