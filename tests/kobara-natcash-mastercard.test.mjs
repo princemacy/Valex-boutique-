@@ -135,7 +135,7 @@ test("uncertain wallet top-ups remain recoverable until a signed provider event"
   assert.doesNotMatch(status,/Date\.now\(\).*10\*60\*1000/);
   assert.match(status,/Pending\/review attempts[\s\S]*verified provider webhook/);
   assert.match(edge,/customer:\{name:replayName,email:replayAuth\.user\.email,phone:replayPhone\}/);
-  assert.match(edge,/paymentResponseDetails\(raw\)/);
+  assert.match(edge,/paymentResponseDetails\(raw,method\)/);
   assert.match(edge,/paymentResponseDetails\(replayRaw\)/);
   assert.match(edge,/provider_payment_id:paymentId/);
   assert.match(wallet,/id="pending-resume"/);
