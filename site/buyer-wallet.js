@@ -33,6 +33,7 @@ const valexRef=value=>{
  const raw=String(value||"");
  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw)?"VA-"+raw.replace(/-/g,"").slice(0,8).toUpperCase():"";
 };
+const WALLET_TOPUP_TIMEOUT_MS=3*60*1000;
 const elapsedLabel=value=>{
  const stamp=typeof value==="number"?value:Date.parse(value||"");
  if(!Number.isFinite(stamp))return "durée indisponible";
@@ -100,11 +101,12 @@ async function call(path,opt){
      .sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
    const latestPending=activeTopups[0]||null;
    const latestAgeMs=latestPending?Math.max(0,Date.now()-new Date(latestPending.created_at).getTime()):0;
-   const timedOutUnconfirmed=Boolean(latestPending&&latestPending.method!=="card"&&latestAgeMs>=10*60*1000&&["created","pending","review"].includes(String(latestPending.status)));
+   const timedOutUnconfirmed=Boolean(latestPending&&latestAgeMs>=WALLET_TOPUP_TIMEOUT_MS&&["created","pending","review"].includes(String(latestPending.status)));
    const pendingTopup=latestPending?{
      id:String(latestPending.id),
-     amount:Number(latestPending.charge_amount_cents||latestPending.amount_cents||0)/100,
+     amount:Number(latestPending.amount_cents||0)/100,
      method:latestPending.method==="natcash"?"NatCash":latestPending.method==="card"?"Carte bancaire":"MonCash",
+     methodCode:String(latestPending.method||""),
      status:timedOutUnconfirmed?"timeout":String(latestPending.status),
      created_at:latestPending.created_at,
      expires_at:latestPending.expires_at,
@@ -125,18 +127,22 @@ async function call(path,opt){
        topupId:p?.id||null
      };
    });
-   (top.data||[]).filter(x=>x.status!=="paid").forEach(x=>tx.push({
+   (top.data||[]).filter(x=>x.status!=="paid").forEach(x=>{
+     const topupAgeMs=Math.max(0,Date.now()-new Date(x.created_at||0).getTime());
+     const timedOut=topupAgeMs>=WALLET_TOPUP_TIMEOUT_MS&&["created","pending","review"].includes(String(x.status));
+     tx.push({
      type:"in",
      amt:Number(x.net_amount_cents??(Number(x.amount_cents||0)-Number(x.fee_cents||0)))/100,
      method:x.method==="natcash"?"NatCash":x.method==="card"?"Carte bancaire":"MonCash",
-     st:["failed","expired"].includes(x.status)?"ko":x.status==="review"?"review":"wait",
+     st:timedOut||["failed","expired"].includes(x.status)?"ko":x.status==="review"?"review":"wait",
      ts:x.created_at,ref:valexRef(x.id),
-     memo:["failed","expired"].includes(x.status)?"Recharge · Échec — paiement non confirmé":x.status==="review"?"Recharge · vérification nécessaire":x.status==="created"?"Recharge · préparation":"Recharge · confirmation en attente",
+     memo:timedOut?"Recharge · Échec — délai de 3 minutes dépassé":["failed","expired"].includes(x.status)?"Recharge · Échec — paiement non confirmé":x.status==="review"?"Recharge · vérification nécessaire":x.status==="created"?"Recharge · préparation":"Recharge · confirmation en attente",
      fee:Number(x.fee_cents||0)/100,
      charge:Number(x.charge_amount_cents||x.amount_cents||0)/100,
      receiptId:x.receipt_id||null,
      topupId:x.id||null
-   }));
+   });
+   });
    (wd.data||[]).forEach(x=>tx.push({
      type:"out",amt:Number(x.amount_cents||0)/100,method:x.method==="natcash"?"NatCash":"MonCash",
      st:x.status==="paid"?"success":x.status==="rejected"||x.status==="cancelled"?"failed":"pending",
@@ -152,7 +158,7 @@ async function call(path,opt){
  if(path==="/topups"){
    const provider="kobara";
    const functionName="valex-kobara";
-   const {data,error}=await window.sb.functions.invoke(functionName,{body:{action:"buyer_wallet_topup_create",amount_gds:b.amount,method:b.method,idempotency_key:b.idempotency_key,success_url:walletReturn("success"),cancel_url:walletReturn("cancel")}});
+   const {data,error}=await window.sb.functions.invoke(functionName,{body:{action:"buyer_wallet_topup_create",amount_gds:b.amount,method:b.method,idempotency_key:b.idempotency_key,topup_id:b.topup_id,success_url:walletReturn("success"),cancel_url:walletReturn("cancel")}});
    if(error){
      let serverMessage="";
      try{
@@ -164,6 +170,7 @@ async function call(path,opt){
      }catch(_){}
      throw new Error(serverMessage||data?.error||error.message||"Création du paiement impossible.");
    }
+   if(data?.status==="paid"||data?.status==="failed"||data?.status==="expired")return {topup_id:data.topup_id,status:data.status};
    if(data?.session_id&&data?.client_token){
      return {topup_id:data.topup_id,session_id:data.session_id,client_token:data.client_token,payment_id:data.payment_id,status:data.status};
    }
@@ -226,17 +233,17 @@ function celebrate(i){
   c.appendChild(b);setTimeout(()=>b.remove(),1400);
   toast('Félicitations ! Votre portefeuille passe au palier '+T[i].n+'.');
 }
-function schedule(){clearTimeout(timer);if((S.pendingTopup||S.tx.some(x=>x.st==='wait'))&&!document.hidden)timer=setTimeout(()=>load(true),15000)}
+function schedule(){clearTimeout(timer);const needsPendingPoll=Boolean(S.pendingTopup&&S.pendingTopup.status!=="timeout");if((needsPendingPoll||S.tx.some(x=>x.st==='wait'))&&!document.hidden)timer=setTimeout(()=>load(true),15000)}
 function stopPendingUi(){clearInterval(pendingElapsedTimer);clearInterval(pendingMessageTimer);pendingElapsedTimer=null;pendingMessageTimer=null;}
 function stopPaymentProgress(){clearInterval(paymentWaitTimer);clearInterval(paymentMessageTimer);paymentWaitTimer=null;paymentMessageTimer=null;}
 function showPendingTopup(pending){
   stopPendingUi();
   const timedOut=pending.status==="timeout";
-  const status=timedOut?"Échec — paiement non confirmé":pending.status==="review"?"Vérification nécessaire":pending.status==="created"?"Préparation en cours":"Confirmation en attente";
+  const status=timedOut?"Échec — délai de 3 minutes dépassé":pending.status==="review"?"Vérification nécessaire":pending.status==="created"?"Préparation en cours":"Confirmation en attente";
   const phrases=timedOut?[
-    "Aucune confirmation de paiement n’a été reçue dans les 10 minutes.",
+    "Aucune confirmation de paiement n’a été reçue dans les 3 minutes.",
     "Aucun crédit n’a été ajouté à votre portefeuille.",
-    "La tentative reste vérifiée automatiquement pour éviter tout double débit."
+    "La tentative reste visible dans votre historique pour rapprochement."
   ]:pending.status==="review"?[
     "Cette tentative nécessite une vérification par VAlex.",
     "Aucun crédit ne sera ajouté sans confirmation validée.",
@@ -246,12 +253,28 @@ function showPendingTopup(pending){
     "Aucun crédit n’est ajouté sans confirmation validée.",
     "Vous pouvez actualiser le statut sans relancer le paiement."
   ];
-  const actions='<button class="cta" id="pending-refresh">Vérifier le statut</button>';
+  const canResume=!timedOut&&pending.provider==="kobara"&&["moncash","natcash"].includes(String(pending.methodCode||""));
+  const actions='<div class="wallet-pending-actions"><button class="cta" id="pending-refresh">Vérifier le statut</button>'+
+    (canResume?'<button class="cta" id="pending-resume">Reprendre la session existante</button>':'')+'</div>'+
+    '<p class="err" id="pending-feedback" role="status" aria-live="polite"></p>';
   let index=0;
   $('st').textContent=timedOut?"Recharge échouée":"Recharge à vérifier";
-  $('sb').innerHTML='<div class="wallet-wait'+(timedOut?' wallet-wait--failed':'')+'" role="status" aria-live="polite"><div class="wallet-wait__icon" aria-hidden="true"><span></span><span></span><span></span></div><h3>'+esc(status)+'</h3><p>Une recharge précédente de <b>'+fmtMoney(pending.amount)+' GDS</b> '+(timedOut?'n’a pas été confirmée dans le délai de 10 minutes.':'attend encore sa confirmation.')+'</p><div class="wallet-wait__time">Temps écoulé : <b id="pending-elapsed">'+elapsedLabel(pending.created_at)+'</b></div><p class="wallet-wait__message" id="pending-message">'+phrases[0]+'</p><p class="hint">Pour éviter un double débit, aucune nouvelle recharge ne sera lancée avant la résolution de cette tentative.</p></div>'+actions+'<button class="ghost" id="cancel">Fermer</button>';
+  $('sb').innerHTML='<div class="wallet-wait'+(timedOut?' wallet-wait--failed':'')+'" role="status" aria-live="polite"><div class="wallet-wait__icon" aria-hidden="true"><span></span><span></span><span></span></div><h3>'+esc(status)+'</h3><p>Une recharge précédente de <b>'+fmtMoney(pending.amount)+' GDS</b> '+(timedOut?'n’a pas été confirmée dans le délai de 3 minutes.':'attend encore la confirmation de la passerelle.')+'</p><div class="wallet-wait__time">Temps écoulé : <b id="pending-elapsed">'+elapsedLabel(pending.created_at)+'</b></div><p class="wallet-wait__message" id="pending-message">'+phrases[0]+'</p><p class="hint">'+(timedOut?'Aucun crédit ne sera ajouté sans confirmation valide. La tentative reste verrouillée jusqu’à la vérification du prestataire afin d’éviter un double paiement.':'La recharge ne sera créditée qu’après confirmation serveur. VAlex ne créera pas une nouvelle tentative pour reprendre celle-ci.')+'</p></div>'+actions+'<button class="ghost" id="cancel">Fermer</button>';
   openOv();
-  const tick=()=>{const el=$('pending-elapsed');if(el)el.textContent=elapsedLabel(pending.created_at);};
+  let timeoutRefreshStarted=false;
+  const tick=()=>{
+    const el=$('pending-elapsed');if(el)el.textContent=elapsedLabel(pending.created_at);
+    const stamp=Date.parse(pending.created_at||"");
+    const age=Number.isFinite(stamp)?Math.max(0,Date.now()-stamp):0;
+    if(!timeoutRefreshStarted&&!timedOut&&age>=WALLET_TOPUP_TIMEOUT_MS){
+      timeoutRefreshStarted=true;
+      showPendingTopup({...pending,status:"timeout"});
+      load(true).then(()=>{
+        if(S.pendingTopup)showPendingTopup(S.pendingTopup);
+        else{closeSheet();toast("La recharge a été clôturée. Consultez l’historique du portefeuille.");}
+      });
+    }
+  };
   tick();pendingElapsedTimer=setInterval(tick,1000);
   pendingMessageTimer=setInterval(()=>{index=(index+1)%phrases.length;const el=$('pending-message');if(el)el.textContent=phrases[index];},4200);
   $('cancel').onclick=closeSheet;
@@ -260,8 +283,49 @@ function showPendingTopup(pending){
     if(refreshButton.disabled)return;
     refreshButton.disabled=true;refreshButton.textContent="Actualisation…";
     await load(true);
-    if(S.pendingTopup){showPendingTopup(S.pendingTopup);}
-    else{closeSheet();openSheet('in');}
+    if(S.pendingTopup)showPendingTopup(S.pendingTopup);
+    else{closeSheet();toast("Aucune recharge en attente. Consultez l’historique du portefeuille.");}
+  };
+  const resumeButton=$('pending-resume');
+  if(resumeButton)resumeButton.onclick=async()=>{
+    if(resumeButton.disabled||busy)return;
+    resumeButton.disabled=true;resumeButton.textContent="Récupération sécurisée…";busy=true;
+    try{
+      const d=await call("/topups",{method:"POST",body:JSON.stringify({
+        amount:pending.amount,method:pending.methodCode,provider:"kobara",
+        idempotency_key:"vtxresume-"+String(pending.id).replace(/-/g,""),
+        topup_id:pending.id,
+        success_url:walletReturn("success"),
+        cancel_url:walletReturn("cancel")
+      })});
+      if(d.payment_url){
+        stopPendingUi();busy=false;
+        if(embedded)window.top.location.assign(d.payment_url);else location.href=d.payment_url;
+        return;
+      }
+      if(d.status==="paid"){
+        await load(true);
+        closeSheet();toast("Recharge confirmée. Le portefeuille a été actualisé.");
+        return;
+      }
+      if(d.status==="failed"||d.status==="expired"){
+        await load(true);closeSheet();
+        toast("La passerelle a clôturé cette tentative. Consultez l’historique avant toute nouvelle recharge.");
+        return;
+      }
+      await load(true);
+      if(S.pendingTopup)showPendingTopup(S.pendingTopup);
+      const feedback=$("pending-feedback");if(feedback)feedback.textContent="La session n’a pas encore été renvoyée. La tentative reste protégée ; actualisez son statut ou contactez l’assistance VALEX.";
+    }catch(error){
+      await load(true);
+      if(S.pendingTopup)showPendingTopup(S.pendingTopup);
+      const feedback=$("pending-feedback");if(feedback)feedback.textContent=String(error?.message||"La récupération n’a pas abouti. Aucun nouveau paiement n’a été créé.");
+      else fail(String(error?.message||"La récupération n’a pas abouti."));
+    }finally{
+      busy=false;
+      const current=$("pending-resume");
+      if(current){current.disabled=false;current.textContent="Reprendre la session existante";}
+    }
   };
 }
 let activeKobaraCardInstance=null;
@@ -428,7 +492,7 @@ function renderHist(){
   $('txs').querySelectorAll('.tx').forEach(b=>b.onclick=()=>detail(S.view[Number(b.dataset.i)]));
   const m=$('more');if(m)m.onclick=()=>{S.n+=10;renderHist()};
 }
-const MN={moncash:'MonCash',natcash:'NatCash',card:'Carte bancaire'};
+const MN={moncash:'MonCash',natcash:'NatCash',card:'Mastercard',paypal:'PayPal',google_pay:'Google Pay'};
 let mode='in',method='moncash',provider='kobara',kobaraAvailable=false,kobaraCardAvailable=false,busy=false;
 async function refreshKobaraAvailability(){
   try{
@@ -445,7 +509,7 @@ async function refreshKobaraAvailability(){
 async function openSheet(m){
   if(m==='out'&&!S.payout){setupPayout();return;}
   if(S.bal===null)return;
-  mode=m;method=m==='out'&&S.payout?S.payout.method:'card';
+  mode=m;method=m==='out'&&S.payout?S.payout.method:'moncash';
   if(m==='in'){
     await load(true);
     if(S.pendingTopup){showPendingTopup(S.pendingTopup);return;}
@@ -453,25 +517,39 @@ async function openSheet(m){
   await refreshKobaraAvailability();
   provider='kobara';
   const isIn=m==='in',min=isIn?S.lim.in:S.lim.out,max=isIn?Number(S.lim.max||1000000):75000;
+  const paymentServiceUnavailable=isIn&&!kobaraAvailable;
+  const canStartPayment=isIn?(kobaraAvailable&&["moncash","natcash"].includes(method)):kobaraAvailable;
   $('st').textContent=isIn?'Recharger mon portefeuille':'Retirer de mon portefeuille';
   const initialLogo=BN[m]&&BN[m][method];
-  const methodMark=initialLogo
-    ? '<img class="bn" id="bn" src="'+initialLogo+'" alt="'+(isIn?'Recharge':'Retrait')+' par '+MN[method]+'">'
-    : '<div class="hint" id="bn" style="margin:8px 0;font-weight:800">Mastercard / carte bancaire via Kobara</div>';
+  const methodMark=isIn
+    ? '<div class="hint" id="bn" style="margin:8px 0;font-weight:800">Paiement sécurisé via Kobara</div>'
+    : initialLogo
+      ? '<img class="bn" id="bn" src="'+initialLogo+'" alt="Retrait par '+MN[method]+'">'
+      : '<div class="hint" id="bn" style="margin:8px 0;font-weight:800">Moyen de retrait</div>';
+  const paymentMethodsMarkup=isIn
+    ? '<div class="fld"><div class="lb">Moyen de paiement</div><div class="wallet-payment-grid">'+
+      '<button type="button" class="wallet-payment-option" data-m="moncash" aria-pressed="'+(method==='moncash')+'" '+(kobaraAvailable?'':'disabled')+'><span>MonCash</span><small>'+(kobaraAvailable?'Disponible':'Indisponible')+'</small></button>'+
+      '<button type="button" class="wallet-payment-option" data-m="natcash" aria-pressed="'+(method==='natcash')+'" '+(kobaraAvailable?'':'disabled')+'><span>NatCash</span><small>'+(kobaraAvailable?'Disponible':'Indisponible')+'</small></button>'+
+      '<button type="button" class="wallet-payment-option wallet-payment-option--soon" disabled aria-disabled="true"><span>Mastercard</span><small>Bientôt</small></button>'+
+      '<button type="button" class="wallet-payment-option wallet-payment-option--soon" disabled aria-disabled="true"><span>PayPal</span><small>Bientôt</small></button>'+
+      '<button type="button" class="wallet-payment-option wallet-payment-option--soon" disabled aria-disabled="true"><span>Google Pay</span><small>Bientôt</small></button>'+
+      '</div></div>'
+    : '<div class="fld"><div class="lb">Moyen de retrait</div><div class="seg"><button type="button" aria-pressed="'+(method==='moncash')+'" data-m="moncash" '+(S.payout?'disabled':'')+'>MonCash</button><button type="button" aria-pressed="'+(method==='natcash')+'" data-m="natcash" '+(S.payout?'disabled':'')+'>NatCash</button></div></div>';
   $('sb').innerHTML=`${methodMark}<p class="hint" style="margin-top:12px">${isIn?'Solde actuel':'Disponible'} : <b>${fmt(S.bal)} GDS</b></p>
 <div class="fld"><label for="amt">Montant (GDS)</label><input class="inp" id="amt" type="number" inputmode="numeric" min="${min}" max="${isIn?max:''}" step="1" placeholder="Minimum ${fmt(min)}" autocomplete="off"></div>${isIn?'<p class="hint" id="fee-preview">Retenue VALEX : 3 %</p>':'<p class="hint" id="withdraw-fee-preview">Frais VALEX : 5 % ajoutés au montant demandé</p>'}
 <div class="fld"><div class="q">${(isIn?[100,500,1000,5000,10000,1000000]:[75,100,500,1000,5000]).map(v=>`<button type="button" data-v="${v}">${fmt(v)}</button>`).join('')}${isIn?'':'<button type="button" data-v="all">Tout retirer</button>'}</div></div>
-<div class="fld"><div class="lb">Moyen de paiement</div><div class="seg"><button type="button" aria-pressed="${method==='moncash'}" data-m="moncash" ${isIn?'hidden':''} ${!isIn&&!kobaraAvailable?'disabled':''}>MonCash</button><button type="button" aria-pressed="${method==='natcash'}" data-m="natcash" ${isIn?'hidden':''}>NatCash</button><button type="button" aria-pressed="${method==='card'}" data-m="card" ${isIn?'':'hidden'} ${isIn&&!kobaraCardAvailable?'disabled':''}>${isIn&&!kobaraCardAvailable?'Carte bancaire · activation Kobara requise':'Mastercard'}</button></div></div>
+${paymentMethodsMarkup}
 ${isIn?'':S.payout?'<div class="fld"><label>Numéro de retrait permanent</label><div class="hint">'+esc(S.payout.phone_masked)+' · '+esc(MN[S.payout.method])+'</div></div>':'<div class="fld"><label>Destination à enregistrer au premier retrait</label><div class="hint">Elle sera conservée pour ce compte.</div></div>'}
 <p class="err" id="err" role="alert"></p>
-<button class="cta" id="go">Continuer</button>
+${paymentServiceUnavailable?'<p class="err" id="card-gate" role="status" aria-live="polite">Le service de paiement Kobara est temporairement indisponible. MonCash et NatCash ne peuvent pas démarrer de recharge pour le moment.</p>':''}
+<button class="cta" id="go" ${canStartPayment?'':'disabled aria-disabled="true"'}>${canStartPayment?'Continuer':'Service indisponible'}</button>
 <p class="hint" style="margin-top:12px">${isIn?`Le solde sera crédité uniquement après confirmation. Recharge de 100 à 1 000 000 GDS. La retenue VAlex est déduite du montant payé.`:`Retrait autorisé : 75 à 75 000 GDS. Frais VALEX : 5 % ajoutés au montant demandé. Le montant demandé est envoyé sur votre numéro.`}</p>
 <button class="ghost" id="cancel">Annuler</button>`;
   if(isIn){const preview=()=>{const v=Math.floor(Number($('amt').value)||0),fee=topupFeeGds(v),net=v-fee;$('fee-preview').textContent=v>=min&&v<=max?'Retenue VALEX (3 %) : '+fmtMoney(fee)+' GDS · Crédit net : '+fmtMoney(net)+' GDS · Montant du paiement : '+fmtMoney(v)+' GDS':'Recharge : 100 à 1 000 000 GDS · retenue 3 %';};$('amt').addEventListener('input',preview);preview();}else{const preview=()=>{const v=Math.floor(Number($('amt').value)||0),fee=Math.round(v*500)/10000;$('withdraw-fee-preview').textContent=v>=min&&v<=max?'Frais VALEX (5 %) : '+fmtMoney(fee)+' GDS · montant envoyé : '+fmtMoney(v)+' GDS':'Retrait : 75 à 75 000 GDS · frais VALEX 5 %';};$('amt').addEventListener('input',preview);preview();}
   $('sb').querySelectorAll('.q button').forEach(b=>b.onclick=()=>{$('amt').value=b.dataset.v==='all'?Math.min(Math.floor(S.bal),75000):b.dataset.v;$('amt').dispatchEvent(new Event('input',{bubbles:true}))});
   $('sb').querySelectorAll('[data-m]').forEach(b=>{
     if(!isIn&&S.payout){b.disabled=true;b.setAttribute('aria-pressed',b.dataset.m===S.payout.method);}
-    b.onclick=()=>{if(b.disabled)return;method=b.dataset.m;provider='kobara';const logo=BN[mode]&&BN[mode][method];const image=$('bn');if(image){if(image.tagName==='IMG'){if(logo){image.hidden=false;image.src=logo;image.alt=(mode==='in'?'Recharge':'Retrait')+' par '+MN[method];}else{image.hidden=true;image.alt='';}}else{image.hidden=method!=='card';image.textContent='Mastercard / carte bancaire via Kobara';}}$('sb').querySelectorAll('[data-m]').forEach(x=>x.setAttribute('aria-pressed',x===b));};
+    b.onclick=()=>{if(b.disabled)return;method=b.dataset.m;provider='kobara';const logo=BN[mode]&&BN[mode][method];const image=$('bn');if(image){if(image.tagName==='IMG'){if(logo){image.hidden=false;image.src=logo;image.alt='Retrait par '+MN[method];}else{image.hidden=true;image.alt='';}}else{image.hidden=false;image.textContent=mode==='in'?'Paiement sélectionné : '+MN[method]+' via Kobara':'Moyen de retrait : '+MN[method];}}$('sb').querySelectorAll('[data-m]').forEach(x=>x.setAttribute('aria-pressed',x===b));};
   });
   $('go').onclick=validate;$('cancel').onclick=closeSheet;openOv();setTimeout(()=>$('amt').focus(),50);
 }
@@ -481,7 +559,7 @@ function validate(){
   const a=Math.floor(Number($('amt').value)),isIn=mode==='in',min=isIn?S.lim.in:S.lim.out,max=isIn?Number(S.lim.max||1000000):75000,fee=isIn?topupFeeGds(a):Math.round(a*500)/10000,providerFee=0,net=isIn?a-fee:a,charge=isIn?a:a+fee;
   if(!kobaraAvailable)return fail("Le service de paiement VAlex via Kobara est temporairement indisponible. Aucune opération n’a été lancée.");
   if(isIn&&method==="card"&&!kobaraCardAvailable)return fail("Le paiement par carte n’est pas encore activé sur le compte marchand. Aucune tentative de débit n’a été créée.");
-  if(isIn&&method!=="card")return fail("Les recharges de la Carte VAlex se font par carte bancaire ; Mastercard est prise en charge selon l’activation du compte Kobara.");
+  if(isIn&&!["moncash","natcash"].includes(method))return fail("Choisissez MonCash ou NatCash pour recharger votre portefeuille.");
   provider="kobara";
   if(!a||a<min||a>max)return fail(isIn?'Recharge autorisée : 100 à 1 000 000 GDS.':'Retrait autorisé : 75 à 75 000 GDS.');
   let tel='';

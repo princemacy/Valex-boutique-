@@ -534,7 +534,7 @@ async function createWalletTopup(req: Request, body: Record<string, unknown>, us
       idempotency_key: idempotencyKey,
       provider: "tranzak",
       provider_reference: "VALEX-WALLET-" + referenceId.replace(/-/g, ""),
-      expires_at: new Date(Date.now() + 20 * 60 * 1000).toISOString(),
+      expires_at: new Date(Date.now() + 3 * 60 * 1000).toISOString(),
     }).select("id,user_id,provider,environment,method,status,provider_payment_id,provider_reference,checkout_url,provider_session_id,amount_cents,fee_cents,charge_amount_cents,net_amount_cents,idempotency_key,expires_at").single();
     if (error || !data) return out({ error: "Impossible d’enregistrer la recharge dans VAlex." }, 503, req.headers.get("origin"));
     topup = data;
@@ -609,63 +609,49 @@ async function topupStatus(req: Request, body: Record<string, unknown>, userId: 
   if (error || !topup) return out({ error: "Recharge introuvable." }, 404, req.headers.get("origin"));
 
   const createdAt = Date.parse(String(topup.created_at ?? ""));
-  const timedOut = Number.isFinite(createdAt) && Date.now() - createdAt >= 10 * 60 * 1000;
-  const closeAsUnconfirmed = async () => {
-    const { data: closed, error: closeError } = await db.from("buyer_wallet_topups")
-      .update({ status: "failed" })
-      .eq("id", id).eq("user_id", userId)
-      .in("status", ["created", "pending", "review"])
-      .is("paid_at", null).is("provider_event_id", null)
-      .select("id,status").maybeSingle();
-    if (closeError) throw new Error("Le délai de confirmation est dépassé, mais le statut n’a pas pu être enregistré.");
-    if (closed) return { ...topup, ...closed };
-    const { data: latest, error: latestError } = await db.from("buyer_wallet_topups")
-      .select("id,status,paid_at,provider_event_id")
-      .eq("id", id).eq("user_id", userId).maybeSingle();
-    if (latestError || !latest) throw new Error("Impossible de confirmer le statut de la recharge.");
-    return { ...topup, ...latest };
-  };
-
+  const timedOut = Number.isFinite(createdAt) && Date.now() - createdAt >= 3 * 60 * 1000;
   if (topup.status === "paid" || ["failed", "expired"].includes(String(topup.status))) {
     const { data: wallet } = await db.rpc("my_buyer_wallet");
-    return out({ ...topup, paid: topup.status === "paid", wallet }, 200, req.headers.get("origin"));
+    return out({ ...topup, paid: topup.status === "paid", display_status:topup.status, timeout_seconds:180, wallet }, 200, req.headers.get("origin"));
   }
 
-  if (!topup.provider_payment_id) {
-    const result = timedOut && !topup.paid_at && !topup.provider_event_id
-      ? await closeAsUnconfirmed()
-      : topup;
-    const { data: wallet } = await db.rpc("my_buyer_wallet");
-    return out({ ...result, paid: false, wallet,
-      message: result.status === "failed"
-        ? "Échec — paiement non confirmé dans les 10 minutes."
-        : "La session n’est pas encore enregistrée. Ne relancez pas le paiement."
-    }, 200, req.headers.get("origin"));
+  let settled: {status:string;paid:boolean} = {status:String(topup.status),paid:false};
+  if (topup.provider_payment_id) {
+    try {
+      const cfg = await configForExisting(String(topup.environment) as Env);
+      const payment = await paymentById(cfg.apiKey, String(topup.provider_payment_id));
+      settled = await settleWalletTopup(topup, payment);
+    } catch (error) {
+      if (!timedOut || topup.paid_at || topup.provider_event_id) throw error;
+      console.warn("VALEX_TRANZAK_WALLET_TOPUP_TIMEOUT_STATUS_UNRESOLVED", JSON.stringify({
+        topup_id:id,
+        provider_payment_id_saved:true,
+        message:error instanceof Error ? error.message : "provider_status_unavailable",
+      }));
+    }
   }
 
-  let payment: PaymentData;
-  try {
-    const cfg = await configForExisting(String(topup.environment) as Env);
-    payment = await paymentById(cfg.apiKey, String(topup.provider_payment_id));
-  } catch (error) {
-    if (!timedOut || topup.paid_at || topup.provider_event_id) throw error;
-    const result = await closeAsUnconfirmed();
-    const { data: wallet } = await db.rpc("my_buyer_wallet");
-    return out({ ...result, paid: false, wallet, message: "Échec — aucune confirmation reçue dans les 10 minutes." }, 200, req.headers.get("origin"));
-  }
-
-  const settled = await settleWalletTopup(topup, payment);
-  if (settled.status === "pending" && timedOut && !topup.paid_at && !topup.provider_event_id) {
-    const result = await closeAsUnconfirmed();
-    const { data: wallet } = await db.rpc("my_buyer_wallet");
-    return out({ ...result, paid: false, wallet, message: "Échec — aucune confirmation reçue dans les 10 minutes." }, 200, req.headers.get("origin"));
-  }
-
-  const { data: latest } = await db.from("buyer_wallet_topups")
-    .select("id,status,amount_cents,fee_cents,charge_amount_cents,net_amount_cents,provider_fee_cents,paid_at")
-    .eq("id", id).maybeSingle();
+  // At three minutes the buyer sees a failure, but an unresolved provider payment
+  // stays pending/review internally. Do not release the duplicate-payment lock until
+  // Tranzak confirms a terminal state or its signed webhook settles the attempt.
+  const { data: latest, error: latestError } = await db.from("buyer_wallet_topups")
+    .select("id,status,amount_cents,fee_cents,charge_amount_cents,net_amount_cents,provider_fee_cents,paid_at,provider_event_id")
+    .eq("id", id).eq("user_id", userId).maybeSingle();
+  if (latestError || !latest) return out({error:"Impossible de relire le statut de la recharge."},503,req.headers.get("origin"));
   const { data: wallet } = await db.rpc("my_buyer_wallet");
-  return out({ ...(latest ?? topup), ...settled, paid: String(latest?.status ?? settled.status) === "paid", wallet }, 200, req.headers.get("origin"));
+  const stillActive = ["created","pending","review"].includes(String(latest.status));
+  const timedOutForDisplay = timedOut && stillActive;
+  return out({
+    ...(latest ?? topup),
+    ...settled,
+    paid:String(latest.status)==="paid",
+    display_status:timedOutForDisplay ? "failed" : latest.status,
+    timeout_seconds:180,
+    message:timedOutForDisplay
+      ? "Échec — délai de 3 minutes dépassé. La tentative reste verrouillée jusqu’à confirmation finale du prestataire. Ne relancez pas une deuxième recharge."
+      : undefined,
+    wallet
+  },200,req.headers.get("origin"));
 }
 
 const TREASURY_API = "https://api.tranzak.co/api/treasury/v1";

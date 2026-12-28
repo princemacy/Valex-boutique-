@@ -134,7 +134,7 @@ test("buyer wallet hides gateway names and external references from customer-fac
   assert.ok(wallet.includes('publicPaymentMessage(x.memo||"")'));
 });
 
-test("buyer wallet explains pending payments with elapsed time and animated waiting states", () => {
+test("buyer wallet explains the three-minute timeout and continues polling provider status", () => {
   assert.ok(wallet.includes("function showPendingTopup"));
   assert.ok(wallet.includes("elapsedLabel(pending.created_at)"));
   assert.ok(wallet.includes("pending-refresh"));
@@ -144,22 +144,34 @@ test("buyer wallet explains pending payments with elapsed time and animated wait
   assert.ok(wallet.includes("Une recharge précédente"));
   assert.ok(wallet.includes("activeTopups"));
   assert.ok(wallet.includes('const timedOut=pending.status==="timeout"'));
-  assert.ok(wallet.includes("Échec — paiement non confirmé"));
-  assert.ok(wallet.includes("10 minutes"));
+  assert.ok(wallet.includes("Échec — délai de 3 minutes dépassé"));
+  assert.ok(wallet.includes("Aucune confirmation de paiement n’a été reçue dans les 3 minutes."));
+  assert.ok(wallet.includes("if(!timeoutRefreshStarted&&!timedOut&&age>=WALLET_TOPUP_TIMEOUT_MS)"));
+  assert.ok(wallet.includes('showPendingTopup({...pending,status:"timeout"})'));
+  assert.ok(wallet.includes('S.pendingTopup&&S.pendingTopup.status!=="timeout"'));
   assert.ok(wallet.includes("if(refreshButton)refreshButton.onclick"));
 });
 
-test("buyer wallet stores timed-out topups as failed after 10 minutes", () => {
-  assert.ok(wallet.includes("latestAgeMs>=10*60*1000"));
+test("all buyer wallet top-ups use a three-minute visible timeout and preserve uncertain attempts against duplicates", () => {
+  assert.ok(wallet.includes("const WALLET_TOPUP_TIMEOUT_MS=3*60*1000"));
+  assert.ok(wallet.includes("latestAgeMs>=WALLET_TOPUP_TIMEOUT_MS"));
+  assert.ok(wallet.includes("topupAgeMs>=WALLET_TOPUP_TIMEOUT_MS"));
   assert.ok(wallet.includes('status:timedOutUnconfirmed?"timeout":String(latestPending.status)'));
-  assert.ok(wallet.includes('st:["failed","expired"].includes(x.status)?"ko"'));
-  assert.ok(wallet.includes('memo:["failed","expired"].includes(x.status)?"Recharge · Échec — paiement non confirmé"'));
-  assert.ok(kobara.includes("Date.now()-createdAt>=10*60*1000"));
-  assert.ok(kobara.includes('.update({status:"failed"})'));
-  assert.ok(edge.includes("Date.now() - createdAt >= 10 * 60 * 1000"));
-  assert.ok(edge.includes("closeAsUnconfirmed"));
+  assert.ok(wallet.includes("La tentative reste verrouillée jusqu’à la vérification du prestataire"));
+  assert.ok(edge.includes("Date.now() - createdAt >= 3 * 60 * 1000"));
+  assert.ok(edge.includes("expires_at: new Date(Date.now() + 3 * 60 * 1000).toISOString()"));
+  const statusStart=edge.indexOf("async function topupStatus(");
+  const statusEnd=edge.indexOf("const TREASURY_API",statusStart);
+  const status=edge.slice(statusStart,statusEnd);
+  assert.ok(status.includes("paymentById(cfg.apiKey, String(topup.provider_payment_id))"));
+  assert.ok(status.includes('display_status:timedOutForDisplay ? "failed" : latest.status'));
+  assert.ok(status.includes("stays pending/review internally"));
+  assert.ok(status.includes("Ne relancez pas une deuxième recharge."));
+  assert.ok(!status.includes('.update({status:"failed"})'));
+  assert.ok(kobara.includes("const WALLET_TOPUP_TIMEOUT_MS = 3 * 60 * 1000"));
+  assert.ok(kobara.includes("display_status:timedOutForDisplay?\"failed\":latest.status"));
+  assert.ok(kobara.includes("timeout_seconds:180"));
 });
-
 test("timed-out topups can only be credited later by a valid signed success event", () => {
   assert.ok(timeoutMigration.includes("t.status = 'failed'"));
   assert.ok(timeoutMigration.includes("t.provider_event_id IS NULL"));

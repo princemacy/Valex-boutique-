@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const edge = await readFile(new URL("../supabase/functions/valex-kobara/index.ts", import.meta.url), "utf8");
+const tranzak = await readFile(new URL("../supabase/functions/valex-tranzak/index.ts", import.meta.url), "utf8");
+const tranzakPauseMigration = await readFile(new URL("../supabase/migrations/20261215143500_set_tranzak_live_mode_keep_disabled.sql", import.meta.url), "utf8");
 const wallet = await readFile(new URL("../site/buyer-wallet.js", import.meta.url), "utf8");
 const walletHtml = await readFile(new URL("../site/buyer-wallet.html", import.meta.url), "utf8");
 const checkoutHelper = await readFile(new URL("../site/checkout-payment-method.js", import.meta.url), "utf8");
@@ -35,44 +37,51 @@ test("Kobara order payment opens the official URL returned by the NatCash API", 
   assert.match(edge, /crypto\.subtle/);
 });
 
-test("new VAlex wallet top-ups use card checkout only; old MonCash/NatCash webhooks remain supported", () => {
+test("new wallet top-ups route MonCash and NatCash through Kobara while keeping card authorization gated", () => {
   const start = edge.indexOf("async function walletTopupCreate");
   const end = edge.indexOf("async function walletTopupStatus", start);
   const create = edge.slice(start, end);
-  assert.match(create, /method=String\(b\.method\?\?\"card\"\)/);
-  assert.match(create, /if\(method!==\"card\"\)/);
+  assert.ok(create.includes('const method=String(b.method??"") as TopupMethod'));
+  assert.match(create, /!\["moncash","natcash","card"\]\.includes\(method\)/);
+  assert.match(create, /if\(method==="card"\)/);
   assert.match(create, /kobara_card_enabled/);
-  assert.match(create, /payment_methods:\[\"card\"\]/);
+  assert.match(create, /provider:method/);
+  assert.match(create, /paymentResponseDetails\(raw,method\)/);
+  assert.match(create, /PAYMENT_METHOD_NOT_ENABLED/);
+  assert.match(edge, /function validNatcashPaymentUrl/);
+  assert.match(edge, /provider==="natcash"&&key==="payment_url"&&validNatcashPaymentUrl\(value\)/);
+  assert.match(edge, /u\.protocol!==\"https:\"\|\|u\.username\|\|u\.password\|\|u\.port/);
+  assert.ok(edge.includes('/^(?:\\d{1,3}\\.){3}\\d{1,3}$/'));
+  assert.match(edge, /paymentResponseDetails\(replayRaw,method\)/);
+  assert.match(edge, /customer:\{name:replayName,email:replayAuth\.user\.email,phone:replayPhone\}/);
+  assert.match(wallet, /topup_id:pending\.id,[\s\S]*success_url:walletReturn\(\"success\"\),[\s\S]*cancel_url:walletReturn\(\"cancel\"\)/);
   assert.match(edge, /buyer_wallet_topup_settle_with_receipt/);
   assert.match(edge, /buyer_wallet_topup_settle_card/);
-  assert.match(edge, /rawProvider\.startsWith\(\"moncash\"\)/);
-  assert.match(edge, /rawProvider\.startsWith\(\"natcash\"\)/);
+  assert.match(edge, /rawProvider\.startsWith\("moncash"\)/);
+  assert.match(edge, /rawProvider\.startsWith\("natcash"\)/);
 });
 
-test("buyer wallet displays Mastercard for top-ups and keeps NatCash/MonCash for withdrawals", () => {
-  assert.match(wallet, /card:'Carte bancaire'/);
-  assert.match(wallet, /method=m==='out'&&S\.payout\?S\.payout\.method:'card'/);
-  assert.match(wallet, /data-m=\"moncash\"[^>]*\$\{isIn\?'hidden'/);
-  assert.match(wallet, /data-m=\"natcash\"[^>]*\$\{isIn\?'hidden'/);
-  assert.match(wallet, /data-m=\"card\"/);
-  assert.match(wallet, /method!==\"card\"/);
-  assert.match(wallet, /kobaraCardAvailable/);
-  assert.match(wallet, /openKobaraCardModal/);
-  assert.match(wallet, /const methods=await instance\.paymentMethods\.list\(\)/);
-  assert.match(wallet, /method\.id==="card"/);
-  assert.match(wallet, /cardMethod\.options\.includes\("card"\)/);
-  assert.match(wallet, /await instance\.payments\.start\(\{method:cardMethod\.id\}\)/);
-  assert.match(walletHtml, /buyer-wallet\.js\?v=20261227-mastercard-topup2/);
+test("buyer wallet shows MonCash and NatCash for top-ups and marks other methods as coming soon", () => {
+  assert.match(wallet, /method=m==='out'&&S\.payout\?S\.payout\.method:'moncash'/);
+  assert.match(wallet, /data-m="moncash"/);
+  assert.match(wallet, /data-m="natcash"/);
+  assert.match(wallet, /\["moncash","natcash"\]\.includes\(method\)/);
+  assert.match(wallet, /<span>Mastercard<\/span><small>Bientôt<\/small>/);
+  assert.match(wallet, /<span>PayPal<\/span><small>Bientôt<\/small>/);
+  assert.match(wallet, /<span>Google Pay<\/span><small>Bientôt<\/small>/);
+  assert.match(wallet, /wallet-payment-option--soon" disabled aria-disabled="true"/);
+  assert.match(walletHtml, /buyer-wallet\.js\?v=20261228-wallet-3-minute-timeout1/);
 });
 
-test("card top-up is not enabled until Kobara merchant authorization exists", () => {
+test("card wallet top-ups remain disabled until Kobara merchant authorization exists", () => {
   assert.match(edge, /kobara_card_enabled/);
-  assert.match(edge, /cardFlag\?\.value!==\"on\"/);
+  assert.match(edge, /cardFlag\?\.value!=="on"/);
   assert.match(migration, /VALUES \('kobara_card_enabled','off'\)/);
-  assert.match(wallet, /Carte bancaire · activation Kobara requise/);
-});
-
-test("signed card settlement verifies quote, currency, exchange rate, processor fee and credits only net HTG", () => {
+  assert.match(wallet, /if\(isIn&&method==="card"&&!kobaraCardAvailable\)/);
+  assert.match(wallet, /wallet-payment-option--soon/);
+  assert.doesNotMatch(wallet, /data-m="card"/);
+  assert.match(edge, /if\(method==="card"\)/);
+});test("signed card settlement verifies quote, currency, exchange rate, processor fee and credits only net HTG", () => {
   const start = migration.indexOf("CREATE OR REPLACE FUNCTION public.buyer_wallet_topup_settle_card");
   const end = migration.indexOf("CREATE OR REPLACE FUNCTION public.wallet_payment_receipt_get", start);
   const fn = migration.slice(start, end);
@@ -117,10 +126,74 @@ test("NatCash and card top-ups are rendered as detailed payment receipts", () =>
   assert.match(receipt, /exchange_rate_htg_per_usd/);
 });
 
+test("Kobara wallet top-ups reconcile confirmed states at the three-minute deadline", () => {
+  const statusStart=edge.indexOf("async function walletTopupStatus");
+  const statusEnd=edge.indexOf("async function adPaymentCreate",statusStart);
+  const status=edge.slice(statusStart,statusEnd);
+  assert.match(edge,/const WALLET_TOPUP_TIMEOUT_MS = 3 \* 60 \* 1000/);
+  assert.match(edge,/expires_at:new Date\(Date\.now\(\)\+WALLET_TOPUP_TIMEOUT_MS\)/);
+  assert.match(status,/Date\.now\(\)-createdAt>=WALLET_TOPUP_TIMEOUT_MS/);
+  assert.match(status,/\/payments\/\"\+encodeURIComponent\(String\(initial\.provider_payment_id\)\)/);
+  assert.match(status,/paymentStatus===\"succeeded\"\?\"payment\.succeeded\"/);
+  assert.match(status,/paymentStatus===\"failed\"\?\"payment\.failed\"/);
+  assert.match(status,/paymentStatus===\"expired\"\?\"payment\.expired\"/);
+  assert.match(status,/buyer_wallet_topup_settle_with_receipt/);
+  assert.match(status,/display_status:timedOutForDisplay\?\"failed\":latest\.status/);
+  assert.match(status,/timeout_seconds:180/);
+});
+
+test("Kobara closes a timed-out top-up when its authenticated payment lookup returns 404", () => {
+  const statusStart = edge.indexOf("async function walletTopupStatus");
+  const statusEnd = edge.indexOf("async function adPaymentCreate", statusStart);
+  const status = edge.slice(statusStart, statusEnd);
+  assert.match(status, /else if\(response\.status===404\)/);
+  assert.match(status, /\.update\(\{status:"failed"\}\)/);
+  assert.match(status, /\.eq\("provider_payment_id",String\(initial\.provider_payment_id\)\)/);
+  assert.match(status, /\.in\("status",\["created","pending","review"\]\)/);
+  assert.match(status, /\.is\("paid_at",null\)/);
+  assert.match(status, /\.is\("provider_event_id",null\)/);
+  assert.match(status, /KOBARA_WALLET_TOPUP_PROVIDER_PAYMENT_NOT_FOUND_CLOSED/);
+  assert.match(status, /late,[\s\S]*signed success webhook/);
+  assert.match(status, /select\("id"\)[\s\S]*maybeSingle\(\)/);
+});
+
+test("Tranzak is paused for new operations while old payment statuses remain readable", () => {
+  const start = tranzak.indexOf("async function activeConfig()");
+  const end = tranzak.indexOf("async function userFrom", start);
+  const activeConfig = tranzak.slice(start, end);
+  assert.match(activeConfig, /data\.active !== true/);
+  assert.match(tranzakPauseMigration, /active = false[\s\S]*where code = 'tranzak'/);
+  assert.match(tranzak, /async function configForExisting\(env: Env\)/);
+  const statusStart = tranzak.indexOf("async function topupStatus");
+  const statusEnd = tranzak.indexOf("const TREASURY_API", statusStart);
+  const legacyStatus = tranzak.slice(statusStart, statusEnd);
+  assert.match(legacyStatus, /configForExisting\(/);
+  assert.doesNotMatch(legacyStatus, /activeConfig\(\)/);
+});
+
+test("uncertain wallet top-ups remain recoverable until a signed provider event", () => {
+  assert.ok(wallet.includes('.filter(x=>["created","pending","review"].includes(String(x.status)))'),
+    "only active attempts block a new recharge");
+  assert.ok(wallet.includes('st:timedOut||["failed","expired"].includes(x.status)?"ko"'),
+    "failed or expired attempts remain visible as failed history");
+  const statusStart=edge.indexOf("async function walletTopupStatus");
+  const statusEnd=edge.indexOf("async function adPaymentCreate",statusStart);
+  const status=edge.slice(statusStart,statusEnd);
+  assert.doesNotMatch(status,/Date\.now\(\).*10\*60\*1000/);
+  assert.match(status,/Pending\/review attempts[\s\S]*verified provider webhook/);
+  assert.match(edge,/customer:\{name:replayName,email:replayAuth\.user\.email,phone:replayPhone\}/);
+  assert.match(edge,/paymentResponseDetails\(raw,method\)/);
+  assert.match(edge,/paymentResponseDetails\(replayRaw,method\)/);
+  assert.match(edge,/provider_payment_id:paymentId/);
+  assert.match(wallet,/id="pending-resume"/);
+  assert.match(wallet,/topup_id:b\.topup_id/);
+  assert.match(wallet,/topup_id:pending\.id/);
+  assert.match(walletHtml,/buyer-wallet\.js\?v=20261228-wallet-3-minute-timeout1/);
+});
 test("receipt and checkout modules are in the new PWA and Cloudflare Worker cache", () => {
-  assert.match(sw, /valex-static-v115/);
+  assert.match(sw, /valex-static-v117/);
   assert.match(sw, /\/checkout-payment-method\.js/);
   assert.match(sw, /\/payment-receipt\.js/);
-  assert.match(worker, /valex-static-v115/);
+  assert.match(worker, /valex-static-v117/);
   assert.match(worker, /checkout-payment-method\.js/);
 });
