@@ -1668,7 +1668,7 @@ test("VAlex uses NatCash for orders and MonCash/NatCash for wallet top-ups while
   assert.ok(topup.includes('const method=String(b.method??"") as TopupMethod'));
   assert.match(topup, /!\["moncash","natcash","card"\]\.includes\(method\)/);
   assert.match(topup, /provider:method/);
-  assert.match(topup, /paymentResponseDetails\(raw\)/);
+  assert.match(topup, /paymentResponseDetails\(raw,method\)/);
   assert.match(topup, /kobara_card_enabled/);
   assert.match(wallet, /method=m==='out'&&S\.payout\?S\.payout\.method:'moncash'/);
   assert.match(wallet, /data-m="moncash"/);
