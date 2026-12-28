@@ -100,7 +100,10 @@ test("l'assistant vocal reste éphémère, reprend le mode acheteur/boutique et 
 
 test("une dictée ne peut pas continuer derrière le panneau ni mélanger deux conversations", () => {
   assert.match(hub, /document\.addEventListener\("visibilitychange"/);
-  assert.match(hub, /if \(document\.hidden && state\.voice\) void stopVoiceCapture\(true\)/);
+  assert.match(hub, /if \(!document\.hidden\) return/);
+  assert.match(hub, /if \(state\.voice\) void stopVoiceCapture\(true\)/);
+  assert.match(hub, /window\.speechSynthesis\.cancel\(\)/);
+  assert.match(hub, /if \(!state\.open \|\| document\.hidden\) return/);
   assert.match(hub, /state\.ephemeralMessages = \[\]/);
   assert.match(hub, /Terminez la dictée vocale avant de changer de conversation/);
   assert.match(hub, /Terminez ou annulez la dictée avant d’envoyer un autre message/);
