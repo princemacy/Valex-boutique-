@@ -13,6 +13,7 @@ const edge = read("../supabase/functions/valex-calls/index.ts");
 const callsSchema = read("../supabase/migrations/20261228062818_chat_calls_provider_failover_20261227.sql");
 const callsQuota = read("../supabase/migrations/20261228062822_chat_calls_quota_hardening_20261227.sql");
 const notificationRealtime = read("../supabase/migrations/20261228062825_call_notification_realtime_20261227.sql");
+const callReadRealtime = read("../supabase/migrations/20261228063655_call_sessions_participant_read_realtime.sql");
 
 test("les appels apparaissent uniquement dans une conversation directe acceptée et non bloquée", () => {
   assert.match(chat, /thread\.kind === "direct" && other && !blocked && !blockCheckFailed && !isRequest/);
@@ -191,6 +192,20 @@ test("les migrations d’appels gardent RLS et accès service_role uniquement, s
   assert.match(callsQuota, /GRANT ALL ON TABLE public\.call_provider_events TO service_role/i);
   assert.match(callsQuota, /call_sessions_single_active_participant/);
   assert.doesNotMatch(callsSchema + callsQuota, /GRANT (?:SELECT|INSERT|UPDATE|DELETE|ALL)[^;]* TO (?:anon|authenticated)/i);
+});
+
+test("Realtime des appels est limité au caller et au callee, sans création ou modification directe", () => {
+  assert.match(callReadRealtime, /ALTER TABLE public\.call_sessions ENABLE ROW LEVEL SECURITY/i);
+  assert.match(callReadRealtime, /REVOKE ALL ON TABLE public\.call_sessions FROM anon, authenticated/i);
+  assert.match(callReadRealtime, /GRANT SELECT ON TABLE public\.call_sessions TO authenticated/i);
+  assert.match(callReadRealtime, /CREATE POLICY call_sessions_select_participants[\s\S]*?auth\.uid\(\) = created_by OR auth\.uid\(\) = target_user_id/i);
+  assert.match(callReadRealtime, /ALTER PUBLICATION supabase_realtime ADD TABLE public\.call_sessions/i);
+  assert.doesNotMatch(callReadRealtime, /GRANT (?:INSERT|UPDATE|DELETE|ALL)[^;]* TO authenticated/i);
+  assert.match(calls, /table: "call_sessions"/);
+  assert.match(calls, /filter: "created_by=eq\."/);
+  assert.match(calls, /filter: "target_user_id=eq\."/);
+  assert.match(calls, /if \(activeCall && String\(activeCall\.id\) === String\(row\.id\)\)/);
+  assert.match(calls, /void pollState\(false\)/);
 });
 
 test("la migration Realtime publie les notifications uniquement après vérification et sans toucher à leur RLS", () => {
