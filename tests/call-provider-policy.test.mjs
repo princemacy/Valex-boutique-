@@ -108,6 +108,17 @@ test("Cloudflare video quota exhaustion does not block its separate audio pool",
   assert.equal(audio.available, 510000);
 });
 
+test("a provider-wide depletion marker applies to separate media only when it has a shared downstream cap", () => {
+  const usage = { depleted_at: "2026-12-27T00:00:00.000Z" };
+  const withoutSharedCap = quotaForProvider(settings[0], usage, "audio");
+  const withSharedCap = quotaForProvider({
+    ...settings[0],
+    free_downstream_bytes: 1000000,
+  }, usage, "audio");
+  assert.equal(withoutSharedCap.available, 510000);
+  assert.equal(withSharedCap.available, 0);
+});
+
 test("RealtimeKit audio routing requires a Voice preset but video uses the video preset", () => {
   const withoutVoicePreset = { ...secrets };
   delete withoutVoicePreset.cloudflare_realtime_audio_preset_name;
