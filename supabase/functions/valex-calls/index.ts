@@ -2,7 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { AccessToken, LiveKitAPI } from "npm:livekit-server-sdk@2.21.0";
 import { RtcTokenBuilder, RtcRole } from "npm:agora-token@2.0.7";
-import { PROVIDER_SECRET_KEYS, selectProviderChain, safeProviderError, validCallType } from "./core/policy.mjs";
+import { OPTIONAL_PROVIDER_SECRET_KEYS, PROVIDER_SECRET_KEYS, providerCredentialsReady, selectProviderChain, safeProviderError, validCallType } from "./core/policy.mjs";
 
 const PROJECT_URL = Deno.env.get("SUPABASE_URL") || "";
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
@@ -43,7 +43,7 @@ async function authenticate(req: Request): Promise<Actor> {
 }
 
 async function loadSecrets() {
-  const names = Object.values(PROVIDER_SECRET_KEYS).flat();
+  const names = [...Object.values(PROVIDER_SECRET_KEYS).flat(), ...OPTIONAL_PROVIDER_SECRET_KEYS];
   const { data, error } = await admin.rpc("vault_get", { p_names: names });
   if (error || !data || typeof data !== "object") throw new Error("provider_secret_store_unavailable");
   return data as Record<string, string>;
@@ -346,7 +346,11 @@ async function makeJoinCredentials(call: any, actor: Actor, secrets: Record<stri
           method: "POST",
           headers: { Authorization: "Bearer " + secrets.cloudflare_realtime_api_token, "Content-Type": "application/json" },
           body: JSON.stringify({
-            name: actor.displayName, custom_participant_id: customId, preset_name: "group_call_host",
+            name: actor.displayName,
+            custom_participant_id: customId,
+            preset_name: call.call_type === "audio"
+              ? secrets.cloudflare_realtime_audio_preset_name
+              : (secrets.cloudflare_realtime_video_preset_name || "group_call_host"),
             token: { expires_on: expires },
           }),
           signal: AbortSignal.timeout(10000),
@@ -564,9 +568,11 @@ async function qgSnapshot(actor: Actor) {
     ...data,
     providers: (data.providers || []).map((row: any) => ({
       ...row,
-      credentials_ready: (PROVIDER_SECRET_KEYS[row.provider_id] || []).every((key) =>
-        typeof secrets[key] === "string" && secrets[key].trim().length > 0
-      ),
+      credentials_ready_audio: providerCredentialsReady(row.provider_id, secrets, "audio"),
+      credentials_ready_video: providerCredentialsReady(row.provider_id, secrets, "video"),
+      credentials_ready: providerCredentialsReady(row.provider_id, secrets, "video") ||
+        providerCredentialsReady(row.provider_id, secrets, "audio"),
+      audio_preset_required: row.provider_id === "cloudflare_realtimekit",
       paid_calls_enabled: false,
       monthly_spend_cap_usd: 0,
     })),
