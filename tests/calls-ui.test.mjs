@@ -16,6 +16,7 @@ const notificationRealtime = read("../supabase/migrations/20261228062825_call_no
 const callReadRealtime = read("../supabase/migrations/20261228063655_call_sessions_participant_read_realtime.sql");
 const callMissedSweep = read("../supabase/migrations/20261228064500_call_missed_sweep.sql");
 const roomCleanupMigration = read("../supabase/migrations/20261228065000_call_room_cleanup_dispatch.sql");
+const callEventTypesMigration = read("../supabase/migrations/20261228065500_call_event_types_hardening.sql");
 const roomCleanupEdge = read("../supabase/functions/valex-call-cleanup/index.ts");
 const roomCleanupDeno = read("../supabase/functions/valex-call-cleanup/deno.json");
 
@@ -263,4 +264,19 @@ test("la fermeture des salles fournisseur est interne, signée, rejouable et san
   assert.match(roomCleanupDeno, /"nodeModulesDir": "auto"/);
   assert.match(roomCleanupEdge, /\.or\("provider_room_cleanup_attempted_at\.is\.null/);
   assert.doesNotMatch(roomCleanupEdge, /console\.log|Authorization: "Bearer " \+ SERVICE_KEY/);
+});
+
+test("la télémétrie accepte les diagnostics de messages système et de notifications sans ouvrir la table", () => {
+  for (const eventType of [
+    "call_system_message_failed",
+    "call_notification_failed",
+    "call_push_dispatch_unavailable",
+    "call_push_dispatch_failed",
+    "call_thread_preview_failed",
+  ]) {
+    assert.ok(callEventTypesMigration.includes("'" + eventType + "'"));
+  }
+  assert.match(callEventTypesMigration, /DROP CONSTRAINT IF EXISTS call_provider_events_event_type_check/);
+  assert.match(callEventTypesMigration, /ADD CONSTRAINT call_provider_events_event_type_check/);
+  assert.doesNotMatch(callEventTypesMigration, /GRANT .*call_provider_events|DISABLE ROW LEVEL SECURITY/);
 });
