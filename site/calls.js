@@ -98,7 +98,12 @@ async function api(action, payload = {}) {
     body: { action, ...payload },
   });
   if (error) {
-    const message = data?.error || error.message || "call_service_unavailable";
+    let details = data;
+    const response = error.context;
+    if ((!details || typeof details !== "object") && response && typeof response.clone === "function") {
+      details = await response.clone().json().catch(() => null);
+    }
+    const message = details?.error || error.message || "call_service_unavailable";
     throw new Error(message);
   }
   if (data?.error) throw new Error(data.error);
@@ -392,6 +397,29 @@ async function joinCurrentProvider() {
     renderControls("active");
   } catch (error) {
     console.error("[VAlex calls] join failed", error);
+    const failureCode = String(error?.message || "");
+    const accessFailure = [
+      "call_access_revoked",
+      "call_access_denied",
+      "call_not_joinable",
+      "accept_call_before_joining",
+      "conversation_not_accepted",
+      "conversation_access_denied",
+      "calls_not_allowed_for_this_contact",
+      "provider_secret_store_unavailable",
+      "invalid_session",
+      "account_unavailable",
+    ].includes(failureCode);
+    if (accessFailure) {
+      await leaveProvider();
+      const callId = activeCall?.id;
+      try { if (callId) await api("end", { call_id: callId }); } catch (_) {}
+      activeCall = null;
+      clearCallTimers();
+      updateStatus("Appel indisponible", "La conversation, les droits d’accès ou la configuration du service ne permettent pas de rejoindre l’appel.");
+      setTimeout(closeOverlay, 1200);
+      return;
+    }
     updateStatus("Connexion impossible", "Recherche automatique d’un autre fournisseur…");
     try {
       const switched = await api("failover", { call_id: activeCall.id });
