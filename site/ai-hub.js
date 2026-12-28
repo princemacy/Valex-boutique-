@@ -21,6 +21,8 @@ const ICONS = {
   close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>',
   send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 18-8-8 18-2-8-8-2Z"/><path d="m11 13 5-5"/></svg>',
   image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>',
+  mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 10.5a6.5 6.5 0 0 0 13 0M12 17v4M8.5 21h7"/></svg>',
+  micStop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/></svg>',
   history: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>',
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
 };
@@ -63,8 +65,11 @@ const CSS = `
 .vahub-status{min-height:18px;padding:2px 14px 5px;font-size:11px;color:#A15B18;background:#FFFCF7}
 .vahub-composer{display:flex!important;flex:0 0 auto;position:relative;z-index:2;gap:8px;align-items:flex-end;padding:9px 12px calc(9px + env(safe-area-inset-bottom,0px));background:#FFFCF7;border-top:1px solid #E8E4DE;visibility:visible;opacity:1}
 .vahub-composer textarea{display:block!important;visibility:visible;flex:1 1 auto;min-width:0;resize:none;min-height:44px;max-height:120px;border:1px solid #E2E3E6;border-radius:15px;padding:10px 12px;background:#F8F8F8;font:inherit;font-size:14px;color:#17223B}
-.vahub-send,.vahub-photo{width:44px;height:44px;flex:0 0 auto;display:grid;place-items:center;border-radius:14px;border:1px solid #FF6A00;background:#FF6A00;color:#fff;cursor:pointer}
-.vahub-send svg,.vahub-photo svg{width:20px;height:20px}
+.vahub-send,.vahub-photo,.vahub-mic{width:44px;height:44px;flex:0 0 auto;display:grid;place-items:center;border-radius:14px;border:1px solid #FF6A00;background:#FF6A00;color:#fff;cursor:pointer}
+.vahub-send svg,.vahub-photo svg,.vahub-mic svg{width:20px;height:20px}
+.vahub-mic{border-color:#E5E1D8;background:#FFF7E5;color:#17223B}
+.vahub-mic.is-active{border-color:#D34A28;background:#FFF0EA;color:#B42318}
+.vahub-mic:disabled{opacity:.42;cursor:not-allowed}
 .vahub-send:disabled{opacity:.45;cursor:not-allowed}
 .vahub-photo{border-color:#E5E1D8;background:#FFF7E5;color:#17223B}
 .vahub-photo[hidden]{display:none!important}
@@ -146,6 +151,7 @@ function mountVAlexAIHub() {
       <div class="vahub-status" id="vahub-status" role="status"></div>
       <form class="vahub-composer" id="vahub-form" autocomplete="off">
         <textarea id="vahub-input" rows="1" maxlength="2000" placeholder="Écrivez votre message…" aria-label="Votre message"></textarea>
+        <button type="button" class="vahub-mic" id="vahub-mic" aria-label="Démarrer la dictée vocale" aria-pressed="false" title="Dictée française · 1 crédit réservé par tranche de 60 secondes">${ICONS.mic}</button>
         <input id="vahub-file" type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif" hidden>
         <button type="button" class="vahub-photo" id="vahub-photo-btn" aria-label="Joindre une image" title="Joindre une image">${ICONS.image}</button>
         <button type="submit" class="vahub-send" id="vahub-send" aria-label="Envoyer" disabled>${ICONS.send}</button>
@@ -171,6 +177,9 @@ function mountVAlexAIHub() {
     photoData: null,
     ticketId: null,
     authenticated: false,
+    ephemeralMessages: [],
+    voice: null,
+    voiceBusy: false,
     discoveryBusy: false,
     discoveryResult: null,
   };
@@ -185,12 +194,14 @@ function mountVAlexAIHub() {
     const input = $("vahub-input");
     const send = $("vahub-send");
     const photo = $("vahub-photo-btn");
+    const mic = $("vahub-mic");
     // Writing stays available; authentication is enforced securely on submit.
     if (input) {
       input.disabled = false;
       input.placeholder = "Écrivez votre message…";
     }
     if (photo) photo.disabled = false;
+    if (mic) mic.disabled = !state.authenticated || state.busy || state.voiceBusy || Boolean(selectedAssistant()?.photo);
     if (send) send.disabled = state.busy || !(input?.value.trim() || state.photoData);
   };
   const selectedAssistant = () => ASSISTANTS.find((a) => a.id === state.selected) || ASSISTANTS[0];
@@ -235,8 +246,10 @@ function mountVAlexAIHub() {
     const previousId = state.user?.id || null;
     const nextId = nextUser?.id || null;
     if (previousId !== nextId) {
+      if (state.voice) void stopVoiceCapture(true);
       state.current = null;
       state.messages = [];
+      state.ephemeralMessages = [];
       state.history = [];
       state.ticketId = null;
       state.selected = "maky";
@@ -353,14 +366,15 @@ function mountVAlexAIHub() {
   function renderMessages() {
     const log = $("vahub-log");
     log.textContent = "";
-    if (!state.messages.length) {
+    const visibleMessages = [...(state.messages || []), ...(state.ephemeralMessages || [])];
+    if (!visibleMessages.length) {
       const empty = document.createElement("p");
       empty.className = "vahub-empty";
-      empty.textContent = "Choisissez un assistant avec l’icône à gauche. Vos conversations seront enregistrées dans votre compte VAlex.";
+      empty.textContent = "Choisissez un assistant avec l’icône à gauche. Les échanges texte sont enregistrés dans votre compte ; les dictées vocales restent temporaires.";
       log.appendChild(empty);
       return;
     }
-    state.messages.forEach((message) => {
+    visibleMessages.forEach((message) => {
       const role = message.role === "user" ? "user" : "assistant";
       const assistant = ASSISTANTS.find((a) => a.id === messagePersona(message)) || selectedAssistant();
       const row = document.createElement("div");
@@ -384,6 +398,342 @@ function mountVAlexAIHub() {
       log.appendChild(row);
     });
     log.scrollTop = log.scrollHeight;
+  }
+
+
+  function setVoiceButtonActive(active) {
+    const button = $("vahub-mic");
+    if (!button) return;
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-pressed", active ? "true" : "false");
+    button.setAttribute("aria-label", active ? "Terminer la dictée vocale" : "Démarrer la dictée vocale");
+    button.title = active
+      ? "Terminer la dictée"
+      : "VAlex Pro : quota vocal inclus si disponible. Sinon 1 crédit par dictée de 60 secondes. Réponse IA au tarif habituel.";
+    button.innerHTML = active ? ICONS.micStop : ICONS.mic;
+  }
+
+  function stopVoiceMedia(voice) {
+    try { voice.processor?.disconnect(); } catch (_) {}
+    try { voice.source?.disconnect(); } catch (_) {}
+    try { voice.gain?.disconnect(); } catch (_) {}
+    try { voice.stream?.getTracks()?.forEach((track) => track.stop()); } catch (_) {}
+    try { if (voice.context && voice.context.state !== "closed") void voice.context.close(); } catch (_) {}
+  }
+
+  async function cancelVoiceReservation(sessionId) {
+    if (!sessionId) return;
+    try {
+      await client().functions.invoke("valex-ai-voice-token", {
+        body: { action: "cancel", session_id: sessionId },
+      });
+    } catch (_) {}
+  }
+
+  function toPcm16(input, inputRate, outputRate) {
+    const ratio = inputRate / outputRate;
+    const length = Math.floor(input.length / ratio);
+    const output = new Int16Array(length);
+    for (let index = 0; index < length; index++) {
+      const start = Math.floor(index * ratio);
+      const end = Math.min(input.length, Math.floor((index + 1) * ratio));
+      let total = 0;
+      for (let sample = start; sample < end; sample++) total += input[sample];
+      let value = end > start ? total / (end - start) : input[start] || 0;
+      value = Math.max(-1, Math.min(1, value));
+      output[index] = value < 0 ? value * 0x8000 : value * 0x7fff;
+    }
+    return output;
+  }
+
+  function voiceTranscript(voice) {
+    return (voice.finalParts || []).join(" ").replace(/\s+/g, " ").trim()
+      || String(voice.interim || "").replace(/\s+/g, " ").trim();
+  }
+
+  function renderVoiceSpeech(text) {
+    if (!state.open || document.hidden) return;
+    if (!("speechSynthesis" in window) || typeof window.SpeechSynthesisUtterance !== "function") {
+      setStatus("Réponse prête. La lecture vocale n’est pas disponible sur ce navigateur.");
+      return;
+    }
+    try {
+      window.speechSynthesis.cancel();
+      const utterance = new window.SpeechSynthesisUtterance(String(text || "").slice(0, 6000));
+      utterance.lang = "fr-FR";
+      utterance.rate = 1;
+      const voices = window.speechSynthesis.getVoices();
+      const frenchVoice = voices.find((voice) => /^fr(?:-|$)/i.test(voice.lang));
+      if (frenchVoice) utterance.voice = frenchVoice;
+      utterance.onerror = () => setStatus("La réponse est affichée. La voix du téléphone n’a pas pu la lire.");
+      window.speechSynthesis.speak(utterance);
+    } catch (_) {
+      setStatus("Réponse prête. Activez une voix française dans les réglages du téléphone pour l’écouter.");
+    }
+  }
+
+  async function requestVoiceAnswer(transcript, assistant) {
+    state.ephemeralMessages.push({
+      role: "user",
+      content: transcript,
+      metadata: { assistant_persona: assistant.persona, voice_ephemeral: true },
+    });
+    renderMessages();
+    state.busy = true;
+    setComposerAvailability(state.authenticated);
+    setStatus("Votre demande est transcrite. L’assistant prépare sa réponse…");
+    try {
+      const { data, error } = await client().functions.invoke(AI_ENDPOINT, {
+        body: {
+          task: assistant.task,
+          assistant_mode: assistant.mode,
+          assistant_persona: assistant.persona,
+          question: transcript.slice(0, 1200),
+          language: "fr",
+        },
+      });
+      if (error) {
+        let message = error.message || "L’assistant est momentanément indisponible.";
+        try {
+          const response = error.context;
+          if (response && typeof response.json === "function") {
+            const payload = await response.json();
+            if (payload?.error) message = payload.error;
+          }
+        } catch (_) {}
+        throw new Error(message);
+      }
+      if (data?.error) throw new Error(data.error);
+      const answer = String(data?.answer || data?.note || "").trim();
+      if (!answer) throw new Error("L’assistant n’a pas retourné de réponse exploitable.");
+      state.ephemeralMessages.push({
+        role: "assistant",
+        content: answer,
+        metadata: { assistant_persona: assistant.persona, voice_ephemeral: true },
+      });
+      renderMessages();
+      setStatus("Réponse VAlex prête. Lecture vocale en cours…");
+      renderVoiceSpeech(answer);
+    } catch (error) {
+      setStatus(error?.message || "Impossible d’obtenir la réponse vocale.", true);
+    } finally {
+      state.busy = false;
+      setComposerAvailability(state.authenticated);
+    }
+  }
+
+  async function finishVoiceClient(voice, message = {}) {
+    if (!voice || voice.completed) return;
+    voice.completed = true;
+    stopVoiceMedia(voice);
+    if (state.voice === voice) state.voice = null;
+    state.voiceBusy = false;
+    setVoiceButtonActive(false);
+    setComposerAvailability(state.authenticated);
+
+    if (!voice.ready && voice.sessionId) await cancelVoiceReservation(voice.sessionId);
+    const transcript = voiceTranscript(voice);
+    if (voice.cancelled) {
+      setStatus("");
+      return;
+    }
+    if (!transcript || message.success === false) {
+      const reason = message.message ? String(message.message) + " " : "La dictée vocale n’a pas abouti. ";
+      setStatus(reason + "Vous pouvez aussi saisir votre demande dans le champ de texte ci-dessous.", true);
+      return;
+    }
+    await requestVoiceAnswer(transcript, voice.assistant);
+  }
+
+  async function stopVoiceCapture(cancel = false) {
+    const voice = state.voice;
+    if (!voice || voice.stopping || voice.completed) return;
+    voice.stopping = true;
+    voice.cancelled = Boolean(cancel);
+    stopVoiceMedia(voice);
+    setStatus(cancel ? "Annulation de la dictée…" : "Finalisation de la transcription…");
+    if (voice.socket?.readyState === WebSocket.OPEN) {
+      try { voice.socket.send(JSON.stringify({ type: cancel ? "cancel" : "stop" })); }
+      catch (_) {
+        await cancelVoiceReservation(voice.sessionId);
+        await finishVoiceClient(voice, { success: false });
+      }
+    } else {
+      await cancelVoiceReservation(voice.sessionId);
+      await finishVoiceClient(voice, { success: false });
+    }
+  }
+
+  async function startVoiceCapture() {
+    if (state.voice) {
+      await stopVoiceCapture(false);
+      return;
+    }
+    if (state.busy || state.voiceBusy) return;
+    const assistant = selectedAssistant();
+    if (assistant.photo) {
+      setStatus("La dictée vocale est disponible avec les assistants acheteur et boutique, pas avec le Studio photo.", true);
+      return;
+    }
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia || typeof window.WebSocket !== "function") {
+      setStatus("La dictée vocale nécessite un navigateur récent et une connexion HTTPS.", true);
+      return;
+    }
+
+    state.voiceBusy = true;
+    setComposerAvailability(state.authenticated);
+    setStatus("Autorisez le microphone pour démarrer la dictée française…");
+    let stream = null;
+    let voice = null;
+    try {
+      await signedInUser();
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+      const { data, error } = await client().functions.invoke("valex-ai-voice-token", {
+        body: { action: "prepare", assistant_mode: assistant.mode },
+      });
+      if (error || !data?.ok || !data?.ticket || !data?.session_id) {
+        let message = data?.error || error?.message || "La session vocale n’a pas pu être préparée.";
+        try {
+          const response = error?.context;
+          if (response && typeof response.json === "function") {
+            const payload = await response.json();
+            if (payload?.error) message = payload.error;
+          }
+        } catch (_) {}
+        throw new Error(message);
+      }
+
+      const endpoint = new URL("/functions/v1/valex-ai-voice-stream", client().supabaseUrl);
+      endpoint.protocol = endpoint.protocol === "https:" ? "wss:" : "ws:";
+      const socket = new WebSocket(endpoint.toString(), ["valex-voice", data.ticket]);
+      socket.binaryType = "arraybuffer";
+      voice = {
+        socket,
+        stream,
+        sessionId: data.session_id,
+        assistant,
+        finalParts: [],
+        interim: "",
+        ready: false,
+        completed: false,
+        stopping: false,
+        cancelled: false,
+        context: null,
+        source: null,
+        processor: null,
+        gain: null,
+      };
+      state.voice = voice;
+
+      let resolveReady;
+      let rejectReady;
+      const readyPromise = new Promise((resolve, reject) => {
+        resolveReady = resolve;
+        rejectReady = reject;
+      });
+      const readyTimeout = setTimeout(() => rejectReady(new Error("Le service vocal n’a pas répondu. Réessayez.")), 9000);
+
+      socket.addEventListener("open", () => {
+        setStatus("Connexion sécurisée établie. Préparation du microphone…");
+      }, { once: true });
+      socket.addEventListener("message", (event) => {
+        let message;
+        try { message = JSON.parse(String(event.data)); } catch (_) { return; }
+        if (message.type === "ready") {
+          voice.ready = true;
+          resolveReady(true);
+          setStatus("Parlez maintenant en français. La dictée s’arrête après une seconde de silence.");
+          return;
+        }
+        if (message.type === "deepgram") {
+          const payload = message.payload || {};
+          const text = String(payload.channel?.alternatives?.[0]?.transcript || "").trim();
+          if (text) {
+            if (payload.is_final === true || payload.speech_final === true) {
+              const previous = voice.finalParts[voice.finalParts.length - 1] || "";
+              if (previous !== text) voice.finalParts.push(text);
+              voice.interim = "";
+            } else {
+              voice.interim = text;
+            }
+            const preview = voiceTranscript(voice).slice(-220);
+            setStatus(preview ? "Vous : " + preview : "Écoute en cours…");
+          }
+          return;
+        }
+        if (message.type === "limit_reached") {
+          setStatus("La limite de 60 secondes est atteinte. Finalisation…");
+          return;
+        }
+        if (message.type === "error") {
+          if (!voice.ready) rejectReady(new Error(message.message || "Le service vocal est indisponible."));
+          void finishVoiceClient(voice, { success: false, message: message.message });
+          return;
+        }
+        if (message.type === "done") {
+          clearTimeout(readyTimeout);
+          void finishVoiceClient(voice, message);
+        }
+      });
+      socket.addEventListener("error", () => {
+        if (!voice.ready) rejectReady(new Error("Connexion vocale impossible. Réessayez."));
+        else void finishVoiceClient(voice, { success: false, message: "La connexion vocale a été interrompue." });
+      });
+      socket.addEventListener("close", () => {
+        if (!voice.completed) {
+          if (!voice.ready) rejectReady(new Error("Le service vocal a fermé la connexion."));
+          void finishVoiceClient(voice, { success: false, message: "La connexion vocale a été fermée." });
+        }
+      });
+
+      await readyPromise;
+      clearTimeout(readyTimeout);
+
+      const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextCtor) throw new Error("La capture audio n’est pas prise en charge par ce navigateur.");
+      const context = new AudioContextCtor({ sampleRate: 16000 });
+      await context.resume();
+      const sourceNode = context.createMediaStreamSource(stream);
+      const processor = context.createScriptProcessor(4096, 1, 1);
+      const gain = context.createGain();
+      gain.gain.value = 0;
+      processor.onaudioprocess = (event) => {
+        if (state.voice !== voice || voice.stopping || voice.completed || socket.readyState !== WebSocket.OPEN) return;
+        if (socket.bufferedAmount > 512000) return;
+        const input = event.inputBuffer.getChannelData(0);
+        const pcm = toPcm16(input, context.sampleRate, 16000);
+        if (pcm.length) socket.send(pcm.buffer);
+      };
+      sourceNode.connect(processor);
+      processor.connect(gain);
+      gain.connect(context.destination);
+      voice.context = context;
+      voice.source = sourceNode;
+      voice.processor = processor;
+      voice.gain = gain;
+      state.voiceBusy = false;
+      setVoiceButtonActive(true);
+      setComposerAvailability(state.authenticated);
+      setStatus(data.pro_quota_reserved
+        ? "Quota vocal VAlex Pro réservé. Parlez maintenant en français (60 secondes maximum)."
+        : "1 crédit vocal réservé. La réponse IA reste facturée au tarif habituel. Parlez en français (60 secondes maximum).");
+    } catch (error) {
+      if (voice) {
+        voice.cancelled = true;
+        stopVoiceMedia(voice);
+        try { if (voice.socket?.readyState === WebSocket.OPEN) voice.socket.send(JSON.stringify({ type: "cancel" })); } catch (_) {}
+        if (!voice.ready && voice.sessionId) await cancelVoiceReservation(voice.sessionId);
+        if (state.voice === voice) state.voice = null;
+      } else {
+        try { stream?.getTracks()?.forEach((track) => track.stop()); } catch (_) {}
+      }
+      state.voiceBusy = false;
+      setVoiceButtonActive(false);
+      setComposerAvailability(state.authenticated);
+      setStatus(error?.message || "La dictée vocale n’a pas pu démarrer.", true);
+    }
   }
 
   async function enableAssistantSwitching(conversation) {
@@ -432,8 +782,10 @@ function mountVAlexAIHub() {
     fresh.className = "vahub-new";
     fresh.innerHTML = ICONS.plus + "<span>Nouvelle conversation</span>";
     fresh.addEventListener("click", () => {
+      if (state.voice) void stopVoiceCapture(true);
       state.current = null;
       state.messages = [];
+      state.ephemeralMessages = [];
       state.ticketId = null;
       clearPhoto();
       closePops();
@@ -463,7 +815,10 @@ function mountVAlexAIHub() {
       copy.append(name, date);
       button.append(copy);
       button.addEventListener("click", async () => {
-        if (state.busy) return;
+        if (state.busy || state.voice || state.voiceBusy) {
+          setStatus("Terminez la dictée vocale avant de changer de conversation.", true);
+          return;
+        }
         try {
           const { data, error } = await client().from("ai_conversation_messages")
             .select("id,role,content,metadata,created_at")
@@ -473,6 +828,7 @@ function mountVAlexAIHub() {
           if (error) throw error;
           state.current = conversation;
           state.messages = data || [];
+          state.ephemeralMessages = [];
           applyConversationAssistant(conversation);
           await enableAssistantSwitching(conversation);
           clearPhoto();
@@ -1005,6 +1361,10 @@ function mountVAlexAIHub() {
 
   async function sendMessage(text) {
     if (state.busy) return;
+    if (state.voice || state.voiceBusy) {
+      setStatus("Terminez ou annulez la dictée avant d’envoyer un autre message.", true);
+      return;
+    }
     const value = String(text || "").trim();
     const assistant = selectedAssistant();
     if (!value && !state.photoData) return;
@@ -1248,10 +1608,21 @@ function mountVAlexAIHub() {
     fitToKeyboard();
     closePops();
     clearPhoto();
+    void stopVoiceCapture(true);
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
   }
 
   launcher.addEventListener("click", openPanel);
   shell.querySelectorAll("[data-vahub-close]").forEach((node) => node.addEventListener("click", closePanel));
+  $("vahub-mic").addEventListener("click", () => {
+    if (state.voice) void stopVoiceCapture(false);
+    else void startVoiceCapture();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) return;
+    if (state.voice) void stopVoiceCapture(true);
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  });
   $("vahub-assistant-btn").addEventListener("click", () => {
     renderAssistantPicker();
     showPop("vahub-assistant-pop", "vahub-assistant-btn");

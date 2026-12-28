@@ -1,1 +1,1 @@
-import "./ai-hub.js?v=20261224-clavier";
+import "./ai-hub.js?v=20261228-voice-assistant1";
