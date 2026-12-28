@@ -12,7 +12,48 @@ $roles$;
 
 CREATE SCHEMA IF NOT EXISTS auth;
 CREATE SCHEMA IF NOT EXISTS private;
+CREATE SCHEMA IF NOT EXISTS vault;
+CREATE SCHEMA IF NOT EXISTS extensions;
 GRANT USAGE ON SCHEMA private TO service_role;
+
+-- Minimal non-production Vault facade for isolated migration tests only.
+CREATE TABLE vault.secrets (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text UNIQUE,
+  secret text NOT NULL,
+  description text NOT NULL DEFAULT ''
+);
+CREATE VIEW vault.decrypted_secrets AS
+  SELECT id, name, secret AS decrypted_secret, description
+  FROM vault.secrets;
+
+CREATE OR REPLACE FUNCTION vault.create_secret(
+  new_secret text,
+  new_name text DEFAULT NULL,
+  new_description text DEFAULT '',
+  new_key_id uuid DEFAULT NULL
+)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'vault', 'public', 'pg_temp'
+AS $function$
+DECLARE v_id uuid;
+BEGIN
+  INSERT INTO vault.secrets(name,secret,description)
+  VALUES (new_name,new_secret,coalesce(new_description,''))
+  RETURNING id INTO v_id;
+  RETURN v_id;
+END
+$function$;
+
+CREATE OR REPLACE FUNCTION extensions.gen_random_bytes(p_length integer)
+RETURNS bytea
+LANGUAGE sql
+VOLATILE
+AS $function$
+  SELECT public.gen_random_bytes(p_length)
+$function$;
 
 CREATE OR REPLACE FUNCTION auth.uid()
 RETURNS uuid
