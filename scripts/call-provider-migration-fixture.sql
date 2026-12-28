@@ -118,6 +118,32 @@ CREATE TABLE public.notifications (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE TABLE public.notification_preferences (
+  user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  kind text NOT NULL,
+  push_enabled boolean,
+  PRIMARY KEY (user_id, kind)
+);
+
+CREATE TABLE public.push_subscriptions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  status text NOT NULL DEFAULT 'active',
+  endpoint text NOT NULL,
+  p256dh text NOT NULL,
+  auth text NOT NULL
+);
+
+CREATE TABLE public.notification_deliveries (
+  id bigserial PRIMARY KEY,
+  notification_id uuid NOT NULL REFERENCES public.notifications(id) ON DELETE CASCADE,
+  subscription_id uuid NOT NULL REFERENCES public.push_subscriptions(id) ON DELETE CASCADE,
+  status text NOT NULL DEFAULT 'pending',
+  attempts integer NOT NULL DEFAULT 0,
+  claimed_at timestamptz,
+  UNIQUE (notification_id, subscription_id)
+);
+
 CREATE OR REPLACE FUNCTION public.notify_user(
   p_user uuid,
   p_kind text,
@@ -143,4 +169,6 @@ END
 $function$;
 
 GRANT SELECT, INSERT, UPDATE ON public.chat_threads, public.chat_messages, public.notifications TO service_role;
+GRANT SELECT, INSERT, UPDATE ON public.notification_preferences, public.push_subscriptions, public.notification_deliveries TO service_role;
+GRANT USAGE, SELECT ON SEQUENCE public.notification_deliveries_id_seq TO service_role;
 GRANT USAGE, SELECT ON SEQUENCE public.chat_messages_id_seq TO service_role;
