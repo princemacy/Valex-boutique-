@@ -1674,7 +1674,7 @@ test("VAlex uses NatCash for orders and MonCash/NatCash for wallet top-ups while
   assert.match(wallet, /data-m="moncash"/);
   assert.match(wallet, /data-m="natcash"/);
   assert.match(wallet, /wallet-payment-option--soon/);
-  assert.match(page, /buyer-wallet\.js\?v=20261228-natcash-external-redirect2/);
+  assert.match(page, /buyer-wallet\.js\?v=20261228-wallet-3-minute-timeout1/);
 });
 
 test("le webhook Kobara suit le format documenté sans exiger des en-têtes non documentés", () => {
