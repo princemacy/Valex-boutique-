@@ -101,5 +101,5 @@ BEGIN
 END
 $function$;
 
-GRANT SELECT ON public.chat_threads, public.chat_messages, public.notifications TO service_role;
+GRANT SELECT, INSERT, UPDATE ON public.chat_threads, public.chat_messages, public.notifications TO service_role;
 GRANT USAGE, SELECT ON SEQUENCE public.chat_messages_id_seq TO service_role;
