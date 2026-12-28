@@ -92,6 +92,8 @@ create table if not exists public.call_usage_monthly (
   combined_participant_seconds bigint not null default 0 check (combined_participant_seconds >= 0),
   downstream_bytes bigint not null default 0 check (downstream_bytes >= 0),
   depleted_at timestamptz,
+  audio_depleted_at timestamptz,
+  video_depleted_at timestamptz,
   updated_at timestamptz not null default now(),
   primary key (provider_id,month_start)
 );
@@ -273,6 +275,11 @@ as $function$
 declare
   v_row public.call_provider_settings%rowtype;
 begin
+  if coalesce(auth.jwt() ->> 'aal', '') <> 'aal2' then
+    raise exception 'Une session MFA AAL2 est obligatoire pour gérer les fournisseurs d''appels.'
+      using errcode = '42501';
+  end if;
+
   if public.is_admin() is not true then
     raise exception 'Accès réservé au QG avec double vérification AAL2.'
       using errcode = '42501';
