@@ -245,7 +245,7 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
   if(amountCents===null||amountCents<10000||amountCents>100000000)
     return out({error:"Recharge invalide. Montant autorisé : 100 à 1 000 000 HTG."},422,req.headers.get("origin"));
   if(method!=="card")
-    return out({error:"Les nouvelles recharges de la Carte VAlex se font par carte bancaire via le formulaire sécurisé Kobara (Mastercard lorsque ce réseau est activé sur le compte)."},400,req.headers.get("origin"));
+    return out({error:"Les nouvelles recharges de la Carte VAlex se font par carte bancaire lorsque ce moyen est activé sur votre compte."},400,req.headers.get("origin"));
   if(method==="card"){
     const {data:cardFlag,error:cardFlagError}=await db.from("app_settings").select("value").eq("key","kobara_card_enabled").maybeSingle();
     if(cardFlagError||cardFlag?.value!=="on")

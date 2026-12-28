@@ -59,7 +59,7 @@ test("buyer wallet displays Mastercard for top-ups and keeps NatCash/MonCash for
   assert.match(wallet, /openKobaraCardModal/);
   assert.match(wallet, /const methods=await instance\.paymentMethods\.list\(\)/);
   assert.match(wallet, /method\.id==="card"/);
-  assert.match(wallet, /method\.options\.includes\("card"\)/);
+  assert.match(wallet, /cardMethod\.options\.includes\("card"\)/);
   assert.match(wallet, /await instance\.payments\.start\(\{method:cardMethod\.id\}\)/);
   assert.match(walletHtml, /buyer-wallet\.js\?v=20261227-mastercard-topup2/);
 });
@@ -98,7 +98,7 @@ test("NatCash group checkout receives its own buyer-owned receipt after signed s
 test("NatCash and card top-ups are rendered as detailed payment receipts", () => {
   assert.match(receipt, /details\.transaction_type === \"wallet_topup\"/);
   assert.match(receipt, /Détail du rechargement/);
-  assert.match(receipt, /Retenue VALEX \(3 %\)/);
+  assert.match(receipt, /Retenue VAlex \(3 %\)/);
   assert.match(receipt, /Crédit net ajouté au portefeuille/);
   assert.match(receipt, /Frais de traitement du prestataire/);
   assert.match(receipt, /provider_currency/);

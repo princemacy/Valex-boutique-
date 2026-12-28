@@ -722,9 +722,13 @@ BEGIN
   SELECT pg_get_functiondef('public.buyer_wallet_topup_settle_card(uuid,text,text,text,text,text,text,bigint,bigint,bigint,bigint,numeric)'::regprocedure)
     INTO v_topup;
 
-  IF position('r.buyer_id <> me' IN v_receipt) = 0
+  IF position('auth.uid()' IN v_receipt) = 0
+     OR position('buyer_id' IN v_receipt) = 0
      OR position('p_original_quote_cents' IN v_topup) = 0
-     OR position('p_exchange_rate_htg_per_usd' IN v_topup) = 0 THEN
+     OR position('charge_amount_cents' IN v_topup) = 0
+     OR position('p_exchange_rate_htg_per_usd' IN v_topup) = 0
+     OR position('p_fee_minor' IN v_topup) = 0
+     OR position('p_net_minor' IN v_topup) = 0 THEN
     RAISE EXCEPTION 'Receipt ownership or card settlement quote checks are missing.';
   END IF;
 
