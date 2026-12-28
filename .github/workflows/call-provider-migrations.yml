@@ -18,6 +18,7 @@ on:
       - "supabase/migrations/*call_sessions*"
       - "supabase/migrations/*call_missed*"
       - "supabase/migrations/*call_room_cleanup*"
+      - "supabase/migrations/*call_event_types*"
       - "scripts/call-provider-migration-*.sql"
       - "tests/call-provider-policy.test.mjs"
       - "tests/calls-ui.test.mjs"
@@ -76,7 +77,7 @@ jobs:
           python-version: "3.12"
       - name: Install PostgreSQL migration parser
         run: python -m pip install --disable-pip-version-check pglast
-      - name: Parse all six call-provider migrations
+      - name: Parse all seven call-provider migrations
         run: |
           python - <<'PY'
           from pathlib import Path
@@ -88,6 +89,7 @@ jobs:
               Path("supabase/migrations/20261228063655_call_sessions_participant_read_realtime.sql"),
               Path("supabase/migrations/20261228064500_call_missed_sweep.sql"),
               Path("supabase/migrations/20261228065000_call_room_cleanup_dispatch.sql"),
+              Path("supabase/migrations/20261228065500_call_event_types_hardening.sql"),
           ]
           for path in paths:
               parse_sql(path.read_text(encoding="utf-8"))
@@ -103,5 +105,6 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261228063655_call_sessions_participant_read_realtime.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261228064500_call_missed_sweep.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261228065000_call_room_cleanup_dispatch.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261228065500_call_event_types_hardening.sql
       - name: Verify RLS, server-only missed-call cleanup, service-only metering, QG spend guard and quota threshold
         run: psql -v ON_ERROR_STOP=1 -f scripts/call-provider-migration-smoke.sql
