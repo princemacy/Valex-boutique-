@@ -73,10 +73,10 @@ test("new video assets are linked and included in the new PWA cache", () => {
   const html = read("site/index.html");
   const sw = read("site/sw.js");
   const worker = read("site/_worker.js");
-  assert.match(html, /video-experience\.js\?v=20261228-video-upload-recovery1/);
+  assert.match(html, /video-experience\.js\?v=20261228-video-r2-guard2/);
   assert.match(html, /video-experience\.css\?v=20261228-video-library-recovery1/);
   assert.match(sw, /valex-static-v115/);
-  assert.match(sw, /video-experience\.js\?v=20261228-video-upload-recovery1/);
+  assert.match(sw, /video-experience\.js\?v=20261228-video-r2-guard2/);
   assert.match(worker, /valex-static-v115/);
   assert.match(worker, /video-experience\.css\?v=20261228-video-library-recovery1/);
 });
@@ -151,7 +151,7 @@ test("la reprise vidéo vérifie le stockage privé et réutilise la même publi
   assert.match(uploader, /VAlexVideoDraftStore\.remove\(String\(id\)\)/);
   assert.match(js, /retryVideoPost/);
   assert.match(js, /Choisir le fichier original/);
-  assert.match(html, /video-experience\.js\?v=20261228-video-upload-recovery1/);
+  assert.match(html, /video-experience\.js\?v=20261228-video-r2-guard2/);
 });
 
 test("les notes de modération sont échappées et la reprise est limitée au contrôle technique", () => {
@@ -164,13 +164,14 @@ test("les notes de modération sont échappées et la reprise est limitée au co
   assert.match(css, /\.video-library__note/);
 });
 
-test("tous les appels navigateur à la modération des publications exigent une confirmation R2", () => {
-  const js = read("site/video-experience.js");
-  assert.match(js, /installVideoModerationStorageGuard/);
-  assert.match(js, /functionsClient\.invoke\s*=|Object\.defineProperty\(functionsClient, "invoke"/);
-  assert.match(js, /functionName === "valex-auto-moderate"/);
-  assert.match(js, /window\.VAlexVideoUploadStatus\(id\)/);
-  assert.match(js, /video_upload_not_confirmed/);
-  assert.match(js, /video_upload_status_unavailable/);
-  assert.match(js, /clearRecoveryCooldown\(\)/);
+test("la modération des publications vérifie R2 avant l’appel à la fonction Supabase", () => {
+  const html = read("site/index.html");
+  const start = html.indexOf("async function moderateVideoRequestWithRetry(body)");
+  const statusCheck = html.indexOf("/api/media/video/status", start);
+  const failClosed = html.indexOf("video_upload_not_confirmed", start);
+  const invoke = html.indexOf("sb.functions.invoke('valex-auto-moderate'", start);
+  assert.ok(start >= 0 && statusCheck > start, "the moderation helper must verify R2");
+  assert.ok(failClosed > statusCheck && invoke > failClosed, "the Edge Function must run only after the R2 check");
+  assert.match(html, /sessionStorage\.removeItem\("valex_video_recovery_at:"\+postId\)/);
+  assert.doesNotMatch(read("site/video-experience.js"), /installVideoModerationStorageGuard/);
 });
