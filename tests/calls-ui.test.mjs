@@ -60,7 +60,7 @@ test("l’échec d’un fournisseur demande un basculement serveur puis libère 
   assert.match(calls, /await leaveProvider\(\)/);
   assert.match(calls, /CALL_POLL_MS = 3500/);
   assert.match(calls, /incomingPending && next.status === "ringing"/);
-  assert.match(calls, /Le destinataire doit accepter/);
+  assert.match(calls, /Acceptez pour rejoindre/);
   assert.match(calls, /Sonnerie en cours/);
   assert.match(edge, /provider_session_version/);
   assert.match(edge, /provider_switched/);
