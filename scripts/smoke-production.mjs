@@ -648,7 +648,11 @@ async function checkVideoLibraryUploadRecovery(browser) {
   const uploadDone = new Promise((resolve) => { markUpload = resolve; });
   const moderationDone = new Promise((resolve) => { markModeration = resolve; });
   const errors = [];
+  const consoleErrors = [];
+  const failedRequests = [];
   page.on("pageerror", (error) => errors.push(error.stack || error.message));
+  page.on("console", (message) => { if (message.type() === "error") consoleErrors.push(message.text()); });
+  page.on("requestfailed", (request) => failedRequests.push(request.url() + " :: " + (request.failure()?.errorText || "request failed")));
   await page.addInitScript(({ user }) => {
     const encode = (value) => btoa(unescape(encodeURIComponent(JSON.stringify(value))))
       .replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
@@ -742,7 +746,26 @@ async function checkVideoLibraryUploadRecovery(browser) {
   try {
     const response = await page.goto(baseUrl + "/#/videos/waiting", { waitUntil: "domcontentloaded", timeout: 60000 });
     assert.equal(response?.status(), 200, "video library route should return HTTP 200");
-    await page.locator("#videoLibraryRoot").waitFor({ state: "visible", timeout: 25000 });
+    try {
+      await page.locator("#videoLibraryRoot").waitFor({ state: "visible", timeout: 25000 });
+    } catch (error) {
+      const state = await page.evaluate(() => ({
+        hash: location.hash,
+        routeHash: window.__VALEX_LAST_ROUTE_HASH__ || null,
+        hasVideoBridge: !!window.VAlexVideoApp,
+        hasVideoFeed: !!(window.VAlexVideoApp && window.VAlexVideoApp.V && window.VAlexVideoApp.V.feed),
+        hasSupabase: !!window.sb,
+        hasDraftStore: !!window.VAlexVideoDraftStore,
+        shellHidden: !!document.querySelector("#shell")?.classList.contains("hidden"),
+        bootHidden: !!document.querySelector("#boot")?.classList.contains("hidden"),
+        viewText: String(document.querySelector("#view")?.innerText || "").slice(0, 900),
+        bodyText: String(document.body?.innerText || "").slice(0, 1200),
+      }));
+      throw new Error("Video library did not mount: " + JSON.stringify({
+        state, pageErrors: errors.slice(-12), consoleErrors: consoleErrors.slice(-20),
+        failedRequests: failedRequests.slice(-20), waitError: error.message,
+      }));
+    }
     const retry = page.locator('[data-vl-retry="' + postId + '"]');
     await retry.waitFor({ state: "visible", timeout: 20000 });
     const status = await page.locator(".video-library__status").first().innerText();
