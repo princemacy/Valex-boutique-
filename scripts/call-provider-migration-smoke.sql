@@ -598,4 +598,57 @@ END
 $cleanup_dispatch$;
 RESET ROLE;
 
+
+-- Web Push must deliver a call alert before newer ordinary notifications.
+INSERT INTO public.push_subscriptions(id,user_id,status,endpoint,p256dh,auth)
+VALUES (
+  'bbbbbbbb-0000-4000-8000-000000000004',
+  '44444444-4444-4444-8444-444444444444',
+  'active',
+  'https://push.example.test/call-priority',
+  'test-p256dh',
+  'test-auth'
+);
+
+INSERT INTO public.notifications(
+  id,user_id,kind,title,body,data,dedupe_key,created_at
+) VALUES
+(
+  'bbbbbbbb-0000-4000-8000-000000000005',
+  '44444444-4444-4444-8444-444444444444',
+  'call_incoming','Appel entrant','Vous recevez un appel VAlex.',
+  '{"call_id":"test-call"}'::jsonb,
+  'test-call-priority-incoming',
+  now() - interval '10 minutes'
+),
+(
+  'bbbbbbbb-0000-4000-8000-000000000006',
+  '44444444-4444-4444-8444-444444444444',
+  'order_update','Commande mise à jour','Votre commande a été mise à jour.',
+  '{}'::jsonb,
+  'test-call-priority-order',
+  now() - interval '1 minute'
+);
+
+SET ROLE service_role;
+DO $push_priority$
+DECLARE
+  v_notif_id uuid;
+  v_kind text;
+BEGIN
+  SELECT notif_id INTO v_notif_id FROM public.push_due(1);
+  SELECT kind INTO v_kind FROM public.notifications WHERE id = v_notif_id;
+  IF v_kind <> 'call_incoming' THEN
+    RAISE EXCEPTION 'An incoming call alert must outrank a newer ordinary notification, received %', v_kind;
+  END IF;
+
+  SELECT notif_id INTO v_notif_id FROM public.push_due(1);
+  SELECT kind INTO v_kind FROM public.notifications WHERE id = v_notif_id;
+  IF v_kind <> 'order_update' THEN
+    RAISE EXCEPTION 'Ordinary push notifications must still be delivered after call alerts, received %', v_kind;
+  END IF;
+END
+$push_priority$;
+RESET ROLE;
+
 SELECT 'call-provider migrations and quota checks passed' AS result;
