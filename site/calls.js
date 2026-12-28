@@ -241,6 +241,7 @@ async function joinRealtimeKit(credentials, call) {
     authToken: credentials.auth_token,
     defaults: { audio: true, video: call.call_type === "video" },
   });
+  providerSession = { provider: "cloudflare_realtimekit", meeting };
   const stage = ensureOverlay().querySelector("#valexCallStage");
   const ui = document.createElement("rtk-meeting");
   ui.id = "valexRealtimeKitMeeting";
@@ -251,7 +252,6 @@ async function joinRealtimeKit(credentials, call) {
   stage.innerHTML = "";
   stage.appendChild(ui);
   ui.meeting = meeting;
-  providerSession = { provider: "cloudflare_realtimekit", meeting };
   await meeting.join();
 }
 
@@ -260,6 +260,7 @@ async function joinLiveKit(credentials, call) {
   const LK = window.LivekitClient || window.LiveKitClient;
   if (!LK?.Room) throw new Error("SDK LiveKit indisponible.");
   const room = new LK.Room({ adaptiveStream: true, dynacast: true });
+  providerSession = { provider: "livekit", room, LK };
   const stage = ensureOverlay().querySelector("#valexCallStage");
   stage.innerHTML = '<div class="valex-call-local" id="valexCallLocal"></div><div class="valex-call-stage-name" id="valexCallName"></div>';
   room.on(LK.RoomEvent.TrackSubscribed, (track) => {
@@ -295,7 +296,6 @@ async function joinLiveKit(credentials, call) {
   } else {
     await room.localParticipant.setMicrophoneEnabled(true);
   }
-  providerSession = { provider: "livekit", room, LK };
 }
 
 async function joinAgora(credentials, call) {
@@ -303,6 +303,7 @@ async function joinAgora(credentials, call) {
   const agora = window.AgoraRTC;
   if (!agora?.createClient) throw new Error("SDK Agora indisponible.");
   const client = agora.createClient({ mode: "rtc", codec: "vp8" });
+  providerSession = { provider: "agora", client, microphone: null, camera: null };
   const stage = ensureOverlay().querySelector("#valexCallStage");
   stage.innerHTML = '<div class="valex-call-local" id="valexCallLocal"></div><div class="valex-call-stage-name" id="valexCallName"></div>';
   client.on("user-published", async (remote, mediaType) => {
@@ -325,13 +326,15 @@ async function joinAgora(credentials, call) {
     const tracks = await agora.createMicrophoneAndCameraTracks();
     microphone = tracks[0];
     camera = tracks[1];
+    providerSession.microphone = microphone;
+    providerSession.camera = camera;
     camera.play(document.getElementById("valexCallLocal"));
     await client.publish([microphone, camera]);
   } else {
     microphone = await agora.createMicrophoneAudioTrack();
+    providerSession.microphone = microphone;
     await client.publish([microphone]);
   }
-  providerSession = { provider: "agora", client, microphone, camera };
 }
 
 async function leaveProvider() {
@@ -398,6 +401,20 @@ async function joinCurrentProvider() {
   } catch (error) {
     console.error("[VAlex calls] join failed", error);
     const failureCode = String(error?.message || "");
+    const failureName = String(error?.name || "");
+    const localMediaFailure =
+      ["NotAllowedError", "PermissionDeniedError", "NotFoundError", "NotReadableError", "OverconstrainedError", "SecurityError"].includes(failureName) ||
+      /permission denied|notallowederror|microphone.*denied|camera.*denied|no device/i.test(failureCode);
+    await leaveProvider();
+    if (localMediaFailure) {
+      const callId = activeCall?.id;
+      try { if (callId) await api("end", { call_id: callId }); } catch (_) {}
+      activeCall = null;
+      clearCallTimers();
+      updateStatus("Autorisation média nécessaire", "Autorisez le microphone et, pour un appel vidéo, la caméra dans votre navigateur puis relancez l’appel.");
+      setTimeout(closeOverlay, 1800);
+      return;
+    }
     const accessFailure = [
       "call_access_revoked",
       "call_access_denied",
