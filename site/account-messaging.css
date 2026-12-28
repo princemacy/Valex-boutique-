@@ -518,6 +518,9 @@ body.inchat .msg-download{display:inline-block;margin:3px 0 4px;color:var(--pine
 .vchat2-message.mine{align-self:flex-end;align-items:flex-end}
 .vchat2-bubble{max-width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:15px 15px 15px 4px;background:var(--card);color:var(--ink);font-size:13.5px;line-height:1.48;overflow-wrap:anywhere}
 .vchat2-message.mine .vchat2-bubble{border-color:var(--pine-line,var(--line));border-radius:15px 15px 4px 15px;background:var(--pine-soft)}
+.vchat2-message.system{align-self:center;align-items:center;max-width:94%;width:auto;margin:4px auto}
+.vchat2-message.system .vchat2-system-event{padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--sunk);color:var(--ink-2);font-size:11px;line-height:1.4;text-align:center}
+.vchat2-message.system footer{justify-content:center}
 .vchat2-body{white-space:normal}
 .vchat2-message footer{display:flex;align-items:center;gap:5px;padding:0 4px;color:var(--ink-3);font-size:9.5px}
 .vchat2-status{font-size:13px;font-weight:850;letter-spacing:-.16em}
