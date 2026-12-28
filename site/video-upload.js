@@ -340,6 +340,35 @@
     return state;
   }
 
+  async function persistPostRecoveryDraft(file, id, contentType) {
+    if (!file || !id || !window.VAlexVideoDraftStore || typeof window.VAlexVideoDraftStore.put !== "function") return false;
+    const app = window.VAlexVideoApp;
+    const state = app && typeof app.getState === "function" ? app.getState() : null;
+    const userId = state && state.user && state.user.id;
+    if (!userId) return false;
+    await window.VAlexVideoDraftStore.put(String(id), {
+      id: String(id), serverPostId: String(id), recoveryUpload: true, userId,
+      fileName: String(file.name || "video").slice(0, 180), mimeType: String(contentType || file.type || "").toLowerCase(),
+      fileSize: Number(file.size) || 0, createdAt: new Date().toISOString(), file
+    });
+    return true;
+  }
+
+  window.VAlexVideoUploadStatus = async function getVideoUploadStatus(postId) {
+    const app = window.VAlexVideoApp;
+    const client = app && typeof app.getSupabase === "function" ? app.getSupabase() : null;
+    if (!client || !client.auth || typeof client.auth.getSession !== "function") throw new Error("La session VAlex est indisponible. Rechargez la page et reconnectez-vous.");
+    const { data, error } = await client.auth.getSession();
+    const token = data && data.session && data.session.access_token;
+    if (error || !token) throw new Error("Votre session a expiré. Reconnectez-vous puis réessayez.");
+    const response = await fetch("/api/media/video/status", { method: "POST", credentials: "same-origin", cache: "no-store",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ postId: String(postId || "") }) });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) { const failure = new Error(result.error || "Le statut du fichier vidéo n’a pas pu être vérifié."); failure.status = response.status; failure.code = result.error || ""; throw failure; }
+    if (!result || typeof result.uploaded !== "boolean") throw new Error("Le serveur n’a pas fourni une confirmation valide du stockage vidéo.");
+    return result;
+  };
   window.VAlexVideoUploadFinish = function finishVideoUpload(mediaId, message, mode) {
     const tracker = uploadTrackers.get(String(mediaId || ""));
     if (!tracker) return false;
@@ -356,6 +385,10 @@
     if (!["video/mp4", "video/webm", "video/quicktime"].includes(contentType)) throw new Error("Format vidéo non pris en charge. Utilisez MP4, WebM ou MOV.");
     if (!["asset", "post"].includes(kind) || !id) throw new Error("Référence de téléversement vidéo invalide.");
 
+    if (kind === "post") {
+      try { await persistPostRecoveryDraft(file, id, contentType); }
+      catch (draftError) { console.warn("[VAlex] copie locale de reprise vidéo indisponible", draftError); }
+    }
     const tracker = createTracker(file);
     tracker.mediaId = String(id);
     uploadTrackers.set(String(id), tracker);
@@ -476,6 +509,10 @@
         }
       });
       tracker.complete();
+      if (kind === "post" && window.VAlexVideoDraftStore && typeof window.VAlexVideoDraftStore.remove === "function") {
+        try { await window.VAlexVideoDraftStore.remove(String(id)); }
+        catch (draftError) { console.warn("[VAlex] nettoyage de la copie locale après confirmation R2", draftError); }
+      }
       return result;
     } catch (error) {
       tracker.fail(error);
