@@ -397,7 +397,11 @@ async function joinCurrentProvider() {
       return await joinCurrentProvider();
     }
     if (joined.call) activeCall = joined.call;
-    updateStatus("Appel connecté", "Votre appel est en cours. Terminez-le pour fermer la session.");
+    if (activeCall.status === "ringing") {
+      updateStatus("Sonnerie en cours", "Votre appel est en attente de réponse.");
+    } else {
+      updateStatus("Appel connecté", "Votre appel est en cours. Terminez-le pour fermer la session.");
+    }
     renderControls("active");
   } catch (error) {
     console.error("[VAlex calls] join failed", error);
@@ -537,6 +541,7 @@ async function endCurrentCall() {
   }
   activeCall = null;
   incomingCallId = null;
+  incomingPending = false;
   isEnding = false;
   updateStatus("Appel terminé", "La salle a été fermée.");
   setTimeout(closeOverlay, 700);
