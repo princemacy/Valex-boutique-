@@ -331,7 +331,7 @@ async function joinAgora(credentials, call) {
   const agora = window.AgoraRTC;
   if (!agora?.createClient) throw new Error("SDK Agora indisponible.");
   const client = agora.createClient({ mode: "rtc", codec: "vp8" });
-  providerSession = { provider: "agora", client, microphone: null, camera: null, remoteAudioTracks: [] };
+  providerSession = { provider: "agora", client, agora, microphone: null, camera: null, remoteAudioTracks: [] };
   const stage = ensureOverlay().querySelector("#valexCallStage");
   stage.innerHTML = '<div class="valex-call-local" id="valexCallLocal"></div><div class="valex-call-stage-name" id="valexCallName"></div>';
   client.on("user-published", async (remote, mediaType) => {
@@ -597,6 +597,7 @@ async function toggleMute() {
     const button = document.getElementById("valexCallMute");
     if (button) {
       button.classList.toggle("is-off", isMuted);
+      button.setAttribute("aria-pressed", String(isMuted));
       button.innerHTML = (isMuted ? "×" : "◉") + "<small>" + (isMuted ? "Micro coupé" : "Micro") + "</small>";
     }
   } catch (error) {
@@ -620,10 +621,177 @@ async function toggleCamera() {
     const button = document.getElementById("valexCallCamera");
     if (button) {
       button.classList.toggle("is-off", isCameraOff);
+      button.setAttribute("aria-pressed", String(isCameraOff));
       button.innerHTML = (isCameraOff ? "×" : "▣") + "<small>" + (isCameraOff ? "Caméra coupée" : "Caméra") + "</small>";
     }
   } catch (_) {
     toast("La caméra n’a pas pu être modifiée.");
+  }
+}
+
+
+function mediaDeviceLabel(device) {
+  return String(device?.label || "").toLowerCase();
+}
+
+function findAlternateOutputDevice(devices, currentId, preferSpeaker) {
+  const usable = (devices || []).filter((device) => device?.deviceId);
+  if (preferSpeaker) {
+    return usable.find((device) =>
+      device.deviceId !== currentId &&
+      /(speaker|haut.?parleur|loudspeaker|built.?in|internal)/i.test(mediaDeviceLabel(device)) &&
+      !/(headphone|headset|earbud|earphone|bluetooth)/i.test(mediaDeviceLabel(device))
+    ) || usable.find((device) => device.deviceId !== currentId);
+  }
+  return usable.find((device) => device.deviceId === previousSpeakerDeviceId) ||
+    usable.find((device) => device.deviceId === "default") ||
+    usable[0] ||
+    null;
+}
+
+async function toggleSpeaker() {
+  if (!providerSession) return;
+  try {
+    let devices = [];
+    let currentId = null;
+    if (providerSession.provider === "cloudflare_realtimekit") {
+      const self = providerSession.meeting.self;
+      devices = await self.getSpeakerDevices();
+      currentId = self.getCurrentDevices()?.speaker?.deviceId || null;
+      const target = findAlternateOutputDevice(devices, currentId, !isSpeakerOn);
+      if (!target || target.deviceId === currentId) throw new Error("output_device_unavailable");
+      if (!isSpeakerOn) previousSpeakerDeviceId = currentId;
+      await self.setDevice(target);
+    } else if (providerSession.provider === "livekit") {
+      devices = (await navigator.mediaDevices.enumerateDevices()).filter((device) => device.kind === "audiooutput");
+      const target = findAlternateOutputDevice(devices, null, !isSpeakerOn);
+      if (!target) throw new Error("output_device_unavailable");
+      if (!isSpeakerOn) {
+        previousSpeakerDeviceId = devices.find((device) => device.deviceId === "default")?.deviceId || null;
+      }
+      const switched = await providerSession.room.switchActiveDevice("audiooutput", target.deviceId, false);
+      if (!switched) throw new Error("output_device_not_switched");
+    } else if (providerSession.provider === "agora") {
+      devices = await providerSession.agora.getPlaybackDevices();
+      if (!devices?.length || !providerSession.remoteAudioTracks?.length) {
+        throw new Error("output_device_unavailable");
+      }
+      const target = findAlternateOutputDevice(devices, null, !isSpeakerOn);
+      if (!target) throw new Error("output_device_unavailable");
+      if (!isSpeakerOn) {
+        previousSpeakerDeviceId = devices.find((device) => device.deviceId === "default")?.deviceId || null;
+      }
+      await Promise.all(providerSession.remoteAudioTracks.map((track) => track.setPlaybackDevice(target.deviceId)));
+    }
+
+    isSpeakerOn = !isSpeakerOn;
+    const button = document.getElementById("valexCallSpeaker");
+    if (button) {
+      button.classList.toggle("is-on", isSpeakerOn);
+      button.setAttribute("aria-pressed", String(isSpeakerOn));
+      button.innerHTML = (isSpeakerOn ? "◖))" : "◖)") +
+        "<small>" + (isSpeakerOn ? "Haut-parleur ON" : "Haut-parleur") + "</small>";
+    }
+  } catch (_) {
+    toast("Le navigateur ne permet pas de changer séparément la sortie audio sur cet appareil. Utilisez le sélecteur audio du téléphone.");
+  }
+}
+
+async function flipCamera() {
+  if (!providerSession || !activeCall || activeCall.call_type !== "video") return;
+  try {
+    if (providerSession.provider === "cloudflare_realtimekit") {
+      const self = providerSession.meeting.self;
+      const devices = await self.getVideoDevices();
+      const currentId = self.getCurrentDevices()?.video?.deviceId || null;
+      const target = (devices || []).find((device) => device.deviceId !== currentId);
+      if (target) {
+        await self.setDevice(target);
+      } else {
+        throw new Error("second_camera_unavailable");
+      }
+    } else if (providerSession.provider === "livekit") {
+      const devices = (await navigator.mediaDevices.enumerateDevices()).filter((device) => device.kind === "videoinput");
+      const publication = providerSession.room.localParticipant.getTrackPublication(providerSession.LK.Track.Source.Camera);
+      const currentId = publication?.track?.mediaStreamTrack?.getSettings?.().deviceId || null;
+      const target = devices.find((device) => device.deviceId !== currentId);
+      if (target) {
+        const switched = await providerSession.room.switchActiveDevice("videoinput", target.deviceId, false);
+        if (!switched) throw new Error("camera_device_not_switched");
+      } else {
+        cameraFacingMode = cameraFacingMode === "user" ? "environment" : "user";
+        await providerSession.room.localParticipant.setCameraEnabled(false);
+        await providerSession.room.localParticipant.setCameraEnabled(true, {
+          facingMode: cameraFacingMode,
+          resolution: isDataSaver
+            ? { width: 320, height: 240, frameRate: 15 }
+            : { width: 640, height: 480, frameRate: 24 },
+        });
+      }
+    } else if (providerSession.provider === "agora") {
+      const devices = await providerSession.agora.getCameras();
+      const currentId = providerSession.camera?.getMediaStreamTrack?.().getSettings?.().deviceId || null;
+      const target = (devices || []).find((device) => device.deviceId !== currentId);
+      if (target) {
+        await providerSession.camera.setDevice(target.deviceId);
+      } else {
+        cameraFacingMode = cameraFacingMode === "user" ? "environment" : "user";
+        await providerSession.camera.setDevice({ facingMode: cameraFacingMode });
+      }
+    }
+
+    const button = document.getElementById("valexCallFlip");
+    if (button) button.classList.toggle("is-on");
+  } catch (_) {
+    toast("La caméra avant/arrière n’a pas pu être changée sur cet appareil.");
+  }
+}
+
+function updateDataSaverButton() {
+  const button = document.getElementById("valexCallData");
+  if (!button) return;
+  button.classList.toggle("is-on", isDataSaver);
+  button.setAttribute("aria-pressed", String(isDataSaver));
+  button.setAttribute("aria-label", isDataSaver ? "Économie de données activée" : "Qualité vidéo standard activée");
+  button.innerHTML = "⌁<small>" + (isDataSaver ? "Économie ON" : "Qualité standard") + "</small>";
+}
+
+async function toggleDataSaver() {
+  if (!providerSession || !activeCall || activeCall.call_type !== "video") return;
+  const nextValue = !isDataSaver;
+  const quality = nextValue
+    ? { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 15 } }
+    : { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24 } };
+  try {
+    if (providerSession.provider === "cloudflare_realtimekit") {
+      await providerSession.meeting.self.updateVideoConstraints(quality);
+    } else if (providerSession.provider === "livekit") {
+      await providerSession.room.localParticipant.setCameraEnabled(false);
+      await providerSession.room.localParticipant.setCameraEnabled(true, {
+        facingMode: cameraFacingMode,
+        resolution: {
+          width: nextValue ? 320 : 640,
+          height: nextValue ? 240 : 480,
+          frameRate: nextValue ? 15 : 24,
+        },
+      });
+    } else if (providerSession.provider === "agora") {
+      await providerSession.camera.setEncoderConfiguration({
+        width: nextValue ? 320 : 640,
+        height: nextValue ? 240 : 480,
+        frameRate: nextValue ? 15 : 24,
+        bitrateMin: nextValue ? 100 : 300,
+        bitrateMax: nextValue ? 200 : 500,
+      });
+      if (typeof providerSession.camera.setOptimizationMode === "function") {
+        await providerSession.camera.setOptimizationMode("motion");
+      }
+    }
+    isDataSaver = nextValue;
+    updateDataSaverButton();
+    toast(isDataSaver ? "Économie de données activée : vidéo basse résolution." : "Qualité vidéo standard activée.");
+  } catch (_) {
+    toast("Le réglage de qualité vidéo n’a pas pu être appliqué.");
   }
 }
 
