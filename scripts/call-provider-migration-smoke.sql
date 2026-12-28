@@ -405,6 +405,7 @@ BEGIN
   END IF;
 END
 $qg$;
+RESET ROLE;
 
 -- An expired incoming call must be finalized even when the callee browser is offline.
 INSERT INTO public.chat_threads (id,last_at)
