@@ -44,6 +44,10 @@ test("le client ne contient aucune clé fournisseur et passe par l'Edge Function
   assert.match(edge, /qg_snapshot/);
   assert.match(edge, /cloudflare_realtime_audio_preset_name/);
   assert.match(edge, /credentials_ready_audio/);
+  assert.ok(edge.includes("cloudflareAudioPresetStatus"));
+  assert.ok(edge.includes("isCloudflareAudioRoomPreset"));
+  assert.ok(edge.includes("?search="));
+  assert.ok(edge.includes("audio_preset_status"));
   assert.match(edge, /providerFailure/);
   assert.match(edge, /https:\/\/qg\.valexboutique\.store/);
 });
