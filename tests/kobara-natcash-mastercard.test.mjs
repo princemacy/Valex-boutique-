@@ -68,7 +68,7 @@ test("buyer wallet shows MonCash and NatCash for top-ups and marks other methods
   assert.match(wallet, /<span>PayPal<\/span><small>Bientôt<\/small>/);
   assert.match(wallet, /<span>Google Pay<\/span><small>Bientôt<\/small>/);
   assert.match(wallet, /wallet-payment-option--soon" disabled aria-disabled="true"/);
-  assert.match(walletHtml, /buyer-wallet\.js\?v=20261228-natcash-external-redirect2/);
+  assert.match(walletHtml, /buyer-wallet\.js\?v=20261228-wallet-3-minute-timeout1/);
 });
 
 test("card wallet top-ups remain disabled until Kobara merchant authorization exists", () => {
@@ -143,7 +143,7 @@ test("Kobara wallet top-ups reconcile confirmed states at the three-minute deadl
 test("uncertain wallet top-ups remain recoverable until a signed provider event", () => {
   assert.ok(wallet.includes('.filter(x=>["created","pending","review"].includes(String(x.status)))'),
     "only active attempts block a new recharge");
-  assert.ok(wallet.includes('st:["failed","expired"].includes(x.status)?"ko"'),
+  assert.ok(wallet.includes('st:timedOut||["failed","expired"].includes(x.status)?"ko"'),
     "failed or expired attempts remain visible as failed history");
   const statusStart=edge.indexOf("async function walletTopupStatus");
   const statusEnd=edge.indexOf("async function adPaymentCreate",statusStart);
@@ -157,7 +157,7 @@ test("uncertain wallet top-ups remain recoverable until a signed provider event"
   assert.match(wallet,/id="pending-resume"/);
   assert.match(wallet,/topup_id:b\.topup_id/);
   assert.match(wallet,/topup_id:pending\.id/);
-  assert.match(walletHtml,/buyer-wallet\.js\?v=20261228-natcash-external-redirect2/);
+  assert.match(walletHtml,/buyer-wallet\.js\?v=20261228-wallet-3-minute-timeout1/);
 });
 test("receipt and checkout modules are in the new PWA and Cloudflare Worker cache", () => {
   assert.match(sw, /valex-static-v117/);
