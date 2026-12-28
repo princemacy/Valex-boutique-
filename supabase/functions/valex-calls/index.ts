@@ -416,7 +416,16 @@ async function joinCall(call: any, actor: Actor) {
     throw Object.assign(new Error("call_access_revoked"), { httpStatus: 403 });
   }
   const secrets = await loadSecrets();
-  const credentials = await makeJoinCredentials(call, actor, secrets);
+  let credentials: any;
+  try {
+    credentials = await makeJoinCredentials(call, actor, secrets);
+  } catch (error) {
+    // Tag only media-provider failures. Membership, privacy and Vault access
+    // errors must never cause a provider switch.
+    throw Object.assign(error instanceof Error ? error : new Error("provider_connection_failed"), {
+      providerFailure: true,
+    });
+  }
   // Issuing a token is not proof that the media SDK joined the room. The
   // browser must call the separate "joined" action after the provider
   // connection succeeds; only then do we start accounting participant time.
@@ -616,8 +625,7 @@ Deno.serve(async (req: Request) => {
       try {
         return json({ credentials: await joinCall(await getCall(call.id), actor) }, 200, origin);
       } catch (providerError) {
-        const reason = safeProviderError(providerError);
-        if (["provider_credentials_rejected", "provider_unavailable", "provider_capacity_exhausted"].includes(reason)) {
+        if ((providerError as any)?.providerFailure === true) {
           const switched = await switchProvider(await getCall(call.id), "provider_failure");
           return json({ switch: switched, retry_after_switch: switched.switched }, switched.switched ? 202 : 503, origin);
         }
