@@ -52,6 +52,11 @@ test("l’échec d’un fournisseur demande un basculement serveur puis libère 
   assert.match(calls, /api\("failover"/);
   assert.match(calls, /api\("joined"/);
   assert.match(calls, /call_access_revoked/);
+  assert.match(calls, /NotAllowedError/);
+  assert.match(calls, /await leaveProvider\(\)/);
+  assert.match(edge, /call_expired_missed/);
+  assert.match(edge, /provider_chain_exhausted/);
+  assert.match(edge, /deactivateRoom/);
   assert.match(calls, /await leaveProvider\(\)/);
   assert.match(calls, /CALL_POLL_MS = 3500/);
   assert.match(edge, /provider_session_version/);
