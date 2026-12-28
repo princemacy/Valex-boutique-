@@ -919,6 +919,8 @@ async function walletTopupStatus(req:Request,b:Record<string,unknown>,userId:str
 
   const createdAt=Date.parse(String(initial.created_at??""));
   const timedOut=Number.isFinite(createdAt)&&Date.now()-createdAt>=WALLET_TOPUP_TIMEOUT_MS;
+  // Pending/review attempts stay internally protected until a verified provider webhook
+  // or an authenticated Kobara payment read records a terminal result.
   if(timedOut&&["created","pending","review"].includes(String(initial.status))&&initial.provider_payment_id&&!initial.paid_at&&!initial.provider_event_id){
     try{
       const c=await config("live");
