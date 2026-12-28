@@ -198,6 +198,50 @@ END
 $livekit_meter$;
 RESET ROLE;
 
+
+-- Even different direct threads cannot ring the same user concurrently.
+UPDATE public.call_sessions
+SET status='ended', ended_at=now(), last_activity_at=now()
+WHERE id='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+
+INSERT INTO public.chat_threads(id)
+VALUES
+  ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'),
+  ('ffffffff-ffff-4fff-8fff-ffffffffffff');
+
+INSERT INTO public.call_sessions (
+  id,thread_id,created_by,target_user_id,call_type,status,provider_id,provider_room_id
+) VALUES (
+  '11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+  '11111111-1111-4111-8111-111111111111',
+  '33333333-3333-4333-8333-333333333333',
+  'audio','ringing','livekit','lk-single-call-1'
+);
+
+DO $single_active_call$
+BEGIN
+  BEGIN
+    INSERT INTO public.call_sessions (
+      id,thread_id,created_by,target_user_id,call_type,status,provider_id,provider_room_id
+    ) VALUES (
+      '22222222-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      'ffffffff-ffff-4fff-8fff-ffffffffffff',
+      '22222222-2222-4222-8222-222222222222',
+      '11111111-1111-4111-8111-111111111111',
+      'audio','ringing','livekit','lk-single-call-2'
+    );
+    RAISE EXCEPTION 'A user must not receive two active calls in different threads';
+  EXCEPTION WHEN unique_violation THEN
+    NULL;
+  END;
+END
+$single_active_call$;
+
+UPDATE public.call_sessions
+SET status='ended', ended_at=now(), last_activity_at=now()
+WHERE id='11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+
 SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
 SET ROLE authenticated;
 DO $qg$
