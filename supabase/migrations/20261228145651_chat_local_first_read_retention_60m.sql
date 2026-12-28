@@ -302,6 +302,7 @@ declare
   v_user uuid := auth.uid();
   v_message record;
   v_rows integer;
+  v_sender_device_changed boolean;
 begin
   if v_user is null or p_device_id is null or not public.is_chat_member(p_thread) then
     raise exception 'conversation ou appareil indisponible';
@@ -328,6 +329,7 @@ begin
     for update of m
   loop
     if v_message.sender_id = v_user then
+      v_sender_device_changed := false;
       if v_message.sender_device_id is null or not exists (
         select 1
         from private.chat_devices existing_sender_device
@@ -341,13 +343,30 @@ begin
         where id = v_message.id
           and sender_id = v_user
         returning sender_device_id into v_message.sender_device_id;
+        v_sender_device_changed := true;
       end if;
 
       if v_message.sender_device_id = p_device_id then
-        insert into private.chat_message_device_receipts
-          (message_id, user_id, device_id, device_role)
-        values (v_message.id, v_user, p_device_id, 'sender')
-        on conflict (message_id, user_id, device_id) do nothing;
+        if v_sender_device_changed then
+          insert into private.chat_message_device_receipts
+            (message_id, user_id, device_id, device_role)
+          values (v_message.id, v_user, p_device_id, 'sender')
+          on conflict (message_id, user_id, device_id) do update
+            set saved_at = null,
+                read_at = null;
+          update public.chat_messages
+          set read_confirmed_at = null,
+              purge_after = null,
+              purge_claimed_at = null,
+              purge_claim_token = null
+          where id = v_message.id
+            and purge_after > now();
+        else
+          insert into private.chat_message_device_receipts
+            (message_id, user_id, device_id, device_role)
+          values (v_message.id, v_user, p_device_id, 'sender')
+          on conflict (message_id, user_id, device_id) do nothing;
+        end if;
       end if;
     else
       insert into private.chat_message_device_receipts
