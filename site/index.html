@@ -7003,6 +7003,30 @@ async function deleteR2Video(kind,id){
 }
 const VIDEO_MODERATION_TIMEOUT_MS=135000;
 async function moderateVideoRequestWithRetry(body){
+  if(body&&body.postId){
+    const postId=String(body.postId);
+    let uploadConfirmed=false;
+    try{
+      const {data:sessionData,error:sessionError}=await sb.auth.getSession();
+      const token=sessionData&&sessionData.session&&sessionData.session.access_token;
+      if(sessionError||!token)throw new Error("session_unavailable");
+      const statusResponse=await fetch("/api/media/video/status",{
+        method:"POST",credentials:"same-origin",cache:"no-store",
+        headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
+        body:JSON.stringify({postId})
+      });
+      if(!statusResponse.ok)throw new Error("video_upload_status_http_"+statusResponse.status);
+      const statusData=await statusResponse.json().catch(()=>null);
+      uploadConfirmed=!!(statusData&&statusData.uploaded===true);
+    }catch(storageError){
+      console.warn("[VAlex] modération vidéo bloquée : fichier R2 non confirmé",postId,storageError);
+    }
+    if(!uploadConfirmed){
+      try{sessionStorage.removeItem("valex_video_recovery_at:"+postId);}catch(_){}
+      return {status:"quarantined",published:false,code:"video_upload_not_confirmed",
+        reason:"Le fichier n’est pas confirmé dans le stockage privé. La modération reste suspendue jusqu’à la réception complète de la vidéo."};
+    }
+  }
   const retryCodes=['moderation_temporarily_unavailable','r2_publish_failed','product_video_link_failed'];
   let lastData=null;
   for(let attempt=0;attempt<3;attempt++){
@@ -12635,6 +12659,6 @@ window.VAlexVideoApp = Object.freeze({
 
  <script src="/navigation-haitienne.js?v=20261211-1" defer></script>
 <script src="/chat-viewport.js?v=20261224-chat-keyboard2" defer></script>
-<script src="/video-experience.js?v=20261228-video-upload-recovery1" defer></script>
+<script src="/video-experience.js?v=20261228-video-r2-guard2" defer></script>
 </body>
 </html>
