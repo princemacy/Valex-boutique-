@@ -20,12 +20,16 @@ test("les appels apparaissent uniquement dans une conversation directe acceptée
 });
 
 test("le site charge les appels et le service worker met en cache uniquement le module public", () => {
-  assert.ok(index.includes('<script type="module" src="/calls.js?v=20261227-call-chain1"></script>'));
-  assert.match(sw, /valex-static-v115/);
-  assert.ok(sw.includes('"/calls.js?v=20261227-call-chain1"'));
+  assert.ok(index.includes('<script type="module" src="/calls.js?v=20261228-call-controls2"></script>'));
+  assert.match(sw, /valex-static-v116/);
+  assert.ok(sw.includes('"/calls.js?v=20261228-call-controls2"'));
   const precache = sw.slice(sw.indexOf("const PRECACHE"), sw.indexOf("];", sw.indexOf("const PRECACHE")) + 2);
   assert.doesNotMatch(precache, /supabase|functions\/v1|call_sessions|auth_token/i);
   assert.ok(worker.includes("const VALEX_SW_SOURCE="));
+  assert.ok(worker.includes("calls.js?v=20261228-call-controls2"));
+  assert.ok(worker.includes("valex-static-v116"));
+  assert.ok(index.includes("account-messaging.css?v=20261228-call-events1"));
+  assert.ok(index.includes("chat-v2.js?v=20261228-call-events1"));
 });
 
 test("le navigateur peut demander microphone et caméra sous la CSP autorisée", () => {
@@ -112,4 +116,52 @@ test("l’échec d’un fournisseur demande un basculement serveur puis libère 
   assert.match(edge, /only then do we start accounting participant time/);
   assert.match(edge, /if \(action === "joined"\)/);
   assert.match(edge, /deactivateRoom/);
+});
+
+test("l’écran d’appel offre haut-parleur, microphone, caméra, caméra avant/arrière et économie de données", () => {
+  assert.match(calls, /id="valexCallSpeaker"/);
+  assert.match(calls, /id="valexCallMute"/);
+  assert.match(calls, /id="valexCallCamera"/);
+  assert.match(calls, /id="valexCallFlip"/);
+  assert.match(calls, /id="valexCallData"/);
+  assert.match(calls, /function toggleSpeaker/);
+  assert.match(calls, /function flipCamera/);
+  assert.match(calls, /function toggleDataSaver/);
+  assert.match(calls, /updateVideoConstraints/);
+  assert.match(calls, /restartTrack/);
+  assert.match(calls, /width: 320/);
+  assert.match(calls, /height: 240/);
+  assert.match(calls, /frameRate: 15/);
+});
+
+test("les appels écrivent un événement système idempotent et notifient sans exposer les données d’appel au push", () => {
+  assert.match(edge, /async function writeCallSystemMessage/);
+  assert.match(edge, /kind: "system"/);
+  assert.match(edge, /is_auto: true/);
+  assert.match(edge, /client_msg_id: clientMessageId/);
+  assert.match(edge, /async function callMessageId/);
+  assert.match(edge, /async function notifyCallUser/);
+  assert.match(edge, /"call_incoming"/);
+  assert.match(edge, /"#\/messages\/v2-"/);
+  assert.match(edge, /triggerImmediateCallPush/);
+  assert.match(edge, /"x-valex-push-key"/);
+  assert.match(chat, /message\.kind === "system"/);
+  assert.match(chat, /vchat2-system-event/);
+  assert.match(chat, /article\.classList\.contains\("system"\)/);
+});
+
+test("les notifications de la personne connectée réveillent le panneau d’appel au premier plan", () => {
+  assert.match(calls, /attachCallNotificationSubscription/);
+  assert.match(calls, /table: "notifications"/);
+  assert.match(calls, /filter: "user_id=eq\."/);
+  assert.match(calls, /payload\?\.new\?\.kind === "call_incoming"/);
+  assert.match(edge, /await admin\.rpc\("notify_user"/);
+  assert.match(worker, /notificationclick/);
+  assert.match(worker, /clients\.openWindow/);
+});
+
+test("les résumés système ont un style dédié, et restent hors des menus de messages", () => {
+  const css = read("../site/account-messaging.css");
+  assert.match(css, /\.vchat2-message\.system/);
+  assert.match(css, /\.vchat2-system-event/);
 });
