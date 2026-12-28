@@ -27,6 +27,7 @@ const settings = [
     enabled: true,
     quota_mode: "combined_media",
     free_combined_participant_seconds: 300000,
+    free_downstream_bytes: 53687091200,
     safety_percent: 85,
     paid_calls_enabled: false,
     monthly_spend_cap_usd: 0,
