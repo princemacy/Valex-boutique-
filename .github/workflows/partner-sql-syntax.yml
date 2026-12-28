@@ -273,13 +273,13 @@ jobs:
           python - <<'PY'
           from pathlib import Path
           from pglast import parse_sql
-          path = Path("supabase/migrations/20261227230000_public_profile_summary_rpc.sql")
+          path = Path("supabase/migrations/20261228035436_public_profile_summary_rpc.sql")
           parse_sql(path.read_text(encoding="utf-8"))
           print("Public profile summary migration parsed successfully.")
           PY
       - name: Create isolated profile schema fixture
         run: psql -v ON_ERROR_STOP=1 -f scripts/profile-summary-migration-fixture.sql
       - name: Apply public profile summary migration to disposable PostgreSQL
-        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227230000_public_profile_summary_rpc.sql
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261228035436_public_profile_summary_rpc.sql
       - name: Exercise public counters, owner-only follow state and privacy protections
         run: psql -v ON_ERROR_STOP=1 -f scripts/profile-summary-migration-smoke.sql
