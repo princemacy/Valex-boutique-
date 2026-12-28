@@ -172,13 +172,15 @@ test("le module garde les envois idempotents et utilise le stockage privé chat-
 test("la PWA précache les fichiers Chat V2 avec un cache invalidé et synchronisé au Worker", () => {
   const sw = read("site/sw.js");
   const worker = read("site/_worker.js");
-  assert.match(sw, /valex-static-v118/);
+  assert.match(sw, /valex-static-v119/);
   assert.match(sw, /account-messaging\.css\?v=20261227-message-actions1/);
   assert.match(sw, /chat-v2\.js\?v=20261228-local-first1/);
+  assert.match(sw, /"\/device-id\.mjs"/);
   assert.match(sw, /chat-viewport\.js\?v=20261224-chat-keyboard2/);
-  assert.match(worker, /valex-static-v118/);
+  assert.match(worker, /valex-static-v119/);
   assert.match(worker, /account-messaging\.css\?v=20261227-message-actions1/);
   assert.match(worker, /chat-v2\.js\?v=20261228-local-first1/);
+  assert.match(worker, /"\\/device-id\\.mjs"/);
   assert.match(worker, /chat-viewport\.js\?v=20261224-chat-keyboard2/);
 });
 
@@ -235,6 +237,10 @@ test("Chat V2 n'accuse lecture qu'après l'enregistrement local du contenu et de
   const reader = module.slice(end, module.indexOf("function onMessageListScroll()", end));
   assert.match(reader, /getBoundingClientRect/);
   assert.match(reader, /localSavedMessageIds\.has/);
+  assert.match(module, /getVAlexDeviceId/);
+  assert.match(module, /chat_register_device/);
+  assert.match(module, /p_device_id: deviceId/);
+  assert.match(module, /sender_device_id: deviceId/);
   assert.match(module, /rpc\("chat_confirm_local_read"/);
   assert.match(module, /indexedDB\.open\("valex-chat-local-v1"/);
   assert.match(module, /storage\.from\(bucket\)\.download\(message\.attachment_path\)/);
@@ -255,12 +261,16 @@ test("l'historique local conserve les messages et pièces jointes après leur pu
   assert.match(module, /async function localMediaUrl\(messageId\)[\s\S]*?getLocalMediaBlob\(messageId\)/);
 });
 
-test("la migration planifie 60 minutes après confirmation locale de tous les destinataires", () => {
+test("la migration planifie 60 minutes après confirmation locale de chaque appareil destinataire", () => {
   const migration = read("supabase/migrations/20261228145651_chat_local_first_read_retention_60m.sql");
-  assert.match(migration, /chat_message_local_saves/);
-  assert.match(migration, /chat_confirm_local_read/);
-  assert.match(migration, /confirmed_count = recipient_count/);
-  assert.match(migration, /sender_save\.saved_at is not null/);
+  assert.match(migration, /private\.chat_devices/);
+  assert.match(migration, /private\.chat_message_device_receipts/);
+  assert.match(migration, /chat_register_device/);
+  assert.match(migration, /chat_confirm_local_read\(uuid, bigint\[\], uuid\)/);
+  assert.match(migration, /targeted_user_count = recipient_user_count/);
+  assert.match(migration, /confirmed_device_count = recipient_device_count/);
+  assert.match(migration, /sender_saved_device_count > 0/);
+  assert.match(migration, /interval '90 days'/);
   assert.match(migration, /final_read_at \+ interval '60 minutes'/);
   assert.match(migration, /for update skip locked/i);
   assert.match(migration, /chat_retention_finalize/);
