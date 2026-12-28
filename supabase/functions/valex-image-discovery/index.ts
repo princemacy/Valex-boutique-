@@ -931,7 +931,7 @@ async function createPixabayProductComposite(imageId: number, sellerImageValue: 
   };
 }
 
-async function createOriginalEnhancedPreview
+async function createOriginalEnhancedPreview(userId: string, imageValue: string) {
   const binary = atob(imageValue);
   const bytes = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
