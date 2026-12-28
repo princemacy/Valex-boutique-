@@ -49,6 +49,7 @@ test("new wallet top-ups route MonCash and NatCash through Kobara while keeping 
   assert.match(edge, /function validNatcashPaymentUrl/);
   assert.match(edge, /provider==="natcash"&&key==="payment_url"&&validNatcashPaymentUrl\(value\)/);
   assert.match(edge, /u\.protocol!==\"https:\"\|\|u\.username\|\|u\.password\|\|u\.port/);
+  assert.ok(edge.includes('/^(?:\\d{1,3}\\.){3}\\d{1,3}$/'));
   assert.match(edge, /paymentResponseDetails\(replayRaw,method\)/);
   assert.match(edge, /customer:\{name:replayName,email:replayAuth\.user\.email,phone:replayPhone\}/);
   assert.match(wallet, /topup_id:pending\.id,[\s\S]*success_url:walletReturn\(\"success\"\),[\s\S]*cancel_url:walletReturn\(\"cancel\"\)/);
