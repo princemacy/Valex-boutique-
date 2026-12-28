@@ -73,12 +73,12 @@ test("new video assets are linked and included in the new PWA cache", () => {
   const html = read("site/index.html");
   const sw = read("site/sw.js");
   const worker = read("site/_worker.js");
-  assert.match(html, /video-experience\.js\?v=20261227-social-screen1/);
-  assert.match(html, /video-experience\.css\?v=20261227-social-screen1/);
+  assert.match(html, /video-experience\.js\?v=20261228-video-route-race3/);
+  assert.match(html, /video-experience\.css\?v=20261228-video-library-recovery1/);
   assert.match(sw, /valex-static-v117/);
-  assert.match(sw, /video-experience\.js\?v=20261227-social-screen1/);
+  assert.match(sw, /video-experience\.js\?v=20261228-video-route-race3/);
   assert.match(worker, /valex-static-v117/);
-  assert.match(worker, /video-experience\.css\?v=20261227-social-screen1/);
+  assert.match(worker, /video-experience\.css\?v=20261228-video-library-recovery1/);
 });
 
 test("the profile entry always opens the published-video tab, while other categories keep their own route", () => {
@@ -122,4 +122,65 @@ test("saved video rows are readable only by their owner, never by anonymous visi
   assert.match(migration, /REVOKE SELECT ON public\.video_post_saves FROM anon/i);
   assert.match(migration, /REVOKE SELECT ON public\.video_post_saves FROM PUBLIC/i);
   assert.doesNotMatch(migration, /TO anon[\s\S]*USING/i);
+});
+
+
+test("la bibliothèque vidéo limite les requêtes à l’onglet actif et résiste aux délais", () => {
+  const js = read("site/video-experience.js");
+  assert.match(js, /VIDEO_LIBRARY_LOAD_TIMEOUT_MS = 12000/);
+  assert.match(js, /activeTab === "published" \|\| activeTab === "waiting"/);
+  assert.match(js, /activeTab === "liked"/);
+  assert.match(js, /activeTab === "saved"/);
+  assert.match(js, /withLibraryDeadline\(getSupabase\(\)\.from\("video_posts"\)/);
+  assert.match(js, /V\.feed\(activeTab\)/);
+  assert.match(js, /\["pending", "quarantined", "rejected"\]/);
+});
+
+test("la reprise vidéo vérifie le stockage privé et réutilise la même publication", () => {
+  const html = read("site/index.html");
+  const worker = read("site/_worker.js");
+  const uploader = read("site/video-upload.js");
+  const js = read("site/video-experience.js");
+  assert.match(worker, /\/api\/media\/video\/status/);
+  assert.match(worker, /r2CheckObjectOwner\(object, row, "post", mediaId\)/);
+  assert.match(worker, /MEDIA_BUCKET\.head\(key\)/);
+  assert.match(worker, /retryTechnical/);
+  assert.match(uploader, /persistPostRecoveryDraft/);
+  assert.match(uploader, /serverPostId: String\(id\)/);
+  assert.match(uploader, /VAlexVideoUploadStatus/);
+  assert.match(uploader, /VAlexVideoDraftStore\.remove\(String\(id\)\)/);
+  assert.match(js, /retryVideoPost/);
+  assert.match(js, /Choisir le fichier original/);
+  assert.match(html, /video-experience\.js\?v=20261228-video-route-race3/);
+});
+
+test("les notes de modération sont échappées et la reprise est limitée au contrôle technique", () => {
+  const js = read("site/video-experience.js");
+  const css = read("site/video-experience.css");
+  assert.match(js, /technicalReview/);
+  assert.match(js, /escapeHtml\(note\)/);
+  assert.match(js, /data-vl-retry/);
+  assert.match(css, /\.video-library__retry/);
+  assert.match(css, /\.video-library__note/);
+});
+
+test("la modération des publications vérifie R2 avant l’appel à la fonction Supabase", () => {
+  const html = read("site/index.html");
+  const start = html.indexOf("async function moderateVideoRequestWithRetry(body)");
+  const statusCheck = html.indexOf("/api/media/video/status", start);
+  const failClosed = html.indexOf("video_upload_not_confirmed", start);
+  const invoke = html.indexOf("sb.functions.invoke('valex-auto-moderate'", start);
+  assert.ok(start >= 0 && statusCheck > start, "the moderation helper must verify R2");
+  assert.ok(failClosed > statusCheck && invoke > failClosed, "the Edge Function must run only after the R2 check");
+  assert.match(html, /sessionStorage\.removeItem\("valex_video_recovery_at:"\+postId\)/);
+  assert.doesNotMatch(read("site/video-experience.js"), /installVideoModerationStorageGuard/);
+});
+
+
+test("un chargement direct de #/videos/waiting après le routeur remonte la bibliothèque vidéo", () => {
+  const js = read("site/video-experience.js");
+  assert.match(js, /initialLibraryRoute = location\.hash\.match/);
+  assert.match(js, /window\.__VALEX_LAST_ROUTE_HASH__ === location\.hash/);
+  assert.match(js, /!SELECT\("#videoLibraryRoot"\)/);
+  assert.match(js, /V\.feed\(initialLibraryRoute\[1\]\)/);
 });

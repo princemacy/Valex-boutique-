@@ -477,7 +477,7 @@ p{margin:0}
 #modal.va-video-publish .modal__box{width:100%;max-width:700px;max-height:min(94dvh,900px);height:auto;margin:0;border-radius:25px 25px 0 0;display:flex;flex-direction:column;overflow:hidden;animation:vaVideoSheetIn .28s cubic-bezier(.2,.8,.2,1)}
 #modal.va-video-publish .modal__box h3{padding:22px 22px 13px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex:0 0 auto;font-size:24px;font-weight:800;letter-spacing:-.03em;color:var(--ink)}
 .va-video-close{width:42px;height:42px;flex:0 0 42px;border:0;border-radius:50%;background:transparent;color:var(--ink);font-size:34px;line-height:1;display:grid;place-items:center;cursor:pointer}
-#modal.va-video-publish .modal__box .body{min-height:0;padding:8px 22px 22px;overflow-y:auto;overscroll-behavior:contain;flex:1 1 auto;color:var(--ink);font-size:15px}
+#modal.va-video-publish .modal__box .body{min-height:0;padding:8px 22px 22px;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;overscroll-behavior:contain;flex:1 1 auto;color:var(--ink);font-size:15px}
 #modal.va-video-publish .modal__box .foot{position:sticky;bottom:0;z-index:5;padding:13px 22px max(14px,calc(14px + env(safe-area-inset-bottom,0px)));display:block;flex:0 0 auto;border-top:1px solid var(--line);background:var(--card);box-shadow:0 -8px 22px rgba(0,0,0,.07)}
 #modal.va-video-publish .modal__box .foot button{width:100%;min-height:62px;margin:0;border-radius:15px;font-size:19px;font-weight:800}
 #modal.va-video-publish .modal__box .foot [data-a="0"]{display:none}

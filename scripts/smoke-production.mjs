@@ -619,6 +619,203 @@ async function checkVideoFeedTimeout(browser) {
   }
 }
 
+async function checkVideoLibraryUploadRecovery(browser) {
+  const context = await browser.newContext({
+    ignoreHTTPSErrors: true,
+    viewport: { width: 384, height: 854 },
+    deviceScaleFactor: 3.75,
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  const ownerId = "bbf5f5f8-2076-40fd-bec9-8f0b1d2e9c01";
+  const postId = "c613f6b9-19a6-46da-9d12-dbe9f1c69b23";
+  const user = {
+    id: ownerId, aud: "authenticated", role: "authenticated", email: "video-recovery@valex.invalid",
+    app_metadata: { provider: "email", providers: ["email"] }, user_metadata: {}, created_at: "2026-01-01T00:00:00.000Z",
+  };
+  let r2Uploaded = false;
+  let uploadedSize = 0;
+  let uploadCount = 0;
+  let uploadPostId = null;
+  let statusCount = 0;
+  let unauthorizedStatusCount = 0;
+  let moderationCount = 0;
+  let moderationBeforeUpload = 0;
+  let publishInsertCount = 0;
+  let markUpload;
+  let markModeration;
+  const uploadDone = new Promise((resolve) => { markUpload = resolve; });
+  const moderationDone = new Promise((resolve) => { markModeration = resolve; });
+  const errors = [];
+  const consoleErrors = [];
+  const consoleMessages = [];
+  const failedRequests = [];
+  const videoRequests = [];
+  page.on("pageerror", (error) => errors.push(error.stack || error.message));
+  page.on("request", (request) => { const path = new URL(request.url()).pathname; if (path.includes("/api/media/video/status") || path.includes("/api/media/video/upload")) videoRequests.push({ url: request.url(), method: request.method(), headers: request.headers() }); });
+  page.on("console", (message) => { consoleMessages.push({ type: message.type(), text: message.text() }); if (message.type() === "error") consoleErrors.push(message.text()); });
+  page.on("requestfailed", (request) => failedRequests.push(request.url() + " :: " + (request.failure()?.errorText || "request failed")));
+  await page.addInitScript(({ user }) => {
+    const encode = (value) => btoa(unescape(encodeURIComponent(JSON.stringify(value))))
+      .replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+    const now = Math.floor(Date.now() / 1000);
+    const accessToken = encode({ alg: "HS256", typ: "JWT" }) + "." + encode({
+      sub: user.id, aud: "authenticated", role: "authenticated",
+      iss: "https://amigpgmtbyfobbcjlave.supabase.co/auth/v1", iat: now, exp: now + 3600,
+      email: user.email, app_metadata: user.app_metadata, user_metadata: user.user_metadata,
+    }) + ".test-signature";
+    localStorage.setItem("sb-amigpgmtbyfobbcjlave-auth-token", JSON.stringify({
+      access_token: accessToken, token_type: "bearer", expires_in: 3600, expires_at: now + 3600,
+      refresh_token: "video-recovery-test-refresh-token", user,
+    }));
+  }, { user });
+
+  const post = {
+    id: postId, user_id: ownerId, title: "Vidéo à reprendre", caption: "Transfert interrompu pendant le test.",
+    category: "Autre", views: 0, created_at: "2026-12-28T10:00:00.000Z",
+    moderation_status: "pending", moderation_categories: [],
+    storage_path: ownerId + "/r2-" + postId + ".mp4",
+  };
+  await page.route("https://amigpgmtbyfobbcjlave.supabase.co/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const headers = request.headers();
+    const origin = headers.origin || baseUrl;
+    const json = (body, status = 200) => route.fulfill({
+      status,
+      headers: { "access-control-allow-origin": origin, "access-control-allow-credentials": "true", vary: "Origin" },
+      contentType: "application/json",
+      body: JSON.stringify(body),
+    });
+    if (request.method() === "OPTIONS") {
+      return route.fulfill({ status: 204, headers: {
+        "access-control-allow-origin": origin, "access-control-allow-credentials": "true",
+        "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
+        "access-control-allow-headers": headers["access-control-request-headers"] || "apikey, authorization, content-type, x-client-info, prefer",
+        "access-control-max-age": "600", vary: "Origin",
+      } });
+    }
+    if (url.pathname === "/auth/v1/user") return json(user);
+    if (url.pathname === "/rest/v1/profiles") return json({ id: ownerId, first_name: "Video", last_name: "Test", role: "buyer", phone: null, department: null });
+    if (url.pathname === "/rest/v1/shops") return json({
+      code: "PGRST116", details: "The result contains 0 rows", hint: null,
+      message: "JSON object requested, multiple (or no) rows returned",
+    }, 406);
+    if (url.pathname === "/rest/v1/categories") return json([]);
+    if (url.pathname === "/rest/v1/video_posts") {
+      if (request.method() === "POST") { publishInsertCount++; return json({ message: "Unexpected duplicate video post" }, 409); }
+      const singular = String(headers.accept || "").includes("vnd.pgrst.object");
+      return json(singular ? post : [post]);
+    }
+    if (url.pathname === "/rest/v1/video_post_likes" || url.pathname === "/rest/v1/video_post_saves") return json([]);
+    if (url.pathname === "/functions/v1/valex-auto-moderate") {
+      moderationCount++;
+      if (!r2Uploaded) moderationBeforeUpload++;
+      markModeration();
+      post.moderation_status = "published";
+      return json({ status: "published", published: true, reason: "Test de reprise réussi." });
+    }
+    if (url.pathname.startsWith("/rest/v1/rpc/")) return json(0);
+    if (url.pathname.startsWith("/rest/v1/")) return json([]);
+    if (url.pathname.startsWith("/functions/v1/")) return json({ urls: {} });
+    return route.continue();
+  });
+  await page.route("**/api/media/video/status", async (route) => {
+    statusCount++;
+    if (!route.request().headers().authorization) unauthorizedStatusCount++;
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+      uploaded: r2Uploaded, size: uploadedSize, contentType: "video/mp4",
+    }) });
+  });
+  await page.route("**/api/media/video/upload", async (route) => {
+    uploadCount++;
+    const request = route.request();
+    const headers = request.headers();
+    uploadPostId = headers["x-media-id"] || null;
+    const bytes = request.postDataBuffer() || Buffer.alloc(0);
+    assert.equal(headers["x-media-kind"], "post", "recovery must reuse a video post upload");
+    assert.equal(uploadPostId, postId, "recovery must reuse the original post id");
+    assert.ok(bytes.length > 0, "the original file bytes must be sent to R2");
+    uploadedSize = bytes.length;
+    r2Uploaded = true;
+    markUpload();
+    return route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({
+      key: "videos/staging/" + ownerId + "/r2-" + postId + ".mp4",
+      size: bytes.length, contentType: "video/mp4", visibility: "private",
+    }) });
+  });
+
+  try {
+    const response = await page.goto(baseUrl + "/#/videos/waiting", { waitUntil: "domcontentloaded", timeout: 60000 });
+    assert.equal(response?.status(), 200, "video library route should return HTTP 200");
+    try {
+      await page.locator("#videoLibraryRoot").waitFor({ state: "visible", timeout: 25000 });
+    } catch (error) {
+      const state = await page.evaluate(() => ({
+        hash: location.hash,
+        routeHash: window.__VALEX_LAST_ROUTE_HASH__ || null,
+        hasVideoBridge: !!window.VAlexVideoApp,
+        hasVideoFeed: !!(window.VAlexVideoApp && window.VAlexVideoApp.V && window.VAlexVideoApp.V.feed),
+        hasSupabase: !!window.sb,
+        hasDraftStore: !!window.VAlexVideoDraftStore,
+        shellHidden: !!document.querySelector("#shell")?.classList.contains("hidden"),
+        bootHidden: !!document.querySelector("#boot")?.classList.contains("hidden"),
+        viewText: String(document.querySelector("#view")?.innerText || "").slice(0, 900),
+        bodyText: String(document.body?.innerText || "").slice(0, 1200),
+      }));
+      throw new Error("Video library did not mount: " + JSON.stringify({
+        state, pageErrors: errors.slice(-12), consoleErrors: consoleErrors.slice(-20),
+        failedRequests: failedRequests.slice(-20), waitError: error.message,
+      }));
+    }
+    const retry = page.locator('[data-vl-retry="' + postId + '"]');
+    await retry.waitFor({ state: "visible", timeout: 20000 });
+    const status = await page.locator(".video-library__status").first().innerText();
+    assert.equal(status, "Analyse en attente", "the waiting library should show the pending moderation state");
+    assert.equal(moderationCount, 0, "moderation must not run before the recovery upload");
+    await retry.click();
+    const choose = page.locator('[data-vl-recovery-for="' + postId + '"]');
+    await choose.waitFor({ state: "visible", timeout: 10000 });
+    assert.equal(moderationCount, 0, "moderation must not run while the R2 object is missing");
+    await choose.click();
+    const [fileChooser] = await Promise.all([
+      page.waitForEvent("filechooser", { timeout: 10000 }),
+      choose.click(),
+    ]);
+    await fileChooser.setFiles({ name: "video-recovery.mp4", mimeType: "video/mp4", buffer: Buffer.from("synthetic-mp4-recovery-payload") });
+    const uploaded = await Promise.race([uploadDone.then(() => true), sleep(15000).then(() => false)]);
+    if (!uploaded) {
+      const recoveryState = await page.evaluate((id) => ({
+        hash: location.hash,
+        chooseText: document.querySelector('[data-vl-recovery-for="' + id + '"]')?.innerText || null,
+        fileInputs: Array.from(document.querySelectorAll('input[type="file"]')).map(input => ({ hidden: input.hidden, files: input.files?.length || 0, accept: input.accept })),
+        viewText: String(document.querySelector("#view")?.innerText || "").slice(-1200),
+        bodyText: String(document.body?.innerText || "").slice(-1800),
+        uploadGlobal: typeof window.VAlexVideoUploadWithProgress,
+        uploadStatusGlobal: typeof window.VAlexVideoUploadStatus,
+        stateUserId: window.VAlexVideoApp?.getState?.()?.user?.id || null,
+      }), postId);
+      throw new Error("Video recovery upload not received: " + JSON.stringify({
+        recoveryState, uploadCount, uploadPostId, statusCount, moderationCount,
+        moderationBeforeUpload, videoRequests, pageErrors: errors.slice(-10),
+        consoleErrors: consoleErrors.slice(-15), consoleMessages: consoleMessages.slice(-30), failedRequests: failedRequests.slice(-15),
+      }));
+    }
+    const moderated = await Promise.race([moderationDone.then(() => true), sleep(15000).then(() => false)]);
+    assert.equal(moderated, true, "moderation should run after the server confirms the R2 file");
+    assert.equal(uploadCount, 1, "the same file should be uploaded once");
+    assert.equal(statusCount >= 3, true, "R2 presence should be checked before and after the upload");
+    assert.equal(unauthorizedStatusCount, 0, "R2 status checks must include the signed-in session");
+    assert.equal(moderationCount, 1, "one recovery should produce one moderation request");
+    assert.equal(moderationBeforeUpload, 0, "moderation must never run before the R2 upload completes");
+    assert.equal(uploadPostId, postId, "the existing video post must be reused instead of creating a duplicate");
+    assert.equal(publishInsertCount, 0, "recovery must not create a second video_posts row");
+    assert.deepEqual(errors, [], "the video library recovery flow should not throw browser errors: " + errors.join("\\n---\\n"));
+  } finally {
+    await context.close();
+  }
+}
 async function checkSupportHistoryIsolation(browser) {
   const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 384, height: 854 }, isMobile: true, hasTouch: true });
   const page = await context.newPage();
@@ -2102,6 +2299,7 @@ try {
   await checkNavigationRaceWithSlowNetwork(browser);
   await checkDirectVideoPostOpen(browser);
   await checkVideoFeedTimeout(browser);
+  await checkVideoLibraryUploadRecovery(browser);
   await checkSupportHistoryIsolation(browser);
   await checkPrivacyConsent(browser);
   await checkAiStudio(browser);
