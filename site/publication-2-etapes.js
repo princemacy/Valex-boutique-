@@ -31,7 +31,7 @@
 
   function blank() {
     return { pid: null, title: "", category_id: "", audience: "", age_group: "", kid_gender: "", plus_size: false, condition: "Neuf sans étiquette", description: "", barcode: "",
-      price: "", stock: "", min: "1", colors: [], sizes: [], v: {}, lot3: "", lot12: "", unit: "piece", per: "", set: false, pieces: "", deps: [], max: "", occasions: [], imgs: [] };
+      price: "", stock: "", min: "1", colors: [], sizes: [], v: {}, lot3: "", lot12: "", unit: "piece", per: "", set: false, pieces: "", deps: [], max: "", occasions: [], imgs: [], imageBrand: "", imageModel: "" };
   }
 
 
@@ -206,7 +206,7 @@
     var key = "product2:" + ((S.user && S.user.id) || "") + ":" + ((S.shop && S.shop.id) || "");
     var resume = window.VAlexResume;
     var d = blank(), step = 1, uploading = false, saving = false, done = false;
-    var classificationFile = null, classificationPath = null;
+    var classificationFile = null, classificationPath = null, uploadedSellerFiles = new Map(), imageSearchBusy = false;
     var saved = resume && resume.load(key);
     if (saved && saved.d) { Object.assign(d, saved.d); step = saved.step || 1; await ctx.hydrate(d.imgs.map(function (i) { return i.path; })); }
 
@@ -248,6 +248,38 @@
         reader.readAsDataURL(file);
       });
     }
+    function imageForComposite(file) {
+      return new Promise(function (resolve, reject) {
+        var reader = new FileReader();
+        reader.onerror = function () { reject(reader.error || new Error("Lecture de la photo impossible.")); };
+        reader.onload = function () {
+          var image = new Image();
+          image.onerror = function () { reject(new Error("La photo réelle ne peut pas être préparée.")); };
+          image.onload = function () {
+            try {
+              function encode(maxDimension, quality) {
+                var width = image.naturalWidth || image.width, height = image.naturalHeight || image.height;
+                var scale = Math.min(1, maxDimension / Math.max(width, height));
+                var canvas = document.createElement("canvas");
+                canvas.width = Math.max(1, Math.round(width * scale));
+                canvas.height = Math.max(1, Math.round(height * scale));
+                var context = canvas.getContext("2d", { alpha: false });
+                if (!context) throw new Error("Préparation de la photo impossible.");
+                context.drawImage(image, 0, 0, canvas.width, canvas.height);
+                return canvas.toDataURL("image/jpeg", quality);
+              }
+              var result = encode(680, 0.62);
+              if (result.length > 820000) result = encode(520, 0.5);
+              if (result.length > 900000) throw new Error("La photo réelle est encore trop volumineuse. Choisissez une image plus légère.");
+              resolve(result);
+            } catch (err) { reject(err); }
+          };
+          image.src = String(reader.result || "");
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
     async function buildSearchTags(task) {
       var selected = cat() || {}, parent = selected.parent_id ? (S.subs[selected.parent_id] || {}) : {}, generated = [];
       if (classificationFile && d.imgs.length && classificationPath === d.imgs[0].path) {
@@ -285,11 +317,17 @@
       '.p2-add{display:flex;align-items:center;justify-content:center;border:2px dashed #ffc79e;color:#ff6a00;font-size:28px}.p2-sug{border:1px solid var(--line);border-radius:12px;background:#fff;margin-top:4px;max-height:232px;overflow:auto}' +
       '.p2-sug button{display:block;width:100%;text-align:left;padding:11px 12px;border:0;border-bottom:1px solid var(--line);background:none;font:inherit;color:var(--ink)}.p2-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}' +
       '.p2-chip{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:99px;padding:7px 12px;font:inherit;font-size:14px}.p2-chip.on{background:#111;border-color:#111;color:#fff}' +
+      '.p2-ph--illustration{border-color:#b48a4a}.p2-ph .p2-photo-kind{position:absolute;left:0;right:0;bottom:0;background:rgba(122,90,39,.92);color:#fff;font-size:10px;line-height:1.25;text-align:center;padding:4px 2px;font-weight:700}' +
+      '.p2-image-finder{margin:14px 0;padding:13px;border:1px solid var(--line);border-radius:14px;background:var(--card)}.p2-image-finder h2{margin:0 0 5px}.p2-image-finder .p2-image-note{font-size:12px;line-height:1.45;color:var(--ink-3);margin:6px 0 10px}' +
+      '.p2-image-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}.p2-image-card{min-width:0;border:1px solid var(--line);border-radius:10px;padding:7px;background:#fff;display:flex;flex-direction:column;gap:5px}.p2-image-card img{width:100%;aspect-ratio:1.2;object-fit:contain;background:#f7f4ee;border-radius:7px}.p2-image-card strong{font-size:12px;line-height:1.3;overflow-wrap:anywhere}.p2-image-card small{font-size:10px;line-height:1.35;color:var(--ink-3);overflow-wrap:anywhere}.p2-image-card button{border:1px solid var(--line);border-radius:8px;background:#faf7f1;padding:8px 6px;font:inherit;font-size:11px;color:var(--ink);font-weight:700}.p2-image-card button:disabled{opacity:.55}.p2-image-card a{font-size:11px;color:var(--ink-2);overflow-wrap:anywhere}.p2-image-confirm{grid-column:1/-1;background:#faf7f1;border-radius:8px;padding:9px;margin-top:5px}.p2-image-confirm .check{font-size:11px;line-height:1.4}.p2-image-status{font-size:12px;line-height:1.4;margin-top:7px;color:var(--ink-2)}' +
       '.p2-dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;border:1px solid #0002}.p2-card,.p2 details{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px;background:#fff}.p2 summary{font-weight:600;cursor:pointer}' +
       '.p2 #p2-price:disabled{background:#ececec;color:#9a9a9a;-webkit-text-fill-color:#9a9a9a}.p2 .p2-off{color:var(--ink-3)}.p2 .bad{border-color:#c62828!important}.p2-err{color:#c62828;font-weight:600;margin:14px 0 0}.p2-actions{display:flex;gap:8px;margin:18px 0 8px;align-items:stretch}.p2-actions .btn{flex:.9;min-width:0;justify-content:center;padding:12px 8px;white-space:normal;line-height:1.2}.p2-actions #p2-draft{flex:1}.p2-actions #p2-next{flex:1.55;min-height:54px;font-weight:700}.p2-ai-needed{border-color:#c62828!important;background:#fff5f5!important;color:#b42318!important;box-shadow:0 0 0 2px #c6282822}.p2 .check{display:flex;gap:8px;align-items:center;font-weight:400}</style>' +
       '<h1>Nouveau produit · <span id="p2-n"></span></h1><a href="#/produits" class="hint">Retour aux produits</a>' +
       '<section id="p2-s1">' +
-        (canMedia ? '<h2>Photos <span class="hint">8 maximum, la première est la couverture</span></h2><p class="hint">Conseil visibilité : ajoutez idéalement 4 à 6 photos nettes — vue principale, autres angles et détails. La première photo sera affichée dans le catalogue.</p><div class="p2-photos" id="p2-photos"></div><input type="file" id="p2-file" accept="image/*" multiple hidden>' : '') +
+        (canMedia ? '<h2>Photos <span class="hint">8 maximum, la première est la couverture</span></h2><p class="hint">Conseil visibilité : ajoutez idéalement 4 à 6 photos nettes et réelles. La première photo réelle sera affichée dans le catalogue.</p><div class="p2-photos" id="p2-photos"></div><input type="file" id="p2-file" accept="image/*" multiple hidden>' +
+          '<div class="p2-image-finder" id="p2-image-finder"><h2>Rechercher des images complémentaires</h2><p class="p2-image-note">Recherche par nom, marque et modèle dans Pixabay, Openverse et Google Images. Google et Openverse servent de références à consulter ; une illustration Pixabay ne sera ajoutée qu’en composition avec votre photo réelle.</p>' +
+          '<div class="p2-row"><div><label for="p2-image-brand">Marque (facultatif)</label><input id="p2-image-brand" maxlength="80" placeholder="Ex. Samsung"></div><div><label for="p2-image-model">Modèle (facultatif)</label><input id="p2-image-model" maxlength="100" placeholder="Ex. Galaxy A55"></div></div>' +
+          '<button type="button" class="p2-chip" id="p2-image-search">Rechercher des images</button><p id="p2-image-status" class="p2-image-status" role="status" aria-live="polite"></p><div id="p2-image-results"></div></div>' : '') +
         '<label for="p2-title">Nom du produit</label><input id="p2-title" data-k="title" maxlength="100"><p class="hint">Soyez précis : type de produit, marque si elle est authentique, couleur ou modèle. Évitez les promotions et les mots-clés répétés.</p>' +
         '<label for="p2-cat">Catégorie</label><input id="p2-cat" placeholder="Écrivez : mont, soulye, rob…" autocomplete="off"><div id="p2-catSug" class="p2-sug" hidden></div>' +
         '<div id="p2-aud"><label>Pour qui ?</label><div class="p2-chips" id="p2-audChips"></div><div id="p2-kid"><div class="p2-row"><div><label for="p2-age">Âge</label><select id="p2-age" data-k="age_group"><option value="">Choisir</option>' + ctx.ages.map(function (a) { return '<option value="' + a[0] + '">' + a[1] + '</option>'; }).join("") + '</select></div>' +
@@ -328,13 +366,20 @@
     }
     function vd(k) { return d.v[k] || (d.v[k] = { stock: "", price: "", lot3: "", lot12: "" }); }
     function total() { var c = combos(); return c.length ? c.reduce(function (a, x) { return a + (+vd(x.k).stock || 0); }, 0) : +d.stock || 0; }
-    function autoPhoto() { var first = d.imgs[0]; if (first && d.colors[0] && !first.color && !d.imgs.some(function (i) { return i.color === d.colors[0]; })) first.color = d.colors[0]; }
+    function autoPhoto() { var first = d.imgs.find(function (im) { return im && im.sourceKind !== "pixabay_illustration"; }); if (first && d.colors[0] && !first.color && !d.imgs.some(function (i) { return i.color === d.colors[0]; })) first.color = d.colors[0]; }
     function chips(id, list, selected, attr) {
       $(id).innerHTML = list.map(function (x) { var on = selected.indexOf(x[0]) >= 0; return '<button type="button" class="p2-chip' + (on ? " on" : "") + '" aria-pressed="' + on + '" data-' + attr + '="' + esc(x[0]) + '">' + esc(x[1]) + "</button>"; }).join("");
     }
+    function hasSellerPhoto() {
+      return d.imgs.some(function (im) { return im && im.sourceKind !== "pixabay_illustration"; });
+    }
     function photos() {
       if (!canMedia) return;
-      $("#p2-photos").innerHTML = d.imgs.map(function (im, i) { return '<div class="p2-ph"><img src="' + esc(ctx.img(im.path)) + '" alt="Photo ' + (i + 1) + '">' + (i ? "" : "<b>Couverture</b>") + '<button type="button" class="x" data-rm="' + i + '" aria-label="Retirer">×</button></div>'; }).join("") +
+      $("#p2-photos").innerHTML = d.imgs.map(function (im, i) {
+        var illustration = im && im.sourceKind === "pixabay_illustration";
+        var label = illustration ? '<small class="p2-photo-kind">ILLUSTRATION</small>' : (i === 0 ? "<b>Couverture réelle</b>" : "");
+        return '<div class="p2-ph' + (illustration ? " p2-ph--illustration" : "") + '"><img src="' + esc(ctx.img(im.path)) + '" alt="' + (illustration ? "Composition d’illustration" : "Photo réelle du produit") + '">' + label + '<button type="button" class="x" data-rm="' + i + '" aria-label="Retirer">×</button></div>';
+      }).join("") +
         (d.imgs.length < 8 ? '<button type="button" class="p2-ph p2-add" id="p2-add" aria-label="Ajouter des photos"' + (uploading ? " disabled" : "") + ">+</button>" : "");
     }
     function field(k, f, label, ph) { return "<div><label>" + label + '</label><input type="number" min="0" inputmode="numeric" data-v="' + esc(k) + '" data-f="' + f + '" value="' + esc(vd(k)[f]) + '" placeholder="' + esc(ph || "") + '"></div>'; }
@@ -345,8 +390,9 @@
       $("#p2-price").disabled = !!list.length;
       $("#p2-priceHint").hidden = !list.length;
       root.querySelector('label[for="p2-price"]').classList.toggle("p2-off", !!list.length);
-      $("#p2-colorPhotos").innerHTML = d.colors.length && d.imgs.length ? '<h2>Photos par couleur <span class="hint">touchez les photos déjà ajoutées</span></h2>' + d.colors.map(function (c) {
-        return '<div class="p2-card"><b>' + dot(c) + esc(c) + '</b><div class="p2-photos">' + d.imgs.map(function (im, i) { return '<button type="button" class="p2-ph' + (im.color === c ? " sel" : "") + '" aria-pressed="' + (im.color === c) + '" data-color="' + esc(c) + '" data-i="' + i + '"><img src="' + esc(ctx.img(im.path)) + '" alt="Photo ' + (i + 1) + '"></button>'; }).join("") + "</div></div>";
+      var realPhotos = d.imgs.filter(function (im) { return im && im.sourceKind !== "pixabay_illustration"; });
+      $("#p2-colorPhotos").innerHTML = d.colors.length && realPhotos.length ? '<h2>Photos par couleur <span class="hint">touchez les photos réelles déjà ajoutées</span></h2>' + d.colors.map(function (c) {
+        return '<div class="p2-card"><b>' + dot(c) + esc(c) + '</b><div class="p2-photos">' + realPhotos.map(function (im, i) { return '<button type="button" class="p2-ph' + (im.color === c ? " sel" : "") + '" aria-pressed="' + (im.color === c) + '" data-color="' + esc(c) + '" data-i="' + d.imgs.indexOf(im) + '"><img src="' + esc(ctx.img(im.path)) + '" alt="Photo réelle"></button>'; }).join("") + "</div></div>";
       }).join("") : "";
       $("#p2-vars").innerHTML = list.length ? "<h2>Prix et stock par variante</h2>" + list.map(function (x) {
         return '<div class="p2-card"><b>' + dot(x.color) + esc([x.color, x.size].filter(Boolean).join(" · ")) + '</b><div class="p2-row">' + field(x.k, "price", "Prix (GDS)") + field(x.k, "stock", "Stock") + '</div><details><summary>Prix par lot</summary><div class="p2-row">' + field(x.k, "lot3", "Prix pour 3") + field(x.k, "lot12", "Prix pour 12") + '</div></details></div>';
@@ -371,6 +417,8 @@
       photos();
       root.querySelectorAll("[data-k]").forEach(function (e) { var v = d[e.dataset.k]; if (e.type === "checkbox") e.checked = !!v; else e.value = v == null ? "" : v; });
       $("#p2-cat").value = cat() ? cat().label : ""; $("#p2-catSug").hidden = true;
+      if ($("#p2-image-brand")) $("#p2-image-brand").value = d.imageBrand || "";
+      if ($("#p2-image-model")) $("#p2-image-model").value = d.imageModel || "";
       chips("#p2-audChips", AUDIENCES, [d.audience], "aud");
       chips("#p2-deps", [["ALL", "Tous"]].concat(DEPS.map(function (x) { return [x, x]; })), d.deps.length ? d.deps : ["ALL"], "dep");
       chips("#p2-occ", ctx.occasions.map(function (o) { return [o[0], o[1]]; }), d.occasions, "occ");
@@ -407,6 +455,8 @@
       var x = e.target; x.classList.remove("bad"); $("#p2-ai").classList.remove("p2-ai-needed");
       if (x.dataset.k) d[x.dataset.k] = x.type === "checkbox" ? x.checked : x.value;
       else if (x.dataset.v) vd(x.dataset.v)[x.dataset.f] = x.value;
+      else if (x.id === "p2-image-brand") d.imageBrand = x.value;
+      else if (x.id === "p2-image-model") d.imageModel = x.value;
       else return;
       light(); persistLocal();
     });
@@ -430,7 +480,19 @@
       if (!b) return;
       var a = b.dataset;
       if (b.id === "p2-add") $("#p2-file").click();
-      else if (a.rm !== undefined) { var gone = d.imgs.splice(+a.rm, 1)[0]; if (gone) ctx.release([gone.path], "photo retiree"); render(); }
+      else if (a.rm !== undefined) {
+        var gone = d.imgs.splice(+a.rm, 1)[0];
+        if (gone) {
+          ctx.release([gone.path], "photo retiree");
+          uploadedSellerFiles.delete(gone.path);
+          if (classificationPath === gone.path) {
+            var nextOriginal = d.imgs.find(function (im) { return im && im.sourceKind !== "pixabay_illustration" && uploadedSellerFiles.has(im.path); });
+            classificationFile = nextOriginal ? uploadedSellerFiles.get(nextOriginal.path) : null;
+            classificationPath = nextOriginal ? nextOriginal.path : null;
+          }
+        }
+        render();
+      }
       else if (a.cat) chooseCategory(a.cat);
       else if (a.pick) { if (d[a.pick].indexOf(a.val) < 0) d[a.pick].push(a.val); $("#p2-col").value = ""; $("#p2-siz").value = ""; root.querySelectorAll(".p2-sug").forEach(function (s) { s.hidden = true; }); autoPhoto(); render(); }
       else if (a.un) { d[a.un] = d[a.un].filter(function (x) { return x !== a.val; }); if (a.un === "colors") d.imgs.forEach(function (i) { if (i.color === a.val) i.color = ""; }); render(); }
@@ -451,12 +513,239 @@
           ctx.toast("Envoi de la photo " + (i + 1) + " sur " + list.length + "…");
           try {
             var uploadedPath = await ctx.upload("product-images", list[i], 1100, 0.78, { productId: d.pid });
-            if (!d.imgs.length && !classificationFile) { classificationFile = list[i]; classificationPath = uploadedPath; }
-            d.imgs.push({ path: uploadedPath, color: "" }); autoPhoto(); photos(); persistLocal();
+            uploadedSellerFiles.set(uploadedPath, list[i]);
+            if (!classificationFile) { classificationFile = list[i]; classificationPath = uploadedPath; }
+            d.imgs.push({ path: uploadedPath, color: "", sourceKind: "seller_photo" }); autoPhoto(); photos(); persistLocal();
           } catch (err) { ctx.fail(err, "Photo " + (i + 1)); }
         }
       } finally { uploading = false; if (root.isConnected) render(); }
     };
+    function imageResultUrl(value, provider) {
+      try {
+        var url = new URL(String(value || ""));
+        if (url.protocol !== "https:") return "";
+        var host = url.hostname.toLowerCase();
+        if (provider === "pixabay" && (host === "pixabay.com" || host.endsWith(".pixabay.com"))) return url.href;
+        if (provider === "openverse" && host === "api.openverse.org") return url.href;
+        if (provider === "google_images" && (host === "gstatic.com" || host.endsWith(".gstatic.com") || host === "googleusercontent.com" || host.endsWith(".googleusercontent.com"))) return url.href;
+        return "";
+      } catch (_) { return ""; }
+    }
+    function safeImageSourcePage(value) {
+      try { var url = new URL(String(value || "")); return url.protocol === "https:" ? url.href : ""; }
+      catch (_) { return ""; }
+    }
+    async function invokeImageDiscovery(body) {
+      var result = await sb.functions.invoke("valex-image-discovery", { body: body });
+      if (result.error) {
+        var message = result.error.message || "La recherche d’images est indisponible.";
+        try {
+          var response = result.error.context;
+          if (response && typeof response.json === "function") {
+            var payload = await response.json();
+            if (payload && payload.error) message = payload.error;
+          }
+        } catch (_) {}
+        throw new Error(message);
+      }
+      if (result.data && result.data.error) throw new Error(result.data.error);
+      return result.data || {};
+    }
+    function renderImageSearchResults(data) {
+      var host = $("#p2-image-results"), status = $("#p2-image-status");
+      if (!host || !status) return;
+      host.textContent = "";
+      var providers = data.providers || {};
+      status.textContent = "Résultats : " + Number(data.result_count || 0) +
+        " · Pixabay : " + String(providers.pixabay || "non utilisé") +
+        " · Openverse : " + String(providers.openverse || "non utilisé") +
+        " · Google Images : " + String(providers.google_images || "non utilisé") +
+        (data.cache_hit ? " · cache" : "");
+      if (!Array.isArray(data.images) || !data.images.length) {
+        var empty = document.createElement("p");
+        empty.className = "p2-image-note";
+        empty.textContent = "Aucune image trouvée. Essayez un nom plus précis ou ajoutez la marque et le modèle.";
+        host.appendChild(empty);
+        return;
+      }
+      var note = document.createElement("p");
+      note.className = "p2-image-note";
+      note.textContent = String(data.rights_notice || "Vérifiez la source et les droits avant tout usage commercial.");
+      host.appendChild(note);
+      var grid = document.createElement("div");
+      grid.className = "p2-image-results";
+      data.images.slice(0, 18).forEach(function (item) {
+        var card = document.createElement("article");
+        card.className = "p2-image-card";
+        var src = imageResultUrl(item.preview_url || item.thumbnail_url, item.provider);
+        if (src) {
+          var image = document.createElement("img");
+          image.src = src;
+          image.alt = String(item.title || "Image candidate").slice(0, 120);
+          image.loading = "lazy";
+          image.referrerPolicy = "no-referrer";
+          card.appendChild(image);
+        }
+        var title = document.createElement("strong");
+        title.textContent = String(item.title || "Image sans titre").slice(0, 160);
+        var provider = document.createElement("small");
+        var providerName = item.provider === "pixabay" ? "Pixabay · illustration" :
+          item.provider === "openverse" ? "Openverse · licence à vérifier" :
+          item.provider === "google_images" ? "Google Images · référence uniquement" : String(item.provider || "Source externe");
+        provider.textContent = providerName + " · " + String(item.creator || "Auteur non indiqué") +
+          " · " + String(item.license || "Licence inconnue");
+        card.append(title, provider);
+        var sourceUrl = safeImageSourcePage(item.page_url);
+        if (sourceUrl) {
+          var sourceLink = document.createElement("a");
+          sourceLink.href = sourceUrl;
+          sourceLink.target = "_blank";
+          sourceLink.rel = "noopener noreferrer";
+          sourceLink.textContent = "Ouvrir la source";
+          card.appendChild(sourceLink);
+        }
+        if (item.provider === "pixabay" && item.can_prepare_illustration === true && Number.isSafeInteger(Number(item.image_id))) {
+          var prepare = document.createElement("button");
+          prepare.type = "button";
+          prepare.textContent = "Composer avec ma photo réelle";
+          prepare.addEventListener("click", function () { showPixabayImportConfirmation(item, card); });
+          card.appendChild(prepare);
+        }
+        grid.appendChild(card);
+      });
+      host.appendChild(grid);
+    }
+    async function searchProductImages() {
+      if (imageSearchBusy) return;
+      var productName = String(d.title || "").trim();
+      if (productName.length < 2) {
+        $("#p2-image-status").textContent = "Indiquez d’abord le nom du produit.";
+        $("#p2-title").focus();
+        return;
+      }
+      imageSearchBusy = true;
+      var button = $("#p2-image-search");
+      if (button) { button.disabled = true; button.textContent = "Recherche en cours…"; }
+      $("#p2-image-results").textContent = "";
+      $("#p2-image-status").textContent = "Recherche dans Pixabay, Openverse et Google Images…";
+      try {
+        var data = await invokeImageDiscovery({
+          action: "search_text",
+          product_name: productName,
+          brand: String(d.imageBrand || "").trim(),
+          model: String(d.imageModel || "").trim(),
+          category: String((cat() || {}).label || "")
+        });
+        renderImageSearchResults(data);
+      } catch (err) {
+        $("#p2-image-status").textContent = err && err.message ? err.message : "La recherche a échoué. Réessayez.";
+      } finally {
+        imageSearchBusy = false;
+        if (button) { button.disabled = false; button.textContent = "Rechercher des images"; }
+      }
+    }
+    function showPixabayImportConfirmation(item, card) {
+      var old = card.querySelector(".p2-image-confirm");
+      if (old) old.remove();
+      var panel = document.createElement("div");
+      panel.className = "p2-image-confirm";
+      var warning = document.createElement("p");
+      warning.className = "p2-image-note";
+      warning.textContent = "VAlex va créer une composition avec une vraie photo que vous avez fournie et cette image Pixabay. L’illustration sera clairement séparée et créditée ; elle ne sera jamais la couverture.";
+      var label = document.createElement("label");
+      label.className = "check";
+      var checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      var labelText = document.createElement("span");
+      labelText.textContent = "J’ai vérifié l’image : elle ne montre pas de logo, de marque ni de personne identifiable. Je confirme qu’elle ne représente pas nécessairement le modèle exact vendu.";
+      label.append(checkbox, labelText);
+      var confirm = document.createElement("button");
+      confirm.type = "button";
+      confirm.disabled = true;
+      confirm.textContent = "Confirmer et ajouter l’illustration";
+      checkbox.addEventListener("change", function () { confirm.disabled = !checkbox.checked; });
+      confirm.addEventListener("click", function () {
+        if (!checkbox.checked) return;
+        preparePixabayIllustration(item, confirm, panel);
+      });
+      panel.append(warning, label, confirm);
+      card.appendChild(panel);
+    }
+    async function preparePixabayIllustration(item, button, feedback) {
+      if (uploading || saving) {
+        if (feedback) feedback.appendChild(document.createTextNode("Terminez d’abord l’opération en cours."));
+        return;
+      }
+      if (d.imgs.length >= 8) {
+        if (feedback) feedback.appendChild(document.createTextNode("La fiche contient déjà huit images."));
+        return;
+      }
+      if (!hasSellerPhoto() || !classificationFile || !classificationPath || !d.imgs.some(function (im) { return im.path === classificationPath && im.sourceKind !== "pixabay_illustration"; })) {
+        if (feedback) {
+          var needPhoto = document.createElement("p");
+          needPhoto.className = "p2-image-note";
+          needPhoto.textContent = "Ajoutez ou rechargez d’abord une vraie photo du produit dans cette session. Elle sera intégrée à la composition.";
+          feedback.appendChild(needPhoto);
+        }
+        return;
+      }
+      var priorText = button.textContent;
+      button.disabled = true;
+      button.textContent = "Préparation de la composition…";
+      uploading = true;
+      try {
+        var sellerImage = await imageForComposite(classificationFile);
+        var prepared = await invokeImageDiscovery({
+          action: "prepare_pixabay_illustration",
+          image_id: Number(item.image_id),
+          product_name: d.title.trim(),
+          seller_image: sellerImage,
+          seller_confirmed: true
+        });
+        if (!prepared.image_base64 || prepared.mime_type !== "image/jpeg") throw new Error("La composition reçue n’est pas valide.");
+        var binary = atob(prepared.image_base64);
+        if (!binary.length || binary.length > 2800000) throw new Error("La composition dépasse la limite autorisée.");
+        var bytes = new Uint8Array(binary.length);
+        for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        var file = new File([bytes], String(prepared.filename || "valex-illustration.jpg"), { type: "image/jpeg", lastModified: Date.now() });
+        var uploadedPath = await ctx.upload("product-images", file, 1100, 0.78, { productId: d.pid });
+        d.imgs.push({
+          path: uploadedPath,
+          color: "",
+          sourceKind: "pixabay_illustration",
+          sourceCreator: String(item.creator || ""),
+          sourceImageId: Number(item.image_id)
+        });
+        photos();
+        variants();
+        persistLocal();
+        button.textContent = "Illustration ajoutée";
+        button.disabled = true;
+        if (feedback) {
+          var done = document.createElement("p");
+          done.className = "p2-image-note";
+          done.textContent = "Composition ajoutée à la galerie. Elle reste secondaire ; votre photo réelle demeure la couverture et toutes les images passent par la modération VAlex.";
+          feedback.appendChild(done);
+        }
+      } catch (err) {
+        button.disabled = false;
+        button.textContent = priorText;
+        if (feedback) {
+          var failed = document.createElement("p");
+          failed.className = "p2-image-note";
+          failed.textContent = err && err.message ? err.message : "Impossible d’ajouter cette illustration.";
+          feedback.appendChild(failed);
+        }
+        ctx.fail(err, "Illustration Pixabay");
+      } finally {
+        uploading = false;
+        if (root.isConnected) photos();
+      }
+    }
+    var imageSearchButton = $("#p2-image-search");
+    if (imageSearchButton) imageSearchButton.onclick = searchProductImages;
+
+    
     $("#p2-ai").onclick = async function () {
       if (!d.title.trim()) return ctx.toast("Ajoutez d’abord le nom du produit.");
       var b = $("#p2-ai"); b.disabled = true;
@@ -500,7 +789,7 @@
     }
     var vsel = function (k, f) { return '[data-v="' + CSS.escape(k) + '"][data-f="' + f + '"]'; };
     function check1(publishing) {
-      if (publishing && canMedia && !d.imgs.length) return error(1, null, "Ajoutez au moins une photo.");
+      if (publishing && canMedia && !hasSellerPhoto()) return error(1, null, "Ajoutez au moins une vraie photo du produit. Une illustration externe ne peut pas remplacer la photo réelle.");
       if (d.title.trim().length < 2) return error(1, "#p2-title", "Écrivez le nom du produit.");
       if (!cat()) return error(1, "#p2-cat", "Choisissez une catégorie dans la liste.");
       if (publishing && needsAudience() && !d.audience) return error(1, null, "Choisissez « Pour qui ? ».");
@@ -544,6 +833,9 @@
     async function runSave(publish, task) {
       if (saving) return;
       saving = true;
+      d.imgs = d.imgs.slice().sort(function (a, b) {
+        return Number(a && a.sourceKind === "pixabay_illustration") - Number(b && b.sourceKind === "pixabay_illustration");
+      });
       var productTitle = d.title.trim();
       var progress = function (percent, phase) { if (task) publicationQueue.update(task, percent, phase); };
       if (!task) { ctx.busy("#p2-next", true, "Enregistrement…"); $("#p2-draft").disabled = true; }
