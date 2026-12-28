@@ -1714,4 +1714,295 @@ GRANT EXECUTE ON FUNCTION public.checkout_group_settle_with_receipt(
 ) TO service_role;
 
 
+
+-- NatCash is supported by Kobara for new order checkouts.
+-- Tranzak remains available only for historical MonCash compatibility.
+CREATE OR REPLACE FUNCTION public.checkout_group_create_v2(p_order_ids uuid[], p_method text, p_idempotency_key text, p_provider text)
+ RETURNS TABLE(checkout_group_id uuid, amount_cents bigint, status text, expires_at timestamp with time zone)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  me uuid:=auth.uid(); ord record; n integer:=0; total bigint:=0;
+  existing public.checkout_groups%rowtype; new_group uuid;
+  matched integer:=0; existing_count integer:=0; v_environment text;
+begin
+  if me is null then raise exception 'Connectez-vous.'; end if;
+  if p_provider not in ('kobara','tranzak') then raise exception 'Prestataire de paiement invalide.'; end if;
+  if p_method not in ('moncash','natcash') or (p_provider='tranzak' and p_method<>'moncash') then raise exception 'Moyen de paiement indisponible pour ce prestataire.'; end if;
+  if p_idempotency_key is null or length(trim(p_idempotency_key))<16 or length(trim(p_idempotency_key))>120 then raise exception 'Clé de paiement invalide.'; end if;
+  if p_order_ids is null or cardinality(p_order_ids)<1 or cardinality(p_order_ids)>10 then raise exception 'Le panier doit contenir entre 1 et 10 commandes boutique.'; end if;
+  if cardinality(p_order_ids)<>(select count(distinct x) from unnest(p_order_ids) x) then raise exception 'La liste contient des commandes répétées.'; end if;
+  if coalesce((select value from public.app_settings where key='online_pay'),'off')<>'on' then raise exception 'Le paiement VAlex est temporairement indisponible.'; end if;
+  select mode into v_environment from public.payment_providers where code=p_provider and active;
+  if v_environment is null then raise exception 'Kobara n’est pas encore activé.'; end if;
+  if v_environment not in ('test','live') then raise exception 'Environnement Kobara invalide.'; end if;
+  select * into existing from public.checkout_groups g where g.buyer_id=me and g.idempotency_key=trim(p_idempotency_key) for update;
+  if existing.id is not null then
+    select count(*) into matched from public.checkout_group_orders x where x.checkout_group_id=existing.id and x.order_id=any(p_order_ids);
+    select count(*) into existing_count from public.checkout_group_orders x where x.checkout_group_id=existing.id;
+    if matched<>cardinality(p_order_ids) or existing_count<>cardinality(p_order_ids) or existing.provider<>p_provider or existing.method<>p_method or existing.environment<>v_environment then
+      raise exception 'Cette clé de paiement est déjà liée à un autre panier ou environnement.';
+    end if;
+    return query select existing.id,existing.amount_cents,existing.status,existing.expires_at; return;
+  end if;
+  for ord in select o.id,o.buyer_id,o.payment_method,o.payment_status,o.status,o.total_cents
+    from public.orders o where o.id=any(p_order_ids) order by o.id for update
+  loop
+    n:=n+1;
+    if ord.buyer_id<>me then raise exception 'Une commande ne vous appartient pas.'; end if;
+    if ord.payment_method<>'online' then raise exception 'Toutes les commandes doivent utiliser le paiement VAlex.'; end if;
+    if ord.payment_status not in ('unpaid','pending') then raise exception 'Une commande n’est plus payable.'; end if;
+    if ord.status in ('cancelled','delivered') then raise exception 'Une commande est annulée ou déjà livrée.'; end if;
+    if ord.total_cents<=0 then raise exception 'Montant de commande invalide.'; end if;
+    if exists(select 1 from public.checkout_group_orders x where x.order_id=ord.id) then raise exception 'Une commande appartient déjà à un paiement groupé.'; end if;
+    total:=total+ord.total_cents;
+  end loop;
+  if n<>cardinality(p_order_ids) then raise exception 'Une commande est introuvable.'; end if;
+  if total<=0 then raise exception 'Montant total invalide.'; end if;
+  insert into public.checkout_groups(buyer_id,provider,method,currency,amount_cents,idempotency_key,status,environment)
+    values(me,p_provider,p_method,'HTG',total,trim(p_idempotency_key),'created',v_environment) returning id into new_group;
+  insert into public.checkout_group_orders(checkout_group_id,order_id,amount_cents)
+    select new_group,o.id,o.total_cents from public.orders o where o.id=any(p_order_ids);
+  return query select g.id,g.amount_cents,g.status,g.expires_at from public.checkout_groups g where g.id=new_group;
+end;
+$function$
+CREATE OR REPLACE FUNCTION public.checkout_place_order_group_v2(p_orders jsonb, p_address uuid, p_method text, p_idempotency_key text, p_provider text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  me uuid := auth.uid();
+  v_environment text;
+  v_existing public.checkout_groups%rowtype;
+  v_group record;
+  v_entry jsonb;
+  v_shop uuid;
+  v_items jsonb;
+  v_pickup boolean;
+  v_relay uuid;
+  v_note text;
+  v_order record;
+  v_order_ids uuid[] := '{}'::uuid[];
+  v_orders jsonb := '[]'::jsonb;
+  v_shop_ids uuid[] := '{}'::uuid[];
+  v_count integer := 0;
+  v_item_count integer := 0;
+  v_hash text;
+  v_total bigint := 0;
+begin
+  if me is null then
+    raise exception 'Connectez-vous pour commander.';
+  end if;
+
+  perform private.take_limit('checkout_place_order_group',10,interval '10 minutes');
+
+  if p_provider not in ('kobara','tranzak') then raise exception 'Prestataire de paiement invalide.'; end if;
+  if p_method not in ('moncash','natcash') or (p_provider='tranzak' and p_method<>'moncash') then
+    raise exception 'Moyen de paiement indisponible pour ce prestataire.';
+  end if;
+
+  if p_idempotency_key is null
+     or length(trim(p_idempotency_key)) < 16
+     or length(trim(p_idempotency_key)) > 120 then
+    raise exception 'Clé de commande invalide.';
+  end if;
+
+  if p_orders is null
+     or jsonb_typeof(p_orders) <> 'array'
+     or jsonb_array_length(p_orders) < 1
+     or jsonb_array_length(p_orders) > 10 then
+    raise exception 'Le panier doit contenir entre 1 et 10 boutiques.';
+  end if;
+
+  if coalesce((select value from public.app_settings where key='online_pay'),'off') <> 'on' then
+    raise exception 'Le paiement central VAlex est temporairement indisponible.';
+  end if;
+
+  select mode into v_environment
+  from public.payment_providers
+  where code=p_provider and active=true;
+
+  if v_environment is null or v_environment not in ('test','live') then
+    raise exception 'Le paiement Kobara n’est pas encore activé.';
+  end if;
+
+  if exists(select 1 from public.profiles where id=me and is_blocked) then
+    raise exception 'Ce compte ne peut pas passer de commande.';
+  end if;
+
+  v_hash := md5(p_orders::text);
+
+  select * into v_existing
+  from public.checkout_groups
+  where buyer_id=me and idempotency_key=trim(p_idempotency_key)
+  for update;
+
+  if v_existing.id is not null then
+    if v_existing.provider <> p_provider
+       or v_existing.method <> p_method
+       or v_existing.environment <> v_environment
+       or coalesce(v_existing.metadata->>'cart_hash','') <> v_hash then
+      raise exception 'Cette clé a déjà été utilisée pour un autre panier.';
+    end if;
+
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'order_id',o.id,
+      'order_number',o.number,
+      'shop_id',o.shop_id,
+      'shop_name',s.name,
+      'total_cents',o.total_cents,
+      'status',o.status
+    ) order by o.created_at,o.id),'[]'::jsonb),
+    coalesce(sum(o.total_cents),0)
+    into v_orders,v_total
+    from public.checkout_group_orders c
+    join public.orders o on o.id=c.order_id
+    join public.shops s on s.id=o.shop_id
+    where c.checkout_group_id=v_existing.id;
+
+    return jsonb_build_object(
+      'checkout_group_id',v_existing.id,
+      'amount_cents',v_existing.amount_cents,
+      'status',v_existing.status,
+      'expires_at',v_existing.expires_at,
+      'environment',v_existing.environment,
+      'method',v_existing.method,
+      'orders',v_orders,
+      'reused',true
+    );
+  end if;
+
+  -- Prevent duplicate shops and duplicate variants within each shop payload.
+  if (
+    select count(*) from (
+      select value->>'shop_id' as shop_id
+      from jsonb_array_elements(p_orders)
+      group by value->>'shop_id'
+    ) q
+  ) <> jsonb_array_length(p_orders) then
+    raise exception 'Une boutique apparaît plusieurs fois dans le panier.';
+  end if;
+
+  for v_entry in
+    select value from jsonb_array_elements(p_orders)
+  loop
+    v_count := v_count + 1;
+
+    if jsonb_typeof(v_entry) <> 'object' then
+      raise exception 'Une ligne de commande est invalide.';
+    end if;
+
+    v_shop := nullif(trim(v_entry->>'shop_id'),'')::uuid;
+    v_items := v_entry->'items';
+    v_pickup := coalesce((v_entry->>'pickup')::boolean,false);
+    v_relay := nullif(trim(v_entry->>'relay_id'),'')::uuid;
+    v_note := nullif(trim(v_entry->>'note'),'');
+
+    if v_shop is null then
+      raise exception 'Une boutique du panier est manquante.';
+    end if;
+
+    if jsonb_typeof(v_items) <> 'array'
+       or jsonb_array_length(v_items) < 1
+       or jsonb_array_length(v_items) > 100 then
+      raise exception 'La liste des articles d’une boutique est invalide.';
+    end if;
+
+    if (
+      select count(*) from (
+        select value->>'variant_id' as variant_id
+        from jsonb_array_elements(v_items)
+        group by value->>'variant_id'
+      ) q
+    ) <> jsonb_array_length(v_items) then
+      raise exception 'Un article apparaît plusieurs fois dans une même boutique.';
+    end if;
+
+    -- The legacy order function is only called from this transaction.
+    select * into v_order
+    from public.place_order(
+      v_shop,
+      v_items,
+      case when v_pickup then null else p_address end,
+      'online',
+      null,
+      v_note,
+      v_pickup
+    );
+
+    if v_order.order_id is null then
+      raise exception 'La commande d’une boutique n’a pas pu être créée.';
+    end if;
+
+    if v_relay is not null then
+      if v_pickup then
+        raise exception 'Choisissez soit le retrait, soit un relais VAlex.';
+      end if;
+      perform public.order_use_relay(v_order.order_id,v_relay);
+    end if;
+
+    v_order_ids := array_append(v_order_ids,v_order.order_id);
+    v_shop_ids := array_append(v_shop_ids,v_shop);
+  end loop;
+
+  if cardinality(v_order_ids) <> jsonb_array_length(p_orders) then
+    raise exception 'Toutes les commandes du panier n’ont pas été créées.';
+  end if;
+
+  -- This creates one single checkout for all shop orders. If this call fails,
+  -- Postgres rolls back every order, stock change and relay update above.
+  select * into v_group
+  from public.checkout_group_create_v2(
+    v_order_ids,
+    p_method,
+    trim(p_idempotency_key),
+    p_provider
+  );
+
+  update public.checkout_groups
+  set metadata=coalesce(metadata,'{}'::jsonb) ||
+    jsonb_build_object(
+      'cart_hash',v_hash,
+      'shop_count',cardinality(v_shop_ids),
+      'order_count',cardinality(v_order_ids)
+    ),
+    updated_at=now()
+  where id=v_group.checkout_group_id;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'order_id',o.id,
+    'order_number',o.number,
+    'shop_id',o.shop_id,
+    'shop_name',s.name,
+    'total_cents',o.total_cents,
+    'status',o.status
+  ) order by o.created_at,o.id),'[]'::jsonb),
+  coalesce(sum(o.total_cents),0)
+  into v_orders,v_total
+  from public.checkout_group_orders c
+  join public.orders o on o.id=c.order_id
+  join public.shops s on s.id=o.shop_id
+  where c.checkout_group_id=v_group.checkout_group_id;
+
+  if v_total <> v_group.amount_cents then
+    raise exception 'Le total groupé ne correspond pas aux commandes.';
+  end if;
+
+  return jsonb_build_object(
+    'checkout_group_id',v_group.checkout_group_id,
+    'amount_cents',v_group.amount_cents,
+    'status',v_group.status,
+    'expires_at',v_group.expires_at,
+    'environment',v_environment,
+    'method',p_method,
+    'orders',v_orders,
+    'reused',false
+  );
+end;
+$function$
+
 COMMIT;

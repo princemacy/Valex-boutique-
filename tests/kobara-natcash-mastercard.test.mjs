@@ -86,6 +86,10 @@ test("signed card settlement verifies quote, currency, exchange rate, processor 
 
 test("NatCash group checkout receives its own buyer-owned receipt after signed settlement", () => {
   assert.match(migration, /p_method not in \(''moncash'',''natcash''\)/);
+  assert.match(migration, /CREATE OR REPLACE FUNCTION public\.checkout_group_create_v2/);
+  assert.match(migration, /CREATE OR REPLACE FUNCTION public\.checkout_place_order_group_v2/);
+  assert.ok(migration.includes("p_provider='tranzak' and p_method<>'moncash'"));
+  assert.doesNotMatch(migration, /p_provider='kobara' and p_method<>'moncash'/);
   assert.match(migration, /public\.checkout_group_settle_with_receipt/);
   assert.match(migration, /g\.method<>'natcash'/);
   assert.match(migration, /'payment_channel','NatCash'/);

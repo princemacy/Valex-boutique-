@@ -707,8 +707,12 @@ BEGIN
   END IF;
 
   IF position('p_method not in (''moncash'',''natcash'')' IN v_create) = 0
-     OR position('p_method not in (''moncash'',''natcash'')' IN v_place) = 0 THEN
-    RAISE EXCEPTION 'Checkout creation no longer validates the local payment methods.';
+     OR position('p_method not in (''moncash'',''natcash'')' IN v_place) = 0
+     OR position('p_provider=''kobara'' and p_method<>''moncash''' IN v_create) > 0
+     OR position('p_provider=''kobara'' and p_method<>''moncash''' IN v_place) > 0
+     OR position('p_provider=''tranzak'' and p_method<>''moncash''' IN v_create) = 0
+     OR position('p_provider=''tranzak'' and p_method<>''moncash''' IN v_place) = 0 THEN
+    RAISE EXCEPTION 'Checkout methods must allow Kobara NatCash while preserving Tranzak MonCash only.';
   END IF;
 
   IF to_regprocedure('public.checkout_group_settle_with_receipt(uuid,text,text,text,text,text,text,text,bigint,bigint,bigint)') IS NULL
