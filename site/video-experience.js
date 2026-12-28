@@ -14,6 +14,82 @@
   const IDB_NAME = "valex-video-drafts-v1";
   const IDB_STORE = "files";
   const TAB_KEY = "valex-video-library-tab";
+  const VIDEO_LIBRARY_LOAD_TIMEOUT_MS = 12000;
+  const VIDEO_MANUAL_RETRY_TIMEOUT_MS = 135000;
+  const videoManualRetryInFlight = new Set();
+  function withLibraryDeadline(promise) {
+    let timeoutId = null;
+    const timeout = new Promise((_, reject) => { timeoutId = window.setTimeout(() => { const error = new Error("La bibliothèque vidéo met trop de temps à répondre."); error.code = "library_timeout"; reject(error); }, VIDEO_LIBRARY_LOAD_TIMEOUT_MS); });
+    return Promise.race([Promise.resolve(promise), timeout]).finally(() => { if (timeoutId !== null) window.clearTimeout(timeoutId); });
+  }
+  function videoMimeForFile(file) {
+    const types = { "video/mp4": "video/mp4", "video/webm": "video/webm", "video/quicktime": "video/quicktime" };
+    const exts = { mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime" };
+    const type = String(file && file.type || "").toLowerCase().split(";")[0].trim();
+    const ext = String(file && file.name || "").toLowerCase().split(".").pop();
+    return types[type] || exts[ext] || "";
+  }
+  async function retryVideoPost(postId, draftOverride) {
+    const id = String(postId || ""), state = APP.getState(), ownerId = state && state.user && state.user.id;
+    if (!ownerId) throw new Error("Connectez-vous pour reprendre cette vidéo.");
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Référence de vidéo invalide.");
+    if (videoManualRetryInFlight.has(id)) return { code: "retry_in_progress" };
+    videoManualRetryInFlight.add(id);
+    try {
+      const { data: post, error: postError } = await getSupabase().from("video_posts").select("id,user_id,moderation_status,moderation_categories").eq("id", id).eq("user_id", ownerId).maybeSingle();
+      if (postError) throw postError;
+      if (!post) throw new Error("Cette vidéo n’est pas accessible dans votre compte.");
+      const technicalReview = post.moderation_status === "quarantined" && Array.isArray(post.moderation_categories) && post.moderation_categories.includes("technical_review");
+      if (post.moderation_status !== "pending" && !technicalReview) return { code: "post_not_retryable", status: post.moderation_status };
+      if (typeof window.VAlexVideoUploadStatus !== "function") throw new Error("La vérification du stockage vidéo n’est pas disponible. Rechargez la page.");
+      let uploadState = await window.VAlexVideoUploadStatus(id);
+      if (!uploadState.uploaded) {
+        let draft = draftOverride || null;
+        if (!draft && window.VAlexVideoDraftStore && typeof window.VAlexVideoDraftStore.get === "function") { try { draft = await window.VAlexVideoDraftStore.get(id); } catch (draftError) { console.warn("[VAlex] lecture de la copie locale de reprise", draftError); } }
+        const validDraft = draft && draft.userId === ownerId && String(draft.serverPostId || "") === id && draft.file && typeof draft.file.size === "number";
+        if (!validDraft) return { code: "upload_missing", contentType: uploadState.contentType, reason: "Le fichier original n’est pas encore reçu par le stockage sécurisé. Choisissez-le pour reprendre le même envoi." };
+        const expectedMime = String(uploadState.contentType || draft.mimeType || "").toLowerCase();
+        if (!expectedMime || videoMimeForFile(draft.file) !== expectedMime) throw new Error("Le fichier conservé ne correspond pas au format attendu. Choisissez le fichier original.");
+        if (draft.file.size <= 0 || draft.file.size > 30 * 1024 * 1024) throw new Error("Le fichier vidéo doit faire entre 1 octet et 30 Mo.");
+        if (typeof window.VAlexVideoUploadWithProgress !== "function") throw new Error("Le module de transfert vidéo n’est pas disponible. Rechargez la page.");
+        await window.VAlexVideoUploadWithProgress(draft.file, "post", id, { mimeType: expectedMime });
+        uploadState = await window.VAlexVideoUploadStatus(id);
+        if (!uploadState.uploaded) throw new Error("Le serveur n’a pas confirmé la réception du fichier. La copie locale est conservée.");
+      }
+      try { if (window.VAlexVideoDraftStore) await window.VAlexVideoDraftStore.remove(id); } catch (draftError) { console.warn("[VAlex] nettoyage de la copie vidéo déjà reçue", draftError); }
+      let timer = null;
+      try {
+        const invocation = await Promise.race([getSupabase().functions.invoke("valex-auto-moderate", { body: { postId: id } }), new Promise((_, reject) => { timer = window.setTimeout(() => reject(new Error("Le contrôle vidéo prend plus de temps que prévu. Le fichier reste privé.")), VIDEO_MANUAL_RETRY_TIMEOUT_MS); })]);
+        if (invocation.error) throw invocation.error;
+        return invocation.data || { status: "quarantined", reason: "Le serveur n’a pas renvoyé le résultat du contrôle." };
+      } finally { if (timer !== null) window.clearTimeout(timer); }
+    } finally { videoManualRetryInFlight.delete(id); }
+  }
+  function attachRecoveryFilePicker(postId, expectedMime, sourceButton, tab) {
+    const tile = sourceButton && sourceButton.closest(".video-library__tile");
+    if (!tile || tile.querySelector("[data-vl-recovery-for]")) return;
+    const choose = document.createElement("button"); choose.type = "button"; choose.className = "video-library__retry video-library__retry-file";
+    choose.dataset.vlRecoveryFor = String(postId); choose.textContent = "Choisir le fichier original";
+    choose.setAttribute("aria-label", "Choisir le fichier original pour reprendre cette vidéo");
+    choose.addEventListener("click", () => {
+      const input = document.createElement("input"); input.type = "file"; input.accept = "video/mp4,video/webm,video/quicktime,.mov"; input.hidden = true;
+      input.addEventListener("change", async () => {
+        const file = input.files && input.files[0]; input.remove(); if (!file) return;
+        if (!expectedMime || videoMimeForFile(file) !== expectedMime) return toast("Choisissez le fichier original au même format que la publication.");
+        if (file.size <= 0 || file.size > 30 * 1024 * 1024) return toast("Le fichier doit faire entre 1 octet et 30 Mo.");
+        choose.disabled = true; choose.textContent = "Transfert…";
+        try {
+          const state = APP.getState(), userId = state && state.user && state.user.id;
+          const result = await retryVideoPost(postId, { userId, serverPostId: String(postId), mimeType: expectedMime, file });
+          toast(result && (result.status === "published" || result.published) ? "Votre vidéo a été approuvée et publiée." : String(result && result.reason || "Le fichier est reçu. Le contrôle vidéo continue en privé."));
+          await V.feed(tab || "waiting");
+        } catch (error) { console.warn("[VAlex] reprise du fichier vidéo original", error); toast(String(error && error.message || "Impossible de reprendre ce fichier pour le moment.")); choose.disabled = false; choose.textContent = "Choisir le fichier original"; }
+      }, { once: true });
+      input.addEventListener("cancel", () => input.remove(), { once: true });
+      document.body.appendChild(input); input.click();
+    });
+    tile.appendChild(choose);
+  }
   const SELECT = (selector, root = document) => root.querySelector(selector);
   const SELECT_ALL = (selector, root = document) => Array.from(root.querySelectorAll(selector));
   const toText = (value) => String(value == null ? "" : value);
@@ -332,28 +408,34 @@
     });
 
     const ownerId = S.user.id;
-    const [ownResult, likedResult, savedResult] = await Promise.all([
-      getSupabase().from("video_posts").select("id,user_id,title,caption,category,views,created_at,moderation_status,moderation_categories,storage_path")
-        .eq("user_id", ownerId).order("created_at", { ascending: false }).limit(100),
-      getSupabase().from("video_post_likes").select("post_id,created_at")
-        .eq("user_id", ownerId).order("created_at", { ascending: false }).limit(100),
-      getSupabase().from("video_post_saves").select("post_id,created_at")
-        .eq("user_id", ownerId).order("created_at", { ascending: false }).limit(100)
-    ]);
+    const emptyResult = { data: [], error: null };
+    let ownResult = emptyResult, likedResult = emptyResult, savedResult = emptyResult;
+    try {
+      [ownResult, likedResult, savedResult] = await withLibraryDeadline(Promise.all([
+        activeTab === "published" || activeTab === "waiting" ? getSupabase().from("video_posts").select("id,user_id,title,caption,category,views,created_at,moderation_status,moderation_categories,storage_path").eq("user_id", ownerId).order("created_at", { ascending: false }).limit(100) : Promise.resolve(emptyResult),
+        activeTab === "liked" ? getSupabase().from("video_post_likes").select("post_id,created_at").eq("user_id", ownerId).order("created_at", { ascending: false }).limit(100) : Promise.resolve(emptyResult),
+        activeTab === "saved" ? getSupabase().from("video_post_saves").select("post_id,created_at").eq("user_id", ownerId).order("created_at", { ascending: false }).limit(100) : Promise.resolve(emptyResult)
+      ]));
+    } catch (error) {
+      if (location.hash !== routeToken || !content?.isConnected) return;
+      console.warn("[VAlex] délai ou erreur de chargement de la bibliothèque vidéo", error);
+      content.innerHTML = '<div class="video-library__empty"><h3>Votre bibliothèque ne répond pas</h3><p>Vos vidéos n’ont pas été supprimées. Vérifiez votre connexion puis réessayez.</p><button class="btn btn--mango" id="videoLibraryRetry">Réessayer</button></div>';
+      SELECT("#videoLibraryRetry")?.addEventListener("click", () => V.feed(activeTab));
+      return;
+    }
     if (location.hash !== routeToken || !content?.isConnected) return;
     if (ownResult.error || likedResult.error || savedResult.error) {
       console.warn("[VAlex] bibliothèque vidéo", ownResult.error || likedResult.error || savedResult.error);
-      content.innerHTML = '<div class="video-library__empty"><h3>Impossible de charger votre bibliothèque</h3><p>Vos vidéos n’ont pas été supprimées. Vérifiez votre connexion puis réessayez.</p><button class="btn btn--mango" id="videoLibraryRetry">Réessayer</button></div>';
-      SELECT("#videoLibraryRetry")?.addEventListener("click", () => V.feed("mes-videos"));
+      content.innerHTML = '<div class="video-library__empty"><h3>Impossible de charger cette catégorie</h3><p>Vos vidéos n’ont pas été supprimées. Réessayez sans quitter votre bibliothèque.</p><button class="btn btn--mango" id="videoLibraryRetry">Réessayer</button></div>';
+      SELECT("#videoLibraryRetry")?.addEventListener("click", () => V.feed(activeTab));
       return;
     }
-
     const ownPosts = ownResult.data || [];
     const likedIds = (likedResult.data || []).map((row) => row.post_id);
     const savedIds = (savedResult.data || []).map((row) => row.post_id);
     let rows = [];
     if (activeTab === "published") rows = ownPosts.filter((post) => post.moderation_status === "published");
-    else if (activeTab === "waiting") rows = ownPosts.filter((post) => post.moderation_status !== "published");
+    else if (activeTab === "waiting") rows = ownPosts.filter((post) => ["pending", "quarantined", "rejected"].includes(post.moderation_status));
     else if (activeTab === "drafts") {
       try {
         rows = (await window.VAlexVideoDraftStore.list()).filter((draft) => draft.userId === ownerId)
@@ -384,11 +466,13 @@
     const publishedRows = rows.filter((row) => row.moderation_status === "published" && row.id);
     let publicUrls = {};
     if (publishedRows.length) {
-      const { data, error } = await getSupabase().functions.invoke("valex-public-video-url", {
-        body: { postIds: publishedRows.slice(0, 100).map((row) => row.id) }
-      });
-      if (!error && data && data.urls) publicUrls = data.urls;
-      else console.warn("[VAlex] aperçus de la bibliothèque vidéo", error);
+      try {
+        const { data, error } = await withLibraryDeadline(getSupabase().functions.invoke("valex-public-video-url", {
+          body: { postIds: publishedRows.slice(0, 100).map((row) => row.id) }
+        }));
+        if (!error && data && data.urls) publicUrls = data.urls;
+        else console.warn("[VAlex] aperçus de la bibliothèque vidéo", error);
+      } catch (error) { console.warn("[VAlex] délai des aperçus de la bibliothèque vidéo", error); }
     }
 
     const oldUrls = window.__VALEX_VIDEO_LIBRARY_URLS__ || [];
@@ -407,22 +491,32 @@
 
     content.innerHTML = rows.length ? '<div class="video-library__grid">' + rows.map((row) => {
       const isDraft = activeTab === "drafts";
-      const status = isDraft ? "Brouillon" :
-        row.moderation_status === "pending" ? "En attente" :
-        row.moderation_status === "quarantined" ? "Contrôle complémentaire" :
+      const technicalReview = Array.isArray(row.moderation_categories) && row.moderation_categories.includes("technical_review");
+      const status = isDraft ? (row.serverPostId ? "Envoi à reprendre" : "Brouillon") :
+        row.moderation_status === "pending" ? "Analyse en attente" :
+        row.moderation_status === "quarantined" ? (technicalReview ? "Vérification technique" : "Vérification complémentaire") :
         row.moderation_status === "rejected" ? "Refusée" : "";
+      const note = isDraft ? (row.serverPostId ? "Le fichier original est conservé sur cet appareil. Reprenez le transfert pour continuer." : "") :
+        row.moderation_status === "pending" ? "Votre vidéo reste privée pendant son analyse." :
+        row.moderation_status === "quarantined" && technicalReview ? "Un incident technique a interrompu le contrôle. Vous pouvez reprendre l’envoi." :
+        row.moderation_status === "quarantined" ? "Votre vidéo reste privée pendant une vérification complémentaire." :
+        row.moderation_status === "rejected" ? "Cette vidéo n’a pas été approuvée." : "";
+      const canRetry = !isDraft && (row.moderation_status === "pending" || (row.moderation_status === "quarantined" && technicalReview));
       const url = isDraft ? draftUrls.get(row.id) : publicUrls[row.id];
       const preview = url
         ? '<video muted playsinline preload="metadata" data-vl-preview src="' + escapeHtml(url) + '"></video>'
         : '<div class="video-library__placeholder"><span>▶</span></div>';
       const action = isDraft
-        ? '<button type="button" class="video-library__open" data-vl-draft="' + escapeHtml(row.id) + '" aria-label="Reprendre le brouillon"></button>'
+        ? '<button type="button" class="video-library__open" data-vl-draft="' + escapeHtml(row.id) + '" aria-label="' + (row.serverPostId ? "Reprendre le transfert" : "Reprendre le brouillon") + '"></button>'
         : row.moderation_status === "published"
           ? '<button type="button" class="video-library__open" data-vl-open="' + escapeHtml(row.id) + '" aria-label="Voir la vidéo"></button>'
-          : '<button type="button" class="video-library__open" data-vl-status="' + escapeHtml(row.id) + '" aria-label="État de la vidéo"></button>';
+          : canRetry
+            ? '<button type="button" class="video-library__open" data-vl-retry="' + escapeHtml(row.id) + '" aria-label="Reprendre le contrôle vidéo"></button>'
+            : '<button type="button" class="video-library__open" data-vl-status="' + escapeHtml(row.id) + '" aria-label="État de la vidéo"></button>';
       return '<article class="video-library__tile">' + preview + action +
         (status ? '<span class="video-library__status">' + escapeHtml(status) + '</span>' : '') +
-        '<span class="video-library__views">◉ ' + (isDraft ? "Brouillon" : Number(row.views || 0).toLocaleString("fr-FR") + (Number(row.views) > 1 ? " vues" : " vue")) + '</span>' +
+        (note ? '<span class="video-library__note">' + escapeHtml(note) + '</span>' : '') +
+        '<span class="video-library__views>◉ ' + (isDraft ? "Brouillon" : Number(row.views || 0).toLocaleString("fr-FR") + (Number(row.views) > 1 ? " vues" : " vue")) + '</span>' +
         '<span class="video-library__title">' + escapeHtml(row.title || row.fileName || "Vidéo sans titre") + '</span></article>';
     }).join("") + '</div>'
       : '<div class="video-library__empty"><h3>' +
@@ -449,13 +543,29 @@
       button.addEventListener("click", async () => {
         try {
           const draft = await window.VAlexVideoDraftStore.get(button.dataset.vlDraft);
-          if (!draft || draft.userId !== S.user.id || !draft.file) return toast("Le fichier du brouillon n’est plus disponible sur cet appareil.");
-          window.__VALEX_VIDEO_DRAFT_RESTORE__ = draft;
-          publishVideo();
-        } catch (error) {
-          console.warn("[VAlex] reprise brouillon", error);
-          toast("Impossible d’ouvrir ce brouillon. Le fichier n’a pas été supprimé.");
-        }
+          if (!draft || draft.userId !== S.user.id) return toast("Ce brouillon n’est pas disponible dans ce compte.");
+          if (draft.serverPostId) {
+            const result = await retryVideoPost(draft.serverPostId, draft);
+            if (result && result.code === "upload_missing") { attachRecoveryFilePicker(draft.serverPostId, result.contentType, button, "waiting"); toast(result.reason); return; }
+            toast(result && (result.status === "published" || result.published) ? "Votre vidéo a été approuvée et publiée." : String(result && result.reason || "La vidéo reste privée pendant le contrôle."));
+            await V.feed("waiting"); return;
+          }
+          if (!draft.file) return toast("Le fichier du brouillon n’est plus disponible sur cet appareil.");
+          window.__VALEX_VIDEO_DRAFT_RESTORE__ = draft; publishVideo();
+        } catch (error) { console.warn("[VAlex] reprise brouillon", error); toast(String(error && error.message || "Impossible d’ouvrir ce brouillon.")); }
+      });
+    });
+    SELECT_ALL("[data-vl-retry]", content).forEach((button) => {
+      button.addEventListener("click", async () => {
+        button.disabled = true; button.textContent = "Reprise…";
+        try {
+          const result = await retryVideoPost(button.dataset.vlRetry);
+          if (result && result.code === "upload_missing") { attachRecoveryFilePicker(button.dataset.vlRetry, result.contentType, button, activeTab); toast(result.reason); return; }
+          if (result && (result.status === "published" || result.published)) toast("Votre vidéo a été approuvée et publiée.");
+          else if (result && result.code === "retry_in_progress") toast("Le contrôle de cette vidéo est déjà en cours.");
+          else toast(String(result && result.reason || "Le contrôle vidéo a été relancé. La vidéo reste privée pendant la vérification."));
+          await V.feed(activeTab);
+        } catch (error) { console.warn("[VAlex] reprise modération vidéo", error); toast(String(error && error.message || "Impossible de relancer le contrôle vidéo.")); button.disabled = false; button.textContent = "Reprise…"; }
       });
     });
     SELECT_ALL("[data-vl-status]", content).forEach((button) => {
