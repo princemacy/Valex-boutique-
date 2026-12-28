@@ -7,6 +7,11 @@ DECLARE
   v_newer_message bigint;
   v_due timestamptz;
   v_claim record;
+  v_sender_device uuid := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  v_bob_device_one uuid := 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  v_bob_device_two uuid := 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+  v_bob_device_three uuid := 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+  v_nina_device uuid := 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 BEGIN
   INSERT INTO public.chat_threads(kind, created_by, title)
   VALUES ('group', '11111111-1111-4111-8111-111111111111', 'Retention CI')
@@ -18,13 +23,26 @@ BEGIN
     (v_thread, '22222222-2222-4222-8222-222222222222', now()),
     (v_thread, '33333333-3333-4333-8333-333333333333', now());
 
+  -- Register one sender installation, two existing Bob installations, and Nina.
   PERFORM set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
-  INSERT INTO public.chat_messages(thread_id, sender_id, kind, body)
-  VALUES (v_thread, '11111111-1111-4111-8111-111111111111', 'text', 'OLDER_PRIVATE_RETENTION_CONTENT')
+  PERFORM public.chat_register_device(v_thread, v_sender_device);
+
+  PERFORM set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222222', false);
+  PERFORM public.chat_register_device(v_thread, v_bob_device_one);
+  PERFORM public.chat_register_device(v_thread, v_bob_device_two);
+
+  PERFORM set_config('request.jwt.claim.sub', '33333333-3333-4333-8333-333333333333', false);
+  PERFORM public.chat_register_device(v_thread, v_nina_device);
+
+  PERFORM set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
+  INSERT INTO public.chat_messages(thread_id, sender_id, sender_device_id, kind, body)
+  VALUES (v_thread, '11111111-1111-4111-8111-111111111111', v_sender_device,
+          'text', 'OLDER_PRIVATE_RETENTION_CONTENT')
   RETURNING id INTO v_older_message;
 
-  INSERT INTO public.chat_messages(thread_id, sender_id, kind, body)
-  VALUES (v_thread, '11111111-1111-4111-8111-111111111111', 'text', 'NEWER_PRIVATE_RETENTION_CONTENT')
+  INSERT INTO public.chat_messages(thread_id, sender_id, sender_device_id, kind, body)
+  VALUES (v_thread, '11111111-1111-4111-8111-111111111111', v_sender_device,
+          'text', 'NEWER_PRIVATE_RETENTION_CONTENT')
   RETURNING id INTO v_newer_message;
 
   INSERT INTO public.chat_reports(reporter_id, reported_user_id, message_id, thread_id, reason, details)
@@ -43,89 +61,92 @@ BEGIN
     RAISE EXCEPTION 'La notification ne doit pas contenir le texte du message.';
   END IF;
 
-  -- Bob reads only the newer bubble first. The older bubble must stay unread,
-  -- and the read cursor must not jump over it.
-  PERFORM set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222222', false);
-  PERFORM public.chat_confirm_local_read(v_thread, ARRAY[v_newer_message]::bigint[]);
+  IF (SELECT count(*) FROM private.chat_message_device_receipts
+      WHERE message_id = v_newer_message AND device_role = 'recipient') <> 3 THEN
+    RAISE EXCEPTION 'Les appareils connus de chaque destinataire doivent être ciblés séparément.';
+  END IF;
 
+  -- Bob's first installation reads the newer message, but his second device
+  -- and Nina still need their own local save and read confirmations.
+  PERFORM set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222222', false);
+  PERFORM public.chat_confirm_local_read(v_thread, ARRAY[v_newer_message]::bigint[], v_bob_device_one);
   IF (SELECT last_read_message_id FROM public.chat_members
       WHERE thread_id = v_thread AND user_id = '22222222-2222-4222-8222-222222222222') <> 0 THEN
     RAISE EXCEPTION 'La lecture du message récent ne doit pas sauter le message ancien non lu.';
   END IF;
-  IF EXISTS (
-    SELECT 1 FROM public.chat_messages
-    WHERE id IN (v_older_message, v_newer_message) AND purge_after IS NOT NULL
-  ) THEN
-    RAISE EXCEPTION 'Le délai ne doit pas démarrer avant la confirmation de tous les destinataires.';
-  END IF;
 
-  -- Nina also reads only the newer message. Its own 60-minute timer may start,
-  -- even though the older message remains unread.
+  PERFORM public.chat_confirm_local_read(v_thread, ARRAY[v_newer_message]::bigint[], v_bob_device_two);
   PERFORM set_config('request.jwt.claim.sub', '33333333-3333-4333-8333-333333333333', false);
-  PERFORM public.chat_confirm_local_read(v_thread, ARRAY[v_newer_message]::bigint[]);
+  PERFORM public.chat_confirm_local_read(v_thread, ARRAY[v_newer_message]::bigint[], v_nina_device);
 
-  SELECT purge_after INTO v_due
-  FROM public.chat_messages WHERE id = v_newer_message;
-  IF v_due IS NOT NULL THEN
-    RAISE EXCEPTION 'La lecture des destinataires ne suffit pas : la copie locale de l’expéditeur doit aussi être confirmée.';
+  IF (SELECT purge_after FROM public.chat_messages WHERE id = v_newer_message) IS NOT NULL THEN
+    RAISE EXCEPTION 'Le délai ne doit pas démarrer avant la copie locale de l’expéditeur.';
   END IF;
 
-  -- The sender has a local copy as well. This acknowledgement records storage,
-  -- not a recipient read, so it must not change the 60-minute read timestamp.
+  -- The sender's own device stores its local copy. This is not a recipient read.
   PERFORM set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
-  PERFORM public.chat_confirm_local_read(v_thread, ARRAY[v_older_message, v_newer_message]::bigint[]);
+  PERFORM public.chat_confirm_local_read(v_thread, ARRAY[v_older_message, v_newer_message]::bigint[], v_sender_device);
 
   SELECT purge_after INTO v_due
   FROM public.chat_messages WHERE id = v_newer_message;
   IF v_due IS NULL THEN
-    RAISE EXCEPTION 'Le délai du message récent doit démarrer après les lectures et la copie locale de l’expéditeur.';
+    RAISE EXCEPTION 'Le délai du nouveau message doit démarrer après les accusés de chaque appareil destinataire et la copie locale de l’expéditeur.';
   END IF;
   IF (SELECT purge_after FROM public.chat_messages WHERE id = v_older_message) IS NOT NULL THEN
     RAISE EXCEPTION 'Un message ancien non lu doit rester sur le serveur.';
   END IF;
-  IF (SELECT last_read_message_id FROM public.chat_members
-      WHERE thread_id = v_thread AND user_id = '33333333-3333-4333-8333-333333333333') <> 0 THEN
-    RAISE EXCEPTION 'Le curseur de Nina ne doit pas sauter le message ancien non lu.';
-  END IF;
 
-  -- Reading the older message later must advance through the already-read newer
-  -- message, for both recipients, and start the older message timer.
+  -- A third Bob installation registers while the 60-minute grace period is
+  -- running. Its new receipt must cancel the pending purge until this device
+  -- has also saved and read the message.
   PERFORM set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222222', false);
-  PERFORM public.chat_confirm_local_read(v_thread, ARRAY[v_older_message]::bigint[]);
-  IF (SELECT last_read_message_id FROM public.chat_members
-      WHERE thread_id = v_thread AND user_id = '22222222-2222-4222-8222-222222222222') <> v_newer_message THEN
-    RAISE EXCEPTION 'Le curseur doit avancer sur les messages plus récents déjà lus après le comblement du trou.';
+  PERFORM public.chat_register_device(v_thread, v_bob_device_three);
+
+  IF (SELECT purge_after FROM public.chat_messages WHERE id = v_newer_message) IS NOT NULL THEN
+    RAISE EXCEPTION 'Un nouvel appareil doit suspendre la purge avant l’échéance.';
   END IF;
 
+  PERFORM public.chat_confirm_local_read(v_thread, ARRAY[v_newer_message]::bigint[], v_bob_device_three);
+  SELECT purge_after INTO v_due
+  FROM public.chat_messages WHERE id = v_newer_message;
+  IF v_due IS NULL THEN
+    RAISE EXCEPTION 'Le délai doit redémarrer après la lecture du nouvel appareil.';
+  END IF;
+
+  -- The oldest message remains on the server until every registered recipient
+  -- device has independently saved and read it.
+  PERFORM public.chat_confirm_local_read(v_thread, ARRAY[v_older_message]::bigint[], v_bob_device_one);
+  IF (SELECT purge_after FROM public.chat_messages WHERE id = v_older_message) IS NOT NULL THEN
+    RAISE EXCEPTION 'La lecture sur un seul appareil ne doit pas supprimer le message.';
+  END IF;
+
+  PERFORM public.chat_confirm_local_read(v_thread, ARRAY[v_older_message]::bigint[], v_bob_device_two);
+  PERFORM public.chat_confirm_local_read(v_thread, ARRAY[v_older_message]::bigint[], v_bob_device_three);
   PERFORM set_config('request.jwt.claim.sub', '33333333-3333-4333-8333-333333333333', false);
-  PERFORM public.chat_confirm_local_read(v_thread, ARRAY[v_older_message]::bigint[]);
+  PERFORM public.chat_confirm_local_read(v_thread, ARRAY[v_older_message]::bigint[], v_nina_device);
+
   IF (SELECT last_read_message_id FROM public.chat_members
       WHERE thread_id = v_thread AND user_id = '33333333-3333-4333-8333-333333333333') <> v_newer_message THEN
-    RAISE EXCEPTION 'Le curseur de Nina doit avancer après lecture de son message ancien.';
+    RAISE EXCEPTION 'Le curseur de Nina doit avancer après lecture du message ancien.';
   END IF;
 
   IF NOT EXISTS (
-    SELECT 1 FROM public.chat_message_local_saves
+    SELECT 1 FROM private.chat_message_device_receipts
     WHERE message_id = v_older_message
       AND user_id = '11111111-1111-4111-8111-111111111111'
+      AND device_role = 'sender'
       AND saved_at IS NOT NULL
       AND read_at IS NULL
   ) THEN
-    RAISE EXCEPTION 'La copie locale de l’expéditeur doit être conservée sans la compter comme une lecture destinataire.';
+    RAISE EXCEPTION 'La copie locale de l’expéditeur doit être enregistrée sans être comptée comme une lecture.';
   END IF;
 
-  IF NOT EXISTS (
-    SELECT 1 FROM public.chat_message_local_saves
-    WHERE message_id = v_older_message
-      AND user_id = '22222222-2222-4222-8222-222222222222'
-      AND read_at IS NOT NULL
-  ) OR NOT EXISTS (
-    SELECT 1 FROM public.chat_message_local_saves
-    WHERE message_id = v_older_message
-      AND user_id = '33333333-3333-4333-8333-333333333333'
-      AND read_at IS NOT NULL
-  ) THEN
-    RAISE EXCEPTION 'Chaque destinataire doit avoir une preuve de sauvegarde locale et lecture.';
+  IF (SELECT count(*) FROM private.chat_message_device_receipts
+      WHERE message_id = v_older_message
+        AND device_role = 'recipient'
+        AND saved_at IS NOT NULL
+        AND read_at IS NOT NULL) <> 4 THEN
+    RAISE EXCEPTION 'Chaque appareil destinataire doit avoir sa propre preuve de sauvegarde locale et de lecture.';
   END IF;
 
   IF abs(extract(epoch from (
@@ -157,11 +178,9 @@ BEGIN
 
   IF EXISTS (
     SELECT 1 FROM public.chat_reports
-    WHERE details IS NOT NULL
-       OR message_id IS NOT NULL
-       
+    WHERE details IS NOT NULL OR message_id IS NOT NULL
   ) THEN
-    RAISE EXCEPTION 'Le signalement ne doit pas conserver le texte libre ni les références du message purgé.';
+    RAISE EXCEPTION 'Le signalement ne doit pas conserver le texte libre ni la référence du message purgé.';
   END IF;
 
   IF (SELECT last_message_id FROM public.chat_threads WHERE id = v_thread) IS NOT NULL
@@ -169,8 +188,11 @@ BEGIN
     RAISE EXCEPTION 'La boîte de réception ne doit garder aucun pointeur vers les messages supprimés.';
   END IF;
 
-  IF has_table_privilege('authenticated', 'public.chat_message_local_saves', 'SELECT') THEN
-    RAISE EXCEPTION 'Les reçus de cache local ne doivent pas être lisibles directement par un compte authentifié.';
+  IF has_table_privilege('authenticated', 'private.chat_message_device_receipts', 'SELECT') THEN
+    RAISE EXCEPTION 'Les reçus par appareil ne doivent pas être lisibles directement par un compte authentifié.';
+  END IF;
+  IF has_table_privilege('authenticated', 'private.chat_devices', 'SELECT') THEN
+    RAISE EXCEPTION 'Les appareils enregistrés ne doivent pas être lisibles directement par un compte authentifié.';
   END IF;
   IF NOT has_function_privilege('service_role', 'public.chat_retention_claim_due(integer)', 'EXECUTE') THEN
     RAISE EXCEPTION 'Le worker service_role doit pouvoir réclamer les suppressions.';
@@ -178,8 +200,15 @@ BEGIN
   IF has_function_privilege('authenticated', 'public.chat_retention_claim_due(integer)', 'EXECUTE') THEN
     RAISE EXCEPTION 'Un utilisateur authentifié ne doit pas pouvoir réclamer les suppressions.';
   END IF;
+  IF NOT has_function_privilege('authenticated', 'public.chat_register_device(uuid,uuid)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Un utilisateur doit pouvoir enregistrer son propre appareil.';
+  END IF;
+  IF has_function_privilege('anon', 'public.chat_register_device(uuid,uuid)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Un visiteur anonyme ne doit pas pouvoir enregistrer des appareils.';
+  END IF;
 END
 $retention$;
+
 DO $schedule$
 BEGIN
   IF NOT EXISTS (
