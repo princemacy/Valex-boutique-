@@ -163,3 +163,14 @@ test("les notes de modération sont échappées et la reprise est limitée au co
   assert.match(css, /\.video-library__retry/);
   assert.match(css, /\.video-library__note/);
 });
+
+test("tous les appels navigateur à la modération des publications exigent une confirmation R2", () => {
+  const js = read("site/video-experience.js");
+  assert.match(js, /installVideoModerationStorageGuard/);
+  assert.match(js, /functionsClient\.invoke\s*=|Object\.defineProperty\(functionsClient, "invoke"/);
+  assert.match(js, /functionName === "valex-auto-moderate"/);
+  assert.match(js, /window\.VAlexVideoUploadStatus\(id\)/);
+  assert.match(js, /video_upload_not_confirmed/);
+  assert.match(js, /video_upload_status_unavailable/);
+  assert.match(js, /clearRecoveryCooldown\(\)/);
+});
