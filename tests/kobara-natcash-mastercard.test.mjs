@@ -117,14 +117,25 @@ test("NatCash and card top-ups are rendered as detailed payment receipts", () =>
   assert.match(receipt, /exchange_rate_htg_per_usd/);
 });
 
-test("failed wallet top-ups remain historical and do not block the next recharge", () => {
+test("uncertain wallet top-ups remain recoverable until a signed provider event", () => {
   assert.ok(wallet.includes('.filter(x=>["created","pending","review"].includes(String(x.status)))'),
-    "only created, pending and review attempts block a new recharge");
+    "only active attempts block a new recharge");
   assert.ok(wallet.includes('st:["failed","expired"].includes(x.status)?"ko"'),
-    "failed or expired attempts remain visible as failed history, not pending");
-  assert.match(edge, /const timedOut=Number\.isFinite\(createdAt\)&&Date\.now\(\)-createdAt>=10\*60\*1000/);
+    "failed or expired attempts remain visible as failed history");
+  const statusStart=edge.indexOf("async function walletTopupStatus");
+  const statusEnd=edge.indexOf("async function adPaymentCreate",statusStart);
+  const status=edge.slice(statusStart,statusEnd);
+  assert.doesNotMatch(status,/Date\.now\(\).*10\*60\*1000/);
+  assert.match(status,/Pending\/review attempts[\s\S]*verified provider webhook/);
+  assert.match(edge,/customer:\{name:replayName,email:replayAuth\.user\.email,phone:replayPhone\}/);
+  assert.match(edge,/paymentResponseDetails\(raw\)/);
+  assert.match(edge,/paymentResponseDetails\(replayRaw\)/);
+  assert.match(edge,/provider_payment_id:paymentId/);
+  assert.match(wallet,/id="pending-resume"/);
+  assert.match(wallet,/topup_id:b\.topup_id/);
+  assert.match(wallet,/topup_id:pending\.id/);
+  assert.match(walletHtml,/buyer-wallet\.js\?v=20261228-natcash-session-recovery1/);
 });
-
 test("receipt and checkout modules are in the new PWA and Cloudflare Worker cache", () => {
   assert.match(sw, /valex-static-v117/);
   assert.match(sw, /\/checkout-payment-method\.js/);
