@@ -1397,7 +1397,11 @@ async function checkAmbassadorDraftAndValidation(browser) {
 }
 
 function readChatV2Module() {
-  return readFileSync(new URL("../site/chat-v2.js", import.meta.url), "utf8");
+  return readFileSync(new URL("../site/chat-v2.js", import.meta.url), "utf8")
+    .replace(
+      /^import \\{ getVAlexDeviceId \\} from "\\.\/device-id\\.mjs";\\s*/m,
+      'const getVAlexDeviceId = async () => "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";\\n'
+    );
 }
 
 async function checkChatV2ContactSearch(browser) {
@@ -1500,6 +1504,7 @@ async function checkChatV2ShopThreadCompatibility(browser) {
   const userId = "11111111-1111-4111-8111-111111111111";
   const threadId = "22222222-2222-4222-8222-222222222222";
   try {
+    await page.goto("https://127.0.0.1:8787/");
     await page.setContent('<!doctype html><html lang="fr"><head><meta charset="utf-8"></head><body></body></html>');
     await page.evaluate(async ({ moduleSource, userId, threadId }) => {
       const state = { inserted: [], rpcCalls: [], errors: [], queries: [], removed: false };
@@ -1585,12 +1590,10 @@ async function checkChatV2ShopThreadCompatibility(browser) {
               { user_id: "33333333-3333-4333-8333-333333333333", role: "owner", display_name: "Boutique Test", username: "boutique" }
             ], error: null };
           }
+          if (name === "chat_register_device") return { data: true, error: null };
           if (name === "chat_receipts") return { data: [], error: null };
           if (name === "chat_touch_presence") return { data: null, error: null };
-          if (name === "chat_confirm_local_read" ||
-              name === "chat_mark_delivered_until" || name === "chat_mark_read_until") {
-            return { data: null, error: { code: "PGRST202", message: "Function not found in the schema cache" } };
-          }
+          if (name === "chat_confirm_local_read") return { data: 1, error: null };
           return { data: null, error: { message: "Unexpected RPC: " + name } };
         },
         channel: () => ({
@@ -1641,14 +1644,17 @@ async function checkChatV2ShopThreadCompatibility(browser) {
     const state = await page.evaluate(() => ({
       inserted: window.__chatV2ShopSmoke.inserted[0],
       errors: window.__chatV2ShopSmoke.errors,
-      errors: window.__chatV2ShopSmoke.errors
+      deviceRegistrationCalls: window.__chatV2ShopSmoke.rpcCalls.filter((item) => item.name === "chat_register_device").length,
+      localReadCalls: window.__chatV2ShopSmoke.rpcCalls.filter((item) => item.name === "chat_confirm_local_read").length
     }));
     assert.equal(state.inserted.body, "Bonjour Boutique");
     assert.equal(state.inserted.sender_id, userId);
+    assert.match(state.inserted.sender_device_id, /^[0-9a-f-]{36}$/i);
+    assert.equal(state.deviceRegistrationCalls, 1, "l'appareil doit être enregistré avant de lire ou envoyer des messages");
+    assert.ok(state.localReadCalls >= 1, "la copie locale de l'expéditeur doit être confirmée après sauvegarde");
     assert.equal(Object.prototype.hasOwnProperty.call(state.inserted, "client_msg_id"), false,
       "l'insertion doit rester compatible avec le schéma live sans client_msg_id");
-    assert.deepEqual(state.errors, [], "l'ancien schéma ne doit pas bloquer le fil lorsque les RPC de lecture complémentaires sont absentes");
-    assert.deepEqual(state.errors, []);
+    assert.deepEqual(state.errors, [], "la compatibilité du schéma sans client_msg_id ne doit pas bloquer le fil");
     assert.equal(await page.locator("#vchat2Input").inputValue(), "",
       "le composeur est vidé après l'envoi réussi");
     await page.evaluate(() => window.dispatchEvent(new HashChangeEvent("hashchange")));
