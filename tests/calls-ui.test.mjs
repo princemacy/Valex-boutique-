@@ -68,6 +68,10 @@ test("media joins and active-call heartbeats fail closed when conversation acces
   assert.ok(edge.includes("const permittedPeer = await directPeer(call.thread_id, actor.userId)"));
   assert.ok(edge.includes("await closeRevokedCall(call)"));
   assert.ok(edge.includes('last_error_code: "call_access_revoked"'));
+  assert.ok(edge.includes('"conversation_members_unavailable"'));
+  assert.ok(edge.includes('"conversation_access_check_failed"'));
+  assert.ok(calls.includes('"conversation_members_unavailable"'));
+  assert.ok(calls.includes('"conversation_access_check_failed"'));
 });
 
 test("l’échec d’un fournisseur demande un basculement serveur puis libère l’ancien média", () => {
