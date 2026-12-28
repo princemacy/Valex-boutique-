@@ -179,7 +179,7 @@ test("les migrations d’appels gardent RLS et accès service_role uniquement, s
     assert.match(callsSchema, new RegExp("ALTER TABLE public\\." + table + " ENABLE ROW LEVEL SECURITY", "i"));
   }
   assert.match(callsSchema, /REVOKE ALL ON TABLE public\.call_provider_settings, public\.call_sessions/i);
-  assert.match(callsSchema, /GRANT ALL ON TABLE public\.call_provider_settings, public\.call_sessions,[\s\S]*?TO service_role/);
+  assert.match(callsSchema, /GRANT ALL ON TABLE public\.call_provider_settings, public\.call_sessions,[\s\S]*?TO service_role/i);
   assert.match(callsSchema, /paid_calls_enabled boolean not null default false/i);
   assert.match(callsSchema, /monthly_spend_cap_usd numeric\(10,2\) not null default 0/i);
   assert.match(callsSchema, /'cloudflare_realtimekit'[\s\S]*false, 0/);
