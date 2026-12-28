@@ -15,6 +15,47 @@ create table if not exists public.call_provider_events (
   created_at timestamptz not null default now()
 );
 
+
+-- A user may participate in only one live/ringing call at a time, even across
+-- different direct threads. Advisory locks serialize overlapping attempts.
+create or replace function public.call_guard_single_active_participant()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, public, pg_temp
+as $function$
+declare
+  v_first uuid := least(new.created_by,new.target_user_id);
+  v_second uuid := greatest(new.created_by,new.target_user_id);
+begin
+  perform pg_advisory_xact_lock(hashtextextended(v_first::text, 641202612));
+  perform pg_advisory_xact_lock(hashtextextended(v_second::text, 641202612));
+
+  if new.status in ('ringing','accepted','active','switching') and exists (
+    select 1
+    from public.call_sessions s
+    where s.id is distinct from new.id
+      and s.status in ('ringing','accepted','active','switching')
+      and (
+        new.created_by in (s.created_by,s.target_user_id)
+        or new.target_user_id in (s.created_by,s.target_user_id)
+      )
+  ) then
+    raise exception 'Un participant a déjà un appel en cours.'
+      using errcode = '23505';
+  end if;
+  return new;
+end
+$function$;
+
+drop trigger if exists call_sessions_single_active_participant
+  on public.call_sessions;
+create trigger call_sessions_single_active_participant
+before insert or update of created_by,target_user_id,status
+on public.call_sessions
+for each row execute function public.call_guard_single_active_participant();
+
+revoke all on function public.call_guard_single_active_participant() from public,anon,authenticated;
+
 create index if not exists call_provider_events_provider_created_idx
   on public.call_provider_events(provider_id, created_at desc);
 create index if not exists call_provider_events_call_created_idx
