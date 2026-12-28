@@ -1399,11 +1399,10 @@ async function checkAmbassadorDraftAndValidation(browser) {
 function readChatV2Module() {
   return readFileSync(new URL("../site/chat-v2.js", import.meta.url), "utf8")
     .replace(
-      /^import \\{ getVAlexDeviceId \\} from "\\.\/device-id\\.mjs";\\s*/m,
       /^import \{ getVAlexDeviceId \} from "\.\/device-id\.mjs";\s*/m,
       'const getVAlexDeviceId = async () => "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";\n'
+    );
 }
-
 async function checkChatV2ContactSearch(browser) {
   const context = await browser.newContext({ viewport: { width: 360, height: 800 } });
   const page = await context.newPage();
@@ -1505,8 +1504,8 @@ async function checkChatV2ShopThreadCompatibility(browser) {
   const threadId = "22222222-2222-4222-8222-222222222222";
   try {
     await page.goto(baseUrl + "/");
-    await page.setContent('<!doctype html><html lang="fr"><head><meta charset="utf-8"></head><body></body></html>');
-    await page.evaluate(async ({ moduleSource, userId, threadId }) => {
+    await page.goto(baseUrl + "/");
+    await page.setContent('<!doctype html><html lang="fr"><head><meta charset="utf-8"></head><body></body></html>');    await page.evaluate(async ({ moduleSource, userId, threadId }) => {
       const state = { inserted: [], rpcCalls: [], errors: [], queries: [], removed: false };
       window.__chatV2ShopSmoke = state;
       const values = new Map([["valex_draft_" + threadId, "Bonjour Boutique"]]);
