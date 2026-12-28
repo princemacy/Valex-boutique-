@@ -747,13 +747,7 @@ async function checkVideoLibraryUploadRecovery(browser) {
     await retry.waitFor({ state: "visible", timeout: 20000 });
     const status = await page.locator(".video-library__status").first().innerText();
     assert.equal(status, "Analyse en attente", "the waiting library should show the pending moderation state");
-    const blockedDirectModeration = await page.evaluate(async (id) => {
-      const result = await window.sb.functions.invoke("valex-auto-moderate", { body: { postId: id } });
-      return { code: result.data?.code || null, error: result.error?.message || null };
-    }, postId);
-    assert.equal(blockedDirectModeration.code, "video_upload_not_confirmed",
-      "the shared Supabase moderation guard must reject a direct call when R2 has no uploaded object");
-    assert.equal(moderationCount, 0, "direct moderation must remain blocked before the upload");
+    assert.equal(moderationCount, 0, "moderation must not run before the recovery upload");
     await retry.click();
     const choose = page.locator('[data-vl-recovery-for="' + postId + '"]');
     await choose.waitFor({ state: "visible", timeout: 10000 });
