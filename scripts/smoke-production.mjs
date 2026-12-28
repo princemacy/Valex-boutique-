@@ -650,7 +650,9 @@ async function checkVideoLibraryUploadRecovery(browser) {
   const errors = [];
   const consoleErrors = [];
   const failedRequests = [];
+  const videoRequests = [];
   page.on("pageerror", (error) => errors.push(error.stack || error.message));
+  page.on("request", (request) => { if (/\\/api\\/media\\/video\\/(?:status|upload)/.test(new URL(request.url()).pathname)) videoRequests.push({ url: request.url(), method: request.method(), headers: request.headers() }); });
   page.on("console", (message) => { if (message.type() === "error") consoleErrors.push(message.text()); });
   page.on("requestfailed", (request) => failedRequests.push(request.url() + " :: " + (request.failure()?.errorText || "request failed")));
   await page.addInitScript(({ user }) => {
@@ -779,7 +781,23 @@ async function checkVideoLibraryUploadRecovery(browser) {
     const fileInput = page.locator('input[type="file"]').last();
     await fileInput.setInputFiles({ name: "video-recovery.mp4", mimeType: "video/mp4", buffer: Buffer.from("synthetic-mp4-recovery-payload") });
     const uploaded = await Promise.race([uploadDone.then(() => true), sleep(15000).then(() => false)]);
-    assert.equal(uploaded, true, "the selected original file should be retransmitted to the same R2 post key");
+    if (!uploaded) {
+      const recoveryState = await page.evaluate((id) => ({
+        hash: location.hash,
+        chooseText: document.querySelector('[data-vl-recovery-for="' + id + '"]')?.innerText || null,
+        fileInputs: Array.from(document.querySelectorAll('input[type="file"]')).map(input => ({ hidden: input.hidden, files: input.files?.length || 0, accept: input.accept })),
+        viewText: String(document.querySelector("#view")?.innerText || "").slice(-1200),
+        bodyText: String(document.body?.innerText || "").slice(-1800),
+        uploadGlobal: typeof window.VAlexVideoUploadWithProgress,
+        uploadStatusGlobal: typeof window.VAlexVideoUploadStatus,
+        stateUserId: window.VAlexVideoApp?.getState?.()?.user?.id || null,
+      }), postId);
+      throw new Error("Video recovery upload not received: " + JSON.stringify({
+        recoveryState, uploadCount, uploadPostId, statusCount, moderationCount,
+        moderationBeforeUpload, videoRequests, pageErrors: errors.slice(-10),
+        consoleErrors: consoleErrors.slice(-15), failedRequests: failedRequests.slice(-15),
+      }));
+    }
     const moderated = await Promise.race([moderationDone.then(() => true), sleep(15000).then(() => false)]);
     assert.equal(moderated, true, "moderation should run after the server confirms the R2 file");
     assert.equal(uploadCount, 1, "the same file should be uploaded once");
