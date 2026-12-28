@@ -146,9 +146,67 @@ BEGIN
   IF (result->>'switch_required')::boolean IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'The provider safety quota must request an automatic switch';
   END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.call_usage_monthly
+    WHERE provider_id='cloudflare_realtimekit'
+      AND month_start=date_trunc('month',now())::date
+      AND audio_depleted_at IS NOT NULL
+      AND video_depleted_at IS NULL
+      AND depleted_at IS NULL
+  ) THEN
+    RAISE EXCEPTION 'Cloudflare audio exhaustion must not mark video quota as depleted';
+  END IF;
 END
 $depleted$;
 RESET ROLE;
+
+UPDATE public.call_sessions
+SET status='ended', ended_at=now(), last_activity_at=now()
+WHERE id='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+
+INSERT INTO public.call_sessions (
+  id,thread_id,created_by,target_user_id,call_type,status,provider_id,
+  provider_room_id,last_accounted_at,last_activity_at,expires_at
+) VALUES (
+  'eeeeeeee-1111-4111-8111-eeeeeeeeeeee',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  '11111111-1111-4111-8111-111111111111',
+  '22222222-2222-4222-8222-222222222222',
+  'video','active','cloudflare_realtimekit','cf-video-room',
+  now() - interval '1 second',now(),now() + interval '30 minutes'
+);
+INSERT INTO public.call_participants (call_id,user_id,provider_session_version,last_seen_at)
+VALUES
+  ('eeeeeeee-1111-4111-8111-eeeeeeeeeeee','11111111-1111-4111-8111-111111111111',1,now()),
+  ('eeeeeeee-1111-4111-8111-eeeeeeeeeeee','22222222-2222-4222-8222-222222222222',1,now());
+
+SET ROLE service_role;
+DO $separate_media$
+DECLARE result jsonb;
+BEGIN
+  result := public.call_service_account_usage(
+    'eeeeeeee-1111-4111-8111-eeeeeeeeeeee',
+    '11111111-1111-4111-8111-111111111111'
+  );
+  IF (result->>'switch_required')::boolean IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Cloudflare video must remain available after only the audio pool is depleted';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.call_usage_monthly
+    WHERE provider_id='cloudflare_realtimekit'
+      AND month_start=date_trunc('month',now())::date
+      AND audio_depleted_at IS NOT NULL
+      AND video_depleted_at IS NULL
+  ) THEN
+    RAISE EXCEPTION 'A Cloudflare video call must not consume or deplete the audio pool';
+  END IF;
+END
+$separate_media$;
+RESET ROLE;
+
+UPDATE public.call_sessions
+SET status='ended', ended_at=now(), last_activity_at=now()
+WHERE id='eeeeeeee-1111-4111-8111-eeeeeeeeeeee';
 
 -- Check LiveKit's separate downstream data reserve with a video call.
 UPDATE public.call_sessions
@@ -243,7 +301,23 @@ SET status='ended', ended_at=now(), last_activity_at=now()
 WHERE id='11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
 SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
+SELECT set_config('request.jwt.claims','{"sub":"11111111-1111-4111-8111-111111111111","aal":"aal1"}',false);
 SET ROLE authenticated;
+DO $aal2$
+BEGIN
+  BEGIN
+    PERFORM public.admin_call_provider_ops('snapshot');
+    RAISE EXCEPTION 'An AAL1 session must not call the QG provider RPC directly';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+  PERFORM set_config(
+    'request.jwt.claims',
+    '{"sub":"11111111-1111-4111-8111-111111111111","aal":"aal2"}',
+    false
+  );
+END
+$aal2$;
 DO $qg$
 DECLARE result jsonb;
 BEGIN
