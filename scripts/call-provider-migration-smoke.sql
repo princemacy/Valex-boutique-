@@ -57,6 +57,22 @@ BEGIN
      OR has_function_privilege('anon','public.admin_call_provider_ops(text,text,boolean,smallint,numeric)','EXECUTE') THEN
     RAISE EXCEPTION 'QG controls must be limited to authenticated admin sessions';
   END IF;
+  IF has_function_privilege('anon','private.call_dispatch_room_cleanup()','EXECUTE')
+     OR has_function_privilege('authenticated','private.call_dispatch_room_cleanup()','EXECUTE')
+     OR NOT has_function_privilege('service_role','private.call_dispatch_room_cleanup()','EXECUTE') THEN
+    RAISE EXCEPTION 'Provider room cleanup dispatch must be server-only';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='call_sessions'
+      AND column_name='provider_room_closed_at'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='call_sessions'
+      AND column_name='provider_room_cleanup_attempted_at'
+  ) THEN
+    RAISE EXCEPTION 'Provider room cleanup state columns are missing';
+  END IF;
   IF has_function_privilege('anon','private.call_expire_missed()','EXECUTE')
      OR has_function_privilege('authenticated','private.call_expire_missed()','EXECUTE')
      OR NOT has_function_privilege('service_role','private.call_expire_missed()','EXECUTE') THEN
@@ -490,6 +506,18 @@ BEGIN
   END IF;
 END
 $participant_read$;
+RESET ROLE;
+
+SET ROLE service_role;
+DO $cleanup_dispatch$
+DECLARE request_id bigint;
+BEGIN
+  request_id := private.call_dispatch_room_cleanup();
+  IF request_id IS NOT NULL THEN
+    RAISE EXCEPTION 'Cleanup dispatcher must remain idle when Vault and pg_net are absent from the isolated fixture';
+  END IF;
+END
+$cleanup_dispatch$;
 RESET ROLE;
 
 SELECT 'call-provider migrations and quota checks passed' AS result;
