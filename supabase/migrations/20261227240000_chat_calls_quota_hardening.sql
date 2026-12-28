@@ -90,8 +90,12 @@ begin
   -- This intentionally overcounts short network gaps rather than risking an
   -- understated meter that could open paid overage on a provider.
   if v_call.status = 'active' and v_call.last_accounted_at is not null then
+    -- Account the full elapsed interval. The meter is deliberately
+    -- conservative when a participant disappears from the heartbeat stream:
+    -- overcounting a short disconnect is safer than allowing provider usage
+    -- to run past a free allowance because background tabs throttled timers.
     v_delta := greatest(0, floor(extract(epoch from (
-      least(v_now, v_call.last_accounted_at + interval '35 seconds') - v_call.last_accounted_at
+      v_now - v_call.last_accounted_at
     )))::bigint) * 2;
 
     if v_delta > 0 then
