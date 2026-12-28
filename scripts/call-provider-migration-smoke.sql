@@ -228,7 +228,7 @@ BEGIN
 
   -- Move LiveKit before Cloudflare. The unique priority constraint must be
   -- respected without a transient duplicate.
-  PERFORM public.admin_call_provider_ops('update','livekit',NULL,1,NULL);
+  PERFORM public.admin_call_provider_ops('update','livekit',NULL,1::smallint,NULL);
   result := public.admin_call_provider_ops('snapshot');
   IF (
     SELECT priority FROM public.call_provider_settings WHERE provider_id='livekit'
