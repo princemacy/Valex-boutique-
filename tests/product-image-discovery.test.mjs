@@ -110,10 +110,14 @@ const migration = readFileSync(new URL("../supabase/migrations/20261226170000_pr
 const luma = readFileSync(new URL("../site/ai-hub.js", import.meta.url), "utf8");
 
 test("real discovery endpoint covers all actions and keeps provider keys server-side", () => {
-  for (const action of ['"analyze"', '"confirm"', '"enhance"', '"enhance_original"']) assert.ok(edge.includes(action));
+  for (const action of ['"analyze"', '"confirm"', '"enhance"', '"enhance_original"', '"search_text"', '"prepare_pixabay_illustration"']) assert.ok(edge.includes(action));
   assert.match(edge, /admin\.rpc\("vault_get"/);
   assert.match(edge, /https:\/\/pixabay\.com\/api\//);
   assert.match(edge, /https:\/\/google\.serper\.dev\/images/);
+  assert.match(edge, /https:\/\/api\.openverse\.org\/v1\/images\//);
+  assert.match(edge, /reserve_product_image_discovery/);
+  assert.match(edge, /searchProductByText/);
+  assert.match(edge, /createPixabayProductComposite/);
   assert.match(edge, /rights_state: "unknown_rights"/);
   assert.match(edge, /daily_search_limit/);
   assert.match(edge, /createIllustrationPreview/);
