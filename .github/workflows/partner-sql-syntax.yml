@@ -322,7 +322,7 @@ jobs:
 
           paths = [
               Path("supabase/migrations/20261228055959_valex_payment_receipts_and_wallet_split.sql"),
-              Path("supabase/migrations/20261228061000_valex_natcash_checkout_authenticated_grant.sql"),
+              Path("supabase/migrations/20261228062050_valex_natcash_checkout_authenticated_grant.sql"),
           ]
           for path in paths:
               parse_sql(path.read_text(encoding="utf-8"))
@@ -333,6 +333,6 @@ jobs:
       - name: Apply the exact wallet payment receipt migration to disposable PostgreSQL
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261228055959_valex_payment_receipts_and_wallet_split.sql
       - name: Grant signed-in buyers access to the secure NatCash checkout RPC
-        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261228061000_valex_natcash_checkout_authenticated_grant.sql
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261228062050_valex_natcash_checkout_authenticated_grant.sql
       - name: Exercise historical backfill, private access, ledger split, release and refunds
         run: psql -v ON_ERROR_STOP=1 -f scripts/wallet-payment-receipts-migration-smoke.sql
