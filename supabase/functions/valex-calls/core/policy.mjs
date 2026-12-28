@@ -118,14 +118,9 @@ export function providerCredentialsReady(providerId, secrets = {}, callType = "a
 }
 
 /**
- * @param {{
- *   settings?: Record<string, any>[],
- *   usageByProvider?: Record<string, Record<string, any>>,
- *   secrets?: Record<string, string>,
- *   callType?: "audio" | "video",
- *   afterPriority?: number,
- *   reserveParticipantSeconds?: number
- * }} [options]
+ * @param {string} presetName
+ * @param {Array<Record<string, any>>} [presets]
+ * @param {Record<string, any>} [presetDetails]
  */
 export function isCloudflareAudioRoomPreset(presetName, presets = [], presetDetails = {}) {
   if (typeof presetName !== "string" || !presetName.trim() || !Array.isArray(presets)) return false;
@@ -141,6 +136,17 @@ export function isCloudflareAudioRoomPreset(presetName, presets = [], presetDeta
   );
 }
 
+/**
+ * @param {{
+ *   settings?: Record<string, any>[],
+ *   usageByProvider?: Record<string, Record<string, any>>,
+ *   secrets?: Record<string, string>,
+ *   callType?: "audio" | "video",
+ *   afterPriority?: number,
+ *   reserveParticipantSeconds?: number,
+ *   cloudflareAudioPresetVerified?: boolean
+ * }} [options]
+ */
 export function selectProviderChain({
   settings = [],
   usageByProvider = {},
