@@ -73,12 +73,12 @@ test("new video assets are linked and included in the new PWA cache", () => {
   const html = read("site/index.html");
   const sw = read("site/sw.js");
   const worker = read("site/_worker.js");
-  assert.match(html, /video-experience\.js\?v=20261223-video-library1/);
-  assert.match(html, /video-experience\.css\?v=20261223-video-library1/);
-  assert.match(sw, /valex-static-v112/);
-  assert.match(sw, /video-experience\.js\?v=20261223-video-library1/);
-  assert.match(worker, /valex-static-v112/);
-  assert.match(worker, /video-experience\.css\?v=20261223-video-library1/);
+  assert.match(html, /video-experience\.js\?v=20261227-social-screen1/);
+  assert.match(html, /video-experience\.css\?v=20261227-social-screen1/);
+  assert.match(sw, /valex-static-v114/);
+  assert.match(sw, /video-experience\.js\?v=20261227-social-screen1/);
+  assert.match(worker, /valex-static-v114/);
+  assert.match(worker, /video-experience\.css\?v=20261227-social-screen1/);
 });
 
 test("the profile entry always opens the published-video tab, while other categories keep their own route", () => {
