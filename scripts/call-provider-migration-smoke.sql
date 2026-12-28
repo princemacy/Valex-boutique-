@@ -38,10 +38,16 @@ BEGIN
     RAISE EXCEPTION 'Every calls table must enforce RLS';
   END IF;
   IF has_table_privilege('anon','public.call_sessions','SELECT')
-     OR has_table_privilege('authenticated','public.call_sessions','SELECT')
+     OR NOT has_table_privilege('authenticated','public.call_sessions','SELECT')
+     OR has_table_privilege('authenticated','public.call_sessions','INSERT')
+     OR has_table_privilege('authenticated','public.call_sessions','UPDATE')
+     OR has_table_privilege('authenticated','public.call_sessions','DELETE')
      OR has_table_privilege('anon','public.call_provider_settings','SELECT')
-     OR has_table_privilege('authenticated','public.call_usage_monthly','SELECT') THEN
-    RAISE EXCEPTION 'Client roles must not access call tables directly';
+     OR has_table_privilege('authenticated','public.call_provider_settings','SELECT')
+     OR has_table_privilege('authenticated','public.call_usage_monthly','SELECT')
+     OR has_table_privilege('authenticated','public.call_participants','SELECT')
+     OR has_table_privilege('authenticated','public.call_provider_events','SELECT') THEN
+    RAISE EXCEPTION 'Only participant SELECT on call_sessions may be granted to clients';
   END IF;
   IF has_function_privilege('anon','public.call_service_account_usage(uuid,uuid)','EXECUTE')
      OR has_function_privilege('authenticated','public.call_service_account_usage(uuid,uuid)','EXECUTE') THEN
@@ -440,6 +446,50 @@ END
 $missed_call$;
 RESET ROLE;
 
+RESET ROLE;
+
+-- Realtime SELECT is scoped to the caller/callee by RLS. Unrelated users
+-- cannot read a call, and even participants cannot mutate its server state.
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','33333333-3333-4333-8333-333333333333',false);
+DO $call_privacy$
+DECLARE visible integer;
+BEGIN
+  SELECT count(*) INTO visible
+  FROM public.call_sessions
+  WHERE id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  IF visible <> 0 THEN
+    RAISE EXCEPTION 'An unrelated user must not read someone else''s call';
+  END IF;
+
+  BEGIN
+    INSERT INTO public.call_sessions (
+      thread_id,created_by,target_user_id,call_type,status,provider_id,provider_room_id
+    ) VALUES (
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      '33333333-3333-4333-8333-333333333333',
+      '11111111-1111-4111-8111-111111111111',
+      'audio','ringing','livekit','unauthorized-direct-call'
+    );
+    RAISE EXCEPTION 'Authenticated clients must not create call rows';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END
+$call_privacy$;
+
+SELECT set_config('request.jwt.claim.sub','22222222-2222-4222-8222-222222222222',false);
+DO $participant_read$
+DECLARE visible integer;
+BEGIN
+  SELECT count(*) INTO visible
+  FROM public.call_sessions
+  WHERE id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  IF visible <> 1 THEN
+    RAISE EXCEPTION 'A call participant must be able to read the call for Realtime';
+  END IF;
+END
+$participant_read$;
 RESET ROLE;
 
 SELECT 'call-provider migrations and quota checks passed' AS result;
