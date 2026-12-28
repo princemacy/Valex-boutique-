@@ -28,6 +28,7 @@ let isMuted = false;
 let isCameraOff = false;
 let isSpeakerOn = false;
 let isDataSaver = true;
+let cameraFacingMode = "user";
 let previousSpeakerDeviceId = null;
 let callNotificationChannel = null;
 let callNotificationChannelUserId = null;
@@ -321,8 +322,6 @@ async function joinLiveKit(credentials, call) {
         local.appendChild(element);
       }
     }
-  } else {
-    await room.localParticipant.setMicrophoneEnabled(true);
   }
 }
 
@@ -576,6 +575,10 @@ async function endCurrentCall() {
   incomingCallId = null;
   incomingPending = false;
   isEnding = false;
+  isSpeakerOn = false;
+  isDataSaver = true;
+  cameraFacingMode = "user";
+  previousSpeakerDeviceId = null;
   updateStatus("Appel terminé", "La salle a été fermée.");
   setTimeout(closeOverlay, 700);
   toast("Appel terminé.");
@@ -805,6 +808,10 @@ async function acceptIncoming() {
     incomingCallId = null;
     isMuted = false;
     isCameraOff = false;
+    isSpeakerOn = false;
+    isDataSaver = true;
+    cameraFacingMode = "user";
+    previousSpeakerDeviceId = null;
     renderControls("active");
     await joinCurrentProvider();
     startCallTimers();
@@ -833,6 +840,10 @@ async function showIncoming(call) {
   providerVersion = Number(call.provider_session_version || 0);
   isMuted = false;
   isCameraOff = false;
+  isSpeakerOn = false;
+  isDataSaver = true;
+  cameraFacingMode = "user";
+  previousSpeakerDeviceId = null;
   showOverlay(call, "incoming");
   // Keep the incoming overlay synchronized if the caller ends or switches
   // provider before the recipient accepts.
@@ -864,6 +875,10 @@ async function start({ threadId, targetId, targetName, callType = "audio", sb: c
   activeCall = response.call;
   isMuted = false;
   isCameraOff = false;
+  isSpeakerOn = false;
+  isDataSaver = true;
+  cameraFacingMode = "user";
+  previousSpeakerDeviceId = null;
   showOverlay(activeCall, "outgoing");
   startCallTimers();
   await joinCurrentProvider();
