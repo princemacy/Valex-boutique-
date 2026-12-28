@@ -62,7 +62,7 @@ test("buyer wallet displays Mastercard for top-ups and keeps NatCash/MonCash for
   assert.match(wallet, /method\.id==="card"/);
   assert.match(wallet, /cardMethod\.options\.includes\("card"\)/);
   assert.match(wallet, /await instance\.payments\.start\(\{method:cardMethod\.id\}\)/);
-  assert.match(walletHtml, /buyer-wallet\.js\?v=20261227-mastercard-topup2/);
+  assert.match(walletHtml, /buyer-wallet\.js\?v=20261228-card-activation-guard1/);
 });
 
 test("card top-up is not enabled until Kobara merchant authorization exists", () => {
@@ -70,6 +70,11 @@ test("card top-up is not enabled until Kobara merchant authorization exists", ()
   assert.match(edge, /cardFlag\?\.value!==\"on\"/);
   assert.match(migration, /VALUES \('kobara_card_enabled','off'\)/);
   assert.match(wallet, /Carte bancaire · activation Kobara requise/);
+  assert.match(wallet, /const cardActivationRequired=isIn&&kobaraAvailable&&!kobaraCardAvailable/);
+  assert.match(wallet, /id="card-gate" role="status" aria-live="polite"/);
+  assert.match(wallet, /disabled aria-disabled="true"/);
+  assert.match(wallet, /Activation marchande requise/);
+  assert.match(walletHtml, /buyer-wallet\.js\?v=20261228-card-activation-guard1/);
 });
 
 test("signed card settlement verifies quote, currency, exchange rate, processor fee and credits only net HTG", () => {
@@ -115,6 +120,14 @@ test("NatCash and card top-ups are rendered as detailed payment receipts", () =>
   assert.match(receipt, /Frais de traitement du prestataire/);
   assert.match(receipt, /provider_currency/);
   assert.match(receipt, /exchange_rate_htg_per_usd/);
+});
+
+test("failed wallet top-ups remain historical and do not block the next recharge", () => {
+  assert.ok(wallet.includes('.filter(x=>["created","pending","review"].includes(String(x.status)))'),
+    "only created, pending and review attempts block a new recharge");
+  assert.ok(wallet.includes('st:["failed","expired"].includes(x.status)?"ko"'),
+    "failed or expired attempts remain visible as failed history, not pending");
+  assert.match(edge, /const timedOut=Number\.isFinite\(createdAt\)&&Date\.now\(\)-createdAt>=10\*60\*1000/);
 });
 
 test("receipt and checkout modules are in the new PWA and Cloudflare Worker cache", () => {

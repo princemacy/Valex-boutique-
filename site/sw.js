@@ -9,7 +9,7 @@
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
 // Invalidation du shell : indication de solde dans la réservation publicitaire.
-const CACHE = "valex-static-v115";
+const CACHE = "valex-static-v116";
 const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
 const PUBLIC_IMAGE_CACHE_LIMIT = 50;
 const PUBLIC_IMAGE_MAX_BYTES = 1000000;
@@ -77,6 +77,7 @@ const PRECACHE = [
   "/video-experience.js?v=20261227-social-screen1",
   "/video-experience.css?v=20261227-social-screen1",
   "/payment-receipt.js?v=20261227-receipt2",
+  "/buyer-wallet.js?v=20261228-card-activation-guard1",
   "/checkout-payment-method.js",
   "/moncash.svg",
   "/natcash.svg",
