@@ -537,7 +537,8 @@ function mountVAlexAIHub() {
       return;
     }
     if (!transcript || message.success === false) {
-      setStatus(message.message || "Aucune phrase française complète n’a été reconnue. Réessayez.", true);
+      const reason = message.message ? String(message.message) + " " : "La dictée vocale n’a pas abouti. ";
+      setStatus(reason + "Vous pouvez aussi saisir votre demande dans le champ de texte ci-dessous.", true);
       return;
     }
     await requestVoiceAnswer(transcript, voice.assistant);
