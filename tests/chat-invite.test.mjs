@@ -78,7 +78,7 @@ test("le Worker et le service worker servent les nouvelles ressources sans cache
   const sw = read("site/sw.js");
   for (const source of [html, worker, sw]) {
     assert.match(source, /account-messaging\.css\?v=20261227-message-actions1/);
-    assert.match(source, /chat-v2\.js\?v=20261227-message-actions1/);
+    assert.match(source, /chat-v2\.js\?v=20261228-local-first1/);
   }
   assert.match(worker, /valex-static-v118/);
   assert.match(sw, /valex-static-v118/);
