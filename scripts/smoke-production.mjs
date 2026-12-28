@@ -652,7 +652,7 @@ async function checkVideoLibraryUploadRecovery(browser) {
   const failedRequests = [];
   const videoRequests = [];
   page.on("pageerror", (error) => errors.push(error.stack || error.message));
-  page.on("request", (request) => { if (/\\/api\\/media\\/video\\/(?:status|upload)/.test(new URL(request.url()).pathname)) videoRequests.push({ url: request.url(), method: request.method(), headers: request.headers() }); });
+  page.on("request", (request) => { const path = new URL(request.url()).pathname; if (path.includes("/api/media/video/status") || path.includes("/api/media/video/upload")) videoRequests.push({ url: request.url(), method: request.method(), headers: request.headers() }); });
   page.on("console", (message) => { if (message.type() === "error") consoleErrors.push(message.text()); });
   page.on("requestfailed", (request) => failedRequests.push(request.url() + " :: " + (request.failure()?.errorText || "request failed")));
   await page.addInitScript(({ user }) => {
