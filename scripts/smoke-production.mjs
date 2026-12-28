@@ -649,11 +649,12 @@ async function checkVideoLibraryUploadRecovery(browser) {
   const moderationDone = new Promise((resolve) => { markModeration = resolve; });
   const errors = [];
   const consoleErrors = [];
+  const consoleMessages = [];
   const failedRequests = [];
   const videoRequests = [];
   page.on("pageerror", (error) => errors.push(error.stack || error.message));
   page.on("request", (request) => { const path = new URL(request.url()).pathname; if (path.includes("/api/media/video/status") || path.includes("/api/media/video/upload")) videoRequests.push({ url: request.url(), method: request.method(), headers: request.headers() }); });
-  page.on("console", (message) => { if (message.type() === "error") consoleErrors.push(message.text()); });
+  page.on("console", (message) => { consoleMessages.push({ type: message.type(), text: message.text() }); if (message.type() === "error") consoleErrors.push(message.text()); });
   page.on("requestfailed", (request) => failedRequests.push(request.url() + " :: " + (request.failure()?.errorText || "request failed")));
   await page.addInitScript(({ user }) => {
     const encode = (value) => btoa(unescape(encodeURIComponent(JSON.stringify(value))))
@@ -795,7 +796,7 @@ async function checkVideoLibraryUploadRecovery(browser) {
       throw new Error("Video recovery upload not received: " + JSON.stringify({
         recoveryState, uploadCount, uploadPostId, statusCount, moderationCount,
         moderationBeforeUpload, videoRequests, pageErrors: errors.slice(-10),
-        consoleErrors: consoleErrors.slice(-15), failedRequests: failedRequests.slice(-15),
+        consoleErrors: consoleErrors.slice(-15), consoleMessages: consoleMessages.slice(-30), failedRequests: failedRequests.slice(-15),
       }));
     }
     const moderated = await Promise.race([moderationDone.then(() => true), sleep(15000).then(() => false)]);
