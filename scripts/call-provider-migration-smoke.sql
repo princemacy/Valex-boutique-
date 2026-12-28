@@ -3,7 +3,8 @@
 INSERT INTO public.profiles (id) VALUES
   ('11111111-1111-4111-8111-111111111111'),
   ('22222222-2222-4222-8222-222222222222'),
-  ('33333333-3333-4333-8333-333333333333');
+  ('33333333-3333-4333-8333-333333333333'),
+  ('44444444-4444-4444-8444-444444444444');
 
 INSERT INTO public.chat_threads (id)
 VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
@@ -429,7 +430,7 @@ INSERT INTO public.call_sessions (
     '99999999-9999-4999-8999-999999999999',
     '66666666-6666-4666-8666-666666666666',
     '33333333-3333-4333-8333-333333333333',
-    '22222222-2222-4222-8222-222222222222',
+    '44444444-4444-4444-8444-444444444444',
     'audio','active','livekit',now() - interval '1 second',now() - interval '90 seconds',
     now() - interval '2 minutes',now() - interval '90 seconds','lk-expired-active-room'
   );
@@ -437,7 +438,7 @@ INSERT INTO public.call_sessions (
 INSERT INTO public.call_participants (call_id,user_id,provider_session_version,last_seen_at)
 VALUES
   ('99999999-9999-4999-8999-999999999999','33333333-3333-4333-8333-333333333333',1,now() - interval '90 seconds'),
-  ('99999999-9999-4999-8999-999999999999','22222222-2222-4222-8222-222222222222',1,now() - interval '90 seconds');
+  ('99999999-9999-4999-8999-999999999999','44444444-4444-4444-8444-444444444444',1,now() - interval '90 seconds');
 
 SET ROLE service_role;
 DO $missed_call$
