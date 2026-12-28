@@ -26,6 +26,11 @@ let isJoining = false;
 let isEnding = false;
 let isMuted = false;
 let isCameraOff = false;
+let isSpeakerOn = false;
+let isDataSaver = true;
+let previousSpeakerDeviceId = null;
+let callNotificationChannel = null;
+let callNotificationChannelUserId = null;
 let latestState = null;
 const scriptLoads = new Map();
 
@@ -54,8 +59,9 @@ function style() {
     ".valex-call-stage{position:relative;flex:1;min-height:220px;background:radial-gradient(ellipse at 50% 20%,#292337,#111117 65%);display:flex;align-items:center;justify-content:center;overflow:hidden}",
     ".valex-call-stage video{width:100%;height:100%;object-fit:cover}.valex-call-avatar{width:112px;height:112px;border-radius:50%;background:#2a2631;border:2px solid #c9a45d;display:flex;align-items:center;justify-content:center;font-size:38px;font-weight:700;color:#f7f1e6}",
     ".valex-call-stage-name{position:absolute;bottom:18px;left:0;right:0;text-align:center;font-weight:700;text-shadow:0 2px 8px #000}",
-    ".valex-call-controls{display:flex;justify-content:center;align-items:center;gap:14px;flex-wrap:wrap;padding:20px 14px 22px;background:#111117}",
-    ".valex-call-control{border:1px solid #ffffff22;background:#25232c;color:#f7f1e6;border-radius:50%;width:58px;height:58px;font-size:19px;display:flex;align-items:center;justify-content:center;cursor:pointer}",
+    ".valex-call-controls{display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap;padding:20px 14px 22px;background:#111117}",
+    ".valex-call-control{position:relative;border:1px solid #ffffff22;background:#25232c;color:#f7f1e6;border-radius:50%;width:58px;height:58px;font-size:19px;display:flex;align-items:center;justify-content:center;cursor:pointer}",
+    ".valex-call-control:disabled{opacity:.45;cursor:wait}.valex-call-control.is-on{background:#2d5d4a;border-color:#4f9876}",
     ".valex-call-control small{position:absolute;margin-top:82px;font-size:10px;color:#d7cbb9;white-space:nowrap}.valex-call-control.is-off{background:#6a3338;border-color:#9d555c}",
     ".valex-call-control.is-end{background:#b52f3b;border-color:#db5963;width:66px;height:66px}",
     ".valex-call-note{font-size:12px;color:#bdb4a7;text-align:center;padding:0 16px 18px}",
@@ -181,13 +187,21 @@ function renderControls(mode = "active") {
     return;
   }
   controls.innerHTML = [
-    '<button class="valex-call-control" type="button" id="valexCallMute" aria-label="Microphone">◉<small>Micro</small></button>',
-    (activeCall?.call_type === "video" ? '<button class="valex-call-control" type="button" id="valexCallCamera" aria-label="Caméra">▣<small>Caméra</small></button>' : ""),
+    '<button class="valex-call-control" type="button" id="valexCallSpeaker" aria-label="Haut-parleur" aria-pressed="false">◖))<small>Haut-parleur</small></button>',
+    '<button class="valex-call-control" type="button" id="valexCallMute" aria-label="Microphone" aria-pressed="false">◉<small>Micro</small></button>',
+    (activeCall?.call_type === "video" ? '<button class="valex-call-control" type="button" id="valexCallCamera" aria-label="Caméra" aria-pressed="false">▣<small>Caméra</small></button>' : ""),
+    (activeCall?.call_type === "video" ? '<button class="valex-call-control" type="button" id="valexCallFlip" aria-label="Retourner la caméra">↻<small>Retourner</small></button>' : ""),
+    (activeCall?.call_type === "video" ? '<button class="valex-call-control is-on" type="button" id="valexCallData" aria-label="Économie de données activée" aria-pressed="true">⌁<small>Économie</small></button>' : ""),
     '<button class="valex-call-control is-end" type="button" id="valexCallEnd" aria-label="Terminer l’appel">×<small>Terminer</small></button>',
   ].join("");
+  controls.querySelector("#valexCallSpeaker").addEventListener("click", toggleSpeaker);
   controls.querySelector("#valexCallMute").addEventListener("click", toggleMute);
   const camera = controls.querySelector("#valexCallCamera");
   if (camera) camera.addEventListener("click", toggleCamera);
+  const flip = controls.querySelector("#valexCallFlip");
+  if (flip) flip.addEventListener("click", flipCamera);
+  const data = controls.querySelector("#valexCallData");
+  if (data) data.addEventListener("click", toggleDataSaver);
   controls.querySelector("#valexCallEnd").addEventListener("click", endCurrentCall);
 }
 
@@ -240,7 +254,16 @@ async function joinRealtimeKit(credentials, call) {
   await loadRealtimeKitUi();
   const meeting = await window.RealtimeKitClient.init({
     authToken: credentials.auth_token,
-    defaults: { audio: true, video: call.call_type === "video" },
+    defaults: {
+      audio: true,
+      video: call.call_type === "video",
+      mediaConfiguration: {
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        ...(call.call_type === "video" ? {
+          video: { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 15 } },
+        } : {}),
+      },
+    },
   });
   providerSession = { provider: "cloudflare_realtimekit", meeting };
   const stage = ensureOverlay().querySelector("#valexCallStage");
@@ -282,8 +305,12 @@ async function joinLiveKit(credentials, call) {
     for (const el of track.detach()) el.remove();
   });
   await room.connect(credentials.server_url, credentials.token);
+  await room.localParticipant.setMicrophoneEnabled(true);
   if (call.call_type === "video") {
-    await room.localParticipant.enableCameraAndMicrophone();
+    await room.localParticipant.setCameraEnabled(true, {
+      facingMode: "user",
+      resolution: { width: 320, height: 240, frameRate: 15 },
+    });
     const local = document.getElementById("valexCallLocal");
     for (const publication of room.localParticipant.videoTrackPublications.values()) {
       const element = publication.track?.attach();
@@ -304,7 +331,7 @@ async function joinAgora(credentials, call) {
   const agora = window.AgoraRTC;
   if (!agora?.createClient) throw new Error("SDK Agora indisponible.");
   const client = agora.createClient({ mode: "rtc", codec: "vp8" });
-  providerSession = { provider: "agora", client, microphone: null, camera: null };
+  providerSession = { provider: "agora", client, microphone: null, camera: null, remoteAudioTracks: [] };
   const stage = ensureOverlay().querySelector("#valexCallStage");
   stage.innerHTML = '<div class="valex-call-local" id="valexCallLocal"></div><div class="valex-call-stage-name" id="valexCallName"></div>';
   client.on("user-published", async (remote, mediaType) => {
@@ -318,15 +345,19 @@ async function joinAgora(credentials, call) {
       remote.videoTrack.play(video);
     } else if (mediaType === "audio" && remote.audioTrack) {
       remote.audioTrack.play();
+      providerSession.remoteAudioTracks.push(remote.audioTrack);
     }
   });
   await client.join(credentials.app_id, credentials.channel, credentials.token, credentials.uid);
   let microphone;
   let camera = null;
   if (call.call_type === "video") {
-    const tracks = await agora.createMicrophoneAndCameraTracks();
-    microphone = tracks[0];
-    camera = tracks[1];
+    microphone = await agora.createMicrophoneAudioTrack({ encoderConfig: "speech_low_quality" });
+    camera = await agora.createCameraVideoTrack({
+      facingMode: "user",
+      encoderConfig: { width: 320, height: 240, frameRate: 15, bitrateMin: 120, bitrateMax: 200 },
+      optimizationMode: "motion",
+    });
     providerSession.microphone = microphone;
     providerSession.camera = camera;
     camera.play(document.getElementById("valexCallLocal"));
