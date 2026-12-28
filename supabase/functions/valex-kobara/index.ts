@@ -323,7 +323,7 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
           // Keep the attempt protected until Kobara returns a signed terminal event.
           console.warn("KOBARA_WALLET_TOPUP_EXPIRED_CHECKOUT_REQUIRES_PROVIDER_STATUS",JSON.stringify({topup_id:active.id,payment_id:active.provider_payment_id}));
           return out({topup_id:active.id,status:"review",reused:true,
-            error:"Le lien de paiement a expiré. Le statut doit être confirmé par Kobara avant toute nouvelle recharge."},409,req.headers.get("origin"));
+            error:"Le lien de paiement a expiré. Le statut doit être confirmé par le prestataire avant toute nouvelle recharge."},409,req.headers.get("origin"));
         }else{
           return out({topup_id:active.id,checkout_url:active.checkout_url,payment_id:active.provider_payment_id,
             amount_cents:active.amount_cents,fee_cents:active.fee_cents,charge_amount_cents:active.charge_amount_cents,
@@ -411,10 +411,10 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
           }).eq("id",active.id).eq("status",active.status);
           if(saveReplayIdError){
             console.error("KOBARA_WALLET_TOPUP_REPLAY_ID_SAVE_FAILED",JSON.stringify({topup_id:active.id,code:saveReplayIdError.code??null}));
-            return out({topup_id:active.id,status:"review",error:"Kobara a retrouvé le paiement, mais VAlex n’a pas pu enregistrer sa référence. Ne relancez pas cette recharge."},503,req.headers.get("origin"));
+            return out({topup_id:active.id,status:"review",error:"Le prestataire a retrouvé le paiement, mais VAlex n’a pas pu enregistrer sa référence. Ne relancez pas cette recharge."},503,req.headers.get("origin"));
           }
           return out({topup_id:active.id,status:"review",reused:true,
-            error:"Kobara a retrouvé la référence du paiement, mais aucun lien de paiement valide n’a été renvoyé. Le statut reste protégé et doit être confirmé par le prestataire."},502,req.headers.get("origin"));
+            error:"La référence du paiement a été retrouvée, mais aucun lien valide n’a été renvoyé. Le statut reste protégé et doit être confirmé par le prestataire."},502,req.headers.get("origin"));
         }
         const replayError=(replayRaw as any)?.error;
         const replayErrorCode=String(replayError?.code??(replayRaw as any)?.code??"");
@@ -427,7 +427,7 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
         // Only Kobara's signed failed/expired event may close this attempt.
         if(!replayResponse.ok&&(replayResponse.status===400||replayResponse.status===422)){
           return out({topup_id:active.id,status:"review",
-            error:"Kobara a refusé la récupération de la tentative précédente. VAlex la conserve en vérification ; aucune nouvelle recharge n’a été créée."},502,req.headers.get("origin"));
+            error:"Le prestataire a refusé la récupération de la tentative précédente. VAlex la conserve en vérification ; aucune nouvelle recharge n’a été créée."},502,req.headers.get("origin"));
         }else{
           return out({topup_id:active.id,status:"review",error:"La recharge précédente reste en vérification. Le système a empêché toute création de paiement en double."},
             replayResponse.status===409?409:503,req.headers.get("origin"));
