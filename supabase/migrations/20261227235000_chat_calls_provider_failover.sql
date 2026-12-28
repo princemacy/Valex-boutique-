@@ -26,7 +26,7 @@ insert into public.call_provider_settings (
   safety_percent, paid_calls_enabled, monthly_spend_cap_usd
 ) values
   ('cloudflare_realtimekit', 1, true, 'separate_media', 600000, 600000, 0, 0, 85, false, 0),
-  ('livekit', 2, true, 'combined_media', 0, 0, 300000, 53687091200, 85, false, 0),
+  ('livekit', 2, true, 'combined_media', 0, 0, 300000, 50000000000, 85, false, 0),
   ('agora', 3, true, 'combined_media', 0, 0, 600000, 0, 85, false, 0),
   ('daily', 4, false, 'separate_media', 600000, 600000, 0, 0, 85, false, 0)
 on conflict (provider_id) do nothing;
