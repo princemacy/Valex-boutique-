@@ -255,16 +255,7 @@ async function joinRealtimeKit(credentials, call) {
   await loadRealtimeKitUi();
   const meeting = await window.RealtimeKitClient.init({
     authToken: credentials.auth_token,
-    defaults: {
-      audio: true,
-      video: call.call_type === "video",
-      mediaConfiguration: {
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-        ...(call.call_type === "video" ? {
-          video: { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 15 } },
-        } : {}),
-      },
-    },
+    defaults: { audio: true, video: call.call_type === "video" },
   });
   providerSession = { provider: "cloudflare_realtimekit", meeting };
   const stage = ensureOverlay().querySelector("#valexCallStage");
@@ -278,6 +269,14 @@ async function joinRealtimeKit(credentials, call) {
   stage.appendChild(ui);
   ui.meeting = meeting;
   await meeting.join();
+  if (call.call_type === "video") {
+    // RealtimeKit documents runtime capture updates once the camera is active.
+    await meeting.self.updateVideoConstraints({
+      width: { ideal: 320 },
+      height: { ideal: 240 },
+      frameRate: { ideal: 15 },
+    });
+  }
 }
 
 async function joinLiveKit(credentials, call) {
