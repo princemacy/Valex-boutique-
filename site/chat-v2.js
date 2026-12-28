@@ -1,3 +1,5 @@
+import { getVAlexDeviceId } from "./device-id.mjs";
+
 const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024;
 const MESSAGE_PAGE_SIZE = 40;
 
@@ -738,6 +740,13 @@ export async function privacySettings(ctx) {
 export async function openThread(ctx, threadId) {
   const user = ctx.S && ctx.S.user;
   if (!user) { ctx.go("#/compte"); return; }
+  let deviceId = null;
+  let deviceRegistrationAvailable = false;
+  try {
+    deviceId = await getVAlexDeviceId();
+  } catch (error) {
+    console.warn("[VAlex chat v2] identifiant appareil indisponible", error);
+  }
   if (!/^[0-9a-f-]{36}$/i.test(String(threadId || ""))) {
     ctx.render('<div class="card"><div class="empty"><h3>Conversation introuvable</h3></div></div>');
     return;
@@ -753,6 +762,18 @@ export async function openThread(ctx, threadId) {
     ctx.topbar("back", { title: "Conversation" });
     ctx.render('<div class="card"><div class="empty"><h3>Conversation introuvable</h3><p>Seuls les participants autorisés peuvent ouvrir cette conversation.</p></div></div>');
     return;
+  }
+
+  if (deviceId) {
+    const registration = await ctx.sb.rpc("chat_register_device", {
+      p_thread: threadId,
+      p_device_id: deviceId
+    });
+    if (registration.error) {
+      console.warn("[VAlex chat v2] enregistrement de l'appareil indisponible", registration.error);
+    } else {
+      deviceRegistrationAvailable = true;
+    }
   }
 
   const others = members.filter((member) => member.user_id !== user.id);
@@ -868,7 +889,7 @@ export async function openThread(ctx, threadId) {
   let pointerGesture = null;
   let longPressTimer = null;
   let suppressClickUntil = 0;
-  let localReadConfirmationAvailable = true;
+  let localReadConfirmationAvailable = deviceRegistrationAvailable;
   let localDbPromise = null;
   let visibleReadTimer = null;
   const localSavedMessageIds = new Set();
@@ -881,7 +902,7 @@ export async function openThread(ctx, threadId) {
         reject(new Error("Le stockage local sécurisé n’est pas disponible."));
         return;
       }
-      const request = window.indexedDB.open("valex-chat-local-v1", 1);
+      const request = window.indexedDB.open("valex-chat-local-v1", 2);
       request.onupgradeneeded = () => {
         const db = request.result;
         if (!db.objectStoreNames.contains("messages")) {
@@ -890,6 +911,9 @@ export async function openThread(ctx, threadId) {
         }
         if (!db.objectStoreNames.contains("media")) {
           db.createObjectStore("media", { keyPath: "key" });
+        }
+        if (!db.objectStoreNames.contains("settings")) {
+          db.createObjectStore("settings", { keyPath: "key" });
         }
       };
       request.onsuccess = () => resolve(request.result);
@@ -1018,7 +1042,8 @@ export async function openThread(ctx, threadId) {
     try {
       const result = await ctx.sb.rpc("chat_confirm_local_read", {
         p_thread: threadId,
-        p_message_ids: unique
+        p_message_ids: unique,
+        p_device_id: deviceId
       });
       if (result.error) {
         const code = String(result.error.code || "");
@@ -1775,6 +1800,10 @@ export async function openThread(ctx, threadId) {
     if (!fresh.length) return;
 
     await persistRowsLocally(fresh);
+    const senderCopies = fresh
+      .filter((message) => message.sender_id === user.id && localSavedMessageIds.has(String(message.id)))
+      .map((message) => Number(message.id));
+    if (senderCopies.length) await confirmLocallySavedMessages(senderCopies);
     await ensureReplyPreviews(fresh);
     const html = [];
     for (const message of fresh) html.push(await messageMarkup(message));
@@ -2115,6 +2144,10 @@ export async function openThread(ctx, threadId) {
     const file = (fileInput.files && fileInput.files[0]) || recordedFile;
     if (!text && !file) return;
     if (blocked || waitingForReply) return;
+    if (!deviceId || !deviceRegistrationAvailable) {
+      fileNote.textContent = "Cet appareil ne peut pas être enregistré pour conserver les messages localement. Réouvrez la conversation ou vérifiez le stockage de ce navigateur.";
+      return;
+    }
     if (text.length > 4000) { fileNote.textContent = "Le message dépasse 4 000 caractères."; return; }
     const kind = file ? messageKind(file) : "text";
     if (file && (!kind || file.size > MAX_ATTACHMENT_BYTES)) {
@@ -2158,6 +2191,7 @@ export async function openThread(ctx, threadId) {
       const row = {
         thread_id: threadId,
         sender_id: user.id,
+        sender_device_id: deviceId,
         kind,
         body: text,
         attachment_bucket: file ? "chat-media" : null,
