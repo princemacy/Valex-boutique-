@@ -440,17 +440,41 @@ async function writeCallSystemMessage(call: any, status: string, endedAt = iso()
   if (!call?.id || !call?.thread_id || !call?.created_by) return false;
   try {
     const clientMessageId = await callMessageId(call.id);
-    const { error } = await admin.from("chat_messages").insert({
+    const createdAt = endedAt || iso();
+    const body = callSystemText(call, status, createdAt);
+    const { data: inserted, error } = await admin.from("chat_messages").insert({
       thread_id: call.thread_id,
       sender_id: call.created_by,
       kind: "system",
-      body: callSystemText(call, status, endedAt),
+      body,
       is_auto: true,
       client_msg_id: clientMessageId,
-    });
+      created_at: createdAt,
+    }).select("id").maybeSingle();
     if (error && error.code !== "23505") {
       await event(call.id, call.provider_id, "call_system_message_failed", safeText(error.message, 100));
       return false;
+    }
+
+    let messageId = inserted?.id || null;
+    if (!messageId) {
+      const existing = await admin.from("chat_messages").select("id")
+        .eq("thread_id", call.thread_id)
+        .eq("sender_id", call.created_by)
+        .eq("client_msg_id", clientMessageId)
+        .maybeSingle();
+      if (existing.error) throw new Error("call_system_message_lookup_failed");
+      messageId = existing.data?.id || null;
+    }
+    if (messageId) {
+      const { error: threadError } = await admin.from("chat_threads").update({
+        last_message_id: messageId,
+        last_text: body,
+        last_at: createdAt,
+      }).eq("id", call.thread_id).lte("last_at", createdAt);
+      if (threadError) {
+        await event(call.id, call.provider_id, "call_thread_preview_failed", safeText(threadError.message, 100));
+      }
     }
     return true;
   } catch (error) {
