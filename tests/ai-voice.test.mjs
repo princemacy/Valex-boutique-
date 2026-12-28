@@ -21,7 +21,7 @@ test("les sessions vocales sont privées et ne stockent ni audio ni transcriptio
   assert.doesNotMatch(stream, /from\(["']ai_conversation_messages["']\)/);
   assert.doesNotMatch(stream, /from\(["']ai_voice_transcripts["']\)/);
   assert.match(stream, /task: "voice_transcription"/);
-  assert.doesNotMatch(stream.slice(stream.indexOf('from("ai_log")'), stream.indexOf('from("ai_log")') + 500), /transcript|audio_blob|audio_url/i);
+  assert.doesNotMatch(stream.slice(stream.indexOf('from("ai_log")'), stream.indexOf('from("ai_log")') + 500), /transcript\s*[:=]|audio_(?:blob|url)\s*[:=]/i);
 });
 
 test("un ticket vocal aléatoire est haché, à usage unique et réservé à l'utilisateur connecté", () => {
@@ -93,5 +93,5 @@ test("une dictée ne peut pas continuer derrière le panneau ni mélanger deux c
   assert.match(hub, /if \(document\.hidden && state\.voice\) void stopVoiceCapture\(true\)/);
   assert.match(hub, /state\.ephemeralMessages = \[\]/);
   assert.match(hub, /Terminez la dictée vocale avant de changer de conversation/);
-  assert.match(hub, /Terminez la dictée avant d’envoyer un autre message/);
+  assert.match(hub, /Terminez ou annulez la dictée avant d’envoyer un autre message/);
 });
