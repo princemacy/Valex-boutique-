@@ -452,6 +452,7 @@ function mountVAlexAIHub() {
   }
 
   function renderVoiceSpeech(text) {
+    if (!state.open || document.hidden) return;
     if (!("speechSynthesis" in window) || typeof window.SpeechSynthesisUtterance !== "function") {
       setStatus("Réponse prête. La lecture vocale n’est pas disponible sur ce navigateur.");
       return;
@@ -1618,7 +1619,9 @@ function mountVAlexAIHub() {
     else void startVoiceCapture();
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden && state.voice) void stopVoiceCapture(true);
+    if (!document.hidden) return;
+    if (state.voice) void stopVoiceCapture(true);
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
   });
   $("vahub-assistant-btn").addEventListener("click", () => {
     renderAssistantPicker();
