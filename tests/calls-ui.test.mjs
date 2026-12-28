@@ -51,5 +51,8 @@ test("l’échec d’un fournisseur demande un basculement serveur puis libère 
   assert.match(calls, /CALL_POLL_MS = 3500/);
   assert.match(edge, /provider_session_version/);
   assert.match(edge, /provider_switched/);
+  assert.match(edge, /async function confirmCallParticipantJoined/);
+  assert.match(edge, /only then do we start accounting participant time/);
+  assert.match(edge, /if \(action === "joined"\)/);
   assert.match(edge, /deactivateRoom/);
 });
