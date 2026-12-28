@@ -527,21 +527,54 @@ async function switchProvider(call: any, reason: string) {
     switch_reason: reasonCode, ended_at: iso(), last_activity_at: iso(),
   }).eq("id", call.id).eq("provider_session_version", expectedVersion)
     .in("status", ["ringing", "accepted", "active", "switching"]).select("*").maybeSingle();
+  if (failed) {
+    await admin.from("call_participants").update({ left_at: iso() })
+      .eq("call_id", call.id).is("left_at", null);
+    if (call.provider_id && call.provider_room_id) {
+      await deactivateRoom({
+        provider_id: call.provider_id,
+        room_id: call.provider_room_id,
+        room_url: call.provider_room_url,
+      }, secrets);
+    }
+  }
   await event(call.id, call.provider_id, "provider_chain_exhausted", "no_free_fallback_provider");
   return { switched: false, call: await snapshot(failed || await getCall(call.id)), reason: "no_free_fallback_provider" };
 }
 
 async function incoming(userId: string) {
-  const { data: expired } = await admin.from("call_sessions").update({
-    status: "missed", ended_at: iso(),
-  }).eq("target_user_id", userId).eq("status", "ringing").lte("expires_at", iso()).select("id");
+  const now = iso();
+  const { data: expiredRows, error: expiredError } = await admin.from("call_sessions").select("*")
+    .eq("target_user_id", userId).eq("status", "ringing").lte("expires_at", now);
+  if (expiredError) throw new Error("incoming_calls_unavailable");
+  const secrets = (expiredRows || []).length ? await loadSecrets() : {};
+  let expiredCount = 0;
+  for (const call of expiredRows || []) {
+    const { data: closed, error: closeError } = await admin.from("call_sessions").update({
+      status: "missed", ended_at: now, last_activity_at: now,
+    }).eq("id", call.id).eq("status", "ringing").lte("expires_at", now).select("*").maybeSingle();
+    if (closeError) throw new Error("incoming_call_expiry_failed");
+    if (!closed) continue;
+    expiredCount += 1;
+    await admin.from("call_participants").update({ left_at: now })
+      .eq("call_id", call.id).is("left_at", null);
+    if (call.provider_id && call.provider_room_id) {
+      await deactivateRoom({
+        provider_id: call.provider_id,
+        room_id: call.provider_room_id,
+        room_url: call.provider_room_url,
+      }, secrets);
+      await event(call.id, call.provider_id, "call_stale_cleaned", "call_expired_missed");
+    }
+  }
+
   const { data, error } = await admin.from("call_sessions").select("*")
     .eq("target_user_id", userId).eq("status", "ringing").gt("expires_at", iso())
     .order("created_at", { ascending: false }).limit(5);
   if (error) throw new Error("incoming_calls_unavailable");
   const calls = [];
   for (const call of data || []) calls.push(await snapshot(call));
-  return { calls, expired_count: (expired || []).length };
+  return { calls, expired_count: expiredCount };
 }
 
 async function mine(userId: string) {
@@ -626,6 +659,16 @@ Deno.serve(async (req: Request) => {
         status: "declined", ended_at: iso(), last_activity_at: iso(),
       }).eq("id", call.id).eq("status", "ringing").select("*").maybeSingle();
       if (error || !data) return json({ error: "call_decline_failed" }, 409, origin);
+      await admin.from("call_participants").update({ left_at: iso() })
+        .eq("call_id", call.id).is("left_at", null);
+      const secrets = await loadSecrets().catch(() => ({} as Record<string, string>));
+      if (call.provider_id && call.provider_room_id) {
+        await deactivateRoom({
+          provider_id: call.provider_id,
+          room_id: call.provider_room_id,
+          room_url: call.provider_room_url,
+        }, secrets);
+      }
       return json({ call: await snapshot(data) }, 200, origin);
     }
 
