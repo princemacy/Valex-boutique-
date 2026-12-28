@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const edge = await readFile(new URL("../supabase/functions/valex-kobara/index.ts", import.meta.url), "utf8");
+const tranzak = await readFile(new URL("../supabase/functions/valex-tranzak/index.ts", import.meta.url), "utf8");
+const tranzakPauseMigration = await readFile(new URL("../supabase/migrations/20261215143500_set_tranzak_live_mode_keep_disabled.sql", import.meta.url), "utf8");
 const wallet = await readFile(new URL("../site/buyer-wallet.js", import.meta.url), "utf8");
 const walletHtml = await readFile(new URL("../site/buyer-wallet.html", import.meta.url), "utf8");
 const checkoutHelper = await readFile(new URL("../site/checkout-payment-method.js", import.meta.url), "utf8");
@@ -138,6 +140,35 @@ test("Kobara wallet top-ups reconcile confirmed states at the three-minute deadl
   assert.match(status,/buyer_wallet_topup_settle_with_receipt/);
   assert.match(status,/display_status:timedOutForDisplay\?\"failed\":latest\.status/);
   assert.match(status,/timeout_seconds:180/);
+});
+
+test("Kobara closes a timed-out top-up when its authenticated payment lookup returns 404", () => {
+  const statusStart = edge.indexOf("async function walletTopupStatus");
+  const statusEnd = edge.indexOf("async function adPaymentCreate", statusStart);
+  const status = edge.slice(statusStart, statusEnd);
+  assert.match(status, /else if\(response\.status===404\)/);
+  assert.match(status, /\.update\(\{status:"failed"\}\)/);
+  assert.match(status, /\.eq\("provider_payment_id",String\(initial\.provider_payment_id\)\)/);
+  assert.match(status, /\.in\("status",\["created","pending","review"\]\)/);
+  assert.match(status, /\.is\("paid_at",null\)/);
+  assert.match(status, /\.is\("provider_event_id",null\)/);
+  assert.match(status, /KOBARA_WALLET_TOPUP_PROVIDER_PAYMENT_NOT_FOUND_CLOSED/);
+  assert.match(status, /late,[\s\S]*signed success webhook/);
+  assert.match(status, /select\("id"\)[\s\S]*maybeSingle\(\)/);
+});
+
+test("Tranzak is paused for new operations while old payment statuses remain readable", () => {
+  const start = tranzak.indexOf("async function activeConfig()");
+  const end = tranzak.indexOf("async function userFrom", start);
+  const activeConfig = tranzak.slice(start, end);
+  assert.match(activeConfig, /data\.active !== true/);
+  assert.match(tranzakPauseMigration, /active = false[\s\S]*where code = 'tranzak'/);
+  assert.match(tranzak, /async function configForExisting\(env: Env\)/);
+  const statusStart = tranzak.indexOf("async function topupStatus");
+  const statusEnd = tranzak.indexOf("const TREASURY_API", statusStart);
+  const legacyStatus = tranzak.slice(statusStart, statusEnd);
+  assert.match(legacyStatus, /configForExisting\(/);
+  assert.doesNotMatch(legacyStatus, /activeConfig\(\)/);
 });
 
 test("uncertain wallet top-ups remain recoverable until a signed provider event", () => {

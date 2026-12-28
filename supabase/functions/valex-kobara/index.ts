@@ -982,6 +982,30 @@ async function walletTopupStatus(req:Request,b:Record<string,unknown>,userId:str
             metadata_match:String(metadata?.valex_buyer_wallet_topup_id??"")===String(initial.id)
           }));
         }
+      }else if(response.status===404){
+        // Kobara documents 404 on the authenticated payment-read endpoint as
+        // "payment not found". After the three-minute deadline this is sufficient
+        // to release the local duplicate lock: no payable session exists at Kobara.
+        // Keep provider_payment_id and provider_event_id NULL so a genuinely late,
+        // signed success webhook can still settle this exact attempt exactly once.
+        const {data:closed,error:closeError}=await db.from("buyer_wallet_topups")
+          .update({status:"failed"})
+          .eq("id",initial.id)
+          .eq("user_id",userId)
+          .eq("provider","kobara")
+          .eq("provider_payment_id",String(initial.provider_payment_id))
+          .in("status",["created","pending","review"])
+          .is("paid_at",null)
+          .is("provider_event_id",null)
+          .select("id")
+          .maybeSingle();
+        if(closeError){
+          console.error("KOBARA_WALLET_TOPUP_PROVIDER_404_CLOSE_FAILED",JSON.stringify({topup_id:initial.id}));
+        }else if(closed){
+          console.warn("KOBARA_WALLET_TOPUP_PROVIDER_PAYMENT_NOT_FOUND_CLOSED",JSON.stringify({topup_id:initial.id}));
+        }else{
+          console.info("KOBARA_WALLET_TOPUP_PROVIDER_404_CONCURRENT_STATE",JSON.stringify({topup_id:initial.id}));
+        }
       }else{
         console.warn("KOBARA_WALLET_TOPUP_STATUS_READ_REJECTED",JSON.stringify({topup_id:initial.id,http_status:response.status}));
       }
