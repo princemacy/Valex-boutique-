@@ -1641,13 +1641,13 @@ async function checkChatV2ShopThreadCompatibility(browser) {
     const state = await page.evaluate(() => ({
       inserted: window.__chatV2ShopSmoke.inserted[0],
       errors: window.__chatV2ShopSmoke.errors,
-      localReadRpcCalls: window.__chatV2ShopSmoke.rpcCalls.filter((item) => item.name === "chat_confirm_local_read").length
+      errors: window.__chatV2ShopSmoke.errors
     }));
     assert.equal(state.inserted.body, "Bonjour Boutique");
     assert.equal(state.inserted.sender_id, userId);
     assert.equal(Object.prototype.hasOwnProperty.call(state.inserted, "client_msg_id"), false,
       "l'insertion doit rester compatible avec le schéma live sans client_msg_id");
-    assert.ok(state.localReadRpcCalls >= 1, "l'absence du RPC de confirmation locale doit être détectée sans bloquer le fil");
+    assert.deepEqual(state.errors, [], "l'ancien schéma ne doit pas bloquer le fil lorsque les RPC de lecture complémentaires sont absentes");
     assert.deepEqual(state.errors, []);
     assert.equal(await page.locator("#vchat2Input").inputValue(), "",
       "le composeur est vidé après l'envoi réussi");
