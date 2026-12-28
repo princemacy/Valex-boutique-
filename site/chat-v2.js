@@ -1893,7 +1893,7 @@ export async function openThread(ctx, threadId) {
     if (!button || !other || blocked || blockCheckFailed || isRequest) return;
     button.disabled = true;
     try {
-      if (!window.VAlexCalls) await import("/calls.js?v=20261227-call-chain1");
+      if (!window.VAlexCalls) await import("/calls.js?v=20261228-call-controls2");
       if (!window.VAlexCalls || typeof window.VAlexCalls.start !== "function") {
         throw new Error("Le service d’appel VAlex n’est pas disponible.");
       }
