@@ -144,6 +144,10 @@ test("les appels écrivent un événement système idempotent et notifient sans 
   assert.match(edge, /kind: "system"/);
   assert.match(edge, /is_auto: true/);
   assert.match(edge, /client_msg_id: clientMessageId/);
+  assert.match(edge, /created_at: createdAt/);
+  assert.match(edge, /last_message_id: messageId/);
+  assert.match(edge, /last_text: body/);
+  assert.match(edge, /last_at: createdAt/);
   assert.match(edge, /async function callMessageId/);
   assert.match(edge, /async function notifyCallUser/);
   assert.match(edge, /"call_incoming"/);
