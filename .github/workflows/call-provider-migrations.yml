@@ -70,7 +70,7 @@ jobs:
       - name: Type-check the Edge Function and pinned provider SDKs
         run: deno check --config supabase/functions/valex-calls/deno.json supabase/functions/valex-calls/index.ts
       - name: Type-check the signed provider-room cleanup service
-        run: deno check supabase/functions/valex-call-cleanup/index.ts
+        run: deno check --config supabase/functions/valex-call-cleanup/deno.json supabase/functions/valex-call-cleanup/index.ts
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
