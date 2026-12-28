@@ -313,6 +313,6 @@ test("le balayage SQL et le navigateur partagent exactement le même UUID SHA-25
   assert.match(callSummaryIdempotencyMigration, /substr\(v_hash, 1, 8\)[\s\S]*substr\(v_hash, 9, 4\)[\s\S]*'-5'[\s\S]*'-8'/);
   assert.match(callSummaryIdempotencyMigration, /ON CONFLICT \(thread_id, sender_id, client_msg_id\)/);
   assert.match(callSummaryIdempotencyMigration, /DO NOTHING/);
-  assert.match(calls, /crypto\.subtle\.digest\([\s\S]*"SHA-256"/);
+  assert.match(edge, /crypto\.subtle\.digest\([\s\S]*"SHA-256"/);
   assert.match(edge, /async function callMessageId/);
 });
