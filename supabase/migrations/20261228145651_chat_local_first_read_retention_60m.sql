@@ -150,8 +150,7 @@ begin
       m.id,
       max(s.read_at) as final_read_at,
       count(cm.user_id) as recipient_count,
-      count(s.user_id) filter (where s.read_at is not null) as confirmed_count,
-      bool_or(m.is_auto) as is_auto
+      count(s.user_id) filter (where s.read_at is not null) as confirmed_count
     from public.chat_messages m
     join public.chat_members cm
       on cm.thread_id = m.thread_id
@@ -173,16 +172,13 @@ begin
     where recipient_count > 0
       and confirmed_count = recipient_count
       and final_read_at is not null
-      and (
-        is_auto
-        or exists (
-          select 1
-          from public.chat_message_local_saves sender_save
-          join public.chat_messages sender_message on sender_message.id = sender_save.message_id
-          where sender_save.message_id = eligible.id
-            and sender_save.user_id = sender_message.sender_id
-            and sender_save.saved_at is not null
-        )
+      and exists (
+        select 1
+        from public.chat_message_local_saves sender_save
+        join public.chat_messages sender_message on sender_message.id = sender_save.message_id
+        where sender_save.message_id = eligible.id
+          and sender_save.user_id = sender_message.sender_id
+          and sender_save.saved_at is not null
       )
   )
   update public.chat_messages m
