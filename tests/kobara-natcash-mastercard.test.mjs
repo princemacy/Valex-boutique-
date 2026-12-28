@@ -126,9 +126,9 @@ test("failed wallet top-ups remain historical and do not block the next recharge
 });
 
 test("receipt and checkout modules are in the new PWA and Cloudflare Worker cache", () => {
-  assert.match(sw, /valex-static-v116/);
+  assert.match(sw, /valex-static-v117/);
   assert.match(sw, /\/checkout-payment-method\.js/);
   assert.match(sw, /\/payment-receipt\.js/);
-  assert.match(worker, /valex-static-v116/);
+  assert.match(worker, /valex-static-v117/);
   assert.match(worker, /checkout-payment-method\.js/);
 });

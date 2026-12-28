@@ -249,15 +249,6 @@ function showPendingTopup(pending){
   const actions='<button class="cta" id="pending-refresh">Vérifier le statut</button>';
   let index=0;
   $('st').textContent=timedOut?"Recharge échouée":"Recharge à vérifier";
-  const paymentMethodsMarkup=isIn
-    ? '<div class="fld"><div class="lb">Moyen de paiement</div><div class="wallet-payment-grid">'+
-      '<button type="button" class="wallet-payment-option" data-m="moncash" aria-pressed="'+(method==='moncash')+'" '+(kobaraAvailable?'':'disabled')+'><span>MonCash</span><small>'+(kobaraAvailable?'Disponible':'Indisponible')+'</small></button>'+
-      '<button type="button" class="wallet-payment-option" data-m="natcash" aria-pressed="'+(method==='natcash')+'" '+(kobaraAvailable?'':'disabled')+'><span>NatCash</span><small>'+(kobaraAvailable?'Disponible':'Indisponible')+'</small></button>'+
-      '<button type="button" class="wallet-payment-option wallet-payment-option--soon" disabled aria-disabled="true"><span>Mastercard</span><small>Bientôt</small></button>'+
-      '<button type="button" class="wallet-payment-option wallet-payment-option--soon" disabled aria-disabled="true"><span>PayPal</span><small>Bientôt</small></button>'+
-      '<button type="button" class="wallet-payment-option wallet-payment-option--soon" disabled aria-disabled="true"><span>Google Pay</span><small>Bientôt</small></button>'+
-      '</div></div>'
-    : '<div class="fld"><div class="lb">Moyen de retrait</div><div class="seg"><button type="button" aria-pressed="'+(method==='moncash')+'" data-m="moncash" '+(S.payout?'disabled':'')+'>MonCash</button><button type="button" aria-pressed="'+(method==='natcash')+'" data-m="natcash" '+(S.payout?'disabled':'')+'>NatCash</button></div></div>';
   $('sb').innerHTML='<div class="wallet-wait'+(timedOut?' wallet-wait--failed':'')+'" role="status" aria-live="polite"><div class="wallet-wait__icon" aria-hidden="true"><span></span><span></span><span></span></div><h3>'+esc(status)+'</h3><p>Une recharge précédente de <b>'+fmtMoney(pending.amount)+' GDS</b> '+(timedOut?'n’a pas été confirmée dans le délai de 10 minutes.':'attend encore sa confirmation.')+'</p><div class="wallet-wait__time">Temps écoulé : <b id="pending-elapsed">'+elapsedLabel(pending.created_at)+'</b></div><p class="wallet-wait__message" id="pending-message">'+phrases[0]+'</p><p class="hint">Pour éviter un double débit, aucune nouvelle recharge ne sera lancée avant la résolution de cette tentative.</p></div>'+actions+'<button class="ghost" id="cancel">Fermer</button>';
   openOv();
   const tick=()=>{const el=$('pending-elapsed');if(el)el.textContent=elapsedLabel(pending.created_at);};
@@ -471,6 +462,15 @@ async function openSheet(m){
     : initialLogo
       ? '<img class="bn" id="bn" src="'+initialLogo+'" alt="Retrait par '+MN[method]+'">'
       : '<div class="hint" id="bn" style="margin:8px 0;font-weight:800">Moyen de retrait</div>';
+  const paymentMethodsMarkup=isIn
+    ? '<div class="fld"><div class="lb">Moyen de paiement</div><div class="wallet-payment-grid">'+
+      '<button type="button" class="wallet-payment-option" data-m="moncash" aria-pressed="'+(method==='moncash')+'" '+(kobaraAvailable?'':'disabled')+'><span>MonCash</span><small>'+(kobaraAvailable?'Disponible':'Indisponible')+'</small></button>'+
+      '<button type="button" class="wallet-payment-option" data-m="natcash" aria-pressed="'+(method==='natcash')+'" '+(kobaraAvailable?'':'disabled')+'><span>NatCash</span><small>'+(kobaraAvailable?'Disponible':'Indisponible')+'</small></button>'+
+      '<button type="button" class="wallet-payment-option wallet-payment-option--soon" disabled aria-disabled="true"><span>Mastercard</span><small>Bientôt</small></button>'+
+      '<button type="button" class="wallet-payment-option wallet-payment-option--soon" disabled aria-disabled="true"><span>PayPal</span><small>Bientôt</small></button>'+
+      '<button type="button" class="wallet-payment-option wallet-payment-option--soon" disabled aria-disabled="true"><span>Google Pay</span><small>Bientôt</small></button>'+
+      '</div></div>'
+    : '<div class="fld"><div class="lb">Moyen de retrait</div><div class="seg"><button type="button" aria-pressed="'+(method==='moncash')+'" data-m="moncash" '+(S.payout?'disabled':'')+'>MonCash</button><button type="button" aria-pressed="'+(method==='natcash')+'" data-m="natcash" '+(S.payout?'disabled':'')+'>NatCash</button></div></div>';
   $('sb').innerHTML=`${methodMark}<p class="hint" style="margin-top:12px">${isIn?'Solde actuel':'Disponible'} : <b>${fmt(S.bal)} GDS</b></p>
 <div class="fld"><label for="amt">Montant (GDS)</label><input class="inp" id="amt" type="number" inputmode="numeric" min="${min}" max="${isIn?max:''}" step="1" placeholder="Minimum ${fmt(min)}" autocomplete="off"></div>${isIn?'<p class="hint" id="fee-preview">Retenue VALEX : 3 %</p>':'<p class="hint" id="withdraw-fee-preview">Frais VALEX : 5 % ajoutés au montant demandé</p>'}
 <div class="fld"><div class="q">${(isIn?[100,500,1000,5000,10000,1000000]:[75,100,500,1000,5000]).map(v=>`<button type="button" data-v="${v}">${fmt(v)}</button>`).join('')}${isIn?'':'<button type="button" data-v="all">Tout retirer</button>'}</div></div>
