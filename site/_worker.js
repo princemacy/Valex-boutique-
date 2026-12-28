@@ -713,6 +713,25 @@ async function r2VideoHandler(request, env, url) {
   const identity = await mediaIdentity(request);
   if (!identity) return r2Json({ error: "session_required" }, 401);
 
+  if (url.pathname === "/api/media/video/status") {
+    if (request.method !== "POST") return r2Json({ error: "method_not_allowed" }, 405);
+    let body = {}; try { body = await request.json(); } catch (_) { return r2Json({ error: "invalid_json" }, 400); }
+    const mediaId = typeof body.postId === "string" ? body.postId : "";
+    if (!/^[0-9a-f-]{36}$/i.test(mediaId)) return r2Json({ error: "invalid_video_identifier" }, 400);
+    const row = await r2LoadVideoRecord(identity, "post", mediaId);
+    if (!row || row.user_id !== identity.user.id) return r2Json({ error: "video_not_accessible" }, 404);
+    if (!isR2VideoPath(row.storage_path) || String(row.storage_path).split("/")[0] !== identity.user.id) return r2Json({ error: "video_owner_or_path_invalid" }, 403);
+    const retryTechnical = row.moderation_status === "quarantined" && Array.isArray(row.moderation_categories) && row.moderation_categories.includes("technical_review");
+    if (row.moderation_status !== "pending" && !retryTechnical) return r2Json({ error: "video_not_pending" }, 409);
+    const extension = String(row.storage_path).split(".").pop().toLowerCase();
+    const expectedMime = extension === "webm" ? "video/webm" : extension === "mov" ? "video/quicktime" : "video/mp4";
+    const key = r2VideoKey("staging", row.storage_path), object = await env.MEDIA_BUCKET.head(key);
+    if (!object) return r2Json({ uploaded: false, contentType: expectedMime });
+    if (!(await r2CheckObjectOwner(object, row, "post", mediaId))) return r2Json({ error: "video_upload_ownership_mismatch" }, 409);
+    const actualMime = String(object.httpMetadata && object.httpMetadata.contentType || "").toLowerCase();
+    if (!Number.isSafeInteger(Number(object.size)) || Number(object.size) < 1 || Number(object.size) > 30 * 1024 * 1024 || (actualMime && actualMime !== expectedMime)) return r2Json({ error: "video_upload_metadata_invalid" }, 409);
+    return r2Json({ uploaded: true, size: Number(object.size), contentType: expectedMime });
+  }
   if (url.pathname === "/api/media/video/upload") {
     if (request.method !== "POST") return r2Json({ error: "method_not_allowed" }, 405);
     const mediaId = String(request.headers.get("x-media-id") || "");
@@ -734,8 +753,9 @@ async function r2VideoHandler(request, env, url) {
           Number(row.bytes) !== size || String(row.mime || "").toLowerCase() !== type) {
         return r2Json({ error: "video_claim_invalid" }, 409);
       }
-    } else if (row.moderation_status !== "pending") {
-      return r2Json({ error: "video_post_not_pending" }, 409);
+    } else {
+      const retryTechnical = row.moderation_status === "quarantined" && Array.isArray(row.moderation_categories) && row.moderation_categories.includes("technical_review");
+      if (row.moderation_status !== "pending" && !retryTechnical) return r2Json({ error: "video_post_not_pending" }, 409);
     }
     const expectedExtension = R2_VIDEO_EXT[type];
     if (!path.toLowerCase().endsWith("." + expectedExtension)) return r2Json({ error: "video_extension_mismatch" }, 415);
