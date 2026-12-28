@@ -55,6 +55,14 @@ AS $function$
   SELECT public.gen_random_bytes(p_length)
 $function$;
 
+CREATE OR REPLACE FUNCTION extensions.digest(p_data bytea, p_type text)
+RETURNS bytea
+LANGUAGE sql
+IMMUTABLE
+AS $function$
+  SELECT public.digest(p_data, p_type)
+$function$;
+
 CREATE OR REPLACE FUNCTION auth.uid()
 RETURNS uuid
 LANGUAGE sql
