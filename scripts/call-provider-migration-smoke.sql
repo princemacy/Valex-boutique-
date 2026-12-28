@@ -418,7 +418,7 @@ INSERT INTO public.call_sessions (
   started_at,last_accounted_at,provider_room_id
 ) VALUES
   (
-    'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+    '88888888-8888-4888-8888-888888888888',
     '77777777-7777-4777-8777-777777777777',
     '11111111-1111-4111-8111-111111111111',
     '22222222-2222-4222-8222-222222222222',
@@ -459,7 +459,7 @@ BEGIN
   END IF;
 
   SELECT * INTO call_row FROM public.call_sessions
-   WHERE id='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+   WHERE id='88888888-8888-4888-8888-888888888888';
   IF call_row.status <> 'missed' OR call_row.ended_at IS NULL THEN
     RAISE EXCEPTION 'Expired call was not finalized as missed';
   END IF;
@@ -483,7 +483,7 @@ BEGIN
     SELECT 1 FROM public.notifications
     WHERE user_id='11111111-1111-4111-8111-111111111111'
       AND kind='call_missed'
-      AND dedupe_key='call:dddddddd-dddd-4ddd-8ddd-dddddddddddd:call_missed:11111111-1111-4111-8111-111111111111'
+      AND dedupe_key='call:88888888-8888-4888-8888-888888888888:call_missed:11111111-1111-4111-8111-111111111111'
   ) THEN
     RAISE EXCEPTION 'Caller was not notified of the missed call';
   END IF;
