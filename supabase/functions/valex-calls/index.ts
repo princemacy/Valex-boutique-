@@ -291,6 +291,7 @@ async function closeRevokedCall(call: any) {
       }, secrets);
       await event(call.id, call.provider_id, "call_stale_cleaned", "call_access_revoked");
     }
+    await writeCallSystemMessage(closed, "ended", closedAt);
     return closed;
   }
   return await getCall(call.id);
@@ -390,6 +391,98 @@ async function cleanupStaleThreadCalls(threadId: string) {
   }
 }
 
+
+async function callMessageId(callId: string) {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode("valex-call-system:" + callId),
+  );
+  const bytes = new Uint8Array(digest).slice(0, 16);
+  bytes[6] = (bytes[6] & 0x0f) | 0x50;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
+  return hex.slice(0, 8) + "-" + hex.slice(8, 12) + "-" + hex.slice(12, 16) +
+    "-" + hex.slice(16, 20) + "-" + hex.slice(20);
+}
+
+function callSystemText(call: any, status: string, endedAt = iso()) {
+  const kind = call.call_type === "video" ? "Appel vidéo" : "Appel vocal";
+  if (status === "missed") return kind + " manqué";
+  if (status === "declined") return kind + " refusé";
+  if (status === "failed") return kind + " interrompu";
+  if (status === "ended" && !call.started_at) return kind + " annulé";
+
+  const startMs = Date.parse(call.started_at || "");
+  const endMs = Date.parse(endedAt || call.ended_at || "");
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+    return kind + " terminé";
+  }
+  const seconds = Math.max(1, Math.floor((endMs - startMs) / 1000));
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  const duration = minutes > 0
+    ? minutes + " min" + (rest > 0 ? " " + rest + " s" : "")
+    : seconds + " s";
+  return kind + " · " + duration;
+}
+
+async function writeCallSystemMessage(call: any, status: string, endedAt = iso()) {
+  if (!call?.id || !call?.thread_id || !call?.created_by) return false;
+  try {
+    const clientMessageId = await callMessageId(call.id);
+    const { error } = await admin.from("chat_messages").insert({
+      thread_id: call.thread_id,
+      sender_id: call.created_by,
+      kind: "system",
+      body: callSystemText(call, status, endedAt),
+      is_auto: true,
+      client_msg_id: clientMessageId,
+    });
+    if (error && error.code !== "23505") {
+      await event(call.id, call.provider_id, "call_system_message_failed", safeText(error.message, 100));
+      return false;
+    }
+    return true;
+  } catch (error) {
+    await event(call.id, call.provider_id, "call_system_message_failed", safeText(error, 100));
+    return false;
+  }
+}
+
+async function notifyCallUser(
+  userId: string,
+  call: any,
+  kind: string,
+  title: string,
+  body: string,
+) {
+  if (!userId || !call?.id || !call?.thread_id) return false;
+  const threadRoute = "/#/messages/v2-" + encodeURIComponent(call.thread_id);
+  try {
+    const { error } = await admin.rpc("notify_user", {
+      p_user: userId,
+      p_kind: kind,
+      p_title: title,
+      p_body: body,
+      p_dedupe_key: "call:" + call.id + ":" + kind + ":" + userId,
+      p_data: {
+        url: threadRoute,
+        tag: "valex-call-" + call.id.slice(0, 40),
+        call_id: call.id,
+        thread_id: call.thread_id,
+      },
+    });
+    if (error) {
+      await event(call.id, call.provider_id, "call_notification_failed", safeText(error.message, 100));
+      return false;
+    }
+    return true;
+  } catch (error) {
+    await event(call.id, call.provider_id, "call_notification_failed", safeText(error, 100));
+    return false;
+  }
+}
+
 async function startCall(actor: Actor, body: any) {
   const threadId = body?.thread_id;
   const type = body?.call_type;
@@ -431,6 +524,13 @@ async function startCall(actor: Actor, body: any) {
     throw new Error("call_create_failed");
   }
   await event(call.id, room.provider_id, "call_started");
+  await notifyCallUser(
+    call.target_user_id,
+    call,
+    "call_incoming",
+    "Appel entrant sur VAlex",
+    "Vous recevez un appel VAlex. Touchez cette notification pour ouvrir la conversation.",
+  );
   return await snapshot(call);
 }
 
@@ -667,6 +767,16 @@ async function switchProvider(call: any, reason: string) {
     }
   }
   await event(call.id, call.provider_id, "provider_chain_exhausted", "no_free_fallback_provider");
+  if (failed) {
+    await writeCallSystemMessage(failed, "failed", failed.ended_at);
+    await notifyCallUser(
+      failed.target_user_id,
+      failed,
+      "call_failed",
+      "Appel interrompu",
+      "La connexion média n’a pas pu être établie.",
+    );
+  }
   return { switched: false, call: await snapshot(failed || await getCall(call.id)), reason: "no_free_fallback_provider" };
 }
 
@@ -696,6 +806,14 @@ async function incoming(userId: string) {
       }, secrets);
       await event(call.id, call.provider_id, "call_stale_cleaned", "call_expired_missed");
     }
+    await writeCallSystemMessage(closed, "missed", now);
+    await notifyCallUser(
+      closed.created_by,
+      closed,
+      "call_missed",
+      "Appel manqué",
+      "Votre appel VAlex est resté sans réponse.",
+    );
   }
 
   const { data, error } = await admin.from("call_sessions").select("*")
@@ -827,6 +945,14 @@ Deno.serve(async (req: Request) => {
       if (error || !data) return json({ error: "call_decline_failed" }, 409, origin);
       await admin.from("call_participants").update({ left_at: iso() })
         .eq("call_id", call.id).is("left_at", null);
+      await writeCallSystemMessage(data, "declined", data.ended_at);
+      await notifyCallUser(
+        data.created_by,
+        data,
+        "call_declined",
+        "Appel refusé",
+        "Votre appel VAlex a été refusé.",
+      );
       const secrets = await loadSecrets().catch(() => ({} as Record<string, string>));
       if (call.provider_id && call.provider_room_id) {
         await deactivateRoom({
@@ -901,6 +1027,8 @@ Deno.serve(async (req: Request) => {
         .select("*").maybeSingle();
       await admin.from("call_participants").update({ left_at: iso() }).eq("call_id", call.id);
       if (error) throw new Error("call_end_failed");
+      const completedCall = data || await getCall(call.id);
+      await writeCallSystemMessage(completedCall, "ended", completedCall.ended_at || iso());
       const secrets = await loadSecrets().catch(() => ({} as Record<string, string>));
       if (call.provider_id && call.provider_room_id) {
         await deactivateRoom({
