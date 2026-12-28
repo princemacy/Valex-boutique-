@@ -46,7 +46,8 @@ test("les sondages, API et fichiers techniques ne deviennent pas des erreurs de 
     "/config.js", "/config.json", "/api/config.json", "/api/env",
     "/rest/v1/ai_conversations", "/auth/v1/settings", "/storage/v1/bucket",
     "/functions/v1/valex-ai", "/media/challenges/", "/v1/keys",
-    "/trace.js.map", "/.well-known/openid-configuration", "/erreur/404"
+    "/trace.js.map", "/.well-known/openid-configuration", "/erreur/404",
+    "/llms.txt", "/v3/api-docs", "/b/%7Bslug%7D%60", "/p/%7Bidentifiant%7D%60"
   ]) {
     assert.equal(shouldTraceNotFound(notFoundRequest(path, { accept: "text/html" }), NOT_FOUND), false, path);
   }
