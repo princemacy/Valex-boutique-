@@ -88,10 +88,10 @@ jobs:
               Path("supabase/migrations/20261228062822_chat_calls_quota_hardening_20261227.sql"),
               Path("supabase/migrations/20261228062825_call_notification_realtime_20261227.sql"),
               Path("supabase/migrations/20261228063655_call_sessions_participant_read_realtime.sql"),
-              Path("supabase/migrations/20261228064500_call_missed_sweep.sql"),
-              Path("supabase/migrations/20261228065000_call_room_cleanup_dispatch.sql"),
-              Path("supabase/migrations/20261228065500_call_event_types_hardening.sql"),
-              Path("supabase/migrations/20261228070000_expire_idle_call_sessions.sql"),
+              Path("supabase/migrations/20261228064408_call_missed_sweep.sql"),
+              Path("supabase/migrations/20261228113119_call_room_cleanup_dispatch.sql"),
+              Path("supabase/migrations/20261228113708_call_event_types_hardening.sql"),
+              Path("supabase/migrations/20261228114109_expire_idle_call_sessions.sql"),
           ]
           for path in paths:
               parse_sql(path.read_text(encoding="utf-8"))
@@ -105,9 +105,9 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261228062822_chat_calls_quota_hardening_20261227.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261228062825_call_notification_realtime_20261227.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261228063655_call_sessions_participant_read_realtime.sql
-          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261228064500_call_missed_sweep.sql
-          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261228065000_call_room_cleanup_dispatch.sql
-          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261228065500_call_event_types_hardening.sql
-          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261228070000_expire_idle_call_sessions.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261228064408_call_missed_sweep.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261228113119_call_room_cleanup_dispatch.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261228113708_call_event_types_hardening.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261228114109_expire_idle_call_sessions.sql
       - name: Verify RLS, server-only missed-call cleanup, service-only metering, QG spend guard and quota threshold
         run: psql -v ON_ERROR_STOP=1 -f scripts/call-provider-migration-smoke.sql
