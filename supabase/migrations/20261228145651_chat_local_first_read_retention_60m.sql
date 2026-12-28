@@ -446,6 +446,7 @@ begin
     from public.chat_messages m
     where m.thread_id = p_thread
       and m.id > coalesce(v_previous_read, 0)
+      and m.id <= v_max_id
       and m.sender_id <> v_user
       and m.kind <> 'system'
       and not exists (
@@ -461,6 +462,7 @@ begin
     from public.chat_messages m
     where m.thread_id = p_thread
       and m.id > coalesce(v_previous_read, 0)
+      and m.id <= v_max_id
       and (v_first_unread is null or m.id < v_first_unread);
 
     if v_read_through is not null then
