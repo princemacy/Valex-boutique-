@@ -70,17 +70,17 @@ async function save(env, sb, key, trace, auth) {
   if (!res.ok) console.warn("trace", res.status);
 }
 // Seules les vraies navigations HTML d'un navigateur sont des pages 404.
-const NON_PAGE_PREFIX = /^\/(?:api|auth|rest|storage|functions|rpc|media|v1)(?:\/|$)|^\/\.well-known(?:\/|$)/i;
+const NON_PAGE_PREFIX = /^\/(?:api|auth|rest|storage|functions|rpc|media|v1)(?:\/|$)|^\/v[0-9]+\/api-docs(?:\/|$)|^\/\.well-known(?:\/|$)/i;
 const SCANNER_PATH = /^\/(?:erreur\/404(?:\/|$)|(?:config|env|settings|appsettings|openapi|swagger|actuator|metrics|graphql|phpmyadmin)(?:[./]|$)|wp-(?:admin|login|json)(?:\/|$)|\.git(?:\/|$)|\.env(?:\/|$))/i;
-const NON_PAGE_EXTENSION = /\.(?:js|mjs|cjs|css|map|json|xml|svg|png|jpe?g|gif|webp|ico|woff2?|ttf|otf|mp[34]|webm|pdf|zip|yml|yaml|toml|lock|wasm)$/i;
+const NON_PAGE_EXTENSION = /\.(?:js|mjs|cjs|css|map|json|xml|txt|svg|png|jpe?g|gif|webp|ico|woff2?|ttf|otf|mp[34]|webm|pdf|zip|yml|yaml|toml|lock|wasm)$/i;
 
 export function shouldTraceNotFound(req, res) {
   try {
     if (!req || !res || req.method !== "GET" || res.status !== 404) return false;
     const url = new URL(req.url);
     const path = url.pathname;
-    if (!path || path.length > 250 || NON_PAGE_PREFIX.test(path) ||
-        SCANNER_PATH.test(path) || NON_PAGE_EXTENSION.test(path)) return false;
+    if (!path || path.length > 250 || /%7b[^/]+%7d/i.test(path) ||
+        NON_PAGE_PREFIX.test(path) || SCANNER_PATH.test(path) || NON_PAGE_EXTENSION.test(path)) return false;
 
     const accept = req.headers.get("accept") || "";
     const destination = (req.headers.get("sec-fetch-dest") || "").toLowerCase();
