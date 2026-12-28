@@ -409,17 +409,35 @@ RESET ROLE;
 
 -- An expired incoming call must be finalized even when the callee browser is offline.
 INSERT INTO public.chat_threads (id,last_at)
-VALUES ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', now() - interval '5 minutes');
+VALUES
+  ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', now() - interval '5 minutes'),
+  ('66666666-6666-4666-8666-666666666666', now() - interval '10 minutes');
 
 INSERT INTO public.call_sessions (
-  id,thread_id,created_by,target_user_id,call_type,status,provider_id,expires_at,last_activity_at
-) VALUES (
-  'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
-  'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
-  '11111111-1111-4111-8111-111111111111',
-  '22222222-2222-4222-8222-222222222222',
-  'video','ringing',NULL,now() - interval '1 second',now() - interval '61 seconds'
-);
+  id,thread_id,created_by,target_user_id,call_type,status,provider_id,expires_at,last_activity_at,
+  started_at,last_accounted_at,provider_room_id
+) VALUES
+  (
+    'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+    'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+    '11111111-1111-4111-8111-111111111111',
+    '22222222-2222-4222-8222-222222222222',
+    'video','ringing',NULL,now() - interval '1 second',now() - interval '61 seconds',
+    NULL,NULL,NULL
+  ),
+  (
+    '99999999-9999-4999-8999-999999999999',
+    '66666666-6666-4666-8666-666666666666',
+    '11111111-1111-4111-8111-111111111111',
+    '22222222-2222-4222-8222-222222222222',
+    'audio','active','livekit',now() - interval '1 second',now() - interval '90 seconds',
+    now() - interval '2 minutes',now() - interval '90 seconds','lk-expired-active-room'
+  );
+
+INSERT INTO public.call_participants (call_id,user_id,provider_session_version,last_seen_at)
+VALUES
+  ('99999999-9999-4999-8999-999999999999','11111111-1111-4111-8111-111111111111',1,now() - interval '90 seconds'),
+  ('99999999-9999-4999-8999-999999999999','22222222-2222-4222-8222-222222222222',1,now() - interval '90 seconds');
 
 SET ROLE service_role;
 DO $missed_call$
@@ -428,10 +446,16 @@ DECLARE
   call_row public.call_sessions%rowtype;
   thread_row public.chat_threads%rowtype;
   message_row public.chat_messages%rowtype;
+  livekit_audio_before bigint;
+  livekit_audio_after bigint;
 BEGIN
+  SELECT coalesce(audio_participant_seconds,0) INTO livekit_audio_before
+  FROM public.call_usage_monthly
+  WHERE provider_id='livekit' AND month_start=date_trunc('month',now())::date;
+
   expired := private.call_expire_missed();
-  IF expired <> 1 THEN
-    RAISE EXCEPTION 'Expected one expired incoming call, received %', expired;
+  IF expired <> 2 THEN
+    RAISE EXCEPTION 'Expected one missed and one expired active call, received %', expired;
   END IF;
 
   SELECT * INTO call_row FROM public.call_sessions
@@ -462,6 +486,50 @@ BEGIN
       AND dedupe_key='call:dddddddd-dddd-4ddd-8ddd-dddddddddddd:call_missed:11111111-1111-4111-8111-111111111111'
   ) THEN
     RAISE EXCEPTION 'Caller was not notified of the missed call';
+  END IF;
+
+  SELECT * INTO call_row FROM public.call_sessions
+   WHERE id='99999999-9999-4999-8999-999999999999';
+  IF call_row.status <> 'ended' OR call_row.ended_at IS NULL
+     OR call_row.last_error_code <> 'call_session_expired' THEN
+    RAISE EXCEPTION 'An expired active call was not closed cleanly';
+  END IF;
+
+  SELECT * INTO message_row FROM public.chat_messages
+   WHERE thread_id='66666666-6666-4666-8666-666666666666'
+     AND kind='system';
+  IF NOT FOUND OR message_row.body NOT LIKE 'Appel vocal ·%' OR NOT message_row.is_auto THEN
+    RAISE EXCEPTION 'Expired active call duration was not written to the chat';
+  END IF;
+
+  SELECT * INTO thread_row FROM public.chat_threads
+   WHERE id='66666666-6666-4666-8666-666666666666';
+  IF thread_row.last_message_id <> message_row.id
+     OR thread_row.last_text <> message_row.body
+     OR thread_row.last_at < message_row.created_at THEN
+    RAISE EXCEPTION 'Expired active call did not update its conversation preview';
+  END IF;
+
+  IF (SELECT count(*) FROM public.call_participants
+      WHERE call_id='99999999-9999-4999-8999-999999999999'
+        AND left_at IS NOT NULL) <> 2 THEN
+    RAISE EXCEPTION 'Expired active call did not release both participants';
+  END IF;
+
+  SELECT coalesce(audio_participant_seconds,0) INTO livekit_audio_after
+  FROM public.call_usage_monthly
+  WHERE provider_id='livekit' AND month_start=date_trunc('month',now())::date;
+  IF coalesce(livekit_audio_after,0) <= coalesce(livekit_audio_before,0) THEN
+    RAISE EXCEPTION 'Expired active call usage was not finalized before closing';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.call_provider_events
+    WHERE call_id='99999999-9999-4999-8999-999999999999'
+      AND event_type='call_stale_cleaned'
+      AND reason_code='call_session_expired'
+  ) THEN
+    RAISE EXCEPTION 'Expired active call cleanup event was not recorded';
   END IF;
 
   IF private.call_expire_missed() <> 0 THEN
