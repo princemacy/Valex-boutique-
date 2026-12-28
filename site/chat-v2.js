@@ -1482,7 +1482,7 @@ export async function openThread(ctx, threadId) {
     if (event.pointerType !== "touch" && event.pointerType !== "pen") return;
     if (event.target.closest("button,a,video,audio")) return;
     const article = event.target.closest(".vchat2-message");
-    if (!article) return;
+    if (!article || article.classList.contains("system")) return;
     const message = messages.find((item) => String(item.id) === String(article.dataset.messageId));
     if (!message) return;
     pointerGesture = { message, x: event.clientX, y: event.clientY, moved: false, longPressed: false };
@@ -1530,7 +1530,7 @@ export async function openThread(ctx, threadId) {
 
   function onMessageContextMenu(event) {
     const article = event.target.closest(".vchat2-message");
-    if (!article) return;
+    if (!article || article.classList.contains("system")) return;
     event.preventDefault();
     const message = messages.find((item) => String(item.id) === String(article.dataset.messageId));
     if (message) openMessageMenu(message, event.clientX, event.clientY);
@@ -1579,6 +1579,11 @@ export async function openThread(ctx, threadId) {
     const attachment = message.deleted_at ? "" : await attachmentMarkup(message);
     const content = escapeText(ctx, body).replace(/\n/g, "<br>");
     const date = formatClock(message.created_at);
+    if (message.kind === "system") {
+      return '<article class="vchat2-message system" data-message-id="' + escapeAttr(ctx, message.id) + '">' +
+        '<div class="vchat2-system-event">' + content + '</div>' +
+        '<footer><time>' + escapeText(ctx, date) + '</time></footer></article>';
+    }
     const quote = replyQuoteMarkup(message);
     const forwarded = message.forwarded ? '<small class="vchat2-forwarded-label">Transféré</small>' : "";
     const pinMark = pinnedMessageIds.has(String(message.id)) ? '<span class="vchat2-pin-mark">Épinglé</span>' : "";
