@@ -189,8 +189,7 @@ DECLARE
   v_quota_day date;
 BEGIN
   IF p_user IS NULL OR p_mode IS NULL OR p_mode NOT IN ('buyer', 'seller')
-     OR p_ticket_hash IS NULL OR p_ticket_hash !~ '^[a-f0-9]{64}
-    RETURN jsonb_build_object('ok', false, 'error', 'invalid_voice_request');
+     OR p_ticket_hash IS NULL OR p_ticket_hash IS NULL OR p_ticket_hash !~ '^[a-f0-9]{64}
   END IF;
 
   PERFORM pg_advisory_xact_lock(hashtextextended(p_user::text || ':voice', 0));
@@ -354,6 +353,103 @@ GRANT EXECUTE ON FUNCTION public.svc_ai_voice_session_start(uuid, text, text)
     'expires_at', now() + interval '60 seconds',
     'max_duration_seconds', 60,
     'reserved_credits', 1
+  );
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.svc_ai_voice_session_settle(uuid, boolean, integer, bigint, text)
+  FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.svc_ai_voice_session_start(uuid, text, text)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.svc_ai_voice_session_settle(uuid, boolean, integer, bigint, text)
+  TO service_role;
+GRANT EXECUTE ON FUNCTION public.svc_ai_voice_session_start(uuid, text, text)
+  TO service_role;
+ THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'invalid_voice_request');
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_user::text || ':voice', 0));
+
+  -- Release any abandoned reservation before creating another session.
+  FOR stale IN
+    SELECT id
+    FROM public.ai_voice_sessions
+    WHERE user_id = p_user
+      AND status IN ('reserved', 'active')
+      AND expires_at <= now()
+    FOR UPDATE
+  LOOP
+    PERFORM public.svc_ai_voice_session_settle(stale.id, false, 0, 0, 'expired');
+  END LOOP;
+
+  IF EXISTS (
+    SELECT 1
+    FROM public.ai_voice_sessions
+    WHERE user_id = p_user
+      AND status IN ('reserved', 'active')
+      AND expires_at > now()
+  ) THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'voice_session_exists');
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM public.profiles WHERE id = p_user AND is_blocked) THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'account_suspended');
+  END IF;
+
+  IF p_mode = 'seller'
+     AND NOT EXISTS (SELECT 1 FROM public.shops WHERE owner_id = p_user) THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'no_shop');
+  END IF;
+
+  -- Prefer an already-included Pro voice_min quota. Otherwise reserve one
+  -- normal chat credit; the client never chooses the billing path.
+  v_quota := public.svc_pro_quota_consume(p_user, 'voice_min', 1);
+  IF coalesce((v_quota->>'ok')::boolean, false) THEN
+    v_quota_reserved := true;
+    v_quota_subscription_id := (v_quota->>'subscription_id')::uuid;
+    SELECT owner_id INTO v_quota_owner_id
+      FROM public.pro_subscriptions
+     WHERE id = v_quota_subscription_id;
+    IF v_quota_owner_id IS NULL THEN
+      RAISE EXCEPTION 'voice_pro_quota_owner_missing';
+    END IF;
+    v_quota_day := (now() AT TIME ZONE 'America/Port-au-Prince')::date;
+  ELSE
+    v_op := CASE WHEN p_mode = 'seller' THEN 'seller_voice_minute' ELSE 'buyer_voice_minute' END;
+    v_idem := 'voice:' || p_ticket_hash;
+    v_reserve := public.svc_credit_reserve(
+      p_user, p_mode, 'chat', v_op, v_idem, 1
+    );
+    IF NOT coalesce((v_reserve->>'ok')::boolean, false) THEN
+      RETURN jsonb_build_object(
+        'ok', false,
+        'error', coalesce(v_reserve->>'error', 'credit_reservation_failed'),
+        'available', v_reserve->'available',
+        'cost', v_reserve->'cost'
+      );
+    END IF;
+    v_hold_id := (v_reserve->>'hold_id')::uuid;
+  END IF;
+
+  INSERT INTO public.ai_voice_sessions (
+    user_id, assistant_mode, ticket_hash, hold_id, status, expires_at,
+    quota_reserved, quota_subscription_id, quota_owner_id, quota_day
+  )
+  VALUES (
+    p_user, p_mode, p_ticket_hash, v_hold_id,
+    'reserved', now() + interval '60 seconds',
+    v_quota_reserved, v_quota_subscription_id, v_quota_owner_id, v_quota_day
+  )
+  RETURNING id INTO v_session;
+
+  RETURN jsonb_build_object(
+    'ok', true,
+    'session_id', v_session,
+    'expires_at', now() + interval '60 seconds',
+    'max_duration_seconds', 60,
+    'reserved_credits', CASE WHEN v_quota_reserved THEN 0 ELSE 1 END,
+    'pro_quota_reserved', v_quota_reserved
   );
 END;
 $function$;
