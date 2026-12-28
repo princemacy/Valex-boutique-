@@ -76,6 +76,38 @@ test("Cloudflare RealtimeKit has separate audio and video counters", () => {
   assert.equal(video.limit, 510000);
 });
 
+test("Cloudflare audio quota exhaustion does not block its separate video pool", () => {
+  const setting = settings[0];
+  const usage = {
+    audio_participant_seconds: 510000,
+    video_participant_seconds: 0,
+    audio_depleted_at: "2026-12-27T00:00:00.000Z",
+    video_depleted_at: null,
+  };
+  const audio = quotaForProvider(setting, usage, "audio");
+  const video = quotaForProvider(setting, usage, "video");
+  assert.equal(audio.already_marked_depleted, true);
+  assert.equal(audio.available, 0);
+  assert.equal(video.already_marked_depleted, false);
+  assert.equal(video.available, 510000);
+});
+
+test("Cloudflare video quota exhaustion does not block its separate audio pool", () => {
+  const setting = settings[0];
+  const usage = {
+    audio_participant_seconds: 0,
+    video_participant_seconds: 510000,
+    audio_depleted_at: null,
+    video_depleted_at: "2026-12-27T00:00:00.000Z",
+  };
+  const audio = quotaForProvider(setting, usage, "audio");
+  const video = quotaForProvider(setting, usage, "video");
+  assert.equal(video.already_marked_depleted, true);
+  assert.equal(video.available, 0);
+  assert.equal(audio.already_marked_depleted, false);
+  assert.equal(audio.available, 510000);
+});
+
 test("RealtimeKit audio routing requires a Voice preset but video uses the video preset", () => {
   const withoutVoicePreset = { ...secrets };
   delete withoutVoicePreset.cloudflare_realtime_audio_preset_name;
