@@ -114,7 +114,10 @@ Deno.serve(async (req) => {
     session_id: reservation.session_id,
     ticket,
     max_duration_seconds: 60,
-    reserved_credits: 1,
-    usage_note: "1 crédit est réservé pour chaque dictée de 60 secondes maximum. Le quota vocal VAlex Pro, lorsqu’il est disponible, remplace ce débit.",
+    reserved_credits: reservation.reserved_credits || 0,
+    pro_quota_reserved: reservation.pro_quota_reserved === true,
+    usage_note: reservation.pro_quota_reserved === true
+      ? "Cette dictée de 60 secondes maximum est couverte par votre quota vocal VAlex Pro."
+      : "1 crédit est réservé pour une dictée de 60 secondes maximum. La réponse IA reste facturée selon le tarif normal de l’assistant.",
   });
 });
