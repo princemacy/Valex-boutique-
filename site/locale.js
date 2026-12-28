@@ -141,9 +141,9 @@ const FRENCH_TO_HT = {
 "Choisissez une adresse de livraison ou ajoutez-en une.":"Chwazi yon adrès livrezon oswa ajoute youn.",
 "Commande ou moyen de paiement invalide.":"Kòmand lan oswa mwayen peman an pa valab.",
 "Un ou plusieurs articles ne sont plus disponibles ou le stock est insuffisant. Vérifiez votre panier.":"Gen youn oswa plizyè atik ki pa disponib ankò oswa ki pa gen ase nan stòk. Verifye panyen ou.",
-"Ce moyen de paiement est temporairement indisponible. Choisissez MonCash.":"Mwayen peman sa a pa disponib pou moman an. Chwazi MonCash.",
-"NatCash — indisponible temporairement":"NatCash — pa disponib pou kounye a",
-"Ce moyen de paiement est temporairement indisponible. MonCash reste proposé.":"Mwayen peman sa a pa disponib pou kounye a. MonCash rete disponib.",
+"Ce moyen de paiement n’est pas disponible. Choisissez un autre moyen affiché.":"Mwayen peman sa a pa disponib. Chwazi yon lòt mwayen ki parèt la.",
+
+"Ce moyen de paiement n’est pas disponible pour le moment.":"Mwayen peman sa a pa disponib pou kounye a.",
 "Paiement en attente":"Peman an an atant","Paiement confirmé":"Peman an konfime",
 "Paiement VAlex indisponible":"Peman VAlex pa disponib",
 "Le checkout réel n’est pas encore ouvert. Votre panier reste enregistré et aucune commande n’a été envoyée.":"Peman reyèl la poko louvri. Panyen ou rete anrejistre epi pa gen okenn kòmand ki te voye.",

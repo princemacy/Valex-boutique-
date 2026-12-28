@@ -1,76 +1,91 @@
-# VALEX — Carte VAlex centralisée, Kobara pour les opérations externes, Tranzak en pause
+# VALEX — commandes NatCash, recharges carte et portefeuille centralisé
 
-Dernière mise à jour : 20 décembre 2026  
-Projet Supabase : `amigpgmtbyfobbcjlave`
+Dernière mise à jour : 27 décembre 2026
 
-## 1. Décision en vigueur
+## 1. Décision opérationnelle
 
-**La Carte VAlex est le point central des transactions internes. Kobara traite uniquement les opérations externes autorisées (recharges et décaissements). Tranzak est en pause.**
+La Carte VAlex reste le portefeuille interne du client. Les paiements externes sont séparés selon leur usage :
 
-- Les commandes sont payées depuis le solde disponible de la Carte VAlex via `wallet_checkout` et le registre comptable unifié `wallet_accounts` / `ledger_post` ; aucune session Kobara ou Tranzak n’est créée au moment du checkout.
-- Les recharges du portefeuille acheteur passent par Kobara ; le crédit n’est inscrit qu’après confirmation effective et idempotente.
-- Les transferts internes et les mouvements entre soldes disponibles/bloqués sont des écritures VAlex dans le registre unifié, sans appel à un prestataire externe.
-- Les demandes de retrait peuvent passer par Kobara, selon la destination permanente enregistrée et l’éligibilité du compte.
-- Les créations de paiement Tranzak sont refusées par la fonction Edge avec une réponse HTTP 410.
-- La fonction Tranzak reste déployée uniquement pour consulter ou rapprocher les opérations historiques déjà créées et recevoir leurs notifications signées. Cette présence technique ne permet pas de créer une nouvelle opération.
+- **Commandes :** l'acheteur peut payer avec son solde disponible VAlex ou choisir **NatCash via Kobara**. NatCash est un paiement externe, rattaché au groupe de commandes correspondant.
+- **Recharges de la Carte VAlex :** les nouvelles recharges utilisent le parcours **carte bancaire Kobara**, afin de permettre Mastercard. Le client ne saisit jamais ses données de carte dans les formulaires VAlex.
+- **Transferts internes :** ils restent des écritures internes dans le registre unifié VAlex ; aucun prestataire externe n'est appelé.
+- **Retraits du portefeuille :** MonCash ou NatCash restent possibles selon le moyen et le numéro de retrait permanent enregistrés.
+- **Tranzak :** aucune nouvelle opération ne doit être créée avec Tranzak. Les anciennes opérations restent consultables et leurs notifications signées doivent continuer d'être rapprochées.
 
-Aucun nouveau parcours ne doit revenir automatiquement vers Tranzak en cas d’erreur Kobara. Si Kobara est indisponible, VALEX affiche une indisponibilité explicite et ne crée aucune session auprès d’un autre prestataire.
+NatCash est documenté par Kobara comme un moyen de paiement sélectionnable dans le checkout ou présélectionnable par l'API. Le message opérationnel transmis par l'équipe annonce sa disponibilité depuis le 3 décembre 2026. L'activation effective doit néanmoins être visible dans les moyens autorisés du compte marchand Kobara.
 
-## 2. Moyens actuellement pris en charge
+## 2. Parcours de commande NatCash
 
-| Opération | Moyen | Règle |
+1. Le serveur VAlex crée les commandes et le groupe de paiement avec un identifiant d'idempotence stable.
+2. Le serveur appelle l'API Kobara avec `provider: "natcash"` et le montant HTG calculé depuis les commandes.
+3. VAlex conserve l'identifiant de paiement, la référence et le lien exact retourné par Kobara. Il ne reconstruit jamais l'URL de paiement.
+4. Le client est redirigé vers la page NatCash fournie par Kobara.
+5. La commande n'est confirmée payée qu'après le webhook Kobara signé et le rapprochement de la référence, du montant, de la devise et du groupe de commandes.
+6. La réception et la libération des montants vendeurs restent soumises au parcours de livraison déjà défini : acceptation vendeur, délai de livraison, code de réception et confirmation acheteur.
+
+Une fermeture du navigateur ou un retour sur la page de succès ne constitue jamais une preuve de paiement. Une tentative encore en attente ne doit pas être recréée automatiquement.
+
+## 3. Parcours de recharge Mastercard
+
+1. Le client choisit un montant en GDS dans son portefeuille VAlex.
+2. VAlex calcule et affiche la retenue VAlex de **3 %**, le montant payé et le crédit net.
+3. Le serveur crée une recharge idempotente chez Kobara avec `provider: "card"`.
+4. Le serveur crée une session carte liée à ce paiement et à l'origine HTTPS autorisée du site.
+5. Le navigateur ouvre le SDK/modale sécurisée Kobara. Les données de carte sont saisies uniquement dans l'interface sécurisée du prestataire.
+6. VAlex crédite le portefeuille uniquement après le webhook signé et le contrôle du devis initial, de la devise, du taux de change, des frais du prestataire et du montant net.
+
+Le reçu de recharge détaille le montant payé, la retenue VAlex, le crédit net, les frais du processeur, la devise et le taux de change lorsqu'ils sont fournis. Les frais de Kobara ne doivent pas être confondus avec les 3 % de retenue VAlex.
+
+**Réseaux carte :** la demande produit cible Mastercard, mais l'API Kobara active une catégorie carte. Kobara indique que Visa, Mastercard et Amex peuvent être proposés selon l'approbation du compte et les moyens activés. VAlex ne prétend donc pas imposer exclusivement Mastercard si le checkout marchand autorise d'autres réseaux.
+
+## 4. Moyens pris en charge par opération
+
+| Opération | Moyen cible | Règle |
 |---|---|---|
-| Nouvelle commande | Carte VAlex | Débit du solde disponible via `wallet_checkout`; les fonds du vendeur sont inscrits en solde bloqué dans le registre unifié. |
-| Nouveau dépôt du portefeuille | MonCash via Kobara | Crédit de la Carte VAlex après confirmation effective du paiement. |
-| Retrait du portefeuille VAlex | MonCash ou NatCash, selon la destination permanente enregistrée | La demande passe par Kobara et dépend de l’autorisation effective du décaissement. |
-| Transfert interne / paiement de commande | Écriture comptable interne VALEX | Débit/crédit dans le registre unifié ; ne déclenche aucun paiement externe. |
+| Nouvelle commande | Carte VAlex ou NatCash via Kobara | Le client choisit dans le checkout ; NatCash est externe et idempotent. |
+| Nouvelle recharge | Carte bancaire Kobara (Mastercard souhaitée) | Les nouvelles recharges MonCash/NatCash sont refusées ; l'ancien historique reste consultable. |
+| Retrait du portefeuille | MonCash ou NatCash | Destination permanente et contrôles serveur obligatoires. |
+| Transfert interne | Registre VAlex | Aucun appel de passerelle. |
+| Anciennes opérations Tranzak | Historique seulement | Pas de nouvelle création ni de bascule automatique en cas d'échec Kobara. |
 
-**NatCash n'est pas proposé pour les nouvelles commandes ni pour les dépôts entrants** tant que l'intégration Kobara ne le prend pas explicitement en charge et qu'un parcours complet n'a pas été validé. Une destination NatCash déjà enregistrée pour un retrait ne devient pas un moyen de paiement entrant.
+## 5. Frais VAlex et frais du prestataire
 
-## 3. Frais VALEX à conserver
+Le barème VAlex existant reste inchangé :
 
-La bascule ne change pas le barème VALEX déjà défini :
-
-| Opération | Frais VALEX |
+| Opération | Frais VAlex |
 |---|---:|
-| Dépôt du portefeuille acheteur | 3 % |
+| Recharge du portefeuille acheteur | 3 % |
 | Transfert interne | 3,5 % |
 | Retrait du portefeuille acheteur | 5 % |
 
-Le montant, les frais et le crédit net sont affichés avant confirmation. Les frais éventuellement facturés par Kobara sont distincts ; ils doivent être confirmés auprès du prestataire et rapprochés des réponses réelles avant d'être documentés comme taux acquis.
+Les frais de traitement Kobara sont distincts. La grille publique peut évoluer et les conditions négociées du compte marchand prévalent. Le code doit utiliser les valeurs retournées par Kobara et les paramètres réels du compte, jamais un taux supposé.
 
-Le retrait du portefeuille acheteur conserve le minimum de **75 GDS** et le plafond actuel de **75 000 GDS**. La fonction Kobara a été alignée sur le minimum déjà affiché par l'interface VALEX.
+Les limites de retrait existantes restent de 75 à 75 000 GDS jusqu'à changement formel du barème.
 
-## 4. Sécurité du paiement
+## 6. Configuration et activation
 
-1. Une commande ou une recharge n'est marquée payée qu'après vérification du statut auprès de Kobara ou validation d'une notification signée.
-2. Une erreur ou un délai d'attente ne doit jamais entraîner une nouvelle commande ni un second paiement automatique.
-3. Les clés API et secrets de webhook restent dans Supabase Vault ; ils ne doivent apparaître ni dans le navigateur, ni dans le dépôt, ni dans les journaux.
-4. Les URL de paiement doivent utiliser HTTPS et l'hôte officiel autorisé par le code Kobara.
-5. Une demande de retrait doit être autorisée et rapprochée par le serveur avant d'être considérée comme payée.
-6. Aucun paiement ou retrait réel de test n'est exécuté pendant les contrôles techniques.
-
-## 5. Historique Tranzak et rapprochement
-
-Les anciennes opérations Tranzak ne sont ni supprimées, ni remappées vers Kobara, ni recréées. Leurs références, statuts, événements signés et écritures restent conservés.
-
-Les anciens paiements Tranzak peuvent être consultés via la fonction historique. Les actions de création de commande, recharge, retrait et publicité sont bloquées. Les notifications signées restent traitées afin qu'une confirmation tardive d'une opération antérieure ne soit pas perdue.
-
-La désactivation du prestataire n'annule ni ne rembourse automatiquement ses anciennes transactions.
-
-## 6. Configuration cible
-
-| Réglage | Valeur cible après déploiement |
+| Réglage | Valeur attendue |
 |---|---|
 | `payment_providers.kobara.active` | `true` |
 | `payment_providers.kobara.mode` | `live` |
 | `payment_providers.tranzak.active` | `false` |
 | `app_settings.online_pay` | `on` |
+| `app_settings.kobara_card_enabled` | `off` jusqu'à approbation des cartes par Kobara, puis `on` |
 
-La clé live Kobara et le secret webhook correspondant doivent être valides dans Supabase Vault. Les valeurs des secrets ne doivent jamais être copiées dans la documentation.
+L'intégration doit rester bloquée côté carte tant que Kobara n'a pas approuvé le compte marchand et son compte USD, activé le moyen carte et autorisé l'origine HTTPS de VAlex. Ne pas activer le drapeau applicatif avant cette validation.
 
-## 7. Validations restantes
+## 7. Sécurité et rapprochement
 
-La présence du code ne suffit pas à déclarer un service financier opérationnel. Avant de considérer le retrait comme validé en production, il faut confirmer l'autorisation Kobara, les réponses API, les notifications signées, l'idempotence et les écritures de règlement de bout en bout. Aucun retrait réel n'est lancé dans le cadre de cette bascule.
+- Les clés API et secrets de webhook restent dans Supabase Vault.
+- Les webhooks sont validés sur le corps brut, avec la signature Kobara.
+- Les paiements et recharges sont idempotents ; une reprise réutilise la même tentative, elle ne crée pas un deuxième débit.
+- Un reçu est conservé pour chaque paiement, avec ses commandes ou son détail de recharge.
+- Le portefeuille est crédité seulement par la fonction de règlement serveur.
+- Les montants et devises sont rapprochés avant tout crédit.
+- Aucun paiement réel de test n'est exécuté pendant les validations techniques.
 
-Aucun historique, solde, relevé ou statut de transaction ne doit être modifié pour changer de prestataire.
+## 8. État de la mise en œuvre
+
+Le code NatCash et le parcours de recharge carte sont intégrés dans la branche de travail de la PR #471. La migration correspondante n'est pas encore appliquée à la base de production. Le drapeau `kobara_card_enabled` est volontairement laissé à `off` jusqu'à l'autorisation du compte marchand ; l'activation de NatCash sur le compte Kobara doit également être vérifiée dans ses paramètres de moyens de paiement.
+
+La publication ne doit être annoncée comme terminée qu'après validation CI, migration SQL en environnement de test, contrôle des webhooks, activation par le marchand et vérification du checkout réel sans effectuer de débit fictif.
