@@ -387,6 +387,16 @@ async function cleanupStaleThreadCalls(threadId: string) {
         .update({ left_at: nowText })
         .eq("call_id", call.id)
         .is("left_at", null);
+      await writeCallSystemMessage(closed, finalStatus, nowText);
+      if (finalStatus === "missed") {
+        await notifyCallUser(
+          closed.created_by,
+          closed,
+          "call_missed",
+          "Appel manqué",
+          "Votre appel VAlex est resté sans réponse.",
+        );
+      }
     }
   }
 }
@@ -461,7 +471,7 @@ function triggerImmediateCallPush(callId: string) {
       }
 
       const { data, error } = await admin.functions.invoke("valex-push", {
-        body: { limit: 100 },
+        body: { limit: 25 },
         headers: { "x-valex-push-key": String(secrets.push_dispatch_key) },
       });
       if (error || data?.ok !== true) {
