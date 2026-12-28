@@ -260,6 +260,7 @@ test("la migration planifie 60 minutes après confirmation locale de tous les de
   assert.match(migration, /chat_message_local_saves/);
   assert.match(migration, /chat_confirm_local_read/);
   assert.match(migration, /confirmed_count = recipient_count/);
+  assert.match(migration, /sender_save\.saved_at is not null/);
   assert.match(migration, /final_read_at \+ interval '60 minutes'/);
   assert.match(migration, /for update skip locked/i);
   assert.match(migration, /chat_retention_finalize/);
