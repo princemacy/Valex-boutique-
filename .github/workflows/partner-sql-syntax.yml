@@ -320,13 +320,13 @@ jobs:
           from pathlib import Path
           from pglast import parse_sql
 
-          path = Path("supabase/migrations/20261228060000_valex_payment_receipts_and_wallet_split.sql")
+          path = Path("supabase/migrations/20261228055959_valex_payment_receipts_and_wallet_split.sql")
           parse_sql(path.read_text(encoding="utf-8"))
           print("Wallet payment receipt migration parsed successfully.")
           PY
       - name: Create synthetic pre-migration VAlex schema and history
         run: psql -v ON_ERROR_STOP=1 -f scripts/wallet-payment-receipts-migration-fixture.sql
       - name: Apply the exact wallet payment receipt migration to disposable PostgreSQL
-        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261228060000_valex_payment_receipts_and_wallet_split.sql
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261228055959_valex_payment_receipts_and_wallet_split.sql
       - name: Exercise historical backfill, private access, ledger split, release and refunds
         run: psql -v ON_ERROR_STOP=1 -f scripts/wallet-payment-receipts-migration-smoke.sql

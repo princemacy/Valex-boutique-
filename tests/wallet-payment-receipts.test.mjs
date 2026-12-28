@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const migration = await readFile(
-  new URL("../supabase/migrations/20261228060000_valex_payment_receipts_and_wallet_split.sql", import.meta.url),
+  new URL("../supabase/migrations/20261228055959_valex_payment_receipts_and_wallet_split.sql", import.meta.url),
   "utf8",
 );
 const receiptUi = await readFile(new URL("../site/payment-receipt.js", import.meta.url), "utf8");
