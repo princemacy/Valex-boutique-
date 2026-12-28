@@ -239,7 +239,7 @@ async function joinRealtimeKit(credentials, call) {
   const stage = ensureOverlay().querySelector("#valexCallStage");
   const ui = document.createElement("rtk-meeting");
   ui.id = "valexRealtimeKitMeeting";
-  ui.setAttribute("show-setup-screen", "false");
+  ui.showSetupScreen = false;
   ui.setAttribute("mode", "fill");
   ui.style.width = "100%";
   ui.style.height = "100%";
