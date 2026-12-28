@@ -417,9 +417,41 @@ async function joinCall(call: any, actor: Actor) {
   }
   const secrets = await loadSecrets();
   const credentials = await makeJoinCredentials(call, actor, secrets);
-  await markJoined(call, actor.userId, call.provider_id === "cloudflare_realtimekit" ? credentials.participant_id : null);
-  await event(call.id, call.provider_id, "participant_joined");
+  // Issuing a token is not proof that the media SDK joined the room. The
+  // browser must call the separate "joined" action after the provider
+  // connection succeeds; only then do we start accounting participant time.
   return { call_id: call.id, ...credentials, provider_session_version: call.provider_session_version };
+}
+
+async function confirmCallParticipantJoined(call: any, actor: Actor, body: any) {
+  assertMember(call, actor.userId);
+  const expectedVersion = Number(body?.provider_session_version);
+  if (!Number.isInteger(expectedVersion) || expectedVersion < 1) {
+    throw Object.assign(new Error("invalid_provider_session_version"), { httpStatus: 400 });
+  }
+  if (expectedVersion !== Number(call.provider_session_version)) {
+    return { stale_session: true, call: await snapshot(call) };
+  }
+  if (!["accepted", "switching", "active"].includes(call.status)) {
+    throw Object.assign(new Error("call_not_joinable"), { httpStatus: 409 });
+  }
+
+  const otherId = call.created_by === actor.userId ? call.target_user_id : call.created_by;
+  const allowedOther = await directPeer(call.thread_id, actor.userId);
+  if (allowedOther !== otherId) {
+    throw Object.assign(new Error("call_access_revoked"), { httpStatus: 403 });
+  }
+
+  const participantId = call.provider_id === "cloudflare_realtimekit"
+    ? safeText(body?.provider_participant_id, 180)
+    : null;
+  if (call.provider_id === "cloudflare_realtimekit" && !participantId) {
+    throw Object.assign(new Error("provider_participant_id_required"), { httpStatus: 400 });
+  }
+
+  await markJoined(call, actor.userId, participantId);
+  await event(call.id, call.provider_id, "participant_joined");
+  return { stale_session: false, call: await snapshot(await getCall(call.id)) };
 }
 
 async function switchProvider(call: any, reason: string) {
@@ -575,6 +607,11 @@ Deno.serve(async (req: Request) => {
       return json({ switch: switched }, switched.switched ? 200 : 503, origin);
     }
 
+    if (action === "joined") {
+      const joined = await confirmCallParticipantJoined(call, actor, body);
+      return json(joined, 200, origin);
+    }
+
     if (action === "join") {
       try {
         return json({ credentials: await joinCall(await getCall(call.id), actor) }, 200, origin);
@@ -628,6 +665,7 @@ Deno.serve(async (req: Request) => {
       "invalid_call_request", "no_free_provider_available", "providers_unavailable",
       "call_already_in_progress", "call_not_found", "call_access_denied", "call_not_joinable",
       "accept_call_before_joining", "call_access_revoked", "admin_aal2_required",
+      "invalid_provider_session_version", "provider_participant_id_required",
     ]);
     return json({ error: known.has(code) ? code : "call_service_error" }, status, origin);
   }
