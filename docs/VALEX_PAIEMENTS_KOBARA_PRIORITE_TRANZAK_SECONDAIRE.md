@@ -58,7 +58,11 @@ Le barème VAlex existant reste inchangé :
 | Transfert interne | 3,5 % |
 | Retrait du portefeuille acheteur | 5 % |
 
-Les frais de traitement Kobara sont distincts. La grille publique peut évoluer et les conditions négociées du compte marchand prévalent. Le code doit utiliser les valeurs retournées par Kobara et les paramètres réels du compte, jamais un taux supposé.
+Les frais de traitement Kobara sont distincts des frais VAlex. La grille publique consultée le 28 décembre 2026 indique 3,9 % pour MonCash et NatCash, et 3,5 % + 1 USD pour les cartes, sous réserve des conditions négociées et de l'activation du compte marchand. Les conditions réelles du compte prévalent toujours.
+
+**Contrôle de rentabilité obligatoire avant activation carte :** le barème VAlex de recharge est de 3 %, inférieur au tarif public carte de 3,5 % + 1 USD. Si VAlex absorbe les frais Kobara tout en créditant le portefeuille à 97 % du montant demandé, chaque recharge carte crée une perte sur cette opération. Le reçu enregistre les frais de traitement séparément, mais cela ne les finance pas. Garder `kobara_card_enabled=off` tant qu'un tarif marchand négocié inférieur, une majoration carte transparente acceptée par le client ou une décision explicite d'absorber ce coût n'a pas été documenté et testé. Ne jamais masquer les frais dans le crédit net.
+
+Pour une activation future, valider avec le montant réel, la devise de règlement et le taux de conversion retournés par Kobara que le total débité et la répartition de la recharge couvrent exactement le crédit net, la retenue VAlex et les frais processeur. Ne pas calculer une surcharge USD à partir d'un taux supposé.
 
 Les limites de retrait existantes restent de 75 à 75 000 GDS jusqu'à changement formel du barème.
 
@@ -72,7 +76,7 @@ Les limites de retrait existantes restent de 75 à 75 000 GDS jusqu'à changemen
 | `app_settings.online_pay` | `on` |
 | `app_settings.kobara_card_enabled` | `off` jusqu'à approbation des cartes par Kobara, puis `on` |
 
-L'intégration doit rester bloquée côté carte tant que Kobara n'a pas approuvé le compte marchand et son compte USD, activé le moyen carte et autorisé l'origine HTTPS de VAlex. Ne pas activer le drapeau applicatif avant cette validation.
+L'intégration doit rester bloquée côté carte tant que Kobara n'a pas approuvé le compte marchand et son compte USD, activé le moyen carte et autorisé l'origine HTTPS de VAlex, et tant que le modèle de frais n'a pas été validé pour éviter une recharge déficitaire. Ne pas activer le drapeau applicatif avant ces validations.
 
 ## 7. Sécurité et rapprochement
 
@@ -86,6 +90,13 @@ L'intégration doit rester bloquée côté carte tant que Kobara n'a pas approuv
 
 ## 8. État de la mise en œuvre
 
-Le code NatCash et le parcours de recharge carte sont intégrés dans la branche de travail de la PR #471. La migration correspondante n'est pas encore appliquée à la base de production. Le drapeau `kobara_card_enabled` est volontairement laissé à `off` jusqu'à l'autorisation du compte marchand ; l'activation de NatCash sur le compte Kobara doit également être vérifiée dans ses paramètres de moyens de paiement.
+État vérifié le 28 décembre 2026 après fusion de la PR #471 dans `main` :
 
-La publication ne doit être annoncée comme terminée qu'après validation CI, migration SQL en environnement de test, contrôle des webhooks, activation par le marchand et vérification du checkout réel sans effectuer de débit fictif.
+- La CI sur le commit de fusion est verte pour les workflows Verify, AI quota, Partner migration SQL et Worker UI smoke.
+- La migration de reçus et de recharge carte est appliquée en production ; les fonctions SQL de règlement et de lecture des reçus sont présentes.
+- Le fournisseur Kobara est actif en mode Live, Tranzak est désactivé et `online_pay=on`.
+- L'Edge Function `valex-kobara` déployée en production correspond octet pour octet au fichier de `main`.
+- Le Worker Cloudflare `valexboutique` sert le domaine `valexboutique.store` et sa dernière version déployée reçoit 100 % du trafic.
+- `kobara_card_enabled=off` reste volontairement désactivé : l'autorisation carte et le modèle économique des frais doivent être confirmés avant de permettre les recharges carte aux acheteurs.
+
+La publication du checkout NatCash est donc déployée. La recharge carte est intégrée techniquement mais non activée en production ; aucune transaction carte Live n'a été créée pendant ces vérifications.
