@@ -23,7 +23,7 @@ const safeText = (v: unknown, n = 100) => String(v ?? "").trim().slice(0, n);
 const validUuid = (v: unknown): v is string => typeof v === "string" &&
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
 
-type Actor = { userId: string; displayName: string; userClient: ReturnType<typeof createClient> };
+type Actor = { userId: string; displayName: string; userClient: any };
 type ProviderRoom = { provider_id: string; room_id: string; room_url: string | null };
 
 async function authenticate(req: Request): Promise<Actor> {
@@ -75,14 +75,14 @@ function liveKitHost(value: string) {
   return u.origin;
 }
 function liveKitWsUrl(value: string) {
-  const u = new URLConstructor(value);
+  const u = new URL(value);
   if (u.protocol === "https:") u.protocol = "wss:";
   if (u.protocol === "http:") u.protocol = "ws:";
   if (!["wss:", "ws:"].includes(u.protocol)) throw new Error("livekit_host_invalid");
   return u.toString().replace(/\/$/, "");
 }
 
-async function makeRoom(provider: string, secrets: Record<string, string>, roomKey = uuid()): Promise<ProviderRoom> {
+async function makeRoom(provider: string, secrets: Record<string, string>, roomKey: string = uuid()): Promise<ProviderRoom> {
   if (provider === "cloudflare_realtimekit") {
     const account = encodeURIComponent(secrets.cloudflare_realtime_account_id);
     const app = encodeURIComponent(secrets.cloudflare_realtime_app_id);
@@ -559,11 +559,12 @@ async function qgSnapshot(actor: Actor) {
     actor.userClient.rpc("is_admin"), actor.userClient.rpc("current_aal"),
   ]);
   if (isAdmin !== true || aal !== "aal2") throw Object.assign(new Error("admin_aal2_required"), { httpStatus: 403 });
-  const [{ data, error }, secrets] = await Promise.all([
-    actor.userClient.rpc("admin_call_provider_ops", { p_action: "snapshot" }),
+  const [{ data: rpcData, error }, secrets] = await Promise.all([
+    (actor.userClient as any).rpc("admin_call_provider_ops", { p_action: "snapshot" }),
     loadSecrets(),
   ]);
-  if (error || !data) throw new Error("qg_call_snapshot_unavailable");
+  if (error || !rpcData) throw new Error("qg_call_snapshot_unavailable");
+  const data: any = rpcData;
   return {
     ...data,
     providers: (data.providers || []).map((row: any) => ({
