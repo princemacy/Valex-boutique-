@@ -427,6 +427,8 @@ async function joinCurrentProvider() {
       "accept_call_before_joining",
       "conversation_not_accepted",
       "conversation_access_denied",
+      "conversation_members_unavailable",
+      "conversation_access_check_failed",
       "calls_not_allowed_for_this_contact",
       "provider_secret_store_unavailable",
       "invalid_session",
