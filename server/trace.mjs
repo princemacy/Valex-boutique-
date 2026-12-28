@@ -69,14 +69,42 @@ async function save(env, sb, key, trace, auth) {
   if (res.status === 401 && auth) res = await call(key); // session expirée : on garde la visite, sans le compte
   if (!res.ok) console.warn("trace", res.status);
 }
-// Page introuvable servie à un visiteur : lien cassé.
+// Seules les vraies navigations HTML d'un navigateur sont des pages 404.
+const NON_PAGE_PREFIX = /^\/(?:api|auth|rest|storage|functions|rpc|media|v1)(?:\/|$)|^\/\.well-known(?:\/|$)/i;
+const SCANNER_PATH = /^\/(?:erreur\/404(?:\/|$)|(?:config|env|settings|appsettings|openapi|swagger|actuator|metrics|graphql|phpmyadmin)(?:[./]|$)|wp-(?:admin|login|json)(?:\/|$)|\.git(?:\/|$)|\.env(?:\/|$))/i;
+const NON_PAGE_EXTENSION = /\.(?:js|mjs|cjs|css|map|json|xml|svg|png|jpe?g|gif|webp|ico|woff2?|ttf|otf|mp[34]|webm|pdf|zip|yml|yaml|toml|lock|wasm)$/i;
+
+export function shouldTraceNotFound(req, res) {
+  try {
+    if (!req || !res || req.method !== "GET" || res.status !== 404) return false;
+    const url = new URL(req.url);
+    const path = url.pathname;
+    if (!path || path.length > 250 || NON_PAGE_PREFIX.test(path) ||
+        SCANNER_PATH.test(path) || NON_PAGE_EXTENSION.test(path)) return false;
+
+    const accept = req.headers.get("accept") || "";
+    const destination = (req.headers.get("sec-fetch-dest") || "").toLowerCase();
+    const mode = (req.headers.get("sec-fetch-mode") || "").toLowerCase();
+    const isDocument = destination === "document" || mode === "navigate" ||
+      /(?:^|,)\s*(?:text\/html|application\/xhtml\+xml)(?:\s*;|\s*,|$)/i.test(accept);
+    if (!isDocument) return false;
+
+    const ua = req.headers.get("user-agent") || "";
+    if (classify(ua).actor !== "human" || !device(ua).browser) return false;
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+// Page introuvable servie à un navigateur : lien de navigation cassé.
 export function traceNotFound(req, res, env, ctx, sb, key) {
+  if (!env.TRACK_SECRET || !ctx || !shouldTraceNotFound(req, res)) return;
   const url = new URL(req.url);
-  if (!env.TRACK_SECRET || !ctx || req.method !== "GET" || res.status !== 404) return;
-  if (/\.(php|env|git|asp|cgi)\b|wp-/i.test(url.pathname)) return; // sondages de pirates, pas des liens du site
   const t = { ...buildTrace(req), event: "notfound", detail: scrub(url.pathname), route: "page_404" };
   ctx.waitUntil(save(env, sb, key, t).catch(() => {}));
 }
+
 // Retourne une réponse pour /api/t, sinon null. Ne bloque jamais le site.
 export function handleTrace(req, env, ctx, sb, key) {
   const url = new URL(req.url);
