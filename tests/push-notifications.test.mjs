@@ -19,6 +19,8 @@ test("client reconciles local PushSubscription with the authenticated server rec
   const push = read("site/push.js");
   assert.match(push, /my_push_subscription_status/);
   assert.match(push, /serverSubscriptionStatus\(client, localSubscription\)/);
+  assert.match(push, /getVAlexDeviceId/);
+  assert.match(push, /p_device_id: deviceId/);
   assert.match(push, /status === "revoked"/);
   assert.match(push, /await subscription\.unsubscribe\(\)/);
   assert.match(push, /registration\.pushManager\.subscribe\(/);
@@ -28,6 +30,7 @@ test("the updated push module is loaded after the PWA cache is versioned", () =>
   const html = read("site/index.html");
   const sw = read("site/sw.js");
   assert.match(html, /push\.js\?v=20261214-subscription-recovery1/);
-  assert.match(sw, /valex-static-v118/);
+  assert.match(sw, /valex-static-v119/);
   assert.match(sw, /push\.js\?v=20261214-subscription-recovery1/);
+  assert.match(sw, /"\/device-id\.mjs"/);
 });
