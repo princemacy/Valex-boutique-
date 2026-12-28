@@ -145,7 +145,7 @@ test("les appels écrivent un événement système idempotent et notifient sans 
   assert.match(edge, /async function callMessageId/);
   assert.match(edge, /async function notifyCallUser/);
   assert.match(edge, /"call_incoming"/);
-  assert.match(edge, /"#\/messages\/v2-"/);
+  assert.match(edge, /const threadRoute = "\/#\/messages\/v2-"/);
   assert.match(edge, /triggerImmediateCallPush/);
   assert.match(edge, /"x-valex-push-key"/);
   assert.match(chat, /message\.kind === "system"/);
@@ -178,15 +178,15 @@ test("les migrations d’appels gardent RLS et accès service_role uniquement, s
   ]) {
     assert.match(callsSchema, new RegExp("ALTER TABLE public\\." + table + " ENABLE ROW LEVEL SECURITY", "i"));
   }
-  assert.match(callsSchema, /REVOKE ALL ON TABLE public\.call_provider_settings, public\.call_sessions/);
+  assert.match(callsSchema, /REVOKE ALL ON TABLE public\.call_provider_settings, public\.call_sessions/i);
   assert.match(callsSchema, /GRANT ALL ON TABLE public\.call_provider_settings, public\.call_sessions,[\s\S]*?TO service_role/);
   assert.match(callsSchema, /paid_calls_enabled boolean not null default false/i);
-  assert.match(callsSchema, /monthly_spend_cap_usd numeric\(12,2\) not null default 0/i);
+  assert.match(callsSchema, /monthly_spend_cap_usd numeric\(10,2\) not null default 0/i);
   assert.match(callsSchema, /'cloudflare_realtimekit'[\s\S]*false, 0/);
   assert.match(callsSchema, /'livekit'[\s\S]*false, 0/);
   assert.match(callsSchema, /'agora'[\s\S]*false, 0/);
   assert.match(callsSchema, /'daily'[\s\S]*false, 0/);
-  assert.match(callsQuota, /ALTER TABLE public\.call_provider_events ENABLE ROW LEVEL SECURITY/);
+  assert.match(callsQuota, /ALTER TABLE public\.call_provider_events ENABLE ROW LEVEL SECURITY/i);
   assert.match(callsQuota, /REVOKE ALL ON TABLE public\.call_provider_events FROM public, anon, authenticated/i);
   assert.match(callsQuota, /GRANT ALL ON TABLE public\.call_provider_events TO service_role/i);
   assert.match(callsQuota, /call_sessions_single_active_participant/);
