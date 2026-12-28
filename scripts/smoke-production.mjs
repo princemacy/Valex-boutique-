@@ -1400,8 +1400,8 @@ function readChatV2Module() {
   return readFileSync(new URL("../site/chat-v2.js", import.meta.url), "utf8")
     .replace(
       /^import \\{ getVAlexDeviceId \\} from "\\.\/device-id\\.mjs";\\s*/m,
-      'const getVAlexDeviceId = async () => "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";\\n'
-    );
+      /^import \{ getVAlexDeviceId \} from "\.\/device-id\.mjs";\s*/m,
+      'const getVAlexDeviceId = async () => "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";\n'
 }
 
 async function checkChatV2ContactSearch(browser) {
@@ -1504,7 +1504,7 @@ async function checkChatV2ShopThreadCompatibility(browser) {
   const userId = "11111111-1111-4111-8111-111111111111";
   const threadId = "22222222-2222-4222-8222-222222222222";
   try {
-    await page.goto("https://127.0.0.1:8787/");
+    await page.goto(baseUrl + "/");
     await page.setContent('<!doctype html><html lang="fr"><head><meta charset="utf-8"></head><body></body></html>');
     await page.evaluate(async ({ moduleSource, userId, threadId }) => {
       const state = { inserted: [], rpcCalls: [], errors: [], queries: [], removed: false };
