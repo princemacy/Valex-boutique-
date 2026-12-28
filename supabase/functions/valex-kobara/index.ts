@@ -235,17 +235,17 @@ async function status(req:Request,b:Record<string,unknown>,userId:string) {
 
 async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:string) {
   const amountCents=moneyCents(b.amount_gds);
-  // Les nouvelles recharges VAlex passent par la carte bancaire uniquement.
-  // Les anciennes recharges MonCash/NatCash restent réglables par leurs webhooks.
-  const method=String(b.method??"card") as TopupMethod;
+  // MonCash et NatCash utilisent le checkout Kobara hébergé.
+  // La carte reste séparément protégée par son autorisation marchand.
+  const method=String(b.method??"") as TopupMethod;
   // Compatibilité temporaire : l’ancienne interface ne transmettait pas encore de clé.
   // Une même recharge utilisateur/montant/moyen réutilise la même clé pendant 30 minutes.
   const requestedKey=String(b.idempotency_key??"").trim();
   let idempotencyKey=requestedKey||("legacy-"+userId+"-"+String(amountCents??0)+"-"+method+"-"+String(Math.floor(Date.now()/1800000)));
   if(amountCents===null||amountCents<10000||amountCents>100000000)
     return out({error:"Recharge invalide. Montant autorisé : 100 à 1 000 000 HTG."},422,req.headers.get("origin"));
-  if(method!=="card")
-    return out({error:"Les nouvelles recharges de la Carte VAlex se font par carte bancaire lorsque ce moyen est activé sur votre compte."},400,req.headers.get("origin"));
+  if(!["moncash","natcash","card"].includes(method))
+    return out({error:"Choisissez MonCash ou NatCash pour recharger votre portefeuille. Les autres moyens seront disponibles prochainement."},400,req.headers.get("origin"));
   if(method==="card"){
     const {data:cardFlag,error:cardFlagError}=await db.from("app_settings").select("value").eq("key","kobara_card_enabled").maybeSingle();
     if(cardFlagError||cardFlag?.value!=="on")
@@ -494,7 +494,11 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
       console.error("KOBARA_WALLET_TOPUP_REJECTED",JSON.stringify({topup_id:topup.id,method,http_status:response.status,error_code:errorCode,error_message:errorMessage}));
       if(response.status>=400&&response.status<500&&response.status!==409){
         await db.from("buyer_wallet_topups").update({status:"failed"}).eq("id",topup.id).eq("status","created");
-        return out({topup_id:topup.id,status:"failed",error:"La passerelle de paiement a refusé la création de la session. Vérifiez votre numéro et réessayez."},502,req.headers.get("origin"));
+        const unavailable=errorCode==="PAYMENT_METHOD_NOT_ENABLED";
+        const message=unavailable
+          ? "Le moyen "+(method==="moncash"?"MonCash":"NatCash")+" n’est pas encore activé sur le compte marchand Kobara. Aucune recharge n’a été créditée."
+          : "La passerelle de paiement a refusé la création de la session. Vérifiez votre numéro et réessayez.";
+        return out({topup_id:topup.id,status:"failed",error:message},502,req.headers.get("origin"));
       }
       await db.from("buyer_wallet_topups").update({status:"review"}).eq("id",topup.id).eq("status","created");
       return out({topup_id:topup.id,status:"review",error:"La passerelle de paiement n’a pas confirmé la création de la session. La tentative est protégée contre un doublon et doit être vérifiée."},502,req.headers.get("origin"));

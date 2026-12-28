@@ -35,49 +35,44 @@ test("Kobara order payment opens the official URL returned by the NatCash API", 
   assert.match(edge, /crypto\.subtle/);
 });
 
-test("new VAlex wallet top-ups use card checkout only; old MonCash/NatCash webhooks remain supported", () => {
+test("new wallet top-ups route MonCash and NatCash through Kobara while keeping card authorization gated", () => {
   const start = edge.indexOf("async function walletTopupCreate");
   const end = edge.indexOf("async function walletTopupStatus", start);
   const create = edge.slice(start, end);
-  assert.match(create, /method=String\(b\.method\?\?\"card\"\)/);
-  assert.match(create, /if\(method!==\"card\"\)/);
+  assert.ok(create.includes('const method=String(b.method??"") as TopupMethod'));
+  assert.match(create, /!\["moncash","natcash","card"\]\.includes\(method\)/);
+  assert.match(create, /if\(method==="card"\)/);
   assert.match(create, /kobara_card_enabled/);
-  assert.match(create, /payment_methods:\[\"card\"\]/);
+  assert.match(create, /provider:method/);
+  assert.match(create, /paymentRedirectUrl\(payment\)/);
+  assert.match(create, /PAYMENT_METHOD_NOT_ENABLED/);
   assert.match(edge, /buyer_wallet_topup_settle_with_receipt/);
   assert.match(edge, /buyer_wallet_topup_settle_card/);
-  assert.match(edge, /rawProvider\.startsWith\(\"moncash\"\)/);
-  assert.match(edge, /rawProvider\.startsWith\(\"natcash\"\)/);
+  assert.match(edge, /rawProvider\.startsWith\("moncash"\)/);
+  assert.match(edge, /rawProvider\.startsWith\("natcash"\)/);
 });
 
-test("buyer wallet displays Mastercard for top-ups and keeps NatCash/MonCash for withdrawals", () => {
-  assert.match(wallet, /card:'Carte bancaire'/);
-  assert.match(wallet, /method=m==='out'&&S\.payout\?S\.payout\.method:'card'/);
-  assert.match(wallet, /data-m=\"moncash\"[^>]*\$\{isIn\?'hidden'/);
-  assert.match(wallet, /data-m=\"natcash\"[^>]*\$\{isIn\?'hidden'/);
-  assert.match(wallet, /data-m=\"card\"/);
-  assert.match(wallet, /method!==\"card\"/);
-  assert.match(wallet, /kobaraCardAvailable/);
-  assert.match(wallet, /openKobaraCardModal/);
-  assert.match(wallet, /const methods=await instance\.paymentMethods\.list\(\)/);
-  assert.match(wallet, /method\.id==="card"/);
-  assert.match(wallet, /cardMethod\.options\.includes\("card"\)/);
-  assert.match(wallet, /await instance\.payments\.start\(\{method:cardMethod\.id\}\)/);
-  assert.match(walletHtml, /buyer-wallet\.js\?v=20261228-card-activation-guard1/);
+test("buyer wallet shows MonCash and NatCash for top-ups and marks other methods as coming soon", () => {
+  assert.match(wallet, /method=m==='out'&&S\.payout\?S\.payout\.method:'moncash'/);
+  assert.match(wallet, /data-m="moncash"/);
+  assert.match(wallet, /data-m="natcash"/);
+  assert.match(wallet, /\["moncash","natcash"\]\.includes\(method\)/);
+  assert.match(wallet, /<span>Mastercard<\/span><small>Bientôt<\/small>/);
+  assert.match(wallet, /<span>PayPal<\/span><small>Bientôt<\/small>/);
+  assert.match(wallet, /<span>Google Pay<\/span><small>Bientôt<\/small>/);
+  assert.match(wallet, /wallet-payment-option--soon" disabled aria-disabled="true"/);
+  assert.match(walletHtml, /buyer-wallet\.js\?v=20261228-local-wallet-options1/);
 });
 
-test("card top-up is not enabled until Kobara merchant authorization exists", () => {
+test("card wallet top-ups remain disabled until Kobara merchant authorization exists", () => {
   assert.match(edge, /kobara_card_enabled/);
-  assert.match(edge, /cardFlag\?\.value!==\"on\"/);
+  assert.match(edge, /cardFlag\?\.value!=="on"/);
   assert.match(migration, /VALUES \('kobara_card_enabled','off'\)/);
-  assert.match(wallet, /Carte bancaire · activation Kobara requise/);
-  assert.match(wallet, /const cardActivationRequired=isIn&&kobaraAvailable&&!kobaraCardAvailable/);
-  assert.match(wallet, /id="card-gate" role="status" aria-live="polite"/);
-  assert.match(wallet, /disabled aria-disabled="true"/);
-  assert.match(wallet, /Activation marchande requise/);
-  assert.match(walletHtml, /buyer-wallet\.js\?v=20261228-card-activation-guard1/);
-});
-
-test("signed card settlement verifies quote, currency, exchange rate, processor fee and credits only net HTG", () => {
+  assert.match(wallet, /if\(isIn&&method==="card"&&!kobaraCardAvailable\)/);
+  assert.match(wallet, /wallet-payment-option--soon/);
+  assert.doesNotMatch(wallet, /data-m="card"/);
+  assert.match(edge, /if\(method==="card"\)/);
+});test("signed card settlement verifies quote, currency, exchange rate, processor fee and credits only net HTG", () => {
   const start = migration.indexOf("CREATE OR REPLACE FUNCTION public.buyer_wallet_topup_settle_card");
   const end = migration.indexOf("CREATE OR REPLACE FUNCTION public.wallet_payment_receipt_get", start);
   const fn = migration.slice(start, end);
