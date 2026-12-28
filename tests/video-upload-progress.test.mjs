@@ -31,7 +31,8 @@ test("le téléversement vidéo expose une progression réelle, une estimation e
   assert.match(uploader, /reste ~/);
   assert.match(uploader, /xhr\.abort\(\)/);
   assert.match(uploader, /Un téléversement vidéo est déjà en cours/);
-  assert.match(uploader, /window\.sb/);
+  assert.match(uploader, /videoApp\.getSupabase\(\)/);
+  assert.match(uploader, /: window\.sb/);
   assert.match(css, /\.vx-video-upload-ring/);
   assert.match(css, /safe-area-inset-bottom/);
   assert.ok(css.includes(".feed__add.vx-video-upload-active"));
@@ -112,4 +113,12 @@ test("le fichier vidéo est conservé localement jusqu’à la confirmation de r
   assert.match(uploader, /window\.VAlexVideoDraftStore\.put\(String\(id\)/);
   assert.match(uploader, /VAlexVideoUploadStatus/);
   assert.match(uploader, /tracker\.complete\(\);[\s\S]{0,500}VAlexVideoDraftStore\.remove/);
+});
+
+
+test("video uploads use the private SPA Supabase bridge before the legacy global fallback", () => {
+  const uploader = read("site/video-upload.js");
+  assert.match(uploader, /const videoApp = window\.VAlexVideoApp/);
+  assert.match(uploader, /videoApp\.getSupabase\(\)/);
+  assert.match(uploader, /: window\.sb/);
 });
