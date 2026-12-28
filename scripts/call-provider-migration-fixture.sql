@@ -12,6 +12,7 @@ $roles$;
 
 CREATE SCHEMA IF NOT EXISTS auth;
 CREATE SCHEMA IF NOT EXISTS private;
+GRANT USAGE ON SCHEMA private TO service_role;
 
 CREATE OR REPLACE FUNCTION auth.uid()
 RETURNS uuid
