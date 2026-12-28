@@ -57,7 +57,8 @@ Un badge « Prêt » dans le QG signifie uniquement que les noms de secrets atte
 ## 6. Limites opérationnelles
 
 - Les appels sont limités aux conversations directes VAlex déjà acceptées, à deux participants et sans blocage.
-- Les appels entrants sont détectés lorsque l'application est ouverte. La sonnerie lorsque l'application est fermée, les notifications VoIP et les appels de groupe ne font pas partie de cette première version.
+- L'appel entrant est signalé par une notification privée VAlex (push) et par Supabase Realtime. Au premier plan, l'événement Realtime ouvre le panneau d'appel. En arrière-plan, la notification push attire l'attention ; un appui ouvre la conversation et le panneau s'affiche si l'appel sonne encore. Une feuille d'appel système plein écran même lorsque le navigateur est entièrement fermé n'est pas promise dans cette version. Les appels de groupe et les intégrations VoIP natives restent hors périmètre.
+- Une tâche serveur vérifie chaque minute les appels restés en sonnerie au-delà de 60 secondes, les marque comme manqués, ajoute le message système dans la conversation et notifie l'appelant.
 - Un basculement change de salle et demande aux deux appareils de rejoindre le nouveau fournisseur. Une courte interruption média est normale.
 - Les compteurs VAlex sont des estimations conservatrices ; ils ne remplacent pas le relevé du compte fournisseur si la même application fournisseur sert d'autres produits.
 - Le code fixe `paid_calls_enabled=false` et `monthly_spend_cap_usd=0` dans la configuration VAlex. Cela ne remplace pas les contrôles de facturation et d'overage du fournisseur lui-même.
