@@ -912,7 +912,18 @@ function attachCallNotificationSubscription() {
 
   const subscribedUserId = userId;
   callNotificationChannelUserId = subscribedUserId;
-  callNotificationChannel = sb.channel("valex-call-notifications-" + subscribedUserId)
+  const channel = sb.channel("valex-call-notifications-" + subscribedUserId);
+  const onCallSessionChange = (payload) => {
+    const row = payload?.new || payload?.old || {};
+    if (activeCall && String(activeCall.id) === String(row.id)) {
+      void pollState(false);
+      return;
+    }
+    if (!activeCall && row.target_user_id === subscribedUserId && row.status === "ringing") {
+      void pollIncoming();
+    }
+  };
+  callNotificationChannel = channel
     .on("postgres_changes", {
       event: "INSERT",
       schema: "public",
@@ -922,6 +933,18 @@ function attachCallNotificationSubscription() {
       // RLS limits this stream to the signed-in recipient's own notifications.
       if (payload?.new?.kind === "call_incoming") void pollIncoming();
     })
+    .on("postgres_changes", {
+      event: "*",
+      schema: "public",
+      table: "call_sessions",
+      filter: "created_by=eq." + subscribedUserId,
+    }, onCallSessionChange)
+    .on("postgres_changes", {
+      event: "*",
+      schema: "public",
+      table: "call_sessions",
+      filter: "target_user_id=eq." + subscribedUserId,
+    }, onCallSessionChange)
     .subscribe((status) => {
       if (status === "SUBSCRIBED") void pollIncoming();
     });
