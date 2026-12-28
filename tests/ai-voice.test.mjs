@@ -8,6 +8,8 @@ const migration = read("supabase/migrations/20261228050000_ai_voice_assistant.sq
 const issuer = read("supabase/functions/valex-ai-voice-token/index.ts");
 const stream = read("supabase/functions/valex-ai-voice-stream/index.ts");
 const hub = read("site/ai-hub.js");
+const agent = read("site/agent.js");
+const index = read("site/index.html");
 
 test("les sessions vocales sont privées et ne stockent ni audio ni transcription", () => {
   assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.ai_voice_sessions/);
@@ -73,6 +75,8 @@ test("le relais Deepgram protège la clé, limite le flux et annule sans débit"
 });
 
 test("l'assistant vocal reste éphémère, reprend le mode acheteur/boutique et parle français", () => {
+  assert.ok(agent.includes("ai-hub.js?v=20261228-voice-assistant1"));
+  assert.ok(index.includes("agent.js?v=20261228-voice-assistant1"));
   assert.match(hub, /id="vahub-mic"/);
   assert.match(hub, /navigator\.mediaDevices\.getUserMedia/);
   assert.match(hub, /valex-ai-voice-token/);
