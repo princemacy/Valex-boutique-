@@ -82,7 +82,7 @@ function validNatcashPaymentUrl(v:unknown):boolean {
     // NatCash redirect URLs come from Kobara's authenticated API and may use
     // NatCash's hosted gateway rather than a Kobara hostname.
     if(!host||host==="localhost"||host.endsWith(".localhost")||host.endsWith(".local")||host.endsWith(".internal"))return false;
-    if(host.includes(":")||host.startsWith("[")||/^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(host))return false;
+    if(host.includes(":")||host.startsWith("[")||/^(?:\d{1,3}\.){3}\d{1,3}$/.test(host))return false;
     if(!host.includes(".")||host.endsWith("."))return false;
     return true;
   } catch { return false; }
