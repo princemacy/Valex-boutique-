@@ -231,6 +231,13 @@ async function cleanupStaleThreadCalls(threadId: string) {
     const stale = Date.parse(call.last_activity_at) <= Date.parse(staleBefore);
     if (!expired && !stale) continue;
 
+    if (call.status === "active") {
+      const { error: meterError } = await admin.rpc("call_service_account_usage", {
+        p_call_id: call.id,
+        p_actor_id: call.created_by,
+      });
+      if (meterError) throw new Error("stale_call_usage_finalization_failed");
+    }
     const finalStatus = call.status === "ringing" && expired ? "missed" : "ended";
     const { data: closed, error: closeError } = await admin.from("call_sessions")
       .update({
@@ -464,6 +471,13 @@ async function confirmCallParticipantJoined(call: any, actor: Actor, body: any) 
 }
 
 async function switchProvider(call: any, reason: string) {
+  if (call.status === "active") {
+    const { error: meterError } = await admin.rpc("call_service_account_usage", {
+      p_call_id: call.id,
+      p_actor_id: call.created_by,
+    });
+    if (meterError) throw new Error("call_usage_finalization_failed");
+  }
   const state = await loadProviderState();
   const currentPriority = Number(state.settings.find((row: any) => row.provider_id === call.provider_id)?.priority || 0);
   const { secrets, chain } = await getChain(call.call_type, currentPriority);
@@ -648,6 +662,13 @@ Deno.serve(async (req: Request) => {
 
     if (action === "end" || action === "leave") {
       assertMember(call, actor.userId);
+      if (call.status === "active") {
+        const { error: meterError } = await admin.rpc("call_service_account_usage", {
+          p_call_id: call.id,
+          p_actor_id: actor.userId,
+        });
+        if (meterError) throw new Error("call_usage_finalization_failed");
+      }
       const { data, error } = await admin.from("call_sessions").update({
         status: "ended", ended_at: iso(), last_activity_at: iso(),
       }).eq("id", call.id).in("status", ["ringing", "accepted", "active", "switching"])
