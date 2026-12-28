@@ -17,6 +17,7 @@ const callReadRealtime = read("../supabase/migrations/20261228063655_call_sessio
 const callMissedSweep = read("../supabase/migrations/20261228064500_call_missed_sweep.sql");
 const roomCleanupMigration = read("../supabase/migrations/20261228065000_call_room_cleanup_dispatch.sql");
 const roomCleanupEdge = read("../supabase/functions/valex-call-cleanup/index.ts");
+const roomCleanupDeno = read("../supabase/functions/valex-call-cleanup/deno.json");
 
 test("les appels apparaissent uniquement dans une conversation directe acceptée et non bloquée", () => {
   assert.match(chat, /thread\.kind === "direct" && other && !blocked && !blockCheckFailed && !isRequest/);
@@ -259,6 +260,7 @@ test("la fermeture des salles fournisseur est interne, signée, rejouable et san
   assert.match(roomCleanupEdge, /deleteRoom/);
   assert.match(roomCleanupEdge, /provider_room_closed_at/);
   assert.match(roomCleanupEdge, /provider_room_cleanup_attempted_at/);
+  assert.match(roomCleanupDeno, /"nodeModulesDir": "auto"/);
   assert.match(roomCleanupEdge, /\.or\("provider_room_cleanup_attempted_at\.is\.null/);
   assert.doesNotMatch(roomCleanupEdge, /console\.log|Authorization: "Bearer " \+ SERVICE_KEY/);
 });
