@@ -63,7 +63,7 @@ jobs:
         with:
           deno-version: v2.x
       - name: Type-check the Edge Function and pinned provider SDKs
-        run: deno check supabase/functions/valex-calls/index.ts
+        run: deno check --config supabase/functions/valex-calls/deno.json supabase/functions/valex-calls/index.ts
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
