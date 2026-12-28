@@ -55,7 +55,9 @@ test("la politique explique la conservation temporaire et les limites de Chat V2
   assert.match(html, /Durée spécifique des messages privés Chat V2/);
   assert.match(html, /60 minutes après la dernière confirmation de lecture/);
   assert.match(html, /un message qui n’est jamais ouvert peut rester sur le serveur/i);
-  assert.match(html, /stockage du navigateur ou de l’application sur l’appareil/i);
+  assert.match(html, /identifiant propre à chaque appareil/i);
+  assert.match(html, /chaque appareil destinataire enregistré et actif/i);
+  assert.match(html, /90 derniers jours/i);
   assert.match(html, /sauvegardes techniques du prestataire/i);
   assert.match(html, /n’est pas encore chiffrée de bout en bout/i);
 });
