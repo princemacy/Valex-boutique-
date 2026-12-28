@@ -58,6 +58,7 @@ const secrets = {
   cloudflare_realtime_api_token: "cf-token",
   cloudflare_realtime_account_id: "account",
   cloudflare_realtime_app_id: "app",
+  cloudflare_realtime_audio_preset_name: "valex_voice_only",
   livekit_server_url: "wss://example.livekit.cloud",
   livekit_api_key: "lk-key",
   livekit_api_secret: "lk-secret",
@@ -73,6 +74,17 @@ test("Cloudflare RealtimeKit has separate audio and video counters", () => {
   assert.equal(video.used, 200000);
   assert.equal(audio.limit, 510000);
   assert.equal(video.limit, 510000);
+});
+
+test("RealtimeKit audio routing requires a Voice preset but video uses the video preset", () => {
+  const withoutVoicePreset = { ...secrets };
+  delete withoutVoicePreset.cloudflare_realtime_audio_preset_name;
+  const audio = selectProviderChain({ settings, secrets: withoutVoicePreset, callType: "audio" });
+  const video = selectProviderChain({ settings, secrets: withoutVoicePreset, callType: "video" });
+  assert.ok(!audio.some((item) => item.provider_id === "cloudflare_realtimekit"));
+  assert.ok(video.some((item) => item.provider_id === "cloudflare_realtimekit"));
+  assert.equal(providerCredentialsReady("cloudflare_realtimekit", secrets, "audio"), true);
+  assert.equal(providerCredentialsReady("cloudflare_realtimekit", withoutVoicePreset, "audio"), false);
 });
 
 test("LiveKit and Agora use a combined participant-minute pool", () => {
