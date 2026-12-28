@@ -15,6 +15,8 @@ const callsQuota = read("../supabase/migrations/20261228062822_chat_calls_quota_
 const notificationRealtime = read("../supabase/migrations/20261228062825_call_notification_realtime_20261227.sql");
 const callReadRealtime = read("../supabase/migrations/20261228063655_call_sessions_participant_read_realtime.sql");
 const callMissedSweep = read("../supabase/migrations/20261228064500_call_missed_sweep.sql");
+const roomCleanupMigration = read("../supabase/migrations/20261228065000_call_room_cleanup_dispatch.sql");
+const roomCleanupEdge = read("../supabase/functions/valex-call-cleanup/index.ts");
 
 test("les appels apparaissent uniquement dans une conversation directe acceptée et non bloquée", () => {
   assert.match(chat, /thread\.kind === "direct" && other && !blocked && !blockCheckFailed && !isRequest/);
@@ -231,4 +233,32 @@ test("les appels sans réponse sont finalisés côté serveur après expiration,
   assert.match(callMissedSweep, /GRANT EXECUTE ON FUNCTION private\.call_expire_missed\(\)[\s\S]*TO service_role/i);
   assert.match(callMissedSweep, /cron\.schedule\(\$1, \$2, \$3\)/);
   assert.match(callMissedSweep, /'\* \* \* \* \*'/);
+});
+
+test("la fermeture des salles fournisseur est interne, signée, rejouable et sans fuite de secrets", () => {
+  assert.match(roomCleanupMigration, /provider_room_closed_at/);
+  assert.match(roomCleanupMigration, /provider_room_cleanup_attempted_at/);
+  assert.match(roomCleanupMigration, /provider_room_cleanup_error/);
+  assert.match(roomCleanupMigration, /vault\.create_secret/);
+  assert.match(roomCleanupMigration, /call_cleanup_hmac_key/);
+  assert.match(roomCleanupMigration, /extensions\.hmac/);
+  assert.match(roomCleanupMigration, /net\.http_post/);
+  assert.match(roomCleanupMigration, /valex-call-cleanup/);
+  assert.match(roomCleanupMigration, /'\* \* \* \* \*'/);
+  assert.match(roomCleanupMigration, /REVOKE ALL ON FUNCTION private\.call_dispatch_room_cleanup\(\)[\s\S]*FROM PUBLIC, anon, authenticated/i);
+  assert.match(roomCleanupMigration, /GRANT EXECUTE ON FUNCTION private\.call_dispatch_room_cleanup\(\)[\s\S]*TO service_role/i);
+
+  assert.match(roomCleanupEdge, /x-valex-timestamp/);
+  assert.match(roomCleanupEdge, /x-valex-signature/);
+  assert.match(roomCleanupEdge, /vault_get/);
+  assert.match(roomCleanupEdge, /crypto\.subtle\.sign\("HMAC"/);
+  assert.match(roomCleanupEdge, /cloudflare_realtime_api_token/);
+  assert.match(roomCleanupEdge, /method: "PATCH"/);
+  assert.match(roomCleanupEdge, /status: "INACTIVE"/);
+  assert.match(roomCleanupEdge, /new LiveKitAPI/);
+  assert.match(roomCleanupEdge, /deleteRoom/);
+  assert.match(roomCleanupEdge, /provider_room_closed_at/);
+  assert.match(roomCleanupEdge, /provider_room_cleanup_attempted_at/);
+  assert.match(roomCleanupEdge, /\.or\("provider_room_cleanup_attempted_at\.is\.null/);
+  assert.doesNotMatch(roomCleanupEdge, /console\.log|Authorization: "Bearer " \+ SERVICE_KEY/);
 });
