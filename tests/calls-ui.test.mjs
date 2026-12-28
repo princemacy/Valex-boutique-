@@ -18,7 +18,7 @@ const callMissedSweep = read("../supabase/migrations/20261228064408_call_missed_
 const roomCleanupMigration = read("../supabase/migrations/20261228113119_call_room_cleanup_dispatch.sql");
 const callEventTypesMigration = read("../supabase/migrations/20261228113708_call_event_types_hardening.sql");
 const idleCallExpiryMigration = read("../supabase/migrations/20261228114109_expire_idle_call_sessions.sql");
-const callPushPriorityMigration = read("../supabase/migrations/20261228115000_prioritize_call_notifications.sql");
+const callPushPriorityMigration = read("../supabase/migrations/20261228115411_prioritize_call_notifications.sql");
 const roomCleanupEdge = read("../supabase/functions/valex-call-cleanup/index.ts");
 const roomCleanupDeno = read("../supabase/functions/valex-call-cleanup/deno.json");
 
