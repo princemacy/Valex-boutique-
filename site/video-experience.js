@@ -449,9 +449,9 @@
       const ids = activeTab === "liked" ? likedIds : savedIds;
       const uniqueIds = Array.from(new Set(ids)).slice(0, 100);
       if (uniqueIds.length) {
-        const result = await getSupabase().from("video_posts")
+        const result = await withLibraryDeadline(getSupabase().from("video_posts")
           .select("id,user_id,title,caption,category,views,created_at,moderation_status,moderation_categories,storage_path")
-          .in("id", uniqueIds).eq("moderation_status", "published");
+          .in("id", uniqueIds).eq("moderation_status", "published"));
         if (result.error) {
           console.warn("[VAlex] vidéos sociales de la bibliothèque", result.error);
           content.innerHTML = '<div class="video-library__empty"><h3>Impossible de charger cette catégorie</h3><p>Réessayez sans quitter votre bibliothèque.</p></div>';
