@@ -471,10 +471,17 @@ BEGIN
   IF position('p_provider=''kobara'' and p_method<>''moncash''' IN v_definition) > 0 THEN
     RAISE EXCEPTION 'Kobara NatCash is still blocked by the order checkout guard.';
   END IF;
-  PERFORM public.checkout_place_order_group_v2(
-    jsonb_build_array(jsonb_build_object('shop_id',v_shop_valex,'items',jsonb_build_array())),
-    NULL,'natcash','ci-natcash-guard-key-0001','kobara'
-  );
+  BEGIN
+    PERFORM public.checkout_place_order_group_v2(
+      jsonb_build_array(jsonb_build_object('shop_id',v_shop_valex,'items',jsonb_build_array())),
+      NULL,'natcash','ci-natcash-guard-key-0001','kobara'
+    );
+    RAISE EXCEPTION 'NatCash order payload unexpectedly passed an empty-items validation.';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM <> 'La liste des articles d’une boutique est invalide.' THEN
+      RAISE;
+    END IF;
+  END;
 
   INSERT INTO public.orders(
     id,buyer_id,shop_id,number,status,payment_method,payment_status,

@@ -181,6 +181,15 @@ CREATE TABLE public.app_settings (
 
 INSERT INTO public.app_settings(key, value) VALUES ('online_pay', 'on');
 
+-- Minimal provider configuration used by the real checkout creation functions.
+CREATE TABLE public.payment_providers (
+  code text PRIMARY KEY,
+  active boolean NOT NULL DEFAULT false,
+  mode text NOT NULL CHECK (mode IN ('test','live'))
+);
+INSERT INTO public.payment_providers(code,active,mode)
+VALUES ('kobara',true,'live'),('tranzak',false,'live');
+
 CREATE TABLE public.checkout_groups (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   buyer_id uuid NOT NULL REFERENCES public.profiles(id),
