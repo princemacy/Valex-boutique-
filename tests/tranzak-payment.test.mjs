@@ -167,7 +167,7 @@ test("all buyer wallet top-ups use a three-minute visible timeout and preserve u
   assert.ok(status.includes('display_status:timedOutForDisplay ? "failed" : latest.status'));
   assert.ok(status.includes("stays pending/review internally"));
   assert.ok(status.includes("Ne relancez pas une deuxième recharge."));
-  assert.doesNotMatch(status,/update\\(\\{\\s*status:\\s*"failed"\\s*\\}\\)/);
+  assert.ok(!status.includes('.update({status:"failed"})'));
   assert.ok(kobara.includes("const WALLET_TOPUP_TIMEOUT_MS = 3 * 60 * 1000"));
   assert.ok(kobara.includes("display_status:timedOutForDisplay?\"failed\":latest.status"));
   assert.ok(kobara.includes("timeout_seconds:180"));
