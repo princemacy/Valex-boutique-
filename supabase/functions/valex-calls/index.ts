@@ -483,14 +483,14 @@ async function writeCallSystemMessage(call: any, status: string, endedAt = iso()
   }
 }
 
-function triggerImmediateCallPush(callId: string) {
+function triggerImmediateCallPush(callId: string, providerId: string) {
   const task = (async () => {
     try {
       const { data: secrets, error: secretError } = await admin.rpc("vault_get", {
         p_names: ["push_dispatch_key"],
       });
       if (secretError || !secrets?.push_dispatch_key) {
-        await event(callId, "system", "call_push_dispatch_unavailable", "push_dispatch_key_missing");
+        await event(callId, providerId, "call_push_dispatch_unavailable", "push_dispatch_key_missing");
         return;
       }
 
@@ -499,10 +499,10 @@ function triggerImmediateCallPush(callId: string) {
         headers: { "x-valex-push-key": String(secrets.push_dispatch_key) },
       });
       if (error || data?.ok !== true) {
-        await event(callId, "system", "call_push_dispatch_failed", safeText(error?.message || data?.error || "push_dispatch_failed", 100));
+        await event(callId, providerId, "call_push_dispatch_failed", safeText(error?.message || data?.error || "push_dispatch_failed", 100));
       }
     } catch (error) {
-      await event(callId, "system", "call_push_dispatch_failed", safeText(error, 100));
+      await event(callId, providerId, "call_push_dispatch_failed", safeText(error, 100));
     }
   })();
 
@@ -541,7 +541,7 @@ async function notifyCallUser(
       return false;
     }
     // Do not wait two minutes for the scheduled dispatcher: ring time is 60 seconds.
-    triggerImmediateCallPush(call.id);
+    triggerImmediateCallPush(call.id, call.provider_id);
     return true;
   } catch (error) {
     await event(call.id, call.provider_id, "call_notification_failed", safeText(error, 100));
