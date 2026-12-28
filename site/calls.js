@@ -14,6 +14,7 @@ let sb = null;
 let userId = null;
 let activeCall = null;
 let incomingCallId = null;
+let incomingPending = false;
 let overlay = null;
 let providerSession = null;
 let providerVersion = 0;
@@ -468,11 +469,19 @@ async function pollState(forceJoin = false) {
     activeCall = next;
     latestState = next;
     if (["ended", "declined", "missed", "failed"].includes(next.status)) {
+      incomingPending = false;
       await leaveProvider();
       updateStatus(statusLabel(next.status), "La session média est fermée.");
       activeCall = null;
       clearCallTimers();
       setTimeout(closeOverlay, 900);
+      return;
+    }
+    if (incomingPending && next.status === "ringing") {
+      // The callee must not join a media provider before accepting. Keep the
+      // incoming overlay alive and remember the newest session generation.
+      providerVersion = Number(next.provider_session_version);
+      updateStatus("Appel entrant", "Le fournisseur a changé. Acceptez pour rejoindre la nouvelle salle.");
       return;
     }
     if (Number(next.provider_session_version) !== previousVersion || forceJoin) {
@@ -585,6 +594,8 @@ async function acceptIncoming() {
   try {
     const response = await api("accept", { call_id: activeCall.id });
     activeCall = response.call;
+    incomingPending = false;
+    providerVersion = Number(activeCall.provider_session_version || 0);
     incomingCallId = null;
     isMuted = false;
     isCameraOff = false;
@@ -600,6 +611,7 @@ async function acceptIncoming() {
 async function declineIncoming() {
   if (!activeCall) return;
   const id = activeCall.id;
+  incomingPending = false;
   clearCallTimers();
   try { await api("decline", { call_id: id }); } catch (_) {}
   activeCall = null;
@@ -611,6 +623,8 @@ async function showIncoming(call) {
   if (activeCall || incomingCallId === call.id) return;
   incomingCallId = call.id;
   activeCall = call;
+  incomingPending = true;
+  providerVersion = Number(call.provider_session_version || 0);
   isMuted = false;
   isCameraOff = false;
   showOverlay(call, "incoming");
@@ -671,6 +685,7 @@ function attachAuthListener() {
       void leaveProvider();
       activeCall = null;
       incomingCallId = null;
+      incomingPending = false;
       closeOverlay();
     }
   });
