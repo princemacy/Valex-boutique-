@@ -644,7 +644,7 @@ function findAlternateOutputDevice(devices, currentId, preferSpeaker) {
       device.deviceId !== currentId &&
       /(speaker|haut.?parleur|loudspeaker|built.?in|internal)/i.test(mediaDeviceLabel(device)) &&
       !/(headphone|headset|earbud|earphone|bluetooth)/i.test(mediaDeviceLabel(device))
-    ) || usable.find((device) => device.deviceId !== currentId);
+    ) || null;
   }
   return usable.find((device) => device.deviceId === previousSpeakerDeviceId) ||
     usable.find((device) => device.deviceId === "default") ||
@@ -667,7 +667,8 @@ async function toggleSpeaker() {
       await self.setDevice(target);
     } else if (providerSession.provider === "livekit") {
       devices = (await navigator.mediaDevices.enumerateDevices()).filter((device) => device.kind === "audiooutput");
-      const target = findAlternateOutputDevice(devices, null, !isSpeakerOn);
+      const currentId = await providerSession.room.getActiveDevice("audiooutput").catch(() => null);
+      const target = findAlternateOutputDevice(devices, currentId, !isSpeakerOn);
       if (!target) throw new Error("output_device_unavailable");
       if (!isSpeakerOn) {
         previousSpeakerDeviceId = devices.find((device) => device.deviceId === "default")?.deviceId || null;
@@ -679,7 +680,9 @@ async function toggleSpeaker() {
       if (!devices?.length || !providerSession.remoteAudioTracks?.length) {
         throw new Error("output_device_unavailable");
       }
-      const target = findAlternateOutputDevice(devices, null, !isSpeakerOn);
+      const currentId = devices.find((device) => device.deviceId === previousSpeakerDeviceId)?.deviceId ||
+        devices.find((device) => device.deviceId === "default")?.deviceId || null;
+      const target = findAlternateOutputDevice(devices, currentId, !isSpeakerOn);
       if (!target) throw new Error("output_device_unavailable");
       if (!isSpeakerOn) {
         previousSpeakerDeviceId = devices.find((device) => device.deviceId === "default")?.deviceId || null;
