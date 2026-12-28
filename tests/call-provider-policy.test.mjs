@@ -97,6 +97,15 @@ test("Cloudflare audio-only routing verifies the preset's actual RealtimeKit vie
   assert.equal(isCloudflareAudioRoomPreset("valex_voice_only", [], {}), false);
 });
 
+test("Cloudflare audio is not routed until the server verifies an AUDIO_ROOM preset", () => {
+  const unverified = selectProviderChain({ settings, secrets, callType: "audio" });
+  const verified = selectProviderChain({
+    settings, secrets, callType: "audio", cloudflareAudioPresetVerified: true,
+  });
+  assert.ok(!unverified.some((item) => item.provider_id === "cloudflare_realtimekit"));
+  assert.equal(verified[0]?.provider_id, "cloudflare_realtimekit");
+});
+
 test("Cloudflare audio quota exhaustion does not block its separate video pool", () => {
   const setting = settings[0];
   const usage = {
