@@ -86,6 +86,7 @@ test("l'assistant vocal reste éphémère, reprend le mode acheteur/boutique et 
   assert.match(hub, /voice_ephemeral: true/);
   assert.match(hub, /window\.speechSynthesis\.speak\(utterance\)/);
   assert.match(hub, /utterance\.lang = "fr-FR"/);
+  assert.match(hub, /Vous pouvez aussi saisir votre demande dans le champ de texte ci-dessous/);
 
   const start = hub.indexOf("async function requestVoiceAnswer");
   const end = hub.indexOf("async function finishVoiceClient", start);
