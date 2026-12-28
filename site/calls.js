@@ -351,7 +351,7 @@ async function joinAgora(credentials, call) {
   let microphone;
   let camera = null;
   if (call.call_type === "video") {
-    microphone = await agora.createMicrophoneAudioTrack({ encoderConfig: "speech_low_quality" });
+    microphone = await agora.createMicrophoneAudioTrack();
     camera = await agora.createCameraVideoTrack({
       facingMode: "user",
       encoderConfig: { width: 320, height: 240, frameRate: 15, bitrateMin: 120, bitrateMax: 200 },
@@ -721,14 +721,20 @@ async function flipCamera() {
       if (target) {
         const switched = await providerSession.room.switchActiveDevice("videoinput", target.deviceId, false);
         if (!switched) throw new Error("camera_device_not_switched");
+        const currentPublication = providerSession.room.localParticipant.getTrackPublication(providerSession.LK.Track.Source.Camera);
+        const facing = currentPublication?.track?.mediaStreamTrack?.getSettings?.().facingMode;
+        if (facing === "user" || facing === "environment") cameraFacingMode = facing;
       } else {
         cameraFacingMode = cameraFacingMode === "user" ? "environment" : "user";
-        await providerSession.room.localParticipant.setCameraEnabled(false);
-        await providerSession.room.localParticipant.setCameraEnabled(true, {
+        const publication = providerSession.room.localParticipant.getTrackPublication(providerSession.LK.Track.Source.Camera);
+        if (!publication?.track) throw new Error("local_camera_track_unavailable");
+        await publication.track.restartTrack({
           facingMode: cameraFacingMode,
-          resolution: isDataSaver
-            ? { width: 320, height: 240, frameRate: 15 }
-            : { width: 640, height: 480, frameRate: 24 },
+          resolution: {
+            width: isDataSaver ? 320 : 640,
+            height: isDataSaver ? 240 : 480,
+          },
+          frameRate: isDataSaver ? 15 : 24,
         });
       }
     } else if (providerSession.provider === "agora") {
@@ -737,6 +743,8 @@ async function flipCamera() {
       const target = (devices || []).find((device) => device.deviceId !== currentId);
       if (target) {
         await providerSession.camera.setDevice(target.deviceId);
+        const facing = providerSession.camera.getMediaStreamTrack?.().getSettings?.().facingMode;
+        if (facing === "user" || facing === "environment") cameraFacingMode = facing;
       } else {
         cameraFacingMode = cameraFacingMode === "user" ? "environment" : "user";
         await providerSession.camera.setDevice({ facingMode: cameraFacingMode });
@@ -769,14 +777,15 @@ async function toggleDataSaver() {
     if (providerSession.provider === "cloudflare_realtimekit") {
       await providerSession.meeting.self.updateVideoConstraints(quality);
     } else if (providerSession.provider === "livekit") {
-      await providerSession.room.localParticipant.setCameraEnabled(false);
-      await providerSession.room.localParticipant.setCameraEnabled(true, {
+      const publication = providerSession.room.localParticipant.getTrackPublication(providerSession.LK.Track.Source.Camera);
+      if (!publication?.track) throw new Error("local_camera_track_unavailable");
+      await publication.track.restartTrack({
         facingMode: cameraFacingMode,
         resolution: {
           width: nextValue ? 320 : 640,
           height: nextValue ? 240 : 480,
-          frameRate: nextValue ? 15 : 24,
         },
+        frameRate: nextValue ? 15 : 24,
       });
     } else if (providerSession.provider === "agora") {
       await providerSession.camera.setEncoderConfiguration({
