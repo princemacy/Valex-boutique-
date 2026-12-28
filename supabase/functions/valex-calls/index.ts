@@ -2,7 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { AccessToken, LiveKitAPI } from "npm:livekit-server-sdk@2.21.0";
 import { RtcTokenBuilder, RtcRole } from "npm:agora-token@2.0.7";
-import { OPTIONAL_PROVIDER_SECRET_KEYS, PROVIDER_SECRET_KEYS, providerCredentialsReady, selectProviderChain, safeProviderError, validCallType } from "./core/policy.mjs";
+import { OPTIONAL_PROVIDER_SECRET_KEYS, PROVIDER_SECRET_KEYS, providerCredentialsReady, selectProviderChain, safeProviderError, validCallType, isCloudflareAudioRoomPreset } from "./core/policy.mjs";
 
 const PROJECT_URL = Deno.env.get("SUPABASE_URL") || "";
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
@@ -25,6 +25,88 @@ const validUuid = (v: unknown): v is string => typeof v === "string" &&
 
 type Actor = { userId: string; displayName: string; userClient: any };
 type ProviderRoom = { provider_id: string; room_id: string; room_url: string | null };
+type CloudflareAudioPresetStatus = {
+  valid: boolean;
+  status: "valid" | "missing" | "credentials_missing" | "not_found" | "wrong_type" | "permission_denied" | "lookup_failed";
+  view_type: string | null;
+};
+let cloudflareAudioPresetCache: {
+  cache_key: string;
+  expires_at: number;
+  result: CloudflareAudioPresetStatus;
+} | null = null;
+
+async function cloudflareAudioPresetStatus(secrets: Record<string, string>): Promise<CloudflareAudioPresetStatus> {
+  const presetName = safeText(secrets.cloudflare_realtime_audio_preset_name, 120);
+  if (!presetName) return { valid: false, status: "missing", view_type: null };
+
+  const token = safeText(secrets.cloudflare_realtime_api_token, 500);
+  const accountId = safeText(secrets.cloudflare_realtime_account_id, 100);
+  const appId = safeText(secrets.cloudflare_realtime_app_id, 100);
+  if (!token || !accountId || !appId) {
+    return { valid: false, status: "credentials_missing", view_type: null };
+  }
+
+  const cacheKey = [accountId, appId, presetName].join("|");
+  if (cloudflareAudioPresetCache &&
+      cloudflareAudioPresetCache.cache_key === cacheKey &&
+      cloudflareAudioPresetCache.expires_at > Date.now()) {
+    return cloudflareAudioPresetCache.result;
+  }
+
+  const headers = { Authorization: "Bearer " + token };
+  const base = "https://api.cloudflare.com/client/v4/accounts/" +
+    encodeURIComponent(accountId) + "/realtime/kit/" + encodeURIComponent(appId) + "/presets";
+  let result: CloudflareAudioPresetStatus;
+  try {
+    const listResponse = await fetch(
+      base + "?search=" + encodeURIComponent(presetName) + "&page_no=1&per_page=100",
+      { headers, signal: AbortSignal.timeout(8000) },
+    );
+    const listPayload = await listResponse.json().catch(() => ({}));
+    if (!listResponse.ok || listPayload?.success !== true || !Array.isArray(listPayload?.data)) {
+      result = {
+        valid: false,
+        status: listResponse.status === 403 ? "permission_denied" : "lookup_failed",
+        view_type: null,
+      };
+    } else {
+      const preset = listPayload.data.find((item: any) =>
+        item?.name === presetName && typeof item?.id === "string" && item.id.length > 0
+      );
+      if (!preset) {
+        result = { valid: false, status: "not_found", view_type: null };
+      } else {
+        const detailResponse = await fetch(base + "/" + encodeURIComponent(preset.id), {
+          headers,
+          signal: AbortSignal.timeout(8000),
+        });
+        const detailPayload = await detailResponse.json().catch(() => ({}));
+        const details = detailPayload?.data;
+        const viewType = safeText(details?.config?.view_type, 32) || null;
+        const valid = detailResponse.ok &&
+          detailPayload?.success === true &&
+          isCloudflareAudioRoomPreset(presetName, [preset], details);
+        result = {
+          valid,
+          status: valid ? "valid" :
+            detailResponse.status === 403 ? "permission_denied" :
+            viewType ? "wrong_type" : "lookup_failed",
+          view_type: viewType,
+        };
+      }
+    }
+  } catch (_) {
+    result = { valid: false, status: "lookup_failed", view_type: null };
+  }
+
+  cloudflareAudioPresetCache = {
+    cache_key: cacheKey,
+    expires_at: Date.now() + 60000,
+    result,
+  };
+  return result;
+}
 
 async function authenticate(req: Request): Promise<Actor> {
   const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
