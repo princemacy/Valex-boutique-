@@ -490,7 +490,7 @@ function triggerImmediateCallPush(callId: string) {
         p_names: ["push_dispatch_key"],
       });
       if (secretError || !secrets?.push_dispatch_key) {
-        await event(callId, null, "call_push_dispatch_unavailable", "push_dispatch_key_missing");
+        await event(callId, "system", "call_push_dispatch_unavailable", "push_dispatch_key_missing");
         return;
       }
 
@@ -499,10 +499,10 @@ function triggerImmediateCallPush(callId: string) {
         headers: { "x-valex-push-key": String(secrets.push_dispatch_key) },
       });
       if (error || data?.ok !== true) {
-        await event(callId, null, "call_push_dispatch_failed", safeText(error?.message || data?.error || "push_dispatch_failed", 100));
+        await event(callId, "system", "call_push_dispatch_failed", safeText(error?.message || data?.error || "push_dispatch_failed", 100));
       }
     } catch (error) {
-      await event(callId, null, "call_push_dispatch_failed", safeText(error, 100));
+      await event(callId, "system", "call_push_dispatch_failed", safeText(error, 100));
     }
   })();
 
