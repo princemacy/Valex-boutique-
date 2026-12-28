@@ -77,7 +77,6 @@ const PRECACHE = [
   "/video-experience.js?v=20261227-social-screen1",
   "/video-experience.css?v=20261227-social-screen1",
   "/payment-receipt.js?v=20261227-receipt2",
-  "/buyer-wallet.js?v=20261228-card-activation-guard1",
   "/checkout-payment-method.js",
   "/moncash.svg",
   "/natcash.svg",

@@ -1675,7 +1675,7 @@ test("VAlex uses NatCash for orders and secure card checkout for wallet top-ups"
   assert.match(wallet, /payments\.start\(\{method:cardMethod\.id\}\)/);
   const natcashButton = wallet.slice(wallet.indexOf('data-m="natcash"'), wallet.indexOf('data-m="natcash"') + 140);
   assert.match(natcashButton, /hidden/);
-  assert.match(page, /buyer-wallet\.js\?v=20261227-mastercard-topup2/);
+  assert.match(page, /buyer-wallet\.js\?v=20261228-card-activation-guard1/);
 });
 test("le webhook Kobara suit le format documenté sans exiger des en-têtes non documentés", () => {
   const edge = repoFile("supabase/functions/valex-kobara/index.ts");
