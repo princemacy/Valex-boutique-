@@ -16,12 +16,16 @@ function json(data: unknown, status = 200) {
   });
 }
 
-function safeCode(value: unknown) {
-  const raw = String(value ?? "provider_cleanup_failed")
-    .toLowerCase()
-    .replace(/[^a-z0-9_]+/g, "_")
-    .slice(0, 80);
-  return raw || "provider_cleanup_failed";
+function safeCode(provider: string, value: unknown) {
+  const message = String(value ?? "").toLowerCase();
+  if (message.includes("credentials_missing")) return provider + "_credentials_missing";
+  if (provider === "cloudflare_realtimekit") {
+    if (message.includes("not_found")) return "cloudflare_meeting_not_found";
+    return "cloudflare_cleanup_failed";
+  }
+  if (provider === "livekit") return "livekit_cleanup_failed";
+  if (provider === "agora") return "agora_cleanup_failed";
+  return "provider_cleanup_failed";
 }
 
 function fromHex(value: string): Uint8Array | null {
@@ -86,9 +90,10 @@ async function closeProviderRoom(call: any, secrets: Record<string, string>) {
         signal: AbortSignal.timeout(10000),
       },
     );
+    if (response.status === 404) return; // The room is already gone.
     const result = await response.json().catch(() => ({}));
     if (!response.ok || result?.success !== true) {
-      throw new Error(response.status === 404 ? "cloudflare_meeting_not_found" : "cloudflare_meeting_deactivate_failed");
+      throw new Error("cloudflare_meeting_deactivate_failed");
     }
     return;
   }
@@ -103,7 +108,12 @@ async function closeProviderRoom(call: any, secrets: Record<string, string>) {
       apiKey,
       secret: apiSecret,
     });
-    await api.room.deleteRoom(call.provider_room_id);
+    try {
+      await api.room.deleteRoom(call.provider_room_id);
+    } catch (error) {
+      if (/not.?found|does not exist/i.test(String(error))) return;
+      throw new Error("livekit_room_delete_failed");
+    }
     return;
   }
 
@@ -163,6 +173,7 @@ async function handle(req: Request) {
       .update({ provider_room_cleanup_attempted_at: attemptedAt, provider_room_cleanup_error: null })
       .eq("id", call.id)
       .is("provider_room_closed_at", null)
+      .or("provider_room_cleanup_attempted_at.is.null,provider_room_cleanup_attempted_at.lt." + retryBefore)
       .select("id")
       .maybeSingle();
     if (claimError || !claimed) continue;
@@ -180,7 +191,7 @@ async function handle(req: Request) {
       closed += 1;
     } catch (error) {
       await admin.from("call_sessions").update({
-        provider_room_cleanup_error: safeCode(error),
+        provider_room_cleanup_error: safeCode(call.provider_id, error),
       }).eq("id", call.id).is("provider_room_closed_at", null);
       failed += 1;
     }
