@@ -394,7 +394,10 @@
     uploadTrackers.set(String(id), tracker);
     activeUpload = tracker;
     try {
-      const supabaseClient = window.sb;
+      const videoApp = window.VAlexVideoApp;
+      const supabaseClient = videoApp && typeof videoApp.getSupabase === "function"
+        ? videoApp.getSupabase()
+        : window.sb;
       if (!supabaseClient || !supabaseClient.auth || typeof supabaseClient.auth.getSession !== "function") {
         throw new Error("La session VAlex est indisponible. Rechargez la page et reconnectez-vous.");
       }
