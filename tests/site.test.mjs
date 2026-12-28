@@ -32,7 +32,7 @@ test("la page principale charge ses styles et images depuis des assets statiques
   assert.ok(css.includes("--pine:#FF6A00"));
   assert.ok(css.includes(".feed__list:has(>.feed__empty)"));
   assert.ok(sw.includes('"/app.css?v=20261227-catalog-sort-filter1"'));
-  assert.ok(sw.includes("valex-static-v116"));
+  assert.ok(sw.includes("valex-static-v117"));
   assert.ok(headers.includes("/app.css"));
   assert.ok(headers.includes("max-age=86400"));
   assert.ok(headers.includes("/img/*"));
@@ -152,7 +152,7 @@ test("les quatre visuels officiels existent et sont precaches pour le mobile", (
     assert.match(svg, /#111111/);
   }
   const sw = site("sw.js");
-  assert.match(sw, /valex-static-v116/);
+  assert.match(sw, /valex-static-v117/);
   assert.match(sw, /20261224-rotor/);
   for (const ad of VALEX_HOUSE_ADS) {
     assert.ok(sw.includes(ad.imagePath), `visuel absent du cache : ${ad.imagePath}`);
@@ -282,7 +282,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
   assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v116/);
+  assert.match(sw, /valex-static-v117/);
   assert.doesNotMatch(sw, /valex-static-v57/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v89/);
@@ -544,9 +544,9 @@ test("le kreyòl reste la langue initiale sans bouton visible de changement de l
   assert.match(locale, /function setLanguage\(value\)/);
   assert.match(locale, /translateRoot\(document\.body\)/);
   assert.match(locale, /language:\s*language/);
-  assert.match(sw, /valex-static-v116/);
+  assert.match(sw, /valex-static-v117/);
   assert.match(sw, /locale\.js\?v=20261226-product-creole1/);
-  assert.match(worker, /valex-static-v116/);
+  assert.match(worker, /valex-static-v117/);
   assert.match(worker, /locale\.js\?v=20261226-product-creole1/);
 });
 
@@ -1469,7 +1469,7 @@ test("les défis influenceurs à paliers sont reliés au Worker, à Supabase et 
   assert.match(challenge, /influencer_campaign_close/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /influencer-challenges\.js\?v=20261211-tiered1/);
-  assert.match(sw, /valex-static-v116/);
+  assert.match(sw, /valex-static-v117/);
   assert.match(wrangler, /binding = "MEDIA_BUCKET"/);
   assert.match(wrangler, /bucket_name = "valexboutique"/);
   assert.doesNotMatch(sw, /valex-static-v23/);
@@ -1650,7 +1650,7 @@ test("wallet buyer deposits keep the fixed 3% VALEX fee and use Kobara for new d
   assert.ok(wallet.includes("Confirmation en attente"));
   assert.ok(wallet.includes('x.provider==="tranzak"'));
 });
-test("VAlex uses NatCash for orders and secure card checkout for wallet top-ups", () => {
+test("VAlex uses NatCash for orders and MonCash/NatCash for wallet top-ups while card remains gated", () => {
   const edge = repoFile("supabase/functions/valex-kobara/index.ts");
   const wallet = site("buyer-wallet.js");
   const page = site("buyer-wallet.html");
@@ -1661,22 +1661,22 @@ test("VAlex uses NatCash for orders and secure card checkout for wallet top-ups"
   assert.match(orderCreate, /!\["moncash","natcash"\]\.includes\(method\)/);
   assert.match(orderCreate, /provider:method/);
   assert.match(orderCreate, /paymentRedirectUrl\(payment\)/);
-  assert.match(edge, /payment_url/);
   assert.match(edge, /checkout_group_settle_with_receipt/);
-  assert.ok(edge.includes('host==="moncashbutton.digicelgroup.com"'), "l'URL MonCash historique reste limitée à l'hôte officiel");
-  assert.ok(edge.includes('!u.username&&!u.password&&!u.port'), "les URL de paiement refusent les identifiants et ports personnalisés");
-  assert.match(edge, /method=String\(b\.method\?\?"card"\)/);
-  assert.match(edge, /if\(method!=="card"\)/);
-  assert.match(edge, /kobara_card_enabled/);
-  assert.match(edge, /buyer_wallet_topup_settle_card/);
-  assert.match(wallet, /method=m==='out'&&S\.payout\?S\.payout\.method:'card'/);
-  assert.match(wallet, /const methods=await instance\.paymentMethods\.list\(\)/);
-  assert.match(wallet, /cardMethod\.options\.includes\("card"\)/);
-  assert.match(wallet, /payments\.start\(\{method:cardMethod\.id\}\)/);
-  const natcashButton = wallet.slice(wallet.indexOf('data-m="natcash"'), wallet.indexOf('data-m="natcash"') + 140);
-  assert.match(natcashButton, /hidden/);
-  assert.match(page, /buyer-wallet\.js\?v=20261228-card-activation-guard1/);
+  const topupStart = edge.indexOf("async function walletTopupCreate");
+  const topupEnd = edge.indexOf("async function walletTopupStatus", topupStart);
+  const topup = edge.slice(topupStart, topupEnd);
+  assert.ok(topup.includes('const method=String(b.method??"") as TopupMethod'));
+  assert.match(topup, /!\["moncash","natcash","card"\]\.includes\(method\)/);
+  assert.match(topup, /provider:method/);
+  assert.match(topup, /paymentRedirectUrl\(payment\)/);
+  assert.match(topup, /kobara_card_enabled/);
+  assert.match(wallet, /method=m==='out'&&S\.payout\?S\.payout\.method:'moncash'/);
+  assert.match(wallet, /data-m="moncash"/);
+  assert.match(wallet, /data-m="natcash"/);
+  assert.match(wallet, /wallet-payment-option--soon/);
+  assert.match(page, /buyer-wallet\.js\?v=20261228-local-wallet-options1/);
 });
+
 test("le webhook Kobara suit le format documenté sans exiger des en-têtes non documentés", () => {
   const edge = repoFile("supabase/functions/valex-kobara/index.ts");
   const start = edge.indexOf("async function webhook(req:Request)");
@@ -1933,7 +1933,7 @@ test("le Worker relie les outils de publication aux étapes et respecte les droi
 
 test("le service worker invalide le shell antérieur à l’assistant de publication", () => {
   const sw = site("sw.js");
-  assert.match(sw, /valex-static-v116/);
+  assert.match(sw, /valex-static-v117/);
 });
 
 test("le parcours vendeur présente Produit, Variantes puis Vente", () => {
@@ -2051,8 +2051,8 @@ test("les anciens boutons IA du formulaire produit ne sont plus injectés", () =
 test("le Service Worker public est invalidé en version 90", () => {
   const worker = site("_worker.js");
   const sw = site("sw.js");
-  assert.match(worker, /valex-static-v116/);
-  assert.match(sw, /valex-static-v116/);
+  assert.match(worker, /valex-static-v117/);
+  assert.match(sw, /valex-static-v117/);
   assert.doesNotMatch(worker, /valex-static-v70/);
   assert.doesNotMatch(sw, /valex-static-v70/);
 });
@@ -2116,8 +2116,8 @@ test("le panier et les fiches publiques affichent les frais appliqués à l'ache
 
 test("les paramètres de livraison sont mis à jour avec le cache public v90", () => {
   const worker = site("_worker.js"), sw = site("sw.js");
-  assert.match(worker, /valex-static-v116/);
-  assert.match(sw, /valex-static-v116/);
+  assert.match(worker, /valex-static-v117/);
+  assert.match(sw, /valex-static-v117/);
   assert.doesNotMatch(worker, /valex-static-v72/);
   assert.doesNotMatch(sw, /valex-static-v72/);
 });
@@ -2229,10 +2229,9 @@ test("le Worker transforme le formulaire vendeur en trois étapes et conserve le
   assert.match(transformed, /Prix total pour 12 pièces/);
 });
 
-test("les nouveaux parcours utilisent NatCash pour les commandes et la carte pour les recharges", () => {
+test("les nouveaux parcours utilisent NatCash pour les commandes et les moyens locaux pour les recharges du portefeuille", () => {
   const worker = site("_worker.js");
   const wallet = site("buyer-wallet.js");
-  const tranzak = repoFile("supabase/functions/valex-tranzak/index.ts");
   const kobara = repoFile("supabase/functions/valex-kobara/index.ts");
   const start = worker.indexOf("const checkoutHandler=");
   const end = worker.indexOf("const paymentBlock=", start);
@@ -2243,16 +2242,18 @@ test("les nouveaux parcours utilisent NatCash pour les commandes et la carte pou
   assert.doesNotMatch(handler, /tranzak/);
   assert.ok(worker.includes("const methods=ONLINE_PAY?['natcash']:[];"));
   assert.ok(wallet.includes('functions.invoke("valex-kobara"'));
-  assert.match(wallet, /kobaraAvailable/);
-  assert.match(wallet, /data-m="card"/);
-  assert.match(kobara, /!\["moncash","natcash"\]\.includes\(method\)/);
-  assert.match(kobara, /if\(method!=="card"\)/);
+  assert.match(wallet, /data-m="moncash"/);
+  assert.match(wallet, /data-m="natcash"/);
+  assert.match(wallet, /<span>Mastercard<\/span><small>Bientôt<\/small>/);
+  assert.match(wallet, /<span>PayPal<\/span><small>Bientôt<\/small>/);
+  assert.match(wallet, /<span>Google Pay<\/span><small>Bientôt<\/small>/);
+  assert.match(kobara, /!\["moncash","natcash","card"\]\.includes\(method\)/);
+  assert.match(kobara, /if\(method==="card"\)/);
   assert.match(kobara, /kobara_card_enabled/);
+  assert.match(kobara, /buyer_wallet_topup_settle_with_receipt/);
   assert.match(kobara, /buyer_wallet_topup_settle_card/);
-  assert.match(kobara, /amountCents<7500/);
-  assert.match(tranzak, /Ce prestataire est en pause/);
-  assert.match(wallet, /provider===["']tranzak["']/);
 });
+
 test("Kobara advertising attempts use the provider-generated reference and lock ambiguous responses", () => {
   const edge = repoFile("supabase/functions/valex-kobara/index.ts");
   const createStart = edge.indexOf("async function adPaymentCreate");
@@ -2544,7 +2545,7 @@ test("la fiche produit utilise la version du dictionnaire créole et invalide le
   const html = site("index.html");
   const sw = site("sw.js");
   assert.match(html, /locale\.js\?v=20261226-product-creole1/);
-  assert.match(sw, /valex-static-v116/);
+  assert.match(sw, /valex-static-v117/);
   assert.match(sw, /locale\.js\?v=20261226-product-creole1/);
 });
 
@@ -2690,10 +2691,10 @@ test("le HTML, le Worker et le Service Worker servent les mêmes versions de cha
   const animation = site("loading-animations.js");
   assert.ok(html.includes("loading-animations.css?v=20261226-skeleton-flow1"));
   assert.ok(html.includes("loading-animations.js?v=20261226-skeleton-flow1"));
-  assert.ok(sw.includes('const CACHE = "valex-static-v116"'));
+  assert.ok(sw.includes('const CACHE = "valex-static-v117"'));
   assert.ok(sw.includes("loading-animations.css?v=20261226-skeleton-flow1"));
   assert.ok(sw.includes("loading-animations.js?v=20261226-skeleton-flow1"));
-  assert.ok(worker.includes("valex-static-v116"));
+  assert.ok(worker.includes("valex-static-v117"));
   assert.ok(worker.includes("loading-animations.css?v=20261226-skeleton-flow1"));
   assert.ok(worker.includes("loading-animations.js?v=20261226-skeleton-flow1"));
   const start = worker.indexOf("const VALEX_SW_SOURCE=");
