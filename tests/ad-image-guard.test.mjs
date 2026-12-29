@@ -47,7 +47,12 @@ test("media moderation decodes the actual stored ad image and blocks non-1200x67
   assert.match(edge, /asset_not_in_ad_queue/);
   assert.match(moderationUi, /campaignId \? \{ campaignId \}/);
   assert.match(edge, /mediaRetainedForOtherCampaigns/);
+  assert.match(edge, /mediaRetainedForProduct/);
+  assert.match(edge, /productRefsError/);
   assert.match(edge, /targetAd\.status !== "rejected"/);
+  assert.match(moderationUi, /mediaReview\?\.mediaRetainedForProduct/);
+  const page = read("../site/index.html");
+  assert.match(page, /Le visuel est conservé car une autre campagne ou fiche produit l’utilise/);
   const rejection = edge.slice(edge.indexOf('if (status === "rejected")'));
   assert.ok(
     rejection.indexOf("if (otherAds.length)") < rejection.indexOf("const r2Video"),
