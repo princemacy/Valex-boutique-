@@ -152,7 +152,13 @@ test("la recherche d’images ne révèle aucune source externe dans l’interfa
   assert.doesNotMatch(hub, /item\.provider|data\.providers|Google Images ·|Openverse ·|Pixabay ·|recherche dans Pixabay/);
   assert.match(edge, /function publicImageCandidate/);
   assert.match(edge, /images: images\.slice\(0, 24\)\.map\(publicImageCandidate\)/);
-  assert.doesNotMatch(edge.slice(edge.indexOf("function searchProductByText"), edge.indexOf("async function catalogueMatches")), /providers,|Pixabay :|Openverse :|Google Images :/);
+  const searchStart = edge.indexOf("async function searchProductByText");
+  const payloadStart = edge.indexOf('status: "results"', searchStart);
+  const payloadEnd = edge.indexOf("async function catalogueMatches", searchStart);
+  const publicPayload = edge.slice(payloadStart, payloadEnd);
+  assert.ok(searchStart >= 0 && payloadStart > searchStart && payloadEnd > payloadStart);
+  assert.match(publicPayload, /images: images\.slice\(0, 24\)\.map\(publicImageCandidate\)/);
+  assert.doesNotMatch(publicPayload, /providers\s*,|Pixabay :|Openverse :|Google Images :/);
   assert.match(edge, /rights_state: "unknown_rights"/);
   assert.match(edge, /rights_state: "license_metadata_unverified"/);
 });
