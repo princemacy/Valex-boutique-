@@ -4109,6 +4109,22 @@ Object.assign(V,{
           if(pinnedOpenPost)posts.unshift(pinnedOpenPost);
         }
         fol=followRows;creatorFol=creatorRows;recoveryPosts=recoveryResult.data||[];
+        // Si le classement personnalise ne trouve aucun candidat (historique deja vu,
+        // rayon local vide ou file de diffusion vide), ne laisse pas le fil bloque sur
+        // l'ecran "Publier une video" : recharge les medias publics recents.
+        if(!algorithmRows.length){
+          algorithmFeed=false;
+          const [fallbackProducts,fallbackPosts]=await Promise.all([
+            fetchCatalog({limit:24}),
+            sb.from('video_posts')
+              .select('id,views,user_id,shop_id,product_id,title,category,caption,author_name,author_avatar_url,storage_path,created_at,moderation_status,moderation_categories,shops!video_posts_shop_id_fkey(name,slug,logo_url)')
+              .eq('moderation_status','published').order('created_at',{ascending:false}).limit(24)
+          ]);
+          if(fallbackPosts.error)throw fallbackPosts.error;
+          products=fallbackProducts||[];
+          posts=(fallbackPosts.data||[]).filter(p=>!S.user||p.user_id!==S.user.id);
+          if(pinnedOpenPost&&!posts.some(p=>p.id===pinnedOpenPost.id))posts.unshift(pinnedOpenPost);
+        }
       }else{
         const [productRows,postRows,followRows,creatorRows,recoveryResult]=await Promise.all([
           fetchCatalog({limit:24}),
