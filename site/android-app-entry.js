@@ -35,7 +35,15 @@
   let profileRequested = false;
   let redirected = false;
 
-  const restoreStartScreen = () => {
+  const restoreExistingSession = () => {
+    const target = entries[appName];
+    clearPending();
+    if (String(location.hash || "").split("?")[0] !== target) {
+      location.hash = target;
+    }
+  };
+
+  const restoreAfterLogin = () => {
     if (!authenticatedLogin || !profileRequested || redirected) return;
     redirected = true;
     const target = entries[appName];
@@ -48,12 +56,12 @@
   window.addEventListener("hashchange", () => {
     if (currentRoute() !== "#/profil/me") return;
     profileRequested = true;
-    restoreStartScreen();
+    restoreAfterLogin();
   });
 
-  // A returning session must not leave a stale redirect that hijacks a later
-  // manual visit to the profile. Only a real SIGNED_IN event after a signed-out
-  // start authorizes the one-time post-login return to this app's start screen.
+  // If OAuth returns without the original query string, an existing session
+  // restores the saved app route once. A later manual profile visit is untouched.
+  // For a signed-out start, only a real SIGNED_IN event permits post-login routing.
   window.addEventListener("load", () => {
     const auth = window.sb && window.sb.auth;
     if (!auth || typeof auth.getSession !== "function" || typeof auth.onAuthStateChange !== "function") return;
@@ -61,15 +69,19 @@
     Promise.resolve(auth.getSession()).then(({ data, error }) => {
       if (error) return;
       if (data && data.session) {
-        clearPending();
+        restoreExistingSession();
         return;
       }
 
       auth.onAuthStateChange((event, session) => {
+        if (event === "INITIAL_SESSION" && session) {
+          restoreExistingSession();
+          return;
+        }
         if (event !== "SIGNED_IN" || !session) return;
         authenticatedLogin = true;
         if (currentRoute() === "#/profil/me") profileRequested = true;
-        restoreStartScreen();
+        restoreAfterLogin();
       });
     }).catch(() => {
       // Authentication failures must never block the normal VAlex application.
