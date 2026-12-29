@@ -10,14 +10,24 @@ on:
       - ".github/workflows/build-ambassador-android.yml"
       - "site/applications-install.html"
       - "site/ambassadeur-install.html"
+      - "site/android-app-entry.js"
+      - "site/sw.js"
+      - "site/_worker.js"
+      - "scripts/activate-android-downloads.mjs"
       - "tests/android-app-suite.test.mjs"
       - "tests/ambassador-android.test.mjs"
   push:
+    branches:
+      - main
     paths:
       - "android/ambassador/**"
       - ".github/workflows/build-ambassador-android.yml"
       - "site/applications-install.html"
       - "site/ambassadeur-install.html"
+      - "site/android-app-entry.js"
+      - "site/sw.js"
+      - "site/_worker.js"
+      - "scripts/activate-android-downloads.mjs"
       - "tests/android-app-suite.test.mjs"
       - "tests/ambassador-android.test.mjs"
 
@@ -26,26 +36,53 @@ permissions:
 
 jobs:
   build-debug-apks:
-    name: Build and verify four independent Android APKs
+    name: Build, verify and stage four public Android APKs
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
+          fetch-depth: 0
+          persist-credentials: true
 
-      - uses: actions/setup-java@v4
+      - name: Check whether all four verified APK candidates already exist
+        id: existing
+        shell: bash
+        run: |
+          set -euo pipefail
+          files=(
+            site/downloads/valex-android-test.apk
+            site/downloads/ambassadeur-valex-android-test.apk
+            site/downloads/commandes-valex-android-test.apk
+            site/downloads/gestion-valex-android-test.apk
+          )
+          ready=true
+          for file in "${files[@]}"; do
+            if [[ ! -s "$file" ]]; then ready=false; fi
+          done
+          echo "prebuilt=$ready" >> "$GITHUB_OUTPUT"
+
+      - name: Install Java 17
+        if: steps.existing.outputs.prebuilt != 'true'
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK tools
+        uses: android-actions/setup-android@v3
         with:
           packages: "platform-tools platforms;android-35 build-tools;35.0.0"
 
-      - uses: gradle/actions/setup-gradle@v4
+      - name: Install Gradle
+        if: steps.existing.outputs.prebuilt != 'true'
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
 
       - name: Build the four installable debug APKs
+        if: steps.existing.outputs.prebuilt != 'true'
         working-directory: android/ambassador
         run: |
           gradle --no-daemon \
@@ -54,22 +91,34 @@ jobs:
             :app:assembleOrdersDebug \
             :app:assembleManagementDebug
 
-      - name: Verify package identities, signatures and APK outputs
+      - name: Prepare the APK verification directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist site/downloads
+          if [[ "${{ steps.existing.outputs.prebuilt }}" == "true" ]]; then
+            cp site/downloads/valex-android-test.apk dist/
+            cp site/downloads/ambassadeur-valex-android-test.apk dist/
+            cp site/downloads/commandes-valex-android-test.apk dist/
+            cp site/downloads/gestion-valex-android-test.apk dist/
+          else
+            cp android/ambassador/app/build/outputs/apk/valex/debug/app-valex-debug.apk \
+              dist/valex-android-test.apk
+            cp android/ambassador/app/build/outputs/apk/ambassador/debug/app-ambassador-debug.apk \
+              dist/ambassadeur-valex-android-test.apk
+            cp android/ambassador/app/build/outputs/apk/orders/debug/app-orders-debug.apk \
+              dist/commandes-valex-android-test.apk
+            cp android/ambassador/app/build/outputs/apk/management/debug/app-management-debug.apk \
+              dist/gestion-valex-android-test.apk
+          fi
+
+      - name: Verify package identities, signatures and public Worker asset limits
         shell: bash
         run: |
           set -euo pipefail
           AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          mkdir -p dist
-
-          cp android/ambassador/app/build/outputs/apk/valex/debug/app-valex-debug.apk \
-            dist/valex-android-test.apk
-          cp android/ambassador/app/build/outputs/apk/ambassador/debug/app-ambassador-debug.apk \
-            dist/ambassadeur-valex-android-test.apk
-          cp android/ambassador/app/build/outputs/apk/orders/debug/app-orders-debug.apk \
-            dist/commandes-valex-android-test.apk
-          cp android/ambassador/app/build/outputs/apk/management/debug/app-management-debug.apk \
-            dist/gestion-valex-android-test.apk
+          MAX_BYTES=$((25 * 1024 * 1024))
 
           declare -A EXPECTED=(
             ["dist/valex-android-test.apk"]="store.valexboutique.app.debug"
@@ -80,6 +129,11 @@ jobs:
 
           for apk in "${!EXPECTED[@]}"; do
             test -s "$apk"
+            size=$(stat -c%s "$apk")
+            if (( size >= MAX_BYTES )); then
+              echo "::error file=$apk::APK is $size bytes; Worker static assets require files smaller than 25 MiB."
+              exit 1
+            fi
             "$AAPT" dump badging "$apk" | grep -F "package: name='${EXPECTED[$apk]}'"
             "$APKSIGNER" verify --verbose "$apk"
           done
@@ -87,49 +141,52 @@ jobs:
           sha256sum dist/*.apk > dist/SHA256SUMS.txt
           cat dist/SHA256SUMS.txt
 
+      - name: Stage verified APKs as public VAlex static assets
+        if: github.event_name == 'pull_request' && steps.existing.outputs.prebuilt != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp dist/valex-android-test.apk site/downloads/
+          cp dist/ambassadeur-valex-android-test.apk site/downloads/
+          cp dist/commandes-valex-android-test.apk site/downloads/
+          cp dist/gestion-valex-android-test.apk site/downloads/
+          cp dist/SHA256SUMS.txt site/downloads/
+          node scripts/activate-android-downloads.mjs
+          node --check site/android-app-entry.js
+          git diff --check
+
       - name: Upload APK files for this workflow run
         uses: actions/upload-artifact@v4
         with:
           name: valex-android-apps-test-apk
-          path: dist/*
+          path: |
+            dist/valex-android-test.apk
+            dist/ambassadeur-valex-android-test.apk
+            dist/commandes-valex-android-test.apk
+            dist/gestion-valex-android-test.apk
+            dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish the latest four-app Android test release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Commit public APK assets into this pull request
+        if: github.event_name == 'pull_request' && steps.existing.outputs.prebuilt != 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
+          HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          CURRENT_REPOSITORY: ${{ github.repository }}
         shell: bash
         run: |
           set -euo pipefail
-          TAG="valex-apps-test-latest"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/*.apk dist/SHA256SUMS.txt --clobber
-          else
-            gh release create "$TAG" dist/*.apk dist/SHA256SUMS.txt \
-              --target "$GITHUB_SHA" \
-              --title "VAlex — quatre applications Android (test)" \
-              --notes "Quatre APK Android gratuits et installables : VAlex Boutique, Ambassadeur VAlex, VAlex Commandes et VAlex Gestion. Versions de test, non destinées à Google Play. Les accès, rôles et commandes restent vérifiés par les services VAlex." \
-              --prerelease
+          if [[ "$HEAD_REPOSITORY" != "$CURRENT_REPOSITORY" ]]; then
+            echo "::error::APK publishing is restricted to same-repository pull requests."
+            exit 1
           fi
-
-      - name: Keep the existing Ambassador download address working
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          TAG="ambassador-test-latest"
-          APK="dist/ambassadeur-valex-android-test.apk"
-          RELEASE_APK="ambassadeur-valex-android-test.apk"
-          cp "$APK" "$RELEASE_APK"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$RELEASE_APK" --clobber
-          else
-            gh release create "$TAG" "$RELEASE_APK" \
-              --target "$GITHUB_SHA" \
-              --title "Ambassadeur VAlex — APK Android de test" \
-              --notes "Version Android de test. Elle utilise le compte VAlex connecté et n'accorde pas de statut ambassadeur. Le tableau de bord reste soumis à l'approbation réelle de la candidature." \
-              --prerelease
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/downloads site/applications-install.html site/ambassadeur-install.html
+          if git diff --cached --quiet; then
+            echo "No public APK assets changed."
+            exit 0
           fi
+          git commit -m "chore(android): add verified public APK assets [APK-ASSETS]"
+          git push origin "HEAD:refs/heads/$HEAD_BRANCH"
