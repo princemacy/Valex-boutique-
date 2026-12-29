@@ -46,6 +46,8 @@ test("each Android app returns to its own screen after the first VAlex login", (
     "the route restoration handler must be loaded before the application router",
   );
   assert.match(appEntry, /hashchange/);
+  assert.match(appEntry, /route !== "#\/profil\/me"/);
+  assert.doesNotMatch(appEntry, /route !== "#\/profil"/);
   assert.match(appEntry, /localStorage\.removeItem\(key\)/);
   assert.match(appEntry, /location\.hash = target/);
   assert.match(serviceWorker, /valex-static-v122/);
