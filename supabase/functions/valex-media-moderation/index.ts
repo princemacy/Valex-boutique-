@@ -119,8 +119,23 @@ Deno.serve(async (req: Request) => {
   if (action === "preview") {
     const assetId = String(body?.assetId || "");
     const { data: visible, error: accessError } = await user.from("media_assets")
-      .select("id,bucket,storage_path").eq("id", assetId).in("bucket", ["media-staging", "video-staging"]).maybeSingle();
+      .select("id,bucket,storage_path").eq("id", assetId)
+      .in("bucket", ["media-staging", "video-staging", "product-images"]).maybeSingle();
     if (accessError || !visible) return json({ error: "asset_not_visible" }, 403);
+    if (visible.bucket === "product-images") {
+      if (!["owner", "admin", "moderator"].includes(String(role || "")) || aal !== "aal2") {
+        return json({ error: "staff_only" }, 403);
+      }
+      const { data: queuedAd, error: queuedAdError } = await admin.from("ad_campaigns")
+        .select("id")
+        .in("image_path", [visible.storage_path, "product-images/" + visible.storage_path])
+        .eq("status", "queued")
+        .eq("moderation_status", "pending")
+        .limit(1)
+        .maybeSingle();
+      if (queuedAdError) return json({ error: "ad_preview_lookup_failed" }, 500);
+      if (!queuedAd) return json({ error: "asset_not_in_ad_queue" }, 403);
+    }
     const { data, error: signError } = await admin.storage.from(visible.bucket).createSignedUrl(visible.storage_path, 300);
     if (signError || !data?.signedUrl) return json({ error: "preview_unavailable" }, 500);
     return json({ signedUrl: data.signedUrl, expiresIn: 300 });
