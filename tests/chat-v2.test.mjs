@@ -6,7 +6,7 @@ const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf
 
 test("Chat V2 est raccordé sans écraser les conversations boutique historiques", () => {
   const html = read("site/index.html");
-  assert.match(html, /import\('\/chat-v2\.js\?v=20261228-local-first1'\)/);
+  assert.match(html, /import\('\/chat-v2\.js\?v=20261229-optimistic-send1'\)/);
   assert.match(html, /const _valexLegacyInbox=V\.inbox;/);
   assert.match(html, /target==='nouveau'\|\|target==='ajouter'\)return V\.chatV2AddContact\(\)/);
   assert.match(html, /target==='boutique'\)return V\.newMessage\(\)/);
@@ -172,14 +172,14 @@ test("le module garde les envois idempotents et utilise le stockage privé chat-
 test("la PWA précache les fichiers Chat V2 avec un cache invalidé et synchronisé au Worker", () => {
   const sw = read("site/sw.js");
   const worker = read("site/_worker.js");
-  assert.match(sw, /valex-static-v119/);
+  assert.match(sw, /valex-static-v121/);
   assert.match(sw, /account-messaging\.css\?v=20261227-message-actions1/);
-  assert.match(sw, /chat-v2\.js\?v=20261228-local-first1/);
+  assert.match(sw, /chat-v2\.js\?v=20261229-optimistic-send1/);
   assert.match(sw, /"\/device-id\.mjs"/);
   assert.match(sw, /chat-viewport\.js\?v=20261224-chat-keyboard2/);
-  assert.match(worker, /valex-static-v119/);
+  assert.match(worker, /valex-static-v121/);
   assert.match(worker, /account-messaging\.css\?v=20261227-message-actions1/);
-  assert.match(worker, /chat-v2\.js\?v=20261228-local-first1/);
+  assert.match(worker, /chat-v2\.js\?v=20261229-optimistic-send1/);
   assert.ok(worker.includes('\\\"/device-id.mjs\\\"'));
   assert.match(worker, /chat-viewport\.js\?v=20261224-chat-keyboard2/);
 });
@@ -308,3 +308,44 @@ test("la fonction planifiée supprime d'abord les médias puis la ligne de messa
   assert.match(edge, /Cache-Control/);
   assert.match(read("supabase/config.toml"), /\[functions\.chat-retention-cleanup\][\s\S]*verify_jwt = false/);
 });
+
+
+test("une conversation sans session affiche un accès clair à la connexion", () => {
+  const module = read("site/chat-v2.js");
+  assert.match(module, /function renderChatLoginRequired\(ctx, title\)/);
+  assert.match(module, /Connectez-vous pour accéder à vos messages/);
+  assert.match(module, /href="#\/compte" class="vchat2-login-button">Se connecter/);
+  assert.match(module, /if \(!user\) \{ renderChatLoginRequired\(ctx, "Messages"\); return; \}/);
+  assert.match(module, /if \(!user\) \{ renderChatLoginRequired\(ctx, "Conversation"\); return; \}/);
+});
+
+test("le message apparaît immédiatement puis disparaît si le serveur le refuse, sans vider le composeur", () => {
+  const module = read("site/chat-v2.js");
+  const start = module.indexOf("async function sendMessage()");
+  const end = module.indexOf("sendButton.addEventListener", start);
+  assert.ok(start >= 0 && end > start);
+  const send = module.slice(start, end);
+  assert.ok(send.indexOf("box.insertAdjacentHTML") < send.indexOf("auth.getSession"));
+  assert.ok(send.indexOf("box.insertAdjacentHTML") < send.indexOf('.from("chat_messages").insert(row)'));
+  assert.ok(send.includes("pending: true"));
+  assert.ok(send.includes("Votre message apparaît dans la conversation pendant sa vérification."));
+  assert.ok(send.includes("if (optimisticNode && optimisticNode.isConnected) optimisticNode.remove();"));
+  assert.ok(send.includes("Message non envoyé : "));
+  assert.ok(send.includes("Votre texte et votre pièce jointe sont conservés. Modifiez-les puis réessayez."));
+  assert.ok(send.includes("const rejected = isDefiniteMessageRejection(error);"));
+  assert.ok(send.includes('input.value = "";'), "le composeur n'est vidé qu'après une insertion confirmée");
+  assert.ok(send.includes('fileInput.value = "";'), "la pièce jointe n'est vidée qu'après une insertion confirmée");
+  assert.ok(module.includes('id="vchat2LoginNote"'));
+  assert.ok(module.includes('href="#/compte">Se connecter</a>'));
+  assert.ok(module.includes("saveDraftOnExit"));
+});
+
+test("une session expirée déclenche une demande de connexion et conserve le texte", () => {
+  const module = read("site/chat-v2.js");
+  assert.match(module, /async function isChatAuthError|function isChatAuthError/);
+  assert.match(module, /code === "VALEX_AUTH_REQUIRED"/);
+  assert.match(module, /loginNote\.hidden = false/);
+  assert.match(module, /Votre texte reste dans le champ/);
+  assert.match(module, /window\.addEventListener\("pagehide", saveDraftOnExit\)/);
+});
+
