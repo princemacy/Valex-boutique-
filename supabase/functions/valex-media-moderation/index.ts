@@ -447,6 +447,15 @@ Deno.serve(async (req: Request) => {
           // campaign still relies on the same stored object.
           return json({ status: "rejected", mediaRetainedForOtherCampaigns: true });
         }
+
+        // Campaign media can occasionally be reused by a catalog item. Keep
+        // the object and its quota if a product still references this path.
+        const { data: productRefs, error: productRefsError } = await admin.from("product_images")
+          .select("id").eq("storage_path", asset.storage_path).limit(1);
+        if (productRefsError) return json({ error: "product_reference_lookup_failed" }, 500);
+        if ((productRefs || []).length) {
+          return json({ status: "rejected", mediaRetainedForProduct: true });
+        }
       }
       if (asset.kind === "video" && asset.product_id) {
         const { error: productClearError } = await admin.from("products").update({ video_path: null })
