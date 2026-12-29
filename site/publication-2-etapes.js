@@ -325,7 +325,7 @@
       '<h1>Nouveau produit · <span id="p2-n"></span></h1><a href="#/produits" class="hint">Retour aux produits</a>' +
       '<section id="p2-s1">' +
         (canMedia ? '<h2>Photos <span class="hint">8 maximum, la première est la couverture</span></h2><p class="hint">Conseil visibilité : ajoutez idéalement 4 à 6 photos nettes et réelles. La première photo réelle sera affichée dans le catalogue.</p><div class="p2-photos" id="p2-photos"></div><input type="file" id="p2-file" accept="image/*" multiple hidden>' +
-          '<div class="p2-image-finder" id="p2-image-finder"><h2>Rechercher des images complémentaires</h2><p class="p2-image-note">Recherche par nom, marque et modèle dans Pixabay, Openverse et Google Images. Google et Openverse servent de références à consulter ; une illustration Pixabay ne sera ajoutée qu’en composition avec votre photo réelle.</p>' +
+          '<div class="p2-image-finder" id="p2-image-finder"><h2>Rechercher des images complémentaires</h2><p class="p2-image-note">Trouvez des visuels à partir du nom, de la marque et du modèle. Les images externes restent soumises à vérification. Une illustration ne peut être ajoutée qu’en composition avec une photo réelle de votre produit.</p>' +
           '<div class="p2-row"><div><label for="p2-image-brand">Marque (facultatif)</label><input id="p2-image-brand" maxlength="80" placeholder="Ex. Samsung"></div><div><label for="p2-image-model">Modèle (facultatif)</label><input id="p2-image-model" maxlength="100" placeholder="Ex. Galaxy A55"></div></div>' +
           '<button type="button" class="p2-chip" id="p2-image-search">Rechercher des images</button><p id="p2-image-status" class="p2-image-status" role="status" aria-live="polite"></p><div id="p2-image-results"></div></div>' : '') +
         '<label for="p2-title">Nom du produit</label><input id="p2-title" data-k="title" maxlength="100"><p class="hint">Soyez précis : type de produit, marque si elle est authentique, couleur ou modèle. Évitez les promotions et les mots-clés répétés.</p>' +
@@ -334,8 +334,8 @@
           '<div><label for="p2-kg">Fille ou garçon</label><select id="p2-kg" data-k="kid_gender"><option value="">Choisir</option><option value="mixte">Les deux</option><option value="fille">Fille</option><option value="garcon">Garçon</option></select></div></div></div>' +
           '<label class="check"><input type="checkbox" data-k="plus_size"> Grande taille</label></div>' +
         '<label for="p2-cond">État</label><select id="p2-cond" data-k="condition">' + CONDITIONS.map(function (c) { return "<option>" + c + "</option>"; }).join("") + '</select>' +
-        '<label for="p2-desc">Description en créole haïtien</label><textarea id="p2-desc" data-k="description" maxlength="2000"></textarea>' +
-        '<button type="button" class="p2-chip" id="p2-ai">✦ Rédiger en kreyòl avec l’IA</button>' +
+        '<label for="p2-desc">Description (français ou kreyòl ayisyen)</label><textarea id="p2-desc" data-k="description" maxlength="2000"></textarea>' +
+        '<button type="button" class="p2-chip" id="p2-ai">✦ Rédiger ou traduire avec l’IA</button>' +
       '</section><section id="p2-s2">' +
         '<label for="p2-price">Prix d’une pièce (GDS)</label><input id="p2-price" data-k="price" type="number" inputmode="decimal" min="0">' +
         '<p class="hint" id="p2-priceHint" hidden>Ce prix n’est plus utilisé : mettez le prix sur chaque variante, plus bas.</p>' +
@@ -520,20 +520,17 @@
         }
       } finally { uploading = false; if (root.isConnected) render(); }
     };
-    function imageResultUrl(value, provider) {
+    function imageResultUrl(value) {
       try {
         var url = new URL(String(value || ""));
         if (url.protocol !== "https:") return "";
         var host = url.hostname.toLowerCase();
-        if (provider === "pixabay" && (host === "pixabay.com" || host.endsWith(".pixabay.com"))) return url.href;
-        if (provider === "openverse" && host === "api.openverse.org") return url.href;
-        if (provider === "google_images" && (host === "gstatic.com" || host.endsWith(".gstatic.com") || host === "googleusercontent.com" || host.endsWith(".googleusercontent.com"))) return url.href;
-        return "";
+        var allowed = host === "pixabay.com" || host.endsWith(".pixabay.com") ||
+          host === "api.openverse.org" || host === "openverse.org" || host.endsWith(".openverse.org") ||
+          host === "gstatic.com" || host.endsWith(".gstatic.com") ||
+          host === "googleusercontent.com" || host.endsWith(".googleusercontent.com");
+        return allowed ? url.href : "";
       } catch (_) { return ""; }
-    }
-    function safeImageSourcePage(value) {
-      try { var url = new URL(String(value || "")); return url.protocol === "https:" ? url.href : ""; }
-      catch (_) { return ""; }
     }
     async function invokeImageDiscovery(body) {
       var result = await sb.functions.invoke("valex-image-discovery", { body: body });
@@ -555,12 +552,7 @@
       var host = $("#p2-image-results"), status = $("#p2-image-status");
       if (!host || !status) return;
       host.textContent = "";
-      var providers = data.providers || {};
-      status.textContent = "Résultats : " + Number(data.result_count || 0) +
-        " · Pixabay : " + String(providers.pixabay || "non utilisé") +
-        " · Openverse : " + String(providers.openverse || "non utilisé") +
-        " · Google Images : " + String(providers.google_images || "non utilisé") +
-        (data.cache_hit ? " · cache" : "");
+      status.textContent = "Résultats : " + Number(data.result_count || 0) + (data.cache_hit ? " · résultats déjà vérifiés récemment" : "");
       if (!Array.isArray(data.images) || !data.images.length) {
         var empty = document.createElement("p");
         empty.className = "p2-image-note";
@@ -570,41 +562,29 @@
       }
       var note = document.createElement("p");
       note.className = "p2-image-note";
-      note.textContent = String(data.rights_notice || "Vérifiez la source et les droits avant tout usage commercial.");
+      note.textContent = String(data.rights_notice || "Vérifiez la correspondance et les droits d’utilisation avant toute publication.");
       host.appendChild(note);
       var grid = document.createElement("div");
       grid.className = "p2-image-results";
       data.images.slice(0, 18).forEach(function (item) {
         var card = document.createElement("article");
         card.className = "p2-image-card";
-        var src = imageResultUrl(item.preview_url || item.thumbnail_url, item.provider);
+        var src = imageResultUrl(item.preview_url || item.thumbnail_url);
         if (src) {
           var image = document.createElement("img");
           image.src = src;
-          image.alt = String(item.title || "Image candidate").slice(0, 120);
+          image.alt = "Image candidate VAlex";
           image.loading = "lazy";
           image.referrerPolicy = "no-referrer";
           card.appendChild(image);
         }
         var title = document.createElement("strong");
         title.textContent = String(item.title || "Image sans titre").slice(0, 160);
-        var provider = document.createElement("small");
-        var providerName = item.provider === "pixabay" ? "Pixabay · illustration" :
-          item.provider === "openverse" ? "Openverse · licence à vérifier" :
-          item.provider === "google_images" ? "Google Images · référence uniquement" : String(item.provider || "Source externe");
-        provider.textContent = providerName + " · " + String(item.creator || "Auteur non indiqué") +
-          " · " + String(item.license || "Licence inconnue");
-        card.append(title, provider);
-        var sourceUrl = safeImageSourcePage(item.page_url);
-        if (sourceUrl) {
-          var sourceLink = document.createElement("a");
-          sourceLink.href = sourceUrl;
-          sourceLink.target = "_blank";
-          sourceLink.rel = "noopener noreferrer";
-          sourceLink.textContent = "Ouvrir la source";
-          card.appendChild(sourceLink);
-        }
-        if (item.provider === "pixabay" && item.can_prepare_illustration === true && Number.isSafeInteger(Number(item.image_id))) {
+        var credit = document.createElement("small");
+        credit.textContent = (item.creator ? "Créateur : " + String(item.creator) + " · " : "") +
+          String(item.license_label || item.license || "Droits à vérifier");
+        card.append(title, credit);
+        if (item.can_prepare_illustration === true && Number.isSafeInteger(Number(item.image_id))) {
           var prepare = document.createElement("button");
           prepare.type = "button";
           prepare.textContent = "Composer avec ma photo réelle";
@@ -627,7 +607,7 @@
       var button = $("#p2-image-search");
       if (button) { button.disabled = true; button.textContent = "Recherche en cours…"; }
       $("#p2-image-results").textContent = "";
-      $("#p2-image-status").textContent = "Recherche dans Pixabay, Openverse et Google Images…";
+      $("#p2-image-status").textContent = "Recherche de visuels complémentaires…";
       try {
         var data = await invokeImageDiscovery({
           action: "search_text",
@@ -651,7 +631,7 @@
       panel.className = "p2-image-confirm";
       var warning = document.createElement("p");
       warning.className = "p2-image-note";
-      warning.textContent = "VAlex va créer une composition avec une vraie photo que vous avez fournie et cette image Pixabay. L’illustration sera clairement séparée et créditée ; elle ne sera jamais la couverture.";
+      warning.textContent = "VAlex va créer une composition avec une vraie photo que vous avez fournie et cette illustration. Elle sera clairement identifiée et créditée ; elle ne sera jamais la couverture.";
       var label = document.createElement("label");
       label.className = "check";
       var checkbox = document.createElement("input");
@@ -736,7 +716,7 @@
           failed.textContent = err && err.message ? err.message : "Impossible d’ajouter cette illustration.";
           feedback.appendChild(failed);
         }
-        ctx.fail(err, "Illustration Pixabay");
+        ctx.fail(err, "Illustration externe");
       } finally {
         uploading = false;
         if (root.isConnected) photos();
@@ -750,34 +730,36 @@
       if (!d.title.trim()) return ctx.toast("Ajoutez d’abord le nom du produit.");
       var b = $("#p2-ai"); b.disabled = true;
       try {
-        var out = await ctx.callAI("describe", { title: d.title, category: (cat() || {}).label || "", details: d.description || "", language: "ht" });
+        var targetLanguage = window.VAlexLocale && window.VAlexLocale.getLanguage && window.VAlexLocale.getLanguage() === "ht" ? "ht" : "fr";
+        var out = await ctx.callAI("describe", { title: d.title, category: (cat() || {}).label || "", details: d.description || "", language: targetLanguage });
         if (out && out.error) throw new Error(String(out.error));
         if (out && out.description) {
           var proposed = String(out.description).trim();
-          if (guessDescriptionLanguage(proposed) === "fr" || guessDescriptionLanguage(proposed) === "en") {
-            ctx.toast("La proposition n’est pas encore en kreyòl. Réessayez.");
+          var detectedLanguage = guessDescriptionLanguage(proposed);
+          if (targetLanguage === "ht" && (detectedLanguage === "fr" || detectedLanguage === "en") || targetLanguage === "fr" && (detectedLanguage === "ht" || detectedLanguage === "en")) {
+            ctx.toast(targetLanguage === "ht" ? "La proposition doit être en kreyòl. Réessayez." : "La proposition doit être en français. Réessayez.");
           } else {
-            d.description = proposed; render(); ctx.toast("Description en kreyòl proposée. Relisez-la avant de publier.");
+            d.description = proposed; render(); ctx.toast(targetLanguage === "ht" ? "Description en kreyòl proposée. Relisez-la avant de publier." : "Description en français proposée. Relisez-la avant de publier.");
           }
         } else ctx.toast("L’IA n’a pas fourni de description. Réessayez.");
       } catch (err) {
-        ctx.fail(err, "Description en kreyòl");
+        ctx.fail(err, "Description du produit");
       } finally { b.disabled = false; }
     };
     $("#p2-scan").onclick = async function () { var c = await ctx.scan(); if (c) { d.barcode = c; render(); } };
 
-    var CREOLE_REQUIRED_MESSAGE = "La description doit être en kreyòl ayisyen, pas en français ou en anglais. Appuyez sur « Rédiger en kreyòl avec l’IA », relisez le texte proposé, puis publiez. Deskripsyon an dwe an kreyòl ayisyen.";
+    var DESCRIPTION_LANGUAGE_REQUIRED_MESSAGE = "La description doit être en français ou en kreyòl ayisyen, pas en anglais. Utilisez « Rédiger ou traduire avec l’IA », puis relisez le texte avant de publier.";
     function checkDescriptionLanguage() {
       var language = guessDescriptionLanguage(d.description);
-      if (language === "fr" || language === "en") {
+      if (language === "en") {
         $("#p2-ai").classList.add("p2-ai-needed");
-        return error(1, "#p2-desc", CREOLE_REQUIRED_MESSAGE);
+        return error(1, "#p2-desc", DESCRIPTION_LANGUAGE_REQUIRED_MESSAGE);
       }
       return true;
     }
-    function isCreoleGuardError(err) {
+    function isDescriptionLanguageGuardError(err) {
       var message = [err && err.message, err && err.details, err && err.hint].filter(Boolean).join(" ");
-      return /description_not_creole|La description du produit doit être écrite en kreyòl ayisyen/i.test(message);
+      return /description_not_french_or_creole|description_not_creole|français ou en kreyòl/i.test(message);
     }
     function error(n, sel, msg) {
       step = n; render();
@@ -793,7 +775,7 @@
       if (d.title.trim().length < 2) return error(1, "#p2-title", "Écrivez le nom du produit.");
       if (!cat()) return error(1, "#p2-cat", "Choisissez une catégorie dans la liste.");
       if (publishing && needsAudience() && !d.audience) return error(1, null, "Choisissez « Pour qui ? ».");
-      if (!d.description.trim()) return error(1, "#p2-desc", "Ajoutez la description en créole.");
+      if (!d.description.trim()) return error(1, "#p2-desc", "Ajoutez la description du produit.");
       return true;
     }
     function check2() {
@@ -894,14 +876,14 @@
         }
       } catch (err) {
         if (task) {
-          var reason = isCreoleGuardError(err) ? CREOLE_REQUIRED_MESSAGE :
+          var reason = isDescriptionLanguageGuardError(err) ? DESCRIPTION_LANGUAGE_REQUIRED_MESSAGE :
             (err && err.message ? String(err.message) : "Une erreur est survenue. Vous pouvez réessayer.");
           publicationQueue.fail(task, "Publication de « " + productTitle + " » interrompue. " + reason);
         } else {
           ctx.busy("#p2-next", false); $("#p2-draft").disabled = false;
-          if (isCreoleGuardError(err)) {
+          if (isDescriptionLanguageGuardError(err)) {
             $("#p2-ai").classList.add("p2-ai-needed");
-            error(1, "#p2-desc", CREOLE_REQUIRED_MESSAGE);
+            error(1, "#p2-desc", DESCRIPTION_LANGUAGE_REQUIRED_MESSAGE);
           } else {
             render(); var box = $("#p2-err"); box.textContent = "Rien n’est publié. Votre saisie est gardée."; box.hidden = false;
             ctx.fail(err, "Enregistrement");
