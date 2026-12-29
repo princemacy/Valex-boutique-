@@ -1708,7 +1708,7 @@ async function checkChatV2ShopThreadCompatibility(browser) {
     // then replace only the document body with the isolated Chat V2 fixture.
     await page.goto(baseUrl + "/404");
     await page.setContent('<!doctype html><html lang="fr"><head><meta charset="utf-8"></head><body></body></html>');
-    await page.evaluate(async ({ moduleSource, userId, threadId }) => {
+    await page.evaluate(async ({ userId, threadId }) => {
       const state = { inserted: [], rpcCalls: [], errors: [], queries: [], removed: false };
       window.__chatV2ShopSmoke = state;
       const values = new Map([["valex_draft_" + threadId, "Bonjour Boutique"]]);
@@ -1808,9 +1808,9 @@ async function checkChatV2ShopThreadCompatibility(browser) {
         removeChannel: () => { state.removed = true; }
       };
 
-      const moduleUrl = URL.createObjectURL(new Blob([moduleSource], { type: "text/javascript" }));
-      const M = await import(moduleUrl);
-      URL.revokeObjectURL(moduleUrl);
+      // Import the same-origin production module directly. This exercises
+      // the real device-id.mjs dependency under the real Worker CSP.
+      const M = await import("/chat-v2.js?v=20261228-local-first1");
       const ctx = {
         S: { user: { id: userId }, shop: null },
         sb,
@@ -1829,7 +1829,7 @@ async function checkChatV2ShopThreadCompatibility(browser) {
         render: (markup) => { document.body.innerHTML = markup; }
       };
       await M.openThread(ctx, threadId);
-    }, { moduleSource: readChatV2Module(), userId, threadId });
+    }, { userId, threadId });
 
     await page.locator("#vchat2Input").waitFor({ state: "visible", timeout: 5000 });
     assert.equal(await page.locator("#vchat2Input").inputValue(), "Bonjour Boutique",
