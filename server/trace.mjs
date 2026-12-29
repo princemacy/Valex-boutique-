@@ -220,7 +220,7 @@ export function shouldTraceBotPage(req) {
   }
 }
 
-function sameOriginTelemetry(req, origin) {
+export function sameOriginTelemetry(req, origin) {
   const requestOrigin = req.headers.get("origin");
   if (requestOrigin) return requestOrigin === origin;
   const fetchSite = (req.headers.get("sec-fetch-site") || "").toLowerCase();
