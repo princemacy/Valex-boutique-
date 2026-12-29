@@ -88,18 +88,14 @@ test("GitHub builds, verifies and publishes all four free test APKs", () => {
 });
 
 test("the public Android download page lists the four distinct apps and states they are free test builds", () => {
-  for (const asset of [
-    "valex-android-test.apk",
-    "ambassadeur-valex-android-test.apk",
-    "commandes-valex-android-test.apk",
-    "gestion-valex-android-test.apk",
-  ]) assert.ok(page.includes(asset), `Lien de téléchargement absent : ${asset}`);
-
   for (const label of ["VAlex Boutique", "Ambassadeur VAlex", "VAlex Commandes", "VAlex Gestion"]) {
     assert.ok(page.includes(label), `Application absente : ${label}`);
   }
 
+  assert.equal((page.match(/aria-disabled="true"/g) || []).length, 4,
+    "aucun faux lien de téléchargement ne doit être affiché avant la publication des APK");
+  assert.match(page, /aucun téléchargement n'est annoncé comme disponible/i);
+  assert.doesNotMatch(page, /github\.com\/princemacy\/Valex-boutique-\/releases\/download/);
   assert.match(page, /Gratuit/);
   assert.match(page, /aucun abonnement ni achat intégré/i);
-  assert.match(page, /versions de test installables/i);
 });
