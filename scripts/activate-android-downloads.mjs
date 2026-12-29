@@ -4,6 +4,8 @@ import { resolve } from "node:path";
 const site = resolve(process.env.VALEX_SITE_DIR || "site");
 const downloads = resolve(site, "downloads");
 const pagePath = resolve(site, "applications-install.html");
+const ambassadorPagePath = resolve(site, "ambassadeur-install.html");
+const MAX_WORKER_ASSET_BYTES = 25 * 1024 * 1024;
 
 const apps = [
   ["valex-android-test.apk", "VAlex Boutique"],
@@ -16,6 +18,12 @@ for (const [filename, label] of apps) {
   const file = resolve(downloads, filename);
   if (!existsSync(file) || !statSync(file).isFile() || statSync(file).size <= 0) {
     throw new Error(`APK absent ou vide pour ${label}: ${file}`);
+  }
+  const size = statSync(file).size;
+  if (size >= MAX_WORKER_ASSET_BYTES) {
+    throw new Error(
+      `APK trop volumineux pour le Worker static assets (${label}: ${size} octets, limite stricte de 25 MiB).`,
+    );
   }
 }
 
@@ -33,12 +41,28 @@ for (const [filename] of apps) {
   html = html.slice(0, index) + activeButton + html.slice(index + disabledButton.length);
 }
 
-if ((html.match(/href="\/downloads\//g) || []).length !== 4) {
-  throw new Error("La page doit contenir exactement quatre liens de téléchargement publics.");
-}
+const pendingNotice = "Les quatre fichiers APK sont encore en préparation : aucun téléchargement n'est annoncé comme disponible tant que la compilation n'a pas réussi et que les fichiers ne sont pas hébergés sur une adresse publique. Une connexion Internet sera nécessaire pour les fonctions qui consultent les comptes et les commandes.";
+const readyNotice = "Les quatre APK Android de test sont vérifiés et hébergés publiquement sur VAlex. Le téléchargement et l’installation sont gratuits. Une connexion Internet reste nécessaire pour les fonctions qui consultent les comptes et les commandes.";
+if (html.includes(pendingNotice)) html = html.replace(pendingNotice, readyNotice);
 if (html.includes('aria-disabled="true"')) {
   throw new Error("Un bouton de téléchargement est encore désactivé après la génération des quatre APK.");
 }
+if ((html.match(/href="\/downloads\//g) || []).length !== 4) {
+  throw new Error("La page doit contenir exactement quatre liens de téléchargement publics.");
+}
+if (html.includes("github.com/princemacy/Valex-boutique-/releases/download")) {
+  throw new Error("La page publique ne doit pas dépendre d'une GitHub Release privée.");
+}
 
 writeFileSync(pagePath, html);
-console.log("Quatre liens publics activés après vérification des quatre APK.");
+
+if (existsSync(ambassadorPagePath)) {
+  let ambassadorHtml = readFileSync(ambassadorPagePath, "utf8");
+  ambassadorHtml = ambassadorHtml.replace(
+    "https://github.com/princemacy/Valex-boutique-/releases/download/ambassador-test-latest/ambassadeur-valex-android-test.apk",
+    "/downloads/ambassadeur-valex-android-test.apk",
+  );
+  writeFileSync(ambassadorPagePath, ambassadorHtml);
+}
+
+console.log("Quatre APK publics vérifiés : tailles, liens de téléchargement et page Ambassadeur mis à jour.");
