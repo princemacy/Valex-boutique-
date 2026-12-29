@@ -108,7 +108,7 @@ test("la nouvelle version du formulaire et du cache PWA est synchronisée", () =
   const embedded = read("site/_worker.js");
   assert.ok(html.includes("/publication-2-etapes.js?v=20261229-ai-fixes1"));
   assert.ok(worker.includes("/publication-2-etapes.js?v=20261229-ai-fixes1"));
-  assert.match(worker, /valex-static-v120/);
+  assert.match(worker, /valex-static-v121/);
   const start = embedded.indexOf("const VALEX_SW_SOURCE=");
   const end = embedded.indexOf(";" + String.fromCharCode(10) + String.fromCharCode(10) + "/* R2 video pipeline", start);
   assert.ok(start >= 0 && end > start);
@@ -205,5 +205,5 @@ test("la règle SQL permet français et créole mais refuse l'anglais", () => {
   const migration = read("supabase/migrations/20261229120000_allow_french_product_descriptions.sql");
   assert.ok(migration.includes("public.ht_language_guess(new.description) = 'en'"));
   assert.ok(migration.includes("description_not_french_or_creole"));
-  assert.doesNotMatch(migration, /in\\s*\\('fr',\\s*'en'\\)/i);
+  assert.doesNotMatch(migration, /in\s*\('fr',\s*'en'\)/i);
 });
