@@ -638,7 +638,8 @@ async function visuallyRankPixabay(original: string, candidates: any[], keys: Re
       const metadata = Number(item.metadata_score) || 0;
       const exactBrand = product && product.identity_confirmed === true ? normalizeProductTerm(product.brand || "") : "";
       const exactModel = product && product.identity_confirmed === true ? normalizeProductTerm(product.model || "") : "";
-      const candidateText = normalizeProductTerm(String(item.title || "") + " " + (Array.isArray(item.tags) ? item.tags.join(" ") : ""));
+      const candidateTags = Array.isArray(item.tags) ? item.tags.join(" ") : String(item.tags || "");
+      const candidateText = normalizeProductTerm(String(item.title || "") + " " + candidateTags);
       const exactIdentity = Boolean(exactBrand && exactModel && candidateText.includes(exactBrand) && candidateText.includes(exactModel));
       const combined = Math.round(evaluation.score * 0.75 + metadata * 0.25);
       const level = exactIdentity && evaluation.match === "same_product" && combined >= 78
