@@ -1,33 +1,90 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { classify, device, buildTrace, shouldTraceNotFound } from "../server/trace.mjs";
+import {
+  classify, device, buildTrace, shouldTraceNotFound, shouldTraceBotPage, sameOriginTelemetry
+} from "../server/trace.mjs";
+
 const A = "Mozilla/5.0 (Linux; Android 14; SM-S908B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36";
-test("robots et IA", () => {
+const HTML = { accept: "text/html,application/xhtml+xml" };
+
+test("classification des robots connus et des navigateurs humains", () => {
   assert.equal(classify("Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)").actor, "ai");
   assert.equal(classify("Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)").actor_name, "Google");
   assert.equal(classify("WhatsApp/2.23.20 A").actor, "preview");
   assert.equal(classify("").actor, "suspect");
   assert.equal(classify(A).actor, "human");
 });
-test("appareil", () => {
-  assert.deepEqual(device(A), { brand: "Samsung", model: "SM-S908B", os: "Android", browser: "Chrome" });
+
+test("détection appareil, marque, modèle, système et navigateur", () => {
+  assert.deepEqual(device(A), {
+    brand: "Samsung", model: "SM-S908B", device_type: "mobile",
+    os: "Android", browser: "Chrome", browser_version: "130.0"
+  });
+  const ipad = device("Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1");
+  assert.equal(ipad.brand, "Apple");
+  assert.equal(ipad.device_type, "tablet");
+  assert.equal(ipad.os, "iOS");
   assert.equal(device("Mozilla/5.0 (Linux; Android 10; K) Chrome/130.0").model, null);
 });
-test("aucun e-mail ni téléphone dans la recherche", () => {
-  const req = { headers: new Headers({ "user-agent": A }) };
-  assert.equal(buildTrace(req, { search: "a@b.com" }).search, null);
-  assert.equal(buildTrace(req, { search: "+509 4846 5079" }).search, null);
-  assert.equal(buildTrace(req, { search: "iphone 13" }).search, "iphone 13");
-});
-test("détails techniques nettoyés", () => {
-  const req = { headers: new Headers({ "user-agent": A }) };
-  const t = buildTrace(req, { event: "error", detail: "échec a@b.com 50948465079 /x?token=abc", duration_ms: 9e9, event2: 1 });
-  assert.equal(t.detail, "échec [email] [num] /x");
-  assert.equal(t.duration_ms, 1800000);
+
+test("aucun email ou téléphone dans les recherches et événements", () => {
+  const req = { headers: new Headers({ "user-agent": A }), cf: {} };
+  assert.equal(buildTrace(req, { consent: true, search: "a@b.com" }).search, null);
+  assert.equal(buildTrace(req, { consent: true, search: "+509 4846 5079" }).search, null);
+  assert.equal(buildTrace(req, { consent: true, search: "iphone 13" }).search, "iphone 13");
+  const trace = buildTrace(req, {
+    consent: true, event: "error", detail: "échec a@b.com 50948465079 /x?token=abc",
+    duration_ms: 9e9
+  });
+  assert.equal(trace.detail, "échec [email] [num] /x");
+  assert.equal(trace.duration_ms, 1800000);
   assert.equal(buildTrace(req, { event: "drop table" }).event, "page");
 });
 
-function notFoundRequest(path, headers = {}, method = "GET") {
+test("sans consentement : pas d'identifiant, de route, de modèle ni de localisation fine", () => {
+  const req = {
+    headers: new Headers({ "user-agent": A, "cf-connecting-ip": "192.0.2.10" }),
+    cf: { country: "HT", city: "Cap-Haitien", region: "Nord", regionCode: "ND", postalCode: "1110" }
+  };
+  const trace = buildTrace(req, {
+    consent: false, visitor: "s_session-id", route: "home", model: "SM-S908B",
+    city: "Cap-Haitien", source: "campaign"
+  });
+  assert.equal(trace.actor, "human");
+  assert.equal(trace.consent, false);
+  assert.equal(trace.visitor, null);
+  assert.equal(trace.route, null);
+  assert.equal(trace.model, null);
+  assert.equal(trace.city, null);
+  assert.equal(trace.region, null);
+  assert.equal(trace.country, "HT");
+  assert.equal(trace.ip, "192.0.2.10");
+});
+
+test("avec consentement : géographie réseau et détails d'appareil sont enrichis", () => {
+  const req = {
+    headers: new Headers({ "user-agent": A, "cf-connecting-ip": "192.0.2.10" }),
+    cf: { country: "HT", city: "Cap-Haitien", region: "Nord", regionCode: "ND", postalCode: "1110", timezone: "America/Port-au-Prince" }
+  };
+  const trace = buildTrace(req, {
+    consent: true, visitor: "s_session-id", route: "home", source: "direct",
+    referrer_host: "google.com", utm_source: "google", utm_medium: "organic",
+    screen: "1080x2400", lang: "fr-HT", net: "4g", mode: "navigateur",
+    returning: true
+  });
+  assert.equal(trace.visitor, "s_session-id");
+  assert.equal(trace.route, "home");
+  assert.equal(trace.brand, "Samsung");
+  assert.equal(trace.device_type, "mobile");
+  assert.equal(trace.city, "Cap-Haitien");
+  assert.equal(trace.region_code, "ND");
+  assert.equal(trace.postal_code, "1110");
+  assert.equal(trace.timezone, "America/Port-au-Prince");
+  assert.equal(trace.referrer_host, "google.com");
+  assert.equal(trace.utm_source, "google");
+});
+
+function request(path, headers = {}, method = "GET") {
   return {
     url: "https://valexboutique.store" + path,
     method,
@@ -36,12 +93,14 @@ function notFoundRequest(path, headers = {}, method = "GET") {
 }
 const NOT_FOUND = { status: 404 };
 
-test("les 404 suivis sont de vraies navigations HTML d'un navigateur", () => {
-  assert.equal(shouldTraceNotFound(notFoundRequest("/boutique/inconnue", { accept: "text/html,application/xhtml+xml" }), NOT_FOUND), true);
-  assert.equal(shouldTraceNotFound(notFoundRequest("/p/inconnu", { "sec-fetch-dest": "document", "sec-fetch-mode": "navigate", accept: "*/*" }), NOT_FOUND), true);
+test("les 404 suivis sont de vraies navigations HTML humaines", () => {
+  assert.equal(shouldTraceNotFound(request("/boutique/inconnue", HTML), NOT_FOUND), true);
+  assert.equal(shouldTraceNotFound(request("/p/inconnu", {
+    "sec-fetch-dest": "document", "sec-fetch-mode": "navigate", accept: "*/*"
+  }), NOT_FOUND), true);
 });
 
-test("les sondages, API et fichiers techniques ne deviennent pas des erreurs de page", () => {
+test("les sondages, API et fichiers ne deviennent pas des pages vues ni des 404", () => {
   for (const path of [
     "/config.js", "/config.json", "/api/config.json", "/api/env",
     "/rest/v1/ai_conversations", "/auth/v1/settings", "/storage/v1/bucket",
@@ -49,14 +108,46 @@ test("les sondages, API et fichiers techniques ne deviennent pas des erreurs de 
     "/trace.js.map", "/.well-known/openid-configuration", "/erreur/404",
     "/llms.txt", "/v3/api-docs", "/b/%7Bslug%7D%60", "/p/%7Bidentifiant%7D%60"
   ]) {
-    assert.equal(shouldTraceNotFound(notFoundRequest(path, { accept: "text/html" }), NOT_FOUND), false, path);
+    assert.equal(shouldTraceNotFound(request(path, HTML), NOT_FOUND), false, path);
+    assert.equal(shouldTraceBotPage(request(path, { ...HTML, "user-agent": "Googlebot/2.1" })), false, path);
   }
 });
 
-test("un 404 de ressource, une réponse non 404 ou une signature non navigateur sont ignorés", () => {
-  assert.equal(shouldTraceNotFound(notFoundRequest("/boutique/inconnue", { accept: "*/*" }), NOT_FOUND), false);
-  assert.equal(shouldTraceNotFound(notFoundRequest("/boutique/inconnue", { accept: "text/html", "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" }), NOT_FOUND), false);
-  assert.equal(shouldTraceNotFound(notFoundRequest("/boutique/inconnue", { accept: "text/html", "user-agent": "Mozilla/5.0 (compatible; Googlebot/2.1)" }), NOT_FOUND), false);
-  assert.equal(shouldTraceNotFound(notFoundRequest("/boutique/inconnue", { accept: "text/html" }, "POST"), NOT_FOUND), false);
-  assert.equal(shouldTraceNotFound(notFoundRequest("/boutique/inconnue", { accept: "text/html" }), { status: 200 }), false);
+test("un 404 de ressource ou une signature non navigateur est ignoré", () => {
+  assert.equal(shouldTraceNotFound(request("/boutique/inconnue", { accept: "*/*" }), NOT_FOUND), false);
+  assert.equal(shouldTraceNotFound(request("/boutique/inconnue", {
+    ...HTML, "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+  }), NOT_FOUND), false);
+  assert.equal(shouldTraceNotFound(request("/boutique/inconnue", {
+    ...HTML, "user-agent": "Mozilla/5.0 (compatible; Googlebot/2.1)"
+  }), NOT_FOUND), false);
+  assert.equal(shouldTraceNotFound(request("/boutique/inconnue", HTML, "POST"), NOT_FOUND), false);
+  assert.equal(shouldTraceNotFound(request("/boutique/inconnue", HTML), { status: 200 }), false);
+});
+
+test("les pages robot exigent une vraie navigation HTML et une signature connue", () => {
+  assert.equal(shouldTraceBotPage(request("/", {
+    ...HTML, "user-agent": "Mozilla/5.0 (compatible; Googlebot/2.1)"
+  })), true);
+  assert.equal(shouldTraceBotPage(request("/", {
+    ...HTML, "user-agent": "Mozilla/5.0 (compatible; GPTBot/1.2)"
+  })), true);
+  assert.equal(shouldTraceBotPage(request("/", { ...HTML, "user-agent": "" })), false);
+  assert.equal(shouldTraceBotPage(request("/api/config", {
+    ...HTML, "user-agent": "Googlebot/2.1"
+  })), false);
+  assert.equal(shouldTraceBotPage(request("/", {
+    accept: "*/*", "user-agent": "Googlebot/2.1"
+  })), false);
+  assert.equal(shouldTraceBotPage(request("/", {
+    ...HTML, "user-agent": "WhatsApp/2.23.20"
+  })), false);
+});
+
+test("télémétrie confinée à la même origine", () => {
+  assert.equal(sameOriginTelemetry(request("/api/t", { origin: "https://valexboutique.store" }), "https://valexboutique.store"), true);
+  assert.equal(sameOriginTelemetry(request("/api/t", { origin: "https://evil.example" }), "https://valexboutique.store"), false);
+  assert.equal(sameOriginTelemetry(request("/api/t", { "sec-fetch-site": "same-origin" }), "https://valexboutique.store"), true);
+  assert.equal(sameOriginTelemetry(request("/api/t", { referer: "https://valexboutique.store/catalogue" }), "https://valexboutique.store"), true);
+  assert.equal(sameOriginTelemetry(request("/api/t"), "https://valexboutique.store"), false);
 });
