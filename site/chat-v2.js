@@ -2202,6 +2202,7 @@ export async function openThread(ctx, threadId) {
       if (replyTarget && !hiddenMessageIds.has(String(replyTarget.id))) row.reply_to = Number(replyTarget.id);
       if (clientMessageId) row.client_msg_id = clientMessageId;
       const inserted = await ctx.sb.from("chat_messages").insert(row).select("*").single();
+      let committedMessage = inserted.data || null;
       if (inserted.error) {
         if (!clientMessageId) throw inserted.error;
         // A timeout may occur after the database has committed. Resolve the
@@ -2209,10 +2210,19 @@ export async function openThread(ctx, threadId) {
         const duplicate = await ctx.sb.from("chat_messages").select("*")
           .eq("thread_id", threadId).eq("sender_id", user.id).eq("client_msg_id", clientMessageId).maybeSingle();
         if (duplicate.error || !duplicate.data) throw inserted.error;
+        committedMessage = duplicate.data;
         if (uploadedPath && duplicate.data.attachment_path !== uploadedPath) {
           fireAndForget(() => ctx.sb.storage.from("chat-media").remove([uploadedPath]), "nettoyage de pièce jointe en double");
           uploadedPath = null;
         }
+      }
+
+      // Persist the sender's own copy directly from the committed row before
+      // completing the send. This acknowledgement must not depend on a later
+      // realtime/polling refresh to happen to include the sender's message.
+      if (committedMessage) {
+        const senderSavedIds = await persistRowsLocally([committedMessage]);
+        if (senderSavedIds.length) await confirmLocallySavedMessages(senderSavedIds);
       }
 
       if (clientMessageId) sessionStorage.removeItem(pendingKey);
