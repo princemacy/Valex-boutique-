@@ -235,7 +235,10 @@ export function sameOriginTelemetry(req, origin) {
 // Retourne une réponse pour /api/t, sinon null. Le suivi ne bloque pas la navigation.
 export function handleTrace(req, env, ctx, sb, key) {
   const url = new URL(req.url);
-  if (url.pathname !== "/api/t") return null;
+  if (url.pathname !== "/api/t") {
+    traceBotPage(req, env, ctx, sb, key);
+    return null;
+  }
   if (req.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } });
   if (!env.TRACK_SECRET || !ctx) return new Response(null, { status: 503 });
   if (!sameOriginTelemetry(req, url.origin)) return new Response(null, { status: 403 });
