@@ -42,6 +42,22 @@ test("media moderation decodes the actual stored ad image and blocks non-1200x67
   assert.ok(edge.indexOf("inspectAdCampaignImage(admin, asset)") < edge.indexOf("const { error: moveError } = await admin.storage.from(sourceBucket).move"));
   const moderationUi = read("../site/ad-moderation.js");
   assert.match(moderationUi, /\.in\("bucket", \["media-staging", "product-images"\]\)/);
+  assert.match(moderationUi, /\.in\("bucket", \["media-staging", "product-images"\]\)\.in\("storage_path"/);
+  assert.match(edge, /\["media-staging", "video-staging", "product-images"\]/);
+  assert.match(edge, /asset_not_in_ad_queue/);
+});
+
+test("ad rejection commits the wallet refund before irreversible image cleanup", () => {
+  const ui = read("../site/ad-moderation.js");
+  const moderate = ui.slice(ui.indexOf("export async function moderate"), ui.indexOf("\nexport function errorText"));
+  const rejectBranch = moderate.indexOf('if (status === "rejected")');
+  const rpc = moderate.indexOf('sb.rpc("ad_moderate"');
+  const cleanup = moderate.indexOf("reviewMediaAsset(assetId, status, note)", rpc);
+  assert.ok(rejectBranch >= 0, "rejection branch exists");
+  assert.ok(rpc > rejectBranch, "database rejection/refund runs inside the rejection branch");
+  assert.ok(cleanup > rpc, "media cleanup runs only after the database rejection/refund");
+  assert.match(moderate, /data !== "rejected"/);
+  assert.match(moderate, /remboursement a été enregistré[\s\S]*nettoyage du visuel a échoué/i);
 });
 
 test("database ad approval cannot bypass the server-verified 16:9 media check", () => {
