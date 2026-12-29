@@ -108,8 +108,9 @@ function isChatAuthError(error) {
 }
 function isDefiniteMessageRejection(error) {
   const code = String(error && error.code || "");
+  const status = Number(error && (error.status || error.statusCode));
   const message = String(error && error.message || "");
-  return ["P0001", "23502", "23503", "23514", "22P02", "42501"].includes(code) ||
+  return status === 400 || ["P0001", "23502", "23503", "23514", "23505", "22P02", "22000", "22001", "22023", "42501"].includes(code) || /^22|^23/.test(code) ||
     /trop de messages|message vide|message de reponse invalide|piece jointe invalide|type de message interdit|premier message a deja ete envoye/i.test(message);
 }
 function friendlyMessageRejection(error) {
