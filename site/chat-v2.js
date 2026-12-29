@@ -862,7 +862,6 @@ export async function openThread(ctx, threadId) {
       '<div class="vchat2-older-row" id="vchat2OlderRow" hidden><button type="button" id="vchat2LoadOlder">Charger les messages précédents</button></div>' +
       '<div class="vchat2-awaiting" id="vchat2Awaiting" hidden>Votre premier message a été envoyé. Attendez une réponse avant de pouvoir en envoyer un autre.</div>' +
       '<div class="vchat2-login-note" id="vchat2LoginNote" hidden role="status"><span>Votre session VAlex a expiré. Connectez-vous pour envoyer ce message ; votre texte et votre pièce jointe seront conservés.</span><a href="#/compte">Se connecter</a></div>' +
-      '<div class="vchat2-send-note" id="vchat2SendNote" aria-live="polite" hidden></div>' +
       '<div class="vchat2-blocked-note" id="vchat2BlockedNote" ' + (blocked ? '' : 'hidden') + '>Cette conversation est bloquée. Aucun nouveau message ne peut être envoyé.</div>' +
       '<div class="vchat2-reply-composer" id="vchat2ReplyComposer" hidden><div><small>Réponse à <strong id="vchat2ReplyAuthor"></strong></small><p id="vchat2ReplyExcerpt"></p></div><button type="button" id="vchat2ReplyCancel" aria-label="Annuler la réponse" title="Annuler">×</button></div>' +
       '<div class="vchat2-composer" id="vchat2Composer">' +
@@ -889,7 +888,6 @@ export async function openThread(ctx, threadId) {
   const composer = document.getElementById("vchat2Composer");
   const fileNote = document.getElementById("vchat2FileNote");
   const loginNote = document.getElementById("vchat2LoginNote");
-  const sendNote = document.getElementById("vchat2SendNote");
   const replyComposerNode = document.getElementById("vchat2ReplyComposer");
   const replyAuthorNode = document.getElementById("vchat2ReplyAuthor");
   const replyExcerptNode = document.getElementById("vchat2ReplyExcerpt");
