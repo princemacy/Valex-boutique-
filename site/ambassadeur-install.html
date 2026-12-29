@@ -20,17 +20,17 @@
     .status{min-height:24px;color:var(--muted);font-size:13px;margin:13px 0 0}.brand{color:var(--orange);font-weight:800;letter-spacing:.1em;font-size:12px}
   </style>
 </head>
-<body>
+<body data-app-suite="pwa">
   <main>
     <img class="logo" src="/ambassador-512.svg" alt="Logo de l’application Ambassadeur VAlex">
     <p class="brand">VALEX</p>
     <h1>Ambassadeur VAlex</h1>
     <p class="sub">Votre espace dédié pour accompagner les boutiques, partager VAlex et suivre votre activité d’ambassadeur.</p>
-    <span class="btn" id="download-apk" aria-disabled="true">APK en préparation</span>
-    <button id="install-pwa" class="secondary" type="button">Installer aussi la version web</button>
-    <a class="btn secondary" href="/#/programme-ambassadeur">Ouvrir mon espace Ambassadeur</a>
+    
+    <button id="install-pwa" class="secondary" type="button">Installer Ambassadeur VAlex</button>
+    <a class="btn secondary" href="/?va_app=ambassador#/programme-ambassadeur">Ouvrir mon espace Ambassadeur</a>
     <a class="btn secondary" href="/applications-install.html">Voir les quatre applications VAlex</a>
-    <p class="status" id="status" role="status" aria-live="polite">APK Android de test. Le tableau de bord est réservé aux comptes dont la candidature Ambassadeur est approuvée.</p>
+    <p class="status" id="status" role="status" aria-live="polite">Application web gratuite. Le tableau de bord est réservé aux comptes dont la candidature Ambassadeur est approuvée.</p>
     <section class="card" id="help" hidden>
       <strong>Installation manuelle</strong>
       <p id="instructions">Ouvrez le menu de votre navigateur et choisissez l’option d’installation.</p>
@@ -73,7 +73,7 @@
       installButton.hidden=true;
     }else if(android){
       help.hidden=false;
-      instructions.textContent="Pour l’APK : ouvrez le fichier téléchargé depuis « Téléchargements ». Si Android le demande, autorisez l’installation depuis cette source, puis relancez l’installation. Pour la version web, utilisez le menu ⋮ de Chrome puis « Installer l’application ».";
+      instructions.textContent="Ouvrez le menu ⋮ de Chrome puis choisissez « Installer l’application » ou « Ajouter à l’écran d’accueil ». Le tableau de bord reste réservé aux candidatures approuvées.";
     }else{
       help.hidden=false;
       instructions.textContent="Ouvrez cette page dans un navigateur compatible avec l’installation des applications web.";

@@ -4,7 +4,7 @@
   "description": "Achetez et vendez en Haïti. Boutiques examinées et paiement centralisé VAlex lorsque disponible.",
   "lang": "fr",
   "dir": "ltr",
-  "start_url": "/",
+  "start_url": "/?va_app=valex#/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
@@ -23,5 +23,6 @@
       "type": "image/png",
       "purpose": "any"
     }
-  ]
+  ],
+  "id": "/"
 }

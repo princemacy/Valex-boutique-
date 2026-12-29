@@ -2,7 +2,7 @@
   "name": "Ambassadeur VAlex",
   "short_name": "Ambassadeur",
   "id": "/ambassador-app",
-  "start_url": "/#/programme-ambassadeur",
+  "start_url": "/?va_app=ambassador#/programme-ambassadeur",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",

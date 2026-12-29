@@ -43,6 +43,8 @@ const PRECACHE = [
   "/ads/valex-publicite-promotions.svg",
   "/ads/valex-publicite-nouveautes.svg",
   "/pwa.js?v=20261220-install-dismiss1",
+  "/app-install.css?v=20261229-pwa-suite1",
+  "/app-install.js?v=20261229-pwa-suite1",
   "/push-core.mjs",
   "/device-id.mjs",
   "/push.js?v=20261214-subscription-recovery1",
@@ -84,7 +86,7 @@ const PRECACHE = [
   "/natcash.svg",
 ];
 
-const STATIC_EXT = /\.(?:js|mjs|css|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|otf|json)$/i;
+const STATIC_EXT = /\.(?:js|mjs|css|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|otf|json|webmanifest)$/i;
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
