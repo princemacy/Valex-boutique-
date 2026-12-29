@@ -3906,13 +3906,14 @@ function openShareDestination(url){
 async function shareLink(title,url){
   const shareTitle=String(title||'Découvrez cet article sur VAlex');
   const shareUrl=String(url||location.href),payload=shareTitle+' '+shareUrl;
+  const nativeShareLabel=typeof navigator.share==='function'?'Autres applications':'Copier pour les autres applications';
   const body='<p class="t-small">Choisissez où partager cet article.</p>'+
     '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px">'+
     '<button type="button" class="btn btn--sm" data-share-channel="whatsapp">WhatsApp</button>'+
     '<button type="button" class="btn btn--sm" data-share-channel="facebook">Facebook</button>'+
     '<button type="button" class="btn btn--sm" data-share-channel="instagram">Instagram</button>'+
     '<button type="button" class="btn btn--sm" data-share-channel="tiktok">TikTok</button>'+
-    '<button type="button" class="btn btn--sm btn--ghost" data-share-channel="native" style="grid-column:1/-1">Autres applications</button>'+
+    '<button type="button" class="btn btn--sm btn--ghost" data-share-channel="native" style="grid-column:1/-1">'+nativeShareLabel+'</button>'+
     '<button type="button" class="btn btn--sm btn--ghost" data-share-channel="copy" style="grid-column:1/-1">Copier le lien</button></div>'+
     '<p class="t-small" style="margin-top:10px">Instagram et TikTok s’ouvrent via le partage du téléphone lorsqu’ils sont disponibles. Selon leurs fonctions, le lien peut être envoyé en message plutôt qu’intégré à une publication.</p>';
   const closed=ask({title:'Partager',body,ok:'Fermer',cancel:false});
