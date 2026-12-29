@@ -57,7 +57,9 @@ test("ad rejection commits the wallet refund before irreversible image cleanup",
   assert.ok(rpc > rejectBranch, "database rejection/refund runs inside the rejection branch");
   assert.ok(cleanup > rpc, "media cleanup runs only after the database rejection/refund");
   assert.match(moderate, /data !== "rejected"/);
-  assert.match(moderate, /remboursement a été enregistré[\s\S]*nettoyage du visuel a échoué/i);
+  assert.match(moderate, /campaign\?\.paid_from_wallet/);
+  assert.match(moderate, /remboursement au portefeuille est confirmé[\s\S]*nettoyage du visuel a toutefois échoué/i);
+  assert.match(moderate, /La campagne reste refusée et n'est plus diffusée/);
 });
 
 test("database ad approval cannot bypass the server-verified 16:9 media check", () => {
