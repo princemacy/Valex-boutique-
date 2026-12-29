@@ -45,6 +45,14 @@ test("media moderation decodes the actual stored ad image and blocks non-1200x67
   assert.match(moderationUi, /\.in\("bucket", \["media-staging", "product-images"\]\)\.in\("storage_path"/);
   assert.match(edge, /\["media-staging", "video-staging", "product-images"\]/);
   assert.match(edge, /asset_not_in_ad_queue/);
+  assert.match(moderationUi, /campaignId \? \{ campaignId \}/);
+  assert.match(edge, /mediaRetainedForOtherCampaigns/);
+  assert.match(edge, /targetAd\.status !== "rejected"/);
+  const rejection = edge.slice(edge.indexOf('if (status === "rejected")'));
+  assert.ok(
+    rejection.indexOf("if (otherAds.length)") < rejection.indexOf("const r2Video"),
+    "shared ad images are retained before any storage deletion",
+  );
 });
 
 test("ad rejection commits the wallet refund before irreversible image cleanup", () => {
