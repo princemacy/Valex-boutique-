@@ -52,6 +52,20 @@ function unique(values: unknown[], max = 12) {
   }
   return result;
 }
+function publicImageCandidate(item: any) {
+  const { provider, source, page_url, image_url, license_url, attribution, ...safe } = item || {};
+  const label = provider === "pixabay" ? "Conditions d’utilisation à vérifier"
+    : provider === "google_images" ? "Droits non vérifiés"
+    : (safe.license ? "Licence annoncée : " + String(safe.license).toUpperCase() : "Licence à vérifier");
+  return {
+    ...safe,
+    creator: provider === "google_images" ? "" : safe.creator,
+    license: label,
+    license_label: label,
+    rights_state: provider === "pixabay" ? "external_illustration_review_required" : provider === "google_images" ? "unknown_rights" : "license_metadata_unverified",
+    match_level: provider === "google_images" ? "unverified_reference" : safe.match_level,
+  };
+}
 function cleanImage(value: unknown) {
   if (typeof value !== "string") throw new RequestError("Joignez une photo du produit.", 400, "image_required");
   const raw = value.replace(/^data:image\/(?:jpeg|png|webp);base64,/i, "");
@@ -82,7 +96,7 @@ let keyCacheAt = 0;
 async function secrets() {
   if (Object.keys(keyCache).length && Date.now() - keyCacheAt < 300000) return keyCache;
   const result = await admin.rpc("vault_get", { p_names: ["pixabay", "serper", "gemini", "gemini_old"] });
-  if (result.error || !result.data) throw new Error("Le coffre VAlex des fournisseurs est indisponible.");
+  if (result.error || !result.data) throw new Error("La configuration privée de VAlex est indisponible.");
   keyCache = result.data as Record<string, string>;
   keyCacheAt = Date.now();
   return keyCache;
@@ -514,12 +528,12 @@ async function searchProductByText(userId: string, input: any) {
     status: "results",
     product: { name: productName || [brand, model].filter(Boolean).join(" "), brand: brand || null, model: model || null, category: category || null },
     queries,
-    providers,
     cache_hit: cacheHit,
     result_count: images.length,
-    images: images.slice(0, 24),
-    rights_notice: "Pixabay : une image importée devient une composition avec votre photo réelle et un crédit visible ; vérifiez l’absence de marque, de logo ou de personne reconnaissable. Openverse : les licences sont annoncées par l’index et doivent être vérifiées sur la page d’origine. Google Images : références uniquement, droits non vérifiés.",
+    images: images.slice(0, 24).map(publicImageCandidate),
+    rights_notice: "Ces visuels sont des références complémentaires. Vérifiez leur correspondance avec l’article vendu et les droits d’utilisation avant toute publication. Une illustration ne remplace jamais la photo réelle du produit.",
     daily_search_limit: MAX_DAILY,
+  };
   };
 }
 
@@ -622,10 +636,14 @@ async function visuallyRankPixabay(original: string, candidates: any[], keys: Re
         match_reason: "La correspondance visuelle n’a pas pu être confirmée.",
       };
       const metadata = Number(item.metadata_score) || 0;
+      const exactBrand = product && product.identity_confirmed === true ? normalizeProductTerm(product.brand || "") : "";
+      const exactModel = product && product.identity_confirmed === true ? normalizeProductTerm(product.model || "") : "";
+      const candidateText = normalizeProductTerm(String(item.title || "") + " " + (Array.isArray(item.tags) ? item.tags.join(" ") : ""));
+      const exactIdentity = Boolean(exactBrand && exactModel && candidateText.includes(exactBrand) && candidateText.includes(exactModel));
       const combined = Math.round(evaluation.score * 0.75 + metadata * 0.25);
-      const level = evaluation.match === "same_product" && combined >= 78
+      const level = exactIdentity && evaluation.match === "same_product" && combined >= 78
         ? "same_product_candidate"
-        : evaluation.match === "similar_product" && combined >= 38
+        : evaluation.match !== "unrelated" && combined >= 38
           ? "similar_product"
           : "illustration_only";
       return {
@@ -661,8 +679,8 @@ async function searchProduct(userId: string, image: string, product: any, concep
     ...(Array.isArray(concept.aliases) ? concept.aliases : []), ...allowedAliases,
   ], 24);
   const queries = buildProductImageQueries({
-    brand: product.brand || concept.brand,
-    model: product.model || concept.model,
+    brand: product.identity_confirmed === true ? product.brand : null,
+    model: product.identity_confirmed === true ? product.model : null,
     canonicalName: canonical,
     verifiedAliases: summary.verified ? allowedAliases : [],
     aliases: allowedAliases,
@@ -702,7 +720,8 @@ async function searchProduct(userId: string, image: string, product: any, concep
     let ranked = uniquePixabay.map((item) => ({
       ...item,
       metadata_score: scoreImageCandidate({ title: item.title, tags: item.tags }, {
-        brand: product.brand || concept.brand, model: product.model || concept.model,
+        brand: product.identity_confirmed === true ? product.brand : null,
+        model: product.identity_confirmed === true ? product.model : null,
         canonicalName: canonical, searchTerms: terms,
       }).score,
       match_level: "metadata_only",
@@ -735,19 +754,18 @@ async function searchProduct(userId: string, image: string, product: any, concep
   return {
     product: { ...product, canonical_name: canonical, naming_consensus: summary, known_aliases: voterAliases },
     queries,
-    providers,
     cache_hit: cacheHit,
     result_count: images.length,
-    images: images.slice(0, 24),
+    images: images.slice(0, 24).map(publicImageCandidate),
     catalog_matches: await catalogueMatches(product),
-    rights_notice: "Pixabay : vérifiez la licence et les droits de tiers, notamment les marques/logos reconnaissables et la redistribution comme fichier autonome. Google Images : droits non vérifiés, référence uniquement.",
+    rights_notice: "Ces visuels sont des références complémentaires. Vérifiez leur correspondance avec l’article vendu et les droits d’utilisation avant toute publication. Une illustration ne remplace jamais la photo réelle du produit.",
     daily_search_limit: MAX_DAILY,
   };
 }
 
 async function createIllustrationPreview(userId: string, imageId: number) {
   const keys = await secrets();
-  if (!Number.isSafeInteger(imageId) || imageId <= 0) throw new RequestError("Identifiant Pixabay invalide.", 400, "invalid_image_id");
+  if (!Number.isSafeInteger(imageId) || imageId <= 0) throw new RequestError("Identifiant d’illustration invalide.", 400, "invalid_image_id");
   const lookup = new URL("https://pixabay.com/api/");
   lookup.searchParams.set("key", keys.pixabay || "");
   lookup.searchParams.set("id", String(imageId));
@@ -755,7 +773,7 @@ async function createIllustrationPreview(userId: string, imageId: number) {
   const response = await fetch(lookup, { signal: AbortSignal.timeout(15000) });
   const payload = await response.json().catch(() => ({}));
   const hit = payload.hits && payload.hits[0];
-  if (!response.ok || !hit || !hit.largeImageURL) throw new RequestError("Cette image Pixabay n’est plus disponible.", 404, "image_missing");
+  if (!response.ok || !hit || !hit.largeImageURL) throw new RequestError("Cette illustration n’est plus disponible.", 404, "image_missing");
   let source: URL;
   try { source = new URL(hit.largeImageURL); } catch (_) { throw new RequestError("URL source invalide.", 422, "source_invalid"); }
   if (source.protocol !== "https:" || !["pixabay.com", "cdn.pixabay.com"].includes(source.hostname)) {
@@ -785,7 +803,7 @@ async function createIllustrationPreview(userId: string, imageId: number) {
   for (const part of chunks) { bytes.set(part, offset); offset += part.byteLength; }
   let sourceImage;
   try { sourceImage = await Image.decode(bytes, { maxPixels: 25000000 }); }
-  catch (_) { throw new RequestError("Pixabay a renvoyé une image illisible.", 422, "decode_failed"); }
+  catch (_) { throw new RequestError("L’image reçue est illisible.", 422, "decode_failed"); }
   const scale = Math.min(1, 1600 / Math.max(sourceImage.width, sourceImage.height));
   if (scale < 1) sourceImage.resize({
     width: Math.max(1, Math.round(sourceImage.width * scale)),
@@ -798,7 +816,7 @@ async function createIllustrationPreview(userId: string, imageId: number) {
   canvas.composite(sourceImage, { x: 0, y: 0 });
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + band + '">' +
     '<rect width="100%" height="100%" fill="#151515"/><rect width="5" height="100%" fill="#d6ad52"/>' +
-    '<text x="24" y="' + Math.round(band * 0.67) + '" fill="#fff" font-size="' + Math.max(14, Math.round(band * 0.34)) + '" font-family="sans-serif" font-weight="700">PHOTO D’ILLUSTRATION • VALEX</text></svg>';
+    '<text x="24" y="' + Math.round(band * 0.67) + '" fill="#fff" font-size="' + Math.max(14, Math.round(band * 0.34)) + '" font-family="sans-serif" font-weight="700">ILLUSTRATION EXTERNE • VALEX</text></svg>';
   canvas.composite(await Image.renderSVG(svg), { x: 0, y: height });
   const output = await canvas.encodePNG();
   if (output.byteLength > 5 * 1024 * 1024) throw new RequestError("Aperçu préparé trop volumineux.", 413, "preview_too_large");
@@ -815,9 +833,8 @@ async function createIllustrationPreview(userId: string, imageId: number) {
     preview_url: signed.data.signedUrl,
     expires_in: 3600,
     source: {
-      provider: "Pixabay", image_id: imageId,
-      creator: cleanText(hit.user, 100), page_url: cleanText(hit.pageURL, 1000),
-      license: "Pixabay Content License",
+      creator: cleanText(hit.user, 100),
+      license_label: "Conditions d’utilisation à vérifier",
     },
     note: "Aperçu d’illustration optimisé et étiqueté. Une retouche de lumière ne prouve pas que l’image montre le modèle exact vendu.",
   };
@@ -826,7 +843,7 @@ async function createIllustrationPreview(userId: string, imageId: number) {
 async function createPixabayProductComposite(imageId: number, sellerImageValue: string, productName: string, keys: Record<string, string>, sellerConfirmed: boolean) {
   if (!sellerConfirmed) throw new RequestError("Confirmez que l’image externe est une illustration et que ses droits apparents ont été vérifiés.", 400, "illustration_confirmation_required");
   if (!Number.isSafeInteger(imageId) || imageId <= 0) throw new RequestError("Identifiant Pixabay invalide.", 400, "invalid_image_id");
-  if (!keys.pixabay) throw new RequestError("La clé Pixabay n’est pas configurée.", 503, "pixabay_not_configured");
+  if (!keys.pixabay) throw new RequestError("Le service d’illustration est momentanément indisponible.", 503, "illustration_unavailable");
   const gate = await admin.rpc("reserve_product_image_provider_request", {
     p_provider: "pixabay", p_limit: 80, p_window_seconds: 60,
   });
@@ -843,7 +860,7 @@ async function createPixabayProductComposite(imageId: number, sellerImageValue: 
     throw new RequestError("Cette image Pixabay n’est plus disponible.", 404, "image_missing");
   }
   const thumb = await fetchPixabayThumb(hit.webformatURL);
-  if (!thumb) throw new RequestError("La miniature Pixabay est indisponible ou son format n’est pas pris en charge.", 502, "image_download_failed");
+  if (!thumb) throw new RequestError("Cette illustration est indisponible ou son format n’est pas pris en charge.", 502, "image_download_failed");
 
   const decodeBase64 = (value: string) => {
     const binary = atob(value);
@@ -890,7 +907,7 @@ async function createPixabayProductComposite(imageId: number, sellerImageValue: 
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;").replace(/'/g, "&apos;");
   const safeName = svgText(productName, 72) || "Produit";
-  const safeCreator = svgText(hit.user || "Créateur Pixabay", 80);
+  const safeCreator = svgText(hit.user || "Créateur non indiqué", 80);
   const safeTag = svgText(hit.tags || "Illustration", 90);
   const overlay = '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '">' +
     '<text x="40" y="70" fill="#171717" font-size="26" font-family="sans-serif" font-weight="700">VALEX · VISUEL COMPOSÉ</text>' +
@@ -903,8 +920,8 @@ async function createPixabayProductComposite(imageId: number, sellerImageValue: 
     '<rect x="620" y="210" width="540" height="650" rx="14" fill="none" stroke="#d9cdbd" stroke-width="4"/>' +
     '<rect x="0" y="895" width="1200" height="185" fill="#171717"/>' +
     '<text x="40" y="946" fill="#ffffff" font-size="23" font-family="sans-serif" font-weight="700">ILLUSTRATION — LE MODÈLE PEUT DIFFÉRER DU PRODUIT VENDU</text>' +
-    '<text x="40" y="990" fill="#f7e7cc" font-size="18" font-family="sans-serif">Crédit : ' + safeCreator + ' via Pixabay · ID ' + imageId + '</text>' +
-    '<text x="40" y="1028" fill="#ffffff" font-size="16" font-family="sans-serif">Mots-clés source : ' + safeTag + '</text>' +
+    '<text x="40" y="990" fill="#f7e7cc" font-size="18" font-family="sans-serif">Crédit créateur : ' + safeCreator + '</text>' +
+    '<text x="40" y="1028" fill="#ffffff" font-size="16" font-family="sans-serif">Mots-clés descriptifs : ' + safeTag + '</text>' +
     '</svg>';
   canvas.composite(await Image.renderSVG(overlay), { x: 0, y: 0 });
   let output = await canvas.encodeJPEG({ quality: 82 });
@@ -920,14 +937,11 @@ async function createPixabayProductComposite(imageId: number, sellerImageValue: 
     mime_type: "image/jpeg",
     filename: "valex-illustration-" + imageId + ".jpg",
     source: {
-      provider: "Pixabay",
-      image_id: imageId,
       title: cleanText(hit.tags || "Illustration", 180),
       creator: cleanText(hit.user || "", 100),
-      page_url: cleanText(hit.pageURL || "", 1000),
-      license: "Pixabay Content License",
+      license_label: "Conditions d’utilisation à vérifier",
     },
-    note: "Composition : photo réelle du vendeur + illustration Pixabay créditée. L’illustration n’est pas une preuve du modèle exact ; la photo réelle reste la référence.",
+    note: "Composition : photo réelle du vendeur + illustration externe créditée. L’illustration n’est pas une preuve du modèle exact ; la photo réelle reste la référence.",
   };
 }
 
