@@ -128,7 +128,7 @@ export async function loadQueue({ limit = 100 } = {}) {
   const paths = rows.map((x) => x.image_path).filter(Boolean);
   if (paths.length) {
     const { data: staged } = await client().from("media_assets")
-      .select("id,storage_path").eq("bucket", "media-staging").in("storage_path", paths.map((p) => String(p).replace(/^product-images\//, "")));
+      .select("id,storage_path").in("bucket", ["media-staging", "product-images"]).in("storage_path", paths.map((p) => String(p).replace(/^product-images\//, "")));
     const byPath = new Map();
     for (const item of staged || []) {
       const { data: preview } = await client().functions.invoke("valex-media-moderation", {
