@@ -419,6 +419,35 @@ Deno.serve(async (req: Request) => {
       if (!["media-staging", "video-staging", "product-images", "shop-logos", "product-videos-public"].includes(asset.bucket)) {
         return json({ error: "unsupported_media_bucket" }, 409);
       }
+
+      // Detach only the rejected ad. A shared media object must remain intact
+      // while another campaign still references it.
+      const adPaths = [asset.storage_path, "product-images/" + asset.storage_path];
+      const { data: linkedAds, error: linkedAdsError } = await admin.from("ad_campaigns")
+        .select("id,status,moderation_status")
+        .in("image_path", adPaths);
+      if (linkedAdsError) return json({ error: "ad_reference_lookup_failed" }, 500);
+      if ((linkedAds || []).length) {
+        const campaignId = String(body?.campaignId || "");
+        const targetAd = linkedAds.find((campaign: any) => campaign.id === campaignId);
+        if (!campaignId || !targetAd ||
+            targetAd.status !== "rejected" || targetAd.moderation_status !== "rejected") {
+          return json({ error: "ad_rejection_not_committed_or_campaign_mismatch" }, 409);
+        }
+
+        const otherAds = linkedAds.filter((campaign: any) => campaign.id !== campaignId);
+        const { error: detachError } = await admin.from("ad_campaigns")
+          .update({ image_path: null })
+          .eq("id", campaignId)
+          .in("image_path", adPaths);
+        if (detachError) return json({ error: "ad_reference_cleanup_failed", detail: detachError.message }, 500);
+
+        if (otherAds.length) {
+          // Do not delete the image or release its media quota while another
+          // campaign still relies on the same stored object.
+          return json({ status: "rejected", mediaRetainedForOtherCampaigns: true });
+        }
+      }
       if (asset.kind === "video" && asset.product_id) {
         const { error: productClearError } = await admin.from("products").update({ video_path: null })
           .eq("id", asset.product_id).eq("video_path", asset.storage_path);
@@ -450,12 +479,7 @@ Deno.serve(async (req: Request) => {
       if (productRefError) return json({ error: "product_reference_cleanup_failed", detail: productRefError.message }, 500);
 
       const publishBucket = asset.publish_bucket || asset.bucket;
-      if (publishBucket === "product-images") {
-        const { error: adRefError } = await admin.from("ad_campaigns")
-          .update({ image_path: null })
-          .in("image_path", [asset.storage_path, "product-images/" + asset.storage_path]);
-        if (adRefError) return json({ error: "ad_reference_cleanup_failed", detail: adRefError.message }, 500);
-      } else if (publishBucket === "shop-logos") {
+      if (publishBucket === "shop-logos") {
         const [{ error: logoError }, { error: bannerError }] = await Promise.all([
           admin.from("shops").update({ logo_url: null }).eq("logo_url", asset.storage_path),
           admin.from("shops").update({ banner_url: null }).eq("banner_url", asset.storage_path),
