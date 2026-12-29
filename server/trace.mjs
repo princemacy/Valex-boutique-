@@ -184,7 +184,7 @@ async function save(env, sb, key, trace, auth) {
 
 // Les requêtes d'API, ressources, scanners et aperçus de liens ne sont pas des pages vues.
 const NON_PAGE_PREFIX = /^\/(?:api|auth|rest|storage|functions|rpc|media|v1)(?:\/|$)|^\/v[0-9]+\/api-docs(?:\/|$)|^\/\.well-known(?:\/|$)/i;
-const SCANNER_PATH = /^\/(?:(?:config|env|settings|appsettings|openapi|swagger|actuator|metrics|graphql|phpmyadmin)(?:[./]|$)|wp-(?:admin|login|json)(?:\/|$)|\.git(?:\/|$)|\.env(?:\/|$))/i;
+const SCANNER_PATH = /^\/(?:erreur\/404(?:\/|$)|(?:config|env|settings|appsettings|openapi|swagger|actuator|metrics|graphql|phpmyadmin)(?:[./]|$)|wp-(?:admin|login|json)(?:\/|$)|\.git(?:\/|$)|\.env(?:\/|$))/i;
 const NON_PAGE_EXTENSION = /\.(?:js|mjs|cjs|css|map|json|xml|txt|svg|png|jpe?g|gif|webp|ico|woff2?|ttf|otf|mp[34]|webm|pdf|zip|yml|yaml|toml|lock|wasm)$/i;
 
 function isDocumentRequest(req) {
@@ -203,8 +203,9 @@ export function shouldTraceNotFound(req, res) {
     if (!path || path.length > 250 || /%7b[^/]+%7d/i.test(path) ||
         NON_PAGE_PREFIX.test(path) || SCANNER_PATH.test(path) || NON_PAGE_EXTENSION.test(path)) return false;
     if (!isDocumentRequest(req)) return false;
-    const actor = classify(req.headers.get("user-agent") || "").actor;
-    return actor === "human";
+    const ua = req.headers.get("user-agent") || "";
+    const actor = classify(ua).actor;
+    return actor === "human" && Boolean(device(ua).browser);
   } catch (_) {
     return false;
   }
