@@ -165,7 +165,18 @@ export async function moderate(campaignId, status, note = null) {
       const { data: review, error: reviewError } = await client().functions.invoke("valex-media-moderation", {
         body: { action: "review", assetId: asset.id, status, note: note ?? null },
       });
-      if (reviewError || review?.error) throw new Error(errorText(reviewError || new Error(review?.error)));
+      if (reviewError) {
+        let detail = reviewError.message || "La validation du visuel publicitaire a échoué.";
+        const response = reviewError.context;
+        if (response && typeof response.clone === "function") {
+          try {
+            const payload = await response.clone().json();
+            if (payload && payload.error) detail = String(payload.error);
+          } catch (_) {}
+        }
+        throw new Error(errorText(new Error(detail)));
+      }
+      if (review?.error) throw new Error(errorText(new Error(review.error)));
     }
   }
   const { data, error } = await client().rpc("ad_moderate", {
@@ -199,6 +210,12 @@ export function errorText(error) {
   }
   if (/ne peut pas etre rejetee/i.test(m)) {
     return "Une publicité active ne peut pas être refusée.";
+  }
+  if (/ad_image_must_be_1200x675/i.test(m)) {
+    return "Image refusée : le visuel doit être recadré en 1200 × 675 pixels (16:9) avant approbation.";
+  }
+  if (/ad_image_storage_invalid|ad_image_size_invalid|ad_image_decode_failed/i.test(m)) {
+    return "Image publicitaire invalide. Déposez à nouveau un fichier JPG via le formulaire VAlex.";
   }
   return m || "La décision publicitaire a échoué.";
 }
