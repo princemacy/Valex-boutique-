@@ -273,6 +273,7 @@ test("la migration planifie 60 minutes après confirmation locale de chaque appa
   assert.match(migration, /interval '90 days'/);
   assert.match(migration, /final_read_at \+ interval '60 minutes'/);
   assert.match(migration, /for update skip locked/i);
+  assert.match(migration, /sender_id uuid,\s+thread_id uuid,\s+attachment_bucket text/);
   assert.match(migration, /chat_retention_finalize/);
   assert.match(migration, /chat_retention_release/);
   assert.match(migration, /cron\.schedule/);
@@ -300,6 +301,10 @@ test("la fonction planifiée supprime d'abord les médias puis la ligne de messa
   assert.match(edge, /vault_get/);
   assert.match(edge, /chat_retention_claim_due/);
   assert.match(edge, /chat_retention_release/);
+  assert.match(edge, /allowedBuckets = new Set\(\["chat-media", "message-attachments"\]\)/);
+  assert.match(edge, /parts\[0\] !== String\(item\.sender_id\)/);
+  assert.match(edge, /parts\[1\] !== String\(item\.thread_id\)/);
+  assert.match(edge, /expectedFilename\.test\(parts\[2\]\)/);
   assert.match(edge, /Cache-Control/);
   assert.match(read("supabase/config.toml"), /\[functions\.chat-retention-cleanup\][\s\S]*verify_jwt = false/);
 });
