@@ -60,10 +60,16 @@ test("les pages d’installation proposent une action réelle et enregistrent le
   const js = read("site/app-install.js");
   const css = read("site/app-install.css");
   const index = read("site/applications-install.html");
+  const ambassadorPage = read("site/ambassadeur-install.html");
   assert.match(js, /beforeinstallprompt/);
   assert.match(js, /promptEvent\.prompt\(\)/);
   assert.match(js, /navigator\.serviceWorker\.register\("\/sw\.js"/);
   assert.match(js, /appinstalled/);
+  assert.match(ambassadorPage, /src="\/app-install\.js\?v=20261229-pwa-suite1"/);
+  assert.match(ambassadorPage, /id="install-app"/);
+  assert.match(ambassadorPage, /id="install-status"/);
+  assert.match(ambassadorPage, /button\[hidden\]\{display:none\}/);
+  assert.doesNotMatch(ambassadorPage, /<script(?![^>]*\bsrc=)[^>]*>/i);
   assert.match(css, /\.button\[hidden\]/);
   for (const name of ["VAlex Boutique","Ambassadeur VAlex","VAlex Commandes","VAlex Gestion"]) assert.ok(index.includes(name));
   assert.match(index, /sans abonnement ni achat intégré/i);
