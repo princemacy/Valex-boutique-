@@ -113,6 +113,13 @@ test("GitHub builds, verifies and publishes all four free test APKs", () => {
   assert.match(workflow, /scripts\/activate-android-downloads\.mjs/);
   assert.match(workflow, /APK-ASSETS/);
   assert.match(workflow, /git push origin/);
+  for (const workflowName of [
+    "verify.yml",
+    "partner-sql-syntax.yml",
+    "chat-v2-migration.yml",
+    "ai-quota-migration.yml",
+    "production-smoke.yml",
+  ]) assert.ok(workflow.includes(`gh workflow run ${workflowName}`), `Validation non relancée : ${workflowName}`);
   assert.doesNotMatch(workflow, /wrangler deploy|CLOUDFLARE_API_TOKEN|gh release create/i);
 });
 
