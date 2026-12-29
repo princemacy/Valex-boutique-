@@ -148,7 +148,8 @@
     if (readChoice() !== 'accepted') return;
     const context = routeContext();
     const route = context.route;
-    if (route === lastRecordedRoute) return;
+    const signature = [route, context.item_id || '', context.search || ''].join('|');
+    if (signature === lastRecordedRoute) return;
     const client = window.sb;
     if (!client || typeof client.rpc !== 'function') {
       if (!pendingVisitRetry && visitClientRetryCount < 10) {
@@ -161,7 +162,7 @@
     visitClientRetryCount = 0;
     const visitor = sessionVisitorId();
     if (!visitor) return;
-    lastRecordedRoute = route;
+    lastRecordedRoute = signature;
     try {
       const attribution = await visitAttribution();
       const { error } = await client.rpc('record_activity_attributed', {
@@ -172,11 +173,11 @@
       });
       if (error) {
         console.warn('[VAlex Analytics] visite non enregistrée', error.code || 'erreur RPC');
-        if (lastRecordedRoute === route) lastRecordedRoute = '';
+        if (lastRecordedRoute === signature) lastRecordedRoute = '';
       }
     } catch (_) {
       console.warn('[VAlex Analytics] échec de collecte de visite');
-      if (lastRecordedRoute === route) lastRecordedRoute = '';
+      if (lastRecordedRoute === signature) lastRecordedRoute = '';
     }
   }
   function pageEvent() {
