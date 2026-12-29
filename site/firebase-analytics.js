@@ -48,7 +48,58 @@
     if (!text || text.length > 120 || /@|(?:\+?\d[\d .()-]{7,}\d)/.test(text)) return null;
     return text.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 120) || null;
   }
-  function visitAttribution() {
+  function routeContext() {
+    const rawHash = (location.hash || '#/').replace(/^#\/?/, '');
+    const [path, hashQuery = ''] = rawHash.split('?');
+    const parts = path.split('/').filter(Boolean);
+    const route = routeName();
+    const item = parts.length > 1 && /^[A-Za-z0-9_-]{1,80}$/.test(parts[1]) ? parts[1] : null;
+    const query = new URLSearchParams(hashQuery || location.search || '');
+    return { route, item_id: item, search: cleanCampaignValue(query.get('q')) };
+  }
+  function detectDevice(ua, hints) {
+    const model = String(hints.model || (ua.match(/Android [\d.]+; ([^;)]+?)(?: Build|\)|;)/) || [])[1] || '').trim();
+    let brand = /iPhone/.test(ua) ? 'Apple' : /iPad/.test(ua) ? 'Apple' :
+      /^(SM-|GT-|Galaxy)/i.test(model) ? 'Samsung' :
+      /redmi|poco|^mi |^M2\d|^2[1-5]\d{5}/i.test(model) ? 'Xiaomi' :
+      /tecno/i.test(model) ? 'Tecno' : /infinix/i.test(model) ? 'Infinix' :
+      /itel/i.test(model) ? 'Itel' : /pixel/i.test(model) ? 'Google' :
+      /moto/i.test(model) ? 'Motorola' : /huawei/i.test(model) ? 'Huawei' :
+      /^CPH/i.test(model) ? 'Oppo' : /^RMX/i.test(model) ? 'Realme' :
+      /vivo/i.test(model) ? 'Vivo' : null;
+    const platform = String(hints.platform || '');
+    const os = /Android/i.test(platform + ' ' + ua) ? 'Android' :
+      /iPhone|iPad|iPod/i.test(ua) ? 'iOS' :
+      /Windows/i.test(platform + ' ' + ua) ? 'Windows' :
+      /Mac/i.test(platform + ' ' + ua) ? 'macOS' :
+      /Linux/i.test(platform + ' ' + ua) ? 'Linux' : platform || null;
+    const brands = Array.isArray(hints.brands) ? hints.brands : [];
+    const hintedBrowser = brands.find(x => x && x.brand && !/not.?a.?brand|chromium/i.test(x.brand));
+    const browser = /FBAN|FBAV/.test(ua) ? 'Facebook' :
+      /Instagram/.test(ua) ? 'Instagram' :
+      /TikTok|musical_ly|BytedanceWebview/i.test(ua) ? 'TikTok' :
+      /WhatsApp/.test(ua) ? 'WhatsApp' :
+      /SamsungBrowser/.test(ua) ? 'Samsung Internet' :
+      /Edg\//.test(ua) ? 'Edge' : /OPR\/|Opera/.test(ua) ? 'Opera' :
+      /Firefox|FxiOS/.test(ua) ? 'Firefox' :
+      /Chrome|CriOS/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' :
+      (hintedBrowser && hintedBrowser.brand) || null;
+    const browserVersionMatch = ua.match(/(?:Chrome|CriOS|Edg|Firefox|Version)\/([0-9.]+)/);
+    const browserVersion = (browserVersionMatch && browserVersionMatch[1]) ||
+      (hintedBrowser && hintedBrowser.version) || null;
+    const tablet = /iPad|Tablet|SM-T|Tab\b/i.test(ua + ' ' + model);
+    const mobile = Boolean(hints.mobile) || /Mobile|iPhone|Android/i.test(ua);
+    return {
+      device_type: tablet ? 'tablet' : mobile ? 'mobile' : 'desktop',
+      device_brand: brand,
+      device_model: model && model !== 'K' ? model.slice(0, 60) : null,
+      os,
+      browser,
+      browser_version: browserVersion ? String(browserVersion).slice(0, 24) : null,
+      platform_version: hints.platformVersion ? String(hints.platformVersion).slice(0, 24) : null
+    };
+  }
+  async function visitAttribution() {
     const params = new URLSearchParams(location.search || '');
     let referrerHost = null;
     try {
@@ -64,16 +115,41 @@
       utm_content: cleanCampaignValue(params.get('utm_content')),
       utm_term: cleanCampaignValue(params.get('utm_term'))
     };
+    let hints = {};
+    try {
+      if (navigator.userAgentData && typeof navigator.userAgentData.getHighEntropyValues === 'function') {
+        hints = await navigator.userAgentData.getHighEntropyValues([
+          'model','platform','platformVersion','fullVersionList'
+        ]);
+        if (Array.isArray(hints.fullVersionList) && hints.fullVersionList.length) {
+          const preferred = hints.fullVersionList.find(x => x && !/not.?a.?brand|chromium/i.test(x.brand));
+          if (preferred) hints.brands = [preferred];
+        }
+      }
+    } catch (_) {}
+    const ua = String(navigator.userAgent || '');
+    const device = detectDevice(ua, hints);
+    const context = routeContext();
     return {
       source: utm.utm_source || referrerHost || 'direct',
       referrer_host: referrerHost,
-      ...utm
+      ...utm,
+      ...device,
+      item_id: context.item_id,
+      search: context.search,
+      screen: (screen.width && screen.height) ? screen.width + 'x' + screen.height : null,
+      lang: navigator.language || null,
+      net: navigator.connection && navigator.connection.effectiveType || null,
+      mode: window.matchMedia && window.matchMedia('(display-mode: standalone)').matches ? 'installee' : 'navigateur',
+      timezone: (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch (_) { return null; } })()
     };
   }
-  function recordFirstPartyVisit() {
+  async function recordFirstPartyVisit() {
     if (readChoice() !== 'accepted') return;
-    const route = routeName();
-    if (route === lastRecordedRoute) return;
+    const context = routeContext();
+    const route = context.route;
+    const signature = [route, context.item_id || '', context.search || ''].join('|');
+    if (signature === lastRecordedRoute) return;
     const client = window.sb;
     if (!client || typeof client.rpc !== 'function') {
       if (!pendingVisitRetry && visitClientRetryCount < 10) {
@@ -86,13 +162,23 @@
     visitClientRetryCount = 0;
     const visitor = sessionVisitorId();
     if (!visitor) return;
-    lastRecordedRoute = route;
-    client.rpc('record_activity_attributed', {
-      p_kind: 'visit',
-      p_ref: route,
-      p_visitor: visitor,
-      p_attribution: visitAttribution()
-    }).then(() => {}).catch(() => {});
+    lastRecordedRoute = signature;
+    try {
+      const attribution = await visitAttribution();
+      const { error } = await client.rpc('record_activity_attributed', {
+        p_kind: 'visit',
+        p_ref: route,
+        p_visitor: visitor,
+        p_attribution: attribution
+      });
+      if (error) {
+        console.warn('[VAlex Analytics] visite non enregistrée', error.code || 'erreur RPC');
+        if (lastRecordedRoute === signature) lastRecordedRoute = '';
+      }
+    } catch (_) {
+      console.warn('[VAlex Analytics] échec de collecte de visite');
+      if (lastRecordedRoute === signature) lastRecordedRoute = '';
+    }
   }
   function pageEvent() {
     recordFirstPartyVisit();
@@ -130,6 +216,7 @@
   function applyChoice(value) {
     const accepted = value === 'accepted';
     saveChoice(accepted ? 'accepted' : 'rejected');
+    try { window.dispatchEvent(new CustomEvent('valex:analytics-consent-change', { detail: { accepted } })); } catch (_) {}
     if (!accepted) {
       lastRecordedRoute = '';
       try { sessionStorage.removeItem('valex.analytics.session.v1'); } catch (_) {}
