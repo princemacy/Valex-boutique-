@@ -39,7 +39,9 @@ test("media moderation decodes the actual stored ad image and blocks non-1200x67
   assert.match(edge, /ad_image_must_be_1200x675/);
   assert.match(edge, /aspect_ratio: adImage\.aspectRatio/);
   assert.match(edge, /moderation_decision: "approved"/);
-  assert.ok(edge.indexOf("inspectAdCampaignImage(admin, asset)") < edge.indexOf("destinationBucket: destination"));
+  assert.ok(edge.indexOf("inspectAdCampaignImage(admin, asset)") < edge.indexOf("const { error: moveError } = await admin.storage.from(sourceBucket).move"));
+  const moderationUi = read("../site/ad-moderation.js");
+  assert.match(moderationUi, /\.in\("bucket", \["media-staging", "product-images"\]\)/);
 });
 
 test("database ad approval cannot bypass the server-verified 16:9 media check", () => {
