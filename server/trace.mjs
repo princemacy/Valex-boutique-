@@ -116,14 +116,19 @@ const utm = (value, max = 120) => {
 export function buildTrace(req, body = {}) {
   const ua = req.headers.get("user-agent") || "";
   const cf = req.cf || {};
-  const details = device(ua, body.model);
   const consent = body.consent === true;
+  const classification = classify(ua);
+  const details = device(ua, consent ? body.model : "");
+  const deviceAllowed = consent || classification.actor !== "human";
   const referrerHost = host(body.referrer_host);
   const source = utm(body.source, 100) || utm(body.utm_source, 100) || referrerHost || "direct";
   const event = EVENTS.includes(body.event) ? body.event : "page";
   return {
-    ...classify(ua),
-    ...details,
+    ...classification,
+    ...(deviceAllowed ? details : {
+      brand: null, model: null, device_type: null, os: null,
+      browser: null, browser_version: null
+    }),
     consent,
     ip: req.headers.get("cf-connecting-ip"),
     country: safeText(cf.country, 2),
