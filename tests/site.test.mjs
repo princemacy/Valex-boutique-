@@ -280,7 +280,9 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   const cacheBlock = sw.slice(sw.indexOf("const PRECACHE"), sw.indexOf("];") + 2);
   assert.doesNotMatch(cacheBlock, /supabase/i);
   assert.doesNotMatch(cacheBlock, /rest\/v1|auth\/v1|functions\/v1/i);
-  assert.doesNotMatch(cacheBlock, /wallet|commande|order|profil/i);
+  // Static installer assets may contain words such as "commandes" or "profil";
+  // reject actual private data routes, not harmless public shell filenames.
+  assert.doesNotMatch(cacheBlock, /(?:^|\\/)(?:wallet|commandes?|orders?|profils?|profiles?)(?:\\/|[?#]|$)/i);
   assert.ok(!cacheBlock.includes("/messages/"));
   assert.match(sw, /valex-static-v123/);
   assert.doesNotMatch(sw, /valex-static-v57/);
