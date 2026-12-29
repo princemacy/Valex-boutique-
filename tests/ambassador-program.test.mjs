@@ -137,7 +137,7 @@ test("Ambassadeur VAlex has a separate install identity and entry point", () => 
   assert.equal(installManifest.short_name, "Ambassadeur");
   assert.equal(installManifest.start_url, "/?va_app=ambassador#/programme-ambassadeur");
   assert.ok(installManifest.icons.some(icon => icon.src === "/ambassador-icon.svg"));
-  assert.match(installPage, /Installer l’application/);
+  assert.match(installPage, /Installer Ambassadeur VAlex/);
   assert.match(installPage, /ambassador\.webmanifest/);
   assert.match(installPage, /ambassador-icon\.svg/);
 });
