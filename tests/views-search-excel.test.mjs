@@ -25,7 +25,7 @@ test("product and standalone-video views are counted as qualified, daily-dedupli
   assert.match(html, /data-share-channel="instagram"/);
   assert.match(html, /data-share-channel="tiktok"/);
   assert.match(html, /navigator\.share\(\{title:shareTitle,text:shareTitle,url:shareUrl\}\)/);
-  assert.match(html, /error\.name='CatalogLoadError'/);
+  assert.match(html, /failure\.name='CatalogLoadError'/);
   assert.match(html, /Le catalogue ne s’est pas chargé/);
   assert.match(html, /data-catalog-retry/);
   assert.match(html, /countContentView\('product',id\)/);
