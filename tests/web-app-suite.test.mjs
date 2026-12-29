@@ -48,6 +48,7 @@ test("les quatre applications réutilisent la même authentification sans mélan
   assert.match(entry, /event === "INITIAL_SESSION"/);
   assert.match(entry, /auth\.getSession/);
   assert.match(entry, /auth\.onAuthStateChange/);
+  assert.match(entry, /DOMContentLoaded/);
   assert.match(entry, /restoreExistingSession/);
   assert.match(entry, /event !== "SIGNED_IN"/);
   assert.match(entry, /data && data\.session/);
