@@ -158,6 +158,31 @@ function scheduleBanner() {
   }, SHOW_DELAY_MS);
 }
 
+export async function installFromSettings() {
+  if (isStandalone()) return { status: "installed" };
+  if (!deferredPrompt) {
+    const ua = String(typeof navigator !== "undefined" ? navigator.userAgent : "");
+    const platform = /iphone|ipad|ipod/i.test(ua) && !/crios|fxios|edgios|opios/i.test(ua)
+      ? "ios"
+      : /android/i.test(ua) ? "android" : "other";
+    return { status: "manual", platform };
+  }
+  const promptEvent = deferredPrompt;
+  deferredPrompt = null;
+  try {
+    // prompt() is called immediately from the Settings button's user gesture.
+    await promptEvent.prompt();
+    const choice = await promptEvent.userChoice;
+    if (choice && choice.outcome === "accepted") {
+      dismiss();
+      return { status: "accepted" };
+    }
+    return { status: "dismissed" };
+  } catch (_) {
+    return { status: "manual", platform: /android/i.test(navigator.userAgent || "") ? "android" : "other" };
+  }
+}
+
 // --- Hors ligne : bandeau visible et blocage des mutations ---------------
 function mountOffline() {
   if (!document.body) return;
@@ -236,7 +261,7 @@ export function boot() {
   });
 }
 
-const api = { boot, getRegistration, isStandalone };
+const api = { boot, getRegistration, isStandalone, installFromSettings };
 
 if (typeof window !== "undefined") {
   window.VAlexPWA = api;
