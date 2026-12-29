@@ -1594,7 +1594,11 @@ async function checkAmbassadorDraftAndValidation(browser) {
 }
 
 function readChatV2Module() {
-  return readFileSync(new URL("../site/chat-v2.js", import.meta.url), "utf8");
+  return readFileSync(new URL("../site/chat-v2.js", import.meta.url), "utf8")
+    .replace(
+      /^import \{ getVAlexDeviceId \} from "\.\/device-id\.mjs";\s*/m,
+      'const getVAlexDeviceId = async () => "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";\n'
+    );
 }
 
 async function checkChatV2ContactSearch(browser) {
@@ -1692,13 +1696,19 @@ async function checkChatV2ContactSearch(browser) {
 
 
 async function checkChatV2ShopThreadCompatibility(browser) {
-  const context = await browser.newContext({ viewport: { width: 360, height: 800 } });
+  const context = await browser.newContext({
+    ignoreHTTPSErrors: true,
+    viewport: { width: 360, height: 800 }
+  });
   const page = await context.newPage();
   const userId = "11111111-1111-4111-8111-111111111111";
   const threadId = "22222222-2222-4222-8222-222222222222";
   try {
+    // Keep the page on a trustworthy HTTPS origin so IndexedDB is available,
+    // then replace only the document body with the isolated Chat V2 fixture.
+    await page.goto(baseUrl + "/404");
     await page.setContent('<!doctype html><html lang="fr"><head><meta charset="utf-8"></head><body></body></html>');
-    await page.evaluate(async ({ moduleSource, userId, threadId }) => {
+    await page.evaluate(async ({ userId, threadId }) => {
       const state = { inserted: [], rpcCalls: [], errors: [], queries: [], removed: false };
       window.__chatV2ShopSmoke = state;
       const values = new Map([["valex_draft_" + threadId, "Bonjour Boutique"]]);
@@ -1782,8 +1792,10 @@ async function checkChatV2ShopThreadCompatibility(browser) {
               { user_id: "33333333-3333-4333-8333-333333333333", role: "owner", display_name: "Boutique Test", username: "boutique" }
             ], error: null };
           }
+          if (name === "chat_register_device") return { data: true, error: null };
           if (name === "chat_receipts") return { data: [], error: null };
           if (name === "chat_touch_presence") return { data: null, error: null };
+          if (name === "chat_confirm_local_read") return { data: 1, error: null };
           if (name === "chat_mark_delivered_until" || name === "chat_mark_read_until") {
             return { data: null, error: { code: "PGRST202", message: "Function not found in the schema cache" } };
           }
@@ -1796,9 +1808,9 @@ async function checkChatV2ShopThreadCompatibility(browser) {
         removeChannel: () => { state.removed = true; }
       };
 
-      const moduleUrl = URL.createObjectURL(new Blob([moduleSource], { type: "text/javascript" }));
-      const M = await import(moduleUrl);
-      URL.revokeObjectURL(moduleUrl);
+      // Import the same-origin production module directly. This exercises
+      // the real device-id.mjs dependency under the real Worker CSP.
+      const M = await import("/chat-v2.js?v=20261228-local-first1");
       const ctx = {
         S: { user: { id: userId }, shop: null },
         sb,
@@ -1817,7 +1829,7 @@ async function checkChatV2ShopThreadCompatibility(browser) {
         render: (markup) => { document.body.innerHTML = markup; }
       };
       await M.openThread(ctx, threadId);
-    }, { moduleSource: readChatV2Module(), userId, threadId });
+    }, { userId, threadId });
 
     await page.locator("#vchat2Input").waitFor({ state: "visible", timeout: 5000 });
     assert.equal(await page.locator("#vchat2Input").inputValue(), "Bonjour Boutique",
@@ -1833,17 +1845,35 @@ async function checkChatV2ShopThreadCompatibility(browser) {
       "les messages existants du fil boutique doivent être lisibles sans les RPC de curseur de la migration complémentaire: " + JSON.stringify(initialDebug));
 
     await page.locator("#vchat2Send").click();
-    await page.waitForFunction(() => window.__chatV2ShopSmoke.inserted.length === 1, null, { timeout: 5000 });
+    await page.waitForFunction(() => {
+      const state = window.__chatV2ShopSmoke;
+      const inserted = state.inserted[0];
+      return !!inserted && state.rpcCalls.some((item) =>
+        item.name === "chat_confirm_local_read" &&
+        Array.isArray(item.args && item.args.p_message_ids) &&
+        item.args.p_message_ids.includes(Number(inserted.id))
+      );
+    }, null, { timeout: 5000 });
     const state = await page.evaluate(() => ({
       inserted: window.__chatV2ShopSmoke.inserted[0],
       errors: window.__chatV2ShopSmoke.errors,
-      markerCalls: window.__chatV2ShopSmoke.rpcCalls.filter((item) => item.name === "chat_mark_read_until" || item.name === "chat_mark_delivered_until").length
+      markerCalls: window.__chatV2ShopSmoke.rpcCalls.filter((item) => item.name === "chat_mark_read_until" || item.name === "chat_mark_delivered_until").length,
+      deviceRegistrationCalls: window.__chatV2ShopSmoke.rpcCalls.filter((item) => item.name === "chat_register_device").length,
+      localReadCalls: window.__chatV2ShopSmoke.rpcCalls.filter((item) => item.name === "chat_confirm_local_read").length,
+      senderLocalReadConfirmed: window.__chatV2ShopSmoke.rpcCalls.some((item) =>
+        item.name === "chat_confirm_local_read" &&
+        Array.isArray(item.args && item.args.p_message_ids) &&
+        item.args.p_message_ids.includes(Number(window.__chatV2ShopSmoke.inserted[0].id))
+      )
     }));
     assert.equal(state.inserted.body, "Bonjour Boutique");
     assert.equal(state.inserted.sender_id, userId);
+    assert.match(state.inserted.sender_device_id, /^[0-9a-f-]{36}$/i);
+    assert.equal(state.deviceRegistrationCalls, 1, "l'appareil doit être enregistré avant de lire ou envoyer des messages");
+    assert.ok(state.senderLocalReadConfirmed, "la copie locale de l'expéditeur doit être confirmée pour le message qu'il vient d'envoyer");
     assert.equal(Object.prototype.hasOwnProperty.call(state.inserted, "client_msg_id"), false,
       "l'insertion doit rester compatible avec le schéma live sans client_msg_id");
-    assert.equal(state.markerCalls, 2, "les RPC optionnelles de curseur sont détectées comme absentes sans bloquer le fil");
+    assert.equal(state.markerCalls, 0, "les anciens curseurs de lecture ne sont plus utilisés : la confirmation est liée à l'appareil");
     assert.deepEqual(state.errors, []);
     assert.equal(await page.locator("#vchat2Input").inputValue(), "",
       "le composeur est vidé après l'envoi réussi");

@@ -10,7 +10,7 @@ test("toutes les pages légales dédiées existent et possèdent un canonical pr
     const html = readFileSync(new URL("infos/" + slug + ".html", root), "utf8");
     assert.match(html, /<!doctype html>/i, slug + " doit être un document HTML");
     assert.match(html, new RegExp("https://" + slug + "\\.valexboutique\\.store/"), slug + " doit avoir son URL canonique");
-    assert.match(html, /Dernière mise à jour : (?:10|20) décembre 2026/);
+    assert.match(html, /Dernière mise à jour : (?:10|20|28) décembre 2026/);
     assert.match(html, /Contacter l’assistance/);
     assert.match(html, /conditions|données|VAlex/i);
   }
@@ -48,4 +48,18 @@ test("les anciens liens de confidentialité et de conditions redirigent vers les
   assert.match(redirect, /cookies\.valexboutique\.store/);
   assert.match(worker, /a-propos\.html[\s\S]*apropos\.valexboutique\.store/);
   assert.match(worker, /defer src="\/legal-redirect\.js"/);
+});
+
+test("la politique explique la conservation temporaire et les limites de Chat V2", () => {
+  const html = readFileSync(new URL("infos/confidentialite.html", root), "utf8");
+  assert.match(html, /Durée spécifique des messages privés Chat V2/);
+  assert.match(html, /60 minutes après la dernière confirmation de lecture/);
+  assert.match(html, /un message qui n’est jamais ouvert peut rester sur le serveur/i);
+  assert.match(html, /identifiant propre à chaque appareil/i);
+  assert.match(html, /chaque appareil destinataire enregistré et actif/i);
+  assert.match(html, /90 derniers jours/i);
+  assert.match(html, /notifications émises après l’activation de cette règle ne contiennent qu’un avis générique/i);
+  assert.match(html, /notifications envoyées avant cette modification peuvent subsister/i);
+  assert.match(html, /sauvegardes techniques du prestataire/i);
+  assert.match(html, /n’est pas encore chiffrée de bout en bout/i);
 });

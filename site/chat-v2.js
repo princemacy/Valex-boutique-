@@ -1,3 +1,5 @@
+import { getVAlexDeviceId } from "./device-id.mjs";
+
 const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024;
 const MESSAGE_PAGE_SIZE = 40;
 
@@ -738,6 +740,13 @@ export async function privacySettings(ctx) {
 export async function openThread(ctx, threadId) {
   const user = ctx.S && ctx.S.user;
   if (!user) { ctx.go("#/compte"); return; }
+  let deviceId = null;
+  let deviceRegistrationAvailable = false;
+  try {
+    deviceId = await getVAlexDeviceId();
+  } catch (error) {
+    console.warn("[VAlex chat v2] identifiant appareil indisponible", error);
+  }
   if (!/^[0-9a-f-]{36}$/i.test(String(threadId || ""))) {
     ctx.render('<div class="card"><div class="empty"><h3>Conversation introuvable</h3></div></div>');
     return;
@@ -753,6 +762,18 @@ export async function openThread(ctx, threadId) {
     ctx.topbar("back", { title: "Conversation" });
     ctx.render('<div class="card"><div class="empty"><h3>Conversation introuvable</h3><p>Seuls les participants autorisés peuvent ouvrir cette conversation.</p></div></div>');
     return;
+  }
+
+  if (deviceId) {
+    const registration = await ctx.sb.rpc("chat_register_device", {
+      p_thread: threadId,
+      p_device_id: deviceId
+    });
+    if (registration.error) {
+      console.warn("[VAlex chat v2] enregistrement de l'appareil indisponible", registration.error);
+    } else {
+      deviceRegistrationAvailable = true;
+    }
   }
 
   const others = members.filter((member) => member.user_id !== user.id);
@@ -855,7 +876,6 @@ export async function openThread(ctx, threadId) {
   let stopped = false;
   let receipts = [];
   let clientMessageIdSupported = null;
-  let messageCursorRpcsAvailable = true;
   let initialLoadAttempt = 0;
   let initialLoadController = null;
   let replyTarget = null;
@@ -869,6 +889,187 @@ export async function openThread(ctx, threadId) {
   let pointerGesture = null;
   let longPressTimer = null;
   let suppressClickUntil = 0;
+  let localReadConfirmationAvailable = deviceRegistrationAvailable;
+  let localDbPromise = null;
+  let visibleReadTimer = null;
+  const localSavedMessageIds = new Set();
+  const localMediaUrls = new Map();
+
+  function openLocalChatDb() {
+    if (localDbPromise) return localDbPromise;
+    localDbPromise = new Promise((resolve, reject) => {
+      if (!window.indexedDB) {
+        reject(new Error("Le stockage local sécurisé n’est pas disponible."));
+        return;
+      }
+      const request = window.indexedDB.open("valex-chat-local-v1", 2);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains("messages")) {
+          const store = db.createObjectStore("messages", { keyPath: "key" });
+          store.createIndex("user_thread", ["user_id", "thread_id"], { unique: false });
+        }
+        if (!db.objectStoreNames.contains("media")) {
+          db.createObjectStore("media", { keyPath: "key" });
+        }
+        if (!db.objectStoreNames.contains("settings")) {
+          db.createObjectStore("settings", { keyPath: "key" });
+        }
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error("Ouverture du stockage local impossible."));
+      request.onblocked = () => reject(new Error("Le stockage local est déjà ouvert dans un autre onglet."));
+    });
+    return localDbPromise;
+  }
+
+  function localCacheKey(messageId) {
+    return user.id + ":" + threadId + ":" + String(messageId);
+  }
+
+  function idbRequest(request) {
+    return new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error("Lecture locale impossible."));
+    });
+  }
+
+  function idbTransaction(transaction) {
+    return new Promise((resolve, reject) => {
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error || new Error("Écriture locale impossible."));
+      transaction.onabort = () => reject(transaction.error || new Error("Écriture locale annulée."));
+    });
+  }
+
+  async function getLocalMessage(messageId) {
+    const db = await openLocalChatDb();
+    const tx = db.transaction("messages", "readonly");
+    const row = await idbRequest(tx.objectStore("messages").get(localCacheKey(messageId)));
+    return row || null;
+  }
+
+  async function getLocalMediaBlob(messageId) {
+    const db = await openLocalChatDb();
+    const tx = db.transaction("media", "readonly");
+    const record = await idbRequest(tx.objectStore("media").get(localCacheKey(messageId)));
+    return record && record.blob instanceof Blob ? record.blob : null;
+  }
+
+  async function loadCachedMessages(beforeId = null, limit = MESSAGE_PAGE_SIZE) {
+    try {
+      const db = await openLocalChatDb();
+      const tx = db.transaction("messages", "readonly");
+      const result = await idbRequest(tx.objectStore("messages").index("user_thread")
+        .getAll(IDBKeyRange.only([user.id, threadId])));
+      return (result || [])
+        .map((entry) => entry.message)
+        .filter((message) => message && (beforeId === null || Number(message.id) < Number(beforeId)))
+        .sort((a, b) => Number(a.id) - Number(b.id))
+        .slice(-limit);
+    } catch (error) {
+      console.warn("[VAlex chat v2] historique local indisponible", error);
+      return [];
+    }
+  }
+
+  async function persistRowsLocally(rows) {
+    const saved = [];
+    for (const message of rows || []) {
+      if (!message || !message.id) continue;
+      try {
+        const key = localCacheKey(message.id);
+        const existing = await getLocalMessage(message.id);
+        const existingMedia = existing && message.attachment_path
+          ? await getLocalMediaBlob(message.id)
+          : null;
+
+        let mediaBlob = existingMedia;
+        if (message.attachment_path && !existingMedia) {
+          const bucket = message.attachment_bucket || "chat-media";
+          const downloaded = await ctx.sb.storage.from(bucket).download(message.attachment_path);
+          if (downloaded.error || !downloaded.data) {
+            throw downloaded.error || new Error("Média indisponible pour l’enregistrement local.");
+          }
+          mediaBlob = downloaded.data;
+        }
+
+        const db = await openLocalChatDb();
+        const tx = db.transaction(["messages", "media"], "readwrite");
+        tx.objectStore("messages").put({
+          key,
+          user_id: user.id,
+          thread_id: threadId,
+          message_id: Number(message.id),
+          message
+        });
+        if (mediaBlob) {
+          tx.objectStore("media").put({
+            key,
+            user_id: user.id,
+            thread_id: threadId,
+            message_id: Number(message.id),
+            blob: mediaBlob,
+            mime: message.attachment_mime || mediaBlob.type || ""
+          });
+        } else if (!message.attachment_path) {
+          tx.objectStore("media").delete(key);
+        }
+        await idbTransaction(tx);
+        saved.push(Number(message.id));
+      } catch (error) {
+        // Do not send a read confirmation for a message whose content/media
+        // was not durably written to this device's local database.
+        console.warn("[VAlex chat v2] message non enregistré localement", Number(message.id), error);
+      }
+    }
+
+    saved.forEach((id) => localSavedMessageIds.add(String(id)));
+    try {
+      if (navigator.storage && typeof navigator.storage.persist === "function") {
+        await navigator.storage.persist();
+      }
+    } catch (_) {}
+    return saved;
+  }
+
+  async function confirmLocallySavedMessages(ids) {
+    if (!localReadConfirmationAvailable || !ids || !ids.length) return;
+    const unique = Array.from(new Set(ids.map(Number).filter((id) =>
+      Number.isSafeInteger(id) && localSavedMessageIds.has(String(id))
+    )));
+    if (!unique.length) return;
+    try {
+      const result = await ctx.sb.rpc("chat_confirm_local_read", {
+        p_thread: threadId,
+        p_message_ids: unique,
+        p_device_id: deviceId
+      });
+      if (result.error) {
+        const code = String(result.error.code || "");
+        const message = String(result.error.message || "");
+        if (code === "PGRST202" || code === "42883" ||
+            (/chat_confirm_local_read/i.test(message) && /(function|rpc|schema cache|does not exist|not found)/i.test(message))) {
+          localReadConfirmationAvailable = false;
+        }
+        console.warn("[VAlex chat v2] confirmation locale non transmise", result.error);
+        return;
+      }
+      await refreshReceipts();
+    } catch (error) {
+      console.warn("[VAlex chat v2] confirmation locale", error);
+    }
+  }
+
+  async function localMediaUrl(messageId) {
+    const key = String(messageId);
+    if (localMediaUrls.has(key)) return localMediaUrls.get(key);
+    const blob = await getLocalMediaBlob(messageId);
+    if (!blob) return "";
+    const url = URL.createObjectURL(blob);
+    localMediaUrls.set(key, url);
+    return url;
+  }
 
   async function supportsClientMessageId() {
     if (clientMessageIdSupported !== null) return clientMessageIdSupported;
@@ -1025,13 +1226,23 @@ export async function openThread(ctx, threadId) {
       await loadHiddenMessageIds(ids);
       ids.filter((id) => hiddenMessageIds.has(id))
         .forEach((id) => replyPreviewMap.set(id, { id, hidden: true }));
-      const visibleIds = ids.filter((id) => !hiddenMessageIds.has(id));
+      let visibleIds = ids.filter((id) => !hiddenMessageIds.has(id));
       if (!visibleIds.length) return;
-      const result = await ctx.sb.from("chat_messages")
-        .select("id,thread_id,sender_id,kind,body,deleted_at,created_at")
-        .eq("thread_id", threadId).in("id", visibleIds);
-      if (result.error) throw result.error;
-      (result.data || []).forEach((message) => replyPreviewMap.set(String(message.id), message));
+      const localRows = await loadCachedMessages(null, 10000);
+      localRows.forEach((message) => {
+        const id = String(message.id);
+        if (visibleIds.includes(id) && !replyPreviewMap.has(id)) {
+          replyPreviewMap.set(id, message);
+        }
+      });
+      visibleIds = visibleIds.filter((id) => !replyPreviewMap.has(id));
+      if (visibleIds.length) {
+        const result = await ctx.sb.from("chat_messages")
+          .select("id,thread_id,sender_id,kind,body,deleted_at,created_at")
+          .eq("thread_id", threadId).in("id", visibleIds);
+        if (result.error) throw result.error;
+        (result.data || []).forEach((message) => replyPreviewMap.set(String(message.id), message));
+      }
       visibleIds.forEach((id) => {
         if (!replyPreviewMap.has(id)) replyPreviewMap.set(id, { id, unavailable: true });
       });
@@ -1538,20 +1749,24 @@ export async function openThread(ctx, threadId) {
   async function attachmentMarkup(message) {
     if (!message.attachment_path) return "";
     try {
-      const bucket = message.attachment_bucket || "chat-media";
-      const { data, error } = await ctx.sb.storage.from(bucket).createSignedUrl(message.attachment_path, 600);
-      if (error || !data || !data.signedUrl) return '<small class="vchat2-attachment-missing">Pièce jointe indisponible</small>';
-      const url = escapeAttr(ctx, data.signedUrl);
+      let url = await localMediaUrl(message.id);
+      if (!url) {
+        const bucket = message.attachment_bucket || "chat-media";
+        const { data, error } = await ctx.sb.storage.from(bucket).createSignedUrl(message.attachment_path, 600);
+        if (error || !data || !data.signedUrl) return '<small class="vchat2-attachment-missing">Pièce jointe indisponible</small>';
+        url = data.signedUrl;
+      }
+      const safeUrl = escapeAttr(ctx, url);
       if (message.kind === "image") {
-        return '<a class="vchat2-image-open" href="' + url + '" target="_blank" rel="noopener"><img src="' + url + '" alt="Photo jointe" loading="lazy"></a>';
+        return '<a class="vchat2-image-open" href="' + safeUrl + '" target="_blank" rel="noopener"><img src="' + safeUrl + '" alt="Photo jointe" loading="lazy"></a>';
       }
       if (message.kind === "video") {
-        return '<video class="vchat2-video" controls playsinline preload="metadata" src="' + url + '"></video>';
+        return '<video class="vchat2-video" controls playsinline preload="metadata" src="' + safeUrl + '"></video>';
       }
       if (message.kind === "voice") {
-        return '<audio class="vchat2-audio" controls preload="metadata" src="' + url + '"></audio>';
+        return '<audio class="vchat2-audio" controls preload="metadata" src="' + safeUrl + '"></audio>';
       }
-      return '<a class="vchat2-download" href="' + url + '" target="_blank" rel="noopener">Télécharger la pièce jointe</a>';
+      return '<a class="vchat2-download" href="' + safeUrl + '" target="_blank" rel="noopener">Télécharger la pièce jointe</a>';
     } catch (_) {
       return '<small class="vchat2-attachment-missing">Pièce jointe indisponible</small>';
     }
@@ -1583,6 +1798,12 @@ export async function openThread(ctx, threadId) {
     const known = new Set(messages.map((message) => String(message.id)));
     const fresh = visibleRows.filter((message) => !known.has(String(message.id)));
     if (!fresh.length) return;
+
+    await persistRowsLocally(fresh);
+    const senderCopies = fresh
+      .filter((message) => message.sender_id === user.id && localSavedMessageIds.has(String(message.id)))
+      .map((message) => Number(message.id));
+    if (senderCopies.length) await confirmLocallySavedMessages(senderCopies);
     await ensureReplyPreviews(fresh);
     const html = [];
     for (const message of fresh) html.push(await messageMarkup(message));
@@ -1600,40 +1821,31 @@ export async function openThread(ctx, threadId) {
     applyMessageDecorations();
     await refreshReactions();
     if (!prepend) box.scrollTop = box.scrollHeight;
+    await markVisibleMessages();
     void refreshFirstContactState().catch((error) => console.warn("[VAlex chat v2] état du premier contact", error));
   }
 
   async function markVisibleMessages() {
-    if (!messages.length || document.visibilityState === "hidden" || !messageCursorRpcsAvailable) return;
-    const visibleId = Number(messages[messages.length - 1].id);
-    if (!visibleId) return;
-    try {
-      const results = await Promise.all([
-        ctx.sb.rpc("chat_mark_delivered_until", { p_thread: threadId, p_message_id: visibleId }),
-        ctx.sb.rpc("chat_mark_read_until", { p_thread: threadId, p_message_id: visibleId })
-      ]);
-      const missingRpc = results.some((result) => {
-        if (!result || !result.error) return false;
-        const code = String(result.error.code || "");
-        const message = String(result.error.message || "");
-        return code === "PGRST202" || code === "42883" ||
-          (/(chat_mark_delivered_until|chat_mark_read_until)/i.test(message) &&
-           /(function|rpc|schema cache|does not exist|not found)/i.test(message));
-      });
-      if (missingRpc) {
-        // The optional receipts migration may not be applied yet. Keep the thread readable.
-        messageCursorRpcsAvailable = false;
-        console.info("[VAlex chat v2] RPC de lecture/livraison absentes; le fil reste lisible.");
-        return;
-      }
-      if (results.some((result) => result && result.error)) {
-        console.warn("[VAlex chat v2] accusés de lecture/livraison indisponibles", results.filter((result) => result && result.error));
-        return;
-      }
-      await refreshReceipts();
-    } catch (error) {
-      console.warn("[VAlex chat v2] accusés de lecture/livraison", error);
-    }
+    if (!messages.length || document.visibilityState === "hidden" ||
+        !localReadConfirmationAvailable || !box || !box.isConnected) return;
+    const bounds = box.getBoundingClientRect();
+    const ids = Array.from(box.querySelectorAll(".vchat2-message"))
+      .filter((article) => {
+        const rect = article.getBoundingClientRect();
+        return rect.bottom > bounds.top && rect.top < bounds.bottom &&
+          rect.right > bounds.left && rect.left < bounds.right;
+      })
+      .map((article) => Number(article.dataset.messageId))
+      .filter((id) => Number.isSafeInteger(id) && localSavedMessageIds.has(String(id)));
+    await confirmLocallySavedMessages(ids);
+  }
+
+  function onMessageListScroll() {
+    if (visibleReadTimer) window.clearTimeout(visibleReadTimer);
+    visibleReadTimer = window.setTimeout(() => {
+      visibleReadTimer = null;
+      void markVisibleMessages();
+    }, 140);
   }
 
   async function loadInitial() {
@@ -1659,7 +1871,13 @@ export async function openThread(ctx, threadId) {
       if (result.error) throw result.error;
       if (attempt !== initialLoadAttempt || stopped || !box.isConnected) return;
 
-      const rawRows = (result.data || []).slice().reverse();
+      const serverRows = (result.data || []).slice().reverse();
+      const localRows = await loadCachedMessages(null, MESSAGE_PAGE_SIZE);
+      const mergedRows = new Map();
+      localRows.concat(serverRows).forEach((row) => mergedRows.set(String(row.id), row));
+      const rawRows = Array.from(mergedRows.values())
+        .sort((a, b) => Number(a.id) - Number(b.id))
+        .slice(-MESSAGE_PAGE_SIZE);
       box.innerHTML = "";
       messages = [];
       lastId = 0;
@@ -1726,11 +1944,18 @@ export async function openThread(ctx, threadId) {
       const result = await ctx.sb.from("chat_messages").select("*")
         .eq("thread_id", threadId).lt("id", firstId).order("id", { ascending: false }).limit(MESSAGE_PAGE_SIZE);
       if (result.error) throw result.error;
-      const rawRows = (result.data || []).slice().reverse();
+      const serverRows = (result.data || []).slice().reverse();
+      const localRows = await loadCachedMessages(firstId, MESSAGE_PAGE_SIZE);
+      const mergedRows = new Map();
+      localRows.concat(serverRows).forEach((row) => mergedRows.set(String(row.id), row));
+      const rawRows = Array.from(mergedRows.values())
+        .sort((a, b) => Number(a.id) - Number(b.id))
+        .slice(-MESSAGE_PAGE_SIZE);
       await appendMessages(rawRows, true);
       if (rawRows.length) firstId = Math.min(firstId || Number(rawRows[0].id), Number(rawRows[0].id));
       box.scrollTop = box.scrollHeight - oldHeight;
       document.getElementById("vchat2OlderRow").hidden = rawRows.length < MESSAGE_PAGE_SIZE;
+      await markVisibleMessages();
     } catch (error) {
       ctx.fail(error, "Historique des messages");
     } finally {
@@ -1750,6 +1975,11 @@ export async function openThread(ctx, threadId) {
     document.body.classList.remove("inchat");
     if (longPressTimer) window.clearTimeout(longPressTimer);
     longPressTimer = null;
+    if (visibleReadTimer) window.clearTimeout(visibleReadTimer);
+    visibleReadTimer = null;
+    if (box) box.removeEventListener("scroll", onMessageListScroll);
+    localMediaUrls.forEach((url) => URL.revokeObjectURL(url));
+    localMediaUrls.clear();
     closeMessageMenu();
     if (forwardOverlayNode) forwardOverlayNode.hidden = true;
     window.removeEventListener("hashchange", stop);
@@ -1788,6 +2018,7 @@ export async function openThread(ctx, threadId) {
   document.addEventListener("pointerdown", onDocumentPointerDown);
   document.addEventListener("keydown", onMessageMenuKeydown);
   box.addEventListener("click", onMessageBoxClick);
+  box.addEventListener("scroll", onMessageListScroll, { passive: true });
   box.addEventListener("pointerdown", onMessagePointerDown);
   box.addEventListener("pointermove", onMessagePointerMove);
   box.addEventListener("pointerup", onMessagePointerUp);
@@ -1913,6 +2144,10 @@ export async function openThread(ctx, threadId) {
     const file = (fileInput.files && fileInput.files[0]) || recordedFile;
     if (!text && !file) return;
     if (blocked || waitingForReply) return;
+    if (!deviceId || !deviceRegistrationAvailable) {
+      fileNote.textContent = "Cet appareil ne peut pas être enregistré pour conserver les messages localement. Réouvrez la conversation ou vérifiez le stockage de ce navigateur.";
+      return;
+    }
     if (text.length > 4000) { fileNote.textContent = "Le message dépasse 4 000 caractères."; return; }
     const kind = file ? messageKind(file) : "text";
     if (file && (!kind || file.size > MAX_ATTACHMENT_BYTES)) {
@@ -1956,6 +2191,7 @@ export async function openThread(ctx, threadId) {
       const row = {
         thread_id: threadId,
         sender_id: user.id,
+        sender_device_id: deviceId,
         kind,
         body: text,
         attachment_bucket: file ? "chat-media" : null,
@@ -1966,6 +2202,7 @@ export async function openThread(ctx, threadId) {
       if (replyTarget && !hiddenMessageIds.has(String(replyTarget.id))) row.reply_to = Number(replyTarget.id);
       if (clientMessageId) row.client_msg_id = clientMessageId;
       const inserted = await ctx.sb.from("chat_messages").insert(row).select("*").single();
+      let committedMessage = inserted.data || null;
       if (inserted.error) {
         if (!clientMessageId) throw inserted.error;
         // A timeout may occur after the database has committed. Resolve the
@@ -1973,10 +2210,19 @@ export async function openThread(ctx, threadId) {
         const duplicate = await ctx.sb.from("chat_messages").select("*")
           .eq("thread_id", threadId).eq("sender_id", user.id).eq("client_msg_id", clientMessageId).maybeSingle();
         if (duplicate.error || !duplicate.data) throw inserted.error;
+        committedMessage = duplicate.data;
         if (uploadedPath && duplicate.data.attachment_path !== uploadedPath) {
           fireAndForget(() => ctx.sb.storage.from("chat-media").remove([uploadedPath]), "nettoyage de pièce jointe en double");
           uploadedPath = null;
         }
+      }
+
+      // Persist the sender's own copy directly from the committed row before
+      // completing the send. This acknowledgement must not depend on a later
+      // realtime/polling refresh to happen to include the sender's message.
+      if (committedMessage) {
+        const senderSavedIds = await persistRowsLocally([committedMessage]);
+        if (senderSavedIds.length) await confirmLocallySavedMessages(senderSavedIds);
       }
 
       if (clientMessageId) sessionStorage.removeItem(pendingKey);

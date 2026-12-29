@@ -9,6 +9,7 @@
 // cle privee reste exclusivement dans les secrets du serveur d'envoi.
 
 import { getRegistration as pwaRegistration } from "./pwa.js";
+import { getVAlexDeviceId } from "./device-id.mjs";
 import {
   isValidPushKind,
   maskEndpoint,
@@ -57,6 +58,22 @@ async function readVapidKey(client) {
   if (error) throw new PushError("configuration_illisible", error.message);
   const value = typeof data?.value === "string" ? data.value.trim() : "";
   return value || null;
+}
+
+async function registerPushDevice(client, subscription) {
+  const deviceId = await getVAlexDeviceId();
+  const payload = subscriptionPayload(subscription);
+  const { error } = await client.rpc("push_subscribe", {
+    p_endpoint: payload.endpoint,
+    p_p256dh: payload.p256dh,
+    p_auth: payload.auth,
+    p_user_agent: String(navigator.userAgent || "").slice(0, 300) || null,
+    p_device_id: deviceId,
+  });
+  if (error) {
+    throw new PushError("appareil_non_enregistre", "Cet appareil ne peut pas être associé à votre compte VAlex.");
+  }
+  return deviceId;
 }
 
 async function serverSubscriptionStatus(client, subscription) {
@@ -137,6 +154,12 @@ export async function state() {
         client &&
         await serverSubscriptionStatus(client, localSubscription) === "active"
       );
+      if (subscribed && localSubscription && client) {
+        // Synchronize the installation identifier for existing subscriptions too.
+        await registerPushDevice(client, localSubscription).catch((error) => {
+          console.warn("[VAlex push] synchronisation de l'appareil", error);
+        });
+      }
     } catch (_) {
       subscribed = false;
     }
@@ -217,13 +240,10 @@ export async function enable() {
   }
 
   const payload = subscriptionPayload(subscription);
-  const { data, error } = await client.rpc("push_subscribe", {
-    p_endpoint: payload.endpoint,
-    p_p256dh: payload.p256dh,
-    p_auth: payload.auth,
-    p_user_agent: String(navigator.userAgent || "").slice(0, 300) || null,
-  });
-  if (error) {
+  let data;
+  try {
+    data = await registerPushDevice(client, subscription);
+  } catch (error) {
     throw new PushError("enregistrement_refuse", error.message);
   }
 
