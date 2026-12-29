@@ -8,13 +8,17 @@ const manifest = read("android/ambassador/app/src/main/AndroidManifest.xml");
 const activity = read("android/ambassador/app/src/main/java/store/valexboutique/ambassador/MainActivity.java");
 const workflow = read(".github/workflows/build-ambassador-android.yml");
 const page = read("site/applications-install.html");
+const index = read("site/index.html");
+const appEntry = read("site/android-app-entry.js");
+const serviceWorker = read("site/sw.js");
+const publicWorker = read("site/_worker.js");
 
 test("the VAlex Android suite defines four independently installable packages and routes", () => {
   const apps = [
-    ["store.valexboutique.app", "https://valexboutique.store/"],
-    ["store.valexboutique.ambassador", "https://valexboutique.store/#/programme-ambassadeur"],
-    ["store.valexboutique.orders", "https://valexboutique.store/#/commandes"],
-    ["store.valexboutique.management", "https://valexboutique.store/#/tableau-de-bord"],
+    ["store.valexboutique.app", "https://valexboutique.store/?va_app=valex#/"],
+    ["store.valexboutique.ambassador", "https://valexboutique.store/?va_app=ambassador#/programme-ambassadeur"],
+    ["store.valexboutique.orders", "https://valexboutique.store/?va_app=orders#/commandes"],
+    ["store.valexboutique.management", "https://valexboutique.store/?va_app=management#/tableau-de-bord"],
   ];
 
   for (const [packageId, startUrl] of apps) {
@@ -27,6 +31,25 @@ test("the VAlex Android suite defines four independently installable packages an
   assert.match(gradle, /create\("ambassador"\)/);
   assert.match(gradle, /create\("orders"\)/);
   assert.match(gradle, /create\("management"\)/);
+});
+
+test("each Android app returns to its own screen after the first VAlex login", () => {
+  for (const entry of ["valex", "ambassador", "orders", "management"]) {
+    assert.ok(gradle.includes(`va_app=${entry}`), `Entrée Android absente : ${entry}`);
+    assert.match(appEntry, new RegExp(entry + ':'));
+  }
+  assert.match(index, /android-app-entry\.js\?v=20261229-route-restore1/);
+  assert.ok(
+    index.indexOf("android-app-entry.js") < index.indexOf("<script>\\n(function(){"),
+    "the route restoration handler must be loaded before the application router",
+  );
+  assert.match(appEntry, /hashchange/);
+  assert.match(appEntry, /localStorage\.removeItem\(key\)/);
+  assert.match(appEntry, /location\.hash = target/);
+  assert.match(serviceWorker, /valex-static-v122/);
+  assert.match(serviceWorker, /android-app-entry\.js/);
+  assert.match(publicWorker, /valex-static-v122/);
+  assert.match(publicWorker, /android-app-entry\.js/);
 });
 
 test("Android app names and launcher icons are distinct by flavor", () => {
