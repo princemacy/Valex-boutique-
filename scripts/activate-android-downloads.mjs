@@ -48,6 +48,14 @@ if (html.includes(pendingNotice)) {
 } else if (!html.includes(readyNotice)) {
   throw new Error("Le texte de disponibilité des applications est introuvable.");
 }
+const pendingFooter = "VAlex Boutique — applications Android gratuites. Les téléchargements seront activés après compilation réussie et mise en ligne publique des fichiers.";
+const readyFooter = "VAlex Boutique — applications Android gratuites. Les quatre APK de test sont hébergés publiquement sur ce site.";
+if (html.includes(pendingFooter)) {
+  html = html.replace(pendingFooter, readyFooter);
+} else if (!html.includes(readyFooter)) {
+  throw new Error("Le pied de page des applications Android est introuvable.");
+}
+
 if (html.includes('aria-disabled="true"')) {
   throw new Error("Un bouton de téléchargement est encore désactivé après la génération des quatre APK.");
 }
