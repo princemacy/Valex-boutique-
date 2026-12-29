@@ -17,6 +17,17 @@ test("product and standalone-video views are counted as qualified, daily-dedupli
   assert.match(migration, /interval '10 minutes'/);
   assert.match(migration, /FROM public\.catalog_products cp/);
   assert.match(html, /PRODUCT_CARD_VIEW_IO/);
+  assert.match(html, /PRODUCT_CARD_VIEW_DELAY_MS=650/);
+  assert.match(html, /PRODUCT_CARD_VIEW_THRESHOLD=\.35/);
+  assert.match(html, /function productCardVisibleRatio\(card\)/);
+  assert.match(html, /data-share-channel="whatsapp"/);
+  assert.match(html, /data-share-channel="facebook"/);
+  assert.match(html, /data-share-channel="instagram"/);
+  assert.match(html, /data-share-channel="tiktok"/);
+  assert.match(html, /navigator\.share\(\{title:shareTitle,text:shareTitle,url:shareUrl\}\)/);
+  assert.match(html, /failure\.name='CatalogLoadError'/);
+  assert.match(html, /Le catalogue ne s’est pas chargé/);
+  assert.match(html, /data-catalog-retry/);
   assert.match(html, /countContentView\('product',id\)/);
   assert.match(html, /state\.watchMs>=2200/);
   assert.match(html, /countContentView\('video',id\)/);
@@ -123,5 +134,5 @@ test("catalog v2 supports prefix search, AI tags, delivery filters and expanded 
   assert.match(publish, /selected_category_label/);
   assert.match(ai, /search_tags/);
   assert.match(ai, /N'ajoute jamais une marque/);
-  assert.match(sw, /valex-static-v121/);
+  assert.match(sw, /valex-static-v123/);
 });
