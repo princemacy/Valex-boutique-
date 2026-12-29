@@ -128,7 +128,7 @@ export async function loadQueue({ limit = 100 } = {}) {
   const paths = rows.map((x) => x.image_path).filter(Boolean);
   if (paths.length) {
     const { data: staged } = await client().from("media_assets")
-      .select("id,storage_path").eq("bucket", "media-staging").in("storage_path", paths.map((p) => String(p).replace(/^product-images\//, "")));
+      .select("id,storage_path").in("bucket", ["media-staging", "product-images"]).in("storage_path", paths.map((p) => String(p).replace(/^product-images\//, "")));
     const byPath = new Map();
     for (const item of staged || []) {
       const { data: preview } = await client().functions.invoke("valex-media-moderation", {
@@ -153,22 +153,80 @@ export async function loadReviewed({ limit = 30 } = {}) {
   return withShopNames(data);
 }
 
+async function reviewMediaAsset(assetId, status, note, campaignId = null) {
+  const { data: review, error: reviewError } = await client().functions.invoke("valex-media-moderation", {
+    body: { action: "review", assetId, status, note: note ?? null, ...(campaignId ? { campaignId } : {}) },
+  });
+  if (reviewError) {
+    let detail = reviewError.message || "La validation du visuel publicitaire a échoué.";
+    const response = reviewError.context;
+    if (response && typeof response.clone === "function") {
+      try {
+        const payload = await response.clone().json();
+        if (payload && payload.error) detail = String(payload.error);
+      } catch (_) {}
+    }
+    throw new Error(errorText(new Error(detail)));
+  }
+  if (review?.error) throw new Error(errorText(new Error(review.error)));
+  return review;
+}
+
 export async function moderate(campaignId, status, note = null) {
-  const { data: campaign, error: readError } = await client().from("ad_campaigns")
-    .select("image_path").eq("id", campaignId).maybeSingle();
+  const sb = client();
+  const { data: campaign, error: readError } = await sb.from("ad_campaigns")
+    .select("image_path,paid_from_wallet").eq("id", campaignId).maybeSingle();
   if (readError) throw new Error(errorText(readError));
+
+  let assetId = null;
   if (campaign?.image_path) {
     const storagePath = String(campaign.image_path).replace(/^product-images\//, "");
-    const { data: asset } = await client().from("media_assets").select("id")
-      .eq("bucket", "media-staging").eq("storage_path", storagePath).maybeSingle();
-    if (asset?.id) {
-      const { data: review, error: reviewError } = await client().functions.invoke("valex-media-moderation", {
-        body: { action: "review", assetId: asset.id, status, note: note ?? null },
-      });
-      if (reviewError || review?.error) throw new Error(errorText(reviewError || new Error(review?.error)));
-    }
+    const { data: asset, error: assetError } = await sb.from("media_assets").select("id")
+      .in("bucket", ["media-staging", "product-images"]).eq("storage_path", storagePath).maybeSingle();
+    if (assetError) throw new Error(errorText(assetError));
+    assetId = asset?.id || null;
   }
-  const { data, error } = await client().rpc("ad_moderate", {
+
+  // A wallet refund and campaign rejection are committed together by the SQL
+  // function. Never delete the only image before that financial transaction succeeds.
+  if (status === "rejected") {
+    const { data, error } = await sb.rpc("ad_moderate", {
+      p_campaign: campaignId,
+      p_status: status,
+      p_note: note ?? null,
+    });
+    if (error) throw new Error(errorText(error));
+    if (data !== "rejected") {
+      throw new Error("Le serveur n’a pas confirmé le refus. Le visuel n’a pas été supprimé.");
+    }
+
+    let mediaReview = null;
+    if (assetId) {
+      try {
+        mediaReview = await reviewMediaAsset(assetId, status, note, campaignId);
+      } catch (cleanupError) {
+        const financialResult = campaign?.paid_from_wallet
+          ? "Le refus est enregistré et le remboursement au portefeuille est confirmé."
+          : "Le refus est enregistré.";
+        throw new Error(
+          financialResult +
+          " Le nettoyage du visuel a toutefois échoué : " +
+          String(cleanupError?.message || "Erreur inconnue") +
+          " La campagne reste refusée et n'est plus diffusée ; une reprise technique du nettoyage est nécessaire.",
+        );
+      }
+    }
+    if (mediaReview?.mediaRetainedForOtherCampaigns || mediaReview?.mediaRetainedForProduct) {
+      return { status: data, mediaRetained: true };
+    }
+    return data;
+  }
+
+  // Approval keeps the opposite order: verify/decode and publish the media
+  // first, then let SQL independently enforce the 1200x675 metadata check.
+  if (assetId) await reviewMediaAsset(assetId, status, note, campaignId);
+
+  const { data, error } = await sb.rpc("ad_moderate", {
     p_campaign: campaignId,
     p_status: status,
     p_note: note ?? null,
@@ -199,6 +257,12 @@ export function errorText(error) {
   }
   if (/ne peut pas etre rejetee/i.test(m)) {
     return "Une publicité active ne peut pas être refusée.";
+  }
+  if (/ad_image_must_be_1200x675/i.test(m)) {
+    return "Image refusée : le visuel doit être recadré en 1200 × 675 pixels (16:9) avant approbation.";
+  }
+  if (/ad_image_storage_invalid|ad_image_size_invalid|ad_image_decode_failed/i.test(m)) {
+    return "Image publicitaire invalide. Déposez à nouveau un fichier JPG via le formulaire VAlex.";
   }
   return m || "La décision publicitaire a échoué.";
 }
