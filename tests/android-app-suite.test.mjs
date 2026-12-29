@@ -85,6 +85,20 @@ test("camera and microphone requests are granted only for the secure VAlex origi
   assert.match(activity, /request\.deny\(\)/);
 });
 
+test("the Worker serves only the four APKs with Android download headers", () => {
+  assert.match(publicWorker, /u\.pathname\.startsWith\("\/downloads\/"\)/);
+  assert.match(publicWorker, /application\/vnd\.android\.package-archive/);
+  assert.match(publicWorker, /content-disposition/);
+  assert.match(publicWorker, /publicApks\.has\(filename\)/);
+  assert.match(publicWorker, /req\.method !== "GET" && req\.method !== "HEAD"/);
+  for (const filename of [
+    "valex-android-test.apk",
+    "ambassadeur-valex-android-test.apk",
+    "commandes-valex-android-test.apk",
+    "gestion-valex-android-test.apk",
+  ]) assert.ok(publicWorker.includes(filename), `APK Worker absent : ${filename}`);
+});
+
 test("the app suite never exposes the private QG route or embeds payment SDKs", () => {
   assert.doesNotMatch(gradle, /#\/qg|qg\.valexboutique\.store/i);
   assert.doesNotMatch(activity, /qg\.valexboutique\.store/i);
