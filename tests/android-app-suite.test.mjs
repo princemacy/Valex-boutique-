@@ -1,0 +1,105 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+const gradle = read("android/ambassador/app/build.gradle.kts");
+const manifest = read("android/ambassador/app/src/main/AndroidManifest.xml");
+const activity = read("android/ambassador/app/src/main/java/store/valexboutique/ambassador/MainActivity.java");
+const workflow = read(".github/workflows/build-ambassador-android.yml");
+const page = read("site/applications-install.html");
+
+test("the VAlex Android suite defines four independently installable packages and routes", () => {
+  const apps = [
+    ["store.valexboutique.app", "https://valexboutique.store/"],
+    ["store.valexboutique.ambassador", "https://valexboutique.store/#/programme-ambassadeur"],
+    ["store.valexboutique.orders", "https://valexboutique.store/#/commandes"],
+    ["store.valexboutique.management", "https://valexboutique.store/#/tableau-de-bord"],
+  ];
+
+  for (const [packageId, startUrl] of apps) {
+    assert.ok(gradle.includes(`applicationId = "${packageId}"`), `Package absent : ${packageId}`);
+    assert.ok(gradle.includes(startUrl), `Point d’entrée absent : ${startUrl}`);
+  }
+
+  assert.match(gradle, /applicationIdSuffix = "\.debug"/);
+  assert.match(gradle, /create\("valex"\)/);
+  assert.match(gradle, /create\("ambassador"\)/);
+  assert.match(gradle, /create\("orders"\)/);
+  assert.match(gradle, /create\("management"\)/);
+});
+
+test("Android app names and launcher icons are distinct by flavor", () => {
+  for (const flavor of ["valex", "orders", "management"]) {
+    assert.match(read(`android/ambassador/app/src/${flavor}/res/values/strings.xml`), /<string name="app_name">/);
+    assert.match(read(`android/ambassador/app/src/${flavor}/res/drawable/ic_ambassador.xml`), /<vector/);
+  }
+  assert.match(read("android/ambassador/app/src/main/res/values/strings.xml"), /Ambassadeur VAlex/);
+  assert.match(manifest, /android:icon="@drawable\/ic_ambassador"/);
+});
+
+test("the shared Android shell supports uploads while keeping local-file and mixed-content access closed", () => {
+  assert.match(activity, /setAllowFileAccess\(false\)/);
+  assert.match(activity, /setAllowFileAccessFromFileURLs\(false\)/);
+  assert.match(activity, /setAllowUniversalAccessFromFileURLs\(false\)/);
+  assert.match(activity, /MIXED_CONTENT_NEVER_ALLOW/);
+  assert.match(activity, /onShowFileChooser/);
+  assert.match(activity, /FileChooserParams\.parseResult/);
+  assert.match(activity, /setAcceptThirdPartyCookies\(webView, false\)/);
+  assert.match(activity, /BuildConfig\.START_URL/);
+});
+
+test("camera and microphone requests are granted only for the secure VAlex origin", () => {
+  assert.match(manifest, /android\.permission\.CAMERA/);
+  assert.match(manifest, /android\.permission\.RECORD_AUDIO/);
+  assert.match(activity, /onPermissionRequest\(PermissionRequest request\)/);
+  assert.match(activity, /isValexHost\(/);
+  assert.match(activity, /request\.grant\(request\.getResources\(\)\)/);
+  assert.match(activity, /request\.deny\(\)/);
+});
+
+test("the app suite never exposes the private QG route or embeds payment SDKs", () => {
+  assert.doesNotMatch(gradle, /#\/qg|qg\.valexboutique\.store/i);
+  assert.doesNotMatch(activity, /qg\.valexboutique\.store/i);
+  assert.doesNotMatch(gradle, /com\.android\.billingclient|billingclient/i);
+  assert.doesNotMatch(activity, /service_role|sb_secret_/i);
+});
+
+test("GitHub builds, verifies and publishes all four free test APKs", () => {
+  for (const task of [
+    ":app:assembleValexDebug",
+    ":app:assembleAmbassadorDebug",
+    ":app:assembleOrdersDebug",
+    ":app:assembleManagementDebug",
+  ]) assert.ok(workflow.includes(task), `Tâche Gradle absente : ${task}`);
+
+  for (const apk of [
+    "valex-android-test.apk",
+    "ambassadeur-valex-android-test.apk",
+    "commandes-valex-android-test.apk",
+    "gestion-valex-android-test.apk",
+  ]) assert.ok(workflow.includes(apk), `APK absent du workflow : ${apk}`);
+
+  assert.match(workflow, /actions\/upload-artifact@v4/);
+  assert.match(workflow, /apksigner verify/);
+  assert.match(workflow, /valex-apps-test-latest/);
+  assert.match(workflow, /ambassador-test-latest/);
+  assert.match(workflow, /--clobber/);
+});
+
+test("the public Android download page lists the four distinct apps and states they are free test builds", () => {
+  for (const asset of [
+    "valex-android-test.apk",
+    "ambassadeur-valex-android-test.apk",
+    "commandes-valex-android-test.apk",
+    "gestion-valex-android-test.apk",
+  ]) assert.ok(page.includes(asset), `Lien de téléchargement absent : ${asset}`);
+
+  for (const label of ["VAlex Boutique", "Ambassadeur VAlex", "VAlex Commandes", "VAlex Gestion"]) {
+    assert.ok(page.includes(label), `Application absente : ${label}`);
+  }
+
+  assert.match(page, /Gratuit/);
+  assert.match(page, /aucun abonnement ni achat intégré/i);
+  assert.match(page, /versions de test installables/i);
+});
