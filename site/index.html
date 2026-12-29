@@ -10849,8 +10849,12 @@ V.adModeration=async function(){
       const guard=X.validateDecision({campaign:media,status,note,confirm});
       if(!guard.ok){ toast(guard.error); return; }
       try{
-        await X.moderate(media.id,guard.status,guard.note);
-        toast(isReject?'Publicité refusée et prix rendu.':'Publicité approuvée et mise en file.');
+        const result=await X.moderate(media.id,guard.status,guard.note);
+        toast(isReject?
+          (result&&result.mediaRetained?
+            'Publicité refusée et prix rendu. Le visuel est conservé car une autre campagne ou fiche produit l’utilise.':
+            'Publicité refusée et prix rendu.'):
+          'Publicité approuvée et mise en file.');
         V.adModeration();
       }catch(err){ toast(X.errorText(err)); }
     };
