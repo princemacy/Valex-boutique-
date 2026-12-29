@@ -56,6 +56,7 @@ test("database ad approval cannot bypass the server-verified 16:9 media check", 
   assert.match(migration, /m\.height = 675/);
   assert.match(migration, /m\.aspect_ratio - \(16::numeric \/ 9::numeric\)/);
   assert.match(migration, /private\.ad_moderate_legacy\(p_campaign, p_status, p_note\)/);
+  assert.match(migration, /REVOKE ALL ON FUNCTION private\.ad_moderate_legacy\(uuid, text, text\)[\s\S]*?FROM PUBLIC, anon, authenticated, service_role/);
 });
 
 test("ad moderation shows the real server-side crop error instead of a generic failure", () => {
