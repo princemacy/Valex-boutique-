@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 const account = read("site/account-programs.js");
@@ -144,15 +144,21 @@ test("Ambassadeur VAlex has a separate install identity and entry point", () => 
 });
 
 
-test("Ambassadeur install page offers a real Android APK download and labels the test build", () => {
+test("Ambassadeur install page offers a real public APK download only after verified assets exist", () => {
   assert.match(installPage, /id="download-apk"/);
-  assert.match(installPage, /releases\/download\/ambassador-test-latest\/ambassadeur-valex-android-test\.apk/);
   assert.match(installPage, /Télécharger l’application Android/);
   assert.match(installPage, /candidature Ambassadeur est approuvée/);
-  assert.match(ambassadorAndroidWorkflow, /RELEASE_APK="ambassadeur-valex-android-test\.apk"/);
-  assert.match(ambassadorAndroidWorkflow, /cp "\$APK" "\$RELEASE_APK"/);
-  assert.match(ambassadorAndroidWorkflow, /gh release upload "\$TAG" "\$RELEASE_APK"/);
-  assert.match(ambassadorAndroidWorkflow, /--clobber/);
+  const apkExists = existsSync(new URL("../site/downloads/ambassadeur-valex-android-test.apk", import.meta.url));
+  if (apkExists) {
+    assert.match(installPage, /href="\/downloads\/ambassadeur-valex-android-test\.apk"/);
+    assert.doesNotMatch(installPage, /github\.com\/princemacy\/Valex-boutique-\/releases\/download/);
+  } else {
+    assert.match(installPage, /releases\/download\/ambassador-test-latest\/ambassadeur-valex-android-test\.apk/);
+  }
+  assert.match(ambassadorAndroidWorkflow, /site\/downloads/);
+  assert.match(ambassadorAndroidWorkflow, /scripts\/activate-android-downloads\.mjs/);
+  assert.match(ambassadorAndroidWorkflow, /APK-ASSETS/);
+  assert.doesNotMatch(ambassadorAndroidWorkflow, /gh release create/i);
 });
 
 test("le vendeur choisit librement le taux Ambassadeur entre 2 % et 25 % inclus", () => {
