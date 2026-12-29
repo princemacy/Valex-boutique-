@@ -760,7 +760,9 @@ function mountVAlexAIHub() {
           if (payload?.error) message = payload.error;
           if (response.status === 401 || payload?.code === "unauthorized") throw authRequiredError(payload?.error || message);
         }
-      } catch (_) {}
+      } catch (readError) {
+        if (readError?.code === "VALEX_AUTH_REQUIRED") throw readError;
+      }
       throw new Error(message);
     }
     if (data?.error) throw new Error(data.error);
