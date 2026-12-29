@@ -146,7 +146,7 @@ test("image search data is private, cached and rate-limited", () => {
 
 test("Luma searches first and original retouch uses deterministic ImageScript rather than generation", () => {
   const sendStart = luma.indexOf("async function sendMessage(text)");
-  const searchGate = luma.indexOf("if (assistant.photo && state.photoData)", sendStart);
+  const searchGate = luma.indexOf("if (assistant.photo)", sendStart);
   const searchCall = luma.indexOf("await startImageDiscovery(value);", sendStart);
   const legacyEditor = luma.indexOf("client().functions.invoke(AI_ENDPOINT, { body })", sendStart);
   assert.ok(sendStart >= 0);
@@ -157,8 +157,8 @@ test("Luma searches first and original retouch uses deterministic ImageScript ra
   assert.match(luma, /Améliorer l’original par code/);
   assert.match(luma, /enhance_original/);
   assert.match(edge, /ImageScript|from "npm:imagescript/);
-  assert.match(edge, /PHOTO D’ILLUSTRATION/);
-  assert.match(luma, /Ouvrir la source/);
+  assert.match(edge, /ILLUSTRATION EXTERNE/);
+  assert.doesNotMatch(luma, /Ouvrir la source|Pixabay ·|Openverse ·|Google Images ·/);
 });
 
 test("Google results are never treated as licensed or silently imported", () => {
