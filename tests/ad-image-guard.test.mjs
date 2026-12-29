@@ -60,7 +60,7 @@ test("ad rejection commits the wallet refund before irreversible image cleanup",
   const moderate = ui.slice(ui.indexOf("export async function moderate"), ui.indexOf("\nexport function errorText"));
   const rejectBranch = moderate.indexOf('if (status === "rejected")');
   const rpc = moderate.indexOf('sb.rpc("ad_moderate"');
-  const cleanup = moderate.indexOf("reviewMediaAsset(assetId, status, note)", rpc);
+  const cleanup = moderate.indexOf("reviewMediaAsset(assetId, status, note, campaignId)", rpc);
   assert.ok(rejectBranch >= 0, "rejection branch exists");
   assert.ok(rpc > rejectBranch, "database rejection/refund runs inside the rejection branch");
   assert.ok(cleanup > rpc, "media cleanup runs only after the database rejection/refund");
