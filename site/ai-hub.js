@@ -1031,7 +1031,7 @@ function mountVAlexAIHub() {
     appendDiscoveryButton(panel, "Améliorer l’original par code", false, () => enhanceOriginalPhoto(panel));
   }
 
-  async function confirmImageNaming(conceptId, selectedTerm, otherNames, description) {
+  async function confirmImageNaming(conceptId, selectedTerm, otherNames, description, brand, model, detailsConfirmed) {
     if (state.discoveryBusy) return;
     if (!String(selectedTerm || "").trim()) {
       setStatus("Confirmez le nom du produit avant de lancer la recherche.", true);
@@ -1049,10 +1049,20 @@ function mountVAlexAIHub() {
         concept_id: conceptId,
         selected_term: String(selectedTerm).slice(0, 120),
         other_names: String(otherNames || "").slice(0, 300),
+        brand: String(brand || "").slice(0, 80),
+        model: String(model || "").slice(0, 100),
+        product_details_confirmed: detailsConfirmed === true,
       });
-      renderDiscoveryResults(result);
-      setStatus("Recherche terminée. Vérifiez chaque correspondance et chaque licence.");
+      if (result.status === "needs_product_details") {
+        result.selected_term = String(selectedTerm || "");
+        renderDiscoveryProductDetails(result, description, otherNames);
+        setStatus("Précisez la marque et le modèle pour éviter des images d’un autre produit.");
+      } else {
+        renderDiscoveryResults(result);
+        setStatus("Recherche terminée. Vérifiez chaque correspondance et chaque licence.");
+      }
     } catch (error) {
+      if (error?.code === "VALEX_AUTH_REQUIRED") showAuthNotice(error.message);
       setStatus(error.message || "Impossible d’enregistrer le nom du produit.", true);
     } finally {
       state.discoveryBusy = false;
@@ -1108,43 +1118,73 @@ function mountVAlexAIHub() {
     if (state.busy) return;
     const value = String(text || "").trim();
     const assistant = selectedAssistant();
-    if (!value && !state.photoData) return;
+    const originalPhoto = state.photoData || "";
+    const originalPhotoName = state.photoFile?.name || "";
+    if (!value && !originalPhoto) return;
     if (!isUnlocked(assistant)) {
       setStatus("Cet assistant nécessite VAlex Pro pour cet espace.", true);
       return;
     }
-    if (assistant.photo && !state.photoData) {
+    if (assistant.photo && !originalPhoto) {
       setStatus("Joignez une photo pour utiliser " + assistant.name + ".", true);
       return;
     }
-    if (assistant.photo && state.photoData) {
-      await startImageDiscovery(value);
-      return;
-    }
+
+    const question = value || "Améliore fidèlement la photo jointe.";
+    const pendingId = "pending-" + Date.now() + "-" + Math.random().toString(36).slice(2, 9);
+    const startedAt = new Date().toISOString();
+    const optimistic = {
+      id: pendingId,
+      role: "user",
+      content: question,
+      pending: true,
+      metadata: {
+        assistant_persona: assistant.persona,
+        attachment: Boolean(originalPhoto),
+        attachment_label: originalPhotoName,
+        image: originalPhoto || null,
+      },
+    };
+    state.messages = [...state.messages, optimistic];
+    renderMessages();
     state.busy = true;
-    $("vahub-send").disabled = true;
-    setStatus("Envoi sécurisé…");
+    setComposerAvailability(state.authenticated);
+    setStatus("Envoi du message…");
+
+    let conversation = null;
+    let savedMessageId = null;
+    let completed = false;
     try {
       const user = await signedInUser();
-      const question = value || "Améliore fidèlement la photo jointe.";
-      const conversation = await ensureConversation(value || "Photo envoyée à " + assistant.name);
-      const savedContent = question;
+      if (assistant.photo) {
+        const success = await startImageDiscovery(value);
+        if (!success) throw new Error($("vahub-status").textContent || "La vérification n’a pas abouti.");
+        state.messages = state.messages.map((message) => message.id === pendingId ? { ...message, pending: false } : message);
+        renderMessages();
+        completed = true;
+        return;
+      }
+
+      conversation = await ensureConversation(value || "Photo envoyée à " + assistant.name);
       const userRow = {
         conversation_id: conversation.id,
         user_id: user.id,
         role: "user",
-        content: savedContent.slice(0, 4000),
+        content: question.slice(0, 4000),
         metadata: {
           assistant_persona: assistant.persona,
-          attachment: Boolean(state.photoData),
-          attachment_label: state.photoFile?.name ? String(state.photoFile.name).slice(0, 120) : null,
+          attachment: Boolean(originalPhoto),
+          attachment_label: originalPhotoName ? String(originalPhotoName).slice(0, 120) : null,
         },
       };
-      const { error: saveError } = await client().from("ai_conversation_messages").insert(userRow);
-      if (saveError) throw saveError;
+      const { data: savedUserMessage, error: saveError } = await client().from("ai_conversation_messages")
+        .insert(userRow).select("id").single();
+      if (saveError || !savedUserMessage?.id) throw saveError || new Error("Le message n’a pas pu être enregistré.");
+      savedMessageId = savedUserMessage.id;
+
       if (conversation.title === "Nouvelle conversation") {
         const { data: updated, error: updateError } = await client().from("ai_conversations")
-          .update({ title: savedContent.slice(0, 80) || "Photo envoyée" })
+          .update({ title: question.slice(0, 80) || "Photo envoyée" })
           .eq("id", conversation.id)
           .select("id,title,updated_at,assistant_mode")
           .single();
@@ -1157,14 +1197,9 @@ function mountVAlexAIHub() {
         assistant_persona: assistant.persona,
         question,
         conversation_id: conversation.id,
-        language: /(?:^|[\\s,.!?])(?:mwen|pale|moun|kijan|poukisa|bonjou|mèsi|mesi|kòb|kob|livrezon|komann)(?=$|[\\s,.!?])/i.test(value) ? "ht" : "fr",
+        language: /(?:^|[\s,.!?])(?:mwen|pale|moun|kijan|poukisa|bonjou|mèsi|mesi|kòb|kob|livrezon|komann)(?=$|[\s,.!?])/i.test(value) ? "ht" : "fr",
       };
-      if (state.photoData) body.image = state.photoData.slice("data:image/jpeg;base64,".length);
-      if (assistant.photo) {
-        if (!state.photoData) throw new Error("Joignez une photo pour utiliser Luma.");
-        body.photo_action = photoActionFor(value);
-        body.prompt = value.slice(0, 600);
-      }
+      if (originalPhoto) body.image = originalPhoto.replace(/^data:image\/jpeg;base64,/i, "");
       const { data, error } = await client().functions.invoke(AI_ENDPOINT, { body });
       if (error) {
         let message = error.message || "L’assistant est momentanément indisponible.";
@@ -1174,11 +1209,17 @@ function mountVAlexAIHub() {
             const payload = await response.json();
             if (payload?.error) message = payload.error;
           }
-        } catch (_) {}
+          if (response?.status === 401) throw authRequiredError(message);
+        } catch (readError) {
+          if (readError?.code === "VALEX_AUTH_REQUIRED") throw readError;
+        }
         throw new Error(message);
       }
       if (data?.error) throw new Error(data.error);
-      if (!data?.assistant_message_id) throw new Error("La réponse a été produite, mais son enregistrement dans l’historique n’a pas été confirmé. Réessayez avant de quitter cette conversation.");
+      if (!data?.assistant_message_id) {
+        throw new Error("La réponse n’a pas été validée ou enregistrée. Votre message sera remis dans le champ d’écriture.");
+      }
+      completed = true;
       $("vahub-input").value = "";
       $("vahub-input").style.height = "auto";
       clearPhoto();
@@ -1188,11 +1229,52 @@ function mountVAlexAIHub() {
       renderHeader();
       setStatus("");
     } catch (error) {
-      setStatus(error.message || "Impossible d’envoyer ce message.", true);
-      if (state.current?.id) await loadMessages(state.current.id).catch(() => {});
+      // If the server completed the request but its response was interrupted,
+      // keep the sent message only when a matching recent assistant reply exists.
+      let serverReplyExists = false;
+      if (conversation?.id && savedMessageId) {
+        try {
+          const { data: replies } = await client().from("ai_conversation_messages")
+            .select("id").eq("conversation_id", conversation.id).eq("role", "assistant")
+            .gte("created_at", startedAt).limit(1);
+          serverReplyExists = Array.isArray(replies) && replies.length > 0;
+        } catch (_) {}
+      }
+      if (serverReplyExists) {
+        completed = true;
+        $("vahub-input").value = "";
+        $("vahub-input").style.height = "auto";
+        clearPhoto();
+        await loadMessages(conversation.id).catch(() => {});
+        setStatus("Le message a bien été traité. La connexion a été interrompue après la réponse.");
+      } else {
+        if (savedMessageId && conversation?.id) {
+          const { error: deleteError } = await client().from("ai_conversation_messages")
+            .delete().eq("id", savedMessageId).eq("conversation_id", conversation.id);
+          if (deleteError) {
+            console.error("[VAlex AI] Impossible de retirer le message refusé de l’historique.", deleteError);
+          }
+        }
+        state.messages = state.messages.filter((message) => message.id !== pendingId);
+        renderMessages();
+        // The composer has not been cleared, so the original text and photo remain editable.
+        if (error?.code === "VALEX_AUTH_REQUIRED") {
+          showAuthNotice(error.message);
+          setStatus("Connectez-vous pour envoyer ce message. Votre brouillon est conservé dans le champ d’écriture.", true);
+        } else {
+          const reason = String(error?.message || "La vérification n’a pas accepté ce message.").slice(0, 260);
+          setStatus("Le message n’a pas été accepté : " + reason + " Il a été remis dans le champ d’écriture. Modifiez-le puis réessayez.", true);
+        }
+        if (conversation?.id) await loadMessages(conversation.id).catch(() => {});
+        $("vahub-input").focus();
+      }
     } finally {
       state.busy = false;
       setComposerAvailability(state.authenticated);
+      if (!completed && $("vahub-input")) {
+        $("vahub-input").style.height = "auto";
+        $("vahub-input").style.height = Math.min($("vahub-input").scrollHeight, 120) + "px";
+      }
     }
   }
 
@@ -1313,6 +1395,7 @@ function mountVAlexAIHub() {
   shell.addEventListener("focusout", refit);
 
   async function openPanel() {
+    restorePendingDraft();
     shell.hidden = false;
     state.open = true;
     document.body.classList.add("agentopen");
@@ -1338,11 +1421,13 @@ function mountVAlexAIHub() {
     } catch (error) {
       // History/credits failures must not erase a valid login or disable writing.
       renderMessages();
+      if (error?.code === "VALEX_AUTH_REQUIRED") showAuthNotice(error.message);
       setStatus(error.message || "Impossible de charger vos conversations. Vous pouvez quand même rédiger un message.", true);
     }
   }
 
   function closePanel() {
+    if ($("vahub-input")?.value.trim() || state.photoData) savePendingDraft();
     state.open = false;
     shell.hidden = true;
     document.body.classList.remove("agentopen");
@@ -1353,6 +1438,11 @@ function mountVAlexAIHub() {
 
   launcher.addEventListener("click", openPanel);
   shell.querySelectorAll("[data-vahub-close]").forEach((node) => node.addEventListener("click", closePanel));
+  $("vahub-auth-login").addEventListener("click", () => {
+    if (!savePendingDraft()) return;
+    closePanel();
+    location.hash = "#/compte";
+  });
   $("vahub-assistant-btn").addEventListener("click", () => {
     renderAssistantPicker();
     showPop("vahub-assistant-pop", "vahub-assistant-btn");
