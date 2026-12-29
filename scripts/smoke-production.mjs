@@ -1873,7 +1873,7 @@ async function checkChatV2ShopThreadCompatibility(browser) {
     assert.ok(state.senderLocalReadConfirmed, "la copie locale de l'expéditeur doit être confirmée pour le message qu'il vient d'envoyer");
     assert.equal(Object.prototype.hasOwnProperty.call(state.inserted, "client_msg_id"), false,
       "l'insertion doit rester compatible avec le schéma live sans client_msg_id");
-    assert.equal(state.markerCalls, 2, "les RPC optionnelles de curseur sont détectées comme absentes sans bloquer le fil");
+    assert.equal(state.markerCalls, 0, "les anciens curseurs de lecture ne sont plus utilisés : la confirmation est liée à l'appareil");
     assert.deepEqual(state.errors, []);
     assert.equal(await page.locator("#vchat2Input").inputValue(), "",
       "le composeur est vidé après l'envoi réussi");
