@@ -9,7 +9,7 @@
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
 // Invalidation du shell : indication de solde dans la réservation publicitaire.
-const CACHE = "valex-static-v119";
+const CACHE = "valex-static-v121";
 const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
 const PUBLIC_IMAGE_CACHE_LIMIT = 50;
 const PUBLIC_IMAGE_MAX_BYTES = 1000000;
@@ -19,7 +19,7 @@ const OFFLINE_SHELL = "/";
 
 const PRECACHE = [
   "/",
-  "/publication-2-etapes.js?v=20261228-image-search1",
+  "/publication-2-etapes.js?v=20261229-ai-fixes1",
   "/bulk-product-import.js?v=20261225-bulk1",
   "/app.css?v=20261227-catalog-sort-filter1",
   "/img/b_fond.webp?v=20261222-maincss1",
@@ -70,8 +70,8 @@ const PRECACHE = [
   "/loading-animations.js?v=20261226-skeleton-flow1",
   "/navigation-haitienne.css?v=20261211-1",
   "/navigation-haitienne.js?v=20261211-1",
-  "/account-messaging.css?v=20261227-message-actions1",
-  "/chat-v2.js?v=20261228-local-first1",
+  "/account-messaging.css?v=20261229-auth-send1",
+  "/chat-v2.js?v=20261229-optimistic-send1",
   "/chat-viewport.js?v=20261224-chat-keyboard2",
   "/video-upload.js?v=20261228-upload-recovery1",
   "/video-upload.css?v=20261222-upload-mobile-sticky1",

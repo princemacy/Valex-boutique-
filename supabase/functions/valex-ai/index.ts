@@ -1497,7 +1497,10 @@ Deno.serve(async (req) => {
         near = (sim || []).map((x: any) => `- ${x.title} (${x.category_label}, ${Math.round((x.min_price_cents || 0) / 100)} GDS) : ${(x.description || "").slice(0, 160)}`).join("\n"); }
       const systemPrompt = [
         "Tu aides un vendeur haïtien à publier sur VAlex Boutique. Réponds en " + responseLanguage + ", en langage simple.",
-        "Si language=ht, toute description générée doit être en véritable kreyòl ayisyen naturel, pas en français traduit mot à mot.",
+        "Si language=ht, toute description générée doit être en véritable kreyòl ayisyen naturel, pas en français traduit mot à mot. Si language=fr, écris en français naturel et clair.",
+        "Traduis systématiquement tout titre, détail ou texte descriptif fourni en anglais vers la langue cible demandée. Aucun passage descriptif ne doit rester en anglais.",
+        "Conserve sans traduction les noms de marques, modèles, références, codes, unités, normes et caractéristiques techniques normalisées. Ne traduis pas les noms propres de produits.",
+        "La description, les points forts, les faits visibles, les questions et les avertissements doivent tous être dans la même langue cible. N’ajoute jamais une phrase en anglais pour compléter une réponse française ou créole.",
         "N'invente aucune caractéristique : jamais de marque, matière, taille, âge exact, garantie, composition, public ou promesse qui ne soit visible ou donnée par le vendeur.",
         "Sépare les faits visibles des hypothèses. Ignore le décor et les objets qui ne sont pas réellement vendus.",
         "Pour chaque produit, pose au maximum UNE question groupée, uniquement sur les informations réellement manquantes.",

@@ -19,7 +19,7 @@ test("la publication ne demande ni frais ni paiement et ne publie qu'en dernier"
   assert.ok(js.indexOf('from("product_images").insert') < js.indexOf('update({ status: "published"'));
 });
 
-test("la langue de publication est vérifiée avant l'enregistrement selon la règle de la base", () => {
+test("la publication accepte le français et le créole, mais bloque une description en anglais", () => {
   const js = read("site/publication-2-etapes.js");
   const start = js.indexOf("function guessDescriptionLanguage(");
   const end = js.indexOf("\n\n  function createPublicationQueueModel", start);
@@ -27,11 +27,15 @@ test("la langue de publication est vérifiée avant l'enregistrement selon la r�
   const detect = runInNewContext(js.slice(start, end) + "; guessDescriptionLanguage", {});
   const french = "Apportez une touche d'élégance et de luminosité à votre garde-robe avec ce magnifique chemisier jaune moutarde pour femme. Sa coupe cintrée met délicatement la silhouette en valeur, tandis que son col classique, sa fermeture boutonnée sur le devant et ses manches longues avec poignets boutonnés lui donnent une finition soignée. Son design raffiné convient aussi bien aux tenues professionnelles qu'aux sorties et aux occasions élégantes.";
   const creole = "Mwen renmen chemiz sa a paske li bèl anpil. Li gen koulè jòn ak bouton devan, epi li bon pou chak jou.";
+  const english = "This lightweight laptop bag is made for everyday use, with a padded compartment, durable fabric and an adjustable shoulder strap.";
   assert.equal(detect(french), "fr");
   assert.equal(detect(creole), "ht");
+  assert.equal(detect(english), "en");
+  assert.ok(js.includes('if (language === "en")'));
   assert.ok(js.includes("if (publish && !checkDescriptionLanguage()) return;"));
-  assert.ok(js.includes("description_not_creole"));
-  assert.ok(js.includes("Appuyez sur « Rédiger en kreyòl avec l’IA »"));
+  assert.ok(js.includes("description_not_french_or_creole"));
+  assert.ok(js.includes("Description (français ou kreyòl ayisyen)"));
+  assert.ok(js.includes("Rédiger ou traduire avec l’IA"));
 });
 
 test("le bouton Aperçu est supprimé et Publier dispose de plus de largeur", () => {
@@ -44,8 +48,8 @@ test("le bouton Aperçu est supprimé et Publier dispose de plus de largeur", ()
 test("la nouvelle version du formulaire est chargée par la page et le service worker", () => {
   const html = read("site/index.html");
   const worker = read("site/sw.js");
-  assert.ok(html.includes("/publication-2-etapes.js?v=20261228-image-search1"));
-  assert.ok(worker.includes("/publication-2-etapes.js?v=20261228-image-search1"));
+  assert.ok(html.includes("/publication-2-etapes.js?v=20261229-ai-fixes1"));
+  assert.ok(worker.includes("/publication-2-etapes.js?v=20261229-ai-fixes1"));
 });
 
 test("la publication se détache du formulaire, suit ses étapes et autorise plusieurs produits", async () => {
@@ -102,9 +106,9 @@ test("la nouvelle version du formulaire et du cache PWA est synchronisée", () =
   const html = read("site/index.html");
   const worker = read("site/sw.js");
   const embedded = read("site/_worker.js");
-  assert.ok(html.includes("/publication-2-etapes.js?v=20261228-image-search1"));
-  assert.ok(worker.includes("/publication-2-etapes.js?v=20261228-image-search1"));
-  assert.match(worker, /valex-static-v119/);
+  assert.ok(html.includes("/publication-2-etapes.js?v=20261229-ai-fixes1"));
+  assert.ok(worker.includes("/publication-2-etapes.js?v=20261229-ai-fixes1"));
+  assert.match(worker, /valex-static-v121/);
   const start = embedded.indexOf("const VALEX_SW_SOURCE=");
   const end = embedded.indexOf(";" + String.fromCharCode(10) + String.fromCharCode(10) + "/* R2 video pipeline", start);
   assert.ok(start >= 0 && end > start);
@@ -137,18 +141,26 @@ test("sur l'accueil, une même photo ne sert qu'à une seule catégorie", () => 
 });
 
 
-test("le formulaire de nouveau produit recherche sur plusieurs sources sans importer les résultats Google", () => {
+test("la recherche d’images ne révèle aucune source externe dans l’interface", () => {
   const js = read("site/publication-2-etapes.js");
+  const hub = read("site/ai-hub.js");
   const edge = read("supabase/functions/valex-image-discovery/index.ts");
   assert.match(js, /action: "search_text"/);
   assert.match(js, /action: "prepare_pixabay_illustration"/);
-  assert.match(js, /provider === "openverse"/);
-  assert.match(js, /provider === "google_images"/);
-  assert.match(edge, /searchOpenverseImages/);
-  assert.match(edge, /searchProductByText/);
+  assert.match(js, /function imageResultUrl\(value\)/);
+  assert.doesNotMatch(js, /item\.provider|data\.providers|Google Images ·|Openverse ·|Pixabay ·|Ouvrir la source/);
+  assert.doesNotMatch(hub, /item\.provider|data\.providers|Google Images ·|Openverse ·|Pixabay ·|recherche dans Pixabay/);
+  assert.match(edge, /function publicImageCandidate/);
+  assert.match(edge, /images: images\.slice\(0, 24\)\.map\(publicImageCandidate\)/);
+  const searchStart = edge.indexOf("async function searchProductByText");
+  const payloadStart = edge.indexOf('status: "results"', searchStart);
+  const payloadEnd = edge.indexOf("async function catalogueMatches", searchStart);
+  const publicPayload = edge.slice(payloadStart, payloadEnd);
+  assert.ok(searchStart >= 0 && payloadStart > searchStart && payloadEnd > payloadStart);
+  assert.match(publicPayload, /images: images\.slice\(0, 24\)\.map\(publicImageCandidate\)/);
+  assert.doesNotMatch(publicPayload, /providers\s*,|Pixabay :|Openverse :|Google Images :/);
   assert.match(edge, /rights_state: "unknown_rights"/);
   assert.match(edge, /rights_state: "license_metadata_unverified"/);
-  assert.match(js, /item\.provider === "pixabay" && item\.can_prepare_illustration === true/);
 });
 
 test("une illustration Pixabay ne peut jamais remplacer la photo réelle de couverture", () => {
@@ -164,4 +176,40 @@ test("une illustration Pixabay ne peut jamais remplacer la photo réelle de couv
   assert.match(edge, /PHOTO RÉELLE DU VENDEUR/);
   assert.match(edge, /ILLUSTRATION EXTERNE/);
   assert.match(edge, /body\.seller_confirmed === true/);
+});
+
+
+test("le flux de l'assistant protège la connexion et restaure un message rejeté", () => {
+  const hub = read("site/ai-hub.js");
+  assert.ok(hub.includes('id="vahub-auth-notice"'));
+  assert.ok(hub.includes('location.hash = "#/compte"'));
+  assert.ok(hub.includes("savePendingDraft()"));
+  assert.ok(hub.includes("pending: true"));
+  assert.ok(hub.includes('delete().eq("id", savedMessageId).eq("conversation_id", conversation.id)'));
+  assert.ok(hub.includes("Il a été remis dans le champ d’écriture"));
+  assert.ok(hub.includes("Connectez-vous pour envoyer ce message"));
+});
+
+test("l'identification exige une précision confirmée avant la recherche précise", () => {
+  const hub = read("site/ai-hub.js");
+  const edge = read("supabase/functions/valex-image-discovery/index.ts");
+  assert.ok(hub.includes("renderDiscoveryProductDetails"));
+  assert.ok(hub.includes("Précisez la marque et le modèle"));
+  assert.ok(edge.includes('status: "needs_product_details"'));
+  assert.ok(edge.includes("product_details_confirmed"));
+  assert.ok(edge.includes("product.identity_confirmed === true"));
+  assert.ok(edge.includes("exactIdentity"));
+});
+
+test("la réponse IA traduit le contenu produit dans la langue du vendeur", () => {
+  const ai = read("supabase/functions/valex-ai/index.ts");
+  assert.ok(ai.includes("Traduis systématiquement tout titre, détail ou texte descriptif fourni en anglais"));
+  assert.ok(ai.includes("Aucun passage descriptif ne doit rester en anglais"));
+});
+
+test("la règle SQL permet français et créole mais refuse l'anglais", () => {
+  const migration = read("supabase/migrations/20261229120000_allow_french_product_descriptions.sql");
+  assert.ok(migration.includes("public.ht_language_guess(new.description) = 'en'"));
+  assert.ok(migration.includes("description_not_french_or_creole"));
+  assert.doesNotMatch(migration, /in\s*\('fr',\s*'en'\)/i);
 });

@@ -733,3 +733,20 @@ body.inchat .vchat2-composer button:focus-visible{
 .vchat2-message{touch-action:pan-y}
 @keyframes vchat2-message-flash{0%,100%{filter:none}20%,60%{filter:brightness(1.16)}40%,80%{filter:brightness(.94)}}
 @media(max-width:480px){.vchat2-reply-composer{margin-left:7px;margin-right:7px}.vchat2-forward-overlay{padding:12px}.vchat2-forward-dialog{max-height:82dvh}}
+
+/* VAlex Chat V2 — auth explicite et envoi optimiste */
+.vchat2-login-required{display:grid;min-height:58vh;place-items:center;padding:24px 16px}
+.vchat2-login-card{width:min(100%,420px);padding:28px 22px;border:1px solid var(--line);border-radius:20px;background:var(--card);text-align:center;box-shadow:0 12px 34px rgba(0,0,0,.07)}
+.vchat2-login-mark{display:grid;width:48px;height:48px;place-items:center;margin:0 auto 14px;border-radius:14px;background:var(--pine);color:#fff;font-size:15px;font-weight:850;letter-spacing:.06em}
+.vchat2-login-card h1{margin:0 0 9px;color:var(--ink);font-size:20px;line-height:1.25}
+.vchat2-login-card p{margin:0 0 20px;color:var(--ink-2);font-size:13px;line-height:1.55}
+.vchat2-login-button{display:flex;min-height:44px;align-items:center;justify-content:center;border-radius:12px;background:var(--pine);color:#fff;font-size:14px;font-weight:800;text-decoration:none}
+.vchat2-login-back{display:inline-block;margin-top:13px;color:var(--ink-3);font-size:12px;text-decoration:none}
+.vchat2-login-note{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 10px 8px;padding:10px 12px;border:1px solid #e6c77f;border-radius:12px;background:#fff7e5;color:#634b1d;font-size:12px;line-height:1.45}
+.vchat2-login-note[hidden]{display:none!important}
+.vchat2-login-note a{flex:0 0 auto;padding:8px 11px;border-radius:9px;background:#171717;color:#fff;font-size:11px;font-weight:800;text-decoration:none;white-space:nowrap}
+.vchat2-message.is-pending .vchat2-bubble{opacity:.92}
+.vchat2-pending-status{color:var(--ink-3);font-size:10px;font-weight:650}
+.vchat2-pending-attachment{display:block;margin-top:6px;color:var(--ink-3);font-size:10px}
+.vchat2-file-note:empty{display:none}
+@media(max-width:480px){.vchat2-login-note{align-items:flex-start;margin-left:7px;margin-right:7px}.vchat2-login-note a{margin-top:1px}}
