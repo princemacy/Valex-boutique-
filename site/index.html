@@ -4061,7 +4061,7 @@ Object.assign(V,{
     const add=$('#vAdd');if(add)add.onclick=publishVideo;
     $$('[data-ft]').forEach(b=>b.onclick=()=>{sessionStorage.setItem('valex_feed',b.dataset.ft);this.feed();});
     if(viewMode!=='pour'&&!S.user){finishFeedLoad();feedL.innerHTML='<div class="feed__empty"><h3>Connectez-vous</h3><p>Connectez-vous pour retrouver vos vidéos et vos enregistrements.</p><a class="btn btn--mango" href="#/compte">Se connecter</a></div>';return;}
-    const algorithmFeed=viewMode==='pour'&&tab==='pour';
+    let algorithmFeed=viewMode==='pour'&&tab==='pour';
     let visitorKey=sessionStorage.getItem('valex_feed_visitor')||'';
     if(!visitorKey){
       visitorKey=(typeof crypto!=='undefined'&&crypto.randomUUID)?crypto.randomUUID():'v_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2);
