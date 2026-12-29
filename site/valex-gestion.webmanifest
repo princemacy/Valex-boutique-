@@ -11,6 +11,18 @@
   "description": "Gérez votre boutique, les produits, le stock et les paramètres VAlex.",
   "icons": [
     {
+      "src": "/valex-gestion-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/valex-gestion-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
       "src": "/valex-gestion-icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
