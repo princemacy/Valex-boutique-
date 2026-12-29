@@ -153,7 +153,8 @@ test("Ambassadeur install page offers a real public APK download only after veri
     assert.match(installPage, /href="\/downloads\/ambassadeur-valex-android-test\.apk"/);
     assert.doesNotMatch(installPage, /github\.com\/princemacy\/Valex-boutique-\/releases\/download/);
   } else {
-    assert.match(installPage, /releases\/download\/ambassador-test-latest\/ambassadeur-valex-android-test\.apk/);
+    assert.match(installPage, /id="download-apk"[^>]*aria-disabled="true"/);
+    assert.doesNotMatch(installPage, /github\.com\/princemacy\/Valex-boutique-\/releases\/download/);
   }
   assert.match(ambassadorAndroidWorkflow, /site\/downloads/);
   assert.match(ambassadorAndroidWorkflow, /scripts\/activate-android-downloads\.mjs/);
