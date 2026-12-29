@@ -136,7 +136,7 @@ test("approved ambassador email points to the distinct install experience", () =
 test("Ambassadeur VAlex has a separate install identity and entry point", () => {
   assert.equal(installManifest.name, "Ambassadeur VAlex");
   assert.equal(installManifest.short_name, "Ambassadeur");
-  assert.equal(installManifest.start_url, "/#/programme-ambassadeur");
+  assert.equal(installManifest.start_url, "/?va_app=ambassador#/programme-ambassadeur");
   assert.ok(installManifest.icons.some(icon => icon.src === "/ambassador-icon.svg"));
   assert.match(installPage, /Installer l’application/);
   assert.match(installPage, /ambassador\.webmanifest/);
@@ -144,23 +144,17 @@ test("Ambassadeur VAlex has a separate install identity and entry point", () => 
 });
 
 
-test("Ambassadeur install page offers a real public APK download only after verified assets exist", () => {
-  assert.match(installPage, /id="download-apk"/);
-  assert.match(installPage, /Télécharger l’application Android/);
+test("Ambassadeur install page provides the free web app and retains approval protections", () => {
+  assert.match(installPage, /id="install-pwa"/);
+  assert.match(installPage, /Installer aussi la version web|Installer Ambassadeur VAlex/);
+  assert.match(installPage, /href="\/?va_app=ambassador#\/programme-ambassadeur"/);
   assert.match(installPage, /candidature Ambassadeur est approuvée/);
-  const apkExists = existsSync(new URL("../site/downloads/ambassadeur-valex-android-test.apk", import.meta.url));
-  if (apkExists) {
-    assert.match(installPage, /href="\/downloads\/ambassadeur-valex-android-test\.apk"/);
-    assert.doesNotMatch(installPage, /github\.com\/princemacy\/Valex-boutique-\/releases\/download/);
-  } else {
-    assert.match(installPage, /id="download-apk"[^>]*aria-disabled="true"/);
-    assert.doesNotMatch(installPage, /github\.com\/princemacy\/Valex-boutique-\/releases\/download/);
-  }
+  assert.doesNotMatch(installPage, /APK en préparation|Télécharger l’application Android/i);
+  assert.doesNotMatch(installPage, /github\.com\/princemacy\/Valex-boutique-\/releases\/download/);
   assert.match(ambassadorAndroidWorkflow, /site\/downloads/);
   assert.match(ambassadorAndroidWorkflow, /scripts\/activate-android-downloads\.mjs/);
-  assert.match(ambassadorAndroidWorkflow, /APK-ASSETS/);
-  assert.doesNotMatch(ambassadorAndroidWorkflow, /gh release create/i);
 });
+
 
 test("le vendeur choisit librement le taux Ambassadeur entre 2 % et 25 % inclus", () => {
   assert.match(account, /Taux de commission que vous choisissez/);

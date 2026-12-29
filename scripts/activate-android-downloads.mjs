@@ -28,6 +28,12 @@ for (const [filename, label] of apps) {
 }
 
 let html = readFileSync(pagePath, "utf8");
+const pwaMode = html.includes('data-app-suite="pwa"');
+if (pwaMode) {
+  // Les pages d'installation web sont la voie publique de cette suite.
+  // Une compilation APK facultative ne doit pas remplacer leurs liens.
+  console.log("APK validés ; les pages publiques de la suite PWA restent inchangées.");
+} else {
 const disabledButton = '<span class="btn" aria-disabled="true">APK en préparation</span>';
 
 for (const [filename] of apps) {
@@ -85,3 +91,4 @@ if (existsSync(ambassadorPagePath)) {
 }
 
 console.log("Quatre APK publics vérifiés : tailles, liens de téléchargement et page Ambassadeur mis à jour.");
+}

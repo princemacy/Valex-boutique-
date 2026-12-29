@@ -138,33 +138,23 @@ test("GitHub builds, verifies and publishes all four free test APKs", () => {
   assert.doesNotMatch(workflow, /wrangler deploy|CLOUDFLARE_API_TOKEN|gh release create/i);
 });
 
-test("the public Android download page lists the four distinct apps and states they are free test builds", () => {
+test("the public applications page offers four free installable VAlex web apps", () => {
   for (const label of ["VAlex Boutique", "Ambassadeur VAlex", "VAlex Commandes", "VAlex Gestion"]) {
-    assert.ok(page.includes(label), `Application absente : ${label}`);
+    assert.ok(page.includes(label), "Application absente : " + label);
   }
+  for (const path of [
+    "/installer-valex-boutique.html",
+    "/ambassadeur-install.html",
+    "/installer-valex-commandes.html",
+    "/installer-valex-gestion.html",
+  ]) assert.ok(page.includes('href="' + path + '"'), "Page d'installation absente : " + path);
 
-  const apkFiles = [
-    "valex-android-test.apk",
-    "ambassadeur-valex-android-test.apk",
-    "commandes-valex-android-test.apk",
-    "gestion-valex-android-test.apk",
-  ];
-  const allApksExist = apkFiles.every(name => existsSync(new URL("../site/downloads/" + name, import.meta.url)));
-  if (allApksExist) {
-    assert.equal((page.match(/href="\/downloads\/[^"]+\.apk"/g) || []).length, 4);
-    assert.doesNotMatch(page, /aria-disabled="true"/);
-    assert.match(page, /compilés, vérifiés et sont hébergés publiquement/i);
-    assert.match(ambassadorInstallPage, /href="\/downloads\/ambassadeur-valex-android-test\.apk"/);
-    assert.doesNotMatch(ambassadorInstallPage, /github\.com\/princemacy\/Valex-boutique-\/releases\/download/);
-  } else {
-    assert.equal((page.match(/aria-disabled="true"/g) || []).length, 4,
-      "aucun faux lien ne doit être affiché tant que les APK réels ne sont pas publiés");
-    assert.match(page, /aucun téléchargement n'est annoncé comme disponible/i);
-  }
-
+  assert.match(page, /data-app-suite="pwa"/);
+  assert.match(page, /sans abonnement ni achat intégré/i);
+  assert.doesNotMatch(page, /APK en préparation|aucun téléchargement n'est annoncé/i);
+  assert.match(ambassadorInstallPage, /id="install-pwa"/);
+  assert.match(ambassadorInstallPage, /ambassador\.webmanifest/);
+  assert.doesNotMatch(ambassadorInstallPage, /APK en préparation|Télécharger l’application Android/i);
   assert.match(downloadHelper, /25 \* 1024 \* 1024/);
-  for (const filename of apkFiles) assert.ok(downloadHelper.includes(filename));
-  assert.match(downloadHelper, /href="\/downloads\//);
-  assert.match(page, /Gratuit/);
-  assert.match(page, /aucun abonnement ni achat intégré/i);
+  assert.match(downloadHelper, /data-app-suite="pwa"/);
 });
