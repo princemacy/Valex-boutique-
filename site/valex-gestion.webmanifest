@@ -1,0 +1,20 @@
+{
+  "name": "VAlex Gestion",
+  "short_name": "Gestion",
+  "id": "/valex-gestion-app",
+  "start_url": "/?va_app=management#/tableau-de-bord",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFFFFF",
+  "theme_color": "#FFFFFF",
+  "description": "Gérez votre boutique, les produits, le stock et les paramètres VAlex.",
+  "icons": [
+    {
+      "src": "/valex-gestion-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

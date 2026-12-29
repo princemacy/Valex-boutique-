@@ -1,0 +1,20 @@
+{
+  "name": "VAlex Commandes",
+  "short_name": "Commandes",
+  "id": "/valex-commandes-app",
+  "start_url": "/?va_app=orders#/commandes",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFFFFF",
+  "theme_color": "#FFFFFF",
+  "description": "Gérez les commandes reçues par votre boutique VAlex.",
+  "icons": [
+    {
+      "src": "/valex-commandes-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

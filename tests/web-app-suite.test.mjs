@@ -1,0 +1,73 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, existsSync } from "node:fs";
+
+const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+const readJson = path => JSON.parse(read(path));
+
+const apps = [
+  { name:"VAlex Boutique", file:"site/manifest.json", page:"site/installer-valex-boutique.html", route:"/?va_app=valex#/", id:"/", icon:"site/icon-192.png" },
+  { name:"Ambassadeur VAlex", file:"site/ambassador.webmanifest", page:"site/ambassadeur-install.html", route:"/?va_app=ambassador#/programme-ambassadeur", id:"/ambassador-app", icon:"site/ambassador-192.png" },
+  { name:"VAlex Commandes", file:"site/valex-commandes.webmanifest", page:"site/installer-valex-commandes.html", route:"/?va_app=orders#/commandes", id:"/valex-commandes-app", icon:"site/valex-commandes-icon.svg" },
+  { name:"VAlex Gestion", file:"site/valex-gestion.webmanifest", page:"site/installer-valex-gestion.html", route:"/?va_app=management#/tableau-de-bord", id:"/valex-gestion-app", icon:"site/valex-gestion-icon.svg" },
+];
+
+test("les quatre applications web ont des identités PWA indépendantes et des points d’entrée distincts", () => {
+  const ids = new Set();
+  for (const app of apps) {
+    const manifest = readJson(app.file);
+    const page = read(app.page);
+    assert.equal(manifest.name, app.name);
+    assert.equal(manifest.id, app.id);
+    assert.equal(manifest.start_url, app.route);
+    assert.equal(manifest.scope, "/");
+    assert.equal(manifest.display, "standalone");
+    assert.ok(manifest.icons.length > 0);
+    assert.ok(existsSync(new URL("../" + app.icon, import.meta.url)), "icône absente : " + app.icon);
+    assert.ok(page.includes('rel="manifest"'));
+    assert.ok(page.includes(app.file.replace("site", "")));
+    assert.ok(page.includes('href="' + app.route + '"'));
+    assert.ok(!ids.has(manifest.id), "identifiant PWA dupliqué : " + manifest.id);
+    ids.add(manifest.id);
+  }
+});
+
+test("les quatre applications réutilisent la même authentification sans mélanger leurs écrans après connexion", () => {
+  const entry = read("site/android-app-entry.js");
+  const home = read("site/index.html");
+  assert.match(home, /android-app-entry\.js/);
+  for (const name of ["valex", "ambassador", "orders", "management"]) assert.ok(entry.includes(name));
+  assert.match(entry, /sessionStorage\.setItem/);
+  assert.match(entry, /sessionStorage\.getItem/);
+  assert.match(entry, /sessionStorage\.removeItem/);
+  assert.match(entry, /route !== "#\/profil\/me"/);
+  assert.doesNotMatch(entry, /localStorage/);
+  assert.doesNotMatch(entry, /#\/qg/);
+});
+
+test("les pages d’installation proposent une action réelle et enregistrent le service worker commun", () => {
+  const js = read("site/app-install.js");
+  const css = read("site/app-install.css");
+  const index = read("site/applications-install.html");
+  assert.match(js, /beforeinstallprompt/);
+  assert.match(js, /promptEvent\.prompt\(\)/);
+  assert.match(js, /navigator\.serviceWorker\.register\("\/sw\.js"/);
+  assert.match(js, /appinstalled/);
+  assert.match(css, /\.button\[hidden\]/);
+  for (const name of ["VAlex Boutique","Ambassadeur VAlex","VAlex Commandes","VAlex Gestion"]) assert.ok(index.includes(name));
+  assert.match(index, /sans abonnement ni achat intégré/i);
+});
+
+test("les manifestes sont servis avec le type MIME PWA et les assets d’installation sont versionnés", () => {
+  const worker = read("site/_worker.js");
+  const sw = read("site/sw.js");
+  assert.match(worker, /application\/manifest\+json/);
+  assert.match(worker, /\.webmanifest/);
+  assert.match(sw, /valex-static-v123/);
+  assert.match(sw, /app-install\.css\?v=20261229-pwa-suite1/);
+  assert.match(sw, /app-install\.js\?v=20261229-pwa-suite1/);
+  const start = worker.indexOf("const VALEX_SW_SOURCE=");
+  const end = worker.indexOf(";\n\n/* R2 video pipeline", start);
+  assert.ok(start >= 0 && end > start);
+  assert.equal(JSON.parse(worker.slice(start + "const VALEX_SW_SOURCE=".length, end)), sw);
+});
