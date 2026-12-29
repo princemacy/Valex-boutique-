@@ -111,7 +111,7 @@
     const h = document.documentElement.scrollHeight - innerHeight;
     if (h > 0) scroll = Math.max(scroll, Math.min(100, Math.round(scrollY / h * 100)));
   }, { passive: true });
-  addEventListener('hashchange', page);
+  addEventListener('hashchange', () => page());
   addEventListener('valex:analytics-consent-change', (event) => {
     if (event && event.detail && event.detail.accepted === true) {
       minimumSent = true;
