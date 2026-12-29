@@ -21,7 +21,7 @@ android {
         create("valex") {
             dimension = "app"
             applicationId = "store.valexboutique.app"
-            buildConfigField("String", "START_URL", "\"https://valexboutique.store/\"")
+            buildConfigField("String", "START_URL", "\"https://valexboutique.store/?va_app=valex#/\"")
             buildConfigField("String", "STATUS_BAR_COLOR", "\"#FFFCF7\"")
             buildConfigField("String", "NAVIGATION_BAR_COLOR", "\"#FFFCF7\"")
             buildConfigField("boolean", "LIGHT_STATUS_BAR", "true")
@@ -30,7 +30,7 @@ android {
         create("ambassador") {
             dimension = "app"
             applicationId = "store.valexboutique.ambassador"
-            buildConfigField("String", "START_URL", "\"https://valexboutique.store/#/programme-ambassadeur\"")
+            buildConfigField("String", "START_URL", "\"https://valexboutique.store/?va_app=ambassador#/programme-ambassadeur\"")
             buildConfigField("String", "STATUS_BAR_COLOR", "\"#090A0D\"")
             buildConfigField("String", "NAVIGATION_BAR_COLOR", "\"#090A0D\"")
             buildConfigField("boolean", "LIGHT_STATUS_BAR", "false")
@@ -39,7 +39,7 @@ android {
         create("orders") {
             dimension = "app"
             applicationId = "store.valexboutique.orders"
-            buildConfigField("String", "START_URL", "\"https://valexboutique.store/#/commandes\"")
+            buildConfigField("String", "START_URL", "\"https://valexboutique.store/?va_app=orders#/commandes\"")
             buildConfigField("String", "STATUS_BAR_COLOR", "\"#172B49\"")
             buildConfigField("String", "NAVIGATION_BAR_COLOR", "\"#172B49\"")
             buildConfigField("boolean", "LIGHT_STATUS_BAR", "false")
@@ -48,7 +48,7 @@ android {
         create("management") {
             dimension = "app"
             applicationId = "store.valexboutique.management"
-            buildConfigField("String", "START_URL", "\"https://valexboutique.store/#/tableau-de-bord\"")
+            buildConfigField("String", "START_URL", "\"https://valexboutique.store/?va_app=management#/tableau-de-bord\"")
             buildConfigField("String", "STATUS_BAR_COLOR", "\"#FFFCF7\"")
             buildConfigField("String", "NAVIGATION_BAR_COLOR", "\"#FFFCF7\"")
             buildConfigField("boolean", "LIGHT_STATUS_BAR", "true")
