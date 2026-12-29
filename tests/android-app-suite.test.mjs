@@ -81,7 +81,7 @@ test("GitHub builds, verifies and publishes all four free test APKs", () => {
   ]) assert.ok(workflow.includes(apk), `APK absent du workflow : ${apk}`);
 
   assert.match(workflow, /actions\/upload-artifact@v4/);
-  assert.match(workflow, /apksigner verify/);
+  assert.match(workflow, /\$APKSIGNER" verify/);
   assert.match(workflow, /valex-apps-test-latest/);
   assert.match(workflow, /ambassador-test-latest/);
   assert.match(workflow, /--clobber/);
