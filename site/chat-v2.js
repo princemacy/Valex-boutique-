@@ -2216,7 +2216,8 @@ export async function openThread(ctx, threadId) {
     };
     const optimisticHtml = await messageMarkup(optimistic);
     box.insertAdjacentHTML("beforeend", optimisticHtml);
-    const optimisticNode = box.querySelector('[data-message-id="' + CSS.escape(optimisticId) + '"]');
+    const optimisticNode = Array.from(box.querySelectorAll(".vchat2-message.is-pending"))
+      .find((node) => node.dataset.messageId === optimisticId) || null;
     if (optimisticNode && file) {
       const pendingAttachment = document.createElement("small");
       pendingAttachment.className = "vchat2-pending-attachment";
