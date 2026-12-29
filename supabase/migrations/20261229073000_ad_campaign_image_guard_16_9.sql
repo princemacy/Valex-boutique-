@@ -176,6 +176,12 @@ BEGIN
 END;
 $function$;
 
+-- The historical implementation must only be reachable through this
+-- guarded public wrapper. Its owner (postgres) retains implicit execution
+-- rights, so the SECURITY DEFINER wrapper can still delegate safely.
+REVOKE ALL ON FUNCTION private.ad_moderate_legacy(uuid, text, text)
+  FROM PUBLIC, anon, authenticated, service_role;
+
 REVOKE ALL ON FUNCTION public.ad_moderate(uuid, text, text)
   FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.ad_moderate(uuid, text, text)
