@@ -58,6 +58,8 @@ test("la politique explique la conservation temporaire et les limites de Chat V2
   assert.match(html, /identifiant propre à chaque appareil/i);
   assert.match(html, /chaque appareil destinataire enregistré et actif/i);
   assert.match(html, /90 derniers jours/i);
+  assert.match(html, /notifications émises après l’activation de cette règle ne contiennent qu’un avis générique/i);
+  assert.match(html, /notifications envoyées avant cette modification peuvent subsister/i);
   assert.match(html, /sauvegardes techniques du prestataire/i);
   assert.match(html, /n’est pas encore chiffrée de bout en bout/i);
 });
