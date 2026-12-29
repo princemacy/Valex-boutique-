@@ -204,10 +204,14 @@ export async function moderate(campaignId, status, note = null) {
       try {
         await reviewMediaAsset(assetId, status, note);
       } catch (cleanupError) {
+        const financialResult = campaign?.paid_from_wallet
+          ? "Le refus est enregistré et le remboursement au portefeuille est confirmé."
+          : "Le refus est enregistré.";
         throw new Error(
-          "La publicité a été refusée et le remboursement a été enregistré, mais le nettoyage du visuel a échoué. " +
+          financialResult +
+          " Le nettoyage du visuel a toutefois échoué : " +
           String(cleanupError?.message || "Erreur inconnue") +
-          " Réessayez la décision « Refuser » pour terminer le nettoyage.",
+          " La campagne reste refusée et n'est plus diffusée ; une reprise technique du nettoyage est nécessaire.",
         );
       }
     }
