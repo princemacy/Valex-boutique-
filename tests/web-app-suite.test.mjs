@@ -44,6 +44,10 @@ test("les quatre applications réutilisent la même authentification sans mélan
   assert.match(entry, /sessionStorage\.getItem/);
   assert.match(entry, /sessionStorage\.removeItem/);
   assert.match(entry, /route !== "#\/profil\/me"/);
+  assert.match(entry, /auth\.getSession/);
+  assert.match(entry, /auth\.onAuthStateChange/);
+  assert.match(entry, /event !== "SIGNED_IN"/);
+  assert.match(entry, /data && data\.session/);
   assert.doesNotMatch(entry, /localStorage/);
   assert.doesNotMatch(entry, /#\/qg/);
 });
