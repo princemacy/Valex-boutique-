@@ -72,7 +72,7 @@ test("les pages d’installation proposent une action réelle et enregistrent le
   assert.doesNotMatch(ambassadorPage, /<script(?![^>]*\bsrc=)[^>]*>/i);
   assert.match(css, /\.button\[hidden\]/);
   for (const name of ["VAlex Boutique","Ambassadeur VAlex","VAlex Commandes","VAlex Gestion"]) assert.ok(index.includes(name));
-  assert.match(index, /sans abonnement ni achat intégré/i);
+  assert.match(index, /aucun abonnement ni achat intégré/i);
 });
 
 test("les manifestes sont servis avec le type MIME PWA et les assets d’installation sont versionnés", () => {
