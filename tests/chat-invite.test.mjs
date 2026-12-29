@@ -80,6 +80,6 @@ test("le Worker et le service worker servent les nouvelles ressources sans cache
     assert.match(source, /account-messaging\.css\?v=20261229-auth-send1/);
     assert.match(source, /chat-v2\.js\?v=20261229-optimistic-send1/);
   }
-  assert.match(worker, /valex-static-v121/);
-  assert.match(sw, /valex-static-v121/);
+  assert.match(worker, /valex-static-v123/);
+  assert.match(sw, /valex-static-v123/);
 });

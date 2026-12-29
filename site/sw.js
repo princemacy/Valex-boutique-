@@ -9,7 +9,7 @@
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
 // Invalidation du shell : indication de solde dans la réservation publicitaire.
-const CACHE = "valex-static-v121";
+const CACHE = "valex-static-v123";
 const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
 const PUBLIC_IMAGE_CACHE_LIMIT = 50;
 const PUBLIC_IMAGE_MAX_BYTES = 1000000;
@@ -19,6 +19,7 @@ const OFFLINE_SHELL = "/";
 
 const PRECACHE = [
   "/",
+  "/android-app-entry.js?v=20261229-route-restore1",
   "/publication-2-etapes.js?v=20261229-ai-fixes1",
   "/bulk-product-import.js?v=20261225-bulk1",
   "/app.css?v=20261227-catalog-sort-filter1",
@@ -42,6 +43,8 @@ const PRECACHE = [
   "/ads/valex-publicite-promotions.svg",
   "/ads/valex-publicite-nouveautes.svg",
   "/pwa.js?v=20261220-install-dismiss1",
+  "/app-install.css?v=20261229-pwa-suite1",
+  "/app-install.js?v=20261229-pwa-suite1",
   "/push-core.mjs",
   "/device-id.mjs",
   "/push.js?v=20261214-subscription-recovery1",
@@ -57,6 +60,18 @@ const PRECACHE = [
   "/ambassador-icon.svg",
   "/ambassador.webmanifest",
   "/ambassadeur-install.html",
+  "/applications-install.html",
+  "/installer-valex-boutique.html",
+  "/installer-valex-commandes.html",
+  "/installer-valex-gestion.html",
+  "/valex-commandes.webmanifest",
+  "/valex-gestion.webmanifest",
+  "/valex-commandes-icon.svg",
+  "/valex-gestion-icon.svg",
+  "/valex-commandes-192.png",
+  "/valex-commandes-512.png",
+  "/valex-gestion-192.png",
+  "/valex-gestion-512.png",
   "/gestion-acces-install.html",
   "/gestion-acces.html",
   "/gestion-acces.webmanifest",
@@ -83,7 +98,7 @@ const PRECACHE = [
   "/natcash.svg",
 ];
 
-const STATIC_EXT = /\.(?:js|mjs|css|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|otf|json)$/i;
+const STATIC_EXT = /\.(?:js|mjs|css|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|otf|json|webmanifest)$/i;
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 const account = read("site/account-programs.js");
@@ -10,7 +10,6 @@ const migration = read("sql/2026-12-16-ambassador-program-end-to-end.sql");
 const applicationV2 = read("sql/2026-12-17-ambassador-application-details.sql");
 const commissionMigration = read("sql/2026-12-17-ambassador-seller-selected-commission-2-25.sql");
 const installPage = read("site/ambassadeur-install.html");
-const ambassadorAndroidWorkflow = read(".github/workflows/build-ambassador-android.yml");
 const installManifest = JSON.parse(read("site/ambassador.webmanifest"));
 const accessManagementMigration = read("supabase/migrations/20261226003000_ambassador_access_management_pwa.sql");
 const accessInstallPage = read("site/gestion-acces-install.html");
@@ -136,24 +135,26 @@ test("approved ambassador email points to the distinct install experience", () =
 test("Ambassadeur VAlex has a separate install identity and entry point", () => {
   assert.equal(installManifest.name, "Ambassadeur VAlex");
   assert.equal(installManifest.short_name, "Ambassadeur");
-  assert.equal(installManifest.start_url, "/#/programme-ambassadeur");
+  assert.equal(installManifest.start_url, "/?va_app=ambassador#/programme-ambassadeur");
   assert.ok(installManifest.icons.some(icon => icon.src === "/ambassador-icon.svg"));
-  assert.match(installPage, /Installer l’application/);
+  assert.match(installPage, /Installer Ambassadeur VAlex/);
   assert.match(installPage, /ambassador\.webmanifest/);
   assert.match(installPage, /ambassador-icon\.svg/);
 });
 
 
-test("Ambassadeur install page offers a real Android APK download and labels the test build", () => {
-  assert.match(installPage, /id="download-apk"/);
-  assert.match(installPage, /releases\/download\/ambassador-test-latest\/ambassadeur-valex-android-test\.apk/);
-  assert.match(installPage, /Télécharger l’application Android/);
+test("Ambassadeur install page provides the free CSP-compatible web app and retains approval protections", () => {
+  assert.match(installPage, /id="install-app"/);
+  assert.match(installPage, /id="install-status"/);
+  assert.match(installPage, /data-app-name="Ambassadeur VAlex"/);
+  assert.ok(installPage.includes('/app-install.js?v=20261229-pwa-suite1'));
+  assert.ok(installPage.includes('href="/?va_app=ambassador#/programme-ambassadeur"'));
   assert.match(installPage, /candidature Ambassadeur est approuvée/);
-  assert.match(ambassadorAndroidWorkflow, /RELEASE_APK="ambassadeur-valex-android-test\.apk"/);
-  assert.match(ambassadorAndroidWorkflow, /cp "\$APK" "\$RELEASE_APK"/);
-  assert.match(ambassadorAndroidWorkflow, /gh release upload "\$TAG" "\$RELEASE_APK"/);
-  assert.match(ambassadorAndroidWorkflow, /--clobber/);
+  assert.doesNotMatch(installPage, /APK en préparation|Télécharger l’application Android/i);
+  assert.doesNotMatch(installPage, /github\.com\/princemacy\/Valex-boutique-\/releases\/download/);
+  assert.doesNotMatch(installPage, /<script\b(?![^>]*\bsrc=)[^>]*>/i);
 });
+
 
 test("le vendeur choisit librement le taux Ambassadeur entre 2 % et 25 % inclus", () => {
   assert.match(account, /Taux de commission que vous choisissez/);
@@ -356,10 +357,10 @@ test("VAlex Gestion des accès est une PWA installable distincte, avec un seul p
   assert.match(accessInstallScript, /appinstalled/);
   assert.match(accessStartPage, /gestion-acces\.webmanifest/);
   assert.match(accessStartScript, /#\/programme-ambassadeur\?access=manage/);
-  assert.match(serviceWorker, /valex-static-v121/);
+  assert.match(serviceWorker, /valex-static-v123/);
   assert.match(serviceWorker, /gestion-acces-install\.html/);
   assert.match(serviceWorker, /gestion-acces\.webmanifest/);
-  assert.match(publicWorker, /valex-static-v121/);
+  assert.match(publicWorker, /valex-static-v123/);
   assert.match(publicWorker, /gestion-acces-install\.html/);
   assert.match(publicWorker, /account-programs\.js\?v=20261226-access-manager1/);
   assert.match(account, /gestion-acces-install\.html/);
