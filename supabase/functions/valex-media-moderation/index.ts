@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { Image as ImageScript } from "npm:imagescript@4.0.1";
 
 const cors = {
   "Access-Control-Allow-Origin": "https://valexboutique.store",
@@ -9,6 +10,70 @@ const cors = {
 };
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" } });
+
+const AD_IMAGE_WIDTH = 1200;
+const AD_IMAGE_HEIGHT = 675;
+const MAX_AD_IMAGE_BYTES = 3 * 1024 * 1024;
+
+/**
+ * Detect whether this media asset is attached to a paid campaign and, if so,
+ * inspect the stored bytes on the server. Client-supplied dimensions are not
+ * authoritative for the 16:9 advertising rule.
+ */
+async function inspectAdCampaignImage(admin: any, asset: any) {
+  const paths = [asset.storage_path, "product-images/" + asset.storage_path];
+  const { data: campaign, error: campaignError } = await admin
+    .from("ad_campaigns")
+    .select("id")
+    .in("image_path", paths)
+    .limit(1)
+    .maybeSingle();
+
+  if (campaignError) throw new Error("ad_campaign_lookup_failed");
+  if (!campaign) return { isAd: false };
+
+  const destination = asset.publish_bucket || (asset.product_id ? "product-images" : "shop-logos");
+  if (asset.kind !== "image" || destination !== "product-images" ||
+      !["media-staging", "product-images"].includes(String(asset.bucket || ""))) {
+    return { isAd: true, error: "ad_image_storage_invalid" };
+  }
+
+  const { data: file, error: downloadError } = await admin.storage
+    .from(asset.bucket)
+    .download(asset.storage_path);
+  if (downloadError || !file) throw new Error("ad_image_download_failed");
+
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (!bytes.length || bytes.length > MAX_AD_IMAGE_BYTES) {
+    return { isAd: true, error: "ad_image_size_invalid" };
+  }
+
+  let image: any;
+  try {
+    image = await ImageScript.decode(bytes);
+  } catch {
+    return { isAd: true, error: "ad_image_decode_failed" };
+  }
+
+  const width = Number(image.width);
+  const height = Number(image.height);
+  if (width !== AD_IMAGE_WIDTH || height !== AD_IMAGE_HEIGHT) {
+    return {
+      isAd: true,
+      error: "ad_image_must_be_1200x675",
+      width,
+      height,
+    };
+  }
+
+  return {
+    isAd: true,
+    width,
+    height,
+    aspectRatio: width / height,
+    orientation: "landscape",
+  };
+}
 
 function isR2VideoPath(path: string): boolean {
   const parts = String(path || "").split("/");
@@ -217,7 +282,31 @@ Deno.serve(async (req: Request) => {
     if (asset.status === "deleted" || asset.status === "rejected") return json({ error: "already_removed" }, 409);
 
     if (status === "approved") {
+      let adImage: any;
+      try {
+        adImage = await inspectAdCampaignImage(admin, asset);
+      } catch (inspectError) {
+        return json({ error: String((inspectError as Error).message || "ad_image_inspection_failed") }, 500);
+      }
+      if (adImage?.error) {
+        return json({
+          error: adImage.error,
+          width: adImage.width ?? null,
+          height: adImage.height ?? null,
+          required: { width: AD_IMAGE_WIDTH, height: AD_IMAGE_HEIGHT },
+        }, 422);
+      }
       if (asset.bucket === asset.publish_bucket && asset.status === "approved") {
+        if (adImage?.isAd) {
+          const { error: dimensionsError } = await admin.from("media_assets").update({
+            width: adImage.width,
+            height: adImage.height,
+            aspect_ratio: adImage.aspectRatio,
+            orientation: adImage.orientation,
+            moderation_decision: "approved",
+          }).eq("id", assetId).eq("bucket", asset.bucket).eq("status", "approved");
+          if (dimensionsError) return json({ error: "ad_image_metadata_update_failed" }, 500);
+        }
         return json({ status: "approved", bucket: asset.bucket, idempotent: true });
       }
       if (!["media-staging", "video-staging"].includes(asset.bucket)) return json({ error: "asset_not_staged" }, 409);
@@ -234,10 +323,24 @@ Deno.serve(async (req: Request) => {
         );
         if (moveError) return json({ error: "promotion_failed", detail: moveError.message }, 500);
       }
-      const { data: updatedAsset, error: updateError } = await admin.from("media_assets").update({
-        bucket: destination, status: "approved", reviewed_by: userData.user.id,
-        reviewed_at: new Date().toISOString(), review_note: note || null,
-      }).eq("id", assetId).eq("bucket", sourceBucket).in("status", ["pending", "quarantined"]).select("id").maybeSingle();
+      const approvedAssetPatch: Record<string, unknown> = {
+        bucket: destination,
+        status: "approved",
+        reviewed_by: userData.user.id,
+        reviewed_at: new Date().toISOString(),
+        review_note: note || null,
+      };
+      if (adImage?.isAd) {
+        Object.assign(approvedAssetPatch, {
+          width: adImage.width,
+          height: adImage.height,
+          aspect_ratio: adImage.aspectRatio,
+          orientation: adImage.orientation,
+          moderation_decision: "approved",
+        });
+      }
+      const { data: updatedAsset, error: updateError } = await admin.from("media_assets").update(approvedAssetPatch)
+        .eq("id", assetId).eq("bucket", sourceBucket).in("status", ["pending", "quarantined"]).select("id").maybeSingle();
       if (updateError || !updatedAsset) {
         let rollbackError = null;
         if (!r2Video) {
