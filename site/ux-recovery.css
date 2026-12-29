@@ -113,12 +113,42 @@ html[data-valex-theme="dark"] .vx-settings-card p {
 .vx-assistance-guide ol { margin: 10px 0 10px 19px; padding: 0; color: var(--ink-2); font-size: 12px; line-height: 1.6; }
 .vx-assistance-guide p { margin-bottom: 10px; color: var(--ink-3); font-size: 12px; line-height: 1.5; }
 
-/* Advertising prices are easier to compare at a glance. */
-#view .measure-tab { border-collapse: separate; border-spacing: 0; }
-#view .measure-tab tr { border-bottom: 1px solid var(--line); }
-#view .measure-tab td { padding: 10px 9px; vertical-align: middle; }
-#view .measure-tab tr:first-child td { font-weight: 800; color: var(--ink); }
-#view .measure-tab td:last-child { text-align: right; font-variant-numeric: tabular-nums; font-weight: 750; }
+/* Advertising prices: compact duration cards with a clear Standard/Premium comparison. */
+.ad-price-accordion { display:grid; gap:9px; }
+.ad-rate {
+  overflow:hidden;
+  border:1px solid var(--line);
+  border-radius:13px;
+  background:var(--card);
+}
+.ad-rate[open] { border-color:var(--pine-line); box-shadow:0 5px 18px rgba(20,20,20,.06); }
+.ad-rate > summary {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  min-height:50px;
+  padding:12px 14px;
+  background:var(--sunk);
+  color:var(--ink);
+  cursor:pointer;
+  list-style:none;
+}
+.ad-rate > summary::-webkit-details-marker { display:none; }
+.ad-rate__duration { font-size:13px; font-weight:800; }
+.ad-rate__starting { color:var(--pine); font-size:12px; font-weight:800; font-variant-numeric:tabular-nums; text-align:right; }
+.ad-rate__prices { display:grid; grid-template-columns:1fr 1fr; gap:9px; padding:11px; }
+.ad-rate__price {
+  min-width:0;
+  padding:11px 12px;
+  border:1px solid var(--line);
+  border-radius:10px;
+  background:var(--app);
+}
+.ad-rate__price span { display:block; color:var(--ink-3); font-size:11px; font-weight:700; }
+.ad-rate__price strong { display:block; margin-top:5px; color:var(--ink); font-size:14px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.ad-price-note { margin-top:10px; color:var(--ink-3); line-height:1.5; }
+html[data-valex-theme="dark"] .ad-rate[open] { box-shadow:0 5px 18px rgba(0,0,0,.2); }
 
 /* Standard 16:9 creative cropper. */
 .vx-crop-overlay {
