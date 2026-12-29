@@ -2181,6 +2181,7 @@ export async function openThread(ctx, threadId) {
   };
 
   async function sendMessage() {
+    if (sendingMessage) return;
     const text = String(input.value || "").trim();
     const file = (fileInput.files && fileInput.files[0]) || recordedFile;
     if (!text && !file) return;
@@ -2196,21 +2197,53 @@ export async function openThread(ctx, threadId) {
       return;
     }
 
-    let clientMessageId = null;
-    try {
-      if (await supportsClientMessageId()) clientMessageId = getClientMessageId(text, file);
-    } catch (error) {
-      fileNote.textContent = "Impossible de vérifier la compatibilité de l'envoi. Réessayez dans un instant.";
-      ctx.fail(error, "Envoi du message");
-      return;
-    }
     const fingerprint = [text, file && file.name || "", file && file.size || 0, file && file.lastModified || 0].join("|");
-    let uploadedPath = null;
-    sendButton.disabled = true;
+    const optimisticId = "pending-" + uuid();
+    const optimistic = {
+      id: optimisticId,
+      thread_id: threadId,
+      sender_id: user.id,
+      kind,
+      body: text,
+      created_at: new Date().toISOString(),
+      pending: true,
+    };
+    const optimisticHtml = await messageMarkup(optimistic);
+    box.insertAdjacentHTML("beforeend", optimisticHtml);
+    const optimisticNode = box.querySelector('[data-message-id="' + CSS.escape(optimisticId) + '"]');
+    if (optimisticNode && file) {
+      const pendingAttachment = document.createElement("small");
+      pendingAttachment.className = "vchat2-pending-attachment";
+      pendingAttachment.textContent = kind === "image" ? "Photo jointe · envoi en cours" :
+        kind === "video" ? "Vidéo jointe · envoi en cours" : "Message vocal · envoi en cours";
+      const bubble = optimisticNode.querySelector(".vchat2-bubble");
+      if (bubble) bubble.appendChild(pendingAttachment);
+    }
+    box.scrollTop = box.scrollHeight;
+    sendingMessage = true;
+    updateComposerState();
+    input.disabled = true;
+    fileInput.disabled = true;
     document.getElementById("vchat2Attach").disabled = true;
     document.getElementById("vchat2Record").disabled = true;
+    fileNote.textContent = "Votre message apparaît dans la conversation pendant sa vérification.";
 
+    let clientMessageId = null;
+    let uploadedPath = null;
+    let committed = false;
     try {
+      const auth = ctx.sb && ctx.sb.auth;
+      if (auth && typeof auth.getSession === "function") {
+        const sessionResult = await auth.getSession();
+        if (sessionResult.error || !sessionResult.data?.session?.user) {
+          const authError = new Error("Votre session VAlex a expiré. Connectez-vous pour envoyer ce message ; votre texte et votre pièce jointe sont conservés.");
+          authError.code = "VALEX_AUTH_REQUIRED";
+          throw authError;
+        }
+      }
+
+      if (await supportsClientMessageId()) clientMessageId = getClientMessageId(text, file);
+
       let uploadFile = file;
       let attachmentMime = null;
       if (file) {
@@ -2246,7 +2279,7 @@ export async function openThread(ctx, threadId) {
       let committedMessage = inserted.data || null;
       if (inserted.error) {
         if (!clientMessageId) throw inserted.error;
-        // A timeout may occur after the database has committed. Resolve the
+        // A timeout may happen after the database has committed. Resolve the
         // same client_msg_id before asking the user to send anything again.
         const duplicate = await ctx.sb.from("chat_messages").select("*")
           .eq("thread_id", threadId).eq("sender_id", user.id).eq("client_msg_id", clientMessageId).maybeSingle();
@@ -2258,15 +2291,13 @@ export async function openThread(ctx, threadId) {
         }
       }
 
-      // Persist the sender's own copy directly from the committed row before
-      // completing the send. This acknowledgement must not depend on a later
-      // realtime/polling refresh to happen to include the sender's message.
       if (committedMessage) {
         const senderSavedIds = await persistRowsLocally([committedMessage]);
         if (senderSavedIds.length) await confirmLocallySavedMessages(senderSavedIds);
       }
-
+      committed = true;
       if (clientMessageId) sessionStorage.removeItem(pendingKey);
+      if (optimisticNode && optimisticNode.isConnected) optimisticNode.remove();
       input.value = "";
       input.style.height = "auto";
       fileInput.value = "";
@@ -2275,18 +2306,40 @@ export async function openThread(ctx, threadId) {
       clearReplyTarget();
       await loadNewMessages();
     } catch (error) {
-      // A lost HTTP response may hide a successful commit. Keep the uploaded
-      // object rather than deleting an attachment that a committed message uses.
-      fileNote.textContent = clientMessageId
-        ? "Envoi impossible. Vérifiez votre connexion puis réessayez."
-        : "Envoi non confirmé. Vérifiez d'abord si le message apparaît dans la conversation avant de le renvoyer.";
-      ctx.fail(error, "Envoi du message");
+      if (optimisticNode && optimisticNode.isConnected) optimisticNode.remove();
+      const rejected = isDefiniteMessageRejection(error);
+      if (uploadedPath && rejected) {
+        try {
+          const cleanup = await ctx.sb.storage.from("chat-media").remove([uploadedPath]);
+          if (cleanup.error) console.warn("[VAlex chat v2] pièce jointe refusée non nettoyée", cleanup.error);
+          uploadedPath = null;
+        } catch (cleanupError) {
+          console.warn("[VAlex chat v2] pièce jointe refusée non nettoyée", cleanupError);
+        }
+      }
+      if (isChatAuthError(error)) {
+        if (loginNote) loginNote.hidden = false;
+        fileNote.textContent = "Connectez-vous pour envoyer ce message. Votre texte et votre pièce jointe restent dans la zone d’écriture.";
+      } else if (rejected) {
+        fileNote.textContent = "Message non envoyé : " + friendlyMessageRejection(error) + " Votre texte et votre pièce jointe sont conservés. Modifiez-les puis réessayez.";
+      } else {
+        fileNote.textContent = "Envoi non confirmé. Votre message reste dans la zone d’écriture. Vérifiez la conversation avant de le renvoyer.";
+      }
+      if (isChatAuthError(error)) {
+        console.info("[VAlex chat v2] authentification nécessaire avant l’envoi.");
+      } else {
+        ctx.fail(error, "Envoi du message");
+      }
     } finally {
+      sendingMessage = false;
       const locked = blocked || waitingForReply;
+      input.disabled = locked;
+      fileInput.disabled = false;
       sendButton.disabled = locked;
       document.getElementById("vchat2Attach").disabled = locked;
       document.getElementById("vchat2Record").disabled = locked;
-      if (fingerprint) applyReceiptMarks();
+      updateComposerState();
+      if (committed && fingerprint) applyReceiptMarks();
     }
   }
 
