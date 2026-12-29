@@ -112,6 +112,7 @@ test("GitHub builds, verifies and publishes all four free test APKs", () => {
   assert.match(workflow, /site\/downloads/);
   assert.match(workflow, /scripts\/activate-android-downloads\.mjs/);
   assert.match(workflow, /APK-ASSETS/);
+  assert.match(workflow, /actions: write/);
   assert.match(workflow, /git push origin/);
   for (const workflowName of [
     "verify.yml",
