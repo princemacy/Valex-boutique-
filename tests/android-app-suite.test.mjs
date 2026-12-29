@@ -48,7 +48,7 @@ test("each Android app returns to its own screen after the first VAlex login", (
   assert.match(appEntry, /hashchange/);
   assert.match(appEntry, /route !== "#\/profil\/me"/);
   assert.equal(appEntry.includes('route !== "#/profil"'), false);
-  assert.match(appEntry, /localStorage\.removeItem\(key\)/);
+  assert.match(appEntry, /sessionStorage\.removeItem\(key\)/);
   assert.match(appEntry, /location\.hash = target/);
   assert.match(serviceWorker, /valex-static-v122/);
   assert.match(serviceWorker, /android-app-entry\.js/);
