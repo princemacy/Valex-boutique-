@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 const gradle = read("android/ambassador/app/build.gradle.kts");
@@ -12,6 +12,8 @@ const index = read("site/index.html");
 const appEntry = read("site/android-app-entry.js");
 const serviceWorker = read("site/sw.js");
 const publicWorker = read("site/_worker.js");
+const downloadHelper = read("scripts/activate-android-downloads.mjs");
+const ambassadorInstallPage = read("site/ambassadeur-install.html");
 
 test("the VAlex Android suite defines four independently installable packages and routes", () => {
   const apps = [
@@ -105,9 +107,11 @@ test("GitHub builds, verifies and publishes all four free test APKs", () => {
 
   assert.match(workflow, /actions\/upload-artifact@v4/);
   assert.match(workflow, /\$APKSIGNER" verify/);
-  assert.match(workflow, /valex-apps-test-latest/);
-  assert.match(workflow, /ambassador-test-latest/);
-  assert.match(workflow, /--clobber/);
+  assert.match(workflow, /site\/downloads/);
+  assert.match(workflow, /scripts\/activate-android-downloads\.mjs/);
+  assert.match(workflow, /APK-ASSETS/);
+  assert.match(workflow, /git push origin/);
+  assert.doesNotMatch(workflow, /wrangler deploy|CLOUDFLARE_API_TOKEN|gh release create/i);
 });
 
 test("the public Android download page lists the four distinct apps and states they are free test builds", () => {
@@ -115,10 +119,28 @@ test("the public Android download page lists the four distinct apps and states t
     assert.ok(page.includes(label), `Application absente : ${label}`);
   }
 
-  assert.equal((page.match(/aria-disabled="true"/g) || []).length, 4,
-    "aucun faux lien de téléchargement ne doit être affiché avant la publication des APK");
-  assert.match(page, /aucun téléchargement n'est annoncé comme disponible/i);
-  assert.doesNotMatch(page, /github\.com\/princemacy\/Valex-boutique-\/releases\/download/);
+  const apkFiles = [
+    "valex-android-test.apk",
+    "ambassadeur-valex-android-test.apk",
+    "commandes-valex-android-test.apk",
+    "gestion-valex-android-test.apk",
+  ];
+  const allApksExist = apkFiles.every(name => existsSync(new URL("../site/downloads/" + name, import.meta.url)));
+  if (allApksExist) {
+    assert.equal((page.match(/href="\/downloads\/[^"]+\.apk"/g) || []).length, 4);
+    assert.doesNotMatch(page, /aria-disabled="true"/);
+    assert.match(page, /compilés, vérifiés et sont hébergés publiquement/i);
+    assert.match(ambassadorInstallPage, /href="\/downloads\/ambassadeur-valex-android-test\.apk"/);
+    assert.doesNotMatch(ambassadorInstallPage, /github\.com\/princemacy\/Valex-boutique-\/releases\/download/);
+  } else {
+    assert.equal((page.match(/aria-disabled="true"/g) || []).length, 4,
+      "aucun faux lien ne doit être affiché tant que les APK réels ne sont pas publiés");
+    assert.match(page, /aucun téléchargement n'est annoncé comme disponible/i);
+  }
+
+  assert.match(downloadHelper, /25 \* 1024 \* 1024/);
+  for (const filename of apkFiles) assert.ok(downloadHelper.includes(filename));
+  assert.match(downloadHelper, /href="\/downloads\//);
   assert.match(page, /Gratuit/);
   assert.match(page, /aucun abonnement ni achat intégré/i);
 });
