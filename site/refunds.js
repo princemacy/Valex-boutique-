@@ -65,9 +65,12 @@ export async function loadAccess() {
   let moduleAvailable = false;
   try {
     const { error } = await sb.from("refunds").select("id").limit(1);
-    moduleAvailable = !error || !missingModule(error);
-  } catch (_) {
-    moduleAvailable = false;
+    if (error && missingModule(error)) moduleAvailable = false;
+    else if (error) throw error;
+    else moduleAvailable = true;
+  } catch (error) {
+    if (missingModule(error)) moduleAvailable = false;
+    else throw error;
   }
 
   let aal = null;
@@ -116,13 +119,14 @@ export async function loadRefunds({ limit = 100 } = {}) {
     )
     .order("created_at", { ascending: false })
     .limit(size);
-  if (error) return [];
+  if (error) throw error;
 
   const ids = [...new Set((refunds || []).map((r) => r.payment_intent_id).filter(Boolean))];
   let intents = [];
   if (ids.length) {
     const result = await sb.from("payment_intents").select(INTENT_COLUMNS).in("id", ids);
-    if (!result.error) intents = result.data || [];
+    if (result.error) throw result.error;
+    intents = result.data || [];
   }
   return normalizeRefunds(refunds, intents);
 }
@@ -138,9 +142,12 @@ export async function loadBuyerAccess({ signedIn = false } = {}) {
   let moduleAvailable = false;
   try {
     const { error } = await sb.from("refunds").select("id").limit(1);
-    moduleAvailable = !error || !missingModule(error);
-  } catch (_) {
-    moduleAvailable = false;
+    if (error && missingModule(error)) moduleAvailable = false;
+    else if (error) throw error;
+    else moduleAvailable = true;
+  } catch (error) {
+    if (missingModule(error)) moduleAvailable = false;
+    else throw error;
   }
   return {
     moduleAvailable,
@@ -158,7 +165,7 @@ export async function loadPaidIntents({ limit = 50 } = {}) {
     .eq("status", "paid")
     .order("created_at", { ascending: false })
     .limit(size);
-  if (error) return [];
+  if (error) throw error;
   return (data || []).map(normalizeIntent).filter(Boolean);
 }
 
@@ -263,7 +270,19 @@ export function errorText(error) {
   if (/Ce remboursement est deja traite/i.test(m)) {
     return "Ce remboursement est déjà traité.";
   }
-  return m || "L'opération de remboursement a échoué.";
+  if (/57014|statement timeout|timeout/i.test(m)) {
+    return "Le serveur met plus de temps que prévu. Réessayez dans un instant.";
+  }
+  if (/failed to fetch|network|load failed|offline/i.test(m)) {
+    return "Connexion difficile. Vérifiez internet puis réessayez.";
+  }
+  if (/42501|permission denied|row-level security|forbidden|unauthorized/i.test(m)) {
+    return "Votre compte n'est pas autorisé à consulter ces remboursements.";
+  }
+  if (/401|jwt|session expired/i.test(m)) {
+    return "Votre session a expiré. Reconnectez-vous puis réessayez.";
+  }
+  return "Impossible de charger les remboursements pour le moment. Réessayez ou contactez l'assistance VAlex.";
 }
 
 export {
