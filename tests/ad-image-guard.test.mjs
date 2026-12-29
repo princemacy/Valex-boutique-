@@ -49,6 +49,7 @@ test("media moderation decodes the actual stored ad image and blocks non-1200x67
   assert.match(edge, /mediaRetainedForOtherCampaigns/);
   assert.match(edge, /mediaRetainedForProduct/);
   assert.match(edge, /productRefsError/);
+  assert.match(edge, /\.in\("storage_path", adPaths\)/);
   assert.match(edge, /targetAd\.status !== "rejected"/);
   assert.match(moderationUi, /mediaReview\?\.mediaRetainedForProduct/);
   const page = read("../site/index.html");
