@@ -52,6 +52,9 @@ test("les quatre applications réutilisent la même authentification sans mélan
   assert.match(entry, /restoreExistingSession/);
   assert.match(entry, /event !== "SIGNED_IN"/);
   assert.match(entry, /data && data\.session/);
+  assert.match(home, /const VENDOR=\['tableau-de-bord','ma-boutique','produits','commandes'/);
+  assert.ok(home.includes("eq('shop_id',S.shop.id)"), "VAlex Commandes doit charger les commandes de la boutique du vendeur");
+  assert.ok(home.includes("'#/mes-commandes'"), "le suivi des achats de l’acheteur doit rester séparé");
   assert.doesNotMatch(entry, /localStorage/);
   assert.doesNotMatch(entry, /#\/qg/);
 });
