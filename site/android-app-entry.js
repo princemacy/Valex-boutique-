@@ -62,7 +62,7 @@
   // If OAuth returns without the original query string, an existing session
   // restores the saved app route once. A later manual profile visit is untouched.
   // For a signed-out start, only a real SIGNED_IN event permits post-login routing.
-  window.addEventListener("load", () => {
+  window.addEventListener("DOMContentLoaded", () => {
     const auth = window.sb && window.sb.auth;
     if (!auth || typeof auth.getSession !== "function" || typeof auth.onAuthStateChange !== "function") return;
 
