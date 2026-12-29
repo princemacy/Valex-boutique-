@@ -160,7 +160,7 @@ export async function moderate(campaignId, status, note = null) {
   if (campaign?.image_path) {
     const storagePath = String(campaign.image_path).replace(/^product-images\//, "");
     const { data: asset } = await client().from("media_assets").select("id")
-      .eq("bucket", "media-staging").eq("storage_path", storagePath).maybeSingle();
+      .in("bucket", ["media-staging", "product-images"]).eq("storage_path", storagePath).maybeSingle();
     if (asset?.id) {
       const { data: review, error: reviewError } = await client().functions.invoke("valex-media-moderation", {
         body: { action: "review", assetId: asset.id, status, note: note ?? null },
