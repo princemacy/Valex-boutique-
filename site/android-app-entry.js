@@ -31,7 +31,9 @@
   window.addEventListener("hashchange", () => {
     if (redirected) return;
     const route = String(location.hash || "").split("?")[0].replace(/\/$/, "");
-    if (route !== "#/profil/me" && route !== "#/profil") return;
+    // Only the authenticated profile route marks a completed login.
+    // Never intercept the signed-out profile/login screen.
+    if (route !== "#/profil/me") return;
 
     redirected = true;
     const target = entries[appName];
