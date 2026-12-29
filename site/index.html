@@ -4122,7 +4122,10 @@ Object.assign(V,{
           ]);
           if(fallbackPosts.error)throw fallbackPosts.error;
           products=fallbackProducts||[];
-          posts=(fallbackPosts.data||[]).filter(p=>!S.user||p.user_id!==S.user.id);
+          const fallbackRows=Array.isArray(fallbackPosts.data)
+            ?fallbackPosts.data
+            :(fallbackPosts.data?[fallbackPosts.data]:[]);
+          posts=fallbackRows.filter(p=>!S.user||p.user_id!==S.user.id);
           if(pinnedOpenPost&&!posts.some(p=>p.id===pinnedOpenPost.id))posts.unshift(pinnedOpenPost);
         }
       }else{
