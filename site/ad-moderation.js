@@ -153,33 +153,72 @@ export async function loadReviewed({ limit = 30 } = {}) {
   return withShopNames(data);
 }
 
+async function reviewMediaAsset(assetId, status, note) {
+  const { data: review, error: reviewError } = await client().functions.invoke("valex-media-moderation", {
+    body: { action: "review", assetId, status, note: note ?? null },
+  });
+  if (reviewError) {
+    let detail = reviewError.message || "La validation du visuel publicitaire a échoué.";
+    const response = reviewError.context;
+    if (response && typeof response.clone === "function") {
+      try {
+        const payload = await response.clone().json();
+        if (payload && payload.error) detail = String(payload.error);
+      } catch (_) {}
+    }
+    throw new Error(errorText(new Error(detail)));
+  }
+  if (review?.error) throw new Error(errorText(new Error(review.error)));
+  return review;
+}
+
 export async function moderate(campaignId, status, note = null) {
-  const { data: campaign, error: readError } = await client().from("ad_campaigns")
+  const sb = client();
+  const { data: campaign, error: readError } = await sb.from("ad_campaigns")
     .select("image_path").eq("id", campaignId).maybeSingle();
   if (readError) throw new Error(errorText(readError));
+
+  let assetId = null;
   if (campaign?.image_path) {
     const storagePath = String(campaign.image_path).replace(/^product-images\//, "");
-    const { data: asset } = await client().from("media_assets").select("id")
+    const { data: asset, error: assetError } = await sb.from("media_assets").select("id")
       .in("bucket", ["media-staging", "product-images"]).eq("storage_path", storagePath).maybeSingle();
-    if (asset?.id) {
-      const { data: review, error: reviewError } = await client().functions.invoke("valex-media-moderation", {
-        body: { action: "review", assetId: asset.id, status, note: note ?? null },
-      });
-      if (reviewError) {
-        let detail = reviewError.message || "La validation du visuel publicitaire a échoué.";
-        const response = reviewError.context;
-        if (response && typeof response.clone === "function") {
-          try {
-            const payload = await response.clone().json();
-            if (payload && payload.error) detail = String(payload.error);
-          } catch (_) {}
-        }
-        throw new Error(errorText(new Error(detail)));
-      }
-      if (review?.error) throw new Error(errorText(new Error(review.error)));
-    }
+    if (assetError) throw new Error(errorText(assetError));
+    assetId = asset?.id || null;
   }
-  const { data, error } = await client().rpc("ad_moderate", {
+
+  // A wallet refund and campaign rejection are committed together by the SQL
+  // function. Never delete the only image before that financial transaction succeeds.
+  if (status === "rejected") {
+    const { data, error } = await sb.rpc("ad_moderate", {
+      p_campaign: campaignId,
+      p_status: status,
+      p_note: note ?? null,
+    });
+    if (error) throw new Error(errorText(error));
+    if (data !== "rejected") {
+      throw new Error("Le serveur n’a pas confirmé le refus. Le visuel n’a pas été supprimé.");
+    }
+
+    if (assetId) {
+      try {
+        await reviewMediaAsset(assetId, status, note);
+      } catch (cleanupError) {
+        throw new Error(
+          "La publicité a été refusée et le remboursement a été enregistré, mais le nettoyage du visuel a échoué. " +
+          String(cleanupError?.message || "Erreur inconnue") +
+          " Réessayez la décision « Refuser » pour terminer le nettoyage.",
+        );
+      }
+    }
+    return data;
+  }
+
+  // Approval keeps the opposite order: verify/decode and publish the media
+  // first, then let SQL independently enforce the 1200x675 metadata check.
+  if (assetId) await reviewMediaAsset(assetId, status, note);
+
+  const { data, error } = await sb.rpc("ad_moderate", {
     p_campaign: campaignId,
     p_status: status,
     p_note: note ?? null,
