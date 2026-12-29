@@ -534,7 +534,6 @@ async function searchProductByText(userId: string, input: any) {
     rights_notice: "Ces visuels sont des références complémentaires. Vérifiez leur correspondance avec l’article vendu et les droits d’utilisation avant toute publication. Une illustration ne remplace jamais la photo réelle du produit.",
     daily_search_limit: MAX_DAILY,
   };
-  };
 }
 
 async function catalogueMatches(product: any) {
