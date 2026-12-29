@@ -1385,7 +1385,7 @@ test("VAlex AI Hub masque les fournisseurs et réserve les assistants Pro côté
   assert.ok(hub.includes("function isUnlocked(assistant)"));
   assert.ok(hub.indexOf("auth.getSession()") < hub.indexOf("auth.getUser()"));
   assert.match(hub, /Votre session VAlex n’est pas active/);
-  assert.match(hub, /input\.disabled = false/);
+  assert.match(hub, /input\.disabled = Boolean\(state\.busy\)/);
   assert.match(hub, /setComposerAvailability\(false\)/);
   assert.match(hub, /if \(state\.busy\) return/);
   assert.match(hub, /const user = await signedInUser\(\)/);
@@ -1393,7 +1393,9 @@ test("VAlex AI Hub masque les fournisseurs et réserve les assistants Pro côté
   assert.match(hub, /pack\.side === activeAssistant\.mode && pack\.kind === packKind/);
   assert.match(hub, /Aucun pack de crédits photo n’est configuré/);
   assert.doesNotMatch(hub, /m\.meta\.provider|d\.provider|Cloudflare AI|groq:|openrouter:|siliconflow|api\.z\.ai|opencode\.ai/i);
-  assert.doesNotMatch(hub, /localStorage\.setItem|sessionStorage\.setItem/);
+  assert.doesNotMatch(hub, /localStorage\.setItem/);
+  assert.ok(hub.includes("sessionStorage.setItem(PENDING_DRAFT_KEY"));
+  assert.ok(hub.includes("2 * 60 * 60 * 1000"));
   assert.doesNotMatch(html, /ai-studio-entry\.js/);
   assert.ok(worker.includes("/influencer-program.js?v=20261206-safe"));
   assert.ok(repoExists("site/influencer-program.js"));
