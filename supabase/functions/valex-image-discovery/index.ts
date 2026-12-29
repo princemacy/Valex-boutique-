@@ -664,7 +664,7 @@ async function visuallyRankPixabay(original: string, candidates: any[], keys: Re
 
 async function searchProduct(userId: string, image: string, product: any, concept: any) {
   const keys = await secrets();
-  if (!keys.pixabay) throw new RequestError("La clé Pixabay n’est pas disponible dans le coffre VAlex.", 503, "pixabay_not_configured");
+  if (!keys.pixabay) throw new RequestError("Le service d’illustration est momentanément indisponible.", 503, "illustration_unavailable");
   const votes = await loadVotes(concept.id);
   const ownVote = await admin.from("product_image_term_votes").select("selected_term,other_names")
     .eq("concept_id", concept.id).eq("user_id", userId).maybeSingle();
@@ -842,7 +842,7 @@ async function createIllustrationPreview(userId: string, imageId: number) {
 
 async function createPixabayProductComposite(imageId: number, sellerImageValue: string, productName: string, keys: Record<string, string>, sellerConfirmed: boolean) {
   if (!sellerConfirmed) throw new RequestError("Confirmez que l’image externe est une illustration et que ses droits apparents ont été vérifiés.", 400, "illustration_confirmation_required");
-  if (!Number.isSafeInteger(imageId) || imageId <= 0) throw new RequestError("Identifiant Pixabay invalide.", 400, "invalid_image_id");
+  if (!Number.isSafeInteger(imageId) || imageId <= 0) throw new RequestError("Identifiant d’illustration invalide.", 400, "invalid_image_id");
   if (!keys.pixabay) throw new RequestError("Le service d’illustration est momentanément indisponible.", 503, "illustration_unavailable");
   const gate = await admin.rpc("reserve_product_image_provider_request", {
     p_provider: "pixabay", p_limit: 80, p_window_seconds: 60,
@@ -857,7 +857,7 @@ async function createPixabayProductComposite(imageId: number, sellerImageValue: 
   const payload = await response.json().catch(() => ({}));
   const hit = payload.hits && payload.hits[0];
   if (!response.ok || !hit || !hit.webformatURL || String(hit.type || "photo") !== "photo") {
-    throw new RequestError("Cette image Pixabay n’est plus disponible.", 404, "image_missing");
+    throw new RequestError("Cette illustration n’est plus disponible.", 404, "image_missing");
   }
   const thumb = await fetchPixabayThumb(hit.webformatURL);
   if (!thumb) throw new RequestError("Cette illustration est indisponible ou son format n’est pas pris en charge.", 502, "image_download_failed");
