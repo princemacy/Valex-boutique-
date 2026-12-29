@@ -259,10 +259,10 @@ export function traceBotPage(req, env, ctx, sb, key) {
   if (!env.TRACK_SECRET || !ctx || !shouldTraceBotPage(req)) return;
   const url = new URL(req.url);
   const pathname = url.pathname;
-  const route = pathname.split("/").filter(Boolean)[0] || "home";
+  const pathHead = pathname.split("/").filter(Boolean)[0] || "home";
   const trace = {
     ...buildTrace(req),
-    route: route(route) || "home",
+    route: route(pathHead) || "home",
     event: "page",
   };
   ctx.waitUntil(save(env, sb, key, trace).catch(() => {}));
