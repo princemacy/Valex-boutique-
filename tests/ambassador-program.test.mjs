@@ -147,12 +147,12 @@ test("Ambassadeur install page provides the free CSP-compatible web app and reta
   assert.match(installPage, /id="install-app"/);
   assert.match(installPage, /id="install-status"/);
   assert.match(installPage, /data-app-name="Ambassadeur VAlex"/);
-  assert.match(installPage, /app-install\\.js\\?v=20261229-pwa-suite1/);
-  assert.match(installPage, /href="\\/?va_app=ambassador#\\/programme-ambassadeur"/);
+  assert.ok(installPage.includes('/app-install.js?v=20261229-pwa-suite1'));
+  assert.ok(installPage.includes('href="/?va_app=ambassador#/programme-ambassadeur"'));
   assert.match(installPage, /candidature Ambassadeur est approuvée/);
   assert.doesNotMatch(installPage, /APK en préparation|Télécharger l’application Android/i);
-  assert.doesNotMatch(installPage, /github\\.com\\/princemacy\\/Valex-boutique-\\/releases\\/download/);
-  assert.doesNotMatch(installPage, /<script(?![^>]*\\bsrc=)[^>]*>/i);
+  assert.doesNotMatch(installPage, /github\.com\/princemacy\/Valex-boutique-\/releases\/download/);
+  assert.doesNotMatch(installPage, /<script\b(?![^>]*\bsrc=)[^>]*>/i);
 });
 
 
