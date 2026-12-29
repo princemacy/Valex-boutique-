@@ -511,6 +511,8 @@ grant execute on function public.chat_confirm_local_read(uuid, bigint[], uuid) t
 create or replace function public.chat_retention_claim_due(p_limit integer default 100)
 returns table (
   message_id bigint,
+  sender_id uuid,
+  thread_id uuid,
   attachment_bucket text,
   attachment_path text,
   claim_token uuid
@@ -539,7 +541,8 @@ begin
       purge_attempts = m.purge_attempts + 1
   from candidates c
   where m.id = c.id
-  returning m.id, m.attachment_bucket, m.attachment_path, m.purge_claim_token;
+  returning m.id, m.sender_id, m.thread_id,
+            m.attachment_bucket, m.attachment_path, m.purge_claim_token;
 end
 $function$;
 
