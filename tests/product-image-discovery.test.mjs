@@ -165,7 +165,7 @@ test("Google results are never treated as licensed or silently imported", () => 
   assert.match(edge, /license: "Non vérifiée"/);
   assert.match(edge, /rights_state: "unknown_rights"/);
   assert.match(edge, /Pixabay Content License/);
-  assert.match(edge, /PHOTO D’ILLUSTRATION/);
+  assert.match(edge, /ILLUSTRATION EXTERNE/);
   assert.doesNotMatch(edge, /admin\.from\("product_images"\)\.insert/);
 });
 
