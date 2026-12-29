@@ -61,6 +61,7 @@ test("an existing buyer opens a seller shop with the same VAlex account and no s
   const page = read("../site/index.html");
   const shopMigration = read("../supabase/migrations/20261217133000_allow_duplicate_shop_display_names_and_lock_slug_generation.sql");
   const identityMigration = read("../supabase/migrations/20261217134000_valex_random_account_numbers.sql");
+  const displayMigration = read("../supabase/migrations/20261217150000_valex_identifier_display_format.sql");
 
   // The signed-in path skips the personal/account signup steps and reuses S.user.
   assert.match(page, /if\(S\.user\)wiz\.open\('shop-only'\); else wiz\.open\('seller'\)/);
@@ -79,5 +80,5 @@ test("an existing buyer opens a seller shop with the same VAlex account and no s
   assert.match(identityMigration, /NEW\.valex_number := public\.next_valex_account_number\(\)/i);
   assert.match(identityMigration, /Le numéro VAlex est permanent et ne peut pas être modifié|L’identifiant et le numéro VAlex sont permanents/i);
   assert.match(identityMigration, /profiles_valex_number_key/i);
-  assert.match(identityMigration, /buyer_wallet_identities_profile_identity_fk/i);
+  assert.match(displayMigration, /buyer_wallet_identities_profile_identity_fk/i);
 });
