@@ -87,6 +87,40 @@ function withAbortSignal(query, signal) {
     ? query.abortSignal(signal)
     : query;
 }
+function renderChatLoginRequired(ctx, title) {
+  ctx.topbar("back", { title: title || "Connexion requise" });
+  ctx.render(
+    '<section class="vchat2-login-required"><div class="vchat2-login-card">' +
+      '<span class="vchat2-login-mark" aria-hidden="true">VA</span>' +
+      '<h1>Connectez-vous pour accéder à vos messages</h1>' +
+      '<p>Votre compte VAlex est nécessaire pour ouvrir une conversation, envoyer un message et protéger vos échanges.</p>' +
+      '<a href="#/compte" class="vchat2-login-button">Se connecter</a>' +
+      '<a href="#/" class="vchat2-login-back">Retour à l’accueil</a>' +
+    '</div></section>'
+  );
+}
+function isChatAuthError(error) {
+  const code = String(error && error.code || "");
+  const status = Number(error && (error.status || error.statusCode));
+  const message = String(error && error.message || "");
+  return status === 401 || code === "PGRST301" || code === "JWT_EXPIRED" ||
+    /JWT expired|invalid JWT|auth session missing|not authenticated/i.test(message);
+}
+function isDefiniteMessageRejection(error) {
+  const code = String(error && error.code || "");
+  const message = String(error && error.message || "");
+  return ["P0001", "23502", "23503", "23514", "22P02", "42501"].includes(code) ||
+    /trop de messages|message vide|message de reponse invalide|piece jointe invalide|type de message interdit|premier message a deja ete envoye/i.test(message);
+}
+function friendlyMessageRejection(error) {
+  const message = String(error && error.message || "");
+  if (/trop de messages/i.test(message)) return "Vous avez envoyé plusieurs messages trop rapidement. Attendez un instant avant de réessayer.";
+  if (/premier message a deja ete envoye/i.test(message)) return "Votre premier message a déjà été envoyé. Attendez une réponse avant de relancer.";
+  if (/message vide/i.test(message)) return "Écrivez un message ou joignez un fichier avant d’envoyer.";
+  if (/piece jointe invalide|format de piece jointe/i.test(message)) return "La pièce jointe n’a pas été acceptée. Choisissez un autre fichier.";
+  if (/bloqu|block/i.test(message)) return "Ce message ne peut pas être envoyé dans cette conversation.";
+  return "La vérification n’a pas accepté ce message. Vérifiez le texte ou la pièce jointe, puis réessayez.";
+}
 
 function extensionFor(mime, kind) {
   const map = {
@@ -106,7 +140,7 @@ function extensionFor(mime, kind) {
 
 export async function renderInbox(ctx) {
   const user = ctx.S && ctx.S.user;
-  if (!user) { ctx.go("#/compte"); return; }
+  if (!user) { renderChatLoginRequired(ctx, "Messages"); return; }
 
   ctx.topbar("back", { title: "Messages et notifications" });
   ctx.render(
@@ -739,7 +773,7 @@ export async function privacySettings(ctx) {
 
 export async function openThread(ctx, threadId) {
   const user = ctx.S && ctx.S.user;
-  if (!user) { ctx.go("#/compte"); return; }
+  if (!user) { renderChatLoginRequired(ctx, "Conversation"); return; }
   let deviceId = null;
   let deviceRegistrationAvailable = false;
   try {
@@ -827,6 +861,8 @@ export async function openThread(ctx, threadId) {
       '<div class="vchat2-message-list" id="vchat2Messages"><div class="spin"></div></div>' +
       '<div class="vchat2-older-row" id="vchat2OlderRow" hidden><button type="button" id="vchat2LoadOlder">Charger les messages précédents</button></div>' +
       '<div class="vchat2-awaiting" id="vchat2Awaiting" hidden>Votre premier message a été envoyé. Attendez une réponse avant de pouvoir en envoyer un autre.</div>' +
+      '<div class="vchat2-login-note" id="vchat2LoginNote" hidden role="status"><span>Votre session VAlex a expiré. Connectez-vous pour envoyer ce message ; votre texte et votre pièce jointe seront conservés.</span><a href="#/compte">Se connecter</a></div>' +
+      '<div class="vchat2-send-note" id="vchat2SendNote" aria-live="polite" hidden></div>' +
       '<div class="vchat2-blocked-note" id="vchat2BlockedNote" ' + (blocked ? '' : 'hidden') + '>Cette conversation est bloquée. Aucun nouveau message ne peut être envoyé.</div>' +
       '<div class="vchat2-reply-composer" id="vchat2ReplyComposer" hidden><div><small>Réponse à <strong id="vchat2ReplyAuthor"></strong></small><p id="vchat2ReplyExcerpt"></p></div><button type="button" id="vchat2ReplyCancel" aria-label="Annuler la réponse" title="Annuler">×</button></div>' +
       '<div class="vchat2-composer" id="vchat2Composer">' +
@@ -852,6 +888,8 @@ export async function openThread(ctx, threadId) {
   const blockedNode = document.getElementById("vchat2BlockedNote");
   const composer = document.getElementById("vchat2Composer");
   const fileNote = document.getElementById("vchat2FileNote");
+  const loginNote = document.getElementById("vchat2LoginNote");
+  const sendNote = document.getElementById("vchat2SendNote");
   const replyComposerNode = document.getElementById("vchat2ReplyComposer");
   const replyAuthorNode = document.getElementById("vchat2ReplyAuthor");
   const replyExcerptNode = document.getElementById("vchat2ReplyExcerpt");
@@ -865,6 +903,7 @@ export async function openThread(ctx, threadId) {
   let firstId = 0;
   let loading = false;
   let waitingForReply = false;
+  let sendingMessage = false;
   let channel = null;
   let pollTimer = null;
   let presenceTimer = null;
@@ -1089,7 +1128,7 @@ export async function openThread(ctx, threadId) {
   }
 
   function updateComposerState() {
-    const locked = blocked || waitingForReply;
+    const locked = blocked || waitingForReply || sendingMessage;
     if (input) input.disabled = locked;
     if (sendButton) sendButton.disabled = locked;
     const attach = document.getElementById("vchat2Attach");
@@ -1781,13 +1820,15 @@ export async function openThread(ctx, threadId) {
     const quote = replyQuoteMarkup(message);
     const forwarded = message.forwarded ? '<small class="vchat2-forwarded-label">Transféré</small>' : "";
     const pinMark = pinnedMessageIds.has(String(message.id)) ? '<span class="vchat2-pin-mark">Épinglé</span>' : "";
-    return '<article class="vchat2-message ' + (mine ? "mine" : "theirs") + '" data-message-id="' + escapeAttr(ctx, message.id) + '">' +
+    return '<article class="vchat2-message ' + (mine ? "mine" : "theirs") + (message.pending ? " is-pending" : "") + '" data-message-id="' + escapeAttr(ctx, message.id) + '" data-pending-message="' + (message.pending ? "true" : "false") + '">' +
       (message.is_auto ? '<small class="vchat2-auto-label">Réponse automatique</small>' : '') +
       forwarded +
       '<div class="vchat2-bubble">' + quote + (content ? '<div class="vchat2-body">' + content + '</div>' : '') + attachment + '</div>' +
       '<div class="vchat2-reactions" data-vchat2-reactions="' + escapeAttr(ctx, message.id) + '"></div>' +
       '<footer><time>' + escapeText(ctx, date) + '</time>' + pinMark +
-      (mine ? '<span class="vchat2-status sent" data-vchat2-status="' + escapeAttr(ctx, message.id) + '" aria-label="Envoyé">✓</span>' : '') +
+      (mine ? (message.pending
+        ? '<span class="vchat2-pending-status" aria-label="En cours d’envoi">En cours d’envoi…</span>'
+        : '<span class="vchat2-status sent" data-vchat2-status="' + escapeAttr(ctx, message.id) + '" aria-label="Envoyé">✓</span>') : '') +
       '</footer></article>';
   }
 
