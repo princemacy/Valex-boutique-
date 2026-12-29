@@ -70,16 +70,16 @@ writeFileSync(pagePath, html);
 
 if (existsSync(ambassadorPagePath)) {
   let ambassadorHtml = readFileSync(ambassadorPagePath, "utf8");
-  ambassadorHtml = ambassadorHtml.replace(
-    "https://github.com/princemacy/Valex-boutique-/releases/download/ambassador-test-latest/ambassadeur-valex-android-test.apk",
-    "/downloads/ambassadeur-valex-android-test.apk",
-  );
+  const pendingLink = '<span class="btn" id="download-apk" aria-disabled="true">APK en préparation</span>';
+  const publicLink = '<a class="btn" id="download-apk" href="/downloads/ambassadeur-valex-android-test.apk" download>Télécharger l’application Android (.APK)</a>';
   const privateReleaseUrl = "https://github.com/princemacy/Valex-boutique-/releases/download/ambassador-test-latest/ambassadeur-valex-android-test.apk";
-  const publicApkUrl = "/downloads/ambassadeur-valex-android-test.apk";
+  if (ambassadorHtml.includes(pendingLink)) {
+    ambassadorHtml = ambassadorHtml.replace(pendingLink, publicLink);
+  } else if (!ambassadorHtml.includes('href="/downloads/ambassadeur-valex-android-test.apk"')) {
+    throw new Error("Le bouton APK de la page Ambassadeur est introuvable ou pointe vers une source privée.");
+  }
   if (ambassadorHtml.includes(privateReleaseUrl)) {
-    ambassadorHtml = ambassadorHtml.replace(privateReleaseUrl, publicApkUrl);
-  } else if (!ambassadorHtml.includes(publicApkUrl)) {
-    throw new Error("Le lien APK de la page Ambassadeur est introuvable.");
+    throw new Error("Un lien vers une GitHub Release privée subsiste sur la page publique.");
   }
   writeFileSync(ambassadorPagePath, ambassadorHtml);
 }
