@@ -33,6 +33,7 @@
  <link rel="stylesheet" href="/navigation-haitienne.css?v=20261211-1">
 <link rel="stylesheet" href="/video-upload.css?v=20261222-upload-mobile-sticky1">
 <link rel="stylesheet" href="/video-experience.css?v=20261228-video-library-recovery1">
+<link rel="stylesheet" href="/ux-recovery.css?v=20261229-ux-recovery1">
 </head>
 <body>
 
@@ -318,7 +319,7 @@ const PROFILES={
 const RAYON_ICON={mode:'shirt',chaussures:'shoe',sacs:'bag',tech:'phone',beaute:'spark',maison:'house',bebe:'baby',autre:'dots'};
 const CONDITIONS=["Neuf avec étiquette","Neuf sans étiquette","Comme neuf","Très bon état","Bon état","Usé"];
 const SIZES=["XS","S","M","L","XL","XXL","3XL","Taille unique"];
-const DELAYS=['24h','48h','2 à 3 jours','3 à 5 jours','Sur rendez-vous'];
+const DELAYS=['24h','48h','2 à 3 jours','3 à 5 jours','1 semaine','2 semaines','3 semaines','1 mois','Sur rendez-vous'];
 
 /* ==========================================================
    4. ÉTAT
@@ -2262,16 +2263,20 @@ const V={
    10. ESPACE VENDEUR
    ========================================================== */
   async dash(){
-    const {data:ps}=await sb.from('products').select('id,status,title').eq('shop_id',S.shop.id);
-    const {data:vs}=await sb.from('product_variants').select('stock,price_cents,product_id');
+    const [{data:ps},{data:free},{data:del},{data:pay}]=await Promise.all([
+      sb.from('products').select('id,status,title').eq('shop_id',S.shop.id),
+      sb.rpc('shop_free_status',{p_shop:S.shop.id}),
+      sb.from('shop_delivery').select('*').eq('shop_id',S.shop.id).maybeSingle(),
+      sb.from('shop_payment').select('*').eq('shop_id',S.shop.id).maybeSingle()
+    ]);
     const mine=(ps||[]).map(p=>p.id);
-    const myVars=(vs||[]).filter(v=>mine.includes(v.product_id));
+    const {data:vs}=mine.length
+      ?await sb.from('product_variants').select('stock,price_cents,product_id').in('product_id',mine)
+      :{data:[]};
+    const myVars=vs||[];
     const live=(ps||[]).filter(p=>p.status==='published');
     const out=mine.filter(id=>{const g=myVars.filter(v=>v.product_id===id);return g.length&&g.every(v=>v.stock===0);});
     const val=myVars.reduce((t,v)=>t+v.price_cents*v.stock,0);
-    const {data:free}=await sb.rpc('shop_free_status',{p_shop:S.shop.id});
-    const {data:del}=await sb.from('shop_delivery').select('*').eq('shop_id',S.shop.id).maybeSingle();
-    const {data:pay}=await sb.from('shop_payment').select('*').eq('shop_id',S.shop.id).maybeSingle();
     const tasks=[
       {d:!!S.shop.logo_url,t:'Ajouter le logo de la boutique',x:'Une boutique sans image inspire moins confiance.',g:'#/ma-boutique'},
       {d:(ps||[]).length>0,t:'Publier un premier produit',x:'Sans produit, votre page publique est vide.',g:'#/produits/nouveau'},
@@ -4875,13 +4880,34 @@ Object.assign(V,{
       renderToken===V._myOrdersRenderToken &&
       S.user?.id===userId;
     this.set(skeleton(3,'orders'));
-    const {data,error}=await sb.from('orders').select('*, shops(name,slug,logo_url), order_items(title,qty,image_path)').eq('buyer_id',userId).order('created_at',{ascending:false});
+    const {data,error}=await sb.from('orders').select('*').eq('buyer_id',userId).order('created_at',{ascending:false});
     if(!isCurrent())return;
     if(error)return fail(error,'Commandes');
-    const l=data||[];
+    const rawOrders=data||[];
+    const shopIds=[...new Set(rawOrders.map(o=>o.shop_id).filter(Boolean))];
+    const orderIds=rawOrders.map(o=>o.id).filter(Boolean);
+    let shopRows=[],itemRows=[],relationReadFailed=false;
+    if(shopIds.length||orderIds.length){
+      const [shopsResult,itemsResult]=await Promise.all([
+        shopIds.length?sb.from('shops').select('id,name,slug,logo_url').in('id',shopIds):Promise.resolve({data:[],error:null}),
+        orderIds.length?sb.from('order_items').select('order_id,title,qty,image_path').in('order_id',orderIds):Promise.resolve({data:[],error:null})
+      ]);
+      if(!isCurrent())return;
+      relationReadFailed=!!(shopsResult.error||itemsResult.error);
+      shopRows=shopsResult.data||[];
+      itemRows=itemsResult.data||[];
+    }
+    const shopsById=new Map(shopRows.map(shop=>[shop.id,shop]));
+    const itemsByOrder=new Map();
+    itemRows.forEach(item=>{
+      const rows=itemsByOrder.get(item.order_id)||[];
+      rows.push(item);
+      itemsByOrder.set(item.order_id,rows);
+    });
+    const l=rawOrders.map(order=>({...order,shops:shopsById.get(order.shop_id)||{},order_items:itemsByOrder.get(order.id)||[]}));
     await ensureSkeletonMinimum(skeletonStartedAt);
     if(!isCurrent())return;
-    this.set('<h1 class="t-h1 enter">Mes commandes</h1>'+(l.length?'<div class="plist" style="margin-top:14px">'+l.map((o,i)=>{const it=o.order_items||[];
+    this.set('<h1 class="t-h1 enter">Mes commandes</h1>'+(relationReadFailed?'<div class="demo-note enter">Certains détails des commandes sont momentanément indisponibles. Les commandes et leurs statuts restent affichés.</div>':'')+(l.length?'<div class="plist" style="margin-top:14px">'+l.map((o,i)=>{const it=o.order_items||[];
       return '<a class="pitem" href="#/commande/'+attr(o.id)+'" style="animation-delay:'+Math.min(i,10)*.04+'s"><span class="pitem__img">'+(it[0]&&it[0].image_path?'<img src="'+attr(prodImg(it[0].image_path))+'" alt="">':ico('box'))+'</span>'+
       '<span class="pitem__b"><strong>'+esc(o.number)+' · '+esc((o.shops||{}).name||'')+'</strong><span class="t-small">'+it.map(x=>esc(x.title)+' × '+x.qty).join(', ')+'</span>'+
       '<span class="pitem__meta"><span class="badge '+ORDER_BADGE[o.status]+'">'+ORDER_LABEL[o.status]+'</span><span class="price">'+gds(o.total_cents)+'</span><span class="t-small">'+fdt(o.created_at)+'</span></span></span></a>';}).join('')+'</div>'
@@ -4892,11 +4918,26 @@ Object.assign(V,{
     topbar('back',{title:'Commande'});
     if(!S.user){go('#/compte');return;}
     this.set(skeleton(2,'orders'));
-    const {data:o,error}=await sb.from('orders').select('*, shops(id,name,slug,phone,whatsapp,owner_id), order_items(*), order_events(*)').eq('id',id).maybeSingle();
-    if(error||!o){fail(error||new Error('Commande introuvable'),'Commande');go('#/mes-commandes');return;}
-    const buyer=o.buyer_id===S.user.id;
-    if(!buyer){go('#/commandes');return;}
-    const {data:code}=await sb.rpc('my_receipt_code',{o:o.id});
+    const requestedRoute=location.hash;
+    const routeToken=window.__VALEX_ROUTE_RENDER_TOKEN__||0;
+    const {data:baseOrder,error:orderError}=await sb.from('orders').select('*').eq('id',id).maybeSingle();
+    if(orderError||!baseOrder){
+      fail(orderError||new Error('Commande introuvable'),'Commande');
+      if(location.hash===requestedRoute)go('#/mes-commandes');
+      return;
+    }
+    if(baseOrder.buyer_id!==S.user.id){go('#/commandes');return;}
+    const [shopResult,itemResult,eventResult,codeResult]=await Promise.all([
+      sb.from('shops').select('id,name,slug,phone,whatsapp,owner_id').eq('id',baseOrder.shop_id).maybeSingle(),
+      sb.from('order_items').select('*').eq('order_id',baseOrder.id).order('id',{ascending:true}),
+      sb.from('order_events').select('id,status,actor_id,note,created_at').eq('order_id',baseOrder.id).order('created_at',{ascending:true}),
+      sb.rpc('my_receipt_code',{o:baseOrder.id})
+    ]);
+    if(location.hash!==requestedRoute||routeToken!==(window.__VALEX_ROUTE_RENDER_TOKEN__||0))return;
+    const o={...baseOrder,shops:shopResult.data||{},order_items:itemResult.data||[],order_events:eventResult.data||[]};
+    const code=codeResult.error?null:codeResult.data;
+    const orderDetailsWarning=!!(shopResult.error||itemResult.error||eventResult.error||codeResult.error);
+    const historyUnavailable=!!eventResult.error;
     const ev=(o.order_events||[]).sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
     const steps=['pending','confirmed','shipped','delivered'], si=steps.indexOf(o.status);
     const sh=o.shops||{};
@@ -4913,7 +4954,8 @@ Object.assign(V,{
       '<div class="sumline total"><span>Total</span><b>'+gds(o.total_cents)+'</b></div>'+
       '<p class="t-small">'+PAY_LABEL[o.payment_method]+(o.payment_ref?' · transaction '+esc(o.payment_ref):'')+' · '+({unpaid:'à payer',declared:'paiement déclaré, en vérification',received:'payé, argent gardé par VAlex jusqu’à la réception',paid:'payé',refunded:'remboursé dans votre portefeuille'})[o.payment_status]+'</p></div></div>'+
       (o.delivery_mode==='delivery'?'<div class="card enter" style="margin-top:14px"><div class="card__b"><strong class="t-h3">Livraison</strong><p class="t-small" style="margin-top:6px">'+esc(o.ship_name||'')+' · +509 '+esc(o.ship_phone||'')+'<br>'+esc(o.ship_city||'')+', '+esc(o.ship_department||'')+' — '+esc(o.ship_landmark||'')+'</p></div></div>':'')+
-      '<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>Historique</h3></div><div class="card__b"><ul class="tl">'+ev.map(e=>'<li><b>'+esc(EVENT_LABEL[e.status]||e.status)+'</b><span>'+fdt(e.created_at)+(e.note?' · '+esc(e.note):'')+'</span></li>').join('')+'</ul></div></div>'+
+      (orderDetailsWarning?'<div class="demo-note enter">Certains détails de cette commande sont momentanément indisponibles. Son statut reste affiché.</div>':'')+
+      '<div class="card enter" style="margin-top:14px"><div class="card__h"><h3>Historique</h3></div><div class="card__b">'+(historyUnavailable?'<p class="t-small">L’historique détaillé est temporairement indisponible. Réessayez plus tard.</p>':'<ul class="tl">'+ev.map(e=>'<li><b>'+esc(EVENT_LABEL[e.status]||e.status)+'</b><span>'+fdt(e.created_at)+(e.note?' · '+esc(e.note):'')+'</span></li>').join('')+'</ul>')+'</div></div>'+
       '<div class="btn-row enter" style="margin-top:14px">'+
       ((sh.whatsapp||sh.phone)?'<a class="btn btn--wa" target="_blank" rel="noopener" href="'+waLink(sh.whatsapp||sh.phone,'Bonjour '+sh.name+', au sujet de ma commande '+o.number+' sur VAlex Boutique.')+'">'+ico('wa')+'Écrire au vendeur</a>':'')+
       (['confirmed','shipped'].includes(o.status)?'<button class="btn btn--pri" id="gotIt">J\'ai reçu ma commande</button>':'')+
@@ -9083,7 +9125,7 @@ V.orderDetail=async function(id){
 };
 })();
 V.payFor=async function(code){
-  topbar('back',{title:'Payer une commande'});
+  topbar('back',{title:'Consulter une commande d’un proche'});
   code=String(code||'').replace(/\D/g,'').slice(0,8);
   const form='<div class="card enter"><div class="card__b"><p class="t-small" style="margin-bottom:10px">Quelqu\'un vous a demandé de payer sa commande ? Entrez le code à 8 chiffres qu\'il vous a envoyé, ou ouvrez son lien.</p>'+
     '<div class="pfin"><input type="tel" id="pfC" maxlength="8" inputmode="numeric" placeholder="1234 5678" value="'+esc(code)+'"><button class="btn btn--pri" id="pfGo">Voir</button></div></div></div>';
@@ -10292,7 +10334,7 @@ V.myRefunds=async function(){
   try{ st=await R.loadBuyerAccess({signedIn:true}); }
   catch(err){
     body.innerHTML='<div class="card enter"><div class="card__b"><div class="p47note bad">'+ico('alert',2)+
-      '<span>'+esc((err&&err.message)||'Lecture impossible.')+'</span></div></div></div>';
+      '<span>'+esc(R.errorText(err))+'</span></div></div></div>';
     return;
   }
   if(!st.access.ok){
@@ -10301,7 +10343,13 @@ V.myRefunds=async function(){
     return;
   }
   let refunds=[];
-  try{ refunds=await R.loadMyRefunds(); }catch(_){ refunds=[]; }
+  try{ refunds=await R.loadMyRefunds(); }
+  catch(err){
+    body.innerHTML='<div class="card enter"><div class="card__b"><div class="p47note bad"><span>'+esc(R.errorText(err))+'</span><button type="button" class="btn btn--sm" id="myRfRetry">Réessayer</button></div></div></div>';
+    const retry=$('#myRfRetry');
+    if(retry)retry.onclick=()=>V.myRefunds();
+    return;
+  }
   body.innerHTML='';
   body.insertAdjacentHTML('beforeend',
     '<div class="card enter"><div class="card__h">'+ico('shield',2)+'<h3>Comment ça marche</h3></div>'+
