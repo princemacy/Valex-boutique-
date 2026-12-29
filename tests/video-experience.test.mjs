@@ -198,5 +198,7 @@ test("the authenticated For You feed falls back to recent published videos when 
   assert.match(fallbackCode, /algorithmFeed=false/);
   assert.match(fallbackCode, /fetchCatalog\(\{limit:24\}\)/);
   assert.match(fallbackCode, /from\('video_posts'\)[\s\S]*?eq\('moderation_status','published'\)/);
+  assert.match(fallbackCode, /Array\.isArray\(fallbackPosts\.data\)/);
+  assert.match(fallbackCode, /fallbackPosts\.data\?\[fallbackPosts\.data\]:\[\]/);
   assert.match(fallbackCode, /p\.user_id!==S\.user\.id/);
 });
