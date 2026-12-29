@@ -1839,7 +1839,11 @@ async function checkChatV2ShopThreadCompatibility(browser) {
       "les messages existants du fil boutique doivent être lisibles sans les RPC de curseur de la migration complémentaire: " + JSON.stringify(initialDebug));
 
     await page.locator("#vchat2Send").click();
-    await page.waitForFunction(() => window.__chatV2ShopSmoke.inserted.length === 1, null, { timeout: 5000 });
+    await page.waitForFunction(() => {
+      const calls = window.__chatV2ShopSmoke.rpcCalls;
+      return window.__chatV2ShopSmoke.inserted.length === 1 &&
+        calls.some((item) => item.name === "chat_confirm_local_read");
+    }, null, { timeout: 5000 });
     const state = await page.evaluate(() => ({
       inserted: window.__chatV2ShopSmoke.inserted[0],
       errors: window.__chatV2ShopSmoke.errors,
