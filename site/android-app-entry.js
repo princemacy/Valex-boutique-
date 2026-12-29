@@ -1,4 +1,4 @@
-/* VAlex installed-app entry: restore each app's own start screen after login. */
+/* VAlex installed-app entry: keep each PWA on its own start screen after login. */
 (() => {
   "use strict";
 
@@ -9,6 +9,10 @@
     management: "#/tableau-de-bord",
   });
   const key = "valex.installed-app-entry.v1";
+  const currentRoute = () => String(location.hash || "").split("?")[0].replace(/\/$/, "");
+  const clearPending = () => {
+    try { sessionStorage.removeItem(key); } catch (_) {}
+  };
 
   try {
     const queryApp = new URLSearchParams(location.search).get("va_app");
@@ -27,19 +31,48 @@
   }
   if (!Object.prototype.hasOwnProperty.call(entries, appName)) return;
 
+  let authenticatedLogin = false;
+  let profileRequested = false;
   let redirected = false;
-  window.addEventListener("hashchange", () => {
-    if (redirected) return;
-    const route = String(location.hash || "").split("?")[0].replace(/\/$/, "");
-    // Only the authenticated profile route marks a completed login.
-    // Never intercept the signed-out profile/login screen.
-    if (route !== "#/profil/me") return;
 
+  const restoreStartScreen = () => {
+    if (!authenticatedLogin || !profileRequested || redirected) return;
     redirected = true;
     const target = entries[appName];
-    try { sessionStorage.removeItem(key); } catch (_) {}
+    clearPending();
     if (String(location.hash || "").split("?")[0] !== target) {
       location.hash = target;
     }
+  };
+
+  window.addEventListener("hashchange", () => {
+    if (currentRoute() !== "#/profil/me") return;
+    profileRequested = true;
+    restoreStartScreen();
+  });
+
+  // A returning session must not leave a stale redirect that hijacks a later
+  // manual visit to the profile. Only a real SIGNED_IN event after a signed-out
+  // start authorizes the one-time post-login return to this app's start screen.
+  window.addEventListener("load", () => {
+    const auth = window.sb && window.sb.auth;
+    if (!auth || typeof auth.getSession !== "function" || typeof auth.onAuthStateChange !== "function") return;
+
+    Promise.resolve(auth.getSession()).then(({ data, error }) => {
+      if (error) return;
+      if (data && data.session) {
+        clearPending();
+        return;
+      }
+
+      auth.onAuthStateChange((event, session) => {
+        if (event !== "SIGNED_IN" || !session) return;
+        authenticatedLogin = true;
+        if (currentRoute() === "#/profil/me") profileRequested = true;
+        restoreStartScreen();
+      });
+    }).catch(() => {
+      // Authentication failures must never block the normal VAlex application.
+    });
   });
 })();
