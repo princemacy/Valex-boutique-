@@ -71,10 +71,10 @@ test("les notifications système sont facultatives et utilisent le service worke
 test("les nouveaux assets de progression sont versionnés dans le cache PWA", () => {
   const serviceWorker = read("site/sw.js");
   const worker = read("site/_worker.js");
-  assert.match(serviceWorker, /valex-static-v122/);
+  assert.match(serviceWorker, /valex-static-v123/);
   assert.ok(serviceWorker.includes("/video-upload.js?v=20261228-upload-recovery1"));
   assert.ok(serviceWorker.includes("/video-upload.css?v=20261222-upload-mobile-sticky1"));
-  assert.match(worker, /valex-static-v122/);
+  assert.match(worker, /valex-static-v123/);
   assert.ok(worker.includes("/video-upload.js?v=20261228-upload-recovery1"));
   assert.ok(worker.includes("/video-upload.css?v=20261222-upload-mobile-sticky1"));
 });
