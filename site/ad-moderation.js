@@ -200,9 +200,10 @@ export async function moderate(campaignId, status, note = null) {
       throw new Error("Le serveur n’a pas confirmé le refus. Le visuel n’a pas été supprimé.");
     }
 
+    let mediaReview = null;
     if (assetId) {
       try {
-        await reviewMediaAsset(assetId, status, note, campaignId);
+        mediaReview = await reviewMediaAsset(assetId, status, note, campaignId);
       } catch (cleanupError) {
         const financialResult = campaign?.paid_from_wallet
           ? "Le refus est enregistré et le remboursement au portefeuille est confirmé."
