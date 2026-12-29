@@ -9125,11 +9125,11 @@ V.orderDetail=async function(id){
 };
 })();
 V.payFor=async function(code){
-  topbar('back',{title:'Consulter une commande d’un proche'});
+  topbar('back',{title:'Consulter la commande d’un proche'});
   code=String(code||'').replace(/\D/g,'').slice(0,8);
   const form='<div class="card enter"><div class="card__b"><p class="t-small" style="margin-bottom:10px">Un proche vous a envoyé ce code à 8 chiffres pour consulter sa commande. Le paiement par un tiers n’est pas encore disponible.</p>'+
     '<div class="pfin"><input type="tel" id="pfC" maxlength="8" inputmode="numeric" placeholder="1234 5678" value="'+esc(code)+'"><button class="btn btn--pri" id="pfGo">Voir</button></div></div></div>';
-  if(code.length!==8){ this.set('<h1 class="t-h1 enter">Consulter une commande d’un proche</h1>'+form); bindF(); return; }
+  if(code.length!==8){ this.set('<h1 class="t-h1 enter">Consulter la commande d’un proche</h1>'+form); bindF(); return; }
   this.set(skeleton(2,'panel'));
   const {data:o,error}=await sb.rpc('order_by_paycode',{p_code:code});
   if(error)return fail(error,'Code');
@@ -9146,7 +9146,7 @@ V.payFor=async function(code){
     $('#pfGo').onclick=go2; $('#pfC').onkeydown=e=>{ if(e.key==='Enter')go2(); }; }
 };
 (function(){ const _a=V.account; V.account=async function(){ const r=await _a.apply(this,arguments);
-  const v=$('#view'); if(v&&!$('#pfLink'))v.insertAdjacentHTML('beforeend','<a class="pflink enter" id="pfLink" href="#/payer">'+ico('money',2)+'<span><strong>Consulter une commande d’un proche</strong><span>Avec le code à 8 chiffres qu’il vous a envoyé. Le paiement par un tiers n’est pas encore actif.</span></span>'+ico('chev',2)+'</a>');
+  const v=$('#view'); if(v&&!$('#pfLink'))v.insertAdjacentHTML('beforeend','<a class="pflink enter" id="pfLink" href="#/payer">'+ico('money',2)+'<span><strong>Consulter la commande d’un proche</strong><span>Avec le code à 8 chiffres qu’il vous a envoyé. Le paiement par un tiers n’est pas encore actif.</span></span>'+ico('chev',2)+'</a>');
   return r; }; })();
 
 /* ---------- Titres des vendeurs : 7 niveaux (31/10) ---------- */
