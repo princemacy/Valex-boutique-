@@ -588,7 +588,7 @@ async function fetchPixabayThumb(urlValue: string) {
   return { mime, data: encode64(bytes) };
 }
 
-async function visuallyRankPixabay(original: string, candidates: any[], keys: Record<string, string>) {
+async function visuallyRankPixabay(original: string, candidates: any[], keys: Record<string, string>, product: any) {
   const key = keys.gemini || keys.gemini_old;
   if (!key || !candidates.length) return candidates.map((item) => ({
     ...item, visual_score: null, match_level: "metadata_only",
@@ -728,7 +728,7 @@ async function searchProduct(userId: string, image: string, product: any, concep
     })).sort((a, b) => b.metadata_score - a.metadata_score);
     if (ranked.length) {
       providers.pixabay = "ok";
-      ranked = await visuallyRankPixabay(image, ranked, keys);
+      ranked = await visuallyRankPixabay(image, ranked, keys, product);
     } else if (providers.pixabay !== "temporary_error") providers.pixabay = "no_results";
 
     const useGoogle = ranked.length < 5 || !ranked.some((item) => item.match_level === "same_product_candidate");
