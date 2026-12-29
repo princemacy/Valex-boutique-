@@ -175,7 +175,7 @@ async function reviewMediaAsset(assetId, status, note) {
 export async function moderate(campaignId, status, note = null) {
   const sb = client();
   const { data: campaign, error: readError } = await sb.from("ad_campaigns")
-    .select("image_path").eq("id", campaignId).maybeSingle();
+    .select("image_path,paid_from_wallet").eq("id", campaignId).maybeSingle();
   if (readError) throw new Error(errorText(readError));
 
   let assetId = null;
