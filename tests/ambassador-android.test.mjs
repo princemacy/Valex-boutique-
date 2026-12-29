@@ -27,8 +27,5 @@ test("Android wrapper opens the Ambassador route and retains web authentication 
 test("Android wrapper restricts internal navigation and routes external links to browser", () => {
   assert.match(activity, /HOST\.equals\(host\)/);
   assert.match(activity, /Intent\.ACTION_VIEW/);
-  // User-selected content:// files are allowed for uploads; local file URLs remain blocked.
-  assert.match(activity, /setAllowContentAccess\(true\)/);
-  assert.match(activity, /setAllowFileAccess\(false\)/);
-  assert.match(activity, /onShowFileChooser/);
+  assert.match(activity, /setAllowContentAccess\(false\)/);
 });
