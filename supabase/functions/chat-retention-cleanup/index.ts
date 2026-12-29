@@ -57,6 +57,8 @@ Deno.serve(async (request: Request) => {
 
   for (const item of (claimed ?? []) as Array<{
     message_id: number;
+    sender_id: string;
+    thread_id: string;
     attachment_bucket: string | null;
     attachment_path: string | null;
     claim_token: string;
@@ -65,9 +67,23 @@ Deno.serve(async (request: Request) => {
       const bucket = String(item.attachment_bucket || "chat-media");
       const path = String(item.attachment_path || "");
 
-      // Remove the media object through Storage before deleting its DB row.
-      // A failure leaves the message available and eligible for a later retry.
+      // The service-role client can delete across users, so never trust an
+      // arbitrary bucket/path stored in a user-submitted message row.
       if (path) {
+        const allowedBuckets = new Set(["chat-media", "message-attachments"]);
+        const parts = path.split("/");
+        const expectedFilename = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpg|jpeg|png|webp|webm|ogg|m4a|mp3|wav|aac|mp4|xlsx|xls|csv)$/i;
+        if (
+          !allowedBuckets.has(bucket) ||
+          parts.length !== 3 ||
+          parts[0] !== String(item.sender_id) ||
+          parts[1] !== String(item.thread_id) ||
+          !expectedFilename.test(parts[2])
+        ) {
+          throw new Error("retention_storage_path_not_owned_by_sender");
+        }
+
+        // A failure leaves the message available and eligible for a later retry.
         const { error: storageError } = await admin.storage.from(bucket).remove([path]);
         if (storageError) throw new Error("storage_remove_failed");
       }
