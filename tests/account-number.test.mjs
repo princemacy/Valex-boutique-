@@ -56,3 +56,28 @@ test("the embedded wallet and production smoke test use the new cache version", 
   assert.ok(page.includes("account-wallet.js?v=20261219-two-balances"));
   assert.ok(smoke.includes("account-wallet.js?v=20261219-two-balances"));
 });
+
+test("an existing buyer opens a seller shop with the same VAlex account and no second profile", () => {
+  const page = read("../site/index.html");
+  const shopMigration = read("../supabase/migrations/20261217133000_allow_duplicate_shop_display_names_and_lock_slug_generation.sql");
+  const identityMigration = read("../supabase/migrations/20261217134000_valex_random_account_numbers.sql");
+
+  // The signed-in path skips the personal/account signup steps and reuses S.user.
+  assert.match(page, /if\(S\.user\)wiz\.open\('shop-only'\); else wiz\.open\('seller'\)/);
+  assert.match(page, /this\.role==='shop-only'\?\['boutique','fin'\]/);
+  assert.match(page, /if\(this\.role==='shop-only'\|\|\(this\.role==='seller'&&S\.user\)\)this\.finish\(\)/);
+
+  // Shop creation is scoped to the authenticated profile, never to a new client-supplied ID.
+  assert.match(page, /sb\.rpc\('create_shop'/);
+  assert.match(shopMigration, /me uuid := auth\.uid\(\)/i);
+  assert.match(shopMigration, /insert into public\.shops\([\s\S]*?owner_id[\s\S]*?\) values \([\s\S]*?me,/i);
+  assert.doesNotMatch(shopMigration, /insert into public\.profiles/i);
+  assert.doesNotMatch(shopMigration, /update public\.profiles/i);
+
+  // The same profile keeps its fixed 487 identifier and immutable seven-digit account suffix.
+  assert.match(identityMigration, /NEW\.valex_identifier := '487'/i);
+  assert.match(identityMigration, /NEW\.valex_number := public\.next_valex_account_number\(\)/i);
+  assert.match(identityMigration, /Le numéro VAlex est permanent et ne peut pas être modifié|L’identifiant et le numéro VAlex sont permanents/i);
+  assert.match(identityMigration, /profiles_valex_number_key/i);
+  assert.match(identityMigration, /buyer_wallet_identities_profile_identity_fk/i);
+});
