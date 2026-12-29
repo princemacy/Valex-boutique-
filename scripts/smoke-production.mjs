@@ -1846,22 +1846,31 @@ async function checkChatV2ShopThreadCompatibility(browser) {
 
     await page.locator("#vchat2Send").click();
     await page.waitForFunction(() => {
-      const calls = window.__chatV2ShopSmoke.rpcCalls;
-      return window.__chatV2ShopSmoke.inserted.length === 1 &&
-        calls.some((item) => item.name === "chat_confirm_local_read");
+      const state = window.__chatV2ShopSmoke;
+      const inserted = state.inserted[0];
+      return !!inserted && state.rpcCalls.some((item) =>
+        item.name === "chat_confirm_local_read" &&
+        Array.isArray(item.args && item.args.p_message_ids) &&
+        item.args.p_message_ids.includes(Number(inserted.id))
+      );
     }, null, { timeout: 5000 });
     const state = await page.evaluate(() => ({
       inserted: window.__chatV2ShopSmoke.inserted[0],
       errors: window.__chatV2ShopSmoke.errors,
       markerCalls: window.__chatV2ShopSmoke.rpcCalls.filter((item) => item.name === "chat_mark_read_until" || item.name === "chat_mark_delivered_until").length,
       deviceRegistrationCalls: window.__chatV2ShopSmoke.rpcCalls.filter((item) => item.name === "chat_register_device").length,
-      localReadCalls: window.__chatV2ShopSmoke.rpcCalls.filter((item) => item.name === "chat_confirm_local_read").length
+      localReadCalls: window.__chatV2ShopSmoke.rpcCalls.filter((item) => item.name === "chat_confirm_local_read").length,
+      senderLocalReadConfirmed: window.__chatV2ShopSmoke.rpcCalls.some((item) =>
+        item.name === "chat_confirm_local_read" &&
+        Array.isArray(item.args && item.args.p_message_ids) &&
+        item.args.p_message_ids.includes(Number(window.__chatV2ShopSmoke.inserted[0].id))
+      )
     }));
     assert.equal(state.inserted.body, "Bonjour Boutique");
     assert.equal(state.inserted.sender_id, userId);
     assert.match(state.inserted.sender_device_id, /^[0-9a-f-]{36}$/i);
     assert.equal(state.deviceRegistrationCalls, 1, "l'appareil doit être enregistré avant de lire ou envoyer des messages");
-    assert.ok(state.localReadCalls >= 1, "la copie locale de l'expéditeur doit être confirmée après sauvegarde");
+    assert.ok(state.senderLocalReadConfirmed, "la copie locale de l'expéditeur doit être confirmée pour le message qu'il vient d'envoyer");
     assert.equal(Object.prototype.hasOwnProperty.call(state.inserted, "client_msg_id"), false,
       "l'insertion doit rester compatible avec le schéma live sans client_msg_id");
     assert.equal(state.markerCalls, 2, "les RPC optionnelles de curseur sont détectées comme absentes sans bloquer le fil");
