@@ -63,6 +63,7 @@ test("advertising uploads are normalized to a fixed 16:9 JPEG after manual cropp
 test("seller partner cards are moved out of the shop dashboard into the referral page", () => {
   assert.match(ux, /moveReferralCardsToHolder/);
   assert.match(ux, /showReferralCards/);
+  assert.match(ux, /oldPath === "#\/tableau-de-bord"/);
   assert.match(html, /document\.getElementById\('pcCard'\)/);
   assert.match(html, /document\.getElementById\('adcCard'\)/);
 });
