@@ -1706,7 +1706,7 @@ async function checkChatV2ShopThreadCompatibility(browser) {
   try {
     // Keep the page on a trustworthy HTTPS origin so IndexedDB is available,
     // then replace only the document body with the isolated Chat V2 fixture.
-    await page.goto(baseUrl + "/favicon.svg");
+    await page.goto(baseUrl + "/404");
     await page.setContent('<!doctype html><html lang="fr"><head><meta charset="utf-8"></head><body></body></html>');
     await page.evaluate(async ({ moduleSource, userId, threadId }) => {
       const state = { inserted: [], rpcCalls: [], errors: [], queries: [], removed: false };
