@@ -190,3 +190,17 @@ jobs:
           fi
           git commit -m "chore(android): add verified public APK assets [APK-ASSETS]"
           git push origin "HEAD:refs/heads/$HEAD_BRANCH"
+
+      - name: Dispatch full validation against the APK-updated branch
+        if: github.event_name == 'pull_request' && steps.existing.outputs.prebuilt != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh workflow run verify.yml --ref "$HEAD_BRANCH"
+          gh workflow run partner-sql-syntax.yml --ref "$HEAD_BRANCH"
+          gh workflow run chat-v2-migration.yml --ref "$HEAD_BRANCH"
+          gh workflow run ai-quota-migration.yml --ref "$HEAD_BRANCH"
+          gh workflow run production-smoke.yml --ref "$HEAD_BRANCH"
