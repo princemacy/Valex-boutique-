@@ -1190,6 +1190,33 @@ const site = {
       headers.delete("set-cookie");
       return secure(new Response(req.method === "HEAD" ? null : media.body, { status: 200, headers }));
     }
+    if (u.pathname.startsWith("/downloads/")) {
+      if (req.method !== "GET" && req.method !== "HEAD") {
+        return secure(new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } }));
+      }
+      const filename = u.pathname.slice("/downloads/".length);
+      const publicApks = new Set([
+        "valex-android-test.apk",
+        "ambassadeur-valex-android-test.apk",
+        "commandes-valex-android-test.apk",
+        "gestion-valex-android-test.apk",
+      ]);
+      if (!publicApks.has(filename)) return secure(errorPage(404, u.origin));
+
+      const apk = await env.ASSETS.fetch(req);
+      if (!apk.ok) return secure(errorPage(apk.status === 404 ? 404 : 503, u.origin));
+      const headers = new Headers(apk.headers);
+      headers.set("content-type", "application/vnd.android.package-archive");
+      headers.set("content-disposition", 'attachment; filename="' + filename + '"');
+      headers.set("cache-control", "public, max-age=3600, s-maxage=86400");
+      headers.set("x-content-type-options", "nosniff");
+      return secure(new Response(req.method === "HEAD" ? null : apk.body, {
+        status: apk.status,
+        statusText: apk.statusText,
+        headers,
+      }));
+    }
+
     const page = async () => stripLegacySkeletonStyles(await env.ASSETS.fetch(new Request(new URL("/", u), req)));
     let m;
     if ((m = u.pathname.match(/^\/p\/(?:[a-z0-9-]+-)?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/))) {
