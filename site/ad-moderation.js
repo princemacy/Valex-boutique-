@@ -153,9 +153,9 @@ export async function loadReviewed({ limit = 30 } = {}) {
   return withShopNames(data);
 }
 
-async function reviewMediaAsset(assetId, status, note) {
+async function reviewMediaAsset(assetId, status, note, campaignId = null) {
   const { data: review, error: reviewError } = await client().functions.invoke("valex-media-moderation", {
-    body: { action: "review", assetId, status, note: note ?? null },
+    body: { action: "review", assetId, status, note: note ?? null, ...(campaignId ? { campaignId } : {}) },
   });
   if (reviewError) {
     let detail = reviewError.message || "La validation du visuel publicitaire a échoué.";
@@ -202,7 +202,7 @@ export async function moderate(campaignId, status, note = null) {
 
     if (assetId) {
       try {
-        await reviewMediaAsset(assetId, status, note);
+        await reviewMediaAsset(assetId, status, note, campaignId);
       } catch (cleanupError) {
         const financialResult = campaign?.paid_from_wallet
           ? "Le refus est enregistré et le remboursement au portefeuille est confirmé."
@@ -220,7 +220,7 @@ export async function moderate(campaignId, status, note = null) {
 
   // Approval keeps the opposite order: verify/decode and publish the media
   // first, then let SQL independently enforce the 1200x675 metadata check.
-  if (assetId) await reviewMediaAsset(assetId, status, note);
+  if (assetId) await reviewMediaAsset(assetId, status, note, campaignId);
 
   const { data, error } = await sb.rpc("ad_moderate", {
     p_campaign: campaignId,
