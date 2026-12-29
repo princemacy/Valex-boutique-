@@ -366,7 +366,8 @@ async function checkNavigationRaceWithSlowNetwork(browser) {
     });
 
     if (url.pathname === "/rest/v1/orders" &&
-        (url.searchParams.get("select") || "").includes("shops(name,slug,logo_url)")) {
+        url.searchParams.get("select") === "*" &&
+        url.searchParams.has("buyer_id")) {
       markOrdersRequested();
       await ordersGate;
       return json([]);
