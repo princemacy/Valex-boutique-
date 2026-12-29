@@ -103,7 +103,7 @@ function isChatAuthError(error) {
   const code = String(error && error.code || "");
   const status = Number(error && (error.status || error.statusCode));
   const message = String(error && error.message || "");
-  return status === 401 || code === "PGRST301" || code === "JWT_EXPIRED" ||
+  return status === 401 || code === "VALEX_AUTH_REQUIRED" || code === "PGRST301" || code === "JWT_EXPIRED" ||
     /JWT expired|invalid JWT|auth session missing|not authenticated/i.test(message);
 }
 function isDefiniteMessageRejection(error) {
@@ -2006,6 +2006,7 @@ export async function openThread(ctx, threadId) {
 
   function stop() {
     if (stopped) return;
+    saveDraftOnExit();
     stopped = true;
     clearInterval(pollTimer);
     if (channel && ctx.sb.removeChannel) ctx.sb.removeChannel(channel);
@@ -2076,6 +2077,13 @@ export async function openThread(ctx, threadId) {
     input.style.height = Math.min(112, input.scrollHeight) + "px";
   });
   const legacyDraftKey = "valex_draft_" + threadId;
+  const saveDraftOnExit = () => {
+    const value = String(input.value || "");
+    if (value.trim()) {
+      try { sessionStorage.setItem(legacyDraftKey, value.slice(0, 4000)); } catch (_) {}
+    }
+  };
+  window.addEventListener("pagehide", saveDraftOnExit);
   const legacyDraft = sessionStorage.getItem(legacyDraftKey);
   if (legacyDraft) {
     input.value = legacyDraft;
@@ -2236,7 +2244,7 @@ export async function openThread(ctx, threadId) {
       if (auth && typeof auth.getSession === "function") {
         const sessionResult = await auth.getSession();
         if (sessionResult.error || !sessionResult.data?.session?.user) {
-          const authError = new Error("Votre session VAlex a expiré. Connectez-vous pour envoyer ce message ; votre texte et votre pièce jointe sont conservés.");
+          const authError = new Error("Votre session VAlex a expiré. Connectez-vous pour envoyer ce message. Votre texte reste dans le champ ; joignez de nouveau le fichier après connexion.");
           authError.code = "VALEX_AUTH_REQUIRED";
           throw authError;
         }
@@ -2319,7 +2327,7 @@ export async function openThread(ctx, threadId) {
       }
       if (isChatAuthError(error)) {
         if (loginNote) loginNote.hidden = false;
-        fileNote.textContent = "Connectez-vous pour envoyer ce message. Votre texte et votre pièce jointe restent dans la zone d’écriture.";
+        fileNote.textContent = "Connectez-vous pour envoyer ce message. Votre texte reste dans le champ ; joignez de nouveau le fichier après connexion.";
       } else if (rejected) {
         fileNote.textContent = "Message non envoyé : " + friendlyMessageRejection(error) + " Votre texte et votre pièce jointe sont conservés. Modifiez-les puis réessayez.";
       } else {
