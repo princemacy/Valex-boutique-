@@ -151,7 +151,7 @@ test("le module garde les envois idempotents et utilise le stockage privé chat-
   assert.match(module, /PGRST204/);
   assert.match(module, /if \(clientMessageId\) row\.client_msg_id = clientMessageId/);
   assert.match(module, /if \(!clientMessageId\) throw inserted\.error/);
-  assert.match(module, /let localReadConfirmationAvailable = true/);
+  assert.match(module, /let localReadConfirmationAvailable = deviceRegistrationAvailable/);
   assert.match(module, /if \(code === "PGRST202" \|\| code === "42883"/);
   assert.match(module, /async function search\(currentRequest\)/);
   assert.match(module, /valex_chat_v2_pending_/);
