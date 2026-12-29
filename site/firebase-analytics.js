@@ -49,7 +49,7 @@
     return text.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 120) || null;
   }
   function routeContext() {
-    const rawHash = (location.hash || '#/').replace(/^#\\/?/, '');
+    const rawHash = (location.hash || '#/').replace(/^#\/?/, '');
     const [path, hashQuery = ''] = rawHash.split('?');
     const parts = path.split('/').filter(Boolean);
     const route = routeName();
@@ -58,10 +58,10 @@
     return { route, item_id: item, search: cleanCampaignValue(query.get('q')) };
   }
   function detectDevice(ua, hints) {
-    const model = String(hints.model || (ua.match(/Android [\\d.]+; ([^;)]+?)(?: Build|\\)|;)/) || [])[1] || '').trim();
+    const model = String(hints.model || (ua.match(/Android [\d.]+; ([^;)]+?)(?: Build|\)|;)/) || [])[1] || '').trim();
     let brand = /iPhone/.test(ua) ? 'Apple' : /iPad/.test(ua) ? 'Apple' :
       /^(SM-|GT-|Galaxy)/i.test(model) ? 'Samsung' :
-      /redmi|poco|^mi |^M2\\d|^2[1-5]\\d{5}/i.test(model) ? 'Xiaomi' :
+      /redmi|poco|^mi |^M2\d|^2[1-5]\d{5}/i.test(model) ? 'Xiaomi' :
       /tecno/i.test(model) ? 'Tecno' : /infinix/i.test(model) ? 'Infinix' :
       /itel/i.test(model) ? 'Itel' : /pixel/i.test(model) ? 'Google' :
       /moto/i.test(model) ? 'Motorola' : /huawei/i.test(model) ? 'Huawei' :
@@ -80,14 +80,14 @@
       /TikTok|musical_ly|BytedanceWebview/i.test(ua) ? 'TikTok' :
       /WhatsApp/.test(ua) ? 'WhatsApp' :
       /SamsungBrowser/.test(ua) ? 'Samsung Internet' :
-      /Edg\\//.test(ua) ? 'Edge' : /OPR\\/|Opera/.test(ua) ? 'Opera' :
+      /Edg\//.test(ua) ? 'Edge' : /OPR\/|Opera/.test(ua) ? 'Opera' :
       /Firefox|FxiOS/.test(ua) ? 'Firefox' :
       /Chrome|CriOS/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' :
       (hintedBrowser && hintedBrowser.brand) || null;
-    const browserVersionMatch = ua.match(/(?:Chrome|CriOS|Edg|Firefox|Version)\\/([0-9.]+)/);
+    const browserVersionMatch = ua.match(/(?:Chrome|CriOS|Edg|Firefox|Version)\/([0-9.]+)/);
     const browserVersion = (browserVersionMatch && browserVersionMatch[1]) ||
       (hintedBrowser && hintedBrowser.version) || null;
-    const tablet = /iPad|Tablet|SM-T|Tab\\b/i.test(ua + ' ' + model);
+    const tablet = /iPad|Tablet|SM-T|Tab\b/i.test(ua + ' ' + model);
     const mobile = Boolean(hints.mobile) || /Mobile|iPhone|Android/i.test(ua);
     return {
       device_type: tablet ? 'tablet' : mobile ? 'mobile' : 'desktop',
