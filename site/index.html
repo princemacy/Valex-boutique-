@@ -3536,8 +3536,8 @@ const V={
               '<img id="adFilePreview" class="ad-file-preview" alt="Aperçu de l’image de campagne" hidden>'+
               '<button type="button" class="btn btn--sm" id="adFileClear" hidden>Retirer l’image</button>'+
             '</div>'+
-            '<input type="text" id="adImg" style="margin-top:8px" placeholder="ou product-images/… , shop-logos/… , https://…">'+
-            '<div class="hint">Une image est obligatoire. Formats carrés ou paysage. Vous pouvez aussi utiliser un chemin déjà hébergé ou une URL HTTPS.</div></div>'+
+            '<input type="text" id="adImg" style="display:none" aria-hidden="true" tabindex="-1" autocomplete="off">'+
+            '<div class="hint">Format final 16:9. Après recadrage, VAlex prépare un fichier JPEG de 1 200 × 675 pixels.</div></div>'+
           '<div class="field"><label for="adUrl">Lien interne <span class="opt">(optionnel)</span></label>'+
             '<input type="text" id="adUrl" maxlength="300" placeholder="/boutique/ma-boutique" aria-describedby="adUrlHint">'+
             '<p class="hint" id="adUrlHint">Saisissez un chemin du site VAlex qui commence par <code>/</code>. Exemple : <code>/boutique/ma-boutique</code>. N’ajoutez pas l’adresse complète d’un site externe.</p></div>'+
@@ -9116,20 +9116,20 @@ V.orderDetail=async function(id){
   if(!o||!o.pay_code||!S.user||o.buyer_id!==S.user.id||o.status==='cancelled'||o.status==='delivered'||o.payment_status==='received')return;
   const link=payForLink(o.pay_code), qr=await qrImg(link,170);
   const h=$('#view .phead'); if(!h)return;
-  h.insertAdjacentHTML('afterend','<div class="pfcard enter"><div class="pfcard__t"><strong>Faire payer quelqu\'un d\'autre</strong><span>Un proche, ici ou à l\'étranger, peut payer cette commande avec ce code. Lui ne la récupère pas : seul vous pourrez la recevoir, avec votre code de réception.</span></div>'+
-    '<div class="pfcard__c"><span><span class="pflab">Code de paiement · à partager</span><span class="pfcode">'+o.pay_code.replace(/(\d{4})(\d{4})/,'$1 $2')+'</span><span class="pfwarn">Ne partagez jamais votre code de réception.</span></span>'+(qr?'<img src="'+attr(qr)+'" alt="QR code de paiement" width="120" height="120">':'')+'</div>'+
+  h.insertAdjacentHTML('afterend','<div class="pfcard enter"><div class="pfcard__t"><strong>Partager le code de consultation</strong><span>Un proche peut consulter les détails de cette commande avec ce code. Il ne peut pas encore la payer depuis VAlex. Seul le titulaire pourra la recevoir avec son code de réception.</span></div>'+
+    '<div class="pfcard__c"><span><span class="pflab">Code de consultation · à partager</span><span class="pfcode">'+o.pay_code.replace(/(\d{4})(\d{4})/,'$1 $2')+'</span><span class="pfwarn">Ne partagez jamais votre code de réception.</span></span>'+(qr?'<img src="'+attr(qr)+'" alt="QR code de paiement" width="120" height="120">':'')+'</div>'+
     '<div class="pfcard__a"><button class="btn btn--sm btn--pri" id="pfShare">'+ico('share',2)+'Envoyer le lien</button><button class="btn btn--sm" id="pfCopy">Copier le code</button></div></div>');
-  const msg='Peux-tu payer ma commande VAlex ? Code : '+o.pay_code+'\n'+link;
-  $('#pfShare').onclick=async()=>{ try{ if(navigator.share){ await navigator.share({title:'Payer ma commande VAlex',text:msg}); return; } }catch(e){ return; } location.href='https://wa.me/?text='+encodeURIComponent(msg); };
+  const msg='Peux-tu consulter ma commande VAlex ? Code : '+o.pay_code+'\n'+link;
+  $('#pfShare').onclick=async()=>{ try{ if(navigator.share){ await navigator.share({title:'Consulter ma commande VAlex',text:msg}); return; } }catch(e){ return; } location.href='https://wa.me/?text='+encodeURIComponent(msg); };
   $('#pfCopy').onclick=()=>{ try{ navigator.clipboard.writeText(o.pay_code); toast('Code copié.'); }catch(e){ toast('Code : '+o.pay_code); } };
 };
 })();
 V.payFor=async function(code){
   topbar('back',{title:'Consulter une commande d’un proche'});
   code=String(code||'').replace(/\D/g,'').slice(0,8);
-  const form='<div class="card enter"><div class="card__b"><p class="t-small" style="margin-bottom:10px">Quelqu\'un vous a demandé de payer sa commande ? Entrez le code à 8 chiffres qu\'il vous a envoyé, ou ouvrez son lien.</p>'+
+  const form='<div class="card enter"><div class="card__b"><p class="t-small" style="margin-bottom:10px">Un proche vous a envoyé ce code à 8 chiffres pour consulter sa commande. Le paiement par un tiers n’est pas encore disponible.</p>'+
     '<div class="pfin"><input type="tel" id="pfC" maxlength="8" inputmode="numeric" placeholder="1234 5678" value="'+esc(code)+'"><button class="btn btn--pri" id="pfGo">Voir</button></div></div></div>';
-  if(code.length!==8){ this.set('<h1 class="t-h1 enter">Payer pour quelqu\'un</h1>'+form); bindF(); return; }
+  if(code.length!==8){ this.set('<h1 class="t-h1 enter">Consulter une commande d’un proche</h1>'+form); bindF(); return; }
   this.set(skeleton(2,'panel'));
   const {data:o,error}=await sb.rpc('order_by_paycode',{p_code:code});
   if(error)return fail(error,'Code');
@@ -9139,14 +9139,14 @@ V.payFor=async function(code){
     '<div class="card enter"><div class="card__b">'+(o.items||[]).map(i=>'<div class="citem" style="border:0;padding:6px 0"><span class="citem__img">'+(i.image?'<img src="'+attr(prodImg(i.image))+'" alt="">':'')+'</span><span class="citem__b"><strong>'+esc(i.title)+'</strong><span class="t-small">'+esc(i.variant||'')+' × '+i.qty+'</span></span><b class="price">'+gds(i.line_total_cents)+'</b></div>').join('')+
     '</div><div class="card__f"><span class="t-small">Livraison '+(o.shipping_cents?gds(o.shipping_cents):'incluse')+'</span><b class="price" style="margin-left:auto">'+gds(o.total_cents)+'</b></div></div>'+
     (paid?'<div class="ostate ostate--delivered" style="margin-top:12px">'+ico('check',2)+'<span>Cette commande est déjà payée. Merci !</span></div>':off?'<div class="ostate" style="margin-top:12px"><span>Cette commande a été annulée.</span></div>':
-    '<div class="card enter" style="margin-top:12px"><div class="card__b"><button class="btn btn--wide btn--lg" disabled>'+ico('money',2)+'Payer via VAlex · bientôt disponible</button>'+
-    '<p class="t-small" style="margin-top:10px">Vous payez, mais vous ne recevez pas le colis : seule la personne qui a passé la commande peut le récupérer, avec son propre code de réception. Ne payez que pour quelqu\'un que vous connaissez.</p></div></div>')+
+    '<div class="card enter" style="margin-top:12px"><div class="card__b"><button class="btn btn--wide btn--lg" disabled>'+ico('money',2)+'Paiement par un tiers non disponible</button>'+
+    '<p class="t-small" style="margin-top:10px">Ce code permet uniquement de consulter la commande. Le paiement par un tiers n’est pas encore actif. Lorsqu’il sera disponible, seul le titulaire de la commande pourra recevoir le colis avec son propre code de réception.</p></div></div>')+
     '<p class="t-small" style="margin-top:14px;text-align:center">Aucune information personnelle (nom, adresse, téléphone) n\'est montrée sur cette page.</p>');
   function bindF(){ const go2=()=>{ const v=($('#pfC').value||'').replace(/\D/g,''); if(v.length!==8)return toast('Le code a 8 chiffres.'); go('#/payer/'+v); };
     $('#pfGo').onclick=go2; $('#pfC').onkeydown=e=>{ if(e.key==='Enter')go2(); }; }
 };
 (function(){ const _a=V.account; V.account=async function(){ const r=await _a.apply(this,arguments);
-  const v=$('#view'); if(v&&!$('#pfLink'))v.insertAdjacentHTML('beforeend','<a class="pflink enter" id="pfLink" href="#/payer">'+ico('money',2)+'<span><strong>Payer la commande de quelqu\'un</strong><span>Avec le code à 8 chiffres qu\'il vous a envoyé.</span></span>'+ico('chev',2)+'</a>');
+  const v=$('#view'); if(v&&!$('#pfLink'))v.insertAdjacentHTML('beforeend','<a class="pflink enter" id="pfLink" href="#/payer">'+ico('money',2)+'<span><strong>Consulter une commande d’un proche</strong><span>Avec le code à 8 chiffres qu’il vous a envoyé. Le paiement par un tiers n’est pas encore actif.</span></span>'+ico('chev',2)+'</a>');
   return r; }; })();
 
 /* ---------- Titres des vendeurs : 7 niveaux (31/10) ---------- */
@@ -11216,7 +11216,7 @@ async function shrink(file,max){ try{ const img=await createImageBitmap(file); c
     const view=$('#view'), shopId=S.shop&&S.shop.id;
     const routeToken=window.__VALEX_ROUTE_RENDER_TOKEN__;
     const r=await _d.apply(this,arguments);
-    if(!shopId || !isCurrentSellerDashboard(view,shopId,routeToken) || view.querySelector('#pcCard'))return r;
+    if(!shopId || !isCurrentSellerDashboard(view,shopId,routeToken) || document.getElementById('pcCard'))return r;
 
     view.insertAdjacentHTML('beforeend','<div class="card enter" id="pcCard" style="margin-top:14px"><div class="card__h">'+ico('star',2)+'<h3>Codes partenaires</h3></div><div class="card__b" id="pcB"><p class="t-small">Chargement…</p></div></div>');
     const card=view.querySelector('#pcCard');
@@ -11256,7 +11256,7 @@ async function shrink(file,max){ try{ const img=await createImageBitmap(file); c
     const view=$('#view'), shopId=S.shop&&S.shop.id, shopStatus=S.shop&&S.shop.status;
     const routeToken=window.__VALEX_ROUTE_RENDER_TOKEN__;
     const r=await _d.apply(this,arguments);
-    if(!shopId || shopStatus!=='approved' || !isCurrentSellerDashboard(view,shopId,routeToken) || view.querySelector('#adcCard'))return r;
+    if(!shopId || shopStatus!=='approved' || !isCurrentSellerDashboard(view,shopId,routeToken) || document.getElementById('adcCard'))return r;
     view.insertAdjacentHTML('beforeend','<div class="card enter" id="adcCard" style="margin-top:14px"><div class="card__h">'+ico('star',2)+'<h3>Annonce gratuite</h3></div><div class="card__b" id="adcB"><p class="t-small">Chargement…</p></div></div>');
     const card=view.querySelector('#adcCard'), panel=card&&card.querySelector('#adcB');
     if(!panel)return r;
@@ -12719,7 +12719,8 @@ window.VAlexVideoApp = Object.freeze({
 <script type="module" src="/agent.js?v=20261224-clavier"></script>
 <script type="module" src="/shop-create-validation.js?v=20261217-shop-errors1"></script>
 
-<script type="module" src="/pwa.js?v=20261220-install-dismiss1"></script>
+<script type="module" src="/pwa.js?v=20261229-install-settings1"></script>
+<script type="module" src="/ux-recovery.js?v=20261229-ux-recovery1"></script>
 <script type="module" src="/push.js?v=20261214-subscription-recovery1"></script>
 <script type="module" src="/va-pro-buyer-dashboard.js"></script>
 <script type="module" src="/firebase-analytics.js?v=20261227-suivi1"></script>
