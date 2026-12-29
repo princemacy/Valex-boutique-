@@ -1,4 +1,4 @@
-name: Build Ambassadeur VAlex Android test APK
+name: Build VAlex Android app suite (test APKs)
 
 on:
   workflow_dispatch:
@@ -8,61 +8,128 @@ on:
     paths:
       - "android/ambassador/**"
       - ".github/workflows/build-ambassador-android.yml"
+      - "site/applications-install.html"
+      - "site/ambassadeur-install.html"
+      - "tests/android-app-suite.test.mjs"
+      - "tests/ambassador-android.test.mjs"
   push:
-    branches:
-      - main
     paths:
       - "android/ambassador/**"
       - ".github/workflows/build-ambassador-android.yml"
+      - "site/applications-install.html"
+      - "site/ambassadeur-install.html"
+      - "tests/android-app-suite.test.mjs"
+      - "tests/ambassador-android.test.mjs"
 
 permissions:
   contents: write
 
 jobs:
-  build-debug-apk:
+  build-debug-apks:
+    name: Build and verify four independent Android APKs
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+
       - uses: android-actions/setup-android@v3
         with:
           packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
-      - name: Build debug APK
-        working-directory: android/ambassador
-        run: gradle --no-daemon :app:assembleDebug
-      - name: Verify APK output
-        run: |
-          test -s android/ambassador/app/build/outputs/apk/debug/app-debug.apk
-          sha256sum android/ambassador/app/build/outputs/apk/debug/app-debug.apk
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ambassadeur-valex-android-test-apk
-          path: android/ambassador/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
 
-      - name: Publish the latest Android test APK
+      - name: Build the four installable debug APKs
+        working-directory: android/ambassador
+        run: |
+          gradle --no-daemon \
+            :app:assembleValexDebug \
+            :app:assembleAmbassadorDebug \
+            :app:assembleOrdersDebug \
+            :app:assembleManagementDebug
+
+      - name: Verify package identities, signatures and APK outputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          mkdir -p dist
+
+          cp android/ambassador/app/build/outputs/apk/valex/debug/app-valex-debug.apk \
+            dist/valex-android-test.apk
+          cp android/ambassador/app/build/outputs/apk/ambassador/debug/app-ambassador-debug.apk \
+            dist/ambassadeur-valex-android-test.apk
+          cp android/ambassador/app/build/outputs/apk/orders/debug/app-orders-debug.apk \
+            dist/commandes-valex-android-test.apk
+          cp android/ambassador/app/build/outputs/apk/management/debug/app-management-debug.apk \
+            dist/gestion-valex-android-test.apk
+
+          declare -A EXPECTED=(
+            ["dist/valex-android-test.apk"]="store.valexboutique.app.debug"
+            ["dist/ambassadeur-valex-android-test.apk"]="store.valexboutique.ambassador.debug"
+            ["dist/commandes-valex-android-test.apk"]="store.valexboutique.orders.debug"
+            ["dist/gestion-valex-android-test.apk"]="store.valexboutique.management.debug"
+          )
+
+          for apk in "${!EXPECTED[@]}"; do
+            test -s "$apk"
+            "$AAPT" dump badging "$apk" | grep -F "package: name='${EXPECTED[$apk]}'"
+            "$APKSIGNER" verify --verbose "$apk"
+          done
+
+          sha256sum dist/*.apk > dist/SHA256SUMS.txt
+          cat dist/SHA256SUMS.txt
+
+      - name: Upload APK files for this workflow run
+        uses: actions/upload-artifact@v4
+        with:
+          name: valex-android-apps-test-apk
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish the latest four-app Android test release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
+          set -euo pipefail
+          TAG="valex-apps-test-latest"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.apk dist/SHA256SUMS.txt --clobber
+          else
+            gh release create "$TAG" dist/*.apk dist/SHA256SUMS.txt \
+              --target "$GITHUB_SHA" \
+              --title "VAlex — quatre applications Android (test)" \
+              --notes "Quatre APK Android gratuits et installables : VAlex Boutique, Ambassadeur VAlex, VAlex Commandes et VAlex Gestion. Versions de test, non destinées à Google Play. Les accès, rôles et commandes restent vérifiés par les services VAlex." \
+              --prerelease
+          fi
+
+      - name: Keep the existing Ambassador download address working
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
           TAG="ambassador-test-latest"
-          APK="android/ambassador/app/build/outputs/apk/debug/app-debug.apk"
+          APK="dist/ambassadeur-valex-android-test.apk"
           RELEASE_APK="ambassadeur-valex-android-test.apk"
           cp "$APK" "$RELEASE_APK"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$RELEASE_APK" --clobber
           else
-            gh release create "$TAG" --target "$GITHUB_SHA" \
+            gh release create "$TAG" "$RELEASE_APK" \
+              --target "$GITHUB_SHA" \
               --title "Ambassadeur VAlex — APK Android de test" \
-              --notes "Version Android de test. Elle utilise le compte VAlex connecté et n'accorde pas de statut ambassadeur. Le dashboard reste soumis à l'approbation réelle de la candidature." \
+              --notes "Version Android de test. Elle utilise le compte VAlex connecté et n'accorde pas de statut ambassadeur. Le tableau de bord reste soumis à l'approbation réelle de la candidature." \
               --prerelease
-            gh release upload "$TAG" "$RELEASE_APK"
           fi
