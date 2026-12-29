@@ -10,7 +10,6 @@ const migration = read("sql/2026-12-16-ambassador-program-end-to-end.sql");
 const applicationV2 = read("sql/2026-12-17-ambassador-application-details.sql");
 const commissionMigration = read("sql/2026-12-17-ambassador-seller-selected-commission-2-25.sql");
 const installPage = read("site/ambassadeur-install.html");
-const ambassadorAndroidWorkflow = read(".github/workflows/build-ambassador-android.yml");
 const installManifest = JSON.parse(read("site/ambassador.webmanifest"));
 const accessManagementMigration = read("supabase/migrations/20261226003000_ambassador_access_management_pwa.sql");
 const accessInstallPage = read("site/gestion-acces-install.html");
@@ -144,15 +143,16 @@ test("Ambassadeur VAlex has a separate install identity and entry point", () => 
 });
 
 
-test("Ambassadeur install page provides the free web app and retains approval protections", () => {
-  assert.match(installPage, /id="install-pwa"/);
-  assert.match(installPage, /Installer aussi la version web|Installer Ambassadeur VAlex/);
-  assert.match(installPage, /href="\/?va_app=ambassador#\/programme-ambassadeur"/);
+test("Ambassadeur install page provides the free CSP-compatible web app and retains approval protections", () => {
+  assert.match(installPage, /id="install-app"/);
+  assert.match(installPage, /id="install-status"/);
+  assert.match(installPage, /data-app-name="Ambassadeur VAlex"/);
+  assert.match(installPage, /app-install\\.js\\?v=20261229-pwa-suite1/);
+  assert.match(installPage, /href="\\/?va_app=ambassador#\\/programme-ambassadeur"/);
   assert.match(installPage, /candidature Ambassadeur est approuvée/);
   assert.doesNotMatch(installPage, /APK en préparation|Télécharger l’application Android/i);
-  assert.doesNotMatch(installPage, /github\.com\/princemacy\/Valex-boutique-\/releases\/download/);
-  assert.match(ambassadorAndroidWorkflow, /site\/downloads/);
-  assert.match(ambassadorAndroidWorkflow, /scripts\/activate-android-downloads\.mjs/);
+  assert.doesNotMatch(installPage, /github\\.com\\/princemacy\\/Valex-boutique-\\/releases\\/download/);
+  assert.doesNotMatch(installPage, /<script(?![^>]*\\bsrc=)[^>]*>/i);
 });
 
 
