@@ -42,8 +42,12 @@ for (const [filename] of apps) {
 }
 
 const pendingNotice = "Les quatre fichiers APK sont encore en préparation : aucun téléchargement n'est annoncé comme disponible tant que la compilation n'a pas réussi et que les fichiers ne sont pas hébergés sur une adresse publique. Une connexion Internet sera nécessaire pour les fonctions qui consultent les comptes et les commandes.";
-const readyNotice = "Les quatre APK Android de test sont vérifiés et hébergés publiquement sur VAlex. Le téléchargement et l’installation sont gratuits. Une connexion Internet reste nécessaire pour les fonctions qui consultent les comptes et les commandes.";
-if (html.includes(pendingNotice)) html = html.replace(pendingNotice, readyNotice);
+const readyNotice = "Les quatre APK Android de test ont été compilés, vérifiés et sont hébergés publiquement sur VAlex. Le téléchargement et l’installation sont gratuits. Une connexion Internet reste nécessaire pour les fonctions qui consultent les comptes et les commandes.";
+if (html.includes(pendingNotice)) {
+  html = html.replace(pendingNotice, readyNotice);
+} else if (!html.includes(readyNotice)) {
+  throw new Error("Le texte de disponibilité des applications est introuvable.");
+}
 if (html.includes('aria-disabled="true"')) {
   throw new Error("Un bouton de téléchargement est encore désactivé après la génération des quatre APK.");
 }
@@ -62,6 +66,13 @@ if (existsSync(ambassadorPagePath)) {
     "https://github.com/princemacy/Valex-boutique-/releases/download/ambassador-test-latest/ambassadeur-valex-android-test.apk",
     "/downloads/ambassadeur-valex-android-test.apk",
   );
+  const privateReleaseUrl = "https://github.com/princemacy/Valex-boutique-/releases/download/ambassador-test-latest/ambassadeur-valex-android-test.apk";
+  const publicApkUrl = "/downloads/ambassadeur-valex-android-test.apk";
+  if (ambassadorHtml.includes(privateReleaseUrl)) {
+    ambassadorHtml = ambassadorHtml.replace(privateReleaseUrl, publicApkUrl);
+  } else if (!ambassadorHtml.includes(publicApkUrl)) {
+    throw new Error("Le lien APK de la page Ambassadeur est introuvable.");
+  }
   writeFileSync(ambassadorPagePath, ambassadorHtml);
 }
 
