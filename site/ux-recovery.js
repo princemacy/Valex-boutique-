@@ -96,7 +96,7 @@
       } else if (result.status === "accepted") {
         help.textContent = "La demande d’installation a été acceptée.";
       } else if (result.status === "dismissed") {
-        help.textContent = "La demande a été fermée. Vous pourrez la relancer depuis ce bouton.";
+        help.textContent = "La demande a été fermée. Vous pourrez ajouter VAlex plus tard depuis le menu du navigateur.";
       } else {
         help.textContent = manualInstallInstructions(result.platform);
       }
@@ -163,7 +163,7 @@
     if (event.oldURL && event.newURL) {
       const oldPath = hashFromUrl(event.oldURL);
       const newPath = hashFromUrl(event.newURL);
-      if (oldPath === "#/parrainage" && newPath !== "#/parrainage") {
+      if ((oldPath === "#/tableau-de-bord" || oldPath === "#/parrainage") && newPath !== oldPath) {
         moveReferralCardsToHolder();
       }
     }
@@ -330,9 +330,11 @@
       };
       const paint = () => draw(preview, ctx);
       [zoomControl, xControl, yControl].forEach((input) => input.addEventListener("input", paint));
+      let cancelKeydown = null;
       const close = (value) => {
         if (settled) return;
         settled = true;
+        if (cancelKeydown) document.removeEventListener("keydown", cancelKeydown);
         overlay.remove();
         decoded.close();
         resolve(value);
@@ -359,8 +361,8 @@
         }, "image/jpeg", 0.9);
       });
       paint();
-      const cancel = (event) => { if (event.key === "Escape") { close(null); document.removeEventListener("keydown", cancel); } };
-      document.addEventListener("keydown", cancel);
+      cancelKeydown = (event) => { if (event.key === "Escape") close(null); };
+      document.addEventListener("keydown", cancelKeydown);
     });
   }
 
