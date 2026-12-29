@@ -47,7 +47,7 @@ test("video publication continues to separate general posts from exact-product p
 test("For You video feed uses the staged database ranking algorithm and records watch and engagement signals", () => {
   const site = read("site/index.html");
   for (const fragment of [
-    "const algorithmFeed=viewMode==='pour'&&tab==='pour'",
+    "let algorithmFeed=viewMode==='pour'&&tab==='pour'",
     "sb.rpc('feed_get'",
     "p_types:['video','product']",
     "row.kind==='video'",

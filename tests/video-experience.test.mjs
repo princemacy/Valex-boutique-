@@ -184,3 +184,21 @@ test("un chargement direct de #/videos/waiting après le routeur remonte la bibl
   assert.match(js, /!SELECT\("#videoLibraryRoot"\)/);
   assert.match(js, /V\.feed\(initialLibraryRoute\[1\]\)/);
 });
+
+test("the authenticated For You feed falls back to recent published videos when ranking returns no candidates", () => {
+  const html = read("site/index.html");
+  const start = html.indexOf("async feed(startId)");
+  assert.ok(start >= 0, "video feed method is present");
+  const end = html.indexOf("\n  },\n", start);
+  const feed = html.slice(start, end > start ? end : undefined);
+  assert.match(feed, /let algorithmFeed=viewMode==='pour'&&tab==='pour'/);
+  const fallback = feed.indexOf("if(!algorithmRows.length)");
+  assert.ok(fallback > 0, "empty personalized feed must trigger fallback");
+  const fallbackCode = feed.slice(fallback, fallback + 1800);
+  assert.match(fallbackCode, /algorithmFeed=false/);
+  assert.match(fallbackCode, /fetchCatalog\(\{limit:24\}\)/);
+  assert.match(fallbackCode, /from\('video_posts'\)[\s\S]*?eq\('moderation_status','published'\)/);
+  assert.match(fallbackCode, /Array\.isArray\(fallbackPosts\.data\)/);
+  assert.match(fallbackCode, /fallbackPosts\.data\?\[fallbackPosts\.data\]:\[\]/);
+  assert.match(fallbackCode, /p\.user_id!==S\.user\.id/);
+});
