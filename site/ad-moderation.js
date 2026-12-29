@@ -216,6 +216,9 @@ export async function moderate(campaignId, status, note = null) {
         );
       }
     }
+    if (mediaReview?.mediaRetainedForOtherCampaigns || mediaReview?.mediaRetainedForProduct) {
+      return { status: data, mediaRetained: true };
+    }
     return data;
   }
 
