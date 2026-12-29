@@ -34,13 +34,18 @@
       let ref = null;
       try { const u = new URL(document.referrer); if (u.hostname !== location.hostname) ref = u.hostname; } catch (_) {}
       Object.assign(body, { visitor: visitor(), route: p.route, item: p.arg, model,
-        source: q.get('utm_source') || ref || 'direct', campaign: q.get('utm_campaign'),
-        screen: screen.width + 'x' + screen.height, lang: navigator.language, net: navigator.connection && navigator.connection.effectiveType,
+        source: q.get('utm_source') || ref || 'direct', referrer_host: ref,
+        utm_source: q.get('utm_source'), utm_medium: q.get('utm_medium'),
+        utm_campaign: q.get('utm_campaign'), utm_content: q.get('utm_content'), utm_term: q.get('utm_term'),
+        search: p.route === 'search' ? new URLSearchParams(p.query).get('q') : null,
+        screen: screen.width + 'x' + screen.height, lang: navigator.language,
+        net: navigator.connection && navigator.connection.effectiveType,
         mode: matchMedia('(display-mode: standalone)').matches ? 'installee' : 'navigateur', returning: returning === '1' });
       if (token) headers.authorization = 'Bearer ' + token;
     } else if (event === 'error' || event === 'api_error') body.route = p.route;
     else if (event !== 'page') return;
-    rawFetch('/api/t', { method: 'POST', headers, body: JSON.stringify(body), keepalive: true }).catch(() => {});
+    rawFetch('/api/t', { method: 'POST', headers, body: JSON.stringify(body), keepalive: true,
+      credentials: 'same-origin', mode: 'same-origin' }).catch(() => {});
   }
   function leave() {
     if (!current || !since) return;
@@ -48,12 +53,18 @@
     if (ms > 500) send('leave', { duration_ms: ms, scroll });
   }
   let minimumSent = false;
-  async function page() {
+  async function page(force = false) {
     const next = here();
     const key = next.head + '/' + next.arg;
-    if (current && current.key === key && since) return;
-    leave();
-    current = { ...next, key }; since = Date.now(); scroll = 0; clicks = 0; problems = 0;
+    if (current && current.key === key && since) {
+      if (!force) return;
+      // The first page may have been anonymous/minimal before consent. Start a
+      // fresh consented measurement at the acceptance moment, not before it.
+      since = Date.now(); scroll = 0; clicks = 0; problems = 0;
+    } else {
+      leave();
+      current = { ...next, key }; since = Date.now(); scroll = 0; clicks = 0; problems = 0;
+    }
     if (!consent()) { if (!minimumSent) { minimumSent = true; send('page'); } return; }
     try { model = (await navigator.userAgentData.getHighEntropyValues(['model'])).model; } catch (_) {}
     try { const s = await window.sb.auth.getSession(); token = s.data.session && s.data.session.access_token; } catch (_) {}
@@ -101,6 +112,15 @@
     if (h > 0) scroll = Math.max(scroll, Math.min(100, Math.round(scrollY / h * 100)));
   }, { passive: true });
   addEventListener('hashchange', page);
+  addEventListener('valex:analytics-consent-change', (event) => {
+    if (event && event.detail && event.detail.accepted === true) {
+      minimumSent = true;
+      page(true);
+    } else {
+      // A revoked consent stops identity/path collection immediately.
+      token = null;
+    }
+  });
   document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); else if (current) since = Date.now(); });
   setTimeout(page, 2500);
 })();
