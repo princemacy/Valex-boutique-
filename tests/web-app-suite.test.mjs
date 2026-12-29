@@ -69,6 +69,18 @@ test("les manifestes sont servis avec le type MIME PWA et les assets d’install
   assert.match(sw, /valex-static-v122/);
   assert.match(sw, /app-install\.css\?v=20261229-pwa-suite1/);
   assert.match(sw, /app-install\.js\?v=20261229-pwa-suite1/);
+  for (const asset of [
+    "/applications-install.html",
+    "/installer-valex-boutique.html",
+    "/installer-valex-commandes.html",
+    "/installer-valex-gestion.html",
+    "/valex-commandes-192.png",
+    "/valex-commandes-512.png",
+    "/valex-gestion-192.png",
+    "/valex-gestion-512.png",
+  ]) {
+    assert.ok(sw.includes(asset), "asset PWA non précaché : " + asset);
+  }
   const start = worker.indexOf("const VALEX_SW_SOURCE=");
   const end = worker.indexOf(";\n\n/* R2 video pipeline", start);
   assert.ok(start >= 0 && end > start);
