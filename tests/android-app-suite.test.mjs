@@ -40,7 +40,7 @@ test("each Android app returns to its own screen after the first VAlex login", (
   }
   assert.match(index, /android-app-entry\.js\?v=20261229-route-restore1/);
   assert.ok(
-    index.indexOf("android-app-entry.js") < index.indexOf("<script>\\n(function(){"),
+    index.indexOf("android-app-entry.js") < index.indexOf("<script>\n(function(){"),
     "the route restoration handler must be loaded before the application router",
   );
   assert.match(appEntry, /hashchange/);
