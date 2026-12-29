@@ -3930,7 +3930,7 @@ async function shareLink(title,url){
       }catch(_){if(fallbackUrl)openShareDestination(fallbackUrl);copy().catch(()=>{});}
     }else{if(fallbackUrl)openShareDestination(fallbackUrl);copy().catch(()=>{});}
   };
-  $('#mdBody [data-share-channel]').forEach(button=>button.onclick=()=>{
+  Array.from(document.querySelectorAll('#mdBody [data-share-channel]')).forEach(button=>button.onclick=()=>{
     const channel=button.dataset.shareChannel;
     if(channel==='whatsapp'){openShareDestination('https://wa.me/?text='+encodeURIComponent(payload));close();return;}
     if(channel==='facebook'){
@@ -5257,6 +5257,7 @@ const PRODUCT_CARD_VIEW_DELAY_MS=650;
 const PRODUCT_CARD_VIEW_THRESHOLD=.35;
 let PRODUCT_CARD_VIEW_IO=null;
 let PRODUCT_CARD_VIEW_FALLBACK_BOUND=false;
+let PRODUCT_CARD_VIEW_VISIBILITY_BOUND=false;
 function productCardVisibleRatio(card){
   if(!card||!card.isConnected)return 0;
   const r=card.getBoundingClientRect();
@@ -5285,7 +5286,7 @@ function scheduleProductCardView(card){
       counted=await countContentView('product',id);
       if(counted){
         PRODUCT_CARD_VIEWED.add(id);
-        $('.pcard[data-p]').forEach(other=>{if(other.dataset.p===id)other.dataset.viewCounted='1';});
+        Array.from(document.querySelectorAll('.pcard[data-p]')).forEach(other=>{if(other.dataset.p===id)other.dataset.viewCounted='1';});
       }
     }finally{
       PRODUCT_CARD_VIEW_INFLIGHT.delete(id);
@@ -5299,13 +5300,17 @@ function scheduleProductCardView(card){
   PRODUCT_CARD_VIEW_TIMERS.set(card,timer);
 }
 function scanProductCardViews(){
-  $('.pcard[data-p]').forEach(card=>{
+  Array.from(document.querySelectorAll('.pcard[data-p]')).forEach(card=>{
     if(productCardVisibleRatio(card)>=PRODUCT_CARD_VIEW_THRESHOLD)scheduleProductCardView(card);
     else cancelProductCardView(card);
   });
 }
 function observeProductCardViews(){
-  const cards=$('.pcard[data-p]');
+  if(!PRODUCT_CARD_VIEW_VISIBILITY_BOUND){
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='hidden')observeProductCardViews();});
+    PRODUCT_CARD_VIEW_VISIBILITY_BOUND=true;
+  }
+  const cards=Array.from(document.querySelectorAll('.pcard[data-p]'));
   if('IntersectionObserver' in window){
     if(!PRODUCT_CARD_VIEW_IO){
       PRODUCT_CARD_VIEW_IO=new IntersectionObserver(entries=>entries.forEach(entry=>{
