@@ -451,7 +451,7 @@ Deno.serve(async (req: Request) => {
         // Campaign media can occasionally be reused by a catalog item. Keep
         // the object and its quota if a product still references this path.
         const { data: productRefs, error: productRefsError } = await admin.from("product_images")
-          .select("id").eq("storage_path", asset.storage_path).limit(1);
+          .select("id").in("storage_path", adPaths).limit(1);
         if (productRefsError) return json({ error: "product_reference_lookup_failed" }, 500);
         if ((productRefs || []).length) {
           return json({ status: "rejected", mediaRetainedForProduct: true });
