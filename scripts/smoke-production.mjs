@@ -1696,11 +1696,17 @@ async function checkChatV2ContactSearch(browser) {
 
 
 async function checkChatV2ShopThreadCompatibility(browser) {
-  const context = await browser.newContext({ viewport: { width: 360, height: 800 } });
+  const context = await browser.newContext({
+    ignoreHTTPSErrors: true,
+    viewport: { width: 360, height: 800 }
+  });
   const page = await context.newPage();
   const userId = "11111111-1111-4111-8111-111111111111";
   const threadId = "22222222-2222-4222-8222-222222222222";
   try {
+    // Keep the page on a trustworthy HTTPS origin so IndexedDB is available,
+    // then replace only the document body with the isolated Chat V2 fixture.
+    await page.goto(baseUrl + "/favicon.svg");
     await page.setContent('<!doctype html><html lang="fr"><head><meta charset="utf-8"></head><body></body></html>');
     await page.evaluate(async ({ moduleSource, userId, threadId }) => {
       const state = { inserted: [], rpcCalls: [], errors: [], queries: [], removed: false };
