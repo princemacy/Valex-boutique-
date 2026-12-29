@@ -1052,9 +1052,42 @@ Deno.serve(async (req: Request) => {
         .select("id,concept_key,product_type,brand,model,canonical_term,aliases,status")
         .eq("id", concept.id).single();
       if (refreshed.error || !refreshed.data) throw new Error("Le dictionnaire n’a pas pu être actualisé.");
-      const results = await searchProduct(user.id, image, product, refreshed.data);
+      const selectedProductName = chosen;
+      if (body.product_details_confirmed !== true) {
+        return respond(req, {
+          status: "needs_product_details",
+          concept_id: concept.id,
+          selected_term: selectedProductName,
+          known_aliases: unique([...(refreshed.data.aliases || []), ...names], 12),
+          product: {
+            product_type: product.product_type,
+            canonical_name: selectedProductName,
+            brand_suggestion: cleanText(body.brand || concept.brand, 80),
+            model_suggestion: cleanText(body.model || concept.model, 100),
+          },
+          consensus: saved.summary,
+        });
+      }
+      const confirmedBrand = cleanText(body.brand, 80);
+      const confirmedModel = cleanText(body.model, 100);
+      const identityConfirmed = Boolean(confirmedBrand || confirmedModel);
+      const confirmedProduct = {
+        ...product,
+        canonical_name: selectedProductName,
+        brand: confirmedBrand || null,
+        model: confirmedModel || null,
+        identity_confirmed: identityConfirmed,
+        search_terms: {
+          ht: unique([...(product.search_terms.ht || []), selectedProductName, ...names], 16),
+          fr: unique([...(product.search_terms.fr || []), selectedProductName, ...names], 16),
+          en: unique([...(product.search_terms.en || []), confirmedBrand, confirmedModel], 12),
+        },
+      };
+      const confirmedConcept = { ...refreshed.data, brand: confirmedProduct.brand, model: confirmedProduct.model };
+      const results = await searchProduct(user.id, image, confirmedProduct, confirmedConcept);
       return respond(req, {
         status: "results",
+        identity_confirmed: identityConfirmed,
         confirmation_saved: !saved.already_answered,
         already_answered: saved.already_answered,
         consensus: saved.summary,
@@ -1084,8 +1117,19 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const results = await searchProduct(user.id, image, product, concept);
-    return respond(req, { status: "results", ...results });
+    return respond(req, {
+      status: "needs_product_details",
+      concept_id: concept.id,
+      selected_term: ownVote.data?.selected_term || summary.canonical_term || concept.canonical_term || product.canonical_name,
+      known_aliases: summary.aliases,
+      product: {
+        product_type: product.product_type,
+        canonical_name: ownVote.data?.selected_term || summary.canonical_term || concept.canonical_term || product.canonical_name,
+        brand_suggestion: product.brand || "",
+        model_suggestion: product.model || "",
+      },
+      consensus: summary,
+    });
   } catch (error) {
     if (error instanceof RequestError) return respond(req, { error: error.message, code: error.code }, error.status);
     return respond(req, {
