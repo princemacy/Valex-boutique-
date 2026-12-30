@@ -245,6 +245,17 @@ function fail(err,ctx){
   return null;
 }
 
+function reportRenderFailure(error,route,area){
+  const safeRoute=String(route||'unknown').toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,60)||'unknown';
+  const safeArea=String(area||'route').toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,40)||'route';
+  try{console.error('[VAlex] échec du rendu',safeRoute,safeArea,error);}catch(_){}
+  try{
+    if(window.Sentry&&typeof window.Sentry.captureException==='function'){
+      window.Sentry.captureException(error,{tags:{route:safeRoute,area:safeArea}});
+    }
+  }catch(_){}
+}
+
 /* ==========================================================
    2. ICÔNES
    ========================================================== */
@@ -1129,19 +1140,11 @@ async function route(){
   };
   $('#shell').classList.toggle('feedmode',seg==='videos');
   try{ await (R[seg]||R['']).call(V); }catch(err){
-    const catalogFailure=!!(err&&err.name==='CatalogLoadError');
-    const catalogTimeout=!!(catalogFailure&&err.code==='CATALOG_TIMEOUT');
-    fail(catalogFailure?(err.cause||err):err,catalogFailure?'Catalogue':'Affichage');
-    const errorTitle=catalogTimeout?'Le catalogue répond trop lentement':
-      (catalogFailure?'Le catalogue ne s’est pas chargé':'Cette page ne s’est pas chargée');
-    const errorMessage=catalogTimeout
-      ?'Le serveur du catalogue n’a pas répondu dans le délai prévu. Le chargement a été interrompu. Aucun achat ou paiement n’a été déclenché par ce chargement. Réessayez.'
-      :'Vérifiez votre connexion puis réessayez. Aucun achat ni paiement n’a été déclenché par ce chargement.';
-    V.set('<section class="card load-error" role="alert"><div class="card__b">'+
-      '<h2 class="t-h2">'+esc(errorTitle)+'</h2>'+
-      '<p class="t-small" style="margin-top:8px;line-height:1.6">'+esc(errorMessage)+'</p>'+
-      '<button type="button" class="btn btn--pri btn--wide" id="retryView" style="margin-top:14px">Réessayer</button></div></section>');
-    const retry=$('#retryView');if(retry)retry.onclick=()=>route();
+    // A route may already have rendered content or its own skeleton. Keep that
+    // view in place; a failed optional image or slow secondary task is not a
+    // reason to replace the whole screen with a generic error.
+    if(location.hash!==routeHash)return;
+    reportRenderFailure(err,seg,'spa-route');
   }
   if(seg==='invitation') $('#tabbar').classList.add('hidden');
   else if(S.partnerContext) $('#tabbar').classList.add('hidden');
@@ -1566,25 +1569,9 @@ const V={
   set(h){
     const v=$('#view'); if(!v)return;
     v.innerHTML=h;
-    if(V._skTimer){clearTimeout(V._skTimer);V._skTimer=null;}
-    const seq=(V._skSeq=(V._skSeq||0)+1);
-    const pending=()=>{
-      const vv=$('#view'); if(!vv)return false;
-      return [...vv.querySelectorAll('.sk, #feedL > .feed__item > .spin, .msgs > .spin')]
-        .some(el=>!el.closest('#more')&&el.getClientRects().length>0);
-    };
-    if(pending()){
-      V._skTimer=setTimeout(()=>{
-        if(seq!==V._skSeq)return;
-        const vv=$('#view'); if(!vv||!pending())return;
-        vv.innerHTML='<section class="card load-error" role="alert"><div class="card__b">'+
-          '<div class="empty__ic" style="background:var(--mango-soft);color:var(--mango)">'+ico('alert')+'</div>'+
-          '<h2 class="t-h2" style="margin-top:12px">Le chargement est bloqué</h2>'+
-          '<p class="t-small" style="margin-top:8px;line-height:1.6">Les données n’ont pas répondu à temps. Aucun achat ou paiement n’a été effectué. Vérifiez votre connexion et réessayez.</p>'+
-          '<button type="button" class="btn btn--pri btn--wide" id="retryView" style="margin-top:14px">Réessayer</button></div></section>';
-        const retry=$('#retryView'); if(retry)retry.onclick=()=>route();
-      },15000);
-    }
+    // Each view owns its own loading state. Optional images, empty sections and
+    // background pagination skeletons must never mark the entire route as failed.
+    V._skSeq=(V._skSeq||0)+1;
   },
 
   async home(){
@@ -5478,8 +5465,7 @@ Object.assign(V,{
       all=await fetchCatalog({limit:60,offset:0});
     }catch(error){
       if(location.hash!==routeToken||renderSeq!==V._skSeq)return;
-      if(V._skTimer){clearTimeout(V._skTimer);V._skTimer=null;}
-      fail(error&&error.cause?error.cause:error,'Catalogue');
+      reportRenderFailure(error,'home','catalogue-initial');
       const hbody=$('#hbody');if(!hbody)return;
       const timedOut=!!(error&&error.code==='CATALOG_TIMEOUT');
       hbody.innerHTML='<section class="card load-error" role="alert"><div class="card__b">'+
@@ -5546,8 +5532,6 @@ Object.assign(V,{
       '<div id="feed" class="mgrid" style="--n:'+NCOL()+'">'+'<div></div>'.repeat(NCOL())+'</div><div id="more" class="t-small" style="text-align:center;padding:18px 0"></div>'+
       (!S.user?'<div class="logbar" id="logbar"><span>Connectez-vous et profitez-en davantage</span><a class="btn btn--sm" href="#/compte">Connexion</a><button aria-label="Fermer" id="lbx">'+ico('x',2)+'</button></div>':'')+
       '<p class="t-small" style="text-align:center;margin-top:22px"><a href="/a-propos">À propos</a> · <a href="/faq">FAQ</a> · <a href="#/conditions">Conditions</a> · <a href="#/confidentialite">Confidentialité</a> · <a href="#/aide">Aide</a></p>';
-    // L'accueil est rendu : les squelettes suivants appartiennent uniquement à la pagination.
-    if(renderSeq===V._skSeq&&V._skTimer){clearTimeout(V._skTimer);V._skTimer=null;}
     if($('#lbx'))$('#lbx').onclick=()=>$('#logbar').remove();
     const feeds={pour:sortList(list,'pert'),new:sortList(list,'recent'),must:sortList(list.filter(p=>!p.is_demo),'ventes')};
     let shown=0,cur=feeds[ft]||feeds.pour;
