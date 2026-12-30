@@ -70,8 +70,8 @@ test("text-based new-product search also returns only visually reviewed product 
   assert.match(edge, /\.filter\(isProductImageCandidate\)/);
   assert.match(publication, /Aucun produit correspondant n’a passé le contrôle visuel/);
   assert.match(publication, /Produit de la même famille · modèle à vérifier/);
-  assert.match(publication, /var productImages = \\(Array\\.isArray\\(data\\.images\\)/);
-  assert.match(publication, /productImages\\.slice\\(0, 12\\)/);
+  assert.match(publication, /var productImages = \(Array\.isArray\(data\.images\)/);
+  assert.match(publication, /productImages\.slice\(0, 12\)/);
 });
 
 test("candidate metadata score rewards exact brand/model evidence but is not visual proof", () => {
