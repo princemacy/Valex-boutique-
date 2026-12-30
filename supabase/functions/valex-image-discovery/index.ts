@@ -426,6 +426,70 @@ async function searchOpenverseImages(query: string) {
   }));
 }
 
+async function visuallyRankTextCandidates(queryText: string, candidates: any[], keys: Record<string, string>) {
+  const key = keys.gemini || keys.gemini_old;
+  if (!key || !candidates.length) return [];
+  const output: any[] = [];
+  const selected = candidates.slice(0, 8);
+
+  for (let offset = 0; offset < selected.length; offset += 4) {
+    const batch = selected.slice(offset, offset + 4);
+    const parts: any[] = [{
+      text: [
+        "Tu contrôles des images de résultats pour une recherche de produit sur une marketplace.",
+        "Produit recherché : " + cleanText(queryText, 280),
+        "Une image est admissible uniquement si elle montre clairement un objet physique destiné à être vendu et correspondant au produit demandé ou à la même famille d’articles.",
+        "Un paysage, une forêt, un champ, un décor, une personne, une publicité générique, une image abstraite ou un logo seul est unrelated et doit être rejeté.",
+        "N’accepte pas une image uniquement parce que son titre contient un mot commun avec la requête.",
+        "Ne prétends pas qu’il s’agit du même SKU exact si l’emballage ou le modèle n’est pas clairement visible.",
+        "Réponds uniquement en JSON : {candidates:[{index,match,score,reason}]} ; match vaut same_product, similar_product ou unrelated et score est un entier de 0 à 100.",
+      ].join(" "),
+    }];
+    const usable: Array<{ index: number; candidate: any }> = [];
+    for (let index = 0; index < batch.length; index++) {
+      const thumb = await fetchProductCandidateThumb(batch[index]);
+      if (!thumb) continue;
+      usable.push({ index, candidate: batch[index] });
+      parts.push({ text: "Image candidate " + index + " : " + cleanText(batch[index].title || "", 140) });
+      parts.push({ inline_data: { mime_type: thumb.mime, data: thumb.data } });
+    }
+    if (!usable.length) continue;
+
+    try {
+      const parsed = parseJson(await vision(key, parts));
+      const scoreByIndex = new Map<number, any>();
+      for (const row of Array.isArray(parsed?.candidates) ? parsed.candidates : []) {
+        const index = Number(row.index);
+        if (!Number.isInteger(index) || !usable.some((entry) => entry.index === index)) continue;
+        scoreByIndex.set(index, {
+          match: ["same_product", "similar_product", "unrelated"].includes(row.match) ? row.match : "unrelated",
+          score: Math.max(0, Math.min(100, Number(row.score) || 0)),
+          reason: cleanText(row.reason, 180),
+        });
+      }
+
+      for (const entry of usable) {
+        const evaluation = scoreByIndex.get(entry.index);
+        if (!evaluation || evaluation.match === "unrelated" || evaluation.score < 38) continue;
+        const item = entry.candidate;
+        const visualMatch = {
+          ...item,
+          visual_score: evaluation.score,
+          match_score: Math.round(evaluation.score * 0.8 + (Number(item.metadata_score) || 0) * 0.2),
+          // Without a source photo, text search can establish a product family,
+          // but must not claim the same exact SKU.
+          match_level: "similar_product",
+          match_reason: evaluation.reason || "Image contrôlée comme montrant un produit de la même famille.",
+        };
+        if (isProductImageCandidate(visualMatch)) output.push(visualMatch);
+      }
+    } catch (_) {
+      // A text match without a successful visual review is never displayed.
+    }
+  }
+  return output.sort((a, b) => (Number(b.match_score) || 0) - (Number(a.match_score) || 0));
+}
+
 async function searchProductByText(userId: string, input: any) {
   const keys = await secrets();
   const productName = cleanText(input.product_name, 120);
@@ -435,26 +499,29 @@ async function searchProductByText(userId: string, input: any) {
   if (productName.length < 2 && !(brand && model)) {
     throw new RequestError("Indiquez au moins le nom du produit ou sa marque et son modèle.", 400, "product_name_required");
   }
-  const queries = unique([
-    brand && model ? brand + " " + model : "",
-    productName,
-    brand && productName ? brand + " " + productName : "",
-    productName && category ? productName + " " + category : "",
-  ], 4);
+
+  const canonicalName = productName || [brand, model].filter(Boolean).join(" ");
+  const queries = buildProductImageQueries({
+    brand,
+    model,
+    canonicalName,
+    searchTerms: category ? [category] : [],
+  }, 4);
   if (!queries.length) throw new RequestError("Ajoutez un nom de produit plus précis.", 400, "product_name_required");
 
-  const cacheKey = await sha("image-search-text-v1|" + queries.map(normalizeProductTerm).join("|"));
+  const searchDescription = [brand, canonicalName, model, category].filter(Boolean).join(" ");
+  const cacheKey = await sha("image-search-text-v2|product-only|" + queries.map(normalizeProductTerm).join("|"));
   const cached = await loadCache(cacheKey);
   let images: any[] = [];
   let providers: Record<string, string> = {
     pixabay: keys.pixabay ? "not_checked" : "not_configured",
-    openverse: "not_checked",
-    google_images: keys.serper ? "not_needed" : "not_configured",
+    google_images: keys.serper ? "not_checked" : "not_configured",
+    visual_review: keys.gemini || keys.gemini_old ? "not_checked" : "not_configured",
   };
   let cacheHit = false;
 
   if (cached && Array.isArray(cached.images)) {
-    images = cached.images;
+    images = cached.images.filter(isProductImageCandidate);
     providers = cached.providers || providers;
     cacheHit = true;
   } else {
@@ -465,9 +532,9 @@ async function searchProductByText(userId: string, input: any) {
       throw new RequestError("Vous avez atteint la limite quotidienne de recherches d’images. Réessayez demain.", 429, "daily_limit");
     }
 
-    const found: any[] = [];
+    const pixabayFound: any[] = [];
     if (keys.pixabay) {
-      for (const query of queries.slice(0, 3)) {
+      for (const query of queries.slice(0, 2)) {
         try {
           const gate = await admin.rpc("reserve_product_image_provider_request", {
             p_provider: "pixabay", p_limit: 80, p_window_seconds: 60,
@@ -476,36 +543,17 @@ async function searchProductByText(userId: string, input: any) {
             providers.pixabay = "rate_limited";
             break;
           }
-          found.push(...await searchPixabay(keys.pixabay, query));
+          pixabayFound.push(...await searchPixabay(keys.pixabay, query));
         } catch (_) { providers.pixabay = "temporary_error"; }
-        if (found.length >= 16) break;
+        if (pixabayFound.length >= 24) break;
       }
     }
-    const pixabay = [...new Map(found.filter((item) => item.image_id).map((item) => [item.image_id, item])).values()]
-      .slice(0, 12).map((item) => ({
-        ...item,
-        match_level: "illustration_only",
-        can_prepare_illustration: true,
-        rights_state: "pixabay_commercial_use_restricted",
-      }));
-    if (pixabay.length) providers.pixabay = "ok";
-    else if (keys.pixabay && providers.pixabay === "not_checked") providers.pixabay = "no_results";
-
-    let openverse: any[] = [];
-    try {
-      // Openverse shares the external-image discovery budget so this feature
-      // does not need another database counter or provider secret.
-      const gate = await admin.rpc("reserve_product_image_provider_request", {
-        p_provider: "pixabay", p_limit: 80, p_window_seconds: 60,
-      });
-      if (!gate.error && gate.data === true) {
-        openverse = await searchOpenverseImages(queries[0]);
-        providers.openverse = openverse.length ? "ok" : "no_results";
-      } else providers.openverse = "rate_limited";
-    } catch (_) { providers.openverse = "temporary_error"; }
+    const uniquePixabay = [...new Map(pixabayFound.filter((item) => item.image_id).map((item) => [item.image_id, item])).values()]
+      .slice(0, 24);
+    providers.pixabay = uniquePixabay.length ? "ok" : (providers.pixabay === "temporary_error" ? "temporary_error" : "no_results");
 
     let google: any[] = [];
-    if (pixabay.length + openverse.length < 8 && keys.serper) {
+    if (keys.serper && queries.length) {
       try {
         const gate = await admin.rpc("reserve_product_image_provider_request", {
           p_provider: "google_images", p_limit: 30, p_window_seconds: 60,
@@ -514,28 +562,43 @@ async function searchProductByText(userId: string, input: any) {
           providers.google_images = "rate_limited";
         } else {
           google = await searchGoogleImages(keys.serper, queries[0]);
-          providers.google_images = google.length ? "fallback_used" : "no_results";
+          providers.google_images = google.length ? "ok" : "no_results";
         }
       } catch (_) { providers.google_images = "temporary_error"; }
     }
 
-    images = pixabay.concat(openverse, google).slice(0, 24);
-    await saveCache(cacheKey, "multi_source", {
+    const scoringProduct = { brand, model, canonicalName, searchTerms: category ? [category] : [] };
+    const candidates = [...uniquePixabay, ...google].map((item) => ({
+      ...item,
+      metadata_score: scoreImageCandidate({ title: item.title, tags: item.tags }, scoringProduct).score,
+    })).filter((item) => item.metadata_score >= 3)
+      .sort((a, b) => (Number(b.metadata_score) || 0) - (Number(a.metadata_score) || 0))
+      .slice(0, 8);
+
+    images = (await visuallyRankTextCandidates(searchDescription, candidates, keys))
+      .filter(isProductImageCandidate)
+      .map((item) => ({
+        ...item,
+        can_prepare_illustration: item.provider === "pixabay" && Number.isSafeInteger(Number(item.image_id)),
+      })).slice(0, 12);
+
+    await saveCache(cacheKey, "pixabay", {
       images, providers, queries, cached_at: new Date().toISOString(),
     });
   }
 
   return {
     status: "results",
-    product: { name: productName || [brand, model].filter(Boolean).join(" "), brand: brand || null, model: model || null, category: category || null },
+    product: { name: canonicalName, brand: brand || null, model: model || null, category: category || null },
     queries,
     cache_hit: cacheHit,
     result_count: images.length,
-    images: images.slice(0, 24).map(publicImageCandidate),
-    rights_notice: "Ces visuels sont des références complémentaires. Vérifiez leur correspondance avec l’article vendu et les droits d’utilisation avant toute publication. Une illustration ne remplace jamais la photo réelle du produit.",
+    images: images.slice(0, 12).map(publicImageCandidate),
+    rights_notice: "Seules les images visuellement reconnues comme des produits de la même famille sont affichées. Elles ne garantissent pas le même modèle ni le même SKU. Vérifiez les droits et la correspondance avant toute publication.",
     daily_search_limit: MAX_DAILY,
   };
 }
+
 
 async function catalogueMatches(product: any) {
   const values = unique([product.brand, product.model, product.canonical_name, product.product_type], 6);
