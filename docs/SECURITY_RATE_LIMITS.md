@@ -8,7 +8,7 @@ Les compteurs Worker sont des freins rapides par adresse IP et par centre Cloudf
 
 - Pages et ressources du site : 3 000 requêtes par 60 secondes.
 - Routes API servies par le Worker : 900 requêtes par 60 secondes.
-- Routes de téléversement R2 : 120 requêtes par 60 secondes.
+- Routes de téléversement R2 : 600 requêtes par 60 secondes.
 
 Les seuils réseau sont volontairement élevés parce que plusieurs clients peuvent partager une même adresse IP (opérateur mobile, foyer, école ou entreprise). Les plafonds individuels stricts sont appliqués en base de données. Si une liaison de limitation manque, les routes API échouent de manière fermée au lieu de laisser passer silencieusement les requêtes.
 
