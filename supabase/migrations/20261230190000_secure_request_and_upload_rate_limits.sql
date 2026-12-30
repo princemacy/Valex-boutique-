@@ -269,31 +269,59 @@ REVOKE ALL ON FUNCTION public.consume_worker_upload_quota(text) FROM PUBLIC, ano
 GRANT EXECUTE ON FUNCTION public.consume_storage_upload_quota(text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.consume_worker_upload_quota(text) TO authenticated;
 
--- Product image/video claims already reserve storage atomically. Count that
--- reservation here, exactly once, without adding a second count to staging RLS.
-CREATE OR REPLACE FUNCTION private.enforce_media_asset_upload_quota()
-RETURNS trigger
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path TO 'pg_catalog', 'public', 'private', 'auth', 'pg_temp'
-AS $function$
-BEGIN
-  IF NEW.bucket IN (
-    'product-images', 'product-videos', 'shop-logos',
-    'media-staging', 'video-staging', 'relay-photos', 'id-docs', 'courier-docs'
-  ) THEN
-    PERFORM private.consume_upload_quota(NEW.bucket, NEW.uploaded_by, true);
-  END IF;
-  RETURN NEW;
-END
-$function$;
-
-REVOKE ALL ON FUNCTION private.enforce_media_asset_upload_quota() FROM PUBLIC, anon, authenticated;
+-- Consume quotas on the actual object write, not when a reservation row is created.
+-- This ensures failed claims do not burn upload quotas and prevents double counting.
 DROP TRIGGER IF EXISTS media_assets_upload_quota_guard ON public.media_assets;
-CREATE TRIGGER media_assets_upload_quota_guard
-AFTER INSERT ON public.media_assets
-FOR EACH ROW
-EXECUTE FUNCTION private.enforce_media_asset_upload_quota();
+DROP FUNCTION IF EXISTS private.enforce_media_asset_upload_quota();
+
+-- Staged product images and videos require a valid reservation and a server quota.
+DROP POLICY IF EXISTS media_staging_owner_insert ON storage.objects;
+CREATE POLICY media_staging_owner_insert ON storage.objects
+FOR INSERT TO authenticated
+WITH CHECK (
+  bucket_id = 'media-staging'
+  AND (storage.foldername(name))[1] = (SELECT auth.uid())::text
+  AND public.storage_path_allowed('media-staging', name)
+  AND EXISTS (
+    SELECT 1 FROM public.media_assets m
+    WHERE m.bucket = 'media-staging'
+      AND m.storage_path = name
+      AND m.uploaded_by = (SELECT auth.uid())
+      AND m.status = 'pending'
+      AND m.deleted_at IS NULL
+      AND (
+        public.owns_shop(m.shop_id)
+        OR public.is_owner()
+        OR public.is_moderator()
+        OR private.influencer_shop_has_permission(m.shop_id, 'media.manage')
+      )
+  )
+  AND public.consume_storage_upload_quota('media-staging')
+);
+
+DROP POLICY IF EXISTS video_staging_owner_insert ON storage.objects;
+CREATE POLICY video_staging_owner_insert ON storage.objects
+FOR INSERT TO authenticated
+WITH CHECK (
+  bucket_id = 'video-staging'
+  AND (storage.foldername(name))[1] = (SELECT auth.uid())::text
+  AND public.storage_path_allowed('video-staging', name)
+  AND EXISTS (
+    SELECT 1 FROM public.media_assets m
+    WHERE m.bucket = 'video-staging'
+      AND m.storage_path = name
+      AND m.uploaded_by = (SELECT auth.uid())
+      AND m.kind = 'video'
+      AND m.status = 'pending'
+      AND m.deleted_at IS NULL
+      AND (
+        public.owns_shop(m.shop_id)
+        OR public.is_owner()
+        OR public.is_moderator()
+      )
+  )
+  AND public.consume_storage_upload_quota('video-staging')
+);
 
 -- Direct Storage insert policies: retain every existing ownership/path check and
 -- add a server-side quota. A browser cannot bypass these checks by changing JS.
@@ -358,6 +386,7 @@ WITH CHECK (
       AND m.status IN ('pending', 'quarantined')
       AND m.deleted_at IS NULL
   )
+  AND public.consume_storage_upload_quota('product-videos')
 );
 
 DROP POLICY IF EXISTS "identité: envoyer" ON storage.objects;
