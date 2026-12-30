@@ -729,12 +729,38 @@ function mountVAlexAIHub() {
     return heicDecoderPromise;
   }
 
+  async function decodeImageBlob(blob) {
+    try {
+      return await createImageBitmap(blob);
+    } catch (bitmapError) {
+      return await new Promise((resolve, reject) => {
+        const image = new Image();
+        const objectUrl = URL.createObjectURL(blob);
+        const cleanup = () => {
+          image.onload = null;
+          image.onerror = null;
+          URL.revokeObjectURL(objectUrl);
+        };
+        image.decoding = "async";
+        image.onload = () => {
+          cleanup();
+          resolve(image);
+        };
+        image.onerror = () => {
+          cleanup();
+          reject(new Error("Le navigateur ne parvient pas à lire le contenu de cette image."));
+        };
+        image.src = objectUrl;
+      });
+    }
+  }
+
   async function decodePhotoBitmap(file) {
     try {
-      return await createImageBitmap(file);
+      return await decodeImageBlob(file);
     } catch (nativeError) {
       if (!isHeicImageFile(file)) {
-        throw new Error("Impossible de lire cette image. Choisissez un fichier JPG, PNG, WebP ou AVIF.");
+        throw new Error("Impossible de lire cette image. Choisissez un fichier JPG, PNG, WebP ou AVIF valide.");
       }
       try {
         const convert = await loadHeicDecoder();
@@ -747,7 +773,7 @@ function mountVAlexAIHub() {
         if (!(convertedBlob instanceof Blob) || convertedBlob.size === 0) {
           throw new Error("La conversion HEIC n’a produit aucune image.");
         }
-        return await createImageBitmap(convertedBlob);
+        return await decodeImageBlob(convertedBlob);
       } catch (error) {
         throw new Error("Cette photo HEIC/HEIF n’a pas pu être convertie. Vérifiez votre connexion Internet et réessayez, ou choisissez une photo JPG ou PNG.");
       }
