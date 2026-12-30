@@ -220,9 +220,9 @@ BEGIN
 
       -- Generous IP ceilings account for customers sharing mobile-carrier,
       -- household, school and business connections.
-      PERFORM private.consume_rate_window('upl:ip:' || v_ip_hash || ':all:minute', 300, 'minute');
-      PERFORM private.consume_rate_window('upl:ip:' || v_ip_hash || ':all:hour', 1800, 'hour');
-      PERFORM private.consume_rate_window('upl:ip:' || v_ip_hash || ':all:day', 5000, 'day');
+      PERFORM private.consume_rate_window('upl:ip:' || v_ip_hash || ':all:minute', 900, 'minute');
+      PERFORM private.consume_rate_window('upl:ip:' || v_ip_hash || ':all:hour', 6000, 'hour');
+      PERFORM private.consume_rate_window('upl:ip:' || v_ip_hash || ':all:day', 20000, 'day');
     END IF;
   END IF;
 END
