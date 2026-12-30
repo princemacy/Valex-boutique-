@@ -9,22 +9,10 @@ WHERE f.user_id IS NOT NULL
   AND f.user_id <> s.owner_id
 ON CONFLICT (follower_id, creator_id) DO NOTHING;
 
--- Retain the legacy store-follow relation for backwards compatibility, but
--- do not block a person merely because they own a shop.
+-- The legacy table remains readable/deletable for historical data only.
+-- New social relationships must use video_creator_follows (person to person).
+DROP POLICY IF EXISTS "suivis: les siens" ON public.follows;
 DROP POLICY IF EXISTS follows_insert_buyer_only ON public.follows;
-CREATE POLICY follows_insert_buyer_only
-ON public.follows
-FOR INSERT TO authenticated
-WITH CHECK (
-  user_id = (SELECT auth.uid())
-  AND EXISTS (
-    SELECT 1
-    FROM public.shops followed_shop
-    WHERE followed_shop.id = shop_id
-      AND followed_shop.is_active
-      AND followed_shop.status::text = 'approved'
-  )
-);
 
 -- One bounded query for the personal profiles followed by the current user.
 CREATE OR REPLACE FUNCTION public.followed_profiles()
