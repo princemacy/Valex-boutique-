@@ -667,7 +667,7 @@ test("VAlex Pro est une route publique et ne passe plus par le contrôle vendeur
   const catalog = site("valex-pro-public.js");
   assert.match(html, /src="\/valex-pro-public\.js\?v=20261230-wallet-checkout1" defer/);
   assert.match(catalog, /location\.hash\.split\("\?"\)\[0\]!=="#\/abonnement"/);
-  assert.match(catalog, /Sélectionner une offre ne déclenche aucun paiement/);
+  assert.ok(catalog.includes('.rpc("pro_subscribe_wallet",{p_plan:plan.code})'));
 });
 
 test("le catalogue VAlex Pro lit les plans actifs et affiche les crédits unifiés", () => {
@@ -682,7 +682,7 @@ test("le catalogue VAlex Pro lit les plans actifs et affiche les crédits unifi�
   assert.ok(!catalog.includes('assistant:"300"'));
   assert.ok(!catalog.includes('photo:"150"'));
   assert.ok(!catalog.includes('voice:"60 min"'));
-  assert.ok(catalog.includes("Sélectionner une offre ne déclenche aucun paiement"));
+  assert.ok(!catalog.includes("Sélectionner une offre ne déclenche aucun paiement"));
   assert.ok(locale.includes('"Crédits IA inclus":"Kredi IA ki ladan l"'));
   assert.ok(locale.includes('"Pour mes achats":"Pou acha mwen"'));
 });
