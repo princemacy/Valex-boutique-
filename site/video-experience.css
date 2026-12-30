@@ -454,3 +454,319 @@ body.vx-video-sheet-open{overflow:hidden!important}
   font-size:8px;
  }
 }
+
+/* TikTok-inspired VAlex feed: creator avatar first, then reactions, bookmark and share. */
+.feed__side.feed__tiktok-actions{
+ position:absolute;
+ top:auto;
+ right:6px;
+ bottom:18px;
+ z-index:8;
+ display:flex;
+ flex-direction:column;
+ align-items:center;
+ justify-content:flex-end;
+ gap:12px;
+ width:60px;
+ max-height:calc(100% - 108px);
+ overflow:visible;
+ pointer-events:auto;
+}
+.feed__profile-avatar-wrap{
+ position:relative;
+ z-index:2;
+ flex:0 0 48px;
+ width:48px;
+ height:48px;
+ margin:0 0 2px;
+}
+.feed__profile-avatar-link{
+ display:block;
+ width:48px;
+ height:48px;
+ text-decoration:none;
+}
+.feed__profile-avatar{
+ display:block;
+ width:48px!important;
+ height:48px!important;
+ min-width:48px;
+ border:2px solid #fff!important;
+ border-radius:50%!important;
+ overflow:hidden;
+ background:#292929!important;
+ box-shadow:0 1px 5px rgba(0,0,0,.45);
+}
+.feed__profile-avatar img{
+ display:block;
+ width:100%;
+ height:100%;
+ object-fit:cover;
+ border-radius:50%;
+}
+.feed__follow.feed__creator-plus{
+ position:absolute;
+ right:-5px;
+ bottom:-6px;
+ z-index:4;
+ display:grid;
+ place-items:center;
+ width:22px;
+ min-width:22px;
+ height:22px;
+ min-height:22px;
+ padding:0;
+ border:2px solid #fff;
+ border-radius:50%;
+ background:#ff315b;
+ color:#fff;
+ font-size:19px;
+ font-weight:500;
+ line-height:1;
+ box-shadow:0 2px 7px rgba(0,0,0,.4);
+ transform:scale(1);
+ opacity:1;
+ transition:background .18s ease,color .18s ease,transform .18s ease;
+}
+.feed__follow.feed__creator-plus .lbl{
+ display:block;
+ font-size:18px;
+ line-height:1;
+ font-weight:500;
+ transform:translateY(-1px);
+}
+.feed__follow.feed__creator-plus--following{
+ background:#fff;
+ color:#ff315b;
+}
+.feed__follow.feed__creator-plus--following .lbl{
+ font-size:13px;
+ font-weight:900;
+ transform:none;
+}
+.feed__follow.feed__creator-plus--follow-in{
+ animation:feedCreatorFollowIn .42s cubic-bezier(.2,.8,.2,1.35);
+}
+.feed__follow.feed__creator-plus--unfollow-out{
+ animation:feedCreatorUnfollowOut .42s cubic-bezier(.2,.8,.2,1.35);
+}
+@keyframes feedCreatorFollowIn{
+ 0%{transform:scale(.65) rotate(-18deg)}
+ 62%{transform:scale(1.22) rotate(5deg)}
+ 100%{transform:scale(1) rotate(0)}
+}
+@keyframes feedCreatorUnfollowOut{
+ 0%{transform:scale(1.15)}
+ 55%{transform:scale(.82)}
+ 100%{transform:scale(1)}
+}
+.feed__side.feed__tiktok-actions .feed__social-rail{
+ display:flex;
+ flex:0 0 auto;
+ flex-direction:column;
+ align-items:center;
+ justify-content:flex-start;
+ gap:12px;
+ width:58px;
+ max-width:58px;
+ min-width:58px;
+ margin:0;
+ padding:0;
+ border:0;
+ background:transparent;
+ flex-wrap:nowrap;
+}
+.feed__side.feed__tiktok-actions .feed__social-rail button{
+ display:flex;
+ flex-direction:column;
+ align-items:center;
+ justify-content:center;
+ gap:2px;
+ box-sizing:border-box;
+ width:56px;
+ min-width:56px;
+ max-width:56px;
+ min-height:0;
+ padding:0;
+ border:0;
+ border-radius:0;
+ background:transparent;
+ color:#fff;
+ font-size:11px;
+ font-weight:700;
+ line-height:1;
+ text-align:center;
+ text-shadow:0 1px 3px rgba(0,0,0,.75);
+ backdrop-filter:none;
+}
+.feed__side.feed__tiktok-actions .feed__social-rail button .feed__social-icon{
+ display:grid;
+ flex:0 0 48px;
+ place-items:center;
+ width:48px;
+ height:48px;
+ border-radius:0;
+ background:transparent;
+ transition:transform .2s cubic-bezier(.2,.9,.2,1.2),filter .2s ease;
+}
+.feed__side.feed__tiktok-actions .feed__social-rail button:active .feed__social-icon{
+ transform:scale(.84);
+}
+.feed__side.feed__tiktok-actions .feed__social-rail button svg{
+ display:block;
+ width:42px;
+ height:42px;
+ max-width:42px;
+ max-height:42px;
+ stroke:#fff;
+ stroke-width:2;
+}
+.feed__side.feed__tiktok-actions .feed__social-rail button[data-post-like] svg{
+ fill:#fff;
+ stroke:#fff;
+}
+.feed__side.feed__tiktok-actions .feed__social-rail button[data-post-like].is-on svg{
+ fill:#ff315b;
+ stroke:#ff315b;
+ filter:drop-shadow(0 0 5px rgba(255,49,91,.35));
+}
+.feed__side.feed__tiktok-actions .feed__social-rail button[data-post-save] svg{
+ fill:transparent;
+ stroke:#fff;
+}
+.feed__side.feed__tiktok-actions .feed__social-rail button[data-post-save].is-on svg{
+ fill:#ffd21f;
+ stroke:#ffd21f;
+ filter:drop-shadow(0 0 5px rgba(255,210,31,.3));
+}
+.feed__side.feed__tiktok-actions .feed__social-rail button .feed__social-count{
+ display:block;
+ width:auto;
+ height:auto;
+ min-width:0;
+ margin:1px 0 0;
+ padding:0;
+ border:0;
+ border-radius:0;
+ background:transparent;
+ color:#fff;
+ font-size:12px;
+ font-weight:700;
+ line-height:1.1;
+ text-shadow:0 1px 3px rgba(0,0,0,.8);
+}
+.feed__side.feed__tiktok-actions .feed__social-rail button .feed__social-label{
+ display:none!important;
+}
+.feed__side.feed__tiktok-actions>.feed__btn[data-share]{
+ display:flex;
+ flex-direction:column;
+ align-items:center;
+ justify-content:center;
+ gap:2px;
+ width:56px;
+ min-width:56px;
+ max-width:56px;
+ min-height:0;
+ padding:0;
+ border:0;
+ background:transparent;
+ color:#fff;
+ font-size:10px;
+ line-height:1.1;
+ text-shadow:0 1px 3px rgba(0,0,0,.8);
+}
+.feed__side.feed__tiktok-actions>.feed__btn[data-share]>span{
+ display:grid;
+ flex:0 0 48px;
+ place-items:center;
+ width:48px;
+ height:48px;
+ border-radius:0;
+ background:transparent;
+ backdrop-filter:none;
+}
+.feed__side.feed__tiktok-actions>.feed__btn[data-share] svg{
+ width:43px;
+ height:43px;
+ stroke:#fff;
+ fill:none;
+}
+.feed__side.feed__tiktok-actions>.feed__btn[data-share]>b{
+ display:block;
+ font-size:10px;
+ line-height:1.1;
+}
+.feed__side.feed__tiktok-actions>.feed__btn[data-menu]{
+ display:none!important;
+}
+.feed__info{
+ right:78px;
+ bottom:20px;
+}
+.feed__info .feed__shop{
+ min-height:32px;
+ font-size:15px;
+}
+.feed__info .feed__views{
+ margin-top:1px;
+ font-size:10px;
+ color:rgba(255,255,255,.72);
+}
+@media(max-width:380px){
+ .feed__side.feed__tiktok-actions{
+  right:4px;
+  bottom:14px;
+  width:56px;
+  gap:10px;
+ }
+ .feed__profile-avatar-wrap,.feed__profile-avatar-link,.feed__profile-avatar{
+  width:44px!important;
+  height:44px!important;
+  min-width:44px;
+ }
+ .feed__side.feed__tiktok-actions .feed__social-rail{
+  width:54px;
+  min-width:54px;
+  max-width:54px;
+  gap:10px;
+ }
+ .feed__side.feed__tiktok-actions .feed__social-rail button{
+  width:52px;
+  min-width:52px;
+  max-width:52px;
+ }
+ .feed__side.feed__tiktok-actions .feed__social-rail button .feed__social-icon,
+ .feed__side.feed__tiktok-actions>.feed__btn[data-share]>span{
+  flex-basis:44px;
+  width:44px;
+  height:44px;
+ }
+ .feed__side.feed__tiktok-actions .feed__social-rail button svg,
+ .feed__side.feed__tiktok-actions>.feed__btn[data-share] svg{
+  width:39px;
+  height:39px;
+ }
+ .feed__side.feed__tiktok-actions>.feed__btn[data-share]{
+  width:52px;
+  min-width:52px;
+  max-width:52px;
+ }
+ .feed__info{
+  left:12px;
+  right:70px;
+  bottom:18px;
+ }
+}
+@media(max-height:620px){
+ .feed__side.feed__tiktok-actions{gap:7px;bottom:10px}
+ .feed__side.feed__tiktok-actions .feed__social-rail{gap:7px}
+ .feed__side.feed__tiktok-actions .feed__social-rail button .feed__social-icon,
+ .feed__side.feed__tiktok-actions>.feed__btn[data-share]>span{flex-basis:40px;width:40px;height:40px}
+ .feed__side.feed__tiktok-actions .feed__social-rail button svg,
+ .feed__side.feed__tiktok-actions>.feed__btn[data-share] svg{width:36px;height:36px}
+}
+@media(prefers-reduced-motion:reduce){
+ .feed__follow.feed__creator-plus--follow-in,
+ .feed__follow.feed__creator-plus--unfollow-out{animation:none}
+}
