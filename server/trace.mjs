@@ -7,6 +7,10 @@ const BOTS = [
   ["ai", /Bytespider/i, "Bytespider (ByteDance)"],
   ["ai", /CCBot/i, "Common Crawl"],
   ["ai", /meta-externalagent|meta-externalfetcher/i, "Meta AI"],
+  ["ai", /Google-Agent\b/i, "Agent Google (navigation à la demande)"],
+  ["bot", /GoogleOther-Image(?:\/|\b)/i, "GoogleOther Image"],
+  ["bot", /GoogleOther-Video(?:\/|\b)/i, "GoogleOther Video"],
+  ["bot", /GoogleOther(?:\/|\b)/i, "GoogleOther (crawler Google générique)"],
   ["ai", /Amazonbot/i, "Amazonbot"],
   ["search_bot", /Googlebot|Google-InspectionTool|AdsBot-Google/i, "Google"],
   ["search_bot", /bingbot/i, "Bing"],
@@ -269,10 +273,12 @@ export function traceBotPage(req, env, ctx, sb, key) {
   const url = new URL(req.url);
   const pathname = url.pathname;
   const pathHead = pathname.split("/").filter(Boolean)[0] || "home";
+  const normalizedHead = pathHead === "p" ? "product" : pathHead === "b" ? "shop" : pathHead;
   const trace = {
     ...buildTrace(req),
-    route: route(pathHead) || "home",
+    route: route(normalizedHead) || "home",
     event: "page",
+    detail: scrub(pathname),
   };
   ctx.waitUntil(save(env, sb, key, trace).catch(() => {}));
 }

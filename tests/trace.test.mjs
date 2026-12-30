@@ -10,6 +10,9 @@ const HTML = { accept: "text/html,application/xhtml+xml" };
 test("classification des robots connus et des navigateurs humains", () => {
   assert.equal(classify("Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)").actor, "ai");
   assert.equal(classify("Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)").actor_name, "Google");
+  assert.equal(classify("Mozilla/5.0 (compatible; GoogleOther)").actor_name, "GoogleOther (crawler Google générique)");
+  assert.equal(classify("Mozilla/5.0 (compatible; GoogleOther-Image/1.0)").actor_name, "GoogleOther Image");
+  assert.equal(classify("Mozilla/5.0 (compatible; Google-Agent)").actor_name, "Agent Google (navigation à la demande)");
   assert.equal(classify("WhatsApp/2.23.20 A").actor, "preview");
   assert.equal(classify("").actor, "suspect");
   assert.equal(classify(A).actor, "human");
