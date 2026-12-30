@@ -6,11 +6,11 @@
  width:52px;min-height:54px;padding:0;border:0;background:transparent;color:#fff;
  text-shadow:0 1px 3px rgba(0,0,0,.7);font-size:11px;font-weight:700;backdrop-filter:none
 }
-.feed__side .feed__social-rail button>span{
+.feed__side .feed__social-rail button .feed__social-icon{
  display:grid;place-items:center;width:44px;height:44px;border-radius:50%;
  background:rgba(0,0,0,.38);transition:transform .22s cubic-bezier(.2,.9,.2,1.2)
 }
-.feed__side .feed__social-rail button:active>span{transform:scale(.88)}
+.feed__side .feed__social-rail button:active .feed__social-icon{transform:scale(.88)}
 .feed__side .feed__social-rail button svg{width:25px;height:25px}
 .feed__side .feed__social-rail button small{font-size:10px;line-height:1.1;text-align:center}
 .feed__side .feed__social-rail button[data-post-like].is-on svg{fill:#ff3b5c;stroke:#ff3b5c}
