@@ -41,7 +41,7 @@ test("la page principale charge ses styles et images depuis des assets statiques
 test("le diagnostic temporaire de démarrage est retiré et le module VAlex Pro est versionné", () => {
   const html = site("index.html");
   const pro = site("valex-pro-public.js");
-  assert.ok(html.includes('<script src="/valex-pro-public.js?v=20261230-live-plans1" defer></script>'));
+  assert.ok(html.includes('<script src="/valex-pro-public.js?v=20261230-wallet-checkout1" defer></script>'));
   assert.doesNotMatch(html, /<script src="\/valex-pro-public\.js" defer><\/script>/);
   assert.doesNotMatch(pro, /va-diag|Toujours sur le logo après 8 s|Supabase joignable : HTTP|service workers :/);
   assert.doesNotMatch(pro, /Diagnostic temporaire de démarrage/);
@@ -665,7 +665,7 @@ test("VAlex Pro est une route publique et ne passe plus par le contrôle vendeur
   assert.doesNotMatch(html, /V\.plan\s*\(/);
 
   const catalog = site("valex-pro-public.js");
-  assert.match(html, /src="\/valex-pro-public\.js\?v=20261230-live-plans1" defer/);
+  assert.match(html, /src="\/valex-pro-public\.js\?v=20261230-wallet-checkout1" defer/);
   assert.match(catalog, /location\.hash\.split\("\?"\)\[0\]!=="#\/abonnement"/);
   assert.match(catalog, /Sélectionner une offre ne déclenche aucun paiement/);
 });
@@ -685,6 +685,23 @@ test("le catalogue VAlex Pro lit les plans actifs et affiche les crédits unifi�
   assert.ok(catalog.includes("Sélectionner une offre ne déclenche aucun paiement"));
   assert.ok(locale.includes('"Crédits IA inclus":"Kredi IA ki ladan l"'));
   assert.ok(locale.includes('"Pour mes achats":"Pou acha mwen"'));
+});
+
+test("VAlex Pro souscrit réellement avec le portefeuille et exige une confirmation", () => {
+  const catalog = site("valex-pro-public.js");
+  const html = site("index.html");
+  assert.ok(catalog.includes('.rpc("my_wallet")'));
+  assert.ok(catalog.includes('.rpc("pro_subscribe_wallet",{p_plan:plan.code})'));
+  assert.ok(catalog.includes('title:"Confirmer votre abonnement VAlex Pro"'));
+  assert.ok(catalog.includes('ok:"Payer et activer"'));
+  assert.ok(catalog.includes('navigate("#/portefeuille")'));
+  assert.ok(catalog.includes('navigate("#/compte")'));
+  assert.ok(catalog.includes('navigate("#/ma-boutique")'));
+  assert.ok(catalog.includes('data-vpp-purchase'));
+  assert.ok(catalog.includes('purchaseInFlight'));
+  assert.ok(html.includes('valex-pro-public.js?v=20261230-wallet-checkout1'));
+  assert.ok(html.includes('valex-pro-public.css?v=20261230-wallet-checkout1'));
+  assert.doesNotMatch(catalog, /Sélectionner une offre ne déclenche aucun paiement/);
 });
 
 test("la politique CSP ne conserve plus l'empreinte de l'ancien script principal", () => {
