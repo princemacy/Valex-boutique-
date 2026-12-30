@@ -249,10 +249,10 @@
     setTimeout(() => burst.remove(), 850);
   }
 
-  function compactFollowButton(button) {
+  function compactFollowButton(button, avatarWrap) {
     if (!button || button.dataset.vxPlusReady === "1") return;
     const item = button.closest(".feed__item");
-    const avatar = item && item.querySelector(".feed__shop .av");
+    const avatar = avatarWrap || (item && item.querySelector(".feed__profile-avatar-wrap"));
     if (!avatar) return;
 
     button.dataset.vxPlusReady = "1";
@@ -261,11 +261,11 @@
 
     const paintState = () => {
       const following = button.dataset.on === "1" || button.classList.contains("is-on");
-      const label = button.querySelector(".lbl");
-      if (label) label.textContent = following ? "Abonné" : "+";
+      const glyph = button.querySelector(".lbl");
+      if (glyph) glyph.textContent = following ? "✓" : "+";
       button.classList.toggle("feed__creator-plus--following", following);
       button.setAttribute("aria-label", following ? "Abonné. Appuyez pour vous désabonner." : "Suivre ce créateur");
-      button.title = following ? "Abonné" : "Suivre";
+      button.title = following ? "Se désabonner" : "Suivre";
     };
 
     avatar.appendChild(button);
@@ -274,9 +274,20 @@
     const previousHandler = button.onclick;
     if (typeof previousHandler === "function") {
       button.onclick = async function (event) {
-        event.preventDefault();
-        event.stopPropagation();
+        const wasFollowing = button.dataset.on === "1" || button.classList.contains("is-on");
+        if (event) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
         await previousHandler.call(this, event);
+        const isFollowing = button.dataset.on === "1" || button.classList.contains("is-on");
+        if (isFollowing !== wasFollowing) {
+          const animation = isFollowing ? "feed__creator-plus--follow-in" : "feed__creator-plus--unfollow-out";
+          button.classList.remove("feed__creator-plus--follow-in", "feed__creator-plus--unfollow-out");
+          void button.offsetWidth;
+          button.classList.add(animation);
+          window.setTimeout(() => button.classList.remove(animation), 460);
+        }
         paintState();
       };
     }
@@ -331,13 +342,37 @@
       SELECT(".feed__sound", item)?.remove();
 
       const side = SELECT(".feed__side", item);
+      const author = SELECT(".feed__shop", item);
+      const sourceAvatar = SELECT(".av", author);
+      let profileWrap = SELECT(".feed__profile-avatar-wrap", side);
+      if (side) {
+        side.classList.add("feed__tiktok-actions");
+        SELECT("[data-menu]", side)?.remove();
+        if (sourceAvatar && !profileWrap) {
+          profileWrap = document.createElement("div");
+          profileWrap.className = "feed__profile-avatar-wrap";
+          const avatarLink = document.createElement(author && author.tagName === "A" ? "a" : "div");
+          avatarLink.className = "feed__profile-avatar-link";
+          if (author && author.tagName === "A") {
+            avatarLink.href = author.getAttribute("href") || "#/explorer";
+            avatarLink.setAttribute("aria-label", "Ouvrir " + (author.textContent || "ce profil").trim());
+          }
+          const avatar = sourceAvatar.cloneNode(true);
+          avatar.classList.add("feed__profile-avatar");
+          avatarLink.appendChild(avatar);
+          profileWrap.appendChild(avatarLink);
+          sourceAvatar.remove();
+          side.prepend(profileWrap);
+        }
+      }
+
       const social = SELECT(".feed__social", item);
       if (side && social && social.dataset.vxSocialRail !== "1") {
         social.classList.add("feed__social-rail");
         const labels = [
-          [SELECT("[data-post-like]", social), "J’aime"],
+          [SELECT("[data-post-like]", social), "J’aime la vidéo"],
           [SELECT("[data-post-comments]", social), "Commentaires"],
-          [SELECT("[data-post-save]", social), "Enregistrer"]
+          [SELECT("[data-post-save]", social), "Enregistrer la vidéo"]
         ];
         labels.forEach(([button, label]) => {
           if (!button) return;
@@ -355,29 +390,20 @@
           } else if (count) {
             count.classList.add("feed__social-count");
           }
-          const caption = document.createElement("small");
-          caption.className = "feed__social-label";
-          caption.textContent = label;
-          button.appendChild(caption);
+          button.querySelector(".feed__social-label")?.remove();
         });
         social.dataset.vxSocialRail = "1";
-        side.prepend(social);
+        if (profileWrap && profileWrap.parentElement === side) {
+          profileWrap.after(social);
+        } else {
+          side.prepend(social);
+        }
+        if (SELECT("[data-fav]", side)) {
+          SELECT("[data-fav]", side).remove();
+        }
       }
 
-      const views = SELECT(".feed__views", item);
-      if (side && views && !views.classList.contains("feed__views-rail")) {
-        const initial = Number(String(views.textContent || "").replace(/[^\d]/g, "")) || 0;
-        item.dataset.viewCount = String(initial);
-        views.classList.add("feed__views-rail");
-        const label = document.createElement("small");
-        label.textContent = initial.toLocaleString("fr-FR") + (initial > 1 ? " vues" : " vue");
-        views.replaceChildren();
-        const symbol = document.createElement("span");
-        symbol.textContent = "◉";
-        views.append(symbol, label);
-        side.prepend(views);
-      }
-      compactFollowButton(SELECT(".feed__follow", item));
+      compactFollowButton(SELECT(".feed__follow", item), profileWrap);
     });
   }
 
