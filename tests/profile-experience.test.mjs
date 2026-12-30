@@ -86,6 +86,7 @@ test("shop pages show the owner's published videos and keep social actions attac
   assert.match(migration, /CREATE OR REPLACE FUNCTION public\.followed_profiles\(\)/);
   assert.match(migration, /s\.owner_id AS shop_owner_id/);
   assert.match(migration, /DROP POLICY IF EXISTS follows_insert_buyer_only/);
+  assert.doesNotMatch(migration, /CREATE POLICY follows_insert_buyer_only/);
   assert.doesNotMatch(migration, /own_shop WHERE own_shop\.owner_id/);
   assert.match(migration, /CREATE OR REPLACE FUNCTION public\.follower_count/);
   assert.match(migration, /FROM public\.video_creator_follows f\s+WHERE f\.creator_id = v_owner/);
