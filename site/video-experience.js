@@ -285,99 +285,54 @@
   function enhancePlayer() {
     SELECT_ALL(".feed__item").forEach((item) => {
       const video = SELECT(".feed__vid", item);
-      if (video) {
-        video.autoplay = true;
-        video.loop = true;
-        video.playsInline = true;
-        video.defaultMuted = !audioUnlocked;
-        video.muted = !audioUnlocked;
-        if (!audioUnlocked) video.setAttribute("muted", "");
-        else video.removeAttribute("muted");
-        let tapTimer = null;
-        let lastTapAt = 0;
-        video.onclick = (event) => {
-          event.preventDefault();
-          const now = Date.now();
-          if (now - lastTapAt <= 280) {
-            if (tapTimer) clearTimeout(tapTimer);
-            tapTimer = null;
-            lastTapAt = 0;
-            const action = SELECT("[data-post-like]", item) || SELECT("[data-fav]", item);
-            if (!S.user && SELECT("[data-post-like]", item)) {
-              ask({
-                title: "Aimer cette vidéo",
-                body: "<p>Connectez-vous pour aimer cette vidéo et retrouver vos favoris.</p>",
-                ok: "Se connecter",
-                cancel: "Plus tard"
-              }).then((ok) => { if (ok) go("#/compte"); });
-            } else if (action && !action.classList.contains("is-on")) {
-              action.click();
-              showHeart(item);
-            } else if (action && action.classList.contains("is-on")) {
-              showHeart(item);
-            }
-            return;
-          }
-          lastTapAt = now;
+      if (!video) return;
+
+      video.autoplay = true;
+      video.loop = true;
+      video.playsInline = true;
+      video.defaultMuted = !audioUnlocked;
+      video.muted = !audioUnlocked;
+      if (!audioUnlocked) video.setAttribute("muted", "");
+      else video.removeAttribute("muted");
+
+      let tapTimer = null;
+      let lastTapAt = 0;
+      video.onclick = (event) => {
+        event.preventDefault();
+        const now = Date.now();
+        if (now - lastTapAt <= 280) {
           if (tapTimer) clearTimeout(tapTimer);
-          tapTimer = setTimeout(() => {
-            tapTimer = null;
-            if (!video.isConnected) return;
-            if (video.paused) video.play().catch(() => {});
-            else video.pause();
-          }, 280);
-        };
-      }
+          tapTimer = null;
+          lastTapAt = 0;
+          const action = SELECT("[data-post-like]", item) || SELECT("[data-fav]", item);
+          if (!S.user && SELECT("[data-post-like]", item)) {
+            ask({
+              title: "Aimer cette vidéo",
+              body: "<p>Connectez-vous pour aimer cette vidéo et retrouver vos favoris.</p>",
+              ok: "Se connecter",
+              cancel: "Plus tard"
+            }).then((ok) => { if (ok) go("#/compte"); });
+          } else if (action && !action.classList.contains("is-on")) {
+            action.click();
+            showHeart(item);
+          } else if (action && action.classList.contains("is-on")) {
+            showHeart(item);
+          }
+          return;
+        }
+        lastTapAt = now;
+        if (tapTimer) clearTimeout(tapTimer);
+        tapTimer = setTimeout(() => {
+          tapTimer = null;
+          if (!video.isConnected) return;
+          if (video.paused) video.play().catch(() => {});
+          else video.pause();
+        }, 280);
+      };
+
+      // Keep social actions, views and follow in the original lower-left metadata block.
+      // The right rail remains reserved for Share and Options, as in the reference UI.
       SELECT(".feed__sound", item)?.remove();
-
-      const side = SELECT(".feed__side", item);
-      const social = SELECT(".feed__social", item);
-      if (side && social && social.dataset.vxSocialRail !== "1") {
-        social.classList.add("feed__social-rail");
-        const labels = [
-          [SELECT("[data-post-like]", social), "J’aime"],
-          [SELECT("[data-post-comments]", social), "Commentaires"],
-          [SELECT("[data-post-save]", social), "Enregistrer"]
-        ];
-        labels.forEach(([button, label]) => {
-          if (!button) return;
-          button.setAttribute("aria-label", label);
-          const iconSvg = button.querySelector("svg");
-          if (iconSvg && !button.querySelector(".feed__social-icon")) {
-            const icon = document.createElement("div");
-            icon.className = "feed__social-icon";
-            icon.appendChild(iconSvg);
-            button.insertBefore(icon, button.firstChild);
-          }
-          const count = button.querySelector("span");
-          if (button.matches("[data-post-save]")) {
-            if (count) count.remove();
-          } else if (count) {
-            count.classList.add("feed__social-count");
-          }
-          const caption = document.createElement("small");
-          caption.className = "feed__social-label";
-          caption.textContent = label;
-          button.appendChild(caption);
-        });
-        social.dataset.vxSocialRail = "1";
-        side.prepend(social);
-      }
-
-      const views = SELECT(".feed__views", item);
-      if (side && views && !views.classList.contains("feed__views-rail")) {
-        const initial = Number(String(views.textContent || "").replace(/[^\d]/g, "")) || 0;
-        item.dataset.viewCount = String(initial);
-        views.classList.add("feed__views-rail");
-        const label = document.createElement("small");
-        label.textContent = initial.toLocaleString("fr-FR") + (initial > 1 ? " vues" : " vue");
-        views.replaceChildren();
-        const symbol = document.createElement("span");
-        symbol.textContent = "◉";
-        views.append(symbol, label);
-        side.prepend(views);
-      }
-      compactFollowButton(SELECT(".feed__follow", item));
     });
   }
 
