@@ -26,7 +26,9 @@
         delete event.fingerprint;
         delete event.culprit;
         event.breadcrumbs = [];
-        event.tags = { app: "valex" };
+        const route = String(event.tags?.route || "").replace(/[^a-z0-9_-]/gi, "").slice(0, 60);
+        const area = String(event.tags?.area || "").replace(/[^a-z0-9_-]/gi, "").slice(0, 40);
+        event.tags = { app: "valex", ...(route ? { route } : {}), ...(area ? { area } : {}) };
         event.transaction = "VAlex browser error";
 
         if (event.message) event.message = redact(event.message);
