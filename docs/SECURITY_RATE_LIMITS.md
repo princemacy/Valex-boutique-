@@ -40,7 +40,7 @@ Les quotas sont atomiques et appliqués côté serveur. Ils comptent les écritu
 | Images produits/boutiques en stockage temporaire | 10 | 40 | 80 |
 | Vidéos produits (R2 ou ancien bucket direct) | 4 | 12 | 30 |
 
-Plafond global supplémentaire : **25 fichiers/minute, 100/heure et 200/jour par compte**. Pour les envois directs dans Supabase Storage, le plafond IP partagé est de 300/minute, 1 800/heure et 5 000/jour.
+Plafond global supplémentaire : **25 fichiers/minute, 100/heure et 200/jour par compte**. Pour les envois directs dans Supabase Storage, le plafond IP partagé est de 900/minute, 6 000/heure et 20 000/jour.
 
 Les limites de boutique préexistantes restent inchangées : 20 images/jour, 3 vidéos/jour, 1 Gio par boutique, ainsi que les plafonds de taille individuels déjà configurés.
 
