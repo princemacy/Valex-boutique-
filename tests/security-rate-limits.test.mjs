@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 const worker = await readFile(new URL("../site/_worker.js", import.meta.url), "utf8");
 const wrangler = await readFile(new URL("../wrangler.toml", import.meta.url), "utf8");
 const migration = await readFile(
-  new URL("../supabase/migrations/20261230190000_secure_request_and_upload_rate_limits.sql", import.meta.url),
+  new URL("../supabase/migrations/20261230200535_secure_request_and_upload_rate_limits_20261230.sql", import.meta.url),
   "utf8"
 );
 
