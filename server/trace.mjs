@@ -278,6 +278,7 @@ export function traceBotPage(req, env, ctx, sb, key) {
     ...buildTrace(req),
     route: route(normalizedHead) || "home",
     event: "page",
+    detail: scrub(pathname),
   };
   ctx.waitUntil(save(env, sb, key, trace).catch(() => {}));
 }
