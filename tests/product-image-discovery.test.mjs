@@ -65,9 +65,9 @@ test("only visually confirmed product images can be included in product results"
 
 test("text-based new-product search also returns only visually reviewed product images", () => {
   assert.match(edge, /async function visuallyRankTextCandidates/);
-  assert.match(edge, /image-search-text-v2\\|product-only\\|/);
-  assert.match(edge, /images = \\(await visuallyRankTextCandidates/);
-  assert.match(edge, /\.filter\\(isProductImageCandidate\\)/);
+  assert.match(edge, /image-search-text-v2\|product-only\|/);
+  assert.match(edge, /images = \(await visuallyRankTextCandidates/);
+  assert.match(edge, /\.filter\(isProductImageCandidate\)/);
   assert.match(publication, /Aucun produit correspondant n’a passé le contrôle visuel/);
   assert.match(publication, /Produit de la même famille · modèle à vérifier/);
 });
