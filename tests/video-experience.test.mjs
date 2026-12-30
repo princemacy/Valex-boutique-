@@ -73,12 +73,12 @@ test("new video assets are linked and included in the new PWA cache", () => {
   const html = read("site/index.html");
   const sw = read("site/sw.js");
   const worker = read("site/_worker.js");
-  assert.match(html, /video-experience\.js\?v=20261230-video-social-rail-fix1/);
-  assert.match(html, /video-experience\.css\?v=20261230-video-social-rail-fix1/);
-  assert.match(sw, /valex-static-v123/);
-  assert.match(sw, /video-experience\.js\?v=20261230-video-social-rail-fix1/);
-  assert.match(worker, /valex-static-v123/);
-  assert.match(worker, /video-experience\.css\?v=20261230-video-social-rail-fix1/);
+  assert.match(html, /video-experience\.js\?v=20261230-person-social-shop1/);
+  assert.match(html, /video-experience\.css\?v=20261230-person-social-shop1/);
+  assert.match(sw, /valex-static-v124/);
+  assert.match(sw, /video-experience\.js\?v=20261230-person-social-shop1/);
+  assert.match(worker, /valex-static-v124/);
+  assert.match(worker, /video-experience\.css\?v=20261230-person-social-shop1/);
 });
 
 test("the profile entry always opens the published-video tab, while other categories keep their own route", () => {
@@ -176,7 +176,7 @@ test("la reprise vidéo vérifie le stockage privé et réutilise la même publi
   assert.match(uploader, /VAlexVideoDraftStore\.remove\(String\(id\)\)/);
   assert.match(js, /retryVideoPost/);
   assert.match(js, /Choisir le fichier original/);
-  assert.match(html, /video-experience\.js\?v=20261230-video-social-rail-fix1/);
+  assert.match(html, /video-experience\.js\?v=20261230-person-social-shop1/);
 });
 
 test("les notes de modération sont échappées et la reprise est limitée au contrôle technique", () => {
