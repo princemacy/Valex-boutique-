@@ -40,7 +40,8 @@ test("un achat publicitaire réutilise la même clé après une réponse réseau
       hours: 1,
       title: "Campagne de test",
       targetUrl: "/boutique/test",
-      imagePath: "product-images/test.jpg",
+      imagePath: "product-images/upload-1.jpg",
+      idempotencyScope: "same-form-and-selected-file",
     };
 
     const firstModule = await import("../site/ads.js?ad-payment-first");
@@ -48,12 +49,13 @@ test("un achat publicitaire réutilise la même clé après une réponse réseau
 
     // Une nouvelle instance du module simule le rechargement de la page.
     const reloadedModule = await import("../site/ads.js?ad-payment-reload");
-    const result = await reloadedModule.createPayment(input);
+    const retryInput = { ...input, imagePath: "product-images/upload-2.jpg" };
+    const result = await reloadedModule.createPayment(retryInput);
     assert.equal(result.status, "paid");
     assert.equal(calls[0].p_idempotency_key, calls[1].p_idempotency_key);
     assert.equal(storage.getItem("valex_ad_wallet_pending_v1"), null);
 
-    await reloadedModule.createPayment(input);
+    await reloadedModule.createPayment(retryInput);
     assert.notEqual(calls[1].p_idempotency_key, calls[2].p_idempotency_key);
   } finally {
     if (previousWindow === undefined) delete globalThis.window;
