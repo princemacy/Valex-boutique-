@@ -30,11 +30,12 @@ The database enforces per-user and (for direct Storage uploads) per-IP counters 
 - Relay photos: 8/minute, 30/hour, 100/day.
 - Challenge evidence: 3/minute, 10/hour, 20/day.
 - User video posts: 2/minute, 8/hour, 20/day.
-- Product/shop media reservations: 10/minute, 40/hour, 80/day for images/logos/staging; 4/minute, 12/hour, 30/day for video reservations.
+- Product/shop image uploads through private staging: 10/minute, 40/hour, 80/day.
+- Product video uploads through R2 staging, plus legacy direct product-video uploads: 4/minute, 12/hour, 30/day.
 
 Global upload cap: 25/minute, 100/hour, 200/day per user. Direct Storage uploads also share a generous IP ceiling of 300/minute, 1,800/hour, 5,000/day to avoid over-restricting shared household/mobile-carrier connections.
 
-The existing per-shop limits remain unchanged: 20 images/day, 3 videos/day, 1 GiB per shop, and existing per-file size limits. The legacy direct `product-videos` insert policy now requires a matching pending media reservation.
+The existing per-shop limits remain unchanged: 20 images/day, 3 videos/day, 1 GiB per shop, and existing per-file size limits. Direct staged image/video Storage uploads and legacy direct product-video uploads require a matching reservation and consume their quota on the actual object write. Worker-to-R2 product videos consume the same authenticated per-user quota. Missing Cloudflare rate-limit bindings cause API routes to fail closed rather than silently bypassing limits.
 
 ## Important scope boundary
 
