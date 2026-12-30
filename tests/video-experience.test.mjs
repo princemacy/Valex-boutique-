@@ -73,12 +73,12 @@ test("new video assets are linked and included in the new PWA cache", () => {
   const html = read("site/index.html");
   const sw = read("site/sw.js");
   const worker = read("site/_worker.js");
-  assert.match(html, /video-experience\.js\?v=20261228-video-route-race3/);
-  assert.match(html, /video-experience\.css\?v=20261228-video-library-recovery1/);
+  assert.match(html, /video-experience\.js\?v=20261230-video-social-sheets1/);
+  assert.match(html, /video-experience\.css\?v=20261230-video-social-sheets1/);
   assert.match(sw, /valex-static-v123/);
-  assert.match(sw, /video-experience\.js\?v=20261228-video-route-race3/);
+  assert.match(sw, /video-experience\.js\?v=20261230-video-social-sheets1/);
   assert.match(worker, /valex-static-v123/);
-  assert.match(worker, /video-experience\.css\?v=20261228-video-library-recovery1/);
+  assert.match(worker, /video-experience\.css\?v=20261230-video-social-sheets1/);
 });
 
 test("the profile entry always opens the published-video tab, while other categories keep their own route", () => {
@@ -93,6 +93,31 @@ test("the creator follow badge stays inside the avatar without triggering the pr
   assert.match(js, /event\.preventDefault\(\)/);
   assert.match(js, /event\.stopPropagation\(\)/);
 });
+
+test("video social actions open bottom sheets and preserve VAlex follow state", () => {
+  const js = read("site/video-experience.js");
+  const css = read("site/video-experience.css");
+  const chat = read("site/chat-v2.js");
+  assert.match(js, /installVideoSocialSheets\(\)/);
+  assert.match(js, /openVideoComments/);
+  assert.match(js, /openVideoShareSheet/);
+  assert.match(js, /stopImmediatePropagation/);
+  assert.match(js, /chat_search_contacts/);
+  assert.match(js, /chat_start_direct/);
+  assert.match(js, /valex_video_share_draft_v1/);
+  assert.match(js, /feed__creator-plus--following/);
+  assert.match(css, /vx-video-sheet-overlay/);
+  assert.match(css, /data-post-like/);
+  assert.match(chat, /valex_video_share_draft_v1/);
+  assert.match(chat, /Lien vidéo ajouté/);
+});
+
+test("video comment sheet keeps the exact comment total when only the latest 100 are rendered", () => {
+  const js = read("site/video-experience.js");
+  assert.match(js, /count:\s*"exact",\s*head:\s*true/);
+  assert.match(js, /totalComments/);
+});
+
 
 
 test("library tabs have stable shareable routes", () => {
@@ -151,7 +176,7 @@ test("la reprise vidéo vérifie le stockage privé et réutilise la même publi
   assert.match(uploader, /VAlexVideoDraftStore\.remove\(String\(id\)\)/);
   assert.match(js, /retryVideoPost/);
   assert.match(js, /Choisir le fichier original/);
-  assert.match(html, /video-experience\.js\?v=20261228-video-route-race3/);
+  assert.match(html, /video-experience\.js\?v=20261230-video-social-sheets1/);
 });
 
 test("les notes de modération sont échappées et la reprise est limitée au contrôle technique", () => {
