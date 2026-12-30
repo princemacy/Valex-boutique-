@@ -1219,7 +1219,8 @@ const site = {
       const categoryLink = categoryUrl ? '<p><a href="/categorie/' + esc(p.category_slug) + '">' + esc(p.category_label || "Voir la catégorie") + '</a></p>' : "";
       const pageBody = '<article><nav aria-label="Fil d’Ariane"><a href="/">Accueil VAlex</a>' + (categoryUrl ? ' › <a href="/categorie/' + esc(p.category_slug) + '">' + esc(p.category_label || "Catégorie") + '</a>' : "") + '</nav><h1>' + esc(p.title) + '</h1><p><b>' + gds(p.min_price_cents) + '</b> — ' + esc(p.shop_name) + ', ' + esc(p.shop_city || "Haïti") + '</p>' + categoryLink + '<p>' + esc(p.description || "") + '</p><section aria-label="Photos du produit">' + productImagesHtml + '</section><p><a href="/b/' + esc(p.shop_slug) + '">Voir la boutique ' + esc(p.shop_name) + '</a></p></article>';
       const out = await secure(inject(await page(), { title: pageTitle, desc, image, url, jsonld, hash: "#/produit/" + p.id, body: pageBody }));
-      out.headers.set("cache-control", "public, max-age=300");
+      // Le HTML contient un nonce CSP unique : ne pas le mettre en cache.
+      // Les données publiques restent mises en cache dans les appels REST amont.
       return out;
     }
     if ((m = u.pathname.match(/^\/b\/([a-z0-9-]{2,60})\/?$/))) {
@@ -1249,7 +1250,8 @@ const site = {
         jsonld: { "@context": "https://schema.org", "@type": "Store", name: s.name, url, image, address: { "@type": "PostalAddress", addressLocality: s.city, addressRegion: s.department, addressCountry: "HT" } },
         body: `<article><h1>${esc(s.name)}</h1><p>${esc(s.activity || "Boutique en ligne en Haïti")}</p><p>Découvrez les produits disponibles chez ${esc(s.name)} sur VAlex Boutique. ${esc(s.city || "Haïti")}, ${esc(s.department || "")}.</p><section aria-label="Produits de la boutique">${prods.map((p) => { const paths = Array.isArray(p.image_paths) ? p.image_paths : []; const photo = img("product-images", paths[0] || p.cover_path, u.origin); return `<article><a href="${esc(productPath(p))}">${photo ? `<img src="${esc(photo)}" alt="${esc(p.title)} — ${esc(s.name)}" width="320" loading="lazy" decoding="async">` : ""}<h2>${esc(p.title)}</h2></a><p>${gds(p.min_price_cents)} · ${esc(p.category_label || "")}</p><p>${esc((p.description || "").slice(0, 180))}</p></article>`; }).join("")}</section></article>` }));
       if (prods.length === 0) out.headers.set("X-Robots-Tag", "noindex, follow");
-      out.headers.set("cache-control", "public, max-age=300");
+      // Le HTML contient un nonce CSP unique : ne pas le mettre en cache.
+      // Les données publiques restent mises en cache dans les appels REST amont.
       return out;
     }
     if ((m = u.pathname.match(/^\/rayon\/([a-z0-9-]{2,80})\/?$/))) {
@@ -1287,7 +1289,8 @@ const site = {
         '</h1><p>' + esc(desc) + '</p><section aria-label="Catégories du rayon">' + categoryLinks +
         '</section><section aria-label="Produits du rayon">' + listingHtml + '</section></article>';
       const out = await secure(inject(await page(), { title, desc, url, jsonld, hash: "#/rayon/" + slug, body }));
-      out.headers.set("cache-control", "public, max-age=300");
+      // Le HTML contient un nonce CSP unique : ne pas le mettre en cache.
+      // Les données publiques restent mises en cache dans les appels REST amont.
       return out;
     }
     if ((m = u.pathname.match(/^\/categorie\/([a-z0-9-]{2,80})\/?$/))) {
@@ -1317,7 +1320,8 @@ const site = {
       const jsonld = { "@context": "https://schema.org", "@type": "CollectionPage", name: title, description: desc, url, image: image || undefined, mainEntity: { "@type": "ItemList", numberOfItems: products.length, itemListElement: itemList } };
       const body = '<article><nav aria-label="Fil d’Ariane"><a href="/">Accueil VAlex</a> › <a href="/rayon/' + esc(products[0].rayon_slug || "mode") + '">' + esc(products[0].rayon_label || "Catalogue") + '</a></nav><h1>' + esc(categoryLabel + audienceLabel + " en Haïti") + '</h1><p>' + esc(desc) + '</p><section aria-label="Produits ' + esc(categoryLabel) + '">' + listingHtml + '</section></article>';
       const out = await secure(inject(await page(), { title, desc, image, url, jsonld, hash: "#/rayon/" + (products[0].rayon_slug || "mode") + "/" + slug, body }));
-      out.headers.set("cache-control", "public, max-age=300");
+      // Le HTML contient un nonce CSP unique : ne pas le mettre en cache.
+      // Les données publiques restent mises en cache dans les appels REST amont.
       return out;
     }
     if (u.pathname === "/a-propos.html" || u.pathname === "/a-propos/" || u.pathname === "/a-propos") {
