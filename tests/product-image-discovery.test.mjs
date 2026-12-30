@@ -63,6 +63,15 @@ test("only visually confirmed product images can be included in product results"
   assert.equal(isProductImageCandidate({ match_level: "similar_product", visual_score: null }), false);
 });
 
+test("text-based new-product search also returns only visually reviewed product images", () => {
+  assert.match(edge, /async function visuallyRankTextCandidates/);
+  assert.match(edge, /image-search-text-v2\\|product-only\\|/);
+  assert.match(edge, /images = \\(await visuallyRankTextCandidates/);
+  assert.match(edge, /\.filter\\(isProductImageCandidate\\)/);
+  assert.match(publication, /Aucun produit correspondant n’a passé le contrôle visuel/);
+  assert.match(publication, /Produit de la même famille · modèle à vérifier/);
+});
+
 test("candidate metadata score rewards exact brand/model evidence but is not visual proof", () => {
   const product = {
     brand: "Samsung",
@@ -131,6 +140,7 @@ import { readFileSync } from "node:fs";
 const edge = readFileSync(new URL("../supabase/functions/valex-image-discovery/index.ts", import.meta.url), "utf8");
 const migration = readFileSync(new URL("../supabase/migrations/20261226170000_product_image_discovery.sql", import.meta.url), "utf8");
 const luma = readFileSync(new URL("../site/ai-hub.js", import.meta.url), "utf8");
+const publication = readFileSync(new URL("../site/publication-2-etapes.js", import.meta.url), "utf8");
 
 test("real discovery endpoint covers all actions and keeps provider keys server-side", () => {
   for (const action of ['"analyze"', '"confirm"', '"enhance"', '"enhance_original"', '"search_text"', '"prepare_pixabay_illustration"']) assert.ok(edge.includes(action));
