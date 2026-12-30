@@ -1398,3 +1398,33 @@ Cette note remplace les limites d'activation indiquées dans la note de portage 
 - **Vérifications après migration :** colonnes `chat_privacy.show_in_directory` (défaut true) et `chat_messages.client_msg_id` présentes; RPC `chat_search_contacts`, `chat_start_direct`, accusés de lecture/livraison et vérification de blocage présents; permissions vérifiées : recherche et RPC réservées au rôle `authenticated`, pas à `anon`; trigger de limitation du premier message présent. Les politiques RLS membres/messages restent restreintes aux membres du fil et le paramètre de confidentialité reste propre à chaque utilisateur.
 - **Non effectué sur données réelles :** aucun compte, message, conversation, commande, paiement ou solde n'a été créé ou modifié pour tester la communication en production. Le scénario vendeur-vendeur a été exécuté dans PostgreSQL isolé; la base de production a été contrôlée après migration en lecture de schéma, fonctions, permissions, triggers et historique.
 - **Validation finale restante :** vérifier sur deux comptes vendeur réels, sur téléphone, que « Ajouter un contact » trouve l'autre vendeur et que chacun peut répondre. Cette validation propriétaire n'est pas simulée ni déclarée terminée.
+
+
+## Mise à jour du suivi — 24 décembre 2026 (notifications / Publisite)
+
+### L11 — Notifications d'erreur (PR #408)
+
+- PR #408 fusionnée par squash dans `main`, commit `9aa1413fd04202b914ba642c5a65beddf9ba944a`.
+- Les notifications de l'application et du portefeuille ont maintenant trois états distincts : erreur rouge, succès vert et information ivoire. Les erreurs sont annoncées avec `role="alert"` et `aria-live="assertive"`.
+- Les versions des ressources CSS/JS, le précache PWA, la copie du Service Worker dans `site/_worker.js` et le hash CSP ont été synchronisés.
+- Vérifications PR réussies : Verify (502 tests), Chat V2 isolé PostgreSQL, quota IA isolé PostgreSQL, migrations partenaires isolées et smoke Worker/Chromium.
+- Cloudflare : déploiement `e43953e3-9412-43ed-8946-e644319c8485`, version Worker `24bac040-8f88-4418-a83e-d3fd58912b77` (812), observée à 100 % du trafic après fusion. La feuille CSS versionnée du correctif a été récupérée publiquement.
+- Limite restante : contrôler visuellement l'alerte sur le téléphone du propriétaire, y compris sur l'écran portefeuille.
+
+### L10 — Formulaire Publisite (PR #410)
+
+- PR #410 fusionnée par squash dans `main`, commit `91b0e16a062d7cd79f33b1467182ea8a8a10e34b`.
+- Le tableau de tarifs devient un ensemble d'accordéons accessibles par durée, montrant les tarifs Standard et Premium.
+- Le formulaire affiche maintenant le nom et le poids du fichier image choisi, une miniature d'aperçu, ainsi qu'une action pour retirer l'image. Les URL temporaires d'aperçu sont libérées après chargement, erreur ou retrait.
+- L'aide du lien interne est alignée sur la validation serveur : chemin relatif au site VAlex commençant par `/`, sans URL externe.
+- Cache CSS, précache PWA, Service Worker embarqué et hash CSP synchronisés.
+- Tests de régression ajoutés avant le correctif : les deux tests échouaient sur l'ancien affichage. Après correction, Verify, les migrations SQL isolées et les smoke tests Chromium de la PR ont réussi.
+- **État de publication à cette heure :** le commit est fusionné, mais le déploiement Cloudflare qui doit le contenir n'est pas encore confirmé. L'ancien déploiement 812 était toujours celui indiqué à 100 % lors du contrôle immédiat après fusion. Ne pas déclarer ce lot en production avant confirmation de la nouvelle version et vérification de l'asset `/app.css?v=20261224-publisite-feedback1`.
+
+### État des validations propriétaire toujours nécessaires
+
+- Chat V2 (PR #404 et migration `20261224041108`) : le scénario vendeur↔vendeur est testé sur PostgreSQL isolé; vérifier encore la recherche de contact et les messages bidirectionnels avec deux comptes vendeurs réels sur téléphone.
+- Vidéos : le spinner infini a été corrigé et les statuts de fin de publication sont explicites dans le code; l'envoi d'une vidéo de test contrôlée sur le téléphone reste à valider. Ne pas utiliser une vidéo ou un paiement réel sans autorisation.
+- Navigation/squelettes : les gardes contre les réponses asynchrones obsolètes et les squelettes de compte/commandes existent; la recette multi-routes sur l'appareil du propriétaire reste incomplète.
+- Publicités payées : aucun achat publicitaire réel n'a été effectué pour les tests. Les campagnes en attente de modération ne doivent pas être activées avant approbation; vérifier le parcours complet avec un moyen de paiement de test.
+- Les lots L8 (compte vendeur, VAlex Pro, livreur et session), L9 (accueil/carrousel/images) et L12 (produits numériques, périmètre à valider) restent à traiter séparément.
