@@ -9187,7 +9187,7 @@ V.shopPage=async function(slug){
   const {data:s}=await sb.from('shops').select('id').eq('slug',slug).maybeSingle(); if(!s)return;
   const [{data:t},{data:L}]=await Promise.all([sb.rpc('shop_trust',{s:s.id}),sb.rpc('shop_level',{s:s.id})]); if(!t)return;
   const row=(i,l,v)=>'<div><span>'+ico(i,2)+l+'</span><b>'+v+'</b></div>';
-  const html='<div class="tcard enter"><strong>Fiche confiance</strong>'+
+  const html='<div id="shopTrustCard" class="tcard enter"><strong>Fiche confiance</strong>'+
     row('verified','Identité',t.verified?'Vérifiée'+(t.verified_at?' le '+new Date(t.verified_at).toLocaleDateString('fr-FR'):''):'Pas encore vérifiée')+
     row('clock','Accepte ses commandes en',t.accept_hours!=null?(String(t.accept_hours).replace('.',',')+' h en moyenne'):'— (pas encore de commande)')+
     row('pkg','Commandes livrées',t.delivered||0)+
@@ -9195,7 +9195,12 @@ V.shopPage=async function(slug){
     row('shield','Fautes (6 derniers mois)',t.strikes?t.strikes:'Aucune')+
     row('ret','Retours',RET[t.return_policy||'none'])+
     row('shop','Sur VAlex depuis',new Date(t.since).toLocaleDateString('fr-FR',{month:'long',year:'numeric'}))+'</div>';
-  const st=$('#view .shopstats'); if(st)st.insertAdjacentHTML('afterend',(L?levelHTML(L,false):'')+html);
+  const root=$('#view'),st=root&&root.querySelector('.shopstats');
+  if(st){
+    root.querySelectorAll('#shopLevelCard,#shopTrustCard').forEach(node=>node.remove());
+    const level=L?'<div id="shopLevelCard">'+levelHTML(L,false)+'</div>':'';
+    st.insertAdjacentHTML('afterend',level+html);
+  }
 };
 const _m=V.myShop;
 V.myShop=function(){ _m.call(this); const f=$('#view .card__f'); if(!f)return; const cur=(S.shop||{}).return_policy||'none';
