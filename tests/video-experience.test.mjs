@@ -73,12 +73,12 @@ test("new video assets are linked and included in the new PWA cache", () => {
   const html = read("site/index.html");
   const sw = read("site/sw.js");
   const worker = read("site/_worker.js");
-  assert.match(html, /video-experience\.js\?v=20261230-video-social-sheets1/);
-  assert.match(html, /video-experience\.css\?v=20261230-video-social-sheets1/);
+  assert.match(html, /video-experience\.js\?v=20261230-video-social-rail-fix1/);
+  assert.match(html, /video-experience\.css\?v=20261230-video-social-rail-fix1/);
   assert.match(sw, /valex-static-v123/);
-  assert.match(sw, /video-experience\.js\?v=20261230-video-social-sheets1/);
+  assert.match(sw, /video-experience\.js\?v=20261230-video-social-rail-fix1/);
   assert.match(worker, /valex-static-v123/);
-  assert.match(worker, /video-experience\.css\?v=20261230-video-social-sheets1/);
+  assert.match(worker, /video-experience\.css\?v=20261230-video-social-rail-fix1/);
 });
 
 test("the profile entry always opens the published-video tab, while other categories keep their own route", () => {
@@ -176,7 +176,7 @@ test("la reprise vidéo vérifie le stockage privé et réutilise la même publi
   assert.match(uploader, /VAlexVideoDraftStore\.remove\(String\(id\)\)/);
   assert.match(js, /retryVideoPost/);
   assert.match(js, /Choisir le fichier original/);
-  assert.match(html, /video-experience\.js\?v=20261230-video-social-sheets1/);
+  assert.match(html, /video-experience\.js\?v=20261230-video-social-rail-fix1/);
 });
 
 test("les notes de modération sont échappées et la reprise est limitée au contrôle technique", () => {
@@ -226,4 +226,20 @@ test("the authenticated For You feed falls back to recent published videos when 
   assert.match(fallbackCode, /Array\.isArray\(fallbackPosts\.data\)/);
   assert.match(fallbackCode, /fallbackPosts\.data\?\[fallbackPosts\.data\]:\[\]/);
   assert.match(fallbackCode, /p\.user_id!==S\.user\.id/);
+});
+
+test("the compact social rail keeps its wrapper, sizes labels, and survives feed card re-renders", () => {
+  const js = read("site/video-experience.js");
+  const css = read("site/video-experience.css");
+  assert.match(js, /social\.dataset\.vxSocialRail = "1"/);
+  assert.match(js, /side\.prepend\(social\)/);
+  assert.doesNotMatch(js, /social\.remove\(\)/);
+  assert.match(js, /feedListObserver/);
+  assert.match(js, /observeVideoFeedList\(\)/);
+  assert.match(js, /button\.querySelector\("\.feed__social-icon"\)/);
+  assert.match(js, /count\.classList\.add\("feed__social-count"\)/);
+  assert.match(css, /\.feed__side \.feed__social-rail button \.feed__social-icon/);
+  assert.match(css, /\.feed__social-count/);
+  assert.match(css, /\.feed__social-label/);
+  assert.match(css, /@media\(max-width:380px\)/);
 });
