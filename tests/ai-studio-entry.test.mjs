@@ -32,3 +32,26 @@ test("le démarrage affiche le sac de connexion dès le HTML initial et respecte
   assert.doesNotMatch(page, /va-boot-login|va-boot-trace|va-boot-word|boot__logo|valexLogoPulse|valexLogoFloat/);
   assert.match(styles, /prefers-reduced-motion:reduce/);
 });
+
+
+test("Luma convertit les photos HEIC/HEIF localement avant leur préparation", () => {
+  const hub = site("ai-hub.js");
+  assert.match(hub, /heic2any@0\\.0\\.4\\/dist\\/heic2any\\.min\\.js/);
+  assert.match(hub, /function isHeicImageFile\\(file\\)/);
+  assert.match(hub, /function loadHeicDecoder\\(\\)/);
+  assert.match(hub, /await convert\\(\\{/);
+  assert.match(hub, /toType: "image\\/jpeg"/);
+  assert.match(hub, /createImageBitmap\\(convertedBlob\\)/);
+  assert.match(hub, /file.size > MAX_IMAGE_BYTES/);
+  assert.match(hub, /Conversion de la photo HEIC\\/HEIF en cours/);
+  assert.match(hub, /format d’image non pris en charge/i);
+});
+
+test("la CSP autorise WebAssembly sans activer unsafe-eval global", () => {
+  const worker = site("_worker.js");
+  const headers = site("_headers");
+  for (const policy of [worker, headers]) {
+    assert.match(policy, /script-src[^;]*'wasm-unsafe-eval'/);
+    assert.doesNotMatch(policy, /script-src[^;]*\\s'unsafe-eval'/);
+  }
+});
