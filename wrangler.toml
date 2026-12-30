@@ -40,7 +40,7 @@ period = 60
 name = "UPLOAD_RATE_LIMITER"
 namespace_id = "730120013"
 [ratelimits.simple]
-limit = 120
+limit = 600
 period = 60
 
 [[r2_buckets]]
