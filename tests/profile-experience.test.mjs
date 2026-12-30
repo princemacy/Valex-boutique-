@@ -95,8 +95,8 @@ test("shop pages show the owner's published videos and keep social actions attac
   assert.match(migration, /CREATE OR REPLACE FUNCTION public\.profile_summary/);
   assert.match(migration, /'profile_type', 'person'/);
   assert.match(migration, /'followers', \(SELECT count\(\*\) FROM public\.video_creator_follows/);
-  assert.match(migration, /FROM public\.video_creator_follows f\s+WHERE f\.creator_id = v_seller/);
-  assert.match(migration, /FROM public\.video_creator_follows fo\s+WHERE fo\.creator_id = v_seller/);
+  assert.match(migration, /from public\.video_creator_follows f\s+where f\.creator_id = v_seller/i);
+  assert.match(migration, /from public\.video_creator_follows fo\s+where fo\.creator_id = v_seller/i);
   assert.doesNotMatch(migration, /from public\.follows f\s+join public\.profiles pr on pr\.id = f\.user_id/);
   assert.doesNotMatch(migration, /from public\.follows fo\s+where fo\.shop_id/);
 
