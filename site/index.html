@@ -1571,7 +1571,7 @@ const V={
     const pending=()=>{
       const vv=$('#view'); if(!vv)return false;
       return [...vv.querySelectorAll('.sk, #feedL > .feed__item > .spin, .msgs > .spin')]
-        .some(el=>el.getClientRects().length>0);
+        .some(el=>!el.closest('#more')&&el.getClientRects().length>0);
     };
     if(pending()){
       V._skTimer=setTimeout(()=>{
@@ -5473,7 +5473,25 @@ Object.assign(V,{
       '<div id="hbody">'+skeleton(4,'home')+'</div>');
     const renderSeq=V._skSeq;
     $$('#aud button').forEach(b=>b.onclick=()=>{sessionStorage.setItem('valex_aud',b.dataset.a);this.home();});
-    let all=await fetchCatalog({limit:60,offset:0});
+    let all;
+    try{
+      all=await fetchCatalog({limit:60,offset:0});
+    }catch(error){
+      if(location.hash!==routeToken||renderSeq!==V._skSeq)return;
+      if(V._skTimer){clearTimeout(V._skTimer);V._skTimer=null;}
+      fail(error&&error.cause?error.cause:error,'Catalogue');
+      const hbody=$('#hbody');if(!hbody)return;
+      const timedOut=!!(error&&error.code==='CATALOG_TIMEOUT');
+      hbody.innerHTML='<section class="card load-error" role="alert"><div class="card__b">'+
+        '<h3 class="t-h3">'+(timedOut?'Le catalogue répond trop lentement':'Les produits ne se sont pas chargés')+'</h3>'+
+        '<p class="t-small" style="margin-top:8px;line-height:1.6">'+
+        (timedOut?'Le serveur du catalogue n’a pas répondu dans le délai prévu.':'Le catalogue est momentanément indisponible.')+
+        ' Aucun achat ou paiement n’a été déclenché par ce chargement. Réessayez.</p>'+
+        '<button type="button" class="btn btn--pri btn--wide" data-catalog-home-retry style="margin-top:12px">Réessayer</button></div></section>';
+      const retry=hbody.querySelector('[data-catalog-home-retry]');
+      if(retry)retry.onclick=()=>this.home();
+      return;
+    }
     if(location.hash!==routeToken||renderSeq!==V._skSeq)return;
     await ensureSkeletonMinimum(skeletonStartedAt);
     if(location.hash!==routeToken||renderSeq!==V._skSeq)return;
@@ -5528,6 +5546,8 @@ Object.assign(V,{
       '<div id="feed" class="mgrid" style="--n:'+NCOL()+'">'+'<div></div>'.repeat(NCOL())+'</div><div id="more" class="t-small" style="text-align:center;padding:18px 0"></div>'+
       (!S.user?'<div class="logbar" id="logbar"><span>Connectez-vous et profitez-en davantage</span><a class="btn btn--sm" href="#/compte">Connexion</a><button aria-label="Fermer" id="lbx">'+ico('x',2)+'</button></div>':'')+
       '<p class="t-small" style="text-align:center;margin-top:22px"><a href="/a-propos">À propos</a> · <a href="/faq">FAQ</a> · <a href="#/conditions">Conditions</a> · <a href="#/confidentialite">Confidentialité</a> · <a href="#/aide">Aide</a></p>';
+    // L'accueil est rendu : les squelettes suivants appartiennent uniquement à la pagination.
+    if(renderSeq===V._skSeq&&V._skTimer){clearTimeout(V._skTimer);V._skTimer=null;}
     if($('#lbx'))$('#lbx').onclick=()=>$('#logbar').remove();
     const feeds={pour:sortList(list,'pert'),new:sortList(list,'recent'),must:sortList(list.filter(p=>!p.is_demo),'ventes')};
     let shown=0,cur=feeds[ft]||feeds.pour;
