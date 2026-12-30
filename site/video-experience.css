@@ -770,3 +770,16 @@ body.vx-video-sheet-open{overflow:hidden!important}
  .feed__follow.feed__creator-plus--follow-in,
  .feed__follow.feed__creator-plus--unfollow-out{animation:none}
 }
+
+/* L’état suivi reste un petit badge rond sur l’avatar, jamais une pastille « Abonné ». */
+.feed__profile-avatar-wrap .feed__follow.feed__creator-plus--following{
+ width:22px;
+ min-width:22px;
+ max-width:22px;
+ height:22px;
+ min-height:22px;
+ padding:0;
+ border-radius:50%;
+ right:-5px;
+ bottom:-6px;
+}
