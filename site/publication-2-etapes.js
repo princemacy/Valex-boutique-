@@ -556,7 +556,7 @@
       if (!Array.isArray(data.images) || !data.images.length) {
         var empty = document.createElement("p");
         empty.className = "p2-image-note";
-        empty.textContent = "Aucune image trouvée. Essayez un nom plus précis ou ajoutez la marque et le modèle.";
+        empty.textContent = "Aucun produit correspondant n’a passé le contrôle visuel. Essayez un nom plus précis ou ajoutez la marque et le modèle.";
         host.appendChild(empty);
         return;
       }
@@ -580,10 +580,15 @@
         }
         var title = document.createElement("strong");
         title.textContent = String(item.title || "Image sans titre").slice(0, 160);
+        var match = document.createElement("small");
+        match.className = "p2-image-match";
+        match.textContent = item.match_level === "same_product_candidate"
+          ? "Même produit probable · modèle à vérifier"
+          : "Produit de la même famille · modèle à vérifier";
         var credit = document.createElement("small");
         credit.textContent = (item.creator ? "Créateur : " + String(item.creator) + " · " : "") +
           String(item.license_label || item.license || "Droits à vérifier");
-        card.append(title, credit);
+        card.append(title, match, credit);
         if (item.can_prepare_illustration === true && Number.isSafeInteger(Number(item.image_id))) {
           var prepare = document.createElement("button");
           prepare.type = "button";
