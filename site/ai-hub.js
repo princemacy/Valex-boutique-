@@ -175,6 +175,7 @@ function mountVAlexAIHub() {
     authenticated: false,
     discoveryBusy: false,
     discoveryResult: null,
+    pendingDraftAssistant: false,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -236,24 +237,29 @@ function mountVAlexAIHub() {
   function restorePendingDraft() {
     try {
       const raw = sessionStorage.getItem(PENDING_DRAFT_KEY);
-      if (!raw) return;
+      if (!raw) return false;
       const draft = JSON.parse(raw);
       sessionStorage.removeItem(PENDING_DRAFT_KEY);
-      if (!draft || Date.now() - Number(draft.savedAt || 0) > 2 * 60 * 60 * 1000) return;
+      if (!draft || Date.now() - Number(draft.savedAt || 0) > 2 * 60 * 60 * 1000) return false;
       if (typeof draft.text === "string") $("vahub-input").value = draft.text.slice(0, 2000);
-      if (ASSISTANTS.some((item) => item.id === draft.assistant)) state.selected = draft.assistant;
+      if (ASSISTANTS.some((item) => item.id === draft.assistant)) {
+        state.selected = draft.assistant;
+        state.pendingDraftAssistant = true;
+      }
       if (typeof draft.photoData === "string" && draft.photoData.startsWith("data:image/")) {
         state.photoData = draft.photoData;
         state.photoFile = draft.photoName ? { name: String(draft.photoName).slice(0, 120) } : null;
-        renderPhotoControls();
       }
       const input = $("vahub-input");
       input.style.height = "auto";
       input.style.height = Math.min(input.scrollHeight, 120) + "px";
+      if (state.photoData) renderPhotoControls();
       setComposerAvailability(state.authenticated);
       renderHeader();
+      return true;
     } catch (_) {
       try { sessionStorage.removeItem(PENDING_DRAFT_KEY); } catch (_) {}
+      return false;
     }
   }
   const closePops = () => {
@@ -434,6 +440,14 @@ function mountVAlexAIHub() {
         status.className = "vahub-message-state";
         status.textContent = "En cours d’envoi…";
         row.appendChild(status);
+      }
+      if (role === "user" && message.metadata?.attachment) {
+        const attachment = document.createElement("small");
+        attachment.className = "vahub-message-state";
+        attachment.textContent = message.metadata?.attachment_label
+          ? "Photo jointe : " + String(message.metadata.attachment_label).slice(0, 90)
+          : "Photo jointe";
+        row.appendChild(attachment);
       }
       const images = [message.metadata?.image, ...(Array.isArray(message.metadata?.images) ? message.metadata.images : [])].filter((v) => typeof v === "string" && v);
       images.slice(0, 3).forEach((src) => {
@@ -677,35 +691,108 @@ function mountVAlexAIHub() {
     return "light_enhance";
   }
 
-  async function prepareImage(file) {
-    if (!file || !/^image\/(jpeg|png|webp|avif|heic|heif)$/i.test(file.type)) throw new Error("Format d’image non pris en charge.");
-    if (file.size > MAX_IMAGE_BYTES) throw new Error("La photo dépasse 15 Mo.");
-    const bitmap = await createImageBitmap(file);
-    let width = bitmap.width;
-    let height = bitmap.height;
-    const scale = Math.min(1, 1280 / Math.max(width, height));
-    width = Math.max(1, Math.round(width * scale));
-    height = Math.max(1, Math.round(height * scale));
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
-    const context = canvas.getContext("2d", { alpha: false });
-    context.drawImage(bitmap, 0, 0, width, height);
-    bitmap.close?.();
-    let quality = 0.82;
-    let dataUrl = canvas.toDataURL("image/jpeg", quality);
-    while (dataUrl.length - "data:image/jpeg;base64,".length > MAX_IMAGE_B64 && quality > 0.42) {
-      quality -= 0.08;
-      dataUrl = canvas.toDataURL("image/jpeg", quality);
+  async function decodePhotoSource(file) {
+    let bitmapError = null;
+    if (typeof createImageBitmap === "function") {
+      try {
+        const bitmap = await createImageBitmap(file);
+        return {
+          source: bitmap,
+          width: bitmap.width,
+          height: bitmap.height,
+          release: () => bitmap.close?.(),
+        };
+      } catch (error) {
+        bitmapError = error;
+      }
     }
-    if (dataUrl.length - "data:image/jpeg;base64,".length > MAX_IMAGE_B64) throw new Error("Impossible de réduire cette photo suffisamment. Choisissez une image plus légère.");
-    return dataUrl;
+
+    let objectUrl = "";
+    try {
+      objectUrl = URL.createObjectURL(file);
+      const image = new Image();
+      image.decoding = "async";
+      image.src = objectUrl;
+      if (typeof image.decode === "function") {
+        await image.decode();
+      } else {
+        await new Promise((resolve, reject) => {
+          image.onload = resolve;
+          image.onerror = reject;
+        });
+      }
+      const width = Number(image.naturalWidth || image.width);
+      const height = Number(image.naturalHeight || image.height);
+      if (!width || !height) throw bitmapError || new Error("Dimensions d’image invalides.");
+      return {
+        source: image,
+        width,
+        height,
+        release: () => URL.revokeObjectURL(objectUrl),
+      };
+    } catch (_) {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      const typeAndName = String(file?.type || "") + " " + String(file?.name || "");
+      if (/heic|heif/i.test(typeAndName)) {
+        throw new Error("Cette photo est au format HEIC/HEIF et ce navigateur ne sait pas la décoder. Enregistrez-la en JPEG dans les réglages photo, puis réessayez.");
+      }
+      throw new Error("Impossible de lire cette image. Choisissez une photo JPEG, PNG, WebP ou AVIF valide.");
+    }
+  }
+
+  async function prepareImage(file) {
+    const typeAllowed = /^image\/(jpeg|png|webp|avif|heic|heif)$/i.test(String(file?.type || ""));
+    const nameAllowed = /\.(jpe?g|png|webp|avif|heic|heif)$/i.test(String(file?.name || ""));
+    if (!file || (!typeAllowed && !nameAllowed)) {
+      throw new Error("Format d’image non pris en charge. Choisissez une photo JPEG, PNG, WebP, AVIF ou HEIC.");
+    }
+    if (file.size > MAX_IMAGE_BYTES) throw new Error("La photo dépasse 15 Mo.");
+    const decoded = await decodePhotoSource(file);
+    try {
+      let width = Number(decoded.width);
+      let height = Number(decoded.height);
+      if (!width || !height) throw new Error("Les dimensions de la photo sont invalides.");
+      const initialScale = Math.min(1, 1280 / Math.max(width, height));
+      width = Math.max(1, Math.round(width * initialScale));
+      height = Math.max(1, Math.round(height * initialScale));
+
+      const canvas = document.createElement("canvas");
+      let quality = 0.82;
+      for (let attempt = 0; attempt < 10; attempt++) {
+        canvas.width = width;
+        canvas.height = height;
+        const context = canvas.getContext("2d", { alpha: false });
+        if (!context) throw new Error("Le navigateur n’a pas pu préparer cette photo.");
+        context.fillStyle = "#ffffff";
+        context.fillRect(0, 0, width, height);
+        context.drawImage(decoded.source, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL("image/jpeg", quality);
+        if (!dataUrl.startsWith("data:image/jpeg;base64,")) {
+          throw new Error("Le navigateur n’a pas pu convertir cette photo en JPEG.");
+        }
+        if (dataUrl.length - "data:image/jpeg;base64,".length <= MAX_IMAGE_B64) return dataUrl;
+
+        if (quality > 0.5) {
+          quality = Math.max(0.5, quality - 0.08);
+        } else {
+          const nextWidth = Math.max(480, Math.round(width * 0.84));
+          if (nextWidth >= width) break;
+          height = Math.max(1, Math.round(height * nextWidth / width));
+          width = nextWidth;
+          quality = 0.72;
+        }
+      }
+      throw new Error("Cette photo reste trop volumineuse après compression. Choisissez une image plus légère.");
+    } finally {
+      decoded.release();
+    }
   }
 
   function clearPhoto() {
     state.photoFile = null;
     state.photoData = null;
     state.discoveryResult = null;
+    state.pendingDraftAssistant = false;
     const preview = $("vahub-photo-preview");
     preview.hidden = true;
     preview.textContent = "";
@@ -940,7 +1027,7 @@ function mountVAlexAIHub() {
     state.discoveryResult = data;
     const title = document.createElement("div");
     title.className = "vahub-discovery-title";
-    title.textContent = "Résultats de recherche";
+    title.textContent = "Photos de produits correspondants";
     const summary = document.createElement("div");
     summary.className = "vahub-discovery-copy";
     summary.textContent = "Produit identifié : " + String(data.product?.canonical_name || "Produit") +
@@ -972,11 +1059,13 @@ function mountVAlexAIHub() {
       });
     }
 
-    const images = Array.isArray(data.images) ? data.images : [];
+    const images = (Array.isArray(data.images) ? data.images : []).filter((item) =>
+      item && ["same_product_candidate", "similar_product"].includes(item.match_level)
+    );
     if (!images.length) {
       const empty = document.createElement("div");
       empty.className = "vahub-discovery-copy";
-      empty.textContent = "Aucune image exploitable n’a été trouvée. La photo originale n’a pas été modifiée.";
+      empty.textContent = "Aucune photo montrant un produit correspondant n’a été confirmée. Aucun paysage ni visuel générique n’est affiché. Précisez la marque ou le modèle, puis relancez la recherche.";
       panel.appendChild(empty);
     } else {
       const heading = document.createElement("div");
@@ -1002,11 +1091,8 @@ function mountVAlexAIHub() {
         const match = document.createElement("span");
         match.className = "vahub-discovery-match";
         const labels = {
-          same_product_candidate: "Même modèle probable · à vérifier",
-          similar_product: "Produit similaire",
-          illustration_only: "Illustration seulement",
-          metadata_only: "Correspondance textuelle seulement",
-          unverified_reference: "Référence externe · non vérifiée",
+          same_product_candidate: "Même produit probable · à vérifier",
+          similar_product: "Produit de la même famille · à vérifier",
         };
         match.textContent = labels[item.match_level] || "Résultat à examiner";
         const meta = document.createElement("small");
@@ -1028,7 +1114,7 @@ function mountVAlexAIHub() {
 
     const footer = document.createElement("div");
     footer.className = "vahub-discovery-copy";
-    footer.textContent = "Ces images restent des propositions. VAlex ne les ajoute pas automatiquement à votre fiche produit et ne remplace jamais votre photo originale.";
+    footer.textContent = "Ces images ont passé un contrôle visuel de correspondance produit. Un résultat peut appartenir à la même famille sans être le même SKU. VAlex ne les ajoute pas automatiquement à votre fiche produit et ne remplace jamais votre photo originale.";
     panel.appendChild(footer);
     appendDiscoveryButton(panel, "Améliorer l’original par code", false, () => enhanceOriginalPhoto(panel));
   }
@@ -1158,15 +1244,6 @@ function mountVAlexAIHub() {
     let completed = false;
     try {
       const user = await signedInUser();
-      if (assistant.photo) {
-        const success = await startImageDiscovery(value);
-        if (!success) throw new Error($("vahub-status").textContent || "La vérification n’a pas abouti.");
-        state.messages = state.messages.map((message) => message.id === pendingId ? { ...message, pending: false } : message);
-        renderMessages();
-        completed = true;
-        return;
-      }
-
       conversation = await ensureConversation(value || "Photo envoyée à " + assistant.name);
       const userRow = {
         conversation_id: conversation.id,
@@ -1201,6 +1278,12 @@ function mountVAlexAIHub() {
         conversation_id: conversation.id,
         language: /(?:^|[\s,.!?])(?:mwen|pale|moun|kijan|poukisa|bonjou|mèsi|mesi|kòb|kob|livrezon|komann)(?=$|[\s,.!?])/i.test(value) ? "ht" : "fr",
       };
+      if (assistant.photo) {
+        body.photo_action = photoActionFor(question);
+        if (["new_scene", "pro_background"].includes(body.photo_action)) {
+          body.prompt = question.slice(0, 600);
+        }
+      }
       if (originalPhoto) body.image = originalPhoto.replace(/^data:image\/jpeg;base64,/i, "");
       const { data, error } = await client().functions.invoke(AI_ENDPOINT, { body });
       if (error) {
@@ -1397,7 +1480,7 @@ function mountVAlexAIHub() {
   shell.addEventListener("focusout", refit);
 
   async function openPanel() {
-    restorePendingDraft();
+    const restoredDraft = restorePendingDraft();
     shell.hidden = false;
     state.open = true;
     document.body.classList.add("agentopen");
@@ -1408,8 +1491,9 @@ function mountVAlexAIHub() {
       if (!state.current?.id && state.history.length) state.current = state.history[0];
       if (state.current?.id) {
         await loadMessages(state.current.id);
-        applyConversationAssistant(state.current);
+        if (!restoredDraft) applyConversationAssistant(state.current);
         await enableAssistantSwitching(state.current);
+        if (restoredDraft && state.photoData) renderPhotoControls();
       } else {
         renderMessages();
       }
