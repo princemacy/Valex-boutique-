@@ -3696,21 +3696,30 @@ const V={
     if(reloadButton)reloadButton.onclick=()=>V.ads();
 
     const adButton=$('#adGo');
+    let adPurchaseInFlight=false;
     if(adButton)adButton.onclick=async()=>{
-      if(!A||!A.createPayment) return toast('Le module de paiement publicitaire n’est pas chargé. Actualisez la page.');
+      // Verrouiller dès le premier clic, avant l'upload et la boîte de confirmation.
+      if(adPurchaseInFlight)return;
+      adPurchaseInFlight=true;
+      busy(adButton,true,'Préparation…');
+      try{
+      if(!A||!A.createPayment) { toast('Le module de paiement publicitaire n’est pas chargé. Actualisez la page.'); return; }
       const t=tier.value,h=Number(dur.value);
       const title=$('#adTitle').value,targetUrl=$('#adUrl').value.trim();
       let imagePath=$('#adImg').value.trim();
       const file=$('#adFile').files&&$('#adFile').files[0];
+      // Empreinte stable de la demande : le chemin d'une image réenvoyée peut changer.
+      const imageScope=imagePath||(file?[file.name,file.size,file.lastModified,file.type].join('|'):'');
+      const idempotencyScope=JSON.stringify([String(S.shop.id),String(t),h,String(title||'').trim(),targetUrl,imageScope]);
       let clean;
       try{
         if(file&&!imagePath){
-          busy('#adGo',true,'Envoi de l’image…');
+          adButton.innerHTML='<span class="spin"></span>Envoi de l’image…';
           imagePath='product-images/'+await upload('product-images',file,1400,.82,{publishBucket:'product-images'});
+          if(imageInput)imageInput.value=imagePath;
         }
         clean=A.validateCampaignInput({tier:t,hours:h,title,targetUrl,imagePath});
       }catch(err){
-        busy('#adGo',false);
         toast(adErrorText(err));
         return;
       }
@@ -3719,11 +3728,12 @@ const V={
         '<p style="margin-top:8px">Votre pub est vérifiée par VAlex avant d’être diffusée. Si elle est refusée, vous êtes remboursé dans votre portefeuille.</p>',
         ok:'Payer',cancel:'Annuler'});
       if(!ok)return;
-      busy('#adGo',true,'Paiement en cours…');
+      adButton.innerHTML='<span class="spin"></span>Paiement en cours…';
       try{
         const result=await A.createPayment({
           shopId:S.shop.id,tier:clean.tier,hours:clean.hours,
-          title:clean.title,targetUrl:clean.targetUrl,imagePath:clean.imagePath
+          title:clean.title,targetUrl:clean.targetUrl,imagePath:clean.imagePath,
+          idempotencyScope
         });
         if(result.checkout_url){
           window.location.assign(result.checkout_url);
@@ -3734,8 +3744,11 @@ const V={
         else if(result.status==='review')toast('Paiement en vérification. Ne relancez pas de paiement.');
         else toast('Statut de réservation : '+String(result.status||'inconnu'));
       }catch(err){
-        busy('#adGo',false);
         toast(adErrorText(err));
+      }
+      }finally{
+        adPurchaseInFlight=false;
+        if(adButton.isConnected)busy(adButton,false);
       }
     };
   },
@@ -12839,7 +12852,7 @@ window.VAlexVideoApp = Object.freeze({
 <script src="/video-upload.js?v=20261228-upload-recovery1" defer></script>
 <script src="/loading-animations.js?v=20261226-skeleton-flow1" defer></script>
 <script src="/valex-pro-public.js?v=20261230-wallet-checkout1" defer></script>
-<script type="module" src="/ads.js?v=20261224-rotor"></script>
+<script type="module" src="/ads.js?v=20261230-ad-idempotency1"></script>
 <script type="module" src="/notifications.js"></script>
 <script type="module" src="/orders.js"></script>
 <script type="module" src="/qg.js"></script>

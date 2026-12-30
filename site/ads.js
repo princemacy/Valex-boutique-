@@ -16,6 +16,59 @@ import {
 } from "./ads-core.mjs";
 
 const AD_PENDING_KEY = "valex_ad_payment_pending_v1";
+const AD_WALLET_PENDING_KEY = "valex_ad_wallet_pending_v1";
+let walletPendingMemory = null;
+
+function walletPurchaseFingerprint(input) {
+  if (typeof input?.idempotencyScope === "string" && input.idempotencyScope) {
+    return input.idempotencyScope;
+  }
+  return JSON.stringify([
+    String(input?.shopId || ""),
+    String(input?.tier || ""),
+    Number(input?.hours),
+    String(input?.title || "").trim(),
+    String(input?.targetUrl || "").trim(),
+    String(input?.imagePath || "").trim(),
+  ]);
+}
+
+function walletPurchaseIdempotencyKey(input) {
+  const shopId = String(input?.shopId || "");
+  const fingerprint = walletPurchaseFingerprint(input);
+  let previous = walletPendingMemory;
+  try {
+    const saved = JSON.parse(localStorage.getItem(AD_WALLET_PENDING_KEY) || "null");
+    if (saved) previous = saved;
+  } catch (_) {}
+  if (previous && previous.shopId === shopId &&
+      previous.fingerprint === fingerprint &&
+      typeof previous.idempotencyKey === "string") {
+    walletPendingMemory = previous;
+    return previous.idempotencyKey;
+  }
+
+  const idempotencyKey = input?.idempotencyKey || newIdempotencyKey();
+  const next = { shopId, fingerprint, idempotencyKey };
+  walletPendingMemory = next;
+  try {
+    localStorage.setItem(AD_WALLET_PENDING_KEY, JSON.stringify(next));
+  } catch (_) {}
+  return idempotencyKey;
+}
+
+function clearWalletPurchaseIdempotencyKey(idempotencyKey) {
+  if (walletPendingMemory?.idempotencyKey === String(idempotencyKey || "")) {
+    walletPendingMemory = null;
+  }
+  try {
+    const saved = JSON.parse(localStorage.getItem(AD_WALLET_PENDING_KEY) || "null");
+    if (saved && saved.idempotencyKey === String(idempotencyKey || "")) {
+      localStorage.removeItem(AD_WALLET_PENDING_KEY);
+    }
+  } catch (_) {}
+}
+
 
 function pendingPaymentKey(shopId) {
   try {
@@ -262,12 +315,15 @@ export function quote(tier, hours) {
 
 // Paiement d'une campagne par le checkout sécurisé VAlex.
 export async function createPayment(input) {
-  const idempotencyKey = input?.idempotencyKey || newIdempotencyKey();
+  // Une même tentative conserve sa clé après une coupure réseau ou un rechargement.
+  // Le RPC serveur renvoie alors la campagne existante sans débiter une seconde fois.
+  const idempotencyKey = walletPurchaseIdempotencyKey(input);
   const params = buildPurchaseParams({ ...input, idempotencyKey });
   // Achat direct depuis le portefeuille VAlex : aucun paiement externe en attente.
   const { data, error } = await client().rpc("ad_purchase", params);
   if (error) throw new Error(error.message || "paiement_publicite_indisponible");
   if (!data) throw new Error("paiement_publicite_indisponible");
+  clearWalletPurchaseIdempotencyKey(params.p_idempotency_key);
   return { status: "paid", campaign_id: data, idempotencyKey: params.p_idempotency_key };
 }
 
