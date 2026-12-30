@@ -87,6 +87,17 @@ test("shop pages show the owner's published videos and keep social actions attac
   assert.match(migration, /s\.owner_id AS shop_owner_id/);
   assert.match(migration, /DROP POLICY IF EXISTS follows_insert_buyer_only/);
   assert.doesNotMatch(migration, /own_shop WHERE own_shop\.owner_id/);
+  assert.match(migration, /CREATE OR REPLACE FUNCTION public\.follower_count/);
+  assert.match(migration, /FROM public\.video_creator_follows f\s+WHERE f\.creator_id = v_owner/);
+  assert.match(migration, /CREATE OR REPLACE FUNCTION public\.public_profile/);
+  assert.match(migration, /'person'::text/);
+  assert.match(migration, /CREATE OR REPLACE FUNCTION public\.profile_summary/);
+  assert.match(migration, /'profile_type', 'person'/);
+  assert.match(migration, /'followers', \(SELECT count\(\*\) FROM public\.video_creator_follows/);
+  assert.match(migration, /FROM public\.video_creator_follows f\s+WHERE f\.creator_id = v_seller/);
+  assert.match(migration, /FROM public\.video_creator_follows fo\s+WHERE fo\.creator_id = v_seller/);
+  assert.doesNotMatch(migration, /from public\.follows f\s+join public\.profiles pr on pr\.id = f\.user_id/);
+  assert.doesNotMatch(migration, /from public\.follows fo\s+where fo\.shop_id/);
 
   assert.match(html, /querySelectorAll\('#shopLevelCard,#shopTrustCard'\)/);
   assert.match(html, /id="shopTrustCard"/);
