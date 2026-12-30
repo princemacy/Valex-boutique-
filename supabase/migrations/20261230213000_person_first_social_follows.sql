@@ -390,9 +390,9 @@ begin
   select
     f.follower_id,
     'product_new',
-    left('Nouveau produit chez ' || coalesce(v_shop_name, 'une boutique suivie'), 120),
+    left('Nouveau produit : ' || coalesce(v_shop_name, 'un profil que vous suivez'), 120),
     left(
-      coalesce(v_shop_name, 'Une boutique que vous suivez') ||
+      coalesce(v_shop_name, 'Une personne que vous suivez') ||
       ' vient de publier « ' || new.title || ' ». Découvrez ce nouvel article sur VAlex Boutique.',
       500
     ),
@@ -567,7 +567,7 @@ begin
 
     if v_buyer_threshold is not null then
       -- Interested customers are people who favorited the same category recently
-      -- or follow the product's shop. Buyers who already received this product are excluded.
+      -- or follow the seller's personal profile. Buyers who already received this product are excluded.
       -- One trending email per recipient per 7 days prevents repeated blasts.
       for v_recipient in
         select distinct interested.user_id
