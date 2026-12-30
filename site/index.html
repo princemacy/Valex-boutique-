@@ -785,6 +785,7 @@ async function syncGoogleProfile(){
 
 const CATALOG_CACHE=new Map(), CATALOG_INFLIGHT=new Map();
 const CATALOG_CACHE_TTL=20000;
+const CATALOG_REQUEST_TIMEOUT_MS=12000;
 const CATEGORY_VIEW_CACHE_TTL=180000;
 let CATEGORY_VIEW_CACHE=null,CATEGORY_VIEW_CACHE_AT=0,CATEGORY_VIEW_INFLIGHT=null;
 function categoryViewCacheReady(){
@@ -793,15 +794,27 @@ function categoryViewCacheReady(){
 function warmCategoryCatalog(){
   if(categoryViewCacheReady())return Promise.resolve(CATEGORY_VIEW_CACHE.slice());
   if(CATEGORY_VIEW_INFLIGHT)return CATEGORY_VIEW_INFLIGHT.then(rows=>rows.slice());
-  CATEGORY_VIEW_INFLIGHT=fetchCatalog({limit:200}).then(rows=>{
+  let warmup;
+  warmup=fetchCatalog({limit:200}).then(rows=>{
     CATEGORY_VIEW_CACHE=Array.isArray(rows)?rows:[];
     CATEGORY_VIEW_CACHE_AT=Date.now();
     return CATEGORY_VIEW_CACHE;
   }).catch(error=>{
     CATEGORY_VIEW_CACHE=null;CATEGORY_VIEW_CACHE_AT=0;
     throw error;
-  }).finally(()=>{CATEGORY_VIEW_INFLIGHT=null;});
-  return CATEGORY_VIEW_INFLIGHT.then(rows=>rows.slice());
+  }).finally(()=>{
+    if(CATEGORY_VIEW_INFLIGHT===warmup)CATEGORY_VIEW_INFLIGHT=null;
+  });
+  CATEGORY_VIEW_INFLIGHT=warmup;
+  return warmup.then(rows=>rows.slice());
+}
+function scheduleCategoryCatalogWarmup(routeToken){
+  const run=()=>{
+    if(location.hash!==routeToken||categoryViewCacheReady())return;
+    warmCategoryCatalog().catch(error=>console.warn('[VAlex] préchargement des catégories',error));
+  };
+  if(typeof window.requestIdleCallback==='function')window.requestIdleCallback(run,{timeout:3000});
+  else window.setTimeout(run,1500);
 }
 function invalidateCatalogCache(){
   CATALOG_CACHE.clear();
@@ -823,29 +836,52 @@ async function fetchCatalog(opts){
   const pending=CATALOG_INFLIGHT.get(key);
   if(pending){const result=await pending;return result.rows.slice();}
   const request=(async()=>{
-    let q=sb.from('catalog_products').select('*').order('published_at',{ascending:false,nullsFirst:false})
-      .order('id',{ascending:true}).range(query.offset,query.offset+query.limit-1);
-    if(query.rayon)q=q.eq('rayon_slug',query.rayon);
-    if(query.sub)q=q.eq('category_slug',query.sub);
-    if(query.shop)q=q.eq('shop_slug',query.shop);
-    if(query.text)q=q.or('title.ilike.%'+query.text+'%,description.ilike.%'+query.text+'%');
-    if(query.city)q=q.eq('shop_city',query.city);
-    if(query.inStock)q=q.gt('total_stock',0);
-    if(query.maxPrice)q=q.lte('min_price_cents',query.maxPrice);
-    if(query.ids.length)q=q.in('id',query.ids);
-    const {data,error}=await q;
-    if(error){
-      const failure=new Error('Le catalogue n’a pas répondu correctement.');
-      failure.name='CatalogLoadError';failure.cause=error;throw failure;
+    const controller=new AbortController();
+    let timeoutId=null,timedOut=false;
+    try{
+      let q=sb.from('catalog_products').select('*').order('published_at',{ascending:false,nullsFirst:false})
+        .order('id',{ascending:true}).range(query.offset,query.offset+query.limit-1);
+      if(query.rayon)q=q.eq('rayon_slug',query.rayon);
+      if(query.sub)q=q.eq('category_slug',query.sub);
+      if(query.shop)q=q.eq('shop_slug',query.shop);
+      if(query.text)q=q.or('title.ilike.%'+query.text+'%,description.ilike.%'+query.text+'%');
+      if(query.city)q=q.eq('shop_city',query.city);
+      if(query.inStock)q=q.gt('total_stock',0);
+      if(query.maxPrice)q=q.lte('min_price_cents',query.maxPrice);
+      if(query.ids.length)q=q.in('id',query.ids);
+      if(q&&typeof q.abortSignal==='function')q=q.abortSignal(controller.signal);
+      const deadline=new Promise((_,reject)=>{
+        timeoutId=setTimeout(()=>{
+          timedOut=true;
+          controller.abort();
+          const timeoutError=new Error('Le catalogue met trop de temps à répondre. Réessayez.');
+          timeoutError.name='CatalogTimeoutError';
+          reject(timeoutError);
+        },CATALOG_REQUEST_TIMEOUT_MS);
+      });
+      const {data,error}=await Promise.race([q,deadline]);
+      if(error)throw error;
+      return {rows:data||[],cacheable:true};
+    }catch(error){
+      const failure=new Error(timedOut
+        ?'Le catalogue n’a pas répondu dans le délai prévu. Réessayez.'
+        :'Le catalogue n’a pas répondu correctement.');
+      failure.name='CatalogLoadError';
+      failure.code=timedOut?'CATALOG_TIMEOUT':'CATALOG_REQUEST_FAILED';
+      failure.cause=error;
+      throw failure;
+    }finally{
+      if(timeoutId!==null)clearTimeout(timeoutId);
     }
-    return {rows:data||[],cacheable:true};
   })();
   CATALOG_INFLIGHT.set(key,request);
   try{
     const result=await request;
     if(result.cacheable)CATALOG_CACHE.set(key,{at:Date.now(),rows:result.rows});
     return result.rows.slice();
-  }finally{CATALOG_INFLIGHT.delete(key);}
+  }finally{
+    if(CATALOG_INFLIGHT.get(key)===request)CATALOG_INFLIGHT.delete(key);
+  }
 }
 
 /* ==========================================================
@@ -1094,10 +1130,16 @@ async function route(){
   $('#shell').classList.toggle('feedmode',seg==='videos');
   try{ await (R[seg]||R['']).call(V); }catch(err){
     const catalogFailure=!!(err&&err.name==='CatalogLoadError');
+    const catalogTimeout=!!(catalogFailure&&err.code==='CATALOG_TIMEOUT');
     fail(catalogFailure?(err.cause||err):err,catalogFailure?'Catalogue':'Affichage');
+    const errorTitle=catalogTimeout?'Le catalogue répond trop lentement':
+      (catalogFailure?'Le catalogue ne s’est pas chargé':'Cette page ne s’est pas chargée');
+    const errorMessage=catalogTimeout
+      ?'Le serveur du catalogue n’a pas répondu dans le délai prévu. Le chargement a été interrompu. Aucun achat ou paiement n’a été déclenché par ce chargement. Réessayez.'
+      :'Vérifiez votre connexion puis réessayez. Aucun achat ni paiement n’a été déclenché par ce chargement.';
     V.set('<section class="card load-error" role="alert"><div class="card__b">'+
-      '<h2 class="t-h2">'+(catalogFailure?'Le catalogue ne s’est pas chargé':'Cette page ne s’est pas chargée')+'</h2>'+
-      '<p class="t-small" style="margin-top:8px;line-height:1.6">Vérifiez votre connexion puis réessayez. Aucun achat ni paiement n’a été déclenché par ce chargement.</p>'+
+      '<h2 class="t-h2">'+esc(errorTitle)+'</h2>'+
+      '<p class="t-small" style="margin-top:8px;line-height:1.6">'+esc(errorMessage)+'</p>'+
       '<button type="button" class="btn btn--pri btn--wide" id="retryView" style="margin-top:14px">Réessayer</button></div></section>');
     const retry=$('#retryView');if(retry)retry.onclick=()=>route();
   }
@@ -1547,7 +1589,6 @@ const V={
 
   async home(){
     const routeToken=location.hash,skeletonStartedAt=performance.now();
-    warmCategoryCatalog().catch(error=>console.warn('[VAlex] préchargement des catégories',error));
     topbar('public');
     this.set('<div class="trust enter"><h1>Achetez sans mauvaise surprise</h1>'+
       '<p>Chaque vêtement est mesuré au centimètre par son vendeur. Vous comparez avec ce que vous portez déjà avant de commander.</p>'+
@@ -1573,11 +1614,11 @@ const V={
       '<h3>La marketplace est encore vide</h3>'+
       '<p>Aucun produit n\'a encore été publié. Ouvrez votre boutique et soyez le premier à vendre sur VAlex.</p>'+
       '<a class="btn btn--mango" href="#/devenir-vendeur">Ouvrir ma boutique</a></div></div>';
+    scheduleCategoryCatalogWarmup(routeToken);
   },
 
   async explore(){
     const routeToken=location.hash,skeletonStartedAt=performance.now();
-    warmCategoryCatalog().catch(error=>console.warn('[VAlex] préchargement des catégories',error));
     topbar('public');
     this.set('<div class="search enter">'+ico('search',2)+'<input type="search" id="q" placeholder="Que cherchez-vous ?" enterkeyhint="search"></div>'+
       '<div class="sechead"><h2>Rayons</h2></div>'+
@@ -1594,6 +1635,7 @@ const V={
     const res=$('#res');if(!res)return;
     if(list.length)mountProgressiveProducts(res,list,{limit:12,offset:0},routeToken);
     else res.innerHTML='<p class="t-small">Aucun article publié pour l\'instant.</p>';
+    scheduleCategoryCatalogWarmup(routeToken);
   },
 
   /* Rayon avec filtres. Les filtres survivent au changement de
