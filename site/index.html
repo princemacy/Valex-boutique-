@@ -3708,11 +3708,15 @@ const V={
       const title=$('#adTitle').value,targetUrl=$('#adUrl').value.trim();
       let imagePath=$('#adImg').value.trim();
       const file=$('#adFile').files&&$('#adFile').files[0];
+      // Empreinte stable de la demande : le chemin d'une image réenvoyée peut changer.
+      const imageScope=imagePath||(file?[file.name,file.size,file.lastModified,file.type].join('|'):'');
+      const idempotencyScope=JSON.stringify([String(S.shop.id),String(t),h,String(title||'').trim(),targetUrl,imageScope]);
       let clean;
       try{
         if(file&&!imagePath){
           adButton.innerHTML='<span class="spin"></span>Envoi de l’image…';
           imagePath='product-images/'+await upload('product-images',file,1400,.82,{publishBucket:'product-images'});
+          if(imageInput)imageInput.value=imagePath;
         }
         clean=A.validateCampaignInput({tier:t,hours:h,title,targetUrl,imagePath});
       }catch(err){
@@ -3728,7 +3732,8 @@ const V={
       try{
         const result=await A.createPayment({
           shopId:S.shop.id,tier:clean.tier,hours:clean.hours,
-          title:clean.title,targetUrl:clean.targetUrl,imagePath:clean.imagePath
+          title:clean.title,targetUrl:clean.targetUrl,imagePath:clean.imagePath,
+          idempotencyScope
         });
         if(result.checkout_url){
           window.location.assign(result.checkout_url);
