@@ -1470,6 +1470,106 @@
     return result;
   };
 
+  // A shop is a publication space owned by a person; its video gallery reads
+  // the owner's published posts, never a shop-specific social identity.
+  const originalShopPage = V.shopPage;
+  if (typeof originalShopPage === "function") {
+    V.shopPage = async function videoExperienceShopPage(slug) {
+      const routeToken = location.hash;
+      const result = await originalShopPage.call(this, slug);
+      if (location.hash !== routeToken) return result;
+
+      const root = SELECT("#view");
+      if (!root) return result;
+      const tabs = SELECT_ALL("[data-shop-profile-tab]", root);
+      const productsPanel = SELECT("#shopProductsPanel", root);
+      const videosPanel = SELECT("#shopVideosPanel", root);
+      const grid = SELECT("#shopVideoGrid", root);
+      const status = SELECT("#shopVideoStatus", root);
+      const more = SELECT("#shopVideoMore", root);
+      const moreButton = SELECT("#shopVideoLoadMore", root);
+      if (!tabs.length || !productsPanel || !videosPanel || !grid || !status) return result;
+
+      const isCurrent = () => location.hash === routeToken && root.isConnected;
+      const setStatus = (message) => { if (status) status.textContent = message || ""; };
+      const setTab = (name) => {
+        if (!isCurrent()) return;
+        tabs.forEach((button) => {
+          const selected = button.dataset.shopProfileTab === name;
+          button.classList.toggle("is-active", selected);
+          button.setAttribute("aria-selected", selected ? "true" : "false");
+        });
+        productsPanel.hidden = name !== "products";
+        videosPanel.hidden = name !== "videos";
+      };
+      tabs.forEach((button) => button.addEventListener("click", () => setTab(button.dataset.shopProfileTab)));
+
+      let ownerId = "";
+      try {
+        const shopResult = await getSupabase().from("shops")
+          .select("owner_id")
+          .eq("slug", String(slug))
+          .maybeSingle();
+        if (shopResult.error) throw shopResult.error;
+        ownerId = shopResult.data && shopResult.data.owner_id || "";
+      } catch (error) {
+        if (isCurrent()) setStatus("Impossible de charger les vidéos pour le moment.");
+        console.warn("[VAlex shop profile] owner lookup failed", error);
+        return result;
+      }
+      if (!isCurrent()) return result;
+      if (!ownerId) { setStatus("Aucune vidéo publiée pour le moment."); return result; }
+
+      let offset = 0;
+      let loading = false;
+      let hasMore = true;
+      const pageSize = PROFILE_PAGE_SIZE;
+      async function loadVideos() {
+        if (loading || !hasMore || !isCurrent()) return;
+        loading = true;
+        if (moreButton) moreButton.disabled = true;
+        setStatus(offset === 0 ? "Chargement des vidéos…" : "Chargement de la suite…");
+        try {
+          const response = await getSupabase().from("video_posts")
+            .select("id,title,views,created_at,storage_path")
+            .eq("user_id", ownerId)
+            .eq("moderation_status", "published")
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
+            .range(offset, offset + pageSize - 1);
+          if (response.error) throw response.error;
+          if (!isCurrent()) return;
+          const rows = response.data || [];
+          const html = await profileVideoCards(rows);
+          if (!isCurrent()) return;
+          if (html) grid.insertAdjacentHTML("beforeend", html);
+          offset += rows.length;
+          hasMore = rows.length === pageSize;
+          if (rows.length === 0 && offset === 0) setStatus("Aucune vidéo publiée pour le moment.");
+          else setStatus("");
+          if (more) more.hidden = !hasMore;
+        } catch (error) {
+          if (!isCurrent()) return;
+          console.warn("[VAlex shop profile] video gallery loading failed", error);
+          setStatus("Impossible de charger les vidéos. Vérifiez votre connexion puis réessayez.");
+          if (more) more.hidden = false;
+        } finally {
+          loading = false;
+          if (moreButton) moreButton.disabled = false;
+        }
+      }
+      if (moreButton) moreButton.addEventListener("click", () => void loadVideos());
+
+      await loadVideos();
+      if (!isCurrent()) return result;
+      // When a shop has no products, put its published videos first.
+      const hasProducts = productsPanel.dataset.shopHasProducts === "1";
+      if (!hasProducts && grid.children.length) setTab("videos");
+      else setTab("products");
+      return result;
+    };
+  }
+
   window.addEventListener("hashchange", () => {
     if (!location.hash.startsWith("#/videos/")) {
       const oldUrls = window.__VALEX_VIDEO_LIBRARY_URLS__ || [];
