@@ -118,7 +118,7 @@ function setBusy(button,on,label){
 async function openWalletForRecharge(missingCents){
   var accepted=await ask({
     title:"Solde insuffisant",
-    body:"<p>Le solde disponible est inférieur au prix de cette offre.</p><p>Montant manquant : <strong>"+esc(moneyFromCents(missingCents))+"</strong>.</p><p>Vous pouvez recharger votre portefeuille VAlex avec les moyens proposés dans votre espace portefeuille.</p>",
+    body:"<p>Le solde disponible est inférieur au prix de cette offre.</p>"+(Number(missingCents)>0?"<p>Montant manquant : <strong>"+esc(moneyFromCents(missingCents))+"</strong>.</p>":"")+"<p>Vous pouvez recharger votre portefeuille VAlex avec les moyens proposés dans votre espace portefeuille.</p>",
     ok:"Recharger mon portefeuille",cancel:"Plus tard"
   });
   if(accepted)navigate("#/portefeuille");
@@ -208,7 +208,15 @@ async function subscribe(root,plan,button){
       notify("Cette offre VAlex Pro est déjà active sur votre compte.","info");
     }else if(/solde insuffisant/i.test(message)){
       setStatus(root,"Votre solde a changé depuis sa vérification. Rechargez votre portefeuille avant de réessayer.","error");
-      await openWalletForRecharge(plan.priceCents);
+      var currentMissing=0;
+      try{
+        var latestWallet=await client().rpc("my_wallet");
+        var latestAvailable=Number(latestWallet.data&&latestWallet.data.available_cents);
+        if(!latestWallet.error&&Number.isSafeInteger(latestAvailable)&&latestAvailable>=0){
+          currentMissing=Math.max(0,plan.priceCents-latestAvailable);
+        }
+      }catch(_){}
+      await openWalletForRecharge(currentMissing);
     }else if(/Connectez-vous|Accès refusé|auth/i.test(message)){
       setStatus(root,"Votre session doit être rétablie avant le paiement.","error");
       await loginPrompt();
