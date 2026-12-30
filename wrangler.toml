@@ -26,21 +26,21 @@ not_found_handling = "none"
 name = "SITE_RATE_LIMITER"
 namespace_id = "730120011"
 [ratelimits.simple]
-limit = 1200
+limit = 3000
 period = 60
 
 [[ratelimits]]
 name = "API_RATE_LIMITER"
 namespace_id = "730120012"
 [ratelimits.simple]
-limit = 300
+limit = 900
 period = 60
 
 [[ratelimits]]
 name = "UPLOAD_RATE_LIMITER"
 namespace_id = "730120013"
 [ratelimits.simple]
-limit = 30
+limit = 120
 period = 60
 
 [[r2_buckets]]
