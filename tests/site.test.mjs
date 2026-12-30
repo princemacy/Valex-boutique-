@@ -457,13 +457,27 @@ test("le mode hors ligne bloque les mutations Supabase", () => {
   assert.ok(pwa.includes('new DOMException("Hors ligne", "NetworkError")'));
 });
 
-test("un chargement bloqué quitte le skeleton et propose une vraie reprise", () => {
+test("les erreurs de route ne remplacent jamais la vue par une carte générique", () => {
   const html = site("index.html");
-  assert.match(html, /class="card load-error"/);
-  assert.match(html, /Le chargement est bloqué/);
-  assert.match(html, /id="retryView"/);
-  assert.match(html, /retry\.onclick=\(\)=>route\(\)/);
-  assert.match(html, /Aucune vidéo pour le moment/);
+  const start = html.indexOf("async function route(){");
+  const end = html.indexOf("/* ==========================================================\\n   8. FRAGMENTS", start);
+  assert.ok(start >= 0 && end > start);
+  const route = html.slice(start, end);
+  assert.match(route, /reportRenderFailure\(err,seg,'spa-route'\)/);
+  assert.doesNotMatch(route, /Cette page ne s’est pas chargée|Le catalogue ne s’est pas chargé/);
+  assert.doesNotMatch(route, /fail\(catalogFailure|id="retryView"/);
+  assert.doesNotMatch(route, /V\.set\('<section class="card load-error"/);
+});
+
+test("le setter de vue ne déclenche aucun minuteur global sur les skeletons", () => {
+  const html = site("index.html");
+  const start = html.indexOf("  set(h){");
+  const end = html.indexOf("\\n\\n  async home(){", start);
+  assert.ok(start >= 0 && end > start);
+  const setter = html.slice(start, end);
+  assert.doesNotMatch(setter, /setTimeout|_skTimer|load-error|Le chargement est bloqué/);
+  assert.match(setter, /v\.innerHTML=h/);
+  assert.match(setter, /V\._skSeq=/);
 });
 
 test("le catalogue interrompt une requête bloquée et libère le nouvel essai", () => {
