@@ -1470,6 +1470,58 @@
     return result;
   };
 
+  /* Page boutique : les videos publiees par la boutique ou son proprietaire. */
+  const originalShopPage = V.shopPage;
+
+  async function addShopVideos(slug, routeToken) {
+    const client = getSupabase();
+    const root = SELECT("#view");
+    if (!root || location.hash !== routeToken) return;
+    const shop = await client.from("shops").select("id,owner_id").eq("slug", slug).maybeSingle();
+    if (shop.error || !shop.data) return;
+    const owner = shop.data.owner_id;
+    const filter = "shop_id.eq." + shop.data.id + (owner ? ",user_id.eq." + owner : "");
+    const posts = await client.from("video_posts")
+      .select("id,title,views,created_at,storage_path")
+      .or(filter)
+      .eq("moderation_status", "published")
+      .order("created_at", { ascending: false })
+      .limit(PROFILE_PAGE_SIZE);
+    if (posts.error) {
+      console.warn("[VAlex boutique] videos", posts.error);
+      return;
+    }
+    const cards = await profileVideoCards(posts.data || []);
+    if (location.hash !== routeToken || SELECT("#shopVideos", root)) return;
+    const anchor = SELECT("#shopProducts", root)?.previousElementSibling ||
+      Array.from(root.querySelectorAll(".sechead")).pop();
+    if (!anchor) return;
+    anchor.insertAdjacentHTML("beforebegin",
+      '<section id="shopVideos"><div class="sechead"><h2>Vidéos</h2></div>' +
+      (cards ? '<div class="profile-experience__grid profile-experience__grid--videos">' + cards + '</div>'
+        : '<p class="t-small">Aucune vidéo publiée pour le moment.</p>') +
+      '</section>');
+  }
+
+  V.shopPage = async function videoExperienceShopPage(slug) {
+    const routeToken = location.hash;
+    const result = await originalShopPage.call(this, slug);
+    await addShopVideos(slug, routeToken);
+    return result;
+  };
+
+  const initialShopRoute = location.hash.match(/^#\/boutique\/([^/?]+)/);
+  if (initialShopRoute && window.__VALEX_LAST_ROUTE_HASH__ === location.hash) {
+    const token = location.hash;
+    let tries = 0;
+    const wait = window.setInterval(() => {
+      tries += 1;
+      const ready = SELECT("#shareS");
+      if (ready || tries > 40 || location.hash !== token) window.clearInterval(wait);
+      if (ready && location.hash === token) void addShopVideos(decodeURIComponent(initialShopRoute[1]), token);
+    }, 250);
+  }
+
   window.addEventListener("hashchange", () => {
     if (!location.hash.startsWith("#/videos/")) {
       const oldUrls = window.__VALEX_VIDEO_LIBRARY_URLS__ || [];

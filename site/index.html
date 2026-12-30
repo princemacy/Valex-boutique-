@@ -4026,7 +4026,7 @@ async function myCreatorFollows(){ if(!S.user)return []; const {data,error}=awai
 async function toggleFollow(shopId,btn){
   if(!S.user){ if(await ask({title:'Suivre cette boutique',body:'<p>Créez un compte gratuit pour suivre vos boutiques préférées et voir leurs nouveautés dans « Abonnements ».</p>',ok:'Créer un compte',cancel:'Plus tard'}))go('#/compte'); return null; }
   const on=btn&&btn.dataset.on==='1';
-  if(S.shop&&!on){ toast('Un compte boutique ne peut pas suivre une autre boutique.'); return null; }
+  if(S.shop&&S.shop.id===shopId){ toast('C\'est votre propre boutique.'); return null; }
   const {error}=on?await sb.from('follows').delete().eq('user_id',S.user.id).eq('shop_id',shopId)
                   :await sb.from('follows').insert({user_id:S.user.id,shop_id:shopId});
   if(error){fail(error,'Abonnement');return null;}
@@ -12867,6 +12867,6 @@ window.VAlexVideoApp = Object.freeze({
 
  <script src="/navigation-haitienne.js?v=20261211-1" defer></script>
 <script src="/chat-viewport.js?v=20261224-chat-keyboard2" defer></script>
-<script src="/video-experience.js?v=20261230-video-social-rail-fix1" defer></script>
+<script src="/video-experience.js?v=20261230-boutique-videos1" defer></script>
 </body>
 </html>

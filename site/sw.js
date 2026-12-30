@@ -90,7 +90,7 @@ const PRECACHE = [
   "/chat-viewport.js?v=20261224-chat-keyboard2",
   "/video-upload.js?v=20261228-upload-recovery1",
   "/video-upload.css?v=20261222-upload-mobile-sticky1",
-  "/video-experience.js?v=20261230-video-social-rail-fix1",
+  "/video-experience.js?v=20261230-boutique-videos1",
   "/video-experience.css?v=20261230-video-social-rail-fix1",
   "/payment-receipt.js?v=20261227-receipt2",
   "/checkout-payment-method.js",
