@@ -332,7 +332,7 @@
 
       const side = SELECT(".feed__side", item);
       const social = SELECT(".feed__social", item);
-      if (side && social && !social.classList.contains("feed__social-rail")) {
+      if (side && social && social.dataset.vxSocialRail !== "1") {
         social.classList.add("feed__social-rail");
         const labels = [
           [SELECT("[data-post-like]", social), "J’aime"],
@@ -342,12 +342,26 @@
         labels.forEach(([button, label]) => {
           if (!button) return;
           button.setAttribute("aria-label", label);
+          const iconSvg = button.querySelector("svg");
+          if (iconSvg && !button.querySelector(".feed__social-icon")) {
+            const icon = document.createElement("div");
+            icon.className = "feed__social-icon";
+            icon.appendChild(iconSvg);
+            button.insertBefore(icon, button.firstChild);
+          }
+          const count = button.querySelector("span");
+          if (button.matches("[data-post-save]")) {
+            if (count) count.remove();
+          } else if (count) {
+            count.classList.add("feed__social-count");
+          }
           const caption = document.createElement("small");
+          caption.className = "feed__social-label";
           caption.textContent = label;
           button.appendChild(caption);
         });
-        labels.map(([button]) => button).filter(Boolean).reverse().forEach((button) => side.prepend(button));
-        social.remove();
+        social.dataset.vxSocialRail = "1";
+        side.prepend(social);
       }
 
       const views = SELECT(".feed__views", item);
@@ -1045,6 +1059,23 @@
     });
   }
 
+  let videoFeedObserver = null;
+  let observedVideoFeed = null;
+  function observeVideoFeedList() {
+    const list = SELECT("#feedL");
+    if (!list || list === observedVideoFeed) return;
+    if (videoFeedObserver) videoFeedObserver.disconnect();
+    observedVideoFeed = list;
+    videoFeedObserver = new MutationObserver((records) => {
+      const addedCards = records.some((record) => Array.from(record.addedNodes || []).some((node) =>
+        node && node.nodeType === 1 &&
+        (node.matches(".feed__item") || (node.querySelector && node.querySelector(".feed__item")))
+      ));
+      if (addedCards) window.requestAnimationFrame(() => enhancePlayer());
+    });
+    videoFeedObserver.observe(list, { childList: true });
+  }
+
   const originalFeed = V.feed;
   V.feed = async function videoExperienceFeed(startId) {
     const mode = typeof startId === "string" ? startId : "";
@@ -1053,6 +1084,7 @@
     }
     const result = await originalFeed.call(this, startId);
     enhancePlayer();
+    observeVideoFeedList();
     return result;
   };
 

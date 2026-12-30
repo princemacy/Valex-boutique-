@@ -6,11 +6,11 @@
  width:52px;min-height:54px;padding:0;border:0;background:transparent;color:#fff;
  text-shadow:0 1px 3px rgba(0,0,0,.7);font-size:11px;font-weight:700;backdrop-filter:none
 }
-.feed__side .feed__social-rail button>span{
+.feed__side .feed__social-rail button .feed__social-icon{
  display:grid;place-items:center;width:44px;height:44px;border-radius:50%;
  background:rgba(0,0,0,.38);transition:transform .22s cubic-bezier(.2,.9,.2,1.2)
 }
-.feed__side .feed__social-rail button:active>span{transform:scale(.88)}
+.feed__side .feed__social-rail button:active .feed__social-icon{transform:scale(.88)}
 .feed__side .feed__social-rail button svg{width:25px;height:25px}
 .feed__side .feed__social-rail button small{font-size:10px;line-height:1.1;text-align:center}
 .feed__side .feed__social-rail button[data-post-like].is-on svg{fill:#ff3b5c;stroke:#ff3b5c}
@@ -313,3 +313,144 @@ body.vx-video-sheet-open{overflow:hidden!important}
 .feed__follow.feed__creator-plus--following{width:auto;min-width:58px;height:23px;padding:0 7px;background:#fff;color:#ff315b;border-color:#fff;border-radius:14px;right:-20px;bottom:-7px}
 .feed__follow.feed__creator-plus .lbl{font-size:20px;font-weight:800;line-height:1}
 .feed__follow.feed__creator-plus--following .lbl{font-size:10px;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
+
+/* Rail social compact et stable : le conteneur reste dans la colonne latérale. */
+.feed__side{
+ right:6px;
+ width:60px;
+ align-items:center;
+ gap:8px;
+}
+.feed__side>.feed__btn{
+ width:54px;
+ min-width:54px;
+ max-width:54px;
+ box-sizing:border-box;
+}
+.feed__social-rail{
+ display:flex;
+ flex:0 0 56px;
+ flex-direction:column;
+ align-items:center;
+ justify-content:flex-start;
+ gap:8px;
+ width:56px;
+ max-width:56px;
+ min-width:0;
+ margin:0;
+ padding:0;
+ border:0;
+ flex-wrap:nowrap;
+}
+.feed__side .feed__social-rail button{
+ display:flex;
+ flex-direction:column;
+ align-items:center;
+ justify-content:center;
+ gap:2px;
+ box-sizing:border-box;
+ width:52px;
+ min-width:52px;
+ max-width:52px;
+ min-height:53px;
+ padding:0 1px;
+ border:0;
+ border-radius:0;
+ background:transparent;
+ color:#fff;
+ font-size:10px;
+ font-weight:700;
+ line-height:1.1;
+ text-align:center;
+ text-shadow:0 1px 3px rgba(0,0,0,.8);
+ white-space:normal;
+ overflow:visible;
+ backdrop-filter:none;
+}
+.feed__side .feed__social-rail button .feed__social-icon{
+ display:grid;
+ flex:0 0 40px;
+ place-items:center;
+ width:40px;
+ height:40px;
+ border-radius:50%;
+ background:rgba(0,0,0,.42);
+ transition:transform .2s ease;
+}
+.feed__side .feed__social-rail button:active .feed__social-icon{
+ transform:scale(.88);
+}
+.feed__side .feed__social-rail button .feed__social-icon svg{
+ display:block;
+ width:24px;
+ height:24px;
+ max-width:24px;
+ max-height:24px;
+}
+.feed__side .feed__social-rail button .feed__social-count{
+ display:block;
+ width:auto;
+ height:auto;
+ margin:0;
+ padding:0;
+ border:0;
+ border-radius:0;
+ background:transparent;
+ color:#fff;
+ font-size:10px;
+ line-height:1.05;
+ text-shadow:0 1px 3px rgba(0,0,0,.8);
+}
+.feed__side .feed__social-rail button .feed__social-label{
+ display:block;
+ width:100%;
+ max-width:52px;
+ margin:0;
+ color:#fff;
+ font-size:9px;
+ line-height:1.1;
+ text-align:center;
+ white-space:normal;
+ overflow-wrap:anywhere;
+}
+.feed__side .feed__social-rail button[data-post-like].is-on .feed__social-icon svg{
+ fill:#ff3b5c;
+ stroke:#ff3b5c;
+}
+.feed__side .feed__social-rail button[data-post-save].is-on .feed__social-icon svg{
+ fill:#ffd21f;
+ stroke:#ffd21f;
+}
+@media(max-width:380px){
+ .feed__side{
+  right:4px;
+  width:56px;
+  gap:7px;
+ }
+ .feed__side>.feed__btn{
+  width:50px;
+  min-width:50px;
+  max-width:50px;
+ }
+ .feed__social-rail{
+  flex-basis:52px;
+  width:52px;
+  max-width:52px;
+  gap:7px;
+ }
+ .feed__side .feed__social-rail button{
+  width:50px;
+  min-width:50px;
+  max-width:50px;
+  min-height:50px;
+ }
+ .feed__side .feed__social-rail button .feed__social-icon{
+  width:38px;
+  height:38px;
+  flex-basis:38px;
+ }
+ .feed__side .feed__social-rail button .feed__social-label{
+  max-width:50px;
+  font-size:8px;
+ }
+}
