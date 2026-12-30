@@ -23,6 +23,7 @@ test("Worker checks client rate limits before dispatching routes", () => {
   const route = worker.indexOf('if (u.pathname === "/.well-known/oauth-protected-resource"');
   assert.ok(gate >= 0 && route > gate, "rate limits must run before API and asset handling");
   assert.match(worker, /cf-connecting-ip/);
+  assert.match(worker, /if \(!limiter \|\| typeof limiter\.limit !== "function"\) return \{ error: true \}/);
 });
 
 test("R2 challenge and user video-post uploads consume authenticated server quotas before R2 writes", () => {
@@ -35,6 +36,7 @@ test("R2 challenge and user video-post uploads consume authenticated server quot
   const videoQuota = worker.indexOf('consumeWorkerUploadQuota(identity, "video-post")', videoStart);
   const videoPut = worker.indexOf("env.MEDIA_BUCKET.put(key, fixedBody.readable", videoStart);
   assert.ok(videoStart >= 0 && videoQuota > videoStart && videoPut > videoQuota);
+  assert.match(worker, /kind === "asset" \? "video-staging" : "video-post"/);
 });
 
 test("Database quota helper has atomic minute/hour/day counters and emits HTTP 429", () => {
@@ -53,9 +55,13 @@ test("Direct Storage insert policies enforce quotas while retaining owner/path c
   ]) {
     assert.ok(migration.includes("consume_storage_upload_quota('" + bucket + "')"), bucket);
   }
-  assert.match(migration, /media_assets_upload_quota_guard/);
-  assert.match(migration, /storage_claim and counted by the media_assets trigger/);
+  assert.match(migration, /media_staging_owner_insert/);
+  assert.match(migration, /video_staging_owner_insert/);
   assert.match(migration, /m\.uploaded_by = auth\.uid\(\)/);
+  for (const bucket of ["media-staging", "video-staging", "product-videos"]) {
+    assert.ok(migration.includes("consume_storage_upload_quota('" + bucket + "')"), bucket);
+  }
+  assert.match(migration, /DROP TRIGGER IF EXISTS media_assets_upload_quota_guard/);
 });
 
 test("Protected write RPC limits exclude service-role automations and clean expired keys", () => {
