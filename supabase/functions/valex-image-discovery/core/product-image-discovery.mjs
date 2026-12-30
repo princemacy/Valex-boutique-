@@ -46,9 +46,16 @@ export function buildProductImageQueries(product, maxQueries = 4) {
   const brand = textValue(source.brand);
   const model = textValue(source.model);
   const canonical = textValue(source.canonicalName || source.canonical_name);
+  const brandKey = normalizeProductTerm(brand);
+  const canonicalKey = normalizeProductTerm(canonical);
   const candidates = [];
 
+  // Never search a brand name by itself: a word such as "Countryside" can
+  // return scenery instead of the product. Pair it with the product identity.
   if (brand && model) candidates.push(brand + " " + model);
+  if (brand && canonical && !(" " + canonicalKey + " ").includes(" " + brandKey + " ")) {
+    candidates.push(brand + " " + canonical);
+  }
   if (canonical) candidates.push(canonical);
 
   const values = [
@@ -73,6 +80,9 @@ export function buildProductImageQueries(product, maxQueries = 4) {
     const query = cleanQuery(raw);
     const key = normalizeProductTerm(query);
     if (!query || !key || seen.has(key)) continue;
+    // A one-word brand is not a product query. Keep the full product name
+    // and real aliases, but never send the brand alone to image providers.
+    if (brandKey && key === brandKey) continue;
     seen.add(key);
     result.push(query);
     if (result.length >= limit) break;
@@ -80,7 +90,6 @@ export function buildProductImageQueries(product, maxQueries = 4) {
 
   return result;
 }
-
 function tokenSet(value) {
   return new Set(
     normalizeProductTerm(value)
@@ -156,6 +165,21 @@ export function scoreImageCandidate(candidate, product) {
     metadataMatch,
     visualIdentityVerified: false,
   };
+}
+
+/**
+ * Only visually checked images of the same product or product family may be
+ * shown in product discovery. Generic illustrations, metadata-only matches
+ * and unverified references are intentionally excluded.
+ */
+export function isProductImageCandidate(candidate) {
+  const level = String(candidate?.match_level || "");
+  const visualScore = Number(candidate?.visual_score);
+  return (
+    (level === "same_product_candidate" || level === "similar_product") &&
+    Number.isFinite(visualScore) &&
+    visualScore >= 38
+  );
 }
 
 /**
