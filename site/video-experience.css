@@ -14,7 +14,7 @@
 .feed__side .feed__social-rail button svg{width:25px;height:25px}
 .feed__side .feed__social-rail button small{font-size:10px;line-height:1.1;text-align:center}
 .feed__side .feed__social-rail button[data-post-like].is-on svg{fill:#ff3b5c;stroke:#ff3b5c}
-.feed__side .feed__social-rail button[data-post-save].is-on svg{fill:#ff6a00;stroke:#ff6a00}
+.feed__side .feed__social-rail button[data-post-save].is-on svg{fill:#ffd21f;stroke:#ffd21f}
 .feed__views-rail{display:flex;flex-direction:column;align-items:center;gap:3px;color:#fff;text-shadow:0 1px 3px #000;font-size:11px;font-weight:700}
 .feed__views-rail>span{font-size:24px;line-height:1}
 .feed__views-rail small{font-size:10px}
@@ -174,3 +174,142 @@
  .profile-experience__grid--products{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
  .profile-experience__grid--videos{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
 }
+
+
+/* Panneaux sociaux VAlex inspirés des gestes des applications vidéo courtes. */
+body.vx-video-sheet-open{overflow:hidden!important}
+.vx-video-sheet-overlay{
+ position:fixed;inset:0;z-index:12000;display:flex;align-items:flex-end;justify-content:center;
+ padding:0;background:rgba(0,0,0,.56);overscroll-behavior:contain;
+ animation:vxVideoSheetFade .16s ease-out
+}
+.vx-video-sheet{
+ display:flex;flex-direction:column;width:100%;max-width:680px;max-height:min(88dvh,900px);
+ min-height:34dvh;overflow:hidden;background:#fff;color:#151515;border-radius:25px 25px 0 0;
+ box-shadow:0 -12px 42px rgba(0,0,0,.2);padding-bottom:env(safe-area-inset-bottom,0px);
+ animation:vxVideoSheetRise .2s cubic-bezier(.2,.75,.25,1)
+}
+.vx-video-sheet__head{
+ position:relative;display:flex;align-items:center;justify-content:center;flex:0 0 auto;
+ min-height:62px;padding:16px 54px 12px;border-bottom:1px solid #ededed
+}
+.vx-video-sheet__head strong{font-size:18px;font-weight:800;text-align:center}
+.vx-video-sheet__handle{
+ position:absolute;top:7px;left:50%;width:38px;height:4px;transform:translateX(-50%);
+ border-radius:8px;background:#d8d8d8
+}
+.vx-video-sheet__close{
+ position:absolute;right:13px;top:11px;width:38px;height:38px;border:0;border-radius:50%;
+ background:transparent;color:#161616;font-size:31px;line-height:1;cursor:pointer
+}
+.vx-video-comments-summary{
+ display:flex;align-items:center;justify-content:space-between;gap:12px;flex:0 0 auto;
+ padding:12px 18px;color:#777;font-size:13px;font-weight:700
+}
+.vx-video-comments-summary button{
+ padding:6px 0;border:0;background:transparent;color:#666;font-size:12px;font-weight:700
+}
+.vx-video-comments-list{
+ flex:1 1 auto;min-height:110px;overflow-y:auto;overscroll-behavior:contain;
+ padding:0 17px 12px;scrollbar-width:thin
+}
+.vx-video-comment{display:flex;align-items:flex-start;gap:11px;padding:12px 0}
+.vx-video-comment-avatar{
+ display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border-radius:50%;
+ background:#f0eee9;color:#555;font-size:13px;font-weight:800
+}
+.vx-video-comment__body{min-width:0;flex:1}
+.vx-video-comment__meta{display:flex;align-items:center;gap:8px;color:#8a8a8a;font-size:12px}
+.vx-video-comment__meta strong{color:#424242;font-size:13px}
+.vx-video-comment__meta time{white-space:nowrap}
+.vx-video-comment__body p{margin:5px 0 6px;color:#171717;font-size:15px;line-height:1.42;overflow-wrap:anywhere}
+.vx-video-comment__body>button{
+ padding:2px 0;border:0;background:transparent;color:#8a8a8a;font-size:12px;font-weight:700
+}
+.vx-video-comment--reply{margin-left:43px;padding-top:7px}
+.vx-video-comment--reply .vx-video-comment-avatar{width:29px;height:29px;flex-basis:29px;font-size:11px}
+.vx-video-comments-empty,.vx-video-comments-loading{
+ display:grid;place-items:center;min-height:140px;padding:18px;color:#777;
+ font-size:14px;text-align:center;line-height:1.5
+}
+.vx-video-comment-compose{
+ flex:0 0 auto;padding:10px 14px calc(12px + env(safe-area-inset-bottom,0px));
+ border-top:1px solid #ececec;background:#fff
+}
+.vx-video-replying{
+ display:flex;align-items:center;justify-content:space-between;gap:10px;
+ padding:7px 10px;margin:0 0 8px;border-radius:9px;background:#f5f5f5;color:#666;font-size:12px
+}
+.vx-video-replying[hidden]{display:none}
+.vx-video-replying button{border:0;background:transparent;color:#555;font-size:21px}
+.vx-video-comment-compose__row{display:flex;align-items:flex-end;gap:9px}
+.vx-video-comment-compose__row textarea{
+ flex:1;min-width:0;min-height:42px;max-height:100px;resize:vertical;padding:11px 13px;
+ border:0;border-radius:22px;outline:0;background:#f2f2f2;color:#161616;font:inherit;font-size:14px
+}
+.vx-video-comment-compose__row button{
+ flex:0 0 auto;min-height:40px;padding:0 14px;border:0;border-radius:22px;
+ background:#ff6a00;color:#fff;font-size:13px;font-weight:800
+}
+.vx-video-comment-compose__row button:disabled{opacity:.5}
+.vx-video-comment-login,.vx-video-share-login{
+ display:block;padding:13px 15px;border-radius:24px;background:#f2f2f2;color:#555;
+ font-size:14px;font-weight:700;text-decoration:none;text-align:center
+}
+.vx-video-share-search{flex:0 0 auto;padding:14px 16px 8px}
+.vx-video-share-search input{
+ width:100%;height:43px;padding:0 15px;border:0;border-radius:22px;outline:0;
+ background:#f2f2f2;color:#171717;font-size:14px
+}
+.vx-video-share-section{flex:1 1 auto;min-height:110px;overflow:auto;padding:6px 16px 14px}
+.vx-video-share-section>strong{display:block;margin:0 0 11px;color:#4b4b4b;font-size:13px}
+.vx-video-share-contacts{
+ display:flex;gap:14px;min-height:105px;overflow-x:auto;align-items:flex-start;
+ padding:2px 1px 8px;scrollbar-width:none
+}
+.vx-video-share-contacts::-webkit-scrollbar{display:none}
+.vx-share-contact{
+ display:flex;flex:0 0 66px;min-width:0;flex-direction:column;align-items:center;gap:7px;
+ padding:0;border:0;background:transparent;color:#171717;font-size:11px;font-weight:600;
+ text-align:center;white-space:normal;overflow-wrap:anywhere
+}
+.vx-share-contact:disabled{opacity:.45}
+.vx-share-contact__avatar{
+ display:grid;place-items:center;width:58px;height:58px;overflow:hidden;border-radius:50%;
+ background:#ececec;color:#555;font-size:20px;font-weight:800
+}
+.vx-share-contact__avatar img{width:100%;height:100%;object-fit:cover}
+.vx-share-contact.is-loading .vx-share-contact__avatar{opacity:.45}
+.vx-video-share-loading,.vx-video-share-empty{
+ display:grid;place-items:center;min-height:88px;padding:10px;color:#777;font-size:13px;text-align:center
+}
+.vx-video-share-divider{height:1px;flex:0 0 auto;background:#eeeeee}
+.vx-video-share-actions{
+ display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;
+ flex:0 0 auto;padding:17px 12px 6px
+}
+.vx-video-share-actions button,.vx-video-share-actions a{
+ display:flex;min-width:0;flex-direction:column;align-items:center;gap:8px;
+ padding:0;border:0;background:transparent;color:#222;text-decoration:none
+}
+.vx-video-share-actions strong{font-size:11px;font-weight:600;text-align:center;line-height:1.2}
+.vx-video-share-icon{
+ display:grid;place-items:center;width:54px;height:54px;border-radius:50%;
+ background:#f1f1f1;color:#242424;font-size:20px;font-weight:800
+}
+.vx-video-share-actions a:nth-child(2) .vx-video-share-icon{background:#20c96b;color:#fff}
+.vx-video-share-actions a:nth-child(3) .vx-video-share-icon{background:#1877f2;color:#fff}
+.vx-video-share-note{min-height:18px;margin:3px 15px 10px;color:#777;font-size:12px;text-align:center}
+@keyframes vxVideoSheetFade{from{opacity:0}to{opacity:1}}
+@keyframes vxVideoSheetRise{from{transform:translateY(28px)}to{transform:translateY(0)}}
+@media(min-width:700px){
+ .vx-video-sheet-overlay{align-items:center;padding:20px}
+ .vx-video-sheet{border-radius:24px;max-height:min(82dvh,760px);min-height:300px}
+}
+@media(prefers-reduced-motion:reduce){
+ .vx-video-sheet-overlay,.vx-video-sheet{animation:none}
+}
+
+.feed__follow.feed__creator-plus--following{width:auto;min-width:58px;height:23px;padding:0 7px;background:#fff;color:#ff315b;border-color:#fff;border-radius:14px;right:-20px;bottom:-7px}
+.feed__follow.feed__creator-plus .lbl{font-size:20px;font-weight:800;line-height:1}
+.feed__follow.feed__creator-plus--following .lbl{font-size:10px;font-weight:800;letter-spacing:-.02em;white-space:nowrap}

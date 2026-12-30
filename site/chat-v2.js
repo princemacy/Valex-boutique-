@@ -2089,6 +2089,21 @@ export async function openThread(ctx, threadId) {
     sessionStorage.removeItem(legacyDraftKey);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   }
+
+  // Un lien vidéo partagé depuis le fil est préparé dans le compositeur sécurisé.
+  try {
+    const pendingVideoShare = JSON.parse(sessionStorage.getItem("valex_video_share_draft_v1") || "null");
+    if (pendingVideoShare && pendingVideoShare.threadId === threadId && typeof pendingVideoShare.body === "string") {
+      const currentDraft = String(input.value || "").trim();
+      input.value = currentDraft ? currentDraft + "\n" + pendingVideoShare.body : pendingVideoShare.body;
+      sessionStorage.removeItem("valex_video_share_draft_v1");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.focus();
+      fileNote.textContent = "Lien vidéo ajouté. Vérifiez votre message puis appuyez sur Envoyer.";
+    }
+  } catch (error) {
+    console.warn("[VAlex chat v2] restauration du lien vidéo partagé", error);
+  }
   input.addEventListener("focus", () => setTimeout(() => { box.scrollTop = box.scrollHeight; }, 100));
   document.getElementById("vchat2Attach").addEventListener("click", () => fileInput.click());
   fileInput.addEventListener("change", () => {

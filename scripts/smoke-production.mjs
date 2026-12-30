@@ -1810,7 +1810,7 @@ async function checkChatV2ShopThreadCompatibility(browser) {
 
       // Import the same-origin production module directly. This exercises
       // the real device-id.mjs dependency under the real Worker CSP.
-      const M = await import("/chat-v2.js?v=20261229-optimistic-send1");
+      const M = await import("/chat-v2.js?v=20261230-video-share-draft1");
       const ctx = {
         S: { user: { id: userId }, shop: null },
         sb,
