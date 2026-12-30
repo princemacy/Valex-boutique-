@@ -36,22 +36,22 @@ test("le démarrage affiche le sac de connexion dès le HTML initial et respecte
 
 test("Luma convertit les photos HEIC/HEIF localement avant leur préparation", () => {
   const hub = site("ai-hub.js");
-  assert.match(hub, /heic2any@0\\.0\\.4\\/dist\\/heic2any\\.min\\.js/);
-  assert.match(hub, /function isHeicImageFile\\(file\\)/);
-  assert.match(hub, /function loadHeicDecoder\\(\\)/);
-  assert.match(hub, /await convert\\(\\{/);
-  assert.match(hub, /toType: "image\\/jpeg"/);
-  assert.match(hub, /createImageBitmap\\(convertedBlob\\)/);
-  assert.match(hub, /file.size > MAX_IMAGE_BYTES/);
-  assert.match(hub, /Conversion de la photo HEIC\\/HEIF en cours/);
-  assert.match(hub, /format d’image non pris en charge/i);
+  assert.ok(hub.includes("heic2any@0.0.4/dist/heic2any.min.js"));
+  assert.ok(hub.includes("function isHeicImageFile(file)"));
+  assert.ok(hub.includes("function loadHeicDecoder()"));
+  assert.ok(hub.includes("await convert({"));
+  assert.ok(hub.includes('toType: "image/jpeg"'));
+  assert.ok(hub.includes("createImageBitmap(convertedBlob)"));
+  assert.ok(hub.includes("file.size > MAX_IMAGE_BYTES"));
+  assert.ok(hub.includes("Conversion de la photo HEIC/HEIF en cours"));
+  assert.ok(hub.includes("Format d’image non pris en charge."));
 });
 
 test("la CSP autorise WebAssembly sans activer unsafe-eval global", () => {
   const worker = site("_worker.js");
   const headers = site("_headers");
   for (const policy of [worker, headers]) {
-    assert.match(policy, /script-src[^;]*'wasm-unsafe-eval'/);
-    assert.doesNotMatch(policy, /script-src[^;]*\\s'unsafe-eval'/);
+    assert.ok(policy.includes("script-src 'self' 'wasm-unsafe-eval'"));
+    assert.ok(!policy.includes(" 'unsafe-eval'"));
   }
 });
