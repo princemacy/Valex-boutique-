@@ -20,6 +20,9 @@ const AD_WALLET_PENDING_KEY = "valex_ad_wallet_pending_v1";
 let walletPendingMemory = null;
 
 function walletPurchaseFingerprint(input) {
+  if (typeof input?.idempotencyScope === "string" && input.idempotencyScope) {
+    return input.idempotencyScope;
+  }
   return JSON.stringify([
     String(input?.shopId || ""),
     String(input?.tier || ""),
