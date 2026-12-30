@@ -2831,3 +2831,17 @@ test("l’animation de connexion est déclenchée après la restauration de la s
   assert.ok(googleStart >= 0 && googleEnd > googleStart);
   assert.ok(googleLogin.indexOf("await loadSession()") < googleLogin.indexOf("await playVloginSuccess()"));
 });
+
+
+test("les pages SEO HTML ne réactivent pas le cache après l'ajout du nonce CSP", () => {
+  const worker = site("_worker.js");
+  const secureStart = worker.indexOf("async function secure(res)");
+  const secureEnd = worker.indexOf("\\nconst checkoutHandler", secureStart);
+  assert.ok(secureStart >= 0 && secureEnd > secureStart);
+  const secure = worker.slice(secureStart, secureEnd);
+  assert.match(secure, /h\\.set\\("cache-control", "no-store"\\)/);
+  assert.doesNotMatch(worker, /out\\.headers\\.set\\(["']cache-control["'],\\s*["']public,\\s*max-age=300["']\\)/);
+  assert.match(worker, /cacheTtl:\\s*300/);
+  assert.match(worker, /cacheTtl:\\s*86400/);
+  assert.match(worker, /public, max-age=86400, s-maxage=604800/);
+});
