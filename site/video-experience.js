@@ -262,7 +262,7 @@
     const paintState = () => {
       const following = button.dataset.on === "1" || button.classList.contains("is-on");
       const label = button.querySelector(".lbl");
-      if (label) label.textContent = following ? "✓" : "+";
+      if (label) label.textContent = following ? "Abonné" : "+";
       button.classList.toggle("feed__creator-plus--following", following);
       button.setAttribute("aria-label", following ? "Abonné. Appuyez pour vous désabonner." : "Suivre ce créateur");
       button.title = following ? "Abonné" : "Suivre";
@@ -523,8 +523,10 @@
         return;
       }
       const comments = Array.isArray(commentsResult.data) ? commentsResult.data : [];
-      const totalComments = Number.isFinite(Number(countResult && countResult.count))
-        ? Number(countResult.count) : comments.length;
+      const visibleCount = Number(triggerButton && triggerButton.querySelector("span") && triggerButton.querySelector("span").textContent);
+      const totalComments = countResult && !countResult.error && Number.isFinite(Number(countResult.count))
+        ? Number(countResult.count)
+        : (Number.isFinite(visibleCount) ? visibleCount : comments.length);
       countLabel.textContent = sheetCount(totalComments) + (totalComments > 1 ? " commentaires" : " commentaire");
       updateVideoCommentCount(triggerButton, totalComments);
       renderRows(comments);
