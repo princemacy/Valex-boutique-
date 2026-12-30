@@ -2833,15 +2833,16 @@ test("l’animation de connexion est déclenchée après la restauration de la s
 });
 
 
+
 test("les pages SEO HTML ne réactivent pas le cache après l'ajout du nonce CSP", () => {
   const worker = site("_worker.js");
   const secureStart = worker.indexOf("async function secure(res)");
-  const secureEnd = worker.indexOf("\\nconst checkoutHandler", secureStart);
+  const secureEnd = worker.indexOf("const checkoutHandler", secureStart);
   assert.ok(secureStart >= 0 && secureEnd > secureStart);
   const secure = worker.slice(secureStart, secureEnd);
-  assert.match(secure, /h\\.set\\("cache-control", "no-store"\\)/);
-  assert.doesNotMatch(worker, /out\\.headers\\.set\\(["']cache-control["'],\\s*["']public,\\s*max-age=300["']\\)/);
-  assert.match(worker, /cacheTtl:\\s*300/);
-  assert.match(worker, /cacheTtl:\\s*86400/);
-  assert.match(worker, /public, max-age=86400, s-maxage=604800/);
+  assert.ok(secure.includes('h.set("cache-control", "no-store")'));
+  assert.ok(!worker.includes('out.headers.set("cache-control", "public, max-age=300")'));
+  assert.ok(worker.includes("cacheTtl: 300"));
+  assert.ok(worker.includes("cacheTtl: 86400"));
+  assert.ok(worker.includes('headers.set("cache-control", "public, max-age=86400, s-maxage=604800")'));
 });
