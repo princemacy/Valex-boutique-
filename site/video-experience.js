@@ -511,20 +511,22 @@
     const load = async () => {
       if (!root.isConnected) return;
       list.innerHTML = '<div class="vx-video-comments-loading">Chargement…</div>';
-      const { data, error } = await sb.from("video_post_comments")
-        .select("id,user_id,content,created_at,parent_id")
-        .eq("post_id", post)
-        .order("created_at", { ascending: !newestFirst })
-        .limit(100);
+      const [commentsResult, countResult] = await Promise.all([
+        sb.from("video_post_comments").select("id,user_id,content,created_at,parent_id")
+          .eq("post_id", post).order("created_at", { ascending: !newestFirst }).limit(100),
+        sb.from("video_post_comments").select("id", { count: "exact", head: true }).eq("post_id", post)
+      ]);
       if (!root.isConnected) return;
-      if (error) {
+      if (commentsResult.error) {
         list.innerHTML = '<div class="vx-video-comments-empty">Impossible de charger les commentaires. Fermez puis réessayez.</div>';
         toast("Impossible de charger les commentaires.");
         return;
       }
-      const comments = Array.isArray(data) ? data : [];
-      countLabel.textContent = sheetCount(comments.length) + (comments.length > 1 ? " commentaires" : " commentaire");
-      updateVideoCommentCount(triggerButton, comments.length);
+      const comments = Array.isArray(commentsResult.data) ? commentsResult.data : [];
+      const totalComments = Number.isFinite(Number(countResult && countResult.count))
+        ? Number(countResult.count) : comments.length;
+      countLabel.textContent = sheetCount(totalComments) + (totalComments > 1 ? " commentaires" : " commentaire");
+      updateVideoCommentCount(triggerButton, totalComments);
       renderRows(comments);
     };
 
