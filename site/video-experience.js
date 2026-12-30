@@ -1221,7 +1221,7 @@
       '<header class="profile-experience__hero"><div class="profile-experience__avatar">' + avatar + '</div>' +
       '<div class="profile-experience__identity"><h1>' + escapeHtml(profile.display_name || profile.username || "Membre VAlex") +
       verifiedBadge + '</h1><p>@' + escapeHtml(profile.username || "membre") + '</p>' +
-      '<small>' + (profile.has_shop ? 'Boutique VAlex' : 'Membre VAlex') + '</small></div></header>' +
+      '<small>' + (profile.has_shop ? 'Propriétaire d’une boutique' : 'Membre VAlex') + '</small></div></header>' +
       '<div class="profile-experience__stats">' +
       '<div><strong id="profileFollowers">' + escapeHtml(profileCount(profile.follower_count)) + '</strong><span>Abonnés</span></div>' +
       '<div><strong>' + escapeHtml(profileCount(profile.following_count)) + '</strong><span>Abonnements</span></div>' +
