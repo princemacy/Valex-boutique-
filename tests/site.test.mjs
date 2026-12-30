@@ -541,16 +541,16 @@ test("le kreyòl reste la langue initiale sans bouton visible de changement de l
   const locale = site("locale.js");
   const sw = site("sw.js");
   const worker = site("_worker.js");
-  assert.match(html, /src=["']\/locale\.js\?v=20261226-product-creole1["']/);
+  assert.match(html, /src=["']\/locale\.js\?v=20261230-wallet-checkout1["']/);
   assert.match(locale, /let language = "ht"/);
   assert.doesNotMatch(locale, /valex-language-toggle|valex-lang-toggle|ensureLanguageControl|updateLanguageControl/);
   assert.match(locale, /function setLanguage\(value\)/);
   assert.match(locale, /translateRoot\(document\.body\)/);
   assert.match(locale, /language:\s*language/);
   assert.match(sw, /valex-static-v123/);
-  assert.match(sw, /locale\.js\?v=20261226-product-creole1/);
+  assert.match(sw, /locale\.js\?v=20261230-wallet-checkout1/);
   assert.match(worker, /valex-static-v123/);
-  assert.match(worker, /locale\.js\?v=20261226-product-creole1/);
+  assert.match(worker, /locale\.js\?v=20261230-wallet-checkout1/);
 });
 
 test("le compte met en avant le programme Ambassadeur et masque l’ancien accès partenariats", () => {
@@ -2583,9 +2583,9 @@ test("les styles obsolètes de l’ancien carrousel publicitaire et de l’ancie
 test("la fiche produit utilise la version du dictionnaire créole et invalide le cache PWA", () => {
   const html = site("index.html");
   const sw = site("sw.js");
-  assert.match(html, /locale\.js\?v=20261226-product-creole1/);
+  assert.match(html, /locale\.js\?v=20261230-wallet-checkout1/);
   assert.match(sw, /valex-static-v123/);
-  assert.match(sw, /locale\.js\?v=20261226-product-creole1/);
+  assert.match(sw, /locale\.js\?v=20261230-wallet-checkout1/);
 });
 
 test("la fiche produit unifie paiement, livraison, retour et action de commande", () => {
