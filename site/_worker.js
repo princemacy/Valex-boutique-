@@ -478,6 +478,80 @@ a.btn:hover{background:#E85F00}a.second{background:#FFF;color:var(--ink);border:
 <div class="actions"><a class="btn" href="/">Retour à l'accueil</a><a class="btn second" href="/#/assistance">Contacter l'assistance</a></div>
 <p class="foot">VAlex Boutique, Haïti</p></body></html>`, { status: known, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex, nofollow" } });
 }
+
+const rateLimitFailure = (status, code, retryAfter) => new Response(JSON.stringify({
+  error: code,
+  message: status === 429
+    ? "Trop de demandes. Réessayez dans une minute."
+    : "Le contrôle de sécurité est momentanément indisponible."
+}), {
+  status,
+  headers: {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+    ...(retryAfter ? { "retry-after": String(retryAfter) } : {})
+  }
+});
+
+async function enforceWorkerRequestLimits(request, env, url) {
+  const path = url.pathname;
+  const isApi = path.startsWith("/api/") ||
+    path === "/.well-known/oauth-protected-resource" ||
+    path === "/.well-known/oauth-protected-resource/api/product/mcp";
+  const isUpload = path === "/api/media/upload" || path === "/api/media/video/upload";
+  const clientKey = request.headers.get("cf-connecting-ip") || "unknown";
+
+  async function check(bindingName, key) {
+    const limiter = env[bindingName];
+    if (!limiter || typeof limiter.limit !== "function") return { error: true };
+    try {
+      const result = await limiter.limit({ key });
+      return { success: result && result.success === true };
+    } catch (error) {
+      console.error("[VALEX_RATE_LIMIT]", bindingName, error && error.message || String(error));
+      return { error: true };
+    }
+  }
+
+  const site = await check("SITE_RATE_LIMITER", clientKey);
+  if (site.success === false) return rateLimitFailure(429, "site_rate_limit_exceeded", 60);
+  if (site.error && isApi) return rateLimitFailure(503, "rate_limit_service_unavailable");
+
+  if (isApi) {
+    const api = await check("API_RATE_LIMITER", clientKey);
+    if (api.success === false) return rateLimitFailure(429, "api_rate_limit_exceeded", 60);
+    if (api.error) return rateLimitFailure(503, "rate_limit_service_unavailable");
+  }
+
+  if (isUpload) {
+    const upload = await check("UPLOAD_RATE_LIMITER", clientKey);
+    if (upload.success === false) return rateLimitFailure(429, "upload_rate_limit_exceeded", 60);
+    if (upload.error) return rateLimitFailure(503, "rate_limit_service_unavailable");
+  }
+
+  return null;
+}
+
+async function consumeWorkerUploadQuota(identity, bucket) {
+  const response = await fetch(SB + "/rest/v1/rpc/consume_worker_upload_quota", {
+    method: "POST",
+    headers: {
+      apikey: KEY,
+      authorization: identity.authorization,
+      "content-type": "application/json"
+    },
+    body: JSON.stringify({ p_bucket: bucket })
+  });
+  if (response.ok) return null;
+  if (response.status === 429) return { status: 429, error: "upload_quota_exceeded" };
+  if (response.status === 401 || response.status === 403) {
+    return { status: response.status, error: "upload_session_rejected" };
+  }
+  console.error("[VALEX_UPLOAD_QUOTA]", bucket, response.status);
+  return { status: 503, error: "upload_quota_unavailable" };
+}
+
 async function mediaIdentity(request) {
   const authorization = request.headers.get("authorization") || "";
   if (!authorization.startsWith("Bearer ")) return null;
@@ -514,6 +588,8 @@ async function challengeMedia(request, env, url) {
     if (!evidenceTypes.has(type)) return new Response(JSON.stringify({ error: "Format média non accepté." }), { status: 415, headers: { "content-type": "application/json; charset=utf-8" } });
     const max = type.startsWith("video/") ? 30 * 1024 * 1024 : 3 * 1024 * 1024;
     if (size < 1 || size > max) return new Response(JSON.stringify({ error: "Fichier vide ou trop volumineux (3 Mo image, 30 Mo vidéo)." }), { status: 413, headers: { "content-type": "application/json; charset=utf-8" } });
+    const quotaError = await consumeWorkerUploadQuota(identity, "challenge-evidence");
+    if (quotaError) return rateLimitFailure(quotaError.status, quotaError.error, quotaError.status === 429 ? 60 : null);
     const ext = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov" })[type];
     const key = identity.user.id + "/challenges/" + crypto.randomUUID() + "." + ext;
     let actualBytes = 0;
@@ -761,6 +837,10 @@ async function r2VideoHandler(request, env, url) {
     if (!path.toLowerCase().endsWith("." + expectedExtension)) return r2Json({ error: "video_extension_mismatch" }, 415);
     const key = r2VideoKey("staging", path);
     if (await env.MEDIA_BUCKET.head(key)) return r2Json({ error: "video_already_uploaded" }, 409);
+    {
+      const quotaError = await consumeWorkerUploadQuota(identity, kind === "asset" ? "video-staging" : "video-post");
+      if (quotaError) return r2Json({ error: quotaError.error }, quotaError.status);
+    }
     if (!request.body) return r2Json({ error: "video_body_missing" }, 400);
     let actualBytes = 0;
     let sizeExceeded = false;
@@ -1028,6 +1108,8 @@ async function videoViewsBatch(req, env) {
 const site = {
   async fetch(req, env) {
     const u = new URL(req.url);
+    const rateLimitResponse = await enforceWorkerRequestLimits(req, env, u);
+    if (rateLimitResponse) return rateLimitResponse;
     if (u.pathname === "/.well-known/oauth-protected-resource" ||
         u.pathname === "/.well-known/oauth-protected-resource/api/product/mcp") {
       const upstream = new URL("/functions/v1/valex-product-api" + u.pathname, SB);
