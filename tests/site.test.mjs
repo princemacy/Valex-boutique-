@@ -466,6 +466,29 @@ test("un chargement bloqué quitte le skeleton et propose une vraie reprise", ()
   assert.match(html, /Aucune vidéo pour le moment/);
 });
 
+test("le catalogue interrompt une requête bloquée et libère le nouvel essai", () => {
+  const html = site("index.html");
+  const start = html.indexOf("async function fetchCatalog(opts){");
+  const end = html.indexOf("/* ==========================================================\n   7. NAVIGATION", start);
+  assert.ok(start >= 0 && end > start);
+  const loader = html.slice(start, end);
+  assert.match(html, /const CATALOG_REQUEST_TIMEOUT_MS=12000;/);
+  assert.match(loader, /new AbortController\(\)/);
+  assert.match(loader, /abortSignal\(controller\.signal\)/);
+  assert.match(loader, /Promise\.race\(\[q,deadline\]\)/);
+  assert.match(loader, /if\(CATALOG_INFLIGHT\.get\(key\)===request\)CATALOG_INFLIGHT\.delete\(key\)/);
+  assert.match(html, /CATEGORY_VIEW_INFLIGHT===warmup/);
+  const homeStart = html.indexOf("async home(){");
+  const exploreStart = html.indexOf("async explore(){", homeStart);
+  const home = html.slice(homeStart, exploreStart);
+  assert.match(home, /scheduleCategoryCatalogWarmup\(routeToken\)/);
+  assert.doesNotMatch(home, /warmCategoryCatalog\(\)\.catch/);
+  const rayonStart = html.indexOf("async rayon(", exploreStart);
+  const explore = html.slice(exploreStart, rayonStart);
+  assert.match(explore, /scheduleCategoryCatalogWarmup\(routeToken\)/);
+  assert.doesNotMatch(explore, /warmCategoryCatalog\(\)\.catch/);
+});
+
 test("les squelettes reprennent la structure des cartes et des vues réelles", () => {
   const html = site("index.html");
   assert.match(html, /sk-pcard/);
