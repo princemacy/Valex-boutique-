@@ -57,3 +57,50 @@ test("public profile summary fixture protects RLS and does not leak location or 
   assert.match(smoke, /Blocked profile lookup by UUID/);
   assert.match(smoke, /Anonymous viewer must receive public counters/);
 });
+
+test("shop pages show the owner's published videos and keep social actions attached to the person", () => {
+  const html = read("site/index.html");
+  const js = read("site/video-experience.js");
+  const css = read("site/video-experience.css");
+  const migration = read("supabase/migrations/20261230213000_person_first_social_follows.sql");
+
+  assert.match(html, /data-shop-profile-tab="products"/);
+  assert.match(html, /data-shop-profile-tab="videos"/);
+  assert.match(html, /id="shopProductsPanel"/);
+  assert.match(html, /id="shopVideosPanel"/);
+  assert.match(js, /const originalShopPage = V\.shopPage/);
+  assert.match(js, /\.eq\("user_id", ownerId\)/);
+  assert.match(js, /\.eq\("moderation_status", "published"\)/);
+  assert.match(js, /profileVideoCards\(rows\)/);
+  assert.match(js, /if \(!hasProducts && grid\.children\.length\) setTab\("videos"\)/);
+  assert.match(css, /\.shop-profile-panel\[hidden\]\{display:none!important\}/);
+
+  assert.match(html, /toggleFollow\(shop\.owner_id,e\.currentTarget\)/);
+  assert.match(html, /toggleFollow\(s\.owner_id,e\.currentTarget\)/);
+  assert.match(html, /video_creator_follows/);
+  assert.doesNotMatch(html, /from\(['"]follows['"]\)/);
+  assert.doesNotMatch(html, /Un compte boutique ne peut pas suivre/);
+  assert.match(js, /profile\.is_following[\s\S]{0,180}video_creator_follows/);
+  assert.match(migration, /INSERT INTO public\.video_creator_follows \(follower_id, creator_id\)/);
+  assert.match(migration, /SELECT DISTINCT f\.user_id, s\.owner_id/);
+  assert.match(migration, /CREATE OR REPLACE FUNCTION public\.followed_profiles\(\)/);
+  assert.match(migration, /s\.owner_id AS shop_owner_id/);
+  assert.match(migration, /DROP POLICY IF EXISTS follows_insert_buyer_only/);
+  assert.doesNotMatch(migration, /CREATE POLICY follows_insert_buyer_only/);
+  assert.doesNotMatch(migration, /own_shop WHERE own_shop\.owner_id/);
+  assert.match(migration, /CREATE OR REPLACE FUNCTION public\.follower_count/);
+  assert.match(migration, /FROM public\.video_creator_follows f\s+WHERE f\.creator_id = v_owner/);
+  assert.match(migration, /CREATE OR REPLACE FUNCTION public\.public_profile/);
+  assert.match(migration, /'person'::text/);
+  assert.match(migration, /CREATE OR REPLACE FUNCTION public\.profile_summary/);
+  assert.match(migration, /'profile_type', 'person'/);
+  assert.match(migration, /'followers', \(SELECT count\(\*\) FROM public\.video_creator_follows/);
+  assert.match(migration, /from public\.video_creator_follows f[\s\S]{0,240}where f\.creator_id = v_seller/i);
+  assert.match(migration, /from public\.video_creator_follows fo\s+where fo\.creator_id = v_seller/i);
+  assert.doesNotMatch(migration, /from public\.follows f\s+join public\.profiles pr on pr\.id = f\.user_id/);
+  assert.doesNotMatch(migration, /from public\.follows fo\s+where fo\.shop_id/);
+
+  assert.match(html, /querySelectorAll\('#shopLevelCard,#shopTrustCard'\)/);
+  assert.match(html, /id="shopTrustCard"/);
+  assert.match(html, /id="shopLevelCard"/);
+});
