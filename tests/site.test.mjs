@@ -41,7 +41,7 @@ test("la page principale charge ses styles et images depuis des assets statiques
 test("le diagnostic temporaire de démarrage est retiré et le module VAlex Pro est versionné", () => {
   const html = site("index.html");
   const pro = site("valex-pro-public.js");
-  assert.ok(html.includes('<script src="/valex-pro-public.js?v=20261224-remove-boot-diag1" defer></script>'));
+  assert.ok(html.includes('<script src="/valex-pro-public.js?v=20261230-live-plans1" defer></script>'));
   assert.doesNotMatch(html, /<script src="\/valex-pro-public\.js" defer><\/script>/);
   assert.doesNotMatch(pro, /va-diag|Toujours sur le logo après 8 s|Supabase joignable : HTTP|service workers :/);
   assert.doesNotMatch(pro, /Diagnostic temporaire de démarrage/);
@@ -665,9 +665,26 @@ test("VAlex Pro est une route publique et ne passe plus par le contrôle vendeur
   assert.doesNotMatch(html, /V\.plan\s*\(/);
 
   const catalog = site("valex-pro-public.js");
-  assert.match(html, /src="\/valex-pro-public\.js\?v=20261224-remove-boot-diag1" defer/);
+  assert.match(html, /src="\/valex-pro-public\.js\?v=20261230-live-plans1" defer/);
   assert.match(catalog, /location\.hash\.split\("\?"\)\[0\]!=="#\/abonnement"/);
   assert.match(catalog, /Sélectionner une offre ne déclenche aucun paiement/);
+});
+
+test("le catalogue VAlex Pro lit les plans actifs et affiche les crédits unifiés", () => {
+  const catalog = site("valex-pro-public.js");
+  const locale = site("locale.js");
+  assert.ok(catalog.includes('.from("pro_plans")'));
+  assert.ok(catalog.includes('row.inc_chat||0'));
+  assert.ok(catalog.includes('row.inc_photo||0'));
+  assert.ok(catalog.includes('spec("Crédits IA inclus"'));
+  assert.ok(catalog.includes('if(plan.visual>0)'));
+  assert.ok(catalog.includes('if(plan.voice>0)'));
+  assert.ok(!catalog.includes('assistant:"300"'));
+  assert.ok(!catalog.includes('photo:"150"'));
+  assert.ok(!catalog.includes('voice:"60 min"'));
+  assert.ok(catalog.includes("Sélectionner une offre ne déclenche aucun paiement"));
+  assert.ok(locale.includes('"Crédits IA inclus":"Kredi IA ki ladan l"'));
+  assert.ok(locale.includes('"Pour mes achats":"Pou acha mwen"'));
 });
 
 test("la politique CSP ne conserve plus l'empreinte de l'ancien script principal", () => {
