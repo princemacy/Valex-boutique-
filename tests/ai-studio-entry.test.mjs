@@ -41,7 +41,9 @@ test("Luma convertit les photos HEIC/HEIF localement avant leur préparation", (
   assert.ok(hub.includes("function loadHeicDecoder()"));
   assert.ok(hub.includes("await convert({"));
   assert.ok(hub.includes('toType: "image/jpeg"'));
-  assert.ok(hub.includes("createImageBitmap(convertedBlob)"));
+  assert.ok(hub.includes("async function decodeImageBlob(blob)"));
+  assert.ok(hub.includes("URL.createObjectURL(blob)"));
+  assert.ok(hub.includes("return await decodeImageBlob(convertedBlob)"));
   assert.ok(hub.includes("file.size > MAX_IMAGE_BYTES"));
   assert.ok(hub.includes("Conversion de la photo HEIC/HEIF en cours"));
   assert.ok(hub.includes("Format d’image non pris en charge."));
