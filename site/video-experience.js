@@ -330,8 +330,8 @@
         }, 280);
       };
 
-      // Keep the reference layout intact: social actions, view count and follow
-      // control stay in their original positions. Only the player behavior is enhanced.
+      // Keep social actions, views and follow in the original lower-left metadata block.
+      // The right rail remains reserved for Share and Options, as in the reference UI.
       SELECT(".feed__sound", item)?.remove();
     });
   }
