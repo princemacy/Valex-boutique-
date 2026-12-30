@@ -73,12 +73,12 @@ test("new video assets are linked and included in the new PWA cache", () => {
   const html = read("site/index.html");
   const sw = read("site/sw.js");
   const worker = read("site/_worker.js");
-  assert.match(html, /video-experience\.js\?v=20261230-video-social-rail-fix1/);
-  assert.match(html, /video-experience\.css\?v=20261230-video-social-rail-fix1/);
+  assert.match(html, /video-experience\.js\?v=20261230-video-tiktok-rail-v2/);
+  assert.match(html, /video-experience\.css\?v=20261230-video-tiktok-rail-v2/);
   assert.match(sw, /valex-static-v123/);
-  assert.match(sw, /video-experience\.js\?v=20261230-video-social-rail-fix1/);
+  assert.match(sw, /video-experience\.js\?v=20261230-video-tiktok-rail-v2/);
   assert.match(worker, /valex-static-v123/);
-  assert.match(worker, /video-experience\.css\?v=20261230-video-social-rail-fix1/);
+  assert.match(worker, /video-experience\.css\?v=20261230-video-tiktok-rail-v2/);
 });
 
 test("the profile entry always opens the published-video tab, while other categories keep their own route", () => {
@@ -176,7 +176,7 @@ test("la reprise vidéo vérifie le stockage privé et réutilise la même publi
   assert.match(uploader, /VAlexVideoDraftStore\.remove\(String\(id\)\)/);
   assert.match(js, /retryVideoPost/);
   assert.match(js, /Choisir le fichier original/);
-  assert.match(html, /video-experience\.js\?v=20261230-video-social-rail-fix1/);
+  assert.match(html, /video-experience\.js\?v=20261230-video-tiktok-rail-v2/);
 });
 
 test("les notes de modération sont échappées et la reprise est limitée au contrôle technique", () => {
@@ -228,11 +228,33 @@ test("the authenticated For You feed falls back to recent published videos when 
   assert.match(fallbackCode, /p\.user_id!==S\.user\.id/);
 });
 
-test("the compact social rail keeps its wrapper, sizes labels, and survives feed card re-renders", () => {
+test("the video feed uses a TikTok-like right rail with one share action and animated avatar follow", () => {
+  const js = read("site/video-experience.js");
+  const css = read("site/video-experience.css");
+  assert.match(js, /side\.classList\.add\("feed__tiktok-actions"\)/);
+  assert.match(js, /SELECT\("\[data-menu\]", side\)\?\.remove\(\)/);
+  assert.match(js, /feed__profile-avatar-wrap/);
+  assert.match(js, /profileWrap\.after\(social\)/);
+  assert.match(js, /compactFollowButton\(SELECT\("\.feed__follow", item\), profileWrap\)/);
+  assert.match(js, /following \? "✓" : "\+"/);
+  assert.match(js, /feed__creator-plus--follow-in/);
+  assert.match(js, /feed__creator-plus--unfollow-out/);
+  assert.doesNotMatch(js, /side\.prepend\(views\)/);
+  assert.match(css, /\.feed__side\.feed__tiktok-actions/);
+  assert.match(css, /bottom:18px/);
+  assert.match(css, /data-post-like\]\.is-on svg[\s\S]*?fill:#ff315b/);
+  assert.match(css, /data-post-save\]\.is-on svg[\s\S]*?fill:#ffd21f/);
+  assert.match(css, /feedCreatorFollowIn/);
+  assert.match(css, /feedCreatorUnfollowOut/);
+  assert.match(css, /\.feed__profile-avatar-wrap/);
+  assert.match(css, /\.feed__social-count/);
+});
+
+test("the compact social rail keeps its wrapper and survives feed card re-renders", () => {
   const js = read("site/video-experience.js");
   const css = read("site/video-experience.css");
   assert.match(js, /social\.dataset\.vxSocialRail = "1"/);
-  assert.match(js, /side\.prepend\(social\)/);
+  assert.match(js, /profileWrap\.after\(social\)/);
   assert.doesNotMatch(js, /social\.remove\(\)/);
   assert.match(js, /videoFeedObserver/);
   assert.match(js, /observeVideoFeedList\(\)/);
@@ -240,6 +262,5 @@ test("the compact social rail keeps its wrapper, sizes labels, and survives feed
   assert.match(js, /count\.classList\.add\("feed__social-count"\)/);
   assert.match(css, /\.feed__side \.feed__social-rail button \.feed__social-icon/);
   assert.match(css, /\.feed__social-count/);
-  assert.match(css, /\.feed__social-label/);
   assert.match(css, /@media\(max-width:380px\)/);
 });
