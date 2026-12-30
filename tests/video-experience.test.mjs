@@ -247,6 +247,7 @@ test("the video feed uses a TikTok-like right rail with one share action and ani
   assert.match(css, /feedCreatorFollowIn/);
   assert.match(css, /feedCreatorUnfollowOut/);
   assert.match(css, /\.feed__profile-avatar-wrap/);
+  assert.match(css, /\.feed__profile-avatar-wrap \.feed__follow\.feed__creator-plus--following[\s\S]*?border-radius:50%/);
   assert.match(css, /\.feed__social-count/);
 });
 
