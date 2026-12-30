@@ -552,11 +552,14 @@
       var host = $("#p2-image-results"), status = $("#p2-image-status");
       if (!host || !status) return;
       host.textContent = "";
-      status.textContent = "Résultats : " + Number(data.result_count || 0) + (data.cache_hit ? " · résultats déjà vérifiés récemment" : "");
-      if (!Array.isArray(data.images) || !data.images.length) {
+      var productImages = (Array.isArray(data.images) ? data.images : []).filter(function (item) {
+        return item && ["same_product_candidate", "similar_product"].includes(item.match_level);
+      });
+      status.textContent = "Produits visuellement vérifiés : " + productImages.length + (data.cache_hit ? " · résultats déjà vérifiés récemment" : "");
+      if (!productImages.length) {
         var empty = document.createElement("p");
         empty.className = "p2-image-note";
-        empty.textContent = "Aucune image trouvée. Essayez un nom plus précis ou ajoutez la marque et le modèle.";
+        empty.textContent = "Aucun produit correspondant n’a passé le contrôle visuel. Essayez un nom plus précis ou ajoutez la marque et le modèle.";
         host.appendChild(empty);
         return;
       }
@@ -566,7 +569,7 @@
       host.appendChild(note);
       var grid = document.createElement("div");
       grid.className = "p2-image-results";
-      data.images.slice(0, 18).forEach(function (item) {
+      productImages.slice(0, 12).forEach(function (item) {
         var card = document.createElement("article");
         card.className = "p2-image-card";
         var src = imageResultUrl(item.preview_url || item.thumbnail_url);
@@ -580,10 +583,15 @@
         }
         var title = document.createElement("strong");
         title.textContent = String(item.title || "Image sans titre").slice(0, 160);
+        var match = document.createElement("small");
+        match.className = "p2-image-match";
+        match.textContent = item.match_level === "same_product_candidate"
+          ? "Même produit probable · modèle à vérifier"
+          : "Produit de la même famille · modèle à vérifier";
         var credit = document.createElement("small");
         credit.textContent = (item.creator ? "Créateur : " + String(item.creator) + " · " : "") +
           String(item.license_label || item.license || "Droits à vérifier");
-        card.append(title, credit);
+        card.append(title, match, credit);
         if (item.can_prepare_illustration === true && Number.isSafeInteger(Number(item.image_id))) {
           var prepare = document.createElement("button");
           prepare.type = "button";

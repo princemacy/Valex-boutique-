@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildProductImageQueries,
+  isProductImageCandidate,
   evaluateTermConsensus,
   normalizeProductTerm,
   pixabayLanguageFor,
@@ -38,6 +39,39 @@ test("query expansion prefers exact model, then canonical name and unique aliase
     "Téléphone Samsung",
   ]);
   assert.ok(queries.every((query) => query.length <= 100));
+});
+
+test("a brand name is never searched alone when the product name is known", () => {
+  const queries = buildProductImageQueries({
+    brand: "Countryside",
+    canonicalName: "Carrot Complexion Soap",
+    searchTerms: ["Countryside", "carrot soap", "savon carotte"],
+  });
+  assert.equal(queries[0], "Countryside Carrot Complexion Soap");
+  assert.ok(queries.includes("Carrot Complexion Soap"));
+  assert.ok(!queries.includes("Countryside"));
+  assert.ok(queries.every((query) => query.length <= 100));
+});
+
+test("only visually confirmed product images can be included in product results", () => {
+  assert.equal(isProductImageCandidate({ match_level: "same_product_candidate", visual_score: 84 }), true);
+  assert.equal(isProductImageCandidate({ match_level: "similar_product", visual_score: 50 }), true);
+  assert.equal(isProductImageCandidate({ match_level: "illustration_only", visual_score: 99 }), false);
+  assert.equal(isProductImageCandidate({ match_level: "metadata_only", visual_score: 92 }), false);
+  assert.equal(isProductImageCandidate({ match_level: "unverified_reference", visual_score: 90 }), false);
+  assert.equal(isProductImageCandidate({ match_level: "similar_product", visual_score: 20 }), false);
+  assert.equal(isProductImageCandidate({ match_level: "similar_product", visual_score: null }), false);
+});
+
+test("text-based new-product search also returns only visually reviewed product images", () => {
+  assert.match(edge, /async function visuallyRankTextCandidates/);
+  assert.match(edge, /image-search-text-v2\|product-only\|/);
+  assert.match(edge, /images = \(await visuallyRankTextCandidates/);
+  assert.match(edge, /\.filter\(isProductImageCandidate\)/);
+  assert.match(publication, /Aucun produit correspondant n’a passé le contrôle visuel/);
+  assert.match(publication, /Produit de la même famille · modèle à vérifier/);
+  assert.match(publication, /var productImages = \(Array\.isArray\(data\.images\)/);
+  assert.match(publication, /productImages\.slice\(0, 12\)/);
 });
 
 test("candidate metadata score rewards exact brand/model evidence but is not visual proof", () => {
@@ -108,6 +142,7 @@ import { readFileSync } from "node:fs";
 const edge = readFileSync(new URL("../supabase/functions/valex-image-discovery/index.ts", import.meta.url), "utf8");
 const migration = readFileSync(new URL("../supabase/migrations/20261226170000_product_image_discovery.sql", import.meta.url), "utf8");
 const luma = readFileSync(new URL("../site/ai-hub.js", import.meta.url), "utf8");
+const publication = readFileSync(new URL("../site/publication-2-etapes.js", import.meta.url), "utf8");
 
 test("real discovery endpoint covers all actions and keeps provider keys server-side", () => {
   for (const action of ['"analyze"', '"confirm"', '"enhance"', '"enhance_original"', '"search_text"', '"prepare_pixabay_illustration"']) assert.ok(edge.includes(action));
@@ -144,18 +179,19 @@ test("image search data is private, cached and rate-limited", () => {
   assert.match(edge, /24 \* 60 \* 60 \* 1000/);
 });
 
-test("Luma searches first and original retouch uses deterministic ImageScript rather than generation", () => {
+test("Luma search and photo retouch are separate, functional actions", () => {
   const sendStart = luma.indexOf("async function sendMessage(text)");
-  const searchGate = luma.indexOf("if (assistant.photo)", sendStart);
-  const searchCall = luma.indexOf("await startImageDiscovery(value);", sendStart);
-  const legacyEditor = luma.indexOf("client().functions.invoke(AI_ENDPOINT, { body })", sendStart);
-  assert.ok(sendStart >= 0);
-  assert.ok(searchGate > sendStart);
-  assert.ok(searchCall > searchGate);
-  assert.ok(legacyEditor > searchCall);
-  assert.match(luma, /Identifier et rechercher/);
-  assert.match(luma, /Améliorer l’original par code/);
-  assert.match(luma, /enhance_original/);
+  const sendEnd = luma.indexOf("async function loadMessages", sendStart);
+  const sendBody = luma.slice(sendStart, sendEnd);
+  assert.ok(sendStart >= 0 && sendEnd > sendStart);
+  assert.match(sendBody, /body\.photo_action = photoActionFor\(question\)/);
+  assert.match(sendBody, /client\(\)\.functions\.invoke\(AI_ENDPOINT, \{ body \}\)/);
+  assert.doesNotMatch(sendBody, /startImageDiscovery/);
+  assert.match(luma, /appendDiscoveryButton\(preview, "Identifier et rechercher"/);
+  assert.match(luma, /Cette photo reste trop volumineuse après compression/);
+  assert.match(luma, /decodePhotoSource\(file\)/);
+  assert.match(luma, /pendingDraftAssistant/);
+  assert.match(luma, /Photo jointe :/);
   assert.match(edge, /ImageScript|from "npm:imagescript/);
   assert.match(edge, /ILLUSTRATION EXTERNE/);
   assert.doesNotMatch(luma, /Ouvrir la source|Pixabay ·|Openverse ·|Google Images ·/);
@@ -177,11 +213,14 @@ test("shared providers are rate-limited independently of each seller's daily quo
   assert.match(edge, /p_provider: "pixabay", p_limit: 80/);
   assert.match(edge, /p_provider: "google_images", p_limit: 30/);
   assert.match(edge, /p_provider: "gemini_vision", p_limit: 40/);
+  assert.match(edge, /visuallyRankProductCandidates/);
+  assert.match(edge, /\.filter\(isProductImageCandidate\)/);
+  assert.match(edge, /image-search-v2\|product-only\|/);
 });
 
 test("visual ranking cache is tied to the exact uploaded source image", () => {
   assert.match(edge, /const imageFingerprint = await sha\(image\)/);
-  assert.match(edge, /image-search-v1.*imageFingerprint/);
+  assert.match(edge, /image-search-v2\|product-only\|.*imageFingerprint/);
 });
 
 test("Luma discovery remains available to a new account without a shop", () => {

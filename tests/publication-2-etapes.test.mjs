@@ -48,8 +48,8 @@ test("le bouton Aperçu est supprimé et Publier dispose de plus de largeur", ()
 test("la nouvelle version du formulaire est chargée par la page et le service worker", () => {
   const html = read("site/index.html");
   const worker = read("site/sw.js");
-  assert.ok(html.includes("/publication-2-etapes.js?v=20261229-ai-fixes1"));
-  assert.ok(worker.includes("/publication-2-etapes.js?v=20261229-ai-fixes1"));
+  assert.ok(html.includes("/publication-2-etapes.js?v=20261230-luma-products1"));
+  assert.ok(worker.includes("/publication-2-etapes.js?v=20261230-luma-products1"));
 });
 
 test("la publication se détache du formulaire, suit ses étapes et autorise plusieurs produits", async () => {
@@ -106,8 +106,8 @@ test("la nouvelle version du formulaire et du cache PWA est synchronisée", () =
   const html = read("site/index.html");
   const worker = read("site/sw.js");
   const embedded = read("site/_worker.js");
-  assert.ok(html.includes("/publication-2-etapes.js?v=20261229-ai-fixes1"));
-  assert.ok(worker.includes("/publication-2-etapes.js?v=20261229-ai-fixes1"));
+  assert.ok(html.includes("/publication-2-etapes.js?v=20261230-luma-products1"));
+  assert.ok(worker.includes("/publication-2-etapes.js?v=20261230-luma-products1"));
   assert.match(worker, /valex-static-v123/);
   const start = embedded.indexOf("const VALEX_SW_SOURCE=");
   const end = embedded.indexOf(";" + String.fromCharCode(10) + String.fromCharCode(10) + "/* R2 video pipeline", start);
@@ -151,13 +151,13 @@ test("la recherche d’images ne révèle aucune source externe dans l’interfa
   assert.doesNotMatch(js, /item\.provider|data\.providers|Google Images ·|Openverse ·|Pixabay ·|Ouvrir la source/);
   assert.doesNotMatch(hub, /item\.provider|data\.providers|Google Images ·|Openverse ·|Pixabay ·|recherche dans Pixabay/);
   assert.match(edge, /function publicImageCandidate/);
-  assert.match(edge, /images: images\.slice\(0, 24\)\.map\(publicImageCandidate\)/);
+  assert.match(edge, /images: images\.slice\(0, 12\)\.map\(publicImageCandidate\)/);
   const searchStart = edge.indexOf("async function searchProductByText");
   const payloadStart = edge.indexOf('status: "results"', searchStart);
   const payloadEnd = edge.indexOf("async function catalogueMatches", searchStart);
   const publicPayload = edge.slice(payloadStart, payloadEnd);
   assert.ok(searchStart >= 0 && payloadStart > searchStart && payloadEnd > payloadStart);
-  assert.match(publicPayload, /images: images\.slice\(0, 24\)\.map\(publicImageCandidate\)/);
+  assert.match(publicPayload, /images: images\.slice\(0, 12\)\.map\(publicImageCandidate\)/);
   assert.doesNotMatch(publicPayload, /providers\s*,|Pixabay :|Openverse :|Google Images :/);
   assert.match(edge, /rights_state: "unknown_rights"/);
   assert.match(edge, /rights_state: "license_metadata_unverified"/);
