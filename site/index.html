@@ -4021,17 +4021,27 @@ async function statusImage(o){
 }
 
 /* Petites lectures partagées */
-async function myFollows(){ if(!S.user)return []; const {data}=await sb.from('follows').select('shop_id').eq('user_id',S.user.id); return (data||[]).map(x=>x.shop_id); }
-async function myCreatorFollows(){ if(!S.user)return []; const {data,error}=await sb.from('video_creator_follows').select('creator_id').eq('follower_id',S.user.id); if(error){fail(error,'Abonnements vidéo');return [];} return (data||[]).map(x=>x.creator_id); }
-async function toggleFollow(shopId,btn){
-  if(!S.user){ if(await ask({title:'Suivre cette boutique',body:'<p>Créez un compte gratuit pour suivre vos boutiques préférées et voir leurs nouveautés dans « Abonnements ».</p>',ok:'Créer un compte',cancel:'Plus tard'}))go('#/compte'); return null; }
+async function myFollows(){
+  if(!S.user)return [];
+  const {data,error}=await sb.from('video_creator_follows').select('creator_id').eq('follower_id',S.user.id);
+  if(error){fail(error,'Abonnements');return [];}
+  return (data||[]).map(x=>x.creator_id);
+}
+async function myCreatorFollows(){ return myFollows(); }
+async function toggleFollow(creatorId,btn){
+  if(!S.user){
+    if(await ask({title:'Suivre ce profil',body:'<p>Connectez-vous pour suivre cette personne et retrouver ses vidéos et nouveautés dans « Abonnements ».</p>',ok:'Se connecter',cancel:'Plus tard'}))go('#/compte');
+    return null;
+  }
+  const target=String(creatorId||'');
+  if(!target||target===S.user.id)return null;
   const on=btn&&btn.dataset.on==='1';
-  if(S.shop&&!on){ toast('Un compte boutique ne peut pas suivre une autre boutique.'); return null; }
-  const {error}=on?await sb.from('follows').delete().eq('user_id',S.user.id).eq('shop_id',shopId)
-                  :await sb.from('follows').insert({user_id:S.user.id,shop_id:shopId});
+  const {error}=on
+    ?await sb.from('video_creator_follows').delete().eq('follower_id',S.user.id).eq('creator_id',target)
+    :await sb.from('video_creator_follows').insert({follower_id:S.user.id,creator_id:target});
   if(error){fail(error,'Abonnement');return null;}
-  if(btn){btn.dataset.on=on?'0':'1'; btn.classList.toggle('is-on',!on); const l=btn.querySelector('.lbl'); if(l)l.textContent=on?'Suivre':'Abonné';}
-  toast(on?'Vous ne suivez plus cette boutique.':'Boutique suivie : ses nouveautés apparaîtront dans « Abonnements ».');
+  if(btn){btn.dataset.on=on?'0':'1';btn.classList.toggle('is-on',!on);const l=btn.querySelector('.lbl');if(l)l.textContent=on?'Suivre':'Abonné';}
+  toast(on?'Vous ne suivez plus ce profil.':'Profil suivi : ses vidéos et nouveautés apparaîtront dans « Abonnements ».');
   return !on;
 }
 async function toggleFav(pid,btn){
@@ -4323,7 +4333,11 @@ Object.assign(V,{
       :[...productItems,...postItems].sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
     if(tab==='suivis'&&viewMode==='pour'){
       if(!S.user){finishFeedLoad();feedL.innerHTML='<div class="feed__empty"><h3>Vos abonnements</h3><p>Connectez-vous pour retrouver ici les vidéos des boutiques que vous suivez.</p><a class="btn btn--mango" href="#/compte">Se connecter</a></div>';return;}
-      list=list.filter(p=>p.id===startId||(p.shop_id?fol.includes(p.shop_id):!!(p.user_id&&creatorFol.includes(p.user_id))));
+      list=list.filter(p=>p.id===startId||!!(
+        (p.user_id&&creatorFol.includes(p.user_id))||
+        (p.shop_owner_id&&creatorFol.includes(p.shop_owner_id))||
+        (p.video_post_owner_id&&creatorFol.includes(p.video_post_owner_id))
+      ));
     }
     if(startId&&viewMode==='pour'){const i=list.findIndex(p=>p.id===startId);if(i>0)list=[list[i],...list.slice(0,i),...list.slice(i+1)];}
     if(!list.length){
@@ -4371,8 +4385,8 @@ Object.assign(V,{
       const shopName=isProduct?(p.shop_name||'Boutique'):(p.shops?.name||p.author_name||'Membre VAlex');
       const shopLogo=isProduct?p.shop_logo:(p.shops?.logo_url||p.author_avatar_url);
       const shopSlug=isProduct?p.shop_slug:(p.shops?.slug||null);
-      const followed=!!(p.shop_id&&fol.includes(p.shop_id));
-      const creatorFollowed=!!(!p.shop_id&&p.user_id&&creatorFol.includes(p.user_id));
+      const followUserId=isProduct?(p.shop_owner_id||p.video_post_owner_id):(p.user_id||p.video_post_owner_id);
+      const creatorFollowed=!!(followUserId&&creatorFol.includes(followUserId));
       const caption=isProduct?String(p.description||p.category_label||'').trim():String(p.caption||'').trim();
       const author=(isProduct||(p.shop_id&&shopSlug))?'<a class="feed__shop" href="#/boutique/'+attr(shopSlug||'')+'">':'<div class="feed__shop">';
       const authorEnd=(isProduct||(p.shop_id&&shopSlug))?'</a>':'</div>';
@@ -4385,7 +4399,7 @@ Object.assign(V,{
         (isProduct?'<a class="feed__btn" href="#/produit/'+attr(id)+'"><span>'+ico('cart',2)+'</span><b>Acheter</b></a>':'')+
         '<button class="feed__btn" data-menu="'+attr(id)+'" data-menu-kind="'+(isProduct?'product':'post')+'"><span>'+ico('dots',2)+'</span><b>Options</b></button></div>'+
         '<div class="feed__info">'+author+'<span class="av">'+(shopLogo?'<img src="'+attr(shopImg(shopLogo)||shopLogo)+'" alt="">':esc((shopName||'V')[0]))+'</span>'+esc(shopName)+(isProduct&&p.shop_founder?' '+ico('crown',2):'')+authorEnd+
-        (p.shop_id?'<button class="feed__follow'+(followed?' is-on':'')+'" data-follow="'+attr(p.shop_id)+'" data-on="'+(followed?1:0)+'"><span class="lbl">'+(followed?'Abonné':'Suivre')+'</span></button>':(!isProduct&&p.user_id&&p.user_id!==S.user?.id?'<button class="feed__follow'+(creatorFollowed?' is-on':'')+'" data-creator-follow="'+attr(p.user_id)+'" data-on="'+(creatorFollowed?1:0)+'"><span class="lbl">'+(creatorFollowed?'Abonné':'Suivre')+'</span></button>':''))+(isProduct?'':'<span class="feed__kind">'+esc(p.category||'Publication')+'</span><span class="feed__views">'+(Number(p.views)||0)+' vue'+(Number(p.views)===1?'':'s')+'</span>')+
+        (followUserId&&followUserId!==S.user?.id?'<button class="feed__follow'+(creatorFollowed?' is-on':'')+'" data-creator-follow="'+attr(followUserId)+'" data-on="'+(creatorFollowed?1:0)+'"><span class="lbl">'+(creatorFollowed?'Abonné':'Suivre')+'</span></button>':'')+(isProduct?'':'<span class="feed__kind">'+esc(p.category||'Publication')+'</span><span class="feed__views">'+(Number(p.views)||0)+' vue'+(Number(p.views)===1?'':'s')+'</span>')+
         '<strong class="feed__title">'+esc(p.title)+'</strong>'+
         (caption?'<div class="feed__caption"><span>'+esc(caption)+'</span>'+(caption.length>70?'<button class="feed__more" data-more>voir plus</button>':'')+'</div>':'')+
         (socialPostId?'<div class="feed__social">'+
@@ -4486,22 +4500,11 @@ Object.assign(V,{
       videoTapTimer=setTimeout(()=>{if(v.paused)v.play().catch(()=>{});else v.pause();},280);
     });
     $$('[data-fav]').forEach(b=>b.onclick=()=>toggleFav(b.dataset.fav,b));
-    $$('[data-follow]').forEach(b=>b.onclick=async()=>{
-      const followed=await toggleFollow(b.dataset.follow,b);
-      if(followed)recordFeedSignal(b.closest('.feed__item'),{followed:true});
-    });
     $$('[data-creator-follow]').forEach(b=>b.onclick=async()=>{
-      if(!S.user){if(await ask({title:'Suivre ce créateur',body:'<p>Connectez-vous pour suivre ce créateur et retrouver ses vidéos dans « Abonnements ».</p>',ok:'Se connecter',cancel:'Plus tard'}))go('#/compte');return;}
-      const creatorId=b.dataset.creatorFollow,on=b.dataset.on==='1';
-      const result=on
-        ?await sb.from('video_creator_follows').delete().eq('follower_id',S.user.id).eq('creator_id',creatorId)
-        :await sb.from('video_creator_follows').insert({follower_id:S.user.id,creator_id:creatorId});
-      if(result.error){fail(result.error,'Suivre créateur');return;}
-      b.dataset.on=on?'0':'1';b.classList.toggle('is-on',!on);
-      const label=b.querySelector('.lbl');if(label)label.textContent=on?'Suivre':'Abonné';
-      creatorFol=on?creatorFol.filter(id=>id!==creatorId):[...creatorFol,creatorId];
-      if(!on)recordFeedSignal(b.closest('.feed__item'),{followed:true});
-      toast(on?'Vous ne suivez plus ce créateur.':'Créateur suivi : ses vidéos apparaîtront dans « Abonnements ».');
+      const creatorId=b.dataset.creatorFollow;
+      const followed=await toggleFollow(creatorId,b);
+      if(followed)recordFeedSignal(b.closest('.feed__item'),{followed:true});
+      creatorFol=followed?[...new Set([...creatorFol,creatorId])]:creatorFol.filter(id=>id!==creatorId);
     });
     $$('[data-post-like]').forEach(b=>b.onclick=async()=>{
       if(!S.user){toast('Connectez-vous pour aimer cette vidéo.');return;}
@@ -4638,7 +4641,7 @@ Object.assign(V,{
     if(location.hash!==routeToken)return;
     await ensureSkeletonMinimum(skeletonStartedAt);
     if(location.hash!==routeToken)return;
-    const isFav=!!(favRes.data&&favRes.data.length), isFol=fols.includes(shop.id);
+    const isFav=!!(favRes.data&&favRes.data.length), isFol=!!(shop.owner_id&&fols.includes(shop.owner_id));
     const dText=del?({included:'Livraison incluse dans le prix',separate:'Livraison en supplément : '+gds(del.fee_cents),
       pickup:'Retrait sur place uniquement',zones:'Frais selon la zone, à partir de '+gds(del.fee_cents)})[del.mode]:'À convenir avec le vendeur';
     const pays=[]; if(pay){ if(pay.cash_on_delivery)pays.push('Espèces à la livraison'); if(pay.moncash)pays.push('MonCash'); if(pay.natcash)pays.push('NatCash'); }
@@ -4722,7 +4725,7 @@ Object.assign(V,{
       const ac=$('#addCart'); if(ac)ac.onclick=()=>add(false);
       const bn=$('#buyNow'); if(bn)bn.onclick=()=>add(true);
       $('#favBtn').onclick=e=>toggleFav(p.id,e.currentTarget);
-      const fb=$('#folBtn'); if(fb)fb.onclick=e=>toggleFollow(shop.id,e.currentTarget);
+      const fb=$('#folBtn'); if(fb)fb.onclick=e=>toggleFollow(shop.owner_id,e.currentTarget);
       $('#shareBtn').onclick=()=>shareLink(p.title+' — '+gds(price)+' sur VAlex',prodLink(p.id));
       $('#statBtn').onclick=()=>statusImage({img:media.find(m=>m.k==='i')?media.find(m=>m.k==='i').src:null,title:p.title,price:gds(price),shop:shop.name,url:prodLink(p.id),short:location.host+' · '+(shop.name||'')});
       $('#repBtn').onclick=()=>reportDialog('product',p.id);
@@ -4747,10 +4750,12 @@ Object.assign(V,{
         min_price_cents:Math.min(...(p.product_variants||[]).map(v=>v.price_cents)),total_stock:(p.product_variants||[]).reduce((t,v)=>t+v.stock,0),
         cover_path:((p.product_images||[]).sort((a,b)=>(b.is_primary-a.is_primary)||(a.position-b.position))[0]||{}).storage_path,shop_name:s.name,shop_logo:s.logo_url,is_demo:p.is_demo}));
     };
-    const [list,{data:fc},{data:sales},fols]=await Promise.all([
+    const [list,{data:summaryResult},{data:sales}]=await Promise.all([
       mine?mapOwnerProducts(0,12):fetchCatalog({shop:slug,limit:12,offset:0}),
-      sb.rpc('follower_count',{s:s.id}), sb.rpc('shop_sales',{s:s.id}), myFollows()]);
-    const isFol=fols.includes(s.id);
+      sb.rpc('profile_summary',{p_identifier:String(s.owner_id)}), sb.rpc('shop_sales',{s:s.id})]);
+    const ownerProfile=Array.isArray(summaryResult)?summaryResult[0]:summaryResult;
+    const fc=Number(ownerProfile?.follower_count||0);
+    const isFol=Boolean(ownerProfile?.is_following);
     const logo=shopImg(s.logo_url);
     /* Avis boutique verifies : une commande livree, un avis, moderation QG.
        Le select reste large pour fonctionner avant comme apres p59. */
@@ -4787,7 +4792,7 @@ Object.assign(V,{
       '<div class="card__b" style="margin-top:-46px">'+
       '<div style="display:flex;align-items:flex-end;gap:12px"><div style="width:76px;height:76px;border-radius:16px;border:4px solid var(--card);background:var(--mango);display:grid;place-items:center;font-family:var(--ff-d);font-size:28px;font-weight:800;color:var(--mango-ink);overflow:hidden;flex:0 0 auto">'+
       (logo?'<img src="'+attr(logo)+'" alt="" style="width:100%;height:100%;object-fit:cover">':esc((s.name||'B')[0]))+'</div>'+
-      '<div style="margin-left:auto;display:flex;gap:7px">'+(mine||s.is_demo?'':'<button class="btn btn--sm'+(isFol?' is-on':'')+'" id="folS" data-on="'+(isFol?1:0)+'"><span class="lbl">'+(isFol?'Abonné':'Suivre')+'</span></button>')+
+      '<div style="margin-left:auto;display:flex;gap:7px">'+(mine||s.owner_id===S.user?.id||s.is_demo?'':'<button class="btn btn--sm'+(isFol?' is-on':'')+'" id="folS" data-on="'+(isFol?1:0)+'"><span class="lbl">'+(isFol?'Abonné':'Suivre')+'</span></button>')+
       '<button class="btn btn--sm" id="shareS" aria-label="Partager">'+ico('share')+'</button></div></div>'+
       '<h1 class="t-h1" style="margin-top:12px">'+esc(s.name)+'</h1>'+
       '<p class="t-sub" style="margin-top:5px">'+esc(s.activity||'')+'</p>'+
@@ -4801,8 +4806,20 @@ Object.assign(V,{
       (!mine?'<button class="btn btn--sm btn--ghost" id="repShop" style="margin-top:12px">'+ico('flag')+'Signaler</button>':'')+
       '</div></div>'+
       reviewHtml+reviewForm+
-      '<div class="sechead"><h2>'+(list.length?'Articles':'Aucun article')+'</h2>'+(mine?'<a class="more" href="#/produits/nouveau">Ajouter</a>':'')+'</div>'+
-      (list.length?'<div id="shopProducts"></div>':'<p class="t-small">Cette boutique n\'a rien publié pour l\'instant.</p>'));
+      '<nav class="profile-experience__tabs shop-profile-tabs" role="tablist" aria-label="Contenu de la boutique">'+
+        '<button type="button" role="tab" aria-selected="true" class="is-active" data-shop-profile-tab="products">Articles</button>'+
+        '<button type="button" role="tab" aria-selected="false" data-shop-profile-tab="videos">Vidéos</button>'+
+      '</nav>'+
+      '<section id="shopProductsPanel" class="shop-profile-panel" data-shop-has-products="'+(list.length?'1':'0')+'">'+
+        '<div class="sechead"><h2>'+(list.length?'Articles':'Aucun article')+'</h2>'+(mine?'<a class="more" href="#/produits/nouveau">Ajouter</a>':'')+'</div>'+
+        (list.length?'<div id="shopProducts"></div>':'<p class="t-small">Cette boutique n\'a rien publié pour l\'instant.</p>')+
+      '</section>'+
+      '<section id="shopVideosPanel" class="shop-profile-panel" hidden>'+
+        '<div class="sechead"><h2>Vidéos</h2></div>'+
+        '<div id="shopVideoGrid" class="profile-experience__grid"></div>'+
+        '<div id="shopVideoStatus" class="profile-experience__status" aria-live="polite">Chargement des vidéos…</div>'+
+        '<div id="shopVideoMore" class="profile-experience__more" hidden><button class="btn" type="button" id="shopVideoLoadMore">Charger plus</button></div>'+
+      '</section>');
     if(list.length){
       const ownerNextPage=mine?async(offset,limit)=>{
         const rows=await mapOwnerProducts(offset,limit);
@@ -4811,7 +4828,7 @@ Object.assign(V,{
       mountProgressiveProducts($('#shopProducts'),list,{shop:slug,limit:12,offset:0},routeToken,undefined,ownerNextPage,null,list.length<12);
     }
     bindCards();
-    const f=$('#folS'); if(f)f.onclick=e=>toggleFollow(s.id,e.currentTarget);
+    const f=$('#folS'); if(f)f.onclick=e=>toggleFollow(s.owner_id,e.currentTarget);
     $('#shareS').onclick=()=>shareLink(s.name+' sur VAlex Boutique',shopLink(s.slug));
     const rp=$('#repShop'); if(rp)rp.onclick=()=>reportDialog('shop',s.id);
     const rvSend=$('#rvSend');
@@ -6140,13 +6157,12 @@ Object.assign(V,{
     const renderToken=V._accountRenderToken=(V._accountRenderToken||0)+1;
     const skeletonStartedAt=performance.now();
     this.set(skeleton(4,'account'));
-    const [o,fav,fol,adr,shopOrdersResult,shopFollowersResult]=await Promise.all([
+    const [o,fav,social,adr,shopOrdersResult]=await Promise.all([
       sb.from('orders').select('id,status').eq('buyer_id',userId),
       sb.from('favorites').select('product_id').eq('user_id',userId),
-      sb.from('follows').select('shop_id').eq('user_id',userId),
+      sb.rpc('profile_summary',{p_identifier:String(userId)}),
       sb.from('addresses').select('id').eq('user_id',userId),
-      shopId?sb.from('orders').select('status').eq('shop_id',shopId):Promise.resolve({data:[],error:null}),
-      shopId?sb.rpc('follower_count',{s:shopId}):Promise.resolve({data:0,error:null})]);
+      shopId?sb.from('orders').select('status').eq('shop_id',shopId):Promise.resolve({data:[],error:null})]);
     if(location.hash.split('?')[0]!=='#/compte' ||
        routeToken!==(window.__VALEX_ROUTE_RENDER_TOKEN__||0) ||
        renderToken!==V._accountRenderToken ||
@@ -6162,14 +6178,15 @@ Object.assign(V,{
     const ords=o.data||[], shopOrders=shopOrdersResult.data||[];
     const cnt=st=>ords.filter(x=>st.includes(x.status)).length;
     const shopCnt=st=>shopOrders.filter(x=>x.status===st).length;
-    const followersCount=S.shop?(shopFollowersResult.error?'—':Number(shopFollowersResult.data||0)):0;
-    const followingCount=S.shop?0:(fol.error?'—':(fol.data||[]).length);
+    const socialProfile=Array.isArray(social.data)?social.data[0]:social.data;
+    const followersCount=social.error?'—':Number(socialProfile?.follower_count||0);
+    const followingCount=social.error?'—':Number(socialProfile?.following_count||0);
     const parts=[p.first_name,p.last_name,p.phone,p.department,(adr.data||[]).length];
     const pct=Math.round(parts.filter(Boolean).length/parts.length*100);
     const vus=LS.get('valex_vus',[]).length;
     const row=(h,i,l,sub)=>'<a class="lrow" href="'+attr(h)+'">'+ico(i)+'<span>'+l+(sub?'<em>'+sub+'</em>':'')+'</span>'+ico('chev',2)+'</a>';
     this.set('<div class="me enter"><div class="me__av">'+esc((nm[0]||'V').toUpperCase())+'</div><div class="me__n"><strong>'+esc(nm)+'</strong>'+
-      '<span>'+(S.shop?'Acheteur · Boutique liée':'Acheteur')+'</span>'+
+      '<span>Compte personnel</span>'+
       '<div class="profile-counts">'+
         '<div class="profile-count"><b>'+String(followersCount)+'</b><span>Abonnés</span></div>'+
         '<a class="profile-count" href="#/suivis"><b>'+String(followingCount)+'</b><span>Abonnements</span></a>'+
@@ -6253,12 +6270,13 @@ Object.assign(V,{
 
   async follows(){
     if(!S.user){go('#/compte');return;}
-    topbar('back',{title:'Boutiques suivies'});
-    const {data}=await sb.from('follows').select('shop_id, shops(*)').eq('user_id',S.user.id);
-    const l=(data||[]).map(x=>x.shops).filter(Boolean);
-    this.set(l.length?'<div class="slist">'+l.map(s=>'<a class="srow" href="#/boutique/'+attr(s.slug)+'"><span class="av">'+(shopImg(s.logo_url)?'<img src="'+attr(shopImg(s.logo_url))+'" alt="">':esc((s.name||'B')[0]))+'</span>'+
-      '<span><strong>'+esc(s.name)+'</strong><span class="t-small">'+esc(s.city||'')+'</span></span>'+ico('chev',2)+'</a>').join('')+'</div>':
-      '<div class="card"><div class="empty"><div class="empty__ic">'+ico('shop')+'</div><h3>Aucune boutique suivie</h3><p>Touchez « Suivre » sur la page d\'une boutique pour voir ses nouveautés.</p><a class="btn btn--pri" href="#/boutiques">Voir les boutiques</a></div></div>');
+    topbar('back',{title:'Abonnements'});
+    const {data,error}=await sb.rpc('followed_profiles');
+    if(error){fail(error,'Abonnements');return;}
+    const people=data||[];
+    this.set(people.length?'<div class="slist">'+people.map(p=>'<a class="srow" href="#/profil/'+attr(p.username)+'"><span class="av">'+(p.avatar_url?'<img src="'+attr(avatarImg(p.avatar_url))+'" alt="">':esc((p.display_name||'M')[0]))+'</span>'+
+      '<span><strong>'+esc(p.display_name||p.username)+'</strong><span class="t-small">@'+esc(p.username)+'</span></span>'+ico('chev',2)+'</a>').join('')+'</div>':
+      '<div class="card"><div class="empty"><div class="empty__ic">'+ico('user')+'</div><h3>Aucun profil suivi</h3><p>Suivez une personne depuis son profil ou ses vidéos. Sa boutique reste liée à son compte.</p><a class="btn btn--pri" href="#/videos">Découvrir les vidéos</a></div></div>');
   },
 
   /* PANIER (CAHIER §3.6) : sélection, total fixe, partage */
@@ -8726,13 +8744,15 @@ V.profile=async function(id){
     const name=[source.first_name,source.last_name].filter(Boolean).join(' ').trim()||source.username||'Membre VAlex';
     let followers=0,following=0;
     try{
-      if(S.shop){const r=await sb.rpc('follower_count',{s:S.shop.id});if(r.error)throw r.error;followers=Number(r.data||0);}
-      else{const r=await sb.from('follows').select('shop_id',{count:'exact',head:true}).eq('user_id',S.user.id);if(r.error)throw r.error;following=Number(r.count||0);}
-    }catch(_){followers='—';if(!S.shop)following='—';}
+      const {data,error}=await sb.rpc('profile_summary',{p_identifier:String(S.user.id)});
+      if(error)throw error;
+      const summary=Array.isArray(data)?data[0]:data;
+      followers=Number(summary?.follower_count||0);following=Number(summary?.following_count||0);
+    }catch(_){followers='—';following='—';}
     const publicShop=Boolean(S.shop&&S.shop.is_active&&S.shop.status==='approved');
-    p={username:source.username||'',display_name:name,avatar_url:source.avatar_url||null,profile_type:S.shop?'shop':'buyer',
+    p={username:source.username||'',display_name:name,avatar_url:source.avatar_url||null,profile_type:'buyer',
       has_shop:Boolean(S.shop),shop_name:publicShop?S.shop.name:null,shop_slug:publicShop?S.shop.slug:null,
-      follower_count:followers,following_count:S.shop?0:following};
+      follower_count:followers,following_count:following};
   }else{
     if(!/^[a-z0-9._]{3,24}$/i.test(String(id)))return this.set('<div class="card"><div class="empty"><h3>Profil introuvable</h3></div></div>');
     const {data,error}=await sb.rpc('public_profile',{p_username:String(id)});
@@ -8749,7 +8769,7 @@ V.profile=async function(id){
   if(!p){this.set('<div class="card"><div class="empty"><h3>Profil introuvable</h3><p>Ce profil n’est pas disponible.</p></div></div>');return;}
   const avatar=p.avatar_url?avatarImg(p.avatar_url):null;
   const image=avatar?'<img src="'+attr(avatar)+'" alt="Photo de profil">':esc((p.display_name||p.username||'V')[0].toUpperCase());
-  this.set('<section class="profile-page"><div class="profile-hero"><div class="profile-avatar">'+image+'</div><div class="profile-identity"><h1>'+esc(p.display_name||p.username||'Membre VAlex')+'</h1><p>@'+esc(p.username||'membre')+'</p><span class="profile-kind">'+(p.profile_type==='shop'?'Compte acheteur associé à une boutique':'Compte acheteur')+'</span></div></div>'+
+  this.set('<section class="profile-page"><div class="profile-hero"><div class="profile-avatar">'+image+'</div><div class="profile-identity"><h1>'+esc(p.display_name||p.username||'Membre VAlex')+'</h1><p>@'+esc(p.username||'membre')+'</p><span class="profile-kind">'+'Compte personnel'+'</span></div></div>'+
     '<div class="profile-count-grid"><div><strong>'+esc(p.follower_count??0)+'</strong><span>Abonnés</span></div><div><strong>'+esc(p.following_count??0)+'</strong><span>Abonnements</span></div></div>'+
     (p.has_shop?'<div class="card profile-shop"><div class="card__b"><strong>Boutique associée</strong>'+(p.shop_slug?'<a class="btn" href="#/boutique/'+attr(p.shop_slug)+'">'+esc(p.shop_name||'Voir la boutique')+'</a>':'<p class="t-small">Cette personne possède une boutique VAlex, actuellement non publique.</p>')+'</div></div>':'')+
     (own?'<div class="profile-actions"><a class="btn btn--pri btn--wide" href="#/compte/infos">Modifier mon profil et ma photo</a>'+
