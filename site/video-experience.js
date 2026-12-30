@@ -601,10 +601,13 @@
     void load();
   }
 
-  function copyVideoShareText(text) {
+  async function copyVideoShareText(text) {
     const value = String(text || "");
     if (navigator.clipboard && window.isSecureContext) {
-      return navigator.clipboard.writeText(value).then(() => true).catch(() => false);
+      try {
+        await navigator.clipboard.writeText(value);
+        return true;
+      } catch (_) {}
     }
     try {
       const field = document.createElement("textarea");
@@ -616,9 +619,9 @@
       field.select();
       const copied = document.execCommand("copy");
       field.remove();
-      return Promise.resolve(Boolean(copied));
+      return Boolean(copied);
     } catch (_) {
-      return Promise.resolve(false);
+      return false;
     }
   }
 
@@ -640,7 +643,7 @@
     const sharePayload = shareText + " " + shareUrl;
     const bodyMarkup =
       '<div class="vx-video-share-search"><input type="search" data-vx-share-search placeholder="Rechercher une personne VAlex…" autocomplete="off"></div>' +
-      '<div class="vx-video-share-section"><strong>Envoyer à</strong><div class="vx-video-share-contacts" data-vx-share-contacts><div class="vx-video-share-loading">Chargement des contacts…</div></div></div>' +
+      '<div class="vx-video-share-section"><strong>Contacts récents</strong><div class="vx-video-share-contacts" data-vx-share-contacts><div class="vx-video-share-loading">Chargement des contacts…</div></div></div>' +
       '<div class="vx-video-share-divider"></div>' +
       '<div class="vx-video-share-actions">' +
         '<button type="button" data-vx-share-copy><span class="vx-video-share-icon">↗</span><strong>Copier le lien</strong></button>' +
@@ -756,7 +759,7 @@
             }));
           } catch (_) {}
           closeVideoSheet();
-          sessionStorage.setItem("valex_inb", "msg");
+          try { sessionStorage.setItem("valex_inb", "msg"); } catch (_) {}
           go("#/messages/v2-" + threadId);
         } catch (error) {
           contactButton.disabled = false;
@@ -813,8 +816,11 @@
       const kind = shareButton.dataset.kind === "product" ? "product" : "post";
       const id = String(shareButton.dataset.share || card.dataset.id || "");
       const title = (SELECT(".feed__title", card)?.textContent || "Vidéo VAlex").trim();
-      const shareUrl = location.origin + location.pathname +
-        (kind === "product" ? "#/produit/" : "#/videos/") + encodeURIComponent(id);
+      const cleanHost = location.protocol === "https:" && !/^(localhost|127\.)/.test(location.hostname);
+      const siteBase = location.origin + (/^\/(p|b)\//.test(location.pathname) ? "/" : location.pathname);
+      const shareUrl = kind === "product"
+        ? (cleanHost ? location.origin + "/p/" + encodeURIComponent(id) : siteBase + "#/produit/" + encodeURIComponent(id))
+        : location.origin + location.pathname + "#/videos/" + encodeURIComponent(id);
       void openVideoShareSheet(id, kind, title, shareUrl);
     }, true);
   }
