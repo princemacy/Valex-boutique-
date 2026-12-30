@@ -4,6 +4,8 @@ const AI_ENDPOINT = "valex-ai";
 const MAX_HISTORY = 60;
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 const MAX_IMAGE_B64 = 850000;
+const HEIC_DECODER_URL = "https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js";
+let heicDecoderPromise = null;
 
 const ASSISTANTS = [
   { id: "maky", name: "Maky", role: "Acheteur", tier: "Gratuit", mode: "buyer", task: "assistant", persona: "maky", color: "free" },
@@ -148,7 +150,7 @@ function mountVAlexAIHub() {
       <section class="vahub-auth-notice" id="vahub-auth-notice" hidden aria-live="polite"><span id="vahub-auth-copy">Connectez-vous à VAlex pour envoyer et enregistrer vos messages.</span><button type="button" id="vahub-auth-login">Se connecter</button></section>
       <form class="vahub-composer" id="vahub-form" autocomplete="off">
         <textarea id="vahub-input" rows="1" maxlength="2000" placeholder="Écrivez votre message…" aria-label="Votre message"></textarea>
-        <input id="vahub-file" type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif" hidden>
+        <input id="vahub-file" type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,image/heic-sequence,image/heif-sequence,.heic,.heif" hidden>
         <button type="button" class="vahub-photo" id="vahub-photo-btn" aria-label="Joindre une image" title="Joindre une image">${ICONS.image}</button>
         <button type="submit" class="vahub-send" id="vahub-send" aria-label="Envoyer" disabled>${ICONS.send}</button>
       </form>
@@ -677,29 +679,110 @@ function mountVAlexAIHub() {
     return "light_enhance";
   }
 
-  async function prepareImage(file) {
-    if (!file || !/^image\/(jpeg|png|webp|avif|heic|heif)$/i.test(file.type)) throw new Error("Format d’image non pris en charge.");
-    if (file.size > MAX_IMAGE_BYTES) throw new Error("La photo dépasse 15 Mo.");
-    const bitmap = await createImageBitmap(file);
-    let width = bitmap.width;
-    let height = bitmap.height;
-    const scale = Math.min(1, 1280 / Math.max(width, height));
-    width = Math.max(1, Math.round(width * scale));
-    height = Math.max(1, Math.round(height * scale));
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
-    const context = canvas.getContext("2d", { alpha: false });
-    context.drawImage(bitmap, 0, 0, width, height);
-    bitmap.close?.();
-    let quality = 0.82;
-    let dataUrl = canvas.toDataURL("image/jpeg", quality);
-    while (dataUrl.length - "data:image/jpeg;base64,".length > MAX_IMAGE_B64 && quality > 0.42) {
-      quality -= 0.08;
-      dataUrl = canvas.toDataURL("image/jpeg", quality);
+  function isHeicImageFile(file) {
+    const type = String(file?.type || "").split(";")[0].trim().toLowerCase();
+    const name = String(file?.name || "");
+    return /^image\/(?:heic|heif|heic-sequence|heif-sequence)$/.test(type) || /\.(?:heic|heif)$/i.test(name);
+  }
+
+  function loadHeicDecoder() {
+    if (typeof window.heic2any === "function") return Promise.resolve(window.heic2any);
+    if (!heicDecoderPromise) {
+      heicDecoderPromise = new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        let settled = false;
+        let timer = 0;
+        const finish = (error) => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timer);
+          script.onload = null;
+          script.onerror = null;
+          if (error) {
+            script.remove();
+            reject(error);
+            return;
+          }
+          if (typeof window.heic2any !== "function") {
+            script.remove();
+            reject(new Error("Le convertisseur HEIC est indisponible."));
+            return;
+          }
+          resolve(window.heic2any);
+        };
+        timer = window.setTimeout(
+          () => finish(new Error("Le chargement du convertisseur HEIC a expiré.")),
+          25000,
+        );
+        script.src = HEIC_DECODER_URL;
+        script.async = true;
+        script.crossOrigin = "anonymous";
+        script.referrerPolicy = "no-referrer";
+        script.onload = () => finish(null);
+        script.onerror = () => finish(new Error("Le convertisseur HEIC n’a pas pu être chargé."));
+        document.head.appendChild(script);
+      }).catch((error) => {
+        heicDecoderPromise = null;
+        throw error;
+      });
     }
-    if (dataUrl.length - "data:image/jpeg;base64,".length > MAX_IMAGE_B64) throw new Error("Impossible de réduire cette photo suffisamment. Choisissez une image plus légère.");
-    return dataUrl;
+    return heicDecoderPromise;
+  }
+
+  async function decodePhotoBitmap(file) {
+    try {
+      return await createImageBitmap(file);
+    } catch (nativeError) {
+      if (!isHeicImageFile(file)) {
+        throw new Error("Impossible de lire cette image. Choisissez un fichier JPG, PNG, WebP ou AVIF.");
+      }
+      try {
+        const convert = await loadHeicDecoder();
+        const result = await convert({
+          blob: file,
+          toType: "image/jpeg",
+          quality: 0.9,
+        });
+        const convertedBlob = Array.isArray(result) ? result[0] : result;
+        if (!(convertedBlob instanceof Blob) || convertedBlob.size === 0) {
+          throw new Error("La conversion HEIC n’a produit aucune image.");
+        }
+        return await createImageBitmap(convertedBlob);
+      } catch (error) {
+        throw new Error("Cette photo HEIC/HEIF n’a pas pu être convertie. Vérifiez votre connexion Internet et réessayez, ou choisissez une photo JPG ou PNG.");
+      }
+    }
+  }
+
+  async function prepareImage(file) {
+    const type = String(file?.type || "").split(";")[0].trim().toLowerCase();
+    const supportedType = /^image\/(?:jpeg|png|webp|avif|heic|heif|heic-sequence|heif-sequence)$/.test(type);
+    if (!file || (!supportedType && !isHeicImageFile(file))) throw new Error("Format d’image non pris en charge.");
+    if (file.size > MAX_IMAGE_BYTES) throw new Error("La photo dépasse 15 Mo.");
+    const bitmap = await decodePhotoBitmap(file);
+    try {
+      let width = bitmap.width;
+      let height = bitmap.height;
+      const scale = Math.min(1, 1280 / Math.max(width, height));
+      width = Math.max(1, Math.round(width * scale));
+      height = Math.max(1, Math.round(height * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext("2d", { alpha: false });
+      if (!context) throw new Error("Le traitement de cette photo n’est pas disponible sur cet appareil.");
+      context.drawImage(bitmap, 0, 0, width, height);
+      let quality = 0.82;
+      let dataUrl = canvas.toDataURL("image/jpeg", quality);
+      while (dataUrl.length - "data:image/jpeg;base64,".length > MAX_IMAGE_B64 && quality > 0.42) {
+        quality -= 0.08;
+        dataUrl = canvas.toDataURL("image/jpeg", quality);
+      }
+      if (dataUrl.length - "data:image/jpeg;base64,".length > MAX_IMAGE_B64) throw new Error("Impossible de réduire cette photo suffisamment. Choisissez une image plus légère.");
+      return dataUrl;
+    } finally {
+      bitmap.close?.();
+    }
   }
 
   function clearPhoto() {
@@ -1477,6 +1560,7 @@ function mountVAlexAIHub() {
   $("vahub-file").addEventListener("change", async () => {
     const file = $("vahub-file").files?.[0];
     if (!file) return;
+    setStatus(isHeicImageFile(file) ? "Conversion de la photo HEIC/HEIF en cours…" : "Préparation de la photo…");
     try {
       state.photoData = await prepareImage(file);
       state.photoFile = file;
