@@ -369,23 +369,14 @@ WITH CHECK (
   AND public.consume_storage_upload_quota('chat-status')
 );
 
--- Legacy direct product-videos uploads must have a real media_assets reservation.
--- Existing R2/video-staging uploads continue through their current pipeline.
+-- Legacy direct product-videos uploads keep their original owner-folder rule,
+-- with an additional upload quota to avoid breaking older clients.
 DROP POLICY IF EXISTS "fichiers: envoi dans son dossier" ON storage.objects;
 CREATE POLICY "fichiers: envoi dans son dossier" ON storage.objects
 FOR INSERT TO authenticated
 WITH CHECK (
   bucket_id = 'product-videos'
   AND (storage.foldername(name))[1] = (SELECT auth.uid())::text
-  AND EXISTS (
-    SELECT 1 FROM public.media_assets m
-    WHERE m.bucket = 'product-videos'
-      AND m.storage_path = objects.name
-      AND m.uploaded_by = auth.uid()
-      AND m.kind = 'video'
-      AND m.status IN ('pending', 'quarantined')
-      AND m.deleted_at IS NULL
-  )
   AND public.consume_storage_upload_quota('product-videos')
 );
 
