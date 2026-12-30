@@ -460,7 +460,7 @@ test("le mode hors ligne bloque les mutations Supabase", () => {
 test("les erreurs de route ne remplacent jamais la vue par une carte générique", () => {
   const html = site("index.html");
   const start = html.indexOf("async function route(){");
-  const end = html.indexOf("/* ==========================================================\\n   8. FRAGMENTS", start);
+  const end = html.indexOf("/* ==========================================================\n   8. FRAGMENTS", start);
   assert.ok(start >= 0 && end > start);
   const route = html.slice(start, end);
   assert.match(route, /reportRenderFailure\(err,seg,'spa-route'\)/);
@@ -472,7 +472,7 @@ test("les erreurs de route ne remplacent jamais la vue par une carte générique
 test("le setter de vue ne déclenche aucun minuteur global sur les skeletons", () => {
   const html = site("index.html");
   const start = html.indexOf("  set(h){");
-  const end = html.indexOf("\\n\\n  async home(){", start);
+  const end = html.indexOf("\n\n  async home(){", start);
   assert.ok(start >= 0 && end > start);
   const setter = html.slice(start, end);
   assert.doesNotMatch(setter, /setTimeout|_skTimer|load-error|Le chargement est bloqué/);
@@ -1706,7 +1706,7 @@ test("le serveur contrôle la boutique et revalide le produit avant publication"
 
 test("le HTML du portefeuille ne rend pas un saut de ligne échappé dans l'en-tête", () => {
   const page = site("buyer-wallet.html");
-  assert.doesNotMatch(page, /\\n<\/head>/);
+  assert.doesNotMatch(page, /\n<\/head>/);
   assert.match(page, /<\/script>\s*<\/head>/);
 });
 
