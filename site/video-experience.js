@@ -254,27 +254,30 @@
     const item = button.closest(".feed__item");
     const avatar = item && item.querySelector(".feed__shop .av");
     if (!avatar) return;
+
     button.dataset.vxPlusReady = "1";
-    if (button.dataset.on === "1" || button.classList.contains("is-on")) {
-      button.remove();
-      return;
-    }
     button.classList.add("feed__creator-plus");
-    button.innerHTML = '<span aria-hidden="true">+</span>';
-    button.setAttribute("aria-label", "Suivre ce créateur");
-    button.title = "Suivre";
+    button.innerHTML = '<span class="lbl" aria-hidden="true">+</span>';
+
+    const paintState = () => {
+      const following = button.dataset.on === "1" || button.classList.contains("is-on");
+      const label = button.querySelector(".lbl");
+      if (label) label.textContent = following ? "✓" : "+";
+      button.classList.toggle("feed__creator-plus--following", following);
+      button.setAttribute("aria-label", following ? "Abonné. Appuyez pour vous désabonner." : "Suivre ce créateur");
+      button.title = following ? "Abonné" : "Suivre";
+    };
+
     avatar.appendChild(button);
+    paintState();
+
     const previousHandler = button.onclick;
     if (typeof previousHandler === "function") {
       button.onclick = async function (event) {
         event.preventDefault();
         event.stopPropagation();
         await previousHandler.call(this, event);
-        if (this.dataset.on === "1" || this.classList.contains("is-on")) {
-          this.classList.add("feed__creator-plus--done");
-          this.setAttribute("aria-label", "Créateur suivi");
-          setTimeout(() => this.remove(), 260);
-        }
+        paintState();
       };
     }
   }
@@ -363,6 +366,456 @@
       compactFollowButton(SELECT(".feed__follow", item));
     });
   }
+
+  const VIDEO_SHARE_DRAFT_KEY = "valex_video_share_draft_v1";
+  let activeVideoSheet = null;
+  let pausedForVideoSheet = [];
+
+  function sheetEscape(value) {
+    return toText(value).replace(/[&<>"']/g, (char) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[char]));
+  }
+
+  function sheetCount(value) {
+    return new Intl.NumberFormat("fr-FR").format(Math.max(0, Number(value) || 0));
+  }
+
+  function pauseFeedForSheet() {
+    pausedForVideoSheet = SELECT_ALL(".feed__vid").filter((video) => !video.paused);
+    pausedForVideoSheet.forEach((video) => {
+      try { video.pause(); } catch (_) {}
+    });
+  }
+
+  function closeVideoSheet() {
+    if (!activeVideoSheet) return;
+    const root = activeVideoSheet;
+    activeVideoSheet = null;
+    root.remove();
+    document.body.classList.remove("vx-video-sheet-open");
+    const resume = pausedForVideoSheet.find((video) => video && video.isConnected);
+    pausedForVideoSheet = [];
+    if (resume) resume.play().catch(() => {});
+  }
+
+  function mountVideoSheet(kind, heading, bodyMarkup) {
+    closeVideoSheet();
+    pauseFeedForSheet();
+    const root = document.createElement("div");
+    root.className = "vx-video-sheet-overlay vx-video-sheet-overlay--" + kind;
+    root.innerHTML =
+      '<section class="vx-video-sheet" role="dialog" aria-modal="true" aria-label="' + sheetEscape(heading) + '">' +
+        '<header class="vx-video-sheet__head">' +
+          '<span class="vx-video-sheet__handle" aria-hidden="true"></span>' +
+          '<strong>' + sheetEscape(heading) + '</strong>' +
+          '<button type="button" class="vx-video-sheet__close" data-vx-sheet-close aria-label="Fermer">×</button>' +
+        '</header>' + bodyMarkup +
+      '</section>';
+    root.addEventListener("click", (event) => {
+      if (event.target === root || event.target.closest("[data-vx-sheet-close]")) {
+        event.preventDefault();
+        closeVideoSheet();
+      }
+    });
+    document.body.appendChild(root);
+    document.body.classList.add("vx-video-sheet-open");
+    activeVideoSheet = root;
+    const closeButton = root.querySelector("[data-vx-sheet-close]");
+    if (closeButton) closeButton.focus({ preventScroll: true });
+    return root;
+  }
+
+  function updateVideoCommentCount(button, count) {
+    if (!button) return;
+    const numeric = button.querySelector("span");
+    if (numeric) numeric.textContent = String(Math.max(0, Number(count) || 0));
+  }
+
+  function relativeVideoDate(value) {
+    const timestamp = Date.parse(value || "");
+    if (!Number.isFinite(timestamp)) return "";
+    const minutes = Math.max(0, Math.floor((Date.now() - timestamp) / 60000));
+    if (minutes < 1) return "À l’instant";
+    if (minutes < 60) return "Il y a " + minutes + " min";
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return "Il y a " + hours + " h";
+    const days = Math.floor(hours / 24);
+    if (days < 7) return "Il y a " + days + " j";
+    return new Date(timestamp).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+  }
+
+  async function openVideoComments(postId, triggerButton) {
+    const post = String(postId || "");
+    if (!/^[0-9a-f-]{36}$/i.test(post)) {
+      toast("Cette publication ne possède pas de référence de commentaire valide.");
+      return;
+    }
+    const sb = getSupabase();
+    if (!sb) {
+      toast("Les commentaires sont momentanément indisponibles.");
+      return;
+    }
+
+    let newestFirst = true;
+    let replyTo = null;
+    let sending = false;
+    const root = mountVideoSheet("comments", "Commentaires", 
+      '<div class="vx-video-comments-summary"><span data-vx-comment-count>Chargement des commentaires…</span>' +
+        '<button type="button" data-vx-comment-sort aria-label="Modifier le tri">Les plus récents</button>' +
+      '</div>' +
+      '<div class="vx-video-comments-list" data-vx-comments-list><div class="vx-video-comments-loading">Chargement…</div></div>' +
+      '<div class="vx-video-comment-compose">' +
+        '<div class="vx-video-replying" data-vx-replying hidden><span data-vx-reply-label></span><button type="button" data-vx-reply-cancel aria-label="Annuler la réponse">×</button></div>' +
+        (APP.getState() && APP.getState().user
+          ? '<div class="vx-video-comment-compose__row"><div class="vx-video-comment-avatar">V</div>' +
+            '<textarea data-vx-comment-input maxlength="500" rows="1" placeholder="Ajouter un commentaire…"></textarea>' +
+            '<button type="button" data-vx-comment-send aria-label="Publier le commentaire">Envoyer</button></div>'
+          : '<a class="vx-video-comment-login" href="#/compte">Connectez-vous pour commenter</a>') +
+      '</div>');
+    const list = root.querySelector("[data-vx-comments-list]");
+    const countLabel = root.querySelector("[data-vx-comment-count]");
+    const input = root.querySelector("[data-vx-comment-input]");
+    const sendButton = root.querySelector("[data-vx-comment-send]");
+    const sortButton = root.querySelector("[data-vx-comment-sort]");
+    const replying = root.querySelector("[data-vx-replying]");
+    const replyLabel = root.querySelector("[data-vx-reply-label]");
+
+    const renderRows = (comments) => {
+      const state = APP.getState();
+      const currentUserId = state && state.user && state.user.id;
+      const roots = comments.filter((comment) => !comment.parent_id);
+      const children = new Map();
+      comments.filter((comment) => comment.parent_id).forEach((comment) => {
+        const group = children.get(comment.parent_id) || [];
+        group.push(comment);
+        children.set(comment.parent_id, group);
+      });
+      const author = (comment) => comment.user_id === currentUserId ? "Vous" : "Membre VAlex";
+      const row = (comment, isReply) =>
+        '<article class="vx-video-comment' + (isReply ? ' vx-video-comment--reply' : '') + '">' +
+          '<div class="vx-video-comment-avatar">' + (comment.user_id === currentUserId ? "V" : "M") + '</div>' +
+          '<div class="vx-video-comment__body">' +
+            '<div class="vx-video-comment__meta"><strong>' + sheetEscape(author(comment)) + '</strong><time>' + sheetEscape(relativeVideoDate(comment.created_at)) + '</time></div>' +
+            '<p>' + sheetEscape(comment.content).replace(/\n/g, "<br>") + '</p>' +
+            (!isReply ? '<button type="button" data-vx-reply-id="' + sheetEscape(comment.id) + '">Répondre</button>' : '') +
+          '</div>' +
+        '</article>';
+      const html = roots.map((comment) =>
+        row(comment, false) +
+        (children.get(comment.id) || []).map((reply) => row(reply, true)).join("")
+      ).join("");
+      list.innerHTML = html || '<div class="vx-video-comments-empty">Aucun commentaire pour le moment. Soyez le premier à réagir.</div>';
+    };
+
+    const load = async () => {
+      if (!root.isConnected) return;
+      list.innerHTML = '<div class="vx-video-comments-loading">Chargement…</div>';
+      const { data, error } = await sb.from("video_post_comments")
+        .select("id,user_id,content,created_at,parent_id")
+        .eq("post_id", post)
+        .order("created_at", { ascending: !newestFirst })
+        .limit(100);
+      if (!root.isConnected) return;
+      if (error) {
+        list.innerHTML = '<div class="vx-video-comments-empty">Impossible de charger les commentaires. Fermez puis réessayez.</div>';
+        toast("Impossible de charger les commentaires.");
+        return;
+      }
+      const comments = Array.isArray(data) ? data : [];
+      countLabel.textContent = sheetCount(comments.length) + (comments.length > 1 ? " commentaires" : " commentaire");
+      updateVideoCommentCount(triggerButton, comments.length);
+      renderRows(comments);
+    };
+
+    sortButton.addEventListener("click", () => {
+      newestFirst = !newestFirst;
+      sortButton.textContent = newestFirst ? "Les plus récents" : "Les plus anciens";
+      void load();
+    });
+    root.addEventListener("click", (event) => {
+      const replyButton = event.target.closest("[data-vx-reply-id]");
+      if (replyButton && input) {
+        replyTo = replyButton.dataset.vxReplyId;
+        replyLabel.textContent = "Réponse à ce commentaire";
+        replying.hidden = false;
+        input.placeholder = "Écrire une réponse…";
+        input.focus();
+        return;
+      }
+      if (event.target.closest("[data-vx-reply-cancel]")) {
+        replyTo = null;
+        replying.hidden = true;
+        if (input) input.placeholder = "Ajouter un commentaire…";
+      }
+    });
+
+    const submit = async () => {
+      const state = APP.getState();
+      const user = state && state.user;
+      const content = String(input && input.value || "").trim();
+      if (!user) {
+        toast("Connectez-vous pour commenter.");
+        go("#/compte");
+        return;
+      }
+      if (!content) {
+        toast("Écrivez un commentaire avant de l’envoyer.");
+        return;
+      }
+      if (content.length > 500 || sending) return;
+      sending = true;
+      sendButton.disabled = true;
+      try {
+        const payload = { post_id: post, user_id: user.id, content };
+        if (replyTo) payload.parent_id = replyTo;
+        const { error } = await sb.from("video_post_comments").insert(payload);
+        if (error) throw error;
+        input.value = "";
+        replyTo = null;
+        replying.hidden = true;
+        input.placeholder = "Ajouter un commentaire…";
+        toast("Commentaire publié.");
+        await load();
+        input.focus();
+      } catch (error) {
+        console.warn("[VAlex video] publication du commentaire", error);
+        toast("Impossible de publier ce commentaire. Réessayez.");
+      } finally {
+        sending = false;
+        if (sendButton) sendButton.disabled = false;
+      }
+    };
+
+    if (sendButton) sendButton.addEventListener("click", submit);
+    if (input) input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        void submit();
+      }
+    });
+    void load();
+  }
+
+  function copyVideoShareText(text) {
+    const value = String(text || "");
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(value).then(() => true).catch(() => false);
+    }
+    try {
+      const field = document.createElement("textarea");
+      field.value = value;
+      field.setAttribute("readonly", "");
+      field.style.position = "fixed";
+      field.style.opacity = "0";
+      document.body.appendChild(field);
+      field.select();
+      const copied = document.execCommand("copy");
+      field.remove();
+      return Promise.resolve(Boolean(copied));
+    } catch (_) {
+      return Promise.resolve(false);
+    }
+  }
+
+  function shareAvatarMarkup(url, name) {
+    const label = String(name || "M").trim();
+    const initials = sheetEscape(label.slice(0, 1).toUpperCase() || "M");
+    const safeUrl = /^https?:\/\//i.test(String(url || "")) ? String(url) : "";
+    return safeUrl
+      ? '<span class="vx-share-contact__avatar"><img src="' + sheetEscape(safeUrl) + '" alt="" loading="lazy"></span>'
+      : '<span class="vx-share-contact__avatar">' + initials + '</span>';
+  }
+
+  async function openVideoShareSheet(videoId, kind, title, url) {
+    const state = APP.getState();
+    const user = state && state.user;
+    const videoTitle = String(title || "Vidéo VAlex").trim();
+    const shareUrl = String(url || location.href);
+    const shareText = videoTitle + " sur VAlex";
+    const sharePayload = shareText + " " + shareUrl;
+    const bodyMarkup =
+      '<div class="vx-video-share-search"><input type="search" data-vx-share-search placeholder="Rechercher une personne VAlex…" autocomplete="off"></div>' +
+      '<div class="vx-video-share-section"><strong>Envoyer à</strong><div class="vx-video-share-contacts" data-vx-share-contacts><div class="vx-video-share-loading">Chargement des contacts…</div></div></div>' +
+      '<div class="vx-video-share-divider"></div>' +
+      '<div class="vx-video-share-actions">' +
+        '<button type="button" data-vx-share-copy><span class="vx-video-share-icon">↗</span><strong>Copier le lien</strong></button>' +
+        '<a href="https://wa.me/?text=' + encodeURIComponent(sharePayload) + '" target="_blank" rel="noopener noreferrer"><span class="vx-video-share-icon">W</span><strong>WhatsApp</strong></a>' +
+        '<a href="https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(shareUrl) + '" target="_blank" rel="noopener noreferrer"><span class="vx-video-share-icon">f</span><strong>Facebook</strong></a>' +
+        '<button type="button" data-vx-share-native><span class="vx-video-share-icon">•••</span><strong>Autres applications</strong></button>' +
+      '</div>' +
+      '<p class="vx-video-share-note" data-vx-share-status aria-live="polite"></p>';
+    const root = mountVideoSheet("share", "Envoyer à", bodyMarkup);
+    const contactNode = root.querySelector("[data-vx-share-contacts]");
+    const searchInput = root.querySelector("[data-vx-share-search]");
+    const statusNode = root.querySelector("[data-vx-share-status]");
+    let recentContacts = [];
+    let searchTimer = null;
+    let searchRequest = 0;
+
+    const renderContacts = (rows, isSearch) => {
+      const unique = new Map();
+      (Array.isArray(rows) ? rows : []).forEach((row) => {
+        const id = String(row.id || row.other_user_id || "");
+        if (!/^[0-9a-f-]{36}$/i.test(id) || id === String(user && user.id || "")) return;
+        if (!unique.has(id)) unique.set(id, {
+          id,
+          name: row.display_name || row.title || row.username || "Membre VAlex",
+          username: row.username || "",
+          avatar: row.avatar_url || row.avatar || "",
+          canMessage: row.can_message !== false && row.accepted !== false
+        });
+      });
+      const contacts = Array.from(unique.values()).slice(0, 12);
+      if (!contacts.length) {
+        contactNode.innerHTML = '<div class="vx-video-share-empty">' +
+          (isSearch ? "Aucun membre visible ne correspond à cette recherche." : "Aucun contact récent. Recherchez un membre VAlex.") +
+          '</div>';
+        return;
+      }
+      contactNode.innerHTML = contacts.map((contact) =>
+        '<button type="button" class="vx-share-contact" data-vx-contact-id="' + sheetEscape(contact.id) + '"' +
+          (contact.canMessage ? "" : ' disabled aria-disabled="true" title="Ce membre n’accepte pas les nouveaux messages"') + '>' +
+          shareAvatarMarkup(contact.avatar, contact.name) +
+          '<span>' + sheetEscape(contact.name) + '</span>' +
+        '</button>'
+      ).join("");
+    };
+
+    if (!user) {
+      contactNode.innerHTML = '<a class="vx-video-share-login" href="#/compte">Connectez-vous pour envoyer cette vidéo à un membre VAlex.</a>';
+    } else {
+      try {
+        const { data, error } = await getSupabase().rpc("chat_inbox");
+        if (error) throw error;
+        recentContacts = (Array.isArray(data) ? data : [])
+          .filter((row) => row.kind === "direct" && row.other_user_id && row.accepted !== false)
+          .map((row) => ({
+            id: row.other_user_id, title: row.title, avatar: row.avatar,
+            accepted: row.accepted, username: row.username
+          }));
+        if (root.isConnected) renderContacts(recentContacts, false);
+      } catch (error) {
+        console.warn("[VAlex video] chargement des contacts de partage", error);
+        if (root.isConnected) contactNode.innerHTML = '<div class="vx-video-share-empty">Les contacts récents ne sont pas disponibles. Recherchez un membre VAlex.</div>';
+      }
+    }
+
+    if (searchInput && user) {
+      searchInput.addEventListener("input", () => {
+        clearTimeout(searchTimer);
+        const query = searchInput.value.trim();
+        const requestId = ++searchRequest;
+        if (query.length < 2) {
+          renderContacts(recentContacts, false);
+          return;
+        }
+        searchTimer = window.setTimeout(async () => {
+          contactNode.innerHTML = '<div class="vx-video-share-loading">Recherche…</div>';
+          try {
+            const { data, error } = await getSupabase().rpc("chat_search_contacts", { q: query });
+            if (requestId !== searchRequest || !root.isConnected) return;
+            if (error) throw error;
+            renderContacts(data, true);
+          } catch (error) {
+            if (requestId !== searchRequest || !root.isConnected) return;
+            console.warn("[VAlex video] recherche de contacts pour partage", error);
+            contactNode.innerHTML = '<div class="vx-video-share-empty">Recherche indisponible. Réessayez.</div>';
+          }
+        }, 240);
+      });
+    }
+
+    root.addEventListener("click", async (event) => {
+      const contactButton = event.target.closest("[data-vx-contact-id]");
+      if (contactButton) {
+        const recipientId = contactButton.dataset.vxContactId;
+        if (!user || !recipientId) {
+          go("#/compte");
+          return;
+        }
+        contactButton.disabled = true;
+        contactButton.classList.add("is-loading");
+        try {
+          const { data, error } = await getSupabase().rpc("chat_start_direct", { other: recipientId });
+          if (error) throw error;
+          const threadId = typeof data === "string" ? data :
+            Array.isArray(data) ? data[0] :
+            data && (data.thread_id || data.chat_start_direct);
+          if (typeof threadId !== "string" || !/^[0-9a-f-]{36}$/i.test(threadId)) {
+            throw new Error("Conversation indisponible.");
+          }
+          try {
+            sessionStorage.setItem(VIDEO_SHARE_DRAFT_KEY, JSON.stringify({
+              threadId,
+              body: "Regardez cette vidéo sur VAlex : " + shareUrl
+            }));
+          } catch (_) {}
+          closeVideoSheet();
+          sessionStorage.setItem("valex_inb", "msg");
+          go("#/messages/v2-" + threadId);
+        } catch (error) {
+          contactButton.disabled = false;
+          contactButton.classList.remove("is-loading");
+          console.warn("[VAlex video] ouverture du partage privé", error);
+          toast("Impossible d’ouvrir cette conversation. Vérifiez les paramètres de confidentialité du membre.");
+        }
+        return;
+      }
+
+      if (event.target.closest("[data-vx-share-copy]")) {
+        const copied = await copyVideoShareText(sharePayload);
+        if (statusNode) statusNode.textContent = copied ? "Lien copié." : "Copie impossible sur cet appareil.";
+        if (copied) toast("Lien de la vidéo copié.");
+        return;
+      }
+
+      if (event.target.closest("[data-vx-share-native]")) {
+        if (typeof navigator.share === "function") {
+          try {
+            await navigator.share({ title: videoTitle, text: shareText, url: shareUrl });
+          } catch (error) {
+            if (error && error.name !== "AbortError") toast("Le partage du téléphone n’a pas abouti.");
+          }
+        } else {
+          const copied = await copyVideoShareText(sharePayload);
+          if (statusNode) statusNode.textContent = copied ? "Lien copié pour les autres applications." : "Partage indisponible sur cet appareil.";
+        }
+      }
+    });
+  }
+
+  function installVideoSocialSheets() {
+    if (document.documentElement.dataset.vxSocialSheets === "1") return;
+    document.documentElement.dataset.vxSocialSheets = "1";
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && activeVideoSheet) closeVideoSheet();
+    });
+    document.addEventListener("click", (event) => {
+      const target = event.target && event.target.closest ? event.target : null;
+      if (!target) return;
+      const commentsButton = target.closest("[data-post-comments]");
+      if (commentsButton && commentsButton.closest(".feed__item")) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        void openVideoComments(commentsButton.dataset.postComments, commentsButton);
+        return;
+      }
+      const shareButton = target.closest("[data-share]");
+      const card = shareButton && shareButton.closest(".feed__item");
+      if (!shareButton || !card) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const kind = shareButton.dataset.kind === "product" ? "product" : "post";
+      const id = String(shareButton.dataset.share || card.dataset.id || "");
+      const title = (SELECT(".feed__title", card)?.textContent || "Vidéo VAlex").trim();
+      const shareUrl = location.origin + location.pathname +
+        (kind === "product" ? "#/produit/" : "#/videos/") + encodeURIComponent(id);
+      void openVideoShareSheet(id, kind, title, shareUrl);
+    }, true);
+  }
+
+  installVideoSocialSheets();
 
   function libraryShell(activeTab) {
     const tabs = [
