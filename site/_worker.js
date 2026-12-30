@@ -504,7 +504,7 @@ async function enforceWorkerRequestLimits(request, env, url) {
 
   async function check(bindingName, key) {
     const limiter = env[bindingName];
-    if (!limiter || typeof limiter.limit !== "function") return { skipped: true, success: true };
+    if (!limiter || typeof limiter.limit !== "function") return { error: true };
     try {
       const result = await limiter.limit({ key });
       return { success: result && result.success === true };
@@ -837,8 +837,8 @@ async function r2VideoHandler(request, env, url) {
     if (!path.toLowerCase().endsWith("." + expectedExtension)) return r2Json({ error: "video_extension_mismatch" }, 415);
     const key = r2VideoKey("staging", path);
     if (await env.MEDIA_BUCKET.head(key)) return r2Json({ error: "video_already_uploaded" }, 409);
-    if (kind === "post") {
-      const quotaError = await consumeWorkerUploadQuota(identity, "video-post");
+    {
+      const quotaError = await consumeWorkerUploadQuota(identity, kind === "asset" ? "video-staging" : "video-post");
       if (quotaError) return r2Json({ error: quotaError.error }, quotaError.status);
     }
     if (!request.body) return r2Json({ error: "video_body_missing" }, 400);
