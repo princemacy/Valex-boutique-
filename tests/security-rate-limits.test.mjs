@@ -15,6 +15,9 @@ test("Cloudflare Worker has separate site, API and upload rate limit bindings", 
     assert.match(worker, new RegExp('check\\("' + name + '"'));
   }
   assert.match(wrangler, /period\s*=\s*60/);
+  assert.match(wrangler, /limit\s*=\s*3000/);
+  assert.match(wrangler, /limit\s*=\s*900/);
+  assert.match(wrangler, /limit\s*=\s*600/);
   assert.match(worker, /status:\s*429/);
 });
 
