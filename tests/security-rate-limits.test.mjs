@@ -57,7 +57,7 @@ test("Direct Storage insert policies enforce quotas while retaining owner/path c
   }
   assert.match(migration, /media_staging_owner_insert/);
   assert.match(migration, /video_staging_owner_insert/);
-  assert.match(migration, /m\.uploaded_by = auth\.uid\(\)/);
+  assert.match(migration, /m\.uploaded_by = \(SELECT auth\.uid\(\)\)/);
   for (const bucket of ["media-staging", "video-staging", "product-videos"]) {
     assert.ok(migration.includes("consume_storage_upload_quota('" + bucket + "')"), bucket);
   }
