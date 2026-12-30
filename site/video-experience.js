@@ -451,8 +451,8 @@
       toast("Cette publication ne possède pas de référence de commentaire valide.");
       return;
     }
-    const sb = getSupabase();
-    if (!sb) {
+    const database = getSupabase();
+    if (!database) {
       toast("Les commentaires sont momentanément indisponibles.");
       return;
     }
@@ -512,9 +512,9 @@
       if (!root.isConnected) return;
       list.innerHTML = '<div class="vx-video-comments-loading">Chargement…</div>';
       const [commentsResult, countResult] = await Promise.all([
-        sb.from("video_post_comments").select("id,user_id,content,created_at,parent_id")
+        database.from("video_post_comments").select("id,user_id,content,created_at,parent_id")
           .eq("post_id", post).order("created_at", { ascending: !newestFirst }).limit(100),
-        sb.from("video_post_comments").select("id", { count: "exact", head: true }).eq("post_id", post)
+        database.from("video_post_comments").select("id", { count: "exact", head: true }).eq("post_id", post)
       ]);
       if (!root.isConnected) return;
       if (commentsResult.error) {
@@ -573,7 +573,7 @@
       try {
         const payload = { post_id: post, user_id: user.id, content };
         if (replyTo) payload.parent_id = replyTo;
-        const { error } = await sb.from("video_post_comments").insert(payload);
+        const { error } = await database.from("video_post_comments").insert(payload);
         if (error) throw error;
         input.value = "";
         replyTo = null;
