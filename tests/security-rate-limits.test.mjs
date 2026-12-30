@@ -26,14 +26,14 @@ test("Worker checks client rate limits before dispatching routes", () => {
   assert.match(worker, /if \(!limiter \|\| typeof limiter\.limit !== "function"\) return \{ error: true \}/);
 });
 
-test("R2 challenge and user video-post uploads consume authenticated server quotas before R2 writes", () => {
+test("R2 challenge, product-video assets and video posts consume authenticated quotas before R2 writes", () => {
   const challengeStart = worker.indexOf('if (url.pathname === "/api/media/upload")');
   const challengeQuota = worker.indexOf('consumeWorkerUploadQuota(identity, "challenge-evidence")', challengeStart);
   const challengePut = worker.indexOf("env.MEDIA_BUCKET.put(key, fixedBody.readable", challengeStart);
   assert.ok(challengeStart >= 0 && challengeQuota > challengeStart && challengePut > challengeQuota);
 
   const videoStart = worker.indexOf('if (url.pathname === "/api/media/video/upload")');
-  const videoQuota = worker.indexOf('consumeWorkerUploadQuota(identity, "video-post")', videoStart);
+  const videoQuota = worker.indexOf('consumeWorkerUploadQuota(identity, kind === "asset" ? "video-staging" : "video-post")', videoStart);
   const videoPut = worker.indexOf("env.MEDIA_BUCKET.put(key, fixedBody.readable", videoStart);
   assert.ok(videoStart >= 0 && videoQuota > videoStart && videoPut > videoQuota);
   assert.match(worker, /kind === "asset" \? "video-staging" : "video-post"/);
