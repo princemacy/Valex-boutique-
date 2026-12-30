@@ -234,7 +234,7 @@ test("the compact social rail keeps its wrapper, sizes labels, and survives feed
   assert.match(js, /social\.dataset\.vxSocialRail = "1"/);
   assert.match(js, /side\.prepend\(social\)/);
   assert.doesNotMatch(js, /social\.remove\(\)/);
-  assert.match(js, /feedListObserver/);
+  assert.match(js, /videoFeedObserver/);
   assert.match(js, /observeVideoFeedList\(\)/);
   assert.match(js, /button\.querySelector\("\.feed__social-icon"\)/);
   assert.match(js, /count\.classList\.add\("feed__social-count"\)/);
