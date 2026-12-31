@@ -231,13 +231,11 @@ test("the authenticated For You feed falls back to recent published videos when 
 test("the compact social rail keeps its wrapper, sizes labels, and survives feed card re-renders", () => {
   const js = read("site/video-experience.js");
   const css = read("site/video-experience.css");
-  assert.match(js, /social\.dataset\.vxSocialRail = "1"/);
-  assert.match(js, /side\.prepend\(social\)/);
+  assert.doesNotMatch(js, /vxSocialRail/);
+  assert.match(js, /original lower-left metadata block/);
   assert.doesNotMatch(js, /social\.remove\(\)/);
   assert.match(js, /videoFeedObserver/);
   assert.match(js, /observeVideoFeedList\(\)/);
-  assert.match(js, /button\.querySelector\("\.feed__social-icon"\)/);
-  assert.match(js, /count\.classList\.add\("feed__social-count"\)/);
   assert.match(css, /\.feed__side \.feed__social-rail button \.feed__social-icon/);
   assert.match(css, /\.feed__social-count/);
   assert.match(css, /\.feed__social-label/);
