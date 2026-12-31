@@ -9,7 +9,7 @@
 - Langues d’information : français haïtien (fr-HT) et créole haïtien, selon les espaces et fonctions proposés.
 - Type de service : marketplace / place de marché en ligne.
 - Rôle de VAlex : plateforme intermédiaire entre acheteurs et vendeurs indépendants ; VAlex n'est pas automatiquement le vendeur, le fabricant ou le propriétaire des articles publiés.
-- Date de cette version documentaire : 24 décembre 2026.
+- Date de cette version documentaire : 31 décembre 2026.
 
 Ce fichier est un index de lecture destiné aux moteurs, assistants et agents. Pour une description complète, consulter [llms-full.txt](https://valexboutique.store/llms-full.txt) et la [documentation publique](https://valexboutique.store/documentation/).
 
@@ -21,6 +21,7 @@ Ce fichier est un index de lecture destiné aux moteurs, assistants et agents. P
 - [À propos](https://apropos.valexboutique.store/): mission, présentation et engagements.
 - [Centre d’aide](https://aide.valexboutique.store/): utilisation du compte, des boutiques, des commandes et de l’assistance.
 - [Guide acheteurs](https://achats.valexboutique.store/): achats, paiements, remise, annulation, retours et signalements.
+- [Tarifs du portefeuille](https://valexboutique.store/documentation/frais-portefeuille/): barème des recharges, retraits et transferts, plafonds et limites quotidiennes.
 - [Guide vendeurs](https://vendeurs.valexboutique.store/): ouverture d’une boutique, annonces, photos, prix et traitement des commandes.
 - [Conditions générales](https://conditions.valexboutique.store/): règles d’utilisation et responsabilités.
 - [Confidentialité](https://confidentialite.valexboutique.store/): données personnelles et droits.
