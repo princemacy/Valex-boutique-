@@ -1717,7 +1717,7 @@ test("wallet top-up and withdrawal confirmations use server fee quotes and a 75,
   const edge = repoFile("supabase/functions/valex-kobara/index.ts");
   assert.match(wallet, /window\\.sb\\.rpc\\("my_wallet_fee_quote"/);
   assert.match(wallet, /max_topup:75000/);
-  assert.match(wallet, /min= isIn/); // no-op guard for min/max declaration shape
+  assert.match(wallet, /max=isIn\\?Number\\(S\\.lim\\.max\\|\\|75000\\):75000/);
   assert.match(wallet, /Montant payé/);
   assert.match(wallet, /Total débité/);
   assert.match(wallet, /Montant reçu/);
