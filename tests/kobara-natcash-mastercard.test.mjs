@@ -21,7 +21,7 @@ test("NatCash is the default direct order method while VAlex wallet stays availa
   assert.match(checkoutHelper, /valex-checkout-method"\]\[value="natcash"/);
   assert.match(checkoutHelper, /dispatchEvent\(new Event\("change", \{ bubbles: true \}\)\)/);
   assert.match(orders, /import "\.\/checkout-payment-method\.js";/);
-  assert.match(orders, /import "\.\/payment-receipt\.js\?v=20261227-receipt2";/);
+  assert.match(orders, /import "\.\/payment-receipt\.js\?v=20261231-receipt1";/);
 });
 
 test("Kobara order payment opens the official URL returned by the NatCash API", () => {
