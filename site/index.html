@@ -32,7 +32,7 @@
 <link rel="stylesheet" href="/loading-animations.css?v=20261226-skeleton-flow1">
  <link rel="stylesheet" href="/navigation-haitienne.css?v=20261211-1">
 <link rel="stylesheet" href="/video-upload.css?v=20261222-upload-mobile-sticky1">
-<link rel="stylesheet" href="/video-experience.css?v=20261230-video-social-rail-fix1">
+<link rel="stylesheet" href="/video-experience.css?v=20261231-reference1">
 </head>
 <body>
 
@@ -1014,7 +1014,7 @@ function paintNav(){
     ['#/livraison','truck','Livraison',''],['#/paiement','money','Paiement',''],
     ['#/programme-ambassadeur','gift','Ambassadeurs',''],
     ['#/publicite','spark','Publicités',''],
-    ['#/abonnement','crown','Abonnement','']];
+    ['#/abonnement','crown','VAlex Pro','']];
   $('#nav').className='nav';
   $('#nav').innerHTML=
     '<div class="nav__head">'+BRAND()+'<button class="nav__close" id="navX">'+
@@ -1094,7 +1094,8 @@ async function route(){
   const h=(location.hash.replace('#/','')||'');
   const [seg0,a0]=h.split('/'); const seg=seg0.split('?')[0], a=a0;
   pageMeta(h.split('?')[0]);
-  const vendor=VENDOR.includes(seg);
+  // VAlex Pro est publique, mais un vendeur y arrive depuis le menu de sa boutique : il garde ce menu.
+  const vendor=VENDOR.includes(seg)||(seg==='abonnement'&&!!S.user&&!!S.shop&&!S.partnerContext);
   const needsSession = vendor || !BOOT_PUBLIC_ROUTES.has(seg) || (seg==='profil' && a==='me');
   if(needsSession&&!SESSION_READY){
     $('#shell').classList.remove('vendor','feedmode','partner-vendor');
@@ -1128,7 +1129,7 @@ async function route(){
     'produits':()=>a?V.productForm(a==='nouveau'?null:a):V.myProducts(),
     'commandes':V.orders, 'livraison':V.delivery, 'paiement':V.payment,
     'publicite':V.ads,
-    'abonnement':()=>{topbar('public');}, 'parametres':V.settings,
+    'abonnement':()=>{if(!vendor)topbar('public');}, 'parametres':V.settings,
     'videos':()=>V.feed(a), 'boutiques':()=>V.shopsList(), 'commander':()=>V.checkout(), 'merci':()=>V.thanks(),
     'paiement-retour':()=>V.paymentReturn(a,false), 'paiement-annule':()=>V.paymentReturn(a,true),
     'mes-commandes':()=>V.myOrders(), 'commande':()=>V.orderDetail(a),
@@ -1565,6 +1566,19 @@ function supportBadgeClass(status){
   return status==='resolved'||status==='closed'?'badge--draft':status==='in_progress'?'badge--warn':'badge--soon';
 }
 
+/* Le classement serveur ne sert jamais deux fois la même vidéo à une personne.
+   Au démarrage, la page peut être rendue plusieurs fois de suite : ces rendus
+   partagent une seule demande, sinon le dernier recevrait une liste sans vidéo. */
+let feedRankingShared=null;
+function sharedFeedRanking(visitorKey){
+  const key=((S.user&&S.user.id)||'')+'|'+visitorKey,now=Date.now();
+  if(feedRankingShared&&feedRankingShared.key===key&&now-feedRankingShared.at<5000)return feedRankingShared.promise;
+  const promise=Promise.resolve(sb.rpc('feed_get',{p_limit:24,p_types:['video','product'],p_visitor:visitorKey}));
+  feedRankingShared={key,at:now,promise};
+  promise.then(r=>{if(r&&r.error&&feedRankingShared&&feedRankingShared.promise===promise)feedRankingShared=null;},
+    ()=>{if(feedRankingShared&&feedRankingShared.promise===promise)feedRankingShared=null;});
+  return promise;
+}
 const V={
   set(h){
     const v=$('#view'); if(!v)return;
@@ -2322,13 +2336,11 @@ const V={
     const val=myVars.reduce((t,v)=>t+v.price_cents*v.stock,0);
     const {data:free}=await sb.rpc('shop_free_status',{p_shop:S.shop.id});
     const {data:del}=await sb.from('shop_delivery').select('*').eq('shop_id',S.shop.id).maybeSingle();
-    const {data:pay}=await sb.from('shop_payment').select('*').eq('shop_id',S.shop.id).maybeSingle();
     const tasks=[
       {d:!!S.shop.logo_url,t:'Ajouter le logo de la boutique',x:'Une boutique sans image inspire moins confiance.',g:'#/ma-boutique'},
       {d:(ps||[]).length>0,t:'Publier un premier produit',x:'Sans produit, votre page publique est vide.',g:'#/produits/nouveau'},
       {d:(ps||[]).length>=5,t:'Atteindre 5 produits',x:'En dessous de cinq articles, les visiteurs repartent.',g:'#/produits/nouveau'},
-      {d:!!del,t:'Régler vos conditions de livraison',x:'Chaque produit en hérite.',g:'#/livraison'},
-      {d:!!(pay&&(pay.cash_on_delivery||pay.moncash||pay.bank_transfer)),t:'Choisir vos moyens de paiement',x:'Les acheteurs veulent savoir comment payer.',g:'#/paiement'}];
+      {d:!!del,t:'Régler vos conditions de livraison',x:'Chaque produit en hérite.',g:'#/livraison'}];
     const rest=tasks.filter(t=>!t.d).length;
     this.set('<div class="phead enter"><div class="phead__t"><h1>Bonjour '+esc((S.profile||{}).first_name||'')+'</h1>'+
       '<p>'+(rest?'Il reste '+rest+' chose'+(rest>1?'s':'')+' à régler.':'Votre boutique est complète. Faites-la connaître.')+'</p></div>'+
@@ -3344,7 +3356,7 @@ const V={
       '<label class="check"><input type="checkbox" id="dP"'+(v.allows_pickup?' checked':'')+'> <span>J\'accepte aussi le retrait sur place</span></label></div>'+
       '<div class="card__f"><button class="btn btn--pri" id="dS">Enregistrer</button></div></div>'+
       '<div class="card enter" style="margin-top:14px"><div class="card__b">'+
-      '<p class="t-small"><strong style="color:var(--ink)">Important :</strong> VAlex Boutique ne livre pas à votre place et ne touche pas à l\'argent. Vous restez responsable de la remise du colis et de l\'encaissement.</p></div></div>');
+      '<p class="t-small"><strong style="color:var(--ink)">Important :</strong> VAlex Boutique ne livre pas à votre place : vous restez responsable de la remise du colis. Le client paie sur VAlex, jamais au moment de la livraison.</p></div></div>');
     $$('input[name=dm]').forEach(r=>r.onchange=()=>$$('.pick').forEach(x=>x.classList.toggle('on',x.querySelector('input').checked)));
     $('#dS').onclick=async ()=>{
       const r=document.querySelector('input[name=dm]:checked');
@@ -4090,7 +4102,7 @@ Object.assign(V,{
         :Promise.resolve({data:[],error:null});
       if(algorithmFeed){
         const [rankedResult,followRows,creatorRows,recoveryResult]=await Promise.all([
-          sb.rpc('feed_get',{p_limit:24,p_types:['video','product'],p_visitor:visitorKey}),
+          sharedFeedRanking(visitorKey),
           myFollows(),
           myCreatorFollows(),
           recoveryQuery
@@ -4125,7 +4137,9 @@ Object.assign(V,{
         // Si le classement personnalise ne trouve aucun candidat (historique deja vu,
         // rayon local vide ou file de diffusion vide), ne laisse pas le fil bloque sur
         // l'ecran "Publier une video" : recharge les medias publics recents.
-        if(!algorithmRows.length){
+        // Un classement qui ne contient que des articles sans vidéo est traité de la même façon.
+        if(!posts.length&&!products.some(p=>p.video_path&&!p.is_demo)){
+          algorithmRows=[];
           algorithmFeed=false;
           const [fallbackProducts,fallbackPosts]=await Promise.all([
             fetchCatalog({limit:24}),
@@ -4138,7 +4152,8 @@ Object.assign(V,{
           const fallbackRows=Array.isArray(fallbackPosts.data)
             ?fallbackPosts.data
             :(fallbackPosts.data?[fallbackPosts.data]:[]);
-          posts=fallbackRows.filter(p=>!S.user||p.user_id!==S.user.id);
+          const fromOthers=fallbackRows.filter(p=>!S.user||p.user_id!==S.user.id);
+          posts=fromOthers.length?fromOthers:fallbackRows;
           if(pinnedOpenPost&&!posts.some(p=>p.id===pinnedOpenPost.id))posts.unshift(pinnedOpenPost);
         }
       }else{
@@ -9344,7 +9359,7 @@ document.addEventListener('change',e=>{ if(e.target&&e.target.id==='pU'){ const 
 
 /* =========================================================
    PHASE 1l (2/11) — connexion Google/Facebook fiable, plus d'acceptation (24 h pour remettre le colis),
-   relais VAlex (codes, photos, suivi), prix de route, codes partenaires, limite par client
+   relais VAlex (codes, photos, suivi), prix de route, limite par client
    ========================================================= */
 ORDER_LABEL.pending='À remettre par le vendeur'; ORDER_LABEL.confirmed='En préparation';
 const RSTEP={at_origin:'Déposé au relais de départ',in_transit:'En route vers votre relais',at_destination:'Arrivé : à retirer au relais',picked_up:'Retiré'};
@@ -9870,83 +9885,6 @@ V.qg=async function(){
   paintEvents();
   const sel=$('#qgsev'); if(sel)sel.onchange=paintEvents;
   const srch=$('#qgsearch'); if(srch)srch.oninput=paintEvents;
-
-  /* Parrainage : lecture, taux et suspension. Aucun mouvement d'argent
-     n'est déclenché depuis cet écran. Chaque action est journalisée
-     côté serveur (admin_logs). */
-  const refCard=document.createElement('div');
-  refCard.className='card enter'; refCard.id='qgref';
-  body.appendChild(refCard);
-  let ro=null;
-  try{
-    const {data,error}=await sb.rpc('admin_referral_overview');
-    if(error)throw error;
-    ro=data;
-  }catch(err){
-    refCard.innerHTML='<div class="card__h">'+ico('gift',2)+'<h3>Parrainage</h3></div>'+
-      '<div class="card__b"><div class="p47note">'+ico('lock',2)+'<span>Réservé aux administrateurs : '+esc((err&&err.message)||'accès refusé')+'</span></div></div>';
-  }
-  if(ro){
-    const s=ro.stats||{}, attrs=Array.isArray(ro.attributions)?ro.attributions:[];
-    const mLab={active:['Actif','badge--live'],suspended:['Suspendu','badge--warn'],revoked:['Révoqué','badge--out']};
-    refCard.innerHTML='<div class="card__h">'+ico('gift',2)+'<h3>Parrainage</h3>'+
-      '<span class="badge '+(ro.program_active?'badge--live':'badge--warn')+'" style="margin-left:auto">'+(ro.program_active?'Actif':'Suspendu')+'</span></div>'+
-      '<div class="card__b">'+
-        '<div class="kpis kpis--4">'+
-          '<div><b>'+esc(String(s.attributions||0))+'</b><span>Attributions</span></div>'+
-          '<div><b>'+esc(String(s.review||0))+'</b><span>À vérifier</span></div>'+
-          '<div><b>'+esc(money(s.pending_cents||0))+'</b><span>Commissions en attente</span></div>'+
-          '<div><b>'+esc(money(s.platform_expense_cents||0))+'</b><span>Charge VAlex</span></div>'+
-        '</div>'+
-        '<div class="row2" style="margin-top:12px">'+
-          '<div class="field"><label for="qgrefRate">Taux (%)</label>'+
-            '<input type="text" id="qgrefRate" inputmode="decimal" value="'+attr(String(Number(ro.rate_bps||0)/100))+'">'+
-            '<div class="hint">Entre 0,01 et 10 %. Les commissions déjà créées gardent leur taux.</div></div>'+
-          '<div class="field" style="display:flex;align-items:flex-end"><button class="btn btn--pri btn--wide" id="qgrefRateGo">Enregistrer le taux</button></div>'+
-        '</div>'+
-        '<div class="qgacts" style="margin-top:6px"><button class="btn btn--ghost btn--sm" id="qgrefProg">'+
-          ico('shield')+(ro.program_active?'Suspendre le programme':'Réactiver le programme')+'</button></div>'+
-        (attrs.length?'<div class="qglist" style="margin-top:12px">'+attrs.map(a=>{
-          const L=mLab[a.status]||[a.status,'badge--draft'];
-          const names=esc(a.referrer_name||'Compte')+' → '+esc(a.owner_name||'Compte');
-          return '<div class="qgrow"><span class="qgrow__l"><span><b>'+esc(a.shop_name||'Boutique')+'</b><em>'+names+'</em></span></span>'+
-            (a.risk_level==='review'?'<span class="badge badge--warn">À vérifier</span>':'')+
-            '<span class="badge '+L[1]+'">'+esc(L[0])+'</span>'+
-            (a.status!=='revoked'?'<button class="btn btn--ghost btn--sm" data-refshop="'+attr(a.shop_id)+'" data-refnext="'+(a.status==='active'?'suspended':'active')+'">'+(a.status==='active'?'Suspendre':'Réactiver')+'</button>':'')+
-            '</div>';
-        }).join('')+'</div>':'<div class="p47note" style="margin-top:12px">'+ico('alert',2)+'<span>Aucune attribution de parrainage pour l\'instant.</span></div>')+
-      '</div>';
-
-    const rateGo=$('#qgrefRateGo');
-    if(rateGo)rateGo.onclick=async()=>{
-      const raw=String(($('#qgrefRate')||{}).value||'').replace(',','.');
-      const pct=Number(raw);
-      if(!Number.isFinite(pct)||pct<0.01||pct>10)return toast('Entrez un taux entre 0,01 et 10 %.');
-      busy('#qgrefRateGo',true,'…');
-      try{ await sb.rpc('admin_referral_rate',{p_bps:Math.round(pct*100)}); toast('Taux enregistré.'); V.qg(); }
-      catch(err){ busy('#qgrefRateGo',false); toast((err&&err.message)||'Taux refusé.'); }
-    };
-    const prog=$('#qgrefProg');
-    if(prog)prog.onclick=async()=>{
-      const ok=await ask({title:ro.program_active?'Suspendre le parrainage ?':'Réactiver le parrainage ?',
-        body:'<p>'+(ro.program_active?'Aucun nouveau parrain ne sera accepté. Les commissions déjà acquises restent payées.':'Les nouveaux vendeurs pourront de nouveau saisir un code.')+'</p>',
-        ok:ro.program_active?'Suspendre':'Réactiver',danger:ro.program_active});
-      if(!ok)return;
-      busy(prog,true,'…');
-      try{ await sb.rpc('admin_referral_program',{p_active:!ro.program_active}); toast('Programme mis à jour.'); V.qg(); }
-      catch(err){ busy(prog,false); toast((err&&err.message)||'Action refusée.'); }
-    };
-    $$('[data-refshop]').forEach(b=>b.onclick=async()=>{
-      const next=b.dataset.refnext;
-      const ok=await ask({title:next==='suspended'?'Suspendre cette attribution ?':'Réactiver cette attribution ?',
-        body:'<p>'+(next==='suspended'?'Aucune nouvelle commission ne sera créée pour cette boutique. L\'historique reste intact.':'Les prochaines ventes livrées de cette boutique produiront de nouveau une commission.')+'</p>',
-        ok:next==='suspended'?'Suspendre':'Réactiver',danger:next==='suspended'});
-      if(!ok)return;
-      busy(b,true,'…');
-      try{ await sb.rpc('admin_referral_set_status',{p_shop:b.dataset.refshop,p_status:next,p_note:'QG'}); toast('Attribution mise à jour.'); V.qg(); }
-      catch(err){ busy(b,false); toast((err&&err.message)||'Action refusée.'); }
-    });
-  }
 };
 
 /* Entree discrete vers le QG : ajoutee seulement si le serveur confirme
@@ -11446,7 +11384,6 @@ const wiz={
         : ['perso','boutique','compte','fin']; },
   open(role){
     this.role=role||'seller'; this.step=1; this.dir=1;
-    try{ this.d.shop.ref=LS.get('valex_ref','')||''; }catch(_){ }
     if(role==='shop-only'&&S.profile){
       this.d.user={firstName:S.profile.first_name,lastName:S.profile.last_name,age:S.profile.age,ageNeedsConfirm:S.profile.age==null,
         phone:S.profile.phone||'',department:S.profile.department||'',username:S.profile.username||''};
@@ -11738,7 +11675,7 @@ const wiz={
         }
       }
       if(role==='seller'||this.role==='shop-only'){
-        /* La boutique et l'attribution de parrainage sont creees par le
+        /* La boutique est creee par le
            serveur dans la meme transaction. Le navigateur ne fabrique
            jamais l'attribution et ne peut pas la modifier ensuite. */
         const {data:shopRes,error}=await sb.rpc('create_shop',{
@@ -11747,9 +11684,6 @@ const wiz={
           p_city:d.shop.city, p_phone:d.shop.phone,
           p_logo_url:null, p_referral_code:null});
         if(error)throw error;
-        this.refError=(shopRes&&shopRes.referral_error)||'';
-        this.refOk=!!(shopRes&&shopRes.referral_attached);
-        try{LS.set('valex_ref','');}catch(_){}
         await loadSession();
         if(d.shop.logoFile&&S.shop&&S.shop.id){
           try{
@@ -11787,8 +11721,6 @@ const wiz={
       <p class="t-sub" style="margin-top:8px;max-width:36ch;margin-left:auto;margin-right:auto">
         ${buyer?'Votre compte est prêt. Parcourez les rayons et remplissez votre panier.'
                :"VAlex AI analyse automatiquement votre boutique. La décision est normalement prise en moins de 12 h. Si le dossier est ambigu ou si un service rencontre un incident, il reste privé et passe au QG. Vous pouvez déjà préparer vos produits."}</p>
-      ${!buyer&&this.refOk?'<div class="p47note ok" style="margin-top:12px;text-align:left">'+ico('check',2)+'<span>Votre parrain a bien été enregistré. Il touchera sa commission après vos livraisons confirmées.</span></div>':''}
-      ${!buyer&&this.refError?'<div class="p47note warn" style="margin-top:12px;text-align:left">'+ico('alert',2)+'<span>'+esc(this.refError)+' Votre boutique est bien créée, sans parrain.</span></div>':''}
       <div class="btn-row" style="justify-content:center;margin-top:20px">
         <button class="btn btn--mango" id="fin">${buyer?'Découvrir les articles':'Ajouter mon premier produit'}</button></div></div>`;},
   b_fin(){ $('#fin').onclick=()=>{const b=this.role==='buyer'; this.close(); go(b?(S.cart.length?'#/panier':'#/'):'#/produits/nouveau');}; }
@@ -12603,14 +12535,14 @@ window.VAlexVideoApp = Object.freeze({
 <script type="module" src="/ad-moderation.js"></script>
 <script type="module" src="/disputes.js"></script>
 <script type="module" src="/notification-prefs.js?v=20261219-email-preferences1"></script>
-<script type="module" src="/locale.js?v=20261230-wallet-checkout1"></script>
+<script type="module" src="/locale.js?v=20261231-seller-kreyol1"></script>
 <script type="module" src="/account-programs.js?v=20261226-access-manager1"></script>
 <script type="module" src="/account-security.js?v=20261207-fix1"></script>
 <script type="module" src="/account-wallet.js?v=20261219-two-balances"></script>
 <script type="module" src="/partner-dashboard.js?v=20261219-session-guard1"></script>
 <script type="module" src="/support.js"></script>
 <script type="module" src="/agent.js?v=20261224-clavier"></script>
-<script type="module" src="/shop-create-validation.js?v=20261217-shop-errors1"></script>
+<script type="module" src="/shop-create-validation.js?v=20261231-shop-errors2"></script>
 
 <script type="module" src="/pwa.js?v=20261220-install-dismiss1"></script>
 <script type="module" src="/push.js?v=20261214-subscription-recovery1"></script>
@@ -12619,6 +12551,6 @@ window.VAlexVideoApp = Object.freeze({
 
  <script src="/navigation-haitienne.js?v=20261211-1" defer></script>
 <script src="/chat-viewport.js?v=20261224-chat-keyboard2" defer></script>
-<script src="/video-experience.js?v=20261230-boutique-videos1" defer></script>
+<script src="/video-experience.js?v=20261231-reference1" defer></script>
 </body>
 </html>

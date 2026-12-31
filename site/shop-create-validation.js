@@ -156,25 +156,6 @@
       });
     }
 
-    const referral = card.querySelector("#f_ref");
-    if (referral) {
-      const value = String(referral.value || "").trim().toUpperCase();
-      const valid = value === "" || /^[A-HJ-NP-Z2-9]{8}$/.test(value);
-      markField(
-        referral,
-        valid,
-        "Le code doit contenir 8 caractères autorisés, sans I, O, 0 ni 1."
-      );
-      if (!valid) {
-        issues.push({
-          label: "Code de parrainage",
-          message: "Saisissez 8 lettres ou chiffres autorisés, ou laissez ce champ vide.",
-          element: referral,
-        });
-        if (!firstInvalid) firstInvalid = referral;
-      }
-    }
-
     return { issues, firstInvalid };
   }
 
