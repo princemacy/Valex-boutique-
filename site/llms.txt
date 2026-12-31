@@ -21,7 +21,7 @@ Ce fichier est un index de lecture destiné aux moteurs, assistants et agents. P
 - [À propos](https://apropos.valexboutique.store/): mission, présentation et engagements.
 - [Centre d’aide](https://aide.valexboutique.store/): utilisation du compte, des boutiques, des commandes et de l’assistance.
 - [Guide acheteurs](https://achats.valexboutique.store/): achats, paiements, remise, annulation, retours et signalements.
-- [Tarifs du portefeuille](https://valexboutique.store/documentation/frais-portefeuille/): barème des recharges, retraits et transferts, plafonds et limites quotidiennes.
+- Tarifs du portefeuille : pas encore publiés (page prévue : https://valexboutique.store/documentation/frais-portefeuille/). Le montant payé et le montant reçu s’affichent avant confirmation.
 - [Guide vendeurs](https://vendeurs.valexboutique.store/): ouverture d’une boutique, annonces, photos, prix et traitement des commandes.
 - [Conditions générales](https://conditions.valexboutique.store/): règles d’utilisation et responsabilités.
 - [Confidentialité](https://confidentialite.valexboutique.store/): données personnelles et droits.
