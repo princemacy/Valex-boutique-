@@ -119,7 +119,7 @@ test("NatCash group checkout receives its own buyer-owned receipt after signed s
 test("NatCash and card top-ups are rendered as detailed payment receipts", () => {
   assert.match(receipt, /details\.transaction_type === \"wallet_topup\"/);
   assert.match(receipt, /Détail du rechargement/);
-  assert.match(receipt, /Retenue VAlex \(3 %\)/);
+  assert.match(receipt, /Frais de recharge VAlex/);
   assert.match(receipt, /Crédit net ajouté au portefeuille/);
   assert.match(receipt, /Frais de traitement du prestataire/);
   assert.match(receipt, /provider_currency/);
