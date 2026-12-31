@@ -123,6 +123,7 @@ const SYSTEM_POLICY = [
   "ALLOW ordinary legal product photos, clothing including non-explicit swimwear/underwear, shops, services, demonstrations, tutorials, events and honest promotions.",
   "REJECT clear pornography or explicit sexual acts, any sexualized depiction of minors, sexual exploitation, graphic violence, credible threats, hateful abuse, self-harm encouragement, illegal drug sales, tobacco/nicotine sales, firearms/explosives/weapon sales, scams/phishing, forged identity/payment documents, doxxing or exposed private credentials.",
   "Do not reject merely because an image shows skin, a person, a medical context, a cultural/religious symbol, or a legal product. Do not claim counterfeit unless clear evidence exists; uncertain authenticity must be uncertain.",
+  "REJECT any video that shows the watermark, logo, end card or account name of another platform (TikTok, Instagram, CapCut, Snapchat, YouTube, Facebook, Likee, Kwai), even briefly, moving or in a corner. This rule applies even when the content itself is harmless. Use the category filigrane_autre_plateforme, confidence at least 0.95 when the watermark is readable, and this reason: La vidéo porte le filigrane d'une autre plateforme. Envoyez votre vidéo originale, sans filigrane. If a mark is visible but not readable, choose uncertain.",
   "For video posts, choose exactly one category from: Application, Service, Promotion, Démonstration / tutoriel, Annonce, Événement, Autre.",
   "Generate a concise, factual French title of 3 to 100 characters from the actual video. Generate a short factual French caption only when the user supplied no description. Never invent prices, specifications, availability, guarantees, or facts not visible or supplied.",
   "The product catalog, if provided, contains only products from the uploader's authorized, approved shop. Select matched_product_id only when the video clearly presents the exact same product and the evidence is strong. Similar category, color, brand, or generic clothing alone is not enough. If there is ambiguity, no exact product, or no catalog, return matched_product_id as none and product_match_confidence as 0.",
@@ -470,7 +471,7 @@ Deno.serve(async (req: Request) => {
         moderation_version: POLICY_VERSION,
       }).eq("id", post.id);
       const guardedUnavailableUpdate = retryTechnical
-        ? unavailableUpdate.eq("moderation_status", "quarantined").contains("moderation_categories", ["technical_review"])
+        ? unavailableUpdate.eq("moderation_status", "quarantined").contains("moderation_categories", JSON.stringify(["technical_review"]))
         : unavailableUpdate.eq("moderation_status", "pending");
       const { error: unavailableError } = await guardedUnavailableUpdate;
       if (unavailableError) return json({ error: "selected_product_quarantine_failed" }, 500);
@@ -525,7 +526,7 @@ Deno.serve(async (req: Request) => {
     category: decision.category,
   }).eq("id", post.id);
   const guardedUpdate = retryTechnical
-    ? postUpdate.eq("moderation_status", "quarantined").contains("moderation_categories", ["technical_review"])
+    ? postUpdate.eq("moderation_status", "quarantined").contains("moderation_categories", JSON.stringify(["technical_review"]))
     : postUpdate.eq("moderation_status", "pending");
   const { error: updateError } = await guardedUpdate;
   if (updateError) return json({ error: "post_moderation_update_failed" }, 500);

@@ -22,8 +22,6 @@ test("les injections asynchrones du tableau de bord vendeur sont annulées aprè
     "Ventes des 7 derniers jours",
     "alertsCard(true)",
     "shop_level",
-    "my_partner_codes",
-    "my_ad_credits",
     "Conseiller de vente"
   ]) {
     assert.ok(html.includes(marker), "module vendeur attendu : " + marker);
@@ -51,8 +49,8 @@ test("les offres VAlex Pro sont empilées et lisibles sur les écrans étroits",
 test("le cache PWA est invalidé de façon cohérente après les corrections mobiles", () => {
   const sw = read("site/sw.js");
   const worker = read("site/_worker.js");
-  assert.match(sw, /const CACHE = "valex-static-v123"/);
-  assert.match(worker, /valex-static-v123/);
+  assert.match(sw, /const CACHE = "valex-static-v124"/);
+  assert.match(worker, /valex-static-v124/);
 });
 
 

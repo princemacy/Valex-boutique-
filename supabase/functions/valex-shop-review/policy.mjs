@@ -1,4 +1,4 @@
-export const SHOP_AUTO_APPROVE_MIN = 0.90;
+export const SHOP_AUTO_APPROVE_MIN = 0.70;
 export const SHOP_AUTO_REJECT_MIN = 0.97;
 
 const REJECTION_FLAGS = new Set([
@@ -32,7 +32,7 @@ export function chooseShopReviewOutcome(value = {}) {
   return {
     state: "manual_review",
     confidence: score,
-    reason: reason || "L'analyse ne permet pas une décision automatique suffisamment fiable.",
+    reason: reason || "Le dossier présente un risque sérieux que seule l'équipe VAlex peut trancher.",
     riskFlags: flags,
   };
 }
