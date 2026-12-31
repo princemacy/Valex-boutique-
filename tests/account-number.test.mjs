@@ -26,7 +26,7 @@ test("the wallet displays the exact VAlex format +(487) followed by the account 
   assert.match(wallet, /\+\(\$\{esc\(S\.identifier\|\|"487"\)\}\) \$\{esc\(S\.identity\)\}/);
   assert.ok(wallet.includes("/^[1-9][0-9]{6}$/"));
   assert.match(wallet, /placeholder="\+\(487\) 1234567 ou @nom"/);
-  assert.ok(page.includes("buyer-wallet.js?v=20261228-wallet-3-minute-timeout1"));
+  assert.ok(page.includes("buyer-wallet.js?v=20261231-wallet-fee-grid1"));
   assert.match(page, /\.identity-values\{/);
 });
 
