@@ -768,7 +768,7 @@ async function walletWithdrawCreate(req:Request,b:Record<string,unknown>,userId:
   // Kobara retient 5 % du montant envoyé. VAlex grossit le transfert
   // pour que le net après cette retenue corresponde au montant demandé.
   const requestedAmountCents=Number(record.amount_cents);
-  const providerAmountCents=Math.ceil(requestedAmountCents/0.95);
+  const providerAmountCents=Math.round(requestedAmountCents/0.95);
   if(!Number.isSafeInteger(providerAmountCents)||providerAmountCents<requestedAmountCents)
     return out({error:"Impossible de calculer le montant du retrait. Aucun nouvel envoi n’a été effectué."},503,origin);
   const requestBody={
