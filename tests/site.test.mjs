@@ -2831,3 +2831,11 @@ test("l’animation de connexion est déclenchée après la restauration de la s
   assert.ok(googleStart >= 0 && googleEnd > googleStart);
   assert.ok(googleLogin.indexOf("await loadSession()") < googleLogin.indexOf("await playVloginSuccess()"));
 });
+
+test("wallet and influencer RLS policies use statement-scoped auth.uid()",()=>{
+ const migration=repoFile("supabase/migrations/20261210014500_optimize_rls_auth_uid_initplans.sql");
+ for(const policy of ["buyer_wallet_topups_read_own","buyer_wallet_transactions_read_own","buyer_wallet_transfers_read_participant","buyer reads own withdrawal requests","buyer_wallet_read_own","participations_read","challenges_read","tiktok_account_read"]) assert.ok(migration.includes(policy),policy);
+ assert.ok(migration.includes("(SELECT auth.uid())"));
+ const executableSql=migration.replace(/--.*$/gm,"");
+ assert.ok(!/\bauth\.uid\s*\(/i.test(executableSql.replaceAll("(SELECT auth.uid())","")));
+});
