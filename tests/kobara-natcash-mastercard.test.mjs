@@ -219,9 +219,9 @@ test("uncertain wallet top-ups remain recoverable until a signed provider event"
   assert.match(walletHtml,/buyer-wallet\.js\?v=20261231-wallet-fee-grid1/);
 });
 test("receipt and checkout modules are in the new PWA and Cloudflare Worker cache", () => {
-  assert.match(sw, /valex-static-v124/);
+  assert.match(sw, /valex-static-v125/);
   assert.match(sw, /\/checkout-payment-method\.js/);
   assert.match(sw, /\/payment-receipt\.js/);
-  assert.match(worker, /valex-static-v124/);
+  assert.match(worker, /valex-static-v125/);
   assert.match(worker, /checkout-payment-method\.js/);
 });

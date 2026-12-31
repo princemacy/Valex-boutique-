@@ -73,12 +73,12 @@ test("new video assets are linked and included in the new PWA cache", () => {
   const html = read("site/index.html");
   const sw = read("site/sw.js");
   const worker = read("site/_worker.js");
-  assert.match(html, /video-experience\.js\?v=20261230-boutique-videos1/);
-  assert.match(html, /video-experience\.css\?v=20261230-video-social-rail-fix1/);
-  assert.match(sw, /valex-static-v124/);
-  assert.match(sw, /video-experience\.js\?v=20261230-boutique-videos1/);
-  assert.match(worker, /valex-static-v124/);
-  assert.match(worker, /video-experience\.css\?v=20261230-video-social-rail-fix1/);
+  assert.match(html, /video-experience\.js\?v=20261231-reference1/);
+  assert.match(html, /video-experience\.css\?v=20261231-reference1/);
+  assert.match(sw, /valex-static-v125/);
+  assert.match(sw, /video-experience\.js\?v=20261231-reference1/);
+  assert.match(worker, /valex-static-v125/);
+  assert.match(worker, /video-experience\.css\?v=20261231-reference1/);
 });
 
 test("the profile entry always opens the published-video tab, while other categories keep their own route", () => {
@@ -176,7 +176,7 @@ test("la reprise vidéo vérifie le stockage privé et réutilise la même publi
   assert.match(uploader, /VAlexVideoDraftStore\.remove\(String\(id\)\)/);
   assert.match(js, /retryVideoPost/);
   assert.match(js, /Choisir le fichier original/);
-  assert.match(html, /video-experience\.js\?v=20261230-boutique-videos1/);
+  assert.match(html, /video-experience\.js\?v=20261231-reference1/);
 });
 
 test("les notes de modération sont échappées et la reprise est limitée au contrôle technique", () => {
@@ -217,7 +217,7 @@ test("the authenticated For You feed falls back to recent published videos when 
   const end = html.indexOf("\n  },\n", start);
   const feed = html.slice(start, end > start ? end : undefined);
   assert.match(feed, /let algorithmFeed=viewMode==='pour'&&tab==='pour'/);
-  const fallback = feed.indexOf("if(!algorithmRows.length)");
+  const fallback = feed.indexOf("if(!posts.length&&!products.some(p=>p.video_path&&!p.is_demo))");
   assert.ok(fallback > 0, "empty personalized feed must trigger fallback");
   const fallbackCode = feed.slice(fallback, fallback + 1800);
   assert.match(fallbackCode, /algorithmFeed=false/);

@@ -215,7 +215,6 @@ const FRENCH_TO_HT = {
   "Influenceur":"Enfliyansè",
   "Ambassadeur / partenaire":"Anbasadè / patnè",
   "Création de contenu et collaborations":"Kreyasyon kontni ak kolaborasyon",
-  "Parrainage et accompagnement de boutiques":"Parennaj ak akonpayman boutik",
   "Au moins un département desservi":"Omwen yon depatman ou sèvi",
   "Laissez les autres champs vides si vous ne livrez pas; 0 signifie gratuit.":"Kite lòt chan yo vid si ou pa livre; 0 vle di gratis.",
   "Indiquez seulement les départements que vous desservez. Laissez un champ vide si vous ne livrez pas dans ce département; mettez 0 si la livraison est gratuite. Si vous ne livrez jamais, choisissez « retrait seulement » plus haut.":"Endike sèlman depatman ou sèvi yo. Kite yon chan vid si ou pa livre nan depatman sa a; mete 0 si livrezon an gratis. Si ou pa livre ditou, chwazi « vin pran sou plas sèlman » anlè a.",
@@ -377,6 +376,97 @@ Object.assign(FRENCH_TO_HT, {
   "Photos du produit":"Foto pwodwi a"
 });
 
+/* Tableau de bord vendeur, menu de la boutique et page Compte. */
+Object.assign(FRENCH_TO_HT, {
+  "Mon profil": "Pwofil mwen",
+  "Déconnexion": "Dekonekte",
+  "Commandes": "Kòmand",
+  "Faites venir vos clients": "Fè kliyan ou yo vini",
+  "Partagez le lien de votre boutique dans votre statut WhatsApp, votre bio Instagram ou TikTok.": "Pataje lyen boutik ou nan estati WhatsApp ou, nan pwofil Instagram ou oswa TikTok ou.",
+  "Partager ma boutique": "Pataje boutik mwen",
+  "Ajouter un produit": "Ajoute yon pwodwi",
+  "Votre boutique est complète. Faites-la connaître.": "Boutik ou konplè. Fè moun konnen l.",
+  "Produits enregistrés": "Pwodwi anrejistre",
+  "Visibles par les clients": "Kliyan yo ka wè yo",
+  "En rupture": "Pa gen ankò",
+  "Valeur du stock": "Valè estòk la",
+  "Mise en route": "Pou kòmanse",
+  "Ajouter le logo de la boutique": "Ajoute logo boutik la",
+  "Une boutique sans image inspire moins confiance.": "Yon boutik san imaj bay mwens konfyans.",
+  "Publier un premier produit": "Pibliye premye pwodwi ou",
+  "Sans produit, votre page publique est vide.": "San pwodwi, paj piblik ou vid.",
+  "Atteindre 5 produits": "Rive nan 5 pwodwi",
+  "En dessous de cinq articles, les visiteurs repartent.": "Lè gen mwens pase senk atik, vizitè yo ale.",
+  "Régler vos conditions de livraison": "Regle kondisyon livrezon ou yo",
+  "Chaque produit en hérite.": "Yo aplike sou chak pwodwi.",
+  "Page publique :": "Paj piblik :",
+  "Voir ma boutique comme un client": "Gade boutik mwen tankou yon kliyan",
+  "Ventes des 7 derniers jours": "Lavant 7 dènye jou yo",
+  "Tout voir": "Gade tout",
+  "Conseiller de vente": "Konseye lavant",
+  "Demander au conseiller": "Mande konseye a",
+  "Fais le point sur ma boutique": "Fè yon ti rale sou boutik mwen",
+  "Pourquoi je ne vends pas ?": "Poukisa mwen pa vann?",
+  "Quels produits mettre en avant ?": "Ki pwodwi pou m mete devan?",
+  "Obtenez le badge « Vérifiée par VAlex »": "Jwenn badj « Verifye pa VAlex » la",
+  "Complétez votre profil": "Ranpli pwofil ou",
+  "Ajoutez votre adresse pour commander plus vite.": "Ajoute adrès ou pou kòmande pi vit.",
+  "Vos conversations avec les vendeurs": "Konvèsasyon ou ak vandè yo",
+  "Produits et commandes": "Pwodwi ak kòmand",
+  "Mon portefeuille": "Bous mwen",
+  "Soldes et historique": "Balans ak istwa",
+  "Informations et paramètres": "Enfòmasyon ak paramèt",
+  "Mes vidéos": "Videyo mwen yo",
+  "Vos publications vidéo": "Videyo ou pibliye yo",
+  "Vidéos enregistrées": "Videyo anrejistre",
+  "Retrouver les vidéos gardées": "Jwenn videyo ou te sere yo",
+  "Mes remboursements": "Ranbousman mwen yo",
+  "Suivre l'état de mes demandes": "Swiv kote demann mwen yo ye",
+  "Assistance": "Asistans",
+  "Suivre mes demandes": "Swiv demann mwen yo",
+  "Espace Ambassadeur": "Espas Anbasadè",
+  "Votre tableau de bord et vos collaborations VAlex": "Tablo ou ak kolaborasyon VAlex ou yo",
+  "Sécurité du compte": "Sekirite kont lan",
+  "Mot de passe et accès": "Modpas ak aksè",
+  "Payer la commande de quelqu'un": "Peye kòmand yon lòt moun",
+  "Avec le code à 8 chiffres qu'il vous a envoyé.": "Ak kòd 8 chif li te voye ba ou a.",
+  "1er mois gratuit après validation": "Premye mwa a gratis apre validasyon",
+  "Aucune vidéo pour le moment": "Pa gen videyo pou kounye a",
+  "Se connecter pour publier": "Konekte pou pibliye",
+  "Publiez une vidéo de produit ou une publication libre pour présenter une application, un service, une promotion ou un tutoriel.": "Pibliye yon videyo pwodwi oswa yon piblikasyon lib pou prezante yon aplikasyon, yon sèvis, yon pwomosyon oswa yon leson.",
+  "Votre catalogue est vide.": "Katalòg ou vid.",
+  "Rien à vendre pour l'instant": "Pa gen anyen pou vann pou kounye a",
+  "Créer mon premier produit": "Kreye premye pwodwi mwen",
+  "Acceptez la commande, puis livrez-la vous-même ou préparez-la pour le retrait sur place.": "Aksepte kòmand lan, epi livre l ou menm oswa prepare l pou kliyan an vin pran l.",
+  "Ce qui marche dans votre boutique, jour par jour.": "Sa k ap mache nan boutik ou, jou apre jou.",
+  "Exporter Excel": "Ekspòte Excel",
+  "7 jours": "7 jou",
+  "30 jours": "30 jou",
+  "90 jours": "90 jou",
+  "Ces informations apparaissent en haut de votre page publique.": "Enfòmasyon sa yo parèt anlè paj piblik ou.",
+  "VAlex Boutique ne livre pas à votre place : vous restez responsable de la remise du colis. Le client paie sur VAlex, jamais au moment de la livraison.": "VAlex Boutique pa livre nan plas ou: se ou ki responsab remèt pake a. Kliyan an peye sou VAlex, jamè nan moman livrezon an."
+});
+
+/* Phrases qui contiennent un nombre, un nom ou une date. */
+const HT_MONTHS = {janvier:"janvye",février:"fevriye",mars:"mas",avril:"avril",mai:"me",juin:"jen",juillet:"jiyè",août:"out",septembre:"septanm",octobre:"oktòb",novembre:"novanm",décembre:"desanm"};
+const HT_PATTERNS = [
+  [/^Bonjour (.+)$/, (m) => "Bonjou " + m[1]],
+  [/^Il reste (\d+) choses? à régler\.$/, (m) => "Rete " + m[1] + " bagay pou regle."],
+  [/^(\d+) sur (\d+)$/, (m) => m[1] + " sou " + m[2]],
+  [/^Gratuit jusqu'au (\d+)(?:er)? (\S+) (\d{4}) inclus$/, (m) => "Gratis jiska " + m[1] + " " + (HT_MONTHS[m[2]] || m[2]) + " " + m[3]],
+  [/^Il reste (\d+) jours\. Aucune carte demandée, aucun prélèvement automatique\. Aucune commission sur vos ventes\.$/, (m) => "Rete " + m[1] + " jou. Nou pa mande kat, nou pa pran lajan otomatikman. Pa gen komisyon sou lavant ou."]
+];
+function translatePattern(value) {
+  const text = String(value == null ? "" : value).replace(/\s+/g, " ").trim();
+  if (!text || text.length > 160) return null;
+  for (const [pattern, build] of HT_PATTERNS) {
+    const match = text.match(pattern);
+    if (match) return build(match);
+  }
+  return null;
+}
+
+
 const KEY = "valex_language_preference";
 let language = "ht";
 try {
@@ -410,7 +500,7 @@ function translateText(textNode) {
     base = current;
     originalText.set(textNode, base);
   }
-  const translated = language === "ht" ? dictionary.get(normalize(base)) : null;
+  const translated = language === "ht" ? (dictionary.get(normalize(base)) || translatePattern(base)) : null;
   const next = translated ? preserveWhitespace(base, translated) : base;
   if (current !== next) textNode.nodeValue = next;
   lastText.set(textNode, next);

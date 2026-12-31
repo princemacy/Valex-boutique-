@@ -258,6 +258,7 @@ const api = {
   reviewActionLabel,
   summarizeMedia,
   canPreview,
+  validateReview,
 };
 
 if (typeof window !== "undefined") {

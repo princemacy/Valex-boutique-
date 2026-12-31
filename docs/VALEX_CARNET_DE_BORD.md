@@ -1450,3 +1450,13 @@ Cette note remplace les limites d'activation indiquées dans la note de portage 
 - Deuxième tentative sur le commit `46ca618e2e95dc6f3e734c0e38adb28171c5b5e6` : workflows `Chat V2 isolated PostgreSQL`, `VAlex Worker UI smoke tests`, `AI quota isolated PostgreSQL` et `Partner migration isolated SQL` échouent à nouveau sans étapes. Le job Worker UI `validate` échoue et son job Chromium est ignoré. La tentative `Verify` est encore en file d'attente au moment du contrôle. Les journaux du job Worker UI renvoient `BlobNotFound` ; aucune étape de test n'est donc prouvée.
 - **Conclusion de validation :** les tests de régression sont présents dans le dépôt, mais les suites n'ont pas été exécutées par ces jobs. Aucun résultat vert n'est revendiqué. Ne pas fusionner ni déployer tant que les runners GitHub ne lancent pas réellement les étapes et que les workflows requis ne passent pas.
 - Aucun paiement réel, aucune écriture ou modification Supabase, aucune migration ni publication d'Edge Function ; aucun déploiement Cloudflare et aucune fusion.
+
+
+## 31 décembre 2026 (soir) — vidéo, menu vendeur, fin du parrainage
+
+- **Vidéo :** `video-experience.js` avait changé (#510) sans changer d'adresse ; des téléphones gardaient l'ancien affichage. Nouvelle version `20261231-reference1`, cache PWA `v125`.
+- **Fil vide :** au démarrage, plusieurs rendus appelaient `feed_get`, qui ne sert jamais deux fois une vidéo. Le dernier rendu recevait seulement des articles et affichait « Aucune vidéo ». Une seule demande est partagée et le repli couvre ce cas.
+- **VAlex Pro :** le vendeur garde le menu de sa boutique.
+- **Supprimé de l'interface :** parrainage, codes partenaires, partenaire vendeur à 5 %, bloc parrainage du QG. Les tables Supabase ne sont pas touchées.
+- **Repris de `corrections-audit` (affichage seulement) :** remboursements, publicités de l'équipe, modération, préférences de notifications, fiche produit en triple, gratuité au 31 janvier 2027. Le paiement et la migration SQL n'ont pas été repris.
+- **Langue :** tableau de bord vendeur, menu et Compte traduits en kreyòl.
