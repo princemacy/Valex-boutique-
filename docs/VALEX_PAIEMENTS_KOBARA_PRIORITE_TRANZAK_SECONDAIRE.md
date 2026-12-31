@@ -28,7 +28,7 @@ Une fermeture du navigateur ou un retour sur la page de succès ne constitue jam
 ## 3. Parcours de recharge Mastercard
 
 1. Le client choisit un montant en GDS dans son portefeuille VAlex.
-2. VAlex calcule et affiche la retenue VAlex de **3 %**, le montant payé et le crédit net.
+2. VAlex calcule le devis à partir de la grille tarifaire et du cumul journalier applicable, puis affiche le montant payé et le crédit net avant confirmation.
 3. Le serveur crée une recharge idempotente chez Kobara avec `provider: "card"`.
 4. Le serveur crée une session carte liée à ce paiement et à l'origine HTTPS autorisée du site.
 5. Le navigateur ouvre le SDK/modale sécurisée Kobara. Les données de carte sont saisies uniquement dans l'interface sécurisée du prestataire.
@@ -50,21 +50,35 @@ Le reçu de recharge détaille le montant payé, la retenue VAlex, le crédit ne
 
 ## 5. Frais VAlex et frais du prestataire
 
-Le barème VAlex existant reste inchangé :
+Le barème de référence du portefeuille est piloté par la table `public.fee_grid` et le RPC `my_wallet_fee_quote`. Les taux de référence sont :
 
-| Opération | Frais VAlex |
-|---|---:|
-| Recharge du portefeuille acheteur | 3 % |
-| Transfert interne | 3,5 % |
-| Retrait du portefeuille acheteur | 5 % |
+| Montant en GDS | Recharge | Retrait |
+|---|---:|---:|
+| Moins de 250 | Gratuit* | Gratuit* |
+| 250 à 999 | 2,6 % | 3 % |
+| 1 000 à 2 499 | 3,1 % | 3,6 % |
+| 2 500 à 4 999 | 3,5 % | 5 % |
+| 5 000 à 9 999 | 3,9 % | 5,5 % |
+| 10 000 à 24 999 | 4,5 % | 5,75 % |
+| 25 000 à 49 999 | 5 % | 6,3 % |
+| 50 000 à 75 000 | 6,5 % | 7,5 % |
 
-Les frais de traitement Kobara sont distincts des frais VAlex. Les sources publiques consultées le 28 décembre 2026 ne donnent pas toutes le même frais fixe carte : [docs.kobara.app/pricing](https://docs.kobara.app/pricing) affiche **3,5 % + 1 USD**, tandis que [kobara.app/pricing](https://kobara.app/pricing) et les [conditions Kobara](https://pay.kobara.app/terms) indiquent **3,5 % + 0,70 USD**. Le guide d'intégration carte renvoie au tarif du compte marchand. Le tarif contractuel et le tableau de bord du compte VAlex doivent donc faire foi. Les pages publiques affichent 3,9 % pour MonCash et NatCash.
+* Les dix premières recharges et demandes de retrait cumulées de moins de 250 GDS par jour sont gratuites ; au-delà, les frais de cette tranche sont plafonnés à 5 GDS par opération.
 
-**Contrôle de rentabilité obligatoire avant activation carte :** le barème VAlex de recharge est de 3 %, inférieur au taux carte public de 3,5 %, auquel s'ajoute un frais fixe USD. Pour une opération de 100 USD, les deux versions publiques impliquent un frais Kobara de 4,20 à 4,50 USD, contre 3,00 USD de retenue VAlex : si VAlex absorbe le frais Kobara et crédite le portefeuille selon la règle actuelle, la perte serait de **1,20 à 1,50 USD**, avant frais de change et autres coûts. Le reçu enregistre les frais de traitement séparément, mais cela ne les finance pas. Garder `kobara_card_enabled=off` tant que le tarif réel du compte, un tarif marchand négocié inférieur ou une majoration carte transparente acceptée par le client n'a pas été validé et testé. Ne jamais masquer les frais dans le crédit net.
+Plafonds et calculs :
+- 75 000 GDS maximum par recharge ou retrait.
+- 20 recharges et retraits cumulés par jour.
+- À partir de 5 000 GDS par opération, le taux dépend également du cumul journalier de la même catégorie ; les recharges et les retraits sont calculés séparément.
+- Les transferts internes sont illimités en nombre et entraînent 3,5 % de frais.
+- Le montant final peut être arrondi au GDS et le calcul serveur peut appliquer un plafonnement. Le devis retourné par `my_wallet_fee_quote` et présenté avant confirmation prévaut sur une estimation arithmétique du pourcentage.
 
-Pour une activation future, obtenir le tarif écrit applicable au compte VAlex et valider avec le montant réel, la devise de règlement et le taux de conversion retournés par Kobara que le total débité et la répartition de la recharge couvrent exactement le crédit net, la retenue VAlex et les frais processeur. Ne pas calculer une surcharge USD à partir d'un taux supposé.
+**Écart de configuration constaté en lecture seule le 31 décembre 2026 — ne pas masquer :** `fee_grid_enabled=on`, `fee_grid_free_per_day=10` et `fee_grid_cap_to_displayed=on`. Le dernier réglage limite actuellement le devis effectif à l'ancien plafond affiché (3 % en recharge et 5 % en retrait), même lorsque `fee_grid` contient un taux supérieur. Exemple vérifié avec un compte synthétique sans historique : sur 75 000 GDS, le devis retourne 2 250 GDS de frais de recharge (3 %) et 3 750 GDS de frais de retrait (5 %), au lieu des valeurs non plafonnées de la grille. **Aucun paramètre ni RPC Supabase n'a été modifié pendant cette tâche.** Ne pas annoncer les taux supérieurs comme prélèvements effectifs tant que ce point n'est pas résolu.
 
-Les limites de retrait existantes restent de 75 à 75 000 GDS jusqu'à changement formel du barème.
+**Retrait Kobara — frais externes :** Kobara retient 5 % du montant brut envoyé. Pour que le destinataire reçoive le montant demandé, VAlex envoie au prestataire `montant demandé / 0,95`. VAlex absorbe cette retenue externe ; elle ne doit pas être retranchée du montant demandé au client. Le frais interne du portefeuille est calculé séparément par `my_wallet_fee_quote`, et le récapitulatif indique le total débité ainsi que le montant reçu.
+
+Les frais de traitement Kobara sur les recharges carte restent distincts des frais VAlex. Les sources publiques consultées le 28 décembre 2026 ne donnent pas toutes le même frais fixe carte : [docs.kobara.app/pricing](https://docs.kobara.app/pricing) affiche **3,5 % + 1 USD**, tandis que [kobara.app/pricing](https://kobara.app/pricing) et les [conditions Kobara](https://pay.kobara.app/terms) indiquent **3,5 % + 0,70 USD**. Le guide d'intégration carte renvoie au tarif du compte marchand. Le tarif contractuel et le tableau de bord du compte VAlex doivent donc faire foi. Les pages publiques affichent 3,9 % pour MonCash et NatCash.
+
+**Contrôle de rentabilité obligatoire avant activation carte :** les frais de traitement Kobara restent distincts du barème de recharge VAlex. Garder `kobara_card_enabled=off` tant que le tarif réel du compte, les frais fixes, la devise de règlement et le taux de conversion n'ont pas été validés et testés. Ne jamais masquer ces frais dans le crédit net.
 
 ## 6. Configuration et activation
 

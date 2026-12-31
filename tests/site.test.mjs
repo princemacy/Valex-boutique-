@@ -32,7 +32,7 @@ test("la page principale charge ses styles et images depuis des assets statiques
   assert.ok(css.includes("--pine:#FF6A00"));
   assert.ok(css.includes(".feed__list:has(>.feed__empty)"));
   assert.ok(sw.includes('"/app.css?v=20261227-catalog-sort-filter1"'));
-  assert.ok(sw.includes("valex-static-v123"));
+  assert.ok(sw.includes("valex-static-v124"));
   assert.ok(headers.includes("/app.css"));
   assert.ok(headers.includes("max-age=86400"));
   assert.ok(headers.includes("/img/*"));
@@ -152,7 +152,7 @@ test("les quatre visuels officiels existent et sont precaches pour le mobile", (
     assert.match(svg, /#111111/);
   }
   const sw = site("sw.js");
-  assert.match(sw, /valex-static-v123/);
+  assert.match(sw, /valex-static-v124/);
   assert.match(sw, /20261224-rotor/);
   for (const ad of VALEX_HOUSE_ADS) {
     assert.ok(sw.includes(ad.imagePath), `visuel absent du cache : ${ad.imagePath}`);
@@ -285,7 +285,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   const precachePaths = [...cacheBlock.matchAll(/"([^"]+)"/g)].map(([, path]) => path.split("?")[0]);
   assert.ok(!precachePaths.some((path) => /^\/(?:wallet|commandes?|orders?|profils?|profiles?)(?:\/|$)/i.test(path)));
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v123/);
+  assert.match(sw, /valex-static-v124/);
   assert.doesNotMatch(sw, /valex-static-v57/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v89/);
@@ -584,9 +584,9 @@ test("le kreyòl reste la langue initiale sans bouton visible de changement de l
   assert.match(locale, /function setLanguage\(value\)/);
   assert.match(locale, /translateRoot\(document\.body\)/);
   assert.match(locale, /language:\s*language/);
-  assert.match(sw, /valex-static-v123/);
+  assert.match(sw, /valex-static-v124/);
   assert.match(sw, /locale\.js\?v=20261230-wallet-checkout1/);
-  assert.match(worker, /valex-static-v123/);
+  assert.match(worker, /valex-static-v124/);
   assert.match(worker, /locale\.js\?v=20261230-wallet-checkout1/);
 });
 
@@ -1050,7 +1050,8 @@ test("les informations de paiement restent vérifiées et le nouvel assistant ne
     assert.equal(faq.includes(jargon), false, "terme technique encore présent : " + jargon);
   }
   assert.match(faq, /N'effectuez aucun transfert direct au numéro personnel d'un vendeur/);
-  assert.match(faq, /Les frais VALEX documentés sont de 3 % sur une recharge/);
+  assert.match(faq, /tarifs de référence des recharges et retraits varient selon le montant/i);
+  assert.match(faq, /documentation\/frais-portefeuille/);
   assert.doesNotMatch(faq, /service\.\./);
   assert.doesNotMatch(faq, /Ne transférez pas d/);
   assert.doesNotMatch(faq, /Kobara/i);
@@ -1545,7 +1546,7 @@ test("les défis influenceurs à paliers sont reliés au Worker, à Supabase et 
   assert.match(challenge, /influencer_campaign_close/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /influencer-challenges\.js\?v=20261211-tiered1/);
-  assert.match(sw, /valex-static-v123/);
+  assert.match(sw, /valex-static-v124/);
   assert.match(wrangler, /binding = "MEDIA_BUCKET"/);
   assert.match(wrangler, /bucket_name = "valexboutique"/);
   assert.doesNotMatch(sw, /valex-static-v23/);
@@ -1711,19 +1712,20 @@ test("le HTML du portefeuille ne rend pas un saut de ligne échappé dans l'en-t
 });
 
 
-test("wallet buyer deposits keep the fixed 3% VALEX fee and use Kobara for new deposits", () => {
+test("wallet top-up and withdrawal confirmations use server fee quotes and a 75,000 GDS ceiling", () => {
   const wallet = site("buyer-wallet.js");
   const edge = repoFile("supabase/functions/valex-kobara/index.ts");
-  assert.ok(wallet.includes("TOPUP_FEE_BPS=300"));
-  assert.ok(wallet.includes("Retenue VALEX (3 %)"));
-  assert.ok(!wallet.includes("Retenue VAlex (5 %)"));
-  assert.ok(wallet.includes("Crédit net"));
+  assert.ok(wallet.includes('window.sb.rpc("my_wallet_fee_quote"'));
+  assert.ok(wallet.includes("max_topup:75000"));
+  assert.ok(wallet.includes("max=isIn?Number(S.lim.max||75000):75000"));
+  for(const label of ["Montant payé","Total débité","Montant reçu"]) assert.ok(wallet.includes(label));
+  assert.ok(wallet.includes('href="/documentation/frais-portefeuille/"'));
+  assert.ok(!wallet.includes("TOPUP_FEE_BPS"));
+  assert.ok(!wallet.includes("Retenue VALEX (3 %)"));
+  assert.ok(!wallet.includes("Frais VALEX (5 %)"));
+  assert.ok(edge.includes("amountCents>7500000"));
+  assert.ok(edge.includes("Math.round(requestedAmountCents/0.95)"));
   assert.ok(wallet.includes('const functionName="valex-kobara"'));
-  assert.match(edge, /const feeCents=Math\.round\(amountCents\*300\/10000\)/);
-  assert.ok(edge.includes("charge_amount_cents"));
-  assert.ok(edge.includes("net_amount_cents"));
-  assert.ok(wallet.includes("Montant du paiement"));
-  assert.ok(wallet.includes("Confirmation en attente"));
   assert.ok(wallet.includes('x.provider==="tranzak"'));
 });
 test("VAlex uses NatCash for orders and MonCash/NatCash for wallet top-ups while card remains gated", () => {
@@ -1750,7 +1752,7 @@ test("VAlex uses NatCash for orders and MonCash/NatCash for wallet top-ups while
   assert.match(wallet, /data-m="moncash"/);
   assert.match(wallet, /data-m="natcash"/);
   assert.match(wallet, /wallet-payment-option--soon/);
-  assert.match(page, /buyer-wallet\.js\?v=20261228-wallet-3-minute-timeout1/);
+  assert.match(page, /buyer-wallet\.js\?v=20261231-wallet-fee-grid1/);
 });
 
 test("le webhook Kobara suit le format documenté sans exiger des en-têtes non documentés", () => {
@@ -2009,7 +2011,7 @@ test("le Worker relie les outils de publication aux étapes et respecte les droi
 
 test("le service worker invalide le shell antérieur à l’assistant de publication", () => {
   const sw = site("sw.js");
-  assert.match(sw, /valex-static-v123/);
+  assert.match(sw, /valex-static-v124/);
 });
 
 test("le parcours vendeur présente Produit, Variantes puis Vente", () => {
@@ -2127,8 +2129,8 @@ test("les anciens boutons IA du formulaire produit ne sont plus injectés", () =
 test("le Service Worker public est invalidé en version 90", () => {
   const worker = site("_worker.js");
   const sw = site("sw.js");
-  assert.match(worker, /valex-static-v123/);
-  assert.match(sw, /valex-static-v123/);
+  assert.match(worker, /valex-static-v124/);
+  assert.match(sw, /valex-static-v124/);
   assert.doesNotMatch(worker, /valex-static-v70/);
   assert.doesNotMatch(sw, /valex-static-v70/);
 });
@@ -2192,8 +2194,8 @@ test("le panier et les fiches publiques affichent les frais appliqués à l'ache
 
 test("les paramètres de livraison sont mis à jour avec le cache public v90", () => {
   const worker = site("_worker.js"), sw = site("sw.js");
-  assert.match(worker, /valex-static-v123/);
-  assert.match(sw, /valex-static-v123/);
+  assert.match(worker, /valex-static-v124/);
+  assert.match(sw, /valex-static-v124/);
   assert.doesNotMatch(worker, /valex-static-v72/);
   assert.doesNotMatch(sw, /valex-static-v72/);
 });
@@ -2621,7 +2623,7 @@ test("la fiche produit utilise la version du dictionnaire créole et invalide le
   const html = site("index.html");
   const sw = site("sw.js");
   assert.match(html, /locale\.js\?v=20261230-wallet-checkout1/);
-  assert.match(sw, /valex-static-v123/);
+  assert.match(sw, /valex-static-v124/);
   assert.match(sw, /locale\.js\?v=20261230-wallet-checkout1/);
 });
 
@@ -2767,10 +2769,10 @@ test("le HTML, le Worker et le Service Worker servent les mêmes versions de cha
   const animation = site("loading-animations.js");
   assert.ok(html.includes("loading-animations.css?v=20261226-skeleton-flow1"));
   assert.ok(html.includes("loading-animations.js?v=20261226-skeleton-flow1"));
-  assert.ok(sw.includes('const CACHE = "valex-static-v123"'));
+  assert.ok(sw.includes('const CACHE = "valex-static-v124"'));
   assert.ok(sw.includes("loading-animations.css?v=20261226-skeleton-flow1"));
   assert.ok(sw.includes("loading-animations.js?v=20261226-skeleton-flow1"));
-  assert.ok(worker.includes("valex-static-v123"));
+  assert.ok(worker.includes("valex-static-v124"));
   assert.ok(worker.includes("loading-animations.css?v=20261226-skeleton-flow1"));
   assert.ok(worker.includes("loading-animations.js?v=20261226-skeleton-flow1"));
   const start = worker.indexOf("const VALEX_SW_SOURCE=");
@@ -2830,4 +2832,23 @@ test("l’animation de connexion est déclenchée après la restauration de la s
   const googleLogin = html.slice(googleStart, googleEnd);
   assert.ok(googleStart >= 0 && googleEnd > googleStart);
   assert.ok(googleLogin.indexOf("await loadSession()") < googleLogin.indexOf("await playVloginSuccess()"));
+});
+
+test("the public wallet tariff page is human-readable, discoverable and served by the Worker", () => {
+  const page=site("documentation/frais-portefeuille/index.html");
+  const index=site("documentation/index.html");
+  const llms=site("llms.txt");
+  const full=site("llms-full.txt");
+  const worker=site("_worker.js");
+  const wallet=site("buyer-wallet.js");
+  for(const rate of ["2,6 %","3,1 %","3,5 %","3,9 %","4,5 %","5 %","6,5 %","7,5 %"]) assert.ok(page.includes(rate));
+  assert.ok(page.includes("75 000 GDS par opération"));
+  assert.ok(page.includes("20 recharges et retraits par jour"));
+  assert.ok(page.includes("transferts internes"));
+  assert.ok(index.includes("Tarifs du portefeuille"));
+  assert.ok(llms.includes("https://valexboutique.store/documentation/frais-portefeuille/"));
+  assert.ok(full.includes("### Tarifs du portefeuille VAlex"));
+  assert.ok(worker.includes('new URL("/documentation/frais-portefeuille/index.html", u)'));
+  assert.ok(worker.includes('esc(u.origin) + "/documentation/frais-portefeuille/'));
+  assert.ok(wallet.includes('href="/documentation/frais-portefeuille/"'));
 });

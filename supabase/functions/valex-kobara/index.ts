@@ -297,8 +297,8 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
   // Une même recharge utilisateur/montant/moyen réutilise la même clé pendant 30 minutes.
   const requestedKey=String(b.idempotency_key??"").trim();
   let idempotencyKey=requestedKey||("legacy-"+userId+"-"+String(amountCents??0)+"-"+method+"-"+String(Math.floor(Date.now()/1800000)));
-  if(amountCents===null||amountCents<10000||amountCents>100000000)
-    return out({error:"Recharge invalide. Montant autorisé : 100 à 1 000 000 HTG."},422,req.headers.get("origin"));
+  if(amountCents===null||amountCents<10000||amountCents>7500000)
+    return out({error:"Recharge invalide. Montant autorisé : 100 à 75 000 GDS par opération."},422,req.headers.get("origin"));
   if(!["moncash","natcash","card"].includes(method))
     return out({error:"Choisissez MonCash ou NatCash pour recharger votre portefeuille. Les autres moyens seront disponibles prochainement."},400,req.headers.get("origin"));
   if(method==="card"){
@@ -504,6 +504,9 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
       expires_at:new Date(Date.now()+WALLET_TOPUP_TIMEOUT_MS).toISOString()
     }).select("id,amount_cents,fee_cents,charge_amount_cents,net_amount_cents,environment,provider,method,status,provider_payment_id,provider_reference,provider_session_id,checkout_url,idempotency_key,expires_at").single();
     if(insertError||!created){
+      const dailyLimitMessage=String(insertError?.message??"");
+      if(insertError&&/^Limite atteinte\s*:/i.test(dailyLimitMessage))
+        return out({error:dailyLimitMessage},429,req.headers.get("origin"));
       if(insertError?.code==="23505"){
         const {data:race}=await db.from("buyer_wallet_topups")
           .select("id,amount_cents,fee_cents,charge_amount_cents,net_amount_cents,environment,provider,method,status,provider_payment_id,provider_reference,provider_session_id,checkout_url,idempotency_key")
@@ -762,8 +765,14 @@ async function walletWithdrawCreate(req:Request,b:Record<string,unknown>,userId:
   }
 
   const apiIdempotencyKey="va-wallet-withdrawal-"+String(record.id);
+  // Kobara retient 5 % du montant envoyé. VAlex grossit le transfert
+  // pour que le net après cette retenue corresponde au montant demandé.
+  const requestedAmountCents=Number(record.amount_cents);
+  const providerAmountCents=Math.round(requestedAmountCents/0.95);
+  if(!Number.isSafeInteger(providerAmountCents)||providerAmountCents<requestedAmountCents)
+    return out({error:"Impossible de calculer le montant du retrait. Aucun nouvel envoi n’a été effectué."},503,origin);
   const requestBody={
-    amount:Number((Number(record.amount_cents)/100).toFixed(2)),
+    amount:Number((providerAmountCents/100).toFixed(2)),
     method:record.method,
     account_currency:"HTG",
     wallet:String(record.phone).replace(/[^0-9]/g,""),
@@ -909,6 +918,34 @@ async function walletWithdrawCreate(req:Request,b:Record<string,unknown>,userId:
     message:"Le résultat du retrait n’est pas encore confirmé. Le dossier est conservé pour vérification; ne recommencez pas."
   },202,origin);
 }
+async function readKobaraWalletPayment(c:{api:string,webhook:string,base:string},paymentId:string) {
+  const headers={Authorization:"Bearer "+c.api,Accept:"application/json"};
+  const direct=await fetch(c.base+"/payments/"+encodeURIComponent(paymentId),{
+    method:"GET",headers,signal:AbortSignal.timeout(10000)
+  });
+  if(direct.ok){
+    const raw=await direct.json().catch(()=>null);
+    const payment=raw?.data&&typeof raw.data==="object"?raw.data:raw;
+    return payment&&String(payment.id??"")===paymentId
+      ?{state:"found" as const,http:direct.status,payment}
+      :{state:"error" as const,http:direct.status,payment:null};
+  }
+  if(direct.status!==404)return {state:"error" as const,http:direct.status,payment:null};
+
+  // Kobara's individual payment endpoint can return 404 for a payment that
+  // still exists. Check the merchant payment list before treating it as absent.
+  const list=await fetch(c.base+"/payments?limit=100",{
+    method:"GET",headers,signal:AbortSignal.timeout(10000)
+  });
+  if(!list.ok)return {state:"error" as const,http:list.status,payment:null};
+  const raw=await list.json().catch(()=>null);
+  if(!Array.isArray(raw?.data))return {state:"error" as const,http:list.status,payment:null};
+  const payment=raw.data.find((item:any)=>String(item?.id??"")===paymentId)??null;
+  return payment
+    ?{state:"found" as const,http:direct.status,payment}
+    :{state:"not_found" as const,http:direct.status,payment:null};
+}
+
 async function walletTopupStatus(req:Request,b:Record<string,unknown>,userId:string) {
   const id=String(b.topup_id??"");
   if(!/^[0-9a-f-]{36}$/i.test(id))return out({error:"Référence de recharge invalide."},400,req.headers.get("origin"));
@@ -924,14 +961,9 @@ async function walletTopupStatus(req:Request,b:Record<string,unknown>,userId:str
   if(timedOut&&["created","pending","review"].includes(String(initial.status))&&initial.provider_payment_id&&!initial.paid_at&&!initial.provider_event_id){
     try{
       const c=await config("live");
-      const response=await fetch(c.base+"/payments/"+encodeURIComponent(String(initial.provider_payment_id)),{
-        method:"GET",
-        headers:{Authorization:"Bearer "+c.api,Accept:"application/json"},
-        signal:AbortSignal.timeout(10000)
-      });
-      if(response.ok){
-        const raw=await response.json().catch(()=>({}));
-        const payment=raw?.data&&typeof raw.data==="object"?raw.data:raw;
+      const providerRead=await readKobaraWalletPayment(c,String(initial.provider_payment_id));
+      if(providerRead.state==="found"){
+        const payment=providerRead.payment;
         const amountCents=moneyCents(payment?.amount);
         const metadata=payment?.metadata??{};
         const paymentMethod=String(payment?.payment_method??payment?.provider??"").toLowerCase();
@@ -982,12 +1014,11 @@ async function walletTopupStatus(req:Request,b:Record<string,unknown>,userId:str
             metadata_match:String(metadata?.valex_buyer_wallet_topup_id??"")===String(initial.id)
           }));
         }
-      }else if(response.status===404){
-        // Kobara documents 404 on the authenticated payment-read endpoint as
-        // "payment not found". After the three-minute deadline this is sufficient
-        // to release the local duplicate lock: no payable session exists at Kobara.
-        // Keep provider_payment_id and provider_event_id NULL so a genuinely late,
-        // signed success webhook can still settle this exact attempt exactly once.
+      }else if(providerRead.state==="not_found"){
+        // Direct read returned 404 and the merchant payment list also confirmed
+        // that this payment ID is absent. Only then release the duplicate lock.
+        // Keep the local reference fields unchanged so a genuinely late signed
+        // success webhook can still settle this exact attempt exactly once.
         const {data:closed,error:closeError}=await db.from("buyer_wallet_topups")
           .update({status:"failed"})
           .eq("id",initial.id)
@@ -1007,7 +1038,9 @@ async function walletTopupStatus(req:Request,b:Record<string,unknown>,userId:str
           console.info("KOBARA_WALLET_TOPUP_PROVIDER_404_CONCURRENT_STATE",JSON.stringify({topup_id:initial.id}));
         }
       }else{
-        console.warn("KOBARA_WALLET_TOPUP_STATUS_READ_REJECTED",JSON.stringify({topup_id:initial.id,http_status:response.status}));
+        console.warn("KOBARA_WALLET_TOPUP_STATUS_READ_REJECTED",JSON.stringify({
+          topup_id:initial.id,http_status:providerRead.http
+        }));
       }
     }catch(error){
       console.warn("KOBARA_WALLET_TOPUP_STATUS_READ_UNAVAILABLE",JSON.stringify({topup_id:initial.id,message:error instanceof Error?error.message:"provider_status_unavailable"}));

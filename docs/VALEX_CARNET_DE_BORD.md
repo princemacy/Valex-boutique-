@@ -1398,3 +1398,55 @@ Cette note remplace les limites d'activation indiquées dans la note de portage 
 - **Vérifications après migration :** colonnes `chat_privacy.show_in_directory` (défaut true) et `chat_messages.client_msg_id` présentes; RPC `chat_search_contacts`, `chat_start_direct`, accusés de lecture/livraison et vérification de blocage présents; permissions vérifiées : recherche et RPC réservées au rôle `authenticated`, pas à `anon`; trigger de limitation du premier message présent. Les politiques RLS membres/messages restent restreintes aux membres du fil et le paramètre de confidentialité reste propre à chaque utilisateur.
 - **Non effectué sur données réelles :** aucun compte, message, conversation, commande, paiement ou solde n'a été créé ou modifié pour tester la communication en production. Le scénario vendeur-vendeur a été exécuté dans PostgreSQL isolé; la base de production a été contrôlée après migration en lecture de schéma, fonctions, permissions, triggers et historique.
 - **Validation finale restante :** vérifier sur deux comptes vendeur réels, sur téléphone, que « Ajouter un contact » trouve l'autre vendeur et que chacun peut répondre. Cette validation propriétaire n'est pas simulée ni déclarée terminée.
+
+
+## 2026-12-31 — Tarifs du portefeuille, plafonds et retrait Kobara (branche corrective)
+
+**Demande du propriétaire et limites d’intervention :**
+- Travail autorisé sur une branche dédiée, avec tests puis PR vers `main`.
+- Ne pas fusionner, ne pas déployer, ne pas publier en production sans accord explicite.
+- Aucun vrai paiement, aucun vrai retrait, aucune recharge et aucune opération financière de test.
+- **Aucune modification Supabase** : ni table, ni donnée, ni paramètre, ni RPC, ni migration, ni déploiement Edge Function.
+
+**État Supabase contrôlé en lecture seule le 31 décembre 2026 :**
+- Le propriétaire confirme que `public.fee_grid` et la limite quotidienne de 20 sont déjà activées depuis le 31/12/2026.
+- Les réglages lus sont `fee_grid_enabled=on`, `fee_grid_free_per_day=10`, `wallet_daily_limit=20` et `wallet_daily_limit_enabled=on`.
+- Le déclencheur `wallet_daily_limit` appelle `private.guard_wallet_daily_limit()`. Le message serveur constaté est : `Limite atteinte : 20 recharges et retraits par jour. Réessayez demain. Les transferts restent possibles.`
+- Le RPC `public.my_wallet_fee_quote(p_operation text, p_amount_cents bigint)` existe déjà et délègue à `private.wallet_fee_quote`. Il est utilisé côté portefeuille pour obtenir les montants exacts sans recalculer les taux dans le navigateur.
+- **Écart de configuration important, à résoudre séparément avec l’accord du propriétaire :** `fee_grid_cap_to_displayed=on` est encore actif. Ce réglage plafonne les devis au taux historique affiché (3 % recharge, 5 % retrait), même lorsque `fee_grid` contient un taux supérieur. Le devis en lecture seule pour 75 000 GDS retournait 2 250 GDS de frais en recharge (3 %) et 3 750 GDS en retrait (5 %), et non les montants non plafonnés de la grille. À 5 000 GDS, il retournait également 3 % et 5 % au lieu de 3,9 % et 5,5 %. **Aucun paramètre n’a été changé.** Tant que ce réglage reste actif, les taux publiés sont présentés comme barème de référence et le devis affiché par VAlex avant confirmation prévaut.
+- La fonction Edge `valex-kobara-recheck` existe déjà, est active en version 2 et n’a pas été modifiée ni redéployée. Son code actuel lit d’abord `GET /payments/{id}`; si Kobara répond 404, il consulte `GET /payments?limit=100` et cherche l’identifiant exact avant de conclure à l’absence du paiement. Le présent correctif reproduit cette précaution dans le lecteur de statut de `valex-kobara`.
+
+**Correctifs préparés dans le dépôt sur `fix/wallet-fee-grid-withdrawal-20261231` :**
+1. **Portefeuille — devis serveur :** suppression du calcul local fixe de 3 % et des libellés fixes 3 % / 5 %. Avant confirmation, l’interface appelle `my_wallet_fee_quote` avec `topup` ou `withdrawal`, ainsi que le montant en centimes. Elle ne présente que le montant payé ou débité et le montant reçu. Si le devis manque ou est incohérent, l’opération n’est pas lancée. Le lien discret « Tarifs » pointe vers `/documentation/frais-portefeuille/`.
+2. **Plafonds :** le maximum de recharge est désormais 75 000 GDS par opération dans les limites chargées du portefeuille, le champ de saisie, les montants rapides et la validation serveur de `valex-kobara`. Le retrait reste plafonné à 75 000 GDS. Le transfert interne conserve sa limite indépendante et n’est pas modifié par ce plafond.
+3. **Retrait Kobara :** pour un montant demandé `A`, la fonction envoie à Kobara `round(A / 0,95)` en centimes, afin qu’après la retenue externe de 5 % le net versé corresponde au montant demandé, avec arrondi monétaire au centime le plus proche. La retenue Kobara est absorbée par VAlex ; le calcul des frais internes du portefeuille reste séparé dans le RPC existant.
+4. **Limite quotidienne :** si l’insertion de la recharge est refusée par le déclencheur et que le message commence par « Limite atteinte », `valex-kobara` transmet le vrai message au client avec HTTP 429, au lieu d’un message générique.
+5. **Statut de paiement Kobara :** le lecteur de recharge interroge d’abord le point de lecture individuel. Sur 404, il lit la liste `/payments?limit=100`. Il ne marque la tentative échouée que si la liste a été lue correctement et que l’identifiant est absent. Si la liste est indisponible ou invalide, la tentative reste protégée en attente de vérification.
+6. **Documentation :** ajout de `site/documentation/frais-portefeuille/index.html`, avec le tableau de taux demandé, les 10 opérations gratuites de moins de 250 GDS, le plafond 75 000 GDS, les 20 opérations quotidiennes, le calcul journalier à partir de 5 000 GDS et les transferts illimités à 3,5 %. Ajout du lien dans l’index de documentation, `llms.txt`, `llms-full.txt`, la FAQ et le guide acheteur. La documentation distingue le barème de référence du devis effectivement calculé tant que le plafonnement serveur est actif.
+7. **Cache PWA / routage :** version du script portefeuille `20261231-wallet-fee-grid1`, cache PWA passé à `valex-static-v124`, copie du Service Worker embarquée dans `site/_worker.js` synchronisée. Le Worker sert la route documentaire dédiée et son URL figure dans le sitemap dynamique.
+8. **Reçus :** le libellé historique du reçu de recharge n’affiche plus un taux fixe ; il indique « Frais de recharge VAlex » et conserve le montant calculé.
+
+**Tests de régression mis à jour ou ajoutés :**
+- Devis portefeuille par le RPC serveur, affichage de seulement deux montants, suppression des anciens libellés fixes et plafond de 75 000 GDS.
+- Retrait Kobara majoré par `/0,95`, plafond serveur et message de limite quotidienne.
+- Lecture individuelle Kobara suivie de la liste du marchand après un 404 ; aucune clôture en échec si la liste est indisponible.
+- Page de tarifs publique, lien dans le portefeuille, ressources IA, Worker, sitemap et correspondance exacte entre le Service Worker source et sa copie embarquée.
+- Les attentes de version PWA des tests existants sont mises à jour de v123 à v124.
+
+**État de sécurité et livraison au moment de cette note :**
+- Modifications limitées au dépôt GitHub sur la branche mentionnée ; PR et résultats CI à inscrire après leur création et leur vérification.
+- Aucune fusion vers `main`, aucun déploiement Cloudflare, aucune publication du site public.
+- Aucune modification de `fee_grid`, de `app_settings`, des fonctions SQL, des fonctions Edge en production ou des données Supabase.
+- Aucun paiement, retrait, recharge, transfert, solde, compte ou reçu réel créé ou modifié.
+- Le réglage `fee_grid_cap_to_displayed=on` reste un point bloquant pour appliquer effectivement les taux supérieurs de la grille ; il est laissé intact en attendant une autorisation distincte.
+
+
+## Complément du 31 décembre 2026 — PR #509, version de reçu et état CI
+
+- Le retrait Kobara utilise maintenant `Math.round(montant demandé en centimes / 0,95)` au centime le plus proche. La documentation officielle Kobara décrit une retenue de 5 % sur le montant brut et un versement net de 95 % (exemple public : 1 000 HTG brut → 950 HTG net). Le choix d'arrondi au centime proche évite un excédent inutile sur certains petits montants.
+- Le reçu de recharge a remplacé le libellé fixe « Retenue VAlex (3 %) » par « Frais de recharge VAlex ». Son import et son entrée de cache portent désormais la version `20261231-receipt1`. La copie du Service Worker dans le Worker est de nouveau comparée octet pour octet à `site/sw.js` : égalité confirmée en lecture du dépôt.
+- **PR #509** : ouverte vers `main`, puis convertie en brouillon car les workflows n'exécutent pas leurs étapes. À la dernière vérification, la branche était `fix/wallet-fee-grid-withdrawal-20261231`, head `46ca618e2e95dc6f3e734c0e38adb28171c5b5e6`, PR ouverte/non fusionnée.
+- Première tentative CI sur le commit précédent : `Verify`, `Partner migration isolated SQL`, `AI quota isolated PostgreSQL`, `Chat V2 isolated PostgreSQL` et `VAlex Worker UI smoke tests` échouent sans étapes visibles (`steps=null`). Une relance de ces cinq workflows a été acceptée mais a reproduit le même résultat.
+- Deuxième tentative sur le commit `46ca618e2e95dc6f3e734c0e38adb28171c5b5e6` : workflows `Chat V2 isolated PostgreSQL`, `VAlex Worker UI smoke tests`, `AI quota isolated PostgreSQL` et `Partner migration isolated SQL` échouent à nouveau sans étapes. Le job Worker UI `validate` échoue et son job Chromium est ignoré. La tentative `Verify` est encore en file d'attente au moment du contrôle. Les journaux du job Worker UI renvoient `BlobNotFound` ; aucune étape de test n'est donc prouvée.
+- **Conclusion de validation :** les tests de régression sont présents dans le dépôt, mais les suites n'ont pas été exécutées par ces jobs. Aucun résultat vert n'est revendiqué. Ne pas fusionner ni déployer tant que les runners GitHub ne lancent pas réellement les étapes et que les workflows requis ne passent pas.
+- Aucun paiement réel, aucune écriture ou modification Supabase, aucune migration ni publication d'Edge Function ; aucun déploiement Cloudflare et aucune fusion.

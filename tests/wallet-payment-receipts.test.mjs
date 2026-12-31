@@ -111,7 +111,7 @@ test("receipt RPC checks ownership and returns refund state from the linked hold
 });
 
 test("existing order module loads the receipt feature without rewriting the main HTML shell", () => {
-  assert.match(ordersModule, /import "\.\/payment-receipt\.js\?v=20261227-receipt2";/);
+  assert.match(ordersModule, /import "\.\/payment-receipt\.js\?v=20261231-receipt1";/);
   assert.match(receiptUi, /PENDING_RECEIPT_KEY/);
   assert.match(receiptUi, /captureWalletCheckoutReceipt/);
   assert.match(receiptUi, /wallet_checkout/);
@@ -139,6 +139,6 @@ test("receipt UI is sourced from the ownership-checked RPC and supports printabl
 });
 
 test("receipt module is included in the versioned offline shell cache", () => {
-  assert.match(serviceWorker, /valex-static-v123/);
-  assert.match(serviceWorker, /\/payment-receipt\.js\?v=20261227-receipt2/);
+  assert.match(serviceWorker, /valex-static-v124/);
+  assert.match(serviceWorker, /\/payment-receipt\.js\?v=20261231-receipt1/);
 });

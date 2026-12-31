@@ -1,6 +1,6 @@
 # Documentation publique complète — VAlex Boutique
 
-Version documentaire : 24 décembre 2026  
+Version documentaire : 31 décembre 2026  
 Site officiel : https://valexboutique.store/  
 Index humain : https://valexboutique.store/documentation/  
 Index machine : https://valexboutique.store/llms.txt
@@ -50,6 +50,27 @@ Les vendeurs doivent utiliser des photos et vidéos qu’ils ont créées ou qu�
 La disponibilité de la commande et du paiement dépend de l’état réel des fonctions du site. L’acheteur doit suivre le checkout VAlex lorsqu’il est proposé et vérifier le récapitulatif avant confirmation.
 
 Les moyens de paiement disponibles sont ceux explicitement affichés par le checkout au moment de la transaction. Les options peuvent évoluer selon la configuration et la disponibilité du service. Une page d’aide générale ne remplace jamais le récapitulatif de paiement affiché pour une commande précise.
+
+### Tarifs du portefeuille VAlex
+
+Le barème de référence des recharges et retraits est publié à l’adresse https://valexboutique.store/documentation/frais-portefeuille/.
+
+| Montant en GDS | Recharge | Retrait |
+|---|---:|---:|
+| Moins de 250 | Gratuit* | Gratuit* |
+| 250 à 999 | 2,6 % | 3 % |
+| 1 000 à 2 499 | 3,1 % | 3,6 % |
+| 2 500 à 4 999 | 3,5 % | 5 % |
+| 5 000 à 9 999 | 3,9 % | 5,5 % |
+| 10 000 à 24 999 | 4,5 % | 5,75 % |
+| 25 000 à 49 999 | 5 % | 6,3 % |
+| 50 000 à 75 000 | 6,5 % | 7,5 % |
+
+* Les 10 premières recharges et demandes de retrait combinées de moins de 250 GDS par jour sont gratuites ; ensuite, les frais de cette tranche sont plafonnés à 5 GDS par opération. Le montant final est calculé en GDS, avec les arrondis et plafonnements actifs du système : le récapitulatif affiché avant confirmation fait foi.
+
+Le maximum est de 75 000 GDS par opération, pour une recharge comme pour un retrait. Le plafond quotidien est de 20 recharges et retraits cumulés. À partir de 5 000 GDS par opération, le taux dépend aussi du cumul journalier de la même catégorie : les recharges et les retraits sont calculés séparément. Les transferts internes sont illimités en nombre et entraînent 3,5 % de frais.
+
+Pour une recharge, le récapitulatif indique le montant payé et le montant crédité. Pour un retrait, il indique le total débité du portefeuille et le montant reçu par le client. Ces montants précis prévalent sur toute estimation.
 
 Un paiement est considéré comme confirmé uniquement lorsque VAlex indique le statut officiel correspondant dans le compte de l’acheteur. Une capture d’écran, un message privé, une promesse du vendeur ou une notification non vérifiée ne suffit pas.
 
