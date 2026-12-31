@@ -186,7 +186,7 @@ async function render(receiptId) {
         '<section class="va-receipt-card"><div class="va-receipt-card-head"><h2>Détail du rechargement</h2><strong>' + money(gross) + "</strong></div>" +
         '<div class="va-receipt-card-body">' +
         '<div class="va-receipt-line"><span>Montant payé pour le rechargement</span><strong>' + money(gross) + "</strong></div>" +
-        '<div class="va-receipt-line"><span>Retenue VAlex (3 %)</span><strong>− ' + money(valexFee) + "</strong></div>" +
+        '<div class="va-receipt-line"><span>Frais de recharge VAlex</span><strong>− ' + money(valexFee) + "</strong></div>" +
         '<div class="va-receipt-line total"><span>Crédit net ajouté au portefeuille</span><strong>' + money(net) + "</strong></div>" +
         '<div class="va-receipt-note"><strong>Frais de traitement du prestataire</strong><br>' +
         (providerAmount == null ? "Montant de règlement non communiqué" : "Montant traité : " + providerMoney(providerAmount, providerCurrency)) + "<br>" +
